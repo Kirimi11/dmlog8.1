@@ -248,7 +248,7 @@ function chinEffect(count, dice) {
   if (count === 4) {
     if (dice.every((v) => v === 1)) return { kind: "god", text: "天下無双！" };
     // 1-2-3-4：判定はヒフミのまま、演出は一通りあるけど弱そうなもの（超ヒフミ）
-    if ([...dice].sort((x, y) => x - y).join("") === "1234") return { kind: "weak", text: "超ヒフミ" };
+    if ([...dice].sort((x, y) => x - y).join("") === "1234") return { kind: "weak", text: "ドンマイ！" };
     const l = judgeChinchiro4(dice).label;
     if (l.startsWith("ピンゾロ")) return { kind: "pinzoro", text: "ピンゾロ！" };
     if (l.startsWith("ヒフミ")) return { kind: "hifumi", text: "ヒフミ…" };
@@ -259,6 +259,321 @@ function chinEffect(count, dice) {
 }
 
 // 画面の横幅・高さに収まる最大のサイコロの大きさ（スクロールしなくても全部見えるように）
+
+// ===== 演出バリエーション（珍しい／レア）：通常とは別の画面構成で作った専用の演出 =====
+const chinRnd = (i, m = 97) => ((i * 7919 + 13) % m) / m;
+const chinN = (n) => Array.from({ length: n }, (_, i) => i);
+function renderChinFxScene(fx, v, rollId, count, dice) {
+  const kind = fx.kind;
+  const key = `${kind}${v}`;
+  const fxText = (CHIN_VAR_TEXT[kind] || [])[v] || fx.text;
+  const fs = Math.round((fxText.length <= 3 ? 100 : fxText.length <= 5 ? 76 : fxText.length <= 7 ? 58 : 46) * (v === 2 ? 1.12 : 1));
+  const score = count === 3 ? chinchiroScore3(dice).score : judgeChinchiro4(dice).score;
+  const bolt = (pts, delay, color = "#bff0ff") => (
+    <polyline key={pts} className="s-bolt" points={pts} fill="none" stroke={color} style={{ strokeWidth: 3.5, animationDelay: `${delay}s` }} vectorEffect="non-scaling-stroke" />
+  );
+  const BANNER_BG = {
+    shigoro1: "linear-gradient(90deg,#03214a,#1b7fe0,#03214a)",
+    shigoro2: "linear-gradient(90deg,#8a1250,#ff7fb5,#ffd23b,#ff7fb5,#8a1250)",
+    zoro1: "linear-gradient(90deg,#5a0a00,#ff5a00,#5a0a00)",
+    zoro2: "linear-gradient(90deg,#1a0040,#7a2bd8,#1a0040)",
+    pinzoro1: "linear-gradient(90deg,#00a0c8,#ff3bd0,#00a0c8)",
+    pinzoro2: "linear-gradient(90deg,#7a0000,#ff3000,#ffd23b,#ff3000,#7a0000)",
+    god1: "linear-gradient(90deg,#08003a,#3a3aff,#08003a)",
+    god2: "linear-gradient(90deg,#8a5a00,#ffd23b,#fff3a8,#ffd23b,#8a5a00)",
+    hifumi1: "linear-gradient(90deg,#1a1d26,#4a5068,#1a1d26)",
+    hifumi2: "linear-gradient(90deg,#2a0000,#b00000,#2a0000)",
+    weak1: "linear-gradient(90deg,#8a0a4e,#ff7fbf,#8a0a4e)",
+    weak2: "linear-gradient(90deg,#6a5000,#e0b400,#6a5000)",
+  };
+  let decor = null;
+  // 出た目の数字（いちばん多い目）をスロットの絞りに使う
+  const zcnt = {};
+  (dice || []).forEach((d) => { zcnt[d] = (zcnt[d] || 0) + 1; });
+  const zmode = Object.keys(zcnt).sort((x, y) => zcnt[y] - zcnt[x])[0] || "7";
+  const zv = `${zmode}\uFE0F\u20E3`;
+  const FW = [["22%", "30%", "#ff4d6d", 1.2], ["74%", "24%", "#ffd23b", 1.6], ["50%", "40%", "#4dd2ff", 2.0], ["28%", "58%", "#b57bff", 2.5], ["78%", "56%", "#6bff9a", 2.9], ["50%", "18%", "#ff9d00", 3.4], ["16%", "42%", "#ffffff", 3.9], ["86%", "40%", "#ff4dd2", 4.3]];
+  const CONF = ["#ff4d6d", "#ffd23b", "#4dd2ff", "#6bff9a", "#b57bff", "#ffffff"];
+  if (key === "shigoro1") {
+    // 斬撃：画面が斜めに斬られ、二つに割れて飛び去る
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "radial-gradient(ellipse at center,#fff 0%,#9fdcff 30%,#1b6fd8 70%,#04204a 100%)" }} />
+        {chinN(14).map((i) => (
+          <i key={i} className="n-spark" style={{ left: `${20 + chinRnd(i + 2) * 60}%`, top: `${20 + chinRnd(i + 9, 83) * 60}%`, animationDelay: `${1.7 + (i % 7) * 0.12}s` }} />
+        ))}
+        <div className="n-half n-half-a" />
+        <div className="n-half n-half-b" />
+        {[[-28, 30, 0.9], [24, 62, 1.1], [-8, 46, 1.3], [38, 22, 1.45]].map(([r, t, d], i) => (
+          <div key={i} className="n-slash" style={{ top: `${t}%`, transform: `rotate(${r}deg)`, animationDelay: `${d}s` }} />
+        ))}
+        <div className="n-cut" />
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "1.5s" }} />
+      </>
+    );
+  } else if (key === "shigoro2") {
+    // 花火：夜空に大輪の花火が次々と開く
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "linear-gradient(180deg,#02031a 0%,#0b1040 70%,#2a1450 100%)" }} />
+        {chinN(26).map((i) => (
+          <i key={i} className="s-star" style={{ left: `${chinRnd(i + 1) * 100}%`, top: `${chinRnd(i + 40, 89) * 55}%`, width: 2, height: 2, animationDelay: `${(i % 9) * 0.2}s` }} />
+        ))}
+        {FW.map(([l, t, c, d], k) => (
+          <div key={k} className="n-fw" style={{ left: l, top: t, "--c": c }}>
+            {chinN(18).map((i) => (
+              <i key={i} style={{ "--a": `${i * 20}deg`, "--d": `${70 + (i % 3) * 22}px`, animationDelay: `${d}s` }} />
+            ))}
+            <b style={{ animationDelay: `${d}s` }} />
+          </div>
+        ))}
+        <div className="n-city" />
+        <div className="s-flash" style={{ background: "#ffe9a0", animationDelay: "1.2s" }} />
+      </>
+    );
+  } else if (key === "zoro1") {
+    // スロット：リールが回って揃い、ランプが点滅
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "radial-gradient(ellipse at center,#5a0a00 0%,#1a0000 100%)" }} />
+        <div className="n-lights" />
+        <div className="n-slot">
+          {[0, 1, 2].map((r) => (
+            <div key={r} className="n-reel">
+              <div className="n-reelin" style={{ animationIterationCount: String(5 + r * 3) }}>
+                {[zmode, "♦", "★", "BAR", "♠", zmode].map((sym, i) => (
+                  <b key={i} className={i === 0 || i === 5 ? "n-num" : sym === "BAR" ? "n-bar" : sym === "♦" ? "n-red" : sym === "★" ? "n-star2" : "n-blk"}>
+                    {sym}
+                  </b>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        {chinN(30).map((i) => (
+          <span key={i} className="chin-coin" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${3.0 + (i % 9) * 0.25}s` }} />
+        ))}
+        <div className="s-flash" style={{ background: "#ffd23b", animationDelay: "1.8s" }} />
+        <div className="s-flash" style={{ background: "#ffd23b", animationDelay: "2.4s" }} />
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "3.0s" }} />
+      </>
+    );
+  } else if (key === "zoro2") {
+    // 隕石：巨大な隕石が落ちて衝突し、地面が割れる
+    decor = (
+      <>
+        <div className="n-world">
+          <div className="s-bg" style={{ background: "linear-gradient(180deg,#2a0a00 0%,#6a1a00 60%,#1a0600 100%)" }} />
+          <svg className="s-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {["50,50 38,34 42,14 30,0", "50,50 66,36 84,40 100,26", "50,50 62,70 52,90 60,100", "50,50 32,64 14,60 0,72", "38,34 22,30 10,14", "66,36 76,20 92,12"].map((p, i) => (
+              <polyline key={p} className="n-crk" points={p} fill="none" stroke="#ffb060" style={{ strokeWidth: 3, animationDelay: `${1.5 + (i % 3) * 0.05}s` }} vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="n-shock" style={{ animationDelay: `${1.5 + i * 0.22}s` }} />
+          ))}
+          {chinN(16).map((i) => (
+            <i key={i} className="n-rock" style={{ "--dx": `${(i - 7.5) * 22}px`, "--dy": `${-120 - (i % 5) * 36}px`, width: 8 + (i % 4) * 4, height: 8 + (i % 3) * 4, animationDelay: `${1.5 + (i % 4) * 0.04}s` }} />
+          ))}
+        </div>
+        <div className="n-meteor">
+          <i className="n-mtrail" />
+          <i className="n-mball" />
+        </div>
+        <div className="s-flash" style={{ background: "#fff2c0", animationDelay: "1.5s" }} />
+        <div className="s-flash" style={{ background: "#ff8a30", animationDelay: "2.1s" }} />
+      </>
+    );
+  } else if (key === "pinzoro1") {
+    // ネオン：近未来のグリッドと夕陽、ノイズ走る
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "linear-gradient(180deg,#12002e 0%,#3a0a5a 52%,#12002e 52.1%,#000 100%)" }} />
+        {chinN(20).map((i) => (
+          <i key={i} className="s-star" style={{ left: `${chinRnd(i + 3) * 100}%`, top: `${chinRnd(i + 20, 89) * 45}%`, width: 2, height: 2, animationDelay: `${(i % 9) * 0.2}s` }} />
+        ))}
+        <div className="n-sun" />
+        <div className="n-grid" />
+        {[1.4, 2.3, 3.5, 4.6].map((d) => (
+          <div key={d} className="n-glbar" style={{ animationDelay: `${d}s`, top: `${10 + ((d * 37) % 70)}%` }} />
+        ))}
+        <div className="n-scan" />
+        <div className="s-flash" style={{ background: "#ff3bd0", animationDelay: "1.4s" }} />
+        <div className="s-flash" style={{ background: "#3bf5ff", animationDelay: "1.55s" }} />
+      </>
+    );
+  } else if (key === "pinzoro2") {
+    // 魔法陣：金の魔法陣が回り、光の柱が立ち上る
+    const pts = (p) => p.map((q) => q.join(",")).join(" ");
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "radial-gradient(ellipse at 50% 70%,#4a0a6a 0%,#12001f 100%)" }} />
+        {chinN(9).map((i) => (
+          <div key={i} className="n-pillar" style={{ left: `${8 + i * 10}%`, animationDelay: `${1.5 + (i % 5) * 0.16}s` }} />
+        ))}
+        <svg className="n-mc" viewBox="-100 -100 200 200">
+          <g className="n-mc1">
+            <circle r="94" />
+            <circle r="86" strokeDasharray="3 4" />
+            <polygon points={pts([[0, -80], [69.3, 40], [-69.3, 40]])} />
+            <polygon points={pts([[0, 80], [69.3, -40], [-69.3, -40]])} />
+            <circle r="48" />
+          </g>
+          <g className="n-mc2">
+            <circle r="66" strokeDasharray="10 6" />
+            {chinN(12).map((i) => (
+              <line key={i} x1="0" y1="-56" x2="0" y2="-70" transform={`rotate(${i * 30})`} />
+            ))}
+          </g>
+        </svg>
+        {chinN(22).map((i) => (
+          <span key={i} className="n-rise" style={{ left: `${chinRnd(i + 6) * 100}%`, animationDelay: `${1.6 + (i % 9) * 0.3}s` }}>
+            ✦
+          </span>
+        ))}
+        <div className="s-flash" style={{ background: "#ffe27a", animationDelay: "1.5s" }} />
+        <div className="s-flash" style={{ background: "#ffe27a", animationDelay: "3.5s" }} />
+      </>
+    );
+  } else if (key === "god1") {
+    // 天上界：雲の上、後光が差し、羽根が舞い降りる
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "linear-gradient(180deg,#5aa0ff 0%,#bfe0ff 55%,#fff4d0 100%)" }} />
+        <div className="n-rays" />
+        <div className="n-halo" />
+        {[[-10, 8, 150, 0], [30, 2, 190, 1], [62, 6, 170, 2], [86, -2, 150, 3], [10, 20, 120, 4], [70, 18, 130, 5]].map(([l, b, w, i]) => (
+          <div key={i} className="n-cloud" style={{ left: `${l}%`, bottom: `${b}%`, width: w, height: w * 0.4, animationDelay: `${i * 0.4}s` }} />
+        ))}
+        {chinN(16).map((i) => (
+          <span key={i} className="n-feather" style={{ left: `${chinRnd(i + 4) * 100}%`, fontSize: 18 + (i % 3) * 6, animationDelay: `${1.4 + (i % 8) * 0.45}s`, animationDuration: `${3.6 + (i % 4) * 0.5}s` }}>
+            🪶
+          </span>
+        ))}
+        {chinN(10).map((i) => (
+          <span key={i} className="n-twk" style={{ left: `${chinRnd(i + 8) * 100}%`, top: `${chinRnd(i + 30, 89) * 80}%`, animationDelay: `${(i % 6) * 0.3}s` }}>
+            ✨
+          </span>
+        ))}
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "1.6s" }} />
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "4.2s" }} />
+      </>
+    );
+  } else if (key === "god2") {
+    // 黄金の扉：観音開きの扉が震え、開くと眩い光と王冠
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "radial-gradient(ellipse at center,#fffbe0 0%,#ffd23b 35%,#8a5a00 100%)" }} />
+        <div className="n-rays n-rays-g" />
+        <div className="chin-godkanji">王</div>
+        <span className="n-crown2">👑</span>
+        {chinN(60).map((i) => (
+          <span key={i} className="chin-coin" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${2.7 + (i % 10) * 0.28}s` }} />
+        ))}
+        <div className="n-doors">
+          <div className="n-door n-door-l"><i /></div>
+          <div className="n-door n-door-r"><i /></div>
+        </div>
+        <div className="n-slit" />
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "2.2s" }} />
+        <div className="s-flash" style={{ background: "#fff6c8", animationDelay: "4.4s" }} />
+        <div className="s-flash" style={{ background: "#fff6c8", animationDelay: "6.4s" }} />
+      </>
+    );
+  } else if (key === "hifumi1") {
+    // 砂嵐：映像が乱れ、NO SIGNAL
+    decor = (
+      <>
+        <div className="s-bg n-noise" />
+        <div className="n-bars" />
+        <div className="n-roll" />
+        <div className="n-dim" />
+        <div className="n-nosig">NO SIGNAL</div>
+        <div className="n-scan" />
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "2.6s" }} />
+      </>
+    );
+  } else if (key === "hifumi2") {
+    // 警告：赤い警報、WARNINGのテープが画面を横切る
+    decor = (
+      <>
+        <div className="s-bg n-redpulse" />
+        <div className="n-siren n-siren-a" />
+        <div className="n-siren n-siren-b" />
+        <div className="n-tape n-tape-a">
+          <span>{"⚠ WARNING ⚠ WARNING ⚠ WARNING ⚠ WARNING ⚠ WARNING ⚠ WARNING ⚠ WARNING ⚠ WARNING "}</span>
+        </div>
+        <div className="n-tape n-tape-b">
+          <span>{"⚠ DANGER ⚠ DANGER ⚠ DANGER ⚠ DANGER ⚠ DANGER ⚠ DANGER ⚠ DANGER ⚠ DANGER "}</span>
+        </div>
+        {chinN(10).map((i) => (
+          <span key={i} className="n-arrow" style={{ left: `${6 + i * 10}%`, animationDelay: `${1.6 + (i % 5) * 0.3}s` }}>
+            ▼
+          </span>
+        ))}
+        <div className="s-flash" style={{ background: "#ff0000", animationDelay: "1.5s" }} />
+        <div className="s-flash" style={{ background: "#ff0000", animationDelay: "3.0s" }} />
+      </>
+    );
+  } else if (key === "weak1") {
+    // パーティー：紙吹雪と風船で盛大にバカにされる
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "radial-gradient(ellipse at center,#ffb3d9 0%,#c01870 100%)" }} />
+        <div className="n-rays n-rays-p" />
+        <span className="n-bigface">😝</span>
+        {chinN(36).map((i) => (
+          <i key={i} className="n-conf" style={{ left: `${chinRnd(i + 5) * 100}%`, background: CONF[i % 6], animationDelay: `${1.2 + (i % 9) * 0.25}s`, animationDuration: `${2 + (i % 4) * 0.4}s` }} />
+        ))}
+        {chinN(8).map((i) => (
+          <span key={i} className="n-balloon" style={{ left: `${6 + i * 12}%`, animationDelay: `${1.3 + (i % 4) * 0.5}s` }}>
+            🎈
+          </span>
+        ))}
+        {chinN(6).map((i) => (
+          <span key={i} className="n-w" style={{ left: `${10 + chinRnd(i + 12) * 76}%`, top: `${15 + chinRnd(i + 33, 83) * 65}%`, animationDelay: `${2 + i * 0.5}s` }}>
+            ｗ
+          </span>
+        ))}
+        <div className="s-flash" style={{ background: "#fff", animationDelay: "1.5s" }} />
+      </>
+    );
+  } else if (key === "weak2") {
+    // 氷の上：ペンギンが腹ばいで滑って止まり、目を回す
+    decor = (
+      <>
+        <div className="s-bg" style={{ background: "linear-gradient(180deg,#bfe6ff 0%,#6fb4e8 55%,#e8f6ff 55.1%,#a8d8f5 100%)" }} />
+        {chinN(22).map((i) => (
+          <span key={i} className="n-snow" style={{ left: `${chinRnd(i + 2) * 100}%`, fontSize: 12 + (i % 3) * 5, animationDelay: `${(i % 10) * 0.3}s`, animationDuration: `${2.6 + (i % 4) * 0.5}s` }}>
+            ❄
+          </span>
+        ))}
+        <div className="n-ice" />
+        <span className="n-peng">🐧</span>
+        <span className="n-dizzy">💫</span>
+        <span className="n-dizzy2">💦</span>
+      </>
+    );
+  }
+  const isHit = kind !== "hifumi" && kind !== "weak";
+  return (
+    <div key={`s-${rollId}`} className={`chin-fx chin-s chin-s-${key}`}>
+      <div className={`chin-flick ${isHit ? "" : "chin-flick-bad"}`} />
+      {decor}
+      <div className="chin-banner" style={{ background: BANNER_BG[key] }}>
+        {(CHIN_VAR_BANNER[kind] || [])[v] || ""}
+      </div>
+      <div className="chin-fx-text">
+        <div className="chin-big" style={{ fontSize: `min(${fs}px, calc((100vw - 64px - ${fxText.length * 3}px) / ${fxText.length + 0.9}))`, "--sw1": "0.3em", "--sw2": "0.16em" }}>
+          <span className="b1">{fxText}</span>
+          <span className="b2">{fxText}</span>
+          <span className="b3">{fxText}</span>
+        </div>
+        <div className="chin-fx-sub">{chinScoreText(score)}</div>
+      </div>
+    </div>
+  );
+}
 
 // ご飯検索の飛び先（Googleマップ／食べログ）のURLを作る
 const FOOD_KW = { all: "ご飯", restaurant: "レストラン", fast_food: "ファストフード", cafe: "カフェ", ramen: "ラーメン", donburi: "丼" };
@@ -614,11 +929,202 @@ function sndOmen() {
 }
 // 当たり役のとき、出目が止まる直前に音で予告する確率
 const CHIN_OMEN_RATE = 0.35;
+// 暗転が入る確率（役が強いほど入りやすい）
+const CHIN_DARK_RATE = { zoro: 0.4, pinzoro: 0.6, god: 0.8 };
+// 演出ありで役が出るとき、止まった目が転がって本当の目に変わる「どんでん返し」が入る確率（最終的な出目は投げる前に決まっていて、確率は変わらない）
+const CHIN_TURN_RATE = 0.1;
+// ピンゾロが出るとき、直前に「1・2・3」で止まってから3つとも転がって1になる演出の確率
+const CHIN_PINZORO_TURN_RATE = 0.2;
+// 先バレの縁の色（固定）
+const CHIN_EDGE_COLOR = { on: "#ff2b2b" };
 // 出目の結果に応じた音（演出と同じタイミング：溜め→1.5秒ごろにドン）
-function sndResult(kind, tone) {
+// 演出バリエーションの音（v=1：やや珍しい／v=2：レア）。流れは通常と同じで、1.5秒前後にドンと当たる
+function sndResultAlt(ctx, t, kind, v) {
+  const k = `${kind}${v}`;
+  if (k === "shigoro1") {
+    // 電撃：パチパチと弾ける連打＋昇る音
+    sndChirps(ctx, t, 14, 0.1, 2500, 5500, 0.08);
+    sndSweep(ctx, t, 300, 2600, 1.4, 0.06);
+    sndNoise(ctx, t + 0.1, 1.3, { vol: 0.06, lp: 6000, hp: 1500, attack: 0.3 });
+    sndImpact(ctx, t + 1.5, 1.0);
+    sndCymbal(ctx, t + 1.5, 1.2, 0.25);
+    sndPad(ctx, t + 1.55, [74, 78, 81], 1.4, 0.08);
+    sndShine(ctx, t + 1.6, 1.6, 0.08);
+  } else if (k === "shigoro2") {
+    // 太鼓＋ファンファーレ
+    sndToms(ctx, t, 1.5, 0.5);
+    sndImpact(ctx, t + 1.5, 1.0);
+    sndMelody(ctx, t + 1.5, [72, 76, 79, 84, 79, 84], 0.17, { vol: 0.09 });
+    sndCymbal(ctx, t + 1.5, 1.4, 0.28);
+    sndPad(ctx, t + 2.5, [72, 76, 79, 84], 1.2, 0.07);
+  } else if (k === "zoro1") {
+    // ドラムロール＋ブラス3連打
+    sndDrumroll(ctx, t, 1.5, 0.14);
+    sndRiser(ctx, t, 1.5, 0.14);
+    sndStabs(ctx, t + 1.5, [48, 60, 64, 67, 72], [0, 0.2, 0.4]);
+    sndImpact(ctx, t + 1.5, 1.2);
+    sndBrass(ctx, t + 2.0, [48, 60, 64, 67, 72, 76], 1.4, 0.09);
+    sndImpact(ctx, t + 2.0, 1.0);
+    sndCymbal(ctx, t + 2.0, 1.4, 0.3);
+    sndArc(ctx, t + 2.1, 4200, 500, 1.2, 0.06);
+  } else if (k === "zoro2") {
+    // タム回し＋ファンファーレ
+    sndFill(ctx, t, 10, 0.14, 0.28);
+    sndRiser(ctx, t, 1.5, 0.1);
+    sndImpact(ctx, t + 1.5, 1.2);
+    sndMelody(ctx, t + 1.5, [60, 64, 67, 72, null, 67, 72, 76, 79], 0.17, { vol: 0.1 });
+    sndCymbal(ctx, t + 1.5, 1.2, 0.25);
+    sndBrass(ctx, t + 3.0, [48, 60, 64, 67, 72], 1.2, 0.09);
+    sndImpact(ctx, t + 3.0, 1.0);
+    sndCymbal(ctx, t + 3.0, 1.4, 0.28);
+  } else if (k === "pinzoro1") {
+    // 盛り上がる→ブラス連打が上がって転調
+    sndSwell(ctx, t, 1.5, 0.35);
+    sndFill(ctx, t + 0.3, 10, 0.12, 0.3);
+    sndStabs(ctx, t + 1.5, [60, 64, 67, 72], [0, 0.15, 0.3, 0.45]);
+    sndStabs(ctx, t + 2.1, [67, 71, 74, 79], [0, 0.15, 0.3, 0.45]);
+    sndImpact(ctx, t + 2.8, 1.6);
+    sndPad(ctx, t + 2.8, [60, 64, 67, 72, 76], 2.2, 0.08);
+    sndShine(ctx, t + 2.8, 2.0, 0.1);
+    sndCymbal(ctx, t + 2.8, 1.6, 0.3);
+  } else if (k === "pinzoro2") {
+    // 壮大：ドラムロール＋長い旋律
+    sndRiser(ctx, t, 1.6, 0.16);
+    sndDrumroll(ctx, t, 1.6, 0.14);
+    sndArc(ctx, t + 0.2, 4600, 450, 1.3, 0.08);
+    sndArc(ctx, t + 0.5, 4000, 400, 1.1, 0.08);
+    sndImpact(ctx, t + 1.6, 1.6);
+    sndMelody(ctx, t + 1.6, [67, 71, 74, 79, 74, 79, 83, 86], 0.2, { vol: 0.1 });
+    sndPad(ctx, t + 1.6, [43, 55, 59, 62, 67], 3.0, 0.08);
+    sndShine(ctx, t + 2.4, 2.2, 0.11);
+    sndCymbal(ctx, t + 1.6, 1.6, 0.3);
+    sndCymbal(ctx, t + 3.2, 2.0, 0.3);
+    sndImpact(ctx, t + 3.2, 1.4);
+  } else if (k === "god1") {
+    // 雷鳴：落雷3発
+    [0.1, 0.6, 1.1].forEach((d) => {
+      sndNoise(ctx, t + d, 0.7, { vol: 0.4, lp: 900, attack: 0.02 });
+      sndImpact(ctx, t + d, 1.0);
+    });
+    sndRiser(ctx, t, 1.7, 0.18);
+    sndDrone(ctx, t, 1.7, 0.18);
+    sndImpact(ctx, t + 1.7, 2.0);
+    sndCymbal(ctx, t + 1.7, 2.0, 0.35);
+    sndFinale(ctx, t + 2.4, "god");
+  } else if (k === "god2") {
+    // 賛歌：和音が移ろう→長い旋律→光が降り注ぐ
+    sndPad(ctx, t, [48, 52, 55], 0.9, 0.07);
+    sndPad(ctx, t + 0.9, [50, 53, 57], 0.9, 0.07);
+    sndSwell(ctx, t, 1.7, 0.3);
+    sndDrumroll(ctx, t, 1.7, 0.14);
+    sndImpact(ctx, t + 1.7, 2.0);
+    sndMelody(ctx, t + 1.7, [72, 76, 79, 84, 83, 79, 84, 88], 0.24, { vol: 0.1 });
+    sndPad(ctx, t + 1.7, [48, 60, 64, 67, 72, 76], 3.6, 0.09);
+    sndShine(ctx, t + 1.7, 3.2, 0.13);
+    sndCymbal(ctx, t + 1.7, 2.2, 0.3);
+    sndCymbal(ctx, t + 3.5, 2.4, 0.3);
+  } else if (k === "hifumi1") {
+    // 沈むトロンボーン
+    sndDrone(ctx, t, 1.5, 0.12);
+    sndSweep(ctx, t + 0.2, 900, 160, 1.2, 0.06);
+    sndImpact(ctx, t + 1.5, 0.8);
+    [[330, 0], [294, 0.35], [262, 0.7]].forEach(([f, d]) => sndTone(ctx, t + 1.5 + d, f, 0.34, { type: "sawtooth", vol: 0.1, to: f * 0.97, lp: 1300, attack: 0.02 }));
+    sndTone(ctx, t + 2.55, 247, 1.3, { type: "sawtooth", vol: 0.11, to: 110, lp: 1100, attack: 0.02 });
+  } else if (k === "hifumi2") {
+    // 鼓動が速まって、最後に重く沈む
+    [0, 0.55, 1.0].forEach((d) => {
+      sndKick(ctx, t + d, 0.55);
+      sndKick(ctx, t + d + 0.16, 0.4);
+    });
+    sndDrone(ctx, t, 1.5, 0.1);
+    sndPad(ctx, t + 0.3, [41, 42], 1.2, 0.06);
+    sndImpact(ctx, t + 1.5, 1.4);
+    sndBrass(ctx, t + 1.5, [36, 43, 46], 1.4, 0.08);
+    sndTone(ctx, t + 1.5, 200, 1.4, { type: "sawtooth", vol: 0.1, to: 60, lp: 900 });
+  } else if (k === "weak1") {
+    // 煽り：パッパッパー↓
+    sndDrone(ctx, t, 1.4, 0.05);
+    sndKick(ctx, t + 1.5, 0.3);
+    [[392, 0], [370, 0.28], [349, 0.56]].forEach(([f, d]) => sndTone(ctx, t + 1.6 + d, f, 0.26, { type: "sawtooth", vol: 0.11, to: f * 0.97, lp: 1500, attack: 0.02 }));
+    sndTone(ctx, t + 2.54, 330, 1.0, { type: "sawtooth", vol: 0.11, to: 190, lp: 1300, attack: 0.02 });
+    sndTone(ctx, t + 2.54, 332, 1.0, { type: "triangle", vol: 0.1, to: 191 });
+  } else if (k === "weak2") {
+    // ずっこけ：スライドホイッスルが落ちて、ボヨンと弾む
+    sndKick(ctx, t + 1.4, 0.25);
+    sndTone(ctx, t + 1.4, 1800, 0.9, { type: "sine", vol: 0.12, to: 220, attack: 0.02 });
+    [0, 0.2].forEach((d) => sndTone(ctx, t + 2.4 + d, 180, 0.18, { type: "sine", vol: 0.16, to: 520 }));
+    sndTone(ctx, t + 2.9, 330, 0.9, { type: "sawtooth", vol: 0.09, to: 150, lp: 1200, attack: 0.02 });
+  } else {
+    return false;
+  }
+  // レアは、通常よりずっと豪華に：直前の盛り上げ＋当たり後の長いファンファーレ・連打・光・シンバルを足す
+  const hitAt = { shigoro2: 1.5, zoro2: 1.5, pinzoro2: 1.6, god2: 1.7 }[k];
+  if (hitAt != null) {
+    sndSwell(ctx, t, hitAt, 0.3);
+    sndFill(ctx, t, Math.round(hitAt / 0.12), 0.12, 0.25);
+    sndBrass(ctx, t + hitAt + 0.15, [48, 60, 64, 67, 72], 1.8, 0.075);
+    sndMelody(ctx, t + hitAt + 0.1, [84, 88, 91, 96], 0.14, { vol: 0.07 });
+    sndShine(ctx, t + hitAt, 3.0, 0.11);
+    sndChirps(ctx, t + hitAt + 0.3, 14, 0.09, 1800, 3800, 0.075);
+    sndArc(ctx, t + hitAt + 0.2, 5200, 500, 1.4, 0.07);
+    sndCymbal(ctx, t + hitAt + 0.6, 1.8, 0.3);
+    sndImpact(ctx, t + hitAt + 0.6, 1.4);
+    // 2段目：和音が移って盛り返す
+    sndPad(ctx, t + hitAt + 1.2, [62, 66, 69, 74], 1.6, 0.08);
+    sndStabs(ctx, t + hitAt + 1.2, [50, 62, 66, 69, 74], [0, 0.18, 0.36]);
+    sndMelody(ctx, t + hitAt + 2.2, [72, 76, 79, 84, 88, 91, 96], 0.16, { vol: 0.08 });
+    sndCymbal(ctx, t + hitAt + 1.8, 1.8, 0.3);
+    sndImpact(ctx, t + hitAt + 1.8, 1.5);
+    // 3段目：最後に特大の和音を長く伸ばす
+    sndBrass(ctx, t + hitAt + 3.3, [48, 60, 64, 67, 72, 76], 2.6, 0.085);
+    sndPad(ctx, t + hitAt + 3.3, [48, 60, 64, 67, 72, 76, 79], 3.0, 0.085);
+    sndImpact(ctx, t + hitAt + 3.3, 2.0);
+    sndCymbal(ctx, t + hitAt + 3.3, 2.6, 0.34);
+    sndShine(ctx, t + hitAt + 3.3, 3.2, 0.12);
+  } else if (k === "hifumi2") {
+    sndImpact(ctx, t + 2.1, 1.2);
+    sndBrass(ctx, t + 2.1, [33, 40, 43], 1.6, 0.07);
+    sndNoise(ctx, t + 1.5, 1.4, { vol: 0.25, lp: 700, attack: 0.02 });
+  } else if (k === "weak2") {
+    sndTone(ctx, t + 3.2, 1600, 0.7, { type: "sine", vol: 0.1, to: 200, attack: 0.02 });
+    [0, 0.18, 0.36].forEach((d) => sndTone(ctx, t + 3.9 + d, 170, 0.16, { type: "sine", vol: 0.15, to: 500 }));
+    sndNoise(ctx, t + 2.3, 0.4, { vol: 0.15, lp: 1500, attack: 0.01 });
+  }
+  return true;
+}
+// 演出バリエーションの出やすさ（%）：[通常, 珍しい, レア]
+const CHIN_VAR_WEIGHTS = [60, 30, 10];
+function pickChinVariant() {
+  const total = CHIN_VAR_WEIGHTS.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < CHIN_VAR_WEIGHTS.length; i++) {
+    r -= CHIN_VAR_WEIGHTS[i];
+    if (r < 0) return i;
+  }
+  return 0;
+}
+// 画面に出す文字・バナー（バリエーションごと）
+const CHIN_VAR_TEXT = {
+  shigoro: ["シゴロ！", "シゴロ！", "シゴロ！！"],
+  zoro: ["ゾロ目！", "ゾロ目！！", "ゾロ目！！！"],
+  pinzoro: ["ピンゾロ！", "ピンゾロ！！", "ピンゾロ！！！"],
+  god: ["天下無双！", "運王の極み！", "天下無双！！！"],
+  hifumi: ["ヒフミ…", "ヒフミ…", "ヒフミ…"],
+  weak: ["ドンマイ！", "どんまい！", "ドンマイｗｗ"],
+};
+const CHIN_VAR_BANNER = {
+  shigoro: ["チャンス!!", "チャンスアップ!!", "激アツ寸前!!"],
+  zoro: ["激アツ!!", "超激アツ!!", "確定!!"],
+  pinzoro: ["超プレミア!!", "超超プレミア!!", "神プレミア!!"],
+  god: ["運王!!", "運王!!!", "運王確定!!"],
+  hifumi: ["ヤバい…", "ガーン…", "絶望…"],
+  weak: ["しょぼい…", "どんまい〜", "ずっこけ…"],
+};
+function sndResult(kind, tone, v = 0) {
   const ctx = sndCtx();
   if (!ctx) return;
   const t = ctx.currentTime + 0.02;
+  if (v > 0 && kind && sndResultAlt(ctx, t, kind, v)) return;
   if (kind === "hifumi") {
     // ハズレ：低くうなる→沈むインパクト
     sndDrone(ctx, t, 1.5, 0.12);
@@ -1880,10 +2386,13 @@ export default function BattleRecord() {
   const [chinRolling, setChinRolling] = useState(false);
   const [chinRolled, setChinRolled] = useState(false);
   const [chinLocked, setChinLocked] = useState(0);
+  const [chinHint, setChinHint] = useState(false);
+  const [chinEdge, setChinEdge] = useState("");
   const [chinRollId, setChinRollId] = useState(0);
   const chinBg = "red";
   const [chinFull, setChinFull] = useState(false);
   const [chinDark, setChinDark] = useState(false);
+  const [chinVar, setChinVar] = useState(0); // 今回の演出バリエーション（0=通常／1=珍しい／2=レア）
   const [chinFxOn, setChinFxOn] = useState(false);
   const [chinSound, setChinSound] = useState(false);
   // サイコロ画面を開き直したら最初の状態（3個・未投擲）に戻す
@@ -1901,6 +2410,7 @@ export default function BattleRecord() {
     setChinFull(false);
     setChinDark(false);
     // 演出・音のオンオフはツールを閉じるまで維持する（起動時はオフ）
+    setChinVar(0);
   }, [screen]);
   // サイコロ画面を開いている間は画面スクロールを止める
   useEffect(() => {
@@ -1949,6 +2459,8 @@ export default function BattleRecord() {
     setChinRolling(true);
     setChinRolled(false);
     setChinLocked(0);
+    setChinHint(false);
+    setChinEdge("");
     const final = chinRandDice(n);
     const finalO = Array.from({ length: n }, () => Math.floor(Math.random() * 4));
     const sign = () => (Math.random() < 0.5 ? -1 : 1);
@@ -1982,11 +2494,44 @@ export default function BattleRecord() {
     };
     dice.forEach((_, i) => apply(i, 0));
     // 456以上の役（シゴロ・ゾロ目・ピンゾロ等）が確定しているとき、一定確率でサイコロを投げた瞬間に予告音を鳴らす
+    const myVar = pickChinVariant(); // 今回の演出バリエーション
+    setChinVar(myVar);
     const omenFx = chinEffect(n, final);
+    // 先バレ：35%で発生し、発生したら「予告音」「サイコロの数の太字」「マットの縁の色」のうちどれか1つだけが出る
     if (chinFxOn && omenFx && omenFx.kind !== "hifumi" && omenFx.kind !== "weak" && Math.random() < CHIN_OMEN_RATE) {
-      if (chinSound && alive()) sndOmen(); // 投げた瞬間に鳴らす
+      const pick = Math.floor(Math.random() * 3);
+      if (pick === 0) {
+        if (chinSound && alive()) sndOmen(); // 投げた瞬間に鳴らす
+      } else if (pick === 1) {
+        setChinHint(true);
+      } else {
+        setChinEdge("on");
+      }
     }
-    setChinDice(final);
+    // どんでん返し：1つのサイコロが最初は別の目で止まり、あとで転がって本当の目に変わる（見せかけだけで、最終の出目は final のまま）
+    // 役（シゴロ・ゾロ目・ピンゾロ・天下無双）が出る投げのときだけ。最初は役にならない目で止まって見せる
+    const hitFx = chinEffect(n, final);
+    const isHitRoll = !!hitFx && hitFx.kind !== "hifumi" && hitFx.kind !== "weak";
+    let turnK = chinFxOn && isHitRoll && Math.random() < CHIN_TURN_RATE ? Math.floor(Math.random() * n) : -1;
+    let shownDice = final.slice();
+    if (turnK >= 0) {
+      let ok = false;
+      for (let tries = 0; tries < 12 && !ok; tries++) {
+        shownDice = final.slice();
+        shownDice[turnK] = ((final[turnK] + Math.floor(Math.random() * 5)) % 6) + 1;
+        if (!chinEffect(n, shownDice)) ok = true;
+        else turnK = Math.floor(Math.random() * n);
+      }
+      if (!ok) turnK = -1; // 役にならない見せかけが作れなければ、どんでん返しはやめる
+    }
+    if (turnK < 0) shownDice = final.slice();
+    let turnIdx = turnK >= 0 ? [turnK] : [];
+    // ピンゾロ（1・1・1）：先に「1・2・3」を見せてから、3つとも転がって1になる
+    if (chinFxOn && n === 3 && hitFx && hitFx.kind === "pinzoro" && Math.random() < CHIN_PINZORO_TURN_RATE) {
+      shownDice = [1, 2, 3];
+      turnIdx = [0, 1, 2];
+    }
+    setChinDice(shownDice);
     setChinOrient(finalO);
     await new Promise((resolve) => {
       const start = performance.now();
@@ -2019,9 +2564,57 @@ export default function BattleRecord() {
     });
     if (!alive()) return; // 画面を移った／別の投げに替わった
     setChinLocked(n);
-    // ゾロ目以上の当たりは、画面が暗転してから演出に入る
+    if (turnIdx.length > 0) {
+      // 一呼吸おいて、そのサイコロだけがぴょんと跳ねて転がり、本当の目に変わる
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      if (!alive()) return;
+      const axisX = Math.random() < 0.5;
+      const sgn = sign();
+      const DUR = 900;
+      await new Promise((resolve) => {
+        const t0 = performance.now();
+        let swapped = false;
+        const tick = (now) => {
+          if (!alive()) return resolve();
+          const p = Math.min(1, (now - t0) / DUR);
+          const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          const hop = Math.sin(Math.PI * p) * size * 0.8;
+          turnIdx.forEach((ti, q) => {
+            const mv = chinMoveRefs.current[ti];
+            const sp = chinSpinRefs.current[ti];
+            const sh = chinShadowRefs.current[ti];
+            const sg = q % 2 === 0 ? sgn : -sgn;
+            if (mv) mv.style.transform = `translate3d(0px, ${-hop}px, 0)`;
+            if (sp) sp.style.transform = `${axisX ? "rotateX" : "rotateY"}(${sg * 360 * e}deg)`;
+            if (sh) {
+              sh.style.transform = `translateX(0px) scale(${1 - 0.35 * Math.sin(Math.PI * p)})`;
+              sh.style.opacity = String(0.8 - 0.4 * Math.sin(Math.PI * p));
+            }
+          });
+          if (!swapped && p >= 0.5) {
+            swapped = true;
+            setChinDice(final); // 空中で裏返っている最中に目を入れ替える
+          }
+          if (p >= 1) {
+            turnIdx.forEach((ti) => {
+              const sp = chinSpinRefs.current[ti];
+              if (sp) sp.style.transform = "rotateX(0deg) rotateY(0deg) rotateZ(0deg)";
+            });
+            if (chinSound) sndThud(0.9);
+            chinVibrate(25);
+            resolve();
+          } else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      if (!alive()) return;
+      setChinDice(final);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      if (!alive()) return;
+    }
+    // ゾロ目以上の当たりは、確率で画面が暗転してから演出に入る
     const preFx = chinEffect(n, final);
-    if (chinFxOn && preFx && (preFx.kind === "zoro" || preFx.kind === "pinzoro" || preFx.kind === "god")) {
+    if (chinFxOn && preFx && CHIN_DARK_RATE[preFx.kind] && Math.random() < CHIN_DARK_RATE[preFx.kind]) {
       setChinDark(true);
       if (chinSound && alive()) sndBlackout();
       chinVibrate(60);
@@ -2030,13 +2623,15 @@ export default function BattleRecord() {
       setChinDark(false);
     }
     setChinRolling(false);
+    setChinHint(false);
+    setChinEdge("");
     setChinRolled(true);
     setChinRollId((v) => v + 1);
     const fx = chinEffect(n, final);
     const tone = chinTone(n, final);
     // 演出あり：役ごとの音／演出なし：どの出目でもワンペアと同じ音
     if (chinSound && alive()) {
-      if (chinFxOn) sndResult(fx ? fx.kind : null, tone);
+      if (chinFxOn) sndResult(fx ? fx.kind : null, tone, myVar);
       else sndResult(null, "pair");
     }
     chinVibrate(
@@ -6315,7 +6910,11 @@ export default function BattleRecord() {
               <button
                 key={n}
                 onClick={() => chinChangeCount(n)}
-                style={{ ...styles.chip, ...(chinCount === n ? styles.chipActive : {}) }}
+                style={{
+                  ...styles.chip,
+                  ...(chinCount === n ? styles.chipActive : {}),
+                  ...(chinHint && chinCount === n ? { fontWeight: 900, fontSize: 22, transform: "scale(1.3)", textShadow: "0 0 8px #ffb000, 0 0 16px #ff6a00", transition: "all 0.15s" } : {}),
+                }}
               >
                 {n}
               </button>
@@ -6364,6 +6963,10 @@ export default function BattleRecord() {
             .chin-flick-bad{animation-name:chinFlickBad}
             .chin-banner{position:absolute;left:-10%;right:-10%;top:44%;height:76px;margin-top:-38px;display:flex;align-items:center;justify-content:center;z-index:2;font-size:min(44px,calc((100vw - 64px) / 8.5));font-weight:900;font-style:italic;color:#fff;letter-spacing:3px;text-shadow:3px 3px 0 #000,-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000,0 4px 0 #000;transform:translateX(120%) skewX(-14deg);animation:chinBanner 1.4s ease-out .5s both}
             .chin-banner-zoro{background:linear-gradient(90deg,#7a0010,#e0101e,#7a0010)}
+            .chin-fx-zoro.chin-v0 .chin-fx-text::before,.chin-fx-pinzoro.chin-v0 .chin-fx-text::before{content:"";position:absolute;left:50%;width:150vw;margin-left:-75vw;top:-10px;bottom:-10px;z-index:-1;transform:scaleX(0);animation:chinBandIn .45s ease-out 1.5s forwards;border-top:4px solid #fff;border-bottom:4px solid #fff;box-shadow:0 0 22px rgba(255,255,255,.55)}
+            .chin-fx-zoro.chin-v0 .chin-fx-text::before{background:linear-gradient(90deg,#4a0008,#c80c20 25%,#ff7a1a 50%,#c80c20 75%,#4a0008)}
+            .chin-fx-pinzoro.chin-v0 .chin-fx-text::before{background:linear-gradient(90deg,#3a0060,#c800ff 25%,#ffd23b 50%,#c800ff 75%,#3a0060)}
+            @keyframes chinBandIn { 0%{transform:scaleX(0)} 100%{transform:scaleX(1)} }
             .chin-banner-shigoro{background:linear-gradient(90deg,#9a6400,#f0b400,#9a6400)}
             .chin-banner-hifumi{background:linear-gradient(90deg,#0a1440,#1c3a9a,#0a1440)}
             .chin-bolt{position:absolute;inset:0;z-index:2;opacity:0;animation:chinBolt .3s steps(1) 1.45s 5}
@@ -6373,7 +6976,7 @@ export default function BattleRecord() {
             @keyframes chinPulse { from{opacity:.15;transform:scale(.8)} to{opacity:.75;transform:scale(1.25)} }
             @keyframes chinFw { 0%{transform:rotate(var(--a)) translateX(4px) scale(1);opacity:1} 100%{transform:rotate(var(--a)) translateX(78px) scale(.3);opacity:0} }
             @keyframes chinBannerBg { to{background-position:200% 0} }
-            .chin-pz{animation:chinQuake .5s 4 1.5s,chinRainbowGlow 1s 4}
+            .chin-pz{animation:chinQuake .5s 6 1.5s,chinRainbowGlow 1s 6}
             .chin-flick-pz{animation-name:chinFlickPz;animation-duration:1.1s}
             .chin-banner-pinzoro{background:linear-gradient(90deg,#ff0040,#ffb000,#00d8ff,#9a3bff,#ff0040,#ffb000);background-size:200% 100%;animation:chinBanner 1.6s ease-out .6s both,chinBannerBg 1s linear infinite}
             .chin-pzpulse{position:absolute;inset:-20%;z-index:1;opacity:0;background:radial-gradient(circle,rgba(255,40,40,.95) 0%,rgba(255,40,40,0) 62%);animation:chinPulse .45s ease-in-out 1.45s infinite alternate}
@@ -6385,8 +6988,8 @@ export default function BattleRecord() {
             @keyframes chinGodIn { to{opacity:.55} }
             @keyframes chinBeam { 0%{transform:scaleY(0);opacity:1} 100%{transform:scaleY(1);opacity:0} }
             @keyframes chinKanji { 0%{opacity:0;transform:scale(3)} 100%{opacity:.4;transform:scale(1)} }
-            .chin-god{animation:chinQuake .4s 8 1.5s,chinRainbowGlow .8s 8}
-            .chin-fx-god{animation-duration:5.8s;--edge:#ff3b00;--edge2:#5a0000;--glow:#fff27a;--g1:#ffffff;--g2:#fff3a8;--g3:#ffb300;--g4:#fff6c8}
+            .chin-god{animation:chinQuake .4s 12 1.5s,chinRainbowGlow .8s 10}
+            .chin-fx-god{animation-duration:8s;--edge:#ff3b00;--edge2:#5a0000;--glow:#fff27a;--g1:#ffffff;--g2:#fff3a8;--g3:#ffb300;--g4:#fff6c8}
             .chin-flick-god{animation-name:chinFlickPz;animation-duration:1.7s}
             .chin-banner-god{background:linear-gradient(90deg,#ff0040,#ffb000,#00d8ff,#9a3bff,#ff0040,#ffb000);background-size:200% 100%;animation:chinBanner 1.7s ease-out .6s both,chinBannerBg .7s linear infinite}
             .chin-godbg{position:absolute;left:-60%;top:-60%;width:220%;height:220%;z-index:1;opacity:0;background:conic-gradient(#ff3b6b,#ffd23b,#7bff6b,#3bd6ff,#9a3bff,#ff3b6b);animation:chinRays 3s linear infinite,chinGodIn .3s 1.6s forwards;-webkit-mask-image:radial-gradient(circle,transparent 8%,#000 60%);mask-image:radial-gradient(circle,transparent 8%,#000 60%)}
@@ -6404,9 +7007,10 @@ export default function BattleRecord() {
             .chin-fx-shigoro{--edge:#8a5200;--edge2:#4a2b00;--glow:#ffd23b;--g1:#fffbe0;--g2:#ffe27a;--g3:#d89a00;--g4:#ffd84a}
             .chin-fx-hifumi{--edge:#10186a;--edge2:#05083a;--glow:#4a5aff;--g1:#ffffff;--g2:#cfd8ff;--g3:#7f8ccf;--g4:#b9c4f5}
             .chin-fx-sub{font-size:20px;font-weight:900;color:#fff;letter-spacing:2px;padding:2px 16px;background:rgba(0,0,0,.55);border:2px solid var(--glow);border-radius:20px;text-shadow:0 2px 0 #000}
-            .chin-quake{animation:chinQuake .6s 3 1.5s}
-            .chin-rainbow{animation:chinRainbowGlow 1s 3}
-            .chin-fx{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;overflow:hidden;animation:chinFxFade 4s forwards}
+            .chin-quake{animation:chinQuake .6s 5 1.5s}
+            .chin-rainbow{animation:chinRainbowGlow 1s 5}
+            .chin-fx{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;overflow:hidden;animation:chinFxFade 6s forwards}
+            .chin-fx.chin-v2{animation-duration:7.5s}
             .chin-fx-text{position:relative;max-width:100%;font-size:46px;font-weight:900;letter-spacing:2px;text-align:center;z-index:3}
             .chin-fx-hifumi{background:radial-gradient(ellipse at center, rgba(10,0,30,.35) 0%, rgba(0,0,0,.88) 100%)}
             .chin-fx-hifumi .chin-fx-text{color:#c8c8ff;text-shadow:0 0 8px #5a5aff,0 0 22px #2b2bb0,0 4px 0 #000;animation:chinDrop 1.2s ease-out 1.5s both}
@@ -6422,6 +7026,217 @@ export default function BattleRecord() {
             .chin-spark{position:absolute;bottom:20px;font-size:22px;opacity:0;animation:chinRise 2s ease-out infinite}
             .chin-fx-zoro .chin-ring{position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;border:5px solid #fff;opacity:0;animation:chinRipple 1.3s ease-out infinite}
             .chin-fx-zoro .chin-fx-text{color:#fff;text-shadow:0 0 10px #ff3b6b,0 0 24px #3bd6ff,0 3px 0 rgba(0,0,0,.6);animation:chinSlam .6s ease-out 1.5s both,chinHue 1.4s linear 1.5s infinite}
+            @keyframes chinWobble { 0%,100%{transform:rotate(-7deg) scale(1)} 50%{transform:rotate(7deg) scale(1.07)} }
+            .chin-fx-shigoro.chin-v1{filter:hue-rotate(185deg)}
+            .chin-fx-shigoro.chin-v2{filter:hue-rotate(290deg)}
+            .chin-fx-zoro.chin-v1{filter:hue-rotate(190deg)}
+            .chin-fx-zoro.chin-v2{filter:hue-rotate(60deg)}
+            .chin-fx-pinzoro.chin-v1{filter:hue-rotate(130deg)}
+            .chin-fx-pinzoro.chin-v2{filter:hue-rotate(250deg)}
+            .chin-fx-god.chin-v2{animation-duration:9.5s}
+            .chin-fx-god.chin-v1{filter:hue-rotate(190deg)}
+            .chin-fx-god.chin-v2{filter:hue-rotate(300deg)}
+            .chin-fx-hifumi.chin-v1{filter:hue-rotate(-90deg)}
+            .chin-fx-hifumi.chin-v2{filter:hue-rotate(120deg) saturate(1.5)}
+            .chin-fx-hifumi.chin-v2 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,chinWobble .12s linear 2.7s infinite}
+            .chin-fx-weak.chin-v1{--edge:#d81b7a;--edge2:#6a0a3e;--glow:#ff6bb5;--g1:#ffffff;--g2:#ffd6ec;--g3:#ff7fbf;--g4:#ffe0f0;background:rgba(40,0,28,.4)}
+            .chin-fx-weak.chin-v1 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,chinWobble .45s ease-in-out 2.7s infinite}
+            .chin-fx-weak.chin-v2{filter:hue-rotate(110deg)}
+            .chin-fx-weak.chin-v2 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,chinWobble .9s ease-in-out 2.7s infinite}
+            .chin-v1 .chin-ring,.chin-v2 .chin-ring{position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;border:5px solid #fff;opacity:0;animation:chinRipple 1.3s ease-out infinite}
+            .chin-fx-shigoro.chin-v2 .chin-banner,.chin-fx-zoro.chin-v2 .chin-banner,.chin-fx-pinzoro.chin-v2 .chin-banner,.chin-fx-god.chin-v2 .chin-banner{background:linear-gradient(90deg,#ff0040,#ffb000,#00d8ff,#9a3bff,#ff0040,#ffb000);background-size:200% 100%;animation:chinBanner 1.6s ease-out .6s both,chinBannerBg 1s linear infinite}
+            .chin-fx-shigoro.chin-v2 .chin-fx-text,.chin-fx-zoro.chin-v2 .chin-fx-text{animation:chinSlam .6s ease-out 1.5s both,chinHue 1.4s linear 1.5s infinite}
+            @keyframes chinRareBn { 0%{transform:translateX(120%) skewX(-14deg)} 22%{transform:translateX(0) skewX(-14deg)} 82%{transform:translateX(0) skewX(-14deg);opacity:1} 100%{transform:translateX(-120%) skewX(-14deg);opacity:0} }
+            @keyframes chinRareBnR { 0%{transform:translateX(-120%) skewX(-14deg)} 22%{transform:translateX(0) skewX(-14deg)} 82%{transform:translateX(0) skewX(-14deg);opacity:1} 100%{transform:translateX(120%) skewX(-14deg);opacity:0} }
+            @keyframes chinRStar { 0%{transform:translateY(-30px) scale(.6);opacity:0} 20%{opacity:1} 100%{transform:translateY(300px) scale(1.3);opacity:0} }
+            .chin-rareflash{position:absolute;inset:0;background:#fff;opacity:0;z-index:4;animation:chinFlash .55s ease-out forwards}
+            .chin-rarebn{position:absolute;left:-10%;right:-10%;height:38px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;font-style:italic;color:#fff;letter-spacing:3px;background:linear-gradient(90deg,#3a0060,#c800ff,#ffd23b,#c800ff,#3a0060);z-index:4;text-shadow:2px 2px 0 #000;transform:translateX(120%) skewX(-14deg)}
+            .chin-rarebn-top{top:7%;animation:chinRareBn 1.5s ease-out .2s both}
+            .chin-rarebn-bot{bottom:7%;animation:chinRareBnR 1.5s ease-out .45s both}
+            .chin-rstar{position:absolute;top:0;font-size:22px;opacity:0;z-index:3;animation:chinRStar 2.2s ease-in infinite}
+            .chin-v2 .chin-fx-text .b1{text-shadow:0 9px 0 #000,0 0 36px var(--glow),0 0 80px var(--glow)}
+            .chin-s{animation-duration:6.5s}
+            .chin-s-shigoro2,.chin-s-zoro2,.chin-s-pinzoro2,.chin-s-hifumi2,.chin-s-weak2{animation-duration:7.5s}
+            .chin-s-god1{animation-duration:8s}
+            .chin-s-god2{animation-duration:9.5s}
+            .s-bg{position:absolute;inset:0;z-index:0}
+            .s-svg{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+            .s-flash{position:absolute;inset:0;opacity:0;z-index:4;animation:chinFlash .55s ease-out forwards}
+            .s-star{position:absolute;border-radius:50%;background:#fff;z-index:1;animation:sTwink 1.6s ease-in-out infinite}
+            @keyframes sTwink { 0%,100%{opacity:.15} 50%{opacity:1} }
+            @keyframes sJit { 0%{transform:translate(0,0)} 25%{transform:translate(2px,-2px)} 50%{transform:translate(-3px,1px)} 75%{transform:translate(1px,3px)} 100%{transform:translate(0,0)} }
+            @keyframes sFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+            @keyframes sHeat { 0%,100%{transform:skewX(0)} 25%{transform:skewX(3deg) translateY(-2px)} 75%{transform:skewX(-3deg) translateY(2px)} }
+            @keyframes sGlitch { 0%{transform:translate(0)} 20%{transform:translate(-4px,2px)} 40%{transform:translate(4px,-2px)} 60%{transform:translate(-2px,-3px)} 80%{transform:translate(3px,3px)} 100%{transform:translate(0)} }
+            @keyframes sSag { 0% {transform:translateY(0) rotate(0) scale(1)} 100%{transform:translateY(16px) rotate(-4deg) scale(.95)} }
+            @keyframes sTrip { 0%{transform:rotate(0) translateY(0)} 18%{transform:rotate(-24deg) translateY(-14px)} 38%{transform:rotate(80deg) translateY(30px)} 50%{transform:rotate(88deg) translateY(20px)} 60%{transform:rotate(78deg) translateY(30px)} 100%{transform:rotate(86deg) translateY(30px)} }
+            @keyframes nSpin { to{transform:rotate(360deg)} }
+            @keyframes nRGB { 0%,100%{filter:drop-shadow(3px 0 0 #ff2bd6) drop-shadow(-3px 0 0 #00f0ff)} 50%{filter:drop-shadow(-4px 0 0 #ff2bd6) drop-shadow(4px 0 0 #00f0ff)} }
+            .n-rays{position:absolute;left:50%;top:50%;width:900px;height:900px;margin:-450px 0 0 -450px;z-index:1;background:repeating-conic-gradient(rgba(255,255,255,.6) 0 7deg,transparent 7deg 18deg);-webkit-mask-image:radial-gradient(circle,#000 8%,transparent 62%);mask-image:radial-gradient(circle,#000 8%,transparent 62%);animation:nSpin 26s linear infinite}
+            .n-rays-g{background:repeating-conic-gradient(rgba(255,255,255,.75) 0 6deg,transparent 6deg 16deg);animation-duration:14s}
+            .n-rays-p{background:repeating-conic-gradient(rgba(255,255,255,.45) 0 8deg,transparent 8deg 20deg);animation-duration:10s}
+            /* 斬撃 */
+            .n-half{position:absolute;inset:-4%;z-index:3;background:linear-gradient(135deg,#0a1a3a,#02060f)}
+            .n-half-a{clip-path:polygon(0 0,100% 0,0 100%);animation:nHalfA .7s cubic-bezier(.6,0,1,.6) 1.5s forwards}
+            .n-half-b{clip-path:polygon(100% 0,100% 100%,0 100%);animation:nHalfB .7s cubic-bezier(.6,0,1,.6) 1.5s forwards}
+            @keyframes nHalfA { 0%{transform:translate(0,0)} 100%{transform:translate(-70%,-70%) rotate(-12deg);opacity:0} }
+            @keyframes nHalfB { 0%{transform:translate(0,0)} 100%{transform:translate(70%,70%) rotate(10deg);opacity:0} }
+            .n-slash{position:absolute;left:-20%;width:140%;height:5px;z-index:4;background:linear-gradient(90deg,transparent,#fff 20%,#fff 80%,transparent);box-shadow:0 0 14px 4px #9fe6ff;opacity:0;animation:nSlash .35s ease-out both}
+            @keyframes nSlash { 0%{opacity:0;clip-path:inset(0 100% 0 0)} 40%{opacity:1;clip-path:inset(0 0 0 0)} 100%{opacity:0;clip-path:inset(0 0 0 0)} }
+            .n-cut{position:absolute;left:-30%;width:160%;top:50%;height:6px;margin-top:-3px;z-index:4;background:#fff;box-shadow:0 0 24px 8px #bff0ff;transform:rotate(-37deg);opacity:0;animation:nCut .6s ease-out 1.45s both}
+            @keyframes nCut { 0%{opacity:0;clip-path:inset(0 100% 0 0)} 30%{opacity:1;clip-path:inset(0 0 0 0)} 100%{opacity:0} }
+            .n-spark{position:absolute;width:7px;height:7px;z-index:2;background:#fff;border-radius:50%;box-shadow:0 0 10px 3px #bff0ff;opacity:0;animation:nSparkA 1.1s ease-out infinite}
+            @keyframes nSparkA { 0%{opacity:0;transform:scale(.3)} 30%{opacity:1;transform:scale(1.4)} 100%{opacity:0;transform:scale(.2) translateY(30px)} }
+            /* 花火 */
+            .n-fw{position:absolute;width:0;height:0;z-index:2}
+            .n-fw i{position:absolute;left:0;top:0;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--c);box-shadow:0 0 8px 2px var(--c);opacity:0;animation:nFw 1.8s ease-out 2 both}
+            .n-fw b{position:absolute;left:-30px;top:-30px;width:60px;height:60px;border-radius:50%;background:radial-gradient(circle,var(--c),transparent 70%);opacity:0;animation:nFwGlow 1.8s ease-out 2 both}
+            @keyframes nFw { 0%{opacity:1;transform:rotate(var(--a)) translateX(0) scale(1.2)} 70%{opacity:1} 100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scale(.3)} }
+            @keyframes nFwGlow { 0%{opacity:.9;transform:scale(.3)} 30%{opacity:.6;transform:scale(2.4)} 100%{opacity:0;transform:scale(3)} }
+            .n-city{position:absolute;left:0;right:0;bottom:0;height:16%;z-index:2;background:#05061a;clip-path:polygon(0 60%,6% 60%,6% 30%,12% 30%,12% 55%,20% 55%,20% 20%,27% 20%,27% 50%,35% 50%,35% 35%,42% 35%,42% 60%,52% 60%,52% 25%,60% 25%,60% 55%,68% 55%,68% 30%,76% 30%,76% 50%,84% 50%,84% 22%,91% 22%,91% 58%,100% 58%,100% 100%,0 100%)}
+            /* スロット */
+            .n-lights{position:absolute;inset:6px;border:9px dotted #ffd23b;border-radius:16px;z-index:3;animation:nLights .45s steps(1) infinite}
+            @keyframes nLights { 0%{border-color:#ffd23b} 50%{border-color:#ff3b3b} }
+            .n-slot{position:absolute;left:50%;top:3%;z-index:3;display:flex;gap:5px;padding:7px;transform:translateX(-50%);border-radius:18px;border:3px solid #ffd23b;background:linear-gradient(180deg,#f4f4fa,#8a8a98 48%,#c8c8d6);box-shadow:0 0 22px rgba(255,210,59,.8),0 6px 0 #5a0a0a,inset 0 2px 3px #fff}
+            .n-slot::after{content:"";position:absolute;left:4px;right:4px;top:50%;height:3px;margin-top:-1px;background:rgba(255,40,40,.85);box-shadow:0 0 8px #f33;border-radius:2px}
+            .n-reel{position:relative;width:56px;height:72px;overflow:hidden;border-radius:8px;border:2px solid #3a3a48;background:linear-gradient(180deg,#8f8fa0 0,#fff 20%,#fff 80%,#8f8fa0 100%);box-shadow:inset 0 0 10px rgba(0,0,0,.55)}
+            .n-reel::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.32) 0,transparent 26%,transparent 74%,rgba(0,0,0,.32) 100%);pointer-events:none}
+            .n-reelin{animation:nReel .2s linear forwards;animation-delay:.8s}
+            .n-reelin b{display:block;height:72px;line-height:72px;text-align:center;font-weight:900;font-family:"Hiragino Sans","Yu Gothic",sans-serif}
+            .n-num{font-size:58px;background:linear-gradient(180deg,#fff7c2 0,#ffd23b 45%,#d88a00 55%,#ffe27a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 1px #7a0a0a) drop-shadow(0 2px 0 #7a0a0a) drop-shadow(0 0 3px #7a0a0a)}
+            .n-red{font-size:46px;color:#d4141c}
+            .n-star2{font-size:48px;color:#e0a000}
+            .n-blk{font-size:46px;color:#1a1a22}
+            .n-bar{font-size:26px;color:#fff;letter-spacing:1px;background:#1a1a22;margin:18px 4px;height:36px!important;line-height:36px!important;border-radius:4px}
+            @keyframes nReel { 0%{transform:translateY(0)} 100%{transform:translateY(-360px)} }
+            /* 隕石 */
+            .n-world{position:absolute;inset:0;z-index:0;animation:nQuake .5s linear 1.5s 4}
+            @keyframes nQuake { 0%,100%{transform:translate(0,0)} 20%{transform:translate(-8px,5px)} 40%{transform:translate(7px,-6px)} 60%{transform:translate(-6px,-4px)} 80%{transform:translate(6px,6px)} }
+            .n-meteor{position:absolute;left:50%;top:50%;width:0;height:0;z-index:3;animation:nMeteor 1.5s cubic-bezier(.4,0,.9,.6) both}
+            @keyframes nMeteor { 0%{transform:translate(-100px,-190px) scale(.5)} 92%{opacity:1;transform:translate(0,0) scale(1.6)} 100%{opacity:0;transform:translate(0,0) scale(2.4)} }
+            .n-mball{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff7c2,#ff9d00 40%,#c82000 75%,#4a0a00)}
+            .n-mtrail{position:absolute;left:-26px;top:-340px;width:52px;height:340px;transform-origin:50% 100%;transform:rotate(-28deg);background:linear-gradient(0deg,rgba(255,160,40,.95),rgba(255,80,0,0));border-radius:50% 50% 0 0}
+            .n-shock{position:absolute;left:50%;top:50%;width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;border:6px solid #ffd0a0;opacity:0;animation:nShock 1.2s ease-out both}
+            @keyframes nShock { 0%{opacity:.95;transform:scale(.2)} 100%{opacity:0;transform:scale(4.2)} }
+            .n-rock{position:absolute;left:50%;top:50%;background:#5a3a22;border:1px solid #2a1608;opacity:0;animation:nRock 2s ease-out both}
+            @keyframes nRock { 0%{opacity:1;transform:translate(0,0) rotate(0)} 35%{opacity:1;transform:translate(var(--dx),var(--dy)) rotate(200deg)} 100%{opacity:0;transform:translate(calc(var(--dx) * 1.4),220px) rotate(560deg)} }
+            .n-crk{opacity:0;animation:nDraw .4s ease-out both}
+            @keyframes nDraw { 0%{opacity:0} 1%{opacity:1} 100%{opacity:1} }
+            /* ネオン */
+            .n-sun{position:absolute;left:50%;top:14%;width:240px;height:240px;margin-left:-120px;z-index:1;border-radius:50%;background:linear-gradient(180deg,#ffe14a 0%,#ff3bd0 70%);-webkit-mask-image:linear-gradient(#000 0 50%,transparent 50%),repeating-linear-gradient(180deg,#000 0 12px,transparent 12px 18px);mask-image:linear-gradient(#000 0 50%,transparent 50%),repeating-linear-gradient(180deg,#000 0 12px,transparent 12px 18px);box-shadow:0 0 60px #ff3bd0}
+            .n-grid{position:absolute;left:-60%;right:-60%;top:52%;height:70%;z-index:1;transform-origin:50% 0;transform:perspective(260px) rotateX(64deg);background:linear-gradient(90deg,rgba(255,60,220,.95) 2px,transparent 2px) 0 0/46px 100%,linear-gradient(180deg,rgba(0,235,255,.95) 2px,transparent 2px) 0 0/100% 34px;animation:nGrid .6s linear infinite}
+            @keyframes nGrid { to{background-position:0 0,0 34px} }
+            .n-glbar{position:absolute;left:0;right:0;height:16px;z-index:3;background:linear-gradient(90deg,rgba(255,43,214,.55),rgba(0,240,255,.55));opacity:0;animation:nGl .5s steps(2) both}
+            @keyframes nGl { 0%{opacity:0;transform:translateX(-30px)} 30%{opacity:1;transform:translateX(24px)} 60%{opacity:1;transform:translateX(-18px)} 100%{opacity:0} }
+            .n-scan{position:absolute;inset:0;z-index:3;background:repeating-linear-gradient(180deg,rgba(0,0,0,.28) 0 2px,transparent 2px 4px)}
+            /* 魔法陣 */
+            .n-mc{position:absolute;left:50%;top:62%;width:min(96vw,440px);height:min(96vw,440px);margin:calc(min(96vw,440px) / -2) 0 0 calc(min(96vw,440px) / -2);z-index:1;transform:perspective(520px) rotateX(64deg);opacity:0;animation:nMcIn 1.2s ease-out .8s forwards}
+            @keyframes nMcIn { 0%{opacity:0;transform:perspective(520px) rotateX(64deg) scale(.2)} 100%{opacity:1;transform:perspective(520px) rotateX(64deg) scale(1)} }
+            .n-mc *{fill:none;stroke:#ffd23b;stroke-width:1.6}
+            .n-mc{filter:drop-shadow(0 0 5px #ffb000)}
+            .n-mc1,.n-mc2{transform-box:fill-box;transform-origin:center;animation:nSpin 12s linear infinite}
+            .n-mc2{animation-direction:reverse;animation-duration:8s}
+            .n-pillar{position:absolute;bottom:30%;width:26px;height:78%;z-index:1;transform-origin:50% 100%;transform:scaleY(0);background:linear-gradient(0deg,rgba(255,226,122,.95),rgba(255,226,122,0));animation:nPillar 1s ease-out both}
+            @keyframes nPillar { 0%{transform:scaleY(0);opacity:1} 60%{transform:scaleY(1);opacity:1} 100%{transform:scaleY(1);opacity:.45} }
+            .n-rise{position:absolute;bottom:20%;font-size:20px;color:#ffe27a;opacity:0;z-index:2;text-shadow:0 0 8px #ffb000;animation:nRise 2.4s ease-out infinite}
+            @keyframes nRise { 0%{opacity:0;transform:translateY(0)} 20%{opacity:1} 100%{opacity:0;transform:translateY(-260px) scale(1.4)} }
+            /* 天上界 */
+            .n-halo{position:absolute;left:50%;top:50%;width:300px;height:110px;margin:-175px 0 0 -150px;z-index:2;border-radius:50%;border:9px solid #ffe27a;box-shadow:0 0 30px 8px #fff6c8,inset 0 0 22px #fff6c8;opacity:0;animation:nHalo 1.2s ease-out 1.2s forwards}
+            @keyframes nHalo { 0%{opacity:0;transform:scale(.2) translateY(60px)} 100%{opacity:.95;transform:scale(1) translateY(0)} }
+            .n-cloud{position:absolute;z-index:2;border-radius:50%;background:radial-gradient(ellipse,#fff 30%,rgba(255,255,255,0) 72%);opacity:.95;animation:nDrift 6s ease-in-out infinite alternate}
+            @keyframes nDrift { to{transform:translateX(26px)} }
+            .n-feather{position:absolute;top:-30px;z-index:3;opacity:0;animation:nFeather 4s ease-in-out infinite}
+            @keyframes nFeather { 0%{opacity:0;transform:translate(0,0) rotate(0)} 12%{opacity:1} 30%{transform:translate(30px,90px) rotate(40deg)} 55%{transform:translate(-26px,180px) rotate(-30deg)} 100%{opacity:0;transform:translate(24px,340px) rotate(50deg)} }
+            .n-twk{position:absolute;z-index:2;font-size:20px;animation:sTwink 1.4s ease-in-out infinite}
+            /* 黄金の扉 */
+            .n-doors{position:absolute;inset:0;z-index:3;perspective:900px;pointer-events:none}
+            .n-door{position:absolute;top:0;bottom:0;width:50.5%;box-sizing:border-box;border:5px solid #5a3a00;background:linear-gradient(135deg,#8a5a00,#ffd23b 28%,#b8860b 52%,#ffe27a 78%,#8a5a00)}
+            .n-door i{position:absolute;left:14%;right:14%;top:12%;bottom:12%;border:3px solid #fff3a8;border-radius:10px;box-shadow:inset 0 0 22px rgba(90,58,0,.7),0 0 10px rgba(255,243,168,.6)}
+            .n-door::after{content:"";position:absolute;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c89000)}
+            .n-door-l{left:0;transform-origin:0 50%;animation:nDShake .12s linear .5s 8,nDoorL 1.6s ease-in-out 1.5s forwards}
+            .n-door-l::after{right:10px}
+            .n-door-r{right:0;transform-origin:100% 50%;animation:nDShake .12s linear .5s 8,nDoorR 1.6s ease-in-out 1.5s forwards}
+            .n-door-r::after{left:10px}
+            @keyframes nDShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
+            @keyframes nDoorL { 0%{transform:rotateY(0)} 100%{transform:rotateY(-110deg);opacity:0} }
+            @keyframes nDoorR { 0%{transform:rotateY(0)} 100%{transform:rotateY(110deg);opacity:0} }
+            .n-slit{position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;z-index:4;background:#fff;box-shadow:0 0 34px 16px #fff6c8;opacity:0;animation:nSlit 1.6s ease-in .6s forwards}
+            @keyframes nSlit { 0%{opacity:0;transform:scaleX(.3)} 70%{opacity:1;transform:scaleX(2)} 100%{opacity:0;transform:scaleX(5)} }
+            .n-crown2{position:absolute;left:0;right:0;top:50%;margin-top:-170px;text-align:center;font-size:76px;z-index:2;opacity:0;animation:nCrown2 1.2s ease-out 2.5s forwards}
+            @keyframes nCrown2 { 0%{opacity:0;transform:translateY(-120px) scale(.5)} 60%{opacity:1;transform:translateY(8px) scale(1.2)} 100%{opacity:1;transform:translateY(0) scale(1)} }
+            .chin-s-god2 .chin-godkanji{animation-delay:2.3s}
+            /* 砂嵐 */
+            .n-noise{background:#222 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");animation:nNoise .45s steps(5) infinite}
+            @keyframes nNoise { 0%{background-position:0 0} 20%{background-position:-40px 30px} 40%{background-position:30px -50px} 60%{background-position:-60px -20px} 80%{background-position:50px 40px} 100%{background-position:0 0} }
+            .n-bars{position:absolute;left:0;right:0;top:0;height:24%;z-index:1;opacity:.55;background:linear-gradient(90deg,#fff 0 14%,#ff0 14% 28%,#0ff 28% 42%,#0f0 42% 57%,#f0f 57% 71%,#f00 71% 85%,#00f 85% 100%);animation:nJitter .25s steps(2) infinite}
+            @keyframes nJitter { 0%{transform:translateX(0)} 50%{transform:translateX(10px)} 100%{transform:translateX(-6px)} }
+            .n-roll{position:absolute;left:0;right:0;height:60px;z-index:2;background:linear-gradient(180deg,transparent,rgba(255,255,255,.35),transparent);animation:nRoll 1.8s linear infinite}
+            @keyframes nRoll { 0%{top:-60px} 100%{top:105%} }
+            .n-dim{position:absolute;inset:0;z-index:2;background:radial-gradient(ellipse at center,rgba(0,0,0,.72) 20%,transparent 75%)}
+            .n-nosig{position:absolute;left:0;right:0;bottom:12%;text-align:center;z-index:3;font-weight:900;font-size:22px;letter-spacing:6px;color:#fff;text-shadow:2px 2px 0 #000;animation:chinBlink .8s steps(1) infinite}
+            /* 警告 */
+            .n-redpulse{background:radial-gradient(ellipse at center,#600 0%,#1a0000 100%);animation:nRedP .8s ease-in-out infinite alternate}
+            @keyframes nRedP { 0%{filter:brightness(.6)} 100%{filter:brightness(1.5)} }
+            .n-siren{position:absolute;top:-30%;width:60%;height:160%;z-index:1;background:conic-gradient(from 160deg,rgba(255,40,40,.7),transparent 25%);transform-origin:50% 100%;animation:nSirenA 1.2s linear infinite}
+            .n-siren-a{left:-20%}
+            .n-siren-b{right:-20%;animation-direction:reverse}
+            @keyframes nSirenA { to{transform:rotate(360deg)} }
+            .n-tape{position:absolute;left:-20%;width:140%;height:40px;z-index:2;overflow:hidden;background:#ffd000;color:#111;display:flex;align-items:center;font-weight:900;font-size:20px;letter-spacing:2px;white-space:nowrap}
+            .n-tape::before,.n-tape::after{content:"";position:absolute;left:0;right:0;height:7px;background:repeating-linear-gradient(45deg,#111 0 10px,#ffd000 10px 20px)}
+            .n-tape::before{top:0}
+            .n-tape::after{bottom:0}
+            .n-tape span{display:block;animation:nTape 4s linear infinite}
+            @keyframes nTape { to{transform:translateX(-50%)} }
+            .n-tape-a{top:26%;animation:nTapeA .4s ease-out .9s both}
+            .n-tape-b{top:64%;animation:nTapeB .4s ease-out 1.1s both}
+            .n-tape-b span{animation-direction:reverse}
+            @keyframes nTapeA { 0%{transform:rotate(-11deg) translateX(-130%)} 100%{transform:rotate(-11deg) translateX(0)} }
+            @keyframes nTapeB { 0%{transform:rotate(11deg) translateX(130%)} 100%{transform:rotate(11deg) translateX(0)} }
+            .n-arrow{position:absolute;top:-30px;z-index:2;font-size:26px;color:#ff3030;opacity:0;animation:nArrow 1.4s ease-in infinite}
+            @keyframes nArrow { 0%{opacity:0;transform:translateY(0)} 20%{opacity:.9} 100%{opacity:0;transform:translateY(340px)} }
+            /* パーティー */
+            .n-bigface{position:absolute;left:0;right:0;top:50%;margin-top:-130px;text-align:center;font-size:230px;line-height:1;z-index:1;opacity:.3;animation:nWobBig 1.1s ease-in-out infinite}
+            @keyframes nWobBig { 0%,100%{transform:rotate(-8deg) scale(1)} 50%{transform:rotate(8deg) scale(1.1)} }
+            .n-conf{position:absolute;top:-14px;width:9px;height:14px;z-index:3;opacity:0;animation:nConf 2.4s linear infinite}
+            @keyframes nConf { 0%{opacity:1;transform:translate(0,0) rotate(0)} 100%{opacity:1;transform:translate(30px,350px) rotate(900deg)} }
+            .n-balloon{position:absolute;bottom:-50px;font-size:40px;z-index:2;opacity:0;animation:nBalloon 3.4s ease-in infinite}
+            @keyframes nBalloon { 0%{opacity:1;transform:translate(0,0)} 50%{transform:translate(-14px,-180px)} 100%{opacity:1;transform:translate(10px,-420px)} }
+            .n-w{position:absolute;z-index:3;font-size:30px;font-weight:900;color:#fff;text-shadow:2px 2px 0 #c01870;opacity:0;animation:sPopW 1.6s ease-out infinite}
+            @keyframes sPopW { 0%{opacity:0;transform:scale(0)} 25%{opacity:1;transform:scale(1.3)} 70%{opacity:1;transform:scale(1)} 100%{opacity:0;transform:scale(1) translateY(-30px)} }
+            /* 氷の上のペンギン */
+            .n-snow{position:absolute;top:-20px;z-index:2;color:#fff;opacity:0;animation:nSnow 3s linear infinite}
+            @keyframes nSnow { 0%{opacity:.9;transform:translate(0,0)} 50%{transform:translate(16px,160px)} 100%{opacity:.9;transform:translate(-10px,330px)} }
+            .n-ice{position:absolute;left:0;right:0;top:55%;bottom:0;z-index:1;background:repeating-linear-gradient(100deg,transparent 0 40px,rgba(255,255,255,.55) 40px 42px)}
+            .n-peng{position:absolute;left:0;top:70%;font-size:64px;z-index:3;transform:translateX(-90px);animation:nPeng 3.4s cubic-bezier(.15,.7,.3,1) 1.2s forwards}
+            @keyframes nPeng { 0%{transform:translateX(-90px) rotate(0)} 20%{transform:translateX(10vw) rotate(-25deg)} 40%{transform:translateX(34vw) rotate(70deg)} 100%{transform:translateX(74vw) rotate(90deg)} }
+            .n-dizzy{position:absolute;left:74%;top:60%;font-size:34px;z-index:3;opacity:0;animation:nDizzy 1.4s ease-in-out 4.6s infinite}
+            @keyframes nDizzy { 0%,100%{opacity:0;transform:translateY(0) rotate(0)} 30%,70%{opacity:1;transform:translateY(-10px) rotate(180deg)} }
+            .n-dizzy2{position:absolute;left:80%;top:66%;font-size:26px;z-index:3;opacity:0;animation:nDizzy 1.4s ease-in-out 4.9s infinite}
+            /* 文字の動き */
+            .chin-s-shigoro1{--edge:#0a6cc8;--edge2:#032a5a;--glow:#6bd6ff;--g1:#ffffff;--g2:#bff0ff;--g3:#3bb8ff;--g4:#dff8ff}
+            .chin-s-shigoro1 .chin-fx-text{animation:chinSlam .6s ease-out 1.9s both,sJit .12s steps(2) 2.5s infinite}
+            .chin-s-shigoro2{--edge:#c2185b;--edge2:#5a0a2a;--glow:#ffb0d0;--g1:#ffffff;--g2:#ffe0ee;--g3:#ff8fbf;--g4:#ffe9a0}
+            .chin-s-shigoro2 .chin-fx-text{animation:chinSlam .6s ease-out 1.5s both,sFloat 1.8s ease-in-out 2.1s infinite}
+            .chin-s-zoro1{--edge:#c82000;--edge2:#5a0a00;--glow:#ff9a2b;--g1:#ffffff;--g2:#ffe27a;--g3:#ff8a00;--g4:#ff3a00}
+            .chin-s-zoro1 .chin-fx-text{animation:chinSlam .6s ease-out 3.0s both,sFloat 1.2s ease-in-out 3.6s infinite}
+            .chin-s-zoro2{--edge:#c85a00;--edge2:#4a1a00;--glow:#ffb060;--g1:#ffffff;--g2:#ffe9b0;--g3:#ff9a2b;--g4:#fff0c0}
+            .chin-s-zoro2 .chin-fx-text{animation:chinSlam .5s ease-out 1.6s both,sJit .1s steps(2) 2.2s infinite}
+            .chin-s-pinzoro1{--edge:#ff2bd6;--edge2:#3a0a5a;--glow:#3bf5ff;--g1:#ffffff;--g2:#c6f6ff;--g3:#ff7fe0;--g4:#9ff}
+            .chin-s-pinzoro1 .chin-fx-text{animation:chinSlam .6s ease-out 1.5s both,nRGB .7s steps(2) 2.1s infinite}
+            .chin-s-pinzoro2{--edge:#c88a00;--edge2:#3a0a5a;--glow:#ffe27a;--g1:#ffffff;--g2:#ffeb7a;--g3:#ffb300;--g4:#fff3a8}
+            .chin-s-pinzoro2 .chin-fx-text{animation:chinSlam .6s ease-out 1.7s both,sFloat 2s ease-in-out 2.3s infinite}
+            .chin-s-god1{--edge:#2a4adf;--edge2:#0a1a60;--glow:#fff6c8;--g1:#ffffff;--g2:#fff6c8;--g3:#ffd23b;--g4:#fffbe0}
+            .chin-s-god1 .chin-fx-text{animation:chinSlam .7s ease-out 1.7s both,sFloat 2.4s ease-in-out 2.4s infinite}
+            .chin-s-god2{--edge:#a06000;--edge2:#3a2000;--glow:#fff6c8;--g1:#ffffff;--g2:#fff3a8;--g3:#ffb300;--g4:#fff6c8}
+            .chin-s-god2 .chin-fx-text{animation:chinSlam .7s ease-out 2.6s both,sFloat 2s ease-in-out 3.3s infinite}
+            .chin-s-hifumi1{--edge:#4a5068;--edge2:#10131c;--glow:#8ea0d0;--g1:#eef0f8;--g2:#b8bfd6;--g3:#7d86a6;--g4:#aab2cc}
+            .chin-s-hifumi1 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,sSag 2.2s ease-in 2.7s forwards}
+            .chin-s-hifumi2{--edge:#b00000;--edge2:#2a0000;--glow:#ff3030;--g1:#ffffff;--g2:#ffd0d0;--g3:#e04040;--g4:#ffb0b0}
+            .chin-s-hifumi2 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,sGlitch .18s steps(2) 2.7s infinite}
+            .chin-s-weak1{--edge:#d81b7a;--edge2:#6a0a3e;--glow:#ff6bb5;--g1:#ffffff;--g2:#ffd6ec;--g3:#ff7fbf;--g4:#ffe0f0}
+            .chin-s-weak1 .chin-fx-text{animation:chinDrop 1.2s ease-out 1.5s both,chinWobble .45s ease-in-out 2.7s infinite}
+            .chin-s-weak2{--edge:#2a6aa8;--edge2:#0a2a50;--glow:#bfe6ff;--g1:#ffffff;--g2:#e8f6ff;--g3:#7fc0f0;--g4:#dff0ff}
+            .chin-s-weak2 .chin-fx-text{animation:chinDrop 1.0s ease-out 1.5s both,sTrip 1.6s ease-out 2.8s forwards}
             .chin-bad{animation:chinDread .3s 2}
             .chin-blink{animation:chinBlink .6s infinite}
           `}</style>
@@ -6431,7 +7246,9 @@ export default function BattleRecord() {
             const fx = settled && chinFxOn ? chinEffect(chinCount, chinDice) : null;
             const size = chinDieSize(chinCount, chinFull);
             const panelClass = fx
-              ? fx.kind === "weak"
+              ? chinVar === 2 && (fx.kind === "shigoro" || fx.kind === "zoro")
+                ? "chin-pz"
+                : fx.kind === "weak"
                 ? ""
                 : fx.kind === "god"
                 ? "chin-god"
@@ -6472,6 +7289,12 @@ export default function BattleRecord() {
                   background: (CHIN_BGS[chinBg] || CHIN_BGS.red).css,
                   boxShadow: "inset 0 0 40px rgba(0,0,0,0.18)",
                   ...((CHIN_BGS[chinBg] || CHIN_BGS.red).extra || {}),
+                  ...(CHIN_EDGE_COLOR[chinEdge]
+                    ? {
+                        border: `3px solid ${CHIN_EDGE_COLOR[chinEdge]}`,
+                        boxShadow: `inset 0 0 0 7px #1a1a1a, inset 0 0 0 9px ${CHIN_EDGE_COLOR[chinEdge]}, inset 0 0 60px rgba(0,0,0,0.5), 0 0 22px 4px ${CHIN_EDGE_COLOR[chinEdge]}`,
+                      }
+                    : {}),
                   overflow: "hidden",
                 }}
               >
@@ -6530,34 +7353,50 @@ export default function BattleRecord() {
                 {settled && (chinCount === 3 || chinCount === 4) && (() => {
                   const sc = chinCount === 3 ? chinchiroScore3(chinDice).score : judgeChinchiro4(chinDice).score;
                   if (!(sc >= 2 || sc < 0)) return null;
-                  const delay = fx ? (fx.kind === "god" ? 5.8 : 4) : 0.2;
+                  const delay = fx ? (fx.kind === "god" ? 8 : 6) + (chinVar === 2 ? 1.5 : 0) : 0.2;
                   return (
                     <div key={`badge-${chinRollId}`} className={`chin-badge ${sc < 0 ? "chin-badge-neg" : ""}`} style={{ animationDelay: `${delay}s` }}>
                       ×{sc}
                     </div>
                   );
                 })()}
-                {fx && (
-                  <div key={chinRollId} className={`chin-fx chin-fx-${fx.kind}`}>
+                {fx && chinVar === 0 && (
+                  <div key={chinRollId} className={`chin-fx chin-fx-${fx.kind} chin-v${chinVar}`}>
                     {<div className={fx.kind === "hifumi" || fx.kind === "weak" ? "chin-flick chin-flick-bad" : fx.kind === "god" ? "chin-flick chin-flick-god" : fx.kind === "pinzoro" ? "chin-flick chin-flick-pz" : "chin-flick"} />}
-                    {(fx.kind === "pinzoro" || fx.kind === "god") && <div className="chin-pzpulse" />}
-                    {fx.kind === "god" && (
+                    {(fx.kind === "pinzoro" || fx.kind === "god" || (chinVar === 2 && (fx.kind === "zoro" || fx.kind === "shigoro"))) && <div className="chin-pzpulse" />}
+                    {(fx.kind === "god" || (chinVar === 2 && (fx.kind === "pinzoro" || fx.kind === "zoro" || fx.kind === "shigoro"))) && (
                       <>
-                        <div className="chin-godbg" />
+                        {(fx.kind === "god" || (chinVar === 2 && (fx.kind === "shigoro" || fx.kind === "zoro" || fx.kind === "pinzoro" || fx.kind === "god"))) && <div className="chin-godbg" />}
                         {[6, 20, 34, 48, 62, 76, 90].map((l, k) => (
                           <div key={l} className="chin-godbeam" style={{ left: `${l}%`, animationDelay: `${1.5 + k * 0.17}s` }} />
                         ))}
                         <div className="chin-godhalo" />
-                        <div className="chin-godkanji">天</div>
+                        <div className="chin-godkanji">{fx.kind === "god" ? ["天", "運", "王"][chinVar] : "超"}</div>
+                      </>
+                    )}
+                    {(chinVar === 2 && (fx.kind === "shigoro" || fx.kind === "zoro" || fx.kind === "pinzoro" || fx.kind === "god")) && (
+                      <>
+                        <div className="chin-rareflash" style={{ animationDelay: "1.4s" }} />
+                        <div className="chin-rareflash" style={{ animationDelay: "3.4s" }} />
+                        <div className="chin-rarebn chin-rarebn-top">超絶レア演出!!</div>
+                        <div className="chin-rarebn chin-rarebn-bot">大当たり確定!!</div>
+                        {[1.4, 1.7, 2.0, 2.3, 2.6, 3.4].map((d) => (
+                          <div key={d} className="chin-ring" style={{ animationDelay: `${d}s` }} />
+                        ))}
+                        {Array.from({ length: 14 }, (_, k) => (
+                          <span key={k} className="chin-rstar" style={{ left: `${(k * 71) % 100}%`, animationDelay: `${1.5 + (k % 7) * 0.35}s` }}>
+                            ✨
+                          </span>
+                        ))}
                       </>
                     )}
                     <div className={`chin-banner chin-banner-${fx.kind}`}>
-                      {fx.kind === "god" ? "運王!!" : fx.kind === "pinzoro" ? "超プレミア!!" : fx.kind === "zoro" ? "激アツ!!" : fx.kind === "shigoro" ? "チャンス!!" : fx.kind === "weak" ? "しょぼい…" : "ヤバい…"}
+                      {(CHIN_VAR_BANNER[fx.kind] || [])[chinVar] || ""}
                     </div>
-                    {(fx.kind === "pinzoro" || fx.kind === "god") && (
+                    {(fx.kind === "pinzoro" || fx.kind === "god" || (chinVar === 2 && (fx.kind === "zoro" || fx.kind === "shigoro"))) && (
                       <>
-                        {(fx.kind === "god"
-                          ? [[22, 30], [78, 28], [50, 62], [18, 74], [82, 70], [50, 20], [10, 50], [90, 52]]
+                        {(fx.kind === "god" || (chinVar === 2 && (fx.kind === "shigoro" || fx.kind === "zoro" || fx.kind === "pinzoro" || fx.kind === "god"))
+                          ? [[22, 30], [78, 28], [50, 62], [18, 74], [82, 70], [50, 20], [10, 50], [90, 52], [35, 45], [65, 48]]
                           : [[22, 30], [78, 28], [50, 62], [18, 74], [82, 70]]
                         ).map(([x, y], b) => (
                           <div key={b} className="chin-fw" style={{ left: `${x}%`, top: `${y}%` }}>
@@ -6573,7 +7412,7 @@ export default function BattleRecord() {
                             ))}
                           </div>
                         ))}
-                        {Array.from({ length: fx.kind === "god" ? 36 : 16 }, (_, k) => (
+                        {Array.from({ length: fx.kind === "god" ? (chinVar === 2 ? 56 : 36) : chinVar === 2 ? 44 : 16 }, (_, k) => (
                           <span
                             key={k}
                             className="chin-coin"
@@ -6593,7 +7432,7 @@ export default function BattleRecord() {
                         ))}
                       </>
                     )}
-                    {fx.kind === "zoro" && (
+                    {(fx.kind === "zoro" || (chinVar > 0 && fx.kind === "shigoro")) && (
                       <>
                         <div className="chin-ring" style={{ animationDelay: "1.4s" }} />
                         <div className="chin-ring" style={{ animationDelay: "1.8s" }} />
@@ -6606,7 +7445,7 @@ export default function BattleRecord() {
                           <polyline points="18,0 28,30 14,34 30,66 20,70 36,100" fill="none" stroke="#fff27a" strokeWidth="1.6" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 4 }} />
                           <polyline points="82,0 70,28 86,34 70,62 80,68 64,100" fill="none" stroke="#fff27a" strokeWidth="1.6" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 4 }} />
                         </svg>
-                        {Array.from({ length: 22 }, (_, k) => (
+                        {Array.from({ length: chinVar === 2 ? 44 : 22 }, (_, k) => (
                           <span
                             key={k}
                             className="chin-conf"
@@ -6632,17 +7471,18 @@ export default function BattleRecord() {
                       </svg>
                     )}
                     {(() => {
-                      const fs = fx.text.length <= 3 ? 100 : fx.text.length <= 5 ? 76 : fx.text.length <= 7 ? 58 : 46;
+                      const fxText = (CHIN_VAR_TEXT[fx.kind] || [])[chinVar] || fx.text;
+                      const fs = Math.round((fxText.length <= 3 ? 100 : fxText.length <= 5 ? 76 : fxText.length <= 7 ? 58 : 46) * (chinVar === 2 ? 1.18 : 1));
                       const score = chinCount === 3 ? chinchiroScore3(chinDice).score : judgeChinchiro4(chinDice).score;
                       return (
                         <div className="chin-fx-text">
                           <div
                             className="chin-big"
-                            style={{ fontSize: `min(${fs}px, calc((100vw - 64px - ${fx.text.length * 3}px) / ${fx.text.length + 0.9}))`, "--sw1": "0.3em", "--sw2": "0.16em" }}
+                            style={{ fontSize: `min(${fs}px, calc((100vw - 64px - ${fxText.length * 3}px) / ${fxText.length + 0.9}))`, "--sw1": "0.3em", "--sw2": "0.16em" }}
                           >
-                            <span className="b1">{fx.text}</span>
-                            <span className="b2">{fx.text}</span>
-                            <span className="b3">{fx.text}</span>
+                            <span className="b1">{fxText}</span>
+                            <span className="b2">{fxText}</span>
+                            <span className="b3">{fxText}</span>
                           </div>
                           <div className="chin-fx-sub">{chinScoreText(score)}</div>
                         </div>
@@ -6650,6 +7490,7 @@ export default function BattleRecord() {
                     })()}
                   </div>
                 )}
+                {fx && chinVar > 0 && renderChinFxScene(fx, chinVar, chinRollId, chinCount, chinDice)}
               </div>
             );
           })()}
