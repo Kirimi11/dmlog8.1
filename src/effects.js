@@ -323,7 +323,7 @@ function parseBody(text) {
 }
 
 const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$/;
-const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した)時(?:、または[^、。]*?(?:時|に))?、/;
+const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した)時(?:、?または[^、。]*?(?:時|に))?、/;
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
   creature: CIP,
@@ -332,6 +332,9 @@ const TRIG = {
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
   block: /このクリーチャーが(?:攻撃または)?ブロックした時、/,
+  // このクリーチャーがバトルゾーンを離れた時／破壊された時（自分自身）
+  leave: /この(?:クリーチャー|カード)が(?:出た時または)?(?:バトルゾーンを)?離れた時、|(?:、|時)または(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時、/,
+  destroy: /このクリーチャーが破壊された時、/,
 };
 
 // キーワード能力（cards.json の a と、効果文の行頭）
@@ -817,4 +820,24 @@ function evoAlts(cond) {
 export function evoMatch(info, c) {
   if (!info || !info.alts.length) return true;
   return info.alts.some((f) => f.loose || matchFilter(f, c));
+}
+
+// 「自分の他のジョーカーズが離れた時、それの出た時にトリガーする能力を1つ使ってもよい」（富士山ッピング）
+// 「自分の他のクリーチャーが破壊された時、カードを1枚引く」など、他のクリーチャー（や自身）がバトルゾーンを離れた時に誘発する能力
+// → [{ once（各ターンに1度）, self（このクリーチャーも含む）, other（他のだけ）, f, what, destroy（破壊された時だけ）, borrow（出た時の能力を使う）, text, steps }]
+export function leaveWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(各ターンに1度、)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
+    if (!m) continue;
+    const [, once, self, other, what, ev, body] = m;
+    if (/相手|シールド|墓地|マナ|エレメント|カード$/.test(what)) continue;
+    const borrow = BORROW.test(body);
+    const steps = borrow ? [] : parseBody(body);
+    if (!borrow && !steps.length) continue;
+    out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps });
+  }
+  return out;
 }

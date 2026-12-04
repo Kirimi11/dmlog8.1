@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -172,6 +172,10 @@ export default function SoloPlay({ rows, onZoom }) {
   fxRef.current = fx;
   const keyRef = useRef(0);
   const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
+  const pendRef = useRef([]); // バトルゾーンを離れた時に誘発した効果（盤面を変えたあとで待機に入れる）
+  const queueRef = useRef(null);
+  const fxDoRef = useRef(null);
+  const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
   if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
@@ -191,8 +195,10 @@ export default function SoloPlay({ rows, onZoom }) {
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   const change = (label, fn) => {
     const n = clone(live.current);
+    const prev = live.current;
     if (fn(n) === false) return;
     live.current = n;
+    leaveCheck(prev, n);
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
       entries.push({ label, turn: n.turn, st: n });
@@ -205,6 +211,47 @@ export default function SoloPlay({ rows, onZoom }) {
 
   const zoneOf = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
   const parentOf = (s, id) => s.z.battle.find((p) => (s.cards[p].under || []).includes(id));
+  // バトルゾーンを離れたクリーチャー（進化元として重なったものは除く）の「離れた時」「破壊された時」と、
+  // 他のクリーチャーが離れた時に誘発する能力（富士山ッピングなど）を待機に入れる
+  const leaveCheck = (prev, n) => {
+    if (!opt.auto) return;
+    const left = prev.z.battle.filter((id) => !n.z.battle.includes(id) && zoneOf(n, id) && !isSpell(n.cards[id].c));
+    if (!left.length) return;
+    const to = (id) => zoneOf(n, id);
+    const effs = [];
+    left.forEach((id) => {
+      effs.push(effFor(id, "leave"));
+      if (to(id) === "grave") effs.push(effFor(id, "destroy"));
+    });
+    [...n.z.battle, ...left].forEach((w) => {
+      const wc = n.cards[w];
+      leaveWatchers(wc.c).forEach((d) => {
+        const hits = left.filter((x) => {
+          if (d.destroy && to(x) !== "grave") return false;
+          if (x === w) return d.self || !d.other;
+          return matchFilter(d.f, n.cards[x].c);
+        });
+        if (!hits.length) return;
+        const kind = d.destroy ? "destroyo" : "leaveo";
+        if (d.borrow) {
+          const key = `${w}:${n.turn}`;
+          if (d.once && onceRef.current.has(key)) return;
+          const ids = hits.filter((x) => cipAbilities(n.cards[x].c).length);
+          if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
+        } else hits.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind)));
+      });
+    });
+    const list = effs.filter(Boolean);
+    if (!list.length) return;
+    const first = !pendRef.current.length;
+    pendRef.current.push(...list);
+    if (first)
+      setTimeout(() => {
+        const q = pendRef.current;
+        pendRef.current = [];
+        if (queueRef.current) queueRef.current(q);
+      }, 0);
+  };
   const nameFor = (s, id) => (s.cards[id].up ? `《${s.cards[id].n}》` : "裏向きのカード");
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
@@ -237,8 +284,44 @@ export default function SoloPlay({ rows, onZoom }) {
   const destName = (to, o = {}) => (to === "deck" ? (o.bottom ? "山札の下" : "山札の上") : to === "shield" ? `シールド（${o.faceUp ? "表" : "裏"}）` : ZN[to]);
   const move = (id, to, o = {}) => {
     const from = zoneOf(st, id);
-    change(`${nameFor(st, id)}を${from ? ZN[from] : "重なりの下"}から${destName(to, o)}へ`, (s) => place(s, id, to, o));
+    // 進化クリーチャーをバトルゾーンに出すときは、進化元を選んでから
+    if (to === "battle" && from !== "battle" && !o.evo && evoAsk({ id, kind: "move", to, o })) return;
+    const ev = o.evo && o.evo.length ? o.evo : null;
+    const nm = ["battle", "grave", "mana"].includes(to) ? `《${st.cards[id].n}》` : nameFor(st, id);
+    change(`${nm}を${from ? ZN[from] : "重なりの下"}から${destName(to, o)}へ${evoText(ev)}`, (s) => {
+      place(s, id, to, o);
+      if (ev) stackEvo(s, id, ev);
+    });
     if (!o.noFx) cipFor([id], from, to);
+  };
+  // 進化元を選ぶ画面を出す（進化クリーチャーで、進化元にできるカードがあるとき）。出したら true
+  // e = { id, kind: "use" | "move" | "fx", ... }。選んだら evoGo で続きを処理する
+  const evoAsk = (e, always) => {
+    const s0 = live.current;
+    const info = evoInfo(s0.cards[e.id].c);
+    if (!info) return false;
+    const pool = s0.z[info.from].filter((x) => x !== e.id && (info.from !== "battle" || isCreature(s0.cards[x].c)));
+    if (!pool.length && !always) return false;
+    setEvo({ ...e, info, chosen: [] });
+    return true;
+  };
+  const evoText = (ev) => (ev && ev.length ? `（${ev.map((x) => `《${live.current.cards[x].n}》`).join("")}から進化）` : "");
+  // 進化：選んだカード（とその下のカード）を下に重ねる。バトルゾーンから進化したら、その場所・タップの状態を引き継ぐ
+  const stackEvo = (s, id, ev) => {
+    const at = zoneOf(s, ev[0]) === "battle" ? s.z.battle.indexOf(ev[0]) : -1;
+    const tap0 = at >= 0 ? !!s.cards[ev[0]].tap : false;
+    const under = [];
+    ev.forEach((x) => {
+      const z = zoneOf(s, x);
+      if (z) s.z[z] = s.z[z].filter((y) => y !== x);
+      under.push(x, ...(s.cards[x].under || []));
+      s.cards[x] = { ...s.cards[x], under: [], tap: false };
+    });
+    if (at >= 0 && zoneOf(s, id) === "battle") {
+      s.z.battle = s.z.battle.filter((y) => y !== id);
+      s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
+    }
+    s.cards[id] = { ...s.cards[id], under, tap: tap0, bt: -1 };
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
   const cipFor = (ids, from, to) => {
@@ -261,6 +344,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   const moveMany = (ids, to, o = {}) => {
     if (!ids.length) return;
+    if (ids.length === 1 && to === "battle") return move(ids[0], to, o);
     const from = zoneOf(st, ids[0]);
     const what = ids.length === 1 ? nameFor(st, ids[0]) : `${ids.length}枚`;
     change(`${what}を${from ? `${ZN[from]}から` : ""}${destName(to, o)}へ`, (s) => {
@@ -719,37 +803,17 @@ export default function SoloPlay({ rows, onZoom }) {
   // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
   const doUse = (id, to, mode, mana, alt) => {
     // 進化・NEO：進化元を選んでから出す
-    if (mode === "creature" && to === "battle" && !(alt && alt.evoDone)) {
-      const info = evoInfo(live.current.cards[id].c);
-      if (info) return setEvo({ id, to, mode, mana, alt, info, chosen: [] });
-    }
+    if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
     const steps = opt.auto ? stepsFor(id, mode) : [];
     const viaUse = mode === "spell" && steps.length > 0;
     const name = live.current.cards[id].n;
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
-    const evoTxt = alt && alt.evo && alt.evo.length ? `（${alt.evo.map((x) => `《${live.current.cards[x].n}》`).join("")}から進化）` : "";
+    const evoTxt = evoText(alt && alt.evo);
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
-      const ev = alt && alt.evo && alt.evo.length ? alt.evo : null;
-      const at = ev && zoneOf(s, ev[0]) === "battle" ? s.z.battle.indexOf(ev[0]) : -1;
-      const tap0 = ev && at >= 0 ? !!s.cards[ev[0]].tap : false;
       place(s, id, viaUse ? "use" : to);
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
-      // 進化：選んだカード（とその下のカード）を下に重ねる。バトルゾーンから進化したら、その場所・タップの状態を引き継ぐ
-      if (ev) {
-        const under = [];
-        ev.forEach((x) => {
-          const z = zoneOf(s, x);
-          if (z) s.z[z] = s.z[z].filter((y) => y !== x);
-          under.push(x, ...(s.cards[x].under || []));
-          s.cards[x] = { ...s.cards[x], under: [], tap: false };
-        });
-        if (at >= 0) {
-          s.z.battle = s.z.battle.filter((y) => y !== id);
-          s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
-        }
-        s.cards[id] = { ...s.cards[id], under, tap: tap0, bt: -1 };
-      }
+      if (alt && alt.evo && alt.evo.length) stackEvo(s, id, alt.evo);
     });
     if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
   };
@@ -829,7 +893,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", oppend: "相手のターンの終わり", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -849,6 +913,7 @@ export default function SoloPlay({ rows, onZoom }) {
     else if (effs.length === 1) advance({ ...effs[0], i: 0, wait: [] });
     else setF(waitOnly(effs));
   };
+  queueRef.current = queue;
   const startFx = (id, mode, force) => {
     if (!opt.auto && !force) return;
     const e = effFor(id, mode);
@@ -1007,11 +1072,16 @@ export default function SoloPlay({ rows, onZoom }) {
     advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...effs] }, skip);
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
-  const fxDo = (ids, cnt) => {
+  const fxDo = (ids, cnt, f0) => {
+    const fx = f0 || fxRef.current;
     const x = fx.steps[fx.i];
     if (x.k === "pick") {
+      if (x.to === "battle" && ids.length === 1 && !fx.evoDone && evoAsk({ id: ids[0], kind: "fx" })) return;
+      const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
+      if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
         (x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom }));
+        if (ev) stackEvo(s, ids[0], ev);
       });
       // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）
       fxRef.current = { ...fxRef.current, moved: ids };
@@ -1021,11 +1091,19 @@ export default function SoloPlay({ rows, onZoom }) {
     if (x.k === "self") {
       const id = x.src;
       const from = zoneOf(st, id);
-      if (from || parentOf(st, id)) change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ`, (s) => place(s, id, x.to, { bottom: x.bottom }));
+      if (x.to === "battle" && from !== "battle" && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
+      const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
+      if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
+      if (from || parentOf(st, id))
+        change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
+          place(s, id, x.to, { bottom: x.bottom });
+          if (ev) stackEvo(s, id, ev);
+        });
       return fxNext([], false, x.to === "battle" && from !== "battle" ? [effFor(id, "creature")].filter(Boolean) : []);
     }
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
+  fxDoRef.current = fxDo;
   // 見ているカードを、選んだ順（index 0 がいちばん上）で山札の上／下へ
   const returnOrdered = (ids, bottom, label) => {
     const look = live.current.z.look;
@@ -1613,6 +1691,7 @@ export default function SoloPlay({ rows, onZoom }) {
                           <button
                             key={k}
                             onClick={() => {
+                              if (x.once) onceRef.current.add(x.once);
                               change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
                               fxNext(ab.steps.map((y) => ({ ...y, src: id })));
                             }}
@@ -2688,6 +2767,15 @@ export default function SoloPlay({ rows, onZoom }) {
           const go = (ids) => {
             const e = evo;
             setEvo(null);
+            if (e.kind === "move") return move(e.id, e.to, { ...e.o, evo: ids });
+            if (e.kind === "fx") {
+              // 効果で出すとき：選んだ進化元を覚えて、同じ手順をもう一度実行する
+              const cur = fxRef.current;
+              const f2 = { ...cur, evo: ids, evoDone: true };
+              fxRef.current = f2;
+              setFx(f2);
+              return fxDoRef.current && fxDoRef.current(f2.steps[f2.i].k === "pick" ? [e.id] : [], undefined, f2);
+            }
             doUse(e.id, e.to, e.mode, e.mana, { ...(e.alt || {}), evoDone: true, evo: ids });
           };
           return (
@@ -2717,7 +2805,7 @@ export default function SoloPlay({ rows, onZoom }) {
                 <button onClick={() => go(chosen)} disabled={!enough} style={sbtn(enough, enough ? {} : { opacity: 0.45, cursor: "default" })}>
                   進化して出す
                 </button>
-                {(info.opt || !list.length) && (
+                {(info.opt || !list.length || evo.kind !== "use") && (
                   <button onClick={() => go([])} style={sbtn(!enough && info.opt)}>
                     {info.opt ? "重ねずに出す（NEOクリーチャーとして）" : "進化元なしで出す"}
                   </button>
