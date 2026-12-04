@@ -1122,7 +1122,7 @@ function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseB
 }
 
 // デッキリストの編集（全画面）：上にデッキ、下に検索結果の帯と検索バー。条件はパネルで指定する
-export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
+export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, title }) {
   const f = useCardSearch();
   const { db, loading, hits, active } = f;
   const P = palette();
@@ -1165,6 +1165,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
           保存
         </button>
       </div>
+      {title && <div style={{ padding: "6px 12px", fontSize: 12, color: "#fff", background: P.accent }}>{title}</div>}
 
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
         {cards.length > 0 && <DeckSummary list={cards} db={db} />}
@@ -1414,14 +1415,23 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 // 対戦記録に「使ったデッキリスト」を付ける。記録にはその時点の中身を写して保存する（あとでリストを直しても過去の記録は変わらない）
 export function MatchDeckListPicker({ styles, lists, value, onChange }) {
   const P = palette();
+  const [editing, setEditing] = useState(false);
   const sorted = [...(lists || [])].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
   return (
     <div>
       {value ? (
         <div style={{ border: `1px solid ${P.line}`, borderRadius: 6, padding: "4px 8px 8px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-            <b style={{ flex: 1, fontSize: 13 }}>{value.name}</b>
-            <button onClick={() => onChange(null)} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>
+            <b style={{ flex: 1, fontSize: 13, minWidth: 0 }}>
+              {value.name}
+              {value.edited && <span style={{ fontSize: 10.5, fontWeight: 400, color: P.accent }}>（この対戦用に修正）</span>}
+            </b>
+            <button onClick={() => setEditing(true)} style={{ ...linkBtn, color: P.sub, display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <Pencil size={12} />
+              修正
+            </button>
+            <button onClick={() => onChange(null)} style={{ ...linkBtn, color: P.accent }}>
               外す
             </button>
           </div>
@@ -1446,6 +1456,20 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
         </select>
       ) : (
         !value && <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストを、この対戦の記録に付けられます</div>
+      )}
+      {value && <div style={{ ...styles.hintText, marginTop: 4 }}>「修正」で直すのはこの対戦に保存するリストだけです。元のデッキリストは変わりません。</div>}
+      {editing && value && (
+        <DeckEditorScreen
+          styles={styles}
+          initial={{ name: value.name, cards: value.cards || [] }}
+          isNew={false}
+          title="この対戦用に修正中（元のリストは変わりません）"
+          onClose={() => setEditing(false)}
+          onSave={({ name, cards }) => {
+            onChange({ ...value, name: (name || "").trim() || value.name, cards, edited: true });
+            setEditing(false);
+          }}
+        />
       )}
     </div>
   );
