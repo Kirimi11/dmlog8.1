@@ -179,8 +179,54 @@ function cardKeywords(c) {
   return c._kw;
 }
 
+// ---------- 用語（効果文の書き方から判定） ----------
+// ハンデス：相手の手札を捨てさせる／ランデス：相手のマナゾーンのカードを手札・墓地・山札へ／
+// バウンス：相手のバトルゾーンのカードを手札へ戻す／除去：ゾーンを問わず相手のカードを別のゾーンへ動かす
+const T_OBJ = "(?:クリーチャー|エレメント|カード|タマシード|フィールド|オーラ|クロスギア|ブロッカー|城|ウエポン|フォートレス)";
+const T_NOT = "(?!手札|マナ|シールド|墓地|山札|超次元)";
+const T_TGT =
+  "(?:(?:バトルゾーンにある)?相手の、?" + T_NOT + "[^。]{0,30}?" + T_OBJ +
+  "|相手クリーチャー" +
+  "|相手(?:プレイヤー)?は、?[^。]{0,30}?(?:自身|自分自身)の" + T_NOT + "[^。]{0,30}?" + T_OBJ +
+  "|バトルゾーンにある(?!自分)[^。]{0,20}?" + T_OBJ +
+  "|(?:その|それ)" + T_OBJ + "?を相手の" +
+  "|相手が[^。]{0,40}?時、(?:その|それ)[^。]{0,15}?)";
+const T_MOVE =
+  "(?:破壊す|破壊し|手札に戻[すし]|手札に加え[させる]|マナゾーンに置[くきい]|シールド化[すし]|シールドゾーンに(?:裏向きで)?置[くきい]|山札の(?:一番)?(?:上|下)に置[くきい]|山札に(?:戻|加え)[すし]|墓地に置[くきい]|超次元ゾーンに(?:戻|置)[すしくきい]|位置に横向きに刺す)";
+const T_HANDES = "相手(?:プレイヤー)?(?:の|は、?)(?:[^。、]{0,20}?、)?(?:自身の|自分自身の)?手札(?:を|から)[^。]*?捨て(?:させ|る)";
+const T_LANDES =
+  "相手(?:プレイヤー)?(?:の|は、?)(?:[^。]{0,15}?)?(?:自身の|自分自身の)?マナゾーン(?:から|の|にある)[^。]*?(?:。(?:相手は)?それを[^。]*?)?(?:手札に戻[すし]|墓地に置[くきい]|山札の(?:一番)?(?:上|下)に置[くきい]|山札に(?:戻|加え)[すし])";
+const T_OTHER_ZONE =
+  "(?:相手の(?:シールド|山札|墓地)[^。]{0,30}?|相手は、?(?:自身|自分自身)の(?:シールド|山札|墓地)[^。]{0,30}?|相手はそ(?:れ|の(?:シールド|カード))を[^。]{0,20}?)" + T_MOVE;
+export const CARD_TERMS = {
+  ハンデス: { desc: "相手の手札を捨てさせる", res: [T_HANDES] },
+  ランデス: { desc: "相手のマナゾーンのカードを手札・墓地・山札に送る", res: [T_LANDES] },
+  バウンス: { desc: "相手のバトルゾーンのカードを手札に戻す", res: [T_TGT + "[^。]{0,40}?手札に戻[すし]"] },
+  除去: { desc: "ゾーンを問わず、相手のカードを別のゾーンに動かす", res: [T_TGT + "[^。]{0,40}?" + T_MOVE, T_HANDES, T_LANDES, T_OTHER_ZONE] },
+};
+Object.values(CARD_TERMS).forEach((t) => (t.re = t.res.map((r) => new RegExp(r, "g"))));
+// 自分のカードを動かす文や「〜される時」（守りの能力）は数えない
+const T_SKIP = /捨てられ|られる時|自分の|墓地から|の枚数より/;
+
+export function termMatchesFace(f, term) {
+  const t = CARD_TERMS[term];
+  if (!t || !f.e) return false;
+  for (const line of f.e.split("\n")) {
+    for (const re of t.re) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(line))) {
+        if (!T_SKIP.test(m[0])) return true;
+        re.lastIndex = m.index + 1;
+      }
+    }
+  }
+  return false;
+}
+
 // 自分で決めたキーワード：キーワード能力として持っているか、なければ能力名・効果文に含まれるか
 function kwMatches(c, k) {
+  if (CARD_TERMS[k]) return cardFaces(c).some((f) => termMatchesFace(f, k));
   if (keywordBase(k) === k && cardKeywords(c).has(k)) return true;
   const nk = normCard(k);
   if (!nk) return false;
@@ -201,8 +247,8 @@ function faceMatches(f, { type, race, ability, costMin, costMax, powMin, powMax 
   if (ability) {
     // 空白で区切った言葉はすべて含むもの（AND）。キーワード能力と効果文の両方から探す
     const hay = normCard((f.a || []).join(" ")) + " " + (f._e || "");
-    const words = ability.split(/[\s　]+/).map(normCard).filter(Boolean);
-    if (!words.every((w) => hay.includes(w))) return false;
+    const raw = ability.split(/[\s　]+/).filter(Boolean);
+    if (!raw.every((w) => (CARD_TERMS[w] ? termMatchesFace(f, w) : hay.includes(normCard(w))))) return false;
   }
   if (!inRange(parseInt(f.k, 10), costMin, costMax)) return false;
   if (!inRange(powerNum(f.p), powMin, powMax)) return false;
@@ -1285,7 +1331,7 @@ function KeywordChecks({ f, rowLabel }) {
   const [add, setAdd] = useState("");
   const all = f.db?.keywords || [];
   const countOf = new Map(all.map((x) => [x.k, x.n]));
-  const list = custom || all.slice(0, 24).map((x) => x.k);
+  const list = custom || [...Object.keys(CARD_TERMS), ...all.slice(0, 24).map((x) => x.k)];
   const toggle = (k) => f.setKws((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
   const save = (next) => setKeywordList(next);
   const addOne = () => {
@@ -1347,6 +1393,9 @@ function KeywordChecks({ f, rowLabel }) {
                 style={{ flex: 1, minWidth: 0, padding: "7px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" }}
               />
               <datalist id="dmlog-kw-all">
+                {Object.entries(CARD_TERMS).map(([k, t]) => (
+                  <option key={k} value={k}>{`用語：${t.desc}`}</option>
+                ))}
                 {all.map((x) => (
                   <option key={x.k} value={x.k} />
                 ))}
@@ -1356,7 +1405,7 @@ function KeywordChecks({ f, rowLabel }) {
               </button>
             </div>
             <div style={{ fontSize: 11, color: P.sub, marginTop: 6, lineHeight: 1.5 }}>
-              候補にないことば（例：出た時、ドロー）も追加できます。その場合は効果文から探します。
+              候補にないことば（例：出た時、ドロー）も追加できます。その場合は効果文から探します。用語（ハンデス・ランデス・バウンス・除去）は効果文の書き方から判定します。
             </div>
             {custom && (
               <button onClick={() => window.confirm("キーワードの一覧を最初の状態（よく使われる24種類）に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub, marginTop: 6 }}>
@@ -1378,6 +1427,7 @@ function KeywordChecks({ f, rowLabel }) {
                   <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
                   {countOf.get(k) > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{countOf.get(k)}</span>}
+                  {CARD_TERMS[k] && <span title={CARD_TERMS[k].desc} style={{ fontSize: 9.5, color: P.accent, border: `1px solid ${P.accent}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>用語</span>}
                 </label>
               ))}
             </div>
