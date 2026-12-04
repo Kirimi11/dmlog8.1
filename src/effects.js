@@ -194,6 +194,12 @@ function parseSentence(s0, ctx) {
   let m;
   if ((m = s.match(/^カードを(\d+)枚(まで)?引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], may: !!m[2] || /てもよい/.test(s), upTo: !!m[2] }];
   if ((m = s.match(/^カードを(\d+)枚引き、自分の手札を(\d+)枚捨てる。?$/))) return [{ k: "draw", n: +m[1] }, { k: "pick", from: "hand", n: +m[2], to: "grave", f: {}, cond: "" }];
+  // マナドライブ：「自分のマナゾーンのカードが5枚以上で火文明があれば、〜」（満たさなければ、この能力の残りは飛ばす）
+  if ((m = s.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)があれば、(.*)$/))) {
+    ctx.md = true;
+    return [{ k: "md", n: +m[1], what: m[2] }, ...parseSentence2(m[3], ctx)];
+  }
+  if (/^このクリーチャーの◆能力を使う。?$/.test(s)) return [{ k: "diamond" }];
   // 「そのカードの『このクリーチャーが出た時』で始まる能力を1つ使ってもよい」など、他のカードの「出た時」の能力を使う
   if (BORROW.test(s)) {
     const cm = s.match(/^こうして(.*?)を(?:捨て|手札に戻し|墓地に置い|出し|マナゾーンに置い)たら、/) || s.match(/^その(?:カード|クリーチャー)が(.*?)なら、/);
@@ -304,6 +310,7 @@ function parseBody(text) {
     const r = parseSentence2(s, ctx);
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^そうしたら、/.test(s)) r.forEach((x) => (x.ifPrev = true));
+    if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
     ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp") ? true : r.length ? false : ctx.lastOpp;
     steps.push(...r);
   }
@@ -378,12 +385,26 @@ export function parseFace(e, kind) {
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
+    // ◆能力（マナドライブで使う）
+    const dia = lines.filter(({ l }) => /^◆/.test(l)).map(({ l }) => l.replace(/^◆\s*/, "")).join("");
+    const withDia = (steps) =>
+      steps.flatMap((x) => (x.k === "diamond" ? (dia ? parseBody(dia).map((y) => ({ ...y, ifPrev: y.ifPrev || x.ifPrev, mdg: x.mdg })) : [{ k: "manual", text: "このクリーチャーの◆能力を使う", ifPrev: x.ifPrev, mdg: x.mdg }]) : [x]));
+    // キズナ（出た時に自分のクリーチャー1体のKZ能力）・キズナプラス・キズナコンプ（攻撃する時）
+    const kw = (w) => lines.some(({ l }) => l === w);
+    const kzAdd = (text, steps) => {
+      res.text += (res.text ? "\n" : "") + text;
+      res.steps.push(...steps);
+      res.abil.push({ text, steps });
+    };
+    if (kind === "creature" && kw("キズナ")) kzAdd("キズナ：自分のクリーチャー1体のKZ能力を使う", [{ k: "kz", pick: 1 }]);
+    if (kind === "attack" && kw("キズナプラス")) kzAdd("キズナプラス：下のカードを1枚墓地に置いてもよい。そうしたら、このクリーチャーと他のクリーチャー1体のKZ能力を使う", [{ k: "kzplus", may: true }]);
+    if (kind === "attack" && kw("キズナコンプ")) kzAdd("キズナコンプ：好きな数の自分のクリーチャーのKZ能力を使う", [{ k: "kz", pick: 99 }]);
     lines.forEach(({ l, opts }) => {
       const m = l.match(TRIG[kind] || CIP);
       if (!m) return;
       const body = l.slice(m.index + m[0].length);
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
-      const steps = withModes(body, opts);
+      const steps = withDia(withModes(body, opts));
       res.text += (res.text ? "\n" : "") + text;
       res.steps.push(...steps);
       res.abil.push({ text, steps });
@@ -437,6 +458,12 @@ export function stepLabel(x) {
       return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
       return `選ぶ：${x.text}`;
+    case "md":
+      return `マナドライブ：マナが${x.n}枚以上で${x.what}があるか確かめる`;
+    case "kz":
+      return x.pick >= 99 ? "好きな数のクリーチャーのKZ能力を使う" : "クリーチャー1体のKZ能力を使う";
+    case "kzplus":
+      return "キズナプラス：下のカードを1枚墓地に置いて、KZ能力を使う（任意）";
     case "borrow":
       return `${x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う${opt}`;
     default:
@@ -720,6 +747,16 @@ export function discardBorrow(card) {
   for (const l of cleanText(card.e).split("\n")) {
     const m = l.trim().match(/(?:^|:)\s*([^:、。]*?)を自分の手札から捨てた時、[^。]*?出た時」で始まる能力を1つ使/);
     if (m) return { f: parseFilter(m[1]), cond: m[1] };
+  }
+  return null;
+}
+
+// KZ能力：「KZ−相手のクリーチャーを1体破壊する」→ { text, steps }
+export function kzOf(card) {
+  if (!card || !card.e) return null;
+  for (const l of cleanText(card.e).split("\n")) {
+    const m = l.trim().match(/^KZ\s*[−\-ー:―]\s*(.*)$/);
+    if (m) return { text: m[1], steps: parseBody(m[1]) };
   }
   return null;
 }

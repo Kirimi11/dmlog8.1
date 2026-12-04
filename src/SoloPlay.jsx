@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -792,6 +792,15 @@ export default function SoloPlay({ rows, onZoom }) {
         return [];
     }
   };
+  const mdOk = (x) => {
+    const s0 = live.current;
+    const m = s0.z.mana;
+    if (m.length < x.n) return false;
+    const w = x.what.replace(/文明$/, "");
+    if (["光", "水", "闇", "火", "自然"].includes(w)) return m.some((id) => civsOf(s0.cards[id].c).includes(w));
+    const f = parseFilter(w);
+    return !!f.loose || m.some((id) => matchFilter(f, s0.cards[id].c));
+  };
   // 次の、選ぶ必要がある手順まで進める。終わったら待機中の効果へ
   const advance = (f, skipIf) => {
     const steps = f.steps.slice();
@@ -806,12 +815,23 @@ export default function SoloPlay({ rows, onZoom }) {
         continue;
       }
       skipIf = false;
+      // マナドライブ：条件を満たさなければ、この能力の残りを飛ばす
+      if (x.k === "md") {
+        const ok = mdOk(x);
+        flash(`マナドライブ：マナ${live.current.z.mana.length}枚${ok ? "で条件を満たしています" : `・マナ${x.n}枚以上で${x.what}がないので使えません`}`, 3000);
+        steps[i] = { ...x, ok };
+        i++;
+        if (!ok) while (i < steps.length && steps[i].mdg) (steps[i] = { ...steps[i], skipped: true }), i++;
+        continue;
+      }
       if (!isAuto(x)) break;
       wait.push(...runStep(x));
       i++;
     }
     if (i < steps.length) return setF({ ...f, steps, i, sel: [], all: false, wait });
-    if (f.name) flash(`《${f.name}》の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
+    const mdNg = steps.find((y) => y.k === "md" && y.ok === false);
+    if (f.name && mdNg) flash(`《${f.name}》：マナドライブ（マナ${mdNg.n}枚以上で${mdNg.what}）の条件を満たしていないので、使えませんでした`, 4000);
+    else if (f.name) flash(`《${f.name}》の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
     nextWait(wait);
   };
   const nextWait = (wait) => {
@@ -1286,7 +1306,91 @@ export default function SoloPlay({ rows, onZoom }) {
                 )}
               </>
             );
-          else if (x.k === "borrow") {
+          else if (x.k === "kz") {
+            // キズナ：KZ能力を持つ自分のクリーチャーから選ぶ（キズナコンプは好きな数）
+            const cands = st.z.battle.filter((id) => !(x.other && id === fx.src) && kzOf(st.cards[id].c));
+            const many = x.pick >= 99;
+            const useKz = (ids) => {
+              change(`KZ能力を使う：${ids.map((id) => `《${st.cards[id].n}》`).join("")}`, () => {});
+              fxNext(ids.flatMap((id) => kzOf(st.cards[id].c).steps.map((y) => ({ ...y, src: id }))));
+            };
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>{many ? "KZ能力を使うクリーチャーを好きな数選ぶ（選んだ順に処理）" : `${x.other ? "他の" : ""}クリーチャー1体のKZ能力を使う`}</div>
+                {!cands.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>KZ能力を持つクリーチャーがバトルゾーンにいません。</div>}
+                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                  {cands.map((id) => {
+                    const on = fx.sel.includes(id);
+                    return (
+                      <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1.5px solid ${on ? P.accent : P.line}` }}>
+                        <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                          <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700 }}>
+                            《{st.cards[id].n}》{many && on ? `　${fx.sel.indexOf(id) + 1}番目` : ""}
+                          </div>
+                          <button
+                            onClick={() => (many ? setF({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] }) : useKz([id]))}
+                            style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: on ? P.accent : P.tray, color: on ? "#fff" : P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                          >
+                            <b style={{ color: on ? "#fff" : P.accent }}>{many ? (on ? "選んでいます：" : "選ぶ：") : "このKZ能力を使う："}</b>
+                            KZ−{kzOf(st.cards[id].c).text}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  {many && (
+                    <button onClick={() => useKz(fx.sel)} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                      決定（{fx.sel.length}体）
+                    </button>
+                  )}
+                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                    {cands.length ? "使わない" : "次へ"}
+                  </button>
+                </div>
+              </>
+            );
+          } else if (x.k === "kzplus") {
+            // キズナプラス：このクリーチャーの下のカードを1枚墓地に置いたら、このクリーチャーと他のクリーチャー1体のKZ能力
+            const src = fx.src;
+            const unders = (st.cards[src] && st.cards[src].under) || [];
+            const own = st.cards[src] && kzOf(st.cards[src].c);
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>キズナプラス：下のカードを1枚墓地に置いて、《{srcName}》と他のクリーチャー1体のKZ能力を使いますか？</div>
+                {unders.length ? (
+                  <>
+                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>墓地に置くカードをタップ</div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                      {unders.map((u) => (
+                        <div
+                          key={u}
+                          onClick={() => {
+                            change(`キズナプラス：《${st.cards[u].n}》を墓地へ`, (s) => place(s, u, "grave"));
+                            fxNext([...(own ? own.steps.map((y) => ({ ...y, src })) : []), { k: "kz", pick: 1, other: true, src }]);
+                          }}
+                          style={{ cursor: "pointer" }}
+                        >
+                          <CardImage card={st.cards[u].c} name={st.cards[u].n} width={50} />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>下にカードがないので使えません。</div>
+                )}
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                    {unders.length ? "使わない" : "次へ"}
+                  </button>
+                </div>
+              </>
+            );
+          } else if (x.k === "borrow") {
             // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
             const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
             const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
