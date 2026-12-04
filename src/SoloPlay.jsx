@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -214,8 +214,22 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
   const cipFor = (ids, from, to) => {
-    if (!opt.auto || to !== "battle" || from === "battle") return;
+    if (!opt.auto) return;
+    if (from === "hand" && to === "grave") return queue(discardTrig(ids));
+    if (to !== "battle" || from === "battle") return;
     queue(ids.filter((id) => !isSpell(live.current.cards[id].c)).map((id) => effFor(id, "creature")));
+  };
+  // 手札から捨てたとき：バトルゾーンのジョット・ガン・ジョラゴンなどで、捨てたカードの「出た時」の能力を使える
+  const discardTrig = (ids) => {
+    const s0 = live.current;
+    return s0.z.battle
+      .map((b) => {
+        const d = discardBorrow(s0.cards[b].c);
+        if (!d) return null;
+        const hit = ids.filter((id) => matchFilter(d.f, s0.cards[id].c) && cipAbilities(s0.cards[id].c).length);
+        return hit.length ? mkEff(b, s0.cards[b].n, [{ k: "borrow", ref: "list", ids: hit, may: true, f: {}, cond: d.cond, src: b }], "discard") : null;
+      })
+      .filter(Boolean);
   };
   const moveMany = (ids, to, o = {}) => {
     if (!ids.length) return;
@@ -691,7 +705,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -834,8 +848,10 @@ export default function SoloPlay({ rows, onZoom }) {
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
         (x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom }));
       });
-      // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる
-      return fxNext([], false, x.to === "battle" ? ids.map((id) => effFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")).filter(Boolean) : []);
+      // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）
+      fxRef.current = { ...fxRef.current, moved: ids };
+      // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる。手札から捨てたときは「捨てた時」も
+      return fxNext([], false, x.to === "battle" ? ids.map((id) => effFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")).filter(Boolean) : x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : []);
     }
     if (x.k === "self") {
       const id = x.src;
@@ -1183,7 +1199,7 @@ export default function SoloPlay({ rows, onZoom }) {
               </>
             );
           } else if (x.k === "pick") {
-            const zoneIds = st.z[x.from] || [];
+            const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
             const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
             const cands = fx.all ? zoneIds : ok;
             const lim = x.n >= 99 ? cands.length : x.n;
@@ -1270,7 +1286,52 @@ export default function SoloPlay({ rows, onZoom }) {
                 )}
               </>
             );
-          else if (x.k === "manual")
+          else if (x.k === "borrow") {
+            // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
+            const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
+            const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
+            const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && cipAbilities(st.cards[id].c).length);
+            const miss = prev && !cands.length;
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>
+                  {prev ? `${prev.map((id) => `《${st.cards[id].n}》`).join("")}の` : x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う{x.may ? "（任意）" : ""}
+                </div>
+                {!prev && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どのカードか分からないので、{x.ref === "battle" ? "バトルゾーン" : "手札・墓地・バトル・マナ"}の「出た時」の能力を持つカードから選んでください。</div>}
+                {miss && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{x.cond ? `「${x.cond}」ではないので` : "「出た時」の能力がないので"}使えません。</div>}
+                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                  {cands.map((id) => (
+                    <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
+                      <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                        <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
+                        {cipAbilities(st.cards[id].c).map((ab, k) => (
+                          <button
+                            key={k}
+                            onClick={() => {
+                              change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
+                              fxNext(ab.steps.map((y) => ({ ...y, src: id })));
+                            }}
+                            style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                          >
+                            <b style={{ color: P.accent }}>この能力を使う：</b>
+                            {ab.text.length > 90 ? ab.text.slice(0, 90) + "…" : ab.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                    {miss || !cands.length ? "次へ" : x.may ? "使わない" : "使わない（手で処理）"}
+                  </button>
+                </div>
+              </>
+            );
+          } else if (x.k === "manual")
             body = (
               <>
                 <div style={{ fontSize: 13 }}>{x.text}</div>

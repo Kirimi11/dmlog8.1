@@ -183,6 +183,7 @@ function parseDistribute(s, from) {
 }
 
 // 1文を手順にする。ctx.src は直前の「見る」の対象（look / deck）
+const BORROW = /(?:「このクリーチャーが(?:バトルゾーンに)?出た時」で始まる|出た時にトリガーする|出ることによってトリガーする)能力を(?:1つ)?使(?:う|ってもよい)/;
 function parseSentence(s0, ctx) {
   let s = s0
     .replace(/^(?:■\s*)?(?:その後、|そうしたら、|次に、|さらに、)/, "")
@@ -193,6 +194,16 @@ function parseSentence(s0, ctx) {
   let m;
   if ((m = s.match(/^カードを(\d+)枚(まで)?引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], may: !!m[2] || /てもよい/.test(s), upTo: !!m[2] }];
   if ((m = s.match(/^カードを(\d+)枚引き、自分の手札を(\d+)枚捨てる。?$/))) return [{ k: "draw", n: +m[1] }, { k: "pick", from: "hand", n: +m[2], to: "grave", f: {}, cond: "" }];
+  // 「そのカードの『このクリーチャーが出た時』で始まる能力を1つ使ってもよい」など、他のカードの「出た時」の能力を使う
+  if (BORROW.test(s)) {
+    const cm = s.match(/^こうして(.*?)を(?:捨て|手札に戻し|墓地に置い|出し|マナゾーンに置い)たら、/) || s.match(/^その(?:カード|クリーチャー)が(.*?)なら、/);
+    const om = s.match(/^自分の他の(.*?)(?:1体)?の、/);
+    if (cm || om || /^(?:その|それ)/.test(s)) {
+      const cond = cm ? cm[1] : om ? om[1] : "";
+      return [{ k: "borrow", ref: om ? "battle" : "prev", may: /てもよい/.test(s), f: cond ? parseFilter(cond) : {}, cond }];
+    }
+  }
+  if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
   if ((m = s.match(/^自分の手札を(\d+)枚(まで)?捨て(?:る|てもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: !!m[2], may: mayOf(s), to: "grave", f: {}, cond: "" }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を()(シールド)化(?:する|してもよい)。?$/)))
     return [{ k: "top", n: +m[1], tap: !!m[2], to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
@@ -361,7 +372,7 @@ export function parseFace(e, kind) {
     }
     return parseBody(body);
   };
-  const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "" };
+  const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
     const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
@@ -371,8 +382,11 @@ export function parseFace(e, kind) {
       const m = l.match(TRIG[kind] || CIP);
       if (!m) return;
       const body = l.slice(m.index + m[0].length);
-      res.text += (res.text ? "\n" : "") + [body, ...opts.map((o) => "▶" + o)].join("\n");
-      res.steps.push(...withModes(body, opts));
+      const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
+      const steps = withModes(body, opts);
+      res.text += (res.text ? "\n" : "") + text;
+      res.steps.push(...steps);
+      res.abil.push({ text, steps });
     });
   }
   cache.set(key, res);
@@ -423,6 +437,8 @@ export function stepLabel(x) {
       return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
       return `選ぶ：${x.text}`;
+    case "borrow":
+      return `${x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う${opt}`;
     default:
       return `手動で処理：${x.text}`;
   }
@@ -690,4 +706,20 @@ export function selfReductions(card) {
     if (m) out.push({ k: "cond", red: +m[2], opt: m[3] === "してもよい", cond: m[1], text: l });
   }
   return out;
+}
+
+// クリーチャーの「出た時」の能力（1つずつ）：[{ text, steps }]
+export function cipAbilities(card) {
+  if (!card) return [];
+  const face = [card, ...(card.b || [])].find((f) => f.e && !/呪文/.test(f.t || "")) || card;
+  return face.e ? parseFace(face.e, "creature").abil : [];
+}
+// 「ジョーカーズを自分の手札から捨てた時、その『このクリーチャーが出た時』で始まる能力を1つ使ってもよい」（ジョット・ガン・ジョラゴン）
+export function discardBorrow(card) {
+  if (!card || !card.e) return null;
+  for (const l of cleanText(card.e).split("\n")) {
+    const m = l.trim().match(/(?:^|:)\s*([^:、。]*?)を自分の手札から捨てた時、[^。]*?出た時」で始まる能力を1つ使/);
+    if (m) return { f: parseFilter(m[1]), cond: m[1] };
+  }
+  return null;
 }
