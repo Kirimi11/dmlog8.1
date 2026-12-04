@@ -458,6 +458,10 @@ export function stepLabel(x) {
       return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
       return `選ぶ：${x.text}`;
+    case "joe":
+      return "このクリーチャーを山札の下に置いて、カードを1枚引く";
+    case "bad":
+      return "このクリーチャーを破壊する";
     case "md":
       return `マナドライブ：マナが${x.n}枚以上で${x.what}があるか確かめる`;
     case "kz":

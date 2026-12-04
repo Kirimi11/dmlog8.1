@@ -292,25 +292,37 @@ export default function SoloPlay({ rows, onZoom }) {
     });
     if (st.turn > 0) turnTriggers("start");
   };
-  // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果を処理する
+  // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
+  // （2つ以上あれば、処理する順番を待機の一覧から選べる）
   const endTurn = () => {
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
-    const extra = [joe.length ? `J・O・E${joe.length}体を山札の下へ・${joe.length}枚ドロー` : "", bad.length ? `B・A・D${bad.length}体を破壊` : ""].filter(Boolean).join("・");
-    change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
+    if (!opt.auto) {
+      // 効果自動処理が切ってあるときは、これまでどおりすぐ処理する
+      const extra = [joe.length ? `J・O・E${joe.length}体を山札の下へ・${joe.length}枚ドロー` : "", bad.length ? `B・A・D${bad.length}体を破壊` : ""].filter(Boolean).join("・");
+      return change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
+        s.ended = true;
+        s.atk = null;
+        s.kiri = null;
+        joe.forEach((id) => {
+          if (!s.z.battle.includes(id)) return;
+          place(s, id, "deck", { bottom: true });
+          if (s.z.deck.length > 1) place(s, s.z.deck[0], "hand");
+        });
+        bad.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"));
+      });
+    }
+    change(`${st.turn}ターン目を終了`, (s) => {
       s.ended = true;
       s.atk = null;
       s.kiri = null;
-      // J・O・E：ターンの終わりに山札の一番下へ置き、そうしたら1枚引く
-      joe.forEach((id) => {
-        if (!s.z.battle.includes(id)) return;
-        place(s, id, "deck", { bottom: true });
-        if (s.z.deck.length > 1) place(s, s.z.deck[0], "hand");
-      });
-      // B・A・D：ターンの終わりに破壊
-      bad.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"));
     });
-    turnTriggers("end");
+    const s0 = live.current;
+    queue([
+      ...s0.z.battle.map((id) => effFor(id, "end")),
+      ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
+      ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
+    ]);
   };
   const reset = (first = st.first) => {
     setSel(null);
@@ -738,7 +750,7 @@ export default function SoloPlay({ rows, onZoom }) {
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1 };
+  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may));
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig" || x.k === "finish" || x.k === "sback");
@@ -748,7 +760,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -786,6 +798,22 @@ export default function SoloPlay({ rows, onZoom }) {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
         return [];
+      case "joe": {
+        // J・O・E：ターンの終わりに山札の一番下へ置き、そうしたら1枚引く（もうバトルゾーンにいなければ何もしない）
+        const id = x.src;
+        if (!s0.z.battle.includes(id)) return flash(`《${s0.cards[id].n}》はもうバトルゾーンにいないので、J・O・Eは何もしません`), [];
+        change(`J・O・E：《${s0.cards[id].n}》を山札の下へ置いて1枚引く`, (s) => {
+          place(s, id, "deck", { bottom: true });
+          if (s.z.deck.length > 1) place(s, s.z.deck[0], "hand");
+        });
+        return [];
+      }
+      case "bad": {
+        const id = x.src;
+        if (!s0.z.battle.includes(id)) return flash(`《${s0.cards[id].n}》はもうバトルゾーンにいないので、B・A・Dは何もしません`), [];
+        change(`B・A・D：《${s0.cards[id].n}》を破壊`, (s) => place(s, id, "grave"));
+        return [];
+      }
       case "top":
         if (!s0.z.deck.length) return [];
         change(`効果：山札の上から${n}枚を${x.tap ? "タップして" : ""}${ZN[x.to]}へ`, (s) => {
