@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -160,6 +160,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
+  const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
   const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
   const [useChoice, setUseChoice] = useState(null); // ツインパクトをどちらで使うか選んでいるカード
@@ -280,9 +281,22 @@ export default function SoloPlay({ rows, onZoom }) {
     });
   // バトルゾーンのカードの「自分のターンのはじめに」「自分のターンの終わりに」を待機に入れる
   // バトルゾーンのほか、「このクリーチャーが自分の墓地にあれば」などは墓地・マナ・超次元・手札のカードも
+  const WHEN = { start: /自分のターンのはじめ/, end: /(?:自分の|各)ターンの終わり/, oppend: /(?:相手の|各)ターンの終わり/ };
   const trigEffs = (kind) => {
     const s0 = live.current;
-    return ["battle", "grave", "mana", "hyper", "hand"].flatMap((z) => s0.z[z].filter((id) => trigZone(s0.cards[id].c, kind) === z).map((id) => effFor(id, kind)));
+    return ["battle", "grave", "mana", "hyper", "hand"].flatMap((z) =>
+      s0.z[z]
+        .filter((id) => trigZone(s0.cards[id].c, kind) === z)
+        .map((id) => {
+          const e = effFor(id, kind);
+          // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
+          if (z !== "battle" && e && e.steps.some((x) => x.k === "manual")) {
+            const a = altCosts(s0.cards[id].c).find((y) => WHEN[kind] && WHEN[kind].test(y.when));
+            if (a) return mkEff(id, s0.cards[id].n, [{ k: "altuse", a, src: id, may: true }], kind);
+          }
+          return e;
+        })
+    );
   };
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
@@ -590,7 +604,11 @@ export default function SoloPlay({ rows, onZoom }) {
     });
     if (opt.auto) startFx(h, "creature");
   };
-  const oppAttackEnd = (turnEnd) =>
+  const oppAttackEnd = (turnEnd) => {
+    oppAttackEnd0(turnEnd);
+    if (turnEnd && opt.auto) queue(trigEffs("oppend"));
+  };
+  const oppAttackEnd0 = (turnEnd) =>
     change(turnEnd ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手の攻撃の終わり", (s) => {
       s.oppAtk = false;
       if (turnEnd)
@@ -700,14 +718,38 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
   const doUse = (id, to, mode, mana, alt) => {
+    // 進化・NEO：進化元を選んでから出す
+    if (mode === "creature" && to === "battle" && !(alt && alt.evoDone)) {
+      const info = evoInfo(live.current.cards[id].c);
+      if (info) return setEvo({ id, to, mode, mana, alt, info, chosen: [] });
+    }
     const steps = opt.auto ? stepsFor(id, mode) : [];
     const viaUse = mode === "spell" && steps.length > 0;
     const name = live.current.cards[id].n;
-    const how = alt ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
-    change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
+    const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
+    const evoTxt = alt && alt.evo && alt.evo.length ? `（${alt.evo.map((x) => `《${live.current.cards[x].n}》`).join("")}から進化）` : "";
+    change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
+      const ev = alt && alt.evo && alt.evo.length ? alt.evo : null;
+      const at = ev && zoneOf(s, ev[0]) === "battle" ? s.z.battle.indexOf(ev[0]) : -1;
+      const tap0 = ev && at >= 0 ? !!s.cards[ev[0]].tap : false;
       place(s, id, viaUse ? "use" : to);
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
+      // 進化：選んだカード（とその下のカード）を下に重ねる。バトルゾーンから進化したら、その場所・タップの状態を引き継ぐ
+      if (ev) {
+        const under = [];
+        ev.forEach((x) => {
+          const z = zoneOf(s, x);
+          if (z) s.z[z] = s.z[z].filter((y) => y !== x);
+          under.push(x, ...(s.cards[x].under || []));
+          s.cards[x] = { ...s.cards[x], under: [], tap: false };
+        });
+        if (at >= 0) {
+          s.z.battle = s.z.battle.filter((y) => y !== id);
+          s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
+        }
+        s.cards[id] = { ...s.cards[id], under, tap: tap0, bt: -1 };
+      }
     });
     if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
   };
@@ -728,6 +770,8 @@ export default function SoloPlay({ rows, onZoom }) {
   // カードを「使う」ゾーンに置き、条件に合うカードを選んで手札に戻す・破壊・タップなどをしたら、マナをタップせずに出す（唱える）
   const ALT_UNIT = (a) => (a.from === "battle" ? "体" : a.from === "shield" ? "つ" : "枚");
   const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く" })[a.act];
+  // 「手札に戻す」→「手札に戻して」
+  const teForm = (t) => t.replace(/する$/, "して").replace(/戻す$/, "戻して").replace(/置く$/, "置いて").replace(/捨てる$/, "捨てて");
   const altSummary = (a) => `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`;
   const startAlt = (id, a) => {
     const from = zoneOf(live.current, id);
@@ -785,7 +829,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", oppend: "相手のターンの終わり", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -822,6 +866,8 @@ export default function SoloPlay({ rows, onZoom }) {
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
+        return [];
+      case "altuse":
         return [];
       case "joe": {
         // J・O・E：ターンの終わりに山札の一番下へ置き、そうしたら1枚引く（もうバトルゾーンにいなければ何もしない）
@@ -1406,6 +1452,27 @@ export default function SoloPlay({ rows, onZoom }) {
                 )}
               </>
             );
+          else if (x.k === "altuse")
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>
+                  {ZN[zoneOf(st, x.src)] || ""}の《{st.cards[x.src].n}》：{teForm(altSummary(x.a))}出せます（任意）
+                </div>
+                {yesNo(
+                  <button
+                    onClick={() => {
+                      const id = x.src;
+                      fxNext();
+                      if (zoneOf(live.current, id) === x.a.zone || zoneOf(live.current, id) === "hand" || zoneOf(live.current, id) === "grave") startAlt(id, x.a);
+                    }}
+                    style={sbtn(true)}
+                  >
+                    使う（カードを選ぶ）
+                  </button>,
+                  "使わない"
+                )}
+              </>
+            );
           else if (x.k === "kz") {
             // キズナ：KZ能力を持つ自分のクリーチャーから選ぶ（キズナコンプは好きな数）
             const cands = st.z.battle.filter((id) => !(x.other && id === fx.src) && kzOf(st.cards[id].c));
@@ -1933,7 +2000,7 @@ export default function SoloPlay({ rows, onZoom }) {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                 <button onClick={altExec} disabled={!pr.ok} style={sbtn(pr.ok, pr.ok ? {} : { opacity: 0.45, cursor: "default" })}>
-                  {altActName(a).replace(/する$/, "")}して{a.spell ? "唱える" : "出す"}（マナはタップしない）
+                  {teForm(altActName(a))}{a.spell ? "唱える" : "出す"}（マナはタップしない）
                 </button>
                 <button onClick={altCancel} style={sbtn(false)}>
                   やめる
@@ -2571,6 +2638,60 @@ export default function SoloPlay({ rows, onZoom }) {
                   </button>
                 )}
                 <button onClick={() => setPay(null)} style={sbtn(false)}>
+                  キャンセル
+                </button>
+              </div>
+            </Sheet>
+          );
+        })()}
+
+      {/* 進化元を選ぶ */}
+      {evo &&
+        st.cards[evo.id] &&
+        (() => {
+          const { id, info, chosen } = evo;
+          const pool = st.z[info.from].filter((x) => x !== id && (info.from !== "battle" || isCreature(st.cards[x].c)));
+          const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c));
+          const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
+          const enough = info.many ? chosen.length >= 1 : chosen.length === info.n;
+          const go = (ids) => {
+            const e = evo;
+            setEvo(null);
+            doUse(e.id, e.to, e.mode, e.mana, { ...(e.alt || {}), evoDone: true, evo: ids });
+          };
+          return (
+            <Sheet P={P} onClose={() => setEvo(null)} z={40}>
+              <div style={{ fontWeight: 700 }}>
+                《{st.cards[id].n}》：{info.name}
+              </div>
+              <div style={{ fontSize: 12, marginTop: 2 }}>
+                {ZN[info.from]}の{info.cond || "クリーチャー"}を{info.many ? "1体以上" : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
+              </div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>条件に合うカードを先に、合わないカードは暗く表示しています。{info.alts.some((f) => f.loose) ? "条件を一部読み取れないので、手で確認してください。" : ""}</div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {list.map((x) => {
+                  const on = chosen.includes(x);
+                  const ok = okIds.includes(x);
+                  const full = !info.many && chosen.length >= info.n && !on;
+                  return (
+                    <div key={x} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                      <CardImage card={st.cards[x].c} name={st.cards[x].n} width={52} />
+                      {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
+                    </div>
+                  );
+                })}
+                {!list.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[info.from]}に進化元にできるカードがありません</div>}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+                <button onClick={() => go(chosen)} disabled={!enough} style={sbtn(enough, enough ? {} : { opacity: 0.45, cursor: "default" })}>
+                  進化して出す
+                </button>
+                {(info.opt || !list.length) && (
+                  <button onClick={() => go([])} style={sbtn(!enough && info.opt)}>
+                    {info.opt ? "重ねずに出す（NEOクリーチャーとして）" : "進化元なしで出す"}
+                  </button>
+                )}
+                <button onClick={() => setEvo(null)} style={sbtn(false)}>
                   キャンセル
                 </button>
               </div>

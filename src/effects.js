@@ -329,6 +329,7 @@ const TRIG = {
   creature: CIP,
   start: /(?:^|、または)自分のターンのはじめに、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
+  oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
   block: /このクリーチャーが(?:攻撃または)?ブロックした時、/,
 };
@@ -461,6 +462,8 @@ export function stepLabel(x) {
       return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
       return `選ぶ：${x.text}`;
+    case "altuse":
+      return "カードを選んで、このクリーチャーを出す（任意）";
     case "joe":
       return "このクリーチャーを山札の下に置いて、カードを1枚引く";
     case "bad":
@@ -774,4 +777,44 @@ export function trigZone(card, kind) {
   if (!r || !r.steps.length) return null;
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
+}
+
+// 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
+// S-MAX進化など進化元がいらないもの、山札・超GRから重ねるものは null（手で処理）
+export function evoInfo(card) {
+  if (!card) return null;
+  const t = card.t || "";
+  const lines = card.e ? cleanText(card.e).split("\n").map((l) => l.trim()) : [];
+  for (const l of lines) {
+    const m = l.match(/^([^:−\-()、。]{0,14}?進化[^:−\-()、。]{0,6}?)\s*[:−\-]\s*(.*)$/);
+    if (!m) continue;
+    const name = m[1];
+    if (/S-MAX|オレ|っぽい|デッキ|GR|呪文/.test(name)) return null;
+    const body = m[2];
+    const from = /^マナ/.test(name) ? "mana" : /^墓地/.test(name) ? "grave" : /^手札/.test(name) ? "hand" : /^シールド/.test(name) ? "shield" : "battle";
+    const nm = body.match(/(\d+)(?:体|枚)/);
+    const many = /超無限/.test(name) || /以上/.test(body);
+    const n = nm ? +nm[1] : /GV/.test(name) ? 3 : /V/.test(name) ? 2 : 1;
+    let cond = from === "battle" ? body.replace(/^自分の/, "").replace(/(?:のいずれか)?\s*(?:\d+)(?:体|枚).*$|を重ねた上.*$|の上に置.*$/, "") : body.replace(/^(?:自分の)?/, "").replace(/を\d+(?:体|枚).*$/, "").replace(/\d+(?:体|枚).*$/, "");
+    cond = cond.replace(/^コストの合計が\d+以上になるように、/, "").replace(/^(?:自分の)?(?:手札|墓地|マナゾーン|シールドゾーン)の/, "").replace(/、?自分の$/, "").trim();
+    return { name, from, opt: /NEO/.test(name), n, many, cond, alts: evoAlts(cond) };
+  }
+  if (/進化/.test(t) && !/S-MAX/.test(t)) return { name: "進化", from: "battle", opt: false, n: 1, many: false, cond: "", alts: [] };
+  if (/NEO/.test(t)) return { name: "NEO進化", from: "battle", opt: true, n: 1, many: false, cond: "", alts: [] };
+  return null;
+}
+// 「光、火、または自然のクリーチャー」→ 光のクリーチャー／火のクリーチャー／自然のクリーチャー
+function evoAlts(cond) {
+  if (!cond || /^(?:自分の)?クリーチャー$/.test(cond)) return [];
+  const parts = cond.split(/、または|または|、|もしくは/).map((x) => x.trim()).filter(Boolean);
+  const last = parts[parts.length - 1] || "";
+  const lm = last.match(/^(光|水|闇|火|自然)(の.*)$/);
+  return parts.map((p) => {
+    const q = lm && /^(光|水|闇|火|自然)$/.test(p) ? p + lm[2] : p;
+    return parseFilter(q.replace(/^自分の/, ""));
+  });
+}
+export function evoMatch(info, c) {
+  if (!info || !info.alts.length) return true;
+  return info.alts.some((f) => f.loose || matchFilter(f, c));
 }
