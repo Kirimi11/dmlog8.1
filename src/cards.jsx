@@ -29,6 +29,7 @@ export function loadCards() {
         list.forEach((c) => {
           c._s = normCard(`${c.n} ${c.y || ""}`);
           c._n = normCard(c.n);
+          c._y = c.y ? normCard(c.y) : "";
         });
         const byName = new Map(list.map((c) => [c._n, c]));
         // ツインパクトなどは片側の名前だけでも引けるようにする
@@ -162,7 +163,21 @@ export function normCard(s) {
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
-    .replace(/[\s《》「」『』・･=＝\-‐－ー〜~、。,.!！?？'’"”()（）\[\]【】/／:：]/g, "");
+    .replace(/[\s《》「」『』〈〉＜＞<>・･·•∙=＝\-‐－ー―〜~、。,.!！?？'‘’"“”〝〟´`()（）\[\]【】{}/／\\:：;；#＃&＆★☆♪…‥*＊+＋_|｜]/g, "");
+}
+
+// 検索語：空白で区切った言葉はすべて含むもの（順番は問わない）
+function queryTokens(query) {
+  return String(query || "")
+    .split(/[\s　]+/)
+    .map(normCard)
+    .filter(Boolean);
+}
+// 文字が飛び飛びでも順番どおりに含まれているか（略称・うろ覚えの名前向け）
+function subseq(hay, q) {
+  let i = 0;
+  for (const ch of hay) if (ch === q[i] && ++i === q.length) return true;
+  return q.length === 0;
 }
 
 export function findCard(db, name) {
@@ -455,11 +470,18 @@ export function searchCards(db, query, opts = {}) {
   if (!db) return [];
   const { civs = [], civMode = "all", type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", kws = [], kwMode = "and", sort = "", limit = 60 } = opts;
   const q = normCard(query);
+  const toks = queryTokens(query);
   const faceCond = { type, race, ability, costMin, costMax, powMin, powMax };
   const needFace = type || race || ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "";
   const out = [];
+  const fuzzy = [];
   for (const c of db.list) {
-    if (q && !c._s.includes(q)) continue;
+    // 名前・よみに含まれる → 区切った言葉がすべて含まれる → 文字が飛び飛びに順番どおり含まれる（略称など）
+    let loose = false;
+    if (q && !c._s.includes(q) && !(toks.length > 1 && toks.every((t) => c._s.includes(t)))) {
+      if (q.length >= 2 && (subseq(c._n, q) || (c._y && subseq(c._y, q)))) loose = true;
+      else continue;
+    }
     if (civs.length || civMode !== "all") {
       const all = cardFaces(c).flatMap((f) => f.c || []);
       if (civs.length && !civs.every((v) => all.includes(v))) continue;
@@ -472,8 +494,10 @@ export function searchCards(db, query, opts = {}) {
       if (kwMode === "or" ? !kws.some(hit) : !kws.every(hit)) continue;
     }
     if (needFace && !cardFaces(c).some((f) => faceMatches(f, faceCond))) continue;
-    out.push(c);
+    (loose ? fuzzy : out).push(c);
   }
+  // ふつうに一致するものが少ないときだけ、飛び飛びの一致を後ろに足す
+  const fuzzyAdd = out.length < 20 ? fuzzy.sort((a, b) => a.n.length - b.n.length).slice(0, 40) : [];
   const costOf = (c) => {
     const k = parseInt(c.k, 10);
     return isNaN(k) ? 99 : k;
@@ -492,6 +516,7 @@ export function searchCards(db, query, opts = {}) {
   } else if (needFace || kws.length || civs.length || civMode !== "all") {
     out.sort((a, b) => (parseInt(a.k, 10) || 0) - (parseInt(b.k, 10) || 0));
   }
+  if (fuzzyAdd.length) out.push(...fuzzyAdd);
   return limit ? out.slice(0, limit) : out;
 }
 
