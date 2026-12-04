@@ -2,7 +2,7 @@
 # 公式の詳細ページにある「同名カードが含まれる商品」と、名前で検索した結果のカード番号の弾が一致するものを別バージョンとみなす。
 # 同じ弾に検索結果が2枚以上あるときは、詳細ページの名前で確かめる。
 # 使い方: python3 versions.py official.jsonl  （その場で書き換え、各行に alts（画像の番号のリスト）を足す。alts を持つ行は取り直さない）
-import sys, json, re, time, html, unicodedata, threading, urllib.request, urllib.parse
+import os, sys, json, re, time, html, unicodedata, threading, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 UA = "Mozilla/5.0 (compatible; personal-card-list/1.0)"
@@ -114,7 +114,7 @@ def work(r):
             save()
 
 
-with ThreadPoolExecutor(3) as ex:
+with ThreadPoolExecutor(int(os.environ.get("WORKERS", "3"))) as ex:
     list(ex.map(work, todo))
 save()
 print("別バージョンのある名前", sum(1 for r in rows if r.get("alts")), flush=True)
