@@ -51,11 +51,15 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）を表せるカード
-function PlayCard({ card, w, onClick, back }) {
+function PlayCard({ card, w, onPointerDown, back, dragging }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   return (
-    <div onClick={onClick} style={{ width: card.tap ? h : w, height: card.tap ? w : h, position: "relative", flexShrink: 0, cursor: "pointer" }}>
+    <div
+      onPointerDown={onPointerDown}
+      onDragStart={(e) => e.preventDefault()}
+      style={{ width: card.tap ? h : w, height: card.tap ? w : h, position: "relative", flexShrink: 0, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragging ? 0.35 : 1 }}
+    >
       <div style={{ position: "absolute", left: "50%", top: "50%", width: w, height: h, transform: `translate(-50%,-50%) rotate(${card.tap ? 90 : 0}deg)` }}>{inner}</div>
     </div>
   );
@@ -69,6 +73,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const [sel, setSel] = useState(null); // { id, from }
   const [pile, setPile] = useState(null); // 中身を見るゾーン
   const [msg, setMsg] = useState("");
+  const [drag, setDrag] = useState(null); // { id, x, y, over } 指で動かしている途中のカード
 
   if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
@@ -145,13 +150,57 @@ export default function SoloPlay({ rows, onZoom }) {
   const untappedMana = st.z.mana.filter((id) => !st.cards[id].tap).length;
 
   const open = (id) => setSel({ id, from: zoneOf(st, id) });
+  // カードを指で動かして、離したゾーンに移す。ほとんど動かさずに離したらタップ（操作メニュー）
+  const zoneAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const z = el && el.closest("[data-zone]");
+    return z ? z.getAttribute("data-zone") : null;
+  };
+  const startDrag = (id) => (e) => {
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let moved = false;
+    const onMove = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      moved = true;
+      setDrag({ id, x: ev.clientX, y: ev.clientY, over: zoneAt(ev.clientX, ev.clientY) });
+    };
+    const onUp = (ev) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setDrag(null);
+      if (ev.type === "pointercancel") return;
+      if (!moved) return open(id);
+      const to = zoneAt(ev.clientX, ev.clientY);
+      const from = zoneOf(st, id);
+      if (!to || to === from) return;
+      const c = st.cards[id];
+      if (to === "hyper" && cardZone(c.c) !== "hyper") return flash("超次元ゾーンには超次元のカードだけ置けます");
+      if (to === "gr" && cardZone(c.c) !== "gr") return flash("超GRゾーンにはGRのカードだけ置けます");
+      // 手札から多色カードをマナに置くときはタップして置く
+      move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
+      flash(`${ZN[to]}${to === "deck" ? "の上" : ""}に移しました`);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+  const zoneBox = (k) => (drag && drag.over === k ? { outline: `3px solid ${P.accent}`, outlineOffset: 1 } : {});
   const label = { fontSize: 11.5, color: P.sub, margin: "10px 0 4px", display: "flex", alignItems: "center", gap: 6 };
-  const row = { display: "flex", gap: 5, overflowX: "auto", padding: "2px 0 4px", minHeight: 40, alignItems: "flex-end" };
+  const row = { display: "flex", gap: 5, flexWrap: "wrap", padding: "2px 0 4px", minHeight: 40, alignItems: "flex-end" };
+  // ゾーンのまとまり（カードを離す先）
+  const zoneWrap = (k, children) => (
+    <div data-zone={k} style={{ borderRadius: 8, padding: "0 4px", margin: "0 -4px", ...zoneBox(k) }}>
+      {children}
+    </div>
+  );
   const pileBtn = (k, extra) => (
     <button
       key={k}
+      data-zone={k}
       onClick={() => setPile(k)}
-      style={{ flex: 1, minWidth: 0, padding: "6px 4px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer" }}
+      style={{ flex: 1, minWidth: 0, padding: "6px 4px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", ...zoneBox(k) }}
     >
       {ZN[k]}
       <br />
@@ -182,21 +231,31 @@ export default function SoloPlay({ rows, onZoom }) {
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{msg}</div>}
 
+      {zoneWrap("battle", (
+        <>
       <div style={label}>バトルゾーン {st.z.battle.length}体</div>
       <div style={{ ...row, flexWrap: "wrap", overflowX: "visible", minHeight: 60, padding: 6, borderRadius: 8, background: P.card }}>
         {st.z.battle.map((id) => (
-          <PlayCard key={id} card={st.cards[id]} w={56} onClick={() => open(id)} />
+          <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
         ))}
-        {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをタップして「バトルゾーン」で出せます</span>}
+        {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます（タップで移動先を選ぶこともできます）</span>}
       </div>
+        </>
+      ))}
 
-      <div style={label}>シールド {st.z.shield.length}枚（タップで手札に加えるなど）</div>
+      {zoneWrap("shield", (
+        <>
+      <div style={label}>シールド {st.z.shield.length}枚</div>
       <div style={row}>
         {st.z.shield.map((id, i) => (
-          <PlayCard key={id} card={st.cards[id]} w={44} onClick={() => open(id)} />
+          <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
         ))}
       </div>
+        </>
+      ))}
 
+      {zoneWrap("mana", (
+        <>
       <div style={label}>
         マナ {st.z.mana.length}枚（使える {untappedMana}）
         {Object.entries(manaCivs).map(([v, n]) => (
@@ -208,16 +267,24 @@ export default function SoloPlay({ rows, onZoom }) {
       </div>
       <div style={row}>
         {st.z.mana.map((id) => (
-          <PlayCard key={id} card={st.cards[id]} w={40} onClick={() => open(id)} />
+          <PlayCard key={id} card={st.cards[id]} w={40} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
         ))}
       </div>
+        </>
+      ))}
 
+      {zoneWrap("hand", (
+        <>
       <div style={label}>手札 {st.z.hand.length}枚</div>
       <div style={row}>
         {st.z.hand.map((id) => (
-          <PlayCard key={id} card={st.cards[id]} w={60} onClick={() => open(id)} />
+          <PlayCard key={id} card={st.cards[id]} w={60} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
         ))}
       </div>
+        </>
+      ))}
+
+
 
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         {pileBtn("deck")}
@@ -225,6 +292,18 @@ export default function SoloPlay({ rows, onZoom }) {
         {st.z.hyper.length > 0 || rows.some((x) => cardZone(x.c) === "hyper") ? pileBtn("hyper") : null}
         {st.z.gr.length > 0 || rows.some((x) => cardZone(x.c) === "gr") ? pileBtn("gr") : null}
       </div>
+
+      <div style={{ fontSize: 11, color: P.sub, marginTop: 8 }}>カードを指で動かして、置きたいゾーン（山札・墓地のボタンにも）で離すと移ります。タップすると移動先や詳細を選べます。</div>
+
+      {/* 指で動かしているカード */}
+      {drag && (
+        <div style={{ position: "fixed", left: drag.x - 30, top: drag.y - 42, zIndex: 50, pointerEvents: "none", opacity: 0.9, filter: "drop-shadow(0 4px 8px rgba(0,0,0,.4))" }}>
+          {st.cards[drag.id].up ? <CardImage card={st.cards[drag.id].c} name={st.cards[drag.id].n} width={60} /> : <CardBack w={60} />}
+          {drag.over && (
+            <div style={{ marginTop: 4, padding: "2px 6px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", textAlign: "center" }}>{ZN[drag.over]}</div>
+          )}
+        </div>
+      )}
 
       {/* 下に固定の操作ボタン */}
       <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap", padding: "8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
