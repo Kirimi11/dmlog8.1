@@ -66,7 +66,7 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack }) {
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -96,6 +96,19 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, on
           style={{ position: "absolute", right: -4, top: -6, zIndex: 4, width: 26, height: 26, borderRadius: 13, border: "2px solid #fff", background: "#e0533d", color: "#fff", fontSize: 13, lineHeight: 1, padding: 0, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,.35)", touchAction: "manipulation" }}
         >
           ⚔
+        </button>
+      )}
+      {onBlock && (
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onBlock();
+          }}
+          aria-label={`${card.n}でブロック`}
+          style={{ position: "absolute", right: -4, top: -6, zIndex: 4, width: 26, height: 26, borderRadius: 13, border: "2px solid #fff", background: "#2f6fd6", color: "#fff", fontSize: 13, lineHeight: 1, padding: 0, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,.35)", touchAction: "manipulation" }}
+        >
+          🛡
         </button>
       )}
       {n > 0 && (
@@ -456,7 +469,7 @@ export default function SoloPlay({ rows, onZoom }) {
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
   const canAttack = (id) => {
     const c = st.cards[id];
-    return !multi && !st.atk && !fx && !st.ended && c.up && !c.tap && isCreature(c.c) && !sickOf(id) && !/^このクリーチャーは(?:相手プレイヤーを)?攻撃できない/m.test(String(c.c.e || "").normalize("NFKC"));
+    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && isCreature(c.c) && !sickOf(id) && !/^このクリーチャーは(?:相手プレイヤーを)?攻撃できない/m.test(String(c.c.e || "").normalize("NFKC"));
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
@@ -549,8 +562,16 @@ export default function SoloPlay({ rows, onZoom }) {
           s.cards[id] = { ...s.cards[id], ninja: false };
         });
     });
+  // ブロックできる：相手の攻撃中で、まだブロックしていないとき、アンタップしているブロッカー
+  const canBlock = (id) => {
+    const c = st.cards[id];
+    return !!st.oppAtk && !(st.oppAtk && st.oppAtk.blocked) && !multi && !fx && c.up && !c.tap && isCreature(c.c) && keywordsOf(c.c).has("ブロッカー");
+  };
   const block = (id) => {
-    change(`《${st.cards[id].n}》でブロック`, (s) => (s.cards[id] = { ...s.cards[id], tap: true }));
+    change(`《${st.cards[id].n}》でブロック`, (s) => {
+      s.cards[id] = { ...s.cards[id], tap: true };
+      if (s.oppAtk) s.oppAtk = { blocked: id };
+    });
     if (opt.auto) startFx(id, "block");
   };
   const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
@@ -1691,10 +1712,26 @@ export default function SoloPlay({ rows, onZoom }) {
               .map((a) => ({ h, a, ok: manaN >= a.n }))
           );
           const out = st.z.battle.filter((id) => st.cards[id].ninja);
+          const blocked = st.oppAtk.blocked && st.cards[st.oppAtk.blocked];
+          const blockers = st.z.battle.filter(canBlock);
           return (
             <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>相手のクリーチャーが攻撃中</div>
-              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。ブロックはクリーチャーのメニューから。シールドのブレイクはシールドをタップして。</div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。シールドのブレイクはシールドをタップして。</div>
+              {blocked ? (
+                <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました（バトルの結果は手で処理）</div>
+              ) : blockers.length ? (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>ブロック：</span>
+                  {blockers.map((id) => (
+                    <button key={id} onClick={() => block(id)} style={sbtn(false, { borderColor: "#2f6fd6", color: "#2f6fd6" })}>
+                      🛡 《{st.cards[id].n}》
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>ブロックできるクリーチャー（アンタップしているブロッカー）はいません</div>
+              )}
               {list.map(({ h, a, ok }) => (
                 <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
                   <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
@@ -1731,7 +1768,7 @@ export default function SoloPlay({ rows, onZoom }) {
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} />
+            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
