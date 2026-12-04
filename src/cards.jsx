@@ -1480,9 +1480,10 @@ function useKeywordList() {
   return v;
 }
 
-function defaultKeywordList(db) {
-  const base = [...Object.keys(CARD_TERMS), ...Object.keys(DEFAULT_KW_DEFS)];
-  return [...base, ...(db?.keywords || []).slice(0, 24).map((x) => x.k).filter((k) => !base.includes(k))];
+// 最初に表示するタグ（ユーザーが選んだもの）
+const DEFAULT_TAGS = ["ハンデス", "ランデス", "バウンス", "除去", "cip", "pig", "ドロー", "ドラゴンを含む種族", "コマンドを含む種族", "S・トリガー", "ブロッカー", "スピードアタッカー", "G・ストライク"];
+function defaultKeywordList() {
+  return [...DEFAULT_TAGS];
 }
 
 function KeywordChecks({ f, rowLabel, onEdit }) {
@@ -1660,7 +1661,7 @@ function KeywordEditor({ f }) {
       </div>
       <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
         {custom && (
-          <button onClick={() => window.confirm("キーワードの並びを最初の状態（用語＋よく使われる24種類）に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub }}>
+          <button onClick={() => window.confirm("タグの並びを最初の状態に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub }}>
             並びを最初に戻す
           </button>
         )}
