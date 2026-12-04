@@ -3,6 +3,7 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
 import { CardScanScreen } from "./scan.jsx";
+import { PREMIUM, HALL, COMBOS } from "./regulation.js";
 import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
@@ -267,9 +268,31 @@ function learnReminders(faces) {
 }
 let textFaces = [];
 let manyOk = new Set();
-// デッキに入れられる上限（ふつうは4枚。能力で4枚より多く入れられるカードは上限なし）
+// 殿堂レギュレーション
+let regMap = null;
+export function regulationOf(name) {
+  if (!regMap) {
+    regMap = new Map();
+    PREMIUM.forEach((n) => regMap.set(normCard(n), "premium"));
+    HALL.forEach((n) => regMap.set(normCard(n), "hall"));
+  }
+  return regMap.get(normCard(name || "")) || null;
+}
+// 組み合わせて入れられない相手（プレミアム殿堂コンビ）
+export function comboPartners(name) {
+  const k = normCard(name || "");
+  return COMBOS.filter((p) => p.some((x) => normCard(x) === k)).flatMap((p) => p.filter((x) => normCard(x) !== k));
+}
+// デッキに入れられる上限：プレミアム殿堂は0枚、殿堂入りは1枚、ふつうは4枚。能力で4枚より多く入れられるカードは上限なし
 export function maxCopies(name) {
+  const r = regulationOf(name);
+  if (r === "premium") return 0;
+  if (r === "hall") return 1;
   return manyOk.has(name) ? Infinity : 4;
+}
+function limitLabel(name) {
+  const m = maxCopies(name);
+  return m === 0 ? "プレミアム殿堂" : m === 1 ? "殿堂入り：1枚まで" : "4枚まで";
 }
 let learnedRem = { ...REMIND_FALLBACK };
 // 自動で覚えた注釈文（自分で書き直したものがあればそちら）
@@ -2035,6 +2058,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
   const swipe = React.useRef(null);
   const [flash, setFlash] = useState(null);
+  const [toast, setToast] = useState(null);
+  const showToast = (msg) => {
+    const t = Date.now();
+    setToast({ msg, t });
+    setTimeout(() => setToast((x) => (x && x.t === t ? null : x)), 2200);
+  };
   const bumpFlash = (n, d) => {
     const t = Date.now();
     setFlash({ n, d, t });
@@ -2044,7 +2073,14 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   useCardText(true);
   const add = (n) => {
     if (qtyOf(n) >= maxCopies(n)) {
-      bumpFlash(n, "4枚まで");
+      bumpFlash(n, limitLabel(n));
+      showToast(maxCopies(n) === 0 ? `《${n}》はプレミアム殿堂なので入れられません` : `《${n}》は${maxCopies(n)}枚までです`);
+      return;
+    }
+    const clash = comboPartners(n).find((m) => cards.some((x) => normCard(x.n) === normCard(m)));
+    if (clash) {
+      bumpFlash(n, "コンビ不可");
+      window.alert(`《${n}》と《${clash}》はプレミアム殿堂コンビなので、同じデッキに入れられません。`);
       return;
     }
     setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
@@ -2172,9 +2208,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 const parsed = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
                 const over = parsed.filter((x) => x.q > maxCopies(x.n));
                 const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, maxCopies(x.n)) }));
-                if (over.length) window.alert(`同じカードは4枚までです。次のカードを4枚にしました：\n${over.map((x) => x.n).join("\n")}`);
+                if (over.length) window.alert(`入れられる枚数を超えたカードを減らしました（同名は4枚まで・殿堂入りは1枚まで・プレミアム殿堂は入れられません）：\n${over.map((x) => `${x.n} → ${Math.min(x.q, maxCopies(x.n))}枚`).join("\n")}`);
                 bumpCardUsage(next.filter((x) => !cards.some((y) => y.n === x.n)).map((x) => x.n));
-                setCards(next);
+                const pairs = COMBOS.filter((p) => p.every((m) => next.some((x) => x.q > 0 && normCard(x.n) === normCard(m))));
+                if (pairs.length) window.alert(`次のカードはプレミアム殿堂コンビなので、組み合わせて入れられません：\n${pairs.map((p) => p.join(" ＋ ")).join("\n")}`);
+                setCards(next.filter((x) => x.q > 0));
                 setPasteOpen(false);
               }}
               style={styles.addMatchToTournamentBtn}
@@ -2187,6 +2225,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
 
       <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
+        {toast && (
+          <div style={{ position: "absolute", left: 12, right: 12, bottom: "calc(100% + 8px)", padding: "8px 12px", borderRadius: 8, background: "rgba(0,0,0,.82)", color: "#fff", fontSize: 13, textAlign: "center", zIndex: 3, pointerEvents: "none" }}>
+            {toast.msg}
+          </div>
+        )}
         {resultsOpen && (
           <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 8px 4px", minHeight: 40 }}>
             {loading && <div style={{ fontSize: 12, color: P.sub, padding: 8 }}>カードデータを読み込み中…</div>}
@@ -2198,6 +2241,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 <div key={c.n} style={{ position: "relative", flexShrink: 0 }}>
                   <CardImage card={c} width={84} onClick={() => { bumpCardUsage(c.n); add(c.n); }} />
                   {n > 0 && <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>}
+                  {regulationOf(c.n) && <span style={{ position: "absolute", left: 3, bottom: 3, padding: "1px 5px", borderRadius: 4, background: regulationOf(c.n) === "premium" ? "#222" : "#b5402e", color: "#fff", fontSize: 10, fontWeight: 700 }}>{regulationOf(c.n) === "premium" ? "プレ殿" : "殿堂"}</span>}
                   <button
                     onClick={() => setZoom({ c, n: c.n })}
                     aria-label="拡大"
