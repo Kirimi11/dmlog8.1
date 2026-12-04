@@ -836,7 +836,7 @@ function wrapLines(ctx, text, maxW) {
 const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif';
 
 // list: [{n,q}]、db: カードデータ。PNG の Blob を返す
-export async function renderDeckImage(list, db, { title = "", sub = "" } = {}) {
+export async function renderDeckImage(list, db, { title = "", sub = "", stack = false } = {}) {
   const rows = list
     .map((x) => ({ ...x, c: findCard(db, x.n) }))
     .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
@@ -848,7 +848,8 @@ export async function renderDeckImage(list, db, { title = "", sub = "" } = {}) {
   const W = 1080, PAD = 24, COLS = 8, GAP = 6;
   const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
   const ch = Math.round((cw * 88) / 63);
-  const cards = rows.flatMap((x) => Array.from({ length: x.q }, () => x));
+  // stack：同じカードは1枚にまとめて「×4」と書く。そうでなければ1枚ずつ並べる
+  const cards = stack ? rows : rows.flatMap((x) => Array.from({ length: x.q }, () => x));
   const gridRows = Math.ceil(cards.length / COLS);
 
   const cv = document.createElement("canvas");
@@ -936,6 +937,16 @@ export async function renderDeckImage(list, db, { title = "", sub = "" } = {}) {
       }
     }
     ctx.restore();
+    if (stack) {
+      const t = `×${card.q}`;
+      ctx.font = `bold 24px ${FONT}`;
+      const tw = ctx.measureText(t).width + 18;
+      ctx.fillStyle = "rgba(0,0,0,.78)";
+      roundRect(ctx, cx + cw - tw - 4, cy + ch - 38, tw, 34, 17);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(t, cx + cw - tw + 5, cy + ch - 12);
+    }
   });
   y += gridH + 50;
   ctx.font = `bold 26px ${FONT}`;
@@ -947,14 +958,44 @@ export async function renderDeckImage(list, db, { title = "", sub = "" } = {}) {
   return await new Promise((res) => cv.toBlob(res, "image/png"));
 }
 
+// デッキの並べ方：「spread」＝保存画像と同じく1枚ずつ並べる、「stack」＝同じカードをまとめて×4のように書く
+function readPref(key, def, ok) {
+  try {
+    const v = localStorage.getItem(key);
+    return ok.includes(v) ? v : def;
+  } catch {
+    return def;
+  }
+}
+function writePref(key, v) {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // ignore
+  }
+}
+function LayoutToggle({ value, onChange, P }) {
+  return (
+    <div style={{ display: "flex", padding: 2, borderRadius: 14, background: P.tray }}>
+      {[["stack", "×枚数でまとめる"], ["spread", "1枚ずつ並べる"]].map(([v, l]) => (
+        <button key={v} onClick={() => onChange(v)} style={{ padding: "4px 10px", border: "none", borderRadius: 12, background: value === v ? P.card : "transparent", color: value === v ? P.text : P.sub, fontSize: 12, fontWeight: value === v ? 700 : 400, fontFamily: "inherit", cursor: "pointer", boxShadow: value === v ? "0 1px 2px rgba(0,0,0,.15)" : "none" }}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function DeckImageButton({ list, title, style }) {
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState(null); // {url, file}
-  const make = async () => {
+  const [layout, setLayout] = useState(() => readPref("dmlog_deck_image_layout", "spread", ["spread", "stack"]));
+  const make = async (lay = layout) => {
     setBusy(true);
     try {
       const db = await loadCards();
-      const blob = await renderDeckImage(list, db, { title });
+      const blob = await renderDeckImage(list, db, { title, stack: lay === "stack" });
+      if (out) URL.revokeObjectURL(out.url);
       if (!blob) throw new Error("no blob");
       const fname = `${(title || "deck").replace(/[\\/:*?"<>|]/g, "_")}.png`;
       setOut({ url: URL.createObjectURL(blob), file: new File([blob], fname, { type: "image/png" }), fname });
@@ -971,7 +1012,7 @@ export function DeckImageButton({ list, title, style }) {
   const btn = { flex: 1, padding: "11px 0", borderRadius: 8, border: "none", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 };
   return (
     <>
-      <button onClick={make} disabled={busy || !list || list.length === 0} style={style}>
+      <button onClick={() => make()} disabled={busy || !list || list.length === 0} style={style}>
         {busy ? <Loader2 size={12} className="spin" /> : <ImageDown size={12} />}
         {busy ? "画像を作成中…" : "画像で保存"}
       </button>
@@ -980,7 +1021,19 @@ export function DeckImageButton({ list, title, style }) {
           <div style={{ flex: 1, overflow: "auto", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
             <img src={out.url} alt={title} onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, height: "auto", borderRadius: 4 }} />
           </div>
-          <div style={{ color: "#ddd", fontSize: 11.5, textAlign: "center" }}>画像を長押しでも保存できます</div>
+          <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", justifyContent: "center" }}>
+            <LayoutToggle
+              P={{ tray: "rgba(255,255,255,.2)", card: "#fff", text: "#222", sub: "#ddd" }}
+              value={layout}
+              onChange={(v) => {
+                if (v === layout || busy) return;
+                setLayout(v);
+                writePref("dmlog_deck_image_layout", v);
+                make(v);
+              }}
+            />
+          </div>
+          <div style={{ color: "#ddd", fontSize: 11.5, textAlign: "center" }}>{busy ? "画像を作り直しています…" : "画像を長押しでも保存できます"}</div>
           <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", gap: 8, maxWidth: 540, width: "100%", margin: "0 auto" }}>
             {canShare ? (
               <button onClick={() => navigator.share({ files: [out.file] }).catch(() => {})} style={{ ...btn, background: T("#b5402e"), color: "#fff" }}>
@@ -1955,21 +2008,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [resultsOpen, setResultsOpen] = useState(true);
-  // デッキの表示のしかた：画像の大きさ（大・小）
-  const [view, setViewState] = useState(() => {
-    try {
-      return localStorage.getItem("dmlog_deck_view") === "small" ? "small" : "image";
-    } catch {
-      return "image";
-    }
-  });
+  // デッキの並べ方：×枚数でまとめるか、保存画像と同じく1枚ずつ並べるか
+  const [view, setViewState] = useState(() => readPref("dmlog_deck_layout", "stack", ["stack", "spread"]));
   const setView = (v) => {
     setViewState(v);
-    try {
-      localStorage.setItem("dmlog_deck_view", v);
-    } catch {
-      // ignore
-    }
+    writePref("dmlog_deck_layout", v);
   };
   useEffect(() => {
     if (active) setResultsOpen(true);
@@ -2009,14 +2052,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         {cards.length > 0 && <DeckSummary list={cards} db={db} />}
         {cards.length > 0 && (
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
-            <span style={{ fontSize: 11.5, color: P.sub }}>表示</span>
-            <div style={{ display: "flex", padding: 2, borderRadius: 14, background: P.tray }}>
-              {[["image", "画像"], ["small", "小さい画像"]].map(([v, l]) => (
-                <button key={v} onClick={() => setView(v)} style={{ padding: "4px 10px", border: "none", borderRadius: 12, background: view === v ? P.card : "transparent", color: view === v ? P.text : P.sub, fontSize: 12, fontWeight: view === v ? 700 : 400, fontFamily: "inherit", cursor: "pointer", boxShadow: view === v ? "0 1px 2px rgba(0,0,0,.15)" : "none" }}>
-                  {l}
-                </button>
-              ))}
-            </div>
+            <span style={{ fontSize: 11.5, color: P.sub }}>並べ方</span>
+            <LayoutToggle P={P} value={view} onChange={setView} />
           </div>
         )}
         {cards.length === 0 ? (
@@ -2024,25 +2061,25 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             下の検索欄にカード名を入れるか「条件」で絞り込むと、カードの一覧が下に出ます。タップするとデッキに1枚追加されます。
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${view === "small" ? 50 : 70}px, 1fr))`, gap: view === "small" ? 4 : 6 }}>
-            {rows.map((x) => (
+          <div style={{ display: "grid", gridTemplateColumns: view === "spread" ? "repeat(8, 1fr)" : "repeat(auto-fill, minmax(70px, 1fr))", gap: view === "spread" ? 3 : 6 }}>
+            {(view === "spread" ? rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : rows).map((x) => (
               <div
-                key={x.n}
+                key={`${x.n}#${x.i || 0}`}
                 style={{ position: "relative" }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelected(selected === x.n ? null : x.n);
+                  setSelected(selected === `${x.n}#${x.i || 0}` ? null : `${x.n}#${x.i || 0}`);
                 }}
               >
-                <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === x.n ? `3px solid ${P.accent}` : "none" }} />
-                <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>
-                {selected === x.n && (
+                <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === `${x.n}#${x.i || 0}` ? `3px solid ${P.accent}` : "none" }} />
+                {view !== "spread" && <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
+                {selected === `${x.n}#${x.i || 0}` && (
                   <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, background: "rgba(0,0,0,.45)", borderRadius: 4 }}>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={roundBtn(P.accent)}>
+                    <div style={{ display: "flex", gap: view === "spread" ? 2 : 6 }}>
+                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={view === "spread" ? { ...roundBtn(P.accent), width: 20, height: 20 } : roundBtn(P.accent)}>
                         <Minus size={16} />
                       </button>
-                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={roundBtn("#3a7a3a")}>
+                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={view === "spread" ? { ...roundBtn("#3a7a3a"), width: 20, height: 20 } : roundBtn("#3a7a3a")}>
                         <Plus size={16} />
                       </button>
                     </div>
