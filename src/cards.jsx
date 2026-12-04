@@ -95,15 +95,22 @@ export function loadCardText() {
       return r.json();
     })])
       .then(([db, map]) => {
+        const faces = [];
         db.list.forEach((c) => {
           const t = map[c.n];
           if (!t) return;
           [c, ...(c.b || [])].forEach((f, i) => {
             if (t[i]) {
               f.e = t[i];
-              f._e = normCard(t[i]);
+              faces.push(f);
             }
           });
+        });
+        // 注釈文（かっこ書き）が省略されたキーワード能力は、他のカードに書かれている注釈文を補って全文があるものとして扱う
+        const rem = learnReminders(faces);
+        faces.forEach((f) => {
+          f.x = expandReminders(f.e, rem);
+          f._e = normCard(f.x);
         });
         textReady = true;
         return true;
@@ -218,15 +225,51 @@ Object.values(CARD_TERMS).forEach((t) => (t.re = t.res.map((r) => new RegExp(r, 
 // 自分のカードを動かす文や「〜される時」（守りの能力）は数えない
 const T_SKIP = /捨てられ|られる時|自分の|墓地から|の枚数より|バトルゾーンに(?:出|置)/;
 
+// キーワード能力の注釈文：「ラスト・バースト（このクリーチャーが破壊された時、…）」のように書かれた行から覚える
+const REMIND_LINE = /^([^（(\n、。：:]{2,30}?)\s*[（(](.+)[）)]$/;
+const REMIND_FALLBACK = {
+  "ラスト・バースト": "このクリーチャーが破壊された時、このカードの呪文側をコストを支払わずに唱えてもよい",
+  "メガ・ラスト・バースト": "このクリーチャーが離れて、手札、マナゾーン、または墓地に置かれた時、このカードの呪文側をコストを支払わずに唱えてもよい",
+};
+function learnReminders(faces) {
+  const count = new Map();
+  for (const f of faces) {
+    for (const line of f.e.split("\n")) {
+      const m = REMIND_LINE.exec(line.trim());
+      if (!m) continue;
+      const k = keywordBase(m[1]);
+      if (!k) continue;
+      let c = count.get(k);
+      if (!c) count.set(k, (c = new Map()));
+      c.set(m[2], (c.get(m[2]) || 0) + 1);
+    }
+  }
+  const rem = { ...REMIND_FALLBACK };
+  for (const [k, c] of count) rem[k] = [...c].sort((a, b) => b[1] - a[1])[0][0];
+  return rem;
+}
+function expandReminders(text, rem) {
+  return text
+    .split("\n")
+    .map((line) => {
+      const l = line.trim();
+      if (!l || l.length > 30 || /[（(、。：:]/.test(l)) return line;
+      const r = rem[keywordBase(l)];
+      return r ? `${line}（${r}）` : line;
+    })
+    .join("\n");
+}
+
 export function termMatchesFace(f, term) {
   const t = CARD_TERMS[term];
-  if (!t || !f.e) return false;
+  const text = f.x || f.e;
+  if (!t || !text) return false;
   if (t.self) {
     // 自分自身の能力：行の始めか「このクリーチャーが」で始まるものだけ（「他の〜」「相手の〜」は除く）
     return t.re.some((re) => {
       re.lastIndex = 0;
       let m;
-      while ((m = re.exec(f.e))) {
+      while ((m = re.exec(text))) {
         // 「このクリーチャーまたは自分の他の〜」は自分自身も含むので数える
         if (!/他の|相手の/.test(m[0]) || /^\n?この[^、。]{0,20}?または/.test(m[0])) return true;
         re.lastIndex = m.index + 1;
@@ -234,7 +277,7 @@ export function termMatchesFace(f, term) {
       return false;
     });
   }
-  for (const line of f.e.split("\n")) {
+  for (const line of text.split("\n")) {
     for (const re of t.re) {
       re.lastIndex = 0;
       let m;
