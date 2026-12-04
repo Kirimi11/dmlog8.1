@@ -582,7 +582,7 @@ export function DeckListEditor({ styles, value, onChange }) {
 }
 
 // 図鑑のカード内での表示（折りたたみ）
-export function DeckListView({ list }) {
+export function DeckListView({ list, label }) {
   const [open, setOpen] = useState(false);
   const { db } = useCards(open);
   const [copied, setCopied] = useState(false);
@@ -596,9 +596,9 @@ export function DeckListView({ list }) {
   const linkBtn = { border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 };
   return (
     <div style={{ marginTop: 6 }}>
-      <button onClick={() => setOpen((v) => !v)} style={{ ...linkBtn, fontSize: 12 }}>
+      <button onClick={() => setOpen((v) => !v)} style={{ ...linkBtn, fontSize: 12, textAlign: "left" }}>
         {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        デッキリスト（{total}枚）
+        {label || "デッキリスト"}（{total}枚）
       </button>
       {open && (
         <div>
@@ -711,7 +711,7 @@ export function KeyCardStatsSection({ styles, matches }) {
 }
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
-export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach }) {
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches }) {
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [attachFor, setAttachFor] = useState(null); // list id
   const [attachTarget, setAttachTarget] = useState("");
@@ -763,6 +763,9 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach }) {
         lists.map((l) => {
           const total = (l.cards || []).reduce((s, x) => s + x.q, 0);
           const attached = (deckProfiles || []).filter((p) => p.deckListId === l.id).map((p) => p.deckType);
+          const used = (matches || []).filter((m) => m.myDeckList && m.myDeckList.id === l.id);
+          const uw = used.filter((m) => m.result === "win").length;
+          const ul = used.filter((m) => m.result === "lose").length;
           const preview = [...(l.cards || [])]
             .map((x) => ({ ...x, c: findCard(db, x.n) }))
             .sort((a, b) => b.q - a.q)
@@ -798,6 +801,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach }) {
               )}
               <DeckListView list={l.cards} />
               {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
+              {used.length > 0 && (
+                <div style={styles.profileFinish}>
+                  このリストでの対戦：{used.length}戦 {uw}勝{ul}敗{uw + ul ? `（勝率${Math.round((uw / (uw + ul)) * 100)}%）` : ""}
+                </div>
+              )}
               {attachFor === l.id ? (
                 <div style={{ marginTop: 6, padding: 8, border: `1px dashed ${T("#d9cfb8")}`, borderRadius: 6 }}>
                   <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginBottom: 4 }}>どの相手デッキに追加しますか？（そのデッキのリストを置き換えます。あとでこのリストを直すと、図鑑の方も同じ内容に変わります）</div>
@@ -1399,6 +1407,46 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
         </div>
       )}
       {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
+    </div>
+  );
+}
+
+// 対戦記録に「使ったデッキリスト」を付ける。記録にはその時点の中身を写して保存する（あとでリストを直しても過去の記録は変わらない）
+export function MatchDeckListPicker({ styles, lists, value, onChange }) {
+  const P = palette();
+  const sorted = [...(lists || [])].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  return (
+    <div>
+      {value ? (
+        <div style={{ border: `1px solid ${P.line}`, borderRadius: 6, padding: "4px 8px 8px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+            <b style={{ flex: 1, fontSize: 13 }}>{value.name}</b>
+            <button onClick={() => onChange(null)} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+              外す
+            </button>
+          </div>
+          <DeckListView list={value.cards} />
+        </div>
+      ) : null}
+      {sorted.length > 0 ? (
+        <select
+          value=""
+          onChange={(e) => {
+            const l = sorted.find((x) => x.id === e.target.value);
+            if (l) onChange({ id: l.id, name: l.name, cards: l.cards || [] });
+          }}
+          style={{ ...styles.input, padding: "8px 8px", fontSize: 13.5, marginTop: value ? 6 : 0 }}
+        >
+          <option value="">{value ? "別のデッキリストに変える" : "作成したデッキリストから選ぶ"}</option>
+          {sorted.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}（{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚）
+            </option>
+          ))}
+        </select>
+      ) : (
+        !value && <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストを、この対戦の記録に付けられます</div>
+      )}
     </div>
   );
 }

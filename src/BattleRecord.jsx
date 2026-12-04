@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
-import { CardBrowserScreen, DeckBuilder, DeckListAttach, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
+import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -2343,6 +2343,7 @@ export default function BattleRecord() {
   const [deckLists, setDeckLists] = useState([]);
   const [profileDeckListId, setProfileDeckListId] = useState(null);
   const [keyCards, setKeyCards] = useState([]);
+  const [matchDeckList, setMatchDeckList] = useState(null);
   const [profileCards, setProfileCards] = useState([]);
   const [deckDbQuery, setDeckDbQuery] = useState("");
   const [dupOpen, setDupOpen] = useState(false);
@@ -4448,6 +4449,7 @@ export default function BattleRecord() {
               result,
               note: note.trim(),
               keyCards,
+              myDeckList: matchDeckList || null,
               date: new Date(dateBase).toISOString(),
             }
           : m
@@ -4462,6 +4464,7 @@ export default function BattleRecord() {
       setMyDeck("");
       setNote("");
       setKeyCards([]);
+      setMatchDeckList(null);
       setResult("win");
       setTurnOrder(null);
       setPoints("");
@@ -4485,6 +4488,7 @@ export default function BattleRecord() {
       result,
       note: note.trim(),
       ...(keyCards.length ? { keyCards } : {}),
+      ...(matchDeckList ? { myDeckList: matchDeckList } : {}),
       date: new Date(dateBase).toISOString(),
     };
     persist([entry, ...matches]);
@@ -4496,6 +4500,7 @@ export default function BattleRecord() {
     setMyDeck("");
     setNote("");
     setKeyCards([]);
+    setMatchDeckList(null);
     setResult("win");
     setTurnOrder(null);
     setPoints("");
@@ -4519,6 +4524,7 @@ export default function BattleRecord() {
     setResult(m.result || "win");
     setNote(m.note || "");
     setKeyCards(m.keyCards || []);
+    setMatchDeckList(m.myDeckList || null);
     setMatchDate(toDateInputValue(m.date));
     const existingPts = tournamentPoints.find(
       (p) => p.tournament === (m.tournament || "") && p.date === toDateInputValue(m.date)
@@ -4544,6 +4550,7 @@ export default function BattleRecord() {
     setMyDeck("");
     setNote("");
     setKeyCards([]);
+    setMatchDeckList(null);
     setResult("win");
     setTurnOrder(null);
     setTournament(row.name);
@@ -4632,6 +4639,7 @@ export default function BattleRecord() {
       turnOrder: r.turnOrder,
       result: r.result,
       note: r.note || "",
+      ...(matchDeckList ? { myDeckList: matchDeckList } : {}),
       date: new Date(dateBase + i * 1000).toISOString(),
     }));
     // newest round first, matching how single entries are prepended
@@ -4641,6 +4649,7 @@ export default function BattleRecord() {
     ensureDeckProfilesExist(batchRounds.map((r) => canonicalDeckName(r.opponentDeck)));
     setBatchRounds([makeRound()]);
     setMyDeck("");
+    setMatchDeckList(null);
     setPoints("");
     setRank("");
     setParticipants("");
@@ -6583,6 +6592,7 @@ export default function BattleRecord() {
               <DeckBuilder
                 styles={styles}
                 lists={deckLists}
+                matches={matches}
                 onSave={persistDeckLists}
                 deckProfiles={deckProfiles}
                 onAttach={attachDeckListToProfile}
@@ -9460,6 +9470,9 @@ export default function BattleRecord() {
                       <span style={styles.rowNote}>・{m.keyCards.join("、")}</span>
                     )}
                   </div>
+                  {m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0 && (
+                    <DeckListView list={m.myDeckList.cards} label={`使ったリスト：${m.myDeckList.name}`} />
+                  )}
                 </div>
                 <div style={styles.rowActions}>
                   <button
@@ -9544,6 +9557,7 @@ export default function BattleRecord() {
             setMyDeck("");
             setNote("");
             setKeyCards([]);
+            setMatchDeckList(null);
             setResult("win");
             setTurnOrder(null);
             setBatchMode(false);
@@ -9845,6 +9859,17 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                <label style={styles.fieldLabel}>使ったデッキリスト（任意）</label>
+                <MatchDeckListPicker
+                  styles={styles}
+                  lists={deckLists}
+                  value={matchDeckList}
+                  onChange={(v) => {
+                    setMatchDeckList(v);
+                    if (v && !myDeck.trim()) setMyDeck(v.name);
+                  }}
+                />
+
                 <label style={styles.fieldLabel}>相手が使ったカード（任意・キーカードの集計に使われます）</label>
                 <KeyCardInput styles={styles} value={keyCards} onChange={setKeyCards} />
 
@@ -9885,6 +9910,17 @@ export default function BattleRecord() {
                     ))}
                   </div>
                 )}
+
+                <label style={styles.fieldLabel}>使ったデッキリスト（任意・全戦共通）</label>
+                <MatchDeckListPicker
+                  styles={styles}
+                  lists={deckLists}
+                  value={matchDeckList}
+                  onChange={(v) => {
+                    setMatchDeckList(v);
+                    if (v && !myDeck.trim()) setMyDeck(v.name);
+                  }}
+                />
 
                 <label style={styles.photoUploadBtn}>
                   <input
