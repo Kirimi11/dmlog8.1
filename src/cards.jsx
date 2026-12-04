@@ -2,7 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -582,7 +582,211 @@ export function DeckListEditor({ styles, value, onChange }) {
 }
 
 // 図鑑のカード内での表示（折りたたみ）
-export function DeckListView({ list, label }) {
+// ---------- デッキ画像の書き出し ----------
+function loadImg(src) {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  let line = "";
+  for (const ch of text) {
+    if (ctx.measureText(line + ch).width > maxW && line) {
+      out.push(line);
+      line = ch;
+    } else line += ch;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif';
+
+// list: [{n,q}]、db: カードデータ。PNG の Blob を返す
+export async function renderDeckImage(list, db, { title = "", sub = "" } = {}) {
+  const rows = list
+    .map((x) => ({ ...x, c: findCard(db, x.n) }))
+    .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
+  const total = rows.reduce((s, x) => s + x.q, 0);
+  const civs = CIV_LIST.filter((cv) => rows.some((x) => x.c && [x.c, ...(x.c.b || [])].some((f) => (f.c || []).includes(cv))));
+  const imgs = {};
+  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? `/cardimg/${x.c.i}.jpg` : null))));
+
+  const W = 1080, PAD = 24, COLS = 8, GAP = 6;
+  const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
+  const ch = Math.round((cw * 88) / 63);
+  const cards = rows.flatMap((x) => Array.from({ length: x.q }, () => x));
+  const gridRows = Math.ceil(cards.length / COLS);
+
+  const cv = document.createElement("canvas");
+  const ctx = cv.getContext("2d");
+  ctx.font = `bold 40px ${FONT}`;
+  const titleLines = wrapLines(ctx, title || "デッキリスト", W - PAD * 2 - 40);
+  const headH = 40 + titleLines.length * 52 + 20 + 52 + (sub ? 40 : 0) + 20 + 40;
+  const gridH = gridRows * ch + (gridRows - 1) * GAP;
+  const H = headH + gridH + 90;
+  cv.width = W;
+  cv.height = H;
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = "alphabetic";
+  let y = 40;
+  ctx.fillStyle = "#222";
+  ctx.font = `bold 40px ${FONT}`;
+  for (const ln of titleLines) {
+    y += 46;
+    ctx.fillText(ln, PAD + 20, y);
+    y += 6;
+  }
+  y += 20;
+  // 文明タグ（右寄せ）
+  ctx.font = `bold 28px ${FONT}`;
+  let x = W - PAD - 20;
+  for (const c of [...civs].reverse()) {
+    const tw = ctx.measureText(c).width + 36;
+    x -= tw;
+    ctx.fillStyle = CIV_COLOR[c] || "#999";
+    roundRect(ctx, x, y, tw, 46, 8);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(c, x + 18, y + 33);
+    x -= 10;
+  }
+  y += 52;
+  if (sub) {
+    ctx.font = `26px ${FONT}`;
+    ctx.fillStyle = "#333";
+    ctx.textAlign = "right";
+    ctx.fillText(sub, W - PAD - 20, y + 30);
+    ctx.textAlign = "left";
+    y += 40;
+  }
+  y += 20;
+  // 区切り線と「メインデッキ」
+  ctx.font = `26px ${FONT}`;
+  const label = `メインデッキ（${total}枚）`;
+  const lw = ctx.measureText(label).width;
+  ctx.strokeStyle = "#ccc";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(PAD, y);
+  ctx.lineTo(W / 2 - lw / 2 - 20, y);
+  ctx.moveTo(W / 2 + lw / 2 + 20, y);
+  ctx.lineTo(W - PAD, y);
+  ctx.stroke();
+  ctx.fillStyle = "#444";
+  ctx.textAlign = "center";
+  ctx.fillText(label, W / 2, y + 9);
+  ctx.textAlign = "left";
+  y += 40;
+
+  cards.forEach((card, i) => {
+    const cx = PAD + (i % COLS) * (cw + GAP);
+    const cy = y + Math.floor(i / COLS) * (ch + GAP);
+    const im = imgs[card.n];
+    ctx.save();
+    roundRect(ctx, cx, cy, cw, ch, 5);
+    ctx.clip();
+    if (im) {
+      ctx.drawImage(im, cx, cy, cw, ch);
+    } else {
+      const col = card.c && card.c.c && card.c.c[0] ? CIV_COLOR[card.c.c[0]] : "#888";
+      ctx.fillStyle = col || "#888";
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.fillStyle = "#fff";
+      ctx.font = `bold 15px ${FONT}`;
+      wrapLines(ctx, card.n, cw - 10).slice(0, 6).forEach((ln, j) => ctx.fillText(ln, cx + 5, cy + 22 + j * 19));
+      if (card.c && card.c.k != null) {
+        ctx.font = `bold 20px ${FONT}`;
+        ctx.fillText(String(card.c.k), cx + 5, cy + ch - 10);
+      }
+    }
+    ctx.restore();
+  });
+  y += gridH + 50;
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.fillStyle = "#555";
+  ctx.textAlign = "center";
+  ctx.fillText("DmLog", W / 2, y);
+  ctx.textAlign = "left";
+
+  return await new Promise((res) => cv.toBlob(res, "image/png"));
+}
+
+export function DeckImageButton({ list, title, style }) {
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState(null); // {url, file}
+  const make = async () => {
+    setBusy(true);
+    try {
+      const db = await loadCards();
+      const blob = await renderDeckImage(list, db, { title });
+      if (!blob) throw new Error("no blob");
+      const fname = `${(title || "deck").replace(/[\\/:*?"<>|]/g, "_")}.png`;
+      setOut({ url: URL.createObjectURL(blob), file: new File([blob], fname, { type: "image/png" }), fname });
+    } catch (e) {
+      window.alert("画像を作れませんでした。通信状態を確かめてもう一度お試しください。");
+    }
+    setBusy(false);
+  };
+  const close = () => {
+    if (out) URL.revokeObjectURL(out.url);
+    setOut(null);
+  };
+  const canShare = out && navigator.canShare && navigator.canShare({ files: [out.file] });
+  const btn = { flex: 1, padding: "11px 0", borderRadius: 8, border: "none", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 };
+  return (
+    <>
+      <button onClick={make} disabled={busy || !list || list.length === 0} style={style}>
+        {busy ? <Loader2 size={12} className="spin" /> : <ImageDown size={12} />}
+        {busy ? "画像を作成中…" : "画像で保存"}
+      </button>
+      {out && (
+        <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.85)", display: "flex", flexDirection: "column", padding: 12, gap: 10 }}>
+          <div style={{ flex: 1, overflow: "auto", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
+            <img src={out.url} alt={title} onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, height: "auto", borderRadius: 4 }} />
+          </div>
+          <div style={{ color: "#ddd", fontSize: 11.5, textAlign: "center" }}>画像を長押しでも保存できます</div>
+          <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", gap: 8, maxWidth: 540, width: "100%", margin: "0 auto" }}>
+            {canShare ? (
+              <button onClick={() => navigator.share({ files: [out.file] }).catch(() => {})} style={{ ...btn, background: T("#b5402e"), color: "#fff" }}>
+                <Share2 size={15} />
+                保存・共有
+              </button>
+            ) : (
+              <a href={out.url} download={out.fname} style={{ ...btn, background: T("#b5402e"), color: "#fff", textDecoration: "none" }}>
+                <ImageDown size={15} />
+                ダウンロード
+              </a>
+            )}
+            <button onClick={close} style={{ ...btn, background: "#fff", color: "#333" }}>
+              閉じる
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function DeckListView({ list, label, title }) {
   const [open, setOpen] = useState(false);
   const { db } = useCards(open);
   const [copied, setCopied] = useState(false);
@@ -642,6 +846,7 @@ export function DeckListView({ list, label }) {
               <Copy size={12} />
               {copied ? "コピーしました" : "テキストでコピー"}
             </button>
+            <DeckImageButton list={list} title={title} style={linkBtn} />
           </div>
           {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
         </div>
@@ -799,7 +1004,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   ))}
                 </div>
               )}
-              <DeckListView list={l.cards} />
+              <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", marginBottom: 2, borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
+              <DeckListView list={l.cards} title={l.name} />
               {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
               {used.length > 0 && (
                 <div style={styles.profileFinish}>
@@ -1431,7 +1637,7 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
               外す
             </button>
           </div>
-          <DeckListView list={value.cards} />
+          <DeckListView list={value.cards} title={value.name} />
           <button
             onClick={() => setEditing(true)}
             style={{ width: "100%", marginTop: 8, padding: "9px 0", borderRadius: 6, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}

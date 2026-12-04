@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/cardimg/:path*", "destination": "https://dm.takaratomy.co.jp/wp-content/card/cardimage/:path*" }
+  ]
+}

@@ -6737,7 +6737,7 @@ export default function BattleRecord() {
                   {Array.isArray(p.similarDecks) && p.similarDecks.length > 0 && (
                     <div style={styles.profileFinish}>類似デッキ：{p.similarDecks.join("、")}</div>
                   )}
-                  <DeckListView list={p.cards} />
+                  <DeckListView list={p.cards} title={p.deckType || p.name} />
                   {p.photos && p.photos.length > 0 && (
                     <div style={styles.gallery}>
                       {p.photos.map((ph) => (
@@ -9471,7 +9471,7 @@ export default function BattleRecord() {
                     )}
                   </div>
                   {m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0 && (
-                    <DeckListView list={m.myDeckList.cards} label={`使ったリスト：${m.myDeckList.name}`} />
+                    <DeckListView list={m.myDeckList.cards} title={m.myDeckList.name} label={`使ったリスト：${m.myDeckList.name}`} />
                   )}
                 </div>
                 <div style={styles.rowActions}>
