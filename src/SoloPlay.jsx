@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -235,6 +235,7 @@ export default function SoloPlay({ rows, onZoom }) {
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${st.turn === 0 && st.first ? "・先攻なのでドローなし" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
       s.ended = false;
+      s.atk = null;
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
       if (!(s.turn === 1 && s.first) && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
@@ -244,6 +245,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const endTurn = () => {
     change(`${st.turn}ターン目を終了`, (s) => {
       s.ended = true;
+      s.atk = null;
     });
     turnTriggers("end");
   };
@@ -305,24 +307,92 @@ export default function SoloPlay({ rows, onZoom }) {
     const k = keywordsOf(c.c);
     return !k.has("スピードアタッカー");
   };
+  // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
+  const atkCards = (s0) => s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja"));
   const attack = (id, target) => {
     const c = st.cards[id];
     const k = keywordsOf(c.c);
     const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
-    const n = breakCount(c.c);
-    let label = `《${c.n}》で${target === "player" ? "相手プレイヤー" : "相手のクリーチャー"}を攻撃`;
-    if (target === "player") label += st.opp > 0 ? `（シールドを${Math.min(n, st.opp)}枚ブレイク${n >= 99 ? "・ワールド・ブレイカー" : ""}）` : "（ダイレクトアタック）";
-    if (sick) label += "（召喚酔い中）";
-    change(label, (s) => {
+    change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
-      if (target === "player") {
-        if (s.opp > 0) s.opp = Math.max(0, s.opp - n);
-        else if (!s.win) s.win = s.turn || 1;
-      }
+      s.atk = { id, target };
     });
-    if (target === "player" && st.opp === 0) flash(`ダイレクトアタック！ ${st.turn || 1}ターン目で勝ちです`, 5000);
     if (opt.auto) startFx(id, "attack");
+    if (!atkCards(live.current).length) resolveAttack();
   };
+  // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
+  const resolveAttack = () => {
+    const s0 = live.current;
+    if (!s0.atk) return;
+    const { id, target } = s0.atk;
+    const c = s0.cards[id];
+    if (target !== "player" || !c || zoneOf(s0, id) !== "battle") return change("攻撃の終わり", (s) => (s.atk = null));
+    const n = breakCount(c.c);
+    if (s0.opp > 0)
+      change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}`, (s) => {
+        s.opp = Math.max(0, s.opp - n);
+        s.atk = null;
+      });
+    else {
+      change(`《${c.n}》でダイレクトアタック`, (s) => {
+        if (!s.win) s.win = s.turn || 1;
+        s.atk = null;
+      });
+      flash(`ダイレクトアタック！ ${s0.turn || 1}ターン目で勝ちです`, 5000);
+    }
+  };
+  // 手札のカードを攻撃時の能力で使う
+  const useAtk = (h, kind) => {
+    const s0 = live.current;
+    const at = s0.atk && s0.atk.id;
+    const hn = s0.cards[h].n;
+    if (kind === "chance") {
+      const sp = [s0.cards[h].c, ...(s0.cards[h].c.b || [])].some((f) => /呪文/.test(f.t || ""));
+      change(`アタック・チャンス：《${hn}》`, () => {});
+      return doUse(h, sp ? spellTo(s0.cards[h].c) : "battle", sp ? "spell" : "creature", []);
+    }
+    if (!at || zoneOf(s0, at) !== "battle") return flash("攻撃しているクリーチャーがバトルゾーンにいません");
+    const an = s0.cards[at].n;
+    if (kind === "invade") {
+      change(`侵略：《${hn}》を《${an}》の上に重ねる`, (s) => {
+        const t = s.cards[at];
+        s.z.hand = s.z.hand.filter((x) => x !== h);
+        s.z.battle[s.z.battle.indexOf(at)] = h;
+        s.cards[at] = { ...t, under: [] };
+        s.cards[h] = { ...s.cards[h], up: true, tap: true, under: [at, ...(t.under || [])], bt: -1 };
+        s.atk = { ...s.atk, id: h };
+      });
+    } else {
+      change(`革命チェンジ：《${an}》と手札の《${hn}》を入れ替える`, (s) => {
+        place(s, at, "hand");
+        place(s, h, "battle", { tap: true });
+        s.cards[h] = { ...s.cards[h], bt: -1 };
+        s.atk = { ...s.atk, id: h };
+      });
+    }
+    if (opt.auto) startFx(h, "creature");
+  };
+  // 相手の攻撃（ニンジャ・ストライクを使う場面）
+  // 手札の同じ名前のカードは1つにまとめる
+  const uniqHand = () => st.z.hand.filter((h, i) => st.z.hand.findIndex((x) => st.cards[x].n === st.cards[h].n) === i);
+  const handCount = (n) => st.z.hand.filter((x) => st.cards[x].n === n).length;
+  const oppAttack = () => change("相手のクリーチャーが攻撃", (s) => (s.oppAtk = true));
+  const ninja = (h) => {
+    change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚`, (s) => {
+      place(s, h, "battle");
+      s.cards[h] = { ...s.cards[h], ninja: true };
+    });
+    if (opt.auto) startFx(h, "creature");
+  };
+  const oppAttackEnd = (turnEnd) =>
+    change(turnEnd ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手の攻撃の終わり", (s) => {
+      s.oppAtk = false;
+      if (turnEnd)
+        s.z.battle.filter((id) => s.cards[id].ninja).forEach((id) => {
+          place(s, id, "deck", { bottom: true });
+          s.cards[id] = { ...s.cards[id], ninja: false };
+        });
+    });
   const block = (id) => {
     change(`《${st.cards[id].n}》でブロック`, (s) => (s.cards[id] = { ...s.cards[id], tap: true }));
     if (opt.auto) startFx(id, "block");
@@ -1008,8 +1078,7 @@ export default function SoloPlay({ rows, onZoom }) {
 
       {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
       <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
-        <b style={{ fontSize: 12 }}>相手</b>
-        <span style={{ fontSize: 11.5, color: P.sub }}>シールド</span>
+        <b style={{ fontSize: 12, whiteSpace: "nowrap" }}>相手</b>
         <span style={{ display: "flex", gap: 2 }}>
           {Array.from({ length: Math.min(st.opp, 10) }, (_, i) => (
             <span key={i} style={{ width: 11, height: 15, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />
@@ -1023,8 +1092,104 @@ export default function SoloPlay({ rows, onZoom }) {
           ＋
         </button>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: st.win ? P.accent : P.sub, fontWeight: st.win ? 700 : 400 }}>{st.win ? `${st.win}ターン目に勝ち` : "ここへ動かして攻撃"}</span>
+        {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>{st.win}ターン目に勝ち</span>}
+        {!st.oppAtk && (
+          <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap" }}>
+            相手の攻撃
+          </button>
+        )}
       </div>
+
+      {/* 攻撃中：手札から侵略・革命チェンジ・アタック・チャンス */}
+      {st.atk &&
+        st.cards[st.atk.id] &&
+        (() => {
+          const at = st.cards[st.atk.id];
+          const list = uniqHand().flatMap((h) =>
+            attackAbilities(st.cards[h].c)
+              .filter((a) => a.k !== "ninja")
+              .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
+          );
+          const n = breakCount(at.c);
+          return (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                ⚔ 攻撃中：《{at.n}》→ {st.atk.target === "player" ? "相手プレイヤー" : "相手のクリーチャー"}
+              </div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札から侵略・革命チェンジ・アタック・チャンスを使えます。条件に合わない（または読み取れない）カードは暗く表示しています。</div>
+              {list.map(({ h, a, ok }) => (
+                <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
+                  <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {st.cards[h].n}
+                      {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
+                    </div>
+                    <div style={{ fontSize: 10.5, color: P.sub }}>
+                      {kwName(a.k)}
+                      {a.cond ? `：${a.cond}` : ""}
+                      {ok ? "" : a.f.loose ? "（条件は手で確認）" : "（条件に合わない）"}
+                    </div>
+                  </div>
+                  <button onClick={() => useAtk(h, a.k)} style={sbtn(ok)}>
+                    {a.k === "invade" ? "侵略する" : a.k === "change" ? "革命チェンジ" : "唱える"}
+                  </button>
+                </div>
+              ))}
+              {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札に攻撃時に使えるカードはありません</div>}
+              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                <button onClick={resolveAttack} style={sbtn(true)}>
+                  {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* 相手の攻撃：ニンジャ・ストライク */}
+      {st.oppAtk &&
+        (() => {
+          const manaN = st.z.mana.length;
+          const list = uniqHand().flatMap((h) =>
+            attackAbilities(st.cards[h].c)
+              .filter((a) => a.k === "ninja")
+              .map((a) => ({ h, a, ok: manaN >= a.n }))
+          );
+          const out = st.z.battle.filter((id) => st.cards[id].ninja);
+          return (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>相手のクリーチャーが攻撃中</div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。ブロックはクリーチャーのメニューから。シールドのブレイクはシールドをタップして。</div>
+              {list.map(({ h, a, ok }) => (
+                <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
+                  <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {st.cards[h].n}
+                      {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
+                    </div>
+                    <div style={{ fontSize: 10.5, color: P.sub }}>
+                      ニンジャ・ストライク {a.n}
+                      {ok ? "" : "（マナが足りない）"}
+                    </div>
+                  </div>
+                  <button onClick={() => ninja(h)} style={sbtn(ok)}>
+                    召喚する
+                  </button>
+                </div>
+              ))}
+              {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札にニンジャ・ストライクを持つカードはありません</div>}
+              <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                <button onClick={() => oppAttackEnd(false)} style={sbtn(false)}>
+                  攻撃の終わり
+                </button>
+                <button onClick={() => oppAttackEnd(true)} style={sbtn(true)}>
+                  相手のターンの終わり{out.length ? `（シノビ${out.length}体を山札の下へ）` : ""}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* 使う：ここに動かすと召喚・詠唱 */}
       <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>

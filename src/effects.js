@@ -389,3 +389,93 @@ export function stepLabel(x) {
       return `手動で処理：${x.text}`;
   }
 }
+
+// ---------- 攻撃の時に手札から使う能力（侵略・革命チェンジ・アタック・チャンス）とニンジャ・ストライク ----------
+const ATK_KW = [
+  [/^(?:S級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
+  [/^革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
+  [/^アタック・チャンス\s*[:−\-ー]\s*(.*)$/, "chance"],
+];
+const KW_NAME = { invade: "侵略", change: "革命チェンジ", chance: "アタック・チャンス", ninja: "ニンジャ・ストライク" };
+export const kwName = (k) => KW_NAME[k];
+
+// 「火または自然の、パワー4000以上のクリーチャー」「名前に《ボルシャック》とあるクリーチャー」「ゼニス、アンノウンまたはオラクル」など
+export function parseCond(text) {
+  let p = String(text || "").normalize("NFKC").trim();
+  const f = { text: p };
+  const take = (re, fn) => {
+    const m = p.match(re);
+    if (m) {
+      fn(m);
+      p = p.replace(re, "");
+    }
+  };
+  take(/名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
+  const civs = [];
+  for (;;) {
+    const m = p.match(/^(光|水|闇|火|自然)(?:または|、|・)?/);
+    if (!m) break;
+    civs.push(m[1]);
+    p = p.slice(m[0].length);
+  }
+  if (civs.length) {
+    f.civ = civs;
+    p = p.replace(/^(?:文明)?の、?/, "");
+  }
+  take(/コスト(\d+)以上の?、?/, (m) => (f.cmin = +m[1]));
+  take(/コスト(\d+)以下の?、?/, (m) => (f.cmax = +m[1]));
+  take(/コスト(\d+)の、?/, (m) => (f.cmin = f.cmax = +m[1]));
+  take(/パワー(\d+)以上の?、?/, (m) => (f.pmin = +m[1]));
+  take(/^多色の?/, () => (f.multi = true));
+  p = p.replace(/^の/, "").trim();
+  // 残りは「AまたはB」「A、B」の種族・種類のどれか
+  const words = p
+    .split(/、|または|か、/)
+    .map((w) => w.replace(/^の/, "").trim())
+    .filter(Boolean);
+  f.words = words;
+  if (words.some((w) => !/^[゠-ヿー・一-鿿A-Za-z0-9]+$/.test(w) || w.length > 20)) f.loose = true;
+  return f;
+}
+export function matchCond(f, c) {
+  if (!f || !c) return true;
+  const faces = [c, ...(c.b || [])];
+  const k = parseInt(c.k, 10);
+  const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
+  if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
+  if (f.civ && !(c.c || []).some((v) => f.civ.includes(v))) return false;
+  if (f.multi && !((c.c || []).length > 1)) return false;
+  if (f.cmin != null && !(k >= f.cmin)) return false;
+  if (f.cmax != null && !(k <= f.cmax)) return false;
+  if (f.pmin != null && !(pw >= f.pmin)) return false;
+  if (f.words && f.words.length) {
+    const ok = f.words.some((w) => {
+      if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
+      if (w === "進化クリーチャー") return /進化/.test(c.t || "");
+      if (w === "カード") return true;
+      return faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w));
+    });
+    if (!ok) return false;
+  }
+  return true;
+}
+// カードが持つ攻撃時の能力：[{ k: "invade"|"change"|"chance"|"ninja", cond, f, n }]
+export function attackAbilities(card) {
+  if (!card) return [];
+  const out = [];
+  const lines = card.e ? cleanText(card.e).split("\n").map((l) => l.trim()) : [];
+  for (const l of lines) {
+    for (const [re, k] of ATK_KW) {
+      const m = l.match(re);
+      if (m && !out.some((x) => x.k === k)) out.push({ k, cond: m[1], f: parseCond(m[1]) });
+    }
+    const nm = l.match(/^ニンジャ・ストライク\s*(\d+)/);
+    if (nm && !out.some((x) => x.k === "ninja")) out.push({ k: "ninja", n: +nm[1] });
+  }
+  // 効果文がないときは、能力の名前（cards.json の a）だけで、条件なしとして扱う
+  for (const a of card.a || []) {
+    const k = /侵略/.test(a) && !/侵略ZERO/.test(a) ? "invade" : a === "革命チェンジ" ? "change" : a === "アタック・チャンス" ? "chance" : /^ニンジャ・ストライク/.test(a) ? "ninja" : null;
+    if (k && !out.some((x) => x.k === k)) out.push(k === "ninja" ? { k, n: parseInt(a.replace(/\D/g, ""), 10) || 0 } : { k, cond: "", f: { loose: true } });
+  }
+  return out;
+}
