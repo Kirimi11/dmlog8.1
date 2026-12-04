@@ -27,9 +27,10 @@ export function loadCards() {
       })
       .then((list) => {
         list.forEach((c) => {
-          c._s = normCard(`${c.n} ${c.y || ""}`);
           c._n = normCard(c.n);
           c._y = c.y ? normCard(c.y) : "";
+          // 名前とよみの間に区切りを入れて、名前の終わりとよみの始まりがつながって当たらないようにする
+          c._s = c._y ? `${c._n}\u0001${c._y}` : c._n;
         });
         const byName = new Map(list.map((c) => [c._n, c]));
         // ツインパクトなどは片側の名前だけでも引けるようにする
@@ -502,7 +503,19 @@ export function searchCards(db, query, opts = {}) {
     const k = parseInt(c.k, 10);
     return isNaN(k) ? 99 : k;
   };
-  if (sort === "cost") out.sort((a, b) => costOf(a) - costOf(b) || a.n.localeCompare(b.n, "ja"));
+  // 一致度順：名前で探しているときは近い名前から。名前を入れていないときはコスト順
+  if (sort === "match" && q) {
+    const sides = (c) => c.n.split("／").map(normCard).filter(Boolean);
+    const rank = (c) => {
+      if (c._n === q || c._y === q) return 0;
+      if (sides(c).includes(q)) return 1;
+      if (c._n.startsWith(q) || c._y.startsWith(q)) return 2;
+      if (sides(c).some((x) => x.startsWith(q))) return 3;
+      if (c._s.includes(q)) return 4;
+      return 5;
+    };
+    out.sort((a, b) => rank(a) - rank(b) || a.n.length - b.n.length || costOf(a) - costOf(b));
+  } else if (sort === "match" || sort === "cost") out.sort((a, b) => costOf(a) - costOf(b) || a.n.localeCompare(b.n, "ja"));
   else if (sort === "costDesc") out.sort((a, b) => costOf(b) - costOf(a) || a.n.localeCompare(b.n, "ja"));
   else if (sort === "power") out.sort((a, b) => (powerNum(b.p) || 0) - (powerNum(a.p) || 0) || costOf(a) - costOf(b));
   else if (sort === "name") out.sort((a, b) => (a.y || a.n).localeCompare(b.y || b.n, "ja"));
@@ -1706,6 +1719,7 @@ export function DeckListAttach({ styles, lists, value, onChange }) {
 }
 
 const SORTS = [
+  ["match", "一致度順"],
   ["cost", "コスト順"],
   ["costDesc", "コスト高い順"],
   ["power", "パワー順"],
@@ -1730,7 +1744,7 @@ function useCardSearch() {
   const [powMax, setPowMax] = useState("");
   const [kws, setKws] = useState([]);
   const [kwMode, setKwMode] = useState("and");
-  const [sort, setSort] = useState("cost");
+  const [sort, setSort] = useState("match");
   const [limit, setLimit] = useState(60);
   const textData = useCardText(!!ability.trim() || kws.length > 0);
   const defs = useKeywordDefs();
