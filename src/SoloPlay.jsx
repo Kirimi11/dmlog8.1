@@ -3,7 +3,7 @@
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useMemo, useRef, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap, CheckSquare, Flag } from "lucide-react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -126,6 +126,8 @@ export default function SoloPlay({ rows, onZoom }) {
   const [fx, setFx] = useState(null);
   // 複数選択：盤面のカードをタップで選んで、まとめて動かす（null ならオフ）
   const [multi, setMulti] = useState(null);
+  // 見ているカードを戻す順番（タップした順）
+  const [lookOrd, setLookOrd] = useState([]);
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   live.current = st;
@@ -259,6 +261,8 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // 見ているカードの残りを戻す
   const lookReturn = (where) => {
+    if (where !== "shuffle") return returnOrdered(lookOrd, where === "bottom", "見ているカード");
+    setLookOrd([]);
     const src = st.lookFrom || "deck";
     change(where === "top" ? `見ているカード${st.z.look.length}枚を${ZN[src]}の上へ（この順）` : where === "bottom" ? `見ているカード${st.z.look.length}枚を${ZN[src]}の下へ（この順）` : `見ているカード${st.z.look.length}枚をシャッフルして山札の下へ`, (s) => {
       const ids = s.z.look.slice();
@@ -269,13 +273,6 @@ export default function SoloPlay({ rows, onZoom }) {
       s.lookFrom = null;
     });
   };
-  const lookOrder = (i, d) =>
-    change("見ているカードを並べ替え", (s) => {
-      const a = s.z.look;
-      const j = i + d;
-      if (j < 0 || j >= a.length) return false;
-      [a[i], a[j]] = [a[j], a[i]];
-    });
   const grSummon = () => {
     if (!st.z.gr.length) return flash("超GRにカードがありません");
     change(`GR召喚：《${st.cards[st.z.gr[0]].n}》`, (s) => place(s, s.z.gr[0], "battle"));
@@ -322,7 +319,8 @@ export default function SoloPlay({ rows, onZoom }) {
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1 };
-  const isAuto = (x) => AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may);
+  // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
+  const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may));
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig");
   const setF = (v) => {
     fxRef.current = v;
@@ -477,6 +475,23 @@ export default function SoloPlay({ rows, onZoom }) {
     }
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
+  // 見ているカードを、選んだ順（index 0 がいちばん上）で山札の上／下へ
+  const returnOrdered = (ids, bottom, label) => {
+    const look = live.current.z.look;
+    const order = [...ids.filter((id) => look.includes(id)), ...look.filter((id) => !ids.includes(id))];
+    const src = live.current.lookFrom || "deck";
+    change(`${label}${order.length}枚を${ZN[src]}の${bottom ? "下" : "上"}へ${ids.length ? "（選んだ順）" : ""}`, (s) => {
+      s.z.look = [];
+      order.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
+      s.z[src] = bottom ? [...s.z[src], ...order] : [...order, ...s.z[src]];
+      s.lookFrom = null;
+    });
+    setLookOrd([]);
+  };
+  const fxOrder = (x, ids) => {
+    returnOrdered(ids, x.bottom, "効果：残り");
+    fxNext();
+  };
   // 処理中の効果をやめる（残りは手で処理する）。待機中の効果は残す
   const fxStop = () => {
     const cur = fxRef.current;
@@ -517,6 +532,7 @@ export default function SoloPlay({ rows, onZoom }) {
       if (ev.type === "pointercancel") return;
       if (!moved) {
         if (multi) return setMulti((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+        if (zoneOf(st, id) === "look") return setLookOrd((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
         return setSel(id);
       }
       const to = zoneAt(ev.clientX, ev.clientY);
@@ -704,7 +720,35 @@ export default function SoloPlay({ rows, onZoom }) {
                 )}
               </>
             );
-          else if (x.k === "pick") {
+          else if (x.k === "rest") {
+            const ids = st.z.look;
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>残り{ids.length}枚を{x.bottom ? "山札の下" : "山札の上"}へ戻す順番を、タップして選んでください</div>
+                <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? "1番が先に山札の下に入り、そのあとのカードがその下へ" : "1番が山札の一番上"}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+                  {ids.map((id) => {
+                    const k = fx.sel.indexOf(id) + 1;
+                    return (
+                      <div key={id} onClick={() => setFx({ ...fx, sel: k ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] })} style={{ cursor: "pointer" }}>
+                        <PlayCard card={st.cards[id]} w={52} mark={k} />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  <button onClick={() => fxOrder(x, fx.sel)} style={sbtn(true)}>
+                    {fx.sel.length ? `この順で${x.bottom ? "下" : "上"}に戻す` : `今の並びで${x.bottom ? "下" : "上"}に戻す`}
+                  </button>
+                  {fx.sel.length > 0 && (
+                    <button onClick={() => setFx({ ...fx, sel: [] })} style={sbtn(false)}>
+                      選び直す
+                    </button>
+                  )}
+                </div>
+              </>
+            );
+          } else if (x.k === "pick") {
             const zoneIds = st.z[x.from] || [];
             const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
             const cands = fx.all ? zoneIds : ok;
@@ -720,20 +764,23 @@ export default function SoloPlay({ rows, onZoom }) {
                   {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
                 </div>
                 {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 220, overflowY: "auto" }}>
-                  {cands.map((id) => {
+                {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
+                  {zoneIds.map((id) => {
                     const on = fx.sel.includes(id);
+                    const can = cands.includes(id);
                     return (
                       <div
                         key={id}
-                        onClick={() => setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
-                        style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on || !fx.sel.length ? 1 : 0.7 }}
+                        onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
+                        style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: !can ? 0.3 : on || !fx.sel.length ? 1 : 0.7, filter: can ? "none" : "grayscale(1)" }}
                       >
                         {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={50} /> : <CardBack w={50} />}
                       </div>
                     );
                   })}
-                  {!cands.length && <div style={{ fontSize: 12, color: P.sub }}>選べるカードがありません</div>}
+                  {!zoneIds.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[x.from]}にカードがありません</div>}
+                  {zoneIds.length > 0 && !cands.length && <div style={{ fontSize: 12, color: P.sub, width: "100%" }}>条件に合うカードがありません</div>}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
                   <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
@@ -745,7 +792,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   {ok.length < zoneIds.length && (
                     <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
                       <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
-                      条件に合わないカードも出す
+                      条件に合わないカードも選べるようにする
                     </label>
                   )}
                 </div>
@@ -852,27 +899,24 @@ export default function SoloPlay({ rows, onZoom }) {
         })()}
 
       {/* 山札などから見ているカード */}
-      {st.z.look.length > 0 && !(fx && fx.steps.length && fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") && (
+      {st.z.look.length > 0 && !(fx && fx.steps.length && ((fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") || fx.steps[fx.i].k === "rest")) && (
         <div data-zone="look" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
             {ZN[st.lookFrom || "deck"]}から見ているカード {st.z.look.length}枚（左が上）
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {st.z.look.map((id, i) => (
+            {st.z.look.map((id) => (
               <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
-                <div style={{ display: "flex", gap: 2 }}>
-                  <button onClick={() => lookOrder(i, -1)} disabled={i === 0} style={{ ...mini, padding: "0 4px", opacity: i === 0 ? 0.3 : 1 }} aria-label="前へ">
-                    <ChevronLeft size={12} />
-                  </button>
-                  <button onClick={() => lookOrder(i, 1)} disabled={i === st.z.look.length - 1} style={{ ...mini, padding: "0 4px", opacity: i === st.z.look.length - 1 ? 0.3 : 1 }} aria-label="後ろへ">
-                    <ChevronRight size={12} />
-                  </button>
-                </div>
+                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : lookOrd.indexOf(id) + 1} />
+                <button onClick={() => setSel(id)} style={{ ...mini, padding: "0 6px" }}>
+                  操作
+                </button>
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 11, color: P.sub, margin: "6px 0" }}>カードを置きたいゾーンへ動かすか、タップして移動先を選びます。残りはまとめて戻せます。</div>
+          <div style={{ fontSize: 11, color: P.sub, margin: "6px 0" }}>
+            {lookOrd.length ? `戻す順番：番号が小さいほど上になります（選ばなかったカードは、その下に今の並びで続きます）。` : "戻す順番はカードをタップして選びます（番号が小さいほど上）。ほかのゾーンへは指で動かすか「操作」から。"}
+          </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {(st.lookFrom || "deck") === "deck" && st.z.deck.length > 0 && (
               <button onClick={() => change("もう1枚めくる", (s) => place(s, s.z.deck[0], "look"))} style={sbtn(false)}>
@@ -880,11 +924,16 @@ export default function SoloPlay({ rows, onZoom }) {
               </button>
             )}
             <button onClick={() => lookReturn("top")} style={sbtn(true)}>
-              この順で上に戻す
+              {lookOrd.length ? "選んだ順で上に戻す" : "この並びで上に戻す"}
             </button>
             <button onClick={() => lookReturn("bottom")} style={sbtn(false)}>
-              この順で下に戻す
+              {lookOrd.length ? "選んだ順で下に戻す" : "この並びで下に戻す"}
             </button>
+            {lookOrd.length > 0 && (
+              <button onClick={() => setLookOrd([])} style={sbtn(false)}>
+                選び直す
+              </button>
+            )}
             {(st.lookFrom || "deck") === "deck" && (
               <button onClick={() => lookReturn("shuffle")} style={sbtn(false)}>
                 シャッフルして下へ
