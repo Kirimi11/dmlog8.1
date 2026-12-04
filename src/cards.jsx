@@ -308,8 +308,13 @@ export function termMatchesFace(f, term) {
 
 // 自分で決めたキーワード：キーワード能力として持っているか、なければ能力名・効果文に含まれるか
 function kwMatches(c, k, depth = 0) {
+  const race = /^種族[:：](.+)$/.exec(k);
+  if (race) {
+    const nr = normCard(race[1]);
+    return cardFaces(c).some((f) => (f.r || []).some((r) => normCard(r).includes(nr)));
+  }
   if (CARD_TERMS[k]) return cardFaces(c).some((f) => termMatchesFace(f, k));
-  const words = (kwDefs && kwDefs[k] && kwDefs[k].words) || [];
+  const words = (effectiveDefs()[k] || {}).words || [];
   if (words.length) {
     // 自分で決めた「探すことば」：どれかを含めば当てはまる（用語やキーワード能力の名前も使える）
     return (depth < 3 && words.some((w) => w !== k && kwMatches(c, w, depth + 1))) || (keywordBase(k) === k && cardKeywords(c).has(k));
@@ -1401,8 +1406,17 @@ export async function setKeywordList(list) {
   }
 }
 
-// キーワードごとの中身（探すことば・注釈文）
+// キーワード（タグ）ごとの中身（探すことば・注釈文）
 const KW_DEF_KEY = "card_keyword_defs";
+// 最初から入っているタグ。「種族:〇〇」は種族に〇〇を含むカード
+const DEFAULT_KW_DEFS = {
+  "ドラゴンを含む種族": { words: ["種族:ドラゴン"] },
+  "コマンドを含む種族": { words: ["種族:コマンド"] },
+  "ドロー": { words: ["枚引く", "カードを引く", "枚まで引く"] },
+};
+function effectiveDefs() {
+  return { ...DEFAULT_KW_DEFS, ...(kwDefs || {}) };
+}
 let kwDefs = null;
 let kwDefsLoaded = false;
 const kwDefListeners = new Set();
@@ -1467,48 +1481,87 @@ function useKeywordList() {
 }
 
 function defaultKeywordList(db) {
-  return [...Object.keys(CARD_TERMS), ...(db?.keywords || []).slice(0, 24).map((x) => x.k)];
+  const base = [...Object.keys(CARD_TERMS), ...Object.keys(DEFAULT_KW_DEFS)];
+  return [...base, ...(db?.keywords || []).slice(0, 24).map((x) => x.k).filter((k) => !base.includes(k))];
 }
 
 function KeywordChecks({ f, rowLabel, onEdit }) {
   const P = palette();
-  const custom = useKeywordList();
-  const all = f.db?.keywords || [];
-  const countOf = new Map(all.map((x) => [x.k, x.n]));
-  const list = custom || defaultKeywordList(f.db);
-  const toggle = (k) => f.setKws((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
-  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
+  const [open, setOpen] = useState(false);
   return (
     <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12 }}>
-      <span style={{ ...rowLabel, paddingTop: 4 }}>キーワード</span>
+      <span style={{ ...rowLabel, paddingTop: 8 }}>タグ</span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", gap: 12, fontSize: 12.5, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {[["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
-            <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
-              <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
-              {l}
-            </label>
-          ))}
-          <span style={{ flex: 1 }} />
-          <button onClick={onEdit} style={{ ...linkBtn, color: P.accent, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}>
-            <Pencil size={12} />編集
-          </button>
+        <button onClick={() => setOpen(true)} style={{ width: "100%", minHeight: 36, textAlign: "left", padding: "6px 8px", border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: f.kws.length ? P.text : P.sub, fontSize: 13.5, fontFamily: "inherit", cursor: "pointer", display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          {f.kws.length === 0
+            ? "選択"
+            : f.kws.map((k) => (
+                <span key={k} style={{ fontSize: 12, padding: "2px 7px", borderRadius: 10, background: P.accent, color: "#fff" }}>
+                  {k}
+                </span>
+              ))}
+          {f.kws.length > 1 && <span style={{ fontSize: 11, color: P.sub, marginLeft: 2 }}>{f.kwMode === "and" ? "すべて" : "どれか"}</span>}
+        </button>
+      </div>
+      {open && <TagPicker f={f} onClose={() => setOpen(false)} onEdit={() => { setOpen(false); onEdit(); }} />}
+    </div>
+  );
+}
+
+// タグを選ぶ画面：or / and、テキストで絞り込み、チェックして「決定」
+function TagPicker({ f, onClose, onEdit }) {
+  const P = palette();
+  const custom = useKeywordList();
+  const list = custom || defaultKeywordList(f.db);
+  const [sel, setSel] = useState(f.kws);
+  const [mode, setMode] = useState(f.kwMode);
+  const [q, setQ] = useState("");
+  const nq = normCard(q);
+  const shown = list.filter((k) => !nq || normCard(k).includes(nq));
+  const toggle = (k) => setSel((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
+  const decide = () => {
+    f.setKws(sel);
+    f.setKwMode(mode);
+    onClose();
+  };
+  const seg = (on) => ({ flex: 1, padding: "6px 0", border: "none", borderRadius: 16, background: on ? P.card : "transparent", color: on ? P.text : P.sub, fontSize: 14, fontFamily: "inherit", cursor: "pointer", boxShadow: on ? "0 1px 3px rgba(0,0,0,.15)" : "none" });
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, maxHeight: "86vh", display: "flex", flexDirection: "column", background: P.card, borderRadius: 10, boxShadow: "0 10px 40px rgba(0,0,0,.3)", overflow: "hidden" }}>
+        <div style={{ padding: "16px 16px 10px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 700, color: P.text }}>タグ</span>
+            <button onClick={onEdit} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, padding: 0 }}>
+              <Pencil size={12} />編集
+            </button>
+            <span style={{ flex: 1 }} />
+            <div style={{ display: "flex", width: 140, padding: 3, borderRadius: 19, background: P.tray }}>
+              <button onClick={() => setMode("or")} style={seg(mode === "or")}>or</button>
+              <button onClick={() => setMode("and")} style={seg(mode === "and")}>and</button>
+            </div>
+          </div>
+          <div style={{ position: "relative", marginTop: 12 }}>
+            <Search size={16} color={P.accent} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="テキストを入力" style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px 9px 34px", fontSize: 14, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" }} />
+          </div>
         </div>
-        {f.kws.length > 0 && (
-          <button onClick={() => f.setKws([])} style={{ ...linkBtn, color: P.accent, marginBottom: 4 }}>
-            選択を外す（{f.kws.length}）
-          </button>
-        )}
-        {list.length === 0 && <div style={{ fontSize: 12, color: P.sub }}>「編集」からキーワードを追加してください</div>}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px" }}>
-          {list.map((k) => (
-            <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
-              <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
-              {countOf.get(k) > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{countOf.get(k)}</span>}
-              {CARD_TERMS[k] && <span title={CARD_TERMS[k].desc} style={{ fontSize: 9.5, color: P.accent, border: `1px solid ${P.accent}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>用語</span>}
+        <div style={{ flex: 1, overflowY: "auto", padding: "0 16px", borderBottom: `1px solid ${P.line}` }}>
+          {shown.length === 0 && <div style={{ fontSize: 13, color: P.sub, padding: "16px 0" }}>{list.length ? "当てはまるタグがありません" : "「編集」からタグを追加してください"}</div>}
+          {shown.map((k) => (
+            <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, padding: "13px 0", borderTop: `1px solid ${P.line}`, cursor: "pointer" }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: P.text }}>{k}</span>
+              {CARD_TERMS[k] && <span title={CARD_TERMS[k].desc} style={{ fontSize: 10, color: P.accent, border: `1px solid ${P.accent}`, borderRadius: 3, padding: "0 4px", flexShrink: 0 }}>用語</span>}
+              <input type="checkbox" checked={sel.includes(k)} onChange={() => toggle(k)} style={{ width: 22, height: 22, flexShrink: 0, accentColor: P.accent }} />
             </label>
           ))}
+        </div>
+        <div style={{ display: "flex", gap: 12, padding: 14 }}>
+          <button onClick={onClose} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 15, fontFamily: "inherit", cursor: "pointer" }}>
+            キャンセル
+          </button>
+          <button onClick={decide} style={{ flex: 1, padding: "12px 0", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+            決定{sel.length > 0 && `（${sel.length}）`}
+          </button>
         </div>
       </div>
     </div>
@@ -1519,7 +1572,8 @@ function KeywordChecks({ f, rowLabel, onEdit }) {
 function KeywordEditor({ f }) {
   const P = palette();
   const custom = useKeywordList();
-  const defs = useKeywordDefs() || {};
+  const userDefs = useKeywordDefs() || {};
+  const defs = { ...DEFAULT_KW_DEFS, ...userDefs };
   const text = useCardText(true);
   const all = f.db?.keywords || [];
   const isAbility = new Set(all.map((x) => x.k));
@@ -1556,7 +1610,7 @@ function KeywordEditor({ f }) {
   return (
     <div>
       <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, marginBottom: 8 }}>
-        条件の「キーワード」に並べるものと、それぞれで何を探すかを決めます。名前を押すと中身を編集できます。
+        条件の「タグ」に並べるものと、それぞれで何を探すかを決めます。名前を押すと中身を編集できます。
         {text.loading && "　効果文のデータを読み込み中…"}
       </div>
       {list.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "4px 0" }}>キーワードがありません。下から追加してください。</div>}
@@ -1572,7 +1626,7 @@ function KeywordEditor({ f }) {
                   {isOpen ? <ChevronUp size={13} color={P.sub} /> : <ChevronDown size={13} color={P.sub} />}
                   <span style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
                   <span style={{ fontSize: 9.5, color: kind === "用語" ? P.accent : P.sub, border: `1px solid ${kind === "用語" ? P.accent : P.line}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>{kind}</span>
-                  {(d.words || d.remind) && <span style={{ fontSize: 9.5, color: "#fff", background: P.accent, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>編集済み</span>}
+                  {userDefs[k] && <span style={{ fontSize: 9.5, color: "#fff", background: P.accent, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>編集済み</span>}
                 </div>
                 {!isOpen && <div style={{ fontSize: 11, color: P.sub, marginTop: 2, marginLeft: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{summary(k)}</div>}
               </button>
@@ -1586,12 +1640,12 @@ function KeywordEditor({ f }) {
                 <X size={14} />
               </button>
             </div>
-            {isOpen && <KeywordDefForm k={k} kind={kind} d={d} field={field} linkBtn={linkBtn} />}
+            {isOpen && <KeywordDefForm k={k} kind={kind} d={d} edited={!!userDefs[k]} field={field} linkBtn={linkBtn} />}
           </div>
         );
       })}
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-        <input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addOne()} list="dmlog-kw-all" placeholder="追加するキーワード（例：革命チェンジ、ドロー）" style={{ ...field, flex: 1, minWidth: 0, width: "auto" }} />
+        <input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addOne()} list="dmlog-kw-all" placeholder="追加するタグ（例：革命チェンジ、除去）" style={{ ...field, flex: 1, minWidth: 0, width: "auto" }} />
         <datalist id="dmlog-kw-all">
           {Object.entries(CARD_TERMS).map(([k, t]) => (
             <option key={k} value={k}>{`用語：${t.desc}`}</option>
@@ -1610,7 +1664,7 @@ function KeywordEditor({ f }) {
             並びを最初に戻す
           </button>
         )}
-        {Object.keys(defs).length > 0 && (
+        {Object.keys(userDefs).length > 0 && (
           <button onClick={() => window.confirm("編集したキーワードの中身（探すことば・注釈文）をすべて元に戻しますか？") && setKeywordDefs(null)} style={{ ...linkBtn, color: P.sub }}>
             中身をすべて元に戻す
           </button>
@@ -1620,7 +1674,7 @@ function KeywordEditor({ f }) {
   );
 }
 
-function KeywordDefForm({ k, kind, d, field, linkBtn }) {
+function KeywordDefForm({ k, kind, d, edited, field, linkBtn }) {
   const P = palette();
   const learned = d.remind ? "" : keywordReminder(k);
   const [words, setWords] = useState((d.words || []).join("\n"));
@@ -1649,13 +1703,13 @@ function KeywordDefForm({ k, kind, d, field, linkBtn }) {
       )}
       <div style={label}>探すことば（1行に1つ・どれかに当てはまればヒット）</div>
       <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} placeholder={kind === "用語" ? "空なら上の判定のまま" : `空なら「${k}」で探す`} style={{ ...field, resize: "vertical" }} />
-      <div style={note}>効果文に含まれることばのほか、用語（cip など）やキーワード能力の名前も書けます。</div>
+      <div style={note}>効果文に含まれることばのほか、用語（cip など）やキーワード能力の名前、「種族:ドラゴン」（種族に含むもの）も書けます。</div>
       <div style={{ display: "flex", gap: 14, marginTop: 8, alignItems: "center" }}>
         <button onClick={apply} disabled={!dirty} style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: dirty ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit", cursor: dirty ? "pointer" : "default" }}>
           保存
         </button>
-        {(d.words || d.remind) && (
-          <button onClick={() => { setKeywordDef(k, { words: null, remind: null }); setWords(""); setRemind(learnedReminderOf(k)); }} style={{ ...linkBtn, color: P.sub }}>
+        {edited && (
+          <button onClick={() => { setKeywordDef(k, { words: null, remind: null }); setWords(((DEFAULT_KW_DEFS[k] || {}).words || []).join("\n")); setRemind(learnedReminderOf(k)); }} style={{ ...linkBtn, color: P.sub }}>
             元に戻す
           </button>
         )}
@@ -1684,7 +1738,7 @@ function FilterPanel({ f, styles, onClose }) {
   return (
     <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
-        {[["cond", "条件"], ["kw", "キーワード編集"]].map(([v, l]) => (
+        {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
           <button key={v} onClick={() => setTab(v)} style={{ flex: 1, padding: "10px 0 8px", border: "none", borderBottom: `2px solid ${tab === v ? P.accent : "transparent"}`, background: "none", color: tab === v ? P.accent : P.sub, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
             {l}
           </button>
@@ -1775,7 +1829,7 @@ function FilterPanel({ f, styles, onClose }) {
         </datalist>
       </div>
       <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.5 }}>
-        キーワードはカード全体（ツインパクトは上下どちらか）で判定、それ以外の条件は上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
+        タグはカード全体（ツインパクトは上下どちらか）で判定、それ以外の条件は上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
         {f.textData.loading && "　効果文のデータを読み込み中…"}
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}>
