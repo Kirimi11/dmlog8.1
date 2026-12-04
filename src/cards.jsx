@@ -26,7 +26,16 @@ export function loadCards() {
           c._s = normCard(`${c.n} ${c.y || ""} ${(c.r || []).join(" ")}`);
           c._n = normCard(c.n);
         });
-        cardsCache = { list, byName: new Map(list.map((c) => [c._n, c])) };
+        const byName = new Map(list.map((c) => [c._n, c]));
+        // ツインパクトなどは片側の名前だけでも引けるようにする
+        list.forEach((c) => {
+          if (!c.n.includes("／")) return;
+          c.n.split("／").forEach((part) => {
+            const k = normCard(part);
+            if (k && !byName.has(k)) byName.set(k, c);
+          });
+        });
+        cardsCache = { list, byName };
         return cardsCache;
       })
       .catch((e) => {
@@ -114,6 +123,61 @@ export function CivDots({ civs, size = 9 }) {
   );
 }
 
+// カード画像：アプリには保存せず、公式サイトの画像をその場で読み込んで表示する（c.i が公式の画像ID）
+export function cardImageUrl(card) {
+  return card && card.i ? `https://dm.takaratomy.co.jp/wp-content/card/cardimage/${card.i}.jpg` : null;
+}
+
+export function CardImage({ card, name, width = 60, onClick, style }) {
+  const [broken, setBroken] = useState(false);
+  const url = cardImageUrl(card);
+  const h = Math.round(width * 1.4);
+  const civs = card && card.c && card.c.length ? card.c : ["無色"];
+  if (!url || broken) {
+    const bg =
+      civs.length > 1
+        ? `linear-gradient(135deg, ${civs.map((c) => CIV_COLOR[c] || "#9a9a9a").join(", ")})`
+        : CIV_COLOR[civs[0]] || "#9a9a9a";
+    return (
+      <div
+        onClick={onClick}
+        style={{ width, height: h, borderRadius: Math.max(3, width / 16), background: bg, color: "#fff", fontSize: Math.max(8, Math.round(width / 7)), lineHeight: 1.25, padding: 4, boxSizing: "border-box", overflow: "hidden", display: "flex", alignItems: "flex-end", textShadow: "0 1px 2px rgba(0,0,0,.6)", cursor: onClick ? "pointer" : "default", flexShrink: 0, ...style }}
+      >
+        {(card && card.n) || name}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt={card.n}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(true)}
+      onClick={onClick}
+      style={{ width, height: h, objectFit: "cover", borderRadius: Math.max(3, width / 16), background: T("#ece3cf"), cursor: onClick ? "pointer" : "default", flexShrink: 0, display: "block", ...style }}
+    />
+  );
+}
+
+// 画像を大きく表示
+export function CardZoom({ card, name, onClose }) {
+  if (!card && !name) return null;
+  return (
+    <div
+      onClick={onClose}
+      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.75)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}
+    >
+      <CardImage card={card} name={name} width={Math.min(320, (typeof window !== "undefined" ? window.innerWidth : 360) - 40)} />
+      <div style={{ color: "#fff", fontSize: 13, marginTop: 10, textAlign: "center" }}>
+        {(card && card.n) || name}
+        {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
+      </div>
+      <div style={{ color: "#fff", fontSize: 10, opacity: 0.6, marginTop: 8 }}>画像：デュエル・マスターズ公式サイト　タップで閉じる</div>
+    </div>
+  );
+}
+
 function partLine(p) {
   return [
     `コスト${p.k ?? "?"}`,
@@ -189,7 +253,7 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
                 alignItems: "center",
                 gap: 6,
                 width: "100%",
-                padding: "7px 10px",
+                padding: "4px 10px",
                 border: "none",
                 borderBottom: `1px solid ${T("#ece3cf")}`,
                 background: T("#fdfaf4"),
@@ -200,6 +264,7 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
                 cursor: "pointer",
               }}
             >
+              <CardImage card={c} width={30} />
               <CivDots civs={c.c} />
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.n}</span>
               <span style={{ fontSize: 11, color: T("#8a7a5c"), flexShrink: 0 }}>({c.k})</span>
@@ -315,6 +380,7 @@ export function DeckListEditor({ styles, value, onChange }) {
   const { db } = useCards(true);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  const [zoom, setZoom] = useState(null);
   const setQ = (n, q) => onChange(q <= 0 ? list.filter((x) => x.n !== n) : list.map((x) => (x.n === n ? { ...x, q } : x)));
   const add = (n) => {
     const hit = list.find((x) => x.n === n);
@@ -330,7 +396,8 @@ export function DeckListEditor({ styles, value, onChange }) {
             {list.map((x) => {
               const c = findCard(db, x.n);
               return (
-                <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 8px", borderBottom: `1px solid ${T("#f0e8d6")}`, fontSize: 12.5 }}>
+                <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderBottom: `1px solid ${T("#f0e8d6")}`, fontSize: 12.5 }}>
+                  <CardImage card={c} name={x.n} width={32} onClick={() => setZoom({ card: c, name: x.n })} />
                   <CivDots civs={c ? c.c : null} />
                   <span style={{ flex: 1, minWidth: 0, color: c ? T("#2b2620") : T("#a0522d") }} title={c ? "" : "カードデータに見つからない名前です"}>
                     {x.n}
@@ -349,6 +416,7 @@ export function DeckListEditor({ styles, value, onChange }) {
           </div>
         </>
       )}
+      {zoom && <CardZoom card={zoom.card} name={zoom.name} onClose={() => setZoom(null)} />}
       <CardPicker styles={styles} onPick={add} />
       <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
         <button
@@ -397,45 +465,64 @@ export function DeckListView({ list }) {
   const [open, setOpen] = useState(false);
   const { db } = useCards(open);
   const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState("grid");
+  const [zoom, setZoom] = useState(null);
   if (!list || list.length === 0) return null;
   const total = list.reduce((s, x) => s + x.q, 0);
+  const rows = list
+    .map((x) => ({ ...x, c: findCard(db, x.n) }))
+    .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99));
+  const linkBtn = { border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 };
   return (
     <div style={{ marginTop: 6 }}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        style={{ border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}
-      >
+      <button onClick={() => setOpen((v) => !v)} style={{ ...linkBtn, fontSize: 12 }}>
         {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
         デッキリスト（{total}枚）
       </button>
       {open && (
         <div>
           <DeckSummary list={list} db={db} />
-          {list.map((x) => {
-            const c = findCard(db, x.n);
-            return (
+          {mode === "grid" ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(62px, 1fr))", gap: 6 }}>
+              {rows.map((x) => (
+                <div key={x.n} style={{ position: "relative" }}>
+                  <CardImage card={x.c} name={x.n} width={62} onClick={() => setZoom(x)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                  <span style={{ position: "absolute", right: 2, bottom: 2, minWidth: 18, padding: "1px 5px", borderRadius: 9, background: "rgba(0,0,0,.72)", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: "center" }}>
+                    ×{x.q}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            rows.map((x) => (
               <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "2px 0" }}>
                 <b style={{ width: 16, textAlign: "right" }}>{x.q}</b>
-                <CivDots civs={c ? c.c : null} />
+                <CivDots civs={x.c ? x.c.c : null} />
                 <span>{x.n}</span>
               </div>
-            );
-          })}
-          <button
-            onClick={() => {
-              try {
-                navigator.clipboard.writeText(deckToText(list));
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              } catch {
-                // ignore
-              }
-            }}
-            style={{ marginTop: 4, border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}
-          >
-            <Copy size={12} />
-            {copied ? "コピーしました" : "テキストでコピー"}
-          </button>
+            ))
+          )}
+          <div style={{ display: "flex", gap: 14, marginTop: 6 }}>
+            <button onClick={() => setMode(mode === "grid" ? "list" : "grid")} style={linkBtn}>
+              {mode === "grid" ? "文字で表示" : "画像で表示"}
+            </button>
+            <button
+              onClick={() => {
+                try {
+                  navigator.clipboard.writeText(deckToText(list));
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                } catch {
+                  // ignore
+                }
+              }}
+              style={linkBtn}
+            >
+              <Copy size={12} />
+              {copied ? "コピーしました" : "テキストでコピー"}
+            </button>
+          </div>
+          {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
         </div>
       )}
     </div>
@@ -506,7 +593,7 @@ const TYPE_FILTERS = ["クリーチャー", "呪文", "クロスギア", "城", 
 const COST_FILTERS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
 
 // カード図鑑：全カードの検索
-export function CardBrowser({ styles, deckProfiles, matches }) {
+export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [civs, setCivs] = useState([]);
@@ -514,6 +601,9 @@ export function CardBrowser({ styles, deckProfiles, matches }) {
   const [type, setType] = useState("");
   const [limit, setLimit] = useState(40);
   const [openName, setOpenName] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  const [targetDeck, setTargetDeck] = useState("");
+  const [addedMsg, setAddedMsg] = useState("");
   const active = q.trim() || civs.length || cost !== "" || type;
   const hits = useMemo(
     () => (active ? searchCards(db, q, { civs, cost, type, limit: 0 }) : []),
@@ -593,9 +683,40 @@ export function CardBrowser({ styles, deckProfiles, matches }) {
                   <span style={{ fontSize: 11, color: T("#8a7a5c"), flexShrink: 0 }}>({c.k})</span>
                 </button>
                 {open && (
-                  <div style={{ padding: "0 4px 8px 20px" }}>
+                  <div style={{ padding: "0 4px 8px 20px", display: "flex", gap: 10, alignItems: "flex-start" }}>
+                    <CardImage card={c} width={92} onClick={() => setZoom(c)} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
                     {c.y && <div style={{ fontSize: 10.5, color: T("#a89c80") }}>{c.y}</div>}
                     <CardInfo card={c} styles={styles} />
+                    {onAddToDeck && (deckProfiles || []).length > 0 && (
+                      <div style={{ display: "flex", gap: 4, marginTop: 6, alignItems: "center" }}>
+                        <select
+                          value={targetDeck}
+                          onChange={(e) => setTargetDeck(e.target.value)}
+                          style={{ ...styles.input, padding: "5px 6px", fontSize: 12, flex: 1, minWidth: 0 }}
+                        >
+                          <option value="">デッキを選ぶ</option>
+                          {deckProfiles.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.deckType}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          disabled={!targetDeck}
+                          onClick={() => {
+                            onAddToDeck(targetDeck, c.n);
+                            const d = deckProfiles.find((p) => p.id === targetDeck);
+                            setAddedMsg(`「${d ? d.deckType : ""}」に1枚追加しました`);
+                            setTimeout(() => setAddedMsg(""), 1800);
+                          }}
+                          style={{ ...styles.chip, ...styles.chipActive, flexShrink: 0, opacity: targetDeck ? 1 : 0.5 }}
+                        >
+                          ＋1枚
+                        </button>
+                      </div>
+                    )}
+                    {addedMsg && <div style={{ fontSize: 11, color: T("#3a7a3a"), marginTop: 3 }}>{addedMsg}</div>}
                     {inDecks.length > 0 && <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 4 }}>図鑑のデッキ：{inDecks.join("、")}</div>}
                     {seen && (
                       <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 2 }}>
@@ -610,6 +731,7 @@ export function CardBrowser({ styles, deckProfiles, matches }) {
                     >
                       Wikiで詳しく見る
                     </a>
+                    </div>
                   </div>
                 )}
               </div>
@@ -622,8 +744,9 @@ export function CardBrowser({ styles, deckProfiles, matches }) {
           )}
         </>
       )}
+      {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
       <div style={{ fontSize: 10.5, color: T("#a89c80"), marginTop: 10 }}>
-        カード情報：デュエル・マスターズ Wiki（非公式）の各カードページから基本情報のみを収集
+        カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報：デュエル・マスターズ Wiki（非公式）の各カードページから基本情報のみを収集
       </div>
     </section>
   );

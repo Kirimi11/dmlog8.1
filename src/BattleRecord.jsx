@@ -6490,7 +6490,21 @@ export default function BattleRecord() {
         </section>
             )}
             {key === "cards" && cardDbOpen && (
-              <CardBrowser styles={styles} deckProfiles={deckProfiles} matches={matches} />
+              <CardBrowser
+                styles={styles}
+                deckProfiles={deckProfiles}
+                matches={matches}
+                onAddToDeck={(id, name) =>
+                  persistProfiles(
+                    deckProfiles.map((p) => {
+                      if (p.id !== id) return p;
+                      const cards = p.cards || [];
+                      const hit = cards.find((x) => x.n === name);
+                      return { ...p, cards: hit ? cards.map((x) => (x.n === name ? { ...x, q: x.q + 1 } : x)) : [...cards, { n: name, q: 1 }] };
+                    })
+                  )
+                }
+              />
             )}
             {key === "deckdb" && deckDbOpen && (
         <section style={styles.calendarCard}>
