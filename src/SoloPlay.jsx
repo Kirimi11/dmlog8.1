@@ -2,9 +2,10 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
-import React, { useMemo, useRef, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
-import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
+import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
+import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
@@ -131,6 +132,24 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh" }) {
   );
 }
 
+// 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
+// 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
+const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
+function vsSnapOf(st, hist) {
+  const c = (id) => st.cards[id];
+  return {
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length })),
+    mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
+    grave: st.z.grave.map((id) => c(id).n),
+    shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
+    hand: st.z.hand.length,
+    deck: st.z.deck.length,
+    turn: st.turn,
+    ended: !!st.ended,
+    log: hist.entries.slice(Math.max(1, hist.idx - 4), hist.idx + 1).map((e) => vsMask(e.label)),
+  };
+}
+
 export default function SoloPlay({ rows, onZoom }) {
   const P = palette();
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
@@ -178,6 +197,64 @@ export default function SoloPlay({ rows, onZoom }) {
   const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
   const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
   const [dockMin, setDockMin] = useState(false); // 処理パネルをたたむ
+  // ---- 対戦（同じ合言葉の2人をつなぐ） ----
+  const [vs, setVs] = useState(null); // { room, seat, first } 部屋に入っている
+  const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
+  const [vsPass, setVsPass] = useState("");
+  const [vsBusy, setVsBusy] = useState("");
+  const [vsErr, setVsErr] = useState("");
+  const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
+  const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
+  const [vsWait, setVsWait] = useState(null); // 自分の攻撃に相手が答えるのを待っている
+  const [vsPick, setVsPick] = useState(null); // 攻撃する相手のクリーチャーを選んでいる { id }
+  const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
+  const vsSince = useRef(0);
+  const vsRecv = useRef(null);
+  const vsSnapRef = useRef({ last: "", timer: null });
+  const { db: cardDb } = useCards(!!vs);
+  // 届いたメッセージと相手の盤面を1.2秒ごとに取りに行く（画面が見えているときだけ）
+  useEffect(() => {
+    if (!vs) return;
+    let stop = false;
+    let t = null;
+    let fails = 0;
+    const tick = async () => {
+      if (stop) return;
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        try {
+          const r = await vsPoll(vs.room, vs.seat, vsSince.current);
+          if (stop) return;
+          vsSince.current = r.next;
+          if (r.opp) setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+          r.items.forEach((m) => vsRecv.current && vsRecv.current(m));
+          fails = 0;
+          setVsErr("");
+        } catch (e) {
+          fails++;
+          if (fails > 2) setVsErr(VS_ERR[e.message] || "つながりにくくなっています（再接続中）");
+        }
+      }
+      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 1200);
+    };
+    tick();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, [vs && vs.room, vs && vs.seat]);
+  // 自分の見えている盤面を相手に送る（変わったら0.5秒後に）
+  useEffect(() => {
+    if (!vs) return;
+    const r = vsSnapRef.current;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => {
+      const snap = vsSnapOf(st, hist);
+      const key = JSON.stringify(snap);
+      if (key === r.last) return;
+      r.last = key;
+      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => (r.last = ""));
+    }, 500);
+  }, [st, vs]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -349,7 +426,7 @@ export default function SoloPlay({ rows, onZoom }) {
     if (!ids.length) return;
     if (ids.length === 1 && to === "battle") return move(ids[0], to, o);
     const from = zoneOf(st, ids[0]);
-    const what = ids.length === 1 ? nameFor(st, ids[0]) : `${ids.length}枚`;
+    const what = ids.length === 1 ? (["battle", "grave", "mana"].includes(to) ? `《${st.cards[ids[0]].n}》` : nameFor(st, ids[0])) : `${ids.length}枚`;
     change(`${what}を${from ? `${ZN[from]}から` : ""}${destName(to, o)}へ`, (s) => {
       // 山札の上に置くときは、選んだ順の1枚目がいちばん上になるように逆から置く
       (to === "deck" && !o.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, to, o));
@@ -443,6 +520,10 @@ export default function SoloPlay({ rows, onZoom }) {
       s.atk = null;
       s.kiri = null;
     });
+    if (vs) {
+      vsSend({ t: "turn" });
+      setVsTurn("opp");
+    }
     const s0 = live.current;
     queue([
       ...trigEffs("end"),
@@ -615,13 +696,15 @@ export default function SoloPlay({ rows, onZoom }) {
     const at = s0.atk && s0.cards[s0.atk.id];
     return [...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja" && (a.f.loose || !at || matchCond(a.f, at.c)))), ...jSwaps(s0)];
   };
-  const attack = (id, target) => {
+  const attack = (id, target, tidx) => {
     const c = st.cards[id];
+    // 対戦中：攻撃する相手のクリーチャーを選ぶ
+    if (vs && target === "creature" && tidx == null && oppSnap && oppSnap.battle.length) return setVsPick({ id });
     const k = keywordsOf(c.c);
     const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
-      s.atk = { id, target };
+      s.atk = { id, target, tidx };
     });
     if (opt.auto) startFx(id, "attack");
     if (!atkCards(live.current).length) resolveAttack();
@@ -632,6 +715,7 @@ export default function SoloPlay({ rows, onZoom }) {
     if (!s0.atk) return;
     const { id, target } = s0.atk;
     const c = s0.cards[id];
+    if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
     if (target !== "player" || !c || zoneOf(s0, id) !== "battle") return change("攻撃の終わり", (s) => (s.atk = null));
     const n = breakCount(c.c);
     if (s0.opp > 0)
@@ -712,9 +796,113 @@ export default function SoloPlay({ rows, onZoom }) {
   const block = (id) => {
     change(`《${st.cards[id].n}》でブロック`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
-      if (s.oppAtk) s.oppAtk = { blocked: id };
+      if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id };
     });
+    if (vs && st.oppAtk && st.oppAtk.vs) vsSend({ t: "atkres", blocked: st.cards[id].n });
     if (opt.auto) startFx(id, "block");
+  };
+  // ---------- 対戦 ----------
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000));
+  const vsBegin = (first, seat) => {
+    reset(first === seat);
+    setVsTurn(first === seat ? "me" : "opp");
+    setVsReqs([]);
+    setVsWait(null);
+    setOppSnap(null);
+    vsSnapRef.current.last = "";
+    flash(`対戦開始！ あなたは${first === seat ? "先攻" : "後攻"}です`, 5000);
+  };
+  const vsEnter = async () => {
+    const pass = vsPass.trim();
+    if (pass.length < 4) return setVsErr("合言葉は4文字以上にしてください");
+    setVsBusy("部屋に入っています…");
+    setVsErr("");
+    try {
+      const room = await roomKey(pass);
+      const r = await vsJoin(room);
+      vsSince.current = r.len;
+      setVs({ room, seat: r.seat, first: r.first });
+      if (r.first) vsBegin(r.first, r.seat);
+      else flash("相手を待っています。同じ合言葉を入れてもらってください", 6000);
+      setVsOpen(false);
+    } catch (e) {
+      setVsErr(VS_ERR[e.code] || VS_ERR[e.message] || `部屋に入れませんでした（${e.message}）`);
+    }
+    setVsBusy("");
+  };
+  const vsLeave = () => {
+    setVs(null);
+    setOppSnap(null);
+    setVsReqs([]);
+    setVsWait(null);
+    setVsTurn(null);
+    setVsOpen(false);
+  };
+  // 届いたメッセージ（自分が送ったものは無視）
+  vsRecv.current = (m) => {
+    if (!vs) return;
+    if (m.t === "start") {
+      setVs((v) => v && { ...v, first: m.first });
+      return vsBegin(m.first, vs.seat);
+    }
+    if (m.from === vs.seat) return;
+    if (m.t === "turn") {
+      setVsTurn("me");
+      oppAttackEnd(true);
+      flash(`相手のターンが終わりました。「${(live.current.turn || 0) + 1}ターン目へ」で自分のターンを始めてください`, 6000);
+    } else if (m.t === "atk") {
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct }));
+    } else if (m.t === "atkres") {
+      setVsWait(null);
+      if (m.lose) {
+        change("とどめの攻撃が通った", (s) => (s.win = s.win || s.turn || 1));
+        flash(`勝ちです！（${live.current.turn || 1}ターン目）`, 8000);
+      } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+    } else if (m.t === "req") {
+      setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text }]);
+    }
+  };
+  // 自分の攻撃を相手に送る（シールドのブレイク・ブロックは相手の画面で決める）
+  const vsAttack = (s0, c) => {
+    const { target, tidx } = s0.atk;
+    const opS = oppSnap ? oppSnap.shield.length : 0;
+    const n = breakCount(c.c);
+    const t = target === "player" ? "player" : tidx;
+    const tc = t !== "player" && oppSnap && oppSnap.battle[t];
+    const tname = tc ? tc.n || "裏向きのカード" : "クリーチャー";
+    change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
+      s.atk = null;
+      if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
+    });
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0 });
+    setVsWait({ by: c.n });
+  };
+  // 相手の攻撃を受ける：ブレイカーの数だけ左からシールドを手札へ（S・トリガーを確かめる）
+  const vsTake = () => {
+    const a = st.oppAtk;
+    if (a.target === "player") {
+      if (a.direct || !st.z.shield.length) {
+        change(`相手の《${a.by}》のとどめの攻撃を受けた（負け）`, (s) => {
+          s.oppAtk = false;
+          s.lose = true;
+        });
+        vsSend({ t: "atkres", lose: true });
+        return flash("負けました…", 8000);
+      }
+      const ids = st.z.shield.slice(0, Math.min(a.breaks || 1, st.z.shield.length));
+      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた`, (s) => {
+        ids.forEach((id) => place(s, id, "hand"));
+        s.oppAtk = false;
+      });
+      if (opt.auto) {
+        queue(ids.filter((id) => hasStrig(live.current.cards[id].c)).map((id) => trigEff(id)));
+        queue(ids.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
+      }
+      vsSend({ t: "atkres", broke: ids.length });
+    } else {
+      change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => (s.oppAtk = false));
+      vsSend({ t: "atkres", battle: true });
+    }
   };
   const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
   const flip = (id) => change(st.cards[id].up ? "カードを裏向きにする" : `《${st.cards[id].n}》を表向きにする`, (s) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up }));
@@ -1035,6 +1223,7 @@ export default function SoloPlay({ rows, onZoom }) {
         continue;
       }
       if (!isAuto(x)) break;
+      if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       wait.push(...runStep(x));
       i++;
     }
@@ -1282,16 +1471,22 @@ export default function SoloPlay({ rows, onZoom }) {
     el._ro = new ResizeObserver(() => set(el.offsetHeight));
     el._ro.observe(el);
   };
+  const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
   return (
-    <div style={{ padding: `6px 12px ${multi ? 170 : footH + dockH + 16}px` }}>
+    <div style={{ padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
-        <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>
+        {!vs && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>}
         <span style={{ flex: 1 }} />
+        <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap" })} aria-label="対戦">
+          <Swords size={14} />
+          対戦
+          {vs && <span style={{ width: 7, height: 7, borderRadius: 4, background: oppSnap && !vsErr ? "#3a9a4a" : "#d9a400" }} />}
+        </button>
         <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap" })} aria-label="複数選択">
           <CheckSquare size={14} />
-          選択
+          {vs ? null : "選択"}
         </button>
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap" })}>
           <History size={14} />
@@ -1303,8 +1498,91 @@ export default function SoloPlay({ rows, onZoom }) {
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{msg}</div>}
 
+      {/* 対戦中：相手の見えている盤面 */}
+      {vs && (
+        <div data-zone="opp" style={{ marginTop: 8, borderRadius: 10, padding: 8, border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card }}>
+          {(() => {
+            const o = oppSnap;
+            const cardOf = (n) => (n && cardDb ? findCard(cardDb, n) : null);
+            const small = (n, w, k, tap, extra) => {
+              const c = cardOf(n);
+              return (
+                <div key={k} style={{ transform: tap ? "rotate(90deg)" : "none", margin: tap ? `0 ${(w * 0.4) | 0}px` : 0, flexShrink: 0, ...extra }}>
+                  {c ? <CardImage card={c} name={n} width={w} onClick={() => onZoom({ c, n })} /> : <CardBack w={w} />}
+                </div>
+              );
+            };
+            if (!o)
+              return (
+                <div style={{ fontSize: 12.5, color: P.sub }}>
+                  <b style={{ color: P.text }}>相手</b>：{vs.first ? "相手の画面を読み込んでいます…" : "相手を待っています。同じ合言葉を入れてもらってください"}
+                </div>
+              );
+            const civ = {};
+            o.mana.forEach((m) => {
+              const c = cardOf(m.n);
+              (c ? civsOf(c) : []).forEach((x) => (civ[x] = (civ[x] || 0) + 1));
+            });
+            return (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11.5 }}>
+                  <b style={{ fontSize: 12.5 }}>相手</b>
+                  <span style={{ color: P.sub }}>{vs.first ? (vs.first === vs.seat ? "後攻" : "先攻") : ""}{o.turn ? `・${o.turn}ターン目` : ""}</span>
+                  <span style={{ padding: "0 6px", borderRadius: 8, background: vsTurn === "opp" ? P.accent : P.tray, color: vsTurn === "opp" ? "#fff" : P.sub, fontWeight: 700 }}>{vsTurn === "opp" ? "相手のターン" : "あなたのターン"}</span>
+                  <span style={{ flex: 1 }} />
+                  <span>手札 <b>{o.hand}</b></span>
+                  <span>山札 <b>{o.deck}</b></span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 5 }}>
+                  <span style={{ fontSize: 11, color: P.sub, width: 44 }}>シールド</span>
+                  {o.shield.map((n, i) => (n ? small(n, 22, "s" + i) : <span key={"s" + i} style={{ width: 16, height: 22, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />))}
+                  <b style={{ fontSize: 12.5, marginLeft: 4 }}>{o.shield.length}</b>
+                  {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: "auto" }}>勝ち（{st.win}ターン目）</span>}
+                  {st.lose && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: "auto" }}>負け</span>}
+                </div>
+                <div style={{ display: "flex", gap: 4, marginTop: 5, minHeight: 50, alignItems: "center", overflowX: "auto", padding: "2px 0" }}>
+                  <span style={{ fontSize: 11, color: P.sub, width: 44, flexShrink: 0 }}>バトル</span>
+                  {o.battle.map((b, i) => (
+                    <div key={"b" + i} style={{ position: "relative" }}>
+                      {small(b.n, 36, "b" + i, b.tap)}
+                      {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
+                    </div>
+                  ))}
+                  {!o.battle.length && <span style={{ fontSize: 11, color: P.sub }}>なし</span>}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, fontSize: 11.5 }}>
+                  <span style={{ color: P.sub, width: 44 }}>マナ</span>
+                  <b>{o.mana.length}</b>
+                  <span style={{ color: P.sub }}>（アンタップ{o.mana.filter((m) => !m.tap).length}）</span>
+                  {Object.entries(civ).map(([k, v]) => (
+                    <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+                      <CivDots civs={[k]} size={8} />
+                      {v}
+                    </span>
+                  ))}
+                  <span style={{ flex: 1 }} />
+                  <span style={{ color: P.sub }}>墓地</span>
+                  <b>{o.grave.length}</b>
+                  {o.grave.length > 0 && small(o.grave[o.grave.length - 1], 22, "g")}
+                </div>
+                {o.log && o.log.length > 0 && (
+                  <div style={{ marginTop: 5, paddingTop: 4, borderTop: `1px dashed ${P.line}`, fontSize: 11, color: P.sub, lineHeight: 1.5 }}>
+                    {o.log.slice(-2).map((l, i) => (
+                      <div key={i} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        相手：{l}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      )}
+      {vsErr && vs && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 4 }}>{vsErr}</div>}
+
       {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
-      <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
+      {!vs && <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 12, whiteSpace: "nowrap" }}>相手</b>
         <span style={{ display: "flex", gap: 2 }}>
           {Array.from({ length: Math.min(st.opp, 10) }, (_, i) => (
@@ -1325,15 +1603,14 @@ export default function SoloPlay({ rows, onZoom }) {
             相手の攻撃
           </button>
         )}
-      </div>
+      </div>}
 
 
       {/* 処理中の効果・見ているカード・攻撃やブロックなど：盤面が動かないように、下の操作ボタンの上に固定して出す */}
       <div
-        ref={watchH(setDockH)}
-        style={{ position: "fixed", left: 0, right: 0, bottom: footH, zIndex: 4, maxHeight: dockMin ? "none" : "52vh", overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 4 ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 4 ? `2px solid ${P.accent}` : "none" }}
+        style={{ position: "fixed", left: 0, right: 0, bottom: footH, zIndex: 4, maxHeight: dockMin ? "none" : "52vh", overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
       >
-        {dockH > 4 && (
+        {(dockH > 0 || (dockMin && dockAny)) && (
           <button
             onClick={() => setDockMin(!dockMin)}
             style={{ position: "sticky", top: 0, zIndex: 1, display: "block", width: "100%", margin: 0, padding: "3px 0", border: "none", background: P.bg, color: P.sub, fontSize: 11, fontFamily: "inherit", cursor: "pointer" }}
@@ -1341,7 +1618,32 @@ export default function SoloPlay({ rows, onZoom }) {
             {dockMin ? `▲ 処理中の操作をひらく${fx ? `（${fx.name ? `《${fx.name}》の効果` : `待機中の効果${fx.wait.length}件`}）` : ""}` : "▼ たたんで盤面を見る"}
           </button>
         )}
-        <div style={{ display: dockMin ? "none" : "block", paddingBottom: 8 }}>
+        <div ref={watchH((h) => setDockH(h > 8 ? h + 22 : 0))} style={{ display: dockMin ? "none" : "block", paddingBottom: 8 }}>
+          {/* 対戦：相手の対応待ち・相手から届いた効果 */}
+          {vsWait && (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px dashed ${P.accent}`, fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ flex: 1 }}>《{vsWait.by}》の攻撃：相手がブロック・シールドのブレイクを選んでいます…</span>
+              <button onClick={() => setVsWait(null)} style={{ ...mini }}>
+                閉じる
+              </button>
+            </div>
+          )}
+          {vsReqs.length > 0 && (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>相手のカードの効果（あなたのカードを手で処理してください）</div>
+              {vsReqs.map((r) => (
+                <div key={r.key} style={{ display: "flex", gap: 6, alignItems: "center", padding: "4px 0", borderTop: `1px solid ${P.line}`, fontSize: 12 }}>
+                  <span style={{ flex: 1 }}>
+                    {r.by ? <b>《{r.by}》：</b> : null}
+                    {r.text}
+                  </span>
+                  <button onClick={() => setVsReqs((l) => l.filter((y) => y !== r))} style={sbtn(true, { padding: "4px 10px" })}>
+                    処理した
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {/* 処理中の効果 */}
           {fx &&
             (() => {
@@ -1978,7 +2280,9 @@ export default function SoloPlay({ rows, onZoom }) {
               const blockers = st.z.battle.filter(canBlock);
               return (
                 <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>相手のクリーチャーが攻撃中</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    {st.oppAtk.vs ? `相手の《${st.oppAtk.by}》が${st.oppAtk.target === "player" ? (st.oppAtk.direct || !st.z.shield.length ? "とどめの攻撃をしています" : `攻撃中（シールドを${st.oppAtk.breaks >= 99 ? "すべて" : `${Math.min(st.oppAtk.breaks, st.z.shield.length)}枚`}ブレイク）`) : `あなたの《${st.oppAtk.tname}》を攻撃中`}` : "相手のクリーチャーが攻撃中"}
+                  </div>
                   <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。シールドのブレイクはシールドをタップして。</div>
                   {blocked ? (
                     <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました（バトルの結果は手で処理）</div>
@@ -2014,12 +2318,17 @@ export default function SoloPlay({ rows, onZoom }) {
                   ))}
                   {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札にニンジャ・ストライクを持つカードはありません</div>}
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                    {st.oppAtk.vs && !blocked && (
+                      <button onClick={vsTake} style={sbtn(true)}>
+                        {st.oppAtk.target === "player" ? (st.oppAtk.direct || !st.z.shield.length ? "とどめを受ける（負け）" : "攻撃を受ける（シールドをブレイク）") : "攻撃を受ける（バトルは手で処理）"}
+                      </button>
+                    )}
                     <button onClick={() => oppAttackEnd(false)} style={sbtn(false)}>
                       攻撃の終わり
                     </button>
-                    <button onClick={() => oppAttackEnd(true)} style={sbtn(true)}>
+                    {!vs && <button onClick={() => oppAttackEnd(true)} style={sbtn(true)}>
                       相手のターンの終わり{out.length ? `（シノビ${out.length}体を山札の下へ）` : ""}
-                    </button>
+                    </button>}
                   </div>
                 </div>
               );
@@ -2784,6 +3093,97 @@ export default function SoloPlay({ rows, onZoom }) {
             </Sheet>
           );
         })()}
+
+      {/* 対戦：合言葉を入れて部屋に入る */}
+      {vsOpen && (
+        <Sheet P={P} onClose={() => setVsOpen(false)} z={40}>
+          <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
+            <b style={{ flex: 1 }}>対戦</b>
+            <button onClick={() => setVsOpen(false)} style={sbtn(false)}>
+              閉じる
+            </button>
+          </div>
+          {!vs ? (
+            <>
+              <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>相手と同じ合言葉を入れると、同じ部屋に入って対戦できます。2人そろうと先攻・後攻をランダムに決めて始まります。</div>
+              <input
+                value={vsPass}
+                onChange={(e) => setVsPass(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !vsBusy && vsEnter()}
+                placeholder="合言葉（4文字以上）"
+                aria-label="合言葉"
+                style={{ width: "100%", boxSizing: "border-box", marginTop: 8, padding: "9px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 15, fontFamily: "inherit" }}
+              />
+              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                <button onClick={vsEnter} disabled={!!vsBusy} style={sbtn(true, vsBusy ? { opacity: 0.5 } : {})}>
+                  {vsBusy || "部屋に入る"}
+                </button>
+              </div>
+              {vsErr && <div style={{ fontSize: 12, color: P.accent, marginTop: 6 }}>{vsErr}</div>}
+              <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.6 }}>
+                相手に見えるのは、バトルゾーン・マナ・墓地・シールドの枚数・手札と山札の枚数・最近の操作だけです（手札の中身や山札の並びは送りません）。合言葉はそのまま送らず、暗号化した値を部屋の番号にします。部屋は12時間で消えます。
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+                {oppSnap ? "相手とつながっています。" : vs.first ? "相手の画面を読み込んでいます…" : "相手を待っています。同じ合言葉を入れてもらってください。"}
+                {vs.first && <div>あなたは{vs.first === vs.seat ? "先攻" : "後攻"}です。</div>}
+              </div>
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 6, lineHeight: 1.6 }}>
+                ・自分のターンが終わったら「ターン終了」。相手に自分のターンが来たことが届きます。
+                <br />・クリーチャーで攻撃すると、相手の画面でブロックするか、攻撃を受けるか（シールドのブレイク）を選びます。
+                <br />・相手のカードへの効果（破壊・手札に戻すなど）は、相手の画面に依頼として届きます。相手が手で処理します。
+                <br />・バトルの勝ち負けは自動では決めません。お互いに確かめてカードを動かしてください。
+              </div>
+              <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+                <button
+                  onClick={() => {
+                    vsRestart(vs.room, vs.seat).catch(() => flash("送れませんでした"));
+                    setVsOpen(false);
+                  }}
+                  style={sbtn(false)}
+                  disabled={!oppSnap}
+                >
+                  もう一度はじめる（先攻・後攻を決め直す）
+                </button>
+                <button onClick={vsLeave} style={sbtn(false)}>
+                  部屋を出る
+                </button>
+              </div>
+            </>
+          )}
+        </Sheet>
+      )}
+
+      {/* 対戦：攻撃する相手のクリーチャーを選ぶ */}
+      {vsPick && oppSnap && st.cards[vsPick.id] && (
+        <Sheet P={P} onClose={() => setVsPick(null)} z={40}>
+          <b>《{st.cards[vsPick.id].n}》で攻撃する相手のクリーチャー</b>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {oppSnap.battle.map((b, i) => {
+              const c = b.n && cardDb ? findCard(cardDb, b.n) : null;
+              return (
+                <div
+                  key={i}
+                  onClick={() => {
+                    const id = vsPick.id;
+                    setVsPick(null);
+                    attack(id, "creature", i);
+                  }}
+                  style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, width: 60 }}
+                >
+                  <div style={{ transform: b.tap ? "rotate(90deg)" : "none" }}>{c ? <CardImage card={c} name={b.n} width={52} /> : <CardBack w={52} />}</div>
+                  <div style={{ marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.tap ? "（タップ）" : "（アンタップ）"}</div>
+                </div>
+              );
+            })}
+          </div>
+          <button onClick={() => setVsPick(null)} style={{ ...sbtn(false), marginTop: 10 }}>
+            キャンセル
+          </button>
+        </Sheet>
+      )}
 
       {/* 進化元を選ぶ */}
       {evo &&

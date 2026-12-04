@@ -10,8 +10,32 @@ const cardImgProxy = {
   },
 };
 
+// 手元（npm run dev / preview）でも対戦の api/room.js を動かす（データ置き場がなければメモリに置く）
+const apiRoom = () => {
+  const mw = async (req, res, next) => {
+    if (!req.url.startsWith("/api/room")) return next();
+    const { default: handler } = await import("./api/room.js");
+    let body = "";
+    for await (const ch of req) body += ch;
+    const q = Object.fromEntries(new URL(req.url, "http://x").searchParams);
+    const r = {
+      setHeader: (k, v) => res.setHeader(k, v),
+      status: (c) => ((res.statusCode = c), r),
+      json: (o) => (res.setHeader("Content-Type", "application/json"), res.end(JSON.stringify(o))),
+    };
+    await handler({ method: req.method, url: req.url, query: q, body }, r);
+  };
+  return { name: "api-room", configureServer(s) {
+      s.middlewares.use(mw);
+    },
+    configurePreviewServer(s) {
+      s.middlewares.use(mw);
+    },
+   };
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), apiRoom()],
   server: { proxy: cardImgProxy },
   preview: { proxy: cardImgProxy },
 });
