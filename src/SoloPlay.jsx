@@ -3,7 +3,7 @@
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useMemo, useRef, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap } from "lucide-react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap, CheckSquare } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -63,7 +63,7 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style }) {
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -74,6 +74,11 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style }) {
       style={{ width: card.tap ? h : w, height: card.tap ? w : h, position: "relative", flexShrink: 0, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragging ? 0.35 : 1, ...style }}
     >
       <div style={{ position: "absolute", left: "50%", top: "50%", width: w, height: h, transform: `translate(-50%,-50%) rotate(${card.tap ? 90 : 0}deg)` }}>{inner}</div>
+      {mark > 0 && (
+        <span style={{ position: "absolute", inset: 0, zIndex: 2, borderRadius: Math.max(3, w / 16), outline: "3px solid #e0533d", outlineOffset: -1, background: "rgba(224,83,61,.18)", pointerEvents: "none" }}>
+          <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: "#e0533d", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{mark}</span>
+        </span>
+      )}
       {n > 0 && (
         <span style={{ position: "absolute", left: 1, top: 1, zIndex: 1, display: "flex", alignItems: "center", gap: 1, padding: "0 4px", borderRadius: 8, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 10, fontWeight: 700, pointerEvents: "none" }}>
           <Layers size={9} />
@@ -119,6 +124,8 @@ export default function SoloPlay({ rows, onZoom }) {
   const [drag, setDrag] = useState(null); // { id, x, y, over }
   // 処理中の効果：{ src, steps, i, sel: [], all }
   const [fx, setFx] = useState(null);
+  // 複数選択：盤面のカードをタップで選んで、まとめて動かす（null ならオフ）
+  const [multi, setMulti] = useState(null);
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   live.current = st;
@@ -493,10 +500,19 @@ export default function SoloPlay({ rows, onZoom }) {
       window.removeEventListener("pointercancel", onUp);
       setDrag(null);
       if (ev.type === "pointercancel") return;
-      if (!moved) return setSel(id);
+      if (!moved) {
+        if (multi) return setMulti((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+        return setSel(id);
+      }
       const to = zoneAt(ev.clientX, ev.clientY);
       const from = zoneOf(st, id);
       if (!to || to === from || to === "look") return;
+      // 選んでいるカードを動かしたときは、選んだカードをまとめて動かす
+      if (multi && multi.includes(id) && multi.length > 1) {
+        if (to === "hyper" || to === "gr") return flash("まとめて動かせるのは、山札・手札・マナ・バトル・シールド・墓地です");
+        moveMany(multi, to);
+        return setMulti([]);
+      }
       const c = st.cards[id];
       if (to === "hyper" && cardZone(c.c) !== "hyper") return flash("超次元には超次元のカードだけ置けます");
       if (to === "gr" && cardZone(c.c) !== "gr") return flash("超GRにはGRのカードだけ置けます");
@@ -581,12 +597,16 @@ export default function SoloPlay({ rows, onZoom }) {
   const pileTitle = pile && (pile === "under" ? `重なっているカード（${pileIds.length}枚）` : `${ZN[pile]}（${pileIds.length}枚）`);
 
   return (
-    <div style={{ padding: "6px 12px 96px" }}>
+    <div style={{ padding: `6px 12px ${multi ? 170 : 96}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15 }}>{st.turn ? `${st.turn}ターン目` : "ゲーム開始"}</b>
         <span style={{ fontSize: 11.5, color: P.sub }}>{st.first ? "先攻" : "後攻"}</span>
         <span style={{ flex: 1 }} />
+        <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi)}>
+          <CheckSquare size={14} />
+          複数選択
+        </button>
         <button onClick={() => setShowHist(true)} style={sbtn(false)}>
           <History size={14} />
           履歴 {hist.idx}
@@ -825,7 +845,7 @@ export default function SoloPlay({ rows, onZoom }) {
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {st.z.look.map((id, i) => (
               <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
+                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
                 <div style={{ display: "flex", gap: 2 }}>
                   <button onClick={() => lookOrder(i, -1)} disabled={i === 0} style={{ ...mini, padding: "0 4px", opacity: i === 0 ? 0.3 : 1 }} aria-label="前へ">
                     <ChevronLeft size={12} />
@@ -864,7 +884,7 @@ export default function SoloPlay({ rows, onZoom }) {
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
+            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
@@ -878,7 +898,7 @@ export default function SoloPlay({ rows, onZoom }) {
             <>シールド {st.z.shield.length}</>,
             <div style={row}>
               {st.z.shield.map((id) => (
-                <PlayCard key={id} card={st.cards[id]} w={42} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
+                <PlayCard key={id} card={st.cards[id]} w={42} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
               ))}
             </div>
           )}
@@ -904,7 +924,7 @@ export default function SoloPlay({ rows, onZoom }) {
         </>,
         <div style={row}>
           {st.z.mana.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={40} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} />
+            <PlayCard key={id} card={st.cards[id]} w={40} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
           ))}
         </div>
       )}
@@ -918,7 +938,7 @@ export default function SoloPlay({ rows, onZoom }) {
             const avail = (typeof window !== "undefined" ? Math.min(window.innerWidth, 560) : 360) - 40;
             const n = st.z.hand.length;
             const ov = opt.overlap && i > 0 && n * 65 > avail ? -Math.min(44, 65 - (avail - 60) / Math.max(1, n - 1)) : 0;
-            return <PlayCard key={id} card={st.cards[id]} w={60} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} style={ov ? { marginLeft: ov } : undefined} />;
+            return <PlayCard key={id} card={st.cards[id]} w={60} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} style={ov ? { marginLeft: ov } : undefined} />;
           })}
         </div>
       )}
@@ -929,6 +949,59 @@ export default function SoloPlay({ rows, onZoom }) {
         <div style={{ position: "fixed", left: drag.x - 30, top: drag.y - 42, zIndex: 50, pointerEvents: "none", opacity: 0.9, filter: "drop-shadow(0 4px 8px rgba(0,0,0,.4))" }}>
           {st.cards[drag.id].up ? <CardImage card={st.cards[drag.id].c} name={st.cards[drag.id].n} width={60} /> : <CardBack w={60} />}
           {drag.over && <div style={{ marginTop: 4, padding: "2px 6px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", textAlign: "center" }}>{ZN[drag.over]}</div>}
+        </div>
+      )}
+
+      {/* 複数選択の操作 */}
+      {multi && (
+        <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 6, padding: "8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `2px solid ${P.accent}` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, fontSize: 12.5 }}>
+            <b style={{ flex: 1 }}>{multi.length ? `${multi.length}枚を選択中（選んだ順）` : "動かすカードをタップして選んでください"}</b>
+            {multi.length > 0 && (
+              <button onClick={() => setMulti([])} style={mini}>
+                選び直す
+              </button>
+            )}
+            <button onClick={() => setMulti(null)} style={mini}>
+              終わる
+            </button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5, opacity: multi.length ? 1 : 0.4, pointerEvents: multi.length ? "auto" : "none" }}>
+            {[
+              ["deck", { bottom: true }, "山札の下"],
+              ["deck", {}, "山札の上"],
+              ["grave", {}, "墓地"],
+              ["hand", {}, "手札"],
+              ["mana", {}, "マナ"],
+              ["battle", {}, "バトル"],
+              ["shield", {}, "シールド"],
+            ].map(([k, o, l]) => (
+              <button
+                key={l}
+                onClick={() => {
+                  moveMany(multi, k, o);
+                  setMulti([]);
+                }}
+                style={gridBtn(k === "deck" && o.bottom)}
+              >
+                {l}
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                const ids = multi;
+                change(`${ids.length}枚を山札に入れてシャッフル`, (s) => {
+                  ids.forEach((id) => place(s, id, "deck"));
+                  s.z.deck = shuffle(s.z.deck);
+                });
+                setMulti([]);
+              }}
+              style={gridBtn(false)}
+            >
+              山札に入れてシャッフル
+            </button>
+          </div>
+          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 5 }}>山札の上・下へは、先に選んだカードほど上になります。選んだカードを指で動かしても、まとめて移ります。</div>
         </div>
       )}
 
