@@ -147,9 +147,9 @@ export default function SoloPlay({ rows, onZoom }) {
   const [showSet, setShowSet] = useState(false);
   const [opt, setOpt] = useState(() => {
     try {
-      return { payMana: false, overlap: false, auto: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
+      return { payMana: false, overlap: false, auto: true, fxDetail: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
     } catch {
-      return { payMana: false, overlap: false, auto: true };
+      return { payMana: false, overlap: false, auto: true, fxDetail: true };
     }
   });
   const [msg, setMsg] = useState("");
@@ -1235,10 +1235,41 @@ export default function SoloPlay({ rows, onZoom }) {
               <div style={choose ? {} : { marginTop: 10, paddingTop: 8, borderTop: `2px dashed ${P.line}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
                   <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>{fx.wait.length}</span>
-                  <b style={{ fontSize: 13 }}>{choose ? "待機中の効果：処理する順に選んでください" : "待機中の効果（この効果のあとで処理）"}</b>
+                  <b style={{ fontSize: 13, flex: 1 }}>{choose ? "待機中の効果：処理する順に選んでください" : "待機中の効果（この効果のあとで処理）"}</b>
+                  <button
+                    onClick={() => saveOpt({ ...opt, fxDetail: !opt.fxDetail })}
+                    title="誘発している能力の詳細（カードの絵・処理の中身）を表示する／しない"
+                    style={{ ...sbtn(false), padding: "2px 8px", fontSize: 11, whiteSpace: "nowrap" }}
+                  >
+                    詳細：{opt.fxDetail ? "オン" : "オフ"}
+                  </button>
                 </div>
                 {fx.wait.map((e, wi) => {
                   const card = st.cards[e.src];
+                  if (!opt.fxDetail)
+                    return (
+                      <div key={e.key} style={{ display: "flex", gap: 6, alignItems: "center", padding: "5px 7px", marginBottom: 4, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
+                        <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
+                        <b
+                          onClick={() => card && onZoom({ c: card.c, n: card.n })}
+                          style={{ fontSize: 12.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
+                        >
+                          《{e.name}》
+                        </b>
+                        {kindTag(e)}
+                        {badge(e)}
+                        {choose && (
+                          <button onClick={() => fxResolve(e.key)} style={{ ...sbtn(true), padding: "3px 8px" }}>
+                            処理
+                          </button>
+                        )}
+                        {e.opt && (
+                          <button onClick={() => fxDiscard(e.key)} style={{ ...sbtn(false), padding: "3px 8px" }}>
+                            破棄
+                          </button>
+                        )}
+                      </div>
+                    );
                   const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? "S・トリガーで使うか選ぶ" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
                   return (
                     <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
@@ -2810,6 +2841,10 @@ export default function SoloPlay({ rows, onZoom }) {
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.overlap} onChange={(e) => saveOpt({ ...opt, overlap: e.target.checked })} />
             手札を重ねて1列で表示する
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
+            <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />
+            誘発している能力の詳細を表示する（オフにすると、待機中の効果をカード名だけの1行で並べる）
           </label>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
             <button
