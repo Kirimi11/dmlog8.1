@@ -3,7 +3,7 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
 import { CardScanScreen } from "./scan.jsx";
-import { PREMIUM, HALL, COMBOS } from "./regulation.js";
+import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
@@ -268,20 +268,63 @@ function learnReminders(faces) {
 }
 let textFaces = [];
 let manyOk = new Set();
-// 殿堂レギュレーション
+// 殿堂レギュレーション。アプリに入れてある一覧を使い、公式サイトから新しい一覧が取れたらそれに切り替える
+const REG_CACHE = "dmlog_regulation";
+let reg = { date: REGULATION_DATE, premium: PREMIUM, hall: HALL, combos: COMBOS };
+try {
+  const c = JSON.parse(localStorage.getItem(REG_CACHE) || "null");
+  if (c && Array.isArray(c.premium) && Array.isArray(c.hall)) reg = c;
+} catch {
+  // ignore
+}
 let regMap = null;
+let regPromise = null;
+const regListeners = new Set();
+// 公式の一覧を取りに行く（半日に1回まで）
+export function refreshRegulation() {
+  if (regPromise) return regPromise;
+  if (reg.fetchedAt && Date.now() - reg.fetchedAt < 12 * 3600 * 1000) return Promise.resolve(reg);
+  regPromise = fetch(`${import.meta.env.BASE_URL || "/"}api/regulation`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    .then((d) => {
+      if (!d || !Array.isArray(d.premium) || !Array.isArray(d.hall) || d.premium.length < 10) throw new Error("bad");
+      reg = { date: d.date || "", premium: d.premium, hall: d.hall, combos: d.combos || [], fetchedAt: Date.now() };
+      regMap = null;
+      try {
+        localStorage.setItem(REG_CACHE, JSON.stringify(reg));
+      } catch {
+        // ignore
+      }
+      regListeners.forEach((fn) => fn(reg));
+      return reg;
+    })
+    .catch(() => reg)
+    .finally(() => {
+      regPromise = null;
+    });
+  return regPromise;
+}
+export function useRegulation() {
+  const [v, setV] = useState(reg);
+  useEffect(() => {
+    regListeners.add(setV);
+    refreshRegulation();
+    return () => regListeners.delete(setV);
+  }, []);
+  return v;
+}
 export function regulationOf(name) {
   if (!regMap) {
     regMap = new Map();
-    PREMIUM.forEach((n) => regMap.set(normCard(n), "premium"));
-    HALL.forEach((n) => regMap.set(normCard(n), "hall"));
+    reg.premium.forEach((n) => regMap.set(normCard(n), "premium"));
+    reg.hall.forEach((n) => regMap.set(normCard(n), "hall"));
   }
   return regMap.get(normCard(name || "")) || null;
 }
 // 組み合わせて入れられない相手（プレミアム殿堂コンビ）
 export function comboPartners(name) {
   const k = normCard(name || "");
-  return COMBOS.filter((p) => p.some((x) => normCard(x) === k)).flatMap((p) => p.filter((x) => normCard(x) !== k));
+  return (reg.combos || []).filter((p) => p.some((x) => normCard(x) === k)).flatMap((p) => p.filter((x) => normCard(x) !== k));
 }
 // デッキに入れられる上限：プレミアム殿堂は0枚、殿堂入りは1枚、ふつうは4枚。能力で4枚より多く入れられるカードは上限なし
 export function maxCopies(name) {
@@ -2071,6 +2114,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   };
   const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
   useCardText(true);
+  const regNow = useRegulation();
   const add = (n) => {
     if (qtyOf(n) >= maxCopies(n)) {
       bumpFlash(n, limitLabel(n));
@@ -2200,6 +2244,9 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             </button>
           )}
         </div>
+        <div style={{ fontSize: 10.5, color: P.sub, marginTop: 6 }}>
+          殿堂レギュレーション：{regNow.date ? `${regNow.date.replace(/-0?/g, "/").replace(/^(\d+)\//, "$1年").replace(/\/(\d+)$/, "月$1日")}適用分` : "公式の最新"}（公式サイトから自動で更新）
+        </div>
         {pasteOpen && (
           <div style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
             <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={8} placeholder={"1行に1種類\n4 終末の時計 ザ・クロック\n天災 デドダム ×4"} style={{ ...styles.input, fontSize: 12.5, resize: "vertical" }} />
@@ -2210,7 +2257,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, maxCopies(x.n)) }));
                 if (over.length) window.alert(`入れられる枚数を超えたカードを減らしました（同名は4枚まで・殿堂入りは1枚まで・プレミアム殿堂は入れられません）：\n${over.map((x) => `${x.n} → ${Math.min(x.q, maxCopies(x.n))}枚`).join("\n")}`);
                 bumpCardUsage(next.filter((x) => !cards.some((y) => y.n === x.n)).map((x) => x.n));
-                const pairs = COMBOS.filter((p) => p.every((m) => next.some((x) => x.q > 0 && normCard(x.n) === normCard(m))));
+                const pairs = (reg.combos || []).filter((p) => p.every((m) => next.some((x) => x.q > 0 && normCard(x.n) === normCard(m))));
                 if (pairs.length) window.alert(`次のカードはプレミアム殿堂コンビなので、組み合わせて入れられません：\n${pairs.map((p) => p.join(" ＋ ")).join("\n")}`);
                 setCards(next.filter((x) => x.q > 0));
                 setPasteOpen(false);
