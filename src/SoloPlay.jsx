@@ -66,7 +66,7 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style, mark }) {
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -77,6 +77,9 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style, mark }) {
       style={{ width: card.tap ? h : w, height: card.tap ? w : h, position: "relative", flexShrink: 0, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragging ? 0.35 : 1, ...style }}
     >
       <div style={{ position: "absolute", left: "50%", top: "50%", width: w, height: h, transform: `translate(-50%,-50%) rotate(${card.tap ? 90 : 0}deg)` }}>{inner}</div>
+      {tag && (
+        <span style={{ position: "absolute", left: "50%", bottom: -2, transform: "translateX(-50%)", zIndex: 3, padding: "0 5px", borderRadius: 7, background: tag === "処理中" ? "#e0533d" : "#333", color: "#fff", fontSize: 9.5, fontWeight: 700, whiteSpace: "nowrap", pointerEvents: "none" }}>{tag}</span>
+      )}
       {mark > 0 && (
         <span style={{ position: "absolute", inset: 0, zIndex: 2, borderRadius: Math.max(3, w / 16), outline: "3px solid #e0533d", outlineOffset: -1, background: "rgba(224,83,61,.18)", pointerEvents: "none" }}>
           <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: "#e0533d", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{mark}</span>
@@ -531,7 +534,7 @@ export default function SoloPlay({ rows, onZoom }) {
       place(s, id, viaUse ? "use" : to);
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
     });
-    if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps)]);
+    if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
   const useAny = (id) => {
@@ -554,7 +557,9 @@ export default function SoloPlay({ rows, onZoom }) {
     fxRef.current = v;
     setFx(v);
   };
-  const mkEff = (id, name, steps) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps) });
+  // kind：誘発のきっかけ（一覧の見出しに出す）
+  const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -562,7 +567,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   const effFor = (id, mode) => {
     const steps = stepsFor(id, mode);
-    return steps.length ? mkEff(id, live.current.cards[id].n, steps) : null;
+    return steps.length ? mkEff(id, live.current.cards[id].n, steps, mode) : null;
   };
   const waitOnly = (wait) => ({ name: null, src: null, steps: [], i: 0, sel: [], all: false, wait });
   // 効果を待機に入れる。処理中のものがなく1つだけならすぐ処理し、同時に2つ以上ならどれから処理するか選ぶ
@@ -732,7 +737,14 @@ export default function SoloPlay({ rows, onZoom }) {
     if (cur.opt && cur.name) change(`効果を破棄：《${cur.name}》`, () => {});
     nextWait(cur.wait);
   };
-  const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }]);
+  // 盤面のカードに「処理中」「待機n」の印を付ける
+  const fxTag = (id) => {
+    if (!fx) return null;
+    if (fx.steps.length && fx.src === id) return "処理中";
+    const i = fx.wait.findIndex((e) => e.src === id);
+    return i >= 0 ? `待機${i + 1}` : null;
+  };
+  const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }], "strig");
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const useTrigger = (id) => {
     const c = live.current.cards[id].c;
@@ -901,31 +913,55 @@ export default function SoloPlay({ rows, onZoom }) {
               .join("／") || "相手への効果のみ";
           const badge = (e) => <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>;
           // 待機中の効果の一覧
+          const kindTag = (e) =>
+            e.kind && KIND[e.kind] ? <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", whiteSpace: "nowrap" }}>{KIND[e.kind]}</span> : null;
+          // 待機中の効果：カードの絵・きっかけ・任意/強制・処理の中身を1件ずつカードにして並べる
           const waitList = (choose) =>
             fx.wait.length > 0 && (
-              <div style={choose ? {} : { marginTop: 8, paddingTop: 6, borderTop: `1px dashed ${P.line}` }}>
-                <div style={{ fontSize: choose ? 13 : 11.5, fontWeight: 700, marginBottom: 4 }}>{choose ? `効果待機（${fx.wait.length}件）：処理する順に選んでください` : `待機中の効果 ${fx.wait.length}件（この効果のあとで選んで処理）`}</div>
-                {fx.wait.map((e) => (
-                  <div key={e.key} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 0", borderTop: `1px solid ${P.line}` }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, display: "flex", gap: 6, alignItems: "center" }}>
-                        《{e.name}》{badge(e)}
+              <div style={choose ? {} : { marginTop: 10, paddingTop: 8, borderTop: `2px dashed ${P.line}` }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                  <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>{fx.wait.length}</span>
+                  <b style={{ fontSize: 13 }}>{choose ? "待機中の効果：処理する順に選んでください" : "待機中の効果（この効果のあとで処理）"}</b>
+                </div>
+                {fx.wait.map((e, wi) => {
+                  const card = st.cards[e.src];
+                  const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? "S・トリガーで使うか選ぶ" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
+                  return (
+                    <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
+                      <div style={{ position: "relative", flexShrink: 0 }}>
+                        {card ? <CardImage card={card.c} name={card.n} width={44} onClick={() => onZoom({ c: card.c, n: card.n })} /> : null}
+                        <span style={{ position: "absolute", left: -4, top: -4, width: 18, height: 18, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
                       </div>
-                      <div style={{ fontSize: 11, color: P.sub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{effSummary(e)}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+                          <b style={{ fontSize: 12.5 }}>《{e.name}》</b>
+                          {kindTag(e)}
+                          {badge(e)}
+                        </div>
+                        <div style={{ fontSize: 11, color: P.sub, marginTop: 3, lineHeight: 1.45 }}>
+                          {lines.slice(0, 4).map((l, i) => (
+                            <div key={i}>・{l}</div>
+                          ))}
+                          {lines.length > 4 && <div>ほか{lines.length - 4}件</div>}
+                        </div>
+                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                          {choose && (
+                            <button onClick={() => fxResolve(e.key)} style={sbtn(true)}>
+                              処理する
+                            </button>
+                          )}
+                          {e.opt ? (
+                            <button onClick={() => fxDiscard(e.key)} style={sbtn(false)}>
+                              破棄
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: 10.5, color: P.sub, alignSelf: "center" }}>強制なので破棄できません</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    {choose && (
-                      <button onClick={() => fxResolve(e.key)} style={sbtn(true)}>
-                        処理する
-                      </button>
-                    )}
-                    {e.opt && (
-                      <button onClick={() => fxDiscard(e.key)} style={sbtn(false)}>
-                        破棄
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {choose && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>「任意」の効果（〜してもよい）は破棄できます。「強制」の効果は破棄できません。</div>}
+                  );
+                })}
               </div>
             );
           if (!fx.steps.length)
@@ -1137,8 +1173,10 @@ export default function SoloPlay({ rows, onZoom }) {
             <div style={box}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                 <Zap size={14} color={P.accent} />
-                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center" }}>
+                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${P.accent}`, color: P.accent, whiteSpace: "nowrap" }}>処理中</span>
                   {srcName ? `《${srcName}》の効果` : "効果"}
+                  {kindTag(fx)}
                   {badge(fx)}
                 </b>
                 <button onClick={fxStop} style={mini}>
@@ -1173,7 +1211,7 @@ export default function SoloPlay({ rows, onZoom }) {
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {st.z.look.map((id) => (
               <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : lookOrd.indexOf(id) + 1} />
+                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : lookOrd.indexOf(id) + 1} />
                 <button onClick={() => setSel(id)} style={{ ...mini, padding: "0 6px" }}>
                   操作
                 </button>
@@ -1376,7 +1414,7 @@ export default function SoloPlay({ rows, onZoom }) {
           <>
             <span style={{ fontSize: 11.5, color: P.sub }}>使用中</span>
             {st.z.use.map((id) => (
-              <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
+              <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
             ))}
           </>
         ) : (
@@ -1389,7 +1427,7 @@ export default function SoloPlay({ rows, onZoom }) {
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
@@ -1403,7 +1441,7 @@ export default function SoloPlay({ rows, onZoom }) {
             <>シールド {st.z.shield.length}</>,
             <div style={row}>
               {st.z.shield.map((id) => (
-                <PlayCard key={id} card={st.cards[id]} w={42} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
+                <PlayCard key={id} card={st.cards[id]} w={42} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
               ))}
             </div>
           )}
@@ -1429,7 +1467,7 @@ export default function SoloPlay({ rows, onZoom }) {
         </>,
         <div style={row}>
           {st.z.mana.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={40} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            <PlayCard key={id} card={st.cards[id]} w={40} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
           ))}
         </div>
       )}
@@ -1443,7 +1481,7 @@ export default function SoloPlay({ rows, onZoom }) {
             const avail = (typeof window !== "undefined" ? Math.min(window.innerWidth, 560) : 360) - 40;
             const n = st.z.hand.length;
             const ov = opt.overlap && i > 0 && n * 65 > avail ? -Math.min(44, 65 - (avail - 60) / Math.max(1, n - 1)) : 0;
-            return <PlayCard key={id} card={st.cards[id]} w={60} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} style={ov ? { marginLeft: ov } : undefined} />;
+            return <PlayCard key={id} card={st.cards[id]} w={60} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} style={ov ? { marginLeft: ov } : undefined} />;
           })}
         </div>
       )}
@@ -1787,7 +1825,7 @@ export default function SoloPlay({ rows, onZoom }) {
                     onClick={() => {
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
                       if (opt.auto && hasStrig(selCard.c)) queue([trigEff(sel)]);
-                      if (opt.auto && sbackCards(live.current, sel).length) queue([mkEff(sel, selCard.n, [{ k: "sback", src: sel }])]);
+                      if (opt.auto && sbackCards(live.current, sel).length) queue([mkEff(sel, selCard.n, [{ k: "sback", src: sel }], "sback")]);
                       setSel(null);
                     }}
                     style={sbtn(true)}
@@ -1851,7 +1889,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   onClick={() => {
                     const ins = useTrigger(sel);
                     setSel(null);
-                    if (ins.length) queue([mkEff(sel, selCard.n, ins)]);
+                    if (ins.length) queue([mkEff(sel, selCard.n, ins, isSpell(selCard.c) ? "spell" : "creature")]);
                   }}
                   style={gridBtn(false)}
                 >
