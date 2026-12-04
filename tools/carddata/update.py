@@ -85,6 +85,10 @@ def main():
     gunzip("official.jsonl.gz", off)
     run([os.path.join(TOOLS, "official.py"), urls, off, "100000", "4"], timeout=max(60, BUDGET * 1.25 - (time.time() - t0)))
     gzip_back(off, "official.jsonl.gz", "name")
+    # 別バージョン（再録・別イラスト）の画像。まだ調べていない名前だけ
+    left = max(60, BUDGET * 1.35 - (time.time() - t0))
+    run([os.path.join(TOOLS, "versions.py"), off, str(left)], timeout=left + 120)
+    gzip_back(off, "official.jsonl.gz", "name")
     hs = os.path.join(work, "hashes.jsonl")
     gunzip("hashes.jsonl.gz", hs)
     env = dict(os.environ, ONCE="1")

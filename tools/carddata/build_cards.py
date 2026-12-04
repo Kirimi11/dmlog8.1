@@ -3,10 +3,13 @@ import sys,json,re,html,unicodedata
 src,out=sys.argv[1],sys.argv[2]
 IMG={}
 FRONT={}
+ALTS={}
 if len(sys.argv)>3:
     for l in open(sys.argv[3],encoding='utf-8'):
         r=json.loads(l)
         if r.get('id'): IMG[unicodedata.normalize('NFC',r['name'])]=r.get('img') or r['id']
+        # 別バージョン（再録・別イラスト）の画像
+        if r.get('alts'): ALTS[unicodedata.normalize('NFC',r['name'])]=[a for a in dict.fromkeys(r['alts']) if a!=(r.get('img') or r.get('id'))]
         # 両面カード：裏の面の名前 -> 表の面の名前（デッキには表の名前で入れる）
         fs=[unicodedata.normalize('NFC',x) for x in r.get('faces') or []]
         if len(fs)>1:
@@ -76,6 +79,7 @@ for l in open(src,encoding='utf-8'):
     if y and y!=page: c['y']=y
     if page in IMG: c['i']=IMG[page]
     if page in FRONT and FRONT[page]!=page: c['fr']=FRONT[page]
+    if ALTS.get(page): c['v']=ALTS[page]
     TEXT[page]=['\n'.join(p.get('_e',[])) for p in parts[:4]]
     c.pop('_e',None)
     if len(parts)>1:

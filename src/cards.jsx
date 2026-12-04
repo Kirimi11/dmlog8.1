@@ -1,7 +1,7 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows } from "./deckrules.js";
@@ -512,14 +512,58 @@ export function CivDots({ civs, size = 9 }) {
   );
 }
 
-// カード画像：アプリには保存せず、公式サイトの画像をその場で読み込んで表示する（c.i が公式の画像ID）
-export function cardImageUrl(card) {
-  return card && card.i ? `https://dm.takaratomy.co.jp/wp-content/card/cardimage/${card.i}.jpg` : null;
+// 絵柄の選択：再録・別イラストなどの別バージョン（c.v）があるカードは、表示する絵柄を選べる。選んだ絵柄はアプリ全体で使う
+const ART_KEY = "dmlog_card_art";
+let artMap = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(ART_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+})();
+const artSubs = new Set();
+export function cardVersions(card) {
+  return card && card.i ? [card.i, ...(card.v || [])] : [];
+}
+// そのカードで今表示する画像ID
+export function artOf(card) {
+  if (!card || !card.i) return null;
+  const a = artMap[card.n];
+  return a && card.v && card.v.includes(a) ? a : card.i;
+}
+export function setCardArt(name, img) {
+  artMap = { ...artMap };
+  if (img) artMap[name] = img;
+  else delete artMap[name];
+  try {
+    localStorage.setItem(ART_KEY, JSON.stringify(artMap));
+  } catch {
+    // ignore
+  }
+  artSubs.forEach((f) => f());
+}
+function useCardArt() {
+  return useSyncExternalStore(
+    (f) => {
+      artSubs.add(f);
+      return () => artSubs.delete(f);
+    },
+    () => artMap
+  );
 }
 
-export function CardImage({ card, name, width = 60, onClick, style }) {
+// カード画像：アプリには保存せず、公式サイトの画像をその場で読み込んで表示する（c.i が公式の画像ID）
+export function cardImageUrl(card, img) {
+  const i = img || artOf(card);
+  return i ? `https://dm.takaratomy.co.jp/wp-content/card/cardimage/${i}.jpg` : null;
+}
+
+export function CardImage({ card, name, width = 60, onClick, style, img }) {
+  useCardArt();
   const [broken, setBroken] = useState(false);
-  const url = cardImageUrl(card);
+  const url = cardImageUrl(card, img);
+  useEffect(() => setBroken(false), [url]);
   const h = Math.round(width * 1.4);
   const civs = card && card.c && card.c.length ? card.c : ["無色"];
   if (!url || broken) {
@@ -562,7 +606,31 @@ export function CardZoom({ card, name, onClose }) {
         {(card && card.n) || name}
         {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
       </div>
+      {card && card.v && card.v.length > 0 && <ArtPicker card={card} />}
       <div style={{ color: "#fff", fontSize: 10, opacity: 0.6, marginTop: 8 }}>画像：デュエル・マスターズ公式サイト　タップで閉じる</div>
+    </div>
+  );
+}
+
+// 別バージョンの絵柄を選ぶ
+function ArtPicker({ card }) {
+  useCardArt();
+  const cur = artOf(card);
+  const vs = cardVersions(card);
+  return (
+    <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 10, maxWidth: "100%", textAlign: "center" }}>
+      <div style={{ color: "#fff", fontSize: 11.5, marginBottom: 5 }}>絵柄を選ぶ（{vs.length}種類・アプリ全体で使われます）</div>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "2px 2px 4px", justifyContent: vs.length <= 5 ? "center" : "flex-start" }}>
+        {vs.map((v) => (
+          <div
+            key={v}
+            onClick={() => setCardArt(card.n, v === card.i ? null : v)}
+            style={{ flexShrink: 0, borderRadius: 5, padding: 2, background: v === cur ? "#f0c040" : "transparent", cursor: "pointer" }}
+          >
+            <CardImage card={card} img={v} width={52} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -967,7 +1035,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
     .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
   const civs = CIV_LIST.filter((cv) => rows.some((x) => x.c && [x.c, ...(x.c.b || [])].some((f) => (f.c || []).includes(cv))));
   const imgs = {};
-  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? `/cardimg/${x.c.i}.jpg` : null))));
+  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? `/cardimg/${artOf(x.c)}.jpg` : null))));
 
   const W = 1080, PAD = 24, COLS = 8, GAP = 6;
   const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
