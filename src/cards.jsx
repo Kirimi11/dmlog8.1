@@ -2020,6 +2020,13 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
 
   const total = cards.reduce((s, x) => s + x.q, 0);
   const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
+  const swipe = React.useRef(null);
+  const [flash, setFlash] = useState(null);
+  const bumpFlash = (n, d) => {
+    const t = Date.now();
+    setFlash({ n, d, t });
+    setTimeout(() => setFlash((f) => (f && f.t === t ? null : f)), 700);
+  };
   const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
   const add = (n) => setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
   const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
@@ -2030,6 +2037,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <style>{"@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
@@ -2065,12 +2073,40 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             {(view === "spread" ? rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : rows).map((x) => (
               <div
                 key={`${x.n}#${x.i || 0}`}
-                style={{ position: "relative" }}
+                style={{ position: "relative", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+                onDragStart={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  swipe.current = { x: e.clientX, y: e.clientY, used: false };
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                onPointerUp={(e) => {
+                  const st = swipe.current;
+                  if (!st) return;
+                  const dx = e.clientX - st.x;
+                  const dy = e.clientY - st.y;
+                  // 上にフリックで1枚追加、下にフリックで1枚減らす
+                  if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+                    st.used = true;
+                    if (dy < 0) add(x.n);
+                    else sub(x.n);
+                    bumpFlash(x.n, dy < 0 ? "+1" : "−1");
+                  }
+                }}
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (swipe.current && swipe.current.used) return;
                   setSelected(selected === `${x.n}#${x.i || 0}` ? null : `${x.n}#${x.i || 0}`);
                 }}
               >
+                {flash && flash.n === x.n && (view !== "spread" || (x.i || 0) === 0) && (
+                  <span key={flash.t} style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", zIndex: 2, padding: "2px 8px", borderRadius: 10, background: flash.d === "+1" ? "#3a7a3a" : P.accent, color: "#fff", fontSize: 13, fontWeight: 700, pointerEvents: "none", animation: "dmlogFlash .7s ease-out forwards" }}>
+                    {flash.d}
+                  </span>
+                )}
                 <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === `${x.n}#${x.i || 0}` ? `3px solid ${P.accent}` : "none" }} />
                 {view !== "spread" && <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
                 {selected === `${x.n}#${x.i || 0}` && (
