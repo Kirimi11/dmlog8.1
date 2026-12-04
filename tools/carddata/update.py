@@ -1,0 +1,107 @@
+# カードデータの自動更新（GitHub Actions から定期的に実行する）
+#  1. デュエル・マスターズ Wiki のサイトマップから、カードページの一覧と更新日時を取る
+#  2. 新しいカードと、前回より後に更新されたページだけを取り直す（途中で止まっても次回続きから）
+#  3. 公式サイトのカード画像との対応づけ・画像の特徴データも、新しい分だけ作る
+#  4. public/cards.json・cards-text.json・cards-hash.json を作り直す
+# 取ったデータは data/raw/ に保存しておく（次回はそこからの差分だけ取る）
+import gzip, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOLS = os.path.join(ROOT, "tools", "carddata")
+RAW = os.path.join(ROOT, "data", "raw")
+PUB = os.path.join(ROOT, "public")
+UA = "Mozilla/5.0 (compatible; personal-card-list/1.0)"
+BUDGET = float(os.environ.get("CRAWL_SECONDS", 4 * 3600))  # 取り直しに使う時間の上限
+
+
+def gunzip(name, dst):
+    src = os.path.join(RAW, name)
+    if os.path.exists(src):
+        with gzip.open(src, "rt", encoding="utf-8") as f, open(dst, "w", encoding="utf-8") as g:
+            shutil.copyfileobj(f, g)
+    else:
+        open(dst, "w").close()
+
+
+def gzip_back(src, name, key):
+    # 同じキーの行は最後のものだけ残し、失敗した行は捨てて保存する
+    rows = {}
+    for l in open(src, encoding="utf-8"):
+        try:
+            d = json.loads(l)
+        except Exception:
+            continue
+        if d.get("error"):
+            continue
+        rows[d[key]] = json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n"
+    with gzip.open(os.path.join(RAW, name), "wt", encoding="utf-8") as f:
+        f.writelines(rows.values())
+    return len(rows)
+
+
+def run(args, timeout=None):
+    print("+", " ".join(args), flush=True)
+    try:
+        subprocess.run([sys.executable, "-I", *args], check=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print("  (時間切れ。続きは次回)", flush=True)
+
+
+def main():
+    work = tempfile.mkdtemp()
+    t0 = time.time()
+    # 1. サイトマップ
+    req = urllib.request.Request("https://dmwiki.net/index.php?plugin=sitemap", headers={"User-Agent": UA})
+    sm = urllib.request.urlopen(req, timeout=120).read().decode("utf-8", "replace")
+    pages = {}
+    for loc, lm in re.findall(r"<loc>(.*?)</loc>\s*<lastmod>(.*?)</lastmod>", sm):
+        u = urllib.parse.unquote(loc)
+        if re.match(r"https://dmwiki\.net/《.+》$", u):
+            pages[u] = lm
+    if len(pages) < 10000:
+        sys.exit(f"サイトマップのカードページが少なすぎます（{len(pages)}）。中止します")
+    print("カードページ", len(pages), flush=True)
+
+    # 2. Wiki のカードページ（新しいもの・更新されたものだけ）
+    lmpath = os.path.join(RAW, "lastmod.json")
+    known = json.load(open(lmpath, encoding="utf-8")) if os.path.exists(lmpath) else {}
+    wiki = os.path.join(work, "wiki.jsonl")
+    gunzip("wiki.jsonl.gz", wiki)
+    stale = {u for u, lm in pages.items() if u in known and known[u] and lm > known[u]}
+    if stale:
+        keep = [l for l in open(wiki, encoding="utf-8") if json.loads(l)["url"] not in stale]
+        open(wiki, "w", encoding="utf-8").writelines(keep)
+    print("更新されたページ", len(stale), flush=True)
+    urls = os.path.join(work, "cards.txt")
+    open(urls, "w", encoding="utf-8").write("\n".join(sorted(pages)) + "\n")
+    run([os.path.join(TOOLS, "crawl.py"), urls, wiki, "100000", "2"], timeout=max(60, BUDGET - (time.time() - t0)))
+    n = gzip_back(wiki, "wiki.jsonl.gz", "url")
+    done = {json.loads(l)["url"] for l in gzip.open(os.path.join(RAW, "wiki.jsonl.gz"), "rt", encoding="utf-8")}
+    json.dump({u: pages.get(u, known.get(u, "")) for u in done}, open(lmpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("Wiki 取得済み", n, flush=True)
+
+    # 3. 公式の画像との対応づけ（新しいカード名だけ）と画像の特徴データ
+    off = os.path.join(work, "official.jsonl")
+    gunzip("official.jsonl.gz", off)
+    run([os.path.join(TOOLS, "official.py"), urls, off, "100000", "4"], timeout=max(60, BUDGET * 1.25 - (time.time() - t0)))
+    gzip_back(off, "official.jsonl.gz", "name")
+    hs = os.path.join(work, "hashes.jsonl")
+    gunzip("hashes.jsonl.gz", hs)
+    env = dict(os.environ, ONCE="1")
+    try:
+        subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "hashcrawl.py"), off, hs], env=env, timeout=max(60, BUDGET * 1.5 - (time.time() - t0)))
+    except subprocess.TimeoutExpired:
+        print("  (画像の特徴データは時間切れ。続きは次回)", flush=True)
+    gzip_back(hs, "hashes.jsonl.gz", "img")
+
+    # 4. アプリのデータを作り直す
+    gunzip("wiki.jsonl.gz", wiki)
+    gunzip("official.jsonl.gz", off)
+    gunzip("hashes.jsonl.gz", hs)
+    run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off])
+    run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
+    shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

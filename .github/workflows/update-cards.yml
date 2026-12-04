@@ -1,0 +1,41 @@
+# カードデータの自動更新：毎日、Wiki と公式サイトから新しいカード・更新されたカードを取り込み、
+# 変わっていれば public/ のカードデータと data/raw/ を更新してコミットする（Vercel が自動で公開し直す）
+name: カードデータの更新
+
+on:
+  schedule:
+    - cron: "17 18 * * *" # 毎日 3:17（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-cards
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - name: カードデータを取り込む
+        env:
+          CRAWL_SECONDS: "12000"
+        run: python tools/carddata/update.py
+      - name: 変わっていればコミット
+        run: |
+          git add public/cards.json public/cards-text.json public/cards-hash.json data/raw
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "カードデータを自動更新"
+          git push

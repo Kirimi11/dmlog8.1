@@ -1,0 +1,86 @@
+# convert crawled stat tables into compact cards.json (basic facts only, no rules text)
+import sys,json,re,html,unicodedata
+src,out=sys.argv[1],sys.argv[2]
+IMG={}
+if len(sys.argv)>3:
+    for l in open(sys.argv[3],encoding='utf-8'):
+        r=json.loads(l)
+        if r.get('id'): IMG[unicodedata.normalize('NFC',r['name'])]=r.get('img') or r['id']
+CIVS=['光','水','闇','火','自然','ゼロ','無色']
+HEAD=re.compile(r'^(?P<name>.+?)(?:[\u3000]+(?P<rar>[A-Za-z0-9()（）]+))?[\u3000]+(?P<civ>[^\u3000]*?(?:文明|無色)[^\u3000]*)[\u3000 ]+[(（](?P<cost>[^)）]*)[)）]\s*$')
+def clean(x): return html.unescape(re.sub(r'<[^>]+>','',x)).strip()
+def reading(h2):
+    # h2 like 《<ruby><rb>漢字</rb><rp>(</rp><rt>よみ</rt>...》 -> replace rb with rt
+    s=re.sub(r'<a class="anchor_super".*','',h2 or '',flags=re.S)
+    s=re.sub(r'<ruby><rb>(.*?)</rb>.*?<rt>(.*?)</rt>.*?</ruby>',r'\2',s,flags=re.S)
+    s=clean(s).strip()
+    s=re.sub(r'\s*\[編集\]\s*$','',s)
+    return s.strip('《》 ')
+def parse_civ(c):
+    if '無色' in c and '文明' not in c: return ['無色']
+    c=c.replace('文明','')
+    return [x for x in re.split(r'[/／・]',c) if x]
+ABIL_SKIP=re.compile(r'^(\d+|SUN|MON|TUE|WED|THU|FRI|SAT)$')
+def abilities(raw):
+    out=[]
+    for x in re.findall(r'<strong>(.*?)</strong>',raw,re.S):
+        x=clean(x).strip('　 ：:')
+        if not x or x.startswith('※') or ABIL_SKIP.match(x) or len(x)>24: continue
+        if x not in out: out.append(x)
+    return out
+def parse_stats(rows,raws=None):
+    parts=[];cur=None
+    for i,r in enumerate(rows):
+        if cur is not None and raws is not None and cur.get('_i')!=i:
+            for a in abilities(raws[i]):
+                if a not in cur.setdefault('a',[]): cur['a'].append(a)
+        m=HEAD.match(r)
+        if m:
+            cur={'n':m.group('name').strip(),'x':(m.group('rar') or '').strip(),'c':parse_civ(m.group('civ')),'k':m.group('cost').strip()}
+            parts.append(cur); cur['_i']=i; continue
+        if cur is not None and cur.get('_i')==i-1:
+            # type line: "種類：種族　パワー" or "呪文"
+            t=r
+            m2=re.match(r'^(?P<t>[^：:]+)(?:[：:](?P<r>.*?))?(?:[　 ]+(?P<p>[+＋\-−]?[0-9∞?？]+[+＋\-−]?))?$',t)
+            if m2:
+                cur['t']=m2.group('t').strip()
+                if m2.group('r'): cur['r']=[x for x in m2.group('r').strip().split('/') if x]
+                if m2.group('p'): cur['p']=m2.group('p').replace('＋','+')
+            else: cur['t']=t
+            continue
+        if cur is not None and i>cur['_i']+1 and r:
+            cur.setdefault('_e',[]).append(r)
+    for p in parts: p.pop('_i',None)
+    return parts
+cards=[];bad=0;seen=set();TEXT={}
+for l in open(src,encoding='utf-8'):
+    r=json.loads(l)
+    if r.get('error') or not r.get('tables'): bad+=1; continue
+    raws=[]
+    for tb in r['tables']:
+        raws+= re.findall(r'<td[^>]*>(.*?)</td>',tb,re.S)
+    rows=[clean(x) for x in raws]
+    parts=parse_stats(rows,raws)
+    if not parts: bad+=1; continue
+    page=unicodedata.normalize('NFC',r['url'].split('/',3)[3].replace('+',' ')).strip('《》')
+    key=re.sub(r'[\s~〜～・=＝]','',unicodedata.normalize('NFKC',page).lower())
+    if key in seen: continue
+    seen.add(key)
+    c=dict(parts[0]); c['n']=page if '／' in page or len(parts)==1 else page
+    y=reading(r.get('h2'))
+    if y and y!=page: c['y']=y
+    if page in IMG: c['i']=IMG[page]
+    TEXT[page]=['\n'.join(p.get('_e',[])) for p in parts[:4]]
+    c.pop('_e',None)
+    if len(parts)>1:
+        c['b']=[{k:v for k,v in p.items() if k not in ('x','_e')} for p in parts[1:4]]
+    for k in list(c):
+        if c[k] in ('',[],None): del c[k]
+    cards.append(c)
+cards.sort(key=lambda c:c['n'])
+json.dump(cards,open(out,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
+# 効果文は別ファイル（能力・テキスト検索のときだけ読み込む）
+names={c['n'] for c in cards}
+txt={n:[x for x in v] for n,v in TEXT.items() if n in names and any(v)}
+json.dump(txt,open(out.replace('.json','-text.json'),'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
+print('cards',len(cards),'skipped',bad,'with image',sum(1 for c in cards if 'i' in c), file=sys.stderr)
