@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
-import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
+import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -4248,6 +4248,7 @@ export default function BattleRecord() {
         deckProfiles,
         links,
         deckLists,
+        cardKeywords: getKeywordList(),
         externalMetaShares,
         externalMatchups,
         forecastSnapshots,
@@ -4325,6 +4326,7 @@ export default function BattleRecord() {
     if (Array.isArray(data.deckProfiles)) await persistProfiles(data.deckProfiles);
     if (Array.isArray(data.links)) await persistLinks(data.links);
     if (Array.isArray(data.deckLists)) await persistDeckLists(data.deckLists);
+    if (Array.isArray(data.cardKeywords)) await setKeywordList(data.cardKeywords);
     if (Array.isArray(data.externalMetaShares)) {
       await persistExternalMeta(data.externalMetaShares);
     }

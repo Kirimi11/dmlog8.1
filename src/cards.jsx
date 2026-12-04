@@ -179,6 +179,14 @@ function cardKeywords(c) {
   return c._kw;
 }
 
+// 自分で決めたキーワード：キーワード能力として持っているか、なければ能力名・効果文に含まれるか
+function kwMatches(c, k) {
+  if (keywordBase(k) === k && cardKeywords(c).has(k)) return true;
+  const nk = normCard(k);
+  if (!nk) return false;
+  return cardFaces(c).some((f) => normCard((f.a || []).join(" ")).includes(nk) || (f._e || "").includes(nk));
+}
+
 // カード1枚の「面」：通常は1つ、ツインパクトなどは上と下の2つ。種類・種族・能力・コスト・パワーの条件は同じ面でそろっているかを見る
 function cardFaces(c) {
   return [c, ...(c.b || [])];
@@ -218,8 +226,8 @@ export function searchCards(db, query, opts = {}) {
       if (civMode === "mono" && n !== 1) continue;
     }
     if (kws.length) {
-      const have = cardKeywords(c);
-      if (kwMode === "or" ? !kws.some((k) => have.has(k)) : !kws.every((k) => have.has(k))) continue;
+      const hit = (k) => kwMatches(c, k);
+      if (kwMode === "or" ? !kws.some(hit) : !kws.every(hit)) continue;
     }
     if (needFace && !cardFaces(c).some((f) => faceMatches(f, faceCond))) continue;
     out.push(c);
@@ -1181,7 +1189,7 @@ function useCardSearch() {
   const [kwMode, setKwMode] = useState("and");
   const [sort, setSort] = useState("cost");
   const [limit, setLimit] = useState(60);
-  const textData = useCardText(!!ability.trim());
+  const textData = useCardText(!!ability.trim() || kws.length > 0);
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   const active = !!q.trim() || condCount > 0;
   const hits = useMemo(
@@ -1222,48 +1230,158 @@ export function palette() {
 }
 
 // 条件パネル
-// キーワード能力のチェックボックス（よく使われる順。「もっと見る」で全部）
+// ---------- キーワードの一覧（自分で決める） ----------
+const KW_KEY = "card_keywords";
+let kwList = null; // null = まだ決めていない（よく使われるものを表示）
+let kwLoaded = false;
+const kwListeners = new Set();
+
+async function loadKeywordList() {
+  if (kwLoaded) return;
+  kwLoaded = true;
+  try {
+    const res = window.storage ? await window.storage.get(KW_KEY, false) : null;
+    if (res && res.value) {
+      const v = JSON.parse(res.value);
+      if (Array.isArray(v)) kwList = v.filter((x) => typeof x === "string");
+    }
+  } catch {
+    // ignore
+  }
+  kwListeners.forEach((fn) => fn(kwList));
+}
+
+export function getKeywordList() {
+  return kwList;
+}
+
+export async function setKeywordList(list) {
+  kwList = Array.isArray(list) ? list : null;
+  kwListeners.forEach((fn) => fn(kwList));
+  try {
+    if (!window.storage) return;
+    if (kwList) await window.storage.set(KW_KEY, JSON.stringify(kwList), false);
+    else if (window.storage.delete) await window.storage.delete(KW_KEY, false);
+  } catch {
+    // ignore
+  }
+}
+
+function useKeywordList() {
+  const [v, setV] = useState(kwList);
+  useEffect(() => {
+    kwListeners.add(setV);
+    loadKeywordList();
+    setV(kwList);
+    return () => kwListeners.delete(setV);
+  }, []);
+  return v;
+}
+
 function KeywordChecks({ f, rowLabel }) {
   const P = palette();
-  const [all, setAll] = useState(false);
-  const [filter, setFilter] = useState("");
-  const list = f.db?.keywords || [];
-  const nf = normCard(filter);
-  const shown = (all ? list : list.slice(0, 24)).filter((x) => !nf || normCard(x.k).includes(nf));
-  // 選んだものは、一覧に出ていなくても先頭に表示
-  const picked = f.kws.filter((k) => !shown.some((x) => x.k === k)).map((k) => ({ k, n: 0 }));
+  const custom = useKeywordList();
+  const [editing, setEditing] = useState(false);
+  const [add, setAdd] = useState("");
+  const all = f.db?.keywords || [];
+  const countOf = new Map(all.map((x) => [x.k, x.n]));
+  const list = custom || all.slice(0, 24).map((x) => x.k);
   const toggle = (k) => f.setKws((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
+  const save = (next) => setKeywordList(next);
+  const addOne = () => {
+    const k = add.trim();
+    if (!k) return;
+    if (!list.includes(k)) save([...list, k]);
+    setAdd("");
+  };
+  const move = (i, d) => {
+    const next = [...list];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    save(next);
+  };
+  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
+  const iconBtn = { width: 26, height: 26, border: `1px solid ${P.line}`, borderRadius: 13, background: P.card, color: P.text, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, flexShrink: 0 };
   return (
     <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12 }}>
       <span style={{ ...rowLabel, paddingTop: 4 }}>キーワード</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 12, fontSize: 12.5, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {[["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
-            <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
-              <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
-              {l}
-            </label>
-          ))}
-          {f.kws.length > 0 && (
-            <button onClick={() => f.setKws([])} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 }}>
-              選択を外す（{f.kws.length}）
-            </button>
-          )}
-        </div>
-        {all && <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="キーワードを絞り込む" style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit", marginBottom: 6 }} />}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px", maxHeight: all ? 240 : "none", overflowY: all ? "auto" : "visible" }}>
-          {[...picked, ...shown].map(({ k, n }) => (
-            <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
-              <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
-              {n > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{n}</span>}
-            </label>
-          ))}
-        </div>
-        {list.length > 24 && (
-          <button onClick={() => { setAll(!all); setFilter(""); }} style={{ border: "none", background: "none", color: P.sub, fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: "4px 0 0" }}>
-            {all ? "よく使うものだけ表示" : `もっと見る（全${list.length}種類）`}
+          {!editing &&
+            [["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
+              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
+                {l}
+              </label>
+            ))}
+          <span style={{ flex: 1 }} />
+          <button onClick={() => setEditing(!editing)} style={{ ...linkBtn, color: P.accent, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}>
+            {editing ? "完了" : <><Pencil size={12} />編集</>}
           </button>
+        </div>
+        {editing ? (
+          <div>
+            {list.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "4px 0" }}>キーワードがありません。下から追加してください。</div>}
+            {list.map((k, i) => (
+              <div key={k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 0", borderBottom: `1px solid ${P.line}` }}>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
+                <button onClick={() => move(i, -1)} disabled={i === 0} style={{ ...iconBtn, opacity: i === 0 ? 0.35 : 1 }} aria-label="上へ">
+                  <ChevronUp size={14} />
+                </button>
+                <button onClick={() => move(i, 1)} disabled={i === list.length - 1} style={{ ...iconBtn, opacity: i === list.length - 1 ? 0.35 : 1 }} aria-label="下へ">
+                  <ChevronDown size={14} />
+                </button>
+                <button onClick={() => { save(list.filter((x) => x !== k)); f.setKws((v) => v.filter((x) => x !== k)); }} style={{ ...iconBtn, color: P.accent }} aria-label="削除">
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <input
+                value={add}
+                onChange={(e) => setAdd(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addOne()}
+                list="dmlog-kw-all"
+                placeholder="追加するキーワード（例：革命チェンジ）"
+                style={{ flex: 1, minWidth: 0, padding: "7px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" }}
+              />
+              <datalist id="dmlog-kw-all">
+                {all.map((x) => (
+                  <option key={x.k} value={x.k} />
+                ))}
+              </datalist>
+              <button onClick={addOne} style={{ padding: "0 12px", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
+                追加
+              </button>
+            </div>
+            <div style={{ fontSize: 11, color: P.sub, marginTop: 6, lineHeight: 1.5 }}>
+              候補にないことば（例：出た時、ドロー）も追加できます。その場合は効果文から探します。
+            </div>
+            {custom && (
+              <button onClick={() => window.confirm("キーワードの一覧を最初の状態（よく使われる24種類）に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub, marginTop: 6 }}>
+                最初の状態に戻す
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {f.kws.length > 0 && (
+              <button onClick={() => f.setKws([])} style={{ ...linkBtn, color: P.accent, marginBottom: 4 }}>
+                選択を外す（{f.kws.length}）
+              </button>
+            )}
+            {list.length === 0 && <div style={{ fontSize: 12, color: P.sub }}>「編集」からキーワードを追加してください</div>}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px" }}>
+              {list.map((k) => (
+                <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
+                  <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
+                  {countOf.get(k) > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{countOf.get(k)}</span>}
+                </label>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>
