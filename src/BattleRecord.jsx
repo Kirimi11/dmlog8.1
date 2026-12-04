@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
-import { CardBrowser, DeckListEditor, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
+import { CardBrowser, DeckBuilder, DeckListAttach, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -1361,6 +1361,7 @@ const LAST_BACKUP_KEY = "dmlog_last_backup";
 const REMEMBER_EXPORT_PW_KEY = "dmlog_export_pw";
 const DECK_PROFILES_KEY = "opponent_deck_profiles";
 const LINKS_KEY = "saved_links";
+const DECK_LISTS_KEY = "deck_lists";
 const CUSTOM_TABS_KEY = "custom_tabs";
 const BOARDS_META_KEY = "boards_meta";
 const EXTERNAL_META_KEY = "external_meta_shares";
@@ -2338,6 +2339,9 @@ export default function BattleRecord() {
   const [deckProfiles, setDeckProfiles] = useState([]);
   const [deckDbOpen, setDeckDbOpen] = useState(false);
   const [cardDbOpen, setCardDbOpen] = useState(false);
+  const [deckBuildOpen, setDeckBuildOpen] = useState(false);
+  const [deckLists, setDeckLists] = useState([]);
+  const [profileDeckListId, setProfileDeckListId] = useState(null);
   const [keyCards, setKeyCards] = useState([]);
   const [profileCards, setProfileCards] = useState([]);
   const [deckDbQuery, setDeckDbQuery] = useState("");
@@ -2880,6 +2884,12 @@ export default function BattleRecord() {
         setLinks(res ? JSON.parse(res.value) : []);
       } catch {
         setLinks([]);
+      }
+      try {
+        const res = await window.storage.get(DECK_LISTS_KEY, false);
+        setDeckLists(res ? JSON.parse(res.value) : []);
+      } catch {
+        setDeckLists([]);
       }
       try {
         const res = await window.storage.get(EXTERNAL_META_KEY, false);
@@ -3496,6 +3506,7 @@ export default function BattleRecord() {
       setSimilarShowAll(false);
       setProfilePhotos(profile.photos || []);
       setProfileCards(profile.cards || []);
+      setProfileDeckListId(profile.deckListId || null);
     } else {
       setEditingProfileId(null);
       setProfileDeckType("");
@@ -3507,6 +3518,7 @@ export default function BattleRecord() {
       setSimilarShowAll(false);
       setProfilePhotos([]);
       setProfileCards([]);
+      setProfileDeckListId(null);
     }
     setProfileForm(true);
   };
@@ -3552,6 +3564,7 @@ export default function BattleRecord() {
                 similarDecks: profileSimilarDecks,
                 photos: profilePhotos,
                 cards: profileCards,
+                deckListId: profileDeckListId,
               }
             : p
         )
@@ -3567,6 +3580,7 @@ export default function BattleRecord() {
           similarDecks: profileSimilarDecks,
           photos: profilePhotos,
           cards: profileCards,
+          deckListId: profileDeckListId,
         },
         ...deckProfiles,
       ]);
@@ -3619,6 +3633,77 @@ export default function BattleRecord() {
     } finally {
       setRecompressLoading(false);
     }
+  };
+
+  const persistDeckLists = async (next) => {
+    const prev = deckLists;
+    setDeckLists(next);
+    // 図鑑に追加済みのデッキは、元のリストを直したらその内容に合わせる
+    const byId = new Map(next.map((l) => [l.id, l]));
+    if (deckProfiles.some((p) => p.deckListId && byId.has(p.deckListId) && byId.get(p.deckListId).cards !== p.cards)) {
+      persistProfiles(deckProfiles.map((p) => (p.deckListId && byId.has(p.deckListId) ? { ...p, cards: byId.get(p.deckListId).cards || [] } : p)));
+    }
+    try {
+      await window.storage.set(DECK_LISTS_KEY, JSON.stringify(next), false);
+    } catch {
+      setDeckLists(prev);
+      setError("デッキリストの保存に失敗しました。端末の保存容量が上限に達している可能性があります。");
+    }
+  };
+
+  // デッキリスト作成画面のリストを、相手デッキ図鑑のデッキに付ける（profileId が null なら新しく登録）
+  const attachDeckListToProfile = (list, profileId, newName) => {
+    if (profileId) {
+      const p = deckProfiles.find((x) => x.id === profileId);
+      persistProfiles(deckProfiles.map((x) => (x.id === profileId ? { ...x, cards: list.cards || [], deckListId: list.id } : x)));
+      return p ? p.deckType : "";
+    }
+    const name = canonicalDeckName(newName || list.name);
+    const existing = deckProfiles.find((x) => (x.deckType || "").trim() === name);
+    if (existing) {
+      persistProfiles(deckProfiles.map((x) => (x.id === existing.id ? { ...x, cards: list.cards || [], deckListId: list.id } : x)));
+      return existing.deckType;
+    }
+    persistProfiles([
+      {
+        id: `dp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        deckType: name,
+        finish: "",
+        icon: "",
+        category: "",
+        link: "",
+        photos: [],
+        cards: list.cards || [],
+        deckListId: list.id,
+      },
+      ...deckProfiles,
+    ]);
+    return name;
+  };
+
+  // カード図鑑から、デッキリストに1枚追加する（"__new" なら新しいリストを作る）
+  const addCardToDeckList = (listId, cardName) => {
+    if (listId === "__new") {
+      const entry = {
+        id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: `新しいデッキ ${deckLists.length + 1}`,
+        cards: [{ n: cardName, q: 1 }],
+        updatedAt: new Date().toISOString(),
+      };
+      persistDeckLists([entry, ...deckLists]);
+      return { id: entry.id, name: entry.name };
+    }
+    const l = deckLists.find((x) => x.id === listId);
+    if (!l) return null;
+    persistDeckLists(
+      deckLists.map((x) => {
+        if (x.id !== listId) return x;
+        const cards = x.cards || [];
+        const hit = cards.find((c) => c.n === cardName);
+        return { ...x, updatedAt: new Date().toISOString(), cards: hit ? cards.map((c) => (c.n === cardName ? { ...c, q: c.q + 1 } : c)) : [...cards, { n: cardName, q: 1 }] };
+      })
+    );
+    return { id: l.id, name: l.name };
   };
 
   const persistLinks = async (next) => {
@@ -4112,6 +4197,7 @@ export default function BattleRecord() {
           tournamentPoints,
           deckProfiles,
           links,
+          deckLists,
           externalMetaShares,
           externalMatchups,
           forecastSnapshots,
@@ -4124,7 +4210,7 @@ export default function BattleRecord() {
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [matches, tournamentPoints, deckProfiles, links, externalMetaShares, externalMatchups, forecastSnapshots, periodOverrides, autoSaveKey]);
+  }, [matches, tournamentPoints, deckProfiles, links, deckLists, externalMetaShares, externalMatchups, forecastSnapshots, periodOverrides, autoSaveKey]);
   const restoreAutoSave = async () => {
     try {
       const res = await window.storage.get(autoSaveKey, false);
@@ -4160,6 +4246,7 @@ export default function BattleRecord() {
         tournamentPoints,
         deckProfiles,
         links,
+        deckLists,
         externalMetaShares,
         externalMatchups,
         forecastSnapshots,
@@ -4236,6 +4323,7 @@ export default function BattleRecord() {
     if (Array.isArray(data.tournamentPoints)) await persistPoints(data.tournamentPoints);
     if (Array.isArray(data.deckProfiles)) await persistProfiles(data.deckProfiles);
     if (Array.isArray(data.links)) await persistLinks(data.links);
+    if (Array.isArray(data.deckLists)) await persistDeckLists(data.deckLists);
     if (Array.isArray(data.externalMetaShares)) {
       await persistExternalMeta(data.externalMetaShares);
     }
@@ -5784,6 +5872,7 @@ export default function BattleRecord() {
     setLinksOpen(false);
     setDataManageOpen(false);
     setCardDbOpen(false);
+    setDeckBuildOpen(false);
     setMetaInputOpen(false);
     setPointsBreakdownOpen(false);
     setShowForm(false);
@@ -5953,12 +6042,13 @@ export default function BattleRecord() {
             </div>
           </div>
           {[
-            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["cards", "カード図鑑", "全カードを名前・文明・コストで検索", Search, cardDbOpen, () => { setCardDbOpen((v) => !v); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
+            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["deckbuild", "デッキリスト作成", "カードを選んでリストを作り、図鑑のデッキに追加", ListTree, deckBuildOpen, () => { setDeckBuildOpen((v) => !v); setCardDbOpen(false); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["cards", "カード図鑑", "全カードを名前・文明・コストで検索", Search, cardDbOpen, () => { setCardDbOpen((v) => !v); setDeckBuildOpen(false); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
           ].map(([key, label, desc, Icon, active, onClick]) => (
@@ -6489,21 +6579,22 @@ export default function BattleRecord() {
           )}
         </section>
             )}
+            {key === "deckbuild" && deckBuildOpen && (
+              <DeckBuilder
+                styles={styles}
+                lists={deckLists}
+                onSave={persistDeckLists}
+                deckProfiles={deckProfiles}
+                onAttach={attachDeckListToProfile}
+              />
+            )}
             {key === "cards" && cardDbOpen && (
               <CardBrowser
                 styles={styles}
                 deckProfiles={deckProfiles}
+                deckLists={deckLists}
                 matches={matches}
-                onAddToDeck={(id, name) =>
-                  persistProfiles(
-                    deckProfiles.map((p) => {
-                      if (p.id !== id) return p;
-                      const cards = p.cards || [];
-                      const hit = cards.find((x) => x.n === name);
-                      return { ...p, cards: hit ? cards.map((x) => (x.n === name ? { ...x, q: x.q + 1 } : x)) : [...cards, { n: name, q: 1 }] };
-                    })
-                  )
-                }
+                onAddToDeck={addCardToDeckList}
               />
             )}
             {key === "deckdb" && deckDbOpen && (
@@ -10109,8 +10200,16 @@ export default function BattleRecord() {
               style={styles.input}
             />
 
-            <label style={styles.fieldLabel}>デッキリスト（任意・カード名で検索して追加）</label>
-            <DeckListEditor styles={styles} value={profileCards} onChange={setProfileCards} />
+            <label style={styles.fieldLabel}>デッキリスト（任意・「デッキリスト作成」で作ったリストを追加）</label>
+            <DeckListAttach
+              styles={styles}
+              lists={deckLists}
+              value={profileCards}
+              onChange={(cards, listId) => {
+                setProfileCards(cards);
+                setProfileDeckListId(listId);
+              }}
+            />
 
             <label style={styles.fieldLabel}>サンプルリストの写真（任意）</label>
             <div style={styles.gallery}>

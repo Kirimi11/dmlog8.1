@@ -2,7 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報だけを集めたもの。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, BookOpen } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -593,7 +593,7 @@ const TYPE_FILTERS = ["クリーチャー", "呪文", "クロスギア", "城", 
 const COST_FILTERS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
 
 // カード図鑑：全カードの検索
-export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
+export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToDeck }) {
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [civs, setCivs] = useState([]);
@@ -618,10 +618,16 @@ export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
         (decks[k] = decks[k] || []).push(`${p.deckType}（${x.q}枚）`);
       })
     );
+    (deckLists || []).forEach((l) =>
+      (l.cards || []).forEach((x) => {
+        const k = normCard(x.n);
+        (decks[k] = decks[k] || []).push(`${l.name}（${x.q}枚）`);
+      })
+    );
     const seen = {};
     keyCardStats(matches).forEach((s) => (seen[normCard(s.name)] = s));
     return { decks, seen };
-  }, [deckProfiles, matches]);
+  }, [deckProfiles, deckLists, matches]);
   const chip = (on) => ({ ...styles.chip, ...(on ? styles.chipActive : {}) });
   return (
     <section style={styles.calendarCard}>
@@ -688,26 +694,27 @@ export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
                     <div style={{ flex: 1, minWidth: 0 }}>
                     {c.y && <div style={{ fontSize: 10.5, color: T("#a89c80") }}>{c.y}</div>}
                     <CardInfo card={c} styles={styles} />
-                    {onAddToDeck && (deckProfiles || []).length > 0 && (
+                    {onAddToDeck && (
                       <div style={{ display: "flex", gap: 4, marginTop: 6, alignItems: "center" }}>
                         <select
                           value={targetDeck}
                           onChange={(e) => setTargetDeck(e.target.value)}
                           style={{ ...styles.input, padding: "5px 6px", fontSize: 12, flex: 1, minWidth: 0 }}
                         >
-                          <option value="">デッキを選ぶ</option>
-                          {deckProfiles.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.deckType}
+                          <option value="">追加先のデッキリスト</option>
+                          {(deckLists || []).map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
                             </option>
                           ))}
+                          <option value="__new">＋新しいデッキリスト</option>
                         </select>
                         <button
                           disabled={!targetDeck}
                           onClick={() => {
-                            onAddToDeck(targetDeck, c.n);
-                            const d = deckProfiles.find((p) => p.id === targetDeck);
-                            setAddedMsg(`「${d ? d.deckType : ""}」に1枚追加しました`);
+                            const r = onAddToDeck(targetDeck, c.n);
+                            if (r && r.id) setTargetDeck(r.id);
+                            setAddedMsg(`「${r ? r.name : ""}」に1枚追加しました`);
                             setTimeout(() => setAddedMsg(""), 1800);
                           }}
                           style={{ ...styles.chip, ...styles.chipActive, flexShrink: 0, opacity: targetDeck ? 1 : 0.5 }}
@@ -717,7 +724,7 @@ export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
                       </div>
                     )}
                     {addedMsg && <div style={{ fontSize: 11, color: T("#3a7a3a"), marginTop: 3 }}>{addedMsg}</div>}
-                    {inDecks.length > 0 && <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 4 }}>図鑑のデッキ：{inDecks.join("、")}</div>}
+                    {inDecks.length > 0 && <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 4 }}>入っているデッキ：{inDecks.join("、")}</div>}
                     {seen && (
                       <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 2 }}>
                         対戦で見た回数：{seen.n}回（{seen.win}勝{seen.lose}敗）
@@ -749,5 +756,201 @@ export function CardBrowser({ styles, deckProfiles, matches, onAddToDeck }) {
         カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報：デュエル・マスターズ Wiki（非公式）の各カードページから基本情報のみを収集
       </div>
     </section>
+  );
+}
+
+// デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach }) {
+  const [editing, setEditing] = useState(null); // { id, name, cards }
+  const [attachFor, setAttachFor] = useState(null); // list id
+  const [attachTarget, setAttachTarget] = useState("");
+  const [attachName, setAttachName] = useState("");
+  const [msg, setMsg] = useState("");
+  const { db } = useCards(true);
+  const flash = (t) => {
+    setMsg(t);
+    setTimeout(() => setMsg(""), 2200);
+  };
+  const saveEditing = () => {
+    const name = editing.name.trim() || "名前のないデッキ";
+    const entry = { id: editing.id, name, cards: editing.cards, updatedAt: new Date().toISOString() };
+    const exists = lists.some((l) => l.id === editing.id);
+    onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
+    setEditing(null);
+    flash(`「${name}」を保存しました`);
+  };
+  const smallBtn = { ...styles.addMatchToTournamentBtn, marginTop: 0 };
+
+  if (editing) {
+    return (
+      <section style={styles.calendarCard}>
+        <div style={styles.deckDbHeader}>
+          <span style={styles.deckDbTitle}>{lists.some((l) => l.id === editing.id) ? "デッキリストを編集" : "新しいデッキリスト"}</span>
+          <button onClick={() => setEditing(null)} style={{ border: "none", background: "none", color: T("#8a7a5c"), cursor: "pointer", display: "flex" }} aria-label="閉じる">
+            <X size={18} />
+          </button>
+        </div>
+        <label style={{ ...styles.fieldLabel, marginTop: 0 }}>デッキ名</label>
+        <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="例：5cコントロール" style={styles.input} />
+        <label style={styles.fieldLabel}>カード（名前で検索して追加・まとめて貼り付けも可）</label>
+        <DeckListEditor styles={styles} value={editing.cards} onChange={(cards) => setEditing({ ...editing, cards })} />
+        <button onClick={saveEditing} style={styles.submitBtn} disabled={editing.cards.length === 0 && !editing.name.trim()}>
+          保存する
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section style={styles.calendarCard}>
+      <div style={styles.deckDbHeader}>
+        <span style={styles.deckDbTitle}>デッキリスト作成</span>
+        <button
+          onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: "", cards: [] })}
+          style={styles.deckDbAddBtn}
+        >
+          <Plus size={13} />
+          新しく作る
+        </button>
+      </div>
+      {msg && <div style={{ fontSize: 12, color: T("#3a7a3a"), marginBottom: 6 }}>{msg}</div>}
+      {lists.length === 0 ? (
+        <div style={styles.empty}>
+          まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。
+        </div>
+      ) : (
+        lists.map((l) => {
+          const total = (l.cards || []).reduce((s, x) => s + x.q, 0);
+          const attached = (deckProfiles || []).filter((p) => p.deckListId === l.id).map((p) => p.deckType);
+          const preview = [...(l.cards || [])]
+            .map((x) => ({ ...x, c: findCard(db, x.n) }))
+            .sort((a, b) => b.q - a.q)
+            .slice(0, 6);
+          return (
+            <div key={l.id} style={{ ...styles.profileCard, marginBottom: 8 }}>
+              <div style={styles.profileCardTop}>
+                <span style={styles.profileDeckName}>
+                  {l.name}
+                  <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
+                </span>
+                <div style={styles.profileCardActions}>
+                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [] })} style={styles.editBtn} aria-label="編集">
+                    <Pencil size={13} strokeWidth={2} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
+                    }}
+                    style={styles.deleteBtn}
+                    aria-label="削除"
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+              {preview.length > 0 && (
+                <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
+                  {preview.map((x) => (
+                    <CardImage key={x.n} card={x.c} name={x.n} width={40} />
+                  ))}
+                </div>
+              )}
+              <DeckListView list={l.cards} />
+              {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
+              {attachFor === l.id ? (
+                <div style={{ marginTop: 6, padding: 8, border: `1px dashed ${T("#d9cfb8")}`, borderRadius: 6 }}>
+                  <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginBottom: 4 }}>どの相手デッキに追加しますか？（そのデッキのリストを置き換えます。あとでこのリストを直すと、図鑑の方も同じ内容に変わります）</div>
+                  <select value={attachTarget} onChange={(e) => setAttachTarget(e.target.value)} style={{ ...styles.input, padding: "7px 8px", fontSize: 13 }}>
+                    <option value="__new">新しく図鑑に登録する</option>
+                    {(deckProfiles || []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.deckType}
+                        {(p.cards || []).length ? "（リストあり）" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {attachTarget === "__new" && (
+                    <input value={attachName} onChange={(e) => setAttachName(e.target.value)} placeholder="図鑑に登録するデッキタイプ名" style={{ ...styles.input, marginTop: 6 }} />
+                  )}
+                  <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                    <button
+                      disabled={attachTarget === "__new" && !attachName.trim()}
+                      onClick={() => {
+                        const name = onAttach(l, attachTarget === "__new" ? null : attachTarget, attachName.trim());
+                        setAttachFor(null);
+                        flash(`相手デッキ図鑑の「${name}」に追加しました`);
+                      }}
+                      style={{ ...styles.chip, ...styles.chipActive }}
+                    >
+                      追加する
+                    </button>
+                    <button onClick={() => setAttachFor(null)} style={styles.chip}>
+                      やめる
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    setAttachFor(l.id);
+                    setAttachTarget("__new");
+                    setAttachName(l.name);
+                  }}
+                  style={{ ...smallBtn, marginTop: 6 }}
+                >
+                  <BookOpen size={13} />
+                  相手デッキ図鑑に追加
+                </button>
+              )}
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
+}
+
+// 図鑑のデッキ編集画面：作成済みのデッキリストを選んで付ける
+export function DeckListAttach({ styles, lists, value, onChange }) {
+  const [sel, setSel] = useState("");
+  return (
+    <div>
+      {value && value.length > 0 ? (
+        <div style={{ border: `1px solid ${T("#e6dcc6")}`, borderRadius: 6, padding: "2px 8px 8px" }}>
+          <DeckListView list={value} />
+          <button onClick={() => onChange([], null)} style={{ ...styles.addMatchToTournamentBtn }}>
+            <X size={13} />
+            リストを外す
+          </button>
+        </div>
+      ) : (
+        <div style={styles.hintText}>まだリストはありません</div>
+      )}
+      {(lists || []).length > 0 ? (
+        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+          <select value={sel} onChange={(e) => setSel(e.target.value)} style={{ ...styles.input, padding: "7px 8px", fontSize: 13, flex: 1, minWidth: 0 }}>
+            <option value="">作成したデッキリストから選ぶ</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}（{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚）
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!sel}
+            onClick={() => {
+              const l = lists.find((x) => x.id === sel);
+              if (l) onChange(l.cards || [], l.id);
+              setSel("");
+            }}
+            style={{ ...styles.chip, ...styles.chipActive, flexShrink: 0, opacity: sel ? 1 : 0.5 }}
+          >
+            {value && value.length ? "置き換える" : "追加"}
+          </button>
+        </div>
+      ) : (
+        <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストをここに追加できます</div>
+      )}
+    </div>
   );
 }
