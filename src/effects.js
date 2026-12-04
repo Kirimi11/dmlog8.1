@@ -272,7 +272,31 @@ const TRIG = {
   creature: CIP,
   start: /(?:^|、または)自分のターンのはじめに、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
+  attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
+  block: /このクリーチャーが(?:攻撃または)?ブロックした時、/,
 };
+
+// キーワード能力（cards.json の a と、効果文の行頭）
+export function keywordsOf(card) {
+  const out = new Set((card && card.a) || []);
+  if (card && card.e)
+    cleanText(card.e)
+      .split("\n")
+      .forEach((l) => {
+        const m = l.trim().match(/^(ブロッカー|スピードアタッカー|マッハファイター|ワールド・ブレイカー|[WTQ]・ブレイカー|パワード・ブレイカー)/);
+        if (m) out.add(m[1]);
+      });
+  return out;
+}
+// 相手プレイヤーを攻撃したときにブレイクするシールドの数（ワールド・ブレイカーは 99）
+export function breakCount(card) {
+  const k = keywordsOf(card);
+  if (k.has("ワールド・ブレイカー")) return 99;
+  if (k.has("Q・ブレイカー")) return 4;
+  if (k.has("T・ブレイカー")) return 3;
+  if (k.has("W・ブレイカー")) return 2;
+  return 1;
+}
 
 const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
@@ -326,7 +350,7 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;
   }
-  return card.e ? parseFace(card.e, mode === "start" || mode === "end" ? mode : "creature") : null;
+  return card.e ? parseFace(card.e, TRIG[mode] ? mode : "creature") : null;
 }
 
 export function hasStrig(card) {

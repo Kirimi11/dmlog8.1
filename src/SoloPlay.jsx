@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -43,7 +43,8 @@ function setup(rows, first) {
   z.shield = z.deck.splice(0, 5);
   z.hand = z.deck.splice(0, 5);
   z.hand.forEach((id) => (cards[id].up = true));
-  return { cards, z, turn: 0, first, lookFrom: null, lookUp: true };
+  // opp：相手のシールドの枚数（攻撃の練習用）、win：ダイレクトアタックしたターン
+  return { cards, z, turn: 0, first, lookFrom: null, lookUp: true, opp: 5, win: 0 };
 }
 
 const clone = (s) => ({ ...s, cards: { ...s.cards }, z: Object.fromEntries(Object.entries(s.z).map(([k, v]) => [k, v.slice()])) });
@@ -179,6 +180,7 @@ export default function SoloPlay({ rows, onZoom }) {
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
     const c = { ...s.cards[id], tap: !!o.tap };
+    if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
     const under = c.under || [];
     c.under = [];
     if (o.bottom) s.z[to].push(id);
@@ -288,13 +290,44 @@ export default function SoloPlay({ rows, onZoom }) {
       const i = s.z.battle.indexOf(target);
       s.z.battle[i] = id;
       s.cards[target] = { ...t, under: [] };
-      s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])] };
+      s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])], bt: -1 }; // 進化は召喚酔いしない
     });
   const stackOntoFx = (id, target) => {
     stackOnto(id, target);
     if (opt.auto) startFx(id, "creature");
   };
   const toggleTap = (id) => change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap }));
+  // ---------- 攻撃・ブロック ----------
+  const isCreature = (c) => [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
+  const sickOf = (id) => {
+    const c = st.cards[id];
+    if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
+    const k = keywordsOf(c.c);
+    return !k.has("スピードアタッカー");
+  };
+  const attack = (id, target) => {
+    const c = st.cards[id];
+    const k = keywordsOf(c.c);
+    const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
+    const n = breakCount(c.c);
+    let label = `《${c.n}》で${target === "player" ? "相手プレイヤー" : "相手のクリーチャー"}を攻撃`;
+    if (target === "player") label += st.opp > 0 ? `（シールドを${Math.min(n, st.opp)}枚ブレイク${n >= 99 ? "・ワールド・ブレイカー" : ""}）` : "（ダイレクトアタック）";
+    if (sick) label += "（召喚酔い中）";
+    change(label, (s) => {
+      s.cards[id] = { ...s.cards[id], tap: true };
+      if (target === "player") {
+        if (s.opp > 0) s.opp = Math.max(0, s.opp - n);
+        else if (!s.win) s.win = s.turn || 1;
+      }
+    });
+    if (target === "player" && st.opp === 0) flash(`ダイレクトアタック！ ${st.turn || 1}ターン目で勝ちです`, 5000);
+    if (opt.auto) startFx(id, "attack");
+  };
+  const block = (id) => {
+    change(`《${st.cards[id].n}》でブロック`, (s) => (s.cards[id] = { ...s.cards[id], tap: true }));
+    if (opt.auto) startFx(id, "block");
+  };
+  const oppShield = (d) => change(`相手のシールドを${d > 0 ? "1枚増やす" : "1枚減らす"}`, (s) => (s.opp = Math.max(0, s.opp + d)));
   const flip = (id) => change(st.cards[id].up ? "カードを裏向きにする" : `《${st.cards[id].n}》を表向きにする`, (s) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up }));
 
   // 使う（マナを選んで払う）
@@ -533,6 +566,7 @@ export default function SoloPlay({ rows, onZoom }) {
   };
 
   // ---------- 指で動かす ----------
+  const c0 = (id) => st.cards[id].c;
   const zoneAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
     const zz = el && el.closest("[data-zone]");
@@ -571,6 +605,11 @@ export default function SoloPlay({ rows, onZoom }) {
       if (to === "hyper" && cardZone(c.c) !== "hyper") return flash("超次元には超次元のカードだけ置けます");
       if (to === "gr" && cardZone(c.c) !== "gr") return flash("超GRにはGRのカードだけ置けます");
       if (to === "use") return useAny(id);
+      if (to === "opp") {
+        if (from !== "battle" || !isCreature(c0(id))) return flash("相手を攻撃できるのは、バトルゾーンのクリーチャーです");
+        if (st.cards[id].tap) return flash("タップしているクリーチャーは攻撃できません");
+        return attack(id, "player");
+      }
       if (from === "hand" && to === "battle") return useCard(id, "battle");
       // 手札から多色カードをマナに置くときはタップして置く
       move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
@@ -967,6 +1006,26 @@ export default function SoloPlay({ rows, onZoom }) {
         </div>
       )}
 
+      {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
+      <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
+        <b style={{ fontSize: 12 }}>相手</b>
+        <span style={{ fontSize: 11.5, color: P.sub }}>シールド</span>
+        <span style={{ display: "flex", gap: 2 }}>
+          {Array.from({ length: Math.min(st.opp, 10) }, (_, i) => (
+            <span key={i} style={{ width: 11, height: 15, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />
+          ))}
+        </span>
+        <b style={{ fontSize: 12.5 }}>{st.opp}</b>
+        <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを減らす">
+          −
+        </button>
+        <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを増やす">
+          ＋
+        </button>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 11, color: st.win ? P.accent : P.sub, fontWeight: st.win ? 700 : 400 }}>{st.win ? `${st.win}ターン目に勝ち` : "ここへ動かして攻撃"}</span>
+      </div>
+
       {/* 使う：ここに動かすと召喚・詠唱 */}
       <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
         <Play size={14} color={P.accent} />
@@ -1335,6 +1394,40 @@ export default function SoloPlay({ rows, onZoom }) {
                 {!selHidden && costOf(selCard.c) != null ? `　コスト${costOf(selCard.c)}` : ""}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && (
+                  <>
+                    <button
+                      onClick={() => {
+                        attack(sel, "player");
+                        setSel(null);
+                      }}
+                      style={sbtn(true)}
+                    >
+                      ⚔ プレイヤーを攻撃{st.opp > 0 ? `（${Math.min(breakCount(selCard.c), st.opp) >= 99 ? "全" : Math.min(breakCount(selCard.c), st.opp)}枚ブレイク）` : "（とどめ）"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        attack(sel, "creature");
+                        setSel(null);
+                      }}
+                      style={sbtn(false)}
+                    >
+                      ⚔ クリーチャーを攻撃
+                    </button>
+                    {keywordsOf(selCard.c).has("ブロッカー") && (
+                      <button
+                        onClick={() => {
+                          block(sel);
+                          setSel(null);
+                        }}
+                        style={sbtn(false)}
+                      >
+                        🛡 ブロック
+                      </button>
+                    )}
+                  </>
+                )}
+                {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && sickOf(sel) && <div style={{ width: "100%", fontSize: 11, color: P.accent }}>このターンに出たので召喚酔い中です（攻撃はそのまま記録できます）{keywordsOf(selCard.c).has("マッハファイター") ? "。マッハファイターなのでクリーチャーは攻撃できます" : ""}</div>}
                 {(selFrom === "battle" || selFrom === "mana") && (
                   <button
                     onClick={() => {
