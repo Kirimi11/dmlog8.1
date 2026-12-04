@@ -2,3 +2,4 @@
 
 - デュエマのルールや用語（ハンデス・cip・pig など）は docs/rules-notes.md を参照。用語判定は src/cards.jsx の CARD_TERMS。
 - DECK MAKER（deck-maker.com のデュエマ部分）の機能のまとめは docs/deckmaker-notes.md。
+- DUEL HUB（www.duel-hub.com）の一人回しのまとめは docs/duelhub-notes.md。一人回しは src/SoloPlay.jsx。
