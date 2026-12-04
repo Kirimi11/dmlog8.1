@@ -2,10 +2,15 @@
 import sys,json,re,html,unicodedata
 src,out=sys.argv[1],sys.argv[2]
 IMG={}
+FRONT={}
 if len(sys.argv)>3:
     for l in open(sys.argv[3],encoding='utf-8'):
         r=json.loads(l)
         if r.get('id'): IMG[unicodedata.normalize('NFC',r['name'])]=r.get('img') or r['id']
+        # 両面カード：裏の面の名前 -> 表の面の名前（デッキには表の名前で入れる）
+        fs=[unicodedata.normalize('NFC',x) for x in r.get('faces') or []]
+        if len(fs)>1:
+            for x in fs[1:]: FRONT[x]=fs[0]
 CIVS=['光','水','闇','火','自然','ゼロ','無色']
 HEAD=re.compile(r'^(?P<name>.+?)(?:[\u3000]+(?P<rar>[A-Za-z0-9()（）]+))?[\u3000]+(?P<civ>[^\u3000]*?(?:文明|無色)[^\u3000]*)[\u3000 ]+[(（](?P<cost>[^)）]*)[)）]\s*$')
 def clean(x): return html.unescape(re.sub(r'<[^>]+>','',x)).strip()
@@ -70,6 +75,7 @@ for l in open(src,encoding='utf-8'):
     y=reading(r.get('h2'))
     if y and y!=page: c['y']=y
     if page in IMG: c['i']=IMG[page]
+    if page in FRONT and FRONT[page]!=page: c['fr']=FRONT[page]
     TEXT[page]=['\n'.join(p.get('_e',[])) for p in parts[:4]]
     c.pop('_e',None)
     if len(parts)>1:

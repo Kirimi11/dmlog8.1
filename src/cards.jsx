@@ -39,6 +39,11 @@ export function loadCards() {
             if (k && !byName.has(k)) byName.set(k, c);
           });
         });
+        // 両面カード（サイキックの覚醒・ドラグハートの龍解など）：裏の面には表の面の名前（fr）がある
+        list.forEach((c) => {
+          const front = c.fr && byName.get(normCard(c.fr));
+          if (front && front !== c) (front._bk = front._bk || []).push(c.n);
+        });
         const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
         const faces = list.flatMap((c) => [c, ...(c.b || [])]);
         const countBy = (vals) => {
@@ -163,6 +168,13 @@ export function normCard(s) {
 export function findCard(db, name) {
   if (!db || !name) return null;
   return db.byName.get(normCard(name)) || null;
+}
+
+// 両面カードの裏の面の名前なら、表の面の名前にする（デッキには1枚のカードとして表の名前で入れる）
+export function physicalName(db, name) {
+  const c = findCard(db, name);
+  const front = c && c.fr && findCard(db, c.fr);
+  return front ? front.n : c ? c.n : name;
 }
 
 // パワーの数値化："3000+" → 3000、"+2000"（オーラの加算）→ 2000、"∞" → Infinity
@@ -590,6 +602,8 @@ export function CardInfo({ card, styles }) {
           {textBox(b.e)}
         </div>
       ))}
+      {card.fr && <div style={{ marginTop: 3 }}>両面カード：《{card.fr}》の裏の面です（デッキには表の面の名前で入ります）</div>}
+      {card._bk && <div style={{ marginTop: 3 }}>両面カード：裏の面は《{card._bk.join("》《")}》</div>}
     </div>
   );
 }
@@ -2098,6 +2112,21 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [starters, setStarters] = useState(initial.starters || []);
   const [partner, setPartner] = useState(initial.partner || "");
   const [analysis, setAnalysis] = useState(false);
+  // 読み込んだデッキに両面カードの裏の名前があれば、表の名前にまとめる（画像読み取りの結果など）
+  useEffect(() => {
+    if (!db) return;
+    setCards((cs) => {
+      if (!cs.some((x) => physicalName(db, x.n) !== x.n)) return cs;
+      const out = [];
+      cs.forEach((x) => {
+        const n = physicalName(db, x.n);
+        const hit = out.find((y) => y.n === n);
+        if (hit) hit.q += x.q;
+        else out.push({ ...x, n });
+      });
+      return out;
+    });
+  }, [db]);
   const fmt = formatOf(format);
   const [sortMode, setSortModeState] = useState(() => readPref("dmlog_deck_sort", "cost", DECK_SORTS.map((x) => x[0])));
   const setSortMode = (v) => {
@@ -2152,7 +2181,9 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
   useCardText(true);
   const regNow = useRegulation();
-  const add = (n) => {
+  const add = (raw) => {
+    const n = physicalName(db, raw);
+    if (n !== raw) showToast(`《${raw}》は《${n}》の裏の面なので、表の面の名前で入れます`);
     const z = zoneOfName(n);
     const zdef = ZONES.find((x) => x.id === z);
     if (z !== "main" && !fmt.extra) {
@@ -2369,7 +2400,13 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={8} placeholder={"1行に1種類\n4 終末の時計 ザ・クロック\n天災 デドダム ×4"} style={{ ...styles.input, fontSize: 12.5, resize: "vertical" }} />
             <button
               onClick={() => {
-                const parsed = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
+                const parsed = [];
+                parseDeckText(pasteText).forEach((x) => {
+                  const n = physicalName(db, x.n);
+                  const hit = parsed.find((y) => y.n === n);
+                  if (hit) hit.q += x.q;
+                  else parsed.push({ ...x, n });
+                });
                 const over = parsed.filter((x) => x.q > capOf(x.n));
                 const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, capOf(x.n)) }));
                 if (over.length) window.alert(`入れられる枚数を超えたカードを減らしました（${fmt.label}のルール・ゾーンの上限による）：\n${over.map((x) => `${x.n} → ${Math.min(x.q, capOf(x.n))}枚`).join("\n")}`);

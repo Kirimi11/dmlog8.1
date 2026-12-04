@@ -33,6 +33,18 @@ def detail_name(i):
     t=req('https://dm.takaratomy.co.jp/card/detail/?id='+i)
     hs=[html.unescape(re.sub('<[^>]+>','',x)).strip() for x in re.findall(r'<h3[^>]*>(.*?)</h3>',t,re.S)]
     return [re.sub(r'\s*\([^()]*\)\s*$','',h) for h in hs if h]
+def detail_faces(i):
+    # 両面のカード（サイキックの覚醒・ドラグハートの龍解など）は、詳細ページに面ごとの名前と画像がある
+    t=req('https://dm.takaratomy.co.jp/card/detail/?id='+i)
+    b=t[t.find('<body'):]
+    return [(html.unescape(alt).strip(),fn) for fn,alt in re.findall(r'<img src="/wp-content/card/cardimage/([^"]+)\.jpg" alt="([^"]*)"',b)]
+def apply_faces(rec,name):
+    fs=detail_faces(rec['id'])
+    names=[]
+    for n,fn in fs:
+        if n not in names: names.append(n)
+        if norm(n)==norm(name): rec['img']=fn
+    if len(names)>1: rec['faces']=names
 def work(name):
     rec={'name':name}
     try:
@@ -53,7 +65,10 @@ def work(name):
                     rec['id']=i; break
     except Exception as e:
         rec['error']=str(e)
-    if rec.get('id'): rec['img']=img.get(rec['id'],rec['id'])
+    if rec.get('id'):
+        rec['img']=img.get(rec['id'],rec['id'])
+        try: apply_faces(rec,name)
+        except Exception as e: rec['face_error']=str(e)
     with lock: f.write(json.dumps(rec,ensure_ascii=False)+'\n'); f.flush()
 with ThreadPoolExecutor(workers) as ex: list(ex.map(work,todo))
 print('done',len(todo))
