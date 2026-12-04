@@ -532,7 +532,7 @@ export function altAbilities(card) {
     let m;
     if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
-    else if ((m = l.match(/^G・ゼロ\s*[:−]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
+    else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
     else if ((m = l.match(/^シンパシー\s*[:−]\s*([^(]*)(?:\((.*)\))?/))) {
       const d = m[2] || "";
       const pm = d.match(/(\d+)体につき(\d+)少なく/);
@@ -543,6 +543,9 @@ export function altAbilities(card) {
       add({ k: m[1] === "チェンジ" ? "jchange" : "jclimb", n: +m[2], word: w.replace(/・クリーチャー$/, "") });
     } else if ((m = l.match(/^<?キリフダッシュ>?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "kirifuda", n: +m[2], civs: m[1].split("/") });
     else if ((m = l.match(/^S・バック\s*[:−]\s*([^(]*)/))) add({ k: "sback", cond: m[1].trim(), f: parseCond(m[1].trim()) });
+    // G・G・G・シビルカウントなど「〜なら、このクリーチャーをコストを支払わずに召喚してもよい」（攻撃時・ターンのはじめ/終わりなどの誘発は除く）
+    else if (!/時、|ターンのはじめ|ターンの終わり|サバキ|チャンス/.test(l) && (m = l.match(/^(?:([^:−―、。]{1,16}?)\s*[:−―]\s*)?([^。]*?(?:なら|あれば|なければ))、この(クリーチャー|呪文|カード)をコストを支払わずに(?:召喚し|唱え|出し)てもよい/)))
+      add({ k: "free", name: (m[1] || "").trim(), cond: m[2], spell: m[3] === "呪文", text: l });
   }
   return out;
 }

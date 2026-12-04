@@ -332,48 +332,59 @@ export default function SoloPlay({ rows, onZoom }) {
     const k = costOf(c) || 0;
     return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone };
   };
-  const altButtons = (id) => {
+  // 手札から別の方法で使う選択肢：[{ key, title, note, free, run }]
+  const altOptions = (id) => {
     const card = st.cards[id];
     const c = card.c;
     const k = costOf(c) || 0;
     const sp = isSpell(c);
-    return altAbilities(c)
-      .filter((a) => ["joe", "bad", "gzero", "sympathy"].includes(a.k))
-      .map((a) => {
-        let label, alt, note;
-        if (a.k === "joe") {
-          alt = { label: "J・O・E", cost: Math.max(0, k - a.n), mark: "joe" };
-          label = `J・O・E（コスト${alt.cost}）`;
-          note = "ターンの終わりに山札の下へ置いて1枚引く";
-        } else if (a.k === "bad") {
-          alt = { label: "B・A・D", cost: Math.max(0, k - a.n), mark: "bad" };
-          label = `B・A・D（コスト${alt.cost}）`;
-          note = "ターンの終わりに破壊";
-        } else if (a.k === "gzero") {
-          alt = { label: "G・ゼロ", cost: 0 };
-          label = "G・ゼロ（コストなし）";
-          note = `条件：${a.cond}（手で確認）`;
-        } else {
-          const r = sympathyCost(id, a);
-          alt = { label: "シンパシー", cost: r.cost };
-          label = `シンパシー（コスト${r.cost}）`;
-          note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}`;
-        }
-        return (
-          <button
-            key={a.k}
-            onClick={() => {
-              useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", alt);
-              setSel(null);
-            }}
-            style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}
-          >
-            {label}
-            <span style={{ fontSize: 10, fontWeight: 400, color: P.sub }}>{note}</span>
-          </button>
-        );
-      });
+    const out = [];
+    for (const a of altAbilities(c)) {
+      let alt, title, note;
+      let spell = sp;
+      if (a.k === "joe") {
+        alt = { label: "J・O・E", cost: Math.max(0, k - a.n), mark: "joe" };
+        title = `J・O・E（コスト${alt.cost}）`;
+        note = "ターンの終わりに山札の下へ置いて1枚引く";
+      } else if (a.k === "bad") {
+        alt = { label: "B・A・D", cost: Math.max(0, k - a.n), mark: "bad" };
+        title = `B・A・D（コスト${alt.cost}）`;
+        note = "ターンの終わりに破壊";
+      } else if (a.k === "gzero") {
+        alt = { label: "G・ゼロ", cost: 0 };
+        title = `G・ゼロ：コストを支払わずに${sp ? "唱える" : "召喚"}`;
+        note = `条件：${a.cond}（手で確認）`;
+      } else if (a.k === "free") {
+        spell = a.spell || sp;
+        alt = { label: a.name || "踏み倒し", cost: 0 };
+        title = `${a.name ? `${a.name}：` : ""}コストを支払わずに${spell ? "唱える" : "召喚"}`;
+        note = `条件：${a.cond}${/手札/.test(a.cond) ? `（いま手札${st.z.hand.length}枚）` : "（手で確認）"}`;
+      } else if (a.k === "sympathy") {
+        const r = sympathyCost(id, a);
+        alt = { label: "シンパシー", cost: r.cost };
+        title = `シンパシー（コスト${r.cost}）`;
+        note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}`;
+      } else continue;
+      out.push({ key: a.k, title, note, free: alt.cost === 0, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
+    }
+    for (const [i, a] of altCosts(c).entries())
+      out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
+    return out;
   };
+  const altButtons = (id) =>
+    altOptions(id).map((o) => (
+      <button
+        key={o.key}
+        onClick={() => {
+          o.run();
+          setSel(null);
+        }}
+        style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}
+      >
+        {o.title}
+        <span style={{ fontSize: 10, fontWeight: 400, color: P.sub }}>{o.note}</span>
+      </button>
+    ));
   // Jチェンジ（マナ）・Jクライム（墓地）：攻撃中のクリーチャーと入れ替えられるカード
   const jSwaps = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
@@ -539,9 +550,11 @@ export default function SoloPlay({ rows, onZoom }) {
     if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
-  const useAny = (id, skipAlt) => {
+  // 手札（墓地など）から使うとき、踏み倒し・代わりのコストなどがあれば、ふつうに使うか選ぶ
+  const useAny = (id, skipAlt, battle) => {
     const c = st.cards[id].c;
-    if (!skipAlt && altCosts(c).length) return setAltPick(id);
+    if (!skipAlt && altOptions(id).length) return setAltPick({ id, battle });
+    if (battle) return useCard(id, "battle");
     const faces = [c, ...(c.b || [])];
     const sp = faces.some((f) => /呪文/.test(f.t || ""));
     const other = faces.some((f) => !/呪文/.test(f.t || ""));
@@ -851,7 +864,7 @@ export default function SoloPlay({ rows, onZoom }) {
         if (st.cards[id].tap) return flash("タップしているクリーチャーは攻撃できません");
         return attack(id, "player");
       }
-      if (from === "hand" && to === "battle") return useCard(id, "battle");
+      if (from === "hand" && to === "battle") return useAny(id, false, true);
       // 手札から多色カードをマナに置くときはタップして置く
       move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
     };
@@ -1994,19 +2007,6 @@ export default function SoloPlay({ rows, onZoom }) {
                 </button>
               )}
               {altButtons(sel)}
-              {altCosts(selCard.c).map((a, i) => (
-                <button
-                  key={"ac" + i}
-                  onClick={() => {
-                    startAlt(sel, a);
-                    setSel(null);
-                  }}
-                  style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}
-                >
-                  代わりのコストで{a.spell ? "唱える" : "出す"}
-                  <span style={{ fontSize: 10, fontWeight: 400, color: P.sub }}>{altSummary(a)}</span>
-                </button>
-              ))}
               {hasStrig(selCard.c) && (
                 <button
                   onClick={() => {
@@ -2164,34 +2164,34 @@ export default function SoloPlay({ rows, onZoom }) {
         })()}
 
       {/* 代わりのコストで使うか、ふつうに使うか */}
-      {altPick && st.cards[altPick] && (
+      {altPick && st.cards[altPick.id] && (
         <Sheet P={P} onClose={() => setAltPick(null)} z={40}>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[altPick].n}》をどう使いますか？</div>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[altPick.id].n}》をどう使いますか？</div>
           <div style={{ display: "grid", gap: 6 }}>
-            {altCosts(st.cards[altPick].c).map((a, i) => (
-              <button
-                key={i}
-                onClick={() => {
-                  const id = altPick;
-                  setAltPick(null);
-                  startAlt(id, a);
-                }}
-                style={{ ...gridBtn(true), display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
-              >
-                代わりのコストで{a.spell ? "唱える" : "出す"}（マナを使わない）
-                <span style={{ fontSize: 10.5, fontWeight: 400 }}>{altSummary(a)}</span>
-              </button>
-            ))}
             <button
               onClick={() => {
-                const id = altPick;
+                const { id, battle } = altPick;
                 setAltPick(null);
-                useAny(id, true);
+                useAny(id, true, battle);
               }}
-              style={gridBtn(false)}
+              style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
             >
-              ふつうに使う（コストを支払う）
+              ふつうに使う
+              <span style={{ fontSize: 10.5, fontWeight: 400, color: P.sub }}>コスト{costOf(st.cards[altPick.id].c) ?? "?"}を支払う</span>
             </button>
+            {altOptions(altPick.id).map((o) => (
+              <button
+                key={o.key}
+                onClick={() => {
+                  setAltPick(null);
+                  o.run();
+                }}
+                style={{ ...gridBtn(o.free), display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
+              >
+                {o.title}
+                <span style={{ fontSize: 10.5, fontWeight: 400, color: o.free ? "#fff" : P.sub, opacity: o.free ? 0.9 : 1 }}>{o.note}</span>
+              </button>
+            ))}
           </div>
         </Sheet>
       )}
