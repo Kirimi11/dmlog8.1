@@ -175,6 +175,9 @@ export default function SoloPlay({ rows, onZoom }) {
   const pendRef = useRef([]); // バトルゾーンを離れた時に誘発した効果（盤面を変えたあとで待機に入れる）
   const queueRef = useRef(null);
   const fxDoRef = useRef(null);
+  const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
+  const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
+  const [dockMin, setDockMin] = useState(false); // 処理パネルをたたむ
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -1210,6 +1213,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const row = { display: "flex", gap: 5, flexWrap: "wrap", padding: "2px 0 4px", minHeight: 44, alignItems: "flex-end" };
   const sbtn = (on, extra) => ({ padding: "7px 10px", borderRadius: 16, border: on ? "none" : `1px solid ${P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, ...extra });
   const mini = { padding: "1px 8px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.sub, fontSize: 11, fontFamily: "inherit", cursor: "pointer" };
+  const mvBtn = { padding: "7px 2px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 11.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" };
   const gridBtn = (on) => ({ padding: "10px 4px", borderRadius: 8, border: on ? "none" : `1px solid ${P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   const openList = (k) => {
     setPicked([]);
@@ -1272,8 +1276,14 @@ export default function SoloPlay({ rows, onZoom }) {
   const pileIds = pile === "under" ? (selCard ? selCard.under : []) : pile ? st.z[pile] : [];
   const pileTitle = pile && (pile === "under" ? `重なっているカード（${pileIds.length}枚）` : `${ZN[pile]}（${pileIds.length}枚）`);
 
+  // 高さが変わるたびに state に入れる（ref コールバックで ResizeObserver を付ける）
+  const watchH = (set) => (el) => {
+    if (!el || el._ro || typeof ResizeObserver === "undefined") return;
+    el._ro = new ResizeObserver(() => set(el.offsetHeight));
+    el._ro.observe(el);
+  };
   return (
-    <div style={{ padding: `6px 12px ${multi ? 170 : 96}px` }}>
+    <div style={{ padding: `6px 12px ${multi ? 170 : footH + dockH + 16}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
@@ -1292,534 +1302,6 @@ export default function SoloPlay({ rows, onZoom }) {
         </button>
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{msg}</div>}
-
-      {/* 処理中の効果 */}
-      {fx &&
-        (() => {
-          const box = { marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` };
-          const effSummary = (e) =>
-            e.steps
-              .filter((y) => y.k !== "opp" && y.k !== "note")
-              .slice(0, 2)
-              .map((y) => (y.k === "strig" ? "S・トリガーを使うか選ぶ" : stepLabel(y)))
-              .join("／") || "相手への効果のみ";
-          const badge = (e) => <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>;
-          // 待機中の効果の一覧
-          const kindTag = (e) =>
-            e.kind && KIND[e.kind] ? <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", whiteSpace: "nowrap" }}>{KIND[e.kind]}</span> : null;
-          // 待機中の効果：カードの絵・きっかけ・任意/強制・処理の中身を1件ずつカードにして並べる
-          const waitList = (choose) =>
-            fx.wait.length > 0 && (
-              <div style={choose ? {} : { marginTop: 10, paddingTop: 8, borderTop: `2px dashed ${P.line}` }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                  <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>{fx.wait.length}</span>
-                  <b style={{ fontSize: 13, flex: 1 }}>{choose ? "待機中の効果：処理する順に選んでください" : "待機中の効果（この効果のあとで処理）"}</b>
-                  <button
-                    onClick={() => saveOpt({ ...opt, fxDetail: !opt.fxDetail })}
-                    title="誘発している能力の詳細（カードの絵・処理の中身）を表示する／しない"
-                    style={{ ...sbtn(false), padding: "2px 8px", fontSize: 11, whiteSpace: "nowrap" }}
-                  >
-                    詳細：{opt.fxDetail ? "オン" : "オフ"}
-                  </button>
-                </div>
-                {fx.wait.map((e, wi) => {
-                  const card = st.cards[e.src];
-                  if (!opt.fxDetail)
-                    return (
-                      <div key={e.key} style={{ display: "flex", gap: 6, alignItems: "center", padding: "5px 7px", marginBottom: 4, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
-                        <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
-                        <b
-                          onClick={() => card && onZoom({ c: card.c, n: card.n })}
-                          style={{ fontSize: 12.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
-                        >
-                          《{e.name}》
-                        </b>
-                        {kindTag(e)}
-                        {badge(e)}
-                        {choose && (
-                          <button onClick={() => fxResolve(e.key)} style={{ ...sbtn(true), padding: "3px 8px" }}>
-                            処理
-                          </button>
-                        )}
-                        {e.opt && (
-                          <button onClick={() => fxDiscard(e.key)} style={{ ...sbtn(false), padding: "3px 8px" }}>
-                            破棄
-                          </button>
-                        )}
-                      </div>
-                    );
-                  const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? "S・トリガーで使うか選ぶ" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
-                  return (
-                    <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
-                      <div style={{ position: "relative", flexShrink: 0 }}>
-                        {card ? <CardImage card={card.c} name={card.n} width={44} onClick={() => onZoom({ c: card.c, n: card.n })} /> : null}
-                        <span style={{ position: "absolute", left: -4, top: -4, width: 18, height: 18, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
-                          <b style={{ fontSize: 12.5 }}>《{e.name}》</b>
-                          {kindTag(e)}
-                          {badge(e)}
-                        </div>
-                        <div style={{ fontSize: 11, color: P.sub, marginTop: 3, lineHeight: 1.45 }}>
-                          {lines.slice(0, 4).map((l, i) => (
-                            <div key={i}>・{l}</div>
-                          ))}
-                          {lines.length > 4 && <div>ほか{lines.length - 4}件</div>}
-                        </div>
-                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                          {choose && (
-                            <button onClick={() => fxResolve(e.key)} style={sbtn(true)}>
-                              処理する
-                            </button>
-                          )}
-                          {e.opt ? (
-                            <button onClick={() => fxDiscard(e.key)} style={sbtn(false)}>
-                              破棄
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: 10.5, color: P.sub, alignSelf: "center" }}>強制なので破棄できません</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          if (!fx.steps.length)
-            return (
-              <div style={box}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                  <Zap size={14} color={P.accent} />
-                  <b style={{ fontSize: 12.5, flex: 1 }}>複数の効果が誘発しています</b>
-                </div>
-                {waitList(true)}
-              </div>
-            );
-          const x = fx.steps[fx.i];
-          const srcName = x.k === "strig" ? x.name : fx.name || "";
-          const yesNo = (yes, no = "しない") => (
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-              {yes}
-              <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                {no}
-              </button>
-            </div>
-          );
-          let body = null;
-          if (x.k === "strig")
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>《{x.name}》はS・トリガーを持っています。コストを支払わずに使いますか？</div>
-                {yesNo(
-                  <button onClick={() => fxNext(useTrigger(x.src))} style={sbtn(true)}>
-                    S・トリガーで使う
-                  </button>,
-                  "使わない（手札に残す）"
-                )}
-              </>
-            );
-          else if (x.k === "sback") {
-            const cands = sbackCards(st, x.src);
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>S・バック：ブレイクで手札に加わった《{st.cards[x.src].n}》を捨てて、次のカードをコストを支払わずに使えます</div>
-                {cands.map((h) => (
-                  <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                    <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
-                    <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}</div>
-                    <button
-                      onClick={() => {
-                        const sp = isSpell(st.cards[h].c);
-                        change(`S・バック：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
-                        doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: "S・バック", cost: 0 });
-                        fxNext();
-                      }}
-                      style={sbtn(true)}
-                    >
-                      使う
-                    </button>
-                  </div>
-                ))}
-                {yesNo(null, "使わない")}
-              </>
-            );
-          } else if (x.k === "rest") {
-            const ids = st.z.look;
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>残り{ids.length}枚を{x.bottom ? "山札の下" : "山札の上"}へ戻す順番を、タップして選んでください</div>
-                <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? "1番が先に山札の下に入り、そのあとのカードがその下へ" : "1番が山札の一番上"}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
-                  {ids.map((id) => {
-                    const k = fx.sel.indexOf(id) + 1;
-                    return (
-                      <div key={id} onClick={() => setFx({ ...fx, sel: k ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] })} style={{ cursor: "pointer" }}>
-                        <PlayCard card={st.cards[id]} w={52} mark={k} />
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-                  <button onClick={() => fxOrder(x, fx.sel)} style={sbtn(true)}>
-                    {fx.sel.length ? `この順で${x.bottom ? "下" : "上"}に戻す` : `今の並びで${x.bottom ? "下" : "上"}に戻す`}
-                  </button>
-                  {fx.sel.length > 0 && (
-                    <button onClick={() => setFx({ ...fx, sel: [] })} style={sbtn(false)}>
-                      選び直す
-                    </button>
-                  )}
-                </div>
-              </>
-            );
-          } else if (x.k === "pick") {
-            const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
-            const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
-            const cands = fx.all ? zoneIds : ok;
-            const lim = x.n >= 99 ? cands.length : x.n;
-            const need = Math.min(lim, cands.length);
-            const canGo = x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need;
-            const showFace = (id) => x.from === "deck" || x.from === "look" || st.cards[id].up;
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>
-                  {ZN[x.from]}から{x.cond ? `「${x.cond}」を` : ""}
-                  {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                  {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
-                </div>
-                {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
-                {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
-                  {zoneIds.map((id) => {
-                    const on = fx.sel.includes(id);
-                    const can = cands.includes(id);
-                    return (
-                      <div
-                        key={id}
-                        onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
-                        style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: !can ? 0.3 : on || !fx.sel.length ? 1 : 0.7, filter: can ? "none" : "grayscale(1)" }}
-                      >
-                        {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={50} /> : <CardBack w={50} />}
-                      </div>
-                    );
-                  })}
-                  {!zoneIds.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[x.from]}にカードがありません</div>}
-                  {zoneIds.length > 0 && !cands.length && <div style={{ fontSize: 12, color: P.sub, width: "100%" }}>条件に合うカードがありません</div>}
-                </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
-                  <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
-                    決定（{fx.sel.length}枚）
-                  </button>
-                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                    {cands.length ? "選ばない" : "次へ"}
-                  </button>
-                  {ok.length < zoneIds.length && (
-                    <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
-                      <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
-                      条件に合わないカードも選べるようにする
-                    </label>
-                  )}
-                </div>
-              </>
-            );
-          } else if (x.k === "modes")
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>{x.text}</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
-                  {x.options.map((o, oi) => {
-                    const cnt = fx.sel.filter((y) => y === oi).length;
-                    const on = cnt > 0;
-                    // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
-                    const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
-                    return (
-                      <button key={oi} onClick={tap} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px", display: "flex", gap: 6, alignItems: "center" }}>
-                        <span style={{ flex: 1 }}>▶ {o.text}</span>
-                        {x.rep && cnt > 0 && <b style={{ fontSize: 13, whiteSpace: "nowrap" }}>×{cnt}</b>}
-                      </button>
-                    );
-                  })}
-                </div>
-                {x.rep && (
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, fontSize: 11.5, color: P.sub }}>
-                    <span style={{ flex: 1 }}>
-                      同じものを何回でも選べます（{fx.sel.length}/{x.n}回）。選んだ順に処理します。
-                    </span>
-                    {fx.sel.length > 0 && (
-                      <button onClick={() => setFx({ ...fx, sel: fx.sel.slice(0, -1) })} style={mini}>
-                        1つ取り消す
-                      </button>
-                    )}
-                  </div>
-                )}
-                {yesNo(
-                  <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: fx.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
-                    決定（{fx.sel.length}{x.rep ? "回" : "つ"}）
-                  </button>,
-                  "選ばない"
-                )}
-              </>
-            );
-          else if (x.k === "altuse")
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>
-                  {ZN[zoneOf(st, x.src)] || ""}の《{st.cards[x.src].n}》：{teForm(altSummary(x.a))}出せます（任意）
-                </div>
-                {yesNo(
-                  <button
-                    onClick={() => {
-                      const id = x.src;
-                      fxNext();
-                      if (zoneOf(live.current, id) === x.a.zone || zoneOf(live.current, id) === "hand" || zoneOf(live.current, id) === "grave") startAlt(id, x.a);
-                    }}
-                    style={sbtn(true)}
-                  >
-                    使う（カードを選ぶ）
-                  </button>,
-                  "使わない"
-                )}
-              </>
-            );
-          else if (x.k === "kz") {
-            // キズナ：KZ能力を持つ自分のクリーチャーから選ぶ（キズナコンプは好きな数）
-            const cands = st.z.battle.filter((id) => !(x.other && id === fx.src) && kzOf(st.cards[id].c));
-            const many = x.pick >= 99;
-            const useKz = (ids) => {
-              change(`KZ能力を使う：${ids.map((id) => `《${st.cards[id].n}》`).join("")}`, () => {});
-              fxNext(ids.flatMap((id) => kzOf(st.cards[id].c).steps.map((y) => ({ ...y, src: id }))));
-            };
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>{many ? "KZ能力を使うクリーチャーを好きな数選ぶ（選んだ順に処理）" : `${x.other ? "他の" : ""}クリーチャー1体のKZ能力を使う`}</div>
-                {!cands.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>KZ能力を持つクリーチャーがバトルゾーンにいません。</div>}
-                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
-                  {cands.map((id) => {
-                    const on = fx.sel.includes(id);
-                    return (
-                      <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1.5px solid ${on ? P.accent : P.line}` }}>
-                        <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                          <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 12, fontWeight: 700 }}>
-                            《{st.cards[id].n}》{many && on ? `　${fx.sel.indexOf(id) + 1}番目` : ""}
-                          </div>
-                          <button
-                            onClick={() => (many ? setF({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] }) : useKz([id]))}
-                            style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: on ? P.accent : P.tray, color: on ? "#fff" : P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
-                          >
-                            <b style={{ color: on ? "#fff" : P.accent }}>{many ? (on ? "選んでいます：" : "選ぶ：") : "このKZ能力を使う："}</b>
-                            KZ−{kzOf(st.cards[id].c).text}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  {many && (
-                    <button onClick={() => useKz(fx.sel)} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
-                      決定（{fx.sel.length}体）
-                    </button>
-                  )}
-                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                    {cands.length ? "使わない" : "次へ"}
-                  </button>
-                </div>
-              </>
-            );
-          } else if (x.k === "kzplus") {
-            // キズナプラス：このクリーチャーの下のカードを1枚墓地に置いたら、このクリーチャーと他のクリーチャー1体のKZ能力
-            const src = fx.src;
-            const unders = (st.cards[src] && st.cards[src].under) || [];
-            const own = st.cards[src] && kzOf(st.cards[src].c);
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>キズナプラス：下のカードを1枚墓地に置いて、《{srcName}》と他のクリーチャー1体のKZ能力を使いますか？</div>
-                {unders.length ? (
-                  <>
-                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>墓地に置くカードをタップ</div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                      {unders.map((u) => (
-                        <div
-                          key={u}
-                          onClick={() => {
-                            change(`キズナプラス：《${st.cards[u].n}》を墓地へ`, (s) => place(s, u, "grave"));
-                            fxNext([...(own ? own.steps.map((y) => ({ ...y, src })) : []), { k: "kz", pick: 1, other: true, src }]);
-                          }}
-                          style={{ cursor: "pointer" }}
-                        >
-                          <CardImage card={st.cards[u].c} name={st.cards[u].n} width={50} />
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>下にカードがないので使えません。</div>
-                )}
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                    {unders.length ? "使わない" : "次へ"}
-                  </button>
-                </div>
-              </>
-            );
-          } else if (x.k === "borrow") {
-            // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
-            const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
-            const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
-            const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && cipAbilities(st.cards[id].c).length);
-            const miss = prev && !cands.length;
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>
-                  {prev ? `${prev.map((id) => `《${st.cards[id].n}》`).join("")}の` : x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う{x.may ? "（任意）" : ""}
-                </div>
-                {!prev && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どのカードか分からないので、{x.ref === "battle" ? "バトルゾーン" : "手札・墓地・バトル・マナ"}の「出た時」の能力を持つカードから選んでください。</div>}
-                {miss && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{x.cond ? `「${x.cond}」ではないので` : "「出た時」の能力がないので"}使えません。</div>}
-                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
-                  {cands.map((id) => (
-                    <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-                      <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                        <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
-                        {cipAbilities(st.cards[id].c).map((ab, k) => (
-                          <button
-                            key={k}
-                            onClick={() => {
-                              if (x.once) onceRef.current.add(x.once);
-                              change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
-                              fxNext(ab.steps.map((y) => ({ ...y, src: id })));
-                            }}
-                            style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
-                          >
-                            <b style={{ color: P.accent }}>この能力を使う：</b>
-                            {ab.text.length > 90 ? ab.text.slice(0, 90) + "…" : ab.text}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                    {miss || !cands.length ? "次へ" : x.may ? "使わない" : "使わない（手で処理）"}
-                  </button>
-                </div>
-              </>
-            );
-          } else if (x.k === "manual")
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>{x.text}</div>
-                <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自動では処理できない文です。カードを動かして処理してから次へ進んでください。</div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <button onClick={() => fxNext()} style={sbtn(true)}>
-                    処理した（次へ）
-                  </button>
-                </div>
-              </>
-            );
-          else
-            body = (
-              <>
-                <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${srcName}》`) : stepLabel(x)}</div>
-                {yesNo(
-                  x.k === "draw" && x.upTo ? (
-                    Array.from({ length: x.n }, (_, k) => k + 1).map((k) => (
-                      <button key={k} onClick={() => fxDo(null, k)} style={sbtn(true)}>
-                        {k}枚引く
-                      </button>
-                    ))
-                  ) : (
-                    <button onClick={() => fxDo()} style={sbtn(true)}>
-                      する
-                    </button>
-                  )
-                )}
-              </>
-            );
-          return (
-            <div style={box}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                <Zap size={14} color={P.accent} />
-                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${P.accent}`, color: P.accent, whiteSpace: "nowrap" }}>処理中</span>
-                  {srcName ? `《${srcName}》の効果` : "効果"}
-                  {kindTag(fx)}
-                  {badge(fx)}
-                </b>
-                <button onClick={fxStop} style={mini}>
-                  {fx.opt ? "破棄" : "中止（手で処理）"}
-                </button>
-              </div>
-              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish").length > 1 ? "block" : "none" }}>
-                {fx.steps
-                  .filter((y) => y.k !== "strig" && y.k !== "finish")
-                  .map((y, j) => {
-                    const idx = fx.steps.indexOf(y);
-                    return (
-                      <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
-                        {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
-                        {stepLabel(y)}
-                      </div>
-                    );
-                  })}
-              </div>
-              {body}
-              {waitList(false)}
-            </div>
-          );
-        })()}
-
-      {/* 山札などから見ているカード */}
-      {st.z.look.length > 0 && !(fx && fx.steps.length && ((fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") || fx.steps[fx.i].k === "rest")) && (
-        <div data-zone="look" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
-          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-            {ZN[st.lookFrom || "deck"]}から見ているカード {st.z.look.length}枚（左が上）
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {st.z.look.map((id) => (
-              <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-                <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : lookOrd.indexOf(id) + 1} />
-                <button onClick={() => setSel(id)} style={{ ...mini, padding: "0 6px" }}>
-                  操作
-                </button>
-              </div>
-            ))}
-          </div>
-          <div style={{ fontSize: 11, color: P.sub, margin: "6px 0" }}>
-            {lookOrd.length ? `戻す順番：番号が小さいほど上になります（選ばなかったカードは、その下に今の並びで続きます）。` : "戻す順番はカードをタップして選びます（番号が小さいほど上）。ほかのゾーンへは指で動かすか「操作」から。"}
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {(st.lookFrom || "deck") === "deck" && st.z.deck.length > 0 && (
-              <button onClick={() => change("もう1枚めくる", (s) => place(s, s.z.deck[0], "look"))} style={sbtn(false)}>
-                もう1枚めくる
-              </button>
-            )}
-            <button onClick={() => lookReturn("top")} style={sbtn(true)}>
-              {lookOrd.length ? "選んだ順で上に戻す" : "この並びで上に戻す"}
-            </button>
-            <button onClick={() => lookReturn("bottom")} style={sbtn(false)}>
-              {lookOrd.length ? "選んだ順で下に戻す" : "この並びで下に戻す"}
-            </button>
-            {lookOrd.length > 0 && (
-              <button onClick={() => setLookOrd([])} style={sbtn(false)}>
-                選び直す
-              </button>
-            )}
-            {(st.lookFrom || "deck") === "deck" && (
-              <button onClick={() => lookReturn("shuffle")} style={sbtn(false)}>
-                シャッフルして下へ
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
       <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
@@ -1845,157 +1327,703 @@ export default function SoloPlay({ rows, onZoom }) {
         )}
       </div>
 
-      {/* 攻撃中：手札から侵略・革命チェンジ・アタック・チャンス */}
-      {st.atk &&
-        st.cards[st.atk.id] &&
-        (() => {
-          const at = st.cards[st.atk.id];
-          const list = uniqHand().flatMap((h) =>
-            attackAbilities(st.cards[h].c)
-              .filter((a) => a.k !== "ninja")
-              .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
-          );
-          const n = breakCount(at.c);
-          return (
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                ⚔ 攻撃中：《{at.n}》→ {st.atk.target === "player" ? "相手プレイヤー" : "相手のクリーチャー"}
-              </div>
-              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札から侵略・革命チェンジ・アタック・チャンスを使えます。条件に合わない（または読み取れない）カードは暗く表示しています。</div>
-              {list.map(({ h, a, ok }) => (
-                <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                  <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {st.cards[h].n}
-                      {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
-                    </div>
-                    <div style={{ fontSize: 10.5, color: P.sub }}>
-                      {kwName(a.k)}
-                      {a.cond ? `：${a.cond}` : ""}
-                      {ok ? "" : a.f.loose ? "（条件は手で確認）" : "（条件に合わない）"}
-                    </div>
-                  </div>
-                  <button onClick={() => useAtk(h, a.k)} style={sbtn(ok)}>
-                    {a.k === "invade" ? "侵略する" : a.k === "change" ? "革命チェンジ" : "唱える"}
-                  </button>
-                </div>
-              ))}
-              {jSwaps(st).map(({ a, x, zone }) => (
-                <div key={"j" + x} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                  <CardImage card={st.cards[x].c} name={st.cards[x].n} width={38} onClick={() => onZoom({ c: st.cards[x].c, n: st.cards[x].n })} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[x].n}</div>
-                    <div style={{ fontSize: 10.5, color: P.sub }}>
-                      {a.k === "jchange" ? "Jチェンジ" : "Jクライム"}
-                      {a.n}：{ZN[zone]}のコスト{a.n}以下の{a.word}
-                    </div>
-                  </div>
-                  <button onClick={() => jSwap(x, zone)} style={sbtn(true)}>
-                    入れ替える
-                  </button>
-                </div>
-              ))}
-              {!list.length && !jSwaps(st).length && <div style={{ fontSize: 12, color: P.sub }}>攻撃時に使えるカードはありません</div>}
-              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                <button onClick={resolveAttack} style={sbtn(true)}>
-                  {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
-                </button>
-              </div>
-            </div>
-          );
-        })()}
 
-      {/* キリフダッシュ：シールドをブレイクした攻撃の終わりに */}
-      {st.kiri && kiriCards(st).length > 0 && (
-        <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700 }}>キリフダッシュ：《{st.kiri}》がシールドをブレイクしました</div>
-          <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札のキリフダッシュを持つカードを、指定のコストで召喚できます。</div>
-          {kiriCards(st).map((h) => {
-            const a = altAbilities(st.cards[h].c).find((y) => y.k === "kirifuda");
-            return (
-              <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
-                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
-                <button
-                  onClick={() => {
-                    change("キリフダッシュを使う", (s) => (s.kiri = null));
-                    useCard(h, "battle", "creature", { label: "キリフダッシュ", cost: a.n });
-                  }}
-                  style={sbtn(true)}
-                >
-                  召喚（{a.civs.join("/")}
-                  {a.n}）
-                </button>
-              </div>
-            );
-          })}
-          <button onClick={() => change("キリフダッシュを使わない", (s) => (s.kiri = null))} style={{ ...sbtn(false), marginTop: 6 }}>
-            使わない
+      {/* 処理中の効果・見ているカード・攻撃やブロックなど：盤面が動かないように、下の操作ボタンの上に固定して出す */}
+      <div
+        ref={watchH(setDockH)}
+        style={{ position: "fixed", left: 0, right: 0, bottom: footH, zIndex: 4, maxHeight: dockMin ? "none" : "52vh", overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 4 ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 4 ? `2px solid ${P.accent}` : "none" }}
+      >
+        {dockH > 4 && (
+          <button
+            onClick={() => setDockMin(!dockMin)}
+            style={{ position: "sticky", top: 0, zIndex: 1, display: "block", width: "100%", margin: 0, padding: "3px 0", border: "none", background: P.bg, color: P.sub, fontSize: 11, fontFamily: "inherit", cursor: "pointer" }}
+          >
+            {dockMin ? `▲ 処理中の操作をひらく${fx ? `（${fx.name ? `《${fx.name}》の効果` : `待機中の効果${fx.wait.length}件`}）` : ""}` : "▼ たたんで盤面を見る"}
           </button>
-        </div>
-      )}
-
-      {/* 相手の攻撃：ニンジャ・ストライク */}
-      {st.oppAtk &&
-        (() => {
-          const manaN = st.z.mana.length;
-          const list = uniqHand().flatMap((h) =>
-            attackAbilities(st.cards[h].c)
-              .filter((a) => a.k === "ninja")
-              .map((a) => ({ h, a, ok: manaN >= a.n }))
-          );
-          const out = st.z.battle.filter((id) => st.cards[id].ninja);
-          const blocked = st.oppAtk.blocked && st.cards[st.oppAtk.blocked];
-          const blockers = st.z.battle.filter(canBlock);
-          return (
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700 }}>相手のクリーチャーが攻撃中</div>
-              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。シールドのブレイクはシールドをタップして。</div>
-              {blocked ? (
-                <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました（バトルの結果は手で処理）</div>
-              ) : blockers.length ? (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700 }}>ブロック：</span>
-                  {blockers.map((id) => (
-                    <button key={id} onClick={() => block(id)} style={sbtn(false, { borderColor: "#2f6fd6", color: "#2f6fd6" })}>
-                      🛡 《{st.cards[id].n}》
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>ブロックできるクリーチャー（アンタップしているブロッカー）はいません</div>
-              )}
-              {list.map(({ h, a, ok }) => (
-                <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                  <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {st.cards[h].n}
-                      {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
+        )}
+        <div style={{ display: dockMin ? "none" : "block", paddingBottom: 8 }}>
+          {/* 処理中の効果 */}
+          {fx &&
+            (() => {
+              const box = { marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` };
+              const effSummary = (e) =>
+                e.steps
+                  .filter((y) => y.k !== "opp" && y.k !== "note")
+                  .slice(0, 2)
+                  .map((y) => (y.k === "strig" ? "S・トリガーを使うか選ぶ" : stepLabel(y)))
+                  .join("／") || "相手への効果のみ";
+              const badge = (e) => <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>;
+              // 待機中の効果の一覧
+              const kindTag = (e) =>
+                e.kind && KIND[e.kind] ? <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", whiteSpace: "nowrap" }}>{KIND[e.kind]}</span> : null;
+              // 待機中の効果：カードの絵・きっかけ・任意/強制・処理の中身を1件ずつカードにして並べる
+              const waitList = (choose) =>
+                fx.wait.length > 0 && (
+                  <div style={choose ? {} : { marginTop: 10, paddingTop: 8, borderTop: `2px dashed ${P.line}` }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                      <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>{fx.wait.length}</span>
+                      <b style={{ fontSize: 13, flex: 1 }}>{choose ? "待機中の効果：処理する順に選んでください" : "待機中の効果（この効果のあとで処理）"}</b>
+                      <button
+                        onClick={() => saveOpt({ ...opt, fxDetail: !opt.fxDetail })}
+                        title="誘発している能力の詳細（カードの絵・処理の中身）を表示する／しない"
+                        style={{ ...sbtn(false), padding: "2px 8px", fontSize: 11, whiteSpace: "nowrap" }}
+                      >
+                        詳細：{opt.fxDetail ? "オン" : "オフ"}
+                      </button>
                     </div>
-                    <div style={{ fontSize: 10.5, color: P.sub }}>
-                      ニンジャ・ストライク {a.n}
-                      {ok ? "" : "（マナが足りない）"}
-                    </div>
+                    {fx.wait.map((e, wi) => {
+                      const card = st.cards[e.src];
+                      if (!opt.fxDetail)
+                        return (
+                          <div key={e.key} style={{ display: "flex", gap: 6, alignItems: "center", padding: "5px 7px", marginBottom: 4, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
+                            <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
+                            <b
+                              onClick={() => card && onZoom({ c: card.c, n: card.n })}
+                              style={{ fontSize: 12.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
+                            >
+                              《{e.name}》
+                            </b>
+                            {kindTag(e)}
+                            {badge(e)}
+                            {choose && (
+                              <button onClick={() => fxResolve(e.key)} style={{ ...sbtn(true), padding: "3px 8px" }}>
+                                処理
+                              </button>
+                            )}
+                            {e.opt && (
+                              <button onClick={() => fxDiscard(e.key)} style={{ ...sbtn(false), padding: "3px 8px" }}>
+                                破棄
+                              </button>
+                            )}
+                          </div>
+                        );
+                      const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? "S・トリガーで使うか選ぶ" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
+                      return (
+                        <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
+                          <div style={{ position: "relative", flexShrink: 0 }}>
+                            {card ? <CardImage card={card.c} name={card.n} width={44} onClick={() => onZoom({ c: card.c, n: card.n })} /> : null}
+                            <span style={{ position: "absolute", left: -4, top: -4, width: 18, height: 18, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+                              <b style={{ fontSize: 12.5 }}>《{e.name}》</b>
+                              {kindTag(e)}
+                              {badge(e)}
+                            </div>
+                            <div style={{ fontSize: 11, color: P.sub, marginTop: 3, lineHeight: 1.45 }}>
+                              {lines.slice(0, 4).map((l, i) => (
+                                <div key={i}>・{l}</div>
+                              ))}
+                              {lines.length > 4 && <div>ほか{lines.length - 4}件</div>}
+                            </div>
+                            <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                              {choose && (
+                                <button onClick={() => fxResolve(e.key)} style={sbtn(true)}>
+                                  処理する
+                                </button>
+                              )}
+                              {e.opt ? (
+                                <button onClick={() => fxDiscard(e.key)} style={sbtn(false)}>
+                                  破棄
+                                </button>
+                              ) : (
+                                <span style={{ fontSize: 10.5, color: P.sub, alignSelf: "center" }}>強制なので破棄できません</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <button onClick={() => ninja(h)} style={sbtn(ok)}>
-                    召喚する
+                );
+              if (!fx.steps.length)
+                return (
+                  <div style={box}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                      <Zap size={14} color={P.accent} />
+                      <b style={{ fontSize: 12.5, flex: 1 }}>複数の効果が誘発しています</b>
+                    </div>
+                    {waitList(true)}
+                  </div>
+                );
+              const x = fx.steps[fx.i];
+              const srcName = x.k === "strig" ? x.name : fx.name || "";
+              const yesNo = (yes, no = "しない") => (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  {yes}
+                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                    {no}
                   </button>
                 </div>
-              ))}
-              {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札にニンジャ・ストライクを持つカードはありません</div>}
-              <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                <button onClick={() => oppAttackEnd(false)} style={sbtn(false)}>
-                  攻撃の終わり
+              );
+              let body = null;
+              if (x.k === "strig")
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>《{x.name}》はS・トリガーを持っています。コストを支払わずに使いますか？</div>
+                    {yesNo(
+                      <button onClick={() => fxNext(useTrigger(x.src))} style={sbtn(true)}>
+                        S・トリガーで使う
+                      </button>,
+                      "使わない（手札に残す）"
+                    )}
+                  </>
+                );
+              else if (x.k === "sback") {
+                const cands = sbackCards(st, x.src);
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>S・バック：ブレイクで手札に加わった《{st.cards[x.src].n}》を捨てて、次のカードをコストを支払わずに使えます</div>
+                    {cands.map((h) => (
+                      <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                        <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}</div>
+                        <button
+                          onClick={() => {
+                            const sp = isSpell(st.cards[h].c);
+                            change(`S・バック：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
+                            doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: "S・バック", cost: 0 });
+                            fxNext();
+                          }}
+                          style={sbtn(true)}
+                        >
+                          使う
+                        </button>
+                      </div>
+                    ))}
+                    {yesNo(null, "使わない")}
+                  </>
+                );
+              } else if (x.k === "rest") {
+                const ids = st.z.look;
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>残り{ids.length}枚を{x.bottom ? "山札の下" : "山札の上"}へ戻す順番を、タップして選んでください</div>
+                    <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? "1番が先に山札の下に入り、そのあとのカードがその下へ" : "1番が山札の一番上"}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
+                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+                      {ids.map((id) => {
+                        const k = fx.sel.indexOf(id) + 1;
+                        return (
+                          <div key={id} onClick={() => setFx({ ...fx, sel: k ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] })} style={{ cursor: "pointer" }}>
+                            <PlayCard card={st.cards[id]} w={52} mark={k} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                      <button onClick={() => fxOrder(x, fx.sel)} style={sbtn(true)}>
+                        {fx.sel.length ? `この順で${x.bottom ? "下" : "上"}に戻す` : `今の並びで${x.bottom ? "下" : "上"}に戻す`}
+                      </button>
+                      {fx.sel.length > 0 && (
+                        <button onClick={() => setFx({ ...fx, sel: [] })} style={sbtn(false)}>
+                          選び直す
+                        </button>
+                      )}
+                    </div>
+                  </>
+                );
+              } else if (x.k === "pick") {
+                const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
+                const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
+                const cands = fx.all ? zoneIds : ok;
+                const lim = x.n >= 99 ? cands.length : x.n;
+                const need = Math.min(lim, cands.length);
+                const canGo = x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need;
+                const showFace = (id) => x.from === "deck" || x.from === "look" || st.cards[id].up;
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      {ZN[x.from]}から{x.cond ? `「${x.cond}」を` : ""}
+                      {x.n >= 99 ? "好きな数" : `${x.n}枚`}
+                      {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
+                    </div>
+                    {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
+                    {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
+                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
+                      {zoneIds.map((id) => {
+                        const on = fx.sel.includes(id);
+                        const can = cands.includes(id);
+                        return (
+                          <div
+                            key={id}
+                            onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
+                            style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: !can ? 0.3 : on || !fx.sel.length ? 1 : 0.7, filter: can ? "none" : "grayscale(1)" }}
+                          >
+                            {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={50} /> : <CardBack w={50} />}
+                          </div>
+                        );
+                      })}
+                      {!zoneIds.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[x.from]}にカードがありません</div>}
+                      {zoneIds.length > 0 && !cands.length && <div style={{ fontSize: 12, color: P.sub, width: "100%" }}>条件に合うカードがありません</div>}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                      <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
+                        決定（{fx.sel.length}枚）
+                      </button>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        {cands.length ? "選ばない" : "次へ"}
+                      </button>
+                      {ok.length < zoneIds.length && (
+                        <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
+                          <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
+                          条件に合わないカードも選べるようにする
+                        </label>
+                      )}
+                    </div>
+                  </>
+                );
+              } else if (x.k === "modes")
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{x.text}</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
+                      {x.options.map((o, oi) => {
+                        const cnt = fx.sel.filter((y) => y === oi).length;
+                        const on = cnt > 0;
+                        // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
+                        const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
+                        return (
+                          <button key={oi} onClick={tap} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px", display: "flex", gap: 6, alignItems: "center" }}>
+                            <span style={{ flex: 1 }}>▶ {o.text}</span>
+                            {x.rep && cnt > 0 && <b style={{ fontSize: 13, whiteSpace: "nowrap" }}>×{cnt}</b>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {x.rep && (
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, fontSize: 11.5, color: P.sub }}>
+                        <span style={{ flex: 1 }}>
+                          同じものを何回でも選べます（{fx.sel.length}/{x.n}回）。選んだ順に処理します。
+                        </span>
+                        {fx.sel.length > 0 && (
+                          <button onClick={() => setFx({ ...fx, sel: fx.sel.slice(0, -1) })} style={mini}>
+                            1つ取り消す
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {yesNo(
+                      <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: fx.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                        決定（{fx.sel.length}{x.rep ? "回" : "つ"}）
+                      </button>,
+                      "選ばない"
+                    )}
+                  </>
+                );
+              else if (x.k === "altuse")
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      {ZN[zoneOf(st, x.src)] || ""}の《{st.cards[x.src].n}》：{teForm(altSummary(x.a))}出せます（任意）
+                    </div>
+                    {yesNo(
+                      <button
+                        onClick={() => {
+                          const id = x.src;
+                          fxNext();
+                          if (zoneOf(live.current, id) === x.a.zone || zoneOf(live.current, id) === "hand" || zoneOf(live.current, id) === "grave") startAlt(id, x.a);
+                        }}
+                        style={sbtn(true)}
+                      >
+                        使う（カードを選ぶ）
+                      </button>,
+                      "使わない"
+                    )}
+                  </>
+                );
+              else if (x.k === "kz") {
+                // キズナ：KZ能力を持つ自分のクリーチャーから選ぶ（キズナコンプは好きな数）
+                const cands = st.z.battle.filter((id) => !(x.other && id === fx.src) && kzOf(st.cards[id].c));
+                const many = x.pick >= 99;
+                const useKz = (ids) => {
+                  change(`KZ能力を使う：${ids.map((id) => `《${st.cards[id].n}》`).join("")}`, () => {});
+                  fxNext(ids.flatMap((id) => kzOf(st.cards[id].c).steps.map((y) => ({ ...y, src: id }))));
+                };
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{many ? "KZ能力を使うクリーチャーを好きな数選ぶ（選んだ順に処理）" : `${x.other ? "他の" : ""}クリーチャー1体のKZ能力を使う`}</div>
+                    {!cands.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>KZ能力を持つクリーチャーがバトルゾーンにいません。</div>}
+                    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                      {cands.map((id) => {
+                        const on = fx.sel.includes(id);
+                        return (
+                          <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1.5px solid ${on ? P.accent : P.line}` }}>
+                            <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                              <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700 }}>
+                                《{st.cards[id].n}》{many && on ? `　${fx.sel.indexOf(id) + 1}番目` : ""}
+                              </div>
+                              <button
+                                onClick={() => (many ? setF({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] }) : useKz([id]))}
+                                style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: on ? P.accent : P.tray, color: on ? "#fff" : P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                              >
+                                <b style={{ color: on ? "#fff" : P.accent }}>{many ? (on ? "選んでいます：" : "選ぶ：") : "このKZ能力を使う："}</b>
+                                KZ−{kzOf(st.cards[id].c).text}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      {many && (
+                        <button onClick={() => useKz(fx.sel)} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                          決定（{fx.sel.length}体）
+                        </button>
+                      )}
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        {cands.length ? "使わない" : "次へ"}
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "kzplus") {
+                // キズナプラス：このクリーチャーの下のカードを1枚墓地に置いたら、このクリーチャーと他のクリーチャー1体のKZ能力
+                const src = fx.src;
+                const unders = (st.cards[src] && st.cards[src].under) || [];
+                const own = st.cards[src] && kzOf(st.cards[src].c);
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>キズナプラス：下のカードを1枚墓地に置いて、《{srcName}》と他のクリーチャー1体のKZ能力を使いますか？</div>
+                    {unders.length ? (
+                      <>
+                        <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>墓地に置くカードをタップ</div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                          {unders.map((u) => (
+                            <div
+                              key={u}
+                              onClick={() => {
+                                change(`キズナプラス：《${st.cards[u].n}》を墓地へ`, (s) => place(s, u, "grave"));
+                                fxNext([...(own ? own.steps.map((y) => ({ ...y, src })) : []), { k: "kz", pick: 1, other: true, src }]);
+                              }}
+                              style={{ cursor: "pointer" }}
+                            >
+                              <CardImage card={st.cards[u].c} name={st.cards[u].n} width={50} />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>下にカードがないので使えません。</div>
+                    )}
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        {unders.length ? "使わない" : "次へ"}
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "borrow") {
+                // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
+                const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
+                const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
+                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && cipAbilities(st.cards[id].c).length);
+                const miss = prev && !cands.length;
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      {prev ? `${prev.map((id) => `《${st.cards[id].n}》`).join("")}の` : x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う{x.may ? "（任意）" : ""}
+                    </div>
+                    {!prev && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どのカードか分からないので、{x.ref === "battle" ? "バトルゾーン" : "手札・墓地・バトル・マナ"}の「出た時」の能力を持つカードから選んでください。</div>}
+                    {miss && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{x.cond ? `「${x.cond}」ではないので` : "「出た時」の能力がないので"}使えません。</div>}
+                    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                      {cands.map((id) => (
+                        <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
+                          <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                            <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
+                            {cipAbilities(st.cards[id].c).map((ab, k) => (
+                              <button
+                                key={k}
+                                onClick={() => {
+                                  if (x.once) onceRef.current.add(x.once);
+                                  change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
+                                  fxNext(ab.steps.map((y) => ({ ...y, src: id })));
+                                }}
+                                style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                              >
+                                <b style={{ color: P.accent }}>この能力を使う：</b>
+                                {ab.text.length > 90 ? ab.text.slice(0, 90) + "…" : ab.text}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        {miss || !cands.length ? "次へ" : x.may ? "使わない" : "使わない（手で処理）"}
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "manual")
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{x.text}</div>
+                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自動では処理できない文です。カードを動かして処理してから次へ進んでください。</div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => fxNext()} style={sbtn(true)}>
+                        処理した（次へ）
+                      </button>
+                    </div>
+                  </>
+                );
+              else
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${srcName}》`) : stepLabel(x)}</div>
+                    {yesNo(
+                      x.k === "draw" && x.upTo ? (
+                        Array.from({ length: x.n }, (_, k) => k + 1).map((k) => (
+                          <button key={k} onClick={() => fxDo(null, k)} style={sbtn(true)}>
+                            {k}枚引く
+                          </button>
+                        ))
+                      ) : (
+                        <button onClick={() => fxDo()} style={sbtn(true)}>
+                          する
+                        </button>
+                      )
+                    )}
+                  </>
+                );
+              return (
+                <div style={box}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                    <Zap size={14} color={P.accent} />
+                    <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${P.accent}`, color: P.accent, whiteSpace: "nowrap" }}>処理中</span>
+                      {srcName ? `《${srcName}》の効果` : "効果"}
+                      {kindTag(fx)}
+                      {badge(fx)}
+                    </b>
+                    <button onClick={fxStop} style={mini}>
+                      {fx.opt ? "破棄" : "中止（手で処理）"}
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish").length > 1 ? "block" : "none" }}>
+                    {fx.steps
+                      .filter((y) => y.k !== "strig" && y.k !== "finish")
+                      .map((y, j) => {
+                        const idx = fx.steps.indexOf(y);
+                        return (
+                          <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
+                            {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
+                            {stepLabel(y)}
+                          </div>
+                        );
+                      })}
+                  </div>
+                  {body}
+                  {waitList(false)}
+                </div>
+              );
+            })()}
+
+          {/* 山札などから見ているカード */}
+          {st.z.look.length > 0 && !(fx && fx.steps.length && ((fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") || fx.steps[fx.i].k === "rest")) && (
+            <div data-zone="look" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                {ZN[st.lookFrom || "deck"]}から見ているカード {st.z.look.length}枚（左が上）
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {st.z.look.map((id) => (
+                  <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+                    <PlayCard card={st.cards[id]} w={52} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : lookOrd.indexOf(id) + 1} />
+                    <button onClick={() => setSel(id)} style={{ ...mini, padding: "0 6px" }}>
+                      操作
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "6px 0" }}>
+                {lookOrd.length ? `戻す順番：番号が小さいほど上になります（選ばなかったカードは、その下に今の並びで続きます）。` : "戻す順番はカードをタップして選びます（番号が小さいほど上）。ほかのゾーンへは指で動かすか「操作」から。"}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(st.lookFrom || "deck") === "deck" && st.z.deck.length > 0 && (
+                  <button onClick={() => change("もう1枚めくる", (s) => place(s, s.z.deck[0], "look"))} style={sbtn(false)}>
+                    もう1枚めくる
+                  </button>
+                )}
+                <button onClick={() => lookReturn("top")} style={sbtn(true)}>
+                  {lookOrd.length ? "選んだ順で上に戻す" : "この並びで上に戻す"}
                 </button>
-                <button onClick={() => oppAttackEnd(true)} style={sbtn(true)}>
-                  相手のターンの終わり{out.length ? `（シノビ${out.length}体を山札の下へ）` : ""}
+                <button onClick={() => lookReturn("bottom")} style={sbtn(false)}>
+                  {lookOrd.length ? "選んだ順で下に戻す" : "この並びで下に戻す"}
                 </button>
+                {lookOrd.length > 0 && (
+                  <button onClick={() => setLookOrd([])} style={sbtn(false)}>
+                    選び直す
+                  </button>
+                )}
+                {(st.lookFrom || "deck") === "deck" && (
+                  <button onClick={() => lookReturn("shuffle")} style={sbtn(false)}>
+                    シャッフルして下へ
+                  </button>
+                )}
               </div>
             </div>
-          );
-        })()}
+          )}
+
+          {/* 攻撃中：手札から侵略・革命チェンジ・アタック・チャンス */}
+          {st.atk &&
+            st.cards[st.atk.id] &&
+            (() => {
+              const at = st.cards[st.atk.id];
+              const list = uniqHand().flatMap((h) =>
+                attackAbilities(st.cards[h].c)
+                  .filter((a) => a.k !== "ninja")
+                  .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
+              );
+              const n = breakCount(at.c);
+              return (
+                <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    ⚔ 攻撃中：《{at.n}》→ {st.atk.target === "player" ? "相手プレイヤー" : "相手のクリーチャー"}
+                  </div>
+                  <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札から侵略・革命チェンジ・アタック・チャンスを使えます。条件に合わない（または読み取れない）カードは暗く表示しています。</div>
+                  {list.map(({ h, a, ok }) => (
+                    <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {st.cards[h].n}
+                          {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: P.sub }}>
+                          {kwName(a.k)}
+                          {a.cond ? `：${a.cond}` : ""}
+                          {ok ? "" : a.f.loose ? "（条件は手で確認）" : "（条件に合わない）"}
+                        </div>
+                      </div>
+                      <button onClick={() => useAtk(h, a.k)} style={sbtn(ok)}>
+                        {a.k === "invade" ? "侵略する" : a.k === "change" ? "革命チェンジ" : "唱える"}
+                      </button>
+                    </div>
+                  ))}
+                  {jSwaps(st).map(({ a, x, zone }) => (
+                    <div key={"j" + x} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                      <CardImage card={st.cards[x].c} name={st.cards[x].n} width={38} onClick={() => onZoom({ c: st.cards[x].c, n: st.cards[x].n })} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[x].n}</div>
+                        <div style={{ fontSize: 10.5, color: P.sub }}>
+                          {a.k === "jchange" ? "Jチェンジ" : "Jクライム"}
+                          {a.n}：{ZN[zone]}のコスト{a.n}以下の{a.word}
+                        </div>
+                      </div>
+                      <button onClick={() => jSwap(x, zone)} style={sbtn(true)}>
+                        入れ替える
+                      </button>
+                    </div>
+                  ))}
+                  {!list.length && !jSwaps(st).length && <div style={{ fontSize: 12, color: P.sub }}>攻撃時に使えるカードはありません</div>}
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <button onClick={resolveAttack} style={sbtn(true)}>
+                      {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+          {/* キリフダッシュ：シールドをブレイクした攻撃の終わりに */}
+          {st.kiri && kiriCards(st).length > 0 && (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>キリフダッシュ：《{st.kiri}》がシールドをブレイクしました</div>
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札のキリフダッシュを持つカードを、指定のコストで召喚できます。</div>
+              {kiriCards(st).map((h) => {
+                const a = altAbilities(st.cards[h].c).find((y) => y.k === "kirifuda");
+                return (
+                  <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                    <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
+                    <button
+                      onClick={() => {
+                        change("キリフダッシュを使う", (s) => (s.kiri = null));
+                        useCard(h, "battle", "creature", { label: "キリフダッシュ", cost: a.n });
+                      }}
+                      style={sbtn(true)}
+                    >
+                      召喚（{a.civs.join("/")}
+                      {a.n}）
+                    </button>
+                  </div>
+                );
+              })}
+              <button onClick={() => change("キリフダッシュを使わない", (s) => (s.kiri = null))} style={{ ...sbtn(false), marginTop: 6 }}>
+                使わない
+              </button>
+            </div>
+          )}
+
+          {/* 相手の攻撃：ニンジャ・ストライク */}
+          {st.oppAtk &&
+            (() => {
+              const manaN = st.z.mana.length;
+              const list = uniqHand().flatMap((h) =>
+                attackAbilities(st.cards[h].c)
+                  .filter((a) => a.k === "ninja")
+                  .map((a) => ({ h, a, ok: manaN >= a.n }))
+              );
+              const out = st.z.battle.filter((id) => st.cards[id].ninja);
+              const blocked = st.oppAtk.blocked && st.cards[st.oppAtk.blocked];
+              const blockers = st.z.battle.filter(canBlock);
+              return (
+                <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>相手のクリーチャーが攻撃中</div>
+                  <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。シールドのブレイクはシールドをタップして。</div>
+                  {blocked ? (
+                    <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました（バトルの結果は手で処理）</div>
+                  ) : blockers.length ? (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700 }}>ブロック：</span>
+                      {blockers.map((id) => (
+                        <button key={id} onClick={() => block(id)} style={sbtn(false, { borderColor: "#2f6fd6", color: "#2f6fd6" })}>
+                          🛡 《{st.cards[id].n}》
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>ブロックできるクリーチャー（アンタップしているブロッカー）はいません</div>
+                  )}
+                  {list.map(({ h, a, ok }) => (
+                    <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {st.cards[h].n}
+                          {handCount(st.cards[h].n) > 1 ? ` ×${handCount(st.cards[h].n)}` : ""}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: P.sub }}>
+                          ニンジャ・ストライク {a.n}
+                          {ok ? "" : "（マナが足りない）"}
+                        </div>
+                      </div>
+                      <button onClick={() => ninja(h)} style={sbtn(ok)}>
+                        召喚する
+                      </button>
+                    </div>
+                  ))}
+                  {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札にニンジャ・ストライクを持つカードはありません</div>}
+                  <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                    <button onClick={() => oppAttackEnd(false)} style={sbtn(false)}>
+                      攻撃の終わり
+                    </button>
+                    <button onClick={() => oppAttackEnd(true)} style={sbtn(true)}>
+                      相手のターンの終わり{out.length ? `（シノビ${out.length}体を山札の下へ）` : ""}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+        </div>
+      </div>
 
       {zoneWrap(
         "battle",
@@ -2131,10 +2159,9 @@ export default function SoloPlay({ rows, onZoom }) {
             ))}
           </>
         ) : (
-          <span style={{ fontSize: 11.5, color: P.sub }}>使う：カードをここへ動かすと、クリーチャーは召喚・呪文は唱える</span>
+          <span style={{ fontSize: 11.5, color: P.sub }}>使う：ここへ動かすと召喚・詠唱</span>
         )}
       </div>
-      <div style={{ fontSize: 11, color: P.sub, marginTop: 8 }}>カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札・墓地の束をタップすると、中身の一覧と山札の操作が出ます。</div>
 
       {/* 指で動かしているカード */}
       {drag && (
@@ -2198,7 +2225,7 @@ export default function SoloPlay({ rows, onZoom }) {
       )}
 
       {/* 下の操作ボタン */}
-      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, justifyContent: "center", flexWrap: "wrap", padding: "8px 6px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
+      <div ref={watchH(setFootH)} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, justifyContent: "center", flexWrap: "wrap", padding: "8px 6px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
         {st.turn > 0 && !st.ended ? (
           <button onClick={endTurn} style={sbtn(true)}>
             <Flag size={14} />
@@ -2568,7 +2595,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   move(sel, k);
                   setSel(null);
                 }}
-                style={gridBtn(false)}
+                style={mvBtn}
               >
                 {ZN[k]}
               </button>
@@ -2581,7 +2608,7 @@ export default function SoloPlay({ rows, onZoom }) {
                     move(sel, "shield", { faceUp: up });
                     setSel(null);
                   }}
-                  style={gridBtn(false)}
+                  style={mvBtn}
                 >
                   シールド（{up ? "表" : "裏"}）
                 </button>
@@ -2594,7 +2621,7 @@ export default function SoloPlay({ rows, onZoom }) {
                     move(sel, "deck", { bottom });
                     setSel(null);
                   }}
-                  style={gridBtn(false)}
+                  style={mvBtn}
                 >
                   {bottom ? "山札の下" : "山札の上"}
                 </button>
@@ -2607,12 +2634,12 @@ export default function SoloPlay({ rows, onZoom }) {
                 });
                 setSel(null);
               }}
-              style={gridBtn(false)}
+              style={mvBtn}
             >
-              山札に入れてシャッフル
+              山札へ（シャッフル）
             </button>
             {st.z.battle.some((x) => x !== sel) && !selHidden && (
-              <button onClick={() => setStackFor(sel)} style={gridBtn(false)}>
+              <button onClick={() => setStackFor(sel)} style={mvBtn}>
                 バトル（重ねる）
               </button>
             )}
@@ -2930,6 +2957,9 @@ export default function SoloPlay({ rows, onZoom }) {
             <input type="checkbox" checked={opt.overlap} onChange={(e) => saveOpt({ ...opt, overlap: e.target.checked })} />
             手札を重ねて1列で表示する
           </label>
+          <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, padding: "6px 0", borderTop: `1px solid ${P.line}` }}>
+            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札・墓地の束をタップすると、中身の一覧と山札の操作が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
+          </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />
             誘発している能力の詳細を表示する（オフにすると、待機中の効果をカード名だけの1行で並べる）
