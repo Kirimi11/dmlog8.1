@@ -4,7 +4,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
+import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows } from "./deckrules.js";
+const DeckAnalysis = React.lazy(() => import("./DeckAnalysis.jsx"));
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -327,15 +329,15 @@ export function comboPartners(name) {
   return (reg.combos || []).filter((p) => p.some((x) => normCard(x) === k)).flatMap((p) => p.filter((x) => normCard(x) !== k));
 }
 // デッキに入れられる上限：プレミアム殿堂は0枚、殿堂入りは1枚、ふつうは4枚。能力で4枚より多く入れられるカードは上限なし
-export function maxCopies(name) {
-  const r = regulationOf(name);
-  if (r === "premium") return 0;
-  if (r === "hall") return 1;
-  return manyOk.has(name) ? Infinity : 4;
-}
-function limitLabel(name) {
-  const m = maxCopies(name);
-  return m === 0 ? "プレミアム殿堂" : m === 1 ? "殿堂入り：1枚まで" : "4枚まで";
+// opt.reg === false なら殿堂の制限をかけない（殿堂ゼロ・デュエパーティー）。opt.highlander なら同名1枚まで
+export function maxCopies(name, opt = {}) {
+  if (opt.reg !== false) {
+    const r = regulationOf(name);
+    if (r === "premium") return 0;
+    if (r === "hall") return 1;
+  }
+  if (manyOk.has(name)) return Infinity;
+  return opt.highlander ? 1 : 4;
 }
 let learnedRem = { ...REMIND_FALLBACK };
 // 自動で覚えた注釈文（自分で書き直したものがあればそちら）
@@ -397,7 +399,7 @@ export function termMatchesFace(f, term) {
 }
 
 // 自分で決めたキーワード：キーワード能力として持っているか、なければ能力名・効果文に含まれるか
-function kwMatches(c, k, depth = 0) {
+export function kwMatches(c, k, depth = 0) {
   const race = /^種族[:：](.+)$/.exec(k);
   if (race) {
     const nr = normCard(race[1]);
@@ -468,6 +470,10 @@ export function searchCards(db, query, opts = {}) {
   else if (sort === "costDesc") out.sort((a, b) => costOf(b) - costOf(a) || a.n.localeCompare(b.n, "ja"));
   else if (sort === "power") out.sort((a, b) => (powerNum(b.p) || 0) - (powerNum(a.p) || 0) || costOf(a) - costOf(b));
   else if (sort === "name") out.sort((a, b) => (a.y || a.n).localeCompare(b.y || b.n, "ja"));
+  else if (sort === "usage") {
+    const u = readUsage();
+    out.sort((a, b) => (u[b.n] || 0) - (u[a.n] || 0) || costOf(a) - costOf(b));
+  }
   else if (q) {
     const rank = (c) => (c._n === q ? 0 : c._n.startsWith(q) || c._s.startsWith(q) ? 1 : 2);
     out.sort((a, b) => rank(a) - rank(b) || a.n.length - b.n.length);
@@ -919,7 +925,6 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   const rows = list
     .map((x) => ({ ...x, c: findCard(db, x.n) }))
     .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
-  const total = rows.reduce((s, x) => s + x.q, 0);
   const civs = CIV_LIST.filter((cv) => rows.some((x) => x.c && [x.c, ...(x.c.b || [])].some((f) => (f.c || []).includes(cv))));
   const imgs = {};
   await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? `/cardimg/${x.c.i}.jpg` : null))));
@@ -928,16 +933,20 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
   const ch = Math.round((cw * 88) / 63);
   // stack：同じカードは1枚にまとめて「×4」と書く。そうでなければ1枚ずつ並べる
-  const cards = stack ? rows : rows.flatMap((x) => Array.from({ length: x.q }, () => x));
-  const gridRows = Math.ceil(cards.length / COLS);
+  // メイン・超次元・超GR・特殊のゾーンごとに分けて並べる
+  const sections = ZONES.map((z) => {
+    const zr = rows.filter((x) => cardZone(x.c) === z.id);
+    const cards = stack ? zr : zr.flatMap((x) => Array.from({ length: x.q }, () => x));
+    const gridRows = Math.ceil(cards.length / COLS);
+    return { label: `${z.label}（${zr.reduce((s, x) => s + x.q, 0)}枚）`, cards, gridH: gridRows * ch + Math.max(0, gridRows - 1) * GAP };
+  }).filter((sec, i) => i === 0 || sec.cards.length);
 
   const cv = document.createElement("canvas");
   const ctx = cv.getContext("2d");
   ctx.font = `bold 40px ${FONT}`;
   const titleLines = wrapLines(ctx, title || "デッキリスト", W - PAD * 2 - 40);
-  const headH = 40 + titleLines.length * 52 + 20 + 52 + (sub ? 40 : 0) + 20 + 40;
-  const gridH = gridRows * ch + (gridRows - 1) * GAP;
-  const H = headH + gridH + 90;
+  const headH = 40 + titleLines.length * 52 + 20 + 52 + (sub ? 40 : 0);
+  const H = headH + sections.reduce((s, sec) => s + 20 + 40 + sec.gridH + 30, 0) + 60;
   cv.width = W;
   cv.height = H;
 
@@ -975,10 +984,11 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
     ctx.textAlign = "left";
     y += 40;
   }
+  for (const sec of sections) {
   y += 20;
   // 区切り線と「メインデッキ」
   ctx.font = `26px ${FONT}`;
-  const label = `メインデッキ（${total}枚）`;
+  const label = sec.label;
   const lw = ctx.measureText(label).width;
   ctx.strokeStyle = "#ccc";
   ctx.lineWidth = 2;
@@ -994,7 +1004,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   ctx.textAlign = "left";
   y += 40;
 
-  cards.forEach((card, i) => {
+  sec.cards.forEach((card, i) => {
     const cx = PAD + (i % COLS) * (cw + GAP);
     const cy = y + Math.floor(i / COLS) * (ch + GAP);
     const im = imgs[card.n];
@@ -1027,7 +1037,9 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
       ctx.fillText(t, cx + cw - tw + 5, cy + ch - 12);
     }
   });
-  y += gridH + 50;
+  y += sec.gridH + 30;
+  }
+  y += 20;
   ctx.font = `bold 26px ${FONT}`;
   ctx.fillStyle = "#555";
   ctx.textAlign = "center";
@@ -1299,8 +1311,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         initial={editing}
         isNew={!lists.some((l) => l.id === editing.id)}
         onClose={() => setEditing(null)}
-        onSave={({ name, cards }) => {
-          const entry = { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, updatedAt: new Date().toISOString() };
+        onSave={({ name, cards, format, starters, partner }) => {
+          const entry = { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, updatedAt: new Date().toISOString() };
           const exists = lists.some((l) => l.id === editing.id);
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
@@ -1353,7 +1365,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                 </span>
                 <div style={styles.profileCardActions}>
-                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [] })} style={styles.editBtn} aria-label="編集">
+                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="編集">
                     <Pencil size={13} strokeWidth={2} />
                   </button>
                   <button
@@ -1485,6 +1497,7 @@ const SORTS = [
   ["costDesc", "コスト高い順"],
   ["power", "パワー順"],
   ["name", "名前順"],
+  ["usage", "よく入れる順"],
 ];
 const COST_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i));
 const POWER_OPTIONS = [...Array.from({ length: 16 }, (_, i) => String(i * 1000)), "20000", "25000", "30000", "50000", "100000"];
@@ -2081,6 +2094,16 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const P = palette();
   const [name, setName] = useState(initial.name || "");
   const [cards, setCards] = useState(initial.cards || []);
+  const [format, setFormat] = useState(initial.format || "advance");
+  const [starters, setStarters] = useState(initial.starters || []);
+  const [partner, setPartner] = useState(initial.partner || "");
+  const [analysis, setAnalysis] = useState(false);
+  const fmt = formatOf(format);
+  const [sortMode, setSortModeState] = useState(() => readPref("dmlog_deck_sort", "cost", DECK_SORTS.map((x) => x[0])));
+  const setSortMode = (v) => {
+    setSortModeState(v);
+    writePref("dmlog_deck_sort", v);
+  };
   const [panel, setPanel] = useState(false);
   const [selected, setSelected] = useState(null);
   const [zoom, setZoom] = useState(null);
@@ -2097,7 +2120,21 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     if (active) setResultsOpen(true);
   }, [active]);
 
-  const total = cards.reduce((s, x) => s + x.q, 0);
+  const zoneOfName = (n) => cardZone(findCard(db, n));
+  const zoneTotal = (z) => cards.filter((x) => zoneOfName(x.n) === z).reduce((s, x) => s + x.q, 0);
+  const total = zoneTotal("main");
+  // フォーマットとゾーンを考えた、同名カードの上限
+  const capOf = (n) => {
+    let m = maxCopies(n, fmt);
+    const z = zoneOfName(n);
+    if (z === "gr") m = Math.min(m, 2);
+    if (z === "special") m = Math.min(m, 1);
+    if (z !== "main" && !fmt.extra) m = 0;
+    return m;
+  };
+  // デュエパーティー：パートナーの文明に入らないカード
+  const partnerCivs = partner ? civsOf(findCard(db, partner)) : null;
+  const offColor = (n) => fmt.id === "duepa" && partnerCivs && n !== partner && civsOf(findCard(db, n)).some((v) => !partnerCivs.includes(v));
   const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
   const swipe = React.useRef(null);
   const [flash, setFlash] = useState(null);
@@ -2116,12 +2153,30 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   useCardText(true);
   const regNow = useRegulation();
   const add = (n) => {
-    if (qtyOf(n) >= maxCopies(n)) {
-      bumpFlash(n, limitLabel(n));
-      showToast(maxCopies(n) === 0 ? `《${n}》はプレミアム殿堂なので入れられません` : `《${n}》は${maxCopies(n)}枚までです`);
+    const z = zoneOfName(n);
+    const zdef = ZONES.find((x) => x.id === z);
+    if (z !== "main" && !fmt.extra) {
+      bumpFlash(n, "使えません");
+      showToast(`${fmt.label}では${zdef.label.replace(/（.*/, "")}のカードは使えません`);
       return;
     }
-    const clash = comboPartners(n).find((m) => cards.some((x) => normCard(x.n) === normCard(m)));
+    const cap = capOf(n);
+    if (qtyOf(n) >= cap) {
+      bumpFlash(n, cap === 0 ? "プレミアム殿堂" : `${cap}枚まで`);
+      showToast(cap === 0 ? `《${n}》はプレミアム殿堂なので入れられません` : `《${n}》は${cap}枚までです`);
+      return;
+    }
+    if (z === "main" ? total >= fmt.main : zdef.max && zoneTotal(z) >= zdef.max) {
+      bumpFlash(n, "いっぱい");
+      showToast(z === "main" ? `メインデッキがいっぱいです（${fmt.main}枚）` : `${zdef.label}がいっぱいです（${zdef.max}枚まで）`);
+      return;
+    }
+    if (offColor(n)) {
+      bumpFlash(n, "文明が合いません");
+      showToast(`パートナー《${partner}》の文明に入らないカードです`);
+      return;
+    }
+    const clash = fmt.reg && comboPartners(n).find((m) => cards.some((x) => normCard(x.n) === normCard(m)));
     if (clash) {
       bumpFlash(n, "コンビ不可");
       window.alert(`《${n}》と《${clash}》はプレミアム殿堂コンビなので、同じデッキに入れられません。`);
@@ -2130,9 +2185,20 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
   };
   const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
-  const rows = cards
-    .map((x) => ({ ...x, c: findCard(db, x.n) }))
-    .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
+  const rows = sortDeckRows(cards.map((x) => ({ ...x, c: findCard(db, x.n) })), sortMode);
+  const groups = ZONES.map((z) => ({ ...z, rows: rows.filter((x) => cardZone(x.c) === z.id) })).filter((g) => g.rows.length);
+  // 今のデッキで気になる点（フォーマットを変えたときなど）
+  const problems = [];
+  if (db) {
+    cards.forEach((x) => {
+      const cap = capOf(x.n);
+      if (x.q > cap) problems.push(cap > 0 ? `《${x.n}》は${cap}枚までです` : zoneOfName(x.n) !== "main" && !fmt.extra ? `《${x.n}》は${fmt.label}では使えません` : `《${x.n}》はプレミアム殿堂なので入れられません`);
+      else if (offColor(x.n)) problems.push(`《${x.n}》はパートナーの文明に入りません`);
+    });
+    ZONES.forEach((z) => z.max && zoneTotal(z.id) > z.max && problems.push(`${z.label}は${z.max}枚までです`));
+    if (fmt.id === "duepa" && !partner && cards.length) problems.push("パートナー（コスト5以上のクリーチャー）を選んでください：カードをタップ →「パートナー」");
+    if (fmt.reg) (reg.combos || []).forEach((p) => p.every((m) => cards.some((x) => normCard(x.n) === normCard(m))) && problems.push(`${p.join(" ＋ ")} はプレミアム殿堂コンビです`));
+  }
   const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
   return (
@@ -2149,17 +2215,48 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           <X size={20} />
         </button>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isNew ? "デッキ名（例：5cコントロール）" : "デッキ名"} style={{ ...styles.input, flex: 1, minWidth: 0, padding: "8px 10px", fontSize: 14 }} />
-        <b style={{ fontSize: 13, color: total === 40 ? "#3a7a3a" : total > 40 ? P.accent : P.text, flexShrink: 0 }}>{total}/40</b>
-        <button onClick={() => onSave({ name, cards })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+        <b style={{ fontSize: 13, color: total === fmt.main ? "#3a7a3a" : total > fmt.main ? P.accent : P.text, flexShrink: 0 }}>
+          {total}/{fmt.main}
+        </b>
+        <button onClick={() => onSave({ name, cards, format, starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "" })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
           保存
         </button>
       </div>
       {title && <div style={{ padding: "6px 12px", fontSize: 12, color: "#fff", background: P.accent }}>{title}</div>}
 
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
-        {cards.length > 0 && <DeckSummary list={cards} db={db} />}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, margin: "0 0 4px" }} onClick={(e) => e.stopPropagation()}>
+          <select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="フォーマット" style={{ ...styles.input, width: "auto", padding: "5px 8px", fontSize: 12.5 }}>
+            {FORMATS.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+          <span style={{ fontSize: 11, color: P.sub, flex: 1, minWidth: 120 }}>{fmt.note}</span>
+        </div>
+        {cards.length > 0 && <DeckSummary list={cards.filter((x) => zoneOfName(x.n) === "main")} db={db} />}
+        {problems.length > 0 && (
+          <div style={{ fontSize: 11.5, color: P.accent, background: P.card, border: `1px solid ${P.accent}`, borderRadius: 6, padding: "6px 8px", margin: "4px 0" }}>
+            {problems.slice(0, 6).map((t) => (
+              <div key={t}>・{t}</div>
+            ))}
+            {problems.length > 6 && <div>ほか{problems.length - 6}件</div>}
+          </div>
+        )}
         {cards.length > 0 && (
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setAnalysis(true)} style={{ display: "inline-flex", alignItems: "center", gap: 3, marginRight: "auto", padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+              <BarChart3 size={13} />
+              分析
+            </button>
+            <select value={sortMode} onChange={(e) => setSortMode(e.target.value)} aria-label="並べ替え" style={{ ...styles.input, width: "auto", padding: "4px 6px", fontSize: 12 }}>
+              {DECK_SORTS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
             <span style={{ fontSize: 11.5, color: P.sub }}>並べ方</span>
             <LayoutToggle P={P} value={view} onChange={setView} />
           </div>
@@ -2169,8 +2266,15 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             下の検索欄にカード名を入れるか「条件」で絞り込むと、カードの一覧が下に出ます。タップするとデッキに1枚追加されます。
           </div>
         ) : (
+          groups.map((g) => (
+          <div key={g.id} style={{ marginBottom: 8 }}>
+          {(groups.length > 1 || g.id !== "main") && (
+            <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 0 4px" }}>
+              {g.label}　{g.rows.reduce((s, x) => s + x.q, 0)}{g.id === "main" ? `/${fmt.main}` : g.max ? `/${g.max}` : ""}枚
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: view === "spread" ? "repeat(8, 1fr)" : "repeat(auto-fill, minmax(70px, 1fr))", gap: view === "spread" ? 3 : 6 }}>
-            {(view === "spread" ? rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : rows).map((x) => (
+            {(view === "spread" ? g.rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : g.rows).map((x) => (
               <div
                 key={`${x.n}#${x.i || 0}`}
                 style={{ position: "relative", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
@@ -2212,6 +2316,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                   </span>
                 )}
                 <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === `${x.n}#${x.i || 0}` ? `3px solid ${P.accent}` : "none" }} />
+                {fmt.id === "duepa" && partner === x.n && (x.i || 0) === 0 && (
+                  <span style={{ position: "absolute", left: 2, top: 2, display: "flex", alignItems: "center", gap: 2, padding: "1px 5px", borderRadius: 8, background: "#c9a64a", color: "#fff", fontSize: 10, fontWeight: 700 }}>
+                    <Crown size={10} />
+                    パートナー
+                  </span>
+                )}
                 {view !== "spread" && <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
                 {selected === `${x.n}#${x.i || 0}` && (
                   <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, background: "rgba(0,0,0,.45)", borderRadius: 4 }}>
@@ -2226,11 +2336,18 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
                       拡大
                     </button>
+                    {fmt.id === "duepa" && partner !== x.n && canBePartner(x.c) && (
+                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
+                        パートナー
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             ))}
           </div>
+          </div>
+          ))
         )}
         <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
           <button onClick={(e) => { e.stopPropagation(); setPasteText(deckToText(cards)); setPasteOpen((v) => !v); }} style={styles.addMatchToTournamentBtn}>
@@ -2253,11 +2370,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             <button
               onClick={() => {
                 const parsed = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
-                const over = parsed.filter((x) => x.q > maxCopies(x.n));
-                const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, maxCopies(x.n)) }));
-                if (over.length) window.alert(`入れられる枚数を超えたカードを減らしました（同名は4枚まで・殿堂入りは1枚まで・プレミアム殿堂は入れられません）：\n${over.map((x) => `${x.n} → ${Math.min(x.q, maxCopies(x.n))}枚`).join("\n")}`);
+                const over = parsed.filter((x) => x.q > capOf(x.n));
+                const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, capOf(x.n)) }));
+                if (over.length) window.alert(`入れられる枚数を超えたカードを減らしました（${fmt.label}のルール・ゾーンの上限による）：\n${over.map((x) => `${x.n} → ${Math.min(x.q, capOf(x.n))}枚`).join("\n")}`);
                 bumpCardUsage(next.filter((x) => !cards.some((y) => y.n === x.n)).map((x) => x.n));
-                const pairs = (reg.combos || []).filter((p) => p.every((m) => next.some((x) => x.q > 0 && normCard(x.n) === normCard(m))));
+                const pairs = (fmt.reg ? reg.combos || [] : []).filter((p) => p.every((m) => next.some((x) => x.q > 0 && normCard(x.n) === normCard(m))));
                 if (pairs.length) window.alert(`次のカードはプレミアム殿堂コンビなので、組み合わせて入れられません：\n${pairs.map((p) => p.join(" ＋ ")).join("\n")}`);
                 setCards(next.filter((x) => x.q > 0));
                 setPasteOpen(false);
@@ -2324,6 +2441,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         />
       </div>
       {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
+      {analysis && (
+        <React.Suspense fallback={null}>
+          <DeckAnalysis rows={rows} starters={starters} setStarters={setStarters} onClose={() => setAnalysis(false)} />
+        </React.Suspense>
+      )}
     </div>
   );
 }
@@ -2490,7 +2612,7 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
           value=""
           onChange={(e) => {
             const l = sorted.find((x) => x.id === e.target.value);
-            if (l) onChange({ id: l.id, name: l.name, cards: l.cards || [] });
+            if (l) onChange({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner });
           }}
           style={{ ...styles.input, padding: "8px 8px", fontSize: 13.5, marginTop: value ? 6 : 0 }}
         >
@@ -2508,12 +2630,12 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
       {editing && value && (
         <DeckEditorScreen
           styles={styles}
-          initial={{ name: value.name, cards: value.cards || [] }}
+          initial={{ name: value.name, cards: value.cards || [], format: value.format, starters: value.starters, partner: value.partner }}
           isNew={false}
           title="この対戦用に修正中（元のリストは変わりません）"
           onClose={() => setEditing(false)}
-          onSave={({ name, cards }) => {
-            onChange({ ...value, name: (name || "").trim() || value.name, cards, edited: true });
+          onSave={({ name, cards, format, starters, partner }) => {
+            onChange({ ...value, name: (name || "").trim() || value.name, cards, format, starters, partner, edited: true });
             setEditing(false);
           }}
         />

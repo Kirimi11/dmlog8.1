@@ -1,0 +1,96 @@
+// デッキ構築のルール（ゾーン・フォーマット）と、初動チェックの確率計算
+// カードの種類から、メイン／超次元／超GR／特殊（ゲーム開始時に置くカード）のどこに入るかを決める。
+
+export const FORMATS = [
+  { id: "advance", label: "アドバンス", main: 40, extra: true, reg: true, note: "殿堂レギュレーションどおり（超次元・超GRも使える）" },
+  { id: "zero", label: "殿堂ゼロ", main: 40, extra: true, reg: false, note: "殿堂入り・プレミアム殿堂の制限なし" },
+  { id: "duepa", label: "デュエパーティー", main: 60, extra: false, reg: false, highlander: true, note: "パートナーを含めて60枚・同名1枚まで・パートナーの文明のカードだけ" },
+];
+
+export function formatOf(id) {
+  return FORMATS.find((f) => f.id === id) || FORMATS[0];
+}
+
+export const ZONES = [
+  { id: "main", label: "メインデッキ" },
+  { id: "hyper", label: "超次元ゾーン", max: 8, per: 4 },
+  { id: "gr", label: "超GRゾーン", max: 12, per: 2 },
+  { id: "special", label: "特殊（ゲーム開始時に置くカード）", per: 1 },
+];
+
+function typesOf(c) {
+  return c ? [c, ...(c.b || [])].map((f) => f.t || "") : [];
+}
+
+export function cardZone(c) {
+  const ts = typesOf(c);
+  if (ts.some((t) => /GRクリーチャー/.test(t))) return "gr";
+  if (ts.some((t) => /サイキック|ドラグハート/.test(t))) return "hyper";
+  if (ts.some((t) => /禁断クリーチャー|禁断フィールド|零龍星雲/.test(t))) return "special";
+  return "main";
+}
+
+// 文明：無色・ゼロは文明なし
+export function civsOf(c) {
+  return c ? [...new Set([c, ...(c.b || [])].flatMap((f) => f.c || []))].filter((v) => v !== "無色" && v !== "ゼロ") : [];
+}
+
+// デュエパーティーのパートナーにできるか（コスト5以上のクリーチャー）
+export function canBePartner(c) {
+  return !!c && /クリーチャー/.test(c.t || "") && parseInt(c.k, 10) >= 5;
+}
+
+// 山札 N 枚に当たりが K 枚あるとき、n 枚引いて当たりを引く平均枚数と、1枚以上引く確率（%）
+export function firstMoveOdds(N, K, n) {
+  if (!(N > 0) || !(K > 0) || !(n > 0)) return { avg: 0, p: 0 };
+  n = Math.min(n, N);
+  let miss = 1; // 1枚も引かない確率 = C(N-K, n) / C(N, n)
+  for (let i = 0; i < n; i++) miss *= Math.max(0, N - K - i) / (N - i);
+  return { avg: (K * n) / N, p: (1 - miss) * 100 };
+}
+
+export function shuffle(a) {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+}
+
+// 並べ替え
+export const DECK_SORTS = [
+  ["cost", "コスト順"],
+  ["civ", "文明順"],
+  ["count", "枚数順"],
+  ["type", "タイプ順"],
+  ["added", "入れた順"],
+];
+const CIV_ORDER = ["光", "水", "闇", "火", "自然"];
+function typeRank(c) {
+  const t = (c && c.t) || "";
+  if (/進化/.test(t)) return 1;
+  if (/クリーチャー/.test(t)) return 0;
+  if (/呪文/.test(t)) return 2;
+  if (/タマシード/.test(t)) return 3;
+  return 4;
+}
+export function sortDeckRows(rows, mode) {
+  const cost = (x) => {
+    const k = parseInt(x.c && x.c.k, 10);
+    return isNaN(k) ? 99 : k;
+  };
+  const byCost = (a, b) => cost(a) - cost(b) || a.n.localeCompare(b.n, "ja");
+  const civKey = (x) => {
+    const cs = civsOf(x.c);
+    if (!cs.length) return 9;
+    if (cs.length > 1) return 6 + cs.length / 10;
+    return CIV_ORDER.indexOf(cs[0]);
+  };
+  const r = rows.map((x, i) => ({ ...x, _i: i }));
+  if (mode === "added") return r;
+  if (mode === "civ") return r.sort((a, b) => civKey(a) - civKey(b) || byCost(a, b));
+  if (mode === "count") return r.sort((a, b) => b.q - a.q || byCost(a, b));
+  if (mode === "type") return r.sort((a, b) => typeRank(a.c) - typeRank(b.c) || byCost(a, b));
+  return r.sort(byCost);
+}

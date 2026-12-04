@@ -1,0 +1,280 @@
+// デッキ作成画面の「分析」：初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
+import React, { useMemo, useState } from "react";
+import { X, Shuffle } from "lucide-react";
+import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
+import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
+
+function Tab({ on, children, onClick, P }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{ flex: 1, padding: "8px 4px", border: "none", borderBottom: `3px solid ${on ? P.accent : "transparent"}`, background: "none", color: on ? P.text : P.sub, fontWeight: on ? 700 : 400, fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Btn({ children, onClick, P, primary }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "7px 12px", borderRadius: 16, border: primary ? "none" : `1px solid ${P.line}`, background: primary ? P.accent : P.card, color: primary ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ---------- 初手ドロー ----------
+function DrawSim({ main, gr, P, onZoom }) {
+  const pile = useMemo(() => main.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#${i}` }))), [main]);
+  const grPile = useMemo(() => gr.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#gr${i}` }))), [gr]);
+  const deal = () => ({ deck: shuffle(pile), drawn: 0, open: {}, gr: shuffle(grPile), grN: 0 });
+  const [st, setSt] = useState(deal);
+  if (pile.length < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると試せます。</div>;
+  const shields = st.deck.slice(0, 5);
+  const hand = st.deck.slice(5, 10 + st.drawn);
+  const left = st.deck.length - 10 - st.drawn;
+  const card = (x, w = 64) => (
+    <div key={x.key} style={{ flexShrink: 0 }}>
+      <CardImage card={x.c} name={x.n} width={w} onClick={() => onZoom(x)} />
+    </div>
+  );
+  return (
+    <div style={{ padding: 12 }}>
+      <div style={{ fontSize: 12, color: P.sub, marginBottom: 4 }}>シールド（タップでめくる）</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {shields.map((x, i) =>
+          st.open[i] ? (
+            card(x)
+          ) : (
+            <div
+              key={x.key}
+              onClick={() => setSt((s) => ({ ...s, open: { ...s.open, [i]: true } }))}
+              style={{ width: 64, height: 90, borderRadius: 4, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "2px solid #c9a64a", boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#c9a64a", fontWeight: 700, fontSize: 12 }}
+            >
+              {i + 1}
+            </div>
+          )
+        )}
+      </div>
+      <div style={{ fontSize: 12, color: P.sub, margin: "12px 0 4px" }}>
+        手札 {hand.length}枚（山札 残り{left}枚）
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{hand.map((x) => card(x))}</div>
+      {st.grN > 0 && (
+        <>
+          <div style={{ fontSize: 12, color: P.sub, margin: "12px 0 4px" }}>GR召喚したカード</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{st.gr.slice(0, st.grN).map((x) => card(x))}</div>
+        </>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+        <Btn P={P} primary onClick={() => setSt(deal())}>
+          <Shuffle size={14} />
+          引き直す
+        </Btn>
+        <Btn P={P} onClick={() => left > 0 && setSt((s) => ({ ...s, drawn: s.drawn + 1 }))}>1枚引く</Btn>
+        {grPile.length > 0 && <Btn P={P} onClick={() => st.grN < st.gr.length && setSt((s) => ({ ...s, grN: s.grN + 1 }))}>GR召喚</Btn>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- 初動チェック ----------
+function FirstMove({ main, starters, setStarters, P }) {
+  const N = main.reduce((s, x) => s + x.q, 0);
+  const sel = new Set(starters || []);
+  const K = main.filter((x) => sel.has(x.n)).reduce((s, x) => s + x.q, 0);
+  const toggle = (n) => {
+    const next = new Set(sel);
+    if (next.has(n)) next.delete(n);
+    else next.add(n);
+    setStarters([...next]);
+  };
+  const rows = [5, 6, 7, 8, 9, 10];
+  return (
+    <div style={{ padding: 12 }}>
+      <div style={{ fontSize: 12, color: P.sub, marginBottom: 8 }}>序盤に使いたいカード（初動）を選ぶと、手札が何枚の時点で引けている確率を出します。選んだカードはデッキと一緒に保存されます。</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
+        {main.map((x) => (
+          <div key={x.n} onClick={() => toggle(x.n)} style={{ position: "relative", cursor: "pointer", opacity: sel.has(x.n) ? 1 : 0.45 }}>
+            <CardImage card={x.c} name={x.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: sel.has(x.n) ? `3px solid ${P.accent}` : "none" }} />
+            <span style={{ position: "absolute", right: 2, bottom: 2, padding: "0 5px", borderRadius: 8, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 10.5, fontWeight: 700 }}>×{x.q}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ margin: "12px 0 6px", fontSize: 13 }}>
+        初動 <b>{K}枚</b> ／ メインデッキ {N}枚
+      </div>
+      {K === 0 || N < 5 ? (
+        <div style={{ fontSize: 12.5, color: P.sub }}>上のカードをタップして初動を選んでください。</div>
+      ) : (
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+          <thead>
+            <tr style={{ color: P.sub, textAlign: "right" }}>
+              <th style={{ textAlign: "left", padding: "4px 2px", fontWeight: 400 }}>手札の枚数</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>1枚以上引ける確率</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>引ける平均枚数</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((n) => {
+              const o = firstMoveOdds(N, K, n);
+              const turn = [n - 4 >= 1 ? `先攻${n - 4}T` : "", n - 5 >= 1 ? `後攻${n - 5}T` : ""].filter(Boolean).join("・");
+              return (
+                <tr key={n} style={{ borderTop: `1px solid ${P.line}`, textAlign: "right" }}>
+                  <td style={{ textAlign: "left", padding: "6px 2px" }}>
+                    {n}枚 <span style={{ color: P.sub, fontSize: 11 }}>（{turn}）</span>
+                  </td>
+                  <td style={{ padding: "6px 2px", fontWeight: 700 }}>
+                    <span style={{ display: "inline-block", width: 60, height: 6, borderRadius: 3, background: P.line, marginRight: 6, verticalAlign: "middle", overflow: "hidden" }}>
+                      <span style={{ display: "block", width: `${o.p}%`, height: "100%", background: P.accent }} />
+                    </span>
+                    {o.p >= 99.95 ? "99.9%以上" : `${o.p.toFixed(1)}%`}
+                  </td>
+                  <td style={{ padding: "6px 2px" }}>{o.avg.toFixed(2)}枚</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div style={{ fontSize: 10.5, color: P.sub, marginTop: 8 }}>先攻は1ターン目に引かないので、手札5枚が先攻1ターン目、6枚が後攻1ターン目・先攻2ターン目です（手札を使っていない場合）。</div>
+    </div>
+  );
+}
+
+// ---------- デッキ分析 ----------
+function Bars({ data, P, color }) {
+  const max = Math.max(1, ...data.map((d) => d.v));
+  return (
+    <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 96 }}>
+      {data.map((d) => (
+        <div key={d.k} style={{ flex: 1, textAlign: "center", fontSize: 10.5 }}>
+          <div style={{ color: P.text, fontWeight: 700 }}>{d.v || ""}</div>
+          <div style={{ height: Math.round((d.v / max) * 64), background: d.color || color, borderRadius: 2 }} />
+          <div style={{ color: P.sub }}>{d.k}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Analysis({ main, P }) {
+  const total = main.reduce((s, x) => s + x.q, 0);
+  const curve = {};
+  const civ = {};
+  let mono = 0;
+  let multi = 0;
+  let colorless = 0;
+  const kinds = { クリーチャー: 0, 呪文: 0, その他: 0 };
+  let trig = 0;
+  let twin = 0;
+  main.forEach((x) => {
+    const c = x.c;
+    if (!c) return;
+    const k = parseInt(c.k, 10); // ツインパクトは上面のコストだけを数える
+    if (!isNaN(k)) {
+      const key = k >= 10 ? "10+" : String(k);
+      curve[key] = (curve[key] || 0) + x.q;
+    }
+    const cs = civsOf(c);
+    cs.forEach((v) => (civ[v] = (civ[v] || 0) + x.q));
+    if (!cs.length) colorless += x.q;
+    else if (cs.length === 1) mono += x.q;
+    else multi += x.q;
+    const t = c.t || "";
+    kinds[/クリーチャー/.test(t) ? "クリーチャー" : /呪文/.test(t) ? "呪文" : "その他"] += x.q;
+    if ((c.b || []).length) twin += x.q;
+    if (kwMatches(c, "S・トリガー")) trig += x.q;
+  });
+  const keys = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
+  const avgCost = (() => {
+    let s = 0;
+    let n = 0;
+    main.forEach((x) => {
+      const k = parseInt(x.c && x.c.k, 10);
+      if (!isNaN(k)) {
+        s += k * x.q;
+        n += x.q;
+      }
+    });
+    return n ? (s / n).toFixed(2) : "-";
+  })();
+  const box = { background: P.card, border: `1px solid ${P.line}`, borderRadius: 8, padding: 10, marginBottom: 10 };
+  const h = { fontSize: 12.5, fontWeight: 700, marginBottom: 6 };
+  return (
+    <div style={{ padding: 12 }}>
+      <div style={box}>
+        <div style={h}>
+          コスト別の枚数 <span style={{ fontWeight: 400, color: P.sub, fontSize: 11.5 }}>平均コスト {avgCost}</span>
+        </div>
+        <Bars P={P} color={P.accent} data={keys.map((k) => ({ k, v: curve[k] || 0 }))} />
+        <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4 }}>ツインパクトは上面のコストだけで数えています。</div>
+      </div>
+      <div style={box}>
+        <div style={h}>文明別の枚数（多色は文明ごとに数える）</div>
+        <Bars P={P} data={["光", "水", "闇", "火", "自然"].map((k) => ({ k, v: civ[k] || 0, color: CIV_COLOR[k] }))} />
+        <div style={{ display: "flex", gap: 12, fontSize: 12, marginTop: 8, flexWrap: "wrap" }}>
+          <span>単色 {mono}枚</span>
+          <span>多色 {multi}枚</span>
+          {colorless > 0 && <span>無色 {colorless}枚</span>}
+          <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }}>
+            <CivDots civs={Object.keys(civ)} />
+          </span>
+        </div>
+      </div>
+      <div style={box}>
+        <div style={h}>カードの種類</div>
+        <div style={{ display: "flex", gap: 12, fontSize: 12.5, flexWrap: "wrap" }}>
+          {Object.entries(kinds).map(([k, v]) => (
+            <span key={k}>
+              {k} {v}枚
+            </span>
+          ))}
+          <span>S・トリガー {trig}枚</span>
+          {twin > 0 && <span>ツインパクト {twin}枚</span>}
+        </div>
+        <div style={{ fontSize: 11.5, color: P.sub, marginTop: 6 }}>
+          シールド5枚のうちS・トリガーが1枚以上ある確率：{total >= 5 && trig > 0 ? `${firstMoveOdds(total, trig, 5).p.toFixed(1)}%` : "-"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DeckAnalysis({ rows, starters, setStarters, onClose }) {
+  const P = palette();
+  const [tab, setTab] = useState("draw");
+  const [zoom, setZoom] = useState(null);
+  const main = rows.filter((x) => cardZone(x.c) === "main");
+  const gr = rows.filter((x) => cardZone(x.c) === "gr");
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card }}>
+        <b style={{ flex: 1, fontSize: 15 }}>デッキの分析</b>
+        <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+          <X size={20} />
+        </button>
+      </div>
+      <div style={{ display: "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>
+        <Tab P={P} on={tab === "draw"} onClick={() => setTab("draw")}>
+          初手ドロー
+        </Tab>
+        <Tab P={P} on={tab === "first"} onClick={() => setTab("first")}>
+          初動チェック
+        </Tab>
+        <Tab P={P} on={tab === "stats"} onClick={() => setTab("stats")}>
+          デッキ分析
+        </Tab>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto" }}>
+        {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
+        {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
+        {tab === "stats" && <Analysis main={main} P={P} />}
+      </div>
+      {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
+    </div>
+  );
+}
