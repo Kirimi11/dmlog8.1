@@ -181,6 +181,12 @@ export default function SoloPlay({ rows, onZoom }) {
   const move = (id, to, o = {}) => {
     const from = zoneOf(st, id);
     change(`${nameFor(st, id)}を${from ? ZN[from] : "重なりの下"}から${destName(to, o)}へ`, (s) => place(s, id, to, o));
+    if (!o.noFx) cipFor([id], from, to);
+  };
+  // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
+  const cipFor = (ids, from, to) => {
+    if (!opt.auto || to !== "battle" || from === "battle") return;
+    queue(ids.filter((id) => !isSpell(live.current.cards[id].c)).map((id) => effFor(id, "creature")));
   };
   const moveMany = (ids, to, o = {}) => {
     if (!ids.length) return;
@@ -190,6 +196,7 @@ export default function SoloPlay({ rows, onZoom }) {
       // 山札の上に置くときは、選んだ順の1枚目がいちばん上になるように逆から置く
       (to === "deck" && !o.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, to, o));
     });
+    cipFor(ids, from, to);
   };
   const draw = (n = 1) => {
     if (!st.z.deck.length) return flash("山札がありません");
@@ -272,7 +279,7 @@ export default function SoloPlay({ rows, onZoom }) {
     if (mode === "spell") to = spellTo(st.cards[id].c);
     if (opt.payMana && costOf(st.cards[id].c) != null && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [] });
     if (mode === "spell") change(`《${st.cards[id].n}》を唱える${to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => place(s, id, to));
-    else move(id, to);
+    else move(id, to, { noFx: true });
     if (opt.auto) startFx(id, mode);
   };
   const payExec = (withMana) => {
@@ -286,22 +293,46 @@ export default function SoloPlay({ rows, onZoom }) {
   };
 
   // ---------- 効果の処理 ----------
-  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, head: 1 };
+  // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
+  // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
+  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1 };
   const isAuto = (x) => AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may);
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig");
+  const fxRef = useRef(null);
+  fxRef.current = fx;
+  const setF = (v) => {
+    fxRef.current = v;
+    setFx(v);
+  };
+  const keyRef = useRef(0);
+  const mkEff = (id, name, steps) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps) });
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
-    return r && r.steps.length ? [{ k: "head", name: c.n, src: id }, ...r.steps.map((x) => ({ ...x, src: id }))] : [];
+    return r && r.steps.length ? r.steps.map((x) => ({ ...x, src: id })) : [];
+  };
+  const effFor = (id, mode) => {
+    const steps = stepsFor(id, mode);
+    return steps.length ? mkEff(id, live.current.cards[id].n, steps) : null;
+  };
+  const waitOnly = (wait) => ({ name: null, src: null, steps: [], i: 0, sel: [], all: false, wait });
+  // 効果を待機に入れる。処理中のものがなく1つだけならすぐ処理し、同時に2つ以上ならどれから処理するか選ぶ
+  const queue = (effs) => {
+    effs = effs.filter(Boolean);
+    if (!effs.length) return;
+    const cur = fxRef.current;
+    if (cur) setF({ ...cur, wait: [...cur.wait, ...effs] });
+    else if (effs.length === 1) advance({ ...effs[0], i: 0, wait: [] });
+    else setF(waitOnly(effs));
   };
   const startFx = (id, mode, force) => {
     if (!opt.auto && !force) return;
-    const steps = stepsFor(id, mode);
-    if (!steps.length) return force && flash("自動で処理できる効果が見つかりませんでした");
-    if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), ...steps, ...fx.steps.slice(fx.i + 1)] });
-    else advance({ steps, i: 0 });
+    const e = effFor(id, mode);
+    if (!e) return force && flash("自動で処理できる効果が見つかりませんでした");
+    queue([e]);
   };
   const toLabel = (x) => (x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
-  // 自動で進められる手順を実行する。返り値は、後ろに差し込む手順（GR召喚したクリーチャーの効果など）
+  // 自動で進められる手順を実行する。返り値は、新しく誘発した効果（GR召喚したクリーチャーの「出た時」など）
   const runStep = (x) => {
     const s0 = live.current;
     const n = x.n || 1;
@@ -349,17 +380,18 @@ export default function SoloPlay({ rows, onZoom }) {
           const id = live.current.z.gr[0];
           if (!id) break;
           change(`効果：GR召喚《${live.current.cards[id].n}》`, (s) => place(s, id, "battle"));
-          out.push(...stepsFor(id, "creature"));
+          out.push(effFor(id, "creature"));
         }
-        return out;
+        return out.filter(Boolean);
       }
       default:
         return [];
     }
   };
-  // 次の、選ぶ必要がある手順まで進める
+  // 次の、選ぶ必要がある手順まで進める。終わったら待機中の効果へ
   const advance = (f, skipIf) => {
     const steps = f.steps.slice();
+    const wait = f.wait.slice();
     let i = f.i;
     while (i < steps.length) {
       const x = steps[i];
@@ -369,51 +401,66 @@ export default function SoloPlay({ rows, onZoom }) {
         i++;
         continue;
       }
-      if (x.k !== "head") skipIf = false;
+      skipIf = false;
       if (!isAuto(x)) break;
-      const ins = runStep(x);
-      steps.splice(i + 1, 0, ...ins);
+      wait.push(...runStep(x));
       i++;
     }
-    if (i >= steps.length) {
-      setFx(null);
-      const names = steps.filter((x) => x.k === "head").map((x) => `《${x.name}》`);
-      if (names.length) flash(`${names.join("・")}の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
-      return;
-    }
-    setFx({ steps, i, sel: [], all: false });
+    if (i < steps.length) return setF({ ...f, steps, i, sel: [], all: false, wait });
+    if (f.name) flash(`《${f.name}》の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
+    nextWait(wait);
   };
-  const fxNext = (ins = [], skip = false) => {
-    const steps = fx.steps.slice();
-    steps.splice(fx.i + 1, 0, ...ins);
-    if (skip) steps[fx.i] = { ...steps[fx.i], skipped: true };
-    advance({ steps, i: fx.i + 1 }, skip);
+  const nextWait = (wait) => {
+    if (!wait.length) return setF(null);
+    if (wait.length === 1) return advance({ ...wait[0], i: 0, wait: [] });
+    setF(waitOnly(wait));
+  };
+  // 待機中の効果を選んで処理する／破棄する
+  const fxResolve = (key) => {
+    const cur = fxRef.current;
+    const e = cur.wait.find((w) => w.key === key);
+    advance({ ...e, i: 0, wait: cur.wait.filter((w) => w !== e) });
+  };
+  const fxDiscard = (key) => {
+    const cur = fxRef.current;
+    const e = cur.wait.find((w) => w.key === key);
+    const wait = cur.wait.filter((w) => w !== e);
+    change(`効果を破棄：《${e.name}》`, () => {});
+    if (cur.steps.length) setF({ ...cur, wait });
+    else nextWait(wait);
+  };
+  // ins: いまの効果に差し込む手順（選んだモードなど）、effs: 新しく誘発した効果
+  const fxNext = (ins = [], skip = false, effs = []) => {
+    const cur = fxRef.current;
+    const steps = cur.steps.slice();
+    steps.splice(cur.i + 1, 0, ...ins);
+    if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
+    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...effs] }, skip);
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
   const fxDo = (ids, cnt) => {
     const x = fx.steps[fx.i];
     if (x.k === "pick") {
-      const ins = [];
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
         (x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom }));
       });
-      // バトルゾーンに出したクリーチャーの「出た時」も続けて処理する
-      if (x.to === "battle") ids.forEach((id) => ins.push(...stepsFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")));
-      return fxNext(ins);
+      // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる
+      return fxNext([], false, x.to === "battle" ? ids.map((id) => effFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")).filter(Boolean) : []);
     }
     if (x.k === "self") {
       const id = x.src;
       if (zoneOf(st, id) || parentOf(st, id)) change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ`, (s) => place(s, id, x.to, { bottom: x.bottom }));
       return fxNext();
     }
-    const ins = runStep({ ...x, may: false, n: cnt || x.n });
-    fxNext(ins);
+    fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
-  const fxStop = () => setFx(null);
-  const startFxSteps = (steps) => {
-    if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), ...steps, ...fx.steps.slice(fx.i + 1)] });
-    else advance({ steps, i: 0 });
+  // 処理中の効果をやめる（残りは手で処理する）。待機中の効果は残す
+  const fxStop = () => {
+    const cur = fxRef.current;
+    if (cur.opt && cur.name) change(`効果を破棄：《${cur.name}》`, () => {});
+    nextWait(cur.wait);
   };
+  const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }]);
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const useTrigger = (id) => {
     const c = live.current.cards[id].c;
@@ -552,9 +599,54 @@ export default function SoloPlay({ rows, onZoom }) {
       {/* 処理中の効果 */}
       {fx &&
         (() => {
+          const box = { marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` };
+          const effSummary = (e) =>
+            e.steps
+              .filter((y) => y.k !== "opp" && y.k !== "note")
+              .slice(0, 2)
+              .map((y) => (y.k === "strig" ? "S・トリガーを使うか選ぶ" : stepLabel(y)))
+              .join("／") || "相手への効果のみ";
+          const badge = (e) => <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>;
+          // 待機中の効果の一覧
+          const waitList = (choose) =>
+            fx.wait.length > 0 && (
+              <div style={choose ? {} : { marginTop: 8, paddingTop: 6, borderTop: `1px dashed ${P.line}` }}>
+                <div style={{ fontSize: choose ? 13 : 11.5, fontWeight: 700, marginBottom: 4 }}>{choose ? `効果待機（${fx.wait.length}件）：処理する順に選んでください` : `待機中の効果 ${fx.wait.length}件（この効果のあとで選んで処理）`}</div>
+                {fx.wait.map((e) => (
+                  <div key={e.key} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 0", borderTop: `1px solid ${P.line}` }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, display: "flex", gap: 6, alignItems: "center" }}>
+                        《{e.name}》{badge(e)}
+                      </div>
+                      <div style={{ fontSize: 11, color: P.sub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{effSummary(e)}</div>
+                    </div>
+                    {choose && (
+                      <button onClick={() => fxResolve(e.key)} style={sbtn(true)}>
+                        処理する
+                      </button>
+                    )}
+                    {e.opt && (
+                      <button onClick={() => fxDiscard(e.key)} style={sbtn(false)}>
+                        破棄
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {choose && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>「任意」の効果（〜してもよい）は破棄できます。「強制」の効果は破棄できません。</div>}
+              </div>
+            );
+          if (!fx.steps.length)
+            return (
+              <div style={box}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                  <Zap size={14} color={P.accent} />
+                  <b style={{ fontSize: 12.5, flex: 1 }}>複数の効果が誘発しています</b>
+                </div>
+                {waitList(true)}
+              </div>
+            );
           const x = fx.steps[fx.i];
-          const head = [...fx.steps.slice(0, fx.i + 1)].reverse().find((y) => y.k === "head");
-          const srcName = x.k === "strig" ? x.name : head ? head.name : "";
+          const srcName = x.k === "strig" ? x.name : fx.name || "";
           const yesNo = (yes, no = "しない") => (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
               {yes}
@@ -629,17 +721,33 @@ export default function SoloPlay({ rows, onZoom }) {
                 <div style={{ fontSize: 13 }}>{x.text}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
                   {x.options.map((o, oi) => {
-                    const on = fx.sel.includes(oi);
+                    const cnt = fx.sel.filter((y) => y === oi).length;
+                    const on = cnt > 0;
+                    // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
+                    const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
                     return (
-                      <button key={oi} onClick={() => setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] })} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px" }}>
-                        ▶ {o.text}
+                      <button key={oi} onClick={tap} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px", display: "flex", gap: 6, alignItems: "center" }}>
+                        <span style={{ flex: 1 }}>▶ {o.text}</span>
+                        {x.rep && cnt > 0 && <b style={{ fontSize: 13, whiteSpace: "nowrap" }}>×{cnt}</b>}
                       </button>
                     );
                   })}
                 </div>
+                {x.rep && (
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, fontSize: 11.5, color: P.sub }}>
+                    <span style={{ flex: 1 }}>
+                      同じものを何回でも選べます（{fx.sel.length}/{x.n}回）。選んだ順に処理します。
+                    </span>
+                    {fx.sel.length > 0 && (
+                      <button onClick={() => setFx({ ...fx, sel: fx.sel.slice(0, -1) })} style={mini}>
+                        1つ取り消す
+                      </button>
+                    )}
+                  </div>
+                )}
                 {yesNo(
-                  <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: head && head.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
-                    決定（{fx.sel.length}つ）
+                  <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: fx.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                    決定（{fx.sel.length}{x.rep ? "回" : "つ"}）
                   </button>,
                   "選ばない"
                 )}
@@ -677,17 +785,20 @@ export default function SoloPlay({ rows, onZoom }) {
               </>
             );
           return (
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+            <div style={box}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                 <Zap size={14} color={P.accent} />
-                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0 }}>{srcName ? `《${srcName}》の効果` : "効果"}</b>
+                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center" }}>
+                  {srcName ? `《${srcName}》の効果` : "効果"}
+                  {badge(fx)}
+                </b>
                 <button onClick={fxStop} style={mini}>
-                  中止
+                  {fx.opt ? "破棄" : "中止（手で処理）"}
                 </button>
               </div>
-              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "head" && y.k !== "strig").length > 1 ? "block" : "none" }}>
+              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig").length > 1 ? "block" : "none" }}>
                 {fx.steps
-                  .filter((y) => y.k !== "head" && y.k !== "strig")
+                  .filter((y) => y.k !== "strig")
                   .map((y, j) => {
                     const idx = fx.steps.indexOf(y);
                     return (
@@ -699,12 +810,13 @@ export default function SoloPlay({ rows, onZoom }) {
                   })}
               </div>
               {body}
+              {waitList(false)}
             </div>
           );
         })()}
 
       {/* 山札などから見ているカード */}
-      {st.z.look.length > 0 && !(fx && fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") && (
+      {st.z.look.length > 0 && !(fx && fx.steps.length && fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") && (
         <div data-zone="look" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
             {ZN[st.lookFrom || "deck"]}から見ているカード {st.z.look.length}枚（左が上）
@@ -1054,11 +1166,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   <button
                     onClick={() => {
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
-                      if (opt.auto && hasStrig(selCard.c)) {
-                        const step = { k: "strig", src: sel, name: selCard.n };
-                        if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), step, ...fx.steps.slice(fx.i + 1)] });
-                        else setFx({ steps: [step], i: 0, sel: [], all: false });
-                      }
+                      if (opt.auto && hasStrig(selCard.c)) queue([trigEff(sel)]);
                       setSel(null);
                     }}
                     style={sbtn(true)}
@@ -1121,7 +1229,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   onClick={() => {
                     const ins = useTrigger(sel);
                     setSel(null);
-                    if (ins.length) startFxSteps(ins);
+                    if (ins.length) queue([mkEff(sel, selCard.n, ins)]);
                   }}
                   style={gridBtn(false)}
                 >

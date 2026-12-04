@@ -193,7 +193,7 @@ function parseSentence(s0, ctx) {
     return [{ k: "pick", from: "hand", n: +m[2], upTo: !!m[3], may: mayOf(m[5]) || !!m[3], to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(m[4]), f: parseFilter(m[1]), cond: m[1] || "" }];
   }
   // 直前に相手のクリーチャーを選んだ続き（バトルさせる・パワーを下げるなど）
-  if (ctx.lastOpp && /^(?:その|そのクリーチャー|このターン、そのクリーチャー|そのターン、そのクリーチャー|次の(?:自分|相手)の[^、]*、そのクリーチャー|ただし|その選んだ)/.test(s)) return [{ k: "opp", text: s0 }];
+  if (ctx.lastOpp && /^(?:それ|その|そのクリーチャー|このターン、そのクリーチャー|そのターン、そのクリーチャー|次の(?:自分|相手)の[^、]*、そのクリーチャー|ただし|その選んだ)/.test(s)) return [{ k: "opp", text: s0 }];
   if (/^ただし、その「S・トリガー」は使えない/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
   if (/^(?:そのうち|その中から)/.test(s) && ctx.src) {
     const d = parseDistribute(s.replace(/。$/, ""), ctx.src);
