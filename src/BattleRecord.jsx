@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5 } from "lucide-react";
+import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
+import { CardBrowser, DeckListEditor, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -2182,6 +2183,8 @@ function th(hex) {
   return ACTIVE_COLOR_MAP[(hex || "").toLowerCase()] || hex;
 }
 
+setCardTheme(th);
+
 function themeStyleTree(node, map) {
   if (typeof node === "string") {
     return node.replace(/#[0-9a-fA-F]{6}/g, (h) => map[h.toLowerCase()] || h);
@@ -2334,6 +2337,9 @@ export default function BattleRecord() {
   const [best8PromoEditDraft, setBest8PromoEditDraft] = useState("");
   const [deckProfiles, setDeckProfiles] = useState([]);
   const [deckDbOpen, setDeckDbOpen] = useState(false);
+  const [cardDbOpen, setCardDbOpen] = useState(false);
+  const [keyCards, setKeyCards] = useState([]);
+  const [profileCards, setProfileCards] = useState([]);
   const [deckDbQuery, setDeckDbQuery] = useState("");
   const [dupOpen, setDupOpen] = useState(false);
   const [editingProfileId, setEditingProfileId] = useState(null);
@@ -3489,6 +3495,7 @@ export default function BattleRecord() {
       setSimilarQuery("");
       setSimilarShowAll(false);
       setProfilePhotos(profile.photos || []);
+      setProfileCards(profile.cards || []);
     } else {
       setEditingProfileId(null);
       setProfileDeckType("");
@@ -3499,6 +3506,7 @@ export default function BattleRecord() {
       setSimilarQuery("");
       setSimilarShowAll(false);
       setProfilePhotos([]);
+      setProfileCards([]);
     }
     setProfileForm(true);
   };
@@ -3543,6 +3551,7 @@ export default function BattleRecord() {
                 category: profileCategory,
                 similarDecks: profileSimilarDecks,
                 photos: profilePhotos,
+                cards: profileCards,
               }
             : p
         )
@@ -3557,6 +3566,7 @@ export default function BattleRecord() {
           category: profileCategory,
           similarDecks: profileSimilarDecks,
           photos: profilePhotos,
+          cards: profileCards,
         },
         ...deckProfiles,
       ]);
@@ -4349,6 +4359,7 @@ export default function BattleRecord() {
               turnOrder,
               result,
               note: note.trim(),
+              keyCards,
               date: new Date(dateBase).toISOString(),
             }
           : m
@@ -4362,6 +4373,7 @@ export default function BattleRecord() {
       setOpponentDeck("");
       setMyDeck("");
       setNote("");
+      setKeyCards([]);
       setResult("win");
       setTurnOrder(null);
       setPoints("");
@@ -4384,6 +4396,7 @@ export default function BattleRecord() {
       turnOrder,
       result,
       note: note.trim(),
+      ...(keyCards.length ? { keyCards } : {}),
       date: new Date(dateBase).toISOString(),
     };
     persist([entry, ...matches]);
@@ -4394,6 +4407,7 @@ export default function BattleRecord() {
     setOpponentDeck("");
     setMyDeck("");
     setNote("");
+    setKeyCards([]);
     setResult("win");
     setTurnOrder(null);
     setPoints("");
@@ -4416,6 +4430,7 @@ export default function BattleRecord() {
     setTurnOrder(m.turnOrder || null);
     setResult(m.result || "win");
     setNote(m.note || "");
+    setKeyCards(m.keyCards || []);
     setMatchDate(toDateInputValue(m.date));
     const existingPts = tournamentPoints.find(
       (p) => p.tournament === (m.tournament || "") && p.date === toDateInputValue(m.date)
@@ -4440,6 +4455,7 @@ export default function BattleRecord() {
     setOpponentDeck("");
     setMyDeck("");
     setNote("");
+    setKeyCards([]);
     setResult("win");
     setTurnOrder(null);
     setTournament(row.name);
@@ -5767,6 +5783,7 @@ export default function BattleRecord() {
     setSelectedCalTournament(null);
     setLinksOpen(false);
     setDataManageOpen(false);
+    setCardDbOpen(false);
     setMetaInputOpen(false);
     setPointsBreakdownOpen(false);
     setShowForm(false);
@@ -5936,11 +5953,12 @@ export default function BattleRecord() {
             </div>
           </div>
           {[
-            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
+            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["cards", "カード図鑑", "全カードを名前・文明・コストで検索", Search, cardDbOpen, () => { setCardDbOpen((v) => !v); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
           ].map(([key, label, desc, Icon, active, onClick]) => (
@@ -6471,6 +6489,9 @@ export default function BattleRecord() {
           )}
         </section>
             )}
+            {key === "cards" && cardDbOpen && (
+              <CardBrowser styles={styles} deckProfiles={deckProfiles} matches={matches} />
+            )}
             {key === "deckdb" && deckDbOpen && (
         <section style={styles.calendarCard}>
           <div style={styles.deckDbHeader}>
@@ -6600,6 +6621,7 @@ export default function BattleRecord() {
                   {Array.isArray(p.similarDecks) && p.similarDecks.length > 0 && (
                     <div style={styles.profileFinish}>類似デッキ：{p.similarDecks.join("、")}</div>
                   )}
+                  <DeckListView list={p.cards} />
                   {p.photos && p.photos.length > 0 && (
                     <div style={styles.gallery}>
                       {p.photos.map((ph) => (
@@ -9254,6 +9276,8 @@ export default function BattleRecord() {
         </section>
       )}
 
+      <KeyCardStatsSection styles={styles} matches={matches} />
+
       </>
       )}
 
@@ -9326,6 +9350,9 @@ export default function BattleRecord() {
                     <span>{formatDate(m.date)}</span>
                     {m.tournament && <span style={styles.rowTournament}>・{m.tournament}</span>}
                     {m.note && <span style={styles.rowNote}>・{m.note}</span>}
+                    {Array.isArray(m.keyCards) && m.keyCards.length > 0 && (
+                      <span style={styles.rowNote}>・{m.keyCards.join("、")}</span>
+                    )}
                   </div>
                 </div>
                 <div style={styles.rowActions}>
@@ -9410,6 +9437,7 @@ export default function BattleRecord() {
             setOpponentDeck("");
             setMyDeck("");
             setNote("");
+            setKeyCards([]);
             setResult("win");
             setTurnOrder(null);
             setBatchMode(false);
@@ -9710,6 +9738,9 @@ export default function BattleRecord() {
                     ))}
                   </div>
                 )}
+
+                <label style={styles.fieldLabel}>相手が使ったカード（任意・キーカードの集計に使われます）</label>
+                <KeyCardInput styles={styles} value={keyCards} onChange={setKeyCards} />
 
                 <label style={styles.fieldLabel}>メモ（任意）</label>
                 <input
@@ -10063,6 +10094,9 @@ export default function BattleRecord() {
               placeholder="例：〇〇+△△の無限コンボ"
               style={styles.input}
             />
+
+            <label style={styles.fieldLabel}>デッキリスト（任意・カード名で検索して追加）</label>
+            <DeckListEditor styles={styles} value={profileCards} onChange={setProfileCards} />
 
             <label style={styles.fieldLabel}>サンプルリストの写真（任意）</label>
             <div style={styles.gallery}>

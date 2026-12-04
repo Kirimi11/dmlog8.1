@@ -1,0 +1,630 @@
+// カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
+// cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報だけを集めたもの。
+// 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
+import React, { useEffect, useMemo, useState } from "react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste } from "lucide-react";
+
+// 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
+let T = (hex) => hex;
+export function setCardTheme(fn) {
+  T = fn;
+}
+
+let cardsPromise = null;
+let cardsCache = null;
+
+export function loadCards() {
+  if (cardsCache) return Promise.resolve(cardsCache);
+  if (!cardsPromise) {
+    cardsPromise = fetch(`${import.meta.env.BASE_URL || "/"}cards.json`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((list) => {
+        list.forEach((c) => {
+          c._s = normCard(`${c.n} ${c.y || ""} ${(c.r || []).join(" ")}`);
+          c._n = normCard(c.n);
+        });
+        cardsCache = { list, byName: new Map(list.map((c) => [c._n, c])) };
+        return cardsCache;
+      })
+      .catch((e) => {
+        cardsPromise = null;
+        throw e;
+      });
+  }
+  return cardsPromise;
+}
+
+export function useCards(enabled = true) {
+  const [state, setState] = useState(() => ({ db: cardsCache, loading: !cardsCache && enabled, error: null }));
+  useEffect(() => {
+    if (!enabled || cardsCache) {
+      if (cardsCache && !state.db) setState({ db: cardsCache, loading: false, error: null });
+      return;
+    }
+    let alive = true;
+    setState((s) => ({ ...s, loading: true }));
+    loadCards()
+      .then((db) => alive && setState({ db, loading: false, error: null }))
+      .catch((e) => alive && setState({ db: null, loading: false, error: e.message || "読み込みに失敗しました" }));
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return state;
+}
+
+// 表記ゆれをそろえる：全角半角・カタカナ/ひらがな・空白や記号の違いを無視
+export function normCard(s) {
+  return (s || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+    .replace(/[\s《》「」『』・･=＝\-‐－ー〜~、。,.!！?？'’"”()（）\[\]【】/／:：]/g, "");
+}
+
+export function findCard(db, name) {
+  if (!db || !name) return null;
+  return db.byName.get(normCard(name)) || null;
+}
+
+export function searchCards(db, query, { civs = [], cost = "", type = "", limit = 60 } = {}) {
+  if (!db) return [];
+  const q = normCard(query);
+  const out = [];
+  for (const c of db.list) {
+    if (q && !c._s.includes(q)) continue;
+    if (civs.length) {
+      const all = [...(c.c || []), ...(c.b || []).flatMap((b) => b.c || [])];
+      if (!civs.every((v) => all.includes(v))) continue;
+    }
+    if (cost !== "") {
+      const ks = [c.k, ...(c.b || []).map((b) => b.k)].map((k) => parseInt(k, 10));
+      if (cost === "10+" ? !ks.some((k) => k >= 10) : !ks.includes(Number(cost))) continue;
+    }
+    if (type) {
+      const ts = [c.t, ...(c.b || []).map((b) => b.t)].filter(Boolean).join(" ");
+      if (type === "クリーチャー" ? !/クリーチャー/.test(ts) : type === "その他" ? /クリーチャー|呪文/.test(ts) : !ts.includes(type)) continue;
+    }
+    out.push(c);
+  }
+  if (q) {
+    const rank = (c) => (c._n === q ? 0 : c._n.startsWith(q) || c._s.startsWith(q) ? 1 : 2);
+    out.sort((a, b) => rank(a) - rank(b) || a.n.length - b.n.length);
+  }
+  return limit ? out.slice(0, limit) : out;
+}
+
+export const CIV_LIST = ["光", "水", "闇", "火", "自然", "ゼロ"];
+export const CIV_COLOR = { 光: "#d9b300", 水: "#2f7fd8", 闇: "#4a4458", 火: "#d8432e", 自然: "#3a9a4a", ゼロ: "#9a9a9a", 無色: "#9a9a9a" };
+
+export function CivDots({ civs, size = 9 }) {
+  return (
+    <span style={{ display: "inline-flex", gap: 2, alignItems: "center", flexShrink: 0 }}>
+      {(civs && civs.length ? civs : ["無色"]).map((c, i) => (
+        <span
+          key={i}
+          title={c}
+          style={{ width: size, height: size, borderRadius: "50%", background: CIV_COLOR[c] || "#9a9a9a", display: "inline-block" }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function partLine(p) {
+  return [
+    `コスト${p.k ?? "?"}`,
+    (p.c || []).join("/") || "無色",
+    p.t,
+    (p.r || []).join("/"),
+    p.p,
+  ]
+    .filter(Boolean)
+    .join("　");
+}
+
+export function CardInfo({ card, styles }) {
+  if (!card) return null;
+  return (
+    <div style={{ fontSize: 11.5, color: T("#7a6f5d"), lineHeight: 1.6 }}>
+      <div>
+        {partLine(card)}
+        {card.x ? `　${card.x}` : ""}
+      </div>
+      {(card.b || []).map((b, i) => (
+        <div key={i}>
+          ／{b.n}：{partLine(b)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// 名前を打つと候補が出る入力欄。カードDBに無い名前（新弾など）もそのまま追加できる
+export function CardPicker({ styles, onPick, placeholder = "カード名・よみで検索", buttonLabel = "追加" }) {
+  const { db, loading, error } = useCards(true);
+  const [q, setQ] = useState("");
+  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : []), [db, q]);
+  const pick = (name) => {
+    const n = (name || "").trim().replace(/^《|》$/g, "");
+    if (!n) return;
+    onPick(n);
+    setQ("");
+  };
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              pick(hits[0] ? hits[0].n : q);
+            }
+          }}
+          placeholder={loading ? "カードデータを読み込み中…" : placeholder}
+          style={{ ...styles.input, flex: 1 }}
+        />
+        <button
+          onClick={() => pick(hits[0] && normCard(hits[0].n) === normCard(q) ? hits[0].n : q)}
+          disabled={!q.trim()}
+          style={{ ...styles.chip, padding: "0 12px", flexShrink: 0 }}
+        >
+          {buttonLabel}
+        </button>
+      </div>
+      {error && <div style={styles.hintText}>カードデータを読み込めませんでした（{error}）。名前を直接入力して追加できます。</div>}
+      {hits.length > 0 && (
+        <div style={{ border: `1px solid ${T("#d9cfb8")}`, borderRadius: 6, marginTop: 4, overflow: "hidden" }}>
+          {hits.map((c) => (
+            <button
+              key={c.n}
+              onClick={() => pick(c.n)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                width: "100%",
+                padding: "7px 10px",
+                border: "none",
+                borderBottom: `1px solid ${T("#ece3cf")}`,
+                background: T("#fdfaf4"),
+                color: T("#2b2620"),
+                textAlign: "left",
+                fontSize: 13,
+                fontFamily: "inherit",
+                cursor: "pointer",
+              }}
+            >
+              <CivDots civs={c.c} />
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.n}</span>
+              <span style={{ fontSize: 11, color: T("#8a7a5c"), flexShrink: 0 }}>({c.k})</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// キーカード：対戦で相手が使ったカードなど
+export function KeyCardInput({ styles, value, onChange }) {
+  const list = value || [];
+  return (
+    <div>
+      {list.length > 0 && (
+        <div style={{ ...styles.chipRow, marginTop: 0, marginBottom: 6 }}>
+          {list.map((n) => (
+            <span key={n} style={{ ...styles.chip, ...styles.chipActive, display: "inline-flex", alignItems: "center", gap: 4, cursor: "default" }}>
+              {n}
+              <button
+                onClick={() => onChange(list.filter((x) => x !== n))}
+                aria-label={`${n}を外す`}
+                style={{ border: "none", background: "none", color: "inherit", padding: 0, cursor: "pointer", display: "flex" }}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <CardPicker styles={styles} onPick={(n) => !list.includes(n) && onChange([...list, n])} />
+    </div>
+  );
+}
+
+// 「4 カード名」「カード名 ×4」「《カード名》x4」などの行を読み取る
+export function parseDeckText(text) {
+  const out = [];
+  (text || "").split(/\r?\n/).forEach((raw) => {
+    const line = raw.normalize("NFKC").trim();
+    if (!line) return;
+    let m = line.match(/^(\d+)\s*(?:枚|x|×|\*)?\s*(.+)$/i);
+    let name, q;
+    if (m) {
+      q = +m[1];
+      name = m[2];
+    } else if ((m = line.match(/^(.+?)\s*(?:x|×|\*)\s*(\d+)\s*(?:枚)?$/i)) || (m = line.match(/^(.+?)\s+(\d+)\s*枚?$/))) {
+      name = m[1];
+      q = +m[2];
+    } else {
+      name = line;
+      q = 1;
+    }
+    name = name.replace(/^[《「]|[》」]$/g, "").trim();
+    if (!name || !(q > 0)) return;
+    const hit = out.find((x) => x.n === name);
+    if (hit) hit.q += q;
+    else out.push({ n: name, q: Math.min(q, 99) });
+  });
+  return out;
+}
+
+export function deckToText(list) {
+  return (list || []).map((x) => `${x.q} ${x.n}`).join("\n");
+}
+
+function DeckSummary({ list, db }) {
+  const total = list.reduce((s, x) => s + x.q, 0);
+  const civ = {};
+  const curve = {};
+  list.forEach((x) => {
+    const c = findCard(db, x.n);
+    if (!c) return;
+    (c.c || []).forEach((v) => (civ[v] = (civ[v] || 0) + x.q));
+    const k = parseInt(c.k, 10);
+    if (!isNaN(k)) {
+      const key = k >= 8 ? "8+" : String(k);
+      curve[key] = (curve[key] || 0) + x.q;
+    }
+  });
+  const keys = ["0", "1", "2", "3", "4", "5", "6", "7", "8+"];
+  const max = Math.max(1, ...keys.map((k) => curve[k] || 0));
+  return (
+    <div style={{ fontSize: 11.5, color: T("#7a6f5d"), margin: "6px 0" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <b style={{ color: total === 40 ? T("#3a7a3a") : T("#2b2620") }}>{total}枚</b>
+        {Object.keys(civ).map((v) => (
+          <span key={v} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <CivDots civs={[v]} />
+            {v} {civ[v]}
+          </span>
+        ))}
+      </div>
+      {Object.keys(curve).length > 0 && (
+        <div style={{ display: "flex", gap: 3, alignItems: "flex-end", height: 44, marginTop: 6 }}>
+          {keys.map((k) => (
+            <div key={k} style={{ flex: 1, textAlign: "center" }}>
+              <div style={{ height: Math.round(((curve[k] || 0) / max) * 28), background: T("#c9a27a"), borderRadius: 2 }} />
+              <div style={{ fontSize: 9.5 }}>{k}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// デッキリストの編集（図鑑のデッキに保存）
+export function DeckListEditor({ styles, value, onChange }) {
+  const list = value || [];
+  const { db } = useCards(true);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const setQ = (n, q) => onChange(q <= 0 ? list.filter((x) => x.n !== n) : list.map((x) => (x.n === n ? { ...x, q } : x)));
+  const add = (n) => {
+    const hit = list.find((x) => x.n === n);
+    onChange(hit ? list.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...list, { n, q: 1 }]);
+  };
+  const miniBtn = { width: 26, height: 26, border: `1px solid ${T("#d9cfb8")}`, borderRadius: 13, background: "transparent", color: T("#7a6f5d"), display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 };
+  return (
+    <div>
+      {list.length > 0 && (
+        <>
+          <DeckSummary list={list} db={db} />
+          <div style={{ border: `1px solid ${T("#e6dcc6")}`, borderRadius: 6, marginBottom: 6 }}>
+            {list.map((x) => {
+              const c = findCard(db, x.n);
+              return (
+                <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 8px", borderBottom: `1px solid ${T("#f0e8d6")}`, fontSize: 12.5 }}>
+                  <CivDots civs={c ? c.c : null} />
+                  <span style={{ flex: 1, minWidth: 0, color: c ? T("#2b2620") : T("#a0522d") }} title={c ? "" : "カードデータに見つからない名前です"}>
+                    {x.n}
+                    {c ? <span style={{ color: T("#a89c80"), fontSize: 10.5 }}> ({c.k})</span> : " ?"}
+                  </span>
+                  <button onClick={() => setQ(x.n, x.q - 1)} style={miniBtn} aria-label="1枚減らす">
+                    <Minus size={12} />
+                  </button>
+                  <b style={{ width: 18, textAlign: "center" }}>{x.q}</b>
+                  <button onClick={() => setQ(x.n, x.q + 1)} style={miniBtn} aria-label="1枚増やす">
+                    <Plus size={12} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <CardPicker styles={styles} onPick={add} />
+      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+        <button
+          onClick={() => {
+            setPasteText(deckToText(list));
+            setPasteOpen((v) => !v);
+          }}
+          style={styles.addMatchToTournamentBtn}
+        >
+          <ClipboardPaste size={13} />
+          テキストでまとめて入力
+        </button>
+        {list.length > 0 && (
+          <button onClick={() => onChange([])} style={styles.addMatchToTournamentBtn}>
+            <X size={13} />
+            空にする
+          </button>
+        )}
+      </div>
+      {pasteOpen && (
+        <div style={{ marginTop: 6 }}>
+          <textarea
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            rows={8}
+            placeholder={"1行に1種類\n4 終末の時計 ザ・クロック\n天災 デドダム ×4"}
+            style={{ ...styles.input, fontSize: 12.5, resize: "vertical" }}
+          />
+          <button
+            onClick={() => {
+              onChange(parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n })));
+              setPasteOpen(false);
+            }}
+            style={styles.addMatchToTournamentBtn}
+          >
+            この内容にする
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 図鑑のカード内での表示（折りたたみ）
+export function DeckListView({ list }) {
+  const [open, setOpen] = useState(false);
+  const { db } = useCards(open);
+  const [copied, setCopied] = useState(false);
+  if (!list || list.length === 0) return null;
+  const total = list.reduce((s, x) => s + x.q, 0);
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        style={{ border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}
+      >
+        {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+        デッキリスト（{total}枚）
+      </button>
+      {open && (
+        <div>
+          <DeckSummary list={list} db={db} />
+          {list.map((x) => {
+            const c = findCard(db, x.n);
+            return (
+              <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "2px 0" }}>
+                <b style={{ width: 16, textAlign: "right" }}>{x.q}</b>
+                <CivDots civs={c ? c.c : null} />
+                <span>{x.n}</span>
+              </div>
+            );
+          })}
+          <button
+            onClick={() => {
+              try {
+                navigator.clipboard.writeText(deckToText(list));
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              } catch {
+                // ignore
+              }
+            }}
+            style={{ marginTop: 4, border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}
+          >
+            <Copy size={12} />
+            {copied ? "コピーしました" : "テキストでコピー"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// キーカードの集計：そのカードを見た対戦の数と勝敗
+export function keyCardStats(matches) {
+  const map = {};
+  (matches || []).forEach((m) => {
+    (m.keyCards || []).forEach((n) => {
+      const s = (map[n] = map[n] || { name: n, n: 0, win: 0, lose: 0, draw: 0, decks: {} });
+      s.n += 1;
+      if (m.result === "win") s.win += 1;
+      else if (m.result === "lose") s.lose += 1;
+      else s.draw += 1;
+      if (m.opponentDeck) s.decks[m.opponentDeck] = (s.decks[m.opponentDeck] || 0) + 1;
+    });
+  });
+  return Object.values(map).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+
+export function KeyCardStatsSection({ styles, matches }) {
+  const [all, setAll] = useState(false);
+  const stats = useMemo(() => keyCardStats(matches), [matches]);
+  if (stats.length === 0) return null;
+  const shown = all ? stats : stats.slice(0, 15);
+  return (
+    <section style={styles.chartCard}>
+      <div style={styles.chartHeader}>
+        <span style={styles.chartTitle}>キーカード別の成績（相手が使ったカード）</span>
+      </div>
+      <div style={{ fontSize: 12 }}>
+        {shown.map((s) => {
+          const decided = s.win + s.lose;
+          const rate = decided ? Math.round((s.win / decided) * 100) : null;
+          const topDecks = Object.entries(s.decks)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 2)
+            .map(([d]) => d);
+          return (
+            <div key={s.name} style={{ padding: "6px 0", borderBottom: `1px solid ${T("#ece3cf")}` }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                <span style={{ flex: 1, minWidth: 0, color: T("#2b2620") }}>{s.name}</span>
+                <span style={{ color: T("#8a7a5c"), flexShrink: 0 }}>
+                  {s.n}戦 {s.win}勝{s.lose}敗{s.draw ? `${s.draw}分` : ""}
+                </span>
+                <b style={{ width: 40, textAlign: "right", flexShrink: 0, color: rate == null ? T("#a89c80") : rate >= 50 ? T("#3a7a3a") : T("#b5432e") }}>
+                  {rate == null ? "-" : `${rate}%`}
+                </b>
+              </div>
+              {topDecks.length > 0 && <div style={{ fontSize: 10.5, color: T("#a89c80") }}>主な相手：{topDecks.join("、")}</div>}
+            </div>
+          );
+        })}
+      </div>
+      {stats.length > shown.length && (
+        <button onClick={() => setAll(true)} style={styles.addMatchToTournamentBtn}>
+          すべて表示（{stats.length}枚）
+        </button>
+      )}
+      <div style={{ height: 8 }} />
+    </section>
+  );
+}
+
+const TYPE_FILTERS = ["クリーチャー", "呪文", "クロスギア", "城", "D2フィールド", "タマシード", "その他"];
+const COST_FILTERS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
+
+// カード図鑑：全カードの検索
+export function CardBrowser({ styles, deckProfiles, matches }) {
+  const { db, loading, error } = useCards(true);
+  const [q, setQ] = useState("");
+  const [civs, setCivs] = useState([]);
+  const [cost, setCost] = useState("");
+  const [type, setType] = useState("");
+  const [limit, setLimit] = useState(40);
+  const [openName, setOpenName] = useState(null);
+  const active = q.trim() || civs.length || cost !== "" || type;
+  const hits = useMemo(
+    () => (active ? searchCards(db, q, { civs, cost, type, limit: 0 }) : []),
+    [db, q, civs, cost, type, active]
+  );
+  useEffect(() => setLimit(40), [q, civs, cost, type]);
+  const usage = useMemo(() => {
+    const decks = {};
+    (deckProfiles || []).forEach((p) =>
+      (p.cards || []).forEach((x) => {
+        const k = normCard(x.n);
+        (decks[k] = decks[k] || []).push(`${p.deckType}（${x.q}枚）`);
+      })
+    );
+    const seen = {};
+    keyCardStats(matches).forEach((s) => (seen[normCard(s.name)] = s));
+    return { decks, seen };
+  }, [deckProfiles, matches]);
+  const chip = (on) => ({ ...styles.chip, ...(on ? styles.chipActive : {}) });
+  return (
+    <section style={styles.calendarCard}>
+      <div style={styles.deckDbHeader}>
+        <span style={styles.deckDbTitle}>カード図鑑</span>
+        <span style={{ fontSize: 11, color: T("#a89c80") }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>
+      </div>
+      <div style={{ position: "relative" }}>
+        <Search size={15} color={T("#a89c80")} style={{ position: "absolute", left: 10, top: 12 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="カード名・よみ・種族で検索" style={{ ...styles.input, paddingLeft: 32 }} />
+      </div>
+      <div style={styles.chipRow}>
+        {CIV_LIST.map((c) => (
+          <button key={c} onClick={() => setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={{ ...chip(civs.includes(c)), display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <CivDots civs={[c]} />
+            {c}
+          </button>
+        ))}
+      </div>
+      <div style={styles.chipRow}>
+        {COST_FILTERS.map((c) => (
+          <button key={c} onClick={() => setCost(cost === c ? "" : c)} style={chip(cost === c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <div style={styles.chipRow}>
+        {TYPE_FILTERS.map((t) => (
+          <button key={t} onClick={() => setType(type === t ? "" : t)} style={chip(type === t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {loading && (
+        <div style={{ ...styles.empty, display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
+          <Loader2 size={14} className="spin" />
+          カードデータを読み込み中…
+        </div>
+      )}
+      {error && <div style={styles.empty}>カードデータを読み込めませんでした（{error}）</div>}
+      {db && !active && <div style={styles.empty}>名前を入れるか、文明・コスト・種類を選ぶと一覧が出ます。</div>}
+      {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
+      {db && hits.length > 0 && (
+        <>
+          <div style={{ fontSize: 11, color: T("#a89c80"), margin: "8px 0 4px" }}>{hits.length.toLocaleString()}件</div>
+          {hits.slice(0, limit).map((c) => {
+            const open = openName === c.n;
+            const k = c._n;
+            const inDecks = usage.decks[k] || [];
+            const seen = usage.seen[k];
+            return (
+              <div key={c.n} style={{ borderBottom: `1px solid ${T("#ece3cf")}` }}>
+                <button
+                  onClick={() => setOpenName(open ? null : c.n)}
+                  style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "8px 2px", border: "none", background: "none", textAlign: "left", fontFamily: "inherit", fontSize: 13, color: T("#2b2620"), cursor: "pointer" }}
+                >
+                  <CivDots civs={[...(c.c || []), ...(c.b || []).flatMap((b) => b.c || [])].filter((v, i, a) => a.indexOf(v) === i)} />
+                  <span style={{ flex: 1, minWidth: 0 }}>{c.n}</span>
+                  <span style={{ fontSize: 11, color: T("#8a7a5c"), flexShrink: 0 }}>({c.k})</span>
+                </button>
+                {open && (
+                  <div style={{ padding: "0 4px 8px 20px" }}>
+                    {c.y && <div style={{ fontSize: 10.5, color: T("#a89c80") }}>{c.y}</div>}
+                    <CardInfo card={c} styles={styles} />
+                    {inDecks.length > 0 && <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 4 }}>図鑑のデッキ：{inDecks.join("、")}</div>}
+                    {seen && (
+                      <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 2 }}>
+                        対戦で見た回数：{seen.n}回（{seen.win}勝{seen.lose}敗）
+                      </div>
+                    )}
+                    <a
+                      href={`https://dmwiki.net/${encodeURIComponent(`《${c.n}》`).replace(/%20/g, "+")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: 11.5, color: T("#8a7a5c"), display: "inline-block", marginTop: 4 }}
+                    >
+                      Wikiで詳しく見る
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {hits.length > limit && (
+            <button onClick={() => setLimit((v) => v + 60)} style={styles.addMatchToTournamentBtn}>
+              さらに表示（残り{(hits.length - limit).toLocaleString()}件）
+            </button>
+          )}
+        </>
+      )}
+      <div style={{ fontSize: 10.5, color: T("#a89c80"), marginTop: 10 }}>
+        カード情報：デュエル・マスターズ Wiki（非公式）の各カードページから基本情報のみを収集
+      </div>
+    </section>
+  );
+}
