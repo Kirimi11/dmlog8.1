@@ -594,20 +594,52 @@ export function CardImage({ card, name, width = 60, onClick, style, img }) {
 }
 
 // 画像を大きく表示
-export function CardZoom({ card, name, onClose }) {
+// 効果文のうち日本語の部分だけ（Wiki の文には英語版の文が後ろに付いていることがある）
+function jaText(e) {
+  const ls = String(e || "").split("\n");
+  const i = ls.findIndex((l) => l.trim() && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(l));
+  return (i < 0 ? ls : ls.slice(0, i)).join("\n").trim();
+}
+
+export function CardZoom({ card, name, onClose, footer }) {
+  useCardText(!!card);
   if (!card && !name) return null;
+  const faces = card ? [card, ...(card.b || [])] : [];
+  const hasText = faces.some((f) => f.e);
+  const vw = typeof window !== "undefined" ? window.innerWidth : 360;
   return (
     <div
       onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.75)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}
+      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.9)", overflowY: "auto", padding: 16, boxSizing: "border-box" }}
     >
-      <CardImage card={card} name={name} width={Math.min(320, (typeof window !== "undefined" ? window.innerWidth : 360) - 40)} />
-      <div style={{ color: "#fff", fontSize: 13, marginTop: 10, textAlign: "center" }}>
-        {(card && card.n) || name}
-        {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
+      <div style={{ minHeight: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", maxWidth: 420, margin: "0 auto" }}>
+        <CardImage card={card} name={name} width={Math.min(hasText || footer ? 260 : 320, vw - 40)} />
+        <div style={{ color: "#fff", fontSize: 13, marginTop: 10, textAlign: "center" }}>
+          {(card && card.n) || name}
+          {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
+        </div>
+        {footer && (
+          <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 10 }}>
+            {footer}
+          </div>
+        )}
+        {hasText && (
+          <div style={{ alignSelf: "stretch", marginTop: 10, color: "#fff", fontSize: 12, lineHeight: 1.6 }}>
+            {faces.map((f, i) =>
+              f.e ? (
+                <div key={i} style={{ background: "rgba(255,255,255,.1)", borderRadius: 6, padding: "6px 10px", marginTop: i ? 6 : 0, whiteSpace: "pre-wrap" }}>
+                  {faces.length > 1 && <div style={{ fontWeight: 700, marginBottom: 2 }}>{f.n}</div>}
+                  {jaText(f.e)}
+                </div>
+              ) : null
+            )}
+          </div>
+        )}
+        {card && card.fr && <div style={{ color: "#fff", fontSize: 11.5, opacity: 0.85, marginTop: 6 }}>両面カード：《{card.fr}》の裏の面です</div>}
+        {card && card._bk && <div style={{ color: "#fff", fontSize: 11.5, opacity: 0.85, marginTop: 6 }}>両面カード：裏の面は《{card._bk.join("》《")}》</div>}
+        {card && card.v && card.v.length > 0 && <ArtPicker card={card} />}
+        <div style={{ color: "#fff", fontSize: 10, opacity: 0.6, marginTop: 8 }}>画像：デュエル・マスターズ公式サイト　タップで閉じる</div>
       </div>
-      {card && card.v && card.v.length > 0 && <ArtPicker card={card} />}
-      <div style={{ color: "#fff", fontSize: 10, opacity: 0.6, marginTop: 8 }}>画像：デュエル・マスターズ公式サイト　タップで閉じる</div>
     </div>
   );
 }
@@ -2577,7 +2609,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                       {flash.d}
                     </span>
                   )}
-                  <CardImage card={c} width={84} onClick={() => { bumpCardUsage(c.n); add(c.n); }} />
+                  <CardImage card={c} width={84} onClick={() => setZoom({ c, n: c.n, tray: true })} />
                   {n > 0 && <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>}
                   {regulationOf(c.n) && <span style={{ position: "absolute", left: 3, bottom: 3, padding: "1px 5px", borderRadius: 4, background: regulationOf(c.n) === "premium" ? "#222" : "#b5402e", color: "#fff", fontSize: 10, fontWeight: 700 }}>{regulationOf(c.n) === "premium" ? "プレ殿" : "殿堂"}</span>}
                   <button
@@ -2599,8 +2631,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             )}
           </div>
         )}
-        {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップか上フリックで1枚追加、下フリックで1枚減らす</div>}
-        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップか上フリックで1枚追加、下フリックで1枚減らす</div>}
+        {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
+        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
         <SearchBar
           f={f}
           styles={styles}
@@ -2614,7 +2646,29 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           }}
         />
       </div>
-      {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
+      {zoom && (() => {
+        const pn = physicalName(db, zoom.n);
+        const q = qtyOf(pn);
+        const btn = { width: 44, height: 36, borderRadius: 8, border: "none", background: "rgba(255,255,255,.18)", color: "#fff", fontSize: 18, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
+        return (
+          <CardZoom
+            card={zoom.c}
+            name={zoom.n}
+            onClose={() => setZoom(null)}
+            footer={
+              <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff" }}>
+                <button onClick={() => q > 0 && sub(pn)} disabled={q <= 0} style={{ ...btn, opacity: q > 0 ? 1 : 0.4 }} aria-label="1枚減らす">
+                  <Minus size={18} />
+                </button>
+                <span style={{ fontSize: 14, minWidth: 74, textAlign: "center" }}>デッキに{q}枚</span>
+                <button onClick={() => { bumpCardUsage(zoom.n); add(zoom.n); }} style={btn} aria-label="1枚増やす">
+                  <Plus size={18} />
+                </button>
+              </div>
+            }
+          />
+        );
+      })()}
       {analysis && (
         <React.Suspense fallback={null}>
           <DeckAnalysis rows={rows} starters={starters} setStarters={setStarters} onClose={() => setAnalysis(false)} />
