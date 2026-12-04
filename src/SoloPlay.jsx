@@ -123,6 +123,10 @@ export default function SoloPlay({ rows, onZoom }) {
   const live = useRef(st);
   live.current = st;
   const text = useCardText(true);
+  const fxRef = useRef(null);
+  fxRef.current = fx;
+  const keyRef = useRef(0);
+  // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
   if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
@@ -298,13 +302,10 @@ export default function SoloPlay({ rows, onZoom }) {
   const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1 };
   const isAuto = (x) => AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig");
-  const fxRef = useRef(null);
-  fxRef.current = fx;
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
   };
-  const keyRef = useRef(0);
   const mkEff = (id, name, steps) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps) });
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];

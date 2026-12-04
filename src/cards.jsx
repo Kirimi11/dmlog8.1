@@ -1472,6 +1472,24 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   };
   const smallBtn = { ...styles.addMatchToTournamentBtn, marginTop: 0 };
 
+  // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
+  const shown = useMemo(() => {
+    const q = normCard(findQ.trim());
+    return lists
+      .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
+      .map((l) => {
+        if (!q) return { l, hitCards: [] };
+        const hitCards = (l.cards || []).filter((x) => {
+          if (normCard(x.n).includes(q)) return true;
+          const c = findCard(db, x.n);
+          return !!(c && c._s && c._s.includes(q));
+        });
+        if (!normCard(l.name || "").includes(q) && hitCards.length === 0) return null;
+        return { l, hitCards };
+      })
+      .filter(Boolean);
+  }, [lists, findQ, findFmt, db]);
+
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
     return (
@@ -1503,23 +1521,6 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     );
   }
 
-  // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
-  const shown = useMemo(() => {
-    const q = normCard(findQ.trim());
-    return lists
-      .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
-      .map((l) => {
-        if (!q) return { l, hitCards: [] };
-        const hitCards = (l.cards || []).filter((x) => {
-          if (normCard(x.n).includes(q)) return true;
-          const c = findCard(db, x.n);
-          return !!(c && c._s && c._s.includes(q));
-        });
-        if (!normCard(l.name || "").includes(q) && hitCards.length === 0) return null;
-        return { l, hitCards };
-      })
-      .filter(Boolean);
-  }, [lists, findQ, findFmt, db]);
   const soloList = soloFor && lists.find((l) => l.id === soloFor);
   return (
     <section style={styles.calendarCard}>
