@@ -1,5 +1,5 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
-// cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報だけを集めたもの。
+// cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
 import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
@@ -78,6 +78,57 @@ export function useCards(enabled = true) {
   return state;
 }
 
+// 効果文（cards-text.json）は、能力・テキストで検索するときやカードの詳細を開いたときだけ読み込む
+let textPromise = null;
+let textReady = false;
+export function loadCardText() {
+  if (textReady) return Promise.resolve(true);
+  if (!textPromise) {
+    textPromise = Promise.all([loadCards(), fetch(`${import.meta.env.BASE_URL || "/"}cards-text.json`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })])
+      .then(([db, map]) => {
+        db.list.forEach((c) => {
+          const t = map[c.n];
+          if (!t) return;
+          [c, ...(c.b || [])].forEach((f, i) => {
+            if (t[i]) {
+              f.e = t[i];
+              f._e = normCard(t[i]);
+            }
+          });
+        });
+        textReady = true;
+        return true;
+      })
+      .catch((e) => {
+        textPromise = null;
+        throw e;
+      });
+  }
+  return textPromise;
+}
+
+export function useCardText(enabled) {
+  const [ready, setReady] = useState(textReady);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!enabled || textReady) {
+      if (textReady && !ready) setReady(true);
+      return;
+    }
+    let alive = true;
+    loadCardText()
+      .then(() => alive && setReady(true))
+      .catch((e) => alive && setError(e.message || "読み込みに失敗しました"));
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return { ready, loading: enabled && !ready && !error, error };
+}
+
 // 表記ゆれをそろえる：全角半角・カタカナ/ひらがな・空白や記号の違いを無視
 export function normCard(s) {
   return (s || "")
@@ -120,8 +171,10 @@ function faceMatches(f, { type, race, ability, costMin, costMax, powMin, powMax 
   }
   if (race && !(f.r || []).some((r) => normCard(r).includes(normCard(race)))) return false;
   if (ability) {
-    const want = normCard(ability);
-    if (!(f.a || []).some((a) => normCard(a).includes(want))) return false;
+    // 空白で区切った言葉はすべて含むもの（AND）。キーワード能力と効果文の両方から探す
+    const hay = normCard((f.a || []).join(" ")) + " " + (f._e || "");
+    const words = ability.split(/[\s　]+/).map(normCard).filter(Boolean);
+    if (!words.every((w) => hay.includes(w))) return false;
   }
   if (!inRange(parseInt(f.k, 10), costMin, costMax)) return false;
   if (!inRange(powerNum(f.p), powMin, powMax)) return false;
@@ -250,16 +303,25 @@ function partLine(p) {
 }
 
 export function CardInfo({ card, styles }) {
+  useCardText(!!card);
   if (!card) return null;
+  const textBox = (e) =>
+    e ? (
+      <div style={{ whiteSpace: "pre-wrap", fontSize: 11.5, color: T("#5c5240"), background: T("#f4efe4"), borderRadius: 4, padding: "4px 6px", margin: "3px 0" }}>{e}</div>
+    ) : null;
   return (
     <div style={{ fontSize: 11.5, color: T("#7a6f5d"), lineHeight: 1.6 }}>
       <div>
         {partLine(card)}
         {card.x ? `　${card.x}` : ""}
       </div>
+      {textBox(card.e)}
       {(card.b || []).map((b, i) => (
         <div key={i}>
-          ／{b.n}：{partLine(b)}
+          <div>
+            ／{b.n}：{partLine(b)}
+          </div>
+          {textBox(b.e)}
         </div>
       ))}
     </div>
@@ -670,11 +732,12 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
   const [targetDeck, setTargetDeck] = useState("");
   const [addedMsg, setAddedMsg] = useState("");
   const cond = { civs, type: type.trim(), race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax };
+  const text = useCardText(!!ability.trim());
   const active = !!(q.trim() || civs.length || cond.type || cond.race || cond.ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "");
   const hits = useMemo(
     () => (active ? searchCards(db, q, { ...cond, limit: 0 }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db, q, active, civs, cond.type, cond.race, cond.ability, costMin, costMax, powMin, powMax]
+    [db, q, active, civs, cond.type, cond.race, cond.ability, costMin, costMax, powMin, powMax, text.ready]
   );
   useEffect(() => setLimit(40), [q, civs, type, race, ability, costMin, costMax, powMin, powMax]);
   const clearAll = () => {
@@ -749,8 +812,9 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
           </div>
           <label style={styles.fieldLabel}>種族</label>
           <input value={race} onChange={(e) => setRace(e.target.value)} placeholder="例：ドラゴン、アビス、ジョーカーズ" style={styles.input} />
-          <label style={styles.fieldLabel}>能力（キーワード能力）</label>
-          <input value={ability} onChange={(e) => setAbility(e.target.value)} placeholder="例：S・トリガー、ブロッカー" style={styles.input} />
+          <label style={styles.fieldLabel}>能力・テキスト（効果文の言葉でも探せます。空白で区切ると全部を含むもの）</label>
+          <input value={ability} onChange={(e) => setAbility(e.target.value)} placeholder="例：S・トリガー、出た時 カードを1枚引く" style={styles.input} />
+          {text.loading && <div style={styles.hintText}>効果文のデータを読み込み中…</div>}
           <div style={styles.chipRow}>
             {ABILITY_FILTERS.map((a) => (
               <button key={a} onClick={() => setAbility(ability === a ? "" : a)} style={chip(ability === a)}>
@@ -777,7 +841,7 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
             </div>
           </div>
           <div style={{ ...styles.hintText, marginTop: 6 }}>
-            ツインパクトなどは上下それぞれで判定します（例：コスト2〜3の呪文 → 下側が条件に合えばヒット）。コストをちょうどで探すときは下限と上限に同じ数を入れてください。
+            ツインパクトなどは上下それぞれで判定します（例：コスト2〜3の呪文 → 下側が条件に合えばヒット）。コストをちょうどで探すときは下限と上限に同じ数を入れてください。能力・テキストも上下それぞれの効果文で判定します。
           </div>
         </div>
       )}
@@ -873,7 +937,7 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
       )}
       {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
       <div style={{ fontSize: 10.5, color: T("#a89c80"), marginTop: 10 }}>
-        カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報：デュエル・マスターズ Wiki（非公式）の各カードページから基本情報のみを収集
+        カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報・効果文：デュエル・マスターズ Wiki（非公式）の各カードページから収集
       </div>
     </section>
   );
@@ -1098,11 +1162,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
   const [pasteText, setPasteText] = useState("");
   const [resultsOpen, setResultsOpen] = useState(true);
 
+  const textData = useCardText(!!ability.trim());
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   const active = !!q.trim() || condCount > 0;
   const hits = useMemo(
     () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, sort, limit: 0 }) : []),
-    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort]
+    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort, textData.ready]
   );
   useEffect(() => setLimit(40), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort]);
   useEffect(() => {
@@ -1329,8 +1394,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
               </select>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={rowLabel}>能力</span>
-              <input value={ability} onChange={(e) => setAbility(e.target.value)} list="dmlog-abilities" placeholder="選択・入力（例：S・トリガー）" style={{ ...sel, flex: 1 }} />
+              <span style={rowLabel}>能力・テキスト</span>
+              <input value={ability} onChange={(e) => setAbility(e.target.value)} list="dmlog-abilities" placeholder="例：S・トリガー、出た時 1枚引く" style={{ ...sel, flex: 1 }} />
               <datalist id="dmlog-abilities">
                 {(db?.abilities || []).map((a) => (
                   <option key={a} value={a} />
@@ -1338,7 +1403,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
               </datalist>
             </div>
             <div style={{ fontSize: 11, color: sub2, marginTop: 10, lineHeight: 1.5 }}>
-              ツインパクトなどは上下それぞれで判定します。能力は「S・トリガー」「ブロッカー」などのキーワード能力で探せます。
+              ツインパクトなどは上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
+              {textData.loading && "　効果文のデータを読み込み中…"}
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}>
               <button onClick={clearAll} style={{ border: "none", background: "none", color: accent, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
