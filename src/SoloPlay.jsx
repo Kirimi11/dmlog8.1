@@ -1407,21 +1407,6 @@ export default function SoloPlay({ rows, onZoom }) {
           );
         })()}
 
-      {/* 使う：ここに動かすと召喚・詠唱 */}
-      <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
-        <Play size={14} color={P.accent} />
-        {st.z.use.length ? (
-          <>
-            <span style={{ fontSize: 11.5, color: P.sub }}>使用中</span>
-            {st.z.use.map((id) => (
-              <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
-            ))}
-          </>
-        ) : (
-          <span style={{ fontSize: 11.5, color: P.sub }}>使う：カードをここへ動かすと、クリーチャーは召喚・呪文は唱える</span>
-        )}
-      </div>
-
       {zoneWrap(
         "battle",
         <>バトルゾーン {st.z.battle.length}</>,
@@ -1485,6 +1470,20 @@ export default function SoloPlay({ rows, onZoom }) {
           })}
         </div>
       )}
+      {/* 使う：ここに動かすと召喚・詠唱 */}
+      <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
+        <Play size={14} color={P.accent} />
+        {st.z.use.length ? (
+          <>
+            <span style={{ fontSize: 11.5, color: P.sub }}>使用中</span>
+            {st.z.use.map((id) => (
+              <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            ))}
+          </>
+        ) : (
+          <span style={{ fontSize: 11.5, color: P.sub }}>使う：カードをここへ動かすと、クリーチャーは召喚・呪文は唱える</span>
+        )}
+      </div>
       <div style={{ fontSize: 11, color: P.sub, marginTop: 8 }}>カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札・墓地の束をタップすると、中身の一覧と山札の操作が出ます。</div>
 
       {/* 指で動かしているカード */}
