@@ -108,6 +108,14 @@ export function loadCardText() {
         });
         // 注釈文（かっこ書き）が省略されたキーワード能力は、他のカードに書かれている注釈文を補って全文があるものとして扱う
         textFaces = faces;
+        // 「このカードは、4枚より多くデッキに入れることができる」などのカード
+        manyOk = new Set();
+        db.list.forEach((c) =>
+          [c, ...(c.b || [])].forEach((f) => {
+            if (!f.e) return;
+            for (const m of f.e.matchAll(/(このカード|《([^》]+)》)は、?4枚(?:より多く|以上)デッキに入れ/g)) manyOk.add(m[2] ? m[2] : c.n);
+          })
+        );
         learnedRem = learnReminders(faces);
         reexpandText();
         textReady = true;
@@ -258,6 +266,11 @@ function learnReminders(faces) {
   return rem;
 }
 let textFaces = [];
+let manyOk = new Set();
+// デッキに入れられる上限（ふつうは4枚。能力で4枚より多く入れられるカードは上限なし）
+export function maxCopies(name) {
+  return manyOk.has(name) ? Infinity : 4;
+}
 let learnedRem = { ...REMIND_FALLBACK };
 // 自動で覚えた注釈文（自分で書き直したものがあればそちら）
 export function keywordReminder(k) {
@@ -2028,7 +2041,14 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     setTimeout(() => setFlash((f) => (f && f.t === t ? null : f)), 700);
   };
   const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
-  const add = (n) => setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
+  useCardText(true);
+  const add = (n) => {
+    if (qtyOf(n) >= maxCopies(n)) {
+      bumpFlash(n, "4枚まで");
+      return;
+    }
+    setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
+  };
   const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
   const rows = cards
     .map((x) => ({ ...x, c: findCard(db, x.n) }))
@@ -2091,9 +2111,13 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                   // 上にフリックで1枚追加、下にフリックで1枚減らす
                   if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
                     st.used = true;
-                    if (dy < 0) add(x.n);
-                    else sub(x.n);
-                    bumpFlash(x.n, dy < 0 ? "+1" : "−1");
+                    if (dy < 0) {
+                      if (qtyOf(x.n) < maxCopies(x.n)) bumpFlash(x.n, "+1");
+                      add(x.n);
+                    } else {
+                      sub(x.n);
+                      bumpFlash(x.n, "−1");
+                    }
                   }
                 }}
                 onClick={(e) => {
@@ -2103,7 +2127,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 }}
               >
                 {flash && flash.n === x.n && (view !== "spread" || (x.i || 0) === 0) && (
-                  <span key={flash.t} style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", zIndex: 2, padding: "2px 8px", borderRadius: 10, background: flash.d === "+1" ? "#3a7a3a" : P.accent, color: "#fff", fontSize: 13, fontWeight: 700, pointerEvents: "none", animation: "dmlogFlash .7s ease-out forwards" }}>
+                  <span key={flash.t} style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", zIndex: 2, padding: "2px 8px", borderRadius: 10, background: flash.d === "+1" ? "#3a7a3a" : flash.d === "−1" ? P.accent : "rgba(0,0,0,.8)", whiteSpace: "nowrap", color: "#fff", fontSize: 13, fontWeight: 700, pointerEvents: "none", animation: "dmlogFlash .7s ease-out forwards" }}>
                     {flash.d}
                   </span>
                 )}
@@ -2145,7 +2169,10 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={8} placeholder={"1行に1種類\n4 終末の時計 ザ・クロック\n天災 デドダム ×4"} style={{ ...styles.input, fontSize: 12.5, resize: "vertical" }} />
             <button
               onClick={() => {
-                const next = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
+                const parsed = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
+                const over = parsed.filter((x) => x.q > maxCopies(x.n));
+                const next = parsed.map((x) => ({ ...x, q: Math.min(x.q, maxCopies(x.n)) }));
+                if (over.length) window.alert(`同じカードは4枚までです。次のカードを4枚にしました：\n${over.map((x) => x.n).join("\n")}`);
                 bumpCardUsage(next.filter((x) => !cards.some((y) => y.n === x.n)).map((x) => x.n));
                 setCards(next);
                 setPasteOpen(false);
