@@ -107,11 +107,9 @@ export function loadCardText() {
           });
         });
         // 注釈文（かっこ書き）が省略されたキーワード能力は、他のカードに書かれている注釈文を補って全文があるものとして扱う
-        const rem = learnReminders(faces);
-        faces.forEach((f) => {
-          f.x = expandReminders(f.e, rem);
-          f._e = normCard(f.x);
-        });
+        textFaces = faces;
+        learnedRem = learnReminders(faces);
+        reexpandText();
         textReady = true;
         return true;
       })
@@ -248,6 +246,24 @@ function learnReminders(faces) {
   for (const [k, c] of count) rem[k] = [...c].sort((a, b) => b[1] - a[1])[0][0];
   return rem;
 }
+let textFaces = [];
+let learnedRem = { ...REMIND_FALLBACK };
+// 自動で覚えた注釈文（自分で書き直したものがあればそちら）
+export function keywordReminder(k) {
+  const d = kwDefs && kwDefs[k];
+  return (d && d.remind) || learnedRem[keywordBase(k)] || "";
+}
+function learnedReminderOf(k) {
+  return learnedRem[keywordBase(k)] || "";
+}
+function reexpandText() {
+  const rem = { ...learnedRem };
+  if (kwDefs) for (const [k, d] of Object.entries(kwDefs)) if (d && d.remind) rem[keywordBase(k)] = d.remind;
+  textFaces.forEach((f) => {
+    f.x = expandReminders(f.e, rem);
+    f._e = normCard(f.x);
+  });
+}
 function expandReminders(text, rem) {
   return text
     .split("\n")
@@ -291,8 +307,13 @@ export function termMatchesFace(f, term) {
 }
 
 // 自分で決めたキーワード：キーワード能力として持っているか、なければ能力名・効果文に含まれるか
-function kwMatches(c, k) {
+function kwMatches(c, k, depth = 0) {
   if (CARD_TERMS[k]) return cardFaces(c).some((f) => termMatchesFace(f, k));
+  const words = (kwDefs && kwDefs[k] && kwDefs[k].words) || [];
+  if (words.length) {
+    // 自分で決めた「探すことば」：どれかを含めば当てはまる（用語やキーワード能力の名前も使える）
+    return (depth < 3 && words.some((w) => w !== k && kwMatches(c, w, depth + 1))) || (keywordBase(k) === k && cardKeywords(c).has(k));
+  }
   if (keywordBase(k) === k && cardKeywords(c).has(k)) return true;
   const nk = normCard(k);
   if (!nk) return false;
@@ -1302,11 +1323,12 @@ function useCardSearch() {
   const [sort, setSort] = useState("cost");
   const [limit, setLimit] = useState(60);
   const textData = useCardText(!!ability.trim() || kws.length > 0);
+  const defs = useKeywordDefs();
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   const active = !!q.trim() || condCount > 0;
   const hits = useMemo(
     () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0 }) : []),
-    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready]
+    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs]
   );
   useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort]);
   const clearConds = () => {
@@ -1379,6 +1401,60 @@ export async function setKeywordList(list) {
   }
 }
 
+// キーワードごとの中身（探すことば・注釈文）
+const KW_DEF_KEY = "card_keyword_defs";
+let kwDefs = null;
+let kwDefsLoaded = false;
+const kwDefListeners = new Set();
+async function loadKeywordDefs() {
+  if (kwDefsLoaded) return;
+  kwDefsLoaded = true;
+  try {
+    const res = window.storage ? await window.storage.get(KW_DEF_KEY, false) : null;
+    if (res && res.value) {
+      const v = JSON.parse(res.value);
+      if (v && typeof v === "object" && !Array.isArray(v)) kwDefs = v;
+    }
+  } catch {
+    // ignore
+  }
+  if (kwDefs) reexpandText();
+  kwDefListeners.forEach((fn) => fn(kwDefs));
+}
+export function getKeywordDefs() {
+  return kwDefs;
+}
+export async function setKeywordDefs(defs) {
+  kwDefs = defs && typeof defs === "object" && Object.keys(defs).length ? defs : null;
+  reexpandText();
+  kwDefListeners.forEach((fn) => fn(kwDefs));
+  try {
+    if (!window.storage) return;
+    if (kwDefs) await window.storage.set(KW_DEF_KEY, JSON.stringify(kwDefs), false);
+    else if (window.storage.delete) await window.storage.delete(KW_DEF_KEY, false);
+  } catch {
+    // ignore
+  }
+}
+function setKeywordDef(k, patch) {
+  const next = { ...(kwDefs || {}) };
+  const d = { ...(next[k] || {}), ...patch };
+  Object.keys(d).forEach((x) => (d[x] == null || d[x] === "" || (Array.isArray(d[x]) && !d[x].length)) && delete d[x]);
+  if (Object.keys(d).length) next[k] = d;
+  else delete next[k];
+  return setKeywordDefs(next);
+}
+function useKeywordDefs() {
+  const [v, setV] = useState(kwDefs);
+  useEffect(() => {
+    kwDefListeners.add(setV);
+    loadKeywordDefs();
+    setV(kwDefs);
+    return () => kwDefListeners.delete(setV);
+  }, []);
+  return v;
+}
+
 function useKeywordList() {
   const [v, setV] = useState(kwList);
   useEffect(() => {
@@ -1390,21 +1466,73 @@ function useKeywordList() {
   return v;
 }
 
-function KeywordChecks({ f, rowLabel }) {
+function defaultKeywordList(db) {
+  return [...Object.keys(CARD_TERMS), ...(db?.keywords || []).slice(0, 24).map((x) => x.k)];
+}
+
+function KeywordChecks({ f, rowLabel, onEdit }) {
   const P = palette();
   const custom = useKeywordList();
-  const [editing, setEditing] = useState(false);
-  const [add, setAdd] = useState("");
   const all = f.db?.keywords || [];
   const countOf = new Map(all.map((x) => [x.k, x.n]));
-  const list = custom || [...Object.keys(CARD_TERMS), ...all.slice(0, 24).map((x) => x.k)];
+  const list = custom || defaultKeywordList(f.db);
   const toggle = (k) => f.setKws((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
+  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12 }}>
+      <span style={{ ...rowLabel, paddingTop: 4 }}>キーワード</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 12, fontSize: 12.5, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }}>
+          {[["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
+            <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
+              {l}
+            </label>
+          ))}
+          <span style={{ flex: 1 }} />
+          <button onClick={onEdit} style={{ ...linkBtn, color: P.accent, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <Pencil size={12} />編集
+          </button>
+        </div>
+        {f.kws.length > 0 && (
+          <button onClick={() => f.setKws([])} style={{ ...linkBtn, color: P.accent, marginBottom: 4 }}>
+            選択を外す（{f.kws.length}）
+          </button>
+        )}
+        {list.length === 0 && <div style={{ fontSize: 12, color: P.sub }}>「編集」からキーワードを追加してください</div>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px" }}>
+          {list.map((k) => (
+            <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
+              <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
+              {countOf.get(k) > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{countOf.get(k)}</span>}
+              {CARD_TERMS[k] && <span title={CARD_TERMS[k].desc} style={{ fontSize: 9.5, color: P.accent, border: `1px solid ${P.accent}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>用語</span>}
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// キーワード編集タブ：並び・追加・削除と、キーワードごとの中身（探すことば・注釈文）を決める
+function KeywordEditor({ f }) {
+  const P = palette();
+  const custom = useKeywordList();
+  const defs = useKeywordDefs() || {};
+  const text = useCardText(true);
+  const all = f.db?.keywords || [];
+  const isAbility = new Set(all.map((x) => x.k));
+  const list = custom || defaultKeywordList(f.db);
+  const [add, setAdd] = useState("");
+  const [open, setOpen] = useState(null);
   const save = (next) => setKeywordList(next);
   const addOne = () => {
     const k = add.trim();
     if (!k) return;
     if (!list.includes(k)) save([...list, k]);
     setAdd("");
+    setOpen(k);
   };
   const move = (i, d) => {
     const next = [...list];
@@ -1413,91 +1541,123 @@ function KeywordChecks({ f, rowLabel }) {
     [next[i], next[j]] = [next[j], next[i]];
     save(next);
   };
-  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
+  const kindOf = (k) => (CARD_TERMS[k] ? "用語" : isAbility.has(k) || keywordReminder(k) ? "キーワード能力" : "ことば");
+  const summary = (k) => {
+    const d = defs[k] || {};
+    if (d.words && d.words.length) return `探すことば：${d.words.join("、")}`;
+    if (CARD_TERMS[k]) return CARD_TERMS[k].desc;
+    const r = keywordReminder(k);
+    if (r) return r;
+    return `効果文に「${k}」を含むカード`;
+  };
   const iconBtn = { width: 26, height: 26, border: `1px solid ${P.line}`, borderRadius: 13, background: P.card, color: P.text, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, flexShrink: 0 };
+  const linkBtn = { border: "none", background: "none", fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 };
+  const field = { width: "100%", boxSizing: "border-box", padding: "7px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" };
   return (
-    <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12 }}>
-      <span style={{ ...rowLabel, paddingTop: 4 }}>キーワード</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", gap: 12, fontSize: 12.5, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {!editing &&
-            [["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
-              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
-                <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
-                {l}
-              </label>
-            ))}
-          <span style={{ flex: 1 }} />
-          <button onClick={() => setEditing(!editing)} style={{ ...linkBtn, color: P.accent, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 3 }}>
-            {editing ? "完了" : <><Pencil size={12} />編集</>}
-          </button>
-        </div>
-        {editing ? (
-          <div>
-            {list.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "4px 0" }}>キーワードがありません。下から追加してください。</div>}
-            {list.map((k, i) => (
-              <div key={k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 0", borderBottom: `1px solid ${P.line}` }}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
-                <button onClick={() => move(i, -1)} disabled={i === 0} style={{ ...iconBtn, opacity: i === 0 ? 0.35 : 1 }} aria-label="上へ">
-                  <ChevronUp size={14} />
-                </button>
-                <button onClick={() => move(i, 1)} disabled={i === list.length - 1} style={{ ...iconBtn, opacity: i === list.length - 1 ? 0.35 : 1 }} aria-label="下へ">
-                  <ChevronDown size={14} />
-                </button>
-                <button onClick={() => { save(list.filter((x) => x !== k)); f.setKws((v) => v.filter((x) => x !== k)); }} style={{ ...iconBtn, color: P.accent }} aria-label="削除">
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
-            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-              <input
-                value={add}
-                onChange={(e) => setAdd(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addOne()}
-                list="dmlog-kw-all"
-                placeholder="追加するキーワード（例：革命チェンジ）"
-                style={{ flex: 1, minWidth: 0, padding: "7px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit" }}
-              />
-              <datalist id="dmlog-kw-all">
-                {Object.entries(CARD_TERMS).map(([k, t]) => (
-                  <option key={k} value={k}>{`用語：${t.desc}`}</option>
-                ))}
-                {all.map((x) => (
-                  <option key={x.k} value={x.k} />
-                ))}
-              </datalist>
-              <button onClick={addOne} style={{ padding: "0 12px", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
-                追加
+    <div>
+      <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, marginBottom: 8 }}>
+        条件の「キーワード」に並べるものと、それぞれで何を探すかを決めます。名前を押すと中身を編集できます。
+        {text.loading && "　効果文のデータを読み込み中…"}
+      </div>
+      {list.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "4px 0" }}>キーワードがありません。下から追加してください。</div>}
+      {list.map((k, i) => {
+        const kind = kindOf(k);
+        const d = defs[k] || {};
+        const isOpen = open === k;
+        return (
+          <div key={k} style={{ borderBottom: `1px solid ${P.line}`, padding: "5px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <button onClick={() => setOpen(isOpen ? null : k)} style={{ flex: 1, minWidth: 0, textAlign: "left", border: "none", background: "none", padding: 0, fontFamily: "inherit", color: P.text, cursor: "pointer" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  {isOpen ? <ChevronUp size={13} color={P.sub} /> : <ChevronDown size={13} color={P.sub} />}
+                  <span style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
+                  <span style={{ fontSize: 9.5, color: kind === "用語" ? P.accent : P.sub, border: `1px solid ${kind === "用語" ? P.accent : P.line}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>{kind}</span>
+                  {(d.words || d.remind) && <span style={{ fontSize: 9.5, color: "#fff", background: P.accent, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>編集済み</span>}
+                </div>
+                {!isOpen && <div style={{ fontSize: 11, color: P.sub, marginTop: 2, marginLeft: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{summary(k)}</div>}
+              </button>
+              <button onClick={() => move(i, -1)} disabled={i === 0} style={{ ...iconBtn, opacity: i === 0 ? 0.35 : 1 }} aria-label="上へ">
+                <ChevronUp size={14} />
+              </button>
+              <button onClick={() => move(i, 1)} disabled={i === list.length - 1} style={{ ...iconBtn, opacity: i === list.length - 1 ? 0.35 : 1 }} aria-label="下へ">
+                <ChevronDown size={14} />
+              </button>
+              <button onClick={() => { save(list.filter((x) => x !== k)); f.setKws((v) => v.filter((x) => x !== k)); }} style={{ ...iconBtn, color: P.accent }} aria-label="削除">
+                <X size={14} />
               </button>
             </div>
-            <div style={{ fontSize: 11, color: P.sub, marginTop: 6, lineHeight: 1.5 }}>
-              候補にないことば（例：出た時、ドロー）も追加できます。その場合は効果文から探します。用語（ハンデス・ランデス・バウンス・除去・cip・pig）は効果文の書き方から判定します。
-            </div>
-            {custom && (
-              <button onClick={() => window.confirm("キーワードの一覧を最初の状態（よく使われる24種類）に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub, marginTop: 6 }}>
-                最初の状態に戻す
-              </button>
-            )}
+            {isOpen && <KeywordDefForm k={k} kind={kind} d={d} field={field} linkBtn={linkBtn} />}
           </div>
-        ) : (
-          <>
-            {f.kws.length > 0 && (
-              <button onClick={() => f.setKws([])} style={{ ...linkBtn, color: P.accent, marginBottom: 4 }}>
-                選択を外す（{f.kws.length}）
-              </button>
-            )}
-            {list.length === 0 && <div style={{ fontSize: 12, color: P.sub }}>「編集」からキーワードを追加してください</div>}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px" }}>
-              {list.map((k) => (
-                <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
-                  <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
-                  {countOf.get(k) > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{countOf.get(k)}</span>}
-                  {CARD_TERMS[k] && <span title={CARD_TERMS[k].desc} style={{ fontSize: 9.5, color: P.accent, border: `1px solid ${P.accent}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>用語</span>}
-                </label>
-              ))}
-            </div>
-          </>
+        );
+      })}
+      <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+        <input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addOne()} list="dmlog-kw-all" placeholder="追加するキーワード（例：革命チェンジ、ドロー）" style={{ ...field, flex: 1, minWidth: 0, width: "auto" }} />
+        <datalist id="dmlog-kw-all">
+          {Object.entries(CARD_TERMS).map(([k, t]) => (
+            <option key={k} value={k}>{`用語：${t.desc}`}</option>
+          ))}
+          {all.map((x) => (
+            <option key={x.k} value={x.k} />
+          ))}
+        </datalist>
+        <button onClick={addOne} style={{ padding: "0 12px", borderRadius: 6, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}>
+          追加
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
+        {custom && (
+          <button onClick={() => window.confirm("キーワードの並びを最初の状態（用語＋よく使われる24種類）に戻しますか？") && save(null)} style={{ ...linkBtn, color: P.sub }}>
+            並びを最初に戻す
+          </button>
+        )}
+        {Object.keys(defs).length > 0 && (
+          <button onClick={() => window.confirm("編集したキーワードの中身（探すことば・注釈文）をすべて元に戻しますか？") && setKeywordDefs(null)} style={{ ...linkBtn, color: P.sub }}>
+            中身をすべて元に戻す
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function KeywordDefForm({ k, kind, d, field, linkBtn }) {
+  const P = palette();
+  const learned = d.remind ? "" : keywordReminder(k);
+  const [words, setWords] = useState((d.words || []).join("\n"));
+  const [remind, setRemind] = useState(d.remind || keywordReminder(k));
+  const dirty = words !== (d.words || []).join("\n") || (kind === "キーワード能力" && remind !== (d.remind || keywordReminder(k)));
+  const apply = () => {
+    const w = words.split(/[\n、,]+/).map((x) => x.trim()).filter(Boolean);
+    const patch = { words: w };
+    if (kind === "キーワード能力") patch.remind = remind.trim() && remind.trim() !== learnedReminderOf(k) ? remind.trim() : null;
+    setKeywordDef(k, patch);
+  };
+  const label = { fontSize: 12, fontWeight: 700, color: P.text, marginTop: 8, marginBottom: 3 };
+  const note = { fontSize: 11, color: P.sub, lineHeight: 1.5, marginTop: 3 };
+  return (
+    <div style={{ marginLeft: 18, marginTop: 4, paddingBottom: 6 }}>
+      {kind === "用語" && <div style={{ ...note, color: P.text, fontSize: 12 }}>{CARD_TERMS[k].desc}（効果文の書き方から判定します）</div>}
+      {kind === "キーワード能力" && (
+        <>
+          <div style={label}>注釈文（能力の説明）</div>
+          <textarea value={remind} onChange={(e) => setRemind(e.target.value)} rows={3} placeholder="例：このクリーチャーが出た時、…" style={{ ...field, resize: "vertical" }} />
+          <div style={note}>
+            説明が省略されているカードは、この文が書かれているものとして検索します（cip・pig などの用語の判定にも使います）。
+            {learned ? "" : d.remind ? "　自分で書き直した文です。" : ""}
+          </div>
+        </>
+      )}
+      <div style={label}>探すことば（1行に1つ・どれかに当てはまればヒット）</div>
+      <textarea value={words} onChange={(e) => setWords(e.target.value)} rows={2} placeholder={kind === "用語" ? "空なら上の判定のまま" : `空なら「${k}」で探す`} style={{ ...field, resize: "vertical" }} />
+      <div style={note}>効果文に含まれることばのほか、用語（cip など）やキーワード能力の名前も書けます。</div>
+      <div style={{ display: "flex", gap: 14, marginTop: 8, alignItems: "center" }}>
+        <button onClick={apply} disabled={!dirty} style={{ padding: "6px 14px", borderRadius: 6, border: "none", background: dirty ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit", cursor: dirty ? "pointer" : "default" }}>
+          保存
+        </button>
+        {(d.words || d.remind) && (
+          <button onClick={() => { setKeywordDef(k, { words: null, remind: null }); setWords(""); setRemind(learnedReminderOf(k)); }} style={{ ...linkBtn, color: P.sub }}>
+            元に戻す
+          </button>
         )}
       </div>
     </div>
@@ -1506,6 +1666,7 @@ function KeywordChecks({ f, rowLabel }) {
 
 function FilterPanel({ f, styles, onClose }) {
   const P = palette();
+  const [tab, setTab] = useState("cond");
   const toggle = (on) => ({
     padding: "8px 0",
     minWidth: 48,
@@ -1521,7 +1682,25 @@ function FilterPanel({ f, styles, onClose }) {
   const rowLabel = { width: 82, flexShrink: 0, fontSize: 12.5, color: P.text, fontWeight: 700, whiteSpace: "nowrap" };
   const db = f.db;
   return (
-    <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "14px 14px 10px", zIndex: 2 }}>
+    <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
+        {[["cond", "条件"], ["kw", "キーワード編集"]].map(([v, l]) => (
+          <button key={v} onClick={() => setTab(v)} style={{ flex: 1, padding: "10px 0 8px", border: "none", borderBottom: `2px solid ${tab === v ? P.accent : "transparent"}`, background: "none", color: tab === v ? P.accent : P.sub, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {tab === "kw" ? (
+        <>
+          <KeywordEditor f={f} />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 10 }}>
+            <button onClick={() => setTab("cond")} style={{ border: "none", background: "none", color: P.accent, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
+              条件に戻る
+            </button>
+          </div>
+        </>
+      ) : (
+      <>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
         <span style={{ ...rowLabel, paddingTop: 8 }}>文明</span>
         <div style={{ flex: 1 }}>
@@ -1585,7 +1764,7 @@ function FilterPanel({ f, styles, onClose }) {
           </select>
         </div>
       ))}
-      <KeywordChecks f={f} rowLabel={rowLabel} />
+      <KeywordChecks f={f} rowLabel={rowLabel} onEdit={() => setTab("kw")} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={rowLabel}>能力・テキスト</span>
         <input value={f.ability} onChange={(e) => f.setAbility(e.target.value)} list="dmlog-abilities" placeholder="例：S・トリガー、出た時 1枚引く" style={{ ...sel, flex: 1 }} />
@@ -1607,6 +1786,8 @@ function FilterPanel({ f, styles, onClose }) {
           閉じる
         </button>
       </div>
+      </>
+      )}
     </div>
   );
 }
