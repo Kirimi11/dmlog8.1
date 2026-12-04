@@ -581,13 +581,15 @@ function altCost(obj, mid, verb) {
   else if (/墓地から/.test(all)) x.from = "grave";
   else if (/マナゾーンから|マナゾーンの/.test(all)) x.from = "mana";
   if (/^シールド/.test(o)) (x.from = "shield"), (o = "");
+  if (/^手札$/.test(o)) (x.from = "hand"), (o = "カード");
+  if (/ゾーンの/.test(o)) return null;
   if (x.act === "tap") x.untapped = true;
   const s = mid.match(/コストの合計が(\d+)以上/);
   if (s) x.sum = +s[1];
   const n = mid.match(/(\d+)(?:体|枚|つ)/);
   if (n) x.n = +n[1];
   if (!x.sum && !x.n) x.n = 1;
-  x.f = o ? parseFilter(o) : {};
+  x.f = o && o !== "カード" ? parseFilter(o) : {};
   x.what = o || "シールド";
   return x;
 }
@@ -629,5 +631,63 @@ export function altCosts(card) {
       }
     }
   });
+  return out;
+}
+
+// ---------- コストの軽減 ----------
+// 盤面のカードが与える軽減：[{ n, upTo, opt, f, kind: "creature"|"spell"|"any", once, cond, sasage, text }]
+// 「各ターン、自分の光のクリーチャー1体目の召喚コストを1少なくしてもよい」「自分のドラゴンを召喚するコストを1少なくする」
+// 「ササゲール2（ディスペクターを召喚する時、コストを2少なくしてもよい。そうしたら、このクリーチャーを破壊する）」
+export function reducersOf(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  const raw = String(card.e).normalize("NFKC");
+  const sm = raw.match(/ササゲール\s*(\d+)/);
+  if (sm) out.push({ n: +sm[1], opt: true, f: parseFilter("ディスペクター"), kind: "creature", sasage: true, text: `ササゲール${sm[1]}` });
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.trim();
+    if (/^ササゲール/.test(l)) continue;
+    const m = l.match(/(?:^|、)(?:自分の)?([^。、]*?)(?:1体目|1枚目)?(?:を召喚する|の召喚|を唱える|を実行する|を使う)コストを(最大)?(\d+)少なく(してもよい|する)/);
+    if (!m) continue;
+    const pre = l.slice(0, l.indexOf(m[0]) + (m[0].startsWith("、") ? 1 : 0)).replace(/、$/, "");
+    const t = m[1].replace(/^自分の/, "").trim();
+    if (!t || /^(?:この|その|相手|次)/.test(t) || /相手/.test(t)) continue;
+    if (pre && !/^(?:各ターン(?:に1度)?|.*(?:あれば|なら))$/.test(pre)) continue;
+    const verb = (l.slice(l.indexOf(m[0])).match(/を召喚する|の召喚|を唱える|を実行する|を使う/) || [""])[0];
+    out.push({
+      n: +m[3],
+      upTo: !!m[2],
+      opt: m[4] === "してもよい",
+      f: parseFilter(t),
+      what: t,
+      kind: /召喚/.test(verb) ? "creature" : /唱える/.test(verb) ? "spell" : "any",
+      once: /各ターンに1度|1体目|1枚目/.test(l),
+      cond: /あれば|なら$/.test(pre) ? pre : "",
+      text: l,
+    });
+  }
+  return out;
+}
+// カード自身の軽減：[{ k: "act", act, from, f, n, per, red, any, untapped, text } | { k: "cond", red, opt, cond, text }]
+export function selfReductions(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  const raw = String(card.e).normalize("NFKC");
+  if (/ハイパーエナジー/.test(raw)) out.push({ k: "act", act: "tap", from: "battle", f: { type: "クリーチャー" }, per: 1, red: 2, any: true, untapped: true, what: "コストが異なるクリーチャー", text: "ハイパーエナジー" });
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.trim();
+    let m = l.match(/この(?:クリーチャー|呪文|D2フィールド|DNフィールド|カード)を(?:召喚|唱え|展開)する時、([^。]*?)を([^。を]*?)(手札に戻して|破壊して|タップして|捨てて|墓地に置いて|山札の一番下に(?:好きな順序で)?置いて)もよい。(?:そうしたら|こうして[^。]*?(?:(\d+)(?:体|枚|つ))?につき)、[^。]*?コストを(\d+)少なくする/);
+    if (m) {
+      const x = altCost(m[1].replace(/^自分の手札から/, ""), (/手札から/.test(m[1]) ? "手札から" : "") + m[2], m[3]);
+      if (x) {
+        const per = /につき/.test(m[0]);
+        out.push({ k: "act", ...x, any: per, per: per ? +(m[4] || 1) : 0, red: +m[5], text: l });
+      }
+      continue;
+    }
+    if (/につき/.test(l)) continue;
+    m = l.match(/^([^。]*?(?:あれば|なら|するなら))、この(?:クリーチャー|呪文|カード)(?:の召喚|を召喚する|を唱える|の)?コストを(\d+)少なく(してもよい|する)/);
+    if (m) out.push({ k: "cond", red: +m[2], opt: m[3] === "してもよい", cond: m[1], text: l });
+  }
   return out;
 }

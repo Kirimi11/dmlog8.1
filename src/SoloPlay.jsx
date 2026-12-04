@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -524,16 +524,84 @@ export default function SoloPlay({ rows, onZoom }) {
   // mode: "spell" は呪文として唱える（ツインパクトの呪文側も）
   const spellTo = (c) => ((effectsOf(c, "spell") || {}).charger ? "mana" : "grave");
   // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
+  // 使えるコストの軽減：盤面のカードが与えるもの（Re：奪取・GQ・ササゲールなど）と、カード自身のもの（ハイパーエナジー・条件つきなど）
+  // [{ key, type: "toggle"|"act", red, label, note, on, src, sasage, a }]
+  const redsFor = (id, mode) => {
+    const s0 = live.current;
+    const card = s0.cards[id];
+    const out = [];
+    s0.z.battle.forEach((b) => {
+      if (b === id) return;
+      reducersOf(s0.cards[b].c).forEach((r, i) => {
+        if (!(r.kind === "any" || r.kind === mode)) return;
+        if (!(r.f.loose || matchFilter(r.f, card.c))) return;
+        out.push({
+          key: `b${b}_${i}`,
+          type: "toggle",
+          red: r.n,
+          label: `《${s0.cards[b].n}》${r.sasage ? "のササゲール" : ""}：コストを${r.upTo ? "最大" : ""}${r.n}少なく`,
+          note: [!r.opt && !r.cond ? "強制" : "使うか選べる", r.once && "各ターン1回まで（手で確認）", r.cond && `条件：${r.cond}`, r.sasage && `使うと《${s0.cards[b].n}》を破壊`].filter(Boolean).join("・"),
+          on: !r.opt && !r.cond,
+          src: b,
+          sasage: r.sasage,
+        });
+      });
+    });
+    selfReductions(card.c).forEach((r, i) => {
+      if (r.k === "cond") out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}（手で確認）`, on: false });
+      else if (!out.some((x) => x.type === "act")) out.push({ key: `s${i}`, type: "act", a: r, red: r.red, label: r.text === "ハイパーエナジー" ? "ハイパーエナジー" : `${altSummary({ ...r, sum: 0, n: r.any ? "好きな数" : r.n })}と軽減`, note: r.any ? `${r.per > 1 ? `${r.per}${ALT_UNIT(r)}` : ALT_UNIT(r) === "体" ? "1体" : "1枚"}につき${r.red}少なく${r.text === "ハイパーエナジー" ? "（コストが異なるクリーチャー）" : ""}` : `${r.red}少なく` });
+    });
+    return out;
+  };
+  const payInfo = (pay) => {
+    const c = st.cards[pay.id];
+    const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costOf(c.c)) || 0;
+    const reds = pay.reds || [];
+    let red = pay.manual || 0;
+    for (const r of reds) {
+      if (r.type === "toggle" && pay.on[r.key]) red += r.red;
+      if (r.type === "act") red += r.a.any ? Math.floor(pay.sel.length / (r.a.per || 1)) * r.red : pay.sel.length >= r.a.n ? r.red : 0;
+    }
+    const cost = base > 0 ? Math.max(1, base - red) : 0;
+    return { base, red: base - cost, cost };
+  };
+  // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
   const useCard = (id, to, mode, alt) => {
     mode = mode || (to === "battle" ? "creature" : "spell");
     if (mode === "spell") to = spellTo(st.cards[id].c);
     const cost = alt && alt.cost != null ? alt.cost : costOf(st.cards[id].c);
-    if (opt.payMana && cost != null && cost > 0 && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [], alt });
+    const fromHand = zoneOf(st, id) === "hand";
+    const reds = fromHand && cost > 0 ? redsFor(id, mode) : [];
+    // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
+    const side = reds.some((r) => r.type === "act" || r.sasage);
+    if (fromHand && cost != null && cost > 0 && (opt.payMana || side)) {
+      const on = {};
+      reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
+      return setPay({ id, to, mode, chosen: [], alt, reds, on, sel: [], manual: 0, noMana: !opt.payMana });
+    }
     doUse(id, to, mode, [], alt);
   };
   const payExec = (withMana) => {
-    const { id, to, mode, chosen, alt } = pay;
-    doUse(id, to, mode, withMana ? chosen : [], alt);
+    const { id, to, mode, chosen, alt, reds = [], on = {}, sel = [] } = pay;
+    const info = payInfo(pay);
+    const s0 = live.current;
+    const sas = reds.filter((r) => r.sasage && on[r.key]);
+    const act = reds.find((r) => r.type === "act");
+    if (sas.length || (act && sel.length)) {
+      const parts = [];
+      if (act && sel.length) parts.push(`${sel.map((m) => `《${s0.cards[m].n}》`).join("")}を${altActName(act.a)}`);
+      sas.forEach((r) => parts.push(`ササゲールで《${s0.cards[r.src].n}》を破壊`));
+      change(`軽減：${parts.join("、")}`, (s) => {
+        if (act)
+          sel.forEach((m) => {
+            if (act.a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
+            else place(s, m, act.a.act === "bottom" ? "deck" : act.a.act, { bottom: act.a.act === "bottom" });
+          });
+        sas.forEach((r) => place(s, r.src, "grave"));
+      });
+    }
+    const alt2 = info.red > 0 ? { ...(alt || {}), label: `${alt && alt.label ? `${alt.label}・` : ""}軽減${info.red}`, cost: info.cost } : alt;
+    doUse(id, to, mode, withMana ? chosen : [], alt2);
     setPay(null);
   };
   // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
@@ -2119,42 +2187,108 @@ export default function SoloPlay({ rows, onZoom }) {
         </Sheet>
       )}
 
-      {/* マナを選んで使う */}
+      {/* マナを選んで使う（軽減も選ぶ） */}
       {pay &&
+        st.cards[pay.id] &&
         (() => {
           const c = st.cards[pay.id];
-          const cost = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costOf(c.c)) || 0;
+          const { base, red, cost } = payInfo(pay);
           const usable = st.z.mana.filter((m) => !st.cards[m].tap);
           const chosenCivs = new Set(pay.chosen.flatMap((m) => civsOf(st.cards[m].c)));
           const need = civsOf(c.c).filter((v) => !chosenCivs.has(v));
           const short = cost - pay.chosen.length;
+          const reds = pay.reds || [];
+          const act = reds.find((r) => r.type === "act");
           return (
             <Sheet P={P} onClose={() => setPay(null)} z={40}>
-              <div style={{ fontWeight: 700 }}>《{c.n}》を使う：タップするマナを選ぶ</div>
-              <div style={{ fontSize: 12, marginTop: 4 }}>
-                コスト {cost}　選んだマナ {pay.chosen.length}/{cost}
+              <div style={{ fontWeight: 700 }}>
+                《{c.n}》を使う{pay.noMana ? "" : "：タップするマナを選ぶ"}
               </div>
-              {short > 0 && <div style={{ fontSize: 11.5, color: P.accent }}>マナがあと{short}枚足りません</div>}
-              {need.length > 0 && <div style={{ fontSize: 11.5, color: P.accent }}>{need.join("・")}のカードが入っていません</div>}
-              <div style={{ fontSize: 11, color: P.sub, margin: "4px 0 8px" }}>軽減などでコストが変わっているときも、そのまま実行できます。</div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {usable.map((m) => {
-                  const on = pay.chosen.includes(m);
-                  return (
-                    <div key={m} onClick={() => setPay({ ...pay, chosen: on ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : 0.75 }}>
-                      <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />
-                    </div>
-                  );
-                })}
-                {!usable.length && <div style={{ fontSize: 12, color: P.sub }}>使えるマナがありません</div>}
+              <div style={{ fontSize: 12.5, marginTop: 4, fontWeight: 700 }}>
+                コスト {red > 0 ? <><s style={{ color: P.sub, fontWeight: 400 }}>{base}</s> → {cost}（{red}軽減）</> : cost}
+                {!pay.noMana && <span style={{ fontWeight: 400 }}>　選んだマナ {pay.chosen.length}/{cost}</span>}
               </div>
+              {reds.length > 0 && (
+                <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: P.tray }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>軽減（タップで使う・使わないを切り替え）</div>
+                  {reds
+                    .filter((r) => r.type === "toggle")
+                    .map((r) => {
+                      const v = !!pay.on[r.key];
+                      return (
+                        <div key={r.key} onClick={() => setPay({ ...pay, on: { ...pay.on, [r.key]: !v } })} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 6px", marginBottom: 4, borderRadius: 8, cursor: "pointer", border: `1.5px solid ${v ? P.accent : P.line}`, background: v ? P.card : "transparent" }}>
+                          <span style={{ width: 18, height: 18, borderRadius: 5, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: v ? P.accent : P.card, border: `1.5px solid ${v ? P.accent : P.line}`, color: "#fff", fontSize: 12, fontWeight: 700 }}>{v ? "✓" : ""}</span>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <span style={{ fontSize: 12, fontWeight: 700 }}>{r.label}</span>
+                            <span style={{ display: "block", fontSize: 10.5, color: P.sub }}>{r.note}</span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  {act &&
+                    (() => {
+                      const cands = altCands({ id: pay.id, a: act.a });
+                      const full = !act.a.any && pay.sel.length >= act.a.n;
+                      return (
+                        <div style={{ marginTop: 4 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700 }}>{act.label}</div>
+                          <div style={{ fontSize: 10.5, color: P.sub, marginBottom: 4 }}>
+                            {act.note}。{ZN[act.a.from]}から選ぶ（選ばなければ使わない）
+                          </div>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {cands.map((m) => {
+                              const v = pay.sel.includes(m);
+                              const dis = !v && full;
+                              return (
+                                <div key={m} onClick={() => !dis && setPay({ ...pay, sel: v ? pay.sel.filter((x) => x !== m) : [...pay.sel, m] })} style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: v ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: v ? 1 : dis ? 0.35 : 0.8 }}>
+                                  <CardImage card={st.cards[m].c} name={st.cards[m].n} width={46} />
+                                  {v && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{pay.sel.indexOf(m) + 1}</span>}
+                                </div>
+                              );
+                            })}
+                            {!cands.length && <div style={{ fontSize: 11.5, color: P.sub }}>選べるカードがありません</div>}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                </div>
+              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 12 }}>
+                <span style={{ color: P.sub }}>その他の軽減（手で）</span>
+                <button onClick={() => setPay({ ...pay, manual: Math.max(0, (pay.manual || 0) - 1) })} style={{ ...mini, padding: "0 9px" }} aria-label="軽減を減らす">
+                  −
+                </button>
+                <b style={{ minWidth: 14, textAlign: "center" }}>{pay.manual || 0}</b>
+                <button onClick={() => setPay({ ...pay, manual: (pay.manual || 0) + 1 })} style={{ ...mini, padding: "0 9px" }} aria-label="軽減を増やす">
+                  ＋
+                </button>
+              </div>
+              {!pay.noMana && (
+                <>
+                  {short > 0 && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 6 }}>マナがあと{short}枚足りません</div>}
+                  {need.length > 0 && <div style={{ fontSize: 11.5, color: P.accent }}>{need.join("・")}のカードが入っていません</div>}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                    {usable.map((m) => {
+                      const on = pay.chosen.includes(m);
+                      return (
+                        <div key={m} onClick={() => setPay({ ...pay, chosen: on ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : 0.75 }}>
+                          <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />
+                        </div>
+                      );
+                    })}
+                    {!usable.length && <div style={{ fontSize: 12, color: P.sub }}>使えるマナがありません</div>}
+                  </div>
+                </>
+              )}
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
-                <button onClick={() => payExec(true)} style={sbtn(true)}>
-                  実行
+                <button onClick={() => payExec(!pay.noMana)} style={sbtn(true)}>
+                  {pay.noMana ? "使う" : "実行"}
                 </button>
-                <button onClick={() => payExec(false)} style={sbtn(false)}>
-                  マナを使わずに出す
-                </button>
+                {!pay.noMana && (
+                  <button onClick={() => payExec(false)} style={sbtn(false)}>
+                    マナを使わずに出す
+                  </button>
+                )}
                 <button onClick={() => setPay(null)} style={sbtn(false)}>
                   キャンセル
                 </button>
