@@ -710,239 +710,6 @@ export function KeyCardStatsSection({ styles, matches }) {
   );
 }
 
-const TYPE_FILTERS = ["クリーチャー", "進化クリーチャー", "呪文", "クロスギア", "城", "D2フィールド", "タマシード", "GRクリーチャー", "サイキック・クリーチャー", "ドラグハート"];
-const ABILITY_FILTERS = ["S・トリガー", "ブロッカー", "スピードアタッカー", "W・ブレイカー", "T・ブレイカー", "G・ストライク", "マッハファイター", "ジャストダイバー", "スレイヤー", "革命チェンジ", "侵略", "G・ゼロ"];
-
-// カード図鑑：全カードの検索
-export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToDeck }) {
-  const { db, loading, error } = useCards(true);
-  const [q, setQ] = useState("");
-  const [civs, setCivs] = useState([]);
-  const [type, setType] = useState("");
-  const [race, setRace] = useState("");
-  const [ability, setAbility] = useState("");
-  const [costMin, setCostMin] = useState("");
-  const [costMax, setCostMax] = useState("");
-  const [powMin, setPowMin] = useState("");
-  const [powMax, setPowMax] = useState("");
-  const [moreOpen, setMoreOpen] = useState(true);
-  const [limit, setLimit] = useState(40);
-  const [openName, setOpenName] = useState(null);
-  const [zoom, setZoom] = useState(null);
-  const [targetDeck, setTargetDeck] = useState("");
-  const [addedMsg, setAddedMsg] = useState("");
-  const cond = { civs, type: type.trim(), race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax };
-  const text = useCardText(!!ability.trim());
-  const active = !!(q.trim() || civs.length || cond.type || cond.race || cond.ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "");
-  const hits = useMemo(
-    () => (active ? searchCards(db, q, { ...cond, limit: 0 }) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db, q, active, civs, cond.type, cond.race, cond.ability, costMin, costMax, powMin, powMax, text.ready]
-  );
-  useEffect(() => setLimit(40), [q, civs, type, race, ability, costMin, costMax, powMin, powMax]);
-  const clearAll = () => {
-    setQ("");
-    setCivs([]);
-    setType("");
-    setRace("");
-    setAbility("");
-    setCostMin("");
-    setCostMax("");
-    setPowMin("");
-    setPowMax("");
-  };
-  const usage = useMemo(() => {
-    const decks = {};
-    (deckProfiles || []).forEach((p) =>
-      (p.cards || []).forEach((x) => {
-        const k = normCard(x.n);
-        (decks[k] = decks[k] || []).push(`${p.deckType}（${x.q}枚）`);
-      })
-    );
-    (deckLists || []).forEach((l) =>
-      (l.cards || []).forEach((x) => {
-        const k = normCard(x.n);
-        (decks[k] = decks[k] || []).push(`${l.name}（${x.q}枚）`);
-      })
-    );
-    const seen = {};
-    keyCardStats(matches).forEach((s) => (seen[normCard(s.name)] = s));
-    return { decks, seen };
-  }, [deckProfiles, deckLists, matches]);
-  const chip = (on) => ({ ...styles.chip, ...(on ? styles.chipActive : {}) });
-  return (
-    <section style={styles.calendarCard}>
-      <div style={styles.deckDbHeader}>
-        <span style={styles.deckDbTitle}>カード図鑑</span>
-        <span style={{ fontSize: 11, color: T("#a89c80") }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>
-      </div>
-      <div style={{ position: "relative" }}>
-        <Search size={15} color={T("#a89c80")} style={{ position: "absolute", left: 10, top: 12 }} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="カード名・よみ" style={{ ...styles.input, paddingLeft: 32 }} />
-      </div>
-      <div style={styles.chipRow}>
-        {CIV_LIST.map((c) => (
-          <button key={c} onClick={() => setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={{ ...chip(civs.includes(c)), display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <CivDots civs={[c]} />
-            {c}
-          </button>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-        <button onClick={() => setMoreOpen((v) => !v)} style={{ border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}>
-          {moreOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          詳しい条件（カードタイプ・種族・能力・コスト・パワー）
-        </button>
-        {active && (
-          <button onClick={clearAll} style={{ border: "none", background: "none", padding: 0, color: T("#b5432e"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", marginLeft: "auto" }}>
-            条件をクリア
-          </button>
-        )}
-      </div>
-      {moreOpen && (
-        <div style={{ marginTop: 4 }}>
-          <label style={styles.fieldLabel}>カードタイプ</label>
-          <input value={type} onChange={(e) => setType(e.target.value)} placeholder="例：クリーチャー、呪文、進化" style={styles.input} />
-          <div style={styles.chipRow}>
-            {TYPE_FILTERS.map((t) => (
-              <button key={t} onClick={() => setType(type === t ? "" : t)} style={chip(type === t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <label style={styles.fieldLabel}>種族</label>
-          <input value={race} onChange={(e) => setRace(e.target.value)} placeholder="例：ドラゴン、アビス、ジョーカーズ" style={styles.input} />
-          <label style={styles.fieldLabel}>能力・テキスト（効果文の言葉でも探せます。空白で区切ると全部を含むもの）</label>
-          <input value={ability} onChange={(e) => setAbility(e.target.value)} placeholder="例：S・トリガー、出た時 カードを1枚引く" style={styles.input} />
-          {text.loading && <div style={styles.hintText}>効果文のデータを読み込み中…</div>}
-          <div style={styles.chipRow}>
-            {ABILITY_FILTERS.map((a) => (
-              <button key={a} onClick={() => setAbility(ability === a ? "" : a)} style={chip(ability === a)}>
-                {a}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div>
-              <label style={styles.fieldLabel}>コスト</label>
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <input type="number" inputMode="numeric" value={costMin} onChange={(e) => setCostMin(e.target.value)} placeholder="下限" style={{ ...styles.input, padding: "8px 6px" }} />
-                <span style={{ color: T("#a89c80") }}>〜</span>
-                <input type="number" inputMode="numeric" value={costMax} onChange={(e) => setCostMax(e.target.value)} placeholder="上限" style={{ ...styles.input, padding: "8px 6px" }} />
-              </div>
-            </div>
-            <div>
-              <label style={styles.fieldLabel}>パワー</label>
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <input type="number" inputMode="numeric" step={1000} value={powMin} onChange={(e) => setPowMin(e.target.value)} placeholder="下限" style={{ ...styles.input, padding: "8px 6px" }} />
-                <span style={{ color: T("#a89c80") }}>〜</span>
-                <input type="number" inputMode="numeric" step={1000} value={powMax} onChange={(e) => setPowMax(e.target.value)} placeholder="上限" style={{ ...styles.input, padding: "8px 6px" }} />
-              </div>
-            </div>
-          </div>
-          <div style={{ ...styles.hintText, marginTop: 6 }}>
-            ツインパクトなどは上下それぞれで判定します（例：コスト2〜3の呪文 → 下側が条件に合えばヒット）。コストをちょうどで探すときは下限と上限に同じ数を入れてください。能力・テキストも上下それぞれの効果文で判定します。
-          </div>
-        </div>
-      )}
-      {loading && (
-        <div style={{ ...styles.empty, display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-          <Loader2 size={14} className="spin" />
-          カードデータを読み込み中…
-        </div>
-      )}
-      {error && <div style={styles.empty}>カードデータを読み込めませんでした（{error}）</div>}
-      {db && !active && <div style={styles.empty}>カード名や条件を入れると一覧が出ます。</div>}
-      {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
-      {db && hits.length > 0 && (
-        <>
-          <div style={{ fontSize: 11, color: T("#a89c80"), margin: "8px 0 4px" }}>{hits.length.toLocaleString()}件</div>
-          {hits.slice(0, limit).map((c) => {
-            const open = openName === c.n;
-            const k = c._n;
-            const inDecks = usage.decks[k] || [];
-            const seen = usage.seen[k];
-            return (
-              <div key={c.n} style={{ borderBottom: `1px solid ${T("#ece3cf")}` }}>
-                <button
-                  onClick={() => setOpenName(open ? null : c.n)}
-                  style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "8px 2px", border: "none", background: "none", textAlign: "left", fontFamily: "inherit", fontSize: 13, color: T("#2b2620"), cursor: "pointer" }}
-                >
-                  <CivDots civs={[...(c.c || []), ...(c.b || []).flatMap((b) => b.c || [])].filter((v, i, a) => a.indexOf(v) === i)} />
-                  <span style={{ flex: 1, minWidth: 0 }}>{c.n}</span>
-                  <span style={{ fontSize: 11, color: T("#8a7a5c"), flexShrink: 0 }}>({c.k})</span>
-                </button>
-                {open && (
-                  <div style={{ padding: "0 4px 8px 20px", display: "flex", gap: 10, alignItems: "flex-start" }}>
-                    <CardImage card={c} width={92} onClick={() => setZoom(c)} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                    {c.y && <div style={{ fontSize: 10.5, color: T("#a89c80") }}>{c.y}</div>}
-                    <CardInfo card={c} styles={styles} />
-                    {onAddToDeck && (
-                      <div style={{ display: "flex", gap: 4, marginTop: 6, alignItems: "center" }}>
-                        <select
-                          value={targetDeck}
-                          onChange={(e) => setTargetDeck(e.target.value)}
-                          style={{ ...styles.input, padding: "5px 6px", fontSize: 12, flex: 1, minWidth: 0 }}
-                        >
-                          <option value="">追加先のデッキリスト</option>
-                          {(deckLists || []).map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.name}
-                            </option>
-                          ))}
-                          <option value="__new">＋新しいデッキリスト</option>
-                        </select>
-                        <button
-                          disabled={!targetDeck}
-                          onClick={() => {
-                            const r = onAddToDeck(targetDeck, c.n);
-                            if (r && r.id) setTargetDeck(r.id);
-                            setAddedMsg(`「${r ? r.name : ""}」に1枚追加しました`);
-                            setTimeout(() => setAddedMsg(""), 1800);
-                          }}
-                          style={{ ...styles.chip, ...styles.chipActive, flexShrink: 0, opacity: targetDeck ? 1 : 0.5 }}
-                        >
-                          ＋1枚
-                        </button>
-                      </div>
-                    )}
-                    {addedMsg && <div style={{ fontSize: 11, color: T("#3a7a3a"), marginTop: 3 }}>{addedMsg}</div>}
-                    {inDecks.length > 0 && <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 4 }}>入っているデッキ：{inDecks.join("、")}</div>}
-                    {seen && (
-                      <div style={{ fontSize: 11.5, color: T("#5c5240"), marginTop: 2 }}>
-                        対戦で見た回数：{seen.n}回（{seen.win}勝{seen.lose}敗）
-                      </div>
-                    )}
-                    <a
-                      href={`https://dmwiki.net/${encodeURIComponent(`《${c.n}》`).replace(/%20/g, "+")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontSize: 11.5, color: T("#8a7a5c"), display: "inline-block", marginTop: 4 }}
-                    >
-                      Wikiで詳しく見る
-                    </a>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {hits.length > limit && (
-            <button onClick={() => setLimit((v) => v + 60)} style={styles.addMatchToTournamentBtn}>
-              さらに表示（残り{(hits.length - limit).toLocaleString()}件）
-            </button>
-          )}
-        </>
-      )}
-      {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
-      <div style={{ fontSize: 10.5, color: T("#a89c80"), marginTop: 10 }}>
-        カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報・効果文：デュエル・マスターズ Wiki（非公式）の各カードページから収集
-      </div>
-    </section>
-  );
-}
-
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach }) {
   const [editing, setEditing] = useState(null); // { id, name, cards }
@@ -1138,13 +905,10 @@ const SORTS = [
 const COST_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i));
 const POWER_OPTIONS = [...Array.from({ length: 16 }, (_, i) => String(i * 1000)), "20000", "25000", "30000", "50000", "100000"];
 
-// デッキリストの編集（全画面）：上にデッキ、下に検索結果の帯と検索バー。条件はパネルで指定する
-export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
+// 検索条件のまとまり（カード図鑑とデッキ作成で共通）
+function useCardSearch() {
   const { db, loading } = useCards(true);
-  const [name, setName] = useState(initial.name || "");
-  const [cards, setCards] = useState(initial.cards || []);
   const [q, setQ] = useState("");
-  const [panel, setPanel] = useState(false);
   const [civs, setCivs] = useState([]);
   const [civMode, setCivMode] = useState("all");
   const [type, setType] = useState("");
@@ -1155,13 +919,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
   const [powMin, setPowMin] = useState("");
   const [powMax, setPowMax] = useState("");
   const [sort, setSort] = useState("cost");
-  const [limit, setLimit] = useState(40);
-  const [selected, setSelected] = useState(null);
-  const [zoom, setZoom] = useState(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasteText, setPasteText] = useState("");
-  const [resultsOpen, setResultsOpen] = useState(true);
-
+  const [limit, setLimit] = useState(60);
   const textData = useCardText(!!ability.trim());
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   const active = !!q.trim() || condCount > 0;
@@ -1169,19 +927,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
     () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, sort, limit: 0 }) : []),
     [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort, textData.ready]
   );
-  useEffect(() => setLimit(40), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort]);
-  useEffect(() => {
-    if (active) setResultsOpen(true);
-  }, [active]);
-
-  const total = cards.reduce((s, x) => s + x.q, 0);
-  const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
-  const add = (n) => setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
-  const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
-  const rows = cards
-    .map((x) => ({ ...x, c: findCard(db, x.n) }))
-    .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
-  const clearAll = () => {
+  useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort]);
+  const clearConds = () => {
     setCivs([]);
     setCivMode("all");
     setType("");
@@ -1192,35 +939,143 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
     setPowMin("");
     setPowMax("");
   };
-  const sortLabel = (SORTS.find((s) => s[0] === sort) || SORTS[0])[1];
+  return {
+    db, loading, q, setQ, civs, setCivs, civMode, setCivMode, type, setType, race, setRace, ability, setAbility,
+    costMin, setCostMin, costMax, setCostMax, powMin, setPowMin, powMax, setPowMax, sort, setSort, limit, setLimit,
+    textData, condCount, active, hits, clearConds,
+  };
+}
 
-  const bg = T("#f4efe4");
-  const card = T("#fdfaf4");
-  const line = T("#d9cfb8");
-  const text = T("#2b2620");
-  const sub2 = T("#8a7a5c");
-  const accent = T("#b5432e");
+function palette() {
+  return {
+    bg: T("#f4efe4"),
+    card: T("#fdfaf4"),
+    line: T("#d9cfb8"),
+    text: T("#2b2620"),
+    sub: T("#8a7a5c"),
+    accent: T("#b5432e"),
+    tray: T("#ece3cf"),
+  };
+}
+
+// 条件パネル
+function FilterPanel({ f, styles, onClose }) {
+  const P = palette();
   const toggle = (on) => ({
     padding: "8px 0",
-    minWidth: 52,
+    minWidth: 48,
     borderRadius: 6,
-    border: `1px solid ${on ? accent : line}`,
-    background: on ? accent : "transparent",
-    color: on ? "#fff" : sub2,
+    border: `1px solid ${on ? P.accent : P.line}`,
+    background: on ? P.accent : "transparent",
+    color: on ? "#fff" : P.sub,
     fontSize: 14,
     fontFamily: "inherit",
     cursor: "pointer",
   });
   const sel = { ...styles.input, padding: "8px 8px", fontSize: 13.5, minWidth: 0 };
-  const rowLabel = { width: 82, flexShrink: 0, fontSize: 12.5, color: text, fontWeight: 700, whiteSpace: "nowrap" };
+  const rowLabel = { width: 82, flexShrink: 0, fontSize: 12.5, color: P.text, fontWeight: 700, whiteSpace: "nowrap" };
+  const db = f.db;
+  return (
+    <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "14px 14px 10px", zIndex: 2 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+        <span style={{ ...rowLabel, paddingTop: 8 }}>文明</span>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {["火", "水", "光", "闇", "自然", "ゼロ"].map((c) => (
+              <button key={c} onClick={() => f.setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={toggle(f.civs.includes(c))}>
+                {c}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 13 }}>
+            {[["all", "全て"], ["multi", "多色のみ"], ["mono", "単色のみ"]].map(([v, l]) => (
+              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                <input type="radio" checked={f.civMode === v} onChange={() => f.setCivMode(v)} />
+                {l}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+        <span style={rowLabel}>カードタイプ</span>
+        <select value={f.type} onChange={(e) => f.setType(e.target.value)} style={{ ...sel, flex: 1 }}>
+          <option value="">選択</option>
+          <option value="クリーチャー">クリーチャー（すべて）</option>
+          {(db?.types || []).map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+        <span style={rowLabel}>種族</span>
+        <input value={f.race} onChange={(e) => f.setRace(e.target.value)} list="dmlog-races" placeholder="選択・入力（一部でも可）" style={{ ...sel, flex: 1 }} />
+        <datalist id="dmlog-races">
+          {(db?.races || []).map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
+      </div>
+      {[["コスト", COST_OPTIONS, f.costMin, f.setCostMin, f.costMax, f.setCostMax], ["パワー", POWER_OPTIONS, f.powMin, f.setPowMin, f.powMax, f.setPowMax]].map(([label, opts, lo, setLo, hi, setHi]) => (
+        <div key={label} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+          <span style={rowLabel}>{label}</span>
+          <select value={lo} onChange={(e) => setLo(e.target.value)} style={{ ...sel, flex: 1 }}>
+            <option value="" />
+            {opts.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <span style={{ color: P.sub }}>〜</span>
+          <select value={hi} onChange={(e) => setHi(e.target.value)} style={{ ...sel, flex: 1 }}>
+            <option value="" />
+            {opts.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+        <span style={rowLabel}>能力・テキスト</span>
+        <input value={f.ability} onChange={(e) => f.setAbility(e.target.value)} list="dmlog-abilities" placeholder="例：S・トリガー、出た時 1枚引く" style={{ ...sel, flex: 1 }} />
+        <datalist id="dmlog-abilities">
+          {(db?.abilities || []).map((a) => (
+            <option key={a} value={a} />
+          ))}
+        </datalist>
+      </div>
+      <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.5 }}>
+        ツインパクトなどは上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
+        {f.textData.loading && "　効果文のデータを読み込み中…"}
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}>
+        <button onClick={f.clearConds} style={{ border: "none", background: "none", color: P.accent, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
+          全条件クリア
+        </button>
+        <button onClick={onClose} style={{ border: "none", background: "none", color: P.sub, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
+          閉じる
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// 下の検索バー：カード名・条件・並べ替え・閉じる
+function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseBtn }) {
+  const P = palette();
   const barBtn = (on) => ({
     flexShrink: 0,
     width: 58,
     height: 46,
     borderRadius: 8,
-    border: `1px solid ${on ? accent : line}`,
-    background: on ? accent : card,
-    color: on ? "#fff" : sub2,
+    border: `1px solid ${on ? P.accent : P.line}`,
+    background: on ? P.accent : P.card,
+    color: on ? "#fff" : P.sub,
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -1232,36 +1087,77 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
     position: "relative",
     padding: 0,
   });
+  const sortLabel = (SORTS.find((s) => s[0] === f.sort) || SORTS[0])[1];
+  return (
+    <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)" }}>
+      <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+        <Search size={16} color={P.sub} style={{ position: "absolute", left: 10, top: 15 }} />
+        <input value={f.q} onChange={(e) => f.setQ(e.target.value)} placeholder="カード名" style={{ ...styles.input, paddingLeft: 32, height: 46 }} />
+      </div>
+      <button onClick={() => setPanel((v) => !v)} style={barBtn(panel || f.condCount > 0)}>
+        <SlidersHorizontal size={18} />
+        条件
+        {f.condCount > 0 && !panel && (
+          <span style={{ position: "absolute", top: -6, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: "#fff", color: P.accent, border: `1px solid ${P.accent}`, fontSize: 10, fontWeight: 700, lineHeight: "15px" }}>{f.condCount}</span>
+        )}
+      </button>
+      <button onClick={() => f.setSort((SORTS[(SORTS.findIndex((s) => s[0] === f.sort) + 1) % SORTS.length] || SORTS[0])[0])} style={barBtn(false)}>
+        <ArrowUpDown size={18} />
+        {sortLabel}
+      </button>
+      <button onClick={onCloseBtn} style={barBtn(false)}>
+        {closeIcon}
+        {closeLabel}
+      </button>
+    </div>
+  );
+}
+
+// デッキリストの編集（全画面）：上にデッキ、下に検索結果の帯と検索バー。条件はパネルで指定する
+export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
+  const f = useCardSearch();
+  const { db, loading, hits, active } = f;
+  const P = palette();
+  const [name, setName] = useState(initial.name || "");
+  const [cards, setCards] = useState(initial.cards || []);
+  const [panel, setPanel] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [resultsOpen, setResultsOpen] = useState(true);
+  useEffect(() => {
+    if (active) setResultsOpen(true);
+  }, [active]);
+
+  const total = cards.reduce((s, x) => s + x.q, 0);
+  const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
+  const add = (n) => setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
+  const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
+  const rows = cards
+    .map((x) => ({ ...x, c: findCard(db, x.n) }))
+    .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
+  const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 250, background: bg, display: "flex", flexDirection: "column", color: text }}>
-      {/* 上：デッキ名と枚数 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${line}`, background: card }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
             if (window.confirm("保存せずに閉じますか？")) onClose();
           }}
-          style={{ border: "none", background: "none", color: sub2, cursor: "pointer", display: "flex", padding: 4 }}
+          style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"
         >
           <X size={20} />
         </button>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={isNew ? "デッキ名（例：5cコントロール）" : "デッキ名"}
-          style={{ ...styles.input, flex: 1, minWidth: 0, padding: "8px 10px", fontSize: 14 }}
-        />
-        <b style={{ fontSize: 13, color: total === 40 ? "#3a7a3a" : total > 40 ? accent : text, flexShrink: 0 }}>{total}/40</b>
-        <button
-          onClick={() => onSave({ name, cards })}
-          style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-        >
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isNew ? "デッキ名（例：5cコントロール）" : "デッキ名"} style={{ ...styles.input, flex: 1, minWidth: 0, padding: "8px 10px", fontSize: 14 }} />
+        <b style={{ fontSize: 13, color: total === 40 ? "#3a7a3a" : total > 40 ? P.accent : P.text, flexShrink: 0 }}>{total}/40</b>
+        <button onClick={() => onSave({ name, cards })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
           保存
         </button>
       </div>
 
-      {/* 中：デッキ */}
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }} onClick={() => setSelected(null)}>
         {cards.length > 0 && <DeckSummary list={cards} db={db} />}
         {cards.length === 0 ? (
@@ -1271,19 +1167,23 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(70px, 1fr))", gap: 6 }}>
             {rows.map((x) => (
-              <div key={x.n} style={{ position: "relative" }} onClick={(e) => {
-                e.stopPropagation();
-                setSelected(selected === x.n ? null : x.n);
-              }}>
-                <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === x.n ? `3px solid ${accent}` : "none" }} />
+              <div
+                key={x.n}
+                style={{ position: "relative" }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelected(selected === x.n ? null : x.n);
+                }}
+              >
+                <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === x.n ? `3px solid ${P.accent}` : "none" }} />
                 <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>
                 {selected === x.n && (
                   <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, background: "rgba(0,0,0,.45)", borderRadius: 4 }}>
                     <div style={{ display: "flex", gap: 6 }}>
-                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={{ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color: accent, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
+                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={roundBtn(P.accent)}>
                         <Minus size={16} />
                       </button>
-                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={{ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color: "#3a7a3a", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
+                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={roundBtn("#3a7a3a")}>
                         <Plus size={16} />
                       </button>
                     </div>
@@ -1324,112 +1224,19 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
         )}
       </div>
 
-      {/* 下：検索結果の帯・検索バー・条件パネル */}
-      <div style={{ position: "relative", borderTop: `1px solid ${line}`, background: T("#ece3cf") }}>
-        {panel && (
-          <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: card, border: `1px solid ${line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "14px 14px 10px" }}>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-              <span style={{ ...rowLabel, paddingTop: 8 }}>文明</span>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {["火", "水", "光", "闇", "自然", "ゼロ"].map((c) => (
-                    <button key={c} onClick={() => setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={toggle(civs.includes(c))}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 13 }}>
-                  {[["all", "全て"], ["multi", "多色のみ"], ["mono", "単色のみ"]].map(([v, l]) => (
-                    <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
-                      <input type="radio" name="civMode" checked={civMode === v} onChange={() => setCivMode(v)} />
-                      {l}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-              <span style={rowLabel}>カードタイプ</span>
-              <select value={type} onChange={(e) => setType(e.target.value)} style={{ ...sel, flex: 1 }}>
-                <option value="">選択</option>
-                <option value="クリーチャー">クリーチャー（すべて）</option>
-                {(db?.types || []).map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={rowLabel}>種族</span>
-              <input value={race} onChange={(e) => setRace(e.target.value)} list="dmlog-races" placeholder="選択・入力（一部でも可）" style={{ ...sel, flex: 1 }} />
-              <datalist id="dmlog-races">
-                {(db?.races || []).map((r) => (
-                  <option key={r} value={r} />
-                ))}
-              </datalist>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={rowLabel}>コスト</span>
-              <select value={costMin} onChange={(e) => setCostMin(e.target.value)} style={{ ...sel, flex: 1 }}>
-                <option value="" />
-                {COST_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-              <span style={{ color: sub2 }}>〜</span>
-              <select value={costMax} onChange={(e) => setCostMax(e.target.value)} style={{ ...sel, flex: 1 }}>
-                <option value="" />
-                {COST_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={rowLabel}>パワー</span>
-              <select value={powMin} onChange={(e) => setPowMin(e.target.value)} style={{ ...sel, flex: 1 }}>
-                <option value="" />
-                {POWER_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-              <span style={{ color: sub2 }}>〜</span>
-              <select value={powMax} onChange={(e) => setPowMax(e.target.value)} style={{ ...sel, flex: 1 }}>
-                <option value="" />
-                {POWER_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-              <span style={rowLabel}>能力・テキスト</span>
-              <input value={ability} onChange={(e) => setAbility(e.target.value)} list="dmlog-abilities" placeholder="例：S・トリガー、出た時 1枚引く" style={{ ...sel, flex: 1 }} />
-              <datalist id="dmlog-abilities">
-                {(db?.abilities || []).map((a) => (
-                  <option key={a} value={a} />
-                ))}
-              </datalist>
-            </div>
-            <div style={{ fontSize: 11, color: sub2, marginTop: 10, lineHeight: 1.5 }}>
-              ツインパクトなどは上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
-              {textData.loading && "　効果文のデータを読み込み中…"}
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}>
-              <button onClick={clearAll} style={{ border: "none", background: "none", color: accent, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
-                全条件クリア
-              </button>
-              <button onClick={() => setPanel(false)} style={{ border: "none", background: "none", color: sub2, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>
-                閉じる
-              </button>
-            </div>
-          </div>
-        )}
-
+      <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
+        {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
         {resultsOpen && (
           <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 8px 4px", minHeight: 40 }}>
-            {loading && <div style={{ fontSize: 12, color: sub2, padding: 8 }}>カードデータを読み込み中…</div>}
-            {db && !active && <div style={{ fontSize: 12, color: sub2, padding: "6px 4px" }}>カード名を入れるか「条件」で絞り込むと、ここにカードが並びます</div>}
-            {db && active && hits.length === 0 && <div style={{ fontSize: 12, color: sub2, padding: "6px 4px" }}>該当するカードがありません</div>}
-            {hits.slice(0, limit).map((c) => {
+            {loading && <div style={{ fontSize: 12, color: P.sub, padding: 8 }}>カードデータを読み込み中…</div>}
+            {db && !active && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>カード名を入れるか「条件」で絞り込むと、ここにカードが並びます</div>}
+            {db && active && hits.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>該当するカードがありません</div>}
+            {hits.slice(0, f.limit).map((c) => {
               const n = qtyOf(c.n);
               return (
                 <div key={c.n} style={{ position: "relative", flexShrink: 0 }}>
                   <CardImage card={c} width={84} onClick={() => add(c.n)} />
-                  {n > 0 && (
-                    <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>
-                  )}
+                  {n > 0 && <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>}
                   <button
                     onClick={() => setZoom({ c, n: c.n })}
                     aria-label="拡大"
@@ -1440,46 +1247,158 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose }) {
                 </div>
               );
             })}
-            {hits.length > limit && (
-              <button onClick={() => setLimit((v) => v + 60)} style={{ flexShrink: 0, width: 84, height: 118, borderRadius: 6, border: `1px dashed ${line}`, background: "transparent", color: sub2, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer" }}>
+            {hits.length > f.limit && (
+              <button onClick={() => f.setLimit((v) => v + 60)} style={{ flexShrink: 0, width: 84, height: 118, borderRadius: 6, border: `1px dashed ${P.line}`, background: "transparent", color: P.sub, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer" }}>
                 さらに表示
                 <br />
-                （残り{hits.length - limit}）
+                （残り{hits.length - f.limit}）
               </button>
             )}
           </div>
         )}
-        {active && resultsOpen && <div style={{ fontSize: 10.5, color: sub2, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで1枚追加</div>}
-
-        <div style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 8px calc(env(safe-area-inset-bottom, 0px) + 8px)" }}>
-          <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-            <Search size={16} color={sub2} style={{ position: "absolute", left: 10, top: 15 }} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="カード名" style={{ ...styles.input, paddingLeft: 32, height: 46 }} />
-          </div>
-          <button onClick={() => setPanel((v) => !v)} style={barBtn(panel || condCount > 0)}>
-            <SlidersHorizontal size={18} />
-            条件
-            {condCount > 0 && !panel && (
-              <span style={{ position: "absolute", top: -6, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: "#fff", color: accent, border: `1px solid ${accent}`, fontSize: 10, fontWeight: 700, lineHeight: "15px" }}>{condCount}</span>
-            )}
-          </button>
-          <button onClick={() => setSort((SORTS[(SORTS.findIndex((s) => s[0] === sort) + 1) % SORTS.length] || SORTS[0])[0])} style={barBtn(false)}>
-            <ArrowUpDown size={18} />
-            {sortLabel}
-          </button>
-          <button
-            onClick={() => {
-              setPanel(false);
-              setResultsOpen((v) => !v);
-            }}
-            style={barBtn(false)}
-          >
-            {resultsOpen ? <X size={18} /> : <ChevronUp size={18} />}
-            {resultsOpen ? "閉じる" : "一覧"}
-          </button>
-        </div>
+        {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで1枚追加</div>}
+        <SearchBar
+          f={f}
+          styles={styles}
+          panel={panel}
+          setPanel={setPanel}
+          closeLabel={resultsOpen ? "閉じる" : "一覧"}
+          closeIcon={resultsOpen ? <X size={18} /> : <ChevronUp size={18} />}
+          onCloseBtn={() => {
+            setPanel(false);
+            setResultsOpen((v) => !v);
+          }}
+        />
       </div>
       {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
+    </div>
+  );
+}
+
+// カード図鑑（全画面）：検索結果をカード画像で並べ、タップで詳細。下の検索バーと条件パネルはデッキ作成と同じ
+export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, onAddToDeck, onClose }) {
+  const f = useCardSearch();
+  const { db, loading, hits, active } = f;
+  const P = palette();
+  const [panel, setPanel] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  const [targetDeck, setTargetDeck] = useState("");
+  const [addedMsg, setAddedMsg] = useState("");
+  const usage = useMemo(() => {
+    const decks = {};
+    const push = (k, v) => (decks[k] = decks[k] || []).push(v);
+    (deckLists || []).forEach((l) => (l.cards || []).forEach((x) => push(normCard(x.n), `${l.name}（${x.q}枚）`)));
+    (deckProfiles || []).forEach((p) => (p.cards || []).forEach((x) => push(normCard(x.n), `図鑑：${p.deckType}（${x.q}枚）`)));
+    const seen = {};
+    keyCardStats(matches).forEach((s) => (seen[normCard(s.name)] = s));
+    return { decks, seen };
+  }, [deckProfiles, deckLists, matches]);
+  const inDecks = detail ? usage.decks[detail._n] || [] : [];
+  const seen = detail ? usage.seen[detail._n] : null;
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
+        <button onClick={onClose} style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }} aria-label="閉じる">
+          <X size={20} />
+        </button>
+        <span style={{ ...styles.deckDbTitle, flex: 1 }}>カード図鑑</span>
+        <span style={{ fontSize: 11.5, color: P.sub }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>
+      </div>
+
+      <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }}>
+        {loading && <div style={styles.empty}>カードデータを読み込み中…</div>}
+        {db && !active && (
+          <div style={{ ...styles.empty, marginTop: 20 }}>
+            下の検索欄にカード名を入れるか「条件」で絞り込むと、ここにカードが並びます。タップすると詳しい情報が出ます。
+          </div>
+        )}
+        {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
+        {active && hits.length > 0 && <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>{hits.length.toLocaleString()}件</div>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: 6 }}>
+          {hits.slice(0, f.limit).map((c) => (
+            <div key={c.n} style={{ minWidth: 0 }}>
+              <CardImage card={c} width={80} onClick={() => setDetail(c)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+            </div>
+          ))}
+        </div>
+        {hits.length > f.limit && (
+          <button onClick={() => f.setLimit((v) => v + 60)} style={{ ...styles.addMatchToTournamentBtn, width: "100%", justifyContent: "center", marginTop: 8 }}>
+            さらに表示（残り{(hits.length - f.limit).toLocaleString()}件）
+          </button>
+        )}
+        <div style={{ fontSize: 10.5, color: P.sub, marginTop: 12, lineHeight: 1.5 }}>
+          カード画像は公式サイトのものをその場で表示しています（アプリには保存していません）。カード情報・効果文：デュエル・マスターズ Wiki（非公式）の各カードページから収集
+        </div>
+      </div>
+
+      <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
+        {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
+        <SearchBar f={f} styles={styles} panel={panel} setPanel={setPanel} closeLabel="閉じる" closeIcon={<X size={18} />} onCloseBtn={onClose} />
+      </div>
+
+      {detail && (
+        <div onClick={() => setDetail(null)} style={{ position: "fixed", inset: 0, zIndex: 260, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85vh", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px)", boxSizing: "border-box" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <CivDots civs={cardFaces(detail).flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i)} />
+              <b style={{ flex: 1, fontSize: 15 }}>{detail.n}</b>
+              <button onClick={() => setDetail(null)} style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex" }} aria-label="閉じる">
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+              <CardImage card={detail} width={120} onClick={() => setZoom(detail)} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {detail.y && <div style={{ fontSize: 10.5, color: P.sub }}>{detail.y}</div>}
+                <CardInfo card={detail} styles={styles} />
+              </div>
+            </div>
+            {onAddToDeck && (
+              <div style={{ display: "flex", gap: 6, marginTop: 10, alignItems: "center" }}>
+                <select value={targetDeck} onChange={(e) => setTargetDeck(e.target.value)} style={{ ...styles.input, padding: "8px 8px", fontSize: 13, flex: 1, minWidth: 0 }}>
+                  <option value="">追加先のデッキリスト</option>
+                  {(deckLists || []).map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                  <option value="__new">＋新しいデッキリスト</option>
+                </select>
+                <button
+                  disabled={!targetDeck}
+                  onClick={() => {
+                    const r = onAddToDeck(targetDeck, detail.n);
+                    if (r && r.id) setTargetDeck(r.id);
+                    setAddedMsg(`「${r ? r.name : ""}」に1枚追加しました`);
+                    setTimeout(() => setAddedMsg(""), 1800);
+                  }}
+                  style={{ ...styles.chip, ...styles.chipActive, flexShrink: 0, padding: "8px 14px", opacity: targetDeck ? 1 : 0.5 }}
+                >
+                  ＋1枚
+                </button>
+              </div>
+            )}
+            {addedMsg && <div style={{ fontSize: 11.5, color: "#3a7a3a", marginTop: 4 }}>{addedMsg}</div>}
+            {inDecks.length > 0 && <div style={{ fontSize: 12, color: P.text, marginTop: 8 }}>入っているデッキ：{inDecks.join("、")}</div>}
+            {seen && (
+              <div style={{ fontSize: 12, color: P.text, marginTop: 4 }}>
+                対戦で見た回数：{seen.n}回（{seen.win}勝{seen.lose}敗）
+              </div>
+            )}
+            <a
+              href={`https://dmwiki.net/${encodeURIComponent(`《${detail.n}》`).replace(/%20/g, "+")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ fontSize: 12, color: P.sub, display: "inline-block", marginTop: 8 }}
+            >
+              Wikiで詳しく見る
+            </a>
+          </div>
+        </div>
+      )}
+      {zoom && <CardZoom card={zoom} onClose={() => setZoom(null)} />}
     </div>
   );
 }

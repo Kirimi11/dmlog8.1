@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
-import { CardBrowser, DeckBuilder, DeckListAttach, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
+import { CardBrowserScreen, DeckBuilder, DeckListAttach, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -6589,12 +6589,13 @@ export default function BattleRecord() {
               />
             )}
             {key === "cards" && cardDbOpen && (
-              <CardBrowser
+              <CardBrowserScreen
                 styles={styles}
                 deckProfiles={deckProfiles}
                 deckLists={deckLists}
                 matches={matches}
                 onAddToDeck={addCardToDeckList}
+                onClose={() => setCardDbOpen(false)}
               />
             )}
             {key === "deckdb" && deckDbOpen && (
