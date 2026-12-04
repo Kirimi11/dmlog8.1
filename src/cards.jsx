@@ -2260,6 +2260,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const offColor = (n) => fmt.id === "duepa" && partnerCivs && n !== partner && civsOf(findCard(db, n)).some((v) => !partnerCivs.includes(v));
   const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
   const swipe = React.useRef(null);
+  const traySwipe = React.useRef(null);
   const [flash, setFlash] = useState(null);
   const [toast, setToast] = useState(null);
   const showToast = (msg) => {
@@ -2533,7 +2534,49 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             {(active ? hits.slice(0, f.limit) : freq).map((c) => {
               const n = qtyOf(c.n);
               return (
-                <div key={c.n} style={{ position: "relative", flexShrink: 0 }}>
+                <div
+                  key={c.n}
+                  style={{ position: "relative", flexShrink: 0, touchAction: "pan-x", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+                  onDragStart={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    // 指を離した場所がカードの外でも分かるように、画面全体で離したことを受け取る
+                    const st = { x: e.clientX, y: e.clientY, used: false };
+                    traySwipe.current = st;
+                    const up = (ev) => {
+                      window.removeEventListener("pointerup", up);
+                      window.removeEventListener("pointercancel", up);
+                      if (ev.type !== "pointerup") return;
+                      const dx = ev.clientX - st.x;
+                      const dy = ev.clientY - st.y;
+                      // 上にフリックで1枚追加、下にフリックで1枚減らす（タップでも1枚追加）
+                      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+                        st.used = true;
+                        const pn = physicalName(db, c.n);
+                        if (dy < 0) {
+                          if (qtyOf(pn) < capOf(pn)) bumpFlash(c.n, "+1");
+                          bumpCardUsage(c.n);
+                          add(c.n);
+                        } else if (qtyOf(pn) > 0) {
+                          sub(pn);
+                          bumpFlash(c.n, "−1");
+                        }
+                      }
+                    };
+                    window.addEventListener("pointerup", up);
+                    window.addEventListener("pointercancel", up);
+                  }}
+                  onClickCapture={(e) => {
+                    if (traySwipe.current && traySwipe.current.used) {
+                      e.stopPropagation();
+                      traySwipe.current = null;
+                    }
+                  }}
+                >
+                  {flash && flash.n === c.n && (
+                    <span key={flash.t} style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", zIndex: 2, padding: "2px 8px", borderRadius: 10, background: flash.d === "+1" ? "#3a7a3a" : flash.d === "−1" ? P.accent : "rgba(0,0,0,.8)", whiteSpace: "nowrap", color: "#fff", fontSize: 13, fontWeight: 700, pointerEvents: "none", animation: "dmlogFlash .7s ease-out forwards" }}>
+                      {flash.d}
+                    </span>
+                  )}
                   <CardImage card={c} width={84} onClick={() => { bumpCardUsage(c.n); add(c.n); }} />
                   {n > 0 && <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>}
                   {regulationOf(c.n) && <span style={{ position: "absolute", left: 3, bottom: 3, padding: "1px 5px", borderRadius: 4, background: regulationOf(c.n) === "premium" ? "#222" : "#b5402e", color: "#fff", fontSize: 10, fontWeight: 700 }}>{regulationOf(c.n) === "premium" ? "プレ殿" : "殿堂"}</span>}
@@ -2556,8 +2599,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             )}
           </div>
         )}
-        {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで1枚追加</div>}
-        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップで1枚追加</div>}
+        {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップか上フリックで1枚追加、下フリックで1枚減らす</div>}
+        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップか上フリックで1枚追加、下フリックで1枚減らす</div>}
         <SearchBar
           f={f}
           styles={styles}
