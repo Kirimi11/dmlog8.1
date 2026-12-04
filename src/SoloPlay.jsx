@@ -1,9 +1,11 @@
-// 一人回し：デッキリストのカードを、自分の手で動かして試す（効果は自動では処理しない）
+// 一人回し：デッキリストのカードを、自分の手で動かして試す
+// 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
-import React, { useMemo, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers } from "lucide-react";
-import { CardImage, CivDots, palette } from "./cards.jsx";
+import React, { useMemo, useRef, useState } from "react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap } from "lucide-react";
+import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -108,13 +110,19 @@ export default function SoloPlay({ rows, onZoom }) {
   const [showSet, setShowSet] = useState(false);
   const [opt, setOpt] = useState(() => {
     try {
-      return { payMana: false, overlap: false, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
+      return { payMana: false, overlap: false, auto: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
     } catch {
-      return { payMana: false, overlap: false };
+      return { payMana: false, overlap: false, auto: true };
     }
   });
   const [msg, setMsg] = useState("");
   const [drag, setDrag] = useState(null); // { id, x, y, over }
+  // 処理中の効果：{ src, steps, i, sel: [], all }
+  const [fx, setFx] = useState(null);
+  // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
+  const live = useRef(st);
+  live.current = st;
+  const text = useCardText(true);
 
   if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
@@ -126,14 +134,15 @@ export default function SoloPlay({ rows, onZoom }) {
       // ignore
     }
   };
-  const flash = (m) => {
+  const flash = (m, ms = 2000) => {
     setMsg(m);
-    setTimeout(() => setMsg((x) => (x === m ? "" : x)), 2000);
+    setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms);
   };
-  // 盤面を変える操作。label は履歴に出す説明
+  // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   const change = (label, fn) => {
-    const n = clone(st);
+    const n = clone(live.current);
     if (fn(n) === false) return;
+    live.current = n;
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
       entries.push({ label, turn: n.turn, st: n });
@@ -248,21 +257,171 @@ export default function SoloPlay({ rows, onZoom }) {
       s.cards[target] = { ...t, under: [] };
       s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])] };
     });
+  const stackOntoFx = (id, target) => {
+    stackOnto(id, target);
+    if (opt.auto) startFx(id, "creature");
+  };
   const toggleTap = (id) => change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap }));
   const flip = (id) => change(st.cards[id].up ? "カードを裏向きにする" : `《${st.cards[id].n}》を表向きにする`, (s) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up }));
 
   // 使う（マナを選んで払う）
-  const useCard = (id, to) => {
-    if (opt.payMana && costOf(st.cards[id].c) != null && zoneOf(st, id) === "hand") return setPay({ id, to, chosen: [] });
-    move(id, to);
+  // mode: "spell" は呪文として唱える（ツインパクトの呪文側も）
+  const spellTo = (c) => ((effectsOf(c, "spell") || {}).charger ? "mana" : "grave");
+  const useCard = (id, to, mode) => {
+    mode = mode || (to === "battle" ? "creature" : "spell");
+    if (mode === "spell") to = spellTo(st.cards[id].c);
+    if (opt.payMana && costOf(st.cards[id].c) != null && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [] });
+    if (mode === "spell") change(`《${st.cards[id].n}》を唱える${to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => place(s, id, to));
+    else move(id, to);
+    if (opt.auto) startFx(id, mode);
   };
   const payExec = (withMana) => {
-    const { id, to, chosen } = pay;
-    change(`《${st.cards[id].n}》を使う${withMana && chosen.length ? `（マナ${chosen.length}枚をタップ）` : ""}`, (s) => {
+    const { id, to, mode, chosen } = pay;
+    change(`《${st.cards[id].n}》を${mode === "spell" ? "唱える" : "使う"}${withMana && chosen.length ? `（マナ${chosen.length}枚をタップ）` : ""}`, (s) => {
       if (withMana) chosen.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
       place(s, id, to);
     });
     setPay(null);
+    if (opt.auto) startFx(id, mode);
+  };
+
+  // ---------- 効果の処理 ----------
+  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, head: 1 };
+  const isAuto = (x) => AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may);
+  const stepsFor = (id, mode) => {
+    const c = live.current.cards[id];
+    const r = c && effectsOf(c.c, mode);
+    return r && r.steps.length ? [{ k: "head", name: c.n, src: id }, ...r.steps.map((x) => ({ ...x, src: id }))] : [];
+  };
+  const startFx = (id, mode, force) => {
+    if (!opt.auto && !force) return;
+    const steps = stepsFor(id, mode);
+    if (!steps.length) return force && flash("自動で処理できる効果が見つかりませんでした");
+    if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), ...steps, ...fx.steps.slice(fx.i + 1)] });
+    else advance({ steps, i: 0 });
+  };
+  const toLabel = (x) => (x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
+  // 自動で進められる手順を実行する。返り値は、後ろに差し込む手順（GR召喚したクリーチャーの効果など）
+  const runStep = (x) => {
+    const s0 = live.current;
+    const n = x.n || 1;
+    switch (x.k) {
+      case "draw":
+        if (!s0.z.deck.length) return flash("山札がありません"), [];
+        change(`効果：カードを${n}枚引く`, (s) => {
+          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
+        });
+        return [];
+      case "top":
+        if (!s0.z.deck.length) return [];
+        change(`効果：山札の上から${n}枚を${x.tap ? "タップして" : ""}${ZN[x.to]}へ`, (s) => {
+          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], x.to, { tap: x.tap });
+        });
+        return [];
+      case "look":
+        if (!s0.z.deck.length) return [];
+        change(`効果：山札の上から${n}枚を見る`, (s) => {
+          s.lookFrom = "deck";
+          s.lookUp = true;
+          s.z.deck.slice(0, n).forEach((id) => place(s, id, "look"));
+        });
+        return [];
+      case "rest": {
+        const ids = s0.z.look.slice();
+        if (!ids.length) return [];
+        change(`効果：残り${ids.length}枚を${x.shuffle ? "シャッフルして" : ""}${toLabel(x)}へ`, (s) => {
+          const back = x.shuffle ? shuffle(ids) : ids;
+          if (x.to === "deck") {
+            s.z.look = [];
+            back.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
+            s.z.deck = x.bottom ? [...s.z.deck, ...back] : [...back, ...s.z.deck];
+          } else back.forEach((id) => place(s, id, x.to));
+          s.lookFrom = null;
+        });
+        return [];
+      }
+      case "shuffle":
+        change("効果：山札をシャッフル", (s) => (s.z.deck = shuffle(s.z.deck)));
+        return [];
+      case "gr": {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const id = live.current.z.gr[0];
+          if (!id) break;
+          change(`効果：GR召喚《${live.current.cards[id].n}》`, (s) => place(s, id, "battle"));
+          out.push(...stepsFor(id, "creature"));
+        }
+        return out;
+      }
+      default:
+        return [];
+    }
+  };
+  // 次の、選ぶ必要がある手順まで進める
+  const advance = (f, skipIf) => {
+    const steps = f.steps.slice();
+    let i = f.i;
+    while (i < steps.length) {
+      const x = steps[i];
+      // 「〜してもよい」をしなかったときは、続く「そうしたら、」を飛ばす
+      if (x.ifPrev && skipIf) {
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
+      if (x.k !== "head") skipIf = false;
+      if (!isAuto(x)) break;
+      const ins = runStep(x);
+      steps.splice(i + 1, 0, ...ins);
+      i++;
+    }
+    if (i >= steps.length) {
+      setFx(null);
+      const names = steps.filter((x) => x.k === "head").map((x) => `《${x.name}》`);
+      if (names.length) flash(`${names.join("・")}の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
+      return;
+    }
+    setFx({ steps, i, sel: [], all: false });
+  };
+  const fxNext = (ins = [], skip = false) => {
+    const steps = fx.steps.slice();
+    steps.splice(fx.i + 1, 0, ...ins);
+    if (skip) steps[fx.i] = { ...steps[fx.i], skipped: true };
+    advance({ steps, i: fx.i + 1 }, skip);
+  };
+  // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
+  const fxDo = (ids, cnt) => {
+    const x = fx.steps[fx.i];
+    if (x.k === "pick") {
+      const ins = [];
+      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
+        (x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom }));
+      });
+      // バトルゾーンに出したクリーチャーの「出た時」も続けて処理する
+      if (x.to === "battle") ids.forEach((id) => ins.push(...stepsFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")));
+      return fxNext(ins);
+    }
+    if (x.k === "self") {
+      const id = x.src;
+      if (zoneOf(st, id) || parentOf(st, id)) change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ`, (s) => place(s, id, x.to, { bottom: x.bottom }));
+      return fxNext();
+    }
+    const ins = runStep({ ...x, may: false, n: cnt || x.n });
+    fxNext(ins);
+  };
+  const fxStop = () => setFx(null);
+  const startFxSteps = (steps) => {
+    if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), ...steps, ...fx.steps.slice(fx.i + 1)] });
+    else advance({ steps, i: 0 });
+  };
+  // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
+  const useTrigger = (id) => {
+    const c = live.current.cards[id].c;
+    const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
+    const mode = spellStrig || isSpell(c) ? "spell" : "creature";
+    const to = mode === "spell" ? spellTo(c) : "battle";
+    change(`S・トリガー：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : "出す"}`, (s) => place(s, id, to));
+    return stepsFor(id, mode);
   };
 
   // ---------- 指で動かす ----------
@@ -390,8 +549,162 @@ export default function SoloPlay({ rows, onZoom }) {
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{msg}</div>}
 
+      {/* 処理中の効果 */}
+      {fx &&
+        (() => {
+          const x = fx.steps[fx.i];
+          const head = [...fx.steps.slice(0, fx.i + 1)].reverse().find((y) => y.k === "head");
+          const srcName = x.k === "strig" ? x.name : head ? head.name : "";
+          const yesNo = (yes, no = "しない") => (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+              {yes}
+              <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                {no}
+              </button>
+            </div>
+          );
+          let body = null;
+          if (x.k === "strig")
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>《{x.name}》はS・トリガーを持っています。コストを支払わずに使いますか？</div>
+                {yesNo(
+                  <button onClick={() => fxNext(useTrigger(x.src))} style={sbtn(true)}>
+                    S・トリガーで使う
+                  </button>,
+                  "使わない（手札に残す）"
+                )}
+              </>
+            );
+          else if (x.k === "pick") {
+            const zoneIds = st.z[x.from] || [];
+            const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
+            const cands = fx.all ? zoneIds : ok;
+            const lim = x.n >= 99 ? cands.length : x.n;
+            const need = Math.min(lim, cands.length);
+            const canGo = x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need;
+            const showFace = (id) => x.from === "deck" || x.from === "look" || st.cards[id].up;
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>
+                  {ZN[x.from]}から{x.cond ? `「${x.cond}」を` : ""}
+                  {x.n >= 99 ? "好きな数" : `${x.n}枚`}
+                  {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
+                </div>
+                {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 220, overflowY: "auto" }}>
+                  {cands.map((id) => {
+                    const on = fx.sel.includes(id);
+                    return (
+                      <div
+                        key={id}
+                        onClick={() => setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
+                        style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on || !fx.sel.length ? 1 : 0.7 }}
+                      >
+                        {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={50} /> : <CardBack w={50} />}
+                      </div>
+                    );
+                  })}
+                  {!cands.length && <div style={{ fontSize: 12, color: P.sub }}>選べるカードがありません</div>}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                  <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
+                    決定（{fx.sel.length}枚）
+                  </button>
+                  <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                    {cands.length ? "選ばない" : "次へ"}
+                  </button>
+                  {ok.length < zoneIds.length && (
+                    <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
+                      <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
+                      条件に合わないカードも出す
+                    </label>
+                  )}
+                </div>
+              </>
+            );
+          } else if (x.k === "modes")
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>{x.text}</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
+                  {x.options.map((o, oi) => {
+                    const on = fx.sel.includes(oi);
+                    return (
+                      <button key={oi} onClick={() => setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] })} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px" }}>
+                        ▶ {o.text}
+                      </button>
+                    );
+                  })}
+                </div>
+                {yesNo(
+                  <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: head && head.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                    決定（{fx.sel.length}つ）
+                  </button>,
+                  "選ばない"
+                )}
+              </>
+            );
+          else if (x.k === "manual")
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>{x.text}</div>
+                <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自動では処理できない文です。カードを動かして処理してから次へ進んでください。</div>
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <button onClick={() => fxNext()} style={sbtn(true)}>
+                    処理した（次へ）
+                  </button>
+                </div>
+              </>
+            );
+          else
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${srcName}》`) : stepLabel(x)}</div>
+                {yesNo(
+                  x.k === "draw" && x.upTo ? (
+                    Array.from({ length: x.n }, (_, k) => k + 1).map((k) => (
+                      <button key={k} onClick={() => fxDo(null, k)} style={sbtn(true)}>
+                        {k}枚引く
+                      </button>
+                    ))
+                  ) : (
+                    <button onClick={() => fxDo()} style={sbtn(true)}>
+                      する
+                    </button>
+                  )
+                )}
+              </>
+            );
+          return (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                <Zap size={14} color={P.accent} />
+                <b style={{ fontSize: 12.5, flex: 1, minWidth: 0 }}>{srcName ? `《${srcName}》の効果` : "効果"}</b>
+                <button onClick={fxStop} style={mini}>
+                  中止
+                </button>
+              </div>
+              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "head" && y.k !== "strig").length > 1 ? "block" : "none" }}>
+                {fx.steps
+                  .filter((y) => y.k !== "head" && y.k !== "strig")
+                  .map((y, j) => {
+                    const idx = fx.steps.indexOf(y);
+                    return (
+                      <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
+                        {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
+                        {stepLabel(y)}
+                      </div>
+                    );
+                  })}
+              </div>
+              {body}
+            </div>
+          );
+        })()}
+
       {/* 山札などから見ているカード */}
-      {st.z.look.length > 0 && (
+      {st.z.look.length > 0 && !(fx && fx.steps[fx.i].k === "pick" && fx.steps[fx.i].from === "look") && (
         <div data-zone="look" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
             {ZN[st.lookFrom || "deck"]}から見ているカード {st.z.look.length}枚（左が上）
@@ -741,6 +1054,11 @@ export default function SoloPlay({ rows, onZoom }) {
                   <button
                     onClick={() => {
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
+                      if (opt.auto && hasStrig(selCard.c)) {
+                        const step = { k: "strig", src: sel, name: selCard.n };
+                        if (fx) setFx({ ...fx, steps: [...fx.steps.slice(0, fx.i + 1), step, ...fx.steps.slice(fx.i + 1)] });
+                        else setFx({ steps: [step], i: 0, sel: [], all: false });
+                      }
                       setSel(null);
                     }}
                     style={sbtn(true)}
@@ -785,9 +1103,44 @@ export default function SoloPlay({ rows, onZoom }) {
                 }}
                 style={gridBtn(true)}
               >
-                {isSpell(selCard.c) ? "唱える（墓地へ）" : "使う（バトルへ）"}
+                {isSpell(selCard.c) ? `唱える（${spellTo(selCard.c) === "mana" ? "マナ" : "墓地"}へ）` : "使う（バトルへ）"}
               </button>
+              {!isSpell(selCard.c) && (selCard.c.b || []).some((f) => /呪文/.test(f.t || "")) && (
+                <button
+                  onClick={() => {
+                    useCard(sel, "grave", "spell");
+                    setSel(null);
+                  }}
+                  style={gridBtn(true)}
+                >
+                  呪文側を唱える
+                </button>
+              )}
+              {hasStrig(selCard.c) && (
+                <button
+                  onClick={() => {
+                    const ins = useTrigger(sel);
+                    setSel(null);
+                    if (ins.length) startFxSteps(ins);
+                  }}
+                  style={gridBtn(false)}
+                >
+                  S・トリガーで使う（コストなし）
+                </button>
+              )}
             </div>
+          )}
+          {!selHidden && (selFrom === "battle" || selFrom === "grave" || selFrom === "mana") && text.ready && (effectsOf(selCard.c, isSpell(selCard.c) ? "spell" : "creature") || { steps: [] }).steps.length > 0 && (
+            <button
+              onClick={() => {
+                startFx(sel, isSpell(selCard.c) ? "spell" : "creature", true);
+                setSel(null);
+              }}
+              style={{ ...sbtn(false), marginTop: 10 }}
+            >
+              <Zap size={13} />
+              {isSpell(selCard.c) ? "呪文の効果をもう一度処理" : "「出た時」の効果を処理"}
+            </button>
           )}
           <div style={{ fontSize: 11.5, color: P.sub, margin: "12px 0 6px" }}>移動する</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
@@ -862,7 +1215,7 @@ export default function SoloPlay({ rows, onZoom }) {
                 <div
                   key={id}
                   onClick={() => {
-                    stackOnto(stackFor, id);
+                    stackOntoFx(stackFor, id);
                     setStackFor(null);
                     setSel(null);
                   }}
@@ -957,6 +1310,10 @@ export default function SoloPlay({ rows, onZoom }) {
               閉じる
             </button>
           </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
+            <input type="checkbox" checked={opt.auto} onChange={(e) => saveOpt({ ...opt, auto: e.target.checked })} />
+            効果自動処理（beta）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
+          </label>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.payMana} onChange={(e) => saveOpt({ ...opt, payMana: e.target.checked })} />
             手札のカードを使うときに、タップするマナを選ぶ（足りないマナ・文明を知らせる）
