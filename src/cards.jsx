@@ -510,13 +510,45 @@ export function CardInfo({ card, styles }) {
 }
 
 // 名前を打つと候補が出る入力欄。カードDBに無い名前（新弾など）もそのまま追加できる
+// カードを入力した回数（デッキ作成やキーカードで選んだ回数）。何も入力していないとき、よく使うカードを上に出すのに使う
+const USAGE_KEY = "dmlog_card_usage";
+function readUsage() {
+  try {
+    const v = JSON.parse(localStorage.getItem(USAGE_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+export function bumpCardUsage(names) {
+  const u = readUsage();
+  (Array.isArray(names) ? names : [names]).forEach((n) => n && (u[n] = (u[n] || 0) + 1));
+  try {
+    localStorage.setItem(USAGE_KEY, JSON.stringify(u));
+  } catch {
+    // ignore
+  }
+}
+// よく入力するカード（回数の多い順）。カードデータにあるものだけ
+function frequentCards(db, limit) {
+  if (!db) return [];
+  const u = readUsage();
+  return Object.keys(u)
+    .sort((a, b) => u[b] - u[a])
+    .map((n) => findCard(db, n))
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
 export function CardPicker({ styles, onPick, placeholder = "カード名・よみで検索", buttonLabel = "追加" }) {
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
-  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : []), [db, q]);
+  const [focus, setFocus] = useState(false);
+  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : focus ? frequentCards(db, 8) : []), [db, q, focus]);
   const pick = (name) => {
     const n = (name || "").trim().replace(/^《|》$/g, "");
     if (!n) return;
+    bumpCardUsage(n);
     onPick(n);
     setQ("");
   };
@@ -526,9 +558,12 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onFocus={() => setFocus(true)}
+          onBlur={() => setTimeout(() => setFocus(false), 200)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
+              if (!q.trim()) return;
               pick(hits[0] ? hits[0].n : q);
             }
           }}
@@ -546,6 +581,7 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
       {error && <div style={styles.hintText}>カードデータを読み込めませんでした（{error}）。名前を直接入力して追加できます。</div>}
       {hits.length > 0 && (
         <div style={{ border: `1px solid ${T("#d9cfb8")}`, borderRadius: 6, marginTop: 4, overflow: "hidden" }}>
+          {!q.trim() && <div style={{ fontSize: 11, color: T("#8a7a5c"), padding: "3px 10px", background: T("#ece3cf") }}>よく入力するカード</div>}
           {hits.map((c) => (
             <button
               key={c.n}
@@ -1941,6 +1977,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
 
   const total = cards.reduce((s, x) => s + x.q, 0);
   const qtyOf = (n) => (cards.find((x) => x.n === n) || {}).q || 0;
+  const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
   const add = (n) => setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
   const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
   const rows = cards
@@ -2035,7 +2072,9 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={8} placeholder={"1行に1種類\n4 終末の時計 ザ・クロック\n天災 デドダム ×4"} style={{ ...styles.input, fontSize: 12.5, resize: "vertical" }} />
             <button
               onClick={() => {
-                setCards(parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n })));
+                const next = parseDeckText(pasteText).map((x) => ({ ...x, n: (findCard(db, x.n) || x).n }));
+                bumpCardUsage(next.filter((x) => !cards.some((y) => y.n === x.n)).map((x) => x.n));
+                setCards(next);
                 setPasteOpen(false);
               }}
               style={styles.addMatchToTournamentBtn}
@@ -2051,13 +2090,13 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         {resultsOpen && (
           <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 8px 4px", minHeight: 40 }}>
             {loading && <div style={{ fontSize: 12, color: P.sub, padding: 8 }}>カードデータを読み込み中…</div>}
-            {db && !active && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>カード名を入れるか「条件」で絞り込むと、ここにカードが並びます</div>}
+            {db && !active && freq.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>カード名を入れるか「条件」で絞り込むと、ここにカードが並びます</div>}
             {db && active && hits.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>該当するカードがありません</div>}
-            {hits.slice(0, f.limit).map((c) => {
+            {(active ? hits.slice(0, f.limit) : freq).map((c) => {
               const n = qtyOf(c.n);
               return (
                 <div key={c.n} style={{ position: "relative", flexShrink: 0 }}>
-                  <CardImage card={c} width={84} onClick={() => add(c.n)} />
+                  <CardImage card={c} width={84} onClick={() => { bumpCardUsage(c.n); add(c.n); }} />
                   {n > 0 && <span style={{ position: "absolute", left: 3, top: 3, padding: "1px 6px", borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700 }}>{n}</span>}
                   <button
                     onClick={() => setZoom({ c, n: c.n })}
@@ -2079,6 +2118,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           </div>
         )}
         {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで1枚追加</div>}
+        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>よく入力するカード・タップで1枚追加</div>}
         <SearchBar
           f={f}
           styles={styles}
