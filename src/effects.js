@@ -67,18 +67,46 @@ export function parseFilter(phrase) {
     f.civ = civs;
     p = p.replace(/^(?:文明)?の/, "");
   }
-  take(/^(?:カード|枚)$/, () => {});
-  take(/進化クリーチャー$/, () => (f.type = "進化"));
-  take(/クリーチャー$/, () => (f.type = f.type || "クリーチャー"));
-  take(/呪文$/, () => (f.type = "呪文"));
-  take(/(?:カード)$/, () => {});
-  p = p.replace(/の$/, "").trim();
-  // 残った言葉は種族か名前の一部として扱う（カタカナ・漢字だけのとき）
-  if (p && /^[゠-ヿー・一-鿿]+$/.test(p) && p.length <= 16) {
-    f.word = p;
-    p = "";
+  // 「ジョーカーズ・カード」「進化ジョーカーズ・クリーチャー」「メタリカ・カードとドラゴン・カードと呪文」など。
+  // と／または／、で分けたそれぞれを { type, word } にして、どれかに合えばよい
+  const parts = p
+    .replace(/の$/, "")
+    .split(/と|または|、/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const any = [];
+  for (let w of parts) {
+    const one = {};
+    if (/^(?:カード|枚)$/.test(w)) {
+      any.push(one);
+      continue;
+    }
+    if (/^進化/.test(w) && w !== "進化") {
+      one.evo = true;
+      w = w.replace(/^進化/, "");
+    }
+    if (/クリーチャー$/.test(w)) {
+      one.type = one.evo || /^進化クリーチャー$/.test(w) ? "進化" : "クリーチャー";
+      w = w.replace(/クリーチャー$/, "");
+    } else if (/呪文$/.test(w)) {
+      one.type = "呪文";
+      w = w.replace(/呪文$/, "");
+    } else if (/カード$/.test(w)) w = w.replace(/カード$/, "");
+    if (/^進化$/.test(w)) {
+      one.type = "進化";
+      w = "";
+    }
+    w = w.replace(/[・の]$/, "").trim();
+    if (w) {
+      if (/^[\u30a0-\u30ffー・\u4e00-\u9fffA-Za-z0-9]+$/.test(w) && w.length <= 16) one.word = w;
+      else one.bad = true;
+    }
+    if (one.evo && !one.type) one.type = "進化";
+    any.push(one);
   }
-  if (p) f.loose = true; // 読み取れない条件が残った：絞り込まない
+  if (any.some((x) => x.bad)) f.loose = true; // 読み取れない条件が残った：絞り込まない
+  else if (any.length === 1) Object.assign(f, any[0]);
+  else if (any.length > 1) f.any = any;
   return f;
 }
 
@@ -97,7 +125,15 @@ export function matchFilter(f, c) {
   if (f.type === "進化" && !/進化/.test(t)) return false;
   if (f.noEvo && /進化/.test(t)) return false;
   if (f.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
-  if (f.word && !faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.word)) || (x.n || "").includes(f.word) || (x.t || "").includes(f.word))) return false;
+  const one = (g) => {
+    if (g.type === "クリーチャー" && !faces.some((x) => /クリーチャー/.test(x.t || ""))) return false;
+    if (g.type === "進化" && !/進化/.test(t)) return false;
+    if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
+    if (g.word && !faces.some((x) => (x.r || c.r || []).some((r) => r.includes(g.word)) || (x.n || "").includes(g.word) || (x.t || "").includes(g.word))) return false;
+    return true;
+  };
+  if (!one(f)) return false;
+  if (f.any && !f.any.some(one)) return false;
   return true;
 }
 
