@@ -639,11 +639,37 @@ function frequentCards(db, limit) {
     .slice(0, limit);
 }
 
+// 新しく出たカード（カード番号の年と弾の数字が大きい順）。両面カードの裏の面は除く
+function newestCards(db, limit) {
+  if (!db) return [];
+  if (!db._newest) {
+    const key = (c) => {
+      const m = /^dm(\d\d)([a-z]+)(\d+)-(\d+)/.exec(c.i || "");
+      return m ? [+m[1], m[2] === "sp" || m[2] === "bd" || m[2] === "sd" ? 0 : 1, +m[3], -+m[4]] : null;
+    };
+    db._newest = db.list
+      .filter((c) => !c.fr && key(c))
+      .map((c) => [key(c), c])
+      .sort((a, b) => {
+        for (let i = 0; i < 4; i++) if (a[0][i] !== b[0][i]) return b[0][i] - a[0][i];
+        return 0;
+      })
+      .map((x) => x[1]);
+  }
+  return db._newest.slice(0, limit);
+}
+// 何も入力していないときの候補：よく入力するカード → 新しいカード
+function suggestCards(db, limit) {
+  const freq = frequentCards(db, limit);
+  const seen = new Set(freq.map((c) => c.n));
+  return [...freq, ...newestCards(db, limit * 2).filter((c) => !seen.has(c.n))].slice(0, limit);
+}
+
 export function CardPicker({ styles, onPick, placeholder = "カード名・よみで検索", buttonLabel = "追加" }) {
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
-  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : focus ? frequentCards(db, 8) : []), [db, q, focus]);
+  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : focus ? suggestCards(db, 8) : []), [db, q, focus]);
   const pick = (name) => {
     const n = (name || "").trim().replace(/^《|》$/g, "");
     if (!n) return;
@@ -680,7 +706,7 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
       {error && <div style={styles.hintText}>カードデータを読み込めませんでした（{error}）。名前を直接入力して追加できます。</div>}
       {hits.length > 0 && (
         <div style={{ border: `1px solid ${T("#d9cfb8")}`, borderRadius: 6, marginTop: 4, overflow: "hidden" }}>
-          {!q.trim() && <div style={{ fontSize: 11, color: T("#8a7a5c"), padding: "3px 10px", background: T("#ece3cf") }}>よく入力するカード</div>}
+          {!q.trim() && <div style={{ fontSize: 11, color: T("#8a7a5c"), padding: "3px 10px", background: T("#ece3cf") }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}</div>}
           {hits.map((c) => (
             <button
               key={c.n}
@@ -2178,7 +2204,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     setFlash({ n, d, t });
     setTimeout(() => setFlash((f) => (f && f.t === t ? null : f)), 700);
   };
-  const freq = useMemo(() => (db && !active ? frequentCards(db, 60) : []), [db, active, cards.length]);
+  const freq = useMemo(() => (db && !active ? suggestCards(db, 60) : []), [db, active, cards.length]);
   useCardText(true);
   const regNow = useRegulation();
   const add = (raw) => {
@@ -2294,7 +2320,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
         {cards.length === 0 ? (
           <div style={{ ...styles.empty, marginTop: 20 }}>
-            下の検索欄にカード名を入れるか「条件」で絞り込むと、カードの一覧が下に出ます。タップするとデッキに1枚追加されます。
+            下に並んでいるカード（よく入力するカード・新しいカード）をタップすると、デッキに1枚追加されます。カード名を入れるか「条件」で絞り込んで探すこともできます。
           </div>
         ) : (
           groups.map((g) => (
@@ -2463,7 +2489,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           </div>
         )}
         {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで1枚追加</div>}
-        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>よく入力するカード・タップで1枚追加</div>}
+        {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップで1枚追加</div>}
         <SearchBar
           f={f}
           styles={styles}
