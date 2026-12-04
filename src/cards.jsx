@@ -49,6 +49,11 @@ export function loadCards() {
           types: countBy(faces.map((f) => f.t)),
           races: uniq(faces.flatMap((f) => f.r || [])),
           abilities: countBy(faces.flatMap((f) => f.a || [])),
+          keywords: (() => {
+            const m = {};
+            list.forEach((c) => cardKeywords(c).forEach((k) => (m[k] = (m[k] || 0) + 1)));
+            return Object.keys(m).sort((a, b) => m[b] - m[a]).map((k) => ({ k, n: m[k] }));
+          })(),
         };
         return cardsCache;
       })
@@ -160,6 +165,20 @@ const inRange = (v, lo, hi) => {
   return true;
 };
 
+// キーワード能力の「種類」：数字やコストの指定を外す（例：マナ武装4 → マナ武装、＜バズレンダ＞[無色(2)] → ＜バズレンダ＞）
+export function keywordBase(a) {
+  return (a || "")
+    .replace(/\[.*?\]|（.*?）|\(.*?\)/g, "")
+    .replace(/[+＋]?[0-9０-９]+$/, "")
+    .replace(/[:：]$/, "")
+    .trim();
+}
+
+function cardKeywords(c) {
+  if (!c._kw) c._kw = new Set(cardFaces(c).flatMap((f) => (f.a || []).map(keywordBase)).filter(Boolean));
+  return c._kw;
+}
+
 // カード1枚の「面」：通常は1つ、ツインパクトなどは上と下の2つ。種類・種族・能力・コスト・パワーの条件は同じ面でそろっているかを見る
 function cardFaces(c) {
   return [c, ...(c.b || [])];
@@ -184,7 +203,7 @@ function faceMatches(f, { type, race, ability, costMin, costMax, powMin, powMax 
 
 export function searchCards(db, query, opts = {}) {
   if (!db) return [];
-  const { civs = [], civMode = "all", type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", sort = "", limit = 60 } = opts;
+  const { civs = [], civMode = "all", type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", kws = [], kwMode = "and", sort = "", limit = 60 } = opts;
   const q = normCard(query);
   const faceCond = { type, race, ability, costMin, costMax, powMin, powMax };
   const needFace = type || race || ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "";
@@ -197,6 +216,10 @@ export function searchCards(db, query, opts = {}) {
       const n = new Set(all.filter((v) => v !== "無色")).size;
       if (civMode === "multi" && n < 2) continue;
       if (civMode === "mono" && n !== 1) continue;
+    }
+    if (kws.length) {
+      const have = cardKeywords(c);
+      if (kwMode === "or" ? !kws.some((k) => have.has(k)) : !kws.every((k) => have.has(k))) continue;
     }
     if (needFace && !cardFaces(c).some((f) => faceMatches(f, faceCond))) continue;
     out.push(c);
@@ -212,7 +235,7 @@ export function searchCards(db, query, opts = {}) {
   else if (q) {
     const rank = (c) => (c._n === q ? 0 : c._n.startsWith(q) || c._s.startsWith(q) ? 1 : 2);
     out.sort((a, b) => rank(a) - rank(b) || a.n.length - b.n.length);
-  } else if (needFace || civs.length || civMode !== "all") {
+  } else if (needFace || kws.length || civs.length || civMode !== "all") {
     out.sort((a, b) => (parseInt(a.k, 10) || 0) - (parseInt(b.k, 10) || 0));
   }
   return limit ? out.slice(0, limit) : out;
@@ -1154,16 +1177,18 @@ function useCardSearch() {
   const [costMax, setCostMax] = useState("");
   const [powMin, setPowMin] = useState("");
   const [powMax, setPowMax] = useState("");
+  const [kws, setKws] = useState([]);
+  const [kwMode, setKwMode] = useState("and");
   const [sort, setSort] = useState("cost");
   const [limit, setLimit] = useState(60);
   const textData = useCardText(!!ability.trim());
-  const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
+  const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   const active = !!q.trim() || condCount > 0;
   const hits = useMemo(
-    () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, sort, limit: 0 }) : []),
-    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort, textData.ready]
+    () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0 }) : []),
+    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready]
   );
-  useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, sort]);
+  useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort]);
   const clearConds = () => {
     setCivs([]);
     setCivMode("all");
@@ -1174,10 +1199,12 @@ function useCardSearch() {
     setCostMax("");
     setPowMin("");
     setPowMax("");
+    setKws([]);
+    setKwMode("and");
   };
   return {
     db, loading, q, setQ, civs, setCivs, civMode, setCivMode, type, setType, race, setRace, ability, setAbility,
-    costMin, setCostMin, costMax, setCostMax, powMin, setPowMin, powMax, setPowMax, sort, setSort, limit, setLimit,
+    costMin, setCostMin, costMax, setCostMax, powMin, setPowMin, powMax, setPowMax, kws, setKws, kwMode, setKwMode, sort, setSort, limit, setLimit,
     textData, condCount, active, hits, clearConds,
   };
 }
@@ -1195,6 +1222,54 @@ export function palette() {
 }
 
 // 条件パネル
+// キーワード能力のチェックボックス（よく使われる順。「もっと見る」で全部）
+function KeywordChecks({ f, rowLabel }) {
+  const P = palette();
+  const [all, setAll] = useState(false);
+  const [filter, setFilter] = useState("");
+  const list = f.db?.keywords || [];
+  const nf = normCard(filter);
+  const shown = (all ? list : list.slice(0, 24)).filter((x) => !nf || normCard(x.k).includes(nf));
+  // 選んだものは、一覧に出ていなくても先頭に表示
+  const picked = f.kws.filter((k) => !shown.some((x) => x.k === k)).map((k) => ({ k, n: 0 }));
+  const toggle = (k) => f.setKws((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]));
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12 }}>
+      <span style={{ ...rowLabel, paddingTop: 4 }}>キーワード</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 12, fontSize: 12.5, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }}>
+          {[["and", "すべて持つ"], ["or", "どれかを持つ"]].map(([v, l]) => (
+            <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <input type="radio" checked={f.kwMode === v} onChange={() => f.setKwMode(v)} />
+              {l}
+            </label>
+          ))}
+          {f.kws.length > 0 && (
+            <button onClick={() => f.setKws([])} style={{ border: "none", background: "none", color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: 0 }}>
+              選択を外す（{f.kws.length}）
+            </button>
+          )}
+        </div>
+        {all && <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="キーワードを絞り込む" style={{ width: "100%", boxSizing: "border-box", padding: "6px 8px", fontSize: 13, border: `1px solid ${P.line}`, borderRadius: 6, background: P.bg, color: P.text, fontFamily: "inherit", marginBottom: 6 }} />}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "2px 8px", maxHeight: all ? 240 : "none", overflowY: all ? "auto" : "visible" }}>
+          {[...picked, ...shown].map(({ k, n }) => (
+            <label key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, padding: "3px 0", cursor: "pointer", minWidth: 0 }}>
+              <input type="checkbox" checked={f.kws.includes(k)} onChange={() => toggle(k)} style={{ flexShrink: 0, accentColor: P.accent }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k}</span>
+              {n > 0 && <span style={{ fontSize: 10, color: P.sub, flexShrink: 0 }}>{n}</span>}
+            </label>
+          ))}
+        </div>
+        {list.length > 24 && (
+          <button onClick={() => { setAll(!all); setFilter(""); }} style={{ border: "none", background: "none", color: P.sub, fontSize: 12, fontFamily: "inherit", cursor: "pointer", padding: "4px 0 0" }}>
+            {all ? "よく使うものだけ表示" : `もっと見る（全${list.length}種類）`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function FilterPanel({ f, styles, onClose }) {
   const P = palette();
   const toggle = (on) => ({
@@ -1276,6 +1351,7 @@ function FilterPanel({ f, styles, onClose }) {
           </select>
         </div>
       ))}
+      <KeywordChecks f={f} rowLabel={rowLabel} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
         <span style={rowLabel}>能力・テキスト</span>
         <input value={f.ability} onChange={(e) => f.setAbility(e.target.value)} list="dmlog-abilities" placeholder="例：S・トリガー、出た時 1枚引く" style={{ ...sel, flex: 1 }} />
@@ -1286,7 +1362,7 @@ function FilterPanel({ f, styles, onClose }) {
         </datalist>
       </div>
       <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.5 }}>
-        ツインパクトなどは上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
+        キーワードはカード全体（ツインパクトは上下どちらか）で判定、それ以外の条件は上下それぞれで判定します。能力・テキストは、キーワード能力と効果文の両方から探します（空白で区切ると、全部の言葉を含むカード）。
         {f.textData.loading && "　効果文のデータを読み込み中…"}
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}>
