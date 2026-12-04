@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -181,6 +181,12 @@ export default function SoloPlay({ rows, onZoom }) {
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
     const c = { ...s.cards[id], tap: !!o.tap };
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
+    if (to !== "battle") {
+      // J・O・E・B・A・D・ニンジャ・ストライクで出た印は、バトルゾーンを離れたら消す
+      delete c.joe;
+      delete c.bad;
+      delete c.ninja;
+    }
     const under = c.under || [];
     c.under = [];
     if (o.bottom) s.z[to].push(id);
@@ -243,9 +249,21 @@ export default function SoloPlay({ rows, onZoom }) {
   };
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果を処理する
   const endTurn = () => {
-    change(`${st.turn}ターン目を終了`, (s) => {
+    const joe = st.z.battle.filter((id) => st.cards[id].joe);
+    const bad = st.z.battle.filter((id) => st.cards[id].bad);
+    const extra = [joe.length ? `J・O・E${joe.length}体を山札の下へ・${joe.length}枚ドロー` : "", bad.length ? `B・A・D${bad.length}体を破壊` : ""].filter(Boolean).join("・");
+    change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
       s.ended = true;
       s.atk = null;
+      s.kiri = null;
+      // J・O・E：ターンの終わりに山札の一番下へ置き、そうしたら1枚引く
+      joe.forEach((id) => {
+        if (!s.z.battle.includes(id)) return;
+        place(s, id, "deck", { bottom: true });
+        if (s.z.deck.length > 1) place(s, s.z.deck[0], "hand");
+      });
+      // B・A・D：ターンの終わりに破壊
+      bad.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"));
     });
     turnTriggers("end");
   };
@@ -299,6 +317,91 @@ export default function SoloPlay({ rows, onZoom }) {
     if (opt.auto) startFx(id, "creature");
   };
   const toggleTap = (id) => change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap }));
+  // ---------- 別の方法で使う（手札） ----------
+  // シンパシー：条件に合う自分のカードの数だけコストが少なくなる（「自分の墓地にある」「マナゾーンにある」ならそのゾーンを数える）
+  const sympathyCost = (id, a) => {
+    const c = st.cards[id].c;
+    const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : "battle";
+    const f = parseCond(a.cond.replace(/^自分の(?:墓地|マナゾーン)にある/, ""));
+    const n = st.z[zone].filter((x) => f.loose || matchCond(f, st.cards[x].c)).length;
+    const k = costOf(c) || 0;
+    return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone };
+  };
+  const altButtons = (id) => {
+    const card = st.cards[id];
+    const c = card.c;
+    const k = costOf(c) || 0;
+    const sp = isSpell(c);
+    return altAbilities(c)
+      .filter((a) => ["joe", "bad", "gzero", "sympathy"].includes(a.k))
+      .map((a) => {
+        let label, alt, note;
+        if (a.k === "joe") {
+          alt = { label: "J・O・E", cost: Math.max(0, k - a.n), mark: "joe" };
+          label = `J・O・E（コスト${alt.cost}）`;
+          note = "ターンの終わりに山札の下へ置いて1枚引く";
+        } else if (a.k === "bad") {
+          alt = { label: "B・A・D", cost: Math.max(0, k - a.n), mark: "bad" };
+          label = `B・A・D（コスト${alt.cost}）`;
+          note = "ターンの終わりに破壊";
+        } else if (a.k === "gzero") {
+          alt = { label: "G・ゼロ", cost: 0 };
+          label = "G・ゼロ（コストなし）";
+          note = `条件：${a.cond}（手で確認）`;
+        } else {
+          const r = sympathyCost(id, a);
+          alt = { label: "シンパシー", cost: r.cost };
+          label = `シンパシー（コスト${r.cost}）`;
+          note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}`;
+        }
+        return (
+          <button
+            key={a.k}
+            onClick={() => {
+              useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", alt);
+              setSel(null);
+            }}
+            style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}
+          >
+            {label}
+            <span style={{ fontSize: 10, fontWeight: 400, color: P.sub }}>{note}</span>
+          </button>
+        );
+      });
+  };
+  // Jチェンジ（マナ）・Jクライム（墓地）：攻撃中のクリーチャーと入れ替えられるカード
+  const jSwaps = (s0) => {
+    const at = s0.atk && s0.cards[s0.atk.id];
+    if (!at) return [];
+    return altAbilities(at.c)
+      .filter((a) => a.k === "jchange" || a.k === "jclimb")
+      .flatMap((a) => {
+        const zone = a.k === "jchange" ? "mana" : "grave";
+        return s0.z[zone]
+          .filter((x, i, arr) => arr.findIndex((y) => s0.cards[y].n === s0.cards[x].n) === i)
+          .filter((x) => {
+            const c = s0.cards[x].c;
+            return /クリーチャー/.test(c.t || "") && (costOf(c) || 0) <= a.n && (c.r || []).some((r) => r.includes(a.word));
+          })
+          .map((x) => ({ a, x, zone }));
+      });
+  };
+  const jSwap = (x, zone) => {
+    const s0 = live.current;
+    const at = s0.atk.id;
+    change(`${zone === "mana" ? "Jチェンジ" : "Jクライム"}：《${s0.cards[at].n}》と${ZN[zone]}の《${s0.cards[x].n}》を入れ替える`, (s) => {
+      place(s, at, zone);
+      place(s, x, "battle", { tap: true });
+      s.cards[x] = { ...s.cards[x], bt: -1 };
+      s.atk = { ...s.atk, id: x };
+    });
+    if (opt.auto) startFx(x, "creature");
+  };
+  // キリフダッシュ：攻撃でシールドをブレイクしたあと、手札から指定のコストで召喚
+  const kiriCards = (s0) => s0.z.hand.filter((h, i) => s0.z.hand.findIndex((y) => s0.cards[y].n === s0.cards[h].n) === i && altAbilities(s0.cards[h].c).some((a) => a.k === "kirifuda"));
+  // S・バック：ブレイクで手札に来たカードを捨てて、手札のS・バックを持つカードをコストなしで使う
+  const sbackCards = (s0, broken) => s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.f.loose || matchCond(a.f, s0.cards[broken].c))));
+
   // ---------- 攻撃・ブロック ----------
   const isCreature = (c) => [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
   const sickOf = (id) => {
@@ -308,7 +411,7 @@ export default function SoloPlay({ rows, onZoom }) {
     return !k.has("スピードアタッカー");
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
-  const atkCards = (s0) => s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja"));
+  const atkCards = (s0) => [...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja")), ...jSwaps(s0)];
   const attack = (id, target) => {
     const c = st.cards[id];
     const k = keywordsOf(c.c);
@@ -332,6 +435,7 @@ export default function SoloPlay({ rows, onZoom }) {
       change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}`, (s) => {
         s.opp = Math.max(0, s.opp - n);
         s.atk = null;
+        if (kiriCards(s).length) s.kiri = c.n;
       });
     else {
       change(`《${c.n}》でダイレクトアタック`, (s) => {
@@ -403,25 +507,29 @@ export default function SoloPlay({ rows, onZoom }) {
   // 使う（マナを選んで払う）
   // mode: "spell" は呪文として唱える（ツインパクトの呪文側も）
   const spellTo = (c) => ((effectsOf(c, "spell") || {}).charger ? "mana" : "grave");
-  const useCard = (id, to, mode) => {
+  // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
+  const useCard = (id, to, mode, alt) => {
     mode = mode || (to === "battle" ? "creature" : "spell");
     if (mode === "spell") to = spellTo(st.cards[id].c);
-    if (opt.payMana && costOf(st.cards[id].c) != null && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [] });
-    doUse(id, to, mode, []);
+    const cost = alt && alt.cost != null ? alt.cost : costOf(st.cards[id].c);
+    if (opt.payMana && cost != null && cost > 0 && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [], alt });
+    doUse(id, to, mode, [], alt);
   };
   const payExec = (withMana) => {
-    const { id, to, mode, chosen } = pay;
-    doUse(id, to, mode, withMana ? chosen : []);
+    const { id, to, mode, chosen, alt } = pay;
+    doUse(id, to, mode, withMana ? chosen : [], alt);
     setPay(null);
   };
   // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
-  const doUse = (id, to, mode, mana) => {
+  const doUse = (id, to, mode, mana, alt) => {
     const steps = opt.auto ? stepsFor(id, mode) : [];
     const viaUse = mode === "spell" && steps.length > 0;
     const name = live.current.cards[id].n;
-    change(`《${name}》を${mode === "spell" ? "唱える" : "使う"}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
+    const how = alt ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
+    change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
       place(s, id, viaUse ? "use" : to);
+      if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
     });
     if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps)]);
   };
@@ -441,7 +549,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may));
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig" || x.k === "finish");
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
@@ -853,7 +961,32 @@ export default function SoloPlay({ rows, onZoom }) {
                 )}
               </>
             );
-          else if (x.k === "rest") {
+          else if (x.k === "sback") {
+            const cands = sbackCards(st, x.src);
+            body = (
+              <>
+                <div style={{ fontSize: 13 }}>S・バック：ブレイクで手札に加わった《{st.cards[x.src].n}》を捨てて、次のカードをコストを支払わずに使えます</div>
+                {cands.map((h) => (
+                  <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                    <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}</div>
+                    <button
+                      onClick={() => {
+                        const sp = isSpell(st.cards[h].c);
+                        change(`S・バック：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
+                        doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: "S・バック", cost: 0 });
+                        fxNext();
+                      }}
+                      style={sbtn(true)}
+                    >
+                      使う
+                    </button>
+                  </div>
+                ))}
+                {yesNo(null, "使わない")}
+              </>
+            );
+          } else if (x.k === "rest") {
             const ids = st.z.look;
             body = (
               <>
@@ -1136,7 +1269,22 @@ export default function SoloPlay({ rows, onZoom }) {
                   </button>
                 </div>
               ))}
-              {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札に攻撃時に使えるカードはありません</div>}
+              {jSwaps(st).map(({ a, x, zone }) => (
+                <div key={"j" + x} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                  <CardImage card={st.cards[x].c} name={st.cards[x].n} width={38} onClick={() => onZoom({ c: st.cards[x].c, n: st.cards[x].n })} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[x].n}</div>
+                    <div style={{ fontSize: 10.5, color: P.sub }}>
+                      {a.k === "jchange" ? "Jチェンジ" : "Jクライム"}
+                      {a.n}：{ZN[zone]}のコスト{a.n}以下の{a.word}
+                    </div>
+                  </div>
+                  <button onClick={() => jSwap(x, zone)} style={sbtn(true)}>
+                    入れ替える
+                  </button>
+                </div>
+              ))}
+              {!list.length && !jSwaps(st).length && <div style={{ fontSize: 12, color: P.sub }}>攻撃時に使えるカードはありません</div>}
               <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                 <button onClick={resolveAttack} style={sbtn(true)}>
                   {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
@@ -1145,6 +1293,36 @@ export default function SoloPlay({ rows, onZoom }) {
             </div>
           );
         })()}
+
+      {/* キリフダッシュ：シールドをブレイクした攻撃の終わりに */}
+      {st.kiri && kiriCards(st).length > 0 && (
+        <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700 }}>キリフダッシュ：《{st.kiri}》がシールドをブレイクしました</div>
+          <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札のキリフダッシュを持つカードを、指定のコストで召喚できます。</div>
+          {kiriCards(st).map((h) => {
+            const a = altAbilities(st.cards[h].c).find((y) => y.k === "kirifuda");
+            return (
+              <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
+                <button
+                  onClick={() => {
+                    change("キリフダッシュを使う", (s) => (s.kiri = null));
+                    useCard(h, "battle", "creature", { label: "キリフダッシュ", cost: a.n });
+                  }}
+                  style={sbtn(true)}
+                >
+                  召喚（{a.civs.join("/")}
+                  {a.n}）
+                </button>
+              </div>
+            );
+          })}
+          <button onClick={() => change("キリフダッシュを使わない", (s) => (s.kiri = null))} style={{ ...sbtn(false), marginTop: 6 }}>
+            使わない
+          </button>
+        </div>
+      )}
 
       {/* 相手の攻撃：ニンジャ・ストライク */}
       {st.oppAtk &&
@@ -1609,6 +1787,7 @@ export default function SoloPlay({ rows, onZoom }) {
                     onClick={() => {
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
                       if (opt.auto && hasStrig(selCard.c)) queue([trigEff(sel)]);
+                      if (opt.auto && sbackCards(live.current, sel).length) queue([mkEff(sel, selCard.n, [{ k: "sback", src: sel }])]);
                       setSel(null);
                     }}
                     style={sbtn(true)}
@@ -1666,6 +1845,7 @@ export default function SoloPlay({ rows, onZoom }) {
                   呪文側を唱える
                 </button>
               )}
+              {altButtons(sel)}
               {hasStrig(selCard.c) && (
                 <button
                   onClick={() => {
@@ -1782,7 +1962,7 @@ export default function SoloPlay({ rows, onZoom }) {
       {pay &&
         (() => {
           const c = st.cards[pay.id];
-          const cost = costOf(c.c) || 0;
+          const cost = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costOf(c.c)) || 0;
           const usable = st.z.mana.filter((m) => !st.cards[m].tap);
           const chosenCivs = new Set(pay.chosen.flatMap((m) => civsOf(st.cards[m].c)));
           const need = civsOf(c.c).filter((v) => !chosenCivs.has(v));
