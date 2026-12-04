@@ -66,7 +66,7 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag }) {
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -84,6 +84,19 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag }) 
         <span style={{ position: "absolute", inset: 0, zIndex: 2, borderRadius: Math.max(3, w / 16), outline: "3px solid #e0533d", outlineOffset: -1, background: "rgba(224,83,61,.18)", pointerEvents: "none" }}>
           <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: "#e0533d", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{mark}</span>
         </span>
+      )}
+      {onAttack && (
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAttack();
+          }}
+          aria-label={`${card.n}で攻撃`}
+          style={{ position: "absolute", right: -4, top: -6, zIndex: 4, width: 26, height: 26, borderRadius: 13, border: "2px solid #fff", background: "#e0533d", color: "#fff", fontSize: 13, lineHeight: 1, padding: 0, cursor: "pointer", boxShadow: "0 1px 4px rgba(0,0,0,.35)", touchAction: "manipulation" }}
+        >
+          ⚔
+        </button>
       )}
       {n > 0 && (
         <span style={{ position: "absolute", left: 1, top: 1, zIndex: 1, display: "flex", alignItems: "center", gap: 1, padding: "0 4px", borderRadius: 8, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 10, fontWeight: 700, pointerEvents: "none" }}>
@@ -440,8 +453,17 @@ export default function SoloPlay({ rows, onZoom }) {
     const k = keywordsOf(c.c);
     return !k.has("スピードアタッカー");
   };
+  // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
+  const canAttack = (id) => {
+    const c = st.cards[id];
+    return !multi && !st.atk && !fx && !st.ended && c.up && !c.tap && isCreature(c.c) && !sickOf(id) && !/^このクリーチャーは(?:相手プレイヤーを)?攻撃できない/m.test(String(c.c.e || "").normalize("NFKC"));
+  };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
-  const atkCards = (s0) => [...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja")), ...jSwaps(s0)];
+  // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
+  const atkCards = (s0) => {
+    const at = s0.atk && s0.cards[s0.atk.id];
+    return [...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k !== "ninja" && (a.f.loose || !at || matchCond(a.f, at.c)))), ...jSwaps(s0)];
+  };
   const attack = (id, target) => {
     const c = st.cards[id];
     const k = keywordsOf(c.c);
@@ -1709,7 +1731,7 @@ export default function SoloPlay({ rows, onZoom }) {
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} />
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
