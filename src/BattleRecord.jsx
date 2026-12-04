@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
+import { Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search } from "lucide-react";
 import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
@@ -2302,6 +2302,13 @@ export default function BattleRecord() {
   const [tournamentPoints, setTournamentPoints] = useState([]); // [{id, tournament, date, points}]
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [screen, setScreen] = useState("home");
+  const [deckHubTab, setDeckHubTab] = useState(() => {
+    try {
+      return localStorage.getItem("dmlog_deck_hub_tab") === "search" ? "search" : "list";
+    } catch {
+      return "list";
+    }
+  });
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const d = new Date();
     d.setDate(1);
@@ -6020,6 +6027,50 @@ export default function BattleRecord() {
         </div>
       )}
 
+      {screen === "deck" && (() => {
+        // デッキ：デッキリストの作成とカード検索を1つのタブにまとめる
+        const seg = (
+          <div style={{ display: "flex", gap: 4, padding: 3, borderRadius: 10, background: th("#ece3cf") }}>
+            {[
+              ["list", "デッキリスト", ListTree],
+              ["search", "カード検索", Search],
+            ].map(([k, label, Icon]) => (
+              <button
+                key={k}
+                onClick={() => {
+                  setDeckHubTab(k);
+                  try {
+                    localStorage.setItem("dmlog_deck_hub_tab", k);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "8px 0", border: "none", borderRadius: 8, background: deckHubTab === k ? th("#fdfaf4") : "transparent", color: deckHubTab === k ? th("#b5432e") : th("#8a7a5c"), fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", boxShadow: deckHubTab === k ? "0 1px 3px rgba(0,0,0,.12)" : "none" }}
+              >
+                <Icon size={15} />
+                {label}
+              </button>
+            ))}
+          </div>
+        );
+        return deckHubTab === "search" ? (
+          <CardBrowserScreen
+            embedded
+            headerSlot={seg}
+            styles={styles}
+            deckProfiles={deckProfiles}
+            deckLists={deckLists}
+            matches={matches}
+            onAddToDeck={addCardToDeckList}
+          />
+        ) : (
+          <section style={{ margin: "12px 16px" }}>
+            <div style={{ marginBottom: 10 }}>{seg}</div>
+            <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
+          </section>
+        );
+      })()}
+
       {screen === "settings" && (
         <section style={styles.settingsMenu}>
           <div style={styles.backupCard}>
@@ -6056,8 +6107,6 @@ export default function BattleRecord() {
           </div>
           {[
             ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["deckbuild", "デッキリスト作成", "カードを選んでリストを作り、図鑑のデッキに追加", ListTree, deckBuildOpen, () => { setDeckBuildOpen((v) => !v); setCardDbOpen(false); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["cards", "カード図鑑", "全カードを名前・文明・コストで検索", Search, cardDbOpen, () => { setCardDbOpen((v) => !v); setDeckBuildOpen(false); setDeckDbOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
             ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
@@ -6591,26 +6640,6 @@ export default function BattleRecord() {
             </div>
           )}
         </section>
-            )}
-            {key === "deckbuild" && deckBuildOpen && (
-              <DeckBuilder
-                styles={styles}
-                lists={deckLists}
-                matches={matches}
-                onSave={persistDeckLists}
-                deckProfiles={deckProfiles}
-                onAttach={attachDeckListToProfile}
-              />
-            )}
-            {key === "cards" && cardDbOpen && (
-              <CardBrowserScreen
-                styles={styles}
-                deckProfiles={deckProfiles}
-                deckLists={deckLists}
-                matches={matches}
-                onAddToDeck={addCardToDeckList}
-                onClose={() => setCardDbOpen(false)}
-              />
             )}
             {key === "deckdb" && deckDbOpen && (
         <section style={styles.calendarCard}>
@@ -9534,6 +9563,7 @@ export default function BattleRecord() {
             ["home", "ホーム", Home],
             ["calendar", "カレンダー", CalendarIcon],
             ["analysis", "分析", TrendingUp],
+            ["deck", "デッキ", Layers],
             ["dice", "サイコロ", Dice5],
             ["settings", "設定", SettingsIcon],
           ].map(([key, label, Icon]) => (
@@ -9552,7 +9582,7 @@ export default function BattleRecord() {
       </nav>
 
       {/* FAB（サイコロ画面では出さない） */}
-      {screen !== "dice" && (
+      {screen !== "dice" && screen !== "deck" && (
         <button
           onClick={() => {
             setEditingId(null);
@@ -10241,7 +10271,7 @@ export default function BattleRecord() {
               style={styles.input}
             />
 
-            <label style={styles.fieldLabel}>デッキリスト（任意・「デッキリスト作成」で作ったリストを追加）</label>
+            <label style={styles.fieldLabel}>デッキリスト（任意・下の「デッキ」タブで作ったリストを追加）</label>
             <DeckListAttach
               styles={styles}
               lists={deckLists}

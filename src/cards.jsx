@@ -1626,7 +1626,7 @@ export function DeckListAttach({ styles, lists, value, onChange }) {
           </button>
         </div>
       ) : (
-        <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストをここに追加できます</div>
+        <div style={styles.hintText}>下の「デッキ」タブで作ったリストをここに追加できます</div>
       )}
     </div>
   );
@@ -2421,7 +2421,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
         {cards.length === 0 ? (
           <div style={{ ...styles.empty, marginTop: 20 }}>
-            下に並んでいるカード（よく入力するカード・新しいカード）をタップすると、デッキに1枚追加されます。カード名を入れるか「条件」で絞り込んで探すこともできます。
+            下に並んでいるカード（よく入力するカード・新しいカード）を上にフリックするとデッキに1枚追加、タップで詳細が出ます。カード名を入れるか「条件」で絞り込んで探すこともできます。
           </div>
         ) : (
           groups.map((g) => (
@@ -2679,8 +2679,20 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
 }
 
 // カード図鑑（全画面）：検索結果をカード画像で並べ、タップで詳細。下の検索バーと条件パネルはデッキ作成と同じ
-export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, onAddToDeck, onClose }) {
+export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, onAddToDeck, onClose, embedded, headerSlot }) {
   const f = useCardSearch();
+  // 下のタブの中に置くときは、タブバーの高さだけ下を空ける
+  const [navH, setNavH] = useState(0);
+  useEffect(() => {
+    if (!embedded) return;
+    const m = () => {
+      const nav = document.querySelector('nav[aria-label="画面の切り替え"]');
+      setNavH(nav ? nav.offsetHeight : 0);
+    };
+    m();
+    window.addEventListener("resize", m);
+    return () => window.removeEventListener("resize", m);
+  }, [embedded]);
   const { db, loading, hits, active } = f;
   const P = palette();
   const [panel, setPanel] = useState(false);
@@ -2701,26 +2713,32 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
   const seen = detail ? usage.seen[detail._n] : null;
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+    <div style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: embedded ? 30 : 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
-        <button onClick={onClose} style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }} aria-label="閉じる">
-          <X size={20} />
-        </button>
-        <span style={{ ...styles.deckDbTitle, flex: 1 }}>カード図鑑</span>
+        {embedded ? (
+          <div style={{ flex: 1, minWidth: 0 }}>{headerSlot}</div>
+        ) : (
+          <>
+            <button onClick={onClose} style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }} aria-label="閉じる">
+              <X size={20} />
+            </button>
+            <span style={{ ...styles.deckDbTitle, flex: 1 }}>カード図鑑</span>
+          </>
+        )}
         <span style={{ fontSize: 11.5, color: P.sub }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }}>
         {loading && <div style={styles.empty}>カードデータを読み込み中…</div>}
         {db && !active && (
-          <div style={{ ...styles.empty, marginTop: 20 }}>
-            下の検索欄にカード名を入れるか「条件」で絞り込むと、ここにカードが並びます。タップすると詳しい情報が出ます。
+          <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>
+            {Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}（下の検索欄にカード名を入れるか「条件」で絞り込めます。タップで詳しい情報）
           </div>
         )}
         {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
         {active && hits.length > 0 && <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>{hits.length.toLocaleString()}件</div>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(80px, 1fr))", gap: 6 }}>
-          {hits.slice(0, f.limit).map((c) => (
+          {(active ? hits.slice(0, f.limit) : db ? suggestCards(db, 60) : []).map((c) => (
             <div key={c.n} style={{ minWidth: 0 }}>
               <CardImage card={c} width={80} onClick={() => setDetail(c)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
             </div>
@@ -2738,7 +2756,23 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 
       <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
-        <SearchBar f={f} styles={styles} panel={panel} setPanel={setPanel} closeLabel="閉じる" closeIcon={<X size={18} />} onCloseBtn={onClose} />
+        <SearchBar
+          f={f}
+          styles={styles}
+          panel={panel}
+          setPanel={setPanel}
+          closeLabel={embedded ? "クリア" : "閉じる"}
+          closeIcon={<X size={18} />}
+          onCloseBtn={
+            embedded
+              ? () => {
+                  f.setQ("");
+                  f.clearConds();
+                  setPanel(false);
+                }
+              : onClose
+          }
+        />
       </div>
 
       {detail && (
@@ -2852,7 +2886,7 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
           ))}
         </select>
       ) : (
-        !value && <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストを、この対戦の記録に付けられます</div>
+        !value && <div style={styles.hintText}>下の「デッキ」タブで作ったリストを、この対戦の記録に付けられます</div>
       )}
       {value && <div style={{ ...styles.hintText, marginTop: 4 }}>修正しても元のデッキリストは変わりません。</div>}
       {editing && value && (
