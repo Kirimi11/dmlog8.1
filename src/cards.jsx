@@ -23,7 +23,7 @@ export function loadCards() {
       })
       .then((list) => {
         list.forEach((c) => {
-          c._s = normCard(`${c.n} ${c.y || ""} ${(c.r || []).join(" ")}`);
+          c._s = normCard(`${c.n} ${c.y || ""}`);
           c._n = normCard(c.n);
         });
         const byName = new Map(list.map((c) => [c._n, c]));
@@ -79,29 +79,63 @@ export function findCard(db, name) {
   return db.byName.get(normCard(name)) || null;
 }
 
-export function searchCards(db, query, { civs = [], cost = "", type = "", limit = 60 } = {}) {
+// パワーの数値化："3000+" → 3000、"+2000"（オーラの加算）→ 2000、"∞" → Infinity
+export function powerNum(p) {
+  if (p == null || p === "") return NaN;
+  if (/∞/.test(p)) return Infinity;
+  const m = String(p).match(/\d+/);
+  return m ? Number(m[0]) : NaN;
+}
+
+const inRange = (v, lo, hi) => {
+  if (lo === "" && hi === "") return true;
+  if (isNaN(v)) return false;
+  if (lo !== "" && v < Number(lo)) return false;
+  if (hi !== "" && v > Number(hi)) return false;
+  return true;
+};
+
+// カード1枚の「面」：通常は1つ、ツインパクトなどは上と下の2つ。種類・種族・能力・コスト・パワーの条件は同じ面でそろっているかを見る
+function cardFaces(c) {
+  return [c, ...(c.b || [])];
+}
+
+function faceMatches(f, { type, race, ability, costMin, costMax, powMin, powMax }) {
+  if (type) {
+    const t = f.t || "";
+    if (type === "クリーチャー" ? !t.includes("クリーチャー") : type === "その他" ? /クリーチャー|呪文/.test(t) : !normCard(t).includes(normCard(type))) return false;
+  }
+  if (race && !(f.r || []).some((r) => normCard(r).includes(normCard(race)))) return false;
+  if (ability) {
+    const want = normCard(ability);
+    if (!(f.a || []).some((a) => normCard(a).includes(want))) return false;
+  }
+  if (!inRange(parseInt(f.k, 10), costMin, costMax)) return false;
+  if (!inRange(powerNum(f.p), powMin, powMax)) return false;
+  return true;
+}
+
+export function searchCards(db, query, opts = {}) {
   if (!db) return [];
+  const { civs = [], type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", limit = 60 } = opts;
   const q = normCard(query);
+  const faceCond = { type, race, ability, costMin, costMax, powMin, powMax };
+  const needFace = type || race || ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "";
   const out = [];
   for (const c of db.list) {
     if (q && !c._s.includes(q)) continue;
     if (civs.length) {
-      const all = [...(c.c || []), ...(c.b || []).flatMap((b) => b.c || [])];
+      const all = cardFaces(c).flatMap((f) => f.c || []);
       if (!civs.every((v) => all.includes(v))) continue;
     }
-    if (cost !== "") {
-      const ks = [c.k, ...(c.b || []).map((b) => b.k)].map((k) => parseInt(k, 10));
-      if (cost === "10+" ? !ks.some((k) => k >= 10) : !ks.includes(Number(cost))) continue;
-    }
-    if (type) {
-      const ts = [c.t, ...(c.b || []).map((b) => b.t)].filter(Boolean).join(" ");
-      if (type === "クリーチャー" ? !/クリーチャー/.test(ts) : type === "その他" ? /クリーチャー|呪文/.test(ts) : !ts.includes(type)) continue;
-    }
+    if (needFace && !cardFaces(c).some((f) => faceMatches(f, faceCond))) continue;
     out.push(c);
   }
   if (q) {
     const rank = (c) => (c._n === q ? 0 : c._n.startsWith(q) || c._s.startsWith(q) ? 1 : 2);
     out.sort((a, b) => rank(a) - rank(b) || a.n.length - b.n.length);
+  } else if (needFace || civs.length) {
+    out.sort((a, b) => (parseInt(a.k, 10) || 0) - (parseInt(b.k, 10) || 0));
   }
   return limit ? out.slice(0, limit) : out;
 }
@@ -185,6 +219,7 @@ function partLine(p) {
     p.t,
     (p.r || []).join("/"),
     p.p,
+    (p.a || []).length ? `［${p.a.join("・")}］` : "",
   ]
     .filter(Boolean)
     .join("　");
@@ -589,27 +624,46 @@ export function KeyCardStatsSection({ styles, matches }) {
   );
 }
 
-const TYPE_FILTERS = ["クリーチャー", "呪文", "クロスギア", "城", "D2フィールド", "タマシード", "その他"];
-const COST_FILTERS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
+const TYPE_FILTERS = ["クリーチャー", "進化クリーチャー", "呪文", "クロスギア", "城", "D2フィールド", "タマシード", "GRクリーチャー", "サイキック・クリーチャー", "ドラグハート"];
+const ABILITY_FILTERS = ["S・トリガー", "ブロッカー", "スピードアタッカー", "W・ブレイカー", "T・ブレイカー", "G・ストライク", "マッハファイター", "ジャストダイバー", "スレイヤー", "革命チェンジ", "侵略", "G・ゼロ"];
 
 // カード図鑑：全カードの検索
 export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToDeck }) {
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [civs, setCivs] = useState([]);
-  const [cost, setCost] = useState("");
   const [type, setType] = useState("");
+  const [race, setRace] = useState("");
+  const [ability, setAbility] = useState("");
+  const [costMin, setCostMin] = useState("");
+  const [costMax, setCostMax] = useState("");
+  const [powMin, setPowMin] = useState("");
+  const [powMax, setPowMax] = useState("");
+  const [moreOpen, setMoreOpen] = useState(true);
   const [limit, setLimit] = useState(40);
   const [openName, setOpenName] = useState(null);
   const [zoom, setZoom] = useState(null);
   const [targetDeck, setTargetDeck] = useState("");
   const [addedMsg, setAddedMsg] = useState("");
-  const active = q.trim() || civs.length || cost !== "" || type;
+  const cond = { civs, type: type.trim(), race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax };
+  const active = !!(q.trim() || civs.length || cond.type || cond.race || cond.ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "");
   const hits = useMemo(
-    () => (active ? searchCards(db, q, { civs, cost, type, limit: 0 }) : []),
-    [db, q, civs, cost, type, active]
+    () => (active ? searchCards(db, q, { ...cond, limit: 0 }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db, q, active, civs, cond.type, cond.race, cond.ability, costMin, costMax, powMin, powMax]
   );
-  useEffect(() => setLimit(40), [q, civs, cost, type]);
+  useEffect(() => setLimit(40), [q, civs, type, race, ability, costMin, costMax, powMin, powMax]);
+  const clearAll = () => {
+    setQ("");
+    setCivs([]);
+    setType("");
+    setRace("");
+    setAbility("");
+    setCostMin("");
+    setCostMax("");
+    setPowMin("");
+    setPowMax("");
+  };
   const usage = useMemo(() => {
     const decks = {};
     (deckProfiles || []).forEach((p) =>
@@ -637,7 +691,7 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
       </div>
       <div style={{ position: "relative" }}>
         <Search size={15} color={T("#a89c80")} style={{ position: "absolute", left: 10, top: 12 }} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="カード名・よみ・種族で検索" style={{ ...styles.input, paddingLeft: 32 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="カード名・よみ" style={{ ...styles.input, paddingLeft: 32 }} />
       </div>
       <div style={styles.chipRow}>
         {CIV_LIST.map((c) => (
@@ -647,20 +701,62 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
           </button>
         ))}
       </div>
-      <div style={styles.chipRow}>
-        {COST_FILTERS.map((c) => (
-          <button key={c} onClick={() => setCost(cost === c ? "" : c)} style={chip(cost === c)}>
-            {c}
+      <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+        <button onClick={() => setMoreOpen((v) => !v)} style={{ border: "none", background: "none", padding: 0, color: T("#8a7a5c"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}>
+          {moreOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          詳しい条件（カードタイプ・種族・能力・コスト・パワー）
+        </button>
+        {active && (
+          <button onClick={clearAll} style={{ border: "none", background: "none", padding: 0, color: T("#b5432e"), fontSize: 12, fontFamily: "inherit", cursor: "pointer", marginLeft: "auto" }}>
+            条件をクリア
           </button>
-        ))}
+        )}
       </div>
-      <div style={styles.chipRow}>
-        {TYPE_FILTERS.map((t) => (
-          <button key={t} onClick={() => setType(type === t ? "" : t)} style={chip(type === t)}>
-            {t}
-          </button>
-        ))}
-      </div>
+      {moreOpen && (
+        <div style={{ marginTop: 4 }}>
+          <label style={styles.fieldLabel}>カードタイプ</label>
+          <input value={type} onChange={(e) => setType(e.target.value)} placeholder="例：クリーチャー、呪文、進化" style={styles.input} />
+          <div style={styles.chipRow}>
+            {TYPE_FILTERS.map((t) => (
+              <button key={t} onClick={() => setType(type === t ? "" : t)} style={chip(type === t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <label style={styles.fieldLabel}>種族</label>
+          <input value={race} onChange={(e) => setRace(e.target.value)} placeholder="例：ドラゴン、アビス、ジョーカーズ" style={styles.input} />
+          <label style={styles.fieldLabel}>能力（キーワード能力）</label>
+          <input value={ability} onChange={(e) => setAbility(e.target.value)} placeholder="例：S・トリガー、ブロッカー" style={styles.input} />
+          <div style={styles.chipRow}>
+            {ABILITY_FILTERS.map((a) => (
+              <button key={a} onClick={() => setAbility(ability === a ? "" : a)} style={chip(ability === a)}>
+                {a}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div>
+              <label style={styles.fieldLabel}>コスト</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <input type="number" inputMode="numeric" value={costMin} onChange={(e) => setCostMin(e.target.value)} placeholder="下限" style={{ ...styles.input, padding: "8px 6px" }} />
+                <span style={{ color: T("#a89c80") }}>〜</span>
+                <input type="number" inputMode="numeric" value={costMax} onChange={(e) => setCostMax(e.target.value)} placeholder="上限" style={{ ...styles.input, padding: "8px 6px" }} />
+              </div>
+            </div>
+            <div>
+              <label style={styles.fieldLabel}>パワー</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <input type="number" inputMode="numeric" step={1000} value={powMin} onChange={(e) => setPowMin(e.target.value)} placeholder="下限" style={{ ...styles.input, padding: "8px 6px" }} />
+                <span style={{ color: T("#a89c80") }}>〜</span>
+                <input type="number" inputMode="numeric" step={1000} value={powMax} onChange={(e) => setPowMax(e.target.value)} placeholder="上限" style={{ ...styles.input, padding: "8px 6px" }} />
+              </div>
+            </div>
+          </div>
+          <div style={{ ...styles.hintText, marginTop: 6 }}>
+            ツインパクトなどは上下それぞれで判定します（例：コスト2〜3の呪文 → 下側が条件に合えばヒット）。コストをちょうどで探すときは下限と上限に同じ数を入れてください。
+          </div>
+        </div>
+      )}
       {loading && (
         <div style={{ ...styles.empty, display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
           <Loader2 size={14} className="spin" />
@@ -668,7 +764,7 @@ export function CardBrowser({ styles, deckProfiles, deckLists, matches, onAddToD
         </div>
       )}
       {error && <div style={styles.empty}>カードデータを読み込めませんでした（{error}）</div>}
-      {db && !active && <div style={styles.empty}>名前を入れるか、文明・コスト・種類を選ぶと一覧が出ます。</div>}
+      {db && !active && <div style={styles.empty}>カード名や条件を入れると一覧が出ます。</div>}
       {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
       {db && hits.length > 0 && (
         <>
