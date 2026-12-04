@@ -18,12 +18,14 @@ const ZN = {
   hyper: "超次元",
   gr: "超GR",
   look: "見ているカード",
+  use: "使う",
 };
-const SHORT = { deck: "山札", hand: "手札", battle: "バトル", mana: "マナ", shield: "シールド", grave: "墓地", hyper: "超次元", gr: "超GR", look: "見ている" };
+const SHORT = { deck: "山札", hand: "手札", battle: "バトル", mana: "マナ", shield: "シールド", grave: "墓地", hyper: "超次元", gr: "超GR", look: "見ている", use: "使う" };
 
 function setup(rows, first) {
   const cards = {};
-  const z = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [] };
+  // use：使っている（唱えて解決中の）カード
+  const z = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [] };
   let k = 0;
   rows.forEach((x) => {
     const zone = cardZone(x.c);
@@ -128,6 +130,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
+  const [useChoice, setUseChoice] = useState(null); // ツインパクトをどちらで使うか選んでいるカード
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   live.current = st;
@@ -301,27 +304,41 @@ export default function SoloPlay({ rows, onZoom }) {
     mode = mode || (to === "battle" ? "creature" : "spell");
     if (mode === "spell") to = spellTo(st.cards[id].c);
     if (opt.payMana && costOf(st.cards[id].c) != null && zoneOf(st, id) === "hand") return setPay({ id, to, mode, chosen: [] });
-    if (mode === "spell") change(`《${st.cards[id].n}》を唱える${to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => place(s, id, to));
-    else move(id, to, { noFx: true });
-    if (opt.auto) startFx(id, mode);
+    doUse(id, to, mode, []);
   };
   const payExec = (withMana) => {
     const { id, to, mode, chosen } = pay;
-    change(`《${st.cards[id].n}》を${mode === "spell" ? "唱える" : "使う"}${withMana && chosen.length ? `（マナ${chosen.length}枚をタップ）` : ""}`, (s) => {
-      if (withMana) chosen.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
-      place(s, id, to);
-    });
+    doUse(id, to, mode, withMana ? chosen : []);
     setPay(null);
-    if (opt.auto) startFx(id, mode);
+  };
+  // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
+  const doUse = (id, to, mode, mana) => {
+    const steps = opt.auto ? stepsFor(id, mode) : [];
+    const viaUse = mode === "spell" && steps.length > 0;
+    const name = live.current.cards[id].n;
+    change(`《${name}》を${mode === "spell" ? "唱える" : "使う"}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
+      mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
+      place(s, id, viaUse ? "use" : to);
+    });
+    if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps)]);
+  };
+  // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
+  const useAny = (id) => {
+    const c = st.cards[id].c;
+    const faces = [c, ...(c.b || [])];
+    const sp = faces.some((f) => /呪文/.test(f.t || ""));
+    const other = faces.some((f) => !/呪文/.test(f.t || ""));
+    if (sp && other) return setUseChoice(id);
+    useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature");
   };
 
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1 };
+  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may));
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig");
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig" || x.k === "finish");
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
@@ -394,6 +411,10 @@ export default function SoloPlay({ rows, onZoom }) {
       }
       case "shuffle":
         change("効果：山札をシャッフル", (s) => (s.z.deck = shuffle(s.z.deck)));
+        return [];
+      case "finish":
+        // 唱え終わった呪文を墓地（チャージャーはマナ）へ
+        if (s0.z.use.includes(x.src)) change(`《${s0.cards[x.src].n}》の効果を解決（${ZN[x.to]}へ）`, (s) => place(s, x.src, x.to));
         return [];
       case "gr": {
         const out = [];
@@ -495,6 +516,8 @@ export default function SoloPlay({ rows, onZoom }) {
   // 処理中の効果をやめる（残りは手で処理する）。待機中の効果は残す
   const fxStop = () => {
     const cur = fxRef.current;
+    const fin = cur.steps.slice(cur.i).find((y) => y.k === "finish");
+    if (fin) runStep(fin);
     if (cur.opt && cur.name) change(`効果を破棄：《${cur.name}》`, () => {});
     nextWait(cur.wait);
   };
@@ -547,6 +570,7 @@ export default function SoloPlay({ rows, onZoom }) {
       const c = st.cards[id];
       if (to === "hyper" && cardZone(c.c) !== "hyper") return flash("超次元には超次元のカードだけ置けます");
       if (to === "gr" && cardZone(c.c) !== "gr") return flash("超GRにはGRのカードだけ置けます");
+      if (to === "use") return useAny(id);
       if (from === "hand" && to === "battle") return useCard(id, "battle");
       // 手札から多色カードをマナに置くときはタップして置く
       move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
@@ -879,9 +903,9 @@ export default function SoloPlay({ rows, onZoom }) {
                   {fx.opt ? "破棄" : "中止（手で処理）"}
                 </button>
               </div>
-              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig").length > 1 ? "block" : "none" }}>
+              <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish").length > 1 ? "block" : "none" }}>
                 {fx.steps
-                  .filter((y) => y.k !== "strig")
+                  .filter((y) => y.k !== "strig" && y.k !== "finish")
                   .map((y, j) => {
                     const idx = fx.steps.indexOf(y);
                     return (
@@ -942,6 +966,21 @@ export default function SoloPlay({ rows, onZoom }) {
           </div>
         </div>
       )}
+
+      {/* 使う：ここに動かすと召喚・詠唱 */}
+      <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
+        <Play size={14} color={P.accent} />
+        {st.z.use.length ? (
+          <>
+            <span style={{ fontSize: 11.5, color: P.sub }}>使用中</span>
+            {st.z.use.map((id) => (
+              <PlayCard key={id} card={st.cards[id]} w={44} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            ))}
+          </>
+        ) : (
+          <span style={{ fontSize: 11.5, color: P.sub }}>使う：カードをここへ動かすと、クリーチャーは召喚・呪文は唱える</span>
+        )}
+      </div>
 
       {zoneWrap(
         "battle",
@@ -1524,6 +1563,35 @@ export default function SoloPlay({ rows, onZoom }) {
             </Sheet>
           );
         })()}
+
+      {/* ツインパクトをどちらで使うか */}
+      {useChoice && st.cards[useChoice] && (
+        <Sheet P={P} onClose={() => setUseChoice(null)} z={40}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[useChoice].n}》をどちらで使いますか？</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+            <button
+              onClick={() => {
+                const id = useChoice;
+                setUseChoice(null);
+                useCard(id, "battle", "creature");
+              }}
+              style={gridBtn(true)}
+            >
+              {(st.cards[useChoice].c.t || "").includes("呪文") ? "上の面を使う" : "クリーチャーとして召喚"}
+            </button>
+            <button
+              onClick={() => {
+                const id = useChoice;
+                setUseChoice(null);
+                useCard(id, "grave", "spell");
+              }}
+              style={gridBtn(true)}
+            >
+              呪文側を唱える
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {/* 操作履歴 */}
       {showHist && (

@@ -355,6 +355,8 @@ export function stepLabel(x) {
       return `相手への効果（省略）：${x.text}`;
     case "note":
       return x.text;
+    case "finish":
+      return "唱えた呪文を墓地へ";
     case "self":
       return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
