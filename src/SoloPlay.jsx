@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -170,6 +170,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const fxRef = useRef(null);
   fxRef.current = fx;
   const keyRef = useRef(0);
+  const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
   if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
@@ -278,19 +279,43 @@ export default function SoloPlay({ rows, onZoom }) {
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
     });
   // バトルゾーンのカードの「自分のターンのはじめに」「自分のターンの終わりに」を待機に入れる
+  // バトルゾーンのほか、「このクリーチャーが自分の墓地にあれば」などは墓地・マナ・超次元・手札のカードも
+  const trigEffs = (kind) => {
+    const s0 = live.current;
+    return ["battle", "grave", "mana", "hyper", "hand"].flatMap((z) => s0.z[z].filter((id) => trigZone(s0.cards[id].c, kind) === z).map((id) => effFor(id, kind)));
+  };
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
-    queue(live.current.z.battle.map((id) => effFor(id, kind)));
+    queue(trigEffs(kind));
   };
+  // ターンのはじめ：アンタップ →「自分のターンのはじめに」の効果（2つ以上なら順番を選ぶ）→ ドロー
   const nextTurn = () => {
-    change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${st.turn === 0 && st.first ? "・先攻なのでドローなし" : "・1枚ドロー"}）`, (s) => {
+    const noDraw = st.turn === 0 && st.first;
+    const effs = st.turn > 0 && opt.auto ? null : [];
+    // 効果を処理しているあいだはドローを待つ
+    const later = effs === null && (() => {
+      const s1 = live.current;
+      return ["battle", "grave", "mana", "hyper", "hand"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z));
+    })();
+    change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
       s.ended = false;
       s.atk = null;
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
-      if (!(s.turn === 1 && s.first) && s.z.deck.length) place(s, s.z.deck[0], "hand");
+      if (!noDraw && !later && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
-    if (st.turn > 0) turnTriggers("start");
+    if (later) {
+      drawRef.current = true;
+      turnTriggers("start");
+      if (!fxRef.current) turnDraw();
+    }
+  };
+  // ターンのはじめの効果がすべて終わったら、ターンのはじめのドロー
+  const turnDraw = () => {
+    if (!drawRef.current) return;
+    drawRef.current = false;
+    if (!live.current.z.deck.length) return flash("山札がないのでドローできません");
+    change("ターンのはじめのドロー（1枚）", (s) => place(s, s.z.deck[0], "hand"));
   };
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
@@ -319,7 +344,7 @@ export default function SoloPlay({ rows, onZoom }) {
     });
     const s0 = live.current;
     queue([
-      ...s0.z.battle.map((id) => effFor(id, "end")),
+      ...trigEffs("end"),
       ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
     ]);
@@ -906,7 +931,10 @@ export default function SoloPlay({ rows, onZoom }) {
     nextWait(wait);
   };
   const nextWait = (wait) => {
-    if (!wait.length) return setF(null);
+    if (!wait.length) {
+      setF(null);
+      return turnDraw();
+    }
     if (wait.length === 1) return advance({ ...wait[0], i: 0, wait: [] });
     setF(waitOnly(wait));
   };
@@ -946,8 +974,9 @@ export default function SoloPlay({ rows, onZoom }) {
     }
     if (x.k === "self") {
       const id = x.src;
-      if (zoneOf(st, id) || parentOf(st, id)) change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ`, (s) => place(s, id, x.to, { bottom: x.bottom }));
-      return fxNext();
+      const from = zoneOf(st, id);
+      if (from || parentOf(st, id)) change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ`, (s) => place(s, id, x.to, { bottom: x.bottom }));
+      return fxNext([], false, x.to === "battle" && from !== "battle" ? [effFor(id, "creature")].filter(Boolean) : []);
     }
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };

@@ -269,6 +269,9 @@ function parseSentence(s0, ctx) {
     }
   }
   // このクリーチャー自身を動かす
+  // 墓地などで誘発する能力の「このクリーチャーが自分の墓地にあれば、」は、置き場所の条件なので読み飛ばす（誘発は置き場所で決める）
+  if ((m = s.match(/^この(?:クリーチャー|カード|呪文)が自分の(?:墓地|マナゾーン|超次元ゾーン|手札)にあ(?:れば|り[^、。]*?ば)、(.+)$/))) return parseSentence2(m[1], ctx);
+  if ((m = s.match(/^このクリーチャーを(?:自分の(?:墓地|マナゾーン|手札)から)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/))) return [{ k: "self", to: "battle", may: mayOf(s) }];
   if ((m = s.match(/^このクリーチャーを(破壊|持ち主の手札に戻|手札に戻|マナゾーンに置|山札の(?:一番)?下に置)(?:する|す|く|してもよい|いてもよい)。?$/))) {
     const to = destOf(m[1]);
     return [{ k: "self", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", may: mayOf(s) }];
@@ -763,4 +766,12 @@ export function kzOf(card) {
     if (m) return { text: m[1], steps: parseBody(m[1]) };
   }
   return null;
+}
+
+// 「自分のターンのはじめに、このクリーチャーが自分の墓地にあれば」など、誘発する置き場所（なければバトルゾーン）
+export function trigZone(card, kind) {
+  const r = card && card.e ? parseFace(card.e, kind) : null;
+  if (!r || !r.steps.length) return null;
+  const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
+  return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
 }
