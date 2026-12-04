@@ -1,8 +1,9 @@
-// デッキ作成画面の「分析」：初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
+// デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useMemo, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
 import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
+import SoloPlay from "./SoloPlay.jsx";
 
 function Tab({ on, children, onClick, P }) {
   return (
@@ -244,21 +245,24 @@ function Analysis({ main, P }) {
   );
 }
 
-export default function DeckAnalysis({ rows, starters, setStarters, onClose }) {
+export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析" }) {
   const P = palette();
-  const [tab, setTab] = useState("draw");
+  const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card }}>
-        <b style={{ flex: 1, fontSize: 15 }}>デッキの分析</b>
+        <b style={{ flex: 1, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</b>
         <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
       <div style={{ display: "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>
+        <Tab P={P} on={tab === "solo"} onClick={() => setTab("solo")}>
+          一人回し
+        </Tab>
         <Tab P={P} on={tab === "draw"} onClick={() => setTab("draw")}>
           初手ドロー
         </Tab>
@@ -270,6 +274,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose }) {
         </Tab>
       </div>
       <div style={{ flex: 1, overflowY: "auto" }}>
+        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}

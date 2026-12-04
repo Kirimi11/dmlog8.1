@@ -1464,6 +1464,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [msg, setMsg] = useState("");
   const [findQ, setFindQ] = useState("");
   const [findFmt, setFindFmt] = useState("");
+  const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const { db } = useCards(true);
   const flash = (t) => {
     setMsg(t);
@@ -1519,8 +1520,25 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       })
       .filter(Boolean);
   }, [lists, findQ, findFmt, db]);
+  const soloList = soloFor && lists.find((l) => l.id === soloFor);
   return (
     <section style={styles.calendarCard}>
+      {soloList && db && (
+        <React.Suspense fallback={null}>
+          <DeckAnalysis
+            rows={(soloList.cards || []).map((x) => ({ ...x, c: findCard(db, x.n) }))}
+            starters={soloList.starters || []}
+            setStarters={(fn) => {
+              const cur = soloList.starters || [];
+              const next = typeof fn === "function" ? fn(cur) : fn;
+              onSave(lists.map((l) => (l.id === soloList.id ? { ...l, starters: next } : l)));
+            }}
+            initialTab="solo"
+            title={soloList.name || "デッキ"}
+            onClose={() => setSoloFor(null)}
+          />
+        </React.Suspense>
+      )}
       <div style={styles.deckDbHeader}>
         <span style={styles.deckDbTitle}>デッキリスト作成</span>
         <button
@@ -1612,7 +1630,18 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   ))}
                 </div>
               )}
-              <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", marginBottom: 2, borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
+              <div style={{ display: "flex", gap: 6, marginBottom: 2 }}>
+                <button
+                  onClick={() => setSoloFor(l.id)}
+                  style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                >
+                  <BarChart3 size={14} />
+                  一人回し・分析
+                </button>
+                <div style={{ flex: 1 }}>
+                  <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
+                </div>
+              </div>
               <DeckListView list={l.cards} title={l.name} />
               {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
               {used.length > 0 && (
