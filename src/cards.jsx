@@ -2,7 +2,8 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useEffect, useMemo, useState } from "react";
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
+import { CardScanScreen } from "./scan.jsx";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -918,6 +919,7 @@ export function KeyCardStatsSection({ styles, matches }) {
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches }) {
   const [editing, setEditing] = useState(null); // { id, name, cards }
+  const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
   const [attachTarget, setAttachTarget] = useState("");
   const [attachName, setAttachName] = useState("");
@@ -929,6 +931,19 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   };
   const smallBtn = { ...styles.addMatchToTournamentBtn, marginTop: 0 };
 
+  const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  if (scanning) {
+    return (
+      <CardScanScreen
+        styles={styles}
+        onClose={() => setScanning(false)}
+        onDone={(cards) => {
+          setScanning(false);
+          setEditing({ id: newId(), name: "", cards });
+        }}
+      />
+    );
+  }
   if (editing) {
     return (
       <DeckEditorScreen
@@ -959,6 +974,13 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           新しく作る
         </button>
       </div>
+      <button
+        onClick={() => setScanning(true)}
+        style={{ width: "100%", padding: "10px 0", marginBottom: 10, borderRadius: 8, border: `1.5px dashed ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+      >
+        <ImagePlus size={15} />
+        スクショ・写真から作る
+      </button>
       {msg && <div style={{ fontSize: 12, color: T("#3a7a3a"), marginBottom: 6 }}>{msg}</div>}
       {lists.length === 0 ? (
         <div style={styles.empty}>
@@ -1160,7 +1182,7 @@ function useCardSearch() {
   };
 }
 
-function palette() {
+export function palette() {
   return {
     bg: T("#f4efe4"),
     card: T("#fdfaf4"),

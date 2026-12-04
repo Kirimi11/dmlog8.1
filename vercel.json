@@ -1,5 +1,13 @@
 {
   "rewrites": [
-    { "source": "/cardimg/:path*", "destination": "https://dm.takaratomy.co.jp/wp-content/card/cardimage/:path*" }
-  ]
+    {
+      "source": "/cardimg/:path*",
+      "destination": "https://dm.takaratomy.co.jp/wp-content/card/cardimage/:path*"
+    }
+  ],
+  "functions": {
+    "api/scan.js": {
+      "maxDuration": 60
+    }
+  }
 }
