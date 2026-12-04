@@ -67,7 +67,7 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock }) {
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -78,6 +78,9 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, on
       style={{ width: card.tap ? h : w, height: card.tap ? w : h, position: "relative", flexShrink: 0, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragging ? 0.35 : 1, ...style }}
     >
       <div style={{ position: "absolute", left: "50%", top: "50%", width: w, height: h, transform: `translate(-50%,-50%) rotate(${card.tap ? 90 : 0}deg)` }}>{inner}</div>
+      {power && card.up && card.c && card.c.p && (
+        <span style={{ position: "absolute", left: card.tap ? 2 : "50%", bottom: card.tap ? 2 : 8, transform: card.tap ? "none" : "translateX(-50%)", zIndex: 2, padding: "0 4px", borderRadius: 6, background: "rgba(20,20,30,.82)", color: "#fff", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap", pointerEvents: "none" }}>{String(card.c.p).replace(/\+$/, "+")}</span>
+      )}
       {tag && (
         <span style={{ position: "absolute", left: "50%", bottom: -2, transform: "translateX(-50%)", zIndex: 3, padding: "0 5px", borderRadius: 7, background: tag === "処理中" ? "#e0533d" : "#333", color: "#fff", fontSize: 9.5, fontWeight: 700, whiteSpace: "nowrap", pointerEvents: "none" }}>{tag}</span>
       )}
@@ -146,7 +149,7 @@ function vsSnapOf(st, hist) {
     deck: st.z.deck.length,
     turn: st.turn,
     ended: !!st.ended,
-    log: hist.entries.slice(Math.max(1, hist.idx - 4), hist.idx + 1).map((e) => vsMask(e.label)),
+    log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j, l: vsMask(e.label), at: e.at || 0, t: e.turn })),
   };
 }
 
@@ -166,9 +169,9 @@ export default function SoloPlay({ rows, onZoom }) {
   const [showSet, setShowSet] = useState(false);
   const [opt, setOpt] = useState(() => {
     try {
-      return { payMana: false, overlap: false, auto: true, fxDetail: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
+      return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
     } catch {
-      return { payMana: false, overlap: false, auto: true, fxDetail: true };
+      return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true };
     }
   });
   const [msg, setMsg] = useState("");
@@ -208,6 +211,10 @@ export default function SoloPlay({ rows, onZoom }) {
   const [vsWait, setVsWait] = useState(null); // 自分の攻撃に相手が答えるのを待っている
   const [vsPick, setVsPick] = useState(null); // 攻撃する相手のクリーチャーを選んでいる { id }
   const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
+  const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
+  const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
+  const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
+  const [logTab, setLogTab] = useState("all");
   const vsSince = useRef(0);
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
@@ -225,7 +232,21 @@ export default function SoloPlay({ rows, onZoom }) {
           const r = await vsPoll(vs.room, vs.seat, vsSince.current);
           if (stop) return;
           vsSince.current = r.next;
-          if (r.opp) setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+          if (r.opp) {
+            setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+            const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
+            if (lg.length)
+              setOppLog((prev) => {
+                const lo = lg[0].i;
+                const hi = lg[lg.length - 1].i;
+                const known = new Set(prev.map((x) => x.i + "\u0001" + x.l));
+                // 新しく増えた「《X》を使う／唱える」は、相手が使ったカードとして大きく出す
+                const fresh = lg.filter((x) => !known.has(x.i + "\u0001" + x.l) && x.i > (prev.length ? prev[prev.length - 1].i - 1 : -1));
+                const play = [...fresh].reverse().map((x) => x.l.match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/)).find(Boolean);
+                if (play && prev.length) setOppPlay({ n: play[1], key: Date.now() });
+                return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
+              });
+          }
           r.items.forEach((m) => vsRecv.current && vsRecv.current(m));
           fails = 0;
           setVsErr("");
@@ -242,6 +263,11 @@ export default function SoloPlay({ rows, onZoom }) {
       clearTimeout(t);
     };
   }, [vs && vs.room, vs && vs.seat]);
+  useEffect(() => {
+    if (!oppPlay) return;
+    const t = setTimeout(() => setOppPlay(null), 4000);
+    return () => clearTimeout(t);
+  }, [oppPlay]);
   // 自分の見えている盤面を相手に送る（変わったら0.5秒後に）
   useEffect(() => {
     if (!vs) return;
@@ -281,7 +307,7 @@ export default function SoloPlay({ rows, onZoom }) {
     leaveCheck(prev, n);
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
-      entries.push({ label, turn: n.turn, st: n });
+      entries.push({ label, turn: n.turn, st: n, at: Date.now() });
       const cut = entries.length > 300 ? entries.length - 300 : 0;
       return { entries: entries.slice(cut), idx: entries.length - 1 - cut };
     });
@@ -809,6 +835,7 @@ export default function SoloPlay({ rows, onZoom }) {
     setVsReqs([]);
     setVsWait(null);
     setOppSnap(null);
+    setOppLog([]);
     vsSnapRef.current.last = "";
     flash(`対戦開始！ あなたは${first === seat ? "先攻" : "後攻"}です`, 5000);
   };
@@ -1471,6 +1498,7 @@ export default function SoloPlay({ rows, onZoom }) {
     el._ro = new ResizeObserver(() => set(el.offsetHeight));
     el._ro.observe(el);
   };
+  const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) : null);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
   return (
     <div style={{ padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
@@ -1490,7 +1518,7 @@ export default function SoloPlay({ rows, onZoom }) {
         </button>
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap" })}>
           <History size={14} />
-          履歴 {hist.idx}
+          ログ {hist.idx + (vs ? oppLog.length : 0)}
         </button>
         <button onClick={() => setShowSet(true)} style={sbtn(false)} aria-label="設定">
           <Settings2 size={14} />
@@ -1498,16 +1526,15 @@ export default function SoloPlay({ rows, onZoom }) {
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4 }}>{msg}</div>}
 
-      {/* 対戦中：相手の見えている盤面 */}
+      {/* 対戦中：相手の見えている盤面（上に数のバー、その下に相手のシールドとバトルゾーン） */}
       {vs && (
-        <div data-zone="opp" style={{ marginTop: 8, borderRadius: 10, padding: 8, border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card }}>
+        <div data-zone="opp" style={{ marginTop: 8, borderRadius: 12, padding: "6px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card }}>
           {(() => {
             const o = oppSnap;
-            const cardOf = (n) => (n && cardDb ? findCard(cardDb, n) : null);
             const small = (n, w, k, tap, extra) => {
-              const c = cardOf(n);
+              const c = oppCard(n);
               return (
-                <div key={k} style={{ transform: tap ? "rotate(90deg)" : "none", margin: tap ? `0 ${(w * 0.4) | 0}px` : 0, flexShrink: 0, ...extra }}>
+                <div key={k} style={{ transform: tap ? "rotate(90deg)" : "none", margin: tap ? `0 ${(w * 0.2) | 0}px` : 0, flexShrink: 0, ...extra }}>
                   {c ? <CardImage card={c} name={n} width={w} onClick={() => onZoom({ c, n })} /> : <CardBack w={w} />}
                 </div>
               );
@@ -1520,60 +1547,56 @@ export default function SoloPlay({ rows, onZoom }) {
               );
             const civ = {};
             o.mana.forEach((m) => {
-              const c = cardOf(m.n);
+              const c = oppCard(m.n);
               (c ? civsOf(c) : []).forEach((x) => (civ[x] = (civ[x] || 0) + 1));
             });
+            const chip = (label, val, onClick, extra) => (
+              <button onClick={onClick} disabled={!onClick} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 7px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 11, fontFamily: "inherit", cursor: onClick ? "pointer" : "default", whiteSpace: "nowrap", ...extra }}>
+                <span style={{ color: P.sub, fontSize: 10 }}>{label}</span>
+                <b>{val}</b>
+              </button>
+            );
             return (
               <>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11.5 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                   <b style={{ fontSize: 12.5 }}>相手</b>
-                  <span style={{ color: P.sub }}>{vs.first ? (vs.first === vs.seat ? "後攻" : "先攻") : ""}{o.turn ? `・${o.turn}ターン目` : ""}</span>
-                  <span style={{ padding: "0 6px", borderRadius: 8, background: vsTurn === "opp" ? P.accent : P.tray, color: vsTurn === "opp" ? "#fff" : P.sub, fontWeight: 700 }}>{vsTurn === "opp" ? "相手のターン" : "あなたのターン"}</span>
+                  <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: vsTurn === "opp" ? P.accent : P.tray, color: vsTurn === "opp" ? "#fff" : P.sub, fontWeight: 700 }}>{vsTurn === "opp" ? `相手のターン${o.turn ? `（${o.turn}）` : ""}` : "あなたのターン"}</span>
                   <span style={{ flex: 1 }} />
-                  <span>手札 <b>{o.hand}</b></span>
-                  <span>山札 <b>{o.deck}</b></span>
+                  {chip("マナ", `${o.mana.filter((m) => !m.tap).length}/${o.mana.length}`, () => setOppList("mana"), { gap: 2 })}
+                  {chip("墓地", o.grave.length, o.grave.length ? () => setOppList("grave") : null)}
+                  {chip("手札", o.hand)}
+                  {chip("山札", o.deck)}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 5 }}>
-                  <span style={{ fontSize: 11, color: P.sub, width: 44 }}>シールド</span>
-                  {o.shield.map((n, i) => (n ? small(n, 22, "s" + i) : <span key={"s" + i} style={{ width: 16, height: 22, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />))}
-                  <b style={{ fontSize: 12.5, marginLeft: 4 }}>{o.shield.length}</b>
-                  {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: "auto" }}>勝ち（{st.win}ターン目）</span>}
-                  {st.lose && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: "auto" }}>負け</span>}
-                </div>
-                <div style={{ display: "flex", gap: 4, marginTop: 5, minHeight: 50, alignItems: "center", overflowX: "auto", padding: "2px 0" }}>
-                  <span style={{ fontSize: 11, color: P.sub, width: 44, flexShrink: 0 }}>バトル</span>
-                  {o.battle.map((b, i) => (
-                    <div key={"b" + i} style={{ position: "relative" }}>
-                      {small(b.n, 36, "b" + i, b.tap)}
-                      {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
-                    </div>
-                  ))}
-                  {!o.battle.length && <span style={{ fontSize: 11, color: P.sub }}>なし</span>}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, fontSize: 11.5 }}>
-                  <span style={{ color: P.sub, width: 44 }}>マナ</span>
-                  <b>{o.mana.length}</b>
-                  <span style={{ color: P.sub }}>（アンタップ{o.mana.filter((m) => !m.tap).length}）</span>
-                  {Object.entries(civ).map(([k, v]) => (
-                    <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
-                      <CivDots civs={[k]} size={8} />
-                      {v}
-                    </span>
-                  ))}
-                  <span style={{ flex: 1 }} />
-                  <span style={{ color: P.sub }}>墓地</span>
-                  <b>{o.grave.length}</b>
-                  {o.grave.length > 0 && small(o.grave[o.grave.length - 1], 22, "g")}
-                </div>
-                {o.log && o.log.length > 0 && (
-                  <div style={{ marginTop: 5, paddingTop: 4, borderTop: `1px dashed ${P.line}`, fontSize: 11, color: P.sub, lineHeight: 1.5 }}>
-                    {o.log.slice(-2).map((l, i) => (
-                      <div key={i} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        相手：{l}
-                      </div>
+                {Object.keys(civ).length > 0 && (
+                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", fontSize: 10, color: P.sub, marginTop: 2 }}>
+                    {Object.entries(civ).map(([k, v]) => (
+                      <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+                        <CivDots civs={[k]} size={7} />
+                        {v}
+                      </span>
                     ))}
                   </div>
                 )}
+                <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
+                  {o.shield.map((n, i) => (n ? small(n, 20, "s" + i) : <span key={"s" + i} style={{ width: 20, height: 28, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />))}
+                  <span style={{ fontSize: 10.5, color: P.sub, marginLeft: 4 }}>シールド</span>
+                  <b style={{ fontSize: 13 }}>{o.shield.length}</b>
+                  {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: 6 }}>勝ち（{st.win}ターン目）</span>}
+                  {st.lose && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: 6 }}>負け</span>}
+                </div>
+                <div style={{ display: "flex", gap: 5, marginTop: 6, minHeight: 58, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "4px 0", borderRadius: 8, background: P.bg }}>
+                  {o.battle.map((b, i) => {
+                    const c = oppCard(b.n);
+                    return (
+                      <div key={"b" + i} style={{ position: "relative" }}>
+                        {small(b.n, 40, "b" + i, b.tap)}
+                        {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{c.p}</span>}
+                        {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
+                      </div>
+                    );
+                  })}
+                  {!o.battle.length && <span style={{ fontSize: 11, color: P.sub }}>相手のバトルゾーン（なし）</span>}
+                </div>
               </>
             );
           })()}
@@ -2337,6 +2360,109 @@ export default function SoloPlay({ rows, onZoom }) {
         </div>
       </div>
 
+      {opt.simple ? (
+        <>
+          {/* シンプル表示：バトルゾーン → シールド → マナ・墓地・山札などの数 → 手札（扇形） */}
+          <div data-zone="battle" style={{ marginTop: 8, borderRadius: 12, padding: "6px 6px 8px", minHeight: 96, background: P.card, border: `1px solid ${P.line}`, ...zoneBox("battle") }}>
+            <div style={{ display: "flex", alignItems: "center", fontSize: 10.5, color: P.sub, marginBottom: 2 }}>
+              バトルゾーン {st.z.battle.length}
+              <span style={{ flex: 1 }} />
+              {st.z.battle.length > 0 && (
+                <button onClick={() => openList("battle")} style={{ ...mini, fontSize: 10 }}>
+                  一覧
+                </button>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", alignItems: "flex-end", minHeight: 76 }}>
+              {st.z.battle.map((id) => (
+                <PlayCard key={id} card={st.cards[id]} w={56} power onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+              ))}
+              {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札のカードをここへ動かすと出せます</span>}
+            </div>
+          </div>
+          <div data-zone="shield" style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 6, padding: "3px 6px", borderRadius: 10, ...zoneBox("shield") }}>
+            <span style={{ fontSize: 10.5, color: P.sub, whiteSpace: "nowrap" }}>シールド</span>
+            <b style={{ fontSize: 13, marginRight: 4 }}>{st.z.shield.length}</b>
+            <div style={{ display: "flex", gap: 3, flexWrap: "nowrap", overflowX: "auto", flex: 1, alignItems: "center", minHeight: 46 }}>
+              {st.z.shield.map((id) => (
+                <PlayCard key={id} card={st.cards[id]} w={31} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+              ))}
+            </div>
+          </div>
+          {/* 数のバー：タップで中身の一覧、カードを動かして離すとそのゾーンへ */}
+          <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "stretch" }}>
+            <div data-zone="mana" onClick={() => openList("mana")} style={{ flexShrink: 0, width: 74, borderRadius: 37, padding: "6px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `2px solid ${P.accent}`, ...zoneBox("mana") }}>
+              <div style={{ fontSize: 9.5, color: P.sub, lineHeight: 1 }}>マナ</div>
+              <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.15 }}>
+                {untappedMana}
+                <span style={{ fontSize: 11, color: P.sub }}>/{st.z.mana.length}</span>
+              </div>
+              <div style={{ display: "flex", gap: 2, justifyContent: "center", flexWrap: "wrap", padding: "0 4px" }}>
+                {Object.entries(manaCivs).map(([v, n]) => (
+                  <span key={v} style={{ display: "inline-flex", alignItems: "center", gap: 1, fontSize: 9.5 }}>
+                    <CivDots civs={[v]} size={7} />
+                    {n}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {[
+              ["grave", "墓地"],
+              ["deck", "山札"],
+              ...(hasHyper ? [["hyper", "超次元"]] : []),
+              ...(hasGr ? [["gr", "超GR"]] : []),
+            ].map(([k, l]) => {
+              const n = st.z[k].length;
+              const face = k === "grave" ? st.z[k][n - 1] : null;
+              return (
+                <div key={k} data-zone={k} onClick={() => openList(k)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 10, cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, ...zoneBox(k) }}>
+                  {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}` }} />}
+                  <div style={{ lineHeight: 1.15 }}>
+                    <div style={{ fontSize: 9.5, color: P.sub }}>{l}</div>
+                    <b style={{ fontSize: 14 }}>{n}</b>
+                  </div>
+                </div>
+              );
+            })}
+            <div data-zone="use" style={{ flexShrink: 0, width: 52, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 10, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent" }}>
+              {st.z.use.length ? (
+                st.z.use.map((id) => <PlayCard key={id} card={st.cards[id]} w={26} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} />)
+              ) : (
+                <>
+                  <Play size={14} color={P.accent} />
+                  <span style={{ fontSize: 9.5, color: P.sub }}>使う</span>
+                </>
+              )}
+            </div>
+          </div>
+          {/* 手札：扇形に重ねる */}
+          <div data-zone="hand" style={{ marginTop: 8, borderRadius: 12, padding: "4px 4px 2px", ...zoneBox("hand") }}>
+            <div style={{ display: "flex", alignItems: "center", fontSize: 10.5, color: P.sub }}>
+              手札 {st.z.hand.length}
+              <span style={{ flex: 1 }} />
+              {st.z.hand.length > 0 && (
+                <button onClick={() => openList("hand")} style={{ ...mini, fontSize: 10 }}>
+                  一覧
+                </button>
+              )}
+            </div>
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", minHeight: 104, paddingTop: 10, overflow: "hidden" }}>
+              {st.z.hand.map((id, i) => {
+                const n = st.z.hand.length;
+                const w = 64;
+                const avail = (typeof window !== "undefined" ? Math.min(window.innerWidth, 560) : 360) - 40;
+                const ov = i > 0 && n * (w + 4) > avail ? -Math.min(w - 14, w + 4 - (avail - w) / Math.max(1, n - 1)) : i > 0 ? 4 : 0;
+                const mid = (n - 1) / 2;
+                const d = i - mid;
+                const rot = n > 1 ? Math.max(-14, Math.min(14, d * (n > 6 ? 3 : 5))) : 0;
+                return <PlayCard key={id} card={st.cards[id]} w={w} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} style={{ marginLeft: ov, transform: `translateY(${Math.abs(d) * Math.abs(d) * (n > 6 ? 0.8 : 1.6)}px) rotate(${rot}deg)`, transformOrigin: "50% 100%", zIndex: i }} />;
+              })}
+              {!st.z.hand.length && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札はありません</span>}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
       {zoneWrap(
         "battle",
         <>バトルゾーン {st.z.battle.length}</>,
@@ -2400,6 +2526,8 @@ export default function SoloPlay({ rows, onZoom }) {
           })}
         </div>
       )}
+        </>
+      )}
       {/* 代わりのコストで使う：条件に合うカードを選ぶ */}
       {altUse && st.cards[altUse.id] && zoneOf(st, altUse.id) === "use" &&
         (() => {
@@ -2461,7 +2589,7 @@ export default function SoloPlay({ rows, onZoom }) {
         })()}
 
       {/* 使う：ここに動かすと召喚・詠唱 */}
-      <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
+      {!opt.simple && <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
         <Play size={14} color={P.accent} />
         {st.z.use.length ? (
           <>
@@ -2473,7 +2601,7 @@ export default function SoloPlay({ rows, onZoom }) {
         ) : (
           <span style={{ fontSize: 11.5, color: P.sub }}>使う：ここへ動かすと召喚・詠唱</span>
         )}
-      </div>
+      </div>}
 
       {/* 指で動かしているカード */}
       {drag && (
@@ -2694,7 +2822,8 @@ export default function SoloPlay({ rows, onZoom }) {
               // 山札・超GRの一覧はサーチ用に表を見せる。裏向きのシールドは裏のまま
               const showFace = pile === "deck" || pile === "gr" || c.up;
               return (
-                <div key={id} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5 }}>
+                <div key={id} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap ? 0.55 : 1 }}>
+                  {c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
                   {showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
                   {on && (
                     <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -2732,6 +2861,19 @@ export default function SoloPlay({ rows, onZoom }) {
                       {l}
                     </button>
                   ))}
+                {(pile === "mana" || pile === "battle") && (
+                  <button
+                    onClick={() => {
+                      const ids = picked.slice();
+                      const toTap = ids.some((x) => !st.cards[x].tap);
+                      change(`${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${toTap ? "タップ" : "アンタップ"}`, (s2) => ids.forEach((x) => (s2.cards[x] = { ...s2.cards[x], tap: toTap })));
+                      setPicked([]);
+                    }}
+                    style={gridBtn(true)}
+                  >
+                    {picked.some((x) => !st.cards[x].tap) ? "タップ" : "アンタップ"}
+                  </button>
+                )}
                 {picked.length === 1 && (
                   <button
                     onClick={() => {
@@ -3310,32 +3452,95 @@ export default function SoloPlay({ rows, onZoom }) {
         </Sheet>
       )}
 
-      {/* 操作履歴 */}
+      {/* ログ：自分の操作（ここまで戻せる）と、対戦中は相手の操作も時間順に */}
       {showHist && (
         <Sheet P={P} onClose={() => setShowHist(false)} z={40}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
-            <b style={{ flex: 1 }}>操作履歴 {hist.entries.length - 1}件</b>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <b style={{ flex: 1 }}>ログ</b>
+            {vs &&
+              [
+                ["all", "すべて"],
+                ["me", "自分"],
+                ["opp", "相手"],
+              ].map(([k, l]) => (
+                <button key={k} onClick={() => setLogTab(k)} style={sbtn(logTab === k, { padding: "4px 10px" })}>
+                  {l}
+                </button>
+              ))}
             <button onClick={() => setShowHist(false)} style={sbtn(false)}>
               閉じる
             </button>
           </div>
-          <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>「ここまで戻す」で、その操作をした直後の盤面に戻ります。戻したあとの操作は「進む」でやり直せます（新しく操作すると消えます）。</div>
-          {hist.entries.map((e, i) => {
-            const head = i === 0 || hist.entries[i - 1].turn !== e.turn;
-            return (
-              <React.Fragment key={i}>
-                {head && <div style={{ fontSize: 11.5, fontWeight: 700, color: P.sub, margin: "8px 0 2px" }}>{e.turn ? `${e.turn}ターン目` : "ゲーム開始"}</div>}
-                <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6, background: i === hist.idx ? P.tray : "transparent", opacity: i > hist.idx ? 0.45 : 1, fontSize: 12.5 }}>
-                  <span style={{ flex: 1, minWidth: 0 }}>{e.label}</span>
-                  {i !== hist.idx && (
-                    <button onClick={() => setHist((h) => ({ ...h, idx: i }))} style={mini}>
-                      ここまで戻す
-                    </button>
+          <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>自分の操作の「ここまで戻す」で、その操作をした直後の盤面に戻ります。戻したあとの操作は「進む」でやり直せます（新しく操作すると消えます）。</div>
+          {(() => {
+            const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn }));
+            // 相手の画面の「相手」はこちらのことなので「あなた」に言いかえる
+            const theirs = vs ? oppLog.map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : [];
+            const tab = vs ? logTab : "me";
+            const list = (tab === "me" ? mine : tab === "opp" ? theirs : [...mine, ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : 0)));
+            let prevHead = null;
+            return list.map((e, k) => {
+              const headKey = `${e.who}:${e.t}`;
+              const head = headKey !== prevHead;
+              prevHead = headKey;
+              const me = e.who === "me";
+              return (
+                <React.Fragment key={k}>
+                  {head && (
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: me ? P.sub : P.accent, margin: "8px 0 2px" }}>
+                      {vs ? (me ? "自分：" : "相手：") : ""}
+                      {e.t ? `${e.t}ターン目` : "ゲーム開始"}
+                    </div>
                   )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6, borderLeft: vs ? `3px solid ${me ? "#2f6fd6" : P.accent}` : "none", background: me && e.i === hist.idx ? P.tray : "transparent", opacity: me && e.i > hist.idx ? 0.45 : 1, fontSize: 12.5 }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>{e.l}</span>
+                    {me && e.i !== hist.idx && (
+                      <button onClick={() => setHist((h) => ({ ...h, idx: e.i }))} style={mini}>
+                        ここまで戻す
+                      </button>
+                    )}
+                  </div>
+                </React.Fragment>
+              );
+            });
+          })()}
+        </Sheet>
+      )}
+
+      {/* 相手が使ったカード：しばらく大きく出す */}
+      {oppPlay && oppCard(oppPlay.n) && (
+        <div key={oppPlay.key} onClick={() => setOppPlay(null)} style={{ position: "fixed", right: 10, top: 90, zIndex: 30, width: 150, padding: 8, borderRadius: 12, background: P.card, border: `2px solid ${P.accent}`, boxShadow: "0 6px 20px rgba(0,0,0,.35)", animation: "dmPop .25s ease-out" }}>
+          <div style={{ fontSize: 10.5, color: P.accent, fontWeight: 700, marginBottom: 4 }}>相手が使用</div>
+          <CardImage card={oppCard(oppPlay.n)} name={oppPlay.n} width={134} />
+          <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 4 }}>《{oppPlay.n}》</div>
+          <style>{"@keyframes dmPop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}"}</style>
+        </div>
+      )}
+
+      {/* 相手の墓地・マナの一覧 */}
+      {oppList && oppSnap && (
+        <Sheet P={P} onClose={() => setOppList(null)} z={40}>
+          <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
+            <b style={{ flex: 1 }}>
+              相手の{oppList === "grave" ? "墓地" : "マナ"} {oppSnap[oppList].length}枚
+            </b>
+            <button onClick={() => setOppList(null)} style={sbtn(false)}>
+              閉じる
+            </button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
+            {oppSnap[oppList].map((x, i) => {
+              const n = typeof x === "string" ? x : x.n;
+              const c = oppCard(n);
+              const tap = typeof x === "object" && x.tap;
+              return (
+                <div key={i} style={{ position: "relative", opacity: tap ? 0.55 : 1 }}>
+                  {c ? <CardImage card={c} name={n} width={58} onClick={() => onZoom({ c, n })} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} />}
+                  {tap && <span style={{ position: "absolute", left: 2, top: 2, fontSize: 9, background: "rgba(0,0,0,.7)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
                 </div>
-              </React.Fragment>
-            );
-          })}
+              );
+            })}
+          </div>
         </Sheet>
       )}
 
@@ -3355,6 +3560,10 @@ export default function SoloPlay({ rows, onZoom }) {
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.payMana} onChange={(e) => saveOpt({ ...opt, payMana: e.target.checked })} />
             手札のカードを使うときに、タップするマナを選ぶ（足りないマナ・文明を知らせる）
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
+            <input type="checkbox" checked={opt.simple} onChange={(e) => saveOpt({ ...opt, simple: e.target.checked })} />
+            シンプル表示：バトルゾーンと手札を大きく、マナ・墓地・山札は数だけにする（タップで中身を見る）
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.overlap} onChange={(e) => saveOpt({ ...opt, overlap: e.target.checked })} />
