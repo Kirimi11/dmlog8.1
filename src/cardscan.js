@@ -185,46 +185,214 @@ function modeLen(lens) {
 const SEP = 0.03; // この割合より変化が少ない線は「すき間・枠」とみなす
 const EDGE = 18;
 
-// カードの間のすき間や黒枠は「ほぼ一様な線」になる。その線で区切ってカードを探す
+export function lineVar(g, W, x0, x1, y0, y1, horizontal) {
+  // horizontal=true: 各行 y について、x 方向の変化の割合
+  if (horizontal) {
+    const out = new Float32Array(y1 - y0);
+    for (let y = y0; y < y1; y++) {
+      let c = 0;
+      for (let x = x0 + 1; x < x1; x++) if (Math.abs(g[y * W + x] - g[y * W + x - 1]) > EDGE) c++;
+      out[y - y0] = c / Math.max(1, x1 - x0);
+    }
+    return out;
+  }
+  const out = new Float32Array(x1 - x0);
+  for (let x = x0; x < x1; x++) {
+    let c = 0;
+    for (let y = Math.max(1, y0); y < y1; y++) if (Math.abs(g[y * W + x] - g[(y - 1) * W + x]) > EDGE) c++;
+    out[x - x0] = c / Math.max(1, y1 - y0);
+  }
+  return out;
+}
+
+const RATIO = 88 / 63;
+
+function medianOf(arr) {
+  const s = Array.from(arr).sort((x, y) => x - y);
+  return s.length ? s[Math.floor(s.length / 2)] : 0;
+}
+
+// 変化の少ない「谷」（すき間・枠）を探す。[{a,b,c}]：始まり・終わり・中心
+export function valleys(p) {
+  const n = p.length;
+  const sm = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0, c = 0;
+    for (let k = -1; k <= 1; k++) if (i + k >= 0 && i + k < n) { s += p[i + k]; c++; }
+    sm[i] = s / c;
+  }
+  const thr = Math.max(SEP, medianOf(sm) * 0.45);
+  const out = [];
+  let st = -1;
+  for (let i = 0; i <= n; i++) {
+    const low = i < n && sm[i] < thr;
+    if (low && st < 0) st = i;
+    if (!low && st >= 0) {
+      out.push({ a: st, b: i, c: (st + i) / 2 });
+      st = -1;
+    }
+  }
+  return out;
+}
+
+// 等間隔に並ぶ谷の組を探す（カードは同じ大きさで並ぶため）
+export function periodic(vs, L, minP, maxP) {
+  let best = null;
+  for (let i = 0; i < vs.length; i++) {
+    for (let j = i + 1; j < vs.length; j++) {
+      const d = vs[j].c - vs[i].c;
+      if (d < minP || d > maxP) continue;
+      const okW = (v) => v.b - v.a <= d * 0.4;
+      if (!okW(vs[i]) || !okW(vs[j])) continue;
+      const tol = Math.max(3, d * 0.06);
+      const chain = [vs[i]];
+      let cur = vs[i].c;
+      for (;;) {
+        const e = cur + d;
+        const nx = vs.find((v) => okW(v) && e >= v.a - tol && e <= v.b + tol);
+        if (!nx) break;
+        chain.push(nx);
+        cur = e;
+      }
+      if (!best || chain.length > best.chain.length || (chain.length === best.chain.length && d < best.d)) best = { chain, d };
+    }
+  }
+  if (!best || best.chain.length < 2) return null;
+  const ch = best.chain;
+  const d = (ch[ch.length - 1].c - ch[0].c) / (ch.length - 1);
+  const gap = medianOf(ch.map((v) => v.b - v.a));
+  const cells = [];
+  for (let k = 0; k + 1 < ch.length; k++) cells.push([ch[k].b, ch[k + 1].a]);
+  // 端のカード（外側に谷がない）も1枚分だけ候補に足す（中身の確認は呼び出し側）
+  const s0 = ch[0].a;
+  if (s0 - (d - gap) >= -d * 0.04) cells.unshift([Math.max(0, s0 - (d - gap)), s0, true]);
+  const e0 = ch[ch.length - 1].b;
+  if (e0 + (d - gap) <= L + d * 0.04) cells.push([e0, Math.min(L, e0 + (d - gap)), true]);
+  return { cells, d, count: ch.length };
+}
+
+function gridFrom(g, W, H, region, rowsFirst) {
+  const { x0, x1, y0, y1 } = region;
+  const lenA = rowsFirst ? y1 - y0 : x1 - x0;
+  const pa = lineVar(g, W, x0, x1, y0, y1, rowsFirst);
+  const A = periodic(valleys(pa), lenA, Math.max(16, lenA / 16), lenA * 0.9);
+  if (!A) return null;
+  // もう一方向は、見つかった帯の中だけで測る
+  const bandA0 = A.cells[0][0], bandA1 = A.cells[A.cells.length - 1][1];
+  const sub = rowsFirst ? { x0, x1, y0: y0 + Math.floor(bandA0), y1: y0 + Math.ceil(bandA1) } : { x0: x0 + Math.floor(bandA0), x1: x0 + Math.ceil(bandA1), y0, y1 };
+  const lenB = rowsFirst ? sub.x1 - sub.x0 : sub.y1 - sub.y0;
+  const pb = lineVar(g, W, sub.x0, sub.x1, sub.y0, sub.y1, !rowsFirst);
+  const B = periodic(valleys(pb), lenB, Math.max(12, lenB / 16), lenB * 0.9);
+  if (!B) return null;
+  const rows = rowsFirst ? A.cells.map(([a, b]) => [y0 + a, y0 + b]) : B.cells.map(([a, b]) => [sub.y0 + a, sub.y0 + b]);
+  const cols = rowsFirst ? B.cells.map(([a, b]) => [sub.x0 + a, sub.x0 + b]) : A.cells.map(([a, b]) => [x0 + a, x0 + b]);
+  const ch = medianOf(rows.map(([a, b]) => b - a));
+  const cw = medianOf(cols.map(([a, b]) => b - a));
+  if (!cw || Math.abs(ch / cw - RATIO) > 0.25) return null;
+  const cand = [];
+  for (const [ya, yb, ey] of rows) {
+    for (const [xa, xb, ex] of cols) {
+      if (yb - ya < ch * 0.85 || xb - xa < cw * 0.85) continue;
+      const v = lineVar(g, W, Math.round(xa), Math.round(xb), Math.round(ya), Math.round(yb), true);
+      cand.push({ x: xa, y: ya, w: xb - xa, h: yb - ya, edge: !!(ey || ex), m: v.reduce((s, x) => s + x, 0) / v.length });
+    }
+  }
+  const inner = cand.filter((c) => !c.edge).map((c) => c.m);
+  const ref = inner.length ? medianOf(inner) : medianOf(cand.map((c) => c.m));
+  // 何も写っていないマス・カードらしくない端のマスは除く
+  const boxes = cand.filter((c) => c.m >= 0.06 && (!c.edge || c.m >= ref * 0.6)).map(({ x, y, w, h }) => ({ x, y, w, h }));
+  return boxes;
+}
+
+function bbox(boxes, W, H) {
+  const x0 = Math.min(...boxes.map((b) => b.x)), x1 = Math.max(...boxes.map((b) => b.x + b.w));
+  const y0 = Math.min(...boxes.map((b) => b.y)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
+  const mx = (x1 - x0) * 0.02, my = (y1 - y0) * 0.02;
+  return { x0: Math.max(0, Math.floor(x0 - mx)), x1: Math.min(W, Math.ceil(x1 + mx)), y0: Math.max(0, Math.floor(y0 - my)), y1: Math.min(H, Math.ceil(y1 + my)) };
+}
+
+
+// すき間がはっきりした画像（スクショ）向け：ほぼ一様な線で区切る
+function gridStrict(g, W, H, region, rowsFirst) {
+  const { x0, x1, y0, y1 } = region;
+  const out = [];
+  if (rowsFirst) {
+    const rv = lineVar(g, W, x0, x1, y0, y1, true);
+    for (const [a, b] of runs(rv, SEP, Math.max(10, (y1 - y0) / 50))) {
+      const ya = y0 + a, yb = y0 + b, h = yb - ya;
+      const cv = lineVar(g, W, x0, x1, ya, yb, false);
+      const cw = h / RATIO;
+      for (const [xa, xb] of runs(cv, SEP, Math.max(6, W / 100))) {
+        const w = xb - xa;
+        const n = Math.round(w / cw);
+        if (n < 1 || Math.abs(w / n - cw) > cw * 0.25) continue;
+        for (let i = 0; i < n; i++) out.push({ x: x0 + xa + (w / n) * i, y: ya, w: w / n, h });
+      }
+    }
+  } else {
+    const cv = lineVar(g, W, x0, x1, y0, y1, false);
+    for (const [a, b] of runs(cv, SEP, Math.max(6, (x1 - x0) / 60))) {
+      const xa = x0 + a, xb = x0 + b, w = xb - xa;
+      const rv = lineVar(g, W, xa, xb, y0, y1, true);
+      const ch = w * RATIO;
+      for (const [ya, yb] of runs(rv, SEP, Math.max(6, H / 100))) {
+        const h = yb - ya;
+        const n = Math.round(h / ch);
+        if (n < 1 || Math.abs(h / n - ch) > ch * 0.25) continue;
+        for (let i = 0; i < n; i++) out.push({ x: xa, y: y0 + ya + (h / n) * i, w, h: h / n });
+      }
+    }
+  }
+  const minW = Math.min(W, H) / 25;
+  const big = out.filter((b) => b.w >= minW);
+  if (!big.length) return [];
+  const { len } = modeLen(big.map((b) => b.h));
+  return big.filter((b) => Math.abs(b.h - len) <= len * 0.12);
+}
+
+function bestOf(g, W, H, fn) {
+  let best = [];
+  for (const rowsFirst of [true, false]) {
+    let boxes = fn(g, W, H, { x0: 0, x1: W, y0: 0, y1: H }, rowsFirst) || [];
+    for (let it = 0; it < 3 && boxes.length; it++) {
+      const again = [true, false].map((rf) => fn(g, W, H, bbox(boxes, W, H), rf) || []).sort((a, b) => b.length - a.length)[0];
+      if (again.length <= boxes.length) break;
+      boxes = again;
+    }
+    if (boxes.length > best.length) best = boxes;
+  }
+  return best;
+}
+
+// カードの間のすき間や枠を手がかりにカードの位置を探す。
+// まずすき間のはっきりしたスクショ向けの方法、だめなら等間隔の「谷」を探す方法（動画の画面・写真など）
 export function detectCards(img) {
   const { data, width: W, height: H } = img;
   const g = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) g[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114;
-  const rowVar = new Float32Array(H);
-  for (let y = 0; y < H; y++) {
-    let c = 0;
-    for (let x = 1; x < W; x++) if (Math.abs(g[y * W + x] - g[y * W + x - 1]) > EDGE) c++;
-    rowVar[y] = c / W;
+  let best = bestOf(g, W, H, gridStrict);
+  // 動画の画面・写真など：すき間がぼやけている場合は、見つかった範囲を手がかりに等間隔の谷を探す
+  const seeds = [{ x0: 0, x1: W, y0: 0, y1: H }];
+  if (best.length) {
+    const bb = bbox(best, W, H);
+    seeds.push({ ...bb, y0: 0, y1: H }, { ...bb, x0: 0, x1: W });
   }
-  const rowRuns = runs(rowVar, SEP, Math.max(10, H / 50)).map(([a, b]) => ({ a, b, h: b - a }));
-  if (!rowRuns.length) return [];
-  const out = [];
-  const rowsUsed = [];
-  for (const r of rowRuns) {
-    const colVar = new Float32Array(W);
-    for (let x = 0; x < W; x++) {
-      let c = 0;
-      for (let y = Math.max(1, r.a); y < r.b; y++) if (Math.abs(g[y * W + x] - g[(y - 1) * W + x]) > EDGE) c++;
-      colVar[x] = c / r.h;
+  let alt = [];
+  for (const seed of seeds) {
+    for (const rf of [true, false]) {
+      let boxes = gridFrom(g, W, H, seed, rf) || [];
+      for (let it = 0; it < 2 && boxes.length; it++) {
+        const again = gridFrom(g, W, H, bbox(boxes, W, H), rf) || [];
+        if (again.length <= boxes.length) break;
+        boxes = again;
+      }
+      if (boxes.length > alt.length) alt = boxes;
     }
-    const cols = runs(colVar, SEP, Math.max(6, W / 100));
-    // カードの中身は縦横比がおよそ 88:63
-    const ratio = 88 / 63;
-    const cw = r.h / ratio;
-    for (const [xa, xb] of cols) {
-      const w = xb - xa;
-      const n = Math.round(w / cw);
-      if (n < 1 || Math.abs(w / n - cw) > cw * 0.25) continue;
-      for (let i = 0; i < n; i++) out.push({ x: xa + (w / n) * i, y: r.a, w: w / n, h: r.h, row: rowsUsed.length });
-    }
-    rowsUsed.push(r);
   }
-  if (!out.length) return [];
-  // 行ごとの高さがそろっているものだけ残す（見出しの文字などを除く）
-  const { len } = modeLen(out.map((b) => b.h));
-  const kept = out.filter((b) => Math.abs(b.h - len) <= len * 0.12);
-  kept.sort((a, b) => (a.row - b.row) || (a.x - b.x));
-  return kept.map(({ x, y, w, h }) => ({ x, y, w, h }));
+  if (alt.length >= best.length + 8) best = alt;
+  const ch = best.length ? medianOf(best.map((b) => b.h)) : 1;
+  best.sort((a, b) => (Math.abs(a.y - b.y) < ch / 2 ? a.x - b.x : a.y - b.y));
+  return best;
 }
 
 // ずれを補正：数枚で拡大率・位置の補正量を探し、全部に当てはめる

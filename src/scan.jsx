@@ -66,11 +66,13 @@ export function CardScanScreen({ styles, onDone, onClose }) {
   const [pickFor, setPickFor] = useState(null);
   const images = useRef([]); // 読み込んだ画像（AI全体読み取り用）
 
+  const detected = useRef(0);
+  // 見つかったカードが少ない（重なった写真など）ときは画像全体を、そうでなければ自信のないカードだけをAIで読む
   const runAI = async (list, imgs) => {
     const unsure = list.filter((e) => !e.sure && e.crop);
-    const noGrid = list.length === 0;
+    const noGrid = detected.current < 30;
     if (!noGrid && !unsure.length) return list;
-    setBusy(noGrid ? "カードの並びが見つからないため、AIで画像全体を読んでいます…" : `AIで ${unsure.length} 枚を読み直しています…`);
+    setBusy(noGrid ? "AIで画像全体を読んでいます…" : `AIで ${unsure.length} 枚を読み直しています…`);
     setAiErr("");
     try {
       const db = await loadCards();
@@ -120,6 +122,7 @@ export function CardScanScreen({ styles, onDone, onClose }) {
         if (hashDb) cells = cells.concat(scanImage(im, hashDb, imgToCard));
       }
       images.current = imgs;
+      detected.current = cells.length;
       // 確実なものは名前ごとにまとめる
       const sureMap = new Map();
       const list = [];
@@ -224,10 +227,10 @@ export function CardScanScreen({ styles, onDone, onClose }) {
                 )}
               </div>
             )}
-            {(unsureCount > 0 || entries.length === 0) && !needPass && (
+            {(unsureCount > 0 || detected.current < 30) && !needPass && (
               <button onClick={retryAI} style={{ ...chip(false), display: "inline-flex", alignItems: "center", gap: 4, marginBottom: 8 }}>
                 <Sparkles size={13} />
-                {entries.length === 0 ? "AIで画像全体を読む" : "要確認のカードをAIで読む"}
+                {detected.current < 30 ? "AIで画像全体を読む" : "要確認のカードをAIで読む"}
               </button>
             )}
             {entries.length === 0 && <div style={{ fontSize: 13, color: P.sub, padding: "20px 0" }}>カードを読み取れませんでした。別の画像を選ぶか、AIで読んでください。</div>}
