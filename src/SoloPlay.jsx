@@ -3,7 +3,7 @@
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useMemo, useRef, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap, CheckSquare } from "lucide-react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, ChevronLeft, ChevronRight, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -219,12 +219,27 @@ export default function SoloPlay({ rows, onZoom }) {
     change("全アンタップ", (s) => {
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
     });
-  const nextTurn = () =>
+  // バトルゾーンのカードの「自分のターンのはじめに」「自分のターンの終わりに」を待機に入れる
+  const turnTriggers = (kind) => {
+    if (!opt.auto) return;
+    queue(live.current.z.battle.map((id) => effFor(id, kind)));
+  };
+  const nextTurn = () => {
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${st.turn === 0 && st.first ? "・先攻なのでドローなし" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
+      s.ended = false;
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
       if (!(s.turn === 1 && s.first) && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
+    if (st.turn > 0) turnTriggers("start");
+  };
+  // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果を処理する
+  const endTurn = () => {
+    change(`${st.turn}ターン目を終了`, (s) => {
+      s.ended = true;
+    });
+    turnTriggers("end");
+  };
   const reset = (first = st.first) => {
     setSel(null);
     setPile(null);
@@ -600,14 +615,14 @@ export default function SoloPlay({ rows, onZoom }) {
     <div style={{ padding: `6px 12px ${multi ? 170 : 96}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <b style={{ fontSize: 15 }}>{st.turn ? `${st.turn}ターン目` : "ゲーム開始"}</b>
-        <span style={{ fontSize: 11.5, color: P.sub }}>{st.first ? "先攻" : "後攻"}</span>
+        <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
+        <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi)}>
+        <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap" })} aria-label="複数選択">
           <CheckSquare size={14} />
-          複数選択
+          選択
         </button>
-        <button onClick={() => setShowHist(true)} style={sbtn(false)}>
+        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap" })}>
           <History size={14} />
           履歴 {hist.idx}
         </button>
@@ -1007,10 +1022,17 @@ export default function SoloPlay({ rows, onZoom }) {
 
       {/* 下の操作ボタン */}
       <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, justifyContent: "center", flexWrap: "wrap", padding: "8px 6px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
-        <button onClick={nextTurn} style={sbtn(true)}>
-          <Play size={14} />
-          {st.turn ? "次のターン" : "1ターン目へ"}
-        </button>
+        {st.turn > 0 && !st.ended ? (
+          <button onClick={endTurn} style={sbtn(true)}>
+            <Flag size={14} />
+            ターン終了
+          </button>
+        ) : (
+          <button onClick={nextTurn} style={sbtn(true)}>
+            <Play size={14} />
+            {st.turn ? `${st.turn + 1}ターン目へ` : "1ターン目へ"}
+          </button>
+        )}
         <button onClick={() => draw(1)} style={sbtn(false)}>
           ドロー
         </button>

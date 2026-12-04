@@ -266,7 +266,13 @@ function parseBody(text) {
 }
 
 const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$/;
-const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した)時(?:、または[^、。]*?時)?、/;
+const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した)時(?:、または[^、。]*?(?:時|に))?、/;
+// ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
+const TRIG = {
+  creature: CIP,
+  start: /(?:^|、または)自分のターンのはじめに、/,
+  end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
+};
 
 const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
@@ -302,7 +308,7 @@ export function parseFace(e, kind) {
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
     lines.forEach(({ l, opts }) => {
-      const m = l.match(CIP);
+      const m = l.match(TRIG[kind] || CIP);
       if (!m) return;
       const body = l.slice(m.index + m[0].length);
       res.text += (res.text ? "\n" : "") + [body, ...opts.map((o) => "▶" + o)].join("\n");
@@ -320,7 +326,7 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;
   }
-  return card.e ? parseFace(card.e, "creature") : null;
+  return card.e ? parseFace(card.e, mode === "start" || mode === "end" ? mode : "creature") : null;
 }
 
 export function hasStrig(card) {
