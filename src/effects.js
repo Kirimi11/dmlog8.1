@@ -248,6 +248,11 @@ function parseSentence(s0, ctx) {
   // 直前に相手のクリーチャーを選んだ続き（バトルさせる・パワーを下げるなど）
   if (ctx.lastOpp && /^(?:それ|その|そのクリーチャー|このターン、そのクリーチャー|そのターン、そのクリーチャー|次の(?:自分|相手)の[^、]*、そのクリーチャー|ただし|その選んだ)/.test(s)) return [{ k: "opp", text: s0 }];
   if (/^ただし、その「S・トリガー」は使えない/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
+  // 「それがすべてジョーカーズなら、その中からクリーチャーを1体出す」（キング・ザ・スロットンなど）：見ているカードがすべて条件に合うときだけ選べる
+  if ((m = s.match(/^(?:それ|それら)が(?:すべて|全て|\d+枚とも)(.+?)(?:なら|であれば)、(その中から.*)$/)) && ctx.src) {
+    const d = parseDistribute(m[2].replace(/。$/, ""), ctx.src);
+    if (d) return d.map((x) => (x.k === "pick" ? { ...x, allOf: parseFilter(m[1]), allCond: m[1] } : x));
+  }
   if (/^(?:そのうち|その中から)/.test(s) && ctx.src) {
     const d = parseDistribute(s.replace(/。$/, ""), ctx.src);
     if (d) {

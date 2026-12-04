@@ -1524,7 +1524,9 @@ export default function SoloPlay({ rows, onZoom }) {
                 );
               } else if (x.k === "pick") {
                 const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
-                const ok = zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
+                // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
+                const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
+                const ok = allNg ? [] : zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
@@ -1537,6 +1539,7 @@ export default function SoloPlay({ rows, onZoom }) {
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
                       {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
                     </div>
+                    {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
                     {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
