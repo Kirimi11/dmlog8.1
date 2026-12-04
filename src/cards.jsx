@@ -1919,10 +1919,10 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [resultsOpen, setResultsOpen] = useState(true);
-  // デッキの表示のしかた：画像（大・小）か、名前の一覧
+  // デッキの表示のしかた：画像の大きさ（大・小）
   const [view, setViewState] = useState(() => {
     try {
-      return localStorage.getItem("dmlog_deck_view") || "image";
+      return localStorage.getItem("dmlog_deck_view") === "small" ? "small" : "image";
     } catch {
       return "image";
     }
@@ -1974,7 +1974,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
             <span style={{ fontSize: 11.5, color: P.sub }}>表示</span>
             <div style={{ display: "flex", padding: 2, borderRadius: 14, background: P.tray }}>
-              {[["image", "画像"], ["small", "小さい画像"], ["list", "リスト"]].map(([v, l]) => (
+              {[["image", "画像"], ["small", "小さい画像"]].map(([v, l]) => (
                 <button key={v} onClick={() => setView(v)} style={{ padding: "4px 10px", border: "none", borderRadius: 12, background: view === v ? P.card : "transparent", color: view === v ? P.text : P.sub, fontSize: 12, fontWeight: view === v ? 700 : 400, fontFamily: "inherit", cursor: "pointer", boxShadow: view === v ? "0 1px 2px rgba(0,0,0,.15)" : "none" }}>
                   {l}
                 </button>
@@ -1985,25 +1985,6 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         {cards.length === 0 ? (
           <div style={{ ...styles.empty, marginTop: 20 }}>
             下の検索欄にカード名を入れるか「条件」で絞り込むと、カードの一覧が下に出ます。タップするとデッキに1枚追加されます。
-          </div>
-        ) : view === "list" ? (
-          <div style={{ background: P.card, border: `1px solid ${P.line}`, borderRadius: 8 }} onClick={(e) => e.stopPropagation()}>
-            {rows.map((x, i) => (
-              <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderTop: i ? `1px solid ${P.line}` : "none" }}>
-                <span style={{ width: 22, textAlign: "center", fontSize: 13, fontWeight: 700, color: P.sub, flexShrink: 0 }}>{x.c?.k ?? "-"}</span>
-                <CivDots civs={x.c?.c || []} />
-                <button onClick={() => setZoom(x)} style={{ flex: 1, minWidth: 0, textAlign: "left", border: "none", background: "none", padding: 0, fontSize: 13.5, color: P.text, fontFamily: "inherit", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {x.n}
-                </button>
-                <button onClick={() => sub(x.n)} aria-label="1枚減らす" style={{ ...roundBtn(P.accent), width: 26, height: 26, border: `1px solid ${P.line}` }}>
-                  <Minus size={14} />
-                </button>
-                <b style={{ width: 18, textAlign: "center", fontSize: 14 }}>{x.q}</b>
-                <button onClick={() => add(x.n)} aria-label="1枚増やす" style={{ ...roundBtn("#3a7a3a"), width: 26, height: 26, border: `1px solid ${P.line}` }}>
-                  <Plus size={14} />
-                </button>
-              </div>
-            ))}
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${view === "small" ? 50 : 70}px, 1fr))`, gap: view === "small" ? 4 : 6 }}>
