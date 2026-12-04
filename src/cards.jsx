@@ -1427,15 +1427,18 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
               {value.name}
               {value.edited && <span style={{ fontSize: 10.5, fontWeight: 400, color: P.accent }}>（この対戦用に修正）</span>}
             </b>
-            <button onClick={() => setEditing(true)} style={{ ...linkBtn, color: P.sub, display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <Pencil size={12} />
-              修正
-            </button>
             <button onClick={() => onChange(null)} style={{ ...linkBtn, color: P.accent }}>
               外す
             </button>
           </div>
           <DeckListView list={value.cards} />
+          <button
+            onClick={() => setEditing(true)}
+            style={{ width: "100%", marginTop: 8, padding: "9px 0", borderRadius: 6, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+          >
+            <Pencil size={14} />
+            この対戦に保存するリストだけ修正する
+          </button>
         </div>
       ) : null}
       {sorted.length > 0 ? (
@@ -1457,7 +1460,7 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
       ) : (
         !value && <div style={styles.hintText}>設定の「デッキリスト作成」で作ったリストを、この対戦の記録に付けられます</div>
       )}
-      {value && <div style={{ ...styles.hintText, marginTop: 4 }}>「修正」で直すのはこの対戦に保存するリストだけです。元のデッキリストは変わりません。</div>}
+      {value && <div style={{ ...styles.hintText, marginTop: 4 }}>修正しても元のデッキリストは変わりません。</div>}
       {editing && value && (
         <DeckEditorScreen
           styles={styles}
