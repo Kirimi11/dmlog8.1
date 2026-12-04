@@ -546,3 +546,85 @@ export function altAbilities(card) {
   }
   return out;
 }
+
+// ---------- 代わりのコストで出す・唱える ----------
+// 「自分のジョーカーズ・クリーチャーをコストの合計が7以上になるように好きな数手札に戻してもよい。そうしたら、このクリーチャーを出す」
+// 「コストを支払うかわりに、自分の光のクリーチャーを4体タップして、この呪文を唱えてもよい」など
+// [{ text, act: "hand"|"grave"|"tap"|"bottom"|"hyper", from: "battle"|"hand"|"grave"|"shield"|"mana", f, n, sum, any, tapped, untapped, other, when, zone, spell }]
+const ALT_VERB = [
+  [/^手札に戻/, "hand"],
+  [/^破壊/, "grave"],
+  [/^タップ/, "tap"],
+  [/^捨て/, "grave", "hand"],
+  [/^墓地に置/, "grave"],
+  [/^山札の一番下に/, "bottom"],
+  [/^超次元ゾーンに置/, "hyper"],
+];
+function altCost(obj, mid, verb) {
+  let o = obj.replace(/^、/, "").trim();
+  const x = {};
+  if (/^(?:その|そ)/.test(o) || !o) return null;
+  o = o.replace(/^自分の、?/, "");
+  if (/^他の/.test(o)) (x.other = true), (o = o.replace(/^他の/, ""));
+  if (/^タップしている/.test(o)) (x.tapped = true), (o = o.replace(/^タップしている/, ""));
+  if (/^アンタップしている/.test(o)) (x.untapped = true), (o = o.replace(/^アンタップしている/, ""));
+  o = o.replace(/^自分の/, "");
+  const v = ALT_VERB.find(([re]) => re.test(verb));
+  if (!v) return null;
+  x.act = v[1];
+  x.from = v[2] || "battle";
+  const all = o + mid;
+  if (/手札から/.test(all)) x.from = "hand";
+  else if (/墓地から/.test(all)) x.from = "grave";
+  else if (/マナゾーンから|マナゾーンの/.test(all)) x.from = "mana";
+  if (/^シールド/.test(o)) (x.from = "shield"), (o = "");
+  if (x.act === "tap") x.untapped = true;
+  const s = mid.match(/コストの合計が(\d+)以上/);
+  if (s) x.sum = +s[1];
+  const n = mid.match(/(\d+)(?:体|枚|つ)/);
+  if (n) x.n = +n[1];
+  if (!x.sum && !x.n) x.n = 1;
+  x.f = o ? parseFilter(o) : {};
+  x.what = o || "シールド";
+  return x;
+}
+export function altCosts(card) {
+  if (!card) return [];
+  const out = [];
+  const faces = [card, ...(card.b || [])];
+  faces.forEach((face, fi) => {
+    if (!face.e) return;
+    const spell = /呪文/.test(face.t || "");
+    for (const l0 of cleanText(face.e).split("\n")) {
+      const l = l0.trim();
+      let m = l.match(/(?:^|、)([^、]*?)を([^。を]*?)(手札に戻して|破壊して|タップして|捨てて|墓地に置いて|山札の一番下に(?:好きな順序で)?置いて)もよい。そうしたら、この(?:クリーチャー|カード)を([^。]*?)(?:出す|召喚する)/);
+      if (m && !/アンタップする/.test(l)) {
+        const x = altCost(m[1], m[2], m[3]);
+        if (x) {
+          const pre = l.slice(0, l.indexOf(m[0]));
+          const zm = l.match(/この(?:クリーチャー|カード)が自分の(手札|墓地)にあ/);
+          x.zone = zm ? (zm[1] === "墓地" ? "grave" : "hand") : /墓地から/.test(m[4]) ? "grave" : "hand";
+          x.when = (pre.match(/^([^、]*?(?:に|時|とき))、/) || [])[1] || "";
+          x.spell = false;
+          x.text = l;
+          x.face = fi;
+          out.push(x);
+        }
+        continue;
+      }
+      m = l.match(/コストを支払うかわりに、([^。]*?)を([^。]*?)(タップして|捨て|破壊して|手札に戻して|墓地に置いて|超次元ゾーンに置いて)、?この(呪文|クリーチャー|カード)を(?:唱え|召喚し|出し)てもよい/);
+      if (m) {
+        const x = altCost(m[1].replace(/^自分の手札から/, ""), (/手札から/.test(m[1]) ? "手札から" : "") + m[2], m[3]);
+        if (x) {
+          x.zone = "hand";
+          x.when = l.slice(0, l.indexOf("コストを支払うかわりに")).replace(/、$/, "");
+          x.spell = m[4] === "呪文" || spell;
+          x.text = l;
+          x.face = fi;
+          out.push(x);
+        }
+      }
+    }
+  });
+  return out;
+}

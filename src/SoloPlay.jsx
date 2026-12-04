@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText } from "./cards.jsx";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -134,6 +134,8 @@ export default function SoloPlay({ rows, onZoom }) {
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
+  const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
+  const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
   const [useChoice, setUseChoice] = useState(null); // ツインパクトをどちらで使うか選んでいるカード
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
@@ -537,13 +539,62 @@ export default function SoloPlay({ rows, onZoom }) {
     if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
-  const useAny = (id) => {
+  const useAny = (id, skipAlt) => {
     const c = st.cards[id].c;
+    if (!skipAlt && altCosts(c).length) return setAltPick(id);
     const faces = [c, ...(c.b || [])];
     const sp = faces.some((f) => /呪文/.test(f.t || ""));
     const other = faces.some((f) => !/呪文/.test(f.t || ""));
     if (sp && other) return setUseChoice(id);
     useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature");
+  };
+
+  // ---------- 代わりのコストで使う（富士山ッピング・シンクロ・〇〇など） ----------
+  // カードを「使う」ゾーンに置き、条件に合うカードを選んで手札に戻す・破壊・タップなどをしたら、マナをタップせずに出す（唱える）
+  const ALT_UNIT = (a) => (a.from === "battle" ? "体" : a.from === "shield" ? "つ" : "枚");
+  const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く" })[a.act];
+  const altSummary = (a) => `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`;
+  const startAlt = (id, a) => {
+    const from = zoneOf(live.current, id);
+    if (from !== "use") change(`《${live.current.cards[id].n}》を使うゾーンへ（代わりのコストで${a.spell ? "唱える" : "出す"}）`, (s) => place(s, id, "use"));
+    setAltUse({ id, a, from: from === "use" ? "hand" : from, chosen: [] });
+  };
+  const altCands = (au) => {
+    const { id, a } = au;
+    return st.z[a.from].filter((x) => {
+      if (x === id) return false;
+      const c = st.cards[x];
+      if (a.tapped && !c.tap) return false;
+      if (a.untapped && c.tap) return false;
+      if (a.from === "shield") return true;
+      return !a.f || a.f.loose || matchFilter(a.f, c.c);
+    });
+  };
+  const altProgress = (au) => {
+    const { a, chosen } = au;
+    if (a.sum) {
+      const t = chosen.reduce((n, m) => n + (costOf(st.cards[m].c) || 0), 0);
+      return { ok: t >= a.sum, text: `選んだカードのコストの合計 ${t}／${a.sum}以上` };
+    }
+    return { ok: chosen.length === a.n, text: `選んだ ${chosen.length}／${a.n}${ALT_UNIT(a)}` };
+  };
+  const altExec = () => {
+    const { id, a, chosen } = altUse;
+    const s0 = live.current;
+    const names = chosen.map((m) => (s0.cards[m].up || a.from !== "shield" ? `《${s0.cards[m].n}》` : "シールド")).join("");
+    change(`代わりのコスト：${names}を${altActName(a)}`, (s) =>
+      chosen.forEach((m) => {
+        if (a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
+        else place(s, m, a.act === "bottom" ? "deck" : a.act, { bottom: a.act === "bottom" });
+      })
+    );
+    setAltUse(null);
+    doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
+  };
+  const altCancel = () => {
+    const { id, from } = altUse;
+    setAltUse(null);
+    if (zoneOf(live.current, id) === "use") change(`《${live.current.cards[id].n}》を${ZN[from] || "手札"}に戻す（使うのをやめる）`, (s) => place(s, id, from || "hand"));
   };
 
   // ---------- 効果の処理 ----------
@@ -1470,6 +1521,66 @@ export default function SoloPlay({ rows, onZoom }) {
           })}
         </div>
       )}
+      {/* 代わりのコストで使う：条件に合うカードを選ぶ */}
+      {altUse && st.cards[altUse.id] && zoneOf(st, altUse.id) === "use" &&
+        (() => {
+          const { id, a, chosen } = altUse;
+          const cands = altCands(altUse);
+          const pr = altProgress(altUse);
+          const full = !a.sum && chosen.length >= a.n;
+          return (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 10, border: `1.5px solid ${P.accent}`, background: P.tray }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <CardImage card={st.cards[id].c} name={st.cards[id].n} width={48} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>
+                    《{st.cards[id].n}》を代わりのコストで{a.spell ? "唱える" : "出す"}
+                  </div>
+                  <div style={{ fontSize: 12, marginTop: 2 }}>条件：{altSummary(a)}</div>
+                  {a.when && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>本来は「{a.when}」使える能力です（タイミングは手で確認）</div>}
+                </div>
+              </div>
+              <div style={{ fontSize: 11.5, color: P.sub, margin: "6px 0 4px" }}>
+                {ZN[a.from]}から{a.what}を選んでください（タップで選択）
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {cands.map((m) => {
+                  const on = chosen.includes(m);
+                  const dis = !on && full;
+                  return (
+                    <div
+                      key={m}
+                      onClick={() => !dis && setAltUse({ ...altUse, chosen: on ? chosen.filter((x) => x !== m) : [...chosen, m] })}
+                      style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : dis ? 0.35 : 0.8 }}
+                    >
+                      {a.from === "shield" && !st.cards[m].up ? <CardBack w={50} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />}
+                      {a.sum && (
+                        <span style={{ position: "absolute", top: 2, left: 2, background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{costOf(st.cards[m].c) || 0}</span>
+                      )}
+                      {on && (
+                        <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(m) + 1}</span>
+                      )}
+                    </div>
+                  );
+                })}
+                {!cands.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[a.from]}に条件に合うカードがありません</div>}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: pr.ok ? P.text : P.accent }}>
+                {pr.text}
+                {pr.ok ? "　条件を満たしました" : ""}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                <button onClick={altExec} disabled={!pr.ok} style={sbtn(pr.ok, pr.ok ? {} : { opacity: 0.45, cursor: "default" })}>
+                  {altActName(a).replace(/する$/, "")}して{a.spell ? "唱える" : "出す"}（マナはタップしない）
+                </button>
+                <button onClick={altCancel} style={sbtn(false)}>
+                  やめる
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
       {/* 使う：ここに動かすと召喚・詠唱 */}
       <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
         <Play size={14} color={P.accent} />
@@ -1883,6 +1994,19 @@ export default function SoloPlay({ rows, onZoom }) {
                 </button>
               )}
               {altButtons(sel)}
+              {altCosts(selCard.c).map((a, i) => (
+                <button
+                  key={"ac" + i}
+                  onClick={() => {
+                    startAlt(sel, a);
+                    setSel(null);
+                  }}
+                  style={{ ...gridBtn(false), display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}
+                >
+                  代わりのコストで{a.spell ? "唱える" : "出す"}
+                  <span style={{ fontSize: 10, fontWeight: 400, color: P.sub }}>{altSummary(a)}</span>
+                </button>
+              ))}
               {hasStrig(selCard.c) && (
                 <button
                   onClick={() => {
@@ -2038,6 +2162,39 @@ export default function SoloPlay({ rows, onZoom }) {
             </Sheet>
           );
         })()}
+
+      {/* 代わりのコストで使うか、ふつうに使うか */}
+      {altPick && st.cards[altPick] && (
+        <Sheet P={P} onClose={() => setAltPick(null)} z={40}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[altPick].n}》をどう使いますか？</div>
+          <div style={{ display: "grid", gap: 6 }}>
+            {altCosts(st.cards[altPick].c).map((a, i) => (
+              <button
+                key={i}
+                onClick={() => {
+                  const id = altPick;
+                  setAltPick(null);
+                  startAlt(id, a);
+                }}
+                style={{ ...gridBtn(true), display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
+              >
+                代わりのコストで{a.spell ? "唱える" : "出す"}（マナを使わない）
+                <span style={{ fontSize: 10.5, fontWeight: 400 }}>{altSummary(a)}</span>
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                const id = altPick;
+                setAltPick(null);
+                useAny(id, true);
+              }}
+              style={gridBtn(false)}
+            >
+              ふつうに使う（コストを支払う）
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {/* ツインパクトをどちらで使うか */}
       {useChoice && st.cards[useChoice] && (
