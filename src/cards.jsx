@@ -1424,6 +1424,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [attachTarget, setAttachTarget] = useState("");
   const [attachName, setAttachName] = useState("");
   const [msg, setMsg] = useState("");
+  const [findQ, setFindQ] = useState("");
+  const [findFmt, setFindFmt] = useState("");
   const { db } = useCards(true);
   const flash = (t) => {
     setMsg(t);
@@ -1462,6 +1464,23 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     );
   }
 
+  // 保存したデッキの絞り込み：デッキ名・カード名（よみも）・フォーマット
+  const shown = useMemo(() => {
+    const q = normCard(findQ.trim());
+    return lists
+      .filter((l) => !findFmt || formatOf(l.format).id === findFmt)
+      .map((l) => {
+        if (!q) return { l, hitCards: [] };
+        const hitCards = (l.cards || []).filter((x) => {
+          if (normCard(x.n).includes(q)) return true;
+          const c = findCard(db, x.n);
+          return !!(c && c._s && c._s.includes(q));
+        });
+        if (!normCard(l.name || "").includes(q) && hitCards.length === 0) return null;
+        return { l, hitCards };
+      })
+      .filter(Boolean);
+  }, [lists, findQ, findFmt, db]);
   return (
     <section style={styles.calendarCard}>
       <div style={styles.deckDbHeader}>
@@ -1482,12 +1501,34 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         スクショ・写真から作る
       </button>
       {msg && <div style={{ fontSize: 12, color: T("#3a7a3a"), marginBottom: 6 }}>{msg}</div>}
+      {lists.length > 0 && (
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ position: "relative" }}>
+            <Search size={14} color={T("#a89c80")} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)" }} />
+            <input
+              value={findQ}
+              onChange={(e) => setFindQ(e.target.value)}
+              placeholder="デッキ名・カード名で探す"
+              style={{ ...styles.input, width: "100%", boxSizing: "border-box", paddingLeft: 30 }}
+            />
+          </div>
+          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+            {[["", "すべて"], ...FORMATS.map((x) => [x.id, x.label])].map(([id, label]) => (
+              <button key={id || "all"} onClick={() => setFindFmt(id)} style={{ ...styles.chip, ...(findFmt === id ? { background: T("#b5432e"), color: "#fff", borderColor: T("#b5432e") } : {}) }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {(findQ.trim() || findFmt) && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 6 }}>{shown.length}件／{lists.length}件</div>}
+        </div>
+      )}
+      {lists.length > 0 && shown.length === 0 && <div style={styles.empty}>条件に合うデッキがありません</div>}
       {lists.length === 0 ? (
         <div style={styles.empty}>
           まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。
         </div>
       ) : (
-        lists.map((l) => {
+        shown.map(({ l, hitCards }) => {
           const total = (l.cards || []).reduce((s, x) => s + x.q, 0);
           const attached = (deckProfiles || []).filter((p) => p.deckListId === l.id).map((p) => p.deckType);
           const used = (matches || []).filter((m) => m.myDeckList && m.myDeckList.id === l.id);
@@ -1503,6 +1544,13 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 <span style={styles.profileDeckName}>
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
+                  <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle" }}>{formatOf(l.format).label}</span>
+                  {hitCards.length > 0 && (
+                    <span style={{ display: "block", fontSize: 11, color: T("#b5432e"), fontWeight: 400 }}>
+                      {hitCards.slice(0, 3).map((x) => `《${x.n}》${x.q}枚`).join("・")}
+                      {hitCards.length > 3 ? ` ほか${hitCards.length - 3}種` : ""}
+                    </span>
+                  )}
                 </span>
                 <div style={styles.profileCardActions}>
                   <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="編集">
