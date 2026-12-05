@@ -871,7 +871,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
           if (z !== "battle" && e && e.steps.some((x) => x.k === "manual")) {
             const a = altCosts(s0.cards[id].c).find((y) => WHEN[kind] && WHEN[kind].test(y.when));
-            if (a) return mkEff(id, s0.cards[id].n, [{ k: "altuse", a, src: id, may: true }], kind);
+            if (a) return altFeasible({ id, a }, s0) ? mkEff(id, s0.cards[id].n, [{ k: "altuse", a, src: id, may: true }], kind) : null;
           }
           return e;
         })
@@ -1654,16 +1654,22 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     if (from !== "use") change(`《${live.current.cards[id].n}》を使うゾーンへ（代わりのコストで${a.spell ? "唱える" : "出す"}）`, (s) => place(s, id, "use"));
     setAltUse({ id, a, from: from === "use" ? "hand" : from, chosen: [] });
   };
-  const altCands = (au) => {
+  const altCands = (au, s0 = st) => {
     const { id, a } = au;
-    return st.z[a.from].filter((x) => {
+    return s0.z[a.from].filter((x) => {
       if (x === id) return false;
-      const c = st.cards[x];
+      const c = s0.cards[x];
       if (a.tapped && !c.tap) return false;
       if (a.untapped && c.tap) return false;
       if (a.from === "shield") return true;
       return !a.f || a.f.loose || matchFilter(a.f, c.c);
     });
+  };
+  // 代わりのコストを払えるか（戻す・捨てる対象が足りているか）。足りなければ、誘発してもすぐに取り消す
+  const altFeasible = (au, s0 = live.current) => {
+    const pool = altCands(au, s0);
+    if (au.a.sum) return pool.reduce((n, m) => n + (costOf(s0.cards[m].c) || 0), 0) >= au.a.sum;
+    return pool.length >= (au.a.n || 1);
   };
   const altProgress = (au) => {
     const { a, chosen } = au;
@@ -1699,7 +1705,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
-    x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
+    x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -1767,6 +1773,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         return [];
       }
       case "altuse":
+        if (!altFeasible({ id: x.src, a: x.a })) flash(`《${s0.cards[x.src] ? s0.cards[x.src].n : ""}》：${teForm(altSummary(x.a))}出せますが、対象がいないので使えません`, 3500);
         return [];
       case "joe": {
         // J・O・E：ターンの終わりに山札の一番下へ置き、そうしたら1枚引く（もうバトルゾーンにいなければ何もしない）
