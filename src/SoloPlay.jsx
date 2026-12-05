@@ -249,7 +249,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null }) {
+export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null }) {
   const P = palette();
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
@@ -377,13 +377,13 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vs, vsPhase, vsReady, oppSnap, gameNo]);
   // 待合画面でデッキを変えたら、そのデッキで並べ直す
-  const deckIdRef = useRef(deckId);
+  const deckIdRef = useRef(deckId + "|" + deckVer);
   useEffect(() => {
-    if (deckIdRef.current === deckId) return;
-    deckIdRef.current = deckId;
+    if (deckIdRef.current === deckId + "|" + deckVer) return;
+    deckIdRef.current = deckId + "|" + deckVer;
     reset(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deckId]);
+  }, [deckId, deckVer]);
   // 対戦中に山札が0枚になったら負け
   const deckLeft = st.z.deck.length;
   useEffect(() => {
@@ -473,7 +473,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
-  if (main < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
+  if (main < 10 && !vs) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
 
   const saveOpt = (o) => {
     setOpt(o);
@@ -3999,9 +3999,16 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{deckName || "デッキ"}</b>
                 <span style={{ fontSize: 11, color: P.sub }}>{myTotal}枚</span>
                 {deckChoices && onPickDeck && (
-                  <button onClick={() => setDeckPick(true)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1 })}>
-                    デッキを選ぶ
-                  </button>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
+                    <button onClick={() => setDeckPick(true)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
+                      デッキを変える
+                    </button>
+                    {onEditDeck && (
+                      <button onClick={() => onEditDeck(deckId)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
+                        リストを編集
+                      </button>
+                    )}
+                  </div>
                 )}
                 {badge(vsReady, vsReady ? "準備OK" : "準備中")}
               </div>
@@ -4030,13 +4037,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             {/* 対戦開始 */}
             <button
               onClick={() => setVsReady(!vsReady)}
-              disabled={!oppHere}
+              disabled={!oppHere || (main < 10 && !vsReady)}
               style={{ width: "100%", marginTop: 14, padding: "16px 0", border: "none", borderRadius: 14, background: vsReady ? P.card : P.accent, color: vsReady ? P.text : "#fff", outline: vsReady ? `2px solid ${P.accent}` : "none", fontSize: 18, fontWeight: 900, letterSpacing: ".12em", fontFamily: "inherit", cursor: oppHere ? "pointer" : "default", opacity: oppHere ? 1 : 0.45, boxShadow: vsReady ? "none" : "0 4px 14px rgba(0,0,0,.18)" }}
             >
               {vsReady ? (oppReady ? "まもなく開始…" : "相手の準備を待っています") : roomRec.length ? "次の対戦をはじめる" : "対戦開始"}
               {vsReady && !oppReady && <span style={{ display: "block", fontSize: 11, fontWeight: 400, letterSpacing: 0, marginTop: 3, color: P.sub }}>もう一度押すと取り消し</span>}
             </button>
 
+            {main < 10 && <div style={{ fontSize: 12, color: P.accent, textAlign: "center", marginTop: 6 }}>メインデッキが10枚未満なので始められません。リストを編集するか、デッキを変えてください</div>}
             {/* この部屋の戦績 */}
             <div style={{ marginTop: 18 }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
@@ -4103,14 +4111,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 {deckChoices.map((d) => {
                   const ok = d.main >= 10;
                   return (
+                    <div key={d.id} style={{ display: "flex", gap: 6, alignItems: "stretch", marginBottom: 6 }}>
                     <button
-                      key={d.id}
                       disabled={!ok}
                       onClick={() => {
                         onPickDeck(d.id);
                         setDeckPick(false);
                       }}
-                      style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 10px", marginBottom: 6, borderRadius: 10, border: `${d.id === deckId ? 2 : 1}px solid ${d.id === deckId ? P.accent : P.line}`, background: P.card, color: P.text, textAlign: "left", fontFamily: "inherit", cursor: ok ? "pointer" : "default", opacity: ok ? 1 : 0.45 }}
+                      style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10, border: `${d.id === deckId ? 2 : 1}px solid ${d.id === deckId ? P.accent : P.line}`, background: P.card, color: P.text, textAlign: "left", fontFamily: "inherit", cursor: ok ? "pointer" : "default", opacity: ok ? 1 : 0.45 }}
                     >
                       <div style={{ display: "flex", gap: 2 }}>
                         {d.preview.map((x) => (
@@ -4125,6 +4133,18 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         </span>
                       </span>
                     </button>
+                    {onEditDeck && (
+                      <button
+                        onClick={() => {
+                          setDeckPick(false);
+                          onEditDeck(d.id);
+                        }}
+                        style={sbtn(false, { borderRadius: 10 })}
+                      >
+                        編集
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
               </Sheet>

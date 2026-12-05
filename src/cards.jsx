@@ -1573,6 +1573,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [findQ, setFindQ] = useState("");
   const [findFmt, setFindFmt] = useState("");
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
+  const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
   const { db } = useCards(true);
   const flash = (t) => {
     setMsg(t);
@@ -1658,10 +1659,33 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 : null
             }
             onPickDeck={mode === "vs" ? (id) => setSoloFor(id) : null}
+            deckVer={soloList.updatedAt || ""}
+            onEditDeck={
+              mode === "vs"
+                ? (id) => {
+                    const l = lists.find((x) => x.id === id);
+                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner });
+                  }
+                : null
+            }
             title={soloList.name || "デッキ"}
             onClose={() => setSoloFor(null)}
           />
         </React.Suspense>
+      )}
+      {roomEdit && (
+        <DeckEditorScreen
+          styles={styles}
+          z={400}
+          initial={roomEdit}
+          isNew={false}
+          onClose={() => setRoomEdit(null)}
+          onSave={({ name, cards, format, starters, partner }) => {
+            const entry = { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, updatedAt: new Date().toISOString() };
+            onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
+            setRoomEdit(null);
+          }}
+        />
       )}
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
@@ -2488,7 +2512,7 @@ function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseB
 }
 
 // デッキリストの編集（全画面）：上にデッキ、下に検索結果の帯と検索バー。条件はパネルで指定する
-export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, title }) {
+export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, title, z = 250 }) {
   const f = useCardSearch();
   const { db, loading, hits, active } = f;
   const P = palette();
@@ -2620,7 +2644,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const roundBtn = (color) => ({ width: 30, height: 30, borderRadius: 15, border: "none", background: "#fff", color, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 });
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 250, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, display: "flex", flexDirection: "column", color: P.text }}>
       <style>{"@keyframes dmlogFlash{0%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-18px}}"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
