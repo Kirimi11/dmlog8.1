@@ -50,6 +50,21 @@ function setup(rows, first) {
 }
 
 const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
+// EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
+const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
+function exOwners(st) {
+  const own = {}; // シールドのid → { owner, k }
+  const of = {}; // クリーチャーのid → { k, n }
+  let k = 0;
+  st.z.battle.forEach((b) => {
+    const ex = (st.cards[b].exl || []).filter((x) => st.z.shield.includes(x));
+    if (!ex.length) return;
+    of[b] = { k, n: ex.length };
+    ex.forEach((x) => (own[x] = { owner: b, k }));
+    k += 1;
+  });
+  return { own, of };
+}
 const clone = (s) => ({ ...s, cards: { ...s.cards }, z: Object.fromEntries(Object.entries(s.z).map(([k, v]) => [k, v.slice()])) });
 const costOf = (c) => {
   const k = parseInt(c && c.k, 10);
@@ -199,12 +214,13 @@ function matShrink(file) {
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
 function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
+  const exo = exOwners(st);
   return {
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length })),
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(exo.of[id] ? { ex: exo.of[id].k } : {}) })),
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
-    sx: st.z.shield.map((id) => (c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド
+    sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
     hand: st.z.hand.length,
     deck: st.z.deck.length,
     turn: st.turn,
@@ -1912,14 +1928,31 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) : null);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
   // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
+  const exo = exOwners(st);
+  // バトルゾーンのクリーチャー：EXライフのシールドを持っていれば、同じ色の「EX×数」を付ける
+  const exTag = (id) => {
+    const e = exo.of[id];
+    if (!e) return null;
+    return <span style={{ position: "absolute", left: -4, top: -6, zIndex: 4, padding: "0 5px", borderRadius: 8, background: EX_COLORS[e.k % EX_COLORS.length], color: "#fff", fontSize: 9.5, fontWeight: 800, lineHeight: "16px", border: "1.5px solid #fff", pointerEvents: "none", whiteSpace: "nowrap" }}>EX×{e.n}</span>;
+  };
   const shieldCard = (id, i, w) => {
     const c = st.cards[id];
     const prev = i > 0 ? st.cards[st.z.shield[i - 1]] : null;
     const packed = c.up && prev && prev.up;
-    const added = !c.up && !c.sh0;
+    const ex = exo.own[id];
+    const added = !c.up && !c.sh0 && !ex;
+    const exC = ex ? EX_COLORS[ex.k % EX_COLORS.length] : null;
     return (
-      <div key={id} style={{ position: "relative", flexShrink: 0, marginLeft: packed ? -Math.round(w * 0.45) : 0, borderRadius: Math.max(3, w / 14), outline: added ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+      <div key={id} title={ex ? `《${st.cards[ex.owner].n}》のEXライフ` : undefined} style={{ position: "relative", flexShrink: 0, marginLeft: packed ? -Math.round(w * 0.45) : 0, borderRadius: Math.max(3, w / 14), outline: exC ? `2px solid ${exC}` : added ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
         <PlayCard card={c} w={w} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+        {ex && (
+          <span style={{ position: "absolute", left: "50%", bottom: 2, transform: "translateX(-50%)", zIndex: 3, display: "flex", alignItems: "center", gap: 1, padding: "0 2px", borderRadius: 7, background: exC, pointerEvents: "none" }}>
+            <span style={{ display: "block", width: 14, height: 14, borderRadius: 7, overflow: "hidden", flexShrink: 0 }}>
+              <CardImage card={st.cards[ex.owner].c} name={st.cards[ex.owner].n} width={14} />
+            </span>
+            <span style={{ color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px" }}>EX</span>
+          </span>
+        )}
         {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
       </div>
     );
@@ -2008,10 +2041,12 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 )}
                 <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
                   {o.shield.map((n, i) => {
-                    const added = Array.isArray(o.sx) && o.sx[i] === 1;
+                    const sxv = Array.isArray(o.sx) ? o.sx[i] : 0;
+                    const added = sxv === 1;
+                    const exC = sxv >= 2 ? EX_COLORS[(sxv - 2) % EX_COLORS.length] : null;
                     const packed = n && i > 0 && o.shield[i - 1];
                     return (
-                      <span key={"s" + i} style={{ display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+                      <span key={"s" + i} style={{ display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
                         {n ? small(n, 20, "s" + i) : <span style={{ width: 20, height: 28, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />}
                       </span>
                     );
@@ -2029,6 +2064,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         {small(b.n, 40, "b" + i, b.tap)}
                         {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{c.p}</span>}
                         {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
+                        {typeof b.ex === "number" && <span style={{ position: "absolute", top: -5, left: -4, fontSize: 8.5, fontWeight: 800, color: "#fff", background: EX_COLORS[b.ex % EX_COLORS.length], border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none" }}>EX</span>}
                       </div>
                     );
                   })}
@@ -2889,7 +2925,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", alignItems: "flex-end", minHeight: 76 }}>
               {st.z.battle.map((id) => (
-                <PlayCard key={id} card={st.cards[id]} w={56} power onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+                <div key={id} style={{ position: "relative" }}>
+                  <PlayCard card={st.cards[id]} w={56} power onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+                  {exTag(id)}
+                </div>
               ))}
               {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札のカードをここへ動かすと出せます</span>}
             </div>
@@ -2980,7 +3019,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+            <div key={id} style={{ position: "relative" }}>
+              <PlayCard card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+              {exTag(id)}
+            </div>
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
