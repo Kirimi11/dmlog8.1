@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, entersTapped, noStartUntap } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -839,7 +839,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
-    const c = { ...s.cards[id], tap: !!o.tap };
+    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && entersTapped(s.cards[id].c)) };
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
     // EXライフ：出す時に山札の上からシールド化して、そのシールドを覚えておく
     if (to === "battle" && from !== "battle" && !o.noExl) {
@@ -924,7 +924,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle = s.z.battle.filter((y) => y !== id);
       s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0, bt: -1 };
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), bt: -1 };
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
   const cipFor = (ids, from, to) => {
@@ -1048,7 +1048,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.tmp = expireTmp(s.tmp, "start");
       s.ended = false;
       s.atk = null;
-      [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
+      [...s.z.mana, ...s.z.battle].forEach((id) => {
+        if (s.cards[id].tap && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」
+        s.cards[id] = { ...s.cards[id], tap: false };
+      });
       s.z.battle.forEach((id) => hyperOff(s, id));
       if (!noDraw && !later && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });

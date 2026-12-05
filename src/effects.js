@@ -1183,6 +1183,16 @@ export function manaUseBonus(card) {
   return out;
 }
 
+// 「このクリーチャーはタップして出る」「…タップして出て、自分のターンのはじめにアンタップしない」
+export function entersTapped(card) {
+  if (!card) return false;
+  return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして出(?:る|て)/.test(l.trim())));
+}
+export function noStartUntap(card) {
+  if (!card) return false;
+  return [card, ...(card.b || [])].some((f) => /このクリーチャーは、?(?:バトルゾーンに)?タップして出て、自分のターンのはじめにアンタップしない/.test(cleanText(f.e || "").replace(/\s+/g, "")));
+}
+
 // シンカパワー：「このクリーチャー（タマシード）が進化する時、〜」→ [{ text, steps }]（進化したクリーチャーを src にして処理する）
 export function evoPowers(card) {
   if (!card) return [];
