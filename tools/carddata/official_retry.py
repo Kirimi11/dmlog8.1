@@ -54,6 +54,11 @@ def keywords(name):
     parts = [x.strip() for x in name.split("／") if x.strip() and x.strip() != "*"]
     first = max(parts, key=len) if parts else name
     kws = [first]
+    # 公式サイトは数字が全角のことがある（キング・ザ・スロットン７）ので、半角の数字を全角にした検索語も試す
+    fw = first.translate({ord(c): ord(c) + 0xFEE0 for c in "0123456789"})
+    if fw != first:
+        kws.append(fw)
+        kws.append(re.sub(r"[\s\u3000]+.*", "", fw))
     toks = [t for t in re.split(r"[\s　]+", first) if t]
     if len(toks) > 1:
         kws.append(max(toks, key=len))
