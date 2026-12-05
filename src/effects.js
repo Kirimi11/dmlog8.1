@@ -1088,9 +1088,11 @@ export function staticBuffs(card) {
   sbCache.set(card.e, out);
   return out;
 }
-// キーワードの集まりから、ブレイクするシールドの数（パワード・ブレイカーはパワー6000ごとにさらに1つ）
+// キーワードの集まりから、ブレイクするシールドの数
+// パワード・ブレイカーはパワー6000ごとにさらに1つ。ブレイカー能力をいくつ持っていても使えるのは1つだけなので、いちばん多いものを使う（公式Q&A）
 export function breaksFrom(kws, power) {
-  let n = kws.has("ワールド・ブレイカー") ? 99 : kws.has("Q・ブレイカー") ? 4 : kws.has("T・ブレイカー") ? 3 : kws.has("W・ブレイカー") ? 2 : 1;
-  if (n < 99 && kws.has("パワード・ブレイカー")) n += Math.floor((power || 0) / 6000);
-  return n;
+  if (kws.has("ワールド・ブレイカー")) return 99;
+  const fixed = kws.has("Q・ブレイカー") ? 4 : kws.has("T・ブレイカー") ? 3 : kws.has("W・ブレイカー") ? 2 : 1;
+  const powered = kws.has("パワード・ブレイカー") ? 1 + Math.floor((power || 0) / 6000) : 1;
+  return Math.max(fixed, powered);
 }
