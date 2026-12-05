@@ -380,6 +380,27 @@ export default function SoloPlay({ rows, onZoom }) {
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はEXライフで残り、かわりにシールドを1つ墓地へ`];
         return;
       }
+      const under0 = s.cards[id].under || [];
+      const t = (s.cards[id].c && s.cards[id].c.t) || "";
+      // G-NEO進化：下にカードがあれば、かわりに下のカードすべてが離れる（このクリーチャーは残る）
+      if (under0.length && /G-NEO/.test(t)) {
+        s.cards[id] = { ...s.cards[id], under: [] };
+        under0.forEach((u) => place(s, u, to, { bottom: o.bottom, noExl: true }));
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はG-NEO進化で残り、かわりに下のカード${under0.length}枚が${ZN[to] || to}へ`];
+        return;
+      }
+      // スター進化：かわりに一番上のカード（このカード）だけが離れ、すぐ下のカードがバトルゾーンに残る
+      if (under0.length && /スター進化/.test(t)) {
+        const [next, ...rest] = under0;
+        const at = s.z.battle.indexOf(id);
+        s.cards[id] = { ...s.cards[id], under: [] };
+        s.z.battle.splice(at, 1, next);
+        s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[id].bt, up: true };
+        s.z.battle.push(id);
+        place(s, id, to, { ...o, noExl: true });
+        s.exlMsg = [...(s.exlMsg || []), `スター進化：一番上の《${s.cards[id].n}》だけが離れ、《${s.cards[next].n}》が残る`];
+        return;
+      }
     }
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
