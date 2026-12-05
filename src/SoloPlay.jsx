@@ -138,7 +138,7 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh" }) {
 // 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
-function vsSnapOf(st, hist) {
+function vsSnapOf(st, hist, dn = "") {
   const c = (id) => st.cards[id];
   return {
     battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length })),
@@ -149,6 +149,7 @@ function vsSnapOf(st, hist) {
     deck: st.z.deck.length,
     turn: st.turn,
     ended: !!st.ended,
+    dn: String(dn || "").slice(0, 60), // 使っているデッキの名前（相手の記録に入る）
     log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j, l: vsMask(e.label), at: e.at || 0, t: e.turn })),
   };
 }
@@ -223,6 +224,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [recOpp, setRecOpp] = useState(""); // 記録に入れる相手の名前
   const [recOppDeck, setRecOppDeck] = useState(""); // 記録に入れる相手のデッキ
   const vsResultRef = useRef(null);
+  const oppDeckRef = useRef("");
   const showMyTurn = () => {
     setTurnBanner({ text: "あなたのターン", sub: `「${(live.current.turn || 0) + 1}ターン目へ」で始めましょう`, key: Date.now() });
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(120);
@@ -274,6 +276,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           vsSince.current = r.next;
           if (r.opp) {
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+            if (typeof r.opp.dn === "string" && r.opp.dn) oppDeckRef.current = r.opp.dn;
             const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
             if (lg.length)
               setOppLog((prev) => {
@@ -314,7 +317,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist);
+      const snap = vsSnapOf(st, hist, deckName);
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -959,6 +962,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     setOppLog([]);
     vsSnapRef.current.last = "";
     setVsResult(null);
+    setRecOppDeck("");
     setCoin({ first: first === seat, key: Date.now() });
   };
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
@@ -968,6 +972,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     vsResultRef.current = r;
     setVsResult(r);
     setTurnBanner(null);
+    // 相手のデッキは、相手が使っているデッキの名前を最初から入れておく（直せる）
+    setRecOppDeck((v) => v || oppDeckRef.current || "");
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
   };
   const vsResign = () => {
@@ -3641,6 +3647,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <div style={{ borderTop: `1px solid ${P.line}`, paddingTop: 10 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>対戦記録に追加</div>
               <input value={recOpp} onChange={(e) => setRecOpp(e.target.value)} placeholder="相手の名前（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", marginBottom: 6 }} />
+              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 3px" }}>相手のデッキ{oppDeckRef.current ? "（相手が使っていたデッキの名前。直せます）" : ""}</div>
               <input value={recOppDeck} onChange={(e) => setRecOppDeck(e.target.value)} placeholder="相手のデッキ（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit" }} />
               <button
                 onClick={() => {
