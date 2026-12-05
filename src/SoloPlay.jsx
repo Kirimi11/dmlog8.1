@@ -194,6 +194,7 @@ export default function SoloPlay({ rows, onZoom }) {
   fxRef.current = fx;
   const keyRef = useRef(0);
   const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
+  const vsWaitRef = useRef(null); // 相手の返事を待っている自分の攻撃 { by, id }
   const pendRef = useRef([]); // バトルゾーンを離れた時に誘発した効果（盤面を変えたあとで待機に入れる）
   const queueRef = useRef(null);
   const fxDoRef = useRef(null);
@@ -209,6 +210,7 @@ export default function SoloPlay({ rows, onZoom }) {
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
   const [vsWait, setVsWait] = useState(null); // 自分の攻撃に相手が答えるのを待っている
+  if (!vsWait) vsWaitRef.current = null;
   const [vsPick, setVsPick] = useState(null); // 攻撃する相手のクリーチャーを選んでいる { id }
   const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
   const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
@@ -312,6 +314,7 @@ export default function SoloPlay({ rows, onZoom }) {
     }
     live.current = n;
     leaveCheck(prev, n);
+    if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
       entries.push({ label, turn: n.turn, st: n, at: Date.now() });
@@ -319,6 +322,26 @@ export default function SoloPlay({ rows, onZoom }) {
       return { entries: entries.slice(cut), idx: entries.length - 1 - cut };
     });
   };
+  // 攻撃中のクリーチャーがバトルゾーンを離れたら、効果の処理がすべて終わったところで攻撃を中断する
+  const atkCheck = () =>
+    setTimeout(() => {
+      if (fxRef.current || pendRef.current.length) return;
+      const s0 = live.current;
+      if (s0.atk && zoneOf(s0, s0.atk.id) !== "battle") {
+        const nm = s0.cards[s0.atk.id] ? s0.cards[s0.atk.id].n : "";
+        change(`攻撃の中断：《${nm}》がバトルゾーンを離れた`, (s) => {
+          s.atk = null;
+        });
+        flash(`《${nm}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
+      }
+      const w = vsWaitRef.current;
+      if (w && w.id && zoneOf(s0, w.id) !== "battle") {
+        vsWaitRef.current = null;
+        setVsWait(null);
+        vsSend({ t: "atkcancel", by: w.by });
+        flash(`《${w.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
+      }
+    }, 30);
   const undo = () => hist.idx > 0 && setHist((h) => ({ ...h, idx: h.idx - 1 }));
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
 
@@ -397,6 +420,7 @@ export default function SoloPlay({ rows, onZoom }) {
         s.z.battle.splice(at, 1, next);
         s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[id].bt, up: true };
         s.z.battle.push(id);
+        if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
         place(s, id, to, { ...o, noExl: true });
         s.exlMsg = [...(s.exlMsg || []), `スター進化：一番上の《${s.cards[id].n}》だけが離れ、《${s.cards[next].n}》が残る`];
         return;
@@ -930,7 +954,11 @@ export default function SoloPlay({ rows, onZoom }) {
       flash(`相手のターンが終わりました。「${(live.current.turn || 0) + 1}ターン目へ」で自分のターンを始めてください`, 6000);
     } else if (m.t === "atk") {
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct }));
+    } else if (m.t === "atkcancel") {
+      if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => (s.oppAtk = false));
+      flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
+      vsWaitRef.current = null;
       setVsWait(null);
       if (m.lose) {
         change("とどめの攻撃が通った", (s) => (s.win = s.win || s.turn || 1));
@@ -990,7 +1018,8 @@ export default function SoloPlay({ rows, onZoom }) {
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
     vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0 });
-    setVsWait({ by: c.n });
+    setVsWait({ by: c.n, id: s0.atk.id });
+    vsWaitRef.current = { by: c.n, id: s0.atk.id };
   };
   // 相手の攻撃を受ける：ブレイカーの数だけ左からシールドを手札へ（S・トリガーを確かめる）
   const vsTake = () => {
@@ -1421,6 +1450,7 @@ export default function SoloPlay({ rows, onZoom }) {
     const wait = pruneMd(wait0);
     if (!wait.length) {
       setF(null);
+      atkCheck();
       return turnDraw();
     }
     if (wait.length === 1) return advance({ ...wait[0], i: 0, wait: [] });
