@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -274,6 +274,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
+    sb: st.z.shield.map((id) => (c(id).under || []).length), // シールドの束：下にあるカードの枚数（束は1つと数える）
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
     rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
     hand: st.z.hand.length,
@@ -639,9 +640,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     s.cards[id] = c;
     s.cards[host] = { ...s.cards[host], under: [...(s.cards[host].under || []), id, ...own] };
   };
+  // シールドの束：card を target のシールドの「上（top）」または「下（under）」に重ねる。束は1枚のシールドと数える（z.shield には束の一番上だけが入る）
+  const stackOnShield = (s, id, target, pos, up) => {
+    if (!s.cards[target] || id === target) return;
+    const from = zoneOf(s, id);
+    const par = from ? null : parentOf(s, id);
+    if (from) s.z[from] = s.z[from].filter((x) => x !== id);
+    else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
+    const c = { ...s.cards[id], tap: false, up: !!up };
+    const own = c.under || [];
+    c.under = [];
+    delete c.exl;
+    delete c.sh0;
+    const t = s.cards[target];
+    if (pos === "top") {
+      // 束の一番上に重ねる：束の場所はそのままで、一番上のカードが入れ替わる
+      const at = s.z.shield.indexOf(target);
+      c.under = [target, ...(t.under || []), ...own];
+      s.cards[target] = { ...t, under: [] };
+      c.sh0 = t.sh0;
+      s.z.shield[at] = id;
+      s.cards[id] = c;
+    } else {
+      s.cards[id] = c;
+      s.cards[target] = { ...t, under: [...(t.under || []), id, ...own] };
+    }
+  };
+  // 束にいる表向きのカードも含めて、シールドゾーンの表向きのカードの数
+  const shieldUpCount = (s0) => s0.z.shield.reduce((n, id) => n + (s0.cards[id].up ? 1 : 0) + (s0.cards[id].under || []).filter((u) => s0.cards[u].up).length, 0);
   // 下に置ける先：NEOクリーチャー・進化クリーチャー（hostF が "evo" のとき）
   const tuckHosts = (s0, x, tuckId) => s0.z.battle.filter((h) => h !== tuckId && s0.cards[h].up && isCreature(s0.cards[h].c) && (x.hostF !== "evo" || /進化|NEO/.test(s0.cards[h].c.t || "")));
-  const parentOf = (s, id) => s.z.battle.find((p) => (s.cards[p].under || []).includes(id));
+  const parentOf = (s, id) => s.z.battle.find((p) => (s.cards[p].under || []).includes(id)) || s.z.shield.find((p) => (s.cards[p].under || []).includes(id));
   // バトルゾーンを離れたクリーチャー（進化元として重なったものは除く）の「離れた時」「破壊された時」と、
   // 他のクリーチャーが離れた時に誘発する能力（富士山ッピングなど）を待機に入れる
   const leaveCheck = (prev, n) => {
@@ -1561,13 +1590,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return vsFinish(false, "direct");
       }
       const ids = st.z.shield.slice(0, Math.min(a.breaks || 1, st.z.shield.length));
-      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた`, (s) => {
+      // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
+      const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
+      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
         ids.forEach((id) => place(s, id, "hand"));
         s.oppAtk = false;
       });
       if (opt.auto) {
-        queue(brokenEffs(ids));
-        queue(ids.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
+        queue(brokenEffs(got));
+        queue(got.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
       }
       vsSend({ t: "atkres", broke: ids.length });
     } else {
@@ -1580,7 +1611,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
   // 使う（マナを選んで払う）
   // mode: "spell" は呪文として唱える（ツインパクトの呪文側も）
-  const spellTo = (c) => ((effectsOf(c, "spell") || {}).charger ? "mana" : "grave");
+  const spellTo = (c) => (shieldTopSpell(c) ? "shieldtop" : (effectsOf(c, "spell") || {}).charger ? "mana" : "grave");
   // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
   // 使えるコストの軽減：盤面のカードが与えるもの（Re：奪取・GQ・ササゲールなど）と、カード自身のもの（ハイパーエナジー・条件つきなど）
   // [{ key, type: "toggle"|"act", red, label, note, on, src, sasage, a }]
@@ -1666,8 +1697,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const doUse = (id, to, mode, mana, alt) => {
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
+    // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
+    if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
+    const emblem = mode === "spell" && to === "shieldtop";
     const steps = opt.auto ? stepsFor(id, mode) : [];
-    const viaUse = mode === "spell" && steps.length > 0;
+    const viaUse = mode === "spell" && (steps.length > 0 || emblem);
     const name = live.current.cards[id].n;
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
     const evoTxt = evoText(alt && alt.evo);
@@ -1678,7 +1712,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (alt && alt.evo && alt.evo.length) stackEvo(s, id, alt.evo);
     });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
-    if (steps.length || mg.length) queue([...(steps.length ? [mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)] : []), ...mg]);
+    if (steps.length || emblem || mg.length) queue([...(steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : []), ...mg]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
   // 手札（墓地など）から使うとき、踏み倒し・代わりのコストなどがあれば、ふつうに使うか選ぶ
@@ -1915,7 +1949,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いまの盤面で確かめる。満たす true・満たさない false・読めない null
   const ifOk = (c, s0 = live.current) => {
     const f = c.w ? parseFilter(c.w.replace(/^他の/, "")) : null;
-    const n = s0.z[c.zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
+    const n = c.up && c.zone === "shield" ? shieldUpCount(s0) : s0.z[c.zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
     const r = c.op === "以下" ? n <= c.n : n >= c.n;
     return c.neg ? !r : r;
   };
@@ -2140,7 +2174,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = live.current.cards[id].c;
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
     const mode = spellStrig || isSpell(c) ? "spell" : "creature";
-    const to = mode === "spell" ? spellTo(c) : "battle";
+    const to = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
     change(`S・トリガー：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : "出す"}`, (s) => place(s, id, to));
     return stepsFor(id, mode);
   };
@@ -2323,6 +2357,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </span>
         )}
         {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
+        {(c.under || []).length > 0 && (
+          <span title={`シールドの束（${c.under.length + 1}枚で1つ）`} style={{ position: "absolute", left: 1, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: "#6a4fb3", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>
+            束{c.under.length + 1}
+          </span>
+        )}
       </div>
     );
   };
@@ -2414,9 +2453,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const added = sxv === 1;
                     const exC = sxv >= 2 ? EX_COLORS[(sxv - 2) % EX_COLORS.length] : null;
                     const packed = n && i > 0 && o.shield[i - 1];
+                    const sbn = Array.isArray(o.sb) ? o.sb[i] || 0 : 0;
                     return (
-                      <span key={"s" + i} style={{ display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+                      <span key={"s" + i} title={sbn ? `シールドの束（${sbn + 1}枚で1つ）` : undefined} style={{ position: "relative", display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
                         {n ? small(n, 20, "s" + i) : <span style={{ width: 20, height: 28, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />}
+                        {sbn > 0 && <span style={{ position: "absolute", left: -2, top: -4, padding: "0 3px", borderRadius: 6, background: "#6a4fb3", color: "#fff", fontSize: 8, fontWeight: 800, lineHeight: "11px" }}>束{sbn + 1}</span>}
                       </span>
                     );
                   })}
@@ -2700,9 +2741,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               else if (x.k === "sback") {
                 const cands = sbackCards(st, x.src);
+                const sabaki = (h) => altAbilities(st.cards[h].c).some((a) => a.k === "sback" && a.sabaki);
+                const kindOf = (h) => (sabaki(h) ? "サバキZ" : "S・バック");
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>S・バック：ブレイクで手札に加わった《{st.cards[x.src].n}》を捨てて、次のカードをコストを支払わずに使えます</div>
+                    <div style={{ fontSize: 13 }}>
+                      {cands.length && cands.every(sabaki) ? "サバキZ" : "S・バック"}：シールドから手札に加わった《{st.cards[x.src].n}》を捨てて、次のカードをコストを支払わずに使えます
+                    </div>
                     {cands.map((h) => (
                       <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                         <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
@@ -2710,8 +2755,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <button
                           onClick={() => {
                             const sp = isSpell(st.cards[h].c);
-                            change(`S・バック：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
-                            doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: "S・バック", cost: 0 });
+                            change(`${kindOf(h)}：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
+                            doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: kindOf(h), cost: 0 });
                             fxNext();
                           }}
                           style={sbtn(true)}
@@ -3004,6 +3049,52 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     )}
                     {yesNo(null, vs && !opps.length ? "対象がいない" : "選ばない")}
+                  </>
+                );
+              } else if (x.k === "shieldstack") {
+                // シールドの束：置くカード（山札の上・見ているカード・この呪文）を、自分のシールド1つの上／下に重ねる
+                const cid = x.what === "deck" ? st.z.deck[0] : x.what === "look" ? st.z.look[0] : x.src;
+                const cc = cid && st.cards[cid];
+                const fixed = x.target === "moved" ? (fx.moved || []).find((m) => st.z.shield.includes(m)) : null;
+                const go = (t) => {
+                  change(`効果：${x.what === "deck" ? "山札の上から1枚目" : `《${cc.n}》`}を${x.up ? "表向き" : "裏向き"}のまま、シールド1つの${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => stackOnShield(s, cid, t, x.pos, x.up));
+                  fxNext();
+                };
+                body = !cc ? (
+                  <div style={{ fontSize: 12, color: P.sub }}>置くカードがありません{yesNo(null, "次へ")}</div>
+                ) : !st.z.shield.length ? (
+                  <div style={{ fontSize: 12, color: P.sub }}>
+                    置き先のシールドがありません
+                    {x.what === "src" && (
+                      <div style={{ marginTop: 6 }}>
+                        <button
+                          onClick={() => {
+                            change(`《${cc.n}》の効果を解決（墓地へ）`, (s) => place(s, cid, "grave"));
+                            fxNext();
+                          }}
+                          style={sbtn(true)}
+                        >
+                          墓地へ
+                        </button>
+                      </div>
+                    )}
+                    {x.what !== "src" && yesNo(null, "次へ")}
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      {x.what === "deck" ? "山札の上から1枚目" : `《${cc.n}》`}を、{x.up ? "表向き" : "裏向き"}のまま自分のシールド1つの{x.pos === "top" ? "上" : "下"}に置きます{x.must ? "" : "（任意）"}（束は1つと数えます）
+                    </div>
+                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+                      {(fixed ? [fixed] : st.z.shield).map((t, i) => (
+                        <div key={t} onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
+                          {st.cards[t].up ? <CardImage card={st.cards[t].c} name={st.cards[t].n} width={42} /> : <CardBack w={42} />}
+                          {(st.cards[t].under || []).length > 0 && <span style={{ position: "absolute", right: 0, top: 0, padding: "0 4px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800 }}>束{st.cards[t].under.length + 1}</span>}
+                          <div style={{ fontSize: 9.5, textAlign: "center", color: P.accent, fontWeight: 700 }}>{fixed ? "その上へ" : `${i + 1}枚目`}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {!x.must && yesNo(null, "置かない")}
                   </>
                 );
               } else if (x.k === "tuck") {
@@ -4221,9 +4312,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {selFrom === "shield" && (
                   <button
                     onClick={() => {
-                      change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
-                      if (opt.auto) queue(brokenEffs([sel]));
-                      if (opt.auto && sbackCards(live.current, sel).length) queue([mkEff(sel, selCard.n, [{ k: "sback", src: sel }], "sback")]);
+                      const got = [sel, ...(selCard.under || [])]; // 束になったシールドは束のカードがすべて手札へ
+                      change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}${got.length > 1 ? `（束${got.length}枚）` : ""}`, (s) => place(s, sel, "hand"));
+                      if (opt.auto) queue(brokenEffs(got));
+                      if (opt.auto) queue(got.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
                       setSel(null);
                     }}
                     style={sbtn(true)}
@@ -4268,7 +4360,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 }}
                 style={gridBtn(true)}
               >
-                {isSpell(selCard.c) ? `唱える（${spellTo(selCard.c) === "mana" ? "マナ" : "墓地"}へ）` : "使う（バトルへ）"}
+                {isSpell(selCard.c) ? `唱える（${spellTo(selCard.c) === "mana" ? "マナ" : spellTo(selCard.c) === "shieldtop" ? "シールドの上" : "墓地"}へ）` : "使う（バトルへ）"}
               </button>
               {!isSpell(selCard.c) && (selCard.c.b || []).some((f) => /呪文/.test(f.t || "")) && (
                 <button
