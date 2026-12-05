@@ -6,10 +6,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
+  under: "下のカード",
   deck: "山札",
   hand: "手札",
   battle: "バトルゾーン",
@@ -501,6 +502,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     }
     live.current = n;
     leaveCheck(prev, n);
+    enterCheck(prev, n);
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
@@ -533,6 +535,25 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
 
   const zoneOf = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
+  // id のカードを host のクリーチャーの下に置く（元の場所・別の下から取り除く。カードの下にあったカードも一緒に下へ）
+  const tuckInto = (s, id, host) => {
+    if (!s.cards[host] || id === host) return;
+    const from = zoneOf(s, id);
+    const par = from ? null : parentOf(s, id);
+    if (from) s.z[from] = s.z[from].filter((x) => x !== id);
+    else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
+    const c = { ...s.cards[id] };
+    const own = c.under || [];
+    c.under = [];
+    c.tap = false;
+    c.up = true;
+    delete c.exl;
+    delete c.sh0;
+    s.cards[id] = c;
+    s.cards[host] = { ...s.cards[host], under: [...(s.cards[host].under || []), id, ...own] };
+  };
+  // 下に置ける先：NEOクリーチャー・進化クリーチャー（hostF が "evo" のとき）
+  const tuckHosts = (s0, x, tuckId) => s0.z.battle.filter((h) => h !== tuckId && s0.cards[h].up && isCreature(s0.cards[h].c) && (x.hostF !== "evo" || /進化|NEO/.test(s0.cards[h].c.t || "")));
   const parentOf = (s, id) => s.z.battle.find((p) => (s.cards[p].under || []).includes(id));
   // バトルゾーンを離れたクリーチャー（進化元として重なったものは除く）の「離れた時」「破壊された時」と、
   // 他のクリーチャーが離れた時に誘発する能力（富士山ッピングなど）を待機に入れる
@@ -564,6 +585,33 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           const ids = hits.filter((x) => usableCip(n.cards[x].c).length);
           if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
         } else if (condOk(d.text) !== false) hits.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind)));
+      });
+    });
+    const list = effs.filter(Boolean);
+    if (!list.length) return;
+    const first = !pendRef.current.length;
+    pendRef.current.push(...list);
+    if (first)
+      setTimeout(() => {
+        const q = pendRef.current;
+        pendRef.current = [];
+        if (queueRef.current) queueRef.current(q);
+      }, 0);
+  };
+  // バトルゾーンに出たカードを見て、「自分のタマシードが出た時、それを〜の下に置いてもよい」（創世竜 Drache der'Zen など）を待機に入れる
+  const enterCheck = (prev, n) => {
+    if (!opt.auto) return;
+    const entered = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].up);
+    if (!entered.length) return;
+    const effs = [];
+    n.z.battle.forEach((w) => {
+      const wc = n.cards[w];
+      enterWatchers(wc.c).forEach((d) => {
+        entered.forEach((x) => {
+          if (x === w && d.other) return;
+          if (!matchFilter(d.f, n.cards[x].c)) return;
+          effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"));
+        });
       });
     });
     const list = effs.filter(Boolean);
@@ -999,12 +1047,23 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           if (!r) return;
           r.fx.push({ src, from: sc.n, b, on, self: t === src });
           if (on) {
-            r.power += b.power;
+            r.power += b.power * (b.per === "under" ? (sc.under || []).length : 1);
             b.kws.forEach((k) => r.kws.add(k));
           }
         });
         if (b.target !== "self" && res[src]) res[src].give.push({ b, on, n: targets.length });
       });
+      // 下に置かれたカードの超魂X：そのクリーチャーに能力を与える
+      if (res[src])
+        (sc.under || []).forEach((u) => {
+          const uc = s0.cards[u];
+          if (!uc || !uc.c) return;
+          soulX(uc.c).forEach((b) => {
+            res[src].fx.push({ src, from: `${uc.n}（超魂X）`, b, on: true, self: true });
+            res[src].power += b.power;
+            b.kws.forEach((k) => res[src].kws.add(k));
+          });
+        });
     });
     Object.values(res).forEach((r) => {
       r.breaks = breaksFrom(r.kws, r.power);
@@ -1517,7 +1576,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -1544,7 +1603,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     if (!e) return force && flash("自動で処理できる効果が見つかりませんでした");
     queue([e]);
   };
-  const toLabel = (x) => (x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
+  const toLabel = (x) => (x.to === "under" ? "このクリーチャーの下" : x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
   // 自動で進められる手順を実行する。返り値は、新しく誘発した効果（GR召喚したクリーチャーの「出た時」など）
   const runStep = (x) => {
     const s0 = live.current;
@@ -1779,6 +1838,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     }
     if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
+      return fxNext();
+    }
+    if (x.k === "pick" && x.to === "under") {
+      const host = x.host === "self" ? fx.src : null;
+      if (host && st.cards[host]) {
+        change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${ZN[x.from]}から《${st.cards[host].n}》の下へ`, (s) => ids.forEach((id) => tuckInto(s, id, host)));
+        fxRef.current = { ...fxRef.current, moved: ids };
+      }
       return fxNext();
     }
     if (x.k === "pick") {
@@ -2399,15 +2466,16 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
+                const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c) && tapOk(st, id, x.tapf));
+                const ok = allNg ? [] : zoneIds.filter((id) => (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
                 const canGo = x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need;
-                const showFace = (id) => x.from === "deck" || x.from === "look" || st.cards[id].up;
+                const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>
@@ -2575,6 +2643,37 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         {cands.length ? "使わない" : "次へ"}
                       </button>
                     </div>
+                  </>
+                );
+              } else if (x.k === "tuck") {
+                // 下に置く：置くカード（このカード／それ）を、下に置く先のクリーチャーを選んで置く
+                const tid = x.what === "self" ? fx.src : x.that;
+                const hosts = x.hostSelf ? [fx.src].filter((h) => zoneOf(st, h) === "battle") : tuckHosts(st, x, tid);
+                const tc = st.cards[tid];
+                const go = (h) => {
+                  change(`効果：《${tc.n}》を《${st.cards[h].n}》の下に置く`, (s) => tuckInto(s, tid, h));
+                  fxNext();
+                };
+                body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) ? (
+                  <div style={{ fontSize: 12, color: P.sub }}>置くカードがもう場にありません（「次へ」で進めてください）{yesNo(null, "次へ")}</div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      《{tc.n}》を{x.hostSelf ? `《${st.cards[fx.src].n}》` : x.hostF === "evo" ? "NEOクリーチャーか進化クリーチャー1体" : "クリーチャー1体"}の下に置きますか？（任意）
+                    </div>
+                    {hosts.length > 0 ? (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                        {hosts.map((h) => (
+                          <div key={h} onClick={() => go(h)} style={{ cursor: "pointer", borderRadius: 4, border: `2px solid ${P.line}`, padding: 1 }}>
+                            <CardImage card={st.cards[h].c} name={st.cards[h].n} width={54} />
+                            <div style={{ fontSize: 10, textAlign: "center", color: P.accent, fontWeight: 700 }}>ここに置く</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4 }}>置ける先のクリーチャーがいません</div>
+                    )}
+                    {yesNo(null, "置かない")}
                   </>
                 );
               } else if (x.k === "kzplus") {

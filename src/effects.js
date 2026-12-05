@@ -147,6 +147,8 @@ export function matchFilter(f, c) {
 }
 
 const DEST = [
+  // 「このクリーチャーの下に置く」「自分のNEOクリーチャー1体の下に置く」（山札・マナ・シールドの「下」は別）
+  [/(?:このクリーチャー|このタマシード|このカード|この)の下に置|クリーチャー(?:1体)?の下に置/, "under"],
   [/手札に(?:戻|加え)/, "hand"],
   [/(?:バトルゾーンに)?(?:タップして)?(?:出|召喚)/, "battle"],
   [/マナゾーンに(?:タップして)?置/, "mana"],
@@ -395,6 +397,20 @@ function parseSentence(s0, ctx) {
       return st;
     }
   }
+  // ---- カードの下に置く／下のカードを動かす ----
+  // 「このクリーチャーの下にあるカードを1枚墓地に置いてもよい」（メテオバーン・キズナプラスなど）
+  if ((m = s.match(/^このクリーチャーの下にあるカード(?:を(\d+)枚|(\d+)枚を)(?:選び、?|、)?(墓地に置|手札に加|マナゾーンに置)(?:く|いてもよい|てもよい|える|えてもよい)。?$/)))
+    return [{ k: "pick", from: "under", n: +(m[1] || m[2]), may: mayOf(s), to: destOf(m[3]), f: {}, cond: "", host: "self" }];
+  // 「自分の山札の上から1枚を表向きにし、このクリーチャーの下に置く」
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにして?、?)(?:このクリーチャー|この)の下に置(?:く|いてもよい)。?$/))) {
+    ctx.src = "look";
+    return [{ k: "look", n: +m[1] }, { k: "pick", from: "look", n: +m[1], may: mayOf(s), to: "under", host: "self", f: {}, cond: "" }];
+  }
+  // 「このタマシードを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」「それを自分の〜1体の下に置いてもよい」「それをこのクリーチャーの下に置いてもよい」
+  if ((m = s.match(/^(このタマシード|このクリーチャー|それ|そのカード)を(?:自分の(.*?)クリーチャー(?:または(.*?)クリーチャー)?(?:1体)?の|このクリーチャーの)下に置(?:く|いてもよい)。?$/))) {
+    const hostSelf = /^(?:それ|そのカード)を(?:このクリーチャーの)/.test(s);
+    return [{ k: "tuck", what: /^この/.test(m[1]) ? "self" : "that", hostSelf, hostF: /進化|NEO/.test(`${m[2] || ""}${m[3] || ""}`) ? "evo" : "any", may: mayOf(s), cond: s0 }];
+  }
   // このクリーチャー自身を動かす
   // 墓地などで誘発する能力の「このクリーチャーが自分の墓地にあれば、」は、置き場所の条件なので読み飛ばす（誘発は置き場所で決める）
   if ((m = s.match(/^この(?:クリーチャー|カード|呪文)が自分の(?:墓地|マナゾーン|超次元ゾーン|手札)にあ(?:れば|り[^、。]*?ば)、(.+)$/))) return parseSentence2(m[1], ctx);
@@ -459,6 +475,13 @@ function parseBody(text) {
     steps.push(...r);
   }
   if (ctx.needShuffle && !steps.some((x) => x.k === "shuffle")) steps.push({ k: "shuffle" });
+  // 下に置く手順：置く先はこのクリーチャー。「進化元になれるカード」は進化元の条件で選ぶ
+  steps.forEach((x) => {
+    if (x.k === "pick" && x.to === "under") {
+      x.host = "self";
+      if (/進化元/.test(x.cond || "")) x.f = { evoSrc: true };
+    }
+  });
   // 「見る」のあと残りの扱いが書かれていないときは、見ているカードの欄で手で戻す
   return steps;
 }
@@ -546,6 +569,12 @@ export function parseFace(e, kind) {
     };
     if (kind === "creature" && kw("キズナ")) kzAdd("キズナ：自分のクリーチャー1体のKZ能力を使う", [{ k: "kz", pick: 1 }]);
     if (kind === "attack" && kw("キズナプラス")) kzAdd("キズナプラス：下のカードを1枚墓地に置いてもよい。そうしたら、このクリーチャーと他のクリーチャー1体のKZ能力を使う", [{ k: "kzplus", may: true }]);
+    if (kind === "creature" && kw("超魂レイド"))
+      kzAdd("超魂レイド：山札の上から3枚を表向きにし、このクリーチャーの進化元になれるカードを1枚、この下に置いてもよい。残りは好きな順序で山札の下へ", [
+        { k: "look", n: 3 },
+        { k: "pick", from: "look", n: 1, may: true, to: "under", host: "self", f: { evoSrc: true }, cond: "進化元になれるカード" },
+        { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
+      ]);
     if (kind === "attack" && kw("キズナコンプ")) kzAdd("キズナコンプ：好きな数の自分のクリーチャーのKZ能力を使う", [{ k: "kz", pick: 99 }]);
     lines.forEach(({ l, opts }) => {
       const m = l.match(TRIG[kind] || CIP);
@@ -576,7 +605,8 @@ export function hasStrig(card) {
   return [card, ...((card && card.b) || [])].some((f) => f && f.e && parseFace(f.e, "spell").strig);
 }
 
-const ZJ = { tap: "タップ", untap: "アンタップ", hand: "手札", battle: "バトルゾーン", mana: "マナゾーン", grave: "墓地", shield: "シールド", deck: "山札", look: "見ているカード" };
+const ZJ = {
+  under: "下のカード", tap: "タップ", untap: "アンタップ", hand: "手札", battle: "バトルゾーン", mana: "マナゾーン", grave: "墓地", shield: "シールド", deck: "山札", look: "見ているカード" };
 export function stepLabel(x) {
   const opt = x.may ? "（任意）" : "";
   switch (x.k) {
@@ -594,7 +624,10 @@ export function stepLabel(x) {
       return `山札の上から${x.n}枚を${x.tap ? "タップして" : ""}${ZJ[x.to]}へ${opt}`;
     case "look":
       return `山札の上から${x.n}枚を見る`;
+    case "tuck":
+      return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
+      if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;
     case "rest":
       return `残りを${x.shuffle ? "シャッフルして" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ`;
@@ -993,6 +1026,25 @@ export function leaveWatchers(card) {
   return out;
 }
 
+// 「自分のタマシードが出た時、それを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」など、
+// 他のカードがバトルゾーンに出た時に、下に置く能力（創世竜 Drache der'Zen など）
+// → [{ f, what, other, text, steps }]
+export function enterWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?自分の(他の)?([^、。]*?)が(?:バトルゾーンに)?出た時、(.*)$/);
+    if (!m) continue;
+    const [, other, what, body] = m;
+    if (/相手|シールド|墓地|マナ|エレメント|カード$|このクリーチャー/.test(what)) continue;
+    const steps = parseBody(body);
+    if (!steps.some((y) => y.k === "tuck" || (y.k === "pick" && y.to === "under"))) continue;
+    out.push({ other: !!other, f: parseFilter(what), what, text: body, steps });
+  }
+  return out;
+}
+
 // EXライフ：出す時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時はかわりにそのシールドを墓地に置く。持っていなければ 0
 export function exLife(card) {
   if (!card) return 0;
@@ -1035,11 +1087,22 @@ export function staticBuffs(card) {
   if (!card || !card.e) return [];
   if (sbCache.has(card.e)) return sbCache.get(card.e);
   const out = [];
+  let stopSx = false;
   cleanText(card.e)
     .split("\n")
     .forEach((l0) => {
       let l = l0.trim().normalize("NFKC");
+      if (stopSx) return;
+      // 超魂X以降は、下に置かれたときに持ち主へ与える能力（soulX で読む）
+      if (/^超魂X/.test(l)) return void (stopSx = true);
       if (!l || /時、|たび、|ターンの(?:はじめ|終わり)/.test(l)) return;
+      // 「このクリーチャーの下にあるカード1枚につき、パワーを+8000する」
+      let per = null;
+      const um = l.match(/^このクリーチャーの下にあるカード(?:1枚|\d+枚)につき、/);
+      if (um) {
+        per = "under";
+        l = l.slice(um[0].length);
+      }
       let label = "";
       const lm = l.match(/^((?:マスター)?[^:：、。「」]{1,16})[:：]\s*/);
       if (lm) {
@@ -1083,9 +1146,26 @@ export function staticBuffs(card) {
         if (!kws.length) GRANT_KW.forEach((k) => l.includes(k) && kws.push(k));
       }
       if (!power && !kws.length) return;
-      out.push({ label, cond, condText, neg, unknown, target, f, power, kws, text: l0.trim() });
+      out.push({ label, cond, condText, neg, unknown, target, f, power, kws, per, text: l0.trim() });
     });
   sbCache.set(card.e, out);
+  return out;
+}
+// 超魂X（これがクリーチャーの下にあれば、そのクリーチャーにも以下の能力を与える）：「以下の能力」を、持ち主への常在効果として返す
+const soulCache = new Map();
+export function soulX(card) {
+  if (!card || !card.e || !/超魂X/.test(card.e)) return [];
+  if (soulCache.has(card.e)) return soulCache.get(card.e);
+  const lines = cleanText(card.e).split("\n").map((l) => l.trim()).filter(Boolean);
+  const i = lines.findIndex((l) => /^超魂X/.test(l));
+  const rest = i < 0 ? [] : lines.slice(i + 1);
+  const out = [];
+  rest.forEach((l) => {
+    const k = GRANT_KW.find((w) => l === w || l.startsWith(w));
+    if (k && !/時、/.test(l)) out.push({ label: "超魂X", cond: null, condText: "", neg: false, unknown: false, target: "self", f: {}, power: 0, kws: [k], per: null, text: l });
+  });
+  staticBuffs({ e: rest.join("\n") }).forEach((b) => b.target === "self" && out.push({ ...b, label: "超魂X" }));
+  soulCache.set(card.e, out);
   return out;
 }
 // キーワードの集まりから、ブレイクするシールドの数
