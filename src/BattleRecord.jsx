@@ -4554,6 +4554,24 @@ export default function BattleRecord() {
     setShowForm(false);
   };
 
+  // デッキタブの対戦が終わったとき：結果をそのまま対戦記録に追加する
+  const recordVsMatch = ({ list, result, turnOrder, opponent, opponentDeck, note }) => {
+    const entry = {
+      id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      opponent: opponent || "",
+      opponentDeck: canonicalDeckName(opponentDeck || ""),
+      myDeck: canonicalDeckName((list && list.name) || ""),
+      tournament: "",
+      turnOrder,
+      result,
+      note: note || "",
+      ...(list ? { myDeckList: { id: list.id, name: list.name, cards: list.cards || [], format: list.format, starters: list.starters, partner: list.partner } } : {}),
+      date: new Date().toISOString(),
+    };
+    persist([entry, ...(matches || [])]);
+    if (opponentDeck) ensureDeckProfilesExist([canonicalDeckName(opponentDeck)]);
+  };
+
   const openEdit = (m) => {
     setEditingId(m.id);
     setOpponent(m.opponent || "");
@@ -6166,7 +6184,7 @@ export default function BattleRecord() {
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
-              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} />
+              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} onVsRecord={recordVsMatch} />
             </section>
           );
         // デッキ作成：デッキリストの作成とカード検索を切り替える

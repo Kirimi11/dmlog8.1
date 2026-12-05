@@ -1562,7 +1562,7 @@ export function KeyCardStatsSection({ styles, matches }) {
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
-export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "" }) {
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null }) {
   const pickMode = mode === "solo" || mode === "vs";
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
@@ -1644,6 +1644,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             }}
             initialTab="solo"
             vsPass={mode === "vs" ? vsPass : ""}
+            onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: soloList }) : null}
             title={soloList.name || "デッキ"}
             onClose={() => setSoloFor(null)}
           />

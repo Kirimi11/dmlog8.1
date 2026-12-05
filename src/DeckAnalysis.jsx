@@ -245,21 +245,22 @@ function Analysis({ main, P }) {
   );
 }
 
-export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "" }) {
+export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "", onRecord = null }) {
   const P = palette();
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
+  const [vsOn, setVsOn] = useState(false); // 対戦中は一人回し用のタブを隠す
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card }}>
-        <b style={{ flex: 1, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</b>
-        <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+        <b style={{ flex: 1, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
+        <button onClick={() => (!vsOn || window.confirm("対戦を終えて閉じますか？")) && onClose()} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
-      <div style={{ display: "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>
+      <div style={{ display: vsOn ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>
         <Tab P={P} on={tab === "solo"} onClick={() => setTab("solo")}>
           一人回し
         </Tab>
@@ -274,7 +275,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         </Tab>
       </div>
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} />}
+        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onRecord={onRecord} deckName={title} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}

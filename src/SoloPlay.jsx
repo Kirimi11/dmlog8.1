@@ -153,7 +153,7 @@ function vsSnapOf(st, hist) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
+export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "" }) {
   const P = palette();
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
@@ -217,6 +217,44 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
+  const [coin, setCoin] = useState(null); // 先攻・後攻を決めるコイン { first: 自分が先攻か, key }
+  const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
+  const [vsResult, setVsResult] = useState(null); // 勝ち負け { win, reason, turn, saved }
+  const [recOpp, setRecOpp] = useState(""); // 記録に入れる相手の名前
+  const [recOppDeck, setRecOppDeck] = useState(""); // 記録に入れる相手のデッキ
+  const vsResultRef = useRef(null);
+  const showMyTurn = () => {
+    setTurnBanner({ text: "あなたのターン", sub: `「${(live.current.turn || 0) + 1}ターン目へ」で始めましょう`, key: Date.now() });
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(120);
+  };
+  useEffect(() => {
+    if (onVsChange) onVsChange(!!vs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!vs]);
+  // 大きな知らせは少ししたら消す
+  useEffect(() => {
+    if (!turnBanner) return;
+    const t = setTimeout(() => setTurnBanner(null), 2200);
+    return () => clearTimeout(t);
+  }, [turnBanner]);
+  // 対戦中に山札が0枚になったら負け
+  const deckLeft = st.z.deck.length;
+  useEffect(() => {
+    if (!vs || !vs.first || !vsTurn || vsResultRef.current || !st.turn || deckLeft > 0) return;
+    vsSend({ t: "end", reason: "deckout" });
+    vsFinish(false, "deckout");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckLeft, vsTurn]);
+  // コインを投げ終わったら、先攻ならそのまま「あなたのターン」
+  useEffect(() => {
+    if (!coin) return;
+    const t = setTimeout(() => {
+      setCoin(null);
+      if (coin.first) showMyTurn();
+    }, 2600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coin]);
   const vsSince = useRef(0);
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
@@ -920,7 +958,22 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
     setOppSnap(null);
     setOppLog([]);
     vsSnapRef.current.last = "";
-    flash(`対戦開始！ あなたは${first === seat ? "先攻" : "後攻"}です`, 5000);
+    setVsResult(null);
+    setCoin({ first: first === seat, key: Date.now() });
+  };
+  // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
+  const vsFinish = (win, reason) => {
+    if (vsResultRef.current) return;
+    const r = { win, reason, turn: live.current.turn || 1, saved: false };
+    vsResultRef.current = r;
+    setVsResult(r);
+    setTurnBanner(null);
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
+  };
+  const vsResign = () => {
+    if (!window.confirm("投了しますか？（負けになります）")) return;
+    vsSend({ t: "end", reason: "resign" });
+    vsFinish(false, "resign");
   };
   const vsEnter = async (passArg) => {
     const pass = (typeof passArg === "string" ? passArg : vsPass).trim();
@@ -952,6 +1005,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
   }, [vsAuto]);
   const vsLeave = () => {
     setVs(null);
+    setVsResult(null);
+    vsResultRef.current = null;
     setOppSnap(null);
     setVsReqs([]);
     setVsWait(null);
@@ -969,7 +1024,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
     if (m.t === "turn") {
       setVsTurn("me");
       oppAttackEnd(true);
-      flash(`相手のターンが終わりました。「${(live.current.turn || 0) + 1}ターン目へ」で自分のターンを始めてください`, 6000);
+      showMyTurn();
     } else if (m.t === "atk") {
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct }));
     } else if (m.t === "atkcancel") {
@@ -980,8 +1035,11 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
       setVsWait(null);
       if (m.lose) {
         change("とどめの攻撃が通った", (s) => (s.win = s.win || s.turn || 1));
-        flash(`勝ちです！（${live.current.turn || 1}ターン目）`, 8000);
+        vsFinish(true, "direct");
       } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+    } else if (m.t === "end") {
+      // 相手が負けた（投了・山札切れ）
+      vsFinish(true, m.reason === "deckout" ? "oppdeckout" : "oppresign");
     } else if (m.t === "req") {
       setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text }]);
     } else if (m.t === "act") vsApply(m);
@@ -1049,7 +1107,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
           s.lose = true;
         });
         vsSend({ t: "atkres", lose: true });
-        return flash("負けました…", 8000);
+        return vsFinish(false, "direct");
       }
       const ids = st.z.shield.slice(0, Math.min(a.breaks || 1, st.z.shield.length));
       change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた`, (s) => {
@@ -2961,7 +3019,11 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
 
       {/* 下の操作ボタン */}
       <div ref={watchH(setFootH)} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, justifyContent: "center", flexWrap: "wrap", padding: "8px 6px calc(env(safe-area-inset-bottom, 0px) + 8px)", background: P.card, borderTop: `1px solid ${P.line}` }}>
-        {st.turn > 0 && !st.ended ? (
+        {vs && vsTurn !== "me" ? (
+          <button disabled style={sbtn(false, { opacity: 0.6, cursor: "default" })}>
+            {vsResult ? "対戦終了" : vsTurn === "opp" ? "相手のターン" : "相手を待っています"}
+          </button>
+        ) : st.turn > 0 && !st.ended ? (
           <button onClick={endTurn} style={sbtn(true)}>
             <Flag size={14} />
             ターン終了
@@ -2972,12 +3034,16 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
             {st.turn ? `${st.turn + 1}ターン目へ` : "1ターン目へ"}
           </button>
         )}
-        <button onClick={() => draw(1)} style={sbtn(false)}>
-          ドロー
-        </button>
-        <button onClick={untapAll} style={sbtn(false)}>
-          全アンタップ
-        </button>
+        {!(vs && vsTurn !== "me") && (
+          <>
+            <button onClick={() => draw(1)} style={sbtn(false)}>
+              ドロー
+            </button>
+            <button onClick={untapAll} style={sbtn(false)}>
+              全アンタップ
+            </button>
+          </>
+        )}
         {st.z.gr.length > 0 && (
           <button onClick={grSummon} style={sbtn(false)}>
             GR召喚
@@ -3531,6 +3597,83 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
           );
         })()}
 
+      {/* 対戦：先攻・後攻を決めるコイン */}
+      {coin && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(20,16,12,.88)", color: "#fff" }}>
+          <style>{`@keyframes dmCoin{0%{transform:translateY(0) rotateY(0)}45%{transform:translateY(-90px) rotateY(${coin.first ? 1440 : 1620}deg)}100%{transform:translateY(0) rotateY(${coin.first ? 1800 : 1980}deg)}}@keyframes dmPop{0%,70%{opacity:0;transform:scale(.7)}100%{opacity:1;transform:scale(1)}}`}</style>
+          <div style={{ fontSize: 15, opacity: 0.9, marginBottom: 120, letterSpacing: ".1em" }}>先攻・後攻を決めます</div>
+          <div style={{ width: 120, height: 120, position: "relative", transformStyle: "preserve-3d", animation: "dmCoin 1.8s cubic-bezier(.3,.6,.4,1) forwards" }}>
+            {[
+              ["先攻", "#d9a441", "rotateY(0deg)"],
+              ["後攻", "#9aa3ad", "rotateY(180deg)"],
+            ].map(([t, bg, tr]) => (
+              <div key={t} style={{ position: "absolute", inset: 0, borderRadius: "50%", background: `radial-gradient(circle at 35% 30%, #fff8, ${bg} 60%)`, border: "4px solid #fff6", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, fontWeight: 900, color: "#3a2a10", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: tr }}>
+                {t}
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 26, fontSize: 24, fontWeight: 800, animation: "dmPop 2.1s ease forwards" }}>あなたは{coin.first ? "先攻" : "後攻"}です</div>
+        </div>
+      )}
+
+      {/* 対戦：自分のターンが来たことを大きく知らせる */}
+      {turnBanner && !coin && (
+        <div key={turnBanner.key} style={{ position: "fixed", left: 0, right: 0, top: "38%", zIndex: 55, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+          <style>{"@keyframes dmBanner{0%{opacity:0;transform:scale(.8)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}85%{opacity:1}100%{opacity:0}}"}</style>
+          <div style={{ padding: "18px 30px", borderRadius: 16, background: P.accent, color: "#fff", textAlign: "center", boxShadow: "0 8px 30px rgba(0,0,0,.3)", animation: "dmBanner 2.2s ease forwards" }}>
+            <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: ".12em" }}>{turnBanner.text}</div>
+            {turnBanner.sub && <div style={{ fontSize: 12.5, marginTop: 4, opacity: 0.9 }}>{turnBanner.sub}</div>}
+          </div>
+        </div>
+      )}
+
+      {/* 対戦：勝ち負けと、対戦記録への追加 */}
+      {vs && vsResult && (
+        <Sheet P={P} onClose={() => setVsResult(null)} z={45}>
+          <div style={{ textAlign: "center", padding: "6px 0 10px" }}>
+            <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: ".15em", color: vsResult.win ? P.accent : P.sub }}>{vsResult.win ? "勝ち" : "負け"}</div>
+            <div style={{ fontSize: 13, color: P.sub, marginTop: 4 }}>
+              {{ direct: vsResult.win ? "とどめの攻撃が決まりました" : "とどめの攻撃を受けました", deckout: "山札がなくなりました", oppdeckout: "相手の山札がなくなりました", resign: "投了しました", oppresign: "相手が投了しました" }[vsResult.reason]}
+              （{vsResult.turn}ターン目・{vs.first === vs.seat ? "先攻" : "後攻"}）
+            </div>
+          </div>
+          {onRecord && !vsResult.saved && (
+            <div style={{ borderTop: `1px solid ${P.line}`, paddingTop: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>対戦記録に追加</div>
+              <input value={recOpp} onChange={(e) => setRecOpp(e.target.value)} placeholder="相手の名前（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", marginBottom: 6 }} />
+              <input value={recOppDeck} onChange={(e) => setRecOppDeck(e.target.value)} placeholder="相手のデッキ（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit" }} />
+              <button
+                onClick={() => {
+                  onRecord({ result: vsResult.win ? "win" : "lose", turnOrder: vs.first === vs.seat ? "first" : "second", opponent: recOpp.trim(), opponentDeck: recOppDeck.trim(), note: `アプリで対戦（${vsResult.turn}ターン目・${{ direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了" }[vsResult.reason]}）` });
+                  const r = { ...vsResult, saved: true };
+                  vsResultRef.current = r;
+                  setVsResult(r);
+                }}
+                style={sbtn(true, { width: "100%", justifyContent: "center", marginTop: 8, padding: "10px 0" })}
+              >
+                記録に追加する
+              </button>
+            </div>
+          )}
+          {vsResult.saved && <div style={{ fontSize: 12.5, color: P.sub, textAlign: "center", borderTop: `1px solid ${P.line}`, paddingTop: 10 }}>対戦記録に追加しました{deckName ? `（自分のデッキ：${deckName}）` : ""}</div>}
+          <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
+            <button
+              onClick={() => {
+                vsRestart(vs.room, vs.seat).catch(() => flash("送れませんでした"));
+                vsResultRef.current = null;
+                setVsResult(null);
+              }}
+              style={sbtn(false, { flex: 1, justifyContent: "center" })}
+            >
+              もう一度対戦する
+            </button>
+            <button onClick={vsLeave} style={sbtn(false, { flex: 1, justifyContent: "center" })}>
+              部屋を出る
+            </button>
+          </div>
+        </Sheet>
+      )}
+
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
         <Sheet P={P} onClose={() => setVsOpen(false)} z={40}>
@@ -3572,6 +3715,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
                 <br />・クリーチャーで攻撃すると、相手の画面でブロックするか、攻撃を受けるか（シールドのブレイク）を選びます。
                 <br />・相手のカードへの効果（破壊・手札に戻すなど）は、相手の画面に依頼として届きます。相手が手で処理します。
                 <br />・バトルの勝ち負けは自動では決めません。お互いに確かめてカードを動かしてください。
+                <br />・とどめの攻撃が通る・山札がなくなる・投了で勝ち負けが決まり、結果を対戦記録に追加できます。
               </div>
               <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
                 <button
@@ -3584,6 +3728,17 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
                 >
                   もう一度はじめる（先攻・後攻を決め直す）
                 </button>
+                {vs.first && !vsResult && (
+                  <button
+                    onClick={() => {
+                      setVsOpen(false);
+                      vsResign();
+                    }}
+                    style={sbtn(false)}
+                  >
+                    投了する
+                  </button>
+                )}
                 <button onClick={vsLeave} style={sbtn(false)}>
                   部屋を出る
                 </button>
