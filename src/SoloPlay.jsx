@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, mugetsuInfo, mugetsuFollow, hasGStrike } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -34,7 +34,8 @@ function setup(rows, first) {
     const zone = cardZone(x.c);
     for (let i = 0; i < x.q; i++) {
       const id = `c${k++}`;
-      cards[id] = { id, n: x.n, c: x.c, tap: false, up: zone !== "main", under: [] };
+      const hp = hyperPair(x.c);
+      cards[id] = { id, n: x.n, c: hp ? hp.off : x.c, tap: false, up: zone !== "main", under: [], ...(hp ? { hp } : {}) };
       if (zone === "hyper") z.hyper.push(id);
       else if (zone === "gr") z.gr.push(id);
       else if (zone === "special") z.battle.push(id); // 禁断などはゲーム開始時にバトルゾーンへ
@@ -269,7 +270,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const exo = exOwners(st);
   const bs = room.bs || {};
   return {
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -287,8 +288,9 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null }) {
   const P = palette();
+  const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
   const [hist, setHist] = useState(() => ({ entries: [{ label: "ゲーム開始（シャッフル・シールド5枚・手札5枚）", turn: 0, st: setup(rows, true) }], idx: 0 }));
@@ -297,6 +299,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [pile, setPile] = useState(null); // 一覧を開いているゾーン
   const [picked, setPicked] = useState([]); // 一覧で選んだカード
   const [deckOp, setDeckOp] = useState({ dir: "top", n: 3, up: true });
+  const [hyPick, setHyPick] = useState(null); // ハイパー化のコスト（他のクリーチャーをタップ）を選んでいる { id, n, sel }
   const [stackFor, setStackFor] = useState(null); // 重ねる先を選んでいるカード id
   const [pay, setPay] = useState(null); // { id, to, chosen: [] } マナを選んで使う
   const [showHist, setShowHist] = useState(false);
@@ -326,6 +329,25 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const live = useRef(st);
   live.current = st;
   const text = useCardText(true);
+  // 効果文は読み込みが終わってから付く。読み込み前に始めていたら、ハイパーモードのカードを「未解放」の版に差し替える
+  useEffect(() => {
+    if (!text.ready) return;
+    setHist((h) => {
+      let ch = false;
+      h.entries.forEach((e) =>
+        Object.keys(e.st.cards).forEach((id) => {
+          const c = e.st.cards[id];
+          if (c.hp || !c.c) return;
+          const hp = hyperPair(c.c);
+          if (hp) {
+            e.st.cards[id] = { ...c, c: hp.off, hp };
+            ch = true;
+          }
+        })
+      );
+      return ch ? { ...h } : h;
+    });
+  }, [text.ready]);
   const fxRef = useRef(null);
   fxRef.current = fx;
   const keyRef = useRef(0);
@@ -530,6 +552,22 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     setMsg(m);
     setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms);
   };
+  // ハイパーモード：解放する／戻す（カードを解放中のものに差し替える）。Zラッシュ：シールドが離れたら自動で解放
+  const hyperOn = (s, id) => {
+    const c = s.cards[id];
+    if (c && c.hp && !c.hy) s.cards[id] = { ...c, c: c.hp.on, hy: 1 };
+  };
+  const hyperOff = (s, id) => {
+    const c = s.cards[id];
+    if (c && c.hp && c.hy) s.cards[id] = { ...c, c: c.hp.off, hy: 0 };
+  };
+  const hyperCheck = (prev, n) => {
+    if (!prev.z.shield.some((id) => !n.z.shield.includes(id))) return;
+    const hit = n.z.battle.filter((id) => n.cards[id].up && n.cards[id].hp && n.cards[id].hp.zrush && !n.cards[id].hy);
+    if (!hit.length) return;
+    hit.forEach((id) => hyperOn(n, id));
+    setTimeout(() => flash(`Zラッシュ：${hit.map((id) => `《${n.cards[id].n}》`).join("")}のハイパーモードを解放`, 3500), 50);
+  };
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   const change = (label0, fn) => {
     const n = clone(live.current);
@@ -544,6 +582,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     }
     live.current = n;
     leaveCheck(prev, n);
+    hyperCheck(prev, n);
     enterCheck(prev, n);
     // G城が表向きでシールドに置かれた時
     if (opt.auto) {
@@ -768,6 +807,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       delete c.joe;
       delete c.bad;
       delete c.ninja;
+      if (c.hy) {
+        c.c = c.hp.off;
+        c.hy = 0;
+      }
     }
     const under = c.under || [];
     c.under = [];
@@ -948,6 +991,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       s.ended = false;
       s.atk = null;
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
+      s.z.battle.forEach((id) => hyperOff(s, id));
       if (!noDraw && !later && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
     if (later) {
@@ -2250,6 +2294,11 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     return { power: r.power, base: r.base, breaks: r.breaks, breaksUp: r.breaks > baseBreaks, granted, srcState };
   };
   // バトルゾーンのクリーチャー：EXライフのシールドを持っていれば、同じ色の「EX×数」を付ける
+  // ハイパーモード解放中の印
+  const hyTag = (id) =>
+    st.cards[id].hy ? (
+      <span style={{ position: "absolute", right: -4, top: -6, zIndex: 4, padding: "0 5px", borderRadius: 8, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 9.5, fontWeight: 800, lineHeight: "16px", border: "1.5px solid #fff", pointerEvents: "none" }}>ハイパー</span>
+    ) : null;
   const exTag = (id) => {
     const e = exo.of[id];
     if (!e) return null;
@@ -2384,6 +2433,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         {small(b.n, 40, "b" + i, b.tap)}
                         {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
+                        {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
                         {b.u > 0 && (
                           <span onClick={() => b.un && setOppUnder({ n: b.n, un: b.un })} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
                             +{b.u}
@@ -3424,6 +3474,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 <div key={id} style={{ position: "relative" }}>
                   <PlayCard card={st.cards[id]} w={56} power stat={statFor(id)} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
                   {exTag(id)}
+                  {hyTag(id)}
                 </div>
               ))}
               {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札のカードをここへ動かすと出せます</span>}
@@ -3518,6 +3569,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <div key={id} style={{ position: "relative" }}>
               <PlayCard card={st.cards[id]} w={56} power stat={statFor(id)} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
               {exTag(id)}
+              {hyTag(id)}
             </div>
           ))}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
@@ -3982,6 +4034,60 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       )}
 
       {/* カードの操作 */}
+      {hyPick && st.cards[hyPick.id] && (
+        <Sheet P={P} onClose={() => setHyPick(null)}>
+          {(() => {
+            const hc = st.cards[hyPick.id];
+            const cands = st.z.battle.filter((x) => x !== hyPick.id && st.cards[x].up && !st.cards[x].tap && isCreature(st.cards[x].c));
+            const ok = hyPick.sel.length === hyPick.n;
+            return (
+              <>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>《{hc.n}》をハイパー化</div>
+                <div style={{ fontSize: 12, color: P.sub, marginTop: 2 }}>コスト：自分の他のクリーチャーを{hyPick.n}体タップする（パワー{hc.hp.power}になります）</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                  {cands.map((x) => {
+                    const on = hyPick.sel.includes(x);
+                    return (
+                      <div key={x} onClick={() => setHyPick({ ...hyPick, sel: on ? hyPick.sel.filter((y) => y !== x) : hyPick.sel.length >= hyPick.n ? [...hyPick.sel.slice(1), x] : [...hyPick.sel, x] })} style={{ cursor: "pointer", borderRadius: 4, outline: on ? `3px solid ${P.accent}` : "none" }}>
+                        <CardImage card={st.cards[x].c} name={st.cards[x].n} width={54} />
+                      </div>
+                    );
+                  })}
+                  {!cands.length && <div style={{ fontSize: 12, color: P.sub }}>タップできるクリーチャーがいません</div>}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                  <button
+                    disabled={!ok}
+                    onClick={() => {
+                      const { id, sel: tg } = hyPick;
+                      change(`《${hc.n}》をハイパー化（${tg.map((x) => `《${st.cards[x].n}》`).join("")}をタップ）`, (s) => {
+                        tg.forEach((x) => (s.cards[x] = { ...s.cards[x], tap: true }));
+                        hyperOn(s, id);
+                      });
+                      setHyPick(null);
+                    }}
+                    style={sbtn(true, { opacity: ok ? 1 : 0.4 })}
+                  >
+                    タップしてハイパー化（{hyPick.sel.length}/{hyPick.n}）
+                  </button>
+                  <button
+                    onClick={() => {
+                      change(`《${hc.n}》のハイパーモードを解放（コストは手で処理）`, (s) => hyperOn(s, hyPick.id));
+                      setHyPick(null);
+                    }}
+                    style={sbtn(false)}
+                  >
+                    コストは手で払った
+                  </button>
+                  <button onClick={() => setHyPick(null)} style={sbtn(false)}>
+                    やめる
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </Sheet>
+      )}
       {selCard && !pay && !stackFor && pile !== "under" && (
         <Sheet P={P} onClose={() => setSel(null)}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
@@ -4044,6 +4150,29 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 );
               })()}
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                {selFrom === "battle" && selCard.hp && (
+                  <button
+                    onClick={() => {
+                      if (selCard.hy) {
+                        change(`《${selCard.n}》のハイパーモードを終える`, (s) => hyperOff(s, sel));
+                        return setSel(null);
+                      }
+                      const hp = selCard.hp;
+                      if (hp.tap > 0) setHyPick({ id: sel, n: hp.tap, sel: [] });
+                      else change(`《${selCard.n}》のハイパーモードを解放${hp.manual ? `（コスト：${hp.manual}は手で処理）` : ""}`, (s) => hyperOn(s, sel));
+                      setSel(null);
+                    }}
+                    style={sbtn(!!selCard.hy)}
+                  >
+                    {selCard.hy
+                      ? `ハイパーモードを終える（${selCard.hp.power}→元のパワー）`
+                      : selCard.hp.tap > 0
+                        ? `ハイパー化（他のクリーチャー${selCard.hp.tap}体をタップ・パワー${selCard.hp.power}）`
+                        : selCard.hp.hasCost
+                          ? `ハイパー化（${selCard.hp.manual || "コストなし"}・パワー${selCard.hp.power}）`
+                          : `ハイパーモードを解放（Zラッシュ・パワー${selCard.hp.power}）`}
+                  </button>
+                )}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && (
                   <>
                     <button

@@ -1339,3 +1339,43 @@ export function breakOpts(kws, power) {
   const seen = new Set();
   return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
 }
+
+// ---- ハイパー化／ハイパーモード ----
+// 「ハイパーモード　5500」の行より下が、ハイパーモード中だけ効く能力。解放していないとき用（off）と解放中用（on）のカードを作る。
+// off：ハイパーモードの能力（行より下）を取り除き、パワーはそのまま。on：パワーをハイパーモードのパワーにし、全文を効かせる。
+// 返り値 { off, on, power, tap（ハイパー化のコスト：他のクリーチャーをタップする数。なければ 0）, manual（コストを読めなかった文）, zrush, hasCost }
+const hyCache = new WeakMap();
+export function hyperPair(card) {
+  if (!card || !card.e || !/ハイパーモード/.test(card.e)) return null;
+  if (hyCache.has(card)) return hyCache.get(card);
+  const lines = String(card.e).split("\n");
+  const at = lines.findIndex((l) => /^ハイパーモード[\s　]*[0-9０-９]/.test(l.normalize("NFKC").trim()));
+  let res = null;
+  if (at >= 0) {
+    const pm = lines[at].normalize("NFKC").match(/ハイパーモード\s*(\d+)(\+?)/);
+    const baseText = lines.slice(0, at).join("\n");
+    const hyperText = lines.slice(at + 1).join("\n");
+    const norm = String(card.e).normalize("NFKC");
+    const cm = norm.match(/(?:^|\n)ハイパー化[:：]([^\n]*)/);
+    let tap = 0;
+    let manual = "";
+    if (cm) {
+      const t = cm[1].replace(/[（(][^）)]*[）)]/g, "");
+      const tm = t.match(/自分の他のクリーチャーを(\d+)体タップする/);
+      if (tm) tap = +tm[1];
+      else manual = t.trim();
+    }
+    const a = (card.a || []).filter((k) => !hyperText.includes(k) || baseText.includes(k));
+    res = {
+      off: { ...card, e: baseText, a, _orig: card },
+      on: { ...card, p: pm[1] + pm[2], _orig: card },
+      power: +pm[1],
+      tap,
+      manual,
+      hasCost: !!cm,
+      zrush: /(?:^|\n)Zラッシュ/.test(norm),
+    };
+  }
+  hyCache.set(card, res);
+  return res;
+}
