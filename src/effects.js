@@ -992,3 +992,12 @@ export function leaveWatchers(card) {
   }
   return out;
 }
+
+// EXライフ：出す時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時はかわりにそのシールドを墓地に置く。持っていなければ 0
+export function exLife(card) {
+  if (!card) return 0;
+  const t = [card, ...(card.b || [])].map((f) => cleanText(f.e || "")).join("\n");
+  if (/(?:^|\n)\s*エクストラEXライフ/.test(t)) return 2;
+  if (/(?:^|\n)\s*EXライフ/.test(t)) return 1;
+  return 0;
+}

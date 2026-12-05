@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -299,10 +299,17 @@ export default function SoloPlay({ rows, onZoom }) {
     setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms);
   };
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
-  const change = (label, fn) => {
+  const change = (label0, fn) => {
     const n = clone(live.current);
     const prev = live.current;
     if (fn(n) === false) return;
+    let label = label0;
+    if (n.exlMsg) {
+      label += `（${n.exlMsg.join("・")}）`;
+      const m = n.exlMsg.join("／");
+      setTimeout(() => flash(m, 4000), 50);
+      delete n.exlMsg;
+    }
     live.current = n;
     leaveCheck(prev, n);
     setHist((h) => {
@@ -364,12 +371,33 @@ export default function SoloPlay({ rows, onZoom }) {
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
     const from = zoneOf(s, id);
+    // EXライフ：バトルゾーンを離れる時、かわりにそのクリーチャーの「EXライフ」シールドを1つ墓地に置く（クリーチャーは残る）
+    if (from === "battle" && to !== "battle" && !o.noExl) {
+      const ex = (s.cards[id].exl || []).filter((x) => s.z.shield.includes(x));
+      if (ex.length && exLife(s.cards[id].c)) {
+        place(s, ex[0], "grave", { noExl: true });
+        s.cards[id] = { ...s.cards[id], exl: ex.slice(1) };
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はEXライフで残り、かわりにシールドを1つ墓地へ`];
+        return;
+      }
+    }
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
     const c = { ...s.cards[id], tap: !!o.tap };
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
+    // EXライフ：出す時に山札の上からシールド化して、そのシールドを覚えておく
+    if (to === "battle" && from !== "battle" && !o.noExl) {
+      const k = exLife(c.c);
+      if (k) {
+        const top = s.z.deck.slice(0, k);
+        top.forEach((t) => place(s, t, "shield", { noExl: true }));
+        c.exl = top;
+        if (top.length) s.exlMsg = [...(s.exlMsg || []), `《${c.n}》のEXライフ：山札の上から${top.length}枚をシールド化`];
+      }
+    }
     if (to !== "battle") {
+      delete c.exl;
       // J・O・E・B・A・D・ニンジャ・ストライクで出た印は、バトルゾーンを離れたら消す
       delete c.joe;
       delete c.bad;
