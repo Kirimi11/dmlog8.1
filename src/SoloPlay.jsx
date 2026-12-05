@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -1105,8 +1105,8 @@ export default function SoloPlay({ rows, onZoom }) {
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
-  const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr"].includes(x.k) && !x.may));
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "strig" || x.k === "finish" || x.k === "sback");
+  const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may));
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
@@ -1201,6 +1201,24 @@ export default function SoloPlay({ rows, onZoom }) {
       case "shuffle":
         change("効果：山札をシャッフル", (s) => (s.z.deck = shuffle(s.z.deck)));
         return [];
+      case "tapself": {
+        const id = x.src;
+        if (!s0.cards[id]) return [];
+        change(`効果：《${s0.cards[id].n}》を${x.tap ? "タップ" : "アンタップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !!x.tap }));
+        return [];
+      }
+      case "tapall": {
+        const ids = s0.z[x.zone].filter((id) => matchFilter(x.f, s0.cards[id].c) && !!s0.cards[id].tap !== !!x.tap);
+        if (!ids.length) return [];
+        change(`効果：${x.zone === "mana" ? "マナ" : "バトルゾーン"}の${ids.length}枚を${x.tap ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: !!x.tap })));
+        return [];
+      }
+      case "all": {
+        const ids = s0.z[x.from].filter((id) => matchFilter(x.f, s0.cards[id].c) && !(x.f && x.f.other && id === x.src));
+        if (!ids.length) return [];
+        change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
+      }
       case "finish":
         // 唱え終わった呪文を墓地（チャージャーはマナ）へ
         if (s0.z.use.includes(x.src)) change(`《${s0.cards[x.src].n}》の効果を解決（${ZN[x.to]}へ）`, (s) => place(s, x.src, x.to));
@@ -1223,29 +1241,16 @@ export default function SoloPlay({ rows, onZoom }) {
   const usableCip = (c) => cipAbilities(c).filter((ab) => ab.steps.every((y) => y.k !== "md" || mdOk(y)) && condOk(ab.text) !== false);
   // 効果の文の頭にある条件（「自分のシールドが1つもなければ、」「バトルゾーンに自分のジョーカーズが5体以上あれば、」など）を
   // いまの盤面で確かめる。満たす true・満たさない false・読めない null
+  const ifOk = (c, s0 = live.current) => {
+    const f = c.w ? parseFilter(c.w.replace(/^他の/, "")) : null;
+    const n = s0.z[c.zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
+    const r = c.op === "以下" ? n <= c.n : n >= c.n;
+    return c.neg ? !r : r;
+  };
   const condOk = (text, s0 = live.current) => {
-    const t = String(text || "").normalize("NFKC");
-    const m = t.match(/^(.{2,40}?)(?:であれば|あれば|なければ|なら)、/);
-    if (!m) return null;
-    const c = m[1];
-    const neg = /なければ、/.test(m[0]);
-    const cnt = (zone, w) => {
-      const f = w ? parseFilter(w.replace(/^他の/, "")) : null;
-      return s0.z[zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
-    };
-    const cmp = (n, k, op) => (op === "以下" ? n <= k : n >= k);
-    let r = null;
-    let x;
-    if ((x = c.match(/^自分のシールドが1つも$/))) r = s0.z.shield.length > 0;
-    else if ((x = c.match(/^自分のシールドが(\d+)つ(以上|以下)$/))) r = cmp(s0.z.shield.length, +x[1], x[2]);
-    else if ((x = c.match(/^自分の手札が(\d+)枚(以上|以下)$/))) r = cmp(s0.z.hand.length, +x[1], x[2]);
-    else if ((x = c.match(/^自分のマナゾーン(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) r = cmp(s0.z.mana.length, +x[1], x[2]);
-    else if ((x = c.match(/^自分の墓地(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) r = cmp(s0.z.grave.length, +x[1], x[2]);
-    else if ((x = c.match(/^自分の(マナゾーン|墓地)に(.+?)が(\d+)枚(以上|以下)$/))) r = cmp(cnt(x[1] === "墓地" ? "grave" : "mana", x[2]), +x[3], x[4]);
-    else if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が(\d+)体(以上|以下)$/))) r = cmp(cnt("battle", x[1]), +x[2], x[3]);
-    else if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が$/)) && !/シールド|手札|山札/.test(x[1])) r = cnt("battle", x[1]) > 0;
-    if (r === null) return null;
-    return neg ? !r : r;
+    const m = String(text || "").normalize("NFKC").match(/^(.{2,40}?)(であれば|あれば|なければ|なら)、/);
+    const c = m && parseIf(m[1]);
+    return c ? ifOk({ ...c, neg: m[2] === "なければ" }, s0) : null;
   };
   const onceWaiting = (key) => {
     const has = (e) => e && e.steps && e.steps.some((y) => y.once === key && !y.skipped);
@@ -1284,14 +1289,29 @@ export default function SoloPlay({ rows, onZoom }) {
         if (!ok) while (i < steps.length && steps[i].mdg) (steps[i] = { ...steps[i], skipped: true }), i++;
         continue;
       }
+      // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
+      if (x.k === "if") {
+        const ok = ifOk(x.c);
+        if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
+        steps[i] = { ...x, ok };
+        i++;
+        if (!ok) while (i < steps.length && steps[i].ig === x.g) (steps[i] = { ...steps[i], skipped: true }), i++;
+        continue;
+      }
       if (!isAuto(x)) break;
+      if (x.k === "note" && x.memo) {
+        change(`メモ：${x.text}`, () => {});
+        flash(x.text, 4000);
+      }
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       wait.push(...runStep(x));
       i++;
     }
     if (i < steps.length) return setF({ ...f, steps, i, sel: [], all: false, wait });
     const mdNg = steps.find((y) => y.k === "md" && y.ok === false);
-    if (f.name && mdNg) flash(`《${f.name}》：マナドライブ（マナ${mdNg.n}枚以上で${mdNg.what}）の条件を満たしていないので、使えませんでした`, 4000);
+    const ifNg = steps.find((y) => y.k === "if" && y.ok === false);
+    if (f.name && ifNg && !mdNg) flash(`《${f.name}》：条件「${ifNg.text}」を満たしていないので、その部分は飛ばしました`, 4000);
+    else if (f.name && mdNg) flash(`《${f.name}》：マナドライブ（マナ${mdNg.n}枚以上で${mdNg.what}）の条件を満たしていないので、使えませんでした`, 4000);
     else if (f.name) flash(`《${f.name}》の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
     nextWait(wait);
   };
@@ -1343,6 +1363,10 @@ export default function SoloPlay({ rows, onZoom }) {
   const fxDo = (ids, cnt, f0) => {
     const fx = f0 || fxRef.current;
     const x = fx.steps[fx.i];
+    if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
+      change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
+      return fxNext();
+    }
     if (x.k === "pick") {
       if (x.to === "battle" && ids.length === 1 && !fx.evoDone && evoAsk({ id: ids[0], kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
@@ -1916,8 +1940,10 @@ export default function SoloPlay({ rows, onZoom }) {
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{toLabel(x)}へ{x.may ? "（任意）" : ""}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : `${toLabel(x)}へ`}
+                      {x.may ? "（任意）" : ""}
                     </div>
+                    {x.either && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どちらのクリーチャーでも選べる効果です。相手のクリーチャーを選ぶときは「選ばない」で進めてください。</div>}
                     {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
                     {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
