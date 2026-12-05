@@ -30,7 +30,7 @@ jobs:
         run: python tools/carddata/update.py
       - name: 変わっていればコミット
         run: |
-          git add public/cards.json public/cards-text.json public/cards-hash.json data/raw
+          git add public/cards.json public/cards-text.json public/cards-hash.json public/qa.json data/raw
           if git diff --cached --quiet; then
             echo "変更なし"
             exit 0

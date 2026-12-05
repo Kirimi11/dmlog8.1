@@ -158,6 +158,102 @@ export function useCardText(enabled) {
   return { ready, loading: enabled && !ready && !error, error };
 }
 
+// 公式の「よくある質問」（public/qa.json）。カードの詳細を開いたときだけ読み込む
+let qaData = null;
+let qaPromise = null;
+export function loadQA() {
+  if (qaData) return Promise.resolve(qaData);
+  if (!qaPromise)
+    qaPromise = fetch(`${import.meta.env.BASE_URL || "/"}qa.json`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((d) => (qaData = d))
+      .catch((e) => {
+        qaPromise = null;
+        throw e;
+      });
+  return qaPromise;
+}
+// カード名（ツインパクトは「表／裏」の名前）に結びついた質問：[{ id, date, q, a, old }]
+export function qaFor(name) {
+  if (!qaData || !name) return [];
+  return (qaData.by[name] || []).map((k) => {
+    const [id, date, q, a, old] = qaData.q[k];
+    return { id, date, q, a, old: !!old };
+  });
+}
+export function useQA(enabled) {
+  const [ready, setReady] = useState(!!qaData);
+  useEffect(() => {
+    if (!enabled || qaData) return;
+    let alive = true;
+    loadQA()
+      .then(() => alive && setReady(true))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return ready;
+}
+// カードの公式Q&A（たたんでおき、開くと一覧）
+export function QAList({ name, dark = true, max = 30 }) {
+  const ready = useQA(!!name);
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const [q, setQ] = useState("");
+  if (!ready) return null;
+  const list = qaFor(name);
+  if (!list.length) return null;
+  const fg = dark ? "#fff" : T("#2b2620");
+  const bg = dark ? "rgba(255,255,255,.1)" : T("#f3ecdd");
+  const hit = q.trim() ? list.filter((x) => (x.q + x.a).includes(q.trim())) : list;
+  return (
+    <div onClick={(e) => e.stopPropagation()} style={{ alignSelf: "stretch", marginTop: 10, color: fg, fontSize: 12, lineHeight: 1.6 }}>
+      <button
+        onClick={() => setOpen(!open)}
+        style={{ width: "100%", textAlign: "left", padding: "6px 10px", borderRadius: 6, border: "none", background: bg, color: fg, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+      >
+        {open ? "▼" : "▶"} 公式Q&A（{list.length}件）
+      </button>
+      {open && (
+        <div style={{ marginTop: 6 }}>
+          {list.length > 5 && (
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Q&Aの中を検索"
+              style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", borderRadius: 6, border: "none", marginBottom: 6, fontSize: 12, fontFamily: "inherit" }}
+            />
+          )}
+          {(all ? hit : hit.slice(0, max)).map((x) => (
+            <div key={(x.old ? "o" : "") + x.id} style={{ background: bg, borderRadius: 6, padding: "6px 10px", marginBottom: 6, whiteSpace: "pre-wrap" }}>
+              <div>
+                <b>Q.</b> {x.q}
+              </div>
+              <div style={{ marginTop: 4 }}>
+                <b>A.</b> {x.a}
+              </div>
+              <div style={{ fontSize: 10, opacity: 0.7, marginTop: 2 }}>
+                {x.date || ""}
+                {x.old ? "（過去の質問）" : ""}
+              </div>
+            </div>
+          ))}
+          {!all && hit.length > max && (
+            <button onClick={() => setAll(true)} style={{ width: "100%", padding: 6, borderRadius: 6, border: "none", background: bg, color: fg, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+              残り{hit.length - max}件を表示
+            </button>
+          )}
+          <div style={{ fontSize: 10, opacity: 0.6 }}>出典：デュエル・マスターズ公式サイト「よくある質問」</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // 表記ゆれをそろえる：全角半角・カタカナ/ひらがな・空白や記号の違いを無視
 export function normCard(s) {
   return (s || "")
@@ -673,6 +769,7 @@ export function CardZoom({ card, name, onClose, footer }) {
             )}
           </div>
         )}
+        <QAList name={(card && card.n) || name} />
         {card && card.fr && <div style={{ color: "#fff", fontSize: 11.5, opacity: 0.85, marginTop: 6 }}>両面カード：《{card.fr}》の裏の面です</div>}
         {card && card._bk && <div style={{ color: "#fff", fontSize: 11.5, opacity: 0.85, marginTop: 6 }}>両面カード：裏の面は《{card._bk.join("》《")}》</div>}
         {card && card.v && card.v.length > 0 && <ArtPicker card={card} />}

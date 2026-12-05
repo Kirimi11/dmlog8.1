@@ -104,6 +104,21 @@ def main():
     gunzip("hashes.jsonl.gz", hs)
     run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off])
     run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
+
+    # 5. 公式の「よくある質問」：新しく増えた質問だけ取り、カードと結びつけて public/qa.json にする
+    qa_files = []
+    for path, name in (("qa", "qa.jsonl.gz"), ("qa_old", "qa_old.jsonl.gz")):
+        dst = os.path.join(work, name[:-3])
+        gunzip(name, dst)
+        env = dict(os.environ, QA_PATH=path)
+        print("+ qa.py", path, flush=True)
+        try:
+            subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "qa.py"), dst, "3"], env=env, timeout=3600)
+        except subprocess.TimeoutExpired:
+            print("時間切れ", flush=True)
+        gzip_back(dst, name, "id")
+        qa_files.append(dst)
+    run([os.path.join(TOOLS, "build_qa.py"), *qa_files, os.path.join(PUB, "cards.json"), os.path.join(PUB, "qa.json")])
     shutil.rmtree(work, ignore_errors=True)
 
 
