@@ -512,6 +512,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (stop) return;
           vsSince.current = r.next;
           if (r.opp) {
+            if (r.opp.v !== oppVRef.current) {
+              oppVRef.current = r.opp.v;
+              oppActRef.current = Date.now();
+            }
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
             if (typeof r.opp.dn === "string" && r.opp.dn) oppDeckRef.current = r.opp.dn;
             const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
@@ -562,6 +566,47 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length]);
+  // 無操作の見張り：お互いに IDLE_MS 操作がなければ警告を出し、IDLE_WARN 秒たっても応答がなければルームを解散する
+  const IDLE_MS = (typeof window !== "undefined" && window.__idleMs) || 10 * 60 * 1000;
+  const IDLE_WARN = (typeof window !== "undefined" && window.__idleWarn) || 60;
+  const ownActRef = useRef(Date.now());
+  const oppActRef = useRef(Date.now());
+  const oppVRef = useRef(0);
+  const idleDlRef = useRef(null);
+  const [idleLeft, setIdleLeft] = useState(null);
+  const idleEndRef = useRef(null);
+  useEffect(() => {
+    if (!vs) {
+      idleDlRef.current = null;
+      setIdleLeft(null);
+      return;
+    }
+    ownActRef.current = Date.now();
+    oppActRef.current = Date.now();
+    const mark = () => {
+      if (!idleDlRef.current) ownActRef.current = Date.now();
+    };
+    ["pointerdown", "keydown", "touchstart"].forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    const iv = setInterval(() => {
+      const now = Date.now();
+      if (idleDlRef.current) {
+        const left = Math.ceil((idleDlRef.current - now) / 1000);
+        if (left <= 0) {
+          idleDlRef.current = null;
+          setIdleLeft(null);
+          if (idleEndRef.current) idleEndRef.current(true);
+        } else setIdleLeft(left);
+      } else if (now - Math.max(ownActRef.current, oppActRef.current) > IDLE_MS) {
+        idleDlRef.current = now + IDLE_WARN * 1000;
+        setIdleLeft(IDLE_WARN);
+        if (idleEndRef.current) idleEndRef.current(false);
+      }
+    }, 1000);
+    return () => {
+      clearInterval(iv);
+      ["pointerdown", "keydown", "touchstart"].forEach((e) => window.removeEventListener(e, mark));
+    };
+  }, [vs && vs.room]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -1576,6 +1621,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsTurn(null);
     setVsOpen(false);
   };
+  // 無操作：end=false で警告を相手にも知らせる／true でルームを解散する
+  idleEndRef.current = (end) => {
+    if (!vs) return;
+    if (end) {
+      vsSend({ t: "idleend" });
+      vsLeave();
+      setTimeout(() => flash("無操作が続いたため、ルームを解散しました", 5000), 100);
+    } else vsSend({ t: "idlew" });
+  };
+  const idleContinue = () => {
+    idleDlRef.current = null;
+    setIdleLeft(null);
+    ownActRef.current = oppActRef.current = Date.now();
+    vsSend({ t: "idleok" });
+  };
   // 届いたメッセージ（自分が送ったものは無視）
   vsRecv.current = (m) => {
     if (!vs) return;
@@ -1584,6 +1644,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return vsBegin(m.first, vs.seat);
     }
     if (m.from === vs.seat) return;
+    if (m.t === "idlew") {
+      // 相手の画面で無操作の警告が出た：こちらも警告を出す
+      if (!idleDlRef.current) {
+        idleDlRef.current = Date.now() + IDLE_WARN * 1000;
+        setIdleLeft(IDLE_WARN);
+      }
+      return;
+    }
+    if (m.t === "idleok") {
+      idleDlRef.current = null;
+      setIdleLeft(null);
+      ownActRef.current = oppActRef.current = Date.now();
+      return;
+    }
+    if (m.t === "idleend") {
+      idleDlRef.current = null;
+      setIdleLeft(null);
+      vsLeave();
+      setTimeout(() => flash("無操作が続いたため、ルームが解散されました", 5000), 100);
+      return;
+    }
+    oppActRef.current = Date.now();
     if (m.t === "turn") {
       autoRef.current = true;
       setVsTurn("me");
@@ -5392,6 +5474,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
 
+      {/* 無操作の警告 */}
+      {vs && idleLeft != null && (
+        <Sheet P={P} onClose={() => {}} z={60}>
+          <div style={{ fontWeight: 700 }}>しばらく操作がありません</div>
+          <div style={{ fontSize: 12.5, margin: "6px 0" }}>
+            このままだと、あと <b>{idleLeft}</b> 秒でこの対戦を終了し、ルームを解散します。
+          </div>
+          <button onClick={idleContinue} style={sbtn(true)}>
+            続ける
+          </button>
+        </Sheet>
+      )}
       {/* 逆転撃のコストを払う（次の自分のターンのはじめ） */}
       {gyakuPay && (
         <Sheet P={P} onClose={() => {}} z={45}>
