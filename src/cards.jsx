@@ -1644,7 +1644,20 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             }}
             initialTab="solo"
             vsPass={mode === "vs" ? vsPass : ""}
-            onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: soloList }) : null}
+            onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: lists.find((l) => l.id === r.deckId) || soloList }) : null}
+            deckId={soloList.id}
+            deckChoices={
+              mode === "vs"
+                ? lists.map((l) => ({
+                    id: l.id,
+                    name: l.name || "名前のないデッキ",
+                    total: (l.cards || []).reduce((n, x) => n + x.q, 0),
+                    main: (l.cards || []).filter((x) => cardZone(findCard(db, x.n)) === "main").reduce((n, x) => n + x.q, 0),
+                    preview: [...(l.cards || [])].sort((a, b) => b.q - a.q).slice(0, 3),
+                  }))
+                : null
+            }
+            onPickDeck={mode === "vs" ? (id) => setSoloFor(id) : null}
             title={soloList.name || "デッキ"}
             onClose={() => setSoloFor(null)}
           />

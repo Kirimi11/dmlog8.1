@@ -138,7 +138,7 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh" }) {
 // 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
-function vsSnapOf(st, hist, dn = "") {
+function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
   return {
     battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length })),
@@ -150,11 +150,15 @@ function vsSnapOf(st, hist, dn = "") {
     turn: st.turn,
     ended: !!st.ended,
     dn: String(dn || "").slice(0, 60), // 使っているデッキの名前（相手の記録に入る）
+    rd: !!room.rd, // 待合画面で「対戦開始」を押している
+    g: room.g || 0, // この部屋で始めた対戦の数（準備がそろったか確かめる）
+    ph: room.ph || "lobby",
+    pv: (room.pv || []).slice(0, 4), // 待合画面で見せる、デッキの代表カードの名前
     log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j, l: vsMask(e.label), at: e.at || 0, t: e.turn })),
   };
 }
 
-export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "" }) {
+export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null }) {
   const P = palette();
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
@@ -222,8 +226,18 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
   const [vsResult, setVsResult] = useState(null); // 勝ち負け { win, reason, turn, saved }
   const [recOpp, setRecOpp] = useState(""); // 記録に入れる相手の名前
-  const [recOppDeck, setRecOppDeck] = useState(""); // 記録に入れる相手のデッキ
   const vsResultRef = useRef(null);
+  // 待合画面：対戦の前と後はここ。2人とも「対戦開始」を押したら始まる
+  const [vsPhase, setVsPhase] = useState("lobby"); // "lobby" | "game"
+  const [vsReady, setVsReady] = useState(false);
+  const readyRef = useRef(false);
+  readyRef.current = vsReady;
+  const [gameNo, setGameNo] = useState(0); // この部屋で始めた対戦の数
+  const startingRef = useRef(false);
+  const [roomRec, setRoomRec] = useState([]); // この部屋での対戦の結果 [{ k, win, reason, turn, first, myDeck, oppDeck, saved }]
+  const [splash, setSplash] = useState(null); // 勝ち負けを大きく出す { win, text, key }
+  const [deckPick, setDeckPick] = useState(false); // 待合画面でデッキを選び直している
+  const [copied, setCopied] = useState(false);
   const oppDeckRef = useRef("");
   const showMyTurn = () => {
     setTurnBanner({ text: "あなたのターン", sub: `「${(live.current.turn || 0) + 1}ターン目へ」で始めましょう`, key: Date.now() });
@@ -239,10 +253,39 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const t = setTimeout(() => setTurnBanner(null), 2200);
     return () => clearTimeout(t);
   }, [turnBanner]);
+  // 勝ち負けを大きく出したあと、待合画面へ
+  useEffect(() => {
+    if (!splash) return;
+    const t = setTimeout(() => {
+      setSplash(null);
+      setVsPhase("lobby");
+      setVsTurn(null);
+    }, 2400);
+    return () => clearTimeout(t);
+  }, [splash]);
+  // 2人とも「対戦開始」を押したら、部屋を作った側（p1）が先攻・後攻を決めてもらう
+  useEffect(() => {
+    if (!vs || vs.seat !== "p1" || vsPhase !== "lobby" || !vsReady || startingRef.current) return;
+    if (!oppSnap || !oppSnap.rd || (oppSnap.g || 0) !== gameNo) return;
+    startingRef.current = true;
+    vsRestart(vs.room, vs.seat).catch(() => {
+      startingRef.current = false;
+      flash("始められませんでした。通信を確かめてください", 4000);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs, vsPhase, vsReady, oppSnap, gameNo]);
+  // 待合画面でデッキを変えたら、そのデッキで並べ直す
+  const deckIdRef = useRef(deckId);
+  useEffect(() => {
+    if (deckIdRef.current === deckId) return;
+    deckIdRef.current = deckId;
+    reset(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckId]);
   // 対戦中に山札が0枚になったら負け
   const deckLeft = st.z.deck.length;
   useEffect(() => {
-    if (!vs || !vs.first || !vsTurn || vsResultRef.current || !st.turn || deckLeft > 0) return;
+    if (!vs || vsPhase !== "game" || !vsTurn || vsResultRef.current || !st.turn || deckLeft > 0) return;
     vsSend({ t: "end", reason: "deckout" });
     vsFinish(false, "deckout");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,13 +360,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName);
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, pv: vsPhase === "lobby" ? [...rows].sort((a, b) => b.q - a.q).slice(0, 4).map((x) => x.n) : [] });
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
       vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => (r.last = ""));
     }, 500);
-  }, [st, vs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -954,6 +998,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // ---------- 対戦 ----------
   const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000));
   const vsBegin = (first, seat) => {
+    // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
+    if (!readyRef.current) return;
+    readyRef.current = false;
+    setVsReady(false);
+    startingRef.current = false;
+    setVsPhase("game");
+    setGameNo((g) => g + 1);
+    setSplash(null);
     reset(first === seat);
     setVsTurn(first === seat ? "me" : "opp");
     setVsReqs([]);
@@ -962,7 +1014,6 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     setOppLog([]);
     vsSnapRef.current.last = "";
     setVsResult(null);
-    setRecOppDeck("");
     setCoin({ first: first === seat, key: Date.now() });
   };
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
@@ -972,8 +1023,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     vsResultRef.current = r;
     setVsResult(r);
     setTurnBanner(null);
-    // 相手のデッキは、相手が使っているデッキの名前を最初から入れておく（直せる）
-    setRecOppDeck((v) => v || oppDeckRef.current || "");
+    // この部屋の戦績に入れる（相手のデッキは相手が使っているデッキの名前。待合画面で直せる）
+    setRoomRec((l) => [...l, { k: Date.now(), win, reason, turn: r.turn, first: !!(vs && vs.first === vs.seat), myDeck: deckName, deckId, oppDeck: oppDeckRef.current || "", saved: false }]);
+    setSplash({ win, key: Date.now() });
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
   };
   const vsResign = () => {
@@ -991,8 +1043,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       const r = await vsJoin(room);
       vsSince.current = r.len;
       setVs({ room, seat: r.seat, first: r.first });
-      if (r.first) vsBegin(r.first, r.seat);
-      else flash("相手を待っています。同じ合言葉を入れてもらってください", 6000);
+      setVsPhase("lobby");
+      setVsReady(false);
+      setGameNo(0);
+      setRoomRec([]);
       setVsOpen(false);
     } catch (e) {
       setVsErr(VS_ERR[e.code] || VS_ERR[e.message] || `部屋に入れませんでした（${e.message}）`);
@@ -1011,6 +1065,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   }, [vsAuto]);
   const vsLeave = () => {
     setVs(null);
+    setVsPhase("lobby");
+    setVsReady(false);
+    setRoomRec([]);
+    setSplash(null);
     setVsResult(null);
     vsResultRef.current = null;
     setOppSnap(null);
@@ -3633,54 +3691,216 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         </div>
       )}
 
-      {/* 対戦：勝ち負けと、対戦記録への追加 */}
-      {vs && vsResult && (
-        <Sheet P={P} onClose={() => setVsResult(null)} z={45}>
-          <div style={{ textAlign: "center", padding: "6px 0 10px" }}>
-            <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: ".15em", color: vsResult.win ? P.accent : P.sub }}>{vsResult.win ? "勝ち" : "負け"}</div>
-            <div style={{ fontSize: 13, color: P.sub, marginTop: 4 }}>
-              {{ direct: vsResult.win ? "とどめの攻撃が決まりました" : "とどめの攻撃を受けました", deckout: "山札がなくなりました", oppdeckout: "相手の山札がなくなりました", resign: "投了しました", oppresign: "相手が投了しました" }[vsResult.reason]}
-              （{vsResult.turn}ターン目・{vs.first === vs.seat ? "先攻" : "後攻"}）
-            </div>
+      {/* 対戦：勝ち負けを大きく出す（このあと待合画面へ） */}
+      {vs && splash && (
+        <div key={splash.key} style={{ position: "fixed", inset: 0, zIndex: 58, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(20,16,12,.8)", pointerEvents: "none" }}>
+          <style>{"@keyframes dmWin{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.08)}25%{transform:scale(1)}100%{opacity:1}}"}</style>
+          <div style={{ textAlign: "center", color: "#fff", animation: "dmWin 2.4s ease forwards" }}>
+            <div style={{ fontSize: 56, fontWeight: 900, letterSpacing: ".2em", color: splash.win ? "#f0c35a" : "#c9ccd1" }}>{splash.win ? "勝ち" : "負け"}</div>
+            <div style={{ fontSize: 13, opacity: 0.85, marginTop: 6 }}>待合画面に戻ります</div>
           </div>
-          {onRecord && !vsResult.saved && (
-            <div style={{ borderTop: `1px solid ${P.line}`, paddingTop: 10 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>対戦記録に追加</div>
-              <input value={recOpp} onChange={(e) => setRecOpp(e.target.value)} placeholder="相手の名前（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", marginBottom: 6 }} />
-              <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 3px" }}>相手のデッキ{oppDeckRef.current ? "（相手が使っていたデッキの名前。直せます）" : ""}</div>
-              <input value={recOppDeck} onChange={(e) => setRecOppDeck(e.target.value)} placeholder="相手のデッキ（なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit" }} />
-              <button
-                onClick={() => {
-                  onRecord({ result: vsResult.win ? "win" : "lose", turnOrder: vs.first === vs.seat ? "first" : "second", opponent: recOpp.trim(), opponentDeck: recOppDeck.trim(), note: `アプリで対戦（${vsResult.turn}ターン目・${{ direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了" }[vsResult.reason]}）` });
-                  const r = { ...vsResult, saved: true };
-                  vsResultRef.current = r;
-                  setVsResult(r);
-                }}
-                style={sbtn(true, { width: "100%", justifyContent: "center", marginTop: 8, padding: "10px 0" })}
-              >
-                記録に追加する
-              </button>
-            </div>
-          )}
-          {vsResult.saved && <div style={{ fontSize: 12.5, color: P.sub, textAlign: "center", borderTop: `1px solid ${P.line}`, paddingTop: 10 }}>対戦記録に追加しました{deckName ? `（自分のデッキ：${deckName}）` : ""}</div>}
-          <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-            <button
-              onClick={() => {
-                vsRestart(vs.room, vs.seat).catch(() => flash("送れませんでした"));
-                vsResultRef.current = null;
-                setVsResult(null);
-              }}
-              style={sbtn(false, { flex: 1, justifyContent: "center" })}
-            >
-              もう一度対戦する
-            </button>
-            <button onClick={vsLeave} style={sbtn(false, { flex: 1, justifyContent: "center" })}>
-              部屋を出る
-            </button>
-          </div>
-        </Sheet>
+        </div>
       )}
 
+      {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
+      {vs && vsPhase === "lobby" && !splash && (() => {
+        const oppHere = !!oppSnap;
+        const oppReady = !!(oppSnap && oppSnap.rd && (oppSnap.g || 0) === gameNo);
+        const wins = roomRec.filter((r) => r.win).length;
+        const loses = roomRec.length - wins;
+        const myRows = rows || [];
+        const myTotal = myRows.filter((x) => cardZone(x.c) === "main").reduce((n, x) => n + x.q, 0);
+        const myPrev = [...myRows].sort((a, b) => b.q - a.q).slice(0, 4);
+        const panel = (mine) => ({ flex: 1, minWidth: 0, padding: "12px 10px", borderRadius: 14, background: P.card, border: `2px solid ${mine ? P.accent : P.line}`, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, textAlign: "center" });
+        const badge = (on, t) => <span style={{ padding: "2px 10px", borderRadius: 10, fontSize: 11.5, fontWeight: 700, background: on ? "#3f8f55" : P.line, color: on ? "#fff" : P.sub }}>{t}</span>;
+        const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了" };
+        return (
+          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px 24px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+              <button
+                onClick={() => {
+                  if (!window.confirm("部屋を出ますか？")) return;
+                  vsLeave();
+                  if (onExit) onExit();
+                }}
+                style={sbtn(false)}
+              >
+                部屋を出る
+              </button>
+              <b style={{ flex: 1, textAlign: "center", fontSize: 17, letterSpacing: ".1em" }}>対戦ルーム</b>
+              <span style={{ width: 80 }} />
+            </div>
+
+            {/* 合言葉 */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 12, background: P.card, border: `1px solid ${P.line}`, marginBottom: 6 }}>
+              <span style={{ fontSize: 12, color: P.sub, whiteSpace: "nowrap" }}>合言葉</span>
+              <b style={{ flex: 1, fontSize: 18, letterSpacing: ".08em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsPass}</b>
+              <button
+                onClick={() => {
+                  try {
+                    navigator.clipboard.writeText(vsPass);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                style={sbtn(false)}
+              >
+                {copied ? "コピーしました" : "コピー"}
+              </button>
+            </div>
+            <div style={{ fontSize: 11.5, color: P.sub, textAlign: "center", marginBottom: 12 }}>先攻・後攻はコインで決めます</div>
+
+            {/* 自分と相手 */}
+            <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+              <div style={panel(true)}>
+                <span style={{ fontSize: 11, fontWeight: 800, color: P.accent, letterSpacing: ".15em" }}>あなた</span>
+                <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50 }}>
+                  {myPrev.map((x) => (
+                    <CardImage key={x.n} card={x.c} name={x.n} width={34} />
+                  ))}
+                </div>
+                <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{deckName || "デッキ"}</b>
+                <span style={{ fontSize: 11, color: P.sub }}>{myTotal}枚</span>
+                {deckChoices && onPickDeck && (
+                  <button onClick={() => setDeckPick(true)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1 })}>
+                    デッキを選ぶ
+                  </button>
+                )}
+                {badge(vsReady, vsReady ? "準備OK" : "準備中")}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", fontWeight: 900, fontSize: 18, color: P.sub }}>VS</div>
+              <div style={panel(false)}>
+                <span style={{ fontSize: 11, fontWeight: 800, color: P.sub, letterSpacing: ".15em" }}>相手</span>
+                {oppHere ? (
+                  <>
+                    <div style={{ display: "flex", gap: 2, justifyContent: "center", alignItems: "center", minHeight: 50 }}>
+                      {Array.isArray(oppSnap.pv) && oppSnap.pv.length ? (
+                        oppSnap.pv.filter((n) => typeof n === "string").map((n, i) => <CardImage key={i + n} card={oppCard(n)} name={n} width={34} />)
+                      ) : (
+                        <Swords size={30} color={P.sub} />
+                      )}
+                    </div>
+                    <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{oppSnap.dn || "デッキ"}</b>
+                    <span style={{ fontSize: 11, color: P.sub }}>&nbsp;</span>
+                    {badge(oppReady, oppReady ? "準備OK" : "準備中")}
+                  </>
+                ) : (
+                  <div style={{ flex: 1, display: "flex", alignItems: "center", fontSize: 12.5, color: P.sub, lineHeight: 1.7 }}>
+                    相手がまだいません。
+                    <br />
+                    同じ合言葉を教えてください
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 対戦開始 */}
+            <button
+              onClick={() => setVsReady(!vsReady)}
+              disabled={!oppHere}
+              style={{ width: "100%", marginTop: 14, padding: "16px 0", border: "none", borderRadius: 14, background: vsReady ? P.card : P.accent, color: vsReady ? P.text : "#fff", outline: vsReady ? `2px solid ${P.accent}` : "none", fontSize: 18, fontWeight: 900, letterSpacing: ".12em", fontFamily: "inherit", cursor: oppHere ? "pointer" : "default", opacity: oppHere ? 1 : 0.45, boxShadow: vsReady ? "none" : "0 4px 14px rgba(0,0,0,.18)" }}
+            >
+              {vsReady ? (oppReady ? "まもなく開始…" : "相手の準備を待っています") : roomRec.length ? "次の対戦をはじめる" : "対戦開始"}
+              {vsReady && !oppReady && <span style={{ display: "block", fontSize: 11, fontWeight: 400, letterSpacing: 0, marginTop: 3, color: P.sub }}>もう一度押すと取り消し</span>}
+            </button>
+
+            {/* この部屋の戦績 */}
+            <div style={{ marginTop: 18 }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
+                <b style={{ fontSize: 14 }}>この部屋の戦績</b>
+                <span style={{ fontSize: 14, fontWeight: 800, color: P.accent }}>
+                  {wins}勝{loses}敗
+                </span>
+              </div>
+              {roomRec.length === 0 ? (
+                <div style={{ fontSize: 12, color: P.sub }}>まだ対戦していません</div>
+              ) : (
+                <>
+                  {onRecord && <input value={recOpp} onChange={(e) => setRecOpp(e.target.value)} placeholder="相手の名前（記録用・なくてもよい）" style={{ width: "100%", boxSizing: "border-box", padding: "7px 10px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13.5, fontFamily: "inherit", marginBottom: 6 }} />}
+                  {[...roomRec].reverse().map((r, j) => {
+                    const no = roomRec.length - j;
+                    return (
+                      <div key={r.k} style={{ padding: "8px 10px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, marginBottom: 6 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
+                          <span style={{ color: P.sub }}>{no}戦目</span>
+                          <b style={{ color: r.win ? P.accent : P.sub, fontSize: 14 }}>{r.win ? "勝ち" : "負け"}</b>
+                          <span style={{ color: P.sub, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {r.first ? "先攻" : "後攻"}・{r.turn}ターン目・{REASON[r.reason]}・{r.myDeck}
+                          </span>
+                        </div>
+                        {onRecord &&
+                          (r.saved ? (
+                            <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4 }}>対戦記録に追加しました（相手：{r.oppDeck || "なし"}）</div>
+                          ) : (
+                            <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                              <input
+                                value={r.oppDeck}
+                                onChange={(e) => setRoomRec((l) => l.map((x) => (x.k === r.k ? { ...x, oppDeck: e.target.value } : x)))}
+                                placeholder="相手のデッキ"
+                                aria-label="相手のデッキ"
+                                style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 13, fontFamily: "inherit" }}
+                              />
+                              <button
+                                onClick={() => {
+                                  onRecord({ result: r.win ? "win" : "lose", turnOrder: r.first ? "first" : "second", opponent: recOpp.trim(), opponentDeck: r.oppDeck.trim(), note: `アプリで対戦（${r.turn}ターン目・${REASON[r.reason]}）`, deckId: r.deckId });
+                                  setRoomRec((l) => l.map((x) => (x.k === r.k ? { ...x, saved: true } : x)));
+                                }}
+                                style={sbtn(true)}
+                              >
+                                記録に追加
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+
+            {/* デッキを選び直す */}
+            {deckPick && deckChoices && (
+              <Sheet P={P} onClose={() => setDeckPick(false)} z={52}>
+                <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
+                  <b style={{ flex: 1 }}>使うデッキを選ぶ</b>
+                  <button onClick={() => setDeckPick(false)} style={sbtn(false)}>
+                    閉じる
+                  </button>
+                </div>
+                {deckChoices.map((d) => {
+                  const ok = d.main >= 10;
+                  return (
+                    <button
+                      key={d.id}
+                      disabled={!ok}
+                      onClick={() => {
+                        onPickDeck(d.id);
+                        setDeckPick(false);
+                      }}
+                      style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 10px", marginBottom: 6, borderRadius: 10, border: `${d.id === deckId ? 2 : 1}px solid ${d.id === deckId ? P.accent : P.line}`, background: P.card, color: P.text, textAlign: "left", fontFamily: "inherit", cursor: ok ? "pointer" : "default", opacity: ok ? 1 : 0.45 }}
+                    >
+                      <div style={{ display: "flex", gap: 2 }}>
+                        {d.preview.map((x) => (
+                          <CardImage key={x.n} card={cardDb ? findCard(cardDb, x.n) : null} name={x.n} width={28} />
+                        ))}
+                      </div>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <b style={{ display: "block", fontSize: 13.5 }}>{d.name}</b>
+                        <span style={{ fontSize: 11, color: P.sub }}>
+                          {d.total}枚{ok ? "" : "（メインデッキが10枚未満なので使えません）"}
+                          {d.id === deckId ? "・使用中" : ""}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </Sheet>
+            )}
+          </div>
+        );
+      })()}
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
         <Sheet P={P} onClose={() => setVsOpen(false)} z={40}>
@@ -3725,17 +3945,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 <br />・とどめの攻撃が通る・山札がなくなる・投了で勝ち負けが決まり、結果を対戦記録に追加できます。
               </div>
               <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-                <button
-                  onClick={() => {
-                    vsRestart(vs.room, vs.seat).catch(() => flash("送れませんでした"));
-                    setVsOpen(false);
-                  }}
-                  style={sbtn(false)}
-                  disabled={!oppSnap}
-                >
-                  もう一度はじめる（先攻・後攻を決め直す）
-                </button>
-                {vs.first && !vsResult && (
+                {vsPhase === "game" && !vsResult && (
                   <button
                     onClick={() => {
                       setVsOpen(false);
