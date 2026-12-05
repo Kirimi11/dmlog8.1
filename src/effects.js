@@ -1369,6 +1369,26 @@ export function shieldWatchers(card) {
   return out;
 }
 
+// スペース・チャージ：自分のマナゾーンにカードが置かれた時、その文明に合うSC能力を使ってもよい
+// [{ civ: "光"|…|"多色"|"", text, steps }]（civ が空なら、どの文明のカードでも使える）
+export function scAbilities(card) {
+  if (!card || !card.e) return [];
+  const lines = cleanText(card.e).split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim()).filter(Boolean);
+  const hi = lines.findIndex((l) => /^スペース・チャージ/.test(l));
+  if (hi < 0) return [];
+  const head = lines[hi].match(/^スペース・チャージ\s*[：:]\s*([^（(]*)/);
+  const hcivs = head ? head[1].split("/").map((x) => x.trim()).filter(Boolean) : [];
+  const out = [];
+  for (const l of lines) {
+    const m = l.match(/^SC\s*[-−―ーｰ]\s*(?:(光|水|闇|火|自然|多色)\s*[：:])?\s*(.*)$/);
+    if (!m) continue;
+    const steps = parseBody(m[2]);
+    const civs = m[1] ? [m[1]] : hcivs.length ? hcivs : [""];
+    civs.forEach((civ) => out.push({ civ, text: m[2], steps: steps.length ? steps : [{ k: "manual", text: m[2] }] }));
+  }
+  return out;
+}
+
 // EXライフ：出す時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時はかわりにそのシールドを墓地に置く。持っていなければ 0
 export function exLife(card) {
   if (!card) return 0;
@@ -1477,6 +1497,15 @@ export function staticBuffs(card) {
 }
 // 超魂X（これがクリーチャーの下にあれば、そのクリーチャーにも以下の能力を与える）：「以下の能力」を、持ち主への常在効果として返す
 const soulCache = new Map();
+// 超魂Xの下にある能力のうち、きっかけのある（攻撃する時・ターンの終わりなど）ものの手順。下にあるときだけ、上のクリーチャーが持つ
+export function soulSteps(card, kind) {
+  if (!card || !card.e || !/超魂X/.test(card.e)) return [];
+  const lines = String(card.e).split("\n");
+  const i = lines.findIndex((l) => /^\s*超魂X/.test(l));
+  if (i < 0) return [];
+  const r = parseFace(lines.slice(i + 1).join("\n"), kind);
+  return r && r.steps ? r.steps : [];
+}
 export function soulX(card) {
   if (!card || !card.e || !/超魂X/.test(card.e)) return [];
   if (soulCache.has(card.e)) return soulCache.get(card.e);

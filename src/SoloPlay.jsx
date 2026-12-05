@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -706,6 +706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     hyperCheck(prev, n);
     enterCheck(prev, n);
     shieldCheck(prev, n);
+    scCheck(prev, n);
     // G城が表向きでシールドに置かれた時
     if (opt.auto) {
       const gj = n.z.shield.filter((id) => n.cards[id].up && !prev.z.shield.includes(id) && /G城/.test((n.cards[id].c && n.cards[id].c.t) || ""));
@@ -882,6 +883,40 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
       shieldWatchers(wc.c).forEach((d) => added.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput"))));
+    });
+    if (!effs.length) return;
+    const first = !pendRef.current.length;
+    pendRef.current.push(...effs);
+    if (first)
+      setTimeout(() => {
+        const q = pendRef.current;
+        pendRef.current = [];
+        if (queueRef.current) queueRef.current(q);
+      }, 0);
+  };
+  // スペース・チャージ：自分のマナゾーンにカードが置かれたとき、バトルゾーンのSC能力を持つクリーチャーの、そのカードの文明に合う能力を待機に入れる（任意）
+  const scCheck = (prev, n) => {
+    if (!opt.auto || !n.turn) return;
+    const added = n.z.mana.filter((id) => !prev.z.mana.includes(id) && n.cards[id].c);
+    if (!added.length) return;
+    const effs = [];
+    n.z.battle.forEach((w) => {
+      const wc = n.cards[w];
+      if (!wc.up || !wc.c) return;
+      const abil = scAbilities(wc.c);
+      if (!abil.length) return;
+      added.forEach((a) => {
+        const civs = n.cards[a].c.c || [];
+        const multi = civs.length > 1;
+        abil
+          .filter((b) => !b.civ || (b.civ === "多色" ? multi : civs.includes(b.civ)))
+          .forEach((b) => {
+            const e = mkEff(w, wc.n, b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc");
+            e.opt = true;
+            e.note = `《${n.cards[a].n}》がマナゾーンに置かれた`;
+            effs.push(e);
+          });
+      });
     });
     if (!effs.length) return;
     const first = !pendRef.current.length;
@@ -1114,7 +1149,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     return ["battle", "grave", "mana", "hyper", "hand", "shield"].flatMap((z) =>
       s0.z[z]
-        .filter((id) => trigZone(s0.cards[id].c, kind) === z && (z !== "shield" || s0.cards[id].up))
+        .filter((id) => (trigZone(s0.cards[id].c, kind) === z || (z === "battle" && soulFor(id, kind).length)) && (z !== "shield" || s0.cards[id].up))
         .map((id) => {
           const e = effFor(id, kind);
           // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
@@ -2168,7 +2203,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -2189,8 +2224,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     frRef.current = { turn: s0.turn, game: hist.entries[0] };
     return r.steps.map((x) => ({ ...x, src: id }));
   };
+  // 超魂X：下に置かれたカードの、きっかけのある能力（攻撃する時・ターンの終わりなど）も、上のクリーチャーが持つ
+  const SOUL_KINDS = ["attack", "atkend", "block", "start", "end", "oppend", "leave", "oppatk"];
+  const soulFor = (id, mode) => {
+    if (!SOUL_KINDS.includes(mode)) return [];
+    const c = live.current.cards[id];
+    if (!c || zoneOf(live.current, id) !== "battle") return [];
+    return (c.under || []).flatMap((u) => (live.current.cards[u] && live.current.cards[u].c ? soulSteps(live.current.cards[u].c, mode) : [])).map((x) => ({ ...x, src: id }));
+  };
   const effFor = (id, mode) => {
     const steps = stepsFor(id, mode);
+    steps.push(...soulFor(id, mode));
     if (mode === "creature") steps.push(...frSteps(id, false));
     return steps.length ? mkEff(id, live.current.cards[id].n, steps, mode) : null;
   };
