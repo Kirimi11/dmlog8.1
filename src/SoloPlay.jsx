@@ -1132,9 +1132,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // シンパシー：条件に合う自分のカードの数だけコストが少なくなる（「自分の墓地にある」「マナゾーンにある」ならそのゾーンを数える）
   const sympathyCost = (id, a) => {
     const c = st.cards[id].c;
-    const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : "battle";
+    const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : /^自分のシールドゾーンにある表向きのカード/.test(a.cond) ? "shield" : "battle";
     const f = parseCond(a.cond.replace(/^自分の(?:墓地|マナゾーン)にある/, ""));
-    const n = st.z[zone].filter((x) => f.loose || matchCond(f, st.cards[x].c)).length;
+    const n = zone === "shield" ? shieldUpCount(st) : st.z[zone].filter((x) => f.loose || matchCond(f, st.cards[x].c)).length;
     const k = costOf(c) || 0;
     return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone };
   };
@@ -1378,7 +1378,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 手札の同じ名前のカードは1つにまとめる
   const uniqHand = () => st.z.hand.filter((h, i) => st.z.hand.findIndex((x) => st.cards[x].n === st.cards[h].n) === i);
   const handCount = (n) => st.z.hand.filter((x) => st.cards[x].n === n).length;
-  const oppAttack = () => change("相手のクリーチャーが攻撃", (s) => (s.oppAtk = true));
+  // 相手のクリーチャーが攻撃する時に誘発する能力（手札の「龍断ノ裁キ」「煌世主 サッヴァーク」、バトルゾーンのものなど）
+  const oppAtkTrig = () => {
+    if (!opt.auto) return;
+    setTimeout(() => {
+      const s0 = live.current;
+      const list = ["hand", "battle"].flatMap((z) => s0.z[z].filter((id) => (z !== "battle" || s0.cards[id].up) && trigZone(s0.cards[id].c, "oppatk") === z).map((id) => effFor(id, "oppatk"))).filter(Boolean);
+      queue(list);
+    }, 0);
+  };
+  const oppAttack = () => {
+    change("相手のクリーチャーが攻撃", (s) => (s.oppAtk = true));
+    oppAtkTrig();
+  };
   const ninja = (h) => {
     change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚`, (s) => {
       place(s, h, "battle");
@@ -1509,6 +1521,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       showMyTurn();
     } else if (m.t === "atk") {
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct }));
+      oppAtkTrig();
     } else if (m.t === "atkcancel") {
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
@@ -1553,6 +1566,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const applyAct = (ids, from, m, by) => {
     const names = ids.map((id) => (live.current.cards[id].up || from !== "shield" ? `《${live.current.cards[id].n}》` : "シールド")).join("");
+    if (m.brk) markGrant(ids);
     change(`${by}の効果：${names}を${m.to === "tap" || m.to === "untap" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
       ids.forEach((id) => {
         if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap" };
@@ -1594,6 +1608,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ids = st.z.shield.slice(0, Math.min(a.breaks || 1, st.z.shield.length));
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
+      markGrant(got);
       change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
         ids.forEach((id) => place(s, id, "hand"));
         s.oppAtk = false;
@@ -1832,10 +1847,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 自動で進められる手順を実行する。返り値は、新しく誘発した効果（GR召喚したクリーチャーの「出た時」など）
   const runStep = (x) => {
     const s0 = live.current;
-    const n = x.n || 1;
+    const n = x.per === "shieldup" ? shieldUpCount(s0) * (x.n || 1) : x.n || 1;
     switch (x.k) {
       case "draw":
         if (!s0.z.deck.length) return flash("山札がありません"), [];
+        if (!n) return flash("表向きのシールドがないので、引けません"), [];
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
@@ -1882,8 +1898,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "top":
         if (!s0.z.deck.length) return [];
         change(`効果：山札の上から${n}枚を${x.tap ? "タップして" : ""}${ZN[x.to]}へ`, (s) => {
-          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], x.to, { tap: x.tap });
+          for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], x.to, { tap: x.tap, faceUp: x.up });
         });
+        if (x.to === "shield") fxRef.current = { ...fxRef.current, moved: s0.z.deck.slice(0, n) }; // 「そのシールドの上に」で使う
         return [];
       case "look":
         if (!s0.z.deck.length) return [];
@@ -2093,6 +2110,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "flip") {
+      change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を裏向きにする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false })));
+      fxRef.current = { ...fxRef.current, moved: ids };
+      return fxNext();
+    }
     if (x.k === "pick" && x.to === "under") {
       const host = x.host === "self" ? fx.src : null;
       if (host && st.cards[host]) {
@@ -2116,6 +2138,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "self") {
       const id = x.src;
+      if (x.to === "cast") return fxNext(useTrigger(id));
       const from = zoneOf(st, id);
       if (x.to === "battle" && from !== "battle" && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
@@ -2178,7 +2201,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }], "strig");
   // シールドから手札に来たカードのG・ストライク
   const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }], "gstrike");
-  const brokenEffs = (ids) => [...ids.filter((id) => hasStrig(live.current.cards[id].c)).map(trigEff), ...ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff)];
+  // 「自分のシールドゾーンから手札に加える裁きの紋章すべてに「S・トリガー」を与える」など、場の能力で与えられるS・トリガー（ブレイクする前の盤面で調べる）
+  const grantRef = useRef(new Set());
+  const strigGrant = (s0, id) => {
+    const c = s0.cards[id];
+    if (!c || hasStrig(c.c)) return false;
+    const up = !!c.up;
+    return s0.z.battle.some((b) => {
+      const bc = s0.cards[b];
+      if (!bc.up || !bc.c.e) return false;
+      return cleanText(bc.c.e).split("\n").some((l) => {
+        l = l.replace(/^[^:：]{1,12}[:：]/, "");
+        let m = l.match(/自分のシールドゾーンから手札に加える(.+?)すべてに「S・トリガー」を与える/);
+        if (m) return matchCond(parseCond(m[1]), c.c);
+        if (/手札に加える自分の表向きのシールドカードすべてに「S・トリガー」を与える/.test(l)) {
+          if (/^レインボーナス/.test(bc.c.e.split("\n").find((x) => x.includes("S・トリガー」を与える")) || "")) return up && s0.z.battle.some((o) => s0.cards[o].up && (s0.cards[o].c.c || []).length > 1 && isCreature(s0.cards[o].c));
+          return up;
+        }
+        return false;
+      });
+    });
+  };
+  const markGrant = (ids) => {
+    grantRef.current = new Set(ids.filter((id) => strigGrant(live.current, id)));
+  };
+  const brokenEffs = (ids) => [...ids.filter((id) => hasStrig(live.current.cards[id].c) || grantRef.current.has(id)).map(trigEff), ...ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff)];
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const useTrigger = (id) => {
     const c = live.current.cards[id].c;
@@ -2811,7 +2858,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : zoneIds.filter((id) => (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
+                const ok = allNg ? [] : zoneIds.filter((id) => (!x.upOnly || st.cards[id].up) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
@@ -3066,8 +3113,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const cid = x.what === "deck" ? st.z.deck[0] : x.what === "look" ? st.z.look[0] : x.src;
                 const cc = cid && st.cards[cid];
                 const fixed = x.target === "moved" ? (fx.moved || []).find((m) => st.z.shield.includes(m)) : null;
+                const cnt = Math.min(x.upTo && fx.cnt ? fx.cnt : x.n || 1, st.z.deck.length);
                 const go = (t) => {
-                  change(`効果：${x.what === "deck" ? "山札の上から1枚目" : `《${cc.n}》`}を${x.up ? "表向き" : "裏向き"}のまま、シールド1つの${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => stackOnShield(s, cid, t, x.pos, x.up));
+                  if (x.each) {
+                    // シールド1つにつき1枚（各シールド・すべてのシールド）：山札の上から順に、いまのシールドそれぞれに重ねる
+                    change(`効果：山札の上から${Math.min(st.z.shield.length, st.z.deck.length)}枚を、${x.up ? "表向き" : "裏向き"}のまま各シールドの${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => {
+                      const deck = s.z.deck.slice();
+                      s.z.shield.slice().forEach((sh, i) => deck[i] && stackOnShield(s, deck[i], sh, x.pos, x.up));
+                    });
+                    return fxNext();
+                  }
+                  change(`効果：${x.what === "deck" ? `山札の上から${cnt}枚` : `《${cc.n}》`}を${x.up ? "表向き" : "裏向き"}のまま、シールド1つの${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => {
+                    if (x.what === "deck") s.z.deck.slice(0, cnt).forEach((d) => stackOnShield(s, d, t, x.pos, x.up));
+                    else stackOnShield(s, cid, t, x.pos, x.up);
+                  });
                   fxNext();
                 };
                 body = !cc ? (
@@ -3095,6 +3154,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {x.what === "deck" ? "山札の上から1枚目" : `《${cc.n}》`}を、{x.up ? "表向き" : "裏向き"}のまま自分のシールド1つの{x.pos === "top" ? "上" : "下"}に置きます{x.must ? "" : "（任意）"}（束は1つと数えます）
                     </div>
+                    {x.upTo && x.n > 1 && (
+                      <div style={{ display: "flex", gap: 5, alignItems: "center", marginTop: 6, fontSize: 12 }}>
+                        枚数：
+                        {Array.from({ length: x.n }, (_, i) => i + 1).map((k) => (
+                          <button key={k} onClick={() => setFx({ ...fx, cnt: k })} style={sbtn(cnt === k, { padding: "3px 9px" })}>{k}</button>
+                        ))}
+                      </div>
+                    )}
+                    {x.each ? (
+                      <div style={{ marginTop: 6 }}>
+                        <button onClick={() => go(null)} style={sbtn(true)}>各シールドに置く（{Math.min(st.z.shield.length, st.z.deck.length)}枚）</button>
+                      </div>
+                    ) : (
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {(fixed ? [fixed] : st.z.shield).map((t, i) => (
                         <div key={t} onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
@@ -3104,6 +3176,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </div>
                       ))}
                     </div>
+                    )}
                     {!x.must && yesNo(null, "置かない")}
                   </>
                 );
@@ -4323,6 +4396,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <button
                     onClick={() => {
                       const got = [sel, ...(selCard.under || [])]; // 束になったシールドは束のカードがすべて手札へ
+                      markGrant(got);
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}${got.length > 1 ? `（束${got.length}枚）` : ""}`, (s) => place(s, sel, "hand"));
                       if (opt.auto) queue(brokenEffs(got));
                       if (opt.auto) queue(got.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));

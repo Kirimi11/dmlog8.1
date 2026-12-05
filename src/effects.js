@@ -360,11 +360,23 @@ function parseSentence(s0, ctx) {
     .replace(/^山札の上から/, "自分の山札の上から")
     .replace(/(\d+(?:枚|体|つ)(?:まで)?)、(?=(?:自分の)?(?:破壊|墓地|手札|マナ|山札|シールド|バトル|タップ|アンタップ))/, "$1")
     .trim();
+  s = s.replace(/^(?:メテオバーン\s*)?(?:KM[−―-])?(?:スーパー・|W・|ウルトラ)?シールド・プラス\s*[−―:：-]\s*/, "");
   if (!s) return [];
   // サバキZ（手札から使う別の方法：altAbilities で処理）と、裁きの紋章呪文を唱えた後にシールドの上へ置く処理（使う手順で処理）は、効果の手順に入れない
   if (/^サバキZ$/.test(s) || /^この呪文を自分の手札から唱えた後、.*シールド(?:いずれか)?1つの上に/.test(s)) return [];
   let m;
   if ((m = s.match(/^カードを(\d+)枚(まで)?引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], may: !!m[2] || /てもよい/.test(s), upTo: !!m[2] }];
+  // シールドゾーンの表向きのカードを墓地に置く／裏向きにする（堕天ノ黒帝・ギラメシアなど。束の下は数えず、一番上のカードだけ）
+  if ((m = s.match(/^(?:すべての|自分の)?シールドゾーンにある表向きのカードを(?:合計)?(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置く。?$/)))
+    return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: false, to: "grave", f: {}, upOnly: true, cond: "表向きのシールド" }];
+  if (/^この呪文をコストを支払わずに唱える。?$/.test(s)) return [{ k: "self", to: "cast" }];
+  if ((m = s.match(/^自分のシールドゾーンにある表向きのカードを(\d+)枚(?:、)?裏向きにしてもよい。?$/)))
+    return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: true, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }];
+  // 「自分のシールドゾーンにある表向きのカード1枚につき」「自分の表向きのシールド1つにつき」カードを引く
+  if ((m = s.match(/^自分の(?:シールドゾーンにある表向きのカード|表向きのシールド)(?:1枚|1つ)につき、カードを(\d+)枚引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], per: "shieldup", may: /てもよい/.test(s) }];
+  // 「山札の上から1枚目を〜そのシールドの上に裏向きで置く」（シールド化したカードの上に重ねる）
+  if ((m = s.match(/^自分の山札の上から1枚目を(裏向きで|裏向きのまま|表向きで|表向きのまま)、?そのシールドの(上|下)に置く。?$/)))
+    return [{ k: "shieldstack", what: "deck", n: 1, up: !/^裏向き/.test(m[1]), pos: m[2] === "上" ? "top" : "under", target: "moved", must: true }];
   if ((m = s.match(/^カードを(\d+)枚引き、自分の手札を(\d+)枚捨てる。?$/))) return [{ k: "draw", n: +m[1] }, { k: "pick", from: "hand", n: +m[2], to: "grave", f: {}, cond: "" }];
   // マナドライブ：「自分のマナゾーンのカードが5枚以上で火文明があれば、〜」（満たさなければ、この能力の残りは飛ばす）
   if ((m = s.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)があれば、(.*)$/))) {
@@ -429,8 +441,8 @@ function parseSentence(s0, ctx) {
   }
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
   if ((m = s.match(/^自分の手札を(\d+)枚(まで)?捨て(?:る|てもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: !!m[2], may: mayOf(s), to: "grave", f: {}, cond: "" }];
-  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:(タップして))?(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を()(シールド)化(?:する|してもよい)。?$/)))
-    return [{ k: "top", n: +m[1], tap: !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:(タップして))?(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(表向きで|表向きにして)?(シールド)化(?:する|してもよい)。?$/)))
+    return [{ k: "top", n: +m[1], up: m[3] === "シールド" && !!m[2], tap: !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚を(?:見る|表向きにする|見てもよい|表向きにしてもよい)。?$/))) {
     ctx.src = "look";
     return [{ k: "look", n: +m[1], may: mayOf(s) }];
@@ -458,7 +470,7 @@ function parseSentence(s0, ctx) {
     const d = parseDistribute(s.replace(/。$/, ""), ctx.src);
     if (d) return d;
   }
-  if ((m = s.match(/^自分のシールドを(\d+)つ(まで)?(手札に加え|墓地に置|マナゾーンに置)(?:る|く|てもよい|いてもよい)。?$/))) return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: mayOf(s), to: destOf(m[3]), f: {}, cond: "" }];
+  if ((m = s.match(/^自分のシールドを(\d+)(?:つ|枚)(まで)?(手札に加え|墓地に置|マナゾーンに置)(?:る|く|てもよい|いてもよい)。?$/))) return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: mayOf(s), to: destOf(m[3]), f: {}, cond: "" }];
   if ((m = s.match(/^自分の手札(?:から)?(.*?)を(\d+)枚(まで)?、?(マナゾーンに(?:タップして)?置|墓地に置|山札の(?:一番)?下に置|山札の上に置|シールド(?:ゾーンに|化)|(?:バトルゾーンに)?出)(.*)。?$/))) {
     const to = destOf(m[4]);
     return [{ k: "pick", from: "hand", n: +m[2], upTo: !!m[3], may: mayOf(m[5]) || !!m[3], to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(m[4]), f: parseFilter(m[1]), cond: m[1] || "" }];
@@ -498,6 +510,20 @@ function parseSentence(s0, ctx) {
   // ---- シールドの束：「山札の上から1枚目を表向きにして、自分のシールド1つの上に置く」「裏向きのまま、自分のシールドいずれかの下に置いてもよい」（シールド・プラスなど） ----
   if ((m = s.match(/^自分の山札の上から1枚目を(裏向きのまま|表向きにして|表向きのまま)、?自分のシールド(?:の?いずれか)?(?:1つ)?の(上|下)に(?:、)?置(?:く|いてもよい)。?$/)))
     return [{ k: "shieldstack", what: "deck", up: m[1] !== "裏向きのまま", pos: m[2] === "上" ? "top" : "under", may: mayOf(s) }];
+  // シールド・プラスの変形：「1枚を裏向きで…シールド1つの下に」「上から5枚まで…シールドいずれかひとつの下に」「各シールドの下に」「シールド1つにつき…そのシールドの上に」
+  {
+    const FU = "(裏向きのまま|裏向きで|表向きで|表向きにして|表向きのまま)";
+    const upOf = (w) => !/^裏向き/.test(w);
+    let q;
+    if ((q = s.match(new RegExp(`^自分の山札の上から(\\d+)枚(まで)?(?:を)?、?${FU}、?自分のシールド(?:の?いずれか(?:ひとつ|1つ|1枚)?|1つ|1枚)の(上|下)に(?:、)?(?:加え|置)(?:く|いてもよい|てもよい)。?$`))))
+      return [{ k: "shieldstack", what: "deck", n: +q[1], upTo: !!q[2], up: upOf(q[3]), pos: q[4] === "上" ? "top" : "under", may: mayOf(s) }];
+    if ((q = s.match(new RegExp(`^自分の山札(?:を|の)上から(\\d+)枚(まで)?、?${FU}、?自分のシールド(?:の?いずれか(?:ひとつ|1つ|1枚)?|1つ|1枚)の(上|下)に(?:、)?(?:加え|置)(?:く|いてもよい|てもよい)。?$`))))
+      return [{ k: "shieldstack", what: "deck", n: +q[1], upTo: !!q[2], up: upOf(q[3]), pos: q[4] === "上" ? "top" : "under", may: mayOf(s) }];
+    if ((q = s.match(new RegExp(`^自分の山札(?:の上から1枚目を|を上から1枚ずつ)${FU}、?自分の(?:各|すべての)シールドの(上|下)に(?:、)?置(?:く|いてもよい|てもよい)。?$`))))
+      return [{ k: "shieldstack", what: "deck", n: 1, each: true, up: upOf(q[1]), pos: q[2] === "上" ? "top" : "under", may: mayOf(s) }];
+    if ((q = s.match(new RegExp(`^自分のシールド1つにつき、自分の山札の上から1枚を(?:そのシールドの(上|下)に)?${FU}?(?:で)?(?:そのシールドの(上|下)に)?置(?:く|いてもよい|てもよい)。?$`))))
+      return [{ k: "shieldstack", what: "deck", n: 1, each: true, up: !q[3] || upOf(q[3]), pos: (q[1] || q[2]) === "下" ? "under" : "top", may: mayOf(s) }];
+  }
   // 「そのうちの1枚を裏向きのまま、新しいシールドとして自分のシールドゾーンに置き、もう1枚を表向きにしてその上に置く」（サッヴァーク 〜正義ノ裁キ〜）
   if (ctx.src === "look" && /^そのうちの1枚を(?:裏向きのまま、?)?(?:新しいシールドとして)?(?:自分の)?シールドゾーンに置き、もう1枚を表向きにしてその上に置く。?$/.test(s))
     return [{ k: "pick", from: "look", n: 1, to: "shield", f: {}, cond: "" }, { k: "shieldstack", what: "look", up: true, pos: "top", target: "moved" }];
@@ -600,6 +626,8 @@ const TRIG = {
   gplace: /^このG城が表向きで自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
+  // 相手のクリーチャーが攻撃する時（手札の呪文・クリーチャーが使う「龍断ノ裁キ」「煌世主 サッヴァーク」など）
+  oppatk: /^相手のクリーチャーが攻撃する時、/,
   attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
   block: /このクリーチャーが(?:攻撃または)?ブロックした時、/,
   // このクリーチャーがバトルゾーンを離れた時／破壊された時（自分自身）
@@ -708,7 +736,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
@@ -779,7 +807,7 @@ export function stepLabel(x) {
     case "all":
       return `${x.both ? "" : "自分の"}${ZJ[x.from]}${x.cond ? `の「${x.cond}」` : "のカード"}をすべて${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${x.both ? "（自分のぶん）" : ""}${opt}`;
     case "draw":
-      return `カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
+      return x.per === "shieldup" ? `自分の表向きのシールド1つにつき、カードを${x.n}枚引く${opt}` : `カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
     case "top":
       return `山札の上から${x.n}枚を${x.tap ? "タップして" : ""}${ZJ[x.to]}へ${opt}`;
     case "look":
@@ -793,10 +821,11 @@ export function stepLabel(x) {
     case "mugetsu":
       return `無月の門：${x.info ? x.info.fCond : "魔導具"}を${x.info ? x.info.n : ""}つ選び、その上に《${x.name || "このクリーチャー"}》を召喚する（任意）`;
     case "shieldstack":
-      return `${x.what === "deck" ? "山札の上から1枚目" : x.what === "look" ? "見ているカード" : "この呪文"}を${x.up ? "表向き" : "裏向き"}のまま、自分のシールド1つの${x.pos === "top" ? "上" : "下"}に置く（束は1つと数える）${x.may ? "（任意）" : ""}`;
+      return `${x.what === "deck" ? (x.each ? "山札の上から各シールドに1枚ずつ" : x.n > 1 ? `山札の上から${x.n}枚${x.upTo ? "まで" : ""}` : "山札の上から1枚目") : x.what === "look" ? "見ているカード" : "この呪文"}を${x.up ? "表向き" : "裏向き"}のまま、自分のシールド1つの${x.pos === "top" ? "上" : "下"}に置く（束は1つと数える）${x.may ? "（任意）" : ""}`;
     case "tuck":
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
+      if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;
     case "rest":
@@ -816,7 +845,7 @@ export function stepLabel(x) {
     case "finish":
       return "唱えた呪文を墓地へ";
     case "self":
-      return `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
+      return x.to === "cast" ? `この呪文をコストを支払わずに唱える${opt}` : `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
     case "modes":
       return `選ぶ：${x.text}`;
     case "altuse":
@@ -943,9 +972,9 @@ export function altAbilities(card) {
     if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
     else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
-    else if ((m = l.match(/^シンパシー\s*[:−]\s*([^(]*)(?:\((.*)\))?/))) {
+    else if ((m = l.match(/^(?:W・)?シンパシー\s*[:−：]\s*([^(（]*)(?:[(（](.*)[)）])?/))) {
       const d = m[2] || "";
-      const pm = d.match(/(\d+)体につき(\d+)少なく/);
+      const pm = d.match(/(\d+)(?:体|枚)につき(\d+)少なく/);
       const mm = d.match(/コストは(\d+)(以下に|より少なく)/);
       add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
     } else if ((m = l.match(/^J(チェンジ|クライム)\s*(\d+)/))) {
@@ -1135,6 +1164,7 @@ export function trigZone(card, kind) {
   const r = card && card.e ? parseFace(card.e, kind) : null;
   if (!r || !r.steps.length) return null;
   if (card && /G城/.test(card.t || "")) return "shield"; // G城は表向きのシールドで「ターンのはじめ」「ターンの終わり」などに働く
+  if (kind === "oppatk" && (/呪文/.test((card && card.t) || "") || /自分の手札から出す/.test(card.e || ""))) return "hand"; // 手札から使うもの
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
 }
