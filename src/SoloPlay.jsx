@@ -1460,7 +1460,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[id] = { ...s.cards[id], tap: true };
       if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id };
     });
-    if (vs && st.oppAtk && st.oppAtk.vs) vsSend({ t: "atkres", blocked: st.cards[id].n });
+    if (vs && st.oppAtk && st.oppAtk.vs) {
+      const a = st.oppAtk;
+      // ブロックしたクリーチャーとのバトルも自動で決める
+      const r = a.ap != null ? vsBattle(id, { ...a, blocked: id }) : null;
+      vsSend({ t: "atkres", blocked: st.cards[id].n, ...(r ? { battle: true, ...r } : {}) });
+    }
     if (opt.auto) startFx(id, "block");
   };
   // ---------- 対戦 ----------
@@ -1559,17 +1564,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct, ap: m.ap, ak: m.ak }));
       oppAtkTrig();
     } else if (m.t === "atkcancel") {
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
+      const wid0 = vsWaitRef.current ? vsWaitRef.current.id : null;
       vsWaitRef.current = null;
       setVsWait(null);
       if (m.lose) {
         change("とどめの攻撃が通った", (s) => (s.win = s.win || s.turn || 1));
         vsFinish(true, "direct");
+      } else if (m.battle && m.myDies != null) {
+        // 相手の画面で決まったバトルの結果を反映する
+        const wid = wid0;
+        if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}）`, (s) => place(s, wid, "grave"));
+        flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
     } else if (m.t === "end") {
       // 相手が負けた（投了・山札切れ）
@@ -1637,10 +1648,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = null;
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
-    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0 });
+    const bsA = boardStats(s0)[s0.atk.id];
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws] : [] });
     setVsWait({ by: c.n, id: s0.atk.id });
     vsWaitRef.current = { by: c.n, id: s0.atk.id };
   };
+  // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
+  const vsBattle = (myId, a) => {
+    const s0 = live.current;
+    if (!a || a.ap == null || !s0.cards[myId] || !s0.z.battle.includes(myId)) return null;
+    const bs = boardStats(s0)[myId];
+    const myP = bs ? bs.power : 0;
+    const mine = new Set(bs ? [...bs.kws] : []);
+    const theirs = new Set(a.ak || []);
+    const myDies = a.ap >= myP || theirs.has("スレイヤー");
+    const atkDies = myP >= a.ap || mine.has("スレイヤー");
+    const txt = `バトル：相手の《${a.by}》（${a.ap}）と《${s0.cards[myId].n}》（${myP}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
+    change(txt, (s) => {
+      if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave");
+      s.oppAtk = false;
+    });
+    return { myDies, atkDies, mine: s0.cards[myId].n, mp: myP };
+  };
+  const vsTakeRef = useRef(null);
   // 相手の攻撃を受ける：ブレイカーの数だけ左からシールドを手札へ（S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
@@ -1667,6 +1697,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       vsSend({ t: "atkres", broke: ids.length });
     } else {
+      const myId = (st.z.battle[a.target] && (!a.tname || st.cards[st.z.battle[a.target]].n === a.tname) ? st.z.battle[a.target] : st.z.battle.find((id) => st.cards[id].n === a.tname)) || null;
+      const r = myId ? vsBattle(myId, a) : null;
+      if (r) return vsSend({ t: "atkres", battle: true, ...r });
       change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => (s.oppAtk = false));
       vsSend({ t: "atkres", battle: true });
     }
@@ -2234,6 +2267,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
   fxDoRef.current = fxDo;
+  // 相手の攻撃に宣言できること（ブロック・ニンジャ・ストライク・効果の処理）が何もなければ、自動で攻撃を受ける（バトルも自動）
+  vsTakeRef.current = vsTake;
+  const takeKey = vs && st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !fx ? 1 : 0;
+  useEffect(() => {
+    if (!takeKey) return;
+    const a = live.current.oppAtk;
+    const t = setTimeout(() => {
+      const s0 = live.current;
+      if (s0.oppAtk !== a || !a || a.blocked || fxRef.current || pendRef.current.length) return;
+      const canBlk = s0.z.battle.some((id) => s0.cards[id].up && !s0.cards[id].tap && isCreature(s0.cards[id].c) && kwsOf(id, s0).has("ブロッカー"));
+      const canNinja = s0.z.hand.some((h) => attackAbilities(s0.cards[h].c).some((x) => x.k === "ninja" && s0.z.mana.length >= x.n));
+      if (canBlk || canNinja) return;
+      flash("宣言できるものがないので、自動で攻撃を受けました", 3000);
+      if (vsTakeRef.current) vsTakeRef.current();
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [takeKey, st.oppAtk]);
   // 効果で相手の手札を見るとき：相手に手札の一覧を送ってもらう
   const peekKey = fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oact" && fx.steps[fx.i].look && vs ? `${fx.key || fx.name}:${fx.i}` : "";
   useEffect(() => {
