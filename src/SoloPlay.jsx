@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -3560,6 +3560,39 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
               ランダムに1枚
             </button>
           </div>
+          {pile === "under" && pileIds.length > 0 && selCard && (
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 4 }}>
+                《{selCard.n}》の下のカード（上から順。1番が直接下の進化元）。画像をタップで拡大
+              </div>
+              {pileIds.map((id, i) => {
+                const c = st.cards[id];
+                const cc = c.c || {};
+                const sx = soulX(cc);
+                const txt = cleanText(cc.e || "").split("\n").map((l) => l.trim()).filter(Boolean);
+                return (
+                  <div key={id} style={{ display: "flex", gap: 8, padding: "7px 0", borderTop: i ? `1px solid ${P.line}` : "none" }}>
+                    <div style={{ position: "relative", flexShrink: 0 }}>
+                      <CardImage card={cc} name={c.n} width={64} onClick={() => onZoom({ c: cc, n: c.n })} />
+                      <span style={{ position: "absolute", left: 2, top: 2, minWidth: 16, height: 16, borderRadius: 8, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 800, lineHeight: "16px", textAlign: "center" }}>{i + 1}</span>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{c.n}</div>
+                      <div style={{ color: P.sub, fontSize: 11, marginTop: 1 }}>
+                        {[cc.t, (cc.c || []).join("/"), cc.k != null ? `コスト${cc.k}` : "", cc.p ? `パワー${cc.p}` : "", (cc.r || []).join("・")].filter(Boolean).join("　")}
+                      </div>
+                      {sx.length > 0 && (
+                        <div style={{ marginTop: 3, padding: "2px 6px", borderRadius: 6, background: "rgba(42,157,143,.14)", color: SH_ADD, fontSize: 11, fontWeight: 700 }}>
+                          超魂X：{selCard.n}に与える → {sx.map((b) => [...b.kws, b.power ? `パワー+${b.power}` : ""].filter(Boolean).join("・")).filter(Boolean).join("／")}
+                        </div>
+                      )}
+                      {txt.length > 0 && <div style={{ marginTop: 3, color: P.text, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{txt.join("\n")}</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
             {pileIds.map((id, i) => {
               const on = picked.includes(id);
@@ -3647,6 +3680,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
               <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>
                 いまの場所：{selFrom === "under" ? "ほかのカードの下" : ZN[selFrom]}
                 {selCard.tap ? "（タップ中）" : ""}
+                {(selCard.under || []).length > 0 && (
+                  <div style={{ marginTop: 2 }}>下：{selCard.under.map((u) => `《${st.cards[u].n}》`).join("")}</div>
+                )}
                 {!selHidden && costOf(selCard.c) != null ? `　コスト${costOf(selCard.c)}` : ""}
               </div>
               {selFrom === "battle" && bstats[sel] && (() => {
