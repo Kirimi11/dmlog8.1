@@ -371,6 +371,14 @@ function parseSentence(s0, ctx) {
     .trim();
   s = s.replace(/^(?:メテオバーン\s*)?(?:KM[−―-])?(?:スーパー・|W・|ウルトラ)?シールド・プラス\s*[−―:：-]\s*/, "");
   if (!s) return [];
+  // 邪眼左神エンドレス：各プレイヤーが自分のクリーチャー2体を選び、1体をもう1体の下に置く
+  if (/^各プレイヤー1人につき、そのプレイヤーのクリーチャーを2体選び、そのうち1体をもう1体の下に置いてもよい/.test(s))
+    return [{ k: "stack2", may: true }, { k: "opp", text: "相手も、自身のクリーチャーを2体選び、そのうち1体をもう1体の下に置いてもよい（相手が自分で処理）" }];
+  // ダークマテリアルコンプレックス：山札の上から1枚を表向きにして、このクリーチャーの下に置く
+  {
+    const dm = s.match(/^自分の山札の上から(\d+)枚を表向きにして、このクリーチャーの下に置いてもよい/);
+    if (dm) return [{ k: "deckunder", n: +dm[1], may: true }];
+  }
   // サバキZ（手札から使う別の方法：altAbilities で処理）と、裁きの紋章呪文を唱えた後にシールドの上へ置く処理（使う手順で処理）は、効果の手順に入れない
   let m;
   // ハイパーモードを解放する（次の自分のターンのはじめまで）：このクリーチャー／そのクリーチャー／自分の超化獣1体を選ぶ／すべて
@@ -618,6 +626,23 @@ function parseSentence2(s, ctx) {
 }
 
 function parseBody(text) {
+  return fixDeclare(parseBody0(text));
+}
+// 「数字を1つ選ぶ。…その数字と同じコストの〜」：数字を宣言する手順にして、そのあとの制限は宣言した数字で記録する（奇天烈シャッフ・オーパーツ銃など）
+function fixDeclare(steps) {
+  const i = steps.findIndex((x) => x.k === "manual" && /^数字を1つ選ぶ/.test(x.text || ""));
+  if (i < 0) return steps;
+  const out = steps.slice();
+  out[i] = { k: "declare", text: "数字を1つ選ぶ" };
+  for (let j = i + 1; j < out.length; j++) {
+    const x = out[j];
+    if (!x.text || !/その数字/.test(x.text) || (x.k !== "opp" && x.k !== "manual")) continue;
+    const hit = UNTIL.find(([re]) => re.test(x.text));
+    if (hit && /できない|唱えられず|実行できない/.test(x.text) && /^(?:[^、]*、)?相手は/.test(x.text)) out[j] = { k: "restrict", who: "opp", until: hit[1], text: x.text.replace(/。$/, "") };
+  }
+  return out;
+}
+function parseBody0(text) {
   const ctx = {};
   const steps = [];
   const sents = text.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
@@ -650,14 +675,14 @@ const TRIG = {
   rev: /^このクリーチャーが「革命チェンジ」によって出た時、/,
   // ファイナル革命：「革命チェンジ」によって出た時（極限は出た時）、他のファイナル革命を使っていなければ
   frev: /ファイナル革命[：:]このクリーチャーが(?:「革命チェンジ」によって)?出た時、(?:(?:そのターン(?:中)?に|このゲーム中に自分(?:が|の))他の「ファイナル革命」を(?:まだ)?使っていなければ、)?/,
-  start: /(?:^|、または)自分のターンのはじめに、/,
+  start: /(?:^|、または|時または)自分のターンのはじめに、/,
   // G城：表向きでシールドゾーンに置かれた時
   gplace: /^このG城が表向きで自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   // 相手のクリーチャーが攻撃する時（手札の呪文・クリーチャーが使う「龍断ノ裁キ」「煌世主 サッヴァーク」など）
   oppatk: /^相手のクリーチャーが攻撃する時、/,
-  attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
+  attack: /このクリーチャーが(?:出た時、?または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
   // このクリーチャーの攻撃の終わりに（轟腕のR ダグラジャパニカンなど）
   atkend: /^このクリーチャーの攻撃の終わりに、/,
   block: /このクリーチャーが(?:攻撃または)?ブロックした時、/,
@@ -850,6 +875,12 @@ export function stepLabel(x) {
       return `山札の上から${x.n}枚を見る`;
     case "gstrike":
       return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
+    case "declare":
+      return "数字を1つ選んで宣言する";
+    case "stack2":
+      return "自分のクリーチャーを2体選び、1体をもう1体の下に置く（任意）";
+    case "deckunder":
+      return `山札の上から${x.n}枚を表向きにして、このクリーチャーの下に置く（任意）`;
     case "restrict":
       return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
     case "grant":
@@ -1324,6 +1355,12 @@ export function leaveWatchers(card) {
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const dm = l.match(/^(?:他のクリーチャーが)離れた時(?:または自分のターンのはじめに)?、(.*)$/);
+    if (dm) {
+      const steps = parseBody(dm[1]);
+      if (steps.length) out.push({ once: false, self: false, other: true, f: {}, what: "クリーチャー", destroy: false, borrow: false, text: dm[1], steps });
+      continue;
+    }
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(各ターンに1度、)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
     const [, once, self, other, what, ev, body] = m;
@@ -1589,4 +1626,14 @@ export function dddReduce(card) {
     if (m) n += +m[1];
   }
   return n;
+}
+
+// 「このクリーチャーの下のカードがN枚以下なら、このクリーチャーは離れず、アンタップしない」「下にM枚目のカードが置かれた時、このクリーチャーをアンタップする」
+export function underLock(card) {
+  if (!card || !card.e) return null;
+  const t = cleanText(card.e).replace(/\s+/g, "");
+  const m = t.match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーは離れず、アンタップしない/);
+  if (!m) return null;
+  const u = t.match(/このクリーチャーの下に(\d+)枚目のカードが置かれた時、このクリーチャーをアンタップする/);
+  return { max: +m[1], untapAt: u ? +u[1] : +m[1] + 1 };
 }

@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -979,6 +979,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は表向きでシールドゾーンを離れるので、かわりに墓地へ`];
       to = "grave";
     }
+    // ダークマテリアルコンプレックスなど：下のカードが少ないうちは、離れない
+    if (from === "battle" && to !== "battle" && !o.force && s.cards[id].c) {
+      const lk = underLock(s.cards[id].c);
+      if (lk && (s.cards[id].under || []).length <= lk.max) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は下のカードが${lk.max}枚以下なので、離れません`];
+        return;
+      }
+    }
     // EXライフ：バトルゾーンを離れる時、かわりにそのクリーチャーの「EXライフ」シールドを1つ墓地に置く（クリーチャーは残る）
     if (from === "battle" && to !== "battle" && !o.noExl) {
       const ex = (s.cards[id].exl || []).filter((x) => s.z.shield.includes(x));
@@ -1236,6 +1244,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = null;
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (s.cards[id].tap && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」
+        const lk = s.cards[id].tap && underLock(s.cards[id].c);
+        if (lk && (s.cards[id].under || []).length <= lk.max) return; // 下のカードが少ないうちは、アンタップしない
         s.cards[id] = { ...s.cards[id], tap: false };
       });
       s.z.battle.forEach((id) => hyperOff(s, id));
@@ -2299,6 +2309,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}に「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
           s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: x.power || 0, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
         });
+        return [];
+      }
+      case "deckunder": {
+        const id = x.src;
+        if (!id || !s0.z.battle.includes(id)) return flash("このクリーチャーがバトルゾーンにいないので、何もしません"), [];
+        if (!s0.z.deck.length) return flash("山札がありません"), [];
+        const t = s0.z.deck[0];
+        const lk = underLock(s0.cards[id].c);
+        const will = (s0.cards[id].under || []).length + 1;
+        change(`効果：山札の上の《${s0.cards[t].n}》を表向きにして、《${s0.cards[id].n}》の下に置く（下${will}枚）`, (s) => {
+          s.z.deck = s.z.deck.filter((y) => y !== t);
+          s.cards[t] = { ...s.cards[t], up: true, tap: false, under: [] };
+          const h = s.cards[id];
+          s.cards[id] = { ...h, under: [t, ...(h.under || [])], ...(lk && will === lk.untapAt ? { tap: false } : {}) };
+        });
+        if (lk && will === lk.untapAt) flash(`下に${will}枚目が置かれたので、《${s0.cards[id].n}》をアンタップしました`, 3500);
         return [];
       }
       case "restrict": {
@@ -3894,6 +3920,68 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           条件に合わないカードも選べるようにする
                         </label>
                       )}
+                    </div>
+                  </>
+                );
+              } else if (x.k === "declare") {
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>数字を1つ選んで宣言してください（コスト）</div>
+                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
+                      {Array.from({ length: 16 }, (_, k) => k).map((k) => (
+                        <button
+                          key={k}
+                          onClick={() => {
+                            const cur = fxRef.current;
+                            const steps = cur.steps.map((y, i) => (i > cur.i && y.text ? { ...y, text: y.text.replace(/その数字/g, `宣言した数字（${k}）`) } : y));
+                            change(`宣言：数字「${k}」`, () => {});
+                            setF({ ...cur, steps });
+                            fxNext();
+                          }}
+                          style={sbtn(true, { minWidth: 38, padding: "6px 0" })}
+                        >
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                );
+              } else if (x.k === "stack2") {
+                const mine = st.z.battle.filter((id) => st.cards[id].up);
+                const sel2 = fx.sel.slice(0, 2);
+                const put = (a, b) => {
+                  change(`効果：《${st.cards[a].n}》を《${st.cards[b].n}》の下に置く`, (s) => {
+                    s.z.battle = s.z.battle.filter((y) => y !== a);
+                    s.cards[b] = { ...s.cards[b], under: [a, ...(s.cards[a].under || []), ...(s.cards[b].under || [])] };
+                    s.cards[a] = { ...s.cards[a], under: [], tap: false };
+                  });
+                  fxNext();
+                };
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>自分のクリーチャーを2体選び、そのうち1体をもう1体の下に置きます</div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                      {mine.map((id) => (
+                        <div key={id} onClick={() => setFx({ ...fx, sel: sel2.includes(id) ? sel2.filter((y) => y !== id) : sel2.length >= 2 ? [sel2[1], id] : [...sel2, id] })} style={{ outline: sel2.includes(id) ? `3px solid ${P.accent}` : "none", borderRadius: 6 }}>
+                          <CardImage card={st.cards[id].c} name={st.cards[id].n} width={52} />
+                        </div>
+                      ))}
+                      {!mine.length && <span style={{ fontSize: 12, color: P.sub }}>バトルゾーンにクリーチャーがいません</span>}
+                    </div>
+                    {sel2.length === 2 && (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                        <button onClick={() => put(sel2[0], sel2[1])} style={sbtn(true)}>
+                          《{st.cards[sel2[0]].n}》を《{st.cards[sel2[1]].n}》の下へ
+                        </button>
+                        <button onClick={() => put(sel2[1], sel2[0])} style={sbtn(true)}>
+                          《{st.cards[sel2[1]].n}》を《{st.cards[sel2[0]].n}》の下へ
+                        </button>
+                      </div>
+                    )}
+                    <div style={{ marginTop: 6 }}>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        しない
+                      </button>
                     </div>
                   </>
                 );
