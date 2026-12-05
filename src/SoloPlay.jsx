@@ -367,6 +367,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsBusy, setVsBusy] = useState("");
   const [vsErr, setVsErr] = useState("");
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
+  const oppSnapRef = useRef(null);
+  oppSnapRef.current = oppSnap;
   const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
   const [vsWait, setVsWait] = useState(null); // 自分の攻撃に相手が答えるのを待っている
   if (!vsWait) vsWaitRef.current = null;
@@ -1619,7 +1621,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const card = s0.cards[id];
     const out = [];
-    s0.z.battle.forEach((b) => {
+    // バトルゾーンのほか、表向きのG城（シールドゾーン）も軽減を与える
+    [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test(s0.cards[g].c.t || ""))].forEach((b) => {
       if (b === id) return;
       reducersOf(s0.cards[b].c).forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;
@@ -1948,6 +1951,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果の文の頭にある条件（「自分のシールドが1つもなければ、」「バトルゾーンに自分のジョーカーズが5体以上あれば、」など）を
   // いまの盤面で確かめる。満たす true・満たさない false・読めない null
   const ifOk = (c, s0 = live.current) => {
+    if (c.cmp) {
+      const os = oppSnapRef.current;
+      if (!vs || !os) return true; // 一人回しでは相手の盤面がないので、満たすものとして扱う（暫定）
+      const mine = s0.z.battle.filter((id) => isCreature(s0.cards[id].c)).length;
+      const theirs = os.battle.length;
+      return c.cmp === "more" ? mine > theirs : mine < theirs;
+    }
     const f = c.w ? parseFilter(c.w.replace(/^他の/, "")) : null;
     const n = c.up && c.zone === "shield" ? shieldUpCount(s0) : s0.z[c.zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
     const r = c.op === "以下" ? n <= c.n : n >= c.n;

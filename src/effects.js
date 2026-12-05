@@ -376,6 +376,12 @@ function parseSentence(s0, ctx) {
     const r = parseSentence2("自分の" + m[1].replace(/自身の/g, "自分の"), { ...ctx });
     if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, { k: "opp", text: `相手も同じく：${s0}` }];
   }
+  // 「自分のクリーチャーの数が相手より多ければ、〜」（G城など）：対戦では相手の盤面と比べる。一人回しでは相手の盤面がないので満たすものとして扱う
+  if ((m = s.match(/^自分のクリーチャーの数が相手より(多|少な)ければ、(.+)$/))) {
+    const g = ++gid;
+    const rest = parseSentence2(m[2], ctx);
+    return [{ k: "if", c: { cmp: m[1] === "多" ? "more" : "less" }, text: `自分のクリーチャーの数が相手より${m[1]}ければ`, g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
+  }
   // 「〈自分の盤面の条件〉があれば、〜」：処理するときに盤面で確かめ、満たさなければこの文の残りを飛ばす
   if ((m = s.match(/^(.{2,40}?)(であれば|あれば|なければ|なら)、(.+)$/))) {
     const c = parseIf(m[1]);
@@ -1128,7 +1134,7 @@ export function kzOf(card) {
 export function trigZone(card, kind) {
   const r = card && card.e ? parseFace(card.e, kind) : null;
   if (!r || !r.steps.length) return null;
-  if (card && /G城/.test(card.t || "") && kind === "start") return "shield"; // G城は表向きのシールドで「ターンのはじめ」に働く
+  if (card && /G城/.test(card.t || "")) return "shield"; // G城は表向きのシールドで「ターンのはじめ」「ターンの終わり」などに働く
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
 }
