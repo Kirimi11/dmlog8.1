@@ -1324,6 +1324,20 @@ export function enterWatchers(card) {
   return out;
 }
 
+// 「カードが自分のシールドゾーンに置かれた時、〜」（世界のY チャクラ・デル・フィン）→ [{ text, steps }]
+export function shieldWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれた時、(.*)$/);
+    if (!m) continue;
+    const steps = parseBody(m[1]);
+    if (steps.length) out.push({ text: m[1], steps });
+  }
+  return out;
+}
+
 // EXライフ：出す時に山札の上から1枚（エクストラEXライフは2枚）をシールド化し、離れる時はかわりにそのシールドを墓地に置く。持っていなければ 0
 export function exLife(card) {
   if (!card) return 0;
