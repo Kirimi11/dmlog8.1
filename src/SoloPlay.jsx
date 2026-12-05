@@ -1565,7 +1565,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.atk = { ...s.atk, id: h };
       });
     }
-    if (opt.auto) startFx(h, "creature");
+    if (opt.auto) {
+      startFx(h, "creature");
+      if (kind === "change") {
+        const fr = frSteps(h, true);
+        if (fr.length) queue([mkEff(h, s0.cards[h].n, fr, "frev")]);
+      }
+    }
   };
   // 相手の攻撃（ニンジャ・ストライクを使う場面）
   // 手札の同じ名前のカードは1つにまとめる
@@ -2153,15 +2159,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
     const evolved = !!(c && (c.under || []).length);
     return r && r.steps.length ? r.steps.filter((x) => !x.evoOnly || evolved).map((x) => ({ ...x, src: id })) : [];
   };
+  // ファイナル革命：同じターン（極限はゲーム中）に他のファイナル革命を使っていなければ、効果の手順を返す
+  const frRef = useRef({ turn: -1, game: null });
+  const frSteps = (id, via) => {
+    const s0 = live.current;
+    const c = s0.cards[id];
+    const r = c && effectsOf(c.c, "frev");
+    if (!r || !r.steps.length) return [];
+    if (via ? r.ext : !r.ext) return [];
+    const used = r.ext ? frRef.current.game === hist.entries[0] : frRef.current.turn === s0.turn && frRef.current.game === hist.entries[0];
+    const gameAny = frRef.current.game === hist.entries[0];
+    if (r.ext ? gameAny : used) return flash(`《${c.n}》：他のファイナル革命を使っているので、ファイナル革命は使えません`, 3500), [];
+    frRef.current = { turn: s0.turn, game: hist.entries[0] };
+    return r.steps.map((x) => ({ ...x, src: id }));
+  };
   const effFor = (id, mode) => {
     const steps = stepsFor(id, mode);
+    if (mode === "creature") steps.push(...frSteps(id, false));
     return steps.length ? mkEff(id, live.current.cards[id].n, steps, mode) : null;
   };
   const waitOnly = (wait) => ({ name: null, src: null, steps: [], i: 0, sel: [], all: false, wait });

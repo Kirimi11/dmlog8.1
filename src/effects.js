@@ -646,6 +646,8 @@ const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|ク
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
   creature: CIP,
+  // ファイナル革命：「革命チェンジ」によって出た時（極限は出た時）、他のファイナル革命を使っていなければ
+  frev: /ファイナル革命[：:]このクリーチャーが(?:「革命チェンジ」によって)?出た時、(?:(?:そのターン(?:中)?に|このゲーム中に自分(?:が|の))他の「ファイナル革命」を(?:まだ)?使っていなければ、)?/,
   start: /(?:^|、または)自分のターンのはじめに、/,
   // G城：表向きでシールドゾーンに置かれた時
   gplace: /^このG城が表向きで自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
@@ -787,12 +789,15 @@ export function parseFace(e, kind) {
         { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
       ]);
     if (kind === "attack" && kw("キズナコンプ")) kzAdd("キズナコンプ：好きな数の自分のクリーチャーのKZ能力を使う", [{ k: "kz", pick: 99 }]);
+    if (kind === "frev") res.ext = lines.some(({ l }) => /^極限ファイナル革命/.test(l));
     lines.forEach(({ l, opts }) => {
+      if (kind !== "frev" && /ファイナル革命[：:]/.test(l)) return;
       const m = l.match(TRIG[kind] || CIP);
       if (!m) return;
       const body = l.slice(m.index + m[0].length);
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
       let steps = withDia(withModes(body, opts));
+      if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       res.text += (res.text ? "\n" : "") + text;
       res.steps.push(...steps);
