@@ -188,7 +188,10 @@ function parseDistribute(s, from) {
     const to = destOf(m[4]);
     if (!to) return null;
     const n = m[2] === "好きな数" || m[2] === "すべて" ? 99 : +m[2];
-    out.push({ k: "pick", from, n, upTo: !!m[3] || m[2] === "好きな数", may: mayOf(part), to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(part), f: parseFilter(m[1]), cond: m[1] || "" });
+    // 「手札に加えるかマナゾーンに置き」：どちらかを選ぶ
+    const orM = m[4].match(/^(.*?)か(?:、)?(.*)$/);
+    const alt = orM && destOf(orM[1]) && destOf(orM[2]) && destOf(orM[1]) !== destOf(orM[2]) ? destOf(orM[2]) : null;
+    out.push({ k: "pick", from, n, ...(alt ? { alt } : {}), upTo: !!m[3] || m[2] === "好きな数", may: mayOf(part), to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(part), f: parseFilter(m[1]), cond: m[1] || "" });
   }
   return out.length ? out : null;
 }

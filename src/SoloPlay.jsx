@@ -2159,7 +2159,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
   const fxDo = (ids, cnt, f0) => {
     const fx = f0 || fxRef.current;
-    const x = fx.steps[fx.i];
+    let x = fx.steps[fx.i];
     if (x.k === "pick" && x.forOpp) {
       applyAct(ids, x.from, x, `相手の《${fx.name || "カード"}》`);
       return fxNext();
@@ -2190,6 +2190,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick") {
+      if (x.alt && fx.dest && fx.dest !== x.to) x = { ...x, to: fx.dest, tap: fx.dest === "mana" ? x.tap : false };
       if (x.to === "battle" && ids.length === 1 && !fx.evoDone && evoAsk({ id: ids[0], kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
@@ -2988,6 +2989,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : `${toLabel(x)}へ`}
                       {x.may ? "（任意）" : ""}
                     </div>
+                    {x.alt && (
+                      <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center", fontSize: 12 }}>
+                        行き先：
+                        {[x.to, x.alt].map((d) => (
+                          <button key={d} onClick={() => setFx({ ...fx, dest: d })} style={sbtn((fx.dest || x.to) === d, { padding: "5px 10px" })}>
+                            {ZN[d]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {x.either &&
                       (vs && oppSnap ? (
                         <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
