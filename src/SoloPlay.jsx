@@ -397,6 +397,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsPass, setVsPass] = useState("");
   const [vsBusy, setVsBusy] = useState("");
   const [vsErr, setVsErr] = useState("");
+  const [snapRetry, setSnapRetry] = useState(0);
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const oppSnapRef = useRef(null);
   oppSnapRef.current = oppSnap;
@@ -550,12 +551,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (fails > 2) setVsErr(VS_ERR[e.message] || "つながりにくくなっています（再接続中）");
         }
       }
-      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 1200);
+      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 900);
     };
     tick();
+    // 画面に戻ってきたら、待たずにすぐ最新を取りにいく
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        clearTimeout(t);
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       stop = true;
       clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [vs && vs.room, vs && vs.seat]);
   useEffect(() => {
@@ -573,10 +583,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
-      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => (r.last = ""));
-    }, 500);
+      r.bad = false;
+      vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => {
+        r.last = "";
+        r.bad = true;
+        setSnapRetry((n) => n + 1); // 送れなかったら、少し待ってもう一度送る
+      });
+    }, 300 + (r.bad ? 1500 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length]);
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry]);
   // 無操作の見張り：お互いに IDLE_MS 操作がなければ警告を出し、IDLE_WARN 秒たっても応答がなければルームを解散する
   const IDLE_MS = (typeof window !== "undefined" && window.__idleMs) || 10 * 60 * 1000;
   const IDLE_WARN = (typeof window !== "undefined" && window.__idleWarn) || 60;
@@ -2137,7 +2152,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
-    return r && r.steps.length ? r.steps.map((x) => ({ ...x, src: id })) : [];
+    const evolved = !!(c && (c.under || []).length);
+    return r && r.steps.length ? r.steps.filter((x) => !x.evoOnly || evolved).map((x) => ({ ...x, src: id })) : [];
   };
   const effFor = (id, mode) => {
     const steps = stepsFor(id, mode);

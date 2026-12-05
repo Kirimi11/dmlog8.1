@@ -642,7 +642,7 @@ function parseBody(text) {
 }
 
 const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$/;
-const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、/;
+const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、|このクリーチャーが、進化して出た時(?:、または進化元になる時)?、/;
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
   creature: CIP,
@@ -792,7 +792,8 @@ export function parseFace(e, kind) {
       if (!m) return;
       const body = l.slice(m.index + m[0].length);
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
-      const steps = withDia(withModes(body, opts));
+      let steps = withDia(withModes(body, opts));
+      if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       res.text += (res.text ? "\n" : "") + text;
       res.steps.push(...steps);
       res.abil.push({ text, steps });
@@ -1218,7 +1219,7 @@ export function evoPowers(card) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f.e) continue;
     for (const l of cleanText(f.e).split("\n")) {
-      const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる)?する時、(.*)$/);
+      const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる)?する時、(.*)$/) || l.trim().match(/^このクリーチャーが、(?:進化して出た時、または)?進化元になる時、(.*)$/);
       if (!m) continue;
       const text = m[1].replace(/この進化したクリーチャー/g, "このクリーチャー").replace(/進化した後、/g, "").replace(/進化の後、/g, "");
       out.push({ text, steps: parseBody(text) });
