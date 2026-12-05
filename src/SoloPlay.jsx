@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -658,6 +658,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`Zラッシュ：相手のシールドが離れたので、${hit.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => hit.forEach((id) => hyperOn(s, id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
+  // 相手のクリーチャーがバトルゾーンを離れたとき：「他のクリーチャーが離れた時」（ダークマテリアルコンプレックスなど）
+  const oppBattleRef = useRef(null);
+  const oppBKey = oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.map((b) => (b && b.n) || "").join("\u0001") : null;
+  useEffect(() => {
+    if (!vs || oppBKey == null || vsPhase !== "game") {
+      oppBattleRef.current = null;
+      return;
+    }
+    const now = oppBKey ? oppBKey.split("\u0001").filter(Boolean) : [];
+    const was = oppBattleRef.current;
+    oppBattleRef.current = now;
+    if (!was || !opt.auto) return;
+    const rest = now.slice();
+    const left = was.filter((n) => {
+      const i = rest.indexOf(n);
+      if (i >= 0) return rest.splice(i, 1), false;
+      return true;
+    });
+    if (!left.length) return;
+    const s0 = live.current;
+    const effs = [];
+    s0.z.battle.forEach((w) => {
+      const wc = s0.cards[w];
+      if (!wc.up || !wc.c) return;
+      leaveWatchers(wc.c).forEach((d) => {
+        if (!d.any || d.borrow) return;
+        left.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "leaveo")));
+      });
+    });
+    if (effs.length && queueRef.current) queueRef.current(effs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oppBKey, vsPhase]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -1535,9 +1567,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return !k.has("スピードアタッカー");
   };
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
+  // 自分にかかっている行動の制限（相手のカードのものを含む）。読み取れる「できない」を、実際の行動で止める
+  const myRules = () => groupRestrictions(restrictionsOf(live.current), vs && oppSnapRef.current ? oppSnapRef.current.rs : []).filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
+  const blockedBy = (card, kind) => {
+    const hit = myRules().find((r) => restrictHits(r, card, kind));
+    return hit ? hit.text : null;
+  };
+  // 呪文側（ツインパクト）は下面のコスト・文明で調べる
+  const faceOf = (c, mode) => (mode === "spell" && !isSpell(c) && spellFaceOf(c) ? { ...c, k: spellFaceOf(c).k, c: spellFaceOf(c).c } : c);
   const canAttack = (id) => {
     const c = st.cards[id];
-    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && isCreature(c.c) && !sickOf(id) && !/^このクリーチャーは(?:相手プレイヤーを)?攻撃できない/m.test(String(c.c.e || "").normalize("NFKC"));
+    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && isCreature(c.c) && !sickOf(id) && !blockedBy(c.c, "attack") && !/^このクリーチャーは(?:相手プレイヤーを)?攻撃できない/m.test(String(c.c.e || "").normalize("NFKC"));
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
@@ -1675,7 +1715,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ブロックできる：相手の攻撃中で、まだブロックしていないとき、アンタップしているブロッカー
   const canBlock = (id) => {
     const c = st.cards[id];
-    return !!st.oppAtk && !(st.oppAtk && st.oppAtk.blocked) && !multi && !fx && c.up && !c.tap && isCreature(c.c) && kwsOf(id).has("ブロッカー");
+    return !!st.oppAtk && !(st.oppAtk && st.oppAtk.blocked) && !multi && !fx && c.up && !c.tap && isCreature(c.c) && kwsOf(id).has("ブロッカー") && !blockedBy(c.c, "block");
   };
   const block = (id) => {
     change(`《${st.cards[id].n}》でブロック`, (s) => {
@@ -2113,6 +2153,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
     if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
+    {
+      const bl = blockedBy(faceOf(live.current.cards[id].c, mode), mode === "spell" ? "spell" : "creature");
+      if (bl && zoneOf(live.current, id) === "hand") return flash(`行動の制限：${bl.replace(/^(?:次の[^、]*まで|このターン)、/, "")}。《${live.current.cards[id].n}》は${mode === "spell" ? "唱え" : "出せ"}ません`, 4500);
+    }
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
@@ -3924,25 +3968,39 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "declare") {
+                const val = fx.num == null ? "" : String(fx.num);
+                const go = () => {
+                  const k = parseInt(val, 10);
+                  if (isNaN(k) || k < 0) return flash("0以上の数字を入力してください");
+                  const cur = fxRef.current;
+                  const steps = cur.steps.map((y, i) => {
+                    if (i <= cur.i || !y.text) return y;
+                    const text = y.text.replace(/その数字/g, `宣言した数字（${k}）`);
+                    // 「その数字と同じコストの相手のエレメントをすべて破壊する」は、コストが合うものを自動で破壊する
+                    if (y.k === "opp" && /^宣言した数字（\d+）と同じコストの相手の(?:エレメント|クリーチャー)をすべて破壊する/.test(text)) return { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { min: k, max: k }, cond: `コスト${k}`, tapf: null, text: `コスト${k}の相手のエレメントをすべて破壊する` };
+                    return { ...y, text };
+                  });
+                  change(`宣言：数字「${k}」`, () => {});
+                  setF({ ...cur, steps, num: null });
+                  fxNext();
+                };
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>数字を1つ選んで宣言してください（コスト）</div>
-                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
-                      {Array.from({ length: 16 }, (_, k) => k).map((k) => (
-                        <button
-                          key={k}
-                          onClick={() => {
-                            const cur = fxRef.current;
-                            const steps = cur.steps.map((y, i) => (i > cur.i && y.text ? { ...y, text: y.text.replace(/その数字/g, `宣言した数字（${k}）`) } : y));
-                            change(`宣言：数字「${k}」`, () => {});
-                            setF({ ...cur, steps });
-                            fxNext();
-                          }}
-                          style={sbtn(true, { minWidth: 38, padding: "6px 0" })}
-                        >
-                          {k}
-                        </button>
-                      ))}
+                    <div style={{ fontSize: 13 }}>数字を1つ選んで宣言してください（コストの数字）</div>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        value={val}
+                        placeholder="数字"
+                        onChange={(e) => setFx({ ...fx, num: e.target.value })}
+                        onKeyDown={(e) => e.key === "Enter" && go()}
+                        style={{ width: 90, padding: "8px 10px", fontSize: 16, borderRadius: 8, border: `1.5px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit" }}
+                      />
+                      <button onClick={go} disabled={val === ""} style={sbtn(true, { opacity: val === "" ? 0.4 : 1 })}>
+                        宣言する
+                      </button>
                     </div>
                   </>
                 );

@@ -1358,7 +1358,7 @@ export function leaveWatchers(card) {
     const dm = l.match(/^(?:他のクリーチャーが)離れた時(?:または自分のターンのはじめに)?、(.*)$/);
     if (dm) {
       const steps = parseBody(dm[1]);
-      if (steps.length) out.push({ once: false, self: false, other: true, f: {}, what: "クリーチャー", destroy: false, borrow: false, text: dm[1], steps });
+      if (steps.length) out.push({ once: false, self: false, other: true, any: true, f: {}, what: "クリーチャー", destroy: false, borrow: false, text: dm[1], steps });
       continue;
     }
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(各ターンに1度、)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
@@ -1636,4 +1636,49 @@ export function underLock(card) {
   if (!m) return null;
   const u = t.match(/このクリーチャーの下に(\d+)枚目のカードが置かれた時、このクリーチャーをアンタップする/);
   return { max: +m[1], untapAt: u ? +u[1] : +m[1] + 1 };
+}
+
+// 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
+// 読めない条件（種族など）がついているものは含めない（手で確かめる）
+export function restrictRules(text) {
+  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/^(?:次の(?:自分|相手)のターンの(?:はじめ|終わり)まで|このターン|そのターン)、/, "");
+  const out = [];
+  let lastEq = null;
+  t.split(/(?<=ず|ない)、/).forEach((c0) => {
+    const c = c0.replace(/^(?:相手|自分|各プレイヤー|プレイヤー)は、?/, "");
+    let act = null;
+    if (/攻撃もブロックもできない/.test(c)) act = ["attack", "block"];
+    else if (/攻撃できない/.test(c)) act = ["attack"];
+    else if (/ブロックできない/.test(c)) act = ["block"];
+    else if (/唱えられ|唱えることはでき/.test(c)) act = ["spell"];
+    else if (/召喚でき|召喚することはでき|出せ|出すことはでき/.test(c)) act = ["creature"];
+    else if (/使え|使うことはでき|実行でき/.test(c)) act = /呪文/.test(c) ? ["spell"] : /クリーチャー/.test(c) ? ["creature"] : ["any"];
+    if (!act) return;
+    const r = {};
+    let m;
+    if ((m = c.match(/(?:宣言した数字|選んだ数字)[（(](\d+)[）)]と同じコスト/))) (r.eq = +m[1]), (lastEq = r.eq);
+    else if (/同じコスト/.test(c) && lastEq != null) r.eq = lastEq;
+    else if ((m = c.match(/コスト(\d+)以下/))) r.max = +m[1];
+    else if ((m = c.match(/コスト(\d+)以上/))) r.min = +m[1];
+    else if ((m = c.match(/コスト(\d+)の/))) r.eq = +m[1];
+    if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:を持つ)?(?:の)?(?:カード|呪文|クリーチャー)/))) r.civ = m[1];
+    // 読めない条件（種族・パワー・各ターンなど）があるものは自動で止めない
+    const rest = c.replace(/(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|の/g, "");
+    if (rest) return;
+    act.forEach((a) => out.push({ act: a, ...r }));
+  });
+  return out;
+}
+export function restrictHits(rule, card, kind) {
+  // kind: "spell" | "creature"（呪文を唱える／クリーチャーを出す）| "attack" | "block"
+  if (!rule || !card) return false;
+  if (rule.act === "any") {
+    if (kind !== "spell" && kind !== "creature") return false;
+  } else if (rule.act !== kind) return false;
+  const k = parseInt(card.k, 10) || 0;
+  if (rule.eq != null && k !== rule.eq) return false;
+  if (rule.max != null && k > rule.max) return false;
+  if (rule.min != null && k < rule.min) return false;
+  if (rule.civ && !(card.c || []).includes(rule.civ)) return false;
+  return true;
 }
