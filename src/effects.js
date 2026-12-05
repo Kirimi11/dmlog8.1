@@ -1285,7 +1285,9 @@ function evoAlts(cond) {
 }
 export function evoMatch(info, c) {
   if (!info || !info.alts.length) return true;
-  return info.alts.some((f) => f.loose || matchFilter(f, c));
+  // シンカライズのタマシードは、クリーチャーとして扱う
+  const cc = c && !/クリーチャー/.test(c.t || "") && [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || "")) ? { ...c, t: "クリーチャー" } : c;
+  return info.alts.some((f) => f.loose || matchFilter(f, cc));
 }
 
 // 「自分の他のジョーカーズが離れた時、それの出た時にトリガーする能力を1つ使ってもよい」（富士山ッピング）

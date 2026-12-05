@@ -391,6 +391,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
   const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
   const [dockMin, setDockMin] = useState(false); // 処理パネルをたたむ
+  // 新しい効果や待機が増えたら、たたんでいても開いて見えるようにする
+  const fxSig = fx ? `${fx.key || ""}:${fx.i}:${fx.wait.length}` : "";
+  useEffect(() => {
+    if (fxSig) setDockMin(false);
+  }, [fxSig]);
   // ---- 対戦（同じ合言葉の2人をつなぐ） ----
   const [vs, setVs] = useState(null); // { room, seat, first } 部屋に入っている
   const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
