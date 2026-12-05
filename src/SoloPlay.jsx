@@ -340,11 +340,13 @@ export default function SoloPlay({ rows, onZoom }) {
         if (!hits.length) return;
         const kind = d.destroy ? "destroyo" : "leaveo";
         if (d.borrow) {
-          const key = `${w}:${n.turn}`;
-          if (d.once && onceRef.current.has(key)) return;
-          const ids = hits.filter((x) => cipAbilities(n.cards[x].c).length);
+          // 「各ターンに1度」：このターンにもう使った、または同じ能力がもう待機に入っているなら誘発しない
+          const key = `${w}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}`;
+          if (d.once && (onceRef.current.has(key) || onceWaiting(key))) return;
+          // 離れたカードに、いま使える「出た時」の能力（マナドライブなどの条件を満たすもの）があるときだけ
+          const ids = hits.filter((x) => usableCip(n.cards[x].c).length);
           if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
-        } else hits.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind)));
+        } else if (condOk(d.text) !== false) hits.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind)));
       });
     });
     const list = effs.filter(Boolean);
@@ -443,7 +445,7 @@ export default function SoloPlay({ rows, onZoom }) {
       .map((b) => {
         const d = discardBorrow(s0.cards[b].c);
         if (!d) return null;
-        const hit = ids.filter((id) => matchFilter(d.f, s0.cards[id].c) && cipAbilities(s0.cards[id].c).length);
+        const hit = ids.filter((id) => matchFilter(d.f, s0.cards[id].c) && usableCip(s0.cards[id].c).length);
         return hit.length ? mkEff(b, s0.cards[b].n, [{ k: "borrow", ref: "list", ids: hit, may: true, f: {}, cond: d.cond, src: b }], "discard") : null;
       })
       .filter(Boolean);
@@ -1216,6 +1218,39 @@ export default function SoloPlay({ rows, onZoom }) {
       default:
         return [];
     }
+  };
+  // いま使える「出た時」の能力（マナドライブの条件を満たさないものは除く）
+  const usableCip = (c) => cipAbilities(c).filter((ab) => ab.steps.every((y) => y.k !== "md" || mdOk(y)) && condOk(ab.text) !== false);
+  // 効果の文の頭にある条件（「自分のシールドが1つもなければ、」「バトルゾーンに自分のジョーカーズが5体以上あれば、」など）を
+  // いまの盤面で確かめる。満たす true・満たさない false・読めない null
+  const condOk = (text, s0 = live.current) => {
+    const t = String(text || "").normalize("NFKC");
+    const m = t.match(/^(.{2,40}?)(?:であれば|あれば|なければ|なら)、/);
+    if (!m) return null;
+    const c = m[1];
+    const neg = /なければ、/.test(m[0]);
+    const cnt = (zone, w) => {
+      const f = w ? parseFilter(w.replace(/^他の/, "")) : null;
+      return s0.z[zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
+    };
+    const cmp = (n, k, op) => (op === "以下" ? n <= k : n >= k);
+    let r = null;
+    let x;
+    if ((x = c.match(/^自分のシールドが1つも$/))) r = s0.z.shield.length > 0;
+    else if ((x = c.match(/^自分のシールドが(\d+)つ(以上|以下)$/))) r = cmp(s0.z.shield.length, +x[1], x[2]);
+    else if ((x = c.match(/^自分の手札が(\d+)枚(以上|以下)$/))) r = cmp(s0.z.hand.length, +x[1], x[2]);
+    else if ((x = c.match(/^自分のマナゾーン(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) r = cmp(s0.z.mana.length, +x[1], x[2]);
+    else if ((x = c.match(/^自分の墓地(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) r = cmp(s0.z.grave.length, +x[1], x[2]);
+    else if ((x = c.match(/^自分の(マナゾーン|墓地)に(.+?)が(\d+)枚(以上|以下)$/))) r = cmp(cnt(x[1] === "墓地" ? "grave" : "mana", x[2]), +x[3], x[4]);
+    else if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が(\d+)体(以上|以下)$/))) r = cmp(cnt("battle", x[1]), +x[2], x[3]);
+    else if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が$/)) && !/シールド|手札|山札/.test(x[1])) r = cnt("battle", x[1]) > 0;
+    if (r === null) return null;
+    return neg ? !r : r;
+  };
+  const onceWaiting = (key) => {
+    const has = (e) => e && e.steps && e.steps.some((y) => y.once === key && !y.skipped);
+    const cur = fxRef.current;
+    return pendRef.current.some(has) || (cur && (has(cur) || cur.wait.some(has)));
   };
   const mdOk = (x) => {
     const s0 = live.current;
@@ -2047,7 +2082,7 @@ export default function SoloPlay({ rows, onZoom }) {
                 // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
                 const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
                 const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
-                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && cipAbilities(st.cards[id].c).length);
+                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && usableCip(st.cards[id].c).length);
                 const miss = prev && !cands.length;
                 body = (
                   <>
@@ -2055,7 +2090,7 @@ export default function SoloPlay({ rows, onZoom }) {
                       {prev ? `${prev.map((id) => `《${st.cards[id].n}》`).join("")}の` : x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う{x.may ? "（任意）" : ""}
                     </div>
                     {!prev && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どのカードか分からないので、{x.ref === "battle" ? "バトルゾーン" : "手札・墓地・バトル・マナ"}の「出た時」の能力を持つカードから選んでください。</div>}
-                    {miss && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{x.cond ? `「${x.cond}」ではないので` : "「出た時」の能力がないので"}使えません。</div>}
+                    {miss && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>{x.cond && !prev.some((id) => matchFilter(x.f, st.cards[id].c)) ? `「${x.cond}」ではないので` : "いま使える「出た時」の能力がないので"}使えません。</div>}
                     <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
                       {cands.map((id) => (
                         <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
@@ -2064,7 +2099,7 @@ export default function SoloPlay({ rows, onZoom }) {
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
-                            {cipAbilities(st.cards[id].c).map((ab, k) => (
+                            {usableCip(st.cards[id].c).map((ab, k) => (
                               <button
                                 key={k}
                                 onClick={() => {
