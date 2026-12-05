@@ -74,7 +74,7 @@ def main():
     print("更新されたページ", len(stale), flush=True)
     urls = os.path.join(work, "cards.txt")
     open(urls, "w", encoding="utf-8").write("\n".join(sorted(pages)) + "\n")
-    run([os.path.join(TOOLS, "crawl.py"), urls, wiki, "100000", "2"], timeout=max(60, BUDGET - (time.time() - t0)))
+    run([os.path.join(TOOLS, "crawl.py"), urls, wiki, "100000", os.environ.get("CRAWL_WORKERS", "2")], timeout=max(60, BUDGET - (time.time() - t0)))
     n = gzip_back(wiki, "wiki.jsonl.gz", "url")
     done = {json.loads(l)["url"] for l in gzip.open(os.path.join(RAW, "wiki.jsonl.gz"), "rt", encoding="utf-8")}
     json.dump({u: pages.get(u, known.get(u, "")) for u in done}, open(lmpath, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
