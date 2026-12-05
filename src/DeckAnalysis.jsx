@@ -245,7 +245,7 @@ function Analysis({ main, P }) {
   );
 }
 
-export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析" }) {
+export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "" }) {
   const P = palette();
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
@@ -274,7 +274,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         </Tab>
       </div>
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} />}
+        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}

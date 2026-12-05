@@ -6,7 +6,7 @@ import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows } from "./deckrules.js";
 const DeckAnalysis = React.lazy(() => import("./DeckAnalysis.jsx"));
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -1561,7 +1561,9 @@ export function KeyCardStatsSection({ styles, matches }) {
 }
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
-export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches }) {
+// mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "" }) {
+  const pickMode = mode === "solo" || mode === "vs";
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
@@ -1641,11 +1643,19 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
               onSave(lists.map((l) => (l.id === soloList.id ? { ...l, starters: next } : l)));
             }}
             initialTab="solo"
+            vsPass={mode === "vs" ? vsPass : ""}
             title={soloList.name || "デッキ"}
             onClose={() => setSoloFor(null)}
           />
         </React.Suspense>
       )}
+      {pickMode && (
+        <div style={{ ...styles.deckDbHeader, display: "block" }}>
+          <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
+          {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
+        </div>
+      )}
+      {!pickMode && (<>
       <div style={styles.deckDbHeader}>
         <span style={styles.deckDbTitle}>デッキリスト作成</span>
         <button
@@ -1663,6 +1673,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         <ImagePlus size={15} />
         スクショ・写真から作る
       </button>
+      </>)}
       {msg && <div style={{ fontSize: 12, color: T("#3a7a3a"), marginBottom: 6 }}>{msg}</div>}
       {lists.length > 0 && (
         <div style={{ marginBottom: 10 }}>
@@ -1688,7 +1699,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       {lists.length > 0 && shown.length === 0 && <div style={styles.empty}>条件に合うデッキがありません</div>}
       {lists.length === 0 ? (
         <div style={styles.empty}>
-          まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。
+          {pickMode ? "まだデッキリストがありません。「デッキ作成」から作ってください。" : <>まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。</>}
         </div>
       ) : (
         shown.map(({ l, hitCards }) => {
@@ -1715,7 +1726,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     </span>
                   )}
                 </span>
-                <div style={styles.profileCardActions}>
+                {!pickMode && <div style={styles.profileCardActions}>
                   <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="編集">
                     <Pencil size={13} strokeWidth={2} />
                   </button>
@@ -1728,7 +1739,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   >
                     <Trash2 size={14} strokeWidth={2} />
                   </button>
-                </div>
+                </div>}
               </div>
               {preview.length > 0 && (
                 <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
@@ -1738,6 +1749,15 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 </div>
               )}
               <div style={{ display: "flex", gap: 6, marginBottom: 2 }}>
+                {pickMode ? (
+                <button
+                  onClick={() => setSoloFor(l.id)}
+                  style={{ flex: 1, padding: "11px 0", borderRadius: 8, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                >
+                  {mode === "vs" ? <Swords size={15} /> : <BarChart3 size={15} />}
+                  {mode === "vs" ? "このデッキで対戦する" : "このデッキで一人回し"}
+                </button>
+                ) : (<>
                 <button
                   onClick={() => setSoloFor(l.id)}
                   style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
@@ -1748,7 +1768,9 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 <div style={{ flex: 1 }}>
                   <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
                 </div>
+                </>)}
               </div>
+              {!pickMode && <>
               <DeckListView list={l.cards} title={l.name} />
               {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
               {used.length > 0 && (
@@ -1801,6 +1823,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   相手デッキ図鑑に追加
                 </button>
               )}
+              </>}
             </div>
           );
         })

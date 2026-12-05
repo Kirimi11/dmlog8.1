@@ -153,7 +153,7 @@ function vsSnapOf(st, hist) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom }) {
+export default function SoloPlay({ rows, onZoom, vsAuto = "" }) {
   const P = palette();
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
@@ -922,8 +922,8 @@ export default function SoloPlay({ rows, onZoom }) {
     vsSnapRef.current.last = "";
     flash(`対戦開始！ あなたは${first === seat ? "先攻" : "後攻"}です`, 5000);
   };
-  const vsEnter = async () => {
-    const pass = vsPass.trim();
+  const vsEnter = async (passArg) => {
+    const pass = (typeof passArg === "string" ? passArg : vsPass).trim();
     if (pass.length < 4) return setVsErr("合言葉は4文字以上にしてください");
     setVsBusy("部屋に入っています…");
     setVsErr("");
@@ -940,6 +940,16 @@ export default function SoloPlay({ rows, onZoom }) {
     }
     setVsBusy("");
   };
+  // デッキタブの「対戦」から来たときは、入れてもらった合言葉の部屋にすぐ入る
+  const vsAutoDone = useRef(false);
+  useEffect(() => {
+    if (!vsAuto || vsAutoDone.current) return;
+    vsAutoDone.current = true;
+    setVsPass(vsAuto);
+    setVsOpen(true);
+    vsEnter(vsAuto);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vsAuto]);
   const vsLeave = () => {
     setVs(null);
     setOppSnap(null);
