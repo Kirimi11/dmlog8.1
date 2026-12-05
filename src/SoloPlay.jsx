@@ -389,6 +389,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const oppSnapRef = useRef(null);
   oppSnapRef.current = oppSnap;
+  const [vsPeek, setVsPeek] = useState(null); // 効果で見た相手の手札（名前の一覧）。null＝まだ届いていない
+  const vsPeekRef = useRef(null);
   const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
   const [vsWait, setVsWait] = useState(null); // 自分の攻撃に相手が答えるのを待っている
   if (!vsWait) vsWaitRef.current = null;
@@ -1572,6 +1574,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "end") {
       // 相手が負けた（投了・山札切れ）
       vsFinish(true, m.reason === "deckout" ? "oppdeckout" : "oppresign");
+    } else if (m.t === "peek") {
+      // 相手の効果であなたの手札が見られる（見せるのはこの時だけ）
+      const names = live.current.z.hand.map((id) => live.current.cards[id].n);
+      vsSend({ t: "peeka", names });
+      flash(`相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
+    } else if (m.t === "peeka") {
+      vsPeekRef.current = m.names || [];
+      setVsPeek(m.names || []);
     } else if (m.t === "req") {
       setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text }]);
     } else if (m.t === "act") vsApply(m);
@@ -1579,7 +1589,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
   const vsOact = (x, by, idx) => {
     const { k, text, ...a } = x;
-    vsSend({ t: "act", by, text, ...a, idx: idx || null, names: idx && oppSnap ? idx.map((i) => (oppSnap[x.zone] || [])[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null });
+    const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
+    vsSend({ t: "act", by, text, ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null });
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
   const ACT_TO = { grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ" };
@@ -2223,6 +2234,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
   fxDoRef.current = fxDo;
+  // 効果で相手の手札を見るとき：相手に手札の一覧を送ってもらう
+  const peekKey = fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oact" && fx.steps[fx.i].look && vs ? `${fx.key || fx.name}:${fx.i}` : "";
+  useEffect(() => {
+    vsPeekRef.current = null;
+    setVsPeek(null);
+    if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peekKey]);
   // ターンの自動開始：処理中の効果・攻撃・コインなどがなくなったら、次のターンへ進む
   useEffect(() => {
     if (!autoRef.current) return;
@@ -3424,7 +3443,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "oact" && oppSnap) {
-                const list = oppSnap[x.zone] || [];
+                const list = x.look ? vsPeek || [] : oppSnap[x.zone] || [];
                 const ocard = (o) => (o && typeof o === "object" ? (o.n ? oppCard(o.n) : null) : o ? oppCard(o) : null);
                 const fits = (o) => {
                   const c = ocard(o);
@@ -3439,8 +3458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
-                      相手の{x.zone === "shield" ? "シールド" : "バトルゾーン"}から{x.n >= 99 ? "好きな数" : `${x.n}つ`}
-                      {x.upTo ? "まで" : ""}選んでください。選んだカードは相手の画面で動きます。
+                      {x.look ? (vsPeek ? (x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で捨てられます）。`) : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。選んだカードは相手の画面で動きます。`}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {list.map((o, i) => {
@@ -3461,13 +3479,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       {!list.length && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.zone === "shield" ? "シールド" : "クリーチャー"}がありません</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
-                      <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
-                        決定（{fx.sel.length}）
-                      </button>
-                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                        {cands.length ? "選ばない" : "次へ"}
-                      </button>
-                      {cands.length < list.length && (
+                      {x.view ? (
+                        <button onClick={() => fxNext()} disabled={!vsPeek} style={sbtn(true, { opacity: vsPeek ? 1 : 0.4 })}>
+                          確認した（次へ）
+                        </button>
+                      ) : (
+                        <>
+                          <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
+                            決定（{fx.sel.length}）
+                          </button>
+                          <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                            {cands.length ? "選ばない" : "次へ"}
+                          </button>
+                        </>
+                      )}
+                      {!x.view && cands.length < list.length && (
                         <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
                           <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
                           条件に合わないカードも選べるようにする

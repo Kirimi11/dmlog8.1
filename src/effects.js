@@ -183,7 +183,7 @@ function parseDistribute(s, from) {
       out.push({ k: "rest", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", shuffle, ordered: !!m[1] });
       continue;
     }
-    m = part.match(/^(.*?)(?:を)?(\d+|好きな数|すべて)(?:枚|体|つ)?(まで)?(?:を|、)?(.*)$/);
+    m = part.match(/^(.*?)(?:を)?(\d+(?=枚|体|つ)|好きな数|すべて)(?:枚|体|つ)?(まで)?(?:を|、)?(.*)$/);
     if (!m) return null;
     const to = destOf(m[4]);
     if (!to) return null;
@@ -262,6 +262,10 @@ function parseOppAct(s) {
     const d = oDest(m[5]);
     if (d) return { k: "oact", who: "opp", zone: OZ[m[2]], n: +m[3], upTo: !!m[4], may, ...d, ...oFilter(m[1], m[2]) };
   }
+  // 「相手の手札を見て、その中から呪文を1枚選び、捨てさせる」：対戦では相手の手札を見て自分で選ぶ
+  if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)枚(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
+  // 「相手の手札を見る」
+  if (/^相手の手札を見る。?$/.test(s)) return { k: "oact", who: "me", zone: "hand", look: true, view: true, n: 0, to: "grave", f: {}, cond: "", text: "相手の手札を見る" };
   // 「相手の手札を見ないで1枚選び、捨てさせる」
   if ((m = s.match(/^相手の手札を(?:見ないで)?(\d+)枚(?:見ないで)?選び、捨てさせる。?$/))) return { k: "oact", who: "rand", zone: "hand", n: +m[1], to: "grave", f: {}, cond: "" };
   return null;
