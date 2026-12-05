@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -999,6 +999,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
     const from = zoneOf(s, id);
+    // 2番ウッドのタイガーくん：手札以外からマナゾーンに置かれる時、かわりにバトルゾーンに出す
+    if (to === "mana" && from !== "hand" && from !== "mana" && s.cards[id].c && manaToBattle(s.cards[id].c)) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は手札以外からマナゾーンに置かれる時、かわりにバトルゾーンに出る`];
+      to = "battle";
+    }
+    // 「クリーチャーが出る時、かわりにマナゾーン・墓地に置く」メタ能力（自分・相手のバトルゾーンのカード）
+    if (to === "battle" && from !== "battle" && s.cards[id].c && isCreature(s.cards[id].c) && !o.noMeta) {
+      const myTurn = !vs || vsTurn !== "opp";
+      const casters = [
+        ...s.z.battle.filter((b) => b !== id && s.cards[b].up && s.cards[b].c).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c, mine: true })),
+        ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.map((b) => (b && b.n ? { n: b.n, c: oppCard(b.n), mine: false } : null)).filter((x) => x && x.c) : []),
+      ];
+      const cip = effectsOf(s.cards[id].c, "creature");
+      for (const w of casters) {
+        const hit = entryMetas(w.c).find((m) => {
+          // 出るクリーチャー（自分のもの）の持ち主が、書いた人から見て誰か
+          const owner = w.mine ? "me" : "opp";
+          if (m.owner !== "all" && m.owner !== owner) return false;
+          // ターン：書いた人から見て、相手のターン中・自分のターン中
+          if (m.turn) {
+            const casterTurn = w.mine ? myTurn : !myTurn;
+            if (m.turn === "me" ? !casterTurn : casterTurn) return false;
+          }
+          return entryMetaHit(m, s.cards[id].c, s.z.mana.length, !!(cip && cip.steps.length)) && !m.may;
+        });
+        if (hit) {
+          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : "マナゾーン"}に置かれる`];
+          to = hit.to;
+          break;
+        }
+      }
+    }
     if (to === "battle" && from !== "battle" && dreamBlocked(s, id)) {
       s.exlMsg = [...(s.exlMsg || []), `同じ名前のドリーム・クリーチャーがすでにいるので、《${s.cards[id].n}》は出せません`];
       return;
@@ -3975,7 +4007,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const cur = fxRef.current;
                   const steps = cur.steps.map((y, i) => {
                     if (i <= cur.i || !y.text) return y;
-                    const text = y.text.replace(/その数字/g, `宣言した数字（${k}）`);
+                    const text = y.text.replace(/(?:その|選んだ)数字/g, `宣言した数字（${k}）`);
                     // 「その数字と同じコストの相手のエレメントをすべて破壊する」は、コストが合うものを自動で破壊する
                     if (y.k === "opp" && /^宣言した数字（\d+）と同じコストの相手の(?:エレメント|クリーチャー)をすべて破壊する/.test(text)) return { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { min: k, max: k }, cond: `コスト${k}`, tapf: null, text: `コスト${k}の相手のエレメントをすべて破壊する` };
                     return { ...y, text };

@@ -636,9 +636,9 @@ function fixDeclare(steps) {
   out[i] = { k: "declare", text: "数字を1つ選ぶ" };
   for (let j = i + 1; j < out.length; j++) {
     const x = out[j];
-    if (!x.text || !/その数字/.test(x.text) || (x.k !== "opp" && x.k !== "manual")) continue;
+    if (!x.text || !/(?:その|選んだ)数字/.test(x.text) || (x.k !== "opp" && x.k !== "manual")) continue;
     const hit = UNTIL.find(([re]) => re.test(x.text));
-    if (hit && /できない|唱えられず|実行できない/.test(x.text) && /^(?:[^、]*、)?相手は/.test(x.text)) out[j] = { k: "restrict", who: "opp", until: hit[1], text: x.text.replace(/。$/, "") };
+    if (hit && /できない|唱えられず|実行できない/.test(x.text) && /^(?:[^、]*、)?相手(?:は|のクリーチャーは)|相手のクリーチャーは/.test(x.text)) out[j] = { k: "restrict", who: "opp", until: hit[1], text: x.text.replace(/。$/, "") };
   }
   return out;
 }
@@ -1663,7 +1663,7 @@ export function restrictRules(text) {
     else if ((m = c.match(/コスト(\d+)の/))) r.eq = +m[1];
     if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:を持つ)?(?:の)?(?:カード|呪文|クリーチャー)/))) r.civ = m[1];
     // 読めない条件（種族・パワー・各ターンなど）があるものは自動で止めない
-    const rest = c.replace(/(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|の/g, "");
+    const rest = c.replace(/(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
     if (rest) return;
     act.forEach((a) => out.push({ act: a, ...r }));
   });
@@ -1680,5 +1680,55 @@ export function restrictHits(rule, card, kind) {
   if (rule.max != null && k > rule.max) return false;
   if (rule.min != null && k < rule.min) return false;
   if (rule.civ && !(card.c || []).includes(rule.civ)) return false;
+  return true;
+}
+
+// 「このクリーチャーが自分の手札以外のどこからでもマナゾーンに置かれる時、かわりにバトルゾーンに出す」（2番ウッドのタイガーくん）
+export function manaToBattle(card) {
+  return !!card && [card, ...(card.b || [])].some((f) => /このクリーチャーが自分の手札以外のどこからでもマナゾーンに置かれる時、かわりにバトルゾーンに出す/.test(cleanText(f.e || "").replace(/\s+/g, "")));
+}
+// クリーチャーが出る時、かわりに別のゾーンに置くメタ能力（PP-「P」・キャディ・ビートル・VAN・ベートーベン・ドラゴ大王など）
+// → [{ owner: "opp"|"me"|"all"（出るクリーチャーの持ち主：書いた人から見て）, turn: "opp"|"me"|null（書いた人から見て誰のターン中か）, costGtMana, hasCip, f, neg, to: "mana"|"grave", may, text }]
+export function entryMetas(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+    const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は)?かわりに(?:それ|そのクリーチャー)?を?(?:持ち主の)?(マナゾーン|墓地)に置(?:く|かせてもよい)。?$/);
+    if (!m) continue;
+    const [, once, turn, cond0, dest] = m;
+    let cond = cond0;
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : "mana", may: /かせてもよい/.test(l), once: !!once, text: l };
+    if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
+      r.costGtMana = true;
+      if (/相手のマナゾーン/.test(cond)) r.owner = "opp";
+      cond = cond.replace(/(?:相手の)?マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/, "");
+    }
+    if (/「このクリーチャーが出た時」で始まる能力を持つ/.test(cond)) {
+      r.hasCip = true;
+      cond = cond.replace(/「このクリーチャーが出た時」で始まる能力を持つ/, "");
+    }
+    if (/^相手の/.test(cond)) (r.owner = "opp"), (cond = cond.replace(/^相手の、?/, ""));
+    else if (/^自分の/.test(cond)) (r.owner = "me"), (cond = cond.replace(/^自分の、?/, ""));
+    if (/ではない$/.test(cond)) (r.neg = true), (cond = cond.replace(/ではない$/, ""));
+    cond = cond.replace(/の$/, "").replace(/、$/, "");
+    if (cond) {
+      const f = parseCond(cond);
+      if (f.loose || !(f.words || []).length) continue;
+      r.f = f;
+    }
+    out.push(r);
+  }
+  return out;
+}
+// 出るクリーチャー c に、メタ能力 m が当てはまるか（manaN：出る側のマナの枚数、hasCip：「出た時」の能力を持つか）
+export function entryMetaHit(m, c, manaN, hasCip) {
+  if (!c) return false;
+  if (m.costGtMana && !((parseInt(c.k, 10) || 0) > manaN)) return false;
+  if (m.hasCip && !hasCip) return false;
+  if (m.f) {
+    const hit = matchCond(m.f, c);
+    if (m.neg ? hit : !hit) return false;
+  } else if (m.neg) return false;
   return true;
 }
