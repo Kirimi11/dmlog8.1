@@ -1001,3 +1001,28 @@ export function exLife(card) {
   if (/(?:^|\n)\s*EXライフ/.test(t)) return 1;
   return 0;
 }
+
+// 「このクリーチャーが破壊される時、墓地に置くかわりに手札に戻す」「エターナル・Ω（離れる時、かわりに手札に戻す）」などの置き場所の置換。
+// to は本来の行き先。置き換えるなら { to, may, text }、なければ null。置換されたので「破壊された時」などは誘発しない
+const REDIR = [
+  [/手札に戻(?:す|して)/, "hand"],
+  [/マナゾーンに置/, "mana"],
+  [/山札の上に置/, "deck"],
+  [/シールドゾーンに(?:新しいシールドとして)?置|シールド化/, "shield"],
+];
+export function leaveRedirect(card, to) {
+  if (!card) return null;
+  const raw = [card, ...(card.b || [])].map((f) => cleanText(f.e || "")).join("\n");
+  const t = raw.replace(/\s+/g, "");
+  const rx = [];
+  if (to !== "hand" && to !== "battle" && /(?:^|\n)\s*エターナル・Ω/.test(raw)) return { to: "hand", may: false, text: "エターナル・Ω" };
+  if (to !== "hand" && to !== "battle") rx.push(/このクリーチャーがバトルゾーンを離れる時、かわりに(手札に戻す)(てもよい)?/);
+  if (to === "grave") rx.push(/このクリーチャーが破壊される時、(?:墓地に置く|墓地の)?かわりに(?:、)?((?:自分の|裏向きにして)*(?:手札に戻|マナゾーンに置|山札の上に置|シールドゾーンに(?:新しいシールドとして)?置)[^。]*?)(てもよい|てよい)?(?:。|$)/);
+  for (const r of rx) {
+    const m = t.match(r);
+    if (!m) continue;
+    const hit = REDIR.find(([x]) => x.test(m[1]));
+    if (hit && hit[1] !== to) return { to: hit[1], may: !!m[2], text: m[0] };
+  }
+  return null;
+}
