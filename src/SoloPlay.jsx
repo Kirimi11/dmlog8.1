@@ -3560,7 +3560,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {x.rep && (
                       <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, fontSize: 11.5, color: P.sub }}>
                         <span style={{ flex: 1 }}>
-                          同じものを何回でも選べます（{fx.sel.length}/{x.n}回）。選んだ順に処理します。
+                          同じものを何回でも選べます（{fx.sel.length}/{x.n}回）。選んだ順ではなく、上の選択肢から順に処理します。
                         </span>
                         {fx.sel.length > 0 && (
                           <button onClick={() => setFx({ ...fx, sel: fx.sel.slice(0, -1) })} style={mini}>
@@ -3570,7 +3570,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     )}
                     {yesNo(
-                      <button onClick={() => fxNext(fx.sel.flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: fx.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
+                      <button onClick={() => fxNext(fx.sel.slice().sort((a, b) => a - b).flatMap((oi) => x.options[oi].steps.map((y) => ({ ...y, src: fx.src }))))} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
                         決定（{fx.sel.length}{x.rep ? "回" : "つ"}）
                       </button>,
                       "選ばない"
