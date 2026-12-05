@@ -4,7 +4,7 @@
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
-import { recordLogVideo, canRecordVideo } from "./logVideo.js";
+import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell } from "./effects.js";
@@ -378,6 +378,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
+  const [vidDone, setVidDone] = useState(null); // 録画できた動画 { blob, ext }（写真に保存するボタン用）
   const [vidProg, setVidProg] = useState(null); // ログ動画の保存中：[何行目, 全部]
   const [coin, setCoin] = useState(null); // 先攻・後攻を決めるコイン { first: 自分が先攻か, key }
   const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
@@ -5216,21 +5217,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   if (!lines.length) return flash("ログがありません");
                   setVidProg([0, lines.length]);
                   try {
-                    const { blob, ext } = await recordLogVideo(lines, { onProgress: (i, n) => setVidProg([i, n]) });
-                    const a = document.createElement("a");
-                    a.href = URL.createObjectURL(blob);
-                    a.download = `dmlog-${new Date().toISOString().slice(0, 10)}.${ext}`;
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-                    flash("動画を保存しました");
+                    const r = await recordLogVideo(lines, { onProgress: (i, n) => setVidProg([i, n]) });
+                    setVidDone(r);
+                    flash("録画できました。「写真に保存」を押してください", 4000);
                   } catch (e) {
-                    flash(`動画を保存できませんでした：${e.message}`, 3500);
+                    flash(`動画を作れませんでした：${e.message}`, 3500);
                   }
                   setVidProg(null);
                 }}
                 style={sbtn(false, { padding: "4px 10px" })}
               >
                 {vidProg ? `録画中 ${vidProg[0]}/${vidProg[1]}` : "動画で保存"}
+              </button>
+            )}
+            {vidDone && !vidProg && (
+              <button
+                onClick={async () => {
+                  const r = await saveVideo(vidDone.blob, vidDone.ext);
+                  if (r === "shared") flash("共有シートから「ビデオを保存」（写真）を選んでください", 4000);
+                  else if (r === "download") flash("ダウンロードしました（写真アプリに入らない場合はファイルから）", 4000);
+                }}
+                style={sbtn(true, { padding: "4px 10px" })}
+              >
+                写真に保存
               </button>
             )}
             <button onClick={() => setShowHist(false)} style={sbtn(false)}>

@@ -4,7 +4,8 @@ const W = 720;
 const H = 1280;
 
 function pickMime() {
-  const list = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+  // 写真・ギャラリーに入れやすい MP4 を優先し、使えなければ WebM
+  const list = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
   return list.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
 }
 
@@ -102,4 +103,25 @@ export async function recordLogVideo(lines, { title = "DmLog 対戦ログ", secP
   await done;
   const type = rec.mimeType || mime || "video/webm";
   return { blob: new Blob(chunks, { type }), ext: /mp4/.test(type) ? "mp4" : "webm" };
+}
+
+// スマホの写真・ギャラリーに保存する：共有シート（「ビデオを保存」「ギャラリー」など）を開く。使えなければ通常のダウンロード。
+// 共有はボタンを押した直後でないと開けないので、録画が終わってから別のボタンで呼ぶ
+export async function saveVideo(blob, ext) {
+  const name = `dmlog-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  const file = new File([blob], name, { type: blob.type || (ext === "mp4" ? "video/mp4" : "video/webm") });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "DmLog 対戦ログ" });
+      return "shared";
+    } catch (e) {
+      if (e && e.name === "AbortError") return "cancel";
+    }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return "download";
 }
