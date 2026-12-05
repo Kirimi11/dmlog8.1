@@ -135,6 +135,63 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh" }) {
   );
 }
 
+// プレイマット：一人回し・対戦の画面だけの背景。自分の画像は端末の中（IndexedDB）にだけ保存する
+const MATS = [
+  { id: "none", label: "なし" },
+  { id: "felt", label: "緑のフェルト", bg: "radial-gradient(ellipse at 50% 40%, #2f6b4a 0%, #1d4532 70%, #14301f 100%)" },
+  { id: "navy", label: "紺", bg: "radial-gradient(ellipse at 50% 30%, #2b3f6b 0%, #18233f 75%, #0f1629 100%)" },
+  { id: "wine", label: "ワイン", bg: "radial-gradient(ellipse at 50% 35%, #6b2b36 0%, #431820 75%, #2a0f14 100%)" },
+  { id: "grid", label: "方眼", bg: "repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(255,255,255,.06) 0 1px, transparent 1px 28px), linear-gradient(160deg, #3a3f47, #1f2328)" },
+  { id: "sand", label: "砂色", bg: "radial-gradient(ellipse at 50% 30%, #e9dcc0 0%, #cdb990 80%, #b9a477 100%)" },
+  { id: "img", label: "自分の画像" },
+];
+const matDb = () =>
+  new Promise((ok, ng) => {
+    const r = indexedDB.open("dmlog_playmat", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("img");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => ng(r.error);
+  });
+async function matLoad() {
+  const db = await matDb();
+  return new Promise((ok) => {
+    const q = db.transaction("img").objectStore("img").get("mat");
+    q.onsuccess = () => ok(q.result || null);
+    q.onerror = () => ok(null);
+  });
+}
+async function matSave(data) {
+  const db = await matDb();
+  return new Promise((ok, ng) => {
+    const t = db.transaction("img", "readwrite");
+    if (data) t.objectStore("img").put(data, "mat");
+    else t.objectStore("img").delete("mat");
+    t.oncomplete = () => ok();
+    t.onerror = () => ng(t.error);
+  });
+}
+// 選んだ画像を長い辺 1600px までに縮めて JPEG にする
+function matShrink(file) {
+  return new Promise((ok, ng) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(im.width * k);
+      cv.height = Math.round(im.height * k);
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      ok(cv.toDataURL("image/jpeg", 0.85));
+    };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      ng(new Error("画像を読めませんでした"));
+    };
+    im.src = url;
+  });
+}
+
 // 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
@@ -173,7 +230,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [showSet, setShowSet] = useState(false);
   const [opt, setOpt] = useState(() => {
     try {
-      return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
+      return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true, mat: "none", matVeil: 45, ...JSON.parse(localStorage.getItem("dmlog_solo_opt") || "{}") };
     } catch {
       return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true };
     }
@@ -237,6 +294,17 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [splash, setSplash] = useState(null); // 勝ち負けを大きく出す { win, text, key }
   const [deckPick, setDeckPick] = useState(false); // 待合画面でデッキを選び直している
   const [copied, setCopied] = useState(false);
+  const [matImg, setMatImg] = useState(null); // 自分のプレイマット画像（data URL）
+  const [matErr, setMatErr] = useState("");
+  useEffect(() => {
+    let alive = true;
+    matLoad()
+      .then((d) => alive && setMatImg(d))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const oppDeckRef = useRef("");
   const showMyTurn = () => {
     setTurnBanner({ text: "あなたのターン", sub: `「${(live.current.turn || 0) + 1}ターン目へ」で始めましょう`, key: Date.now() });
@@ -1839,8 +1907,13 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   };
   const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) : null);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
+  // プレイマット：上に白い（暗い画面では黒い）幕をかけて、カードや文字を読みやすくする
+  const matDef = MATS.find((m) => m.id === opt.mat);
+  const matBg = matDef && matDef.id !== "none" ? (matDef.id === "img" ? (matImg ? `url("${matImg}") center / cover no-repeat` : null) : matDef.bg) : null;
+  const veil = Math.max(0, Math.min(90, opt.matVeil ?? 45)) / 100;
+  const veilC = P.bg && /^#[0-3]/.test(P.bg) ? "0,0,0" : "255,255,255";
   return (
-    <div style={{ padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
+    <div style={{ minHeight: "100%", boxSizing: "border-box", ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
@@ -4214,6 +4287,67 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <button onClick={() => setShowSet(false)} style={sbtn(false)}>
               閉じる
             </button>
+          </div>
+          <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 4 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>プレイマット（一人回し・対戦の画面だけ）</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {MATS.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => saveOpt({ ...opt, mat: m.id })}
+                  aria-label={`プレイマット：${m.label}`}
+                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: 3, width: 64, border: `2px solid ${opt.mat === m.id ? P.accent : "transparent"}`, borderRadius: 10, background: "none", color: P.text, fontSize: 10.5, fontFamily: "inherit", cursor: "pointer" }}
+                >
+                  <span style={{ width: 54, height: 36, borderRadius: 6, border: `1px solid ${P.line}`, background: m.id === "img" ? (matImg ? `url("${matImg}") center / cover` : P.card) : m.bg || P.card, display: "flex", alignItems: "center", justifyContent: "center", color: P.sub, fontSize: 16 }}>{m.id === "none" ? "－" : m.id === "img" && !matImg ? "＋" : ""}</span>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {opt.mat === "img" && (
+              <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+                <label style={sbtn(true, { cursor: "pointer" })}>
+                  {matImg ? "画像を変える" : "画像を選ぶ"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: "none" }}
+                    onChange={async (e) => {
+                      const f = e.target.files && e.target.files[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      setMatErr("");
+                      try {
+                        const d = await matShrink(f);
+                        await matSave(d);
+                        setMatImg(d);
+                      } catch (err) {
+                        setMatErr(err.message || "保存できませんでした");
+                      }
+                    }}
+                  />
+                </label>
+                {matImg && (
+                  <button
+                    onClick={() => {
+                      matSave(null).catch(() => {});
+                      setMatImg(null);
+                    }}
+                    style={sbtn(false)}
+                  >
+                    画像を消す
+                  </button>
+                )}
+                <span style={{ fontSize: 11, color: P.sub, flexBasis: "100%" }}>画像はこの端末の中にだけ保存します（相手には送りません）。</span>
+                {matErr && <span style={{ fontSize: 11.5, color: P.accent }}>{matErr}</span>}
+              </div>
+            )}
+            {opt.mat !== "none" && (
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginTop: 8 }}>
+                <span style={{ whiteSpace: "nowrap" }}>マットを薄く</span>
+                <input type="range" min={0} max={90} step={5} value={opt.matVeil ?? 45} onChange={(e) => saveOpt({ ...opt, matVeil: +e.target.value })} style={{ flex: 1 }} />
+                <span style={{ width: 34, textAlign: "right", color: P.sub }}>{opt.matVeil ?? 45}%</span>
+              </label>
+            )}
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.auto} onChange={(e) => saveOpt({ ...opt, auto: e.target.checked })} />
