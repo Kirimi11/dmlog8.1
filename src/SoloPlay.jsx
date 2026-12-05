@@ -1044,12 +1044,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
+  // 対戦：相手にターンを渡す（送れなかったときは何度かやり直す）
+  const passTurn = () => {
+    if (!vs) return;
+    const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
+    send(4);
+    setVsTurn("opp");
+  };
   const endTurn = () => {
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
     if (!opt.auto) {
       // 効果自動処理が切ってあるときは、これまでどおりすぐ処理する
       const extra = [joe.length ? `J・O・E${joe.length}体を山札の下へ・${joe.length}枚ドロー` : "", bad.length ? `B・A・D${bad.length}体を破壊` : ""].filter(Boolean).join("・");
+      passTurn();
       return change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
         s.ended = true;
         s.tmp = expireTmp(s.tmp, "end");
@@ -1069,10 +1077,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = null;
       s.kiri = null;
     });
-    if (vs) {
-      vsSend({ t: "turn" });
-      setVsTurn("opp");
-    }
+    passTurn();
     const s0 = live.current;
     queue([
       ...trigEffs("end"),
