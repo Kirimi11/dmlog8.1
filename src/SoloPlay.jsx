@@ -533,14 +533,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), dl: (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) });
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
       vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => (r.last = ""));
     }, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows]);
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -4827,9 +4827,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 50 }}>
                       <Swords size={30} color={P.sub} />
                     </div>
-                    <b style={{ fontSize: 14, lineHeight: 1.3, color: oppSnap.dn ? P.text : P.sub, wordBreak: "break-all" }}>{oppSnap.dn || "入室しています"}</b>
-                    <span style={{ fontSize: 11, color: P.sub }}>{Array.isArray(oppSnap.dl) ? `${oppSnap.dl.filter((x) => x[2]).reduce((n, x) => n + x[1], 0)}枚` : "\u00a0"}</span>
-                    {Array.isArray(oppSnap.dl) && <button onClick={() => setListView(true)} style={sbtn(false, { padding: "6px 9px" })}>リストを見る</button>}
+                    <b style={{ fontSize: 14, lineHeight: 1.3, color: P.sub }}>入室しています</b>
+                    <span style={{ fontSize: 11, color: P.sub }}>&nbsp;</span>
                     {badge(oppReady, oppReady ? "準備OK" : "準備中")}
                   </>
                 ) : (
@@ -4903,6 +4902,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     );
                   })}
+                  <button onClick={() => setListView(true)} style={sbtn(false, { marginTop: 4 })}>
+                    お互いのデッキリストを見る
+                  </button>
                 </>
               )}
             </div>
@@ -5015,15 +5017,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     投了する
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    setVsOpen(false);
-                    setListView(true);
-                  }}
-                  style={sbtn(false)}
-                >
-                  お互いのデッキリスト
-                </button>
                 <button onClick={vsLeave} style={sbtn(false)}>
                   部屋を出る
                 </button>
