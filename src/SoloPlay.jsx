@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -51,6 +51,41 @@ function setup(rows, first) {
 }
 
 const STAT_CACHE = new WeakMap(); // 盤面（st）ごとの常在効果の計算結果
+// 一時的な効果（このターン・次のターンのはじめまで…）の「いつまで」の表示と、期限の切れ方
+const UNTIL_LABEL = { turn: "このターンの終わりまで", oppstart: "次の相手のターンのはじめまで", mystart: "次の自分のターンのはじめまで", oppend: "次の相手のターンの終わりまで", myend: "次の自分のターンの終わりまで" };
+// 自分のターンを終えたとき（when="end"）／次の自分のターンになったとき（when="start"）に切れる一時効果を取り除く
+const expireTmp = (tmp, when) =>
+  (tmp || []).flatMap((t) => {
+    if (when === "end") return t.until === "turn" || t.until === "oppstart" ? [] : t.until === "myend" ? (t.n > 1 ? [{ ...t, n: t.n - 1 }] : []) : [t];
+    return t.until === "mystart" || t.until === "oppend" ? [] : [t];
+  });
+// いまの盤面から出る、プレイヤーの行動の制限（常在のものと、効果で記録した一時的なもの）。who は持ち主から見て opp／me／both
+const restrictionsOf = (s0) => {
+  const out = [];
+  s0.z.battle.forEach((id) => {
+    const c = s0.cards[id];
+    if (c.up && c.c) playerRestrictions(c.c).forEach((r) => out.push({ w: r.who, t: r.text, s: c.n, u: null, c: r.cond || "" }));
+  });
+  (s0.tmp || []).filter((t) => t.player).forEach((t) => out.push({ w: t.player, t: t.text.replace(/^[^、]*、/, ""), s: t.srcName, u: t.until, c: "" }));
+  return out;
+};
+// 見えている制限を「だれに・どんな内容か」でまとめる（同じ内容は1行に：数と出どころ付き）。side は自分から見て "me"（自分にかかる）／"opp"（相手にかかる）
+const groupRestrictions = (own, theirs) => {
+  const rows = [];
+  const add = (r, mine) => {
+    const sides = r.w === "both" ? ["me", "opp"] : [(r.w === "me") === mine ? "me" : "opp"];
+    sides.forEach((side) => {
+      const key = `${side}|${r.t.replace(/《[^》]*》/g, "")}|${r.u || ""}`;
+      let g = rows.find((x) => x.key === key);
+      if (!g) rows.push((g = { key, side, text: r.t, until: r.u, cond: r.c, n: 0, srcs: [] }));
+      g.n += 1;
+      if (r.s && !g.srcs.includes(r.s)) g.srcs.push(r.s);
+    });
+  };
+  (own || []).forEach((r) => add(r, true));
+  (theirs || []).forEach((r) => add(r, false));
+  return rows;
+};
 const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
 // EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
 const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
@@ -233,11 +268,12 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const exo = exOwners(st);
   const bs = room.bs || {};
   return {
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
+    rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
     hand: st.z.hand.length,
     deck: st.z.deck.length,
     turn: st.turn,
@@ -279,6 +315,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
+  const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
+  const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
   const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
@@ -684,6 +722,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         if (top.length) s.exlMsg = [...(s.exlMsg || []), `《${c.n}》のEXライフ：山札の上から${top.length}枚をシールド化`];
       }
     }
+    if (from === "battle" && to !== "battle" && s.tmp && s.tmp.length) s.tmp = s.tmp.filter((t) => t.id !== id);
     if (to !== "shield") delete c.sh0;
     if (to !== "battle") {
       delete c.exl;
@@ -822,6 +861,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     })();
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
+      s.tmp = expireTmp(s.tmp, "start");
       s.ended = false;
       s.atk = null;
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
@@ -850,6 +890,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       const extra = [joe.length ? `J・O・E${joe.length}体を山札の下へ・${joe.length}枚ドロー` : "", bad.length ? `B・A・D${bad.length}体を破壊` : ""].filter(Boolean).join("・");
       return change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
         s.ended = true;
+        s.tmp = expireTmp(s.tmp, "end");
         s.atk = null;
         s.kiri = null;
         joe.forEach((id) => {
@@ -862,6 +903,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     }
     change(`${st.turn}ターン目を終了`, (s) => {
       s.ended = true;
+      s.tmp = expireTmp(s.tmp, "end");
       s.atk = null;
       s.kiri = null;
     });
@@ -1059,15 +1101,24 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           const uc = s0.cards[u];
           if (!uc || !uc.c) return;
           soulX(uc.c).forEach((b) => {
-            res[src].fx.push({ src, from: `${uc.n}（超魂X）`, b, on: true, self: true });
+            res[src].fx.push({ src, from: `${uc.n}（超魂X）`, b, on: true, self: false, until: "そのカードが下にある間" });
             res[src].power += b.power;
             b.kws.forEach((k) => res[src].kws.add(k));
           });
         });
     });
+    // 効果で付いた一時的な効果（このターン・次のターンのはじめまで…）
+    (s0.tmp || []).forEach((t) => {
+      const r = res[t.id];
+      if (!r) return;
+      r.fx.push({ src: t.ref, from: t.srcName, b: { label: "", condText: "", neg: false, power: t.power, kws: t.kws, text: t.text }, on: true, self: false, until: UNTIL_LABEL[t.until], tmpText: t.text.replace(/^[^、]*、/, "") });
+      r.power += t.power;
+      t.kws.forEach((k) => r.kws.add(k));
+      r.bplus = (r.bplus || 0) + (t.bplus || 0);
+    });
     Object.values(res).forEach((r) => {
-      r.breaks = breaksFrom(r.kws, r.power);
-      r.bopts = breakOpts(r.kws, r.power);
+      r.breaks = Math.min(99, breaksFrom(r.kws, r.power) + (r.bplus || 0));
+      r.bopts = breakOpts(r.kws, r.power).map((o) => ({ ...o, n: Math.min(99, o.n + (r.bplus || 0)) }));
     });
     STAT_CACHE.set(s0, res);
     return res;
@@ -1564,7 +1615,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
+  const AUTO = { grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -1615,6 +1666,26 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
         return [];
+      case "grant": {
+        let ids;
+        if (x.target === "self") ids = [x.src];
+        else if (x.target === "last") ids = (fxRef.current && fxRef.current.moved) || [];
+        else ids = s0.z.battle.filter((id) => (x.target === "all" || id !== x.src) && s0.cards[id].up && isCreature(s0.cards[id].c) && matchFilter(x.f || {}, s0.cards[id].c));
+        ids = ids.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up && isCreature(s0.cards[id].c));
+        if (!ids.length) return flash(`覚えておく効果：${x.text}`, 4000), [];
+        const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
+        change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}に「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
+          s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: x.power || 0, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
+        });
+        return [];
+      }
+      case "restrict": {
+        const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
+        change(`効果：行動の制限「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
+          s.tmp = [...(s.tmp || []), { player: x.who, text: x.text, until: x.until, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }];
+        });
+        return [];
+      }
       case "altuse":
         return [];
       case "joe": {
@@ -2203,7 +2274,11 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         {small(b.n, 40, "b" + i, b.tap)}
                         {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
-                        {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
+                        {b.u > 0 && (
+                          <span onClick={() => b.un && setOppUnder({ n: b.n, un: b.un })} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
+                            +{b.u}
+                          </span>
+                        )}
                         {typeof b.ex === "number" && <span style={{ position: "absolute", top: -5, left: -4, fontSize: 8.5, fontWeight: 800, color: "#fff", background: EX_COLORS[b.ex % EX_COLORS.length], border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none" }}>EX</span>}
                       </div>
                     );
@@ -2216,6 +2291,57 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         </div>
       )}
       {vsErr && vs && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 4 }}>{vsErr}</div>}
+
+      {/* 行動の制限：プレイヤーにかかっている制限を、同じ内容はまとめて見せる */}
+      {(() => {
+        const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
+        if (!rows.length) return null;
+        const nMe = rows.filter((r) => r.side === "me").length;
+        const nOp = rows.filter((r) => r.side === "opp").length;
+        return (
+          <div onClick={() => setRsOpen(true)} style={{ marginTop: 6, padding: "4px 10px", borderRadius: 8, background: "rgba(176,58,46,.10)", border: `1px solid rgba(176,58,46,.35)`, fontSize: 12, display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
+            <b style={{ color: P.accent }}>⛔ 行動の制限</b>
+            <span>あなた {nMe}</span>
+            <span>相手 {nOp}</span>
+            <span style={{ flex: 1 }} />
+            <span style={{ color: P.sub }}>詳しく ›</span>
+          </div>
+        );
+      })()}
+      {rsOpen && (() => {
+        const rows = groupRestrictions(restrictionsOf(st), vs && oppSnap ? oppSnap.rs : []);
+        const sec = (side, title) => {
+          const l = rows.filter((r) => r.side === side);
+          return (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{title}（{l.length}）</div>
+              {!l.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 3 }}>制限はありません</div>}
+              {l.map((r) => (
+                <div key={r.key} style={{ padding: "6px 0", borderTop: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5 }}>
+                  <div>
+                    {r.text}
+                    {r.n > 1 && <b style={{ marginLeft: 6, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 11 }}>×{r.n}</b>}
+                  </div>
+                  <div style={{ fontSize: 11, color: P.sub }}>
+                    {r.until ? `いつまで：${UNTIL_LABEL[r.until]}` : "いつまで：常に（出どころがバトルゾーンにいる間）"}
+                    {r.srcs.length ? `　出どころ：${r.srcs.map((x) => `《${x}》`).join("")}` : ""}
+                    {r.cond ? `　条件つき（${r.cond}）：条件を確かめてください` : ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        };
+        return (
+          <Sheet P={P} onClose={() => setRsOpen(false)} z={30}>
+            <b>行動の制限</b>
+            <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>同じ内容の制限は1つにまとめています（×の数は重なっている数）</div>
+            {sec("me", "あなたにかかっている制限")}
+            {sec("opp", "相手にかかっている制限")}
+            <button onClick={() => setRsOpen(false)} style={{ ...sbtn(false), marginTop: 10 }}>閉じる</button>
+          </Sheet>
+        );
+      })()}
 
       {/* 相手：ここにクリーチャーを動かすと相手プレイヤーを攻撃 */}
       {!vs && <div data-zone="opp" style={{ marginTop: 8, borderRadius: 8, padding: "5px 8px", border: `1.5px solid ${drag && drag.over === "opp" ? P.accent : P.line}`, background: drag && drag.over === "opp" ? P.tray : P.card, display: "flex", alignItems: "center", gap: 6 }}>
@@ -3712,8 +3838,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                       const y = st3(x.on);
                       return (
                         <div key={"m" + i} style={{ color: P.sub }}>
-                          <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> 《{x.from}》から：{what(x.b)}
+                          <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> 《{x.from}》から：{what(x.b) || x.tmpText}
                           {x.b.condText ? `（${x.b.condText}${x.b.neg ? "なければ" : "なら"}）` : ""}
+                          <span style={{ color: P.text }}>　［{x.until ? `${x.until}` : `《${x.from}》がバトルゾーンにいる間`}］</span>
                         </div>
                       );
                     })}
@@ -4398,6 +4525,28 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           <button onClick={() => setVsPick(null)} style={{ ...sbtn(false), marginTop: 10 }}>
             キャンセル
           </button>
+        </Sheet>
+      )}
+
+      {/* 対戦：相手のクリーチャーの下のカード（公開情報） */}
+      {oppUnder && (
+        <Sheet P={P} onClose={() => setOppUnder(null)} z={30}>
+          <b>相手の《{oppUnder.n}》の下のカード（{oppUnder.un.length}枚）</b>
+          {oppUnder.un.map((n, i) => {
+            const c = oppCard(n);
+            const txt = c ? cleanText(c.e || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
+            return (
+              <div key={i} style={{ display: "flex", gap: 8, padding: "7px 0", borderTop: i ? `1px solid ${P.line}` : "none", marginTop: i ? 0 : 8 }}>
+                {c ? <CardImage card={c} name={n} width={64} onClick={() => onZoom({ c, n })} /> : <CardBack w={64} />}
+                <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>{i + 1}. {n}</div>
+                  {c && <div style={{ color: P.sub, fontSize: 11 }}>{[c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　")}</div>}
+                  {txt.length > 0 && <div style={{ marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{txt.join("\n")}</div>}
+                </div>
+              </div>
+            );
+          })}
+          <button onClick={() => setOppUnder(null)} style={{ ...sbtn(false), marginTop: 10 }}>閉じる</button>
         </Sheet>
       )}
 

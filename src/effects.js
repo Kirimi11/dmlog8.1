@@ -263,6 +263,89 @@ function parseOppAct(s) {
 
 // 1文を手順にする。ctx.src は直前の「見る」の対象（look / deck）
 const BORROW = /(?:「このクリーチャーが(?:バトルゾーンに)?出た時」で始まる|出た時にトリガーする|出ることによってトリガーする)能力を(?:1つ)?使(?:う|ってもよい)/;
+// 「このターン、〜」「次の自分のターンのはじめまで、〜」のように、いつまで続くかが書いてある効果をカードに付ける
+// until: turn＝このターン / oppstart＝次の相手のターンのはじめまで / mystart＝次の自分のターンのはじめまで / oppend・myend＝次の相手／自分のターンの終わりまで
+const UNTIL = [
+  [/^(?:このターン|そのターン)、/, "turn"],
+  [/^次の相手のターンのはじめまで、/, "oppstart"],
+  [/^次の自分のターンのはじめまで、/, "mystart"],
+  [/^次の相手のターンの終わりまで、/, "oppend"],
+  [/^次の自分のターンの終わりまで、/, "myend"],
+];
+// プレイヤーの行動の制限（「相手は呪文を唱えられない」「相手は各ターン、クリーチャーを2体までしか出せない」など）
+// → { who: "opp"|"me"|"both", text } か null。コストの軽減・特定のクリーチャーが対象の効果・クリーチャーが得る強み（ブロックされない）は含めない
+const RX_ACT = /(?:出せない|出すことはできない|召喚できない|召喚することはできない|唱えられない|唱えることはできない|使えない|使うことはできない|引けない|置けない|加えられない|攻撃できない|ブロックできない|アンタップしない|(?:しか|以外は)[^、。]*(?:出せない|唱えられない|召喚できない|使えない|できない)|までしか[^、。]*(?:出せない|唱えられない|召喚できない))/;
+export function restrictionOf(line) {
+  const l = String(line || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "");
+  if (!l || /少なく|軽減|ただし|S・トリガー」は使えない|^そのクリーチャー|^それ|[^、]+を\d+体(?:まで)?選|無効|このクリーチャー|このカード/.test(l)) return null;
+  if (/時、|たび、/.test(l)) return null;
+  // 「〜なら、相手は〜できない」：条件つき（条件は読めないので、確かめて使う印を付ける）
+  const cm = l.match(/^(.{2,60}?)(?:であれば|あれば|なければ|ならば|なら|場合)、(.*)$/);
+  if (cm) {
+    const r = restrictionOf(cm[2]);
+    return r && /^(?:相手|各プレイヤー|プレイヤー)/.test(cm[2]) ? { ...r, text: l, cond: cm[1] } : null;
+  }
+  let m = l.match(/^(相手|自分|各プレイヤー|プレイヤー)は、?(.*)$/);
+  if (m && RX_ACT.test(m[2])) return { who: m[1] === "相手" ? "opp" : m[1] === "自分" ? "me" : "both", text: l };
+  m = l.match(/^(相手|自分)の(?!他の)([^、]{0,30}?)(?:は|が)、?(.*)$/);
+  if (m && /クリーチャー|呪文|カード|ジョーカーズ|エグザイル/.test(m[2]) && RX_ACT.test(m[3]) && !/ブロックされない|攻撃されない|選ばれない/.test(m[3])) return { who: m[1] === "相手" ? "opp" : "me", text: l };
+  m = l.match(/^自分の他の(.*?)(?:は|が)、?(.*)$/);
+  if (m && /出せない|出すことはできない|召喚できない/.test(m[2])) return { who: "me", text: l };
+  return null;
+}
+// カードの常在効果としてのプレイヤーの制限（誘発型・起動型でないもの）
+const rsCache = new Map();
+export function playerRestrictions(card) {
+  if (!card || !card.e) return [];
+  if (rsCache.has(card.e)) return rsCache.get(card.e);
+  const out = [];
+  cleanText(card.e)
+    .split("\n")
+    .forEach((l) =>
+      l
+        .replace(/^\s*[■●]\s*/, "")
+        .replace(/^[^:：、。]{1,16}[:：]\s*/, "")
+        .split("。")
+        .forEach((x) => {
+          const r = restrictionOf(x);
+          if (r) out.push(r);
+        })
+    );
+  rsCache.set(card.e, out);
+  return out;
+}
+
+function parseGrant(s) {
+  for (const [re, until] of UNTIL) {
+    const m = s.match(re);
+    if (!m) continue;
+    const body = s.slice(m[0].length);
+    const rr = restrictionOf(body);
+    if (rr) return { k: "restrict", who: rr.who, until, text: s.replace(/。$/, "") };
+    let target = null;
+    let f = null;
+    let mm;
+    if (/^このクリーチャー(?:は|の|に)/.test(body)) target = "self";
+    else if (/^(?:そのクリーチャー|それ)(?:は|の|に)/.test(body)) target = "last";
+    else if ((mm = body.match(/^(?:バトルゾーンにある)?自分の(他の)?(.*?)クリーチャー(?:すべて)?(?:は|に|のパワー)/))) {
+      if (/墓地|マナ|手札|シールド|山札|にある|につき|相手/.test(mm[2])) return null;
+      target = mm[1] ? "others" : "all";
+      f = mm[2] ? parseFilter(mm[2] + "クリーチャー") : {};
+    }
+    if (!target || /につき/.test(body) || /相手のクリーチャー(?:すべて)?の/.test(body)) return null;
+    const pm = body.match(/パワーを([+\-−]\d+)/);
+    const power = pm ? +pm[1].replace("−", "-") : 0;
+    const kws = [];
+    if (/与える|得る/.test(body)) {
+      for (const q of body.matchAll(/「([^」]+)」/g)) kws.push(q[1].replace(/\s+/g, ""));
+      if (!kws.length) GRANT_KW.forEach((k) => body.includes(k) && kws.push(k));
+    }
+    const bm = body.match(/シールドをさらに(\d+)つブレイクする/);
+    return { k: "grant", target, f, until, text: s.replace(/。$/, ""), power, kws, bplus: bm ? +bm[1] : 0 };
+  }
+  return null;
+}
+
 function parseSentence(s0, ctx) {
   let s = s0
     .replace(/^(?:■\s*)?(?:その後、|そうしたら、|次に、|さらに、)/, "")
@@ -371,6 +454,10 @@ function parseSentence(s0, ctx) {
   }
   // 直前に相手のクリーチャーを選んだ続き（バトルさせる・パワーを下げるなど）
   if (ctx.lastOpp && /^(?:それ|その|そのクリーチャー|このターン、そのクリーチャー|そのターン、そのクリーチャー|次の(?:自分|相手)の[^、]*、そのクリーチャー|ただし|その選んだ)/.test(s)) return [{ k: "opp", text: s0 }];
+  {
+    const g = parseGrant(s);
+    if (g) return [g];
+  }
   if (/^ただし、その「S・トリガー」は使えない/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
   // 「それがすべてジョーカーズなら、その中からクリーチャーを1体出す」（キング・ザ・スロットンなど）：見ているカードがすべて条件に合うときだけ選べる
   if ((m = s.match(/^(?:それ|それら)が(?:すべて|全て|\d+枚とも)(.+?)(?:なら|であれば)、(その中から.*)$/)) && ctx.src) {
@@ -624,6 +711,10 @@ export function stepLabel(x) {
       return `山札の上から${x.n}枚を${x.tap ? "タップして" : ""}${ZJ[x.to]}へ${opt}`;
     case "look":
       return `山札の上から${x.n}枚を見る`;
+    case "restrict":
+      return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
+    case "grant":
+      return `${{ turn: "このターン", oppstart: "次の相手のターンのはじめまで", mystart: "次の自分のターンのはじめまで", oppend: "次の相手のターンの終わりまで", myend: "次の自分のターンの終わりまで" }[x.until]}、${x.target === "self" ? "このクリーチャー" : x.target === "last" ? "選んだクリーチャー" : "自分のクリーチャー"}に効果を付ける：${x.text.replace(/^[^、]*、/, "")}`;
     case "tuck":
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
