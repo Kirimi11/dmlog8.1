@@ -4258,7 +4258,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </button>
               )}
             </div>
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", minHeight: 104, paddingTop: 10, overflow: "hidden" }}>
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", minHeight: 104, paddingTop: 10, overflow: "hidden", isolation: "isolate" }}>
               {st.z.hand.map((id, i) => {
                 const n = st.z.hand.length;
                 const w = 64;
