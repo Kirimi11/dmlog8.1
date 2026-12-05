@@ -4555,6 +4555,43 @@ export default function BattleRecord() {
     setShowForm(false);
   };
 
+  // 大会ごとの写真（使用デッキリスト）。「写真」タブだけに出す
+  const renderGallery = (key) => (
+    <>
+                          <div style={styles.galleryLabel}>使用デッキリスト</div>
+                          <div style={styles.gallery}>
+                            {(tournamentPhotos[key] || []).map((p) => (
+                              <div key={p.id} style={styles.galleryItem}>
+                                <img
+                                  src={p.dataUrl}
+                                  alt="使用デッキリスト"
+                                  style={styles.galleryImg}
+                                  onClick={() =>
+                                    setViewingPhoto({ kind: "tournament", tKey: key, ...p })
+                                  }
+                                />
+                              </div>
+                            ))}
+                            <label style={styles.galleryAddTile}>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: "none" }}
+                                disabled={photoAddLoading}
+                                onChange={(e) => handleAddPhotoToTournament(e, key)}
+                              />
+                              {photoAddLoading ? (
+                                <Loader2 size={18} className="spin" color={th("#8a7a5c")} />
+                              ) : (
+                                <>
+                                  <Camera size={16} color={th("#8a7a5c")} />
+                                  <span style={styles.galleryAddText}>追加</span>
+                                </>
+                              )}
+                            </label>
+                          </div>
+    </>
+  );
   // デッキタブの対戦が終わったとき：結果をそのまま対戦記録に追加する
   const recordVsMatch = ({ list, result, turnOrder, opponent, opponentDeck, note }) => {
     const entry = {
@@ -8692,6 +8729,14 @@ export default function BattleRecord() {
                 大会別
               </button>
             )}
+            {stats.byTournament.length > 0 && (
+              <button
+                onClick={() => { setFilter("photos"); setFilterValue(null); }}
+                style={filter === "photos" ? styles.tabActive : styles.tab}
+              >
+                写真
+              </button>
+            )}
             {stats.byTurnOrder.length > 0 && (
               <button
                 onClick={() => { setFilter("turnOrder"); setFilterValue(null); }}
@@ -9283,38 +9328,6 @@ export default function BattleRecord() {
                             </ul>
                           )}
 
-                          <div style={styles.galleryLabel}>使用デッキリスト</div>
-                          <div style={styles.gallery}>
-                            {(tournamentPhotos[row.key] || []).map((p) => (
-                              <div key={p.id} style={styles.galleryItem}>
-                                <img
-                                  src={p.dataUrl}
-                                  alt="使用デッキリスト"
-                                  style={styles.galleryImg}
-                                  onClick={() =>
-                                    setViewingPhoto({ kind: "tournament", tKey: row.key, ...p })
-                                  }
-                                />
-                              </div>
-                            ))}
-                            <label style={styles.galleryAddTile}>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                style={{ display: "none" }}
-                                disabled={photoAddLoading}
-                                onChange={(e) => handleAddPhotoToTournament(e, row.key)}
-                              />
-                              {photoAddLoading ? (
-                                <Loader2 size={18} className="spin" color={th("#8a7a5c")} />
-                              ) : (
-                                <>
-                                  <Camera size={16} color={th("#8a7a5c")} />
-                                  <span style={styles.galleryAddText}>追加</span>
-                                </>
-                              )}
-                            </label>
-                          </div>
                         </div>
                       )}
                     </div>
@@ -9325,6 +9338,20 @@ export default function BattleRecord() {
                 )}
               </div>
             </>
+          )}
+
+          {filter === "photos" && (
+            <div style={styles.breakdownList}>
+              {stats.byTournament.map((row) => (
+                <div key={row.key} style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                    {row.name}
+                    <span style={styles.breakdownDateTag}>{row.date.slice(5).replace("-", "/")}</span>
+                  </div>
+                  {renderGallery(row.key)}
+                </div>
+              ))}
+            </div>
           )}
 
           {filter === "turnOrder" && (
@@ -11453,8 +11480,10 @@ const baseStyles = {
     marginLeft: "auto",
   },
   breakdownSection: { margin: "18px 20px 0" },
-  tabRow: { display: "flex", gap: 6 },
+  tabRow: { display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 },
   tab: {
+    flexShrink: 0,
+    whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
     borderRadius: 20,
@@ -11465,6 +11494,8 @@ const baseStyles = {
     fontFamily: "inherit",
   },
   tabActive: {
+    flexShrink: 0,
+    whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
     borderRadius: 20,
