@@ -6131,7 +6131,7 @@ export default function BattleRecord() {
               {back}
               <div style={{ ...styles.calendarCard, margin: 0 }}>
                 <div style={{ fontSize: 17, fontWeight: 800, color: th("#2b2620"), marginBottom: 6 }}>対戦</div>
-                <div style={{ fontSize: 12.5, color: th("#5a4e38"), lineHeight: 1.7 }}>相手と同じ合言葉を入れてください。次に使うデッキを選ぶと部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。</div>
+                <div style={{ fontSize: 12.5, color: th("#5a4e38"), lineHeight: 1.7 }}>{preset ? `相手と同じ合言葉を入れてください。「${preset.name}」で部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。` : "相手と同じ合言葉を入れてください。次に使うデッキを選ぶと部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。"}</div>
                 <input
                   value={deckVsPass}
                   onChange={(e) => setDeckVsPass(e.target.value)}
