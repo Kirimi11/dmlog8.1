@@ -2273,7 +2273,14 @@ export default function BattleRecord() {
   const [result, setResult] = useState("win");
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("all"); // all | opponent | opponentDeck | myDeck | tournament | turnOrder
-  const [filterValue, setFilterValue] = useState(null);
+  // 相手別・相手デッキ別・自分デッキ別・大会別・先手/後手別は、選んだ絞り込みをタブをまたいで引き継ぐ（デッキ相性・対策デッキ・写真は別の情報なので引き継がない）
+  const [sel, setSel] = useState({}); // { opponent, opponentDeck, myDeck, tournament, turnOrder }
+  const SHARED_TABS = ["opponent", "opponentDeck", "myDeck", "tournament", "turnOrder"];
+  const filterValue = SHARED_TABS.includes(filter) ? sel[filter] ?? null : null;
+  const setFilterValue = (v) => {
+    if (v == null && !SHARED_TABS.includes(filter)) return setSel({});
+    if (SHARED_TABS.includes(filter)) setSel((o) => ({ ...o, [filter]: v == null ? undefined : v }));
+  };
   const [view, setView] = useState("log"); // log | tournaments
   const [batchMode, setBatchMode] = useState(false);
   const [batchRounds, setBatchRounds] = useState(() => [makeRound()]);
@@ -4930,22 +4937,21 @@ export default function BattleRecord() {
     }
   };
 
+  // 選んでいる絞り込み（exclude の項目は除く）に合う対戦
+  const matchesBy = (exclude, ms = matches) =>
+    (ms || []).filter((m) =>
+      SHARED_TABS.every((k) => {
+        const v = sel[k];
+        if (v == null || k === exclude) return true;
+        if (k === "tournament") return tournamentSessionKey(m.tournament, toDateInputValue(m.date)) === v;
+        return m[k] === v;
+      })
+    );
+  const sharedOn = SHARED_TABS.includes(filter);
   const filtered = useMemo(() => {
     if (!matches) return [];
-    if (filter === "opponent" && filterValue)
-      return matches.filter((m) => m.opponent === filterValue);
-    if (filter === "opponentDeck" && filterValue)
-      return matches.filter((m) => m.opponentDeck === filterValue);
-    if (filter === "myDeck" && filterValue)
-      return matches.filter((m) => m.myDeck === filterValue);
-    if (filter === "tournament" && filterValue)
-      return matches.filter(
-        (m) => tournamentSessionKey(m.tournament, toDateInputValue(m.date)) === filterValue
-      );
-    if (filter === "turnOrder" && filterValue)
-      return matches.filter((m) => m.turnOrder === filterValue);
-    return matches;
-  }, [matches, filter, filterValue]);
+    return sharedOn ? matchesBy(null) : matches;
+  }, [matches, filter, sel]);
 
   const searchedMatches = useMemo(() => {
     const q = opponentSearchQuery.trim();
@@ -5045,7 +5051,7 @@ export default function BattleRecord() {
 
     const groupBy = (key) => {
       const map = {};
-      (matches || []).forEach((m) => {
+      (sharedOn ? matchesBy(key) : matches || []).forEach((m) => {
         const k = m[key]?.trim();
         if (!k) return;
         if (!map[k]) map[k] = [];
@@ -5058,7 +5064,7 @@ export default function BattleRecord() {
 
     const byTournament = (() => {
       const map = {};
-      (matches || []).forEach((m) => {
+      (sharedOn ? matchesBy("tournament") : matches || []).forEach((m) => {
         const name = (m.tournament || "").trim() || UNASSIGNED;
         const date = toDateInputValue(m.date);
         const key = tournamentSessionKey(name, date);
@@ -5077,7 +5083,7 @@ export default function BattleRecord() {
 
     const byTurnOrder = ["first", "second"]
       .map((key) => {
-        const list = (matches || []).filter((m) => m.turnOrder === key);
+        const list = (sharedOn ? matchesBy("turnOrder") : matches || []).filter((m) => m.turnOrder === key);
         return { name: TURN_ORDERS[key].label, key, ...calc(list) };
       })
       .filter((row) => row.total > 0);
@@ -5091,7 +5097,7 @@ export default function BattleRecord() {
       byTurnOrder,
       filteredCalc: calc(filtered),
     };
-  }, [matches, filtered]);
+  }, [matches, filtered, filter, sel]);
 
   // deck-type win rate regardless of who piloted it: combines matches where I
   // played the deck with matches where the opponent played it (inverted)
@@ -8692,14 +8698,14 @@ export default function BattleRecord() {
         <section style={styles.breakdownSection}>
           <div style={styles.tabRow}>
             <button
-              onClick={() => { setFilter("all"); setFilterValue(null); }}
+              onClick={() => { setFilter("all"); setSel({}); }}
               style={filter === "all" ? styles.tabActive : styles.tab}
             >
               すべて
             </button>
             {stats.byOpponent.length > 0 && (
               <button
-                onClick={() => { setFilter("opponent"); setFilterValue(null); }}
+                onClick={() => setFilter("opponent")}
                 style={filter === "opponent" ? styles.tabActive : styles.tab}
               >
                 相手別
@@ -8707,7 +8713,7 @@ export default function BattleRecord() {
             )}
             {stats.byOpponentDeck.length > 0 && (
               <button
-                onClick={() => { setFilter("opponentDeck"); setFilterValue(null); }}
+                onClick={() => setFilter("opponentDeck")}
                 style={filter === "opponentDeck" ? styles.tabActive : styles.tab}
               >
                 相手デッキ別
@@ -8715,7 +8721,7 @@ export default function BattleRecord() {
             )}
             {stats.byMyDeck.length > 0 && (
               <button
-                onClick={() => { setFilter("myDeck"); setFilterValue(null); }}
+                onClick={() => setFilter("myDeck")}
                 style={filter === "myDeck" ? styles.tabActive : styles.tab}
               >
                 自分デッキ別
@@ -8723,7 +8729,7 @@ export default function BattleRecord() {
             )}
             {stats.byTournament.length > 0 && (
               <button
-                onClick={() => { setFilter("tournament"); setFilterValue(null); }}
+                onClick={() => setFilter("tournament")}
                 style={filter === "tournament" ? styles.tabActive : styles.tab}
               >
                 大会別
@@ -8731,7 +8737,7 @@ export default function BattleRecord() {
             )}
             {stats.byTournament.length > 0 && (
               <button
-                onClick={() => { setFilter("photos"); setFilterValue(null); }}
+                onClick={() => setFilter("photos")}
                 style={filter === "photos" ? styles.tabActive : styles.tab}
               >
                 写真
@@ -8739,7 +8745,7 @@ export default function BattleRecord() {
             )}
             {stats.byTurnOrder.length > 0 && (
               <button
-                onClick={() => { setFilter("turnOrder"); setFilterValue(null); }}
+                onClick={() => setFilter("turnOrder")}
                 style={filter === "turnOrder" ? styles.tabActive : styles.tab}
               >
                 先手/後手別
@@ -8747,7 +8753,7 @@ export default function BattleRecord() {
             )}
             {matchupAnalysis.length > 0 && (
               <button
-                onClick={() => { setFilter("matchup"); setFilterValue(null); }}
+                onClick={() => setFilter("matchup")}
                 style={filter === "matchup" ? styles.tabActive : styles.tab}
               >
                 デッキ相性
@@ -8755,13 +8761,28 @@ export default function BattleRecord() {
             )}
             {allOpponentDeckNames.length > 0 && (
               <button
-                onClick={() => { setFilter("counter"); setFilterValue(null); }}
+                onClick={() => setFilter("counter")}
                 style={filter === "counter" ? styles.tabActive : styles.tab}
               >
                 対策デッキ
               </button>
             )}
           </div>
+
+          {sharedOn && SHARED_TABS.some((k) => sel[k] != null) && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8, alignItems: "center", fontSize: 12 }}>
+              <span style={{ color: th("#7a6f5d") }}>絞り込み中（タブを移っても引き継ぎます）：</span>
+              {SHARED_TABS.filter((k) => sel[k] != null).map((k) => {
+                const label = { opponent: "相手", opponentDeck: "相手デッキ", myDeck: "自分デッキ", tournament: "大会", turnOrder: "先手/後手" }[k];
+                const val = k === "tournament" ? ((stats.byTournament.find((r) => r.key === sel[k]) || {}).name || sel[k]) : k === "turnOrder" ? (TURN_ORDERS[sel[k]] || {}).label : sel[k];
+                return (
+                  <button key={k} onClick={() => setSel((o) => ({ ...o, [k]: undefined }))} style={{ ...styles.tab, padding: "3px 10px", fontSize: 11.5 }}>
+                    {label}：{val} ×
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {filter === "opponent" && (
             <>
