@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -359,6 +359,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsWaitRef = useRef(null); // 相手の返事を待っている自分の攻撃 { by, id }
   const pendRef = useRef([]); // バトルゾーンを離れた時に誘発した効果（盤面を変えたあとで待機に入れる）
   const queueRef = useRef(null);
+  const evoPendRef = useRef([]);
+  // シンカパワー：進化した直後に、待機へ入れる（効果自動処理がオフなら知らせるだけ）
+  useEffect(() => {
+    const pend = evoPendRef.current;
+    if (!pend.length) return;
+    evoPendRef.current = [];
+    const seen = new Set();
+    const effs = [];
+    pend.forEach((p) => {
+      if (seen.has(p.k + p.w.text)) return;
+      seen.add(p.k + p.w.text);
+      if (!live.current.cards[p.id] || !opt.auto) return flash(`シンカパワー：${p.w.text}`, 4000);
+      if (!p.w.steps.length) return flash(`《${p.name}》のシンカパワーは自動で処理できません。手で処理してください：${p.w.text}`, 5000);
+      effs.push(mkEff(p.id, p.name, p.w.steps.map((x) => ({ ...x, src: p.id })), "evopower"));
+    });
+    if (effs.length && queueRef.current) queueRef.current(effs);
+  }, [hist]);
   const fxDoRef = useRef(null);
   const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
   const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
@@ -888,6 +905,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const evoText = (ev) => (ev && ev.length ? `（${ev.map((x) => `《${live.current.cards[x].n}》`).join("")}から進化）` : "");
   // 進化：選んだカード（とその下のカード）を下に重ねる。バトルゾーンから進化したら、その場所・タップの状態を引き継ぐ
   const stackEvo = (s, id, ev) => {
+    // シンカパワー：進化元にされたカードの「進化する時」の能力を、あとで待機に入れる
+    ev.forEach((x) => {
+      const pw = s.cards[x] && s.cards[x].c ? evoPowers(s.cards[x].c) : [];
+      pw.forEach((w) => evoPendRef.current.push({ k: `${id}:${x}:${s.turn}`, id, name: s.cards[x].n, w }));
+    });
     const at = zoneOf(s, ev[0]) === "battle" ? s.z.battle.indexOf(ev[0]) : -1;
     const tap0 = at >= 0 ? !!s.cards[ev[0]].tap : false;
     const under = [];
@@ -1827,7 +1849,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);

@@ -1163,6 +1163,22 @@ export function discardBorrow(card) {
   return null;
 }
 
+// シンカパワー：「このクリーチャー（タマシード）が進化する時、〜」→ [{ text, steps }]（進化したクリーチャーを src にして処理する）
+export function evoPowers(card) {
+  if (!card) return [];
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f.e) continue;
+    for (const l of cleanText(f.e).split("\n")) {
+      const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる)?する時、(.*)$/);
+      if (!m) continue;
+      const text = m[1].replace(/この進化したクリーチャー/g, "このクリーチャー").replace(/進化した後、/g, "").replace(/進化の後、/g, "");
+      out.push({ text, steps: parseBody(text) });
+    }
+  }
+  return out;
+}
+
 // KZ能力：「KZ−相手のクリーチャーを1体破壊する」→ { text, steps }
 export function kzOf(card) {
   if (!card || !card.e) return null;
