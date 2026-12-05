@@ -389,6 +389,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const oppSnapRef = useRef(null);
   oppSnapRef.current = oppSnap;
+  const [gyakuPay, setGyakuPay] = useState(null); // 逆転撃：次の自分のターンのはじめに払うコスト [{ name, n, civs }]
   const [vsPeek, setVsPeek] = useState(null); // 効果で見た相手の手札（名前の一覧）。null＝まだ届いていない
   const vsPeekRef = useRef(null);
   const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
@@ -1045,8 +1046,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const s1 = live.current;
       return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up)));
     })();
+    const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
+    if (gyakuNow) setGyakuPay(gyakuNow);
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
+      s.gyaku = [];
       s.tmp = expireTmp(s.tmp, "start");
       s.ended = false;
       s.atk = null;
@@ -1825,7 +1829,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       place(s, id, viaUse ? "use" : to);
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
       if (alt && alt.evo && alt.evo.length) stackEvo(s, id, alt.evo);
+      if (alt && alt.gyaku) {
+        // 逆転撃：この攻撃中はもう使えない。次の自分のターンのはじめにコストを払う
+        s.gyaku = [...(s.gyaku || []), { name, n: alt.gyaku.n, civs: alt.gyaku.civs }];
+        s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), gyaku: true };
+      }
     });
+    if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone);
     if (steps.length || emblem || mg.length || mb.length) queue([...(steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : []), ...mg, ...mb]);
@@ -3817,6 +3827,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   ))}
                   {!list.length && <div style={{ fontSize: 12, color: P.sub }}>手札にニンジャ・ストライクを持つカードはありません</div>}
+                  {uniqHand().flatMap((h) => attackAbilities(st.cards[h].c).filter((a) => a.k === "gyaku").map((a) => ({ h, a }))).map(({ h, a }) => {
+                    const used = !!st.oppAtk.gyaku;
+                    return (
+                      <div key={`g${h}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: used ? 0.5 : 1 }}>
+                        <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
+                          <div style={{ fontSize: 10.5, color: P.sub }}>
+                            逆転撃 {a.civs.join("/")}({a.n}){used ? "（この攻撃中は使用済み）" : "：コストなしで唱え、次の自分のターンのはじめに支払う"}
+                          </div>
+                        </div>
+                        <button onClick={() => !used && useCard(h, "grave", "spell", { label: "逆転撃", cost: 0, gyaku: a })} disabled={used} style={sbtn(!used)}>
+                          唱える
+                        </button>
+                      </div>
+                    );
+                  })}
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                     {st.oppAtk.vs && !blocked && (
                       <button onClick={vsTake} style={sbtn(true)}>
@@ -5317,6 +5344,57 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
 
+      {/* 逆転撃のコストを払う（次の自分のターンのはじめ） */}
+      {gyakuPay && (
+        <Sheet P={P} onClose={() => {}} z={45}>
+          <div style={{ fontWeight: 700 }}>逆転撃のコストを支払います</div>
+          <div style={{ fontSize: 12, margin: "4px 0" }}>
+            {gyakuPay.map((g, i) => (
+              <div key={i}>
+                《{g.name}》：{g.civs.join("/")}({g.n})
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 11, color: P.sub }}>アンタップしているマナを、文明ごとに1枚以上含めて自動でタップします。払えないと、ゲームに負けます。</div>
+          <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+            <button
+              onClick={() => {
+                const s0 = live.current;
+                const used = new Set();
+                for (const g of gyakuPay) {
+                  const free = s0.z.mana.filter((m) => !s0.cards[m].tap && !used.has(m));
+                  const chosen = [];
+                  for (const v of g.civs) {
+                    const c = free.find((m) => !chosen.includes(m) && civsOf(s0.cards[m].c).includes(v));
+                    if (c) chosen.push(c);
+                  }
+                  if (chosen.length < g.civs.length || free.length < g.n) return flash("マナが足りないので、払えません", 4000);
+                  free.filter((m) => !chosen.includes(m)).slice(0, g.n - chosen.length).forEach((m) => chosen.push(m));
+                  chosen.slice(0, Math.max(g.n, chosen.length)).forEach((m) => used.add(m));
+                }
+                change(`逆転撃のコストを支払う（マナ${used.size}枚をタップ）`, (s) => used.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true })));
+                setGyakuPay(null);
+              }}
+              style={sbtn(true)}
+            >
+              支払う
+            </button>
+            <button
+              onClick={() => {
+                change("逆転撃のコストを支払えなかった（ゲームに負ける）", (s) => (s.lose = true));
+                setGyakuPay(null);
+                if (vs) {
+                  vsSend({ t: "end", reason: "resign" });
+                  vsFinish(false, "resign");
+                }
+              }}
+              style={sbtn(false)}
+            >
+              払えない（負け）
+            </button>
+          </div>
+        </Sheet>
+      )}
       {/* 進化元を選ぶ */}
       {evo &&
         st.cards[evo.id] &&

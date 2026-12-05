@@ -754,7 +754,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
@@ -969,6 +969,11 @@ export function attackAbilities(card) {
     }
     const nm = l.match(/^ニンジャ・ストライク\s*(\d+)/);
     if (nm && !out.some((x) => x.k === "ninja")) out.push({ k: "ninja", n: +nm[1] });
+  }
+  // 逆転撃[自然(4)]：「(4)」は cleanText で消えるので、元の文から読む
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const gm = l.trim().match(/^逆転撃\s*\[([^\]]*?)\((\d+)\)\]/);
+    if (gm && !out.some((x) => x.k === "gyaku")) out.push({ k: "gyaku", n: +gm[2], civs: gm[1].split("/").map((x) => x.trim()).filter(Boolean) });
   }
   // 効果文がないときは、能力の名前（cards.json の a）だけで、条件なしとして扱う
   for (const a of card.a || []) {
