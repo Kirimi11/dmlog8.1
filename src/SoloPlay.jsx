@@ -42,12 +42,14 @@ function setup(rows, first) {
   z.deck = shuffle(z.deck);
   z.gr = shuffle(z.gr);
   z.shield = z.deck.splice(0, 5);
+  z.shield.forEach((id) => (cards[id] = { ...cards[id], sh0: true })); // ゲーム開始時に置いたシールド（あとから増えたものと区別する）
   z.hand = z.deck.splice(0, 5);
   z.hand.forEach((id) => (cards[id].up = true));
   // opp：相手のシールドの枚数（攻撃の練習用）、win：ダイレクトアタックしたターン
   return { cards, z, turn: 0, first, lookFrom: null, lookUp: true, opp: 5, win: 0 };
 }
 
+const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
 const clone = (s) => ({ ...s, cards: { ...s.cards }, z: Object.fromEntries(Object.entries(s.z).map(([k, v]) => [k, v.slice()])) });
 const costOf = (c) => {
   const k = parseInt(c && c.k, 10);
@@ -202,6 +204,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
+    sx: st.z.shield.map((id) => (c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド
     hand: st.z.hand.length,
     deck: st.z.deck.length,
     turn: st.turn,
@@ -601,6 +604,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         if (top.length) s.exlMsg = [...(s.exlMsg || []), `《${c.n}》のEXライフ：山札の上から${top.length}枚をシールド化`];
       }
     }
+    if (to !== "shield") delete c.sh0;
     if (to !== "battle") {
       delete c.exl;
       // J・O・E・B・A・D・ニンジャ・ストライクで出た印は、バトルゾーンを離れたら消す
@@ -1907,6 +1911,19 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   };
   const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) : null);
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
+  // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
+  const shieldCard = (id, i, w) => {
+    const c = st.cards[id];
+    const prev = i > 0 ? st.cards[st.z.shield[i - 1]] : null;
+    const packed = c.up && prev && prev.up;
+    const added = !c.up && !c.sh0;
+    return (
+      <div key={id} style={{ position: "relative", flexShrink: 0, marginLeft: packed ? -Math.round(w * 0.45) : 0, borderRadius: Math.max(3, w / 14), outline: added ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+        <PlayCard card={c} w={w} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+        {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
+      </div>
+    );
+  };
   // プレイマット：上に白い（暗い画面では黒い）幕をかけて、カードや文字を読みやすくする
   const matDef = MATS.find((m) => m.id === opt.mat);
   const matBg = matDef && matDef.id !== "none" ? (matDef.id === "img" ? (matImg ? `url("${matImg}") center / cover no-repeat` : null) : matDef.bg) : null;
@@ -1990,7 +2007,15 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   </div>
                 )}
                 <div style={{ display: "flex", alignItems: "center", gap: 3, marginTop: 4, justifyContent: "center" }}>
-                  {o.shield.map((n, i) => (n ? small(n, 20, "s" + i) : <span key={"s" + i} style={{ width: 20, height: 28, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />))}
+                  {o.shield.map((n, i) => {
+                    const added = Array.isArray(o.sx) && o.sx[i] === 1;
+                    const packed = n && i > 0 && o.shield[i - 1];
+                    return (
+                      <span key={"s" + i} style={{ display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+                        {n ? small(n, 20, "s" + i) : <span style={{ width: 20, height: 28, borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a" }} />}
+                      </span>
+                    );
+                  })}
                   <span style={{ fontSize: 10.5, color: P.sub, marginLeft: 4 }}>シールド</span>
                   <b style={{ fontSize: 13 }}>{o.shield.length}</b>
                   {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, marginLeft: 6 }}>勝ち（{st.win}ターン目）</span>}
@@ -2873,9 +2898,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <span style={{ fontSize: 10.5, color: P.sub, whiteSpace: "nowrap" }}>シールド</span>
             <b style={{ fontSize: 13, marginRight: 4 }}>{st.z.shield.length}</b>
             <div style={{ display: "flex", gap: 3, flexWrap: "nowrap", overflowX: "auto", flex: 1, alignItems: "center", minHeight: 46 }}>
-              {st.z.shield.map((id) => (
-                <PlayCard key={id} card={st.cards[id]} w={31} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
-              ))}
+              {st.z.shield.map((id, i) => shieldCard(id, i, 31))}
             </div>
           </div>
           {/* 数のバー：タップで中身の一覧、カードを動かして離すとそのゾーンへ */}
@@ -2970,9 +2993,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             "shield",
             <>シールド {st.z.shield.length}</>,
             <div style={row}>
-              {st.z.shield.map((id) => (
-                <PlayCard key={id} card={st.cards[id]} w={42} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
-              ))}
+              {st.z.shield.map((id, i) => shieldCard(id, i, 42))}
             </div>
           )}
         </div>
