@@ -209,6 +209,56 @@ export function parseIf(c0) {
 }
 let gid = 0;
 
+// 相手のカードを動かす効果：{ k: "oact", who: "me"（自分が選ぶ）|"opp"（相手が選ぶ）|"all"|"rand", zone, n, upTo, may, to, bottom, brk, f, tapf, cond }
+const OV = "(破壊|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
+const oDest = (v) => {
+  if (/破壊|墓地|捨て/.test(v)) return { to: "grave" };
+  if (/手札/.test(v)) return { to: "hand" };
+  if (/マナ/.test(v)) return { to: "mana" };
+  if (/山札の(?:一番)?下/.test(v)) return { to: "deck", bottom: true };
+  if (/山札の上/.test(v)) return { to: "deck" };
+  if (/シールド/.test(v)) return { to: "shield" };
+  if (/^アンタップ/.test(v)) return { to: "untap" };
+  if (/^タップ/.test(v)) return { to: "tap" };
+  if (/ブレイク/.test(v)) return { to: "hand", brk: true };
+  return null;
+};
+const oFilter = (w0, kind) => {
+  let w = w0 || "";
+  let tapf = null;
+  if (/アンタップしている|タップしていない/.test(w)) tapf = "untapped";
+  else if (/タップしている|タップされている/.test(w)) tapf = "tapped";
+  w = w.replace(/(?:アンタップしている|タップしていない|タップしている|タップされている)/, "").replace(/^、/, "");
+  const f = kind === "クリーチャー" || kind === "エレメント" ? parseFilter(w + "クリーチャー") : w ? parseFilter(w) : {};
+  return { f, tapf, cond: (w0 || "") + (kind === "シールド" ? "" : kind) };
+};
+const OZ = { クリーチャー: "battle", エレメント: "battle", シールド: "shield", 手札: "hand", マナゾーンのカード: "mana" };
+function parseOppAct(s) {
+  let m;
+  const may = mayOf(s);
+  // 自分が選ぶ：「相手のコスト5以下のクリーチャーを1体選び、破壊する」「相手のシールドを1つ選び、墓地に置く」
+  if ((m = s.match(new RegExp(`^(?:バトルゾーンにある)?相手の(.*?)(クリーチャー|エレメント|シールド)を(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[5]);
+    if (d) return { k: "oact", who: "me", zone: OZ[m[2]], n: +m[3], upTo: !!m[4], may, ...d, ...oFilter(m[1], m[2]) };
+  }
+  if ((m = s.match(new RegExp(`^相手は、?自身の(手札|シールド|クリーチャー)をすべて(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[2]);
+    if (d) return { k: "oact", who: "all", zone: OZ[m[1]], n: 99, may, ...d, f: {}, tapf: null, cond: "" };
+  }
+  if ((m = s.match(new RegExp(`^(?:バトルゾーンにある)?相手の(.*?)(クリーチャー|エレメント|シールド)をすべて(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[3]);
+    if (d) return { k: "oact", who: "all", zone: OZ[m[2]], n: 99, may, ...d, ...oFilter(m[1], m[2]) };
+  }
+  // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
+  if ((m = s.match(new RegExp(`^相手は、?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)を(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[5]);
+    if (d) return { k: "oact", who: "opp", zone: OZ[m[2]], n: +m[3], upTo: !!m[4], may, ...d, ...oFilter(m[1], m[2]) };
+  }
+  // 「相手の手札を見ないで1枚選び、捨てさせる」
+  if ((m = s.match(/^相手の手札を(?:見ないで)?(\d+)枚(?:見ないで)?選び、捨てさせる。?$/))) return { k: "oact", who: "rand", zone: "hand", n: +m[1], to: "grave", f: {}, cond: "" };
+  return null;
+}
+
 // 1文を手順にする。ctx.src は直前の「見る」の対象（look / deck）
 const BORROW = /(?:「このクリーチャーが(?:バトルゾーンに)?出た時」で始まる|出た時にトリガーする|出ることによってトリガーする)能力を(?:1つ)?使(?:う|ってもよい)/;
 function parseSentence(s0, ctx) {
@@ -270,7 +320,7 @@ function parseSentence(s0, ctx) {
   if ((m = s.match(/^(.*?)クリーチャーをすべて(破壊する|持ち主の手札に戻す|持ち主のマナゾーンに置く|持ち主の墓地に置く|持ち主の山札の(?:一番)?下に置く)。?$/)) && !/相手|自分|プレイヤー|そ(?:の|れ)/.test(m[1])) {
     const to = destOf(m[2]);
     const f = parseFilter(m[1] + "クリーチャー");
-    if (to && !f.loose) return [{ k: "all", from: "battle", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", f, cond: m[1] + "クリーチャー", both: true }, { k: "opp", text: `相手の${m[1]}クリーチャーをすべて${m[2].replace(/持ち主の/, "")}` }];
+    if (to && !f.loose) return [{ k: "all", from: "battle", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", f, cond: m[1] + "クリーチャー", both: true }, { k: "oact", who: "all", zone: "battle", n: 99, ...oDest(m[2]), f, tapf: null, cond: m[1] + "クリーチャー", text: `相手の${m[1]}クリーチャーをすべて${m[2].replace(/持ち主の/, "")}` }];
   }
   // 「そのカードの『このクリーチャーが出た時』で始まる能力を1つ使ってもよい」など、他のカードの「出た時」の能力を使う
   if (BORROW.test(s)) {
@@ -364,6 +414,9 @@ function parseSentence(s0, ctx) {
   }
   if (/^(?:バトルゾーンにある)?(?:自分の)?(?:他の)?クリーチャーを(\d+)体選ぶ。?$/.test(s)) return [{ k: "note", text: `対象を選ぶ（覚えておく）：${s0}`, memo: true }];
   if (/^次の(?:自分|相手)のターンの(?:はじめ|終わり)に、/.test(s)) return [{ k: "note", text: `覚えておく効果：${s0}`, memo: true }];
+  // 相手のカードに干渉する効果（対戦では相手の画面で動かす。一人回しでは省略）
+  const oa = parseOppAct(s);
+  if (oa) return [{ ...oa, text: s0 }];
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
   // カードを動かさない、しばらく続く効果（パワー・攻撃できない・離れないなど）は、覚えておくメモにする
@@ -402,7 +455,7 @@ function parseBody(text) {
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^そうしたら、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
-    ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp") ? true : r.length ? false : ctx.lastOpp;
+    ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp" || x.k === "oact") ? true : r.length ? false : ctx.lastOpp;
     steps.push(...r);
   }
   if (ctx.needShuffle && !steps.some((x) => x.k === "shuffle")) steps.push({ k: "shuffle" });
@@ -551,6 +604,8 @@ export function stepLabel(x) {
       return `GR召喚${x.n > 1 ? `を${x.n}回` : ""}${opt}`;
     case "opp":
       return `相手への効果（省略）：${x.text}`;
+    case "oact":
+      return `相手への効果：${x.text}`;
     case "note":
       return x.text;
     case "sback":

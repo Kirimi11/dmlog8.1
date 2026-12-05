@@ -889,7 +889,44 @@ export default function SoloPlay({ rows, onZoom }) {
       } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
     } else if (m.t === "req") {
       setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text }]);
+    } else if (m.t === "act") vsApply(m);
+  };
+  // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
+  const vsOact = (x, by, idx) => {
+    const { k, text, ...a } = x;
+    vsSend({ t: "act", by, text, ...a, idx: idx || null, names: idx && oppSnap ? idx.map((i) => (oppSnap[x.zone] || [])[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null });
+    if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
+  };
+  const ACT_TO = { grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ" };
+  const tapOk = (s0, id, tapf) => !tapf || (tapf === "untapped" ? !s0.cards[id].tap : !!s0.cards[id].tap);
+  // 相手のカードの効果で、自分のカードが動く
+  const vsApply = (m) => {
+    const s0 = live.current;
+    const zone = s0.z[m.zone] || [];
+    const by = m.by ? `相手の《${m.by}》` : "相手の効果";
+    const fits = (id) => matchFilter(m.f || {}, s0.cards[id].c) && tapOk(s0, id, m.tapf);
+    if (m.who === "opp") {
+      // 自分（効果を受ける側）が選ぶ
+      return queue([mkEff(null, m.by || "相手のカード", [{ k: "pick", from: m.zone, n: m.n, upTo: !!m.upTo, may: !!m.may, to: m.to === "tap" || m.to === "untap" ? m.to : m.to, bottom: !!m.bottom, f: m.f || {}, tapf: m.tapf, cond: m.cond || "", forOpp: true, brk: m.brk }], "oppfx")]);
     }
+    let ids = [];
+    if (m.who === "me") ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter(Boolean);
+    else if (m.who === "all") ids = zone.filter(fits);
+    else if (m.who === "rand") ids = shuffle(zone.slice()).slice(0, m.n || 1);
+    if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
+    applyAct(ids, m.zone, m, by);
+  };
+  const applyAct = (ids, from, m, by) => {
+    const names = ids.map((id) => (live.current.cards[id].up || from !== "shield" ? `《${live.current.cards[id].n}》` : "シールド")).join("");
+    change(`${by}の効果：${names}を${m.to === "tap" || m.to === "untap" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
+      ids.forEach((id) => {
+        if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap" };
+        else place(s, id, m.to, { bottom: m.bottom });
+      });
+    });
+    flash(`${by}の効果：${names}が動きました`, 4000);
+    // シールドをブレイクされたときは、S・トリガーを確かめる
+    if (m.brk && opt.auto) queue(ids.filter((id) => hasStrig(live.current.cards[id].c)).map((id) => trigEff(id)));
   };
   // 自分の攻撃を相手に送る（シールドのブレイク・ブロックは相手の画面で決める）
   const vsAttack = (s0, c) => {
@@ -1105,15 +1142,17 @@ export default function SoloPlay({ rows, onZoom }) {
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
-  const isAuto = (x) => (x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may));
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
+  // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
+  const isAuto = (x) =>
+    x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -1304,6 +1343,7 @@ export default function SoloPlay({ rows, onZoom }) {
         flash(x.text, 4000);
       }
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
+      if (x.k === "oact" && vs) vsOact(x, f.name || "");
       wait.push(...runStep(x));
       i++;
     }
@@ -1363,6 +1403,14 @@ export default function SoloPlay({ rows, onZoom }) {
   const fxDo = (ids, cnt, f0) => {
     const fx = f0 || fxRef.current;
     const x = fx.steps[fx.i];
+    if (x.k === "pick" && x.forOpp) {
+      applyAct(ids, x.from, x, `相手の《${fx.name || "カード"}》`);
+      return fxNext();
+    }
+    if (x.k === "oact") {
+      vsOact(x, fx.name || "", ids);
+      return fxNext();
+    }
     if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
       return fxNext();
@@ -1929,7 +1977,7 @@ export default function SoloPlay({ rows, onZoom }) {
                 const zoneIds = (st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c));
+                const ok = allNg ? [] : zoneIds.filter((id) => matchFilter(x.f, st.cards[id].c) && tapOk(st, id, x.tapf));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
@@ -1943,7 +1991,24 @@ export default function SoloPlay({ rows, onZoom }) {
                       {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : `${toLabel(x)}へ`}
                       {x.may ? "（任意）" : ""}
                     </div>
-                    {x.either && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どちらのクリーチャーでも選べる効果です。相手のクリーチャーを選ぶときは「選ばない」で進めてください。</div>}
+                    {x.either &&
+                      (vs && oppSnap ? (
+                        <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                          どちらのクリーチャーでも選べます。
+                          <button
+                            onClick={() => {
+                              const steps = fx.steps.slice();
+                              steps[fx.i] = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ` };
+                              setF({ ...fx, steps, sel: [] });
+                            }}
+                            style={sbtn(false, { padding: "4px 10px" })}
+                          >
+                            相手のクリーチャーから選ぶ
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どちらのクリーチャーでも選べる効果です。相手のクリーチャーを選ぶときは「選ばない」で進めてください。</div>
+                      ))}
                     {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
                     {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
@@ -2166,6 +2231,59 @@ export default function SoloPlay({ rows, onZoom }) {
                       <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                         {miss || !cands.length ? "次へ" : x.may ? "使わない" : "使わない（手で処理）"}
                       </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "oact" && oppSnap) {
+                const list = oppSnap[x.zone] || [];
+                const ocard = (o) => (o && typeof o === "object" ? (o.n ? oppCard(o.n) : null) : o ? oppCard(o) : null);
+                const fits = (o) => {
+                  const c = ocard(o);
+                  if (x.tapf && o && typeof o === "object" && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
+                  return !c || !x.f || x.f.loose || matchFilter(x.f, c);
+                };
+                const idxs = list.map((o, i) => i);
+                const cands = fx.all ? idxs : idxs.filter((i) => fits(list[i]));
+                const lim = x.n >= 99 ? cands.length : x.n;
+                const canGo = x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === Math.min(lim, cands.length);
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{x.text}</div>
+                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
+                      相手の{x.zone === "shield" ? "シールド" : "バトルゾーン"}から{x.n >= 99 ? "好きな数" : `${x.n}つ`}
+                      {x.upTo ? "まで" : ""}選んでください。選んだカードは相手の画面で動きます。
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                      {list.map((o, i) => {
+                        const c = ocard(o);
+                        const on = fx.sel.includes(i);
+                        const can = cands.includes(i);
+                        const tap = o && typeof o === "object" && o.tap;
+                        return (
+                          <div
+                            key={i}
+                            onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== i) : lim === 1 ? [i] : fx.sel.length >= lim ? fx.sel : [...fx.sel, i] })}
+                            style={{ cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: can ? 1 : 0.3, transform: tap ? "rotate(90deg)" : "none", margin: tap ? "0 8px" : 0 }}
+                          >
+                            {c ? <CardImage card={c} name={c.n} width={48} /> : <CardBack w={48} />}
+                          </div>
+                        );
+                      })}
+                      {!list.length && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.zone === "shield" ? "シールド" : "クリーチャー"}がありません</div>}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                      <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
+                        決定（{fx.sel.length}）
+                      </button>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        {cands.length ? "選ばない" : "次へ"}
+                      </button>
+                      {cands.length < list.length && (
+                        <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
+                          <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
+                          条件に合わないカードも選べるようにする
+                        </label>
+                      )}
                     </div>
                   </>
                 );
