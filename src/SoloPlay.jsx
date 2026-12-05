@@ -120,6 +120,9 @@ const costFor = (c, mode) => {
   }
   return costOf(c);
 };
+// ドリーム・クリーチャー：すでにバトルゾーンにいるときは、新たに出せない（進化で重ねる元になっているものは数えない）
+const isDream = (c) => /ドリーム・クリーチャー/.test((c && c.t) || "");
+const dreamBlocked = (s, id, evo) => !!(s.cards[id] && isDream(s.cards[id].c) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && isDream(s.cards[b].c) && !(evo || []).includes(b)));
 const isSpell = (c) => /呪文/.test((c && c.t) || "") && !/クリーチャー/.test((c && c.t) || "");
 
 function CardBack({ w, label, onClick }) {
@@ -964,6 +967,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
     const from = zoneOf(s, id);
+    if (to === "battle" && from !== "battle" && dreamBlocked(s, id, o.evo)) {
+      s.exlMsg = [...(s.exlMsg || []), `ドリーム・クリーチャーがすでにいるので、《${s.cards[id].n}》は出せません`];
+      return;
+    }
     // G城：実行したら、バトルゾーンではなく表向きでシールドになる。表向きでシールドゾーンを離れる時は、かわりに墓地に置く
     if (to === "battle" && from !== "battle" && s.cards[id].c && /G城/.test(s.cards[id].c.t || "")) {
       to = "shield";
@@ -2094,6 +2101,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const doUse = (id, to, mode, mana, alt) => {
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
+    if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id, alt && alt.evo)) return flash("ドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
@@ -2105,7 +2113,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const evoTxt = evoText(alt && alt.evo);
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
-      place(s, id, viaUse ? "use" : to);
+      place(s, id, viaUse ? "use" : to, { evo: alt && alt.evo });
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
       if (alt && alt.evo && alt.evo.length) stackEvo(s, id, alt.evo);
       if (alt && alt.gyaku) {
