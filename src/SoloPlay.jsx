@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, mugetsuInfo, mugetsuFollow } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -541,6 +541,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     live.current = n;
     leaveCheck(prev, n);
     enterCheck(prev, n);
+    mugetsuCheck(prev, n);
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     setHist((h) => {
       const entries = h.entries.slice(0, h.idx + 1);
@@ -626,6 +627,21 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       });
     });
     const list = effs.filter(Boolean);
+    if (!list.length) return;
+    const first = !pendRef.current.length;
+    pendRef.current.push(...list);
+    if (first)
+      setTimeout(() => {
+        const q = pendRef.current;
+        pendRef.current = [];
+        if (queueRef.current) queueRef.current(q);
+      }, 0);
+  };
+  // バトルゾーンに出たカードを見て、手札・墓地の「無月の門」（魔導具が出た時）を待機に入れる
+  const mugetsuCheck = (prev, n) => {
+    if (!opt.auto) return;
+    const entered = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].up);
+    const list = entered.flatMap((id) => mgEffs(n, "enter", id));
     if (!list.length) return;
     const first = !pendRef.current.length;
     pendRef.current.push(...list);
@@ -846,6 +862,51 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         })
     );
   };
+  // ---- 無月の門：手札・墓地のカードを、バトルゾーンと墓地の指定のカードの上に召喚する ----
+  // 選べるカード：バトルゾーン（表向き）と墓地の、条件に合うもの（このカード自身は除く）
+  const mgPool = (s0, info, src) => ({
+    bat: s0.z.battle.filter((id) => s0.cards[id].up && matchFilter(info.f, s0.cards[id].c)),
+    gr: s0.z.grave.filter((id) => id !== src && matchFilter(info.f, s0.cards[id].c)),
+  });
+  const mgOk = (pool, info) => (info.per ? pool.bat.length >= info.per && pool.gr.length >= info.per : pool.bat.length + pool.gr.length >= info.n);
+  // kind："end"（自分のターンの終わり）"oppend"（相手のターンの終わり）"enter"（カード id がバトルゾーンに出た時）"spell"（呪文 id を唱えた時）
+  const mgEffs = (s0, kind, cid) => {
+    if (!opt.auto) return [];
+    const eff = [];
+    ["hand", "grave"].forEach((z) =>
+      s0.z[z].forEach((id) => {
+        if (id === cid) return;
+        const info = mugetsuInfo(s0.cards[id].c);
+        if (!info) return;
+        const hit =
+          kind === "end" ? info.when.some((w) => w === "each" || w === "mine") : kind === "oppend" ? info.when.includes("each") : kind === "enter" ? info.when.includes("enter") && matchFilter(info.enterF || {}, s0.cards[cid].c) : info.when.includes("spell") && matchFilter(info.spellF || {}, s0.cards[cid].c);
+        if (hit && mgOk(mgPool(s0, info, id), info)) eff.push(mkEff(id, s0.cards[id].n, [{ k: "mugetsu", src: id, info, may: true }], "mugetsu"));
+      })
+    );
+    return eff;
+  };
+  // 召喚する：選んだカードの上に重ねて出す。出たあとに「無月の門」を使った時の能力（カニ★ニカなど）と、出た時の能力を待機に
+  const mugetsuGo = (x, sel) => {
+    const s0 = live.current;
+    const id = x.src;
+    const from = zoneOf(s0, id);
+    if (!from) return fxNext([], true);
+    const pool = mgPool(s0, x.info, id);
+    const ev = [...sel.filter((y) => pool.bat.includes(y)), ...sel.filter((y) => pool.gr.includes(y))];
+    change(`${x.info.name}：《${s0.cards[id].n}》を${ZN[from]}から、${ev.map((y) => `《${s0.cards[y].n}》`).join("")}の上に召喚`, (s) => {
+      place(s, id, "battle");
+      stackEvo(s, id, ev);
+    });
+    const s1 = live.current;
+    const follow = [];
+    ["hand", "grave"].forEach((z) =>
+      s1.z[z].forEach((y) => {
+        const f = y !== id && mugetsuFollow(s1.cards[y].c);
+        if (f && f.from.includes(z)) follow.push(mkEff(y, s1.cards[y].n, [{ k: "self", to: "battle", tap: f.tap, may: true, src: y }], "mfollow"));
+      })
+    );
+    fxNext([], false, [effFor(id, "creature"), ...follow].filter(Boolean));
+  };
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
     queue(trigEffs(kind));
@@ -914,6 +975,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const s0 = live.current;
     queue([
       ...trigEffs("end"),
+      ...mgEffs(s0, "end"),
       ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
     ]);
@@ -1228,7 +1290,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   };
   const oppAttackEnd = (turnEnd) => {
     oppAttackEnd0(turnEnd);
-    if (turnEnd && opt.auto) queue(trigEffs("oppend"));
+    if (turnEnd && opt.auto) queue([...trigEffs("oppend"), ...mgEffs(live.current, "oppend")]);
   };
   const oppAttackEnd0 = (turnEnd) =>
     change(turnEnd ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手の攻撃の終わり", (s) => {
@@ -1547,7 +1609,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: true };
       if (alt && alt.evo && alt.evo.length) stackEvo(s, id, alt.evo);
     });
-    if (steps.length) queue([mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)]);
+    const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
+    if (steps.length || mg.length) queue([...(steps.length ? [mkEff(id, name, viaUse ? [...steps, { k: "finish", src: id, to }] : steps, mode)] : []), ...mg]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
   // 手札（墓地など）から使うとき、踏み倒し・代わりのコストなどがあれば、ふつうに使うか選ぶ
@@ -1627,7 +1690,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -1940,7 +2003,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (from || parentOf(st, id))
         change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-          place(s, id, x.to, { bottom: x.bottom });
+          place(s, id, x.to, { bottom: x.bottom, tap: x.tap });
           if (ev) stackEvo(s, id, ev);
         });
       return fxNext([], false, x.to === "battle" && from !== "battle" ? [effFor(id, "creature")].filter(Boolean) : []);
@@ -2767,6 +2830,50 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                       )}
                       <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                         {cands.length ? "使わない" : "次へ"}
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "mugetsu") {
+                // 無月の門：重ねる先（バトルゾーンと墓地のカード）を選んで、このカードを手札・墓地から召喚する
+                const info = x.info;
+                const pool = mgPool(st, info, x.src);
+                const selB = fx.sel.filter((y) => pool.bat.includes(y));
+                const selG = fx.sel.filter((y) => pool.gr.includes(y));
+                const done = info.per ? selB.length === info.per && selG.length === info.per : fx.sel.length === info.n;
+                const tog = (y, isBat) => {
+                  if (fx.sel.includes(y)) return setFx({ ...fx, sel: fx.sel.filter((z) => z !== y) });
+                  if (info.per ? (isBat ? selB.length : selG.length) >= info.per : fx.sel.length >= info.n) return;
+                  setFx({ ...fx, sel: [...fx.sel, y] });
+                };
+                const row = (label, ids, isBat) => (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 11.5, color: P.sub }}>
+                      {label}（{ids.length}枚{info.per ? `・${info.per}枚選ぶ` : ""}）
+                    </div>
+                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 3, maxHeight: 150, overflowY: "auto" }}>
+                      {ids.map((y) => (
+                        <div key={y} onClick={() => tog(y, isBat)} style={{ cursor: "pointer", borderRadius: 4, outline: fx.sel.includes(y) ? `3px solid ${P.accent}` : "none", opacity: fx.sel.length && !fx.sel.includes(y) ? 0.7 : 1 }}>
+                          <CardImage card={st.cards[y].c} name={st.cards[y].n} width={46} />
+                        </div>
+                      ))}
+                      {!ids.length && <div style={{ fontSize: 12, color: P.sub }}>ありません</div>}
+                    </div>
+                  </div>
+                );
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      {info.name}：「{info.fCond}」を合計{info.n}枚{info.per ? `（バトルゾーンと墓地から${info.per}枚ずつ）` : ""}選び、その上に《{srcName}》を{ZN[zoneOf(st, x.src)] || "手札"}から召喚しますか？（コストは支払わない・任意）
+                    </div>
+                    {row("バトルゾーン", pool.bat, true)}
+                    {row("墓地", pool.gr, false)}
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                      <button onClick={() => mugetsuGo(x, fx.sel)} disabled={!done} style={sbtn(true, { opacity: done ? 1 : 0.4 })}>
+                        召喚する（{fx.sel.length}/{info.n}枚）
+                      </button>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        しない
                       </button>
                     </div>
                   </>

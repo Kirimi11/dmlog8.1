@@ -610,6 +610,54 @@ export function breakCount(card) {
   return 1;
 }
 
+// 無月の門：「無月の門・絶：各ターンの終わりに、自分の、魔導具と墓地にある魔導具カードを合計6つ選び、その上にこのクリーチャーを、自分の手札または墓地からコストを支払わずに召喚してもよい」
+// （・終 や 99 のついた呪文・フィールドのものは別の能力なので含めない）
+const MUGETSU_LINE = /^[^:：、。]{0,4}無月の門(?:・絶)?[:：]/;
+const MUGETSU_FOLLOW = /^自分の「無月の門」(?:能力)?を?使った時、/;
+const mgCache = new Map();
+// → { name, when: ["each"|"mine"|"enter"|"spell"], enterF, f（選ぶカードの条件）, n（合計）, per（バトルゾーンと墓地から何枚ずつか。なければ0）, text } か null
+export function mugetsuInfo(card) {
+  if (!card || !card.e) return null;
+  if (mgCache.has(card.e)) return mgCache.get(card.e);
+  let out = null;
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^([^:：、。]{0,4}無月の門(?:・絶)?)[:：]\s*(.*)$/);
+    if (!m) continue;
+    const hm = m[2].match(/^(.*?(?:時|終わりに))、(.*)$/);
+    if (!hm) continue;
+    const head = hm[1];
+    const body = hm[2];
+    const when = [];
+    if (/^(?:各|自分の)ターンの終わりに/.test(head)) when.push(/^各/.test(head) ? "each" : "mine");
+    if (/(?:が|を(?:バトルゾーンに)?)出(?:た|した)時/.test(head)) when.push("enter");
+    if (/呪文を唱えた時/.test(head)) when.push("spell");
+    if (!when.length) continue;
+    const em = head.match(/^自分の(.+?)(?:が|を(?:バトルゾーンに)?)出(?:た|した)時/);
+    const sm = head.match(/(?:^|または)自分の([^、]*?)呪文を唱えた時/);
+    const per = (body.match(/(\d+)[つ体枚]ずつ/) || [])[1];
+    const tot = (body.match(/合計(\d+)[つ枚]/) || [])[1];
+    const n = per ? +per * 2 : tot ? +tot : 0;
+    const fm = body.match(/自分の、?(.+?)(?:と、?墓地にある|を(?:バトルゾーン))/);
+    if (!n || !fm) continue;
+    out = { name: m[1], when, enterF: em ? parseFilter(em[1]) : null, spellF: sm ? parseFilter(sm[1]) : null, f: parseFilter(fm[1]), fCond: fm[1], n, per: per ? +per : 0, text: l };
+    break;
+  }
+  mgCache.set(card.e, out);
+  return out;
+}
+// 「自分の「無月の門」能力を使った時、このクリーチャーを自分の（手札または）墓地からバトルゾーンにタップして出してもよい」→ 出せる元のゾーン（なければ null）
+export function mugetsuFollow(card) {
+  if (!card || !card.e) return null;
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.trim();
+    if (!MUGETSU_FOLLOW.test(l)) continue;
+    const m = l.match(/このクリーチャーを自分の(手札または墓地|墓地)から(?:バトルゾーンに)?(タップして)?出してもよい/);
+    if (m) return { from: m[1] === "墓地" ? ["grave"] : ["hand", "grave"], tap: !!m[2] };
+  }
+  return null;
+}
+
 const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
 export function parseFace(e, kind) {
@@ -622,6 +670,8 @@ export function parseFace(e, kind) {
     const opt = /^[▶►]/.test(l0.trim());
     const l = l0.replace(/^\s*[■▶►●]\s*/, "").trim();
     if (!l) return;
+    // 無月の門（手札・墓地で働く能力）は mugetsuInfo / mugetsuFollow で別に処理する
+    if (MUGETSU_LINE.test(l) || MUGETSU_FOLLOW.test(l)) return;
     if (opt && lines.length) lines[lines.length - 1].opts.push(l);
     else lines.push({ l, opts: [] });
   });
@@ -715,6 +765,8 @@ export function stepLabel(x) {
       return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
     case "grant":
       return `${{ turn: "このターン", oppstart: "次の相手のターンのはじめまで", mystart: "次の自分のターンのはじめまで", oppend: "次の相手のターンの終わりまで", myend: "次の自分のターンの終わりまで" }[x.until]}、${x.target === "self" ? "このクリーチャー" : x.target === "last" ? "選んだクリーチャー" : "自分のクリーチャー"}に効果を付ける：${x.text.replace(/^[^、]*、/, "")}`;
+    case "mugetsu":
+      return `無月の門：${x.info ? x.info.fCond : "魔導具"}を${x.info ? x.info.n : ""}つ選び、その上に《${x.name || "このクリーチャー"}》を召喚する（任意）`;
     case "tuck":
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
