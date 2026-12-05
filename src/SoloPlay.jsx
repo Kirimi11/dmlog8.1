@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -49,6 +49,7 @@ function setup(rows, first) {
   return { cards, z, turn: 0, first, lookFrom: null, lookUp: true, opp: 5, win: 0 };
 }
 
+const STAT_CACHE = new WeakMap(); // 盤面（st）ごとの常在効果の計算結果
 const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
 // EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
 const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
@@ -84,7 +85,10 @@ function CardBack({ w, label, onClick }) {
 }
 
 // タップ（横向き）・重なり（進化元など）を表せるカード
-function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power }) {
+// 与えられたキーワードの短い表示
+const KW_ABBR = { スピードアタッカー: "SA", ブロッカー: "ブロッカー", マッハファイター: "MF", パワード・ブレイカー: "PB", スレイヤー: "スレイヤー", ジャストダイバー: "JD", アンタップキラー: "UK", シールド・ゴー: "SG" };
+const kwAbbr = (k) => KW_ABBR[k] || (/ブレイカー$/.test(k) ? null : k.replace(/\+\d+$/, "").slice(0, 5));
+function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power, stat }) {
   const h = Math.round(w * 1.4);
   const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} />;
   const n = (card.under || []).length;
@@ -96,7 +100,18 @@ function PlayCard({ card, w, onPointerDown, back, dragging, style, mark, tag, on
     >
       <div style={{ position: "absolute", left: "50%", top: "50%", width: w, height: h, transform: `translate(-50%,-50%) rotate(${card.tap ? 90 : 0}deg)` }}>{inner}</div>
       {power && card.up && card.c && card.c.p && (
-        <span style={{ position: "absolute", left: card.tap ? 2 : "50%", bottom: card.tap ? 2 : 8, transform: card.tap ? "none" : "translateX(-50%)", zIndex: 2, padding: "0 4px", borderRadius: 6, background: "rgba(20,20,30,.82)", color: "#fff", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap", pointerEvents: "none" }}>{String(card.c.p).replace(/\+$/, "+")}</span>
+        <span style={{ position: "absolute", left: card.tap ? 2 : "50%", bottom: card.tap ? 2 : 8, transform: card.tap ? "none" : "translateX(-50%)", zIndex: 2, padding: "0 4px", borderRadius: 6, background: stat && stat.power > stat.base ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap", pointerEvents: "none" }}>{stat && stat.power !== stat.base ? `${stat.power}${stat.power > stat.base ? "↑" : ""}` : String(card.c.p).replace(/\+$/, "+")}</span>
+      )}
+      {stat && card.up && stat.breaks >= 2 && (
+        <span title={`シールドを${stat.breaks >= 99 ? "すべて" : `${stat.breaks}つ`}ブレイク`} style={{ position: "absolute", left: card.tap ? "auto" : -5, right: card.tap ? 2 : "auto", top: card.tap ? 2 : "38%", zIndex: 3, minWidth: 18, padding: "0 3px", borderRadius: 8, background: stat.breaksUp ? "#1e783c" : "#2b2a33", color: "#fff", border: "1.5px solid #fff", fontSize: 9.5, fontWeight: 800, lineHeight: "15px", textAlign: "center", pointerEvents: "none" }}>
+          {stat.breaks >= 99 ? "全" : `×${stat.breaks}`}
+        </span>
+      )}
+      {stat && card.up && stat.granted && stat.granted.length > 0 && (
+        <span style={{ position: "absolute", left: "50%", top: 3, transform: "translateX(-50%)", zIndex: 2, maxWidth: "96%", overflow: "hidden", textOverflow: "ellipsis", padding: "0 3px", borderRadius: 5, background: "rgba(30,120,60,.92)", color: "#fff", fontSize: 8.5, fontWeight: 800, whiteSpace: "nowrap", pointerEvents: "none" }}>{stat.granted.join("・")}</span>
+      )}
+      {stat && stat.srcState && (
+        <span style={{ position: "absolute", inset: -3, zIndex: 1, borderRadius: Math.max(4, w / 12), border: stat.srcState === "on" ? "2.5px solid #2fbf62" : stat.srcState === "unk" ? "2px dashed #d9a441" : "2px dashed #9a9a9a", boxShadow: stat.srcState === "on" ? "0 0 8px rgba(47,191,98,.7)" : "none", pointerEvents: "none" }} />
       )}
       {tag && (
         <span style={{ position: "absolute", left: "50%", bottom: -2, transform: "translateX(-50%)", zIndex: 3, padding: "0 5px", borderRadius: 7, background: tag === "処理中" ? "#e0533d" : "#333", color: "#fff", fontSize: 9.5, fontWeight: 700, whiteSpace: "nowrap", pointerEvents: "none" }}>{tag}</span>
@@ -215,8 +230,9 @@ const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山�
 function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
   const exo = exOwners(st);
+  const bs = room.bs || {};
   return {
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(exo.of[id] ? { ex: exo.of[id].k } : {}) })),
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, u: (c(id).under || []).length, ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -446,7 +462,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase });
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st) });
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -960,10 +976,46 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
 
   // ---------- 攻撃・ブロック ----------
   const isCreature = (c) => [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
+  // 盤面の常在効果（G・G・G・マナ武装など）を集めて、クリーチャーごとのパワー・キーワード・ブレイク数を出す
+  // { id: { base, power, kws: Set, breaks, fx: [{ src, from, b, on（true/false/null＝条件を読めない）, self }], give: [{ b, on, n }] } }
+  const boardStats = (s0 = st) => {
+    if (STAT_CACHE.has(s0)) return STAT_CACHE.get(s0);
+    const res = {};
+    const bat = s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c));
+    bat.forEach((id) => {
+      const c = s0.cards[id].c;
+      const base = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0;
+      res[id] = { base, power: base, kws: new Set(keywordsOf(c)), fx: [], give: [] };
+    });
+    s0.z.battle.forEach((src) => {
+      const sc = s0.cards[src];
+      if (!sc.up || !sc.c) return;
+      staticBuffs(sc.c).forEach((b) => {
+        const on = b.unknown ? null : b.cond ? ifOk({ ...b.cond, neg: b.neg }, s0) : true;
+        const hasF = b.f && Object.keys(b.f).length && !b.f.loose;
+        const targets = b.target === "self" ? [src] : bat.filter((t) => (b.target === "all" || t !== src) && (!hasF || matchFilter(b.f, s0.cards[t].c)));
+        targets.forEach((t) => {
+          const r = res[t];
+          if (!r) return;
+          r.fx.push({ src, from: sc.n, b, on, self: t === src });
+          if (on) {
+            r.power += b.power;
+            b.kws.forEach((k) => r.kws.add(k));
+          }
+        });
+        if (b.target !== "self" && res[src]) res[src].give.push({ b, on, n: targets.length });
+      });
+    });
+    Object.values(res).forEach((r) => (r.breaks = breaksFrom(r.kws, r.power)));
+    STAT_CACHE.set(s0, res);
+    return res;
+  };
+  const kwsOf = (id, s0 = st) => (boardStats(s0)[id] || {}).kws || keywordsOf(s0.cards[id].c);
+  const breaksOf = (id, s0 = st) => (boardStats(s0)[id] ? boardStats(s0)[id].breaks : breakCount(s0.cards[id].c));
   const sickOf = (id) => {
     const c = st.cards[id];
     if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
-    const k = keywordsOf(c.c);
+    const k = kwsOf(id);
     return !k.has("スピードアタッカー");
   };
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
@@ -981,7 +1033,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const c = st.cards[id];
     // 対戦中：攻撃する相手のクリーチャーを選ぶ
     if (vs && target === "creature" && tidx == null && oppSnap && oppSnap.battle.length) return setVsPick({ id });
-    const k = keywordsOf(c.c);
+    const k = kwsOf(id);
     const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
@@ -998,7 +1050,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const c = s0.cards[id];
     if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
     if (target !== "player" || !c || zoneOf(s0, id) !== "battle") return change("攻撃の終わり", (s) => (s.atk = null));
-    const n = breakCount(c.c);
+    const n = breaksOf(id, s0);
     if (s0.opp > 0)
       change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}`, (s) => {
         s.opp = Math.max(0, s.opp - n);
@@ -1072,7 +1124,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // ブロックできる：相手の攻撃中で、まだブロックしていないとき、アンタップしているブロッカー
   const canBlock = (id) => {
     const c = st.cards[id];
-    return !!st.oppAtk && !(st.oppAtk && st.oppAtk.blocked) && !multi && !fx && c.up && !c.tap && isCreature(c.c) && keywordsOf(c.c).has("ブロッカー");
+    return !!st.oppAtk && !(st.oppAtk && st.oppAtk.blocked) && !multi && !fx && c.up && !c.tap && isCreature(c.c) && kwsOf(id).has("ブロッカー");
   };
   const block = (id) => {
     change(`《${st.cards[id].n}》でブロック`, (s) => {
@@ -1236,7 +1288,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const vsAttack = (s0, c) => {
     const { target, tidx } = s0.atk;
     const opS = oppSnap ? oppSnap.shield.length : 0;
-    const n = breakCount(c.c);
+    const n = breaksOf(s0.atk.id, s0);
     const t = target === "player" ? "player" : tidx;
     const tc = t !== "player" && oppSnap && oppSnap.battle[t];
     const tname = tc ? tc.n || "裏向きのカード" : "クリーチャー";
@@ -1929,6 +1981,18 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length);
   // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
   const exo = exOwners(st);
+  // カードに出す常在効果の表示：パワー・ブレイク数・与えられたキーワード・効果を出している側の枠
+  const bstats = boardStats(st);
+  const statFor = (id) => {
+    const r = bstats[id];
+    if (!r) return null;
+    const baseBreaks = breakCount(st.cards[id].c);
+    const granted = [];
+    r.fx.forEach((x) => x.on && x.b.kws.forEach((k) => !keywordsOf(st.cards[id].c).has(k) && kwAbbr(k) && !granted.includes(kwAbbr(k)) && granted.push(kwAbbr(k))));
+    const gs = [...r.give, ...r.fx.filter((x) => x.self).map((x) => ({ b: x.b, on: x.on }))];
+    const srcState = gs.length ? (gs.some((g) => g.on) ? "on" : gs.some((g) => g.on === null) ? "unk" : "off") : null;
+    return { power: r.power, base: r.base, breaks: r.breaks, breaksUp: r.breaks > baseBreaks, granted, srcState };
+  };
   // バトルゾーンのクリーチャー：EXライフのシールドを持っていれば、同じ色の「EX×数」を付ける
   const exTag = (id) => {
     const e = exo.of[id];
@@ -2062,7 +2126,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                     return (
                       <div key={"b" + i} style={{ position: "relative" }}>
                         {small(b.n, 40, "b" + i, b.tap)}
-                        {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{c.p}</span>}
+                        {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
+                        {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                         {b.u > 0 && <span style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px" }}>+{b.u}</span>}
                         {typeof b.ex === "number" && <span style={{ position: "absolute", top: -5, left: -4, fontSize: 8.5, fontWeight: 800, color: "#fff", background: EX_COLORS[b.ex % EX_COLORS.length], border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none" }}>EX</span>}
                       </div>
@@ -2758,7 +2823,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   .filter((a) => a.k !== "ninja")
                   .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
               );
-              const n = breakCount(at.c);
+              const n = breaksOf(st.atk.id);
               return (
                 <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700 }}>
@@ -2926,7 +2991,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", alignItems: "flex-end", minHeight: 76 }}>
               {st.z.battle.map((id) => (
                 <div key={id} style={{ position: "relative" }}>
-                  <PlayCard card={st.cards[id]} w={56} power onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+                  <PlayCard card={st.cards[id]} w={56} power stat={statFor(id)} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
                   {exTag(id)}
                 </div>
               ))}
@@ -3020,7 +3085,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
           {st.z.battle.map((id) => (
             <div key={id} style={{ position: "relative" }}>
-              <PlayCard card={st.cards[id]} w={56} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
+              <PlayCard card={st.cards[id]} w={56} power stat={statFor(id)} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
               {exTag(id)}
             </div>
           ))}
@@ -3464,6 +3529,41 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 {selCard.tap ? "（タップ中）" : ""}
                 {!selHidden && costOf(selCard.c) != null ? `　コスト${costOf(selCard.c)}` : ""}
               </div>
+              {selFrom === "battle" && bstats[sel] && (() => {
+                const r = bstats[sel];
+                const mine = r.fx.filter((x) => !x.self);
+                const own = [...r.fx.filter((x) => x.self).map((x) => ({ b: x.b, on: x.on, n: 1, self: true })), ...r.give];
+                const st3 = (on) => (on ? { t: "発動中", c: "#2f9e5a" } : on === null ? { t: "条件を確かめて", c: "#c08a1e" } : { t: "条件を満たしていない", c: "#8a8a8a" });
+                const what = (b) => [b.power ? `パワー+${b.power}` : "", ...b.kws.map((k) => `「${k}」`)].filter(Boolean).join("・");
+                return (
+                  <div style={{ marginTop: 6, fontSize: 11.5, lineHeight: 1.6 }}>
+                    <div>
+                      パワー <b>{r.power}</b>
+                      {r.power !== r.base ? `（元は${r.base}）` : ""}・ブレイク <b>{r.breaks >= 99 ? "すべて" : `${r.breaks}つ`}</b>
+                      {[...r.kws].filter((k) => !/ブレイカー$/.test(k)).length ? `・${[...r.kws].filter((k) => !/ブレイカー$/.test(k)).join("・")}` : ""}
+                    </div>
+                    {own.map((g, i) => {
+                      const x = st3(g.on);
+                      return (
+                        <div key={"o" + i} style={{ color: P.sub }}>
+                          <span style={{ color: x.c, fontWeight: 700 }}>●{x.t}</span> {g.b.label ? `${g.b.label}：` : ""}
+                          {g.b.condText ? `${g.b.condText}${g.b.neg ? "なければ" : "なら"}、` : ""}
+                          {g.self ? "このクリーチャー" : `${g.b.target === "others" ? "他の" : ""}クリーチャー${g.n}体`}に{what(g.b)}
+                        </div>
+                      );
+                    })}
+                    {mine.map((x, i) => {
+                      const y = st3(x.on);
+                      return (
+                        <div key={"m" + i} style={{ color: P.sub }}>
+                          <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> 《{x.from}》から：{what(x.b)}
+                          {x.b.condText ? `（${x.b.condText}${x.b.neg ? "なければ" : "なら"}）` : ""}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && (
                   <>
@@ -3474,7 +3574,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                       }}
                       style={sbtn(true)}
                     >
-                      ⚔ プレイヤーを攻撃{st.opp > 0 ? `（${Math.min(breakCount(selCard.c), st.opp) >= 99 ? "全" : Math.min(breakCount(selCard.c), st.opp)}枚ブレイク）` : "（とどめ）"}
+                      ⚔ プレイヤーを攻撃{st.opp > 0 ? `（${Math.min(breaksOf(sel), st.opp) >= 99 ? "全" : Math.min(breaksOf(sel), st.opp)}枚ブレイク）` : "（とどめ）"}
                     </button>
                     <button
                       onClick={() => {
@@ -3485,7 +3585,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                     >
                       ⚔ クリーチャーを攻撃
                     </button>
-                    {keywordsOf(selCard.c).has("ブロッカー") && (
+                    {kwsOf(sel).has("ブロッカー") && (
                       <button
                         onClick={() => {
                           block(sel);

@@ -1026,3 +1026,71 @@ export function leaveRedirect(card, to) {
   }
   return null;
 }
+
+// 常在の強化：「G・G・G：自分の手札が1枚以下なら、自分の他のクリーチャーすべてのパワーを+4000し、「パワード・ブレイカー」を与える」など
+// [{ label, cond: parseIf の結果 | null, condText, neg, unknown（読めない条件）, target: "self"|"others"|"all", f, power, kws: [], text }]
+const GRANT_KW = ["スピードアタッカー", "ブロッカー", "マッハファイター", "ワールド・ブレイカー", "Q・ブレイカー", "T・ブレイカー", "W・ブレイカー", "パワード・ブレイカー", "スレイヤー", "ジャストダイバー", "シールド・ゴー", "アンタップキラー"];
+const sbCache = new Map();
+export function staticBuffs(card) {
+  if (!card || !card.e) return [];
+  if (sbCache.has(card.e)) return sbCache.get(card.e);
+  const out = [];
+  cleanText(card.e)
+    .split("\n")
+    .forEach((l0) => {
+      let l = l0.trim().normalize("NFKC");
+      if (!l || /時、|たび、|ターンの(?:はじめ|終わり)/.test(l)) return;
+      let label = "";
+      const lm = l.match(/^((?:マスター)?[^:：、。「」]{1,16})[:：]\s*/);
+      if (lm) {
+        label = lm[1];
+        l = l.slice(lm[0].length);
+      }
+      let cond = null;
+      let condText = "";
+      let neg = false;
+      let unknown = false;
+      const cm = l.match(/^(.{2,60}?)(であれば|あれば|なければ|なら|場合)、(.*)$/);
+      if (cm) {
+        condText = cm[1];
+        neg = cm[2] === "なければ";
+        cond = parseIf(cm[1]);
+        unknown = !cond;
+        l = cm[3];
+      } else if (/^(.{2,40}?ターン)、(.*)$/.test(l)) {
+        const tm = l.match(/^(.{2,40}?ターン)、(.*)$/);
+        condText = tm[1];
+        unknown = true;
+        l = tm[2];
+      }
+      let target = null;
+      let f = {};
+      let m;
+      if ((m = l.match(/^このクリーチャー(?:のパワー|に|は)/))) target = "self";
+      else if ((m = l.match(/^(?:バトルゾーンにある)?自分の他の(.*?)クリーチャー(?:すべて)?(?:のパワー|に)/))) {
+        target = "others";
+        f = m[1] ? parseFilter(m[1] + "クリーチャー") : {};
+      } else if ((m = l.match(/^(?:バトルゾーンにある)?自分の(.*?)クリーチャー(?:すべて)?(?:のパワー|に)/))) {
+        target = "all";
+        f = m[1] ? parseFilter(m[1] + "クリーチャー") : {};
+      }
+      if (!target) return;
+      const pm = l.match(/パワー(?:を|は)\+(\d+)/);
+      const power = pm ? +pm[1] : 0;
+      const kws = [];
+      if (/与える|得る/.test(l)) {
+        for (const q of l.matchAll(/「([^」]+)」/g)) kws.push(q[1].replace(/\s+/g, ""));
+        if (!kws.length) GRANT_KW.forEach((k) => l.includes(k) && kws.push(k));
+      }
+      if (!power && !kws.length) return;
+      out.push({ label, cond, condText, neg, unknown, target, f, power, kws, text: l0.trim() });
+    });
+  sbCache.set(card.e, out);
+  return out;
+}
+// キーワードの集まりから、ブレイクするシールドの数（パワード・ブレイカーはパワー6000ごとにさらに1つ）
+export function breaksFrom(kws, power) {
+  let n = kws.has("ワールド・ブレイカー") ? 99 : kws.has("Q・ブレイカー") ? 4 : kws.has("T・ブレイカー") ? 3 : kws.has("W・ブレイカー") ? 2 : 1;
+  if (n < 99 && kws.has("パワード・ブレイカー")) n += Math.floor((power || 0) / 6000);
+  return n;
+}
