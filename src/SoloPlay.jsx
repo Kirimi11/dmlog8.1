@@ -1804,7 +1804,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
+  const AUTO = { hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -1856,6 +1856,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
         return [];
+      case "hyperon": {
+        const f0 = fxRef.current;
+        const ids = (x.target === "self" ? [x.src] : x.target === "last" ? (f0 && f0.moved) || [] : s0.z.battle.filter((id) => s0.cards[id].up && isCreature(s0.cards[id].c) && (!x.hp || s0.cards[id].hp))).filter((id) => s0.cards[id] && s0.z.battle.includes(id) && s0.cards[id].hp);
+        if (!ids.length) return flash("ハイパーモードを解放できるクリーチャーがいません"), [];
+        const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
+        change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => {
+          ids.forEach((id) => hyperOn(s, id));
+          if (x.blocker) ids.forEach((id) => (s.tmp = [...(s.tmp || []), { id, text: "「ブロッカー」を与える", until: "mystart", power: 0, kws: ["ブロッカー"], bplus: 0, ref: x.src, srcName, n: 1 }]));
+        });
+        return [];
+      }
       case "grant": {
         let ids;
         if (x.target === "self") ids = [x.src];
@@ -2108,6 +2119,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
+      return fxNext();
+    }
+    if (x.k === "pick" && x.to === "hyperon") {
+      change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => ids.forEach((id) => hyperOn(s, id)));
       return fxNext();
     }
     if (x.k === "pick" && x.to === "flip") {
@@ -2858,7 +2873,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : zoneIds.filter((id) => (!x.upOnly || st.cards[id].up) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
+                const ok = allNg ? [] : zoneIds.filter((id) => (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);

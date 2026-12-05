@@ -363,8 +363,19 @@ function parseSentence(s0, ctx) {
   s = s.replace(/^(?:メテオバーン\s*)?(?:KM[−―-])?(?:スーパー・|W・|ウルトラ)?シールド・プラス\s*[−―:：-]\s*/, "");
   if (!s) return [];
   // サバキZ（手札から使う別の方法：altAbilities で処理）と、裁きの紋章呪文を唱えた後にシールドの上へ置く処理（使う手順で処理）は、効果の手順に入れない
-  if (/^サバキZ$/.test(s) || /^この呪文を自分の手札から唱えた後、.*シールド(?:いずれか)?1つの上に/.test(s)) return [];
   let m;
+  // ハイパーモードを解放する（次の自分のターンのはじめまで）：このクリーチャー／そのクリーチャー／自分の超化獣1体を選ぶ／すべて
+  if ((m = s.match(/^(?:次の自分のターンのはじめまで、|自分のターンのはじめまで、)?(このクリーチャー|そのクリーチャー|その(?:1体|クリーチャー)|自分の(超化獣)?クリーチャー(?:(\d+)体|すべて))の?ハイパーモードを解放する(し、「ブロッカー」を与える)?。?$/))) {
+    const w = m[1];
+    const blocker = !!m[4];
+    if (w === "このクリーチャー") return [{ k: "hyperon", target: "self", blocker }];
+    if (/^その/.test(w)) return [{ k: "hyperon", target: "last", blocker }];
+    if (/すべて$/.test(w)) return [{ k: "hyperon", target: "all", hp: !!m[2], blocker }];
+    return [{ k: "pick", from: "battle", n: +m[3], upTo: false, may: false, to: "hyperon", f: {}, needHp: true, cond: m[2] ? "超化獣" : "ハイパーモードを持つクリーチャー" }];
+  }
+  // 表向きでシールドゾーンにある間の常在能力（裁きの紋章の「唱えられなくする効果を無視する」など）は、唱えた時の手順に入れない
+  if (/^このカードがシールドゾーンに表向きであれば、/.test(s)) return [];
+  if (/^サバキZ$/.test(s) || /^この呪文を自分の手札から唱えた後、.*シールド(?:いずれか)?1つの上に/.test(s)) return [];
   if ((m = s.match(/^カードを(\d+)枚(まで)?引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], may: !!m[2] || /てもよい/.test(s), upTo: !!m[2] }];
   // シールドゾーンの表向きのカードを墓地に置く／裏向きにする（堕天ノ黒帝・ギラメシアなど。束の下は数えず、一番上のカードだけ）
   if ((m = s.match(/^(?:すべての|自分の)?シールドゾーンにある表向きのカードを(?:合計)?(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置く。?$/)))
@@ -736,7 +747,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
@@ -825,6 +836,7 @@ export function stepLabel(x) {
     case "tuck":
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
+      if (x.to === "hyperon") return `バトルゾーンから${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、ハイパーモードを解放する${opt}`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;
@@ -846,6 +858,8 @@ export function stepLabel(x) {
       return "唱えた呪文を墓地へ";
     case "self":
       return x.to === "cast" ? `この呪文をコストを支払わずに唱える${opt}` : `このクリーチャーを${x.to === "deck" ? "山札の下" : ZJ[x.to]}へ${opt}`;
+    case "hyperon":
+      return `${{ self: "このクリーチャー", last: "そのクリーチャー", all: x.hp ? "自分の超化獣クリーチャーすべて" : "自分のクリーチャーすべて" }[x.target]}のハイパーモードを解放する（次の自分のターンのはじめまで）${x.blocker ? "。「ブロッカー」を与える" : ""}`;
     case "modes":
       return `選ぶ：${x.text}`;
     case "altuse":
@@ -1214,7 +1228,7 @@ export function evoMatch(info, c) {
 export function shieldTopSpell(card) {
   if (!card) return false;
   const t = [card, ...(card.b || [])].map((f) => cleanText(f.e || "")).join("\n").replace(/\s+/g, "");
-  return /この呪文を自分の手札から唱えた後、(?:墓地に置くかわりに、?|墓地のかわりに、?)?(?:表向きのまま、?)?自分のシールド(?:いずれか)?1つの上に、?(?:表向きにして|表向きのまま)?置/.test(t);
+  return /この呪文を自分の手札から唱えた後、(?:墓地に置くかわりに、?|墓地のかわりに、?)?(?:表向きのまま、?)?(?:自分の)?シールド(?:いずれか)?1つの上に、?(?:表向きにして|表向きのまま)?置/.test(t);
 }
 
 // 「自分の他のクリーチャーが破壊された時、カードを1枚引く」など、他のクリーチャー（や自身）がバトルゾーンを離れた時に誘発する能力
