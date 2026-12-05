@@ -208,7 +208,7 @@ export function QAList({ name, dark = true, max = 30 }) {
   const list = qaFor(name);
   if (!list.length) return null;
   const fg = dark ? "#fff" : T("#2b2620");
-  const bg = dark ? "rgba(255,255,255,.1)" : T("#f3ecdd");
+  const bg = dark ? "rgba(46,42,38,.96)" : T("#f3ecdd");
   const hit = q.trim() ? list.filter((x) => (x.q + x.a).includes(q.trim())) : list;
   return (
     <div onClick={(e) => e.stopPropagation()} style={{ alignSelf: "stretch", marginTop: 10, color: fg, fontSize: 12, lineHeight: 1.6 }}>
