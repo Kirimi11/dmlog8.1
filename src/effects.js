@@ -1096,3 +1096,14 @@ export function breaksFrom(kws, power) {
   const powered = kws.has("パワード・ブレイカー") ? 1 + Math.floor((power || 0) / 6000) : 1;
   return Math.max(fixed, powered);
 }
+
+// 選べるブレイカー能力（ブレイク数が違うものだけ。多い順）：[{ k: 能力の名前, n: ブレイク数 }]
+export function breakOpts(kws, power) {
+  const o = [];
+  if (kws.has("ワールド・ブレイカー")) o.push({ k: "ワールド・ブレイカー", n: 99 });
+  [["Q・ブレイカー", 4], ["T・ブレイカー", 3], ["W・ブレイカー", 2]].forEach(([k, n]) => kws.has(k) && o.push({ k, n }));
+  if (kws.has("パワード・ブレイカー")) o.push({ k: "パワード・ブレイカー", n: 1 + Math.floor((power || 0) / 6000) });
+  if (!o.length) o.push({ k: "", n: 1 });
+  const seen = new Set();
+  return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
+}

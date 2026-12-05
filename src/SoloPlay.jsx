@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -1006,12 +1006,18 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         if (b.target !== "self" && res[src]) res[src].give.push({ b, on, n: targets.length });
       });
     });
-    Object.values(res).forEach((r) => (r.breaks = breaksFrom(r.kws, r.power)));
+    Object.values(res).forEach((r) => {
+      r.breaks = breaksFrom(r.kws, r.power);
+      r.bopts = breakOpts(r.kws, r.power);
+    });
     STAT_CACHE.set(s0, res);
     return res;
   };
   const kwsOf = (id, s0 = st) => (boardStats(s0)[id] || {}).kws || keywordsOf(s0.cards[id].c);
   const breaksOf = (id, s0 = st) => (boardStats(s0)[id] ? boardStats(s0)[id].breaks : breakCount(s0.cards[id].c));
+  // ブレイカー能力が2つ以上（数が違う）なら、どれを使うか選べる。攻撃中に選んだ数（atk.brk）を優先する
+  const bOptsOf = (id, s0 = st) => (boardStats(s0)[id] ? boardStats(s0)[id].bopts : [{ k: "", n: breakCount(s0.cards[id].c) }]);
+  const atkBreaks = (s0) => (s0.atk && s0.atk.brk != null ? s0.atk.brk : breaksOf(s0.atk.id, s0));
   const sickOf = (id) => {
     const c = st.cards[id];
     if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
@@ -1040,7 +1046,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
       s.atk = { id, target, tidx };
     });
     if (opt.auto) startFx(id, "attack");
-    if (!atkCards(live.current).length) resolveAttack();
+    const shieldsLeft = vs ? (oppSnap ? oppSnap.shield.length : 0) : live.current.opp;
+    const choose = target === "player" && shieldsLeft > 0 && bOptsOf(id, live.current).length > 1;
+    if (!atkCards(live.current).length && !choose) resolveAttack();
   };
   // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
   const resolveAttack = () => {
@@ -1050,7 +1058,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const c = s0.cards[id];
     if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
     if (target !== "player" || !c || zoneOf(s0, id) !== "battle") return change("攻撃の終わり", (s) => (s.atk = null));
-    const n = breaksOf(id, s0);
+    const n = atkBreaks(s0);
     if (s0.opp > 0)
       change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}`, (s) => {
         s.opp = Math.max(0, s.opp - n);
@@ -1288,7 +1296,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const vsAttack = (s0, c) => {
     const { target, tidx } = s0.atk;
     const opS = oppSnap ? oppSnap.shield.length : 0;
-    const n = breaksOf(s0.atk.id, s0);
+    const n = atkBreaks(s0);
     const t = target === "player" ? "player" : tidx;
     const tc = t !== "player" && oppSnap && oppSnap.battle[t];
     const tname = tc ? tc.n || "裏向きのカード" : "クリーチャー";
@@ -2823,7 +2831,8 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   .filter((a) => a.k !== "ninja")
                   .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
               );
-              const n = breaksOf(st.atk.id);
+              const n = atkBreaks(st);
+              const bo = st.atk.target === "player" ? bOptsOf(st.atk.id) : [];
               return (
                 <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700 }}>
@@ -2865,6 +2874,18 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                     </div>
                   ))}
                   {!list.length && !jSwaps(st).length && <div style={{ fontSize: 12, color: P.sub }}>攻撃時に使えるカードはありません</div>}
+                  {bo.length > 1 && (vs ? oppSnap && oppSnap.shield.length > 0 : st.opp > 0) && (
+                    <div style={{ marginTop: 8, paddingTop: 6, borderTop: `1px solid ${P.line}` }}>
+                      <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 4 }}>使うブレイカー能力を選ぶ（使えるのは1つだけ）</div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {bo.map((o) => (
+                          <button key={o.k + o.n} onClick={() => change(`ブレイカー能力：${o.k || "なし"}（${o.n >= 99 ? "すべて" : `${o.n}つ`}）`, (s) => (s.atk = { ...s.atk, brk: o.n }))} style={sbtn(n === o.n)}>
+                            {o.k ? o.k.replace("・ブレイカー", "") : "なし"}：{o.n >= 99 ? "すべて" : `${o.n}つ`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     <button onClick={resolveAttack} style={sbtn(true)}>
                       {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
@@ -3574,7 +3595,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                       }}
                       style={sbtn(true)}
                     >
-                      ⚔ プレイヤーを攻撃{st.opp > 0 ? `（${Math.min(breaksOf(sel), st.opp) >= 99 ? "全" : Math.min(breaksOf(sel), st.opp)}枚ブレイク）` : "（とどめ）"}
+                      ⚔ プレイヤーを攻撃{st.opp > 0 ? bOptsOf(sel).length > 1 ? `（${bOptsOf(sel).map((o) => (o.n >= 99 ? "全" : o.n)).join("・")}枚から選んでブレイク）` : `（${Math.min(breaksOf(sel), st.opp) >= 99 ? "全" : Math.min(breaksOf(sel), st.opp)}枚ブレイク）` : "（とどめ）"}
                     </button>
                     <button
                       onClick={() => {
