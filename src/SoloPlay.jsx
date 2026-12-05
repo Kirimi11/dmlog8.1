@@ -691,6 +691,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`《${w.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
       }
     }, 30);
+  // 対戦で、過去のターンまで巻き戻す：自分は「そのターンのはじめ」、相手はそのときの盤面（そのターンの直前の終了時）に戻る
+  const rewindApply = (idx, turnOwner) => {
+    setHist((h) => ({ ...h, idx: Math.max(0, Math.min(idx, h.entries.length - 1)) }));
+    fxRef.current = null;
+    setFx(null);
+    pendRef.current = [];
+    setVsWait(null);
+    vsWaitRef.current = null;
+    setVsReqs([]);
+    setVsTurn(turnOwner);
+    autoRef.current = false;
+  };
+  const logRewind = (e) => {
+    if (!vs || vsPhase !== "game" || vsResultRef.current) return setHist((h) => ({ ...h, idx: e.i }));
+    // 自分のターン中に、いまのターンの中で戻すだけなら、自分だけ戻す
+    if (vsTurn === "me" && e.t === st.turn) return setHist((h) => ({ ...h, idx: e.i }));
+    if (!window.confirm(`${e.t ? `${e.t}ターン目` : "ゲーム開始"}のはじめまで、お互いの盤面を巻き戻します。よろしいですか？`)) return;
+    const idx = e.t ? hist.entries.findIndex((x) => x.turn === e.t) : 0;
+    if (idx < 0) return;
+    rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
+    vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
+  };
   const undo = () => hist.idx > 0 && setHist((h) => ({ ...h, idx: h.idx - 1 }));
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
 
@@ -1644,6 +1666,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return vsBegin(m.first, vs.seat);
     }
     if (m.from === vs.seat) return;
+    if (m.t === "rewind") {
+      // 相手が過去のターンまで巻き戻した：こちらも、そのときの盤面に戻る
+      const es = hist.entries;
+      const T = m.turn;
+      let idx = 0;
+      if (T) {
+        // 相手（先攻なら T ターン目のはじめ）の直前にこちらが終えたターンの終了時の盤面
+        const endTurn = m.first ? T - 1 : T;
+        for (let i = es.length - 1; i >= 0; i--) if (es[i].turn === endTurn && /ターン目を終了/.test(es[i].label)) (idx = i), (i = -1);
+      }
+      rewindApply(idx, T ? "opp" : vs.first === vs.seat ? "me" : "opp");
+      flash(`相手が${T ? `${T}ターン目` : "ゲーム開始"}のはじめまで巻き戻したので、こちらも巻き戻しました（「進む」で元に戻せます）`, 6000);
+      return;
+    }
     if (m.t === "idlew") {
       // 相手の画面で無操作の警告が出た：こちらも警告を出す
       if (!idleDlRef.current) {
@@ -5740,7 +5776,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6, borderLeft: vs ? `3px solid ${me ? "#2f6fd6" : P.accent}` : "none", background: me && e.i === hist.idx ? P.tray : "transparent", opacity: me && e.i > hist.idx ? 0.45 : 1, fontSize: 12.5 }}>
                     <span style={{ flex: 1, minWidth: 0 }}>{e.l}</span>
                     {me && e.i !== hist.idx && (
-                      <button onClick={() => setHist((h) => ({ ...h, idx: e.i }))} style={mini}>
+                      <button onClick={() => logRewind(e)} style={mini}>
                         ここまで戻す
                       </button>
                     )}
