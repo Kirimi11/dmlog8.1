@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, mugetsuInfo, mugetsuFollow } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, mugetsuInfo, mugetsuFollow, hasGStrike } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -541,6 +541,11 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     live.current = n;
     leaveCheck(prev, n);
     enterCheck(prev, n);
+    // G城が表向きでシールドに置かれた時
+    if (opt.auto) {
+      const gj = n.z.shield.filter((id) => n.cards[id].up && !prev.z.shield.includes(id) && /G城/.test((n.cards[id].c && n.cards[id].c.t) || ""));
+      if (gj.length) setTimeout(() => queueRef.current && queueRef.current(gj.map((id) => effFor(id, "gplace")).filter(Boolean)), 0);
+    }
     mugetsuCheck(prev, n);
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     setHist((h) => {
@@ -683,6 +688,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
     const from = zoneOf(s, id);
+    // G城：実行したら、バトルゾーンではなく表向きでシールドになる。表向きでシールドゾーンを離れる時は、かわりに墓地に置く
+    if (to === "battle" && from !== "battle" && s.cards[id].c && /G城/.test(s.cards[id].c.t || "")) {
+      to = "shield";
+      o = { ...o, faceUp: true };
+    } else if (from === "shield" && to !== "grave" && to !== "shield" && s.cards[id].up && s.cards[id].c && /G城/.test(s.cards[id].c.t || "")) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は表向きでシールドゾーンを離れるので、かわりに墓地へ`];
+      to = "grave";
+    }
     // EXライフ：バトルゾーンを離れる時、かわりにそのクリーチャーの「EXライフ」シールドを1つ墓地に置く（クリーチャーは残る）
     if (from === "battle" && to !== "battle" && !o.noExl) {
       const ex = (s.cards[id].exl || []).filter((x) => s.z.shield.includes(x));
@@ -848,9 +861,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const WHEN = { start: /自分のターンのはじめ/, end: /(?:自分の|各)ターンの終わり/, oppend: /(?:相手の|各)ターンの終わり/ };
   const trigEffs = (kind) => {
     const s0 = live.current;
-    return ["battle", "grave", "mana", "hyper", "hand"].flatMap((z) =>
+    return ["battle", "grave", "mana", "hyper", "hand", "shield"].flatMap((z) =>
       s0.z[z]
-        .filter((id) => trigZone(s0.cards[id].c, kind) === z)
+        .filter((id) => trigZone(s0.cards[id].c, kind) === z && (z !== "shield" || s0.cards[id].up))
         .map((id) => {
           const e = effFor(id, kind);
           // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
@@ -918,7 +931,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     // 効果を処理しているあいだはドローを待つ
     const later = effs === null && (() => {
       const s1 = live.current;
-      return ["battle", "grave", "mana", "hyper", "hand"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z));
+      return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up)));
     })();
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
@@ -1462,7 +1475,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     });
     flash(`${by}の効果：${names}が動きました`, 4000);
     // シールドをブレイクされたときは、S・トリガーを確かめる
-    if (m.brk && opt.auto) queue(ids.filter((id) => hasStrig(live.current.cards[id].c)).map((id) => trigEff(id)));
+    if (m.brk && opt.auto) queue(brokenEffs(ids));
   };
   // 自分の攻撃を相手に送る（シールドのブレイク・ブロックは相手の画面で決める）
   const vsAttack = (s0, c) => {
@@ -1498,7 +1511,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         s.oppAtk = false;
       });
       if (opt.auto) {
-        queue(ids.filter((id) => hasStrig(live.current.cards[id].c)).map((id) => trigEff(id)));
+        queue(brokenEffs(ids));
         queue(ids.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
       }
       vsSend({ t: "atkres", broke: ids.length });
@@ -1683,14 +1696,14 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
     x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
-  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
+  const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
     setFx(v);
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -2044,6 +2057,9 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     return i >= 0 ? `待機${i + 1}` : null;
   };
   const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }], "strig");
+  // シールドから手札に来たカードのG・ストライク
+  const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }], "gstrike");
+  const brokenEffs = (ids) => [...ids.filter((id) => hasStrig(live.current.cards[id].c)).map(trigEff), ...ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff)];
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const useTrigger = (id) => {
     const c = live.current.cards[id].c;
@@ -2876,6 +2892,37 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         しない
                       </button>
                     </div>
+                  </>
+                );
+              } else if (x.k === "gstrike") {
+                // G・ストライク：相手のクリーチャーを1体選ぶと、そのターンは攻撃できない
+                const opps = vs && oppSnap ? oppSnap.battle.map((b, i) => ({ i, n: b.n })).filter((b) => b.n) : [];
+                const done = (txt, send) => {
+                  if (send) vsSend({ t: "req", by: srcName, text: send });
+                  change(txt, () => {});
+                  fxNext();
+                };
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>《{srcName}》のG・ストライク：相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーは攻撃できない（任意）</div>
+                    {vs && opps.length > 0 ? (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                        {opps.map((o) => {
+                          const oc = oppCard(o.n);
+                          return (
+                            <div key={o.i} onClick={() => done(`G・ストライク：相手の《${o.n}》はこのターン攻撃できない`, `G・ストライク：《${o.n}》（左から${o.i + 1}番目）はこのターン攻撃できません`)} style={{ cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4, padding: 1, textAlign: "center", fontSize: 10, width: 56 }}>
+                              {oc ? <CardImage card={oc} name={o.n} width={52} /> : <CardBack w={52} />}
+                              選ぶ
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                        <button onClick={() => done("G・ストライク：相手のクリーチャー1体はこのターン攻撃できない")} style={sbtn(true)}>選んだ（攻撃できない）</button>
+                      </div>
+                    )}
+                    {yesNo(null, vs && !opps.length ? "対象がいない" : "選ばない")}
                   </>
                 );
               } else if (x.k === "tuck") {
@@ -4004,7 +4051,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   <button
                     onClick={() => {
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}`, (s) => place(s, sel, "hand"));
-                      if (opt.auto && hasStrig(selCard.c)) queue([trigEff(sel)]);
+                      if (opt.auto) queue(brokenEffs([sel]));
                       if (opt.auto && sbackCards(live.current, sel).length) queue([mkEff(sel, selCard.n, [{ k: "sback", src: sel }], "sback")]);
                       setSel(null);
                     }}

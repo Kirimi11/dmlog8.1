@@ -579,6 +579,8 @@ const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|ク
 const TRIG = {
   creature: CIP,
   start: /(?:^|、または)自分のターンのはじめに、/,
+  // G城：表向きでシールドゾーンに置かれた時
+  gplace: /^このG城が表向きで自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   attack: /このクリーチャーが(?:出た時、または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、/,
@@ -738,6 +740,10 @@ export function effectsOf(card, mode) {
   return card.e ? parseFace(card.e, TRIG[mode] ? mode : "creature") : null;
 }
 
+// G・ストライク：シールドから手札に加わる時、表向きにして、相手のクリーチャー1体を選んでもよい（そのターン、攻撃できない）
+export function hasGStrike(card) {
+  return [card, ...((card && card.b) || [])].some((f) => f && f.e && /(?:^|\n)\s*G・ストライク/.test(f.e));
+}
 export function hasStrig(card) {
   return [card, ...((card && card.b) || [])].some((f) => f && f.e && parseFace(f.e, "spell").strig);
 }
@@ -761,6 +767,8 @@ export function stepLabel(x) {
       return `山札の上から${x.n}枚を${x.tap ? "タップして" : ""}${ZJ[x.to]}へ${opt}`;
     case "look":
       return `山札の上から${x.n}枚を見る`;
+    case "gstrike":
+      return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
     case "restrict":
       return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
     case "grant":
@@ -1105,6 +1113,7 @@ export function kzOf(card) {
 export function trigZone(card, kind) {
   const r = card && card.e ? parseFace(card.e, kind) : null;
   if (!r || !r.steps.length) return null;
+  if (card && /G城/.test(card.t || "") && kind === "start") return "shield"; // G城は表向きのシールドで「ターンのはじめ」に働く
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
   return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
 }
