@@ -3,6 +3,7 @@
 
 export const FORMATS = [
   { id: "advance", label: "アドバンス", main: 40, extra: true, reg: true, note: "殿堂レギュレーションどおり（超次元・超GRも使える）" },
+  { id: "original", label: "オリジナル", main: 40, extra: true, reg: true, note: "（暫定）殿堂はアドバンスと同じリストで確認しています。オリジナル用の制限が分かったら差し替えます" },
   { id: "zero", label: "殿堂ゼロ", main: 40, extra: true, reg: false, note: "殿堂入り・プレミアム殿堂の制限なし" },
   { id: "duepa", label: "デュエパーティー", main: 60, extra: false, reg: false, highlander: true, note: "パートナーを含めて60枚・同名1枚まで・パートナーの文明のカードだけ" },
 ];

@@ -380,8 +380,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     };
   }, []);
   const oppDeckRef = useRef("");
+  // ターンの自動開始：ゲームの最初と、対戦で相手のターンが終わったとき。処理待ちの効果がすべて終わってから「N ターン目へ」を自動で行う
+  const autoRef = useRef(true);
   const showMyTurn = () => {
-    setTurnBanner({ text: "あなたのターン", sub: `「${(live.current.turn || 0) + 1}ターン目へ」で始めましょう`, key: Date.now() });
+    setTurnBanner({ text: "あなたのターン", sub: `${(live.current.turn || 0) + 1}ターン目を始めます`, key: Date.now() });
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(120);
   };
   useEffect(() => {
@@ -994,6 +996,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     ]);
   };
   const reset = (first = st.first) => {
+    autoRef.current = true;
     setSel(null);
     setPile(null);
     setHist({ entries: [{ label: `ゲーム開始（${first ? "先攻" : "後攻"}）`, turn: 0, st: setup(rows, first) }], idx: 0 });
@@ -1418,6 +1421,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     }
     if (m.from === vs.seat) return;
     if (m.t === "turn") {
+      autoRef.current = true;
       setVsTurn("me");
       oppAttackEnd(true);
       showMyTurn();
@@ -2024,6 +2028,19 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
   fxDoRef.current = fxDo;
+  // ターンの自動開始：処理中の効果・攻撃・コインなどがなくなったら、次のターンへ進む
+  useEffect(() => {
+    if (!autoRef.current) return;
+    const s0 = live.current;
+    if (vs && (vsTurn !== "me" || vsPhase !== "game")) return;
+    if (fxRef.current || pendRef.current.length || s0.atk || s0.oppAtk || s0.z.look.length || coin || vsResult) return;
+    if (!(s0.turn === 0 || s0.ended)) {
+      autoRef.current = false;
+      return;
+    }
+    autoRef.current = false;
+    nextTurn();
+  });
   // 見ているカードを、選んだ順（index 0 がいちばん上）で山札の上／下へ
   const returnOrdered = (ids, bottom, label) => {
     const look = live.current.z.look;
@@ -3692,7 +3709,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
             <Flag size={14} />
             ターン終了
           </button>
-        ) : (
+        ) : st.turn === 0 && autoRef.current ? null : (
           <button onClick={nextTurn} style={sbtn(true)}>
             <Play size={14} />
             {st.turn ? `${st.turn + 1}ターン目へ` : "1ターン目へ"}

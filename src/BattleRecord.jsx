@@ -1352,6 +1352,7 @@ const TURN_ORDERS = {
 };
 
 const STORAGE_KEY = "matches";
+const VS_TOURNAMENT = "通信対戦";
 const PHOTOS_KEY = "tournament_photos";
 const POINTS_KEY = "tournament_points";
 const SUGGESTIONS_KEY = "carried_suggestions";
@@ -4561,7 +4562,7 @@ export default function BattleRecord() {
       opponent: opponent || "",
       opponentDeck: canonicalDeckName(opponentDeck || ""),
       myDeck: canonicalDeckName((list && list.name) || ""),
-      tournament: "",
+      tournament: VS_TOURNAMENT, // 通信対戦はこの名前のイベント（記録の分類）にまとめる。同じ名前があればそこに足される
       turnOrder,
       result,
       note: note || "",
