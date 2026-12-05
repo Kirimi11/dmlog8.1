@@ -301,6 +301,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [pile, setPile] = useState(null); // 一覧を開いているゾーン
   const [picked, setPicked] = useState([]); // 一覧で選んだカード
   const [deckOp, setDeckOp] = useState({ dir: "top", n: 3, up: true });
+  const [blindOp, setBlindOp] = useState({ dir: "top", n: 1 }); // 山札の中を見ずに動かす
   const [hyPick, setHyPick] = useState(null); // ハイパー化のコスト（他のクリーチャーをタップ）を選んでいる { id, n, sel }
   const [stackFor, setStackFor] = useState(null); // 重ねる先を選んでいるカード id
   const [pay, setPay] = useState(null); // { id, to, chosen: [] } マナを選んで使う
@@ -879,7 +880,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const info = evoInfo(s0.cards[e.id].c);
     if (!info) return false;
-    const pool = s0.z[info.from].filter((x) => x !== e.id && (info.from !== "battle" || isCreature(s0.cards[x].c)));
+    const pool = s0.z[info.from].filter((x) => x !== e.id && (info.from !== "battle" || evoHost(s0.cards[x].c)));
     if (!pool.length && !always) return false;
     setEvo({ ...e, info, chosen: [] });
     return true;
@@ -1229,6 +1230,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
   // ---------- 攻撃・ブロック ----------
   const isCreature = (c) => [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
+  // シンカライズ：このタマシードをクリーチャーとみなして、この上に進化クリーチャーを重ねられる
+  const evoHost = (c) => isCreature(c) || [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || ""));
   // 盤面の常在効果（G・G・G・マナ武装など）を集めて、クリーチャーごとのパワー・キーワード・ブレイク数を出す
   // { id: { base, power, kws: Set, breaks, fx: [{ src, from, b, on（true/false/null＝条件を読めない）, self }], give: [{ b, on, n }] } }
   const boardStats = (s0 = st) => {
@@ -2322,12 +2325,57 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const openList = (k) => {
     // 対戦中は、カードの効果を処理している間だけ山札の中を見られる（それ以外は見られない）。見たことは相手に知らせる
     if (vs && k === "deck") {
-      if (!fx) return flash("対戦中は、カードの効果以外で山札の中は見られません", 3500);
+      if (!fx) {
+        setPicked([]);
+        return setPile("deckblind"); // 中身は見ずに、枚数を決めて動かすだけ
+      }
       vsSend({ t: "req", by: fx.name || "", text: `《${fx.name || "カード"}》の効果で山札の中を確認します` });
     }
     setPicked([]);
     setPile(k);
   };
+  // 山札の中を見ないで、上（下）から決めた枚数を別のゾーンへ動かす
+  const blindMove = (to) => {
+    const n = Math.min(blindOp.n, st.z.deck.length);
+    if (!n) return flash("山札がありません");
+    const ids = blindOp.dir === "top" ? st.z.deck.slice(0, n) : st.z.deck.slice(-n).reverse();
+    change(`山札の${blindOp.dir === "top" ? "上" : "下"}から${n}枚を${to === "hand" ? "手札に加える" : `${destName(to)}へ`}（中は見ない）`, (s) => ids.forEach((id) => place(s, id, to)));
+  };
+  const blindPanel = () => (
+    <div style={{ padding: 8, borderRadius: 8, background: P.card, marginBottom: 8 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>中身を見ずに動かす（残り{st.z.deck.length}枚）</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12.5 }}>
+        <select value={blindOp.dir} onChange={(e) => setBlindOp({ ...blindOp, dir: e.target.value })} style={{ padding: "5px 6px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontFamily: "inherit" }}>
+          <option value="top">上から</option>
+          <option value="bottom">下から</option>
+        </select>
+        <select value={blindOp.n} onChange={(e) => setBlindOp({ ...blindOp, n: +e.target.value })} style={{ padding: "5px 6px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontFamily: "inherit" }}>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20].map((n) => (
+            <option key={n} value={n}>
+              {n}枚
+            </option>
+          ))}
+        </select>
+        <span>を</span>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+        {[
+          ["hand", "手札へ"],
+          ["mana", "マナへ"],
+          ["grave", "墓地へ"],
+          ["shield", "シールドへ（裏）"],
+        ].map(([to, l]) => (
+          <button key={to} onClick={() => blindMove(to)} style={sbtn(false)}>
+            {l}
+          </button>
+        ))}
+        <button onClick={() => shuffleZone("deck")} style={sbtn(false)}>
+          <Shuffle size={14} />
+          シャッフル
+        </button>
+      </div>
+    </div>
+  );
   const zoneWrap = (k, title, children) => (
     <div data-zone={k} style={{ borderRadius: 8, padding: "0 4px", margin: "0 -4px", ...zoneBox(k) }}>
       <div style={label}>
@@ -2382,7 +2430,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return { total: list.reduce((s, x) => s + x.deck + x.shield, 0), list };
   })();
 
-  const pileIds = pile === "under" ? (selCard ? selCard.under : []) : pile ? st.z[pile] : [];
+  const pileIds = pile === "under" ? (selCard ? selCard.under : []) : pile && st.z[pile] ? st.z[pile] : [];
   const pileTitle = pile && (pile === "under" ? `重なっているカード（${pileIds.length}枚）` : `${ZN[pile]}（${pileIds.length}枚）`);
 
   // 高さが変わるたびに state に入れる（ref コールバックで ResizeObserver を付ける）
@@ -4002,7 +4050,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
 
       {/* ゾーンの一覧（複数選択・まとめて移動・山札の操作・確率） */}
-      {pile && (
+      {pile === "deckblind" && (
+        <Sheet P={P} onClose={() => setPile(null)} z={20}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+            <b style={{ flex: 1 }}>山札（{st.z.deck.length}枚）</b>
+            <button onClick={() => setPile(null)} style={sbtn(false)}>
+              閉じる
+            </button>
+          </div>
+          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>対戦中は山札の中は見られません。枚数を決めて動かせます。</div>
+          {blindPanel()}
+        </Sheet>
+      )}
+      {pile && pile !== "deckblind" && (
         <Sheet P={P} onClose={() => setPile(null)} z={20}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
             <b style={{ flex: 1 }}>{pileTitle}</b>
@@ -4072,6 +4132,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </div>
             </div>
           )}
+          {pile === "deck" && blindPanel()}
           {pile === "deck" && (
             <details style={{ marginBottom: 8 }}>
               <summary style={{ fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>確率計算（見えていないカード {hidden.total}枚）</summary>
@@ -5125,7 +5186,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         st.cards[evo.id] &&
         (() => {
           const { id, info, chosen } = evo;
-          const pool = st.z[info.from].filter((x) => x !== id && (info.from !== "battle" || isCreature(st.cards[x].c)));
+          const pool = st.z[info.from].filter((x) => x !== id && (info.from !== "battle" || evoHost(st.cards[x].c)));
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c));
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
           const enough = info.many ? chosen.length >= 1 : chosen.length === info.n;
