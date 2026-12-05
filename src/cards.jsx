@@ -807,7 +807,9 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
   const { db, loading, error } = useCards(true);
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
-  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 8 }) : focus ? suggestCards(db, 8) : []), [db, q, focus]);
+  const hits = useMemo(() => (q.trim() ? searchCards(db, q, { limit: 0 }) : focus ? suggestCards(db, 8) : []), [db, q, focus]);
+  const [shown, setShown] = useState(40);
+  useEffect(() => setShown(40), [q]);
   const pick = (name) => {
     const n = (name || "").trim().replace(/^《|》$/g, "");
     if (!n) return;
@@ -843,9 +845,16 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
       </div>
       {error && <div style={styles.hintText}>カードデータを読み込めませんでした（{error}）。名前を直接入力して追加できます。</div>}
       {hits.length > 0 && (
-        <div style={{ border: `1px solid ${T("#d9cfb8")}`, borderRadius: 6, marginTop: 4, overflow: "hidden" }}>
+        <div
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (hits.length > shown && el.scrollTop + el.clientHeight > el.scrollHeight - 300) setShown((v) => v + 40);
+          }}
+          style={{ border: `1px solid ${T("#d9cfb8")}`, borderRadius: 6, marginTop: 4, maxHeight: 320, overflowY: "auto" }}
+        >
           {!q.trim() && <div style={{ fontSize: 11, color: T("#8a7a5c"), padding: "3px 10px", background: T("#ece3cf") }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}</div>}
-          {hits.map((c) => (
+          {q.trim() && <div style={{ fontSize: 11, color: T("#8a7a5c"), padding: "3px 10px", background: T("#ece3cf") }}>{hits.length.toLocaleString()}件</div>}
+          {hits.slice(0, shown).map((c) => (
             <button
               key={c.n}
               onClick={() => pick(c.n)}
@@ -2676,7 +2685,14 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           </div>
         )}
         {resultsOpen && (
-          <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 8px 4px", minHeight: 40 }}>
+          <div
+            onScroll={(e) => {
+              // 候補は全部出す（重くならないよう、右端に近づいたら続きを描く）
+              const el = e.currentTarget;
+              if (active && hits.length > f.limit && el.scrollLeft + el.clientWidth > el.scrollWidth - 600) f.setLimit((v) => v + 60);
+            }}
+            style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 8px 4px", minHeight: 40 }}
+          >
             {loading && <div style={{ fontSize: 12, color: P.sub, padding: 8 }}>カードデータを読み込み中…</div>}
             {db && !active && freq.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>カード名を入れるか「条件」で絞り込むと、ここにカードが並びます</div>}
             {db && active && hits.length === 0 && <div style={{ fontSize: 12, color: P.sub, padding: "6px 4px" }}>該当するカードがありません</div>}
@@ -2739,13 +2755,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 </div>
               );
             })}
-            {hits.length > f.limit && (
-              <button onClick={() => f.setLimit((v) => v + 60)} style={{ flexShrink: 0, width: 84, height: 118, borderRadius: 6, border: `1px dashed ${P.line}`, background: "transparent", color: P.sub, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer" }}>
-                さらに表示
-                <br />
-                （残り{hits.length - f.limit}）
-              </button>
-            )}
+            {active && hits.length > f.limit && <div style={{ flexShrink: 0, width: 40, alignSelf: "center", fontSize: 11, color: P.sub }}>…</div>}
           </div>
         )}
         {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
