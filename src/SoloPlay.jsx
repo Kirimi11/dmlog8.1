@@ -1344,6 +1344,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         alt = { label: a.name || "踏み倒し", cost: 0 };
         title = `${a.name ? `${a.name}：` : ""}コストを支払わずに${spell ? "唱える" : "召喚"}`;
         note = `条件：${a.cond}${/手札/.test(a.cond) ? `（いま手札${st.z.hand.length}枚）` : "（手で確認）"}`;
+      } else if (a.k === "condcost") {
+        const have = new Set(st.z.mana.flatMap((m) => civsOf(st.cards[m].c)));
+        if (!a.civs.every((v) => have.has(v))) continue;
+        spell = a.spell || sp;
+        alt = { label: `${a.civs.join("")}があれば`, cost: a.n, anyCiv: true };
+        title = `${a.civs.join("・")}がマナにあるので、コスト${a.n}で${spell ? "唱える" : "召喚"}`;
+        note = "マナゾーンの文明の条件を満たしています";
       } else if (a.k === "sympathy") {
         const r = sympathyCost(id, a);
         alt = { label: "シンパシー", cost: r.cost };
@@ -3987,8 +3994,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const red = st.z.battle.reduce((n, b) => n + dddReduce(st.cards[b].c), 0);
                     return uniqHand()
                       .flatMap((h) => attackAbilities(st.cards[h].c).filter((a) => a.k === "ddd").map((a) => ({ h, a })))
+                      .filter(({ a }) => !a.manaCivs || a.manaCivs.every((v) => st.z.mana.some((m) => civsOf(st.cards[m].c).includes(v))))
                       .map(({ h, a }) => {
-                        const cost = Math.max(0, a.n - red);
+                        const atkCost = a.redAtk && st.atk && st.cards[st.atk.id] ? costOf(st.cards[st.atk.id].c) || 0 : 0;
+                        const cost = Math.max(0, a.n - red - atkCost);
                         const sp = isSpell(st.cards[h].c);
                         return (
                           <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
@@ -3996,10 +4005,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                               <div style={{ fontSize: 10.5, color: P.sub }}>
-                                D・D・D：{a.civs.join("")}({cost})を支払って実行{red ? `（コスト${a.n}→${cost}）` : ""}
+                                D・D・D：{a.civs.join("")}({cost})を支払って実行{red || atkCost ? `（コスト${a.n}→${cost}）` : ""}
                               </div>
                             </div>
-                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost })} style={sbtn(true)}>
+                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost, anyCiv: a.civs.includes("無色") })} style={sbtn(true)}>
                               {sp ? "唱える" : "召喚する"}
                             </button>
                           </div>
@@ -5122,7 +5131,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const { base, red, cost } = payInfo(pay);
           const usable = st.z.mana.filter((m) => !st.cards[m].tap);
           const chosenCivs = new Set(pay.chosen.flatMap((m) => civsOf(st.cards[m].c)));
-          const need = civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
+          const need = pay.alt && pay.alt.anyCiv ? [] : civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
           const short = cost - pay.chosen.length;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");

@@ -998,6 +998,11 @@ export function attackAbilities(card) {
     const dm = l.trim().match(/^D・D・D\s*\[([^\]]*?)\((\d+)\)\]/);
     if (dm && !out.some((x) => x.k === "ddd")) out.push({ k: "ddd", n: +dm[2], civs: dm[1].split("/").map((x) => x.trim()).filter(Boolean) });
   }
+  // ドギラゴン王道：マナゾーンに各文明があれば、「D・D・D[無色(8)]」を与え、そのコストを攻撃中のクリーチャーのコストの数少なくする
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const dm = l.trim().match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このカードに「D・D・D\[([^\]]*?)\((\d+)\)\]」を与え、そのコストを攻撃中のクリーチャーのコストの数少なくする/);
+    if (dm && !out.some((x) => x.k === "ddd")) out.push({ k: "ddd", n: +dm[3], civs: dm[2].split("/").map((x) => x.trim()).filter(Boolean), manaCivs: dm[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), redAtk: true });
+  }
   // 効果文がないときは、能力の名前（cards.json の a）だけで、条件なしとして扱う
   for (const a of card.a || []) {
     const k = /侵略/.test(a) && !/侵略ZERO/.test(a) ? "invade" : a === "革命チェンジ" ? "change" : a === "アタック・チャンス" ? "chance" : /^ニンジャ・ストライク/.test(a) ? "ninja" : null;
@@ -1018,7 +1023,8 @@ export function altAbilities(card) {
   const add = (x) => !out.some((y) => y.k === x.k) && out.push(x);
   for (const l of lines) {
     let m;
-    if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
+    if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
+    else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
     else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
     else if ((m = l.match(/^(?:W・)?シンパシー\s*[:−：]\s*([^(（]*)(?:[(（](.*)[)）])?/))) {
