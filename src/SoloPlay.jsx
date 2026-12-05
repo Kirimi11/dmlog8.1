@@ -4,6 +4,7 @@
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
+import { recordLogVideo, canRecordVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, mugetsuInfo, mugetsuFollow, hasGStrike } from "./effects.js";
@@ -352,6 +353,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
+  const [vidProg, setVidProg] = useState(null); // ログ動画の保存中：[何行目, 全部]
   const [coin, setCoin] = useState(null); // 先攻・後攻を決めるコイン { first: 自分が先攻か, key }
   const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
   const [vsResult, setVsResult] = useState(null); // 勝ち負け { win, reason, turn, saved }
@@ -4884,6 +4886,33 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                   {l}
                 </button>
               ))}
+            {canRecordVideo() && (
+              <button
+                disabled={!!vidProg}
+                onClick={async () => {
+                  const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i }));
+                  const theirs = vs ? oppLog.map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
+                  const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
+                  if (!lines.length) return flash("ログがありません");
+                  setVidProg([0, lines.length]);
+                  try {
+                    const { blob, ext } = await recordLogVideo(lines, { onProgress: (i, n) => setVidProg([i, n]) });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `dmlog-${new Date().toISOString().slice(0, 10)}.${ext}`;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+                    flash("動画を保存しました");
+                  } catch (e) {
+                    flash(`動画を保存できませんでした：${e.message}`, 3500);
+                  }
+                  setVidProg(null);
+                }}
+                style={sbtn(false, { padding: "4px 10px" })}
+              >
+                {vidProg ? `録画中 ${vidProg[0]}/${vidProg[1]}` : "動画で保存"}
+              </button>
+            )}
             <button onClick={() => setShowHist(false)} style={sbtn(false)}>
               閉じる
             </button>
