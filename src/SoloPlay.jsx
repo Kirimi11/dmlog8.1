@@ -109,6 +109,17 @@ const costOf = (c) => {
   const k = parseInt(c && c.k, 10);
   return isNaN(k) ? null : k;
 };
+// ツインパクトの呪文側の面
+const spellFaceOf = (c) => (c && c.b || []).find((f) => /呪文/.test(f.t || ""));
+// 使う面ごとのコスト（ツインパクトの呪文側は下面のコスト）
+const costFor = (c, mode) => {
+  if (mode === "spell" && !isSpell(c)) {
+    const f = spellFaceOf(c);
+    const k = f ? costOf(f) : null;
+    if (k != null) return k;
+  }
+  return costOf(c);
+};
 const isSpell = (c) => /呪文/.test((c && c.t) || "") && !/クリーチャー/.test((c && c.t) || "");
 
 function CardBack({ w, label, onClick }) {
@@ -1945,7 +1956,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const payInfo = (pay) => {
     const c = st.cards[pay.id];
-    const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costOf(c.c)) || 0;
+    const base = (pay.alt && pay.alt.cost != null ? pay.alt.cost : costFor(c.c, pay.mode)) || 0;
     const reds = pay.reds || [];
     let red = pay.manual || 0;
     for (const r of reds) {
@@ -1959,7 +1970,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const useCard = (id, to, mode, alt) => {
     mode = mode || (to === "battle" ? "creature" : "spell");
     if (mode === "spell") to = spellTo(st.cards[id].c);
-    const cost = alt && alt.cost != null ? alt.cost : costOf(st.cards[id].c);
+    const cost = alt && alt.cost != null ? alt.cost : costFor(st.cards[id].c, mode);
     const fromHand = zoneOf(st, id) === "hand";
     const reds = fromHand && cost > 0 ? redsFor(id, mode) : [];
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
@@ -2043,11 +2054,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const useAny = (id, skipAlt, battle) => {
     const c = st.cards[id].c;
     if (!skipAlt && altOptions(id).length) return setAltPick({ id, battle });
-    if (battle) return useCard(id, "battle");
     const faces = [c, ...(c.b || [])];
     const sp = faces.some((f) => /呪文/.test(f.t || ""));
     const other = faces.some((f) => !/呪文/.test(f.t || ""));
     if (sp && other) return setUseChoice(id);
+    if (battle) return useCard(id, "battle");
     useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature");
   };
 
@@ -5044,7 +5055,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const { base, red, cost } = payInfo(pay);
           const usable = st.z.mana.filter((m) => !st.cards[m].tap);
           const chosenCivs = new Set(pay.chosen.flatMap((m) => civsOf(st.cards[m].c)));
-          const need = civsOf(c.c).filter((v) => !chosenCivs.has(v));
+          const need = civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
           const short = cost - pay.chosen.length;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
