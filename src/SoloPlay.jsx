@@ -282,6 +282,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     turn: st.turn,
     ended: !!st.ended,
     dn: String(dn || "").slice(0, 60), // 使っているデッキの名前（相手の記録に入る）
+    dl: Array.isArray(room.dl) ? room.dl : undefined, // デッキリスト [名前, 枚数, メインか]（お互いに見られる）
     rd: !!room.rd, // 待合画面で「対戦開始」を押している
     g: room.g || 0, // この部屋で始めた対戦の数（準備がそろったか確かめる）
     ph: room.ph || "lobby",
@@ -321,6 +322,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
+  const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
@@ -531,14 +533,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st) });
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), dl: (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) });
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
       vsSendSnap(vs.room, vs.seat, { ...snap, v: Date.now() }).catch(() => (r.last = ""));
     }, 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName]);
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -2318,6 +2320,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const mvBtn = { padding: "7px 2px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 11.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" };
   const gridBtn = (on) => ({ padding: "10px 4px", borderRadius: 8, border: on ? "none" : `1px solid ${P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
   const openList = (k) => {
+    // 対戦中は、カードの効果を処理している間だけ山札の中を見られる（それ以外は見られない）。見たことは相手に知らせる
+    if (vs && k === "deck") {
+      if (!fx) return flash("対戦中は、カードの効果以外で山札の中は見られません", 3500);
+      vsSend({ t: "req", by: fx.name || "", text: `《${fx.name || "カード"}》の効果で山札の中を確認します` });
+    }
     setPicked([]);
     setPile(k);
   };
@@ -4820,8 +4827,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 50 }}>
                       <Swords size={30} color={P.sub} />
                     </div>
-                    <b style={{ fontSize: 14, lineHeight: 1.3, color: P.sub }}>入室しています</b>
-                    <span style={{ fontSize: 11, color: P.sub }}>&nbsp;</span>
+                    <b style={{ fontSize: 14, lineHeight: 1.3, color: oppSnap.dn ? P.text : P.sub, wordBreak: "break-all" }}>{oppSnap.dn || "入室しています"}</b>
+                    <span style={{ fontSize: 11, color: P.sub }}>{Array.isArray(oppSnap.dl) ? `${oppSnap.dl.filter((x) => x[2]).reduce((n, x) => n + x[1], 0)}枚` : "\u00a0"}</span>
+                    {Array.isArray(oppSnap.dl) && <button onClick={() => setListView(true)} style={sbtn(false, { padding: "6px 9px" })}>リストを見る</button>}
                     {badge(oppReady, oppReady ? "準備OK" : "準備中")}
                   </>
                 ) : (
@@ -5007,6 +5015,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     投了する
                   </button>
                 )}
+                <button
+                  onClick={() => {
+                    setVsOpen(false);
+                    setListView(true);
+                  }}
+                  style={sbtn(false)}
+                >
+                  お互いのデッキリスト
+                </button>
                 <button onClick={vsLeave} style={sbtn(false)}>
                   部屋を出る
                 </button>
@@ -5046,6 +5063,49 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* 対戦：相手のクリーチャーの下のカード（公開情報） */}
+      {listView && (
+        <Sheet P={P} onClose={() => setListView(false)} z={60}>
+          <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
+            <b style={{ flex: 1 }}>デッキリスト（お互い）</b>
+            <button onClick={() => setListView(false)} style={sbtn(false)}>閉じる</button>
+          </div>
+          {[
+            { who: "あなた", name: deckName || "デッキ", list: (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]), mine: true },
+            { who: "相手", name: (oppSnap && oppSnap.dn) || "デッキ", list: oppSnap && Array.isArray(oppSnap.dl) ? oppSnap.dl : null },
+          ].map((d) => (
+            <div key={d.who} style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: d.mine ? P.accent : P.sub }}>
+                {d.who}：{d.name}
+                {d.list ? `（メイン${d.list.filter((x) => x[2]).reduce((n, x) => n + x[1], 0)}枚）` : ""}
+              </div>
+              {!d.list ? (
+                <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>相手のリストはまだ届いていません</div>
+              ) : (
+                [[1, "メインデッキ"], [0, "超次元・GR・その他"]].map(([m, lab]) => {
+                  const items = d.list.filter((x) => !!x[2] === !!m);
+                  if (!items.length) return null;
+                  return (
+                    <div key={m}>
+                      <div style={{ fontSize: 11, color: P.sub, margin: "6px 0 2px" }}>{lab}</div>
+                      {items.map(([n, q]) => {
+                        const cd = d.mine ? (rows.find((x) => x.n === n) || {}).c : oppCard(n);
+                        return (
+                          <div key={n} style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 0", fontSize: 12.5 }}>
+                            {cd ? <CardImage card={cd} name={n} width={26} /> : <span style={{ width: 26 }} />}
+                            <span style={{ flex: 1, minWidth: 0 }}>{n}</span>
+                            <b>×{q}</b>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ))}
+        </Sheet>
+      )}
+
       {oppUnder && (
         <Sheet P={P} onClose={() => setOppUnder(null)} z={30}>
           <b>相手の《{oppUnder.n}》の下のカード（{oppUnder.un.length}枚）</b>
