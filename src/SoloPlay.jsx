@@ -671,6 +671,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
         entered.forEach((x) => {
           if (x === w && d.other) return;
           if (!matchFilter(d.f, n.cards[x].c)) return;
+          // 「各ターンに1度」：このターンにもう使った、または同じ能力がもう待機に入っているなら誘発しない
+          const key = d.once ? `${w}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}:e` : null;
+          if (key && (onceRef.current.has(key) || onceWaiting(key))) return;
+          if (key) onceRef.current.add(key);
           effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"));
         });
       });

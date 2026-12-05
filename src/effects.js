@@ -418,8 +418,8 @@ function parseSentence(s0, ctx) {
   }
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
   if ((m = s.match(/^自分の手札を(\d+)枚(まで)?捨て(?:る|てもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: !!m[2], may: mayOf(s), to: "grave", f: {}, cond: "" }];
-  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を()(シールド)化(?:する|してもよい)。?$/)))
-    return [{ k: "top", n: +m[1], tap: !!m[2], to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:(タップして))?(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を()(シールド)化(?:する|してもよい)。?$/)))
+    return [{ k: "top", n: +m[1], tap: !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚を(?:見る|表向きにする|見てもよい|表向きにしてもよい)。?$/))) {
     ctx.src = "look";
     return [{ k: "look", n: +m[1], may: mayOf(s) }];
@@ -1186,13 +1186,13 @@ export function enterWatchers(card) {
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").trim();
-    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?自分の(他の)?([^、。]*?)が(?:バトルゾーンに)?出た時、(.*)$/);
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(各ターンに1度、)?自分の(他の)?([^、。]*?)が(?:バトルゾーンに)?出た時、(.*)$/);
     if (!m) continue;
-    const [, other, what, body] = m;
+    const [, once, other, what, body] = m;
     if (/相手|シールド|墓地|マナ|エレメント|カード$|このクリーチャー/.test(what)) continue;
     const steps = parseBody(body);
-    if (!steps.some((y) => y.k === "tuck" || (y.k === "pick" && y.to === "under"))) continue;
-    out.push({ other: !!other, f: parseFilter(what), what, text: body, steps });
+    if (!steps.length) continue;
+    out.push({ once: !!once, other: !!other, f: parseFilter(what), what, text: body, steps });
   }
   return out;
 }
