@@ -1131,7 +1131,7 @@ export default function SoloPlay({ rows, onZoom }) {
     const cur = fxRef.current;
     if (cur) setF({ ...cur, wait: [...cur.wait, ...effs] });
     else if (effs.length === 1) advance({ ...effs[0], i: 0, wait: [] });
-    else setF(waitOnly(effs));
+    else nextWait(effs);
   };
   queueRef.current = queue;
   const startFx = (id, mode, force) => {
@@ -1295,7 +1295,21 @@ export default function SoloPlay({ rows, onZoom }) {
     else if (f.name) flash(`《${f.name}》の効果を処理しました${live.current.z.look.length ? "（見ているカードの残りは手で戻してください）" : ""}`, 3500);
     nextWait(wait);
   };
-  const nextWait = (wait) => {
+  // マナドライブの条件を満たしていない効果（条件を満たさないと何もしないもの）
+  const mdDead = (e) => {
+    const m = e && e.steps && e.steps.find((y) => y.k === "md");
+    return !!m && !mdOk(m) && e.steps.every((y) => y.k === "md" || y.mdg || y.k === "finish");
+  };
+  // 待機中の効果が、条件を満たしていないマナドライブだけになったら破棄する
+  // （ほかの効果が残っている間は、それを先に処理すればマナが増えて使えるかもしれないので残す）
+  const pruneMd = (wait) => {
+    if (!wait.length || !wait.every(mdDead)) return wait;
+    change(`効果を破棄：${wait.map((e) => `《${e.name}》`).join("")}（マナドライブの条件を満たしていない）`, () => {});
+    flash(`${wait.map((e) => `《${e.name}》`).join("")}：マナドライブの条件を満たしていないので破棄しました`, 4000);
+    return [];
+  };
+  const nextWait = (wait0) => {
+    const wait = pruneMd(wait0);
     if (!wait.length) {
       setF(null);
       return turnDraw();
@@ -1712,7 +1726,12 @@ export default function SoloPlay({ rows, onZoom }) {
                   .slice(0, 2)
                   .map((y) => (y.k === "strig" ? "S・トリガーを使うか選ぶ" : stepLabel(y)))
                   .join("／") || "相手への効果のみ";
-              const badge = (e) => <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>;
+              const badge = (e) => (
+                <>
+                  <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${e.opt ? P.line : P.accent}`, color: e.opt ? P.sub : P.accent, whiteSpace: "nowrap" }}>{e.opt ? "任意" : "強制"}</span>
+                  {mdDead(e) && <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.tray, color: P.sub, whiteSpace: "nowrap" }}>マナドライブ：いまは条件未達</span>}
+                </>
+              );
               // 待機中の効果の一覧
               const kindTag = (e) =>
                 e.kind && KIND[e.kind] ? <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", whiteSpace: "nowrap" }}>{KIND[e.kind]}</span> : null;
