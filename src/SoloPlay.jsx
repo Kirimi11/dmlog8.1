@@ -675,6 +675,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
           const key = d.once ? `${w}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}:e` : null;
           if (key && (onceRef.current.has(key) || onceWaiting(key))) return;
           if (key) onceRef.current.add(key);
+          if (key) flash(`《${wc.n}》の「各ターンに1度」を使用（このターンは使用済み）`);
           effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"));
         });
       });
@@ -4016,6 +4017,17 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                         </div>
                       );
                     })}
+                    {(() => {
+                      const ow = [...leaveWatchers(selCard.c), ...enterWatchers(selCard.c)].filter((d) => d.once);
+                      if (!ow.length) return null;
+                      const used = [...onceRef.current].some((k) => k.startsWith(`${sel}:${st.turn}:`));
+                      return (
+                        <div style={{ color: P.sub }}>
+                          <span style={{ color: used ? "#c0392b" : "#2f9e5a", fontWeight: 700 }}>●各ターンに1度</span>{" "}
+                          {used ? "このターンは使用済み（次のターンまで誘発しない）" : "このターンはまだ使っていない"}
+                        </div>
+                      );
+                    })()}
                     {mine.map((x, i) => {
                       const y = st3(x.on);
                       return (
