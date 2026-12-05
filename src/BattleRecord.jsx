@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { CardBrowserScreen, DeckBuilder, RecentDecks, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
+import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -2306,7 +2306,6 @@ export default function BattleRecord() {
   const [deckHub, setDeckHub] = useState("home"); // "home" | "vs" | "solo" | "build"
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
-  const [deckPreset, setDeckPreset] = useState(null); // 最近使ったデッキから選んだとき、そのデッキですぐ始める
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
   const [vsPasses, setVsPasses] = useState(() => {
     try {
@@ -2337,7 +2336,6 @@ export default function BattleRecord() {
     if (screen === "deck") {
       setDeckHub("home");
       setDeckVsReady(false);
-      setDeckPreset(null);
     }
   }, [screen]);
   const [calendarMonth, setCalendarMonth] = useState(() => {
@@ -6063,14 +6061,13 @@ export default function BattleRecord() {
         const back = (
           <button
             onClick={() => {
-              if (deckHub === "vs" && deckVsReady && !deckPreset) return setDeckVsReady(false);
+              if (deckHub === "vs" && deckVsReady) return setDeckVsReady(false);
               setDeckHub("home");
-              setDeckPreset(null);
-            }}
+                    }}
             style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: "6px 10px 6px 4px", marginBottom: 8, border: "none", borderRadius: 8, background: "transparent", color: th("#8a7a5c"), fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
           >
             <ChevronLeft size={18} />
-            {deckHub === "vs" && deckVsReady && !deckPreset ? "合言葉に戻る" : "もどる"}
+            {deckHub === "vs" && deckVsReady ? "合言葉に戻る" : "もどる"}
           </button>
         );
         if (deckHub === "home") {
@@ -6087,8 +6084,7 @@ export default function BattleRecord() {
                   onClick={() => {
                     setDeckHub(k);
                     setDeckVsReady(false);
-                    setDeckPreset(null);
-                    if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
+                                  if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
                   }}
                   style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", padding: "22px 18px", border: `1px solid ${th("#e3d8c0")}`, borderRadius: 14, background: th("#fdfaf4"), boxShadow: "0 1px 3px rgba(0,0,0,.06)", textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
                 >
@@ -6102,25 +6098,11 @@ export default function BattleRecord() {
                   <ChevronRight size={20} color={th("#c9b99a")} />
                 </button>
               ))}
-              <RecentDecks
-                lists={deckLists}
-                onSolo={(id) => {
-                  setDeckPreset(id);
-                  setDeckHub("solo");
-                }}
-                onVs={(id) => {
-                  setDeckPreset(id);
-                  setDeckVsReady(false);
-                  if (!deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
-                  setDeckHub("vs");
-                }}
-              />
             </section>
           );
         }
         if (deckHub === "vs" && !deckVsReady) {
           const ok = deckVsPass.trim().length >= 4;
-          const preset = deckPreset && deckLists.find((l) => l.id === deckPreset);
           const go = () => {
             if (!ok) return;
             rememberVsPass(deckVsPass.trim());
@@ -6131,7 +6113,7 @@ export default function BattleRecord() {
               {back}
               <div style={{ ...styles.calendarCard, margin: 0 }}>
                 <div style={{ fontSize: 17, fontWeight: 800, color: th("#2b2620"), marginBottom: 6 }}>対戦</div>
-                <div style={{ fontSize: 12.5, color: th("#5a4e38"), lineHeight: 1.7 }}>{preset ? `相手と同じ合言葉を入れてください。「${preset.name}」で部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。` : "相手と同じ合言葉を入れてください。次に使うデッキを選ぶと部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。"}</div>
+                <div style={{ fontSize: 12.5, color: th("#5a4e38"), lineHeight: 1.7 }}>相手と同じ合言葉を入れてください。次に使うデッキを選ぶと部屋に入り、2人そろうと先攻・後攻をランダムに決めて始まります。</div>
                 <input
                   value={deckVsPass}
                   onChange={(e) => setDeckVsPass(e.target.value)}
@@ -6174,7 +6156,7 @@ export default function BattleRecord() {
                   onClick={go}
                   style={{ width: "100%", marginTop: 10, padding: "12px 0", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 15, fontWeight: 700, fontFamily: "inherit", cursor: ok ? "pointer" : "default", opacity: ok ? 1 : 0.45 }}
                 >
-                  {preset ? `「${preset.name}」で対戦する` : "デッキを選ぶ"}
+                  デッキを選ぶ
                 </button>
               </div>
             </section>
@@ -6184,7 +6166,7 @@ export default function BattleRecord() {
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
-              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} autoStart={deckPreset} />
+              <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} mode={deckHub} vsPass={deckVsPass.trim()} />
             </section>
           );
         // デッキ作成：デッキリストの作成とカード検索を切り替える

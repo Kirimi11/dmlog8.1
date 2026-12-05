@@ -1561,69 +1561,8 @@ export function KeyCardStatsSection({ styles, matches }) {
 }
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
-// 最近使ったデッキ（一人回し・対戦を始めたデッキ）。新しい順に id を覚えておく
-const RECENT_KEY = "dmlog_recent_decks";
-export function recentDeckIds() {
-  try {
-    const a = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-    return Array.isArray(a) ? a.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-export function markDeckUsed(id) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentDeckIds().filter((x) => x !== id)].slice(0, 10)));
-  } catch {
-    // ignore
-  }
-}
-// デッキタブの最初の画面：最近使ったデッキからすぐ始める
-export function RecentDecks({ lists, onSolo, onVs, max = 3 }) {
-  const { db } = useCards(true);
-  const ids = recentDeckIds();
-  const rows = ids.map((id) => (lists || []).find((l) => l.id === id)).filter(Boolean).slice(0, max);
-  if (!rows.length) return null;
-  const btn = (primary) => ({ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "8px 0", borderRadius: 8, border: primary ? "none" : `1px solid ${T("#d8cfb8")}`, background: primary ? T("#b5432e") : "transparent", color: primary ? "#fff" : T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
-  return (
-    <div>
-      <div style={{ fontSize: 13, fontWeight: 700, color: T("#8a7a5c"), margin: "6px 2px 8px", letterSpacing: ".06em" }}>最近使ったデッキ</div>
-      {rows.map((l) => {
-        const total = (l.cards || []).reduce((n, x) => n + x.q, 0);
-        const preview = [...(l.cards || [])].sort((a, b) => b.q - a.q).slice(0, 5);
-        return (
-          <div key={l.id} style={{ padding: "12px 14px", marginBottom: 8, border: `1px solid ${T("#e3d8c0")}`, borderRadius: 12, background: T("#fdfaf4") }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: T("#2b2620") }}>
-              {l.name}
-              <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
-              <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle" }}>{formatOf(l.format).label}</span>
-            </div>
-            {db && preview.length > 0 && (
-              <div style={{ display: "flex", gap: 4, margin: "8px 0", overflow: "hidden" }}>
-                {preview.map((x) => (
-                  <CardImage key={x.n} card={findCard(db, x.n)} name={x.n} width={40} />
-                ))}
-              </div>
-            )}
-            <div style={{ display: "flex", gap: 6 }}>
-              <button onClick={() => onSolo(l.id)} style={btn(true)}>
-                <BarChart3 size={14} />
-                1人回し
-              </button>
-              <button onClick={() => onVs(l.id)} style={btn(false)}>
-                <Swords size={14} />
-                対戦
-              </button>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
-export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", autoStart = null }) {
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "" }) {
   const pickMode = mode === "solo" || mode === "vs";
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
@@ -1633,15 +1572,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [msg, setMsg] = useState("");
   const [findQ, setFindQ] = useState("");
   const [findFmt, setFindFmt] = useState("");
-  const [soloFor, setSoloFor0] = useState(() => (autoStart && lists.some((l) => l.id === autoStart) ? autoStart : null)); // 一人回しを開いているデッキの id
-  const setSoloFor = (id) => {
-    if (id) markDeckUsed(id);
-    setSoloFor0(id);
-  };
-  useEffect(() => {
-    if (autoStart) markDeckUsed(autoStart);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const { db } = useCards(true);
   const flash = (t) => {
     setMsg(t);
