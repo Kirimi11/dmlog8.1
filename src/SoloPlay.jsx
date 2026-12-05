@@ -1568,7 +1568,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct, ap: m.ap, ak: m.ak }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am }));
       oppAtkTrig();
     } else if (m.t === "atkcancel") {
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => (s.oppAtk = false));
@@ -1653,9 +1653,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
     const bsA = boardStats(s0)[s0.atk.id];
-    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws] : [] });
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws] : [], am: battleMods(s0, s0.atk.id, true) });
     setVsWait({ by: c.n, id: s0.atk.id });
     vsWaitRef.current = { by: c.n, id: s0.atk.id };
+  };
+  // バトル中だけ効く効果をカードの文（と、このターンだけ与えられた効果）から読む：{ bonus（バトル中のパワー加算）, win（すべてのバトルに勝つ）, immune（破壊されない） }
+  const battleMods = (s0, id, attacker) => {
+    const c = s0.cards[id] && s0.cards[id].c;
+    const out = { bonus: 0, win: false, immune: false };
+    if (!c) return out;
+    const lines = [c, ...(c.b || [])].flatMap((f) => cleanText(f.e || "").split("\n").map((l) => l.trim().replace(/^[■●]\s*/, "")));
+    const texts = [...lines, ...((s0.tmp || []).filter((t) => t.id === id && t.text).map((t) => t.text))];
+    texts.forEach((l) => {
+      let m = l.match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/);
+      if (m) out.bonus += +m[1];
+      if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
+      if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l)) out.win = true;
+      if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
+      if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) out.immune = true;
+    });
+    return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
   const vsBattle = (myId, a) => {
@@ -1665,14 +1682,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const myP = bs ? bs.power : 0;
     const mine = new Set(bs ? [...bs.kws] : []);
     const theirs = new Set(a.ak || []);
-    const myDies = a.ap >= myP || theirs.has("スレイヤー");
-    const atkDies = myP >= a.ap || mine.has("スレイヤー");
-    const txt = `バトル：相手の《${a.by}》（${a.ap}）と《${s0.cards[myId].n}》（${myP}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
+    const am = a.am || { bonus: 0, win: false, immune: false };
+    const mm = battleMods(s0, myId, false);
+    const ap2 = a.ap + (am.bonus || 0);
+    const mp2 = myP + mm.bonus;
+    let myDies = ap2 >= mp2 || theirs.has("スレイヤー");
+    let atkDies = mp2 >= ap2 || mine.has("スレイヤー");
+    if (am.win && !mm.win) (myDies = true), (atkDies = false);
+    else if (mm.win && !am.win) (atkDies = true), (myDies = false);
+    else if (mm.win && am.win) (atkDies = false), (myDies = false);
+    if (am.immune) atkDies = false;
+    if (mm.immune) myDies = false;
+    const txt = `バトル：相手の《${a.by}》（${ap2}）と《${s0.cards[myId].n}》（${mp2}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
     change(txt, (s) => {
       if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave");
       s.oppAtk = false;
     });
-    return { myDies, atkDies, mine: s0.cards[myId].n, mp: myP };
+    return { myDies, atkDies, mine: s0.cards[myId].n, mp: mp2 };
   };
   const vsTakeRef = useRef(null);
   // 相手の攻撃を受ける：ブレイカーの数だけ左からシールドを手札へ（S・トリガーを確かめる）
