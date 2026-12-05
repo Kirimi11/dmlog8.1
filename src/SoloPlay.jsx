@@ -153,7 +153,6 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     rd: !!room.rd, // 待合画面で「対戦開始」を押している
     g: room.g || 0, // この部屋で始めた対戦の数（準備がそろったか確かめる）
     ph: room.ph || "lobby",
-    pv: (room.pv || []).slice(0, 4), // 待合画面で見せる、デッキの代表カードの名前
     log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j, l: vsMask(e.label), at: e.at || 0, t: e.turn })),
   };
 }
@@ -360,7 +359,7 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, pv: vsPhase === "lobby" ? [...rows].sort((a, b) => b.q - a.q).slice(0, 4).map((x) => x.n) : [] });
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase });
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -3775,14 +3774,10 @@ export default function SoloPlay({ rows, onZoom, vsAuto = "", onVsChange = null,
                 <span style={{ fontSize: 11, fontWeight: 800, color: P.sub, letterSpacing: ".15em" }}>相手</span>
                 {oppHere ? (
                   <>
-                    <div style={{ display: "flex", gap: 2, justifyContent: "center", alignItems: "center", minHeight: 50 }}>
-                      {Array.isArray(oppSnap.pv) && oppSnap.pv.length ? (
-                        oppSnap.pv.filter((n) => typeof n === "string").map((n, i) => <CardImage key={i + n} card={oppCard(n)} name={n} width={34} />)
-                      ) : (
-                        <Swords size={30} color={P.sub} />
-                      )}
+                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 50 }}>
+                      <Swords size={30} color={P.sub} />
                     </div>
-                    <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{oppSnap.dn || "デッキ"}</b>
+                    <b style={{ fontSize: 14, lineHeight: 1.3, color: P.sub }}>入室しています</b>
                     <span style={{ fontSize: 11, color: P.sub }}>&nbsp;</span>
                     {badge(oppReady, oppReady ? "準備OK" : "準備中")}
                   </>
