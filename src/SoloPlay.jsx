@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -1929,6 +1929,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
       if (!m.lose && wid0) setTimeout(() => atkEnd(wid0), 100);
+    } else if (m.t === "won") {
+      // 相手がカードの効果で勝った
+      flash(`相手の《${m.by || "カード"}》の効果で、ゲームに負けました`, 5000);
+      vsFinish(false, "oppeffect");
+    } else if (m.t === "lost") {
+      flash(`相手が《${m.by || "カード"}》の効果でゲームに負けました`, 5000);
+      vsFinish(true, "oppefflose");
     } else if (m.t === "end") {
       // 相手が負けた（投了・山札切れ）
       vsFinish(true, m.reason === "deckout" ? "oppdeckout" : "oppresign");
@@ -2129,6 +2136,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
   const useCard = (id, to, mode, alt) => {
     mode = mode || (to === "battle" ? "creature" : "spell");
+    // 進化元に含まれるカードの枚数でコストが下がる（ゴルギーオージャー）：先に進化元を選んでもらう
+    const er = mode === "creature" && !(alt && alt.evoDone) ? evoCountReduce(st.cards[id].c) : null;
+    if (er && zoneOf(st, id) === "hand" && evoAsk({ id, kind: "usecost", to, mode, alt, er }, false)) return;
     if (mode === "spell") to = spellTo(st.cards[id].c);
     const cost = alt && alt.cost != null ? alt.cost : costFor(st.cards[id].c, mode);
     const fromHand = zoneOf(st, id) === "hand";
@@ -2192,7 +2202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
-    const steps = opt.auto ? stepsFor(id, mode) : [];
+    const steps = opt.auto ? stepsFor(id, mode, !!(alt && alt.evo && alt.evo.length)) : [];
     const viaUse = mode === "spell" && (steps.length > 0 || emblem);
     const name = live.current.cards[id].n;
     const fromZone = zoneOf(live.current, id);
@@ -2286,7 +2296,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
+  const AUTO = { win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -2299,10 +2309,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
   const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
-  const stepsFor = (id, mode) => {
+  const stepsFor = (id, mode, evoNow) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
-    const evolved = !!(c && (c.under || []).length);
+    const evolved = !!evoNow || !!(c && (c.under || []).length);
     return r && r.steps.length ? r.steps.filter((x) => !x.evoOnly || evolved).map((x) => ({ ...x, src: id })) : [];
   };
   // ファイナル革命：同じターン（極限はゲーム中）に他のファイナル革命を使っていなければ、効果の手順を返す
@@ -2385,6 +2395,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}に「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
           s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: x.power || 0, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
         });
+        return [];
+      }
+      case "win": {
+        const sc = x.src && s0.cards[x.src];
+        const have = sc ? 1 + (sc.under || []).length : 0;
+        if (x.min && have < x.min) return flash(`《${sc ? sc.n : ""}》に含まれるカードは${have}枚（${x.min}枚以上必要）なので、ゲームには勝てません`, 4500), [];
+        const nm = sc ? sc.n : "カード";
+        if (x.win) {
+          change(`《${nm}》の効果でゲームに勝つ`, (s) => (s.win = s.win || s.turn || 1));
+          if (vs) {
+            vsSend({ t: "won", by: nm });
+            vsFinish(true, "effect");
+          } else flash(`《${nm}》の効果でゲームに勝ちました！`, 6000);
+        } else {
+          change(`《${nm}》の効果でゲームに負ける`, () => {});
+          if (vs) {
+            vsSend({ t: "lost", by: nm });
+            vsFinish(false, "efflose");
+          } else flash(`《${nm}》の効果でゲームに負けました`, 6000);
+        }
         return [];
       }
       case "deckunder": {
@@ -4092,10 +4122,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${srcName}》`) : stepLabel(x)}</div>
                     {yesNo(
-                      x.k === "draw" && x.upTo ? (
-                        Array.from({ length: x.n }, (_, k) => k + 1).map((k) => (
+                      (x.k === "draw" || x.k === "top") && x.upTo ? (
+                        Array.from({ length: x.per === "cards" ? 1 + ((st.cards[fx.src] && st.cards[fx.src].under) || []).length : x.n }, (_, k) => k + 1).map((k) => (
                           <button key={k} onClick={() => fxDo(null, k)} style={sbtn(true)}>
-                            {k}枚引く
+                            {k}枚{x.k === "draw" ? "引く" : "置く"}
                           </button>
                         ))
                       ) : (
@@ -5516,7 +5546,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const myPrev = [...myRows].sort((a, b) => b.q - a.q).slice(0, 4);
         const panel = (mine) => ({ flex: 1, minWidth: 0, padding: "12px 10px", borderRadius: 14, background: P.card, border: `2px solid ${mine ? P.accent : P.line}`, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, textAlign: "center" });
         const badge = (on, t) => <span style={{ padding: "2px 10px", borderRadius: 10, fontSize: 11.5, fontWeight: 700, background: on ? "#3f8f55" : P.line, color: on ? "#fff" : P.sub }}>{t}</span>;
-        const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了" };
+        const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果で勝利", oppeffect: "相手のカードの効果", efflose: "カードの効果で敗北", oppefflose: "相手のカードの効果で敗北" };
         return (
           <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px 24px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
@@ -5964,6 +5994,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               fxRef.current = f2;
               setFx(f2);
               return fxDoRef.current && fxDoRef.current(f2.steps[f2.i].k === "pick" ? [e.id] : [], undefined, f2);
+            }
+            if (e.kind === "usecost") {
+              // 進化元（とその下のカード）の枚数ぶん、コストを下げてから使う
+              const cnt = ids.reduce((n, x) => n + 1 + (live.current.cards[x].under || []).length, 0);
+              const base = costOf(live.current.cards[e.id].c) || 0;
+              return useCard(e.id, e.to, e.mode, { ...(e.alt || {}), evoDone: true, evo: ids, cost: Math.max(Math.min(e.er.min, base), base - e.er.per * cnt), label: e.alt && e.alt.label ? e.alt.label : "進化元の数で軽減" });
             }
             doUse(e.id, e.to, e.mode, e.mana, { ...(e.alt || {}), evoDone: true, evo: ids });
           };

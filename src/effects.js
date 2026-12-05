@@ -371,6 +371,13 @@ function parseSentence(s0, ctx) {
     .trim();
   s = s.replace(/^(?:メテオバーン\s*)?(?:KM[−―-])?(?:スーパー・|W・|ウルトラ)?シールド・プラス\s*[−―:：-]\s*/, "");
   if (!s) return [];
+  // カードの効果でゲームに勝つ・負ける
+  {
+    const wm = s.match(/^(?:このクリーチャーに含まれるカードが(\d+)枚以上あれば、)?(自分|相手)は(ゲームに勝つ|ゲームに負ける)/);
+    if (wm) return [{ k: "win", min: wm[1] ? +wm[1] : 0, win: (wm[2] === "自分") === (wm[3] === "ゲームに勝つ") }];
+  }
+  // 「このクリーチャーに含まれるカードの枚数まで、山札の上からマナゾーンに置く」（ゴルギーオージャー）
+  if (/^このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く/.test(s)) return [{ k: "top", n: 1, per: "cards", upTo: true, may: true, tap: false, to: "mana" }];
   // 邪眼左神エンドレス：各プレイヤーが自分のクリーチャー2体を選び、1体をもう1体の下に置く
   if (/^各プレイヤー1人につき、そのプレイヤーのクリーチャーを2体選び、そのうち1体をもう1体の下に置いてもよい/.test(s))
     return [{ k: "stack2", may: true }, { k: "opp", text: "相手も、自身のクリーチャーを2体選び、そのうち1体をもう1体の下に置いてもよい（相手が自分で処理）" }];
@@ -875,6 +882,8 @@ export function stepLabel(x) {
       return `山札の上から${x.n}枚を見る`;
     case "gstrike":
       return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
+    case "win":
+      return `${x.min ? `含まれるカードが${x.min}枚以上なら、` : ""}${x.win ? "このゲームに勝つ" : "このゲームに負ける"}`;
     case "declare":
       return "数字を1つ選んで宣言する";
     case "stack2":
@@ -1305,7 +1314,7 @@ export function evoInfo(card) {
   const t = card.t || "";
   const lines = card.e ? cleanText(card.e).split("\n").map((l) => l.trim()) : [];
   for (const l of lines) {
-    const m = l.match(/^([^:−\-()、。]{0,14}?進化[^:−\-()、。]{0,6}?)\s*[:−\-]\s*(.*)$/);
+    const m = l.match(/^((?:G-)?[^:−\-()、。]{0,14}?進化[^:−\-()、。]{0,6}?)\s*[:−\-]\s*(.*)$/);
     if (!m) continue;
     const name = m[1];
     if (/S-MAX|オレ|っぽい|デッキ|GR|呪文/.test(name)) return null;
@@ -1731,4 +1740,11 @@ export function entryMetaHit(m, c, manaN, hasCip) {
     if (m.neg ? hit : !hit) return false;
   } else if (m.neg) return false;
   return true;
+}
+
+// 「このクリーチャーの召喚コストを、進化元に含まれるカード1枚につき2少なくする。ただし、そのコストは2以下にはならない」（ゴルギーオージャー）
+export function evoCountReduce(card) {
+  if (!card || !card.e) return null;
+  const m = cleanText(card.e).replace(/\s+/g, "").match(/召喚コストを、?進化元に含まれるカード1枚につき(\d+)少なくする。?ただし、?そのコストは(\d+)以下にはならない/);
+  return m ? { per: +m[1], min: +m[2] } : null;
 }
