@@ -607,6 +607,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ["pointerdown", "keydown", "touchstart"].forEach((e) => window.removeEventListener(e, mark));
     };
   }, [vs && vs.room]);
+  // Zラッシュ：対戦では、相手のシールドの数が減ったときにも（相手の盤面が届いた時に）解放する
+  const oppShieldRef = useRef(null);
+  useEffect(() => {
+    if (!vs || !oppSnap || !Array.isArray(oppSnap.shield) || vsPhase !== "game") {
+      oppShieldRef.current = null;
+      return;
+    }
+    const nowN = oppSnap.shield.length;
+    const was = oppShieldRef.current;
+    oppShieldRef.current = nowN;
+    if (was == null || nowN >= was) return;
+    const s0 = live.current;
+    const hit = s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].hp && s0.cards[id].hp.zrush && !s0.cards[id].hy);
+    if (!hit.length) return;
+    change(`Zラッシュ：相手のシールドが離れたので、${hit.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => hit.forEach((id) => hyperOn(s, id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -634,7 +651,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c && c.hp && c.hy) s.cards[id] = { ...c, c: c.hp.off, hy: 0 };
   };
   const hyperCheck = (prev, n) => {
-    if (!prev.z.shield.some((id) => !n.z.shield.includes(id))) return;
+    // Zラッシュ：お互いどちらかのシールドが離れたとき（一人回しでは相手のシールドの数が減ったとき）
+    if (!prev.z.shield.some((id) => !n.z.shield.includes(id)) && !(!vs && n.opp < prev.opp)) return;
     const hit = n.z.battle.filter((id) => n.cards[id].up && n.cards[id].hp && n.cards[id].hp.zrush && !n.cards[id].hy);
     if (!hit.length) return;
     hit.forEach((id) => hyperOn(n, id));
@@ -1453,7 +1471,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!atkCards(live.current).length && !choose) resolveAttack();
   };
   // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
-  const resolveAttack = () => {
+  const resolveAttack0 = () => {
     const s0 = live.current;
     if (!s0.atk) return;
     const { id, target } = s0.atk;
@@ -1474,6 +1492,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       flash(`ダイレクトアタック！ ${s0.turn || 1}ターン目で勝ちです`, 5000);
     }
+  };
+  // 攻撃の終わりに誘発する能力（ダグラジャパニカンなど）
+  const atkEnd = (id) => {
+    if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
+    startFx(id, "atkend");
+  };
+  const resolveAttack = () => {
+    const s0 = live.current;
+    const id = s0.atk && s0.atk.id;
+    resolveAttack0();
+    // 対戦で相手に送った攻撃は、相手の返事（atkres）が来てから攻撃の終わり
+    if (id && !(vs && s0.cards[id] && zoneOf(s0, id) === "battle")) setTimeout(() => atkEnd(id), 0);
   };
   // 手札のカードを攻撃時の能力で使う
   const useAtk = (h, kind) => {
@@ -1726,6 +1756,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}）`, (s) => place(s, wid, "grave"));
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else flash(m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+      // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
+      if (!m.lose && wid0) setTimeout(() => atkEnd(wid0), 100);
     } else if (m.t === "end") {
       // 相手が負けた（投了・山札切れ）
       vsFinish(true, m.reason === "deckout" ? "oppdeckout" : "oppresign");
@@ -2389,6 +2421,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "oact") {
       vsOact(x, fx.name || "", ids);
+      // 捨てさせたカードのコストを覚えておく（「同じコストの相手のクリーチャー」用）
+      if (x.look && vsPeekRef.current && ids.length) {
+        const nm = vsPeekRef.current[ids[0]];
+        const cd = nm && oppCard(nm);
+        if (cd) fxRef.current = { ...fxRef.current, lastCost: parseInt(cd.k, 10) };
+      }
       return fxNext();
     }
     if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
@@ -2559,6 +2597,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zz = el && el.closest("[data-zone]");
     return zz ? zz.getAttribute("data-zone") : null;
   };
+  // 対戦：ドラッグしているカードの下にある相手のクリーチャー（番号）
+  const oppCreatureAt = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    const c = el && el.closest("[data-oppc]");
+    return c ? +c.getAttribute("data-oppc") : null;
+  };
   const startDrag = (id) => (e) => {
     const sx = e.clientX;
     const sy = e.clientY;
@@ -2566,7 +2610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const onMove = (ev) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
       moved = true;
-      setDrag({ id, x: ev.clientX, y: ev.clientY, over: zoneAt(ev.clientX, ev.clientY) });
+      setDrag({ id, x: ev.clientX, y: ev.clientY, over: zoneAt(ev.clientX, ev.clientY), oppc: oppCreatureAt(ev.clientX, ev.clientY) });
     };
     const onUp = (ev) => {
       window.removeEventListener("pointermove", onMove);
@@ -2581,6 +2625,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const to = zoneAt(ev.clientX, ev.clientY);
       const from = zoneOf(st, id);
+      // 相手のクリーチャーの上で離したら、そのクリーチャーを直接攻撃する
+      const oc = vs && oppSnap ? oppCreatureAt(ev.clientX, ev.clientY) : null;
+      if (oc != null) {
+        if (from !== "battle" || !isCreature(st.cards[id].c)) return flash("相手のクリーチャーを攻撃できるのは、バトルゾーンのクリーチャーです");
+        if (st.cards[id].tap) return flash("タップしているクリーチャーは攻撃できません");
+        if (!canAttack(id)) return flash("いまは攻撃できません");
+        return attack(id, "creature", oc);
+      }
       if (!to || to === from || to === "look") return;
       // 選んでいるカードを動かしたときは、選んだカードをまとめて動かす
       if (multi && multi.includes(id) && multi.length > 1) {
@@ -2893,7 +2945,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {o.battle.map((b, i) => {
                     const c = oppCard(b.n);
                     return (
-                      <div key={"b" + i} style={{ position: "relative" }}>
+                      <div key={"b" + i} data-oppc={i} style={{ position: "relative", borderRadius: 4, outline: drag && drag.oppc === i ? `3px solid ${P.accent}` : "none" }}>
                         {small(b.n, 40, "b" + i, b.tap)}
                         {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
@@ -3224,7 +3276,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : zoneIds.filter((id) => (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && tapOk(st, id, x.tapf));
+                const ok = allNg ? [] : zoneIds.filter((id) => (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && tapOk(st, id, x.tapf));
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
@@ -3675,7 +3727,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const fits = (o) => {
                   const c = ocard(o);
                   if (x.tapf && o && typeof o === "object" && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
-                  return !c || !x.f || x.f.loose || matchFilter(x.f, c);
+                  const f = x.sameCost && fx.lastCost != null && !isNaN(fx.lastCost) ? { ...x.f, min: fx.lastCost, max: fx.lastCost } : x.f;
+                  return !c || !f || f.loose || matchFilter(f, c);
                 };
                 const idxs = list.map((o, i) => i);
                 const cands = fx.all ? idxs : idxs.filter((i) => fits(list[i]));
