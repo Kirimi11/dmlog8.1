@@ -122,7 +122,7 @@ const costFor = (c, mode) => {
 };
 // ドリーム・クリーチャー：すでにバトルゾーンにいるときは、新たに出せない（進化で重ねる元になっているものは数えない）
 const isDream = (c) => /ドリーム・クリーチャー/.test((c && c.t) || "");
-const dreamBlocked = (s, id, evo) => !!(s.cards[id] && isDream(s.cards[id].c) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && isDream(s.cards[b].c) && !(evo || []).includes(b)));
+const dreamBlocked = (s, id) => !!(s.cards[id] && isDream(s.cards[id].c) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && isDream(s.cards[b].c)));
 const isSpell = (c) => /呪文/.test((c && c.t) || "") && !/クリーチャー/.test((c && c.t) || "");
 
 function CardBack({ w, label, onClick }) {
@@ -967,7 +967,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // カードを動かす（盤面 s を直接書き換える）
   const place = (s, id, to, o = {}) => {
     const from = zoneOf(s, id);
-    if (to === "battle" && from !== "battle" && dreamBlocked(s, id, o.evo)) {
+    if (to === "battle" && from !== "battle" && dreamBlocked(s, id)) {
       s.exlMsg = [...(s.exlMsg || []), `ドリーム・クリーチャーがすでにいるので、《${s.cards[id].n}》は出せません`];
       return;
     }
@@ -1596,6 +1596,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return doUse(h, sp ? spellTo(s0.cards[h].c) : "battle", sp ? "spell" : "creature", []);
     }
     if (!at || zoneOf(s0, at) !== "battle") return flash("攻撃しているクリーチャーがバトルゾーンにいません");
+    if (dreamBlocked(s0, h)) return flash("ドリーム・クリーチャーがすでにバトルゾーンにいるので、《" + hn + "》は出せません", 3500);
     const an = s0.cards[at].n;
     if (kind === "invade") {
       change(`侵略：《${hn}》を《${an}》の上に重ねる`, (s) => {
@@ -2101,7 +2102,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const doUse = (id, to, mode, mana, alt) => {
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
-    if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id, alt && alt.evo)) return flash("ドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
+    if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id)) return flash("ドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
