@@ -1163,6 +1163,23 @@ export function discardBorrow(card) {
   return null;
 }
 
+// 「自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、自分の山札の上から1枚をタップしてマナゾーンに置いてもよい」（創世竜 Drache der'Zen）
+// → [{ f, what, text, steps }]
+export function manaUseBonus(card) {
+  if (!card) return [];
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f.e) continue;
+    for (const l of cleanText(f.e).split("\n")) {
+      const m = l.trim().match(/^(?:自分のターン中、)?(.*?)を(?:1つ|1枚|1体)、自分のマナゾーンから(?:実行|使|唱|召喚)(?:して|する)(?:も)?よい。そうしたら、(.*)$/);
+      if (!m) continue;
+      const steps = parseBody(m[2]);
+      if (steps.length) out.push({ f: parseFilter(m[1]), what: m[1], text: m[2], steps });
+    }
+  }
+  return out;
+}
+
 // シンカパワー：「このクリーチャー（タマシード）が進化する時、〜」→ [{ text, steps }]（進化したクリーチャーを src にして処理する）
 export function evoPowers(card) {
   if (!card) return [];
