@@ -9,5 +9,16 @@
     "api/scan.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/(cards|cards-text|cards-hash|qa)\\.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=600, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
 }
