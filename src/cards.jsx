@@ -580,8 +580,9 @@ export function searchCards(db, query, opts = {}) {
       else continue;
     }
     if (civs.length || civMode !== "all") {
-      const all = cardFaces(c).flatMap((f) => f.c || []);
-      if (civs.length && !civs.every((v) => all.includes(v))) continue;
+      // データに混じる「自然[ジョーカーズ]」「VR  水」などの表記ゆれは、含まれる文明に直す。「ゼロ」は無色のこと
+      const all = cardFaces(c).flatMap((f) => (f.c || []).flatMap((v) => (/無色|ゼロ/.test(v) ? ["無色"] : ["光", "水", "闇", "火", "自然"].filter((z) => v.includes(z)))));
+      if (civs.length && !civs.every((v) => all.includes(v === "ゼロ" ? "無色" : v))) continue;
       const n = new Set(all.filter((v) => v !== "無色")).size;
       if (civMode === "multi" && n < 2) continue;
       if (civMode === "mono" && n !== 1) continue;
@@ -629,6 +630,9 @@ export function searchCards(db, query, opts = {}) {
   return limit ? out.slice(0, limit) : out;
 }
 
+// カードタイプとして選べるもの：データに混じる注釈文・カード名・パワー表記などを除く
+const TYPE_WORD = /(?:クリーチャー|呪文|タマシード|クロスギア|オーラ|フィールド|城|ウエポン|フォートレス|ゴッド|キング・セル|デュエリスト|零龍星雲|零龍の儀|禁断の鼓動|デンジャラス・カード|ルール・プラス)$/;
+export const isCardType = (t) => !!t && TYPE_WORD.test(t) && !/[（）()。：、\s　+]|S・トリガー/.test(t);
 export const CIV_LIST = ["光", "水", "闇", "火", "自然", "ゼロ"];
 export const CIV_COLOR = { 光: "#d9b300", 水: "#2f7fd8", 闇: "#4a4458", 火: "#d8432e", 自然: "#3a9a4a", ゼロ: "#9a9a9a", 無色: "#9a9a9a" };
 
@@ -2376,7 +2380,7 @@ function FilterPanel({ f, styles, onClose }) {
         <span style={{ ...rowLabel, paddingTop: 8 }}>文明</span>
         <div style={{ flex: 1 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {["火", "水", "光", "闇", "自然", "ゼロ"].map((c) => (
+            {["火", "水", "光", "闇", "自然", "無色"].map((c) => (
               <button key={c} onClick={() => f.setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={toggle(f.civs.includes(c))}>
                 {c}
               </button>
@@ -2397,7 +2401,7 @@ function FilterPanel({ f, styles, onClose }) {
         <select value={f.type} onChange={(e) => f.setType(e.target.value)} style={{ ...sel, flex: 1 }}>
           <option value="">選択</option>
           <option value="クリーチャー">クリーチャー（すべて）</option>
-          {(db?.types || []).map((t) => (
+          {(db?.types || []).filter(isCardType).map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
