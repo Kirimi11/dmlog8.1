@@ -763,7 +763,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
     res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
   } else {
@@ -984,6 +984,11 @@ export function attackAbilities(card) {
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
     const gm = l.trim().match(/^逆転撃\s*\[([^\]]*?)\((\d+)\)\]/);
     if (gm && !out.some((x) => x.k === "gyaku")) out.push({ k: "gyaku", n: +gm[2], civs: gm[1].split("/").map((x) => x.trim()).filter(Boolean) });
+  }
+  // D・D・D[水(1)]：自分のクリーチャーが攻撃する時、コストを払って手札から実行できる
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const dm = l.trim().match(/^D・D・D\s*\[([^\]]*?)\((\d+)\)\]/);
+    if (dm && !out.some((x) => x.k === "ddd")) out.push({ k: "ddd", n: +dm[2], civs: dm[1].split("/").map((x) => x.trim()).filter(Boolean) });
   }
   // 効果文がないときは、能力の名前（cards.json の a）だけで、条件なしとして扱う
   for (const a of card.a || []) {
@@ -1531,4 +1536,14 @@ export function hyperPair(card) {
   }
   hyCache.set(card, res);
   return res;
+}
+
+// 自分のバトルゾーンのカードが与える「D・D・D」コストの軽減
+export function dddReduce(card) {
+  let n = 0;
+  for (const l of String((card && card.e) || "").normalize("NFKC").split("\n")) {
+    const m = l.match(/自分の「D・D・D」コストを(\d+)少なくする/);
+    if (m) n += +m[1];
+  }
+  return n;
 }
