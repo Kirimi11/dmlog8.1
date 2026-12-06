@@ -2434,7 +2434,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 自動で進められる手順を実行する。返り値は、新しく誘発した効果（GR召喚したクリーチャーの「出た時」など）
   const runStep = (x) => {
     const s0 = live.current;
-    const n = x.per === "shieldup" ? shieldUpCount(s0) * (x.n || 1) : x.n || 1;
+    const n = x.per === "shieldup" ? shieldUpCount(s0) * (x.n || 1) : x.per && x.per.zone ? s0.z[x.per.zone].filter((id) => !x.per.f || x.per.f.loose || matchFilter(x.per.f, s0.cards[id].c)).length * (x.n || 1) : x.n || 1;
     switch (x.k) {
       case "draw":
         if (!s0.z.deck.length) return flash("山札がありません"), [];
