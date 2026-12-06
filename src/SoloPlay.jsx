@@ -2238,8 +2238,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
-    const steps = opt.auto ? stepsFor(id, mode, !!(alt && alt.evo && alt.evo.length)) : [];
+    const evoNow = !!(alt && alt.evo && alt.evo.length);
+    const steps = opt.auto ? stepsFor(id, mode, evoNow) : [];
     const viaUse = mode === "spell" && (steps.length > 0 || emblem);
+    const abParts = opt.auto && mode !== "spell" ? abilParts(id, mode, evoNow) : [];
     const name = live.current.cards[id].n;
     const fromZone = zoneOf(live.current, id);
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
@@ -2258,7 +2260,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone);
-    if (steps.length || emblem || mg.length || mb.length) queue([...(steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : []), ...mg, ...mb]);
+    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : [];
+    if (steps.length || emblem || mg.length || mb.length) queue([...mainEffs, ...mg, ...mb]);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
   // 手札（墓地など）から使うとき、踏み倒し・代わりのコストなどがあれば、ふつうに使うか選ぶ
@@ -2377,11 +2380,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 同時に誘発した複数の能力は、能力ごとに別の効果にして、好きな順番で処理できるようにする（split に入れる）
   const flatEffs = (effs) => effs.flatMap((e) => (e && e.split ? e.split : [e]));
-  const effFor = (id, mode) => {
+  // 能力ごとの手順（複数の能力があるときは別々に）
+  const abilParts = (id, mode, evoNow) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
-    const name = c ? c.n : "";
-    const evolved = !!(c && (c.under || []).length);
+    const evolved = !!evoNow || !!(c && (c.under || []).length);
     const parts = [];
     if (r && mode !== "spell" && r.abil && r.abil.length > 1 && r.abil.every((a) => a.steps.length)) {
       r.abil.forEach((a) => {
@@ -2389,9 +2392,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (st2.length) parts.push(st2);
       });
     } else {
-      const st1 = stepsFor(id, mode);
+      const st1 = stepsFor(id, mode, evoNow);
       if (st1.length) parts.push(st1);
     }
+    return parts;
+  };
+  const effFor = (id, mode) => {
+    const c = live.current.cards[id];
+    const name = c ? c.n : "";
+    const parts = abilParts(id, mode);
     const soul = soulFor(id, mode);
     if (soul.length) parts.push(soul);
     if (mode === "creature") {
