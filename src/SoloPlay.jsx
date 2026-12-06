@@ -3176,7 +3176,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const veil = Math.max(0, Math.min(90, opt.matVeil ?? 45)) / 100;
   const veilC = P.bg && /^#[0-3]/.test(P.bg) ? "0,0,0" : "255,255,255";
   return (
-    <div style={{ minHeight: "100%", boxSizing: "border-box", color: "#2b2620", ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
+    <div style={{ minHeight: "100%", boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
