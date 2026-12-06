@@ -278,6 +278,10 @@ function matShrink(file) {
 
 // 対戦：相手に送る「見えている盤面」。手札・山札の中身は送らない（枚数だけ）
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
+// エスケープ・シールド・セイバーを持つか（効果文の行頭にあるキーワード）
+const hasKwLine = (c, w) => [c, ...((c && c.b) || [])].some((f) => f && f.e && new RegExp(`(?:^|\\n)\\s*${w}(?:\\s|$|[（(])`).test(String(f.e).normalize("NFKC")));
+const hasEscape = (c) => hasKwLine(c, "エスケープ");
+const hasSaver = (c) => hasKwLine(c, "シールド・セイバー");
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
 function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
@@ -890,6 +894,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const to = (id) => zoneOf(n, id);
     const effs = [];
     left.forEach((id) => {
+      // エスケープ：破壊されるかわりに、自分のシールドをひとつ手札に加えてもよい（そのS・トリガーは使えない）。しないなら、ふつうの「離れた時・破壊された時」
+      if (to(id) === "grave" && hasEscape(n.cards[id].c) && n.z.shield.length) {
+        const rest = [...stepsFor(id, "leave"), ...stepsFor(id, "destroy")].map((x) => ({ ...x, elsePrev: true }));
+        effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "shield", n: 1, may: true, to: "hand", f: {}, cond: "エスケープ：破壊されるかわりに、シールドを1つ手札に加える（S・トリガーは使えない）", src: id }, { k: "self", to: "battle", ifPrev: true, noEtb: true, src: id }, ...rest], "escape"));
+        return;
+      }
       effs.push(effFor(id, "leave"));
       if (to(id) === "grave") effs.push(effFor(id, "destroy"));
     });
@@ -2108,7 +2118,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         vsSend({ t: "atkres", lose: true });
         return vsFinish(false, "direct");
       }
-      const ids = st.z.shield.slice(0, Math.min(a.breaks || 1, st.z.shield.length));
+      const ids = st.z.shield.slice(0, Math.min(a.breaks == null ? 1 : a.breaks, st.z.shield.length));
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
       markGrant(got);
@@ -2350,7 +2360,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
-    x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
+    x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "self" && x.noEtb ? true : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -2358,7 +2368,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", bad: "B・A・D（ターンの終わり）" };
   const stepsFor = (id, mode, evoNow) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
@@ -2587,6 +2597,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!ids.length) return [];
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
+      }
+      case "self": {
+        // エスケープ：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
+        const sc = s0.cards[x.src];
+        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(`効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle"));
+        return [];
       }
       case "afteratk":
         afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to }];
@@ -2834,9 +2850,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "self") {
       const id = x.src;
-      if (x.to === "cast") return fxNext(useTrigger(id));
+      if (x.to === "cast") return fxNext(x.stay ? stepsFor(id, "spell") : useTrigger(id, x.spellSide));
       const from = zoneOf(st, id);
-      if (x.to === "battle" && from !== "battle" && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
+      if (x.to === "battle" && from !== "battle" && !x.noEtb && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (from || parentOf(st, id))
@@ -2844,7 +2860,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           place(s, id, x.to, { bottom: x.bottom, tap: x.tap });
           if (ev) stackEvo(s, id, ev);
         });
-      return fxNext([], false, x.to === "battle" && from !== "battle" ? [effFor(id, "creature")].filter(Boolean) : []);
+      return fxNext([], false, x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : []);
     }
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
@@ -2950,10 +2966,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const brokenEffs = (ids) => [...ids.filter((id) => hasStrig(live.current.cards[id].c) || grantRef.current.has(id)).map(trigEff), ...ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff)];
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
-  const useTrigger = (id) => {
+  const useTrigger = (id, spellSide) => {
     const c = live.current.cards[id].c;
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
-    const mode = spellStrig || isSpell(c) ? "spell" : "creature";
+    const mode = spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
     const to = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
     change(`S・トリガー：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : "出す"}`, (s) => place(s, id, to));
     return stepsFor(id, mode);
@@ -4674,6 +4690,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     );
                   })}
+                  {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && !st.oppAtk.direct && (st.oppAtk.breaks == null ? 1 : st.oppAtk.breaks) > 0 && st.z.shield.length > 0 && st.z.battle.filter((id) => st.cards[id].up && hasSaver(st.cards[id].c)).map((id) => (
+                    <div key={`ss${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                      <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
+                        <b>{st.cards[id].n}</b>
+                        <div style={{ color: P.sub }}>シールド・セイバー：シールド1枚のブレイクのかわりに、これを破壊する</div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          change(`シールド・セイバー：《${st.cards[id].n}》を破壊して、シールド1枚のブレイクを防ぐ`, (s) => {
+                            place(s, id, "grave");
+                            s.oppAtk = { ...s.oppAtk, breaks: Math.max(0, (s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks) - 1), saved: (s.oppAtk.saved || 0) + 1 };
+                          });
+                        }}
+                        style={sbtn(true)}
+                      >
+                        破壊して防ぐ
+                      </button>
+                    </div>
+                  ))}
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                     {st.oppAtk.vs && !blocked && (
                       <button onClick={vsTake} style={sbtn(true)}>

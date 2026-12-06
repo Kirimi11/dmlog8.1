@@ -21,6 +21,28 @@ const CIVS = ["光", "水", "闇", "火", "自然"];
 const ZONE = { 墓地: "grave", マナゾーン: "mana", 手札: "hand", 山札: "deck", バトルゾーン: "battle", シールドゾーン: "shield" };
 
 // 日本語の部分だけ、全角を半角に、注釈（かっこ書き）を消す
+// キーワード能力の（　）の中の説明文を、効果の文に直す（スマッシュ・バースト／ラスト・バースト／マジボンバーなど）
+const KW_EXPAND = [
+  [/(?:^|\n)\s*(?:スマッシュ・バースト)\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r.replace(/このカードの呪文側を、?バトルゾーンに置いたまま/, "このカードの呪文側を、バトルゾーンに置いたまま") + "。"],
+  [/(?:^|\n)\s*(?:メガ・)?ラスト・バースト\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r.replace(/このクリーチャーが離れて、手札、マナゾーン、または墓地に置かれた時/, "このクリーチャーがバトルゾーンを離れた時") + "。"],
+  [/(?:^|\n)\s*[＜<]マジボンバー[＞>]\s*\d+\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r + "。"],
+];
+export function expandKw(e) {
+  let t = String(e || "").normalize("NFKC");
+  if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return e;
+  KW_EXPAND.forEach(([re, f]) => (t = t.replace(re, f)));
+  // マーシャル・タッチ：出た時、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら MT 能力を使う
+  if (/マーシャル・タッチ/.test(t)) {
+    const body = (t.match(/(?:^|\n)\s*MT\s*[−\-―]\s*([^\n]*)/) || [])[1];
+    if (body) {
+      const b = body.replace(/（[^（）]*）|\([^()]*\)/g, "").trim();
+      t = t
+        .replace(/(?:^|\n)\s*マーシャル・タッチ[^\n]*/, "\nこのクリーチャーが出た時、自分の他のクリーチャーを1体、バトルゾーンから手札に戻してもよい。そうしたら、" + b)
+        .replace(/(?:^|\n)\s*MT\s*[−\-―][^\n]*/, "");
+    }
+  }
+  return t;
+}
 export function cleanText(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
@@ -408,6 +430,16 @@ function parseSentence(s0, ctx) {
     return [{ k: "pick", from: ZONE[mq[5]], ...(mq[6] ? { from2: ZONE[mq[6]] } : {}), n: +mq[3], upTo: !!mq[4], may: true, to: "battle", sumMax: +mq[1], f, cond: `${mq[2]}（コストの合計${mq[1]}以下）` }];
   }
   }
+  // 「自分の他のクリーチャーを1体、バトルゾーンから手札に戻してもよい」（マーシャル・タッチ）
+  {
+    const mt = s.match(/^自分の(他の)?([^。]*?)を(\d+)(?:体|枚)(まで)?、?バトルゾーンから(?:自分の)?手札に戻(?:す|してもよい)。?$/);
+    if (mt) return [{ k: "pick", from: "battle", n: +mt[3], upTo: !!mt[4], may: /もよい/.test(s), to: "hand", ...(mt[1] ? { other: true } : {}), f: parseFilter(mt[2]), cond: mt[2] }];
+  }
+  // マジボンバー：「コスト5以下のクリーチャーを1体、自分の手札または山札の上から、バトルゾーンに出してもよい」
+  {
+    const mb = s.match(/^(コスト\d+以下の[^。]*?)を1(?:体|枚)、?自分の手札または山札の上から、?(?:バトルゾーンに)?出(?:す|してもよい)。?$/);
+    if (mb) return [{ k: "pick", from: "look", from2: "hand", n: 1, may: true, to: "battle", f: parseFilter(mb[1]), cond: mb[1] }, { k: "rest", to: "deck", bottom: false, shuffle: false }];
+  }
   // 「このクリーチャーに含まれるカードの枚数まで、山札の上からマナゾーンに置く」（ゴルギーオージャー）
   if (/^このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く/.test(s)) return [{ k: "top", n: 1, per: "cards", upTo: true, may: true, tap: false, to: "mana" }];
   // 邪眼左神エンドレス：各プレイヤーが自分のクリーチャー2体を選び、1体をもう1体の下に置く
@@ -531,6 +563,8 @@ function parseSentence(s0, ctx) {
       return [{ k: "look", n: +q[1], may: true }];
     }
     if (/^この呪文をコストを支払わずに唱えてもよい。?$/.test(s)) return [{ k: "self", to: "cast", may: true }];
+    // スマッシュ・バースト／ラスト・バースト：このカードの呪文側を唱える
+    if ((q = s.match(/^このカードの呪文側を(、?バトルゾーンに置いたまま)?、?コストを支払わずに唱えてもよい。?$/))) return [{ k: "self", to: "cast", may: true, spellSide: true, stay: !!q[1] }];
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
     if ((q = s.match(/^(種族|文明)を1つ選ぶ。?$/))) {
@@ -878,7 +912,7 @@ const cache = new Map();
 export function parseFace(e, kind) {
   const key = kind + "\u0001" + (e || "");
   if (cache.has(key)) return cache.get(key);
-  const t = cleanText(e);
+  const t = cleanText(expandKw(e));
   // ▶ で始まる行は、直前の「次のうちいずれか…選ぶ」の選択肢
   const lines = [];
   t.split("\n").forEach((l0) => {
