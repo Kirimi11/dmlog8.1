@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -500,10 +500,41 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const deckLeft = st.z.deck.length;
   useEffect(() => {
     if (!vs || vsPhase !== "game" || !vsTurn || vsResultRef.current || !st.turn || deckLeft > 0) return;
+    // 「山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに勝つ」（シャコガイルなど）
+    const saver = st.z.battle.find((id) => st.cards[id].up && /山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに(?:自分は)?(?:ゲームに)?勝つ/.test(cleanText((st.cards[id].c || {}).e || "")));
+    if (saver) {
+      const nm = st.cards[saver].n;
+      change(`《${nm}》の効果：山札がなくなったので、負けるかわりに勝つ`, (s) => (s.win = s.win || s.turn || 1));
+      flash(`《${nm}》の効果で、負けるかわりにゲームに勝ちました！`, 6000);
+      vsSend({ t: "won", by: nm });
+      vsFinish(true, "effect");
+      return;
+    }
     vsSend({ t: "end", reason: "deckout" });
     vsFinish(false, "deckout");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deckLeft, vsTurn]);
+  // 常に働く勝利条件：「自分のシールドが10以上あれば、自分はゲームに勝つ」（光霊姫アレフティナなど）。盤面が変わるたびに確かめる
+  useEffect(() => {
+    if (st.win || (vs && (vsPhase !== "game" || vsResultRef.current)) || !st.turn) return;
+    for (const id of st.z.battle) {
+      const c = st.cards[id];
+      if (!c || !c.up || !c.c || !c.c.e) continue;
+      for (const l of cleanText(c.c.e).split("\n")) {
+        const m = l.trim().normalize("NFKC").match(/^(.{2,60}?)(?:であれば|あれば|なら)、(?:自分は)?ゲームに勝つ。?$/);
+        const cond = m && parseIf(m[1]);
+        if (!cond || !ifOk(cond)) continue;
+        change(`《${c.n}》の効果：「${m[1]}」ので、ゲームに勝つ`, (s2) => (s2.win = s2.win || s2.turn || 1));
+        flash(`《${c.n}》の効果でゲームに勝ちました！`, 6000);
+        if (vs) {
+          vsSend({ t: "won", by: c.n });
+          vsFinish(true, "effect");
+        }
+        return;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st]);
   // コインを投げ終わったら、先攻ならそのまま「あなたのターン」
   useEffect(() => {
     if (!coin) return;
@@ -1114,6 +1145,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       delete c.joe;
       delete c.bad;
       delete c.ninja;
+      // バトルゾーンを離れたら別のクリーチャーになるので、「各ターンに1度」の使用済みの記録は消す（出し直せばまた使える）
+      onceRef.current.forEach((k) => k.startsWith(`${id}:`) && onceRef.current.delete(k));
       if (c.hy) {
         c.c = c.hp.off;
         c.hy = 0;
@@ -1180,6 +1213,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
     }
     s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), bt: -1 };
+    // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
+    if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
+    if (vsWaitRef.current && ev.includes(vsWaitRef.current.id)) vsWaitRef.current = { ...vsWaitRef.current, id };
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
   const cipFor = (ids, from, to) => {
@@ -2244,10 +2280,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「手札に戻す」→「手札に戻して」
   const teForm = (t) => t.replace(/する$/, "して").replace(/戻す$/, "戻して").replace(/置く$/, "置いて").replace(/捨てる$/, "捨てて");
   const altSummary = (a) => `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`;
-  const startAlt = (id, a) => {
+  const startAlt = (id, a, resume) => {
     const from = zoneOf(live.current, id);
     if (from !== "use") change(`《${live.current.cards[id].n}》を使うゾーンへ（代わりのコストで${a.spell ? "唱える" : "出す"}）`, (s) => place(s, id, "use"));
-    setAltUse({ id, a, from: from === "use" ? "hand" : from, chosen: [] });
+    setAltUse({ id, a, from: from === "use" ? "hand" : from, chosen: [], resume: !!resume });
   };
   const altCands = (au, s0 = st) => {
     const { id, a } = au;
@@ -2286,17 +2322,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     setAltUse(null);
     doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
+    if (altUse.resume && fxRef.current) fxNext();
   };
   const altCancel = () => {
-    const { id, from } = altUse;
+    const { id, from, resume } = altUse;
     setAltUse(null);
     if (zoneOf(live.current, id) === "use") change(`《${live.current.cards[id].n}》を${ZN[from] || "手札"}に戻す（使うのをやめる）`, (s) => place(s, id, from || "hand"));
+    if (resume && fxRef.current) fxNext();
   };
 
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
+  const AUTO = { plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -2337,16 +2375,39 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!c || zoneOf(live.current, id) !== "battle") return [];
     return (c.under || []).flatMap((u) => (live.current.cards[u] && live.current.cards[u].c ? soulSteps(live.current.cards[u].c, mode) : [])).map((x) => ({ ...x, src: id }));
   };
+  // 同時に誘発した複数の能力は、能力ごとに別の効果にして、好きな順番で処理できるようにする（split に入れる）
+  const flatEffs = (effs) => effs.flatMap((e) => (e && e.split ? e.split : [e]));
   const effFor = (id, mode) => {
-    const steps = stepsFor(id, mode);
-    steps.push(...soulFor(id, mode));
-    if (mode === "creature") steps.push(...frSteps(id, false));
-    return steps.length ? mkEff(id, live.current.cards[id].n, steps, mode) : null;
+    const c = live.current.cards[id];
+    const r = c && effectsOf(c.c, mode);
+    const name = c ? c.n : "";
+    const evolved = !!(c && (c.under || []).length);
+    const parts = [];
+    if (r && mode !== "spell" && r.abil && r.abil.length > 1 && r.abil.every((a) => a.steps.length)) {
+      r.abil.forEach((a) => {
+        const st2 = a.steps.filter((x) => !x.evoOnly || evolved).map((x) => ({ ...x, src: id }));
+        if (st2.length) parts.push(st2);
+      });
+    } else {
+      const st1 = stepsFor(id, mode);
+      if (st1.length) parts.push(st1);
+    }
+    const soul = soulFor(id, mode);
+    if (soul.length) parts.push(soul);
+    if (mode === "creature") {
+      const fr = frSteps(id, false);
+      if (fr.length) parts.push(fr);
+    }
+    if (!parts.length) return null;
+    const effs = parts.map((p) => mkEff(id, name, p, mode));
+    if (effs.length === 1) return effs[0];
+    const all = mkEff(id, name, parts.flat(), mode);
+    return { ...all, split: effs };
   };
   const waitOnly = (wait) => ({ name: null, src: null, steps: [], i: 0, sel: [], all: false, wait });
   // 効果を待機に入れる。処理中のものがなく1つだけならすぐ処理し、同時に2つ以上ならどれから処理するか選ぶ
   const queue = (effs) => {
-    effs = effs.filter(Boolean);
+    effs = flatEffs(effs.filter(Boolean));
     if (!effs.length) return;
     const cur = fxRef.current;
     if (cur) setF({ ...cur, wait: [...cur.wait, ...effs] });
@@ -2509,6 +2570,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }
+      case "plall": {
+        const who = (fxRef.current && fxRef.current.pl) || "me";
+        if (who === "opp") {
+          if (vs) vsSend({ t: "req", by: (fxRef.current && fxRef.current.name) || "", text: `相手のプレイヤーとして：${x.text}` });
+          else flash("相手のプレイヤーが選ばれました（一人回しでは省略）", 3000);
+          return [];
+        }
+        const ids = s0.z[x.from].slice();
+        if (!ids.length) return [];
+        const order = x.shuf ? shuffle(ids) : ids;
+        change(`効果：${ZN[x.from]}の${ids.length}枚を${x.shuf ? "シャッフルして" : ""}${toLabel(x)}へ`, (s) => order.forEach((id) => place(s, id, x.to, { bottom: x.bottom })));
+        return [];
+      }
       case "finish":
         // 唱え終わった呪文を墓地（チャージャーはマナ）へ
         if (s0.z.use.includes(x.src)) change(`《${s0.cards[x.src].n}》の効果を解決（${ZN[x.to]}へ）`, (s) => place(s, x.src, x.to));
@@ -2538,6 +2612,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const mine = s0.z.battle.filter((id) => isCreature(s0.cards[id].c)).length;
       const theirs = os.battle.length;
       return c.cmp === "more" ? mine > theirs : mine < theirs;
+    }
+    if (c.who) {
+      const os = oppSnapRef.current;
+      if (!vs || !os) return true; // 一人回しでは相手の盤面がないので、満たすものとして扱う（暫定）
+      const mine = s0.z.shield.length;
+      const theirs = (os.shield || []).length;
+      const v = c.who === "opp" ? theirs : mine + theirs;
+      const r = c.op === "以下" ? v <= c.n : v >= c.n;
+      return c.neg ? !r : r;
     }
     const f = c.w ? parseFilter(c.w.replace(/^他の/, "")) : null;
     const n = c.up && c.zone === "shield" ? shieldUpCount(s0) : s0.z[c.zone].filter((id) => !f || f.loose || matchFilter(f, s0.cards[id].c)).length;
@@ -2602,7 +2685,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       if (x.k === "oact" && vs) vsOact(x, f.name || "");
-      wait.push(...runStep(x));
+      wait.push(...flatEffs(runStep(x).filter(Boolean)));
       i++;
     }
     if (i < steps.length) return setF({ ...f, steps, i, sel: [], all: false, wait });
@@ -2656,7 +2739,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const steps = cur.steps.slice();
     steps.splice(cur.i + 1, 0, ...ins);
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
-    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...effs] }, skip);
+    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs(effs.filter(Boolean))] }, skip);
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
   const fxDo = (ids, cnt, f0) => {
@@ -3093,7 +3176,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const veil = Math.max(0, Math.min(90, opt.matVeil ?? 45)) / 100;
   const veilC = P.bg && /^#[0-3]/.test(P.bg) ? "0,0,0" : "255,255,255";
   return (
-    <div style={{ minHeight: "100%", boxSizing: "border-box", ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
+    <div style={{ minHeight: "100%", boxSizing: "border-box", color: "#2b2620", ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + 16}px` }}>
       {/* 上：ターンと履歴・設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <b style={{ fontSize: 15, whiteSpace: "nowrap" }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
@@ -3330,7 +3413,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </div>
           )}
           {/* 処理中の効果 */}
-          {fx &&
+          {fx && !(altUse && altUse.resume) &&
             (() => {
               const box = { marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` };
               const effSummary = (e) =>
@@ -3519,7 +3602,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : st.z[x.from] || []).filter((id) => !(x.other && id === fx.src));
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : [])]).filter((id) => !(x.other && id === fx.src));
+                const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
@@ -3532,7 +3616,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>
-                      {ZN[x.from]}から{x.cond ? `「${x.cond}」を` : ""}
+                      {ZN[x.from]}{x.from2 ? `または${ZN[x.from2]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
                       {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : `${toLabel(x)}へ`}
                       {x.may ? "（任意）" : ""}
@@ -3571,7 +3655,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
-                        const can = cands.includes(id);
+                        const can = cands.includes(id) && (!x.sumMax || on || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax);
                         return (
                           <div
                             key={id}
@@ -3649,8 +3733,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button
                         onClick={() => {
                           const id = x.src;
-                          fxNext();
-                          if (zoneOf(live.current, id) === x.a.zone || zoneOf(live.current, id) === "hand" || zoneOf(live.current, id) === "grave") startAlt(id, x.a);
+                          // 対象を選び終わる（やめる）まで、ほかの待機中の効果（J・O・Eなど）は進めない
+                          if (zoneOf(live.current, id) === x.a.zone || zoneOf(live.current, id) === "hand" || zoneOf(live.current, id) === "grave") startAlt(id, x.a, true);
+                          else fxNext();
                         }}
                         style={sbtn(true)}
                       >
@@ -4029,6 +4114,53 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   </>
                 );
+              } else if (x.k === "plsel") {
+                const choose = (who) => {
+                  change(`プレイヤーを選ぶ：${who === "me" ? "自分" : "相手"}`, () => {});
+                  fxRef.current = { ...fxRef.current, pl: who };
+                  fxNext();
+                };
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>プレイヤーを1人選んでください</div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => choose("me")} style={sbtn(true)}>
+                        自分
+                      </button>
+                      <button onClick={() => choose("opp")} style={sbtn(false)}>
+                        相手
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "ask") {
+                // 盤面から確かめられない条件：満たしているかをこちらで答える。満たしていなければ続きを飛ばす
+                const answer = (yes) => {
+                  const cur = fxRef.current;
+                  const steps = cur.steps.slice();
+                  const ok = yes;
+                  let j = cur.i + 1;
+                  if (!ok) while (j < steps.length && steps[j].ig === x.g) (steps[j] = { ...steps[j], skipped: true }), j++;
+                  change(`条件「${x.text}」：${yes ? "はい" : "いいえ"}`, () => {});
+                  fxRef.current = { ...cur, steps, i: j - 1 };
+                  fxNext();
+                };
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>
+                      次の条件を満たしていますか？<br />
+                      <b>「{x.text}」</b>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => answer(true)} style={sbtn(true)}>
+                        はい
+                      </button>
+                      <button onClick={() => answer(false)} style={sbtn(false)}>
+                        いいえ
+                      </button>
+                    </div>
+                  </>
+                );
               } else if (x.k === "declare") {
                 const val = fx.num == null ? "" : String(fx.num);
                 const go = () => {
@@ -4109,8 +4241,57 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
-                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自動では処理できない文です。カードを動かして処理してから次へ進んでください。</div>
-                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自動では処理できない文です。下の候補からカードを選んで動かし、処理してから次へ進んでください。</div>
+                    {(() => {
+                      const g = manualGuess(x.text) || {};
+                      const mz = fx.mz || g.from || "hand";
+                      const mto = fx.mto || g.to || "grave";
+                      const sel = (fx.msel || []).filter((id) => st.z[mz].includes(id));
+                      const ZS = [["hand", "手札"], ["battle", "バトル"], ["mana", "マナ"], ["grave", "墓地"], ["shield", "シールド"], ["deck", "山札"], ["hyper", "超次元"]];
+                      const DS = [["grave", "墓地"], ["hand", "手札"], ["mana", "マナ"], ["battle", "バトル"], ["shield", "シールド"], ["deckTop", "山札の上"], ["deckBottom", "山札の下"], ["tap", "タップ"], ["untap", "アンタップ"]];
+                      const go = () => {
+                        if (!sel.length) return;
+                        if (mto === "tap" || mto === "untap") change(`効果：${sel.map((id) => `《${st.cards[id].n}》`).join("")}を${mto === "tap" ? "タップ" : "アンタップ"}`, (s2) => sel.forEach((id) => (s2.cards[id] = { ...s2.cards[id], tap: mto === "tap" })));
+                        else sel.forEach((id) => move(id, mto === "deckTop" || mto === "deckBottom" ? "deck" : mto, mto === "deckBottom" ? { bottom: true } : mto === "shield" ? {} : {}));
+                        setFx({ ...(fxRef.current || fx), msel: [] });
+                      };
+                      return (
+                        <div style={{ marginTop: 6 }}>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", fontSize: 11.5, alignItems: "center" }}>
+                            どこから：
+                            {ZS.map(([z, l]) => (
+                              <button key={z} onClick={() => setFx({ ...fx, mz: z, msel: [] })} style={sbtn(mz === z, { padding: "3px 8px" })}>
+                                {l}
+                              </button>
+                            ))}
+                          </div>
+                          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5, maxHeight: 200, overflowY: "auto" }}>
+                            {st.z[mz].map((id) => {
+                              const on = sel.includes(id);
+                              const face = mz !== "deck" && (mz !== "shield" || st.cards[id].up);
+                              return (
+                                <div key={id} onClick={() => setFx({ ...fx, msel: on ? sel.filter((y) => y !== id) : [...sel, id] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on || !sel.length ? 1 : 0.7 }}>
+                                  {face ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={46} /> : <CardBack w={46} />}
+                                </div>
+                              );
+                            })}
+                            {!st.z[mz].length && <div style={{ fontSize: 12, color: P.sub }}>カードがありません</div>}
+                          </div>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", fontSize: 11.5, alignItems: "center", marginTop: 6 }}>
+                            動かし先：
+                            {DS.map(([z, l]) => (
+                              <button key={z} onClick={() => setFx({ ...fx, mto: z })} style={sbtn(mto === z, { padding: "3px 8px" })}>
+                                {l}
+                              </button>
+                            ))}
+                          </div>
+                          <button onClick={go} disabled={!sel.length} style={sbtn(true, { marginTop: 6, opacity: sel.length ? 1 : 0.4 })}>
+                            選んだ{sel.length}枚を動かす
+                          </button>
+                        </div>
+                      );
+                    })()}
+                    <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                       <button onClick={() => fxNext()} style={sbtn(true)}>
                         処理した（次へ）
                       </button>
@@ -5285,6 +5466,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </button>
               )}
             </div>
+          )}
+          {!selHidden && (selFrom === "mana" || selFrom === "grave") && (
+            <button
+              onClick={() => {
+                useAny(sel, false, false);
+                setSel(null);
+              }}
+              style={{ ...sbtn(true), marginTop: 10 }}
+            >
+              <Play size={13} />
+              {selFrom === "mana" ? "マナゾーンから使う（召喚・実行・唱える）" : "墓地から使う（召喚・実行・唱える）"}
+            </button>
           )}
           {!selHidden && (selFrom === "battle" || selFrom === "grave" || selFrom === "mana") && text.ready && (effectsOf(selCard.c, isSpell(selCard.c) ? "spell" : "creature") || { steps: [] }).steps.length > 0 && (
             <button

@@ -206,6 +206,8 @@ export function parseIf(c0) {
   // 「(すべての|自分の)シールドゾーンにある表向きのカード(の合計)が3枚以上」「自分のシールドゾーンに表向きのカードがあれば」（束の中の表向きも数える）
   if ((x = c.match(/^(?:すべての|自分の)シールドゾーンに(?:ある)?表向きのカード(?:の合計)?が(\d+)枚(以上|以下)$/))) return { zone: "shield", up: true, n: +x[1], op: x[2] };
   if (/^自分のシールドゾーンに(?:ある)?表向きのカードが?(?:ある)?$/.test(c)) return { zone: "shield", up: true, n: 1, op: "以上" };
+  if ((x = c.match(/^相手のシールドが(\d+)つ(以上|以下)$/))) return { zone: "shield", who: "opp", n: +x[1], op: x[2] };
+  if ((x = c.match(/^自分と相手のシールドの数が合計(\d+)つ(以上|以下)$/))) return { zone: "shield", who: "both", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の手札が(\d+)枚(以上|以下)$/))) return { zone: "hand", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の山札が(\d+)枚(以上|以下)$/))) return { zone: "deck", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の(マナゾーン|墓地)(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) return { zone: ZONE[x[1]], n: +x[2], op: x[3] };
@@ -216,6 +218,8 @@ export function parseIf(c0) {
   return null;
 }
 let gid = 0;
+// 「マナ武装2:」「革命2−」「<鬼タイム>」など、条件の前に付く能力名
+const COND_PREFIX = /^(?:<[^>]+>\s*)?[^:：−、。]{1,14}?\s*[:：−]\s*/;
 
 // 相手のカードを動かす効果：{ k: "oact", who: "me"（自分が選ぶ）|"opp"（相手が選ぶ）|"all"|"rand", zone, n, upTo, may, to, bottom, brk, f, tapf, cond }
 const OV = "(破壊|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
@@ -373,8 +377,21 @@ function parseSentence(s0, ctx) {
   if (!s) return [];
   // カードの効果でゲームに勝つ・負ける
   {
-    const wm = s.match(/^(?:このクリーチャーに含まれるカードが(\d+)枚以上あれば、)?(自分|相手)は(ゲームに勝つ|ゲームに負ける)/);
-    if (wm) return [{ k: "win", min: wm[1] ? +wm[1] : 0, win: (wm[2] === "自分") === (wm[3] === "ゲームに勝つ") }];
+    const wm = s.match(/^(?:このクリーチャーに含まれるカードが(\d+)枚以上あれば、)?(?:(自分|相手)は)?(ゲームに勝つ|ゲームに負ける)/);
+    if (wm) return [{ k: "win", min: wm[1] ? +wm[1] : 0, win: (wm[2] !== "相手") === (wm[3] === "ゲームに勝つ") }];
+  }
+  // 「プレイヤーを1人選ぶ。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く。」（パーリ騎士の心絵）
+  {
+    if (/^プレイヤーを1人選ぶ。?$/.test(s)) return [{ k: "plsel" }];
+    const mp = s.match(/^そのプレイヤーは自身の(墓地|手札|マナゾーン)(?:のカード)?(?:をすべて)?(?:を)?(シャッフルし、)?山札の(?:一番)?下に置く。?$/);
+    if (mp) return [{ k: "plall", from: ZONE[mp[1]], to: "deck", bottom: true, shuf: !!mp[2], text: s.replace(/。$/, "") }];
+  }
+  // 「コストの合計が7以下になるように、クリーチャーを2体まで自分の手札またはマナゾーンから出す」（ドギラゴン逆）
+  {
+  const mq = s.match(/^コストの合計が(\d+)以下になるように、(.*?)(?:を|の)(\d+)(?:体|枚)(まで)?(?:自分の)?(手札|マナゾーン|墓地)(?:または(?:自分の)?(手札|マナゾーン|墓地))?から(?:コストを支払わずに)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/); if (mq) {
+    const f = parseFilter(mq[2].replace(/^自分の/, "") + (/クリーチャー/.test(mq[2]) ? "" : "クリーチャー"));
+    return [{ k: "pick", from: ZONE[mq[5]], ...(mq[6] ? { from2: ZONE[mq[6]] } : {}), n: +mq[3], upTo: !!mq[4], may: true, to: "battle", sumMax: +mq[1], f, cond: `${mq[2]}（コストの合計${mq[1]}以下）` }];
+  }
   }
   // 「このクリーチャーに含まれるカードの枚数まで、山札の上からマナゾーンに置く」（ゴルギーオージャー）
   if (/^このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く/.test(s)) return [{ k: "top", n: 1, per: "cards", upTo: true, may: true, tap: false, to: "mana" }];
@@ -431,16 +448,23 @@ function parseSentence(s0, ctx) {
   }
   // 「〈自分の盤面の条件〉があれば、〜」：処理するときに盤面で確かめ、満たさなければこの文の残りを飛ばす
   if ((m = s.match(/^(.{2,40}?)(であれば|あれば|なければ|なら)、(.+)$/))) {
-    const c = parseIf(m[1]);
+    const cnd = m[1].replace(COND_PREFIX, "");
+    const c = parseIf(cnd);
     if (c) {
       const g = ++gid;
       const rest = parseSentence2(m[3], ctx);
-      return [{ k: "if", c: { ...c, neg: m[2] === "なければ" }, text: m[1] + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
+      return [{ k: "if", c: { ...c, neg: m[2] === "なければ" }, text: cnd + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
     }
+  }
+  // 盤面の条件が読み取れないときは、「条件を満たしているか」をこちらで答えてもらい、満たしていれば続きを自動で処理する
+  if ((m = s.match(/^(.{4,80}?)(であれば|あれば|なければ|なら)、(.+)$/)) && !/^(?:次の|このターン|そのターン|それ以外)/.test(m[1]) && !/(?:の中から|から選|選んで|してもよい|てもよい)/.test(m[1])) {
+    const g = ++gid;
+    const rest = parseSentence2(m[3], ctx);
+    if (rest.length && rest.every((x) => x.k !== "manual")) return [{ k: "ask", neg: m[2] === "なければ", text: m[1].replace(COND_PREFIX, "") + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
   }
   if (/^このクリーチャーの◆能力を使う。?$/.test(s)) return [{ k: "diamond" }];
   // タップ・アンタップ
-  if ((m = s.match(/^この(?:クリーチャー|カード)を(アンタップ|タップ)(?:する|してもよい)。?$/))) return [{ k: "tapself", tap: m[1] === "タップ", may: mayOf(s) }];
+  if ((m = s.match(/^(?:この(?:クリーチャー|カード)を)?(アンタップ|タップ)(?:する|してもよい)。?$/))) return [{ k: "tapself", tap: m[1] === "タップ", may: mayOf(s) }];
   if ((m = s.match(/^(?:バトルゾーンにある)?自分の(.*?)(?:カード)?をすべて(アンタップ|タップ)(?:する|してもよい)。?$/)) && !/相手/.test(m[1])) {
     const zone = /^マナゾーン/.test(m[1]) ? "mana" : "battle";
     const w = m[1].replace(/^マナゾーンの/, "");
@@ -884,6 +908,12 @@ export function stepLabel(x) {
       return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
     case "win":
       return `${x.min ? `含まれるカードが${x.min}枚以上なら、` : ""}${x.win ? "このゲームに勝つ" : "このゲームに負ける"}`;
+    case "plsel":
+      return "プレイヤーを1人選ぶ";
+    case "plall":
+      return `選んだプレイヤーの${ZJ[x.from]}を${x.shuf ? "シャッフルして" : ""}山札の下へ`;
+    case "ask":
+      return `条件を確かめる：${x.text}`;
     case "declare":
       return "数字を1つ選んで宣言する";
     case "stack2":
@@ -1747,4 +1777,25 @@ export function evoCountReduce(card) {
   if (!card || !card.e) return null;
   const m = cleanText(card.e).replace(/\s+/g, "").match(/召喚コストを、?進化元に含まれるカード1枚につき(\d+)少なくする。?ただし、?そのコストは(\d+)以下にはならない/);
   return m ? { per: +m[1], min: +m[2] } : null;
+}
+
+// 手で処理する文から、カードを動かす操作を推測する（候補を出すため）：{ from, to, n, upTo } か null
+export function manualGuess(text) {
+  const t = cleanText(String(text || "")).normalize("NFKC");
+  const Z = [["手札", "hand"], ["マナゾーン", "mana"], ["墓地", "grave"], ["バトルゾーン", "battle"], ["シールドゾーン", "shield"], ["シールド", "shield"], ["山札", "deck"], ["超次元ゾーン", "hyper"]];
+  let from = null;
+  let best = 1e9;
+  for (const [w, z] of Z) {
+    const i = t.search(new RegExp(`(?:自分の|相手の|持ち主の)?${w}(?:にある|から|の)`));
+    if (i >= 0 && i < best) (best = i), (from = z);
+  }
+  if (!from) {
+    if (/クリーチャー|エレメント/.test(t)) from = "battle";
+    else if (/シールド/.test(t)) from = "shield";
+    else return null;
+  }
+  const D = [[/破壊/, "grave"], [/墓地に置/, "grave"], [/捨て/, "grave"], [/手札に(?:戻|加え)/, "hand"], [/マナゾーンに置/, "mana"], [/(?:バトルゾーンに)?出/, "battle"], [/山札の(?:一番)?下に置/, "deckBottom"], [/山札の上に置/, "deckTop"], [/シールド化|シールドゾーンに置/, "shield"], [/アンタップ/, "untap"], [/タップ/, "tap"]];
+  const d = D.find(([re]) => re.test(t));
+  const nm = t.match(/(\d+)(?:枚|体|つ)(まで)?/);
+  return { from, to: d ? d[1] : null, n: nm ? +nm[1] : 1, upTo: !!(nm && nm[2]) || /好きな数/.test(t) };
 }
