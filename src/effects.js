@@ -199,7 +199,7 @@ function parseDistribute(s, from) {
 // 自分の盤面で確かめられる条件（「自分のシールドが1つも」「バトルゾーンに自分のジョーカーズが5体以上」など）。
 // 読めなければ null。{ zone, w（数えるカードの条件）, n, op（"以上"|"以下"） }
 export function parseIf(c0) {
-  const c = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "");
+  const c = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
   if ((x = c.match(/^自分のシールドが(\d+)つ(以上|以下)$/))) return { zone: "shield", n: +x[1], op: x[2] };
@@ -364,7 +364,7 @@ function parseGrant(s) {
 
 function parseSentence(s0, ctx) {
   let s = s0
-    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|次に、|さらに、)/, "")
+    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|そうした場合、|次に、|さらに、)/, "")
     .replace(/、?相手に見せ(?:てから|、)/g, "、")
     .replace(/、、/g, "、")
     .replace(/^(?:その後、)?自分は/, "")
@@ -494,6 +494,20 @@ function parseSentence(s0, ctx) {
     const to = destOf(m[2]);
     if (to) return [{ k: "all", from: ZONE[m[1]] || "shield", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(m[2]), may: mayOf(m[2]), f: {} }];
   }
+  // 手早く読める短い文（マナを裏向きにする・山札の上を墓地へ・自分のシールドをブレイクするなど）
+  {
+    let q;
+    if ((q = s.match(/^自分のマナゾーン(?:にある|の)カードを(\d+)枚、?(まで)?裏向きにして(?:もよい)。?$/))) return [{ k: "pick", from: "mana", n: +q[1], upTo: !!q[2], may: true, to: "flip", f: {}, cond: "" }];
+    if ((q = s.match(/^自分の山札の上から(\d+)枚(まで)?(?:を)?墓地に置(?:く|いてもよい)。?$/))) return [{ k: "top", n: +q[1], up: true, tap: false, to: "grave", may: !!q[2] || /てもよい/.test(s), ...(q[2] ? { upTo: true } : {}) }];
+    if ((q = s.match(/^自分の山札の上から1枚目を(?:自分の)?マナゾーンに置(?:く|いてもよい)。?$/))) return [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: /てもよい/.test(s) }];
+    if ((q = s.match(/^このクリーチャーを(?:持ち主の|自分の)?手札に戻(?:す|してもよい)。?$/))) return [{ k: "self", to: "hand", bottom: false, may: /てもよい/.test(s) }];
+    if ((q = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに|相手に)見せる。?$/))) {
+      ctx.src = "look";
+      return [{ k: "look", n: +q[1] }];
+    }
+    if (/^その「S・トリガー」は使えない。?$/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
+    if ((q = s.match(/^自分のシールドを(\d+)つブレイク(?:する|してもよい)。?$/))) return [{ k: "pick", from: "shield", n: +q[1], may: /してもよい/.test(s), to: "hand", f: {}, cond: "" }];
+  }
   // このクリーチャーが自分のシールドをブレイクする（自分のシールドを手札に加える）
   if ((m = s.match(/^このクリーチャーは自分のシールドを(\d+)つブレイクする。?$/))) return [{ k: "pick", from: "shield", n: +m[1], to: "hand", f: {}, cond: "" }];
   // 「パワー4000以下のクリーチャーをすべて破壊する」など、両方のプレイヤーのクリーチャーが対象：自分の分を処理し、相手の分は省略
@@ -537,6 +551,15 @@ function parseSentence(s0, ctx) {
   if ((m = s.match(/^自分の山札の上から(\d+)枚目を(?:見る|表向きにする)。?$/))) {
     ctx.src = "look";
     return [{ k: "look", n: 1 }];
+  }
+  // 「それを、山札の一番下に置いてもよい」「それがドラゴンなら出す」：直前に見たカードについて
+  if (ctx.src && (m = s.match(/^それを、?(.+)$/))) {
+    const d = parseDistribute("1枚を" + m[1].replace(/。$/, ""), ctx.src);
+    if (d) return d;
+  }
+  if (ctx.src && (m = s.match(/^それが(.+?)(?:なら|であれば)、?(.+)$/)) && !/^(?:すべて|全て)/.test(m[1])) {
+    const d = parseDistribute(m[1].replace(/の?(?:クリーチャー|カード)?$/, (x) => x) + "を1枚" + m[2].replace(/。$/, ""), ctx.src);
+    if (d && d.every((x) => x.k === "pick")) return d.map((x) => ({ ...x, may: true }));
   }
   if (/^残り/.test(s) && ctx.src) {
     const d = parseDistribute(s.replace(/。$/, ""), ctx.src);
@@ -693,7 +716,7 @@ function parseBody0(text) {
   for (const s of sents) {
     const r = parseSentence2(s, ctx);
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
-    if (/^そうしたら、/.test(s)) r.forEach((x) => (x.ifPrev = true));
+    if (/^そうした(?:ら|場合)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
     ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp" || x.k === "oact") ? true : r.length ? false : ctx.lastOpp;
     steps.push(...r);
@@ -710,7 +733,7 @@ function parseBody0(text) {
   return steps;
 }
 
-const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$/;
+const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$|^ナイト・マジック$|^サイクロン$|^ヨビニオン$|^メタモーフ$|^爆進ダブル$|^Evoチャージャー$|^ハイパーエナジー$|^跳次元召喚\d*$|^パワーアタッカー|^<[^>]+>\[[^\]]*\]|^《[^》]+》、《[^》]+》とデュエリスト・リンク後/;
 const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、|このクリーチャーが、進化して出た時(?:、または進化元になる時)?、/;
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
