@@ -380,6 +380,19 @@ function parseSentence(s0, ctx) {
     const wm = s.match(/^(?:このクリーチャーに含まれるカードが(\d+)枚以上あれば、)?(?:(自分|相手)は)?(ゲームに勝つ|ゲームに負ける)/);
     if (wm) return [{ k: "win", min: wm[1] ? +wm[1] : 0, win: (wm[2] !== "相手") === (wm[3] === "ゲームに勝つ") }];
   }
+  // 「コスト5以下の呪文を1枚、自分の手札または墓地からコストを支払わずに唱えてもよい」：候補を出して、選んだカードをコストなしで使う
+  {
+    const mc = s.match(/^([^。]*?)を(\d+)(?:枚|体|つ)(まで)?、?(?:自分の)?(手札|墓地)(?:または(?:自分の)?(手札|墓地)|か(?:自分の)?(手札|墓地))?から、?(?:コストを支払わずに)?(唱|実行|召喚|使)(?:え|い|し)?(?:て)?もよい。?$/);
+    if (mc && /^(?:コスト\d+以下の|クリーチャーではない|呪文|カード|クリーチャー)/.test(mc[1].replace(/^自分の/, "")) && /コストを支払わずに/.test(s)) {
+      const w = mc[1].replace(/^自分の/, "");
+      return [{ k: "pick", from: ZONE[mc[4]], ...(mc[5] || mc[6] ? { from2: ZONE[mc[5] || mc[6]] } : {}), n: +mc[2], upTo: !!mc[3], may: true, to: "cast", f: parseFilter(w), cond: w }];
+    }
+  }
+  // 「コスト4以下のドラグハートを1枚、自分の超次元ゾーンからバトルゾーンに出す」（超次元ゾーンから出す）
+  {
+    const mh = s.match(/^(コスト\d+以下の[^。]*?)を(\d+)(?:枚|体|つ)(まで)?、?自分の超次元ゾーンから(?:バトルゾーンに)?出(?:す|してもよい)。?$/);
+    if (mh) return [{ k: "pick", from: "hyper", n: +mh[2], upTo: !!mh[3], may: /してもよい|まで/.test(s), to: "battle", f: parseFilter(mh[1]), cond: mh[1] }];
+  }
   // 「プレイヤーを1人選ぶ。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く。」（パーリ騎士の心絵）
   {
     if (/^プレイヤーを1人選ぶ。?$/.test(s)) return [{ k: "plsel" }];
@@ -932,6 +945,8 @@ export function stepLabel(x) {
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
     case "pick":
       if (x.to === "hyperon") return `バトルゾーンから${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、ハイパーモードを解放する${opt}`;
+      if (x.to === "cast") return `${ZJ[x.from]}${x.from2 ? `または${ZJ[x.from2]}` : ""}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、コストを支払わずに使う${opt}`;
+      if (x.from2) return `${ZJ[x.from]}または${ZJ[x.from2]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで${ZJ[x.to]}へ${opt}`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;

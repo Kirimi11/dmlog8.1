@@ -2430,7 +2430,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!e) return force && flash("自動で処理できる効果が見つかりませんでした");
     queue([e]);
   };
-  const toLabel = (x) => (x.to === "under" ? "このクリーチャーの下" : x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
+  const toLabel = (x) => (x.to === "cast" ? "コストを支払わずに使う" : x.to === "under" ? "このクリーチャーの下" : x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
   // 自動で進められる手順を実行する。返り値は、新しく誘発した効果（GR召喚したクリーチャーの「出た時」など）
   const runStep = (x) => {
     const s0 = live.current;
@@ -2772,6 +2772,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap" })));
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "cast") {
+      // 選んだカードをコストを支払わずに使う（呪文は唱えて効果を処理、クリーチャーなどは出して「出た時」を処理）
+      const ins = ids.flatMap((id) => useTrigger(id).map((y) => ({ ...y, src: id })));
+      const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
+      return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
+    }
     if (x.k === "pick" && x.to === "hyperon") {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => ids.forEach((id) => hyperOn(s, id)));
       return fxNext();
@@ -2920,6 +2926,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const brokenEffs = (ids) => [...ids.filter((id) => hasStrig(live.current.cards[id].c) || grantRef.current.has(id)).map(trigEff), ...ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff)];
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
+  const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
   const useTrigger = (id) => {
     const c = live.current.cards[id].c;
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
@@ -3627,7 +3634,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `または${ZN[x.from2]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : `${toLabel(x)}へ`}
                       {x.may ? "（任意）" : ""}
                     </div>
                     {x.alt && (
