@@ -532,6 +532,12 @@ function parseSentence(s0, ctx) {
     }
     if (/^この呪文をコストを支払わずに唱えてもよい。?$/.test(s)) return [{ k: "self", to: "cast", may: true }];
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
+    if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
+    if ((q = s.match(/^(種族|文明)を1つ選ぶ。?$/))) {
+      ctx.chooseW = q[1];
+      return [{ k: "choosew", what: q[1] }];
+    }
+    if (ctx.chooseW && /(?:選んだ|その)(?:種族|文明)/.test(s)) return [{ k: "cdefer", text: s }];
     if (/^その「S・トリガー」は使えない。?$/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
     if ((q = s.match(/^自分のシールドを(\d+)つブレイク(?:する|してもよい)。?$/))) return [{ k: "pick", from: "shield", n: +q[1], may: /してもよい/.test(s), to: "hand", f: {}, cond: "" }];
   }
@@ -971,6 +977,12 @@ export function stepLabel(x) {
       return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
     case "win":
       return `${x.min ? `含まれるカードが${x.min}枚以上なら、` : ""}${x.win ? "このゲームに勝つ" : "このゲームに負ける"}`;
+    case "afteratk":
+      return `攻撃の後、このクリーチャーを${x.to === "grave" ? "破壊" : "手札に戻す"}（攻撃の終わりに処理）`;
+    case "choosew":
+      return `${x.what}を1つ選ぶ`;
+    case "cdefer":
+      return `選んだ${"種族文明"}で処理：${x.text}`;
     case "plsel":
       return "プレイヤーを1人選ぶ";
     case "plall":
@@ -1864,4 +1876,11 @@ export function manualGuess(text) {
   const d = D.find(([re]) => re.test(t));
   const nm = t.match(/(\d+)(?:枚|体|つ)(まで)?/);
   return { from, to: d ? d[1] : null, n: nm ? +nm[1] : 1, upTo: !!(nm && nm[2]) || /好きな数/.test(t) };
+}
+
+// 「種族(文明)を1つ選ぶ」のあとの文を、選んだ言葉に置き換えて手順にする
+export function parseDeferred(text, word) {
+  const t = String(text || "").replace(/(?:選んだ|その)(?:種族|文明)(?:と同じ文明)?(?:を持つ)?の?/g, `${word}の`);
+  const r = parseFace("このクリーチャーが出た時、" + t, "creature");
+  return r.steps.length ? r.steps : [{ k: "manual", text: t }];
 }

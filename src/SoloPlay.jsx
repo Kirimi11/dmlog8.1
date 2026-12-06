@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -1692,7 +1692,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   // 攻撃の終わりに誘発する能力（ダグラジャパニカンなど）
+  const afterAtkRef = useRef([]); // 「攻撃の後、このクリーチャーを破壊する」などの予約
   const atkEnd = (id) => {
+    const due = afterAtkRef.current.filter((a) => a.id === id);
+    if (due.length) {
+      afterAtkRef.current = afterAtkRef.current.filter((a) => a.id !== id);
+      if (zoneOf(live.current, id) === "battle") {
+        const nm = live.current.cards[id].n;
+        change(`攻撃の後：《${nm}》を${due[0].to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, due[0].to));
+      }
+    }
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
   };
@@ -2337,7 +2346,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
+  const AUTO = { afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -2579,6 +2588,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }
+      case "afteratk":
+        afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to }];
+        return [];
       case "plall": {
         const who = (fxRef.current && fxRef.current.pl) || "me";
         if (who === "opp") {
@@ -4133,6 +4145,49 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </label>
                       )}
                     </div>
+                  </>
+                );
+              } else if (x.k === "choosew") {
+                const val = fx.word == null ? "" : String(fx.word);
+                const go = (w) => {
+                  w = String(w || "").trim();
+                  if (!w) return flash(`${x.what}を入力してください`);
+                  const cur = fxRef.current;
+                  const steps = cur.steps.flatMap((y, i) => (i > cur.i && y.k === "cdefer" ? parseDeferred(y.text, w).map((z) => ({ ...z, src: cur.src })) : [y]));
+                  change(`${x.what}を選ぶ：${w}`, () => {});
+                  setF({ ...cur, steps, word: null });
+                  fxNext();
+                };
+                const CIVS = ["光", "水", "闇", "火", "自然"];
+                const races = x.what === "種族" ? [...new Set([...st.z.battle, ...st.z.hand].flatMap((id) => (st.cards[id].c && st.cards[id].c.r) || []))].slice(0, 12) : [];
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{x.what}を1つ選んでください</div>
+                    {x.what === "文明" ? (
+                      <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                        {CIVS.map((cv) => (
+                          <button key={cv} onClick={() => go(cv)} style={sbtn(true)}>
+                            {cv}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        <div style={{ display: "flex", gap: 4, marginTop: 6, flexWrap: "wrap" }}>
+                          {races.map((r2) => (
+                            <button key={r2} onClick={() => go(r2)} style={sbtn(false, { padding: "4px 10px" })}>
+                              {r2}
+                            </button>
+                          ))}
+                        </div>
+                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                          <input value={val} placeholder="種族名" onChange={(e) => setFx({ ...fx, word: e.target.value })} onKeyDown={(e) => e.key === "Enter" && go(val)} style={{ flex: 1, padding: "8px 10px", fontSize: 16, borderRadius: 8, border: `1.5px solid ${P.line}`, background: P.card, color: P.text, fontFamily: "inherit" }} />
+                          <button onClick={() => go(val)} style={sbtn(true)}>
+                            決定
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </>
                 );
               } else if (x.k === "plsel") {
