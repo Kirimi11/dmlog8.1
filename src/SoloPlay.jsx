@@ -2674,6 +2674,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let i = f.i;
     while (i < steps.length) {
       const x = steps[i];
+      // 「それ以外なら」：直前の「してもよい」をしなかったときだけ
+      if (x.elsePrev && !skipIf) {
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
       // 「〜してもよい」をしなかったときは、続く「そうしたら、」を飛ばす
       if (x.ifPrev && skipIf) {
         steps[i] = { ...x, skipped: true };

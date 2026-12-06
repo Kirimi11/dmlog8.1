@@ -366,7 +366,7 @@ function parseSentence(s0, ctx) {
   let s = s0
     .replace(/ひとつ/g, "1つ")
     .replace(/ひとり|一人/g, "1人")
-    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|そうした場合、|次に、|さらに、)/, "")
+    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|そうした場合、|次に、|さらに、|それ以外なら、?|そうしなければ、|そうでなければ、|そうしない場合、)/, "")
     .replace(/、?相手に見せ(?:てから|、)/g, "、")
     .replace(/、、/g, "、")
     .replace(/^(?:その後、)?自分は/, "")
@@ -538,6 +538,16 @@ function parseSentence(s0, ctx) {
       return [{ k: "choosew", what: q[1] }];
     }
     if (ctx.chooseW && /(?:選んだ|その)(?:種族|文明)/.test(s)) return [{ k: "cdefer", text: s }];
+    if ((q = s.match(/^(?:そうしたら、)?([^、。]+?)(・W)?・メクレイド(\d+)(?:する|してもよい)。?$/))) {
+      const may = /してもよい/.test(s);
+      const dbl = !!q[2];
+      return [
+        { k: "look", n: dbl ? 6 : 3, ...(may ? { may: true } : {}) },
+        { k: "pick", from: "look", n: dbl ? 2 : 1, upTo: true, may: true, to: "cast", f: parseFilter(`コスト${q[3]}以下の${q[1]}`), cond: `コスト${q[3]}以下の${q[1]}` },
+        { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
+      ];
+    }
+    if (ctx.src && (q = s.match(/^(?:それを|それ|残りを)?(墓地に置く|山札の(?:一番)?下に置く|手札に加える)。?$/))) return [{ k: "rest", to: q[1] === "墓地に置く" ? "grave" : q[1] === "手札に加える" ? "hand" : "deck", bottom: /山札/.test(q[1]), shuffle: false }];
     if (/^その「S・トリガー」は使えない。?$/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
     if ((q = s.match(/^自分のシールドを(\d+)つブレイク(?:する|してもよい)。?$/))) return [{ k: "pick", from: "shield", n: +q[1], may: /してもよい/.test(s), to: "hand", f: {}, cond: "" }];
   }
@@ -750,6 +760,8 @@ function parseBody0(text) {
     const r = parseSentence2(s, ctx);
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^そうした(?:ら|場合)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
+    // 「それ以外なら」「そうしなければ」：直前の「してもよい」をしなかったときだけ
+    if (/^(?:それ以外なら|そうしなければ|そうでなければ|そうしない場合)、?/.test(s)) r.forEach((x) => (x.elsePrev = true));
     if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
     ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp" || x.k === "oact") ? true : r.length ? false : ctx.lastOpp;
     steps.push(...r);
