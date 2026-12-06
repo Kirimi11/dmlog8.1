@@ -27,9 +27,24 @@ const KW_EXPAND = [
   [/(?:^|\n)\s*(?:メガ・)?ラスト・バースト\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r.replace(/このクリーチャーが離れて、手札、マナゾーン、または墓地に置かれた時/, "このクリーチャーがバトルゾーンを離れた時") + "。"],
   [/(?:^|\n)\s*[＜<]マジボンバー[＞>]\s*\d+\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r + "。"],
 ];
-export function expandKw(e) {
+export function expandKw(e, kind) {
   let t = String(e || "").normalize("NFKC");
-  if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return e;
+  // 呪文：O・ドライブ／サイレントスキル／バラバラエティなどの、条件つきの能力は「〜していれば」に直す（条件は盤面から確かめられないので「はい／いいえ」で答える）
+  if (kind === "spell" && /OD[^\n−\-]*[−\-]|SS[−\-]|バラバラエティ\d|BR\s*[−\-]|AC[−\-]|TR[−\-]/.test(t)) {
+    t = t
+      .split("\n")
+      .map((l) => {
+        const ln = l.trim();
+        let m;
+        if (/^(?:O・ドライブ|サイレントスキル$|ターボラッシュ$|アクセル$|ウェーブストライカー$)/.test(ln)) return "";
+        if ((m = ln.match(/^OD[^−\-\s]*\s*[−\-]\s*(.*)$/))) return "O・ドライブのタップをしたなら、" + m[1];
+        if ((m = ln.match(/^SS\s*[−\-]\s*(.*)$/))) return "サイレントスキルを使ったなら、" + m[1];
+        if ((m = ln.match(/^バラバラエティ(\d+)\s*[:：]\s*(.*)$/))) return `バラバラエティ${m[1]}（コストが異なる自分のエレメントが${m[1]}つ以上）を満たしているなら、` + m[2];
+        return l;
+      })
+      .join("\n");
+  }
+  if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return t;
   KW_EXPAND.forEach(([re, f]) => (t = t.replace(re, f)));
   // マーシャル・タッチ：出た時、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら MT 能力を使う
   if (/マーシャル・タッチ/.test(t)) {
@@ -912,7 +927,7 @@ const cache = new Map();
 export function parseFace(e, kind) {
   const key = kind + "\u0001" + (e || "");
   if (cache.has(key)) return cache.get(key);
-  const t = cleanText(expandKw(e));
+  const t = cleanText(expandKw(e, kind));
   // ▶ で始まる行は、直前の「次のうちいずれか…選ぶ」の選択肢
   const lines = [];
   t.split("\n").forEach((l0) => {
@@ -1179,7 +1194,7 @@ export function attackAbilities(card) {
       const m = l.match(re);
       if (m && !out.some((x) => x.k === k)) out.push({ k, cond: m[1], f: parseCond(m[1]) });
     }
-    const nm = l.match(/^ニンジャ・ストライク\s*(\d+)/);
+    const nm = l.match(/^(?:ウラ・)?ニンジャ・ストライク\s*(\d+)/);
     if (nm && !out.some((x) => x.k === "ninja")) out.push({ k: "ninja", n: +nm[1] });
   }
   // 逆転撃[自然(4)]：「(4)」は cleanText で消えるので、元の文から読む
@@ -1199,7 +1214,7 @@ export function attackAbilities(card) {
   }
   // 効果文がないときは、能力の名前（cards.json の a）だけで、条件なしとして扱う
   for (const a of card.a || []) {
-    const k = /侵略/.test(a) && !/侵略ZERO/.test(a) ? "invade" : a === "革命チェンジ" ? "change" : a === "アタック・チャンス" ? "chance" : /^ニンジャ・ストライク/.test(a) ? "ninja" : null;
+    const k = /侵略/.test(a) && !/侵略ZERO/.test(a) ? "invade" : a === "革命チェンジ" ? "change" : a === "アタック・チャンス" ? "chance" : /^(?:ウラ・)?ニンジャ・ストライク/.test(a) ? "ninja" : null;
     if (k && !out.some((x) => x.k === k)) out.push(k === "ninja" ? { k, n: parseInt(a.replace(/\D/g, ""), 10) || 0 } : { k, cond: "", f: { loose: true } });
   }
   return out;
