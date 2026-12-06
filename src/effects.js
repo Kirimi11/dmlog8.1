@@ -522,6 +522,16 @@ function parseSentence(s0, ctx) {
       return [{ k: "shuffle" }, { k: "look", n: +q[1] }];
     }
     if (ctx.src && /^(?:その後、)?(?:それら?を)?好きな順序で(?:元に|山札の上に)戻す。?$/.test(s)) return [{ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }];
+    if (/^このクリーチャーが表向きで(?:自分の)?シールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s) || /^この(?:呪文|カード)を唱えるコストを\d+少なくする。?$/.test(s) || /^ただし、?コストは\d+以下にはならない。?$/.test(s)) return [{ k: "note", text: s.replace(/。$/, "") }];
+    if ((q = s.match(/^自分の手札を(\d+)枚(まで)?選(?:び、|んで)捨てる。?$/))) return [{ k: "pick", from: "hand", n: +q[1], upTo: !!q[2], may: !!q[2], to: "grave", f: {}, cond: "" }];
+    if ((q = s.match(/^自分のシールドを(\d+)つ(?:見る|見てもよい)。?$/))) return [{ k: "pick", from: "shield", n: +q[1], may: /てもよい/.test(s), to: "view", f: {}, cond: "シールド" }];
+    if ((q = s.match(/^自分の山札の上から1枚目を裏向きのまま、?(?:新しい)?シールド(?:として)?(?:自分の)?シールドゾーンに(?:加え|置)(?:る|く|てもよい|いてもよい)。?$/))) return [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: /てもよい/.test(s) }];
+    if ((q = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに|相手に)見せてもよい。?$/))) {
+      ctx.src = "look";
+      return [{ k: "look", n: +q[1], may: true }];
+    }
+    if (/^この呪文をコストを支払わずに唱えてもよい。?$/.test(s)) return [{ k: "self", to: "cast", may: true }];
+    if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if (/^その「S・トリガー」は使えない。?$/.test(s)) return [{ k: "note", text: "（S・トリガーは使えない）" }];
     if ((q = s.match(/^自分のシールドを(\d+)つブレイク(?:する|してもよい)。?$/))) return [{ k: "pick", from: "shield", n: +q[1], may: /してもよい/.test(s), to: "hand", f: {}, cond: "" }];
   }
@@ -987,6 +997,7 @@ export function stepLabel(x) {
       if (x.to === "hyperon") return `バトルゾーンから${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、ハイパーモードを解放する${opt}`;
       if (x.to === "cast") return `${ZJ[x.from]}${x.from2 ? `または${ZJ[x.from2]}` : ""}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、コストを支払わずに使う${opt}`;
       if (x.from2) return `${ZJ[x.from]}または${ZJ[x.from2]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで${ZJ[x.to]}へ${opt}`;
+      if (x.to === "view") return `シールドを${x.n}つ選んで見る${opt}`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;

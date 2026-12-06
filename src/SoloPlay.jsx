@@ -2782,6 +2782,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => ids.forEach((id) => hyperOn(s, id)));
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "view") {
+      change(`効果：シールド${ids.length}つを見た`, () => {});
+      flash(`見たシールド：${ids.map((id) => `《${st.cards[id].n}》`).join("")}`, 6000);
+      return fxNext();
+    }
     if (x.k === "pick" && x.to === "flip") {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を裏向きにする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false })));
       fxRef.current = { ...fxRef.current, moved: ids };
