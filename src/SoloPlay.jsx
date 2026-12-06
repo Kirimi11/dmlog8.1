@@ -1489,6 +1489,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (const a of altAbilities(c)) {
       let alt, title, note;
       let spell = sp;
+      const zNow = zoneOf(st, id);
+      if (a.k === "mugen") {
+        // ムゲンクライム：自分のクリーチャーをN体タップし、コストを支払って、手札または墓地から召喚する
+        if (zNow !== "hand" && zNow !== "grave") continue;
+        if (st.z.battle.filter((x) => x !== id && !st.cards[x].tap && isCreature(st.cards[x].c)).length < a.n) continue;
+        out.push({ key: "mugen", title: `ムゲンクライム${a.n}（コスト${a.cost}）`, note: `クリーチャーを${a.n}体タップして${zNow === "grave" ? "墓地から" : ""}召喚`, free: false, run: () => startAlt(id, { act: "tap", from: "battle", n: a.n, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, payCost: a.cost, payLabel: "ムゲンクライム" }) });
+        continue;
+      }
+      if (a.k === "fushigi") {
+        // フシギバース：自分のクリーチャーを1体タップしてマナゾーンに置き、コストからそのコストを引いた数を支払って、墓地から召喚する
+        if (zNow !== "grave") continue;
+        if (!st.z.battle.some((x) => !st.cards[x].tap && isCreature(st.cards[x].c))) continue;
+        out.push({ key: "fushigi", title: `フシギバース（コスト${a.cost}−マナに置くクリーチャーのコスト）`, note: `クリーチャーを1体タップしてマナゾーンに置く（最低コスト${a.min}）`, free: false, run: () => startAlt(id, { act: "manaTap", from: "battle", n: 1, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, fushigi: { cost: a.cost, min: a.min }, payLabel: "フシギバース" }) });
+        continue;
+      }
+      if (a.k === "galaxy") {
+        if (zNow !== "hand") continue;
+        out.push({ key: "galaxy", title: `ギャラクシールド（コスト${a.cost}）`, note: "コストを支払い、表向きのシールドとして置く（次の自分のターンのはじめに召喚）", free: false, run: () => useCard(id, "battle", "creature", { label: "ギャラクシールド", cost: a.cost, galaxy: true }) });
+        continue;
+      }
+      if (a.k === "buzz") {
+        // バズレンダ：追加でコストを好きな回数支払うと、BR能力をその回数ぶん多く使う
+        if (zNow !== "hand") continue;
+        const base = costFor(c, sp ? "spell" : "creature") || 0;
+        [1, 2, 3].forEach((n) => out.push({ key: `buzz${n}`, title: `バズレンダ ${n}回追加（コスト${base + a.n * n}）`, note: `BR能力を${n + 1}回使う`, free: false, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: `バズレンダ${n}回`, cost: base + a.n * n, buzz: n }) }));
+        continue;
+      }
       if (a.k === "joe") {
         alt = { label: "J・O・E", cost: Math.max(0, k - a.n), mark: "joe" };
         title = `J・O・E（コスト${alt.cost}）`;
@@ -2247,6 +2274,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return mb;
   };
   const doUse = (id, to, mode, mana, alt) => {
+    // ギャラクシールド：コストを支払って、表向きのシールドとして置く
+    if (alt && alt.galaxy) {
+      const nm = live.current.cards[id].n;
+      return change(`《${nm}》をギャラクシールド（コスト${alt.cost}）で表向きのシールドに置く${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}`, (s) => {
+        mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
+        place(s, id, "shield");
+        s.cards[id] = { ...s.cards[id], up: true };
+      });
+    }
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
     if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
@@ -2258,9 +2294,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     const emblem = mode === "spell" && to === "shieldtop";
     const evoNow = !!(alt && alt.evo && alt.evo.length);
-    const steps = opt.auto ? stepsFor(id, mode, evoNow) : [];
+    // バズレンダ：BR能力を、追加で支払った回数ぶん多く使う
+    const bz = (alt && alt.buzz) || 0;
+    const rep = (arr) => (!bz ? arr : mode === "spell" ? Array(bz + 1).fill(arr).flat() : arr.flatMap((x) => (x.br ? Array(bz + 1).fill(x) : [x])));
+    const steps = opt.auto ? rep(stepsFor(id, mode, evoNow)) : [];
     const viaUse = mode === "spell" && (steps.length > 0 || emblem);
-    const abParts = opt.auto && mode !== "spell" ? abilParts(id, mode, evoNow) : [];
+    const abParts = opt.auto && mode !== "spell" ? abilParts(id, mode, evoNow).map(rep) : [];
     const name = live.current.cards[id].n;
     const fromZone = zoneOf(live.current, id);
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
@@ -2298,7 +2337,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 代わりのコストで使う（富士山ッピング・シンクロ・〇〇など） ----------
   // カードを「使う」ゾーンに置き、条件に合うカードを選んで手札に戻す・破壊・タップなどをしたら、マナをタップせずに出す（唱える）
   const ALT_UNIT = (a) => (a.from === "battle" ? "体" : a.from === "shield" ? "つ" : "枚");
-  const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く" })[a.act];
+  const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", manaTap: "タップしてマナゾーンに置く", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く" })[a.act];
   // 「手札に戻す」→「手札に戻して」
   const teForm = (t) => t.replace(/する$/, "して").replace(/戻す$/, "戻して").replace(/置く$/, "置いて").replace(/捨てる$/, "捨てて");
   const altSummary = (a) => `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`;
@@ -2339,11 +2378,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`代わりのコスト：${names}を${altActName(a)}`, (s) =>
       chosen.forEach((m) => {
         if (a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
+        else if (a.act === "manaTap") place(s, m, "mana", { tap: true });
         else place(s, m, a.act === "bottom" ? "deck" : a.act, { bottom: a.act === "bottom" });
       })
     );
     setAltUse(null);
-    doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
+    // ムゲンクライム・フシギバース：マナのコストも払って召喚する
+    const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - (costOf(s0.cards[chosen[0]].c) || 0)) : a.payCost;
+    if (pc != null) {
+      const alt = { label: a.payLabel, cost: pc };
+      if (opt.payMana && pc > 0) setPay({ id, to: "battle", mode: "creature", chosen: [], alt, reds: [], on: {}, sel: [], manual: 0, noMana: false });
+      else doUse(id, "battle", "creature", [], alt);
+    } else doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
     if (altUse.resume && fxRef.current) fxNext();
   };
   const altCancel = () => {

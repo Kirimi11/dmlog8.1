@@ -44,6 +44,9 @@ export function expandKw(e, kind) {
       })
       .join("\n");
   }
+  // バズレンダ：BR能力は、出た時（呪文は唱えた時）に使う
+  if (/バズレンダ/.test(t) && /(?:^|\n)\s*BR\s*[−\-]/.test(t))
+    t = t.replace(/(^|\n)\s*BR\s*[−\-]\s*([^\n]*)/g, (m0, a, b) => a + (kind === "spell" ? b : "このクリーチャーが出た時、【BR】" + b));
   if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return t;
   KW_EXPAND.forEach(([re, f]) => (t = t.replace(re, f)));
   // マーシャル・タッチ：出た時、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら MT 能力を使う
@@ -484,6 +487,8 @@ function parseSentence(s0, ctx) {
   if ((m = s.match(/^(?:すべての|自分の)?シールドゾーンにある表向きのカードを(?:合計)?(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置く。?$/)))
     return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: false, to: "grave", f: {}, upOnly: true, cond: "表向きのシールド" }];
   if (/^この呪文をコストを支払わずに唱える。?$/.test(s)) return [{ k: "self", to: "cast" }];
+  // ギャラクシールド：表向きのシールドにあれば、コストを支払ったものとして召喚する
+  if (/^このクリーチャーが表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s)) return [{ k: "self", to: "battle" }];
   if ((m = s.match(/^自分のシールドゾーンにある表向きのカードを(\d+)枚(?:、)?裏向きにしてもよい。?$/)))
     return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: true, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }];
   // 「自分のシールドゾーンにある表向きのカード1枚につき」「自分の表向きのシールド1つにつき」カードを引く
@@ -983,9 +988,12 @@ export function parseFace(e, kind) {
       if (kind === "rev" && /ファイナル革命/.test(l)) return;
       const m = l.match(TRIG[kind] || CIP);
       if (!m) return;
-      const body = l.slice(m.index + m[0].length);
+      let body = l.slice(m.index + m[0].length);
+      const isBR = /^【BR】/.test(body);
+      body = body.replace(/^【BR】/, "");
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
       let steps = withDia(withModes(body, opts));
+      if (isBR) steps = steps.map((x) => ({ ...x, br: true }));
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       res.text += (res.text ? "\n" : "") + text;
@@ -1233,6 +1241,10 @@ export function altAbilities(card) {
   for (const l of lines) {
     let m;
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
+    else if ((m = l.match(/^[＜<]?ムゲンクライム[＞>]?\s*(\d+)[^\[]*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "mugen", n: +m[1], civs: m[2].split("/").map((x) => x.trim()), cost: +m[3] });
+    else if ((m = l.match(/^[＜<]?フシギバース[＞>]?\s*\[([^\]]*?)\((\d+)\)\](?:.*?コストは\[[^\]]*?\((\d+)\)\]より(?:小さ|少な)くならない)?/))) add({ k: "fushigi", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2], min: m[3] ? +m[3] : 1 });
+    else if ((m = l.match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
+    else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
     else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
@@ -1472,8 +1484,8 @@ export function trigZone(card, kind) {
   if (!r || !r.steps.length) return null;
   if (card && /G城/.test(card.t || "")) return "shield"; // G城は表向きのシールドで「ターンのはじめ」「ターンの終わり」などに働く
   if (kind === "oppatk" && (/呪文/.test((card && card.t) || "") || /自分の手札から出す/.test(card.e || ""))) return "hand"; // 手札から使うもの
-  const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が自分の(墓地|マナゾーン|超次元ゾーン|手札)にあ/);
-  return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand" }[m[1]] : "battle";
+  const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が(?:表向きで)?自分の(墓地|マナゾーン|超次元ゾーン|手札|シールドゾーン)にあ/);
+  return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand", シールドゾーン: "shield" }[m[1]] : "battle";
 }
 
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
