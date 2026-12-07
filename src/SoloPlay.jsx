@@ -3024,6 +3024,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "under") return ((sc && sc.under) || []).length;
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => civsOf(s0.cards[id].c))).size;
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
+    if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
     if (p === "movedCost") return ((fxRef.current && fxRef.current.moved) || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0);
     if (p.moved) {
       const f = p.w ? parseFilter(p.w) : null;
@@ -3111,6 +3112,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
+        if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length) }; // 担当b：「引いた枚数と同じ数」で使う
         return [];
       case "hyperon": {
         const f0 = fxRef.current;
