@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 
 const ZN = {
@@ -1339,11 +1339,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nextTurn = () => {
     const noDraw = st.turn === 0 && st.first;
     const effs = st.turn > 0 && opt.auto ? null : [];
+    // サイレントスキル：タップしている SS 持ちは、アンタップするかわりに SS 能力を使ってもよい（使うなら、タップしたままにする）
+    const ssEffs = st.turn > 0 && opt.auto ? st.z.battle.filter((id) => st.cards[id].tap && ssAbility(st.cards[id].c).length).map((id) => {
+      const g = 9000 + id;
+      return mkEff(id, st.cards[id].n, [{ k: "ask", neg: false, text: "サイレントスキル：アンタップするかわりに、SS能力を使いますか？（使うとタップしたまま）", g, src: id }, ...ssAbility(st.cards[id].c).map((x) => ({ ...x, ig: g, src: id })), { k: "tapself", tap: true, ig: g, src: id }], "start");
+    }) : [];
     // 効果を処理しているあいだはドローを待つ
-    const later = effs === null && (() => {
+    const later = ssEffs.length > 0 || (effs === null && (() => {
       const s1 = live.current;
       return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up)));
-    })();
+    })());
     const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
     if (gyakuNow) setGyakuPay(gyakuNow);
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
@@ -1364,6 +1369,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (later) {
       drawRef.current = true;
       turnTriggers("start");
+      if (ssEffs.length) queue(ssEffs);
       if (!fxRef.current) turnDraw();
     }
   };
@@ -1507,6 +1513,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (a.k === "galaxy") {
         if (zNow !== "hand") continue;
         out.push({ key: "galaxy", title: `ギャラクシールド（コスト${a.cost}）`, note: "コストを支払い、表向きのシールドとして置く（次の自分のターンのはじめに召喚）", free: false, run: () => useCard(id, "battle", "creature", { label: "ギャラクシールド", cost: a.cost, galaxy: true }) });
+        continue;
+      }
+      if (a.k === "bakutan") {
+        // マナ爆誕X：マナゾーンから、コストXを支払って召喚する
+        if (zNow !== "mana") continue;
+        out.push({ key: "bakutan", title: `マナ爆誕（コスト${a.cost}）`, note: "マナゾーンから召喚（アンタップで出る）", free: false, run: () => useCard(id, "battle", "creature", { label: "マナ爆誕", cost: a.cost }) });
         continue;
       }
       if (a.k === "buzz") {
@@ -2100,6 +2112,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       let m = l.match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/);
       if (m) out.bonus += +m[1];
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
+      // ハンティング：バトル中、自分のハンター1体につき+1000
+      if (/^ハンティング$/.test(l)) out.bonus += 1000 * s0.z.battle.filter((x) => s0.cards[x].up !== false && matchFilter({ word: "ハンター" }, s0.cards[x].c)).length;
       if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l)) out.win = true;
       if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
       if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) out.immune = true;

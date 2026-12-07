@@ -1263,6 +1263,7 @@ export function altAbilities(card) {
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
     else if ((m = l.match(/^[＜<]?ムゲンクライム[＞>]?\s*(\d+)[^\[]*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "mugen", n: +m[1], civs: m[2].split("/").map((x) => x.trim()), cost: +m[3] });
     else if ((m = l.match(/^[＜<]?フシギバース[＞>]?\s*\[([^\]]*?)\((\d+)\)\](?:.*?コストは\[[^\]]*?\((\d+)\)\]より(?:小さ|少な)くならない)?/))) add({ k: "fushigi", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2], min: m[3] ? +m[3] : 1 });
+    else if ((m = l.match(/^マナ爆誕\s*(?:\[[^(\]]*\()?(\d+)/))) add({ k: "bakutan", cost: +m[1] });
     else if ((m = l.match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
     else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
@@ -1976,4 +1977,13 @@ export function parseDeferred(text, word) {
   const t = String(text || "").replace(/(?:選んだ|その)(?:種族|文明)(?:と同じ文明)?(?:を持つ)?の?/g, `${word}の`);
   const r = parseFace("このクリーチャーが出た時、" + t, "creature");
   return r.steps.length ? r.steps : [{ k: "manual", text: t }];
+}
+
+// サイレントスキル：自分のターンのはじめに、タップしていたら、アンタップするかわりに SS 能力を使ってもよい
+export function ssAbility(card) {
+  if (!card || !card.e) return [];
+  const t = cleanText(card.e);
+  const l = t.split("\n").map((x) => x.trim()).find((x) => /^SS\s*[−\-―]/.test(x));
+  if (!l || !/(?:^|\n)\s*サイレントスキル/.test(t)) return [];
+  return parseBody(l.replace(/^SS\s*[−\-―]\s*/, ""));
 }
