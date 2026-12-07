@@ -1,6 +1,6 @@
 import { extra_a } from "./fx/a.js";
 import { extra_b } from "./fx/b.js";
-import { extra_c } from "./fx/c.js";
+import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -188,7 +188,7 @@ export function cleanText(e) {
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
-  return t;
+  return normC(t);
 }
 
 const num = (s) => {
@@ -1589,6 +1589,7 @@ const TRIG = {
   leave: /この(?:クリーチャー|カード)が(?:出た時または)?(?:バトルゾーンを)?離れた時、|(?:、|時)または(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時、/,
   destroy: /このクリーチャーが破壊された時、|^破壊された時、/,
 };
+Object.assign(TRIG, C_TRIG); // 担当 c が足したきっかけ（バトルに勝った時・タップした時・呪文を唱えた時など）
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 export function keywordsOf(card) {
@@ -1732,10 +1733,13 @@ export function parseFace(e, kind) {
       body = body.replace(/^【BR】/, "");
       const odm = body.match(/^【OD:([^】]*)】/);
       body = body.replace(/^【OD:[^】]*】/, "");
+      const cw = cWrap(body, () => ++gid);
+      body = cw.body;
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
       let steps = withDia(withModes(body, opts));
       if (isBR) steps = steps.map((x) => ({ ...x, br: true }));
       if (odm) steps = steps.map((x) => ({ ...x, od: odm[1] }));
+      steps = cw.wrap(steps);
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       // 「相手のターンにこのクリーチャーが出た時」：相手のターンでなければ何もしない（rest：あとの手順をすべて飛ばす）
