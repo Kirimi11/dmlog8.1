@@ -3044,7 +3044,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1 };
+  const AUTO = { xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1 };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
@@ -3330,6 +3330,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         return [];
       }
+      case "count": {
+        // 「自分の墓地にあるカードを数える」：数えたカードを覚えて、続く「それと同じ枚数」で使う
+        const ids = (s0.z[x.zone] || []).slice();
+        flash(`${x.text || "数える"}：${ids.length}枚`, 3000);
+        if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids };
+        return [];
+      }
       case "until": {
         // ヨビニオン：山札の上から、これよりコストが小さいクリーチャーが出るまで表向きにして、そのクリーチャーを出す。残りはシャッフルして山札の下へ
         const lim = s0.cards[x.src] ? costOf(s0.cards[x.src].c) || 0 : 99;
@@ -3438,6 +3445,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(x.f, s0.cards[id].c) && !(x.f && x.f.other && id === x.src)), x.f);
         if (!ids.length) return [];
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「その後、それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }

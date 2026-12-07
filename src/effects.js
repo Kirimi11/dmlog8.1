@@ -1465,7 +1465,7 @@ export function parallelNames(card) {
   return m ? [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) : [];
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
-function parseBody(text) {
+export function parseBody(text) {
   return parseBodyRaw(text).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
 }
 function parseBodyRaw(text) {
