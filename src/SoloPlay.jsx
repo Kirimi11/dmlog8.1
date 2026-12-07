@@ -1719,12 +1719,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else if (a.k === "gzero") {
         alt = { label: "G・ゼロ", cost: 0 };
         title = `G・ゼロ：コストを支払わずに${sp ? "唱える" : "召喚"}`;
-        note = `条件：${a.cond}（手で確認）`;
+        const ok = condEval(a.cond, id);
+        if (ok === false) continue;
+        note = `条件：${a.cond}${ok ? "（満たしています）" : "（手で確認）"}`;
       } else if (a.k === "free") {
         spell = a.spell || sp;
         alt = { label: a.name || "踏み倒し", cost: 0 };
         title = `${a.name ? `${a.name}：` : ""}コストを支払わずに${spell ? "唱える" : "召喚"}`;
-        note = `条件：${a.cond}${/手札/.test(a.cond) ? `（いま手札${st.z.hand.length}枚）` : "（手で確認）"}`;
+        const ok = condEval(a.cond, id);
+        if (ok === false) continue;
+        note = `条件：${a.cond}${ok ? "（満たしています）" : /手札/.test(a.cond) ? `（いま手札${st.z.hand.length}枚）` : "（手で確認）"}`;
       } else if (a.k === "condcost") {
         const have = new Set(st.z.mana.flatMap((m) => civsOf(st.cards[m].c)));
         if (!a.civs.every((v) => have.has(v))) continue;
@@ -2339,6 +2343,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 相手の画面で決まったバトルの結果を反映する
         const wid = wid0;
         if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}）`, (s) => place(s, wid, "grave"));
+        // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
+        if (m.myDies && !m.atkDies && wid && live.current.z.battle.includes(wid) && live.current.cards[wid].bt === live.current.turn && kwsOf(wid).has("マスター・マッハファイター")) {
+          change(`マスター・マッハファイター：《${live.current.cards[wid].n}》をアンタップし、相手のシールドを1つブレイク`, (s) => (s.cards[wid] = { ...s.cards[wid], tap: false }));
+          if (oppSnap && oppSnap.shield.length) vsSend({ t: "act", by: live.current.cards[wid].n, text: "マスター・マッハファイター：シールドを1つブレイクする", who: "rand", zone: "shield", n: 1, to: "hand", brk: true });
+        }
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => (s.lastBrk = { id: wid0, n: m.broke }));
@@ -2552,15 +2561,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           type: "toggle",
           red: r.n,
           label: `《${s0.cards[b].n}》${r.sasage ? "のササゲール" : ""}：コストを${r.upTo ? "最大" : ""}${r.n}少なく`,
-          note: [!r.opt && !r.cond ? "強制" : "使うか選べる", r.once && "各ターン1回まで（手で確認）", r.cond && `条件：${r.cond}`, r.sasage && `使うと《${s0.cards[b].n}》を破壊`].filter(Boolean).join("・"),
-          on: !r.opt && !r.cond,
+          note: [!r.opt && !r.cond ? "強制" : "使うか選べる", r.once && "各ターン1回まで（手で確認）", r.cond && `条件：${r.cond}${condEval(r.cond, b, s0) === true ? "（満たしています）" : condEval(r.cond, b, s0) === false ? "（満たしていません）" : ""}`, r.sasage && `使うと《${s0.cards[b].n}》を破壊`].filter(Boolean).join("・"),
+          on: (!r.opt && !r.cond) || (!!r.cond && !r.opt && condEval(r.cond, b, s0) === true),
           src: b,
           sasage: r.sasage,
         });
       });
     });
     selfReductions(card.c).forEach((r, i) => {
-      if (r.k === "cond") out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}（手で確認）`, on: false });
+      if (r.k === "cond") {
+        const ok = condEval(r.cond, id, s0);
+        out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}${ok === true ? "（満たしています）" : ok === false ? "（満たしていません）" : "（手で確認）"}`, on: ok === true });
+      }
       else if (!out.some((x) => x.type === "act")) out.push({ key: `s${i}`, type: "act", a: r, red: r.red, label: r.text === "ハイパーエナジー" ? "ハイパーエナジー" : `${altSummary({ ...r, sum: 0, n: r.any ? "好きな数" : r.n })}と軽減`, note: r.any ? `${r.per > 1 ? `${r.per}${ALT_UNIT(r)}` : ALT_UNIT(r) === "体" ? "1体" : "1枚"}につき${r.red}少なく${r.text === "ハイパーエナジー" ? "（コストが異なるクリーチャー）" : ""}` : `${r.red}少なく` });
     });
     return out;
@@ -3197,6 +3209,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (/^コストが偶数$/.test(w)) return (parseInt(card.k, 10) || 0) % 2 === 0;
     const f = parseFilter(w);
     return !!f.loose || matchFilter(f, card);
+  };
+  // 条件の文（「〜があれば」「〜なら」など）を盤面で確かめる：true／false。読み取れなければ null
+  const condEval = (text, id, s0 = live.current) => {
+    const m = String(text || "").normalize("NFKC").trim().replace(/[、。]$/, "").match(/^(.*?)(であれば|があれば|あれば|なければ|ならば|なら|いれば|れば)?$/);
+    if (!m || !m[1]) return null;
+    let c = null;
+    try {
+      c = parseIf(m[1] + (m[2] === "があれば" ? "が" : ""));
+      if (!c && m[2]) c = parseIf(m[1]);
+    } catch (e) {
+      c = null;
+    }
+    if (!c) return null;
+    try {
+      return !!ifOk({ ...c, neg: m[2] === "なければ" }, s0, { src: id });
+    } catch (e) {
+      return null;
+    }
   };
   const ifOk = (c, s0 = live.current, ctx = fxRef.current) => {
     const neg = (r) => (c.neg ? !r : r);
