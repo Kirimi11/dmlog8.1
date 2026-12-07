@@ -990,7 +990,9 @@ function parseDeck(s, ctx) {
 // 担当ごとに分けた追加ルール（src/fx/）：本体で「手で処理」になった文だけを見る
 function parseSentence(s0, ctx) {
   const r = parseSentenceCore(s0, ctx);
-  if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual")) {
+  // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
+  const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
+  if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual" || loose(x))) {
     for (const f of [extra_a, extra_b, extra_c]) {
       const y = f(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;

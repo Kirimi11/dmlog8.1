@@ -76,7 +76,7 @@ function grantBody(b0) {
   };
   for (let k = 0; k < 6 && b; k++) {
     const before = b;
-    eat(/(?:^|、)(?:このクリーチャーは|そのクリーチャーは)?(?:パワー(?:は|を|が)?、?)([+\-−]\d+)(?:され|される|する|し)?/, (x) => (power += +x[1].replace("−", "-")));
+    eat(/(?:^|、)(?:このクリーチャーは|そのクリーチャーは)?(?:パワー(?:は|を|が)?、?)([+\-−]\d+)(?:される|され|する|し)?/, (x) => (power += +x[1].replace("−", "-")));
     eat(/(?:^|、)(?:このターン、)?シールドを(?:さらに|もう)(\d+)(?:つ|枚)ブレイク(?:する|し)/, (x) => (bplus += +x[1]));
     eat(/(?:^|、)((?:「[^」]+」(?:と|、)?)+)を(?:得る|得て|得、|与える|与え)(?:てもよい)?/, (x) => {
       for (const q of x[1].matchAll(/「([^」]+)」/g)) kws.push(q[1].replace(/\s+/g, ""));
@@ -151,7 +151,8 @@ function bothAll(w, verb, s0, may) {
   const { f, tapf } = r;
   let to = null;
   let tap = false;
-  if (/^(?:タップ)/.test(verb)) to = "tap";
+  if (/マナゾーンに/.test(verb)) (to = "mana"), (tap = /タップして/.test(verb));
+  else if (/^(?:タップ)/.test(verb)) to = "tap";
   else if (/^アンタップ/.test(verb)) to = "untap";
   else if (/破壊|墓地に置/.test(verb)) to = "grave";
   else if (/手札に戻/.test(verb)) to = "hand";
@@ -176,7 +177,7 @@ function countOf(w0) {
   if ((m = w.match(/^相手のマナゾーン(?:にある)?(?:カード)?$/))) return { opp: "mana" };
   if (/^自分の(?:手札)$/.test(w)) return [{ zone: "hand" }];
   if (/^自分のシールド$/.test(w)) return [{ zone: "shield" }];
-  if ((m = w.match(/^(?:バトルゾーンとマナゾーンにある)自分の(.+?)の合計$/))) {
+  if ((m = w.match(/^(?:バトルゾーンとマナゾーンにある)自分の(.+?)(?:の合計)?$/))) {
     const f = parseFilter(m[1]);
     return f.loose ? null : [{ zone: "battle", f }, { zone: "mana", f }];
   }
@@ -218,10 +219,9 @@ const lastIsOpp = (ctx) => {
   const st = (ctx && ctx.steps) || [];
   for (let i = st.length - 1; i >= 0; i--) {
     const x = st[i];
-    if (x.k === "if" || x.k === "ask" || (x.k === "note" && !x.memo)) continue;
-    if (x.k === "opp" || (x.k === "oact" && x.who === "me")) return true;
-    if (x.k === "note" && x.memo && /相手/.test(x.text || "")) return true;
-    return false;
+    if (x.k === "note" && /相手/.test(x.text || "")) return true;
+    if (x.k === "if" || x.k === "ask" || x.k === "note") continue;
+    return x.k === "opp" || (x.k === "oact" && x.who === "me");
   }
   return false;
 };
@@ -280,11 +280,12 @@ export function extra_a(s0, ctx) {
   try {
     return extra(s0, ctx || {});
   } catch (e) {
+    if (typeof process !== "undefined" && process.env && process.env.FXA_DEBUG) console.error("extra_a", s0, e);
     return null;
   }
 }
 function extra(s0, ctx) {
-  let s = String(s0 || "").normalize("NFKC").replace(/[︎️]/g, "").trim();
+  let s = String(s0 || "").normalize("NFKC").replace(/[︎️]/g, "").replace(/−/g, "-").replace(/^KM-|^プラチナ・ドライブ-/, "").trim();
   const head = (s.match(PRE) || [""])[0];
   s = s.replace(PRE, "");
   const may = /てもよい|でもよい/.test(s);
@@ -417,9 +418,10 @@ function extra(s0, ctx) {
         ls.text = `${ls.text}（さらに${m[1]}1つにつき-${m[2]}）`;
         return [{ k: "note", text: `（${m[1]}1つにつき、さらにパワー-${m[2]}：上の手順で計算）` }];
       }
-      if (ls.k === "opp" && /^相手の(.*?)クリーチャーを1体選/.test(ls.text || "")) {
+      const lt = String(ls.text || "").replace(PRE, "").replace(/^バトルゾーンにある/, "");
+      if (ls.k === "opp" && /^相手の(.*?)クリーチャーを1体選/.test(lt)) {
         ctx.steps.pop();
-        const mm = ls.text.match(/^相手の(.*?)クリーチャーを1体選/);
+        const mm = lt.match(/^相手の(.*?)クリーチャーを1体選/);
         const r = wf(mm[1] || "");
         return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, until: "turn", f: r ? r.f : { type: "クリーチャー" }, tapf: r && r.tapf, cond: `${mm[1]}クリーチャー`, dynPow: { per: cnt[0], n: -m[2] }, text: `相手の${mm[1]}クリーチャーを1体選び、このターン、${m[1]}1つにつきパワー-${m[2]}` }];
       }
@@ -499,7 +501,7 @@ function extra(s0, ctx) {
       const b = bothAll(m[2], "タップする", ctx, false);
       if (a && b) return [{ k: "modes", n: 1, rep: false, text: s.replace(/。$/, ""), options: [{ text: `${m[1]}をすべてタップ`, steps: a }, { text: `${m[2]}をすべてタップ`, steps: b }] }];
     }
-    if ((m = t1.match(/^([^。]*?)(?:クリーチャー|エレメント)?をすべて、?(タップする|アンタップする|破壊する|破壊してもよい|持ち主の手札に戻す|(?:バトルゾーンから)?持ち主のマナゾーンに(?:タップして)?置く|持ち主のマナゾーンに置いてもよい|タップして持ち主のマナゾーンに置(?:く|いてもよい)|持ち主の墓地に置く|バトルゾーンから持ち主の墓地に置く|新しいシールドとして持ち主のシールドゾーンに裏向きにして(?:置く|加える)|持ち主の山札の(?:一番)?下に置く)。?$/)) && !/相手|自分|そ(?:の|れ)|こうして|選ん|選ば|につき/.test(m[1])) {
+    if ((m = t1.match(/^([^。]*?)(?:クリーチャー|エレメント)?をすべて、?(タップする|アンタップする|破壊する|破壊してもよい|持ち主の手札に戻す|(?:バトルゾーンから)?持ち主のマナゾーンに(?:タップして)?置く|持ち主のマナゾーンに置いてもよい|タップして持ち主のマナゾーンに置(?:く|いてもよい)|持ち主の墓地に置く|バトルゾーンから持ち主の墓地に置く|新しいシールドとして持ち主のシールドゾーンに裏向きにして(?:置く|加える)|持ち主の山札の(?:一番)?下に置く)。?$/)) && !/相手|自分|そ(?:の|れ)|こうして|選ん|選ば|につき/.test((dynCostHead(t1.match(/^([^。]*?)をすべて/)[1]) || { rest: m[1] }).rest)) {
       const w = t1.match(/^([^。]*?)をすべて/)[1];
       const d = dynCostHead(w);
       if (d) {
@@ -614,8 +616,87 @@ function extra(s0, ctx) {
   }
 
   // ---- 山札の上からマナへ（形の違うもの） ----
-  if ((m = s.match(/^(?:自分の)?山札の上から(\d+)枚(まで)?(?:を)?、?(タップして)?(?:自分の)?マナゾーンに(タップして)?置(く|いてもよい)。?$/))) return [{ k: "top", n: +m[1], up: false, tap: !!(m[3] || m[4]), to: "mana", may: !!m[2] || m[5] !== "く" }];
+  if ((m = s.match(/^(?:自分の)?山札の上から(?:もう)?(\d+)枚(まで)?(?:を)?、?(タップして)?(?:自分の)?マナゾーンに(タップして)?置(く|いてもよい)。?$/))) return [{ k: "top", n: +m[1], up: false, tap: !!(m[3] || m[4]), to: "mana", may: !!m[2] || m[5] !== "く" }];
   if ((m = s.match(/^自分のマナゾーンにあるカードと同じ枚数のカードを、?自分の山札の上からマナゾーンにタップして置(く|いてもよい)。?$/))) return [{ k: "top", n: 1, per: { zone: "mana" }, up: false, tap: true, to: "mana", may: m[1] !== "く" }];
+
+
+  // ---- そのほかの形（タップ・アンタップ・パワー・山札の上からマナ など） ----
+  {
+    const g = gid(s);
+    let x;
+    // 「クリーチャーが6体以上あれば、それらをすべて破壊する」
+    if ((x = s.match(/^(?:バトルゾーンに)?クリーチャーが(\d+)体以上あれば、それらをすべて破壊する。?$/))) {
+      const r = bothAll("クリーチャー", "破壊する", ctx, false);
+      return [{ k: "ask", text: `バトルゾーンにクリーチャーが（両方のプレイヤー合わせて）${x[1]}体以上ある`, g }, ...r.map((y) => ({ ...y, ig: g }))];
+    }
+    // 「このクリーチャーよりパワーが小さいクリーチャーを1体破壊してもよい」
+    if ((x = s.match(/^このクリーチャーよりパワーが小さい(相手の)?クリーチャーを1体破壊(する|してもよい)。?$/)))
+      return [x[1] ? { k: "oact", who: "me", zone: "battle", n: 1, upTo: x[2] !== "する", may: x[2] !== "する", to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "このクリーチャーよりパワーが小さいクリーチャー", text: s.replace(/。$/, "") } : { k: "pick", from: "battle", n: 1, upTo: false, may: x[2] !== "する", either: true, other: true, to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", srcPower: true, add: -1 } }, cond: "このクリーチャーよりパワーが小さいクリーチャー" }];
+    // 「(アン)タップしている自分のクリーチャーを1体、手札に戻す」
+    if ((x = s.match(/^(タップしている|アンタップしている)自分の([^、。]*?)を(\d+)体(まで)?、?(?:選び、)?(?:自分の)?(手札に戻|マナゾーンに置)(す|く|してもよい|いてもよい)。?$/))) {
+      const r = wf(x[2]);
+      if (r) return [{ k: "pick", from: "battle", n: +x[3], upTo: !!x[4], may: !!x[4] || /てもよい/.test(x[6]), to: /手札/.test(x[5]) ? "hand" : "mana", tapf: /^アンタップ/.test(x[1]) ? "untapped" : "tapped", f: r.f, cond: `${x[1]}自分の${x[2]}` }];
+    }
+    // 「バトルゾーンにある自分のクリーチャーを好きな数選び、自分の手札に戻す」
+    if ((x = s.match(/^(?:バトルゾーンにある)?自分の([^、。]*?)を好きな数(?:選び、|、)?(?:自分の)?(手札に戻|マナゾーンに置)(す|く|してもよい|いてもよい)。?$/))) {
+      const r = wf(x[1]);
+      if (r) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: /手札/.test(x[2]) ? "hand" : "mana", ...(r.tapf ? { tapf: r.tapf } : {}), f: r.f, cond: `自分の${x[1]}` }];
+    }
+    // 「自分のクリーチャーまたはタマシードを合計2つ破壊する」
+    if ((x = s.match(/^自分のクリーチャーまたはタマシードを合計(\d+)つ破壊(する|してもよい)。?$/))) return [{ k: "pick", from: "battle", n: +x[1], upTo: false, may: x[2] !== "する", to: "grave", f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, cond: "自分のクリーチャーまたはタマシード" }];
+    // 「ランダムな自分の他のクリーチャー1体を破壊する」
+    if ((x = s.match(/^ランダムな自分の(他の)?クリーチャー1体を破壊する。?$/))) return [{ k: "fxa", op: "rand", to: "grave", other: !!x[1], text: `ランダムな自分の${x[1] ? "他の" : ""}クリーチャー1体を破壊する` }];
+    // 「バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、破壊する」
+    if (/^バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、(?:このクリーチャーを)?破壊する。?$/.test(s)) return [{ k: "fxa", op: "alone", to: "grave", text: "自分のクリーチャーがこのクリーチャーだけなら破壊する" }];
+    // マナゾーンのカードをタップ／アンタップ
+    if ((x = s.match(/^(?:自分の)?マナゾーンのカードを(\d+)枚(まで)?アンタップする。?$/))) return [{ k: "pick", from: "mana", n: +x[1], upTo: !!x[2], may: !!x[2], to: "untap", tapf: "tapped", f: {}, cond: "マナゾーンのタップしているカード" }];
+    if ((x = s.match(/^自分のマナゾーンのカードを好きな枚数タップする。?$/))) return [{ k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "tap", tapf: "untapped", f: {}, cond: "マナゾーンのアンタップしているカード" }];
+    if ((x = s.match(/^(?:バトルゾーンまたはマナゾーンにある)自分の(多色)カードを1枚アンタップ(する|してもよい)。?$/))) return [{ k: "pick", from: "battle", from2: "mana", n: 1, upTo: false, may: x[2] !== "する", to: "untap", tapf: "tapped", f: { multi: true }, cond: "自分の多色カード（タップしているもの）" }];
+    // 「自分の墓地のカードを好きな枚数、タップしてマナゾーンに置く」「自分のシールドを1つ、タップしてマナゾーンに置いてもよい」
+    if ((x = s.match(/^自分の(墓地|シールド|手札)(?:の|にある)?(カード)?を(好きな枚数|\d+(?:枚|つ))(まで)?、?(タップして)?(?:自分の)?マナゾーンに(タップして)?置(く|いてもよい)。?$/))) {
+      const from = { 墓地: "grave", シールド: "shield", 手札: "hand" }[x[1]];
+      const n = /好きな/.test(x[3]) ? 99 : parseInt(x[3], 10);
+      return [{ k: "pick", from, n, upTo: n >= 99 || !!x[4], may: n >= 99 || !!x[4] || x[7] !== "く", to: "mana", tap: !!(x[5] || x[6]), f: {}, cond: `自分の${x[1]}のカード` }];
+    }
+    // 「自分のマナゾーンでタップされているカードをすべて自分の手札に戻す」
+    if (/^自分のマナゾーンでタップされているカードをすべて(?:自分の)?手札に戻す。?$/.test(s)) return [{ k: "all", from: "mana", to: "hand", f: {}, tapf: "tapped", cond: "マナゾーンのタップされているカード" }];
+    // 「バトルゾーンのメカを3つタップしてもよい」
+    if ((x = s.match(/^(?:バトルゾーンの|自分の)([^、。]{1,16}?)を(\d+)(?:つ|体)タップ(する|してもよい)。?$/)) && !/相手|クリーチャー$/.test(x[1])) {
+      const r = wf(x[1], "");
+      if (r) return [{ k: "pick", from: "battle", n: +x[2], upTo: false, may: x[3] !== "する", to: "tap", tapf: "untapped", f: r.f, cond: `自分の${x[1]}（アンタップしているもの）` }];
+    }
+    // 「クリーチャーを1体選んでタップする」
+    if ((x = s.match(/^(?:バトルゾーンにある)?(?:相手の)?クリーチャーを(\d+)体選んで(タップ|アンタップ)(する|してもよい)。?$/))) return [{ k: "pick", from: "battle", n: +x[1], upTo: false, may: true, either: !/^(?:バトルゾーンにある)?相手の/.test(s), to: x[2] === "タップ" ? "tap" : "untap", f: { type: "クリーチャー" }, cond: "クリーチャー" }];
+    // 「このクリーチャーの、このターン最初の攻撃の終わりに、これをアンタップする」「バトルの後、このクリーチャーをアンタップする」
+    if (/^(?:このクリーチャーの、)?このターン最初の攻撃の終わりに、(?:これ|このクリーチャー)をアンタップする。?$/.test(s) || /^(?:その)?バトルの後(?:で|、)?(?:このクリーチャーを)?アンタップする。?$/.test(s)) return [{ k: "afteratk", to: "untap", text: s.replace(/。$/, "") }];
+    if (/^(?:その)?バトルの後(?:で|、)?このクリーチャーを破壊する。?$/.test(s)) return [{ k: "afteratk", to: "grave", text: s.replace(/。$/, "") }];
+    // 「〈数〉1枚につき、このターン、自分のクリーチャーすべてのパワーは+N」「このターン、クリーチャーすべてのパワーは、〈数〉1枚につき-N」
+    if ((x = s.replace(/^このターン(?:の攻撃中)?、/, "").match(/^(?:バトルゾーンにある)?(自分の)?クリーチャーすべてのパワーは、?(.+?)1(?:枚|体|つ)につき([+-]\d+)(?:される|する)?。?$/))) {
+      const cnt = countOf(x[2]);
+      if (cnt && Array.isArray(cnt) && cnt.length === 1) {
+        const n = +x[3];
+        const own = { k: "grant", target: "all", f: { type: "クリーチャー" }, until: "turn", text: `このターン、${x[1] ? "自分の" : ""}クリーチャーすべてのパワーを、${x[2]}1つにつき${x[3]}`, power: 0, kws: [], bplus: 0, dynPow: { per: cnt[0], n } };
+        if (x[1]) return [own];
+        return [own, { k: "oact", who: "all", zone: "battle", n: 99, to: "tmp", power: 0, until: "turn", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynPow: { per: cnt[0], n }, text: `相手のクリーチャーすべてのパワーを、${x[2]}1つにつき${x[3]}（このターン）` }];
+      }
+    }
+    // 「このターン、自分のマナゾーンにあるドラゴン1体につき、バトルゾーンにある相手のクリーチャー1体のパワーは-1000される」
+    if ((x = s.replace(/^このターン、/, "").match(/^(.+?)1(?:枚|体|つ)につき、(?:バトルゾーンにある)?相手の(.*?)クリーチャー1体のパワー(?:は|を)([+-]\d+)(?:される|する)。?$/))) {
+      const cnt = countOf(x[1]);
+      const r = wf(x[2] || "");
+      if (cnt && Array.isArray(cnt) && cnt.length === 1 && r) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, until: "turn", f: r.f, tapf: r.tapf, cond: `${x[2] || ""}クリーチャー`, dynPow: { per: cnt[0], n: +x[3] }, text: `相手の${x[2] || ""}クリーチャーを1体選び、このターン、${x[1]}1つにつきパワー${x[3]}` }];
+    }
+    // 「そのドラゴンに「スピードアタッカー」を与え、このターンの終わりに破壊する」
+    if ((x = s.match(/^(?:その(?:選んだ)?クリーチャー|そのドラゴン|それ)に((?:「[^」]+」)+)を与え、(?:この)?ターンの終わりに(?:バトルゾーンから)?(?:自分の|持ち主の)?(破壊する|手札に戻す)。?$/)) && !lastIsOpp(ctx)) {
+      const gb = grantBody(`${x[1]}を与える`);
+      if (gb) return [mkGrant("last", "turn", gb, "選んだクリーチャー"), { k: "fxa", op: "later", steps: [{ k: "fxa", op: "moved", to: /破壊/.test(x[2]) ? "grave" : "hand", text: `選んだ（出した）クリーチャーを${x[2]}` }], text: `ターンの終わりに：${x[2]}` }];
+    }
+    // 山札の上からマナ：「もう1枚」「それと同じ枚数」「相手1人につき」
+    if ((x = s.match(/^(?:その後、)?(?:それと同じ(?:枚)?数の|こうして戻したのと同じ枚数の)カードを、?(?:自分の)?山札の上から(?:マナゾーンに)?タップして(?:マナゾーンに)?置(く|いてもよい)。?$/))) return [{ k: "top", n: 1, per: { moved: true }, up: false, tap: true, to: "mana", may: x[1] !== "く" }];
+    if ((x = s.match(/^(?:このようにして|こうして)見せたカード1枚につき、自分の山札の上から1枚目をタップしてマナゾーンに置く。?$/))) return [{ k: "top", n: 1, per: { moved: true }, up: false, tap: true, to: "mana", may: false }];
+    if (/^相手1人につき、自分の山札の上から1枚目をタップしてマナゾーンに置く。?$/.test(s)) return [{ k: "top", n: 1, up: false, tap: true, to: "mana", may: false }];
+    if (/^マナゾーンのカードが自分のより多い相手1人につき1枚、自分の山札の上から1枚目をタップしてマナゾーンに置く。?$/.test(s)) return [{ k: "ask", text: "相手のマナゾーンのカードが自分より多い", g }, { k: "top", n: 1, up: false, tap: true, to: "mana", may: false, ig: g }];
+  }
 
   // ---- ターンの終わりに（予約） ----
   if ((m = s.match(/^(?:この|その)?ターンの終わりに、?(.+)$/)) && !/^(?:この|その)?ターンの終わりまで/.test(s)) {
