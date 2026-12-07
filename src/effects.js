@@ -1870,7 +1870,7 @@ export function stepLabel(x) {
     case "rest":
       return `残りを${x.shuffle ? "シャッフルして" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ`;
     case "shuffle":
-      return "山札をシャッフル";
+      return x.keepTop ? "山札をシャッフルし、選んだカードを一番上に置く" : "山札をシャッフル";
     case "gr":
       return `GR召喚${x.n > 1 ? `を${x.n}回` : ""}${opt}`;
     case "opp":

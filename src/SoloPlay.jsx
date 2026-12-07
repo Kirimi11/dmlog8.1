@@ -3226,7 +3226,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "shuffle":
-        change("効果：山札をシャッフル", (s) => (s.z.deck = shuffle(s.z.deck)));
+        {
+          // keepTop（担当b）：選んで山札の上に置いたカードはそのままに、その下だけシャッフル
+          const kt = x.keepTop === "moved" ? ((fxRef.current && fxRef.current.moved) || []).length : x.keepTop || 0;
+          change("効果：山札をシャッフル", (s) => (s.z.deck = [...s.z.deck.slice(0, kt), ...shuffle(s.z.deck.slice(kt))]));
+        }
         return [];
       case "tapself": {
         const id = x.src;
