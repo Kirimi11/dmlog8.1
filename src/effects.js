@@ -994,6 +994,13 @@ function parseSentence(s0, ctx) {
       if (y && y.length) return y;
     }
   }
+  // 文の一部だけ「手で処理」になったもの（「見て、好きな順序で元に戻す」など）も、担当 c の読み取りを試す
+  if (Array.isArray(r) && r.some((x) => x.k === "manual") && r.some((x) => x.k !== "manual"))
+    return r.flatMap((x) => {
+      if (x.k !== "manual" || !x.text) return [x];
+      const y = extra_c(String(x.text).trim(), ctx || {});
+      return y && y.length ? y.map((z) => ({ ...z, ...(x.ifPrev ? { ifPrev: true } : {}), ...(x.elsePrev ? { elsePrev: true } : {}), ...(x.ig ? { ig: x.ig } : {}) })) : [x];
+    });
   return r;
 }
 function parseSentenceCore(s0, ctx) {

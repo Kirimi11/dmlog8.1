@@ -13,6 +13,7 @@ export function normC(t) {
     .replace(/(^|\n)(\s*)自分のターンが終わる時、/g, "$1$2自分のターンの終わりに、")
     .replace(/(^|\n)(\s*)自分のターン(?:の)?開始時、/g, "$1$2自分のターンのはじめに、")
     .replace(/(^|\n)(\s*)相手のターン(?:の)?終了時、/g, "$1$2相手のターンの終わりに、")
+    .replace(/次の(自分|相手)のターン(?:の)?開始時まで/g, "次の$1のターンのはじめまで")
     .replace(/このクリーチャーがバトルゾーンから自分の墓地に置かれる時、墓地に置くかわりに/g, "このクリーチャーが破壊される時、墓地に置くかわりに")
     .replace(/このクリーチャーをバトルゾーンに出した時、/g, "このクリーチャーが出た時、")
     // 各ターン、はじめて〜した時：そのターンに1度だけ
@@ -121,7 +122,9 @@ const selfText = (r) =>
     .replace(/(\d+)(枚|体|つ)ずつ/g, "$1$2")
     .replace(/^(\d+)枚(カードを引)/, "カードを$1枚引")
     .replace(/^カードを(\d+)枚ずつ/, "カードを$1枚")
-    .replace(/持ち主の/g, "");
+    .replace(/持ち主の/g, "")
+    .replace(/を、/g, "を")
+    .replace(/を自分のマナゾーンにタップして置/, "をタップしてマナゾーンに置");
 const ALIVE = (steps) => steps.length && steps.every((x) => x.k !== "manual");
 let busy = false;
 export function extra_c(s0, ctx) {
@@ -158,6 +161,13 @@ function extraC(s, ctx) {
     return [{ k: "plall", from: { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[m[1]], to: "deck", bottom: true, shuf: !!m[2], text: s }];
   if ((m = s.match(/^そのプレイヤーは、?自身の(墓地|手札)(?:にある|の)?(?:カード)?をすべて(?:自身の)?山札に加え(?:て|、)シャッフルする$/)))
     return [{ k: "plall", from: m[1] === "墓地" ? "grave" : "hand", to: "deck", bottom: false, shuf: false, text: s }, { k: "shuffle" }];
+  // 自分のクリーチャーをすべてアンタップし、このターンそれらに「〜」を与える
+  if ((m = s.match(/^自分のクリーチャーをすべてアンタップし、このターン、?それらに「([^」]+)」を与える$/))) return body(`自分のクリーチャーをすべてアンタップする。このターン、自分のクリーチャーすべてに「${m[1]}」を与える。`);
+  // 「自分のスノーフェアリーすべてに「ブロッカー」を与える」：種族だけの書き方を「〜・クリーチャー」に直して読む
+  if ((m = s.match(/^(.*?、)?自分の(他の)?([^、。「」]{1,16}?)すべてに(「[^」]+」(?:と「[^」]+」)*を与える)$/)) && !/クリーチャー$|エレメント$|タマシード$|カード$/.test(m[3])) {
+    const y = body(`${m[1] || ""}自分の${m[2] || ""}${m[3]}・クリーチャーすべてに${m[4]}`);
+    if (ALIVE(y) && !y.some((x) => x.memo)) return y;
+  }
   // 各プレイヤーは〜：自分のぶん＋相手への知らせ
   if (EACH.test(s)) {
     const r = s.replace(EACH, "");
@@ -165,6 +175,8 @@ function extraC(s, ctx) {
     if ((m = r.match(/^、?自身の((?:(?:バトルゾーン|手札|シールドゾーン|墓地|マナゾーン)(?:、|と)?)+)(?:にある|の)?(?:自身の)?(?:カード)?を?(?:すべて)?(?:自身の)?山札に加え(?:て|、)シャッフルする$/))) {
       const zs = [...m[1].matchAll(/バトルゾーン|手札|シールドゾーン|墓地|マナゾーン/g)].map((x) => ({ バトルゾーン: "battle", 手札: "hand", シールドゾーン: "shield", 墓地: "grave", マナゾーン: "mana" })[x[0]]);
       st = [...zs.map((z) => ({ k: "all", from: z, to: "deck", bottom: false, may: false, both: true, f: {} })), { k: "shuffle" }];
+    } else if ((m = r.match(/^自身の手札をすべて、?(超次元ゾーン|墓地|山札の下)に置く$/))) {
+      st = [{ k: "all", from: "hand", to: m[1] === "超次元ゾーン" ? "hyper" : m[1] === "墓地" ? "grave" : "deck", bottom: m[1] === "山札の下", may: false, both: true, f: {} }];
     } else {
       const t = selfText(r);
       if (!/各プレイヤー|そのプレイヤー|につき|こうして|それぞれ/.test(t)) {
