@@ -3244,6 +3244,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(x.f, s0.cards[id].c) && !(x.f && x.f.other && id === x.src)), x.f);
         if (!ids.length) return [];
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }
@@ -3390,6 +3391,44 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
         }
         return [];
+      // ---- 担当 b（src/fx/b.js）で増やした手順 ----
+      case "until": {
+        // 「〜が出るまで山札の上から表向きにする」：条件に合うカードが n 枚出るまで見ているカードへ。合ったカードは moved に（続く「それを出す」で使う）
+        const need = x.n || 1;
+        const ids = [];
+        const hits = [];
+        for (const id of s0.z.deck) {
+          ids.push(id);
+          if (matchFilter(x.f || {}, s0.cards[id].c)) hits.push(id);
+          if (hits.length >= need) break;
+        }
+        if (!ids.length) return flash("山札がありません"), [];
+        change(`効果：「${x.cond || "カード"}」が${need}枚出るまで山札の上から表向きにする（${ids.length}枚）`, (s) => {
+          s.lookFrom = "deck";
+          s.lookUp = true;
+          ids.forEach((id) => place(s, id, "look"));
+        });
+        if (hits.length < need) flash(`「${x.cond || "カード"}」は${hits.length}枚しか出ませんでした（山札をすべて表向きにしました）`, 3500);
+        fxRef.current = { ...fxRef.current, moved: hits };
+        return [];
+      }
+      case "drawto": {
+        // 「手札がN枚になるまでカードを引く」
+        const k = Math.max(0, (x.n || 0) - s0.z.hand.length);
+        if (!k) return flash(`手札がすでに${s0.z.hand.length}枚なので、引きません`, 3000), [];
+        change(`効果：手札が${x.n}枚になるまでカードを引く（${k}枚）`, (s) => {
+          for (let i = 0; i < k && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
+        });
+        return [];
+      }
+      case "deckbot": {
+        // 「山札の一番下から N 枚を〈ゾーン〉へ」
+        const ids = s0.z.deck.slice(-n).reverse();
+        if (!ids.length) return flash("山札がありません"), [];
+        change(`効果：山札の一番下から${ids.length}枚を${ZN[x.to]}へ`, (s) => ids.forEach((id) => place(s, id, x.to)));
+        fxRef.current = { ...fxRef.current, moved: ids };
+        return [];
+      }
       case "gr": {
         const out = [];
         for (let i = 0; i < n; i++) {

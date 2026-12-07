@@ -1424,7 +1424,7 @@ function parseSentenceCore(s0, ctx) {
 
 // 「自分の手札を1枚捨て、カードを2枚引く」のように、1文に動作が2つあるときは分けて読む
 const STEM = [["引き", "引く"], ["捨て", "捨てる"], ["置き", "置く"], ["加え", "加える"], ["戻し", "戻す"], ["出し", "出す"], ["見て", "見る"], ["破壊し", "破壊する"]];
-function parseSentence2(s, ctx) {
+export function parseSentence2(s, ctx) {
   const r = parseSentence(s, ctx);
   if (r.length !== 1 || r[0].k !== "manual") return r;
   for (const [a, b] of STEM) {
@@ -1840,6 +1840,13 @@ export function stepLabel(x) {
       return "自分のクリーチャーを2体選び、1体をもう1体の下に置く（任意）";
     case "deckunder":
       return `山札の上から${x.n}枚を表向きにして、このクリーチャーの下に置く（任意）`;
+    // 担当 b（src/fx/b.js）で増やした手順
+    case "until":
+      return `山札の上から「${x.cond || "カード"}」が${x.n > 1 ? `${x.n}枚` : ""}出るまで表向きにする`;
+    case "drawto":
+      return `手札が${x.n}枚になるまでカードを引く${opt}`;
+    case "deckbot":
+      return `山札の一番下から${x.n}枚を${ZJ[x.to] || x.to}へ${opt}`;
     case "restrict":
       return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
     case "grant":
