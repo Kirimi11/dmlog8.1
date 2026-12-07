@@ -1,6 +1,7 @@
 import { extra_a } from "./fx/a.js";
 import { extra_b } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
+import { extra_d, pre_d } from "./fx/d.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -94,6 +95,8 @@ function expandRare(t, kind) {
   let m;
   // ロスト・プリズム：出た時、山札の上から1枚目を表向きにしてもよい。それが多色カードなら手札に加える
   if (/ロスト・プリズム/.test(t)) t = t.replace(/(^|\n)\s*ロスト・プリズム[^\n]*/, (m0, a) => a + "このクリーチャーが出た時、【LP】");
+  // ヨビニオン：召喚によって出た時、山札の上から、これよりコストが小さいクリーチャーが出るまで表向きにしてもよい。そのクリーチャーを出す。残りはシャッフルして山札の下へ
+  if (/(?:^|\n)\s*ヨビニオン/.test(t)) t = t.replace(/(^|\n)\s*ヨビニオン(?=\s*(?:[（(]|\n|$))[^\n]*/, (m0, a) => a + (kind === "spell" ? "【ヨビニオン】" : "このクリーチャーが召喚によって出た時、【ヨビニオン】"));
   // 連鎖・転生連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
   if (/(?:^|\n)\s*(?:転生)?連鎖/.test(t))
     t = t.replace(/(^|\n)\s*(転生)?連鎖(?=\s*(?:[（(]|\n|$))[^\n]*/, (m0, a, re) => a + `このクリーチャーが出た時${re ? "、またはこのクリーチャーが破壊された時" : ""}、【CHAIN】`);
@@ -987,9 +990,11 @@ function parseDeck(s, ctx) {
 
 // 担当ごとに分けた追加ルール（src/fx/）：本体で「手で処理」になった文だけを見る
 function parseSentence(s0, ctx) {
+  const pre = pre_d(String(s0 || "").trim(), ctx || {});
+  if (pre && pre.length) return pre;
   const r = parseSentenceCore(s0, ctx);
   if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual")) {
-    for (const f of [extra_a, extra_b, extra_c]) {
+    for (const f of [extra_a, extra_b, extra_c, extra_d]) {
       const y = f(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
@@ -1467,7 +1472,7 @@ export function parallelNames(card) {
   return m ? [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) : [];
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
-function parseBody(text) {
+export function parseBody(text) {
   return parseBodyRaw(text).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
 }
 function parseBodyRaw(text) {
@@ -1480,6 +1485,8 @@ function parseBodyRaw(text) {
       { k: "pick", from: "look", n: 1, may: false, ifPrev: true, to: "hand", f: { multi: true }, cond: "多色カード（ロスト・プリズム）" },
       { k: "rest", to: "deck", bottom: false, shuffle: false },
     ];
+  // ヨビニオン：これよりコストが小さいクリーチャーが出るまで表向きにする（してもよい）
+  if (/^【ヨビニオン】/.test(t)) return [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー（ヨビニオン）" }];
   // 連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
   if ((m = t.match(/^【CHAIN(?::(\d+))?】/))) {
     const n = +(m[1] || 1);
@@ -1571,7 +1578,7 @@ function parseBody0(text) {
 }
 
 const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^(?:水晶)?チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$|^ナイト・マジック$|^サイクロン$|^ヨビニオン$|^メタモーフ$|^爆進ダブル$|^Evoチャージャー$|^ハイパーエナジー$|^跳次元召喚\d*$|^パワーアタッカー|^<[^>]+>\[[^\]]*\]|^《[^》]+》、《[^》]+》とデュエリスト・リンク後/;
-const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、|このクリーチャーが、進化して出た時(?:、または進化元になる時)?、|^(?:[^:：、。]{1,14}[:：]\s*)?バトルゾーンに出た時(?:、?または[^、。]*?(?:時|に))?、/;
+const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:召喚によって)?(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、|このクリーチャーが、進化して出た時(?:、または進化元になる時)?、|^(?:[^:：、。]{1,14}[:：]\s*)?バトルゾーンに出た時(?:、?または[^、。]*?(?:時|に))?、/;
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
   creature: CIP,
@@ -1586,7 +1593,7 @@ const TRIG = {
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   // 相手のクリーチャーが攻撃する時（手札の呪文・クリーチャーが使う「龍断ノ裁キ」「煌世主 サッヴァーク」など）
   oppatk: /^相手のクリーチャーが攻撃する時、/,
-  attack: /このクリーチャーが(?:出た時、?または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、|^(?:[^:：、。]{1,14}[:：]\s*)?攻撃する時、/,
+  attack: /このクリーチャーが(?:(?:召喚によって)?出た時、?または)?攻撃する時(?:、または[^、。]*?時)?、|、または(?:このクリーチャーが)?攻撃する時、|^(?:[^:：、。]{1,14}[:：]\s*)?攻撃する時、/,
   // このクリーチャーの攻撃の終わりに（轟腕のR ダグラジャパニカンなど）
   atkend: /^このクリーチャーの攻撃の終わりに、/,
   // 攻撃してブロックされなかった時（フリーズなど）
@@ -1595,9 +1602,19 @@ const TRIG = {
   // このクリーチャーがバトルゾーンを離れた時／破壊された時（自分自身）
   leave: /この(?:クリーチャー|カード)が(?:出た時または)?(?:バトルゾーンを)?離れた時、|(?:、|時)または(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時、/,
   destroy: /このクリーチャーが破壊された時、|^破壊された時、/,
+  // 相手のクリーチャーが出た時（バラギアラ ＜ヴェロキボアロ.Star＞ など。対戦で相手の盤面から見つける）
+  oppenter: /^(?:[^:：、。]{1,14}[:：−\-]\s*)?相手のクリーチャーが(?:バトルゾーンに)?出た時(?:、または[^、。]*?時)?、/,
+  // このクリーチャーがバトルに勝った時（バラギアラ-MAX など）
+  bwin: /^(?:[^:：、。]{1,14}[:：]\s*)?(?:自分のターン中に、)?このクリーチャーが(?:攻撃中に)?バトルに勝った時(?:、または[^、。]*?時)?、/,
 };
 // 担当 c が足したきっかけ（バトルに勝った時・タップした時・呪文を唱えた時など）。fx/c.js との循環 import のため、使う時に足す
-const trigC = () => TRIG.bwin || Object.assign(TRIG, C_TRIG);
+// 担当 c の誘発（タップした時など）を一度だけ足す。担当 d がすでに持っているもの（bwin）は上書きしない
+let trigCDone = false;
+const trigC = () => {
+  if (trigCDone) return;
+  trigCDone = true;
+  for (const [k, v] of Object.entries(C_TRIG)) if (!TRIG[k]) TRIG[k] = v;
+};
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 export function keywordsOf(card) {
@@ -1712,7 +1729,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^(?:水晶)?チャージャー/.test(x.l)), ccharger: lines.some((x) => /^水晶チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l));
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {
       const odm = l.match(/^【OD:([^】]*)】/);
@@ -1760,6 +1777,13 @@ export function parseFace(e, kind) {
       steps = cw.wrap(steps);
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
+      // 「召喚によって出た時」：召喚して出たときだけ（効果で出したときは使わない）
+      if ((kind === "creature" || !TRIG[kind]) && /召喚によって(?:バトルゾーンに)?出た時/.test(m[0])) steps = steps.map((x) => ({ ...x, sumOnly: true }));
+      // 「自分のターン中に、このクリーチャーがバトルに勝った時」
+      if (steps.length && /自分のターン中に、/.test(m[0])) {
+        const og = ++gid;
+        steps = [{ k: "if", c: { myTurn: true, neg: false }, text: "自分のターン中", g: og }, ...steps.map((x) => ({ ...x, og }))];
+      }
       // 「相手のターンにこのクリーチャーが出た時」：相手のターンでなければ何もしない（rest：あとの手順をすべて飛ばす）
       if (steps.length && /^相手のターン(?:中)?に、?$/.test(l.slice(0, m.index))) {
         const og = ++gid;
@@ -1928,6 +1952,11 @@ export function stepLabel(x) {
       return "キズナプラス：下のカードを1枚墓地に置いて、KZ能力を使う（任意）";
     case "borrow":
       return `${x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う${opt}`;
+    case "until":
+      return `山札の上から、${x.cond || "クリーチャー"}が出るまで表向きにし、それを出す。残りはシャッフルして山札の下へ${opt}`;
+    case "rev0":
+      if (x.spell) return `革命0トリガー：《${x.name || "この呪文"}》をコストを支払わずに唱える${opt}`;
+      return `革命0トリガー：山札の上から1枚目を表向きにし、それが${(x.civs || []).join("または")}の進化ではないクリーチャーなら出して、この上に《${x.name || "このクリーチャー"}》を重ねる${opt}`;
     default:
       return `手動で処理：${x.text}`;
   }
@@ -2921,4 +2950,83 @@ export function flipName(card, dir = "up") {
     if (m) return m[1];
   }
   return card.fr || null;
+}
+
+// ---- 特殊な仕組み（担当 d）：輪廻∞・S-MAX進化・革命0トリガー・プレイヤーを守る常在効果・全体のブレイク数・バトルに勝った時 ----
+const faceLines = (card) => [card, ...((card && card.b) || [])].flatMap((f) => (f && f.e ? cleanText(f.e).split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim()) : []));
+// 輪廻∞：「このカードの呪文側を、バトルゾーンに置いたまま唱えてもよい（コストは支払う）。そうした時、自分の《X》1体につき、自分の山札の上から1枚をマナゾーンに置く」
+// → { cost（呪文側のコスト）, after（唱えた時の追加の手順）, text } か null
+export function rinneOf(card) {
+  if (!card || !card.e) return null;
+  const sp = (card.b || []).find((f) => /呪文/.test(f.t || ""));
+  if (!sp) return null;
+  const raw = String(card.e).normalize("NFKC");
+  const l = raw.split("\n").find((x) => /^\s*(?:ゼロ)?輪廻∞\s*[:：]/.test(x));
+  if (!l || /ゼロ輪廻/.test(l)) return null;
+  const body = l.replace(/^\s*輪廻∞\s*[:：]\s*/, "").replace(/[（(][^（）()]*[）)]/g, "");
+  const am = body.match(/そうした時、(.*)$/);
+  const after = am ? parseBody(am[1]) : [];
+  return { cost: parseInt(sp.k, 10) || 0, after, text: body };
+}
+// S-MAX進化：「自分がゲームに負ける時、かわりにこのクリーチャーを破壊するか、自分の手札から《X》を1枚捨てる」→ { discard（捨てられるカードの名前） } か null
+export function smaxOf(card) {
+  if (!card || !card.e) return null;
+  const l = String(card.e).normalize("NFKC").split("\n").find((x) => /^\s*S-MAX進化\s*[:：]/.test(x));
+  if (!l) return null;
+  const m = l.match(/手札から《([^》]+)》を1枚捨てる/);
+  return { discard: m ? m[1] : null };
+}
+// 革命0トリガー：「クリーチャーが自分を攻撃する時、自分のシールドが1つもなければ、〜」
+// → { spell: true }（この呪文をコストを支払わずに唱える）か { civs: [文明] }（山札の上を表向きにし、その文明の進化ではないクリーチャーなら出して、この上に置く）か null
+export function rev0Of(card) {
+  for (const l of faceLines(card)) {
+    const m = l.match(/^革命0トリガー\s*[:：―\-−]\s*クリーチャーが自分を攻撃する時、自分のシールドが(?:1|ひと)[つ枚]もなければ、(.*)$/);
+    if (!m) continue;
+    if (/この呪文をコストを支払わずに唱えてもよい/.test(m[1])) return { spell: true, text: m[1] };
+    const cm = m[1].match(/(?:それ|そのカード)が(.+?)の?、?進化ではないクリーチャーなら/);
+    if (cm) return { civs: ["光", "水", "闇", "火", "自然"].filter((v) => cm[1].includes(v)), text: m[1] };
+    return { manual: true, text: m[1] };
+  }
+  return null;
+}
+// プレイヤーを守る常在効果（「このクリーチャーがタップしていれば、自分は攻撃されない」「相手のパワー5000以下のクリーチャーは、自分を攻撃できない」など）
+// → [{ cond: null|"selfTap"|"noShield"|{ tapN }, maxPow?, newOnly?, text }]
+export function playerGuards(card) {
+  const out = [];
+  for (const l0 of faceLines(card).slice(0, card && card.e ? cleanText(card.e).split("\n").length : 0)) {
+    const l = l0.replace(/。$/, "");
+    let m;
+    let cond = null;
+    let r = l;
+    if ((m = l.match(/^このクリーチャーがタップ(?:し|され)ていれば、(.*)$/))) (cond = "selfTap"), (r = m[1]);
+    else if ((m = l.match(/^自分のシールドが(?:1|ひと)つもなければ、(.*)$/))) (cond = "noShield"), (r = m[1]);
+    else if ((m = l.match(/^自分のタップしているクリーチャーが(\d+)体以上あれば、(.*)$/))) (cond = { tapN: +m[1] }), (r = m[2]);
+    if (/^相手のクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に)?、?自分を攻撃できない$/.test(r)) out.push({ cond, newOnly: true, text: l });
+    else if (/^(?:自分は攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
+    else if ((m = r.match(/^相手のパワー(\d+)以下のクリーチャーは、?自分を攻撃できない$/))) out.push({ cond, maxPow: +m[1], text: l });
+  }
+  return out;
+}
+// 「すべてのクリーチャーは、シールドをさらに1つブレイクする」（暴命天 バラギアラ）→ 足す数（0 ならなし）
+export function globalBreakPlus(card) {
+  if (!card || !card.e) return 0;
+  const m = cleanText(card.e).match(/(?:^|\n)\s*すべてのクリーチャーは、シールドをさらに(\d+)つブレイクする/);
+  return m ? +m[1] : 0;
+}
+// 「自分の（〜）クリーチャーがバトルに勝った時、〜」：バトルゾーンのカードが持つ、他のクリーチャーのバトルで誘発する能力
+// → [{ other, f, what, text, steps }]
+export function bwinWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?自分の(他の)?([^、。]*?)が(?:このターンはじめて)?バトルに勝った時、(.*)$/);
+    if (!m) continue;
+    const [, other, what, body] = m;
+    if (/相手|このクリーチャー/.test(what)) continue;
+    const steps = parseBody(body);
+    if (!steps.length) continue;
+    out.push({ other: !!other, f: parseFilter(what), what, text: body, steps });
+  }
+  return out;
 }
