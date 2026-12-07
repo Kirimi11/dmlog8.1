@@ -1589,7 +1589,8 @@ const TRIG = {
   leave: /この(?:クリーチャー|カード)が(?:出た時または)?(?:バトルゾーンを)?離れた時、|(?:、|時)または(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時、/,
   destroy: /このクリーチャーが破壊された時、|^破壊された時、/,
 };
-Object.assign(TRIG, C_TRIG); // 担当 c が足したきっかけ（バトルに勝った時・タップした時・呪文を唱えた時など）
+// 担当 c が足したきっかけ（バトルに勝った時・タップした時・呪文を唱えた時など）。fx/c.js との循環 import のため、使う時に足す
+const trigC = () => TRIG.bwin || Object.assign(TRIG, C_TRIG);
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 export function keywordsOf(card) {
@@ -1662,6 +1663,7 @@ export function mugetsuFollow(card) {
 const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
 export function parseFace(e, kind) {
+  trigC();
   const key = kind + "\u0001" + (e || "");
   if (cache.has(key)) return cache.get(key);
   const t = cleanText(expandKw(e, kind));
@@ -1759,6 +1761,7 @@ export function parseFace(e, kind) {
 // カードを出した・唱えたときの効果。spellFace はツインパクトの呪文側を唱えるときの面
 export function effectsOf(card, mode) {
   if (!card) return null;
+  trigC();
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;

@@ -1,6 +1,6 @@
 // 追加の文の読み取り（担当 c）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
-import { parseFilter } from "../effects.js";
+import { parseFilter, matchFilter } from "../effects.js";
 
 // ---------- 言い回しの違いをそろえる（cleanText の最後に通す） ----------
 // 「〜とき、」「自分のターン終了時、」などの書き方の違いで、能力のきっかけが読み取れず黙って無視されていたもの
@@ -40,6 +40,10 @@ export const C_TRIG = {
   attacked: /このクリーチャーが攻撃された時、/,
   blocked: /このクリーチャーがブロックされた時、/,
   brk: /このクリーチャーが(?:相手の)?シールドをブレイクした時、/,
+  // 自分の（他の）クリーチャーがバトルに勝った時（allyWinOk で条件を確かめる）
+  allybwin: /^(?:[^:：、。]{1,14}[:：]\s*)?自分の(?:他の)?[^、。]{0,16}?クリーチャーがバトルに勝った時、/,
+  // 相手のターンのはじめに（対戦で、自分のターンを相手に渡した時）
+  oppstart: /^(?:[^:：、。]{1,14}[:：]\s*)?相手のターンのはじめに、/,
   // TT 能力（ttAbility で使えるか確かめてから、この手順を処理する）
   tt: /^TT\s*[−\-―ー]\s*/,
 };
@@ -101,4 +105,43 @@ export function ttAbility(card) {
 // eslint-disable-next-line no-unused-vars
 export function extra_c(s, ctx) {
   return null;
+}
+
+// ---------- ブロックされない・攻撃されない（常在能力） ----------
+const linesOf = (card) =>
+  String((card && card.e) || "")
+    .normalize("NFKC")
+    .replace(/\([^()]*\)|（[^（）]*）/g, "")
+    .split("\n")
+    .map((l) => l.replace(/^\s*[■●]\s*/, "").trim());
+// 攻撃しているクリーチャー（ac）が、ブロッカー（bc、パワー bp）にブロックされないか。ap は攻撃しているクリーチャーのパワー
+export function noBlock(ac, bc, o = {}) {
+  if (!ac) return false;
+  for (const l of linesOf(ac)) {
+    if (/^このクリーチャーは、?ブロックされない。?$/.test(l)) return true;
+    let m;
+    if ((m = l.match(/^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない。?$/)) && o.bp != null && o.bp <= +m[1]) return true;
+    if ((m = l.match(/^このクリーチャーは、?パワー(\d+)以上のクリーチャーにブロックされない。?$/)) && o.bp != null && o.bp >= +m[1]) return true;
+    if (/^このクリーチャーは、?このクリーチャーよりパワーが小さいクリーチャーにブロックされない。?$/.test(l) && o.bp != null && o.ap != null && o.bp < o.ap) return true;
+    if ((m = l.match(/^このクリーチャーは、?(.{1,20}?)(?:クリーチャー)?にブロックされない。?$/)) && bc && !/パワー/.test(m[1])) {
+      const f = parseFilter(m[1].replace(/の$/, "") + "クリーチャー");
+      if (!f.loose && Object.keys(f).some((k) => k !== "type") && matchFilter(f, bc)) return true;
+    }
+  }
+  return false;
+}
+// このクリーチャーは攻撃されない（相手はこのクリーチャーを攻撃できない）
+export function unattackable(card) {
+  return linesOf(card).some((l) => /^このクリーチャーは、?(?:相手に)?攻撃されない。?$/.test(l));
+}
+
+// 「自分の（他の）〇〇クリーチャーがバトルに勝った時」：勝ったクリーチャー（wc）が条件に合うか。self は能力を持つカード自身が勝ったとき
+export function allyWinOk(card, self, wc) {
+  const m = linesOf(card).map((l) => l.match(/自分の(他の)?([^、。]{0,16}?)クリーチャーがバトルに勝った時、/)).find(Boolean);
+  if (!m) return false;
+  if (self && m[1]) return false;
+  const w = m[2].replace(/の$/, "");
+  if (!w) return true;
+  const f = parseFilter(w + "クリーチャー");
+  return f.loose || !wc || matchFilter(f, wc);
 }

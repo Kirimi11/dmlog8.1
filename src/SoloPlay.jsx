@@ -9,7 +9,7 @@ import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
-import { atkBan, ttAbility } from "./fx/c.js";
+import { atkBan, ttAbility, noBlock, unattackable, allyWinOk } from "./fx/c.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -1564,6 +1564,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     setVsTurn("opp");
+    if (opt.auto) setTimeout(() => queue(trigEffs("oppstart")), 0); // 相手のターンのはじめに（担当 c）
   };
   const endTurn = () => {
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
@@ -2025,6 +2026,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
     const ban = c && c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c) : null;
     if (ban && ban[target === "player" ? "player" : "creature"]) return flash(`《${c.n}》は${target === "player" ? "相手プレイヤー" : "クリーチャー"}を攻撃できません`, 3500);
+    {
+      const tc = vs && target === "creature" && tidx != null && oppSnap ? oppSnap.battle[tidx] : null;
+      const oc = tc && tc.n ? oppCard(tc.n) : null;
+      if (oc && unattackable(oc)) return flash(`相手の《${tc.n}》は攻撃されません`, 3500);
+    }
     // 対戦中：攻撃する相手のクリーチャーを選ぶ
     if (vs && target === "creature" && tidx == null && oppSnap && oppSnap.battle.length) return setVsPick({ id });
     const k = kwsOf(id);
@@ -2220,6 +2226,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // ○ステルス：自分（ブロックする側）のマナゾーンにその文明があれば、攻撃しているクリーチャーはブロックされない
     const myCivs = new Set(st.z.mana.flatMap((m) => civsOf(st.cards[m].c)));
     if ((a.ak || []).some((x) => { const q = x.match(/^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)ステルス$/); return q && q[1].split("・").some((v) => myCivs.has(v)); })) return false;
+    // 「このクリーチャーはブロックされない」など（担当 c）
+    if (ac && noBlock(ac, c.c, { bp: (boardStats(st)[id] || {}).power, ap: a.ap })) return false;
     if (k.has("ブロッカー")) return true;
     // ドラゴン・ブロッカー／火・自然ブロッカーなど：攻撃しているのがドラゴン（その文明）のときだけブロックできる（攻撃しているカードがわからなければブロックできるものとする）
     return [...k].some((x) => {
@@ -2424,7 +2432,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
         if (m.blocked) startFx(wid0, "blocked");
-        if (m.battle && m.myDies != null && m.myDies && !m.atkDies) startFx(wid0, "bwin");
+        if (m.battle && m.myDies != null && m.myDies && !m.atkDies) bwinFx(wid0);
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
       }
@@ -2609,7 +2617,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.oppAtk = false;
     });
     // バトルに勝った時／負けた時（担当 c）
-    if (opt.auto && atkDies && !myDies) startFx(myId, "bwin");
+    if (opt.auto && atkDies && !myDies) bwinFx(myId);
     if (opt.auto && myDies && !atkDies) startFx(myId, "blose");
     return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX };
   };
@@ -2929,7 +2937,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）" };
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
@@ -3058,6 +3066,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto) return;
     const s0 = live.current;
     queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean));
+  };
+  // バトルに勝った時：勝ったクリーチャーの能力と、バトルゾーンの「自分のクリーチャーがバトルに勝った時」（担当 c）
+  const bwinFx = (wid) => {
+    const s0 = live.current;
+    const wc = s0.cards[wid] && s0.cards[wid].c;
+    startFx(wid, "bwin");
+    queue(s0.z.battle.filter((b) => s0.cards[b].up !== false && allyWinOk(s0.cards[b].c, b === wid, wc)).map((b) => effFor(b, "allybwin")).filter(Boolean));
   };
   const startFx = (id, mode, force) => {
     if (!opt.auto && !force) return;
