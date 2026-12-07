@@ -212,7 +212,9 @@ export function parseFilter(phrase) {
   // 「自分の手札の枚数以下のコストを持つ」「選ばれたカードの枚数以下のコストを持つ」：コストの上限は盤面で決まる（dynMax。SoloPlay で数える）
   take(/(?:自分の)?(手札|マナゾーンにあるカード|マナゾーンのカード|選ばれたカード|(?:こうして|その)(?:選んだ|捨てた|置いた)カード)の(?:枚)?数以下のコスト(?:を持つ|の)、?/, (m) => (f.dynMax = m[1] === "手札" ? "hand" : /マナ/.test(m[1]) ? "mana" : "moved"));
   take(/名前が《([^》]+)》(?:で)?(?:は)?ない、?/, (m) => (f.notName = m[1]));
-  take(/^(クリーチャー|呪文)では(?:ない|なく)、?/, (m) => (f.notType = m[1]));
+  take(/(?:^|、)(クリーチャー|呪文)では(?:ない|なく)、?/, (m) => (f.notType = m[1]));
+  // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
+  take(/、?パワーが一番(小さい|大きい)、?/, (m) => (f.pext = m[1] === "小さい" ? "min" : "max"));
   take(/パワー(\d+)以下の?/, (m) => (f.pmax = +m[1]));
   take(/パワー(\d+)以上の?/, (m) => (f.pmin = +m[1]));
   take(/^(光|水|闇|火|自然)(?:文明)?ではない/, (m) => (f.notCiv = m[1]));
@@ -224,6 +226,7 @@ export function parseFilter(phrase) {
   take(/《([^》]+)》/, (m) => (f.name = m[1]));
   take(/名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
   take(/進化で(?:は)?ない、?/, () => (f.noEvo = true));
+  take(/^多色(?:では|で)ない、?/, () => (f.mono = true));
   take(/^(?:多色|多色の)/, () => (f.multi = true));
   p = p.replace(/^、+/, "");
   const civs = [];
@@ -303,6 +306,7 @@ export function matchFilter(f, c) {
   if (f.hyperMode && !c._hy) return false;
   if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
   if (f.multi && !((c.c || []).length > 1)) return false;
+  if (f.mono && (c.c || []).length > 1) return false;
   if (f.notCiv && (c.c || []).includes(f.notCiv)) return false;
   if (f.pmin != null || f.pmax != null) {
     const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
@@ -822,6 +826,8 @@ export function joinFix(text) {
   return String(text || "")
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
+    // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
+    .replace(/その中から([^。、]{1,30}?)と([^。、]{1,30}?)を最大(\d+)枚ずつ(手札に加え|墓地に置|マナゾーンに置)(てもよい|る|く)。/g, (m0, a, b, n, v) => `その中から${a}を${n}枚まで${v}てもよい。その中から${b}を${n}枚まで${v}てもよい。`)
     .replace(/自分と相手のクリーチャーを1体ずつ選ぶ。各プレイヤーは、残りの自身のクリーチャーをすべてマナゾーンに置く。/g, "【KEEPMANA】。")
     .replace(/(相手の[^。]{0,40}?(?:クリーチャー|エレメント)を\d+体)(?:選ぶ|(まで)選ぶ|選んでもよい)。((?:このターン|次の[^、。]{1,14}まで)、)?((?:その(?:選んだ)?クリーチャー|それ|相手は、?それ)[^。]*。)/g, (m0, a, b, c, d) => (JOIN_NEXT.test(d) ? `${a}${b || /もよい/.test(m0) ? "まで" : ""}選び、${c || ""}${d}` : m0));
 }
@@ -1960,6 +1966,8 @@ export function matchCond(f, c) {
   const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.civ && !(c.c || []).some((v) => f.civ.includes(v))) return false;
+  if (f.hyperMode && !c._hy) return false;
+  if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
   if (f.multi && !((c.c || []).length > 1)) return false;
   if (f.cmin != null && !(k >= f.cmin)) return false;
   if (f.cmax != null && !(k <= f.cmax)) return false;
