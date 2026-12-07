@@ -2,6 +2,7 @@ import { extra_a, prejoin_a } from "./fx/a.js";
 import { extra_b } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
+import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -839,7 +840,7 @@ const SPELL_SIDE_LINE = /^このカードを(?:自分の)?(?:手札から)?マ�
 // ---------- 実際のデッキで手動になっていた文（複数の文にまたがる選択・遅れて効く効果・どちらのプレイヤーのカードでも選べる効果など） ----------
 // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの〜」のように、選ぶ文と選んだものへの効果を1文にまとめる（parseBody0 で使う）
 export function joinFix(text) {
-  return prejoin_a(String(text || ""))
+  return prejoin_e(prejoin_a(String(text || "")))
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
@@ -994,11 +995,13 @@ function parseDeck(s, ctx) {
 function parseSentence(s0, ctx) {
   const pre = pre_d(String(s0 || "").trim(), ctx || {});
   if (pre && pre.length) return pre;
+  const preE = pre_e(String(s0 || "").trim(), ctx || {});
+  if (preE && preE.length) return preE;
   const r = parseSentenceCore(s0, ctx);
   // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
   const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
   if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual" || loose(x))) {
-    for (const f of [extra_a, extra_b, extra_c, extra_d]) {
+    for (const f of [extra_a, extra_b, extra_c, extra_d, extra_e]) {
       const y = f(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
@@ -1012,7 +1015,7 @@ function parseSentence(s0, ctx) {
   if (Array.isArray(r) && r.some((x) => x.k === "manual") && r.some((x) => x.k !== "manual"))
     return r.flatMap((x) => {
       if (x.k !== "manual" || !x.text) return [x];
-      const y = extra_c(String(x.text).trim(), ctx || {});
+      const y = extra_c(String(x.text).trim(), ctx || {}) || extra_e(String(x.text).trim(), ctx || {});
       return y && y.length ? y.map((z) => ({ ...z, ...(x.ifPrev ? { ifPrev: true } : {}), ...(x.elsePrev ? { elsePrev: true } : {}), ...(x.ig ? { ig: x.ig } : {}) })) : [x];
     });
   return r;
