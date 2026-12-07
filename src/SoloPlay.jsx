@@ -2502,7 +2502,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next }));
       oppAtkTrig();
     } else if (m.t === "atkcancel") {
-      if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => (s.oppAtk = false));
+      if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => void (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
       const wid0 = vsWaitRef.current ? vsWaitRef.current.id : null;
@@ -2719,14 +2719,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const sm = smaxOf(s0.cards[id].c);
     const hasCopy = sm.discard && s0.z.hand.some((h) => s0.cards[h].n === sm.discard);
     if (!hasCopy) {
-      change(`S-MAX進化：ゲームに負けるかわりに《${nm}》を破壊`, (s) => place(s, id, "grave"));
+      change(`S-MAX進化：ゲームに負けるかわりに《${nm}》を破壊`, (s) => void place(s, id, "grave"));
       flash(`S-MAX進化：負けるかわりに《${nm}》を破壊しました`, 5000);
     } else
       queue([
-        mkEff(id, nm, [{ k: "modes", n: 1, text: "S-MAX進化：ゲームに負けるかわりに、次のどちらかをする", options: [
-          { text: `《${nm}》を破壊する`, steps: [{ k: "self", to: "grave", src: id }] },
-          { text: `手札から《${sm.discard}》を1枚捨てる`, steps: [{ k: "pick", from: "hand", n: 1, may: false, to: "grave", f: { name: sm.discard }, cond: `《${sm.discard}》` }] },
-        ] }], "smax"),
+        // 手札の同じ名前のカードを捨てる（選ばなければ、かわりにこのクリーチャーを破壊する）
+        mkEff(id, nm, [
+          { k: "pick", from: "hand", n: 1, may: true, to: "grave", f: { name: sm.discard }, cond: `捨てる《${sm.discard}》（捨てなければ《${nm}》を破壊）` },
+          { k: "self", to: "grave", src: id, elsePrev: true },
+        ], "smax"),
       ]);
     return nm;
   };
@@ -2738,7 +2739,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (a.direct || !st.z.shield.length) {
         const saved = smaxSave();
         if (saved) {
-          change(`相手の《${a.by}》のとどめの攻撃：S-MAX進化で負けなかった`, (s) => (s.oppAtk = false));
+          change(`相手の《${a.by}》のとどめの攻撃：S-MAX進化で負けなかった`, (s) => {
+            s.oppAtk = false;
+          });
           return vsSend({ t: "atkres", broke: 0, saved });
         }
         change(`相手の《${a.by}》のとどめの攻撃を受けた（負け）`, (s) => {
@@ -2777,7 +2780,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const myId = (st.z.battle[a.target] && (!a.tname || st.cards[st.z.battle[a.target]].n === a.tname) ? st.z.battle[a.target] : st.z.battle.find((id) => st.cards[id].n === a.tname)) || null;
       const r = myId ? vsBattle(myId, a) : null;
       if (r) return vsSend({ t: "atkres", battle: true, ...r });
-      change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => (s.oppAtk = false));
+      change(`相手の《${a.by}》の攻撃を受けた（バトルは手で処理）`, (s) => void (s.oppAtk = false));
       vsSend({ t: "atkres", battle: true });
     }
   };
