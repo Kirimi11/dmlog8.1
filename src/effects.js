@@ -247,6 +247,13 @@ export function parseFilter(phrase) {
   const any = [];
   for (let w of parts) {
     const one = {};
+    // 「〜またはコスト3以上のマジック」：分けた後ろ側のコスト条件
+    const mc = w.match(/^コスト(\d+)(以上|以下)?の/);
+    if (mc) {
+      if (mc[2] !== "以下") one.min = +mc[1];
+      if (mc[2] !== "以上") one.max = +mc[1];
+      w = w.slice(mc[0].length);
+    }
     if (/^(?:カード|枚|エレメント)$/.test(w)) {
       any.push(one);
       continue;
@@ -293,6 +300,8 @@ export function matchFilter(f, c) {
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.kw))) return false;
   if (f.civ && !(c.c || []).some((v) => f.civ.includes(v))) return false;
+  if (f.hyperMode && !c._hy) return false;
+  if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
   if (f.multi && !((c.c || []).length > 1)) return false;
   if (f.notCiv && (c.c || []).includes(f.notCiv)) return false;
   if (f.pmin != null || f.pmax != null) {
@@ -304,6 +313,7 @@ export function matchFilter(f, c) {
   if (f.noEvo && /進化/.test(t)) return false;
   if (f.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
   const one = (g) => {
+    if (g !== f && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
     if (g.type === "クリーチャー" && !faces.some((x) => /クリーチャー/.test(x.t || ""))) return false;
     if (g.type === "進化" && !/進化/.test(t)) return false;
     if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
@@ -1876,29 +1886,69 @@ export function parseCond(text) {
       p = p.replace(re, "");
     }
   };
-  take(/名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
-  const civs = [];
-  for (;;) {
-    const m = p.match(/^(光|水|闇|火|自然)(?:または|、|・)?/);
-    if (!m) break;
-    civs.push(m[1]);
-    p = p.slice(m[0].length);
-  }
-  if (civs.length) {
-    f.civ = civs;
-    p = p.replace(/^(?:文明)?の、?/, "");
-  }
+  p = p.replace(/[(（].*$/, "").trim(); // 後ろの注釈（自分の〜が攻撃する時…）
+  take(/名前に《([^》]+)》(?:とある|を持つ)/, (m) => (f.name = m[1]));
+  take(/^《([^》]+)》$/, (m) => (f.name = m[1]));
+  // 「光と水と火を持つディスペクター」：その文明をすべて持つ
+  take(/^((?:(?:光|水|闇|火|自然)と)+(?:光|水|闇|火|自然))を持つ/, (m) => (f.civAll = m[1].split("と")));
+  const civRun = () => {
+    const civs = [];
+    for (;;) {
+      const m = p.match(/^(?:または)?(光|水|闇|火|自然)(?:、?または|、|・)?/);
+      if (!m) break;
+      civs.push(m[1]);
+      p = p.slice(m[0].length);
+    }
+    if (civs.length) {
+      f.civ = civs;
+      p = p.replace(/^(?:文明)?の、?/, "");
+    }
+  };
+  civRun();
   take(/コスト(\d+)以上の?、?/, (m) => (f.cmin = +m[1]));
   take(/コスト(\d+)以下の?、?/, (m) => (f.cmax = +m[1]));
   take(/コスト(\d+)の、?/, (m) => (f.cmin = f.cmax = +m[1]));
   take(/パワー(\d+)以上の?、?/, (m) => (f.pmin = +m[1]));
   take(/^多色の?/, () => (f.multi = true));
+  take(/^ハイパーモード状態の/, () => (f.hyperMode = true)); // SoloPlay が _hy をつけて渡す
+  if (!f.civ) civRun(); // 「コスト3以上の火のクリーチャー」
   p = p.replace(/^の/, "").trim();
+  // 「水の侵略者または水のリキッド・ピープル」：どれにも同じ文明がつく
+  {
+    const ws = p.split(/または|、/);
+    const c0 = ws[0].match(/^(光|水|闇|火|自然)の/);
+    if (!f.civ && ws.length > 1 && c0 && ws.every((w) => w.startsWith(c0[0]))) {
+      f.civ = [c0[1]];
+      p = ws.map((w) => w.slice(c0[0].length)).join("または");
+    } else if (f.civ && f.civ.length === 1 && ws.length > 1 && ws.slice(1).every((w) => w.startsWith(f.civ[0] + "の"))) {
+      p = ws.map((w, i) => (i ? w.slice(f.civ[0].length + 1) : w)).join("または");
+    }
+  }
   // 残りは「AまたはB」「A、B」の種族・種類のどれか
   const words = p
     .split(/、|または|か、/)
     .map((w) => w.replace(/^の/, "").trim())
     .filter(Boolean);
+  // 「コスト3以上のジャイアントまたはコスト3以上のマジック」：それぞれの言葉にコスト条件がつく
+  if (words.slice(1).some((w) => /^コスト\d+/.test(w))) {
+    const wc = {};
+    words.forEach((w, i) => {
+      const m = w.match(/^コスト(\d+)(以上|以下)?の?/);
+      const g = {};
+      if (m) {
+        if (m[2] !== "以下") g.min = +m[1];
+        if (m[2] !== "以上") g.max = +m[1];
+        words[i] = w.slice(m[0].length);
+      } else if (i === 0) {
+        if (f.cmin != null) g.min = f.cmin;
+        if (f.cmax != null) g.max = f.cmax;
+      }
+      wc[words[i]] = g;
+    });
+    delete f.cmin;
+    delete f.cmax;
+    f.wc = wc;
+  }
   f.words = words;
   if (words.some((w) => !/^[゠-ヿー・一-鿿A-Za-z0-9]+$/.test(w) || w.length > 20)) f.loose = true;
   return f;
@@ -1916,6 +1966,8 @@ export function matchCond(f, c) {
   if (f.pmin != null && !(pw >= f.pmin)) return false;
   if (f.words && f.words.length) {
     const ok = f.words.some((w) => {
+      const g = f.wc && f.wc[w];
+      if (g && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (w === "カード") return true;

@@ -25,6 +25,8 @@ const ZN = {
   look: "見ているカード",
   use: "使う",
 };
+// 攻撃中のカード（ハイパーモード中なら印をつける：条件「ハイパーモード状態の」用）
+const atC = (at) => (at && at.hy ? { ...at.c, _hy: 1 } : at && at.c);
 const SHORT = { deck: "山札", hand: "手札", battle: "バトル", mana: "マナ", shield: "シールド", grave: "墓地", hyper: "超次元", gr: "超GR", look: "見ている", use: "使う" };
 
 function setup(rows, first) {
@@ -1972,13 +1974,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
   const atkCards = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    return [...sInvade(s0), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && a.f && (a.f.loose || !at || matchCond(a.f, at.c))))), ...jSwaps(s0), ...bioT(s0)];
+    return [...sInvade(s0), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))), ...jSwaps(s0), ...bioT(s0)];
   };
   // S級侵略：手札以外（バトルゾーン・墓地・マナゾーン・超次元ゾーン）から重ねられるカード
   const sInvade = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
     return ["battle", "grave", "mana", "hyper"].flatMap((z) =>
-      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => a.k === "invade" && (a.zones || []).includes(z) && a.f && (a.f.loose || !at || matchCond(a.f, at.c))))
+      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => a.k === "invade" && (a.zones || []).includes(z) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))
     );
   };
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
@@ -5664,7 +5666,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const list = [...uniqHand(), ...sInvade(st)].flatMap((h) =>
                 attackAbilities(st.cards[h].c)
                   .filter((a) => a.k !== "ninja" && a.f && (zoneOf(st, h) === "hand" || (a.k === "invade" && (a.zones || []).includes(zoneOf(st, h)))))
-                  .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, at.c) }))
+                  .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at)) }))
               );
               const n = atkBreaks(st);
               const bo = st.atk.target === "player" ? bOptsOf(st.atk.id) : [];
