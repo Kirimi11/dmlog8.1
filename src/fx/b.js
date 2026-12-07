@@ -608,7 +608,7 @@ function misc(s, ctx) {
     const f = flt(cardOf(m[1]));
     if (f.loose) return null;
     ctx.kept = true;
-    const out = [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "deck", bottom: false, f, cond: m[1] + "（山札の一番上に置く）" }];
+    const out = [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "deck", bottom: false, f, cond: m[1] }];
     if (/シャッフル/.test(m[2])) out.push({ k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true });
     return out;
   }
@@ -616,14 +616,14 @@ function misc(s, ctx) {
     const f = flt(cardOf(m[1]));
     if (f.loose) return null;
     ctx.kept = true;
-    return [{ k: "pick", from: "deck", n: +m[2], upTo: !!m[3], may: true, to: "deck", bottom: false, f, cond: m[1] + "（山札の一番上に置く）" }];
+    return [{ k: "pick", from: "deck", n: +m[2], upTo: !!m[3], may: true, to: "deck", bottom: false, f, cond: m[1] }];
   }
   if ((m = s.match(/^(?:その後、)?(?:自分の)?山札をシャッフルし(?:て)?、(?:公開した|選んだ|その|それら|もう1体)(?:カード|クリーチャー|ゴッド|呪文)?を(?:好きな順序で)?(?:山札の)?(?:一番)?上に(?:置く|戻す)。?$/))) {
     const sh = [{ k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true }];
     if (ctx.kept) return sh;
     ctx.kept = true;
     const many = /それら/.test(s);
-    return [{ k: "pick", from: "deck", n: many ? 99 : 1, upTo: many, may: true, to: "deck", bottom: false, f: {}, cond: "選んだカード（山札の一番上に置く）" }, ...sh];
+    return [{ k: "pick", from: "deck", n: many ? 99 : 1, upTo: many, may: true, to: "deck", bottom: false, f: {}, cond: "選んだカード" }, ...sh];
   }
   if (ctx.kept && /^(?:その後、)?公開したカードを(?:自分の)?山札の(?:一番)?上に置く。?$/.test(s)) return [{ k: "note", text: "公開したカードは山札の一番上にある" }];
   // 「自分の山札を見てもよい」「山札を見る」
