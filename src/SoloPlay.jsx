@@ -2978,7 +2978,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   const isAuto = (x) =>
-    x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
+    x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -3238,6 +3238,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ids.forEach((id) => hyperOn(s, id));
           if (x.blocker) ids.forEach((id) => (s.tmp = [...(s.tmp || []), { id, text: "「ブロッカー」を与える", until: "mystart", power: 0, kws: ["ブロッカー"], bplus: 0, ref: x.src, srcName, n: 1 }]));
         });
+        return [];
+      }
+      case "shieldstack": {
+        // 「山札の上から2枚をこのシールドの下に置く」：置き先はこのカード（シールド）だけなので自動
+        const tgt = x.src && s0.z.shield.includes(x.src) ? x.src : null;
+        const cnt = Math.min(x.n || 1, s0.z.deck.length);
+        if (!tgt || !cnt) return [];
+        change(`効果：山札の上から${cnt}枚を${x.up ? "表向き" : "裏向き"}のまま《${s0.cards[tgt].n}》の${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => s.z.deck.slice(0, cnt).forEach((d) => stackOnShield(s, d, tgt, x.pos, x.up)));
         return [];
       }
       case "grant": {
