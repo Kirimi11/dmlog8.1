@@ -5,7 +5,19 @@ import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows } from "./deckrules.js";
-const DeckAnalysis = React.lazy(() => import("./DeckAnalysis.jsx"));
+// アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
+const DeckAnalysis = React.lazy(() =>
+  import("./DeckAnalysis.jsx").catch((e) => {
+    try {
+      if (!sessionStorage.getItem("dmlog_chunk_reload")) {
+        sessionStorage.setItem("dmlog_chunk_reload", "1");
+        window.location.reload();
+        return new Promise(() => {});
+      }
+    } catch (x) {}
+    throw e;
+  })
+);
 import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）

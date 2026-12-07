@@ -16,3 +16,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     <BattleRecord />
   </React.StrictMode>
 );
+// 読み直しの印（古い分割ファイルの読み込みに失敗したとき用）は、しばらく動いたら消す
+setTimeout(() => {
+  try {
+    sessionStorage.removeItem("dmlog_chunk_reload");
+  } catch (e) {}
+}, 10000);
