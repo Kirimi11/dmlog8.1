@@ -1,6 +1,6 @@
 import { extra_a } from "./fx/a.js";
 import { extra_b } from "./fx/b.js";
-import { extra_c } from "./fx/c.js";
+import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -188,7 +188,7 @@ export function cleanText(e) {
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
-  return t;
+  return normC(t);
 }
 
 const num = (s) => {
@@ -994,6 +994,13 @@ function parseSentence(s0, ctx) {
       if (y && y.length) return y;
     }
   }
+  // 文の一部だけ「手で処理」になったもの（「見て、好きな順序で元に戻す」など）も、担当 c の読み取りを試す
+  if (Array.isArray(r) && r.some((x) => x.k === "manual") && r.some((x) => x.k !== "manual"))
+    return r.flatMap((x) => {
+      if (x.k !== "manual" || !x.text) return [x];
+      const y = extra_c(String(x.text).trim(), ctx || {});
+      return y && y.length ? y.map((z) => ({ ...z, ...(x.ifPrev ? { ifPrev: true } : {}), ...(x.elsePrev ? { elsePrev: true } : {}), ...(x.ig ? { ig: x.ig } : {}) })) : [x];
+    });
   return r;
 }
 function parseSentenceCore(s0, ctx) {
@@ -1589,6 +1596,8 @@ const TRIG = {
   leave: /この(?:クリーチャー|カード)が(?:出た時または)?(?:バトルゾーンを)?離れた時、|(?:、|時)または(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時、/,
   destroy: /このクリーチャーが破壊された時、|^破壊された時、/,
 };
+// 担当 c が足したきっかけ（バトルに勝った時・タップした時・呪文を唱えた時など）。fx/c.js との循環 import のため、使う時に足す
+const trigC = () => TRIG.bwin || Object.assign(TRIG, C_TRIG);
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 export function keywordsOf(card) {
@@ -1661,6 +1670,7 @@ export function mugetsuFollow(card) {
 const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
 export function parseFace(e, kind) {
+  trigC();
   const key = kind + "\u0001" + (e || "");
   if (cache.has(key)) return cache.get(key);
   const t = cleanText(expandKw(e, kind));
@@ -1682,11 +1692,20 @@ export function parseFace(e, kind) {
       const mx = opts.length && x.match(/^((?:この|自分)[^、。]+?)し、(?:その後、)?(次の(?:うち|中から)[^。]*?選.*)$/);
       return mx ? [mx[1] + "する。", mx[2]] : [x];
     });
-    const mi = sents.findIndex((x) => /^(?:そうしたら、)?次の(?:うち|中から)[^。]*?選/.test(x));
+    // 「次のいずれか1つを選ぶ」「次の能力をN回行う」「そしたら、次のうち〜」も選択肢として読む（担当 c）
+    const mi = sents.findIndex((x) => /^(?:そうしたら、|そしたら、|そうした場合、|その後、)?次の(?:うち|中から|いずれか|能力|効果)[^。]*?(?:選|行|使)/.test(x));
     if (opts.length && mi >= 0) {
       steps.push(...parseBody(sents.slice(0, mi).join("")));
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
-      steps.push({ k: "modes", ifPrev: /^そうしたら、/.test(sents[mi]), n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) });
+      const ifP = /^(?:そうしたら|そしたら|そうした場合)、/.test(sents[mi]);
+      // 選択肢が1つで「次の能力をN回行う」：その能力をN回続けて使う
+      const nx = opts.length === 1 && sents[mi].match(/^次の(?:能力|効果)を(\d+)回(?:行う|使う)。$/);
+      if (nx) {
+        const one = parseBody(opts[0]);
+        for (let r = 0; r < +nx[1]; r++) steps.push(...one.map((x) => ({ ...x })));
+        return steps;
+      }
+      steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) });
       return steps;
     }
     return parseBody(body);
@@ -1732,10 +1751,13 @@ export function parseFace(e, kind) {
       body = body.replace(/^【BR】/, "");
       const odm = body.match(/^【OD:([^】]*)】/);
       body = body.replace(/^【OD:[^】]*】/, "");
+      const cw = cWrap(body, () => ++gid);
+      body = cw.body;
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
       let steps = withDia(withModes(body, opts));
       if (isBR) steps = steps.map((x) => ({ ...x, br: true }));
       if (odm) steps = steps.map((x) => ({ ...x, od: odm[1] }));
+      steps = cw.wrap(steps);
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       // 「相手のターンにこのクリーチャーが出た時」：相手のターンでなければ何もしない（rest：あとの手順をすべて飛ばす）
@@ -1755,6 +1777,7 @@ export function parseFace(e, kind) {
 // カードを出した・唱えたときの効果。spellFace はツインパクトの呪文側を唱えるときの面
 export function effectsOf(card, mode) {
   if (!card) return null;
+  trigC();
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;
@@ -1786,6 +1809,7 @@ export function stepLabel(x) {
     case "gachi":
       return `${x.power ? "パワー・" : ""}ガチンコ・ジャッジ（自分の山札の上のカードの${x.power ? "パワー" : "コスト"}が相手以上なら勝ち）${opt}`;
     case "spellto":
+      if (x.to === "under" && x.host) return `唱えた後、墓地のかわりに《${x.host}》の下に置く（いなければ墓地）`;
       return `唱えた後、墓地のかわりに${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to] || x.to}へ置く${opt}`;
     case "glink":
       return "G・リンク：リンクするゴッドを選ぶ（任意）";
@@ -2512,7 +2536,7 @@ export function exLife(card) {
 // 「このクリーチャーが破壊される時、墓地に置くかわりに手札に戻す」「エターナル・Ω（離れる時、かわりに手札に戻す）」などの置き場所の置換。
 // to は本来の行き先。置き換えるなら { to, may, text }、なければ null。置換されたので「破壊された時」などは誘発しない
 const REDIR = [
-  [/手札に戻(?:す|して)/, "hand"],
+  [/手札に戻(?:す|し)/, "hand"],
   [/マナゾーンに置/, "mana"],
   [/山札の上に置/, "deck"],
   [/シールドゾーンに(?:新しいシールドとして)?置|シールド化/, "shield"],
