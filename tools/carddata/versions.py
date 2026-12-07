@@ -38,7 +38,7 @@ def search(name, want=()):
     for page in range(1, 7):
         t = req("https://dm.takaratomy.co.jp/card/", {"keyword": first, "keyword_type[]": ["card_name"], "samename": "show", "pagenum": str(page)})
         lst = t[t.find('id="cardlist"'):]
-        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
+        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
         new = [i for i, _ in got if i not in out]
         for i, fn in got:
             out.setdefault(i, fn)

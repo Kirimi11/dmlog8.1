@@ -33,7 +33,7 @@ def search(kw):
     for page in range(1, 4):
         t = req("https://dm.takaratomy.co.jp/card/", {"keyword": kw, "keyword_type[]": ["card_name"], "samename": "show", "pagenum": str(page)})
         lst = t[t.find('id="cardlist"'):]
-        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
+        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
         for i, fn in got:
             out.setdefault(i, fn)
         if len(got) < 50:

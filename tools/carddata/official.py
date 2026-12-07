@@ -53,7 +53,7 @@ def work(name):
         t=req('https://dm.takaratomy.co.jp/card/',{'keyword':first,'keyword_type[]':['card_name']})
         lst=t[t.find('id="cardlist"'):]
         ids=[]; img={}
-        for i,fn in re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'",lst):
+        for i,fn in re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'",lst):
             if i not in ids: ids.append(i); img[i]=fn
         rec['n']=len(ids)
         target={norm(name),norm(first)}

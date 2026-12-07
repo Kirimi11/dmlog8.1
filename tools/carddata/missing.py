@@ -27,6 +27,7 @@ NAMELESS = {
     "dm34+1s-003": "破壊神サガ",
     **{f"dmex08-0{n}": "ジョーカード" for n in range(22, 28)},
     "dmr22-043": "【問1】 テック⤴",  # 公式では「【問１】 テック__」（記号が化けていて《【問1】 テック》と区別できない）
+    "dmrp07-s06$": "聖煌ノ天帝 絶兆",  # 《堕天ノ黒帝 絶十》の裏（S6裏）。詳細ページに名前も画像の名前もない
 }
 SAME = str.maketrans({"Ф": "Φ", "ф": "φ", "∑": "Σ", "Ζ": "Z", "Α": "A", "Β": "B", "Ε": "E", "Ο": "O", "ヘ": "へ", "ベ": "べ", "ペ": "ぺ", "‟": "“"})
 
@@ -55,7 +56,7 @@ def req(url, data=None):
 def search(kw):
     t = req("https://dm.takaratomy.co.jp/card/", {"keyword": kw, "keyword_type[]": ["card_name"], "samename": "show"})
     lst = t[t.find('id="cardlist"') :]
-    return list(dict.fromkeys(re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)'", lst)))
+    return list(dict.fromkeys(re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)'", lst)))
 
 
 def detail(i):
