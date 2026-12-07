@@ -284,6 +284,46 @@ const hasKwLine = (c, w) => [c, ...((c && c.b) || [])].some((f) => f && f.e && n
 const hasEscape = (c) => hasKwLine(c, "エスケープ");
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー");
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
+// 対戦：相手の盤面の前後をくらべて、公開されたカードの動き（公開ゾーンへ入った・公開ゾーンから出た）を返す
+// → [{ n, from, to }]（from / to：battle・mana・grave・shield（表向き）・hand・deck・hshield（裏向きのシールド）・""（不明））
+const PUB_Z = ["battle", "mana", "grave", "shield"];
+function oppMoves(a, b) {
+  if (!a || !b || a.g !== b.g || a.ph !== b.ph || b.ph === "lobby" || (b.turn || 0) < (a.turn || 0)) return [];
+  const pub = (s) => ({
+    battle: (s.battle || []).flatMap((x) => (x && x.n ? [x.n, ...(x.un || [])] : [])),
+    mana: (s.mana || []).map((x) => x && x.n).filter(Boolean),
+    grave: (s.grave || []).filter(Boolean),
+    shield: (s.shield || []).filter(Boolean),
+  });
+  const pa = pub(a);
+  const pb = pub(b);
+  const diff = (x, y) => {
+    const r = x.slice();
+    y.forEach((n) => {
+      const i = r.indexOf(n);
+      if (i >= 0) r.splice(i, 1);
+    });
+    return r;
+  };
+  const added = PUB_Z.flatMap((z) => diff(pb[z], pa[z]).map((n) => ({ n, z })));
+  const removed = PUB_Z.flatMap((z) => diff(pa[z], pb[z]).map((n) => ({ n, z })));
+  // 見えないゾーン：枚数が増えた（減った）ところを行き先（元）とみなす
+  const dh = (b.hand || 0) - (a.hand || 0);
+  const dd = (b.deck || 0) - (a.deck || 0);
+  const ds = (b.shield || []).filter((x) => !x).length - (a.shield || []).filter((x) => !x).length;
+  const hidTo = dh > 0 ? "hand" : ds > 0 ? "hshield" : dd > 0 ? "deck" : "";
+  const hidFrom = dh < 0 ? "hand" : ds < 0 ? "hshield" : dd < 0 ? "deck" : "";
+  const out = [];
+  added.forEach((x) => {
+    const j = removed.findIndex((r) => r.n === x.n);
+    if (j >= 0) {
+      out.push({ n: x.n, from: removed[j].z, to: x.z });
+      removed.splice(j, 1);
+    } else out.push({ n: x.n, from: hidFrom, to: x.z });
+  });
+  removed.forEach((r) => out.push({ n: r.n, from: r.z, to: hidTo }));
+  return out;
+}
 function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
   const exo = exOwners(st);
@@ -427,6 +467,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
   const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
+  const [oppMove, setOppMove] = useState(null); // 相手の公開されたカードの動き（しばらく出す） { items: [{ n, from, to }], key }
+  const oppPrevRef = useRef(null);
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
   const [vidDone, setVidDone] = useState(null); // 録画できた動画 { blob, ext }（写真に保存するボタン用）
@@ -576,6 +618,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               oppActRef.current = Date.now();
             }
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+            // 公開ゾーンに入った・公開ゾーンから出たカードを、しばらく表示する（使ったカードとして出すものは除く）
+            if (!oppPrevRef.current || oppPrevRef.current.v !== r.opp.v) {
+              const prevSnap = oppPrevRef.current;
+              oppPrevRef.current = r.opp;
+              const mv = oppMoves(prevSnap, r.opp);
+              if (mv.length && mv.length <= 12) {
+                const seen = new Set(prevSnap && Array.isArray(prevSnap.log) ? prevSnap.log.map((x) => x && x.i) : []);
+                const played = (Array.isArray(r.opp.log) ? r.opp.log : []).filter((x) => x && !seen.has(x.i)).map((x) => String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/)).filter(Boolean).map((m) => m[1]);
+                const items = mv.filter((x) => {
+                  const i = (x.to === "battle" || x.to === "grave" || x.to === "mana") && !PUB_Z.includes(x.from) ? played.indexOf(x.n) : -1;
+                  if (i >= 0) played.splice(i, 1);
+                  return i < 0;
+                });
+                if (items.length) setOppMove({ items, key: Date.now() });
+              }
+            }
             if (typeof r.opp.dn === "string" && r.opp.dn) oppDeckRef.current = r.opp.dn;
             const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
             if (lg.length)
@@ -620,6 +678,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = setTimeout(() => setOppPlay(null), 4000);
     return () => clearTimeout(t);
   }, [oppPlay]);
+  useEffect(() => {
+    if (!oppMove) return;
+    const t = setTimeout(() => setOppMove(null), 4000 + Math.min(4, oppMove.items.length - 1) * 800);
+    return () => clearTimeout(t);
+  }, [oppMove]);
   // 自分の見えている盤面を相手に送る（変わったら0.5秒後に）
   useEffect(() => {
     if (!vs) return;
@@ -7095,6 +7158,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <style>{"@keyframes dmPop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}"}</style>
         </div>
       )}
+
+      {/* 相手のカードの動き（公開ゾーンへ入った・公開ゾーンから出た）：しばらく出す */}
+      {oppMove && (() => {
+        const ZL = { battle: "バトルゾーン", mana: "マナ", grave: "墓地", shield: "シールド（表）", hand: "手札", deck: "山札", hshield: "シールド" };
+        return (
+          <div key={oppMove.key} onClick={() => setOppMove(null)} style={{ position: "fixed", left: 10, top: 90, zIndex: 30, maxWidth: 230, padding: 8, borderRadius: 12, background: P.card, border: `2px solid ${P.accent}`, boxShadow: "0 6px 20px rgba(0,0,0,.35)", animation: "dmPop .25s ease-out" }}>
+            <div style={{ fontSize: 10.5, color: P.accent, fontWeight: 700, marginBottom: 4 }}>相手のカードが移動</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {oppMove.items.slice(0, 6).map((x, i) => {
+                const oc = oppCard(x.n);
+                return (
+                  <div key={i} style={{ width: oppMove.items.length > 1 ? 104 : 134 }}>
+                    {oc ? <CardImage card={oc} name={x.n} width={oppMove.items.length > 1 ? 104 : 134} /> : null}
+                    <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 2 }}>《{x.n}》</div>
+                    <div style={{ fontSize: 10, color: P.sub }}>{ZL[x.from] || "？"} → {ZL[x.to] || "？"}</div>
+                  </div>
+                );
+              })}
+            </div>
+            {oppMove.items.length > 6 && <div style={{ fontSize: 10, color: P.sub, marginTop: 4 }}>ほか{oppMove.items.length - 6}枚</div>}
+            <style>{"@keyframes dmPop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}"}</style>
+          </div>
+        );
+      })()}
 
       {/* 相手の墓地・マナの一覧 */}
       {oppList && oppSnap && (
