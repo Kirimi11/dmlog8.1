@@ -42,6 +42,7 @@ export function extra_b(s0, ctx) {
   try {
     return run(String(s0 || "").replace(/[︎️]/g, "").trim(), ctx || {});
   } catch (e) {
+    if (globalThis.BDBG) console.error(e);
     return null;
   } finally {
     depth--;
@@ -90,6 +91,8 @@ function norm(s) {
       .replace(/自分の山札の一番上のカード/g, "自分の山札の上から1枚目")
       .replace(/自分の山札の上から(\d+)枚(見|公開)/g, "自分の山札の上から$1枚を$2")
       .replace(/山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに見せ|公開|相手に見せ)(る|て|し)/g, (m0, n, e) => `山札の上から${n}枚を${e === "る" ? "表向きにする" : "表向きにし"}`)
+      .replace(/山札の上から(\d+)枚(?:目)?を公開(する|して|し、)/g, (m0, n, e) => `山札の上から${n}枚を${e === "する" ? "表向きにする" : "表向きにし、"}`)
+      .replace(/^自分の山札から(\d+)枚(?:目)?を(見る|表向きにする)/, "自分の山札の上から$1枚を$2")
       .replace(/^(自分の山札の上から)1枚目を(見る|表向きにする|表向きにしてもよい|見てもよい|見せる)。?$/, (m0, a, v) => `${a}1枚を${v === "見せる" ? "表向きにする" : v}。`)
       .replace(/^(自分の山札の上から\d+)枚(?:目)?を見せる。?$/, "$1枚を表向きにする。")
       .replace(/マナゾーンに加え(る|てもよい)/g, "マナゾーンに置$1")
@@ -176,7 +179,7 @@ function castFrom(s) {
   if ((m = s.match(new RegExp(`^(?:自分の)?(?:(手札|墓地|マナゾーン|超次元ゾーン)にある、?)?(.+?)を(\\d+|好きな数)(?:枚|体|つ)(まで)?、?(?:自分の)?(?:(手札|墓地|マナゾーン|超次元ゾーン)(?:または(?:自分の)?(手札|墓地))?から、?)?(?:コストを支払わずに)(?:自分の(手札|墓地)から)?${VERB}。?$`))) ||
     (m = s.match(new RegExp(`^(?:自分の)?(手札|墓地|マナゾーン|超次元ゾーン)から(?:コストを支払わずに)?、?()(.+?)を(\\d+)(?:枚|体|つ)(まで)?(?:選び、)?、?コストを支払わずに${VERB}。?$`)))) {
     let z1, w, n, upTo, z2, z3;
-    if (m[3] && /^\d+$/.test(m[3])) return null;
+    if (m.length === 6 && /^\d+$/.test(m[3])) return null;
     if (m.length === 8 && m[2] !== "") [, z1, w, n, upTo, z2, z3] = m;
     else [, z1, , w, n, upTo] = m;
     const zs = [...new Set([z1, z2, z3, m[7]].filter(Boolean))];
@@ -187,7 +190,7 @@ function castFrom(s) {
     const f = flt(w);
     if (f.loose) return null;
     const nn = num(n);
-    return [{ k: "pick", from: ZONE[zs[0]], ...(zs[1] ? { from2: ZONE[zs[1]] } : {}), n: nn, upTo: !!upTo || nn >= 99, may: true, to: "cast", f, cond: w }];
+    return [{ k: "pick", from: ZONE[zs[0]], ...(zs[1] ? { from2: ZONE[zs[1]] } : {}), n: nn, upTo: !!upTo || nn >= 99, may: may(s) || !!upTo || nn >= 99, to: "cast", f, cond: w }];
   }
   return null;
 }
