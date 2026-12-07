@@ -1,13 +1,13 @@
 // 追加の文の読み取り（担当 c）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
-import { parseFilter, matchFilter } from "../effects.js";
+import { parseFilter, matchFilter, parseFace, altCosts } from "../effects.js";
 
 // ---------- 言い回しの違いをそろえる（cleanText の最後に通す） ----------
 // 「〜とき、」「自分のターン終了時、」などの書き方の違いで、能力のきっかけが読み取れず黙って無視されていたもの
 // 【ONCE:種類】【SPF:呪文の条件】は parseFace で条件（if）の手順にする印（cWrap）
 const NOT_CRE = /(?:クリーチャー|エレメント|タマシード|カード|シールド|呪文|オーラ|クロスギア|ウエポン|フィールド|城|これ|プレイヤー)$/;
 export function normC(t) {
-  return String(t || "")
+  return aboveAgain(String(t || ""))
     .replace(/(た|る)とき、/g, "$1時、")
     .replace(/(^|\n)(\s*)自分のターン(?:の)?終了時、/g, "$1$2自分のターンの終わりに、")
     .replace(/(^|\n)(\s*)自分のターンが終わる時、/g, "$1$2自分のターンの終わりに、")
@@ -25,6 +25,17 @@ export function normC(t) {
     .replace(/(^|\n)(\s*)自分の手札から呪文を唱えた時、/g, "$1$2自分が呪文を唱えた時、")
     // 「自分のドラゴンが攻撃する時」→「自分のドラゴン・クリーチャーが攻撃する時」（allyAtkWatchers で読む）
     .replace(/(^|\n)(\s*)(各ターン、)?(はじめて)?自分の(他の)?([^\s、。「」\n]{1,14}?)が攻撃する時、/g, (m0, a, b, e, f, o, w) => (NOT_CRE.test(w) || /この/.test(w) ? m0 : `${a}${b}${e || ""}${f || ""}自分の${o || ""}${w}・クリーチャーが攻撃する時、`));
+}
+
+// 「そうしたら、真上の能力をもう1度使う」（姫と〇〇の盾など）：真上の行（1文だけのとき）をもう一度書く
+function aboveAgain(t) {
+  if (!/真上の能力をもう1度使う/.test(t)) return t;
+  const ls = t.split("\n");
+  for (let i = 1; i < ls.length; i++) {
+    const prev = ls[i - 1].trim();
+    if (/真上の能力をもう1度使う。?$/.test(ls[i]) && prev && prev.split(/(?<=。)/).filter((x) => x.trim()).length === 1) ls[i] = ls[i].replace(/真上の能力をもう1度使う。?$/, prev);
+  }
+  return ls.join("\n");
 }
 
 // ---------- 新しいきっかけ（effects.js の TRIG に足す） ----------
@@ -102,8 +113,67 @@ export function ttAbility(card) {
 }
 
 // ---------- 「手で処理」になった文 ----------
-// eslint-disable-next-line no-unused-vars
-export function extra_c(s, ctx) {
+// 各プレイヤーの効果：自分のぶんを手順にし、相手には同じ効果を知らせる（対戦では相手の画面に出る）
+const EACH = /^(?:その後、|そうした場合、|そうしたら、)?各プレイヤーは、?(?:それぞれ)?/;
+const selfText = (r) =>
+  r
+    .replace(/自分自身の|自身の|それぞれの/g, "自分の")
+    .replace(/(\d+)(枚|体|つ)ずつ/g, "$1$2")
+    .replace(/^(\d+)枚(カードを引)/, "カードを$1枚引")
+    .replace(/^カードを(\d+)枚ずつ/, "カードを$1枚")
+    .replace(/持ち主の/g, "");
+const ALIVE = (steps) => steps.length && steps.every((x) => x.k !== "manual");
+let busy = false;
+export function extra_c(s0, ctx) {
+  if (busy) return null;
+  busy = true;
+  try {
+    return extraC(String(s0 || "").replace(/。$/, ""), ctx || {});
+  } finally {
+    busy = false;
+  }
+}
+const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps;
+function extraC(s, ctx) {
+  let m;
+  // 唱えた後、墓地のかわりに自分の《X》1つの下に置く（なければ墓地）
+  if ((m = s.match(/^この呪文を(?:自分の手札から)?唱えた後、墓地のかわりに自分の《([^》]+)》1つの下に置く$/))) return [{ k: "spellto", to: "under", host: m[1], target: "self", may: false, text: s }];
+  // 表向きにしたカード（見ているカード）が条件に合えば、コストを支払わずに唱える／使う
+  if ((m = s.match(/^(?:(?:それ|そのカード)が)?(.{1,30}?)(?:であれば|ならば|なら)、(?:自分は)?(?:コストを支払わずに)(?:すぐに)?(唱え|実行し|使っ|使い)(てもよい|る)$/))) {
+    const w = m[1].replace(/か/g, "または");
+    const f = parseFilter(w);
+    if (!f.loose) return [{ k: "pick", from: "look", n: 1, upTo: false, may: m[3] === "てもよい", to: "cast", f, cond: w }];
+  }
+  // 見ているカードを好きな順序で山札の上に戻す
+  if (/^(?:その後、)?(?:それら?を|これを)?好きな順(?:序|番)で(?:元に)?戻す$/.test(s)) return [{ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }];
+  // 代わりのコスト（使う時に選ぶ：altCosts で処理）は、唱えた時の手順にはしない
+  if (/^コストを支払うかわりに、.*この呪文を唱えてもよい$/.test(s) && altCosts({ t: "呪文", e: s + "。" }).length) return [{ k: "note", text: "（代わりのコストは、唱える時に選ぶ）" }];
+  // 出たクリーチャーに「〜」を与える（このターン）
+  if ((m = s.match(/^(?:そのクリーチャーが(?:バトルゾーンに)?出た時、[このそ]のターン、|この?ターン、?)?(?:その(?:GR)?クリーチャー|それら(?:の(?:GR)?クリーチャー)?(?:すべて)?)に「([^」]+)」を与える$/)))
+    return [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、それらに「${m[1]}」を与える`, power: 0, kws: [m[1]], bplus: 0 }];
+  // ゲームの処理がない文（フレーバーテキストを読む・せりふを言う）
+  if (/^(?:この(?:クリーチャー|カード)のフレーバーテキストを読んでもよい|「[^」]*」と言ってもよい)$/.test(s)) return [{ k: "note", text: `（${s}：ゲームの処理はありません）` }];
+  // プレイヤーを選んだあとの「そのプレイヤーは、自身の墓地を〜」
+  if ((m = s.match(/^(?:その後、)?そのプレイヤーは、?自身の(墓地|手札|マナゾーン)(?:にある|の)?(?:カード)?(?:をすべて)?(?:を)?、?(シャッフルし、)?山札の(?:一番)?下に置く$/)))
+    return [{ k: "plall", from: { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[m[1]], to: "deck", bottom: true, shuf: !!m[2], text: s }];
+  if ((m = s.match(/^そのプレイヤーは、?自身の(墓地|手札)(?:にある|の)?(?:カード)?をすべて(?:自身の)?山札に加え(?:て|、)シャッフルする$/)))
+    return [{ k: "plall", from: m[1] === "墓地" ? "grave" : "hand", to: "deck", bottom: false, shuf: false, text: s }, { k: "shuffle" }];
+  // 各プレイヤーは〜：自分のぶん＋相手への知らせ
+  if (EACH.test(s)) {
+    const r = s.replace(EACH, "");
+    let st = null;
+    if ((m = r.match(/^、?自身の((?:(?:バトルゾーン|手札|シールドゾーン|墓地|マナゾーン)(?:、|と)?)+)(?:にある|の)?(?:自身の)?(?:カード)?を?(?:すべて)?(?:自身の)?山札に加え(?:て|、)シャッフルする$/))) {
+      const zs = [...m[1].matchAll(/バトルゾーン|手札|シールドゾーン|墓地|マナゾーン/g)].map((x) => ({ バトルゾーン: "battle", 手札: "hand", シールドゾーン: "shield", 墓地: "grave", マナゾーン: "mana" })[x[0]]);
+      st = [...zs.map((z) => ({ k: "all", from: z, to: "deck", bottom: false, may: false, both: true, f: {} })), { k: "shuffle" }];
+    } else {
+      const t = selfText(r);
+      if (!/各プレイヤー|そのプレイヤー|につき|こうして|それぞれ/.test(t)) {
+        const y = body(t);
+        if (ALIVE(y) && !y.some((x) => x.memo)) st = y;
+      }
+    }
+    if (st) return [...st.map((x) => ({ ...x, both: x.k === "all" ? true : x.both })), { k: "opp", text: `相手も同じように：${s}` }];
+  }
   return null;
 }
 

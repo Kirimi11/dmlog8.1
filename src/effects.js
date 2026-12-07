@@ -1685,11 +1685,20 @@ export function parseFace(e, kind) {
       const mx = opts.length && x.match(/^((?:この|自分)[^、。]+?)し、(?:その後、)?(次の(?:うち|中から)[^。]*?選.*)$/);
       return mx ? [mx[1] + "する。", mx[2]] : [x];
     });
-    const mi = sents.findIndex((x) => /^(?:そうしたら、)?次の(?:うち|中から)[^。]*?選/.test(x));
+    // 「次のいずれか1つを選ぶ」「次の能力をN回行う」「そしたら、次のうち〜」も選択肢として読む（担当 c）
+    const mi = sents.findIndex((x) => /^(?:そうしたら、|そしたら、|そうした場合、|その後、)?次の(?:うち|中から|いずれか|能力|効果)[^。]*?(?:選|行|使)/.test(x));
     if (opts.length && mi >= 0) {
       steps.push(...parseBody(sents.slice(0, mi).join("")));
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
-      steps.push({ k: "modes", ifPrev: /^そうしたら、/.test(sents[mi]), n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) });
+      const ifP = /^(?:そうしたら|そしたら|そうした場合)、/.test(sents[mi]);
+      // 選択肢が1つで「次の能力をN回行う」：その能力をN回続けて使う
+      const nx = opts.length === 1 && sents[mi].match(/^次の(?:能力|効果)を(\d+)回(?:行う|使う)。$/);
+      if (nx) {
+        const one = parseBody(opts[0]);
+        for (let r = 0; r < +nx[1]; r++) steps.push(...one.map((x) => ({ ...x })));
+        return steps;
+      }
+      steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) });
       return steps;
     }
     return parseBody(body);
@@ -1793,6 +1802,7 @@ export function stepLabel(x) {
     case "gachi":
       return `${x.power ? "パワー・" : ""}ガチンコ・ジャッジ（自分の山札の上のカードの${x.power ? "パワー" : "コスト"}が相手以上なら勝ち）${opt}`;
     case "spellto":
+      if (x.to === "under" && x.host) return `唱えた後、墓地のかわりに《${x.host}》の下に置く（いなければ墓地）`;
       return `唱えた後、墓地のかわりに${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to] || x.to}へ置く${opt}`;
     case "glink":
       return "G・リンク：リンクするゴッドを選ぶ（任意）";

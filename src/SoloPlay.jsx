@@ -3144,13 +3144,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // こうして唱えた呪文（それ・その呪文）なら、唱え終わって墓地にあるそのカードを動かす
   const spellToApply = (x, steps, i, f) => {
     const s0 = live.current;
-    const dest = { to: x.to, bottom: !!x.bottom, shuffle: !!x.shuffle, tap: !!x.tap, up: !!x.up };
+    const dest = { to: x.to, bottom: !!x.bottom, shuffle: !!x.shuffle, tap: !!x.tap, up: !!x.up, ...(x.host ? { host: x.host } : {}) };
     const label = x.to === "deck" ? (x.shuffle ? "山札に加えてシャッフル" : x.bottom ? "山札の下" : "山札の上") : ZN[x.to] || x.to;
     const moveNow = (ids) => {
       const here = ids.filter((id) => s0.cards[id] && ["grave", "use"].includes(zoneOf(s0, id)));
       if (!here.length) return;
       change(`効果：${here.map((id) => `《${s0.cards[id].n}》`).join("")}を唱えた後、墓地のかわりに${label}へ`, (s) => {
-        here.forEach((id) => place(s, id, dest.to, { bottom: dest.bottom, tap: dest.tap, faceUp: dest.up }));
+        here.forEach((id) => {
+          const h = dest.to === "under" ? s.z.battle.find((b) => s.cards[b].up !== false && s.cards[b].n === dest.host) : null;
+          if (dest.to === "under") return h ? tuckInto(s, id, h) : place(s, id, "grave");
+          place(s, id, dest.to, { bottom: dest.bottom, tap: dest.tap, faceUp: dest.up });
+        });
         if (dest.shuffle) s.z.deck = shuffle(s.z.deck);
       });
     };
@@ -3448,6 +3452,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "finish":
         // 唱え終わった呪文を墓地（チャージャーはマナ）へ
         // 水晶チャージャー：裏向きにしてマナゾーンへ
+        // 「唱えた後、墓地のかわりに自分の《X》1つの下に置く」（担当 c）：その名前のカードがバトルゾーンになければ墓地へ
+        if (s0.z.use.includes(x.src) && x.to === "under") {
+          const h = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].n === x.host);
+          change(h ? `《${s0.cards[x.src].n}》を唱えた後、墓地のかわりに《${s0.cards[h].n}》の下に置く` : `《${s0.cards[x.src].n}》の効果を解決（《${x.host}》がいないので墓地へ）`, (s) => (h ? tuckInto(s, x.src, h) : place(s, x.src, "grave")));
+          return [];
+        }
         if (s0.z.use.includes(x.src)) {
           const cc = x.to === "mana" && (effectsOf(s0.cards[x.src].c, "spell") || {}).ccharger;
           change(`《${s0.cards[x.src].n}》の効果を解決（${cc ? "裏向きで" : ""}${x.to === "deck" ? (x.shuffle ? "山札に加えてシャッフル" : x.bottom ? "山札の下" : "山札の上") : ZN[x.to]}へ）`, (s) => {
