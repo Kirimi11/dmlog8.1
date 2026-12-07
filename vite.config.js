@@ -8,6 +8,12 @@ const cardImgProxy = {
     changeOrigin: true,
     rewrite: (p) => p.replace(/^\/cardimg/, "/wp-content/card/cardimage"),
   },
+  // カードリストにまだ載っていない新弾の先行公開画像（公式の商品ページ）
+  "/prodimg": {
+    target: "https://dm.takaratomy.co.jp",
+    changeOrigin: true,
+    rewrite: (p) => p.replace(/^\/prodimg/, "/wp-content/themes/dm2019/img/product"),
+  },
 };
 
 // 手元（npm run dev / preview）でも対戦の api/room.js を動かす（データ置き場がなければメモリに置く）

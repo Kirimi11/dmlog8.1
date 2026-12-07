@@ -39,7 +39,7 @@ def cards_of(p):
     for page in range(1, 200):
         t = req({"products": p, "samename": "show", "pagenum": str(page)})
         lst = t[t.find('id="cardlist"') :]
-        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
+        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
         new = [i for i, _ in got if i not in out]
         for i, fn in got:
             out.setdefault(i, fn)
@@ -96,7 +96,7 @@ def page_ids(page):
     t = req({"keyword": "", "samename": "show", "pagenum": str(page)})
     lst = t[t.find('id="cardlist"') :]
     last = re.findall(r'data-page="(\d+)">最後のページ', lst)
-    return re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst), int(last[0]) if last else page
+    return re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-$]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst), int(last[0]) if last else page
 
 
 try:

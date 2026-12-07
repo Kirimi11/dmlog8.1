@@ -3,6 +3,8 @@
 #  2. 新しいカードと、前回より後に更新されたページだけを取り直す（途中で止まっても次回続きから）
 #  3. 公式サイトのカード画像との対応づけ・画像の特徴データも、新しい分だけ作る
 #     （全商品のカード一覧から、プロモを含む全バージョンの画像もカード名に結びつける：products.py・allversions.py）
+#     （画像のないカードは表記を変えて探し直す：missing.py）
+#     （カードリストにまだ載っていない新弾は、商品ページの先行公開画像を使う：previews.py・preview_names.json）
 #  4. public/cards.json・cards-text.json・cards-hash.json を作り直す
 # 取ったデータは data/raw/ に保存しておく（次回はそこからの差分だけ取る）
 import gzip, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
@@ -101,22 +103,34 @@ def main():
     gunzip("details.jsonl.gz", det)
     left = max(60, BUDGET * 1.45 - (time.time() - t0))
     run([os.path.join(TOOLS, "allversions.py"), off, prod, det, str(left)], timeout=left + 300)
+    # 画像のないカードを、表記を変えて公式サイトで探し直す（両面の裏・記号の違い・公式の名前が空のものなど）
+    left = max(60, min(1800, BUDGET * 1.5 - (time.time() - t0)))
+    run([os.path.join(TOOLS, "missing.py"), off, det, os.path.join(PUB, "cards.json"), str(left)], timeout=left + 300)
     gzip_back(det, "details.jsonl.gz", "id")
     gzip_back(off, "official.jsonl.gz", "name")
+    # カードリストにまだ載っていない新弾（発売前）の先行公開画像。カード名との対応は preview_names.json
+    prev = os.path.join(RAW, "previews.json")
+    run([os.path.join(TOOLS, "previews.py"), prev, "300"], timeout=600)
+    prevl = os.path.join(work, "previews.jsonl")
+    with open(prevl, "w", encoding="utf-8") as f:
+        if os.path.exists(prev):
+            for v in json.load(open(prev, encoding="utf-8")).values():
+                f.writelines(json.dumps({"img": x}) + "\n" for x in v)
     hs = os.path.join(work, "hashes.jsonl")
     gunzip("hashes.jsonl.gz", hs)
     env = dict(os.environ, ONCE="1")
-    try:
-        subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "hashcrawl.py"), off, hs], env=env, timeout=max(60, BUDGET * 1.5 - (time.time() - t0)))
-    except subprocess.TimeoutExpired:
-        print("  (画像の特徴データは時間切れ。続きは次回)", flush=True)
+    for src in (prevl, off):
+        try:
+            subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "hashcrawl.py"), src, hs], env=env, timeout=max(60, BUDGET * 1.5 - (time.time() - t0)))
+        except subprocess.TimeoutExpired:
+            print("  (画像の特徴データは時間切れ。続きは次回)", flush=True)
     gzip_back(hs, "hashes.jsonl.gz", "img")
 
     # 4. アプリのデータを作り直す
     gunzip("wiki.jsonl.gz", wiki)
     gunzip("official.jsonl.gz", off)
     gunzip("hashes.jsonl.gz", hs)
-    run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off])
+    run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off, prev])
     run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
 
     # 5. 公式の「よくある質問」：新しく増えた質問だけ取り、カードと結びつけて public/qa.json にする

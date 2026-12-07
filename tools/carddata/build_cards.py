@@ -1,5 +1,5 @@
 # convert crawled stat tables into compact cards.json (basic facts only, no rules text)
-import sys,json,re,html,unicodedata
+import sys,json,re,html,unicodedata,os
 src,out=sys.argv[1],sys.argv[2]
 IMG={}
 FRONT={}
@@ -14,6 +14,23 @@ if len(sys.argv)>3:
         fs=[unicodedata.normalize('NFC',x) for x in r.get('faces') or []]
         if len(fs)>1:
             for x in fs[1:]: FRONT[x]=fs[0]
+# 公式サイトのカードリストにまだ載っていない新弾の先行公開画像（previews.py）。公式の画像がないカードだけに使う
+# argv[4] … previews.py が書いた previews.json（今も商品ページにある画像だけ使う）。なければ preview_names.json のものを全部使う
+def pkey(s): return re.sub(r'[\s・=＝!！?？&＆:：「」]','',unicodedata.normalize('NFKC',s).lower())
+PREV={}
+_pn=os.path.join(os.path.dirname(os.path.abspath(__file__)),'preview_names.json')
+if os.path.exists(_pn):
+    _live=None
+    if len(sys.argv)>4 and os.path.exists(sys.argv[4]):
+        _live={x for v in json.load(open(sys.argv[4],encoding='utf-8')).values() for x in v}
+    for _n,_v in json.load(open(_pn,encoding='utf-8')).items():
+        _v=[x for x in _v if _live is None or x in _live]
+        if _v: PREV[pkey(_n)]=_v
+def ckey(s): return re.sub(r'[\s~〜～・=＝]','',unicodedata.normalize('NFKC',s).lower())
+IMGK={}
+for _n in IMG: IMGK.setdefault(ckey(_n),_n)
+# 字の違う同じカードのページ（Wiki の名前 -> 画像のある方の名前）
+SAMECARD={'超魔導書グリモア第I章':'超魔導書グリモア第1章'}
 CIVS=['光','水','闇','火','自然','ゼロ','無色']
 HEAD=re.compile(r'^(?P<name>.+?)(?:[\u3000]+(?P<rar>[A-Za-z0-9()（）]+))?[\u3000]+(?P<civ>[^\u3000]*?(?:文明|無色)[^\u3000]*)[\u3000 ]+[(（](?P<cost>[^)）]*)[)）]\s*$')
 def clean(x): return html.unescape(re.sub(r'<[^>]+>','',x)).strip()
@@ -77,7 +94,16 @@ for l in open(src,encoding='utf-8'):
     c=dict(parts[0]); c['n']=page if '／' in page or len(parts)==1 else page
     y=reading(r.get('h2'))
     if y and y!=page: c['y']=y
+    if page not in IMG:
+        # Wiki に表記違いの同じカードのページが2つあり、公式の画像が片方にだけ結びついているもの（空白・全角半角の違いなど）
+        alt=SAMECARD.get(page) or IMGK.get(key)
+        if alt and alt in IMG:
+            IMG[page]=IMG[alt]
+            if alt in ALTS and page not in ALTS: ALTS[page]=ALTS[alt]
     if page in IMG: c['i']=IMG[page]
+    elif pkey(page) in PREV:
+        c['i']=PREV[pkey(page)][0]
+        if len(PREV[pkey(page)])>1: c['v']=PREV[pkey(page)][1:]
     if page in FRONT and FRONT[page]!=page: c['fr']=FRONT[page]
     if ALTS.get(page): c['v']=ALTS[page]
     TEXT[page]=['\n'.join(p.get('_e',[])) for p in parts[:4]]

@@ -704,9 +704,19 @@ function useCardArt() {
 }
 
 // カード画像：アプリには保存せず、公式サイトの画像をその場で読み込んで表示する（c.i が公式の画像ID）
+// 「p/」で始まる画像IDは、公式サイトのカードリストにまだ載っていないカードの、商品ページの先行公開画像
+// （例 p/dm26rp4/precedence/01 → /wp-content/themes/dm2019/img/product/dm26rp4/precedence/01.jpg）
+const DM_HOST = "https://dm.takaratomy.co.jp";
+function imgPath(i) {
+  return i.startsWith("p/") ? `/wp-content/themes/dm2019/img/product/${i.slice(2)}.jpg` : `/wp-content/card/cardimage/${i}.jpg`;
+}
 export function cardImageUrl(card, img) {
   const i = img || artOf(card);
-  return i ? `https://dm.takaratomy.co.jp/wp-content/card/cardimage/${i}.jpg` : null;
+  return i ? DM_HOST + imgPath(i) : null;
+}
+// 同じオリジン経由の画像URL（キャンバスに描くデッキ画像の書き出し用。vite.config.js・vercel.json の rewrites と対応）
+function sameOriginImageUrl(i) {
+  return i.startsWith("p/") ? `/prodimg/${i.slice(2)}.jpg` : `/cardimg/${i}.jpg`;
 }
 
 export function CardImage({ card, name, width = 60, onClick, style, img }) {
@@ -895,7 +905,7 @@ function newestCards(db, limit) {
   if (!db) return [];
   if (!db._newest) {
     const key = (c) => {
-      const m = /^dm(\d\d)([a-z]+)(\d+)-(\d+)/.exec(c.i || "");
+      const m = /^(?:p\/)?dm(\d\d)([a-z]+)(\d+)(?:-|\/precedence\/)(\d+)/.exec(c.i || "");
       return m ? [+m[1], m[2] === "sp" || m[2] === "bd" || m[2] === "sd" ? 0 : 1, +m[3], -+m[4]] : null;
     };
     db._newest = db.list
@@ -1227,7 +1237,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
     .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
   const civs = CIV_LIST.filter((cv) => rows.some((x) => x.c && [x.c, ...(x.c.b || [])].some((f) => (f.c || []).includes(cv))));
   const imgs = {};
-  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? `/cardimg/${artOf(x.c)}.jpg` : null))));
+  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? sameOriginImageUrl(artOf(x.c)) : null))));
 
   const W = 1080, PAD = 24, COLS = 8, GAP = 6;
   const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);

@@ -6,6 +6,9 @@ from PIL import Image
 SRC, OUT = sys.argv[1], sys.argv[2]
 UA = "Mozilla/5.0 (compatible; personal-card-list/1.0)"
 BASE = "https://dm.takaratomy.co.jp/wp-content/card/cardimage/%s.jpg"
+# 「p/」で始まるものは商品ページの先行公開画像（previews.py）
+PREV = "https://dm.takaratomy.co.jp/wp-content/themes/dm2019/img/product/%s.jpg"
+def url(img): return PREV % img[2:] if img.startswith('p/') else BASE % img
 lock = threading.Lock()
 done = set()
 if os.path.exists(OUT):
@@ -15,7 +18,7 @@ if os.path.exists(OUT):
 def work(img):
     for a in range(3):
         try:
-            b = urllib.request.urlopen(urllib.request.Request(BASE % img, headers={'User-Agent': UA}), timeout=30).read()
+            b = urllib.request.urlopen(urllib.request.Request(url(img), headers={'User-Agent': UA}), timeout=30).read()
             im = Image.open(io.BytesIO(b)).convert('RGB')
             rec = {'img': img, 'w': im.width, 'ht': im.height}
             if im.width > im.height:
