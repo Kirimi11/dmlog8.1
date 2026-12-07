@@ -39,7 +39,7 @@ export function expandKw(e, kind) {
         if (/^(?:O・ドライブ|サイレントスキル$|ターボラッシュ$|アクセル$|ウェーブストライカー$)/.test(ln)) return "";
         if ((m = ln.match(/^OD[^−\-\s]*\s*[−\-]\s*(.*)$/))) return "O・ドライブのタップをしたなら、" + m[1];
         if ((m = ln.match(/^SS\s*[−\-]\s*(.*)$/))) return "サイレントスキルを使ったなら、" + m[1];
-        if ((m = ln.match(/^バラバラエティ(\d+)\s*[:：]\s*(.*)$/))) return `バラバラエティ${m[1]}（コストが異なる自分のエレメントが${m[1]}つ以上）を満たしているなら、` + m[2];
+        if ((m = ln.match(/^バラバラエティ(\d+)\s*[:：]\s*(.*)$/))) return `コストが異なる自分のエレメントが${m[1]}体以上あれば、` + m[2];
         return l;
       })
       .join("\n");
@@ -51,6 +51,8 @@ export function expandKw(e, kind) {
     t = t.replace(/(^|\n)\s*アクセル\s*[:：]\s*攻撃する時、([^\n]*)/, (m0, a, b) => a + "このクリーチャーが攻撃する時、クロスギアがクロスされているなら、" + b);
     t = t.replace(/(^|\n)\s*AC\s*[−\-]\s*このクリーチャーが攻撃する時、([^\n]*)/, (m0, a, b) => a + "このクリーチャーが攻撃する時、クロスギアがクロスされているなら、" + b);
   }
+  // ターボラッシュ：このターン中に自分の他のクリーチャーがシールドをブレイクしていれば、TR能力が使える（攻撃する時の TR 能力）
+  if (/ターボラッシュ/.test(t)) t = t.replace(/(^|\n)\s*TR\s*[−\-]\s*このクリーチャーが攻撃する時、([^\n]*)/g, (m0, a, b) => a + "このクリーチャーが攻撃する時、このターン中に自分の他のクリーチャーがシールドをブレイクしているなら、" + b);
   // バズレンダ：BR能力は、出た時（呪文は唱えた時）に使う
   if (/バズレンダ/.test(t) && /(?:^|\n)\s*BR\s*[−\-]/.test(t))
     t = t.replace(/(^|\n)\s*BR\s*[−\-]\s*([^\n]*)/g, (m0, a, b) => a + (kind === "spell" ? b : "このクリーチャーが出た時、【BR】" + b));
@@ -246,22 +248,33 @@ function parseDistribute(s, from) {
 // 自分の盤面で確かめられる条件（「自分のシールドが1つも」「バトルゾーンに自分のジョーカーズが5体以上」など）。
 // 読めなければ null。{ zone, w（数えるカードの条件）, n, op（"以上"|"以下"） }
 export function parseIf(c0) {
-  const c = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
+  const c = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^(?:革命\d+(?:トリガー)?[―−\-]|クリーチャーが自分を攻撃する時、)/, "").replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
-  if ((x = c.match(/^自分のシールドが(\d+)つ(以上|以下)$/))) return { zone: "shield", n: +x[1], op: x[2] };
+  if ((x = c.match(/^自分のシールドが(\d+)(?:つ|枚)(以上|以下)$/))) return { zone: "shield", n: +x[1], op: x[2] };
   // 「(すべての|自分の)シールドゾーンにある表向きのカード(の合計)が3枚以上」「自分のシールドゾーンに表向きのカードがあれば」（束の中の表向きも数える）
   if ((x = c.match(/^(?:すべての|自分の)シールドゾーンに(?:ある)?表向きのカード(?:の合計)?が(\d+)枚(以上|以下)$/))) return { zone: "shield", up: true, n: +x[1], op: x[2] };
   if (/^自分のシールドゾーンに(?:ある)?表向きのカードが?(?:ある)?$/.test(c)) return { zone: "shield", up: true, n: 1, op: "以上" };
-  if ((x = c.match(/^相手のシールドが(\d+)つ(以上|以下)$/))) return { zone: "shield", who: "opp", n: +x[1], op: x[2] };
+  if ((x = c.match(/^相手のシールドが(\d+)(?:つ|枚)(以上|以下)$/))) return { zone: "shield", who: "opp", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分と相手のシールドの数が合計(\d+)つ(以上|以下)$/))) return { zone: "shield", who: "both", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の手札が(\d+)枚(以上|以下)$/))) return { zone: "hand", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の山札が(\d+)枚(以上|以下)$/))) return { zone: "deck", n: +x[1], op: x[2] };
   if ((x = c.match(/^自分の(マナゾーン|墓地)(?:のカードが|にカードが)(\d+)枚(以上|以下)$/))) return { zone: ZONE[x[1]], n: +x[2], op: x[3] };
-  if ((x = c.match(/^自分の(マナゾーン|墓地)に(.+?)が(?:合計)?(\d+)(?:枚|つ)(以上|以下)$/))) return { zone: ZONE[x[1]], w: x[2], n: +x[3], op: x[4] };
+  if ((x = c.match(/^自分の(マナゾーン|墓地)に(.+?)が(?:合計)?(\d+)(?:枚|つ|体)(以上|以下)$/))) return { zone: ZONE[x[1]], w: x[2], n: +x[3], op: x[4] };
   if ((x = c.match(/^自分の(マナゾーン|墓地)に(.+?)が$/))) return { zone: ZONE[x[1]], w: x[2], n: 1, op: "以上" };
   if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が(?:合計)?(\d+)(?:体|つ|枚)(以上|以下)$/)) && !/シールド|手札|山札|マナ|墓地|相手/.test(x[1])) return { zone: "battle", w: x[1], n: +x[2], op: x[3] };
   if ((x = c.match(/^(?:バトルゾーンに)?自分の(.+?)が$/)) && !/シールド|手札|山札|マナ|墓地|相手|カードが/.test(x[1])) return { zone: "battle", w: x[1], n: 1, op: "以上" };
+  if (/^自分の手札がこのカードだけ$/.test(c)) return { zone: "hand", n: 1, op: "以下" };
+  if ((x = c.match(/^バトルゾーンまたはマナゾーンに、?自分の(.+?)が合計(\d+)(?:枚|つ|体)(以上|以下)$/))) return { zone: "bm", w: x[1].replace(/^、/, ""), n: +x[2], op: x[3] };
+  if (/^自分のクリーチャーの数が自分のシールドの数以上$/.test(c)) return { cmpSh: true };
+  if ((x = c.match(/^このクリーチャーが自分の(墓地|手札|マナゾーン)に$/))) return { selfZone: ZONE[x[1]] };
+  if ((x = c.match(/^このクリーチャーの下にカードが(\d+)枚以上重ねて$/))) return { under: +x[1] };
+  if ((x = c.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)(?:文明)?が?$/))) return { zone: "mana", n: +x[1], op: "以上", w2: x[2] };
+  if (/^(?:それ|これ)が(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c) || /^それが(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c)) return { atkNth: 1, ge: false };
+  if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
+  if (/^このターン中に自分の他のクリーチャーがシールドをブレイクして(?:い(?:る|た))?$/.test(c)) return { brkOther: true };
+  if ((x = c.match(/^コストが異なる自分のエレメントが(\d+)体以上$/))) return { zone: "battle", distinct: true, n: +x[1], op: "以上" };
+  if ((x = c.match(/^(それ|そのカード|そのクリーチャー|これ|こうして[^が]*カード)が、?(.+?)$/)) && !/シールド|手札|山札|マナ|墓地|相手/.test(x[2])) return { ref: x[1] === "これ" ? "self" : "it", w: x[2].replace(/で$/, "") };
   return null;
 }
 let gid = 0;
@@ -413,7 +426,7 @@ function parseSentence(s0, ctx) {
   let s = s0
     .replace(/ひとつ/g, "1つ")
     .replace(/ひとり|一人/g, "1人")
-    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|そうした場合、|次に、|さらに、|それ以外なら、?|そうしなければ、|そうでなければ、|そうしない場合、|そうしないなら、)/, "")
+    .replace(/^(?:■\s*)?(?:その後、|そうしたら、|そうした場合、|次に、|さらに、|それ以外なら、?|そうしなければ、|そうでなければ、|そうしない場合、|そうしないなら、|こうして[^、。]{1,12}なければ、|それができなければ、|相手がそうしなければ、)/, "")
     .replace(/、?相手に見せ(?:てから|、)/g, "、")
     .replace(/、、/g, "、")
     .replace(/^(?:その後、)?自分は/, "")
@@ -546,9 +559,11 @@ function parseSentence(s0, ctx) {
   if ((m = s.match(/^(.{2,40}?)(であれば|あれば|なければ|なら)、(.+)$/))) {
     const cnd = m[1].replace(COND_PREFIX, "");
     const c = parseIf(cnd);
-    if (c) {
+    const rest0 = c ? parseSentence2(m[3], ctx) : null;
+    // 「それが〜なら、手札に加える」など、見たカードの続きの文は、あとの専用の読み方にまかせる
+    if (c && !(c.ref && rest0.some((x) => x.k === "manual"))) {
       const g = ++gid;
-      const rest = parseSentence2(m[3], ctx);
+      const rest = rest0;
       return [{ k: "if", c: { ...c, neg: m[2] === "なければ" }, text: cnd + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
     }
   }
@@ -556,6 +571,8 @@ function parseSentence(s0, ctx) {
   if ((m = s.match(/^(.{4,80}?)(であれば|あれば|なければ|なら)、(.+)$/)) && !/^(?:次の|このターン|そのターン|それ以外)/.test(m[1]) && !/(?:の中から|から選|選んで|してもよい|てもよい)/.test(m[1])) {
     const g = ++gid;
     const rest = parseSentence2(m[3], ctx);
+    const c2 = parseIf(m[1].replace(COND_PREFIX, ""));
+    if (c2 && rest.length && rest.every((x) => x.k !== "manual")) return [{ k: "if", c: { ...c2, neg: m[2] === "なければ" }, text: m[1].replace(COND_PREFIX, "") + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
     if (rest.length && rest.every((x) => x.k !== "manual")) return [{ k: "ask", neg: m[2] === "なければ", text: m[1].replace(COND_PREFIX, "") + m[2], g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
   }
   if (/^このクリーチャーの◆能力を使う。?$/.test(s)) return [{ k: "diamond" }];
@@ -835,7 +852,7 @@ function parseBody0(text) {
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^そうした(?:ら|場合)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     // 「それ以外なら」「そうしなければ」：直前の「してもよい」をしなかったときだけ
-    if (/^(?:それ以外なら|そうしなければ|そうでなければ|そうしない場合|そうしないなら)、?/.test(s)) r.forEach((x) => (x.elsePrev = true));
+    if (/^(?:それ以外なら|そうしなければ|そうでなければ|そうしない場合|そうしないなら|こうして[^、。]{1,12}なければ|それができなければ)、?/.test(s)) r.forEach((x) => (x.elsePrev = true));
     if (ctx.md) r.forEach((x) => x.k !== "md" && (x.mdg = true));
     ctx.lastOpp = r.length > 0 && r.every((x) => x.k === "opp" || x.k === "oact") ? true : r.length ? false : ctx.lastOpp;
     steps.push(...r);
@@ -1224,6 +1241,15 @@ export function attackAbilities(card) {
     }
     const nm = l.match(/^(?:ウラ・)?ニンジャ・ストライク\s*(\d+)/);
     if (nm && !out.some((x) => x.k === "ninja")) out.push({ k: "ninja", n: +nm[1] });
+  }
+  // ニンジャ・ストライク／ウラ・ニンジャ・ストライク：「マナゾーンのカードがN枚以上で水文明があり」の文明を、元の文から読む
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const nm2 = l.trim().match(/^(ウラ・)?ニンジャ・ストライク\s*(\d+)[^\n]*?で([^、。（）]*?)文明があり/);
+    const nj = nm2 && out.find((x) => x.k === "ninja" && x.n === +nm2[2]);
+    if (nj && !nj.civs) {
+      const cv = nm2[3].split(/と|または|、|\//).map((x) => x.trim()).filter((x) => ["光", "水", "闇", "火", "自然"].includes(x));
+      if (cv.length) Object.assign(nj, { civs: cv, anyCiv: /または/.test(nm2[3]), ura: !!nm2[1] });
+    }
   }
   // 逆転撃[自然(4)]：「(4)」は cleanText で消えるので、元の文から読む
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
