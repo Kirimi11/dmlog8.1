@@ -69,6 +69,7 @@ export function expandKw(e, kind) {
   // バズレンダ：BR能力は、出た時（呪文は唱えた時）に使う
   if (/バズレンダ/.test(t) && /(?:^|\n)\s*BR\s*[−\-]/.test(t))
     t = t.replace(/(^|\n)\s*BR\s*[−\-]\s*([^\n]*)/g, (m0, a, b) => a + (kind === "spell" ? b : "このクリーチャーが出た時、【BR】" + b));
+  t = expandRare(t, kind);
   if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return t;
   KW_EXPAND.forEach(([re, f]) => (t = t.replace(re, f)));
   // マーシャル・タッチ：出た時、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら MT 能力を使う
@@ -81,6 +82,74 @@ export function expandKw(e, kind) {
         .replace(/(?:^|\n)\s*MT\s*[−\-―][^\n]*/, "");
     }
   }
+  return t;
+}
+// 数の少ないキーワード能力（dmwiki・公式の説明文どおり）を、効果の文に直す
+// 【REP:種類:値】は「〜1つ（1枚）につき、次の能力を1回使う」の印（parseFace で rep の手順にする）
+const LBL = "\\s*[:：—―−\\-]\\s*";
+function expandRare(t, kind) {
+  let m;
+  // ロスト・プリズム：出た時、山札の上から1枚目を表向きにしてもよい。それが多色カードなら手札に加える
+  if (/ロスト・プリズム/.test(t)) t = t.replace(/(^|\n)\s*ロスト・プリズム[^\n]*/, (m0, a) => a + "このクリーチャーが出た時、【LP】");
+  // 連鎖・転生連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
+  if (/(?:^|\n)\s*(?:転生)?連鎖/.test(t))
+    t = t.replace(/(^|\n)\s*(転生)?連鎖(?=\s*(?:[（(]|\n|$))[^\n]*/, (m0, a, re) => a + `このクリーチャーが出た時${re ? "、またはこのクリーチャーが破壊された時" : ""}、【CHAIN】`);
+  // 光臨（墓地光臨・マナ光臨）：ラベルを外して「自分のターンの終わりに、このクリーチャーがタップしていれば、〜」
+  t = t.replace(new RegExp(`(^|\\n)\\s*(?:墓地|マナ)?光臨${LBL}`, "g"), "$1").replace(/(ターンの終わりに、)このクリーチャーがタップ(?:し|され)ていれば、(自分の山札を見る。)?/g, (m0, a, b) => a + (b || "") + "このクリーチャーがタップしているなら、");
+  // 龍マナ武装・水晶武装・超天フィーバー：ラベルを外す（条件は parseIf で盤面から確かめる）
+  t = t.replace(new RegExp(`(^|\\n)\\s*(?:龍マナ武装\\d+|水晶武装\\d+|(?:超)+天フィーバー)${LBL}(?=.{0,40}?時、|自分の|各ターン|バトルゾーン)`, "g"), "$1");
+  // ホーリー・フィールド：自分のシールドの数が相手以上なら、HF能力を持つ
+  if (/(?:^|\n)\s*ホーリー・フィールド\s*(?:\n|$)/.test(t)) {
+    const HF = "自分のシールドの数が相手のシールドの数以上なら、";
+    t = t.replace(/(^|\n)\s*HF\s*[−\-―]\s*覚醒\s*[−\-―]\s*/g, "$1HF−");
+    t = t.replace(/(^|\n)\s*HF\s*[−\-―]\s*(.{0,40}?(?:時|に)、)([^\n]*)/g, (m0, a, tr, b) => a + tr + HF + b);
+    t = t.replace(/(^|\n)\s*HF\s*[−\-―]\s*([^\n]*)/g, (m0, a, b) => a + HF + b);
+  }
+  // ブレイク・ボーナス：攻撃の終わりに、その攻撃中にブレイクしたシールド1つにつき BB 能力を1回
+  if (/ブレイク・ボーナス/.test(t) && (m = t.match(/(?:^|\n)\s*BB\s*[−\-―]\s*([^\n]*)/))) {
+    t = t.replace(/(^|\n)\s*BB\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*ブレイク・ボーナス[^\n]*/, (m0, a) => a + "このクリーチャーの攻撃の終わりに、【REP:atkbrk:1】" + m[1]);
+  }
+  // スリリング・スリー：出た時、山札の上から3枚を表向きにし、指定のカード1枚につき T3 能力を1回。その後、3枚を山札の下へ
+  if ((m = t.match(/(?:^|\n)\s*スリリング・スリー\s*[:：]\s*([^\n（(]*)/)) && /(?:^|\n)\s*T3\s*[−\-―]/.test(t)) {
+    const what = m[1].trim().replace(/と/g, "または");
+    const body = t.match(/(?:^|\n)\s*T3\s*[−\-―]\s*([^\n]*)/)[1];
+    t = t.replace(/(^|\n)\s*T3\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*スリリング・スリー[^\n]*/, (m0, a) => a + `このクリーチャーが出た時、【REP:thrill:${what}】` + body);
+  }
+  // 殲滅返霊N：攻撃する時、墓地のカードを山札の下へ。N枚につき HR 能力を1回
+  if ((m = t.match(/(?:^|\n)\s*殲滅返霊\s*(\d+)/)) && /(?:^|\n)\s*HR\s*[−\-―]/.test(t)) {
+    const body = t.match(/(?:^|\n)\s*HR\s*[−\-―]\s*([^\n]*)/)[1];
+    t = t.replace(/(^|\n)\s*HR\s*[−\-―][^\n]*/, "").replace(/(^|\n)\s*殲滅返霊[^\n]*/, (m0, a) => a + `このクリーチャーが攻撃する時、【HENREI:${m[1]}】` + body);
+  }
+  // フォートE：指定のカードをマナでタップして召喚していたら、出た時に FE 能力（強制）
+  if ((m = t.match(/(?:^|\n)\s*フォートE\s*[:：]\s*([^\n（(]*)/)) && /(?:^|\n)\s*FE\s*[−\-―]/.test(t)) {
+    const what = m[1].trim();
+    t = t.replace(/(^|\n)\s*FE\s*[−\-―]\s*(?:このクリーチャーが(?:バトルゾーンに)?出た時、)?([^\n]*)/g, (m0, a, b) => a + `このクリーチャーが出た時、${what}を自分のマナゾーンでタップしてこのクリーチャーを召喚していたなら、` + b);
+    t = t.replace(/(^|\n)\s*フォートE[^\n]*/, "");
+  }
+  // 終極宣言：ラベルを外す（ターンのはじめの能力。ゲーム中に一度だけ：手で確認）。アビス・クリーチャーを墓地・マナから出す文は手順にする
+  if (/(?:^|\n)\s*終極宣言/.test(t)) {
+    t = t.replace(new RegExp(`(^|\\n)\\s*終極宣言${LBL}`, "g"), "$1");
+    t = t.replace(/アビス・クリーチャーを好きな数、自分の墓地またはマナゾーンからコストを支払わずに召喚してもよい。ただし、それらが出た時にトリガーする能力は、トリガーしない。(?:このターン、それらのクリーチャーは相手プレイヤーを攻撃できる。)?/, "【SHUU:99:1】");
+    t = t.replace(/アビス・クリーチャーを(\d+)体まで、自分のマナゾーンまたは墓地から出してもよい。/, "【SHUU:$1:0】");
+  }
+  // 覚醒・龍解：きっかけの前のラベルを外す（「〜ていたら」「場合」は「なら」に直す）
+  t = t.replace(/(^|\n)\s*(?:HF\s*[−\-―]\s*)?(?:3D)?(?:龍解|覚醒)\s*[:：—―−\-]\s*([^\n]*)/g, (m0, a, b) => a + b.replace(/(ていたら|ていた場合|ていれば|た場合|る場合)、(この(?:クリーチャー|ドラグハート)を)/, (x, w, y) => ({ ていたら: "ていたなら、", ていた場合: "ていたなら、", ていれば: "ているなら、", た場合: "たなら、", る場合: "るなら、" })[w] + y));
+  // 覚醒リンク：ターンのはじめに、指定のクリーチャーがそろっていれば、裏返してリンクする
+  t = t.replace(/(^|\n)\s*V?覚醒リンク\s*[:：]\s*(自分のターンのはじめに、)[^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?/g, (m0, a, tr, ns) => a + tr + `【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】`);
+  // Dスイッチ：ゲーム中で一度、このD2フィールドを上下逆さまにしてもよい。そうしたら〜
+  t = t.replace(/(^|\n)\s*Dスイッチ\s*[:：]\s*([^\n]*?)このD2フィールドを(?:ゲーム中で一度|ゲーム中に一度)?、?上下逆さまにしてもよい。(?:そうしたら|そうした場合)、/g, (m0, a, tr) => a + tr.replace(/ゲーム中に一度、$/, "") + "【DSW】");
+  // ランチャーE:X：唱える時、自分のアンタップしている X を好きな数タップする（あとの文は、タップした数を使う）
+  if (/(?:^|\n)\s*ランチャーE/.test(t)) {
+    t = t.replace(/(^|\n)\s*ランチャーE\s*[:：]\s*([^\n（(]+)[^\n]*/, (m0, a, w) => a + `【LAUNCH:${w.trim()}】`);
+    t = t.replace(/(^|\n)\s*この呪文を唱えた時、?タップした[^\n、]*?1体につき1枚、([^\n]*)/, (m0, a, b) => a + "【REP:moved:1】" + b.replace(/マナゾーンに加える/, "マナゾーンに置く"));
+  }
+  // ウルトラ・ドロン・ゴー：ラベルを外す（「このクリーチャーが離れた時、」で始まる）
+  t = t.replace(new RegExp(`(^|\\n)\\s*ウルトラ・ドロン・ゴー${LBL}`, "g"), "$1");
+  // S・トリガー・プラス／スーパー・S・トリガー：P／S 能力は、シールドから使ったときの条件つきの「出た時（唱えた時）」
+  if (/(?:^|\n)\s*S・トリガー・プラス/.test(t))
+    t = t.replace(/(^|\n)\s*P\s*[−\-―]\s*([^\n]*)/g, (m0, a, b) => a + (kind === "spell" ? "" : "このクリーチャーが出た時、") + "【STP】" + b.replace(/^このクリーチャーが(?:バトルゾーンに)?出た時、/, ""));
+  if (/(?:^|\n)\s*スーパー・S・トリガー/.test(t))
+    t = t.replace(/(^|\n)\s*S\s*[−\-―]\s*([^\n]*)/g, (m0, a, b) => a + (kind === "spell" ? "" : "このクリーチャーが出た時、") + "【SST】" + b.replace(/^このクリーチャーが(?:バトルゾーンに)?出た時、/, ""));
   return t;
 }
 export function cleanText(e) {
@@ -264,6 +333,15 @@ export function parseIf(c0) {
   const c = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^(?:革命\d+(?:トリガー)?[―−\-]|クリーチャーが自分を攻撃する時、)/, "").replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
+  // 水晶武装：マナゾーンの裏向きのカードの数
+  if ((x = c.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚(以上|以下)$/))) return { zone: "mana", down: true, n: +x[1], op: x[2] };
+  // 光臨：このクリーチャーがタップしている
+  if (/^このクリーチャーがタップ(?:し|され)て(?:い(?:る)?)?$/.test(c)) return { selfTap: true };
+  // ホーリー・フィールド：自分のシールドの数が相手以上
+  if (/^自分のシールドの数が相手(?:のシールドの数)?以上$/.test(c)) return { shGe: true };
+  // フォートE：指定のカードをマナゾーンでタップして召喚した
+  if ((x = c.match(/^(.+?)を自分のマナゾーンでタップしてこのクリーチャーを召喚して(?:い(?:た)?)?$/))) return { fe: x[1] };
+  if ((x = c.match(/^自分のマナゾーンに(.+?)・?クリーチャーが(\d+)体(以上|以下)$/))) return { zone: "mana", w: x[1] + "・クリーチャー", n: +x[2], op: x[3] };
   if ((x = c.match(/^自分のシールドが(\d+)(?:つ|枚)(以上|以下)$/))) return { zone: "shield", n: +x[1], op: x[2] };
   // 「(すべての|自分の)シールドゾーンにある表向きのカード(の合計)が3枚以上」「自分のシールドゾーンに表向きのカードがあれば」（束の中の表向きも数える）
   if ((x = c.match(/^(?:すべての|自分の)シールドゾーンに(?:ある)?表向きのカード(?:の合計)?が(\d+)枚(以上|以下)$/))) return { zone: "shield", up: true, n: +x[1], op: x[2] };
@@ -454,6 +532,17 @@ function parseSentence(s0, ctx) {
     .replace(/(\d+(?:枚|体|つ)(?:まで)?)、(?=(?:自分の)?(?:破壊|墓地|手札|マナ|山札|シールド|バトル|タップ|アンタップ))/, "$1")
     .trim();
   s = s.replace(/^(?:メテオバーン\s*)?(?:KM[−―-])?(?:スーパー・|W・|ウルトラ)?シールド・プラス\s*[−―:：-]\s*/, "");
+  // 覚醒・龍解：「〈条件〉なら、このクリーチャーを裏返す」。読める条件は盤面で、読めない条件は答えてもらう
+  {
+    const fm = s.match(/^(.{2,80}?)(であれば|あれば|なければ|なら)、(この(?:クリーチャー|ドラグハート)を[^。]*?裏返[^。]*。?)$/);
+    const fl = fm && parseSentence(fm[3], ctx);
+    if (fl && fl.length === 1 && fl[0].k === "flipself") {
+      const g = ++gid;
+      const cnd = fm[1].replace(COND_PREFIX, "");
+      const c = parseIf(cnd);
+      return [c ? { k: "if", c: { ...c, neg: fm[2] === "なければ" }, text: cnd + fm[2], g } : { k: "ask", neg: fm[2] === "なければ", text: cnd + fm[2], g }, { ...fl[0], ig: g }];
+    }
+  }
   if (!s) return [];
   // カードの効果でゲームに勝つ・負ける
   {
@@ -618,6 +707,8 @@ function parseSentence(s0, ctx) {
     if ((q = s.match(/^自分のマナゾーン(?:にある|の)カードを(\d+)枚、?(まで)?裏向きにして(?:もよい)。?$/))) return [{ k: "pick", from: "mana", n: +q[1], upTo: !!q[2], may: true, to: "flip", f: {}, cond: "" }];
     if ((q = s.match(/^自分の山札の上から(\d+)枚(まで)?(?:を)?(裏向きのまま)?(?:自分の)?(墓地|マナゾーン)に置(?:く|いてもよい)。?$/))) return [{ k: "top", n: +q[1], up: q[4] === "墓地", tap: false, to: ZONE[q[4]], may: !!q[2] || /てもよい/.test(s), ...(q[2] ? { upTo: true } : {}) }];
     if ((q = s.match(/^自分の山札の上から1枚目を(?:自分の)?マナゾーンに置(?:く|いてもよい)。?$/))) return [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: /てもよい/.test(s) }];
+    // 覚醒・龍解：このクリーチャー（ドラグハート）を裏返す
+    if ((q = s.match(/^この(?:クリーチャー|ドラグハート|カード)を(?:コストが?の?大きい(?:ほう|方)|クリーチャー側|フォートレス側|ウエポン側)(?:に|へ)裏返(?:す|し、アンタップする|してもよい|し、アンタップしてもよい)。?$/))) return [{ k: "flipself", may: /てもよい/.test(s), untap: /アンタップ/.test(s), text: s.replace(/。$/, "") }];
     if ((q = s.match(/^このクリーチャーを(?:持ち主の|自分の)?手札に戻(?:す|してもよい)。?$/))) return [{ k: "self", to: "hand", bottom: false, may: /てもよい/.test(s) }];
     if ((q = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに|相手に)見せる。?$/))) {
       ctx.src = "look";
@@ -845,6 +936,53 @@ function parseSentence2(s, ctx) {
 }
 
 function parseBody(text) {
+  let m;
+  const t = String(text || "");
+  // ロスト・プリズム：山札の上から1枚目を表向きにしてもよい。多色カードなら手札に加える
+  if (/^【LP】/.test(t))
+    return [
+      { k: "look", n: 1, may: true },
+      { k: "pick", from: "look", n: 1, may: false, ifPrev: true, to: "hand", f: { multi: true }, cond: "多色カード（ロスト・プリズム）" },
+      { k: "rest", to: "deck", bottom: false, shuffle: false },
+    ];
+  // 連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
+  if (/^【CHAIN】/.test(t))
+    return [
+      { k: "look", n: 1 },
+      { k: "pick", from: "look", n: 1, may: true, to: "battle", f: { type: "クリーチャー", ltSrc: true }, cond: "このクリーチャーよりコストが小さいクリーチャー（連鎖）" },
+      { k: "rest", to: "deck", bottom: false, shuffle: false },
+    ];
+  // 「〜1つにつき、次の能力を1回」：rep の手順（数えてから、続く手順をその回数くり返す）
+  if ((m = t.match(/^【REP:([a-z]+):([^】]*)】/))) {
+    const g = ++gid;
+    const rest = parseBody(t.slice(m[0].length)).map((x) => ({ ...x, rg: g }));
+    const head = { k: "rep", by: m[1], g, arg: m[2] };
+    if (m[1] === "thrill") Object.assign(head, { f: parseFilter(m[2]), text: `山札の上から3枚を表向きにして、${m[2]}1枚につき T3 能力を1回` });
+    if (m[1] === "atkbrk") head.text = "この攻撃中にブレイクしたシールド1つにつき BB 能力を1回";
+    if (m[1] === "moved") head.text = m[2] === "1" ? "選んだカード1枚（1体）につき1回" : `山札の下に置いたカード${m[2]}枚につき HR 能力を1回`;
+    return [head, ...rest, ...(m[1] === "thrill" ? [{ k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }] : [])];
+  }
+  if ((m = t.match(/^【HENREI:(\d+)】/)))
+    return [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "deck", bottom: true, f: {}, cond: `山札の下に置く墓地のカード（${m[1]}枚につき HR 能力を1回）` }, ...parseBody(`【REP:moved:${m[1]}】` + t.slice(m[0].length))];
+  if ((m = t.match(/^【AWLINK:([^】]*)】/))) return [{ k: "awlink", names: m[1].split("|"), text: `覚醒リンク：${m[1].split("|").map((x) => `《${x}》`).join("")}とそろっていれば、裏返してリンク` }];
+  if ((m = t.match(/^【LAUNCH:([^】]*)】/))) {
+    const w = m[1].replace(/^ドラゴン$/, "進化ではないドラゴン・クリーチャー");
+    return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "tap", tapf: "untapped", f: parseFilter(w), cond: `ランチャーE：タップする${m[1]}（アンタップしているもの）` }];
+  }
+  if (/^【DSW】/.test(t)) return [{ k: "dsw", may: true, text: "Dスイッチ：このD2フィールドを上下逆さまにする（ゲーム中で一度）" }, ...parseBody(t.slice(5)).map((x) => ({ ...x, ifPrev: true }))];
+  // 終極宣言：アビス・クリーチャーを墓地・マナゾーンから出す（出た時の能力は使わず、このターン相手プレイヤーを攻撃できる）
+  if ((m = t.match(/^【SHUU:(\d+):(\d)】/))) {
+    const noEtb = m[2] === "1";
+    const p = (from) => ({ k: "pick", from, n: +m[1], upTo: true, may: true, to: "battle", f: { type: "クリーチャー", word: "アビス" }, cond: `アビス・クリーチャー（${from === "grave" ? "墓地" : "マナゾーン"}から）`, noEtb, mark: noEtb ? "shuu" : undefined });
+    return [p("grave"), p("mana"), ...parseBody(t.slice(m[0].length))];
+  }
+  // S・トリガー・プラス／スーパー・S・トリガー：条件を満たすときだけ
+  if ((m = t.match(/^【(STP|SST)】/))) {
+    const g = ++gid;
+    const rest = parseBody(t.slice(m[0].length));
+    const text = m[1] === "STP" ? "相手のターンに、このターン自分のシールドが2つ以上ブレイクされていて、S・トリガーで使った" : "S・トリガーで使った時、自分のシールドが1つもない";
+    return [{ k: "if", c: { [m[1].toLowerCase()]: true }, text, g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
+  }
   return fixDeclare(parseBody0(text));
 }
 // 「数字を1つ選ぶ。…その数字と同じコストの〜」：数字を宣言する手順にして、そのあとの制限は宣言した数字で記録する（奇天烈シャッフ・オーパーツ銃など）
@@ -1013,7 +1151,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l));
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {
       const odm = l.match(/^【OD:([^】]*)】/);
@@ -1096,6 +1234,13 @@ export function stepLabel(x) {
       return "G・リンク：リンクするゴッドを選ぶ（任意）";
     case "sfpick":
       return "シールド・フォース：シールドを1つ選ぶ（任意）";
+    case "flipself":
+      return x.text || "このクリーチャーを裏返す";
+    case "awlink":
+    case "dsw":
+      return x.text;
+    case "rep":
+      return x.text || "くり返す能力";
     case "crossto":
       return "クロスするクリーチャーを選ぶ";
     case "dynamo":
@@ -1197,7 +1342,7 @@ export function stepLabel(x) {
 
 // ---------- 攻撃の時に手札から使う能力（侵略・革命チェンジ・アタック・チャンス）とニンジャ・ストライク ----------
 const ATK_KW = [
-  [/^(?:S級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
+  [/^(?:S{1,3}級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
   [/^革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
   [/^アタック・チャンス\s*[:−\-ー]\s*(.*)$/, "chance"],
 ];
@@ -1276,6 +1421,15 @@ export function attackAbilities(card) {
     }
     const nm = l.match(/^(?:ウラ・)?ニンジャ・ストライク\s*(\d+)/);
     if (nm && !out.some((x) => x.k === "ninja")) out.push({ k: "ninja", n: +nm[1] });
+  }
+  // S級侵略・SSS級侵略：手札のほか、説明文に書かれたゾーン（バトルゾーン・墓地・マナゾーン・超次元ゾーン）からも重ねられる
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const sm = l.trim().match(/^S{1,3}級侵略[^\n]*?[(（]([^)）]*)/);
+    const inv = out.find((x) => x.k === "invade");
+    if (inv) {
+      const r = sm ? sm[1] : /^S{1,3}級侵略\[轟速\]/.test(l.trim()) ? "手札か墓地、またはバトルゾーン" : "";
+      if (/^S{1,3}級侵略/.test(l.trim())) inv.zones = ["hand", ...[["バトルゾーン", "battle"], ["墓地", "grave"], ["マナゾーン", "mana"], ["超次元ゾーン", "hyper"]].filter(([w]) => r.includes(w)).map(([, z]) => z)];
+    }
   }
   // ニンジャ・ストライク／ウラ・ニンジャ・ストライク：「マナゾーンのカードがN枚以上で水文明があり」の文明を、元の文から読む
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
@@ -1792,6 +1946,10 @@ export function staticBuffs(card) {
       } else if ((m = l.match(/^(?:バトルゾーンにある)?自分の(.*?)クリーチャー(?:すべて)?(?:のパワー|に)/))) {
         target = "all";
         f = m[1] ? parseFilter(m[1] + "クリーチャー") : {};
+      } else if ((m = l.match(/^(?:バトルゾーンにある)?自分の([^、「」]{1,20}?)すべて(?:のパワー|に)/))) {
+        // 「自分のジョーカーズすべてのパワーを+10000し」
+        target = "all";
+        f = parseFilter(m[1]);
       }
       if (!target) return;
       const pm = l.match(/パワー(?:を|は)\+(\d+)/);
@@ -2065,8 +2223,21 @@ export function svSteps(card, kind) {
 // G・リンク：リンクできるゴッドの名前
 export function glinkOf(card) {
   if (!card || !card.e) return null;
-  const l = cleanText(card.e).split("\n").map((x) => x.trim()).find((x) => /^G・リンク/.test(x));
+  // 「左G・リンクOMG:《邪神R・ロマノフ》、「中央G・リンク」または「右G・リンク」を持つゴッドの左横」のように、能力で指定するものも
+  const l = cleanText(card.e).split("\n").map((x) => x.trim()).find((x) => /^(?:左|右|中央)?G・リンク/.test(x));
   if (!l) return null;
   const names = [...l.matchAll(/《([^》]+)》/g)].map((m) => m[1]);
-  return names.length ? { names, side: /左横/.test(l) ? "left" : "right" } : null;
+  const kws = [...l.matchAll(/「((?:左|右|中央)G・リンク)」/g)].map((m) => m[1]);
+  return names.length || kws.length ? { names, kws, side: /左横|^左/.test(l) ? "left" : "right" } : null;
+}
+
+// 裏返した先の面の名前：「覚醒後⇒《…》」「龍解後⇒《…》」「《…》と覚醒リンク後⇒《…》」（up）、「覚醒前⇒《…》」「龍解前⇒《…》」（down）。なければ cards.json の fr
+export function flipName(card, dir = "up") {
+  if (!card) return null;
+  const re = dir === "up" ? /^(?:[^⇒\n]*?)(?:覚醒|龍解|覚醒リンク|合体龍解|合体)後⇒《([^》]+)》/ : /^(?:覚醒|龍解|覚醒リンク|GP覚醒リンク|V覚醒リンク)前⇒《([^》]+)》/;
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const m = l.trim().match(re);
+    if (m) return m[1];
+  }
+  return card.fr || null;
 }
