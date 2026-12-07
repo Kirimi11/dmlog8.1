@@ -30,12 +30,12 @@ def req(url,data=None):
             time.sleep(5*(a+1)); err=e
     raise err
 def detail_name(i):
-    t=req('https://dm.takaratomy.co.jp/card/detail/?id='+i)
+    t=req('https://dm.takaratomy.co.jp/card/detail/?id='+urllib.parse.quote(i))
     hs=[html.unescape(re.sub('<[^>]+>','',x)).strip() for x in re.findall(r'<h3[^>]*>(.*?)</h3>',t,re.S)]
     return [re.sub(r'\s*\([^()]*\)\s*$','',h) for h in hs if h]
 def detail_faces(i):
     # 両面のカード（サイキックの覚醒・ドラグハートの龍解など）は、詳細ページに面ごとの名前と画像がある
-    t=req('https://dm.takaratomy.co.jp/card/detail/?id='+i)
+    t=req('https://dm.takaratomy.co.jp/card/detail/?id='+urllib.parse.quote(i))
     b=t[t.find('<body'):]
     return [(html.unescape(alt).strip(),fn) for fn,alt in re.findall(r'<img src="/wp-content/card/cardimage/([^"]+)\.jpg" alt="([^"]*)"',b)]
 def apply_faces(rec,name):
@@ -53,7 +53,7 @@ def work(name):
         t=req('https://dm.takaratomy.co.jp/card/',{'keyword':first,'keyword_type[]':['card_name']})
         lst=t[t.find('id="cardlist"'):]
         ids=[]; img={}
-        for i,fn in re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'",lst):
+        for i,fn in re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'",lst):
             if i not in ids: ids.append(i); img[i]=fn
         rec['n']=len(ids)
         target={norm(name),norm(first)}

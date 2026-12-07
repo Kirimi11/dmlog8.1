@@ -33,7 +33,7 @@ def search(kw):
     for page in range(1, 4):
         t = req("https://dm.takaratomy.co.jp/card/", {"keyword": kw, "keyword_type[]": ["card_name"], "samename": "show", "pagenum": str(page)})
         lst = t[t.find('id="cardlist"'):]
-        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
+        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
         for i, fn in got:
             out.setdefault(i, fn)
         if len(got) < 50:
@@ -42,7 +42,7 @@ def search(kw):
 
 
 def detail(i):
-    t = req("https://dm.takaratomy.co.jp/card/detail/?id=" + i)
+    t = req("https://dm.takaratomy.co.jp/card/detail/?id=" + urllib.parse.quote(i))
     hs = [html.unescape(re.sub("<[^>]+>", "", x)).strip() for x in re.findall(r"<h3[^>]*>(.*?)</h3>", t, re.S)]
     names = [re.sub(r"\s*\([^()]*\)\s*$", "", h) for h in hs if h]
     b = t[t.find("<body"):]

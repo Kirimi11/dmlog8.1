@@ -13,7 +13,7 @@ def norm(s):
 def detail_faces(i):
     for a in range(4):
         try:
-            r = urllib.request.urlopen(urllib.request.Request("https://dm.takaratomy.co.jp/card/detail/?id=" + i, headers={"User-Agent": UA}), timeout=30)
+            r = urllib.request.urlopen(urllib.request.Request("https://dm.takaratomy.co.jp/card/detail/?id=" + urllib.parse.quote(i), headers={"User-Agent": UA}), timeout=30)
             t = r.read().decode("utf-8", "replace")
             time.sleep(0.8)
             b = t[t.find("<body"):]
