@@ -2421,11 +2421,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const ACT_TO = { grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ" };
   // 「パワーが一番小さい（大きい）」：候補の中で一番のものだけ残す
   const pextKeep = (s0, ids, f) => {
-    if (!f || !f.pext || !ids.length) return ids;
-    const bs = boardStats(s0);
-    const pw = (id) => (bs[id] ? bs[id].power : parseInt(String(s0.cards[id].c.p || "").replace(/[^\d]/g, ""), 10) || 0);
-    const best = (f.pext === "min" ? Math.min : Math.max)(...ids.map(pw));
-    return ids.filter((id) => pw(id) === best);
+    if (!f || !(f.pext || f.cext) || !ids.length) return ids;
+    const bs = f.pext ? boardStats(s0) : {};
+    const val = (id) => (f.pext ? (bs[id] ? bs[id].power : parseInt(String(s0.cards[id].c.p || "").replace(/[^\d]/g, ""), 10) || 0) : costOf(s0.cards[id].c) || 0);
+    const best = ((f.pext || f.cext) === "min" ? Math.min : Math.max)(...ids.map(val));
+    return ids.filter((id) => val(id) === best);
   };
   const tapOk = (s0, id, tapf) => !tapf || (tapf === "untapped" ? !s0.cards[id].tap : !!s0.cards[id].tap);
   // 相手のカードの効果で、自分のカードが動く

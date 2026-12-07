@@ -214,7 +214,9 @@ export function parseFilter(phrase) {
   take(/名前が《([^》]+)》(?:で)?(?:は)?ない、?/, (m) => (f.notName = m[1]));
   take(/(?:^|、)(クリーチャー|呪文)では(?:ない|なく)、?/, (m) => (f.notType = m[1]));
   // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
-  take(/、?パワーが一番(小さい|大きい)、?/, (m) => (f.pext = m[1] === "小さい" ? "min" : "max"));
+  p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)にある/, "");
+  take(/、?(?:パワーが一番|一番パワーが)(小さい|大きい)、?/, (m) => (f.pext = m[1] === "小さい" ? "min" : "max"));
+  take(/、?(?:コストが一番|一番コストが)(小さい|大きい)、?/, (m) => (f.cext = m[1] === "小さい" ? "min" : "max"));
   take(/パワー(\d+)以下の?/, (m) => (f.pmax = +m[1]));
   take(/パワー(\d+)以上の?/, (m) => (f.pmin = +m[1]));
   take(/^(光|水|闇|火|自然)(?:文明)?ではない/, (m) => (f.notCiv = m[1]));
@@ -223,10 +225,14 @@ export function parseFilter(phrase) {
   take(/コスト(\d+)の/, (m) => (f.min = f.max = +m[1]));
   // 「S・トリガー」を持つ／「ブロッカー」付きの：カードの文（能力）にその言葉があるか
   take(/「([^」]+)」(?:能力)?(?:を持つ|付きの|付き)、?/, (m) => (f.kw = m[1]));
+  take(/、?名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
   take(/《([^》]+)》/, (m) => (f.name = m[1]));
-  take(/名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
-  take(/進化で(?:は)?ない、?/, () => (f.noEvo = true));
-  take(/^多色(?:では|で)ない、?/, () => (f.mono = true));
+  take(/進化(?:クリーチャー)?で(?:は)?ない、?/, () => (f.noEvo = true));
+  take(/^((?:(?:光|水|闇|火|自然)と)+(?:光|水|闇|火|自然))を(?:両方|すべて)?持つ/, (m) => (f.civAll = m[1].split("と")));
+  // 「ドラゴンではないクリーチャー」：その言葉（種族など）を持たない
+  take(/^、?無色(?:では|で)ない、?/, () => (f.notColorless = true));
+  take(/^、?(?!多色)([゠-ヿー・一-鿿A-Za-z0-9]{2,16}?)では(?:ない|なく)、?/, (m) => (f.notWord = m[1]));
+  take(/^、?多色(?:では|で)ない、?/, () => (f.mono = true));
   take(/^(?:多色|多色の)/, () => (f.multi = true));
   p = p.replace(/^、+/, "");
   const civs = [];
@@ -307,6 +313,8 @@ export function matchFilter(f, c) {
   if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
   if (f.multi && !((c.c || []).length > 1)) return false;
   if (f.mono && (c.c || []).length > 1) return false;
+  if (f.notColorless && !(c.c || []).filter((v) => v !== "無色").length) return false;
+  if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
   if (f.notCiv && (c.c || []).includes(f.notCiv)) return false;
   if (f.pmin != null || f.pmax != null) {
     const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
@@ -1434,7 +1442,11 @@ export function parallelNames(card) {
   const m = t.match(/(?:覚醒前|裏面|龍解前)\s*⇒\s*([^\n]*)/);
   return m ? [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) : [];
 }
+// 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 function parseBody(text) {
+  return parseBodyRaw(text).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
+}
+function parseBodyRaw(text) {
   let m;
   const t = String(text || "");
   // ロスト・プリズム：山札の上から1枚目を表向きにしてもよい。多色カードなら手札に加える
