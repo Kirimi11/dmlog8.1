@@ -1,4 +1,4 @@
-import { extra_a } from "./fx/a.js";
+import { extra_a, prejoin_a } from "./fx/a.js";
 import { extra_b } from "./fx/b.js";
 import { extra_c } from "./fx/c.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -319,6 +319,8 @@ export function matchFilter(f, c) {
   if (f.notColorless && !(c.c || []).filter((v) => v !== "無色").length) return false;
   if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
   if (f.notCiv && (c.c || []).includes(f.notCiv)) return false;
+  if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
+  if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
   if (f.pmin != null || f.pmax != null) {
     const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
     if (isNaN(pw) || (f.pmin != null && pw < f.pmin) || (f.pmax != null && pw > f.pmax)) return false;
@@ -834,7 +836,7 @@ const SPELL_SIDE_LINE = /^このカードを(?:自分の)?(?:手札から)?マ�
 // ---------- 実際のデッキで手動になっていた文（複数の文にまたがる選択・遅れて効く効果・どちらのプレイヤーのカードでも選べる効果など） ----------
 // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの〜」のように、選ぶ文と選んだものへの効果を1文にまとめる（parseBody0 で使う）
 export function joinFix(text) {
-  return String(text || "")
+  return prejoin_a(String(text || ""))
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
@@ -993,6 +995,11 @@ function parseSentence(s0, ctx) {
       const y = f(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
+  }
+  // 「覚えておく効果」になった文も、担当 a（パワー・能力を与える効果など）で手順にできれば手順にする
+  if (Array.isArray(r) && r.length === 1 && r[0].k === "note" && r[0].memo) {
+    const y = extra_a(String(s0 || "").trim(), ctx || {});
+    if (y && y.length && !(y.length === 1 && y[0].memo)) return y;
   }
   return r;
 }
@@ -1540,6 +1547,7 @@ function fixDeclare(steps) {
 function parseBody0(text) {
   const ctx = {};
   const steps = [];
+  ctx.steps = steps; // 追加ルール（src/fx/）が直前の手順を見られるように
   const sents = joinFix(text).split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
   for (const s of sents) {
     const r = parseSentence2(s, ctx);
@@ -1777,6 +1785,8 @@ export function stepLabel(x) {
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
+    case "fxa":
+      return x.text || "効果";
     case "xturn":
       return "このターンの後に自分のターンを追加する";
     case "eot":
@@ -1857,6 +1867,7 @@ export function stepLabel(x) {
       if (x.to === "view") return `シールドを${x.n}つ選んで見る${opt}`;
       if (x.to === "keep") return `残す${x.cond || "カード"}を${x.n}枚選ぶ（残りは${ZJ[x.rest || "mana"]}へ）`;
       if (x.to === "mark") return `${x.cond || "クリーチャー"}を${x.n}体選ぶ`;
+      if (x.to === "sel" || x.to === "fight") return `${x.cond || "クリーチャー"}を${x.n >= 99 ? "好きな数" : `${x.n}体`}${x.upTo ? "まで" : ""}選ぶ${x.to === "fight" ? "（その2体をバトルさせる）" : ""}${opt}`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;
@@ -2890,3 +2901,6 @@ export function flipName(card, dir = "up") {
   }
   return card.fr || null;
 }
+
+// 追加ルール（src/fx/）から使う本体の読み取り
+export { parseSentence2 as fxParse, parseGrant as fxGrant, parseOppAct as fxOppAct, perOf as fxPerOf, oFilter as fxOFilter, oDest as fxODest, destX as fxDestX };
