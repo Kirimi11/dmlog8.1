@@ -2344,11 +2344,22 @@ export function enterWatchers(card) {
 export function shieldWatchers(card) {
   if (!card || !card.e) return [];
   const out = [];
-  for (const l0 of cleanText(card.e).split("\n")) {
-    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+  const ls = cleanText(card.e).split("\n");
+  for (let li = 0; li < ls.length; li++) {
+    const l = ls[li].replace(/^\s*[■●]\s*/, "").trim();
     const m = l.match(/^(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれた時、(.*)$/);
     if (!m) continue;
-    const steps = parseBody(m[1]);
+    // 続く「▶」の行は「次の中から選ぶ」の選択肢
+    const opts = [];
+    for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
+    const sents = m[1].split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
+    let steps;
+    const mi = sents.findIndex((x) => /次の(?:うち|中から)[^。]*?選/.test(x));
+    if (opts.length && mi >= 0) {
+      const head = sents[mi].replace(/、?(?:その後、)?(?:そうしたら、)?次の(?:うち|中から)[^。]*?選[^。]*。?$/, "");
+      const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
+      steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) }];
+    } else steps = parseBody(m[1]);
     if (steps.length) out.push({ text: m[1], steps });
   }
   return out;
