@@ -3138,6 +3138,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "cards") return 1 + ((sc && sc.under) || []).length;
     if (p === "under") return ((sc && sc.under) || []).length;
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => civsOf(s0.cards[id].c))).size;
+    // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
+    if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
+    if (p === "movedCost") return ((fxRef.current && fxRef.current.moved) || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0);
     if (p.moved) {
       const f = p.w ? parseFilter(p.w) : null;
       return ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.cards[id] && (!f || f.loose || matchFilter(f, s0.cards[id].c))).length;
@@ -3228,6 +3231,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
+        if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length) }; // 担当b：「引いた枚数と同じ数」で使う
         return [];
       case "hyperon": {
         const f0 = fxRef.current;
@@ -3347,13 +3351,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             s.z.look = [];
             back.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
             s.z.deck = x.bottom ? [...s.z.deck, ...back] : [...back, ...s.z.deck];
-          } else back.forEach((id) => place(s, id, x.to));
+          } else back.forEach((id) => (place(s, id, x.to), x.tap && x.to === "mana" && (s.cards[id] = { ...s.cards[id], tap: true }))); // tap：担当b「タップしてマナゾーンに置く」
           s.lookFrom = null;
         });
         return [];
       }
       case "shuffle":
-        change("効果：山札をシャッフル", (s) => (s.z.deck = shuffle(s.z.deck)));
+        {
+          // keepTop（担当b）：選んで山札の上に置いたカードはそのままに、その下だけシャッフル
+          const kt = x.keepTop === "moved" ? ((fxRef.current && fxRef.current.moved) || []).length : x.keepTop || 0;
+          change("効果：山札をシャッフル", (s) => (s.z.deck = [...s.z.deck.slice(0, kt), ...shuffle(s.z.deck.slice(kt))]));
+        }
         return [];
       case "tapself": {
         const id = x.src;
@@ -3371,6 +3379,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(x.f, s0.cards[id].c) && !(x.f && x.f.other && id === x.src)), x.f);
         if (!ids.length) return [];
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }
@@ -3523,6 +3532,44 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
         }
         return [];
+      // ---- 担当 b（src/fx/b.js）で増やした手順 ----
+      case "until": {
+        // 「〜が出るまで山札の上から表向きにする」：条件に合うカードが n 枚出るまで見ているカードへ。合ったカードは moved に（続く「それを出す」で使う）
+        const need = x.n || 1;
+        const ids = [];
+        const hits = [];
+        for (const id of s0.z.deck) {
+          ids.push(id);
+          if (matchFilter(x.f || {}, s0.cards[id].c)) hits.push(id);
+          if (hits.length >= need) break;
+        }
+        if (!ids.length) return flash("山札がありません"), [];
+        change(`効果：「${x.cond || "カード"}」が${need}枚出るまで山札の上から表向きにする（${ids.length}枚）`, (s) => {
+          s.lookFrom = "deck";
+          s.lookUp = true;
+          ids.forEach((id) => place(s, id, "look"));
+        });
+        if (hits.length < need) flash(`「${x.cond || "カード"}」は${hits.length}枚しか出ませんでした（山札をすべて表向きにしました）`, 3500);
+        fxRef.current = { ...fxRef.current, moved: hits };
+        return [];
+      }
+      case "drawto": {
+        // 「手札がN枚になるまでカードを引く」
+        const k = Math.max(0, (x.n || 0) - s0.z.hand.length);
+        if (!k) return flash(`手札がすでに${s0.z.hand.length}枚なので、引きません`, 3000), [];
+        change(`効果：手札が${x.n}枚になるまでカードを引く（${k}枚）`, (s) => {
+          for (let i = 0; i < k && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
+        });
+        return [];
+      }
+      case "deckbot": {
+        // 「山札の一番下から N 枚を〈ゾーン〉へ」
+        const ids = s0.z.deck.slice(-n).reverse();
+        if (!ids.length) return flash("山札がありません"), [];
+        change(`効果：山札の一番下から${ids.length}枚を${ZN[x.to]}へ`, (s) => ids.forEach((id) => place(s, id, x.to)));
+        fxRef.current = { ...fxRef.current, moved: ids };
+        return [];
+      }
       case "gr": {
         const out = [];
         for (let i = 0; i < n; i++) {
@@ -3959,6 +4006,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "hyperon") {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => ids.forEach((id) => hyperOn(s, id)));
+      return fxNext();
+    }
+    if (x.k === "pick" && x.to === "reveal") {
+      // 担当b：手札のカードを見せる（動かさない。続く「見せたカード1枚につき」で使う）
+      change(`効果：手札の${ids.map((id) => `《${st.cards[id].n}》`).join("")}を見せた`, () => {});
+      fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
     }
     if (x.k === "pick" && x.to === "view") {
@@ -5230,7 +5283,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>

@@ -1,6 +1,769 @@
-// 追加の文の読み取り（担当 b）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
-// effects.js の関数（parseFilter・parseBody など）は import して使ってよい
-// eslint-disable-next-line no-unused-vars
-export function extra_b(s, ctx) {
+// 追加の文の読み取り（担当 b：山札・手札・超次元ゾーン・シールドなど、カードを動かす文）
+// parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
+// 方針：① 言い回しを本体（effects.js）が読める形に直して読み直す　② 本体にない形は、ここで手順を作る
+import { parseSentence2, parseFilter } from "../effects.js";
+
+const ZONE = { 墓地: "grave", マナゾーン: "mana", 手札: "hand", 山札: "deck", バトルゾーン: "battle", シールドゾーン: "shield", シールド: "shield", 超次元ゾーン: "hyper" };
+const NUM = { 一: 1, 二: 2, 三: 3 };
+const num = (w) => (w == null ? 1 : /^(?:好きな数|好きな枚数|すべて)$/.test(w) ? 99 : NUM[w] || +w || 1);
+const may = (s) => /てもよい|でもよい|てよい/.test(s);
+const MOVED = { moved: true, w: "" };
+
+// 条件の言葉を parseFilter が読める形に直す（「水、闇、または火の、コスト7以下の」「《X》ではない」「無色」など）
+export function flt(w0) {
+  let w = String(w0 || "")
+    .replace(/^(?:自分の|その中から|その中の)/, "")
+    .replace(/、または|、あるいは|あるいは/g, "または")
+    .replace(/(光|水|闇|火|自然)、(?=光|水|闇|火|自然)/g, "$1・")
+    .replace(/の、/g, "の")
+    .replace(/^(光|水|闇|火|自然)の(.+?)または\1の/, "$1の$2または")
+    .replace(/^、/, "")
+    .replace(/名前が異なる、?/, "")
+    .replace(/^進化クリーチャー以外のクリーチャー$/, "進化ではないクリーチャー")
+    .replace(/コストが(\d+)(以下|以上)の/, "コスト$1$2の")
+    .replace(/(?:^|、)?(?<!名前が)《([^》]+)》ではない、?/, (m0, n) => `名前が《${n}》ではない`)
+    .trim();
+  let colorless = false;
+  // 「アウトレイジと無色呪文」「アウトレイジまたは無色呪文」：部分ごとに読んで「どれか」にする
+  if (/無色/.test(w) && /(?:と|または)/.test(w)) {
+    const parts = w.split(/と|または/).filter(Boolean);
+    if (parts.length >= 2 && parts.every((x) => x.length >= 2)) {
+      const fs = parts.map((x) => flt(x));
+      if (fs.some((x) => x.loose)) return { loose: true };
+      return { any: fs };
+    }
+  }
+  if (/無色/.test(w)) {
+    colorless = true;
+    w = w.replace(/無色(?:の)?/, "");
+  }
+  const f = parseFilter(w || "カード");
+  if (colorless && (f.any || f.type === undefined && /と|または/.test(w))) return { loose: true };
+  if (colorless) f.civ = ["無色"];
+  return f;
+}
+const cardOf = (s) => s.replace(/(?:・カード|カード)$/, "");
+
+let depth = 0;
+export function extra_b(s0, ctx) {
+  if (depth > 3) return null;
+  depth++;
+  try {
+    return run(String(s0 || "").replace(/[︎️]/g, "").trim(), ctx || {});
+  } catch (e) {
+    if (globalThis.BDBG) console.error(e);
+    return null;
+  } finally {
+    depth--;
+  }
+}
+
+// 本体で読み直す（手で処理が残ったら使わない）
+function re(t, ctx) {
+  const c2 = { ...ctx };
+  const r = parseSentence2(t, c2);
+  if (!r || !r.length || r.some((x) => x.k === "manual")) {
+    // 「自分の山札を見る」など、手順が0個でも見る先だけ決まる文
+    if (r && !r.length && c2.src && c2.src !== ctx.src) {
+      Object.assign(ctx, c2);
+      return [{ k: "note", text: t.replace(/。$/, "") }];
+    }
+    return null;
+  }
+  Object.assign(ctx, c2);
+  return r;
+}
+
+// 言い回しを本体の読める形にそろえる
+function norm(s) {
+  let t = s;
+  for (let k = 0; k < 3; k++) {
+    const t0 = t;
+    t = t
+      .replace(/^(?:KM|MM)\s*[−\-―]\s*/, "")
+      .replace(/^(?:その後、)?自分が(カードを)/, "$1")
+      .replace(/^(自分の山札の上から\d+枚(?:目)?を)自分の(墓地|マナゾーン|手札)に/, "$1$2に")
+      .replace(/^次の自分のターン開始時、/, "次の自分のターンのはじめに、")
+      .replace(/^(?:その後、)?自分の山札を上から(\d+)枚、?(表向きにする|見る)/, "自分の山札の上から$1枚を$2")
+      .replace(/^(そのうちの1枚を.+?)、もう1枚を/, "$1、残りを")
+      .replace(/^(?:■\s*)?(?:その後|そうした場合|そうしたら|そうしたなら|さらに|次に)、?/, "")
+      .replace(/^(?:その後、)?自分は、?/, "")
+      .replace(/^自身の/, "自分の")
+      .replace(/、?(?:相手に|すべてのプレイヤーに)見せ(?:てから|、)/g, "、")
+      .replace(/^、/, "")
+      .replace(/(?:好きな|ランダムな)(?:順序|順番)で、?/g, "")
+      .replace(/(\d+)枚(?:を)?、(?=山札の)/g, "$1枚を")
+      .replace(/山札の(一番)?(上|下)に戻(す|し)/g, (m0, a, b, c) => `山札の${a || ""}${b}に置${c === "す" ? "く" : "き"}`)
+      .replace(/墓地に戻(す|し)/g, (m0, c) => `墓地に置${c === "す" ? "く" : "き"}`)
+      .replace(/においてもよい/g, "に置いてもよい")
+      .replace(/加えてよい/g, "加えてもよい")
+      .replace(/支払わず(?=唱え|実行|使|召喚)/g, "支払わずに")
+      .replace(/自分の山札(?:を|のカードを、?)上から/g, "自分の山札の上から")
+      .replace(/^山札の上から/, "自分の山札の上から")
+      .replace(/自分の山札から(\d+)枚目/g, "自分の山札の上から$1枚目")
+      .replace(/自分の山札の一番上のカード/g, "自分の山札の上から1枚目")
+      .replace(/自分の山札の上から(\d+)枚(見|公開)/g, "自分の山札の上から$1枚を$2")
+      .replace(/山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに見せ|公開|相手に見せ)(る|て|し)/g, (m0, n, e) => `山札の上から${n}枚を${e === "る" ? "表向きにする" : "表向きにし"}`)
+      .replace(/山札の上から(\d+)枚(?:目)?を公開(する|して|し、)/g, (m0, n, e) => `山札の上から${n}枚を${e === "する" ? "表向きにする" : "表向きにし、"}`)
+      .replace(/^自分の山札から(\d+)枚(?:目)?を(見る|表向きにする)/, "自分の山札の上から$1枚を$2")
+      .replace(/^(自分の山札の上から)1枚目を(見る|表向きにする|表向きにしてもよい|見てもよい|見せる)。?$/, (m0, a, v) => `${a}1枚を${v === "見せる" ? "表向きにする" : v}。`)
+      .replace(/^(自分の山札の上から\d+)枚(?:目)?を見せる。?$/, "$1枚を表向きにする。")
+      .replace(/マナゾーンに加え(る|てもよい)/g, "マナゾーンに置$1")
+      .replace(/マナゾーンに置る/g, "マナゾーンに置く")
+      .replace(/マナゾーンに置てもよい/g, "マナゾーンに置いてもよい")
+      .replace(/、?(?:それぞれ(?:別の)?)?(?:裏向きのまま|裏向きにして|裏向きで)?、?(?:それぞれ)?(?:別の)?(?:新しい)?(?:シールドとして)?、?(?:自分の)?シールド(?:ゾーン)?に(?:裏向きにして|裏向きのまま)?(?:加え|置)(る|く|てもよい|いてもよい)/g, (m0, e) => `シールドゾーンに置${/よい/.test(e) ? "いてもよい" : "く"}`)
+      .replace(/を表向きにシールド化/g, "を表向きでシールド化")
+      .replace(/自分のシールド(?:・)?カード/g, "自分のシールド")
+      .replace(/シールドを(\d+)枚/g, "シールドを$1つ")
+      .replace(/その中(?:の|にある)(すべての)?/g, (m0, a) => (a ? "その中から【ALL】" : "その中から"))
+      .replace(/を(\d+)枚表向きにし、/g, "を$1枚、")
+      .replace(/^自分の手札(\d+)枚を/, "自分の手札を$1枚")
+      .replace(/^手札を/, "自分の手札を")
+      .replace(/ないで選ばせ/g, "ないで選ばせ")
+      .replace(/ひとつ/g, "1つ")
+      .trim();
+    // 「その中からすべてのXを手札に加え」→「その中からXをすべて手札に加え」
+    t = t.replace(/その中から【ALL】(.+?)を/, "その中から$1をすべて").replace(/【ALL】/g, "");
+    if (t === t0) break;
+  }
+  return t;
+}
+
+function run(s, ctx) {
+  let r = special(s, ctx);
+  if (r) return r;
+  const t = norm(s);
+  if (t !== s) {
+    r = special(t, ctx) || re(t, ctx);
+    if (r) return r;
+  }
   return null;
+}
+
+// ---- このクリーチャー自身を動かす ----
+function selfMove(s) {
+  const m = s.match(/^この(?:クリーチャー|カード|オーラ|タマシード|クロスギア)を(?:自分の|持ち主の)?(?:(墓地|マナゾーン|手札|シールドゾーン|超次元ゾーン)から)?、?(?:自分の|持ち主の)?(タップして)?(?:(マナゾーン|手札|墓地|超次元ゾーン|山札の(?:一番)?上|山札の(?:一番)?下)に(タップして)?(?:置|戻|加え)|(?:バトルゾーンに)?(タップして)?出)(?:く|す|る|いてもよい|してもよい|えてもよい)。?$/);
+  if (!m) return null;
+  const d = m[3];
+  const to = !d ? "battle" : /山札/.test(d) ? "deck" : ZONE[d];
+  return [{ k: "self", to, bottom: /下/.test(d || ""), tap: !!(m[2] || m[4] || m[5]), may: may(s) }];
+}
+
+// ---- 超次元ゾーンから出す／唱える ----
+function hyper(s) {
+  let m;
+  // 「水のコスト7以下のサイキック・クリーチャーを1体、または、コストの合計が5以下になるようにサイキック・クリーチャーを好きな数、自分の超次元ゾーンから出す」
+  if ((m = s.match(/^(.+?)を(\d+)(?:体|枚|つ)、または、?コストの合計が(\d+)以下になるように(.+?)を好きな数、?自分の超次元ゾーンから(?:バトルゾーンに)?出(す|してもよい)。?$/))) {
+    const mv = m[5] !== "す";
+    return [
+      {
+        k: "modes",
+        n: 1,
+        rep: false,
+        text: "どちらかを選ぶ",
+        options: [
+          { text: `${m[1]}を${m[2]}体出す`, steps: [{ k: "pick", from: "hyper", n: +m[2], upTo: false, may: mv, to: "battle", f: flt(m[1]), cond: m[1] }] },
+          { text: `コストの合計が${m[3]}以下になるように${m[4]}を好きな数出す`, steps: [{ k: "pick", from: "hyper", n: 99, upTo: true, may: true, to: "battle", f: flt(m[4]), sumMax: +m[3], cond: `${m[4]}（コストの合計${m[3]}以下）` }] },
+        ],
+      },
+    ];
+  }
+  // 「〜を、コストの合計がN以下になるように好きな数、自分の超次元ゾーンから出す」「自分の超次元ゾーンから〜を、コストの合計が6以下になるように2体まで選び、出す」
+  if ((m = s.match(/^(?:コストの合計が(\d+)以下になるように、?)?(.+?)を、?(?:コストの合計が(\d+)以下になるように、?)?(\d+|好きな数)(?:体|枚|つ)?(まで)?、?(?:自分の)?超次元ゾーンから(?:コストを支払わずに)?(?:バトルゾーンに)?(?:選び、)?出(?:し、(?:このクリーチャー|その(?:選んだ)?クリーチャー)に装備(?:またはクロス)?(?:する|してもよい)|す|してもよい)。?$/)) ||
+    (m = s.match(/^(?:コストの合計が(\d+)以下になるように、?)?自分の超次元ゾーンから、?(.+?)を、?(?:コストの合計が(\d+)以下になるように、?)?(\d+|好きな数)(?:体|枚|つ)(まで)?(?:選び、)?出(?:す|してもよい)。?$/))) {
+    const sum = +(m[1] || m[3] || 0);
+    let w = m[2];
+    if (/枚数以下|と同じ|より/.test(w.replace(/自分のマナゾーンにあるカードと同じ文明を持つ、?/, "")) && !/自分の手札の枚数以下|マナゾーンにあるカードの枚数以下/.test(w)) return null;
+    const civMana = /自分のマナゾーンにあるカード(?:と|を)同じ文明を持つ、?/.test(w);
+    w = w.replace(/自分のマナゾーンにあるカード(?:と|を)同じ文明を持つ、?/, "");
+    const f = flt(w);
+    if (f.loose) return null;
+    if (civMana) f.civMana = true;
+    const n = num(m[4]);
+    return [{ k: "pick", from: "hyper", n, upTo: !!m[5] || n >= 99 || !!sum, may: may(s) || !!m[5] || n >= 99, to: "battle", f, cond: w + (sum ? `（コストの合計${sum}以下）` : ""), ...(sum ? { sumMax: sum } : {}) }];
+  }
+  return null;
+}
+
+// ---- コストを支払わずに使う（手札・墓地・マナ・超次元ゾーンから） ----
+function castFrom(s) {
+  let m;
+  const VERB = "(?:唱え|実行し|使|召喚し|ジェネレートし)(?:る|う|す|ってもよい|てもよい)";
+  if ((m = s.match(new RegExp(`^(?:自分の)?(?:(手札|墓地|マナゾーン|超次元ゾーン)にある、?)?(.+?)を(\\d+|好きな数)(?:枚|体|つ)(まで)?、?(?:自分の)?(?:(手札|墓地|マナゾーン|超次元ゾーン)(?:または(?:自分の)?(手札|墓地))?から、?)?(?:コストを支払わずに)(?:自分の(手札|墓地)から)?${VERB}。?$`))) ||
+    (m = s.match(new RegExp(`^(?:自分の)?(手札|墓地|マナゾーン|超次元ゾーン)から(?:コストを支払わずに)?、?()(.+?)を(\\d+)(?:枚|体|つ)(まで)?(?:選び、)?、?コストを支払わずに${VERB}。?$`)))) {
+    let z1, w, n, upTo, z2, z3;
+    if (m.length === 6 && /^\d+$/.test(m[3])) return null;
+    if (m.length === 8 && m[2] !== "") [, z1, w, n, upTo, z2, z3] = m;
+    else [, z1, , w, n, upTo] = m;
+    const zs = [...new Set([z1, z2, z3, m[7]].filter(Boolean))];
+    if (!zs.length) return null;
+    if (/相手|いずれか|両プレイヤー|それ|その/.test(w)) return null;
+    w = w.replace(/^自分の/, "");
+    if (/タマシードを1枚使うか/.test(w)) return null;
+    const f = flt(w);
+    if (f.loose) return null;
+    const nn = num(n);
+    return [{ k: "pick", from: ZONE[zs[0]], ...(zs[1] ? { from2: ZONE[zs[1]] } : {}), n: nn, upTo: !!upTo || nn >= 99, may: may(s) || !!upTo || nn >= 99, to: "cast", f, cond: w }];
+  }
+  return null;
+}
+
+// ---- 山札の上から「〜が出るまで」表向きにする ----
+function until(s, ctx) {
+  let m =
+    s.match(/^(?:自分の)?山札の上から、?(?:カードを)?(.+?)が(\d+)?(?:体|枚)?出るまで、?(?:1枚ずつ)?(?:カードを)?(?:すべてのプレイヤーに見せる|表向きにする|表向きにし、(.+))。?$/) ||
+    s.match(/^(.+?)が(\d+)?(?:体|枚)?出るまで、?(?:自分の)?山札の上から(?:カードを)?(?:1枚ずつ)?(?:すべてのプレイヤーに見せる|表向きにする|表向きにし、(.+))。?$/);
+  if (!m) return null;
+  let w = m[1].replace(/^(?:自分の)?/, "");
+  if (/同じ名前|コストが同じ|選んだ|相手|より|能力が書かれ|その枚数|その数|以外のカードまたは/.test(w)) return null;
+  const n = +(m[2] || 1);
+  const f = flt(w);
+  if (f.loose) return null;
+  ctx.src = "look";
+  ctx.until = { n, w };
+  const out = [{ k: "until", n, f, cond: w }];
+  if (m[3]) {
+    const r = afterUntil(m[3], ctx);
+    if (!r) return null;
+    out.push(...r);
+  }
+  return out;
+}
+// 出るまで表向きにした続き：「そのクリーチャーを出し、残りを〜」「その3体を出す」「それをこのクリーチャーの下に置く」
+function afterUntil(s, ctx) {
+  let m;
+  const u = ctx.until;
+  if (!u) return null;
+  const parts = s.replace(/。$/, "").split(/、(?=残り|こうして|その後|山札を|それ以外)/);
+  const out = [];
+  for (let p of parts) {
+    p = p.replace(/^その後、/, "");
+    if ((m = p.match(/^(?:その(?:\d+)?(?:体|枚)?(?:の)?(?:クリーチャー|カード|クロスギア|呪文)?|それら?|最後に表向きにしたカード|そのカード|そのクロスギア)(?:を|は)、?(?:自分の)?(手札に加え|バトルゾーンに出|出|このクリーチャーの下に置|墓地に置|マナゾーンに置)(?:る|す|く|し|き|てもよい|してもよい|いてもよい)?(?:、山札をシャッフルする)?$/))) {
+      const to = /手札/.test(m[1]) ? "hand" : /下に置/.test(m[1]) ? "under" : /墓地/.test(m[1]) ? "grave" : /マナ/.test(m[1]) ? "mana" : "battle";
+      out.push({ k: "pick", from: "look", n: u.n, upTo: false, may: may(p), to, f: {}, cond: u.w, onlyMoved: true, ...(to === "under" ? { host: "self" } : {}) });
+      if (/シャッフル/.test(p)) out.push({ k: "rest", to: "deck", bottom: false, shuffle: true }, { k: "shuffle" });
+      continue;
+    }
+    p = p.replace(/(?:好きな|ランダムな)(?:順序|順番)で、?/g, "");
+    if ((m = p.match(/^(?:こうして)?(?:表向きにした)?(?:残り(?:の(?:カード)?)?|それ以外のカード)を(?:すべて)?(シャッフルし(?:て|、))?(?:自分の)?(墓地に置|山札に(?:加え|戻)|山札の(?:一番)?下に置|手札に加え|マナゾーンに置)(?:く|き|え|る|す|し)?(?:、?(?:その後、)?(?:山札を)?シャッフルする)?$/))) {
+      const d = m[2];
+      if (/山札に/.test(d)) out.push({ k: "rest", to: "deck", bottom: false, shuffle: false }, { k: "shuffle" });
+      else out.push({ k: "rest", to: /墓地/.test(d) ? "grave" : /手札/.test(d) ? "hand" : /マナ/.test(d) ? "mana" : "deck", bottom: /下/.test(d), shuffle: !!m[1] });
+      continue;
+    }
+    if (/^(?:その後、)?(?:自分の)?山札をシャッフルする$/.test(p)) {
+      out.push({ k: "rest", to: "deck", bottom: false, shuffle: true }, { k: "shuffle" });
+      continue;
+    }
+    return null;
+  }
+  return out.length ? out : null;
+}
+
+// ---- 「同じ枚数」「その枚数より1枚多く」など、直前に動かした枚数・盤面の枚数を使う ----
+const PERZ = (zone, w) => ({ zone, f: w ? flt(w) : {}, w: w || "", tapf: null, other: false });
+function countOf(w0, ctx) {
+  const w = String(w0 || "").replace(/^(?:その後、)?/, "").replace(/^そ$/, "その").replace(/^その文明$/, "その文明の数");
+  let m;
+  if (ctx.cnt && /^(?:その(?:数|枚数|文明の数)?|それ)$/.test(w)) return ctx.cnt;
+  if (/^(?:それ|その|その(?:枚)?数|それら|その見せた(?:枚数|カード)|(?:このようにして|こうして)?見せた(?:カード|呪文|クリーチャー|手札)|こうして[^、]*?(?:の枚数|カード|手札|シールド)|選んだカード|捨てたカード|見せたカード|戻したカード|置いたカード|動かしたカード)(?:の枚数|の数)?$/.test(w)) return MOVED;
+  if (ctx.cnt && /^(?:その(?:数|枚数|文明の数)|それ)$/.test(w)) return ctx.cnt;
+  if (/^このクリーチャーに含まれるカード(?:の枚数)?$/.test(w)) return "cards";
+  if (/^このクリーチャーの下にある(?:カード)?(?:の枚数)?$/.test(w)) return "under";
+  if (/^自分のマナゾーンにある文明(?:の数)?$/.test(w)) return "civ";
+  let r = null;
+  if ((m = w.match(/^自分の(マナゾーン|墓地|手札|シールド|シールドゾーン)(?:にある|の)?(.*?)(?:カード)?(?:の(?:枚)?数)?$/)) && !/相手|につき|以下|以上|より|[をは、]/.test(m[2])) r = PERZ(ZONE[m[1]], m[2].replace(/^カード$/, ""));
+  else if ((m = w.match(/^自分の(.*?)(クリーチャー|エレメント|タマシード)(?:の数)?$/)) && !/相手|手札|墓地|マナ|山札|シールド|につき|以下|以上|より|[をは、]/.test(m[1])) r = PERZ("battle", m[1] + m[2]);
+  if (r && r.f && r.f.loose) return null;
+  return r;
+}
+
+function counted(s, ctx) {
+  let m;
+  // 「自分のマナゾーンにあるカードを数える」「自分の手札の枚数を数え、」（続く文で「その数」を使う）
+  if ((m = s.match(/^(.+?)を数える。?$/))) {
+    const p = countOf(m[1], ctx);
+    if (!p || p === MOVED) return null;
+    ctx.cnt = p;
+    return [{ k: "note", text: `${m[1]}を数える（続く効果で使う）` }];
+  }
+  // 「その枚数より1枚多くカードを引く」「こうして捨てた手札の枚数に1枚加えて、カードを引く」「その枚数に2を足した数、カードを引く」
+  if ((m = s.match(/^(.+?)の?(?:枚数|数)?(?:より(\d+)枚多く|に(\d+)枚加えて、?|に(\d+)を足した数、?)(?:カードを|、カードを)?(?:カードを)?引(く|いてもよい)。?$/))) {
+    const p = countOf(m[1].replace(/の(?:枚数|数)$/, ""), ctx);
+    const plus = +(m[2] || m[3] || m[4]);
+    if (!p) return null;
+    return [{ k: "draw", n: 1, per: p, may: may(s) }, { k: "draw", n: plus, may: false }];
+  }
+  // 「それと同じ枚数のカードを引く」「同じ枚数のカードを引く」「自分のマナゾーンにあるカードの数と同じ枚数のカードを引く」
+  if ((m = s.match(/^(?:(.+?)と)?同じ(?:枚数|数)(?:の|、)?カードを引(く|いてもよい)。?$/)) || (m = s.match(/^(.+?)(?:と同じ(?:枚数|数)|の(?:枚数|数)だけ)、?カードを引(く|いてもよい)。?$/))) {
+    const p = m[1] ? countOf(m[1].replace(/の(?:枚数|数)$/, ""), ctx) : MOVED;
+    if (!p) return null;
+    return [{ k: "draw", n: 1, per: p, may: may(s) }];
+  }
+  // 「〜1枚につき、カードを1枚引く」（本体で読めない数え方）
+  if ((m = s.match(/^(.+?)(?:1枚|1体|1つ)につき、(?:自分は)?カードを(\d+)枚引(く|いてもよい)。?$/))) {
+    const p = countOf(m[1].replace(/^こうして捨てられたカード$/, "それ"), ctx);
+    if (!p) return null;
+    return [{ k: "draw", n: +m[2], per: p, may: may(s) }];
+  }
+  s = s.replace(/、?タップして(マナゾーン)に置/, "$1にタップして置");
+  // 「こうして墓地に置いたカードの数だけ、闇のクリーチャーを自分の墓地から手札に戻してもよい」
+  if ((m = s.match(/^(.+?)(?:の(?:枚)?数だけ|と同じ(?:枚数|数)の?)、?(.+?)を、?自分の(墓地|マナゾーン)から(?:自分の)?(手札に(?:戻|加え)|マナゾーンに置)(す|る|く|してもよい|てもよい|えてもよい|いてもよい)。?$/))) {
+    const p = countOf(m[1].replace(/の(?:枚数|数)$/, ""), ctx);
+    const f = flt(m[2]);
+    if (!p || f.loose) return null;
+    return [{ k: "pick", from: ZONE[m[3]], n: 1, dynN: p, upTo: true, may: true, to: /手札/.test(m[4]) ? "hand" : "mana", f, cond: m[2] }];
+  }
+  // 「〜と同じ枚数（だけ）、自分の山札の上から〈ゾーン〉に置く」「〜1つにつき、自分の山札の上から1枚目を見る」
+  if ((m = s.match(/^(?:(.+?)(?:と同じ(?:枚数|数)の?|の(?:枚)?数だけ|1(?:枚|体|つ)につき)、?)(?:カードを、?)?自分の山札の上から、?(?:(\d+)枚(?:目)?(?:を|ずつ、?)?)?、?(?:(.+?)(?:と同じ(?:枚数|数)の?|の(?:枚)?数だけ)、?)?(?:カードを、?)?(裏向きのまま、?)?(?:自分の)?(マナゾーン|墓地|シールドゾーン|手札)に(タップして)?(?:置|加え)(?:く|る|いてもよい|えてもよい)。?$/)) ||
+    (m = s.match(/^自分の山札の上から、?()()(.+?)(?:と同じ(?:枚数|数)の?|の(?:枚)?数だけ)、?(?:カードを、?)?(裏向きのまま、?)?(?:自分の)?(マナゾーン|墓地|シールドゾーン|手札)に(タップして)?(?:置|加え)(?:く|る|いてもよい|えてもよい)。?$/))) {
+    const p = countOf(((m[1] || m[3]) || "").replace(/の(?:枚数|数)$/, ""), ctx);
+    if (!p) return null;
+    return [{ k: "top", n: +(m[2] || 1), per: p, up: m[5] === "墓地", tap: !!m[6], to: ZONE[m[5]], may: may(s) }];
+  }
+  if ((m = s.match(/^(.+?)(?:1(?:枚|体|つ)につき|と同じ枚数)、?自分の山札の上から(?:1枚目|カードを1枚)?を?、?(見る|見てもよい|表向きにする)。?$/)) || (m = s.match(/^自分の山札の上から、?(.+?)(?:と同じ枚数|の(?:枚)?数だけ)、?(見る|表向きにする)。?$/))) {
+    const p = countOf(m[1].replace(/の(?:枚数|数)$/, ""), ctx);
+    if (!p) return null;
+    ctx.src = "look";
+    return [{ k: "look", n: 1, per: p, may: may(s) }];
+  }
+  // 「同じ枚数のカードを山札の上から取り、裏向きのままシールドに加える」
+  if ((m = s.match(/^(?:(.+?)と)?同じ(?:枚数|数)の?(?:カードを)?、?(?:自分の)?山札の上から(?:取り、)?(?:カードを)?(?:自分の)?(マナゾーン|墓地|シールドゾーン|手札)に(タップして)?置(く|いてもよい)。?$/))) {
+    const p = m[1] ? countOf(m[1], ctx) : MOVED;
+    if (!p) return null;
+    return [{ k: "top", n: 1, per: p, up: m[2] === "墓地", tap: !!m[3], to: ZONE[m[2]], may: may(s) }];
+  }
+  // 「自分のシールドから同じ枚数のカードを裏向きのまま選び、手札に加える」
+  if (/^自分のシールドから同じ(?:枚数|数)のカードを(?:裏向きのまま)?選び、(?:自分の)?手札に加える。?$/.test(s)) return [{ k: "pick", from: "shield", n: 1, dynN: MOVED, may: false, to: "hand", f: {}, cond: "同じ枚数のシールド" }];
+  // 「同じ数の自分のシールドをブレイクする」「同じ枚数の自分のシールドを選び、手札に加える」「それと同じ枚数のカードを自分のマナゾーンから手札に戻す」
+  if ((m = s.match(/^(?:(.+?)と)?同じ(?:枚数|数)の(?:カードを)?、?自分の(シールド|マナゾーン|墓地|手札)(?:から|を)?(?:選び、)?(?:カードを)?(?:自分の)?(手札に(?:加え|戻)|墓地に置|ブレイク|マナゾーンに置|山札の(?:一番)?(?:上|下)に置)(?:る|す|く|する)。?$/)) || (m = s.match(/^(?:(.+?)と)?同じ(?:枚数|数)の(?:カードを)?(?:自分の)?(マナゾーン|墓地|手札|シールド)から(手札に(?:加え|戻)|墓地に置|マナゾーンに置)(?:る|す|く)。?$/)) || (m = s.match(/^このクリーチャーは(?:(.+?)と)?同じ(?:枚数|数)の(?:自分の)?(シールド)を(ブレイク)する。?$/))) {
+    const p = m[1] ? countOf(m[1], ctx) : MOVED;
+    if (!p) return null;
+    const from = ZONE[m[2]];
+    const d = m[3];
+    const to = /手札|ブレイク/.test(d) ? "hand" : /墓地/.test(d) ? "grave" : /マナ/.test(d) ? "mana" : "deck";
+    return [{ k: "pick", from, n: 1, dynN: p, upTo: false, may: false, to, bottom: /下/.test(d), brk: /ブレイク/.test(d), f: {}, cond: "", text: s.replace(/。$/, "") }];
+  }
+  // 「引いたカードの数と同じ枚数の手札を山札の上に置く」：直前に引いた枚数（ctx.drew）
+  return null;
+}
+
+// ---- シールド化・シールドを動かす ----
+function shields(s, ctx) {
+  let m;
+  // 「クリーチャーを1体選び、シールド化する」（どちらのクリーチャーでも）
+  if ((m = s.match(/^(?:バトルゾーンにある)?(他の)?([^、。相自]*?)(クリーチャー|エレメント)を(\d+)(?:体|つ)(まで)?選び、?(?:持ち主の)?(表向きに)?(?:シールド化|シールドゾーンに置)(する|く|してもよい|いてもよい)。?$/))) {
+    const f = m[3] === "エレメント" ? (m[2] ? flt(m[2] + "カード") : {}) : flt(m[2] + "クリーチャー");
+    if (f.loose) return null;
+    return [{ k: "pick", from: "battle", n: +m[4], upTo: !!m[5], may: true, either: true, to: "shield", ...(m[6] ? { up: true } : {}), ...(m[1] ? { other: true } : {}), f, cond: m[2] + m[3] }];
+  }
+  // 「自分のマナゾーンのカードを1枚、シールド化する」「自分の手札1枚をシールド化してもよい」「光または火のカードを1枚、自分のマナゾーンから選ぶ。」は別
+  if ((m = s.match(/^自分の(マナゾーン|手札|墓地)(?:の|にある)?(.*?)(?:カード)?を、?(\d+)枚(まで)?、?(表向きに(?:して|し、)?)?(?:シールド化|シールドゾーンに置)(する|く|してもよい|いてもよい)。?$/)) || (m = s.match(/^自分の(手札|マナゾーン)(?:の)?()(\d+)枚(まで)?を(表向きに(?:して|し、)?)?(?:シールド化|シールドゾーンに置)(する|く|してもよい|いてもよい)。?$/))) {
+    const f = m[2] ? flt(m[2]) : {};
+    if (f.loose) return null;
+    return [{ k: "pick", from: ZONE[m[1]], n: +m[3], upTo: !!m[4], may: may(s) || !!m[4], to: "shield", ...(m[5] ? { up: true } : {}), f, cond: m[2] || "" }];
+  }
+  // 「自分の手札から好きな枚数のカードを選び、シールドゾーンに置いてもよい」
+  if ((m = s.match(/^自分の手札から好きな(?:枚数|数)の(.*?)(?:カード)?を(?:選び、)?(?:シールド化|シールドゾーンに置)(する|く|してもよい|いてもよい)。?$/))) return [{ k: "pick", from: "hand", n: 99, upTo: true, may: true, to: "shield", f: m[1] ? flt(m[1]) : {}, cond: m[1] || "" }];
+  // 「自分の山札の上から2枚をそれぞれシールド化してもよい」「自分の山札の上から3枚まで、シールド化する」「山札の上からもう1枚シールド化する」
+  if ((m = s.match(/^(?:自分の)?山札の上から(?:もう)?(\d+)枚(?:目)?(まで)?(?:を)?、?(?:それぞれ)?(表向き(?:で|にして))?(?:シールド化|シールドゾーンに置)(する|く|してもよい|いてもよい)。?$/))) return [{ k: "top", n: +m[1], ...(m[2] ? { upTo: true } : {}), up: !!m[3], tap: false, to: "shield", may: may(s) || !!m[2] }];
+  // 「自分の山札の上から1枚目を見て、シールド化する」
+  if ((m = s.match(/^自分の山札の上から1枚目を見て、(?:裏向きのまま)?(?:シールド化|シールドゾーンに置)(する|く)。?$/))) return [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }];
+  // 「自分の山札の上から1枚目を、自分のシールド1つの上に表向きにして置く」
+  if ((m = s.match(/^自分の山札の上から1枚目を、?(?:自分の)?シールド(?:の?いずれか)?(?:1つ)?の(?:1つ)?(上|下)に、?(表向きにして|裏向きのまま|表向きで|裏向きで)置(く|いてもよい)。?$/)) || (m = s.match(/^自分の山札の上から1枚目を、?(表向きにし|表向きにして)、?()(?:自分の)?シールド(?:の?いずれか)?(?:1つ)?の(?:1つ)?(上|下)に置(く|いてもよい)。?$/))) {
+    const pos = m[1] === "上" || m[1] === "下" ? m[1] : m[3];
+    const fu = m[1] === "上" || m[1] === "下" ? m[2] : m[1];
+    return [{ k: "shieldstack", what: "deck", n: 1, up: !/^裏向き/.test(fu), pos: pos === "上" ? "top" : "under", may: may(s) }];
+  }
+  // 「自分のシールドを好きな数、墓地に置いてもよい」「自分のシールドを好きな数、自分の手札に加える」「自分のシールド1つを墓地に置いてもよい」
+  if ((m = s.match(/^自分のシールド(?:ゾーンにある(?:カード)?)?を?(好きな数|\d+つ|\d+枚)(まで)?(?:を)?、?(?:選び、)?(?:自分の)?(手札に(?:加え|戻)|墓地に置|マナゾーンに置|山札の(?:一番)?下に置)(?:る|す|く|てもよい|いてもよい|してもよい)。?$/))) {
+    const n = num(m[1].replace(/[つ枚]$/, ""));
+    const to = /手札/.test(m[3]) ? "hand" : /墓地/.test(m[3]) ? "grave" : /マナ/.test(m[3]) ? "mana" : "deck";
+    return [{ k: "pick", from: "shield", n, upTo: !!m[2] || n >= 99, may: may(s) || n >= 99, to, bottom: to === "deck", f: {}, cond: "" }];
+  }
+  // 「自分の、表向きのカードを含まないシールドを1つ手札に加える」
+  if ((m = s.match(/^自分の、?表向きのカードを含まないシールドを(\d+)つ(?:選び、)?手札に加える。?$/))) return [{ k: "pick", from: "shield", n: +m[1], may: false, to: "hand", f: {}, downOnly: true, cond: "裏向きのシールド" }];
+  // 「自分のシールドを（すべて）見る」「自分のシールドを3枚まで見る」「シールドを1つ見る」
+  if ((m = s.match(/^(?:自分の)?シールドを(すべて|\d+つ)(まで)?見(る|てもよい)。?$/)) || /^自分のシールドを見る。?$/.test(s)) {
+    const n = !m ? 99 : m[1] === "すべて" ? 99 : +m[1].replace(/つ$/, "");
+    ctx.src = "shield";
+    return [{ k: "pick", from: "shield", n, upTo: n >= 99 || !!(m && m[2]), may: true, to: "view", f: {}, cond: "シールド" }];
+  }
+  // 「シールドを1つブレイクする」「このクリーチャーはシールドを1つブレイクしてもよい」（相手のシールド）
+  if ((m = s.match(/^(?:このクリーチャーは、?)?(?:相手の)?シールドを(\d+)つ(?:選び、)?ブレイク(する|してもよい)。?$/))) return [{ k: "oact", who: "me", zone: "shield", n: +m[1], upTo: may(s), may: may(s), to: "hand", brk: true, f: {}, tapf: null, cond: "シールド", text: `相手のシールドを${m[1]}つブレイクする` }];
+  // 「自分のシールドを1つ相手に選ばせ、手札に加える／墓地に置く」
+  if ((m = s.match(/^自分のシールドを(\d+)つ相手に選ばせ、(?:自分の)?(手札に加え|墓地に置)(る|く)。?$/)) || (m = s.match(/^自分のシールドから(?:カードを)?(\d+)(?:枚|つ)相手に選ばせ(?:る)?()()。?$/))) {
+    const to = /手札/.test(m[2]) ? "hand" : /墓地/.test(m[2]) ? "grave" : null;
+    return [{ k: "pick", from: "shield", n: +m[1], may: false, to: to || "view", f: {}, cond: "相手が選ぶシールド（相手に選んでもらう）" }];
+  }
+  return null;
+}
+
+// ---- 見たカード（ctx.src）の続き：「それ以外なら、マナゾーンに置く」「呪文でなければ、手札に加える」 ----
+const DESTW = "(手札に加え|手札に戻|マナゾーンに置|墓地に置|山札の(?:一番)?下に置|山札の(?:一番)?上に置|シールド化し|出|バトルゾーンに出)";
+const dOf = (d) => (/手札/.test(d) ? { to: "hand" } : /マナ/.test(d) ? { to: "mana" } : /墓地/.test(d) ? { to: "grave" } : /下/.test(d) ? { to: "deck", bottom: true } : /山札/.test(d) ? { to: "deck", bottom: false } : /シールド/.test(d) ? { to: "shield" } : { to: "battle" });
+function looked(s, ctx) {
+  if (!ctx.src) return null;
+  const from = ctx.src === "deck" ? "deck" : ctx.src === "shield" ? "shield" : "look";
+  let m;
+  // 「マナゾーンに置く」「自分の手札に加える」「山札の下に置いてもよい」（見たカード全部・残り）
+  const ELSE = /^(?:それ以外(?:のカード)?(?:なら|であれば|の場合は?)|そうでなければ|そうしなければ|ないなら|なければ|アビスではない場合、または、手札に加えない場合は)、?/;
+  const isElse = ELSE.test(s);
+  s = s.replace(ELSE, "");
+  if (from === "look" && (m = s.match(new RegExp(`^(${isElse ? "?:" : ""}それを|そのカードを|それらを|見たカードを|表向きにしたカードを|その(?:見せた)?カードを)${isElse ? "?" : ""}、?(?:すべて、?)?(?:自分の|持ち主の)?(タップして)?${DESTW}(?:る|す|く|て|てもよい|いてもよい|してもよい|えてもよい)。?$`)))) {
+    const d = dOf(m[m.length - 1]);
+    if (/タップして/.test(s) && d.to === "mana") d.tap = true;
+    if (d.to === "battle" || d.to === "shield") {
+      return [{ k: "pick", from, n: 99, upTo: true, may: may(s), to: d.to, f: {}, cond: "" }];
+    }
+    if (may(s)) return [{ k: "pick", from, n: 99, upTo: true, may: true, ...d, f: {}, cond: "" }];
+    return [{ k: "rest", ...d, shuffle: false }];
+  }
+  // 「もう1枚を山札の下に置く」（2枚見て1枚動かした残り）
+  if (from === "look" && (m = s.match(new RegExp(`^(?:その後、)?(?:もう|残りの)1枚を、?(?:自分の)?(タップして)?${DESTW}(?:る|す|く)。?$`)))) {
+    const d = dOf(m[2]);
+    if (m[1] && d.to === "mana") d.tap = true;
+    return [{ k: "rest", ...d, shuffle: false }];
+  }
+  // 「その中にドラゴンがあれば1体手札に加え、残りを〜」
+  if (from !== "shield" && (m = s.match(/^その中に(.+?)があれば、?(\d+)(?:体|枚|つ)、?(?:自分の)?(手札に加え|マナゾーンに置|墓地に置|バトルゾーンに出し|出し)(る|く|てもよい|いてもよい|、(.+?))。?$/))) {
+    const f = flt(cardOf(m[1]));
+    if (f.loose) return null;
+    const out = [{ k: "pick", from, n: +m[2], upTo: false, may: true, ...dOf(m[3]), f, cond: m[1] }];
+    if (m[5]) {
+      const r = rest2(m[5], ctx);
+      if (!r) return null;
+      out.push(...r);
+    }
+    return out;
+  }
+  // 「そのうちの1枚をマナゾーンに、もう1枚を墓地に置く」
+  if (from === "look" && (m = s.match(/^そのうちの1枚を(?:自分の)?(マナゾーン|墓地|手札|山札の(?:一番)?(?:上|下))に、もう1枚を(?:自分の)?(マナゾーン|墓地|手札|山札の(?:一番)?(?:上|下))に(?:置|加え)(く|る)。?$/))) {
+    const d1 = dOf(m[1] + "置"), d2 = dOf(m[2] + "置");
+    return [{ k: "pick", from, n: 1, may: false, ...d1, f: {}, cond: "" }, { k: "rest", ...d2, shuffle: false }];
+  }
+  // 「その中から1枚を裏向きのまま選び、自分の手札に加える」
+  if ((m = s.match(/^その中から(\d+)枚を裏向きのまま選び、(?:自分の)?(手札に加え|墓地に置)(る|く)。?$/))) return [{ k: "pick", from, n: +m[1], may: false, blind: true, ...dOf(m[2]), f: {}, cond: "裏向きのまま選ぶ" }];
+  // 「それがコスト5以下の呪文なら、コストを支払わずに唱えてもよい」（見たカードを使う）
+  if (from === "look" && (m = s.match(/^(?:それ|そのカード|見たカード|表向きにしたカード)(?:が|は)、?(.+?)(?:なら|であれば|の場合)、?(?:その(?:呪文|クリーチャー|カード)を)?コストを支払わずに(?:すぐに)?(使|唱え|召喚し|実行し|バトルゾーンに出し)(?:ってもよい|てもよい|う|る|す)。?$/))) {
+    const w = m[1].replace(/か(?=コスト|クリーチャー|呪文)/g, "または");
+    const f = flt(w);
+    if (f.loose || /相手|枚数|と同じ/.test(w)) return null;
+    return [{ k: "pick", from, n: 1, upTo: false, may: true, to: /出し|召喚/.test(m[2]) ? "battle" : "cast", f, cond: w + "（見たカード）" }];
+  }
+  // 「それがXなら、A」「Xでなければ、A」「それがXなら A、そうでなければ B」
+  if ((m = s.match(new RegExp(`^(?:それ|そのカード|見たカード|表向きにしたカード)?(?:が|は)?、?(.+?)(でなければ|ではない場合|以外なら|なら|であれば|の場合)、?(?:自分の|持ち主の)?(?:墓地から)?${DESTW}(る|す|く|てもよい|いてもよい|してもよい|えてもよい)(?:、(?:そうでなければ|それ以外(?:なら|であれば|の場合は)?)、?(?:自分の)?${DESTW}(?:る|す|く|てもよい|いてもよい))?。?$`)))) {
+    let w = m[1].replace(/^(?:それ|そのカード)が/, "").replace(/の?(?:カード)?$/, (x) => x);
+    if (/相手|枚数|コスト以下|以下のコスト|と同じ|すべて|枚以上|種族/.test(w) && !/^自分の(?:マナゾーン|手札)にあるカードの枚数以下のコストを持つ[^枚相同]+$/.test(w)) return null;
+    const neg = /でなければ|ではない|以外/.test(m[2]);
+    const g = String(w).replace(/^(?:クリーチャー|呪文)$/, (x) => x);
+    let f;
+    if (neg) {
+      const base = flt(g);
+      if (base.loose) return null;
+      if (base.type === "クリーチャー" && Object.keys(base).length === 1) f = { notType: "クリーチャー" };
+      else if (base.type === "呪文" && Object.keys(base).length === 1) f = { notType: "呪文" };
+      else if (base.word && Object.keys(base).length === 1) f = { notWord: base.word };
+      else return null;
+    } else {
+      f = flt(g);
+      if (f.loose) return null;
+    }
+    const d = dOf(m[3]);
+    const out = [{ k: "pick", from, n: 1, upTo: false, may: true, ...d, f, cond: (neg ? `${g}ではない` : g) + (from === "deck" ? "" : "（見たカード）") }];
+    if (m[5]) out.push({ k: "rest", ...dOf(m[5]), shuffle: false, elsePrev: true });
+    return out;
+  }
+  return null;
+}
+
+// ---- 手札・墓地・マナなど自分のカードを動かす（本体にない言い回し） ----
+function zones(s, ctx) {
+  let m;
+  // 「自分の手札を2枚、好きな順序で山札の上か下に置く」「手札を1枚、自分の山札の一番上または下に置く」
+  if ((m = s.match(/^(?:その後、)?自分の手札を、?(\d+)枚(まで)?、?(?:好きな順序で、?)?(?:自分の)?山札の(?:一番)?(?:上か下|上または下|上か一番下|上または一番下)(?:、もしくはその両方)?に(?:好きな順序で)?置(く|いてもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: !!m[2], may: may(s) || !!m[2], to: "deck", alt: "deckbottom", bottom: false, f: {}, cond: "" }];
+  // 「自分の手札を、1枚山札の上に置き、1枚捨てる」
+  if ((m = s.match(/^自分の手札を、?(\d+)枚山札の(?:一番)?(上|下)に置き、(\d+)枚捨てる。?$/))) return [{ k: "pick", from: "hand", n: +m[1], may: false, to: "deck", bottom: m[2] === "下", f: {}, cond: "" }, { k: "pick", from: "hand", n: +m[3], may: false, to: "grave", f: {}, cond: "" }];
+  // 「自分の手札を1枚、自分の山札の上から2枚目に置く」
+  if ((m = s.match(/^自分の手札を1枚、自分の山札の上から2枚目に置く。?$/))) return [{ k: "look", n: 1 }, { k: "pick", from: "hand", n: 1, may: false, to: "deck", bottom: false, f: {}, cond: "" }, { k: "rest", to: "deck", bottom: false, shuffle: false }];
+  // 「好きな数（枚数）の〜を、自分の墓地／マナゾーンから手札に戻す」「好きな枚数のカードを自分の墓地からマナゾーンに置く」
+  if ((m = s.match(/^(?:その後、)?好きな(?:数|枚数)の(.+?)を、?(?:自分の)?(墓地|マナゾーン|手札)(?:と(?:自分の)?(墓地|マナゾーン))?から、?(?:自分の)?(手札に(?:戻|加え)|マナゾーンに置|墓地に置|捨て|山札の(?:一番)?下に置)(す|る|く|てもよい|してもよい|いてもよい)。?$/))) {
+    const w = m[1];
+    const f = flt(w.replace(/と(?=[^と]*$)/, "または"));
+    if (f.loose) return null;
+    const d = /手札/.test(m[4]) ? "hand" : /マナ/.test(m[4]) ? "mana" : /墓地|捨て/.test(m[4]) ? "grave" : "deck";
+    return [{ k: "pick", from: ZONE[m[2]], ...(m[3] ? { from2: ZONE[m[3]] } : {}), n: 99, upTo: true, may: true, to: d, bottom: d === "deck", f, cond: w }];
+  }
+  // 「サムライを好きな数選び、自分のマナゾーンから手札に戻してもよい」
+  if ((m = s.match(/^(.+?)を好きな(?:数|枚数)選び、?自分の(墓地|マナゾーン)から(?:自分の)?(手札に(?:戻|加え))(す|る|してもよい|てもよい|えてもよい)。?$/))) {
+    const f = flt(cardOf(m[1]));
+    if (f.loose) return null;
+    return [{ k: "pick", from: ZONE[m[2]], n: 99, upTo: true, may: true, to: "hand", f, cond: m[1] }];
+  }
+  // 「水のクリーチャーと火のクリーチャーを最大1体ずつ、自分の墓地から手札に戻してもよい」
+  if ((m = s.match(/^(.+?)を最大(\d+)(?:体|枚|つ)ずつ、?自分の(墓地|マナゾーン)から(?:自分の)?(手札に(?:戻|加え)|マナゾーンに置)(す|る|く|してもよい|てもよい|えてもよい|いてもよい)。?$/))) {
+    const items = m[1].split(/と|、/).filter(Boolean);
+    if (items.length < 2) return null;
+    const out = items.map((w) => ({ k: "pick", from: ZONE[m[3]], n: +m[2], upTo: true, may: true, to: /手札/.test(m[4]) ? "hand" : "mana", f: flt(cardOf(w)), cond: w }));
+    if (out.some((x) => x.f.loose)) return null;
+    return out;
+  }
+  // 「好きな枚数の水のカードを自分の手札から捨ててもよい」「自分の闇のカードを好きな数、捨ててもよい」
+  if ((m = s.match(/^(?:好きな(?:枚数|数)の(.+?)を自分の手札から|自分の(.+?)を好きな数、?)捨て(る|てもよい)。?$/))) {
+    const w = m[1] || m[2];
+    const f = flt(cardOf(w));
+    if (f.loose) return null;
+    return [{ k: "pick", from: "hand", n: 99, upTo: true, may: true, to: "grave", f, cond: w }];
+  }
+  // 「自分の墓地にあるドラゴンを好きな数、山札の上に置く」「自分の墓地にあるコスト1の呪文を好きな枚数、自分の手札に戻す」「自分の墓地のカードを3枚まで選び山札に加えてもよい」
+  if ((m = s.match(/^自分の(墓地|マナゾーン|手札)(?:にある|の)、?(.+?)を、?(好きな数|好きな枚数|すべて|\d+(?:枚|体|つ))(まで)?、?(?:選び、?)?(?:自分の)?(手札に(?:戻|加え)|山札の(?:一番)?(?:上|下)に置|山札に加え|墓地に置|マナゾーンに置)(す|る|く|てもよい|してもよい|いてもよい|てシャッフルする)?。?$/))) {
+    const w = m[2];
+    const f = flt(cardOf(w));
+    if (f.loose) return null;
+    const n = num(m[3].replace(/[枚体つ]$/, ""));
+    const d = /手札/.test(m[5]) ? { to: "hand" } : /山札に加え/.test(m[5]) ? { to: "deck", shuffle: true } : /山札/.test(m[5]) ? { to: "deck", bottom: /下/.test(m[5]) } : /墓地/.test(m[5]) ? { to: "grave" } : { to: "mana" };
+    if (m[3] === "すべて") return [{ k: "all", from: ZONE[m[1]], to: d.to, bottom: !!d.bottom, may: may(s), f, cond: w }, ...(d.shuffle ? [{ k: "shuffle" }] : [])];
+    return [{ k: "pick", from: ZONE[m[1]], n, upTo: !!m[4] || n >= 99, may: may(s) || !!m[4] || n >= 99, to: d.to, bottom: !!d.bottom, f, cond: w }, ...(d.shuffle ? [{ k: "shuffle" }] : [])];
+  }
+  // 「自分の墓地からカードを3枚まで選び山札に加えてもよい」
+  if ((m = s.match(/^自分の(墓地|マナゾーン)から(.*?)を(\d+)枚(まで)?選び、?山札に加え(る|てもよい)。?$/))) return [{ k: "pick", from: ZONE[m[1]], n: +m[3], upTo: !!m[4], may: may(s) || !!m[4], to: "deck", bottom: false, f: flt(cardOf(m[2]) || "カード"), cond: m[2] }];
+  // 「自分のマナゾーンにあるカードを1枚自分の手札に戻す」「マナゾーンからドラゴンを1枚手札に戻す」
+  if ((m = s.match(/^(?:自分の)?マナゾーン(?:にある|から)、?(.*?)を(\d+)(?:枚|体)(まで)?、?(?:選び、)?(?:自分の)?手札に(?:戻|加え)(す|る|してもよい|てもよい)。?$/))) {
+    const f = flt(cardOf(m[1]) || "カード");
+    if (f.loose) return null;
+    return [{ k: "pick", from: "mana", n: +m[2], upTo: !!m[3], may: may(s) || !!m[3], to: "hand", f, cond: m[1] }];
+  }
+  // 「自分のマナゾーンにあるスノーフェアリー・カードをすべて手札に戻す」「自分の墓地の呪文をすべて手札に戻す」「スノーフェアリーをすべて、自分の墓地とマナゾーンから手札に戻す」
+  if ((m = s.match(/^(?:自分の)?(墓地|マナゾーン)(?:にある|の)(.+?)をすべて、?(?:自分の)?(手札に(?:戻|加え)|墓地に置|マナゾーンに置)(す|る|く)。?$/)) || (m = s.match(/^(.+?)をすべて、?自分の(墓地|マナゾーン)(?:と(墓地|マナゾーン))?から(?:自分の)?(手札に(?:戻|加え))(す|る)。?$/))) {
+    let zs;
+    let w;
+    let d;
+    if (ZONE[m[1]]) [zs, w, d] = [[m[1]], m[2], m[3]];
+    else [zs, w, d] = [[m[2], m[3]].filter(Boolean), m[1], m[4]];
+    const f = flt(cardOf(w));
+    if (f.loose) return null;
+    const to = /手札/.test(d) ? "hand" : /墓地/.test(d) ? "grave" : "mana";
+    return zs.map((z) => ({ k: "all", from: ZONE[z], to, may: false, f, cond: w }));
+  }
+  // 「自分の墓地（にあるクリーチャー）をすべて山札に加えてシャッフルする」「自分の墓地と手札を山札に加えてシャッフルし、カードを5枚引く」
+  if ((m = s.match(/^(?:このクリーチャーと)?自分の((?:手札|墓地|マナゾーン|シールドゾーン)(?:と(?:自分の)?(?:手札|墓地|マナゾーン))*)(?:にある|の)?(.*?)(?:カード)?(?:をすべて|を)、?山札に加えてシャッフルし?(?:てもよい)?(?:、(?:その後、)?(.+))?。?$/))) {
+    const zs = [...m[1].matchAll(/手札|墓地|マナゾーン|シールドゾーン/g)].map((x) => ZONE[x[0]]);
+    const w = m[2] ? cardOf(m[2]) : "";
+    const f = w ? flt(w) : {};
+    if (f.loose) return null;
+    const out = [...(/^このクリーチャーと/.test(s) ? [{ k: "self", to: "deck", bottom: false, may: false }] : []), ...zs.map((z) => ({ k: "all", from: z, to: "deck", may: may(s), f, cond: w }))];
+    out.push({ k: "shuffle" });
+    if (m[3]) {
+      const r = re(m[3].replace(/。?$/, "。"), ctx);
+      if (!r) return null;
+      out.push(...r);
+    }
+    return out;
+  }
+  if ((m = s.match(/^(?:自分の)?墓地のカードをすべて山札に加えてシャッフルする(?:してもよい)?。?$/)) || /^墓地のカードをすべて山札に加えてシャッフルしてもよい。?$/.test(s)) return [{ k: "all", from: "grave", to: "deck", may: may(s), f: {} }, { k: "shuffle" }];
+  // 「自分の墓地のカードをシャッフルし、山札の下に置く」
+  if (/^自分の墓地のカードを(?:裏向きにして)?シャッフルし、山札の(?:一番)?下に置く。?$/.test(s)) return [{ k: "all", from: "grave", to: "deck", bottom: true, may: false, f: {} }];
+  // 「自分の手札をすべて山札に加えてシャッフルし、カードを4枚引く」（本体で読めなかったとき）
+  // 「好きな枚数のカードを、自分のマナゾーンから墓地に置く」
+  if ((m = s.match(/^好きな枚数の(.*?)カードを、?自分の(マナゾーン|墓地|手札)から(墓地|マナゾーン|手札)に置く。?$/))) return [{ k: "pick", from: ZONE[m[2]], n: 99, upTo: true, may: true, to: ZONE[m[3]], f: m[1] ? flt(m[1]) : {}, cond: m[1] || "" }];
+  // 「自分の手札の枚数を数え、（好きな順序で）山札の下に置く」→ 手札をすべて山札の下へ（数は続く文で使う）
+  if ((m = s.match(/^自分の手札の枚数を数え(?:てから|、)(?:自分の山札の一番下に|山札の(?:一番)?下に|)(?:すべて)?(?:捨てる|置く|山札の(?:一番)?下に置く)。?$/))) {
+    ctx.cnt = MOVED;
+    const grave = /捨てる/.test(s);
+    return [{ k: "all", from: "hand", to: grave ? "grave" : "deck", bottom: !grave, may: false, f: {} }];
+  }
+  // 「自分の手札を好きな枚数、山札の下に置き、その後、同じ枚数のカードを引く」
+  if ((m = s.match(/^自分の手札を好きな枚数、?(?:山札の(?:一番)?下に置き|捨て)、(?:その後、)?同じ枚数のカードを引く。?$/))) return [{ k: "pick", from: "hand", n: 99, upTo: true, may: true, to: /捨て/.test(s) ? "grave" : "deck", bottom: !/捨て/.test(s), f: {}, cond: "" }, { k: "draw", n: 1, per: MOVED, may: false }];
+  // 「自分の手札を2枚まで捨て、その枚数より1枚多くカードを引く」
+  if ((m = s.match(/^自分の手札を(\d+)枚まで捨て、(?:その後、)?その枚数より(\d+)枚多く(?:カードを)?引く。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: true, may: true, to: "grave", f: {}, cond: "" }, { k: "draw", n: 1, per: MOVED, may: false }, { k: "draw", n: +m[2], may: false }];
+  // 「カードを2枚引き、自分の手札2枚を山札に加えてシャッフルする」「カードを5枚引き、自分の手札3枚を山札の下に置く」
+  if ((m = s.match(/^カードを(\d+)枚引き、(?:その後、)?自分の手札(?:を)?(\d+)枚(?:を)?、?(山札に加えてシャッフルする|(?:好きな順序で)?山札の(?:一番)?(?:上|下)に置く|山札の(?:一番)?(?:上か下|上または下)に置く)。?$/))) {
+    const d = m[3];
+    const p = /シャッフル/.test(d) ? { to: "deck", bottom: false } : /上か下|上または下/.test(d) ? { to: "deck", bottom: false, alt: "deckbottom" } : { to: "deck", bottom: /下/.test(d) };
+    return [{ k: "draw", n: +m[1] }, { k: "pick", from: "hand", n: +m[2], may: false, ...p, f: {}, cond: "" }, ...(/シャッフル/.test(d) ? [{ k: "shuffle" }] : [])];
+  }
+  // 「自分の手札1枚をマナゾーンに置いてもよい」
+  if ((m = s.match(/^自分の手札(?:から)?(.*?)(\d+)枚を(マナゾーン|墓地)に置(く|いてもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[2], may: may(s), to: ZONE[m[3]], f: m[1] ? flt(m[1]) : {}, cond: m[1] || "" }];
+  // 「自分の山札の下から1枚を墓地に置く」「自分の山札の一番下のカードを手札に加える」
+  if ((m = s.match(/^自分の山札の(?:一番)?下(?:から(\d+)枚(?:を)?|のカードを、?)(?:自分の)?(墓地|手札|マナゾーン)に(?:置|加え)(く|る|いてもよい|てもよい)。?$/))) return [{ k: "deckbot", n: +(m[1] || 1), to: ZONE[m[2]], may: may(s) }];
+  return null;
+}
+
+// ---- 「その中から」で始まる、見ているカードの振り分け（本体で読めない形） ----
+function among(s, ctx) {
+  if (!ctx.src) return null;
+  const from = ctx.src === "deck" ? "deck" : ctx.src === "shield" ? "shield" : "look";
+  let m;
+  // 「その中から水、火、自然のカードを1枚ずつ手札に加える」「その中から光のクリーチャー、自然のクリーチャーを1体ずつ」「ドラゴン1体、ジャイアント1体、サムライ1体を選び」
+  if ((m = s.match(/^その中から、?(.+?)を(?:最大)?(\d+)(?:枚|体)ずつ(?:選び、?|表向きにし、)?(?:自分の)?(手札に加え|マナゾーンに置|墓地に置)(る|く|てもよい|いてもよい)。?$/)) || (m = s.match(/^その中から、?(.+?)を(?:それぞれ)?(\d+)(?:枚|体)ずつ選(?:んで|び、)(?:自分の)?(手札に加え)(る|てもよい)。?$/))) {
+    const items = m[1].replace(/のカード$|カード$/, "").split(/、|または/).map((x) => x.trim()).filter(Boolean);
+    const tail = /のカード$|カード$/.test(m[1]) ? "カード" : "";
+    if (items.length < 2) return null;
+    const d = dOf(m[3]);
+    const out = items.map((w) => ({ k: "pick", from, n: +m[2], upTo: true, may: true, ...d, f: flt(w + (/^(?:光|水|闇|火|自然)$/.test(w) ? "のカード" : tail)), cond: w }));
+    if (out.some((x) => x.f.loose)) return null;
+    return out;
+  }
+  if ((m = s.match(/^その中から、?((?:[^、]+?\d+(?:体|枚)、)+[^、]+?\d+(?:体|枚))を(?:選び、)?(?:自分の)?(手札に加え)(る|てもよい)。?$/))) {
+    const items = m[1].split("、").map((x) => x.match(/^(.+?)(\d+)(?:体|枚)$/));
+    if (items.some((x) => !x)) return null;
+    const out = items.map((x) => ({ k: "pick", from, n: +x[2], upTo: true, may: true, to: "hand", f: flt(x[1]), cond: x[1] }));
+    if (out.some((x) => x.f.loose)) return null;
+    return out;
+  }
+  // 「その中から呪文を好きな枚数手札に加え、残りを好きな順序で山札の一番下に置く」「その中から好きな枚数の呪文を手札に加え、〜」
+  if ((m = s.match(/^その中から、?(?:好きな(?:枚数|数)の)?(.*?)を?(?:、)?(好きな(?:枚数|数)|すべて)?(?:選び、)?(?:自分の)?(手札に加え|マナゾーンに置|墓地に置|山札の(?:一番)?下に置|このクリーチャーの下に置)(る|く|てもよい|いてもよい)?(?:、(.+))?。?$/))) {
+    const w = m[1].replace(/を$/, "").replace(/^好きな(?:枚数|数)$/, "");
+    const nm = w.match(/^(\d+)(?:枚|体|つ)$/);
+    if (nm) {
+      if (m[2]) return null;
+      const d0 = /このクリーチャーの下/.test(m[3]) ? { to: "under", host: "self" } : dOf(m[3]);
+      const out0 = [{ k: "pick", from, n: +nm[1], may: may(s), ...d0 }];
+      if (m[5]) {
+        const r = rest2(m[5], ctx);
+        if (!r) return null;
+        out0.push(...r);
+      }
+      return out0;
+    }
+    if (/\d+(?:枚|体)/.test(w)) return null;
+    const f = w ? flt(cardOf(w)) : {};
+    if (f.loose) return null;
+    const d = /このクリーチャーの下/.test(m[3]) ? { to: "under", host: "self" } : dOf(m[3]);
+    const all = m[2] === "すべて";
+    const out = [{ k: "pick", from, n: 99, upTo: !all, may: !all || may(s), ...d, f, cond: w }];
+    if (m[5]) {
+      const r = rest2(m[5], ctx);
+      if (!r) return null;
+      out.push(...r);
+    }
+    return out;
+  }
+  // 「その中から1枚を墓地に置き、残りをランダムな順番で山札の下に置く」は本体＋norm で読む
+  return null;
+}
+// 「残りを〜」の部分
+function rest2(t0, ctx) {
+  const t = t0.replace(/^(?:その後、)?/, "").replace(/。$/, "");
+  let m;
+  if ((m = t.match(/^(?:残り|残りのカード|それ以外(?:の(?:カード|\d+枚))?|他の\d+枚)を(?:すべて)?(?:、)?(シャッフルし(?:て|、))?(?:自分の)?(墓地に置|山札の(?:一番)?下に置|山札の(?:一番)?上に置|手札に加え|マナゾーンに置|山札に加え(?:て|、)シャッフル)(く|る|する)?$/))) {
+    const d = m[2];
+    if (/シャッフル/.test(d)) return [{ k: "rest", to: "deck", bottom: false, shuffle: true }, { k: "shuffle" }];
+    return [{ k: "rest", ...dOf(d), shuffle: !!m[1], ordered: /山札/.test(d) }];
+  }
+  return null;
+}
+
+// ---- そのほか単発のもの ----
+function misc(s, ctx) {
+  let m;
+  // 「その後、こうして引いた枚数と同じ数、自分の手札を捨てる」「引いた枚数より1枚少ない枚数、自分の手札を捨てる」「引いたカードの数と同じ枚数の手札を自分の山札の上に好きな順序で置く」
+  if ((m = s.match(/^(?:その後、)?(?:こうして)?引いた(?:カードの数|枚数|カード|の)?(と同じ(?:枚数|数)|より1枚少ない枚数|1枚につき)、?(?:の)?(?:カードを、?)?(?:自分の)?手札(?:を1枚|を|から)?、?(?:自分の)?(?:好きな順序で)?(捨てる|山札の(?:一番)?(?:上|下)に(?:好きな順序で)?置く)。?$/))) {
+    const per = { drawn: true, d: /少ない/.test(m[1]) ? -1 : 0 };
+    const d = /捨て/.test(m[2]) ? { to: "grave" } : { to: "deck", bottom: /下/.test(m[2]) };
+    return [{ k: "pick", from: "hand", n: 1, dynN: per, may: false, ...d, f: {}, cond: "" }];
+  }
+  // 手札を見せる（動かさない）：「自分の手札を2枚まで相手に見せてもよい」「自分の手札にある進化クリーチャーを好きな数見せる」「自分の手札から好きな枚数の呪文を見せてもよい」
+  if ((m = s.match(/^(?:その後、)?自分の手札(?:にある|から)?、?(?:好きな(?:枚数|数)の)?(.*?)を、?(?:どれでも)?(好きな(?:枚数|数)|\d+(?:枚|体))?(まで)?(?:選び)?、?(?:相手に|すべてのプレイヤーに)?(?:見せ|表向きにし)(る|てもよい)。?$/))) {
+    const w = m[1].replace(/^手札$/, "");
+    if (/選ばせ|見ないで|見せず/.test(s)) return null;
+    const f = w ? flt(cardOf(w)) : {};
+    if (f.loose) return null;
+    const n = !m[2] || /好きな/.test(m[2]) ? (/好きな/.test(s) ? 99 : 1) : parseInt(m[2], 10);
+    return [{ k: "pick", from: "hand", n, upTo: n >= 99 || !!m[3], may: may(s) || n >= 99 || !!m[3] || /選び/.test(s), to: "reveal", f, cond: w }];
+  }
+  // 「自分の手札からサムライまたはクロスギアを1枚選び、見せる」
+  if ((m = s.match(/^自分の手札から(.+?)を(\d+)枚選び、(?:相手に)?見せる。?$/))) {
+    const f = flt(cardOf(m[1]));
+    if (f.loose) return null;
+    return [{ k: "pick", from: "hand", n: +m[2], may: true, to: "reveal", f, cond: m[1] }];
+  }
+  // 「そのカードのコストと同じ枚数のカードを引く」（見せたカード）
+  if ((m = s.match(/^(?:そうしたら、)?その(?:見せた)?カードのコストと同じ枚数のカードを引(く|いてもよい)。?$/))) return [{ k: "draw", n: 1, per: "movedCost", may: may(s) }];
+  // 「（自分のシールドが1枚でもあれば、）その中から1枚を裏向きのまま選び、自分の手札に加える」：裏向きで選べるのはシールド
+  if (!ctx.src && (m = s.match(/^その中から(\d+)枚を裏向きのまま選び、(?:自分の)?手札に加える。?$/))) return [{ k: "pick", from: "shield", n: +m[1], may: false, to: "hand", f: {}, cond: "シールド" }];
+  // 山札から探して選んだカードを、シャッフルしたあと山札の一番上に置く（選んだカードはいったん山札の上へ動かし、シャッフルはその下だけ）
+  if ((m = s.match(/^自分の山札から、?(.+?)を探索し、1枚(?:を)?公開(してもよい|する|してから(?:自分の)?山札をシャッフルする)。?$/))) {
+    const f = flt(cardOf(m[1]));
+    if (f.loose) return null;
+    ctx.kept = true;
+    const out = [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "deck", bottom: false, f, cond: m[1] }];
+    if (/シャッフル/.test(m[2])) out.push({ k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true });
+    return out;
+  }
+  if (ctx.src === "deck" && (m = s.match(/^その中から、?(.+?)を(\d+)(?:枚|体)(まで)?(?:選び、|選んで)?(?:表向きにし|相手に見せ)(てもよい|る)。?$/))) {
+    const f = flt(cardOf(m[1]));
+    if (f.loose) return null;
+    ctx.kept = true;
+    return [{ k: "pick", from: "deck", n: +m[2], upTo: !!m[3], may: true, to: "deck", bottom: false, f, cond: m[1] }];
+  }
+  if ((m = s.match(/^(?:その後、)?(?:自分の)?山札をシャッフルし(?:て)?、(?:公開した|選んだ|その|それら|もう1体)(?:カード|クリーチャー|ゴッド|呪文)?を(?:好きな順序で)?(?:山札の)?(?:一番)?上に(?:置く|戻す)。?$/))) {
+    const sh = [{ k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true }];
+    if (ctx.kept) return sh;
+    ctx.kept = true;
+    const many = /それら/.test(s);
+    return [{ k: "pick", from: "deck", n: many ? 99 : 1, upTo: many, may: true, to: "deck", bottom: false, f: {}, cond: "選んだカード" }, ...sh];
+  }
+  if (ctx.kept && /^(?:その後、)?公開したカードを(?:自分の)?山札の(?:一番)?上に置く。?$/.test(s)) return [{ k: "note", text: "公開したカードは山札の一番上にある" }];
+  // 「自分の山札を見てもよい」「山札を見る」
+  if (/^(?:自分の)?山札を見(る|てもよい)。?$/.test(s)) {
+    ctx.src = "deck";
+    return [{ k: "note", text: "自分の山札を見る" }];
+  }
+  // 「このようにして山札を見ていた場合、シャッフルする」「こうして山札を見たら、シャッフルする」
+  if (/^(?:このようにして|こうして)(?:自分の)?山札を見(?:ていた場合|た場合|たら)、(?:山札を)?シャッフルする。?$/.test(s)) return [{ k: "shuffle" }];
+  // 「自分の山札をシャッフルし、上から4枚を見る」「自分の山札をシャッフルし、その後、上から1枚目を見る」
+  if ((m = s.match(/^自分の山札をシャッフルし、(?:その後、)?(?:自分の)?(?:山札の)?上から(\d+)枚(?:目)?を(?:見る|表向きにする)。?$/))) {
+    ctx.src = "look";
+    return [{ k: "shuffle" }, { k: "look", n: +m[1] }];
+  }
+  // 「自分の墓地を山札に加えてシャッフルし、その後、自分の山札の上から4枚を見る」
+  if ((m = s.match(/^自分の墓地を山札に加えてシャッフルし、(?:その後、)?(?:自分の)?山札の上から(\d+)枚を見る。?$/))) {
+    ctx.src = "look";
+    return [{ k: "all", from: "grave", to: "deck", may: false, f: {} }, { k: "shuffle" }, { k: "look", n: +m[1] }];
+  }
+  // 「自分の山札の上から1枚目を見て、手札、マナゾーン、墓地のいずれかに置く」「自分の山札の上から1枚目を見て、手札に加えるかマナゾーンに置く」
+  if ((m = s.match(/^自分の山札の上から1枚目を見て、(.+?)(?:のいずれかに置く|に加えるか(?:、)?(.+?)に置く)。?$/))) {
+    const zs = (m[2] ? [m[1], m[2]] : m[1].split("、")).map((w) => ZONE[w.replace(/^自分の/, "")]);
+    if (zs.some((z) => !z)) return null;
+    ctx.src = "look";
+    return [{ k: "look", n: 1 }, { k: "pick", from: "look", n: 1, may: false, to: zs[0], alt: zs[1], f: {}, cond: "" }, ...(zs[2] ? [{ k: "rest", to: zs[2], shuffle: false, elsePrev: true }] : [])];
+  }
+  // 「そのカードを自分の手札またはマナゾーンに加える」「そのカードを自分のマナゾーンに置くか、または新しいシールドとして〜」
+  if (ctx.src && (m = s.match(/^(?:そのカード|それ)を(?:自分の)?(手札|マナゾーン)(?:または|か、?(?:または)?)(?:自分の)?(手札|マナゾーン|シールドゾーン)に(?:加え|置)(る|く)。?$/))) return [{ k: "pick", from: "look", n: 1, may: false, to: ZONE[m[1]], alt: ZONE[m[2]], f: {}, cond: "" }];
+  // 「自分の手札がなければカードを1枚引く」
+  if ((m = s.match(/^自分の手札がなければ、?カードを(\d+)枚引く。?$/))) return re(`自分の手札が0枚以下なら、カードを${m[1]}枚引く。`, ctx);
+  // 「自分の手札が5枚より少なければ、5枚になるまでカードを引いてもよい」「5枚になるようカードを引く」「3枚になるまでカードを引いてもよい」
+  if ((m = s.match(/^(?:自分の手札が(\d+)枚より少なければ、)?(\d+)枚になる(?:まで|よう(?:に)?)、?カードを引(く|いてもよい)。?$/))) return [{ k: "drawto", n: +m[2], may: may(s) }];
+  // 「自分の墓地に呪文が3枚以上あればカードを1枚引いてもよい」（読点なし）
+  if ((m = s.match(/^(.+?(?:あれば|なければ))(カードを.+)$/)) && !/、/.test(m[1])) return re(`${m[1]}、${m[2]}`, ctx);
+  // 「カードを1枚引き、その後自分の手札を1枚捨てる」「自分の手札を1枚捨て、その後カードを1枚引く」
+  if ((m = s.match(/^(.+?(?:引き|捨て))、その後、?(.+)$/))) return re(`${m[1]}、${m[2]}`, ctx);
+  // 「自分の山札の上から1枚目をマナゾーンに置き、もう1枚を墓地に置く」「〜置き、その後さらにもう1枚を裏向きのまま〜シールドゾーンに置く」
+  if ((m = s.match(/^自分の山札の上から1枚目を(?:自分の)?(マナゾーン|墓地|手札)に(?:置き|加え)、(?:その後)?(?:さらに)?もう1枚を(?:裏向きのまま、?)?(?:新しいシールドとして)?(?:自分の)?(マナゾーン|墓地|シールドゾーン|手札)に(?:置|加え)(く|る)。?$/))) return [{ k: "top", n: 1, up: m[1] === "墓地", tap: false, to: ZONE[m[1]], may: false }, { k: "top", n: 1, up: m[2] === "墓地", tap: false, to: ZONE[m[2]], may: false }];
+  // 「自分の山札の上から、1枚目をシールド化し、次の1枚をマナゾーンに置き、さらにもう1枚を墓地に置く」
+  if (/^自分の山札の上から、1枚目をシールド化し、次の1枚をマナゾーンに置き、さらにもう1枚を墓地に置く。?$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "shield" }, { k: "top", n: 1, up: false, tap: false, to: "mana" }, { k: "top", n: 1, up: true, tap: false, to: "grave" }];
+  // 「自分の山札の上からさらに2枚をマナゾーンに置く」「自分の山札の上からもう1枚マナゾーンに置く」「自分の山札の上からもう3枚墓地に置いてもよい」
+  if ((m = s.match(/^(?:それがドラゴンなら、)?自分の山札の上から(?:さらに|もう)(?:もう)?(\d+)枚(?:を)?、?(?:自分の)?(マナゾーン|墓地)に置(く|いてもよい)。?$/))) return [{ k: "top", n: +m[1], up: m[2] === "墓地", tap: false, to: ZONE[m[2]], may: may(s) }];
+  // 「自分の山札の一番下から5枚を墓地に置いてもよい」
+  if ((m = s.match(/^自分の山札の一番下から(\d+)枚を墓地に置(く|いてもよい)。?$/))) return [{ k: "deckbot", n: +m[1], to: "grave", may: may(s) }];
+  // 「自分の山札の上から1枚目を見せ、山札の一番下に置く」
+  if (/^自分の山札の上から1枚目を(?:見せ|表向きにし)、山札の(?:一番)?下に置く。?$/.test(s)) return [{ k: "look", n: 1 }, { k: "rest", to: "deck", bottom: true, shuffle: false }];
+  // 「自分の山札の上から1枚目を表向きにし、それを手札に加える」
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を表向きにし、(?:それ|それら)を(?:自分の)?(手札に加え|マナゾーンに置|墓地に置)(る|く)。?$/))) return [{ k: "top", n: +m[1], up: true, tap: false, to: dOf(m[2]).to, may: false }];
+  // 「自分の山札の上から3枚を墓地に置き、その後、その中から1枚を手札に戻す」
+  if ((m = s.match(/^自分の山札の上から(\d+)枚を墓地に置き、(?:その後、)?その中から(.*?)(\d+)枚を手札に(?:戻|加え)(す|る|してもよい|てもよい)。?$/))) return [{ k: "look", n: +m[1] }, { k: "pick", from: "look", n: +m[3], may: may(s), to: "hand", f: m[2] ? flt(m[2]) : {}, cond: m[2] || "" }, { k: "rest", to: "grave", shuffle: false }];
+  // 「自分の山札の上から2枚と、相手の山札の上から1枚を、それぞれのマナゾーンに置く」
+  if ((m = s.match(/^自分の山札の上から(\d+)枚と、相手の山札の上から(\d+)枚を、それぞれのマナゾーンに置く。?$/))) return [{ k: "top", n: +m[1], up: false, tap: false, to: "mana", may: false }, { k: "oact", who: "top", zone: "deck", n: +m[2], may: false, to: "mana", f: {}, tapf: null, cond: "山札の上のカード", text: `相手は自身の山札の上から${m[2]}枚をマナゾーンに置く` }];
+  // 「自分の山札の上から2枚をシールド化し、その後、自分のシールドを1つブレイクする」
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?をシールド化し、(?:その後、)?(.+)$/))) {
+    const r = re(m[2], ctx);
+    return r ? [{ k: "top", n: +m[1], up: false, tap: false, to: "shield", may: false }, ...r] : null;
+  }
+  // 「自分の山札の上から1枚目を裏向きのまま自分のシールドに加え、相手のシールドを1枚見てから元の場所に戻す」は相手が絡むので本体へ
+  return null;
+}
+
+function special(s, ctx) {
+  return selfMove(s) || hyper(s) || castFrom(s) || until(s, ctx) || (ctx.until && afterUntil(s, ctx)) || counted(s, ctx) || shields(s, ctx) || zones(s, ctx) || among(s, ctx) || looked(s, ctx) || misc(s, ctx);
 }
