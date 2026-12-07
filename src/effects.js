@@ -1862,6 +1862,7 @@ export function stepLabel(x) {
       if (x.to === "cast") return `${ZJ[x.from]}${x.from2 ? `または${ZJ[x.from2]}` : ""}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、コストを支払わずに使う${opt}`;
       if (x.from2) return `${ZJ[x.from]}${x.from3 ? `、${ZJ[x.from3]}` : ""}または${ZJ[x.from2]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで${ZJ[x.to]}へ${opt}`;
       if (x.to === "view") return `シールドを${x.n}つ選んで見る${opt}`;
+      if (x.to === "reveal") return `手札から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}選んで相手に見せる${opt}`;
       if (x.to === "keep") return `残す${x.cond || "カード"}を${x.n}枚選ぶ（残りは${ZJ[x.rest || "mana"]}へ）`;
       if (x.to === "mark") return `${x.cond || "クリーチャー"}を${x.n}体選ぶ`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
