@@ -1,3 +1,6 @@
+import { extra_a } from "./fx/a.js";
+import { extra_b } from "./fx/b.js";
+import { extra_c } from "./fx/c.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -982,7 +985,18 @@ function parseDeck(s, ctx) {
   return null;
 }
 
+// 担当ごとに分けた追加ルール（src/fx/）：本体で「手で処理」になった文だけを見る
 function parseSentence(s0, ctx) {
+  const r = parseSentenceCore(s0, ctx);
+  if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual")) {
+    for (const f of [extra_a, extra_b, extra_c]) {
+      const y = f(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
+  }
+  return r;
+}
+function parseSentenceCore(s0, ctx) {
   let s = s0
     .replace(/[\uFE0E\uFE0F]/g, "")
     .replace(/(カードを|を)もう(\d+)枚/, "$1$2枚")
