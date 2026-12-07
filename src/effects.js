@@ -1338,6 +1338,9 @@ function parseSentence(s0, ctx) {
     }
   }
   // ---- シールドの束：「山札の上から1枚目を表向きにして、自分のシールド1つの上に置く」「裏向きのまま、自分のシールドいずれかの下に置いてもよい」（シールド・プラスなど） ----
+  // 「自分の山札の上から2枚を裏向きでこのシールドの下に置く」（G城 ザ・ラムーン）：このカード（シールド）の束へ
+  if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を、?(裏向きのまま|裏向きで|表向きで|表向きにして|表向きのまま)、?この(?:シールド|G城|カード)の(上|下)に置(?:く|いてもよい)。?$/)))
+    return [{ k: "shieldstack", what: "deck", n: +m[1], up: !/^裏向き/.test(m[2]), pos: m[3] === "上" ? "top" : "under", target: "self", may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から1枚目を(裏向きのまま|表向きにして|表向きのまま)、?自分のシールド(?:の?いずれか)?(?:1つ)?の(上|下)に(?:、)?置(?:く|いてもよい)。?$/)))
     return [{ k: "shieldstack", what: "deck", up: m[1] !== "裏向きのまま", pos: m[2] === "上" ? "top" : "under", may: mayOf(s) }];
   // シールド・プラスの変形：「1枚を裏向きで…シールド1つの下に」「上から5枚まで…シールドいずれかひとつの下に」「各シールドの下に」「シールド1つにつき…そのシールドの上に」
@@ -1557,7 +1560,7 @@ const TRIG = {
   frev: /ファイナル革命[：:]このクリーチャーが(?:「革命チェンジ」によって)?出た時、(?:(?:そのターン(?:中)?に|このゲーム中に自分(?:が|の))他の「ファイナル革命」を(?:まだ)?使っていなければ、)?/,
   start: /(?:^|、または|時または)自分のターンのはじめに、/,
   // G城：表向きでシールドゾーンに置かれた時
-  gplace: /^このG城が表向きで自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
+  gplace: /^このG城が表向きで、?自分のシールドゾーンに置かれた時(?:、または自分のターンのはじめに)?、/,
   end: /^(?:自分の|各)ターンの終わりに、|(?:時|に)、または自分のターンの終わりに、/,
   oppend: /^(?:[^:、。]{1,16}:\s*)?(?:相手の|各)ターンの終わりに、/,
   // 相手のクリーチャーが攻撃する時（手札の呪文・クリーチャーが使う「龍断ノ裁キ」「煌世主 サッヴァーク」など）
@@ -2413,6 +2416,32 @@ export function enterWatchers(card) {
 }
 
 // 「カードが自分のシールドゾーンに置かれた時、〜」（世界のY チャクラ・デル・フィン）→ [{ text, steps }]
+// 「自分の（〜）クリーチャーが攻撃する時、」（バトルゾーンのカードや表向きのG城が持つ）：[{ text, once, first, other, f, steps }]
+// steps の atk: true は「そのクリーチャー」＝攻撃しているクリーチャーへの効果（SoloPlay が src を攻撃クリーチャーにする）
+export function allyAtkWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(各ターン、)?(はじめて)?自分の(他の)?([^、。]{0,24}?)クリーチャーが攻撃する時、(.*)$/);
+    if (!m) continue;
+    let body = m[5];
+    let first = false;
+    body = body.replace(/^それがそのターンはじめての攻撃であれば、/, () => ((first = true), ""));
+    const w = m[4].replace(/の$/, "");
+    let f = w ? parseFilter(w + "クリーチャー") : {};
+    const cond = w ? w + "クリーチャー" : "";
+    const steps = [];
+    for (const sen of body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
+      if (/そのクリーチャー|^それ(?:は|を)/.test(sen) && !/このクリーチャー/.test(sen)) {
+        const st = parseBody(sen.replace(/そのクリーチャー/g, "このクリーチャー").replace(/^それ(は|を)/, "このクリーチャー$1"));
+        steps.push(...st.map((x) => ({ ...x, atk: true })));
+      } else steps.push(...parseBody(sen));
+    }
+    if (steps.length) out.push({ text: l, once: !!(m[1] || m[2]), first, other: !!m[3], f, cond, steps });
+  }
+  return out;
+}
 export function shieldWatchers(card) {
   if (!card || !card.e) return [];
   const out = [];

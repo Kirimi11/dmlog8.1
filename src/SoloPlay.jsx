@@ -7,7 +7,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames } from "./effects.js";
+import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -1236,6 +1236,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は表向きでシールドゾーンを離れるので、かわりに墓地へ`];
       to = "grave";
     }
+    // 「次の自分のターンのはじめまで、このクリーチャーは離れない」など、効果で得た「離れない」
+    if (from === "battle" && to !== "battle" && !o.force && (s.tmp || []).some((t) => t.id === id && /離れない/.test(t.text || ""))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「離れない」ので、バトルゾーンに残ります`];
+      return;
+    }
     // ダークマテリアルコンプレックスなど：下のカードが少ないうちは、離れない
     if (from === "battle" && to !== "battle" && !o.force && s.cards[id].c) {
       const lk = underLock(s.cards[id].c);
@@ -1989,6 +1994,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!at || s0.atk.target === "player" || !matchFilter({ word: "ドリームメイト" }, at.c)) return [];
     return s0.z.hand.filter((h) => /(?:^|\n)\s*バイオ・T/.test(String(s0.cards[h].c.e || "").normalize("NFKC")));
   };
+  // 「自分の（〜）クリーチャーが攻撃する時」：バトルゾーンのカードと表向きのG城が持つ能力
+  const allyOnceRef = useRef({});
+  const allyAtk = (aid) => {
+    const s0 = live.current;
+    const ac = s0.cards[aid];
+    if (!ac) return;
+    const ws = [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test((s0.cards[g].c && s0.cards[g].c.t) || ""))];
+    const effs = [];
+    ws.forEach((w) => {
+      const wc = s0.cards[w];
+      allyAtkWatchers(wc.c).forEach((d, i) => {
+        if (d.other && w === aid) return;
+        if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c)) return;
+        if (d.first && (s0.atkN || 0) !== 1) return;
+        if (d.once) {
+          if (!d.cond && (s0.atkN || 0) !== 1) return;
+          const key = `${w}:${i}:${s0.turn}`;
+          if (allyOnceRef.current[key]) return;
+          allyOnceRef.current[key] = 1;
+        }
+        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack"));
+      });
+    });
+    if (effs.length) queue(effs);
+  };
   const attack = (id, target, tidx) => {
     const c = st.cards[id];
     // 対戦中：攻撃する相手のクリーチャーを選ぶ
@@ -2001,6 +2031,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atkN = (s.atkN || 0) + 1;
     });
     if (opt.auto) startFx(id, "attack");
+    if (opt.auto) allyAtk(id);
     const shieldsLeft = vs ? (oppSnap ? oppSnap.shield.length : 0) : live.current.opp;
     const choose = target === "player" && shieldsLeft > 0 && bOptsOf(id, live.current).length > 1;
     if (!atkCards(live.current).length && !choose) resolveAttack();
@@ -4909,7 +4940,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // シールドの束：置くカード（山札の上・見ているカード・この呪文）を、自分のシールド1つの上／下に重ねる
                 const cid = x.what === "deck" ? st.z.deck[0] : x.what === "look" ? st.z.look[0] : x.src;
                 const cc = cid && st.cards[cid];
-                const fixed = x.target === "moved" ? (fx.moved || []).find((m) => st.z.shield.includes(m)) : null;
+                const fixed = x.target === "moved" ? (fx.moved || []).find((m) => st.z.shield.includes(m)) : x.target === "self" ? (st.z.shield.includes(x.src || fx.src) ? x.src || fx.src : null) : null;
                 const cnt = Math.min(x.upTo && fx.cnt ? fx.cnt : x.n || 1, st.z.deck.length);
                 const go = (t) => {
                   if (x.each) {
