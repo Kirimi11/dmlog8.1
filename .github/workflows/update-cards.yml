@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pillow
+      - run: pip install pillow numpy
       - name: カードデータを取り込む
         env:
           CRAWL_SECONDS: "12000"

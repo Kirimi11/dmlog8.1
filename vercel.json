@@ -3,6 +3,10 @@
     {
       "source": "/cardimg/:path*",
       "destination": "https://dm.takaratomy.co.jp/wp-content/card/cardimage/:path*"
+    },
+    {
+      "source": "/prodimg/:path*",
+      "destination": "https://dm.takaratomy.co.jp/wp-content/themes/dm2019/img/product/:path*"
     }
   ],
   "functions": {
