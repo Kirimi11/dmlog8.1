@@ -2,6 +2,7 @@
 #  1. デュエル・マスターズ Wiki のサイトマップから、カードページの一覧と更新日時を取る
 #  2. 新しいカードと、前回より後に更新されたページだけを取り直す（途中で止まっても次回続きから）
 #  3. 公式サイトのカード画像との対応づけ・画像の特徴データも、新しい分だけ作る
+#     （全商品のカード一覧から、プロモを含む全バージョンの画像もカード名に結びつける：products.py・allversions.py）
 #  4. public/cards.json・cards-text.json・cards-hash.json を作り直す
 # 取ったデータは data/raw/ に保存しておく（次回はそこからの差分だけ取る）
 import gzip, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
@@ -88,6 +89,19 @@ def main():
     # 別バージョン（再録・別イラスト）の画像。まだ調べていない名前だけ
     left = max(60, BUDGET * 1.35 - (time.time() - t0))
     run([os.path.join(TOOLS, "versions.py"), off, str(left)], timeout=left + 120)
+    gzip_back(off, "official.jsonl.gz", "name")
+    # 全商品（プロモ限定カードを含む）のカード一覧から、まだ結びついていない番号を名前で確かめて足す
+    # （名前の検索で見つからなかったカードの画像と、取りこぼした別バージョン）
+    prod = os.path.join(work, "products.jsonl")
+    gunzip("products.jsonl.gz", prod)
+    left = max(60, BUDGET * 1.4 - (time.time() - t0))
+    run([os.path.join(TOOLS, "products.py"), prod, str(left)], timeout=left + 120)
+    gzip_back(prod, "products.jsonl.gz", "product")
+    det = os.path.join(work, "details.jsonl")
+    gunzip("details.jsonl.gz", det)
+    left = max(60, BUDGET * 1.45 - (time.time() - t0))
+    run([os.path.join(TOOLS, "allversions.py"), off, prod, det, str(left)], timeout=left + 300)
+    gzip_back(det, "details.jsonl.gz", "id")
     gzip_back(off, "official.jsonl.gz", "name")
     hs = os.path.join(work, "hashes.jsonl")
     gunzip("hashes.jsonl.gz", hs)

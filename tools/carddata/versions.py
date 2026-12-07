@@ -38,7 +38,7 @@ def search(name, want=()):
     for page in range(1, 7):
         t = req("https://dm.takaratomy.co.jp/card/", {"keyword": first, "keyword_type[]": ["card_name"], "samename": "show", "pagenum": str(page)})
         lst = t[t.find('id="cardlist"'):]
-        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
+        got = re.findall(r"data-href='/card/detail/\?id=([A-Za-z0-9_+\-]+)' src='/wp-content/card/cardthumb/([^']+)\.jpg'", lst)
         new = [i for i, _ in got if i not in out]
         for i, fn in got:
             out.setdefault(i, fn)
@@ -48,12 +48,12 @@ def search(name, want=()):
 
 
 def detail(i):
-    t = req("https://dm.takaratomy.co.jp/card/detail/?id=" + i)
+    t = req("https://dm.takaratomy.co.jp/card/detail/?id=" + urllib.parse.quote(i))
     b = t[t.find("<body"):]
     names = [re.sub(r"\s*\([^()]*\)\s*$", "", html.unescape(re.sub("<[^>]+>", "", x)).strip()) for x in re.findall(r"<h3[^>]*>(.*?)</h3>", b, re.S)]
     pc = b[b.find('class="productCard"'):]
     pc = pc[: pc.find("</ul>")]
-    prods = [p.lower() for p in re.findall(r"/product/([A-Za-z0-9_\-]+)/", pc)]
+    prods = [p.lower() for p in re.findall(r"/product/([A-Za-z0-9_+\-]+)/", pc)]
     return [n for n in names if n], prods
 
 
