@@ -1,0 +1,192 @@
+// 担当 a の手順を一人回し・対戦で実行する部分（src/fx/a.js が作る手順用）
+// SoloPlay.jsx からは api（盤面・change・place など）を渡して呼ぶ。ここは React に依存しない。
+//   fxaRun(x, api)        … { k: "fxa", op } の手順（ターンの終わりの予約・選んだカードのタップ／アンタップ・フリーズなど）
+//   fxaDyn(x, api)        … 盤面で決まる値（f.dyn：コスト・パワーの上限、dynPow：1枚につき+N）を手順に書き込む。null なら飛ばす
+//   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
+//   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
+
+const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
+const powOf = (api, s0, id) => {
+  const bs = api.boardStats(s0)[id];
+  if (bs) return bs.power;
+  return parseInt(String((s0.cards[id] && s0.cards[id].c && s0.cards[id].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
+};
+const oppPow = (api, o) => {
+  if (!o) return 0;
+  if (o.p != null) return o.p;
+  const oc = o.n ? api.oppCard(o.n) : null;
+  return oc ? parseInt(String(oc.p || "0").replace(/[^\d]/g, ""), 10) || 0 : 0;
+};
+
+// 数える（perCount で数えられないもの：相手のゾーンの枚数）
+function countDyn(cnt, api) {
+  const s0 = api.s0;
+  if (Array.isArray(cnt)) return cnt.reduce((a, p) => a + api.perCount(p, s0, api.src), 0);
+  if (cnt && cnt.opp) {
+    const o = api.oppSnap;
+    if (!o) return null;
+    const z = o[cnt.opp];
+    return Array.isArray(z) ? z.length : typeof z === "number" ? z : null;
+  }
+  if (cnt && typeof cnt === "object") return api.perCount(cnt, s0, api.src);
+  return null;
+}
+
+export function fxaDyn(x, api) {
+  const y = { ...x };
+  if (x.f && x.f.dyn) {
+    const d = x.f.dyn;
+    const { dyn, ...rest } = x.f;
+    let v = null;
+    if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : null;
+    else v = countDyn(d.cnt, api);
+    if (v == null) {
+      api.flash(`${x.text || x.cond || "効果"}：${d.srcPower ? "このクリーチャーがバトルゾーンにない" : "相手のカードの枚数がわからない（一人回し）"}ので飛ばします`, 3500);
+      return null;
+    }
+    v += d.add || 0;
+    y.f = { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v };
+    y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : `コスト${v}以下`}）`;
+  }
+  if (x.dynPow) {
+    const k = countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    delete y.dynPow;
+    y.power = (x.power || 0) + k * (x.dynPow.n || 0);
+    if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
+    y.text = `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    if (!y.power && !y.bplus) {
+      api.flash(`${x.text}：数えた数が0なので変わりません`, 3000);
+      return null;
+    }
+  }
+  return y;
+}
+
+export function fxaRun(x, api) {
+  const s0 = api.s0;
+  const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
+  switch (x.op) {
+    case "later": {
+      // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
+      api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
+        s.later = [...(s.later || []), { t: s.turn, src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "", steps: x.steps, moved }];
+      });
+      return [];
+    }
+    case "moved": {
+      const ids = moved.filter((id) => s0.z.battle.includes(id));
+      if (!ids.length) return api.flash(`${x.text}：対象のクリーチャーがバトルゾーンにありません`, 3000), [];
+      const lbl = { tap: "タップ", untap: "アンタップ", grave: "破壊", hand: "手札に戻す" }[x.to] || x.to;
+      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を${lbl}`, (s) =>
+        ids.forEach((id) => {
+          if (x.to === "tap" || x.to === "untap") s.cards[id] = { ...s.cards[id], tap: x.to === "tap" };
+          else api.place(s, id, x.to);
+        })
+      );
+      return [];
+    }
+    case "frz": {
+      // 選んでタップした自分のクリーチャーは、次の自分のターンのはじめにアンタップしない（相手のクリーチャーは、送った効果に印を付けてある）
+      const ids = moved.filter((id) => s0.z.battle.includes(id) && s0.cards[id].tap);
+      if (ids.length) api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}は次のターンのはじめにアンタップしない`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], frz: true })));
+      return [];
+    }
+    case "frzself": {
+      if (s0.z.battle.includes(x.src)) api.change(`効果：${nm(s0, x.src)}は次の自分のターンのはじめにアンタップしない`, (s) => (s.cards[x.src] = { ...s.cards[x.src], frz: true }));
+      return [];
+    }
+    case "drawTapped": {
+      const mine = s0.z.battle.filter((id) => s0.cards[id].tap && s0.cards[id].up !== false).length;
+      const opp = api.oppSnap && Array.isArray(api.oppSnap.battle) ? api.oppSnap.battle.filter((o) => o && o.tap).length : 0;
+      const n = Math.min(mine + opp, s0.z.deck.length);
+      if (!n) return api.flash("タップされているクリーチャーがないので、引きません", 3000), [];
+      api.change(`効果：タップされているクリーチャー${mine + opp}体につき1枚引く（${n}枚）`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "hand");
+      });
+      return [];
+    }
+    case "rand": {
+      // ランダムな自分の（他の）クリーチャー1体
+      const c = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && !(x.other && id === x.src));
+      if (!c.length) return api.flash(`${x.text}：対象がありません`, 3000), [];
+      const id = c[Math.floor(Math.random() * c.length)];
+      api.change(`効果：ランダムに選んだ${nm(s0, id)}を${x.to === "grave" ? "破壊" : x.to}`, (s) => api.place(s, id, x.to));
+      return [];
+    }
+    case "alone": {
+      const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
+      if (mine.length === 1 && mine[0] === x.src) api.change(`効果：自分のクリーチャーが${nm(s0, x.src)}だけなので破壊`, (s) => api.place(s, x.src, x.to));
+      return [];
+    }
+    default:
+      return [];
+  }
+}
+
+// 自分のクリーチャー2体のバトル：パワーの大きいほうが勝ち、負けたほうを破壊（同じなら両方）
+function fightOwn(a, b, api, tapAlso) {
+  const s0 = api.s0;
+  const pa = powOf(api, s0, a);
+  const pb = powOf(api, s0, b);
+  const dead = [pa <= pb ? a : null, pb <= pa ? b : null].filter(Boolean);
+  api.change(`バトル：${nm(s0, a)}（${pa}）と${nm(s0, b)}（${pb}）→ ${dead.length === 2 ? "相打ち" : `${nm(s0, dead[0])}の負け`}`, (s) => {
+    if (tapAlso) [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true }));
+    dead.forEach((id) => api.place(s, id, "grave"));
+  });
+}
+
+export function fxaPick(x, ids, api) {
+  const s0 = api.s0;
+  if (x.to === "sel") {
+    if (x.tapAlso && ids.length) api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}をタップ`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
+    else if (ids.length) api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を選んだ`, () => {});
+    api.setMoved(ids);
+    return true;
+  }
+  if (x.to === "fight") {
+    if (ids.length >= 2) fightOwn(ids[0], ids[1], api, x.tapAlso);
+    else api.flash("バトルさせるクリーチャーが2体そろわないので、バトルしません", 3000);
+    api.setMoved(ids);
+    return true;
+  }
+  return false;
+}
+
+export function fxaOact(x, fx, ids, api) {
+  if (!(x.k === "oact" && x.to === "battle" && x.fighter)) return false;
+  const s0 = api.s0;
+  const snap = api.oppSnap;
+  const by = fx.name || "";
+  if (!ids || !ids.length || !snap) return true;
+  if (x.fighter === "none") {
+    // 相手のクリーチャー同士
+    if (ids.length < 2) return api.flash("バトルさせる相手のクリーチャーが2体そろわないので、バトルしません", 3000), true;
+    const [o1, o2] = [snap.battle[ids[0]], snap.battle[ids[1]]];
+    const [p1, p2] = [oppPow(api, o1), oppPow(api, o2)];
+    const lose = [p1 <= p2 ? ids[0] : null, p2 <= p1 ? ids[1] : null].filter((v) => v != null);
+    api.change(`バトル：相手の《${(o1 && o1.n) || "クリーチャー"}》（${p1}）と《${(o2 && o2.n) || "クリーチャー"}》（${p2}）`, () => {});
+    if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 2));
+    if (lose.length) api.vsOact({ ...x, to: "grave", text: "バトルに負けたクリーチャーを破壊" }, by, lose);
+    return true;
+  }
+  // 選んだ（出した）自分のクリーチャーと
+  const me = ((fx.moved || (api.cur && api.cur.moved)) || []).find((id) => s0.z.battle.includes(id));
+  if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
+  const o = snap.battle[ids[0]];
+  const op = oppPow(api, o);
+  const mp = powOf(api, s0, me);
+  const oppLose = mp >= op;
+  const meLose = op >= mp;
+  api.change(`バトル：${nm(s0, me)}（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
+    if (x.tapAlso) s.cards[me] = { ...s.cards[me], tap: true };
+    if (meLose) api.place(s, me, "grave");
+  });
+  if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
+  if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
+  return true;
+}
+
+// ターンの終わり：このターンに予約した手順を効果にする（endTurn から）
+export function fxaLater(s0) {
+  return (s0.later || []).filter((r) => r.t === s0.turn).map((r) => ({ src: r.src, name: r.name || "効果", steps: r.steps.map((y) => ({ ...y, src: r.src, ...(y.k === "fxa" && y.op === "moved" ? { ids: r.moved } : {}) })), moved: r.moved }));
+}
