@@ -1,5 +1,5 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
 import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
@@ -252,28 +252,40 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const [vsOn, setVsOn] = useState(false); // 対戦中は一人回し用のタブを隠す
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
+  // 横向きのスマホなど高さが低い画面では、題名とタブを1行にまとめて盤面を広くする
+  const [short, setShort] = useState(() => typeof window !== "undefined" && window.innerHeight < 500 && window.innerWidth > window.innerHeight);
+  useEffect(() => {
+    const f = () => setShort(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  const tabs = (
+    <>
+      <Tab P={P} on={tab === "solo"} onClick={() => setTab("solo")}>
+        一人回し
+      </Tab>
+      <Tab P={P} on={tab === "draw"} onClick={() => setTab("draw")}>
+        初手ドロー
+      </Tab>
+      <Tab P={P} on={tab === "first"} onClick={() => setTab("first")}>
+        初動チェック
+      </Tab>
+      <Tab P={P} on={tab === "stats"} onClick={() => setTab("stats")}>
+        デッキ分析
+      </Tab>
+    </>
+  );
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card }}>
-        <b style={{ flex: 1, fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) 12px 0" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
+        <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
+        {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
+        {short && vsOn && <span style={{ flex: 1 }} />}
         <button onClick={() => (!vsOn || window.confirm("対戦を終えて閉じますか？")) && onClose()} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
-      <div style={{ display: vsOn ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>
-        <Tab P={P} on={tab === "solo"} onClick={() => setTab("solo")}>
-          一人回し
-        </Tab>
-        <Tab P={P} on={tab === "draw"} onClick={() => setTab("draw")}>
-          初手ドロー
-        </Tab>
-        <Tab P={P} on={tab === "first"} onClick={() => setTab("first")}>
-          初動チェック
-        </Tab>
-        <Tab P={P} on={tab === "stats"} onClick={() => setTab("stats")}>
-          デッキ分析
-        </Tab>
-      </div>
+      <div style={{ display: vsOn || short ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
       <div style={{ flex: 1, overflowY: "auto" }}>
         {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
