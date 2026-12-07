@@ -3220,7 +3220,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             s.z.look = [];
             back.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
             s.z.deck = x.bottom ? [...s.z.deck, ...back] : [...back, ...s.z.deck];
-          } else back.forEach((id) => place(s, id, x.to));
+          } else back.forEach((id) => (place(s, id, x.to), x.tap && x.to === "mana" && (s.cards[id] = { ...s.cards[id], tap: true }))); // tap：担当b「タップしてマナゾーンに置く」
           s.lookFrom = null;
         });
         return [];
