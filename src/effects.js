@@ -37,13 +37,26 @@ export function expandKw(e, kind) {
         const ln = l.trim();
         let m;
         if (/^(?:O・ドライブ|サイレントスキル$|ターボラッシュ$|アクセル$|ウェーブストライカー$)/.test(ln)) return "";
-        if ((m = ln.match(/^OD[^−\-\s]*\s*[−\-]\s*(.*)$/))) return "O・ドライブのタップをしたなら、" + m[1];
         if ((m = ln.match(/^SS\s*[−\-]\s*(.*)$/))) return "サイレントスキルを使ったなら、" + m[1];
         if ((m = ln.match(/^バラバラエティ(\d+)\s*[:：]\s*(.*)$/))) return `コストが異なる自分のエレメントが${m[1]}体以上あれば、` + m[2];
         return l;
       })
       .join("\n");
   }
+  // O・ドライブ：OD能力は、O・ドライブで追加のマナを払ったときだけ（【OD:文明】の印をつけて、使うときに選ぶ）
+  if (/(?:^|\n)\s*OD[^\n−\-]{0,3}[−\-]/.test(t))
+    t = t.replace(/(^|\n)\s*OD([^\n−\-\s]{0,3})\s*[−\-]\s*([^\n]*)/g, (m0, a, civ, b) => {
+      const mk = `【OD:${civ}】`;
+      const tm = b.match(/^(.{0,40}?時、)/);
+      return a + (tm ? tm[1] + mk + b.slice(tm[1].length) : mk + b);
+    });
+  // シールド・フォース：SF能力は、出す時に選んだシールドがシールドゾーンにある間だけ
+  if (/シールド・フォース/.test(t)) t = t.replace(/(^|\n)\s*SF\s*[−\-]\s*(.{0,40}?時、)([^\n]*)/g, (m0, a, tr, b) => a + tr + "シールド・フォースで選んだシールドがあるなら、" + b);
+  // 常に働く SF・AC・TR 能力と、G・リンクの「リンクしている時」：条件つきの文に直す（staticBuffs で読む）
+  t = t.replace(/(^|\n)\s*SF\s*[−\-]\s*(?!.{0,40}?時、)([^\n]*)/g, (m0, a, b) => a + "シールド・フォースで選んだシールドがあれば、" + b);
+  if (/アクセル/.test(t)) t = t.replace(/(^|\n)\s*AC\s*[−\-]\s*(?!.{0,40}?時、)([^\n]*)/g, (m0, a, b) => a + "クロスギアがクロスされているなら、" + b);
+  if (/ターボラッシュ/.test(t)) t = t.replace(/(^|\n)\s*TR\s*[−\-]\s*(?!.{0,40}?時、)([^\n]*)/g, (m0, a, b) => a + "このターン中に自分の他のクリーチャーがシールドをブレイクしているなら、" + b);
+  t = t.replace(/(^|\n)\s*このクリーチャーは、?リンクしている時/g, (m0, a) => a + "このクリーチャーがリンクしているなら、このクリーチャーは");
   // 侍流ジェネレート：出た時、手札のクロスギアを1枚、コストを支払わずにジェネレートしてもよい
   if (/侍流ジェネレート/.test(t)) t = t.replace(/(^|\n)\s*侍流ジェネレート[^\n]*/, (m0, a) => a + "このクリーチャーが出た時、クロスギアを1枚、自分の手札からコストを支払わずにジェネレートしてもよい。");
   // アクセル：クロスギアがクロスされているときだけ（盤面から確かめられないので答えてもらう）
@@ -272,6 +285,11 @@ export function parseIf(c0) {
   if ((x = c.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)(?:文明)?が?$/))) return { zone: "mana", n: +x[1], op: "以上", w2: x[2] };
   if (/^(?:それ|これ)が(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c) || /^それが(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c)) return { atkNth: 1, ge: false };
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
+  if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
+  if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
+  if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
+  if ((x = c.match(/^この(?:呪文|クリーチャー)を「([^」]+)」で(?:唱えた|召喚した|出した|使った)$/))) return { via: x[1] };
+  if ((x = c.match(/^相手の手札が(\d+)枚(以上|以下)$/))) return { who: "opp", zone: "hand", n: +x[1], op: x[2] };
   if (/^このターン中に自分の他のクリーチャーがシールドをブレイクして(?:い(?:る|た))?$/.test(c)) return { brkOther: true };
   if ((x = c.match(/^コストが異なる自分のエレメントが(\d+)体以上$/))) return { zone: "battle", distinct: true, n: +x[1], op: "以上" };
   if ((x = c.match(/^(それ|そのカード|そのクリーチャー|これ|こうして[^が]*カード)が、?(.+?)$/)) && !/シールド|手札|山札|マナ|墓地|相手/.test(x[2])) return { ref: x[1] === "これ" ? "self" : "it", w: x[2].replace(/で$/, "") };
@@ -996,8 +1014,12 @@ export function parseFace(e, kind) {
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
     const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^ドロン・ゴー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル/.test(l));
-    res.text = body.map((x) => [x.l, ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
-    body.forEach(({ l, opts }) => res.steps.push(...withModes(l, opts)));
+    res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
+    body.forEach(({ l, opts }) => {
+      const odm = l.match(/^【OD:([^】]*)】/);
+      const st = withModes(l.replace(/^【OD:[^】]*】/, ""), opts);
+      res.steps.push(...(odm ? st.map((x) => ({ ...x, od: odm[1] })) : st));
+    });
   } else {
     // ◆能力（マナドライブで使う）
     const dia = lines.filter(({ l }) => /^◆/.test(l)).map(({ l }) => l.replace(/^◆\s*/, "")).join("");
@@ -1028,9 +1050,12 @@ export function parseFace(e, kind) {
       let body = l.slice(m.index + m[0].length);
       const isBR = /^【BR】/.test(body);
       body = body.replace(/^【BR】/, "");
+      const odm = body.match(/^【OD:([^】]*)】/);
+      body = body.replace(/^【OD:[^】]*】/, "");
       const text = [body, ...opts.map((o) => "▶" + o)].join("\n");
       let steps = withDia(withModes(body, opts));
       if (isBR) steps = steps.map((x) => ({ ...x, br: true }));
+      if (odm) steps = steps.map((x) => ({ ...x, od: odm[1] }));
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
       res.text += (res.text ? "\n" : "") + text;
@@ -1067,6 +1092,16 @@ export function stepLabel(x) {
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
+    case "glink":
+      return "G・リンク：リンクするゴッドを選ぶ（任意）";
+    case "sfpick":
+      return "シールド・フォース：シールドを1つ選ぶ（任意）";
+    case "crossto":
+      return "クロスするクリーチャーを選ぶ";
+    case "dynamo":
+      return "ダイナモ：タップして、パワーと能力を他のダイナモ1体に加える";
+    case "jokyo":
+      return "解除：離れるかわりに、コストの小さいほうに裏返す";
     case "tapself":
       return `このクリーチャーを${x.tap ? "タップ" : "アンタップ"}する${opt}`;
     case "tapall":
@@ -1289,7 +1324,10 @@ export function altAbilities(card) {
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
     else if ((m = l.match(/^[＜<]?ムゲンクライム[＞>]?\s*(\d+)[^\[]*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "mugen", n: +m[1], civs: m[2].split("/").map((x) => x.trim()), cost: +m[3] });
     else if ((m = l.match(/^[＜<]?フシギバース[＞>]?\s*\[([^\]]*?)\((\d+)\)\](?:.*?コストは\[[^\]]*?\((\d+)\)\]より(?:小さ|少な)くならない)?/))) add({ k: "fushigi", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2], min: m[3] ? +m[3] : 1 });
-    else if ((m = l.match(/^マナ爆誕\s*(?:\[[^(\]]*\()?(\d+)/))) add({ k: "bakutan", cost: +m[1] });
+    else if ((m = l.match(/^O・ドライブ[\s　\-−]*([^（(]+)/))) {
+      const parts = m[1].split(/・|と/).map((x) => x.trim().match(/^(光|水|闇|火|自然)\s*[×x]\s*(\d+)/)).filter(Boolean).map((x) => ({ civ: x[1], n: +x[2] }));
+      if (parts.length) add({ k: "od", parts });
+    } else if ((m = l.match(/^マナ爆誕\s*(?:\[[^(\]]*\()?(\d+)/))) add({ k: "bakutan", cost: +m[1] });
     else if ((m = l.match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
     else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
@@ -1706,7 +1744,7 @@ export function staticBuffs(card) {
   if (sbCache.has(card.e)) return sbCache.get(card.e);
   const out = [];
   let stopSx = false;
-  cleanText(card.e)
+  cleanText(expandKw(card.e))
     .split("\n")
     .forEach((l0) => {
       let l = l0.trim().normalize("NFKC");
@@ -2012,4 +2050,23 @@ export function ssAbility(card) {
   const l = t.split("\n").map((x) => x.trim()).find((x) => /^SS\s*[−\-―]/.test(x));
   if (!l || !/(?:^|\n)\s*サイレントスキル/.test(t)) return [];
   return parseBody(l.replace(/^SS\s*[−\-―]\s*/, ""));
+}
+
+// サバイバー：自分の他のサバイバーの SV 能力（きっかけのあるもの）
+export function svSteps(card, kind) {
+  if (!card || !card.e) return [];
+  const t = cleanText(card.e);
+  if (!/(?:^|\n)\s*サバイバー/.test(t)) return [];
+  const sv = t.split("\n").map((x) => x.trim()).filter((x) => /^SV\s*[−\-]/.test(x)).map((x) => x.replace(/^SV\s*[−\-]\s*/, ""));
+  if (!sv.length) return [];
+  return parseFace(sv.join("\n"), kind).steps;
+}
+
+// G・リンク：リンクできるゴッドの名前
+export function glinkOf(card) {
+  if (!card || !card.e) return null;
+  const l = cleanText(card.e).split("\n").map((x) => x.trim()).find((x) => /^G・リンク/.test(x));
+  if (!l) return null;
+  const names = [...l.matchAll(/《([^》]+)》/g)].map((m) => m[1]);
+  return names.length ? { names, side: /左横/.test(l) ? "left" : "right" } : null;
 }
