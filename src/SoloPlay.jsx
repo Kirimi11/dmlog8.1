@@ -2084,7 +2084,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   const oppEnterFx = (names) => {
     const s0 = live.current;
-    if (!opt.auto || s0.ended) return;
+    if (!opt.auto) return;
     const effs = [];
     names.forEach((nm) => {
       const oc = cardDb ? findCard(cardDb, nm) : null;
