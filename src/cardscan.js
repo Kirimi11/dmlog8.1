@@ -14,29 +14,32 @@ export function loadCardHashes() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((data) => {
-        const rows = [];
-        for (const it of data.items || []) {
-          rows.push([it[0], it[1], it[2]]);
-          if (it[3]) rows.push([it[0], it[3], it[4]]);
-        }
-        const n = rows.length;
-        const bits = new Uint32Array(n * 8);
-        const cols = new Uint8Array(n * 48);
-        const imgs = new Array(n);
-        rows.forEach(([img, h, c], i) => {
-          imgs[i] = img;
-          for (let w = 0; w < 8; w++) bits[i * 8 + w] = parseInt(h.slice(w * 8, w * 8 + 8), 16) >>> 0;
-          for (let k = 0; k < 48; k++) cols[i * 48 + k] = parseInt(c.slice(k * 2, k * 2 + 2), 16);
-        });
-        return { n, bits, cols, imgs };
-      })
+      .then((data) => dbFromJson(data))
       .catch((e) => {
         hashPromise = null;
         throw e;
       });
   }
   return hashPromise;
+}
+
+// cards-hash.json の中身 → 照合用の配列
+export function dbFromJson(data) {
+  const rows = [];
+  for (const it of data.items || []) {
+    rows.push([it[0], it[1], it[2]]);
+    if (it[3]) rows.push([it[0], it[3], it[4]]);
+  }
+  const n = rows.length;
+  const bits = new Uint32Array(n * 8);
+  const cols = new Uint8Array(n * 48);
+  const imgs = new Array(n);
+  rows.forEach(([img, h, c], i) => {
+    imgs[i] = img;
+    for (let w = 0; w < 8; w++) bits[i * 8 + w] = parseInt(h.slice(w * 8, w * 8 + 8), 16) >>> 0;
+    for (let k = 0; k < 48; k++) cols[i * 48 + k] = parseInt(c.slice(k * 2, k * 2 + 2), 16);
+  });
+  return { n, bits, cols, imgs };
 }
 
 // px: Uint8ClampedArray (RGBA), W,H: 画像サイズ、rect: {x,y,w,h}（画像座標）
@@ -107,15 +110,10 @@ const COLOR_W = 0.6;
 
 // 似ている順の候補（img と距離）。距離は 0〜1 程度、0.2 未満ならほぼ同じ絵
 export function nearest(db, f, k = 5) {
-  const { n, bits, cols } = db;
+  const { n } = db;
   const best = [];
   for (let i = 0; i < n; i++) {
-    let ham = 0;
-    for (let w = 0; w < 8; w++) ham += popcount((bits[i * 8 + w] ^ f.bits[w]) >>> 0);
-    let cd = 0;
-    const o = i * 48;
-    for (let j = 0; j < 48; j++) cd += Math.abs(cols[o + j] - f.cols[j]);
-    const d = ham / 256 + (COLOR_W * cd) / (48 * 255);
+    const d = distTo(db, f, i);
     if (best.length < k * 4 || d < best[best.length - 1].d) {
       best.push({ i, d });
       best.sort((a, b) => a.d - b.d);
@@ -125,12 +123,29 @@ export function nearest(db, f, k = 5) {
   return best.map((b) => ({ i: b.i, img: db.imgs[b.i], d: b.d }));
 }
 
+// 距離：カード全体と、上の 3/4（絵と名前。下の部分は枚数の札・選択の印などで隠れやすい）の近いほう。
+// 上だけの距離は少しだけ不利にする（全体が合うほうを優先）
+const TOP_W = 6; // 16行のうち上12行（32bit の語 6つ）
+const TOP_C = 36; // 4x4 の色のうち上3行
+const TOP_PEN = 0.02;
 function distTo(db, f, i) {
-  let ham = 0;
-  for (let w = 0; w < 8; w++) ham += popcount((db.bits[i * 8 + w] ^ f.bits[w]) >>> 0);
-  let cd = 0;
-  for (let j = 0; j < 48; j++) cd += Math.abs(db.cols[i * 48 + j] - f.cols[j]);
-  return ham / 256 + (COLOR_W * cd) / (48 * 255);
+  const { bits, cols } = db;
+  let hamT = 0, ham = 0;
+  for (let w = 0; w < 8; w++) {
+    const v = popcount((bits[i * 8 + w] ^ f.bits[w]) >>> 0);
+    ham += v;
+    if (w < TOP_W) hamT += v;
+  }
+  let cdT = 0, cd = 0;
+  const o = i * 48;
+  for (let j = 0; j < 48; j++) {
+    const v = Math.abs(cols[o + j] - f.cols[j]);
+    cd += v;
+    if (j < TOP_C) cdT += v;
+  }
+  const full = ham / 256 + (COLOR_W * cd) / (48 * 255);
+  const top = hamT / (TOP_W * 32) + (COLOR_W * cdT) / (TOP_C * 255) + TOP_PEN;
+  return Math.min(full, top);
 }
 
 // 1枚ごとに位置・大きさを少しずつ動かし、候補それぞれとの一番近い距離を出す
@@ -456,10 +471,182 @@ export function canvasJpeg(canvas, maxSide = 1568, quality = 0.85) {
   return cv.toDataURL("image/jpeg", quality);
 }
 
+// ---------- 傾きの補正 ----------
+// 写真・画面の撮影などで少し傾いているときは、行と列のすき間がいちばんはっきりする角度を探して、まっすぐに直す
+function grayScaled(img, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const W = Math.max(1, Math.round(img.width * s)), H = Math.max(1, Math.round(img.height * s));
+  const g = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const sy = Math.min(img.height - 1, Math.floor(y / s));
+    for (let x = 0; x < W; x++) {
+      const i = (sy * img.width + Math.min(img.width - 1, Math.floor(x / s))) * 4;
+      g[y * W + x] = img.data[i] * 0.299 + img.data[i + 1] * 0.587 + img.data[i + 2] * 0.114;
+    }
+  }
+  return { g, W, H };
+}
+export function skewAngle(img) {
+  const { g, W, H } = grayScaled(img, 480);
+  // 横・縦の変化（エッジ）の強い点
+  const pts = [];
+  for (let y = 1; y < H - 1; y++)
+    for (let x = 1; x < W - 1; x++) {
+      const v = Math.abs(g[y * W + x + 1] - g[y * W + x - 1]) + Math.abs(g[(y + 1) * W + x] - g[(y - 1) * W + x]);
+      if (v > 40) pts.push(x - W / 2, y - H / 2);
+    }
+  if (pts.length < 200) return 0;
+  const score = (deg) => {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
+    const R = Math.ceil(Math.hypot(W, H)) + 2;
+    const rows = new Float32Array(R), cols = new Float32Array(R);
+    for (let k = 0; k < pts.length; k += 2) {
+      const x = pts[k], y = pts[k + 1];
+      rows[Math.round(x * sn + y * c + R / 2)]++;
+      cols[Math.round(x * c - y * sn + R / 2)]++;
+    }
+    let sc = 0;
+    for (let i = 1; i < R; i++) sc += (rows[i] - rows[i - 1]) ** 2 + (cols[i] - cols[i - 1]) ** 2;
+    return sc;
+  };
+  let best = 0, bestS = score(0);
+  for (let d = -4; d <= 4.001; d += 0.25) {
+    const v = score(d);
+    if (v > bestS * 1.0001) (best = d), (bestS = v);
+  }
+  // まわりを細かく
+  for (let d = best - 0.2; d <= best + 0.2001; d += 0.05) {
+    const v = score(d);
+    if (v > bestS) (best = d), (bestS = v);
+  }
+  return Math.abs(best) < 0.2 ? 0 : best;
+}
+// ImageData（風のもの）を回転する（中心まわり、deg 度。はみ出したところは近くの色）
+export function rotateImage(img, deg) {
+  const { width: W, height: H, data } = img;
+  const out = new Uint8ClampedArray(W * H * 4);
+  const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  const cx = W / 2, cy = H / 2;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      // 出力 (x,y) に来る元の位置
+      const dx = x - cx, dy = y - cy;
+      const sx = dx * c - dy * s + cx, sy = dx * s + dy * c + cy;
+      const x0 = Math.min(W - 1, Math.max(0, Math.floor(sx))), y0 = Math.min(H - 1, Math.max(0, Math.floor(sy)));
+      const x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1);
+      const fx = Math.min(1, Math.max(0, sx - x0)), fy = Math.min(1, Math.max(0, sy - y0));
+      const o = (y * W + x) * 4;
+      for (let k = 0; k < 4; k++) {
+        const a = data[(y0 * W + x0) * 4 + k], b = data[(y0 * W + x1) * 4 + k], cc = data[(y1 * W + x0) * 4 + k], d = data[(y1 * W + x1) * 4 + k];
+        out[o + k] = (a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + d * fx) * fy;
+      }
+    }
+  }
+  return { data: out, width: W, height: H };
+}
+
+// ---------- 並びの穴うめ ----------
+// 見つかったカードの位置から、等間隔の並び（行・列）を求め、見落としたマス（途中・端の列や行）を足す。
+// 足すマスは、カードの絵と照合して似ているものがあるときだけ（何もないところを拾わないように）
+function clusterStarts(vals, tol) {
+  const s = vals.slice().sort((a, b) => a - b);
+  const groups = [];
+  for (const v of s) {
+    const g = groups[groups.length - 1];
+    if (g && v - g[g.length - 1] <= tol) g.push(v);
+    else groups.push([v]);
+  }
+  return groups.map((g) => medianOf(g));
+}
+function latticeOf(starts, size) {
+  if (starts.length < 2) return null;
+  const d = [];
+  for (let i = 1; i < starts.length; i++) d.push(starts[i] - starts[i - 1]);
+  // 一番小さい間隔のまとまり（見落としで間隔が倍になったところは除く）
+  const minD = Math.min(...d);
+  const base = medianOf(d.filter((x) => x < minD * 1.5));
+  if (!(base >= size * 0.9 && base <= size * 1.6)) return null;
+  // 各位置を整数の番号にして、位置 = a + i * pitch を当てはめる
+  const idx = starts.map((v) => Math.round((v - starts[0]) / base));
+  const n = idx.length;
+  const mi = idx.reduce((a, b) => a + b, 0) / n, mv = starts.reduce((a, b) => a + b, 0) / n;
+  let num = 0, den = 0;
+  for (let i = 0; i < n; i++) (num += (idx[i] - mi) * (starts[i] - mv)), (den += (idx[i] - mi) ** 2);
+  const pitch = den ? num / den : base;
+  return { a: mv - mi * pitch, pitch, lo: Math.min(...idx), hi: Math.max(...idx) };
+}
+export function completeGrid(img, db, boxes) {
+  if (boxes.length < 4) return boxes;
+  const W = img.width, H = img.height;
+  let bw = medianOf(boxes.map((b) => b.w));
+  const bh = medianOf(boxes.map((b) => b.h));
+  const cx = latticeOf(clusterStarts(boxes.map((b) => b.x + b.w / 2), bw * 0.3), bw * 0.85);
+  const cy = latticeOf(clusterStarts(boxes.map((b) => b.y + b.h / 2), bh * 0.3), bh * 0.85);
+  if (!cx || !cy) return boxes;
+  // カードの縁が黒いと、すき間と間違えて幅を狭く見ることがある：高さとカードの縦横比から幅を直す（列の間隔に収まるとき）
+  const wr = bh / RATIO;
+  if (bw < wr * 0.96 && wr <= cx.pitch * 1.01) bw = wr;
+  const cell = (i, j) => ({ x: cx.a + i * cx.pitch - bw / 2, y: cy.a + j * cy.pitch - bh / 2, w: bw, h: bh });
+  // 見つかったカードは、並びのマスにそろえる（位置・大きさのずれを直す）
+  const idxOf = (b) => [Math.round((b.x + b.w / 2 - cx.a) / cx.pitch), Math.round((b.y + b.h / 2 - cy.a) / cy.pitch)];
+  const seen = new Set();
+  const out = [];
+  for (const b of boxes) {
+    const [i, j] = idxOf(b);
+    const k = `${i},${j}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const c = cell(i, j);
+    // そろえたほうが絵に近ければ、そろえた位置を使う
+    out.push(nearest(db, featuresOf(img, c), 1)[0].d <= nearest(db, featuresOf(img, b), 1)[0].d + 0.01 ? c : b);
+  }
+  // 今の範囲の1つ外側まで、見落としたマスを調べる（はみ出すマスは除く）
+  const ref = out.slice(0, 8).map((b) => nearest(db, featuresOf(img, b), 1)[0].d);
+  const thr = Math.min(0.34, Math.max(0.22, medianOf(ref) + 0.1));
+  // 外側にカードが見つかったら、さらに外側も調べる（2列・2行続けて見落としたとき）
+  let { lo: xlo, hi: xhi } = cx, { lo: ylo, hi: yhi } = cy;
+  for (let pass = 0; pass < 4; pass++) {
+    let added = 0;
+    for (let j = ylo - 1; j <= yhi + 1; j++) {
+      for (let i = xlo - 1; i <= xhi + 1; i++) {
+        const k = `${i},${j}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const c = cell(i, j);
+        if (c.x < -bw * 0.05 || c.y < -bh * 0.05 || c.x + bw > W + bw * 0.05 || c.y + bh > H + bh * 0.05) continue;
+        const rect = { x: Math.max(0, c.x), y: Math.max(0, c.y), w: bw, h: bh };
+        const near = matchBox(img, db, rect);
+        if (near[0] && near[0].d < thr) {
+          out.push(rect);
+          added++;
+          (xlo = Math.min(xlo, i)), (xhi = Math.max(xhi, i)), (ylo = Math.min(ylo, j)), (yhi = Math.max(yhi, j));
+        }
+      }
+    }
+    if (!added) break;
+  }
+  const ch = medianOf(out.map((b) => b.h));
+  out.sort((a, b) => (Math.abs(a.y - b.y) < ch / 2 ? a.x - b.x : a.y - b.y));
+  return out;
+}
+
 // 1枚の画像を照合。cards: カードDB（img → カード）
 export function scanImage({ canvas, img }, hashDb, imgToCard) {
+  // 傾いていれば、まっすぐに直してから探す（切り抜きの画像も直したものから）
+  const ang = skewAngle(img);
+  if (ang) {
+    img = rotateImage(img, -ang);
+    if (typeof document !== "undefined") {
+      const cv = document.createElement("canvas");
+      cv.width = img.width;
+      cv.height = img.height;
+      cv.getContext("2d").putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+      canvas = cv;
+    }
+  }
   let boxes = detectCards(img);
   boxes = refineBoxes(img, hashDb, boxes);
+  boxes = completeGrid(img, hashDb, boxes);
   return boxes.map((rect) => {
     const near = matchBox(img, hashDb, rect);
     // 同じカード名（再録）の候補はまとめる
