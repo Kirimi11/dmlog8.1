@@ -423,6 +423,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
+  const [stopArm, setStopArm] = useState(null); // 「中止」を1回押した効果（もう一度押すと中止）
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
   const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
@@ -867,7 +868,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc.up || !wc.c) return;
       leaveWatchers(wc.c).forEach((d) => {
         if (!d.any || d.borrow) return;
-        left.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "leaveo")));
+        left.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "leaveo", { id: x })));
       });
     });
     if (effs.length && queueRef.current) queueRef.current(effs);
@@ -1166,7 +1167,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           // 離れたカードに、いま使える「出た時」の能力（マナドライブなどの条件を満たすもの）があるときだけ
           const ids = hits.filter((x) => usableCip(n.cards[x].c).length);
           if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
-        } else if (condOk(d.text) !== false) hits.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind)));
+        } else if (condOk(d.text) !== false) hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind, { id: x })));
       });
     });
     const list = effs.filter(Boolean);
@@ -2192,7 +2193,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const wc = s0.cards[w];
         if (!wc.up || !wc.c) return;
         const r = effectsOf(wc.c, "oppenter");
-        if (r && r.steps.length) effs.push(mkEff(w, wc.n, oppEnterSteps(r.steps, nm, cost).map((y) => ({ ...y, src: w })), "oppenter"));
+        if (r && r.steps.length) effs.push(mkEff(w, wc.n, oppEnterSteps(r.steps, nm, cost).map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
       });
     });
     if (effs.length) queue(effs);
@@ -3217,7 +3218,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setFx(v);
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
-  const mkEff = (id, name, steps, kind) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind });
+  // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
+  const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
   const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", shieldleave: "シールドゾーンを離れた時", onien: "鬼エンド" };
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
@@ -5427,8 +5429,36 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </>
               );
               // 待機中の効果の一覧
-              const kindTag = (e) =>
-                e.kind && KIND[e.kind] ? <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, background: P.accent, color: "#fff", whiteSpace: "nowrap" }}>{KIND[e.kind]}</span> : null;
+              // 何に対して誘発したか：「きっかけ」の1行（カードの絵つき）
+              const BYV = { entero: "が出た", leaveo: "が離れた", destroyo: "が破壊された", oppenter: "が出た" };
+              const causeOf = (e, big) => {
+                if (!e.kind || !KIND[e.kind]) return null;
+                const bc = e.by && e.by.id != null ? st.cards[e.by.id] : null;
+                const bn = bc ? bc.n : e.by && e.by.name;
+                const self = e.by && e.by.id === e.src;
+                return (
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: big ? 12.5 : 11, color: P.text, lineHeight: 1.35, minWidth: 0 }}>
+                    <span style={{ flexShrink: 0, fontSize: big ? 11 : 10, padding: "1px 6px", borderRadius: 6, background: P.accent, color: "#fff", fontWeight: 700 }}>きっかけ</span>
+                    {bc && bc.c && big && (
+                      <span style={{ flexShrink: 0, cursor: "pointer" }} onClick={() => onZoom({ c: bc.c, n: bc.n })}>
+                        <CardImage card={bc.c} name={bc.n} width={26} />
+                      </span>
+                    )}
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: big ? "normal" : "nowrap" }}>
+                      {bn && !self ? (
+                        <>
+                          {e.by.opp ? "相手の" : bc && bc.opp ? "相手の" : ""}
+                          <b>《{bn}》</b>
+                          {BYV[e.kind] || "に対して"}
+                          <span style={{ color: P.sub }}>（{KIND[e.kind]}）</span>
+                        </>
+                      ) : (
+                        <>このカードの「{KIND[e.kind]}」の能力</>
+                      )}
+                    </span>
+                  </div>
+                );
+              };
               // 待機中の効果：カードの絵・きっかけ・任意/強制・処理の中身を1件ずつカードにして並べる
               const waitList = (choose) =>
                 fx.wait.length > 0 && (
@@ -5450,13 +5480,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         return (
                           <div key={e.key} style={{ display: "flex", gap: 6, alignItems: "center", padding: "5px 7px", marginBottom: 4, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
                             <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
-                            <b
-                              onClick={() => card && onZoom({ c: card.c, n: card.n })}
-                              style={{ fontSize: 12.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
-                            >
-                              《{e.name}》
-                            </b>
-                            {kindTag(e)}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <b
+                                onClick={() => card && onZoom({ c: card.c, n: card.n })}
+                                style={{ display: "block", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
+                              >
+                                《{e.name}》
+                              </b>
+                              {causeOf(e, false)}
+                            </div>
                             {badge(e)}
                             {choose && (
                               <button onClick={() => fxResolve(e.key)} style={{ ...sbtn(true), padding: "3px 8px" }}>
@@ -5480,9 +5512,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
                               <b style={{ fontSize: 12.5 }}>《{e.name}》</b>
-                              {kindTag(e)}
                               {badge(e)}
                             </div>
+                            <div style={{ marginTop: 3 }}>{causeOf(e, true)}</div>
                             <div style={{ fontSize: 11, color: P.sub, marginTop: 3, lineHeight: 1.45 }}>
                               {lines.slice(0, 4).map((l, i) => (
                                 <div key={i}>・{l}</div>
@@ -5662,17 +5694,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
                     {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
-                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
                         const can = cands.includes(id) && (!x.sumMax || on || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax);
                         return (
-                          <div
-                            key={id}
-                            onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
-                            style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: !can ? 0.3 : on || !fx.sel.length ? 1 : 0.7, filter: can ? "none" : "grayscale(1)" }}
-                          >
-                            {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={50} /> : <CardBack w={50} />}
+                          <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
+                            <div
+                              onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
+                              style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
+                            >
+                              {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {on && <span style={{ position: "absolute", left: 3, top: 3, minWidth: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{lim === 1 ? "✓" : fx.sel.indexOf(id) + 1}</span>}
+                              {showFace(id) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onZoom({ c: st.cards[id].c, n: st.cards[id].n });
+                                  }}
+                                  aria-label="大きく見る"
+                                  style={{ position: "absolute", right: 2, top: 2, width: 20, height: 20, padding: 0, borderRadius: 10, border: "none", background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 11, lineHeight: "20px", cursor: "pointer" }}
+                                >
+                                  ⤢
+                                </button>
+                              )}
+                            </div>
+                            <span style={{ width: "100%", fontSize: 9.5, lineHeight: 1.2, color: P.sub, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-all" }}>{showFace(id) ? st.cards[id].n : "裏向き"}</span>
                           </div>
                         );
                       })}
@@ -5683,6 +5730,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
                         決定（{fx.sel.length}枚）
                       </button>
+                      {cands.length > 0 && lim > 1 && <span style={{ fontSize: 11, color: P.sub }}>{fx.sel.length}/{lim}枚 選択中</span>}
                       <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                         {cands.length ? "選ばない" : "次へ"}
                       </button>
@@ -6561,34 +6609,79 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     )}
                   </>
                 );
+              // 手順の進み具合（S・トリガーを使うかの確認・終わりの印は数えない）
+              const shown = fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish");
+              const curN = shown.filter((y) => fx.steps.indexOf(y) <= fx.i).length;
+              const nextStep = shown.find((y) => fx.steps.indexOf(y) > fx.i && !y.skipped);
+              const srcCard = st.cards[x.k === "strig" ? x.src : fx.src];
               return (
                 <div style={box}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                    <Zap size={14} color={P.accent} />
-                    <b style={{ fontSize: 12.5, flex: 1, minWidth: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${P.accent}`, color: P.accent, whiteSpace: "nowrap" }}>処理中</span>
-                      {srcName ? `《${srcName}》の効果` : "効果"}
-                      {kindTag(fx)}
-                      {badge(fx)}
-                    </b>
-                    <button onClick={fxStop} style={mini}>
-                      {fx.opt ? "破棄" : "中止（手で処理）"}
-                    </button>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 6 }}>
+                    {srcCard && srcCard.c ? (
+                      <div style={{ flexShrink: 0, cursor: "pointer" }} title="カードを大きく見る">
+                        <CardImage card={srcCard.c} name={srcCard.n} width={40} onClick={() => onZoom({ c: srcCard.c, n: srcCard.n })} />
+                      </div>
+                    ) : (
+                      <Zap size={16} color={P.accent} />
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 8, border: `1px solid ${P.accent}`, color: P.accent, whiteSpace: "nowrap" }}>処理中</span>
+                        {badge(fx)}
+                        {shown.length > 1 && (
+                          <span style={{ fontSize: 10.5, color: P.sub, whiteSpace: "nowrap" }}>
+                            手順 {Math.max(1, curN)}/{shown.length}
+                          </span>
+                        )}
+                      </div>
+                      <b style={{ display: "block", fontSize: 14, marginTop: 2, lineHeight: 1.35 }}>{srcName ? `《${srcName}》の効果` : "効果"}</b>
+                      <div style={{ marginTop: 3 }}>{causeOf(fx, true)}</div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: 11, color: P.sub, marginBottom: 6, display: fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish").length > 1 ? "block" : "none" }}>
-                    {fx.steps
-                      .filter((y) => y.k !== "strig" && y.k !== "finish")
-                      .map((y, j) => {
-                        const idx = fx.steps.indexOf(y);
-                        return (
-                          <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
-                            {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
-                            {stepLabel(y)}
-                          </div>
-                        );
-                      })}
+                  {shown.length > 1 && (
+                    <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>
+                      {opt.fxSteps ? (
+                        shown.map((y, j) => {
+                          const idx = fx.steps.indexOf(y);
+                          return (
+                            <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
+                              {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
+                              {stepLabel(y)}
+                            </div>
+                          );
+                        })
+                      ) : nextStep ? (
+                        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>このあと：{stepLabel(nextStep)}</div>
+                      ) : null}
+                      <button onClick={() => saveOpt({ ...opt, fxSteps: !opt.fxSteps })} style={{ border: "none", background: "none", padding: 0, marginTop: 2, color: P.accent, fontSize: 11, fontFamily: "inherit", cursor: "pointer" }}>
+                        {opt.fxSteps ? "▲ 手順の一覧をたたむ" : "▼ すべての手順を見る"}
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ padding: "8px 9px", borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>{body}</div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+                    {fx.opt ? (
+                      <button onClick={fxStop} style={{ ...mini }}>
+                        この効果を使わない（破棄）
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          // 強制の効果は、押し間違えないように2回押したときだけ中止する
+                          if (stopArm !== fx.key) {
+                            setStopArm(fx.key);
+                            setTimeout(() => setStopArm((k) => (k === fx.key ? null : k)), 3000);
+                            return;
+                          }
+                          setStopArm(null);
+                          fxStop();
+                        }}
+                        style={{ border: "none", background: "none", padding: "2px 4px", color: stopArm === fx.key ? P.accent : P.sub, fontSize: 11, fontWeight: stopArm === fx.key ? 700 : 400, fontFamily: "inherit", cursor: "pointer", textDecoration: "underline" }}
+                      >
+                        {stopArm === fx.key ? "もう一度押すと中止（残りは手で処理）" : "自動の処理を中止する"}
+                      </button>
+                    )}
                   </div>
-                  {body}
                   {waitList(false)}
                 </div>
               );
