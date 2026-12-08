@@ -717,12 +717,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const nm = st.cards[saver].n;
       change(`《${nm}》の効果：山札がなくなったので、負けるかわりに勝つ`, (s) => (s.win = s.win || s.turn || 1));
       flash(`《${nm}》の効果で、負けるかわりにゲームに勝ちました！`, 6000);
-      vsSend({ t: "won", by: nm });
-      vsFinish(true, "effect");
+      vsDeclareWin(nm);
       return;
     }
     {
-      const mg = mugenSave();
+      const mg = loseSave("deckout");
       if (mg) return;
     }
     vsSend({ t: "end", reason: "deckout" });
@@ -739,11 +738,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const m = l.trim().normalize("NFKC").match(/^(.{2,60}?)(?:であれば|あれば|なら)、(?:自分は)?ゲームに勝つ。?$/);
         const cond = m && parseIf(m[1]);
         if (!cond || !ifOk(cond)) continue;
+        if (vs && (vsWinPendRef.current || winBlockRef.current.has(`${c.n}:${st.turn}`))) continue;
         change(`《${c.n}》の効果：「${m[1]}」ので、ゲームに勝つ`, (s2) => (s2.win = s2.win || s2.turn || 1));
         flash(`《${c.n}》の効果でゲームに勝ちました！`, 6000);
         if (vs) {
-          vsSend({ t: "won", by: c.n });
-          vsFinish(true, "effect");
+          vsDeclareWin(c.n);
         }
         return;
       }
@@ -1225,8 +1224,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => {
           change(`《${nm}》が相手の効果で離れたので、ゲームに勝つ`, (s) => (s.win = s.win || s.turn || 1));
           flash(`《${nm}》の効果でゲームに勝ちました！`, 6000);
-          vsSend({ t: "won", by: nm });
-          vsFinish(true, "effect");
+          vsDeclareWin(nm);
         }, 0);
         return;
       }
@@ -2797,6 +2795,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setSplash({ win, key: Date.now() });
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(win ? [80, 60, 80] : 200);
   };
+  // カードの効果で勝つ：相手に知らせて、相手が「負けない／勝てない」効果を使わなければ勝ち（返事がなければ8秒で勝ち）
+  const vsWinPendRef = useRef(null);
+  const winBlockRef = useRef(new Set());
+  const vsDeclareWin = (nm) => {
+    if (vsWinPendRef.current || vsResultRef.current) return;
+    vsWinPendRef.current = nm;
+    vsSend({ t: "won", by: nm });
+    setTimeout(() => {
+      if (vsWinPendRef.current !== nm) return;
+      vsWinPendRef.current = null;
+      vsFinish(true, "effect");
+    }, 8000);
+  };
   const vsResign = () => {
     if (!window.confirm("投了しますか？（負けになります）")) return;
     vsSend({ t: "end", reason: "resign" });
@@ -2962,9 +2973,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
       if (!m.lose && wid0) setTimeout(() => atkEnd(wid0), 100);
     } else if (m.t === "won") {
-      // 相手がカードの効果で勝った
+      // 相手がカードの効果で勝つ：「相手が勝つ時、かわりに」「相手は勝てない」があれば使う
+      if (vsResultRef.current) return;
+      const saved = loseSave("oppwin");
+      if (saved) {
+        vsSend({ t: "wonno", by: saved });
+        flash(`相手の《${m.by || "カード"}》の効果で勝たれるところを、《${saved}》の効果で防ぎました`, 5000);
+        return;
+      }
+      vsSend({ t: "wonok" });
       flash(`相手の《${m.by || "カード"}》の効果で、ゲームに負けました`, 5000);
       vsFinish(false, "oppeffect");
+    } else if (m.t === "wonok") {
+      if (vsWinPendRef.current) {
+        vsWinPendRef.current = null;
+        vsFinish(true, "effect");
+      }
+    } else if (m.t === "wonno") {
+      const nm = vsWinPendRef.current;
+      vsWinPendRef.current = null;
+      if (nm) winBlockRef.current.add(`${nm}:${live.current.turn}`);
+      change(`相手の《${m.by || "カード"}》の効果で、ゲームに勝てなかった`, (s) => void delete s.win);
+      flash(`相手の《${m.by || "カード"}》の効果で、ゲームに勝てませんでした`, 5000);
     } else if (m.t === "lost") {
       flash(`相手が《${m.by || "カード"}》の効果でゲームに負けました`, 5000);
       vsFinish(true, "oppefflose");
@@ -3175,19 +3205,159 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX };
   };
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
-  // 無敵虹帝（始虹帝 ミノガミ）：負ける時（相手が勝つ時）、かわりにマナゾーンのカードを8枚、シャッフルして山札の一番下に置く。8枚なければ負ける
-  const mugenSave = () => {
+  // 敗北回避：kind は "direct"（とどめの攻撃）・"deckout"（山札切れ）・"effect"（自分の効果で負ける）・"oppwin"（相手がカードの効果で勝つ）
+  // 負けないなら、助けたカードの名前を返す（かわりの効果は待機に入れる）。負けるなら false
+  const loseFnRef = useRef({});
+  const loseSave = (kind) => {
     const s0 = live.current;
-    const id = s0.z.battle.find((b) => s0.cards[b].up && /(?:^|\n)\s*無敵虹帝\s*[:：]/.test(String((s0.cards[b].c || {}).e || "")));
-    if (!id || s0.z.mana.length < 8) return false;
-    const nm = s0.cards[id].n;
-    flash(`《${nm}》の無敵虹帝：ゲームに負けるかわりに、マナゾーンのカードを8枚山札の一番下へ`, 5000);
-    queue([mkEff(id, nm, [{ k: "pick", from: "mana", n: 8, may: false, to: "deck", bottom: true, shuf: true, f: {}, cond: "無敵虹帝：山札の一番下に置くマナゾーンのカード8枚（シャッフルしてから置く）", src: id }], "smax")]);
-    return nm;
+    const myTurn = !(vs && vsTurn === "opp");
+    const ups = s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c);
+    const linesOf2 = (b) => cleanText(String(s0.cards[b].c.e || "")).split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim().normalize("NFKC"));
+    const condOk = (t, b) => {
+      if (!t) return true;
+      const tm = t.match(/^(自分|相手)のターン中、?(.*)$/);
+      if (tm) return (tm[1] === "自分" ? myTurn : !myTurn) && (!tm[2] || !/(?:ば|なら)$/.test(tm[2]) || condOk(tm[2], b));
+      if (/^相手のターン中$/.test(t)) return !myTurn;
+      if (/^自分のターン中$/.test(t)) return myTurn;
+      if (/このクリーチャーが(?:タップしていれば|タップしている間|タップされている間)/.test(t)) return !!s0.cards[b].tap;
+      if (/^これが進化クリーチャーなら$/.test(t)) return !!(s0.cards[b].under || []).length;
+      const c0 = t.replace(/なければ$/, "ない").replace(/(?:あれば|れば)$/, "る").replace(/なら$/, "").replace(/^[^:：]{1,12}[:：]\s*/, "");
+      const c = parseIf(c0) || parseIf(t.replace(/(?:なら|あれば|れば|ければ)$/, ""));
+      if (!c) return true; // 読めない条件は満たすものとして扱う（暫定）
+      const r = ifOk(c, s0);
+      return r == null ? true : !!r;
+    };
+    // 1. 「自分はゲームに負けない」「相手はゲームに勝てない」（常にはたらく能力・覚えておいた効果）
+    const tmp = (s0.noLose || []).find((f) => (f.until === "game" || (f.until === "next" ? f.t === s0.turn : f.t === s0.turn && f.side === (myTurn ? "m" : "o"))) && (!f.deck || kind === "deckout") && (kind !== "oppwin" || f.opp));
+    if (tmp) {
+      if (tmp.once) change(`《${tmp.by}》の効果で、負けるかわりに負けない（このターン一度）`, (s) => (s.noLose = (s.noLose || []).filter((f) => f !== (s.noLose || []).find((g) => g.by === tmp.by && g.once && g.t === tmp.t))));
+      flash(`《${tmp.by}》の効果で、${kind === "oppwin" ? "相手はゲームに勝てません" : "ゲームに負けません"}`, 5000);
+      return tmp.by;
+    }
+    for (const b of ups) {
+      for (const l of linesOf2(b)) {
+        if (/時、|時に、/.test(l)) continue; // 「〜した時、負けない」は効果で覚えておく
+        if (/^すべてのプレイヤーは、?クリーチャーで攻撃する以外の方法でゲームに勝たず、負けない/.test(l) && kind !== "direct") {
+          flash(`《${s0.cards[b].n}》の効果で、${kind === "oppwin" ? "相手はゲームに勝てません" : "ゲームに負けません"}`, 5000);
+          return s0.cards[b].n;
+        }
+        const m = l.match(/^(?:[^:：、]{1,12}[:：]\s*)?(?:(.+?)、)?(?:自分は|誰も)((?:クリーチャーで)?攻撃される以外の方法で)?ゲームに負け(?:ない|ず)(、相手は(?:ゲームに)?勝(?:てない|たない))?/);
+        if (!m) continue;
+        if (kind === "oppwin" && !m[3]) continue;
+        if (m[2] && kind === "direct") continue;
+        let pre = m[1] || "";
+        if (/まで|そうしたら|場合|はじめに|終わりに|時/.test(pre)) continue;
+        const deckOnly = /山札(?:に|の)カードが(?:なくなって|なくて|1枚もなくて)も/.test(pre);
+        if (deckOnly && kind !== "deckout") continue;
+        pre = pre.replace(/、?自分の山札(?:に|の)カードが(?:なくなって|なくて|1枚もなくて)も$/, "");
+        if (!condOk(pre, b)) continue;
+        flash(`《${s0.cards[b].n}》の効果で、${kind === "oppwin" ? "相手はゲームに勝てません" : "ゲームに負けません"}`, 5000);
+        return s0.cards[b].n;
+      }
+    }
+    // 2. 「自分がゲームに負ける時（または相手が勝つ時）、かわりに〜」
+    const opts = [];
+    let dice = null;
+    for (const b of ups) {
+      const nm = s0.cards[b].n;
+      const under = s0.cards[b].under || [];
+      for (const l of linesOf2(b)) {
+        if (/S-MAX進化/.test(l)) continue;
+        let m = l.match(/^(?:[^:：、]{1,12}[:：]\s*)?(?:(各ターンに[1一]度)、)?(?:[<＜]鬼タイム[>＞])?(?:(相手のターン中に))?(?:このクリーチャーが離れる時または)?自分がゲームに負ける時(、?または相手が(?:ゲームに)?勝つ時)?、(?:(.+?)、)?かわりに(.+)$/);
+        let atkOnly = false;
+        if (!m) {
+          const g = l.match(/^相手の(?:クリーチャーの)?攻撃(?:クリーチャー)?によって、?相手がゲームに勝つ時、(?:(.+?)、)?かわりに(?:自分は)?(.+)$/);
+          if (!g) continue;
+          m = [l, null, null, "または相手が勝つ時", g[1], g[2]];
+          atkOnly = true;
+        }
+        const [, once, oppT, orWin, cond, act0] = m;
+        if (atkOnly && kind !== "direct") continue;
+        if (kind === "oppwin" && !orWin) continue;
+        if (oppT && myTurn) continue;
+        if (!condOk(cond, b)) continue;
+        const key = once ? `${b}:${s0.turn}:${myTurn ? "m" : "o"}:lose` : null;
+        if (key && onceRef.current.has(key)) continue;
+        const act = act0.replace(/。.*$/, "").replace(/(?:てもよい|てよい)$/, "る").replace(/するる$/, "する").replace(/置くる$/, "置く");
+        const fnKey = (f) => {
+          const k = `lf${Date.now()}${Math.random()}`;
+          loseFnRef.current[k] = f;
+          return { k: "losefx", key: k };
+        };
+        let steps = null;
+        let x;
+        if (/^このクリーチャーを破壊/.test(act)) steps = [{ k: "self", to: "grave", src: b }];
+        else if (/^このクリーチャーをマナゾーンに置/.test(act)) steps = [{ k: "self", to: "mana", src: b }];
+        else if (/^このクリーチャーを(?:自分の)?山札に加えてシャッフル/.test(act))
+          steps = [fnKey(() => change(`《${nm}》を山札に加えてシャッフル（このターン、負けない）`, (s) => {
+            place(s, b, "deck");
+            s.z.deck = shuffle(s.z.deck);
+            s.noLose = [...(s.noLose || []), { until: "turn", t: s.turn, side: myTurn ? "m" : "o", opp: true, by: nm }];
+          }))];
+        else if ((x = act.match(/^自分の、?(.+?)を(\d+)(?:体|つ)破壊/))) {
+          const f = parseFilter(x[1]);
+          const cand = s0.z.battle.filter((w) => s0.cards[w].up !== false && (f.loose || matchFilter(f, s0.cards[w].c)));
+          if (cand.length >= +x[2]) steps = [{ k: "pick", from: "battle", n: +x[2], may: false, to: "grave", only: cand, f: {}, cond: `負けるかわりに破壊する${x[1]}`, src: b }];
+        } else if ((x = act.match(/^カードを(\d+)枚、自分の墓地から/))) {
+          if (s0.z.grave.length >= +x[1]) steps = [{ k: "pick", from: "grave", n: +x[1], may: false, to: "deck", bottom: true, f: {}, cond: "負けるかわりに山札の下に置く墓地のカード", src: b }];
+        } else if ((x = act.match(/^このクリーチャーの下に重ねたカードを(\d+)枚/))) {
+          const n0 = +x[1];
+          if (under.length >= n0) steps = [fnKey(() => change(`《${nm}》の下のカードを${n0}枚、山札の下へ（負けるかわりに）`, (s) => {
+            const u = [...(s.cards[b].under || [])];
+            const mv = u.slice(0, n0);
+            s.cards[b] = { ...s.cards[b], under: u.slice(n0) };
+            mv.forEach((id) => { s.z.deck.push(id); s.cards[id] = { ...s.cards[id], tap: false, up: false }; });
+          }))];
+        } else if (/^このクリーチャーの下にあるカードをすべて墓地に置/.test(act)) {
+          if (under.length) steps = [fnKey(() => change(`《${nm}》の下のカードをすべて墓地へ（負けるかわりに）`, (s) => {
+            const u = [...(s.cards[b].under || [])];
+            s.cards[b] = { ...s.cards[b], under: [] };
+            u.forEach((id) => { s.z.grave.push(id); s.cards[id] = { ...s.cards[id], tap: false, up: true }; });
+          }))];
+        } else if ((x = act.match(/^自分のマナゾーンにあるカードを(\d+)枚/))) {
+          if (s0.z.mana.length >= +x[1]) steps = [{ k: "pick", from: "mana", n: +x[1], may: false, to: "deck", bottom: true, shuf: true, f: {}, cond: `${/無敵虹帝/.test(l) ? "無敵虹帝：" : ""}山札の一番下に置くマナゾーンのカード（シャッフルしてから置く）`, src: b }];
+        } else if ((x = act.match(/^自分の山札の上から(\d+)枚を墓地に置/))) {
+          const n0 = +x[1];
+          steps = [fnKey(() => change(`山札の上から${n0}枚を墓地へ（相手はゲームに勝たない）`, (s) => s.z.deck.slice(0, n0).forEach((id) => place(s, id, "grave"))))];
+        } else if (/^自分の山札の上から1枚目を表向きにする/.test(act) && /奇数なら、カードを5枚引く/.test(l)) {
+          dice = { b, nm };
+          continue;
+        }
+        if (!steps) continue;
+        if (atkOnly && /ターンをもう一回|次の自分のターンの終わりに自分はゲームに負ける/.test(l)) steps.push({ k: "note", text: "このターン、クリーチャーは攻撃できない。次の自分のターンの終わりに自分はゲームに負ける（手で処理）" });
+        opts.push({ b, nm, key, text: `《${nm}》：${act.replace(/。$/, "")}`, steps });
+      }
+      // クリスターナル・Κ：負けるかわりに、マナゾーンの裏向きのカードを3枚表向きにしてもよい
+      if (kind !== "oppwin" && hasKwLine(s0.cards[b].c, "クリスターナル・Κ") && s0.z.mana.filter((m2) => s0.cards[m2].up === false).length >= 3)
+        opts.push({ b, nm, text: `《${nm}》：クリスターナル・Κ（裏向きのマナを3枚表向きにする）`, steps: [{ k: "pick", from: "mana", n: 3, may: false, to: "flipup", downOnly: true, f: {}, cond: "クリスターナル・Κ：負けるかわりに、裏向きのマナを3枚表向きにする", src: b }] });
+    }
+    if (opts.length) {
+      opts.forEach((o) => o.key && onceRef.current.add(o.key));
+      const o0 = opts[0];
+      flash(opts.length === 1 ? `${o0.text}（ゲームに負けるかわりに）` : "ゲームに負けるかわりに使う効果を選んでください", 5000);
+      queue([mkEff(o0.b, o0.nm, opts.length === 1 ? o0.steps : [{ k: "modes", n: 1, text: "ゲームに負けるかわりに、どれを使うか選ぶ", options: opts.map((o) => ({ text: o.text, steps: o.steps })) }], "smax")]);
+      return o0.nm;
+    }
+    // S-MAX進化（相手が勝つ時には使えない）
+    if (kind !== "oppwin") {
+      const sm = smaxSave0();
+      if (sm) return sm;
+    }
+    // 奇天烈X グランドダイス：山札の上を表向きにして、奇数なら5枚引いて負けない。偶数なら負ける
+    if (dice && s0.z.deck.length) {
+      const t = s0.z.deck[0];
+      const k = parseInt(s0.cards[t].c.k, 10) || 0;
+      const odd = k % 2 === 1;
+      change(`《${dice.nm}》：山札の上の《${s0.cards[t].n}》（コスト${k}）を表向きに。${odd ? "奇数なのでカードを5枚引く" : "偶数なので負ける"}`, (s) => {
+        if (!odd) return;
+        for (let i = 0; i < 5 && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
+      });
+      flash(`《${dice.nm}》：コスト${k}（${odd ? "奇数：5枚引いて負けない" : "偶数：負け"}）`, 5000);
+      if (odd) return dice.nm;
+    }
+    return false;
   };
-  const smaxSave = () => {
-    const mg = mugenSave();
-    if (mg) return mg;
+  const smaxSave0 = () => {
     const s0 = live.current;
     const id = s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && smaxOf(s0.cards[b].c));
     if (!id) return false;
@@ -3224,7 +3394,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const a = st.oppAtk;
     if (a.target === "player") {
       if (a.direct || !st.z.shield.length) {
-        const saved = smaxSave();
+        const saved = loseSave("direct");
         if (saved) {
           change(`相手の《${a.by}》のとどめの攻撃：《${saved}》の効果で負けなかった`, (s) => {
             s.oppAtk = false;
@@ -3555,7 +3725,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
+  const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
@@ -3892,11 +4062,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.win) {
           change(`《${nm}》の効果でゲームに勝つ`, (s) => (s.win = s.win || s.turn || 1));
           if (vs) {
-            vsSend({ t: "won", by: nm });
-            vsFinish(true, "effect");
+            vsDeclareWin(nm);
           } else flash(`《${nm}》の効果でゲームに勝ちました！`, 6000);
         } else {
-          if (smaxSave()) return [];
+          if (loseSave("effect")) return [];
           change(`《${nm}》の効果でゲームに負ける`, () => {});
           if (vs) {
             vsSend({ t: "lost", by: nm });
@@ -4033,6 +4202,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "shkeep":
         return [];
+      case "losefx": {
+        const f = loseFnRef.current[x.key];
+        delete loseFnRef.current[x.key];
+        if (f) f();
+        return [];
+      }
+      case "nolose": {
+        const sc = x.src && s0.cards[x.src];
+        const myT = !(vs && vsTurn === "opp");
+        change(`《${sc ? sc.n : "カード"}》の効果：${x.text}`, (s) => (s.noLose = [...(s.noLose || []), { until: x.until, deck: !!x.deck, opp: !!x.opp, once: !!x.once, t: s.turn, side: myT ? "m" : "o", by: sc ? sc.n : "カード" }]));
+        return [];
+      }
       case "topunder": {
         // 山札の上から表向きにして、このクリーチャーの下に置く（するかは先に決めてある）
         const host = x.src;
