@@ -223,6 +223,9 @@ export function cleanText(e) {
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
   // 「ゲームに勝利する」→「ゲームに勝つ」（書き方をそろえる）
   t = t.replace(/ゲームに勝利する/g, "ゲームに勝つ");
+  t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚アンタップ/g, "マナゾーンのカードを$1枚アンタップ");
+  // 「自分のシールドゾーンにあるカードを1枚マナゾーンに置く」（バクロ法師の封など）→「自分のシールドを1つ…」
+  t = t.replace(/自分のシールドゾーンにあるカードを(\d+)枚(マナゾーンに置|山札の下に置)/g, "自分のシールドを$1つ$2");
   return normC(t);
 }
 
@@ -369,7 +372,8 @@ export function matchFilter(f, c) {
     if (g.type === "クリーチャー" && !faces.some((x) => /クリーチャー/.test(x.t || ""))) return false;
     if (g.type === "進化" && !/進化/.test(t)) return false;
     if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
-    if (g.word && !faces.some((x) => (x.r || c.r || []).some((r) => r.includes(g.word)) || (x.n || "").includes(g.word) || (x.t || "").includes(g.word))) return false;
+    if (g.word === "ツインパクト") { if (!(c.b || []).length) return false; }
+    else if (g.word && !faces.some((x) => (x.r || c.r || []).some((r) => r.includes(g.word)) || (x.n || "").includes(g.word) || (x.t || "").includes(g.word))) return false;
     return true;
   };
   if (!one(f)) return false;
@@ -2559,6 +2563,31 @@ export function leaveWatchers(card) {
 // 「自分のタマシードが出た時、それを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」など、
 // 他のカードがバトルゾーンに出た時に、下に置く能力（創世竜 Drache der'Zen など）
 // → [{ f, what, other, text, steps }]
+// 「（ツインパクトカードなど）を自分のマナゾーンに置いた時、〜」（コンダマ、大地 コンダマ-2）→ [{ f, what, text, steps, that }]
+// that: 「そのカードをアンタップする」＝置いたカードをアンタップ
+export function manaWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    const m = l.match(/^(?!この)([^、。]{1,40}?)を(?:自分の)?マナゾーンに置いた時、(.+)$/);
+    if (!m) continue;
+    // コンダマ（ツインパクト→マナを1枚アンタップ）・「手札から置いた時、そのカードをアンタップ」は SoloPlay の eCheck が自動で処理する
+    if (/^ツインパクトカード$/.test(m[1]) && /アンタップする。?$/.test(m[2])) continue;
+    if (/^カード$/.test(m[1]) || /相手|枚目|ターン|[:：]/.test(m[1])) continue;
+    const what = m[1].replace(/^自分の/, "");
+    const words = what.split(/または/).map((w) => w.replace(/・?カード$/, "").trim()).filter(Boolean);
+    const fs = words.map((w) => (w === "多色" ? { multi: true } : w === "ツインパクト" ? { word: w } : parseFilter(w)));
+    if (/^そのカードをアンタップする。?$/.test(m[2])) {
+      out.push({ what, fs, text: m[2], that: "untap", steps: [] });
+      continue;
+    }
+    const steps = parseBody(m[2]);
+    if (steps.length) out.push({ what, fs, text: m[2], steps });
+  }
+  return out;
+}
+
 export function enterWatchers(card) {
   if (!card || !card.e) return [];
   const out = [];

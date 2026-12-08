@@ -144,7 +144,7 @@ export function manaMods(card) {
   return {
     allCivs: ls.some((l) => /^自分のマナゾーンにあるカードは、すべての文明を持つ。?$/.test(l)),
     untapCharged: ls.some((l) => /^カードを自分の手札からマナゾーンに置いた時、そのカードをアンタップする。?$/.test(l)),
-    twinUntap: ls.some((l) => /^ツインパクトカードを自分のマナゾーンに置いた時、自分のマナゾーンにあるカードを1枚アンタップする。?$/.test(l)),
+    twinUntap: ls.some((l) => /^ツインパクトカードを自分のマナゾーンに置いた時、(?:自分の)?マナゾーン(?:にある|の)カードを1枚アンタップする。?$/.test(l)),
   };
 }
 

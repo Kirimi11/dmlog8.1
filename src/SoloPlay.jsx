@@ -8,7 +8,7 @@ import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
+import { manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk } from "./fx/c.js";
@@ -721,6 +721,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       vsFinish(true, "effect");
       return;
     }
+    {
+      const mg = mugenSave();
+      if (mg) return;
+    }
     vsSend({ t: "end", reason: "deckout" });
     vsFinish(false, "deckout");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1017,10 +1021,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const twinN = mods.filter((m) => m.twinUntap).length;
     if (added.length && twinN) {
       const twins = added.filter((id) => n.cards[id].c && n.cards[id].c.b && n.cards[id].c.b.length).length;
+      const done = [];
       for (let k = 0; k < twins * twinN; k++) {
         const t = n.z.mana.find((id) => n.cards[id].tap);
         if (!t) break;
         n.cards[t] = { ...n.cards[t], tap: false };
+        done.push(t);
+      }
+      if (twins) {
+        const kn = n.z.battle.filter((b) => n.cards[b].up && n.cards[b].c && manaMods(n.cards[b].c).twinUntap).map((b) => `《${n.cards[b].n}》`)[0] || "コンダマ";
+        setTimeout(() => flash(done.length ? `${kn}の効果：ツインパクトカードをマナゾーンに置いたので、${done.map((id) => `《${n.cards[id].n}》`).join("")}をアンタップしました` : `${kn}の効果：ツインパクトカードをマナゾーンに置いた（タップしているマナがないので、アンタップするカードはありません）`, 4000), 50);
       }
     }
     const left = prev.z.shield.filter((id) => !n.z.shield.includes(id));
@@ -1427,7 +1437,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const enterCheck = (prev, n) => {
     if (!opt.auto) return;
     const entered = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].up);
-    if (!entered.length) return;
+    if (!entered.length && n.z.mana.every((id) => prev.z.mana.includes(id))) return;
     const effs = [];
     // S-MAX進化：自分のS-MAX進化クリーチャーが2体以上あれば、そのうちの1体を残し、残りをすべて手札に戻す
     const smax = n.z.battle.filter((id) => n.cards[id].up && /S-MAX進化/.test((n.cards[id].c && n.cards[id].c.t) || ""));
@@ -1453,6 +1463,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    // 「ツインパクトカードを自分のマナゾーンに置いた時、〜」（コンダマなど）
+    const manaIn = n.z.mana.filter((id) => !prev.z.mana.includes(id));
+    if (manaIn.length)
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up) return;
+        manaWatchers(wc.c).forEach((d) => {
+          manaIn.forEach((x) => {
+            const xc = n.cards[x].c;
+            if (!d.fs.some((f) => matchFilter(f, xc))) return;
+            if (d.that === "untap") {
+              if (n.cards[x].tap) effs.push(mkEff(w, wc.n, [{ k: "pick", from: "mana", n: 1, may: false, to: "untap", only: [x], f: {}, cond: `マナゾーンに置いた《${n.cards[x].n}》をアンタップ`, src: w }], "manain"));
+              return;
+            }
+            // 「マナゾーンのカードを1枚アンタップする」：タップしているマナがなければ何もしない
+            if (d.steps.every((y) => y.to === "untap" && y.from === "mana") && !n.z.mana.some((m) => n.cards[m].tap)) return;
+            effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "manain"));
+          });
+        });
+      });
     const list = effs.filter(Boolean);
     if (!list.length) return;
     const first = !pendRef.current.length;
@@ -1696,7 +1726,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const hit = ids.filter((id) => matchFilter(d.f, s0.cards[id].c) && usableCip(s0.cards[id].c).length);
         return hit.length ? mkEff(b, s0.cards[b].n, [{ k: "borrow", ref: "list", ids: hit, may: true, f: {}, cond: d.cond, src: b }], "discard") : null;
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .concat(
+        // 「各ターン、はじめて自分の手札からコストN以下の呪文を捨てた時、その呪文をコストを支払わずに唱えてもよい」（龍装艦 チェンジザ）
+        s0.z.battle
+          .map((b) => {
+            if (!s0.cards[b].up) return null;
+            const m = cleanText(String((s0.cards[b].c || {}).e || "")).replace(/\s+/g, "").match(/各ターン、?はじめて自分の手札からコスト(\d+)以下の呪文を捨てた時、その呪文をコストを支払わずに唱えてもよい/);
+            if (!m) return null;
+            const hit = ids.filter((id) => s0.z.grave.includes(id) && matchFilter({ type: "呪文", max: +m[1] }, s0.cards[id].c));
+            if (!hit.length) return null;
+            const key = `${b}:${s0.turn}:${vsTurn === "opp" ? "o" : "m"}:discast`;
+            if (onceRef.current.has(key)) return null;
+            onceRef.current.add(key);
+            return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 1, may: true, to: "cast", only: hit.slice(0, 1), f: {}, cond: `捨てたコスト${m[1]}以下の呪文をコストを支払わずに唱える`, src: b }], "discard");
+          })
+          .filter(Boolean),
+      );
   };
   const moveMany = (ids, to, o = {}) => {
     if (!ids.length) return;
@@ -2903,7 +2949,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => (s.lastBrk = { id: wid0, n: m.broke }));
-        flash(m.saved ? `相手は《${m.saved}》のS-MAX進化で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+        flash(m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
@@ -3129,7 +3175,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX };
   };
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
+  // 無敵虹帝（始虹帝 ミノガミ）：負ける時（相手が勝つ時）、かわりにマナゾーンのカードを8枚、シャッフルして山札の一番下に置く。8枚なければ負ける
+  const mugenSave = () => {
+    const s0 = live.current;
+    const id = s0.z.battle.find((b) => s0.cards[b].up && /(?:^|\n)\s*無敵虹帝\s*[:：]/.test(String((s0.cards[b].c || {}).e || "")));
+    if (!id || s0.z.mana.length < 8) return false;
+    const nm = s0.cards[id].n;
+    flash(`《${nm}》の無敵虹帝：ゲームに負けるかわりに、マナゾーンのカードを8枚山札の一番下へ`, 5000);
+    queue([mkEff(id, nm, [{ k: "pick", from: "mana", n: 8, may: false, to: "deck", bottom: true, shuf: true, f: {}, cond: "無敵虹帝：山札の一番下に置くマナゾーンのカード8枚（シャッフルしてから置く）", src: id }], "smax")]);
+    return nm;
+  };
   const smaxSave = () => {
+    const mg = mugenSave();
+    if (mg) return mg;
     const s0 = live.current;
     const id = s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && smaxOf(s0.cards[b].c));
     if (!id) return false;
@@ -3168,7 +3226,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (a.direct || !st.z.shield.length) {
         const saved = smaxSave();
         if (saved) {
-          change(`相手の《${a.by}》のとどめの攻撃：S-MAX進化で負けなかった`, (s) => {
+          change(`相手の《${a.by}》のとどめの攻撃：《${saved}》の効果で負けなかった`, (s) => {
             s.oppAtk = false;
           });
           return vsSend({ t: "atkres", broke: 0, saved });
@@ -3514,7 +3572,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", shieldleave: "シールドゾーンを離れた時", onien: "鬼エンド" };
+  const KIND = { creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", shieldleave: "シールドゾーンを離れた時", onien: "鬼エンド" };
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
@@ -4743,7 +4801,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ev = x.evoOnSrc && ids.length === 1 && st.z.battle.includes(fx.src) ? [fx.src] : x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
-        (x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up }));
+        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));
@@ -6121,7 +6179,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               );
               // 何に対して誘発したか：「きっかけ」の1行（カードの絵つき）
               // 「《〜》＋この言葉」で、何が起きたから誘発したかを書く
-              const BYV = { entero: "がバトルゾーンに出た", leaveo: "がバトルゾーンを離れた", destroyo: "が破壊された", oppenter: "がバトルゾーンに出た", sc: "がマナゾーンに置かれた", shieldput: "がシールドゾーンに置かれた", attack: "が攻撃した", jingi: "がバトルゾーンを離れた", manabonus: "をマナゾーンから使った", bwin: "がバトルに勝った", creature: "がバトルゾーンに出た", spell: "を唱えた", destroy: "が破壊された", leave: "がバトルゾーンを離れた", block: "がブロックした", discard: "が手札から捨てられた", blose: "がバトルに負けた", attacked: "が攻撃された", blocked: "がブロックされた", brk: "がシールドをブレイクした", unblk: "がブロックされなかった", tapped: "がタップされた", rev: "が革命チェンジで出た", castme: "を唱えた" };
+              const BYV = { manain: "がマナゾーンに置かれた", entero: "がバトルゾーンに出た", leaveo: "がバトルゾーンを離れた", destroyo: "が破壊された", oppenter: "がバトルゾーンに出た", sc: "がマナゾーンに置かれた", shieldput: "がシールドゾーンに置かれた", attack: "が攻撃した", jingi: "がバトルゾーンを離れた", manabonus: "をマナゾーンから使った", bwin: "がバトルに勝った", creature: "がバトルゾーンに出た", spell: "を唱えた", destroy: "が破壊された", leave: "がバトルゾーンを離れた", block: "がブロックした", discard: "が手札から捨てられた", blose: "がバトルに負けた", attacked: "が攻撃された", blocked: "がブロックされた", brk: "がシールドをブレイクした", unblk: "がブロックされなかった", tapped: "がタップされた", rev: "が革命チェンジで出た", castme: "を唱えた" };
               const causeOf = (e, big) => {
                 if (!e.kind || !KIND[e.kind]) return null;
                 // きっかけのカード：記録があればそれ、なければ自分自身の能力（出た時・破壊された時など）は自分
