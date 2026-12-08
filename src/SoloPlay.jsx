@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, unlockLab, lockLab, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, meKey, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, unlockLab, lockLab, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -555,7 +555,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const learnOn = () => !!vs && !String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
   // 自分のプレーを覚えるか（一人回し・対戦。CPUの画面では覚えない）
   const learnMe = () => !cpuMode && labOn();
-  const myKey = () => meKey(deckName);
+  // 自分のデッキは、デッキ名ではなく採用しているカードで見分ける（似ている記録があればそれに足す）
+  const myKeyMemo = useRef({ sig: "", k: "" });
+  const myKey = () => {
+    const dl = myDl();
+    const sig = JSON.stringify(dl);
+    if (myKeyMemo.current.sig !== sig) myKeyMemo.current = { sig, k: resolveMeKey(dl) };
+    return myKeyMemo.current.k;
+  };
+  // 相手のデッキも、見えたカードで見分ける。見分けがつくまで（カード3種類まで）は相手のログをためておく
+  const oppKeyRef = useRef({ k: "", seen: new Set(), buf: new Map() });
   const myDl = () => rows.filter((x) => cardZone(x.c) === "main").map((x) => [x.n, x.q, 1]);
   const meSeenRef = useRef({ first: null, gid: "", seen: new Set(), maxT: 0 });
   useEffect(() => {
@@ -569,12 +578,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.gid = Math.random().toString(36).slice(2, 8);
       r.seen = new Set();
       r.maxT = 0;
-      recordOppDeck(myKey(), myDl(), true); // CPUが同じデッキを使えるように、デッキリストも覚える
+      recordOppDeck(myKey(), myDl(), true, deckName); // CPUが同じデッキを使えるように、デッキリストも覚える
     }
     const es = hist.entries.slice(1, hist.idx + 1).map((e, j) => ({ k: r.gid + ":" + (j + 1), l: e.label, t: e.turn }));
     r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);
     // 対戦中は、相手のデッキタイプ（相手のデッキ名）ごとの動きも覚える
-    const ot = vs ? String(oppDeckRef.current || "").replace(/^CPU：/, "") : "";
+    const ot = vs ? oppKeyRef.current.k : "";
     recordLog(myKey(), es.slice(-20), r.seen, true, ot);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist]);
@@ -756,9 +765,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             }
             if (typeof r.opp.dn === "string" && r.opp.dn) oppDeckRef.current = r.opp.dn;
             const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
-            if (learnOn() && oppDeckRef.current) {
-              recordOppLog(oppDeckRef.current, lg, cpuSeenRef.current);
-              if (Array.isArray(r.opp.dl)) recordOppDeck(oppDeckRef.current, r.opp.dl);
+            if (learnOn()) {
+              const ok = oppKeyRef.current;
+              const names = [...(r.opp.mana || []).map((x) => x && x.n), ...(r.opp.grave || []), ...(r.opp.battle || []).map((x) => x && x.n), ...(r.opp.shield || []), ...lg.map((x) => (String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:手札から|[^《]*?で)?(?:マナゾーンへ|使う|唱える|コストを支払わずに召喚)/) || [])[1])].filter((n) => typeof n === "string" && n);
+              names.forEach((n) => ok.seen.add(n));
+              const dl = Array.isArray(r.opp.dl) ? r.opp.dl : null;
+              if (!ok.k && (ok.seen.size >= 3 || dl)) {
+                ok.k = resolveOppKey([...ok.seen], dl);
+                if (ok.k) recordOppLog(ok.k, [...ok.buf.values()], cpuSeenRef.current);
+                ok.buf.clear();
+              }
+              if (ok.k) {
+                recordOppLog(ok.k, lg, cpuSeenRef.current);
+                recordSeen(ok.k, [...ok.seen]);
+                if (dl) recordOppDeck(ok.k, dl, false, r.opp.dn);
+              } else lg.forEach((x) => ok.buf.set(x.i + "\u0001" + x.l, x));
             }
             if (lg.length)
               setOppLog((prev) => {
@@ -2289,7 +2310,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 0);
     const k = kwsOf(id);
     const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
-    if (learnOn()) recordMyAttack(oppDeckRef.current);
+    if (learnOn()) recordMyAttack(oppKeyRef.current.k);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
       s.atk = { id, target, tidx };
@@ -2545,6 +2566,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     readyRef.current = false;
     setVsReady(false);
     startingRef.current = false;
+    oppKeyRef.current = { k: "", seen: new Set(), buf: new Map() }; // 相手のデッキは毎ゲーム見分けなおす
     setVsPhase("game");
     setGameNo((g) => g + 1);
     setSplash(null);
@@ -2561,7 +2583,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
   const vsFinish = (win, reason) => {
     if (vsResultRef.current) return;
-    if (learnOn()) recordGame(oppDeckRef.current);
+    if (learnOn()) recordGame(oppKeyRef.current.k);
     const r = { win, reason, turn: live.current.turn || 1, saved: false };
     vsResultRef.current = r;
     setVsResult(r);
@@ -8762,7 +8784,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   return (
                     <div style={{ marginTop: 12, padding: 10, borderRadius: 10, border: `1.5px dashed ${P.accent}`, background: P.tray }}>
                       <b style={{ fontSize: 13 }}>CPUと対戦（実験・この端末だけ）</b>
-                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.6 }}>CPUは、覚えたプレー（マナに置くカード・使うカードとターン・1ターンの動きの順番・攻撃のタイミング・効果の処理順や選び方）をまねして動きます。一人回しと対戦での自分のプレーは「自分：デッキ名」に、対戦相手のプレーは相手のデッキ名に覚えます。</div>
+                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.6 }}>CPUは、覚えたプレー（マナに置くカード・使うカードとターン・1ターンの動きの順番・攻撃のタイミング・効果の処理順や選び方）をまねして動きます。デッキは名前ではなく採用しているカードで見分けます（自分は「自分：《よく入っているカード》型」、相手は見えたカードから「相手：〜型」。似たデッキは同じ記録にまとめます）。</div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, maxHeight: 300, overflowY: "auto" }}>
                         {[{ k: "", p: null }, ...keys.map((k) => ({ k, p: profs[k] }))].map(({ k, p }) => {
                           const on = cpuProf === k;
@@ -8780,6 +8802,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                   {p && (
                                     <span style={{ display: "block", fontSize: 10.5, color: P.sub }}>
                                       {L.title}・{p.games}戦・経験値 {L.xp}
+                                      {p.dn ? `・デッキ名「${p.dn}」` : ""}
                                     </span>
                                   )}
                                 </span>

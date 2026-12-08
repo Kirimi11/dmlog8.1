@@ -78,6 +78,8 @@ const blank = (name, me) => ({
   pickPref: {}, // 効果で選んだ回数（カード名）
   combo: {}, // 同じターンに「A のあとで B」を使った回数（"A→B"）
   vs: {}, // 相手のデッキタイプごとの自分の動き { [タイプ]: { atkT, turnT, blk, games } }
+  seenCards: {}, // 相手のデッキで見えたカード（デッキを見分ける用）
+  dn: "", // 最後に見たデッキ名（参考）
   decisions: 0,
   dl: null,
   cur: null, // 数えている途中のターン
@@ -92,6 +94,64 @@ const prof = (all, name, me) => {
   return p;
 };
 export const meKey = (deck) => `自分：${deck || "デッキ"}`;
+
+// ---- デッキ名ではなく、採用されているカードでデッキを見分ける ----
+// デッキの呼び名：枚数の多いカード2種（同じ枚数なら先に書いてあるもの）で「《A》《B》型」
+export function deckLabel(cards) {
+  const list = (cards || [])
+    .map((x, i) => (Array.isArray(x) ? { n: x[0], q: +x[1] || 1, i } : x && typeof x === "object" ? { n: x.n, q: +x.q || 1, i } : { n: x, q: 1, i }))
+    .filter((x) => x.n);
+  const top = list.sort((a, b) => b.q - a.q || a.i - b.i).slice(0, 2);
+  return top.length ? top.map((x) => `《${String(x.n).split("／")[0]}》`).join("") + "型" : "デッキ";
+}
+// 記録が見ているカード（デッキリスト＋見えたカード）
+const cardSet = (p) => new Set([...(p.dl || []).map((x) => (Array.isArray(x) ? x[0] : x && x.n)), ...Object.keys(p.seenCards || {})].filter(Boolean));
+// 自分のデッキ（カードの一覧）に合う記録の名前。似ている記録（同じカードが6割以上）があればそれ、なければ新しい名前
+export function resolveMeKey(dl) {
+  const all = loadProfiles();
+  let best = null;
+  Object.values(all).forEach((p) => {
+    if (!p.me || !p.dl) return;
+    const w = similarity(dl, p.dl);
+    if (w >= 0.6 && (!best || w > best.w)) best = { k: p.name, w };
+  });
+  if (best) return best.k;
+  let k = `自分：${deckLabel(dl)}`;
+  for (let i = 2; all[k] && all[k].dl && similarity(dl, all[k].dl) < 0.6; i++) k = `自分：${deckLabel(dl)}${i}`;
+  return k;
+}
+// 相手のデッキ：見えたカード（とデッキリスト）に合う記録の名前。見えたカードの6割以上が入っている記録があればそれ
+export function resolveOppKey(seen, dl) {
+  const all = loadProfiles();
+  const S = [...new Set([...(seen || []), ...((dl || []).map((x) => (Array.isArray(x) ? x[0] : x)) || [])].filter(Boolean))];
+  if (!S.length) return "";
+  let best = null;
+  Object.values(all).forEach((p) => {
+    if (p.me) return;
+    const C = cardSet(p);
+    if (!C.size) return;
+    const hit = S.filter((n) => C.has(n)).length;
+    const w = hit / S.length;
+    if (w >= 0.6 && (!best || w > best.w)) best = { k: p.name, w };
+  });
+  if (best) return best.k;
+  const base = `相手：${deckLabel(dl && dl.length ? dl : S)}`;
+  let k = base;
+  for (let i = 2; all[k]; i++) k = base + i;
+  return k;
+}
+// 相手の見えたカードを覚える（デッキを見分ける手がかり）
+export function recordSeen(name, names) {
+  if (!name || !names || !names.length) return;
+  const all = loadProfiles();
+  const p = prof(all, name);
+  let ch = false;
+  names.forEach((n) => {
+    if (!p.seenCards[n]) ch = true;
+    p.seenCards[n] = Math.max(p.seenCards[n] || 0, 1);
+  });
+  if (ch) saveProfiles(all);
+}
 
 // ログ（{ i, l, t }）を数える。同じ行は二度数えない（seen に覚える）
 export function recordLog(name, entries, seen, me = false, oppType = "") {
@@ -177,12 +237,13 @@ export function recordMyAttack(name) {
   prof(all, name).myAtk++;
   saveProfiles(all);
 }
-export function recordOppDeck(name, dl, me = false) {
+export function recordOppDeck(name, dl, me = false, dn = "") {
   if (!name || !Array.isArray(dl) || !dl.length) return;
   const all = loadProfiles();
   const p = prof(all, name, me);
-  if (JSON.stringify(p.dl) === JSON.stringify(dl)) return;
+  if (JSON.stringify(p.dl) === JSON.stringify(dl) && (!dn || p.dn === dn)) return;
   p.dl = dl;
+  if (dn) p.dn = String(dn).slice(0, 60);
   saveProfiles(all);
 }
 export function recordGame(name, me = false, dl = null) {
@@ -286,10 +347,13 @@ export function similarity(a, b) {
 export function knownDecks() {
   const out = [];
   const profs = loadProfiles();
-  Object.values(profs).forEach((p) => p.dl && out.push({ type: p.name.replace(/^自分：/, ""), names: namesOf(p.dl), prof: p.name }));
+  Object.values(profs).forEach((p) => {
+    const names = cardSet(p);
+    if (names.size >= 3) out.push({ type: p.name.replace(/^(自分|相手)：/, ""), names, prof: p.name });
+  });
   try {
     (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).forEach((d) => {
-      if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => o.type === d.name || similarity(o.names, d.cards) > 0.9)) out.push({ type: d.name || "デッキ", names: namesOf(d.cards), prof: null });
+      if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => similarity(o.names, d.cards) > 0.9)) out.push({ type: deckLabel(d.cards), names: namesOf(d.cards), prof: null });
     });
   } catch {
     /* 何もしない */
