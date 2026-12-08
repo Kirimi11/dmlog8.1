@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordOppDeck, recordMyAttack, recordGame, pickCharge, pickUse, aggression, creatureRate, blockRate } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, unlockLab, lockLab, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, meKey, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -495,6 +495,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [cpuProf, setCpuProf] = useState(""); // CPUがまねするプロフィール（相手のデッキ名）
   const [cpuDeck, setCpuDeck] = useState("opp"); // "opp"＝記録した相手のデッキ／"mine"＝自分と同じデッキ
   const [cpuRev, setCpuRev] = useState(0);
+  const [labCode, setLabCode] = useState(""); // 設定：実験機能のコード
+  const [labMsg, setLabMsg] = useState("");
   const [vsPass, setVsPass] = useState("");
   const [vsBusy, setVsBusy] = useState("");
   const [vsErr, setVsErr] = useState("");
@@ -551,6 +553,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuSeenRef = useRef(new Set()); // CPU対戦（実験）：相手のログで、もう数えた行
   // 相手のプレーを覚えるか（実験メニューを開いた自分の端末だけ・CPUとの対戦は覚えない）
   const learnOn = () => !!vs && !String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
+  // 自分のプレーを覚えるか（一人回し・対戦。CPUの画面では覚えない）
+  const learnMe = () => !cpuMode && labOn();
+  const myKey = () => meKey(deckName);
+  const myDl = () => rows.filter((x) => cardZone(x.c) === "main").map((x) => [x.n, x.q, 1]);
+  const meSeenRef = useRef({ first: null, gid: "", seen: new Set(), maxT: 0 });
+  useEffect(() => {
+    if (!learnMe()) return;
+    const r = meSeenRef.current;
+    const e0 = hist.entries[0];
+    if (r.first !== e0) {
+      // 新しいゲーム：前のゲームが3ターン以上進んでいたら1戦と数える
+      if (r.first && r.maxT >= 3) recordGame(myKey(), true, myDl());
+      r.first = e0;
+      r.gid = Math.random().toString(36).slice(2, 8);
+      r.seen = new Set();
+      r.maxT = 0;
+      recordOppDeck(myKey(), myDl(), true); // CPUが同じデッキを使えるように、デッキリストも覚える
+    }
+    const es = hist.entries.slice(1, hist.idx + 1).map((e, j) => ({ k: r.gid + ":" + (j + 1), l: e.label, t: e.turn }));
+    r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);
+    // 対戦中は、相手のデッキタイプ（相手のデッキ名）ごとの動きも覚える
+    const ot = vs ? String(oppDeckRef.current || "").replace(/^CPU：/, "") : "";
+    recordLog(myKey(), es.slice(-20), r.seen, true, ot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist]);
   // ターンの自動開始：ゲームの最初と、対戦で相手のターンが終わったとき。処理待ちの効果がすべて終わってから「N ターン目へ」を自動で行う
   const autoRef = useRef(true);
   const showMyTurn = () => {
@@ -4262,6 +4289,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const fxResolve = (key) => {
     const cur = fxRef.current;
     const e = cur.wait.find((w) => w.key === key);
+    if (learnMe() && e && cur.wait.length > 1) recordFxOrder(myKey(), e.name, cur.wait.filter((w) => w !== e).map((w) => w.name));
     advance({ ...e, i: 0, wait: cur.wait.filter((w) => w !== e) });
   };
   const fxDiscard = (key) => {
@@ -4297,6 +4325,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fx = f0 || fxRef.current;
     let x = fx.steps[fx.i];
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
+    if (learnMe() && Array.isArray(ids) && ids.length && x && x.k === "pick") recordPick(myKey(), ids.map((id) => live.current.cards[id] && live.current.cards[id].n).filter(Boolean));
     if (x.k === "oact" && x.fighter && fxaOact(x, { ...fx, moved: (fxRef.current && fxRef.current.moved) || fx.moved }, ids, fxaApi(fx.src))) return fxNext(); // 選んだ自分のクリーチャー／相手のクリーチャー同士のバトル
     if (x.k === "pick" && (x.to === "sel" || x.to === "fight") && fxaPick(x, ids, fxaApi(fx.src))) return fxNext();
     if (x.k === "oact" && x.to === "battle" && ids && ids.length) {
@@ -4635,6 +4664,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return pause(600);
     }
     // 効果の処理
+    // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
+    if (fx && !fx.steps.length && fx.wait.length) {
+      const best = fx.wait.slice().sort((a, b) => fxScore(prof, b.name) - fxScore(prof, a.name))[0];
+      setWaitSel(null);
+      fxResolve(best.key);
+      return pause(600);
+    }
     if (fx) {
       // 数字・名前の宣言
       const inp = document.querySelector('input[placeholder="数字"], input[placeholder*="名前"], input[placeholder*="カード名"]');
@@ -4651,7 +4687,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // まだ選んでいない：候補を1つ選ぶ（カード・選択肢の札）
         const cands = [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
-        const pool = (cands.length ? cands : panels).filter((d) => !/solid/.test(d.style.outline || "") && !/0px 0px 0px 3px/.test(d.style.boxShadow || ""));
+        const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
+        const pool = (cands.length ? cands : panels)
+          .filter((d) => !/solid/.test(d.style.outline || "") && !/0px 0px 0px 3px/.test(d.style.boxShadow || ""))
+          .map((d) => ({ d, sc: prof ? Object.keys(prof.pickPref || {}).reduce((m, n) => (nameOf(d).includes(n.replace(/\s/g, "")) ? Math.max(m, pickScore(prof, n)) : m), 0) : 0 }))
+          .sort((a, b) => b.sc - a.sc)
+          .map((x) => x.d);
         const pick = pool[0];
         if (pick && r.same < 6) {
           pick.click();
@@ -4670,7 +4711,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 相手の攻撃を受けている：ブロックするか、攻撃を受ける
     if (s0.oppAtk) {
       const bl = s0.z.battle.filter((id) => canBlock(id));
-      if (bl.length && Math.random() < blockRate(prof) && !r.blkTried) {
+      if (bl.length && Math.random() < Math.min(0.95, blockRate(prof) * ((r.stance && r.stance.blk) || 1)) && !r.blkTried) {
         r.blkTried = true;
         const bs = boardStats(s0);
         bl.sort((a, b) => ((bs[b] || {}).power || 0) - ((bs[a] || {}).power || 0));
@@ -4681,12 +4722,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return void press(/^(OK|次へ|処理した（次へ）)$/);
     }
     r.blkTried = false;
+    // 自分の攻撃中（侵略・革命チェンジなどを選べる画面）：そのまま攻撃を通す
+    if (vsTurn === "me" && s0.atk && !vsWait) {
+      if (press(/^(攻撃を通す.*|ダイレクトアタック|攻撃を終える)$/)) return pause(1200);
+      return;
+    }
     if (vsTurn !== "me" || !s0.turn || s0.ended || s0.atk || vsWait) return;
     if (r.turn !== s0.turn) {
       r.turn = s0.turn;
       r.charged = false;
       r.tried = new Set();
       r.atkN = 0;
+      r.atkMax = null;
+      r.used = [];
+      // 相手のデッキタイプを、見えているカード（マナ・墓地・バトルゾーン・表向きのシールド）から予測する
+      if (oppSnap) {
+        const seen = [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...(oppSnap.battle || []).map((x) => x && x.n), ...(oppSnap.shield || [])].filter(Boolean);
+        const pr = predictType(seen);
+        if (pr && pr.conf >= 0.3 && (!r.pred || r.pred.type !== pr.type)) change(`CPUの読み：相手は「${pr.type}」のデッキ（見えたカード${pr.hits}枚が一致・確からしさ${Math.round(pr.conf * 100)}%）`, () => {});
+        r.pred = pr && pr.conf >= 0.3 ? pr : r.pred;
+        window.__dmlogCpuPred = r.pred || null; // 確かめる用
+        r.stance = stanceVs(r.pred && r.pred.prof ? loadProfiles()[r.pred.prof] : null);
+      }
       return pause(900);
     }
     const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
@@ -4698,34 +4755,43 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cost = cs.length ? Math.min(...cs) : null;
       return { id, n: c.n, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && cost <= free.length && civOk(id, free) };
     };
-    // 1. マナチャージ（1ターンに1回）
-    if (!r.charged) {
+    // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
+    const chargeStep = () => {
+      if (r.charged) return false;
       r.charged = true;
       const hand = s0.z.hand.filter((id) => s0.cards[id].c);
-      if (hand.length && !(s0.z.mana.length >= 7 && hand.length <= 2)) {
-        const c = pickCharge(hand.map(info), prof, s0.turn);
-        if (c) {
-          move(c.id, "mana", { tap: civsOf(s0.cards[c.id].c).length > 1 });
-          return pause(900);
-        }
-      }
-    }
-    // 2. 使えるカードを使う
-    const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0);
-    const u = pickUse(can, prof, s0.turn);
-    if (u) {
+      if (!hand.length || (s0.z.mana.length >= 7 && hand.length <= 2)) return false;
+      const c = pickCharge(hand.map(info), prof, s0.turn);
+      if (!c) return false;
+      move(c.id, "mana", { tap: civsOf(s0.cards[c.id].c).length > 1 });
+      pause(900);
+      return true;
+    };
+    const useStep = () => {
+      const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0);
+      const u = pickUse(can, prof, s0.turn, r.used || []);
+      if (!u) return false;
       r.tried.add(u.id);
+      (r.used || (r.used = [])).push(u.n);
       useAny(u.id, false, true);
-      return pause(1000);
-    }
-    // 3. 攻撃
-    const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
-    const atk = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && !r.tried.has("a" + id));
-    if (atk.length && r.atkN < 8) {
+      pause(1000);
+      return true;
+    };
+    const atkStep = () => {
+      const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
+      const atk = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && !r.tried.has("a" + id));
+      if (!atk.length || r.atkN >= 8) return false;
+      const lethal = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && !sickOf(id)).length > opS;
+      // このターンに攻撃する回数：覚えていればその回数（小数は確率で）まで
+      if (r.atkMax == null) {
+        const st0 = r.stance || { atk: 1, blk: 1 };
+        const at0 = attacksAt(prof, s0.turn, r.pred && r.pred.type);
+        const at = at0 == null ? null : at0 * st0.atk;
+        r.atkMax = at == null ? 99 : Math.floor(at) + (Math.random() < at - Math.floor(at) ? 1 : 0);
+      }
+      if (!lethal && r.atkN >= r.atkMax) return false;
       const id = atk[0];
       r.tried.add("a" + id);
-      const aggr = aggression(prof);
-      const lethal = atk.length > opS;
       const bs = boardStats(s0);
       const myP = (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
@@ -4733,17 +4799,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!lethal && tgt.length && Math.random() < Math.max(0.5, creatureRate(prof))) {
         r.atkN++;
         attack(id, "creature", tgt[0].i);
-        return pause(1500);
+        pause(1500);
+        return true;
       }
-      if (lethal || Math.random() < aggr) {
-        if (!sickOf(id)) {
-          r.atkN++;
-          attack(id, "player");
-          return pause(1500);
-        }
+      if ((lethal || r.atkMax < 99 || Math.random() < aggression(prof) * ((r.stance && r.stance.atk) || 1)) && !sickOf(id)) {
+        r.atkN++;
+        attack(id, "player");
+        pause(1500);
+        return true;
       }
-      return pause(200);
-    }
+      pause(200);
+      return true;
+    };
+    const plan = [...(chargeLater(prof) ? [useStep, chargeStep] : [chargeStep, useStep])];
+    if (attackFirst(prof)) plan.unshift(atkStep);
+    else plan.push(atkStep);
+    if (plan.some((f) => f())) return;
+    // 召喚より先に攻撃したあとでも、出したクリーチャーなどで攻撃できるなら攻撃する
+    if (attackFirst(prof) && atkStep()) return;
     // 4. ターン終了
     endTurn();
     pause(1500);
@@ -8679,7 +8752,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const id = Math.random().toString(36).slice(2, 10);
                     const cards = useOpp ? cur.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : rows.map((x) => ({ n: x.n, q: x.q }));
                     try {
-                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useOpp ? `CPU：${cpuProf}` : `CPU：${deckName || "デッキ"}` }));
+                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useOpp ? `CPU：${cpuProf.replace(/^自分：/, "")}` : `CPU：${deckName || "デッキ"}` }));
                     } catch {
                       return setVsErr("CPUの準備ができませんでした（保存できません）");
                     }
@@ -8689,26 +8762,70 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   return (
                     <div style={{ marginTop: 12, padding: 10, borderRadius: 10, border: `1.5px dashed ${P.accent}`, background: P.tray }}>
                       <b style={{ fontSize: 13 }}>CPUと対戦（実験・この端末だけ）</b>
-                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.6 }}>対戦した相手のプレー（マナに置くカード・使うカードとターン・攻撃・ブロック）を覚えて、CPUがまねします。覚えるのは、この端末で実験メニューを開いているときの対戦だけです。</div>
-                      <select value={cpuProf} onChange={(e) => setCpuProf(e.target.value)} style={{ width: "100%", marginTop: 8, padding: "7px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}>
-                        <option value="">まねしない（ふつうのCPU）</option>
-                        {keys.map((k) => (
-                          <option key={k} value={k}>
-                            {k}（{profs[k].games}戦）
-                          </option>
-                        ))}
-                      </select>
-                      {cur && <div style={{ fontSize: 11, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>{cpuSummary(cur)}</div>}
-                      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12 }}>
+                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.6 }}>CPUは、覚えたプレー（マナに置くカード・使うカードとターン・1ターンの動きの順番・攻撃のタイミング・効果の処理順や選び方）をまねして動きます。一人回しと対戦での自分のプレーは「自分：デッキ名」に、対戦相手のプレーは相手のデッキ名に覚えます。</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, maxHeight: 300, overflowY: "auto" }}>
+                        {[{ k: "", p: null }, ...keys.map((k) => ({ k, p: profs[k] }))].map(({ k, p }) => {
+                          const on = cpuProf === k;
+                          const L = levelOf(p);
+                          return (
+                            <button
+                              key={k || "-"}
+                              onClick={() => setCpuProf(k)}
+                              style={{ textAlign: "left", padding: "8px 10px", borderRadius: 10, border: `2px solid ${on ? P.accent : P.line}`, background: on ? P.card : P.bg, color: P.text, fontFamily: "inherit", cursor: "pointer" }}
+                            >
+                              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <span style={{ flexShrink: 0, minWidth: 46, padding: "2px 6px", borderRadius: 8, background: p ? P.accent : P.line, color: p ? "#fff" : P.sub, fontSize: 12, fontWeight: 800, textAlign: "center" }}>{p ? `Lv.${L.lv}` : "—"}</span>
+                                <span style={{ flex: 1, minWidth: 0 }}>
+                                  <b style={{ display: "block", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p ? k : "まねしない（ふつうのCPU）"}</b>
+                                  {p && (
+                                    <span style={{ display: "block", fontSize: 10.5, color: P.sub }}>
+                                      {L.title}・{p.games}戦・経験値 {L.xp}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
+                              {p && (
+                                <span style={{ display: "block", height: 5, marginTop: 5, borderRadius: 3, background: P.line, overflow: "hidden" }}>
+                                  <span style={{ display: "block", height: "100%", width: `${Math.min(100, Math.round((100 * L.cur) / Math.max(1, L.next)))}%`, background: P.accent }} />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {cur && (
+                        <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+                            成長度（次のレベルまで {Math.max(0, levelOf(cur).next - levelOf(cur).cur)}）
+                          </div>
+                          {cpuSkills(cur).map((sk) => (
+                            <div key={sk.k} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, marginTop: 3 }}>
+                              <span style={{ width: 128, flexShrink: 0, color: P.sub }}>{sk.label}</span>
+                              <span style={{ flex: 1, height: 6, borderRadius: 3, background: P.line, overflow: "hidden" }}>
+                                <span style={{ display: "block", height: "100%", width: `${sk.v}%`, background: sk.v >= 80 ? "#3f8f55" : P.accent }} />
+                              </span>
+                              <span style={{ width: 30, textAlign: "right" }}>{sk.v}%</span>
+                            </div>
+                          ))}
+                          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 6, lineHeight: 1.5 }}>{cpuSummary(cur)}</div>
+                          {(() => {
+                            const deckCards = useOpp ? cur.dl : rows.map((x) => [x.n, x.q]);
+                            const mx = ((buildCpuProfile(cpuProf, deckCards) || {}).mixed || []).sort((a, b) => b.w - a.w);
+                            return mx.length ? <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>似ているデッキの記録も使います：{mx.slice(0, 4).map((m) => `${m.name}（${m.w}%）`).join("・")}</div> : null;
+                          })()}
+                          {cur.vs && Object.keys(cur.vs).length > 0 && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>相手のデッキ別の動き：{Object.keys(cur.vs).slice(0, 5).join("・")}</div>}
+                        </div>
+                      )}
+                      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
                         CPUのデッキ：
                         <button onClick={() => setCpuDeck("opp")} disabled={!(cur && cur.dl)} style={sbtn(cpuDeck === "opp" && !!(cur && cur.dl), { padding: "3px 10px", opacity: cur && cur.dl ? 1 : 0.4 })}>
-                          相手のデッキ
+                          記録したデッキ
                         </button>
                         <button onClick={() => setCpuDeck("mine")} style={sbtn(cpuDeck === "mine" || !(cur && cur.dl), { padding: "3px 10px" })}>
-                          自分と同じデッキ
+                          いまのデッキ
                         </button>
                       </div>
-                      {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>相手のデッキリストはまだ記録がありません（対戦の記録画面でデッキを見せ合うと覚えます）。</div>}
+                      {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>デッキリストはまだ記録がありません（自分のデッキは3ターン以上回すと、相手のデッキは対戦の記録画面で見せ合うと覚えます）。</div>}
                       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
                         <button onClick={start} disabled={!!vsBusy} style={sbtn(true)}>
                           CPUと対戦する
@@ -9248,6 +9365,50 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               閉じる
             </button>
           </div>
+          {!cpuMode && (
+            <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>実験機能（コードを入れると使えます）</div>
+              {labOn() ? (
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
+                  <span style={{ color: "#3f8f55", fontWeight: 700 }}>CPU対戦：使えます</span>
+                  <span style={{ color: P.sub, flex: 1 }}>「対戦」の画面から始められます。自分のプレーをこの端末に覚えていきます。</span>
+                  <button
+                    onClick={() => {
+                      lockLab();
+                      setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
+                      setCpuRev((n) => n + 1);
+                    }}
+                    style={sbtn(false, { padding: "4px 10px" })}
+                  >
+                    閉じる
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    value={labCode}
+                    onChange={(e) => setLabCode(e.target.value)}
+                    placeholder="コード"
+                    aria-label="実験機能のコード"
+                    autoCapitalize="characters"
+                    style={{ flex: 1, minWidth: 0, padding: "7px 9px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit" }}
+                  />
+                  <button
+                    onClick={async () => {
+                      const ok = await unlockLab(labCode).catch(() => false);
+                      setLabMsg(ok ? "CPU対戦が使えるようになりました（「対戦」の画面にあります）" : "コードが違います");
+                      if (ok) setLabCode("");
+                      setCpuRev((n) => n + 1);
+                    }}
+                    style={sbtn(true, { padding: "6px 12px" })}
+                  >
+                    入れる
+                  </button>
+                </div>
+              )}
+              {labMsg && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 5 }}>{labMsg}</div>}
+            </div>
+          )}
           <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 4 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>プレイマット（一人回し・対戦の画面だけ）</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

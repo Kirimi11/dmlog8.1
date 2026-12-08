@@ -1,18 +1,42 @@
-// CPU対戦（実験・自分だけ用）：対戦相手のプレーを数えて覚え、CPUがその人に近い手を選ぶ
-// 覚えるもの（相手のデッキ名ごと）：マナに置いたカード・使ったカードとそのターン・攻撃した先・ブロック・S・トリガー
+// CPU対戦（実験・自分だけ用）：プレーを数えて覚え、CPUがその人に近い手を選ぶ
+// 覚える相手：対戦相手（相手のデッキ名ごと）と、自分（自分のデッキ名ごと：一人回し・対戦の自分のプレーをすべて）
+// 覚えるもの：マナに置くカード・使うカードとターン・1ターンの中の順番（チャージ→召喚→攻撃など）・ターンごとの攻撃の回数と攻撃先・
+//             ブロック・S・トリガー・待機中の効果を処理する順番・効果で選ぶカード
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 const KEY = "dmlog_cpu_prof";
 const LAB = "dmlog_lab";
+// 実験機能を開くコード（そのままは置かず、SHA-256 の値だけ置く）
+const CODE_HASH = "43d7100230ac121022316587a0900a8c6fd5f0f3bf242587217cbbcfb89e66ee";
 
-// 実験メニューを開けるか（URL の #lab-on で開く、#lab-off で閉じる）
 export function labOn() {
   try {
-    if (location.hash === "#lab-on") localStorage.setItem(LAB, "1");
     if (location.hash === "#lab-off") localStorage.removeItem(LAB);
     return localStorage.getItem(LAB) === "1";
   } catch {
     return false;
+  }
+}
+export async function hashCode(code) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("dmlog-lab:" + String(code || "").trim().toUpperCase()));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// コードが合っていれば実験機能を開く。合っていれば true
+export async function unlockLab(code) {
+  const h = await hashCode(code);
+  if (h !== CODE_HASH) return false;
+  try {
+    localStorage.setItem(LAB, "1");
+  } catch {
+    return false;
+  }
+  return true;
+}
+export function lockLab() {
+  try {
+    localStorage.removeItem(LAB);
+  } catch {
+    /* 何もしない */
   }
 }
 
@@ -35,64 +59,180 @@ export function deleteProfile(k) {
   delete p[k];
   saveProfiles(p);
 }
-const blank = (name) => ({ name, games: 0, lines: 0, charge: {}, use: {}, atk: { pl: 0, cr: 0 }, myAtk: 0, blk: 0, trig: 0, endT: {}, dl: null, at: Date.now() });
-const prof = (all, name) => all[name] || (all[name] = blank(name));
+const blank = (name, me) => ({
+  name,
+  me: !!me,
+  games: 0,
+  lines: 0,
+  charge: {},
+  use: {},
+  atk: { pl: 0, cr: 0 },
+  atkT: {}, // ターンの数字ごとの攻撃の回数
+  turnT: {}, // ターンの数字ごとの、そのターンを見た回数
+  order: { atkFirst: 0, useFirst: 0, chargeFirst: 0, chargeLater: 0 }, // 1ターンの中の順番
+  myAtk: 0,
+  blk: 0,
+  trig: 0,
+  fxFirst: {}, // 待機中の効果で、先に処理した回数（カード名）
+  fxSeen: {}, // 待機中の効果に並んだ回数
+  pickPref: {}, // 効果で選んだ回数（カード名）
+  combo: {}, // 同じターンに「A のあとで B」を使った回数（"A→B"）
+  vs: {}, // 相手のデッキタイプごとの自分の動き { [タイプ]: { atkT, turnT, blk, games } }
+  decisions: 0,
+  dl: null,
+  cur: null, // 数えている途中のターン
+  at: Date.now(),
+});
+const prof = (all, name, me) => {
+  const p = all[name] || (all[name] = blank(name, me));
+  // 古い形の記録にも、新しい項目を足す
+  const b = blank(name, me);
+  Object.keys(b).forEach((k) => p[k] === undefined && (p[k] = b[k]));
+  if (me) p.me = true;
+  return p;
+};
+export const meKey = (deck) => `自分：${deck || "デッキ"}`;
 
-// 相手のログ（{ i, l, t }）を数える。同じ行は二度数えない（seen に i と文を入れて覚える）
-export function recordOppLog(name, entries, seen) {
+// ログ（{ i, l, t }）を数える。同じ行は二度数えない（seen に覚える）
+export function recordLog(name, entries, seen, me = false, oppType = "") {
   if (!name || !entries || !entries.length) return;
   const all = loadProfiles();
-  const p = prof(all, name);
+  const p = prof(all, name, me);
+  const V = oppType ? p.vs[oppType] || (p.vs[oppType] = { atkT: {}, turnT: {}, blk: 0, games: 0 }) : null;
   let n = 0;
   entries.forEach((x) => {
-    const k = x.i + "\u0001" + x.l;
+    const k = (x.k || x.i) + "\u0001" + x.l;
     if (seen.has(k)) return;
     seen.add(k);
     const l = String(x.l || "");
     const t = +x.t || 0;
     let m;
     n++;
-    if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) p.charge[m[1]] = (p.charge[m[1]] || 0) + 1;
-    else if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
+    const cur = p.cur && p.cur.t === t ? p.cur : (p.cur = { t, ch: -1, use: -1, atk: -1, j: 0, used: [] });
+    if (!cur.used) cur.used = [];
+    cur.j++;
+    if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) {
+      p.charge[m[1]] = (p.charge[m[1]] || 0) + 1;
+      if (cur.ch < 0) cur.ch = cur.j;
+    } else if ((m = l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
       const u = p.use[m[2]] || (p.use[m[2]] = { c: 0, t: 0 });
       u.c++;
       u.t += t;
       if (m[1] === "S・トリガー：") p.trig++;
-    } else if (/》で相手プレイヤー(?:を攻撃|にとどめ)/.test(l)) p.atk.pl++;
-    else if (/》で相手のクリーチャーを攻撃/.test(l)) p.atk.cr++;
-    else if (/》でブロック/.test(l)) p.blk++;
-    else if ((m = l.match(/^(\d+)ターン目を終了/))) p.endT[m[1]] = 1;
+      else {
+        if (cur.use < 0) cur.use = cur.j;
+        // カードの組み合わせ：このターンに先に使ったカード → このカード
+        cur.used.slice(-4).forEach((a) => a !== m[2] && (p.combo[a + "→" + m[2]] = (p.combo[a + "→" + m[2]] || 0) + 1));
+        cur.used.push(m[2]);
+      }
+    } else if (/》で相手プレイヤー(?:を攻撃|にとどめ)/.test(l) || /》で相手のクリーチャーを攻撃/.test(l)) {
+      if (/クリーチャーを攻撃/.test(l)) p.atk.cr++;
+      else p.atk.pl++;
+      p.atkT[t] = (p.atkT[t] || 0) + 1;
+      if (V) V.atkT[t] = (V.atkT[t] || 0) + 1;
+      if (cur.atk < 0) cur.atk = cur.j;
+    } else if (/》でブロック/.test(l)) {
+      p.blk++;
+      if (V) V.blk++;
+    }
+    else if ((m = l.match(/^(\d+)ターン目を終了/))) {
+      const tt = +m[1];
+      p.turnT[tt] = (p.turnT[tt] || 0) + 1;
+      if (V) V.turnT[tt] = (V.turnT[tt] || 0) + 1;
+      // このターンの順番：攻撃と召喚のどちらが先か、チャージは召喚の前か
+      if (cur.atk > 0 && cur.use > 0) cur.atk < cur.use ? p.order.atkFirst++ : p.order.useFirst++;
+      if (cur.ch > 0 && cur.use > 0) cur.ch < cur.use ? p.order.chargeFirst++ : p.order.chargeLater++;
+      p.cur = null;
+    }
   });
   if (!n) return;
   p.lines += n;
   p.at = Date.now();
   saveProfiles(all);
 }
-// 自分が攻撃した回数（ブロックの割合を出す用）
+export const recordOppLog = (name, entries, seen) => recordLog(name, entries, seen, false);
+// 待機中の効果を、どれから処理したか
+export function recordFxOrder(name, chosen, others) {
+  if (!name || !chosen) return;
+  const all = loadProfiles();
+  const p = prof(all, name, true);
+  p.fxFirst[chosen] = (p.fxFirst[chosen] || 0) + 1;
+  [chosen, ...others].forEach((n) => (p.fxSeen[n] = (p.fxSeen[n] || 0) + 1));
+  p.decisions++;
+  saveProfiles(all);
+}
+// 効果で選んだカード
+export function recordPick(name, names) {
+  if (!name || !names || !names.length) return;
+  const all = loadProfiles();
+  const p = prof(all, name, true);
+  names.forEach((n) => (p.pickPref[n] = (p.pickPref[n] || 0) + 1));
+  p.decisions++;
+  saveProfiles(all);
+}
+// 自分が攻撃した回数（相手のブロックの割合を出す用）
 export function recordMyAttack(name) {
   if (!name) return;
   const all = loadProfiles();
   prof(all, name).myAtk++;
   saveProfiles(all);
 }
-export function recordOppDeck(name, dl) {
+export function recordOppDeck(name, dl, me = false) {
   if (!name || !Array.isArray(dl) || !dl.length) return;
   const all = loadProfiles();
-  const p = prof(all, name);
+  const p = prof(all, name, me);
   if (JSON.stringify(p.dl) === JSON.stringify(dl)) return;
   p.dl = dl;
   saveProfiles(all);
 }
-export function recordGame(name) {
+export function recordGame(name, me = false, dl = null) {
   if (!name) return;
   const all = loadProfiles();
-  prof(all, name).games++;
+  const p = prof(all, name, me);
+  p.games++;
+  if (dl) p.dl = dl;
   saveProfiles(all);
 }
 
-// ---- 手の選び方（プロフィールがなければ、ふつうの考え方だけで選ぶ） ----
+// ---- 成長度（レベル） ----
 const total = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === "number" ? b : b.c || 0), 0);
+// 項目ごとの覚えた量（0〜100）
+export function skills(p) {
+  if (!p) return [];
+  const sat = (x, k) => Math.round(100 * (1 - Math.exp(-x / k)));
+  const turns = total(p.turnT);
+  const ord = p.order ? p.order.atkFirst + p.order.useFirst + p.order.chargeFirst + p.order.chargeLater : 0;
+  return [
+    { k: "mana", label: "マナの置き方", v: sat(total(p.charge), 25) },
+    { k: "use", label: "カードを使う順・ターン", v: sat(total(p.use), 40) },
+    { k: "order", label: "1ターンの動きの順番", v: sat(ord, 15) },
+    { k: "atk", label: "攻撃のタイミング・攻撃先", v: sat(p.atk.pl + p.atk.cr + turns * 0.5, 30) },
+    { k: "fx", label: "効果の処理順・選び方", v: sat(total(p.fxFirst) + total(p.pickPref), 20) },
+    { k: "combo", label: "カードの組み合わせ", v: sat(total(p.combo), 20) },
+    { k: "vs", label: "相手のデッキへの対応", v: sat(Object.values(p.vs || {}).reduce((a, v) => a + total(v.turnT), 0), 20) },
+  ];
+}
+// 経験値とレベル（1〜99）。レベルが上がるほど次まで多く必要
+export function levelOf(p) {
+  if (!p) return { lv: 1, xp: 0, cur: 0, next: 10, title: "見習い" };
+  const xp = Math.round(p.lines + (p.decisions || 0) * 3 + p.games * 25);
+  const need = (lv) => Math.round(10 * (lv - 1) ** 1.7);
+  let lv = 1;
+  while (lv < 99 && xp >= need(lv + 1)) lv++;
+  const titles = [
+    [1, "見習い"],
+    [5, "かけだし"],
+    [10, "まねっこ"],
+    [20, "そっくりさん"],
+    [35, "うりふたつ"],
+    [50, "分身"],
+    [75, "もう一人の自分"],
+  ];
+  const title = titles.filter(([l]) => lv >= l).pop()[1];
+  return { lv, xp, cur: xp - need(lv), next: need(lv + 1) - need(lv), title };
+}
 
+// ---- 手の選び方（プロフィールがなければ、ふつうの考え方だけで選ぶ） ----
 // マナに置くカード：その人がよくマナに置くカードほど選びやすく、よく早く使うカードは置きにくい
 export function pickCharge(cands, p, turn) {
   if (!cands.length) return null;
@@ -103,30 +243,126 @@ export function pickCharge(cands, p, turn) {
     s += 3 * (ch[c.n] || 0);
     const u = us[c.n];
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
-    // ふつうの考え方：重いカード・同じカードが多いものから置く、今すぐ使えるものは残す
     s += (c.cost || 0) * 0.6 + (c.dup || 0) * 0.8 - (c.playable ? 2 : 0);
     return s + Math.random() * 0.8;
   };
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
 }
 // 使うカード：その人がそのターンあたりによく使ったカードほど先に、なければコストが大きいものから
-export function pickUse(cands, p, turn) {
+export function pickUse(cands, p, turn, usedThisTurn = []) {
   if (!cands.length) return null;
   const us = (p && p.use) || {};
+  const cb = (p && p.combo) || {};
   const score = (c) => {
     const u = us[c.n];
     let s = (c.cost || 0) * 1.0;
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
+    // 組み合わせ：このターンに使ったカードのあとでよく使うカード
+    usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
     return s + Math.random() * 0.6;
   };
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
 }
-// 攻撃する気の強さ（0〜1）：その人が1ターンに攻撃した回数から
+// このターンに攻撃する回数の目安（覚えていなければ null＝できるだけ攻撃）。相手のデッキタイプ別の記録があればそれを使う
+export function attacksAt(p, turn, oppType = "") {
+  const v = p && oppType && p.vs && p.vs[oppType];
+  if (v && v.turnT[turn] >= 2) return (v.atkT[turn] || 0) / v.turnT[turn];
+  if (!p || !p.turnT || !(p.turnT[turn] >= 2)) return null;
+  return (p.atkT[turn] || 0) / p.turnT[turn];
+}
+
+// ---- デッキの似ている度合い・合成・相手のデッキタイプの予測 ----
+const namesOf = (dl) => new Set((dl || []).map((x) => (Array.isArray(x) ? x[0] : x && x.n)).filter(Boolean));
+// 2つのデッキの似ている度合い（0〜1、同じカードの種類の割合）
+export function similarity(a, b) {
+  const A = a instanceof Set ? a : namesOf(a);
+  const B = b instanceof Set ? b : namesOf(b);
+  if (!A.size || !B.size) return 0;
+  let n = 0;
+  A.forEach((x) => B.has(x) && n++);
+  return n / (A.size + B.size - n);
+}
+// 知っているデッキ：記録（デッキリストつき）と、この端末に保存したデッキリスト
+export function knownDecks() {
+  const out = [];
+  const profs = loadProfiles();
+  Object.values(profs).forEach((p) => p.dl && out.push({ type: p.name.replace(/^自分：/, ""), names: namesOf(p.dl), prof: p.name }));
+  try {
+    (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).forEach((d) => {
+      if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => o.type === d.name || similarity(o.names, d.cards) > 0.9)) out.push({ type: d.name || "デッキ", names: namesOf(d.cards), prof: null });
+    });
+  } catch {
+    /* 何もしない */
+  }
+  return out;
+}
+// 見えているカード名（マナ・墓地・バトルゾーンなど）から、相手のデッキタイプを予測する → { type, conf, hits } か null
+export function predictType(seen, decks = knownDecks()) {
+  const S = [...new Set((seen || []).filter(Boolean))];
+  if (!S.length || !decks.length) return null;
+  const ranked = decks
+    .map((d) => {
+      const hits = S.filter((n) => d.names.has(n)).length;
+      return { type: d.type, prof: d.prof, hits, score: hits / S.length + hits * 0.05 };
+    })
+    .sort((a, b) => b.score - a.score);
+  const top = ranked[0];
+  if (!top || !top.hits) return null;
+  const second = ranked[1] ? ranked[1].score : 0;
+  const conf = Math.max(0, Math.min(1, (top.hits / S.length) * (1 - second / (top.score + 0.001) / 2)));
+  return { type: top.type, prof: top.prof, conf: Math.round(conf * 100) / 100, hits: top.hits };
+}
+// 相手のデッキタイプに応じた構え：攻撃が速いデッキなら守りぎみ（ブロックを増やす・攻撃を減らす）、遅いデッキなら攻めぎみ
+export function stanceVs(oppProf) {
+  if (!oppProf) return { atk: 1, blk: 1 };
+  const g = aggression(oppProf);
+  return g >= 0.7 ? { atk: 0.8, blk: 1.4 } : g <= 0.45 ? { atk: 1.3, blk: 0.7 } : { atk: 1, blk: 1 };
+}
+// CPUが使う記録：選んだ記録に、似ているデッキの記録を似ている度合いの重みで足す（カードの数え・順番・タイミング・組み合わせ）
+export function buildCpuProfile(key, deckNames) {
+  const all = loadProfiles();
+  const base = all[key];
+  if (!base) return null;
+  const mine = namesOf(deckNames);
+  const out = JSON.parse(JSON.stringify(base));
+  ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach((k) => (out[k] = out[k] || {}));
+  out.mixed = [];
+  Object.values(all).forEach((p) => {
+    if (p === base || !p.dl) return;
+    const w = similarity(mine, p.dl);
+    if (w < 0.15) return;
+    const ww = w * (p.me === base.me ? 1 : 0.5); // 自分のまねなら自分の記録を、相手のまねなら相手の記録を重く
+    const addNum = (k) =>
+      Object.entries(p[k] || {}).forEach(([n, v]) => {
+        if (typeof v === "number") out[k][n] = (out[k][n] || 0) + v * ww;
+        else out[k][n] = { c: ((out[k][n] && out[k][n].c) || 0) + v.c * ww, t: ((out[k][n] && out[k][n].t) || 0) + v.t * ww };
+      });
+    ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach(addNum);
+    if (p.order) Object.keys(out.order).forEach((k) => (out.order[k] += (p.order[k] || 0) * ww));
+    out.atk.pl += p.atk.pl * ww;
+    out.atk.cr += p.atk.cr * ww;
+    out.mixed.push({ name: p.name, w: Math.round(w * 100) });
+  });
+  return out;
+}
+// 攻撃する気の強さ（0〜1）
 export function aggression(p) {
   if (!p) return 0.75;
-  const turns = Object.keys(p.endT || {}).length || 1;
+  const turns = total(p.turnT) || 1;
   const a = (p.atk.pl + p.atk.cr) / turns;
   return Math.max(0.25, Math.min(1, 0.35 + a * 0.4));
+}
+// 召喚より先に攻撃するか
+export function attackFirst(p) {
+  if (!p || !p.order) return false;
+  const n = p.order.atkFirst + p.order.useFirst;
+  return n >= 3 && p.order.atkFirst / n > 0.5;
+}
+// 召喚のあとでマナに置くか
+export function chargeLater(p) {
+  if (!p || !p.order) return false;
+  const n = p.order.chargeFirst + p.order.chargeLater;
+  return n >= 3 && p.order.chargeLater / n > 0.5;
 }
 // クリーチャーを攻撃する割合
 export function creatureRate(p) {
@@ -139,6 +375,15 @@ export function blockRate(p) {
   if (!p || p.myAtk < 3) return 0.5;
   return Math.max(0.05, Math.min(0.95, p.blk / p.myAtk));
 }
+// 待機中の効果：先に処理したい度合い（カード名）
+export function fxScore(p, name) {
+  if (!p || !p.fxSeen || !p.fxSeen[name]) return 0.5;
+  return (p.fxFirst[name] || 0) / p.fxSeen[name];
+}
+// 効果で選ぶカード：よく選んだカードほど高い
+export function pickScore(p, name) {
+  return (p && p.pickPref && p.pickPref[name]) || 0;
+}
 // プロフィールの要約（画面に出す）
 export function summary(p) {
   if (!p) return "";
@@ -148,5 +393,13 @@ export function summary(p) {
       .slice(0, k)
       .map(([n]) => `《${n}》`)
       .join("");
-  return [`記録${p.lines}行・${p.games}戦`, total(p.use) ? `よく使う：${top(p.use)}` : "", total(p.charge) ? `よくマナに置く：${top(p.charge)}` : "", `攻撃の強さ ${Math.round(aggression(p) * 100)}%`].filter(Boolean).join("　");
+  return [
+    `記録${p.lines}行・${p.games}戦・判断${p.decisions || 0}回`,
+    total(p.use) ? `よく使う：${top(p.use)}` : "",
+    total(p.charge) ? `よくマナに置く：${top(p.charge)}` : "",
+    attackFirst(p) ? "召喚より先に攻撃しがち" : "",
+    `攻撃の強さ ${Math.round(aggression(p) * 100)}%`,
+  ]
+    .filter(Boolean)
+    .join("　");
 }
