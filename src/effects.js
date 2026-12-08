@@ -879,6 +879,8 @@ export function joinFix(text) {
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
     .replace(/その中から([^。、]{1,30}?)と([^。、]{1,30}?)を最大(\d+)枚ずつ(手札に加え|墓地に置|マナゾーンに置)(てもよい|る|く)。/g, (m0, a, b, n, v) => `その中から${a}を${n}枚まで${v}てもよい。その中から${b}を${n}枚まで${v}てもよい。`)
     .replace(/自分と相手のクリーチャーを1体ずつ選ぶ。各プレイヤーは、残りの自身のクリーチャーをすべてマナゾーンに置く。/g, "【KEEPMANA】。")
+    // 7777777（キング・ザ・スロットン7・セプトン7の呪文側）
+    .replace(/相手は自身の山札の上から3枚を表向きにし、自分は[^。]*?選ぶ。[^。]*?表向きにした3枚を、[^。]*?山札の(?:一番)?下に置く。/g, "【S7】。")
     .replace(/(相手の[^。]{0,40}?(?:クリーチャー|エレメント)を\d+体)(?:選ぶ|(まで)選ぶ|選んでもよい)。((?:このターン|次の[^、。]{1,14}まで)、)?((?:その(?:選んだ)?クリーチャー|それ|相手は、?それ)[^。]*。)/g, (m0, a, b, c, d) => (JOIN_NEXT.test(d) ? `${a}${b || /もよい/.test(m0) ? "まで" : ""}選び、${c || ""}${d}` : m0));
 }
 // 選んだ相手のクリーチャーへの効果として読めるもの（parseDeck の最後のまとまりと合わせる）
@@ -997,6 +999,8 @@ function parseDeck(s, ctx) {
   if ((m = text.match(/^自分の(墓地|マナゾーン|手札)(?:のカード)?(?:をすべて)?を山札に加えてシャッフルする$/))) return [{ k: "all", from: ZONE[m[1]], to: "deck", may: false, f: {} }, { k: "shuffle" }];
   // 「各プレイヤーは自身のシールドゾーンにあるカードを3枚ずつ選び、残りを墓地に置く」（CRYMAX ジャオウガ）
   if ((m = text.match(/^各プレイヤーは自身のシールド(?:ゾーンにあるカード)?を(\d+)(?:枚|つ)ずつ選び、残りを墓地に置く$/))) return [{ k: "shkeep", n: +m[1], text: `お互いにシールドを${m[1]}つずつ残し、残りを墓地に置く` }];
+  // 7777777：相手は山札の上から3枚を表向きにし、自分が1枚（コスト）を選ぶ。そのコストの相手のクリーチャーすべてと3枚を、相手の山札の下へ
+  if (/^【S7】$/.test(text)) return [{ k: "s7", n: 3, text: "相手は山札の上から3枚を表向きにし、自分はその中から1枚（コスト）を選ぶ。そのコストの相手のクリーチャーすべてと、表向きにした3枚を相手の山札の下へ" }];
   // 【KEEPMANA】自分と相手のクリーチャーを1体ずつ選び、残りをマナゾーンへ（マンハッタンの心絵）
   if (/^【KEEPMANA】$/.test(text))
     return [
@@ -1005,6 +1009,11 @@ function parseDeck(s, ctx) {
     ];
   // 「相手のシールドを2つ選び、それ以外のシールドをすべてブレイクする」（アイアン・マンハッタン）
   if ((m = text.match(/^相手のシールドを(\d+)つ選び、それ以外のシールドをすべてブレイクする$/))) return [{ k: "oact", who: "me", zone: "shield", n: +m[1], upTo: false, may: false, keep: true, to: "hand", brk: true, f: {}, tapf: null, cond: "シールド", text: `相手のシールドを${m[1]}つ選ぶ（それ以外のシールドをすべてブレイク）` }];
+  // 「このターン、相手のクリーチャーすべてのパワーを-N する」：相手のクリーチャーすべて（相手の画面で、ターンの終わりまで）
+  if ((m = text.match(/^(このターン|次の[^、。]{1,14}まで)、相手の(.*?)クリーチャーすべてのパワーを([+\-−]\d+)する。?$/))) {
+    const until = (UNTIL.find(([re]) => re.test(m[1] + "、")) || [null, "turn"])[1];
+    return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: +m[3].replace("−", "-"), until, ...oFilter(m[2], "クリーチャー"), text }];
+  }
   // 選んだ相手のクリーチャーへの効果（joinFix で1文にしたもの）
   if ((m = text.match(/^相手の(.*?)(クリーチャー|エレメント)を(\d+)体(まで)?選び、(.+)$/))) {
     const base = { k: "oact", who: "me", zone: "battle", n: +m[3], upTo: !!m[4], may: !!m[4], ...oFilter(m[1], m[2]), text };
@@ -1272,12 +1281,12 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^このクリーチャーを(?:持ち主の|自分の)?手札に戻(?:す|してもよい)。?$/))) return [{ k: "self", to: "hand", bottom: false, may: /てもよい/.test(s) }];
     if ((q = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに|相手に)見せる。?$/))) {
       ctx.src = "look";
-      return [{ k: "look", n: +q[1] }];
+      return [{ k: "look", n: +q[1], open: true }];
     }
     if ((q = s.match(/^自分の手札を(\d+)枚(まで)?超次元ゾーンに置(?:く|いてもよい)。?$/))) return [{ k: "pick", from: "hand", n: +q[1], upTo: !!q[2], may: !!q[2] || /てもよい/.test(s), to: "hyper", f: {}, cond: "" }];
     if ((q = s.match(/^自分の山札をシャッフルし、(?:その後、)?(?:自分の)?上から(\d+)枚(?:目)?を表向きにする。?$/))) {
       ctx.src = "look";
-      return [{ k: "shuffle" }, { k: "look", n: +q[1] }];
+      return [{ k: "shuffle" }, { k: "look", n: +q[1], open: true }];
     }
     if (ctx.src && /^(?:その後、)?(?:それら?を)?好きな順序で(?:元に|山札の上に)戻す。?$/.test(s)) return [{ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }];
     if (/^このクリーチャーが表向きで(?:自分の)?シールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s) || /^この(?:呪文|カード)を唱えるコストを\d+少なくする。?$/.test(s) || /^ただし、?コストは\d+以下にはならない。?$/.test(s)) return [{ k: "note", text: s.replace(/。$/, "") }];
@@ -1286,7 +1295,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^自分の山札の上から1枚目を裏向きのまま、?(?:新しい)?シールド(?:として)?(?:自分の)?シールドゾーンに(?:加え|置)(?:る|く|てもよい|いてもよい)。?$/))) return [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: /てもよい/.test(s) }];
     if ((q = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:すべてのプレイヤーに|相手に)見せてもよい。?$/))) {
       ctx.src = "look";
-      return [{ k: "look", n: +q[1], may: true }];
+      return [{ k: "look", n: +q[1], may: true, open: true }];
     }
     if (/^この呪文をコストを支払わずに唱えてもよい。?$/.test(s)) return [{ k: "self", to: "cast", may: true }];
     // スマッシュ・バースト／ラスト・バースト：このカードの呪文側を唱える
@@ -1334,7 +1343,7 @@ function parseSentenceCore(s0, ctx) {
     return [{ k: "top", n: +m[1], up: m[3] === "シールド" && !!m[2], tap: !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚を(?:見る|表向きにする|見てもよい|表向きにしてもよい)。?$/))) {
     ctx.src = "look";
-    return [{ k: "look", n: +m[1], may: mayOf(s) }];
+    return [{ k: "look", n: +m[1], may: mayOf(s), ...(/表向き/.test(s) ? { open: true } : {}) }];
   }
   if ((m = s.match(/^自分の山札の上から(\d+)枚を見て、(.*)$/))) {
     ctx.src = "look";
@@ -1440,7 +1449,8 @@ function parseSentenceCore(s0, ctx) {
   // 「自分の山札の上から1枚を表向きにし、このクリーチャーの下に置く」
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにして?、?)(?:このクリーチャー|この)の下に置(?:く|いてもよい)。?$/))) {
     ctx.src = "look";
-    return [{ k: "look", n: +m[1] }, { k: "pick", from: "look", n: +m[1], may: mayOf(s), to: "under", host: "self", f: {}, cond: "" }];
+    // するかを先に決めてから表向きにする（モモキングダムXなど）
+    return [{ k: "topunder", n: +m[1], may: mayOf(s), host: "self" }];
   }
   // 「このタマシードを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」「それを自分の〜1体の下に置いてもよい」「それをこのクリーチャーの下に置いてもよい」
   if ((m = s.match(/^(このタマシード|このクリーチャー|それ|そのカード)を(?:自分の(.*?)クリーチャー(?:または(.*?)クリーチャー)?(?:1体)?の|このクリーチャーの)下に置(?:く|いてもよい)。?$/))) {
@@ -1533,7 +1543,7 @@ function parseBodyRaw(text) {
       { k: "rest", to: "deck", bottom: false, shuffle: false },
     ];
   // ヨビニオン：これよりコストが小さいクリーチャーが出るまで表向きにする（してもよい）
-  if (/^【ヨビニオン】/.test(t)) return [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー（ヨビニオン）" }];
+  if (/^【ヨビニオン】/.test(t)) return [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: "このクリーチャーよりコストが小さいクリーチャー（ヨビニオン）" }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true }];
   // 連鎖：山札の上から1枚目を見て、これよりコストが小さいクリーチャーなら出してもよい
   if ((m = t.match(/^【CHAIN(?::(\d+))?】/))) {
     const n = +(m[1] || 1);
@@ -1922,6 +1932,10 @@ export function stepLabel(x) {
       return `山札の上から${x.per ? "数えた数" : `${x.n}枚`}を${x.down ? "裏向きで" : ""}${x.tap ? "タップして" : ""}${ZJ[x.to] || x.to}へ${opt}`;
     case "look":
       return `山札の上から${x.n}枚を見る`;
+    case "s7":
+      return x.text;
+    case "topunder":
+      return `山札の上から${x.n}枚を表向きにして、このクリーチャーの下に置く`;
     case "gstrike":
       return "G・ストライク：相手のクリーチャーを1体選ぶ（このターン攻撃できない・任意）";
     case "win":

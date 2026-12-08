@@ -2312,7 +2312,8 @@ export default function BattleRecord() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [screen, setScreen] = useState("home");
   // デッキタブ：最初は「対戦・1人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
-  const [deckHub, setDeckHub] = useState("home"); // "home" | "vs" | "solo" | "build" | "cpu"
+  const [deckHub, setDeckHub] = useState("home");
+  const [deckTopKey, setDeckTopKey] = useState(0); // 下の「デッキ」を押し直したら、中の画面（デッキの詳細など）も最初に戻す // "home" | "vs" | "solo" | "build" | "cpu"
   // 実験機能（CPU対戦）：設定でコードを入れた端末だけ、デッキの画面に「CPUと対戦」が出る
   const [labOk, setLabOk] = useState(() => labOn());
   const [labCode, setLabCode] = useState("");
@@ -5981,6 +5982,17 @@ export default function BattleRecord() {
 
   // 下のタブで画面を切り替える。開いていた入力欄や詳細は閉じて、画面の先頭に戻る
   const goTab = (tab) => {
+    // デッキを開いているときにもう一度「デッキ」を押したら、デッキの項目のトップ（選ぶ画面）に戻る
+    if (tab === "deck" && screen === "deck") {
+      setDeckHub("home");
+      setDeckVsReady(false);
+      setDeckTopKey((k) => k + 1);
+      try {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch {
+        /* 古いブラウザ */
+      }
+    }
     setFilter("all");
     setFilterValue(null);
     setSelectedDate(null);
@@ -6274,6 +6286,7 @@ export default function BattleRecord() {
         );
         return deckHubTab === "search" ? (
           <CardBrowserScreen
+            key={deckTopKey}
             embedded
             headerSlot={segBack}
             styles={styles}
@@ -6286,7 +6299,7 @@ export default function BattleRecord() {
           <section style={{ margin: "12px 16px" }}>
             {back}
             <div style={{ marginBottom: 10 }}>{seg}</div>
-            <DeckBuilder styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
+            <DeckBuilder key={deckTopKey} styles={styles} lists={deckLists} matches={matches} onSave={persistDeckLists} deckProfiles={deckProfiles} onAttach={attachDeckListToProfile} />
           </section>
         );
       })()}

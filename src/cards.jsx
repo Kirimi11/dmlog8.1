@@ -1676,7 +1676,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: lists.find((l) => l.id === r.deckId) || soloList }) : null}
             deckId={soloList.id}
             deckChoices={
-              mode === "vs"
+              mode === "vs" || mode === "cpu"
                 ? lists.map((l) => ({
                     id: l.id,
                     name: l.name || "名前のないデッキ",
@@ -1686,10 +1686,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   }))
                 : null
             }
-            onPickDeck={mode === "vs" ? (id) => setSoloFor(id) : null}
+            onPickDeck={mode === "vs" || mode === "cpu" ? (id) => setSoloFor(id) : null}
             deckVer={soloList.updatedAt || ""}
             onEditDeck={
-              mode === "vs"
+              mode === "vs" || mode === "cpu"
                 ? (id) => {
                     const l = lists.find((x) => x.id === id);
                     if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner });
