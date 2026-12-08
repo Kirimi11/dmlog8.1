@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { labOn, unlockLab, lockLab } from "./cpu.js";
 import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
@@ -2311,7 +2312,11 @@ export default function BattleRecord() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [screen, setScreen] = useState("home");
   // デッキタブ：最初は「対戦・1人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
-  const [deckHub, setDeckHub] = useState("home"); // "home" | "vs" | "solo" | "build"
+  const [deckHub, setDeckHub] = useState("home"); // "home" | "vs" | "solo" | "build" | "cpu"
+  // 実験機能（CPU対戦）：設定でコードを入れた端末だけ、デッキの画面に「CPUと対戦」が出る
+  const [labOk, setLabOk] = useState(() => labOn());
+  const [labCode, setLabCode] = useState("");
+  const [labMsg, setLabMsg] = useState("");
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
@@ -6137,6 +6142,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "1人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot]] : []),
           ];
           return (
             <section style={{ margin: "16px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -6224,7 +6230,11 @@ export default function BattleRecord() {
             </section>
           );
         }
-        if (deckHub === "vs" || deckHub === "solo")
+        if (deckHub === "cpu" && !labOk) {
+          setTimeout(() => setDeckHub("home"), 0);
+          return null;
+        }
+        if (deckHub === "vs" || deckHub === "solo" || deckHub === "cpu")
           return (
             <section style={{ margin: "12px 16px" }}>
               {back}
@@ -6322,12 +6332,60 @@ export default function BattleRecord() {
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            ["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null],
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
             {{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key] && (
               <div style={styles.settingsGroupLabel}>{{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key]}</div>
             )}
+            {key === "lab" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>{labOk ? "CPU対戦が使えます。「デッキ」の画面の「デッキ作成」の下から始められます。" : "コードを入れると使えます"}</span>
+                  </span>
+                  {labOk && (
+                    <button
+                      onClick={() => {
+                        lockLab();
+                        setLabOk(false);
+                        setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
+                      }}
+                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 16, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                    >
+                      閉じる
+                    </button>
+                  )}
+                </div>
+                {!labOk && (
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <input
+                      value={labCode}
+                      onChange={(e) => setLabCode(e.target.value)}
+                      placeholder="コード"
+                      aria-label="実験機能のコード"
+                      autoCapitalize="characters"
+                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
+                    />
+                    <button
+                      onClick={async () => {
+                        const ok = await unlockLab(labCode).catch(() => false);
+                        setLabOk(!!ok);
+                        setLabMsg(ok ? "CPU対戦が使えるようになりました（「デッキ」の画面にあります）" : "コードが違います");
+                        if (ok) setLabCode("");
+                      }}
+                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                    >
+                      入れる
+                    </button>
+                  </div>
+                )}
+                {labMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{labMsg}</div>}
+              </div>
+            ) : (
             <button onClick={onClick} style={active ? styles.settingsItemActive : styles.settingsItem}>
               <Icon size={18} color={th("#8a7a5c")} />
               <span style={{ flex: 1, textAlign: "left" }}>
@@ -6336,6 +6394,7 @@ export default function BattleRecord() {
               </span>
               <ChevronRight size={16} color={th("#a89c80")} />
             </button>
+            )}
             {key === "links" && linksOpen && (
         <section style={styles.calendarCard}>
           <div style={styles.deckDbHeader}>

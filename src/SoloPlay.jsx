@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, unlockLab, lockLab, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -389,7 +389,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
@@ -495,8 +495,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [cpuProf, setCpuProf] = useState(""); // CPUがまねするプロフィール（相手のデッキ名）
   const [cpuDeck, setCpuDeck] = useState("opp"); // "opp"＝記録した相手のデッキ／"mine"＝自分と同じデッキ
   const [cpuRev, setCpuRev] = useState(0);
-  const [labCode, setLabCode] = useState(""); // 設定：実験機能のコード
-  const [labMsg, setLabMsg] = useState("");
   const [vsPass, setVsPass] = useState("");
   const [vsBusy, setVsBusy] = useState("");
   const [vsErr, setVsErr] = useState("");
@@ -2640,6 +2638,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     vsEnter(vsAuto);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vsAuto]);
+  // デッキタブの「CPUと対戦」から来たときは、CPUと対戦の画面をすぐ開く
+  useEffect(() => {
+    if (cpuStart && labOn() && !cpu) setVsOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cpuStart]);
   const vsLeave = () => {
     setCpuJob(null);
     setVs(null);
@@ -8751,13 +8754,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {vsOpen && (
         <Sheet P={P} onClose={() => setVsOpen(false)} z={40}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
-            <b style={{ flex: 1 }}>対戦</b>
+            <b style={{ flex: 1 }}>{cpuStart && !vs ? "CPUと対戦" : "対戦"}</b>
             <button onClick={() => setVsOpen(false)} style={sbtn(false)}>
               閉じる
             </button>
           </div>
           {!vs ? (
             <>
+              {!cpuStart && (<>
               <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>相手と同じ合言葉を入れると、同じ部屋に入って対戦できます。2人そろうと先攻・後攻をランダムに決めて始まります。</div>
               <input
                 value={vsPass}
@@ -8772,6 +8776,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {vsBusy || "部屋に入る"}
                 </button>
               </div>
+              </>)}
               {vsErr && <div style={{ fontSize: 12, color: P.accent, marginTop: 6 }}>{vsErr}</div>}
               {labOn() &&
                 !cpuMode &&
@@ -9417,50 +9422,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               閉じる
             </button>
           </div>
-          {!cpuMode && (
-            <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>実験機能（コードを入れると使えます）</div>
-              {labOn() ? (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
-                  <span style={{ color: "#3f8f55", fontWeight: 700 }}>CPU対戦：使えます</span>
-                  <span style={{ color: P.sub, flex: 1 }}>「対戦」の画面から始められます。自分のプレーをこの端末に覚えていきます。</span>
-                  <button
-                    onClick={() => {
-                      lockLab();
-                      setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
-                      setCpuRev((n) => n + 1);
-                    }}
-                    style={sbtn(false, { padding: "4px 10px" })}
-                  >
-                    閉じる
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: "flex", gap: 6 }}>
-                  <input
-                    value={labCode}
-                    onChange={(e) => setLabCode(e.target.value)}
-                    placeholder="コード"
-                    aria-label="実験機能のコード"
-                    autoCapitalize="characters"
-                    style={{ flex: 1, minWidth: 0, padding: "7px 9px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit" }}
-                  />
-                  <button
-                    onClick={async () => {
-                      const ok = await unlockLab(labCode).catch(() => false);
-                      setLabMsg(ok ? "CPU対戦が使えるようになりました（「対戦」の画面にあります）" : "コードが違います");
-                      if (ok) setLabCode("");
-                      setCpuRev((n) => n + 1);
-                    }}
-                    style={sbtn(true, { padding: "6px 12px" })}
-                  >
-                    入れる
-                  </button>
-                </div>
-              )}
-              {labMsg && <div style={{ fontSize: 11.5, color: P.accent, marginTop: 5 }}>{labMsg}</div>}
-            </div>
-          )}
           <div style={{ padding: "4px 0 10px", borderBottom: `1px solid ${P.line}`, marginBottom: 4 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>プレイマット（一人回し・対戦の画面だけ）</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

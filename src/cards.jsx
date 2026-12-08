@@ -1589,7 +1589,7 @@ export function KeyCardStatsSection({ styles, matches }) {
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null }) {
-  const pickMode = mode === "solo" || mode === "vs";
+  const pickMode = mode === "solo" || mode === "vs" || mode === "cpu";
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
@@ -1671,6 +1671,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             }}
             initialTab="solo"
             vsPass={mode === "vs" ? vsPass : ""}
+            cpuStart={mode === "cpu"}
             onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: lists.find((l) => l.id === r.deckId) || soloList }) : null}
             deckId={soloList.id}
             deckChoices={
@@ -1715,7 +1716,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       )}
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
-          <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
+          <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
+          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>次の画面でCPUのデッキとまねさせる記録を選べます</div>}
           {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
         </div>
       )}
@@ -1818,8 +1820,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   onClick={() => setSoloFor(l.id)}
                   style={{ flex: 1, padding: "11px 0", borderRadius: 8, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                 >
-                  {mode === "vs" ? <Swords size={15} /> : <BarChart3 size={15} />}
-                  {mode === "vs" ? "このデッキで対戦する" : "このデッキで一人回し"}
+                  {mode === "vs" || mode === "cpu" ? <Swords size={15} /> : <BarChart3 size={15} />}
+                  {mode === "vs" ? "このデッキで対戦する" : mode === "cpu" ? "このデッキでCPUと対戦" : "このデッキで一人回し"}
                 </button>
                 ) : (<>
                 <button
