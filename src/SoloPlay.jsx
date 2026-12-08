@@ -1430,6 +1430,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "shield" && to === "hand") s.brokenMe = (s.brokenMe || 0) + 1;
     // このターンに捨てた手札の数（マスターG・O・D・S）
     if (from === "hand" && to === "grave") s.discT = (s.discT || 0) + 1;
+    // このターンに引いたカードの数（山札の一番上から手札へ。ティガウォック）
+    if (from === "deck" && to === "hand" && s.z.deck[0] === id) s.drawT = (s.drawT || 0) + 1;
     // 2番ウッドのタイガーくん：手札以外からマナゾーンに置かれる時、かわりにバトルゾーンに出す
     if (to === "mana" && from !== "hand" && from !== "mana" && s.cards[id].c && manaToBattle(s.cards[id].c)) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は手札以外からマナゾーンに置かれる時、かわりにバトルゾーンに出る`];
@@ -1762,6 +1764,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.brk = [];
       s.brokenMe = 0;
       s.discT = 0;
+      s.drawT = 0;
       s.lastBrk = null;
       s.gyaku = [];
       s.tmp = expireTmp(s.tmp, "start");
@@ -1801,6 +1804,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
   // 対戦：相手にターンを渡す（送れなかったときは何度かやり直す）
+  const passAfterRef = useRef(false); // ターンの終わりの処理が済んだら相手にターンを渡す
   const passTurn = () => {
     if (!vs) return;
     if ((live.current.xturn || 0) > 0) {
@@ -1832,6 +1836,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       passTurn();
       return change(`${st.turn}ターン目を終了${extra ? `（${extra}）` : ""}`, (s) => {
         s.ended = true;
+        s.drawT = 0; // 「このターン引いた枚数」は相手のターンで数え直す
         s.later = (s.later || []).filter((r) => r.t > s.turn);
         s.tmp = expireTmp(s.tmp, "end");
         s.atk = null;
@@ -1855,12 +1860,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     change(`${st.turn}ターン目を終了`, (s) => {
       s.ended = true;
+      s.drawT = 0; // 「このターン引いた枚数」は相手のターンで数え直す
       s.later = (s.later || []).filter((r) => r.t > s.turn);
       s.tmp = expireTmp(s.tmp, "end");
       s.atk = null;
       s.kiri = null;
     });
-    passTurn();
+    // ターンの終わりの効果をすべて処理してから、相手にターンを渡す（下の useEffect）
+    passAfterRef.current = true;
     const s0 = live.current;
     queue([
       ...trigEffs("end"),
@@ -1875,6 +1882,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const reset = (first = st.first) => {
     autoRef.current = true;
+    passAfterRef.current = false;
     setSel(null);
     setPile(null);
     setHist({ entries: [{ label: `ゲーム開始（${first ? "先攻" : "後攻"}）`, turn: 0, st: setup(rows, first) }], idx: 0 });
@@ -3173,7 +3181,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (sd && s0.z.shield.length) out.push({ key: "shd", type: "act", a: { k: "act", act: "hand", from: "shield", f: {}, n: sd.max, perSel: true, per: 1, red: sd.per, what: "シールド" }, red: sd.per, label: "シールドを選んで軽減", note: `選んだシールド1つにつきコスト-${sd.per}（${sd.max}つまで。選んだシールドは手札へ、S・トリガーは使えない）` });
     }
     selfReductions(card.c).forEach((r, i) => {
-      if (r.k === "cond") {
+      if (r.k === "drawT") {
+        const d = s0.drawT || 0;
+        const b0 = costFor(card.c, mode) || 0;
+        out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(d * r.red, b0 - (r.min || 1))), label: `このターン引いた${d}枚につきコストを${r.red}少なく`, note: `強制・コストは${r.min || 1}より少なくならない（このターン引いたカード：${d}枚）`, on: true });
+      } else if (r.k === "cond") {
         const ok = condEval(r.cond, id, s0);
         out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}${ok === true ? "（満たしています）" : ok === false ? "（満たしていません）" : "（手で確認）"}`, on: ok === true });
       }
@@ -4678,6 +4690,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peekKey]);
+  // ターンの終わりの効果（処理待ちを含む）がすべて終わったら、相手にターンを渡す
+  useEffect(() => {
+    if (!passAfterRef.current) return;
+    const s0 = live.current;
+    if (!s0.ended) return void (passAfterRef.current = false); // 巻き戻した
+    if (fxRef.current || pendRef.current.length || s0.z.look.length || coin) return;
+    passAfterRef.current = false;
+    passTurn();
+  });
   // ターンの自動開始：処理中の効果・攻撃・コインなどがなくなったら、次のターンへ進む
   useEffect(() => {
     if (!autoRef.current) return;

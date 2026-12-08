@@ -2367,6 +2367,13 @@ export function selfReductions(card) {
       }
       continue;
     }
+    // 「このクリーチャーの召喚コストを、このターン自分が引いたカード1枚につき1少なくする」（ティガウォック）
+    m = l.match(/^この(?:クリーチャー|呪文)の(?:召喚)?コストを、?このターン(?:に)?自分が引いたカード1枚につき(\d+)少なくする/);
+    if (m) {
+      const mn = l.match(/コストは(\d+)以下にはならない/);
+      out.push({ k: "drawT", red: +m[1], min: mn ? +mn[1] + 1 : 1, text: l });
+      continue;
+    }
     if (/につき/.test(l)) continue;
     m = l.match(/^([^。]*?(?:あれば|なら|するなら))、この(?:クリーチャー|呪文|カード)(?:の召喚|を召喚する|を唱える|の)?コストを(\d+)少なく(してもよい|する)/);
     if (m) out.push({ k: "cond", red: +m[2], opt: m[3] === "してもよい", cond: m[1], text: l });
