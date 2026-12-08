@@ -523,6 +523,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [snapRetry, setSnapRetry] = useState(0);
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const oppSnapRef = useRef(null);
+  const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
   oppSnapRef.current = oppSnap;
   const [gyakuPay, setGyakuPay] = useState(null); // 逆転撃：次の自分のターンのはじめに払うコスト [{ name, n, civs }]
@@ -695,9 +696,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 対戦中に山札が0枚になったら負け
   const deckLeft = st.z.deck.length;
   useEffect(() => {
-    if (!vs || vsPhase !== "game" || !vsTurn || vsResultRef.current || !st.turn || deckLeft > 0) return;
-    // 「山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに勝つ」（シャコガイルなど）
-    const saver = st.z.battle.find((id) => st.cards[id].up && /山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに(?:自分は)?(?:ゲームに)?勝つ/.test(cleanText((st.cards[id].c || {}).e || "")));
+    if (!st.turn || deckLeft > 0) return;
+    // 「山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに勝つ」（シャコガイルなど）。引いて山札がなくなったときだけ
+    const saver = st.drewOut ? st.z.battle.find((id) => st.cards[id].up && /山札の最後の1枚を引いたことによって自分がゲームに負ける時、かわりに(?:自分は)?(?:ゲームに)?勝つ/.test(cleanText((st.cards[id].c || {}).e || ""))) : null;
+    // 一人回し：シャコガイルなどがあれば勝ち
+    if (!vs) {
+      if (saver && !st.win) {
+        const nm = st.cards[saver].n;
+        change(`《${nm}》の効果：山札の最後の1枚を引いたので、負けるかわりに勝つ`, (s) => (s.win = s.win || s.turn || 1));
+        flash(`《${nm}》の効果で、負けるかわりにゲームに勝ちました！`, 6000);
+      }
+      return;
+    }
+    if (vsPhase !== "game" || !vsTurn || vsResultRef.current) return;
     if (saver) {
       const nm = st.cards[saver].n;
       change(`《${nm}》の効果：山札がなくなったので、負けるかわりに勝つ`, (s) => (s.win = s.win || s.turn || 1));
@@ -1025,6 +1036,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setTimeout(() => flash(m, 4000), 50);
       delete n.exlMsg;
     }
+    // 山札の最後の1枚を引いた（手札に入った）か：シャコガイルの特殊勝利用
+    if (prev.z.deck.length > 0 && n.z.deck.length === 0) n.drewOut = prev.z.deck.every((id) => n.z.hand.includes(id));
+    else if (n.z.deck.length > 0 && n.drewOut) delete n.drewOut;
     live.current = n;
     leaveCheck(prev, n);
     jingiCheck(prev, n);
@@ -1160,6 +1174,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto) return;
     const left = prev.z.battle.filter((id) => !n.z.battle.includes(id) && zoneOf(n, id) && !isSpell(n.cards[id].c));
     if (!left.length) return;
+    // 「相手の呪文またはバトルゾーンにある相手のクリーチャーの能力によって、このクリーチャーが離れる時、自分はゲームに勝つ」（ケンゲキオージャ）
+    if (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
+      const kw = left.find((id) => /相手の呪文(?:または|か)バトルゾーンにある相手のクリーチャーの能力によって、このクリーチャーが離れる時、自分はゲームに勝つ/.test(cleanText(n.cards[id].c.e || "")));
+      if (kw) {
+        const nm = n.cards[kw].n;
+        setTimeout(() => {
+          change(`《${nm}》が相手の効果で離れたので、ゲームに勝つ`, (s) => (s.win = s.win || s.turn || 1));
+          flash(`《${nm}》の効果でゲームに勝ちました！`, 6000);
+          vsSend({ t: "won", by: nm });
+          vsFinish(true, "effect");
+        }, 0);
+        return;
+      }
+    }
     const to = (id) => zoneOf(n, id);
     const effs = [];
     left.forEach((id) => {
@@ -2862,7 +2890,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setVsPeek(m.names || []);
     } else if (m.t === "req") {
       setVsReqs((r) => [...r, { key: m.i, by: m.by, text: m.text }]);
-    } else if (m.t === "act") vsApply(m);
+    } else if (m.t === "act") {
+      // 相手の呪文・クリーチャーの能力で動いている間（ケンゲキオージャの特殊勝利用）
+      oppFxRef.current = true;
+      try {
+        vsApply(m);
+      } finally {
+        oppFxRef.current = false;
+      }
+    }
   };
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
   const vsOact = (x, by, idx) => {
