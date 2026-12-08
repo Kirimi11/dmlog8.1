@@ -34,6 +34,9 @@ const KW_EXPAND = [
 ];
 export function expandKw(e, kind) {
   let t = String(e || "").normalize("NFKC");
+  // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
+  t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
+  t = t.replace(/シールドが1つもないプレイヤーがいれば、/g, "シールドが1つもないプレイヤーがいるなら、");
   // 「出た時」の書き方のゆれをそろえる（直接「このクリーチャーが出た時、」と書いていなくても、出た時に誘発する）
   if (kind !== "spell" && /出た時/.test(t))
     t = t
@@ -427,6 +430,8 @@ export function parseIf(c0) {
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
+  // 「シールドが1つもないプレイヤーがいれば」（CRY-S-MAX ジャオウガの鬼エンド）
+  if (/^(?:自分の)?シールドが1つもないプレイヤーがい(?:る)?$/.test(c)) return { noShAny: true };
   // 水晶武装：マナゾーンの裏向きのカードの数
   if ((x = c.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚(以上|以下)$/))) return { zone: "mana", down: true, n: +x[1], op: x[2] };
   // 光臨：このクリーチャーがタップしている
@@ -984,6 +989,8 @@ function parseDeck(s, ctx) {
   }
   // 「自分の墓地を山札に加えてシャッフルする」
   if ((m = text.match(/^自分の(墓地|マナゾーン|手札)(?:のカード)?(?:をすべて)?を山札に加えてシャッフルする$/))) return [{ k: "all", from: ZONE[m[1]], to: "deck", may: false, f: {} }, { k: "shuffle" }];
+  // 「各プレイヤーは自身のシールドゾーンにあるカードを3枚ずつ選び、残りを墓地に置く」（CRYMAX ジャオウガ）
+  if ((m = text.match(/^各プレイヤーは自身のシールド(?:ゾーンにあるカード)?を(\d+)(?:枚|つ)ずつ選び、残りを墓地に置く$/))) return [{ k: "shkeep", n: +m[1], text: `お互いにシールドを${m[1]}つずつ残し、残りを墓地に置く` }];
   // 【KEEPMANA】自分と相手のクリーチャーを1体ずつ選び、残りをマナゾーンへ（マンハッタンの心絵）
   if (/^【KEEPMANA】$/.test(text))
     return [
@@ -3027,8 +3034,11 @@ export function rinneOf(card) {
 // S-MAX進化：「自分がゲームに負ける時、かわりにこのクリーチャーを破壊するか、自分の手札から《X》を1枚捨てる」→ { discard（捨てられるカードの名前） } か null
 export function smaxOf(card) {
   if (!card || !card.e) return null;
-  const l = String(card.e).normalize("NFKC").split("\n").find((x) => /^\s*S-MAX進化\s*[:：]/.test(x));
+  const l = String(card.e).normalize("NFKC").split("\n").find((x) => /^\s*(?:鬼|CRY-)?S-MAX進化\s*[:：]/.test(x));
   if (!l) return null;
+  // 鬼S-MAX進化・CRY-S-MAX進化：「負ける時または離れる時、かわりに自分の表向きのカードを3枚破壊する（か、自分のシールドを1つ墓地に置く）」
+  const u = l.match(/かわりに自分の表向きのカードを(\d+)枚破壊(?:するか、自分のシールドを(\d+)つ墓地に置)?/);
+  if (u) return { discard: null, up: +u[1], shield: u[2] ? +u[2] : 0, leave: /離れる時/.test(l) };
   const m = l.match(/手札から《([^》]+)》を1枚捨てる/);
   return { discard: m ? m[1] : null };
 }
