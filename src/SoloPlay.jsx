@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
-import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
+import { CardImage, CivDots, palette, useCardText, useCards, findCard, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
@@ -401,7 +401,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
 }
 
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
@@ -505,7 +505,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
   const [cpuProf, setCpuProf] = useState(() => (labOn() && loadProfiles()[ALL_ME] ? ALL_ME : "")); // CPUがまねするプロフィール（相手のデッキ名）
-  const [cpuDeck, setCpuDeck] = useState("opp"); // "opp"＝記録した相手のデッキ／"mine"＝自分と同じデッキ
+  // CPU用に中を見て直したデッキ（この端末に覚える）{ name, cards:[{n,q}] }
+  const [cpuCustom, setCpuCustom] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("dmlog_cpu_deck") || "null");
+      return v && Array.isArray(v.cards) && v.cards.length ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const [cpuEdit, setCpuEdit] = useState(null); // 編集画面に渡すデッキ { name, cards }
+  const [cpuDeck, setCpuDeck] = useState(() => (cpuCustom ? "custom" : "opp")); // "opp"＝記録した相手のデッキ／"mine"＝自分と同じデッキ
   const [cpuRev, setCpuRev] = useState(0);
   const [vsPass, setVsPass] = useState("");
   const [vsBusy, setVsBusy] = useState("");
@@ -4730,7 +4740,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       payExec(!pay.noMana);
       return pause(600);
     }
-    if (evo) return void press(/^(進化して出す|重ねずに出す.*)$/);
+    if (evo) {
+      // 進化元を選ぶ：条件に合うカードを選んでから「進化して出す」。選べなければ重ねずに出す・やめる
+      if (press(/^進化して出す$/)) return;
+      const c1 = document.querySelector('[data-evocand="1"]');
+      if (c1) return void (c1.click(), pause(400));
+      if (press(/^(重ねずに出す.*|進化元なしで出す)$/)) return;
+      return void press(/^キャンセル$/);
+    }
     // 山札の上を見ている（並べ替え）：今の並びで戻す
     if (!fx && s0.z.look && s0.z.look.length && press(/^(この並びで上に戻す|今の並びで戻す|この並びで下に戻す|今の並びで下に戻す)$/)) return;
     // 相手の効果で、自分のカードを手で処理する依頼：できるだけ受けて「処理した」
@@ -8813,6 +8830,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         );
       })()}
+      {/* CPU対戦（実験）：CPUのデッキの中を見る・直す（直したデッキは「CPU用に直したデッキ」として覚える。元のデッキは変えない） */}
+      {cpuEdit && (
+        <DeckEditorScreen
+          styles={deckStyles || {}}
+          z={300}
+          title="CPUのデッキ"
+          initial={{ name: cpuEdit.name, cards: cpuEdit.cards, format: "advance" }}
+          isNew={false}
+          onClose={() => setCpuEdit(null)}
+          onSave={({ name, cards }) => {
+            const v = { name: (name || "").trim() || "CPUのデッキ", cards: (cards || []).map((x) => ({ n: x.n, q: x.q })) };
+            if (v.cards.length) {
+              setCpuCustom(v);
+              setCpuDeck("custom");
+              try {
+                localStorage.setItem("dmlog_cpu_deck", JSON.stringify(v));
+              } catch {
+                /* 覚えられなくても今回は使える */
+              }
+            }
+            setCpuEdit(null);
+          }}
+        />
+      )}
       {/* CPU対戦（実験）：CPUの画面を見えないところで開く */}
       {cpuJob && vs && String(vs.room).startsWith("cpu-") && (
         <iframe title="CPU" aria-hidden="true" tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={{ position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
@@ -8862,12 +8903,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     saved = [];
                   }
                   const pickSaved = cpuDeck.startsWith("list:") ? saved.find((d) => "list:" + d.id === cpuDeck) : null;
-                  const deckCardsSel = useOpp ? cur.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
+                  const useCustom = cpuDeck === "custom" && cpuCustom;
+                  const deckCardsSel = useCustom ? cpuCustom.cards.map((x) => ({ n: x.n, q: x.q })) : useOpp ? cur.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
                   const start = () => {
                     const id = Math.random().toString(36).slice(2, 10);
                     const cards = deckCardsSel;
                     try {
-                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useOpp ? `CPU：${cpuProf.replace(/^(自分|相手)：/, "")}` : pickSaved ? `CPU：${pickSaved.name || "デッキ"}` : `CPU：${deckName || "デッキ"}` }));
+                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useCustom ? `CPU：${cpuCustom.name || "デッキ"}` : useOpp ? `CPU：${cpuProf.replace(/^(自分|相手)：/, "")}` : pickSaved ? `CPU：${pickSaved.name || "デッキ"}` : `CPU：${deckName || "デッキ"}` }));
                     } catch {
                       return setVsErr("CPUの準備ができませんでした（保存できません）");
                     }
@@ -8942,11 +8984,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
                         CPUのデッキ：
                         <select
-                          value={useOpp ? "opp" : pickSaved ? cpuDeck : "mine"}
+                          value={useCustom ? "custom" : useOpp ? "opp" : pickSaved ? cpuDeck : "mine"}
                           onChange={(e) => setCpuDeck(e.target.value)}
                           aria-label="CPUのデッキ"
                           style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
                         >
+                          {cpuCustom && <option value="custom">CPU用に直したデッキ（{cpuCustom.name || "デッキ"}）</option>}
                           {cur && cur.dl && <option value="opp">記録したデッキ（{cur.name.replace(/^(自分|相手)：/, "")}）</option>}
                           <option value="mine">いまのデッキ（{deckName || "このデッキ"}）</option>
                           {saved.map((d) => (
@@ -8955,6 +8998,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             </option>
                           ))}
                         </select>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center", fontSize: 11.5, color: P.sub }}>
+                        <span style={{ flex: 1 }}>
+                          {deckCardsSel.reduce((a, x) => a + (+x.q || 0), 0)}枚：{[...deckCardsSel].sort((a, b) => b.q - a.q).slice(0, 3).map((x) => `《${String(x.n).split("／")[0]}》×${x.q}`).join("")}
+                          {deckCardsSel.length > 3 ? "…" : ""}
+                        </span>
+                        <button
+                          onClick={() =>
+                            setCpuEdit({
+                              name: useCustom ? cpuCustom.name : useOpp ? cpuProf.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
+                              cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
+                            })
+                          }
+                          style={sbtn(false, { padding: "5px 10px" })}
+                        >
+                          中を見る・編集
+                        </button>
                       </div>
                       {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>デッキリストはまだ記録がありません（自分のデッキは3ターン以上回すと、相手のデッキは対戦の記録画面で見せ合うと覚えます）。</div>}
                       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
@@ -9222,7 +9282,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const ok = okIds.includes(x);
                   const full = !info.many && chosen.length >= info.n && !on;
                   return (
-                    <div key={x} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                    <div key={x} data-evocand={ok && !on ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       <CardImage card={st.cards[x].c} name={st.cards[x].n} width={52} />
                       {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
                     </div>

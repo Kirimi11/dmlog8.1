@@ -245,7 +245,7 @@ function Analysis({ main, P }) {
   );
 }
 
-export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "", onRecord = null, deckId = "", deckChoices = null, onPickDeck = null, deckVer = "", onEditDeck = null, cpuStart = false }) {
+export default function DeckAnalysis({ rows, starters, setStarters, onClose, initialTab = "draw", title = "デッキの分析", vsPass = "", onRecord = null, deckId = "", deckChoices = null, onPickDeck = null, deckVer = "", onEditDeck = null, cpuStart = false, styles = null }) {
   const P = palette();
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
@@ -287,7 +287,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
       </div>
       <div style={{ display: vsOn || short ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} />}
+        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}

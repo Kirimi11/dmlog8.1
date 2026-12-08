@@ -1672,6 +1672,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             initialTab="solo"
             vsPass={mode === "vs" ? vsPass : ""}
             cpuStart={mode === "cpu"}
+            styles={styles}
             onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: lists.find((l) => l.id === r.deckId) || soloList }) : null}
             deckId={soloList.id}
             deckChoices={
