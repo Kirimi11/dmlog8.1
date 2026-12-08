@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, CivDots, palette, useCardText, useCards, findCard } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -492,7 +492,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vs, setVs] = useState(null); // { room, seat, first } 部屋に入っている
   const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
-  const [cpuProf, setCpuProf] = useState(""); // CPUがまねするプロフィール（相手のデッキ名）
+  const [cpuProf, setCpuProf] = useState(() => (labOn() && loadProfiles()[ALL_ME] ? ALL_ME : "")); // CPUがまねするプロフィール（相手のデッキ名）
   const [cpuDeck, setCpuDeck] = useState("opp"); // "opp"＝記録した相手のデッキ／"mine"＝自分と同じデッキ
   const [cpuRev, setCpuRev] = useState(0);
   const [vsPass, setVsPass] = useState("");
@@ -4942,7 +4942,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (st.cards[id].tap) return flash("タップしているクリーチャーは攻撃できません");
         return attack(id, "player");
       }
-      if (from === "hand" && to === "battle") return useAny(id, false, true);
+      // バトルゾーンへ動かすと「使う」と同じ（召喚・詠唱。手札・マナ・墓地・シールドから）
+      if (to === "battle" && ["hand", "mana", "grave", "shield"].includes(from)) return useAny(id);
       // 手札から多色カードをマナに置くときはタップして置く
       move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
     };
@@ -4973,7 +4974,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!k || k === d.from || k === "look") return null;
     if (k === "opp") return d.atk ? "相手プレイヤーを攻撃" : null;
     if (k === "use") return "使う";
-    if (d.from === "hand" && k === "battle") return "出す・唱える";
+    if (k === "battle" && ["hand", "mana", "grave", "shield"].includes(d.from)) return "使う（召喚・詠唱）";
     if (d.from === "hand" && k === "mana") return "マナに置く";
     return `${ZN[k] || k}へ`;
   };
@@ -5423,7 +5424,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         );
       })}
-      <div data-zone="use" style={{ flexShrink: 0, width: 52, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 10, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", transition: "box-shadow .15s", ...zoneGlow("use") }}>
+      {st.z.use.length > 0 && <div data-zone="use" style={{ flexShrink: 0, width: 52, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 10, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", transition: "box-shadow .15s", ...zoneGlow("use") }}>
         {st.z.use.length ? (
           st.z.use.map((id) => <PlayCard key={id} card={st.cards[id]} w={26} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} />)
         ) : (
@@ -5432,7 +5433,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <span style={{ fontSize: 9.5, color: P.sub }}>使う</span>
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
   // 手札：画面の下のふちに扇形に重ねて並べる（タップで大きく見て操作、動かしてバトルゾーンやマナへ）
@@ -7533,8 +7534,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           );
         })()}
 
-      {/* 使う：ここに動かすと召喚・詠唱 */}
-      {!opt.simple && <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
+      {/* 使用中のカード（代わりのコストで使っている途中など）。使うときはバトルゾーンへ動かす */}
+      {!opt.simple && st.z.use.length > 0 && <div data-zone="use" style={{ marginTop: 8, borderRadius: 8, padding: 6, border: `1.5px dashed ${drag && drag.over === "use" ? P.accent : P.line}`, background: drag && drag.over === "use" ? P.tray : "transparent", display: "flex", alignItems: "center", gap: 6, minHeight: 34 }}>
         <Play size={14} color={P.accent} />
         {st.z.use.length ? (
           <>
@@ -7550,7 +7551,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 指で動かしているカード */}
       {drag && (
-        <div style={{ position: "fixed", left: drag.x - 34, top: drag.y - (opt.simple ? 128 : 60), zIndex: 50, pointerEvents: "none", display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div style={{ position: "fixed", left: drag.x - 34, top: drag.y - 48, zIndex: 50, pointerEvents: "none", display: "flex", flexDirection: "column", alignItems: "center" }}>
           <div style={{ transform: `rotate(${drag.atk ? -8 : 4}deg) scale(1.06)`, filter: "drop-shadow(0 10px 14px rgba(0,0,0,.45))", opacity: 0.95 }}>{st.cards[drag.id].up ? <CardImage card={st.cards[drag.id].c} name={st.cards[drag.id].n} width={68} /> : <CardBack w={68} />}</div>
           {(() => {
             const a = opt.simple ? dragAction(drag) : drag.over ? ZN[drag.over] : null;
@@ -8784,7 +8785,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   // CPU対戦（実験・自分だけ）：対戦で覚えた相手のプレーをまねするCPUと戦う
                   void cpuRev;
                   const profs = loadProfiles();
-                  const keys = Object.keys(profs).sort((a, b) => (profs[b].at || 0) - (profs[a].at || 0));
+                  const keys = Object.keys(profs).sort((a, b) => (b === ALL_ME) - (a === ALL_ME) || (profs[b].at || 0) - (profs[a].at || 0));
                   const cur = profs[cpuProf] || null;
                   const useOpp = cpuDeck === "opp" && cur && Array.isArray(cur.dl) && cur.dl.length;
                   // 保存しているデッキ（デッキ一覧）からも選べる
@@ -8860,7 +8861,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           {(() => {
                             const deckCards = deckCardsSel.map((x) => [x.n, x.q]);
                             const mx = ((buildCpuProfile(cpuProf, deckCards) || {}).mixed || []).sort((a, b) => b.w - a.w);
-                            return mx.length ? <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>似ているデッキの記録も使います：{mx.slice(0, 4).map((m) => `${m.name}（${m.w}%）`).join("・")}</div> : null;
+                            const all = mx.some((m) => m.name === ALL_ME);
+                            const sim = mx.filter((m) => m.name !== ALL_ME);
+                            return (
+                              <>
+                                {(all || cpuProf === ALL_ME) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>動きのくせ（攻撃のタイミング・順番・ブロック・効果の処理順）は、すべての対戦の自分のプレー（{(profs[ALL_ME] || {}).games || 0}戦）から覚えています。</div>}
+                                {sim.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>カードの選び方は、似ているデッキの記録も使います：{sim.slice(0, 4).map((m) => `${m.name}（${m.w}%）`).join("・")}</div>}
+                              </>
+                            );
                           })()}
                           {cur.vs && Object.keys(cur.vs).length > 0 && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>相手のデッキ別の動き：{Object.keys(cur.vs).slice(0, 5).join("・")}</div>}
                         </div>

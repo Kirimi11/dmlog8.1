@@ -40,12 +40,42 @@ export function lockLab() {
   }
 }
 
+// 自分のすべての対戦（一人回し・対戦・どのデッキでも）のプレーをまとめた記録
+export const ALL_ME = "自分：すべての対戦";
+const NUMK = ["charge", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"];
+// a に b を足す（数え）
+function addInto(a, b, w = 1) {
+  NUMK.forEach((k) => Object.entries(b[k] || {}).forEach(([n, v]) => (a[k][n] = (a[k][n] || 0) + v * w)));
+  Object.entries(b.use || {}).forEach(([n, v]) => {
+    const u = a.use[n] || (a.use[n] = { c: 0, t: 0 });
+    u.c += v.c * w;
+    u.t += v.t * w;
+  });
+  Object.keys(a.order).forEach((k) => (a.order[k] += ((b.order || {})[k] || 0) * w));
+  a.atk.pl += ((b.atk || {}).pl || 0) * w;
+  a.atk.cr += ((b.atk || {}).cr || 0) * w;
+  ["blk", "trig", "myAtk", "decisions", "lines", "games"].forEach((k) => (a[k] += (b[k] || 0) * w));
+  Object.entries(b.vs || {}).forEach(([t, v]) => {
+    const V = a.vs[t] || (a.vs[t] = { atkT: {}, turnT: {}, blk: 0, games: 0 });
+    ["atkT", "turnT"].forEach((k) => Object.entries(v[k] || {}).forEach(([n, x]) => (V[k][n] = (V[k][n] || 0) + x * w)));
+    V.blk += (v.blk || 0) * w;
+  });
+}
 export function loadProfiles() {
+  let all;
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") || {};
+    all = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
   } catch {
     return {};
   }
+  // 前からある自分の記録を、すべての対戦の記録にまとめる（はじめの1回だけ）
+  if (!all[ALL_ME] && Object.values(all).some((p) => p && p.me)) {
+    const A = blank(ALL_ME, true);
+    Object.values(all).forEach((p) => p && p.me && addInto(A, p));
+    all[ALL_ME] = A;
+    saveProfiles(all);
+  }
+  return all;
 }
 function saveProfiles(p) {
   try {
@@ -157,6 +187,12 @@ export function recordSeen(name, names) {
 export function recordLog(name, entries, seen, me = false, oppType = "") {
   if (!name || !entries || !entries.length) return;
   const all = loadProfiles();
+  // 自分のプレーは、デッキごとの記録と「すべての対戦」の記録の両方に覚える
+  const ok = countLog(all, name, entries, seen, me, oppType);
+  const ok2 = me && name !== ALL_ME ? countLog(all, ALL_ME, entries, seen.__all || (seen.__all = new Set()), true, oppType) : false;
+  if (ok || ok2) saveProfiles(all);
+}
+function countLog(all, name, entries, seen, me, oppType) {
   const p = prof(all, name, me);
   const V = oppType ? p.vs[oppType] || (p.vs[oppType] = { atkT: {}, turnT: {}, blk: 0, games: 0 }) : null;
   let n = 0;
@@ -205,29 +241,33 @@ export function recordLog(name, entries, seen, me = false, oppType = "") {
       p.cur = null;
     }
   });
-  if (!n) return;
+  if (!n) return false;
   p.lines += n;
   p.at = Date.now();
-  saveProfiles(all);
+  return true;
 }
 export const recordOppLog = (name, entries, seen) => recordLog(name, entries, seen, false);
 // 待機中の効果を、どれから処理したか
 export function recordFxOrder(name, chosen, others) {
   if (!name || !chosen) return;
   const all = loadProfiles();
-  const p = prof(all, name, true);
-  p.fxFirst[chosen] = (p.fxFirst[chosen] || 0) + 1;
-  [chosen, ...others].forEach((n) => (p.fxSeen[n] = (p.fxSeen[n] || 0) + 1));
-  p.decisions++;
+  [...new Set([name, ALL_ME])].forEach((k) => {
+    const p = prof(all, k, true);
+    p.fxFirst[chosen] = (p.fxFirst[chosen] || 0) + 1;
+    [chosen, ...others].forEach((n) => (p.fxSeen[n] = (p.fxSeen[n] || 0) + 1));
+    p.decisions++;
+  });
   saveProfiles(all);
 }
 // 効果で選んだカード
 export function recordPick(name, names) {
   if (!name || !names || !names.length) return;
   const all = loadProfiles();
-  const p = prof(all, name, true);
-  names.forEach((n) => (p.pickPref[n] = (p.pickPref[n] || 0) + 1));
-  p.decisions++;
+  [...new Set([name, ALL_ME])].forEach((k) => {
+    const p = prof(all, k, true);
+    names.forEach((n) => (p.pickPref[n] = (p.pickPref[n] || 0) + 1));
+    p.decisions++;
+  });
   saveProfiles(all);
 }
 // 自分が攻撃した回数（相手のブロックの割合を出す用）
@@ -252,6 +292,7 @@ export function recordGame(name, me = false, dl = null) {
   const p = prof(all, name, me);
   p.games++;
   if (dl) p.dl = dl;
+  if (me && name !== ALL_ME) prof(all, ALL_ME, true).games++;
   saveProfiles(all);
 }
 
@@ -391,8 +432,16 @@ export function buildCpuProfile(key, deckNames) {
   const out = JSON.parse(JSON.stringify(base));
   ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach((k) => (out[k] = out[k] || {}));
   out.mixed = [];
+  if (key === ALL_ME) return out; // すべての対戦の記録は、もう全部入っている
+  // 自分のまね：動きのくせ（攻撃のタイミング・順番・ブロック・効果の処理順・相手別の動き）は、すべての対戦の自分のプレーから
+  const A = base.me && all[ALL_ME];
+  if (A) {
+    ["atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "order", "atk", "vs"].forEach((k) => (out[k] = JSON.parse(JSON.stringify(A[k] || out[k]))));
+    ["blk", "trig", "myAtk"].forEach((k) => (out[k] = A[k] || 0));
+    out.mixed.push({ name: ALL_ME, w: 100 });
+  }
   Object.values(all).forEach((p) => {
-    if (p === base || !p.dl) return;
+    if (p === base || !p.dl || p.name === ALL_ME) return;
     const w = similarity(mine, p.dl);
     if (w < 0.15) return;
     const ww = w * (p.me === base.me ? 1 : 0.5); // 自分のまねなら自分の記録を、相手のまねなら相手の記録を重く
@@ -401,10 +450,14 @@ export function buildCpuProfile(key, deckNames) {
         if (typeof v === "number") out[k][n] = (out[k][n] || 0) + v * ww;
         else out[k][n] = { c: ((out[k][n] && out[k][n].c) || 0) + v.c * ww, t: ((out[k][n] && out[k][n].t) || 0) + v.t * ww };
       });
-    ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach(addNum);
-    if (p.order) Object.keys(out.order).forEach((k) => (out.order[k] += (p.order[k] || 0) * ww));
-    out.atk.pl += p.atk.pl * ww;
-    out.atk.cr += p.atk.cr * ww;
+    // 自分の動きのくせは「すべての対戦」に入っているので、似ているデッキからはカードの選び方だけ足す
+    if (A && p.me) ["charge", "use", "combo"].forEach(addNum);
+    else {
+      ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach(addNum);
+      if (p.order) Object.keys(out.order).forEach((k) => (out.order[k] += (p.order[k] || 0) * ww));
+      out.atk.pl += p.atk.pl * ww;
+      out.atk.cr += p.atk.cr * ww;
+    }
     out.mixed.push({ name: p.name, w: Math.round(w * 100) });
   });
   return out;
