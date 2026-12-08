@@ -423,6 +423,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
+  const [waitSel, setWaitSel] = useState(null); // 複数の効果が待機中：どれを先に処理するか（選んでからOK）
   const [stopArm, setStopArm] = useState(null); // 「中止」を1回押した効果（もう一度押すと中止）
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
@@ -5429,6 +5430,34 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </>
               );
               // 待機中の効果の一覧
+              // 選ぶ画面の見出し（「〜を選んでください」を大きく中央に）
+              const askHead = (t) => <div style={{ textAlign: "center", fontSize: 15, fontWeight: 800, color: P.text, padding: "2px 0 8px", marginBottom: 8, borderBottom: `2px solid ${P.accent}` }}>{t}</div>;
+              // 選択肢を大きな札にする：見出し（名前）・効果の文・右にカードの絵。押すと選択、決定で実行
+              const optPanel = ({ key, on, onClick, title, text, card, mark }) => (
+                <button
+                  key={key}
+                  onClick={onClick}
+                  style={{ display: "flex", flexShrink: 0, gap: 8, alignItems: "stretch", width: "100%", textAlign: "left", padding: 0, borderRadius: 10, overflow: "hidden", border: `2px solid ${on ? P.accent : P.line}`, background: on ? P.tray : P.card, boxShadow: on ? `0 0 0 3px ${P.accent}33` : "0 1px 2px rgba(0,0,0,.08)", color: P.text, fontFamily: "inherit", cursor: "pointer" }}
+                >
+                  <span style={{ width: 6, flexShrink: 0, background: on ? P.accent : P.line }} />
+                  <span style={{ flex: 1, minWidth: 0, padding: "8px 4px 9px 2px" }}>
+                    {title && (
+                      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 800, paddingBottom: 4, marginBottom: 4, borderBottom: `1px solid ${P.line}` }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>{title}</span>
+                        {mark}
+                      </span>
+                    )}
+                    <span style={{ display: "block", fontSize: 12.5, lineHeight: 1.5 }}>{text}</span>
+                  </span>
+                  {card && card.c ? (
+                    <span style={{ flexShrink: 0, padding: 6, display: "flex", alignItems: "center" }}>
+                      <CardImage card={card.c} name={card.n} width={46} />
+                    </span>
+                  ) : (
+                    <span style={{ flexShrink: 0, width: 34, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, color: on ? P.accent : P.line }}>{on ? "●" : "○"}</span>
+                  )}
+                </button>
+              );
               // 何に対して誘発したか：「きっかけ」の1行（カードの絵つき）
               const BYV = { entero: "が出た", leaveo: "が離れた", destroyo: "が破壊された", oppenter: "が出た" };
               const causeOf = (e, big) => {
@@ -5544,11 +5573,51 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               if (!fx.steps.length)
                 return (
                   <div style={box}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                      <Zap size={14} color={P.accent} />
-                      <b style={{ fontSize: 12.5, flex: 1 }}>複数の効果が誘発しています</b>
-                    </div>
-                    {waitList(true)}
+                    {askHead("処理する効果を選んでください")}
+                    {(() => {
+                      const cur = fx.wait.find((e) => e.key === waitSel) || fx.wait[0];
+                      return (
+                        <>
+                          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>
+                            {fx.wait.length}つの効果が待機しています。1つ選んで「OK」を押すと、その効果から処理します（残りはそのあと順に選べます）。
+                          </div>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "28vh", overflowY: "auto", padding: 2 }}>
+                            {fx.wait.map((e) => {
+                              const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? "S・トリガーで使うか選ぶ" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
+                              return optPanel({
+                                key: e.key,
+                                on: cur === e,
+                                onClick: () => setWaitSel(e.key),
+                                title: `《${e.name}》`,
+                                mark: badge(e),
+                                card: st.cards[e.src],
+                                text: (
+                                  <>
+                                    <span style={{ display: "block", marginBottom: 4 }}>{causeOf(e, false)}</span>
+                                    {lines.slice(0, 3).map((l, i) => (
+                                      <span key={i} style={{ display: "block" }}>
+                                        ◆{l}
+                                      </span>
+                                    ))}
+                                    {lines.length > 3 && <span style={{ display: "block", color: P.sub }}>ほか{lines.length - 3}件</span>}
+                                  </>
+                                ),
+                              });
+                            })}
+                          </div>
+                          <div style={{ position: "sticky", bottom: 0, display: "flex", gap: 8, justifyContent: "center", alignItems: "center", marginTop: 8, padding: "8px 0", background: P.tray, zIndex: 1 }}>
+                            {cur && cur.opt && (
+                              <button onClick={() => fxDiscard(cur.key)} style={sbtn(false)}>
+                                破棄
+                              </button>
+                            )}
+                            <button onClick={() => cur && (setWaitSel(null), fxResolve(cur.key))} disabled={!cur} style={sbtn(true, { minWidth: 140, padding: "9px 18px", fontSize: 14 })}>
+                              OK
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 );
               const x = fx.steps[fx.i];
@@ -5656,6 +5725,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 }
                 body = (
                   <>
+                    {askHead(`${x.n >= 99 ? "カードを好きな数" : x.upTo ? `カードを${x.n}枚まで` : `カードを${x.n}枚`}選んでください`)}
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
@@ -5746,19 +5816,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               } else if (x.k === "modes")
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>{x.text}</div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
+                    {askHead(x.rep ? `使用する効果を${x.n}回選んでください` : (x.n || 1) > 1 ? `使用する効果を${x.n}つまで選んでください` : "使用する効果を選んでください")}
+                    <div style={{ fontSize: 11.5, color: P.sub }}>{x.text}</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 8 }}>
                       {x.options.map((o, oi) => {
                         const cnt = fx.sel.filter((y) => y === oi).length;
                         const on = cnt > 0;
                         // 「N回選ぶ」は同じものを何度でも選べる（押すたびに1回足す）。それ以外は押すたびにオン・オフ
                         const tap = () => setFx({ ...fx, sel: x.rep ? (fx.sel.length >= x.n ? fx.sel : [...fx.sel, oi]) : on ? fx.sel.filter((y) => y !== oi) : [...fx.sel, oi] });
-                        return (
-                          <button key={oi} onClick={tap} style={{ ...gridBtn(on), textAlign: "left", fontWeight: 400, padding: "8px 10px", display: "flex", gap: 6, alignItems: "center" }}>
-                            <span style={{ flex: 1 }}>▶ {o.text}</span>
-                            {x.rep && cnt > 0 && <b style={{ fontSize: 13, whiteSpace: "nowrap" }}>×{cnt}</b>}
-                          </button>
-                        );
+                        return optPanel({
+                          key: oi,
+                          on,
+                          onClick: tap,
+                          title: `効果 ${oi + 1}`,
+                          text: o.text,
+                          mark: x.rep && cnt > 0 ? <b style={{ color: P.accent, whiteSpace: "nowrap" }}>×{cnt}</b> : null,
+                        });
                       })}
                     </div>
                     {x.rep && (
@@ -5813,34 +5886,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 };
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>{many ? "KZ能力を使うクリーチャーを好きな数選ぶ（選んだ順に処理）" : `${x.other ? "他の" : ""}クリーチャー1体のKZ能力を使う`}</div>
+                    {askHead(many ? "使用するKZ能力を好きな数選んでください" : "使用するKZ能力を選んでください")}
+                    <div style={{ fontSize: 11.5, color: P.sub }}>{many ? "選んだ順に処理します" : `${x.other ? "他の" : ""}クリーチャー1体のKZ能力を使います`}</div>
                     {!cands.length && <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>KZ能力を持つクリーチャーがバトルゾーンにいません。</div>}
-                    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 8 }}>
                       {cands.map((id) => {
                         const on = fx.sel.includes(id);
-                        return (
-                          <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1.5px solid ${on ? P.accent : P.line}` }}>
-                            <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                              <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
-                            </div>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 12, fontWeight: 700 }}>
-                                《{st.cards[id].n}》{many && on ? `　${fx.sel.indexOf(id) + 1}番目` : ""}
-                              </div>
-                              <button
-                                onClick={() => (many ? setF({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : [...fx.sel, id] }) : useKz([id]))}
-                                style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: on ? P.accent : P.tray, color: on ? "#fff" : P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
-                              >
-                                <b style={{ color: on ? "#fff" : P.accent }}>{many ? (on ? "選んでいます：" : "選ぶ：") : "このKZ能力を使う："}</b>
-                                KZ−{kzOf(st.cards[id].c).text}
-                              </button>
-                            </div>
-                          </div>
-                        );
+                        return optPanel({
+                          key: id,
+                          on,
+                          onClick: () => setFx({ ...fx, sel: many ? (on ? fx.sel.filter((y) => y !== id) : [...fx.sel, id]) : on ? [] : [id] }),
+                          title: `《${st.cards[id].n}》`,
+                          text: `KZ－${kzOf(st.cards[id].c).text}`,
+                          card: st.cards[id],
+                          mark: many && on ? <b style={{ color: P.accent, whiteSpace: "nowrap" }}>{fx.sel.indexOf(id) + 1}番目</b> : null,
+                        });
                       })}
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      {many && (
+                      {cands.length > 0 && (
                         <button onClick={() => useKz(fx.sel)} disabled={!fx.sel.length} style={sbtn(true, { opacity: fx.sel.length ? 1 : 0.4 })}>
                           決定（{fx.sel.length}体）
                         </button>
