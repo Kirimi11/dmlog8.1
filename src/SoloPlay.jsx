@@ -2583,7 +2583,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
   const vsFinish = (win, reason) => {
     if (vsResultRef.current) return;
-    if (learnOn()) recordGame(oppKeyRef.current.k);
+    if (learnOn()) {
+      // 短いゲームで見分けがつかないまま終わったときも、見えたカードで記録を決めて、ためていたログを入れる
+      const ok = oppKeyRef.current;
+      if (!ok.k && ok.seen.size) {
+        ok.k = resolveOppKey([...ok.seen], null);
+        if (ok.k) {
+          recordOppLog(ok.k, [...ok.buf.values()], cpuSeenRef.current);
+          recordSeen(ok.k, [...ok.seen]);
+        }
+        ok.buf.clear();
+      }
+      recordGame(ok.k);
+    }
     const r = { win, reason, turn: live.current.turn || 1, saved: false };
     vsResultRef.current = r;
     setVsResult(r);
@@ -8770,11 +8782,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const keys = Object.keys(profs).sort((a, b) => (profs[b].at || 0) - (profs[a].at || 0));
                   const cur = profs[cpuProf] || null;
                   const useOpp = cpuDeck === "opp" && cur && Array.isArray(cur.dl) && cur.dl.length;
+                  // 保存しているデッキ（デッキ一覧）からも選べる
+                  let saved = [];
+                  try {
+                    saved = (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).filter((d) => d && Array.isArray(d.cards) && d.cards.length);
+                  } catch {
+                    saved = [];
+                  }
+                  const pickSaved = cpuDeck.startsWith("list:") ? saved.find((d) => "list:" + d.id === cpuDeck) : null;
+                  const deckCardsSel = useOpp ? cur.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : pickSaved ? pickSaved.cards.map((x) => ({ n: x.n, q: x.q })) : rows.map((x) => ({ n: x.n, q: x.q }));
                   const start = () => {
                     const id = Math.random().toString(36).slice(2, 10);
-                    const cards = useOpp ? cur.dl.filter((x) => Array.isArray(x)).map((x) => ({ n: x[0], q: x[1] })) : rows.map((x) => ({ n: x.n, q: x.q }));
+                    const cards = deckCardsSel;
                     try {
-                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useOpp ? `CPU：${cpuProf.replace(/^自分：/, "")}` : `CPU：${deckName || "デッキ"}` }));
+                      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards, prof: cur ? cpuProf : "", deckName: useOpp ? `CPU：${cpuProf.replace(/^(自分|相手)：/, "")}` : pickSaved ? `CPU：${pickSaved.name || "デッキ"}` : `CPU：${deckName || "デッキ"}` }));
                     } catch {
                       return setVsErr("CPUの準備ができませんでした（保存できません）");
                     }
@@ -8832,7 +8853,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           ))}
                           <div style={{ fontSize: 10.5, color: P.sub, marginTop: 6, lineHeight: 1.5 }}>{cpuSummary(cur)}</div>
                           {(() => {
-                            const deckCards = useOpp ? cur.dl : rows.map((x) => [x.n, x.q]);
+                            const deckCards = deckCardsSel.map((x) => [x.n, x.q]);
                             const mx = ((buildCpuProfile(cpuProf, deckCards) || {}).mixed || []).sort((a, b) => b.w - a.w);
                             return mx.length ? <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>似ているデッキの記録も使います：{mx.slice(0, 4).map((m) => `${m.name}（${m.w}%）`).join("・")}</div> : null;
                           })()}
@@ -8841,12 +8862,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       )}
                       <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
                         CPUのデッキ：
-                        <button onClick={() => setCpuDeck("opp")} disabled={!(cur && cur.dl)} style={sbtn(cpuDeck === "opp" && !!(cur && cur.dl), { padding: "3px 10px", opacity: cur && cur.dl ? 1 : 0.4 })}>
-                          記録したデッキ
-                        </button>
-                        <button onClick={() => setCpuDeck("mine")} style={sbtn(cpuDeck === "mine" || !(cur && cur.dl), { padding: "3px 10px" })}>
-                          いまのデッキ
-                        </button>
+                        <select
+                          value={useOpp ? "opp" : pickSaved ? cpuDeck : "mine"}
+                          onChange={(e) => setCpuDeck(e.target.value)}
+                          aria-label="CPUのデッキ"
+                          style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
+                        >
+                          {cur && cur.dl && <option value="opp">記録したデッキ（{cur.name.replace(/^(自分|相手)：/, "")}）</option>}
+                          <option value="mine">いまのデッキ（{deckName || "このデッキ"}）</option>
+                          {saved.map((d) => (
+                            <option key={d.id} value={"list:" + d.id}>
+                              {d.name || "名前のないデッキ"}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>デッキリストはまだ記録がありません（自分のデッキは3ターン以上回すと、相手のデッキは対戦の記録画面で見せ合うと覚えます）。</div>}
                       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
