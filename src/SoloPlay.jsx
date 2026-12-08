@@ -1168,7 +1168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           // 離れたカードに、いま使える「出た時」の能力（マナドライブなどの条件を満たすもの）があるときだけ
           const ids = hits.filter((x) => usableCip(n.cards[x].c).length);
           if (ids.length) effs.push(mkEff(w, wc.n, [{ k: "borrow", ref: "list", ids, may: true, f: {}, cond: d.what, src: w, once: d.once ? key : null }], kind));
-        } else if (condOk(d.text) !== false) hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), kind, { id: x })));
+        } else if (condOk(d.text) !== false) hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), kind, { id: x })));
       });
     });
     const list = effs.filter(Boolean);
@@ -5708,7 +5708,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
+                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);

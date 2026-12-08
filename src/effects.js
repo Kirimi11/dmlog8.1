@@ -2482,6 +2482,11 @@ export function leaveWatchers(card) {
     const borrow = BORROW.test(body);
     const steps = borrow ? [] : parseBody(body);
     if (!borrow && !steps.length) continue;
+    // 「それより（そのクリーチャーより）コストが小さい〜」：離れた（破壊された）そのカードのコストと比べる（ltThat：実行時に that と比べる）
+    steps.forEach((y) => {
+      const lm = y.k === "pick" && typeof y.cond === "string" && y.cond.match(/^(?:それ|そのクリーチャー|そのカード)よりコストが小さい(.+)$/);
+      if (lm) y.f = { ...parseFilter(lm[1]), ltThat: true };
+    });
     out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps });
   }
   return out;
