@@ -1069,7 +1069,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     n.z.battle.forEach((w) => {
       const js = n.cards[w].up !== false && jingiSteps(n.cards[w].c);
       if (!js) return;
-      gone.filter((x) => x !== w).forEach(() => effs.push(mkEff(w, n.cards[w].n, js.steps.map((x, i) => ({ ...x, src: w, ...(i === 0 ? { may: true } : {}) })), "jingi")));
+      gone.filter((x) => x !== w).forEach((g) => effs.push(mkEff(w, n.cards[w].n, js.steps.map((x, i) => ({ ...x, src: w, ...(i === 0 ? { may: true } : {}) })), "jingi", { id: g })));
     });
     if (effs.length) setTimeout(() => queue(effs), 0);
   };
@@ -1206,7 +1206,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     n.z.battle.forEach((w) => {
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
-      shieldWatchers(wc.c).forEach((d) => added.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput"))));
+      shieldWatchers(wc.c).forEach((d) => added.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
     });
     if (!effs.length) return;
     const first = !pendRef.current.length;
@@ -1235,7 +1235,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         abil
           .filter((b) => !b.civ || (b.civ === "多色" ? multi : civs.includes(b.civ)))
           .forEach((b) => {
-            const e = mkEff(w, wc.n, b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc");
+            const e = mkEff(w, wc.n, b.steps.map((y, i) => ({ ...y, src: w, ...(i === 0 ? { may: true } : {}) })), "sc", { id: a });
             e.opt = true;
             e.note = `《${n.cards[a].n}》がマナゾーンに置かれた`;
             effs.push(e);
@@ -2150,7 +2150,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (allyOnceRef.current[key]) return;
           allyOnceRef.current[key] = 1;
         }
-        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack"));
+        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
       });
     });
     if (effs.length) queue(effs);
@@ -3052,7 +3052,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!s1.cards[b].up || !s1.cards[b].c) return;
       manaUseBonus(s1.cards[b].c).forEach((w) => {
         if (w.f && Object.keys(w.f).length && !matchFilter(w.f, s1.cards[id].c)) return;
-        mb.push(mkEff(b, s1.cards[b].n, w.steps.map((x) => ({ ...x, src: b })), "manabonus"));
+        mb.push(mkEff(b, s1.cards[b].n, w.steps.map((x) => ({ ...x, src: b })), "manabonus", { id }));
       });
     });
     return mb;
@@ -5459,27 +5459,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </button>
               );
               // 何に対して誘発したか：「きっかけ」の1行（カードの絵つき）
-              const BYV = { entero: "が出た", leaveo: "が離れた", destroyo: "が破壊された", oppenter: "が出た" };
+              // 「《〜》＋この言葉」で、何が起きたから誘発したかを書く
+              const BYV = { entero: "がバトルゾーンに出た", leaveo: "がバトルゾーンを離れた", destroyo: "が破壊された", oppenter: "がバトルゾーンに出た", sc: "がマナゾーンに置かれた", shieldput: "がシールドゾーンに置かれた", attack: "が攻撃した", jingi: "がバトルゾーンを離れた", manabonus: "をマナゾーンから使った", bwin: "がバトルに勝った", creature: "がバトルゾーンに出た", spell: "を唱えた", destroy: "が破壊された", leave: "がバトルゾーンを離れた", block: "がブロックした", discard: "が手札から捨てられた", blose: "がバトルに負けた", attacked: "が攻撃された", blocked: "がブロックされた", brk: "がシールドをブレイクした", unblk: "がブロックされなかった", tapped: "がタップされた", rev: "が革命チェンジで出た", castme: "を唱えた" };
               const causeOf = (e, big) => {
                 if (!e.kind || !KIND[e.kind]) return null;
-                const bc = e.by && e.by.id != null ? st.cards[e.by.id] : null;
+                // きっかけのカード：記録があればそれ、なければ自分自身の能力（出た時・破壊された時など）は自分
+                const byId = e.by && e.by.id != null ? e.by.id : BYV[e.kind] && e.src != null ? e.src : null;
+                const bc = byId != null ? st.cards[byId] : null;
                 const bn = bc ? bc.n : e.by && e.by.name;
-                const self = e.by && e.by.id === e.src;
+                const self = !bn || !BYV[e.kind];
                 return (
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: big ? 12.5 : 11, color: P.text, lineHeight: 1.35, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: big ? 12.5 : 11, color: P.text, lineHeight: 1.4, minWidth: 0 }}>
                     <span style={{ flexShrink: 0, fontSize: big ? 11 : 10, padding: "1px 6px", borderRadius: 6, background: P.accent, color: "#fff", fontWeight: 700 }}>きっかけ</span>
                     {bc && bc.c && big && (
                       <span style={{ flexShrink: 0, cursor: "pointer" }} onClick={() => onZoom({ c: bc.c, n: bc.n })}>
                         <CardImage card={bc.c} name={bc.n} width={26} />
                       </span>
                     )}
-                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: big ? "normal" : "nowrap" }}>
+                    <span style={{ minWidth: 0 }}>
                       {bn && !self ? (
                         <>
-                          {e.by.opp ? "相手の" : bc && bc.opp ? "相手の" : ""}
+                          {e.by && e.by.opp ? "相手の" : ""}
                           <b>《{bn}》</b>
-                          {BYV[e.kind] || "に対して"}
-                          <span style={{ color: P.sub }}>（{KIND[e.kind]}）</span>
+                          {BYV[e.kind]}ので誘発
                         </>
                       ) : (
                         <>このカードの「{KIND[e.kind]}」の能力</>
