@@ -11,9 +11,18 @@ loadCards()
   })
   .catch(() => {});
 
+// CPU対戦（実験）：?cpu=1 で開いたときは、CPUの画面だけを出す
+const CpuHost = React.lazy(() => import("./CpuHost.jsx"));
+const isCpu = new URLSearchParams(location.search).has("cpu");
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BattleRecord />
+    {isCpu ? (
+      <React.Suspense fallback={null}>
+        <CpuHost />
+      </React.Suspense>
+    ) : (
+      <BattleRecord />
+    )}
   </React.StrictMode>
 );
 // 読み直しの印（古い分割ファイルの読み込みに失敗したとき用）は、しばらく動いたら消す

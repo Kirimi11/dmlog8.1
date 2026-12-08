@@ -2,6 +2,8 @@
 // 合言葉はそのまま送らず、SHA-256 にした値を部屋の番号にする
 
 export async function roomKey(pass) {
+  // CPU対戦（実験）：「cpu:」で始まる合言葉は、この端末の中だけの部屋（サーバーを使わない）
+  if (/^cpu:/.test(pass.trim())) return "cpu-" + pass.trim().slice(4).replace(/[^0-9a-z]/gi, "");
   const data = new TextEncoder().encode("dmlog-vs:" + pass.trim());
   const buf = await crypto.subtle.digest("SHA-256", data);
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -9,6 +11,8 @@ export async function roomKey(pass) {
 
 export function playerId() {
   try {
+    const cp = new URLSearchParams(location.search).get("cpupid");
+    if (cp) return cp;
     let id = localStorage.getItem("dmlog_vs_pid");
     if (!id) {
       id = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -31,11 +35,71 @@ async function call(body) {
   return j;
 }
 
-export const vsJoin = (room) => call({ op: "join", room, pid: playerId() });
-export const vsSendMsg = (room, seat, msg) => call({ op: "send", room, seat, msg });
-export const vsSendSnap = (room, seat, snap) => call({ op: "snap", room, seat, snap });
-export const vsRestart = (room, seat) => call({ op: "restart", room, seat });
+// ---- 端末の中だけの部屋（CPU対戦）：api/room.js と同じ動きを、いちばん上の画面のメモリで行う ----
+const isLocal = (room) => typeof room === "string" && room.startsWith("cpu-");
+const localRooms = () => {
+  let w = window;
+  try {
+    w = window.top || window;
+    void w.document; // 別のサイトの中なら使えない
+  } catch {
+    w = window;
+  }
+  return w.__dmlogCpuRooms || (w.__dmlogCpuRooms = new Map());
+};
+const lroom = (room) => {
+  const m = localRooms();
+  if (!m.has(room)) m.set(room, { seats: {}, log: [], snap: {} });
+  return m.get(room);
+};
+const clone = (x) => JSON.parse(JSON.stringify(x));
+function localCall(body) {
+  const r = lroom(body.room);
+  const { op, seat } = body;
+  if (op === "join") {
+    const pid = body.pid;
+    let me = r.seats.p1 === pid ? "p1" : r.seats.p2 === pid ? "p2" : null;
+    if (!me) {
+      if (!r.seats.p1) me = "p1";
+      else if (!r.seats.p2) me = "p2";
+      else throw Object.assign(new Error("full"), { code: "full" });
+      r.seats[me] = pid;
+      if (me === "p2") {
+        r.seats.first = Math.random() < 0.5 ? "p1" : "p2";
+        r.log.push({ t: "start", first: r.seats.first, from: "server", at: Date.now() });
+      }
+    }
+    return { seat: me, first: r.seats.first || null, len: r.log.length };
+  }
+  if (op === "send") {
+    r.log.push(clone({ ...(body.msg || {}), from: seat, at: Date.now() }));
+    return { ok: true };
+  }
+  if (op === "snap") {
+    r.snap[seat] = clone(body.snap || {});
+    return { ok: true };
+  }
+  if (op === "restart") {
+    const first = Math.random() < 0.5 ? "p1" : "p2";
+    r.seats.first = first;
+    r.log.push({ t: "start", first, from: seat, at: Date.now() });
+    return { first };
+  }
+  throw new Error("bad");
+}
+const route = (body) => (isLocal(body.room) ? Promise.resolve().then(() => localCall(body)) : call(body));
+
+export const vsJoin = (room) => route({ op: "join", room, pid: playerId() });
+export const vsSendMsg = (room, seat, msg) => route({ op: "send", room, seat, msg });
+export const vsSendSnap = (room, seat, snap) => route({ op: "snap", room, seat, snap });
+export const vsRestart = (room, seat) => route({ op: "restart", room, seat });
 export async function vsPoll(room, seat, since) {
+  if (isLocal(room)) {
+    const r = lroom(room);
+    const items = r.log.slice(since).map((m, j) => ({ ...clone(m), i: since + j }));
+    const opp = r.snap[seat === "p1" ? "p2" : "p1"];
+    return { items, next: since + items.length, opp: opp ? clone(opp) : null };
+  }
   const r = await fetch(`/api/room?room=${room}&seat=${seat}&since=${since}`, { cache: "no-store" });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
