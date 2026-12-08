@@ -3362,7 +3362,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
     const evolved = !!evoNow || !!(c && (c.under || []).length);
-    return r && r.steps.length ? r.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && odOk(id, x)).map((x) => ({ ...x, src: id })) : [];
+    return r && r.steps.length ? r.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id })) : [];
   };
   // ファイナル革命：同じターン（極限はゲーム中）に他のファイナル革命を使っていなければ、効果の手順を返す
   const frRef = useRef({ turn: -1, game: null });
@@ -3406,7 +3406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const parts = [];
     if (r && mode !== "spell" && r.abil && r.abil.length > 1 && r.abil.every((a) => a.steps.length)) {
       r.abil.forEach((a) => {
-        const st2 = a.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && odOk(id, x)).map((x) => ({ ...x, src: id }));
+        const st2 = a.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id }));
         if (st2.length) parts.push(st2);
       });
     } else {
@@ -7263,6 +7263,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const atkCost = a.redAtk && st.atk && st.cards[st.atk.id] ? costOf(st.cards[st.atk.id].c) || 0 : 0;
                         const cost = Math.max(0, a.n - red - atkCost);
                         const sp = isSpell(st.cards[h].c);
+                        // 同じ名前のドリーム・クリーチャーがいるときは出せない（ボタンを押せなくする）
+                        const dOk = sp || !dreamBlocked(st, h);
                         return (
                           <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                             <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
@@ -7272,7 +7274,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 D・D・D：{a.civs.join("")}({cost})を支払って実行{red || atkCost ? `（コスト${a.n}→${cost}）` : ""}
                               </div>
                             </div>
-                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost, anyCiv: a.civs.includes("無色") })} style={sbtn(true)}>
+                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost, anyCiv: a.civs.includes("無色") })} disabled={!dOk} style={sbtn(dOk)}>
                               {sp ? "唱える" : "召喚する"}
                             </button>
                           </div>

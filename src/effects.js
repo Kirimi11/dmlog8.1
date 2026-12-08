@@ -51,6 +51,9 @@ export function expandKw(e, kind) {
       // 「バトルゾーン出た時」（「に」が抜けている）・「このクリーチャーが、自分の手札以外のどこからでも出た時」（暫定：どこから出ても誘発）
       .replace(/このクリーチャーがバトルゾーン出た時/g, "このクリーチャーが出た時")
       .replace(/このクリーチャーが、?自分の手札以外のどこからでも(?:バトルゾーンに)?出た時/g, "このクリーチャーが出た時")
+      // 「「D・D・D」によって出た時」「「キリフダッシュ」能力によって出た時」「召喚されずに／召喚以外の方法で出た時」→ 出た時（【経由:〜】【召喚以外】の印をつけて、その出かたのときだけ使う）
+      .replace(/この(クリーチャー|カード)が「(D・D・D|キリフダッシュ)」(?:能力)?によって(?:バトルゾーンに)?出た時、/g, "この$1が出た時、【経由:$2】")
+      .replace(/この(クリーチャー|カード)が(?:召喚されずに|召喚以外の方法で)(?:バトルゾーンに)?出た時、/g, "この$1が出た時、【召喚以外】")
       // 「出た時」のあとの「、」が抜けている書き方
       .replace(/(この(?:クリーチャー|タマシード|カード)が(?:バトルゾーンに)?出た時)(?=[^、。またはにのでとか」』])/g, "$1、");
   // 呪文：O・ドライブ／サイレントスキル／バラバラエティなどの、条件つきの能力は「〜していれば」に直す（条件は盤面から確かめられないので「はい／いいえ」で答える）
@@ -1798,6 +1801,10 @@ export function parseFace(e, kind) {
       let body = l.slice(m.index + m[0].length);
       const isBR = /^【BR】/.test(body);
       body = body.replace(/^【BR】/, "");
+      const vim = body.match(/^【経由:([^】]*)】/);
+      body = body.replace(/^【経由:[^】]*】/, "");
+      const nsm = /^【召喚以外】/.test(body);
+      body = body.replace(/^【召喚以外】/, "");
       const odm = body.match(/^【OD:([^】]*)】/);
       body = body.replace(/^【OD:[^】]*】/, "");
       const cw = cWrap(body, () => ++gid);
@@ -1806,6 +1813,8 @@ export function parseFace(e, kind) {
       let steps = withDia(withModes(body, opts));
       if (isBR) steps = steps.map((x) => ({ ...x, br: true }));
       if (odm) steps = steps.map((x) => ({ ...x, od: odm[1] }));
+      if (vim) steps = steps.map((x) => ({ ...x, viaOnly: vim[1] }));
+      if (nsm) steps = steps.map((x) => ({ ...x, noSum: true }));
       steps = cw.wrap(steps);
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
