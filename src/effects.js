@@ -52,6 +52,8 @@ export function expandKw(e, kind) {
       // 「（行頭）相手のターン中にバトルゾーンに出た時」→ 相手のターンにこのクリーチャーが出た時
       .replace(/(^|\n)(\s*)相手のターン中に(?:バトルゾーンに)?出た時、/g, "$1$2相手のターンにこのクリーチャーが出た時、")
       // 「表向きでシールドゾーンに置かれた時、またはバトルゾーンに出た時」→ 出た時（シールドに置かれた時は手で）
+      // 「このクリーチャーが攻撃する時またはこのクリーチャーの「EXライフ」シールドが離れた時、X」→ 2行に分ける（バウ・M・ロマイオン）
+      .replace(/(^|\n)(\s*)このクリーチャーが攻撃する時、?または、?このクリーチャーの「EXライフ」シールドが離れた時、([^\n]+)/g, "$1$2このクリーチャーが攻撃する時、$3\n$2このクリーチャーの「EXライフ」シールドが離れた時、$3")
       .replace(/この(クリーチャー|タマシード)が表向きで(?:自分の)?シールドゾーンに置かれた時、?(?:あるいは|または)、?(?:バトルゾーンに)?出た時/g, "この$1が出た時、または表向きでシールドゾーンに置かれた時")
       // ドラグハート・Artifact などの「このXが出た時」
       .replace(/この(?:ドラグハート|ドラグハート・ウエポン|ドラグハート・フォートレス|Artifact|鼓動)が(?:バトルゾーンに)?出た時/g, "このカードが出た時")
@@ -1828,7 +1830,13 @@ export function parseFace(e, kind) {
         for (let r = 0; r < +nx[1]; r++) steps.push(...one.map((x) => ({ ...x })));
         return steps;
       }
-      steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) });
+      // 「（条件）があれば、両方選んでもよい」「〜なら、かわりに2回選んでもよい」：条件を満たせば選べる数が増える（alt）
+      let alt = null;
+      for (const x of sents.slice(mi + 1)) {
+        const am = x.replace(/^[^（(]*[（(]/, "").match(/^(.+?)(があれば|あれば|なら|いれば)、(?:かわりに|\d+つのかわりに)?(両方|すべて|(\d+)回)選んでもよい/);
+        if (am) alt = { cond: am[1] + am[2], n: am[4] ? +am[4] : opts.length, rep: !!am[4] };
+      }
+      steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
       return steps;
     }
     return parseBody(body);
@@ -3244,4 +3252,17 @@ export function selfZoneUse(card) {
     }
   }
   return out;
+}
+
+// 「このクリーチャーの「EXライフ」シールドが離れた時、〜」（「攻撃する時または」と一緒に書いてあるものも）→ steps か null
+export function exlLeaveSteps(card) {
+  if (!card || !card.e) return null;
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const m = l0.trim().match(/^(?:.*?または)?このクリーチャーの「EXライフ」シールドが離れた時、(.+)$/);
+    if (m) {
+      const st = parseBody(m[1]);
+      if (st.length) return st;
+    }
+  }
+  return null;
 }
