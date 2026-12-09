@@ -1017,6 +1017,16 @@ function parseDeck(s, ctx) {
     const until = /^次/.test(m[1]) ? "next" : /^残り/.test(m[1]) ? "game" : "turn";
     return [{ k: "nolose", until, deck: !!m[2], opp: !!m[3], text: `${m[1]}、${m[2] || ""}自分はゲームに負けない${m[3] || ""}` }];
   }
+  // 「その中から1枚を表向きでシールド化し、残りを1枚ずつ、手札と墓地に置く」（覚悟の決闘）
+  if ((m = text.match(/^その中から1枚を(表向きで)?シールド化し、残りを1枚ずつ、手札と墓地に置く$/)))
+    return [
+      { k: "pick", from: "look", n: 1, may: false, to: "shield", up: !!m[1], f: {}, cond: `${m[1] ? "表向きで" : ""}シールド化するカード` },
+      { k: "pick", from: "look", n: 1, may: false, to: "hand", f: {}, cond: "手札に加えるカード（残りは墓地へ）" },
+      { k: "rest", to: "grave", markCost: true },
+    ];
+  // 「こうして墓地に置いたカード以下のコストの相手のクリーチャーを1体選び、破壊する」
+  if ((m = text.match(/^こうして墓地に置いたカード以下のコストの相手のクリーチャーを(\d+)体選び、(破壊|手札に戻)(?:する|す)$/)))
+    return [{ k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: m[2] === "破壊" ? "grave" : "hand", maxLast: true, f: {}, tapf: null, cond: "墓地に置いたカード以下のコストのクリーチャー", text: text }];
   // 7777777：相手は山札の上から3枚を表向きにし、自分が1枚（コスト）を選ぶ。そのコストの相手のクリーチャーすべてと3枚を、相手の山札の下へ
   if (/^【S7】$/.test(text)) return [{ k: "s7", n: 3, text: "相手は山札の上から3枚を表向きにし、自分はその中から1枚（コスト）を選ぶ。そのコストの相手のクリーチャーすべてと、表向きにした3枚を相手の山札の下へ" }];
   // 【KEEPMANA】自分と相手のクリーチャーを1体ずつ選び、残りをマナゾーンへ（マンハッタンの心絵）
@@ -1937,7 +1947,7 @@ export function stepLabel(x) {
     case "jokyo":
       return "解除：離れるかわりに、コストの小さいほうに裏返す";
     case "tapself":
-      return `このクリーチャーを${x.tap ? "タップ" : "アンタップ"}する${opt}`;
+      return `${x.card ? "このカード" : "このクリーチャー"}を${x.tap ? "タップ" : "アンタップ"}する${opt}`;
     case "tapall":
       return `自分の${x.zone === "mana" ? "マナゾーンの" : ""}${x.cond || "カード"}をすべて${x.tap ? "タップ" : "アンタップ"}${opt}`;
     case "all":
@@ -2579,6 +2589,22 @@ export function leaveWatchers(card) {
 // 「自分のタマシードが出た時、それを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」など、
 // 他のカードがバトルゾーンに出た時に、下に置く能力（創世竜 Drache der'Zen など）
 // → [{ f, what, other, text, steps }]
+// 「このカードを自分の手札からマナゾーンに置いた時、（手札の〜を見せてもよい。そうしたら、）このカードをアンタップする」
+// → { hand: 手札から置いた時だけか, text, steps } または null
+export function selfManaTrig(card) {
+  if (!card) return null;
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f || !f.e) continue;
+    for (const l0 of cleanText(f.e).split("\n")) {
+      const m = l0.trim().match(/^このカードを(?:自分の)?(手札から)?マナゾーンに置いた時、(.+)$/);
+      if (!m) continue;
+      const steps = parseBody(m[2]).map((y) => (y.k === "tapself" ? { ...y, card: true } : y));
+      if (steps.length) return { hand: !!m[1], text: m[2], untap: /アンタップする。?$/.test(m[2]), steps };
+    }
+  }
+  return null;
+}
+
 // 「（ツインパクトカードなど）を自分のマナゾーンに置いた時、〜」（コンダマ、大地 コンダマ-2）→ [{ f, what, text, steps, that }]
 // that: 「そのカードをアンタップする」＝置いたカードをアンタップ
 export function manaWatchers(card) {
@@ -3170,3 +3196,27 @@ export function bwinWatchers(card) {
 }
 // 追加ルール（src/fx/）から使う本体の読み取り
 export { parseSentence2 as fxParse, parseGrant as fxGrant, parseOppAct as fxOppAct, perOf as fxPerOf, oFilter as fxOFilter, oDest as fxODest, destX as fxDestX };
+
+// 自分の効果で、マナゾーン・墓地・シールドゾーンから使える（「このクリーチャーを自分のマナゾーンから召喚してもよい」
+// 「この呪文を、自分のマナゾーンから唱えてもよい」など）→ [{ zones, spell, cost, free, cond, after }]
+// cost：「コストNを支払って」のときの N（なければカードのコスト）。after：唱えた後の置き場所（"deckbottom" など）
+// アビスラッシュ・リサイクル・ムゲンクライム・フシギバース・マナ爆誕などのキーワードは別に扱う
+export function selfZoneUse(card) {
+  if (!card) return [];
+  const ZJ = { マナゾーン: "mana", 墓地: "grave", シールドゾーン: "shield" };
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f || !f.e) continue;
+    const isSp = /呪文/.test(f.t || card.t || "");
+    for (const l0 of String(f.e).normalize("NFKC").split("\n")) {
+      const l = l0.trim();
+      const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なら|場合))、)?この(呪文|クリーチャー|カード)を、?(?:自分の)?(マナゾーン|墓地|シールドゾーン)(?:(?:または|か)(?:自分の)?(マナゾーン|墓地|シールドゾーン))?から、?(?:コスト(\d+)を支払って、?)?(コストを支払わずに)?(召喚し|唱え|使っ)てもよい。?(.*)$/);
+      if (!m) continue;
+      const zones = [m[3], m[4]].filter(Boolean).map((z) => ZJ[z]);
+      const spell = m[7] === "唱え" || (m[7] === "使っ" && isSp) || (m[2] === "呪文");
+      const after = /山札の(?:一番)?下に置/.test(m[8] || "") ? "deckbottom" : null;
+      out.push({ zones, spell, cost: m[5] != null ? +m[5] : null, free: !!m[6], cond: m[1] || "", after, text: l });
+    }
+  }
+  return out;
+}
