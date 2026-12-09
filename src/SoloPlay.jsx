@@ -4959,7 +4959,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
       if (x.k === "if") {
-        const ok = ifOk(x.c, live.current, f);
+        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : f);
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
         steps[i] = { ...x, ok };
         i++;
@@ -5020,7 +5020,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const pri = (e) => (e.decl ? (e.declSpell ? 3 : 2) : e.kind === "spell" ? 4 : 0);
     const top = Math.max(...wait.map(pri));
     if (top > 0) {
-      const e = wait.find((w) => pri(w) === top);
+      const grp = wait.filter((w) => pri(w) === top);
+      // 呪文（宣言したS・トリガーを含む）が2つ以上あるときは、その中で処理する順を選ぶ。ほかの効果はそのあと
+      if (grp.length > 1) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key) });
+      const e = grp[0];
       return advance({ ...e, i: 0, wait: wait.filter((w) => w !== e) });
     }
     setF(waitOnly(wait));
@@ -5114,7 +5117,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 「それを唱えた後、墓地のかわりに〜」で使う：すぐ後の spellto に、唱えたカードを書いておく（唱えた呪文の中でまた唱えても混ざらない）
         const cur = fxRef.current;
         const j = cur.steps.findIndex((y, k) => k > cur.i && y.k === "spellto" && y.target === "it" && !y.ids);
-        fxRef.current = { ...cur, moved: ids, steps: j >= 0 ? cur.steps.map((y, k) => (k === j ? { ...y, ids } : y)) : cur.steps };
+        // 「こうして呪文を唱えたなら」も、唱えた呪文の効果で動いたカードではなく、唱えたカードで調べる
+        const ji = cur.steps.findIndex((y, k) => k > cur.i && (j < 0 || k < j) && y.k === "if" && y.c && y.c.movedW && !y.ids);
+        fxRef.current = { ...cur, moved: ids, steps: cur.steps.map((y, k) => (k === j || k === ji ? { ...y, ids } : y)) };
       }
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
       return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
@@ -5468,7 +5473,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
     if (fx && !fx.steps.length && fx.wait.length) {
-      const best = fx.wait.slice().sort((a, b) => fxScore(prof, b.name) - fxScore(prof, a.name))[0];
+      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => fxScore(prof, b.name) - fxScore(prof, a.name))[0];
       setWaitSel(null);
       fxResolve(best.key);
       return pause(600);
@@ -6703,14 +6708,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={box}>
                     {askHead("処理する効果を選んでください")}
                     {(() => {
-                      const cur = fx.wait.find((e) => e.key === waitSel) || fx.wait[0];
+                      const canPick = (e) => !fx.only || fx.only.includes(e.key);
+                      const cur = fx.wait.find((e) => e.key === waitSel && canPick(e)) || fx.wait.find(canPick);
                       return (
                         <>
                           <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>
-                            {fx.wait.length}つの効果が待機しています。1つ選んで「OK」を押すと、その効果から処理します（残りはそのあと順に選べます）。
+                            {fx.only
+                              ? `呪文の効果が${fx.only.length}つあります。先に処理する呪文を1つ選んで「OK」を押してください（呪文をすべて処理してから、ほかの効果${fx.wait.length - fx.only.length ? `${fx.wait.length - fx.only.length}つ` : ""}を処理します）。`
+                              : `${fx.wait.length}つの効果が待機しています。1つ選んで「OK」を押すと、その効果から処理します（残りはそのあと順に選べます）。`}
                           </div>
                           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "28vh", overflowY: "auto", padding: 2 }}>
                             {fx.wait.map((e, wi) => {
+                              if (!canPick(e)) return null; // 呪文を先に処理するので、ほかの効果はまだ選べない
                               const sk = stockKey(e);
                               if (fx.wait.findIndex((w) => stockKey(w) === sk) !== wi) return null; // 同じ効果は1つにまとめる
                               const dup = fx.wait.filter((w) => stockKey(w) === sk).length;
