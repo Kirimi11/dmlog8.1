@@ -9052,7 +9052,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         (() => {
           const c = st.cards[pay.id];
           const { base, red, cost } = payInfo(pay);
-          const usable = st.z.mana.filter((m) => m !== pay.id && !st.cards[m].tap); // マナゾーンから使うカード自身はタップできない
+          const usable = st.z.mana.filter((m) => !st.cards[m].tap); // マナゾーンから使うカード自身も、そのコストの支払いに使える
           const chosenCivs = new Set(pay.chosen.flatMap((m) => mCivs(st, m)));
           const need = pay.alt && pay.alt.anyCiv ? [] : civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
           // 水晶ソウルN：裏向きのマナはマナの数字が N になる
