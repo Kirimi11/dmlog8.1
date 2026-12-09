@@ -33,7 +33,9 @@ export function cardZone(c) {
 
 // 文明：無色・ゼロは文明なし
 export function civsOf(c) {
-  return c ? [...new Set([c, ...(c.b || [])].flatMap((f) => f.c || []))].filter((v) => v !== "無色" && v !== "ゼロ") : [];
+  // データの「自然[ジョーカーズ]」「VR  水」「闇？」などは文明の言葉だけを見る
+  const civ = (v) => (String(v).match(/光|水|闇|火|自然|無色|ゼロ/) || [String(v).trim()])[0];
+  return c ? [...new Set([c, ...(c.b || [])].flatMap((f) => (f.c || []).map(civ)))].filter((v) => v && v !== "無色" && v !== "ゼロ") : [];
 }
 
 // デュエパーティーのパートナーにできるか（コスト5以上のクリーチャー）

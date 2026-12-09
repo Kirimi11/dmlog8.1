@@ -1558,7 +1558,27 @@ export function parallelNames(card) {
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 export function parseBody(text) {
-  return parseBodyRaw(text).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
+  return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
+}
+// 「シールドを1つ見る。それを持ち主の墓地に置いてもよい。そうしたら、そのプレイヤーは自身の山札の上から1枚目をシールド化する」（堕呪 ウキドゥ）
+// 自分のと相手のどちらのシールドを見るか選ぶ。相手のなら oshv（対戦で相手に見せてもらう）に、続くシールドの手順をまとめる
+function anyShield(steps) {
+  const i = steps.findIndex((x) => x && x.k === "pick" && x.to === "view" && x.any);
+  if (i < 0) return steps;
+  let j = i + 1;
+  while (j < steps.length && steps[j] && ((steps[j].k === "pick" && steps[j].from === "shield") || (steps[j].k === "top" && steps[j].to === "shield" && steps[j].ifPrev))) j++;
+  const rest = steps.slice(i + 1, j);
+  const grave = rest.some((x) => x.k === "pick" && x.to === "grave");
+  const refill = rest.some((x) => x.k === "top" && x.to === "shield");
+  const mine = [{ ...steps[i], any: undefined }, ...rest.map((x) => (x.k === "pick" ? { ...x, onlyMoved: true } : x))];
+  return [
+    ...steps.slice(0, i),
+    { k: "modes", n: 1, text: "どちらのプレイヤーのシールドを見るか選んでください", options: [
+      { text: "自分のシールドを見る", steps: mine },
+      { text: "相手のシールドを見る", steps: [{ k: "oshv", n: steps[i].n || 1, grave, refill }] },
+    ] },
+    ...steps.slice(j),
+  ];
 }
 function parseBodyRaw(text) {
   let m;
@@ -1946,6 +1966,8 @@ export function stepLabel(x) {
       return "ダイナモ：タップして、パワーと能力を他のダイナモ1体に加える";
     case "jokyo":
       return "解除：離れるかわりに、コストの小さいほうに裏返す";
+    case "oshv":
+      return `相手のシールドを${x.n || 1}つ見る${x.grave ? "（墓地に置いてもよい。そうしたら相手は山札の上から1枚をシールド化）" : ""}`;
     case "tapself":
       return `${x.card ? "このカード" : "このクリーチャー"}を${x.tap ? "タップ" : "アンタップ"}する${opt}`;
     case "tapall":
@@ -2014,6 +2036,7 @@ export function stepLabel(x) {
       if (x.to === "keep") return `残す${x.cond || "カード"}を${x.n}枚選ぶ（残りは${ZJ[x.rest || "mana"]}へ）`;
       if (x.to === "mark") return `${x.cond || "クリーチャー"}を${x.n}体選ぶ`;
       if (x.to === "sel" || x.to === "fight") return `${x.cond || "クリーチャー"}を${x.n >= 99 ? "好きな数" : `${x.n}体`}${x.upTo ? "まで" : ""}選ぶ${x.to === "fight" ? "（その2体をバトルさせる）" : ""}${opt}`;
+      if (x.to === "fliptoggle") return `見たシールドを${x.n}つ${x.upTo ? "まで" : ""}選んで、表向き／裏向きを入れかえる${opt}`;
       if (x.to === "flip") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、裏向きにする${opt}`;
       if (x.to === "under") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーの下に置く${opt}`;
       return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n >= 99 ? "好きな数" : `${x.n}枚`}${x.upTo ? "まで" : ""}${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${opt}`;
@@ -2170,7 +2193,9 @@ export function matchCond(f, c) {
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (w === "カード") return true;
-      return faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w));
+      // 「ナイト・カード」「アーマード・ドラゴン・カード」は種族などの言葉だけで見る
+      const w2 = w.replace(/・カード$/, "") || w;
+      return faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w2)) || (x.n || "").includes(w2) || (x.t || "").includes(w2));
     });
     if (!ok) return false;
   }

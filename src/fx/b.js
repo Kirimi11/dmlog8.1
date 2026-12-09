@@ -387,7 +387,8 @@ function shields(s, ctx) {
   if ((m = s.match(/^(?:自分の)?シールドを(すべて|\d+つ)(まで)?見(る|てもよい)。?$/)) || /^自分のシールドを見る。?$/.test(s)) {
     const n = !m ? 99 : m[1] === "すべて" ? 99 : +m[1].replace(/つ$/, "");
     ctx.src = "shield";
-    return [{ k: "pick", from: "shield", n, upTo: n >= 99 || !!(m && m[2]), may: true, to: "view", f: {}, cond: "シールド" }];
+    // 「シールドを1つ見る」（自分のと書いていない）：どちらのプレイヤーのシールドでもよい（any）
+    return [{ k: "pick", from: "shield", n, upTo: n >= 99 || !!(m && m[2]), may: true, to: "view", f: {}, cond: "シールド", ...(m && n < 99 && !/^自分の/.test(s) ? { any: true } : {}) }];
   }
   // 「シールドを1つブレイクする」「このクリーチャーはシールドを1つブレイクしてもよい」（相手のシールド）
   if ((m = s.match(/^(?:このクリーチャーは、?)?(?:相手の)?シールドを(\d+)つ(?:選び、)?ブレイク(する|してもよい)。?$/))) return [{ k: "oact", who: "me", zone: "shield", n: +m[1], upTo: may(s), may: may(s), to: "hand", brk: true, f: {}, tapf: null, cond: "シールド", text: `相手のシールドを${m[1]}つブレイクする` }];

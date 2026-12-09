@@ -437,6 +437,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
   const [lookOrd, setLookOrd] = useState([]);
+  const [oshv, setOshv] = useState(null); // 相手のシールドを見る（堕呪 ウキドゥ）：{ i, n }（n は相手から届いた名前。届くまで undefined）
+  const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
   const [rsOpen, setRsOpen] = useState(false); // 行動の制限の一覧を開いている
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
@@ -3023,6 +3025,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const names = live.current.z.hand.map((id) => live.current.cards[id].n);
       vsSend({ t: "peeka", names });
       flash(`相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
+    } else if (m.t === "shpeek") {
+      // 相手の効果で、自分のシールドを1つ見られる（見せるのはその1つだけ）
+      // 番号は sh（i はメッセージの通し番号に使われる）
+      const id = live.current.z.shield[m.sh];
+      vsSend({ t: "shpeeka", sh: m.sh, n: id != null ? live.current.cards[id].n : null });
+      flash(`相手の《${m.by || "カード"}》の効果で、あなたのシールドを1つ（左から${(m.sh || 0) + 1}つ目）見られました`, 4500);
+    } else if (m.t === "shpeeka") {
+      setOshv((o) => (o && o.i === m.sh ? { ...o, n: m.n } : o));
     } else if (m.t === "gtop") {
       // 相手のガチンコ・ジャッジ：山札の上のカードを見せて、山札の一番下へ
       const s0 = live.current;
@@ -3131,7 +3141,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (dead.length) change(`パワーが0以下になったので${dead.map((id) => `《${live.current.cards[id].n}》`).join("")}を破壊`, (s) => dead.forEach((id) => place(s, id, "grave")));
       return flash(`${by}の効果：${names}${m.power ? `のパワー${m.power}` : `：${m.note || m.text}`}`, 4000);
     }
-    const names = ids.map((id) => (live.current.cards[id].up || from !== "shield" ? `《${live.current.cards[id].n}》` : "シールド")).join("");
+    const names = ids.map((id) => (live.current.cards[id].up || (from !== "shield" && m.to !== "shield") ? `《${live.current.cards[id].n}》` : from === "deck" ? "山札の上のカード" : "シールド")).join(""); // 裏向きのシールドになるカードの名前は出さない
     if (m.brk) markGrant(ids);
     change(`${by}の効果：${names}を${m.to === "tap" || m.to === "untap" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
       ids.forEach((id) => {
@@ -3750,7 +3760,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 公開した山札のカードを戻す前に、確認の画面を出す（相手の画面にも見えている）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck")) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oshv" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -4369,6 +4379,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
         return [];
       }
+      case "oshv":
+        return []; // CPU は相手のシールドを見ない（画面で処理するのは人のときだけ）
       case "spellto": {
         const cur = fxRef.current;
         if (cur && cur.steps) fxRef.current = { ...cur, steps: spellToApply(x, cur.steps, cur.i, cur) };
@@ -4974,8 +4986,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "view") {
       change(`効果：シールド${ids.length}つを見た`, () => {});
-      flash(`見たシールド：${ids.map((id) => `《${st.cards[id].n}》`).join("")}`, 6000);
-      return fxNext();
+      fxRef.current = { ...fxRef.current, moved: ids }; // 続く「そのシールドに含まれるカードを〜」で使う
+      if (cpuMode) return fxNext();
+      return setSeeView({ ids });
     }
     if (x.k === "pick" && x.to === "flipup") {
       change(`効果：裏向きのマナ${ids.length}枚を表向きにする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
@@ -5138,6 +5151,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         l = l.replace(/^[^:：]{1,12}[:：]/, "");
         let m = l.match(/自分のシールドゾーンから手札に加える(.+?)すべてに「S・トリガー」を与える/);
         if (m) return matchCond(parseCond(m[1]), c.c);
+        // 「自分のシールドゾーンにあるコスト9以下の、呪文またはナイト・カードすべてに「S・トリガー」を与える」（～そして覚醒へ…～）
+        m = l.match(/自分のシールドゾーンにある(.+?)すべてに「S・トリガー」を与える/);
+        if (m && !/表向き|このカード|この呪文|このクリーチャー/.test(m[1])) return matchCond(parseCond(m[1]), c.c);
         if (/手札に加える自分の表向きのシールドカードすべてに「S・トリガー」を与える/.test(l)) {
           if (/^レインボーナス/.test(bc.c.e.split("\n").find((x) => x.includes("S・トリガー」を与える")) || "")) return up && s0.z.battle.some((o) => s0.cards[o].up && (s0.cards[o].c.c || []).length > 1 && isCreature(s0.cards[o].c));
           return up;
@@ -6656,7 +6672,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>
@@ -6738,6 +6754,53 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </label>
                       )}
                     </div>
+                  </>
+                );
+              } else if (x.k === "oshv") {
+                // 相手のシールドを1つ見る：対戦では相手に見せてもらう。墓地に置いたら、相手は山札の上から1枚をシールド化
+                const osh = vs && oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield : null;
+                const done = () => (setOshv(null), fxNext());
+                body = (
+                  <>
+                    {askHead("相手のシールドを1つ見る")}
+                    {!osh ? (
+                      <div style={{ fontSize: 12.5, color: P.sub }}>一人回しでは相手のシールドの中身がないので、手で処理してください。</div>
+                    ) : !oshv ? (
+                      <>
+                        <div style={{ fontSize: 12.5, marginBottom: 6 }}>見るシールドを選んでください（左から）</div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {osh.map((nm, i) => (
+                            <button key={i} onClick={() => (setOshv({ i }), vsSend({ t: "shpeek", sh: i, by: srcName }))} style={gridBtn(false)}>
+                              {i + 1}つ目{nm ? `（表向き：${nm}）` : ""}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : oshv.n === undefined ? (
+                      <div style={{ fontSize: 12.5, color: P.sub }}>相手のシールド（{oshv.i + 1}つ目）を見せてもらっています…</div>
+                    ) : (
+                      <div style={{ textAlign: "center" }}>
+                        {oshv.n && oppCard(oshv.n) ? <CardImage card={oppCard(oshv.n)} name={oshv.n} width={120} /> : null}
+                        <div style={{ fontWeight: 700, margin: "4px 0 8px" }}>{oshv.n ? `《${oshv.n}》` : "（シールドがありませんでした）"}</div>
+                        {x.grave && oshv.n && (
+                          <button
+                            onClick={() => {
+                              vsOact({ k: "oact", who: "me", zone: "shield", n: 1, to: "grave", f: {}, text: "見たシールドを墓地に置く" }, srcName, [oshv.i]);
+                              if (x.refill) vsOact({ k: "oact", who: "top", zone: "deck", n: 1, to: "shield", f: {}, text: "山札の上から1枚をシールド化する" }, srcName);
+                              done();
+                            }}
+                            style={{ ...sbtn(true), width: "100%", marginBottom: 6 }}
+                          >
+                            墓地に置く{x.refill ? "（相手は山札の上から1枚をシールド化）" : ""}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {(!osh || (oshv && oshv.n !== undefined)) && (
+                      <button onClick={done} style={{ ...sbtn(!osh || !x.grave), width: "100%", marginTop: 6 }}>
+                        {!osh ? "処理した（次へ）" : x.grave ? "そのままにする（次へ）" : "確認した（次へ）"}
+                      </button>
+                    )}
                   </>
                 );
               } else if (x.k === "modes")
@@ -8601,6 +8664,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </div>
             </div>
           )}
+        </Sheet>
+      )}
+
+      {/* 効果で見たシールド：確認したら次の手順へ */}
+      {seeView && (
+        <Sheet P={P} onClose={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} z={45}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>見たシールド（自分だけに見えています）</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            {seeView.ids.filter((id) => st.cards[id]).map((id) => (
+              <div key={id} style={{ textAlign: "center", fontSize: 12 }}>
+                <CardImage card={st.cards[id].c} name={st.cards[id].n} width={130} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                <div style={{ marginTop: 4 }}>《{st.cards[id].n}》</div>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} style={{ ...sbtn(true), marginTop: 12, width: "100%" }}>
+            確認した（次へ）
+          </button>
         </Sheet>
       )}
 

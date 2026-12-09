@@ -94,7 +94,7 @@ export function extra_e(s0, ctx) {
   if ((m = s.match(/^このタマシードから進化できる(コスト\d+以下の)?(NEOクリーチャー|進化クリーチャー)を1体、自分の手札からこの上に置いてもよい$/)))
     return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", evoOnSrc: true, f: { ...parseFilter(`${m[1] || ""}クリーチャー`), word: m[2] === "NEOクリーチャー" ? "NEO" : undefined }, cond: `${m[1] || ""}${m[2]}（このタマシードの上に置く）` }];
   // 「そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい」（シンクロ・ルピアの呪文側）
-  if (/^そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい$/.test(s)) return [{ k: "pick", from: "shield", n: 1, upTo: true, may: true, to: "fliptoggle", f: {}, cond: "表向き／裏向きを入れかえるシールド" }];
+  if (/^そのシールドに含まれるカードを1枚、表向きまたは裏向きにしてもよい$/.test(s)) return [{ k: "pick", from: "shield", n: 1, upTo: true, may: true, to: "fliptoggle", f: {}, onlyMoved: true, cond: "表向き／裏向きを入れかえるシールド（見たシールド）" }];
   // 「プレイヤーを1人選ぶ。そのプレイヤーはバトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする」（LOVE＆ABYSS）
   if (/^そのプレイヤーは(?:、)?バトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする$/.test(s))
     return [{ k: "reshuffle", text: "選んだプレイヤーは、バトルゾーン・手札・墓地のカードをすべて山札に加えてシャッフル" }];
