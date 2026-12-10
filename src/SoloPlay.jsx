@@ -2505,7 +2505,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 「自分の（〜）クリーチャーが攻撃する時」：バトルゾーンのカードと表向きのG城が持つ能力
   const allyOnceRef = useRef({});
-  const allyAtk = (aid) => {
+  // 「攻撃する時」の効果の最初に「先に侵略・革命チェンジなどを宣言するか」の手順を入れる
+  const atkWaitEff = (e, aid) => {
+    const w = { k: "atkwait", src: e.src, aid };
+    if (e.split) return { ...e, steps: [w, ...e.steps], split: e.split.map((p, i) => (i === 0 ? { ...p, steps: [w, ...p.steps] } : p)) };
+    return { ...e, steps: [w, ...e.steps] };
+  };
+  const allyAtk = (aid, declNow) => {
     const s0 = live.current;
     const ac = s0.cards[aid];
     if (!ac) return;
@@ -2526,7 +2532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
       });
     });
-    if (effs.length) queue(effs);
+    if (effs.length) queue(declNow ? effs.map((e, i) => (i === 0 ? atkWaitEff(e, aid) : e)) : effs);
   };
   // バトルに勝った時：このクリーチャーの能力と、「自分の（〜）クリーチャーがバトルに勝った時」の能力を待機に入れる
   const bwinFx = (id) => {
@@ -2629,8 +2635,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = { id, target, tidx };
       s.atkN = (s.atkN || 0) + 1;
     });
-    if (opt.auto) startFx(id, "attack");
-    if (opt.auto) allyAtk(id);
+    // 侵略・革命チェンジなどを宣言できるときは、「攻撃する時」の効果を処理する前に、先に宣言するか選べるようにする
+    const declNow = opt.auto && atkCards(live.current).length > 0;
+    if (opt.auto) {
+      const e = effFor(id, "attack");
+      if (e) queue([declNow ? atkWaitEff(e, id) : e]);
+    }
+    if (opt.auto) allyAtk(id, declNow);
     if (opt.auto) startFx(id, "tapped"); // このクリーチャーがタップした時（担当 c）
     const shieldsLeft = vs ? (oppSnap ? oppSnap.shield.length : 0) : live.current.opp;
     const choose = target === "player" && shieldsLeft > 0 && bOptsOf(id, live.current).length > 1;
@@ -3870,7 +3881,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 公開した山札のカードを戻す前に、確認の画面を出す（相手の画面にも見えている）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck")) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "strigdecl" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -4418,7 +4429,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "all": {
         // 担当 e：「このクリーチャーと同じ名前のクリーチャーをすべて」
         if (x.f && x.f.sameName) x = { ...x, f: { ...x.f, sameName: undefined, name: (s0.cards[x.src] && s0.cards[x.src].n) || "\u0000" } };
-        const ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(x.f, s0.cards[id].c) && !(x.f && x.f.other && id === x.src) && tapOk(s0, id, x.tapf)), x.f);
+        // バトルゾーンのパワーの条件は、いまのパワー（パワーアップを含む）で調べる
+        const pwF = x.from === "battle" && x.f && (x.f.pmax != null || x.f.pmin != null);
+        const bsA = pwF ? boardStats(s0) : null;
+        const fA = pwF ? (({ pmax, pmin, ...r }) => r)(x.f) : x.f;
+        const pwOk = (id) => !pwF || !bsA[id] || ((x.f.pmax == null || bsA[id].power <= x.f.pmax) && (x.f.pmin == null || bsA[id].power >= x.f.pmin));
+        const ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(fA, s0.cards[id].c) && pwOk(id) && !(x.f && x.f.other && id === x.src) && tapOk(s0, id, x.tapf)), x.f);
         if (!ids.length) return [];
         if (x.brk && x.from === "shield") markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする前に調べる
         change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
@@ -4517,6 +4533,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "oshv":
+        return [];
+      case "atkwait":
         return [];
       case "strig":
         // 宣言したS・トリガー：聞かずに使う。クリーチャーの「出た時」は、ほかのS・トリガーを使い終えるまで待機に入れる
@@ -6771,7 +6789,43 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               );
               let body = null;
-              if (x.k === "strigdecl") {
+              if (x.k === "atkwait") {
+                const s0 = st;
+                const at = s0.atk && s0.cards[s0.atk.id];
+                const list = at
+                  ? [...uniqHand(), ...sInvade(s0)].flatMap((h) =>
+                      attackAbilities(s0.cards[h].c)
+                        .filter((a) => ["invade", "change"].includes(a.k) && a.f && (zoneOf(s0, h) === "hand" || (a.k === "invade" && (a.zones || []).includes(zoneOf(s0, h)))))
+                        .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at)) }))
+                    )
+                  : [];
+                body = (
+                  <>
+                    {askHead("先に宣言しますか？")}
+                    <div style={{ fontSize: 12, color: P.sub, marginBottom: 6 }}>
+                      「攻撃する時」の効果（山札の上を見るなど）を処理する前に、侵略・革命チェンジを宣言できます。宣言してから「処理する」を押すと、そのあとで効果を処理します（攻撃する時の効果は、出したクリーチャーが入れ替わっても処理します）。
+                    </div>
+                    {list.map(({ h, a, ok }) => (
+                      <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
+                        <CardImage card={s0.cards[h].c} name={s0.cards[h].n} width={38} onClick={() => onZoom({ c: s0.cards[h].c, n: s0.cards[h].n })} />
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>
+                          {s0.cards[h].n}
+                          <div style={{ fontSize: 10.5, color: P.sub, fontWeight: 400 }}>
+                            {kwName(a.k)}
+                            {ok ? "" : a.f.loose ? "（条件は手で確認）" : "（条件に合わない）"}
+                          </div>
+                        </div>
+                        <button onClick={() => useAtk(h, a.k)} style={sbtn(ok)}>
+                          {a.k === "invade" ? "侵略する" : "革命チェンジ"}
+                        </button>
+                      </div>
+                    ))}
+                    <button onClick={() => fxNext()} style={{ ...sbtn(true), width: "100%", marginTop: 8 }}>
+                      処理する
+                    </button>
+                  </>
+                );
+              } else if (x.k === "strigdecl") {
                 const cand = x.ids.filter((id) => st.z.hand.includes(id));
                 const off = fx.sel || [];
                 const on = cand.filter((id) => !off.includes(id));

@@ -45,7 +45,7 @@ export function fxaDyn(x, api) {
       return null;
     }
     v += d.add || 0;
-    y.f = { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v };
+    y.f = { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v, ...(d.srcPower ? { other: true } : {}) }; // 「このクリーチャーより」：自分自身は含まない
     y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : `コスト${v}以下`}）`;
   }
   if (x.dynPow) {
