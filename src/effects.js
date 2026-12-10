@@ -1080,6 +1080,11 @@ function parseSentence(s0, ctx) {
       if (y && y.length) return y;
     }
   }
+  // 相手に頼む（手で処理）になった文も、担当 a で自動の手順（相手のクリーチャーを選んで破壊など）にできればそちらを使う
+  if (Array.isArray(r) && r.length === 1 && r[0].k === "opp" && /破壊/.test(r[0].text || "")) {
+    const y = extra_a(String(s0 || "").trim(), ctx || {});
+    if (y && y.length && y.every((x) => x.k !== "opp" && x.k !== "manual" && !x.memo)) return y;
+  }
   // 「覚えておく効果」になった文も、担当 a（パワー・能力を与える効果など）で手順にできれば手順にする
   if (Array.isArray(r) && r.length === 1 && r[0].k === "note" && r[0].memo) {
     const y = extra_a(String(s0 || "").trim(), ctx || {});
@@ -2978,7 +2983,7 @@ export function underLock(card) {
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
 export function restrictRules(text) {
-  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/^(?:次の(?:自分|相手)のターンの(?:はじめ|終わり)まで|このターン|そのターン)、/, "");
+  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/^(?:次の(?:自分|相手)のターンの(?:はじめ|終わり)まで|次の(?:自分|相手)のターン中|このターン|そのターン)、/, "");
   const out = [];
   let lastEq = null;
   t.split(/(?<=ず|ない)、/).forEach((c0) => {
@@ -2999,8 +3004,10 @@ export function restrictRules(text) {
     else if ((m = c.match(/コスト(\d+)以上/))) r.min = +m[1];
     else if ((m = c.match(/コスト(\d+)の/))) r.eq = +m[1];
     if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:を持つ)?(?:の)?(?:カード|呪文|クリーチャー)/))) r.civ = m[1];
+    // 「各ターン1回しか呪文を唱えられない」「クリーチャーを1体までしか出せない」：そのターンにN回（体）使ったら、それ以上はできない
+    if ((m = c.match(/(\d+)(?:回|体|枚)(?:まで)?しか/))) r.limit = +m[1];
     // 読めない条件（種族・パワー・各ターンなど）があるものは自動で止めない
-    const rest = c.replace(/(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
+    const rest = c.replace(/各ターン|\d+(?:回|体|枚)(?:まで)?しか|(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
     if (rest) return;
     act.forEach((a) => out.push({ act: a, ...r }));
   });
@@ -3032,10 +3039,12 @@ export function entryMetas(card) {
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
     const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は)?かわりに(?:それ|そのクリーチャー)?を?(?:持ち主の)?(マナゾーン|墓地)に置(?:く|かせてもよい)。?$/);
-    if (!m) continue;
-    const [, once, turn, cond0, dest] = m;
+    // 「〜クリーチャーが出た時、相手はそれを山札の下に置く」（奇石 ミクセル）：出たあとで山札の下へ（出た時の能力は使える）
+    const m2 = !m && l.match(/^()()(.*?)クリーチャーが出た時、(?:相手は)?(?:それ|そのクリーチャー)を(?:持ち主の)?山札の(?:一番)?下に置く。?$/);
+    if (!m && !m2) continue;
+    const [, once, turn, cond0, dest] = m || [...m2, "山札の下"];
     let cond = cond0;
-    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : "mana", may: /かせてもよい/.test(l), once: !!once, text: l };
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : "mana", ...(m2 ? { after: true, bottom: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
     if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
       r.costGtMana = true;
       if (/相手のマナゾーン/.test(cond)) r.owner = "opp";
