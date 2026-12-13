@@ -2529,6 +2529,31 @@ export function entersTapped(card) {
   if (!card) return false;
   return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして出(?:る|て)/.test(l.trim())));
 }
+// 「相手のクリーチャーはタップして出る」（永遠のリュウセイ・カイザーなど）→ [{ k: 条件の種類, n }]（自分の場のこのカードが、相手の出すクリーチャーに効く）
+// k: "" いつも / "manacost" 自分のマナの枚数よりコストが小さい / "civil" 自分の cv 文明のクリーチャー・タマシードが n 以上 / "untap" このクリーチャーがアンタップなら / "tap" タップなら / "under" 下にn枚以上 / "lowp" このクリーチャーよりパワーが小さい / "evosa" 進化かSA・マッハファイター / "first" 各ターンはじめて / "oni" シールド合計n以下
+export function oppTapIn(card) {
+  if (!card) return [];
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    for (const l0 of cleanText(f.e || "").split("\n")) {
+      const l = l0.replace(/\s+/g, "");
+      if (!/相手の[^。]*クリーチャーは、?(?:すべて)?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?出る/.test(l) && !/相手のクリーチャーが出る時、そのクリーチャーはタップして出る/.test(l)) continue;
+      let m;
+      if (/^(?:■|●)?相手のクリーチャーは、?タップして(?:バトルゾーンに)?出る。?$/.test(l)) out.push({ k: "" });
+      else if (/^(?:■|●)?このクリーチャーがアンタップしていれば、相手のクリーチャーはタップして/.test(l)) out.push({ k: "untap" });
+      else if (/^(?:■|●)?このクリーチャーがタップしていれば、相手のクリーチャーはタップして/.test(l)) out.push({ k: "tap" });
+      else if ((m = l.match(/^(?:■|●)?このクリーチャーの下に(\d+)枚以上カードがあれば、相手のクリーチャーはタップして/))) out.push({ k: "under", n: +m[1] });
+      else if (/^(?:■|●)?このクリーチャーよりパワーが小さい相手のクリーチャーはタップして出る/.test(l)) out.push({ k: "lowp" });
+      else if (/^(?:■|●)?相手の進化クリーチャーと、「スピードアタッカー」または「マッハファイター」を持つ相手のクリーチャーは、タップして出る/.test(l)) out.push({ k: "evosa" });
+      else if (/各ターン、はじめて(?:出る相手のクリーチャーは|相手のクリーチャーが出る時、そのクリーチャーは)、?タップして出る/.test(l)) out.push({ k: "first" });
+      else if (/^(?:■|●)?自分のマナゾーンにあるカードの枚数よりコストが小さい相手のクリーチャーは、?タップして出る/.test(l)) out.push({ k: "manacost" });
+      else if (/これがNEO進化クリーチャーなら、[^。]*相手のクリーチャーはタップして/.test(l)) out.push({ k: "under", n: 1 });
+      else if ((m = l.match(/シビルカウント(\d+)[：:]自分の闇の、クリーチャーまたはタマシードが合計\d+つ以上あれば、相手のクリーチャーはタップして/))) out.push({ k: "civil", n: +m[1], cv: "闇" });
+      else if ((m = l.match(/[＜<]鬼タイム[＞>]自分と相手のシールドの数が合計(\d+)つ以下なら、相手のクリーチャーはタップして/))) out.push({ k: "oni", n: +m[1] });
+    }
+  }
+  return out;
+}
 export function noStartUntap(card) {
   if (!card) return false;
   return [card, ...(card.b || [])].some((f) => /このクリーチャーは、?(?:バトルゾーンに)?タップして出て、自分のターンのはじめにアンタップしない/.test(cleanText(f.e || "").replace(/\s+/g, "")));

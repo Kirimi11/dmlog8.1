@@ -8,7 +8,7 @@ import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME } from "./cpu.js";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { oppUseWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers } from "./effects.js";
+import { oppUseWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, oppTapIn } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk } from "./fx/c.js";
@@ -438,6 +438,28 @@ function oppMoves(a, b) {
   removed.forEach((r) => out.push({ n: r.n, from: r.z, to: hidTo }));
   return out;
 }
+// 自分の場の「相手のクリーチャーはタップして出る」を、相手に渡す形に（自分の側の条件はここで見る）
+function tapInOf(st, bs = {}) {
+  const out = [];
+  const c = (id) => st.cards[id];
+  const darkN = st.z.battle.filter((id) => c(id).up && c(id).c && civsOf(c(id).c).includes("闇") && /クリーチャー|タマシード/.test(c(id).c.t || "")).length;
+  for (const id of st.z.battle) {
+    const x = c(id);
+    if (!x.up || !x.c || (x.seal || []).length) continue;
+    for (const r of oppTapIn(x.c)) {
+      if (r.k === "untap" && x.tap) continue;
+      if (r.k === "tap" && !x.tap) continue;
+      if (r.k === "under" && (x.under || []).length < r.n) continue;
+      if (r.k === "civil" && darkN < r.n) continue;
+      const o = { k: r.k, by: x.n };
+      if (r.k === "lowp") o.p = (bs[id] && bs[id].power) || parseInt(x.c.p, 10) || 0;
+      if (r.k === "manacost") o.n = st.z.mana.length;
+      if (r.k === "oni") { o.n = r.n; o.s = st.z.shield.length; }
+      out.push(o);
+    }
+  }
+  return out.length ? out : undefined;
+}
 function vsSnapOf(st, hist, dn = "", room = {}) {
   const c = (id) => st.cards[id];
   const exo = exOwners(st);
@@ -458,6 +480,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     sb: st.z.shield.map((id) => (c(id).under || []).length), // シールドの束：下にあるカードの枚数（束は1つと数える）
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
     rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
+    ti: tapInOf(st, bs), // 「相手のクリーチャーはタップして出る」（条件はこちらで見て、効いているものだけ）
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
     hand: st.z.hand.length,
     deck: st.z.deck.length,
@@ -618,6 +641,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   if (!vsWait) vsWaitRef.current = null;
   const [vsPick, setVsPick] = useState(null); // 攻撃する相手のクリーチャーを選んでいる { id }
   const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
+  const vsTurnRef = useRef(null);
+  vsTurnRef.current = vsTurn;
   const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
   const [oppMove, setOppMove] = useState(null); // 相手の公開されたカードの動き（しばらく出す） { items: [{ n, from, to }], key }
@@ -1767,6 +1792,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // カードを動かす（盤面 s を直接書き換える）
   // 担当 e：マナゾーンのカードの文明（「自分のマナゾーンにあるカードは、すべての文明を持つ」があれば5文明すべて）
   const mCivs = (s0, id) => (s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && manaMods(s0.cards[b].c).allCivs) ? ["光", "水", "闇", "火", "自然"] : civsOf(s0.cards[id].c));
+  // 相手の場の「相手のクリーチャーはタップして出る」が、いま出るこのクリーチャーに効くか
+  const tiFirstRef = useRef("");
+  const tapInHit = (s, id) => {
+    const os = vs && oppSnapRef.current;
+    const ti = os && os.ti;
+    const card = s.cards[id] && s.cards[id].c;
+    if (!ti || !ti.length || !card || !/クリーチャー/.test(card.t || "")) return false;
+    const key = `${s.turn}|${vsTurnRef.current}`;
+    const first = tiFirstRef.current !== key;
+    tiFirstRef.current = key;
+    const kw = keywordsOf(card);
+    const evo = /進化/.test(card.t || "") && !/進化(?:クロスギア|フィールド)/.test(card.t || "");
+    const cost = parseInt(card.k, 10) || 0;
+    const pow = parseInt(card.p, 10) || 0;
+    const hit = ti.find((r) => r.k === "" || r.k === "untap" || r.k === "tap" || r.k === "under" || r.k === "civil"
+      || (r.k === "lowp" && pow < r.p)
+      || (r.k === "manacost" && cost < r.n)
+      || (r.k === "evosa" && (evo || kw.has("スピードアタッカー") || kw.has("マッハファイター")))
+      || (r.k === "first" && first)
+      || (r.k === "oni" && r.s + s.z.shield.length <= r.n));
+    if (hit) s.exlMsg = [...(s.exlMsg || []), `《${hit.by}》の効果で、《${s.cards[id].n}》はタップして出る`];
+    return !!hit;
+  };
   const place = (s, id, to, o = {}) => {
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
@@ -1897,7 +1945,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
-    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && entersTapped(s.cards[id].c)) || (to === "mana" && from !== "mana" && !o.untap && civsOf(s.cards[id].c).length > 1) };
+    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id))) || (to === "mana" && from !== "mana" && !o.untap && civsOf(s.cards[id].c).length > 1) };
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
     // ジャストダイバー：出た時から次の自分のターンのはじめまで、相手に選ばれず、攻撃されない
     if (to === "battle" && from !== "battle" && c.c && keywordsOf(c.c).has("ジャストダイバー")) c.jd = true;
