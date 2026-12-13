@@ -1066,7 +1066,18 @@ function parseDeck(s, ctx) {
 }
 
 // 担当ごとに分けた追加ルール（src/fx/）：本体で「手で処理」になった文だけを見る
+// 封印：相手のクリーチャーすべて（oseal）・相手のクリーチャー1体（oact の to:"seal"）
+function sealSentence(t) {
+  const num = (x) => (/^\d+$/.test(x) ? parseInt(x, 10) : 1);
+  let m = t.match(/^(?:その後、)?相手は自身のクリーチャーすべてに封印を(\d+|ひとつ|一つ)つ?付ける。?$/);
+  if (m) return [{ k: "oseal", n: num(m[1]), text: t }];
+  m = t.match(/^(?:その後、)?相手のクリーチャーを1体選び、相手はそれに封印を(\d+|ひとつ|一つ)つ?付ける。?$/);
+  if (m) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "seal", sl: num(m[1]), f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: t }];
+  return null;
+}
 function parseSentence(s0, ctx) {
+  const seal = sealSentence(String(s0 || "").trim().replace(/^[▶■]/, ""));
+  if (seal) return seal;
   const pre = pre_d(String(s0 || "").trim(), ctx || {});
   if (pre && pre.length) return pre;
   const preE = pre_e(String(s0 || "").trim(), ctx || {});
@@ -3274,4 +3285,26 @@ export function exlLeaveSteps(card) {
     }
   }
   return null;
+}
+
+// 相手がカードを使った時の能力（禁時混成王 ドキンダンテXXII・「相手が呪文を唱えた時」など）
+// → [{ spell, creature（どちらを使った時か）, max（コストN以下）, civs（文明）, oppTurn（相手のターン中だけ）, once（1度）, steps, text }]
+export function oppUseWatchers(card) {
+  if (!card) return [];
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f.e) continue;
+    for (const l0 of cleanText(f.e).split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?)?相手が(?:自身のターン中に)?(?:コスト(\d+)以下の、?)?((?:(?:光|水|闇|火|自然)(?:または)?)+の)?(クリーチャーまたは呪文|カード|呪文|クリーチャー)を(唱えた|実行した|召喚した)時(または呪文を唱えた時)?、(.+)$/);
+      if (!m) continue;
+      const [, turnPre, max, civW, what, verb, orSpell, rest] = m;
+      const steps = (parseFace(rest, "spell").steps || []).filter((x) => x.k !== "finish");
+      if (!steps.length || steps.every((x) => x.k === "manual")) continue;
+      const spell = what !== "クリーチャー" || !!orSpell;
+      const creature = what === "クリーチャー" || what === "カード" || what === "クリーチャーまたは呪文";
+      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l });
+    }
+  }
+  return out;
 }
