@@ -2147,7 +2147,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up)));
     })());
     // 対戦：相手の「相手のターンのはじめに」の効果（テレスコ＝テレスなど）があれば、それが終わるまでドローを待つ
-    const oppStartFx = !noDraw && st.turn > 0 && !!vs && !!oppSnap && Array.isArray(oppSnap.battle) && oppSnap.battle.some((b) => b && b.n && !b.sl && trigZone(oppCard(b.n), "oppstart") === "battle");
+    const oppStartFx = !noDraw && !!vs && !!oppSnap && Array.isArray(oppSnap.battle) && oppSnap.battle.some((b) => b && b.n && !b.sl && trigZone(oppCard(b.n), "oppstart") === "battle");
     if (oppStartFx && !osEarlyRef.current) {
       osWaitRef.current = true;
       setTimeout(() => {
