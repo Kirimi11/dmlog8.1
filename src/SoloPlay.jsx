@@ -2567,13 +2567,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const f = parseFilter(w);
         return f.loose || matchFilter(f, c);
       })());
-      if (zNow === "grave" && isCreature(c) && (/(?:^|\n)\s*アビスラッシュ/.test(ce) || abyssGrant)) out.push({ key: "abyss", title: `アビスラッシュ（墓地から召喚・コスト${k}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "アビスラッシュ", cost: k, mark: "abyss", markVal: st.turn }) });
+      if (zNow === "grave" && isCreature(c) && (/(?:^|\n)\s*アビスラッシュ/.test(ce) || abyssGrant)) out.push({ key: "abyss", zone: true, spell: false, cost: k, title: `アビスラッシュ（墓地から召喚・コスト${k}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "アビスラッシュ", cost: k, mark: "abyss", markVal: st.turn }) });
       // リサイクル[文明(N)]：墓地からコストNで唱え、唱えた後は山札の下へ
       const rc = ce.match(/(?:^|\n)\s*リサイクル\s*\[([^\]]*?)\((\d+)\)\]/);
-      if (zNow === "grave" && sp && rc) out.push({ key: "recycle", title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2] }) });
+      if (zNow === "grave" && sp && rc) out.push({ key: "recycle", zone: true, spell: true, cost: +rc[2], title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2] }) });
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
-      if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k }) });
+      if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k }) });
       // 自分の効果で、マナゾーン・墓地・シールドゾーンから使う（「このクリーチャーを自分のマナゾーンから召喚してもよい」など）。コストは支払う
       selfZoneUse(c).forEach((u, ui) => {
         if (!u.zones.includes(zNow) || (zNow === "shield" && card.up === false && vs)) return;
@@ -2581,8 +2581,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ok = u.cond ? condEval(u.cond, id) : true;
         if (ok === false) return;
         const kk = u.free ? 0 : u.cost != null ? u.cost : costFor(u.spell && !sp ? spellFaceOf(c) || c : c, u.spell ? "spell" : "creature") ?? k;
-        const zl = { mana: "マナゾーン", grave: "墓地", shield: "シールドゾーン" }[zNow];
-        out.push({ key: "zone" + ui, title: `${zl}から${u.spell ? "唱える" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true }) });
+        const zl = { mana: "マナゾーン", grave: "墓地", shield: "シールドゾーン", hyper: "超次元ゾーン" }[zNow];
+        out.push({ key: "zone" + ui, zone: true, spell: u.spell, cost: kk, title: `${zl}から${u.spell ? "唱える" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true }) });
       });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
       const tz = ce.match(/(?:^|\n)\s*(罪・)?無月の大罪\s*(\d*)/);
@@ -2634,6 +2634,36 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (const [i, a] of altCosts(c).entries())
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     return out;
+  };
+  // 手札以外のゾーン（墓地・マナ・シールド・超次元）から、カードの能力で使える（唱える・召喚する）ボタン。自分のメインステップ以外・マナが足りないときは押せない
+  const zoneUseButtons = (id, from, done) => {
+    if (!id || !st.cards[id] || !["mana", "grave", "shield", "hyper"].includes(from)) return null;
+    const zo = altOptions(id).filter((o) => o.zone);
+    if (!zo.length) return null;
+    const why = vs && vsTurn === "opp" ? "相手のターン中は使えません" : st.atk || st.oppAtk ? "攻撃中は使えません" : "";
+    const freeMana = st.z.mana.filter((m) => !st.cards[m].tap).length;
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: zo.length > 1 ? "1fr 1fr" : "1fr", gap: 6, marginTop: 12 }}>
+        {zo.map((o) => {
+          const ng = why || (opt.payMana && (o.cost || 0) > freeMana ? `マナが足りません（コスト${o.cost}・アンタップ${freeMana}）` : "");
+          return (
+            <button
+              key={o.key}
+              data-zoneuse={o.key}
+              disabled={!!ng}
+              onClick={() => {
+                done();
+                o.run();
+              }}
+              style={{ ...gridBtn(!ng), display: "flex", flexDirection: "column", alignItems: "center", gap: 1, ...(ng ? { opacity: 0.45, cursor: "default" } : {}) }}
+            >
+              {o.title}
+              <span style={{ fontSize: 10, fontWeight: 400, opacity: 0.85 }}>{ng || o.note}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
   };
   const altButtons = (id) =>
     altOptions(id).map((o) => (
@@ -9581,7 +9611,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {!pileIds.length && <div style={{ fontSize: 12.5, color: P.sub }}>カードがありません</div>}
           {picked.length > 0 && (
             <div style={{ position: "sticky", bottom: -12, background: P.bg, padding: "8px 0", marginTop: 8, borderTop: `1px solid ${P.line}` }}>
-              <div style={{ fontSize: 12, marginBottom: 6 }}>選んだ{picked.length}枚を移動（選んだ順）</div>
+              {picked.length === 1 && st.cards[picked[0]] && (pile === "shield" ? st.cards[picked[0]].up : true) && zoneUseButtons(picked[0], zoneOf(st, picked[0]), () => {
+                setPile(null);
+                setPicked([]);
+              })}
+              <div style={{ fontSize: 12, margin: "6px 0" }}>選んだ{picked.length}枚を移動（選んだ順）</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5 }}>
                 {[
                   ["hand", {}, "手札"],
@@ -10025,6 +10059,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </div>
             </div>
           </div>
+          {/* 手札以外のゾーンから使えるカード（絶望と反魂と滅殺の決断など）：メニューの一番上に「唱える」「召喚する」をすぐ出す */}
+          {!selHidden && zoneUseButtons(sel, selFrom, () => setSel(null))}
           {selFrom === "hand" && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 12 }}>
               <button

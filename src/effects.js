@@ -3389,14 +3389,14 @@ export { parseSentence2 as fxParse, parseGrant as fxGrant, parseOppAct as fxOppA
 // アビスラッシュ・リサイクル・ムゲンクライム・フシギバース・マナ爆誕などのキーワードは別に扱う
 export function selfZoneUse(card) {
   if (!card) return [];
-  const ZJ = { マナゾーン: "mana", 墓地: "grave", シールドゾーン: "shield" };
+  const ZJ = { マナゾーン: "mana", 墓地: "grave", シールドゾーン: "shield", 超次元ゾーン: "hyper" };
   const out = [];
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     const isSp = /呪文/.test(f.t || card.t || "");
     for (const l0 of String(f.e).normalize("NFKC").split("\n")) {
       const l = l0.trim();
-      const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なら|場合))、)?この(呪文|クリーチャー|カード)を、?(?:自分の)?(マナゾーン|墓地|シールドゾーン)(?:(?:または|か)(?:自分の)?(マナゾーン|墓地|シールドゾーン))?から、?(?:コスト(\d+)を支払って、?)?(コストを支払わずに)?(召喚し|唱え|使っ)てもよい。?(.*)$/);
+      const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なら|場合))、)?この(呪文|クリーチャー|カード)を、?(?:自分の)?(マナゾーン|墓地|シールドゾーン|超次元ゾーン)(?:(?:または|か)(?:自分の)?(マナゾーン|墓地|シールドゾーン|超次元ゾーン))?から、?(?:コスト(\d+)を支払って、?)?(コストを支払わずに)?(召喚し|唱え|使っ)てもよい。?(.*)$/);
       if (!m) continue;
       const zones = [m[3], m[4]].filter(Boolean).map((z) => ZJ[z]);
       const spell = m[7] === "唱え" || (m[7] === "使っ" && isSp) || (m[2] === "呪文");
