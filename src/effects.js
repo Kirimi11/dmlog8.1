@@ -2234,6 +2234,64 @@ export function parseCond(text) {
   if (words.some((w) => !/^[゠-ヿー・一-鿿A-Za-z0-9]+$/.test(w) || w.length > 20)) f.loose = true;
   return f;
 }
+// 数える対象（「自分の墓地にあるクリーチャー」「相手のマナゾーンにあるカード」「バトルゾーンにあるクリーチャー」など）を読む
+// → { zones: [{ side: "me"|"opp", zone: "battle"|"mana"|"grave"|"shield"|"shieldUp" }], f（parseCond）, tap（タップしているものだけ） }。読めないものは null
+// defSide：持ち主が書かれていないとき（シンパシーは自分、「クリーチャー1体につき」は両方）
+export function countSpec(phrase, defSide = "me") {
+  let p = String(phrase || "").normalize("NFKC").trim().replace(/^、/, "");
+  if (/このターン|こうして|このようにして|持つ|カードタイプ|リンク|進化元|同じ種族|下に重ね|封印|選んだ|見せた|捨てた|アンタップした/.test(p)) return null;
+  let side = null;
+  let zone = null;
+  let tap = false;
+  const take = (re, fn) => {
+    const m = p.match(re);
+    if (m) {
+      fn(m);
+      p = p.replace(re, "").trim();
+      return true;
+    }
+    return false;
+  };
+  take(/^すべての墓地(?:にある|の)、?/, () => ((side = "both"), (zone = ["grave"])));
+  take(/^(?:バトルゾーンと墓地|墓地とバトルゾーン)にある、?(自分|相手)の/, (m) => ((side = m[1] === "自分" ? "me" : "opp"), (zone = ["battle", "grave"])));
+  take(/^(バトルゾーン|マナゾーン|墓地|シールドゾーン)にある、?(自分|相手)の/, (m) => ((side = m[2] === "自分" ? "me" : "opp"), (zone = [{ バトルゾーン: "battle", マナゾーン: "mana", 墓地: "grave", シールドゾーン: "shield" }[m[1]]])));
+  take(/^バトルゾーンにある、?/, () => ((side = side || "both"), (zone = zone || ["battle"])));
+  take(/^(自分|相手)の、?/, (m) => (side = m[1] === "自分" ? "me" : "opp"));
+  take(/^(墓地またはマナゾーン|マナゾーンまたは墓地)(?:にある|の)、?/, () => (zone = ["grave", "mana"]));
+  take(/^(マナゾーン|墓地|シールドゾーン|バトルゾーン)(?:にある|の)、?/, (m) => (zone = [{ バトルゾーン: "battle", マナゾーン: "mana", 墓地: "grave", シールドゾーン: "shield" }[m[1]]]));
+  take(/^タップしている/, () => (tap = true));
+  if (/^シールド(?:ゾーンにあるカード)?$/.test(p) && !zone) {
+    zone = ["shield"];
+    p = "カード";
+  }
+  if (zone && zone[0] === "shield" && /^表向きのカード$/.test(p)) {
+    zone = ["shieldUp"];
+    p = "カード";
+  }
+  let distinct = false;
+  let civs = false;
+  take(/^コストが異なる/, () => (distinct = true));
+  if (/^文明$/.test(p)) (civs = true), (p = "カード"); // 「相手のマナゾーンにある文明1つにつき」：文明の種類を数える
+  p = p.replace(/《([^》]+)》と名前にある/, "名前に《$1》とある");
+  if (!p) return null;
+  side = side || defSide;
+  zone = zone || ["battle"];
+  // 「AとB」「A、BおよびC」（シンパシー）：どれかを持つもの
+  if (!/《/.test(p)) p = p.replace(/および|と(?=[゠-ヿ])/g, "または");
+  p = p.replace(/エレメント/g, "カード");
+  const f = parseCond(p);
+  if (f.loose) return null;
+  // 「ハンター・クリーチャー」「無色クリーチャー」：種族（文明）とクリーチャーに分けて見る（cre：クリーチャーだけ、colorless：無色だけ）
+  f.words = (f.words || []).map((w) => {
+    const m = w.match(/^(.+?)・?クリーチャー$/);
+    if (!m) return w;
+    f.cre = true;
+    if (m[1] === "無色") return (f.colorless = true), "クリーチャー";
+    return m[1];
+  });
+  const sides = side === "both" ? ["me", "opp"] : [side];
+  return { zones: sides.flatMap((sd) => zone.map((z) => ({ side: sd, zone: z }))), f, tap, ...(distinct ? { distinct: true } : {}), ...(civs ? { civs: true } : {}) };
+}
 export function matchCond(f, c) {
   if (!f || !c) return true;
   const faces = [c, ...(c.b || [])];
@@ -2347,7 +2405,7 @@ export function altAbilities(card) {
       const d = m[2] || "";
       const pm = d.match(/(\d+)(?:体|枚)につき(\d+)少なく/);
       const mm = d.match(/コストは(\d+)(以下に|より少なく)/);
-      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
+      add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
     } else if ((m = l.match(/^J(チェンジ|クライム)\s*(\d+)/))) {
       const w = (l.match(/コスト\d+以下の([^\d体]+?)\s*\d*体/) || [])[1] || "ジョーカーズ";
       add({ k: m[1] === "チェンジ" ? "jchange" : "jclimb", n: +m[2], word: w.replace(/・クリーチャー$/, "") });
@@ -2502,6 +2560,15 @@ export function selfReductions(card) {
     if (m) {
       const mn = l.match(/コストは(\d+)以下にはならない/);
       out.push({ k: "drawT", red: +m[1], min: mn ? +mn[1] + 1 : 1, text: l });
+      continue;
+    }
+    // 「自分の墓地にあるクリーチャー1体につき、このクリーチャーの召喚コストを1少なくする。ただし、コストは2以下にはならない」など：数を数えて下げる（count）
+    m = l.match(/^(.+?)(\d+)(体|枚|つ)につき、?この(?:クリーチャー|呪文)(?:の召喚|を召喚する|を唱える|の)?コスト(?:を|は)、?(?:最大)?(\d+)少なく(する|なる|してもよい)/) || l.match(/^この(?:クリーチャー|呪文)(?:の召喚|を召喚する|を唱える|の)?コスト(?:を|は)、?(.+?)(\d+)(体|枚|つ)につき、?(?:最大)?(\d+)少なく(する|なる|してもよい)/);
+    if (m && !/^この(?:クリーチャー|呪文)を(?:召喚|唱え)る時/.test(l)) {
+      // 持ち主が書かれていない「クリーチャー1体につき」は、両方のバトルゾーンを数える
+      const sp = countSpec(m[1].replace(/、$/, ""), "both");
+      const mn = l.match(/コスト(?:は)?(\d+)(以下に(?:は)?ならない|より少なくならない)/);
+      if (sp) out.push({ k: "count", spec: sp, what: m[1].replace(/、$/, ""), per: +m[2], unit: m[3], red: +m[4], opt: m[5] === "してもよい", min: mn ? +mn[1] + (/以下/.test(mn[2]) ? 1 : 0) : 1, text: l });
       continue;
     }
     if (/につき/.test(l)) continue;

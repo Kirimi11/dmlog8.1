@@ -2411,8 +2411,43 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const toggleTap = (id) => change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap }));
   // ---------- 別の方法で使う（手札） ----------
   // シンパシー：条件に合う自分のカードの数だけコストが少なくなる（「自分の墓地にある」「マナゾーンにある」ならそのゾーンを数える）
+  // 数を数えて下げる軽減（countSpec）：自分のゾーンは盤面から、相手のゾーンは対戦の相手の盤面から数える。
+  // → { n, unknown（一人回しで相手の数が分からない） }
+  const countFor = (spec, s0 = live.current) => {
+    const fit = (c, tap) => !!c && matchCond(spec.f, c) && (!spec.f.cre || isCreature(c)) && (!spec.f.colorless || !(c.c || []).length) && (!spec.tap || tap);
+    const items = [];
+    let unknown = false;
+    for (const { side, zone } of spec.zones) {
+      if (side === "me") {
+        if (zone === "shieldUp") items.push(...Array(shieldUpCount(s0)).fill({ c: { t: "カード" }, any: true }));
+        else (s0.z[zone] || []).forEach((x) => (zone !== "battle" || s0.cards[x].up !== false) && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield" }));
+        continue;
+      }
+      const os = vs ? oppSnapRef.current : null;
+      if (!os) {
+        unknown = true;
+        continue;
+      }
+      const arr = zone === "shieldUp" ? [] : os[zone] || [];
+      arr.forEach((o) => {
+        const nm = o && typeof o === "object" ? o.n : o;
+        const c = nm && cardDb ? findCard(cardDb, nm) : null;
+        // 裏向きのシールドなど、名前の分からないカードは「カード」を数えるときだけ数える
+        if (c) items.push({ c, tap: !!(o && o.tap) });
+        else if (zone === "shield" || (spec.f.words || []).every((w) => w === "カード")) items.push({ c: { t: "カード" }, tap: !!(o && o.tap), any: true });
+      });
+    }
+    const hit = items.filter((x) => (x.any ? (spec.f.words || []).every((w) => w === "カード") && !spec.f.civ && spec.f.cmin == null && spec.f.cmax == null : fit(x.c, x.tap)));
+    const n = spec.civs ? new Set(hit.flatMap((x) => x.c.c || [])).size : spec.distinct ? new Set(hit.map((x) => costOf(x.c))).size : hit.length;
+    return { n, unknown };
+  };
   const sympathyCost = (id, a) => {
     const c = st.cards[id].c;
+    if (a.spec) {
+      const { n, unknown } = countFor(a.spec);
+      const k = costOf(c) || 0;
+      return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone: a.spec.zones[0].zone, unknown };
+    }
     const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : /^自分のシールドゾーンにある表向きのカード/.test(a.cond) ? "shield" : "battle";
     const f = parseCond(a.cond.replace(/^自分の(?:墓地|マナゾーン)にある/, ""));
     const n = zone === "shield" ? shieldUpCount(st) : st.z[zone].filter((x) => f.loose || matchCond(f, st.cards[x].c)).length;
@@ -2508,7 +2543,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const r = sympathyCost(id, a);
         alt = { label: "シンパシー", cost: r.cost };
         title = `シンパシー（コスト${r.cost}）`;
-        note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}`;
+        note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}${r.unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}`;
       } else continue;
       out.push({ key: a.k, title, note, free: alt.cost === 0, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
     }
@@ -4022,6 +4057,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const d = s0.drawT || 0;
         const b0 = costFor(card.c, mode) || 0;
         out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(d * r.red, b0 - (r.min || 1))), label: `このターン引いた${d}枚につきコストを${r.red}少なく`, note: `強制・コストは${r.min || 1}より少なくならない（このターン引いたカード：${d}枚）`, on: true });
+      } else if (r.k === "count") {
+        // 「自分の墓地にあるクリーチャー1体につき、コストを1少なくする（コストはN以下にならない）」など
+        const { n, unknown } = countFor(r.spec, s0);
+        const b0 = costFor(card.c, mode) || 0;
+        const red = Math.max(0, Math.min(Math.floor(n / (r.per || 1)) * r.red, b0 - r.min));
+        out.push({ key: `s${i}`, type: "toggle", red, floor: r.min, label: `${r.what}${r.per}${r.unit}につきコストを${r.red}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}・いま${n}${unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}・コストは${r.min}より少なくならない`, on: red > 0 });
       } else if (r.k === "cond") {
         const ok = condEval(r.cond, id, s0);
         out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}${ok === true ? "（満たしています）" : ok === false ? "（満たしていません）" : "（手で確認）"}`, on: ok === true });
@@ -4039,7 +4080,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (r.type === "toggle" && pay.on[r.key]) red += r.red;
       if (r.type === "act") red += r.a.any || r.a.perSel ? Math.floor(pay.sel.length / (r.a.per || 1)) * r.red : pay.sel.length >= r.a.n ? r.red : 0;
     }
-    const cost = base > 0 ? Math.max(1, base - red) : 0;
+    // 「コストは0より少なくならない」など：使っている軽減の下限（ふつうは1）
+    const floor = Math.min(1, ...reds.filter((r) => r.floor != null && (r.type !== "toggle" || pay.on[r.key])).map((r) => r.floor));
+    const cost = base > 0 ? Math.max(floor, base - red) : 0;
     return { base, red: base - cost, cost };
   };
   // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
