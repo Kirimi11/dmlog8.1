@@ -2672,6 +2672,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ブレイカー能力が2つ以上（数が違う）なら、どれを使うか選べる。攻撃中に選んだ数（atk.brk）を優先する
   const bOptsOf = (id, s0 = st) => (boardStats(s0)[id] ? boardStats(s0)[id].bopts : [{ k: "", n: breakCount(s0.cards[id].c) }]);
   const atkBreaks = (s0) => (s0.atk && s0.atk.brk != null ? s0.atk.brk : breaksOf(s0.atk.id, s0));
+  // ブレイクするシールド（左から0,1,…の番号）：攻撃する側が選んだもの（s.atk.pick）。足りない分・選ばなかったときは左から（おまかせ）
+  const brkPickOf = (pick, left, n) => {
+    const m = Math.min(n, left);
+    const out = (pick || []).filter((i, k, a) => i >= 0 && i < left && a.indexOf(i) === k).slice(0, m);
+    for (let i = 0; out.length < m && i < left; i++) if (!out.includes(i)) out.push(i);
+    return out.sort((a, b) => a - b);
+  };
+  const pickText = (ids) => `（左から${ids.map((i) => i + 1).join("・")}つ目）`;
   const sickOf = (id) => {
     const c = st.cards[id];
     if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
@@ -2896,7 +2904,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) allyAtk(id, declNow);
     if (opt.auto) startFx(id, "tapped"); // このクリーチャーがタップした時（担当 c）
     const shieldsLeft = vs ? (oppSnap ? oppSnap.shield.length : 0) : live.current.opp;
-    const choose = target === "player" && shieldsLeft > 0 && bOptsOf(id, live.current).length > 1;
+    // ブレイカー能力が選べる・シールドがブレイクの数より多い（どのシールドをブレイクするか選べる）ときは、攻撃の画面で止まる
+    const choose = target === "player" && shieldsLeft > 0 && (bOptsOf(id, live.current).length > 1 || shieldsLeft > atkBreaks(live.current));
     if (!atkCards(live.current).length && !choose) resolveAttack();
   };
   // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
@@ -2937,8 +2946,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
     if (opt.auto) startFx(id, "unblk");
     if (s0.opp > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）
+    const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
     if (s0.opp > 0)
-      change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}`, (s) => {
+      change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}${pk ? pickText(pk) : ""}`, (s) => {
         s.opp = Math.max(0, s.opp - n);
         s.atk = null;
         s.brk = [...(s.brk || []), id];
@@ -3316,7 +3326,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next }));
       oppAtkTrig();
       // このクリーチャーが攻撃された時（担当 c）
       if (m.target !== "player" && opt.auto) {
@@ -3560,16 +3570,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const { target, tidx } = s0.atk;
     const opS = oppSnap ? oppSnap.shield.length : 0;
     const n = atkBreaks(s0);
+    const pk = target === "player" && opS > n && s0.atk.pick && s0.atk.pick.length ? brkPickOf(s0.atk.pick, opS, n) : null;
     const t = target === "player" ? "player" : tidx;
     const tc = t !== "player" && oppSnap && oppSnap.battle[t];
     const tname = tc ? tc.n || "裏向きのカード" : "クリーチャー";
-    change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
+    change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク${pk ? pickText(pk) : ""}` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
       s.atk = null;
       if (target === "player" && opS > 0) s.brk = [...(s.brk || []), s0.atk.id];
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
     const bsA = boardStats(s0)[s0.atk.id];
-    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws] : [], am: battleMods(s0, s0.atk.id, true), next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, ...(pk ? { pick: pk } : {}), direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws] : [], am: battleMods(s0, s0.atk.id, true), next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
     setVsWait({ by: c.n, id: s0.atk.id });
     vsWaitRef.current = { by: c.n, id: s0.atk.id };
   };
@@ -3816,7 +3827,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return nm;
   };
   const vsTakeRef = useRef(null);
-  // 相手の攻撃を受ける：ブレイカーの数だけ左からシールドを手札へ（S・トリガーを確かめる）
+  // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
     if (a.target === "player") {
@@ -3835,7 +3846,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         vsSend({ t: "atkres", lose: true });
         return vsFinish(false, "direct");
       }
-      const ids = st.z.shield.slice(0, Math.min(a.breaks == null ? 1 : a.breaks, st.z.shield.length));
+      // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
+      const bn = a.breaks == null ? 1 : a.breaks;
+      const ids = a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
       // ネクスト・ブレイカー：表向きのカードを含まないシールドは、ブレイクするかわりに表向きにする
       const flipIds = a.next ? ids.filter((x) => !st.cards[x].up && !(st.cards[x].under || []).some((u) => st.cards[u] && st.cards[u].up)) : [];
       if (flipIds.length) {
@@ -3852,7 +3865,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
       markGrant(got);
-      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
+      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${a.pick && a.pick.length && bn < st.z.shield.length ? pickText(brkPickOf(a.pick, st.z.shield.length, bn)) : ""}${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
         ids.forEach((id) => place(s, id, "hand"));
         s.oppAtk = false;
       });
@@ -8696,6 +8709,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     </div>
                   )}
+                  {(() => {
+                    // どのシールドをブレイクするか選ぶ（ブレイクの数がシールドの数以上なら、選ばずにすべて）
+                    const left = vs ? (oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 0) : st.opp;
+                    if (st.atk.target !== "player" || left <= n) return null;
+                    const osh = vs && oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield : [];
+                    const pick = (st.atk.pick || []).filter((i) => i < left);
+                    const tog = (i) => {
+                      const p = pick.includes(i) ? pick.filter((x) => x !== i) : [...pick, i].slice(-n);
+                      change(`ブレイクするシールド：${p.length ? pickText([...p].sort((x, y) => x - y)).slice(1, -1) : "おまかせ（左から）"}`, (s) => void (s.atk = { ...s.atk, pick: p }));
+                    };
+                    return (
+                      <div style={{ marginTop: 8, paddingTop: 6, borderTop: `1px solid ${P.line}` }}>
+                        <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 4 }}>ブレイクするシールドを{n}つ選ぶ（選ばない分は左から）</div>
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "flex-end" }}>
+                          {Array.from({ length: left }, (_, i) => {
+                            const on = pick.includes(i);
+                            return (
+                              <button key={i} data-shpick={i} onClick={() => tog(i)} aria-label={`左から${i + 1}つ目のシールド`} style={{ width: 40, padding: "4px 0 3px", borderRadius: 6, cursor: "pointer", border: `2px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 11, fontWeight: 700, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+                                {backS(i, 18, on ? { outline: "2px solid #fff" } : null)}
+                                {i + 1}
+                                {osh[i] ? <span style={{ fontSize: 8.5, fontWeight: 400, maxWidth: 38, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{osh[i]}</span> : null}
+                              </button>
+                            );
+                          })}
+                          <button onClick={() => change("ブレイクするシールド：おまかせ（左から）", (s) => (s.atk = { ...s.atk, pick: [] }))} style={sbtn(!pick.length)}>
+                            おまかせ（左から）
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     <button onClick={resolveAttack} style={sbtn(true)}>
                       {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
@@ -8750,7 +8794,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               return (
                 <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px solid ${P.accent}` }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                    {st.oppAtk.vs ? `相手の《${st.oppAtk.by}》が${st.oppAtk.target === "player" ? (st.oppAtk.direct || !st.z.shield.length ? "とどめの攻撃をしています" : `攻撃中（シールドを${st.oppAtk.breaks >= 99 ? "すべて" : `${Math.min(st.oppAtk.breaks, st.z.shield.length)}枚`}ブレイク）`) : `あなたの《${st.oppAtk.tname}》を攻撃中`}` : "相手のクリーチャーが攻撃中"}
+                    {st.oppAtk.vs ? `相手の《${st.oppAtk.by}》が${st.oppAtk.target === "player" ? (st.oppAtk.direct || !st.z.shield.length ? "とどめの攻撃をしています" : `攻撃中（シールドを${st.oppAtk.breaks >= 99 ? "すべて" : `${Math.min(st.oppAtk.breaks, st.z.shield.length)}枚`}ブレイク${st.oppAtk.pick && st.oppAtk.pick.length && st.oppAtk.breaks < st.z.shield.length ? `・${pickText(brkPickOf(st.oppAtk.pick, st.z.shield.length, st.oppAtk.breaks)).slice(1, -1)}` : ""}）`) : `あなたの《${st.oppAtk.tname}》を攻撃中`}` : "相手のクリーチャーが攻撃中"}
                   </div>
                   <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>ニンジャ・ストライクN：マナゾーンにN枚以上あれば、コストを支払わずに召喚できます（いまマナ{manaN}枚）。シールドのブレイクはシールドをタップして。</div>
                   {blocked ? (
