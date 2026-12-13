@@ -719,12 +719,44 @@ function sameOriginImageUrl(i) {
   return i.startsWith("p/") ? `/prodimg/${i.slice(2)}.jpg` : `/cardimg/${i}.jpg`;
 }
 
-export function CardImage({ card, name, width = 60, onClick, style, img }) {
+// 横向きのカード：画像がもともと横長（D2フィールド・禁断フィールドなど）か、
+// 縦長の画像に横向きで描かれている（ドラグハート・フォートレス・零龍星雲）カード
+const LAND = new Map(); // 画像URL → 横長か
+const landSubs = new Set();
+const landSub = (f) => (landSubs.add(f), () => landSubs.delete(f));
+function landCheck(url) {
+  if (!url || LAND.has(url) || typeof Image === "undefined") return;
+  LAND.set(url, null);
+  const im = new Image();
+  im.referrerPolicy = "no-referrer";
+  im.onload = () => {
+    LAND.set(url, im.naturalWidth > im.naturalHeight);
+    landSubs.forEach((f) => f());
+  };
+  im.src = url;
+}
+export const sidewaysArt = (card) => !!card && /ドラグハート・フォートレス|零龍星雲/.test(card.t || "");
+// このカードを横向きで置くか（画像を読み込んで縦横を確かめる）
+export function useLandscape(card, img) {
+  useCardArt();
+  const url = card ? cardImageUrl(card, img) : null;
+  useSyncExternalStore(landSub, () => (url ? LAND.get(url) : null));
+  useEffect(() => landCheck(url), [url]);
+  return !!card && (sidewaysArt(card) || (!!url && LAND.get(url) === true));
+}
+
+// wide：横向きのカードを横長の枠（幅 width・高さ width/1.4）で表示する（盤面用）。
+// wide でないときは縦長の枠に、横長の画像を90度回して収める
+export function CardImage({ card, name, width = 60, onClick, style, img, wide }) {
   useCardArt();
   const [broken, setBroken] = useState(false);
   const url = cardImageUrl(card, img);
   useEffect(() => setBroken(false), [url]);
-  const h = Math.round(width * 1.4);
+  useSyncExternalStore(landSub, () => (url ? LAND.get(url) : null));
+  const natLand = !!url && LAND.get(url) === true;
+  const side = sidewaysArt(card);
+  const isWide = !!wide && (natLand || side);
+  const h = isWide ? Math.round(width / 1.4) : Math.round(width * 1.4);
   const civs = card && card.c && card.c.length ? card.c : ["無色"];
   if (!url || broken) {
     const bg =
@@ -740,6 +772,22 @@ export function CardImage({ card, name, width = 60, onClick, style, img }) {
       </div>
     );
   }
+  // 画像を90度回して枠に収める：横長の枠に縦長の画像（フォートレス）・縦長の枠に横長の画像（フィールド）
+  const turn = isWide ? (side && !natLand ? -90 : 0) : natLand ? 90 : 0;
+  if (turn)
+    return (
+      <div onClick={onClick} style={{ width, height: h, position: "relative", overflow: "hidden", borderRadius: Math.max(3, Math.min(width, h) / 16), background: T("#ece3cf"), cursor: onClick ? "pointer" : "default", flexShrink: 0, ...style }}>
+        <img
+          src={url}
+          alt={card.n}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(true)}
+          onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
+          style={{ position: "absolute", left: "50%", top: "50%", width: h, height: width, objectFit: "cover", transform: `translate(-50%,-50%) rotate(${turn}deg)`, display: "block" }}
+        />
+      </div>
+    );
   return (
     <img
       src={url}
@@ -747,6 +795,7 @@ export function CardImage({ card, name, width = 60, onClick, style, img }) {
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setBroken(true)}
+      onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
       onClick={onClick}
       style={{ width, height: h, objectFit: "cover", borderRadius: Math.max(3, width / 16), background: T("#ece3cf"), cursor: onClick ? "pointer" : "default", flexShrink: 0, display: "block", ...style }}
     />

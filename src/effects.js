@@ -1073,6 +1073,21 @@ function sealSentence(t) {
   if (m) return [{ k: "oseal", n: num(m[1]), text: t }];
   m = t.match(/^(?:その後、)?相手のクリーチャーを1体選び、相手はそれに封印を(\d+|ひとつ|一つ)つ?付ける。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "seal", sl: num(m[1]), f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: t }];
+  // 「このターン、次に召喚する自分の（闇または火の）クリーチャー1体のコストをN少なくする」（フェアリー・ギフト・鬼寄せの術）
+  m = t.match(/^(?:このターン、)?次に召喚する自分の(.*?)クリーチャー(?:1体)?のコストを(\d+)少なくする。?$/);
+  if (m) return [{ k: "nextred", n: +m[2], f: m[1] ? parseFilter(m[1] + "クリーチャー") : {}, text: t }];
+  if (/^ただし、?コストは0以下にはならない。?$/.test(t)) return [];
+  // 「相手のマナゾーンからカードを各文明1枚ずつ選び、タップする」（メガ・マナロック・ドラゴン）。次の相手のターンのはじめにアンタップしない
+  if (/^相手のマナゾーンからカードを各文明1枚ずつ選び、タップする。?$/.test(t)) return [{ k: "oact", who: "me", zone: "mana", n: 5, upTo: true, may: false, to: "tap", frz: true, perCiv: true, f: {}, tapf: null, cond: "各文明1枚ずつ", text: t }];
+  if (/^次の相手のターンのはじめに、それらのカードはアンタップしない。?$/.test(t)) return [];
+  // 深淵送り：深淵ゾーンに置く（妨げられない）
+  m = t.match(/^(?:その後、)?相手のクリーチャーを(\d+)体(まで)?選び、深淵送りにする。?$/);
+  if (m) return [{ k: "oact", who: "me", zone: "battle", n: +m[1], upTo: !!m[2], may: false, to: "abyss", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: t }];
+  if (/^相手のエレメントと手札をすべて深淵送りにする。?$/.test(t))
+    return [
+      { k: "oact", who: "all", zone: "battle", n: 99, to: "abyss", f: {}, text: "相手のエレメントをすべて深淵送りにする" },
+      { k: "oact", who: "all", zone: "hand", n: 99, to: "abyss", f: {}, text: "相手の手札をすべて深淵送りにする" },
+    ];
   return null;
 }
 function parseSentence(s0, ctx) {
@@ -2856,6 +2871,7 @@ export function staticBuffs(card) {
       let f = {};
       let m;
       if ((m = l.match(/^このクリーチャー(?:のパワー|に|は)/))) target = "self";
+      else if ((m = l.match(/^(?:これ|このドラグハート|このクロスギア|この(?:ドラグハート・)?ウエポン)(?:を(?:装備|クロス)した|が(?:装備|クロス)されている)クリーチャー(?:のパワー|に|は)/))) target = "equip";
       else if ((m = l.match(/^(?:バトルゾーンにある)?自分の他の(.*?)クリーチャー(?:すべて)?(?:のパワー|に)/))) {
         target = "others";
         f = m[1] ? parseFilter(m[1] + "クリーチャー") : {};
@@ -3048,14 +3064,17 @@ export function entryMetas(card) {
   if (!card || !card.e) return [];
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
-    const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+    let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+    // 「召喚以外の方法で出る時」（我竜塔第七層 ハッスル・キャッスル）：召喚で出るときは働かない
+    const notSum = /クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/.test(l);
+    if (notSum) l = l.replace(/クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
     const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は)?かわりに(?:それ|そのクリーチャー)?を?(?:持ち主の)?(マナゾーン|墓地)に置(?:く|かせてもよい)。?$/);
     // 「〜クリーチャーが出た時、相手はそれを山札の下に置く」（奇石 ミクセル）：出たあとで山札の下へ（出た時の能力は使える）
     const m2 = !m && l.match(/^()()(.*?)クリーチャーが出た時、(?:相手は)?(?:それ|そのクリーチャー)を(?:持ち主の)?山札の(?:一番)?下に置く。?$/);
     if (!m && !m2) continue;
     const [, once, turn, cond0, dest] = m || [...m2, "山札の下"];
     let cond = cond0;
-    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : "mana", ...(m2 ? { after: true, bottom: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
     if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
       r.costGtMana = true;
       if (/相手のマナゾーン/.test(cond)) r.owner = "opp";
