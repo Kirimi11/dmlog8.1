@@ -2208,19 +2208,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up)));
     })());
     // 対戦：相手の「相手のターンのはじめに」の効果（テレスコ＝テレスなど）があれば、それが終わるまでドローを待つ
+    // （相手はアンタップのあとに送る osgo を受けてから効果を処理し、終わったら osdone を返す）
     const oppStartFx = !noDraw && !!vs && !!oppSnap && Array.isArray(oppSnap.battle) && oppSnap.battle.some((b) => b && b.n && !b.sl && trigZone(oppCard(b.n), "oppstart") === "battle");
-    if (oppStartFx && !osEarlyRef.current) {
-      osWaitRef.current = true;
+    osWaitRef.current = false;
+    if (oppStartFx) {
+      const tok = Date.now();
+      osWaitRef.current = tok;
       setTimeout(() => {
         // 返事がなければ（古い版の相手など）20秒でドローする
-        if (osWaitRef.current) {
+        if (osWaitRef.current === tok) {
           osWaitRef.current = false;
           if (!fxRef.current) turnDraw();
         }
       }, 20000);
     }
-    const later2 = later || (oppStartFx && osWaitRef.current);
-    osEarlyRef.current = false;
+    const later2 = later || oppStartFx;
     const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
     if (gyakuNow) setGyakuPay(gyakuNow);
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later2 ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
@@ -2252,6 +2254,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle.forEach((id) => hyperOff(s, id));
       if (!noDraw && !later2 && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
+    // アンタップが済んだので、相手に「相手のターンのはじめに」の効果を処理してもらう
+    if (vs) vsSend({ t: "osgo" });
     if (later2) {
       drawRef.current = true;
       if (later) turnTriggers("start");
@@ -2271,7 +2275,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 対戦：相手にターンを渡す（送れなかったときは何度かやり直す）
   const passAfterRef = useRef(false); // ターンの終わりの処理が済んだら相手にターンを渡す
   const osWaitRef = useRef(false); // 相手の「相手のターンのはじめに」の効果が終わるのを待っている（そのあとドロー）
-  const osEarlyRef = useRef(false); // 自分のターンが始まる前に、相手の「相手のターンのはじめに」の効果が終わった
   const osDoneRef = useRef(false); // 自分の「相手のターンのはじめに」の効果が終わったら、相手に知らせる
   const passTurn = () => {
     if (!vs) return;
@@ -2283,19 +2286,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       showMyTurn();
       return;
     }
-    osEarlyRef.current = false;
     const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     setVsTurn("opp");
-    // 相手のターンのはじめに（担当 c）：終わったら相手に知らせる（相手はそれからドローする）
-    if (opt.auto)
-      setTimeout(() => {
-        const l = trigEffs("oppstart");
-        if (!l.length) return vsSend({ t: "osdone" });
-        osDoneRef.current = true;
-        queue(l);
-      }, 0);
-    else setTimeout(() => vsSend({ t: "osdone" }), 0);
+    // 「相手のターンのはじめに」の効果は、相手がアンタップしたあと（osgo を受けてから）処理する
+  };
+  // 相手のターンのはじめに（担当 c）：相手のアンタップのあとに処理し、終わったら相手に知らせる（相手はそれからドローする）
+  const oppStartGo = () => {
+    if (!opt.auto) return vsSend({ t: "osdone" });
+    const l = trigEffs("oppstart");
+    if (!l.length) return vsSend({ t: "osdone" });
+    osDoneRef.current = true;
+    queue(l);
   };
   const endTurn = () => {
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
@@ -3537,7 +3539,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (osWaitRef.current) {
         osWaitRef.current = false;
         if (!fxRef.current && !pendRef.current.length) turnDraw();
-      } else osEarlyRef.current = true;
+      }
+    } else if (m.t === "osgo") {
+      // 相手のターンが始まった（アンタップが済んだ）：自分の「相手のターンのはじめに」の効果
+      setTimeout(oppStartGo, 0);
     } else if (m.t === "seal") {
       // 相手の効果で、自分のクリーチャーすべてに封印をつける（山札の上から1枚ずつ裏向きで）
       const n0 = Math.max(1, Math.min(10, m.n || 1));
