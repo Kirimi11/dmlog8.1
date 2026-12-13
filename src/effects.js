@@ -3441,3 +3441,23 @@ export function oppUseWatchers(card) {
   }
   return out;
 }
+
+// 「相手が自身の手札を(1枚)捨てた時、〜」（謀遠 テレスコ＝テレス）→ [{ oppTurn（相手のターン中だけ）, once（1度）, steps, text }]
+// 捨てた枚数ぶん、1枚ずつ誘発する
+export function oppDiscardWatchers(card) {
+  if (!card) return [];
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f.e) continue;
+    for (const l0 of cleanText(f.e).split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?|各ターン(?:に(?:1度|一度))?、?(?:はじめて)?|自分のターン中、?(?:はじめて)?)?相手が(?:自身の)?手札を(?:1枚)?捨てた時、(.+)$/);
+      if (!m) continue;
+      const steps = (parseFace(m[2], "spell").steps || []).filter((x) => x.k !== "finish");
+      if (!steps.length || steps.every((x) => x.k === "manual")) continue;
+      const pre = m[1] || "";
+      out.push({ oppTurn: /^相手のターン/.test(pre), myTurn: /^自分のターン/.test(pre), once: /1度|一度|はじめて/.test(pre), steps, text: l });
+    }
+  }
+  return out;
+}
