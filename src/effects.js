@@ -1758,6 +1758,26 @@ const trigC = () => {
 };
 
 // キーワード能力（cards.json の a と、効果文の行頭）
+// 攻撃誘導（ドンジャングルS7・デスロードなど）：「相手のクリーチャー（が攻撃する時）は、可能ならこのクリーチャーを攻撃する」
+// → { tap（タップしている時だけ）, pmin（攻撃するクリーチャーのパワーN以上だけ）, cr（クリーチャーへの攻撃だけ） }。条件を読み取れないもの（シンカパワー・革命・リンクなど）は null
+export function lureOf(c) {
+  for (const f of [c, ...((c && c.b) || [])]) {
+    if (!f || !f.e || !/クリーチャー/.test(f.t || "クリーチャー")) continue;
+    for (const l0 of String(f.e).replace(/\([^()]*\)|（[^（）]*）/g, "").split("\n")) {
+      const l = l0.trim();
+      if (!/相手の[^、。]*?クリーチャー/.test(l) || !/可能(?:なら|であれば)、?このクリーチャーを攻撃する。?$/.test(l)) continue;
+      if (/^(?:シンカパワー|革命\d|マナドライブ)|リンクしていれば|出(?:した|た)時|次の自分のターン/.test(l)) continue;
+      const pm = l.match(/パワー(\d+)以上/);
+      return { tap: /タップ(?:されて|して)い(?:て|れば|る)/.test(l), pmin: pm ? +pm[1] : null, cr: /自分のクリーチャーを攻撃する時/.test(l) };
+    }
+  }
+  return null;
+}
+// 「そのターン、このクリーチャーは相手プレイヤーを攻撃できる」（超特Q ダンガンオーなど）：出たターンでもプレイヤーだけ攻撃できる（クリーチャーは攻撃できない）
+export function plHasteOf(c) {
+  return [c, ...((c && c.b) || [])].some((f) => f && f.e && /(?:その|この)ターン、このクリーチャーは(?:相手)?プレイヤーを攻撃でき/.test(String(f.e)));
+}
+
 export function keywordsOf(card) {
   const out = new Set((card && card.a) || []);
   if (card && card.e)
