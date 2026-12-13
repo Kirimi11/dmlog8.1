@@ -534,6 +534,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [drag, setDrag] = useState(null); // { id, x, y, over }
   // 処理中の効果：{ src, steps, i, sel: [], all }
   const [fx, setFx] = useState(null);
+  // ブレイクなどで手札に来たカードの S・トリガー・G・ストライク・S・バックの宣言（待機中の効果とは別）
+  const [trigAsk, setTrigAsk0] = useState(null); // { st: [S・トリガー], gs: [G・ストライク], sb: [S・バック], off: [使わないもの "k:id"] }
+  const trigAskRef = useRef(null);
   // 複数選択：盤面のカードをタップで選んで、まとめて動かす（null ならオフ）
   const [multi, setMulti] = useState(null);
   // 見ているカードを戻す順番（タップした順）
@@ -1396,6 +1399,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     fxRef.current = null;
     setFx(null);
     pendRef.current = [];
+    setTrigAsk(null);
     setVsWait(null);
     vsWaitRef.current = null;
     setVsReqs([]);
@@ -2672,7 +2676,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const kiriCards = (s0) => s0.z.hand.filter((h, i) => s0.z.hand.findIndex((y) => s0.cards[y].n === s0.cards[h].n) === i && altAbilities(s0.cards[h].c).some((a) => a.k === "kirifuda"));
   // S・バック：ブレイクで手札に来たカードを捨てて、手札のS・バックを持つカードをコストなしで使う
   // シールドゾーンから手札に加えたカードで使えるストライク・バック（S・バック）の効果
-  const sbackEffs = (ids) => ids.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback"));
+  // 待機中の効果には混ぜず、手札に加えたその場で使うか宣言する（trigDecl）。ここでは何も待機に入れない
+  const sbackEffs = (ids) => (trigDecl(ids, false, true), []);
+  const sbEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback");
   const sbackCards = (s0, broken) => s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.f.loose || matchCond(a.f, s0.cards[broken].c))));
 
   // ---------- 攻撃・ブロック ----------
@@ -4003,8 +4009,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.oppAtk = false;
       });
       if (opt.auto) {
-        queue(brokenEffs(got));
-        queue(got.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
+        trigDecl(got, true, true);
       }
       vsSend({ t: "atkres", broke: ids.length });
     } else {
@@ -5735,7 +5740,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [peekKey]);
   // 「相手のターンのはじめに」の効果がすべて終わったら、相手に知らせる（相手のドローはそのあと）
   useEffect(() => {
-    if (!osDoneRef.current || fxRef.current || pendRef.current.length) return;
+    if (!osDoneRef.current || fxRef.current || pendRef.current.length || trigAskRef.current) return;
     osDoneRef.current = false;
     vsSend({ t: "osdone" });
   });
@@ -5744,7 +5749,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!passAfterRef.current) return;
     const s0 = live.current;
     if (!s0.ended) return void (passAfterRef.current = false); // 巻き戻した
-    if (fxRef.current || pendRef.current.length || s0.z.look.length || coin) return;
+    if (fxRef.current || pendRef.current.length || trigAskRef.current || s0.z.look.length || coin) return;
     passAfterRef.current = false;
     passTurn();
   });
@@ -5753,7 +5758,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!autoRef.current) return;
     const s0 = live.current;
     if (vs && (vsTurn !== "me" || vsPhase !== "game")) return;
-    if (fxRef.current || pendRef.current.length || s0.atk || s0.oppAtk || s0.z.look.length || coin || vsResult) return;
+    if (fxRef.current || pendRef.current.length || trigAskRef.current || s0.atk || s0.oppAtk || s0.z.look.length || coin || vsResult) return;
     if (!(s0.turn === 0 || s0.ended)) {
       autoRef.current = false;
       return;
@@ -5832,12 +5837,51 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const markGrant = (ids) => {
     grantRef.current = new Set(ids.filter((id) => strigGrant(live.current, id)));
   };
-  // S・トリガーが2枚以上あるときは、先に使うものを宣言してから（strigdecl）、宣言したものを使う
-  const brokenEffs = (ids) => {
-    const st0 = ids.filter((id) => hasStrig(live.current.cards[id].c) || grantRef.current.has(id));
-    const gs = ids.filter((id) => hasGStrike(live.current.cards[id].c)).map(gsEff);
-    if (st0.length < 2) return [...st0.map(trigEff), ...gs];
-    return [mkEff(st0[0], "S・トリガー", [{ k: "strigdecl", ids: st0, src: st0[0] }], "strig"), ...gs];
+  // シールドがブレイクされた：S・トリガー・G・ストライクは待機中の効果に混ぜず、その場で使うか宣言する（trigDecl）。ここでは何も待機に入れない
+  const brokenEffs = (ids) => (trigDecl(ids, true, false), []);
+  // ブレイク（brk）・シールドから手札に加えた（sb：S・バック）カードの宣言。いくつかのブレイクが続いたら、まとめて1つの画面で選ぶ
+  // 宣言したものは「宣言したS・トリガー」として、ほかの待機中の効果より先に使う（使って出た・唱えた結果の誘発は、ふつうに待機に入る）
+  const setTrigAsk = (v) => {
+    trigAskRef.current = v;
+    setTrigAsk0(v);
+  };
+  const trigDecl = (ids, brk, sb) => {
+    if (!opt.auto || !ids.length) return;
+    const s0 = live.current;
+    const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
+    const st1 = brk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id))) : [];
+    const gs1 = brk ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
+    const sb1 = sb ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
+    if (!st1.length && !gs1.length && !sb1.length) return;
+    // CPU：S・トリガー・G・ストライクはすべて使う。S・バックは使える時だけ（使うカードは効果の画面で選ぶ）
+    if (cpuMode) {
+      if (st1.length) change(`S・トリガーを宣言：${st1.map((id) => `《${s0.cards[id].n}》`).join("")}`, () => {});
+      return trigQueue([...declEffs(st1), ...gs1.map((id) => ({ ...gsEff(id), decl: true })), ...sb1.map((id) => ({ ...sbEff(id), decl: true }))]);
+    }
+    const cur = trigAskRef.current || { st: [], gs: [], sb: [], off: [] };
+    const add = (a, b) => [...a, ...b.filter((id) => !a.includes(id))];
+    setTrigAsk({ ...cur, st: add(cur.st, st1), gs: add(cur.gs, gs1), sb: add(cur.sb, sb1), off: [...cur.off, ...sb1.map((id) => "sb:" + id)] });
+  };
+  // 宣言したものを、待機中の効果より先に使う（待機の一覧だけが出ているときは、優先の順で始める）
+  const trigQueue = (effs) => {
+    if (!effs.length) return;
+    const cur = fxRef.current;
+    if (cur && !cur.steps.length) return nextWait([...cur.wait, ...effs]);
+    queue(effs);
+  };
+  const trigDecide = () => {
+    const a = trigAskRef.current;
+    if (!a) return;
+    setTrigAsk(null);
+    const s0 = live.current;
+    const on = (k, id) => !a.off.includes(k + ":" + id) && s0.z.hand.includes(id);
+    const st1 = a.st.filter((id) => on("st", id));
+    const gs1 = a.gs.filter((id) => on("gs", id));
+    const sb1 = a.sb.filter((id) => on("sb", id));
+    const nm = (l) => l.map((id) => `《${s0.cards[id].n}》`).join("");
+    const parts = [st1.length && `S・トリガー${nm(st1)}`, gs1.length && `G・ストライク${nm(gs1)}`, sb1.length && `S・バック${nm(sb1)}`].filter(Boolean);
+    change(parts.length ? `宣言：${parts.join("・")}` : "S・トリガーなどを使わない", () => {});
+    trigQueue([...declEffs(st1), ...gs1.map((id) => ({ ...gsEff(id), decl: true })), ...sb1.map((id) => ({ ...sbEff(id), decl: true }))]);
   };
   // S・トリガーで使うと呪文として唱えるか
   const strigSpell = (id) => {
@@ -9580,6 +9624,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         </div>
       )}
+      {/* S・トリガー・G・ストライク・S・バックの宣言：ブレイクされたその場で（待機中の効果とは別） */}
+      {trigAsk && (
+        <Sheet P={P} onClose={() => {}} z={56}>
+          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>使うものを宣言</div>
+          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>手札に来たカードです。タップで使う／使わないを切り替えて「決定」。</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            {[...trigAsk.st.map((id) => ["st", id, "S・トリガー"]), ...trigAsk.gs.map((id) => ["gs", id, "G・ストライク"]), ...trigAsk.sb.map((id) => ["sb", id, "S・バック"])]
+              .filter(([, id]) => st.cards[id] && st.z.hand.includes(id))
+              .map(([k, id, lb]) => {
+                const key = k + ":" + id;
+                const off = trigAsk.off.includes(key);
+                return (
+                  <div key={key} data-trig={key} onClick={() => setTrigAsk({ ...trigAsk, off: off ? trigAsk.off.filter((y) => y !== key) : [...trigAsk.off, key] })} style={{ width: 84, textAlign: "center", fontSize: 11, cursor: "pointer", opacity: off ? 0.45 : 1 }}>
+                    <CardImage card={st.cards[id].c} name={st.cards[id].n} width={72} />
+                    <div style={{ fontSize: 10, color: P.sub }}>{lb}</div>
+                    <div style={{ fontWeight: 700, color: off ? P.sub : P.accent }}>{off ? "使わない" : "使う"}</div>
+                  </div>
+                );
+              })}
+          </div>
+          <button onClick={trigDecide} style={{ ...sbtn(true), width: "100%", justifyContent: "center", marginTop: 10 }}>
+            決定
+          </button>
+        </Sheet>
+      )}
       {seeView && (
         <Sheet P={P} onClose={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} z={45}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>見たシールド（自分だけに見えています）</div>
@@ -9893,8 +9962,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       const got = [sel, ...(selCard.under || [])]; // 束になったシールドは束のカードがすべて手札へ
                       markGrant(got);
                       change(`シールドをブレイク${selCard.up ? `：《${selCard.n}》` : ""}${got.length > 1 ? `（束${got.length}枚）` : ""}`, (s) => place(s, sel, "hand"));
-                      if (opt.auto) queue(brokenEffs(got));
-                      if (opt.auto) queue(got.filter((id) => sbackCards(live.current, id).length).map((id) => mkEff(id, live.current.cards[id].n, [{ k: "sback", src: id }], "sback")));
+                      trigDecl(got, true, true);
                       setSel(null);
                     }}
                     style={sbtn(true)}
