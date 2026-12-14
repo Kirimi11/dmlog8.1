@@ -454,6 +454,21 @@ export function parseIf(c0) {
   if (/^(?:自分の)?シールドが1つもないプレイヤーがい(?:る)?$/.test(c)) return { noShAny: true };
   // 水晶武装：マナゾーンの裏向きのカードの数
   if ((x = c.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚(以上|以下)$/))) return { zone: "mana", down: true, n: +x[1], op: x[2] };
+  // 龍解の条件（ドラグハート）
+  // 「これを装備したクリーチャーがタップしている（タップされている）」
+  if (/^これを装備したクリーチャーがタップ(?:し|され)てい(?:る)?$/.test(c)) return { eqTap: true };
+  // 「このターン、これを装備したクリーチャーが2度攻撃していた」
+  if ((x = c.match(/^(?:この|その)ターン、?これを装備したクリーチャーが(\d+)度(?:以上)?攻撃してい(?:た|る)$/))) return { eqAtk: +x[1] };
+  // 「バトルゾーンにある自分のクリーチャーのコストの合計がN以上」
+  if ((x = c.match(/^バトルゾーンにある自分のクリーチャーのコストの合計が(\d+)以上$/))) return { costSum: +x[1] };
+  // 「このターン、（自分の他の）〜が出ている」：このターンに出たカード（SoloPlay が数える）
+  if ((x = c.match(/^(?:この|その)ターン(?:中に)?、?(自分の)?(他の)?([^、。]+?)が(?:バトルゾーンに)?出てい(?:る|た)$/)) && !/相手/.test(x[3])) return { entT: x[3], min: 1, other: !!x[2] };
+  // 「そのターン中に呪文をN枚以上唱えている」
+  if ((x = c.match(/^(?:この|その)ターン(?:中に)?、?(?:自分が)?呪文を(\d+)(?:枚|回)以上唱えてい(?:る|た)$/))) return { castTurn: +x[1] };
+  // 「バトルゾーンに火のクリーチャーが2体以上」（どちらのプレイヤーのものも数える）
+  if ((x = c.match(/^バトルゾーンに([^、。]*?クリーチャー)が(\d+)体以上$/)) && !/自分|相手|同じ名前/.test(x[1]) && x[1] !== "クリーチャー") return { bzAll: x[1], n: +x[2] };
+  // 「バトルゾーンと自分の墓地に自分の火のドラゴンが合計6体以上」
+  if ((x = c.match(/^バトルゾーンと自分の墓地に自分の([^、。]+?)が合計(\d+)体以上$/))) return { bgSum: x[1], n: +x[2] };
   // 光臨：このクリーチャーがタップしている
   if (/^このクリーチャーがタップ(?:し|され)て(?:い(?:る)?)?$/.test(c)) return { selfTap: true };
   // ホーリー・フィールド：自分のシールドの数が相手以上
@@ -789,6 +804,8 @@ function parseExtra(s, s0, ctx) {
     const d = spellDest(m[1]) || { to: "grave" };
     return [{ k: "spellto", ...d, target: "it", now: true, text: s.replace(/。$/, "") }];
   }
+  // 「このクリーチャーが出た時、自分のマナゾーンに置いてもよい」（無双竜鬼ミツルギブースト）：何を置くか書いていなければ、このクリーチャー自身
+  if (!(ctx && ctx.src === "look") && (m = s.match(/^(?:自分の)?マナゾーンに(タップして)?置(?:く|いてもよい)。?$/))) return [{ k: "self", to: "mana", bottom: false, tap: !!m[1], may }];
   // このクリーチャー自身を動かす
   if ((m = s.match(/^このクリーチャーを(?:自分の)?(?:(墓地|マナゾーン|手札|シールドゾーン)から)?、?(?:自分の)?(タップして)?(マナゾーンに(?:タップして)?置|手札に(?:戻|加え)|超次元ゾーンに置|墓地に置|山札の(?:一番)?(?:上|下)に置|(?:バトルゾーンに)?出|破壊)(?:く|す|る|いてもよい|してもよい|えてもよい|てもよい)。?$/))) {
     const d = destX(m[3]);
@@ -2817,13 +2834,22 @@ export function enterWatchers(card) {
     const l = l0.replace(/^\s*[■●]\s*/, "").trim();
     // 「自分の（他の）〜が出た時」のほか、「このクリーチャーまたは自分の〜が出た時」「各ターン、はじめて自分の〜が出た時」
     // 「他のクリーチャーが出た時」（自分の、と書いていない）、「自分の〜が召喚によって出た時」も
-    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中、)?(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)|各ターンはじめて|(?:はじめて|初めて))?(この(?:クリーチャー|タマシード)、?(?:または|か)、?)?(?:バトルゾーンに)?(名前に《[^》]+》とある)?(自分の、?)?(他の、?)?([^、。]*?)が(?:バトルゾーンに)?(召喚によって)?(?:バトルゾーンに)?出た時(?:または(?:[^、。]*?)時)?、(.*)$/);
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中(?:、|に、?))?(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)|各ターンはじめて|(?:はじめて|初めて))?(この(?:クリーチャー|タマシード)、?(?:または|か)、?)?(?:バトルゾーンに)?(名前に《[^》]+》とある)?(自分の、?)?(他の、?)?([^、。]*?)が(?:バトルゾーンに)?(召喚によって)?(?:バトルゾーンに)?出た時(?:または(?:[^、。]*?)時)?、(.*)$/);
     if (!m) continue;
     const [, myTurn, once, self, nameC, mine, other, what0, sum, body] = m;
     const what = (nameC || "") + what0;
     // 「自分の」「他の」「このクリーチャーまたは」がなくても、「クリーチャーが出た時」「進化クリーチャーが出た時」などは誘発する（相手のものは見えないので自分のものだけ）
-    if (!self && !mine && !other && !/クリーチャー$|タマシード$/.test(what)) continue;
+    // 「自分のターン中にドラゴンが出た時」（爆熱天守 バトライ閣の龍解）も、自分のものとして読む
+    if (!self && !mine && !other && !myTurn && !/クリーチャー$|タマシード$/.test(what)) continue;
     if (/相手|シールド|墓地|マナ|エレメント|カード$|この|その|それ|体目|「[^」]*」によって|以外/.test(what)) continue;
+    // 「それがそのターンに出た最初の〜でなければ、」：このターンに出た〜が2体以上か（SoloPlay がこのターンに出たカードを数える）
+    const fm = body.match(/^それがそのターンに出た最初の([^、。]+?)でなければ、(.+)$/);
+    if (fm) {
+      const g = ++gid;
+      const rest = parseBody(fm[2]);
+      if (rest.length) out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps: [{ k: "if", c: { entT: fm[1], min: 2 }, text: `このターンに出た${fm[1]}が2体目以降なら`, g }, ...rest.map((x) => ({ ...x, ig: g }))] });
+      continue;
+    }
     const steps = parseBody(body);
     if (!steps.length) continue;
     out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps });
@@ -2838,21 +2864,47 @@ export function allyAtkWatchers(card) {
   if (!card || !card.e) return [];
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
-    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
-    const m = l.match(/^(各ターン、)?(はじめて)?自分の(他の)?([^、。]{0,24}?)クリーチャーが攻撃する時、(.*)$/);
-    if (!m) continue;
+    // 龍解：ラベルを外す（「龍解：自分のクリーチャーが攻撃する時、それがそのターン2度目の〜による攻撃なら、〜裏返す」）
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^龍解\s*[:：—―−\-]\s*/, "");
+    // 「自分の火の、ドラゴンまたはヒューマノイドが攻撃する時」（爆熱天守 バトライ閣）のように「クリーチャー」と書いていないものも（種族で読む）
+    let m = l.match(/^(各ターン、)?(はじめて)?自分の、?(他の)?([^、。]{0,40}?)クリーチャーが攻撃する時、(.*)$/);
+    let noCr = false;
+    if (!m) {
+      m = l.match(/^(各ターン、)?(はじめて)?自分の(他の)?([^。]{0,30}?(?:ドラゴン|ヒューマノイド|ビースト|ナイト|サムライ|ハンター|エイリアン|アビス|ジョーカーズ|[ァ-ヴー]{3,}))が攻撃する時、(.*)$/);
+      if (!m || /相手|シールド|墓地|マナ|エレメント|カード|この|その|それ|クリーチャー/.test(m[4])) continue;
+      noCr = true;
+    }
     let body = m[5];
     let first = false;
     body = body.replace(/^それがそのターンはじめての攻撃であれば、/, () => ((first = true), ""));
+    // 「それがそのターンN度目の〜による攻撃なら、」「それがそのターン最初の〜による攻撃でなければ、」（その攻撃の後、は攻撃する時に処理する：仮）
+    let nth = null;
+    body = body.replace(/^それがそのターン(?:(\d+)度目|(最初))の([^、。]*?)による攻撃(なら|でなければ)、(?:その攻撃の後、)?/, (m0, n, first1, w2, how) => ((nth = { w: w2.replace(/^自分の/, ""), n: first1 ? 2 : +n, ge: !!first1 }), ""));
     const w = m[4].replace(/の$/, "");
-    let f = w ? parseFilter(w + "クリーチャー") : {};
-    const cond = w ? w + "クリーチャー" : "";
+    let f = w ? parseFilter(noCr ? w : w + "クリーチャー") : {};
+    const cond = w ? (noCr ? w : w + "クリーチャー") : "";
     const steps = [];
+    // 攻撃しているクリーチャーへの文（そのクリーチャー・それは・それを）以外は、続けて読む（「それが〜なら出す。それ以外なら〜」がつながるように）
+    let buf = "";
+    const flush = () => {
+      if (buf) {
+        const all = parseBody(buf);
+        // まとめて読むと内部の印（【…】）が残るものは、前のように1文ずつ読む
+        steps.push(...(/【/.test(JSON.stringify(all)) ? buf.split(/(?<=。)/).filter(Boolean).flatMap((x) => parseBody(x)) : all));
+      }
+      buf = "";
+    };
     for (const sen of body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
       if (/そのクリーチャー|^それ(?:は|を)/.test(sen) && !/このクリーチャー/.test(sen)) {
+        flush();
         const st = parseBody(sen.replace(/そのクリーチャー/g, "このクリーチャー").replace(/^それ(は|を)/, "このクリーチャー$1"));
         steps.push(...st.map((x) => ({ ...x, atk: true })));
-      } else steps.push(...parseBody(sen));
+      } else buf += sen;
+    }
+    flush();
+    if (nth && steps.length) {
+      const g = ++gid;
+      steps.splice(0, steps.length, { k: "if", c: { atkNth: nth.w, n: nth.n, ge: nth.ge }, text: `このターン${nth.n}度目${nth.ge ? "以降" : ""}の${nth.w}による攻撃なら`, g }, ...steps.map((x) => ({ ...x, ig: g })));
     }
     if (steps.length) out.push({ text: l, once: !!(m[1] || m[2]), first, other: !!m[3], f, cond, steps });
   }

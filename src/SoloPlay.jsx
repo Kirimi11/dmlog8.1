@@ -2059,6 +2059,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id))) || (to === "mana" && from !== "mana" && !o.untap && civsOf(s.cards[id].c).length > 1) };
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
+    if (to === "battle" && from !== "battle") s.entT = [...(s.entT || []), id]; // このターンに出たカード（「そのターンに出た最初のドラゴンでなければ」「そのターン、ドラゴンが出ていれば」）
     // ジャストダイバー：出た時から次の自分のターンのはじめまで、相手に選ばれず、攻撃されない
     if (to === "battle" && from !== "battle" && c.c && keywordsOf(c.c).has("ジャストダイバー")) c.jd = true;
     if (to !== "battle") delete c.jd;
@@ -2337,10 +2338,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later2 ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
       s.atkN = 0;
+      s.atkL = []; // このターンに攻撃したクリーチャー（攻撃した順。龍解の「そのターンN度目の〜による攻撃」）
       s.brk = [];
       s.brokenMe = 0;
       s.discT = 0;
       s.drawT = 0;
+      s.entT = [];
       s.lastBrk = null;
       s.gyaku = [];
       s.tmp = expireTmp(s.tmp, "start");
@@ -3192,6 +3195,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[id] = { ...s.cards[id], tap: true };
       s.atk = { id, target, tidx };
       s.atkN = (s.atkN || 0) + 1;
+      s.atkL = [...(s.atkL || []), id];
     });
     // 侵略・革命チェンジなどを宣言できるときは、「攻撃する時」の効果を処理する前に、先に宣言するか選べるようにする
     const declNow = opt.auto && atkCards(live.current).length > 0;
@@ -5427,6 +5431,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (c.cmpSh) return neg(s0.z.battle.filter((id) => isCreature(s0.cards[id].c)).length >= s0.z.shield.length);
     if (c.selfZone) return neg(!!src && zoneOf(s0, src) === c.selfZone);
+    // このターンに出た〜（クリーチャー）の数が min 以上（「それがそのターンに出た最初のドラゴンでなければ」）
+    if (c.entT) {
+      const f = parseFilter(c.entT);
+      return neg((s0.entT || []).filter((id) => s0.cards[id] && !(c.other && id === src) && (f.loose || matchFilter(f, s0.cards[id].c))).length >= (c.min || 1));
+    }
+    // 龍解の条件：これ（ウエポン）を装備したクリーチャーがタップしている／このターンN度攻撃した
+    if (c.eqTap || c.eqAtk) {
+      const h = src != null && s0.cards[src] ? s0.cards[src].cross : null;
+      if (h == null || !s0.z.battle.includes(h)) return neg(false);
+      return neg(c.eqTap ? !!s0.cards[h].tap : (s0.atkL || []).filter((x) => x === h).length >= c.eqAtk);
+    }
+    // バトルゾーンにある自分のクリーチャーのコストの合計
+    if (c.costSum) return neg(s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c)).reduce((a, id) => a + (costOf(s0.cards[id].c) || 0), 0) >= c.costSum);
+    // バトルゾーンの〜（どちらのプレイヤーのものも）
+    if (c.bzAll) {
+      const f = parseFilter(c.bzAll);
+      const ok = (cd) => cd && (f.loose || matchFilter(f, cd));
+      const os = vs ? oppSnapRef.current : null;
+      const theirs = os && Array.isArray(os.battle) ? os.battle.filter((b) => b && b.n && ok(oppCard(b.n))).length : 0;
+      return neg(s0.z.battle.filter((id) => s0.cards[id].up !== false && ok(s0.cards[id].c)).length + theirs >= c.n);
+    }
+    // バトルゾーンと自分の墓地の自分の〜の合計
+    if (c.bgSum) {
+      const f = parseFilter(c.bgSum);
+      return neg([...s0.z.battle, ...s0.z.grave].filter((id) => s0.cards[id].up !== false && (f.loose || matchFilter(f, s0.cards[id].c))).length >= c.n);
+    }
+    // このターンN度目の〜による攻撃（いまの攻撃を含めて数える）。ge：N度目以降
+    if (c.atkNth) {
+      const f = parseFilter(c.atkNth);
+      const k = (s0.atkL || []).filter((id) => s0.cards[id] && (f.loose || matchFilter(f, s0.cards[id].c))).length;
+      return neg(c.ge ? k >= c.n : k === c.n);
+    }
     if (c.under) return neg(!!src && s0.cards[src] && (s0.cards[src].under || []).length >= c.under);
     if (c.ref) {
       const rid = c.ref === "self" ? src : ((ctx && ctx.moved) || [])[0] || s0.z.look[0];
