@@ -2217,6 +2217,13 @@ export function stepLabel(x) {
       return "この零龍星雲を《滅亡の起源 零無》にリンクする（任意）";
     case "unseal":
       return `封印を1つ外す${x.cor ? `（${x.cor}）` : ""}`;
+    // 担当 c が足した手順
+    case "strigall":
+      return x.text;
+    case "noatk":
+      return "このターン、自分の他のクリーチャーは攻撃できない";
+    case "shfill":
+      return `シールドが合計${x.total || 5}つになるよう、山札の上からシールド化する`;
     default:
       return `手動で処理：${x.text}`;
   }
