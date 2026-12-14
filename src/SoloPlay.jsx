@@ -13,7 +13,7 @@ import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfMan
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
-import { shieldLeaveC3 } from "./fx/c3.js";
+import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -3367,6 +3367,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const hit = d.destroy === "エレメント" || (d.destroy === "クリーチャー" && (!oc || isCreature(oc)));
           if (hit) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
         });
+        // 担当 c（2回目）：相手の（〜の）クリーチャーが破壊された時・龍解・自分（相手）のターン中（fx/c3.js の oppLossC3）
+        oppLossC3(wc.c).forEach((d) => {
+          if (!oc ? Object.keys(d.f).length > 1 : !isCreature(oc) || !matchFilter(d.f, oc)) return;
+          if (d.turn && (vsTurn === "opp" ? "opp" : "me") !== d.turn) return;
+          effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
+        });
       });
     });
     if (effs.length) queue(effs);
@@ -6302,6 +6308,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
       return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
+    }
+    if (x.k === "pick" && x.to === "keep" && x.from === "hand") {
+      // 担当 c（2回目）：選んだ手札を残し、残りをすべて rest（墓地＝捨てる）へ（暴走機 “F-亞” など）
+      const s0 = live.current;
+      const rest = s0.z.hand.filter((id) => !ids.includes(id));
+      if (rest.length) change(`効果：手札を${ids.length}枚残し、残り${rest.length}枚を${x.rest === "grave" ? "捨てる" : ZN[x.rest || "grave"] + "へ"}`, (s) => rest.forEach((id) => place(s, id, x.rest || "grave")));
+      fxRef.current = { ...fxRef.current, moved: rest };
+      return fxNext([], false, x.rest === "grave" && opt.auto && rest.length ? discardTrig(rest) : []);
     }
     if (x.k === "pick" && x.to === "keep") {
       // 選んだクリーチャーを残し、残りの自分のクリーチャーを rest（マナゾーン）へ
