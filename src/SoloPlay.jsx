@@ -14,6 +14,7 @@ import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
+import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -1332,7 +1333,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (left.length && opt.auto) {
       const effs = n.z.battle.filter((b) => n.cards[b].up && n.cards[b].c).flatMap((b) =>
-        [...shieldLeaveWatchers(n.cards[b].c), ...shieldLeaveB3(n.cards[b].c)].filter((w, wi) => {
+        // 担当b3・c3 は同じ文を読むことがあるので、b3 が読めなかったときだけ c3 を使う
+        [...shieldLeaveWatchers(n.cards[b].c), ...(shieldLeaveB3(n.cards[b].c).length ? shieldLeaveB3(n.cards[b].c) : shieldLeaveC3(n.cards[b].c))].filter((w, wi) => {
           // 「各ターンに1度」：このターンにもう使ったものは出さない
           if (!w.once) return true;
           const key = `${b}:${wi}`;
@@ -3424,6 +3426,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             }
             effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
           });
+        // 担当 c（2回目）：相手の（〜の）クリーチャーが破壊された時・龍解・自分（相手）のターン中（fx/c3.js の oppLossC3）
+        if (!(x.from === "battle" && (!oc || isCreature(oc)) && destroyWatchersB3(wc.c).length)) oppLossC3(wc.c).forEach((d) => {
+          if (!oc ? Object.keys(d.f).length > 1 : !isCreature(oc) || !matchFilter(d.f, oc)) return;
+          if (d.turn && (vsTurn === "opp" ? "opp" : "me") !== d.turn) return;
+          effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
+        });
       });
     });
     if (effs.length) queue(effs);
@@ -5914,6 +5922,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const pf = parseFilter(c.cx.spf);
         if (lc && !pf.loose && !matchFilter(pf, lc.c)) return neg(false);
       }
+      if (c.cx.myt && vs && vsTurn === "opp") return neg(false); // 「自分のターン中」（担当 c・2回目）
       if (c.cx.once) {
         const key = `${src}:${c.cx.once}:${s0.turn}`;
         if (cOnceRef.current[key]) return neg(false);
@@ -6376,6 +6385,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
       return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
+    }
+    if (x.k === "pick" && x.to === "keep" && (x.from === "hand" || x.from === "mana")) {
+      // 担当 c（2回目）：選んだ手札（マナ）を残し、残りをすべて rest（墓地）へ（暴走機 “F-亞”・エクス・リボルバー・ドラゴン など）
+      const s0 = live.current;
+      const rest = s0.z[x.from].filter((id) => !ids.includes(id));
+      const hd = x.from === "hand";
+      if (rest.length) change(`効果：${hd ? "手札" : "マナゾーンのカード"}を${ids.length}枚残し、残り${rest.length}枚を${hd && x.rest === "grave" ? "捨てる" : ZN[x.rest || "grave"] + "へ"}`, (s) => rest.forEach((id) => place(s, id, x.rest || "grave")));
+      fxRef.current = { ...fxRef.current, moved: rest };
+      return fxNext([], false, hd && x.rest === "grave" && opt.auto && rest.length ? discardTrig(rest) : []);
     }
     if (x.k === "pick" && x.to === "keep") {
       // 選んだクリーチャーを残し、残りの自分のクリーチャーを rest（マナゾーン）へ

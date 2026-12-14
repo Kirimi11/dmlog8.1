@@ -1,13 +1,14 @@
 // 追加の文の読み取り（担当 c）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
 import { parseFilter, matchFilter, parseFace, altCosts } from "../effects.js";
+import { normC3, extra_c3 } from "./c3.js";
 
 // ---------- 言い回しの違いをそろえる（cleanText の最後に通す） ----------
 // 「〜とき、」「自分のターン終了時、」などの書き方の違いで、能力のきっかけが読み取れず黙って無視されていたもの
 // 【ONCE:種類】【SPF:呪文の条件】は parseFace で条件（if）の手順にする印（cWrap）
 const NOT_CRE = /(?:クリーチャー|エレメント|タマシード|カード|シールド|呪文|オーラ|クロスギア|ウエポン|フィールド|城|これ|プレイヤー)$/;
 export function normC(t) {
-  return normC2(aboveAgain(String(t || "")))
+  return normC3(normC2(aboveAgain(String(t || ""))))
     .replace(/(た|る)とき、/g, "$1時、")
     .replace(/(^|\n)(\s*)自分のターン(?:の)?終了時、/g, "$1$2自分のターンの終わりに、")
     .replace(/(^|\n)(\s*)自分のターンが終わる時、/g, "$1$2自分のターンの終わりに、")
@@ -83,6 +84,7 @@ export function cWrap(body, nextGid) {
     let m;
     if ((m = b.match(/^【ONCE:([a-z]+)】/))) (cx.once = m[1]), txt.push("このターンはじめて");
     else if ((m = b.match(/^【SPF:([^】]*)】/))) (cx.spf = m[1]), txt.push(`唱えたのが${m[1]}`);
+    else if ((m = b.match(/^【MYT】/))) (cx.myt = 1), txt.push("自分のターン中");
     else break;
     b = b.slice(m[0].length);
   }
@@ -148,7 +150,7 @@ export function extra_c(s0, ctx) {
   if (busy) return null;
   busy = true;
   try {
-    return extraC(String(s0 || "").replace(/。$/, ""), ctx || {});
+    return extraC(String(s0 || "").replace(/。$/, ""), ctx || {}) || extra_c3(s0, ctx || {});
   } finally {
     busy = false;
   }
