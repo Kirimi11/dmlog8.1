@@ -82,6 +82,12 @@ export function extra_b4(s0, ctx) {
       { k: "grant", target: "self", f: null, until: "turn", text: `この攻撃の間、このクリーチャーのパワーを+${m[1]}する`, power: +m[1], kws: [], bplus: 0, ig: g },
     ];
   }
+  // 「その後、（こうして）選んだクリーチャーのコストと同じ枚数、自分の山札の上から墓地に置く（てもよい）」（昇邪淵・天邪羅数・超霊淵 ヤバーダン＝ロウ）：直前に選んだ相手のクリーチャー
+  if ((m = s.match(/^(?:その後、)?(?:こうして)?選んだクリーチャーのコストと同じ枚数、自分の山札の上から(?:カードを)?墓地に置(く|いてもよい)。?$/)) && ctx && Array.isArray(ctx.steps) && ctx.steps.length && ctx.steps[ctx.steps.length - 1].k === "oact")
+    return [{ k: "fxb4", op: "millcost", may: m[1] !== "く", text: `選んだクリーチャーのコストと同じ枚数、自分の山札の上から墓地に置く${m[1] !== "く" ? "（任意）" : ""}` }];
+  // 「その後、そのクリーチャーが持っていた文明の数だけ、自分の山札の上からカードをマナゾーンに置く」（生魂転霊）：直前に破壊した自分のクリーチャー
+  if (/^(?:その後、)?そのクリーチャーが持っていた文明の数だけ、自分の山札の上からカードをマナゾーンに置く。?$/.test(s) && ctx && Array.isArray(ctx.steps) && ctx.steps.length && ctx.steps[ctx.steps.length - 1].k === "pick" && ctx.steps[ctx.steps.length - 1].from === "battle")
+    return [{ k: "fxb4", op: "civmana", text: "そのクリーチャーが持っていた文明の数だけ、山札の上からマナゾーンに置く" }];
   // 「バトルゾーンとマナゾーンにある自分のカードの中から合計3枚選び、墓地に置いてもよい」（時空の悪魔龍 ディアボロス ZZ）
   // 「バトルゾーンまたはマナゾーンから自分のカードを3枚選び、山札に加えてシャッフルしてもよい」（時空の支配者ディアボロス Z）
   if ((m = s.match(/^(?:バトルゾーンとマナゾーンにある自分のカードの中から合計(\d+)枚選び|バトルゾーンまたはマナゾーンから自分のカードを(\d+)枚選び)、(墓地に置い|山札に加えてシャッフルし)てもよい。?$/))) {
@@ -96,7 +102,7 @@ export function extra_b4(s0, ctx) {
 }
 
 // ---------- 手順の処理（SoloPlay.jsx の runStep から） ----------
-// api: { s0, src, vs, oppTurn, change, place, flash, isCreature, send, skipRest }
+// api: { s0, src, cur（処理中の効果）, vs, oppTurn, change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send, skipRest }
 export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
@@ -120,6 +126,30 @@ export function fxb4Run(x, api) {
     case "alone": {
       const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
       if (mine.length === 1 && mine[0] === x.src) api.change(`効果：自分のクリーチャーが${nm(x.src)}だけなので、墓地に置く`, (s) => api.place(s, x.src, "grave"));
+      return [];
+    }
+    case "millcost": {
+      // 選んだ相手のクリーチャー（対戦で選んだ名前）のコスト。一人回しでは相手のカードがないので手で
+      const nmO = (api.cur && api.cur.oNames && api.cur.oNames[0]) || null;
+      const cd = nmO && api.oppCard ? api.oppCard(nmO) : null;
+      const n = cd ? api.costOf(cd) || 0 : null;
+      if (n == null) return api.flash(`${x.text}：選んだクリーチャーのコストがわからないので、手で処理してください`, 3500), [];
+      if (!n || !s0.z.deck.length) return api.flash(`${x.text}：コスト${n}なので置きません`, 2500), [];
+      const go = () => api.change(`効果：選んだ《${nmO}》のコスト${n}と同じ枚数、山札の上から墓地へ`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "grave");
+      });
+      if (!x.may) return go(), [];
+      // してもよい：置くかを聞く（はい／いいえ）
+      return [api.mkEff(x.src, (s0.cards[x.src] && s0.cards[x.src].n) || "効果", [{ k: "top", n, to: "grave", tap: false, up: false, may: true }], (api.cur && api.cur.kind) || "creature")];
+    }
+    case "civmana": {
+      const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
+      if (!mv.length) return [];
+      const n = api.civsOf(s0.cards[mv[0]].c).length;
+      if (!n || !s0.z.deck.length) return [];
+      api.change(`効果：《${s0.cards[mv[0]].n}》の文明の数（${n}）だけ、山札の上からマナゾーンへ`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "mana");
+      });
       return [];
     }
     default:
