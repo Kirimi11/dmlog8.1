@@ -864,7 +864,7 @@ export function teachCpu(text, opts = {}) {
   P.items.forEach((x) => {
     const it = { id: newId(), ...x, w: 1, at: Date.now() };
     addPolicy(it);
-    got.push(policyLabel(it));
+    got.push(it.loose ? `${actLabel(it.act)}（いつも少しだけ）` : policyLabel(it));
   });
   // 読めなかった文は自由メモに
   const unk = P.items.length || cards.length ? P.unknown : P.unknown.length ? P.unknown : [];

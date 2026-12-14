@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, QOPTS, teachCpu } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, clearChat, QOPTS, teachCpu, listTaught, forgetTaught } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -46,13 +46,49 @@ export function CpuChatButton({ onOpen, style = {}, compact = false }) {
 const bubble = (P, me) => ({ maxWidth: "82%", padding: "8px 11px", borderRadius: 14, borderTopLeftRadius: me ? 14 : 4, borderTopRightRadius: me ? 4 : 14, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" });
 
 // 教えるときの例（押すと入力欄に入る）
-const TEACH_EX = ["もっと攻めて", "攻撃は慎重に", "クリーチャーを狙って", "《》はマナに置いていい", "《》は早めに使って", "《》は切り札だから残して"];
+// 考え方（いつ・何をする）の例と、カードの例
+const TEACH_EX = ["序盤はマナを伸ばす", "手札が少ない時はドローを優先", "相手のシールドが2枚以下なら全員で攻撃", "相手にブロッカーがいる時は無理に攻めない", "切り札は温存", "多色カードはマナに置く", "もっと攻めて", "攻撃は慎重に", "《》はマナに置いていい", "《》は早めに使って", "《》は切り札だから残して"];
+
+// 覚えたこと（教えた考え方・カードの役わり・メモ）の一覧。消すボタンつき
+function Taught({ keys, P }) {
+  useCpuChat(); // 教えた・消したら読み直す
+  const [, setN] = useState(0);
+  const del = (id) => {
+    forgetTaught(id);
+    setN((n) => n + 1);
+  };
+  const row = (id, main, sub) => (
+    <div key={id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}` }}>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
+        {main}
+        {sub ? <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>{sub}</div> : null}
+      </div>
+      <button onClick={() => del(id)} aria-label="これを忘れさせる" style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}>
+        消す
+      </button>
+    </div>
+  );
+  const head = (t, n) => <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>{t}（{n}）</div>;
+  const { policies, roles, memos } = listTaught(keys);
+  if (!policies.length && !roles.length && !memos.length) return <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>まだ何も覚えていません。<br />「CPUに教える」から、考え方やカードの使い方を教えてね。</div>;
+  return (
+    <>
+      {policies.length > 0 && head("考え方（この時は、こうする）", policies.length)}
+      {policies.map((x) => row(x.id, x.label, `教えた文：${x.text}${x.src && x.src.endsWith("すべての対戦") ? "（すべてのCPU）" : ""}`))}
+      {roles.length > 0 && head("カードの役わり", roles.length)}
+      {roles.map((x) => row(x.id, x.label))}
+      {memos.length > 0 && head("メモ（まだ動きには使えない）", memos.length)}
+      {memos.map((x) => row(x.id, x.text))}
+    </>
+  );
+}
 
 export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] }) {
   const items = useCpuChat();
   const P = palette();
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
+  const [showTaught, setShowTaught] = useState(false); // 覚えたことの一覧
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
@@ -81,8 +117,11 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] })
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "78vh", background: P.bg, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>CPUとチャット{open.length ? `（質問あと${open.length}つ）` : ""}</b>
-          {items.length > 0 && !open.length && (
+          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{showTaught ? "覚えたこと" : `CPUとチャット${open.length ? `（質問あと${open.length}つ）` : ""}`}</b>
+          <button onClick={() => setShowTaught((v) => !v)} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${showTaught ? P.accent : P.line}`, background: showTaught ? P.accent : "transparent", color: showTaught ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit" }}>
+            {showTaught ? "チャットへ" : "覚えたこと"}
+          </button>
+          {items.length > 0 && !open.length && !showTaught && (
             <button
               onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
               style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}
@@ -94,7 +133,13 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] })
             閉じる
           </button>
         </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: "flex", flexDirection: "column", gap: 8 }}>
+        {showTaught && (
+          <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。</div>
+            <Taught keys={keys} P={P} />
+          </div>
+        )}
+        <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: showTaught ? "none" : "flex", flexDirection: "column", gap: 8 }}>
           {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。</div>}
           {shown.map((q) => (
             <React.Fragment key={q.id}>
@@ -127,7 +172,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] })
           ))}
           <div ref={endRef} />
         </div>
-        <div style={{ padding: "8px 10px 10px", borderTop: `1px solid ${P.line}`, background: P.card }}>
+        <div style={{ padding: "8px 10px 10px", borderTop: `1px solid ${P.line}`, background: P.card, display: showTaught ? "none" : "block" }}>
           {open.length > 0 && (
             <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
               {[
@@ -154,7 +199,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] })
           ) : (
             <>
               <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>CPUに動き方を教える（例を押すと入力欄に入ります）</div>
-              <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 6, marginBottom: 8, overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 2 }}>
                 {TEACH_EX.map((ex) => (
                   <button key={ex} onClick={() => exPick(ex)} style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 16, border: `1px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
                     {ex}
@@ -174,7 +219,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [] })
               ref={inRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={cur ? "自由に答える（例：受け札だよ）" : "CPUに教える（例：もっと攻めて）"}
+              placeholder={cur ? "自由に答える（例：受け札だよ）" : "CPUに教える（例：序盤はマナを伸ばす）"}
               aria-label={cur ? "CPUへの答え" : "CPUに教える"}
               style={{ flex: 1, minWidth: 0, padding: "9px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }}
             />
