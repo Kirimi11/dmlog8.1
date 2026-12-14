@@ -26,6 +26,10 @@ export function normC4(t) {
       // 「自分の進化ではないサイバーを好きな数、バトルゾーンから手札に戻してもよい」（超電磁トワイライトΣ）
       //  「その後、こうして戻したクリーチャー1体につき、進化ではないサイバー・クリーチャーを1体、自分の手札から出してもよい」は戻した数まで出す（【C4:PERMV】）
       .replace(/(自分の[^、。\n]{1,20}?を好きな数、)バトルゾーンから(手札に戻してもよい。)その後、こうして戻したクリーチャー1体につき、([^、。\n]+?)を1体、自分の手札から出してもよい。/g, "$1$2【C4:PERMV:$3】。")
+      // 「自分の他のオラクル、アンノウン、またはゼニスが出た時」（聖邪のサトリ バジル）→「〜または〜または〜」（enterWatchers で読む）
+      .replace(/(^|\n)(\s*)自分の(他の)?([ァ-ヴー・]+)、([ァ-ヴー・]+)、または([ァ-ヴー・]+)が出た時、/g, "$1$2自分の$3$4または$5または$6が出た時、")
+      // 「自分のドラゴン（メカ）が攻撃またはブロックした時、〜」（蒼華の精霊龍 ラ・ローゼ・ブルエ・聖沌大忍者 シキソクゼック）→ 攻撃する時の行と、ブロックした時の行に分ける
+      .replace(/(^|\n)(\s*)自分の(ドラゴン|メカ)が攻撃またはブロックした時、([^\n]+)/g, (m0, a, b, w, x) => `${a}${b}自分の${w === "メカ" ? "メカ・クリーチャー" : w}が攻撃する時、${x}\n${b}自分の${w}がブロックした時、${x}`)
       // 「誰かが呪文を唱えた時、〜」（日輪の守護者ソル・ガーラ・光器ナターリャ）→ 自分が唱えた時と相手が唱えた時の2行に
       .replace(/(^|\n)(\s*)誰かが呪文を唱えた時、([^\n]+)/g, "$1$2自分が呪文を唱えた時、$3\n$2相手が呪文を唱えた時、$3")
       // 「相手が呪文を唱えた時、このクリーチャーをバトルゾーンから自分の手札に戻す」（闘龍騎リューガライザー）
@@ -280,6 +284,29 @@ export function oppAtkC4(card) {
       const steps = body(rest);
       if (!steps.length || hasMan(steps) || steps.some((y) => y.k === "ask" || y.fighter)) continue;
       out.push({ text: l, f, target: tg === "自分" ? "player" : tg === "自分のクリーチャー" ? "creature" : null, steps });
+    }
+  }
+  return out;
+}
+
+// ---------- 相手のターン中、自分の（他の）〜が出た時 ----------
+// 「相手のターン中に、自分のクリーチャーが出た時、カードを1枚引いてもよい」（怒流牙 セイント・イサ・マリ）
+// 「相手のターン中、自分の他のクリーチャーがバトルゾーンに出た時、自分の手札が5枚以下なら、カードを1枚引く」（蒼神龍バイケン）
+// → [{ text, other, f, steps }]（対戦の相手のターン中だけ）
+export function allyEnterOppC4(card) {
+  const out = [];
+  if (!card) return out;
+  for (const f0 of [card, ...(card.b || [])]) {
+    if (!f0 || !f0.e) continue;
+    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const m = l.match(/^相手のターン中に?、自分の(他の)?([^、。「」]{1,20}?)が(?:バトルゾーンに)?出た時、(.+)$/);
+      if (!m) continue;
+      const f = parseFilterC4(m[2]);
+      if (!f || /その|それ/.test(m[3])) continue;
+      const steps = body(m[3]);
+      if (!steps.length || hasMan(steps) || steps.some((y) => y.k === "ask")) continue;
+      out.push({ text: l, other: !!m[1], f, steps });
     }
   }
   return out;
