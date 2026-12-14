@@ -2618,6 +2618,13 @@ export function reducersOf(card) {
       out.push({ n: +q[4], opt: true, f: parseFilter(q[2]), what: q[2], kind: "creature", once: !!q[1], shCost: +q[3], text: l });
       continue;
     }
+    // 「自分は呪文をコストを支払わずに唱えてもよい」（完全水中要塞 アカシック3）：コストを0にできる
+    q = l.match(/^自分は、?(?:自分の)?([^。、]*?呪文)をコストを支払わずに唱えてもよい。?$/);
+    if (q) {
+      const w = q[1].replace(/^自分の/, "");
+      out.push({ n: 999, free: true, floor: 0, opt: true, f: parseFilter(w === "呪文" ? "呪文" : w), what: w, kind: "spell", text: l });
+      continue;
+    }
     const m = l.match(/(?:^|、)(?:自分の)?([^。、]*?)(?:1体目|1枚目)?(?:を召喚する|の召喚|を唱える|を実行する|を使う)コストを(最大)?(\d+)少なく(してもよい|する)/);
     if (!m) continue;
     const pre = l.slice(0, l.indexOf(m[0]) + (m[0].startsWith("、") ? 1 : 0)).replace(/、$/, "");

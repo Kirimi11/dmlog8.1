@@ -4559,10 +4559,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (b === id) return;
       reducersOf(s0.cards[b].c).forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;
-        if (!(r.f.loose || matchFilter(r.f, card.c))) return;
+        // ツインパクトの呪文側を唱えるときは、呪文側で条件を見る
+        if (!(r.f.loose || matchFilter(r.f, mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c))) return;
         // 「各ターンに1度」で、このターンにもう使った（シールドを墓地に置いて軽減：邪具 ガンマ＝ガンマ）
         if (r.shCost && (s0.redOnce || {})[`b${b}_${i}`] === s0.turn) return;
         if (r.shCost && s0.z.shield.length < r.shCost) return;
+        // 「呪文をコストを支払わずに唱えてもよい」（アカシック3）：コストを0に（ふだんは使う）
+        if (r.free) {
+          const b0 = costFor(card.c, mode) || 0;
+          return out.push({ key: `b${b}_${i}`, type: "toggle", red: b0, floor: 0, label: `《${s0.cards[b].n}》：コストを支払わずに唱える`, note: "使うか選べる（マナも文明もいらない）", on: true, src: b, free: true });
+        }
         out.push({
           key: `b${b}_${i}`,
           type: "toggle",
@@ -6660,7 +6666,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const { cost } = payInfo(pay);
       const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
       if (!pay.noMana && pay.chosen.length < Math.min(cost, free.length)) {
-        const need = civsOf(c.c);
+        const need = cost > 0 ? civsOf(c.c) : [];
         const chosen = [];
         need.forEach((v) => {
           const m = free.find((x) => !chosen.includes(x) && mCivs(s0, x).includes(v));
@@ -6826,7 +6832,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const sf = spellFaceOf(c.c);
       const cs = [costOf(c.c), sf ? costOf(sf) : null].filter((x) => x != null);
       const cost = cs.length ? Math.min(...cs) : null;
-      return { id, n: c.n, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && cost <= free.length && civOk(id, free) };
+      // 「呪文をコストを支払わずに唱えてもよい」（アカシック3）があれば、呪文はマナがなくても使える
+      const freeSp = (isSpell(c.c) || !!sf) && s0.z.battle.some((b) => b !== id && reducersOf(s0.cards[b].c).some((x) => x.free && (x.f.loose || matchFilter(x.f, isSpell(c.c) ? c.c : sf))));
+      return { id, n: c.n, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
@@ -10972,7 +10980,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const { base, red, cost } = payInfo(pay);
           const usable = st.z.mana.filter((m) => !st.cards[m].tap); // マナゾーンから使うカード自身も、そのコストの支払いに使える
           const chosenCivs = new Set(pay.chosen.flatMap((m) => mCivs(st, m)));
-          const need = pay.alt && pay.alt.anyCiv ? [] : civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
+          // コストを支払わずに唱える（アカシック3）ときは、文明もいらない
+          const payFree = (pay.reds || []).some((r) => r.free && pay.on[r.key]);
+          const need = (pay.alt && pay.alt.anyCiv) || payFree ? [] : civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c).filter((v) => !chosenCivs.has(v));
           // 水晶ソウルN：裏向きのマナはマナの数字が N になる
           const crys = parseInt((String(c.c.e || "").normalize("NFKC").match(/水晶ソウル\s*(\d+)/) || [])[1], 10) || 0;
           const paid = pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : 1), 0);
