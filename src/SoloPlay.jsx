@@ -15,6 +15,7 @@ import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
+import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
@@ -731,6 +732,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDestRef = useRef(""); // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
   const oppLossRef = useRef(null); // 相手のエレメントが破壊された・相手が手札を捨てた時の能力を待機に入れる（最新の関数）
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
+  const oppEnterC4Ref = useRef(null); // 担当 c（3回目）：相手のクリーチャーが召喚以外の方法で・コストを支払わずに出た時など（fx/c4.js）
   const oppDiscRef = useRef(null); // 相手が自身の手札を捨てた時の能力を待機に入れる（最新の関数）
   const zmDrewRef = useRef(false); // 相手の《滅亡の起源 零無》の「ゲーム開始時、相手はもう1枚カードを引く」をこのゲームで引いたか
   const zmDrawRef = useRef(null); // それを引く（最新の関数）
@@ -1058,6 +1060,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 相手のクリーチャーが出た時（バラギアラ ＜ヴェロキボアロ.Star＞ など）
               const ent = mv.filter((x) => x.to === "battle" && x.from !== "battle");
               if (ent.length && oppEnterRef.current) oppEnterRef.current(ent.map((x) => x.n));
+              if (ent.length && oppEnterC4Ref.current) oppEnterC4Ref.current(ent, prevSnap, r.opp);
               // 相手が自身の手札を捨てた時（謀遠 テレスコ＝テレス）：相手の盤面の「手札から捨てた数」が増えたぶん（自分の効果で捨てさせたときも）
               if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dc || 0) > (prevSnap.dc || 0) && oppDiscRef.current) oppDiscRef.current(Math.min(10, r.opp.dc - (prevSnap.dc || 0)));
               // 相手がカードを使った時（禁時混成王 ドキンダンテXXII・「相手が呪文を唱えた時」など）：相手のログの新しい「使う／唱える」から
@@ -2137,6 +2140,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    // 担当 c（3回目）：「相手のターン中、自分の（他の）〜が出た時」（fx/c4.js の allyEnterOppC4。対戦の相手のターン中だけ）
+    if (vs && vsTurn === "opp")
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up || !wc.c || (wc.seal || []).length) return;
+        allyEnterOppC4(wc.c).forEach((d) => entered.forEach((x) => (x === w && d.other) || !matchFilter(d.f, n.cards[x].c) || effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"))));
+      });
     // 担当b3：「各ターン、自分の2体目のクリーチャーが出た時」（このターンに出た自分のクリーチャーを数える。対戦の相手のターンは数えられないので自分のターンだけ）
     if (!(vs && vsTurn === "opp")) {
       const crT = (n.entT || []).filter((id) => n.cards[id] && isCreature(n.cards[id].c));
@@ -3450,6 +3460,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // 担当 a（3回目）：効果で予約した「このターン、そのクリーチャー（自分のクリーチャー）が攻撃する時」（src/fx/a4.js）
     twA4(s0, "attack", aid, vs ? vsTurnRef.current === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "attack", { id: aid })));
+    // 担当 c（3回目）：「自分の（〜の）クリーチャーが相手（プレイヤー）を攻撃する時」「自分の《X》が攻撃する時」（fx/c4.js の allyAtkC4）
+    s0.z.battle.forEach((w) => {
+      const wc = s0.cards[w];
+      if (!wc || !wc.up || !wc.c || (wc.seal || []).length) return;
+      allyAtkC4(wc.c).forEach((d) => {
+        if ((d.other && w === aid) || (d.notName && ac.n === d.notName)) return;
+        if (d.player && !(s0.atk && s0.atk.target === "player")) return;
+        if (Object.keys(d.f).length && !matchFilter(d.f, ac.c)) return;
+        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
+      });
+    });
     if (effs.length) queue(declNow ? effs.map((e, i) => (i === 0 ? atkWaitEff(e, aid) : e)) : effs);
   };
   // バトルに勝った時：このクリーチャーの能力と、「自分の（〜）クリーチャーがバトルに勝った時」の能力を待機に入れる
@@ -3506,6 +3527,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (effs.length) queue(effs);
   };
   oppEnterRef.current = oppEnterFx;
+  // 担当 c（3回目）：「相手のクリーチャーが召喚以外の方法で（コストを支払わずに・手札以外から・マナゾーンのカードをタップせずに）出た時」など（fx/c4.js）
+  oppEnterC4Ref.current = (ent, prev, snap) => {
+    const s0 = live.current;
+    if (!opt.auto) return;
+    const mine = s0.z.battle.filter((w) => s0.cards[w].up && s0.cards[w].c && !(s0.cards[w].seal || []).length).map((w) => ({ w, n: s0.cards[w].n, c: s0.cards[w].c }));
+    const effs = oppEnterC4Run(ent, prev, snap, { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length }).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
+    if (effs.length) queue(effs);
+  };
   // lost：[{ n, from: "battle" }]（相手のバトルゾーンから墓地へ行ったカード）
   const oppLossFx = (lost) => {
     const s0 = live.current;
@@ -3839,6 +3868,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => {
       const s0 = live.current;
       const list = ["hand", "battle"].flatMap((z) => s0.z[z].filter((id) => (z !== "battle" || s0.cards[id].up) && trigZone(s0.cards[id].c, "oppatk") === z).map((id) => effFor(id, "oppatk"))).filter(Boolean);
+      // 担当 c（3回目）：「相手の（〜の）クリーチャーが（自分を）攻撃する時」（fx/c4.js の oppAtkC4。対戦で攻撃するクリーチャーと攻撃先がわかるときだけ）
+      const oaC4 = s0.oppAtk;
+      if (oaC4 && typeof oaC4 === "object" && oaC4.vs)
+        s0.z.battle.forEach((w) => {
+          const wc = s0.cards[w];
+          if (!wc.up || !wc.c || (wc.seal || []).length) return;
+          oppAtkC4(wc.c).forEach((d) => {
+            if (d.target && (d.target === "player") !== (oaC4.target === "player")) return;
+            const ac = Object.keys(d.f).length ? oppCard(oaC4.by) : null;
+            if (Object.keys(d.f).length && (!ac || !matchFilter(d.f, ac))) return;
+            list.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppatk"));
+          });
+        });
       // 革命0トリガー：クリーチャーが自分を攻撃する時、自分のシールドが1つもなければ、手札から使える
       const oa = s0.oppAtk;
       if (!s0.z.shield.length && !(oa && typeof oa === "object" && oa.target != null && oa.target !== "player"))
