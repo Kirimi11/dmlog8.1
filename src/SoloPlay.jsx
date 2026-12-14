@@ -6,7 +6,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu } from "./cpu.js";
+import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
@@ -558,6 +559,13 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
 }
 
+// 「相手のクリーチャーが出た時、そのターン、そのクリーチャー（相手のクリーチャーすべて）は攻撃できない」
+const isNoAtkStep = (y) => !!y && ((y.k === "grant" && y.target === "last" && /^(?:この|その)ターン、そのクリーチャーは攻撃できない$/.test(y.text || "")) || (y.k === "restrict" && y.who === "opp" && /^(?:この|その)ターン、相手のクリーチャーはすべて攻撃できない$/.test(y.text || "")));
+const noAtkOnEnter = (c) => {
+  const r = c ? effectsOf(c, "oppenter") : null;
+  const y = r && (r.steps || []).find(isNoAtkStep);
+  return y ? (y.k === "restrict" ? "all" : "one") : "";
+};
 export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
@@ -755,6 +763,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const learnOn = () => !!vs && !String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
   // 自分のプレーを覚えるか（一人回し・対戦。CPUの画面では覚えない）
   const learnMe = () => !cpuMode && labOn();
+  // CPU対戦（自分の画面）：CPUがわからなかった所を質問する（1ゲームに5つまで。答えはチャットで。src/CpuChat.jsx）
+  const cpuRoom = () => !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatQRef = useRef({ gid: "", n: 0 });
+  const cpuJobProf = () => {
+    try {
+      return (JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {}).prof || "";
+    } catch {
+      return "";
+    }
+  };
+  const askQ = (q, free = false) => {
+    if (!cpuRoom()) return;
+    const g = meSeenRef.current.gid;
+    if (chatQRef.current.gid !== g) chatQRef.current = { gid: g, n: 0 };
+    if (!free && chatQRef.current.n >= 5) return;
+    if (askCpu(q) && !free) chatQRef.current.n++;
+  };
   // 自分のデッキは、デッキ名ではなく採用しているカードで見分ける（似ている記録があればそれに足す）
   const myKeyMemo = useRef({ sig: "", k: "" });
   const myKey = () => {
@@ -784,7 +810,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);
     // 対戦中は、相手のデッキタイプ（相手のデッキ名）ごとの動きも覚える
     const ot = vs ? oppKeyRef.current.k : "";
-    recordLog(myKey(), es.slice(-20), r.seen, true, ot);
+    if (cpuRoom()) {
+      // CPUの質問：はじめて使ったカードの役わり・いつもは使うカードをマナに置いた理由
+      const all = loadProfiles();
+      const mk = myKey();
+      const pm = all[mk] || {};
+      const pa = all[ALL_ME] || {};
+      const role = (n) => (pm.notes && pm.notes.roles && pm.notes.roles[n]) || (pa.notes && pa.notes.roles && pa.notes.roles[n]);
+      const qs = r.qSeen || (r.qSeen = new Set());
+      es.slice(-20).forEach((e) => {
+        if (qs.has(e.k)) return;
+        qs.add(e.k);
+        const l = String(e.l || "");
+        let m;
+        if ((m = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) {
+          const u = (pm.use || {})[m[1]] || (pa.use || {})[m[1]];
+          const ch = Math.max((pm.charge || {})[m[1]] || 0, (pa.charge || {})[m[1]] || 0);
+          if (u && u.c >= 2 && ch <= u.c / 3 + 1 && !(pm.notes && pm.notes.why && pm.notes.why[m[1]]))
+            askQ({ kind: "charge", qk: `charge:${mk}:${m[1]}`, card: m[1], keys: [mk, ALL_ME], q: `《${m[1]}》をマナに置いたね。いつもは使っているカードなのに、どうして？`, t: `${e.t}ターン目` });
+        } else if ((m = l.match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
+          if (!role(m[1])) askQ({ kind: "role", qk: `role:${m[1]}`, card: m[1], keys: [mk, ALL_ME], q: `《${m[1]}》はどんな時に使うカード？`, t: `${e.t}ターン目に使ったカード` });
+        }
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist]);
   // ターンの自動開始：ゲームの最初と、対戦で相手のターンが終わったとき。処理待ちの効果がすべて終わってから「N ターン目へ」を自動で行う
@@ -995,6 +1043,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             }
             if (typeof r.opp.dn === "string" && r.opp.dn) oppDeckRef.current = r.opp.dn;
             const lg = Array.isArray(r.opp.log) ? r.opp.log.filter((x) => x && typeof x === "object") : [];
+            if (cpuRoom())
+              lg.forEach((x) => {
+                const l = String(x.l || "");
+                const m = /手で処理|手動で処理/.test(l) && l.match(/《([^》]+)》/);
+                if (m) askQ({ kind: "manual", qk: `manual:${m[1]}`, card: m[1], keys: [cpuJobProf()], q: `《${m[1]}》の効果がうまく使えなくて、手で処理になっちゃった。どうしたらいい？`, t: l.slice(0, 80) }, true);
+              });
             if (learnOn()) {
               const ok = oppKeyRef.current;
               const names = [...(r.opp.mana || []).map((x) => x && x.n), ...(r.opp.grave || []), ...(r.opp.battle || []).map((x) => x && x.n), ...(r.opp.shield || []), ...lg.map((x) => (String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:手札から|[^《]*?で)?(?:マナゾーンへ|使う|唱える|コストを支払わずに召喚)/) || [])[1])].filter((n) => typeof n === "string" && n);
@@ -2059,6 +2113,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.map((n) => (n ? { n, c: oppCard(n), mine: false } : null)).filter((x) => x && x.c && /G城/.test(x.c.t || "")) : []),
       ];
       const summoned = !!o.summon;
+      // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
+      for (const w of casters) {
+        if (w.mine) continue;
+        const na = noAtkOnEnter(w.c);
+        if (!na) continue;
+        if (na === "all") s.noAtkAll = s.turn;
+        else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、このターン、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃できない`];
+      }
       const cip = effectsOf(s.cards[id].c, "creature");
       for (const w of casters) {
         const hit = entryMetas(w.c).find((m) => {
@@ -2547,6 +2610,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら毎ターン攻撃します。攻撃してから終了してください（攻撃しないなら、もう一度「ターン終了」）`, 4000);
     }
     mustAtkRef.current = "";
+    // CPUの質問：攻撃できるクリーチャーがいるのに、このターン攻撃しなかった理由（1ゲームに1回）
+    if (cpuRoom() && st.turn >= 3 && oppSnap && Array.isArray(oppSnap.shield) && oppSnap.shield.length) {
+      const can = st.z.battle.filter((id) => canAttack(id) && (!sickOf(id) || plHaste(id)));
+      const did = hist.entries.slice(1, hist.idx + 1).some((e) => e.turn === st.turn && /》で相手(?:プレイヤーを攻撃|プレイヤーにとどめ|のクリーチャーを攻撃)/.test(e.label || ""));
+      if (can.length && !did)
+        askQ({ kind: "noatk", qk: `noatk:${meSeenRef.current.gid}`, keys: [myKey(), ALL_ME], q: `${st.turn}ターン目、${can.map((id) => `《${st.cards[id].n}》`).join("")}で攻撃できたのに攻撃しなかったね。どうして？`, t: `相手のシールド${oppSnap.shield.length}つ` });
+    }
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
     // アビスラッシュで出したクリーチャーは、このターンの終わりに山札の下へ
@@ -3141,6 +3211,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const canAttack = (id) => {
     const c = st.cards[id];
+    if (c.noAtkT === st.turn || st.noAtkAll === st.turn) return false; // 相手のカルマ コットンなど
     return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && !(c.seal || []).length && isCreature(c.c) && (!sickOf(id) || plHaste(id) || (mfNow(id) && (!vs || (oppSnap && oppSnap.battle.length > 0)))) && !blockedBy(c.c, "attack") && (c.abyss === st.turn || c.shuu === st.turn || !((atkBan(c.c, banCtx()) || {}).player && (atkBan(c.c, banCtx()) || {}).creature));
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
@@ -3224,9 +3295,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const f0 = parseFilter(w);
         return { ...y, f: { ...(f0.loose ? { type: "クリーチャー" } : f0), ...(y.f && y.f.noEvo ? { noEvo: true } : {}), max: cost }, cond: `コスト${cost}以下の${w}（《${nm}》のコスト以下）` };
       }
+      if (vs && isNoAtkStep(y)) return null; // 相手の画面で、出る時に自動で決める
       if (vs && y.k === "grant" && y.target === "last") return { k: "opp", text: y.text.replace(/そのクリーチャー/g, `《${nm}》`), ...(y.ig ? { ig: y.ig } : {}), ...(y.og ? { og: y.og } : {}) };
       return y;
-    });
+    }).filter(Boolean);
   const oppEnterFx = (names) => {
     const s0 = live.current;
     if (!opt.auto) return;
@@ -3238,7 +3310,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const wc = s0.cards[w];
         if (!wc.up || !wc.c) return;
         const r = effectsOf(wc.c, "oppenter");
-        if (r && r.steps.length) effs.push(mkEff(w, wc.n, oppEnterSteps(r.steps, nm, cost).map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
+        const st1 = r && r.steps.length ? oppEnterSteps(r.steps, nm, cost) : [];
+        if (st1.length) effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
       });
     });
     if (effs.length) queue(effs);
@@ -3691,6 +3764,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ok.buf.clear();
       }
       recordGame(ok.k);
+    }
+    if (cpuRoom()) {
+      // 対戦後のCPUの質問：あなたのデッキのタイプ（デッキごとに1回）・CPUの動きで変だったところ
+      const mk = myKey();
+      const pm = loadProfiles()[mk];
+      if (!(pm && pm.notes && pm.notes.arch)) askQ({ kind: "deck", qk: `deck:${mk}`, keys: [mk], q: `${win ? "負けちゃった！" : "勝ったよ！"}ところで、あなたのデッキ（${mk.replace(/^自分：/, "")}）は何デッキ？` }, true);
+      const cp = cpuJobProf();
+      if (cp) askQ({ kind: "cpufb", qk: `cpufb:${meSeenRef.current.gid}`, keys: [cp], q: "今の対戦で、CPUの動きに変なところはあった？" }, true);
     }
     const r = { win, reason, turn: live.current.turn || 1, saved: false };
     vsResultRef.current = r;
@@ -5291,8 +5372,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : [];
       }
       case "self": {
-        // エスケープ：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
         const sc = s0.cards[x.src];
+        // ツインパクトの選んだ面でS・トリガーを使う（面を選んだあとはすぐ使う）
+        if (x.to === "cast" && x.auto && sc) {
+          const st1 = useTrigger(x.src, x.spellSide, x.side, x.byFx);
+          return st1.length ? [mkEff(x.src, sc.n, st1, x.spellSide ? "spell" : "creature")] : [];
+        }
+        // エスケープ：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
         if (x.to !== "battle") {
           // アビスラッシュ（ターンの終わりに山札の下へ）・L・ゲート（山札の一番下へ）
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
@@ -6408,13 +6494,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const [a, b] = faceNames(c0._sw || c0);
         return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》のどちら側を唱えるか選んでください`, options: [0, 1].map((sd) => ({ text: `《${sd ? b : a}》を唱える`, steps: [{ k: "self", to: "cast", side: sd, spellSide, byFx, src: id }] })), src: id }];
       }
+      // クリーチャーと呪文のツインパクト：どちらの面で使うか選ぶ（S・トリガーが書かれた面を先に。もう一方は、効果でS・トリガーを与えられている時など）
+      if (spellSide == null && side == null && !c0._sw && (c0.b || []).length) {
+        const fs = [c0, ...(c0.b || [])];
+        const crF = fs.find((f) => /クリーチャー/.test(f.t || ""));
+        const spF = fs.find((f) => /呪文/.test(f.t || ""));
+        if (crF && spF) {
+          const crS = !!(crF.e && parseFace(crF.e, "creature").strig);
+          const spS = !!(spF.e && parseFace(spF.e, "spell").strig);
+          const note = (has) => (has || crS === spS ? "" : "（S・トリガーを与えられている時だけ）");
+          const oc = { text: `《${crF.n || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}`, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
+          const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える${note(spS)}`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
+          return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: spS && !crS ? [os, oc] : [oc, os], src: id }];
+        }
+      }
       if (side === 1 && !c0._sw) change(`《${live.current.cards[id].n}》の《${faceNames(c0)[1]}》側を唱える`, (s) => (s.cards[id] = { ...s.cards[id], c: swapC(s.cards[id].c) }));
       else if (side === 0 && c0._sw) change(`《${live.current.cards[id].n}》の《${faceNames(c0._sw)[0]}》側を唱える`, (s) => (s.cards[id] = { ...s.cards[id], c: c0._sw }));
     }
     const c = live.current.cards[id].c;
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
-    const mode = spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
+    const mode = spellSide === false ? "creature" : spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
     const to = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
+    // 進化・NEOクリーチャー：重ねられるクリーチャーがいれば、進化するか（どれに重ねるか）を聞いてから出す
+    {
+      const info = mode === "creature" ? evoInfo(c) : null;
+      const s0 = live.current;
+      if (info && s0.z[info.from] && s0.z[info.from].some((x) => x !== id && (info.from !== "battle" || evoHost(s0.cards[x].c)))) {
+        if (byFx) delete viaRef.current[id];
+        else viaRef.current[id] = "S・トリガー";
+        if (!byFx) strigUsed(id);
+        return [{ k: "self", to: "battle", src: id, text: `《${s0.cards[id].n}》をバトルゾーンに出す（${info.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }];
+      }
+    }
     change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : "出す"}`, (s) => place(s, id, to, { cast: mode === "spell" }));
     // S・トリガー・プラス／スーパー・S・トリガーの条件で使う（効果で唱えたときは S・トリガーではない）
     if (byFx) delete viaRef.current[id];
@@ -6616,7 +6727,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (oppSnap) {
         const seen = [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...(oppSnap.battle || []).map((x) => x && x.n), ...(oppSnap.shield || [])].filter(Boolean);
         const pr = predictType(seen);
-        if (pr && pr.conf >= 0.3 && (!r.pred || r.pred.type !== pr.type)) change(`CPUの読み：相手は「${pr.type}」のデッキ（見えたカード${pr.hits}枚が一致・確からしさ${Math.round(pr.conf * 100)}%）`, () => {});
+        const arch = pr && pr.prof ? ((loadProfiles()[pr.prof] || {}).notes || {}).arch : "";
+        if (pr && pr.conf >= 0.3 && (!r.pred || r.pred.type !== pr.type)) change(`CPUの読み：相手は「${pr.type}」${arch ? `（${arch}）` : ""}のデッキ（見えたカード${pr.hits}枚が一致・確からしさ${Math.round(pr.conf * 100)}%）`, () => {});
         r.pred = pr && pr.conf >= 0.3 ? pr : r.pred;
         window.__dmlogCpuPred = r.pred || null; // 確かめる用
         r.stance = stanceVs(r.pred && r.pred.prof ? loadProfiles()[r.pred.prof] : null);
@@ -10957,6 +11069,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
+      {/* CPU対戦：CPUの質問（右上のボタン → チャット） */}
+      {cpuRoom() && !chatOpen && !splash && (
+        <div style={{ position: "fixed", right: 10, top: "calc(env(safe-area-inset-top, 0px) + 54px)", zIndex: 60 }}>
+          <CpuChatButton onOpen={() => setChatOpen(true)} />
+        </div>
+      )}
+      {chatOpen && <CpuChat onClose={() => setChatOpen(false)} />}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
       {vs && vsPhase === "lobby" && !splash && (() => {
         const oppHere = !!oppSnap;

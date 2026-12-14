@@ -113,6 +113,7 @@ const blank = (name, me) => ({
   decisions: 0,
   dl: null,
   cur: null, // 数えている途中のターン
+  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "" }, // CPUの質問への答え（カードの役わり・理由・メモ）
   at: Date.now(),
 });
 const prof = (all, name, me) => {
@@ -346,6 +347,7 @@ export function pickCharge(cands, p, turn) {
     const u = us[c.n];
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
     s += (c.cost || 0) * 0.6 + (c.dup || 0) * 0.8 - (c.playable ? 2 : 0);
+    s += ROLE_CH[roleOf(p, c.n)] || 0; // 答えてもらった役わり
     return s + Math.random() * 0.8;
   };
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
@@ -361,6 +363,9 @@ export function pickUse(cands, p, turn, usedThisTurn = []) {
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
+    const r = roleOf(p, c.n);
+    if (r === "early" || r === "draw") s += turn <= 3 ? 2.5 : 0.5;
+    if (r === "fin") s += turn <= 3 ? -2.5 : 1.5;
     return s + Math.random() * 0.6;
   };
   return cands.slice().sort((a, b) => score(b) - score(a))[0];
@@ -432,6 +437,14 @@ export function buildCpuProfile(key, deckNames) {
   const out = JSON.parse(JSON.stringify(base));
   ["charge", "use", "atkT", "turnT", "fxFirst", "fxSeen", "pickPref", "combo"].forEach((k) => (out[k] = out[k] || {}));
   out.mixed = [];
+  // 質問への答え：カードの役わりは、すべての対戦・似ているデッキの答えも使う（このデッキの答えが先）
+  const roles = {};
+  Object.values(all).forEach((p) => {
+    if (p === base || !p.notes || !p.notes.roles) return;
+    if (p.name !== ALL_ME && (!p.dl || similarity(mine, p.dl) < 0.15)) return;
+    Object.assign(roles, p.notes.roles);
+  });
+  out.notes = { ...blank("", false).notes, ...(base.notes || {}), roles: { ...roles, ...((base.notes && base.notes.roles) || {}) } };
   if (key === ALL_ME) return out; // すべての対戦の記録は、もう全部入っている
   // 自分のまね：動きのくせ（攻撃のタイミング・順番・ブロック・効果の処理順・相手別の動き）は、すべての対戦の自分のプレーから
   const A = base.me && all[ALL_ME];
@@ -467,7 +480,8 @@ export function aggression(p) {
   if (!p) return 0.75;
   const turns = total(p.turnT) || 1;
   const a = (p.atk.pl + p.atk.cr) / turns;
-  return Math.max(0.25, Math.min(1, 0.35 + a * 0.4));
+  const cz = (p.notes && p.notes.caution) || 0; // 「攻撃しすぎ」「トリガーが怖い」などの答え
+  return Math.max(0.2, Math.min(1, 0.35 + a * 0.4 - Math.max(-4, Math.min(6, cz)) * 0.05));
 }
 // 召喚より先に攻撃するか
 export function attackFirst(p) {
@@ -519,4 +533,116 @@ export function summary(p) {
   ]
     .filter(Boolean)
     .join("　");
+}
+
+// ---- CPUの質問（対戦中・対戦後に、CPUがわからなかった所を聞いて、答えを覚える） ----
+const CHAT = "dmlog_cpu_chat";
+const ROLE_CH = { mana: 3, fin: -3, early: -1, def: 0.5, draw: -0.5 };
+const roleOf = (p, n) => (p && p.notes && p.notes.roles && p.notes.roles[n]) || "";
+export const ROLES = { early: "序盤に出す", draw: "手札やマナを増やす", def: "守り（受け）", fin: "とどめ・切り札", mana: "マナに置いてよい" };
+// 質問の種類ごとの選択肢 [値, 表示]
+export const QOPTS = {
+  role: Object.entries(ROLES),
+  charge: [["nouse", "使う予定がない"], ["civ", "色（文明）が必要"], ["extra", "同じカードが多い"], ["miss", "まちがえた"]],
+  noatk: [["fear", "S・トリガーやブロッカーが怖い"], ["burst", "次のターンに一気に攻める"], ["keep", "守りに残した"], ["miss", "攻撃し忘れ"]],
+  cpufb: [["ok", "特になし"], ["much", "攻撃しすぎ"], ["little", "攻撃しなさすぎ"], ["mana", "マナの置き方が変"]],
+  deck: [["速攻", "速攻"], ["ビートダウン", "ビートダウン"], ["コントロール", "コントロール"], ["コンボ・ループ", "コンボ・ループ"]],
+  manual: [["ok", "気にしなくていい"], ["fix", "あとで直してほしい"]],
+};
+export function loadChat() {
+  try {
+    const a = JSON.parse(localStorage.getItem(CHAT) || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch {
+    return [];
+  }
+}
+function saveChat(a) {
+  try {
+    localStorage.setItem(CHAT, JSON.stringify(a.slice(-200)));
+  } catch {
+    // ignore
+  }
+  try {
+    window.dispatchEvent(new Event("dmlog-cpu-chat"));
+  } catch {
+    // ignore
+  }
+}
+// 質問を足す（同じ質問 qk は一度だけ）。足したら true
+export function askCpu(q) {
+  const a = loadChat();
+  if (a.some((x) => x.qk === q.qk)) return false;
+  a.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), ...q });
+  saveChat(a);
+  return true;
+}
+export const unansweredCount = () => loadChat().filter((x) => !x.a && !x.skip).length;
+export function skipChat(id) {
+  saveChat(loadChat().map((x) => (x.id === id ? { ...x, skip: true } : x)));
+}
+export function clearChat() {
+  saveChat([]);
+}
+// 選択肢（v）か自由な文（text）で答える。答えを記録に入れて、CPUの返事を返す
+export function answerCpu(id, v, text = "") {
+  const a = loadChat();
+  const q = a.find((x) => x.id === id);
+  if (!q) return "";
+  const t = String(text || "").trim().slice(0, 300);
+  // 文で答えたときは、言葉から選択肢を読み取る
+  if (!v && t) {
+    const W = {
+      role: [[/受け|守|トリガー|ブロッカー/, "def"], [/序盤|早|最初|初動/, "early"], [/とどめ|フィニッシ|切り札|決め/, "fin"], [/マナ/, "mana"], [/ドロー|引|ブースト|加速/, "draw"]],
+      charge: [[/使わ|いらな|不要/, "nouse"], [/色|文明/, "civ"], [/2枚|２枚|かぶ|ダブ|重/, "extra"], [/ミス|間違/, "miss"]],
+      noatk: [[/トリガー|ブロッカー|怖|こわ/, "fear"], [/一気|まとめ|次の|ためて/, "burst"], [/守|残/, "keep"], [/ミス|忘|間違/, "miss"]],
+      cpufb: [[/しすぎ|多すぎ/, "much"], [/しなさ|少な|消極/, "little"], [/マナ/, "mana"], [/ない|なし|大丈夫|良/, "ok"]],
+    }[q.kind] || [];
+    const hit = W.find(([re]) => re.test(t));
+    if (hit) v = hit[1];
+  }
+  const all = loadProfiles();
+  const keys = (q.keys || []).filter(Boolean);
+  const each = (f) => keys.forEach((k) => f(prof(all, k, k.startsWith("自分："))));
+  const N = (p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) });
+  let reply = "";
+  const card = q.card ? `《${q.card}》` : "";
+  if (q.kind === "role" && v && ROLES[v]) {
+    each((p) => (N(p).roles = { ...p.notes.roles, [q.card]: v }));
+    reply = `なるほど、${card}は「${ROLES[v]}」カードなんだね。CPUもそう使うようにするよ。`;
+  } else if (q.kind === "charge" && v) {
+    each((p) => {
+      N(p).why = { ...p.notes.why, [q.card]: v };
+      if (v === "nouse") p.notes.roles = { ...p.notes.roles, [q.card]: "mana" };
+      if (v === "miss" && p.charge[q.card] > 0) p.charge[q.card]--;
+    });
+    reply = { nouse: `${card}はマナに置いてもいいカードだね。覚えたよ。`, civ: "色（文明）が必要だったんだね。了解！", extra: "同じカードが多かったからだね。了解！", miss: "うっかりだったんだね。今のは覚えないでおくよ。" }[v] || "ありがとう！";
+  } else if (q.kind === "noatk" && v) {
+    each((p) => {
+      N(p);
+      if (v === "fear" || v === "keep") p.notes.caution = (p.notes.caution || 0) + 1;
+      if (v === "burst") p.notes.burst = (p.notes.burst || 0) + 1;
+    });
+    reply = { fear: "S・トリガーやブロッカーを警戒したんだね。CPUも少し慎重にするよ。", burst: "次のターンに一気に攻めるためだったんだね。覚えたよ。", keep: "守りに残したんだね。CPUも少し守りを考えるよ。", miss: "攻撃し忘れだったんだね。今のは気にしないでおくよ。" }[v] || "ありがとう！";
+  } else if (q.kind === "cpufb" && v) {
+    each((p) => {
+      N(p);
+      if (v === "much") p.notes.caution = (p.notes.caution || 0) + 2;
+      if (v === "little") p.notes.caution = (p.notes.caution || 0) - 2;
+    });
+    reply = { much: "攻撃しすぎだったんだね。次はもう少しがまんするよ。", little: "もっと攻めたほうがよかったんだね。次は強気でいくよ！", mana: "マナの置き方だね。メモしておくよ。", ok: "よかった！ありがとう。" }[v] || "ありがとう！";
+  } else if (q.kind === "manual" && v) {
+    each((p) => (N(p).free = [...(p.notes.free || []), { q: q.q, a: v === "fix" ? "直してほしい" : "気にしない", card: q.card || "", at: Date.now() }].slice(-50)));
+    reply = v === "fix" ? `${card}の効果、直してほしいってメモしたよ。` : "了解！気にしないでおくね。";
+  } else if (q.kind === "deck" && (v || t)) {
+    const arch = (t || v).slice(0, 30);
+    each((p) => (N(p).arch = arch));
+    reply = `あなたのデッキは「${arch}」なんだね。次から相手のデッキを読むときに使うよ。`;
+  }
+  // 文の答えは、メモとしても残す（読み取れなかったときも）
+  if (t) each((p) => (N(p).free = [...(p.notes.free || []), { q: q.q, a: t, card: q.card || "", at: Date.now() }].slice(-50)));
+  if (!reply) reply = t ? "教えてくれてありがとう！メモしておくね。" : "ありがとう！";
+  saveProfiles(all);
+  saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: Date.now() } : x)));
+  return reply;
 }
