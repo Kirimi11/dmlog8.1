@@ -6106,6 +6106,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick") {
       if (x.alt && fx.dest && fx.dest !== x.to) x = { ...x, to: fx.dest, tap: fx.dest === "mana" ? x.tap : false };
+      // 何枚かまとめて出すうちに進化クリーチャーがあれば（メラベンチャー・ザ・ジョニーで手札のジョニーを出すなど）、1枚ずつ進化元を選んで出す
+      if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc) {
+        const ev1 = ids.find((id) => evoInfo(st.cards[id].c));
+        if (ev1 != null) {
+          fxRef.current = { ...fxRef.current, mAll: (fxRef.current && fxRef.current.mAll) || ids, mRest: ids.filter((i) => i !== ev1) };
+          if (evoAsk({ id: ev1, kind: "fx" })) return;
+          fxRef.current = { ...fxRef.current, mRest: null };
+        }
+      }
       if (x.to === "battle" && ids.length === 1 && !fx.evoDone && !x.evoOnSrc && evoAsk({ id: ids[0], kind: "fx" })) return;
       // 担当 e：このタマシードの上に置く（ウルの天宝）
       const ev = x.evoOnSrc && ids.length === 1 && st.z.battle.includes(fx.src) ? [fx.src] : x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
@@ -6117,6 +6126,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));
       });
+      // 残りのカード（まとめて出すうちの、進化クリーチャーのあと）を続けて出す
+      const mRest = fxRef.current && fxRef.current.mRest;
+      if (mRest && mRest.length) {
+        fxRef.current = { ...fxRef.current, mRest: null, evo: null, evoDone: false };
+        setTimeout(() => fxDoRef.current && fxDoRef.current(mRest.filter((i) => live.current.cards[i] && zoneOf(live.current, i) === x.from), undefined, { ...fxRef.current, evoDone: false }), 60);
+        return;
+      }
+      const allIds = (fxRef.current && fxRef.current.mAll) || ids;
+      if (fxRef.current && fxRef.current.mAll) fxRef.current = { ...fxRef.current, mAll: null };
+      ids = allIds.filter((i) => live.current.cards[i]);
       // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）
       fxRef.current = { ...fxRef.current, moved: ids };
       // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる。手札から捨てたときは「捨てた時」も
