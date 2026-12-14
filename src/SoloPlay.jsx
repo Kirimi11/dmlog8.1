@@ -3581,7 +3581,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       afterAtkRef.current = afterAtkRef.current.filter((a) => a.id !== id);
       if (zoneOf(live.current, id) === "battle") {
         const nm = live.current.cards[id].n;
-        if (due[0].to === "untap") change(`攻撃の後：《${nm}》をアンタップ`, (s) => (s.cards[id] = { ...s.cards[id], tap: false }));
+        if (due[0].to === "flip") runStep({ k: "flipself", src: id }); // 担当b（2回目）：その攻撃の後、コストの大きいほうに裏返す（覚醒）
+        else if (due[0].to === "untap") change(`攻撃の後：《${nm}》をアンタップ`, (s) => (s.cards[id] = { ...s.cards[id], tap: false }));
         else change(`攻撃の後：《${nm}》を${due[0].to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, due[0].to));
       }
     }
@@ -4872,6 +4873,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
+  Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
@@ -5598,6 +5600,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "fxa":
         return fxaRun(x, fxaApi(x.src));
+      // 担当b（2回目）：「このクリーチャーに封印をN つ付ける」「（自分の）クリーチャーすべてに封印を付ける」
+      case "sealself":
+      case "sealmine": {
+        const nm = x.n || 1;
+        const tg = x.k === "sealself" ? (s0.z.battle.includes(x.src) ? [x.src] : []) : s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c));
+        if (!tg.length || !s0.z.deck.length) return [];
+        change(`効果：${x.k === "sealself" ? `《${s0.cards[x.src].n}》` : "自分のクリーチャーすべて"}に封印を${nm}つ付ける`, (s) =>
+          tg.forEach((id) => {
+            for (let k = 0; k < nm && s.z.deck.length; k++) {
+              const top = s.z.deck.shift();
+              s.cards[top] = { ...s.cards[top], up: false };
+              s.cards[id] = { ...s.cards[id], seal: [...(s.cards[id].seal || []), top] };
+            }
+          })
+        );
+        return [];
+      }
       case "afteratk":
         afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to }];
         return [];
@@ -6199,6 +6218,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fx = f0 || fxRef.current;
     let x = fx.steps[fx.i];
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
+    if (x && x.k === "pick" && x.elseIfNone && Array.isArray(ids) && !ids.length) return fxNext([], true); // 担当b（2回目）：1枚も選ばなかった（条件に合わなかった）ら、続く「そうでなければ」を使う
     if (learnMe() && Array.isArray(ids) && ids.length && x && x.k === "pick") recordPick(myKey(), ids.map((id) => live.current.cards[id] && live.current.cards[id].n).filter(Boolean));
     if (x.k === "oact" && x.fighter && fxaOact(x, { ...fx, moved: (fxRef.current && fxRef.current.moved) || fx.moved }, ids, fxaApi(fx.src))) return fxNext(); // 選んだ自分のクリーチャー／相手のクリーチャー同士のバトル
     if (x.k === "pick" && (x.to === "sel" || x.to === "fight") && fxaPick(x, ids, fxaApi(fx.src))) return fxNext();
@@ -6267,6 +6287,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.k === "pick" && x.to === "mark") {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}はこのターン、相手プレイヤーを攻撃できる`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], [x.mark || "shuu"]: s.turn })));
       fxRef.current = { ...fxRef.current, moved: ids };
+      return fxNext();
+    }
+    if (x.k === "pick" && x.to === "crossme") {
+      // 担当b（2回目）：選んだ自分のクロスギア（ウエポン）を、このクリーチャーにクロスする（装備する）
+      if (ids.length && st.z.battle.includes(fx.src)) {
+        change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を《${st.cards[fx.src].n}》にクロスする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], cross: fx.src })));
+        fxRef.current = { ...fxRef.current, moved: ids };
+      }
       return fxNext();
     }
     if (x.k === "pick" && x.to === "hyperon") {
@@ -8410,7 +8438,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>
