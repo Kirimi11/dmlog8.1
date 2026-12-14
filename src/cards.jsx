@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
-import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows } from "./deckrules.js";
+import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 const DeckAnalysis = React.lazy(() =>
   import("./DeckAnalysis.jsx").catch((e) => {
@@ -631,6 +631,7 @@ export function searchCards(db, query, opts = {}) {
   else if (sort === "costDesc") out.sort((a, b) => costOf(b) - costOf(a) || a.n.localeCompare(b.n, "ja"));
   else if (sort === "power") out.sort((a, b) => (powerNum(b.p) || 0) - (powerNum(a.p) || 0) || costOf(a) - costOf(b));
   else if (sort === "name") out.sort((a, b) => (a.y || a.n).localeCompare(b.y || b.n, "ja"));
+  else if (sort === "new") out.sort((a, b) => newRank(a) - newRank(b) || costOf(a) - costOf(b) || a.n.localeCompare(b.n, "ja"));
   else if (sort === "usage") {
     const u = readUsage();
     out.sort((a, b) => (u[b.n] || 0) - (u[a.n] || 0) || costOf(a) - costOf(b));
@@ -2002,6 +2003,7 @@ const SORTS = [
   ["costDesc", "コスト高い順"],
   ["power", "パワー順"],
   ["name", "名前順"],
+  ["new", "新カード順"],
   ["usage", "よく入れる順"],
 ];
 const COST_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i));

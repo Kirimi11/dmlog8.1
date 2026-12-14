@@ -69,6 +69,7 @@ export const DECK_SORTS = [
   ["civ", "文明順"],
   ["count", "枚数順"],
   ["type", "タイプ順"],
+  ["new", "新カード順"],
   ["added", "入れた順"],
 ];
 const CIV_ORDER = ["光", "水", "闇", "火", "自然"];
@@ -80,6 +81,7 @@ function typeRank(c) {
   if (/タマシード/.test(t)) return 3;
   return 4;
 }
+export const newRank = (c) => (c && typeof c.o === "number" ? c.o : 1e6);
 export function sortDeckRows(rows, mode) {
   const cost = (x) => {
     const k = parseInt(x.c && x.c.k, 10);
@@ -97,5 +99,7 @@ export function sortDeckRows(rows, mode) {
   if (mode === "civ") return r.sort((a, b) => civKey(a) - civKey(b) || byCost(a, b));
   if (mode === "count") return r.sort((a, b) => b.q - a.q || byCost(a, b));
   if (mode === "type") return r.sort((a, b) => typeRank(a.c) - typeRank(b.c) || byCost(a, b));
+  // 新カード順：公式の商品一覧で新しく収録されたものから（c.o が小さいほど新しい。わからないものは後ろ）
+  if (mode === "new") return r.sort((a, b) => newRank(a.c) - newRank(b.c) || byCost(a, b));
   return r.sort(byCost);
 }

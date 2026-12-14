@@ -114,6 +114,42 @@ for l in open(src,encoding='utf-8'):
         if c[k] in ('',[],None): del c[k]
     cards.append(c)
 cards.sort(key=lambda c:c['n'])
+# 新カード順（o）：公式の商品一覧（新しい順に並んでいる）で、そのカードが最初に収録された商品の順番（小さいほど新しい）。
+# 先行公開画像だけのものは -1。プロモだけに入っているものは、その年の最初の商品の順番。画像がないものは付けない
+try:
+    import gzip
+    _pp=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','data','raw','products.jsonl.gz')
+    _prods=[json.loads(l) for l in gzip.open(_pp,'rt',encoding='utf-8')]
+    _main=[p for p in _prods if not p['product'].startswith('promo') and p['product']!='_all']
+    _rank={p['product']:i for i,p in enumerate(_main)}
+    _first_year={}
+    for i,p in enumerate(_main):
+        m=re.match(r'(\d\d)',p['product'])
+        if m: _first_year.setdefault(m.group(1),i)
+    _old=len(_main)
+    REL={}
+    for p in _prods:
+        if p['product']=='_all': continue
+        if p['product'] in _rank: r=_rank[p['product']]
+        else:
+            m=re.match(r'promoy(\d+)$',p['product'])
+            r=_first_year.get('%02d'%int(m.group(1)),_old) if m else _old
+            r+=0.5
+        for ids in p['cards']:
+            for x in ids:
+                if x not in REL or r>REL[x]: REL[x]=r
+    # プロモの順番は本商品よりあと：本商品に入っていれば本商品の順番を使う
+    for c in cards:
+        ids=[c.get('i')]+list(c.get('v') or [])
+        ids=[x for x in ids if x]
+        if not ids: continue
+        if any(x.startswith('p/') for x in ids): c['o']=-1; continue
+        rs=[REL[x] for x in ids if x in REL]
+        if not rs: continue
+        main=[r for r in rs if r==int(r)]
+        c['o']=int(max(main) if main else max(rs))
+except Exception as e:
+    print('新カード順を付けられませんでした',e,file=sys.stderr)
 json.dump(cards,open(out,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 # 効果文は別ファイル（能力・テキスト検索のときだけ読み込む）
 names={c['n'] for c in cards}
