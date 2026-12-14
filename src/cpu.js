@@ -548,6 +548,11 @@ export const QOPTS = {
   cpufb: [["ok", "特になし"], ["much", "攻撃しすぎ"], ["little", "攻撃しなさすぎ"], ["mana", "マナの置き方が変"]],
   deck: [["速攻", "速攻"], ["ビートダウン", "ビートダウン"], ["コントロール", "コントロール"], ["コンボ・ループ", "コンボ・ループ"]],
   manual: [["ok", "気にしなくていい"], ["fix", "あとで直してほしい"]],
+  // CPU自身のプレーについて
+  cpucharge: [["ok", "それでいい"], ["use", "使ったほうがいい"], ["other", "ほかのカードを置くべき"]],
+  cpuuse: [["ok", "よかった"], ["early", "早すぎ"], ["late", "遅すぎ"], ["no", "使わないほうがよかった"]],
+  cpuatk: [["ok", "よかった"], ["wait", "攻撃しないほうがよかった"], ["cr", "クリーチャーを攻撃すべき"], ["pl", "プレイヤーを攻撃すべき"]],
+  cpupred: [["yes", "合ってる"], ["no", "違う"]],
 };
 export function loadChat() {
   try {
@@ -597,6 +602,10 @@ export function answerCpu(id, v, text = "") {
       charge: [[/使わ|いらな|不要/, "nouse"], [/色|文明/, "civ"], [/2枚|２枚|かぶ|ダブ|重/, "extra"], [/ミス|間違/, "miss"]],
       noatk: [[/トリガー|ブロッカー|怖|こわ/, "fear"], [/一気|まとめ|次の|ためて/, "burst"], [/守|残/, "keep"], [/ミス|忘|間違/, "miss"]],
       cpufb: [[/しすぎ|多すぎ/, "much"], [/しなさ|少な|消極/, "little"], [/マナ/, "mana"], [/ない|なし|大丈夫|良/, "ok"]],
+      cpucharge: [[/使/, "use"], [/他|別|ほか/, "other"], [/いい|良|OK|オーケー/i, "ok"]],
+      cpuuse: [[/早/, "early"], [/遅/, "late"], [/使わ|出さ|いらな/, "no"], [/いい|良|ナイス/, "ok"]],
+      cpuatk: [[/しない|待|我慢|がまん/, "wait"], [/クリーチャー/, "cr"], [/プレイヤー|本体|顔/, "pl"], [/いい|良|ナイス/, "ok"]],
+      cpupred: [[/違|ちが/, "no"], [/合|そう|正解/, "yes"]],
     }[q.kind] || [];
     const hit = W.find(([re]) => re.test(t));
     if (hit) v = hit[1];
@@ -634,6 +643,42 @@ export function answerCpu(id, v, text = "") {
   } else if (q.kind === "manual" && v) {
     each((p) => (N(p).free = [...(p.notes.free || []), { q: q.q, a: v === "fix" ? "直してほしい" : "気にしない", card: q.card || "", at: Date.now() }].slice(-50)));
     reply = v === "fix" ? `${card}の効果、直してほしいってメモしたよ。` : "了解！気にしないでおくね。";
+  } else if (q.kind === "cpucharge" && v) {
+    each((p) => {
+      const c = p.charge[q.card] || 0;
+      if (v === "ok") p.charge[q.card] = c + 1;
+      else p.charge[q.card] = Math.max(0, c - (v === "use" ? 2 : 1));
+      if (v === "use") {
+        const u = p.use[q.card] || (p.use[q.card] = { c: 0, t: 0 });
+        u.c++;
+        u.t += 3;
+      }
+    });
+    reply = { ok: `よかった！《${q.card}》はマナに置いていいカードなんだね。`, use: `《${q.card}》はマナに置かずに使うようにするね。`, other: `《${q.card}》は残して、ほかのカードをマナに置くようにするね。` }[v];
+  } else if (q.kind === "cpuuse" && v) {
+    const tn = Math.max(1, +q.turn || 1);
+    each((p) => {
+      const u = p.use[q.card] || (p.use[q.card] = { c: 0, t: 0 });
+      if (v === "no") {
+        if (u.c > 0) (u.t -= u.t / u.c), u.c--;
+        p.charge[q.card] = (p.charge[q.card] || 0) + 1;
+      } else {
+        u.c++;
+        u.t += v === "early" ? tn + 2 : v === "late" ? Math.max(1, tn - 1) : tn;
+      }
+    });
+    reply = { ok: `よかった！《${q.card}》はこのくらいで使うね。`, early: `早すぎたんだね。《${q.card}》はもう少しあとで使うようにするよ。`, late: `遅かったんだね。《${q.card}》はもっと早く使うようにするよ。`, no: `《${q.card}》は使わないほうがよかったんだね。マナに置くことも考えるよ。` }[v];
+  } else if (q.kind === "cpuatk" && v) {
+    each((p) => {
+      N(p);
+      if (v === "wait") p.notes.caution = (p.notes.caution || 0) + 1;
+      if (v === "ok") p.notes.caution = Math.max(-4, (p.notes.caution || 0) - 0.5);
+      if (v === "cr") p.atk.cr += 2;
+      if (v === "pl") p.atk.pl += 2;
+    });
+    reply = { ok: "よかった！この調子で攻めるね。", wait: "攻撃しないほうがよかったんだね。次は少しがまんするよ。", cr: "クリーチャーを狙ったほうがよかったんだね。覚えたよ。", pl: "プレイヤーを狙ったほうがよかったんだね。覚えたよ。" }[v];
+  } else if (q.kind === "cpupred" && v) {
+    reply = v === "yes" ? "やった、合ってた！" : t ? `違ったんだね。本当は「${t.slice(0, 30)}」なんだね、メモしたよ。` : "違ったんだね。よかったら、本当のデッキを書いて教えてね。";
   } else if (q.kind === "deck" && (v || t)) {
     const arch = (t || v).slice(0, 30);
     each((p) => (N(p).arch = arch));

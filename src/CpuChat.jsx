@@ -1,4 +1,4 @@
-// CPU対戦（実験）：CPUの質問にチャットで答える。対戦中も対戦後（待合画面）も右上のボタンから開く
+// CPU対戦（実験）：CPUの質問にチャットで答える。対戦中は上のバー、対戦後は待合画面の右上の「質問」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
 import { loadChat, answerCpu, skipChat, clearChat, QOPTS } from "./cpu.js";
@@ -17,12 +17,20 @@ export function useCpuChat() {
   return items;
 }
 
-// 開くボタン（まだ答えていない質問の数つき）
-export function CpuChatButton({ onOpen, style = {} }) {
+// 開くボタン（まだ答えていない質問の数つき）。compact：上のバーに入れる小さいボタン（質問がなくても出す）
+export function CpuChatButton({ onOpen, style = {}, compact = false }) {
   const items = useCpuChat();
   const P = palette();
   const n = items.filter((x) => !x.a && !x.skip).length;
-  if (!items.length) return null;
+  if (!items.length && !compact) return null;
+  const badge = n > 0 && <span style={{ minWidth: 16, height: 16, borderRadius: 8, background: P.accent, color: "#fff", fontSize: 10.5, lineHeight: "16px", textAlign: "center", padding: "0 4px", ...(compact ? { position: "absolute", top: -6, right: -6 } : {}) }}>{n}</span>;
+  if (compact)
+    return (
+      <button onClick={onOpen} aria-label="CPUの質問を開く" style={{ position: "relative", ...style, ...(n ? { borderColor: P.accent, color: P.accent } : {}) }}>
+        質問
+        {badge}
+      </button>
+    );
   return (
     <button
       onClick={onOpen}
@@ -30,7 +38,7 @@ export function CpuChatButton({ onOpen, style = {} }) {
       style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 12px", borderRadius: 18, border: `1.5px solid ${n ? P.accent : P.line}`, background: P.card, color: n ? P.accent : P.sub, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,.15)", cursor: "pointer", ...style }}
     >
       CPUの質問
-      {n > 0 && <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, lineHeight: "18px", textAlign: "center", padding: "0 4px" }}>{n}</span>}
+      {badge}
     </button>
   );
 }

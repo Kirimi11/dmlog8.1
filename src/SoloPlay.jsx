@@ -766,7 +766,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // CPU対戦（自分の画面）：CPUがわからなかった所を質問する（1ゲームに5つまで。答えはチャットで。src/CpuChat.jsx）
   const cpuRoom = () => !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
   const [chatOpen, setChatOpen] = useState(false);
-  const chatQRef = useRef({ gid: "", n: 0 });
   const cpuJobProf = () => {
     try {
       return (JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {}).prof || "";
@@ -774,12 +773,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return "";
     }
   };
-  const askQ = (q, free = false) => {
+  // 同じ質問（qk が同じ）は一度だけ。数の制限はない
+  const askQ = (q) => {
     if (!cpuRoom()) return;
-    const g = meSeenRef.current.gid;
-    if (chatQRef.current.gid !== g) chatQRef.current = { gid: g, n: 0 };
-    if (!free && chatQRef.current.n >= 5) return;
-    if (askCpu(q) && !free) chatQRef.current.n++;
+    askCpu(q);
   };
   // 自分のデッキは、デッキ名ではなく採用しているカードで見分ける（似ている記録があればそれに足す）
   const myKeyMemo = useRef({ sig: "", k: "" });
@@ -1047,7 +1044,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               lg.forEach((x) => {
                 const l = String(x.l || "");
                 const m = /手で処理|手動で処理/.test(l) && l.match(/《([^》]+)》/);
-                if (m) askQ({ kind: "manual", qk: `manual:${m[1]}`, card: m[1], keys: [cpuJobProf()], q: `《${m[1]}》の効果がうまく使えなくて、手で処理になっちゃった。どうしたらいい？`, t: l.slice(0, 80) }, true);
+                if (m) askQ({ kind: "manual", qk: `manual:${m[1]}`, card: m[1], keys: [cpuJobProf()], q: `《${m[1]}》の効果がうまく使えなくて、手で処理になっちゃった。どうしたらいい？`, t: l.slice(0, 80) });
+                // CPU自身のプレーについて聞く（マナに置いたカード・出したカードのタイミング・攻撃・相手のデッキの読み）
+                const cp = cpuJobProf();
+                const g = meSeenRef.current.gid;
+                const t = +x.t || 0;
+                let k;
+                if (!cp) return;
+                if ((k = l.match(/^《([^》]+)》を手札からマナゾーンへ/)))
+                  askQ({ kind: "cpucharge", qk: `cpucharge:${cp}:${k[1]}`, card: k[1], keys: [cp], q: `${t}ターン目に《${k[1]}》をマナに置いたけど、それでよかった？` });
+                else if ((k = l.match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/)))
+                  askQ({ kind: "cpuuse", qk: `cpuuse:${g}:${k[1]}`, card: k[1], turn: t, keys: [cp], q: `${t}ターン目に《${k[1]}》を使ったけど、タイミングはどうだった？` });
+                else if ((k = l.match(/^《([^》]+)》で相手(プレイヤーを攻撃|プレイヤーにとどめ|のクリーチャーを攻撃)/)))
+                  askQ({ kind: "cpuatk", qk: `cpuatk:${g}:${t}`, card: k[1], keys: [cp], q: `${t}ターン目、《${k[1]}》で${/クリーチャー/.test(k[2]) ? "あなたのクリーチャー" : "あなた"}を攻撃したけど、どうだった？` });
+                else if ((k = l.match(/^CPUの読み：相手は「([^」]+)」/)))
+                  askQ({ kind: "cpupred", qk: `cpupred:${g}:${k[1]}`, keys: [cp], q: `あなたのデッキを「${k[1]}」だと読んだけど、合ってる？` });
               });
             if (learnOn()) {
               const ok = oppKeyRef.current;
@@ -2615,7 +2626,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const can = st.z.battle.filter((id) => canAttack(id) && (!sickOf(id) || plHaste(id)));
       const did = hist.entries.slice(1, hist.idx + 1).some((e) => e.turn === st.turn && /》で相手(?:プレイヤーを攻撃|プレイヤーにとどめ|のクリーチャーを攻撃)/.test(e.label || ""));
       if (can.length && !did)
-        askQ({ kind: "noatk", qk: `noatk:${meSeenRef.current.gid}`, keys: [myKey(), ALL_ME], q: `${st.turn}ターン目、${can.map((id) => `《${st.cards[id].n}》`).join("")}で攻撃できたのに攻撃しなかったね。どうして？`, t: `相手のシールド${oppSnap.shield.length}つ` });
+        askQ({ kind: "noatk", qk: `noatk:${meSeenRef.current.gid}:${st.turn}`, keys: [myKey(), ALL_ME], q: `${st.turn}ターン目、${can.map((id) => `《${st.cards[id].n}》`).join("")}で攻撃できたのに攻撃しなかったね。どうして？`, t: `相手のシールド${oppSnap.shield.length}つ` });
     }
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
@@ -3769,9 +3780,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 対戦後のCPUの質問：あなたのデッキのタイプ（デッキごとに1回）・CPUの動きで変だったところ
       const mk = myKey();
       const pm = loadProfiles()[mk];
-      if (!(pm && pm.notes && pm.notes.arch)) askQ({ kind: "deck", qk: `deck:${mk}`, keys: [mk], q: `${win ? "負けちゃった！" : "勝ったよ！"}ところで、あなたのデッキ（${mk.replace(/^自分：/, "")}）は何デッキ？` }, true);
+      if (!(pm && pm.notes && pm.notes.arch)) askQ({ kind: "deck", qk: `deck:${mk}`, keys: [mk], q: `${win ? "負けちゃった！" : "勝ったよ！"}ところで、あなたのデッキ（${mk.replace(/^自分：/, "")}）は何デッキ？` });
       const cp = cpuJobProf();
-      if (cp) askQ({ kind: "cpufb", qk: `cpufb:${meSeenRef.current.gid}`, keys: [cp], q: "今の対戦で、CPUの動きに変なところはあった？" }, true);
+      if (cp) askQ({ kind: "cpufb", qk: `cpufb:${meSeenRef.current.gid}`, keys: [cp], q: "今の対戦で、CPUの動きに変なところはあった？" });
     }
     const r = { win, reason, turn: live.current.turn || 1, saved: false };
     vsResultRef.current = r;
@@ -7472,6 +7483,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <CheckSquare size={14} />
           {vs ? null : "選択"}
         </button>
+        {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })}>
           <History size={14} />
           ログ {hist.idx + (vs ? oppLog.length : 0)}
@@ -11069,12 +11081,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </div>
       )}
 
-      {/* CPU対戦：CPUの質問（右上のボタン → チャット） */}
-      {cpuRoom() && !chatOpen && !splash && (
-        <div style={{ position: "fixed", right: 10, top: "calc(env(safe-area-inset-top, 0px) + 54px)", zIndex: 60 }}>
-          <CpuChatButton onOpen={() => setChatOpen(true)} />
-        </div>
-      )}
+      {/* CPU対戦：CPUの質問（上のバー・待合画面の「質問」ボタン → チャット） */}
       {chatOpen && <CpuChat onClose={() => setChatOpen(false)} />}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
       {vs && vsPhase === "lobby" && !splash && (() => {
@@ -11102,7 +11109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 部屋を出る
               </button>
               <b style={{ flex: 1, textAlign: "center", fontSize: 17, letterSpacing: ".1em" }}>対戦ルーム</b>
-              <span style={{ width: 80 }} />
+              {cpuRoom() ? <span style={{ width: 80, display: "flex", justifyContent: "flex-end" }}><CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} /></span> : <span style={{ width: 80 }} />}
             </div>
 
             {/* 合言葉 */}
