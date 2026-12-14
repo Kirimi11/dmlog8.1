@@ -98,6 +98,16 @@ function startPlace(cards, z) {
       cards[id] = { ...c, kndn: 1, seal: seal(m ? +m[1] : 6) };
     } else if (/零龍の儀/.test(t)) cards[id] = { ...c, zm: 1 };
   });
+  // 零龍（滅亡の起源 零無）は5枚で1枚のカード（仮）：デッキに零無（零龍）だけで、零龍星雲（儀）が入っていなければ、4種類の儀も一緒に置く
+  if (db && z.battle.some((id) => cards[id].zm) && !z.battle.some((id) => /零龍星雲/.test((cards[id].c && cards[id].c.t) || ""))) {
+    ["手札の儀", "墓地の儀", "破壊の儀", "復活の儀"].forEach((nm, i) => {
+      const f = findCard(db, nm);
+      if (!f) return;
+      const id = `zr${i}`;
+      cards[id] = { id, n: f.n, c: f, tap: false, up: true, under: [] };
+      z.battle.push(id);
+    });
+  }
 }
 
 const STAT_CACHE = new WeakMap(); // 盤面（st）ごとの常在効果の計算結果
@@ -1358,6 +1368,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     hyperCheck(prev, n);
     enterCheck(prev, n);
     untapCheck(prev, n);
+    graveCheck(prev, n);
     shieldCheck(prev, n);
     scCheck(prev, n);
     sizeCheck(prev, n);
@@ -1844,6 +1855,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       untapWatchers(wc.c).forEach((d) => {
         const hit = ups.find((x) => isCreature(n.cards[x].c) && matchFilter(d.f, n.cards[x].c));
         if (hit != null) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: hit })), "untapw"));
+      });
+    });
+    if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+  };
+  // 墓地に置かれた時（イワシンなど）：自分のカードが新しく墓地に置かれたら、置かれる前の場所に合う能力を待機に入れる（仮）
+  const graveCheck = (prev, n) => {
+    if (!opt.auto) return;
+    const came = n.z.grave.filter((id) => !prev.z.grave.includes(id) && n.cards[id] && n.cards[id].c);
+    if (!came.length) return;
+    const effs = [];
+    came.forEach((id) => {
+      const from = zoneOf(prev, id) || "under";
+      const kinds = ["tograve", ...(from === "battle" ? ["tograveb"] : []), ...(from === "deck" || from === "look" ? ["tograved"] : [])];
+      kinds.forEach((k) => {
+        const e = effectsOf(n.cards[id].c, k);
+        if (e && e.steps && e.steps.length) effs.push(mkEff(id, n.cards[id].n, e.steps.map((y) => ({ ...y, src: id })), k));
       });
     });
     if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
@@ -3420,7 +3447,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const oppAttackEnd = (turnEnd) => {
     oppAttackEnd0(turnEnd);
-    if (turnEnd && opt.auto) queue([...trigEffs("oppend"), ...mgEffs(live.current, "oppend")]);
+    if (turnEnd && opt.auto) {
+      // 相手のターン中に予約した「そのターンの終わりに〜」
+      const lo = fxaLater(live.current, true);
+      if (lo.length) change("相手のターンの終わりの予約を処理する", (s) => (s.later = (s.later || []).filter((r) => !r.opp)));
+      queue([...trigEffs("oppend"), ...mgEffs(live.current, "oppend"), ...lo.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved }))]);
+    }
   };
   const oppAttackEnd0 = (turnEnd) =>
     change(turnEnd ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手の攻撃の終わり", (s) => {
@@ -4511,13 +4543,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
+  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   // 公開した山札のカードを戻す前に、確認の画面を出す（相手の画面にも見えている）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck")) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" || x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -4526,7 +4558,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時" };
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
@@ -5123,7 +5155,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return unsealOne(x.id, x.cor, "コマンドが出たので、");
       }
       case "zlink":
-        // 零龍星雲の儀：CPU はリンクする（人は画面で選ぶ）
+        // 零龍星雲の儀：CPU はリンクする（人は画面で選ぶ）。もうリンクした儀（同じ条件で2回待機に入ったもの）は何もしない
         zlinkDo(x.src);
         return [];
       case "flipto": {
@@ -5629,6 +5661,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         steps[i] = { ...x, ok };
         i++;
         if (!ok) while (i < steps.length && steps[i].mdg) (steps[i] = { ...steps[i], skipped: true }), i++;
+        continue;
+      }
+      // 零龍星雲の儀：もうリンクした儀（同じ条件で2回待機に入ったもの）・零無がないときは、儀の効果ごと飛ばす
+      if (x.k === "zlink" && (!live.current.z.battle.includes(x.src) || !live.current.z.battle.some((id) => live.current.cards[id].zm))) {
+        steps[i] = { ...x, skipped: true };
+        i++;
+        while (i < steps.length && steps[i].ifPrev) (steps[i] = { ...steps[i], skipped: true }), i++;
         continue;
       }
       // Dスイッチ：ゲーム中にもう使っていたら、この能力は使えない

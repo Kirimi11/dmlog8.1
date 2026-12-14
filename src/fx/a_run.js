@@ -69,7 +69,7 @@ export function fxaRun(x, api) {
     case "later": {
       // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
       api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
-        s.later = [...(s.later || []), { t: s.turn, src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "", steps: x.steps, moved }];
+        s.later = [...(s.later || []), { t: s.turn, ...(api.oppNow ? { opp: 1 } : {}), src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "", steps: x.steps, moved }];
       });
       return [];
     }
@@ -187,6 +187,7 @@ export function fxaOact(x, fx, ids, api) {
 }
 
 // ターンの終わり：このターンに予約した手順を効果にする（endTurn から）
-export function fxaLater(s0) {
-  return (s0.later || []).filter((r) => r.t === s0.turn).map((r) => ({ src: r.src, name: r.name || "効果", steps: r.steps.map((y) => ({ ...y, src: r.src, ...(y.k === "fxa" && y.op === "moved" ? { ids: r.moved } : {}) })), moved: r.moved }));
+// opp：相手のターン中に予約したもの（相手のターンの終わりに処理する：熱血龍 バトクロス・バトルなど）
+export function fxaLater(s0, opp = false) {
+  return (s0.later || []).filter((r) => (opp ? r.opp : r.t === s0.turn && !r.opp)).map((r) => ({ src: r.src, name: r.name || "効果", steps: r.steps.map((y) => ({ ...y, src: r.src, ...(y.k === "fxa" && y.op === "moved" ? { ids: r.moved } : {}) })), moved: r.moved }));
 }
