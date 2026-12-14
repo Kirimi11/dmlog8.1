@@ -27,7 +27,9 @@ export function cardZone(c) {
   const ts = typesOf(c);
   if (ts.some((t) => /GRクリーチャー/.test(t))) return "gr";
   if (ts.some((t) => /サイキック|ドラグハート/.test(t))) return "hyper";
-  if (ts.some((t) => /禁断クリーチャー|禁断フィールド|零龍星雲/.test(t))) return "special";
+  if (ts.some((t) => /禁断クリーチャー|禁断フィールド|零龍星雲|零龍クリーチャー/.test(t))) return "special";
+  // ゲーム開始時にバトルゾーンに置く禁断の鼓動（禁断 ～封印されしX～）・零龍の儀（滅亡の起源 零無）：コストのないもの
+  if (c && c.k === "マナコストなし" && ts.some((t) => /禁断の鼓動|零龍の儀/.test(t))) return "special";
   return "main";
 }
 

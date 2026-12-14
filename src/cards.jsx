@@ -289,6 +289,9 @@ function subseq(hay, q) {
   return q.length === 0;
 }
 
+// 読み込み済みのカードのデータ（まだなら null）
+export const cardsNow = () => cardsCache;
+
 export function findCard(db, name) {
   if (!db || !name) return null;
   return db.byName.get(normCard(name)) || null;
