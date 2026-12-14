@@ -4,7 +4,7 @@
 //   atkLineA2(l)       … allyAtkWatchers が読む前の1行（<アバレチェーン>：「それがこのターン最初の攻撃なら」→ はじめての攻撃）
 //   eqAtkWatchers(card)… 「これをクロスした（装備した）クリーチャーが攻撃する時、〜」（クロスギア・ドラグハート・ウエポン）
 //                         → allyAtkWatchers と同じ形。SoloPlay.jsx の allyAtk で、攻撃するクリーチャーにクロス（装備）しているカードだけ使う
-import { fxParse, allyAtkWatchers, cleanText } from "../effects.js";
+import { fxParse, allyAtkWatchers, cleanText, parseBody } from "../effects.js";
 
 // ---------- 本文全体の下ごしらえ ----------
 // フリーズ（相手のクリーチャーをタップして、次の相手のターンのはじめにアンタップさせない）
@@ -106,3 +106,24 @@ export function eqAtkWatchers(card) {
   }
   return out;
 }
+
+// 「これをクロスした（装備した）クリーチャーが破壊された時／バトルに勝った時、〜」→ [{ text, steps, eqSelf }]
+// eqSelf：「そのクリーチャー」（クロスしているクリーチャー）への効果（SoloPlay.jsx では src をそのクリーチャーにする）
+function eqLines(card, re) {
+  if (!card || !card.e || !/クロスギア|ウエポン/.test(card.t || "")) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.trim();
+    const m = l.match(re);
+    if (!m) continue;
+    const body = m[1];
+    const self = /そのクリーチャー/.test(body);
+    if (self && /相手|それ以外|他の/.test(body)) continue;
+    const steps = parseBody(self ? body.replace(/そのクリーチャー/g, "このクリーチャー") : body);
+    if (!steps.length || steps.every((y) => y.k === "manual")) continue;
+    out.push({ text: l, steps, eqSelf: self });
+  }
+  return out;
+}
+export const eqDestroyWatchers = (card) => eqLines(card, /^これを(?:クロス|装備)(?:した|している)クリーチャーが破壊された時、(.+)$/);
+export const eqBwinWatchers = (card) => eqLines(card, /^これを(?:クロス|装備)(?:した|している)クリーチャーがバトルに勝った時、(.+)$/);
