@@ -2220,6 +2220,10 @@ export function stepLabel(x) {
     // 担当 c が足した手順
     case "strigall":
       return x.text;
+    case "noatk":
+      return "このターン、自分の他のクリーチャーは攻撃できない";
+    case "shfill":
+      return `シールドが合計${x.total || 5}つになるよう、山札の上からシールド化する`;
     default:
       return `手動で処理：${x.text}`;
   }

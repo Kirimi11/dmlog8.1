@@ -257,6 +257,10 @@ function extraC2(s, ctx) {
     const y = alive(body(`自分の山札の上から${m[1]}枚を見る。その中から${m[2]}をすべて手札に加える`));
     if (y && !y.some((x) => x.f && x.f.loose)) return [...y, { k: "rest", to: "deck", bottom: true, shuffle: true }];
   }
+  // 自分の他のクリーチャーはこのターン中、攻撃することができない（封魔ラウーム・封魔ガルマジアスの攻撃する時）
+  if (/^(?:このターン、?)?自分の他のクリーチャーは(?:このターン中?、?)?攻撃(?:することが)?できない$/.test(s)) return [{ k: "noatk" }];
+  // 合計5つになるよう、（自分の）山札の上からシールド化する（アルカディアス）
+  if ((m = s.match(/^(?:自分のシールドが)?合計(\d+)つになるよう(?:に)?、(?:自分の)?山札の上から(?:カードを)?シールド化する$/))) return [{ k: "shfill", total: +m[1] }];
   // 自分の手札をすべて捨て、同じ枚数のカードを引く
   if (/^自分の手札をすべて捨て(?:て|、)(?:その枚数と|捨てた枚数と)?同じ枚数のカードを引く$/.test(s))
     return [{ k: "all", from: "hand", to: "grave", bottom: false, tap: false, may: false, f: {} }, { k: "draw", n: 1, per: { moved: true, w: "捨てたカード" }, may: false }];

@@ -4871,7 +4871,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
-  AUTO.strigall = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
+  AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
@@ -5610,6 +5610,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
         if (!ids.length) return [];
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}はこのターンの終わりに${x.to === "grave" ? "破壊" : x.to === "hand" ? "手札へ" : "山札の下へ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], eot: { t: s.turn, to: x.to, bottom: !!x.bottom, draw: x.draw || 0 } })));
+        return [];
+      }
+      case "noatk": {
+        // 担当 c：「自分の他のクリーチャーはこのターン中、攻撃できない」（封魔ラウームなど）：いまバトルゾーンにいる他のクリーチャー
+        const ids = s0.z.battle.filter((id) => id !== x.src && isCreature(s0.cards[id].c));
+        if (ids.length) change(`効果：このターン、自分の他のクリーチャー（${ids.length}体）は攻撃できない`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], noAtkT: s.turn })));
+        return [];
+      }
+      case "shfill": {
+        // 担当 c：「合計5つになるよう、山札の上からシールド化する」
+        const cnt = Math.min(Math.max(0, (x.total || 5) - s0.z.shield.length), s0.z.deck.length);
+        if (!cnt) return flash(`シールドはすでに${s0.z.shield.length}つあるので、シールド化しません`), [];
+        change(`効果：シールドが合計${x.total || 5}つになるよう、山札の上から${cnt}枚をシールド化`, (s) => {
+          for (let i = 0; i < cnt && s.z.deck.length; i++) place(s, s.z.deck[0], "shield");
+        });
         return [];
       }
       case "strigall": {
