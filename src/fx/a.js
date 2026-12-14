@@ -852,6 +852,33 @@ function extra2(s, s0, ctx, head) {
     const g = gid(s) + 1;
     return [{ k: "if", c: { selfIn: "grave", neg: false }, text: "このクリーチャーが墓地にある", g }, { k: "self", to: "hand", bottom: false, may: /もよい/.test(m[1]), og: g }];
   }
+  // ---- 見たカード（1枚）を「手札に加えるか、タップしてマナゾーンに置く」／「マナゾーンに置くか、シールドにする」 ----
+  if ((m = s.match(/^そのカードを(?:自分の)?(手札に加える|(?:タップして)?(?:自分の)?マナゾーンに置く)か、(?:または)?(タップしてマナゾーンに置く|手札に加える|新しいシールドとして自分のシールドゾーンに裏向きにして置く)。?$/))) {
+    const ls = lastStep(ctx);
+    const opt = (w) => /手札/.test(w) ? { text: "手札に加える", steps: [{ k: "rest", to: "hand", bottom: false, shuffle: false }] } : /シールド/.test(w) ? { text: "新しいシールドにする（裏向き）", steps: [{ k: "rest", to: "shield", bottom: false, shuffle: false }] } : { text: /タップ/.test(w) ? "タップしてマナゾーンに置く" : "マナゾーンに置く", steps: [{ k: "rest", to: "mana", tap: /タップ/.test(w), bottom: false, shuffle: false }] };
+    if (ls && ls.k === "look" && (ls.n || 1) === 1) return [{ k: "modes", n: 1, text: "見たカードをどうするか選ぶ", options: [opt(m[1]), opt(m[2])] }];
+  }
+  // ---- 「このクリーチャーに「パワーアタッカー+N」と「W・ブレイカー」を与える」（攻撃する時：そのターンのあいだ） ----
+  if ((m = s.match(/^このクリーチャーに((?:「[^」]+」と?)+)を与える。?$/))) {
+    const gb = grantBody(`${m[1]}を与える`);
+    if (gb && (gb.kws.length || gb.power || gb.bplus)) return [mkGrant("self", "turn", gb, "このクリーチャー")];
+  }
+  // ---- 選んだ自分のクリーチャーに含まれるカード1枚につき ----
+  if ((m = s.match(/^そのクリーチャーに含まれるカード1枚につき、(.+)$/))) {
+    const ls = lastStep(ctx);
+    if (ls && ls.k === "pick" && ls.to === "sel" && ls.from === "battle") {
+      const b = m[1];
+      let x;
+      if ((x = b.match(/^カードを1枚引(く|いてもよい)。?$/))) return [{ k: "draw", n: 1, per: "movedCards", may: x[1] !== "く", upTo: false }];
+      if ((x = b.match(/^自分の山札の上から1枚(?:目)?(?:を)?、?(タップして)?マナゾーンに置く。?$/))) return [{ k: "top", n: 1, per: "movedCards", up: false, tap: !!x[1], to: "mana", may: false }];
+      if (/^自分の山札の上から1枚(?:目)?を裏向きのまま、新しいシールドとしてシールドゾーンに加える。?$/.test(b)) return [{ k: "top", n: 1, per: "movedCards", up: false, tap: false, to: "shield", may: false }];
+    }
+  }
+  // ---- 見たシールドを手札に加えてもよい（ハッピーとラッキーの一撃） ----
+  if (/^そのカードを自分の手札に加えてもよい。?$/.test(s)) {
+    const ls = lastStep(ctx);
+    if (ls && ls.k === "pick" && ls.from === "shield" && ls.to === "view") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: true, to: "hand", f: {}, onlyMoved: true, cond: "見たシールド" }];
+  }
   // ---- 追加ターン ----
   if (/^このターンの後(?:で|に)?、?(?:自分の)?ターンをもう一度行う。?$|^このターンの後(?:で|に)?、?もう一度自分のターンを行う。?$/.test(s)) return [{ k: "xturn", text: "このターンの後に自分のターンを追加する" }];
   // ---- 相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する（文の最初：そのクリーチャー＝攻撃しているクリーチャー） ----
