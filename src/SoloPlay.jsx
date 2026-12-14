@@ -247,12 +247,14 @@ function Flight({ f, onDone }) {
     const rot = dx > 0 ? -9 : 9;
     const delay = f.i * 70;
     const flip = f.up0 !== f.up1;
+    const r0 = f.r0 || 0;
+    const r1 = f.r1 || 0;
     const a = el.animate(
       [
-        { transform: `translate(${dx}px,${dy}px) scale(${f.fs}) rotate(0deg)`, opacity: 1, offset: 0 },
-        { transform: `translate(${dx * 0.5}px,${dy * 0.5 - lift}px) scale(1.16) rotate(${rot}deg)`, opacity: 1, offset: 0.5 },
-        { transform: "translate(0,0) scale(0.96) rotate(0deg)", opacity: 1, offset: 0.88 },
-        { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1, offset: 1 },
+        { transform: `translate(${dx}px,${dy}px) scale(${f.fs}) rotate(${r0}deg)`, opacity: 1, offset: 0 },
+        { transform: `translate(${dx * 0.5}px,${dy * 0.5 - lift}px) scale(1.16) rotate(${(r0 + r1) / 2 + rot}deg)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(0,0) scale(0.96) rotate(${r1}deg)`, opacity: 1, offset: 0.88 },
+        { transform: `translate(0,0) scale(1) rotate(${r1}deg)`, opacity: 1, offset: 1 },
       ],
       { duration: dur, delay, easing: "cubic-bezier(.45,.05,.35,1)", fill: "both" }
     );
@@ -7091,10 +7093,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表裏が変わるとき（シールド・山札へ／から）は途中で裏返る。元に戻す・まとめて大量に動くときは出さない
   useLayoutEffect(() => {
     const F = flyRef.current;
+    // 傾いたカード（手札の扇）は、外枠ではなく本当の大きさと傾きを使う（外枠の中心＝カードの中心）
     const rectOfEl = (el) => {
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      return r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+      if (!(r.width > 0)) return null;
+      const w = el.offsetWidth || r.width;
+      const h = el.offsetHeight || r.height;
+      let a = 0;
+      const tf = el.getAttribute("data-cid") ? getComputedStyle(el).transform : "none";
+      const mm = tf && tf !== "none" && tf.match(/^matrix\(([^,]+),\s*([^,]+)/);
+      if (mm) a = Math.round((Math.atan2(+mm[2], +mm[1]) * 180) / Math.PI * 10) / 10;
+      return { x: r.left + r.width / 2 - w / 2, y: r.top + r.height / 2 - h / 2, w, h, r: a };
     };
     const cardRect = (id) => rectOfEl(document.querySelector(`[data-cid="${id}"]`));
     const zoneRect = (k) => rectOfEl(document.querySelector(`[data-zone="${k}"]`));
@@ -7116,6 +7126,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const add = [];
           moved.forEach(([id, pz, z], i) => {
             const from = F.rects.get(id) || F.zr[pz];
+            // 出てくる時の小さな拡大（dmIn）の途中で測ると着く位置がずれるので、先に終わらせてから測る
+            const dEl = document.querySelector(`[data-cid="${id}"]`);
+            if (dEl && dEl.getAnimations) dEl.getAnimations().forEach((an) => an.animationName === "dmIn" && an.finish());
             const toEl = cardRect(id);
             const to = toEl || zoneRect(z);
             if (!from || !to) return;
@@ -7125,9 +7138,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const tx = to.x + to.w / 2 - w / 2;
             const ty = to.y + to.h / 2 - h / 2;
             const fw = F.rects.get(id) ? from.w : w;
-            add.push({ key: ++F.key, id, z, pz, i, fx: from.x + from.w / 2 - w / 2, fy: from.y + from.h / 2 - h / 2, fs: fw / w, x: tx, y: ty, w, h, c: st.cards[id], up0: F.up.get(id) !== false, up1: st.cards[id].up !== false });
+            add.push({ key: ++F.key, id, z, pz, i, r0: (F.rects.get(id) && F.rects.get(id).r) || 0, r1: (toEl && toEl.r) || 0, fx: from.x + from.w / 2 - w / 2, fy: from.y + from.h / 2 - h / 2, fs: fw / w, x: tx, y: ty, w, h, c: st.cards[id], up0: F.up.get(id) !== false, up1: st.cards[id].up !== false });
           });
           if (add.length) setFlights((f) => [...f.slice(-12), ...add]);
+          // 同じ手札に残ったカードも、詰め直す位置へすっと動かす（ガクッと飛ばない）
+          if (moved.some(([, pz, z]) => pz === "hand" || z === "hand")) {
+            st.z.hand.forEach((id) => {
+              if (prevZ.get(id) !== "hand") return;
+              const was = F.rects.get(id);
+              const el = document.querySelector(`[data-cid="${id}"]`);
+              const now = rectOfEl(el);
+              if (!was || !now || !el.animate) return;
+              const dx = was.x - now.x;
+              const dy = was.y - now.y;
+              if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(was.r - now.r) < 0.5) return;
+              const base = el.style.transform || "";
+              el.animate([{ transform: `translate(${dx}px,${dy}px) ${base.replace(/rotate\([^)]*\)/, `rotate(${was.r}deg)`)}` }, { transform: base }], { duration: 260, easing: "cubic-bezier(.3,.7,.4,1)" });
+            });
+          }
         }
       }
     }
