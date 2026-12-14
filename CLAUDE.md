@@ -8,3 +8,4 @@
 - CPUの質問（実験）：CPU対戦中・対戦後、CPUがわからなかった所（はじめて使ったカードの役わり・いつも使うカードをマナに置いた理由・攻撃しなかった理由・CPUが手で処理した効果・デッキのタイプ・CPUの動きの感想）と、CPU自身のプレー（マナに置いたカード・使ったタイミング・攻撃・相手のデッキの読み）を質問し、上のバー（待合画面は右上）の「チャット」で答える。質問がなくても、チャットからCPUに動き方を教えられる（cpu.js の teachCpu：文の中のカード名と言葉から、マナに置く・早めに使う・切り札・守り・攻め方などを覚える）。同じ質問は一度だけで、数の制限はない（src/CpuChat.jsx、質問と答えの反映は cpu.js の askCpu・answerCpu、プロフィールの notes）。答えは pickUse・pickCharge・aggression に効く。
 - データの書き出し・読み込み（BattleRecord.jsx）：CPUの記録・CPU用デッキ・CPUの質問・一人回しの設定・合言葉・よく使う順・絵柄（LOCAL_EXTRA_KEYS）と入力履歴（carriedSuggestions）も入れる。
 - 対戦の攻撃：守る側はブレイク後、S・トリガーなどの処理が終わったら trigdone を送り、攻撃側の「攻撃の終わり」（atkEnd）はそれを待つ（atkres の trig）。勝負がついたら処理中・待機中の効果は片づける（vsFinish）。ログは「画像で保存」（logVideo.js の renderLogImages。長いと何枚かに分ける）。
+- 育てているCPUだけの書き出し・読み込み：CPUと対戦の準備画面の②に「CPUを書き出す」「CPUを読み込む」（cpu.js の exportCpuData・importCpuData。type "dmlog-cpu" のJSON。同じ名前の記録は行数の多い方を残す。全体の書き出しファイルのCPU部分も読める）。

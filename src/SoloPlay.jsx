@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, exportCpuData, importCpuData } from "./cpu.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -11609,6 +11609,69 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             </button>
                           );
                         })}
+                        </div>
+                        {/* 育てているCPUだけを書き出す・読み込む（ほかの端末に移す・保存しておく） */}
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                          <button
+                            onClick={async () => {
+                              const one = !!cur && window.confirm(`「${cpuProf}」の記録だけを書き出しますか？\n（キャンセルを押すと、すべての記録・CPU用のデッキ・チャットを書き出します）`);
+                              const data = exportCpuData(one ? [cpuProf] : null);
+                              const n = Object.keys(data.prof).length;
+                              if (!n) return flash("書き出すCPUの記録がありません");
+                              const d = new Date().toISOString().slice(0, 10);
+                              const name = `dmlog-cpu-${d}.json`;
+                              const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+                              const file = new File([blob], name, { type: "application/json" });
+                              if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                                try {
+                                  await navigator.share({ files: [file], title: "DmLog CPUのデータ" });
+                                  return flash(`CPUの記録${n}件を書き出しました`, 3500);
+                                } catch (e) {
+                                  if (e && e.name === "AbortError") return;
+                                }
+                              }
+                              const a = document.createElement("a");
+                              a.href = URL.createObjectURL(blob);
+                              a.download = name;
+                              a.click();
+                              setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+                              flash(`CPUの記録${n}件を書き出しました（${name}）`, 3500);
+                            }}
+                            style={sbtn(false, { padding: "6px 10px" })}
+                          >
+                            CPUを書き出す
+                          </button>
+                          <label style={{ ...sbtn(false, { padding: "6px 10px" }), cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+                            CPUを読み込む
+                            <input
+                              type="file"
+                              accept=".json,application/json"
+                              aria-label="CPUのデータを読み込む"
+                              style={{ display: "none" }}
+                              onChange={async (e) => {
+                                const f = e.target.files && e.target.files[0];
+                                e.target.value = "";
+                                if (!f) return;
+                                let r = null;
+                                try {
+                                  r = importCpuData(JSON.parse(await f.text()));
+                                } catch {
+                                  r = null;
+                                }
+                                if (!r) return flash("CPUのデータとして読めませんでした（DmLogで書き出したファイルを選んでください）", 4500);
+                                if (r.deck) {
+                                  try {
+                                    const v = JSON.parse(localStorage.getItem("dmlog_cpu_deck") || "null");
+                                    if (v) setCpuCustom(v);
+                                  } catch {
+                                    // ignore
+                                  }
+                                }
+                                setCpuRev((n) => n + 1);
+                                flash(`CPUを読み込みました：新しい記録${r.added}件・更新${r.updated}件${r.kept ? `・この端末の方が育っていたので残した記録${r.kept}件` : ""}${r.deck ? "・CPU用のデッキ" : ""}${r.chat ? `・チャット${r.chat}件` : ""}`, 5000);
+                              }}
+                            />
+                          </label>
                         </div>
                         {cur && (
                           <details style={{ marginTop: 8 }}>

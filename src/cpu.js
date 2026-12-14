@@ -794,3 +794,59 @@ export function teachCpu(text, opts = {}) {
   saveChat(a);
   return reply;
 }
+
+// ---- 育てているCPUだけを書き出す・読み込む ----
+// names：書き出す記録の名前（なければすべて）。CPU用に直したデッキ・チャットも入れる
+export function exportCpuData(names) {
+  const all = loadProfiles();
+  const pick = names && names.length ? Object.fromEntries(Object.entries(all).filter(([k]) => names.includes(k))) : all;
+  let deck = null;
+  try {
+    deck = JSON.parse(localStorage.getItem("dmlog_cpu_deck") || "null");
+  } catch {
+    deck = null;
+  }
+  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat() };
+}
+// 読み込み：同じ名前の記録は、覚えた量（行数）が多い方を残す。戻り値 { added, updated, kept, deck, chat } か、読めなければ null
+export function importCpuData(obj) {
+  let o = obj;
+  // 全体の書き出しファイル（localExtras）も読めるようにする
+  if (o && !o.prof && o.localExtras && typeof o.localExtras.dmlog_cpu_prof === "string") {
+    try {
+      o = { prof: JSON.parse(o.localExtras.dmlog_cpu_prof), deck: o.localExtras.dmlog_cpu_deck ? JSON.parse(o.localExtras.dmlog_cpu_deck) : null, chat: o.localExtras.dmlog_cpu_chat ? JSON.parse(o.localExtras.dmlog_cpu_chat) : [] };
+    } catch {
+      return null;
+    }
+  }
+  if (!o || typeof o.prof !== "object" || !o.prof) return null;
+  const all = loadProfiles();
+  const r = { added: 0, updated: 0, kept: 0, deck: false, chat: 0 };
+  Object.entries(o.prof).forEach(([name, pr]) => {
+    if (!pr || typeof pr !== "object") return;
+    if (!all[name]) {
+      all[name] = pr;
+      r.added++;
+    } else if ((pr.lines || 0) >= (all[name].lines || 0)) {
+      all[name] = pr;
+      r.updated++;
+    } else r.kept++;
+  });
+  saveProfiles(all);
+  if (o.deck && Array.isArray(o.deck.cards) && o.deck.cards.length) {
+    try {
+      localStorage.setItem("dmlog_cpu_deck", JSON.stringify(o.deck));
+      r.deck = true;
+    } catch {
+      // ignore
+    }
+  }
+  if (Array.isArray(o.chat) && o.chat.length) {
+    const cur = loadChat();
+    const ids = new Set(cur.map((x) => x && x.id));
+    const add = o.chat.filter((x) => x && x.id && !ids.has(x.id));
+    r.chat = add.length;
+    if (add.length) saveChat([...cur, ...add].sort((a, b) => (a.at || 0) - (b.at || 0)));
+  }
+  return r;
+}
