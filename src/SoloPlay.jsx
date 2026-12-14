@@ -623,6 +623,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [useChoice, setUseChoice] = useState(null); // ツインパクトをどちらで使うか選んでいるカード
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
+  const justSumRef = useRef(new Set()); // この変更で召喚して出たカード（最終禁断フィールドの封印は召喚・侵略ZEROで出たコマンドでだけ外せる）
   live.current = st;
   const text = useCardText(true);
   // 効果文は読み込みが終わってから付く。読み込み前に始めていたら、ハイパーモードのカードを「未解放」の版に差し替える
@@ -1351,14 +1352,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     });
   };
-  const unsealFor = (cmds) => {
+  const unsealFor = (cmds, sumIds = []) => {
     const s0 = live.current;
     const effs = [];
     cmds.forEach((cid) => {
       if (!s0.cards[cid]) return;
       const cc = civsOf(s0.cards[cid].c);
-      // 最終禁断フィールド（FORBIDDEN STAR）の封印は、各ターン1つだけ、闇か火のコスト5以上のコマンドでだけ外せる（仮）
-      const fsOk = (costOf(s0.cards[cid].c) || 0) >= 5 && cc.some((v) => v === "闇" || v === "火") && s0.fsT !== s0.turn;
+      // 最終禁断フィールド（FORBIDDEN STAR）の封印は、各ターン1つだけ、闇か火のコスト5以上のコマンドを召喚か侵略ZEROで出したときだけ外せる（効果で出したときは外せない）
+      const fsOk = (sumIds.includes(cid) || /侵略ZERO/.test(viaRef.current[cid] || "")) && (costOf(s0.cards[cid].c) || 0) >= 5 && cc.some((v) => v === "闇" || v === "火") && s0.fsT !== s0.turn;
       // 相手の《終焉の禁断 ドルマゲドンX》：相手（自分）は自身のクリーチャーに付いている封印を墓地に置けない
       const xLock = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && oppSnapRef.current.battle.some((b) => b && b.n === "終焉の禁断 ドルマゲドンX");
       const cand = s0.z.battle.filter((id) => (s0.cards[id].seal || []).length && civsOf(s0.cards[id].c).some((v) => cc.includes(v)) && (!s0.cards[id].fs || fsOk) && !(xLock && isCreature(s0.cards[id].c)));
@@ -1441,7 +1442,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 封印：自分のコマンドが出たら、同じ文明の自分のクリーチャーの封印を1つ外す
     {
       const cmds = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c) && (n.cards[id].c.r || []).some((r) => /コマンド/.test(r)));
-      if (cmds.length && n.z.battle.some((id) => (n.cards[id].seal || []).length)) setTimeout(() => unsealFor(cmds), 0);
+      const sumIds = cmds.filter((id) => justSumRef.current.has(id));
+      justSumRef.current = new Set();
+      if (cmds.length && n.z.battle.some((id) => (n.cards[id].seal || []).length)) setTimeout(() => unsealFor(cmds, sumIds), 0);
     }
     // 禁断解放・禁断爆発（仮）：禁断の鼓動・最終禁断フィールドの封印がすべてなくなったら、クリーチャー側に裏返す
     n.z.battle
@@ -1779,8 +1782,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const normal = () => [...stepsFor(id, "leave"), ...(to(id) === "grave" ? stepsFor(id, "destroy") : [])].map((x) => ({ ...x, elsePrev: true }));
       const back = { k: "self", to: "battle", ifPrev: true, noEtb: true, src: id };
       // 龍回避：バトルゾーンを離れるかわりに、フォートレス側に裏返す
-      if (/(?:^|\n)\s*龍回避/.test(ce) && cc.fr && oppCard(cc.fr)) {
-        effs.push(mkEff(id, n.cards[id].n, [{ k: "jokyo", src: id, label: "龍回避" }], "jokyo"));
+      // 龍回避−（大殺壊 ヘルセカイ）：「自分の他のクリーチャーが1体もいなければ」のときは、そのときだけ
+      // 超次元ゾーンに戻ると元の面に戻るので、離れる前の面（prev）で見る
+      const pcd = prev.cards[id];
+      const pce = String((pcd.c && pcd.c.e) || "").normalize("NFKC");
+      const fortN = pcd.flipFrom ? pcd.flipFrom.n : flipName(pcd.c, "down") || pcd.c.fr;
+      const ryuOk = /(?:^|\n)\s*龍回避/.test(pce) && fortN && (pcd.flipFrom || oppCard(fortN)) && (!/龍回避[^\n]*他のクリーチャーが1体もいなければ/.test(pce) || !n.z.battle.some((b) => b !== id && n.cards[b].c && isCreature(n.cards[b].c)));
+      if (ryuOk) {
+        effs.push(mkEff(id, n.cards[id].n, [{ k: "jokyo", src: id, label: "龍回避", to: fortN }], "jokyo"));
         return;
       }
       // エターナル・Κ：離れるかわりに、マナゾーンの裏向きのカードを3枚表向きにしてもよい
@@ -2135,6 +2144,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.map((n) => (n ? { n, c: oppCard(n), mine: false } : null)).filter((x) => x && x.c && /G城/.test(x.c.t || "")) : []),
       ];
       const summoned = !!o.summon;
+      if (summoned) justSumRef.current.add(id);
       // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
       for (const w of casters) {
         if (w.mine) continue;
@@ -5551,8 +5561,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "jokyo": {
         // 解除：離れるかわりに、コストの小さいほうの面に裏返してバトルゾーンに残る
         const jc = s0.cards[x.src];
-        const jn = jc && (x.label === "龍回避" ? flipName(jc.c, "up") : jc.flipFrom ? jc.flipFrom.n : flipName(jc.c, "down"));
-        const other = jn ? (jc.flipFrom && jc.flipFrom.n === jn ? jc.flipFrom.c : oppCard(jn)) : null;
+        // 龍回避：フォートレス側（x.to）。超次元ゾーンに戻ってすでにフォートレス側ならそのまま
+        const jn = jc && (x.to || (jc.flipFrom ? jc.flipFrom.n : flipName(jc.c, "down")));
+        const other = jn ? (jc.c && jc.c.n === jn ? jc.c : jc.flipFrom && jc.flipFrom.n === jn ? jc.flipFrom.c : oppCard(jn)) : null;
         if (other && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle")
           change(`${x.label || "解除"}：《${jc.n}》はバトルゾーンを離れるかわりに《${other.n}》に裏返る`, (s) => {
             place(s, x.src, "battle");
