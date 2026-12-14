@@ -49,11 +49,14 @@ export function fxaDyn(x, api) {
     y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : `コスト${v}以下`}）`;
   }
   if (x.dynPow) {
-    const k = countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
+    const sp = x.dynPow.selfPow;
+    const k = sp ? (x.src != null && api.s0.z.battle.includes(x.src) ? powOf(api, api.s0, x.src) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
-    y.text = `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    y.text = sp ? `${x.text}（いまのパワー${k}を足して${k * 2}）` : `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    if (sp && !y.power && (y.kws || []).length) return y;
     if (!y.power && !y.bplus) {
       api.flash(`${x.text}：数えた数が0なので変わりません`, 3000);
       return null;
@@ -89,6 +92,13 @@ export function fxaRun(x, api) {
       // 選んでタップした自分のクリーチャーは、次の自分のターンのはじめにアンタップしない（相手のクリーチャーは、送った効果に印を付けてある）
       const ids = moved.filter((id) => s0.z.battle.includes(id) && s0.cards[id].tap);
       if (ids.length) api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}は次のターンのはじめにアンタップしない`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], frz: true })));
+      return [];
+    }
+    case "equntap": {
+      // これをクロスした（装備した）クリーチャーをアンタップする（担当 a 2回目。「してもよい」もアンタップする）
+      const t = s0.cards[x.src] && s0.cards[x.src].cross;
+      if (t == null || !s0.z.battle.includes(t) || !s0.cards[t].tap) return api.flash(`${x.text}：アンタップするクリーチャーがありません`, 2500), [];
+      api.change(`効果：${nm(s0, t)}をアンタップする（${nm(s0, x.src)}）`, (s) => (s.cards[t] = { ...s.cards[t], tap: false }));
       return [];
     }
     case "frzself": {

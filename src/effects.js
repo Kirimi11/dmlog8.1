@@ -4,6 +4,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { normB3, extra_b3 } from "./fx/b3.js";
+import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -231,7 +232,7 @@ export function cleanText(e) {
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
   t = normB3(t);
-  return normC(t);
+  return normA2(normC(t));
 }
 
 const num = (s) => {
@@ -453,6 +454,7 @@ export function parseIf(c0) {
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
+  if ((x = condA2(c))) return x; // 担当 a（2回目）：攻撃している相手・出たターン（src/fx/a2.js）
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
   // 「シールドが1つもないプレイヤーがいれば」（CRY-S-MAX ジャオウガの鬼エンド）
   if (/^(?:自分の)?シールドが1つもないプレイヤーがい(?:る)?$/.test(c)) return { noShAny: true };
@@ -912,7 +914,7 @@ const SPELL_SIDE_LINE = /^このカードを(?:自分の)?(?:手札から)?マ�
 // ---------- 実際のデッキで手動になっていた文（複数の文にまたがる選択・遅れて効く効果・どちらのプレイヤーのカードでも選べる効果など） ----------
 // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの〜」のように、選ぶ文と選んだものへの効果を1文にまとめる（parseBody0 で使う）
 export function joinFix(text) {
-  return prejoin_e(prejoin_a(String(text || "")))
+  return prejoin_e(prejoin_a(joinA2(String(text || ""))))
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
@@ -1128,6 +1130,8 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
+  if (a2) return a2;
   const seal = sealSentence(String(s0 || "").trim().replace(/^[▶■]/, ""));
   if (seal) return seal;
   const pre = pre_d(String(s0 || "").trim(), ctx || {});
@@ -2982,7 +2986,7 @@ export function allyAtkWatchers(card) {
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
     // 龍解：ラベルを外す（「龍解：自分のクリーチャーが攻撃する時、それがそのターン2度目の〜による攻撃なら、〜裏返す」）
-    const l = l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^龍解\s*[:：—―−\-]\s*/, "");
+    const l = atkLineA2(l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^龍解\s*[:：—―−\-]\s*/, ""));
     // 「自分の火の、ドラゴンまたはヒューマノイドが攻撃する時」（爆熱天守 バトライ閣）のように「クリーチャー」と書いていないものも（種族で読む）
     let m = l.match(/^(各ターン、)?(はじめて)?自分の、?(他の)?([^、。]{0,40}?)クリーチャーが攻撃する時、(.*)$/);
     let noCr = false;
@@ -3580,6 +3584,8 @@ export function bwinWatchers(card) {
   }
   return out;
 }
+// 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが攻撃する時」
+export { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 // 追加ルール（src/fx/）から使う本体の読み取り
 export { parseSentence2 as fxParse, parseGrant as fxGrant, parseOppAct as fxOppAct, perOf as fxPerOf, oFilter as fxOFilter, oDest as fxODest, destX as fxDestX };
 

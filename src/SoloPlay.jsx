@@ -16,6 +16,7 @@ import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatc
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
+import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -1945,6 +1946,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "destroyo", { id: x })));
       });
     });
+    // 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが破壊された時」
+    left.forEach((x) => {
+      if (to(x) !== "grave") return;
+      prev.z.battle.forEach((g) => {
+        const gc = n.cards[g];
+        if (g === x || !prev.cards[g] || prev.cards[g].cross !== x || !gc || !gc.c) return;
+        eqDestroyWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: g, that: x })), "destroyo", { id: x })));
+      });
+    });
     const list = effs.filter(Boolean);
     if (!list.length) return;
     const first = !pendRef.current.length;
@@ -1984,6 +1994,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
       shieldWatchers(wc.c).forEach((d) => !d.hand && (d.up ? upAdded : added).forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
+    });
+    // 担当 a（2回目）：「このクリーチャーが表向きで自分のシールドゾーンに置かれた時」（そのカード自身）
+    upAdded.forEach((x) => {
+      const xc = n.cards[x];
+      if (xc && xc.c) selfShieldWatchers(xc.c).forEach((d) => effs.push(mkEff(x, xc.n, d.steps.map((y) => ({ ...y, src: x })), "shieldput", { id: x })));
     });
     // 「…置かれた時、このクリーチャーを自分の手札から出してもよい」（パルフェ・ルピア・イザヤックなど）：手札にあるカードが反応する
     n.z.hand.forEach((h) => {
@@ -3412,6 +3427,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
       });
     });
+    // 担当 a（2回目）：攻撃するクリーチャーにクロス（装備）しているクロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが攻撃する時」
+    s0.z.battle.forEach((w) => {
+      const wc = s0.cards[w];
+      if (!wc || !wc.c || wc.cross !== aid) return;
+      eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
+    });
+    // 担当 a（2回目）：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時」
+    s0.z.shield.forEach((w) => {
+      const wc = s0.cards[w];
+      if (!wc || !wc.up || !wc.c || /G城/.test(wc.c.t || "")) return;
+      shAtkWatchers(wc.c).forEach((d) => {
+        if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c)) return;
+        if (d.first && (s0.atkN || 0) !== 1) return;
+        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
+      });
+    });
     if (effs.length) queue(declNow ? effs.map((e, i) => (i === 0 ? atkWaitEff(e, aid) : e)) : effs);
   };
   // バトルに勝った時：このクリーチャーの能力と、「自分の（〜）クリーチャーがバトルに勝った時」の能力を待機に入れる
@@ -3428,9 +3459,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: id })), "bwin"));
       });
     });
+    // 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーがバトルに勝った時」
+    s0.z.battle.forEach((g) => {
+      const gc = s0.cards[g];
+      if (!gc || !gc.c || gc.cross !== id) return;
+      eqBwinWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: d.eqSelf ? id : g, that: id })), "bwin")));
+    });
     queue(effs.filter(Boolean));
   };
-  const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c)))));
+  const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (s0.z.battle.some((g) => s0.cards[g].cross === id && eqBwinWatchers(s0.cards[g].c).length > 0) || ((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c)))));
   // 相手のクリーチャーが出た時の能力：「そのクリーチャー（のコスト）以下」は、出たクリーチャーのコストにする。そのクリーチャーへの効果は相手に頼む
   const oppEnterSteps = (steps, nm, cost) =>
     steps.map((y) => {
@@ -6006,6 +6043,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(s0.z.shield.length === 0 || (vs ? !!os && Array.isArray(os.shield) && os.shield.length === 0 : (s0.opp || 0) === 0));
     }
     if (c.brkOther) return neg((s0.brk || []).some((x) => x !== src));
+    // 担当 a（2回目）：このクリーチャーが相手プレイヤー／クリーチャーを攻撃している・このクリーチャーが出たターン
+    if (c.atkTgt) return neg(!!src && !!s0.atk && s0.atk.id === src && (c.atkTgt === "player" ? s0.atk.target === "player" : s0.atk.target !== "player"));
+    if (c.selfNew) return neg(!!src && !!s0.cards[src] && s0.cards[src].bt === s0.turn);
     // 担当 a：このターン、このクリーチャーがシールドをブレイクした／攻撃した・このカードが〈ゾーン〉にある
     if (c.brkSelf) return neg(!!src && (s0.brk || []).includes(src));
     if (c.atkSelf) return neg(!!src && (s0.atkL || []).includes(src));
