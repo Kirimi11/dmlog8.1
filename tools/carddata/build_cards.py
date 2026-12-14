@@ -113,6 +113,17 @@ for l in open(src,encoding='utf-8'):
     for k in list(c):
         if c[k] in ('',[],None): del c[k]
     cards.append(c)
+# Wiki にまだページのない新弾のカード：先行公開画像から書き起こした preview_cards.json（仮）。Wiki に載ったらそちらを使う
+_pc=os.path.join(os.path.dirname(os.path.abspath(__file__)),'preview_cards.json')
+if os.path.exists(_pc):
+    _have={pkey(c['n']) for c in cards}|{pkey(c['n'].split('／')[0]) for c in cards}
+    for p in json.load(open(_pc,encoding='utf-8')):
+        if pkey(p['n']) in _have or pkey(p['n'].split('／')[0]) in _have: continue
+        c={k:v for k,v in p.items() if k!='e'}
+        alts=[x for x in PREV.get(pkey(p['n'].split('／')[0]),[]) if x!=c.get('i')]
+        if alts: c['v']=alts
+        TEXT[p['n']]=p.get('e',[])
+        cards.append(c)
 cards.sort(key=lambda c:c['n'])
 # 新カード順（o）：公式の商品一覧（新しい順に並んでいる）で、そのカードが最初に収録された商品の順番（小さいほど新しい）。
 # 先行公開画像だけのものは -1。プロモだけに入っているものは、その年の最初の商品の順番。画像がないものは付けない
