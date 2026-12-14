@@ -1287,6 +1287,9 @@ function parseSentenceCore(s0, ctx) {
   if (/^この呪文をコストを支払わずに唱える。?$/.test(s)) return [{ k: "self", to: "cast" }];
   // ギャラクシールド：表向きのシールドにあれば、コストを支払ったものとして召喚する
   if (/^このクリーチャーが表向きで自分のシールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s)) return [{ k: "self", to: "battle" }];
+  // 「自分のシールドゾーンにあるカードを1枚表向きにしてもよい」（カイザー・ルピア）：裏向きのシールドを選んで表向きにする
+  if ((m = s.match(/^自分のシールド(?:ゾーンにある(?:裏向きの)?カード)?を(\d+)(?:枚|つ)(まで)?(?:選び、)?表向きに(する|してもよい)。?$/)))
+    return [{ k: "pick", from: "shield", n: +m[1], upTo: !!m[2], may: m[3] === "してもよい", to: "flipup", downOnly: true, f: {}, cond: "裏向きのシールド" }];
   if ((m = s.match(/^自分のシールドゾーンにある表向きのカードを(\d+)枚(?:、)?裏向きにしてもよい。?$/)))
     return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: true, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }];
   // 「自分のシールドゾーンにある表向きのカード1枚につき」「自分の表向きのシールド1つにつき」カードを引く
@@ -2972,8 +2975,12 @@ export function shieldWatchers(card) {
   const ls = cleanText(card.e).split("\n");
   for (let li = 0; li < ls.length; li++) {
     const l = ls[li].replace(/^\s*[■●]\s*/, "").trim();
-    const m = l.match(/^(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)置かれた時、(.*)$/);
-    if (!m) continue;
+    // 「表向きで置かれた時」（パルフェ・ルピア・邪眼鎧悪ロマノフⅣ世）は up。手札から出すもの（パルフェ・ルピア）は hand
+    const m0 = l.match(/^(?:カードが自分のシールドゾーンに|自分のシールドゾーンにカードが)(表向きで)?置かれた時、(.*)$/);
+    if (!m0) continue;
+    const m = [m0[0], m0[2]];
+    const up = !!m0[1];
+    const hand = /このクリーチャーを自分の手札から(?:バトルゾーンに)?出/.test(m0[2]);
     // 続く「▶」の行は「次の中から選ぶ」の選択肢
     const opts = [];
     for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
@@ -2985,7 +2992,7 @@ export function shieldWatchers(card) {
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
       steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) }];
     } else steps = parseBody(m[1]);
-    if (steps.length) out.push({ text: m[1], steps });
+    if (steps.length) out.push({ text: m[1], steps, up, hand });
   }
   return out;
 }

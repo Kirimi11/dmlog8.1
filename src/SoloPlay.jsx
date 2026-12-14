@@ -125,9 +125,11 @@ const guardOn = (s0, id, g) => !g.cond || (g.cond === "selfTap" ? !!s0.cards[id]
 // いま働いている「自分は攻撃されない」効果（対戦では相手に送り、相手の攻撃を止める）：mp＝このパワー以下、lt＝このパワーより小さい、nw＝出たターンのクリーチャー、cv＝この文明
 // 山札の枚数（山札の上から見ているカードも山札にあるものとして数える）
 const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFrom && s0.z.look.length) ? s0.z.look.length : 0);
+// 表向きのG城（シールドゾーンにあっても、常在効果はバトルゾーンのカードと同じように働く）
+const castleUps = (s0) => s0.z.shield.filter((g) => s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
 const activeGuards = (s0) => {
   const out = [];
-  s0.z.battle.forEach((id) => {
+  [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
     const c = s0.cards[id];
     if (!c.up || !c.c || (c.seal || []).length) return; // 封印されたクリーチャーは能力がない
     playerGuards(c.c).forEach((g) => guardOn(s0, id, g) && out.push({ ...(g.maxPow != null ? { mp: g.maxPow } : {}), ...(g.newOnly ? { nw: 1 } : {}), s: c.n }));
@@ -137,7 +139,7 @@ const activeGuards = (s0) => {
 };
 const restrictionsOf = (s0) => {
   const out = [];
-  s0.z.battle.forEach((id) => {
+  [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
     const c = s0.cards[id];
     if ((c.seal || []).length) return; // 封印されたクリーチャーは能力がない
     // 「これが進化クリーチャーなら」（一音の妖精）：下にカードがあれば条件を満たす
@@ -1789,16 +1791,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }, 0);
   };
   // 自分のシールドゾーンにカードが置かれたとき、バトルゾーンの「カードが自分のシールドゾーンに置かれた時」を待機に入れる（置かれたカード1枚ごと）
+  // 「表向きで置かれた時」（仮）：表向きでシールドゾーンに置かれたカードと、裏向きのシールドが表向きになったものを数える
+  // 「このクリーチャーを自分の手札から出してもよい」（パルフェ・ルピア）は手札から誘発する（1枚ごとではなく1回）
   const shieldCheck = (prev, n) => {
     if (!opt.auto) return;
     const added = n.z.shield.filter((id) => !prev.z.shield.includes(id));
-    if (!added.length) return;
+    const upAdded = n.z.shield.filter((id) => n.cards[id].up && (!prev.z.shield.includes(id) || (prev.cards[id] && !prev.cards[id].up)));
+    if (!added.length && !upAdded.length) return;
     const effs = [];
     n.z.battle.forEach((w) => {
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
-      shieldWatchers(wc.c).forEach((d) => added.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
+      shieldWatchers(wc.c).forEach((d) => !d.hand && (d.up ? upAdded : added).forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
     });
+    // 「…置かれた時、このクリーチャーを自分の手札から出してもよい」（パルフェ・ルピア・イザヤックなど）：手札にあるカードが反応する
+    n.z.hand.forEach((h) => {
+        const hc = n.cards[h];
+        if (!hc.c) return;
+        shieldWatchers(hc.c).filter((d) => d.hand && (d.up ? upAdded : added).length).slice(0, 1).forEach((d) => effs.push(mkEff(h, hc.n, d.steps.map((y) => ({ ...y, src: h })), "shieldput", { id: (d.up ? upAdded : added)[0] })));
+      });
     if (!effs.length) return;
     const first = !pendRef.current.length;
     pendRef.current.push(...effs);
@@ -1946,7 +1957,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nameFor = (s, id) => (s.cards[id].up ? `《${s.cards[id].n}》` : "裏向きのカード");
   // カードを動かす（盤面 s を直接書き換える）
   // 担当 e：マナゾーンのカードの文明（「自分のマナゾーンにあるカードは、すべての文明を持つ」があれば5文明すべて）
-  const mCivs = (s0, id) => (s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && manaMods(s0.cards[b].c).allCivs) ? ["光", "水", "闇", "火", "自然"] : civsOf(s0.cards[id].c));
+  const mCivs = (s0, id) => ([...s0.z.battle, ...castleUps(s0)].some((b) => s0.cards[b].up && s0.cards[b].c && manaMods(s0.cards[b].c).allCivs) ? ["光", "水", "闇", "火", "自然"] : civsOf(s0.cards[id].c));
   // 相手の場の「相手のクリーチャーはタップして出る」が、いま出るこのクリーチャーに効くか
   const tiFirstRef = useRef("");
   const tapInHit = (s, id) => {
@@ -2885,7 +2896,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const base = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0;
       res[id] = { base, power: base, kws: new Set(keywordsOf(c)), fx: [], give: [] };
     });
-    s0.z.battle.forEach((src) => {
+    [...s0.z.battle, ...castleUps(s0)].forEach((src) => {
       const sc = s0.cards[src];
       if (!sc.up || !sc.c || (sc.seal || []).length) return;
       staticBuffs(sc.c).forEach((b) => {
@@ -2933,7 +2944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         res[id].bplus = (res[id].bplus || 0) + bat.filter((o) => o !== id && (w === "ブロッカー" ? res[o].kws.has("ブロッカー") : !f.loose && matchFilter(f, s0.cards[o].c))).length;
       }
     });
-    const gbN = ogb + s0.z.battle.reduce((a, b) => a + (s0.cards[b].up && s0.cards[b].c ? globalBreakPlus(s0.cards[b].c) : 0), 0);
+    const gbN = oppGbN() + s0.z.battle.reduce((a, b) => a + (s0.cards[b].up && s0.cards[b].c ? globalBreakPlus(s0.cards[b].c) : 0), 0);
     if (gbN) Object.keys(res).forEach((id) => (res[id].bplus = (res[id].bplus || 0) + gbN));
     const bctx = { civs: new Set(s0.z.mana.flatMap((m) => mCivs(s0, m))).size };
     Object.entries(res).forEach(([id, r]) => {
@@ -5919,7 +5930,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return setSeeView({ ids });
     }
     if (x.k === "pick" && x.to === "flipup") {
-      change(`効果：裏向きのマナ${ids.length}枚を表向きにする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
+      change(`効果：裏向きの${x.from === "shield" ? "シールド" : "マナ"}${ids.length}枚を表向きにする${x.from === "shield" ? `（${ids.map((id) => `《${st.cards[id].n}》`).join("")}）` : ""}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
       fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
     }
@@ -10126,7 +10137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <div key={"m" + i} style={{ color: P.sub }}>
                           <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> 《{x.from}》から：{what(x.b) || x.tmpText}
                           {x.b.condText ? `（${x.b.condText}${x.b.neg ? "なければ" : "なら"}）` : ""}
-                          <span style={{ color: P.text }}>　［{x.until ? `${x.until}` : `《${x.from}》がバトルゾーンにいる間`}］</span>
+                          <span style={{ color: P.text }}>　［{x.until ? `${x.until}` : `《${x.from}》が${castleUps(st).includes(x.src) ? "シールドゾーンに表向きである" : "バトルゾーンにいる"}間`}］</span>
                         </div>
                       );
                     })}
