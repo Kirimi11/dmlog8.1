@@ -1,5 +1,5 @@
 import { extra_a, prejoin_a } from "./fx/a.js";
-import { extra_b } from "./fx/b.js";
+import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
@@ -1136,7 +1136,7 @@ function parseSentence(s0, ctx) {
   // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
   const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
   if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual" || loose(x))) {
-    for (const f of [extra_a, extra_b, extra_c, extra_d, extra_e]) {
+    for (const f of [extra_a, extra_b, extra_c, extra_d, extra_e, extra_b2]) {
       const y = f(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
