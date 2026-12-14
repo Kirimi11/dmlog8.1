@@ -302,14 +302,15 @@ const total = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === "
 // 項目ごとの覚えた量（0〜100）
 export function skills(p) {
   if (!p) return [];
-  const sat = (x, k) => Math.round(100 * (1 - Math.exp(-x / k)));
+  const sat = (x, k) => Math.round(100 * (1 - Math.exp(-(+x || 0) / k))) || 0;
   const turns = total(p.turnT);
-  const ord = p.order ? p.order.atkFirst + p.order.useFirst + p.order.chargeFirst + p.order.chargeLater : 0;
+  const o = p.order || {};
+  const ord = (+o.atkFirst || 0) + (+o.useFirst || 0) + (+o.chargeFirst || 0) + (+o.chargeLater || 0);
   return [
     { k: "mana", label: "マナの置き方", v: sat(total(p.charge), 25) },
     { k: "use", label: "カードを使う順・ターン", v: sat(total(p.use), 40) },
     { k: "order", label: "1ターンの動きの順番", v: sat(ord, 15) },
-    { k: "atk", label: "攻撃のタイミング・攻撃先", v: sat(p.atk.pl + p.atk.cr + turns * 0.5, 30) },
+    { k: "atk", label: "攻撃のタイミング・攻撃先", v: sat(((p.atk && p.atk.pl) || 0) + ((p.atk && p.atk.cr) || 0) + turns * 0.5, 30) },
     { k: "fx", label: "効果の処理順・選び方", v: sat(total(p.fxFirst) + total(p.pickPref), 20) },
     { k: "combo", label: "カードの組み合わせ", v: sat(total(p.combo), 20) },
     { k: "vs", label: "相手のデッキへの対応", v: sat(Object.values(p.vs || {}).reduce((a, v) => a + total(v.turnT), 0), 20) },
@@ -689,5 +690,107 @@ export function answerCpu(id, v, text = "") {
   if (!reply) reply = t ? "教えてくれてありがとう！メモしておくね。" : "ありがとう！";
   saveProfiles(all);
   saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: Date.now() } : x)));
+  return reply;
+}
+
+// ---- CPUに教える（質問がなくても、こちらから文で教える） ----
+// text：教える文。opts.keys：覚えさせる記録（CPUがまねする記録など）、opts.meKeys：自分のデッキの記録（デッキのタイプ用）、opts.cards：カード名の候補（文の中のカードを見つける）
+const aliasOf = (n) => {
+  const out = new Set();
+  String(n)
+    .split("／")
+    .forEach((f) => {
+      const t = f.trim();
+      if (t.length >= 2) out.add(t);
+      const sp = t.split(/[\s　]+/).pop();
+      if (sp && sp.length >= 3) out.add(sp);
+      // 「アクア・ハルカス」→「ハルカス」
+      const dot = t.split("・").pop();
+      if (dot && dot.length >= 3) out.add(dot);
+    });
+  return [...out];
+};
+export function findCardsIn(text, cards) {
+  const t = String(text || "");
+  const hit = [];
+  [...new Set(cards || [])].forEach((n) => {
+    if (aliasOf(n).some((a) => t.includes(a))) hit.push(n);
+  });
+  // 長い名前の一部だけが当たった短い名前は外す（同じ文字列の中にある別のカード）
+  return hit.filter((n) => !hit.some((m) => m !== n && m.includes(n) && aliasOf(n).every((a) => aliasOf(m).some((b) => b.includes(a)))));
+}
+export function teachCpu(text, opts = {}) {
+  const t = String(text || "").trim().slice(0, 300);
+  if (!t) return "";
+  const all = loadProfiles();
+  const keys = [...new Set((opts.keys || []).filter(Boolean))];
+  if (!keys.length) keys.push(ALL_ME);
+  const each = (f) => keys.forEach((k) => f(prof(all, k, k.startsWith("自分："))));
+  const N = (p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) });
+  const got = [];
+  const cards = findCardsIn(t, opts.cards || []);
+  const short = (n) => `《${String(n).split("／")[0]}》`;
+  // 文をカードごとの部分に分けて読む（「Aは早く、Bはマナに」など）
+  const parts = t.split(/[。、,，\n！!]/).filter(Boolean);
+  const roleFor = (s) =>
+    /使わな|出さな|いらな|使うな|不要/.test(s) ? "nouse"
+      : /マナ(?:に|へ)?(?:置|おい|チャージ)|マナでいい|マナ要員/.test(s) ? "mana"
+      : /置かな|温存|残して|大事|大切/.test(s) ? "keep"
+      : /切り札|とどめ|フィニッシ|決め|最後に/.test(s) ? "fin"
+      : /守|受け|トリガー|ブロッカー|防御/.test(s) ? "def"
+      : /ドロー|引い|引く|ブースト|加速|増や/.test(s) ? "draw"
+      : /早|序盤|最初|初動|すぐ|1ターン目|2ターン目|２ターン目/.test(s) ? "early"
+      : "";
+  cards.forEach((n) => {
+    const al = aliasOf(n);
+    const seg = parts.filter((s) => al.some((a) => s.includes(a))).join("。") || t;
+    const r = roleFor(seg);
+    if (!r) return;
+    each((p) => {
+      N(p);
+      if (r === "nouse" || r === "mana") {
+        p.notes.roles = { ...p.notes.roles, [n]: "mana" };
+        p.charge[n] = (p.charge[n] || 0) + 2;
+      } else if (r === "keep") {
+        p.charge[n] = 0;
+        if (p.notes.roles[n] === "mana" || /切り札|とどめ|フィニッシ/.test(seg)) p.notes.roles = { ...p.notes.roles, [n]: "fin" };
+      } else p.notes.roles = { ...p.notes.roles, [n]: r };
+    });
+    got.push({ nouse: `${short(n)}は使わずにマナに置く`, mana: `${short(n)}はマナに置いていい`, keep: `${short(n)}はマナに置かずに残す`, fin: `${short(n)}は切り札（あとで使う）`, def: `${short(n)}は守り（受け）のカード`, draw: `${short(n)}は手札やマナを増やすカード`, early: `${short(n)}は早めに使う` }[r]);
+  });
+  // カードに関係ない動きの教え
+  const rest = parts.filter((s) => !cards.some((n) => aliasOf(n).some((a) => s.includes(a)))).join("。");
+  const gen = cards.length ? rest : t;
+  let aimed = false;
+  if (/クリーチャー(?:を|から)(?:攻撃|狙|倒|殴)|除去/.test(gen)) {
+    aimed = true;
+    each((p) => (p.atk.cr += 3));
+    got.push("クリーチャーを狙って攻撃する");
+  } else if (/(?:プレイヤー|本体|顔|シールド)(?:を|から)(?:攻撃|狙|殴|割)/.test(gen)) {
+    aimed = true;
+    each((p) => (p.atk.pl += 3));
+    got.push("プレイヤー（シールド）を狙って攻撃する");
+  }
+  if (/攻撃しな|慎重|がまん|我慢|待って|攻めすぎ|守って|守りを/.test(gen)) {
+    each((p) => (N(p).caution = Math.min(6, (p.notes.caution || 0) + 1.5)));
+    got.push("攻撃は少し慎重にする");
+  } else if (/攻め|強気|積極|どんどん|アグレッシブ/.test(gen) || (!aimed && /攻撃して|殴って/.test(gen))) {
+    each((p) => (N(p).caution = Math.max(-4, (p.notes.caution || 0) - 1.5)));
+    got.push("もっと強気に攻める");
+  }
+  {
+    const m = t.match(/(?:私|僕|俺|自分|わたし|ぼく|おれ|こっち|こちら)の?デッキは、?「?([^」。、！!]{1,20}?)」?(?:デッキ)?(?:です|だよ|だ|なの|$)/);
+    if (m && (opts.meKeys || []).length) {
+      opts.meKeys.forEach((k) => (N(prof(all, k, true)).arch = m[1]));
+      got.push(`あなたのデッキは『${m[1]}』`);
+    }
+  }
+  // 文はメモとしても残す
+  each((p) => (N(p).free = [...(p.notes.free || []), { q: "教えてくれたこと", a: t, card: cards[0] || "", at: Date.now() }].slice(-50)));
+  saveProfiles(all);
+  const reply = got.length ? `わかった！「${got.join("」「")}」だね。覚えたよ。` : cards.length ? `${cards.map(short).join("")}のことだね。メモしておくよ。（「マナに置いていい」「早めに使う」「切り札」「守り」などで教えてくれると、動きに使えるよ）` : "ありがとう！メモしておくね。（「もっと攻めて」「慎重に」「《カード名》はマナに置いていい」などで教えてくれると、動きに使えるよ）";
+  const a = loadChat();
+  a.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), kind: "teach", qk: "teach:" + Date.now(), user: t, a: "teach", reply, ans: Date.now() });
+  saveChat(a);
   return reply;
 }

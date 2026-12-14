@@ -11155,7 +11155,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* CPU対戦：CPUの質問（上のバー・待合画面の「質問」ボタン → チャット） */}
-      {chatOpen && <CpuChat onClose={() => setChatOpen(false)} />}
+      {chatOpen &&
+        (() => {
+          // 教えるときに文の中のカードを見つける候補：CPUのデッキと自分のデッキ
+          let job = null;
+          try {
+            job = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+          } catch {
+            job = null;
+          }
+          const cards = [...new Set([...((job && job.cards) || []).map((x) => x.n), ...rows.map((x) => x.n)])];
+          return <CpuChat onClose={() => setChatOpen(false)} cards={cards} keys={[(job && job.prof) || ALL_ME]} meKeys={[myKey()]} />;
+        })()}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
       {vs && vsPhase === "lobby" && !splash && (() => {
         const oppHere = !!oppSnap;
@@ -11185,7 +11196,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {cpuRoom() ? <span style={{ width: 80, display: "flex", justifyContent: "flex-end" }}><CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} /></span> : <span style={{ width: 80 }} />}
             </div>
 
-            {/* 合言葉 */}
+            {/* 合言葉（CPU対戦では出さない） */}
+            {cpuRoom() ? (
+              <div style={{ fontSize: 12, color: P.sub, textAlign: "center", lineHeight: 1.6, margin: "2px 0 12px" }}>
+                CPUと対戦します。「対戦開始」を押すと始まります（先攻・後攻はコインで決めます）。
+                <br />
+                対戦中も上の「チャット」でCPUに動き方を教えられます。
+              </div>
+            ) : (<>
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 12, background: P.card, border: `1px solid ${P.line}`, marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: P.sub, whiteSpace: "nowrap" }}>合言葉</span>
               <b style={{ flex: 1, fontSize: 18, letterSpacing: ".08em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsPass}</b>
@@ -11205,6 +11223,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </button>
             </div>
             <div style={{ fontSize: 11.5, color: P.sub, textAlign: "center", marginBottom: 12 }}>先攻・後攻はコインで決めます</div>
+            </>)}
 
             {/* 自分と相手 */}
             <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
@@ -11239,8 +11258,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 50 }}>
                       <Swords size={30} color={P.sub} />
                     </div>
-                    <b style={{ fontSize: 14, lineHeight: 1.3, color: P.sub }}>{cpuJob ? "CPU" : "入室しています"}</b>
-                    <span style={{ fontSize: 11, color: P.sub }}>&nbsp;</span>
+                    <b style={{ fontSize: 14, lineHeight: 1.3, color: cpuJob ? P.text : P.sub, wordBreak: "break-all" }}>{cpuJob ? "CPU" : "入室しています"}</b>
+                    <span style={{ fontSize: 11, color: P.sub, wordBreak: "break-all" }}>
+                      {(() => {
+                        if (!cpuJob) return "\u00a0";
+                        try {
+                          const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {};
+                          const n = (j.cards || []).reduce((a, x) => a + (+x.q || 0), 0);
+                          return `${String(j.deckName || "").replace(/^CPU：/, "") || "デッキ"}（${n}枚）`;
+                        } catch {
+                          return "\u00a0";
+                        }
+                      })()}
+                    </span>
                     {badge(oppReady, oppReady ? "準備OK" : "準備中")}
                     {cpuJob && (
                       <button
@@ -11252,7 +11282,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         disabled={vsReady}
                         style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}
                       >
-                        CPUのデッキを変える
+                        デッキを変える
                       </button>
                     )}
                   </>
@@ -11473,12 +11503,84 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     setCpuJob(id);
                     vsEnter("cpu:" + id);
                   };
+                  const sec = { marginTop: 10, padding: "10px 12px", borderRadius: 12, border: `1px solid ${P.line}`, background: P.card };
+                  const head = (n, t) => (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                      <span style={{ width: 22, height: 22, borderRadius: 11, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{n}</span>
+                      <b style={{ fontSize: 14 }}>{t}</b>
+                    </div>
+                  );
+                  const lab = { width: 72, flexShrink: 0, fontSize: 12.5, fontWeight: 700, color: P.sub };
                   return (
-                    <div style={{ marginTop: 12, padding: 10, borderRadius: 10, border: `1.5px dashed ${P.accent}`, background: P.tray }}>
-                      <b style={{ fontSize: 13 }}>CPUと対戦（実験・この端末だけ）</b>
-                      <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, lineHeight: 1.6 }}>CPUは、覚えたプレー（マナに置くカード・使うカードとターン・1ターンの動きの順番・攻撃のタイミング・効果の処理順や選び方）をまねして動きます。デッキは名前ではなく採用しているカードで見分けます（自分は「自分：《よく入っているカード》型」、相手は見えたカードから「相手：〜型」。似たデッキは同じ記録にまとめます）。</div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8, maxHeight: 300, overflowY: "auto" }}>
-                        {[{ k: "", p: null }, ...keys.map((k) => ({ k, p: profs[k] }))].map(({ k, p }) => {
+                    <div>
+                      <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
+                        この端末だけの実験機能です。CPUは、記録したあなたのプレーをまねして動きます。
+                      </div>
+                      <details style={{ marginTop: 4, fontSize: 11.5, color: P.sub }}>
+                        <summary style={{ cursor: "pointer", color: P.accent, fontWeight: 700 }}>CPUのしくみ</summary>
+                        <div style={{ lineHeight: 1.6, marginTop: 4 }}>CPUは、覚えたプレー（マナに置くカード・使うカードとターン・1ターンの動きの順番・攻撃のタイミング・効果の処理順や選び方）をまねして動きます。デッキは名前ではなく採用しているカードで見分けます（自分は「自分：《よく入っているカード》型」、相手は見えたカードから「相手：〜型」。似たデッキは同じ記録にまとめます）。対戦中は上の「チャット」から、CPUの質問に答えたり、動き方を教えたりできます。</div>
+                      </details>
+
+                      <div style={sec}>
+                        {head(1, "デッキを選ぶ")}
+                        {deckChoices && onPickDeck && (
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                            <span style={lab}>あなた</span>
+                            <select
+                              value={deckId}
+                              onChange={(e) => onPickDeck(e.target.value)}
+                              aria-label="自分のデッキ"
+                              style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
+                            >
+                              {deckChoices.map((d) => (
+                                <option key={d.id} value={d.id} disabled={d.main < 10}>
+                                  {d.name}（{d.total}枚）
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <span style={lab}>CPU</span>
+                          <select
+                          value={useCustom ? "custom" : useOpp ? "opp" : pickSaved ? cpuDeck : "mine"}
+                          onChange={(e) => setCpuDeck(e.target.value)}
+                          aria-label="CPUのデッキ"
+                          style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
+                        >
+                          {cpuCustom && <option value="custom">CPU用に直したデッキ（{cpuCustom.name || "デッキ"}）</option>}
+                          {cur && cur.dl && <option value="opp">記録したデッキ（{cur.name.replace(/^(自分|相手)：/, "")}）</option>}
+                          <option value="mine">いまのデッキ（{deckName || "このデッキ"}）</option>
+                          {saved.map((d) => (
+                            <option key={d.id} value={"list:" + d.id}>
+                              {d.name || "名前のないデッキ"}
+                            </option>
+                          ))}
+                        </select>
+                        </div>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+                          <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>
+                            CPUのデッキ {deckCardsSel.reduce((a, x) => a + (+x.q || 0), 0)}枚：{[...deckCardsSel].sort((a, b) => b.q - a.q).slice(0, 3).map((x) => `《${String(x.n).split("／")[0]}》×${x.q}`).join("")}
+                            {deckCardsSel.length > 3 ? "…" : ""}
+                          </span>
+                          <button
+                          onClick={() =>
+                            setCpuEdit({
+                              name: useCustom ? cpuCustom.name : useOpp ? cpuProf.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
+                              cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
+                            })
+                          }
+                          style={sbtn(false, { padding: "5px 10px" })}
+                        >
+                          中を見る・編集
+                        </button>
+                        </div>
+                      </div>
+
+                      <div style={sec}>
+                        {head(2, "CPUがまねする記録")}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 230, overflowY: "auto" }}>
+                          {[{ k: "", p: null }, ...keys.map((k) => ({ k, p: profs[k] }))].map(({ k, p }) => {
                           const on = cpuProf === k;
                           const L = levelOf(p);
                           return (
@@ -11507,12 +11609,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             </button>
                           );
                         })}
-                      </div>
-                      {cur && (
-                        <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-                          <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
-                            成長度（次のレベルまで {Math.max(0, levelOf(cur).next - levelOf(cur).cur)}）
-                          </div>
+                        </div>
+                        {cur && (
+                          <details style={{ marginTop: 8 }}>
+                            <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 700, color: P.accent }}>
+                              成長度を見る（Lv.{levelOf(cur).lv}・次のレベルまで {Math.max(0, levelOf(cur).next - levelOf(cur).cur)}）
+                            </summary>
+                            <div style={{ marginTop: 6 }}>
                           {cpuSkills(cur).map((sk) => (
                             <div key={sk.k} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, marginTop: 3 }}>
                               <span style={{ width: 128, flexShrink: 0, color: P.sub }}>{sk.label}</span>
@@ -11536,66 +11639,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             );
                           })()}
                           {cur.vs && Object.keys(cur.vs).length > 0 && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4, lineHeight: 1.5 }}>相手のデッキ別の動き：{Object.keys(cur.vs).slice(0, 5).join("・")}</div>}
-                        </div>
-                      )}
-                      {deckChoices && onPickDeck && (
-                        <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
-                          自分のデッキ：
-                          <select
-                            value={deckId}
-                            onChange={(e) => onPickDeck(e.target.value)}
-                            aria-label="自分のデッキ"
-                            style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
-                          >
-                            {deckChoices.map((d) => (
-                              <option key={d.id} value={d.id} disabled={d.main < 10}>
-                                {d.name}（{d.total}枚）
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
-                        CPUのデッキ：
-                        <select
-                          value={useCustom ? "custom" : useOpp ? "opp" : pickSaved ? cpuDeck : "mine"}
-                          onChange={(e) => setCpuDeck(e.target.value)}
-                          aria-label="CPUのデッキ"
-                          style={{ flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}
-                        >
-                          {cpuCustom && <option value="custom">CPU用に直したデッキ（{cpuCustom.name || "デッキ"}）</option>}
-                          {cur && cur.dl && <option value="opp">記録したデッキ（{cur.name.replace(/^(自分|相手)：/, "")}）</option>}
-                          <option value="mine">いまのデッキ（{deckName || "このデッキ"}）</option>
-                          {saved.map((d) => (
-                            <option key={d.id} value={"list:" + d.id}>
-                              {d.name || "名前のないデッキ"}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center", fontSize: 11.5, color: P.sub }}>
-                        <span style={{ flex: 1 }}>
-                          {deckCardsSel.reduce((a, x) => a + (+x.q || 0), 0)}枚：{[...deckCardsSel].sort((a, b) => b.q - a.q).slice(0, 3).map((x) => `《${String(x.n).split("／")[0]}》×${x.q}`).join("")}
-                          {deckCardsSel.length > 3 ? "…" : ""}
-                        </span>
-                        <button
-                          onClick={() =>
-                            setCpuEdit({
-                              name: useCustom ? cpuCustom.name : useOpp ? cpuProf.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
-                              cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
-                            })
-                          }
-                          style={sbtn(false, { padding: "5px 10px" })}
-                        >
-                          中を見る・編集
-                        </button>
-                      </div>
-                      {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>デッキリストはまだ記録がありません（自分のデッキは3ターン以上回すと、相手のデッキは対戦の記録画面で見せ合うと覚えます）。</div>}
-                      <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-                        <button onClick={start} disabled={!!vsBusy} style={sbtn(true)}>
-                          CPUと対戦する
-                        </button>
-                        {cur && (
+                            </div>
+                            {cur && !cur.dl && <div style={{ fontSize: 11, color: P.sub, marginTop: 6 }}>デッキリストはまだ記録がありません（自分のデッキは3ターン以上回すと、相手のデッキは対戦の記録画面で見せ合うと覚えます）。</div>}
+                            <div style={{ marginTop: 8 }}>
+                              {cur && (
                           <button
                             onClick={() => {
                               if (!window.confirm(`「${cpuProf}」の記録を消しますか？`)) return;
@@ -11608,13 +11655,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             この記録を消す
                           </button>
                         )}
+                            </div>
+                          </details>
+                        )}
+                      </div>
+
+                      <div style={{ position: "sticky", bottom: -1, marginTop: 10, paddingTop: 8, paddingBottom: 6, background: P.bg }}>
+                        <button onClick={start} disabled={!!vsBusy} style={sbtn(true, { width: "100%", padding: "13px 0", fontSize: 16, borderRadius: 12, justifyContent: "center", textAlign: "center" })}>
+                          CPUと対戦する
+                        </button>
                       </div>
                     </div>
                   );
                 })()}
-              <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.6 }}>
+              {!cpuStart && <div style={{ fontSize: 11, color: P.sub, marginTop: 10, lineHeight: 1.6 }}>
                 相手に見えるのは、バトルゾーン・マナ・墓地・シールドの枚数・手札と山札の枚数・最近の操作だけです（手札の中身や山札の並びは送りません）。合言葉はそのまま送らず、暗号化した値を部屋の番号にします。部屋は12時間で消えます。
-              </div>
+              </div>}
             </>
           ) : (
             <>
