@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, exportCpuData, importCpuData } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, exportCpuData, importCpuData } from "./cpu.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -6641,6 +6641,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- CPU対戦（実験）：cpuMode のとき、この画面をCPUが動かす ----------
   // 1回に1つだけ動かす（0.7秒ごと）。効果の処理・支払い・ブロックなどは画面のボタンを押して進める
   const cpuRef = useRef({ turn: -1, charged: false, tried: new Set(), atkN: 0, last: "", same: 0, wait: 0 });
+  // CPUの判断に使う今の盤面（教えてもらった方針の条件を見る）
+  const cpuCtx = () => {
+    const r = cpuRef.current;
+    const s0 = live.current;
+    if (!r.pol) r.pol = loadPolicies((cpu && cpu.name) || ALL_ME);
+    const ob = (oppSnap && oppSnap.battle) || [];
+    const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
+    const ready = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length;
+    const pol = r.pol;
+    const extra = pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0;
+    return {
+      pol,
+      turn: s0.turn,
+      hand: s0.z.hand.length,
+      mana: s0.z.mana.length,
+      shield: s0.z.shield.length,
+      oshield: opS,
+      ohand: oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null,
+      board: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).length,
+      oboard: ob.filter((x) => !x.nc).length,
+      oblk: ob.filter((x) => x.n && !x.tap && cardTags(oppCard(x.n)).blocker).length,
+      obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
+      // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
+      lethal: ready > opS + extra,
+    };
+  };
   const cpuTick = () => {
     const r = cpuRef.current;
     const s0 = live.current;
@@ -6800,7 +6826,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 相手の攻撃を受けている：ブロックするか、攻撃を受ける
     if (s0.oppAtk) {
       const bl = s0.z.battle.filter((id) => canBlock(id));
-      if (bl.length && Math.random() < Math.min(0.95, blockRate(prof) * ((r.stance && r.stance.blk) || 1)) && !r.blkTried) {
+      if (bl.length && Math.random() < Math.min(0.95, blockRate(prof, cpuCtx()) * ((r.stance && r.stance.blk) || 1)) && !r.blkTried) {
         r.blkTried = true;
         const bs = boardStats(s0);
         bl.sort((a, b) => ((bs[b] || {}).power || 0) - ((bs[a] || {}).power || 0));
@@ -6824,6 +6850,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.atkN = 0;
       r.atkMax = null;
       r.used = [];
+      r.pol = loadPolicies((cpu && cpu.name) || ALL_ME); // チャットで教えてもらった方針（対戦中に教えてもらったものも、次のターンから効く）
       // 相手のデッキタイプを、見えているカード（マナ・墓地・バトルゾーン・表向きのシールド）から予測する
       if (oppSnap) {
         const seen = [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...(oppSnap.battle || []).map((x) => x && x.n), ...(oppSnap.shield || [])].filter(Boolean);
@@ -6837,6 +6864,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return pause(900);
     }
     const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
+    const ctx = cpuCtx();
+    const pf = policyNow(prof, ctx);
     const civOk = (id, pool) => civsOf(s0.cards[id].c).every((v) => pool.some((m) => mCivs(s0, m).includes(v)));
     const info = (id) => {
       const c = s0.cards[id];
@@ -6845,15 +6874,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cost = cs.length ? Math.min(...cs) : null;
       // 「呪文をコストを支払わずに唱えてもよい」（アカシック3）があれば、呪文はマナがなくても使える
       const freeSp = (isSpell(c.c) || !!sf) && s0.z.battle.some((b) => b !== id && reducersOf(s0.cards[b].c).some((x) => x.free && (x.f.loose || matchFilter(x.f, isSpell(c.c) ? c.c : sf))));
-      return { id, n: c.n, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      return { id, n: c.n, tags: cardTags(c.c), multi: civsOf(c.c).length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
       if (r.charged) return false;
       r.charged = true;
       const hand = s0.z.hand.filter((id) => s0.cards[id].c);
-      if (!hand.length || (s0.z.mana.length >= 7 && hand.length <= 2)) return false;
-      const c = pickCharge(hand.map(info), prof, s0.turn);
+      if (!hand.length || pf.charge === "stop" || (pf.charge !== "more" && s0.z.mana.length >= 7 && hand.length <= 2)) return false;
+      const c = pickCharge(hand.map(info), prof, s0.turn, ctx);
       if (!c) return false;
       move(c.id, "mana", { tap: civsOf(s0.cards[c.id].c).length > 1 });
       pause(900);
@@ -6861,7 +6890,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     const useStep = () => {
       const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0);
-      const u = pickUse(can, prof, s0.turn, r.used || []);
+      const u = pickUse(can, prof, s0.turn, r.used || [], ctx);
       if (!u) return false;
       r.tried.add(u.id);
       (r.used || (r.used = [])).push(u.n);
@@ -6871,15 +6900,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     const atkStep = () => {
       const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
-      const atk = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && !r.tried.has("a" + id));
+      const lethal = ctx.lethal;
+      // 方針：ブロッカーは攻撃に使わず残す（とどめのときは使う）
+      const atk = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && !r.tried.has("a" + id) && (lethal || !pf.keepBlk || !cardTags(s0.cards[id].c).blocker));
       if (!atk.length || r.atkN >= 8) return false;
-      const lethal = s0.z.battle.filter((id) => isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length > opS;
+      // 方針：攻撃しない（とどめをさせるときは攻撃する）
+      if (pf.no && !lethal) return false;
       // このターンに攻撃する回数：覚えていればその回数（小数は確率で）まで
       if (r.atkMax == null) {
         const st0 = r.stance || { atk: 1, blk: 1 };
         const at0 = attacksAt(prof, s0.turn, r.pred && r.pred.type);
         const at = at0 == null ? null : at0 * st0.atk;
-        r.atkMax = at == null ? 99 : Math.floor(at) + (Math.random() < at - Math.floor(at) ? 1 : 0);
+        r.atkMax = at == null || pf.all ? 99 : Math.floor(at) + (Math.random() < at - Math.floor(at) ? 1 : 0);
       }
       if (!lethal && r.atkN >= r.atkMax) return false;
       const id = atk[0];
@@ -6888,13 +6920,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const myP = (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))) : [];
-      if (!lethal && tgt.length && Math.random() < Math.max(0.5, creatureRate(prof))) {
+      if (!lethal && tgt.length && pf.aim !== "pl" && !pf.all && Math.random() < Math.max(0.5, creatureRate(prof, ctx))) {
         r.atkN++;
         attack(id, "creature", tgt[0].i);
         pause(1500);
         return true;
       }
-      if ((lethal || r.atkMax < 99 || Math.random() < aggression(prof) * ((r.stance && r.stance.atk) || 1)) && (!sickOf(id) || plHaste(id))) {
+      if ((lethal || pf.all || r.atkMax < 99 || Math.random() < aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1)) && (!sickOf(id) || plHaste(id))) {
         r.atkN++;
         attack(id, "player");
         pause(1500);
@@ -6903,12 +6935,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       pause(200);
       return true;
     };
-    const plan = [...(chargeLater(prof) ? [useStep, chargeStep] : [chargeStep, useStep])];
-    if (attackFirst(prof)) plan.unshift(atkStep);
+    const plan = [...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, useStep])];
+    const af = attackFirst(prof, ctx);
+    if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
     if (plan.some((f) => f())) return;
     // 召喚より先に攻撃したあとでも、出したクリーチャーなどで攻撃できるなら攻撃する
-    if (attackFirst(prof) && atkStep()) return;
+    if (af && atkStep()) return;
     // 4. ターン終了
     endTurn();
     pause(1500);
