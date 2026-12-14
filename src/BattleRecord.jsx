@@ -1693,6 +1693,49 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 // 候補 = 引き継いだ使用回数 + このタブの記録から数えた使用回数（多い順）。
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
+// 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_lab", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme"];
+const readLocalExtras = () => {
+  const out = {};
+  LOCAL_EXTRA_KEYS.forEach((k) => {
+    try {
+      const v = window.localStorage.getItem(k);
+      if (v != null) out[k] = v;
+    } catch {
+      // ignore
+    }
+  });
+  return out;
+};
+// 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
+const writeLocalExtras = (ex) => {
+  if (!ex || typeof ex !== "object") return 0;
+  let n = 0;
+  LOCAL_EXTRA_KEYS.forEach((k) => {
+    if (typeof ex[k] !== "string") return;
+    try {
+      let v = ex[k];
+      if (k === "dmlog_cpu_prof") {
+        const cur = JSON.parse(window.localStorage.getItem(k) || "{}") || {};
+        const inc = JSON.parse(v) || {};
+        Object.entries(inc).forEach(([name, pr]) => {
+          if (!cur[name] || ((pr && pr.lines) || 0) >= ((cur[name] && cur[name].lines) || 0)) cur[name] = pr;
+        });
+        v = JSON.stringify(cur);
+      } else if (k === "dmlog_cpu_chat") {
+        const cur = JSON.parse(window.localStorage.getItem(k) || "[]") || [];
+        const inc = JSON.parse(v) || [];
+        const ids = new Set(cur.map((x) => x && x.id));
+        v = JSON.stringify([...cur, ...inc.filter((x) => x && !ids.has(x.id))].slice(-200));
+      }
+      window.localStorage.setItem(k, v);
+      n++;
+    } catch {
+      // ignore
+    }
+  });
+  return n;
+};
 
 function mergedSuggestionCounts(matches, carried, field) {
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -4304,6 +4347,8 @@ export default function BattleRecord() {
         externalMatchups,
         forecastSnapshots,
         periodOverrides,
+        carriedSuggestions, // 入力履歴（前のタブから引き継いだ入力候補）
+        localExtras: readLocalExtras(), // CPU対戦の記録・CPU用のデッキ・一人回しの設定など
       };
       const finalPayload = exportPassword.trim()
         ? await encryptJSON(payload, exportPassword.trim())
@@ -4387,7 +4432,25 @@ export default function BattleRecord() {
     }
     if (Array.isArray(data.forecastSnapshots)) await persistForecastSnapshots(data.forecastSnapshots);
     if (data.periodOverrides && typeof data.periodOverrides === "object") await persistPeriodOverrides(data.periodOverrides);
-    setImportMessage("読み込みが完了しました。");
+    // 入力履歴：今の候補に足す（回数は多い方）
+    if (data.carriedSuggestions && typeof data.carriedSuggestions === "object") {
+      const next = { ...EMPTY_SUGGESTIONS };
+      Object.keys(EMPTY_SUGGESTIONS).forEach((f) => {
+        const cur = { ...((carriedSuggestions && carriedSuggestions[f]) || {}) };
+        Object.entries(data.carriedSuggestions[f] || {}).forEach(([k, v]) => {
+          if (typeof v === "number" && (!(k in cur) || v > cur[k])) cur[k] = v;
+        });
+        next[f] = cur;
+      });
+      setCarriedSuggestions(next);
+      try {
+        await window.storage.set(keyFor(SUGGESTIONS_KEY, activeBoardId), JSON.stringify(next), false);
+      } catch {
+        // 入力候補は補助データなので、失敗しても続ける
+      }
+    }
+    const ex = writeLocalExtras(data.localExtras);
+    setImportMessage(ex ? "読み込みが完了しました（CPU対戦の記録・CPU用のデッキ・設定も戻しました）。" : "読み込みが完了しました。");
   };
 
   const importBoardData = async (e) => {
@@ -6717,7 +6780,7 @@ export default function BattleRecord() {
             <span style={styles.deckDbTitle}>データの書き出し・読み込み</span>
           </div>
           <div style={styles.empty}>
-            この集計画面（{boards.find((b) => b.id === activeBoardId)?.name}）の記録・写真・ポイントと、全タブ共通のデッキ図鑑・リンク集・外部データをまとめてJSONファイルとして保存、または以前保存したファイルから復元できます。復元すると、デッキ図鑑・リンク集・外部データは全タブに反映されます。
+            この集計画面（{boards.find((b) => b.id === activeBoardId)?.name}）の記録・写真・ポイントと、全タブ共通のデッキ図鑑・デッキ・リンク集・外部データ、入力履歴、CPU対戦の記録（CPU用のデッキ・学習）、一人回しの設定をまとめてJSONファイルとして保存、または以前保存したファイルから復元できます。復元すると、デッキ図鑑・リンク集・外部データは全タブに反映されます。
           </div>
 
           <label style={styles.fieldLabel}>
