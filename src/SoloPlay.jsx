@@ -15,7 +15,7 @@ import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
-import { oppEnterC4Run, allyAtkC4 } from "./fx/c4.js";
+import { oppEnterC4Run, allyAtkC4, oppAtkC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -3853,6 +3853,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => {
       const s0 = live.current;
       const list = ["hand", "battle"].flatMap((z) => s0.z[z].filter((id) => (z !== "battle" || s0.cards[id].up) && trigZone(s0.cards[id].c, "oppatk") === z).map((id) => effFor(id, "oppatk"))).filter(Boolean);
+      // 担当 c（3回目）：「相手の（〜の）クリーチャーが（自分を）攻撃する時」（fx/c4.js の oppAtkC4。対戦で攻撃するクリーチャーと攻撃先がわかるときだけ）
+      const oaC4 = s0.oppAtk;
+      if (oaC4 && typeof oaC4 === "object" && oaC4.vs)
+        s0.z.battle.forEach((w) => {
+          const wc = s0.cards[w];
+          if (!wc.up || !wc.c || (wc.seal || []).length) return;
+          oppAtkC4(wc.c).forEach((d) => {
+            if (d.target && (d.target === "player") !== (oaC4.target === "player")) return;
+            const ac = Object.keys(d.f).length ? oppCard(oaC4.by) : null;
+            if (Object.keys(d.f).length && (!ac || !matchFilter(d.f, ac))) return;
+            list.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppatk"));
+          });
+        });
       // 革命0トリガー：クリーチャーが自分を攻撃する時、自分のシールドが1つもなければ、手札から使える
       const oa = s0.oppAtk;
       if (!s0.z.shield.length && !(oa && typeof oa === "object" && oa.target != null && oa.target !== "player"))

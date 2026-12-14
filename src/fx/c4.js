@@ -17,6 +17,8 @@ export function normC4(t) {
       // 「（自分の）水、闇、火、または自然のクリーチャーを召喚した時、あるいは、（自分の）水、闇、火、または自然の呪文を唱えた時、〜」（彩空の精霊フォルテイン・彩大闘機マックスガイザー）
       // → 召喚によって出た時（enterWatchers）と、呪文を唱えた時（【SPF】）の2行に分ける
       .replace(new RegExp(`(^|\\n)(\\s*)(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})のクリーチャーを召喚した時、あるいは、(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})の呪文を唱えた時、([^\\n]+)`, "g"), (m0, a, b, c1, c2, x) => `${a}${b}自分の${civOr(c1)}のクリーチャーが召喚によって出た時、${x}\n${b}自分が呪文を唱えた時、【SPF:${c2}の呪文】${x}`)
+      // 「相手のクリーチャーが自分または自分のクリーチャーを攻撃する時」（逆転兵ウインドアックス）＝相手のクリーチャーが攻撃する時
+      .replace(/(^|\n)(\s*)相手のクリーチャーが自分または自分のクリーチャーを攻撃する時、/g, "$1$2相手のクリーチャーが攻撃する時、")
       // 「誰かが呪文を唱えた時、〜」（日輪の守護者ソル・ガーラ・光器ナターリャ）→ 自分が唱えた時と相手が唱えた時の2行に
       .replace(/(^|\n)(\s*)誰かが呪文を唱えた時、([^\n]+)/g, "$1$2自分が呪文を唱えた時、$3\n$2相手が呪文を唱えた時、$3")
       // 「相手が呪文を唱えた時、このクリーチャーをバトルゾーンから自分の手札に戻す」（闘龍騎リューガライザー）
@@ -230,3 +232,33 @@ const parseFilterC4 = (w) => {
   const f = parseFilter(w);
   return f.loose || f.word === "以外" ? null : f;
 };
+
+// ---------- 相手の（〜の）クリーチャーが（自分を）攻撃する時 ----------
+// 「相手の火または自然のクリーチャーが攻撃する時、カードを1枚引いてもよい」（ドルンカ）
+// 「相手のクリーチャーが自分を攻撃する時、「S・トリガー」を持つ呪文を1枚、自分の手札からコストを支払わずに唱えてもよい」（術英雄 チュレンテンホウ）
+// 「相手のクリーチャーが自分または自分のクリーチャーを攻撃する時、相手は〜」（逆転兵ウインドアックス）
+// → [{ text, f（攻撃するクリーチャーの条件）, target: "player"|"creature"|null, steps }]（対戦で、攻撃するクリーチャーと攻撃先がわかるときだけ使う）
+export function oppAtkC4(card) {
+  const out = [];
+  if (!card) return out;
+  for (const f0 of [card, ...(card.b || [])]) {
+    if (!f0 || !f0.e || !/クリーチャー|タマシード|クロスギア|フィールド/.test(f0.t || "")) continue;
+    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const m = l.match(/^相手の、?([^、。「」]{0,20}?)クリーチャーが(?:(自分|自分のクリーチャー|自分または自分のクリーチャー)を)?攻撃する時、(.+)$/);
+      if (!m) continue;
+      const [, w0, tg, rest] = m;
+      if (!w0 && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
+      if (/その|それ|可能なら|中止/.test(rest)) continue;
+      let f = {};
+      if (w0) {
+        f = parseFilterC4(w0.replace(/の$/, "") + "クリーチャー");
+        if (!f) continue;
+      }
+      const steps = body(rest);
+      if (!steps.length || hasMan(steps) || steps.some((y) => y.k === "ask" || y.fighter)) continue;
+      out.push({ text: l, f, target: tg === "自分" ? "player" : tg === "自分のクリーチャー" ? "creature" : null, steps });
+    }
+  }
+  return out;
+}
