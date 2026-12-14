@@ -257,6 +257,27 @@ function extraC2(s, ctx) {
     const y = alive(body(`自分の山札の上から${m[1]}枚を見る。その中から${m[2]}をすべて手札に加える`));
     if (y && !y.some((x) => x.f && x.f.loose)) return [...y, { k: "rest", to: "deck", bottom: true, shuffle: true }];
   }
+  // 自分の手札をすべて捨て、同じ枚数のカードを引く
+  if (/^自分の手札をすべて捨て(?:て|、)(?:その枚数と|捨てた枚数と)?同じ枚数のカードを引く$/.test(s))
+    return [{ k: "all", from: "hand", to: "grave", bottom: false, tap: false, may: false, f: {} }, { k: "draw", n: 1, per: { moved: true, w: "捨てたカード" }, may: false }];
+  // 「AするかB」：どちらか1つを選ぶ（両方とも読めるときだけ）
+  if ((m = s.match(/^(.+?(?:する|戻す|置く|加える|引く))か、(.+?)(てもよい)?$/)) && !/てもよい|か、/.test(m[1])) {
+    const B = m[3] ? m[2].replace(/置い$/, "置く").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/引い$/, "引く").replace(/し$/, "する") : m[2];
+    // 「自分の墓地にある呪文」を誤ってバトルゾーンから選ぶ読み方になったものは使わない
+    const part = (t) => {
+      const y = alive(extraC2(t, ctx) || body(t));
+      return y && !(/墓地|マナゾーン|手札|山札/.test(t) && y.some((x) => x.from === "battle")) ? y : null;
+    };
+    const a = part(m[1]);
+    const b = /[るすく]$/.test(B) ? part(B) : null;
+    if (a && b && ![...a, ...b].some((x) => x.f && x.f.loose)) {
+      const opts = [
+        { text: m[1], steps: a },
+        { text: B, steps: b },
+      ];
+      return [{ k: "modes", n: 1, rep: false, may: !!m[3], text: m[3] ? "次のうちいずれか1つを選んでもよい" : "次のうちいずれか1つを選ぶ", options: opts }];
+    }
+  }
   // 超次元ゾーンから出す：「自分の超次元ゾーンからコスト5以下の自然のサイキック・クリーチャー1枚をバトルゾーンに出す」
   if ((m = s.match(/^(?:自分の)?超次元ゾーンから(?:、)?(.+?)(\d+)(?:枚|体|つ)を(?:バトルゾーンに)?出(す|してもよい)$/)) && !/を|好きな数|合計/.test(m[1]))
     return alive(body(`${m[1]}を${m[2]}体、自分の超次元ゾーンから出${m[3]}`));
