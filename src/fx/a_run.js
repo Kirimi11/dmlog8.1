@@ -76,11 +76,11 @@ export function fxaRun(x, api) {
     case "moved": {
       const ids = moved.filter((id) => s0.z.battle.includes(id));
       if (!ids.length) return api.flash(`${x.text}：対象のクリーチャーがバトルゾーンにありません`, 3000), [];
-      const lbl = { tap: "タップ", untap: "アンタップ", grave: "破壊", hand: "手札に戻す" }[x.to] || x.to;
+      const lbl = { tap: "タップ", untap: "アンタップ", grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く", deck: x.bottom ? "山札の下に置く" : "山札の上に置く" }[x.to] || x.to;
       api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を${lbl}`, (s) =>
         ids.forEach((id) => {
           if (x.to === "tap" || x.to === "untap") s.cards[id] = { ...s.cards[id], tap: x.to === "tap" };
-          else api.place(s, id, x.to);
+          else api.place(s, id, x.to, x.to === "deck" ? { bottom: !!x.bottom } : undefined);
         })
       );
       return [];

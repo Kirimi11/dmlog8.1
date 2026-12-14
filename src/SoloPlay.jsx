@@ -5060,6 +5060,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "cards") return 1 + ((sc && sc.under) || []).length;
     if (p === "under") return ((sc && sc.under) || []).length;
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
+    // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
+    if (p === "discT") return s0.discT || 0;
+    if (p === "atkT") return new Set(s0.atkL || []).size;
+    if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
     if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
     if (p === "movedCost") return ((fxRef.current && fxRef.current.moved) || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0);
