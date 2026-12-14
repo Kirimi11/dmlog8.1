@@ -5,6 +5,7 @@ import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
+import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -232,6 +233,7 @@ export function cleanText(e) {
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
   t = normB3(t);
+  t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
   return normA2(normC(t));
 }
 
@@ -455,6 +457,7 @@ export function parseIf(c0) {
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
   if ((x = condA2(c))) return x; // 担当 a（2回目）：攻撃している相手・出たターン（src/fx/a2.js）
+  if ((x = condA4(c))) return x; // 担当 a（3回目）：攻撃中・このターン1つ目の呪文（src/fx/a4.js）
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
   // 「シールドが1つもないプレイヤーがいれば」（CRY-S-MAX ジャオウガの鬼エンド）
   if (/^(?:自分の)?シールドが1つもないプレイヤーがい(?:る)?$/.test(c)) return { noShAny: true };
@@ -1132,6 +1135,8 @@ function sealSentence(t) {
 function parseSentence(s0, ctx) {
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
   if (a2) return a2;
+  const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
+  if (a4) return a4;
   const seal = sealSentence(String(s0 || "").trim().replace(/^[▶■]/, ""));
   if (seal) return seal;
   const pre = pre_d(String(s0 || "").trim(), ctx || {});
@@ -1911,6 +1916,7 @@ const cache = new Map();
 // 面（face）の効果文を読む。kind: "creature" | "spell"
 export function parseFace(e, kind) {
   trigC();
+  trigA4(TRIG); // 担当 a（3回目）のきっかけ（src/fx/a4.js）
   const key = kind + "\u0001" + (e || "");
   if (cache.has(key)) return cache.get(key);
   const t = cleanText(expandKw(e, kind));
@@ -2053,6 +2059,7 @@ export function parseFace(e, kind) {
 export function effectsOf(card, mode) {
   if (!card) return null;
   trigC();
+  trigA4(TRIG); // 担当 a（3回目）のきっかけ（src/fx/a4.js）
   if (mode === "spell") {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;

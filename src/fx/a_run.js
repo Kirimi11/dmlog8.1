@@ -5,6 +5,7 @@
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { fxa4Run } from "./a4.js";
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
 const powOf = (api, s0, id) => {
   const bs = api.boardStats(s0)[id];
@@ -66,6 +67,7 @@ export function fxaDyn(x, api) {
 }
 
 export function fxaRun(x, api) {
+  if (/^a4/.test(x.op || "")) return fxa4Run(x, api); // 担当 a（3回目）の手順（src/fx/a4.js）
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
