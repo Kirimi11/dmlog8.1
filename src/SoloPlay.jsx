@@ -7074,7 +7074,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const c = oppCard(b.n);
             const tgt = atkDrop;
             const on = tgt && drag.oppc === i;
-            return (
+            // 零龍星雲（儀）は《滅亡の起源 零無》の横に小さくまとめる
+            const isRit = (x) => { const xc = x && x.n && oppCard(x.n); return !!xc && /零龍星雲/.test(xc.t || ""); };
+            const zmI = o.battle.findIndex((x) => x.n === "滅亡の起源 零無");
+            if (zmI >= 0 && isRit(b)) return null;
+            const ritEl = i === zmI && o.battle.some(isRit) && (
+              <div key={"rit" + i} title="零龍星雲（儀）" style={{ display: "grid", gridTemplateColumns: `repeat(2, ${Math.round(ow * 0.45)}px)`, gap: 3, alignSelf: "center" }}>
+                {o.battle.map((x, j) => (isRit(x) ? <div key={j} data-oppc={j}><WideCard card={oppCard(x.n)} name={x.n} width={Math.round(ow * 0.45)} onClick={() => onZoom({ c: oppCard(x.n), n: x.n })} /></div> : null))}
+              </div>
+            );
+            return [
               <div key={"b" + i} data-oppc={i} className="dmCard" style={{ position: "relative", borderRadius: 4, boxShadow: on ? "0 0 0 3px #e0533d, 0 0 14px rgba(224,83,61,.8)" : tgt ? "0 0 0 2px rgba(224,83,61,.55)" : "none", transition: "box-shadow .15s" }}>
                 <div style={{ transform: b.tap ? "rotate(90deg)" : "none", margin: b.tap ? `0 ${(ow * 0.2) | 0}px` : 0, flexShrink: 0, transition: "transform .25s ease" }}>{c ? <WideCard card={c} name={b.n} width={ow} onClick={() => onZoom({ c, n: b.n })} /> : <CardBack w={ow} />}</div>
                 {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
@@ -7087,8 +7096,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 )}
                 {typeof b.ex === "number" && <span style={{ position: "absolute", top: -5, left: -4, fontSize: 8.5, fontWeight: 800, color: "#fff", background: EX_COLORS[b.ex % EX_COLORS.length], border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none" }}>EX</span>}
 {b.sl > 0 && <span style={{ position: "absolute", bottom: -5, left: "50%", transform: "translateX(-50%)", fontSize: 8.5, fontWeight: 800, color: "#fff", background: "#4a4a5a", border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none", whiteSpace: "nowrap" }}>封印{b.sl}</span>}
-              </div>
-            );
+              </div>,
+              ritEl,
+            ];
           })}
           {!o.battle.length && <span style={{ fontSize: 11, color: P.sub }}>相手のバトルゾーン（なし）</span>}
         </div>
@@ -7113,12 +7123,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
   };
   const myBattle = () => {
-    const ids = st.z.battle;
+    // 零龍星雲（儀）は《滅亡の起源 零無》の横に小さく重ねて表示する（盤面を見やすく）
+    const zmId = st.z.battle.find((id) => st.cards[id].zm);
+    const rits = zmId != null ? st.z.battle.filter((id) => st.cards[id].up && /零龍星雲/.test((st.cards[id].c && st.cards[id].c.t) || "")) : [];
+    const ids = st.z.battle.filter((id) => !rits.includes(id));
     const avail = fieldW - 16;
     const base = wide ? (shortH ? 44 : Math.round(Math.min(96, Math.max(56, vp.h * 0.1)))) : Math.round(Math.min(84, Math.max(52, vp.h * 0.078)));
-    const per = (w) => ids.reduce((a, id) => a + (st.cards[id].tap ? Math.round(w * 1.4) : w) + 6, 0);
+    const per = (w) => ids.reduce((a, id) => a + (st.cards[id].tap ? Math.round(w * 1.4) : w) + 6, 0) + (rits.length ? Math.round(w * 0.9) + 8 : 0);
     let bw = base;
     while (bw > 38 && per(bw) > avail) bw -= 2;
+    const ritW = Math.round(bw * 0.45);
     return (
       <div data-zone="battle" style={{ position: "relative", flex: 1, minHeight: Math.round(bw * 1.4) + 26, borderRadius: 14, padding: "17px 6px 7px", background: `radial-gradient(ellipse at 50% 55%, rgba(${ME_TINT},.02), rgba(${ME_TINT},.08))`, border: `1px solid rgba(${ME_TINT},.2)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>
@@ -7128,15 +7142,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </button>
         )}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: 8 }}>
-          {ids.map((id) => (
+          {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
               <PlayCard field card={st.cards[id]} w={bw} power stat={statFor(id)} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} glow={hiOf(id, "battle")} />
               {exTag(id)}
               {hyTag(id)}
               {slTag(id)}
               {eqTag(id)}
-            </div>
-          ))}
+            </div>,
+            id === zmId && rits.length > 0 && (
+              <div key={id + "rit"} title="零龍星雲（儀）" style={{ display: "grid", gridTemplateColumns: `repeat(2, ${ritW}px)`, gap: 3, marginLeft: -2, alignSelf: "center" }}>
+                {rits.map((r) => (
+                  <PlayCard key={r} field card={st.cards[r]} w={ritW} cid={r} onPointerDown={startDrag(r)} dragging={drag && drag.id === r} tag={fxTag(r)} glow={hiOf(r, "battle")} />
+                ))}
+              </div>
+            ),
+          ])}
           {!ids.length && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札のカードをここへ動かすと出せます</span>}
         </div>
       </div>
