@@ -3255,6 +3255,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sickOf = (id) => {
     const c = st.cards[id];
     if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
+    // リンクしたゴッド（804.5）・覚醒したサイキック・クリーチャー（覚醒リンクを含む：805.6）は召喚酔いしない
+    if (c.link != null && st.z.battle.includes(c.link)) return false;
+    if ((c.cells || []).length) return false;
+    if (c.flipFrom && c.flipFrom.c && /サイキック/.test(c.c.t || "") && (parseInt(c.c.k, 10) || 0) > (parseInt(c.flipFrom.c.k, 10) || 0)) return false;
     const k = kwsOf(id);
     return !k.has("スピードアタッカー");
   };
