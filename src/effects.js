@@ -3,7 +3,7 @@ import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
-import { normB3 } from "./fx/b3.js";
+import { normB3, extra_b3 } from "./fx/b3.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -1140,6 +1140,11 @@ function parseSentence(s0, ctx) {
   if (Array.isArray(r) && r.length && r.every((x) => x.k === "manual" || loose(x))) {
     for (const f of [extra_a, extra_b, extra_c, extra_d, extra_e, extra_b2]) {
       const y = f(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
+    // 担当 b（2回目）の読み取り
+    {
+      const y = extra_b3(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
   }

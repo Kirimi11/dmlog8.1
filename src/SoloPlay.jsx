@@ -11,7 +11,7 @@ import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
-import { destroyWatchersB3, enterNthB3, graveLeaveB3 } from "./fx/b3.js";
+import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
@@ -1330,14 +1330,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (left.length && opt.auto) {
       const effs = n.z.battle.filter((b) => n.cards[b].up && n.cards[b].c).flatMap((b) =>
-        shieldLeaveWatchers(n.cards[b].c).filter((w, wi) => {
+        [...shieldLeaveWatchers(n.cards[b].c), ...shieldLeaveB3(n.cards[b].c)].filter((w, wi) => {
           // 「各ターンに1度」：このターンにもう使ったものは出さない
           if (!w.once) return true;
           const key = `${b}:${wi}`;
           if ((n.slOnce || {})[key] === n.turn) return false;
           n.slOnce = { ...(n.slOnce || {}), [key]: n.turn };
           return true;
-        }).map((w) => mkEff(b, n.cards[b].n, w.steps, "shieldleave")));
+        }).map((w) => mkEff(b, n.cards[b].n, w.steps.map((y) => ({ ...y, src: y.src != null ? y.src : b })), "shieldleave")));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
   };
@@ -5135,6 +5135,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f = p.w ? parseFilter(p.w) : null;
       return ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.cards[id] && (!f || f.loose || matchFilter(f, s0.cards[id].c))).length;
     }
+    // 担当b3：両方のバトルゾーンのクリーチャー（相手のぶんは対戦の相手の盤面から）・自分のクリーチャーの種族の数（ex の種族は除く）
+    if (p.b3 === "bothCr") return s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c)).length + (vs && oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.filter((b) => b && b.n && !b.nc).length : 0);
+    if (p.b3 === "races") return new Set(s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c)).flatMap((id) => s0.cards[id].c.r || []).filter((r) => r && r !== p.ex)).size;
+    if (p.b3 === "both") {
+      const f = parseFilter(p.w || "クリーチャー");
+      return s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c && matchFilter(f, s0.cards[id].c)).length + (vs && oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.filter((b) => b && b.n && oppCard(b.n) && matchFilter(f, oppCard(b.n))).length : 0);
+    }
+    if (p.b3 === "civB") return new Set(s0.z.battle.filter((id) => s0.cards[id].up !== false && s0.cards[id].c).flatMap((id) => civsOf(s0.cards[id].c))).size;
     if (p.zone) return (s0.z[p.zone] || []).filter((id) => (p.zone !== "battle" || s0.cards[id].up !== false) && (!p.other || id !== src) && tapOk(s0, id, p.tapf) && (!p.f || p.f.loose || matchFilter(p.f, s0.cards[id].c))).length;
     return 1;
   };
