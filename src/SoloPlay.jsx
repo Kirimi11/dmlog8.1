@@ -6198,6 +6198,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(mv.some((id) => s0.cards[id] && refMatch(c.movedW, s0.cards[id].c)));
     }
     if (c.lookHas) return neg(s0.z.look.some((id) => refMatch(c.lookHas, s0.cards[id].c)));
+    if (c.lookAll && /^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => isCreature(s0.cards[id].c) && costOf(s0.cards[id].c) === costOf(s0.cards[s0.z.look[0]].c))); // 担当 b（3回目）：コストがそろっているか
     if (c.lookAll) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
     if (c.myTurn) return neg(!vs || vsTurn !== "opp");
     const f = c.w ? parseFilter(c.w.replace(/^他の/, "")) : null;
