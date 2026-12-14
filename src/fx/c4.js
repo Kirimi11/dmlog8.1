@@ -2,11 +2,45 @@
 // normC4：cleanText の最後（normC3 の中）で、読める書き方に言いかえる
 // extra_c4：本体で「手で処理」になった文を手順にする（extra_c3 から呼ぶ）
 // oppEnterC4 / oppEnterC4Run：相手のクリーチャーが「召喚以外の方法で」「コストを支払わずに」「手札以外から」などで出た時（対戦）
-import { parseFace } from "../effects.js";
+import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
+
+// ---------- 言いかえ ----------
+const CIVS = "(?:光|水|闇|火|自然)";
+const civOr = (w) => w.match(/光|水|闇|火|自然/g).join("または");
+export function normC4(t) {
+  return (
+    String(t || "")
+      // 「（自分の）水、闇、火、または自然のクリーチャーを召喚した時、あるいは、（自分の）水、闇、火、または自然の呪文を唱えた時、〜」（彩空の精霊フォルテイン・彩大闘機マックスガイザー）
+      // → 召喚によって出た時（enterWatchers）と、呪文を唱えた時（【SPF】）の2行に分ける
+      .replace(new RegExp(`(^|\\n)(\\s*)(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})のクリーチャーを召喚した時、あるいは、(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})の呪文を唱えた時、([^\\n]+)`, "g"), (m0, a, b, c1, c2, x) => `${a}${b}自分の${civOr(c1)}のクリーチャーが召喚によって出た時、${x}\n${b}自分が呪文を唱えた時、【SPF:${c2}の呪文】${x}`)
+      // 「誰かが呪文を唱えた時、〜」（日輪の守護者ソル・ガーラ・光器ナターリャ）→ 自分が唱えた時と相手が唱えた時の2行に
+      .replace(/(^|\n)(\s*)誰かが呪文を唱えた時、([^\n]+)/g, "$1$2自分が呪文を唱えた時、$3\n$2相手が呪文を唱えた時、$3")
+      // 「相手が呪文を唱えた時、このクリーチャーをバトルゾーンから自分の手札に戻す」（闘龍騎リューガライザー）
+      .replace(/(相手が呪文を唱えた時、)このクリーチャーをバトルゾーンから自分の手札に戻す。/g, "$1このクリーチャーを自分の手札に戻す。")
+      // 「相手は呪文を唱えた時、自分自身の手札を1枚選んで捨て、自分自身のマナゾーンからカードを1枚選んで持ち主の墓地に置く」（崩壊の影デス・タギア）
+      .replace(/(^|\n)(\s*)相手は呪文を唱えた時、自分自身の手札を1枚選んで捨て、自分自身のマナゾーンからカードを1枚選んで持ち主の墓地に置く。/g, "$1$2相手が呪文を唱えた時、相手は自身の手札を1枚選んで捨てる。相手は自身のマナゾーンのカードを1枚選び、墓地に置く。")
+  );
+}
+
+// ---------- 文の読み取り ----------
+let busy = false;
+export function extra_c4(s0, ctx) {
+  if (busy) return null;
+  busy = true;
+  try {
+    return extraC4(String(s0 || "").trim().replace(/。$/, ""), ctx || {});
+  } finally {
+    busy = false;
+  }
+}
+// eslint-disable-next-line no-unused-vars
+function extraC4(s, ctx) {
+  return null;
+}
 
 // ---------- 相手のクリーチャーが（出方の条件つきで）出た時 ----------
 // 「相手のクリーチャーが召喚以外の方法で出た時、そのクリーチャーを破壊する」（魔誕音像スカルテット）
@@ -136,3 +170,63 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
   }
   return out;
 }
+
+// ---------- 自分の（〜の）クリーチャーが相手（プレイヤー）を攻撃する時 ----------
+// 「自分のクリーチャーが相手を攻撃する時、カードを1枚引いてもよい」（マサオカ・ドラムハイカー）
+// 「自分のパワー6000以上のクリーチャーが相手プレイヤーを攻撃する時」（錬粋SANDAR-33）・「自分のドラゴンが相手プレイヤーを攻撃する時」（地龍神バラフィオル）
+// 「自分の他の、《聖帝リオン・ザード》以外のクリーチャーが相手プレイヤーを攻撃する時」・「自分の他のクリーチャーが相手プレイヤーを攻撃する時、このターン、そのクリーチャーのパワーを+6000し〜」（シンベロム）
+// 「自分の《ボルメテウス・武者・ドラゴン》が攻撃する時」（ムシャ・ルピア）
+// → [{ text, other, f, notName, player（相手プレイヤーへの攻撃だけ）, steps（atk：攻撃しているクリーチャーへの手順） }]
+export function allyAtkC4(card) {
+  const out = [];
+  if (!card) return out;
+  for (const f0 of [card, ...(card.b || [])]) {
+    if (!f0 || !f0.e) continue;
+    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      let m = l.match(/^自分の、?(他の、?)?(?:《([^》]+)》以外の)?([^、。「」]{0,20}?)が(相手プレイヤー|相手)を攻撃する時、(.+)$/);
+      let named = null;
+      if (!m) {
+        const m2 = l.match(/^自分の《([^》]+)》が攻撃する時、(.+)$/);
+        if (!m2) continue;
+        named = m2[1];
+        m = [m2[0], "", "", "", "", m2[2]];
+      }
+      const [, other, notName, w0, , rest] = m;
+      let f = {};
+      if (named) f = { name: named };
+      else if (w0 && w0 !== "クリーチャー") {
+        const w = w0.replace(/の$/, "");
+        f = parseFilterC4(/クリーチャー$/.test(w) || /^(?:ドラゴン|[ァ-ヴー・]{3,})$/.test(w) ? w : "");
+        if (!f) continue;
+      }
+      const steps = [];
+      let ok = true;
+      let buf = "";
+      const flush = () => {
+        if (buf) steps.push(...body(buf));
+        buf = "";
+      };
+      for (const sen of rest.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean)) {
+        if (/そのクリーチャー|^それ/.test(sen)) {
+          if (/このクリーチャー/.test(sen) || !/^(?:このターン、)?そのクリーチャー/.test(sen)) {
+            ok = false;
+            break;
+          }
+          flush();
+          const st = body(sen.replace(/そのクリーチャー/g, "このクリーチャー"));
+          steps.push(...st.map((x) => ({ ...x, atk: true })));
+        } else buf += sen;
+      }
+      flush();
+      if (!ok || !steps.length || hasMan(steps) || steps.some((y) => y.k === "ask" || y.fighter)) continue;
+      out.push({ text: l, other: !!other, f, notName: notName || null, player: !named, steps });
+    }
+  }
+  return out;
+}
+const parseFilterC4 = (w) => {
+  if (!w) return null;
+  const f = parseFilter(w);
+  return f.loose || f.word === "以外" ? null : f;
+};

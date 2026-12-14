@@ -2,13 +2,14 @@
 // normC3：cleanText の最後（normC の中）で、読める書き方に言いかえる
 // extra_c3：本体で「手で処理」になった文を手順にする（extra_c から呼ぶ）
 import { parseFace, parseFilter } from "../effects.js";
+import { normC4, extra_c4 } from "./c4.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps;
 
 // ---------- 言いかえ ----------
 export function normC3(t) {
   return (
-    String(t || "")
+    normC4(String(t || "")) // 担当 c（3回目）の言いかえ
       // 「数字を1つ言う」「数字をひとつ選ぶ」「数をひとつ選んで言う」→「数字を1つ選ぶ」（宣言する手順。本体の fixDeclare で読む）
       .replace(/(^|[、。\n]|BR\s*[−\-]\s*)数字を(?:1|ひと)つ(?:言う|選ぶ|選んで言う)。/g, "$1数字を1つ選ぶ。")
       .replace(/(^|[、。\n])数を(?:1|ひと)つ選んで言う。/g, "$1数字を1つ選ぶ。")
@@ -101,7 +102,7 @@ export function extra_c3(s0, ctx) {
   if (busy) return null;
   busy = true;
   try {
-    return extraC3(String(s0 || "").trim().replace(/。$/, ""), ctx || {});
+    return extraC3(String(s0 || "").trim().replace(/。$/, ""), ctx || {}) || extra_c4(s0, ctx || {});
   } finally {
     busy = false;
   }
