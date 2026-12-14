@@ -1928,6 +1928,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const entered = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].up);
     if (!entered.length && n.z.mana.every((id) => prev.z.mana.includes(id))) return;
     const effs = [];
+    // 「このクリーチャーが自分の墓地から出た時、〜」
+    entered.forEach((x) => {
+      if (zoneOf(prev, x) !== "grave" || !n.cards[x].c) return;
+      const e = effectsOf(n.cards[x].c, "fromgrave");
+      if (e && e.steps && e.steps.length) effs.push(mkEff(x, n.cards[x].n, e.steps.map((y) => ({ ...y, src: x })), "fromgrave"));
+    });
     // S-MAX進化：自分のS-MAX進化クリーチャーが2体以上あれば、そのうちの1体を残し、残りをすべて手札に戻す
     const smax = n.z.battle.filter((id) => n.cards[id].up && /S-MAX進化/.test((n.cards[id].c && n.cards[id].c.t) || ""));
     if (smax.length >= 2 && entered.some((id) => smax.includes(id)))
@@ -1993,7 +1999,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nameFor = (s, id) => (s.cards[id].up ? `《${s.cards[id].n}》` : "裏向きのカード");
   // カードを動かす（盤面 s を直接書き換える）
   // 担当 e：マナゾーンのカードの文明（「自分のマナゾーンにあるカードは、すべての文明を持つ」があれば5文明すべて）
-  const mCivs = (s0, id) => ([...s0.z.battle, ...castleUps(s0)].some((b) => s0.cards[b].up && s0.cards[b].c && manaMods(s0.cards[b].c).allCivs) ? ["光", "水", "闇", "火", "自然"] : civsOf(s0.cards[id].c));
+  const mCivs = (s0, id) => {
+    const src = [...s0.z.battle, ...castleUps(s0)].filter((b) => s0.cards[b].up && s0.cards[b].c).map((b) => manaMods(s0.cards[b].c));
+    const c = s0.cards[id].c;
+    const twin = !!(c && c.b && c.b.length && /／/.test(c.n || ""));
+    return src.some((m) => m.allCivs || (twin && m.twinAllCivs)) ? ["光", "水", "闇", "火", "自然"] : civsOf(c);
+  };
   // 相手の場の「相手のクリーチャーはタップして出る」が、いま出るこのクリーチャーに効くか
   const tiFirstRef = useRef("");
   const tapInHit = (s, id) => {
@@ -2511,7 +2522,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     osDoneRef.current = true;
     queue(l);
   };
+  // 「このクリーチャーは、可能なら毎ターン攻撃する」（ヒッピ＝コッピなど）：攻撃できるのに攻撃していなければ、ターン終了の前に知らせる（もう一度押すと終了）
+  const mustAtkRef = useRef("");
   const endTurn = () => {
+    const must = st.z.battle.filter((id) => canAttack(id) && /(?:^|\n)\s*(?:■\s*)?このクリーチャーは、可能なら毎ターン攻撃する。?\s*(?:$|\n)/.test(String((st.cards[id].c && st.cards[id].c.e) || "").normalize("NFKC")));
+    const mk = `${st.turn}|${must.join(",")}`;
+    if (must.length && mustAtkRef.current !== mk) {
+      mustAtkRef.current = mk;
+      return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら毎ターン攻撃します。攻撃してから終了してください（攻撃しないなら、もう一度「ターン終了」）`, 4000);
+    }
+    mustAtkRef.current = "";
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
     // アビスラッシュで出したクリーチャーは、このターンの終わりに山札の下へ
@@ -4685,7 +4705,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時" };
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});

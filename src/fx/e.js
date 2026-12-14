@@ -205,6 +205,8 @@ export function manaMods(card) {
   const ls = linesOf(card);
   return {
     allCivs: ls.some((l) => /^自分のマナゾーンにあるカードは、すべての文明を持つ。?$/.test(l)),
+    // 久遠の本質の月面：「自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ」
+    twinAllCivs: ls.some((l) => /^自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ。?$/.test(l)),
     untapCharged: ls.some((l) => /^カードを自分の手札からマナゾーンに置いた時、そのカードをアンタップする。?$/.test(l)),
     twinUntap: ls.some((l) => /^ツインパクトカードを自分のマナゾーンに置いた時、(?:自分の)?マナゾーン(?:にある|の)カードを1枚アンタップする。?$/.test(l)),
   };
