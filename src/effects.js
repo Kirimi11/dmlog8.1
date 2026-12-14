@@ -3586,6 +3586,8 @@ export function bwinWatchers(card) {
 }
 // 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが攻撃する時」
 export { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
+// 担当 c（3回目）：相手のクリーチャーが出方の条件つきで出た時・自分のクリーチャーが相手プレイヤーを攻撃する時・相手のクリーチャーが（自分を）攻撃する時
+export { oppEnterC4, allyAtkC4, oppAtkC4 } from "./fx/c4.js";
 // 追加ルール（src/fx/）から使う本体の読み取り
 export { parseSentence2 as fxParse, parseGrant as fxGrant, parseOppAct as fxOppAct, perOf as fxPerOf, oFilter as fxOFilter, oDest as fxODest, destX as fxDestX };
 
