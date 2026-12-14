@@ -2548,6 +2548,7 @@ function FilterPanel({ f, styles, onClose }) {
 
 // 下の検索バー：カード名・条件・並べ替え・閉じる
 function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseBtn }) {
+  const [sortOpen, setSortOpen] = useState(false);
   const P = palette();
   const barBtn = (on) => ({
     flexShrink: 0,
@@ -2582,10 +2583,33 @@ function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseB
           <span style={{ position: "absolute", top: -6, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: "#fff", color: P.accent, border: `1px solid ${P.accent}`, fontSize: 10, fontWeight: 700, lineHeight: "15px" }}>{f.condCount}</span>
         )}
       </button>
-      <button onClick={() => f.setSort((SORTS[(SORTS.findIndex((s) => s[0] === f.sort) + 1) % SORTS.length] || SORTS[0])[0])} style={barBtn(false)}>
-        <ArrowUpDown size={18} />
-        {sortLabel}
-      </button>
+      <div style={{ position: "relative" }}>
+        <button onClick={() => setSortOpen((v) => !v)} aria-label="並べ替えを選ぶ" aria-expanded={sortOpen} style={barBtn(sortOpen)}>
+          <ArrowUpDown size={18} />
+          {sortLabel}
+        </button>
+        {sortOpen && (
+          <>
+            <div onClick={() => setSortOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+            <div role="menu" style={{ position: "absolute", bottom: "calc(100% + 6px)", right: 0, zIndex: 41, background: P.card || "#fff", border: `1px solid ${P.line || "#ddd"}`, borderRadius: 10, boxShadow: "0 4px 16px rgba(0,0,0,0.18)", padding: 4, minWidth: 140 }}>
+              {SORTS.map(([k, l]) => (
+                <button
+                  key={k}
+                  role="menuitemradio"
+                  aria-checked={f.sort === k}
+                  onClick={() => {
+                    f.setSort(k);
+                    setSortOpen(false);
+                  }}
+                  style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", border: "none", borderRadius: 8, background: f.sort === k ? P.accent : "transparent", color: f.sort === k ? "#fff" : P.text || "inherit", fontSize: 14, fontWeight: f.sort === k ? 700 : 400, fontFamily: "inherit", cursor: "pointer" }}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
       <button onClick={onCloseBtn} style={barBtn(false)}>
         {closeIcon}
         {closeLabel}
