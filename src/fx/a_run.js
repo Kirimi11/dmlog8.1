@@ -145,6 +145,22 @@ export function fxaRun(x, api) {
       if (api.oppSnap && v > 0) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmax: v - 1 }, tapf: null, cond: `パワー${v}より小さいクリーチャー`, text: `パワー${v}より小さいクリーチャーをすべて破壊する` }, (s0.cards[x.src] && s0.cards[x.src].n) || "");
       return [];
     }
+    case "reshuf": {
+      // 手札（シールド）の枚数を数え、すべて山札に加えてシャッフルし、同じ枚数を引く（シールドにする）
+      const ids = (s0.z[x.from] || []).slice();
+      const n = ids.length;
+      api.change(`効果：${x.from === "hand" ? "手札" : "シールド"}${n}枚を山札に加えてシャッフルし、${n}枚を${x.from === "hand" ? "引く" : "シールドにする"}`, (s) => {
+        ids.forEach((id) => api.place(s, id, "deck", { force: true }));
+        const d = s.z.deck.slice();
+        for (let i = d.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [d[i], d[j]] = [d[j], d[i]];
+        }
+        s.z.deck = d;
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], x.from === "hand" ? "hand" : "shield");
+      });
+      return [];
+    }
     case "selfz": {
       // このカード自身を、from にあるときだけ to へ（ターンの終わりの予約など。ほかのゾーンへ移っていたら何もしない）
       const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
