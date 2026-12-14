@@ -49,11 +49,14 @@ export function fxaDyn(x, api) {
     y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : `コスト${v}以下`}）`;
   }
   if (x.dynPow) {
-    const k = countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
+    const sp = x.dynPow.selfPow;
+    const k = sp ? (x.src != null && api.s0.z.battle.includes(x.src) ? powOf(api, api.s0, x.src) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
-    y.text = `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    y.text = sp ? `${x.text}（いまのパワー${k}を足して${k * 2}）` : `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    if (sp && !y.power && (y.kws || []).length) return y;
     if (!y.power && !y.bplus) {
       api.flash(`${x.text}：数えた数が0なので変わりません`, 3000);
       return null;
