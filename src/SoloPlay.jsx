@@ -698,6 +698,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppLossRef = useRef(null); // 相手のエレメントが破壊された・相手が手札を捨てた時の能力を待機に入れる（最新の関数）
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
   const oppDiscRef = useRef(null); // 相手が自身の手札を捨てた時の能力を待機に入れる（最新の関数）
+  const zmDrewRef = useRef(false); // 相手の《滅亡の起源 零無》の「ゲーム開始時、相手はもう1枚カードを引く」をこのゲームで引いたか
+  const zmDrawRef = useRef(null); // それを引く（最新の関数）
   oppSnapRef.current = oppSnap;
   const [gyakuPay, setGyakuPay] = useState(null); // 逆転撃：次の自分のターンのはじめに払うコスト [{ name, n, civs }]
   const [vsPeek, setVsPeek] = useState(null); // 効果で見た相手の手札（名前の一覧）。null＝まだ届いていない
@@ -956,6 +958,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               oppActRef.current = Date.now();
             }
             setOppSnap((o) => (o && o.v === r.opp.v ? o : r.opp));
+            // 相手の《滅亡の起源 零無》：ゲーム開始時、相手（自分）はもう1枚カードを引く（ゲームごとに1回）
+            if (!zmDrewRef.current && Array.isArray(r.opp.battle) && r.opp.battle.some((b) => b && b.n === "滅亡の起源 零無") && zmDrawRef.current) {
+              zmDrewRef.current = true;
+              zmDrawRef.current();
+            }
             // 公開ゾーンに入った・公開ゾーンから出たカードを、しばらく表示する（使ったカードとして出すものは除く）
             if (!oppPrevRef.current || oppPrevRef.current.v !== r.opp.v) {
               const prevSnap = oppPrevRef.current;
@@ -2315,6 +2322,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
     });
   };
+  zmDrawRef.current = () => {
+    if (!live.current.z.deck.length) return;
+    change("相手の《滅亡の起源 零無》の効果：ゲーム開始時、もう1枚カードを引く", (s) => {
+      if (s.z.deck.length) place(s, s.z.deck[0], "hand");
+    });
+    flash("相手の《滅亡の起源 零無》の効果で、カードをもう1枚引きました", 4000);
+  };
   const untapAll = () =>
     change("全アンタップ", (s) => {
       [...s.z.mana, ...s.z.battle].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
@@ -3592,6 +3606,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsReady(false);
     startingRef.current = false;
     oppKeyRef.current = { k: "", seen: new Set(), buf: new Map() }; // 相手のデッキは毎ゲーム見分けなおす
+    zmDrewRef.current = false;
     setVsPhase("game");
     setGameNo((g) => g + 1);
     setSplash(null);
