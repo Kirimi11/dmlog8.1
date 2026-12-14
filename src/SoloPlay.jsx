@@ -4,7 +4,7 @@
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
-import { recordLogVideo, canRecordVideo, saveVideo } from "./logVideo.js";
+import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickCharge, pickUse, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu } from "./cpu.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
@@ -646,6 +646,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [text.ready]);
   const fxRef = useRef(null);
   fxRef.current = fx;
+  // 対戦：相手のS・トリガーなどの処理が終わるのを待つ（終わったら攻撃側に trigdone を送る）
+  const busyRef = useRef(false);
+  busyRef.current = !!(pay || evo);
+  const trigWaitRef = useRef(null);
+  const atkEndWaitRef = useRef([]); // 相手のS・トリガーの処理が終わるのを待っている、自分の攻撃の終わり（クリーチャーの id）
   const keyRef = useRef(0);
   const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
   const vsWaitRef = useRef(null); // 相手の返事を待っている自分の攻撃 { by, id }
@@ -728,8 +733,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppPrevRef = useRef(null);
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
-  const [vidDone, setVidDone] = useState(null); // 録画できた動画 { blob, ext }（写真に保存するボタン用）
-  const [vidProg, setVidProg] = useState(null); // ログ動画の保存中：[何行目, 全部]
   const [coin, setCoin] = useState(null); // 先攻・後攻を決めるコイン { first: 自分が先攻か, key }
   const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
   const [vsResult, setVsResult] = useState(null); // 勝ち負け { win, reason, turn, saved }
@@ -1266,6 +1269,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!hit.length) return;
     hit.forEach((id) => hyperOn(n, id));
     setTimeout(() => flash(`Zラッシュ：${hit.map((id) => `《${n.cards[id].n}》`).join("")}のハイパーモードを解放`, 3500), 50);
+  };
+  // 対戦：相手のシールドが離れた（ブレイクした・効果で離れた）とき、自分のZラッシュを解放する
+  const zrushOpp = () => {
+    const s0 = live.current;
+    const hit = s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].hp && s0.cards[id].hp.zrush && !s0.cards[id].hy);
+    if (!hit.length) return;
+    change(`Zラッシュ（相手のシールドが離れた）：${hit.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => hit.forEach((id) => hyperOn(s, id)));
+    flash(`Zラッシュ：${hit.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, 3500);
   };
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   // 担当 e：シールドが離れた時（オシオキムーン）・このターンにシールドが置かれた・マナに置いた時のアンタップ（カサブランカ・コンダマ）
@@ -3788,6 +3799,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     vsResultRef.current = r;
     setVsResult(r);
     setTurnBanner(null);
+    // 勝負がついたら、処理中・待機中の効果や宣言・返事待ちをすべて片づける（画面に残って対戦が終わらないことがないように）
+    pendRef.current = [];
+    setF(null);
+    setTrigAsk(null);
+    setPay(null);
+    setEvo(null);
+    clearInterval(trigWaitRef.current);
+    trigWaitRef.current = null;
+    atkEndWaitRef.current = [];
+    vsWaitRef.current = null;
+    setVsWait(null);
     // この部屋の戦績に入れる（相手のデッキは相手が使っているデッキの名前。待合画面で直せる）
     setRoomRec((l) => [...l, { k: Date.now(), win, reason, turn: r.turn, first: !!(vs && vs.first === vs.seat), myDeck: deckName, deckId, oppDeck: oppDeckRef.current || "", saved: false }]);
     setSplash({ win, key: Date.now() });
@@ -3958,6 +3980,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => (s.lastBrk = { id: wid0, n: m.broke }));
+        if (m.broke > 0) zrushOpp();
         flash(m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
@@ -3969,7 +3992,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃してブロックされなかった時（シールドをブレイクした・とどめの攻撃）
       if (!m.blocked && !m.battle && wid0 && opt.auto && live.current.z.battle.includes(wid0)) startFx(wid0, "unblk");
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
-      if (!m.lose && wid0) setTimeout(() => atkEnd(wid0), 100);
+      // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
+      if (!m.lose && wid0) {
+        if (m.trig && m.broke > 0) atkEndWaitRef.current = [...atkEndWaitRef.current, wid0];
+        else setTimeout(() => atkEnd(wid0), 100);
+      }
+    } else if (m.t === "trigdone") {
+      const ids = atkEndWaitRef.current;
+      atkEndWaitRef.current = [];
+      ids.forEach((id, k) => setTimeout(() => atkEnd(id), 100 + k * 50));
     } else if (m.t === "won") {
       // 相手がカードの効果で勝つ：「相手が勝つ時、かわりに」「相手は勝てない」があれば使う
       if (vsResultRef.current) return;
@@ -4433,6 +4464,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return nm;
   };
   const vsTakeRef = useRef(null);
+  // ブレイクされたあと、S・トリガーなどの宣言・効果の処理がすべて終わったら（少しの間なにも処理していなければ）相手に知らせる
+  const waitTrigDone = () => {
+    clearInterval(trigWaitRef.current);
+    let calm = 0;
+    let n = 0;
+    trigWaitRef.current = setInterval(() => {
+      n++;
+      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
+      calm = busy ? 0 : calm + 1;
+      if (calm >= 3 || n > 1200) {
+        clearInterval(trigWaitRef.current);
+        trigWaitRef.current = null;
+        vsSend({ t: "trigdone" });
+      }
+    }, 250);
+  };
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
@@ -4466,7 +4513,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.oppAtk = false;
         });
         if (opt.auto && rest.length) queue(brokenEffs(rest));
-        return vsSend({ t: "atkres", broke: rest.length });
+        vsSend({ t: "atkres", broke: rest.length, trig: !!opt.auto });
+        return opt.auto && waitTrigDone();
       }
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
@@ -4478,7 +4526,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (opt.auto) {
         trigDecl(got, true, true);
       }
-      vsSend({ t: "atkres", broke: ids.length });
+      vsSend({ t: "atkres", broke: ids.length, trig: !!opt.auto });
+      if (opt.auto) waitTrigDone();
     } else {
       const myId = (st.z.battle[a.target] && (!a.tname || st.cards[st.z.battle[a.target]].n === a.tname) ? st.z.battle[a.target] : st.z.battle.find((id) => st.cards[id].n === a.tname)) || null;
       // クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動など）は攻撃されない：バトルせず、攻撃はそこで終わる
@@ -4920,6 +4969,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果を待機に入れる。処理中の効果がないときは、同じ操作で誘発した効果（出た時・他のカードの誘発など）を少し待ってまとめ、
   // 2つ以上なら処理する順番を選べるようにする（ドロー・ブーストなどの自動の効果も、すぐには処理しない）
   const queue = (effs) => {
+    if (vs && vsResultRef.current) return; // 勝負がついたあとは効果を処理しない
     effs = flatEffs(effs.filter(Boolean));
     if (!effs.length) return;
     const cur = fxRef.current;
@@ -6516,7 +6566,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const note = (has) => (has || crS === spS ? "" : "（S・トリガーを与えられている時だけ）");
           const oc = { text: `《${crF.n || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}`, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
           const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える${note(spS)}`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
-          return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: spS && !crS ? [os, oc] : [oc, os], src: id }];
+          // 「呪文を唱えられない」「クリーチャーを出せない」などで使えない面は出さない（チャクラ・デル・フィンなど）
+          const blC = blockedBy(faceOf(c0, "creature"), "creature");
+          const blS = blockedBy(faceOf(c0, "spell"), "spell");
+          // S・トリガーを与えられていなければ、S・トリガーが書かれていない面はS・トリガーでは使えない
+          const granted = !!byFx || grantRef.current.has(id);
+          // （S・トリガーが書かれた面が使えない時に、もう一方の面をかわりに使うことはできない）
+          const sBlocked = (spS && blS) || (crS && blC);
+          const noS = (has) => sBlocked && !granted && crS !== spS && !has && "S・トリガーが書かれていない面";
+          const ops = (spS && !crS ? [[os, blS || noS(spS)], [oc, blC || noS(crS)]] : [[oc, blC || noS(crS)], [os, blS || noS(spS)]]).filter(([, b]) => !b).map(([o]) => o);
+          if (!ops.length) {
+            const why = blC || blS;
+            return flash(`《${live.current.cards[id].n}》は使えません：${why}`, 4000), [];
+          }
+          if (blC || blS) flash(`${blC ? "クリーチャー" : "呪文"}の面は使えません：${blC || blS}`, 3500);
+          return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: ops, src: id }];
         }
       }
       if (side === 1 && !c0._sw) change(`《${live.current.cards[id].n}》の《${faceNames(c0)[1]}》側を唱える`, (s) => (s.cards[id] = { ...s.cards[id], c: swapC(s.cards[id].c) }));
@@ -6526,6 +6590,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
     const mode = spellSide === false ? "creature" : spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
     const to = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
+    // 「呪文を唱えられない」「クリーチャーを出せない」：S・トリガーや効果で使うときも止める
+    {
+      const bl = blockedBy(faceOf(c, mode), mode === "spell" ? "spell" : "creature");
+      if (bl) {
+        flash(`《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられません" : "出せません"}：${bl}`, 4000);
+        change(`《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられない" : "出せない"}（${bl}）`, () => {});
+        return [];
+      }
+    }
     // 進化・NEOクリーチャー：重ねられるクリーチャーがいれば、進化するか（どれに重ねるか）を聞いてから出す
     {
       const info = mode === "creature" ? evoInfo(c) : null;
@@ -11925,41 +11998,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {l}
                 </button>
               ))}
-            {canRecordVideo() && (
-              <button
-                disabled={!!vidProg}
-                onClick={async () => {
-                  const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i }));
-                  const theirs = vs ? oppLog.map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
-                  const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
-                  if (!lines.length) return flash("ログがありません");
-                  setVidProg([0, lines.length]);
-                  try {
-                    const r = await recordLogVideo(lines, { onProgress: (i, n) => setVidProg([i, n]) });
-                    setVidDone(r);
-                    flash("録画できました。「写真に保存」を押してください", 4000);
-                  } catch (e) {
-                    flash(`動画を作れませんでした：${e.message}`, 3500);
-                  }
-                  setVidProg(null);
-                }}
-                style={sbtn(false, { padding: "4px 10px" })}
-              >
-                {vidProg ? `録画中 ${vidProg[0]}/${vidProg[1]}` : "動画で保存"}
-              </button>
-            )}
-            {vidDone && !vidProg && (
-              <button
-                onClick={async () => {
-                  const r = await saveVideo(vidDone.blob, vidDone.ext);
-                  if (r === "shared") flash("共有シートから「ビデオを保存」（写真）を選んでください", 4000);
-                  else if (r === "download") flash("ダウンロードしました（写真アプリに入らない場合はファイルから）", 4000);
-                }}
-                style={sbtn(true, { padding: "4px 10px" })}
-              >
-                写真に保存
-              </button>
-            )}
+            <button
+              onClick={async () => {
+                const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i }));
+                const theirs = vs ? oppLog.map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
+                const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
+                if (!lines.length) return flash("ログがありません");
+                let imgs;
+                try {
+                  imgs = renderLogImages(lines);
+                } catch (e) {
+                  return flash(`画像を作れませんでした：${e.message}`, 3500);
+                }
+                const r = await saveImages(imgs);
+                const many = imgs.length > 1 ? `（長いので${imgs.length}枚に分けました）` : "";
+                if (r === "shared") flash(`共有シートから「画像を保存」を選ぶと写真に入ります${many}`, 4000);
+                else if (r === "download") flash(`画像をダウンロードしました${many}`, 4000);
+              }}
+              style={sbtn(false, { padding: "4px 10px" })}
+            >
+              画像で保存
+            </button>
             <button onClick={() => setShowHist(false)} style={sbtn(false)}>
               閉じる
             </button>

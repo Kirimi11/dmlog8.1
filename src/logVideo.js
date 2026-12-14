@@ -125,3 +125,100 @@ export async function saveVideo(blob, ext) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   return "download";
 }
+
+// 対戦ログを画像（PNG）にする。長いときは縦 IMG_MAX px ごとに何枚かに分ける（スマホは大きすぎる画像を作れないため）
+const IMG_MAX = 4000;
+// 押した操作のうちに共有シートを開けるよう、すべて同期で作る
+export function renderLogImages(lines, { title = "DmLog 対戦ログ" } = {}) {
+  const FONT = '28px "Hiragino Sans","Noto Sans JP",sans-serif';
+  const HEADF = 'bold 26px "Hiragino Sans","Noto Sans JP",sans-serif';
+  const meas = document.createElement("canvas").getContext("2d");
+  meas.font = FONT;
+  const rows = lines.map((ln, i) => {
+    const head = i === 0 || lines[i - 1].t !== ln.t || lines[i - 1].who !== ln.who;
+    const wr = wrap(meas, String(ln.l), W - 100);
+    return { ln, head, wr, h: wr.length * 40 + 18 + (head ? 52 : 0) };
+  });
+  // ページに分ける（1行の途中では切らない）
+  const pages = [];
+  let cur = [];
+  let hh = 0;
+  rows.forEach((r) => {
+    if (cur.length && hh + r.h > IMG_MAX - 140) {
+      pages.push(cur);
+      cur = [];
+      hh = 0;
+    }
+    cur.push(r);
+    hh += r.h;
+  });
+  if (cur.length) pages.push(cur);
+  const out = [];
+  for (let p = 0; p < pages.length; p++) {
+    const pr = pages[p];
+    const ht = 96 + 24 + pr.reduce((a, r) => a + r.h, 0) + 40;
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = ht;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#14161f";
+    ctx.fillRect(0, 0, W, ht);
+    ctx.fillStyle = "#2a2f45";
+    ctx.fillRect(0, 0, W, 96);
+    ctx.fillStyle = "#fff";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold 34px "Hiragino Sans","Noto Sans JP",sans-serif`;
+    ctx.fillText(title, 28, 48);
+    if (pages.length > 1) {
+      ctx.font = '24px "Hiragino Sans","Noto Sans JP",sans-serif';
+      ctx.fillStyle = "#c8cce0";
+      ctx.fillText(`${p + 1} / ${pages.length}`, W - 110, 48);
+    }
+    let y = 96 + 24;
+    pr.forEach((r, k) => {
+      const me = r.ln.who !== "opp";
+      if (r.head || k === 0) {
+        ctx.fillStyle = me ? "#8fb4f0" : "#f0a37a";
+        ctx.font = HEADF;
+        const w = r.ln.who ? (me ? "自分：" : "相手：") : "";
+        if (r.head) ctx.fillText(`${w}${r.ln.t ? `${r.ln.t}ターン目` : "ゲーム開始"}`, 28, y + 26);
+      }
+      const y0 = y + (r.head ? 52 : 0);
+      ctx.fillStyle = me ? "#2f6fd6" : "#e0703a";
+      ctx.fillRect(24, y0, 6, r.wr.length * 40 + 10);
+      ctx.fillStyle = "#f2f3f8";
+      ctx.font = FONT;
+      r.wr.forEach((t, j) => ctx.fillText(t, 48, y0 + 24 + j * 40));
+      y += r.h;
+    });
+    const bin = atob(cv.toDataURL("image/png").split(",")[1]);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    out.push(new Blob([u8], { type: "image/png" }));
+  }
+  return out;
+}
+
+// 画像を写真に保存する：共有シート（「画像を保存」）。使えなければダウンロード
+export async function saveImages(blobs) {
+  const d = new Date().toISOString().slice(0, 10);
+  const files = blobs.map((b, i) => new File([b], `dmlog-${d}${blobs.length > 1 ? `-${i + 1}` : ""}.png`, { type: "image/png" }));
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try {
+      await navigator.share({ files, title: "DmLog 対戦ログ" });
+      return "shared";
+    } catch (e) {
+      if (e && e.name === "AbortError") return "cancel";
+    }
+  }
+  files.forEach((f, i) =>
+    setTimeout(() => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(f);
+      a.download = f.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }, i * 300)
+  );
+  return "download";
+}

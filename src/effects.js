@@ -1387,6 +1387,10 @@ function parseSentenceCore(s0, ctx) {
       ctx.src = "look";
       return [{ k: "shuffle" }, { k: "look", n: +q[1], open: true }];
     }
+    // 「それをコストを支払わずに実行してもよい。そうしなければ、手札に加えるかマナゾーンに置く」（創世竜 ゴルギーネクスト）
+    if (ctx.src === "look" && /^それを、?コストを支払わずに(?:実行|使用|使)(?:し)?てもよい。?$/.test(s)) return [{ k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: {}, cond: "コストを支払わずに実行するカード" }];
+    if (/^(?:そうしなければ、?)?(?:それを)?手札に加えるか(?:自分の)?マナゾーンに置く。?$/.test(s))
+      return [{ k: "modes", n: 1, elsePrev: true, text: "表向きにしたカードを手札に加えるか、マナゾーンに置く", options: [{ text: "手札に加える", steps: [{ k: "rest", to: "hand", bottom: false, shuffle: false }] }, { text: "マナゾーンに置く", steps: [{ k: "rest", to: "mana", bottom: false, shuffle: false }] }] }];
     if (ctx.src && /^(?:その後、)?(?:それら?を)?好きな順序で(?:元に|山札の上に)戻す。?$/.test(s)) return [{ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }];
     if (/^このクリーチャーが表向きで(?:自分の)?シールドゾーンにあれば、コストを支払ったものとして召喚する。?$/.test(s) || /^この(?:呪文|カード)を唱えるコストを\d+少なくする。?$/.test(s) || /^ただし、?コストは\d+以下にはならない。?$/.test(s)) return [{ k: "note", text: s.replace(/。$/, "") }];
     if ((q = s.match(/^自分の手札を(\d+)枚(まで)?選(?:び、|んで)捨てる。?$/))) return [{ k: "pick", from: "hand", n: +q[1], upTo: !!q[2], may: !!q[2], to: "grave", f: {}, cond: "" }];
