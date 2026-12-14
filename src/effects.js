@@ -3,6 +3,7 @@ import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
+import { normB3 } from "./fx/b3.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -229,6 +230,7 @@ export function cleanText(e) {
   t = t.replace(/自分のシールドゾーンにあるカードを(\d+)枚(マナゾーンに置|山札の下に置)/g, "自分のシールドを$1つ$2");
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
+  t = normB3(t);
   return normC(t);
 }
 
@@ -691,7 +693,7 @@ function parseGrant(s) {
       f = mm[2] ? parseFilter(mm[2] + "クリーチャー") : {};
     }
     if (!target || /につき/.test(body) || /相手のクリーチャー(?:すべて)?の/.test(body)) return null;
-    const pm = body.match(/パワーを([+\-−]\d+)/);
+    const pm = body.match(/パワー(?:を|は)([+\-−]\d+)/);
     const power = pm ? +pm[1].replace("−", "-") : 0;
     const kws = [];
     if (/与える|得る/.test(body)) {

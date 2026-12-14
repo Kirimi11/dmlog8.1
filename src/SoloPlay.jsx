@@ -11,6 +11,7 @@ import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
+import { destroyWatchersB3, enterNthB3, graveLeaveB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
@@ -1491,6 +1492,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     enterCheck(prev, n);
     untapCheck(prev, n);
     graveCheck(prev, n);
+    b3GraveLeave(prev, n);
     shieldCheck(prev, n);
     scCheck(prev, n);
     sizeCheck(prev, n);
@@ -1890,6 +1892,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } else if (condOk(d.text) !== false) hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), kind, { id: x })));
       });
     });
+    // 担当b3：「（他の）クリーチャーが破壊された時」（どちらのクリーチャーでも）・「各ターン、はじめてクリーチャーが破壊された時」（自分のクリーチャーが破壊された分）
+    [...n.z.battle, ...left].forEach((w) => {
+      const wc = n.cards[w];
+      if (!wc || !wc.up || !wc.c || (wc.seal || []).length) return;
+      destroyWatchersB3(wc.c).forEach((d, i) => {
+        if (d.opp) return;
+        const hits = left.filter((x) => to(x) === "grave" && isCreature(n.cards[x].c) && !(d.other && x === w));
+        if (!hits.length) return;
+        if (d.once) {
+          const key = `b3d:${w}:${i}:${n.turn}:${vsTurn === "opp" ? "o" : "m"}`;
+          if (allyOnceRef.current[key]) return;
+          allyOnceRef.current[key] = 1;
+          hits.splice(1);
+        }
+        hits.forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "destroyo", { id: x })));
+      });
+    });
     const list = effs.filter(Boolean);
     if (!list.length) return;
     const first = !pendRef.current.length;
@@ -2012,6 +2031,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
   };
+  // 担当b3：「各ターン、はじめてカードが自分の墓地から離れた時」：このターンはじめて自分の墓地からカードが離れた時、その前からバトルゾーンにあったカードの能力を使う
+  const b3GraveLeave = (prev, n) => {
+    if (!prev.z.grave.some((id) => !n.z.grave.includes(id))) return;
+    const key = `b3gl:${n.turn}:${vs && vsTurn === "opp" ? "o" : "m"}`;
+    if (allyOnceRef.current[key]) return;
+    allyOnceRef.current[key] = 1;
+    if (!opt.auto) return;
+    const effs = [];
+    prev.z.battle.forEach((w) => {
+      const wc = n.cards[w];
+      if (!n.z.battle.includes(w) || !wc || !wc.up || !wc.c || (wc.seal || []).length) return;
+      graveLeaveB3(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "gleaveb3")));
+    });
+    if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+  };
   // バトルゾーンに出たカードを見て、「自分のタマシードが出た時、それを〜の下に置いてもよい」（創世竜 Drache der'Zen など）を待機に入れる
   const enterCheck = (prev, n) => {
     if (!opt.auto) return;
@@ -2048,6 +2082,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    // 担当b3：「各ターン、自分の2体目のクリーチャーが出た時」（このターンに出た自分のクリーチャーを数える。対戦の相手のターンは数えられないので自分のターンだけ）
+    if (!(vs && vsTurn === "opp")) {
+      const crT = (n.entT || []).filter((id) => n.cards[id] && isCreature(n.cards[id].c));
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up || !wc.c || (wc.seal || []).length) return;
+        enterNthB3(wc.c).forEach((d) => {
+          const x = crT[d.nth - 1];
+          if (x != null && entered.includes(x)) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"));
+        });
+      });
+    }
     // 「ツインパクトカードを自分のマナゾーンに置いた時、〜」（コンダマなど）
     const manaIn = n.z.mana.filter((id) => !prev.z.mana.includes(id));
     // 「このカードを自分の手札からマナゾーンに置いた時、〜このカードをアンタップする」
@@ -3366,6 +3412,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const hit = d.destroy === "エレメント" || (d.destroy === "クリーチャー" && (!oc || isCreature(oc)));
           if (hit) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
         });
+        // 担当b3：「（他の）クリーチャーが破壊された時」「各ターン、はじめて（相手の）クリーチャーが破壊された時」（相手のクリーチャーが破壊された分）
+        if (x.from === "battle" && (!oc || isCreature(oc)))
+          destroyWatchersB3(wc.c).forEach((d, i) => {
+            if (d.once) {
+              const key = `b3d:${w}:${i}:${s0.turn}:${vsTurn === "opp" ? "o" : "m"}`;
+              if (allyOnceRef.current[key]) return;
+              allyOnceRef.current[key] = 1;
+            }
+            effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
+          });
       });
     });
     if (effs.length) queue(effs);
@@ -4905,6 +4961,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
   const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時" };
+  KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
