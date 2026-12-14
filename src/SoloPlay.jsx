@@ -1463,8 +1463,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     // 零龍星雲の儀（仮）：自分のカードの動きで儀の条件を満たしたら、《滅亡の起源 零無》にリンクするか聞く
     {
-      const desN = prev.z.battle.filter((id) => n.z.grave.includes(id) && prev.cards[id].c && isCreature(prev.cards[id].c)).length;
-      if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN };
+      const desIds = prev.z.battle.filter((id) => n.z.grave.includes(id) && prev.cards[id].c && isCreature(prev.cards[id].c));
+      const desN = desIds.length;
+      // ids：このターンに破壊された自分のクリーチャー（担当 a：「このターンに破壊された自分のクリーチャーをすべて墓地から出す」で使う）
+      if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN, ids: [...(n.desT && n.desT.t === n.turn ? n.desT.ids || [] : []), ...desIds] };
       if (opt.auto && n.z.battle.some((id) => n.cards[id].zm)) {
         const rit = (nm) => n.z.battle.find((id) => n.cards[id].up && n.cards[id].n === nm && /零龍星雲/.test(n.cards[id].c.t || ""));
         const hit = [];
@@ -4875,7 +4877,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
+  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter });
+  // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
+  //   もう一度唱える手順そのもの・手札から唱えた時だけの手順（recastDrop）と、それだけのための条件は除く。may なら唱えるかを先に聞く
+  const recastEff = (id, may) => {
+    const c = live.current.cards[id];
+    if (!c) return null;
+    let st = stepsFor(id, "spell").filter((y) => !(y.k === "fxa" && y.op === "recast") && !y.recastDrop);
+    st = st.filter((y) => !(y.k === "if" && y.g != null && !st.some((z) => z !== y && (z.ig === y.g || z.og === y.g))));
+    if (!st.length) return null;
+    const G = 9e8 + (keyRef.current % 1e6);
+    const head = may ? [{ k: "ask", neg: false, text: "この呪文を墓地からコストを支払わずにもう一度唱える", g: G, src: id }] : [];
+    return mkEff(id, c.n, [...head, ...st.map((y) => (may && y.ig == null && y.og == null ? { ...y, ig: G } : y))], "spell");
+  };
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   // 公開した山札のカードを戻す前に、確認の画面を出す（相手の画面にも見えている）
@@ -5049,6 +5063,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "cards") return 1 + ((sc && sc.under) || []).length;
     if (p === "under") return ((sc && sc.under) || []).length;
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
+    // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
+    if (p === "discT") return s0.discT || 0;
+    if (p === "movedCards") {
+      const mid = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.cards[id]);
+      return mid != null ? 1 + (s0.cards[mid].under || []).length : 0;
+    }
+    if (p === "atkT") return new Set(s0.atkL || []).size;
+    if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
     if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
     if (p === "movedCost") return ((fxRef.current && fxRef.current.moved) || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0);
@@ -5833,6 +5855,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(s0.z.shield.length === 0 || (vs ? !!os && Array.isArray(os.shield) && os.shield.length === 0 : (s0.opp || 0) === 0));
     }
     if (c.brkOther) return neg((s0.brk || []).some((x) => x !== src));
+    // 担当 a：このターン、このクリーチャーがシールドをブレイクした／攻撃した・このカードが〈ゾーン〉にある
+    if (c.brkSelf) return neg(!!src && (s0.brk || []).includes(src));
+    if (c.atkSelf) return neg(!!src && (s0.atkL || []).includes(src));
+    if (c.selfIn) return neg(!!src && zoneOf(s0, src) === c.selfIn);
     // 光臨：このクリーチャーがタップしている
     if (c.selfTap) return neg(!!src && !!s0.cards[src] && !!s0.cards[src].tap !== !!c.inv);
     // 相手のターン中（一人回しでは S・トリガーで使ったときを相手のターンとみなす）

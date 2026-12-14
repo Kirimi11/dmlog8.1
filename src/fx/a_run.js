@@ -76,11 +76,11 @@ export function fxaRun(x, api) {
     case "moved": {
       const ids = moved.filter((id) => s0.z.battle.includes(id));
       if (!ids.length) return api.flash(`${x.text}：対象のクリーチャーがバトルゾーンにありません`, 3000), [];
-      const lbl = { tap: "タップ", untap: "アンタップ", grave: "破壊", hand: "手札に戻す" }[x.to] || x.to;
+      const lbl = { tap: "タップ", untap: "アンタップ", grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く", deck: x.bottom ? "山札の下に置く" : "山札の上に置く" }[x.to] || x.to;
       api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を${lbl}`, (s) =>
         ids.forEach((id) => {
           if (x.to === "tap" || x.to === "untap") s.cards[id] = { ...s.cards[id], tap: x.to === "tap" };
-          else api.place(s, id, x.to);
+          else api.place(s, id, x.to, x.to === "deck" ? { bottom: !!x.bottom } : undefined);
         })
       );
       return [];
@@ -116,6 +116,57 @@ export function fxaRun(x, api) {
     case "alone": {
       const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
       if (mine.length === 1 && mine[0] === x.src) api.change(`効果：自分のクリーチャーが${nm(s0, x.src)}だけなので破壊`, (s) => api.place(s, x.src, x.to));
+      return [];
+    }
+    case "recast": {
+      // この呪文を唱え終わったあと（墓地に置かれたあと）に、もう一度唱える効果を待たせる
+      const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
+      if (z !== "use" && z !== "grave") return api.flash(`${x.text || "もう一度唱える"}：${nm(s0, x.src)}を唱えている途中ではないので、もう一度は唱えません`, 3000), [];
+      const e = api.recastEff ? api.recastEff(x.src, !!x.may) : null;
+      if (e) api.change(`効果：${nm(s0, x.src)}を唱えた後、墓地からもう一度唱える${x.may ? "（唱えるか選ぶ）" : ""}`, () => {});
+      return e ? [e] : [];
+    }
+    case "desT": {
+      // このターンに破壊された（バトルゾーンから墓地へ行った）自分のクリーチャーで、いまも墓地にあるもの → 続く「選ぶ」の対象（moved）
+      const d = s0.desT && s0.desT.t === s0.turn ? s0.desT.ids || [] : [];
+      const f = x.f || {};
+      const ids = [...new Set(d)].filter((id) => s0.z.grave.includes(id) && s0.cards[id] && (!api.matchFilter || f.loose || api.matchFilter(f, s0.cards[id].c)));
+      api.setMoved(ids);
+      if (!ids.length) api.flash(`${x.text || "このターンに破壊されたクリーチャー"}：墓地にありません`, 3000);
+      return [];
+    }
+    case "pwlt": {
+      // 「そのクリーチャー（表向きにした・選んだカード）よりパワーの小さいクリーチャーをすべて破壊する」：両方のプレイヤーのクリーチャー
+      const ref = moved[0];
+      if (ref == null) return api.flash(`${x.text}：基準のクリーチャーがないので、何もしません`, 3000), [];
+      const v = parseInt(String((s0.cards[ref].c && s0.cards[ref].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
+      const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && powOf(api, s0, id) < v);
+      api.change(`効果：パワー${v}より小さいクリーチャーをすべて破壊${mine.length ? `（${mine.map((id) => nm(s0, id)).join("")}）` : "（自分のクリーチャーはなし）"}`, (s) => mine.forEach((id) => api.place(s, id, "grave")));
+      if (api.oppSnap && v > 0) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmax: v - 1 }, tapf: null, cond: `パワー${v}より小さいクリーチャー`, text: `パワー${v}より小さいクリーチャーをすべて破壊する` }, (s0.cards[x.src] && s0.cards[x.src].n) || "");
+      return [];
+    }
+    case "reshuf": {
+      // 手札（シールド）の枚数を数え、すべて山札に加えてシャッフルし、同じ枚数を引く（シールドにする）
+      const ids = (s0.z[x.from] || []).slice();
+      const n = ids.length;
+      api.change(`効果：${x.from === "hand" ? "手札" : "シールド"}${n}枚を山札に加えてシャッフルし、${n}枚を${x.from === "hand" ? "引く" : "シールドにする"}`, (s) => {
+        ids.forEach((id) => api.place(s, id, "deck", { force: true }));
+        const d = s.z.deck.slice();
+        for (let i = d.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [d[i], d[j]] = [d[j], d[i]];
+        }
+        s.z.deck = d;
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], x.from === "hand" ? "hand" : "shield");
+      });
+      return [];
+    }
+    case "selfz": {
+      // このカード自身を、from にあるときだけ to へ（ターンの終わりの予約など。ほかのゾーンへ移っていたら何もしない）
+      const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
+      if (!s0.cards[x.src] || z !== x.from) return api.flash(`${x.text || "効果"}：${nm(s0, x.src)}が${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン" }[x.from] || x.from}にないので、何もしません`, 3000), [];
+      api.change(`効果：${nm(s0, x.src)}を${{ battle: "バトルゾーン", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: x.bottom ? "山札の下" : "山札の上" }[x.to] || x.to}へ`, (s) => api.place(s, x.src, x.to, { bottom: !!x.bottom }));
+      if (x.to === "battle" && x.etb && api.effFor) return [api.effFor(x.src, "creature")].filter(Boolean);
       return [];
     }
     default:
