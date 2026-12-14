@@ -724,5 +724,83 @@ function extra(s0, ctx) {
     const to = /破壊/.test(m[1]) ? "grave" : /アンタップ/.test(m[1]) ? "untap" : "hand";
     return [{ k: "afteratk", to, text: s.replace(/。$/, "") }];
   }
+  return extra2(s, s0, ctx, head);
+}
+
+// ======================================================================
+// 担当 a の追加（手で処理になっていた文の残り：プレイヤーを選ぶ効果・追加ターン・ターンの終わりの予約・攻撃しているクリーチャーなど）
+// ======================================================================
+// 「プレイヤーを1人選ぶ。そのプレイヤーは〜」：直前の plsel を「自分／相手」を選ぶ手順にまとめる（自分なら手順、相手なら相手に頼む）
+function plModes(ctx, mine, text) {
+  const st = (ctx && ctx.steps) || [];
+  const ls = st[st.length - 1];
+  if (!ls || ls.k !== "plsel" || !mine) return null;
+  st.pop();
+  const t = text.replace(/。$/, "");
+  return [
+    {
+      k: "modes",
+      n: 1,
+      ...(ls.may ? { may: true } : {}),
+      text: "プレイヤーを1人選ぶ",
+      options: [
+        { text: "自分", steps: mine },
+        { text: "相手", steps: [{ k: "opp", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` }] },
+      ],
+    },
+  ];
+}
+// 「そのプレイヤーは〜」の本文（自分が選ばれたときの手順）
+function plBody(b) {
+  let m;
+  b = b.replace(/^そのプレイヤーは、?/, "").replace(/。$/, "");
+  if ((m = b.match(/^カードを(\d+)枚引く$/))) return [{ k: "draw", n: +m[1], may: false, upTo: false }];
+  if ((m = b.match(/^カードを(\d+)枚引き、自身の手札を(\d+)枚選んで捨てる$/))) return [{ k: "draw", n: +m[1], may: false, upTo: false }, { k: "pick", from: "hand", n: +m[2], upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札" }];
+  if ((m = b.match(/^自身の山札の上から(\d+)枚を(タップして)?マナゾーンに置く$/))) return [{ k: "top", n: +m[1], up: false, tap: !!m[2], to: "mana", may: false }];
+  if (/^自身の墓地を山札に加えてシャッフルする$/.test(b)) return [{ k: "plall", from: "grave", to: "deck", bottom: false, shuf: false, text: "墓地のカードをすべて山札に加える" }, { k: "shuffle" }];
+  if (/^自身の手札と墓地にあるカードをすべて山札に加えてシャッフルし、カードを5枚引く$/.test(b))
+    return [{ k: "plall", from: "hand", to: "deck", bottom: false, shuf: false, text: "手札をすべて山札に加える" }, { k: "plall", from: "grave", to: "deck", bottom: false, shuf: false, text: "墓地のカードをすべて山札に加える" }, { k: "shuffle" }, { k: "draw", n: 5, may: false, upTo: false }];
+  if (/^自身の墓地にあるカードの枚数を数え、シャッフルして山札の下に置く$/.test(b)) return [{ k: "plall", from: "grave", to: "deck", bottom: true, shuf: true, text: "墓地のカードをすべてシャッフルして山札の下に置く" }];
+  if ((m = b.match(/^自身の山札の上から、クリーチャーが(\d+)体出るまでカードを墓地に置く$/))) return [{ k: "until", n: +m[1], f: { type: "クリーチャー" }, cond: "クリーチャー" }, { k: "rest", to: "grave", bottom: false, shuffle: false }];
+  return null;
+}
+
+function extra2(s, s0, ctx, head) {
+  let m;
+  // ---- プレイヤーを選ぶ効果 ----
+  if (/^そのプレイヤーは/.test(s)) {
+    const r = plModes(ctx, plBody(s), s);
+    if (r) return r;
+  }
+  // ---- 追加ターン ----
+  if (/^このターンの後(?:で|に)?、?(?:自分の)?ターンをもう一度行う。?$|^このターンの後(?:で|に)?、?もう一度自分のターンを行う。?$/.test(s)) return [{ k: "xturn", text: "このターンの後に自分のターンを追加する" }];
+  // ---- 相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する（文の最初：そのクリーチャー＝攻撃しているクリーチャー） ----
+  if (/^そのクリーチャーとこのクリーチャーを破壊する。?$/.test(s) && !((ctx && ctx.steps) || []).length)
+    return [{ k: "opp", text: "攻撃している相手のクリーチャーを破壊する" }, { k: "self", to: "grave", bottom: false, may: false }];
+  // ---- 「バトルゾーンにある他のクリーチャーを1体選ぶ。そのクリーチャーとこのクリーチャーを持ち主の手札に戻す」 ----
+  if ((m = s.match(/^そのクリーチャーとこのクリーチャーを(?:持ち主の)?(手札に戻す|破壊する)。?$/))) {
+    const ls = lastStep(ctx);
+    if (ls && ls.k === "note" && ls.memo && /^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?他のクリーチャーを1体選ぶ。?$/.test(ls.text || "")) {
+      ctx.steps.pop();
+      const to = /手札/.test(m[1]) ? "hand" : "grave";
+      return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, other: true, to, f: { type: "クリーチャー", other: true }, cond: "他のクリーチャー" }, { k: "self", to, bottom: false, may: false }];
+    }
+  }
+  // ---- ターンの終わり（「そのターンの終了時、」など言い方の違い） ----
+  if ((m = s.match(/^(?:その|この)ターン(?:の)?(?:終了時、?|終わりに、?)(.+)$/))) {
+    const b = m[1];
+    let x;
+    if ((x = b.match(/^このクリーチャーを(?:自分の)?山札の(?:一番)?(上|下)に置く。?$/))) return [{ k: "fxa", op: "later", steps: [{ k: "fxa", op: "selfz", from: "battle", to: "deck", bottom: x[1] === "下", text: `このクリーチャーを山札の${x[1]}に置く` }], text: `ターンの終わりに：このクリーチャーを山札の${x[1]}に置く` }];
+    if ((x = b.match(/^このクリーチャーを(?:自分の)?墓地からバトルゾーンに出す。?$|^(?:自分の)?墓地からバトルゾーンに出す。?$/))) {
+      // 「自分のターン中にこのクリーチャーが破壊された時、そのターンの終わりに〜」（書かれているカードはすべて自分のターン中だけ）
+      const g = gid(s);
+      return [{ k: "if", c: { oppTurn: true, neg: true, turnOnly: true }, text: "自分のターン中", g }, { k: "fxa", op: "later", steps: [{ k: "fxa", op: "selfz", from: "grave", to: "battle", etb: true, text: "このクリーチャーを墓地からバトルゾーンに出す" }], text: "ターンの終わりに：このクリーチャーを墓地からバトルゾーンに出す", ig: g }];
+    }
+    if ((x = b.match(/^このカードをバトルゾーンから自分のマナゾーンに置く。?$/))) return [{ k: "fxa", op: "later", steps: [{ k: "fxa", op: "selfz", from: "battle", to: "mana", text: "このカードをマナゾーンに置く" }], text: "ターンの終わりに：このカードをバトルゾーンからマナゾーンに置く" }];
+    if (!/^(?:この|その)ターンの終わりに、/.test(s)) {
+      const r = reparse(head + "このターンの終わりに、" + b, s0, ctx);
+      if (r) return r;
+    }
+  }
   return null;
 }
