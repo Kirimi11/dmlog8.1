@@ -1283,7 +1283,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cc = civsOf(s0.cards[cid].c);
       // 最終禁断フィールド（FORBIDDEN STAR）の封印は、各ターン1つだけ、闇か火のコスト5以上のコマンドでだけ外せる（仮）
       const fsOk = (costOf(s0.cards[cid].c) || 0) >= 5 && cc.some((v) => v === "闇" || v === "火") && s0.fsT !== s0.turn;
-      const cand = s0.z.battle.filter((id) => (s0.cards[id].seal || []).length && civsOf(s0.cards[id].c).some((v) => cc.includes(v)) && (!s0.cards[id].fs || fsOk));
+      // 相手の《終焉の禁断 ドルマゲドンX》：相手（自分）は自身のクリーチャーに付いている封印を墓地に置けない
+      const xLock = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && oppSnapRef.current.battle.some((b) => b && b.n === "終焉の禁断 ドルマゲドンX");
+      const cand = s0.z.battle.filter((id) => (s0.cards[id].seal || []).length && civsOf(s0.cards[id].c).some((v) => cc.includes(v)) && (!s0.cards[id].fs || fsOk) && !(xLock && isCreature(s0.cards[id].c)));
+      if (xLock && !cand.length && s0.z.battle.some((id) => (s0.cards[id].seal || []).length && isCreature(s0.cards[id].c))) flash("相手の《終焉の禁断 ドルマゲドンX》があるので、クリーチャーの封印は外せません");
       if (!cand.length) return;
       // 四隅の封印は、外す場所（α・β・γ・δ）を選ぶ
       const opts = cand.flatMap((id) => (s0.cards[id].cor && s0.cards[id].cor.length > 1 ? s0.cards[id].cor.map((k) => ({ text: `《${s0.cards[id].n}》の${k}の封印を外す`, steps: [{ k: "unseal", id, cor: k, src: cid }] })) : [{ text: `《${s0.cards[id].n}》の封印を外す`, steps: [{ k: "unseal", id, src: cid }] }]));
@@ -2138,6 +2141,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `スター進化：一番上の《${s.cards[id].n}》だけが離れ、《${s.cards[next].n}》が残る`];
         return;
       }
+    }
+    // 終焉の禁断 ドルマゲドンX：離れる時、かわりに禁断コアを2枚このカードの下に置き、自分のシールドを1つ墓地に置く（禁断コアは4枚：2回まで）（仮）
+    if (from === "battle" && to !== "battle" && !o.noRedir && s.cards[id].n === "終焉の禁断 ドルマゲドンX") {
+      const core = s.cards[id].xcore == null ? 4 : s.cards[id].xcore;
+      if (core >= 2) {
+        s.cards[id] = { ...s.cards[id], xcore: core - 2 };
+        const sh = s.z.shield[s.z.shield.length - 1];
+        if (sh != null) place(s, sh, "grave", { noExl: true });
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は離れるかわりに禁断コアを2枚下に置いた（残り${core - 2}枚）${sh != null ? "・シールドを1つ墓地へ" : ""}`];
+        return;
+      }
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》がバトルゾーンを離れたので、クリーチャーをすべて破壊し、自分はゲームに負けます（手で処理）`];
     }
     // 「破壊される時、墓地に置くかわりに手札に戻す」などの置き場所の置換（置き換わったので「破壊された時」は誘発しない）
     if (from === "battle" && to !== "battle" && !o.noRedir) {
@@ -6536,7 +6551,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (decAll && (!dec || /（0(枚|つ|体|回)）/.test(decAll.innerText))) {
         // まだ選んでいない：候補を1つ選ぶ（カード・選択肢の札）
         const cands = [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
-        const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
+        const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
           .filter((d) => !/solid/.test(d.style.outline || "") && !/0px 0px 0px 3px/.test(d.style.boxShadow || ""))
