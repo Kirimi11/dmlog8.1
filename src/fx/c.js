@@ -84,6 +84,7 @@ export function cWrap(body, nextGid) {
     let m;
     if ((m = b.match(/^【ONCE:([a-z]+)】/))) (cx.once = m[1]), txt.push("このターンはじめて");
     else if ((m = b.match(/^【SPF:([^】]*)】/))) (cx.spf = m[1]), txt.push(`唱えたのが${m[1]}`);
+    else if ((m = b.match(/^【MYT】/))) (cx.myt = 1), txt.push("自分のターン中");
     else break;
     b = b.slice(m[0].length);
   }

@@ -13,6 +13,7 @@ import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfMan
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
+import { shieldLeaveC3 } from "./fx/c3.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -1329,7 +1330,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (left.length && opt.auto) {
       const effs = n.z.battle.filter((b) => n.cards[b].up && n.cards[b].c).flatMap((b) =>
-        shieldLeaveWatchers(n.cards[b].c).filter((w, wi) => {
+        [...shieldLeaveWatchers(n.cards[b].c), ...shieldLeaveC3(n.cards[b].c)].filter((w, wi) => {
           // 「各ターンに1度」：このターンにもう使ったものは出さない
           if (!w.once) return true;
           const key = `${b}:${wi}`;
@@ -5838,6 +5839,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const pf = parseFilter(c.cx.spf);
         if (lc && !pf.loose && !matchFilter(pf, lc.c)) return neg(false);
       }
+      if (c.cx.myt && vs && vsTurn === "opp") return neg(false); // 「自分のターン中」（担当 c・2回目）
       if (c.cx.once) {
         const key = `${src}:${c.cx.once}:${s0.turn}`;
         if (cOnceRef.current[key]) return neg(false);
