@@ -5862,6 +5862,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(s0.z.shield.length === 0 || (vs ? !!os && Array.isArray(os.shield) && os.shield.length === 0 : (s0.opp || 0) === 0));
     }
     if (c.brkOther) return neg((s0.brk || []).some((x) => x !== src));
+    // 担当 a（2回目）：このクリーチャーが相手プレイヤー／クリーチャーを攻撃している・このクリーチャーが出たターン
+    if (c.atkTgt) return neg(!!src && !!s0.atk && s0.atk.id === src && (c.atkTgt === "player" ? s0.atk.target === "player" : s0.atk.target !== "player"));
+    if (c.selfNew) return neg(!!src && !!s0.cards[src] && s0.cards[src].bt === s0.turn);
     // 担当 a：このターン、このクリーチャーがシールドをブレイクした／攻撃した・このカードが〈ゾーン〉にある
     if (c.brkSelf) return neg(!!src && (s0.brk || []).includes(src));
     if (c.atkSelf) return neg(!!src && (s0.atkL || []).includes(src));
