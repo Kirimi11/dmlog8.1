@@ -6309,13 +6309,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
       return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
     }
-    if (x.k === "pick" && x.to === "keep" && x.from === "hand") {
-      // 担当 c（2回目）：選んだ手札を残し、残りをすべて rest（墓地＝捨てる）へ（暴走機 “F-亞” など）
+    if (x.k === "pick" && x.to === "keep" && (x.from === "hand" || x.from === "mana")) {
+      // 担当 c（2回目）：選んだ手札（マナ）を残し、残りをすべて rest（墓地）へ（暴走機 “F-亞”・エクス・リボルバー・ドラゴン など）
       const s0 = live.current;
-      const rest = s0.z.hand.filter((id) => !ids.includes(id));
-      if (rest.length) change(`効果：手札を${ids.length}枚残し、残り${rest.length}枚を${x.rest === "grave" ? "捨てる" : ZN[x.rest || "grave"] + "へ"}`, (s) => rest.forEach((id) => place(s, id, x.rest || "grave")));
+      const rest = s0.z[x.from].filter((id) => !ids.includes(id));
+      const hd = x.from === "hand";
+      if (rest.length) change(`効果：${hd ? "手札" : "マナゾーンのカード"}を${ids.length}枚残し、残り${rest.length}枚を${hd && x.rest === "grave" ? "捨てる" : ZN[x.rest || "grave"] + "へ"}`, (s) => rest.forEach((id) => place(s, id, x.rest || "grave")));
       fxRef.current = { ...fxRef.current, moved: rest };
-      return fxNext([], false, x.rest === "grave" && opt.auto && rest.length ? discardTrig(rest) : []);
+      return fxNext([], false, hd && x.rest === "grave" && opt.auto && rest.length ? discardTrig(rest) : []);
     }
     if (x.k === "pick" && x.to === "keep") {
       // 選んだクリーチャーを残し、残りの自分のクリーチャーを rest（マナゾーン）へ
