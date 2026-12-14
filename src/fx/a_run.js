@@ -94,6 +94,13 @@ export function fxaRun(x, api) {
       if (ids.length) api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}は次のターンのはじめにアンタップしない`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], frz: true })));
       return [];
     }
+    case "equntap": {
+      // これをクロスした（装備した）クリーチャーをアンタップする（担当 a 2回目。「してもよい」もアンタップする）
+      const t = s0.cards[x.src] && s0.cards[x.src].cross;
+      if (t == null || !s0.z.battle.includes(t) || !s0.cards[t].tap) return api.flash(`${x.text}：アンタップするクリーチャーがありません`, 2500), [];
+      api.change(`効果：${nm(s0, t)}をアンタップする（${nm(s0, x.src)}）`, (s) => (s.cards[t] = { ...s.cards[t], tap: false }));
+      return [];
+    }
     case "frzself": {
       if (s0.z.battle.includes(x.src)) api.change(`効果：${nm(s0, x.src)}は次の自分のターンのはじめにアンタップしない`, (s) => (s.cards[x.src] = { ...s.cards[x.src], frz: true }));
       return [];
