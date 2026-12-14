@@ -43,6 +43,7 @@ export function prejoin_a(text) {
   t = t.replace(/(^|。|▶)クリーチャーを2体選び、バトルさせる。/g, "$1【AFIGHT:any:::】。");
   // 自分のクリーチャーを選ぶ文に、それを指す文が続く：選ぶ手順にする
   t = t.replace(/(^|。)(?:バトルゾーンにある)?自分の(他の)?([^。、]{0,20}?)クリーチャーを(\d+)体(まで)?選(ぶ|んでもよい)。(?=(?:このターン(?:の攻撃中)?、|次の[^、。]{1,16}まで、)?(?:その|それ|選んだ|選ばれた))/g, (m0, h, o, w, n, u, c) => `${h}【ASEL:${n}:${u ? 1 : ""}:${o ? 1 : ""}:${w}:${c === "ぶ" ? "" : 1}】。`);
+  t = prejoin_a2(t);
   // 「〜を1体、自分のマナゾーンから選んでもよい。それをバトルゾーンに出す。」
   t = t.replace(/を1体、自分の(マナゾーン|墓地|手札)から選んでもよい。それをバトルゾーンに出す。/g, "を1体、自分の$1から出してもよい。");
   return t;
@@ -772,6 +773,57 @@ function extra2(s, s0, ctx, head) {
     const r = plModes(ctx, plBody(s), s);
     if (r) return r;
   }
+  // ---- この呪文を手札から唱えた後、墓地からもう一度唱える ----
+  if ((m = s.match(/^この呪文を(?:自分の)?手札から唱えた後、(?:もう一度、)?(?:この呪文を)?(?:自分の)?墓地からコストを支払わずに(?:もう一度)?唱え(る|てもよい)。?$/)))
+    return [{ k: "fxa", op: "recast", may: m[1] !== "る", text: "この呪文を墓地からもう一度唱える" }];
+  if (/^【RECAST:([^:】]*):(\d+)】。?$/.test(s)) {
+    const [, w, n] = s.match(/^【RECAST:([^:】]*):(\d+)】/);
+    const f = parseFilter(w);
+    if (f.loose) return null;
+    return [{ k: "pick", from: "hand", n: +n, upTo: false, may: true, to: "grave", f, cond: `捨てる${w}（そうしたら、この呪文を墓地からもう一度唱える）`, recastDrop: 1 }, { k: "fxa", op: "recast", may: false, ifPrev: true, recastDrop: 1, text: "この呪文を墓地からもう一度唱える" }];
+  }
+  // ---- このターン、このクリーチャーが攻撃していたら破壊する／シールドをブレイクしていたら手札に戻す ----
+  if ((m = s.match(/^(?:(?:この|その)ターン(?:中)?、?)?このクリーチャーが(?:このターン(?:中)?、?)?(攻撃|シールドをブレイク)して(?:いたら|いた場合|いれば)、(?:このクリーチャーを)?(?:自分の)?(破壊する|手札に戻す)。?$/))) {
+    const g = gid(s);
+    return [{ k: "if", c: m[1] === "攻撃" ? { atkSelf: true, neg: false } : { brkSelf: true, neg: false }, text: `このターン、このクリーチャーが${m[1]}していれば`, g }, { k: "self", to: /破壊/.test(m[2]) ? "grave" : "hand", bottom: false, may: false, ig: g }];
+  }
+  // ---- このターンに破壊された自分のクリーチャーをすべて、墓地から出す／手札に戻す ----
+  if ((m = s.match(/^(?:この|その)ターン(?:中)?に?、?破壊された自分の([^、。]{1,20}?)をすべて、?(?:自分の)?墓地から(バトルゾーンに戻|手札に戻|(?:バトルゾーンに)?出)(す|してもよい)。?$/))) {
+    const w = m[1];
+    const f = /^(?:クリーチャー|エレメント)$/.test(w) ? {} : parseFilter(w);
+    if (!f.loose) {
+      const to = /手札/.test(m[2]) ? "hand" : "battle";
+      return [
+        { k: "fxa", op: "desT", f, text: `このターンに破壊された自分の${w}` },
+        { k: "pick", from: "grave", n: 99, upTo: true, may: m[3] !== "す", to, f: {}, onlyMoved: true, cond: `このターンに破壊された自分の${w}（${to === "hand" ? "手札に戻す" : "墓地から出す"}）` },
+      ];
+    }
+  }
+  // ---- 「（表向きにした）そのクリーチャーよりパワーの小さいクリーチャーをすべて破壊する」 ----
+  if (/^そのクリーチャーよりパワー(?:の|が)小さいクリーチャーをすべて破壊する。?$/.test(s)) {
+    const ls = lastStep(ctx);
+    if (ls && ls.k === "until" && !ls.to) return [{ k: "fxa", op: "pwlt", to: "grave", text: "表向きにしたクリーチャーよりパワーの小さいクリーチャーをすべて破壊する" }];
+  }
+  // ---- 「自分の手札を2枚、山札の上または下（もしくはその両方）に好きな順序で置く」 ----
+  if ((m = s.match(/^自分の手札を(\d+)枚、山札の上または下(、もしくはその両方)?に好きな順序で置く。?$/))) {
+    const n = +m[1];
+    const opts = [
+      { text: `${n}枚とも山札の上に置く`, steps: [{ k: "pick", from: "hand", n, upTo: false, may: false, to: "deck", bottom: false, f: {}, cond: "山札の上に置く手札" }] },
+      { text: `${n}枚とも山札の下に置く`, steps: [{ k: "pick", from: "hand", n, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "山札の下に置く手札" }] },
+    ];
+    if (m[2] && n === 2)
+      opts.push({ text: "1枚を山札の上、1枚を山札の下に置く", steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, cond: "山札の上に置く手札" }, { k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "山札の下に置く手札" }] });
+    return [{ k: "modes", n: 1, text: `手札を${n}枚、山札の上または下に置く`, options: opts }];
+  }
+  // ---- いずれかのプレイヤーの山札の上を見る（印の文） ----
+  if ((m = s.match(/^【ANYTOP:(\d+):([a-z]+)】。?$/))) {
+    const n = +m[1];
+    const mine = [{ k: "look", n }];
+    if (m[2] === "grave") mine.push({ k: "pick", from: "look", n, upTo: true, may: true, to: "grave", f: {}, cond: "墓地に置くカード" }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: n > 1 });
+    else mine.push({ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true });
+    const ot = m[2] === "grave" ? `相手の山札の上から${n}枚を見る。それを墓地に置いてもよい（残りは元の順に戻す）` : `相手の山札の上から${n}枚を見て、好きな順序で元に戻す`;
+    return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: mine }, { text: "相手の山札", steps: [{ k: "opp", text: ot }] }] }];
+  }
   // ---- 追加ターン ----
   if (/^このターンの後(?:で|に)?、?(?:自分の)?ターンをもう一度行う。?$|^このターンの後(?:で|に)?、?もう一度自分のターンを行う。?$/.test(s)) return [{ k: "xturn", text: "このターンの後に自分のターンを追加する" }];
   // ---- 相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する（文の最初：そのクリーチャー＝攻撃しているクリーチャー） ----
@@ -803,4 +855,15 @@ function extra2(s, s0, ctx, head) {
     }
   }
   return null;
+}
+
+// 担当 a の追加の下ごしらえ（本文全体）
+function prejoin_a2(t) {
+  // 「この呪文を自分の手札から唱えた時、闇のカードを2枚、自分の手札から捨ててもよい。そうしたら、この呪文を自分の墓地からコストを支払わずに唱える。」（連殺の卍月ハンド）
+  // 「いずれかのプレイヤーの山札の上から3枚を見る。その後、それを好きな順序で元に戻す。」（ガード・ビジョン）／「〜1枚目を見る。そのカードを持ち主の墓地に置いてもよい。」（ホーンテッド・チョイス）
+  t = t
+    .replace(/いずれかのプレイヤーの山札の上から(\d+)枚を見る。その後、それを好きな順序で元に戻す。/g, "【ANYTOP:$1:back】。")
+    .replace(/いずれかのプレイヤーの山札の上から1枚目を見る。そのカードを持ち主の墓地に置いてもよい。/g, "【ANYTOP:1:grave】。");
+  t = t.replace(/この呪文を(?:自分の)?手札から唱えた時、([^。、]{1,20}?)を(\d+)枚、?自分の手札から捨ててもよい。そうしたら、この呪文を(?:自分の)?墓地からコストを支払わずに唱える。/g, (m0, w, n) => `【RECAST:${w}:${n}】。`);
+  return t;
 }

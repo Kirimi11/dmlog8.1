@@ -118,6 +118,33 @@ export function fxaRun(x, api) {
       if (mine.length === 1 && mine[0] === x.src) api.change(`効果：自分のクリーチャーが${nm(s0, x.src)}だけなので破壊`, (s) => api.place(s, x.src, x.to));
       return [];
     }
+    case "recast": {
+      // この呪文を唱え終わったあと（墓地に置かれたあと）に、もう一度唱える効果を待たせる
+      const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
+      if (z !== "use" && z !== "grave") return api.flash(`${x.text || "もう一度唱える"}：${nm(s0, x.src)}を唱えている途中ではないので、もう一度は唱えません`, 3000), [];
+      const e = api.recastEff ? api.recastEff(x.src, !!x.may) : null;
+      if (e) api.change(`効果：${nm(s0, x.src)}を唱えた後、墓地からもう一度唱える${x.may ? "（唱えるか選ぶ）" : ""}`, () => {});
+      return e ? [e] : [];
+    }
+    case "desT": {
+      // このターンに破壊された（バトルゾーンから墓地へ行った）自分のクリーチャーで、いまも墓地にあるもの → 続く「選ぶ」の対象（moved）
+      const d = s0.desT && s0.desT.t === s0.turn ? s0.desT.ids || [] : [];
+      const f = x.f || {};
+      const ids = [...new Set(d)].filter((id) => s0.z.grave.includes(id) && s0.cards[id] && (!api.matchFilter || f.loose || api.matchFilter(f, s0.cards[id].c)));
+      api.setMoved(ids);
+      if (!ids.length) api.flash(`${x.text || "このターンに破壊されたクリーチャー"}：墓地にありません`, 3000);
+      return [];
+    }
+    case "pwlt": {
+      // 「そのクリーチャー（表向きにした・選んだカード）よりパワーの小さいクリーチャーをすべて破壊する」：両方のプレイヤーのクリーチャー
+      const ref = moved[0];
+      if (ref == null) return api.flash(`${x.text}：基準のクリーチャーがないので、何もしません`, 3000), [];
+      const v = parseInt(String((s0.cards[ref].c && s0.cards[ref].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
+      const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && powOf(api, s0, id) < v);
+      api.change(`効果：パワー${v}より小さいクリーチャーをすべて破壊${mine.length ? `（${mine.map((id) => nm(s0, id)).join("")}）` : "（自分のクリーチャーはなし）"}`, (s) => mine.forEach((id) => api.place(s, id, "grave")));
+      if (api.oppSnap && v > 0) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmax: v - 1 }, tapf: null, cond: `パワー${v}より小さいクリーチャー`, text: `パワー${v}より小さいクリーチャーをすべて破壊する` }, (s0.cards[x.src] && s0.cards[x.src].n) || "");
+      return [];
+    }
     case "selfz": {
       // このカード自身を、from にあるときだけ to へ（ターンの終わりの予約など。ほかのゾーンへ移っていたら何もしない）
       const z = api.zoneOf ? api.zoneOf(s0, x.src) : null;
