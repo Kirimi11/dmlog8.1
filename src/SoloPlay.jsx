@@ -1051,7 +1051,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     }, 300 + (r.bad ? 1500 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry]);
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn]);
   // 無操作の見張り：お互いに IDLE_MS 操作がなければ警告を出し、IDLE_WARN 秒たっても応答がなければルームを解散する
   const IDLE_MS = (typeof window !== "undefined" && window.__idleMs) || 10 * 60 * 1000;
   const IDLE_WARN = (typeof window !== "undefined" && window.__idleWarn) || 60;
@@ -2848,7 +2848,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「すべてのクリーチャーは、シールドをさらに1つブレイクする」（暴命天 バラギアラ）：対戦では相手のバトルゾーンのものも数える
   const oppGbN = () => (vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).reduce((a, b) => a + (b.n ? globalBreakPlus(findCard(cardDb, b.n)) : 0), 0) : 0);
   const boardStats = (s0 = st) => {
-    const ogb = oppGbN();
+    const ogb = `${oppGbN()}|${vs ? vsTurn : ""}`; // 「自分のターン中」の強化：ターンが変わったら計算し直す
     if (STAT_CACHE.has(s0) && STAT_CACHE.get(s0)._ogb === ogb) return STAT_CACHE.get(s0);
     const res = {};
     Object.defineProperty(res, "_ogb", { value: ogb, enumerable: false });
@@ -5418,7 +5418,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 光臨：このクリーチャーがタップしている
     if (c.selfTap) return neg(!!src && !!s0.cards[src] && !!s0.cards[src].tap !== !!c.inv);
     // 相手のターン中（一人回しでは S・トリガーで使ったときを相手のターンとみなす）
-    if (c.oppTurn) return neg(vs ? vsTurn !== "me" : !!src && viaRef.current[src] === "S・トリガー");
+    if (c.oppTurn) return neg(vs ? vsTurn !== "me" : !c.turnOnly && !!src && viaRef.current[src] === "S・トリガー");
     if (c.brokenMe) return neg((s0.brokenMe || 0) >= c.brokenMe);
     if (c.castTurn) return neg(!!s0.castT && s0.castT.t === s0.turn && s0.castT.n >= c.castTurn);
     // ホーリー・フィールド：自分のシールドの数が相手以上（一人回しは相手のシールドの残り数で比べる）
