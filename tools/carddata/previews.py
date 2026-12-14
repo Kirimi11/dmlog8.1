@@ -1,7 +1,7 @@
 # 公式サイトのカードリストにまだ載っていない新商品の「先行公開カード」の画像を集める
 # （発売前の弾は、商品ページ https://dm.takaratomy.co.jp/product/dmXXyyy/ に先行公開の画像だけがある）
 # 使い方: python3 previews.py previews.json [秒数]
-#   previews.json … {"商品": ["p/dm26rp4/precedence/01", ...]}（data/raw/previews.json。カードリストに載った商品は消える）
+#   previews.json … {"商品": ["p/dm26rp4/all-precedence/001", ...]}（precedence と all-precedence の両方）（data/raw/previews.json。カードリストに載った商品は消える）
 # 画像には名前が付いていないので、カード名と画像の対応は tools/carddata/preview_names.json に手で書く（{"カード名": [画像, ...]}）。
 # 対応が書かれていない画像は「名前が未設定」として表示する（preview_names.json に足すと次回から使われる）。
 # カードリストに載ると、products.py・allversions.py が正式な画像に置き換える（build_cards.py は公式の画像を優先する）
@@ -49,7 +49,7 @@ for c in todo:
     except Exception as e:
         print("失敗", c, e, flush=True)
         continue
-    imgs = list(dict.fromkeys(re.findall(r'src="/wp-content/themes/dm2019/img/product/(' + c + r'/precedence/[A-Za-z0-9_\-]+)\.jpg"', p)))
+    imgs = list(dict.fromkeys(re.findall(r'src="/wp-content/themes/dm2019/img/product/(' + c + r'/(?:all-)?precedence/[A-Za-z0-9_\-]+)\.jpg"', p)))
     if imgs:
         res[c] = ["p/" + x for x in sorted(imgs)]
     else:

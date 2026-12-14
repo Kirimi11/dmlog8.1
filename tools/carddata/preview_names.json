@@ -1,41 +1,417 @@
 {
- "邪精 チョウチン＝アカネ": ["p/dm26rp4/precedence/01"],
- "ヒョウタン＝ヒョウサン": ["p/dm26rp4/precedence/02"],
- "アビスガルド＝ジャシン帝": ["p/dm26rp4/precedence/05", "p/dm26rp4/precedence/04", "p/dm26rp4/precedence/03"],
- "秘王邪伏 メモッタ": ["p/dm26rp4/precedence/06"],
- "深淵竜爵 ボルカ＝ボルシャック": ["p/dm26rp4/precedence/07"],
- "深淵天使 ゴルド＝ゴルドラン": ["p/dm26rp4/precedence/08"],
- "邪富 ヨンク＝ドラン": ["p/dm26rp4/precedence/09"],
- "ナギナタ＝ギナタ": ["p/dm26rp4/precedence/10"],
- "邪龍 ジャデンカ": ["p/dm26rp4/precedence/11"],
- "インロー＝ゼッテルロー": ["p/dm26rp4/precedence/12"],
- "邪廻 ナマハゲ＝スラム": ["p/dm26rp4/precedence/13"],
- "邪炎 バーン＝レスク": ["p/dm26rp4/precedence/14"],
- "深淵番龍 ダイダラ＝メイカー": ["p/dm26rp4/precedence/15"],
- "響唱呪文「「方舟設計図！」」": ["p/dm26rp4/precedence/16"],
- "響唱呪文「「竜炎の拳！」」": ["p/dm26rp4/precedence/17"],
- "響唱呪文「「XENARCH・スクリーム！」」": ["p/dm26rp4/precedence/18"],
- "響唱呪文「「バンキシーズ・タイフーン！」」": ["p/dm26rp4/precedence/19"],
- "響唱呪文「「ゴルギーニ・ピットサイン！」」": ["p/dm26rp4/precedence/20"],
- "邪楽 センリツ＝チューネ": ["p/dm26rp4/precedence/21"],
- "深淵首領 ゴルフ＝ゴルファンタジスタ": ["p/dm26rp4/precedence/22"],
- "深淵俳聖 コトダマ＝ダーゼン": ["p/dm26rp4/precedence/23"],
- "邪翔 ブラスター＝ブルッチ": ["p/dm26rp4/precedence/24"],
- "邪忍 シキガミ＝コブラ": ["p/dm26rp4/precedence/25"],
- "深淵隠密 ニンジャ＝マントラ": ["p/dm26rp4/precedence/26"],
- "邪具 ガンマ＝ガンマ": ["p/dm26rp4/precedence/27"],
- "邪形 ウミ＝アリミ": ["p/dm26rp4/precedence/28"],
- "邪輪 ヨンク＝ドメチアーレ": ["p/dm26rp4/precedence/29"],
- "邪嵐 ワニュウ＝インワン": ["p/dm26rp4/precedence/30"],
- "邪句 コトダマ＝バンデ": ["p/dm26rp4/precedence/31"],
- "マタン＝スイセン＆ガ：ナテハ": ["p/dm26rp4/precedence/32"],
- "マタン＝マルピア＆ガ：ナテハ": ["p/dm26rp4/precedence/33"],
- "マタン＝ランラン＆ガ：ナテハ": ["p/dm26rp4/precedence/34"],
- "マタン＝ピカドール＆ガ：ナテハ": ["p/dm26rp4/precedence/35"],
- "邪粋 ナグリアイ＝バイブス": ["p/dm26rp4/precedence/36"],
- "邪精 チョウチン＝アサギ": ["p/dm26rp4/precedence/37"],
- "邪竜 アーク＝ボルシャック": ["p/dm26rp4/precedence/38"],
- "シシオドシ＝オドローシ": ["p/dm26rp4/precedence/39"],
- "邪韻 スズリ＝ステディ": ["p/dm26rp4/precedence/40"],
- "邪忍 シキガミ＝ゼーシキ": ["p/dm26rp4/precedence/41"]
+ "邪精 チョウチン＝アカネ": [
+  "p/dm26rp4/all-precedence/053",
+  "p/dm26rp4/precedence/01"
+ ],
+ "ヒョウタン＝ヒョウサン": [
+  "p/dm26rp4/all-precedence/108",
+  "p/dm26rp4/precedence/02"
+ ],
+ "アビスガルド＝ジャシン帝": [
+  "p/dm26rp4/all-precedence/005",
+  "p/dm26rp4/all-precedence/006",
+  "p/dm26rp4/precedence/05",
+  "p/dm26rp4/precedence/04",
+  "p/dm26rp4/precedence/03"
+ ],
+ "秘王邪伏 メモッタ": [
+  "p/dm26rp4/all-precedence/007",
+  "p/dm26rp4/precedence/06"
+ ],
+ "深淵竜爵 ボルカ＝ボルシャック": [
+  "p/dm26rp4/all-precedence/041",
+  "p/dm26rp4/precedence/07"
+ ],
+ "深淵天使 ゴルド＝ゴルドラン": [
+  "p/dm26rp4/all-precedence/038",
+  "p/dm26rp4/precedence/08"
+ ],
+ "邪富 ヨンク＝ドラン": [
+  "p/dm26rp4/all-precedence/049",
+  "p/dm26rp4/precedence/09"
+ ],
+ "ナギナタ＝ギナタ": [
+  "p/dm26rp4/all-precedence/083",
+  "p/dm26rp4/precedence/10"
+ ],
+ "邪龍 ジャデンカ": [
+  "p/dm26rp4/all-precedence/040",
+  "p/dm26rp4/precedence/11"
+ ],
+ "インロー＝ゼッテルロー": [
+  "p/dm26rp4/all-precedence/109",
+  "p/dm26rp4/precedence/12"
+ ],
+ "邪廻 ナマハゲ＝スラム": [
+  "p/dm26rp4/all-precedence/074",
+  "p/dm26rp4/precedence/13"
+ ],
+ "邪炎 バーン＝レスク": [
+  "p/dm26rp4/all-precedence/052",
+  "p/dm26rp4/precedence/14"
+ ],
+ "深淵番龍 ダイダラ＝メイカー": [
+  "p/dm26rp4/all-precedence/046",
+  "p/dm26rp4/precedence/15"
+ ],
+ "響唱呪文「「方舟設計図！」」": [
+  "p/dm26rp4/all-precedence/091",
+  "p/dm26rp4/precedence/16"
+ ],
+ "響唱呪文「「竜炎の拳！」」": [
+  "p/dm26rp4/all-precedence/088",
+  "p/dm26rp4/precedence/17"
+ ],
+ "響唱呪文「「XENARCH・スクリーム！」」": [
+  "p/dm26rp4/all-precedence/085",
+  "p/dm26rp4/precedence/18"
+ ],
+ "響唱呪文「「バンキシーズ・タイフーン！」」": [
+  "p/dm26rp4/all-precedence/080",
+  "p/dm26rp4/precedence/19"
+ ],
+ "響唱呪文「「ゴルギーニ・ピットサイン！」」": [
+  "p/dm26rp4/all-precedence/077",
+  "p/dm26rp4/precedence/20"
+ ],
+ "邪楽 センリツ＝チューネ": [
+  "p/dm26rp4/all-precedence/094",
+  "p/dm26rp4/precedence/21"
+ ],
+ "深淵首領 ゴルフ＝ゴルファンタジスタ": [
+  "p/dm26rp4/all-precedence/042",
+  "p/dm26rp4/precedence/22"
+ ],
+ "深淵俳聖 コトダマ＝ダーゼン": [
+  "p/dm26rp4/all-precedence/039",
+  "p/dm26rp4/precedence/23"
+ ],
+ "邪翔 ブラスター＝ブルッチ": [
+  "p/dm26rp4/all-precedence/057",
+  "p/dm26rp4/precedence/24"
+ ],
+ "邪忍 シキガミ＝コブラ": [
+  "p/dm26rp4/all-precedence/068",
+  "p/dm26rp4/precedence/25"
+ ],
+ "深淵隠密 ニンジャ＝マントラ": [
+  "p/dm26rp4/all-precedence/043",
+  "p/dm26rp4/precedence/26"
+ ],
+ "邪具 ガンマ＝ガンマ": [
+  "p/dm26rp4/all-precedence/093",
+  "p/dm26rp4/precedence/27"
+ ],
+ "邪形 ウミ＝アリミ": [
+  "p/dm26rp4/all-precedence/105",
+  "p/dm26rp4/precedence/28"
+ ],
+ "邪輪 ヨンク＝ドメチアーレ": [
+  "p/dm26rp4/all-precedence/054",
+  "p/dm26rp4/precedence/29"
+ ],
+ "邪嵐 ワニュウ＝インワン": [
+  "p/dm26rp4/all-precedence/058",
+  "p/dm26rp4/precedence/30"
+ ],
+ "邪句 コトダマ＝バンデ": [
+  "p/dm26rp4/all-precedence/056",
+  "p/dm26rp4/precedence/31"
+ ],
+ "マタン＝スイセン＆ガ：ナテハ": [
+  "p/dm26rp4/all-precedence/099",
+  "p/dm26rp4/precedence/32"
+ ],
+ "マタン＝マルピア＆ガ：ナテハ": [
+  "p/dm26rp4/all-precedence/097",
+  "p/dm26rp4/precedence/33"
+ ],
+ "マタン＝ランラン＆ガ：ナテハ": [
+  "p/dm26rp4/all-precedence/095",
+  "p/dm26rp4/precedence/34"
+ ],
+ "マタン＝ピカドール＆ガ：ナテハ": [
+  "p/dm26rp4/all-precedence/092",
+  "p/dm26rp4/precedence/35"
+ ],
+ "邪粋 ナグリアイ＝バイブス": [
+  "p/dm26rp4/all-precedence/070",
+  "p/dm26rp4/precedence/36"
+ ],
+ "邪精 チョウチン＝アサギ": [
+  "p/dm26rp4/all-precedence/066",
+  "p/dm26rp4/precedence/37"
+ ],
+ "邪竜 アーク＝ボルシャック": [
+  "p/dm26rp4/precedence/38"
+ ],
+ "シシオドシ＝オドローシ": [
+  "p/dm26rp4/all-precedence/064",
+  "p/dm26rp4/precedence/39"
+ ],
+ "邪韻 スズリ＝ステディ": [
+  "p/dm26rp4/precedence/40"
+ ],
+ "邪忍 シキガミ＝ゼーシキ": [
+  "p/dm26rp4/precedence/41"
+ ],
+ "BARUGA-猿蒸86": [
+  "p/dm26rp4/all-precedence/001"
+ ],
+ "頂上混成 ガリュディアス・モモミーズ'22": [
+  "p/dm26rp4/all-precedence/002"
+ ],
+ "忍蛇の聖沌 c0br4": [
+  "p/dm26rp4/all-precedence/003"
+ ],
+ "天革の騎令嬢 ミラクルステラ": [
+  "p/dm26rp4/all-precedence/004"
+ ],
+ "アビスベル＝ジャシン帝": [
+  "p/dm26rp4/all-precedence/013"
+ ],
+ "昇カオスマントラ": [
+  "p/dm26rp4/all-precedence/014"
+ ],
+ "魔誕の封殺ディアス Z": [
+  "p/dm26rp4/all-precedence/015"
+ ],
+ "ドラン・ゴル・ゲルス／豪龍の記憶": [
+  "p/dm26rp4/all-precedence/016"
+ ],
+ "ボルシャック・ロマネスク": [
+  "p/dm26rp4/all-precedence/017"
+ ],
+ "華謡の精霊カンツォーネ": [
+  "p/dm26rp4/all-precedence/018"
+ ],
+ "超暴淵 ボウダン＝ロウ": [
+  "p/dm26rp4/all-precedence/019"
+ ],
+ "～墓碑に刻まれし魔弾の名～": [
+  "p/dm26rp4/all-precedence/020"
+ ],
+ "漆黒の深淵 ジャシン帝": [
+  "p/dm26rp4/all-precedence/021"
+ ],
+ "魔誕の猛将ダイダロス": [
+  "p/dm26rp4/all-precedence/022"
+ ],
+ "チアスカーレット アカネ": [
+  "p/dm26rp4/all-precedence/023"
+ ],
+ "超重竜 ゴルファンタジスタ": [
+  "p/dm26rp4/all-precedence/024"
+ ],
+ "轟䡛合体 ゴルギーオージャー": [
+  "p/dm26rp4/all-precedence/025"
+ ],
+ "超光喜 エルボロム": [
+  "p/dm26rp4/all-precedence/026"
+ ],
+ "光鎧龍ホーリーグレイス": [
+  "p/dm26rp4/all-precedence/027"
+ ],
+ "AQ NETWORK": [
+  "p/dm26rp4/all-precedence/028"
+ ],
+ "終止の時計 ザ・ミュート": [
+  "p/dm26rp4/all-precedence/029"
+ ],
+ "同期の妖精／ド浮きの動悸": [
+  "p/dm26rp4/all-precedence/030"
+ ],
+ "邪侵入": [
+  "p/dm26rp4/all-precedence/031"
+ ],
+ "コッコ・武・ルピア": [
+  "p/dm26rp4/all-precedence/032"
+ ],
+ "煙幕の聖沌 k3mur1／聖沌忍法 メカくしの術": [
+  "p/dm26rp4/all-precedence/033"
+ ],
+ "フットレス＝トレース／「力が欲しいか？」": [
+  "p/dm26rp4/all-precedence/034"
+ ],
+ "ルピア＆ガ：ナテハ": [
+  "p/dm26rp4/all-precedence/035"
+ ],
+ "大集合！アカネ＆アサギ＆コハク": [
+  "p/dm26rp4/all-precedence/036"
+ ],
+ "「　」の頂天 クリス＝タブラ＝デウス": [
+  "p/dm26rp4/all-precedence/037"
+ ],
+ "深淵歌姫 ウタゴエ＝クライネ": [
+  "p/dm26rp4/all-precedence/044"
+ ],
+ "深淵鎧竜 ワイルド＝ガラワルド": [
+  "p/dm26rp4/all-precedence/045"
+ ],
+ "原死殻と宙星始の決断": [
+  "p/dm26rp4/all-precedence/047"
+ ],
+ "「水晶」の頂天 スタルフェシー": [
+  "p/dm26rp4/all-precedence/048"
+ ],
+ "邪楽 ツワモノ＝モンド／♪マタカナラズ アエルハズガ ユメノアトカ": [
+  "p/dm26rp4/all-precedence/050"
+ ],
+ "深淵女帝 アビスヘル＝ナーヴィ": [
+  "p/dm26rp4/all-precedence/051"
+ ],
+ "支配の逆転撃": [
+  "p/dm26rp4/all-precedence/055"
+ ],
+ "邪忍 シキガミ＝ゼーシキ／邪沌忍法 メカ巻きの術": [
+  "p/dm26rp4/all-precedence/059"
+ ],
+ "邪韻 スズリ＝ステディ／♪イキルスミモ シンダスミモ スミズミスル": [
+  "p/dm26rp4/all-precedence/060"
+ ],
+ "ハネ＝バーシー": [
+  "p/dm26rp4/all-precedence/061"
+ ],
+ "ワキュー＝ワーキュ": [
+  "p/dm26rp4/all-precedence/062"
+ ],
+ "ヤー＝グラー": [
+  "p/dm26rp4/all-precedence/063"
+ ],
+ "邪竜 アーク＝ボルシャック／「詰めが甘いわ！」": [
+  "p/dm26rp4/all-precedence/065",
+  "p/dm26rp4/all-precedence/071"
+ ],
+ "邪天 エンヤス＝ゴルギーニ": [
+  "p/dm26rp4/all-precedence/067"
+ ],
+ "邪輪 ハック＝ロコモクサス／スチーム・スピア": [
+  "p/dm26rp4/all-precedence/076"
+ ],
+ "邪速 トッシン＝ハイク／♪ヒョウリュウモノ エイゴナラバ キャストアウェイ": [
+  "p/dm26rp4/all-precedence/086"
+ ],
+ "邪精 カラカサ＝スイング／巨打傘打": [
+  "p/dm26rp4/all-precedence/090"
+ ],
+ "邪竜 ロースト＝フォース": [
+  "p/dm26rp4/all-precedence/096"
+ ],
+ "水晶のサトリ アマラシキ": [
+  "p/dm26rp4/all-precedence/100"
+ ],
+ "邪星 マドンナ＝エルナ／パーフェクト・アイ": [
+  "p/dm26rp4/all-precedence/103"
+ ],
+ "邪魚 ナナメ＝アイドル／♪ココヲサルト カタルキミニ ムーンサルト": [
+  "p/dm26rp4/all-precedence/106"
+ ],
+ "ヒタネ＝ガーシマ／「百発百中だぞ」": [
+  "p/dm26rp4/all-precedence/110"
+ ],
+ "邪翔 カジー＝アニー／「下は大火事だッピ！」": [
+  "p/dm26rp4/all-precedence/112"
+ ],
+ "邪精 アズキ＝ラクロス／ラックある楽球": [
+  "p/dm26rp4/all-precedence/116"
+ ],
+ "邪輪 イック＝ブルトゥーラ": [
+  "p/dm26rp4/all-precedence/117"
+ ],
+ "トートロットの深像": [
+  "p/dm26rp4/all-precedence/120"
+ ],
+ "邪球 ヒトダマ＝コゾウ": [
+  "p/dm26rp4/all-precedence/123"
+ ],
+ "久遠の本質の月面": [
+  "p/dm26rp4/all-precedence/008"
+ ],
+ "久遠の本質の光芒": [
+  "p/dm26rp4/all-precedence/009"
+ ],
+ "久遠の本質の湧水": [
+  "p/dm26rp4/all-precedence/010"
+ ],
+ "久遠の本質の燎火": [
+  "p/dm26rp4/all-precedence/011"
+ ],
+ "久遠の本質の霊脈": [
+  "p/dm26rp4/all-precedence/012"
+ ],
+ "邪旋 ブラシ＝イッピツ": [
+  "p/dm26rp4/all-precedence/069"
+ ],
+ "邪竜 フレイム＝グレイス": [
+  "p/dm26rp4/all-precedence/072"
+ ],
+ "邪打 スクナ＝クラブ": [
+  "p/dm26rp4/all-precedence/073"
+ ],
+ "邪具 ナルコ＝ナルコ": [
+  "p/dm26rp4/all-precedence/075"
+ ],
+ "邪蛙 タンサン＝ケローラ": [
+  "p/dm26rp4/all-precedence/078"
+ ],
+ "邪創 カワズ＝ヒメカット": [
+  "p/dm26rp4/all-precedence/079"
+ ],
+ "コバーン＝バーンペイン": [
+  "p/dm26rp4/all-precedence/081"
+ ],
+ "シェル＝フイテル": [
+  "p/dm26rp4/all-precedence/082"
+ ],
+ "ツルベオ＝ソルベ": [
+  "p/dm26rp4/all-precedence/084"
+ ],
+ "邪翔 スコーチ＝ストライク": [
+  "p/dm26rp4/all-precedence/087"
+ ],
+ "邪撲 カッパー＝オンカツ": [
+  "p/dm26rp4/all-precedence/089"
+ ],
+ "邪柔 ゴクソツ＝トモエ": [
+  "p/dm26rp4/all-precedence/098"
+ ],
+ "邪輪 ヨンク＝ウィリデ": [
+  "p/dm26rp4/all-precedence/101"
+ ],
+ "邪星 ラウラ＝アルデ": [
+  "p/dm26rp4/all-precedence/102"
+ ],
+ "邪影 シンゴン＝リンゴ": [
+  "p/dm26rp4/all-precedence/104"
+ ],
+ "ワヤー＝ワーヤ": [
+  "p/dm26rp4/all-precedence/107"
+ ],
+ "邪兵 エンエン＝ケンスケ": [
+  "p/dm26rp4/all-precedence/111"
+ ],
+ "邪翔 ヒッピ＝コッピ": [
+  "p/dm26rp4/all-precedence/113"
+ ],
+ "邪番龍 スナカケ＝バンカー": [
+  "p/dm26rp4/all-precedence/114"
+ ],
+ "邪精 ネコマタ＝サイネリア": [
+  "p/dm26rp4/all-precedence/115"
+ ],
+ "フォックの深像": [
+  "p/dm26rp4/all-precedence/118"
+ ],
+ "邪句 マジソン＝コレクター": [
+  "p/dm26rp4/all-precedence/119"
+ ],
+ "邪翔 アツアツ＝アーム": [
+  "p/dm26rp4/all-precedence/121"
+ ],
+ "ダンマの深像": [
+  "p/dm26rp4/all-precedence/122"
+ ],
+ "ロウの深像": [
+  "p/dm26rp4/all-precedence/124"
+ ]
 }
