@@ -1437,7 +1437,7 @@ function parseSentenceCore(s0, ctx) {
   if (/^Jトルネード(?:して|する)(?:もよい)?。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, may: /てもよい/.test(s), to: "hand", f: parseFilter("ジョーカーズ"), cond: "自分の他のジョーカーズ（Jトルネード）", other: true }];
   if ((m = s.match(/^自分の手札を(\d+)枚(まで)?捨て(?:る|てもよい)。?$/))) return [{ k: "pick", from: "hand", n: +m[1], upTo: !!m[2], may: mayOf(s), to: "grave", f: {}, cond: "" }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(?:表向きにし(?:て|、))?(タップして)?(マナゾーン|墓地|シールドゾーン|手札)に(?:(タップして))?(?:置|加え)(?:く|る|いてもよい|てもよい)。?$/)) || (m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を(表向きで|表向きにして)?(シールド)化(?:する|してもよい)。?$/)))
-    return [{ k: "top", n: +m[1], up: m[3] === "シールド" && !!m[2], tap: !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
+    return [{ k: "top", n: +m[1], up: m[3] === "シールド" && !!m[2], tap: m[3] !== "シールド" && !!(m[2] || (m[4] && m[3] === "マナゾーン")), to: ZONE[m[3]] || (m[3] === "シールド" ? "shield" : "hand"), may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から(\d+)枚を(?:見る|表向きにする|見てもよい|表向きにしてもよい)。?$/))) {
     ctx.src = "look";
     return [{ k: "look", n: +m[1], may: mayOf(s), ...(/表向き/.test(s) ? { open: true } : {}) }];
@@ -2215,7 +2215,7 @@ export function stepLabel(x) {
 // ---------- 攻撃の時に手札から使う能力（侵略・革命チェンジ・アタック・チャンス）とニンジャ・ストライク ----------
 const ATK_KW = [
   [/^(?:S{1,3}級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
-  [/^革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
+  [/^[SP]?革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
   [/^アタック・チャンス\s*[:−\-ー]\s*(.*)$/, "chance"],
 ];
 const KW_NAME = { invade: "侵略", change: "革命チェンジ", chance: "アタック・チャンス", ninja: "ニンジャ・ストライク" };
@@ -2408,6 +2408,18 @@ export function attackAbilities(card) {
     if (inv) {
       const r = sm ? sm[1] : /^S{1,3}級侵略\[轟速\]/.test(l.trim()) ? "手札か墓地、またはバトルゾーン" : "";
       if (/^S{1,3}級侵略/.test(l.trim())) inv.zones = ["hand", ...[["バトルゾーン", "battle"], ["墓地", "grave"], ["マナゾーン", "mana"], ["超次元ゾーン", "hyper"]].filter(([w]) => r.includes(w)).map(([, z]) => z)];
+    }
+  }
+  // S革命チェンジ：手札または表向きでシールドゾーンにあるこのクリーチャーと入れ替える／P革命チェンジ：超次元ゾーンにあるこのクリーチャーと入れ替える
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const pm = l.trim().match(/^([SP])革命チェンジ\s*[:−\-ー]\s*(.*)$/);
+    const ch = pm && out.find((x) => x.k === "change");
+    if (!ch) continue;
+    if (pm[1] === "S") ch.zones = ["hand", "shield"];
+    else {
+      ch.zones = ["hyper"];
+      ch.cond = pm[2].replace(/^自分の/, "").replace(/が攻撃する時.*$/, "");
+      ch.f = parseCond(ch.cond);
     }
   }
   // ニンジャ・ストライク／ウラ・ニンジャ・ストライク：「マナゾーンのカードがN枚以上で水文明があり」の文明を、元の文から読む

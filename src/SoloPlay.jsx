@@ -3105,13 +3105,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃中のクリーチャーが離れたら侵略はできない。革命チェンジは自分の能力で離れたときだけできる
     const gone = s0.atk && s0.atk.gone;
     const okK = (k) => !((gone && k === "invade") || (gone === "other" && k === "change"));
-    return [...(gone ? [] : sInvade(s0)), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && okK(a.k) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))), ...jSwaps(s0), ...bioT(s0)];
+    return [...sInvade(s0, gone), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && okK(a.k) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))), ...jSwaps(s0), ...bioT(s0)];
   };
   // S級侵略：手札以外（バトルゾーン・墓地・マナゾーン・超次元ゾーン）から重ねられるカード
-  const sInvade = (s0) => {
+  // S革命チェンジ（表向きのシールドから）・P革命チェンジ（超次元ゾーンから）も、ここで手札以外から入れ替えられるカードとして出す
+  const zoneAtkOk = (s0, x, z, a, gone) =>
+    a.k === "invade" ? !gone && (a.zones || []).includes(z) : a.k === "change" ? gone !== "other" && (a.zones || []).includes(z) && z !== "hand" && (z !== "shield" || !!s0.cards[x].up) : false;
+  const sInvade = (s0, gone = s0.atk && s0.atk.gone) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    return ["battle", "grave", "mana", "hyper"].flatMap((z) =>
-      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => a.k === "invade" && (a.zones || []).includes(z) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))
+    return ["battle", "grave", "mana", "hyper", "shield"].flatMap((z) =>
+      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => zoneAtkOk(s0, x, z, a, gone) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at)))))
     );
   };
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
@@ -3468,8 +3471,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.atk = { ...s.atk, id: h };
       });
     } else {
-      change(selfGone ? `革命チェンジ：手札の《${hn}》を出す（《${an}》は自分の能力でバトルゾーンを離れている）` : `革命チェンジ：《${an}》と手札の《${hn}》を入れ替える`, (s) => {
-        if (!selfGone) place(s, at, "hand");
+      // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
+      const hz = zoneOf(s0, h);
+      const from = hz === "shield" ? "表向きのシールドの" : hz === "hyper" ? "超次元ゾーンの" : "手札の";
+      change(selfGone ? `革命チェンジ：${from}《${hn}》を出す（《${an}》は自分の能力でバトルゾーンを離れている）` : `革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
+        if (!selfGone) {
+          if (hz === "shield") {
+            place(s, at, "shield");
+            s.cards[at] = { ...s.cards[at], up: true };
+          } else place(s, at, "hand");
+        }
         place(s, h, "battle", { tap: true });
         s.cards[h] = { ...s.cards[h], bt: -1 };
         s.atk = { ...s.atk, id: h };
@@ -7887,7 +7898,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const list = at
                   ? [...uniqHand(), ...sInvade(s0)].flatMap((h) =>
                       attackAbilities(s0.cards[h].c)
-                        .filter((a) => ["invade", "change"].includes(a.k) && a.f && !((s0.atk.gone && a.k === "invade") || (s0.atk.gone === "other" && a.k === "change")) && (zoneOf(s0, h) === "hand" || (a.k === "invade" && (a.zones || []).includes(zoneOf(s0, h)))))
+                        .filter((a) => ["invade", "change"].includes(a.k) && a.f && !((s0.atk.gone && a.k === "invade") || (s0.atk.gone === "other" && a.k === "change")) && (zoneOf(s0, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(s0, h, zoneOf(s0, h), a, s0.atk.gone)))
                         .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at)) }))
                     )
                   : [];
@@ -9303,9 +9314,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             (() => {
               const at = st.cards[st.atk.id];
               const gone = st.atk.gone;
-              const list = [...uniqHand(), ...(gone ? [] : sInvade(st))].flatMap((h) =>
+              const list = [...uniqHand(), ...sInvade(st, gone)].flatMap((h) =>
                 attackAbilities(st.cards[h].c)
-                  .filter((a) => a.k !== "ninja" && !((gone && a.k === "invade") || (gone === "other" && a.k === "change")) && a.f && (zoneOf(st, h) === "hand" || (a.k === "invade" && (a.zones || []).includes(zoneOf(st, h)))))
+                  .filter((a) => a.k !== "ninja" && !((gone && a.k === "invade") || (gone === "other" && a.k === "change")) && a.f && (zoneOf(st, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(st, h, zoneOf(st, h), a, gone)))
                   .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at)) }))
               );
               const n = atkBreaks(st);
