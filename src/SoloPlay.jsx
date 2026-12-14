@@ -14,7 +14,7 @@ import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
-import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers } from "./fx/a2.js";
+import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers } from "./fx/a2.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -3317,6 +3317,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = s0.cards[w];
       if (!wc || !wc.c || wc.cross !== aid) return;
       eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
+    });
+    // 担当 a（2回目）：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時」
+    s0.z.shield.forEach((w) => {
+      const wc = s0.cards[w];
+      if (!wc || !wc.up || !wc.c || /G城/.test(wc.c.t || "")) return;
+      shAtkWatchers(wc.c).forEach((d) => {
+        if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c)) return;
+        if (d.first && (s0.atkN || 0) !== 1) return;
+        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
+      });
     });
     if (effs.length) queue(declNow ? effs.map((e, i) => (i === 0 ? atkWaitEff(e, aid) : e)) : effs);
   };
