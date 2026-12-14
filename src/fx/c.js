@@ -85,10 +85,13 @@ export function cWrap(body, nextGid) {
 
 // ---------- 攻撃できない（このクリーチャーの常在能力） ----------
 // → { player: 相手プレイヤーを攻撃できない, creature: クリーチャーを攻撃できない }（どちらも false なら null）
-export function atkBan(card) {
+// ctx.dT：このターンにエレメントが破壊されたか（true / false。わからなければ undefined）
+export function atkBan(card, ctx = {}) {
   if (!card || !card.e) return null;
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
   const ls = t.split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim());
+  // 「このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない」（マタン＝マルピア）：わかるときだけ止める
+  if (ls.some((l) => /^このターンに(?:エレメント|クリーチャー)が破壊されていなければ、このクリーチャーは攻撃できない。?$/.test(l)) && ctx.dT === false) return { player: true, creature: true };
   // 「〜なら攻撃できる」などの例外がある、条件つきのものは扱わない
   if (ls.some((l) => /攻撃できる|攻撃してもよい|攻撃することができる/.test(l) && !/アンタップしている|タップされていない|クリーチャーを攻撃できる。?$/.test(l))) return null;
   let player = false;

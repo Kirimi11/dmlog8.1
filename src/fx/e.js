@@ -15,6 +15,12 @@ export function prejoin_e(text) {
     String(text || "")
       // 「その中から〜を1枚選んでもよい。残りを好きな順序で山札の下に戻し、選んだ呪文をコストを支払わずに唱える」（ポジトロン・サイン）
       // → 選んだカードをいったん手札に加え、残りを戻してから、そのカードを唱える
+      // 「相手は自分のシールドを2つ選ぶ。それらを墓地に置き、こうして墓地に置いたクリーチャーをすべて出す」（深淵天使 ゴルド＝ゴルドラン）
+      // → 相手が選ぶ（中身は見えない）ので、ランダムに2つ選んで墓地へ。その中のクリーチャーをすべて出す
+      .replace(/相手は自分のシールドを(\d+)つ選ぶ。それらを墓地に置き、こうして墓地に置いたクリーチャーをすべて(?:バトルゾーンに)?出す。/g, "【E:RNDSHG$1】。【E:MOVEDCR】。")
+      // 「自分のシールドゾーンにあるカードを1枚見る。それがコスト3以下のクリーチャーなら出してもよい。こうして出さなければ、手札に加える。その「S・トリガー」は使えない」（マタン＝ピカドール）
+      // → そのシールドを手札に加え（S・トリガーは使わない）、それが条件に合うクリーチャーなら手札から出してもよい
+      .replace(/自分のシールドゾーンにあるカードを1枚見る。それが([^。]{1,30}?クリーチャー)なら出してもよい。こうして出さなければ、手札に加える。その「S・トリガー」は使えない。/g, "【E:SHLOOK】。【E:SHPUT:$1】。")
       .replace(/その中から([^。]{1,40}?)を1枚選んでもよい。残りを好きな順序で山札の(下|上)に戻し、選んだ(呪文|カード)をコストを支払わずに(?:唱える|使う)。/g, (_, w, ud) => `その中から${w}を1枚選び、手札に加えてもよい。残りを好きな順序で山札の${ud}に戻す。【E:CASTMOVED】。`)
       // 「〜を1枚、自分のマナゾーンから選んでもよい。選んだカードをコストを支払わずに使う」（Disアイ・チョイス）
       .replace(/([^。]{1,60}?)を1枚、自分の(マナゾーン|墓地|手札)から選んでもよい。(?:そうしたら、)?選んだ(?:カード|呪文)をコストを支払わずに(使う|唱える)。/g, (_, w, z, u) => `${w}を1枚、自分の${z}からコストを支払わずに${u === "使う" ? "使って" : "唱えて"}もよい。`)
@@ -37,6 +43,10 @@ function condE(w) {
 export function pre_e(s0, ctx) {
   const s = String(s0 || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "");
   let m;
+  if ((m = s.match(/^【E:RNDSHG(\d+)】$/))) return [{ k: "all", from: "shield", to: "grave", rnd: +m[1], f: {}, cond: `シールド${m[1]}つ（相手が選ぶ：ランダム）`, may: false, text: `相手が自分のシールドを${m[1]}つ選び（ランダム）、墓地に置く` }];
+  if (s === "【E:MOVEDCR】") return [{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, onlyMoved: true, etb: true, cond: "こうして墓地に置いたクリーチャー", may: false, text: "こうして墓地に置いたクリーチャーをすべて出す" }];
+  if (s === "【E:SHLOOK】") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見るシールド（手札に加える・S・トリガーは使えない）", text: "自分のシールドを1つ見て、手札に加える（S・トリガーは使えない）" }];
+  if ((m = s.match(/^【E:SHPUT:(.+)】$/))) return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", f: parseFilter(m[1]), cond: `${m[1]}（いま見たカード）`, onlyMoved: true, text: `それが${m[1]}なら出してもよい` }];
   if (s === "【E:CASTMOVED】") return [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "cast", f: {}, cond: "選んだカード（コストを支払わずに使う）", onlyMoved: true, ifPrev: true }];
   // 条件つきの文（本体では「はい／いいえ」で聞いていたもの）
   if ((m = s.match(/^(その後、)?(自分のマナゾーンにあるカードがすべて[^、]+?|エレメントが\d+つ以上|このターン、?自分のシールドゾーンにカードが置かれていた)(?:なら|あれば|ら)、(.+)$/))) {
@@ -133,9 +143,61 @@ export function shieldLeaveWatchers(card) {
   const out = [];
   for (const l of linesOf(card)) {
     const m = l.match(/^(?:<[^>]+>)?カードが自分のシールドゾーンを離れた時、(.+)$/);
-    if (m) out.push({ text: l, steps: body(m[1]) });
+    if (m) { out.push({ text: l, steps: body(m[1]) }); continue; }
+    // 「各ターンに1度、自分のシールドが離れた時、〜」（ニンジャ＝マントラ）・「シビルカウント3：自分のシールドが離れた時、〜」（ヨンク＝ドメチアーレ）
+    const q = l.match(/^(各ターンに1度、)?(?:シビルカウント\d+[:：])?自分のシールドが離れた時、(.+)$/);
+    if (q) {
+      const steps = body(q[2]);
+      if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, once: !!q[1] });
+    }
   }
   return out;
+}
+
+// 「自分が「S・トリガー」を持つカードを実行した時、〜」（邪富 ヨンク＝ドラン） → [{ text, steps }]
+export function strigUseWatchers(card) {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(/^自分が「S・トリガー」を持つカードを(?:実行|使用)した時、(.+)$/);
+    if (m) out.push({ text: l, steps: body(m[1].replace(/^このクリーチャーをアンタップし、/, "このクリーチャーをアンタップする。")) });
+  }
+  return out;
+}
+
+// 「相手のエレメント（クリーチャー）が破壊された時（または相手が自身の手札を1枚捨てた時）、〜」（邪龍 ジャデンカ など）
+// → [{ destroy: "エレメント"|"クリーチャー", text, steps }]。対戦で相手の盤面の動きから見つける。「それ」「同じ枚数」など、動いたカードを使うものは除く
+// 「相手が手札を捨てた時」は oppDiscardWatchers（effects.js）が扱う
+export function oppLossWatchers(card) {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(/^相手の(エレメント|クリーチャー)が破壊された時(または相手が自身の手札を1枚捨てた時)?、(.+)$/);
+    if (!m || /それ|同じ枚数/.test(m[3])) continue;
+    const steps = body(m[3].replace(/（[^（）]*）|\([^()]*\)/g, ""));
+    if (!steps.length || steps.every((y) => y.k === "manual")) continue;
+    out.push({ destroy: m[1], text: l, steps });
+  }
+  return out;
+}
+
+// 「自分がカードを引いた時、〜」（邪句 コトダマ＝バンデ のシビルカウントなど）→ [{ text, steps }]。引いた1枚ごとに使う。「それ」「そのカード」を使うものは除く
+export function drawWatchers(card) {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(/^(?:シビルカウント\d+[:：])?自分がカードを引いた時、(.+)$/);
+    if (!m || /それ|そのカード/.test(m[1])) continue;
+    const steps = body(m[1]);
+    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps });
+  }
+  return out;
+}
+
+// 「カードを1枚以上自分の山札の上から墓地に置いた時、その中から1枚を墓地から手札に戻してもよい」（邪粋 ナグリアイ＝バイブス）→ { n, may, text } か null
+export function millWatcher(card) {
+  for (const l of linesOf(card)) {
+    const m = l.match(/^カードを1枚以上自分の山札(?:の上)?から墓地に置いた時、その中から(\d+)枚を(?:墓地から)?手札に(?:戻|加え)(す|てもよい|してもよい)。?$/);
+    if (m) return { n: +m[1], may: m[2] !== "す", text: l };
+  }
+  return null;
 }
 
 // マナゾーンの置き換え・マナの能力（怪盗妖精カサブランカ・コンダマ）
