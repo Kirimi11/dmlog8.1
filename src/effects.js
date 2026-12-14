@@ -2217,6 +2217,9 @@ export function stepLabel(x) {
       return "この零龍星雲を《滅亡の起源 零無》にリンクする（任意）";
     case "unseal":
       return `封印を1つ外す${x.cor ? `（${x.cor}）` : ""}`;
+    // 担当 c が足した手順
+    case "strigall":
+      return x.text;
     default:
       return `手動で処理：${x.text}`;
   }

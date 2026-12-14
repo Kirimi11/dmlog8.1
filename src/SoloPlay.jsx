@@ -12,7 +12,7 @@ import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } fro
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
-import { atkBan, ttAbility, noBlock, unattackable, allyWinOk } from "./fx/c.js";
+import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -4871,6 +4871,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
+  AUTO.strigall = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
@@ -5461,7 +5462,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
           return [];
         }
-        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(x.etb ? `効果：《${sc.n}》をバトルゾーンに出す` : `効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle"));
+        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(x.etb ? `効果：《${sc.n}》をバトルゾーンに出す` : `効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle", x.tap ? { tap: true } : {}));
         // ニンジャ・チェンジなどで出たときは「出た時」の能力も使う
         if (x.etb && opt.auto && sc) return [effFor(x.src, "creature")].filter(Boolean);
         return [];
@@ -5609,6 +5610,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
         if (!ids.length) return [];
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}はこのターンの終わりに${x.to === "grave" ? "破壊" : x.to === "hand" ? "手札へ" : "山札の下へ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], eot: { t: s.turn, to: x.to, bottom: !!x.bottom, draw: x.draw || 0 } })));
+        return [];
+      }
+      case "strigall": {
+        // 担当 c：「次の自分のターンのはじめまで、自分の手札に加える（光の）シールドカードすべてに「S・トリガー」を与える」を覚える（strigGrant で読む）
+        const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
+        change(`効果：${x.text}`, (s) => {
+          s.tmp = [...(s.tmp || []), { strigAll: true, w: x.w || "", text: x.text, until: x.until, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1, power: 0, kws: [] }];
+        });
         return [];
       }
       case "swapmh": {
@@ -6471,7 +6480,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[id];
     if (!c || hasStrig(c.c)) return false;
     // 担当 e：自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）
-    const sc0 = selfStrigCond(c.c);
+    const sc0 = selfStrigCond(c.c) || selfStrigCondC(c.c);
     if (sc0) {
       const pc = parseIf(sc0);
       return pc ? ifOk(pc, s0, { src: id }) !== false : true;
@@ -6479,6 +6488,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 龍マナ武装N：マナゾーンにドラゴン・クリーチャーがN体以上あれば、シールドゾーンにあるこのクリーチャーに「S・トリガー」
     const rm = String(c.c.e || "").normalize("NFKC").match(/龍マナ武装(\d+)\s*[:：]\s*自分のマナゾーンに(.*?)ドラゴン・クリーチャーが\d+体以上あれば、自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える/);
     if (rm) return s0.z.mana.filter((m) => matchFilter(parseFilter(`${rm[2]}ドラゴン・クリーチャー`), s0.cards[m].c)).length >= +rm[1];
+    // 担当 c：効果で一時的に与えられた「手札に加えるシールドカードすべてに「S・トリガー」」（光のシールドカード・コスト8以下など）
+    if ((s0.tmp || []).some((t) => t.strigAll && (!t.w || matchCond(parseCond(t.w), c.c)))) return true;
     const up = !!c.up;
     return s0.z.battle.some((b) => {
       const bc = s0.cards[b];
