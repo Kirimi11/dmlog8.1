@@ -17,6 +17,7 @@ import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } f
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
+import { fxb4Run } from "./fx/b4.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -2719,6 +2720,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
   // 対戦：相手にターンを渡す（送れなかったときは何度かやり直す）
   const passAfterRef = useRef(false); // ターンの終わりの処理が済んだら相手にターンを渡す
+  const skipRestRef = useRef(false); // 担当b（3回目）：「ターンの残りをとばす」を待っている（下の useEffect）
   const osWaitRef = useRef(false); // 相手の「相手のターンのはじめに」の効果が終わるのを待っている（そのあとドロー）
   const osDoneRef = useRef(false); // 自分の「相手のターンのはじめに」の効果が終わったら、相手に知らせる
   const passTurn = () => {
@@ -4146,6 +4148,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const tid = (s1.z.battle[m.target] && (!m.tname || s1.cards[s1.z.battle[m.target]].n === m.tname) ? s1.z.battle[m.target] : s1.z.battle.find((x) => s1.cards[x].n === m.tname)) || null;
         if (tid) startFx(tid, "attacked");
       }
+    } else if (m.t === "skipturn") {
+      // 担当b（3回目）：相手の《終末の時計 ザ・クロック》などで、このターンの残りをとばす（攻撃の結果などを待ってからターンを終える）
+      skipRestRef.current = true;
+      change(`相手の《${m.by || "カード"}》の効果：このターンの残りをとばす`, () => {});
+      flash(`相手の《${m.by || "カード"}》の効果で、このターンの残りをとばします（ターンの終わりの効果は起きません）`, 5000);
     } else if (m.t === "atkcancel") {
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => void (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
@@ -5053,6 +5060,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
+  AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter });
   // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
@@ -5807,6 +5815,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (cur && cur.steps) fxRef.current = { ...cur, steps: spellToApply(x, cur.steps, cur.i, cur) };
         return [];
       }
+      case "fxb4":
+        // 担当b（3回目）：ターンの残りをとばす・このクリーチャーだけなら墓地へ（src/fx/b4.js）
+        return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, vs: !!vs, oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, send: vsSend, skipRest: () => (skipRestRef.current = true) });
       case "fxa":
         return fxaRun(x, fxaApi(x.src));
       // 担当b（2回目）：「このクリーチャーに封印をN つ付ける」「（自分の）クリーチャーすべてに封印を付ける」
@@ -6652,6 +6663,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!osDoneRef.current || fxRef.current || pendRef.current.length || trigAskRef.current) return;
     osDoneRef.current = false;
     vsSend({ t: "osdone" });
+  });
+  // 担当b（3回目）：「ターンの残りをとばす」（自分の効果・相手の効果）。処理中・待機中の効果と攻撃の結果待ちが終わったら、
+  // ターンの終わりの効果を使わずにターンを終える（対戦では相手にターンを渡す）
+  useEffect(() => {
+    if (!skipRestRef.current) return;
+    const s0 = live.current;
+    if (vs && vsTurnRef.current !== "me") return;
+    if (fxRef.current || pendRef.current.length || trigAskRef.current || vsWaitRef.current || s0.z.look.length || coin) return;
+    skipRestRef.current = false;
+    if (s0.ended) return;
+    change(`${s0.turn}ターン目の残りをとばす（ターンの終わりの効果は起きない）`, (s) => {
+      s.ended = true;
+      s.drawT = 0;
+      s.later = (s.later || []).filter((r) => r.t > s.turn);
+      s.tmp = expireTmp(s.tmp, "end");
+      s.atk = null;
+      s.kiri = null;
+    });
+    flash("ターンの残りをとばしました（ターンの終わりの効果は起きません）", 4000);
+    passTurn();
   });
   // ターンの終わりの効果（処理待ちを含む）がすべて終わったら、相手にターンを渡す
   useEffect(() => {

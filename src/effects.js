@@ -4,6 +4,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { normB3, extra_b3 } from "./fx/b3.js";
+import { normB4, extra_b4 } from "./fx/b4.js";
 import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
@@ -232,6 +233,7 @@ export function cleanText(e) {
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
   t = normB3(t);
+  t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
   return normA2(normC(t));
 }
 
@@ -1149,6 +1151,11 @@ function parseSentence(s0, ctx) {
     // 担当 b（2回目）の読み取り
     {
       const y = extra_b3(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
+    // 担当 b（3回目）の読み取り（src/fx/b4.js）
+    {
+      const y = extra_b4(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
   }
@@ -2076,6 +2083,7 @@ export function stepLabel(x) {
     case "if":
       return `条件：${x.text}`;
     case "fxa":
+    case "fxb4":
       return x.text || "効果";
     case "usecard":
       return `${x.label ? x.label + "で" : ""}${x.mode === "spell" ? "唱える" : "召喚する"}`;
