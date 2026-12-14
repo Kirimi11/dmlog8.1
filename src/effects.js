@@ -171,7 +171,7 @@ function expandRare(t, kind) {
     t = t.replace(/アビス・クリーチャーを(\d+)体まで、自分のマナゾーンまたは墓地から出してもよい。/, "【SHUU:$1:0】");
   }
   // 覚醒・龍解：きっかけの前のラベルを外す（「〜ていたら」「場合」は「なら」に直す）
-  t = t.replace(/(^|\n)\s*(?:HF\s*[−\-―]\s*)?(?:3D)?(?:龍解|覚醒)\s*[:：—―−\-]\s*([^\n]*)/g, (m0, a, b) => a + b.replace(/(ていたら|ていた場合|ていれば|た場合|る場合)、(この(?:クリーチャー|ドラグハート)を)/, (x, w, y) => ({ ていたら: "ていたなら、", ていた場合: "ていたなら、", ていれば: "ているなら、", た場合: "たなら、", る場合: "るなら、" })[w] + y));
+  t = t.replace(/(^|\n)\s*(?:HF\s*[−\-―]\s*)?(?:3D)?(?:龍解|覚醒)\s*[:：—―−\-]\s*([^\n]*)/g, (m0, a, b) => a + b.replace(/^((?:自分の|各)ターンの(?:終わり|はじめ)に)(?!、)/, "$1、").replace(/(ていたら|ていた場合|ていれば|た場合|る場合)、(この(?:クリーチャー|ドラグハート)を)/, (x, w, y) => ({ ていたら: "ていたなら、", ていた場合: "ていたなら、", ていれば: "ているなら、", た場合: "たなら、", る場合: "るなら、" })[w] + y));
   // 覚醒リンク：ターンのはじめに、指定のクリーチャーがそろっていれば、裏返してリンクする
   t = t.replace(/(^|\n)\s*V?覚醒リンク\s*[:：]\s*(自分のターンのはじめに、)[^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?/g, (m0, a, tr, ns) => a + tr + `【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】`);
   // Dスイッチ：ゲーム中で一度、このD2フィールドを上下逆さまにしてもよい。そうしたら〜
@@ -455,6 +455,8 @@ export function parseIf(c0) {
   // 水晶武装：マナゾーンの裏向きのカードの数
   if ((x = c.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚(以上|以下)$/))) return { zone: "mana", down: true, n: +x[1], op: x[2] };
   // 龍解の条件（ドラグハート）
+  // 「このクリーチャーにウエポンが1枚も装備されてい（ない）」（次元龍覇 グレンモルト「覇」）
+  if (/^このクリーチャーに(?:ドラグハート・)?ウエポンが1枚も装備されてい(?:る|ない)?$/.test(c1)) return { selfEq: true };
   // 「これを装備したクリーチャーがタップしている（タップされている）」
   if (/^これを装備したクリーチャーがタップ(?:し|され)てい(?:る)?$/.test(c)) return { eqTap: true };
   // 「このターン、これを装備したクリーチャーが2度攻撃していた」
@@ -473,6 +475,8 @@ export function parseIf(c0) {
   if (/^このクリーチャーがタップ(?:し|され)て(?:い(?:る)?)?$/.test(c)) return { selfTap: true };
   // ホーリー・フィールド：自分のシールドの数が相手以上
   if (/^自分のシールドの数が相手(?:のシールドの数)?以上$/.test(c)) return { shGe: true };
+  // 自分のシールドの数が相手より多い（真聖教会 エンドレス・ヘブンの龍解）
+  if (/^自分のシールドの数が相手(?:のシールドの数|の)?より多(?:い)?$/.test(c)) return { shGe: true, gt: true };
   // フォートE：指定のカードをマナゾーンでタップして召喚した
   if ((x = c.match(/^(.+?)を自分のマナゾーンでタップしてこのクリーチャーを召喚して(?:い(?:た)?)?$/))) return { fe: x[1] };
   if ((x = c.match(/^自分のマナゾーンに(.+?)・?クリーチャーが(\d+)体(以上|以下)$/))) return { zone: "mana", w: x[1] + "・クリーチャー", n: +x[2], op: x[3] };
@@ -1890,6 +1894,18 @@ export function parseFace(e, kind) {
       return mx ? [mx[1] + "する。", mx[2]] : [x];
     });
     // 「次のいずれか1つを選ぶ」「次の能力をN回行う」「そしたら、次のうち〜」も選択肢として読む（担当 c）
+    // 「（条件）あれば、次のうちいずれかひとつを選ぶ」（マナ武装 7 など）：条件を満たした時だけ選ぶ
+    let modeIf = null;
+    if (opts.length) {
+      const ci = sents.findIndex((x) => /^.{2,60}?(?:であれば|あれば|いれば|なら)、次の(?:うち|中から|いずれか)[^。]*?選/.test(x));
+      const cm = ci >= 0 && sents[ci].match(/^(.{2,60}?)(であれば|あれば|いれば|なら)、(次の.*)$/);
+      const cnd = cm && cm[1].replace(COND_PREFIX, "");
+      const cc = cm && parseIf(cnd);
+      if (cc) {
+        modeIf = { c: cc, text: cnd + cm[2] };
+        sents[ci] = cm[3];
+      }
+    }
     const mi = sents.findIndex((x) => /^(?:そうしたら、|そしたら、|そうした場合、|その後、)?次の(?:うち|中から|いずれか|能力|効果)[^。]*?(?:選|行|使)/.test(x));
     if (opts.length && mi >= 0) {
       steps.push(...parseBody(sents.slice(0, mi).join("")));
@@ -1908,7 +1924,11 @@ export function parseFace(e, kind) {
         const am = x.replace(/^[^（(]*[（(]/, "").match(/^(.+?)(があれば|あれば|なら|いれば)、(?:かわりに|\d+つのかわりに)?(両方|すべて|(\d+)回)選んでもよい/);
         if (am) alt = { cond: am[1] + am[2], n: am[4] ? +am[4] : opts.length, rep: !!am[4] };
       }
-      steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
+      if (modeIf) {
+        const g = ++gid;
+        steps.push({ k: "if", c: { ...modeIf.c, neg: false }, text: modeIf.text, g });
+        steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
+      } else steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
       return steps;
     }
     return parseBody(body);
@@ -2853,6 +2873,20 @@ export function enterWatchers(card) {
     const steps = parseBody(body);
     if (!steps.length) continue;
     out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps });
+  }
+  return out;
+}
+
+// 「自分の（〜）がアンタップした時、〜」（闘将銀河城 ハートバーンの龍解など）→ [{ f, what, text, steps }]
+export function untapWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^(?:龍解|覚醒)\s*[:：—―−\-]\s*/, "");
+    const m = l.match(/^自分の、?([^、。]{1,30}?)がアンタップした時、(.+)$/);
+    if (!m || /相手|この|その|それ|マナ|カード/.test(m[1])) continue;
+    const steps = parseBody(m[2]);
+    if (steps.length) out.push({ f: parseFilter(m[1]), what: m[1], text: m[2], steps });
   }
   return out;
 }
