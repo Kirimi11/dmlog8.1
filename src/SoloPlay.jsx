@@ -2866,6 +2866,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           { k: "pick", from: "hand", n: 1, may: false, to: "grave", only: st.z.hand.filter((h) => h !== id), f: {}, cond: "捨てる手札（代わりのコスト）" },
           { k: "usecard", src: id, to: "battle", mode: "creature", label: "代わりのコスト", fixed: 0 },
         ], "alt")]) });
+      if (ae && ae.kind === "destroy") {
+        const myCr = st.z.battle.filter((b) => isCreature(st.cards[b].c) && (!ae.civ || civsOf(st.cards[b].c).includes(ae.civ)));
+        const disc = st.z.hand.filter((h) => h !== id && (!ae.discCiv || civsOf(st.cards[h].c).includes(ae.discCiv)));
+        if (myCr.length >= ae.n && disc.length >= ae.disc)
+          out.push({ key: "destroyalt", title: `代わりのコストで${ae.spell ? "唱える" : "召喚"}（マナを使わない）`, note: ae.text, free: true, run: () => queue([mkEff(id, nm, [
+            ...(ae.disc ? [{ k: "pick", from: "hand", n: ae.disc, may: false, to: "grave", only: disc, f: {}, cond: `捨てる手札（代わりのコスト・${ae.disc}枚）` }] : []),
+            { k: "pick", from: "battle", n: ae.n, may: false, to: "grave", only: myCr, f: { type: "クリーチャー" }, cond: `破壊する自分のクリーチャー（代わりのコスト・${ae.n}体）` },
+            { k: "usecard", src: id, to: ae.spell ? "grave" : "battle", mode: ae.spell ? "spell" : "creature", label: "代わりのコスト", fixed: 0 },
+          ], "alt")]) });
+      }
       if (ae && ae.kind === "elem" && st.z.battle.length >= ae.n)
         out.push({ key: "elemalt", title: `エレメントを${ae.n}つ破壊して唱える（コスト${ae.pay}）`, note: ae.text, free: false, run: () => queue([mkEff(id, nm, [
           { k: "pick", from: "battle", n: ae.n, may: false, to: "grave", f: {}, cond: `破壊する自分のエレメント（${ae.n}つ）` },

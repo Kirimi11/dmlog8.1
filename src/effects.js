@@ -2062,6 +2062,8 @@ export function stepLabel(x) {
       return `条件：${x.text}`;
     case "fxa":
       return x.text || "効果";
+    case "usecard":
+      return `${x.label ? x.label + "で" : ""}${x.mode === "spell" ? "唱える" : "召喚する"}`;
     case "xturn":
       return "このターンの後に自分のターンを追加する";
     case "eot":
