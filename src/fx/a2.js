@@ -16,6 +16,8 @@ export function joinA2(text) {
     // 「自分のマナゾーンにあるカードを2枚、アンタップする」：マナゾーンのカード（バトルゾーンと読み違えない）
     .replace(/(^|。|、)自分のマナゾーンにあるカードを(\d+)枚(まで)?、アンタップする/g, "$1自分のマナゾーンのカードを$2枚$3アンタップする");
   t = t
+    // 「その中から光のカードと水のカードを1枚ずつ選び、手札に加える」→ 1枚ずつ2回に分けて選ぶ
+    .replace(/その中から([^。、]{1,20}?)と([^。、]{1,20}?)を1枚ずつ選び、(手札に加える|墓地に置く|マナゾーンに置く)。/g, "その中から$1を1枚選び、$3。その中から$2を1枚選び、$3。")
     // 「このターン自分のアウトレイジはブロックされない」（読点なし・種族だけ）
     .replace(/(^|。)このターン、?自分の([^、。・\d]{1,20}?)はブロックされない。/g, (m0, a, w) => (/クリーチャー|体|枚|つ/.test(w) ? m0 : `${a}このターン、自分の${w}・クリーチャーはすべてブロックされない。`))
     // 「このターン、（バトルゾーンにある）相手（自分）のクリーチャーすべてのパワーは-1000される」→「パワーを-1000する」（「〜され、〜される」は2文に）
@@ -159,4 +161,20 @@ export function shAtkWatchers(card) {
   const ls = cleanText(card.e).split("\n").map((x) => x.trim()).filter((x) => SH_ATK.test(x));
   if (!ls.length) return [];
   return allyAtkWatchers({ ...card, e: ls.map((x) => x.replace(SH_ATK, "")).join("\n") }).filter((d) => d.steps.length && !d.steps.every((y) => y.k === "manual"));
+}
+
+// 「このクリーチャーが表向きで自分のシールドゾーンに置かれた時、〜」（ギャラクシールドなど）→ [{ text, steps }]
+// SoloPlay.jsx の shieldCheck で、表向きでシールドゾーンに置かれた（表向きになった）そのカード自身が使う
+export function selfShieldWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.trim();
+    const m = l.match(/^この(?:クリーチャー|カード|タマシード)が表向きで(?:自分の)?シールドゾーンに置かれた時、(?:(?:または|あるいは)、?(?:バトルゾーンに)?出た時、)?(.+)$/);
+    if (!m) continue;
+    const steps = parseBody(m[1].replace(/(相手の[^。、]{0,30}?クリーチャーを\d+体(?:まで)?選び)タップする/g, "$1、タップする"));
+    if (!steps.length || steps.every((y) => y.k === "manual")) continue;
+    out.push({ text: l, steps });
+  }
+  return out;
 }

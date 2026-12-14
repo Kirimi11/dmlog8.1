@@ -14,7 +14,7 @@ import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
-import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers } from "./fx/a2.js";
+import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -1939,6 +1939,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
       shieldWatchers(wc.c).forEach((d) => !d.hand && (d.up ? upAdded : added).forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
+    });
+    // 担当 a（2回目）：「このクリーチャーが表向きで自分のシールドゾーンに置かれた時」（そのカード自身）
+    upAdded.forEach((x) => {
+      const xc = n.cards[x];
+      if (xc && xc.c) selfShieldWatchers(xc.c).forEach((d) => effs.push(mkEff(x, xc.n, d.steps.map((y) => ({ ...y, src: x })), "shieldput", { id: x })));
     });
     // 「…置かれた時、このクリーチャーを自分の手札から出してもよい」（パルフェ・ルピア・イザヤックなど）：手札にあるカードが反応する
     n.z.hand.forEach((h) => {
