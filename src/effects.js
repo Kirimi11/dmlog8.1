@@ -2135,6 +2135,7 @@ export function stepLabel(x) {
     case "fxd7": // 担当 d（6回目）
 
     case "fxc6": // 担当 c（5回目）
+    case "fxc7": // 担当 c（6回目）
       return x.text || "効果";
     case "usecard":
       return `${x.label ? x.label + "で" : ""}${x.mode === "spell" ? "唱える" : "召喚する"}`;

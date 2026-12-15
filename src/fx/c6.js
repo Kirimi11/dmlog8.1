@@ -3,6 +3,7 @@
 // extra_c6：本体で「手で処理」になった文を手順にする（extra_c5 から呼ぶ）
 // fxc6Run：{ k: "fxc6", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 import { parseFace } from "../effects.js";
+import { normC7, extra_c7 } from "./c7.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
@@ -11,7 +12,7 @@ const nameOf = (o) => (o && typeof o === "object" ? o.n : o) || "";
 
 // ---------- 言いかえ ----------
 export function normC6(t) {
-  let s = String(t || "");
+  let s = normC7(String(t || "")); // 担当 c（6回目）の言いかえ
   // 「バトルゾーンにある進化ではないクリーチャー1体またはリンクしていないゴッドを1体選び、〜」（スクスク・パニャ）
   // → リンクしていないゴッドも進化ではないクリーチャーなので、進化ではないクリーチャーを1体
   s = s.replace(/(?:バトルゾーンにある)?進化ではないクリーチャー1体またはリンクしていないゴッドを1体選び、/g, "進化ではないクリーチャーを1体選び、");
@@ -248,7 +249,7 @@ function extraC6(s, ctx) {
   if (/^クロスギアをクロスしているクリーチャーをすべて破壊する$/.test(s)) return [{ k: "fxc6", op: "xgearKill", text: "クロスギアをクロスしているクリーチャーをすべて破壊する" }];
   // 魔后メイガス：「クリーチャーにクロスしてあるクロスギアをすべて、クリーチャーから外す」
   if (/^クリーチャーにクロスしてあるクロスギアをすべて、クリーチャーから外す$/.test(s)) return [{ k: "fxc6", op: "xgearOff", text: "クロスギアをすべてクリーチャーから外す" }];
-  return null;
+  return extra_c7(s, ctx); // 担当 c（6回目）
 }
 
 // ---------- 手順の実行 ----------

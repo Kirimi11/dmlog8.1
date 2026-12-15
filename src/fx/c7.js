@@ -1,0 +1,735 @@
+// 追加の文の読み取り（担当 c・6回目）
+// normC7：cleanText の中（normC6 のはじめ）で、読める書き方に言いかえる（まとめて印にする）
+// extra_c7：本体で「手で処理」になった文を手順にする（extra_c6 から呼ぶ）
+// fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+// fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
+//   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
+import { parseFace } from "../effects.js";
+
+const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
+const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
+const nameOf = (o) => (o && typeof o === "object" ? o.n : o) || "";
+const costN = (c) => parseInt(String((c && c.k) || "0").replace(/[^\d]/g, ""), 10) || 0;
+const words = (c) => [c, ...((c && c.b) || [])].filter(Boolean).map((f) => `${(f.r || []).join(" ")} ${f.t || ""} ${f.n || ""}`).join(" ");
+const isEvo = (c) => /進化/.test((c && c.t) || "") && !/進化ではない/.test((c && c.t) || "");
+
+// ---------- 言いかえ ----------
+export function normC7(t) {
+  let s = String(t || "");
+  //   「その後、自分のマナゾーンにあるスノーフェアリー4枚につき、ゲーム外から《X》1枚をバトルゾーンに出す」（超開拓妖精アジサイ！）
+  s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
+  // ゲーム外からカードを出す（アクア・クラウンルーペ・アクア・レガトゥス・νアダムスキー・超電星クリスタル・ドライランサー）
+  s = s.replace(/ゲーム外から((?:《[^》]+》、?)+)(?:を)?(?:それぞれ)?1枚(?:ずつ)?を?バトルゾーンに出す。/g, (m0, ns) => `【C7:OUT:battle:${ns.match(/《[^》]+》/g).map((x) => x.slice(1, -1)).join("|")}::】。`);
+  //   「自分の墓地に《X》がなければ、ゲーム外から《X》を1枚自分の墓地に置く」（魔光大帝ネロ・グリフィスIII世）
+  s = s.replace(/自分の墓地に《([^》]+)》がなければ、ゲーム外から《\1》を1枚自分の墓地に置く。/g, "【C7:OUT:grave:$1:none:】。");
+  // ゲキトツ汽車 アイアン：スマッシュ・バーストの説明の「こ」が抜けている
+  s = s.replace(/、のカードの呪文側を、?バトルゾーンに置いたまま/g, "、このカードの呪文側を、バトルゾーンに置いたまま");
+  // 「バトルゾーンにある自分のツインパクト・クリーチャー1体の呪文側を、バトルゾーンに置いたままコストを支払わずに唱えてもよい」（D-Jealousy-灰撫・大虹帝 ミノガミ）
+  s = s.replace(/(?:バトルゾーンにある)?自分のツインパクト・クリーチャー1体の呪文側を、?バトルゾーンに置いたままコストを支払わずに唱えてもよい。/g, "【C7:TWINCAST】。");
+  // グレート・リンク・テクノロジー
+  s = s.replace(/(?:バトルゾーンにある)?クリーチャーを1体選ぶ。そのクリーチャーのコストと同じ枚数のカードを引く。/g, "【C7:COSTDRAW】。");
+  // 急所狙いのドン・バット：「コスト3以下のA、B、C、Dの中から1体を破壊してもよい」
+  s = s.replace(/コスト(\d+)以下の((?:[^、。\n]{1,12}?、)+[^、。\n]{1,12}?)の中から1体を破壊してもよい。/g, (m0, k, ws) => `【C7:KILLW:${k}:${ws.split("、").join("|")}】。`);
+  // 白騎士の精霊HEAVEN・キッド：「バトルゾーンにある他の、コスト3以下のカードを1枚選び、シールド化してもよい」
+  s = s.replace(/(?:バトルゾーンにある)?他の、?コスト(\d+)以下のカードを1枚選び、シールド化してもよい。/g, "【C7:SHOTHER:$1】。");
+  // 新空のコスモ アンタッチャブル・パワード
+  s = s.replace(/エレメントを1つまたは自分の手札を1枚選び、シールド化してもよい。/g, "【C7:ELHANDSH】。");
+  // 捜索甲冑ゴロンガー・処罰の精霊ウラルス：シールドを表向きにする（どちらのプレイヤーのシールドでもよい）
+  s = s.replace(/シールドを(\d+)(?:枚|つ)選び、表向きにする。/g, "【C7:FLIP:$1:0】。");
+  s = s.replace(/(?:バトルゾーンにある)?自分のクリーチャー1体につき、?シールドを1つ選び、表向きにしてもよい。/g, "【C7:FLIP:per:1】。");
+  // 漆黒の深淵 ジャシン帝：「自分の墓地にあるカードの枚数以下のコストの相手の、クリーチャー1体またはタマシードを1枚選び、破壊する」
+  s = s.replace(/(?:その後、)?自分の墓地にあるカードの枚数以下のコストの相手の、クリーチャー1体またはタマシードを1枚選び、破壊する。/g, "【C7:GRKILL】。");
+  // 双龍覇王 モルトVERSUS：「その後、自分のマナゾーンにあるドラゴン・カードの枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから出してもよい。それがウエポンなら、このクリーチャーに装備する」
+  s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)・?カードの枚数以下のコストを持つエレメントを1つ、自分の超次元ゾーンから出してもよい。(?:それがウエポンなら、このクリーチャーに装備する。)?/g, "【C7:HYPMAX:$1】。");
+  // 爆流奥義 紅蓮NEXTREME・邪魂の王道 ジャシン帝：「コストの合計が〜以下になるよう、相手のクリーチャーを2体まで選び、破壊する」
+  s = s.replace(/(?:その後、)?コストの合計が、?自分のマナゾーンにある([^、。\n]{1,12}?)の数以下になるよう、相手のクリーチャーを(\d+)体まで選び、破壊する。/g, "【C7:SUMKILL:mana:$1:$2】。");
+  s = s.replace(/(?:その後、)?コストの合計が、?自分の墓地にあるカードの枚数以下になるよう、相手のクリーチャーを(\d+)体まで選び、破壊する。/g, "【C7:SUMKILL:grave::$1】。");
+  // 零獄接続王 ロマノグリラ0世：「コストの合計が、自分のマナゾーンにあるカードの枚数以下になるよう、自分のマナゾーンと墓地からクリーチャーを最大1体ずつ選び、出す」
+  s = s.replace(/コストの合計が、?自分のマナゾーンにあるカードの枚数以下になるよう、自分のマナゾーンと墓地からクリーチャーを最大1体ずつ選び、出す。/g, "【C7:ROMANO】。");
+  // 殴神兵ブロンクス
+  s = s.replace(/(?:バトルゾーンにある)?パワーの一番小さいクリーチャーを1体破壊する。/g, "【C7:MINKILL】。");
+  // リバース・トーン
+  s = s.replace(/(?:バトルゾーンにある)?進化クリーチャーを1体選ぶ。そのクリーチャーの下にあるカードをすべて、持ち主の手札に戻す。/g, "【C7:UNDERHAND】。");
+  // パラダイム・パラダイスLab.
+  s = s.replace(/クリーチャー1体またはオーラを1枚選び、持ち主の手札に戻す。/g, "【C7:CRAURA】。");
+  // クローン・スパイラル
+  s = s.replace(/(?:バトルゾーンにある)?クリーチャーを1体選ぶ。その後、すべての墓地にある《([^》]+)》1枚につき、(?:バトルゾーンにある)?他のクリーチャーを1体選んでもよい。選んだクリーチャーをすべて、持ち主の手札に戻す。/g, "【C7:CLONE:$1】。");
+  // 溶岩流の手
+  s = s.replace(/(?:バトルゾーンにある)?相手のクリーチャーを1体選ぶ。バトルゾーンに自分の((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))*)のクリーチャーがあれば、このターン、選んだクリーチャーのパワーは-(\d+)される。なければ、そのパワーは-(\d+)される。/g, "【C7:LAVA:$1:$2:$3】。");
+  // 電磁王機ウェービィ
+  s = s.replace(/相手のクリーチャー1体を選んでもよい。マナゾーンに([^、。\n]{1,30}?)が(\d+)枚以上あるなら、それを山札に加えてシャッフルさせる。ないなら、手札に戻す。/g, "【C7:WAVY:$1:$2】。");
+  // トゥルー・ヘブンズ
+  s = s.replace(/(?:バトルゾーンにある)?相手の進化ではないクリーチャーを1体選ぶ。バトルゾーンに自分の([^、。\n]{1,20}?)が(\d+)体以上あれば、(?:バトルゾーンにある)?進化ではないクリーチャーをかわりに(\d+)体まで選ぶ。相手はその選ばれたクリーチャーを新しいシールドとして持ち主のシールドゾーンに裏向きにして加える。/g, "【C7:THEAVEN:$1:$2:$3】。");
+  // ホワイトアウト
+  s = s.replace(/(?:バトルゾーンにある)?進化でも(光|水|闇|火|自然)でもないクリーチャーをすべて、新しいシールドとして持ち主のシールドゾーンに裏向きにして置く。その後、このようにしてシールドゾーンに置いたクリーチャー1体につき、自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置く。/g, "【C7:WHITEOUT:$1】。");
+  // 悪魔神バロム・ロッソ：「その後、各プレイヤーは自身の手札を表向きにし、その中から闇ではないカードをすべて捨てる」
+  s = s.replace(/(?:その後、)?各プレイヤーは自身の手札を表向きにし、その中から(光|水|闇|火|自然)ではないカードをすべて捨てる。/g, "【C7:EACHDISC:$1】。");
+  // 自分の手札を、相手に見ないで選ばせる（黒ひげ危機一発・邪偽縫合 デスネークニア・運 命）
+  s = s.replace(/(?:その後、)?自分の手札を1枚、相手に見ないで選ばせ、それを見せる。相手がこのカードを選んだ場合、バトルゾーンに出す。/g, "【C7:RHAND:self】。");
+  s = s.replace(/(?:その後、)?自分の手札を1枚、相手に見ないで選ばせる。自分はそれをコストを支払わずに使ってもよい。/g, "【C7:RHAND:use】。");
+  s = s.replace(/(?:その後、)?自分の手札を(\d+)枚、相手に見ないで選ばせ、それを表向きにする。その中から好きな枚数の([^、。\n]{1,12}?)を出してもよい。/g, "【C7:RHAND:put:$1:$2】。");
+  // 創世と終焉のゼニスパーク
+  s = s.replace(/(?:その後、)?自分の手札を1枚表向きにする。そのカードのコスト以下の相手のクリーチャーをすべてタップする。見せたカードが([^、。\n]{1,20}?)なら、タップしたクリーチャーは次の相手のターンのはじめにアンタップしない。/g, "【C7:ZPARK:$1】。");
+  // ルード・ザーナ＜音が鳴いてる＞
+  s = s.replace(/(?:その後、)?自分の手札から([^、。\n]{1,12}?)カードを1枚表向きにしてもよい。そうしたら、次の自分のターンのはじめまで、こうして表向きにしたカード以下のコストの相手のクリーチャーは攻撃できない。/g, "【C7:RUDE:$1】。");
+  // Vチャロン
+  s = s.replace(/プレイヤーを1人選ぶ。そのプレイヤーは自身の手札をすべて好きな順序で山札の下に置き、同じ枚数のカードを引く。その後、そのプレイヤーは自身のシールドゾーンにあるカードをすべて好きな順序で山札の下に置き、同じ枚数のカードを、自身の山札の上からシールド化する。/g, "【C7:VCHARON】。");
+  // ワープ・ライフル
+  s = s.replace(/(?:バトルゾーンにある)?クロスギアを1枚選び、持ち主の手札に戻す。そのクロスギアをクロスしていたクリーチャーも持ち主の手札に戻す。/g, "【C7:WARP】。");
+  // Uta-Awase選手宣誓のスピーチ：「エレメントを1つ選ぶ。その持ち主は、それを山札の上または下に置く」
+  s = s.replace(/エレメントを1つ選ぶ。その持ち主は、それを山札の上または下に置く。/g, "【C7:TOPBOT】。");
+  // 双光の使徒カリュート：「バトルゾーンに《X》が他に1体でもあれば、このクリーチャーを墓地に置くかわりに自分の手札に戻す」
+  s = s.replace(/バトルゾーンに《([^》]+)》が他に1体でもあれば、このクリーチャーを墓地に置くかわりに自分の手札に戻す。/g, "【C7:TWINLIGHT:$1】。");
+  // ファイナル・アンサー
+  s = s.replace(/相手の手札を見て、その中から1枚選ぶ。相手はそのカードを捨ててもよい。もしそのカードを捨てない場合、残りの手札をすべて捨てさせる。/g, "【C7:FANSWER】。");
+  // キングダム・オウ禍武斗（呪文側）：「その後、相手はクリーチャーを1体、自分のマナゾーンからバトルゾーンに出す」
+  s = s.replace(/その後、相手はクリーチャーを1体、自分のマナゾーンからバトルゾーンに出す。/g, "【C7:OPPMANAPUT】。");
+  // 禁断竜秘伝エターナルプレミアムズ
+  s = s.replace(/コスト(\d+)以下のクリーチャーを1体いずれかのマナゾーンから選ぶ。そのプレイヤーはそのクリーチャーを出し、その後、自身の山札の上から1枚目をマナゾーンに置く。/g, "【C7:ANYMANA:$1】。");
+  // 転生スイッチ
+  s = s.replace(/クリーチャーを1体選び、持ち主の手札に戻す。その後、そのプレイヤーは、選ばれたクリーチャーよりコストが小さいクリーチャーを1体、自身の手札から出してもよい。/g, "【C7:TENSEI】。");
+  // イセカイ・プログラム・幻影 ミスキュー・水晶転生：選んだカードの持ち主が山札をめくる
+  s = s.replace(/クリーチャーを1体選び、破壊する。その後、その持ち主は、選ばれたクリーチャーよりコストが小さいクリーチャーが出るまで、自身の山札の上からカードを表向きにする。その持ち主は、そのクリーチャーを出し、山札をシャッフルする。/g, "【C7:OWNREV:isekai】。");
+  s = s.replace(/クリーチャーを1体選び、持ち主のマナゾーンに置く。その後、そのプレイヤーは自身の山札をシャッフルし、上から1枚を表向きにする。それがクリーチャーなら、そのプレイヤーはそれを出してもよい。/g, "【C7:OWNREV:miskew】。");
+  s = s.replace(/エレメントを1つ選ぶ。その持ち主はそれを山札に加えてシャッフルし、その後、自身の山札の上から1枚目を表向きにする。それがエレメントなら出し、そうでなければ山札の下に置く。/g, "【C7:OWNREV:suisho】。");
+  // お清めシャラップ：「カードを1枚以上、プレイヤー1人の墓地から選んでもよい。そのプレイヤーは、それらを自身の山札に加えてシャッフルする」
+  s = s.replace(/カードを1枚以上、プレイヤー1人の墓地から選んでもよい。そのプレイヤーは、それらを自身の山札に加えてシャッフルする。/g, "【C7:GRAVEDECK】。");
+  // 自分の山札をめくる（ヒラメキ・プログラム・メガ・メイキング・ドラゴン・龍素開放・レッツ・デュエル兄弟）
+  s = s.replace(/自分のサイキックではないクリーチャーを1体破壊する。その後、自分の山札の上から、その破壊されたクリーチャーよりコストが1多いクリーチャーが出るまで、カードをすべてのプレイヤーに見せる。そのクリーチャーをバトルゾーンに出してもよい。その後、山札をシャッフルする。/g, "【C7:HIRAMEKI】。");
+  s = s.replace(/自分の、([^、。\n]{1,12}?)ではないクリーチャーをすべて破壊する。その後、自分の山札の上から、こうして破壊したクリーチャーと同じ数の、進化ではない\1が出るまで表向きにする。こうして表向きにした進化ではない\1をすべて出し、残りを墓地に置く。/g, "【C7:MEGAMAKE:$1】。");
+  s = s.replace(/自分の([^、。\n]{1,12}?)をすべて破壊する。その後、山札の上から、進化ではない([^、。\n]{1,20}?)が、破壊した\1と同じ枚数出るまでカードをすべてのプレイヤーに見せる。こうして見せた進化ではない\2をすべてバトルゾーンに出し、その後、山札をシャッフルする。/g, "【C7:RYUSO:$1:$2】。");
+  s = s.replace(/(?:バトルゾーンにある)?自分の([^、。\n]{1,12}?)をすべて、好きな順序で自分の山札の一番下に置く。その後、その枚数の進化ではない([^、。\n]{1,20}?)が出るまで、山札の上からカードをすべてのプレイヤーに見せる。こうして見せた進化ではない\2をすべてバトルゾーンに出し、残りを自分の墓地に置く。/g, "【C7:LETSDUEL:$1:$2】。");
+  // マザーブレイン：「その後、バトルゾーンにある自分のオーラを好きな枚数選び、このクリーチャーに付けてもよい」
+  s = s.replace(/(?:その後、)?(?:バトルゾーンにある)?自分のオーラを好きな枚数選び、このクリーチャーに付けてもよい。/g, "【C7:AURAME】。");
+  // 魔光蟲ヴィルジニア卿：「それがこのクリーチャーと同じ種族を持つ進化クリーチャーなら、自分の手札から出してもよい」
+  s = s.replace(/それがこのクリーチャーと同じ種族を持つ進化クリーチャーなら、自分の手札から出してもよい。/g, "【C7:SAMERACEEVO】。");
+  return s;
+}
+
+// ---------- 文の読み取り ----------
+// ゲーム外から出すカードのうち、カードの一覧（cards.json）にないもの
+const OUT_MISSING = ["宇宙 タコチュ", "守護水龍 ハイドランジア"];
+let busy = false;
+export function extra_c7(s0, ctx) {
+  if (busy) return null;
+  busy = true;
+  try {
+    return extraC7(String(s0 || "").trim().replace(/。$/, "").replace(/^その後、/, ""), ctx || {});
+  } finally {
+    busy = false;
+  }
+}
+// eslint-disable-next-line no-unused-vars
+function extraC7(s, ctx) {
+  let m;
+  if ((m = s.match(/^【C7:OUT:(battle|grave):([^:】]+):(none|per)?:([^】]*)】$/))) {
+    const names = m[2].split("|");
+    // カードの一覧にない（デュエプレだけの）クリーチャーは、パワーなどがわからないので手で出す
+    if (m[1] === "battle" && names.some((n) => OUT_MISSING.includes(n))) return [{ k: "manual", text: `ゲーム外から${names.map((n) => `《${n}》`).join("")}をバトルゾーンに出す（カードの一覧にないので手で）` }];
+    const per = m[3] === "per" ? { w: m[4].split("/")[0], n: +m[4].split("/")[1] } : null;
+    const where = m[1] === "grave" ? "自分の墓地に置く" : "バトルゾーンに出す";
+    return [{ k: "fxc7", op: "outside", to: m[1], names, ifNone: m[3] === "none", per, text: `${per ? `マナゾーンの${per.w}${per.n}枚につき、` : ""}ゲーム外から${names.map((n) => `《${n}》`).join("")}を${where}` }];
+  }
+  if (s === "【C7:TWINCAST】") return [{ k: "fxc7", op: "twincast", text: "自分のツインパクト・クリーチャー1体の呪文側を、バトルゾーンに置いたまま唱える（任意）" }];
+  if (s === "【C7:COSTDRAW】") return [{ k: "fxc7", op: "costdraw", text: "クリーチャーを1体選び、そのコストと同じ枚数のカードを引く" }];
+  if ((m = s.match(/^【C7:KILLW:(\d+):([^】]+)】$/))) {
+    const ws = m[2].split("|");
+    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "grave", bottom: false, f: { type: "クリーチャー", max: +m[1], any: ws.map((w) => ({ word: w })) }, cond: `コスト${m[1]}以下の${ws.join("・")}` }];
+  }
+  if ((m = s.match(/^【C7:SHOTHER:(\d+)】$/))) return [{ k: "fxc7", op: "shother", max: +m[1], text: `バトルゾーンにある他のコスト${m[1]}以下のカードを1枚、シールド化する（任意）` }];
+  if (s === "【C7:ELHANDSH】")
+    return [{ k: "modes", n: 1, text: "エレメントを1つ、または自分の手札を1枚選んでシールド化する（任意）", options: [
+      { text: "エレメントを選ぶ", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "shield", f: {}, cond: "エレメント" }] },
+      { text: "自分の手札を選ぶ", steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "shield", bottom: false, tap: false, f: {}, cond: "シールド化するカード" }] },
+      { text: "シールド化しない", steps: [] },
+    ] }];
+  if ((m = s.match(/^【C7:FLIP:(per|\d+):(0|1)】$/))) return [{ k: "fxc7", op: "flip", n: m[1] === "per" ? "per" : +m[1], may: m[2] === "1", text: `${m[1] === "per" ? "自分のクリーチャー1体につき" : ""}シールドを${m[1] === "per" ? 1 : m[1]}つ選び、表向きにする${m[2] === "1" ? "（任意）" : ""}` }];
+  if (s === "【C7:GRKILL】") return [{ k: "fxc7", op: "grkill", text: "墓地の枚数以下のコストの相手のクリーチャーかタマシードを1つ破壊する" }];
+  if ((m = s.match(/^【C7:HYPMAX:([^】]+)】$/))) return [{ k: "fxc7", op: "hypmax", w: m[1], text: `マナゾーンの${m[1]}の枚数以下のコストのエレメントを1つ、超次元ゾーンから出す（任意）` }];
+  if ((m = s.match(/^【C7:SUMKILL:(mana|grave):([^:】]*):(\d+)】$/))) return [{ k: "fxc7", op: "sumkill", by: m[1], w: m[2], n: +m[3], text: `コストの合計が${m[1] === "mana" ? `マナゾーンの${m[2]}の数` : "墓地の枚数"}以下になるよう、相手のクリーチャーを${m[3]}体まで破壊する` }];
+  if (s === "【C7:ROMANO】") return [{ k: "fxc7", op: "romano", text: "コストの合計がマナゾーンの枚数以下になるよう、マナゾーンと墓地からクリーチャーを1体ずつまで出す" }];
+  if (s === "【C7:MINKILL】") return [{ k: "fxc7", op: "minkill", text: "バトルゾーンでパワーが一番小さいクリーチャーを1体破壊する" }];
+  if (s === "【C7:UNDERHAND】") return [{ k: "fxc7", op: "underhand", text: "進化クリーチャーを1体選び、その下のカードをすべて持ち主の手札に戻す" }];
+  if (s === "【C7:CRAURA】") return [{ k: "fxc7", op: "craura", text: "クリーチャー1体かオーラ1枚を選び、持ち主の手札に戻す" }];
+  if ((m = s.match(/^【C7:CLONE:([^】]+)】$/))) return [{ k: "fxc7", op: "clone", name: m[1], text: `クリーチャーを1体と、墓地の《${m[1]}》1枚につき他のクリーチャーを1体まで選び、持ち主の手札に戻す` }];
+  if ((m = s.match(/^【C7:LAVA:([^:】]+):(\d+):(\d+)】$/))) return [{ k: "fxc7", op: "lava", civs: m[1].split("または"), big: +m[2], small: +m[3], text: `相手のクリーチャーを1体選び、このターン、パワーを-${m[2]}（自分の${m[1]}のクリーチャーがなければ-${m[3]}）` }];
+  if ((m = s.match(/^【C7:WAVY:([^:】]+):(\d+)】$/))) return [{ k: "fxc7", op: "wavy", w: m[1], n: +m[2], text: `相手のクリーチャーを1体選び、マナゾーンに${m[1]}が${m[2]}枚以上なら山札に加えてシャッフル、なければ手札に戻す（任意）` }];
+  if ((m = s.match(/^【C7:THEAVEN:([^:】]+):(\d+):(\d+)】$/))) return [{ k: "fxc7", op: "theaven", w: m[1], need: +m[2], n: +m[3], text: `相手の進化ではないクリーチャーを1体（自分の${m[1]}が${m[2]}体以上なら${m[3]}体まで）選び、裏向きのシールドにする` }];
+  if ((m = s.match(/^【C7:WHITEOUT:(光|水|闇|火|自然)】$/))) return [{ k: "fxc7", op: "whiteout", civ: m[1], text: `進化でも${m[1]}でもないクリーチャーをすべて裏向きのシールドにし、その数だけ自分の山札の上からシールドを足す` }];
+  if ((m = s.match(/^【C7:EACHDISC:(光|水|闇|火|自然)】$/))) return [{ k: "fxc7", op: "eachdisc", civ: m[1], text: `各プレイヤーは手札を見せ、${m[1]}ではないカードをすべて捨てる` }];
+  if (s === "【C7:RHAND:self】") return [{ k: "fxc7", op: "rhand", how: "self", n: 1, text: "自分の手札を1枚、相手に見ないで選ばせて見せる（このカードならバトルゾーンへ）" }];
+  if (s === "【C7:RHAND:use】") return [{ k: "fxc7", op: "rhand", how: "use", n: 1, text: "自分の手札を1枚、相手に見ないで選ばせる（それをコストを支払わずに使ってもよい）" }];
+  if ((m = s.match(/^【C7:RHAND:put:(\d+):([^】]+)】$/))) return [{ k: "fxc7", op: "rhand", how: "put", n: +m[1], w: m[2], text: `自分の手札を${m[1]}枚、相手に見ないで選ばせて表向きにする（その中の${m[2]}を好きな数出してもよい）` }];
+  if ((m = s.match(/^【C7:ZPARK:([^】]+)】$/)))
+    return [
+      { k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "表向きにする手札" },
+      { k: "fxc7", op: "zpark", w: m[1], text: `そのカードのコスト以下の相手のクリーチャーをすべてタップする（${m[1]}なら次の相手のターンのはじめにアンタップしない）` },
+    ];
+  if ((m = s.match(/^【C7:RUDE:([^】]+)】$/)))
+    return [
+      { k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "sel", f: { word: m[1] }, cond: `表向きにする${m[1]}カード` },
+      { k: "fxc7", op: "rude", ifPrev: true, text: "次の自分のターンのはじめまで、そのカード以下のコストの相手のクリーチャーは攻撃できない" },
+    ];
+  if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
+  if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
+  if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
+  if (s === "【C7:FANSWER】") return [{ k: "fxc7", op: "fanswer", text: "相手の手札を見て1枚選ぶ。相手はそれを捨てるか、残りの手札をすべて捨てる" }];
+  if (s === "【C7:OPPMANAPUT】") return [{ k: "fxc7", op: "oppmanaput", text: "相手はクリーチャーを1体、自分のマナゾーンからバトルゾーンに出す" }];
+  if ((m = s.match(/^【C7:ANYMANA:(\d+)】$/))) return [{ k: "fxc7", op: "anymana", max: +m[1], text: `コスト${m[1]}以下のクリーチャーを1体いずれかのマナゾーンから選び、その持ち主が出して、山札の上から1枚をマナゾーンに置く` }];
+  if (s === "【C7:TENSEI】") return [{ k: "fxc7", op: "tensei", text: "クリーチャーを1体選び、持ち主の手札に戻す。その持ち主は、それよりコストが小さいクリーチャーを1体、手札から出してもよい" }];
+  if ((m = s.match(/^【C7:OWNREV:(isekai|miskew|suisho)】$/))) {
+    const T = { isekai: "クリーチャーを1体選び、破壊する。その持ち主は、それよりコストが小さいクリーチャーが出るまで山札をめくって出す", miskew: "クリーチャーを1体選び、持ち主のマナゾーンに置く。その持ち主は山札をシャッフルして上から1枚をめくり、クリーチャーなら出してもよい", suisho: "エレメントを1つ選ぶ。その持ち主はそれを山札に加えてシャッフルし、上から1枚をめくってエレメントなら出す（でなければ山札の下）" };
+    return [{ k: "fxc7", op: "ownrev", how: m[1], text: T[m[1]] }];
+  }
+  if (s === "【C7:GRAVEDECK】") return [{ k: "fxc7", op: "gravedeck", text: "プレイヤー1人の墓地からカードを選び、その持ち主の山札に加えてシャッフルする（任意）" }];
+  if (s === "【C7:HIRAMEKI】") return [{ k: "fxc7", op: "hirameki", text: "自分のサイキックではないクリーチャーを1体破壊し、それよりコストが1多いクリーチャーが出るまで山札をめくる" }];
+  if ((m = s.match(/^【C7:MEGAMAKE:([^】]+)】$/))) return [{ k: "fxc7", op: "megamake", w: m[1], text: `自分の${m[1]}ではないクリーチャーをすべて破壊し、その数の進化ではない${m[1]}が出るまで山札をめくって出す（残りは墓地）` }];
+  if ((m = s.match(/^【C7:RYUSO:([^:】]+):([^】]+)】$/))) return [{ k: "fxc7", op: "ryuso", w: m[1], w2: m[2], text: `自分の${m[1]}をすべて破壊し、その数の進化ではない${m[2]}が出るまで山札をめくって出す（その後シャッフル）` }];
+  if ((m = s.match(/^【C7:LETSDUEL:([^:】]+):([^】]+)】$/))) return [{ k: "fxc7", op: "letsduel", w: m[1], w2: m[2], text: `自分の${m[1]}をすべて山札の下に置き、その数の進化ではない${m[2]}が出るまで山札をめくって出す（残りは墓地）` }];
+  if (s === "【C7:AURAME】") return [{ k: "fxc7", op: "aurame", text: "自分のオーラを好きな数選び、このクリーチャーに付ける（任意）" }];
+  if (s === "【C7:SAMERACEEVO】") return [{ k: "fxc7", op: "sameraceevo", text: "それがこのクリーチャーと同じ種族を持つ進化クリーチャーなら、手札から出してもよい" }];
+  // 鬼面のコード デトロイト・テクノの呪文側：「それ以外なら、裏向きにしてマナゾーンに置く」（めくったカード）
+  if (/^それ以外なら、裏向きにしてマナゾーンに置く$/.test(s)) return [{ k: "fxc7", op: "lookdown", text: "めくったカードを裏向きにしてマナゾーンに置く" }];
+  return null;
+}
+
+// ---------- 実行（自分の画面） ----------
+const sh = (a) => {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+};
+const civOf = (c) => [c, ...((c && c.b) || [])].filter(Boolean).flatMap((f) => (Array.isArray(f.c) ? f.c : f.c ? [f.c] : []));
+const ocardOf = (api, o) => (o && nameOf(o) ? api.oppCard(nameOf(o)) : null);
+const oppBattle = (api) => (api.oppSnap && Array.isArray(api.oppSnap.battle) ? api.oppSnap.battle : []);
+const oppGrave = (api) => (api.oppSnap && Array.isArray(api.oppSnap.grave) ? api.oppSnap.grave : []);
+// 相手の画面で処理してもらう（special: "c7"）
+const sendC7 = (api, x, rop, extra, text) => api.vs && api.vsOact({ k: "oact", who: "none", zone: "battle", n: 0, to: "none", special: "c7", rop, f: {}, text, ...extra }, x.srcName || "");
+// 相手のカードを選んで、相手の画面で処理する（idx は選んだ画面で決まる）
+const pickC7 = (zone, n, rop, f, cond, text, extra) => ({ k: "oact", who: "me", zone, n, upTo: false, may: false, to: "none", special: "c7", rop, f: f || {}, tapf: null, cond, text, ...(extra || {}) });
+
+// 山札の上から、条件に合うカードが need 枚出るまでめくる：{ hits, all }
+const revealUntil = (deck, cards, pred, need) => {
+  const all = [];
+  const hits = [];
+  for (const id of deck) {
+    all.push(id);
+    if (pred(cards[id])) {
+      hits.push(id);
+      if (hits.length >= need) break;
+    }
+  }
+  return { hits, all };
+};
+
+export function fxc7Run(x, api) {
+  const s0 = api.s0;
+  const cur = api.cur || {};
+  const moved = (cur.moved || []).filter((id) => s0.cards[id]);
+  const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
+  const flash = (t) => (api.flash(t, 3500), []);
+  switch (x.op) {
+    case "outside": {
+      // ゲーム外からカードを出す（ゲーム外のカードは、出たあとはふつうのカードとして扱う：仮）
+      const db = api.cardsNow && api.cardsNow();
+      if (!db) return flash("カードの一覧を読みこめていないので、ゲーム外のカードは手で出してください");
+      let k = 1;
+      if (x.per) {
+        k = Math.floor(s0.z.mana.filter((id) => new RegExp(x.per.w).test(words(s0.cards[id].c))).length / x.per.n);
+        if (k <= 0) return flash(`マナゾーンの${x.per.w}が${x.per.n}枚未満なので、何も出しません`);
+      }
+      if (x.ifNone && x.names.every((n) => s0.z.grave.some((id) => s0.cards[id].n === n))) return flash(`墓地に${x.names.map((n) => `《${n}》`).join("")}があるので、何もしません`);
+      const cs = [];
+      // 墓地に置くだけのカードは、一覧になければ名前だけのカードにする（魔弾グローリー・フォート：デュエプレのカード）
+      for (let i = 0; i < k; i++) x.names.forEach((n) => cs.push(api.findCard(db, n) || (x.to === "grave" ? { n, t: "呪文", c: [], e: "" } : null)));
+      if (cs.some((c) => !c)) return flash(`${x.names.map((n) => `《${n}》`).join("")}がカードの一覧にないので、手で出してください`);
+      const base = `g${Date.now().toString(36)}`;
+      const ids = cs.map((c, i) => `${base}_${i}`);
+      api.change(`効果：ゲーム外から${cs.map((c) => `《${c.n}》`).join("")}を${x.to === "grave" ? "墓地に置く" : "バトルゾーンに出す"}`, (s) => {
+        cs.forEach((c, i) => {
+          s.cards[ids[i]] = { id: ids[i], n: c.n, c, tap: false, up: true, under: [], ext: 1 };
+          api.place(s, ids[i], x.to);
+        });
+      });
+      return x.to === "battle" ? ids.map((id) => api.effFor(id, "creature")).filter(Boolean) : [];
+    }
+    case "twincast": {
+      const tw = s0.z.battle.filter((id) => s0.cards[id].up !== false && (s0.cards[id].c.b || []).some((f) => /呪文/.test(f.t || "")) && api.isCreature(s0.cards[id].c));
+      if (!tw.length) return flash("自分のツインパクト・クリーチャーがないので、唱えられません");
+      return api.insert([
+        { k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "sel", f: {}, only: tw, cond: "呪文側を唱えるツインパクト・クリーチャー" },
+        { k: "fxc7", op: "twincast2", ifPrev: true, text: "選んだツインパクト・クリーチャーの呪文側を唱える" },
+      ]);
+    }
+    case "twincast2": {
+      const id = moved[0];
+      if (id == null || !s0.z.battle.includes(id)) return [];
+      const sf = (s0.cards[id].c.b || []).find((f) => /呪文/.test(f.t || ""));
+      api.change(`《${(sf && sf.n) || s0.cards[id].n}》を、バトルゾーンに置いたままコストを支払わずに唱える`, (s) => (s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }));
+      setTimeout(() => api.castWatch && api.castWatch(id), 0);
+      const st = api.stepsFor(id, "spell");
+      return st && st.length ? [api.mkEff(id, (sf && sf.n) || s0.cards[id].n, st, "spell")] : [];
+    }
+    case "costdraw": {
+      const opts = [{ text: "自分のクリーチャーを選ぶ", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "クリーチャー" }, { k: "fxc7", op: "costdraw2", text: "そのクリーチャーのコストと同じ枚数のカードを引く" }] }];
+      if (api.vs && oppBattle(api).length) opts.push({ text: "相手のクリーチャーを選ぶ", steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ（コストを数える）" }, { k: "fxc7", op: "costdraw2", opp: true, text: "そのクリーチャーのコストと同じ枚数のカードを引く" }] });
+      return api.insert(opts.length > 1 ? [{ k: "modes", n: 1, text: "どちらのクリーチャーを選ぶか", options: opts }] : opts[0].steps);
+    }
+    case "costdraw2": {
+      const c = x.opp ? ((cur.oNames || [])[0] ? api.oppCard(cur.oNames[0]) : null) : moved[0] != null ? s0.cards[moved[0]].c : null;
+      if (!c) return [];
+      const k = Math.min(costN(c), s0.z.deck.length);
+      if (!k) return flash(`コストが${costN(c)}なので、引きません`);
+      api.change(`効果：《${c.n}》のコスト${costN(c)}と同じ枚数（${k}枚）のカードを引く`, (s) => {
+        for (let i = 0; i < k && s.z.deck.length; i++) api.place(s, s.z.deck[0], "hand");
+      });
+      return [];
+    }
+    case "shother": {
+      const ok = s0.z.battle.filter((id) => id !== x.src && s0.cards[id].up !== false && costN(s0.cards[id].c) <= x.max);
+      return api.insert([{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "shield", f: { max: x.max }, only: ok, cond: `他のコスト${x.max}以下のカード` }]);
+    }
+    case "flip": {
+      const n = x.n === "per" ? mine.length : x.n;
+      if (!n) return flash("選べる数が0なので、何もしません");
+      const down = s0.z.shield.filter((id) => s0.cards[id].up === false).length;
+      const st = [{ k: "pick", from: "shield", n: Math.min(n, Math.max(down, 0)) || n, upTo: true, may: true, to: "flipup", downOnly: true, f: {}, cond: `表向きにする自分のシールド（${n}つまで。残りは相手のシールドから）` }];
+      if (api.vs) st.push({ k: "fxc7", op: "flip2", n, text: "残りは相手のシールドから選んで表向きにする" });
+      return api.insert(st);
+    }
+    case "flip2": {
+      const k = x.n - (cur.movedN != null ? cur.movedN : moved.length);
+      const opS = (api.oppSnap && api.oppSnap.shield) || [];
+      const down = opS.filter((n) => !n).length;
+      if (k <= 0 || !down) return [];
+      return api.insert([pickC7("shield", Math.min(k, down), "flipup", {}, "シールド", `相手のシールドを${Math.min(k, down)}つまで選び、表向きにする`, { upTo: true, may: true })]);
+    }
+    case "grkill": {
+      const g = s0.z.grave.length;
+      return api.insert([{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { max: g, any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, tapf: null, cond: `コスト${g}以下のエレメント`, text: `コスト${g}以下（墓地の枚数）の相手のエレメント（タマシードも）を1つ破壊する` }]);
+    }
+    case "hypmax": {
+      const k = s0.z.mana.filter((id) => new RegExp(x.w).test(words(s0.cards[id].c))).length;
+      return api.insert([{ k: "pick", from: "hyper", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { max: k }, cond: `コスト${k}以下のエレメント（マナゾーンの${x.w}の数）` }]);
+    }
+    case "sumkill": {
+      const k = x.by === "grave" ? s0.z.grave.length : s0.z.mana.filter((id) => new RegExp(x.w).test(words(s0.cards[id].c))).length;
+      api.flash(`コストの合計${k}以下になるよう、相手のクリーチャーを${x.n}体まで選びます`, 3000);
+      return api.insert([{ k: "oact", who: "me", zone: "battle", n: x.n, upTo: true, may: false, to: "grave", sumMax: k, f: { type: "クリーチャー", max: k }, tapf: null, cond: "クリーチャー", text: `コストの合計が${k}以下になるよう、相手のクリーチャーを${x.n}体まで選び、破壊する` }]);
+    }
+    case "romano": {
+      const k = s0.z.mana.length;
+      return api.insert([
+        { k: "pick", from: "mana", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: k }, cond: `マナゾーンのクリーチャー（コストの合計${k}以下）` },
+        { k: "fxc7", op: "romano2", sum: k, text: "残りのコストで、墓地からクリーチャーを1体まで出す" },
+      ]);
+    }
+    case "romano2": {
+      const used = moved.filter((id) => s0.z.battle.includes(id)).reduce((a, id) => a + costN(s0.cards[id].c), 0);
+      const k = x.sum - used;
+      if (k < 0) return [];
+      return api.insert([{ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: k }, cond: `墓地のクリーチャー（コスト${k}以下）` }]);
+    }
+    case "minkill": {
+      const bs = api.boardStats(s0);
+      const pw = (id) => (bs[id] ? bs[id].power : costN({ k: s0.cards[id].c.p }));
+      const myMin = mine.length ? Math.min(...mine.map(pw)) : Infinity;
+      const ob = oppBattle(api).map((o, i) => ({ o, i, c: ocardOf(api, o) })).filter((v) => v.o && v.o.n && !v.o.nc && (!v.c || api.isCreature(v.c)));
+      const opw = (v) => (v.o.p != null ? v.o.p : costN({ k: v.c && v.c.p }));
+      const oMin = ob.length ? Math.min(...ob.map(opw)) : Infinity;
+      if (myMin === Infinity && oMin === Infinity) return flash("バトルゾーンにクリーチャーがいません");
+      const st = [];
+      const both = myMin === oMin;
+      const myOpt = [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, only: mine.filter((id) => pw(id) === myMin), cond: `パワーが一番小さい自分のクリーチャー（${myMin}）` }];
+      const opOpt = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmin: oMin, pmax: oMin }, tapf: null, cond: "クリーチャー", text: `パワーが一番小さい相手のクリーチャー（${oMin}）を1体破壊する` }];
+      if (both) st.push({ k: "modes", n: 1, text: `パワーが一番小さいクリーチャー（${myMin}）が両方にいます。どちらを破壊するか`, options: [{ text: "自分のクリーチャー", steps: myOpt }, { text: "相手のクリーチャー", steps: opOpt }] });
+      else st.push(...(myMin < oMin ? myOpt : opOpt));
+      return api.insert(st);
+    }
+    case "underhand": {
+      const own = s0.z.battle.filter((id) => s0.cards[id].up !== false && isEvo(s0.cards[id].c) && (s0.cards[id].under || []).length);
+      const opts = [];
+      if (own.length) opts.push({ text: "自分の進化クリーチャー", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: {}, only: own, cond: "進化クリーチャー" }, { k: "fxc7", op: "underhand2", text: "その下のカードをすべて手札に戻す" }] });
+      if (api.vs && oppBattle(api).some((o) => o && o.u)) opts.push({ text: "相手の進化クリーチャー", steps: [pickC7("battle", 1, "underhand", { type: "クリーチャー" }, "下にカードがある進化クリーチャー", "相手の進化クリーチャーを1体選び、その下のカードをすべて持ち主の手札に戻す")] });
+      if (!opts.length) return flash("下にカードがある進化クリーチャーがいません");
+      return api.insert(opts.length > 1 ? [{ k: "modes", n: 1, text: "どちらの進化クリーチャーを選ぶか", options: opts }] : opts[0].steps);
+    }
+    case "underhand2": {
+      const id = moved[0];
+      if (id == null) return [];
+      const un = (s0.cards[id].under || []).slice();
+      if (!un.length) return [];
+      api.change(`効果：${nm(s0, id)}の下のカード${un.length}枚を手札に戻す`, (s) => un.forEach((u) => api.place(s, u, "hand")));
+      return [];
+    }
+    case "craura": {
+      const opts = [{ text: "クリーチャーを選ぶ", steps: body("クリーチャーを1体選び、持ち主の手札に戻す").map((y) => ({ ...y, may: false })) }];
+      const au = s0.z.battle.filter((id) => /オーラ/.test(s0.cards[id].c.t || ""));
+      if (au.length) opts.push({ text: "自分のオーラを選ぶ", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "hand", f: {}, only: au, cond: "オーラ" }] });
+      if (api.vs && oppBattle(api).some((o) => o && o.n && /オーラ/.test((api.oppCard(o.n) || {}).t || ""))) opts.push({ text: "相手のオーラを選ぶ", steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { word: "オーラ" }, tapf: null, cond: "オーラ", text: "相手のオーラを1枚選び、持ち主の手札に戻す" }] });
+      return api.insert(opts.length > 1 ? [{ k: "modes", n: 1, text: "クリーチャーかオーラかを選ぶ", options: opts }] : opts[0].steps);
+    }
+    case "clone": {
+      const k = s0.z.grave.filter((id) => s0.cards[id].n === x.name).length + oppGrave(api).filter((n) => nameOf(n) === x.name).length;
+      const one = body("クリーチャーを1体選び、持ち主の手札に戻す");
+      api.flash(`墓地の《${x.name}》は${k}枚：クリーチャーを1体と、さらに${k}体まで選べます`, 3500);
+      return api.insert([...one.map((y) => ({ ...y, may: false })), ...Array.from({ length: k }, () => one.map((y) => ({ ...y, may: true }))).flat()]);
+    }
+    case "lava": {
+      const has = mine.some((id) => civOf(s0.cards[id].c).some((v) => x.civs.includes(v)));
+      const p = has ? x.big : x.small;
+      api.flash(`自分の${x.civs.join("か")}のクリーチャーが${has ? "いるので" : "いないので"}、パワー-${p}`, 3000);
+      return api.insert([{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを1体選び、このターン、そのパワーを-${p}する`, to: "tmp", power: -p, until: "turn" }]);
+    }
+    case "wavy": {
+      const k = s0.z.mana.filter((id) => new RegExp(x.w.split("または").join("|")).test(words(s0.cards[id].c))).length;
+      const deck = k >= x.n;
+      return api.insert([{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: true, to: deck ? "deck" : "hand", ...(deck ? { shuf: true } : {}), f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを1体選び、${deck ? "山札に加えてシャッフルさせる" : "手札に戻す"}（マナゾーンの${x.w}は${k}枚）` }]);
+    }
+    case "theaven": {
+      const k = mine.filter((id) => new RegExp(x.w).test(words(s0.cards[id].c))).length;
+      const n = k >= x.need ? x.n : 1;
+      return api.insert([{ k: "oact", who: "me", zone: "battle", n, upTo: n > 1, may: false, to: "shield", f: { type: "クリーチャー", noEvo: true }, tapf: null, cond: "進化ではないクリーチャー", text: `相手の進化ではないクリーチャーを${n}体${n > 1 ? "まで" : ""}選び、裏向きのシールドにする` }]);
+    }
+    case "whiteout": {
+      const f = { type: "クリーチャー", noEvo: true, notCiv: x.civ };
+      const own = mine.filter((id) => api.matchFilter(f, s0.cards[id].c));
+      const opp = oppBattle(api).filter((o) => o && o.n && !o.nc && (() => { const c = api.oppCard(o.n); return c && api.matchFilter(f, c); })());
+      const n = own.length + opp.length;
+      api.change(`効果：${own.length ? `${own.map((id) => nm(s0, id)).join("")}を裏向きのシールドにし、` : ""}シールドにしたクリーチャー${n}体の数だけ山札の上からシールドを足す`, (s) => {
+        own.forEach((id) => api.place(s, id, "shield"));
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "shield");
+      });
+      if (api.vs && opp.length) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "shield", f, tapf: null, cond: "クリーチャー", text: `進化でも${x.civ}でもないクリーチャーをすべて裏向きのシールドにする` }, x.srcName || "");
+      return [];
+    }
+    case "eachdisc": {
+      const ids = s0.z.hand.filter((id) => !civOf(s0.cards[id].c).includes(x.civ));
+      api.change(`効果：手札を見せ（${s0.z.hand.map((id) => nm(s0, id)).join("") || "なし"}）、${x.civ}ではない${ids.length}枚を捨てる`, (s) => ids.forEach((id) => api.place(s, id, "grave")));
+      if (api.vs) api.vsOact({ k: "oact", who: "all", zone: "hand", n: 99, to: "grave", f: { notCiv: x.civ }, tapf: null, cond: `${x.civ}ではないカード`, text: `手札を見せ、${x.civ}ではないカードをすべて捨てる` }, x.srcName || "");
+      return api.discardTrig ? api.discardTrig(ids) : [];
+    }
+    case "rhand": {
+      // 相手が見ないで選ぶ＝どれが選ばれるかわからないので、ランダムに選ぶ（仮）
+      const h = sh(s0.z.hand).slice(0, x.n);
+      if (!h.length) return flash("手札がありません");
+      if (x.how === "self") {
+        const hit = h[0] === x.src;
+        api.change(`効果：手札から相手が選んだカード（ランダム）は${nm(s0, h[0])}${hit ? "。このカードなので、バトルゾーンに出す" : ""}`, (s) => {
+          if (hit) api.place(s, h[0], "battle");
+        });
+        return hit ? [api.effFor(h[0], "creature")].filter(Boolean) : [];
+      }
+      api.change(`効果：手札から相手が選んだカード（ランダム）：${h.map((id) => nm(s0, id)).join("")}`, () => {});
+      if (x.how === "use") return api.insert([{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "cast", f: {}, only: h, cond: `${nm(s0, h[0])}（コストを支払わずに使う）` }]);
+      const ok = h.filter((id) => new RegExp(x.w).test(words(s0.cards[id].c)) && api.isCreature(s0.cards[id].c));
+      if (!ok.length) return flash(`表向きにしたカードに${x.w}がないので、出せません`);
+      return api.insert([{ k: "pick", from: "hand", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: {}, only: ok, cond: `表向きにした${x.w}` }]);
+    }
+    case "zpark": {
+      const id = moved[0];
+      if (id == null) return [];
+      const c = s0.cards[id].c;
+      const k = costN(c);
+      const z = new RegExp(x.w.replace(/・クリーチャー$/, "")).test(words(c)) && api.isCreature(c);
+      api.flash(`見せたカードは${nm(s0, id)}（コスト${k}）${z ? `：${x.w}なので、次の相手のターンのはじめにアンタップしない` : ""}`, 3500);
+      if (api.vs) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "tap", ...(z ? { frz: true } : {}), f: { type: "クリーチャー", max: k }, tapf: null, cond: "クリーチャー", text: `コスト${k}以下のクリーチャーをすべてタップする${z ? "（次のターンのはじめにアンタップしない）" : ""}` }, x.srcName || "");
+      return [];
+    }
+    case "rude": {
+      const id = moved[0];
+      if (id == null) return [];
+      const k = costN(s0.cards[id].c);
+      api.flash(`${nm(s0, id)}（コスト${k}）を見せた：次の自分のターンのはじめまで、コスト${k}以下の相手のクリーチャーは攻撃できない`, 3500);
+      if (api.vs) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "tmp", until: "mystart", power: 0, note: "攻撃できない", f: { type: "クリーチャー", max: k }, tapf: null, cond: "クリーチャー", text: "攻撃できない" }, x.srcName || "");
+      return [];
+    }
+    case "vcharon": {
+      if (!api.vs) return api.insert([{ k: "fxc7", op: "vcharon2", text: "自分の手札とシールドを入れ直す（一人回しでは自分を選ぶ）" }]);
+      const opts = [{ text: "自分", steps: [{ k: "fxc7", op: "vcharon2", text: "自分の手札とシールドを入れ直す" }] }];
+      if (api.vs) opts.push({ text: "相手", steps: [{ k: "fxc7", op: "vcharon3", text: "相手の手札とシールドを入れ直す" }] });
+      return api.insert([{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーは手札とシールドを山札の下に置いて入れ直す）", options: opts }]);
+    }
+    case "vcharon2":
+      vcharonDo(s0, api, "効果");
+      return [];
+    case "vcharon3":
+      sendC7(api, x, "vcharon", {}, "手札をすべて山札の下に置いて同じ枚数を引き、シールドをすべて山札の下に置いて同じ枚数をシールド化する");
+      return [];
+    case "warp": {
+      const own = s0.z.battle.filter((id) => /クロスギア/.test(s0.cards[id].c.t || ""));
+      const opts = [];
+      if (own.length) opts.push({ text: "自分のクロスギア", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: {}, only: own, cond: "クロスギア" }, { k: "fxc7", op: "warp2", text: "それとクロスしていたクリーチャーを手札に戻す" }] });
+      if (api.vs && oppBattle(api).some((o) => o && o.n && /クロスギア/.test((api.oppCard(o.n) || {}).t || ""))) opts.push({ text: "相手のクロスギア", steps: [pickC7("battle", 1, "warp", { word: "クロスギア" }, "クロスギア", "相手のクロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す")] });
+      if (!opts.length) return flash("バトルゾーンにクロスギアがありません");
+      return api.insert(opts.length > 1 ? [{ k: "modes", n: 1, text: "どちらのクロスギアを選ぶか", options: opts }] : opts[0].steps);
+    }
+    case "warp2": {
+      const g = moved[0];
+      if (g == null) return [];
+      warpDo(s0, api, g, "効果");
+      return [];
+    }
+    case "topbot": {
+      const tb = (bottom) => [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "deck", bottom, f: {}, cond: "エレメント" }];
+      const opts = [{ text: "自分のエレメントを山札の上に", steps: tb(false) }, { text: "自分のエレメントを山札の下に", steps: tb(true) }];
+      if (api.vs && oppBattle(api).length) opts.push({ text: "相手のエレメント（上か下かは相手が選ぶ）", steps: [pickC7("battle", 1, "topbot", {}, "エレメント", "相手のエレメントを1つ選ぶ。相手はそれを山札の上か下に置く")] });
+      return api.insert([{ k: "modes", n: 1, text: "エレメントを1つ選ぶ（その持ち主が山札の上か下に置く）", options: opts }]);
+    }
+    case "twinlight": {
+      // 破壊された時（墓地に置かれた後）に、置き換えのかわりに墓地から手札へ戻す（仮）
+      const other = s0.z.battle.some((id) => id !== x.src && s0.cards[id].n === x.name) || oppBattle(api).some((o) => nameOf(o) === x.name);
+      if (!other) return [];
+      if (!s0.z.grave.includes(x.src)) return [];
+      api.change(`効果：バトルゾーンに他の《${x.name}》があるので、${nm(s0, x.src)}を墓地のかわりに手札に戻す`, (s) => api.place(s, x.src, "hand"));
+      return [];
+    }
+    case "fanswer": {
+      if (!api.vs) return flash("一人回しでは相手の手札がないので、飛ばします");
+      return api.insert([{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: false, may: false, to: "none", special: "c7", rop: "fanswer", f: {}, tapf: null, cond: "カード", text: "相手の手札を見て、1枚選ぶ（相手はそれを捨てるか、残りの手札をすべて捨てる）" }]);
+    }
+    case "oppmanaput":
+      if (api.vs) api.vsOact({ k: "oact", who: "opp", zone: "mana", n: 1, upTo: false, may: false, to: "battle", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "クリーチャーを1体、自分のマナゾーンからバトルゾーンに出す" }, x.srcName || "");
+      return [];
+    case "anymana": {
+      const own = [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: x.max }, cond: `コスト${x.max}以下のクリーチャー` }, { k: "top", n: 1, up: false, tap: false, to: "mana", may: false }];
+      if (!api.vs) return api.insert(own);
+      return api.insert([{ k: "modes", n: 1, text: "どちらのマナゾーンから選ぶか", options: [{ text: "自分のマナゾーン", steps: own }, { text: "相手のマナゾーン", steps: [pickC7("mana", 1, "anymana", { type: "クリーチャー", max: x.max }, `コスト${x.max}以下のクリーチャー`, `相手のマナゾーンからコスト${x.max}以下のクリーチャーを1体選ぶ。相手はそれを出し、山札の上から1枚をマナゾーンに置く`)] }] }]);
+    }
+    case "tensei": {
+      const st = body("クリーチャーを1体選び、持ち主の手札に戻す").map((y) => ({ ...y, may: false }));
+      return api.insert([...st, { k: "fxc7", op: "tensei2", text: "その持ち主は、それよりコストが小さいクリーチャーを1体、手札から出してもよい" }]);
+    }
+    case "tensei2": {
+      const m0 = moved.filter((id) => s0.z.hand.includes(id));
+      if (m0.length) {
+        const k = costN(s0.cards[m0[0]].c);
+        return api.insert([{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", max: k - 1 }, cond: `コスト${k - 1}以下のクリーチャー` }]);
+      }
+      const on = (cur.oNames || [])[0];
+      const oc = on && api.oppCard(on);
+      if (api.vs && oc) api.vsOact({ k: "oact", who: "opp", zone: "hand", n: 1, upTo: false, may: true, to: "battle", f: { type: "クリーチャー", max: costN(oc) - 1 }, tapf: null, cond: `コスト${costN(oc) - 1}以下のクリーチャー`, text: `《${on}》よりコストが小さいクリーチャーを1体、手札から出してもよい` }, x.srcName || "");
+      return [];
+    }
+    case "ownrev": {
+      const H = {
+        isekai: { st: body("クリーチャーを1体選び、破壊する"), cond: "クリーチャー" },
+        miskew: { st: body("クリーチャーを1体選び、持ち主のマナゾーンに置く"), cond: "クリーチャー" },
+        suisho: { st: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, either: true, to: "deck", bottom: false, f: {}, cond: "エレメント" }], cond: "エレメント" },
+      }[x.how];
+      return api.insert([...H.st.map((y) => ({ ...y, may: false })), { k: "fxc7", op: "ownrev2", how: x.how, text: "その持ち主が山札をめくる" }]);
+    }
+    case "ownrev2": {
+      const own = moved.filter((id) => !s0.z.battle.includes(id))[0];
+      const on = (cur.oNames || [])[0];
+      if (own != null) {
+        const k = costN(s0.cards[own].c);
+        return ownRevDo(s0, api, x.how, k, "効果", own);
+      }
+      if (api.vs && on) sendC7(api, x, "ownrev", { how: x.how, cost: costN(api.oppCard(on) || {}) }, "選ばれたカードの持ち主として、山札をめくる");
+      return [];
+    }
+    case "gravedeck": {
+      const own = [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "deck", bottom: false, tap: false, f: {}, cond: "山札に加えるカード" }, { k: "shuffle" }];
+      if (!api.vs) return api.insert(own);
+      return api.insert([{ k: "modes", n: 1, text: "どちらのプレイヤーの墓地から選ぶか（任意）", options: [
+        { text: "自分の墓地", steps: own },
+        { text: "相手の墓地", steps: [{ k: "oact", who: "me", zone: "grave", n: 99, upTo: true, may: true, to: "deck", shuf: true, f: {}, tapf: null, cond: "カード", text: "相手の墓地のカードを好きな数選び、相手の山札に加えてシャッフルする" }] },
+        { text: "選ばない", steps: [] },
+      ] }]);
+    }
+    case "hirameki":
+      return api.insert([
+        { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", bottom: false, tap: false, f: { type: "クリーチャー", notWord: "サイキック" }, cond: "サイキックではないクリーチャー" },
+        { k: "fxc7", op: "hirameki2", text: "それよりコストが1多いクリーチャーが出るまで山札をめくる" },
+      ]);
+    case "hirameki2": {
+      const id = moved[0];
+      if (id == null || !s0.cards[id]) return [];
+      const k = costN(s0.cards[id].c) + 1;
+      const { hits, all } = revealUntil(s0.z.deck, s0.cards, (c) => api.isCreature(c.c) && costN(c.c) === k, 1);
+      api.change(`効果：山札の上から${all.length}枚をめくる（${all.map((i) => nm(s0, i)).join("")}）${hits.length ? "" : "。コスト" + k + "のクリーチャーは出ませんでした"}`, (s) => {
+        all.forEach((i) => api.place(s, i, "look"));
+        s.lookFrom = "deck";
+        all.forEach((i) => (s.cards[i] = { ...s.cards[i], up: true }));
+      });
+      return api.insert([
+        ...(hits.length ? [{ k: "pick", from: "look", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: {}, only: hits, cond: `コスト${k}のクリーチャー` }] : []),
+        { k: "rest", to: "deck", bottom: false, shuffle: true },
+        { k: "shuffle" },
+      ]);
+    }
+    case "megamake":
+    case "ryuso":
+    case "letsduel": {
+      const w = x.op === "megamake" ? x.w : x.w2;
+      const gone = x.op === "megamake" ? mine.filter((id) => !new RegExp(x.w).test(words(s0.cards[id].c))) : mine.filter((id) => new RegExp(x.w).test(words(s0.cards[id].c)));
+      const n = gone.length;
+      if (!n) return flash(`${x.op === "megamake" ? `${x.w}ではない自分のクリーチャー` : `自分の${x.w}`}がいないので、山札はめくりません`);
+      api.change(`効果：${gone.map((id) => nm(s0, id)).join("")}を${x.op === "letsduel" ? "山札の下に置く" : "破壊する"}`, (s) => gone.forEach((id) => api.place(s, id, x.op === "letsduel" ? "deck" : "grave", x.op === "letsduel" ? { bottom: true } : {})));
+      const s1 = api.live();
+      const { hits, all } = revealUntil(s1.z.deck, s1.cards, (c) => api.isCreature(c.c) && !isEvo(c.c) && new RegExp(w).test(words(c.c)), n);
+      const rest = all.filter((i) => !hits.includes(i));
+      api.change(`効果：山札の上から${all.length}枚をめくる（${all.map((i) => nm(s1, i)).join("")}）。進化ではない${w}${hits.length}体を出し、残りを${x.op === "ryuso" ? "山札に戻してシャッフル" : "墓地に置く"}`, (s) => {
+        hits.forEach((i) => api.place(s, i, "battle"));
+        if (x.op === "ryuso") s.z.deck = sh(s.z.deck);
+        else rest.forEach((i) => api.place(s, i, "grave"));
+      });
+      return hits.map((i) => api.effFor(i, "creature")).filter(Boolean);
+    }
+    case "aurame": {
+      const au = s0.z.battle.filter((id) => /オーラ/.test(s0.cards[id].c.t || "") && s0.cards[id].aura !== x.src);
+      if (!au.length || !s0.z.battle.includes(x.src)) return flash("付けられるオーラがありません");
+      return api.insert([{ k: "pick", from: "battle", n: au.length, upTo: true, may: true, to: "sel", f: {}, only: au, cond: "このクリーチャーに付けるオーラ" }, { k: "fxc7", op: "aurame2", ifPrev: true, text: "選んだオーラをこのクリーチャーに付ける" }]);
+    }
+    case "aurame2": {
+      const au = moved.filter((id) => s0.z.battle.includes(id));
+      if (!au.length || !s0.z.battle.includes(x.src)) return [];
+      api.change(`効果：${au.map((id) => nm(s0, id)).join("")}を${nm(s0, x.src)}に付ける`, (s) => au.forEach((id) => (s.cards[id] = { ...s.cards[id], aura: x.src })));
+      return [];
+    }
+    case "sameraceevo": {
+      const id = moved.find((i) => s0.z.hand.includes(i));
+      if (id == null) return [];
+      const c = s0.cards[id].c;
+      const myR = new Set((((s0.cards[x.src] || {}).c || {}).r || []));
+      const ok = isEvo(c) && api.isCreature(c) && (c.r || []).some((r) => myR.has(r));
+      if (!ok) return flash(`${nm(s0, id)}はこのクリーチャーと同じ種族を持つ進化クリーチャーではないので、出せません`);
+      return api.insert([{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: {}, only: [id], cond: nm(s0, id) }]);
+    }
+    case "lookdown": {
+      const ids = s0.lookFrom === "deck" ? s0.z.look.slice() : [];
+      if (!ids.length) return [];
+      api.change(`効果：めくったカードを裏向きにしてマナゾーンに置く`, (s) => {
+        ids.forEach((id) => api.place(s, id, "mana", { faceDown: true }));
+        s.lookFrom = null;
+      });
+      return [];
+    }
+    default:
+      return [];
+  }
+}
+
+// Vチャロン：手札をすべて山札の下に置いて同じ枚数を引き、シールドをすべて山札の下に置いて同じ枚数をシールド化する
+function vcharonDo(s0, api, by) {
+  const h = s0.z.hand.slice();
+  const sd = s0.z.shield.slice();
+  api.change(`${by}：手札${h.length}枚を山札の下に置いて${h.length}枚引き、シールド${sd.length}つを山札の下に置いて${sd.length}枚をシールド化する`, (s) => {
+    h.forEach((id) => api.place(s, id, "deck", { bottom: true }));
+    for (let i = 0; i < h.length && s.z.deck.length; i++) api.place(s, s.z.deck[0], "hand");
+    sd.forEach((id) => s.z.shield.includes(id) && api.place(s, id, "deck", { bottom: true }));
+    for (let i = 0; i < sd.length && s.z.deck.length; i++) api.place(s, s.z.deck[0], "shield");
+  });
+}
+// ワープ・ライフル：クロスギアと、それとクロスしていたクリーチャーを手札へ
+function warpDo(s0, api, g, by) {
+  const host = s0.cards[g].cross;
+  const ids = [g, ...(host != null && s0.z.battle.includes(host) ? [host] : [])];
+  api.change(`${by}：${ids.map((id) => nm(s0, id)).join("")}を手札に戻す`, (s) => ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "hand")));
+}
+// 選ばれたカードの持ち主が山札をめくる（イセカイ・プログラム・幻影 ミスキュー・水晶転生）
+function ownRevDo(s0, api, how, cost, by, movedId) {
+  if (how === "isekai") {
+    const { hits, all } = revealUntil(s0.z.deck, s0.cards, (c) => api.isCreature(c.c) && costN(c.c) < cost, 1);
+    api.change(`${by}：コスト${cost}より小さいクリーチャーが出るまで山札をめくる（${all.map((i) => nm(s0, i)).join("")}）${hits.length ? `。${nm(s0, hits[0])}を出し、山札をシャッフル` : "。出なかったので山札をシャッフル"}`, (s) => {
+      hits.forEach((i) => api.place(s, i, "battle"));
+      s.z.deck = sh(s.z.deck);
+    });
+    return hits.map((i) => api.effFor(i, "creature")).filter(Boolean);
+  }
+  // 水晶転生：選ばれたカードを山札に加えてシャッフル（自分のカードは pick で山札の上に置いた）
+  if (how === "suisho" || how === "miskew") {
+    api.change(`${by}：山札をシャッフルする`, (s) => {
+      if (how === "suisho" && movedId != null && s.z.deck.includes(movedId)) s.cards[movedId] = { ...s.cards[movedId], up: false };
+      s.z.deck = sh(s.z.deck);
+    });
+  }
+  const s2 = api.live();
+  const top = s2.z.deck[0];
+  if (top == null) return api.flash("山札がありません", 3000), [];
+  const c = s2.cards[top].c;
+  if (how === "suisho") {
+    const el = api.isCreature(c) || /クロスギア|ウエポン|フォートレス|フィールド|タマシード|オーラ|城|ドラグハート|クリーチャー/.test(c.t || "") && !/呪文/.test(c.t || "");
+    api.change(`${by}：山札の上の${nm(s2, top)}を表向きにする。${el ? "エレメントなので出す" : "エレメントではないので山札の下に置く"}`, (s) => api.place(s, top, el ? "battle" : "deck", el ? {} : { bottom: true }));
+    return el ? [api.effFor(top, "creature")].filter(Boolean) : [];
+  }
+  // ミスキュー：クリーチャーなら出してもよい
+  api.change(`${by}：山札の上の${nm(s2, top)}を表向きにする`, (s) => {
+    api.place(s, top, "look");
+    s.lookFrom = "deck";
+    s.cards[top] = { ...s.cards[top], up: true };
+  });
+  return [
+    api.mkEff(null, by.replace(/^相手の《|》$/g, "") || "効果", [
+      ...(api.isCreature(c) ? [{ k: "pick", from: "look", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: {}, only: [top], cond: `${nm(s2, top)}（出してもよい）` }] : []),
+      { k: "rest", to: "deck", bottom: false, shuffle: false },
+    ], "oppfx"),
+  ];
+}
+
+// ---------- 受ける側（相手のカードの効果） ----------
+// api：{ s0, change, place, flash, queue, mkEff, effFor, isCreature, live }
+export function fxc7Recv(m, api) {
+  const s0 = api.s0;
+  const by = m.by ? `相手の《${m.by}》` : "相手の効果";
+  const zone = s0.z[m.zone] || [];
+  const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
+  const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
+  switch (m.rop) {
+    case "flipup": {
+      const tg = ids.filter((id) => s0.z.shield.includes(id) && s0.cards[id].up === false);
+      if (!tg.length) return fl("表向きにするシールドがありませんでした");
+      api.change(`${by}の効果：シールド${tg.map((id) => nm(s0, id)).join("")}を表向きにする`, (s) => tg.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
+      return fl("シールドが表向きになりました");
+    }
+    case "underhand": {
+      const id = ids.find((i) => s0.z.battle.includes(i));
+      const un = id != null ? (s0.cards[id].under || []).slice() : [];
+      if (!un.length) return fl("下にカードがありませんでした");
+      api.change(`${by}の効果：${nm(s0, id)}の下のカード${un.length}枚を手札に戻す`, (s) => un.forEach((u) => api.place(s, u, "hand")));
+      return fl(`${nm(s0, id)}の下のカードが手札に戻りました`);
+    }
+    case "warp": {
+      const g = ids.find((i) => s0.z.battle.includes(i));
+      if (g == null) return fl("対象がありませんでした");
+      warpDo(s0, api, g, `${by}の効果`);
+      return fl("クロスギアとクロスしていたクリーチャーが手札に戻りました");
+    }
+    case "vcharon":
+      vcharonDo(s0, api, `${by}の効果`);
+      return fl("手札とシールドを入れ直しました");
+    case "topbot": {
+      const id = ids.find((i) => s0.z.battle.includes(i));
+      if (id == null) return fl("対象がありませんでした");
+      const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
+    }
+    case "anymana": {
+      const id = ids.find((i) => s0.z.mana.includes(i));
+      if (id == null) return fl("対象がありませんでした");
+      api.change(`${by}の効果：マナゾーンの${nm(s0, id)}を出し、山札の上から1枚をマナゾーンに置く`, (s) => {
+        api.place(s, id, "battle");
+        if (s.z.deck.length) api.place(s, s.z.deck[0], "mana");
+      });
+      return api.queue([api.effFor(id, "creature")].filter(Boolean));
+    }
+    case "ownrev":
+      return api.queue(ownRevDo(s0, api, m.how, m.cost || 0, `${by}の効果`) || []);
+    case "fanswer": {
+      const id = ids.find((i) => s0.z.hand.includes(i));
+      if (id == null) return fl("選ばれたカードがありませんでした");
+      const rest = s0.z.hand.filter((i) => i !== id);
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を捨てるか、残りの手札${rest.length}枚をすべて捨てるか選ぶ`, options: [
+        { text: `${nm(s0, id)}を捨てる`, steps: [{ k: "all", from: "hand", to: "grave", bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] },
+        { text: `捨てずに、残りの手札${rest.length}枚を捨てる`, steps: rest.length ? [{ k: "all", from: "hand", to: "grave", bottom: false, may: false, f: {}, only: rest, cond: "残りの手札" }] : [] },
+      ] }], "oppfx")]);
+    }
+    default:
+      return fl(m.text || "");
+  }
+}
