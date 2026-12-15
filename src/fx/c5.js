@@ -171,6 +171,50 @@ export function gachiWinC5(s0, myId, once) {
   return out;
 }
 
+// ---------- 相手のシールドが離れた時（バトルゾーンのカードの能力） ----------
+// 「相手のシールドが離れた時、自分はカードを1枚引いてもよい」（熱き邪道 レッドゾーンZ）：離れたシールド1つにつき1回（仮）
+// s0：盤面、n：離れたシールドの数 → [{ src, name, steps }]
+export function oppShieldLeftC5(s0, n) {
+  const out = [];
+  if (!s0 || !s0.z || !n) return out;
+  s0.z.battle.forEach((b) => {
+    const c = s0.cards[b];
+    if (!c || !c.up || !c.c || (c.seal || []).length) return;
+    for (const f of [c.c, ...(c.c.b || [])]) {
+      for (const l0 of String((f && f.e) || "").normalize("NFKC").split("\n")) {
+        const m = l0.replace(/^\s*[■●]\s*/, "").trim().match(/^相手のシールドが離れた時、(.+)$/);
+        if (!m || /その|それ|この(?:フィールド|D2)/.test(m[1])) continue;
+        const st = body(m[1].replace(/^自分は、?/, ""));
+        if (!st.length || hasMan(st) || st.some((y) => y.k === "ask" || y.k === "opp")) continue;
+        for (let k = 0; k < Math.min(n, 10); k++) out.push({ src: b, name: c.n, steps: st.map((y) => ({ ...y, src: b })) });
+      }
+    }
+  });
+  return out;
+}
+
+// ---------- 自分のクリーチャーがシールドをブレイクした時（バトルゾーンのカードの能力） ----------
+// 「自分のクリーチャーがシールドをブレイクした時、カードを1枚引いてもよい」（疾駆竜 ボルシャック・アッシュ・レイダー）：ブレイクした攻撃1回につき1回
+// s0：盤面 → [{ src, name, steps }]
+export function allyBrkC5(s0) {
+  const out = [];
+  if (!s0 || !s0.z) return out;
+  s0.z.battle.forEach((b) => {
+    const c = s0.cards[b];
+    if (!c || !c.up || !c.c || (c.seal || []).length) return;
+    for (const f of [c.c, ...(c.c.b || [])]) {
+      for (const l0 of String((f && f.e) || "").normalize("NFKC").split("\n")) {
+        const m = l0.replace(/^\s*[■●]\s*/, "").trim().match(/^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、(.+)$/);
+        if (!m || /その|それ/.test(m[1])) continue;
+        const st = body(m[1].replace(/^自分は、?/, ""));
+        if (!st.length || hasMan(st) || st.some((y) => y.k === "ask" || y.k === "opp")) continue;
+        out.push({ src: b, name: c.n, steps: st.map((y) => ({ ...y, src: b })) });
+      }
+    }
+  });
+  return out;
+}
+
 // ---------- 城：要塞化していたシールドが離れた ----------
 // n：変更後の盤面、left：シールドゾーンを離れたカード → 墓地に置く城（バトルゾーンにあるもの）
 export function fortLeftC5(n, left) {

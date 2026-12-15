@@ -19,7 +19,7 @@ import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
-import { fxc5Run, fortLeftC5, gachiWinC5 } from "./fx/c5.js"; // 担当 c（4回目）
+import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -1359,6 +1359,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     const left = prev.z.shield.filter((id) => !n.z.shield.includes(id));
+    if (!vs && opt.auto && n.opp < prev.opp) { const ol = oppShieldLeftC5(n, prev.opp - n.opp).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) setTimeout(() => queueRef.current && queueRef.current(ol), 0); } // 担当 c（4回目）：一人回しで相手のシールドが減った時（src/fx/c5.js）
     // 担当 c（4回目）：城が要塞化していたシールドが離れたら、その城を墓地へ（src/fx/c5.js）
     { const fl = fortLeftC5(n, left); if (fl.length) setTimeout(() => change(`要塞化していたシールドが離れたので、${fl.map((id) => `《${n.cards[id].n}》`).join("")}を墓地に置く`, (s) => fl.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"))), 0); }
     // 「このクリーチャーの「EXライフ」シールドが離れた時」（バウ・M・ロマイオンなど）
@@ -3759,6 +3760,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
     if (opt.auto) startFx(id, "unblk");
     if (s0.opp > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）
+    if (s0.opp > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
     const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
     if (s0.opp > 0)
       change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}${pk ? pickText(pk) : ""}`, (s) => {
@@ -4229,6 +4231,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else {
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => (s.lastBrk = { id: wid0, n: m.broke }));
         if (m.broke > 0) zrushOpp();
+        if (m.broke > 0 && opt.auto) { const ol = oppShieldLeftC5(live.current, m.broke).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) queue(ol); } // 担当 c（4回目）：相手のシールドが離れた時（src/fx/c5.js）
         flash(m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
@@ -4236,6 +4239,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.blocked) startFx(wid0, "blocked");
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
+        if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
       }
       // 攻撃してブロックされなかった時（シールドをブレイクした・とどめの攻撃）
       if (!m.blocked && !m.battle && wid0 && opt.auto && live.current.z.battle.includes(wid0)) startFx(wid0, "unblk");
