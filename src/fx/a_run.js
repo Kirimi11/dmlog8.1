@@ -6,7 +6,9 @@
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
 import { fxa4Run } from "./a4.js";
-const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
+// 裏向きのシールド・山札・手札のカードは、ログ（対戦では相手にも見える）に名前を出さない
+const hiddenAt = (s0, id) => !!s0.z && ((s0.z.shield || []).includes(id) ? !(s0.cards[id] && s0.cards[id].up) : (s0.z.deck || []).includes(id) || (s0.z.hand || []).includes(id));
+const nm = (s0, id) => (hiddenAt(s0, id) ? ((s0.z.shield || []).includes(id) ? "裏向きのシールド" : "カード") : `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`);
 const powOf = (api, s0, id) => {
   const bs = api.boardStats(s0)[id];
   if (bs) return bs.power;
