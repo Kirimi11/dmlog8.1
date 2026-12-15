@@ -13096,7 +13096,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 対戦：攻撃する相手のクリーチャーを選ぶ */}
       {/* 対戦：相手が山札から公開した（表向きにした）カードを確認する */}
-      {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && (oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
+      {/* 下の処理パネル（処理中の効果・攻撃・ブロック・相手からの依頼など）があるあいだは出さない：知らせるだけの画面が上にかぶさって、 */}
+      {/* 効果の「する／しない」などが押せず止まらないように（相手のターンに《アリス・ルピア》で公開したとき、《アドミラル・アレグル》の任意のドローが押せなかった）。パネルが空いたら出す */}
+      {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && !dockAny && (oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
         <Sheet peek P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
           <b>相手{oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード</b>
           <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
