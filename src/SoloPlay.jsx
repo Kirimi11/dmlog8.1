@@ -1200,7 +1200,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 else if ((k = l.match(/^《([^》]+)》で相手(プレイヤーを攻撃|プレイヤーにとどめ|のクリーチャーを攻撃)/)))
                   askQ({ kind: "cpuatk", qk: `cpuatk:${g}:${t}`, card: k[1], keys: [cp], sit: cpuAtkSit(t), q: `${t}ターン目、《${k[1]}》で${/クリーチャー/.test(k[2]) ? "あなたのクリーチャー" : "あなた"}を攻撃したけど、どうだった？` });
                 else if ((k = l.match(/^CPUの読み：相手は「([^」]+)」/)))
-                  askQ({ kind: "cpupred", qk: `cpupred:${g}:${k[1]}`, keys: [cp], q: `あなたのデッキを「${k[1]}」だと読んだけど、合ってる？` });
+                  askQ({ kind: "cpupred", qk: `cpupred:${g}:${k[1]}`, pred: k[1], keys: [cp], q: `あなたのデッキを「${k[1]}」だと読んだけど、合ってる？` });
               });
             if (learnOn()) {
               const ok = oppKeyRef.current;

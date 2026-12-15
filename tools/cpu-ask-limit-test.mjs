@@ -223,6 +223,12 @@ ok(!C.askCpu({ kind: "cpucharge", qk: "cc2:" + gid, keys: [CP], card: "A", q: "�
   ok(!C.askCpu({ ...rq("水除R1"), qk: "role:水除R1:2" }), "答えたカードの役わりは聞かない");
   ok(!C.askCpu(rq("水除R2")), "同じ特徴のカード（除去呪文）の役わりも聞かない");
   ok(C.askCpu(rq("自然R3")), "似ていないカードの役わりは聞く");
+  // デッキの読み：「合ってる」と言われた読みは聞かない
+  const pq = (g, pred) => ({ kind: "cpupred", qk: `cpupred:${g}:${pred}`, pred, keys: [CP2], q: `あなたのデッキを「${pred}」だと読んだけど、合ってる？` });
+  ok(C.askCpu(pq("p1", "速攻型")), "デッキの読みを聞く");
+  C.answerCpu(lastQ().id, "yes");
+  ng();
+  ok(!C.askCpu(pq("p2", "速攻型")) && C.askCpu(pq("p2", "コントロール型")), "「合ってる」と言われた読みは聞かない・違う読みは聞く");
   // 決めた設定（もう聞かない）は、新しい場面でも先に効く
   C.orderCpu("マナの質問はしばらくいい", {});
   ok(!C.askCpu(cc("光N9", ["光N9", "闇N8"], 2)), "「しばらくいい」は新しい場面でも聞かない");

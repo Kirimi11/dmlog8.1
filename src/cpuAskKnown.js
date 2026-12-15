@@ -5,7 +5,7 @@ import { exFx, cardSim } from "./cpuAnswer.js";
 import { condOk } from "./cpuPolicy.js";
 
 // 例の点が、どれくらいなら「わかっている」とするか
-export const KNOWN = { pick: 0.6, gap: 0.4, one: 0.45, use: 0.45, atk: 0.45, same: 2 };
+export const KNOWN = { pick: 0.5, gap: 0.35, one: 0.45, use: 0.45, atk: 0.45, same: 2 };
 const notesL = (ps, k) => ps.flatMap((p) => (p && p.notes && Array.isArray(p.notes[k]) ? p.notes[k] : []));
 const roleIn = (ps) => (n) => {
   for (const p of ps) {
@@ -90,6 +90,8 @@ export function askKnown(ps, q) {
     if (sameN(ks, () => true)) return { known: true, why: "same", say: "攻撃するか" };
     return { known: false, novel: false };
   }
+  // デッキの読み：同じ読みが「合ってる」と言われた
+  if (fam === "cpupred" && q.pred && ks.some((k) => k.n === q.pred && k.v === "yes")) return { known: true, why: "same", say: "あなたのデッキの読み" };
   return { known: false, novel: true };
 }
 
@@ -98,9 +100,9 @@ export function askKnownNote(ps, q, v, now = Date.now()) {
   if (!q) return;
   v = v || "text";
   const fam = String(q.kind || "");
-  if (!["charge", "cpucharge", "cpuuse", "cpuatk", "noatk", "role"].includes(fam)) return;
+  if (!["charge", "cpucharge", "cpuuse", "cpuatk", "noatk", "role", "cpupred"].includes(fam)) return;
   const pick = String(v).startsWith("pick:") ? String(v).slice(5) : "";
-  const it = { f: fam, n: q.card || "", c: (Array.isArray(q.cands) ? q.cands : []).map((x) => x && x.n).filter(Boolean), v: pick ? "pick:" + pick : String(v), t: now };
+  const it = { f: fam, n: q.card || q.pred || "", c: (Array.isArray(q.cands) ? q.cands : []).map((x) => x && x.n).filter(Boolean), v: pick ? "pick:" + pick : String(v), t: now };
   (ps || []).filter(Boolean).forEach((p) => {
     p.notes = p.notes || {};
     const a = (p.notes.ask = p.notes.ask && typeof p.notes.ask === "object" ? p.notes.ask : {});
