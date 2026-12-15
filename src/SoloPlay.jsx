@@ -27,6 +27,7 @@ import { fxd8Run, perD8 } from "./fx/d8.js"; // 担当 d（7回目）
 
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
+import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
@@ -1542,6 +1543,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const came = n.z.battle.filter((id) => prev.z.hand.includes(id) && !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c));
       came.forEach((id) => {
         const k = nr.findIndex((r) => matchFilter(r.f || {}, n.cards[id].c));
+        // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
+        if (k >= 0 && nr[k].sa) n.tmp = [...(n.tmp || []), { id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }];
         if (k >= 0) nr.splice(k, 1);
       });
       n.nextRed = nr;
@@ -3544,6 +3547,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const myRules = () => groupRestrictions(restrictionsOf(live.current), vs && oppSnapRef.current ? oppSnapRef.current.rs : []).filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
   const blockedBy = (card, kind) => {
     const s0 = live.current;
+    // 担当 c（7回目）：「この呪文を唱えられなくする効果を無視する」（DREAMの逆転撃・ウルザの激怒）
+    if (kind === "spell" && card && /この呪文を唱えられなくする効果を無視する/.test(String(card.e || "").normalize("NFKC"))) return null;
     // 回数の制限（各ターン1回しか呪文を唱えられない・1体しか出せない）：このターンに使った数で調べる
     const used = kind === "spell" ? (s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) : kind === "creature" ? (s0.putT && s0.putT.t === s0.turn ? s0.putT.n : 0) : 0;
     const hit = myRules().find((r) => restrictHits(r, card, kind) && (r.limit == null || used >= r.limit));
@@ -4601,7 +4606,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
     const msg = { t: "act", by, text, ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
     vsSend(msg);
-    if (!idx && x.special !== "c7") loopRef.current.acts.push({ h: loopRef.current.h.length, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
+    if (!idx && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
   const ACT_TO = { hyper: "超次元ゾーン", abyss: "深淵ゾーン", seal: "封印", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ" };
@@ -4621,6 +4626,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const by = m.by ? `相手の《${m.by}》` : "相手の効果";
     // 担当 c（6回目）：選ばれた側（持ち主）の画面で処理する効果（src/fx/c7.js）
     if (m.special === "c7") return fxc7Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current });
+    if (m.special === "c8") return fxc8Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current }); // 担当 c（7回目）（src/fx/c8.js）
     // 担当 c（5回目）：nameIn（この名前のカードだけ）・crossed（クロスギアをクロスしているクリーチャーだけ）
     const fits = (id) => matchFilter(m.f || {}, s0.cards[id].c) && tapOk(s0, id, m.tapf) && (!m.nameIn || m.nameIn.includes(s0.cards[id].n)) && (!m.crossed || s0.z.battle.some((g) => s0.cards[g].cross === id));
     if (m.special === "uncross") {
@@ -5368,6 +5374,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.fxd6 = 1; // 担当 d（5回目）：墓地とマナの入れ替えなど（src/fx/d6.js）
 
   AUTO.fxc6 = 1; // 担当 c（5回目）：同じ名前を墓地へ・シールドの数をくらべるなど（src/fx/c6.js）
+  AUTO.fxc8 = 1; // 担当 c（7回目）：攻撃の中止・持ち主がシールド化・同じコストを手札へなど（src/fx/c8.js）
   AUTO.fxc7 = 1; // 担当 c（6回目）：ゲーム外のカード・ツインパクトの呪文側・持ち主が山札をめくるなど（src/fx/c7.js）
   AUTO.fxb5 = 1; // 担当b（4回目）（src/fx/b5.js）
   AUTO.fxb6 = 1; // 担当b（5回目）：同じ名前のクリーチャーを手札に戻す など（src/fx/b6.js）
@@ -6248,6 +6255,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const src6 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
         return fxc6Run({ ...x, src: src6, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src6), vs: !!vs, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
       }
+      case "fxc8": {
+        // 担当 c（7回目）（src/fx/c8.js）。insert：続く手順をいまの効果に差しこむ（fxc7 と同じしくみ）
+        const src8 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
+        const withSrc = (st) => st.map((y) => ({ ...y, src: y.src != null ? y.src : src8, ...(y.options ? { options: y.options.map((o) => ({ ...o, steps: withSrc(o.steps || []) })) } : {}) }));
+        return fxc8Run({ ...x, src: src8, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src8), vs: !!vs, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: withSrc(st) }; return []; } });
+      }
       case "fxc7": {
         // 担当 c（6回目）（src/fx/c7.js）。insert：続く手順をいまの効果に差しこむ（fxc6 と同じしくみ）
         const src7 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
@@ -6821,7 +6834,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       if (x.k === "oact" && vs) vsOact(x, f.name || "");
       wait.push(...flatEffs(runStep(x).filter(Boolean)));
-      if ((x.k === "fxc6" || x.k === "fxc7") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
+      if ((x.k === "fxc6" || x.k === "fxc7" || x.k === "fxc8") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
     }
     if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, steps, i, sel: [], all: false, wait });
@@ -7284,7 +7297,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const rm = String(c.c.e || "").normalize("NFKC").match(/龍マナ武装(\d+)\s*[:：]\s*自分のマナゾーンに(.*?)ドラゴン・クリーチャーが\d+体以上あれば、自分のシールドゾーンにあるこのクリーチャーに「S・トリガー」を与える/);
     if (rm) return s0.z.mana.filter((m) => matchFilter(parseFilter(`${rm[2]}ドラゴン・クリーチャー`), s0.cards[m].c)).length >= +rm[1];
     // 担当 c：効果で一時的に与えられた「手札に加えるシールドカードすべてに「S・トリガー」」（光のシールドカード・コスト8以下など）
-    if ((s0.tmp || []).some((t) => t.strigAll && (!t.w || matchCond(parseCond(t.w), c.c)))) return true;
+    if ((s0.tmp || []).some((t) => t.strigAll && (!t.sid || t.sid === id) && (!t.w || matchCond(parseCond(t.w), c.c)))) return true;
     const up = !!c.up;
     return s0.z.battle.some((b) => {
       const bc = s0.cards[b];
@@ -9276,7 +9289,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !(x.other && id === fx.src));
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
