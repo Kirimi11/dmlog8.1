@@ -66,5 +66,13 @@ const card = (n, cost, x = {}) => ({ id: ++id, n, cost, civ: ["火"], tags: { cr
   const u = C.pickUse([a, b, d], null, 5, [], { free: 5 });
   ok(u.n === "火3y" || u.n === "火2y", `5マナ：3+2で使い切る（${u.n}）`);
 }
+// 12. 計画：3文明の呪文は、3つの文明を別々のマナで払えないなら計画に入れない（多色のマナ1枚では払えない）
+{
+  const sp = { id: ++id, n: "3色呪文", cost: 4, civ: ["光", "闇", "火"], tags: { spell: 1 } };
+  const m2 = card("火2z", 2);
+  const pl = makePlan([sp, m2], [["光", "闇", "火"], ["火"], ["火"], ["火"]], true, { turn: 4, free: 4 });
+  console.log("   ", pl.text);
+  ok(!pl.now.includes("3色呪文") && pl.now.includes("火2z"), "払えない3色の呪文は計画に入れない");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

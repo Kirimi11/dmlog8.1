@@ -76,7 +76,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const s = subs[i];
             const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= av && (!s.length || civFit([...s, c], ml))) subs.push([...s, c]);
+            if (cost <= av && civFit([...s, c], ml)) subs.push([...s, c]);
           }
         });
         subs.forEach((sub) => {
