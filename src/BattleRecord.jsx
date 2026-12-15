@@ -5138,7 +5138,9 @@ export default function BattleRecord() {
     });
   }, [selectedDate, tournamentsByDate]);
 
-  const activeCalTournament = dayTournaments.find((t) => t.name === selectedCalTournament) || null;
+  // その日の大会（大会外を含む）が1つだけなら、タップしなくても中身を出す
+  const activeCalTournament =
+    dayTournaments.find((t) => t.name === selectedCalTournament) || (dayTournaments.length === 1 ? dayTournaments[0] : null);
 
   const selectedDatePoints = useMemo(() => {
     if (!selectedDate) return [];
@@ -5970,8 +5972,9 @@ export default function BattleRecord() {
         }
       });
     });
-    const favorable = [...combos].sort((a, b) => b.rate - a.rate).slice(0, 2);
-    const unfavorable = [...combos].sort((a, b) => a.rate - b.rate).slice(0, 2);
+    // 勝率50%より上だけを有利、下だけを不利に出す（記録が少ないと0%の組み合わせが「有利」に並んでいた）
+    const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => b.rate - a.rate).slice(0, 2);
+    const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => a.rate - b.rate).slice(0, 2);
     return { favorable, unfavorable };
   }, [matchupAnalysisForPrediction]);
 
@@ -6548,7 +6551,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>リンク集</span>
           </div>
-          <div style={styles.empty}>全ての集計画面（タブ）で共通して使われます。</div>
+          <div style={styles.desc}>全ての集計画面（タブ）で共通して使われます。</div>
           <input
             value={linkTitle}
             onChange={(e) => setLinkTitle(e.target.value)}
@@ -6599,7 +6602,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>外部の使用率データ</span>
           </div>
-          <div style={styles.empty}>
+          <div style={styles.desc}>
             大会レポートなどにある「デッキ使用率」を手入力、または円グラフの画像を読み込んで登録できます。「次回の使用候補」の計算にのみ参考情報として反映され、自分の対戦記録から作る「週間 対戦相手デッキ内訳」のグラフには表示・加算されません。全ての集計画面（タブ）で共通して使われます。
           </div>
           {geminiUsageLine}
@@ -6707,7 +6710,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>外部のデッキ相性データ</span>
           </div>
-          <div style={styles.empty}>
+          <div style={styles.desc}>
             他で集計されたデッキ同士の対戦成績（勝ち・負け・分け）を登録できます。自分の対戦記録から作る「デッキ相性」の学習データに統合されます。
           </div>
 
@@ -6789,7 +6792,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>保存容量</span>
           </div>
-          <div style={styles.empty}>
+          <div style={styles.desc}>
             この集計画面が使っているデータ量の目安です。写真が容量の大半を占めることが多いので、増えてきたら圧縮や整理を検討してください。
           </div>
           <div style={styles.storageUsageRow}>
@@ -6818,7 +6821,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>Gemini APIキー</span>
           </div>
-          <div style={styles.empty}>
+          <div style={styles.desc}>
             デッキタイプの画像判定・チャット相談・使用率グラフの読み取り・スクショからのデッキ作成に使うAPIキーです。
             <a
               href="https://aistudio.google.com/apikey"
@@ -6852,7 +6855,7 @@ export default function BattleRecord() {
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>データの書き出し・読み込み</span>
           </div>
-          <div style={styles.empty}>
+          <div style={styles.desc}>
             この集計画面（{boards.find((b) => b.id === activeBoardId)?.name}）の記録・写真・ポイントと、全タブ共通のデッキ図鑑・デッキ・リンク集・外部データ、入力履歴、CPU対戦の記録（CPU用のデッキ・学習）、一人回しの設定をまとめてJSONファイルとして保存、または以前保存したファイルから復元できます。復元すると、デッキ図鑑・リンク集・外部データは全タブに反映されます。
           </div>
 
@@ -7393,7 +7396,7 @@ export default function BattleRecord() {
                         onClick={() =>
                           setSelectedCalTournament(selectedCalTournament === t.name ? null : t.name)
                         }
-                        style={selectedCalTournament === t.name ? styles.boardTabActive : styles.boardTab}
+                        style={activeCalTournament && activeCalTournament.name === t.name ? styles.boardTabActive : styles.boardTab}
                       >
                         {t.name}
                       </button>
@@ -10129,6 +10132,8 @@ export default function BattleRecord() {
               </div>
             )}
 
+            {/* 大会名を入れるまではポイント・順位・参加人数の欄を出さない（入力できないので、勝敗の欄を上に出す） */}
+            {tournament.trim() && (<>
             <div style={styles.pointsRankRow}>
               <div style={{ flex: 1 }}>
                 <label style={styles.fieldLabel}>獲得ポイント（任意）</label>
@@ -10176,6 +10181,7 @@ export default function BattleRecord() {
               style={styles.input}
               disabled={!tournament.trim()}
             />
+            </>)}
             {tournament.trim() && (
               <label style={styles.checkboxRow}>
                 <input
@@ -10213,7 +10219,7 @@ export default function BattleRecord() {
                 );
               })()}
             {!tournament.trim() && (
-              <div style={styles.hintText}>大会名を入力するとポイント・順位を記録できます</div>
+              <div style={{ ...styles.hintText, marginBottom: 12 }}>大会名を入力するとポイント・順位を記録できます</div>
             )}
             {tournament.trim() && (
               <>
@@ -10978,6 +10984,8 @@ function formatDate(iso) {
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
   if (sameDay) {
+    // 日付だけで記録した対戦は12:00で保存しているので、時刻は出さない（全部「12:00」になって紛らわしいため）
+    if (d.getHours() === 12 && d.getMinutes() === 0 && d.getSeconds() === 0) return "今日";
     return `今日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
   return `${d.getMonth() + 1}/${d.getDate()}`;
@@ -12202,6 +12210,13 @@ const baseStyles = {
     border: "1px dashed #d9cfb8",
     borderRadius: 4,
     lineHeight: 1.7,
+  },
+  // 設定画面の説明文（空の表示 empty と同じ色で、左寄せ・枠なし）
+  desc: {
+    fontSize: 12,
+    color: "#8a7a5c",
+    lineHeight: 1.7,
+    margin: "2px 0 10px",
   },
   list: { listStyle: "none", margin: 0, padding: 0 },
   row: {

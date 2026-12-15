@@ -491,8 +491,9 @@ function reexpandText() {
   const rem = { ...learnedRem };
   if (kwDefs) for (const [k, d] of Object.entries(kwDefs)) if (d && d.remind) rem[keywordBase(k)] = d.remind;
   textFaces.forEach((f) => {
-    f.x = expandReminders(f.e, rem);
-    f._e = normCard(f.x);
+    // x はレアリティ（cards.json の値）なので上書きしない。注釈を補った効果文は xe に置く
+    f.xe = expandReminders(f.e, rem);
+    f._e = normCard(f.xe);
   });
 }
 function expandReminders(text, rem) {
@@ -509,7 +510,7 @@ function expandReminders(text, rem) {
 
 export function termMatchesFace(f, term) {
   const t = CARD_TERMS[term];
-  const text = f.x || f.e;
+  const text = f.xe || f.e;
   if (!t || !text) return false;
   if (t.self) {
     // 自分自身の能力：行の始めか「このクリーチャーが」で始まるものだけ（「他の〜」「相手の〜」は除く）
@@ -2655,6 +2656,9 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [starters, setStarters] = useState(initial.starters || []);
   const [partner, setPartner] = useState(initial.partner || "");
   const [analysis, setAnalysis] = useState(false);
+  // 開いたときの中身。何も変えていなければ「×」で確認なしに閉じる
+  const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.format || "advance", v.starters || [], v.partner || ""]);
+  const [initialSnap] = useState(() => snap(initial));
   // 読み込んだデッキに両面カードの裏の名前があれば、表の名前にまとめる（画像読み取りの結果など）
   useEffect(() => {
     if (!db) return;
@@ -2782,7 +2786,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
-            if (window.confirm("保存せずに閉じますか？")) onClose();
+            if (snap({ name, cards, format, starters, partner }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
           }}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"
@@ -3194,8 +3198,9 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
       </div>
 
       {detail && (
-        <div onClick={() => setDetail(null)} style={{ position: "fixed", inset: 0, zIndex: 260, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end" }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85vh", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px)", boxSizing: "border-box" }}>
+        <div onClick={() => setDetail(null)} style={{ position: "fixed", left: 0, right: 0, top: 0, bottom: embedded ? navH : 0, zIndex: 260, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end" }}>
+          {/* 下のタブの上で止める（タブの裏に「＋1枚」「Wikiで詳しく見る」が隠れていた） */}
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "85%", overflowY: "auto", background: P.card, borderRadius: "14px 14px 0 0", padding: "14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px)", boxSizing: "border-box" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
               <CivDots civs={cardFaces(detail).flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i)} />
               <b style={{ flex: 1, fontSize: 15 }}>{detail.n}</b>

@@ -371,7 +371,7 @@ export function cardTags(c) {
   if (!c) return out;
   const faces = [c, ...(c.b || [])];
   const t = faces.map((f) => f.t || "").join(" ");
-  const e = faces.map((f) => [(f.a || []).join(" "), f.e || "", f.x || ""].join("\n")).join("\n");
+  const e = faces.map((f) => [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n")).join("\n");
   if (/クリーチャー/.test(t)) out.creature = 1;
   if (/呪文/.test(t)) out.spell = 1;
   if (/カードを\d*枚?引|カードを引く|引いてもよい|手札に加え/.test(e)) out.draw = 1;
