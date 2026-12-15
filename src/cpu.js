@@ -6,8 +6,12 @@
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid } from "./importMerge.js";
-import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive } from "./cpuAskLimit.js";
+import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap } from "./cpuAskLimit.js";
+import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
+import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
+import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
+export { isCpuQuestion } from "./cpuRecall.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
 const KEY = "dmlog_cpu_prof";
@@ -159,7 +163,7 @@ const blank = (name, me) => ({
   decisions: 0,
   dl: null,
   cur: null, // 数えている途中のターン
-  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
+  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [], later: [], order: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
   at: Date.now(),
 });
 const prof = (all, name, me) => {
@@ -711,10 +715,13 @@ function saveChat(a) {
 export function askCpu(q) {
   const a = loadChat();
   if (a.some((x) => x.qk === q.qk)) return false;
+  // 「あとで答える」にためた質問（答えたものも）と同じなら聞かない
+  if (laterHasQk(Object.values(loadProfiles()), q.qk)) return false;
   const keys = (q.keys || []).filter(Boolean);
   if (keys.length) {
     const all = loadProfiles();
-    const ps = keys.map((k) => all[k]).filter(Boolean);
+    // 「CPUへの指示」の質問の設定（もう聞かない・1回の対戦でいくつまで）は「すべての対戦」の記録にも置くので、それも見る
+    const ps = [...new Set([...keys, ALL_ME])].map((k) => all[k]).filter(Boolean);
     if (ps.length) {
       const r = askGate(ps, q);
       saveProfiles(all);
@@ -722,10 +729,68 @@ export function askCpu(q) {
     }
   }
   const { fam, cat } = askCat(q);
+  // 新しい質問が来たら、まだ答えていない前の質問は「あとで答える」にもためる（チャットにも残る）
+  stockLater(a.filter((x) => !x.a && x.kind !== "teach" && x.kind !== "query"));
   a.push({ id: newId(), at: Date.now(), ...q, fam, cat });
   saveChat(a);
   return true;
 }
+// ---- あとで答える（答えなかった質問をためる：cpuLater.js。記録の notes.later） ----
+const laterKeys = (x) => {
+  const ks = [...new Set((x.keys || (x.q && x.q.keys) || []).filter(Boolean))];
+  return ks.length ? ks : [ALL_ME];
+};
+// 質問をためる（飛ばした・しばらく聞かない・チャットを閉じた・新しい質問が来た）
+export function stockLater(items) {
+  const list = (items || []).filter((x) => x && x.id && !x.a && x.kind !== "teach" && x.kind !== "query");
+  if (!list.length) return 0;
+  const all = loadProfiles();
+  let n = 0;
+  list.forEach((x) => laterAdd(laterKeys(x).map((k) => prof(all, k, String(k).startsWith("自分："))), x) && n++);
+  if (n) saveProfiles(all);
+  return n;
+}
+// チャットを閉じた：まだ答えていない質問をためる
+export const stockOpenChat = () => stockLater(loadChat().filter((x) => !x.a));
+// まだ答えていない「あとで答える」の一覧（しばらく聞かない種類には muted）
+export function listLater() {
+  return laterList(Object.values(loadProfiles()), listMuted().map((x) => x.key));
+}
+// 「あとで答える」から答える（チャットの履歴を消していても、質問を戻して答える）
+export function answerLater(id, v, text = "", opts = {}) {
+  const it = listLater().find((x) => x.id === id);
+  const a = loadChat();
+  if (!a.some((x) => x.id === id)) {
+    if (!it) return "";
+    saveChat([...a, { ...it.q, id, at: it.at || Date.now(), skip: false }]);
+  }
+  return answerCpu(id, v, text, opts);
+}
+// 「あとで答える」から消す（答えずに）
+export function dropLater(id) {
+  const all = loadProfiles();
+  laterDone(Object.values(all), id);
+  saveProfiles(all);
+  chatNotify();
+}
+// ---- CPUに聞く（覚えていることを答える：cpuRecall.js） ----
+const recallProfs = (keys) => {
+  const all = loadProfiles();
+  return [...new Set([...(keys || []).filter(Boolean), ALL_ME])].map((k) => all[k]).filter(Boolean);
+};
+// 聞いた文と返事をチャットに残して、返事を返す
+export function askAboutCpu(text, opts = {}) {
+  const t = String(text || "").trim().slice(0, 200);
+  if (!t) return "";
+  const reply = recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
+  const a = loadChat();
+  const now = Date.now();
+  a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
+  saveChat(a);
+  return reply;
+}
+// 「覚えていることを聞く」のボタン（話題と、覚えていることが多いカード）
+export const recallButtons = (keys, cards = []) => recallPresets(recallProfs(keys), cards);
 // CPU対戦をはじめた（似た質問を「しばらく聞かない」の数え：何回の対戦のあいだ）
 export function askNewGame(keys) {
   const all = loadProfiles();
@@ -752,7 +817,9 @@ export function muteSimilar(id) {
   const ps = (q.keys || []).map((k) => prof(all, k, String(k).startsWith("自分：")));
   askMute(ps, fam, "user");
   saveProfiles(all);
-  saveChat(a.map((x) => (!x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" ? { ...x, skip: true, muted: true } : x)));
+  const hit = (x) => !x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" && x.kind !== "query";
+  stockLater(a.filter(hit)); // 飛ばした質問は「あとで答える」に残す
+  saveChat(a.map((x) => (hit(x) ? { ...x, skip: true, muted: true } : x)));
   return askLabel(fam);
 }
 // しばらく聞かない種類の一覧（どの記録にあっても出す）
@@ -768,7 +835,9 @@ export function unmuteAsk(key) {
 }
 export const unansweredCount = () => loadChat().filter((x) => !x.a && !x.skip).length;
 export function skipChat(id) {
-  saveChat(loadChat().map((x) => (x.id === id ? { ...x, skip: true } : x)));
+  const a = loadChat();
+  stockLater(a.filter((x) => x.id === id));
+  saveChat(a.map((x) => (x.id === id ? { ...x, skip: true } : x)));
 }
 export function clearChat() {
   saveChat([]);
@@ -1018,7 +1087,10 @@ export function answerCpu(id, v, text = "", opts = {}) {
   const enough = ps.length && askNoteAnswer(ps, q, v, t, now);
   if (enough) out.push(`${ASK_SAY[fam] || askLabel(fam) + "は"}、もうわかったからしばらく聞かないね。`);
   reply = out.join("\n");
+  // 答えたので「あとで答える」から外す（どの記録にあっても）。しばらく聞かないことにした質問はためる
+  laterDone(Object.values(all), id, now);
   saveProfiles(all);
+  if (enough) stockLater(a.filter((x) => x.id !== id && !x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" && x.kind !== "query"));
   saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: now } : enough && !x.a && !x.skip && famOfItem(x) === fam ? { ...x, skip: true, muted: true } : x)));
   return reply;
 }
@@ -1142,10 +1214,85 @@ export function teachCpu(text, opts = {}) {
     : cards.length
       ? `${cards.map(short).join("")}のことだね。メモしておくよ。（「マナに置いていい」「早めに使う」「切り札」「守り」などで教えてくれると、動きに使えるよ）`
       : "ありがとう！メモしておくね。でも、まだうまく動きに使えないかも。（「序盤はマナを伸ばす」「相手のシールドが2枚以下なら全員で攻撃」「手札が少ない時はドローを優先」のように、いつ・何をするかで教えてくれると使えるよ）";
+  if (opts.noChat) return reply;
   const a = loadChat();
   a.push({ id: newId(), at: Date.now(), kind: "teach", qk: "teach:" + Date.now(), user: t, a: "teach", reply, ans: Date.now() });
   saveChat(a);
   return reply;
+}
+
+// ---- CPUへの指示（チャット）：質問の設定（cpuOrder.js の parseAskOrder）と、動き方・カードのこと（teachCpu） ----
+// 指示の文か（質問の設定が1つでもある）
+export const isAskOrder = (text) => String(text || "").split(/[。！!\n]/).some((x) => parseAskOrder(x));
+const ORDER_FAM_L = (fams) => [...new Set(fams.map((f) => askLabel(f)))].join("・");
+// opts：teachCpu と同じ（keys・meKeys・cards・attr）＋ curId（「この質問」＝いまの質問）
+export function orderCpu(text, opts = {}) {
+  const t = String(text || "").trim().slice(0, 300);
+  if (!t) return "";
+  const sents = t.split(/[。！!\n]/).map((x) => x.trim()).filter(Boolean);
+  const got = [];
+  const ng = [];
+  const rest = [];
+  const now = Date.now();
+  let chat = loadChat();
+  const all = loadProfiles();
+  prof(all, ALL_ME, true);
+  const ps = Object.values(all).filter(Boolean);
+  const orders = [];
+  sents.forEach((sn) => {
+    const o = parseAskOrder(sn);
+    if (!o) return rest.push(sn);
+    let fams = o.fams || [];
+    if (fams.includes("this")) {
+      const q = (opts.curId && chat.find((x) => x.id === opts.curId)) || [...chat].reverse().find((x) => x.kind !== "teach" && x.kind !== "query" && x.kind !== "order" && x.q);
+      if (!q) return ng.push(`「${sn}」は、どの質問のことかわからなかった（まだ質問していないみたい）`);
+      fams = [famOfItem(q)];
+    }
+    if (o.k === "mute") {
+      fams.forEach((f) => askMute(ps, f, o.off ? "off" : "user", now));
+      // まだ答えていない同じ種類の質問は飛ばして「あとで答える」にためる
+      const hit = (x) => !x.a && !x.skip && fams.includes(famOfItem(x)) && !["teach", "query", "order"].includes(x.kind);
+      stockLaterIn(all, chat.filter(hit), now);
+      chat = chat.map((x) => (hit(x) ? { ...x, skip: true, muted: true } : x));
+      const label = `${ORDER_FAM_L(fams)}の質問は${o.off ? "もう聞かない（「質問をまた聞いて」で戻せるよ）" : "しばらく聞かない"}`;
+      got.push(label);
+      orders.push({ act: { k: "mute", fams, off: !!o.off }, label, text: sn });
+    } else if (o.k === "unmute") {
+      const keys = fams.length ? fams : [...new Set(askMuted(ps).map((x) => x.key))];
+      keys.forEach((k) => askUnmute(ps, k, now));
+      if (!fams.length && askCap(ps) === 0) askSetCap(ps, null, now);
+      const label = fams.length ? `${ORDER_FAM_L(fams)}の質問をまた聞く` : "止めていた質問をまた聞く";
+      got.push(label);
+      orders.push({ act: { k: "unmute", fams }, label, text: sn });
+    } else if (o.k === "cap") {
+      askSetCap(ps, o.n, now);
+      const label = o.n > 0 ? `質問は1回の対戦で${o.n}つまでにする` : "質問はしないようにする（「質問をまた聞いて」で戻せるよ）";
+      got.push(label);
+      orders.push({ act: { k: "cap", n: o.n }, label, text: sn });
+    } else if (o.k === "uncap") {
+      askSetCap(ps, null, now);
+      got.push("質問の数の上限をなくす");
+      orders.push({ act: { k: "uncap" }, label: "質問の数の上限をなくす", text: sn });
+    }
+  });
+  if (orders.length) {
+    const n = all[ALL_ME].notes;
+    n.order = [...(n.order || []), ...orders.map((x) => ({ id: newId(), at: now, ...x }))].slice(-40);
+  }
+  saveProfiles(all);
+  const out = [];
+  if (got.length) out.push(`わかった：${got.join("。")}。`);
+  if (ng.length) out.push(`${ng.join("。")}。`);
+  // 動き方・カードのこと（読めない所は teachCpu が正直に言う）
+  if (rest.length) out.push(teachCpu(rest.join("。"), { ...opts, noChat: true }));
+  const reply = out.join("\n");
+  chat.push({ id: newId(), at: now, kind: "order", qk: "order:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "order", reply, ans: now });
+  saveChat(chat);
+  return reply;
+}
+// all（読みこんだ記録）にためる（保存は呼んだ側）
+function stockLaterIn(all, items, now) {
+  items.forEach((x) => laterAdd(laterKeys(x).map((k) => prof(all, k, String(k).startsWith("自分："))), x, now));
 }
 
 // ---- 覚えたこと（教えてもらった方針・カードの役わり・メモ）を見る・消す ----
@@ -1157,6 +1304,7 @@ export function listTaught(keys) {
   const roles = [];
   const memos = [];
   const examples = [];
+  const orders = [];
   const seen = new Set();
   ks.forEach((k) => {
     const n = (all[k] && all[k].notes) || {};
@@ -1164,16 +1312,25 @@ export function listTaught(keys) {
     if ((keys || []).includes(k) || k === ALL_ME)
       Object.entries(n.roles || {}).forEach(([c, r]) => !roles.some((y) => y.n === c) && roles.push({ id: "r:" + c, n: c, r, label: `《${String(c).split("／")[0]}》：${ROLES[r] || r}` }));
     (n.memo || []).forEach((x) => x && !seen.has(x.id) && (seen.add(x.id), memos.push({ id: x.id, text: x.text, at: x.at || 0 })));
+    (n.order || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), orders.push({ id: x.id, label: x.label, text: x.text || "", at: x.at || 0 })));
     (n.ex || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), examples.push({ id: x.id, label: exLabel(x), sub: [spreadLabel(x), x.text ? `元の文：${x.text}` : ""].filter(Boolean).join("　"), at: x.at || 0 })));
   });
   examples.sort((a, b) => b.at - a.at);
   policies.sort((a, b) => b.at - a.at);
   memos.sort((a, b) => b.at - a.at);
-  return { policies, roles, memos, examples };
+  orders.sort((a, b) => b.at - a.at);
+  return { policies, roles, memos, examples, orders };
 }
 // 1つ消す（id：方針・メモの id、カードの役わりは "r:カード名"）。どの記録にあっても消す
 export function forgetTaught(id) {
   const all = loadProfiles();
+  // CPUへの指示（質問の設定）を消す：その設定も元にもどす
+  const od = Object.values(all).flatMap((p) => (p && p.notes && p.notes.order) || []).find((x) => x && x.id === id);
+  if (od && od.act) {
+    const ps = Object.values(all).filter(Boolean);
+    if (od.act.k === "mute") od.act.fams.forEach((f) => askUnmute(ps, f));
+    if (od.act.k === "cap") askSetCap(ps, null);
+  }
   Object.values(all).forEach((p) => {
     const n = p && p.notes;
     if (!n) return;
@@ -1187,6 +1344,7 @@ export function forgetTaught(id) {
       if (n.policy) n.policy = n.policy.filter((x) => x && x.id !== id);
       if (n.memo) n.memo = n.memo.filter((x) => x && x.id !== id);
       if (n.ex) n.ex = n.ex.filter((x) => x && x.id !== id);
+      if (n.order) n.order = n.order.filter((x) => x && x.id !== id);
     }
   });
   saveProfiles(all);
@@ -1226,6 +1384,8 @@ function mergeTaught(keep, other) {
   if (!a.caution && b.caution) a.caution = b.caution;
   if (!a.burst && b.burst) a.burst = b.burst;
   if (!a.arch && b.arch) a.arch = b.arch;
+  const os = new Set((a.order || []).map((x) => x && x.id));
+  a.order = [...(a.order || []), ...(b.order || []).filter((x) => x && x.act && !os.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-40);
   const es = new Set((a.ex || []).map((x) => x && x.id));
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
   return keep;

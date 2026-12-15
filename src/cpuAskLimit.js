@@ -6,6 +6,7 @@
 //   h：{ [大きい種類]: [{ g, t, c, i }] } 聞いた記録（c：細かい種類、i：見分け）
 //   a：{ [大きい種類]: [{ t, v, s, d }] } 答えの記録（v：選んだ答え、s：文、d：「さっきと一緒」のような答え）
 //   from：{ [大きい種類]: 時刻 } 「また聞く」にした時刻（それより前に聞いた数は数えない）
+//   cap：{ n, at } 1回の対戦で聞く質問の数の上限（チャットの「CPUへの指示」：「質問は1回の対戦で3つまで」。0なら聞かない）
 
 // 大きい種類（質問の kind）ごとの名前
 export const ASK_LABEL = {
@@ -28,8 +29,9 @@ export const ASK_BURST = { cat: 3, fam: 3, famBy: { role: 6, charge: 5, cpucharg
 const SPAN_G = 1; // 「続けて」：今の対戦と1つ前の対戦
 const DAY = 864e5;
 // しばらく聞かない長さ [対戦の数, 日数]。そのあと、ゆっくり聞く長さ
-const HOLD = { many: [2, 1], ans: [5, 7], user: [5, 7] };
-const LOW = { many: [3, 3], ans: [5, 7], user: [5, 7] };
+// off：「もう聞かないで」（ずっと。「また聞いて」で戻す）
+const HOLD = { many: [2, 1], ans: [5, 7], user: [5, 7], off: [1e6, 36500] };
+const LOW = { many: [3, 3], ans: [5, 7], user: [5, 7], off: [0, 0] };
 
 const grpOf = (a) => {
   if (!a) return "";
@@ -88,6 +90,12 @@ export function askGate(ps, q, now = Date.now()) {
   as.forEach((a) => tidy(a, G, now));
   const keys = [...new Set([fam, cat])];
   if (as.some((a) => keys.some((k) => live(a.m[k], G, now)))) return { ok: false, why: "mute" };
+  // 1回の対戦で聞く数の上限（どの種類も合わせて数える）
+  const cap = askCapOf(as);
+  if (cap != null) {
+    const n = Math.max(0, ...as.map((a) => Object.values(a.h).reduce((m, l) => m + (Array.isArray(l) ? l.filter((x) => x && x.g >= G).length : 0), 0)));
+    if (n >= cap) return { ok: false, why: "cap" };
+  }
   const from = Math.max(0, ...as.map((a) => +a.from[fam] || 0));
   // 記録ごとに数えて、いちばん多い数（同じ質問は keys の記録すべてに入っている）
   const hs = as.map((a) => (a.h[fam] || []).filter((x) => x && x.t >= from));
@@ -108,6 +116,17 @@ export function askGate(ps, q, now = Date.now()) {
   as.forEach((a) => (a.h[fam] = [...(a.h[fam] || []), { g: G, t: now, c: cat, i }].slice(-12)));
   return { ok: true };
 }
+
+// 1回の対戦の質問の数の上限（いちばん新しく決めたもの）。なければ null
+export function askCapOf(as) {
+  const c = as.map((a) => a && a.cap).filter(Boolean).sort((x, y) => (y.at || 0) - (x.at || 0))[0];
+  return c && c.n != null && c.n >= 0 ? +c.n : null;
+}
+// 上限を決める（n が null なら上限なし）
+export function askSetCap(ps, n, now = Date.now()) {
+  notesOf(ps).forEach((a) => (a.cap = n == null ? { n: null, at: now } : { n: Math.max(0, Math.min(20, +n || 0)), at: now }));
+}
+export const askCap = (ps) => askCapOf(notesOf(ps));
 
 // しばらく聞かない（自分で止めた・同じ答えが続いた）
 export function askMute(ps, key, by = "user", now = Date.now()) {
@@ -216,6 +235,7 @@ export function mergeAsk(keepNotes, otherNotes) {
   if (!b || typeof b !== "object") return;
   const a = N(keepNotes);
   a.g = Math.max(a.g, +b.g || 0);
+  if (b.cap && (!a.cap || (+b.cap.at || 0) > (+a.cap.at || 0))) a.cap = { ...b.cap };
   ["m", "low"].forEach((k) =>
     Object.entries(b[k] || {}).forEach(([key, x]) => {
       if (!x) return;

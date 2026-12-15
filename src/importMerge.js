@@ -4,6 +4,7 @@
 // きまり：どちらかにしかないものは両方残す。同じもの（同じ id・同じ中身）は1つにする。
 // 同じ id で中身が違うときは、新しい方（updatedAt など）。わからなければ、いまの端末の方を残す。
 import { mergeAsk } from "./cpuAskLimit.js";
+import { mergeLater } from "./cpuLater.js";
 
 const time = (x, ...ks) => {
   for (const k of ks) {
@@ -323,6 +324,8 @@ export function mergeCpuProfile(name, cur, inc, mergeNotes) {
   if (mergeNotes) mergeNotes(cur, inc);
   // CPUの質問の「しばらく聞かない」（両方残す。終わりが遅いほう）・聞いた/答えた記録は足す（cpuAskLimit.js）
   if (isObj(inc.notes) && isObj(inc.notes.ask)) mergeAsk((cur.notes = isObj(cur.notes) ? cur.notes : {}), inc.notes);
+  // 「あとで答える」にためた質問：質問の id ごとに1つ（どちらかで答えていれば答えたことに。cpuLater.js）
+  if (isObj(inc.notes) && Array.isArray(inc.notes.later)) mergeLater((cur.notes = isObj(cur.notes) ? cur.notes : {}), inc.notes);
   const lines = delta["one" + T + "lines"] || 0;
   const games = delta["one" + T + "games"] || 0;
   return { lines, games, same: !total(delta) };

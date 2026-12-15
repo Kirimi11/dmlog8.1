@@ -255,7 +255,7 @@ export function spreadLabel(e) {
   if (!a.civ && !a.tags && a.cost == null) return "";
   const key = (a.tags || []).find((t) => KEY_TAGS.includes(t));
   const kind = (a.tags || []).includes("spell") ? "呪文" : (a.tags || []).includes("creature") ? "クリーチャー" : "カード";
-  const what = key ? `似た役わりの${KEY_NAME[key]}` : `コスト${a.cost != null ? a.cost : "?"}前後の${(a.civ || []).join("・")}の${kind}`;
+  const what = key ? `似た役わりの${KEY_NAME[key]}` : `コスト${a.cost != null ? a.cost : "?"}前後の${(a.civ || []).length ? (a.civ || []).join("・") + "の" : ""}${kind}`;
   return `${nm}だけでなく、${what}も少し${verb}`;
 }
 const SIT_L = (s) => (s && s.turn != null ? (s.turn <= 3 ? "序盤" : s.turn <= 6 ? "中盤" : "終盤") : "");

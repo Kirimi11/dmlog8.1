@@ -122,5 +122,55 @@ const curP = { [MK]: { ...P0[MK], notes: { ...P0[MK].notes, ask: { g: 1, m: {} }
 M.mergeCpuAll(curP, { [MK]: { ...P0[MK], uid: "other", notes: { ask: { g: 2, m: { deck: { g: 50, t: now + 1e9, by: "user", at: 5 } } } } } });
 ok(curP[MK].notes.ask.m.deck && curP[MK].notes.ask.g === 2, "importMerge の mergeCpuAll でも、聞かない種類をまとめる");
 
+// ---- CPUへの指示（チャット）：質問の設定 ----
+{
+  const O = await import(new URL("../src/cpuOrder.js", import.meta.url).href);
+  const P = (t) => O.parseAskOrder(t);
+  ok(P("この質問はもう聞かないで").k === "mute" && P("この質問はもう聞かないで").fams[0] === "this" && P("この質問はもう聞かないで").off, "読む：この質問はもう聞かないで");
+  ok(P("マナの質問はしばらくいい").k === "mute" && P("マナの質問はしばらくいい").fams.includes("cpucharge") && !P("マナの質問はしばらくいい").off, "読む：マナの質問はしばらくいい");
+  ok(P("質問は1回の対戦で3つまで").k === "cap" && P("質問は1回の対戦で3つまで").n === 3, "読む：質問は1回の対戦で3つまで");
+  ok(P("質問をまた聞いて").k === "unmute", "読む：質問をまた聞いて");
+  ok(P("質問の数の制限はなし").k === "uncap", "読む：質問の数の制限はなし");
+  ok(!P("もっと攻めて") && !P("序盤はマナを伸ばして"), "動き方の文は質問の設定ではない");
+}
+newGame();
+let r = C.orderCpu("質問は1回の対戦で2つまで", {});
+console.log("   返事:", r);
+ok(/わかった：質問は1回の対戦で2つまで/.test(r), "上限の返事");
+newGame();
+const capQ = (i) => ({ kind: ["role", "cpuatk", "deck", "manual"][i], qk: `cap:g${gid}:${i}`, keys: [CP], card: "C" + i, q: "質問" + i });
+const capR = [0, 1, 2, 3].map((i) => C.askCpu(capQ(i)));
+ok(capR.join() === "true,true,false,false", "1回の対戦で2つまで：3つめから聞かない " + capR.join());
+newGame();
+ok(C.askCpu({ ...capQ(0), qk: "cap2:" + gid }), "次の対戦ではまた聞く");
+const ordId = C.listTaught([CP]).orders.find((x) => /2つまで/.test(x.label)).id;
+ok(!!ordId, "指示は「覚えたこと」に出る");
+C.forgetTaught(ordId);
+ok(L.askCap(Object.values(C.loadProfiles())) == null, "消すと上限がなくなる");
+// この質問はもう聞かないで（いまの質問の種類をずっと止める）
+newGame();
+C.askCpu({ kind: "cpufb", qk: "fb:" + gid, keys: [CP], q: "CPUの動きはどうだった？" });
+const fb = open().find((x) => x.kind === "cpufb");
+r = C.orderCpu("この質問はもう聞かないで。もっと攻めて", { curId: fb.id, keys: [CP] });
+console.log("   返事:", r);
+ok(/CPUの動きの感想の質問はもう聞かない/.test(r) && /強気に攻める|攻め/.test(r), "質問の設定と動き方を一緒に読む");
+ok(C.loadChat().find((x) => x.id === fb.id).skip && C.listLater().some((x) => x.id === fb.id), "いまの質問は飛ばして「あとで答える」に");
+for (let i = 0; i < 6; i++) newGame();
+ok(!C.askCpu({ kind: "cpufb", qk: "fb2:" + gid, keys: [CP], q: "CPUの動きはどうだった？" }), "もう聞かない：何回対戦しても聞かない");
+ok(C.listMuted().some((x) => x.key === "cpufb" && x.by === "off"), "しばらく聞かない一覧に「ずっと」で出る");
+r = C.orderCpu("質問をまた聞いて", {});
+ok(/また聞く/.test(r) && C.askCpu({ kind: "cpufb", qk: "fb3:" + gid, keys: [CP], q: "CPUの動きはどうだった？" }), "また聞いて：戻る");
+// マナの質問はしばらくいい・読めない所は正直に
+r = C.orderCpu("マナの質問はしばらくいい。ふわっといい感じで", {});
+console.log("   返事:", r);
+ok(/マナに置いた理由・CPUがマナに置いたカードの質問はしばらく聞かない/.test(r) && /まだうまく動きに使えない|メモ/.test(r), "読めない所は正直に言う");
+ok(!C.askCpu({ kind: "cpucharge", qk: "cc:" + gid, keys: [CP], card: "A", q: "マナ" }), "マナの質問は聞かない");
+// 書き出し・読み込みで指示が残る
+const ex2 = JSON.parse(JSON.stringify(C.exportCpuData()));
+const nOrd = C.listTaught([CP]).orders.length;
+localStorage.setItem("dmlog_cpu_prof", "{}");
+C.importCpuData(ex2);
+ok(C.listTaught([CP]).orders.length === nOrd && nOrd >= 3, "書き出し・読み込みで指示が残る");
+ok(!C.askCpu({ kind: "cpucharge", qk: "cc2:" + gid, keys: [CP], card: "A", q: "マナ" }), "読み込んだあとも、マナの質問は聞かない");
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
