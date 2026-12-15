@@ -194,6 +194,28 @@ export function extra_b5(s0, ctx) {
       { k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "deck", bottom: false, tap: false, f: {}, cond: "自分のマナゾーンのカード（山札の一番上へ）" },
       { k: "oact", who: "me", zone: "mana", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, tapf: null, cond: "カード", text: "相手のマナゾーンからカードを1枚選び、持ち主の山札の一番上に置く" },
     ];
+  // 「（その後、）バトルゾーンにある自分のクリーチャーを1体選んでもよい」（レーザー・ウィップ）：選ぶだけ（続く「そのクリーチャーは〜」で使う）
+  // （「そうしたら、それと同じ名前の〜」「選んだ進化クリーチャーの下に」などが続くものは読めないので、「バトルゾーンにある」と書いたものだけ）
+  if ((m = s.match(/^その後、バトルゾーンにある自分の([^、。]{0,20}?)クリーチャーを1体選んでもよい。?$/))) {
+    const f = parseFilter(`${m[1]}クリーチャー`);
+    if (!f.loose) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "sel", f, cond: `自分の${m[1]}クリーチャー` }];
+  }
+  // 「その後、いずれかのマナゾーンにある呪文を1枚選び、持ち主の手札に戻す」（龍素の宝剣）：自分のマナゾーンか相手のマナゾーンか
+  if ((m = s.match(/^(?:その後、)?いずれかのマナゾーンにある(呪文|クリーチャー|カード)を1枚選び、持ち主の手札に戻す。?$/))) {
+    const f = m[1] === "カード" ? {} : { type: m[1] };
+    return [
+      {
+        k: "modes",
+        n: 1,
+        rep: false,
+        text: `どちらのマナゾーンの${m[1]}を手札に戻すか（${m[1]}がなければ「選ばない」）`,
+        options: [
+          { text: `自分のマナゾーンの${m[1]}を1枚、手札に戻す`, steps: [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "hand", tap: false, f, cond: m[1] }] },
+          { text: `相手のマナゾーンの${m[1]}を1枚、持ち主の手札に戻す`, steps: [{ k: "oact", who: "me", zone: "mana", n: 1, upTo: false, may: false, to: "hand", f, tapf: null, cond: m[1], text: `相手のマナゾーンにある${m[1]}を1枚選び、持ち主の手札に戻す` }] },
+        ],
+      },
+    ];
+  }
   return null;
 }
 
