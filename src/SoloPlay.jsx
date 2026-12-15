@@ -414,7 +414,14 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
   );
 }
 
-function Sheet({ onClose, children, P, z = 30, max = "80vh" }) {
+function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false }) {
+  // full：全画面（CPUと対戦の準備画面）
+  if (full)
+    return (
+      <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px)", boxSizing: "border-box" }}>
+        <div style={{ maxWidth: 560, margin: "0 auto" }}>{children}</div>
+      </div>
+    );
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: max, overflowY: "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: "12px 12px calc(env(safe-area-inset-bottom, 0px) + 12px)", boxSizing: "border-box" }}>
@@ -12552,12 +12559,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
-        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max={cpuStart && !vs ? "88vh" : "80vh"}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
-            <b style={{ flex: 1 }}>{cpuStart && !vs ? "CPUと対戦" : "対戦"}</b>
-            <button onClick={() => setVsOpen(false)} style={sbtn(false)}>
-              閉じる
-            </button>
+        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max="80vh" full={!!(cpuStart && !vs)}>
+          <div style={{ display: "flex", alignItems: "center", marginBottom: 6, gap: 8 }}>
+            {cpuStart && !vs && (
+              <button onClick={onExit || (() => setVsOpen(false))} style={sbtn(false)}>
+                もどる
+              </button>
+            )}
+            <b style={{ flex: 1, ...(cpuStart && !vs ? { textAlign: "center", fontSize: 17 } : {}) }}>{cpuStart && !vs ? "CPUと対戦" : "対戦"}</b>
+            {cpuStart && !vs ? (
+              <CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} />
+            ) : (
+              <button onClick={() => setVsOpen(false)} style={sbtn(false)}>
+                閉じる
+              </button>
+            )}
           </div>
           {!vs ? (
             <>
