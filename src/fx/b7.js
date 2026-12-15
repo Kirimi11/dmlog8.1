@@ -1,0 +1,279 @@
+// 追加の読み取り（担当 b・6回目）：「このターン、〜していれば」の条件と、このターンの間だけの置換効果
+// - normB7：cleanText の最後で、読める書き方に言いかえる
+// - preB7：parseSentence のはじめに、このファイルの条件の文を手順にする（条件が読めたときだけ）
+// - extra_b7：本体で「手で処理」になった文を手順にする
+// - このターンの出来事の記録（s.b7T）：SoloPlay.jsx の place・change から b7Track・b7OppSh・b7Brk で書く。
+//   ターンごとの印 k（「ターン番号:m（自分のターン）／o（相手のターン）」）が変わったら数え直す。
+//   対戦では相手の盤面（vsSnapOf の b7）にも同じ記録を載せ、相手の側の数（シールドが離れた・手札を捨てた）に使う
+// - このターンの間の置換（s.b7R）：b7Repl を place から呼ぶ（不死身の果実・ライフ・チャージャー・生命と霊力の変換・フラッシュ・アーマー）
+// - 新しい手順 { k: "fxb7", op } は SoloPlay.jsx の runStep から fxb7Run で処理する（一人回し・対戦）
+import { parseBody, parseFilter } from "../effects.js";
+
+let gidB7 = 1.2e9; // 条件（if）の手順のグループの番号（本体・他の担当と重ならないように大きい数から）
+const okSteps = (st) => Array.isArray(st) && st.length > 0 && !st.some((y) => !y || y.k === "manual" || y.k === "ask" || y.memo);
+const body = (t) => parseBody(t.endsWith("。") ? t : t + "。") || [];
+// 裏向きのシールド・山札・手札のカードは、ログ（対戦では相手にも見える）に名前を出さない（a_run.js の nm と同じ）
+const hiddenAt = (s0, id) => !!s0.z && ((s0.z.shield || []).includes(id) ? !(s0.cards[id] && s0.cards[id].up) : (s0.z.deck || []).includes(id) || (s0.z.hand || []).includes(id));
+const nm = (s0, id) => (hiddenAt(s0, id) ? ((s0.z.shield || []).includes(id) ? "裏向きのシールド" : "カード") : `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`);
+
+// ---------- 言いかえ（cleanText の最後） ----------
+export function normB7(t) {
+  return (
+    String(t || "")
+      // 手札・墓地から出る「〜のターンの終わりに、そのターン、〈条件〉ていれば、このクリーチャーを（手札から）出してもよい」（“SNG”シンガー・幼夢妖精プロフェッサー・キャロット）
+      // → 「このクリーチャーが自分の手札にあり、」を足して、手札で働く能力にする
+      //   条件がこのファイルで読めるもの（condB7）だけ（読めない条件の《バサラ》などはそのまま）
+      .replace(/((?:自分|相手|各)のターンの終わりに、)(そのターン、([^。\n]{2,40}?)(?:ていれば|ていたら)、このクリーチャーを(?:自分の手札から(?:バトルゾーンに)?出してもよい|コストを支払わずに召喚してもよい)。)/g, (m0, a, b, c) => (condB7(c) ? a + "このクリーチャーが自分の手札にあり、" + b : m0))
+      // 「そのターン、自分のクリーチャーを2体以上バトルゾーンに出していれば、自分の山札の上から1枚目を見る。それを表向きまたは裏向きにして、新しいシールドとしてシールドゾーンに置く」（笑笑-エナジー）→ 1つの文に
+      .replace(/(ていれば、)自分の山札の上から1枚目を見る。それを表向きまたは裏向きにして、新しいシールドとしてシールドゾーンに置く。/g, "$1【B7:LOOKSH】。")
+      // ビースト・チャージ：「このターンの終わりに、自分の山札を見る。その中から、このターンに自分のクリーチャーがブレイクした相手のシールド1枚（1つ）につき…手札に加えてもよい。その後、山札をシャッフルする」→ 1つの文に
+      .replace(/このターンの終わりに、自分の山札を見る。その中から、このターンに自分のクリーチャーがブレイクした相手のシールド1(?:枚|つ)につき、?クリーチャー(?:を)?1体(?:を)?(?:選び)?、相手に見せてから自分の手札に加えてもよい。その後、山札をシャッフルする。/g, "【B7:BEAST】。")
+  );
+}
+
+// ---------- 条件（「このターン、」のあとの部分。語尾「ていれば」などは除いたもの） ----------
+// 返す値は ifOk の c.b7（condB7Ok で確かめる）
+export function condB7(c0) {
+  const c = String(c0 || "").replace(/^(?:この|その)ターン(?:中に)?、?/, "");
+  let m;
+  if ((m = c.match(/^シールドが(?:(\d+)つ以上)?離れ$/))) return { k: "shOut", n: +(m[1] || 1) };
+  if ((m = c.match(/^シールドが(?:(\d+)つ以上)?手札に加えられ$/))) return { k: "shHand", n: +(m[1] || 1) };
+  if (/^シールドが1つもブレイクされ$/.test(c)) return { k: "shHand", n: 1 };
+  if ((m = c.match(/^自分のクリーチャーを(\d+)体以上バトルゾーンに出し$/))) return { k: "ent", n: +m[1] };
+  if ((m = c.match(/^自分のクリーチャーが(\d+)体以上離れ$/))) return { k: "crLeft", n: +m[1] };
+  if ((m = c.match(/^クリーチャーが(\d+)回以上攻撃し$/))) return { k: "atkN", n: +m[1] };
+  if (/^自分が呪文を唱え、クリーチャーを召喚し$/.test(c)) return { k: "castSum" };
+  if (/^相手が自身の手札を捨て$/.test(c)) return { k: "oppDisc" };
+  // 「自分のコスト6以上の、サイキックではないクリーチャーを召喚し」（覇音獣 五朗丸）：召喚するのは手札のカードなので、サイキックではないのは言うまでもない
+  if ((m = c.match(/^自分の([^、。]{0,20}?)、?(?:サイキックではない)?クリーチャーを召喚し$/))) {
+    const f = parseFilter((m[1] || "") + "クリーチャー");
+    if (!f.loose) return { k: "sum", w: (m[1] || "") + "クリーチャー" };
+  }
+  return null;
+}
+const COND_RE = /^(?:その後、)?((?:この|その)ターン(?:中に)?、?.+?)(ていれば|ていたら|ているなら|ていなければ)、(.+?)。?$/;
+const condText = (b) =>
+  ({ shOut: `シールドが${b.n > 1 ? `${b.n}つ以上` : ""}離れていれば`, shHand: `シールドが${b.n > 1 ? `${b.n}つ以上` : ""}手札に加えられていたら`, ent: `自分のクリーチャーを${b.n}体以上出していれば`, crLeft: `自分のクリーチャーが${b.n}体以上離れていれば`, atkN: `クリーチャーが${b.n}回以上攻撃していれば`, castSum: "自分が呪文を唱え、クリーチャーを召喚していれば", oppDisc: "相手が自身の手札を捨てていれば", sum: `自分の${b.w}を召喚していれば` })[b.k] || "";
+
+// 条件のあとの手順（この担当の印の文も読む）
+function restSteps(r) {
+  if (/^【B7:LOOKSH】$/.test(r))
+    return [
+      { k: "look", n: 1 },
+      {
+        k: "modes",
+        n: 1,
+        text: "見たカードを新しいシールドにする（表向き・裏向きを選ぶ）",
+        options: [
+          { text: "裏向きのまま新しいシールドにする", steps: [{ k: "fxb7", op: "lookSh", up: false, text: "見たカードを裏向きのまま新しいシールドにする" }] },
+          { text: "表向きにして新しいシールドにする", steps: [{ k: "fxb7", op: "lookSh", up: true, text: "見たカードを表向きにして新しいシールドにする" }] },
+        ],
+      },
+    ];
+  // 「このクリーチャーを自分の墓地からタップして出してもよい」（轟速 ジャッカー）
+  if (/^このクリーチャーを自分の墓地からタップして(?:バトルゾーンに)?出してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, tap: true, etb: true }];
+  // 「このクリーチャーをコストが次に大きいほうに裏返す」（覚醒：覇音獣 五朗丸）
+  if (/^このクリーチャーをコストが次に大きいほうに裏返す$/.test(r)) return [{ k: "flipself", may: false, untap: false }];
+  // 「このクリーチャーをコストを支払わずに召喚してもよい」（手札から：幼夢妖精プロフェッサー・キャロット）
+  if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, etb: true }];
+  // 「このクリーチャーを自分の手札からバトルゾーンに出してもよい」（“SNG”シンガー）：出た時の能力も使う
+  if (/^このクリーチャーを自分の手札から(?:バトルゾーンに)?出してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, etb: true }];
+  return body(r);
+}
+
+// ---------- parseSentence のはじめ ----------
+export function preB7(s0) {
+  const s = String(s0 || "").trim();
+  let m;
+  // 「このクリーチャーが自分の手札（墓地）にあり、このターン、〈条件〉ていれば、〜」
+  if ((m = s.match(/^このクリーチャーが自分の(手札|墓地)にあり、(.+)$/))) {
+    // 条件は1つの if にまとめる（if を入れ子にすると、外の条件で飛ばす時に中の手順が残るため）
+    const y = preB7(m[2]);
+    if (y && y[0].k === "if" && y[0].c.b7 && !y[0].c.neg) return [{ ...y[0], c: { ...y[0].c, b7: { ...y[0].c.b7, zone: m[1] === "手札" ? "hand" : "grave" } }, text: `このクリーチャーが自分の${m[1]}にあり、${y[0].text}` }, ...y.slice(1)];
+    return null;
+  }
+  if ((m = s.match(COND_RE))) {
+    const b = condB7(m[1]);
+    if (!b) return null;
+    const rest = restSteps(m[3]);
+    if (!okSteps(rest)) return null;
+    const neg = m[2] === "ていなければ";
+    const g = ++gidB7;
+    const text = `このターン、${neg && b.k === "shHand" && b.n === 1 ? "シールドが1つもブレイクされていなければ" : condText(b) + (neg ? "（でなければ）" : "")}`;
+    return [{ k: "if", c: { b7: b, neg }, text, g }, ...rest.map((x) => ({ ...x, ig: x.ig || g }))];
+  }
+  return null;
+}
+
+// ---------- 本体で「手で処理」になった文 ----------
+export function extra_b7(s0) {
+  const s = String(s0 || "").trim();
+  let m;
+  // このターンの間の置換効果
+  if (/^このターン、自分のクリーチャーが(?:バトルゾーンから自分の墓地に置かれる|破壊される)(?:時|とき)、墓地に置くかわりに自分のマナゾーンに置く。?$/.test(s))
+    return [{ k: "fxb7", op: "repl", kind: "crMana", text: "このターン、自分のクリーチャーが破壊される（墓地に置かれる）時、かわりにマナゾーンに置く" }];
+  if (/^このターン、このカード以外のカードが自分の墓地に置かれる時、そのカードを墓地に置くかわりにタップして自分のマナゾーンに置く。?$/.test(s))
+    return [{ k: "fxb7", op: "repl", kind: "allMana", text: "このターン、このカード以外のカードが自分の墓地に置かれる時、かわりにタップしてマナゾーンに置く" }];
+  if (/^このターン、自分のクリーチャーが破壊される時、墓地に置かれるかわりにバトルゾーンにとどまる。?$/.test(s))
+    return [{ k: "fxb7", op: "repl", kind: "stay", text: "このターン、自分のクリーチャーが破壊される時、かわりにバトルゾーンにとどまる" }];
+  // 「このターンにバトルゾーンに出した自分の進化ではないアーマード・ドラゴンをすべて手札に戻す」（マッハ・ルピア）
+  if ((m = s.match(/^このターンにバトルゾーンに出した自分の(進化ではない)?([^、。]+?)をすべて手札に戻す。?$/))) {
+    const f = parseFilter(m[2]);
+    if (!f.loose) return [{ k: "fxb7", op: "entRet", w: m[2], noEvo: !!m[1], text: `このターンに出した自分の${m[1] || ""}${m[2]}をすべて手札に戻す` }];
+  }
+  // 「このターン中にバトルゾーンから、墓地またはマナゾーンに置かれた自分のカードを好きな数、手札に戻す」（幼夢妖精プロフェッサー・キャロット）
+  if (/^このターン中にバトルゾーンから、墓地またはマナゾーンに置かれた自分のカードを好きな数、手札に戻す。?$/.test(s))
+    return [
+      { k: "fxb7", op: "leftGM", text: "このターンにバトルゾーンから墓地・マナゾーンに置かれた自分のカード" },
+      { k: "pick", from: "grave", from2: "mana", n: 99, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: {}, onlyMoved: true, cond: "このターンにバトルゾーンから墓地・マナゾーンに置かれた自分のカード" },
+    ];
+  // ビースト・チャージ（normB7 で1つの文にしたもの）：ターンの終わりに、ブレイクした相手のシールドの数までクリーチャーを山札から手札へ
+  if (/^【B7:BEAST】。?$/.test(s))
+    return [
+      {
+        k: "fxa",
+        op: "later",
+        steps: [
+          { k: "pick", from: "deck", n: 1, dynN: { b7: "cb" }, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "クリーチャー（このターンに自分のクリーチャーがブレイクした相手のシールド1つにつき1体・相手に見せる）", text: "ブレイクした相手のシールドの数まで、山札からクリーチャーを手札に加える" },
+          { k: "shuffle" },
+        ],
+        text: "ターンの終わりに：ブレイクした相手のシールド1つにつき、山札からクリーチャーを1体手札に加え、山札をシャッフルする",
+      },
+    ];
+  return null;
+}
+
+// ---------- このターンの出来事の記録（SoloPlay.jsx の place・change から） ----------
+const fresh = (k) => ({ k, so: 0, sh: 0, oso: 0, osh: 0, cl: 0, ent: [], sm: [], sp: 0, dc: 0, cb: 0, lg: [] });
+export function b7Rec(s, key) {
+  if (!s.b7T || s.b7T.k !== key) s.b7T = fresh(key);
+  return s.b7T;
+}
+// いまの記録（読むだけ。ターンが変わっていたら空）
+const recOf = (s0, key) => (s0 && s0.b7T && s0.b7T.k === key ? s0.b7T : fresh(key));
+// カードが動いた時（place の、実際に動かす直前）
+export function b7Track(s, key, id, from, to, o, isCr) {
+  if (from === to) return;
+  const r = b7Rec(s, key);
+  if (from === "shield") {
+    r.so++;
+    if (to === "hand") r.sh++;
+  }
+  if (from === "battle" && isCr) r.cl++;
+  if (from === "battle" && (to === "grave" || to === "mana")) r.lg = [...r.lg, id];
+  if (to === "battle" && from !== "battle" && isCr) {
+    r.ent = [...r.ent, id];
+    if (o && o.summon) r.sm = [...r.sm, id];
+  }
+  if (o && o.cast && from !== "use") r.sp++;
+  if (from === "hand" && to === "grave" && !(o && o.cast)) r.dc++;
+}
+// 一人回し：相手のシールドが減った時（ブレイク・効果）
+export function b7OppSh(s, key, d) {
+  if (!(d > 0)) return;
+  const r = b7Rec(s, key);
+  r.oso += d;
+  r.osh += d;
+}
+// 自分のクリーチャーが相手のシールドをブレイクした数
+export function b7Brk(s, key, n) {
+  if (!(n > 0)) return;
+  b7Rec(s, key).cb += n;
+}
+// 対戦で相手に見せる記録（相手の側の数）
+export const b7Snap = (st) => (st && st.b7T ? { k: st.b7T.k, so: st.b7T.so, sh: st.b7T.sh, dc: st.b7T.dc } : undefined);
+
+// api：{ key（自分の記録の印）, oppKey（相手の記録の印）, srcZone（この能力のカードのゾーン）, vs, oppSnap, castT（「そのターン呪文を唱えた」の本体の記録で唱えていれば true）, matchFilter, cardOf(id) }
+export function condB7Ok(b, s0, api) {
+  const me = recOf(s0, api.key);
+  if (b.zone && api.srcZone !== b.zone) return false; // 「このクリーチャーが自分の手札（墓地）にあり、」
+  const os = api.vs && api.oppSnap && api.oppSnap.b7 && api.oppSnap.b7.k === api.oppKey ? api.oppSnap.b7 : null;
+  const opSo = api.vs ? (os ? os.so || 0 : 0) : me.oso;
+  const opSh = api.vs ? (os ? os.sh || 0 : 0) : me.osh;
+  switch (b.k) {
+    case "shOut":
+      return me.so + opSo >= b.n;
+    case "shHand":
+      return me.sh + opSh >= b.n;
+    case "ent":
+      return me.ent.length >= b.n;
+    case "crLeft":
+      return me.cl >= b.n;
+    case "atkN":
+      return (s0.atkL || []).length >= b.n;
+    case "castSum":
+      return (me.sp > 0 || !!api.castT) && me.sm.length > 0;
+    case "oppDisc":
+      // 一人回しは相手の手札がないので、満たすものとして扱う（仮：してもよい効果だけ）
+      return api.vs ? !!os && (os.dc || 0) > 0 : true;
+    case "sum": {
+      const f = parseFilter(b.w);
+      return me.sm.some((id) => s0.cards[id] && api.matchFilter(f, s0.cards[id].c));
+    }
+    default:
+      return false;
+  }
+}
+// 数える（dynN の { b7: "cb" }：このターンに自分のクリーチャーがブレイクした相手のシールドの数）
+export function perB7(p, s0, api) {
+  if (p.b7 === "cb") return recOf(s0, api.key).cb;
+  return 0;
+}
+
+// ---------- このターンの間の置換（place から） ----------
+// 返す値：null（置換なし）／{ to, tap, msg }（かわりに別のゾーンへ）／{ stay: true, msg }（バトルゾーンにとどまる）
+export function b7Repl(s, key, id, from, to, o, isCr) {
+  if ((o && o.b7r) || !s.b7R || !s.b7R.length) return null;
+  const card = s.cards[id];
+  for (const r of s.b7R) {
+    if (r.k !== key) continue;
+    if (r.kind === "crMana" && from === "battle" && to === "grave" && isCr) return { to: "mana", tap: false, msg: `《${r.by}》の効果で、《${card.n}》は墓地に置くかわりにマナゾーンへ` };
+    if (r.kind === "stay" && from === "battle" && to === "grave" && isCr) return { stay: true, msg: `《${r.by}》の効果で、《${card.n}》は破壊されるかわりにバトルゾーンにとどまる` };
+    if (r.kind === "allMana" && to === "grave" && from !== "grave" && id !== r.ex) {
+      const hid = from === "deck" || from === "hand" || (from === "shield" && !card.up) || from === "look";
+      return { to: "mana", tap: true, msg: `《${r.by}》の効果で、${hid ? "カード" : `《${card.n}》`}は墓地に置くかわりにタップしてマナゾーンへ` };
+    }
+  }
+  return null;
+}
+
+// ---------- 手順の実行（runStep から） ----------
+// api：{ s0, cur, src, key, change, place, flash, setMoved, matchFilter, isCreature }
+export function fxb7Run(x, api) {
+  const s0 = api.s0;
+  const me = recOf(s0, api.key);
+  switch (x.op) {
+    case "repl": {
+      const by = (s0.cards[x.src] && s0.cards[x.src].n) || "効果";
+      api.change(`効果：${x.text}`, (s) => {
+        s.b7R = [...(s.b7R || []).filter((r) => r.k === api.key), { k: api.key, kind: x.kind, by, ex: x.src }];
+      });
+      return [];
+    }
+    case "entRet": {
+      const f = parseFilter(x.w);
+      const ids = me.ent.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up !== false && api.matchFilter(f, s0.cards[id].c) && !(x.noEvo && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "")));
+      if (!ids.length) return api.flash(`${x.text}：戻すカードはありません`, 3000), [];
+      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を手札に戻す（このターンに出したもの）`, (s) => ids.forEach((id) => api.place(s, id, "hand")));
+      return [];
+    }
+    case "leftGM": {
+      const ids = me.lg.filter((id) => s0.z.grave.includes(id) || s0.z.mana.includes(id));
+      api.setMoved(ids);
+      if (!ids.length) api.flash(`${x.text}はありません`, 3000);
+      return [];
+    }
+    case "lookSh": {
+      const ids = s0.z.look.slice(0, 1);
+      if (!ids.length) return [];
+      // 裏向きのままなら名前を出さない（表向きにしたカードはお互いに見える）
+      api.change(`効果：見たカード${x.up ? `《${s0.cards[ids[0]].n}》を表向きにして` : "を裏向きのまま"}新しいシールドにする`, (s) => {
+        ids.forEach((id) => api.place(s, id, "shield", { faceUp: !!x.up }));
+        if (!s.z.look.length) s.lookFrom = null;
+      });
+      return [];
+    }
+    default:
+      return [];
+  }
+}

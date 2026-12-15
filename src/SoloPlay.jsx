@@ -25,6 +25,7 @@ import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
+import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -573,6 +574,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
     hand: st.z.hand.length,
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
+    b7: b7Snap(st), // このターンの出来事の記録（シールドが離れた・手札を捨てた数。担当b 6回目：src/fx/b7.js）
     deck: st.z.deck.length,
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
     rv: st.rv || undefined, // 最後に公開したカード
@@ -1457,6 +1459,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       delete n.exlMsg;
     }
     if (n.reveal && !n.z.look.length) delete n.reveal; // 公開していたカードを戻した
+    if (!vs && (n.opp || 0) < (prev.opp || 0)) b7OppSh(n, b7Key(n), prev.opp - n.opp); // 担当b（6回目）：一人回しで相手のシールドが減った（このターンの記録）
     // 山札の最後の1枚を引いた（手札に入った）か：シャコガイルの特殊勝利用
     if (deckN(prev) > 0 && deckN(n) === 0) n.drewOut = [...prev.z.deck, ...(prev.lookFrom === "deck" ? prev.z.look : [])].every((id) => n.z.hand.includes(id));
     else if (deckN(n) > 0 && n.drewOut) delete n.drewOut;
@@ -2296,6 +2299,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (hit) s.exlMsg = [...(s.exlMsg || []), `《${hit.by}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return !!hit;
   };
+  // 担当b（6回目）：このターンの出来事の記録の印（ターン番号と、自分のターンか相手のターンか。src/fx/b7.js）
+  const b7Key = (s) => `${s.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
+  const b7OppKey = () => (oppSnapRef.current ? `${oppSnapRef.current.turn}:${vsTurnRef.current === "opp" ? "m" : "o"}` : "");
   const place = (s, id, to, o = {}) => {
     let wpn = []; // いっしょに離れるウエポン（装備していたクリーチャーが離れた時）
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
@@ -2433,6 +2439,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》がバトルゾーンを離れたので、クリーチャーをすべて破壊し、自分はゲームに負けます（手で処理）`];
     }
+    // 担当b（6回目）：このターンの間の置換（不死身の果実・生命と霊力の変換・フラッシュ・アーマーなど：src/fx/b7.js）
+    if (s.b7R && s.b7R.length && !o.b7r) {
+      const r = b7Repl(s, b7Key(s), id, from, to, o, !!(s.cards[id].c && isCreature(s.cards[id].c)));
+      if (r) {
+        s.exlMsg = [...(s.exlMsg || []), r.msg];
+        if (r.stay) return;
+        return place(s, id, r.to, { ...o, b7r: true, tap: r.tap || o.tap });
+      }
+    }
     // 「破壊される時、墓地に置くかわりに手札に戻す」などの置き場所の置換（置き換わったので「破壊された時」は誘発しない）
     if (from === "battle" && to !== "battle" && !o.noRedir) {
       const r = leaveRedirect(s.cards[id].c, to);
@@ -2453,6 +2468,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (!s.z[to]) s.z[to] = []; // 深淵ゾーンなど、前の盤面にないゾーン
+    if (from) b7Track(s, b7Key(s), id, from, to, o, !!(s.cards[id].c && isCreature(s.cards[id].c))); // 担当b（6回目）：このターンの出来事の記録
     const par = from ? null : parentOf(s, id);
     if (from) s.z[from] = s.z[from].filter((x) => x !== id);
     else if (par) s.cards[par] = { ...s.cards[par], under: s.cards[par].under.filter((x) => x !== id) };
@@ -3874,6 +3890,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.atk = null;
         s.brk = [...(s.brk || []), id];
         s.lastBrk = { id, n: Math.min(n, s0.opp) };
+        b7Brk(s, b7Key(s), Math.min(n, s0.opp)); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした数
         if (kiriCards(s).length) s.kiri = c.n;
       });
     else {
@@ -4336,7 +4353,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.myDies && !m.atkDies && wid) bwinFx(wid);
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
-        if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => (s.lastBrk = { id: wid0, n: m.broke }));
+        if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => ((s.lastBrk = { id: wid0, n: m.broke }), b7Brk(s, b7Key(s), m.broke)));
         if (m.broke > 0) zrushOpp();
         if (m.broke > 0 && opt.auto) { const ol = oppShieldLeftC5(live.current, m.broke).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) queue(ol); } // 担当 c（4回目）：相手のシールドが離れた時（src/fx/c5.js）
         flash(m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
@@ -5237,6 +5254,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.fxc6 = 1; // 担当 c（5回目）：同じ名前を墓地へ・シールドの数をくらべるなど（src/fx/c6.js）
   AUTO.fxb5 = 1; // 担当b（4回目）（src/fx/b5.js）
   AUTO.fxb6 = 1; // 担当b（5回目）：同じ名前のクリーチャーを手札に戻す など（src/fx/b6.js）
+  AUTO.fxb7 = 1; // 担当b（6回目）：このターンの間の置換・このターンに出したカードを戻す など（src/fx/b7.js）
   AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter });
@@ -5515,6 +5533,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
+    if (p.b7) return perB7(p, s0, { key: b7Key(s0) }); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした相手のシールドの数（src/fx/b7.js）
     if (p.a4) return perA4(p, s0, src, fxRef.current); // 担当 a（3回目）：選んだカードの文明の数（src/fx/a4.js）
     if (p.b5) return perB5(p, s0, fxRef.current, { vs: !!vs, oppSnap, isCreature, costOf }); // 担当b（4回目）：コストが異なる自分のクリーチャー・相手のシールドの数・ガチンコ・ジャッジで勝った数（src/fx/b5.js）
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
@@ -6078,6 +6097,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxb5":
         // 担当b（4回目）：見たシールドと山札の上を入れ替える など（src/fx/b5.js）
         return fxb5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, change, flash, stackOnShield, mkEff });
+      case "fxb7": {
+        // 担当b（6回目）：このターンの間の置換・このターンに出したカードを戻す・このターンに離れたカードを選ぶ・見たカードをシールドに（src/fx/b7.js）
+        const src7 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
+        return fxb7Run({ ...x, src: src7 }, { s0, cur: fxRef.current, key: b7Key(s0), change, place, flash, matchFilter, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }) });
+      }
       case "fxb6":
         // 担当b（5回目）：同じ名前のクリーチャーを手札に戻す・表向きにした呪文以外を山札へ・選んだカードだけ山札に残す（src/fx/b6.js）
         return fxb6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, oppSnap: vs ? oppSnap : null, change, flash, place, shuffle, vsOact, isCreature });
@@ -6340,6 +6364,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 a（2回目）：このクリーチャーが相手プレイヤー／クリーチャーを攻撃している・このクリーチャーが出たターン
     if (c.atkTgt) return neg(!!src && !!s0.atk && s0.atk.id === src && (c.atkTgt === "player" ? s0.atk.target === "player" : s0.atk.target !== "player"));
     if (c.selfNew) return neg(!!src && !!s0.cards[src] && s0.cards[src].bt === s0.turn);
+    if (c.b7) return neg(condB7Ok(c.b7, s0, { key: b7Key(s0), oppKey: b7OppKey(), srcZone: src != null ? zoneOf(s0, src) : null, vs: !!vs, oppSnap: oppSnapRef.current, castT: !!s0.castT && s0.castT.t === s0.turn && !(vs && vsTurnRef.current === "opp"), matchFilter })); // 担当b（6回目）：このターン、〜していれば（src/fx/b7.js）
     if (c.a4) return neg(condA4Ok(c.a4, s0, src)); // 担当 a（3回目）：攻撃中・このターン1つ目の呪文（src/fx/a4.js）
     // 担当 a：このターン、このクリーチャーがシールドをブレイクした／攻撃した・このカードが〈ゾーン〉にある
     if (c.brkSelf) return neg(!!src && (s0.brk || []).includes(src));

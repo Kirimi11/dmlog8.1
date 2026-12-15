@@ -11,6 +11,7 @@ import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 import { normA5, preA5 } from "./fx/a5.js";
 import { normD6, extra_d6 } from "./fx/d6.js";
+import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -244,6 +245,7 @@ export function cleanText(e) {
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
   t = normA5(t); // 担当 a（4回目）（src/fx/a5.js）
   t = normD6(t); // 担当 d（5回目）（src/fx/d6.js）
+  t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
 }
 
@@ -1148,6 +1150,8 @@ function parseSentence(s0, ctx) {
   if (a2) return a2;
   const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
   if (a4) return a4;
+  const b7 = preB7(s0); // 担当 b（6回目）：「このターン、〜していれば」（シールドが離れた・召喚した など。src/fx/b7.js）
+  if (b7) return b7;
   const a5 = preA5(s0, ctx); // 担当 a（4回目）：こうして破壊した〜1体につき・このターン〜していたら（src/fx/a5.js）
   if (a5) return a5;
   const seal = sealSentence(String(s0 || "").trim().replace(/^[▶■]/, ""));
@@ -1182,6 +1186,11 @@ function parseSentence(s0, ctx) {
     // 担当 b（5回目）の読み取り（src/fx/b6.js）
     {
       const y = extra_b6(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
+    // 担当 b（6回目）の読み取り（src/fx/b7.js）：このターンの間の置換効果など
+    {
+      const y = extra_b7(String(s0 || "").trim());
       if (y && y.length) return y;
     }
     // 担当 d（5回目）の読み取り（src/fx/d6.js）。[] は「何もしない文」
@@ -2115,6 +2124,7 @@ export function stepLabel(x) {
   if (x.b5label) return x.b5label + opt; // 担当 b（4回目）：数を数える手順の見出し（src/fx/b5.js）
   if (x.k === "fxb5") return x.text || "効果"; // 担当 b（4回目）
   if (x.k === "fxb6") return x.text || "効果"; // 担当 b（5回目）
+  if (x.k === "fxb7") return x.text || "効果"; // 担当 b（6回目）
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
