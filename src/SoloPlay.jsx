@@ -432,8 +432,9 @@ function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek 
   if (peek)
     return (
       // たたんでいる間は背景を暗くせず、盤面の上をタップするとひらき直す（盤面のカードを動かしてしまわないように、タップは受け止める）
-      <div onClick={mini ? () => setMini(false) : onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: mini ? "transparent" : "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", transition: "background .2s" }}>
-        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : "min(48vh, 480px)", overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 12px ${mini ? "calc(env(safe-area-inset-bottom, 0px) + 4px)" : "calc(env(safe-area-inset-bottom, 0px) + 12px)"}`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
+      // 盤面の上のバー（チャット・履歴など）と、たたんだ時は下の操作ボタン（ドローなど）にはかぶせない（--dmTopB・--dmFootH は盤面が測って入れる）
+      <div onClick={mini ? () => setMini(false) : onClose} style={{ position: "fixed", left: 0, right: 0, top: "var(--dmTopB, 0px)", bottom: mini ? "var(--dmFootH, 0px)" : 0, zIndex: z, background: mini ? "transparent" : "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", transition: "background .2s" }}>
+        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : "min(48vh, 480px)", overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 12px ${mini ? "calc(var(--dmSafeB, env(safe-area-inset-bottom, 0px)) + 4px)" : "calc(env(safe-area-inset-bottom, 0px) + 12px)"}`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
           <button
             onClick={() => setMini(!mini)}
             style={{ position: "sticky", top: 0, zIndex: 2, display: "block", width: "100%", margin: "0 0 4px", padding: "7px 0 5px", border: "none", background: P.bg, color: P.accent, fontWeight: 700, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}
@@ -747,6 +748,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const fxDoRef = useRef(null);
   const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
   const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
+  // 上のバー（ターン・対戦・チャット・ログ・設定）の下の端（画面の上から）。選ぶ画面・相手のカードの知らせをこれより下に出す
+  const [topB, setTopB] = useState(0);
+  const topEl = useRef(null);
+  useEffect(() => {
+    const el = topEl.current;
+    if (!el) return;
+    const upd = () => setTopB(Math.max(0, Math.round(el.getBoundingClientRect().bottom)));
+    upd();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener("resize", upd);
+    window.addEventListener("scroll", upd, true);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", upd);
+      window.removeEventListener("scroll", upd, true);
+    };
+  });
   const [dockMin, setDockMin] = useState(false); // 処理パネルをたたむ
   // 新しい効果や待機が増えたら、たたんでいても開いて見えるようにする
   const fxSig = fx ? `${fx.key || ""}:${fx.i}:${fx.wait.length}` : "";
@@ -8009,6 +8028,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       window.removeEventListener("pointercancel", onUp);
       setDrag(null);
       if (ev.type === "pointercancel") return;
+      if (!moved && ev.pointerType && ev.pointerType !== "mouse") {
+        // 指でタップしたとき、あとから来る click が、いま開くメニューのボタン（使う・墓地など）を押してしまわないように、すぐ後の click を1回だけ捨てる
+        const eat = (ce) => {
+          ce.stopPropagation();
+          ce.preventDefault();
+        };
+        window.addEventListener("click", eat, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", eat, true), 400);
+      }
       if (!moved) {
         if (multi) return setMulti((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
         if (zoneOf(st, id) === "look") return setLookOrd((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
@@ -8737,7 +8765,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {myShields()}
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-          <div>{topBar()}</div>
+          <div ref={topEl}>{topBar()}</div>
           {resRow()}
           <span style={{ flex: 1 }} />
           {myHand()}
@@ -8856,11 +8884,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     </div>
   ) : null;
   return (
-    <div style={{ minHeight: "100%", boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
+    <div style={{ minHeight: "100%", boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
       <style>{boardCss}</style>
       {flyLayer}
       {/* 上：ターンと履歴・設定 */}
-      {!(opt.simple && wide) && topBar()}
+      {!(opt.simple && wide) && <div ref={topEl}>{topBar()}</div>}
 
       {/* 対戦中：相手の見えている盤面（上に数のバー、その下に相手のシールドとバトルゾーン）。シンプル表示では下の盤面の中に出す */}
       {vs && !opt.simple && (
@@ -13538,7 +13566,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         );
         return (
-          <div style={{ position: "fixed", left: wide ? "auto" : 0, right: wide ? 10 : 0, width: wide ? Math.min(460, vp.w * 0.5) : "auto", top: wide ? 54 : 88, zIndex: 30, display: "flex", flexDirection: "column", gap: 6, pointerEvents: "none" }}>
+          <div style={{ position: "fixed", left: wide ? "auto" : 0, right: wide ? 10 : 0, width: wide ? Math.min(460, vp.w * 0.5) : "auto", top: `max(${wide ? 54 : 88}px, calc(var(--dmTopB, 0px) + 4px))`, zIndex: 30, display: "flex", flexDirection: "column", gap: 6, pointerEvents: "none" }}>
             <style>{boardCss}</style>
             {oppPlay && oppCard(oppPlay.n) &&
               band(
