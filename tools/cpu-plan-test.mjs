@@ -26,6 +26,13 @@ const card = (n, cost, civ, x = {}) => ({ id: ++id, n, cost, civ: [civ], tags: {
   console.log("   ", p.text);
   ok(p.charge === "水6" && p.now.includes("水3"), "使う予定のカードの文明が出るようにマナに置く");
 }
+// 2b. 多色のカードはタップしてマナに置く：1マナ（火）・手札 火2・火/光の多色5・火4 → 多色を置くと2コストが使えないので、火4を置いて火2を使う
+{
+  const h = [card("火2", 2, "火"), { ...card("多色5", 5, "火"), civ: ["火", "光"] }, card("火4", 4, "火")];
+  const p = makePlan(h, [["火"]], false, { turn: 2, horizon: 2 });
+  console.log("   ", p.text);
+  ok(p.charge !== "多色5" && p.now.includes("火2"), "多色はタップして置くので、使いたいターンは単色をマナに");
+}
 // 3. 切り札はマナに置かない（いまは使えなくても）
 {
   const h = [card("切り札", 8, "火"), card("A", 2, "火"), card("B", 2, "火")];
@@ -56,6 +63,11 @@ ok(!planStale([1, 2], new Set([1, 2])) && planStale([1, 2, 3], new Set([1, 2])) 
   ok(C.pickCharge(h.slice(1), null, 3, { plan: { charge: null, keep: { 予定: 1 }, now: [], later: [], w: 1 } }).n === "軽い", "計画で使うカードはマナに置かない");
   ok(C.pickUse(h.slice(1), null, 5).n === "予定", "計画なし：大きいほうから使う");
   ok(C.pickUse(h.slice(1), null, 5, [], { plan: { now: ["軽い"], later: ["予定"], keep: {}, w: 1 } }).n === "軽い", "計画のカードから使う");
+  // 多色はタップしてマナに置く：このターンに計画で使うマナが足りなくなるなら、単色を置く
+  const h2 = [{ id: 4, n: "多色", cost: 6, tags: {}, multi: true }, { id: 5, n: "単色", cost: 5, tags: {} }];
+  const pl2 = { charge: null, keep: {}, now: ["軽い"], later: [], w: 1, steps: [{ turn: 3, used: 2, cards: ["軽い"] }] };
+  ok(C.pickCharge(h2, null, 3, { turn: 3, free: 1, plan: pl2 }).n === "単色", "計画で使うマナが足りなくなる多色はマナに置かない");
+  ok(C.pickCharge(h2, null, 3, { turn: 3, free: 2, plan: pl2 }).n === "多色", "マナが足りるなら多色を置いてよい");
 }
 // 8. 「先を考えて」で計画を強く（方針 plan）
 {

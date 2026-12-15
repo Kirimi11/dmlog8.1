@@ -6,6 +6,7 @@ import { normText, condsIn, parsePolicy, cardTags, condOk, TAG_LABEL } from "./c
 import { civsOf } from "./deckrules.js";
 
 // ---- カード名を文の中から見つける ----
+const HEAD_STOP = /^(ドラゴン|クリーチャー|スペル|シールド|ブロッカー|カード|デッキ|マナ|スーパー|ハイパー|ザ|ミラクル)$/;
 export const aliasOf = (n) => {
   const out = new Set();
   String(n)
@@ -18,17 +19,34 @@ export const aliasOf = (n) => {
       // 「アクア・ハルカス」→「ハルカス」
       const dot = t.split("・").pop();
       if (dot && dot.length >= 3) out.add(dot);
+      // 「ハンプティ・ルピア」→「ハンプティ」（名前の前の部分だけで呼ぶことも多い。「ドラゴン」などのふつうの言葉は除く）
+      [t, sp].forEach((x) => {
+        const head = x && x.includes("・") ? x.split("・")[0].trim() : "";
+        if (head.length >= 3 && !/\s/.test(head) && !HEAD_STOP.test(head)) out.add(head);
+      });
     });
   return [...out];
 };
 export function findCardsIn(text, cards) {
   const t = String(text || "");
   const hit = [];
-  [...new Set(cards || [])].forEach((n) => {
-    if (n && aliasOf(n).some((a) => t.includes(a))) hit.push(n);
+  const cs = [...new Set(cards || [])].filter(Boolean);
+  // 長い呼び名から順に文に当てて、当たった所は使ったことにする
+  // （「アリスの突撃インタビュー」の中の「アリス」や、《アリス・ルピア》の中の「ルピア」で、別のカードを拾わない）
+  const pairs = cs.flatMap((n) => aliasOf(n).map((a) => [n, a])).sort((x, y) => y[1].length - x[1].length);
+  const used = new Array(t.length).fill(false);
+  const spans = [];
+  pairs.forEach(([n, a]) => {
+    for (let i = t.indexOf(a); i >= 0; i = t.indexOf(a, i + 1)) {
+      // 同じ呼び名がほかのカードにもある（「ルピア」だけ書いた）ときは、同じ所で両方を拾う
+      const same = spans.some((x) => x[0] === i && x[1] === i + a.length);
+      if (!same && used.slice(i, i + a.length).some(Boolean)) continue;
+      if (!hit.includes(n)) hit.push(n);
+      if (!same) spans.push([i, i + a.length]);
+      for (let k = i; k < i + a.length; k++) used[k] = true;
+    }
   });
-  // 長い名前の一部だけが当たった短い名前は外す（同じ文字列の中にある別のカード）
-  return hit.filter((n) => !hit.some((m) => m !== n && m.includes(n) && aliasOf(n).every((a) => aliasOf(m).some((b) => b.includes(a)))));
+  return cs.filter((n) => hit.includes(n));
 }
 
 // ---- カードについての理由 ----

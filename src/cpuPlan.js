@@ -47,7 +47,9 @@ export function makePlan(hand, mana, charged, opt = {}) {
         const civ = new Set(st.civ);
         if (ch) (ch.civ || []).forEach((x) => civ.add(x));
         const m = st.m + (ch ? 1 : 0);
-        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= m && (c.civ || []).every((x) => civ.has(x)));
+        // 多色のカードはタップしてマナに置く：そのターンに使えるマナは1枚少ない
+        const av = m - (ch && (ch.civ || []).length > 1 ? 1 : 0);
+        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
         ok.forEach((c) => {
@@ -55,7 +57,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const s = subs[i];
             const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= m) subs.push([...s, c]);
+            if (cost <= av) subs.push([...s, c]);
           }
         });
         subs.forEach((sub) => {

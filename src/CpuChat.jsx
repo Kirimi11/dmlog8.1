@@ -130,13 +130,14 @@ function Taught({ keys, P }) {
 }
 
 // あとで答える：答えなかった質問（飛ばした・チャットを閉じた・次の質問が来た）。答える・消す
-function Later({ P, cards, cardAttr }) {
+// hide：チャットでまだ答えを待っている質問の id（チャットに出ているので、ここには重ねて出さない）
+function Later({ P, cards, cardAttr, hide }) {
   useCpuChat(); // 答えた・ためたら読み直す
   const [, setN] = useState(0);
   const [openId, setOpenId] = useState("");
   const [txt, setTxt] = useState("");
   const [done, setDone] = useState(null); // 最後に答えた { q, a, reply }
-  const list = listLater();
+  const list = listLater().filter((x) => !(hide && hide.has(x.id)));
   const answer = (x, v, t = "") => {
     const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
     const reply = answerLater(x.id, v, t, { cards, attr: cardAttr });
@@ -216,10 +217,12 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     stockOpenChat();
     onClose0();
   };
-  const laterN = listLater().length;
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
+  // チャットで答えを待っている質問は「あとで答える」の数に入れない（同じ質問が両方に出て、数が倍に見えないように）
+  const openIds = new Set(open.map((x) => x.id));
+  const laterN = listLater().filter((x) => !openIds.has(x.id)).length;
   // 「こういう意味かな？」（教えた文の読み方を選ぶ）は、教えている時でもすぐ出す
   const cur = open.find((x) => x.kind === "guess") || (teach ? null : open[0] || null);
   useEffect(() => {
@@ -281,7 +284,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         </div>
         {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-            <Later P={P} cards={cards} cardAttr={cardAttr} />
+            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} />
           </div>
         )}
         {view === "taught" && (

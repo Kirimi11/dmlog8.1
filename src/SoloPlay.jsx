@@ -933,7 +933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             askQ({ kind: "charge", qk: `charge:${mk}:${m[1]}`, card: m[1], cands, sit: { turn: e.t }, turn: e.t, keys: [mk, ALL_ME], q: `《${m[1]}》をマナに置いたね。いつもは使っているカードなのに、どうして？`, t: `${e.t}ターン目${alt.length ? `・CPUなら ${alt.map((x) => `《${String(x.n).split("／")[0]}》`).join("")} を置くと思った` : ""}` });
           }
         } else if ((m = l.match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚)/))) {
-          if (!role(m[1])) askQ({ kind: "role", qk: `role:${m[1]}`, card: m[1], keys: [mk, ALL_ME], q: `《${m[1]}》はどんな時に使うカード？`, t: `${e.t}ターン目に使ったカード` });
+          if (!role(m[1])) askQ({ kind: "role", qk: `role:${m[1]}`, card: m[1], keys: [mk, ALL_ME], q: `《${m[1]}》はどんな時に使うカード？`, t: `あなたが${e.t}ターン目に使ったカード` });
         }
       });
     }
@@ -7724,6 +7724,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
     const ctx = cpuCtx();
+    ctx.free = free.length; // いま使えるマナ（多色をマナに置くとタップされるので、計画のカードが使えなくならないかを見る）
     const pf = policyNow(prof, ctx);
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => mCivs(s0, m))).length; // 文明ごとに別のマナ（112.2a）
     const info = (id) => {
@@ -7756,9 +7757,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         r.plan = pl;
         r.planT = s0.turn;
         r.planKnown = new Set(hand);
-        const key = pl ? pl.steps.map((x) => x.turn + ":" + x.cards.join("+")).join("|") : "";
-        if (pl && key !== r.planKey) {
+        // ログは計画が変わったときだけ（使うカードが同じなら、同じターンの立て直し・同じ文は出さない）
+        const key = pl ? pl.steps.filter((x) => x.cards.length).map((x) => x.turn + ":" + x.cards.join("+")).join("|") : "";
+        if (pl && pl.text !== r.planText && !(mid && key === r.planKey)) {
           r.planKey = key;
+          r.planText = pl.text;
           change(`CPUの${mid ? "計画を変えた。" : ""}${pl.text}${planW > 1 ? "（先読みを強めに）" : ""}`, () => {});
         }
         try {

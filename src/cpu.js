@@ -424,6 +424,9 @@ export function rankCharge(cands, p, turn, ctx = null) {
       const pw = pl.w || 1;
       if (pl.charge === c.n) s += 6 * pw;
       else if (pl.keep && pl.keep[c.n]) s -= 3 * pw;
+      // 多色はタップしてマナに置く：このターンに使う予定のマナが足りなくなるなら置きにくく
+      const st0 = pl.steps && pl.steps[0];
+      if (c.multi && st0 && st0.turn === ((ctx && ctx.turn) || turn) && ctx.free != null && (st0.used || 0) > ctx.free) s -= 5 * pw;
     }
     // 覚えた例：同じカード・似たカード（役わり・コスト・文明）・似た場面ほど強く
     s += 4 * exFx(ex, "charge", c, { ...(ctx || {}), turn: (ctx && ctx.turn) || turn }, rf);

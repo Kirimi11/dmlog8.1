@@ -125,5 +125,13 @@ ok(C.buildCpuProfile(K, []).notes.ex.length === n0 - 1, "buildCpuProfile に例�
 // teachCpu でも例を覚える
 C.teachCpu("《除去A》は大事だから残して", { keys: [K], cards: NAMES, attr });
 ok(A.exFx(C.loadExamples(K), "charge", card("除去B"), { turn: 3 }) < 0, "teachCpu の教えも似たカードに広がる");
+// カード名の見つけ方：名前の前の部分だけ（「ハンプティ」）でも見つける・長い名前の中の短い呼び名では別のカードを拾わない
+{
+  const L = ["ハンプティ・ルピア", "マジシャン・ルピア", "アリス・ルピア", "アリスの突撃インタビュー"];
+  ok(A.findCardsIn("ハンプティはマナに置いていいよ", L).join() === "ハンプティ・ルピア", "名前の前の部分だけでもカードがわかる");
+  ok(A.findCardsIn("アリスの突撃インタビューは早めに", L).join() === "アリスの突撃インタビュー", "長い名前の中の「アリス」で《アリス・ルピア》を拾わない");
+  ok(A.findCardsIn("《アリス・ルピア》は切り札", L).join() === "アリス・ルピア", "《アリス・ルピア》の中の「ルピア」でほかのルピアを拾わない");
+  ok(A.findCardsIn("ルピアは早めに", L).length === 3, "「ルピア」だけなら、ルピアのカードを全部");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
