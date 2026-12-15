@@ -1,7 +1,7 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
@@ -1641,7 +1641,7 @@ export function KeyCardStatsSection({ styles, matches }) {
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
-export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null }) {
+export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null, onExit = null }) {
   const pickMode = mode === "solo" || mode === "vs" || mode === "cpu";
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
@@ -1653,6 +1653,28 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [findFmt, setFindFmt] = useState("");
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
+  // CPUと対戦：先にデッキを選ばず、すぐCPUを選ぶ画面へ（自分のデッキは対戦の待合画面で選ぶ）。前にCPU対戦で使ったデッキ、なければ一覧の最初
+  const cpuAuto = useRef(false);
+  useEffect(() => {
+    if (mode !== "cpu" || cpuAuto.current || soloFor || !lists.length) return;
+    cpuAuto.current = true;
+    let last = "";
+    try {
+      last = localStorage.getItem("dmlog_cpu_mydeck") || "";
+    } catch {
+      last = "";
+    }
+    setSoloFor((lists.find((l) => l.id === last) || lists[0]).id);
+  }, [mode, lists, soloFor]);
+  const pickSolo = (id) => {
+    setSoloFor(id);
+    if (mode === "cpu")
+      try {
+        localStorage.setItem("dmlog_cpu_mydeck", id);
+      } catch {
+        /* 覚えられなくてもよい */
+      }
+  };
   const { db } = useCards(true);
   const flash = (t) => {
     setMsg(t);
@@ -1739,7 +1761,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   }))
                 : null
             }
-            onPickDeck={mode === "vs" || mode === "cpu" ? (id) => setSoloFor(id) : null}
+            onPickDeck={mode === "vs" || mode === "cpu" ? pickSolo : null}
             deckVer={soloList.updatedAt || ""}
             onEditDeck={
               mode === "vs" || mode === "cpu"
@@ -1750,7 +1772,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 : null
             }
             title={soloList.name || "デッキ"}
-            onClose={() => setSoloFor(null)}
+            onClose={() => {
+              setSoloFor(null);
+              // CPUと対戦はデッキの一覧を出さないので、閉じたらデッキの画面（はじめ）にもどる
+              if (mode === "cpu" && onExit) onExit();
+            }}
           />
         </React.Suspense>
       )}
@@ -1771,7 +1797,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
           <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
-          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>次の画面でCPUのデッキとまねさせる記録を選べます</div>}
+          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{lists.length ? "次の画面でCPUを選び、対戦の待合画面で使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
           {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
         </div>
       )}
