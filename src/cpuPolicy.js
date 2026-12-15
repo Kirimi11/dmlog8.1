@@ -6,7 +6,10 @@
 //   act の k：charge（more / stop）・chargeKind（multi / big / dup / spell / creature）・use（tag を優先 v=pre / 使わない v=avoid）・
 //             removal（big / hold）・fin（keep / rush）・hand（keep / dump）・atk（more / all / less / no / def）・lethal・extra・
 //             keepBlk・aim（cr / pl）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・
-//             card（n の カードを use：使う / hold：使わない / mana：マナに置く / nomana：マナに置かない）
+//             card（n の カードを use：使う / hold：使わない / mana：マナに置く / nomana：マナに置かない）・
+//             plan（more：先を読んで計画どおりに動く。cpuPlan.js の計画を強く守る）
+// ふだんの言い方・あいまいな言い方（「焦らないで」「手札を大事に」「先を考えて」など）は cpuVague.js で読む
+import { fixWords, FILLER, ALWAYS, readSure, guessKeys, optItems, defaultConds, vagueKey } from "./cpuVague.js";
 
 // 全角数字・漢数字を半角に
 const KANJI = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
@@ -55,7 +58,7 @@ function qtyCond(k, rest) {
 // 主語のない条件
 const COND_FIX = [
   // 相手のデッキのタイプ（CPUの読み predictType と、答えてもらったデッキのタイプ arch で見分ける）
-  [/相手(?:が|は|の(?:デッキ)?(?:が|は)?)?「?(速攻|ビートダウン|ビート|コントロール|コンボ|ループ|ミッドレンジ|ランプ|[^「」、。□]{1,10}?型)」?(?:デッキ)?(?:の)?(?:時|とき|なら|だったら|だと|には|の場合|相手|戦)/, (m) => ({ k: "otype", op: "has", v: m[1] })],
+  [/相手(?:が|は|の(?:デッキ)?(?:が|は)?)?「?(速攻|ビートダウン|ビート|コントロール|コンボ|ループ|ミッドレンジ|ランプ|[^「」、。□]{1,10}?型)」?(?:デッキ)?(?:の)?(?:時|とき|なら|だったら|だと|だから|なので|だし|には|の場合|相手|戦)/, (m) => ({ k: "otype", op: "has", v: m[1] })],
   [/序盤|はじめのうち|最初のうち|ゲームの最初|立ち上がり|序盤戦/, () => ({ k: "turn", op: "<=", v: 3 })],
   [/中盤/, () => [{ k: "turn", op: ">=", v: 4 }, { k: "turn", op: "<=", v: 6 }]],
   [/終盤|後半|ゲームの終わり|ゲーム終盤|長引い/, () => ({ k: "turn", op: ">=", v: 7 })],
@@ -174,26 +177,57 @@ function readActs(s) {
 
 const sig = (x) => JSON.stringify([...(x.cond || [])].sort((a, b) => (a.k + a.op).localeCompare(b.k + b.op)));
 // 同じ条件で同じ種類の行動は、新しく教えたほうに置きかえる
-const GROUP = { atk: "stance", charge: "charge", hand: "hand", fin: "fin", removal: "removal", aim: "aim", blk: "blk" };
+const GROUP = { plan: "plan", atk: "stance", charge: "charge", hand: "hand", fin: "fin", removal: "removal", aim: "aim", blk: "blk" };
 export const policyKey = (x) => sig(x) + "|" + x.act.k + ":" + (x.act.k === "use" ? x.act.tag : x.act.k === "card" ? x.act.n : x.act.k === "order" ? (x.act.v === "chargeLater" ? "c" : "a") : GROUP[x.act.k] || x.act.v || "");
 
-// 文を読んで方針にする → { items: [方針], unknown: [読めなかった部分], loose: [見分けられない条件] }
-export function parsePolicy(text) {
+// 方針の条件を決める：文の条件（cur）があればそれ、見分けられない条件（loose）ならそれ、
+// どちらもなければ行動ごとの決まりの条件（「マナを伸ばして」は序盤など。「いつも」と書いてあればつけない）。fix は言い方そのものの条件
+const sameC = (a, b) => a.k === b.k && a.op === b.op;
+export function resolveItems(raw, ctx, text) {
+  const out = [];
+  const { cur = [], loose = "", always = false } = ctx || {};
+  raw.forEach((x) => {
+    const fix = x.fix || [];
+    const mk = (cond) => out.push({ cond, act: { ...x.act }, ...(loose && !cur.length ? { loose } : {}), text });
+    if (cur.length) return mk([...cur, ...fix.filter((f) => !cur.some((c) => sameC(c, f)))]);
+    if (loose || always) return mk(fix.slice());
+    const defs = x.def || (fix.length ? [[]] : defaultConds(x.act));
+    defs.forEach((d) => mk([...fix, ...d.filter((f) => !fix.some((c) => sameC(c, f)))]));
+  });
+  return out;
+}
+
+// 文を読んで方針にする → { items: [方針], unknown: [読めなかった部分], loose: [見分けられない条件], guesses: [あいまいな文と読み方の候補] }
+// opts.noDefault：決まりの条件をつけない（カードの話か見分けるとき）。opts.learned：前に「こういう意味かな？」で選んでもらった読み方 { 文のキー: items（null は「どれでもない」） }
+export function parsePolicy(text, opts = {}) {
   const items = [];
   const unknown = [];
   const loose = [];
-  const sents = normText(text)
+  const guesses = [];
+  const learned = opts.learned || {};
+  const mkGuess = (s, keys, ctx) => ({ text: s, key: vagueKey(s), opts: keys.map((k) => ({ key: k, items: resolveItems(optItems(k), ctx, s) })) });
+  const sents = normText(fixWords(text).replace(FILLER, ""))
     .split(/[。！!？?\n]+/)
     .map((s) => s.trim())
     .filter(Boolean);
   sents.forEach((sent) => {
+    // 前に選んでもらった読み方
+    const lk = vagueKey(sent);
+    if (lk && Object.prototype.hasOwnProperty.call(learned, lk)) {
+      if (learned[lk]) learned[lk].forEach((x) => items.push({ ...x, text: sent }));
+      else unknown.push(sent);
+      return;
+    }
+    const always = opts.noDefault || ALWAYS.test(sent);
     let cur = [];
     let curLoose = "";
     let any = false;
     const clauses = sent.split(/[、,，]|(?:けど|が、)/).filter(Boolean);
     const pending = [];
     clauses.forEach((cl) => {
-      const { conds, rest } = readConds(cl);
+      // ふだんの言い方（「手札を大事に」「ガンガン」）を先に読む
+      const S = readSure(cl);
+      const { conds, rest } = readConds(S.rest);
       const { acts, rest: rest2 } = readActs(rest);
       // 条件らしい言い方なのに読めなかった（「〜の時は」「〜なら」）
       const lc = !conds.length && /(?:時|とき|なら|場合|たら|うちは|れば)/.exec(rest);
@@ -202,20 +236,31 @@ export function parsePolicy(text) {
         const lt = rest.slice(0, lc.index + lc[0].length).replace(/[□]/g, "").replace(/^(?:もし|あと|それと|でも)/, "");
         if (lt.length >= 2) (curLoose = lt), (cur = []);
       }
-      if (!acts.length) {
+      const raw = [...S.items, ...acts.map((act) => ({ act }))];
+      if (!raw.length) {
         const left = rest2.replace(/[□\s]/g, "").replace(/(?:は|が|を|に|で|の|と|て|も|よ|ね|な|だ|です|ます|こと|する|して|ように|ください|ほしい|よう)+$/g, "");
-        if (!conds.length && !lc && left.length >= 3) pending.push(cl);
+        if (!conds.length && !lc && left.length >= 3) pending.push({ cl, cur: cur.slice(), loose: curLoose });
         return;
       }
       any = true;
-      acts.forEach((act) => items.push({ cond: cur.slice(), act, ...(curLoose ? { loose: curLoose } : {}), text: sent }));
+      resolveItems(raw, { cur, loose: curLoose, always }, sent).forEach((x) => items.push(x));
       if (curLoose && !loose.includes(curLoose)) loose.push(curLoose);
     });
-    // 何も読めなかった文・条件だけで行動がない文は、自由メモに
-    if (!any) unknown.push(sent);
-    else pending.forEach((p) => unknown.push(p));
+    if (!any) {
+      // 何も読めなかった文：あいまいな言い方なら「こういう意味かな？」の候補を出す。何もわからなければ自由メモに
+      const pk = guessKeys(sent, true);
+      const { conds, rest } = readConds(readSure(sent).rest);
+      const keys = pk || guessKeys(rest);
+      if (keys) guesses.push(mkGuess(sent, keys, { cur: pk ? [] : conds, always }));
+      else unknown.push(sent);
+    } else
+      pending.forEach((p) => {
+        const keys = guessKeys(p.cl);
+        if (keys) guesses.push(mkGuess(p.cl, keys, { cur: p.cur, loose: p.loose, always }));
+        else unknown.push(p.cl);
+      });
   });
-  return { items, unknown, loose };
+  return { items, unknown, loose, guesses };
 }
 
 // ---- 表示 ----
@@ -224,9 +269,11 @@ const CL = { hand: "自分の手札", ohand: "相手の手札", shield: "自分�
 const UNIT = { hand: "枚", ohand: "枚", shield: "枚", oshield: "枚", mana: "枚", board: "体", oboard: "体" };
 export function condLabel(c) {
   if (c.k === "otype") return `相手が「${c.v}」`;
+  if (c.k === "turn" && c.op === "<=" && c.v === 3) return "序盤（3ターン目まで）";
+  if (c.k === "turn" && c.op === ">=" && c.v === 7) return "終盤（7ターン目から）";
   if (c.k === "turn") return c.op === "==" ? `${c.v}ターン目` : `${c.v}ターン目${c.op === "<=" ? "まで" : "から"}`;
   if (c.k === "oblk") return c.op === "<=" ? "相手にブロッカーがいない" : "相手にブロッカーがいる";
-  if (c.k === "lethal") return c.v ? "打点が足りる" : "打点が足りない";
+  if (c.k === "lethal") return c.v ? "打点が足りる（とどめをさせる）" : "打点が足りない";
   if (c.op === "<=" && c.v <= 0) return `${CL[c.k]}が0`;
   return `${CL[c.k]}が${c.v}${UNIT[c.k] || ""}${OPL[c.op]}`;
 }
@@ -248,6 +295,8 @@ export function actLabel(a) {
       return { more: "強気に攻める", all: "全員で攻撃する", less: "攻撃は慎重にする", no: "攻撃しない", def: "守りを固める" }[a.v];
     case "lethal":
       return "とどめを優先する";
+    case "plan":
+      return a.v === "less" ? "先の計画より、その場の判断を優先する" : "先を読んで、計画どおりに動く（手札とマナから2〜3ターン先まで考える）";
     case "extra":
       return "打点を多めにそろえてから攻める";
     case "keepBlk":
@@ -285,7 +334,7 @@ export function activePolicies(pol, ctx) {
 // 効いている方針をまとめる
 export function policyFx(pol, ctx) {
   const A = activePolicies(pol, ctx);
-  const fx = { charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, n: A.length };
+  const fx = { plan: 0, charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, n: A.length };
   // 条件つきの方針を、いつもの方針より強く（後で上書き）
   A.sort((a, b) => (a.cond || []).length - (b.cond || []).length || (a.at || 0) - (b.at || 0)).forEach((x) => {
     const a = x.act;
@@ -311,6 +360,7 @@ export function policyFx(pol, ctx) {
     else if (a.k === "order") fx.order[a.v === "chargeLater" ? "charge" : "atk"] = a.v;
     else if (a.k === "blk") fx.blk += (a.v === "more" ? 0.4 : -0.4) * w;
     else if (a.k === "card") fx.card[a.n] = a.v;
+    else if (a.k === "plan") fx.plan += (a.v === "less" ? -1 : 1) * w;
   });
   return fx;
 }

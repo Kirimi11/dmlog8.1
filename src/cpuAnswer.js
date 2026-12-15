@@ -106,7 +106,7 @@ export function readAnswer(text, opts = {}) {
           last = cs;
           return;
         }
-        const P = parsePolicy(cl);
+        const P = parsePolicy(cl, { noDefault: true });
         const rs = reasonsOf(cl);
         const condOnly = !P.items.length && condsIn(cl).length && !rs.filter((r) => r !== "early" && r !== "late").length;
         if (condOnly) {

@@ -220,7 +220,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
-  const cur = teach ? null : open[0] || null;
+  // 「こういう意味かな？」（教えた文の読み方を選ぶ）は、教えている時でもすぐ出す
+  const cur = open.find((x) => x.kind === "guess") || (teach ? null : open[0] || null);
   useEffect(() => {
     if (endRef.current) endRef.current.scrollIntoView({ block: "end" });
   }, [items.length, cur && cur.id]);
@@ -345,13 +346,13 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               <button onClick={() => skipChat(cur.id)} style={{ padding: "7px 11px", borderRadius: 16, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12.5, fontFamily: "inherit" }}>
                 あとで答える
               </button>
-              <button
+              {cur.kind !== "guess" && <button
                 onClick={() => muteSimilar(cur.id)}
                 aria-label="似た質問はしばらく聞かないようにする"
                 style={{ padding: "7px 11px", borderRadius: 16, border: `1px dashed ${P.line}`, background: "transparent", color: P.sub, fontSize: 12.5, fontFamily: "inherit" }}
               >
                 似た質問はしばらく聞かない
-              </button>
+              </button>}
             </div>
           ) : (
             <>

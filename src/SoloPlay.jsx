@@ -6,7 +6,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, loadExamples, cardAttrs } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
+import { makePlan, planStale } from "./cpuPlan.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -7701,6 +7702,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
       return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
+    // 先読みの計画（cpuPlan.js）：手札・マナ（数と文明）から2〜3ターン先まで、どのターンに何を使うかを考える。
+    // ふだんは中くらいの強さ。「先を考えて」「計画的に」と教えてもらうと強く守る（方針 plan）。
+    // 引いた・捨てたカードがあれば立て直し、ターンをまたいでも前の計画に近いものを選ぶ（makePlan の prev）
+    {
+      const planW = Math.max(0, Math.min(3, 1 + (pf.plan || 0)));
+      const hand = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main");
+      if (planW && (r.planT !== s0.turn || planStale(hand, r.planKnown))) {
+        const prev = r.plan;
+        const mid = r.planT === s0.turn;
+        let pl = null;
+        try {
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => cpuRoleOf(prof, n), combo: (prof && prof.combo) || {}, prev });
+        } catch {
+          pl = null;
+        }
+        r.plan = pl;
+        r.planT = s0.turn;
+        r.planKnown = new Set(hand);
+        const key = pl ? pl.steps.map((x) => x.turn + ":" + x.cards.join("+")).join("|") : "";
+        if (pl && key !== r.planKey) {
+          r.planKey = key;
+          change(`CPUの${mid ? "計画を変えた。" : ""}${pl.text}${planW > 1 ? "（先読みを強めに）" : ""}`, () => {});
+        }
+        try {
+          if (pl) localStorage.setItem("dmlog_cpu_plan", JSON.stringify({ at: Date.now(), turn: s0.turn, text: pl.text, steps: pl.steps, w: planW }));
+        } catch {
+          // ignore
+        }
+      }
+      ctx.plan = planW && r.plan ? { ...r.plan, w: planW } : null;
+    }
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
       if (r.charged) return false;
@@ -7720,6 +7752,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } catch {
         // ignore
       }
+      if (r.planKnown) r.planKnown.delete(c.id); // 自分で動かしたカードは、計画の立て直しに数えない
       move(c.id, "mana", { tap: civsOf(s0.cards[c.id].c).length > 1 });
       pause(900);
       return true;
@@ -7730,6 +7763,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!u) return false;
       r.tried.add(u.id);
       (r.used || (r.used = [])).push(u.n);
+      if (r.planKnown) r.planKnown.delete(u.id);
       useAny(u.id, false, true);
       pause(1000);
       return true;

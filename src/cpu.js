@@ -418,6 +418,13 @@ export function rankCharge(cands, p, turn, ctx = null) {
     if (pf.card[c.n] === "use") s -= 4;
     if (pf.card[c.n] === "mana") s += 6;
     if (pf.card[c.n] === "nomana") s -= 5;
+    // 先読みの計画（cpuPlan.js）：計画でマナに置くカードを選び、計画で使うカード・切り札は置かない
+    const pl = ctx && ctx.plan;
+    if (pl) {
+      const pw = pl.w || 1;
+      if (pl.charge === c.n) s += 6 * pw;
+      else if (pl.keep && pl.keep[c.n]) s -= 3 * pw;
+    }
     // 覚えた例：同じカード・似たカード（役わり・コスト・文明）・似た場面ほど強く
     s += 4 * exFx(ex, "charge", c, { ...(ctx || {}), turn: (ctx && ctx.turn) || turn }, rf);
     return s + Math.random() * 0.8;
@@ -466,6 +473,13 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.fin === "rush" && r === "fin") s += 5;
     if (pf.card[c.n] === "use") s += 8;
     if (pf.card[c.n] === "mana") s -= 4;
+    // 先読みの計画：このターンに使う予定のカードを先に、あとのターンの予定のカードはあとで
+    const pl = ctx && ctx.plan;
+    if (pl) {
+      const pw = pl.w || 1;
+      if ((pl.now || []).includes(c.n)) s += 4 * pw;
+      else if ((pl.later || []).includes(c.n)) s -= 2 * pw;
+    }
     s += 4 * exFx(ex, "use", c, { ...(ctx || {}), turn }, rf);
     return s + Math.random() * 0.6;
   };
@@ -675,7 +689,7 @@ export function summary(p) {
 // ---- CPUの質問（対戦中・対戦後に、CPUがわからなかった所を聞いて、答えを覚える） ----
 const CHAT = "dmlog_cpu_chat";
 const ROLE_CH = { mana: 3, fin: -3, early: -1, def: 0.5, draw: -0.5 };
-const roleOf = (p, n) => (p && p.notes && p.notes.roles && p.notes.roles[n]) || "";
+export const roleOf = (p, n) => (p && p.notes && p.notes.roles && p.notes.roles[n]) || "";
 export const ROLES = { early: "序盤に出す", draw: "手札やマナを増やす", def: "守り（受け）", fin: "とどめ・切り札", mana: "マナに置いてよい" };
 // 質問の種類ごとの選択肢 [値, 表示]
 export const QOPTS = {
@@ -782,15 +796,32 @@ const recallProfs = (keys) => {
 export function askAboutCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 200);
   if (!t) return "";
-  const reply = recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
+  const reply = planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
   const a = loadChat();
   const now = Date.now();
   a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
   saveChat(a);
   return reply;
 }
+// 「どう動く予定？」：CPUの画面が残した先読みの計画（SoloPlay.jsx の cpuTick → dmlog_cpu_plan）
+export const PLAN_Q = "どう動く予定？";
+export function planAnswer(text) {
+  if (!/予定|計画|作戦|どう動く|道筋|プラン|先読み|次(?:の)?ターン(?:は|に)?(?:何|なに|どう)/.test(String(text || ""))) return "";
+  let p = null;
+  try {
+    p = JSON.parse(localStorage.getItem("dmlog_cpu_plan") || "null");
+  } catch {
+    p = null;
+  }
+  if (!p || !p.text) return "まだ計画を立てていないよ。対戦が始まったら、手札とマナを見て2〜3ターン先まで考えるね。";
+  const steps = (p.steps || []).map((s) => `・${s.turn}ターン目（マナ${s.mana}）：${s.cards.length ? s.cards.map((n) => `《${String(n).split("／")[0]}》`).join("") + "を使う" : "使えるカードなし"}${s.charge ? `／マナに《${String(s.charge).split("／")[0]}》` : ""}`);
+  return `${p.turn}ターン目に立てた計画だよ${p.w > 1 ? "（先を読むように教えてもらったから、計画を強めに守るね）" : ""}：\n${steps.join("\n")}\n引いたカードで良くなったら、計画を変えるね。`;
+}
 // 「覚えていることを聞く」のボタン（話題と、覚えていることが多いカード）
-export const recallButtons = (keys, cards = []) => recallPresets(recallProfs(keys), cards);
+export const recallButtons = (keys, cards = []) => {
+  const b = recallPresets(recallProfs(keys), cards);
+  return { ...b, topics: [PLAN_Q, ...b.topics] };
+};
 // CPU対戦をはじめた（似た質問を「しばらく聞かない」の数え：何回の対戦のあいだ）
 export function askNewGame(keys) {
   const all = loadProfiles();
@@ -845,6 +876,7 @@ export function clearChat() {
 // 質問の選択肢 [値, 表示]（マナに置いたカードの候補があれば、候補のカードを選ぶ）
 export function optsOf(q) {
   if (!q) return [];
+  if (q.kind === "guess") return [...(q.gopts || []).map((o, i) => ["g" + i, o.label]), ["none", "どれでもない"]];
   const cands = Array.isArray(q.cands) ? q.cands : [];
   if (q.kind === "cpucharge" && cands.length >= 2) return [...cands.map((x) => ["pick:" + x.n, `《${String(x.n).split("／")[0]}》${x.n === q.card ? "（置いた）" : ""}`]), ["any", "どれでもいい"]];
   if (q.kind === "charge" && cands.length) return [...(QOPTS.charge || []), ...cands.filter((x) => x.n !== q.card).slice(0, 3).map((x) => ["pick:" + x.n, `本当は《${String(x.n).split("／")[0]}》を置くべきだった`])];
@@ -915,6 +947,7 @@ export function answerCpu(id, v, text = "", opts = {}) {
   const a = loadChat();
   const q = a.find((x) => x.id === id);
   if (!q) return "";
+  if (q.kind === "guess") return answerGuess(a, q, v, text, opts);
   const t = String(text || "").trim().slice(0, 300);
   const cands = Array.isArray(q.cands) ? q.cands : [];
   const candN = cands.map((x) => x.n);
@@ -1098,6 +1131,53 @@ let idN = 0;
 const newId = () => Date.now().toString(36) + (idN++ % 1296).toString(36) + Math.random().toString(36).slice(2, 6);
 // ---- CPUに教える（質問がなくても、こちらから文で教える） ----
 // text：教える文。opts.keys：覚えさせる記録（CPUがまねする記録など）、opts.meKeys：自分のデッキの記録（デッキのタイプ用）、opts.cards：カード名の候補（文の中のカードを見つける）
+// ---- 「こういう意味かな？」（あいまいな文の読み方を選んでもらう） ----
+// 選んでもらった読み方は「すべての対戦」の notes.vlearn に覚えて、同じ文は次から聞かずにその読み方にする
+function vagueLearned(all) {
+  const out = {};
+  const n = (all[ALL_ME] && all[ALL_ME].notes) || {};
+  (n.vlearn || []).forEach((x) => x && x.k && (out[x.k] = x.items || null));
+  return out;
+}
+function answerGuess(a, q, v, text, opts) {
+  const all = loadProfiles();
+  const keys = [...new Set([...(q.keys || []), ALL_ME].filter(Boolean))];
+  const ps = keys.map((k) => prof(all, k, String(k).startsWith("自分：")));
+  ps.forEach((p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) }));
+  const now = Date.now();
+  const learn = (items) => {
+    const me = prof(all, ALL_ME, true);
+    me.notes.vlearn = [...(me.notes.vlearn || []).filter((x) => x && x.k !== q.vk), { id: newId(), k: q.vk, items, at: now }].slice(-80);
+  };
+  let reply = "";
+  const t = String(text || "").trim();
+  const i = /^g\d+$/.test(v || "") ? +v.slice(1) : -1;
+  const o = i >= 0 && (q.gopts || [])[i];
+  if (o) {
+    const items = o.items.map((x) => ({ ...x, text: q.src }));
+    // 「覚えたこと」に出す（keys の記録に入れる。ALL_ME は「すべての対戦」に）
+    const tps = (q.keys || []).length ? (q.keys || []).map((k) => prof(all, k, String(k).startsWith("自分："))) : [prof(all, ALL_ME, true)];
+    items.forEach((x) => addPolicyTo(tps, { id: newId(), ...x, w: 1, at: now }));
+    learn(items.map(({ cond, act, loose }) => ({ cond, act, ...(loose ? { loose } : {}) })));
+    reply = `わかった！こうするね：\n・${items.map(policyLabel).join("\n・")}\n（同じ言い方は、次からこの意味で読むね）`;
+  } else if (v === "none" && !t) {
+    learn(null);
+    ps.slice(0, 1).forEach((p) => (p.notes.memo = [...(p.notes.memo || []), { id: newId(), text: q.src, at: now }].slice(-50)));
+    reply = "そっか、ちがったね。メモしておくね。";
+  } else if (t) {
+    saveProfiles(all);
+    reply = teachCpu(t, { keys: q.keys || [], cards: opts.cards || [], attr: opts.attr, noChat: true }) || "ありがとう！";
+    const b = loadChat();
+    saveChat(b.map((x) => (x.id === q.id ? { ...x, a: "text", text: t, reply, ans: now } : x)));
+    chatNotify();
+    return reply;
+  }
+  saveProfiles(all);
+  saveChat(a.map((x) => (x.id === q.id ? { ...x, a: v || "text", reply, ans: now } : x)));
+  chatNotify();
+  return reply;
+}
+
 export function teachCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 300);
   if (!t) return "";
@@ -1193,7 +1273,10 @@ export function teachCpu(text, opts = {}) {
     .map((sn) => sn.split(/([、,，])/).filter((cl) => !cards.some((n) => aliasOf(n).some((a) => cl.includes(a)))).join(""))
     .join("")
     .replace(/^[、,，。]+/, "");
-  const P = gen.replace(/[。！!？?\n、,，\s]/g, "") ? parsePolicy(gen) : { items: [], unknown: [], loose: [] };
+  // 自分のデッキのタイプ（「私のデッキはビートダウン」）も、デッキに合った動き方として読む
+  const archW = archSent && /ビート|速攻|アグロ|コントロール|ランプ|ブースト|コンボ/.test(archSent) ? `${archSent.replace(/^.*デッキは、?「?/, "").replace(/」?(?:デッキ)?(?:です|だよ|だ|なの)?$/, "")}だから。` : "";
+  const learned = vagueLearned(all);
+  const P = (gen + archW).replace(/[。！!？?\n、,，\s]/g, "") ? parsePolicy(archW + gen, { learned }) : { items: [], unknown: [], loose: [], guesses: [] };
   P.items.forEach((x) => {
     const it = { id: newId(), ...x, w: 1, at: Date.now() };
     addPolicy(it);
@@ -1208,17 +1291,23 @@ export function teachCpu(text, opts = {}) {
   saveProfiles(all);
   const notes = [];
   if (P.loose.length) notes.push(`「${P.loose.join("」「")}」は、まだ見分けられないから、いつも少しだけそうするね`);
-  if (unk.length && got.length) notes.push(`「${unk.map((u) => u.slice(0, 20)).join("」「")}」は、まだうまく使えないかも（メモしておくね）`);
+  if (unk.length && (got.length || P.guesses.length)) notes.push(`「${unk.map((u) => u.slice(0, 20)).join("」「")}」は、まだうまく使えないかも（メモしておくね）`);
+  // あいまいな文：「こういう意味かな？」で読み方を選んでもらう（1回に2つまで）
+  const gs = (P.guesses || []).slice(0, 2);
   const reply = got.length
-    ? `わかった！「${got.join("」「")}」だね。覚えたよ。${tspread.length ? `\n似たカードにも広げるね：${tspread.join("。")}。` : ""}${notes.length ? "ただし、" + notes.join("。") + "。" : ""}`
-    : cards.length
-      ? `${cards.map(short).join("")}のことだね。メモしておくよ。（「マナに置いていい」「早めに使う」「切り札」「守り」などで教えてくれると、動きに使えるよ）`
-      : "ありがとう！メモしておくね。でも、まだうまく動きに使えないかも。（「序盤はマナを伸ばす」「相手のシールドが2枚以下なら全員で攻撃」「手札が少ない時はドローを優先」のように、いつ・何をするかで教えてくれると使えるよ）";
+    ? `わかった！こうするね：\n・${got.join("\n・")}${tspread.length ? `\n似たカードにも広げるね：${tspread.join("。")}。` : ""}${notes.length ? "\nただし、" + notes.join("。") + "。" : ""}${gs.length ? "\nあと、わからない所があったから聞くね。" : ""}`
+    : gs.length
+      ? notes.length ? `${notes.join("。")}。` : ""
+      : cards.length
+        ? `${cards.map(short).join("")}のことだね。メモしておくよ。（「マナに置いていい」「早めに使う」「切り札」などがあると、動きに使えるよ）`
+        : "ありがとう！まだ動きには結びつけられなかったから、メモしておくね。";
+  const now = Date.now();
+  const guessItems = gs.map((g, i) => ({ id: newId(), at: now + 1 + i, kind: "guess", qk: "guess:" + now + ":" + i, q: `「${g.text.slice(0, 40)}」は、こういう意味かな？`, t: "近いものを選んでね。ちがえば「どれでもない」か、自由に書いてね", src: g.text, vk: g.key, gopts: g.opts.map((o) => ({ key: o.key, items: o.items, label: o.items.map(policyLabel).join("。") })), keys }));
   if (opts.noChat) return reply;
   const a = loadChat();
-  a.push({ id: newId(), at: Date.now(), kind: "teach", qk: "teach:" + Date.now(), user: t, a: "teach", reply, ans: Date.now() });
+  a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guessItems);
   saveChat(a);
-  return reply;
+  return reply || guessItems.map((g) => g.q + "\n" + g.gopts.map((o) => "・" + o.label).join("\n")).join("\n");
 }
 
 // ---- CPUへの指示（チャット）：質問の設定（cpuOrder.js の parseAskOrder）と、動き方・カードのこと（teachCpu） ----
@@ -1386,6 +1475,8 @@ function mergeTaught(keep, other) {
   if (!a.arch && b.arch) a.arch = b.arch;
   const os = new Set((a.order || []).map((x) => x && x.id));
   a.order = [...(a.order || []), ...(b.order || []).filter((x) => x && x.act && !os.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-40);
+  const vs = new Set((a.vlearn || []).map((x) => x && x.k));
+  a.vlearn = [...(a.vlearn || []), ...(b.vlearn || []).filter((x) => x && x.k && !vs.has(x.k))].slice(-80);
   const es = new Set((a.ex || []).map((x) => x && x.id));
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
   return keep;

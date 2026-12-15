@@ -1,0 +1,109 @@
+// CPU対戦（実験）：先読みの計画。手札・マナ（枚数と文明）から、この先2〜3ターンに「どのターンにどのカードを使うか」を考える
+// ・毎ターン使うマナをなるべく多く（早いターンほど大事）
+// ・使う予定のカードの文明がマナにあるように、マナに置くカードを選ぶ（色を出せるカード・使えないカード・同じカードが多いものから）
+// ・計画で使うカードと切り札（役わり fin）はマナに置かない。カードの組み合わせ（combo：「A のあとで B」）は同じターンに
+// ・前の計画（prev）と同じ所は少し点を足して、ドローなどで良くならない限り計画どおりに動く
+// 山札から引くカードはわからないので、いまの手札だけで考える
+
+const short = (n) => `《${String(n).split("／")[0]}》`;
+const ROUND = (x) => Math.round(x * 10) / 10;
+
+// hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
+// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6 }
+export function makePlan(hand, mana, charged, opt = {}) {
+  const H = opt.horizon || 3;
+  const turn = opt.turn || 1;
+  const role = opt.role || (() => "");
+  const combo = opt.combo || {};
+  const prev = opt.prev || null;
+  const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11);
+  const maxMana = (mana || []).length + H;
+  // 前の計画で、このターン以降に使う予定だったカード（名前 → ターン）
+  const prevAt = {};
+  if (prev && prev.steps) prev.steps.forEach((s) => s.turn >= turn && s.cards.forEach((n) => (prevAt[n] = s.turn)));
+  const civsOfMana = (mana || []).flat();
+  // 名前ごとの枚数（同じカードが多いものはマナに置きやすい）
+  const cnt = {};
+  cards.forEach((c) => (cnt[c.n] = (cnt[c.n] || 0) + 1));
+  // マナに置く点（高いほど置きたい）
+  const chargeVal = (c, rem) => {
+    let s = 0;
+    if (role(c.n) === "fin") s -= 6;
+    if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
+    if (rem.filter((x) => x.n === c.n).length > 1) s += 1; // 同じカードがまだある
+    s += (c.cost || 0) * 0.05;
+    return s;
+  };
+  // 状態：{ rem: 残りの手札, civ: マナの文明, m: マナの数, steps, score }
+  let beam = [{ rem: cards, civ: new Set(civsOfMana), m: (mana || []).length, steps: [], score: 0 }];
+  for (let k = 0; k < H; k++) {
+    const next = [];
+    const disc = [1, 0.8, 0.65, 0.55][k] || 0.5;
+    beam.forEach((st) => {
+      // このターンにマナに置くカード（k=0 でもう置いていれば置かない。手札がなければ置けない）
+      const chs = k === 0 && charged ? [null] : st.rem.length ? st.rem.filter((c, i) => st.rem.findIndex((x) => x.n === c.n) === i) : [null];
+      chs.forEach((ch) => {
+        const rem = ch ? st.rem.filter((x) => x !== ch) : st.rem;
+        const civ = new Set(st.civ);
+        if (ch) (ch.civ || []).forEach((x) => civ.add(x));
+        const m = st.m + (ch ? 1 : 0);
+        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= m && (c.civ || []).every((x) => civ.has(x)));
+        // 使うカードの組み合わせ（マナの数まで）
+        const subs = [[]];
+        ok.forEach((c) => {
+          const n0 = subs.length;
+          for (let i = 0; i < n0 && subs.length < 512; i++) {
+            const s = subs[i];
+            const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
+            if (cost <= m) subs.push([...s, c]);
+          }
+        });
+        subs.forEach((sub) => {
+          const used = sub.reduce((a, x) => a + (x.cost || 0), 0);
+          let s = used + sub.length * 0.3;
+          // 文明が多いカードを同じターンに何枚も使うと、マナの色が足りないことがある：少しだけ下げる
+          const need = new Set(sub.flatMap((x) => x.civ || []));
+          if (need.size > m) s -= 2;
+          sub.forEach((a) => sub.forEach((b) => a !== b && (s += 0.5 * Math.min(3, combo[a.n + "→" + b.n] || 0))));
+          sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
+          // 前の計画と同じ（同じターンに同じカード）なら少し足す
+          sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
+          if (ch) s += chargeVal(ch, st.rem) * 0.5;
+          const left = rem.filter((x) => !sub.includes(x));
+          next.push({ rem: left, civ, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch ? ch.n : null, chargeId: ch ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
+        });
+      });
+    });
+    next.sort((a, b) => b.score - a.score || a.steps.map((x) => x.cards.join()).join().localeCompare(b.steps.map((x) => x.cards.join()).join()));
+    beam = next.slice(0, opt.beam || 6);
+  }
+  const best = beam[0];
+  if (!best) return null;
+  // 切り札はマナに置かない（使えないあいだも）・計画で使うカードは置かない
+  const keep = {};
+  best.steps.forEach((s) => s.cards.forEach((n) => (keep[n] = (keep[n] || 0) + 1)));
+  cards.forEach((c) => role(c.n) === "fin" && (keep[c.n] = Math.max(keep[c.n] || 0, cnt[c.n])));
+  const now = best.steps[0] ? best.steps[0].cards : [];
+  const later = [...new Set(best.steps.slice(1).flatMap((s) => s.cards))];
+  const charge = best.steps[0] && best.steps[0].charge;
+  return { turn, at: Date.now(), steps: best.steps.map(({ turn: t, charge: c, cards: cs, mana: mm, used }) => ({ turn: t, charge: c, cards: cs, mana: mm, used })), keep, now, later, charge, chargeId: best.steps[0] && best.steps[0].chargeId, nowIds: best.steps[0] ? best.steps[0].ids : [], score: ROUND(best.score), text: planText(best.steps, role) };
+}
+
+// 計画の1行（CPUのログ・チャット）：「計画：3ターン目に《A》、4ターン目に《B》（マナには《C》）」
+export function planText(steps, role = () => "") {
+  const ss = (steps || []).filter((s) => s.cards.length);
+  const play = ss.map((s) => `${s.turn}ターン目に${s.cards.map(short).join("")}`).join("、");
+  const ch = steps && steps[0] && steps[0].charge;
+  const why = ch ? `（マナには${short(ch)}）` : "";
+  return play ? `計画：${play}${why}` : `計画：今はマナをためる${why}`;
+}
+
+// 計画が今の手札のままか（引いたカード・捨てたカードがあれば立て直す）
+// handIds：今の手札の id、known：計画を立てたときの手札の id（CPUが使った・マナに置いたものは消してある）
+export function planStale(handIds, known) {
+  if (!known) return true;
+  const h = new Set(handIds);
+  if (h.size !== known.size) return true;
+  for (const x of h) if (!known.has(x)) return true;
+  return false;
+}
