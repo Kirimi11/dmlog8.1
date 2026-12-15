@@ -6,6 +6,7 @@
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid } from "./importMerge.js";
+import { askKnown, askKnownNote } from "./cpuAskKnown.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap } from "./cpuAskLimit.js";
 import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
@@ -737,6 +738,13 @@ export function askCpu(q) {
   const keys = (q.keys || []).filter(Boolean);
   if (keys.length) {
     const all = loadProfiles();
+    // 覚えたこと（覚えた例・役わり・方針・前の答え）で答えられる質問は聞かない（cpuAskKnown.js）
+    const kn = askKnown([...new Set([...keys, ALL_ME])].map((k) => all[k]).filter(Boolean), q);
+    if (kn.known) {
+      knownSay(all, keys, kn);
+      return false;
+    }
+    q = { ...q, novel: kn.novel };
     // 「CPUへの指示」の質問の設定（もう聞かない・1回の対戦でいくつまで）は「すべての対戦」の記録にも置くので、それも見る
     const ps = [...new Set([...keys, ALL_ME])].map((k) => all[k]).filter(Boolean);
     if (ps.length) {
@@ -751,6 +759,19 @@ export function askCpu(q) {
   a.push({ id: newId(), at: Date.now(), ...q, fam, cat });
   saveChat(a);
   return true;
+}
+// 覚えていたので聞かなかったとき、1回の対戦に1回だけチャットで言う（kind "info"。答えはいらない）
+function knownSay(all, keys, kn) {
+  const ps = [...new Set([...keys, ALL_ME])].map((k) => all[k]).filter((p) => p && p.notes && p.notes.ask);
+  if (!ps.length) return;
+  const G = Math.max(0, ...ps.map((p) => +p.notes.ask.g || 0));
+  if (ps.some((p) => (+p.notes.ask.said || 0) >= G)) return;
+  ps.forEach((p) => (p.notes.ask.said = G));
+  saveProfiles(all);
+  const a = loadChat();
+  const now = Date.now();
+  a.push({ id: newId(), at: now, kind: "info", qk: "info:" + now, q: `前に教えてもらったから、今回は聞かずに動いたよ（${kn.say || "覚えたこと"}）。`, a: "info", ans: now });
+  saveChat(a);
 }
 // ---- あとで答える（答えなかった質問をためる：cpuLater.js。記録の notes.later） ----
 const laterKeys = (x) => {
@@ -979,7 +1000,7 @@ export function answerCpu(id, v, text = "", opts = {}) {
   ps.forEach(N);
   const attrOf = (n) => {
     const c = cands.find((x) => x.n === n);
-    const at = (c && c.a) || (n === q.card && q.a) || (opts.attr && opts.attr(n)) || null;
+    const at = (c && c.a) || (n === q.card && (q.a || q.ca)) || (opts.attr && opts.attr(n)) || null;
     return { ...(at || {}), n };
   };
   const sit = q.sit || (q.turn ? { turn: +q.turn } : null);
@@ -1120,6 +1141,7 @@ export function answerCpu(id, v, text = "", opts = {}) {
   if (!out.length) out.push(t ? "ごめん、どう動けばいいか読み取れなかった。メモしておくね。（「《カード》は色が必要なときだけマナへ」「序盤は軽いカードを使う」のように、理由やいつかを書いてくれると使えるよ）" : "ありがとう！");
   // 似た質問に同じような答え（「さっきと一緒」など）が続いたら、もうわかったので、しばらく聞かない
   const fam = famOfItem(q);
+  if (ps.length) askKnownNote(ps, q, v === "text" || !v ? (R && R.any ? "any" : "") : v, now);
   const enough = ps.length && askNoteAnswer(ps, q, v, t, now);
   if (enough) out.push(`${ASK_SAY[fam] || askLabel(fam) + "は"}、もうわかったからしばらく聞かないね。`);
   reply = out.join("\n");
@@ -1336,7 +1358,7 @@ export function orderCpu(text, opts = {}) {
     if (!o) return rest.push(sn);
     let fams = o.fams || [];
     if (fams.includes("this")) {
-      const q = (opts.curId && chat.find((x) => x.id === opts.curId)) || [...chat].reverse().find((x) => x.kind !== "teach" && x.kind !== "query" && x.kind !== "order" && x.q);
+      const q = (opts.curId && chat.find((x) => x.id === opts.curId)) || [...chat].reverse().find((x) => x.kind !== "teach" && x.kind !== "query" && x.kind !== "order" && x.kind !== "info" && x.q);
       if (!q) return ng.push(`「${sn}」は、どの質問のことかわからなかった（まだ質問していないみたい）`);
       fams = [famOfItem(q)];
     }

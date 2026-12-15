@@ -2986,7 +2986,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const can = st.z.battle.filter((id) => canAttack(id) && (!sickOf(id) || plHaste(id)));
       const did = hist.entries.slice(1, hist.idx + 1).some((e) => e.turn === st.turn && /》で相手(?:プレイヤーを攻撃|プレイヤーにとどめ|のクリーチャーを攻撃)/.test(e.label || ""));
       if (can.length && !did)
-        askQ({ kind: "noatk", qk: `noatk:${meSeenRef.current.gid}:${st.turn}`, keys: [myKey(), ALL_ME], q: `${st.turn}ターン目、${can.map((id) => `《${st.cards[id].n}》`).join("")}で攻撃できたのに攻撃しなかったね。どうして？`, t: `相手のシールド${oppSnap.shield.length}つ` });
+        askQ({ kind: "noatk", qk: `noatk:${meSeenRef.current.gid}:${st.turn}`, keys: [myKey(), ALL_ME], sit: { turn: st.turn, oshield: oppSnap.shield.length }, q: `${st.turn}ターン目、${can.map((id) => `《${st.cards[id].n}》`).join("")}で攻撃できたのに攻撃しなかったね。どうして？`, t: `相手のシールド${oppSnap.shield.length}つ` });
     }
     const joe = st.z.battle.filter((id) => st.cards[id].joe);
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
@@ -7887,7 +7887,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 考えた候補（点の高い順）を残す。相手の画面（自分）が「この中から選んだよ。どれが正しかった？」と質問するのに使う
       try {
         const seen = new Set();
-        const cands = rk.filter((x) => !seen.has(x.c.n) && seen.add(x.c.n)).slice(0, 4).map((x) => ({ n: x.c.n, s: x.s, a: { civ: x.c.civ, cost: x.c.cost, tags: Object.keys(x.c.tags || {}), races: x.c.races } }));
+        const cands = rk.filter((x) => !seen.has(x.c.n) && seen.add(x.c.n)).slice(0, 4).map((x) => ({ n: x.c.n, s: x.s, a: { civ: x.c.civ, cost: x.c.cost, tags: Object.keys(x.c.tags || {}), races: x.c.races, ...(x.c.newCiv ? { newCiv: 1 } : {}), ...(x.c.dup > 0 ? { dup: x.c.dup } : {}) } }));
         const old = JSON.parse(localStorage.getItem("dmlog_cpu_cand") || "[]");
         const sit = { turn: ctx.turn, mana: ctx.mana, hand: ctx.hand, shield: ctx.shield, oshield: ctx.oshield, ...(ctx.otype ? { otype: ctx.otype } : {}) };
         localStorage.setItem("dmlog_cpu_cand", JSON.stringify([...(Array.isArray(old) ? old : []), { at: Date.now(), t: s0.turn, n: c.n, cands, sit }].slice(-20)));

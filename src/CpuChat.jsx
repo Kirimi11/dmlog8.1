@@ -313,7 +313,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
                 </div>
               </div>
               )}
-              {q.a && q.kind !== "teach" && q.kind !== "query" && q.kind !== "order" && (
+              {q.a && q.kind !== "teach" && q.kind !== "query" && q.kind !== "order" && q.kind !== "info" && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <div style={bubble(P, true)}>{q.text || label(q, q.a) || q.a}</div>
                 </div>

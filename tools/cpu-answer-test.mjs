@@ -8,6 +8,14 @@ const A = await import(new URL("../src/cpuAnswer.js", import.meta.url).href);
 let fail = 0;
 const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
 Math.random = () => 0.5;
+// 質問をチャットに置く（このテストは答えの読み取りを見るので、聞くかどうかの判断（覚えたことで答えられる質問は聞かない：cpuAskKnown.js）はとばす）
+let qn = 0;
+const askF = (q) => {
+  const a = C.loadChat();
+  a.push({ id: "tq" + qn++, at: Date.now(), ...q });
+  localStorage.setItem("dmlog_cpu_chat", JSON.stringify(a));
+  return true;
+};
 const K = "相手：答えテスト";
 const NAMES = ["ボルシャック・ドラゴン", "デスゲート", "ホーリー・スパーク", "切り札くん", "除去A", "除去B", "ジャングルC", "竜A2", "竜B2"];
 
@@ -38,7 +46,7 @@ const at = {
 };
 const attr = (n) => at[n] || null;
 const card = (n, extra = {}) => ({ id: n, n, ...at[n], tags: Object.fromEntries((at[n].tags || []).map((t) => [t, 1])), ...extra });
-C.askCpu({ kind: "role", qk: "role:除去A", card: "除去A", keys: [K], q: "《除去A》はどんな時に使うカード？" });
+askF({ kind: "role", qk: "role:除去A", card: "除去A", keys: [K], q: "《除去A》はどんな時に使うカード？" });
 let q = C.loadChat().pop();
 let r = C.answerCpu(q.id, "", "除去だから後に取っておいて", { cards: NAMES, attr });
 console.log("   返事:", r);
@@ -51,7 +59,7 @@ ok(exC === 0, "関係ないカード（ジャングルC）には効かない");
 ok(C.pickCharge([card("除去B"), card("ジャングルC")], null, 3).n === "除去B" && C.pickCharge([card("除去B"), card("ジャングルC")], p, 3).n === "ジャングルC", "マナに置くカードが変わる");
 
 // 特徴が似ているカード（同じ文明・種族・近いコスト）にも少し
-C.askCpu({ kind: "role", qk: "role:竜A2", card: "竜A2", keys: [K], q: "《竜A2》はどんな時に使うカード？" });
+askF({ kind: "role", qk: "role:竜A2", card: "竜A2", keys: [K], q: "《竜A2》はどんな時に使うカード？" });
 q = C.loadChat().pop();
 r = C.answerCpu(q.id, "", "このデッキだと使わないからマナに置いていい", { cards: NAMES, attr });
 console.log("   返事:", r);
@@ -62,7 +70,7 @@ ok(sA > sB && sB > 0, `同じカードがいちばん強く、似たカード（
 ok(A.exFx(p.notes.ex, "charge", card("ジャングルC"), { turn: 3 }) === 0, "似ていないカードには効かない");
 
 // 色が必要 → マナにない文明のカード全部
-C.askCpu({ kind: "charge", qk: "charge:x:ジャングルC", card: "ジャングルC", keys: [K], q: "《ジャングルC》をマナに置いたね。どうして？", turn: 2 });
+askF({ kind: "charge", qk: "charge:x:ジャングルC", card: "ジャングルC", keys: [K], q: "《ジャングルC》をマナに置いたね。どうして？", turn: 2 });
 q = C.loadChat().pop();
 r = C.answerCpu(q.id, "", "自然の色が必要だったから", { cards: NAMES, attr });
 console.log("   返事:", r);
@@ -71,7 +79,7 @@ ok(A.exFx(p.notes.ex, "charge", card("光D", { newCiv: true }), { turn: 2 }) > 0
 
 // ---- マナに置くカードの候補から選ぶ質問 ----
 const cands = ["除去B", "竜B2", "ジャングルC"].map((n, i) => ({ n, s: 5 - i, a: at[n] }));
-C.askCpu({ kind: "cpucharge", qk: "cpucharge:t:除去B>竜B2", card: "除去B", cands, sit: { turn: 2, mana: 1, hand: 6 }, keys: [K], q: "マナに置くカードをこの中から選んだよ。どれが正しかった？" });
+askF({ kind: "cpucharge", qk: "cpucharge:t:除去B>竜B2", card: "除去B", cands, sit: { turn: 2, mana: 1, hand: 6 }, keys: [K], q: "マナに置くカードをこの中から選んだよ。どれが正しかった？" });
 q = C.loadChat().pop();
 ok(C.optsOf(q).length === 4 && C.optsOf(q)[0][1].includes("置いた") && C.optsOf(q)[3][0] === "any", "選択肢：候補のカード＋どれでもいい");
 const before = C.rankCharge([card("除去B"), card("竜B2")], C.loadProfiles()[K], 2, { turn: 2 });
@@ -86,21 +94,21 @@ const near = A.exFx(pp.notes.ex, "charge", card("竜B2"), { turn: 3 });
 const far = A.exFx(pp.notes.ex, "charge", card("竜B2"), { turn: 9 });
 ok(near > far && far > 0, `似た場面ほど強く（${near.toFixed(2)} > ${far.toFixed(2)}）`);
 // 文で答える
-C.askCpu({ kind: "cpucharge", qk: "cpucharge:t2", card: "竜B2", cands: cands.slice(1).concat([{ n: "除去A", s: 1, a: at["除去A"] }]), sit: { turn: 4 }, keys: [K], q: "どれが正しかった？" });
+askF({ kind: "cpucharge", qk: "cpucharge:t2", card: "竜B2", cands: cands.slice(1).concat([{ n: "除去A", s: 1, a: at["除去A"] }]), sit: { turn: 4 }, keys: [K], q: "どれが正しかった？" });
 q = C.loadChat().pop();
 r = C.answerCpu(q.id, "", "《ジャングルC》のほうがよかった。《竜B2》は切り札だから残して", { cards: NAMES, attr });
 console.log("   返事:", r);
 ok(/ジャングルC/.test(r) && /切り札/.test(r), "文の答え：選んだカードと、ほかのカードの理由の両方");
 ok(C.loadProfiles()[K].notes.roles["竜B2"] === "fin", "《竜B2》は切り札に");
 // 読めない答えは正直に
-C.askCpu({ kind: "cpucharge", qk: "cpucharge:t3", card: "竜A2", cands, sit: { turn: 5 }, keys: [K], q: "どれが正しかった？" });
+askF({ kind: "cpucharge", qk: "cpucharge:t3", card: "竜A2", cands, sit: { turn: 5 }, keys: [K], q: "どれが正しかった？" });
 q = C.loadChat().pop();
 r = C.answerCpu(q.id, "", "うーん、なんか微妙", { cards: NAMES, attr });
 console.log("   返事:", r);
 ok(/読み取れなかった/.test(r), "読めない答えは正直に伝える");
 
 // ---- 攻撃の場面 ----
-C.askCpu({ kind: "cpuatk", qk: "cpuatk:x", card: "竜A2", sit: { turn: 5, oshield: 2, oblk: 1 }, keys: [K], q: "攻撃したけど、どうだった？" });
+askF({ kind: "cpuatk", qk: "cpuatk:x", card: "竜A2", sit: { turn: 5, oshield: 2, oblk: 1 }, keys: [K], q: "攻撃したけど、どうだった？" });
 q = C.loadChat().pop();
 C.answerCpu(q.id, "wait");
 p = C.loadProfiles()[K];

@@ -6,6 +6,8 @@
 //   h：{ [大きい種類]: [{ g, t, c, i }] } 聞いた記録（c：細かい種類、i：見分け）
 //   a：{ [大きい種類]: [{ t, v, s, d }] } 答えの記録（v：選んだ答え、s：文、d：「さっきと一緒」のような答え）
 //   from：{ [大きい種類]: 時刻 } 「また聞く」にした時刻（それより前に聞いた数は数えない）
+//   k：[{ f, n, c, v, t }] 答えの記録（覚えたことで答えられる質問は聞かない：cpuAskKnown.js）
+//   said：「前に教えてもらったから聞かなかった」と言った対戦（g）。1回の対戦に1回だけ
 //   cap：{ n, at } 1回の対戦で聞く質問の数の上限（チャットの「CPUへの指示」：「質問は1回の対戦で3つまで」。0なら聞かない）
 
 // 大きい種類（質問の kind）ごとの名前
@@ -26,6 +28,8 @@ const GRP = { removal: "除去カード", draw: "ドローのカード", boost: 
 const GRP_KINDS = ["charge", "cpucharge"];
 // 続けて聞いてよい数（これを超えたら、しばらく休む）。役わりの質問はカードごとなので多め
 export const ASK_BURST = { cat: 3, fam: 3, famBy: { role: 6, charge: 5, cpucharge: 5 } };
+// マナの質問：新しい場面でなければ、1回の対戦にこの数まで
+export const ASK_ONCE = 1;
 const SPAN_G = 1; // 「続けて」：今の対戦と1つ前の対戦
 const DAY = 864e5;
 // しばらく聞かない長さ [対戦の数, 日数]。そのあと、ゆっくり聞く長さ
@@ -96,6 +100,8 @@ export function askGate(ps, q, now = Date.now()) {
     const n = Math.max(0, ...as.map((a) => Object.values(a.h).reduce((m, l) => m + (Array.isArray(l) ? l.filter((x) => x && x.g >= G).length : 0), 0)));
     if (n >= cap) return { ok: false, why: "cap" };
   }
+  // マナの質問は、新しい場面（例にないカードがある：q.novel）でなければ、1回の対戦に1つだけ（cpuAskKnown.js）
+  if (GRP_KINDS.includes(fam) && q.novel === false && Math.max(0, ...as.map((a) => GRP_KINDS.reduce((m, f) => m + (a.h[f] || []).filter((x) => x && x.g >= G).length, 0))) >= ASK_ONCE) return { ok: false, why: "once" };
   const from = Math.max(0, ...as.map((a) => +a.from[fam] || 0));
   // 記録ごとに数えて、いちばん多い数（同じ質問は keys の記録すべてに入っている）
   const hs = as.map((a) => (a.h[fam] || []).filter((x) => x && x.t >= from));
@@ -244,6 +250,12 @@ export function mergeAsk(keepNotes, otherNotes) {
     }),
   );
   Object.entries(b.from || {}).forEach(([f, t]) => (a.from[f] = Math.max(+a.from[f] || 0, +t || 0)));
+  // 答えの記録（cpuAskKnown.js の askKnownNote）
+  if (Array.isArray(b.k)) {
+    const cur = Array.isArray(a.k) ? a.k : [];
+    const ks = new Set(cur.map((x) => x && x.t + ":" + x.f + ":" + x.n));
+    a.k = [...cur, ...b.k.filter((x) => x && !ks.has(x.t + ":" + x.f + ":" + x.n))].sort((x, y) => (x.t || 0) - (y.t || 0)).slice(-40);
+  }
   [["h", 12, (x) => x.t + ":" + x.c + ":" + (x.i || "")], ["a", 5, (x) => x.t + ":" + x.s + ":" + x.v]].forEach(([k, n, key]) =>
     Object.entries(b[k] || {}).forEach(([f, list]) => {
       const cur = a[k][f] || [];
