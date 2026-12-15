@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, exportCpuData, importCpuData, rankCharge, loadExamples, cardAttrs } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, loadExamples, cardAttrs } from "./cpu.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -833,10 +833,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     return { turn: t, oshield: s0.z.shield.length, oblk: s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length };
   };
-  // 同じ質問（qk が同じ）は一度だけ。数の制限はない
+  // 同じ質問（qk が同じ）は一度だけ。数の制限はないが、似た質問を続けて聞きすぎたら・しばらく聞かない種類は聞かない（cpuAskLimit.js）
+  // ca：カードの特徴（マナの質問を、似たカードごとに数える）
   const askQ = (q) => {
     if (!cpuRoom()) return;
-    askCpu(q);
+    let ca = null;
+    try {
+      ca = q.card && cardDb ? cardAttrs(findCard(cardDb, q.card), q.card) : null;
+    } catch {
+      ca = null;
+    }
+    askCpu(ca ? { ...q, ca } : q);
   };
   // 自分のデッキは、デッキ名ではなく採用しているカードで見分ける（似ている記録があればそれに足す）
   const myKeyMemo = useRef({ sig: "", k: "" });
@@ -862,6 +869,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.seen = new Set();
       r.maxT = 0;
       recordOppDeck(myKey(), myDl(), true, deckName); // CPUが同じデッキを使えるように、デッキリストも覚える
+      if (cpuRoom()) askNewGame([myKey(), ALL_ME, cpuJobProf()]); // 似た質問を「しばらく聞かない」の数え（対戦の数）
     }
     const es = hist.entries.slice(1, hist.idx + 1).map((e, j) => ({ k: r.gid + ":" + (j + 1), l: e.label, t: e.turn, st: e.st }));
     r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);

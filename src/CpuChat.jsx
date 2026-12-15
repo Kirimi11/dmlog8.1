@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -70,9 +70,43 @@ function Taught({ keys, P }) {
   );
   const head = (t, n) => <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>{t}（{n}）</div>;
   const { policies, roles, memos, examples } = listTaught(keys);
-  if (!policies.length && !roles.length && !memos.length && !examples.length) return <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>まだ何も覚えていません。<br />「CPUに教える」から、考え方やカードの使い方を教えてね。</div>;
+  const muted = listMuted();
+  const BY = { user: "あなたが止めた", ans: "同じような答えが続いたので", many: "続けて聞きすぎたので" };
+  const mutedRows = muted.length > 0 && (
+    <>
+      {head("しばらく聞かない質問", muted.length)}
+      {muted.map((x) => (
+        <div key={"m:" + x.key} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}` }}>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
+            {x.label}
+            <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
+              {BY[x.by] || ""}・あと{x.left}回の対戦（長くても{x.days}日）は聞かない。そのあとは、ときどき聞きます
+            </div>
+          </div>
+          <button
+            onClick={() => {
+              unmuteAsk(x.key);
+              setN((n) => n + 1);
+            }}
+            aria-label="この質問をまた聞くようにする"
+            style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}
+          >
+            また聞く
+          </button>
+        </div>
+      ))}
+    </>
+  );
+  if (!policies.length && !roles.length && !memos.length && !examples.length)
+    return (
+      <>
+        {mutedRows}
+        <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>まだ何も覚えていません。<br />「CPUに教える」から、考え方やカードの使い方を教えてね。</div>
+      </>
+    );
   return (
     <>
+      {mutedRows}
       {policies.length > 0 && head("考え方（この時は、こうする）", policies.length)}
       {policies.map((x) => row(x.id, x.label, `教えた文：${x.text}${x.src && x.src.endsWith("すべての対戦") ? "（すべてのCPU）" : ""}`))}
       {roles.length > 0 && head("カードの役わり", roles.length)}
@@ -138,7 +172,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
         </div>
         {showTaught && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。</div>
+            <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。しばらく聞かない質問は「また聞く」で元にもどせます。</div>
             <Taught keys={keys} P={P} />
           </div>
         )}
@@ -164,7 +198,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
                   <div style={bubble(P, true)}>{q.text || label(q, q.a) || q.a}</div>
                 </div>
               )}
-              {q.skip && !q.a && <div style={{ fontSize: 11.5, color: P.sub, textAlign: "right" }}>（答えずに飛ばしました）</div>}
+              {q.skip && !q.a && <div style={{ fontSize: 11.5, color: P.sub, textAlign: "right" }}>{q.muted ? "（似た質問なので、しばらく聞かないことにしました）" : "（答えずに飛ばしました）"}</div>}
               {q.reply && (
                 <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
                   <span style={{ width: 28, flexShrink: 0 }} />
@@ -197,6 +231,13 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
               ))}
               <button onClick={() => skipChat(cur.id)} style={{ padding: "7px 11px", borderRadius: 16, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12.5, fontFamily: "inherit" }}>
                 あとで・飛ばす
+              </button>
+              <button
+                onClick={() => muteSimilar(cur.id)}
+                aria-label="似た質問はしばらく聞かないようにする"
+                style={{ padding: "7px 11px", borderRadius: 16, border: `1px dashed ${P.line}`, background: "transparent", color: P.sub, fontSize: 12.5, fontFamily: "inherit" }}
+              >
+                似た質問はしばらく聞かない
               </button>
             </div>
           ) : (

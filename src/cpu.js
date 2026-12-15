@@ -6,6 +6,7 @@
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid } from "./importMerge.js";
+import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive } from "./cpuAskLimit.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
@@ -706,13 +707,64 @@ function saveChat(a) {
     // ignore
   }
 }
-// 質問を足す（同じ質問 qk は一度だけ）。足したら true
+// 質問を足す（同じ質問 qk は一度だけ。似た質問を続けて聞きすぎたら・しばらく聞かない種類なら聞かない：cpuAskLimit.js）。足したら true
 export function askCpu(q) {
   const a = loadChat();
   if (a.some((x) => x.qk === q.qk)) return false;
-  a.push({ id: newId(), at: Date.now(), ...q });
+  const keys = (q.keys || []).filter(Boolean);
+  if (keys.length) {
+    const all = loadProfiles();
+    const ps = keys.map((k) => all[k]).filter(Boolean);
+    if (ps.length) {
+      const r = askGate(ps, q);
+      saveProfiles(all);
+      if (!r.ok) return false;
+    }
+  }
+  const { fam, cat } = askCat(q);
+  a.push({ id: newId(), at: Date.now(), ...q, fam, cat });
   saveChat(a);
   return true;
+}
+// CPU対戦をはじめた（似た質問を「しばらく聞かない」の数え：何回の対戦のあいだ）
+export function askNewGame(keys) {
+  const all = loadProfiles();
+  const ps = [...new Set((keys || []).filter(Boolean))].map((k) => all[k]).filter(Boolean);
+  if (!ps.length) return;
+  askGameTick(ps);
+  saveProfiles(all);
+}
+const famOfItem = (x) => (x && (x.fam || askCat(x).fam)) || "";
+const chatNotify = () => {
+  try {
+    window.dispatchEvent(new Event("dmlog-cpu-chat"));
+  } catch {
+    // ignore
+  }
+};
+// 「似た質問はしばらく聞かない」：この質問と同じ種類を止める（まだ答えていない同じ種類の質問も飛ばす）
+export function muteSimilar(id) {
+  const a = loadChat();
+  const q = a.find((x) => x.id === id);
+  if (!q) return "";
+  const fam = famOfItem(q);
+  const all = loadProfiles();
+  const ps = (q.keys || []).map((k) => prof(all, k, String(k).startsWith("自分：")));
+  askMute(ps, fam, "user");
+  saveProfiles(all);
+  saveChat(a.map((x) => (!x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" ? { ...x, skip: true, muted: true } : x)));
+  return askLabel(fam);
+}
+// しばらく聞かない種類の一覧（どの記録にあっても出す）
+export function listMuted() {
+  return askMuted(Object.values(loadProfiles()));
+}
+// また聞く
+export function unmuteAsk(key) {
+  const all = loadProfiles();
+  askUnmute(Object.values(all).filter((p) => p && p.notes && p.notes.ask), key);
+  saveProfiles(all);
+  chatNotify();
 }
 export const unansweredCount = () => loadChat().filter((x) => !x.a && !x.skip).length;
 export function skipChat(id) {
@@ -787,6 +839,7 @@ function applyCardPart(x, ctx) {
   return { label: `${when}${nm}は${frags.join("、")}${x.deg ? `（${x.deg}）` : ""}`, spread: main ? spreadLabel(main) : "", ex: exs };
 }
 
+const ASK_SAY = { noatk: "攻撃しなかった理由は", charge: "マナに置いた理由は", cpucharge: "マナに置くカードのことは", cpuuse: "カードを使うタイミングは", cpuatk: "攻撃のことは", cpufb: "CPUの動きの感想は", role: "カードの役わりは" };
 // 選択肢（v）か自由な文（text）で答える。答えを記録に入れて、CPUの返事を返す
 // opts.cards：文の中のカードを見つける候補の名前、opts.attr(n)：カードの特徴（cardAttrs。似たカードに広げるのに使う）
 export function answerCpu(id, v, text = "", opts = {}) {
@@ -944,7 +997,10 @@ export function answerCpu(id, v, text = "", opts = {}) {
   }
   if (exs.length) each((p) => (p.notes.ex = [...(p.notes.ex || []), ...exs].slice(-150)));
   // 読めなかった所は、自由メモに（正直に伝える）
-  const unk = R ? R.unknown.filter((u) => !pols.some((x) => x.text === u)) : [];
+  // 「さっきと一緒」のような短い答えは、読めない文としてメモしない
+  const sameAsBefore = (u) => isDismissive(u) && String(u).replace(/[\s、。！？!?]/g, "").length <= 12;
+  const unk = R ? R.unknown.filter((u) => !pols.some((x) => x.text === u) && !sameAsBefore(u)) : [];
+  if (!reply && t && sameAsBefore(t)) reply = "前と同じ考えだね。わかった！";
   unkCards.forEach((u) => unk.push(u.replace(/^「|」（.*$/g, "")));
   if (unk.length && !reply) each((p) => (p.notes.memo = [...(p.notes.memo || []), ...unk.map((u) => ({ id: newId(), text: u, at: now }))].slice(-50)));
   // 文の答えは、メモとしても残す
@@ -957,9 +1013,13 @@ export function answerCpu(id, v, text = "", opts = {}) {
   if (unkCards.length) out.push(`${unkCards.join("、")}は、どう動けばいいかまだ読み取れなかった。メモしておくね。`);
   if (unk.length > unkCards.length && !reply) out.push(`「${unk.slice(0, unk.length - unkCards.length).map((u) => u.slice(0, 20)).join("」「")}」は、まだよく読み取れなかったからメモしておくね。`);
   if (!out.length) out.push(t ? "ごめん、どう動けばいいか読み取れなかった。メモしておくね。（「《カード》は色が必要なときだけマナへ」「序盤は軽いカードを使う」のように、理由やいつかを書いてくれると使えるよ）" : "ありがとう！");
+  // 似た質問に同じような答え（「さっきと一緒」など）が続いたら、もうわかったので、しばらく聞かない
+  const fam = famOfItem(q);
+  const enough = ps.length && askNoteAnswer(ps, q, v, t, now);
+  if (enough) out.push(`${ASK_SAY[fam] || askLabel(fam) + "は"}、もうわかったからしばらく聞かないね。`);
   reply = out.join("\n");
   saveProfiles(all);
-  saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: now } : x)));
+  saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: now } : enough && !x.a && !x.skip && famOfItem(x) === fam ? { ...x, skip: true, muted: true } : x)));
   return reply;
 }
 let idN = 0;
