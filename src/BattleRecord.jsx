@@ -2275,7 +2275,7 @@ export default function BattleRecord() {
   const [tournamentPoints, setTournamentPoints] = useState([]); // [{id, tournament, date, points}]
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [screen, setScreen] = useState("home");
-  // デッキタブ：最初は「対戦・1人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
+  // デッキタブ：最初は「対戦・一人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
   const [deckHub, setDeckHub] = useState("home");
   const [deckTopKey, setDeckTopKey] = useState(0); // 下の「デッキ」を押し直したら、中の画面（デッキの詳細など）も最初に戻す // "home" | "vs" | "solo" | "build" | "cpu"
   // 実験機能（CPU対戦）：設定でコードを入れた端末だけ、デッキの画面に「CPUと対戦」が出る
@@ -5960,9 +5960,26 @@ export default function BattleRecord() {
   // overall learned advantage/disadvantage across all matchup history (not limited to recent opponents)
   const learnedMatchupSummary = useMemo(() => {
     const combos = [];
+    // 相性の表は「AとB」「BとA」の両方向に同じ組み合わせが入っているので、1組につき1つだけ出す。
+    // 向きは自分が多く使ったデッキの側（同じなら名前順）にそろえる
+    const myUse = {};
+    (matches || []).forEach((m) => {
+      const k = (m.myDeck || "").trim();
+      if (k) myUse[k] = (myUse[k] || 0) + 1;
+    });
+    const seenPair = new Set();
     matchupAnalysisForPrediction.forEach((deck) => {
       deck.rows.forEach((row) => {
         if (row.total >= 2) {
+          const a = deck.myDeck, b = row.opponentDeck;
+          if (a !== b) {
+            const ua = myUse[a] || 0, ub = myUse[b] || 0;
+            const keepThis = ua !== ub ? ua > ub : a < b;
+            if (!keepThis) return;
+            const key = `${a}\u0000${b}`;
+            if (seenPair.has(key)) return;
+            seenPair.add(key);
+          }
           combos.push({
             myDeck: deck.myDeck,
             opponentDeck: row.opponentDeck,
@@ -5976,7 +5993,7 @@ export default function BattleRecord() {
     const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => b.rate - a.rate).slice(0, 2);
     const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => a.rate - b.rate).slice(0, 2);
     return { favorable, unfavorable };
-  }, [matchupAnalysisForPrediction]);
+  }, [matchupAnalysisForPrediction, matches]);
 
   const tournamentTrend = useMemo(() => {
     return [...stats.byTournament]
@@ -6237,7 +6254,7 @@ export default function BattleRecord() {
       )}
 
       {screen === "deck" && deckOk && (() => {
-        // デッキ：最初に「対戦・1人回し・デッキ作成」を大きなボタンで選ぶ
+        // デッキ：最初に「対戦・一人回し・デッキ作成」を大きなボタンで選ぶ
         const back = (
           <button
             onClick={() => {
@@ -6253,7 +6270,7 @@ export default function BattleRecord() {
         if (deckHub === "home") {
           const items = [
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
-            ["solo", "1人回し", "デッキを回して動きを確かめる・分析", Shuffle],
+            ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
             ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot]] : []),
           ];
@@ -6460,7 +6477,7 @@ export default function BattleRecord() {
                   <Icon size={18} color={th("#8a7a5c")} />
                   <span style={{ flex: 1, textAlign: "left" }}>
                     <span style={styles.settingsItemLabel}>{label}</span>
-                    <span style={styles.settingsItemDesc}>{deckOk ? "デッキ：使えます。下の「デッキ」から、デッキ作成・1人回し・対戦ができます。" : "コードを入れると使えます"}</span>
+                    <span style={styles.settingsItemDesc}>{deckOk ? "デッキ：使えます。下の「デッキ」から、デッキ作成・一人回し・対戦ができます。" : "コードを入れると使えます"}</span>
                   </span>
                 </div>
                 {!deckOk && (
@@ -7372,6 +7389,17 @@ export default function BattleRecord() {
               );
             })}
           </div>
+          {calendarDays.some((d) => d.inMonth && (d.stats.total > 0 || d.tournamentCount > 0)) && (
+            <div style={styles.calendarLegend}>
+              <span style={styles.calendarLegendItem}>
+                <span style={{ ...styles.calendarDayDot, background: th("#b5432e") }}>1</span>出た大会の数
+              </span>
+              <span style={styles.calendarLegendItem}>
+                <span style={{ ...styles.calendarDayDot, background: th("#33475b") }}>外</span>大会外の対戦だけ
+              </span>
+              <span style={styles.calendarLegendItem}>赤＝勝率50%以上</span>
+            </div>
+          )}
 
           {selectedDate && (
             <div style={styles.calendarDetail}>
@@ -8402,7 +8430,10 @@ export default function BattleRecord() {
         <section style={styles.chartCard}>
           <div style={styles.chartHeader}>
             <Swords size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>デッキ別 勝率（自分・相手 合算）</span>
+            <span style={{ ...styles.chartTitle, whiteSpace: "nowrap" }}>
+              デッキ別 勝率
+              <span style={{ fontSize: 10, fontWeight: 400, color: th("#8a7a5c"), letterSpacing: 0, marginLeft: 4 }}>自分・相手 合算</span>
+            </span>
             <div style={styles.weekNav}>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => v - 1)}
@@ -8441,16 +8472,7 @@ export default function BattleRecord() {
                 labelLine={false}
               >
                 {unifiedDeckWinRates.map((entry, i) => (
-                  <Cell
-                    key={i}
-                    fill={
-                      entry.rate >= 55
-                        ? th("#b5432e")
-                        : entry.rate >= 45
-                        ? th("#c9a35a")
-                        : th("#33475b")
-                    }
-                  />
+                  <Cell key={i} fill={th(PIE_COLORS[i % PIE_COLORS.length])} />
                 ))}
               </Pie>
               <Tooltip
@@ -10038,8 +10060,8 @@ export default function BattleRecord() {
         </div>
       </nav>
 
-      {/* FAB（サイコロ画面では出さない） */}
-      {screen !== "dice" && screen !== "deck" && (
+      {/* FAB（サイコロ・デッキ・設定の画面では出さない。設定では下の方の説明に重なっていたため） */}
+      {screen !== "dice" && screen !== "deck" && screen !== "settings" && (
         <button
           onClick={() => {
             setEditingId(null);
@@ -11318,6 +11340,16 @@ const baseStyles = {
     justifyContent: "center",
     padding: "0 2px",
   },
+  calendarLegend: {
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: "4px 12px",
+    fontSize: 10,
+    color: "#8a7a5c",
+    marginTop: 6,
+  },
+  calendarLegendItem: { display: "inline-flex", alignItems: "center", gap: 3 },
   calendarDayPoints: {
     fontSize: 8,
     color: "#8a7a3a",

@@ -3147,14 +3147,15 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
             <span style={{ ...styles.deckDbTitle, flex: 1 }}>カード図鑑</span>
           </>
         )}
-        <span style={{ fontSize: 11.5, color: P.sub }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>
+        {/* デッキタブに埋め込むときは見出しに切りかえボタンが入るので、種類の数は下の説明の行に出す（ボタンが押しつぶされないように） */}
+        {!embedded && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap", flexShrink: 0 }}>{db ? `${db.list.length.toLocaleString()}種類` : ""}</span>}
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 10px" }}>
         {loading && <div style={styles.empty}>カードデータを読み込み中…</div>}
         {db && !active && (
           <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>
-            {Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}（下の検索欄にカード名を入れるか「条件」で絞り込めます。タップで詳しい情報）
+            {embedded && `全${db.list.length.toLocaleString()}種類。`}{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}（下の検索欄にカード名を入れるか「条件」で絞り込めます。タップで詳しい情報）
           </div>
         )}
         {db && active && hits.length === 0 && <div style={styles.empty}>該当するカードがありません</div>}
