@@ -12153,7 +12153,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* ターンの切り替わりを帯で大きく知らせる（対戦：自分のターン・相手のターン、一人回し：自分のターンのはじめ） */}
-      {turnBanner && !coin && (() => {
+      {turnBanner && !coin && !(cpuStart && !vs) && (() => {
         const ms = turnBanner.ms || 2200;
         const opp = turnBanner.tone === "opp";
         const c1 = opp ? "34,52,104" : "160,52,34";
