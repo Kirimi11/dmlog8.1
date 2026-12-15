@@ -12575,7 +12575,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                   }
                                 }
                                 setCpuRev((n) => n + 1);
-                                flash(`CPUを読み込みました：新しい記録${r.added}件・更新${r.updated}件${r.kept ? `・この端末の方が育っていたので残した記録${r.kept}件` : ""}${r.deck ? "・CPU用のデッキ" : ""}${r.chat ? `・チャット${r.chat}件` : ""}`, 5000);
+                                flash(`CPUをまとめました（どちらも残す）：新しい記録${r.added}件・プレーを足した記録${r.merged}件${r.games ? `（+${r.games}戦）` : ""}${r.same ? `・もう入っていた記録${r.same}件` : ""}${r.deck ? "・CPU用のデッキ" : ""}${r.deckKept ? "・CPU用のデッキはこの端末のまま" : ""}${r.chat ? `・チャット${r.chat}件` : ""}`, 6000);
                               }}
                             />
                           </label>

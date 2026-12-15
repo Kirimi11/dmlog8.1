@@ -5,6 +5,7 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
+import { mergeCpuAll, cpuUid } from "./importMerge.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
@@ -79,6 +80,12 @@ export function loadProfiles() {
     all[ALL_ME] = A;
     saveProfiles(all);
   }
+  // 記録の見分け（uid）がない古い記録に付ける（ほかの端末とまとめる時に、同じ分を二重に足さないため。importMerge.js）
+  const noUid = Object.entries(all).filter(([, p]) => p && typeof p === "object" && !p.uid);
+  if (noUid.length) {
+    noUid.forEach(([n, p]) => (p.uid = cpuUid(n, p)));
+    saveProfiles(all);
+  }
   return all;
 }
 function saveProfiles(p) {
@@ -95,6 +102,7 @@ export function deleteProfile(k) {
 }
 const blank = (name, me) => ({
   name,
+  uid: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), // 記録の見分け（まとめる時用）
   me: !!me,
   games: 0,
   lines: 0,
@@ -1109,7 +1117,7 @@ export function exportCpuData(names) {
   }
   return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat() };
 }
-// 教えてもらったこと（方針・メモ・カードの役わり）は、残さない側の記録からも足す（同じ id・同じ条件と種類なら残す側のまま）
+// 教えてもらったこと（方針・メモ・カードの役わり・理由・感想・覚えた例）は、もう一方の記録からも足す（同じ id・同じ条件と種類なら keep 側のまま）
 function mergeTaught(keep, other) {
   const a = (keep.notes = { ...blank("", false).notes, ...(keep.notes || {}) });
   const b = (other && other.notes) || {};
@@ -1118,11 +1126,27 @@ function mergeTaught(keep, other) {
   const ms = new Set((a.memo || []).map((x) => x && x.id));
   a.memo = [...(a.memo || []), ...(b.memo || []).filter((x) => x && !ms.has(x.id))].slice(-50);
   a.roles = { ...(b.roles || {}), ...(a.roles || {}) };
+  a.why = { ...(b.why || {}), ...(a.why || {}) };
+  const fk = (x) => JSON.stringify([x && x.q, x && x.a, x && x.card]);
+  const fs = new Set((a.free || []).map(fk));
+  a.free = [...(a.free || []), ...(b.free || []).filter((x) => x && !fs.has(fk(x)))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-50);
+  if (!a.caution && b.caution) a.caution = b.caution;
+  if (!a.burst && b.burst) a.burst = b.burst;
+  if (!a.arch && b.arch) a.arch = b.arch;
   const es = new Set((a.ex || []).map((x) => x && x.id));
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
   return keep;
 }
-// 読み込み：同じ名前の記録は、覚えた量（行数）が多い方を残す。戻り値 { added, updated, kept, deck, chat } か、読めなければ null
+// CPUの記録を、この端末の記録に足す（同じ名前の記録はプレーの数を足し、教えたことをまぜる。同じ分は二重に足さない：importMerge.js の mergeCpuAll）
+// 戻り値 { added, merged, same, lines, games }
+export function mergeCpuProfiles(prof) {
+  const all = loadProfiles();
+  const r = mergeCpuAll(all, prof, mergeTaught);
+  saveProfiles(all);
+  return r;
+}
+// 読み込み：この端末の記録に足す（mergeCpuProfiles）。CPU用のデッキは、この端末にないときだけ入れる
+// 戻り値 { added, merged, same, lines, games, deck, deckKept, chat } か、読めなければ null
 export function importCpuData(obj) {
   let o = obj;
   // 全体の書き出しファイル（localExtras）も読めるようにする
@@ -1134,26 +1158,15 @@ export function importCpuData(obj) {
     }
   }
   if (!o || typeof o.prof !== "object" || !o.prof) return null;
-  const all = loadProfiles();
-  const r = { added: 0, updated: 0, kept: 0, deck: false, chat: 0 };
-  Object.entries(o.prof).forEach(([name, pr]) => {
-    if (!pr || typeof pr !== "object") return;
-    if (!all[name]) {
-      all[name] = pr;
-      r.added++;
-    } else if ((pr.lines || 0) >= (all[name].lines || 0)) {
-      all[name] = mergeTaught(pr, all[name]);
-      r.updated++;
-    } else {
-      all[name] = mergeTaught(all[name], pr);
-      r.kept++;
-    }
-  });
-  saveProfiles(all);
+  const r = { ...mergeCpuProfiles(o.prof), deck: false, deckKept: false, chat: 0 };
   if (o.deck && Array.isArray(o.deck.cards) && o.deck.cards.length) {
     try {
-      localStorage.setItem("dmlog_cpu_deck", JSON.stringify(o.deck));
-      r.deck = true;
+      const now = localStorage.getItem("dmlog_cpu_deck");
+      if (now && now !== "null" && now !== JSON.stringify(o.deck)) r.deckKept = true;
+      else {
+        localStorage.setItem("dmlog_cpu_deck", JSON.stringify(o.deck));
+        r.deck = true;
+      }
     } catch {
       // ignore
     }
