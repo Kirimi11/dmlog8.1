@@ -19,7 +19,7 @@ import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
-import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5 } from "./fx/b5.js";
+import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -2059,6 +2059,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
       });
     });
+    // 担当b（4回目）：「バトルゾーンから自分のマナゾーンにカードが置かれた時」（置かれたカード1枚ごと。src/fx/b5.js）
+    const fromB = added.filter((a) => prev.z.battle.includes(a));
+    if (fromB.length)
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up || !wc.c) return;
+        manaFromBattleB5(wc.c).forEach((d) => fromB.forEach((a) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "sc", { id: a }))));
+      });
     if (!effs.length) return;
     const first = !pendRef.current.length;
     pendRef.current.push(...effs);
