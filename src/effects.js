@@ -11,6 +11,7 @@ import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 import { normA5, preA5 } from "./fx/a5.js";
 import { normD6, extra_d6 } from "./fx/d6.js";
+import { normD7, extra_d7 } from "./fx/d7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -55,8 +56,8 @@ export function expandKw(e, kind) {
       // 「このクリーチャーが召喚されてバトルゾーンに出た時」「（行頭）召喚によってバトルゾーンに出た時」→ 召喚によって出た時
       .replace(/このクリーチャーが召喚されて(?:バトルゾーンに)?出た時/g, "このクリーチャーが召喚によって出た時")
       .replace(/(^|\n)(\s*(?:[^:：、。\n]{1,14}[:：]\s*)?)召喚によって(?:バトルゾーンに)?出た時、/g, "$1$2このクリーチャーが召喚によって出た時、")
-      // 「このクリーチャーが自分の手札からバトルゾーンに出た時」→ 出た時（暫定：手札から以外も誘発）
-      .replace(/このクリーチャーが自分の手札から(?:バトルゾーンに)?出た時/g, "このクリーチャーが出た時")
+      // 「このクリーチャーが自分の手札からバトルゾーンに出た時」→ 出た時（【手札から】：手札から出た時だけ使う。担当 d（6回目））
+      .replace(/このクリーチャーが自分の手札から(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、【手札から】")
       // 「（行頭）相手のターン中にバトルゾーンに出た時」→ 相手のターンにこのクリーチャーが出た時
       .replace(/(^|\n)(\s*)相手のターン中に(?:バトルゾーンに)?出た時、/g, "$1$2相手のターンにこのクリーチャーが出た時、")
       // 「表向きでシールドゾーンに置かれた時、またはバトルゾーンに出た時」→ 出た時（シールドに置かれた時は手で）
@@ -244,6 +245,7 @@ export function cleanText(e) {
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
   t = normA5(t); // 担当 a（4回目）（src/fx/a5.js）
   t = normD6(t); // 担当 d（5回目）（src/fx/d6.js）
+  t = normD7(t); // 担当 d（6回目）（src/fx/d7.js）
   return normA2(normC(t));
 }
 
@@ -1144,6 +1146,11 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  // 担当 d（6回目）の読み取り（src/fx/d7.js）：決まった文だけなので先に見る（本体が「相手に頼む」にしないように）
+  {
+    const y = extra_d7(String(s0 || "").trim(), ctx || {});
+    if (y) return y;
+  }
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
   if (a2) return a2;
   const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
@@ -2052,6 +2059,8 @@ export function parseFace(e, kind) {
       body = body.replace(/^【BR】/, "");
       const vim = body.match(/^【経由:([^】]*)】/);
       body = body.replace(/^【経由:[^】]*】/, "");
+      const fhm = /^【手札から】/.test(body); // 担当 d（6回目）：手札から出た時だけ
+      body = body.replace(/^【手札から】/, "");
       const nsm = /^【召喚以外】/.test(body);
       body = body.replace(/^【召喚以外】/, "");
       const odm = body.match(/^【OD:([^】]*)】/);
@@ -2064,6 +2073,7 @@ export function parseFace(e, kind) {
       if (odm) steps = steps.map((x) => ({ ...x, od: odm[1] }));
       if (vim) steps = steps.map((x) => ({ ...x, viaOnly: vim[1] }));
       if (nsm) steps = steps.map((x) => ({ ...x, noSum: true }));
+      if (fhm) steps = steps.map((x) => ({ ...x, handOnly: true }));
       steps = cw.wrap(steps);
       if (kind === "frev" && !steps.length) steps = [{ k: "manual", text: body }];
       if (/進化して出た時/.test(l)) steps = steps.map((x) => ({ ...x, evoOnly: true }));
@@ -2122,6 +2132,7 @@ export function stepLabel(x) {
     case "fxb4":
     case "fxc5": // 担当 c（4回目）
     case "fxd6": // 担当 d（5回目）
+    case "fxd7": // 担当 d（6回目）
 
     case "fxc6": // 担当 c（5回目）
       return x.text || "効果";
