@@ -1358,7 +1358,7 @@ export function orderCpu(text, opts = {}) {
       orders.push({ act: { k: "unmute", fams }, label, text: sn });
     } else if (o.k === "cap") {
       askSetCap(ps, o.n, now);
-      const label = o.n > 0 ? `質問は1回の対戦で${o.n}つまでにする` : "質問はしないようにする（「質問をまた聞いて」で戻せるよ）";
+      const label = o.n > 0 ? `質問は1回の対戦で${o.n <= 9 ? `${o.n}つ` : `${o.n}個`}までにする` : "質問はしないようにする（「質問をまた聞いて」で戻せるよ）";
       got.push(label);
       orders.push({ act: { k: "cap", n: o.n }, label, text: sn });
     } else if (o.k === "uncap") {

@@ -33,6 +33,22 @@ const card = (n, cost, civ, x = {}) => ({ id: ++id, n, cost, civ: [civ], tags: {
   console.log("   ", p.text);
   ok(p.charge !== "多色5" && p.now.includes("火2"), "多色はタップして置くので、使いたいターンは単色をマナに");
 }
+// 2c. このターンのマナを使ったあとで立て直すときは、タップしたマナを数えない（「計画を変えた。2ターン目に…」と使えないカードを出さない）
+{
+  const h = [card("火2", 2, "火"), card("火3", 3, "火")];
+  const p = makePlan(h, [["火"], ["火"]], true, { turn: 2, horizon: 2, free: 0 });
+  console.log("   ", p.text);
+  ok(!p.now.length && p.steps[1].cards.length > 0, "マナを使い切ったあとは、このターンに使うカードを計画しない");
+}
+// 2d. 文明は別のマナが1枚ずついる：闇のマナが1枚なら、闇のカードは同じターンに1枚まで
+{
+  const h = [card("闇2a", 2, "闇"), card("闇2b", 2, "闇"), card("火3", 3, "火")];
+  const p = makePlan(h, [["光", "闇", "火"], ["火"], ["火"], ["火"]], true, { turn: 4, horizon: 1 });
+  console.log("   ", p.text);
+  ok(p.now.filter((n) => n.startsWith("闇")).length <= 1, "闇のマナ1枚で闇のカードを2枚使う計画にしない");
+  const { civFit } = await import(new URL("../src/cpuPlan.js", import.meta.url).href);
+  ok(civFit([{ civ: ["闇"] }, { civ: ["闇"] }], [["光", "闇"], ["闇", "火"]]) && !civFit([{ civ: ["闇"] }, { civ: ["闇"] }], [["光", "闇"], ["火"]]), "文明の割り当て（civFit）");
+}
 // 3. 切り札はマナに置かない（いまは使えなくても）
 {
   const h = [card("切り札", 8, "火"), card("A", 2, "火"), card("B", 2, "火")];

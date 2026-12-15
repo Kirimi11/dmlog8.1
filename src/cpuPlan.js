@@ -7,9 +7,25 @@
 
 const short = (n) => `《${String(n).split("／")[0]}》`;
 const ROUND = (x) => Math.round(x * 10) / 10;
+// 同じターンに使うカードの文明が、マナで払えるか（文明ごとに別のマナが1枚ずついる：112.2a。
+// 闇のマナが1枚だけなら、闇のカードは1枚しか使えない）。reqs を mana（[[文明]]）に1枚ずつ割り当てる
+export function civFit(cards, mana) {
+  const reqs = cards.flatMap((c) => c.civ || []);
+  if (reqs.length > mana.length) return false;
+  const to = new Array(mana.length).fill(-1);
+  const put = (r, seen) => {
+    for (let j = 0; j < mana.length; j++) {
+      if (seen[j] || !(mana[j] || []).includes(reqs[r])) continue;
+      seen[j] = true;
+      if (to[j] < 0 || put(to[j], seen)) return (to[j] = r), true;
+    }
+    return false;
+  };
+  return reqs.every((_, r) => put(r, []));
+}
 
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
-// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6 }
+// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数 }
 export function makePlan(hand, mana, charged, opt = {}) {
   const H = opt.horizon || 3;
   const turn = opt.turn || 1;
@@ -35,7 +51,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
     return s;
   };
   // 状態：{ rem: 残りの手札, civ: マナの文明, m: マナの数, steps, score }
-  let beam = [{ rem: cards, civ: new Set(civsOfMana), m: (mana || []).length, steps: [], score: 0 }];
+  let beam = [{ rem: cards, civ: new Set(civsOfMana), ml: (mana || []).map((x) => x || []), m: (mana || []).length, steps: [], score: 0 }];
   for (let k = 0; k < H; k++) {
     const next = [];
     const disc = [1, 0.8, 0.65, 0.55][k] || 0.5;
@@ -46,9 +62,12 @@ export function makePlan(hand, mana, charged, opt = {}) {
         const rem = ch ? st.rem.filter((x) => x !== ch) : st.rem;
         const civ = new Set(st.civ);
         if (ch) (ch.civ || []).forEach((x) => civ.add(x));
+        const ml = ch ? [...st.ml, ch.civ || []] : st.ml;
         const m = st.m + (ch ? 1 : 0);
         // 多色のカードはタップしてマナに置く：そのターンに使えるマナは1枚少ない
-        const av = m - (ch && (ch.civ || []).length > 1 ? 1 : 0);
+        let av = m - (ch && (ch.civ || []).length > 1 ? 1 : 0);
+        // このターンは、もうタップしたマナは使えない（opt.free：いま使えるマナの数。使ったあとで計画を立て直すときに効く）
+        if (k === 0 && opt.free != null) av = Math.min(av, opt.free + (ch && (ch.civ || []).length <= 1 ? 1 : 0));
         const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
@@ -57,7 +76,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const s = subs[i];
             const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= av) subs.push([...s, c]);
+            if (cost <= av && (!s.length || civFit([...s, c], ml))) subs.push([...s, c]);
           }
         });
         subs.forEach((sub) => {
@@ -72,7 +91,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
           if (ch) s += chargeVal(ch, st.rem) * 0.5;
           const left = rem.filter((x) => !sub.includes(x));
-          next.push({ rem: left, civ, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch ? ch.n : null, chargeId: ch ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
+          next.push({ rem: left, civ, ml, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch ? ch.n : null, chargeId: ch ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
         });
       });
     });

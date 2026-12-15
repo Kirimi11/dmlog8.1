@@ -7490,7 +7490,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!r.ex) r.ex = loadExamples((cpu && cpu.name) || ALL_ME); // 覚えた例（似たカード・似た場面にも効く）
     const ob = (oppSnap && oppSnap.battle) || [];
     const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
-    const ready = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id))).length;
+    const readyIds = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id)));
+    const ready = readyIds.length;
+    // ダブル・ブレイカーなども数える：ブレイクの多いクリーチャーでシールドを割って、残りの1体でとどめ
+    const brks = readyIds.map((id) => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } }).sort((a, b) => b - a);
+    const brkSum = brks.slice(0, Math.max(0, ready - 1)).reduce((a, b) => a + b, 0);
     const pol = r.pol;
     const extra = pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0;
     return {
@@ -7508,7 +7512,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oblk: ob.filter((x) => x.n && !x.tap && cardTags(oppCard(x.n)).blocker).length,
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
-      lethal: ready > opS + extra,
+      lethal: ready > 0 && brkSum >= opS + extra,
     };
   };
   const cpuTick = () => {
@@ -7750,17 +7754,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const mid = r.planT === s0.turn;
         let pl = null;
         try {
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => cpuRoleOf(prof, n), combo: (prof && prof.combo) || {}, prev });
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => cpuRoleOf(prof, n), combo: (prof && prof.combo) || {}, prev, free: free.length });
         } catch {
           pl = null;
         }
         r.plan = pl;
         r.planT = s0.turn;
         r.planKnown = new Set(hand);
-        // ログは計画が変わったときだけ（使うカードが同じなら、同じターンの立て直し・同じ文は出さない）
-        const key = pl ? pl.steps.filter((x) => x.cards.length).map((x) => x.turn + ":" + x.cards.join("+")).join("|") : "";
-        if (pl && pl.text !== r.planText && !(mid && key === r.planKey)) {
-          r.planKey = key;
+        // ログは計画が変わったときだけ（同じ文は出さない。同じターンの立て直しは、次のターンからの予定が同じで、
+        // このターンに使うカードが前の計画にあったもの（使い終わって減っただけ）なら出さない）
+        const fut = (p) => (p ? p.steps.filter((x) => x.turn > s0.turn && x.cards.length).map((x) => x.turn + ":" + x.cards.join("+")).join("|") : "");
+        const nowOf = (p) => (p && p.steps[0] && p.steps[0].turn === s0.turn ? p.steps[0].cards : []);
+        const left = [...nowOf(prev)];
+        const sameNow = nowOf(pl).every((n) => left.includes(n) && left.splice(left.indexOf(n), 1));
+        if (pl && pl.text !== r.planText && !(mid && prev && fut(pl) === fut(prev) && sameNow)) {
           r.planText = pl.text;
           change(`CPUの${mid ? "計画を変えた。" : ""}${pl.text}${planW > 1 ? "（先読みを強めに）" : ""}`, () => {});
         }

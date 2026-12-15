@@ -43,6 +43,8 @@ export function CpuChatButton({ onOpen, style = {}, compact = false }) {
   );
 }
 
+// 数え方：9つまでは「つ」、10からは「個」（「13つ」にならないように）
+const tsu = (n) => (n <= 9 ? `${n}つ` : `${n}個`);
 const bubble = (P, me) => ({ maxWidth: "82%", padding: "8px 11px", borderRadius: 14, borderTopLeftRadius: me ? 14 : 4, borderTopRightRadius: me ? 4 : 14, background: me ? P.accent : P.card, color: me ? "#fff" : P.text, border: me ? "none" : `1px solid ${P.line}`, fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" });
 
 // 教えるときの例（押すと入力欄に入る）
@@ -157,7 +159,8 @@ function Later({ P, cards, cardAttr, hide }) {
           <div style={{ whiteSpace: "pre-wrap" }}>CPU：{done.reply}</div>
         </div>
       )}
-      {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>あとで答える質問はありません。</div>}
+      {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>あとで答える質問はありません。{hide && hide.size > 0 && <><br />いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</>}</div>}
+      {list.length > 0 && hide && hide.size > 0 && <div style={{ fontSize: 11.5, color: P.sub }}>いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</div>}
       {list.map((x) => {
         const on = openId === x.id;
         const opts = optsOf(x.q);
@@ -257,7 +260,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "78vh", background: P.bg, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : `CPUとチャット${open.length ? `（質問あと${open.length}つ）` : ""}`}</b>
+          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : `CPUとチャット${open.length ? `（質問あと${tsu(open.length)}）` : ""}`}</b>
           {items.length > 0 && !open.length && !showTaught && (
             <button
               onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
