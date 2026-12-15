@@ -23,6 +23,7 @@ import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxd7Run, perD7 } from "./fx/d7.js"; // 担当 d（6回目）
+import { fxd8Run, perD8 } from "./fx/d8.js"; // 担当 d（7回目）
 
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
@@ -5363,6 +5364,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
   AUTO.fxc5 = 1; // 担当 c（4回目）：城で要塞化など（src/fx/c5.js）
   AUTO.fxd7 = 1; // 担当 d（6回目）：超GRを見る・墓地から見ないで選ぶ・オールサンライズなど（src/fx/d7.js）
+  AUTO.fxd8 = 1; // 担当 d（7回目）：封印を1つ外す・EXライフを墓地へ・ゴッドのリンクを外す・ガチンコ・ジャッジで見せたカードを出すなど（src/fx/d8.js）
   AUTO.fxd6 = 1; // 担当 d（5回目）：墓地とマナの入れ替えなど（src/fx/d6.js）
 
   AUTO.fxc6 = 1; // 担当 c（5回目）：同じ名前を墓地へ・シールドの数をくらべるなど（src/fx/c6.js）
@@ -5665,6 +5667,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     if (p.b7) return perB7(p, s0, { key: b7Key(s0) }); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした相手のシールドの数（src/fx/b7.js）
     if (p.a4) return perA4(p, s0, src, fxRef.current); // 担当 a（3回目）：選んだカードの文明の数（src/fx/a4.js）
+    if (p.d8) return perD8(p, s0, src, { isCreature }); // 担当 d（7回目）：自分のクリーチャーが持つ文明の数（src/fx/d8.js）
     if (p.d7) return perD7(p, s0, src, { vs: !!vs, oppSnap, oppCard, matchFilter }); // 担当 d（6回目）：すべての墓地の同じ名前・相手の墓地・5からシールドを引いた数（src/fx/d7.js）
     if (p.b5) return perB5(p, s0, fxRef.current, { vs: !!vs, oppSnap, isCreature, costOf }); // 担当b（4回目）：コストが異なる自分のクリーチャー・相手のシールドの数・ガチンコ・ジャッジで勝った数（src/fx/b5.js）
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
@@ -6252,6 +6255,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "fxc5": // 担当 c（4回目）（src/fx/c5.js）
         return fxc5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), vs: !!vs, mkEff, queue: (l) => queueRef.current && queueRef.current(l), lastCast: lastCastRef.current, setCur: (c) => (fxRef.current = c) });
+      case "fxd8m": // 担当 d（7回目）：してもよい（する・しないを聞いてから）
+      case "fxd8": // 担当 d（7回目）（src/fx/d8.js）
+        return fxd8Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), unsealOne });
       case "fxd7": // 担当 d（6回目）（src/fx/d7.js）
         return fxd7Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src));
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）

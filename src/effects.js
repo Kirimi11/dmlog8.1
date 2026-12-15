@@ -12,6 +12,7 @@ import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 import { normA5, preA5 } from "./fx/a5.js";
 import { normD6, extra_d6 } from "./fx/d6.js";
 import { normD7, extra_d7 } from "./fx/d7.js";
+import { normD8, extra_d8 } from "./fx/d8.js";
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -250,6 +251,7 @@ export function cleanText(e) {
   t = normA5(t); // 担当 a（4回目）（src/fx/a5.js）
   t = normD6(t); // 担当 d（5回目）（src/fx/d6.js）
   t = normD7(t); // 担当 d（6回目）（src/fx/d7.js）
+  t = normD8(t); // 担当 d（7回目）（src/fx/d8.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
@@ -1161,6 +1163,11 @@ function parseSentence(s0, ctx) {
     const y = extra_d7(String(s0 || "").trim(), ctx || {});
     if (y) return y;
   }
+  // 担当 d（7回目）の読み取り（src/fx/d8.js）：決まった文だけ
+  {
+    const y = extra_d8(String(s0 || "").trim(), ctx || {});
+    if (y) return y;
+  }
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
   if (a2) return a2;
   const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
@@ -2009,11 +2016,13 @@ export function parseFace(e, kind) {
         sents[ci] = cm[3];
       }
     }
-    const mi = sents.findIndex((x) => /^(?:そうしたら、|そしたら、|そうした場合、|その後、)?次の(?:うち|中から|いずれか|能力|効果)[^。]*?(?:選|行|使)/.test(x));
+    const mi = sents.findIndex((x) => /^(?:そうしたら、|そしたら、|そうした場合、|その後、|自分が勝ったら、)?次の(?:うち|中から|いずれか|能力|効果)[^。]*?(?:選|行|使)/.test(x));
     if (opts.length && mi >= 0) {
       steps.push(...parseBody(sents.slice(0, mi).join("")));
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
       const ifP = /^(?:そうしたら|そしたら|そうした場合)、/.test(sents[mi]);
+      // 担当 d（7回目）：「ガチンコ・ジャッジする。自分が勝ったら、次のうちいずれか1つを選ぶ」（希望の絆 鬼修羅）：勝った時だけ選ぶ
+      const gWin = /^自分が勝ったら、/.test(sents[mi]) ? steps.filter((x) => x.k === "gachi").pop() : null;
       // 選択肢が1つで「次の能力をN回行う」：その能力をN回続けて使う
       const nx = opts.length === 1 && sents[mi].match(/^次の(?:能力|効果)を(\d+)回(?:行う|使う)。$/);
       if (nx) {
@@ -2031,7 +2040,7 @@ export function parseFace(e, kind) {
         const g = ++gid;
         steps.push({ k: "if", c: { ...modeIf.c, neg: false }, text: modeIf.text, g });
         steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
-      } else steps.push({ k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
+      } else steps.push({ ...(gWin ? { gg: gWin.g } : {}), k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
       return steps;
     }
     return parseBody(body);
@@ -2152,6 +2161,8 @@ export function stepLabel(x) {
     case "fxc5": // 担当 c（4回目）
     case "fxd6": // 担当 d（5回目）
     case "fxd7": // 担当 d（6回目）
+    case "fxd8": // 担当 d（7回目）
+    case "fxd8m":
 
     case "fxc6": // 担当 c（5回目）
     case "fxc7": // 担当 c（6回目）
