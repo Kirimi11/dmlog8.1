@@ -6,7 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -7639,7 +7639,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const ready = readyIds.length;
     // ダブル・ブレイカーなども数える：ブレイクの多いクリーチャーでシールドを割って、残りの1体でとどめ
     const brks = readyIds.map((id) => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } }).sort((a, b) => b - a);
-    const brkSum = brks.slice(0, Math.max(0, ready - 1)).reduce((a, b) => a + b, 0);
+    // 相手のタップしていないブロッカーは、ブレイクの多いクリーチャーから止めると考える（その分を引く）
+    const blkUp = ob.filter((x) => x.n && !x.tap && cardTags(oppCard(x.n)).blocker);
+    const brkLeft = brks.slice(blkUp.length);
+    const brkSum = brkLeft.slice(0, Math.max(0, brkLeft.length - 1)).reduce((a, b) => a + b, 0);
     const pol = r.pol;
     const extra = pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0;
     return {
@@ -7654,10 +7657,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ohand: oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null,
       board: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).length,
       oboard: ob.filter((x) => !x.nc).length,
-      oblk: ob.filter((x) => x.n && !x.tap && cardTags(oppCard(x.n)).blocker).length,
+      oblk: blkUp.length,
+      oblkP: blkUp.reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のブロッカーのいちばん大きいパワー
+      omax: ob.filter((x) => !x.nc).reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のクリーチャーのいちばん大きいパワー
+      ready,
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
-      lethal: ready > 0 && brkSum >= opS + extra,
+      lethal: brkLeft.length > 0 && brkSum >= opS + extra,
     };
   };
   const cpuTick = () => {
@@ -7874,6 +7880,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
     const ctx = cpuCtx();
     ctx.free = free.length; // いま使えるマナ（多色をマナに置くとタップされるので、計画のカードが使えなくならないかを見る）
+    ctx.charged = !!r.charged; // マナに置く前なら、計画のカードはマナに置いてから使う（pickUse）
     const pf = policyNow(prof, ctx);
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => mCivs(s0, m))).length; // 文明ごとに別のマナ（112.2a）
     const info = (id) => {
@@ -7905,6 +7912,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         r.plan = pl;
         r.planT = s0.turn;
+        r.planUsed = (r.used || []).length; // 計画を立てたあとで使ったカード（pickUse が計画から引く）
         r.planKnown = new Set(hand);
         // ログは計画が変わったときだけ（同じ文は出さない。同じターンの立て直しは、次のターンからの予定が同じで、
         // このターンに使うカードが前の計画にあったもの（使い終わって減っただけ）なら出さない）
@@ -7922,7 +7930,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           // ignore
         }
       }
-      ctx.plan = planW && r.plan ? { ...r.plan, w: planW } : null;
+      ctx.plan = planW && r.plan ? { ...r.plan, w: planW, done: (r.used || []).slice(r.planUsed || 0) } : null;
     }
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
@@ -7974,10 +7982,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const at = at0 == null ? null : at0 * st0.atk;
         r.atkMax = at == null || pf.all ? 99 : Math.floor(at) + (Math.random() < at - Math.floor(at) ? 1 : 0);
       }
-      if (!lethal && r.atkN >= r.atkMax) return false;
-      const id = atk[0];
-      r.tried.add("a" + id);
+      // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
       const bs = boardStats(s0);
+      const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      atk.sort((a, b) => edgeOf(b) - edgeOf(a));
+      const id = atk[0];
+      const edge = edgeOf(id);
+      if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
+      r.tried.add("a" + id);
       const myP = (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))) : [];
@@ -7987,7 +7999,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(1500);
         return true;
       }
-      if ((lethal || pf.all || r.atkMax < 99 || Math.random() < aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1)) && (!sickOf(id) || plHaste(id))) {
+      // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
+      const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
+      if ((lethal || pf.all || edge >= 0.7 || Math.random() < Math.max(edge, habit)) && (!sickOf(id) || plHaste(id))) {
         r.atkN++;
         attack(id, "player");
         pause(1500);

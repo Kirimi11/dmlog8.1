@@ -461,9 +461,34 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   if (!cands.length) return null;
   const us = (p && p.use) || {};
   const cb = (p && p.combo) || {};
+  // 先読みの計画：このターンに使う予定のカード（もう使った分は引く）。払えるなら、くせより計画を優先する
+  const pl = ctx && ctx.plan;
+  const nowLeft = pl ? [...(pl.now || [])] : [];
+  ((pl && pl.done) || []).forEach((n) => nowLeft.includes(n) && nowLeft.splice(nowLeft.indexOf(n), 1));
+  const planHit = cands.filter((c) => nowLeft.includes(c.n));
+  // 計画のカードがまだ払えない：マナに置く前なら、ほかのカードでマナを減らさずに待つ（置いたあとで使う）
+  if (pl && nowLeft.length && !planHit.length && ctx.charged === false && pl.charge) return null;
+  // 計画がないとき：今のマナをいちばん多く使い切れる組み合わせのカードを先に（3コストを使って1マナ余らせるより、4コスト）
+  // waste[id]：そのカードを使ったときに、このターン使い切れずに余るマナ（いちばん使い切れる組み合わせとの差）
+  const waste = {};
+  if (!planHit.length && ctx && ctx.free != null) {
+    const list = cands.slice(0, 12);
+    const withC = {};
+    let best = 0;
+    const walk = (i, sum, ids) => {
+      if (sum > ctx.free) return;
+      best = Math.max(best, sum);
+      ids.forEach((x) => (withC[x] = Math.max(withC[x] || 0, sum)));
+      for (let j = i; j < list.length; j++) walk(j + 1, sum + (list[j].cost || 0), [...ids, list[j].id]);
+    };
+    walk(0, 0, []);
+    list.forEach((c) => (waste[c.id] = best - (withC[c.id] || 0)));
+  }
   const score = (c) => {
     const u = us[c.n];
     let s = (c.cost || 0) * 1.0;
+    if (planHit.includes(c)) s += 15 * Math.max(1, pl.w || 1);
+    else if (waste[c.id]) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
@@ -478,12 +503,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.card[c.n] === "use") s += 8;
     if (pf.card[c.n] === "mana") s -= 4;
     // 先読みの計画：このターンに使う予定のカードを先に、あとのターンの予定のカードはあとで
-    const pl = ctx && ctx.plan;
-    if (pl) {
-      const pw = pl.w || 1;
-      if ((pl.now || []).includes(c.n)) s += 4 * pw;
-      else if ((pl.later || []).includes(c.n)) s -= 2 * pw;
-    }
+    if (pl && !planHit.includes(c) && (pl.later || []).includes(c.n)) s -= 2 * (pl.w || 1);
     s += 4 * exFx(ex, "use", c, { ...(ctx || {}), turn }, rf);
     return s + Math.random() * 0.6;
   };
@@ -630,6 +650,36 @@ export function aggression(p, ctx = null) {
   // 覚えた例（「この場面は攻撃しないほうがよかった」など）：似た場面ほど強く効く
   g += 0.12 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "atk", null, ctx)));
   return Math.max(0.1, Math.min(1, g + pf.atk));
+}
+// 攻撃したほうがよい場面か（記録のくせに関係なく）：0〜1。くせは強さを変えるだけで、止めない
+// ctx：lethal・oshield・oblk（タップしていない相手のブロッカー）・oblkP（その中でいちばん大きいパワー）・board・oboard・omax（相手のクリーチャーのいちばん大きいパワー）・shield
+// a：攻撃するクリーチャー { p: パワー, blocker: ブロッカーか }
+export function attackEdge(p, ctx = null, a = {}) {
+  if (!ctx) return 0;
+  if (ctx.lethal) return 1;
+  const pf = policyNow(p, ctx);
+  if (pf.no) return 0;
+  const oblk = ctx.oblk || 0;
+  const oboard = ctx.oboard || 0;
+  const myP = a.p || 0;
+  // 攻撃してタップしても、相手のクリーチャーに倒されない（相手にクリーチャーがいない・こちらのほうが強い）
+  const safe = !oboard || myP > (ctx.omax || 0);
+  // ブロッカーがいても、こちらのほうが強ければブロックされても負けない
+  const blkOk = !oblk || (myP > (ctx.oblkP || 0) && safe);
+  let e = 0;
+  if (!oboard && !oblk) e = 0.9; // 相手の盤面が空
+  else if (blkOk) {
+    if (ctx.oshield != null && ctx.oshield <= 2) e = 0.85; // シールドが少ない：押し切る
+    else if ((ctx.board || 0) >= oboard + 2) e = 0.8; // こちらの盤面がはっきり強い
+    else if (safe) e = 0.7; // 失うものがない
+    if (oblk) e -= 0.15;
+  }
+  // 自分のシールドが少ないのに、相手にクリーチャーがいる：ブロッカーは守りに残す
+  if (a.blocker && ctx.shield != null && ctx.shield <= 2 && oboard) e *= 0.3;
+  // 教えてもらった方針（「守り」「慎重に」など）は守る：その分だけ弱める
+  if (pf.atk < 0) e += pf.atk * 2;
+  if (pf.all) e = Math.max(e, 0.9);
+  return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
 // 召喚より先に攻撃するか
 export function attackFirst(p, ctx = null) {
