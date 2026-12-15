@@ -75,14 +75,14 @@ function extraC8(s, ctx) {
   // 「こうして出したカードがクリーチャーなら、このターン「スピードアタッカー」を与え、タマシードならカードを1枚引く」（MAX鬼無双）
   if (/^こうして出したカードがクリーチャーなら、このターン「スピードアタッカー」を与え、タマシードならカードを1枚引く$/.test(s))
     return [
-      { k: "grant", target: "last", f: null, until: "turn", text: `このターン、そのクリーチャーに「${SA}」を与える`, power: 0, kws: [SA], bplus: 0 },
+      { k: "grant", target: "last", f: null, until: "turn", text: `このターン、「${SA}」を得る`, power: 0, kws: [SA], bplus: 0 },
       { k: "fxc8", op: "tamadraw", text: "出したカードがタマシードなら、カードを1枚引く" },
     ];
   // 「クリーチャーなら出し、「スピードアタッカー」を与える」（バンキシーの魔盤）：めくったカード
   if (/^クリーチャーなら出し、「スピードアタッカー」を与える$/.test(s))
     return [
       { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "クリーチャー（めくったカード）" },
-      { k: "grant", target: "last", f: null, until: "turn", text: `このターン、そのクリーチャーに「${SA}」を与える`, power: 0, kws: [SA], bplus: 0 },
+      { k: "grant", target: "last", f: null, until: "turn", text: `このターン、「${SA}」を得る`, power: 0, kws: [SA], bplus: 0 },
     ];
   // 「その後、それを山札の上からバトルゾーンに戻す」（テキサス・ストーム）
   if (/^(?:その後、)?それを山札の上からバトルゾーンに戻す$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "battle", may: false }];
@@ -110,7 +110,7 @@ function extraC8(s, ctx) {
   if ((m = s.match(/^【C8:LOOKOUT:([^:】]+):([01])】$/)))
     return [
       { k: "pick", from: "look", n: 99, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { word: m[1] }, cond: m[1] },
-      ...(m[2] === "1" ? [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、それらの${m[1]}に「${SA}」を与える`, power: 0, kws: [SA], bplus: 0 }] : []),
+      ...(m[2] === "1" ? [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、「${SA}」を得る`, power: 0, kws: [SA], bplus: 0 }] : []),
       { k: "rest", to: "mana", tap: true, bottom: false, shuffle: false, ordered: false },
     ];
   // 「自分の山札を見て、その中から、自分のタマシードの枚数以下のコストの、光または水の進化クリーチャーを1体、出してもよい」（スターマンの天海珠）
@@ -201,7 +201,7 @@ export function fxc8Run(x, api) {
       const own = moved.find((id) => s0.z.grave.includes(id));
       if (own != null) {
         const n = s0.cards[own].n;
-        const g = s0.z.grave.filter((id) => id !== own && s0.cards[id].n === n && api.isCreature(s0.cards[id].c));
+        const g = s0.z.grave.filter((id) => s0.cards[id].n === n && api.isCreature(s0.cards[id].c));
         if (!g.length) return flash(`墓地に同じ名前のクリーチャー（《${n}》）がありません`);
         return api.insert([{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, only: g, cond: `《${n}》（同じ名前のクリーチャー）` }]);
       }
