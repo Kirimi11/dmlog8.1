@@ -7687,9 +7687,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.same = sig === r.last ? r.same + 1 : 0;
     if (sig !== r.last || !r.since) r.since = now;
     r.last = sig;
-    // 見張り：処理中の効果が30秒進まなければ、その効果をここで中止して先へ進む（CPUのターンが止まったままにならないように）。
+    // 見張り：処理中の効果が90秒進まなければ、その効果をここで中止して先へ進む（CPUのターンが止まったままにならないように）。
     // 「自動の処理を中止する」は2回押しが要るが、上の抜け方では間があいて1回目の押しが切れてしまうので、ここで直接やめる
-    if (fx && fx.steps.length && now - r.since > 30000) {
+    if (fx && fx.steps.length && now - r.since > 90000) {
       r.since = now;
       r.same = 0;
       change(`CPU：《${fx.name || "効果"}》の処理を進められないので、ここで中止しました（残りは省略）`, () => {});
