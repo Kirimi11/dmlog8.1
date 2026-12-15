@@ -21,6 +21,7 @@ import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfSh
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
+import { fxd7Run, perD7 } from "./fx/d7.js"; // 担当 d（6回目）
 
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
@@ -2460,6 +2461,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
+    if (to === "use" && from !== "use") c.uFrom = from;
+    if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
     // 超GR・超次元ゾーンへ戻ったカードの本来の行き先（墓地なら「破壊された」：オーラの「これを付けたクリーチャーが破壊された時」で使う）
     if (auraTo && auraTo.to !== to) c.gto = auraTo.to;
     else delete c.gto;
@@ -5232,6 +5236,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
   AUTO.fxc5 = 1; // 担当 c（4回目）：城で要塞化など（src/fx/c5.js）
+  AUTO.fxd7 = 1; // 担当 d（6回目）：超GRを見る・墓地から見ないで選ぶ・オールサンライズなど（src/fx/d7.js）
   AUTO.fxd6 = 1; // 担当 d（5回目）：墓地とマナの入れ替えなど（src/fx/d6.js）
 
   AUTO.fxc6 = 1; // 担当 c（5回目）：同じ名前を墓地へ・シールドの数をくらべるなど（src/fx/c6.js）
@@ -5276,11 +5281,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const feRef = useRef({}); // フォートE：召喚するときにタップしたマナ
   const odOk = (id, x) => x.od == null || (odPaidRef.current[id] || []).includes(x.od) || (x.od === "" && (odPaidRef.current[id] || []).length > 0);
   const sumRef = useRef(null); // 召喚して出しているカード（「召喚によって出た時」を使う）
+  // 担当 d（6回目）：手札から出る（出た）カードか（「このクリーチャーが自分の手札から出た時」）。使うときは出す前に手順を作るので、まだ手札・使うゾーンにあることもある
+  const fromHandNow = (id) => {
+    const s0 = live.current;
+    const c = s0.cards[id];
+    if (!c) return false;
+    const z = zoneOf(s0, id);
+    return z === "hand" || (z === "use" && c.uFrom === "hand") || (z === "battle" && c.ent === "hand");
+  };
   const stepsFor = (id, mode, evoNow) => {
     const c = live.current.cards[id];
     const r = c && effectsOf(c.c, mode);
     const evolved = !!evoNow || !!(c && (c.under || []).length);
-    return r && r.steps.length ? r.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id })) : [];
+    return r && r.steps.length ? r.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.handOnly || fromHandNow(id)) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id })) : [];
   };
   // ファイナル革命：同じターン（極限はゲーム中）に他のファイナル革命を使っていなければ、効果の手順を返す
   const frRef = useRef({ turn: -1, game: null });
@@ -5324,7 +5337,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const parts = [];
     if (r && mode !== "spell" && r.abil && r.abil.length > 1 && r.abil.every((a) => a.steps.length)) {
       r.abil.forEach((a) => {
-        const st2 = a.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id }));
+        const st2 = a.steps.filter((x) => (!x.evoOnly || evolved) && (!x.sumOnly || sumRef.current === id) && (!x.noSum || sumRef.current !== id) && (!x.handOnly || fromHandNow(id)) && (!x.viaOnly || viaRef.current[id] === x.viaOnly) && odOk(id, x)).map((x) => ({ ...x, src: id }));
         if (st2.length) parts.push(st2);
       });
     } else {
@@ -5516,6 +5529,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     if (p.a4) return perA4(p, s0, src, fxRef.current); // 担当 a（3回目）：選んだカードの文明の数（src/fx/a4.js）
+    if (p.d7) return perD7(p, s0, src, { vs: !!vs, oppSnap, oppCard, matchFilter }); // 担当 d（6回目）：すべての墓地の同じ名前・相手の墓地・5からシールドを引いた数（src/fx/d7.js）
     if (p.b5) return perB5(p, s0, fxRef.current, { vs: !!vs, oppSnap, isCreature, costOf }); // 担当b（4回目）：コストが異なる自分のクリーチャー・相手のシールドの数・ガチンコ・ジャッジで勝った数（src/fx/b5.js）
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
     if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
@@ -5842,12 +5856,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!ids.length) return [];
         // 「こうして墓地に置いたカード以下のコスト」で使う（覚悟の決闘）
         if (x.markCost) fxRef.current = { ...fxRef.current, lastCost: Math.max(...ids.map((id) => parseInt(s0.cards[id].c.k, 10) || 0)) };
-        change(`効果：残り${ids.length}枚を${x.shuffle ? "シャッフルして" : ""}${toLabel(x)}へ`, (s) => {
+        change(`効果：残り${ids.length}枚を${x.shuffle ? "シャッフルして" : ""}${s0.lookFrom === "gr" && x.to === "deck" ? (x.bottom ? "超GRの下" : "超GRの上") : toLabel(x)}へ`, (s) => {
           const back = x.shuffle ? shuffle(ids) : ids;
           if (x.to === "deck") {
             s.z.look = [];
             back.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false, tap: false }));
-            s.z.deck = x.bottom ? [...s.z.deck, ...back] : [...back, ...s.z.deck];
+            const dz = s0.lookFrom === "gr" ? "gr" : "deck"; // 担当 d（6回目）：超GRから見たカードは超GRへ戻す
+            s.z[dz] = x.bottom ? [...s.z[dz], ...back] : [...back, ...s.z[dz]];
           } else back.forEach((id) => (place(s, id, x.to), x.tap && x.to === "mana" && (s.cards[id] = { ...s.cards[id], tap: true }))); // tap：担当b「タップしてマナゾーンに置く」
           s.lookFrom = null;
         });
@@ -6091,6 +6106,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "fxc5": // 担当 c（4回目）（src/fx/c5.js）
         return fxc5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), vs: !!vs, mkEff, queue: (l) => queueRef.current && queueRef.current(l), lastCast: lastCastRef.current, setCur: (c) => (fxRef.current = c) });
+      case "fxd7": // 担当 d（6回目）（src/fx/d7.js）
+        return fxd7Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src));
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
         return fxd6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), stackOnShield });
       case "fxa":
@@ -9010,8 +9027,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const ids = st.z.look;
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>残り{ids.length}枚を{x.bottom ? "山札の下" : "山札の上"}へ戻す順番を、タップして選んでください</div>
-                    <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? "1番が先に山札の下に入り、そのあとのカードがその下へ" : "1番が山札の一番上"}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
+                    <div style={{ fontSize: 13 }}>残り{ids.length}枚を{st.lookFrom === "gr" ? "超GR" : "山札"}の{x.bottom ? "下" : "上"}へ戻す順番を、タップして選んでください</div>
+                    <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? `1番が先に${st.lookFrom === "gr" ? "超GR" : "山札"}の下に入り、そのあとのカードがその下へ` : `1番が${st.lookFrom === "gr" ? "超GR" : "山札"}の一番上`}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {ids.map((id) => {
                         const k = fx.sel.indexOf(id) + 1;
