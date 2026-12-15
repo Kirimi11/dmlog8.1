@@ -99,7 +99,7 @@ export function sortDeckRows(rows, mode) {
   if (mode === "civ") return r.sort((a, b) => civKey(a) - civKey(b) || byCost(a, b));
   if (mode === "count") return r.sort((a, b) => b.q - a.q || byCost(a, b));
   if (mode === "type") return r.sort((a, b) => typeRank(a.c) - typeRank(b.c) || byCost(a, b));
-  // 新カード順：公式の商品一覧で新しく収録されたものから（c.o が小さいほど新しい。わからないものは後ろ）
+  // 新カード順：はじめて発売された日が新しいものから（c.o が小さいほど新しい。わからないものは後ろ。tools/carddata/release_order.py）
   if (mode === "new") return r.sort((a, b) => newRank(a.c) - newRank(b.c) || byCost(a, b));
   return r.sort(byCost);
 }
