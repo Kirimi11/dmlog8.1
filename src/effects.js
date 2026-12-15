@@ -6,6 +6,7 @@ import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
 import { normB5, extra_b5 } from "./fx/b5.js";
+import { normB6, extra_b6 } from "./fx/b6.js";
 import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 import { normA5, preA5 } from "./fx/a5.js";
@@ -238,6 +239,7 @@ export function cleanText(e) {
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
   t = normB5(t); // 担当 b（4回目）の言い回しのそろえ（src/fx/b5.js）
+  t = normB6(t); // 担当 b（5回目）の言い回しのそろえ（src/fx/b6.js）
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
   t = normA5(t); // 担当 a（4回目）（src/fx/a5.js）
   return normA2(normC(t));
@@ -369,6 +371,7 @@ export function matchFilter(f, c) {
   if (f.max != null && !(k <= f.max)) return false;
   if (f.min != null && !(k >= f.min)) return false;
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
+  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq)) return false; // 同じ名前（担当 b 5回目）
   if (f.notName && faces.some((x) => (x.n || "") === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.kw))) return false;
@@ -1172,6 +1175,11 @@ function parseSentence(s0, ctx) {
     // 担当 b（4回目）の読み取り（src/fx/b5.js）
     {
       const y = extra_b5(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
+    // 担当 b（5回目）の読み取り（src/fx/b6.js）
+    {
+      const y = extra_b6(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
   }
@@ -2099,6 +2107,7 @@ export function stepLabel(x) {
   const opt = x.may ? "（任意）" : "";
   if (x.b5label) return x.b5label + opt; // 担当 b（4回目）：数を数える手順の見出し（src/fx/b5.js）
   if (x.k === "fxb5") return x.text || "効果"; // 担当 b（4回目）
+  if (x.k === "fxb6") return x.text || "効果"; // 担当 b（5回目）
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
