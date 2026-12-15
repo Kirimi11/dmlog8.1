@@ -38,7 +38,7 @@
 - 作業ルールの整備は 2026-12-04 のセッションで行った。経緯の詳細は PROGRESS.md を参照。
 - 自動compactの閾値70%は `.claude/settings.json` で設定している（クラウド環境の環境変数としての設定はサーバーに拒否されたため）。この設定はセッション開始時に読まれる。
 - Vercel との対応: リポジトリ mindjob → プロジェクト mindjob（自動デプロイ有効）。リポジトリ dmlog8.1 → プロジェクト dmlog8-1（自動デプロイはユーザーが停止中）。Vercel API（api.vercel.com）はこの環境から認証済みで使える。
-- dmlog8-1 の本番は 12/3 のコミット「Update app from deck-tracker.zip」の内容のまま公開中。未完成の機能を含む可能性があるが、ユーザーの判断で「そのまま」にしている。戻したり作り直したりしないこと。
+- dmlog8-1 の本番は、2026-12-15 にユーザーの許可（「新カード順までの機能は出来次第8-1に反映していいよ」）を得て、main の d782868 を Vercel API で手動デプロイした内容で公開中（自動デプロイは止めたまま）。次に本番へ反映するときも、そのつどユーザーの許可を得ること。
 - 進捗の見せ方: ①返信内の一覧（%と残り時間つき）②画面のタスクリスト ③PROGRESS.md（GitHub からスマホで見られる）。
 - 自動モードの安全チェックで、main への push などが止められることがある。止められたら理由と必要な許可を短く伝えて、ユーザーに判断してもらう。
 
@@ -54,4 +54,4 @@
 - データの書き出し・読み込み（BattleRecord.jsx）：CPUの記録・CPU用デッキ・CPUの質問・一人回しの設定・合言葉・よく使う順・絵柄（LOCAL_EXTRA_KEYS）と入力履歴（carriedSuggestions）も入れる。読み込みはファイルを選んだら「いまのデータにまとめる（どちらも残す）」か「ファイルの内容で置きかえる」を選ぶ（まとめ方は src/importMerge.js の mergeBoardData：同じ id・同じ中身は1つ。CPUの記録は mergeCpuAll でプレーの数を足し、uid と mrg で同じ分を二重に足さない。テストは node tools/import-merge-test.mjs）。
 - 対戦の攻撃：守る側はブレイク後、S・トリガーなどの処理が終わったら trigdone を送り、攻撃側の「攻撃の終わり」（atkEnd）はそれを待つ（atkres の trig）。勝負がついたら処理中・待機中の効果は片づける（vsFinish）。ログは「画像で保存」（logVideo.js の renderLogImages。長いと何枚かに分ける）。
 - 育てているCPUだけの書き出し・読み込み：CPUと対戦の準備画面の①に「CPUを書き出す」「CPUを読み込む」（cpu.js の exportCpuData・importCpuData。type "dmlog-cpu" のJSON。同じ名前の記録はプレーの数を足す（importMerge.js の mergeCpuAll）。CPU用のデッキはこの端末にないときだけ入れる。全体の書き出しファイルのCPU部分も読める）。
-- デッキ機能のロック：下の「デッキ」タブ（デッキ作成・一人回し・対戦・CPU）は、設定の「デッキ機能」にコード（DMLOG-DECK。cpu.js の deckOn・unlockDeck、SHA-256 だけ置く）を入れた端末だけ出る。一度開いたら閉じない（localStorage dmlog_deck_on。書き出しにも入れる）。前からデッキ（deck_lists）がある端末・実験機能を開いた端末はコードなしで開いたことにする。設定の「実験機能」の行はデッキ機能を開いた後だけ出る。
+- デッキ機能のロック：下の「デッキ」タブ（デッキ作成・一人回し・対戦・CPU）は、設定の「デッキ機能」にコード（DMLOG-DECK。cpu.js の deckOn・unlockDeck、SHA-256 だけ置く）を入れた端末だけ出る。一度開いたら閉じない（localStorage dmlog_deck_on。書き出しにも入れる）。前からデッキ（deck_lists）がある端末・実験機能を開いた端末はコードなしで開いたことにする。設定の「実験機能」の行はデッキ機能を開いた後だけ出る。下の「サイコロ」タブも実験機能（CPU対戦）を開いた端末だけ出る（BattleRecord.jsx の labOk）。
