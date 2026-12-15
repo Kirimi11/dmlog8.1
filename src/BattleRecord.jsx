@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpu.js";
+import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck, mergeCpuProfiles } from "./cpu.js";
+import { mergeBoardData } from "./importMerge.js";
 import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
@@ -1708,13 +1709,21 @@ const readLocalExtras = () => {
   return out;
 };
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
-const writeLocalExtras = (ex) => {
-  if (!ex || typeof ex !== "object") return 0;
-  let n = 0;
+// merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。チャットは両方。ほかはこの端末にないものだけ入れる
+// 戻り値 { n: 戻したものの数, cpu: CPUの記録をまとめた結果 }
+const writeLocalExtras = (ex, merge = false) => {
+  const out = { n: 0, cpu: null };
+  if (!ex || typeof ex !== "object") return out;
   LOCAL_EXTRA_KEYS.forEach((k) => {
     if (typeof ex[k] !== "string") return;
     try {
       let v = ex[k];
+      if (merge && k === "dmlog_cpu_prof") {
+        out.cpu = mergeCpuProfiles(JSON.parse(v) || {});
+        out.n++;
+        return;
+      }
+      if (merge && k !== "dmlog_cpu_chat" && window.localStorage.getItem(k) != null) return;
       if (k === "dmlog_cpu_prof") {
         const cur = JSON.parse(window.localStorage.getItem(k) || "{}") || {};
         const inc = JSON.parse(v) || {};
@@ -1729,12 +1738,12 @@ const writeLocalExtras = (ex) => {
         v = JSON.stringify([...cur, ...inc.filter((x) => x && !ids.has(x.id))].slice(-200));
       }
       window.localStorage.setItem(k, v);
-      n++;
+      out.n++;
     } catch {
       // ignore
     }
   });
-  return n;
+  return out;
 };
 
 function mergedSuggestionCounts(matches, carried, field) {
@@ -2934,6 +2943,8 @@ export default function BattleRecord() {
   const [pendingEncryptedImport, setPendingEncryptedImport] = useState(null);
   const [decryptLoading, setDecryptLoading] = useState(false);
   const [importMessage, setImportMessage] = useState(null);
+  const [pendingImport, setPendingImport] = useState(null); // 読み込むファイル（読み方を選ぶ前）
+  const [importBusy, setImportBusy] = useState(false);
   const [importLoading, setImportLoading] = useState(false);
   const [geminiApiKey, setGeminiApiKey] = useState("");
   const [geminiUsage, setGeminiUsage] = useState({ day: "", count: 0, exhausted: false });
@@ -4424,15 +4435,36 @@ export default function BattleRecord() {
     ? Math.floor((Date.now() - new Date(lastBackupAt).getTime()) / (24 * 60 * 60 * 1000))
     : null;
 
+  // 入力履歴：今の候補に足す（回数は多い方）
+  const mergeCarriedSuggestions = async (inc) => {
+    if (!inc || typeof inc !== "object") return;
+    const next = { ...EMPTY_SUGGESTIONS };
+    Object.keys(EMPTY_SUGGESTIONS).forEach((f) => {
+      const cur = { ...((carriedSuggestions && carriedSuggestions[f]) || {}) };
+      Object.entries(inc[f] || {}).forEach(([k, v]) => {
+        if (typeof v === "number" && (!(k in cur) || v > cur[k])) cur[k] = v;
+      });
+      next[f] = cur;
+    });
+    setCarriedSuggestions(next);
+    try {
+      await window.storage.set(keyFor(SUGGESTIONS_KEY, activeBoardId), JSON.stringify(next), false);
+    } catch {
+      // 入力候補は補助データなので、失敗しても続ける
+    }
+  };
+
+  // ファイルの内容で置きかえる
   const applyImportedData = async (data) => {
     if (Array.isArray(data.matches)) await persist(data.matches);
     if (data.tournamentPhotos && typeof data.tournamentPhotos === "object") {
       await persistPhotos(data.tournamentPhotos);
     }
     if (Array.isArray(data.tournamentPoints)) await persistPoints(data.tournamentPoints);
+    // デッキリストを先に（デッキリストを保存すると図鑑のカードを合わせ直すので、図鑑はそのあと）
+    if (Array.isArray(data.deckLists)) await persistDeckLists(data.deckLists);
     if (Array.isArray(data.deckProfiles)) await persistProfiles(data.deckProfiles);
     if (Array.isArray(data.links)) await persistLinks(data.links);
-    if (Array.isArray(data.deckLists)) await persistDeckLists(data.deckLists);
     if (Array.isArray(data.cardKeywords)) await setKeywordList(data.cardKeywords);
     if (data.cardKeywordDefs && typeof data.cardKeywordDefs === "object") await setKeywordDefs(data.cardKeywordDefs);
     if (Array.isArray(data.externalMetaShares)) {
@@ -4443,32 +4475,65 @@ export default function BattleRecord() {
     }
     if (Array.isArray(data.forecastSnapshots)) await persistForecastSnapshots(data.forecastSnapshots);
     if (data.periodOverrides && typeof data.periodOverrides === "object") await persistPeriodOverrides(data.periodOverrides);
-    // 入力履歴：今の候補に足す（回数は多い方）
-    if (data.carriedSuggestions && typeof data.carriedSuggestions === "object") {
-      const next = { ...EMPTY_SUGGESTIONS };
-      Object.keys(EMPTY_SUGGESTIONS).forEach((f) => {
-        const cur = { ...((carriedSuggestions && carriedSuggestions[f]) || {}) };
-        Object.entries(data.carriedSuggestions[f] || {}).forEach(([k, v]) => {
-          if (typeof v === "number" && (!(k in cur) || v > cur[k])) cur[k] = v;
-        });
-        next[f] = cur;
-      });
-      setCarriedSuggestions(next);
-      try {
-        await window.storage.set(keyFor(SUGGESTIONS_KEY, activeBoardId), JSON.stringify(next), false);
-      } catch {
-        // 入力候補は補助データなので、失敗しても続ける
-      }
-    }
+    await mergeCarriedSuggestions(data.carriedSuggestions);
     const ex = writeLocalExtras(data.localExtras);
-    setImportMessage(ex ? "読み込みが完了しました（CPU対戦の記録・CPU用のデッキ・設定も戻しました）。" : "読み込みが完了しました。");
+    setImportMessage(ex.n ? "読み込みが完了しました（CPU対戦の記録・CPU用のデッキ・設定も戻しました）。" : "読み込みが完了しました。");
   };
 
+  // いまのデータにまとめる（どちらも残す。同じものは1つ。importMerge.js の mergeBoardData）
+  const mergeImportedData = async (data) => {
+    const { data: m, stats } = mergeBoardData(
+      {
+        matches,
+        tournamentPhotos,
+        tournamentPoints,
+        deckProfiles,
+        links,
+        deckLists,
+        cardKeywords: getKeywordList(),
+        cardKeywordDefs: getKeywordDefs(),
+        externalMetaShares,
+        externalMatchups,
+        forecastSnapshots,
+        periodOverrides,
+      },
+      data
+    );
+    if (m.matches) await persist(m.matches);
+    if (m.tournamentPhotos) await persistPhotos(m.tournamentPhotos);
+    if (m.tournamentPoints) await persistPoints(m.tournamentPoints);
+    if (m.deckLists) await persistDeckLists(m.deckLists);
+    if (m.deckProfiles || m.deckLists) {
+      // 図鑑のデッキは、元のデッキリストのカードに合わせる（persistDeckLists と同じ）
+      const lists = new Map((m.deckLists || deckLists).map((l) => [l.id, l]));
+      await persistProfiles((m.deckProfiles || deckProfiles).map((p) => (p.deckListId && lists.has(p.deckListId) ? { ...p, cards: lists.get(p.deckListId).cards || [] } : p)));
+    }
+    if (m.links) await persistLinks(m.links);
+    if (m.cardKeywords) await setKeywordList(m.cardKeywords);
+    if (m.cardKeywordDefs) await setKeywordDefs(m.cardKeywordDefs);
+    if (m.externalMetaShares) await persistExternalMeta(m.externalMetaShares);
+    if (m.externalMatchups) await persistExternalMatchups(m.externalMatchups);
+    if (m.forecastSnapshots) await persistForecastSnapshots(m.forecastSnapshots);
+    if (m.periodOverrides) await persistPeriodOverrides(m.periodOverrides);
+    await mergeCarriedSuggestions(data.carriedSuggestions);
+    const ex = writeLocalExtras(data.localExtras, true);
+    const st = (k) => stats[k] || { added: 0, same: 0, updated: 0 };
+    const parts = [`対戦記録 +${st("matches").added}件${st("matches").same ? `（同じもの${st("matches").same}件は1つに）` : ""}`];
+    const decks = st("deckLists").added + st("deckProfiles").added;
+    parts.push(`デッキ +${decks}件`);
+    const others = ["tournamentPoints", "links", "externalMetaShares", "externalMatchups", "tournamentPhotos"].reduce((n, k) => n + st(k).added, 0);
+    if (others) parts.push(`ポイント・写真・リンクなど +${others}件`);
+    if (ex.cpu && (ex.cpu.added || ex.cpu.merged)) parts.push(`CPUの記録 ${[ex.cpu.added ? `新しく${ex.cpu.added}件` : "", ex.cpu.merged ? `プレーを足した${ex.cpu.merged}件${ex.cpu.games ? `（+${ex.cpu.games}戦）` : ""}` : ""].filter(Boolean).join("・")}`);
+    setImportMessage(`まとめました（どちらも残しました）：${parts.join("・")}。`);
+  };
+
+  // ファイルを選んだら（暗号化なら復号したら）、読み方を選んでもらう
   const importBoardData = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
     setImportMessage(null);
+    setPendingImport(null);
     try {
       const text = await file.text();
       const data = JSON.parse(text);
@@ -4476,7 +4541,8 @@ export default function BattleRecord() {
         setPendingEncryptedImport(data);
         return;
       }
-      await applyImportedData(data);
+      if (!data || typeof data !== "object") throw new Error("bad");
+      setPendingImport(data);
     } catch {
       setError("ファイルの読み込みに失敗しました。書き出したJSONファイルを選択してください。");
     }
@@ -4487,13 +4553,29 @@ export default function BattleRecord() {
     setDecryptLoading(true);
     try {
       const data = await decryptJSON(pendingEncryptedImport, importPassword.trim());
-      await applyImportedData(data);
       setPendingEncryptedImport(null);
       setImportPassword("");
+      setPendingImport(data);
     } catch {
       setError("パスワードが違うか、ファイルを復号できませんでした。");
     } finally {
       setDecryptLoading(false);
+    }
+  };
+
+  const runPendingImport = async (how) => {
+    const data = pendingImport;
+    if (!data) return;
+    if (how === "replace" && !window.confirm("いまの記録・デッキなどは消えて、ファイルの内容に置きかわります。よろしいですか？\n（両方残したいときは「キャンセル」→「いまのデータにまとめる」）")) return;
+    setImportBusy(true);
+    try {
+      if (how === "replace") await applyImportedData(data);
+      else await mergeImportedData(data);
+      setPendingImport(null);
+    } catch {
+      setError("読み込みに失敗しました。");
+    } finally {
+      setImportBusy(false);
     }
   };
 
@@ -6912,6 +6994,37 @@ export default function BattleRecord() {
                   キャンセル
                 </button>
               </div>
+            </div>
+          )}
+
+          {pendingImport && (
+            <div style={styles.encryptedImportBox}>
+              <div style={{ ...styles.hintText, fontWeight: 700 }}>
+                どう読み込みますか？
+                {Array.isArray(pendingImport.matches) ? `（ファイルの対戦記録 ${pendingImport.matches.length}件）` : ""}
+              </div>
+              <button
+                onClick={() => runPendingImport("merge")}
+                disabled={importBusy}
+                style={{ ...styles.addMatchToTournamentBtn, marginBottom: 4, border: "1.5px solid #3f8f55", background: "#e9f3ea", color: "#2f6b40", fontWeight: 700 }}
+              >
+                {importBusy ? <Loader2 size={13} className="spin" /> : <Upload size={13} />}
+                いまのデータにまとめる（どちらも残す）
+              </button>
+              <div style={{ ...styles.hintText, marginBottom: 8 }}>
+                おすすめ。いまの記録はそのままで、ファイルにしかない記録・デッキを足します。同じ記録は1つにします。CPUの記録はプレーの数を足します。
+              </div>
+              <button
+                onClick={() => runPendingImport("replace")}
+                disabled={importBusy}
+                style={{ ...styles.boardDeleteBtn, width: "100%", padding: "8px 10px", marginBottom: 4 }}
+              >
+                ファイルの内容で置きかえる
+              </button>
+              <div style={{ ...styles.hintText, marginBottom: 8 }}>いまの記録・デッキなどは消えて、ファイルの内容になります。</div>
+              <button onClick={() => setPendingImport(null)} disabled={importBusy} style={{ ...styles.boardDeleteBtn, color: "#8a7a5c", borderColor: "#c9bfa8" }}>
+                やめる
+              </button>
             </div>
           )}
 
