@@ -2197,7 +2197,12 @@ export function stepLabel(x) {
       return `${x.what === "deck" ? (x.each ? "山札の上から各シールドに1枚ずつ" : x.n > 1 ? `山札の上から${x.n}枚${x.upTo ? "まで" : ""}` : "山札の上から1枚目") : x.what === "look" ? "見ているカード" : "この呪文"}を${x.up ? "表向き" : "裏向き"}のまま、自分のシールド1つの${x.pos === "top" ? "上" : "下"}に置く（束は1つと数える）${x.may ? "（任意）" : ""}`;
     case "tuck":
       return `${x.what === "self" ? "このカード" : "出たカード"}を${x.hostSelf ? "このクリーチャー" : x.hostF === "evo" ? "NEO・進化クリーチャー1体" : "クリーチャー1体"}の下に置く${opt}`;
+    case "aura":
+      return x.kind === "giga" ? "オーラ（ギガ・オレガ・オーラ）を自分のGRクリーチャーに付けてからGR召喚するか、GR召喚を2回してそのうちの1体に付ける" : "オーラを自分のGRクリーチャーに付けるか、GR召喚してそれに付ける";
+    case "auramove":
+      return `付いていたオーラをすべて${ZJ[x.to]}へ`;
     case "pick":
+      if (x.to === "auraon") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーに付ける${opt}`; // オーラ（src/fx/aura.js）
       if (x.to === "hyperon") return `バトルゾーンから${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、ハイパーモードを解放する${opt}`;
       if (x.to === "cast") return `${ZJ[x.from]}${x.from2 ? `または${ZJ[x.from2]}` : ""}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、コストを支払わずに使う${opt}`;
       if (x.from2) return `${ZJ[x.from]}${x.from3 ? `、${ZJ[x.from3]}` : ""}または${ZJ[x.from2]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで${ZJ[x.to]}へ${opt}`;

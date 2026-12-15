@@ -140,6 +140,7 @@ export function auraTrig(c, kind, ctx = {}) {
     for (let j = i + 1; j < ls.length && /^[▶►]/.test(ls[j]); j++) opts.push(ls[j]);
     let body = withCount(m[1], ctx);
     if (body == null) return;
+    body = body.replace(/^このオーラを自身の/, "このオーラを自分の"); // 「このオーラを自身の墓地に置く」（幽鬼ブチャカティ）
     // 「そのクリーチャーに付いていたオーラをすべて、自分のマナゾーン（手札）に置く（戻す）」（破壊された時）：いっしょに離れたオーラを動かす
     const wm = kind === "destroy" && body.match(/^そのクリーチャーに付いていたオーラをすべて、?自分の(マナゾーン|手札)に(?:置く|戻す|加える)。?$/);
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
