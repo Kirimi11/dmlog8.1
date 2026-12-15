@@ -1,10 +1,12 @@
 // CPU対戦（実験）：チャットで教えてもらった「プレーの基本的な考え方」（方針）を読み取って、CPUの判断に使う
 // 方針（policy）＝ { id, text, cond: [{ k, op, v }], act: { k, v, n?, tag? }, w, loose?, at }
 //   cond の k：turn（ターン）・hand / ohand（自分 / 相手の手札）・mana（自分のマナ）・shield / oshield（シールド）・
-//              board / oboard（クリーチャーの数）・oblk（相手のブロッカーの数）・lethal（打点が足りる：1 / 0）
+//              board / oboard（クリーチャーの数）・oblk（相手のブロッカーの数）・lethal（打点が足りる：1 / 0）・
+//              otype（相手のデッキのタイプ：op "has"、v の言葉を含む）
 //   act の k：charge（more / stop）・chargeKind（multi / big / dup / spell / creature）・use（tag を優先 v=pre / 使わない v=avoid）・
 //             removal（big / hold）・fin（keep / rush）・hand（keep / dump）・atk（more / all / less / no / def）・lethal・extra・
-//             keepBlk・aim（cr / pl）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・card（n の カードを use / hold）
+//             keepBlk・aim（cr / pl）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・
+//             card（n の カードを use：使う / hold：使わない / mana：マナに置く / nomana：マナに置かない）
 
 // 全角数字・漢数字を半角に
 const KANJI = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
@@ -52,6 +54,8 @@ function qtyCond(k, rest) {
 }
 // 主語のない条件
 const COND_FIX = [
+  // 相手のデッキのタイプ（CPUの読み predictType と、答えてもらったデッキのタイプ arch で見分ける）
+  [/相手(?:が|は|の(?:デッキ)?(?:が|は)?)?「?(速攻|ビートダウン|ビート|コントロール|コンボ|ループ|ミッドレンジ|ランプ|[^「」、。□]{1,10}?型)」?(?:デッキ)?(?:の)?(?:時|とき|なら|だったら|だと|には|の場合|相手|戦)/, (m) => ({ k: "otype", op: "has", v: m[1] })],
   [/序盤|はじめのうち|最初のうち|ゲームの最初|立ち上がり|序盤戦/, () => ({ k: "turn", op: "<=", v: 3 })],
   [/中盤/, () => [{ k: "turn", op: ">=", v: 4 }, { k: "turn", op: "<=", v: 6 }]],
   [/終盤|後半|ゲームの終わり|ゲーム終盤|長引い/, () => ({ k: "turn", op: ">=", v: 7 })],
@@ -219,6 +223,7 @@ const OPL = { "<=": "以下", ">=": "以上", "==": "" };
 const CL = { hand: "自分の手札", ohand: "相手の手札", shield: "自分のシールド", oshield: "相手のシールド", mana: "自分のマナ", board: "自分のクリーチャー", oboard: "相手のクリーチャー" };
 const UNIT = { hand: "枚", ohand: "枚", shield: "枚", oshield: "枚", mana: "枚", board: "体", oboard: "体" };
 export function condLabel(c) {
+  if (c.k === "otype") return `相手が「${c.v}」`;
   if (c.k === "turn") return c.op === "==" ? `${c.v}ターン目` : `${c.v}ターン目${c.op === "<=" ? "まで" : "から"}`;
   if (c.k === "oblk") return c.op === "<=" ? "相手にブロッカーがいない" : "相手にブロッカーがいる";
   if (c.k === "lethal") return c.v ? "打点が足りる" : "打点が足りない";
@@ -254,7 +259,7 @@ export function actLabel(a) {
     case "blk":
       return a.v === "more" ? "ブロックを多めにする" : "ブロックはしない";
     case "card":
-      return `《${String(a.n).split("／")[0]}》${a.v === "hold" ? "は使わない" : "を使う"}`;
+      return `《${String(a.n).split("／")[0]}》${{ hold: "は使わない", mana: "をマナに置く", nomana: "はマナに置かない" }[a.v] || "を使う"}`;
     default:
       return "";
   }
@@ -267,6 +272,7 @@ export function policyLabel(x) {
 
 // ---- 判断に使う ----
 export function condOk(c, ctx) {
+  if (c.k === "otype") return !!ctx && !!ctx.otype && String(ctx.otype).includes(c.v);
   if (c.k === "lethal") return !!ctx && ctx.lethal != null && !!ctx.lethal === !!c.v;
   const x = ctx ? ctx[c.k] : undefined;
   if (x == null || Number.isNaN(+x)) return false;

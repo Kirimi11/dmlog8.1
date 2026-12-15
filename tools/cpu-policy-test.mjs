@@ -82,5 +82,12 @@ cur[K].notes.policy = [];
 localStorage.setItem("dmlog_cpu_prof", JSON.stringify(cur));
 C.importCpuData(ex);
 ok(C.loadPolicies(K).length === n0, "行数の多い記録を残しても方針は足す");
+// 答えの読み取り・似たカードへの広がりのテスト（tools/cpu-answer-test.mjs）も続けて動かす
+{
+  const { spawnSync } = await import("node:child_process");
+  const r2 = spawnSync(process.execPath, [new URL("./cpu-answer-test.mjs", import.meta.url).pathname], { encoding: "utf8" });
+  console.log("---- cpu-answer-test ----\n" + (r2.stdout || "") + (r2.stderr || ""));
+  ok(r2.status === 0, "答えの読み取りのテスト");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
