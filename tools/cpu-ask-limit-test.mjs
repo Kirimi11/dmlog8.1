@@ -172,5 +172,66 @@ localStorage.setItem("dmlog_cpu_prof", "{}");
 C.importCpuData(ex2);
 ok(C.listTaught([CP]).orders.length === nOrd && nOrd >= 3, "書き出し・読み込みで指示が残る");
 ok(!C.askCpu({ kind: "cpucharge", qk: "cc2:" + gid, keys: [CP], card: "A", q: "マナ" }), "読み込んだあとも、マナの質問は聞かない");
+
+// ---- 覚えたことで答えられる質問は聞かない（cpuAskKnown.js） ----
+{
+  const CP2 = "相手：CPU覚えテスト";
+  const MK2 = "自分：覚えテスト型";
+  C.orderCpu("質問をまた聞いて", {});
+  C.orderCpu("質問の数の制限はなし", {});
+  C.recordGame(CP2, false);
+  C.recordGame(MK2, true);
+  const ng = () => C.askNewGame([CP2, MK2, C.ALL_ME]);
+  const at = {
+    火竜X: { civ: ["火"], cost: 7, tags: ["creature"], races: ["アーマード・ドラゴン"] },
+    火竜X2: { civ: ["火"], cost: 7, tags: ["creature"], races: ["アーマード・ドラゴン"] },
+    水除Y: { civ: ["水"], cost: 4, tags: ["spell", "removal"], races: [] },
+    自然Z: { civ: ["自然"], cost: 3, tags: ["creature"], races: ["ビーストフォーク"] },
+    光N1: { civ: ["光"], cost: 2, tags: ["creature", "blocker"], races: ["エンジェル"] },
+    闇N2: { civ: ["闇"], cost: 6, tags: ["spell", "draw"], races: [] },
+  };
+  const cd = (n) => ({ n, s: 1, a: at[n] });
+  let qi = 0;
+  const cc = (card, names, turn = 2) => ({ kind: "cpucharge", qk: `cpucharge:k${qi++}:${card}`, card, cands: names.map(cd), sit: { turn, mana: turn - 1, hand: 5 }, turn, keys: [CP2], q: "マナに置くカードをこの中から選んだよ。どれが正しかった？" });
+  const lastQ = () => C.loadChat().filter((x) => !x.a && !x.skip).pop();
+  ng();
+  ok(C.askCpu(cc("水除Y", ["水除Y", "火竜X", "自然Z"])), "はじめての場面のマナの質問は聞く");
+  C.answerCpu(lastQ().id, "pick:火竜X");
+  ng();
+  const nInfo = () => C.loadChat().filter((x) => x.kind === "info").length;
+  ok(!C.askCpu(cc("水除Y", ["水除Y", "火竜X", "自然Z"], 3)), "同じ場面（同じ候補・近いターン）は、答えを覚えたので聞かない");
+  ok(nInfo() === 1 && /前に教えてもらった/.test(C.loadChat().filter((x) => x.kind === "info").pop().q), "聞かなかったときは「前に教えてもらったから…」と1回だけ言う");
+  ok(!C.askCpu(cc("水除Y", ["水除Y", "火竜X2"], 2)), "似たカード（火竜X2）の場面も聞かない");
+  ok(nInfo() === 1, "1回の対戦で言うのは1回だけ");
+  ok(C.askCpu(cc("光N1", ["光N1", "闇N2"], 2)), "新しいカードの場面は聞く");
+  ok(C.askCpu(cc("闇N2", ["闇N2", "光N1"], 4)), "新しいカードの場面なら、同じ対戦でも聞く");
+  ng();
+  ok(C.askCpu(cc("自然Z", ["自然Z", "水除Y"], 5)), "知っているカードでも、決まらない場面は1つ聞く");
+  ok(!C.askCpu(cc("水除Y", ["自然Z", "水除Y"], 6)), "新しい場面でなければ、マナの質問は1回の対戦に1つだけ");
+  // 「どれでもいい」と答えた候補は聞かない
+  C.answerCpu(lastQ().id, "any");
+  ng();
+  ok(!C.askCpu(cc("水除Y", ["水除Y", "自然Z"], 5)), "「どれでもいい」と答えた候補は、次から聞かない");
+  // 役わり：同じ特徴のカードは聞かない
+  const rq = (n) => ({ kind: "role", qk: `role:${n}`, card: n, ca: at[n] || null, keys: [MK2, C.ALL_ME], q: `《${n}》はどんな時に使うカード？` });
+  at.水除R1 = { civ: ["水"], cost: 4, tags: ["spell", "removal"], races: [] };
+  at.水除R2 = { civ: ["水"], cost: 5, tags: ["spell", "removal"], races: [] };
+  at.自然R3 = { civ: ["自然"], cost: 3, tags: ["creature"], races: [] };
+  ng();
+  ok(C.askCpu(rq("水除R1")), "役わりの質問を聞く");
+  C.answerCpu(lastQ().id, "", "除去だから後に取っておいて", { cards: ["水除R1"], attr: (n) => at[n] || null });
+  ok(!C.askCpu({ ...rq("水除R1"), qk: "role:水除R1:2" }), "答えたカードの役わりは聞かない");
+  ok(!C.askCpu(rq("水除R2")), "同じ特徴のカード（除去呪文）の役わりも聞かない");
+  ok(C.askCpu(rq("自然R3")), "似ていないカードの役わりは聞く");
+  // デッキの読み：「合ってる」と言われた読みは聞かない
+  const pq = (g, pred) => ({ kind: "cpupred", qk: `cpupred:${g}:${pred}`, pred, keys: [CP2], q: `あなたのデッキを「${pred}」だと読んだけど、合ってる？` });
+  ok(C.askCpu(pq("p1", "速攻型")), "デッキの読みを聞く");
+  C.answerCpu(lastQ().id, "yes");
+  ng();
+  ok(!C.askCpu(pq("p2", "速攻型")) && C.askCpu(pq("p2", "コントロール型")), "「合ってる」と言われた読みは聞かない・違う読みは聞く");
+  // 決めた設定（もう聞かない）は、新しい場面でも先に効く
+  C.orderCpu("マナの質問はしばらくいい", {});
+  ok(!C.askCpu(cc("光N9", ["光N9", "闇N8"], 2)), "「しばらくいい」は新しい場面でも聞かない");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
