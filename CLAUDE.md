@@ -10,3 +10,4 @@
 - データの書き出し・読み込み（BattleRecord.jsx）：CPUの記録・CPU用デッキ・CPUの質問・一人回しの設定・合言葉・よく使う順・絵柄（LOCAL_EXTRA_KEYS）と入力履歴（carriedSuggestions）も入れる。
 - 対戦の攻撃：守る側はブレイク後、S・トリガーなどの処理が終わったら trigdone を送り、攻撃側の「攻撃の終わり」（atkEnd）はそれを待つ（atkres の trig）。勝負がついたら処理中・待機中の効果は片づける（vsFinish）。ログは「画像で保存」（logVideo.js の renderLogImages。長いと何枚かに分ける）。
 - 育てているCPUだけの書き出し・読み込み：CPUと対戦の準備画面の②に「CPUを書き出す」「CPUを読み込む」（cpu.js の exportCpuData・importCpuData。type "dmlog-cpu" のJSON。同じ名前の記録は行数の多い方を残す。全体の書き出しファイルのCPU部分も読める）。
+- デッキ機能のロック：下の「デッキ」タブ（デッキ作成・一人回し・対戦・CPU）は、設定の「デッキ機能」にコード（DMLOG-DECK。cpu.js の deckOn・unlockDeck、SHA-256 だけ置く）を入れた端末だけ出る。一度開いたら閉じない（localStorage dmlog_deck_on。書き出しにも入れる）。前からデッキ（deck_lists）がある端末・実験機能を開いた端末はコードなしで開いたことにする。設定の「実験機能」の行はデッキ機能を開いた後だけ出る。

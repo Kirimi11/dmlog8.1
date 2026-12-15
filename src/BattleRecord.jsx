@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, unlockLab, lockLab } from "./cpu.js";
+import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpu.js";
 import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
@@ -1694,7 +1694,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_lab", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme"];
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_lab", "dmlog_deck_on", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme"];
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2361,6 +2361,10 @@ export default function BattleRecord() {
   const [labOk, setLabOk] = useState(() => labOn());
   const [labCode, setLabCode] = useState("");
   const [labMsg, setLabMsg] = useState("");
+  // デッキ機能：コード（設定の「デッキ機能」）を入れた端末だけ、下の「デッキ」が出る。一度出たら消えない
+  const [deckOk, setDeckOk] = useState(() => deckOn());
+  const [deckCode, setDeckCode] = useState("");
+  const [deckMsg, setDeckMsg] = useState("");
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
@@ -2434,6 +2438,13 @@ export default function BattleRecord() {
   const [cardDbOpen, setCardDbOpen] = useState(false);
   const [deckBuildOpen, setDeckBuildOpen] = useState(false);
   const [deckLists, setDeckLists] = useState([]);
+  // 前からデッキがある端末（読み込んだデータにデッキがあったときも）・実験機能を開いた端末は、デッキ機能を開いたことにする（消えないように）
+  useEffect(() => {
+    if (!deckOk && ((deckLists && deckLists.length > 0) || labOk)) {
+      markDeckOn();
+      setDeckOk(true);
+    }
+  }, [deckLists, labOk, deckOk]);
   const [profileDeckListId, setProfileDeckListId] = useState(null);
   const [keyCards, setKeyCards] = useState([]);
   const [matchDeckList, setMatchDeckList] = useState(null);
@@ -6046,6 +6057,10 @@ export default function BattleRecord() {
   // 下のタブで画面を切り替える。開いていた入力欄や詳細は閉じて、画面の先頭に戻る
   const goTab = (tab) => {
     // デッキを開いているときにもう一度「デッキ」を押したら、デッキの項目のトップ（選ぶ画面）に戻る
+    if (tab === "deck" && !deckOk) {
+      setBackupMessage("デッキ機能はコードを入れると使えます（設定の「デッキ機能」）");
+      return;
+    }
     if (tab === "deck" && screen === "deck") {
       setDeckHub("home");
       setDeckVsReady(false);
@@ -6198,7 +6213,7 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {screen === "deck" && (() => {
+      {screen === "deck" && deckOk && (() => {
         // デッキ：最初に「対戦・1人回し・デッキ作成」を大きなボタンで選ぶ
         const back = (
           <button
@@ -6408,14 +6423,51 @@ export default function BattleRecord() {
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
-            ["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null],
+            ["deckfeat", "デッキ機能", deckOk ? "デッキ：使えます" : "コードを入れると使えます", Layers, false, null],
+            ...(deckOk ? [["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null]] : []),
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
             {{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key] && (
               <div style={styles.settingsGroupLabel}>{{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key]}</div>
             )}
-            {key === "lab" ? (
+            {key === "deckfeat" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>{deckOk ? "デッキ：使えます。下の「デッキ」から、デッキ作成・1人回し・対戦ができます。" : "コードを入れると使えます"}</span>
+                  </span>
+                </div>
+                {!deckOk && (
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <input
+                      value={deckCode}
+                      onChange={(e) => setDeckCode(e.target.value)}
+                      placeholder="コード"
+                      aria-label="デッキ機能のコード"
+                      autoCapitalize="characters"
+                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
+                    />
+                    <button
+                      onClick={async () => {
+                        const ok = await unlockDeck(deckCode).catch(() => false);
+                        if (ok) {
+                          setDeckOk(true);
+                          setDeckCode("");
+                        }
+                        setDeckMsg(ok ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "コードが違います");
+                      }}
+                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                    >
+                      入れる
+                    </button>
+                  </div>
+                )}
+                {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key === "lab" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <Icon size={18} color={th("#8a7a5c")} />
@@ -9916,7 +9968,7 @@ export default function BattleRecord() {
             ["deck", "デッキ", Layers],
             ["dice", "サイコロ", Dice5],
             ["settings", "設定", SettingsIcon],
-          ].map(([key, label, Icon]) => (
+          ].filter(([key]) => key !== "deck" || deckOk).map(([key, label, Icon]) => (
             <button
               key={key}
               onClick={() => goTab(key)}
@@ -10243,6 +10295,7 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                {deckOk && (<>
                 <label style={styles.fieldLabel}>使ったデッキリスト（任意）</label>
                 <MatchDeckListPicker
                   styles={styles}
@@ -10253,6 +10306,7 @@ export default function BattleRecord() {
                     if (v && !myDeck.trim()) setMyDeck(v.name);
                   }}
                 />
+                </>)}
 
                 <label style={styles.fieldLabel}>相手が使ったカード（任意・キーカードの集計に使われます）</label>
                 <KeyCardInput styles={styles} value={keyCards} onChange={setKeyCards} />
@@ -10295,6 +10349,7 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                {deckOk && (<>
                 <label style={styles.fieldLabel}>使ったデッキリスト（任意・全戦共通）</label>
                 <MatchDeckListPicker
                   styles={styles}
@@ -10305,6 +10360,7 @@ export default function BattleRecord() {
                     if (v && !myDeck.trim()) setMyDeck(v.name);
                   }}
                 />
+                </>)}
 
                 <label style={styles.photoUploadBtn}>
                   <input
@@ -10621,6 +10677,7 @@ export default function BattleRecord() {
               style={styles.input}
             />
 
+            {deckOk && (<>
             <label style={styles.fieldLabel}>デッキリスト（任意・下の「デッキ」タブで作ったリストを追加）</label>
             <DeckListAttach
               styles={styles}
@@ -10631,6 +10688,7 @@ export default function BattleRecord() {
                 setProfileDeckListId(listId);
               }}
             />
+            </>)}
 
             <label style={styles.fieldLabel}>サンプルリストの写真（任意）</label>
             <div style={styles.gallery}>
