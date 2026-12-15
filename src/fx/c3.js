@@ -3,6 +3,7 @@
 // extra_c3：本体で「手で処理」になった文を手順にする（extra_c から呼ぶ）
 import { parseFace, parseFilter } from "../effects.js";
 import { normC4, extra_c4 } from "./c4.js";
+import { normC5 } from "./c5.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps;
 
@@ -84,7 +85,9 @@ export function oppLossC3(card) {
     for (const l0 of String((f0 && f0.e) || "").normalize("NFKC").split("\n")) {
       const l = l0.replace(/^\s*[■●]\s*/, "").trim();
       const m = l.match(/^(龍解\s*[:：]\s*)?(自分|相手)?(?:のターン中、)?相手の、?([^、。]{0,20}?)クリーチャーが破壊された時、(.+)$/);
-      if (!m || !(m[1] || m[2] || m[3]) || /それ|その|同じ/.test(m[4])) continue;
+      // 担当 c（4回目）：条件のない「相手のクリーチャーが破壊された時」も、山札の上を表向きにして「それが〜なら」と振り分ける文は読む（fx/e.js は「それ」のある文を読まない）
+      const reveal = m && !(m[1] || m[2] || m[3]) && /上から1枚目を表向きにする。それが/.test(normC5(m[4])) && !/それより|それを|その(?:クリーチャー|後)|同じ/.test(normC5(m[4]).replace(/その後、/g, ""));
+      if (!m || (!(m[1] || m[2] || m[3]) && !reveal) || (!reveal && /それ|その|同じ/.test(m[4]))) continue;
       if (m[2] && !new RegExp(`^${m[1] ? "龍解\\s*[:：]\\s*" : ""}${m[2]}のターン中、`).test(l)) continue;
       const w = (m[3] || "").replace(/の$/, "");
       const f = w ? parseFilter(w + "クリーチャー") : { type: "クリーチャー" };
