@@ -124,9 +124,10 @@ export function oppEnterC4(card) {
       if (lecost) b = b.replace(/そのクリーチャー以下のコストの/, "コスト【C4COST】以下の");
       // 「自分は、相手の山札の上から5枚を墓地に置いてもよい」（ドラグ変怪）
       if (/^自分は、相手の山札の上から(\d+)枚を墓地に置(?:く|いてもよい)。$/.test(b)) continue;
-      if (/その|それ|ターンの残り/.test(b.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, ""))) continue;
+      const skipT = /^ターンの残りを(?:とば|飛ば)してもよい。$/.test(b); // 担当 c（4回目）：相手のターンの残りをとばす（fx/b4.js の skipturn）
+      if (!skipT && /その|それ|ターンの残り/.test(b.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, ""))) continue;
       const st = body(b.replace("【C4COST】", "99"));
-      if (!st.length || hasMan(st) || st.some((y) => y.k === "opp" || y.k === "ask")) continue;
+      if (!st.length || hasMan(st) || st.some((y) => y.k === "opp" || (y.k === "ask" && !skipT))) continue;
       if (that && !(st[0].k === "oact" && st[0].who === "me" && st[0].zone === "battle" && st[0].n === 1)) continue;
       out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, lecost });
     }
