@@ -127,6 +127,8 @@ def main():
     gzip_back(hs, "hashes.jsonl.gz", "img")
 
     # 4. アプリのデータを作り直す
+    # 商品の発売日（新カード順に使う）。公式の商品一覧から新しい商品の分を足す
+    run([os.path.join(TOOLS, "product_dates.py")], timeout=600)
     gunzip("wiki.jsonl.gz", wiki)
     gunzip("official.jsonl.gz", off)
     gunzip("hashes.jsonl.gz", hs)
