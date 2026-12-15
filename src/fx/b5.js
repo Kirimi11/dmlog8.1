@@ -141,6 +141,30 @@ export function extra_b5(s0, ctx) {
   return null;
 }
 
+// ---------- 各ターン、はじめてカードが自分のシールドゾーンに置かれた時（SoloPlay.jsx の shieldCheck から） ----------
+// 「カードを1枚引く」（「機械の番犬」）・「自分の山札の上から1枚目を裏向きのまま、そのシールドの下に置いてもよい」（「慈愛の衛生姫」）
+// → [{ text, steps }]（steps の that は置かれたシールド。SoloPlay が入れる）
+export function shieldOnceB5(card) {
+  const out = [];
+  if (!card) return out;
+  for (const f0 of [card, ...(card.b || [])]) {
+    if (!f0 || !f0.e || !/クリーチャー|タマシード|フィールド|城/.test(f0.t || "")) continue;
+    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const m = l.match(/^各ターン、(?:はじめて|初めて)カードが自分のシールドゾーンに置かれた時、(.+)$/);
+      if (!m) continue;
+      if (/^自分の山札の上から1枚目を裏向きのまま、そのシールドの下に置いてもよい。?$/.test(m[1])) {
+        const g = ++gidB5;
+        out.push({ text: l, steps: [{ k: "ask", neg: false, text: "山札の上から1枚目を、置かれたシールドの下に裏向きで置く", g }, { k: "fxb5", op: "underShield", text: "山札の上から1枚目を、置かれたシールドの下に裏向きで置く", ig: g }] });
+        continue;
+      }
+      const st = body(m[1]);
+      if (okSteps(st) && !/その|それ/.test(m[1])) out.push({ text: l, steps: st });
+    }
+  }
+  return out;
+}
+
 // ---------- 数（SoloPlay.jsx の perCount から） ----------
 // api: { vs, oppSnap, isCreature, costOf }
 export function perB5(p, s0, cur, api) {
@@ -182,6 +206,14 @@ export function fxb5Run(x, api) {
         s.cards[d] = { ...s.cards[d], up: false, tap: false };
         s.cards[h] = { ...s.cards[h], up: false, tap: false };
       });
+      return [];
+    }
+    case "underShield": {
+      // 置かれたシールド（x.that）の下に、山札の上から1枚目を裏向きで置く（束にする）
+      const t = x.that;
+      const d = s0.z.deck[0];
+      if (t == null || !s0.z.shield.includes(t) || d == null) return api.flash(`${x.text}：${d == null ? "山札がない" : "そのシールドがない"}ので、置きません`, 3000), [];
+      api.change("効果：山札の上から1枚目を、置かれたシールドの下に裏向きで置く", (s) => api.stackOnShield(s, d, t, "under", false));
       return [];
     }
     default:
