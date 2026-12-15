@@ -93,7 +93,7 @@ function restSteps(r) {
 // ---------- 条件つきで自分に「S・トリガー」を与える（シールドから手札に加える時に、SoloPlay の strigGrant で見る） ----------
 // 「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」（爆炎竜舞・プリズン・スパーク）→ { c: parseIf の条件 }
 // 「すべての墓地にあるカードの合計が13枚以上で、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える」（卍・獄・殺）→ { c: { b7: graveSum } }
-const STRIG_SELF = /^(?:バトルゾーンに)?(自分の[^、。]+?)が(?:あれば|ある時)、この(?:カード|呪文)は「S・トリガー」を得る。?$/;
+const STRIG_SELF = /^(?:バトルゾーンに)?(自分の[^、。]+?)があれば、この(?:カード|呪文)は「S・トリガー」を得る。?$/; // 「〜がある時、」は担当 c（selfStrigCondC）
 const STRIG_GRAVE = /^すべての墓地にあるカードの合計が(\d+)枚以上で、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える。?$/;
 export function strigCondB7(card, parseIf) {
   for (const f of [card, ...((card && card.b) || [])]) {
@@ -115,7 +115,7 @@ export function preB7(s0) {
   const s = String(s0 || "").trim();
   let m;
   // 上の「S・トリガー」を得る文は、唱える時の手順にはしない（シールドから手札に加える時に strigCondB7 で見る）
-  if (STRIG_SELF.test(s) || STRIG_GRAVE.test(s)) return [];
+  if (STRIG_SELF.test(s) || STRIG_GRAVE.test(s)) return [{ k: "note", text: "（条件つきのS・トリガー：シールドから手札に加える時に条件を確かめる）" }];
   // 「このクリーチャーが自分の手札（墓地）にあり、このターン、〈条件〉ていれば、〜」
   if ((m = s.match(/^このクリーチャーが自分の(手札|墓地)にあり、(.+)$/))) {
     // 条件は1つの if にまとめる（if を入れ子にすると、外の条件で飛ばす時に中の手順が残るため）
