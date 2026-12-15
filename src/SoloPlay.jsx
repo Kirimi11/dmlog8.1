@@ -6063,7 +6063,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "fxb5":
         // 担当b（4回目）：見たシールドと山札の上を入れ替える など（src/fx/b5.js）
-        return fxb5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, change, flash, stackOnShield });
+        return fxb5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, change, flash, stackOnShield, mkEff });
       case "fxb4":
         // 担当b（3回目）：ターンの残りをとばす・このクリーチャーだけなら墓地へ（src/fx/b4.js）
         return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
@@ -6592,7 +6592,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
       if (x.k === "if") {
-        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : f);
+        // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
+        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
         steps[i] = { ...x, ok };
         i++;

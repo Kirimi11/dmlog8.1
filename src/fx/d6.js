@@ -181,11 +181,7 @@ function extraD6(s) {
     return [{ k: "all", from: "hand", to: "deck", may: false, f: {}, cond: "" }, { k: "shuffle" }, { k: "draw", n, may: false, upTo: false }, { k: "fxd6", op: "randReveal", text: "自分の手札を相手に1枚見ないで選ばせ、それを見せる（ランダムに選ぶ）" }];
   }
   // 見せたカードを出す：「それがクリーチャーなら、バトルゾーンに出してもよい」（デスティニア）・「そうした場合、手札から見せたクリーチャーをバトルゾーンに出す」（ブルー・モヒート）
-  if (/^それがクリーチャーなら、バトルゾーンに出してもよい$/.test(s)) {
-    const g = ++gidD6;
-    const g2 = ++gidD6;
-    return [{ k: "if", c: { ref: "it", w: "クリーチャー", neg: false }, text: "見せたカードがクリーチャーなら", g }, { k: "ask", neg: false, text: "見せたクリーチャーをバトルゾーンに出す", g: g2, ig: g }, { k: "fxd6", op: "revBattle", text: "見せたクリーチャーをバトルゾーンに出す", ig: g2, og: g }];
-  }
+  if (/^それがクリーチャーなら、バトルゾーンに出してもよい$/.test(s)) return [{ k: "fxd6", op: "revBattle", may: true, text: "見せたカードがクリーチャーなら、バトルゾーンに出してもよい" }];
   if (/^そうした場合、手札から見せたクリーチャーをバトルゾーンに出す$/.test(s)) return [{ k: "fxd6", op: "revBattle", may: false, ifPrev: true, text: "手札から見せたクリーチャーをバトルゾーンに出す" }];
   // 【D6:RVS】（normD6）：光陰のリバイバー・スパイラル
   if (/^【D6:RVS】$/.test(s)) {
@@ -280,17 +276,22 @@ export function fxd6Run(x, api) {
       if (!h.length) return api.flash("手札がないので、見せません", 3000), [];
       const id = h[Math.floor(Math.random() * h.length)];
       // 見せたカードは、このカード（src）に覚えておく（あとの「見せたクリーチャーを出す」で使う）
-      api.change(`効果：手札から見ないで選ばれた1枚を見せる：《${s0.cards[id].n}》`, (s) => src != null && s.cards[src] && (s.cards[src] = { ...s.cards[src], d6rev: id }));
+      api.change(`効果：手札から見ないで選ばれた1枚を見せる：《${s0.cards[id].n}》`, (s) => {
+        if (src != null && s.cards[src]) s.cards[src] = { ...s.cards[src], d6rev: { id, t: s.turn } };
+      });
       api.setMoved([id]);
       return [];
     }
     case "revBattle": {
-      const id = src != null && s0.cards[src] ? s0.cards[src].d6rev : null;
-      if (id == null || !s0.z.hand.includes(id) || !api.isCreature(s0.cards[id].c)) return api.flash("見せたクリーチャーが手札にないので、出せません", 3000), [];
-      api.change(`効果：見せた《${s0.cards[id].n}》をバトルゾーンに出す`, (s) => {
-        api.place(s, id, "battle");
-        if (s.cards[src]) s.cards[src] = { ...s.cards[src], d6rev: null };
-      });
+      const sc = src != null ? s0.cards[src] : null;
+      const id = x.id != null ? x.id : sc && sc.d6rev && sc.d6rev.t === s0.turn ? sc.d6rev.id : null; // このターンに見せたカードだけ
+      if (id == null || !s0.z.hand.includes(id) || !api.isCreature(s0.cards[id].c)) return api.flash("見せたクリーチャーが手札にないので、出しません", 3000), [];
+      if (x.may) {
+        // 出すかを聞いてから出す（聞く手順を別の効果にする）
+        const g = ++gidD6;
+        return [api.mkEff(src, (s0.cards[src] && s0.cards[src].n) || "", [{ k: "ask", neg: false, text: `見せた《${s0.cards[id].n}》をバトルゾーンに出す`, g, src }, { k: "fxd6", op: "revBattle", id, text: "見せたクリーチャーをバトルゾーンに出す", ig: g, src }], "creature")];
+      }
+      api.change(`効果：見せた《${s0.cards[id].n}》をバトルゾーンに出す`, (s) => api.place(s, id, "battle"));
       const e = api.effFor(id, "creature");
       return e ? [e] : [];
     }
