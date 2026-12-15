@@ -1471,7 +1471,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!cand.length) return;
       // 四隅の封印は、外す場所（α・β・γ・δ）を選ぶ
       const opts = cand.flatMap((id) => (s0.cards[id].cor && s0.cards[id].cor.length > 1 ? s0.cards[id].cor.map((k) => ({ text: `《${s0.cards[id].n}》の${k}の封印を外す`, steps: [{ k: "unseal", id, cor: k, src: cid }] })) : [{ text: `《${s0.cards[id].n}》の封印を外す`, steps: [{ k: "unseal", id, src: cid }] }]));
-      effs.push(mkEff(cid, s0.cards[cid].n, opts.length === 1 ? opts[0].steps : [{ k: "modes", n: 1, text: "コマンドが出たので、外す封印を選ぶ", options: opts }], "unseal"));
+      // sba：状況起因処理（703.4j・116.4b）。ほかの待機中の効果（そのコマンドの「出た時」など）より先に処理する（nextWait・queue）
+      effs.push({ ...mkEff(cid, s0.cards[cid].n, opts.length === 1 ? opts[0].steps : [{ k: "modes", n: 1, text: "コマンドが出たので、外す封印を選ぶ", options: opts }], "unseal"), sba: true });
     });
     if (effs.length && queueRef.current) queueRef.current(effs);
   };
@@ -5455,6 +5456,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     effs = flatEffs(effs.filter(Boolean));
     if (!effs.length) return;
     const cur = fxRef.current;
+    // 封印を外す（状況起因処理）は、待機中のほかの効果より前に入れる。処理中の効果がなく待機の一覧だけなら、すぐ処理する
+    const sba = effs.filter((e) => e.sba);
+    if (cur && sba.length) {
+      const wait = [...sba, ...cur.wait, ...effs.filter((e) => !e.sba)];
+      if (!cur.steps.length) return nextWait(wait);
+      return setF({ ...cur, wait });
+    }
     if (cur) return setF({ ...cur, wait: [...cur.wait, ...effs] });
     const first = !pendRef.current.length;
     pendRef.current.push(...effs);
@@ -6578,7 +6586,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(!!src && !!s0.cards[src] && (s0.cards[src].under || []).some((u) => s0.cards[u] && (f2.loose || matchFilter(f2, s0.cards[u].c) || refMatch(c.evoFrom, s0.cards[u].c))));
     }
     if (c.movedW) {
-      const mv = (ctx && ctx.moved) || [];
+      // 「こうして〜をマナゾーンに置いたら」：そのゾーンへ置いたカード（movedTo）があれば、そちらで調べる（もう1枚を山札の下に置いた後でも）
+      const mv = (ctx && c.movedZ && ctx.movedTo && ctx.movedTo[c.movedZ]) || (ctx && ctx.moved) || [];
       return neg(mv.some((id) => s0.cards[id] && refMatch(c.movedW, s0.cards[id].c)));
     }
     if (c.lookHas) return neg(s0.z.look.some((id) => refMatch(c.lookHas, s0.cards[id].c)));
@@ -6716,7 +6725,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
       if (x.k === "if") {
         // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
-        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved });
+        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
         steps[i] = { ...x, ok };
         i++;
@@ -6753,7 +6762,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if ((x.k === "fxc6" || x.k === "fxc7") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
     }
-    if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, steps, i, sel: [], all: false, wait });
+    if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, steps, i, sel: [], all: false, wait });
     const mdNg = steps.find((y) => y.k === "md" && y.ok === false);
     const ifNg = steps.find((y) => y.k === "if" && y.ok === false);
     if (f.name && ifNg && !mdNg) flash(`《${f.name}》：条件「${ifNg.text}」を満たしていないので、その部分は飛ばしました`, 4000);
@@ -6783,7 +6792,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (wait.length === 1) return advance({ ...wait[0], i: 0, wait: [] });
     // ルール：宣言したS・トリガー（呪文→クリーチャーの順）と、唱えている呪文の効果を先に処理してから、ほかの誘発した効果を処理する
-    const pri = (e) => (e.decl ? (e.declSpell ? 3 : 2) : e.kind === "spell" ? 4 : 0);
+    // 封印を外す（コマンドが出た時の状況起因処理：703.1「状況起因処理より前にその他の効果を処理することはできません」）は、それよりも先
+    const pri = (e) => (e.sba ? 5 : e.decl ? (e.declSpell ? 3 : 2) : e.kind === "spell" ? 4 : 0);
     const top = Math.max(...wait.map(pri));
     if (top > 0) {
       const grp = wait.filter((w) => pri(w) === top);
@@ -7011,8 +7021,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const allIds = (fxRef.current && fxRef.current.mAll) || ids;
       if (fxRef.current && fxRef.current.mAll) fxRef.current = { ...fxRef.current, mAll: null };
       ids = allIds.filter((i) => live.current.cards[i]);
-      // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）
-      fxRef.current = { ...fxRef.current, moved: ids };
+      // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）。置いた先ごとにも覚える（「こうして火のカードをマナゾーンに置いたら」で使う）
+      fxRef.current = { ...fxRef.current, moved: ids, movedTo: { ...((fxRef.current && fxRef.current.movedTo) || {}), [x.to]: ids } };
       // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる。手札から捨てたときは「捨てた時」も
       return fxNext([], false, x.to === "battle" && !x.noEtb ? ids.map((id) => effFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")).filter(Boolean) : x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : x.brk && x.from === "shield" && opt.auto ? [...brokenEffs(ids), ...(x.to === "hand" ? sbackEffs(ids) : [])] : x.from === "shield" && x.to === "hand" && opt.auto ? shHandEffs(ids, noTrigNext(fx)) : []);
     }
@@ -7500,7 +7510,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
     if (fx && !fx.steps.length && fx.wait.length) {
-      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => fxScore(prof, b.name) - fxScore(prof, a.name))[0];
+      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
       setWaitSel(null);
       fxResolve(best.key);
       return pause(600);
