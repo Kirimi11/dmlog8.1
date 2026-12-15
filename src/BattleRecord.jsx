@@ -2454,6 +2454,10 @@ export default function BattleRecord() {
       setDeckOk(true);
     }
   }, [deckLists, labOk, deckOk]);
+  // サイコロは実験機能（CPU対戦）を開いた端末だけ。開いていないのにサイコロの画面なら、ホームへ
+  useEffect(() => {
+    if (screen === "dice" && !labOk) setScreen("home");
+  }, [screen, labOk]);
   const [profileDeckListId, setProfileDeckListId] = useState(null);
   const [keyCards, setKeyCards] = useState([]);
   const [matchDeckList, setMatchDeckList] = useState(null);
@@ -10081,7 +10085,7 @@ export default function BattleRecord() {
             ["deck", "デッキ", Layers],
             ["dice", "サイコロ", Dice5],
             ["settings", "設定", SettingsIcon],
-          ].filter(([key]) => key !== "deck" || deckOk).map(([key, label, Icon]) => (
+          ].filter(([key]) => (key !== "deck" || deckOk) && (key !== "dice" || labOk)).map(([key, label, Icon]) => (
             <button
               key={key}
               onClick={() => goTab(key)}
