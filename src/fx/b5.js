@@ -138,6 +138,15 @@ export function extra_b5(s0, ctx) {
   }
   if (/^そうしたら、その[^、。]{1,12}を(?:自分の墓地から)?(?:バトルゾーンに)?出す。?$/.test(s) && prev && prev.k === "self" && prev.may && prev.b5f)
     return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: prev.b5f, cond: "そのカード（いま墓地に置いたもの）", onlyMoved: true, ifPrev: true, ig: prev.ig }];
+  // 「（自分のシールドをすべて墓地に置く。）その後、こうして墓地に置いたシールドと同じ数、自分の山札の上からシールド化する」（ガンナー＝パトローラー）
+  // 「その後、このようにして墓地に置いたカードの枚数より1枚多く、自分の山札の上から裏向きのまま、それぞれ新しいシールドとしてシールドゾーンに置く」（黙示録、それはラグナロク）
+  if ((m = s.match(/^(?:その後、)?(?:こうして|このようにして)墓地に置いた(?:シールド|カード)(?:と同じ数|の枚数より(\d+)枚多く)、自分の山札の上から(?:シールド化する|裏向きのまま、それぞれ新しいシールドとしてシールドゾーンに置く)。?$/)) && prev && prev.k === "all" && prev.from === "shield" && prev.to === "grave") {
+    const add = m[1] ? +m[1] : 0;
+    return [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false, per: { b5: "moved", add }, b5label: `墓地に置いたシールドの数${add ? `より${add}枚多く` : "と同じ枚数"}、山札の上からシールド化する` }];
+  }
+  // 「（自分の山札の上から1枚目をシールド化してもよい。）そうしたら、自分の山札の上から1枚目をそのシールドの上に裏向きで置く」（白騎士の精霊ホワイト・ウィズダム）
+  if (/^そうしたら、自分の山札の上から1枚目をそのシールドの上に裏向きで置く。?$/.test(s) && prev && prev.k === "top" && prev.to === "shield" && prev.n === 1)
+    return [{ k: "fxb5", op: "onShield", text: "山札の上から1枚目を、そのシールドの上に裏向きで重ねる（束は1つと数える）", ifPrev: true }];
   return null;
 }
 
@@ -175,6 +184,9 @@ export function perB5(p, s0, cur, api) {
     case "oppShield":
       // 相手のシールドの数（対戦は相手の盤面、一人回しは相手のシールドの数）
       return api.vs ? (api.oppSnap && Array.isArray(api.oppSnap.shield) ? api.oppSnap.shield.length : 0) : s0.opp || 0;
+    case "moved":
+      // こうして動かしたカードの数（＋add）
+      return ((cur && cur.moved) || []).length + (p.add || 0);
     case "gwins":
       return (cur && cur.b5w) || 0;
     default:
@@ -206,6 +218,14 @@ export function fxb5Run(x, api) {
         s.cards[d] = { ...s.cards[d], up: false, tap: false };
         s.cards[h] = { ...s.cards[h], up: false, tap: false };
       });
+      return [];
+    }
+    case "onShield": {
+      // いまシールド化したカード（cur.moved）の上に、山札の上から1枚目を裏向きで重ねる
+      const t = ((api.cur && api.cur.moved) || []).find((id) => s0.z.shield.includes(id));
+      const d = s0.z.deck[0];
+      if (t == null || d == null) return api.flash(`${x.text}：${d == null ? "山札がない" : "そのシールドがない"}ので、置きません`, 3000), [];
+      api.change("効果：山札の上から1枚目を、そのシールドの上に裏向きで重ねる", (s) => api.stackOnShield(s, d, t, "top", false));
       return [];
     }
     case "underShield": {
