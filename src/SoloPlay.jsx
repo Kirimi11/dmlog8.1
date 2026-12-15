@@ -25,7 +25,7 @@ import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
-import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
+import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -7112,6 +7112,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[id];
     if (!c || hasStrig(c.c)) return false;
     // 担当 e：自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）
+    // 担当b（6回目）：「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」・すべての墓地のカードの数（src/fx/b7.js）
+    const sb7 = strigCondB7(c.c, parseIf);
+    if (sb7) return ifOk(sb7.c, s0, { src: id }) !== false;
     const sc0 = selfStrigCond(c.c) || selfStrigCondC(c.c);
     if (sc0) {
       const pc = parseIf(sc0);

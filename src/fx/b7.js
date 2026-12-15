@@ -90,10 +90,32 @@ function restSteps(r) {
   return body(r);
 }
 
+// ---------- 条件つきで自分に「S・トリガー」を与える（シールドから手札に加える時に、SoloPlay の strigGrant で見る） ----------
+// 「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」（爆炎竜舞・プリズン・スパーク）→ { c: parseIf の条件 }
+// 「すべての墓地にあるカードの合計が13枚以上で、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える」（卍・獄・殺）→ { c: { b7: graveSum } }
+const STRIG_SELF = /^(?:バトルゾーンに)?(自分の[^、。]+?)が(?:あれば|ある時)、この(?:カード|呪文)は「S・トリガー」を得る。?$/;
+const STRIG_GRAVE = /^すべての墓地にあるカードの合計が(\d+)枚以上で、この呪文が自分のシールドゾーンにあれば、この呪文に「S・トリガー」を与える。?$/;
+export function strigCondB7(card, parseIf) {
+  for (const f of [card, ...((card && card.b) || [])]) {
+    for (const l0 of String((f && f.e) || "").normalize("NFKC").split("\n")) {
+      const l = l0.trim();
+      let m;
+      if ((m = l.match(STRIG_SELF))) {
+        const c = parseIf(`バトルゾーンに${m[1]}が`);
+        if (c) return { c };
+      }
+      if ((m = l.match(STRIG_GRAVE))) return { c: { b7: { k: "graveSum", n: +m[1] } } };
+    }
+  }
+  return null;
+}
+
 // ---------- parseSentence のはじめ ----------
 export function preB7(s0) {
   const s = String(s0 || "").trim();
   let m;
+  // 上の「S・トリガー」を得る文は、唱える時の手順にはしない（シールドから手札に加える時に strigCondB7 で見る）
+  if (STRIG_SELF.test(s) || STRIG_GRAVE.test(s)) return [];
   // 「このクリーチャーが自分の手札（墓地）にあり、このターン、〈条件〉ていれば、〜」
   if ((m = s.match(/^このクリーチャーが自分の(手札|墓地)にあり、(.+)$/))) {
     // 条件は1つの if にまとめる（if を入れ子にすると、外の条件で飛ばす時に中の手順が残るため）
@@ -140,6 +162,8 @@ export function extra_b7(s0) {
   if ((m = s.match(/^【B7:OPPDD:(\d+):(\d+)】。?$/))) return [{ k: "opp", text: `相手も同じく：カードを${m[1]}枚引いてもよい。そうしたら、自身の手札を${m[2]}枚捨てる` }];
   // 「このターン、次に自分の手札に加えるシールドのカードはすべて「S・トリガー」を得る」（ピュアガゼルスター）（仮：このターンに手札に加えるシールドカードすべて）
   if (/^このターン、次に自分の手札に加えるシールドのカードはすべて「S・トリガー」を得る。?$/.test(s)) return [{ k: "strigall", until: "turn", w: "", text: "このターン、手札に加えるシールドカードすべてに「S・トリガー」を与える" }];
+  // 「相手のターン中に、このクリーチャーが破壊された時、そのターン自分が手札に加えるシールドカードはすべて「S・トリガー」を得る」（純白の翼 キグナシオン）
+  if (/^(?:その|この)ターン自分が手札に加えるシールドカードはすべて「S・トリガー」を得る。?$/.test(s)) return [{ k: "strigall", until: "turn", w: "", text: "このターン、手札に加えるシールドカードすべてに「S・トリガー」を与える" }];
   // ビースト・チャージ（normB7 で1つの文にしたもの）：ターンの終わりに、ブレイクした相手のシールドの数までクリーチャーを山札から手札へ
   if (/^【B7:BEAST】。?$/.test(s))
     return [
@@ -219,6 +243,11 @@ export function condB7Ok(b, s0, api) {
     case "oppDisc":
       // 一人回しは相手の手札がないので、満たすものとして扱う（仮：してもよい効果だけ）
       return api.vs ? !!os && (os.dc || 0) > 0 : true;
+    case "graveSum": {
+      // すべての墓地のカードの合計（相手の墓地は対戦でだけ数える）
+      const og = api.vs && api.oppSnap && Array.isArray(api.oppSnap.grave) ? api.oppSnap.grave.length : 0;
+      return (s0.z.grave || []).length + og >= b.n;
+    }
     case "sum": {
       const f = parseFilter(b.w);
       return me.sm.some((id) => s0.cards[id] && api.matchFilter(f, s0.cards[id].c));
