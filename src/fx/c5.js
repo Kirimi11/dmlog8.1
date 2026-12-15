@@ -4,6 +4,7 @@
 // fxc5Run：{ k: "fxc5", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fortLeftC5：城が要塞化していたシールドがシールドゾーンを離れたら、その城を墓地へ（SoloPlay.jsx の eCheck から呼ぶ）
 import { parseFace, parseFilter } from "../effects.js";
+import { normC6, extra_c6 } from "./c6.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
@@ -11,7 +12,7 @@ const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》
 
 // ---------- 言いかえ ----------
 export function normC5(t) {
-  let s = String(t || "");
+  let s = normC6(String(t || "")); // 担当 c（5回目）の言いかえ
   // 城：「城：自分のシールドを1つ選び、このカードを付けて要塞化する。その要塞化されたシールドがシールドゾーンから離れた時、このカードを自分の墓地に置く。」
   // → 使ったら（バトルゾーンに置いたら）シールドを1つ選んで要塞化する（【C5:FORT】）。要塞化したシールドが離れたら城は墓地へ（fortLeftC5）
   //   ※城はシールドゾーンではなくバトルゾーンに置いて、能力を働かせる（暫定。docs/rules-notes.md）
@@ -117,7 +118,7 @@ function extraC5(s, ctx) {
     const m = s.match(/^【C5:CC:(lt|le)】$/);
     if (m) return [{ k: "fxc5", op: "cc", rel: m[1], text: `唱えた呪文のコスト${m[1] === "lt" ? "より小さい" : "以下の"}カードだけ選べる` }];
   }
-  return null;
+  return extra_c6(s, ctx); // 担当 c（5回目）
 }
 
 // ---------- 手順の実行 ----------
