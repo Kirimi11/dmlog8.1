@@ -91,6 +91,13 @@ const backFace = (c) => {
   const nm = flipName(c, "up");
   return (nm && findCard(db, nm)) || db.list.find((x) => x.fr === c.n) || null;
 };
+// 超次元ゾーンのカード（ドラグハート・サイキック）の裏の面（龍解・覚醒した面）。覚醒リンク・合体のように何枚かで1体になるものは除く
+const hyperBack = (c) => {
+  if (!c || cardZone(c) !== "hyper") return null;
+  if (/(?:覚醒リンク|合体龍解|合体|リンク)後⇒/.test(String(c.e || "").normalize("NFKC"))) return null;
+  const bk = backFace(c);
+  return bk && bk.n !== c.n ? bk : null;
+};
 function startPlace(cards, z) {
   const db = cardsNow();
   z.battle.forEach((id) => {
@@ -649,6 +656,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
   const [waitSel, setWaitSel] = useState(null); // 複数の効果が待機中：どれを先に処理するか（選んでからOK）
   const [stopArm, setStopArm] = useState(null); // 「中止」を1回押した効果（もう一度押すと中止）
+  const [faceAsk, setFaceAsk] = useState(null); // { ids, back: [], go(back) } 超次元ゾーンのドラグハート・サイキックをどちらの面で出すか
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
   const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
@@ -2357,6 +2365,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 超次元ゾーンのドラグハート・サイキックを裏の面（龍解・覚醒した面）で出す（o.back：裏で出すカードのid の配列）
+    if (to === "battle" && from && from !== "battle" && Array.isArray(o.back) && o.back.includes(id)) {
+      const fc = s.cards[id];
+      const bk = hyperBack(fc.c);
+      if (bk) s.cards[id] = { ...fc, n: bk.n, c: bk, flipFrom: { n: fc.n, c: fc.c } };
+    }
     // S・トリガー・プラス：自分のターンのはじめからブレイクされた（シールドから手札に来た）自分のシールドの数
     if (from === "shield" && to === "hand") s.brokenMe = (s.brokenMe || 0) + 1;
     // このターンに捨てた手札の数（マスターG・O・D・S）
@@ -2620,6 +2634,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const destName = (to, o = {}) => (to === "deck" ? (o.bottom ? "山札の下" : "山札の上") : to === "shield" ? `シールド（${o.faceUp ? "表" : "裏"}）` : ZN[to]);
   const move = (id, to, o = {}) => {
     const from = zoneOf(st, id);
+    // 超次元ゾーンのドラグハート・サイキック（両面）を手で出すときは、どちらの面で出すか選ぶ
+    if (to === "battle" && from === "hyper" && !o.back && !cpuMode && hyperBack(st.cards[id].c)) return setFaceAsk({ ids: [id], back: [], go: (back) => move(id, to, { ...o, back }) });
     // 進化クリーチャーをバトルゾーンに出すときは、進化元を選んでから
     if (to === "battle" && from !== "battle" && !o.evo && evoAsk({ id, kind: "move", to, o })) return;
     const ev = o.evo && o.evo.length ? o.evo : null;
@@ -2712,6 +2728,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!ids.length) return;
     if (ids.length === 1 && to === "battle") return move(ids[0], to, o);
     const from = zoneOf(st, ids[0]);
+    if (to === "battle" && !o.back && !cpuMode && ids.some((id) => zoneOf(st, id) === "hyper" && hyperBack(st.cards[id].c))) return setFaceAsk({ ids: ids.filter((id) => zoneOf(st, id) === "hyper" && hyperBack(st.cards[id].c)), back: [], go: (back) => moveMany(ids, to, { ...o, back }) });
     const what = ids.length === 1 ? (["battle", "grave", "mana"].includes(to) ? `《${st.cards[ids[0]].n}》` : nameFor(st, ids[0])) : `${ids.length}枚`;
     change(`${what}を${from ? `${ZN[from]}から` : ""}${destName(to, o)}へ`, (s) => {
       // 山札の上に置くときは、選んだ順の1枚目がいちばん上になるように逆から置く
@@ -6837,6 +6854,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     fxNext();
   };
+  // 効果で超次元ゾーンから出すドラグハート・サイキック：どちらの面で出すか（fx.faces[id]：選んだ面。なければ表。表が条件に合わず裏だけ合うなら裏）
+  // 「コストN以下のドラグハート」などの条件は、出す面で見る（仮）
+  const hyperFaceFits = (x, id, face, s0 = live.current) => {
+    const c = s0.cards[id] && s0.cards[id].c;
+    const f = face === "back" ? hyperBack(c) : c;
+    return !!f && (!x.f || matchFilter(x.f, f));
+  };
+  const hyperFaceOf = (x, fx, id, s0 = live.current) => {
+    if (zoneOf(s0, id) !== "hyper" || !hyperBack(s0.cards[id].c)) return null;
+    if (fx && fx.faces && fx.faces[id]) return fx.faces[id];
+    return !hyperFaceFits(x, id, "front", s0) && hyperFaceFits(x, id, "back", s0) ? "back" : "front";
+  };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
   const fxDo = (ids, cnt, f0) => {
     const fx = f0 || fxRef.current;
@@ -6995,8 +7024,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ev = x.evoOnSrc && ids.length === 1 && st.z.battle.includes(fx.src) ? [fx.src] : x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // ～そして覚醒へ…～などで与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
-      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ`, (s) => {
-        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up }));
+      const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
+      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
+        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));
@@ -9163,7 +9193,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c)) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
+                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c) || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, cands.length);
@@ -9253,6 +9283,34 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       {!zoneIds.length && <div style={{ fontSize: 12, color: P.sub }}>{ZN[x.from]}にカードがありません</div>}
                       {zoneIds.length > 0 && !cands.length && <div style={{ fontSize: 12, color: P.sub, width: "100%" }}>条件に合うカードがありません</div>}
                     </div>
+                    {x.to === "battle" &&
+                      fx.sel
+                        .filter((id) => st.cards[id] && zoneOf(st, id) === "hyper" && hyperBack(st.cards[id].c))
+                        .map((id) => {
+                          const bk = hyperBack(st.cards[id].c);
+                          const cur = hyperFaceOf(x, fx, id, st);
+                          return (
+                            <div key={`face${id}`} style={{ marginTop: 6, padding: 6, borderRadius: 8, background: P.card }}>
+                              <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》をどちらの面で出しますか</div>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                                {[
+                                  ["front", "表の面で出す"],
+                                  ["back", `《${bk.n}》で出す`],
+                                ].map(([fc, lb]) => {
+                                  const fits = hyperFaceFits(x, id, fc, st);
+                                  return (
+                                    <button key={fc} onClick={() => setFx({ ...fx, faces: { ...(fx.faces || {}), [id]: fc } })} style={sbtn(cur === fc, { padding: "5px 10px", fontSize: 12 })}>
+                                      {lb}
+                                      {fc === "front" ? "（通常）" : ""}
+                                      {!fits ? "（条件に合わない面・直すとき用）" : ""}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: P.sub, marginTop: 3 }}>ふつうは表の面（ウエポン・フォートレス・覚醒前）で出し、ウエポンはこのクリーチャーに装備します。裏の面で出すと装備しません。「コスト〜以下」などの条件は、出す面で見ます（仮）。</div>
+                            </div>
+                          );
+                        })}
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
                       <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
                         決定（{fx.sel.length}枚）
@@ -12859,6 +12917,55 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
         </Sheet>
       )}
+      {/* 超次元ゾーンのドラグハート・サイキックを、どちらの面で出すか（手で動かすとき） */}
+      {faceAsk &&
+        (() => {
+          const ids = faceAsk.ids.filter((id) => st.cards[id] && zoneOf(st, id) === "hyper");
+          const go = (back) => {
+            const f = faceAsk;
+            setFaceAsk(null);
+            f.go(back);
+          };
+          if (!ids.length) return null;
+          return (
+            <Sheet P={P} onClose={() => setFaceAsk(null)} z={40}>
+              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>どちらの面で出しますか</div>
+              <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>ふつうは表の面（ウエポン・フォートレス・覚醒前）で出します。効果に「龍解した状態で」などとあるときや、盤面を直すときは裏の面で出せます（裏の面で出したウエポンは装備しません）。</div>
+              {ids.map((id) => {
+                const fc = st.cards[id];
+                const bk = hyperBack(fc.c);
+                const isB = faceAsk.back.includes(id);
+                const pickF = (b) => (ids.length === 1 ? go(b ? [id] : []) : setFaceAsk({ ...faceAsk, back: b ? [...faceAsk.back.filter((y) => y !== id), id] : faceAsk.back.filter((y) => y !== id) }));
+                return (
+                  <div key={id} style={{ display: "flex", gap: 10, marginBottom: 10, justifyContent: "center" }}>
+                    {[
+                      [false, fc.c, fc.n, "表の面で出す"],
+                      [true, bk, bk.n, `《${bk.n}》で出す`],
+                    ].map(([b, c, n, lb]) => (
+                      <div key={lb} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, width: 130 }}>
+                        <div onClick={() => pickF(b)} style={{ cursor: "pointer", outline: ids.length > 1 && isB === b ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4 }}>
+                          <CardImage card={c} name={n} width={96} />
+                        </div>
+                        <div style={{ fontSize: 10.5, color: P.sub, textAlign: "center" }}>{(c && c.t) || ""}{c && c.k != null ? `・コスト${c.k}` : ""}</div>
+                        <button onClick={() => pickF(b)} style={sbtn(ids.length === 1 ? !b : isB === b, { fontSize: 11.5, padding: "6px 8px" })}>
+                          {lb}
+                        </button>
+                        {!b && <span style={{ fontSize: 10, color: P.sub }}>（通常）</span>}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+              {ids.length > 1 && (
+                <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                  <button onClick={() => go(faceAsk.back)} style={sbtn(true)}>
+                    決定
+                  </button>
+                </div>
+              )}
+            </Sheet>
+          );
+        })()}
       {/* 進化元を選ぶ */}
       {evo &&
         st.cards[evo.id] &&
