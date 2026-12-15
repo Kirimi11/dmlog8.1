@@ -6613,6 +6613,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           cnt = s1.z.look.filter((id) => matchFilter(x.f || {}, s1.cards[id].c)).length;
         } else if (x.by === "atkbrk") cnt = s0.lastBrk && s0.lastBrk.id === x.src ? s0.lastBrk.n : 0;
         else if (x.by === "knight") cnt = s0.z.battle.filter((b) => s0.cards[b].up !== false && matchFilter({ word: "ナイト" }, s0.cards[b].c)).length;
+        else if (x.by === "knightone") cnt = s0.z.battle.some((b) => s0.cards[b].up !== false && isCreature(s0.cards[b].c) && matchFilter({ word: "ナイト" }, s0.cards[b].c)) ? 1 : 0; // ナイト・マジック（担当b 6回目）
         else if (x.by === "moved") cnt = Math.floor(((f.moved || (fxRef.current && fxRef.current.moved) || []).length) / (+x.arg || 1));
         const body = [];
         let j = i + 1;
@@ -10173,8 +10174,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 「N枚まで引く」：1枚ずつ引いて、引いたカードを見てから続けるか決める
                 const dn = fx.dn || 0;
                 const last = fx.lastDrawn != null && st.cards[fx.lastDrawn] ? st.cards[fx.lastDrawn] : null;
+                // 引き終わったら「いま引いた枚数」（dn）を戻す（同じ効果の中で「N枚まで引く」がもう一度ある時：ナイト・マジックなど）
                 const stop = () => {
-                  fxRef.current = { ...fxRef.current, drawn: dn };
+                  fxRef.current = { ...fxRef.current, drawn: dn, dn: 0, lastDrawn: null };
                   fxNext([], dn === 0);
                 };
                 const draw1 = () => {
@@ -10184,7 +10186,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   change(`効果：カードを1枚引く（${dn + 1}枚目・${x.n}枚まで）`, (s) => void place(s, s.z.deck[0], "hand"));
                   const n2 = dn + 1;
                   if (n2 >= x.n || !live.current.z.deck.length) {
-                    fxRef.current = { ...fxRef.current, drawn: n2 };
+                    fxRef.current = { ...fxRef.current, drawn: n2, dn: 0, lastDrawn: null };
                     return fxNext();
                   }
                   setF({ ...fxRef.current, dn: n2, lastDrawn: top });

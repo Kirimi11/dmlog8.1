@@ -1749,6 +1749,7 @@ function parseBodyRaw(text) {
     const head = { k: "rep", by: m[1], g, arg: m[2] };
     if (m[1] === "thrill") Object.assign(head, { f: parseFilter(m[2]), text: `山札の上から3枚を表向きにして、${m[2]}1枚につき T3 能力を1回` });
     if (m[1] === "atkbrk") head.text = "この攻撃中にブレイクしたシールド1つにつき BB 能力を1回";
+    if (m[1] === "knightone") head.text = "ナイト・マジック：バトルゾーンに自分のナイトがあれば、KM能力をもう一度"; // 担当 b（6回目）（src/fx/b7.js）
     if (m[1] === "moved") head.text = m[2] === "1" ? "選んだカード1枚（1体）につき1回" : `山札の下に置いたカード${m[2]}枚につき HR 能力を1回`;
     return [head, ...rest, ...(m[1] === "thrill" ? [{ k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }] : [])];
   }
