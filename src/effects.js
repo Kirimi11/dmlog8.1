@@ -3501,6 +3501,11 @@ export function manualGuess(text) {
 export function parseDeferred(text, word) {
   const t = String(text || "").replace(/(?:選んだ|その)(?:種族|文明)(?:と同じ文明)?(?:を持つ)?の?/g, `${word}の`);
   const r = parseFace("このクリーチャーが出た時、" + t, "creature");
+  // 「その中から〜」（見ているカードから選ぶ）：見る文を前に置いて読み、その「見る」手順は除く（担当 d・5回目）
+  if (/^その中から/.test(t) && (!r.steps.length || r.steps.some((x) => x.k === "manual"))) {
+    const r2 = parseFace("このクリーチャーが出た時、自分の山札の上から1枚を見る。" + t, "creature").steps;
+    if (r2.length > 1 && r2[0].k === "look" && !r2.some((x) => x.k === "manual")) return r2.slice(1);
+  }
   return r.steps.length ? r.steps : [{ k: "manual", text: t }];
 }
 
