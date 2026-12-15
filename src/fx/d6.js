@@ -36,6 +36,27 @@ export function normD6(t) {
   // 「自分の山札から好きな枚数のカードを引いてよい。ただし、その枚数は、バトルゾーンにある自分の他の水のクリーチャーの数までであること」（混沌魚）
   s = s.replace(/自分の山札から好きな枚数のカードを引いて(?:も)?よい。ただし、その枚数は、バトルゾーンにある自分の他の([^、。\n]{1,20}?)の数までであること。/g, "【D6:DRAWOTHER:$1】。");
   s = s.replace(/各プレイヤーは自身の手札をすべて捨ててもよい。そうしたプレイヤーはカードを(\d+)枚引く。/g, "【D6:DISCDRAW:$1】。");
+  // 「次のうちのいずれかを行ってもよい。A。または、B。または、C。」（霊菌樹ニョキタリス）→ 選択肢の行に
+  s = s.replace(/(^|\n)([^\n]*?時、)次のうちのいずれかを行ってもよい。([^\n]+)/g, (m0, a, pre, rest) => {
+    const opts = rest.split(/。または、/).map((x) => x.replace(/。$/, "").trim());
+    if (opts.length < 2) return m0;
+    const fix = (o) =>
+      o
+        .replace(/^バトルゾーンにある相手のクリーチャーを(\d+)体まで持ち主の手札に戻す$/, "相手のクリーチャーを$1体まで選び、持ち主の手札に戻す")
+        .replace(/^バトルゾーンにある相手のクリーチャーを(\d+)体まで選んでタップする$/, "相手のクリーチャーを$1体まで選び、タップする")
+        .replace(/^自分の山札からコストが(\d+)以下のクリーチャーを(\d+)体まで選んで相手に見せてから手札に加え、その後、山札をシャッフルする$/, "コスト$1以下のクリーチャーを$2体まで、自分の山札から手札に加える。その後、山札をシャッフルする");
+    return a + pre + "次のうちいずれか1つを選ぶ。" + opts.map((o) => "\n▶" + fix(o) + "。").join("");
+  });
+  // 「自分の手札を1枚捨て、次の中から1回選ぶ」（轟速 ザ・ダラー）→ 2つの文に
+  s = s.replace(/(^|\n)(\s*)自分の手札を1枚捨て、(次の中から\d+回選ぶ。)/g, "$1$2自分の手札を1枚捨てる。$3");
+  // 「自分の山札の下から3枚を表向きにする。その中から〜。残りを好きな順序で山札の上に置く」（キング・ザ・ベスト）
+  s = s.replace(/自分の山札の下から(\d+)枚を表向きにする。/g, "【D6:BOT2TOP:$1】。自分の山札の上から$1枚を表向きにする。");
+  // 「自分のマナゾーンにあるカードを1枚裏向きにし、その後、自分の山札の上から1枚を表向きにする」（水晶のサトリ アマラシキ）→ 2つの文に
+  s = s.replace(/自分のマナゾーンにあるカードを(\d+)枚裏向きにし、その後、(自分の山札の上から)/g, "自分のマナゾーンにあるカードを$1枚裏向きにする。$2");
+  // 「自分の山札の上からカードを2枚表向きにする。そのうちの1枚をマナゾーンに置く。もう1枚がクリーチャーなら手札に加え、それ以外なら墓地に置く」（腐頼 ルマウス-2）
+  s = s.replace(/自分の山札の上からカードを2枚表向きにする。そのうちの1枚をマナゾーンに置く。もう1枚がクリーチャーなら手札に加え、それ以外なら墓地に置く。/g, "自分の山札の上から2枚を表向きにする。その中から1枚をマナゾーンに置く。【D6:RESTCR】。");
+  // 光陰のリバイバー・スパイラル：相手のクリーチャーを選ぶのは、行き先が決まってから（どちらでも同じ1体を選ぶ）
+  s = s.replace(/バトルゾーンにある相手のクリーチャーを1体選ぶ。バトルゾーンに自分の光または闇のクリーチャーがあれば、選んだクリーチャーを持ち主の山札の一番上に置く。なければ、それを持ち主の手札に戻す。/g, "【D6:RVS】。");
   return s;
 }
 
@@ -137,11 +158,48 @@ function extraD6(s) {
       { k: "fxd6", op: "selfOnShield", text: "このクリーチャーを、選んだシールドの上に表向きにして置く（束は1つと数える）" },
     ];
   // 「自分のシールドゾーンにある裏向きのカード1枚を表向きにする」（紫天ノ裁キ）
-  if (/^自分のシールドゾーンにある裏向きのカード1枚を表向きにする$/.test(s))
-    return [
-      { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "表向きにする裏向きのシールド" },
-      { k: "fxd6", op: "flipUp", text: "選んだシールドを表向きにする（シールドゾーンに置いたまま）" },
-    ];
+  if (/^自分のシールドゾーンにある裏向きのカード1枚を表向きにする$/.test(s)) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "flipup", downOnly: true, f: {}, cond: "裏向きのシールド" }];
+  // 「表向きにしたカードはすべて、好きな順序で自分の山札の一番上または下に置く」（ブラッキング・ザ・ジョニー）・「残りを好きな順序で山札の上か下に置く」（レーホウ・衛・デカッチ）
+  if (/^(?:表向きにしたカードはすべて、好きな順序で自分の山札の一番上または下に置く|残りを好きな順序で山札の上か下に置く)$/.test(s)) {
+    const r = (bottom) => ({ k: "rest", to: "deck", bottom, shuffle: false, ordered: true });
+    return [{ k: "modes", ifPrev: false, n: 1, rep: false, text: "見ているカードを、好きな順序で山札の上か下に置く", options: [{ text: "山札の上に置く", steps: [r(false)] }, { text: "山札の下に置く", steps: [r(true)] }] }];
+  }
+  // マナゾーンのカードを裏向きにする（埋没のシダン オリーブオイル・水晶のサトリ アマラシキ・「水晶」の頂天 スタルフェシー）
+  if ((m = s.match(/^自分のマナゾーン(?:の|にある)カードを(\d+)枚(まで)?、?裏向きにする$/))) return [{ k: "pick", from: "mana", n: +m[1], upTo: !!m[2], may: false, to: "flip", f: {}, cond: "" }];
+  // 「自分の手札から、コストを支払わずに、コスト4以下のタマシードを1枚使うか、コスト4以下の呪文を1枚唱えてもよい」（Code：-MAX）
+  if ((m = s.match(/^自分の手札からコストを支払わずに、コスト(\d+)以下のタマシードを1枚使うか、コスト(\d+)以下の呪文を1枚唱えてもよい$/)))
+    return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "cast", f: { any: [{ max: +m[1], word: "タマシード" }, { max: +m[2], type: "呪文" }] }, cond: `コスト${m[1]}以下のタマシードかコスト${m[2]}以下の呪文` }];
+  // 【D6:BOT2TOP:N】（normD6）：山札の下からN枚を表向きにする → 下からN枚を（順番を変えずに）山札の上へ動かして、上からN枚を表向きにする
+  if ((m = s.match(/^【D6:BOT2TOP:(\d+)】$/))) return [{ k: "fxd6", op: "bot2top", n: +m[1], text: `山札の下から${m[1]}枚を山札の上へ（このあと表向きにする）` }];
+  // 【D6:RESTCR】（normD6）：見ている残りのカードがクリーチャーなら手札に、それ以外なら墓地に（腐頼 ルマウス-2）
+  if (/^【D6:RESTCR】$/.test(s)) return [{ k: "fxd6", op: "restCr", text: "残りのカードがクリーチャーなら手札に加え、それ以外なら墓地に置く" }];
+  // 手札を相手に1枚見ないで選ばせて見せる（超速レーサー・パラリラ・鬼奥義イッキウチ・ブルー・モヒート・水晶邪龍 デスティニア）：見ないでランダムに選ぶ（仮）
+  if (/^(?:自分の手札を1枚相手に選ばせ、それを見せる|自分の手札から相手に1枚見ないで選ばせ、それを見せる|自分の手札を裏向きにして相手に1枚選ばせ、それをすべてのプレイヤーに見せる)$/.test(s))
+    return [{ k: "fxd6", op: "randReveal", text: "自分の手札を相手に1枚見ないで選ばせ、それを見せる（ランダムに選ぶ）" }];
+  if (/^自分の手札を山札に加えてシャッフルし、カードを(\d+)枚引き、その後、相手に自分の手札を1枚見ないで選ばせてから、それを見せる$/.test(s)) {
+    const n = +s.match(/(\d+)枚引き/)[1];
+    return [{ k: "all", from: "hand", to: "deck", may: false, f: {}, cond: "" }, { k: "shuffle" }, { k: "draw", n, may: false, upTo: false }, { k: "fxd6", op: "randReveal", text: "自分の手札を相手に1枚見ないで選ばせ、それを見せる（ランダムに選ぶ）" }];
+  }
+  // 見せたカードを出す：「それがクリーチャーなら、バトルゾーンに出してもよい」（デスティニア）・「そうした場合、手札から見せたクリーチャーをバトルゾーンに出す」（ブルー・モヒート）
+  if (/^それがクリーチャーなら、バトルゾーンに出してもよい$/.test(s)) {
+    const g = ++gidD6;
+    const g2 = ++gidD6;
+    return [{ k: "if", c: { ref: "it", w: "クリーチャー", neg: false }, text: "見せたカードがクリーチャーなら", g }, { k: "ask", neg: false, text: "見せたクリーチャーをバトルゾーンに出す", g: g2, ig: g }, { k: "fxd6", op: "revBattle", text: "見せたクリーチャーをバトルゾーンに出す", ig: g2, og: g }];
+  }
+  if (/^そうした場合、手札から見せたクリーチャーをバトルゾーンに出す$/.test(s)) return [{ k: "fxd6", op: "revBattle", may: false, ifPrev: true, text: "手札から見せたクリーチャーをバトルゾーンに出す" }];
+  // 【D6:RVS】（normD6）：光陰のリバイバー・スパイラル
+  if (/^【D6:RVS】$/.test(s)) {
+    const g1 = ++gidD6;
+    const g2 = ++gidD6;
+    const c = { zone: "battle", w: "光または闇のクリーチャー", n: 1, op: "以上" };
+    const oa = (to) => ({ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to, bottom: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: to === "deck" ? "相手のクリーチャーを1体選び、持ち主の山札の一番上に置く" : "相手のクリーチャーを1体選び、持ち主の手札に戻す" });
+    return [{ k: "if", c: { ...c, neg: false }, text: "バトルゾーンに自分の光または闇のクリーチャーがあれば", g: g1 }, { ...oa("deck"), ig: g1 }, { k: "if", c: { ...c, neg: true }, text: "バトルゾーンに自分の光または闇のクリーチャーがなければ", g: g2 }, { ...oa("hand"), ig: g2 }];
+  }
+  // 「進化クリーチャーの下にあるカードをすべて、持ち主の墓地に置く」（超神星ブラックホール・サナトス）
+  if (/^進化クリーチャーの下にあるカードをすべて、持ち主の墓地に置く$/.test(s)) return [{ k: "fxd6", op: "evoUnder", text: "自分の進化クリーチャーの下にあるカードをすべて墓地に置く" }, { k: "opp", text: "相手も、進化クリーチャーの下にあるカードをすべて墓地に置く" }];
+  // カードを使う時・手札にある時の能力で、効果を処理する時には何もしないもの（呪文の文の中にある）
+  if (/^(?:水晶ソウル\d+|\[[^\]]+\]を支払って、この呪文を自分の超次元ゾーンから唱えてもよい|相手が、クリーチャーによる攻撃以外の方法でゲームに勝つ時、かわりに自分の手札にあるこのカードを捨ててもよい|自分の《[^》]+》がバトルゾーンを離れる時、かわりにこのカードを自分の手札から捨ててもよい|相手の、呪文またはクリーチャーの能力によって、この呪文が自分の手札から捨てられた時、この呪文を自分の墓地からコストを支払わずに唱えてもよい|自分のコスト\d+以上のクリーチャーが召喚によって出た時、自分のマナゾーンに[^、。]+があれば、この呪文を自分の手札から、コストを支払わずに唱えてもよい)$/.test(s))
+    return [{ k: "note", text: `（使う時・手札にある時の能力：${s}）` }];
   if ((m = repD6(s))) return m;
   return null;
 }
@@ -200,11 +258,55 @@ export function fxd6Run(x, api) {
       api.change(`効果：${nm(s0, src)}を自分のシールド（左から${k}つ目）の上に表向きにして置く`, (s) => api.stackOnShield(s, src, tg, "top", true));
       return [];
     }
-    case "flipUp": {
-      const tg = ((api.cur && api.cur.moved) || []).find((id) => s0.z.shield.includes(id));
-      if (tg == null) return [];
-      if (s0.cards[tg].up) return api.flash("選んだシールドはもう表向きです", 3000), [];
-      api.change(`効果：自分のシールド（左から${s0.z.shield.indexOf(tg) + 1}つ目）を表向きにする：《${s0.cards[tg].n}》`, (s) => (s.cards[tg] = { ...s.cards[tg], up: true }));
+    case "bot2top": {
+      // 山札の下から n 枚を、順番を変えずに山札の上へ（このあと上から n 枚を表向きにする）
+      const k = Math.min(x.n || 1, s0.z.deck.length);
+      if (!k) return [];
+      api.change(`効果：山札の下から${k}枚を表向きにするため、山札の上へ動かす`, (s) => {
+        const bot = s.z.deck.slice(-k);
+        s.z.deck = [...bot, ...s.z.deck.slice(0, -k)];
+      });
+      return [];
+    }
+    case "restCr": {
+      const ids = s0.z.look.slice();
+      if (!ids.length) return [];
+      const cr = ids.filter((id) => api.isCreature(s0.cards[id].c));
+      api.change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}を、クリーチャーなら手札、それ以外なら墓地へ`, (s) => ids.forEach((id) => api.place(s, id, cr.includes(id) ? "hand" : "grave")));
+      return [];
+    }
+    case "randReveal": {
+      const h = s0.z.hand;
+      if (!h.length) return api.flash("手札がないので、見せません", 3000), [];
+      const id = h[Math.floor(Math.random() * h.length)];
+      // 見せたカードは、このカード（src）に覚えておく（あとの「見せたクリーチャーを出す」で使う）
+      api.change(`効果：手札から見ないで選ばれた1枚を見せる：《${s0.cards[id].n}》`, (s) => src != null && s.cards[src] && (s.cards[src] = { ...s.cards[src], d6rev: id }));
+      api.setMoved([id]);
+      return [];
+    }
+    case "revBattle": {
+      const id = src != null && s0.cards[src] ? s0.cards[src].d6rev : null;
+      if (id == null || !s0.z.hand.includes(id) || !api.isCreature(s0.cards[id].c)) return api.flash("見せたクリーチャーが手札にないので、出せません", 3000), [];
+      api.change(`効果：見せた《${s0.cards[id].n}》をバトルゾーンに出す`, (s) => {
+        api.place(s, id, "battle");
+        if (s.cards[src]) s.cards[src] = { ...s.cards[src], d6rev: null };
+      });
+      const e = api.effFor(id, "creature");
+      return e ? [e] : [];
+    }
+    case "evoUnder": {
+      const hs = s0.z.battle.filter((id) => s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
+      if (!hs.length) return [];
+      api.change(`効果：${hs.map((id) => nm(s0, id)).join("")}の下のカードをすべて墓地に置く`, (s) =>
+        hs.forEach((h) => {
+          const u = (s.cards[h].under || []).slice();
+          s.cards[h] = { ...s.cards[h], under: [] };
+          u.forEach((id) => {
+            s.cards[id] = { ...s.cards[id], up: true };
+            s.z.grave = [...s.z.grave, id];
+          });
+        }),
+      );
       return [];
     }
     default:
