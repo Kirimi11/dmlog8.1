@@ -384,8 +384,18 @@ export function parseFilter(phrase) {
   return f;
 }
 
+// ツインパクトの面ごとに、条件に合う面の番号（0＝上の面、1＝下の面）を返す（メクレイドなど「その面を使う」とき）
+export function faceHits(f, c) {
+  if (!c) return [];
+  const base = c._sw || c;
+  if (!(base.b || []).length) return matchFilter({ ...f, face: false }, base) ? [0] : [];
+  const g = { ...f, face: false };
+  const { b, _sw, ...top } = base;
+  return [top, ...b.map((x) => ({ ...top, a: undefined, p: undefined, ...x }))].map((x, i) => (matchFilter(g, x) ? i : -1)).filter((i) => i >= 0);
+}
 export function matchFilter(f, c) {
   if (!f || !c) return true;
+  if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
@@ -1532,7 +1542,8 @@ function parseSentenceCore(s0, ctx) {
       const dbl = !!q[2];
       return [
         { k: "look", n: dbl ? 6 : 3, ...(may ? { may: true } : {}) },
-        { k: "pick", from: "look", n: dbl ? 2 : 1, upTo: true, may: true, to: "cast", f: parseFilter(`コスト${q[3]}以下の${q[1]}`), cond: `コスト${q[3]}以下の${q[1]}` },
+        // 「マジック+アビス・メクレイド」：どちらかの種族を持てばよい。face：ツインパクトは面ごとに（コスト・種族を）調べる（その面だけ使える）
+        { k: "pick", from: "look", n: dbl ? 2 : 1, upTo: true, may: true, to: "cast", f: { ...(/\+/.test(q[1]) ? { max: +q[3], any: q[1].split("+").map((w) => ({ word: w.trim() })) } : parseFilter(`コスト${q[3]}以下の${q[1]}`)), face: true }, cond: `コスト${q[3]}以下の${q[1]}` },
         { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
       ];
     }

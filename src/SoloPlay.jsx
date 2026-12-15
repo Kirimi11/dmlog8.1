@@ -10,7 +10,7 @@ import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog
 import { makePlan, planStale } from "./cpuPlan.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
+import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -7140,9 +7140,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「呪文を唱える」で選んだツインパクトは、どちらの面かを聞かずに呪文側を唱える（担当 a 11回目）
       const spPick = !!(x.f && x.f.type === "呪文");
       const ins = ids.flatMap((id) => {
-        const r = useTrigger(id, spPick || undefined, undefined, true).map((y) => ({ ...y, src: id }));
-        // 呪文は唱えた手順を、ツインパクトは面を選ぶ手順を残す（クリーチャーの「出た時」は下の effs で待機に入れる）
-        return spPick || isSpell(live.current.cards[id].c) || (r[0] && r[0].k === "modes") ? r : [];
+        // メクレイドなど（f.face）：ツインパクトは条件に合う面だけ使える。両方合えば選ぶ、片方だけならその面を使う
+        const c1 = live.current.cards[id].c;
+        const hits = x.f && x.f.face && !spPick && ((c1._sw || c1).b || []).length ? faceHits(x.f, c1) : null;
+        let spS = spPick || undefined;
+        let sd;
+        if (hits && hits.length === 1) {
+          const base = c1._sw || c1;
+          if (bothSpells(base)) sd = hits[0];
+          else spS = /呪文/.test((hits[0] ? base.b[0] : base).t || "");
+        }
+        const r = useTrigger(id, spS, sd, true).map((y) => ({ ...y, src: id }));
+        // 呪文は唱えた手順を、ツインパクトは面を選ぶ手順を、進化クリーチャーは進化元を選んで出す手順を残す（ほかのクリーチャーの「出た時」は下の effs で待機に入れる）
+        return spS || isSpell(live.current.cards[id].c) || (r[0] && (r[0].k === "modes" || (r[0].k === "self" && r[0].to === "battle"))) ? r : [];
       });
       {
         // 「それを唱えた後、墓地のかわりに〜」で使う：すぐ後の spellto に、唱えたカードを書いておく（唱えた呪文の中でまた唱えても混ざらない）
@@ -7562,7 +7572,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (crF && spF) {
           const crS = !!(crF.e && parseFace(crF.e, "creature").strig);
           const spS = !!(spF.e && parseFace(spF.e, "spell").strig);
-          const note = (has) => (has || crS === spS ? "" : "（S・トリガーを与えられている時だけ）");
+          const note = (has) => (has || crS === spS || byFx ? "" : "（S・トリガーを与えられている時だけ）");
           const oc = { text: `《${crF.n || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}`, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
           const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える${note(spS)}`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
           // 「呪文を唱えられない」「クリーチャーを出せない」などで使えない面は出さない（チャクラ・デル・フィンなど）
@@ -10758,7 +10768,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               } else
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${srcName}》`) : stepLabel(x)}</div>
+                    <div style={{ fontSize: 13 }}>{x.k === "self" ? stepLabel(x).replace("このクリーチャー", `《${(x.src && st.cards[x.src] && st.cards[x.src].n) || srcName}》`) : stepLabel(x)}</div>
                     {yesNo(
                       (x.k === "draw" || x.k === "top") && x.upTo ? (
                         Array.from({ length: x.per === "cards" ? 1 + ((st.cards[fx.src] && st.cards[fx.src].under) || []).length : x.n }, (_, k) => k + 1).map((k) => (
