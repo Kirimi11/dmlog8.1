@@ -417,12 +417,29 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
   );
 }
 
-function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false }) {
+function Sheet({ onClose, children, P, z = 30, max = "80vh", full = false, peek = false }) {
+  // peek：効果・使い方を選ぶ画面。低め（画面の半分ほど）に出し、「盤面を見る」でたたんで盤面を見られるようにする
+  const [mini, setMini] = useState(false);
   // full：全画面（CPUと対戦の準備画面）
   if (full)
     return (
       <div style={{ position: "fixed", inset: 0, zIndex: z, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px)", boxSizing: "border-box" }}>
         <div style={{ maxWidth: 560, margin: "0 auto" }}>{children}</div>
+      </div>
+    );
+  if (peek)
+    return (
+      // たたんでいる間は背景を暗くせず、盤面の上をタップするとひらき直す（盤面のカードを動かしてしまわないように、タップは受け止める）
+      <div onClick={mini ? () => setMini(false) : onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: mini ? "transparent" : "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", transition: "background .2s" }}>
+        <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: mini ? "none" : "min(48vh, 480px)", overflowY: mini ? "hidden" : "auto", background: P.bg, borderRadius: "14px 14px 0 0", padding: `0 12px ${mini ? "calc(env(safe-area-inset-bottom, 0px) + 4px)" : "calc(env(safe-area-inset-bottom, 0px) + 12px)"}`, boxSizing: "border-box", boxShadow: "0 -6px 16px rgba(0,0,0,.22)", borderTop: `2px solid ${P.accent}` }}>
+          <button
+            onClick={() => setMini(!mini)}
+            style={{ position: "sticky", top: 0, zIndex: 2, display: "block", width: "100%", margin: "0 0 4px", padding: "7px 0 5px", border: "none", background: P.bg, color: P.accent, fontWeight: 700, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}
+          >
+            {mini ? "▲ ひらく（選ぶ画面にもどる）" : "▼ たたんで盤面を見る"}
+          </button>
+          <div style={{ display: mini ? "none" : "block" }}>{children}</div>
+        </div>
       </div>
     );
   return (
@@ -8497,10 +8514,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const w = wide ? (shortH ? 52 : Math.round(Math.min(104, Math.max(64, vp.h * 0.11)))) : Math.round(Math.min(92, Math.max(58, vp.h * 0.086)));
     const h = Math.round(w * 1.4);
     const avail = (wide ? sideW : boardW) - 20;
+    // 枚数が多くて重なりすぎるときは、1枚ごとに最低この幅は見えるようにして、横にスクロールできるようにする
+    // （横になぞるとスクロール、上や横以外へ動かすとカードを動かせる：カードの touchAction を pan-x にする）
+    const minVis = Math.round(w * 0.5);
+    const scroll = n > 1 && w + (n - 1) * (minVis + 4) > avail;
+    const step = n > 1 ? (scroll ? minVis : Math.min(w + 4, Math.max(minVis, (avail - w) / (n - 1) - 4))) : 0;
     return (
       <div data-zone="hand" style={{ position: "relative", borderRadius: 14, padding: "2px 4px 0", background: `linear-gradient(0deg, rgba(0,0,0,.07), rgba(0,0,0,0))`, transition: "box-shadow .15s", ...zoneGlow("hand") }}>
         <div style={{ display: "flex", alignItems: "center", fontSize: 10.5, color: P.sub, padding: "0 4px" }}>
           手札 {n}
+          {scroll && <span style={{ marginLeft: 6, fontSize: 9.5, opacity: 0.85 }}>← 横にスクロール →</span>}
           <span style={{ flex: 1 }} />
           {n > 0 && (
             <button onClick={() => openList("hand")} style={{ ...mini, fontSize: 10, padding: "0 7px", lineHeight: "15px" }}>
@@ -8508,13 +8531,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </button>
           )}
         </div>
-        <div className="dmHand" style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", minHeight: h + 12, paddingTop: 14, paddingBottom: 2, overflow: "hidden", isolation: "isolate" }}>
+        <div className="dmHand" style={{ display: "flex", justifyContent: scroll ? "flex-start" : "center", alignItems: "flex-end", minHeight: h + 12, paddingTop: 14, paddingBottom: 2, isolation: "isolate", ...(scroll ? { overflowX: "auto", overflowY: "hidden", overscrollBehaviorX: "contain", scrollbarWidth: "thin", padding: "14px 6px 4px" } : { overflow: "hidden" }) }}>
           {ids.map((id, i) => {
-            const ov = i > 0 && n * (w + 4) > avail ? -Math.min(w - 14, w + 4 - (avail - w) / Math.max(1, n - 1)) : i > 0 ? 4 : 0;
+            const ov = i > 0 ? Math.round(step - w) : 0;
             const mid = (n - 1) / 2;
             const d = i - mid;
-            const rot = n > 1 ? Math.max(-12, Math.min(12, d * (n > 6 ? 2.5 : 4.5))) : 0;
-            return <PlayCard key={id} card={st.cards[id]} w={w} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} glow={hiOf(id, "hand")} style={{ marginLeft: ov, transform: `translateY(${Math.abs(d) * Math.abs(d) * (n > 6 ? 0.7 : 1.4)}px) rotate(${rot}deg)`, transformOrigin: "50% 100%", zIndex: i }} />;
+            // スクロールするときは扇形にせず、まっすぐ並べる（端のカードが下に沈まないように）
+            const rot = scroll ? 0 : n > 1 ? Math.max(-12, Math.min(12, d * (n > 6 ? 2.5 : 4.5))) : 0;
+            const ty = scroll ? 0 : Math.abs(d) * Math.abs(d) * (n > 6 ? 0.7 : 1.4);
+            return <PlayCard key={id} card={st.cards[id]} w={w} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} glow={hiOf(id, "hand")} style={{ marginLeft: ov, transform: `translateY(${ty}px) rotate(${rot}deg)`, transformOrigin: "50% 100%", zIndex: i, ...(scroll ? { touchAction: "pan-x" } : {}) }} />;
           })}
           {!n && <span style={{ fontSize: 11.5, color: P.sub, alignSelf: "center" }}>手札はありません</span>}
         </div>
@@ -8864,12 +8889,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 処理中の効果・見ているカード・攻撃やブロックなど：盤面が動かないように、下の操作ボタンの上に固定して出す */}
       <div
-        style={{ position: "fixed", left: 0, right: 0, bottom: footH, zIndex: 4, maxHeight: dockMin ? "none" : "52vh", overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
+        style={{ position: "fixed", left: 0, right: 0, bottom: footH, zIndex: 4, maxHeight: dockMin ? "none" : "45vh", overflowY: "auto", padding: "0 10px", background: P.bg, boxShadow: dockH > 0 || (dockMin && dockAny) ? "0 -6px 14px rgba(0,0,0,.18)" : "none", borderTop: dockH > 0 || (dockMin && dockAny) ? `2px solid ${P.accent}` : "none" }}
       >
         {(dockH > 0 || (dockMin && dockAny)) && (
           <button
             onClick={() => setDockMin(!dockMin)}
-            style={{ position: "sticky", top: 0, zIndex: 1, display: "block", width: "100%", margin: 0, padding: "3px 0", border: "none", background: P.bg, color: P.sub, fontSize: 11, fontFamily: "inherit", cursor: "pointer" }}
+            style={{ position: "sticky", top: 0, zIndex: 1, display: "block", width: "100%", margin: 0, padding: "5px 0 4px", border: "none", background: P.bg, color: P.accent, fontWeight: 700, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}
           >
             {dockMin ? `▲ 処理中の操作をひらく${fx ? `（${fx.name ? `《${fx.name}》の効果` : `待機中の効果${fx.wait.length}件`}）` : ""}` : "▼ たたんで盤面を見る"}
           </button>
@@ -11441,7 +11466,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* S・トリガー・G・ストライク・S・バックの宣言：ブレイクされたその場で（待機中の効果とは別） */}
       {trigAsk && (
-        <Sheet P={P} onClose={() => {}} z={56}>
+        <Sheet peek P={P} onClose={() => {}} z={56}>
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>使うものを宣言</div>
           <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>手札に来たカードです。タップで使う／使わないを切り替えて「決定」。</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
@@ -11465,7 +11490,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
       {seeView && (
-        <Sheet P={P} onClose={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} z={45}>
+        <Sheet peek P={P} onClose={() => (setSeeView(null), (fxRef.current = { ...fxRef.current, moved: seeView.ids }), fxNext())} z={45}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>見たシールド（自分だけに見えています）</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
             {seeView.ids.filter((id) => st.cards[id]).map((id) => (
@@ -11483,7 +11508,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* カードの操作 */}
       {hyPick && st.cards[hyPick.id] && (
-        <Sheet P={P} onClose={() => setHyPick(null)}>
+        <Sheet peek P={P} onClose={() => setHyPick(null)}>
           {(() => {
             const hc = st.cards[hyPick.id];
             const cands = st.z.battle.filter((x) => x !== hyPick.id && st.cards[x].up && !st.cards[x].tap && isCreature(st.cards[x].c));
@@ -12012,7 +12037,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 重ねる先のカードを選ぶ */}
       {stackFor && (
-        <Sheet P={P} onClose={() => setStackFor(null)} z={40}>
+        <Sheet peek P={P} onClose={() => setStackFor(null)} z={40}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>《{st.cards[stackFor].n}》を重ねるカードを選ぶ</div>
           <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>進化・侵略など。選んだカードの上に重ね、下のカードは一緒に動きます（重なりは左上の数字）。</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -12053,7 +12078,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
           return (
-            <Sheet P={P} onClose={() => setPay(null)} z={40}>
+            <Sheet peek P={P} onClose={() => setPay(null)} z={40}>
               <div style={{ fontWeight: 700 }}>
                 《{c.n}》を使う{pay.noMana ? "" : "：タップするマナを選ぶ"}
               </div>
@@ -12868,7 +12893,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 対戦：攻撃する相手のクリーチャーを選ぶ */}
       {/* 対戦：相手が山札から公開した（表向きにした）カードを確認する */}
       {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && (oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
-        <Sheet P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
+        <Sheet peek P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
           <b>相手{oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード</b>
           <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
@@ -12883,7 +12908,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </Sheet>
       )}
       {vsPick && oppSnap && st.cards[vsPick.id] && (
-        <Sheet P={P} onClose={() => setVsPick(null)} z={40}>
+        <Sheet peek P={P} onClose={() => setVsPick(null)} z={40}>
           <b>《{st.cards[vsPick.id].n}》で攻撃する相手のクリーチャー</b>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {oppSnap.battle.map((b, i) => {
@@ -12991,7 +13016,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
       {/* 逆転撃のコストを払う（次の自分のターンのはじめ） */}
       {gyakuPay && (
-        <Sheet P={P} onClose={() => {}} z={45}>
+        <Sheet peek P={P} onClose={() => {}} z={45}>
           <div style={{ fontWeight: 700 }}>逆転撃のコストを支払います</div>
           <div style={{ fontSize: 12, margin: "4px 0" }}>
             {gyakuPay.map((g, i) => (
@@ -13051,7 +13076,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           };
           if (!ids.length) return null;
           return (
-            <Sheet P={P} onClose={() => setFaceAsk(null)} z={40}>
+            <Sheet peek P={P} onClose={() => setFaceAsk(null)} z={40}>
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>どちらの面で出しますか</div>
               <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>ふつうは表の面（ウエポン・フォートレス・覚醒前）で出します。効果に「龍解した状態で」などとあるときや、盤面を直すときは裏の面で出せます（裏の面で出したウエポンは装備しません）。</div>
               {ids.map((id) => {
@@ -13124,7 +13149,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             doUse(e.id, e.to, e.mode, e.mana, { ...(e.alt || {}), evoDone: true, evo: ids });
           };
           return (
-            <Sheet P={P} onClose={() => setEvo(null)} z={40}>
+            <Sheet peek P={P} onClose={() => setEvo(null)} z={40}>
               <div style={{ fontWeight: 700 }}>
                 《{st.cards[id].n}》：{info.name}
               </div>
@@ -13165,7 +13190,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 代わりのコストで使うか、ふつうに使うか */}
       {altPick && st.cards[altPick.id] && (
-        <Sheet P={P} onClose={() => setAltPick(null)} z={40}>
+        <Sheet peek P={P} onClose={() => setAltPick(null)} z={40}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[altPick.id].n}》をどう使いますか？</div>
           <div style={{ display: "grid", gap: 6 }}>
             <button
@@ -13198,7 +13223,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* ツインパクトをどちらで使うか */}
       {useChoice && st.cards[useChoice] && (
-        <Sheet P={P} onClose={() => setUseChoice(null)} z={40}>
+        <Sheet peek P={P} onClose={() => setUseChoice(null)} z={40}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>《{st.cards[useChoice].n}》を{bothSpells(st.cards[useChoice].c._sw || st.cards[useChoice].c) ? "どちら側で唱えますか？" : "どちらで使いますか？"}</div>
           {bothSpells(st.cards[useChoice].c._sw || st.cards[useChoice].c) ? (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
