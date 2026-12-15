@@ -7685,7 +7685,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 同じ画面のまま動けないときは、やめる・閉じるで抜ける
     const sig = JSON.stringify([!!fx && fx.key, fx && fx.i, !!pay, !!evo, s0.turn, s0.z.hand.length, s0.z.battle.length, !!s0.atk, !!s0.oppAtk, (fx && fx.sel) || []]);
     r.same = sig === r.last ? r.same + 1 : 0;
+    if (sig !== r.last || !r.since) r.since = now;
     r.last = sig;
+    // 見張り：処理中の効果が30秒進まなければ、その効果をここで中止して先へ進む（CPUのターンが止まったままにならないように）。
+    // 「自動の処理を中止する」は2回押しが要るが、上の抜け方では間があいて1回目の押しが切れてしまうので、ここで直接やめる
+    if (fx && fx.steps.length && now - r.since > 30000) {
+      r.since = now;
+      r.same = 0;
+      change(`CPU：《${fx.name || "効果"}》の処理を進められないので、ここで中止しました（残りは省略）`, () => {});
+      fxStop();
+      return pause(800);
+    }
     if (r.same > 14) {
       r.same = 0;
       if (pay) return setPay(null);
@@ -7778,6 +7788,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fx) {
       // オーラを付ける：GR召喚できればGR召喚して付ける（ギガは2回）。できなければオーラの多いGRクリーチャーに付ける
       const ax = fx.steps[fx.i];
+      // プレイヤーを1人選ぶ（コッコ・武・ルピアなど）：あとの手順で使うゾーン（ふつうは墓地）にカードがあるほうを選ぶ。
+      // 相手にカードがあれば相手（墓地を減らす・除去につながる）、相手になく自分にあれば自分、どちらにもなければ選ばない（できなければ相手）
+      if (ax && ax.k === "plsel") {
+        const nx = fx.steps.slice(fx.i + 1).find((y) => y.k === "plpick" || y.k === "plall");
+        const zone = (nx && nx.from) || "grave";
+        const oz = oppSnap ? oppSnap[zone] : null;
+        const oN = Array.isArray(oz) ? oz.length : typeof oz === "number" ? oz : 0;
+        const mN = (s0.z[zone] || []).length;
+        const who = oN > 0 ? "opp" : mN > 0 ? "me" : ax.may ? null : "opp";
+        if (who ? press(who === "opp" ? /^相手$/ : /^自分$/) : press(/^選ばない$/)) return;
+      }
       if (ax && ax.k === "aura") {
         const ac = s0.cards[ax.src];
         const on = ac && zoneOf(s0, ax.src) === "battle" && ac.aura == null;
