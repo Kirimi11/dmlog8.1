@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, stockOpenChat, listLater, answerLater, dropLater } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -47,6 +47,8 @@ const bubble = (P, me) => ({ maxWidth: "82%", padding: "8px 11px", borderRadius:
 
 // 教えるときの例（押すと入力欄に入る）
 // 考え方（いつ・何をする）の例と、カードの例
+// CPUへの指示の例（質問の設定・動き方・カード）
+const ORDER_EX = ["この質問はもう聞かないで", "マナの質問はしばらくいい", "質問は1回の対戦で3つまで", "質問の数の制限はなし", "質問をまた聞いて", "もっと攻めて", "守りを固めて", "序盤はマナを伸ばして", "《》は切り札だから残して"];
 const TEACH_EX = ["序盤はマナを伸ばす", "手札が少ない時はドローを優先", "相手のシールドが2枚以下なら全員で攻撃", "相手にブロッカーがいる時は無理に攻めない", "切り札は温存", "多色カードはマナに置く", "もっと攻めて", "攻撃は慎重に", "《》はマナに置いていい", "《》は早めに使って", "《》は切り札だから残して"];
 
 // 覚えたこと（教えた考え方・カードの役わり・メモ）の一覧。消すボタンつき
@@ -69,9 +71,9 @@ function Taught({ keys, P }) {
     </div>
   );
   const head = (t, n) => <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>{t}（{n}）</div>;
-  const { policies, roles, memos, examples } = listTaught(keys);
+  const { policies, roles, memos, examples, orders } = listTaught(keys);
   const muted = listMuted();
-  const BY = { user: "あなたが止めた", ans: "同じような答えが続いたので", many: "続けて聞きすぎたので" };
+  const BY = { user: "あなたが止めた", ans: "同じような答えが続いたので", many: "続けて聞きすぎたので", off: "「もう聞かないで」と言われたので" };
   const mutedRows = muted.length > 0 && (
     <>
       {head("しばらく聞かない質問", muted.length)}
@@ -80,7 +82,7 @@ function Taught({ keys, P }) {
           <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>
             {x.label}
             <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
-              {BY[x.by] || ""}・あと{x.left}回の対戦（長くても{x.days}日）は聞かない。そのあとは、ときどき聞きます
+              {BY[x.by] || ""}・{x.by === "off" ? "ずっと聞きません（「また聞く」で戻せます）" : `あと${x.left}回の対戦（長くても${x.days}日）は聞かない。そのあとは、ときどき聞きます`}
             </div>
           </div>
           <button
@@ -97,15 +99,23 @@ function Taught({ keys, P }) {
       ))}
     </>
   );
+  const orderRows = orders.length > 0 && (
+    <>
+      {head("CPUへの指示（質問の設定）", orders.length)}
+      {orders.map((x) => row(x.id, x.label, `指示した文：${x.text}・消すと元にもどします`))}
+    </>
+  );
   if (!policies.length && !roles.length && !memos.length && !examples.length)
     return (
       <>
+        {orderRows}
         {mutedRows}
         <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>まだ何も覚えていません。<br />「CPUに教える」から、考え方やカードの使い方を教えてね。</div>
       </>
     );
   return (
     <>
+      {orderRows}
       {mutedRows}
       {policies.length > 0 && head("考え方（この時は、こうする）", policies.length)}
       {policies.map((x) => row(x.id, x.label, `教えた文：${x.text}${x.src && x.src.endsWith("すべての対戦") ? "（すべてのCPU）" : ""}`))}
@@ -200,7 +210,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
   const [view, setView] = useState("chat"); // chat：チャット・later：あとで答える・taught：覚えたこと
   const showTaught = view !== "chat";
-  const [askOpen, setAskOpen] = useState(false); // 「覚えていることを聞く」のボタンを出す
+  const [mode, setMode] = useState("teach"); // 下の入力：teach（教える）・ask（覚えていることを聞く）・order（CPUへの指示）
   // 閉じたら、まだ答えていない質問は「あとで答える」にためる
   const onClose = () => {
     stockOpenChat();
@@ -215,9 +225,16 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     if (endRef.current) endRef.current.scrollIntoView({ block: "end" });
   }, [items.length, cur && cur.id]);
   const send = (v, t = "") => {
+    const o = { keys, meKeys, cards, attr: cardAttr };
+    // 質問の設定の指示（「この質問はもう聞かないで」「質問は1回の対戦で3つまで」など）は、質問に答える時でも指示として読む
+    if (t.trim() && (isAskOrder(t) || (!cur && mode === "order"))) {
+      orderCpu(t, { ...o, curId: cur ? cur.id : "" });
+      setText("");
+      return;
+    }
     if (!cur) {
       // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
-      if (t.trim()) (isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : teachCpu(t, { keys, meKeys, cards, attr: cardAttr }));
+      if (t.trim()) (isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : teachCpu(t, o));
       setText("");
       return;
     }
@@ -276,7 +293,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。<br />「《カード》はどう使う？」のように聞くと、CPUが覚えていることを答えます。</div>}
           {shown.map((q) => (
             <React.Fragment key={q.id}>
-              {q.kind === "teach" || q.kind === "query" ? (
+              {q.kind === "teach" || q.kind === "query" || q.kind === "order" ? (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <div style={bubble(P, true)}>{q.user}</div>
                 </div>
@@ -289,7 +306,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
                 </div>
               </div>
               )}
-              {q.a && q.kind !== "teach" && q.kind !== "query" && (
+              {q.a && q.kind !== "teach" && q.kind !== "query" && q.kind !== "order" && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <div style={bubble(P, true)}>{q.text || label(q, q.a) || q.a}</div>
                 </div>
@@ -338,14 +355,20 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
             </div>
           ) : (
             <>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: P.sub }}>{askOpen ? "CPUが覚えていることを聞く（押すとすぐ聞きます）" : "CPUに教える（例を押すと入力欄に入ります）"}</span>
-                <button onClick={() => setAskOpen((v) => !v)} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: askOpen ? P.accent : "transparent", color: askOpen ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
-                  {askOpen ? "教える例にもどる" : "覚えていることを聞く"}
-                </button>
+              <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                {[
+                  ["teach", "教える"],
+                  ["ask", "覚えていることを聞く"],
+                  ["order", "CPUへの指示"],
+                ].map(([k, l]) => (
+                  <button key={k} onClick={() => setMode(k)} style={{ flex: k === "ask" ? 1.6 : 1, padding: "5px 4px", borderRadius: 14, border: `1.5px solid ${mode === k ? P.accent : P.line}`, background: mode === k ? P.accent : "transparent", color: mode === k ? "#fff" : P.sub, fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                    {l}
+                  </button>
+                ))}
               </div>
+              <div style={{ fontSize: 11, color: P.sub, marginBottom: 5 }}>{mode === "ask" ? "CPUが覚えていることを聞く（押すとすぐ聞きます）" : mode === "order" ? "質問の数・聞かない質問・動き方を指示する（例を押すと入力欄に入ります）" : "CPUに動き方を教える（例を押すと入力欄に入ります）"}</div>
               <div style={{ display: "flex", gap: 6, marginBottom: 8, overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 2 }}>
-                {askOpen
+                {mode === "ask"
                   ? (() => {
                       const b = recallButtons(keys, cards);
                       return [...b.cards, ...b.topics].map((ex) => (
@@ -354,7 +377,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
                         </button>
                       ));
                     })()
-                  : TEACH_EX.map((ex) => (
+                  : (mode === "order" ? ORDER_EX : TEACH_EX).map((ex) => (
                       <button key={ex} onClick={() => exPick(ex)} style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 16, border: `1px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
                         {ex}
                       </button>
@@ -373,7 +396,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               ref={inRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : "教える・聞く（例：《カード》はどう使う？）"}
+              placeholder={cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : mode === "order" ? "CPUへの指示（例：質問は1回の対戦で3つまで）" : "教える・聞く（例：《カード》はどう使う？）"}
               aria-label={cur ? "CPUへの答え" : "CPUに教える・聞く"}
               style={{ flex: 1, minWidth: 0, padding: "9px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }}
             />
