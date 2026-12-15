@@ -3,6 +3,7 @@ import React, { useRef, useState } from "react";
 import { X, ImagePlus, Loader2, Sparkles, Minus, Plus, Trash2, Check } from "lucide-react";
 import { CardImage, CardPicker, findCard, loadCards, normCard, palette, useCards } from "./cards.jsx";
 import { canvasJpeg, fileToImageData, loadCardHashes, scanImage } from "./cardscan.js";
+import { callGemini, geminiUsedUp, readGeminiKey } from "./gemini.js";
 
 const PASS_KEY = "dmlog_scan_passcode";
 
@@ -25,11 +26,20 @@ function resolveName(db, raw) {
   return hit ? hit.n : null;
 }
 
-async function callAI(payload) {
+// サーバー（api/scan.js の Anthropic）で読む。サーバーにキーがないと分かったら、このあとは試さない
+let serverDown = false;
+async function callServer(payload) {
   const headers = { "Content-Type": "application/json" };
   const pass = localStorage.getItem(PASS_KEY);
   if (pass) headers["x-scan-passcode"] = pass;
-  const r = await fetch("/api/scan", { method: "POST", headers, body: JSON.stringify(payload) });
+  let r;
+  try {
+    r = await fetch("/api/scan", { method: "POST", headers, body: JSON.stringify(payload) });
+  } catch {
+    const err = new Error("network");
+    err.code = "network";
+    throw err;
+  }
   let data = null;
   try {
     data = await r.json();
@@ -39,15 +49,102 @@ async function callAI(payload) {
   if (!r.ok) {
     const err = new Error((data && data.error) || `HTTP ${r.status}`);
     err.code = (data && data.error) || (r.status === 404 ? "no_api" : "http");
+    if (err.code === "no_key" || err.code === "no_api" || err.code === "bad_key") serverDown = true;
+    throw err;
+  }
+  if (!data || typeof data !== "object") {
+    // サーバー関数がない（手元のプレビューなど）
+    serverDown = true;
+    const err = new Error("no_api");
+    err.code = "no_api";
     throw err;
   }
   return data;
 }
 
+// --- Gemini（ユーザーが端末に保存した無料キー）で読む。指示と出力の形は api/scan.js と同じ ---
+const RULES = `カード名のルール:
+- カードに印刷されている正式なカード名を書く。ふりがな（ルビ）は含めない。
+- ツインパクト（上下2つの名前があるカード）は「上の名前／下の名前」と全角スラッシュでつなぐ。
+- 文字が読めないカードは推測で作らず、name を空文字にする。`;
+const WHOLE_PROMPT = `この画像はデュエル・マスターズのデッキ（デッキ作成サイトのスクリーンショット、または机に並べたカードの写真など）です。写っているカードをすべて読み取り、カード名と枚数を返してください。
+- 同じカードが複数枚写っていれば、その枚数を数える。「×4」「4枚」などの表記があればその数を使う。
+- 重なって一部しか見えないカードも、名前が読めれば数に入れる。
+- 同じカード名は1行にまとめる。
+${RULES}`;
+const CELLS_PROMPT = `上の各画像はデュエル・マスターズのカード1枚を切り出したものです。画像ごとにカード名を読み取り、index（画像の番号）と name を返してください。候補は絵柄が近いだけの参考で、正しいとは限りません。印刷された名前を優先してください。\n${RULES}`;
+const listSchema = (key, props, required) => ({
+  type: "OBJECT",
+  properties: { [key]: { type: "ARRAY", items: { type: "OBJECT", properties: props, required } } },
+  required: [key],
+});
+const WHOLE_SCHEMA = listSchema("cards", { name: { type: "STRING" }, count: { type: "INTEGER" } }, ["name", "count"]);
+const CELLS_SCHEMA = listSchema("cells", { index: { type: "INTEGER" }, name: { type: "STRING" } }, ["index", "name"]);
+
+function imagePart(url) {
+  const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(url || "");
+  return m ? { inline_data: { mime_type: m[1], data: m[2] } } : null;
+}
+
+async function callGeminiScan(key, payload) {
+  let parts = [];
+  let schema;
+  if (payload.mode === "cells") {
+    payload.cells.slice(0, 60).forEach((c, i) => {
+      const im = imagePart(c.image);
+      if (!im) return;
+      const hint = c.hints && c.hints.length ? `（絵柄が近い候補: ${c.hints.slice(0, 4).join(" / ")}）` : "";
+      parts.push({ text: `画像 ${i}${hint}` }, im);
+    });
+    parts.push({ text: CELLS_PROMPT });
+    schema = CELLS_SCHEMA;
+  } else {
+    parts = [imagePart(payload.image), { text: WHOLE_PROMPT }].filter(Boolean);
+    schema = WHOLE_SCHEMA;
+  }
+  let text;
+  try {
+    text = await callGemini(key, parts, 16000, { responseMimeType: "application/json", responseSchema: schema });
+  } catch (e) {
+    const msg = String(e.message || "");
+    const err = new Error(msg);
+    if (e.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(msg)) err.code = "quota";
+    else if (e.status === 401 || e.status === 403 || /api key/i.test(msg)) err.code = "gemini_key";
+    else if (!e.status) err.code = "network"; // fetch そのものが失敗した（通信できない）
+    else err.code = "gemini";
+    throw err;
+  }
+  try {
+    return JSON.parse(text.replace(/```json|```/g, "").trim());
+  } catch {
+    const err = new Error("json");
+    err.code = "gemini";
+    throw err;
+  }
+}
+
+// 使える読み方を選ぶ：端末に Gemini キー → サーバー（使えるときだけ）→ なし（端末の中の絵柄照合だけ）
+async function pickReader() {
+  const key = await readGeminiKey();
+  if (key) {
+    if (await geminiUsedUp()) return { why: "quota" };
+    return { call: (p) => callGeminiScan(key, p), name: "Gemini" };
+  }
+  if (!serverDown) return { call: callServer, name: "AI", server: true };
+  return { why: "nokey" };
+}
+
+const OCR_NOTE = "端末の中でカードの絵を見比べて読み取りました（写真が斜め・暗いとまちがえやすいので、要確認のカードを確かめてね）";
+// AIが使えず、端末の中の照合だけにしたときの説明（key: キーの登録ボタンを出す）
+const FALLBACK = {
+  quota: { text: `今日のGeminiの無料の回数を使い切ったので、${OCR_NOTE}` },
+  nokey: { text: `AIのキーがないので、${OCR_NOTE}。Geminiの無料キーを登録すると、机に並べた写真などもAIで読めます。`, key: true },
+  gemini_key: { text: `Gemini APIキーが正しくないようです。${OCR_NOTE}`, key: true },
+  network: { text: `AIと通信できなかったので、${OCR_NOTE}` },
+  gemini: { text: `AIでうまく読み取れなかったので、${OCR_NOTE}` },
+};
+// サーバー（Anthropic）のエラー
 const AI_ERR = {
-  no_key: "AI読み取りはまだ設定されていません（Vercel に ANTHROPIC_API_KEY を設定すると使えます）",
-  no_api: "AI読み取りはまだ設定されていません",
-  bad_key: "AIのキーが正しくないようです（Vercel の ANTHROPIC_API_KEY を確かめてください）",
   passcode: "合言葉が違います",
   rate_limit: "AIが混み合っています。少し待ってからもう一度お試しください",
   refusal: "AIがこの画像を読み取れませんでした",
@@ -61,6 +158,7 @@ export function CardScanScreen({ styles, onDone, onClose }) {
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [aiErr, setAiErr] = useState("");
+  const [fb, setFb] = useState(null); // AIを使わず端末の中の照合だけにした理由（FALLBACK のキー）
   const [needPass, setNeedPass] = useState(false);
   const [pass, setPass] = useState(() => localStorage.getItem(PASS_KEY) || "");
   const [pickFor, setPickFor] = useState(null);
@@ -72,8 +170,15 @@ export function CardScanScreen({ styles, onDone, onClose }) {
     const unsure = list.filter((e) => !e.sure && e.crop);
     const noGrid = detected.current < 30;
     if (!noGrid && !unsure.length) return list;
-    setBusy(noGrid ? "AIで画像全体を読んでいます…" : `AIで ${unsure.length} 枚を読み直しています…`);
     setAiErr("");
+    setFb(null);
+    const reader = await pickReader();
+    if (!reader.call) {
+      setFb(reader.why);
+      return list;
+    }
+    const callAI = reader.call;
+    setBusy(noGrid ? `${reader.name}で画像全体を読んでいます…` : `${reader.name}で ${unsure.length} 枚を読み直しています…`);
     try {
       const db = await loadCards();
       if (noGrid) {
@@ -88,6 +193,7 @@ export function CardScanScreen({ styles, onDone, onClose }) {
             else if (c.name) unknown.push({ id: nid(), name: "", raw: c.name, q, sure: false, cands: [] });
           }
         }
+        setNote(`${reader.name}で読み取りました`);
         return [...Object.entries(merged).map(([name, q]) => ({ id: nid(), name, q, sure: true, ai: true })), ...unknown];
       }
       const data = await callAI({ mode: "cells", cells: unsure.map((e) => ({ image: e.crop, hints: e.cands.map((c) => c.name) })) });
@@ -98,10 +204,12 @@ export function CardScanScreen({ styles, onDone, onClose }) {
         const n = resolveName(db, byIdx[i]);
         if (n) fixed[e.id] = n;
       });
+      setNote((n) => `${n ? n + "・" : ""}${reader.name}で要確認のカードを読み直しました`);
       return list.map((e) => (fixed[e.id] ? { ...e, name: fixed[e.id], sure: true, ai: true } : e));
     } catch (e) {
       if (e.code === "passcode") setNeedPass(true);
-      setAiErr(AI_ERR[e.code] || "AIでの読み取りに失敗しました");
+      if (AI_ERR[e.code]) setAiErr(AI_ERR[e.code]);
+      else setFb(reader.server ? (e.code === "network" ? "network" : "nokey") : FALLBACK[e.code] ? e.code : "gemini");
       return list;
     }
   };
@@ -111,6 +219,7 @@ export function CardScanScreen({ styles, onDone, onClose }) {
     setBusy("画像を照合しています…");
     setNote("");
     setAiErr("");
+    setFb(null);
     try {
       const [db, hashDb] = await Promise.all([loadCards(), loadCardHashes().catch(() => null)]);
       const imgToCard = new Map(db.list.filter((c) => c.i).map((c) => [c.i, c]));
@@ -222,6 +331,24 @@ export function CardScanScreen({ styles, onDone, onClose }) {
                       style={chip(true)}
                     >
                       保存して再試行
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {fb && FALLBACK[fb] && (
+              <div data-testid="scan-fallback" style={{ fontSize: 12, color: P.text, background: P.card, border: `1px solid ${P.line}`, borderRadius: 6, padding: 8, marginBottom: 8, lineHeight: 1.6 }}>
+                {FALLBACK[fb].text}
+                {FALLBACK[fb].key && (
+                  <div style={{ marginTop: 6 }}>
+                    <button
+                      onClick={() => {
+                        onClose();
+                        window.dispatchEvent(new Event("dmlog-open-gemini-key"));
+                      }}
+                      style={chip(true)}
+                    >
+                      Gemini APIキーを登録する（無料）
                     </button>
                   </div>
                 )}

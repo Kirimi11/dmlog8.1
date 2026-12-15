@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck, mergeCpuProfiles } from "./cpu.js";
 import { mergeBoardData } from "./importMerge.js";
+import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 
@@ -1251,95 +1252,6 @@ function foodDistanceM(lat1, lon1, lat2, lon2) {
   const dLon = rad(lon2 - lon1);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
-}
-
-// Gemini無料枠の1日あたり回数の目安（Googleの1日はアメリカ太平洋時間で区切られる＝日本時間の夕方に切り替わる）
-const GEMINI_USAGE_KEY = "dmlog_gemini_usage";
-const GEMINI_DAILY_LIMIT = 20;
-function geminiDayKey() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
-}
-async function readGeminiUsage() {
-  try {
-    const res = await window.storage.get(GEMINI_USAGE_KEY, false);
-    const v = res && res.value ? JSON.parse(res.value) : null;
-    if (v && v.day === geminiDayKey()) return v;
-  } catch {
-    // 読めなければ0回として扱う
-  }
-  return { day: geminiDayKey(), count: 0, exhausted: false };
-}
-async function bumpGeminiUsage(exhausted) {
-  try {
-    const cur = await readGeminiUsage();
-    const next = {
-      day: cur.day,
-      count: exhausted ? Math.max(cur.count, GEMINI_DAILY_LIMIT) : cur.count + 1,
-      exhausted: exhausted || cur.exhausted,
-    };
-    await window.storage.set(GEMINI_USAGE_KEY, JSON.stringify(next), false);
-    window.dispatchEvent(new Event("dmlog-gemini-usage"));
-  } catch {
-    // 回数の記録に失敗しても、AI機能そのものには影響しない
-  }
-}
-
-// 新しいモデルを優先し、使えない場合は次の候補に自動で切り替える
-const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash"];
-let geminiWorkingModel = null;
-
-async function callGeminiVision(apiKey, base64Image, mimeType, promptText, maxTokens = 800, extraConfig = {}) {
-  const models = geminiWorkingModel
-    ? [geminiWorkingModel, ...GEMINI_MODELS.filter((m) => m !== geminiWorkingModel)]
-    : GEMINI_MODELS;
-  let lastError = null;
-  for (const model of models) {
-    // thinkingConfig が新モデルで受け付けられない場合に備え、外した設定でも一度試す
-    const configs = [{ maxOutputTokens: maxTokens, ...extraConfig }];
-    if (extraConfig && extraConfig.thinkingConfig) {
-      const { thinkingConfig, ...rest } = extraConfig;
-      configs.push({ maxOutputTokens: maxTokens, ...rest });
-    }
-    for (const generationConfig of configs) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { inline_data: { mime_type: mimeType, data: base64Image } },
-                  { text: promptText },
-                ],
-              },
-            ],
-            generationConfig,
-          }),
-        }
-      );
-      const data = await res.json();
-      if (res.status === 429) {
-        await bumpGeminiUsage(true);
-      } else if (res.status !== 404) {
-        await bumpGeminiUsage(false);
-      }
-      if (res.ok) {
-        geminiWorkingModel = model;
-        return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-      }
-      lastError = new Error(data?.error?.message || "Gemini API error");
-      const msg = String(data?.error?.message || "");
-      const modelUnavailable = res.status === 404 || /no longer available|not found|not supported/i.test(msg);
-      if (modelUnavailable) break; // 次のモデルへ
-      if (res.status !== 400) throw lastError; // 認証・制限エラーなどは切り替えても直らない
-    }
-  }
-  throw lastError || new Error("Gemini API error");
 }
 
 const RESULTS = {
@@ -2957,6 +2869,28 @@ export default function BattleRecord() {
     load();
     window.addEventListener("dmlog-gemini-usage", load);
     return () => window.removeEventListener("dmlog-gemini-usage", load);
+  }, []);
+  // ほかの画面（スクショからデッキを作る など）から「Gemini APIキーを登録する」を押したとき、キーの入力欄を開く
+  useEffect(() => {
+    const open = () => {
+      setDeckBuildOpen(false);
+      setCardDbOpen(false);
+      setLinksOpen(false);
+      setMetaInputOpen(false);
+      setFoodOpen(false);
+      setDeckDbOpen(false);
+      setDataManageOpen(true);
+      setScreen("settings");
+      setTimeout(() => {
+        const el = document.getElementById("gemini-key-input");
+        if (el) {
+          el.scrollIntoView({ block: "center" });
+          el.focus();
+        }
+      }, 300);
+    };
+    window.addEventListener("dmlog-open-gemini-key", open);
+    return () => window.removeEventListener("dmlog-open-gemini-key", open);
   }, []);
   const geminiUsageLine = geminiApiKey ? (
     <div
@@ -6885,7 +6819,7 @@ export default function BattleRecord() {
             <span style={styles.deckDbTitle}>Gemini APIキー</span>
           </div>
           <div style={styles.empty}>
-            デッキタイプの画像判定・チャット相談・使用率グラフの読み取りに使うAPIキーです。
+            デッキタイプの画像判定・チャット相談・使用率グラフの読み取り・スクショからのデッキ作成に使うAPIキーです。
             <a
               href="https://aistudio.google.com/apikey"
               target="_blank"
@@ -6899,6 +6833,7 @@ export default function BattleRecord() {
           </div>
           <div style={styles.exportPasswordRow}>
             <input
+              id="gemini-key-input"
               type="password"
               value={geminiKeyDraft}
               onChange={(e) => setGeminiKeyDraft(e.target.value)}
