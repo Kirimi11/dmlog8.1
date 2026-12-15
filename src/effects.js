@@ -5,6 +5,7 @@ import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
+import { normB5, extra_b5 } from "./fx/b5.js";
 import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -235,6 +236,7 @@ export function cleanText(e) {
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
+  t = normB5(t); // 担当 b（4回目）の言い回しのそろえ（src/fx/b5.js）
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
   return normA2(normC(t));
 }
@@ -1163,6 +1165,11 @@ function parseSentence(s0, ctx) {
       const y = extra_b4(String(s0 || "").trim(), ctx || {});
       if (y && y.length) return y;
     }
+    // 担当 b（4回目）の読み取り（src/fx/b5.js）
+    {
+      const y = extra_b5(String(s0 || "").trim(), ctx || {});
+      if (y && y.length) return y;
+    }
   }
   // 相手に頼む（手で処理）になった文も、担当 a で自動の手順（相手のクリーチャーを選んで破壊など）にできればそちらを使う
   if (Array.isArray(r) && r.length === 1 && r[0].k === "opp" && /破壊/.test(r[0].text || "")) {
@@ -2086,6 +2093,8 @@ const ZJ = {
   under: "下のカード", hyper: "超次元ゾーン", tap: "タップ", untap: "アンタップ", hand: "手札", battle: "バトルゾーン", mana: "マナゾーン", grave: "墓地", shield: "シールド", deck: "山札", look: "見ているカード" };
 export function stepLabel(x) {
   const opt = x.may ? "（任意）" : "";
+  if (x.b5label) return x.b5label + opt; // 担当 b（4回目）：数を数える手順の見出し（src/fx/b5.js）
+  if (x.k === "fxb5") return x.text || "効果"; // 担当 b（4回目）
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
