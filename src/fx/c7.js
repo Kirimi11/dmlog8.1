@@ -5,6 +5,7 @@
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
 import { parseFace } from "../effects.js";
+import { normC8, extra_c8 } from "./c8.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
@@ -15,7 +16,7 @@ const isEvo = (c) => /進化/.test((c && c.t) || "") && !/進化ではない/.te
 
 // ---------- 言いかえ ----------
 export function normC7(t) {
-  let s = String(t || "");
+  let s = normC8(String(t || "")); // 担当 c（7回目）の言いかえ
   //   「その後、自分のマナゾーンにあるスノーフェアリー4枚につき、ゲーム外から《X》1枚をバトルゾーンに出す」（超開拓妖精アジサイ！）
   s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
   // ゲーム外からカードを出す（アクア・クラウンルーペ・アクア・レガトゥス・νアダムスキー・超電星クリスタル・ドライランサー）
@@ -191,7 +192,7 @@ function extraC7(s, ctx) {
   if (s === "【C7:SAMERACEEVO】") return [{ k: "fxc7", op: "sameraceevo", text: "それがこのクリーチャーと同じ種族を持つ進化クリーチャーなら、手札から出してもよい" }];
   // 鬼面のコード デトロイト・テクノの呪文側：「それ以外なら、裏向きにしてマナゾーンに置く」（めくったカード）
   if (/^それ以外なら、裏向きにしてマナゾーンに置く$/.test(s)) return [{ k: "fxc7", op: "lookdown", text: "めくったカードを裏向きにしてマナゾーンに置く" }];
-  return null;
+  return extra_c8(s, ctx); // 担当 c（7回目）
 }
 
 // ---------- 実行（自分の画面） ----------
