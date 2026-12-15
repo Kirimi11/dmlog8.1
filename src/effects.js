@@ -7,6 +7,7 @@ import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
 import { joinA2, preA2, atkLineA2, normA2, condA2 } from "./fx/a2.js";
 import { normA4, condA4, preA4, trigA4 } from "./fx/a4.js";
+import { normA5, preA5 } from "./fx/a5.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -236,6 +237,7 @@ export function cleanText(e) {
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
+  t = normA5(t); // 担当 a（4回目）（src/fx/a5.js）
   return normA2(normC(t));
 }
 
@@ -1139,6 +1141,8 @@ function parseSentence(s0, ctx) {
   if (a2) return a2;
   const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
   if (a4) return a4;
+  const a5 = preA5(s0, ctx); // 担当 a（4回目）：こうして破壊した〜1体につき・このターン〜していたら（src/fx/a5.js）
+  if (a5) return a5;
   const seal = sealSentence(String(s0 || "").trim().replace(/^[▶■]/, ""));
   if (seal) return seal;
   const pre = pre_d(String(s0 || "").trim(), ctx || {});
