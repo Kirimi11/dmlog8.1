@@ -4177,7 +4177,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   const oppAttackEnd0 = (turnEnd) =>
-    change(turnEnd ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手の攻撃の終わり", (s) => {
+    change(turnEnd ? (live.current.z.battle.some((id) => live.current.cards[id].ninja) ? "相手のターンの終わり（ニンジャ・ストライクで出たシノビを山札の下へ）" : "相手のターンの終わり") : "相手の攻撃の終わり", (s) => {
       s.oppAtk = false;
       if (turnEnd)
         s.z.battle.filter((id) => s.cards[id].ninja).forEach((id) => {
