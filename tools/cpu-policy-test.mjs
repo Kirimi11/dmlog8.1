@@ -104,7 +104,7 @@ ok(C.loadPolicies(K).length === n0, "行数の多い記録を残しても方針�
   ok(r4.status === 0, "CPUに聞く・あとで答えるのテスト");
 }
 // ふだんの言い方・あいまいな言い方（tools/cpu-vague-test.mjs）と先読みの計画（tools/cpu-plan-test.mjs）も続けて動かす
-for (const [f, m] of [["cpu-vague-test.mjs", "ふだんの言い方・あいまいな言い方のテスト"], ["cpu-plan-test.mjs", "先読みの計画のテスト"]]) {
+for (const [f, m] of [["cpu-vague-test.mjs", "ふだんの言い方・あいまいな言い方のテスト"], ["cpu-plan-test.mjs", "先読みの計画のテスト"], ["cpu-play-test.mjs", "CPUの攻撃・使うカードのテスト"]]) {
   const { spawnSync } = await import("node:child_process");
   const r5 = spawnSync(process.execPath, [new URL("./" + f, import.meta.url).pathname], { encoding: "utf8" });
   console.log(`---- ${f} ----\n` + (r5.stdout || "") + (r5.stderr || ""));
