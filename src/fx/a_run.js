@@ -7,6 +7,7 @@
 
 import { fxa4Run } from "./a4.js";
 import { fxa11Run } from "./a11.js";
+import { fxa12Run } from "./a12.js";
 // 裏向きのシールド・山札・手札のカードは、ログ（対戦では相手にも見える）に名前を出さない
 const hiddenAt = (s0, id) => !!s0.z && ((s0.z.shield || []).includes(id) ? !(s0.cards[id] && s0.cards[id].up) : (s0.z.deck || []).includes(id) || (s0.z.hand || []).includes(id));
 const nm = (s0, id) => (hiddenAt(s0, id) ? ((s0.z.shield || []).includes(id) ? "裏向きのシールド" : "カード") : `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`);
@@ -72,6 +73,7 @@ export function fxaDyn(x, api) {
 export function fxaRun(x, api) {
   if (/^a4/.test(x.op || "")) return fxa4Run(x, api); // 担当 a（3回目）の手順（src/fx/a4.js）
   if (/^a11/.test(x.op || "")) return fxa11Run(x, api); // 担当 a（11回目）の手順（src/fx/a11.js）
+  if (/^a12/.test(x.op || "")) return fxa12Run(x, api); // 担当 a（12回目）の手順（src/fx/a12.js）
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {

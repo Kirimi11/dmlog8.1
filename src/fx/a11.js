@@ -25,7 +25,7 @@ export function normA11(t) {
   s = s.replace(/このクリーチャーの攻撃の終わりに、その下にあるカードを6枚選び、シャッフルしてから山札の下に置いてもよい。そうしたら、このターンの後に自分のターンを追加する。/g, "このクリーチャーの攻撃の終わりに、【A11:MANIF】。");
   // 天上天下双極∞
   s = s.replace(/虹帝双極∞[：:]自分の山札の上から3枚を表向きにする。こうして表向きにしたツインパクトカードの呪文側を、コストを支払わずに唱えてもよい。そうしたら、その呪文を唱えた後、墓地に置くかわりに出す。残りをマナゾーンに置く。/g, "【A11:SOKYOKU】。");
-  // 卍夜の降凰祭（無月の門・終は手で）
+  // 卍夜の降凰祭（無月の門・終は src/fx/a12.js の normA12 で代わりのコストに）
   s = s.replace(/自分の山札、手札、墓地のいずれか、あるいはすべてを見る。その中から自分のドルスザク・クリーチャーを1体と魔導具を4枚まで選んでもよい。そうしたら、そのドルスザクをそれら魔導具の上に重ねてバトルゾーンに出す。/g, "【A11:DOLZ】。");
   return s;
 }
@@ -165,7 +165,6 @@ export function difCivOk(civLists) {
 }
 
 // ---------- 実行 ----------
-let stash = null; // 卍夜の降凰祭：先に選んだドルスザク
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
 
 export function fxa11Run(x, api) {
@@ -217,11 +216,12 @@ export function fxa11Run(x, api) {
       return [];
     }
     case "a11stash":
-      stash = moved.slice(0, 1);
+      // 卍夜の降凰祭：先に選んだドルスザクを、処理中の効果の memo に覚えておく（担当 a 12回目）
+      if (api.setMemo) api.setMemo("a11dz", moved.slice(0, 1));
       return [];
     case "a11dolz": {
-      const dz = (stash || []).find((id) => s0.cards[id] && !s0.z.battle.includes(id));
-      stash = null;
+      const dz = ((cur.memo && cur.memo.a11dz) || []).find((id) => s0.cards[id] && !s0.z.battle.includes(id));
+      if (api.setMemo) api.setMemo("a11dz", null);
       if (dz == null) return [];
       const tools = moved.filter((id) => id !== dz && s0.cards[id] && !s0.z.battle.includes(id) && api.matchFilter({ word: "魔導具" }, s0.cards[id].c)).slice(0, 4);
       api.change(`効果：${nm(s0, dz)}を${tools.length ? `魔導具${tools.length}枚の上に重ねて` : ""}バトルゾーンに出す`, (s) => {

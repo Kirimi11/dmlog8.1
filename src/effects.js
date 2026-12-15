@@ -16,6 +16,7 @@ import { normD8, extra_d8 } from "./fx/d8.js";
 import { normA9, extra_a9 } from "./fx/a9.js"; // 担当 a（9回目）
 import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
 import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
+import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -258,6 +259,7 @@ export function cleanText(e) {
   t = normA9(t); // 担当 a（9回目）（src/fx/a9.js）
   t = normA10(t); // 担当 a（10回目）（src/fx/a10.js）
   t = normA11(t); // 担当 a（11回目）（src/fx/a11.js）
+  t = normA12(t); // 担当 a（12回目）（src/fx/a12.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
@@ -533,7 +535,7 @@ export function parseIf(c0) {
   if (/^自分の手札がこのカードだけ$/.test(c)) return { zone: "hand", n: 1, op: "以下" };
   if ((x = c.match(/^バトルゾーンまたはマナゾーンに、?自分の(.+?)が合計(\d+)(?:枚|つ|体)(以上|以下)$/))) return { zone: "bm", w: x[1].replace(/^、/, ""), n: +x[2], op: x[3] };
   if (/^自分のクリーチャーの数が自分のシールドの数以上$/.test(c)) return { cmpSh: true };
-  if ((x = c.match(/^このクリーチャーが自分の(墓地|手札|マナゾーン)に$/))) return { selfZone: ZONE[x[1]] };
+  if ((x = c.match(/^この(?:クリーチャー|呪文)が自分の(墓地|手札|マナゾーン)に$/))) return { selfZone: ZONE[x[1]] }; // 「この呪文が」も（担当 a 12回目）
   if ((x = c.match(/^このクリーチャーの下にカードが(\d+)枚以上重ねて$/))) return { under: +x[1] };
   if ((x = c.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)(?:文明)?が?$/))) return { zone: "mana", n: +x[1], op: "以上", w2: x[2] };
   if (/^(?:それ|これ)が(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c) || /^それが(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c)) return { atkNth: 1, ge: false };
@@ -1240,6 +1242,11 @@ function parseSentence(s0, ctx) {
     // 担当 a（11回目）の読み取り（src/fx/a11.js）
     {
       const y = extra_a11(String(s0 || "").trim());
+      if (y) return y;
+    }
+    // 担当 a（12回目）の読み取り（src/fx/a12.js）
+    {
+      const y = extra_a12(String(s0 || "").trim());
       if (y) return y;
     }
   }
@@ -2069,7 +2076,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^(?:水晶)?チャージャー/.test(x.l)), ccharger: lines.some((x) => /^水晶チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l));
+    const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l) && !/^自分のターンのはじめに、この(?:呪文|カード)が自分のマナゾーンにあれば/.test(l)); // 担当 a（12回目）：マナゾーンで働く「ターンのはじめ」は唱えた時の効果に入れない
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {
       const odm = l.match(/^【OD:([^】]*)】/);
@@ -2682,6 +2689,9 @@ function altCost(obj, mid, verb) {
   if (s) x.sum = +s[1];
   const n = mid.match(/(\d+)(?:体|枚|つ)/);
   if (n) x.n = +n[1];
+  // 「バトルゾーンと墓地から2つずつ」（卍夜の降凰祭。担当 a 12回目）：from2・n2 にもう1つのゾーン
+  const two = mid.match(/バトルゾーンと墓地から(\d+)つずつ/);
+  if (two) Object.assign(x, { from: "battle", n: +two[1], from2: "grave", n2: +two[1] });
   if (!x.sum && !x.n) x.n = 1;
   x.f = o && o !== "カード" ? parseFilter(o) : {};
   x.what = o || "シールド";
