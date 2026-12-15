@@ -118,15 +118,63 @@ export function fxc5Run(x, api) {
       api.setCur({ ...cur, steps: cur.steps.map((z, i) => (i === j ? { ...z, f: { ...z.f, max }, cond: `${(z.cond || "").replace(/（唱えた呪文のコスト[^）]*）$/, "")}（コスト${max}以下）` } : z)) });
       return [];
     }
+    case "gput": {
+      // ガチンコ・ジャッジで見せて山札の一番下に置いたこのクリーチャーを、かわりにバトルゾーンに出す
+      const id = x.id;
+      if (id == null || !s0.z.deck.includes(id)) return [];
+      api.change(`効果：ガチンコ・ジャッジに勝ったので、見せた${nm(s0, id)}を山札の一番下に置くかわりにバトルゾーンに出す`, (s) => api.place(s, id, "battle"));
+      const e = api.effFor(id, "creature");
+      return e ? [e] : [];
+    }
     default:
       return [];
   }
 }
 
+// ---------- 自分がガチンコ・ジャッジに勝った時（バトルゾーンのカードの能力） ----------
+// 「自分がガチンコ・ジャッジに勝った時、カードを1枚引き、そのターン、自分のクリーチャーすべてのパワーを+3000する。（各ターン中1回）」（夢見ごこちなホワイト教授）
+// 「自分のクリーチャーが攻撃していて、ターン中はじめてガチンコ・ジャッジに勝った時、そのクリーチャーをアンタップしてもよい」（獣鬼トラマル）
+// 「自分がこのクリーチャーを見せてガチンコ・ジャッジに勝った時、このクリーチャーを山札の一番下に置くかわりにバトルゾーンに出す」（おやすみヒッポポさん）
+// s0：勝った直後の盤面、myId：見せたカード（山札の一番下へ置いたもの）、once：{ key: turn }（各ターン1回の記録。書きかえる）
+// → [{ src, name, steps }]
+export function gachiWinC5(s0, myId, once) {
+  const out = [];
+  if (!s0 || !s0.z || !s0.cards) return out;
+  const lines = (c) => String((c && c.e) || "").normalize("NFKC").split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim());
+  // 見せたカード自身
+  if (myId != null && s0.cards[myId] && s0.z.deck.includes(myId) && lines(s0.cards[myId].c).some((l) => /^自分がこのクリーチャーを見せてガチンコ・ジャッジに勝った時、このクリーチャーを山札の一番下に置くかわりにバトルゾーンに出す/.test(l)))
+    out.push({ src: myId, name: s0.cards[myId].n, steps: [{ k: "fxc5", op: "gput", id: myId, src: myId, text: "見せたこのクリーチャーを、山札の一番下に置くかわりにバトルゾーンに出す" }] });
+  s0.z.battle.forEach((b) => {
+    const c = s0.cards[b];
+    if (!c || !c.up || !c.c || (c.seal || []).length) return;
+    lines(c.c).forEach((l, i) => {
+      let m;
+      if ((m = l.match(/^自分がガチンコ・ジャッジに勝った時、([^（(]+?)(?:[（(](?:この効果は、)?各ターン中?1回のみ発動する[）)])?$/))) {
+        const st = body(m[1]);
+        if (!st.length || hasMan(st)) return;
+        if (/各ターン中?1回/.test(l)) {
+          const key = `gw:${b}:${i}`;
+          if (once[key] === s0.turn) return;
+          once[key] = s0.turn;
+        }
+        out.push({ src: b, name: c.n, steps: st.map((y) => ({ ...y, src: b })) });
+      } else if (/^自分のクリーチャーが攻撃していて、ターン中はじめてガチンコ・ジャッジに勝った時、そのクリーチャーをアンタップしてもよい。?$/.test(l)) {
+        const at = s0.atk && s0.atk.id;
+        if (at == null || !s0.z.battle.includes(at)) return;
+        const key = `gwa:${b}:${i}`;
+        if (once[key] === s0.turn) return;
+        once[key] = s0.turn;
+        out.push({ src: b, name: c.n, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "untap", only: [at], f: {}, cond: `攻撃している《${s0.cards[at].n}》`, src: b }] });
+      }
+    });
+  });
+  return out;
+}
+
 // ---------- 城：要塞化していたシールドが離れた ----------
 // n：変更後の盤面、left：シールドゾーンを離れたカード → 墓地に置く城（バトルゾーンにあるもの）
 export function fortLeftC5(n, left) {
-  if (!left || !left.length) return [];
+  if (!n || !n.z || !left || !left.length) return [];
   const still = (id) => n.z.shield.some((t) => t === id || ((n.cards[t] && n.cards[t].under) || []).includes(id));
   return n.z.battle.filter((b) => n.cards[b] && n.cards[b].fort != null && left.includes(n.cards[b].fort) && !still(n.cards[b].fort));
 }

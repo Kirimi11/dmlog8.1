@@ -19,7 +19,7 @@ import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
-import { fxc5Run, fortLeftC5 } from "./fx/c5.js"; // 担当 c（4回目）
+import { fxc5Run, fortLeftC5, gachiWinC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -6498,6 +6498,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     flash(`ガチンコ・ジャッジ：${win ? "勝ちました" : "負けました"}`, 2500);
     fxRef.current = { ...cur, steps, gmy: null };
     setVsGtop(null);
+    if (win && opt.auto) { const gw = gachiWinC5(live.current, myId, allyOnceRef.current).map((d) => mkEff(d.src, d.name, d.steps, "gachiwin")); if (gw.length) queue(gw); } // 担当 c（4回目）：自分がガチンコ・ジャッジに勝った時（src/fx/c5.js）
     fxNext();
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
