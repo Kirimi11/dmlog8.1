@@ -696,6 +696,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   const justSumRef = useRef(new Set()); // この変更で召喚して出たカード（最終禁断フィールドの封印は召喚・侵略ZEROで出たコマンドでだけ外せる）
+  const noEnterRef = useRef(new Set()); // 置換効果（キャディ・ビートルなど「出る時、かわりに〜に置く」）で、バトルゾーンに出なかったカード：「出た時」は誘発しない
   live.current = st;
   const text = useCardText(true);
   // 効果文は読み込みが終わってから付く。読み込み前に始めていたら、ハイパーモードのカードを「未解放」の版に差し替える
@@ -2471,6 +2472,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (m.turn === "me" ? !casterTurn : casterTurn) return false;
           }
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
+          if (m.notHand && from === "hand") return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length, !!(cip && cip.steps.length)) && !m.may;
         });
         if (hit && hit.after) {
@@ -2479,12 +2481,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           break;
         }
         if (hit) {
-          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : "マナゾーン"}に置かれる`];
+          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない）`];
           to = hit.to;
+          noEnterRef.current.add(id);
           break;
         }
       }
     }
+    if (to === "battle") noEnterRef.current.delete(id); // 本当に出た（前に置換で出なかった印を消す）
     if (to === "battle" && from !== "battle" && dreamBlocked(s, id)) {
       s.exlMsg = [...(s.exlMsg || []), `同じ名前のドリーム・クリーチャーがすでにいるので、《${s.cards[id].n}》は出せません`];
       return;
@@ -5380,8 +5384,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone);
     const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : [];
-    const extra = opt.auto && mode === "creature" && to === "battle" ? entryExtra(id).map((p) => mkEff(id, name, p, "creature")) : [];
-    if (steps.length || emblem || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
+    // 置換効果（キャディ・ビートルなど）でバトルゾーンに出なかった：「出た時」の能力は誘発しない
+    const noEnter = mode === "creature" && noEnterRef.current.has(id) && !live.current.z.battle.includes(id);
+    const extra = opt.auto && mode === "creature" && to === "battle" && !noEnter ? entryExtra(id).map((p) => mkEff(id, name, p, "creature")) : [];
+    if (noEnter) mainEffs.length = 0;
+    if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
     if (mode === "spell") castWatch(id);
     strigUsed(id);
   };
@@ -5607,6 +5614,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   const effFor = (id, mode) => {
+    // 置換効果でバトルゾーンに出なかったクリーチャーは「出た時」を使えない
+    if (mode === "creature" && noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) return null;
     const c = live.current.cards[id];
     const name = c ? c.n : "";
     const parts = abilParts(id, mode);

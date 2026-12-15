@@ -3532,16 +3532,27 @@ export function entryMetas(card) {
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
     let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+    // 言い回しをそろえる：「バトルゾーンに出る時」「相手のターン中、」「相手は、自身の〜クリーチャーを出す時」（ツネキン☆ゲームス）「かわりに墓地に置かれる」（聖鎧亜キング・アルカディアス）
+    l = l
+      .replace(/クリーチャーがバトルゾーンに出る時/g, "クリーチャーが出る時")
+      .replace(/^(相手のターン中)、/, "$1に、")
+      .replace(/^相手は、自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、/, "相手のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーが出る時、")
+      .replace(/^相手の、多色以外のクリーチャーが出る時、かわりに墓地に置かれる。?$/, "相手の多色ではないクリーチャーが出る時、かわりに墓地に置く。");
+    // 「手札以外から出る時」「手札以外のどこからでも出る時」（U・S・A・BRELLA・ワナビーワラビー・ベルフォール・カシス・グレープ）：手札から出るときは働かない
+    const NH = /クリーチャーが、?(?:相手の|自身の)?手札以外(?:から|のどこからでも)(?:バトルゾーンに)?出る時/;
+    const notHand = NH.test(l);
+    if (notHand) l = l.replace(NH, "クリーチャーが出る時");
     // 「召喚以外の方法で出る時」（我竜塔第七層 ハッスル・キャッスル）：召喚で出るときは働かない
     const notSum = /クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/.test(l);
     if (notSum) l = l.replace(/クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
-    const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は)?かわりに(?:それ|そのクリーチャー)?を?(?:持ち主の)?(マナゾーン|墓地)に置(?:く|かせてもよい)。?$/);
+    const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は|その持ち主は)?、?かわりに、?(?:それ|そのクリーチャー)?を?(?:持ち主の)?(?:(マナゾーン|墓地)に置(?:く|かせてもよい)|(手札)に(?:加える|戻す))。?$/);
     // 「〜クリーチャーが出た時、相手はそれを山札の下に置く」（奇石 ミクセル）：出たあとで山札の下へ（出た時の能力は使える）
     const m2 = !m && l.match(/^()()(.*?)クリーチャーが出た時、(?:相手は)?(?:それ|そのクリーチャー)を(?:持ち主の)?山札の(?:一番)?下に置く。?$/);
     if (!m && !m2) continue;
-    const [, once, turn, cond0, dest] = m || [...m2, "山札の下"];
+    const [, once, turn, cond0, dest0, destH] = m || [...m2, "山札の下"];
+    const dest = destH || dest0;
     let cond = cond0;
-    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : dest === "手札" ? "hand" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), ...(notHand ? { notHand: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
     if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
       r.costGtMana = true;
       if (/相手のマナゾーン/.test(cond)) r.owner = "opp";
@@ -3557,7 +3568,8 @@ export function entryMetas(card) {
     cond = cond.replace(/の$/, "").replace(/、$/, "");
     if (cond) {
       const f = parseCond(cond);
-      if (f.loose || !(f.words || []).length) continue;
+      // 種族などの言葉か、コスト・多色などの条件（U・S・A・BRELLA のコスト4以下、キング・アルカディアスの多色）があるものだけ
+      if (f.loose || (!(f.words || []).length && !Object.keys(f).some((k) => k !== "text" && k !== "words"))) continue;
       r.f = f;
     }
     out.push(r);
