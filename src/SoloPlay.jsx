@@ -18,6 +18,7 @@ import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } f
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
+import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
@@ -4718,7 +4719,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ids.forEach((id) => {
         if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: true } : {}) };
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
-        else place(s, id, m.to, { bottom: m.bottom, ...(m.faceUp ? { faceUp: true } : {}) });
+        else place(s, id, m.to, { bottom: m.bottom, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}) });
       });
       if (m.shuf && m.to === "deck") s.z.deck = shuffle(s.z.deck);
       for (let k = 0; k < (m.draw || 0) && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");
@@ -5404,7 +5405,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.fxb7 = 1; // 担当b（6回目）：このターンの間の置換・このターンに出したカードを戻す など（src/fx/b7.js）
   AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter });
+  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current });
   // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
   //   もう一度唱える手順そのもの・手札から唱えた時だけの手順（recastDrop）と、それだけのための条件は除く。may なら唱えるかを先に聞く
   const recastEff = (id, may) => {
@@ -5697,6 +5698,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     if (p.b7) return perB7(p, s0, { key: b7Key(s0) }); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした相手のシールドの数（src/fx/b7.js）
+    if (p.a11) return perA11(p, s0, fxRef.current); // 担当 a（11回目）：裏向きのマナ・選んだカードのパワー（src/fx/a11.js）
     if (p.a4) return perA4(p, s0, src, fxRef.current); // 担当 a（3回目）：選んだカードの文明の数（src/fx/a4.js）
     if (p.d8) return perD8(p, s0, src, { isCreature }); // 担当 d（7回目）：自分のクリーチャーが持つ文明の数（src/fx/d8.js）
     if (p.d7) return perD7(p, s0, src, { vs: !!vs, oppSnap, oppCard, matchFilter }); // 担当 d（6回目）：すべての墓地の同じ名前・相手の墓地・5からシールドを引いた数（src/fx/d7.js）
@@ -5768,6 +5770,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       y.n = k;
     }
+    if (x.dynSum && typeof x.dynSum === "object") {
+      // 担当 a（11回目）：コストの合計の上限を盤面で数える（爆炎龍覇 モルトSAGA：マナゾーンのドラゴンの枚数）
+      delete y.dynSum;
+      y.sumMax = perCount(x.dynSum, s0, (f && f.src) || x.src);
+      y.cond = `${x.cond || ""}（コストの合計${y.sumMax}以下）`;
+    }
     if (x.dynSum === "movedCost") {
       delete y.dynSum;
       y.sumMax = moved.reduce((a, id) => a + (s0.cards[id] ? costOf(s0.cards[id].c) || 0 : 0), 0);
@@ -5821,7 +5829,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     if (x.target === "it") {
       const mv = x.ids || (f && f.moved) || (fxRef.current && fxRef.current.moved) || [];
-      moveNow(mv.filter((id) => s0.cards[id] && isSpell(s0.cards[id].c)));
+      moveNow(mv.filter((id) => s0.cards[id] && (isSpell(s0.cards[id].c) || (x.to === "battle" && spellFaceOf(s0.cards[id].c))))); // 担当 a（11回目）：唱えたツインパクトの呪文側も（天上天下双極∞）
       return steps;
     }
     const j = steps.findIndex((y, k) => k > i && y.k === "finish" && y.src === x.src);
@@ -7023,7 +7031,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "cast") {
       // 選んだカードをコストを支払わずに使う（呪文は唱えて効果を処理、クリーチャーなどは出して「出た時」を処理）
-      const ins = ids.flatMap((id) => useTrigger(id, undefined, undefined, true).map((y) => ({ ...y, src: id })));
+      // 「呪文を唱える」で選んだツインパクトは、どちらの面かを聞かずに呪文側を唱える（担当 a 11回目）
+      const spPick = !!(x.f && x.f.type === "呪文");
+      const ins = ids.flatMap((id) => {
+        const r = useTrigger(id, spPick || undefined, undefined, true).map((y) => ({ ...y, src: id }));
+        // 呪文は唱えた手順を、ツインパクトは面を選ぶ手順を残す（クリーチャーの「出た時」は下の effs で待機に入れる）
+        return spPick || isSpell(live.current.cards[id].c) || (r[0] && r[0].k === "modes") ? r : [];
+      });
       {
         // 「それを唱えた後、墓地のかわりに〜」で使う：すぐ後の spellto に、唱えたカードを書いておく（唱えた呪文の中でまた唱えても混ざらない）
         const cur = fxRef.current;
@@ -7033,7 +7047,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         fxRef.current = { ...cur, moved: ids, steps: cur.steps.map((y, k) => (k === j || k === ji ? { ...y, ids } : y)) };
       }
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
-      return fxNext(isSpellIds(ids) ? ins : [], false, isSpellIds(ids) ? [] : effs);
+      return fxNext(ins, false, spPick ? [] : effs);
     }
     if (x.k === "pick" && x.to === "keep" && (x.from === "hand" || x.from === "mana")) {
       // 担当 c（2回目）：選んだ手札（マナ）を残し、残りをすべて rest（墓地）へ（暴走機 “F-亞”・エクス・リボルバー・ドラゴン など）
@@ -7107,7 +7121,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick" && x.to === "under") {
-      const host = x.host === "self" ? fx.src : null;
+      const host = x.hostMoved ? (((fxRef.current && fxRef.current.moved) || fx.moved || []).find((y) => st.z.battle.includes(y)) ?? null) : x.host === "self" ? fx.src : null; // 担当 a（11回目）：hostMoved＝選んだクリーチャーの下
       if (host && st.cards[host]) {
         change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${ZN[x.from]}から《${st.cards[host].n}》の下へ`, (s) => ids.forEach((id) => tuckInto(s, id, host)));
         fxRef.current = { ...fxRef.current, moved: ids };
@@ -9395,11 +9409,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
-                const difHit = (id) => !!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n);
+                const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => civsOf(st.cards[y].c)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c) || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
+                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c) || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && (!(x.f && x.f.civManaAny) || civsOf(st.cards[id].c).some((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);

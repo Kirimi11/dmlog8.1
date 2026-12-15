@@ -15,6 +15,7 @@ import { normD7, extra_d7 } from "./fx/d7.js";
 import { normD8, extra_d8 } from "./fx/d8.js";
 import { normA9, extra_a9 } from "./fx/a9.js"; // 担当 a（9回目）
 import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
+import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -256,6 +257,7 @@ export function cleanText(e) {
   t = normD8(t); // 担当 d（7回目）（src/fx/d8.js）
   t = normA9(t); // 担当 a（9回目）（src/fx/a9.js）
   t = normA10(t); // 担当 a（10回目）（src/fx/a10.js）
+  t = normA11(t); // 担当 a（11回目）（src/fx/a11.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
@@ -1233,6 +1235,11 @@ function parseSentence(s0, ctx) {
     // 担当 a（10回目）の読み取り（src/fx/a10.js）
     {
       const y = extra_a10(String(s0 || "").trim());
+      if (y) return y;
+    }
+    // 担当 a（11回目）の読み取り（src/fx/a11.js）
+    {
+      const y = extra_a11(String(s0 || "").trim());
       if (y) return y;
     }
   }
