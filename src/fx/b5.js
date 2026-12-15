@@ -149,6 +149,24 @@ export function extra_b5(s0, ctx) {
   // 「（自分の山札の上から1枚目をシールド化してもよい。）そうしたら、自分の山札の上から1枚目をそのシールドの上に裏向きで置く」（白騎士の精霊ホワイト・ウィズダム）
   if (/^そうしたら、自分の山札の上から1枚目をそのシールドの上に裏向きで置く。?$/.test(s) && prev && prev.k === "top" && prev.to === "shield" && prev.n === 1)
     return [{ k: "fxb5", op: "onShield", text: "山札の上から1枚目を、そのシールドの上に裏向きで重ねる（束は1つと数える）", ifPrev: true }];
+  // 「バトルゾーンにある光以外のクリーチャーをすべて、新しいシールドとして、持ち主のシールドゾーンに裏向きにして置く」（白騎士の聖霊王 HEAVEN）
+  // 「バトルゾーンにある進化でも光でもないクリーチャーをすべて、〜」（ホワイトアウト）：自分のクリーチャーと相手のクリーチャー（相手に頼む）
+  if ((m = s.match(/^(?:バトルゾーンにある)?、?(.*?)クリーチャーをすべて、新しいシールドとして、?持ち主のシールドゾーンに裏向きにして置く。?$/))) {
+    const w = m[1];
+    const cv = "(光|水|闇|火|自然)";
+    let f = null;
+    let mm;
+    if ((mm = w.match(new RegExp(`^${cv}(?:以外|ではない)の?$`)))) f = { notCiv: mm[1], type: "クリーチャー" };
+    else if ((mm = w.match(new RegExp(`^進化でも${cv}でもない$`)))) f = { noEvo: true, notCiv: mm[1], type: "クリーチャー" };
+    if (f)
+      return [
+        { k: "all", from: "battle", to: "shield", bottom: false, tap: false, f, cond: `${w}クリーチャー`, both: true, may: false },
+        { k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "shield", bottom: false, f, tapf: null, cond: `${w}クリーチャー`, text: `相手の${w}クリーチャーをすべて、新しいシールドとして裏向きでシールドゾーンに置く` },
+      ];
+  }
+  // 「バトルゾーンにある、ドラゴンまたはフェニックスではないクリーチャーを1体選び、裏向きにして持ち主のシールドゾーンに置く」（セレスティアル・アーク）
+  if ((m = s.match(/^バトルゾーンにある、?([ァ-ヴー・]+)または([ァ-ヴー・]+)ではないクリーチャーを1体選び、裏向きにして持ち主のシールドゾーンに置く。?$/)))
+    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "shield", f: { type: "クリーチャー", notWords: [m[1], m[2]] }, cond: `${m[1]}または${m[2]}ではないクリーチャー` }];
   return null;
 }
 
