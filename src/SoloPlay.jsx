@@ -6706,7 +6706,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 「唱えた後、墓地のかわりに〜」（強制）：唱え終わったときの置き場所を変える
-      if (x.k === "spellto" && !x.may) {
+      if (x.k === "spellto" && !x.may && !(x.elsePrev && !skipIf)) { // 「そうしなければ、〜」（elsePrev）で、直前をしたときは下で飛ばす（担当 d 7回目）
         steps.splice(0, steps.length, ...spellToApply(x, steps, i, f));
         i++;
         continue;

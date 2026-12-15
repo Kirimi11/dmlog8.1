@@ -16,6 +16,8 @@ export function normD8(t) {
   s = s.replace(/自分のクリーチャーが持つ文明を数える。その後、それと同じ数のカードを自分の山札の上からタップしてマナゾーンに置く。/g, "自分のクリーチャーが持つ文明の数だけ、自分の山札の上からカードをタップしてマナゾーンに置く。");
   // 「そうした場合、そのターンの終わりにそのファンキー・ナイトメアを破壊する」（隠密の悪魔龍 フドウガマオウ）
   s = s.replace(/そうした場合、そのターンの終わりにその[^、。]{1,20}?を破壊する。/g, "そうした場合、そのターンの終わりにそのクリーチャーを破壊する。");
+  // 「自分の山札の上から3枚を見て、そのうちの1枚を見せる」（東大センセー）：2つの文に
+  s = s.replace(/自分の山札の上から(\d+)枚を見て、そのうちの1枚を見せる。/g, "自分の山札の上から$1枚を見る。そのうちの1枚を見せる。");
   return s;
 }
 
@@ -103,6 +105,29 @@ export function extra_d8(s0, ctx) {
       { k: "all", from: "grave", to: "deck", bottom: false, tap: false, may: false, f: {}, cond: "墓地のカード" },
       { k: "shuffle" },
     ];
+  // 「その中から好きなカードを1枚選び、「このカード、気にいったぜ！」と言ってもよい。そうしたら、そのカードを手札に加える」（斬札ウィン＆ジャシン）
+  if (/^その中から好きなカードを1枚選び、「このカード、気にいったぜ[!！]」と言ってもよい$/.test(s)) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: true, onlyMoved: true, to: "hand", f: {}, cond: "墓地に置いたカード（「このカード、気にいったぜ！」と言って手札に加える）" }];
+  if (/^そうしたら、そのカードを手札に加える$/.test(s) && ctx && ctx.steps && ctx.steps.length && ctx.steps[ctx.steps.length - 1].onlyMoved && ctx.steps[ctx.steps.length - 1].to === "hand") return [];
+  // 「そのうちの1枚を見せる。見せた1枚か見せなかった2枚のどちらかを相手に選ばせる。選ばれた方を自分の手札に加え、残りを墓地に置く」（東大センセー）
+  if (/^そのうちの1枚を見せる$/.test(s)) return [{ k: "note", text: "見ているカードのうち1枚を相手に見せる" }];
+  if (/^選ばれた方を自分の手札に加え、残りを墓地に置く$/.test(s))
+    return [
+      {
+        k: "modes", ifPrev: false, n: 1, rep: false, text: "相手が選んだ方を手札に加え、残りを墓地に置く",
+        options: [
+          { text: "見せた1枚が選ばれた", steps: [{ k: "pick", from: "look", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見せた1枚" }, { k: "rest", to: "grave" }] },
+          { text: "見せなかった2枚が選ばれた", steps: [{ k: "pick", from: "look", n: 2, upTo: false, may: false, to: "hand", f: {}, cond: "見せなかった2枚" }, { k: "rest", to: "grave" }] },
+        ],
+      },
+    ];
+  // 「（条件）なら、1体ではなくすべての自分のクリーチャーに与える」（神羅奥義 ルナティック・ギャラクシー）：同じ効果を自分のクリーチャーすべてに
+  if (/^1体ではなくすべての自分のクリーチャーに与える$/.test(s) && ctx && ctx.steps) {
+    const g0 = ctx.steps.filter((x) => x && x.k === "grant" && x.target === "last").pop();
+    if (g0) return [{ ...g0, target: "all", f: {}, text: g0.text.replace(/選んだクリーチャーに|そのクリーチャーに/, "自分のクリーチャーすべてに"), ig: undefined }];
+  }
+  // 「タップしたグランド・デビルのいずれかよりパワーが小さい相手のクリーチャーを1体、バトルゾーンから選ぶ。そのクリーチャーを持ち主の手札に戻す」（封魔ゾルファス）（仮：パワーは自分で確かめる）
+  if ((m = s.match(/^タップした([^、。]{1,12})のいずれかよりパワーが小さい相手のクリーチャーを1体、?バトルゾーンから選ぶ$/))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, tapf: null, cond: `タップした${m[1]}のいずれかよりパワーが小さいクリーチャー（パワーは確かめて選ぶ）`, text: `タップした${m[1]}のいずれかよりパワーが小さい相手のクリーチャーを1体選び、持ち主の手札に戻す` }];
+  if (/^そのクリーチャーを持ち主の手札に戻す$/.test(s) && ctx && ctx.steps && ctx.steps.length && /^タップした.*持ち主の手札に戻す$/.test(ctx.steps[ctx.steps.length - 1].text || "")) return [];
   // 「見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい」（氷牙バブル・ヘルマー公）
   if (/^見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい$/.test(s)) return [{ k: "draw", n: 1, per: { moved: true, w: "" }, may: true }, { k: "opp", text: "相手も、見せた呪文1枚につきカードを1枚引いてもよい" }];
   // 「自分のアンタップしているクリーチャーを1体、このクリーチャーの下に重ねてもよい」（音速 ライドン）
