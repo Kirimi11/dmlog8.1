@@ -22,6 +22,7 @@ import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
+import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 const ZN = {
@@ -556,7 +557,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}) })),
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -1483,6 +1484,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } else if (cr.length) setTimeout(() => queueRef.current && queueRef.current([mkEff(id, n.cards[id].n, [{ k: "crossto", src: id }], "cross")]), 0);
       });
     }
+    // オーラ（310）：付いているクリーチャーがいなくなったオーラ・付け先が決まっていないオーラ
+    n.z.battle.slice().forEach((id) => {
+      const ac = n.cards[id];
+      if (!ac || !ac.c || !isAura(ac.c)) return;
+      if (ac.aura != null) {
+        if (n.z.battle.includes(ac.aura)) return;
+        // 付いていたクリーチャーが進化して下に置かれた：進化クリーチャーに付いたまま（310.7）。進化でなく下に置かれたら、オーラも下へ（310.8b）
+        const par = parentOf(n, ac.aura);
+        if (par != null && n.z.battle.includes(par)) {
+          if (/進化/.test((n.cards[par].c && n.cards[par].c.t) || "")) n.cards[id] = { ...ac, aura: par };
+          else {
+            n.z.battle = n.z.battle.filter((x) => x !== id);
+            n.cards[par] = { ...n.cards[par], under: [...(n.cards[par].under || []), id] };
+            n.cards[id] = { ...ac, aura: null };
+            label += `（《${ac.n}》も《${n.cards[par].n}》の下へ）`;
+          }
+          return;
+        }
+        // オーラは単独ではバトルゾーンにいられない（310.5）
+        n.z.battle = n.z.battle.filter((x) => x !== id);
+        n.z.grave.push(id);
+        n.cards[id] = { ...ac, aura: null, tap: false, up: true };
+        label += `（付いているクリーチャーがいないので《${ac.n}》は墓地へ：310.5）`;
+        return;
+      }
+      // 新しく出た（使った）オーラ：付けるクリーチャーを選ぶ（GR召喚して付ける）手順を待機に入れる
+      if (prev.z.battle.includes(id) || ac.auraQ) return;
+      const from0 = zoneOf(prev, id) || "hand";
+      n.cards[id] = { ...ac, auraQ: from0 === "use" ? "hand" : from0 };
+      setTimeout(() => queueRef.current && queueRef.current([mkEff(id, ac.n, [{ k: "aura", src: id, kind: auraKind(ac.c) }], "aura")]), 0);
+    });
     // 攻撃中のクリーチャーがバトルゾーンを離れた：自分の能力で離れたか（革命チェンジはそのときだけ使える）
     if (n.atk && prev.atk && n.atk.id === prev.atk.id && prev.z.battle.includes(n.atk.id) && !n.z.battle.includes(n.atk.id))
       n.atk = { ...n.atk, gone: fxRef.current && fxRef.current.src === n.atk.id ? "self" : "other" };
@@ -1965,6 +1997,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         eqDestroyWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: g, that: x })), "destroyo", { id: x })));
       });
     });
+    // オーラ：「これを付けたクリーチャーが破壊された時」（オーラはいっしょに墓地へ行っている：310.8。GRクリーチャーは墓地を経て超GRへ：gto）
+    left.forEach((x) => {
+      if ((n.cards[x].gto || to(x)) !== "grave") return;
+      const au = prev.z.battle.filter((g) => g !== x && prev.cards[g] && prev.cards[g].aura === x && n.cards[g] && n.cards[g].c);
+      au.forEach((g) => auraTrig(n.cards[g].c, "destroy", { n: au.length }).forEach((d) => effs.push(mkEff(g, n.cards[g].n, d.steps.map((y) => ({ ...y, src: d.self ? x : g, that: x })), "destroyo", { id: x }))));
+    });
     left.forEach((x) => to(x) === "grave" && twA4(n, "destroy", x, vs ? vsTurnRef.current === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "destroyo", { id: x })))); // 担当 a（3回目）：効果で予約した「このターン、そのクリーチャーが破壊された時」
     const list = effs.filter(Boolean);
     if (!list.length) return;
@@ -2256,6 +2294,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const place = (s, id, to, o = {}) => {
     let wpn = []; // いっしょに離れるウエポン（装備していたクリーチャーが離れた時）
+    let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
     // S・トリガー・プラス：自分のターンのはじめからブレイクされた（シールドから手札に来た）自分のシールドの数
@@ -2372,6 +2411,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.z.battle.push(id);
         if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
         s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next })); // 残るクリーチャーは同じクリーチャー：装備・クロスはそのまま
+        s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next })); // オーラも付いたまま
         place(s, id, to, { ...o, noExl: true });
         s.exlMsg = [...(s.exlMsg || []), `スター進化：一番上の《${s.cards[id].n}》だけが離れ、《${s.cards[next].n}》が残る`];
         return;
@@ -2397,6 +2437,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, r.to, { ...o, noRedir: true, noExl: true });
       }
     }
+    // オーラ：付いていたクリーチャーが行くゾーン（GRクリーチャーが超GRに戻る前のゾーン：310.8a）
+    if (from === "battle" && to !== "battle") auraTo = { to, o: { faceUp: o.faceUp, bottom: to === "deck" ? o.bottom : false, tap: to === "mana" ? o.tap : undefined } };
     // サイキック・ドラグハートは、バトルゾーンを離れたら超次元ゾーンへ（GRクリーチャーは超GRの下へ）
     if (from === "battle" && to !== "battle" && to !== "hyper" && to !== "gr" && to !== "abyss" && s.cards[id].c) {
       const z0 = cardZone((s.cards[id].flipFrom && s.cards[id].flipFrom.c) || s.cards[id].c);
@@ -2414,6 +2456,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    // 超GR・超次元ゾーンへ戻ったカードの本来の行き先（墓地なら「破壊された」：オーラの「これを付けたクリーチャーが破壊された時」で使う）
+    if (auraTo && auraTo.to !== to) c.gto = auraTo.to;
+    else delete c.gto;
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
     if (to === "battle" && from !== "battle") s.entT = [...(s.entT || []), id]; // このターンに出たカード（「そのターンに出た最初のドラゴンでなければ」「そのターン、ドラゴンが出ていれば」）
     // ジャストダイバー：出た時から次の自分のターンのはじめまで、相手に選ばれず、攻撃されない
@@ -2440,6 +2485,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (from === "battle") wpn = s.z.battle.filter((g) => s.cards[g].cross === id && /ウエポン/.test((s.cards[g].c && s.cards[g].c.t) || ""));
       s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: null }));
       delete c.cross;
+      delete c.aura; // オーラ：バトルゾーンを離れたら外れる
+      delete c.auraQ;
       // 龍解・覚醒した面は、バトルゾーンを離れたら元の面に戻る
       if (c.flipFrom && c.flipFrom.c) {
         c.n = c.flipFrom.n;
@@ -2479,6 +2526,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (to === "battle") c.under = under;
       // 進化クリーチャーなど複数枚のクリーチャーは、1枚ずつ別のカードとして置く
       else under.forEach((u) => place(s, u, to === "look" ? "grave" : to, { bottom: o.bottom, tap: to === "mana" ? o.tap : undefined }));
+    }
+    // オーラ：付いていたクリーチャーがバトルゾーンを離れたら、付いていたオーラも同じゾーンへ（310.8。GRクリーチャーはその後で超GRへ：310.8a）
+    if (auraTo) {
+      const au = s.z.battle.filter((g) => s.cards[g].aura === id);
+      if (au.length) {
+        s.exlMsg = [...(s.exlMsg || []), `付いていたオーラ${au.map((g) => `《${s.cards[g].n}》`).join("")}も${ZN[auraTo.to] || auraTo.to}へ`];
+        au.forEach((g) => {
+          place(s, g, auraTo.to, { ...auraTo.o, noRedir: true, noExl: true });
+          s.cards[g] = { ...s.cards[g], was: id }; // 「そのクリーチャーに付いていたオーラ」（破壊された時）
+        });
+      }
     }
     wpn.forEach((g) => {
       if (!s.z.battle.includes(g)) return;
@@ -2539,6 +2597,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), bt: -1 };
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
+    s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
     if (vsWaitRef.current && ev.includes(vsWaitRef.current.id)) vsWaitRef.current = { ...vsWaitRef.current, id };
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
@@ -3291,6 +3350,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         if (b.target !== "self" && res[src]) res[src].give.push({ b, on, n: targets.length });
       });
+      // オーラ：付いているクリーチャーのパワーを左下の数だけ増やし（310.4）、「これを付けたクリーチャーに「〜」を与える」を足す
+      if (sc.aura != null && res[sc.aura] && isAura(sc.c)) {
+        const r = res[sc.aura];
+        const pw = auraPower(sc.c);
+        if (pw) {
+          r.fx.push({ src, from: sc.n, b: { label: "オーラ", condText: "", neg: false, power: pw, kws: [], text: `付いているオーラ：パワー+${pw}` }, on: true, self: false, until: "付いている間" });
+          r.power += pw;
+        }
+        auraBuffs(sc.c).forEach((b) => {
+          r.fx.push({ src, from: sc.n, b, on: true, self: false, until: "付いている間" });
+          b.kws.forEach((k) => r.kws.add(k));
+        });
+      }
       // 下に置かれたカードの超魂X：そのクリーチャーに能力を与える
       if (res[src])
         (sc.under || []).forEach((u) => {
@@ -3473,6 +3545,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc || !wc.c || wc.cross !== aid) return;
       eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
     });
+    // オーラ：攻撃するクリーチャーに付いているオーラの「これを付けたクリーチャーが攻撃する時」
+    effs.push(...auraEffs(aid, "attack", s0));
+    // オーラ：「オーラが2枚以上付いた自分のGRクリーチャーが攻撃する時、これを自分の手札からそのクリーチャーに付けてもよい」
+    s0.z.hand.forEach((h) => {
+      const ha = s0.cards[h].c && auraHandAtk(s0.cards[h].c);
+      if (!ha || aurasOn(s0, aid).length < ha.n || (ha.gr && !/GR/.test(ac.c.t || ""))) return;
+      effs.push(mkEff(h, s0.cards[h].n, [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "auraon", f: {}, only: [h], cond: `《${s0.cards[h].n}》（攻撃している《${ac.n}》に付ける）`, src: aid }], "attack", { id: aid }));
+    });
     // 担当 a（2回目）：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時」
     s0.z.shield.forEach((w) => {
       const wc = s0.cards[w];
@@ -3518,10 +3598,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!gc || !gc.c || gc.cross !== id) return;
       eqBwinWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: d.eqSelf ? id : g, that: id })), "bwin")));
     });
+    effs.push(...auraEffs(id, "bwin", s0)); // オーラ：「これを付けたクリーチャーがバトルに勝った時」
     twA4(s0, "bwin", id, vs ? vsTurnRef.current === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "bwin", { id }))); // 担当 a（3回目）：効果で予約した「このターン、そのクリーチャーがバトルに勝った時」
     queue(effs.filter(Boolean));
   };
-  const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (s0.z.battle.some((g) => s0.cards[g].cross === id && eqBwinWatchers(s0.cards[g].c).length > 0) || ((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c)))));
+  const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (s0.z.battle.some((g) => s0.cards[g].cross === id && eqBwinWatchers(s0.cards[g].c).length > 0) || aurasOn(s0, id).some((g) => auraTrig(s0.cards[g].c, "bwin").length > 0) || ((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c)))));
   // 相手のクリーチャーが出た時の能力：「そのクリーチャー（のコスト）以下」は、出たクリーチャーのコストにする。そのクリーチャーへの効果は相手に頼む
   const oppEnterSteps = (steps, nm, cost) =>
     steps.map((y) => {
@@ -3992,6 +4073,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((a.ak || []).some((x) => { const q = x.match(/^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)ステルス$/); return q && q[1].split("・").some((v) => myCivs.has(v)); })) return false;
     // 「このクリーチャーはブロックされない」など（担当 c）
     if (ac && noBlock(ac, c.c, { bp: (boardStats(st)[id] || {}).power, ap: a.ap })) return false;
+    if ((a.ak || []).includes("ブロックされない")) return false; // 付いているオーラなどで「ブロックされない」
     if (k.has("ブロッカー")) return true;
     // ドラゴン・ブロッカー／火・自然ブロッカーなど：攻撃しているのがドラゴン（その文明）のときだけブロックできる（攻撃しているカードがわからなければブロックできるものとする）
     return [...k].some((x) => {
@@ -5136,6 +5218,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
+  AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
   AUTO.fxc5 = 1; // 担当 c（4回目）：城で要塞化など（src/fx/c5.js）
   AUTO.fxb5 = 1; // 担当b（4回目）（src/fx/b5.js）
   AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
@@ -5167,7 +5250,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時" };
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   KIND.tograveu = "進化クリーチャーの下から墓地に置かれた時"; // 担当 a（3回目）
   KIND.togravee = "進化クリーチャーとして墓地に置かれた時"; // 担当 a（3回目）
@@ -5317,8 +5400,87 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const startFx = (id, mode, force) => {
     if (!opt.auto && !force) return;
     const e = effFor(id, mode);
-    if (!e) return force && flash("自動で処理できる効果が見つかりませんでした");
-    queue([e]);
+    const ae = AURA_FX.includes(mode) ? auraEffs(id, mode) : []; // 付いているオーラの「これを付けたクリーチャーの攻撃の終わりに」など
+    if (!e && !ae.length) return force && flash("自動で処理できる効果が見つかりませんでした");
+    queue([e, ...ae]);
+  };
+  // ---------- オーラ（総合ルール 310。読み取りは src/fx/aura.js） ----------
+  // オーラはバトルゾーンに置き、カードの aura に付いているクリーチャーのidを持つ。付ける前は auraQ に使ったゾーン（付けられなければそこへ戻す：310.2a）
+  const AURA_FX = ["atkend", "unblk", "tapped", "block"];
+  const aurasOn = (s0, host) => s0.z.battle.filter((g) => s0.cards[g].aura === host && s0.cards[g].c);
+  const auraMk = (g, host, d, kind, s0) => mkEff(g, s0.cards[g].n, d.steps.map((y) => ({ ...y, src: d.self ? host : g, that: host })), kind, { id: host });
+  // 付いているオーラの「これを付けたクリーチャーが〜時」（host に付いているオーラすべて）
+  const auraEffs = (host, kind, s0 = live.current) => {
+    if (!opt.auto || !s0.cards[host]) return [];
+    const on = aurasOn(s0, host);
+    return on.flatMap((g) => auraTrig(s0.cards[g].c, kind, { n: on.length }).map((d) => auraMk(g, host, d, kind, s0)));
+  };
+  // 付けた時：付けたオーラの「これをクリーチャーに付けた時」・「オーラを自分のクリーチャーに付けた時」・「そのクリーチャーに他のオーラを付けた時」
+  const auraAttachFx = (ids, host) => {
+    const s1 = live.current;
+    if (!opt.auto || !s1.cards[host]) return [];
+    const n = aurasOn(s1, host).length;
+    const effs = [];
+    ids.forEach((g) => s1.cards[g] && auraTrig(s1.cards[g].c, "attach", { n }).forEach((d) => effs.push(auraMk(g, host, d, "auraon", s1))));
+    s1.z.battle.forEach((w) => {
+      const wc = s1.cards[w];
+      if (!wc.up || !wc.c || (wc.seal || []).length) return;
+      auraAttachWatchers(wc.c).forEach((d) => {
+        if (d.scope === "any") ids.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "auraon", { id: host })));
+        else if (wc.aura === host && !ids.includes(w)) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: host })), "auraon", { id: host }));
+      });
+    });
+    return effs;
+  };
+  // オーラを付ける（バトルゾーン以外のオーラはバトルゾーンに出して付ける）。返り値は付けた時の効果
+  const auraAttach = (ids, host, label) => {
+    const s0 = live.current;
+    if (!ids.length || !s0.z.battle.includes(host)) return [];
+    change(label || `${ids.map((g) => `《${s0.cards[g].n}》`).join("")}を《${s0.cards[host].n}》に付ける`, (s) =>
+      ids.forEach((g) => {
+        if (zoneOf(s, g) !== "battle") place(s, g, "battle");
+        s.cards[g] = { ...s.cards[g], aura: host, auraQ: undefined, was: undefined, tap: false };
+      })
+    );
+    return auraAttachFx(ids, host);
+  };
+  // 付けられるクリーチャー：自分のGRクリーチャー（x.any なら自分のクリーチャー。x.only があればその中から）
+  const auraHosts = (s0, x) => s0.z.battle.filter((b) => b !== x.src && s0.cards[b].up && s0.cards[b].c && isCreature(s0.cards[b].c) && (x.any || /GR/.test(s0.cards[b].c.t || "")) && (!x.only || x.only.includes(b)));
+  const auraGr = () => {
+    const g = live.current.z.gr[0];
+    if (g == null) return null;
+    change(`GR召喚：《${live.current.cards[g].n}》`, (s) => place(s, g, "battle"));
+    return g;
+  };
+  // オーラを使った後の手順：act は "on"（host に付ける）・"on+gr"（ギガ：付けてからGR召喚）・"gr"（GR召喚して付ける）・"gr2"（ギガ：GR召喚を2回して1体に付ける）・"cancel"
+  const auraStep = (x, act, host) => {
+    const s0 = live.current;
+    const ac = s0.cards[x.src];
+    const cre = (g) => (opt.auto ? effFor(g, "creature") : null);
+    if (act === "cancel" || !ac || zoneOf(s0, x.src) !== "battle" || ac.aura != null) {
+      if (ac && zoneOf(s0, x.src) === "battle" && ac.aura == null) {
+        const back = ac.auraQ || "hand";
+        change(`《${ac.n}》を付けずに${ZN[back] || back}に戻す（付けるクリーチャーがいない：310.2a）`, (s) => place(s, x.src, back));
+      }
+      return fxNext([], true);
+    }
+    const effs = [];
+    if (act === "gr" || act === "gr2") {
+      const g1 = auraGr();
+      if (g1 == null) return flash("超GRにカードがありません");
+      effs.push(cre(g1));
+      if (act === "gr2") {
+        const g2 = auraGr();
+        if (g2 != null) return fxNext([{ k: "aura", src: x.src, kind: x.kind, only: [g1, g2], pick: true }], false, effs);
+      }
+      host = g1;
+    }
+    effs.push(...auraAttach([x.src], host));
+    if (act === "on+gr") {
+      const g = auraGr();
+      if (g != null) effs.push(cre(g));
+    }
+    fxNext([], false, effs);
   };
   const toLabel = (x) => (x.to === "cast" ? "コストを支払わずに使う" : x.to === "under" ? "このクリーチャーの下" : x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZN[x.to]);
   // 「〜1体につき」の数（per）：表向きのシールド・このクリーチャーに含まれるカード・下のカード・マナの文明の数・こうして動かしたカード・ゾーンの条件に合うカード
@@ -6061,6 +6223,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         fxRef.current = { ...fxRef.current, moved: ids };
         return [];
       }
+      case "auramove": {
+        // 「そのクリーチャーに付いていたオーラをすべて、自分のマナゾーン（手札）に」：いっしょに墓地へ行ったオーラ
+        const ids = s0.z.grave.filter((g) => s0.cards[g].was === x.that && s0.cards[g].c && isAura(s0.cards[g].c));
+        if (!ids.length) return [];
+        change(`効果：付いていたオーラ${ids.map((g) => `《${s0.cards[g].n}》`).join("")}を${ZN[x.to]}へ`, (s) => ids.forEach((g) => place(s, g, x.to)));
+        fxRef.current = { ...fxRef.current, moved: ids };
+        return [];
+      }
       case "gr": {
         const out = [];
         for (let i = 0; i < n; i++) {
@@ -6632,6 +6802,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "auraon") {
+      // オーラ：選んだオーラを、このクリーチャー（x.src：オーラが付いているクリーチャー）に付ける
+      const host = x.src;
+      if (ids.length && live.current.z.battle.includes(host)) {
+        const effs = auraAttach(ids, host, `効果：${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}を《${live.current.cards[host].n}》に付ける`);
+        fxRef.current = { ...fxRef.current, moved: ids };
+        return fxNext([], false, effs);
+      }
+      return fxNext();
+    }
     if (x.k === "pick" && x.to === "hyperon") {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => ids.forEach((id) => hyperOn(s, id)));
       return fxNext();
@@ -7191,6 +7371,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return pause(600);
     }
     if (fx) {
+      // オーラを付ける：GR召喚できればGR召喚して付ける（ギガは2回）。できなければオーラの多いGRクリーチャーに付ける
+      const ax = fx.steps[fx.i];
+      if (ax && ax.k === "aura") {
+        const ac = s0.cards[ax.src];
+        const on = ac && zoneOf(s0, ax.src) === "battle" && ac.aura == null;
+        const hs = on ? auraHosts(s0, ax).sort((a, b) => aurasOn(s0, b).length - aurasOn(s0, a).length) : [];
+        if (on && !ax.pick && s0.z.gr.length) auraStep(ax, ax.kind === "giga" ? "gr2" : "gr");
+        else if (hs.length) auraStep(ax, ax.kind === "giga" && !ax.pick ? "on+gr" : "on", hs[0]);
+        else auraStep(ax, "cancel");
+        return pause(600);
+      }
       // 数字・名前の宣言
       const inp = document.querySelector('input[placeholder="数字"], input[placeholder*="名前"], input[placeholder*="カード名"]');
       if (inp && inp.offsetParent !== null && !inp.value) {
@@ -7645,6 +7836,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const w = /ドラグハート/.test((st.cards[id].c && st.cards[id].c.t) || "") ? "装備" : "クロス";
     return <span title={`《${st.cards[t].n}》に${w}`} style={{ position: "absolute", left: "50%", top: -7, transform: "translateX(-50%)", zIndex: 4, maxWidth: "110%", overflow: "hidden", textOverflow: "ellipsis", padding: "0 4px", borderRadius: 8, background: "#7a5a12", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "15px", border: "1.5px solid #fff", pointerEvents: "none", whiteSpace: "nowrap" }}>{w}→{st.cards[t].n.slice(0, 6)}</span>;
   };
+  // オーラ：付いているオーラは、付いているクリーチャーの右に小さく重ねて出す（上から付けた順。押す・動かすとそのオーラだけ）
+  const auraList = (h) => st.z.battle.filter((g) => st.cards[g].aura === h && st.cards[g].c);
+  const auraHidden = new Set(st.z.battle.filter((g) => st.cards[g].aura != null && st.z.battle.includes(st.cards[g].aura)));
+  const auraW = (bw) => Math.max(26, Math.round(bw * 0.5));
+  const auraStack = (h, bw) => {
+    const au = auraList(h);
+    if (!au.length) return null;
+    const w = auraW(bw);
+    const hh = Math.round(w * 1.4);
+    const step = au.length <= 2 ? hh + 2 : Math.max(10, Math.round((bw * 1.4 - hh) / (au.length - 1)));
+    return (
+      <div key={h + "aura"} data-aura-of={h} title={`付いているオーラ：${au.map((g) => `《${st.cards[g].n}》`).join("")}`} style={{ position: "relative", width: w, height: hh + step * (au.length - 1), marginLeft: -4, alignSelf: "center", flexShrink: 0 }}>
+        {au.map((g, i) => (
+          <div key={g} style={{ position: "absolute", left: 0, top: i * step, zIndex: 1 + i, borderRadius: 3, boxShadow: "0 0 0 1.5px #8a4fd1" }}>
+            <PlayCard card={{ ...st.cards[g], tap: false }} w={w} cid={g} onPointerDown={startDrag(g)} dragging={drag && drag.id === g} tag={fxTag(g)} mark={multi ? multi.indexOf(g) + 1 : 0} glow={hiOf(g, "battle")} />
+          </div>
+        ))}
+        <span style={{ position: "absolute", left: "50%", top: -7, transform: "translateX(-50%)", zIndex: 9, padding: "0 4px", borderRadius: 7, background: "#8a4fd1", color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>オーラ{au.length}</span>
+      </div>
+    );
+  };
   const exTag = (id) => {
     const e = exo.of[id];
     if (!e) return null;
@@ -7833,6 +8045,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const isRit = (x) => { const xc = x && x.n && oppCard(x.n); return !!xc && /零龍星雲/.test(xc.t || ""); };
             const zmI = o.battle.findIndex((x) => x.n === "滅亡の起源 零無");
             if (zmI >= 0 && isRit(b)) return null;
+            if (typeof b.au === "number" && o.battle[b.au]) return null; // オーラは付いているクリーチャーの横に出す
+            const oau = o.battle.map((x, j) => (x && x.au === i ? j : -1)).filter((j) => j >= 0);
+            const aw = Math.max(22, Math.round(ow * 0.5));
+            const astep = oau.length <= 2 ? Math.round(aw * 1.4) + 2 : Math.max(9, Math.round((ow * 1.4 - aw * 1.4) / (oau.length - 1)));
+            const auraEl = oau.length > 0 && (
+              <div key={"au" + i} title={`付いているオーラ：${oau.map((j) => `《${o.battle[j].n}》`).join("")}`} style={{ position: "relative", width: aw, height: Math.round(aw * 1.4) + astep * (oau.length - 1), marginLeft: -3, alignSelf: "center", flexShrink: 0 }}>
+                {oau.map((j, k) => {
+                  const xc = o.battle[j].n && oppCard(o.battle[j].n);
+                  return (
+                    <div key={j} data-oppc={j} style={{ position: "absolute", left: 0, top: k * astep, zIndex: 1 + k, borderRadius: 3, boxShadow: "0 0 0 1.5px #8a4fd1" }}>
+                      {xc ? <CardImage card={xc} name={o.battle[j].n} width={aw} onClick={() => onZoom({ c: xc, n: o.battle[j].n })} /> : <CardBack w={aw} />}
+                    </div>
+                  );
+                })}
+                <span style={{ position: "absolute", left: "50%", top: -7, transform: "translateX(-50%)", zIndex: 9, padding: "0 4px", borderRadius: 7, background: "#8a4fd1", color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>オーラ{oau.length}</span>
+              </div>
+            );
             const ritEl = i === zmI && o.battle.some(isRit) && (
               <div key={"rit" + i} title="零龍星雲（儀）" style={{ display: "grid", gridTemplateColumns: `repeat(2, ${Math.round(ow * 0.45)}px)`, gap: 3, alignSelf: "center" }}>
                 {o.battle.map((x, j) => (isRit(x) ? <div key={j} data-oppc={j}><WideCard card={oppCard(x.n)} name={x.n} width={Math.round(ow * 0.45)} onClick={() => onZoom({ c: oppCard(x.n), n: x.n })} /></div> : null))}
@@ -7852,6 +8081,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {typeof b.ex === "number" && <span style={{ position: "absolute", top: -5, left: -4, fontSize: 8.5, fontWeight: 800, color: "#fff", background: EX_COLORS[b.ex % EX_COLORS.length], border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none" }}>EX</span>}
 {b.sl > 0 && <span style={{ position: "absolute", bottom: -5, left: "50%", transform: "translateX(-50%)", fontSize: 8.5, fontWeight: 800, color: "#fff", background: "#4a4a5a", border: "1px solid #fff", borderRadius: 6, padding: "0 3px", pointerEvents: "none", whiteSpace: "nowrap" }}>封印{b.sl}</span>}
               </div>,
+              auraEl,
               ritEl,
             ];
           })}
@@ -7881,10 +8111,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 零龍星雲（儀）は《滅亡の起源 零無》の横に小さく重ねて表示する（盤面を見やすく）
     const zmId = st.z.battle.find((id) => st.cards[id].zm);
     const rits = zmId != null ? st.z.battle.filter((id) => st.cards[id].up && /零龍星雲/.test((st.cards[id].c && st.cards[id].c.t) || "")) : [];
-    const ids = st.z.battle.filter((id) => !rits.includes(id));
+    const ids = st.z.battle.filter((id) => !rits.includes(id) && !auraHidden.has(id));
     const avail = fieldW - 16;
     const base = wide ? (shortH ? 44 : Math.round(Math.min(96, Math.max(56, vp.h * 0.1)))) : Math.round(Math.min(84, Math.max(52, vp.h * 0.078)));
-    const per = (w) => ids.reduce((a, id) => a + (st.cards[id].tap ? Math.round(w * 1.4) : w) + 6, 0) + (rits.length ? Math.round(w * 0.9) + 8 : 0);
+    const per = (w) => ids.reduce((a, id) => a + (st.cards[id].tap ? Math.round(w * 1.4) : w) + 6 + (auraList(id).length ? auraW(w) + 2 : 0), 0) + (rits.length ? Math.round(w * 0.9) + 8 : 0);
     let bw = base;
     while (bw > 38 && per(bw) > avail) bw -= 2;
     const ritW = Math.round(bw * 0.45);
@@ -7905,6 +8135,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {slTag(id)}
               {eqTag(id)}
             </div>,
+            auraStack(id, bw),
             id === zmId && rits.length > 0 && (
               <div key={id + "rit"} title="零龍星雲（儀）" style={{ display: "grid", gridTemplateColumns: `repeat(2, ${ritW}px)`, gap: 3, marginLeft: -2, alignSelf: "center" }}>
                 {rits.map((r) => (
@@ -8245,9 +8476,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 <div style={{ display: "flex", gap: 5, marginTop: 6, minHeight: 58, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "4px 0", borderRadius: 8, background: P.bg }}>
                   {o.battle.map((b, i) => {
                     const c = oppCard(b.n);
+                    if (typeof b.au === "number" && o.battle[b.au]) return null; // オーラは付いているクリーチャーのところに出す
+                    const oau = o.battle.filter((x) => x && x.au === i && x.n);
                     return (
                       <div key={"b" + i} data-oppc={i} style={{ position: "relative", borderRadius: 4, outline: drag && drag.oppc === i ? `3px solid ${P.accent}` : "none" }}>
                         {small(b.n, 40, "b" + i, b.tap)}
+                        {oau.length > 0 && <span title={oau.map((x) => `《${x.n}》`).join("")} style={{ position: "absolute", left: "50%", top: -6, transform: "translateX(-50%)", zIndex: 3, padding: "0 3px", borderRadius: 6, background: "#8a4fd1", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>オーラ{oau.length}</span>}
                         {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                         {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
@@ -8801,7 +9035,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>
@@ -9411,6 +9645,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       ))}
                       <button onClick={() => pickSf(null)} style={sbtn(false)}>
                         選ばない
+                      </button>
+                    </div>
+                  </>
+                );
+              } else if (x.k === "aura") {
+                // オーラを付ける（310.2）。ギガ・オレガ・オーラは「付けてからGR召喚」か「GR召喚を2回して1体に付ける」
+                const on = zoneOf(st, x.src) === "battle" && st.cards[x.src].aura == null;
+                const hosts = on ? auraHosts(st, x) : [];
+                const giga = x.kind === "giga" && !x.pick;
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{!on ? "このオーラはもう付けるところがありません" : x.pick ? "GR召喚したクリーチャーのうち、オーラを付ける1体を選んでください" : giga ? "ギガ・オレガ・オーラ：自分のGRクリーチャーに付けてからGR召喚するか、GR召喚を2回してそのうちの1体に付けます" : "オーラを付ける自分のGRクリーチャーを選ぶか、GR召喚してそれに付けます"}</div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                      {hosts.map((t) => (
+                        <button key={t} data-aurahost="1" onClick={() => auraStep(x, giga ? "on+gr" : "on", t)} style={sbtn(true)}>
+                          《{st.cards[t].n}》に付ける{giga ? "（その後GR召喚）" : ""}{aurasOn(st, t).length ? `（オーラ${aurasOn(st, t).length}枚）` : ""}
+                        </button>
+                      ))}
+                      {on && !x.pick && st.z.gr.length > 0 && (
+                        <button data-auragr="1" onClick={() => auraStep(x, giga ? "gr2" : "gr")} style={sbtn(true)}>
+                          {giga ? "GR召喚を2回して1体に付ける" : "GR召喚して付ける"}
+                        </button>
+                      )}
+                      <button onClick={() => auraStep(x, "cancel")} style={sbtn(false)}>
+                        {on ? `付けずに${ZN[st.cards[x.src].auraQ || "hand"] || "手札"}に戻す` : "次へ"}
                       </button>
                     </div>
                   </>
@@ -10352,15 +10611,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         "battle",
         <>バトルゾーン {st.z.battle.length}</>,
         <div style={{ ...row, minHeight: 70, padding: 6, borderRadius: 8, background: P.card }}>
-          {st.z.battle.map((id) => (
+          {st.z.battle.filter((id) => !auraHidden.has(id)).map((id) => [
             <div key={id} style={{ position: "relative" }}>
               <PlayCard field card={st.cards[id]} w={56} power stat={statFor(id)} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} />
               {exTag(id)}
               {hyTag(id)}
               {slTag(id)}
               {eqTag(id)}
-            </div>
-          ))}
+            </div>,
+            auraStack(id, 56),
+          ])}
           {!st.z.battle.length && <span style={{ fontSize: 11.5, color: P.sub }}>手札のカードをここへ動かすと出せます</span>}
         </div>
       )}
@@ -11116,6 +11376,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </>
                   );
                 })()}
+                {selFrom === "battle" && selCard.c && isAura(selCard.c) && (
+                  // オーラ：手で付け替える・外す（外したオーラは単独でいられないので墓地へ：310.5）
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ fontSize: 11.5, color: P.sub, width: "100%" }}>
+                      オーラ：{selCard.aura != null && st.cards[selCard.aura] && st.z.battle.includes(selCard.aura) ? `いま《${st.cards[selCard.aura].n}》に付いています` : "まだどのクリーチャーにも付いていません"}
+                    </span>
+                    {st.z.battle.filter((x) => x !== sel && x !== selCard.aura && st.cards[x].up && st.cards[x].c && isCreature(st.cards[x].c)).map((x) => (
+                      <button
+                        key={x}
+                        onClick={() => {
+                          change(`《${selCard.n}》を《${st.cards[x].n}》に付け替える（手で）`, (s) => (s.cards[sel] = { ...s.cards[sel], aura: x, auraQ: undefined }));
+                          setSel(null);
+                        }}
+                        style={sbtn(false)}
+                      >
+                        《{st.cards[x].n}》に{selCard.aura != null ? "付け替える" : "付ける"}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => {
+                        change(`《${selCard.n}》を外す（単独ではバトルゾーンにいられないので墓地へ：310.5）`, (s) => place(s, sel, "grave"));
+                        setSel(null);
+                      }}
+                      style={sbtn(false)}
+                    >
+                      外す（墓地へ）
+                    </button>
+                  </div>
+                )}
                 {selFrom === "battle" && /クロスギア|ドラグハート・ウエポン/.test(selCard.c.t || "") && st.z.battle.some((x) => x !== sel && isCreature(st.cards[x].c)) && (
                   <button
                     onClick={() => {
