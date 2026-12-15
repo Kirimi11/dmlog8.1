@@ -1,0 +1,117 @@
+// 追加の文の読み取り（担当 c・4回目）
+// normC5：cleanText の最後（normC4 の中）で、読める書き方に言いかえる
+// extra_c5：本体で「手で処理」になった文を手順にする（extra_c4 から呼ぶ）
+// fxc5Run：{ k: "fxc5", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+// fortLeftC5：城が要塞化していたシールドがシールドゾーンを離れたら、その城を墓地へ（SoloPlay.jsx の eCheck から呼ぶ）
+import { parseFace, parseFilter } from "../effects.js";
+
+const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
+const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
+const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
+
+// ---------- 言いかえ ----------
+export function normC5(t) {
+  let s = String(t || "");
+  // 城：「城：自分のシールドを1つ選び、このカードを付けて要塞化する。その要塞化されたシールドがシールドゾーンから離れた時、このカードを自分の墓地に置く。」
+  // → 使ったら（バトルゾーンに置いたら）シールドを1つ選んで要塞化する（【C5:FORT】）。要塞化したシールドが離れたら城は墓地へ（fortLeftC5）
+  //   ※城はシールドゾーンではなくバトルゾーンに置いて、能力を働かせる（暫定。docs/rules-notes.md）
+  s = s.replace(/(^|\n)\s*城\s*[:：―−\-ー]\s*自分のシールドを(?:1|ひと)つ選び、このカードを付けて要塞化する。\s*その要塞化されたシールドがシールドゾーンから離れた時、このカードを自分の墓地に置く。/g, "$1この城が出た時、自分のシールドを1つ選び、この城で要塞化する。");
+  // 「この城を自分のシールドゾーンに置いて、シールドを1枚要塞化した時、〜」（死神城 XENOM）→ 出た時
+  s = s.replace(/(^|\n)(\s*)この城を自分のシールドゾーンに置いて、シールドを(?:1|ひと)[枚つ]要塞化した時、/g, "$1$2この城が出た時、");
+  // 「呪文を自分の手札から唱えた時」（龍装艦 ゴクガ・ロイザー）・「自分のターンに呪文を唱えた時」（黒騎士ザールフェルドII世）
+  s = s.replace(/(^|\n)(\s*)呪文を自分の手札から唱えた時、/g, "$1$2自分が呪文を唱えた時、");
+  s = s.replace(/(^|\n)(\s*)自分のターンに呪文を唱えた時、/g, "$1$2自分が呪文を唱えた時、【MYT】");
+  // 唱えた呪文のコストとくらべる：「その呪文よりコストが小さい〜」「それよりコストの小さい〜」「それ以下のコストを持つ〜」「その呪文のコスト以下の〜」（呪文を唱えた時の能力）
+  // → その文の前に【C5:CC:lt|le】の文を置き、比べる言葉を消す（実行するとき、次の「選ぶ」をそのコストまでにする）
+  s = s.replace(/(^|\n)([^\n]*?呪文を唱えた時、[^\n]*)/g, (m0, a, l) => {
+    const m = l.match(/(その呪文よりコストが小さい|それよりコスト(?:が|の)小さい|それ以下のコストを持つ|その呪文のコスト以下の)、?/);
+    if (!m) return m0;
+    const at = m.index;
+    const pre = l.slice(0, at);
+    const rest = l.slice(at + m[0].length);
+    if (/^相手/.test(rest) || !/^[^。]*(?:自分の(?:手札|墓地)から)/.test(rest)) return m0;
+    const cut = Math.max(pre.lastIndexOf("。") + 1, pre.lastIndexOf("時、") >= 0 ? pre.lastIndexOf("時、") + 2 : 0, pre.lastIndexOf("】") + 1);
+    return a + pre.slice(0, cut) + `【C5:CC:${/小さい/.test(m[1]) ? "lt" : "le"}】。` + pre.slice(cut) + rest;
+  });
+  // 「自分のタマシードを使った時または呪文を唱えた時、X」（コバヤシ・ジアマリン）・「自分の呪文を唱えた時、またはオーラを使った時、X」（機動基盤 コア・キャリバー）
+  // → 自分のタマシード（オーラ）が出た時（enterWatchers）と、自分が呪文を唱えた時の2行に
+  s = s.replace(/(^|\n)(\s*)自分のタマシードを使った時または呪文を唱えた時、([^\n]+)/g, "$1$2自分のタマシードが出た時、$3\n$2自分が呪文を唱えた時、$3");
+  s = s.replace(/(^|\n)(\s*)自分の呪文を唱えた時、またはオーラを使った時、([^\n]+)/g, "$1$2自分が呪文を唱えた時、$3\n$2自分のオーラが出た時、$3");
+  // 「呪文を自分の手札から1枚選び、コストを支払わずに唱えてもよい」→「呪文を1枚、自分の手札からコストを支払わずに唱えてもよい」
+  s = s.replace(/(^|[。、】\n])([^。、\n]{1,20}?)を自分の(手札|墓地)から1枚選び、コストを支払わずに唱え(る|てもよい)。/g, "$1$2を1枚、自分の$3からコストを支払わずに唱え$4。");
+  return s;
+}
+
+// ---------- 文の読み取り ----------
+let busy = false;
+export function extra_c5(s0, ctx) {
+  if (busy) return null;
+  busy = true;
+  try {
+    return extraC5(String(s0 || "").trim().replace(/。$/, ""), ctx || {});
+  } finally {
+    busy = false;
+  }
+}
+// eslint-disable-next-line no-unused-vars
+function extraC5(s, ctx) {
+  // 城で要塞化する：自分のシールドを1つ選び、この城と結びつける
+  if (s === "自分のシールドを1つ選び、この城で要塞化する") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "要塞化する自分のシールド" }, { k: "fxc5", op: "fort", text: "選んだシールドをこの城で要塞化する" }];
+  // 唱えた呪文をもう一度：「その呪文をもう一度、コストを支払わずに墓地から唱えてもよい」「その後、その呪文を墓地からコストを支払わずに唱えてもよい」
+  if (/^(?:その後、)?その呪文を、?(?:もう一度、?)?(?:コストを支払わずに墓地から|墓地からコストを支払わずに)唱え(?:る|てもよい)$/.test(s)) return [{ k: "fxc5", op: "recast", may: /てもよい$/.test(s), text: "唱えた呪文を墓地からもう一度、コストを支払わずに唱える" + (/てもよい$/.test(s) ? "（任意）" : "") }];
+  // 【C5:CC:lt|le】（normC5）：次の「選ぶ」を、唱えた呪文のコストより小さい（以下の）ものだけにする
+  {
+    const m = s.match(/^【C5:CC:(lt|le)】$/);
+    if (m) return [{ k: "fxc5", op: "cc", rel: m[1], text: `唱えた呪文のコスト${m[1] === "lt" ? "より小さい" : "以下の"}カードだけ選べる` }];
+  }
+  return null;
+}
+
+// ---------- 手順の実行 ----------
+// api：{ s0, cur, src, change, place, flash, ... }（SoloPlay.jsx の fxaApi と同じもの）
+export function fxc5Run(x, api) {
+  const s0 = api.s0;
+  const src = x.src != null ? x.src : api.src;
+  switch (x.op) {
+    case "fort": {
+      const sh = ((api.cur && api.cur.moved) || []).find((id) => s0.z.shield.includes(id));
+      if (src == null || !s0.z.battle.includes(src) || sh == null) return api.flash("要塞化するシールドがないので、要塞化しません", 3000), [];
+      const k = s0.z.shield.indexOf(sh) + 1;
+      api.change(`効果：${nm(s0, src)}で自分のシールド（左から${k}つ目）を要塞化した`, (s) => (s.cards[src] = { ...s.cards[src], fort: sh }));
+      return [];
+    }
+    case "recast": {
+      // 直前に唱えた呪文（墓地にあるもの）を、もう一度唱える
+      const id = api.lastCast;
+      if (id == null || !s0.z.grave.includes(id)) return api.flash("唱えた呪文が墓地にないので、もう一度は唱えられません", 3000), [];
+      const e = api.recastEff(id, !!x.may);
+      if (!e) return api.flash(`${nm(s0, id)}の効果を自動で処理できないので、手で処理してください`, 3500), [];
+      api.change(`効果：${nm(s0, id)}を墓地からもう一度唱える${x.may ? "（任意）" : ""}`, () => {});
+      return [e];
+    }
+    case "cc": {
+      // 次の手順（選ぶ）を、唱えた呪文のコストより小さい（以下の）ものだけにする
+      const id = api.lastCast;
+      const c = id != null && s0.cards[id] && s0.cards[id].c;
+      const k = c ? parseInt(String(c.k || "0").replace(/[^\d]/g, ""), 10) || 0 : null;
+      const cur = api.cur;
+      if (k == null || !cur || !cur.steps) return [];
+      const j = cur.i + 1;
+      const y = cur.steps[j];
+      if (!y || !y.f) return [];
+      const max = x.rel === "lt" ? k - 1 : k;
+      api.setCur({ ...cur, steps: cur.steps.map((z, i) => (i === j ? { ...z, f: { ...z.f, max }, cond: `${(z.cond || "").replace(/（唱えた呪文のコスト[^）]*）$/, "")}（コスト${max}以下）` } : z)) });
+      return [];
+    }
+    default:
+      return [];
+  }
+}
+
+// ---------- 城：要塞化していたシールドが離れた ----------
+// n：変更後の盤面、left：シールドゾーンを離れたカード → 墓地に置く城（バトルゾーンにあるもの）
+export function fortLeftC5(n, left) {
+  if (!left || !left.length) return [];
+  const still = (id) => n.z.shield.some((t) => t === id || ((n.cards[t] && n.cards[t].under) || []).includes(id));
+  return n.z.battle.filter((b) => n.cards[b] && n.cards[b].fort != null && left.includes(n.cards[b].fort) && !still(n.cards[b].fort));
+}

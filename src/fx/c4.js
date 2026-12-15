@@ -4,6 +4,7 @@
 // oppEnterC4 / oppEnterC4Run：相手のクリーチャーが「召喚以外の方法で」「コストを支払わずに」「手札以外から」などで出た時（対戦）
 import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
+import { normC5, extra_c5 } from "./c5.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
@@ -13,7 +14,7 @@ const CIVS = "(?:光|水|闇|火|自然)";
 const civOr = (w) => w.match(/光|水|闇|火|自然/g).join("または");
 export function normC4(t) {
   return (
-    String(t || "")
+    normC5(String(t || "")) // 担当 c（4回目）の言いかえ
       // 「（自分の）水、闇、火、または自然のクリーチャーを召喚した時、あるいは、（自分の）水、闇、火、または自然の呪文を唱えた時、〜」（彩空の精霊フォルテイン・彩大闘機マックスガイザー）
       // → 召喚によって出た時（enterWatchers）と、呪文を唱えた時（【SPF】）の2行に分ける
       .replace(new RegExp(`(^|\\n)(\\s*)(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})のクリーチャーを召喚した時、あるいは、(?:自分の)?(${CIVS}(?:、${CIVS})*、?または${CIVS})の呪文を唱えた時、([^\\n]+)`, "g"), (m0, a, b, c1, c2, x) => `${a}${b}自分の${civOr(c1)}のクリーチャーが召喚によって出た時、${x}\n${b}自分が呪文を唱えた時、【SPF:${c2}の呪文】${x}`)
@@ -72,7 +73,7 @@ function extraC4(s, ctx) {
   // 「自分のマナゾーンにある光のカードと火のカードを1枚ずつアンタップする」（ポンポン・ルピア）
   if ((m = s.match(/^自分のマナゾーンにある((?:光|水|闇|火|自然))のカードと((?:光|水|闇|火|自然))のカードを1枚ずつアンタップする$/)))
     return [m[1], m[2]].map((v) => ({ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "untap", f: { civ: [v] }, cond: `マナゾーンの${v}のカード` }));
-  return null;
+  return extra_c5(s, ctx); // 担当 c（4回目）
 }
 
 // ---------- 相手のクリーチャーが（出方の条件つきで）出た時 ----------
