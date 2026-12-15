@@ -2,7 +2,7 @@
 // effects.js の cleanText の最後に normB5 を、parseSentence の追加ルールに extra_b5 を通す。
 // 新しい手順 { k: "fxb5", op, text } は SoloPlay.jsx の runStep から fxb5Run で処理する（一人回し・対戦）
 // 数（per / dynN）の { b5: 種類 } は SoloPlay.jsx の perCount から perB5 で数える
-import { parseBody } from "../effects.js";
+import { parseBody, parseFilter } from "../effects.js";
 
 let gidB5 = 960000; // 条件（ask）・ガチンコ・ジャッジの手順のグループの番号（effects.js・b3・b4 と重ならないように大きい数から）
 const okSteps = (st) => Array.isArray(st) && st.length && !st.some((y) => y.k === "manual" || y.k === "opp" || y.memo);
@@ -80,6 +80,46 @@ export function extra_b5(s0, ctx) {
       if (y.k === "top" && y.n === 1 && !y.per) return [{ ...y, per: { b5: "gwins" }, b5label: `${lbl}、山札の上から${{ mana: "マナゾーン", grave: "墓地", hand: "手札" }[y.to] || "そこ"}に置く` }];
       if (y.k === "pick" && y.n === 1 && !y.dynN && y.f && !y.f.loose) return [{ ...y, dynN: { b5: "gwins" }, upTo: true, cond: `${y.cond || ""}（${lbl}まで）` }];
     }
+  }
+  // 「（山札の上から1枚目を墓地に置く。）そのカードが〜であれば、〜」：直前に墓地に置いたカードが条件に合うときだけ
+  // 「このクリーチャーを破壊して、そのハンター（アウトレイジ）をバトルゾーンに出す」（狩猟のガイア・エッグ・無法のレイジ・エッグ）
+  // 「自分の墓地からコストを支払わずに唱えてもよい」（凰翔竜機 G・クロス・アイニー）・「それをバトルゾーンに出してもよい」（トレジャー・チャンス）
+  if ((m = s.match(/^そのカードが、?(.+?)であれば、(.+)$/)) && ctx && Array.isArray(ctx.steps) && ctx.steps.some((y) => y.k === "top" && y.to === "grave" && y.n === 1)) {
+    const w = m[1].replace(/^進化ではなく、エグザイルでもない/, "進化ではない、エグザイルではない");
+    const f = parseFilter(w);
+    if (!f.loose) {
+      const g = ++gidB5;
+      const head = { k: "if", c: { movedW: w, neg: false }, text: `そのカードが${w}なら`, g };
+      const pg = (to, may) => ({ k: "pick", from: "grave", n: 1, upTo: false, may, to, bottom: false, tap: false, f, cond: "そのカード（いま墓地に置いたもの）", onlyMoved: true, ig: g });
+      if (/^このクリーチャーを破壊して、?その[^、。]+をバトルゾーンに出す。?$/.test(m[2])) return [head, { k: "self", to: "grave", bottom: false, may: false, ig: g }, pg("battle", false)];
+      if (/^自分の墓地からコストを支払わずに唱えてもよい。?$/.test(m[2]) && f.type === "呪文") return [head, pg("cast", true)];
+      if (/^それをバトルゾーンに出してもよい。?$/.test(m[2])) return [head, pg("battle", true)];
+    }
+  }
+  // 「（バトルゾーンにあるカードを1枚選び、持ち主の手札に戻す。）そのカードが自分の〜なら、それを手札からバトルゾーンに出してもよい」（チューン・アゲイン）
+  if ((m = s.match(/^そのカードが自分の(.+?)なら、それを手札からバトルゾーンに出してもよい。?$/)) && prev && prev.k === "pick" && prev.from === "battle" && prev.to === "hand") {
+    const f = parseFilter(m[1]);
+    if (!f.loose) {
+      const g = ++gidB5;
+      return [
+        { k: "if", c: { movedW: m[1], neg: false }, text: `そのカードが自分の${m[1]}なら`, g },
+        { k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f, cond: "そのカード（いま手札に戻したもの）", onlyMoved: true, ig: g },
+      ];
+    }
+  }
+  // 「（自分のシールドを1つ見る。）そのシールドカードを好きな順序で山札の一番下に置いてもよい」（飛べない翼、それは堕ちたケモノ）
+  if (/^(?:そのシールドカード|見たシールド)を(?:好きな順序で)?(?:自分の)?山札の一番下に置いてもよい。?$/.test(s) && prev && prev.k === "pick" && prev.from === "shield" && prev.to === "view")
+    return [{ k: "pick", from: "shield", n: prev.n || 1, upTo: true, may: true, to: "deck", bottom: true, f: {}, cond: "見たシールド", onlyMoved: true }];
+  // 「（シールドを好きな枚数、山札の一番下に置く。）その後、同じ枚数のカードを山札の上から取り、裏向きのままシールドに加える」（ヴァリアブル・ポーカー）
+  if (/^(?:その後、)?同じ枚数のカードを(?:自分の)?山札の上から取り、裏向きのままシールドに加える。?$/.test(s) && prev && prev.k === "pick" && prev.from === "shield" && prev.to === "deck")
+    return [{ k: "top", n: 1, to: "shield", tap: false, may: false, per: { moved: true }, b5label: "山札の一番下に置いたシールドと同じ枚数、山札の上からシールドに加える" }];
+  // 「（山札の上から1枚目をマナゾーンに置く。）その後、それ以下のコストを持つクリーチャーをすべて、持ち主のマナゾーンに置く」（パンプパンプ・パンツァー）
+  if (/^(?:その後、)?それ以下のコストを持つクリーチャーをすべて、持ち主のマナゾーンに置く。?$/.test(s) && prev && prev.k === "top" && prev.n === 1 && prev.to === "mana") {
+    const f = { type: "クリーチャー", dyn: { key: "max", cnt: ["movedCost"] } };
+    return [
+      { k: "all", from: "battle", to: "mana", bottom: false, tap: false, f, cond: "いまマナゾーンに置いたカード以下のコストのクリーチャー", both: true, may: false },
+      { k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "mana", bottom: false, f, tapf: null, cond: "クリーチャー", text: "相手のクリーチャー（いまマナゾーンに置いたカード以下のコスト）をすべてマナゾーンに置く" },
+    ];
   }
   return null;
 }
