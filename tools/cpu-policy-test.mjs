@@ -96,5 +96,12 @@ ok(C.loadPolicies(K).length === n0, "行数の多い記録を残しても方針�
   console.log("---- cpu-ask-limit-test ----\n" + (r3.stdout || "") + (r3.stderr || ""));
   ok(r3.status === 0, "似た質問を聞きすぎないテスト");
 }
+// CPUに聞く・「あとで答える」のテスト（tools/cpu-recall-test.mjs）も続けて動かす
+{
+  const { spawnSync } = await import("node:child_process");
+  const r4 = spawnSync(process.execPath, [new URL("./cpu-recall-test.mjs", import.meta.url).pathname], { encoding: "utf8" });
+  console.log("---- cpu-recall-test ----\n" + (r4.stdout || "") + (r4.stderr || ""));
+  ok(r4.status === 0, "CPUに聞く・あとで答えるのテスト");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

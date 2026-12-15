@@ -12360,9 +12360,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {cpuJob && vs && String(vs.room).startsWith("cpu-") && (
         <iframe title="CPU" aria-hidden="true" tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={{ position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
       )}
+      {/* CPUと対戦（はじめる前）：うしろに一人回しの盤面を見せず、無地の背景にする（閉じても盤面は出さない） */}
+      {cpuStart && !vs && !cpuMode && labOn() && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 39, background: `radial-gradient(ellipse at 50% 18%, ${P.card} 0%, ${P.bg} 70%)`, color: P.text, display: "flex", flexDirection: "column", alignItems: "center", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 16px 24px", boxSizing: "border-box" }}>
+          <div style={{ width: "100%", maxWidth: 520, display: "flex", alignItems: "center", gap: 8 }}>
+            {onExit ? (
+              <button onClick={onExit} style={sbtn(false)}>
+                もどる
+              </button>
+            ) : (
+              <span style={{ width: 60 }} />
+            )}
+            <b style={{ flex: 1, textAlign: "center", fontSize: 17, letterSpacing: ".1em" }}>CPUと対戦</b>
+            <span style={{ width: 80, display: "flex", justifyContent: "flex-end" }}>
+              <CpuChatButton compact onOpen={() => setChatOpen(true)} style={sbtn(false)} />
+            </span>
+          </div>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, textAlign: "center", maxWidth: 340 }}>
+            <div style={{ fontSize: 13, color: P.sub, lineHeight: 1.7 }}>デッキとCPUがまねする記録を選んで、「CPUと対戦する」を押すと始まります。</div>
+            {!vsOpen && (
+              <button onClick={() => setVsOpen(true)} style={sbtn(true, { padding: "12px 22px", fontSize: 15, borderRadius: 12 })}>
+                対戦の準備をする
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* 対戦：合言葉を入れて部屋に入る */}
       {vsOpen && (
-        <Sheet P={P} onClose={() => setVsOpen(false)} z={40}>
+        <Sheet P={P} onClose={() => setVsOpen(false)} z={40} max={cpuStart && !vs ? "88vh" : "80vh"}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
             <b style={{ flex: 1 }}>{cpuStart && !vs ? "CPUと対戦" : "対戦"}</b>
             <button onClick={() => setVsOpen(false)} style={sbtn(false)}>

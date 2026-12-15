@@ -8,6 +8,9 @@ import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condL
 import { mergeCpuAll, cpuUid } from "./importMerge.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive } from "./cpuAskLimit.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
+import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
+import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
+export { isCpuQuestion } from "./cpuRecall.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
 const KEY = "dmlog_cpu_prof";
@@ -159,7 +162,7 @@ const blank = (name, me) => ({
   decisions: 0,
   dl: null,
   cur: null, // 数えている途中のターン
-  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
+  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [], later: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
   at: Date.now(),
 });
 const prof = (all, name, me) => {
@@ -711,6 +714,8 @@ function saveChat(a) {
 export function askCpu(q) {
   const a = loadChat();
   if (a.some((x) => x.qk === q.qk)) return false;
+  // 「あとで答える」にためた質問（答えたものも）と同じなら聞かない
+  if (laterHasQk(Object.values(loadProfiles()), q.qk)) return false;
   const keys = (q.keys || []).filter(Boolean);
   if (keys.length) {
     const all = loadProfiles();
@@ -722,10 +727,68 @@ export function askCpu(q) {
     }
   }
   const { fam, cat } = askCat(q);
+  // 新しい質問が来たら、まだ答えていない前の質問は「あとで答える」にもためる（チャットにも残る）
+  stockLater(a.filter((x) => !x.a && x.kind !== "teach" && x.kind !== "query"));
   a.push({ id: newId(), at: Date.now(), ...q, fam, cat });
   saveChat(a);
   return true;
 }
+// ---- あとで答える（答えなかった質問をためる：cpuLater.js。記録の notes.later） ----
+const laterKeys = (x) => {
+  const ks = [...new Set((x.keys || (x.q && x.q.keys) || []).filter(Boolean))];
+  return ks.length ? ks : [ALL_ME];
+};
+// 質問をためる（飛ばした・しばらく聞かない・チャットを閉じた・新しい質問が来た）
+export function stockLater(items) {
+  const list = (items || []).filter((x) => x && x.id && !x.a && x.kind !== "teach" && x.kind !== "query");
+  if (!list.length) return 0;
+  const all = loadProfiles();
+  let n = 0;
+  list.forEach((x) => laterAdd(laterKeys(x).map((k) => prof(all, k, String(k).startsWith("自分："))), x) && n++);
+  if (n) saveProfiles(all);
+  return n;
+}
+// チャットを閉じた：まだ答えていない質問をためる
+export const stockOpenChat = () => stockLater(loadChat().filter((x) => !x.a));
+// まだ答えていない「あとで答える」の一覧（しばらく聞かない種類には muted）
+export function listLater() {
+  return laterList(Object.values(loadProfiles()), listMuted().map((x) => x.key));
+}
+// 「あとで答える」から答える（チャットの履歴を消していても、質問を戻して答える）
+export function answerLater(id, v, text = "", opts = {}) {
+  const it = listLater().find((x) => x.id === id);
+  const a = loadChat();
+  if (!a.some((x) => x.id === id)) {
+    if (!it) return "";
+    saveChat([...a, { ...it.q, id, at: it.at || Date.now(), skip: false }]);
+  }
+  return answerCpu(id, v, text, opts);
+}
+// 「あとで答える」から消す（答えずに）
+export function dropLater(id) {
+  const all = loadProfiles();
+  laterDone(Object.values(all), id);
+  saveProfiles(all);
+  chatNotify();
+}
+// ---- CPUに聞く（覚えていることを答える：cpuRecall.js） ----
+const recallProfs = (keys) => {
+  const all = loadProfiles();
+  return [...new Set([...(keys || []).filter(Boolean), ALL_ME])].map((k) => all[k]).filter(Boolean);
+};
+// 聞いた文と返事をチャットに残して、返事を返す
+export function askAboutCpu(text, opts = {}) {
+  const t = String(text || "").trim().slice(0, 200);
+  if (!t) return "";
+  const reply = recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
+  const a = loadChat();
+  const now = Date.now();
+  a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
+  saveChat(a);
+  return reply;
+}
+// 「覚えていることを聞く」のボタン（話題と、覚えていることが多いカード）
+export const recallButtons = (keys, cards = []) => recallPresets(recallProfs(keys), cards);
 // CPU対戦をはじめた（似た質問を「しばらく聞かない」の数え：何回の対戦のあいだ）
 export function askNewGame(keys) {
   const all = loadProfiles();
@@ -752,7 +815,9 @@ export function muteSimilar(id) {
   const ps = (q.keys || []).map((k) => prof(all, k, String(k).startsWith("自分：")));
   askMute(ps, fam, "user");
   saveProfiles(all);
-  saveChat(a.map((x) => (!x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" ? { ...x, skip: true, muted: true } : x)));
+  const hit = (x) => !x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" && x.kind !== "query";
+  stockLater(a.filter(hit)); // 飛ばした質問は「あとで答える」に残す
+  saveChat(a.map((x) => (hit(x) ? { ...x, skip: true, muted: true } : x)));
   return askLabel(fam);
 }
 // しばらく聞かない種類の一覧（どの記録にあっても出す）
@@ -768,7 +833,9 @@ export function unmuteAsk(key) {
 }
 export const unansweredCount = () => loadChat().filter((x) => !x.a && !x.skip).length;
 export function skipChat(id) {
-  saveChat(loadChat().map((x) => (x.id === id ? { ...x, skip: true } : x)));
+  const a = loadChat();
+  stockLater(a.filter((x) => x.id === id));
+  saveChat(a.map((x) => (x.id === id ? { ...x, skip: true } : x)));
 }
 export function clearChat() {
   saveChat([]);
@@ -1018,7 +1085,10 @@ export function answerCpu(id, v, text = "", opts = {}) {
   const enough = ps.length && askNoteAnswer(ps, q, v, t, now);
   if (enough) out.push(`${ASK_SAY[fam] || askLabel(fam) + "は"}、もうわかったからしばらく聞かないね。`);
   reply = out.join("\n");
+  // 答えたので「あとで答える」から外す（どの記録にあっても）。しばらく聞かないことにした質問はためる
+  laterDone(Object.values(all), id, now);
   saveProfiles(all);
+  if (enough) stockLater(a.filter((x) => x.id !== id && !x.a && !x.skip && famOfItem(x) === fam && x.kind !== "teach" && x.kind !== "query"));
   saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: now } : enough && !x.a && !x.skip && famOfItem(x) === fam ? { ...x, skip: true, muted: true } : x)));
   return reply;
 }

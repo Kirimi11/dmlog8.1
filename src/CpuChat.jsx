@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, stockOpenChat, listLater, answerLater, dropLater } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -119,13 +119,94 @@ function Taught({ keys, P }) {
   );
 }
 
+// あとで答える：答えなかった質問（飛ばした・チャットを閉じた・次の質問が来た）。答える・消す
+function Later({ P, cards, cardAttr }) {
+  useCpuChat(); // 答えた・ためたら読み直す
+  const [, setN] = useState(0);
+  const [openId, setOpenId] = useState("");
+  const [txt, setTxt] = useState("");
+  const [done, setDone] = useState(null); // 最後に答えた { q, a, reply }
+  const list = listLater();
+  const answer = (x, v, t = "") => {
+    const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
+    const reply = answerLater(x.id, v, t, { cards, attr: cardAttr });
+    setDone({ q: x.q.q, a: t || lab, reply });
+    setOpenId("");
+    setTxt("");
+    setN((n) => n + 1);
+  };
+  const md = (at) => (at ? `${new Date(at).getMonth() + 1}/${new Date(at).getDate()}` : "");
+  return (
+    <>
+      <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>答えなかった質問がここにたまります。時間があるときに答えてね。いらない質問は「消す」で消せます。</div>
+      {done && (
+        <div style={{ padding: "8px 10px", borderRadius: 10, background: P.card, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 11, color: P.sub }}>答えました：{done.q}</div>
+          <div style={{ margin: "3px 0", fontWeight: 700 }}>あなた：{done.a}</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>CPU：{done.reply}</div>
+        </div>
+      )}
+      {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>あとで答える質問はありません。</div>}
+      {list.map((x) => {
+        const on = openId === x.id;
+        const opts = optsOf(x.q);
+        return (
+          <div key={x.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${on ? P.accent : P.line}` }}>
+            <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.q.q}</div>
+            {x.q.t ? <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>{x.q.t}</div> : null}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: P.sub, lineHeight: 1.5 }}>
+                {md(x.at)}に聞いた質問
+                {x.muted ? <span style={{ display: "block" }}>（しばらく聞かない種類。答えてもOK）</span> : null}
+              </span>
+              <button onClick={() => (setOpenId(on ? "" : x.id), setTxt(""))} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
+                {on ? "やめる" : "答える"}
+              </button>
+              <button onClick={() => (dropLater(x.id), setN((n) => n + 1))} aria-label="この質問を消す" style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}>
+                消す
+              </button>
+            </div>
+            {on && (
+              <div style={{ marginTop: 8 }}>
+                {opts.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                    {opts.map(([v, l]) => (
+                      <button key={v} onClick={() => answer(x, v)} style={{ maxWidth: "100%", whiteSpace: "normal", textAlign: "left", padding: "7px 11px", borderRadius: 16, border: `1.5px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <form onSubmit={(e) => (e.preventDefault(), txt.trim() && answer(x, "", txt))} style={{ display: "flex", gap: 6 }}>
+                  <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="自由に答える" aria-label="あとで答える質問への答え" style={{ flex: 1, minWidth: 0, padding: "8px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+                  <button type="submit" disabled={!txt.trim()} style={{ padding: "7px 14px", borderRadius: 18, border: "none", background: txt.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>
+                    送る
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 // cardAttr(n)：カードの特徴（文明・コスト・種類・種族）。覚えた例を似たカードに広げるのに使う
-export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], cardAttr = null }) {
+export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKeys = [], cardAttr = null }) {
   const items = useCpuChat();
   const P = palette();
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
-  const [showTaught, setShowTaught] = useState(false); // 覚えたことの一覧
+  const [view, setView] = useState("chat"); // chat：チャット・later：あとで答える・taught：覚えたこと
+  const showTaught = view !== "chat";
+  const [askOpen, setAskOpen] = useState(false); // 「覚えていることを聞く」のボタンを出す
+  // 閉じたら、まだ答えていない質問は「あとで答える」にためる
+  const onClose = () => {
+    stockOpenChat();
+    onClose0();
+  };
+  const laterN = listLater().length;
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
@@ -135,7 +216,8 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
   }, [items.length, cur && cur.id]);
   const send = (v, t = "") => {
     if (!cur) {
-      if (t.trim()) teachCpu(t, { keys, meKeys, cards, attr: cardAttr });
+      // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
+      if (t.trim()) (isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : teachCpu(t, { keys, meKeys, cards, attr: cardAttr }));
       setText("");
       return;
     }
@@ -154,10 +236,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "78vh", background: P.bg, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{showTaught ? "覚えたこと" : `CPUとチャット${open.length ? `（質問あと${open.length}つ）` : ""}`}</b>
-          <button onClick={() => setShowTaught((v) => !v)} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${showTaught ? P.accent : P.line}`, background: showTaught ? P.accent : "transparent", color: showTaught ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit" }}>
-            {showTaught ? "チャットへ" : "覚えたこと"}
-          </button>
+          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : `CPUとチャット${open.length ? `（質問あと${open.length}つ）` : ""}`}</b>
           {items.length > 0 && !open.length && !showTaught && (
             <button
               onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
@@ -170,17 +249,34 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
             閉じる
           </button>
         </div>
-        {showTaught && (
+        <div style={{ display: "flex", gap: 6, padding: "8px 12px", borderBottom: `1px solid ${P.line}` }}>
+          {[
+            ["chat", "チャット"],
+            ["later", "あとで答える"],
+            ["taught", "覚えたこと"],
+          ].map(([k, l]) => (
+            <button key={k} onClick={() => setView(k)} aria-label={k === "later" ? `あとで答える質問（${laterN}）` : l} style={{ position: "relative", flex: 1, padding: "6px 4px", borderRadius: 14, border: `1.5px solid ${view === k ? P.accent : P.line}`, background: view === k ? P.accent : "transparent", color: view === k ? "#fff" : P.sub, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+              {l}
+              {k === "later" && laterN > 0 && <span style={{ marginLeft: 4, minWidth: 16, height: 16, borderRadius: 8, background: view === k ? "#fff" : P.accent, color: view === k ? P.accent : "#fff", fontSize: 10.5, lineHeight: "16px", padding: "0 4px", display: "inline-block" }}>{laterN}</span>}
+            </button>
+          ))}
+        </div>
+        {view === "later" && (
+          <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+            <Later P={P} cards={cards} cardAttr={cardAttr} />
+          </div>
+        )}
+        {view === "taught" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。しばらく聞かない質問は「また聞く」で元にもどせます。</div>
             <Taught keys={keys} P={P} />
           </div>
         )}
         <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: showTaught ? "none" : "flex", flexDirection: "column", gap: 8 }}>
-          {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。</div>}
+          {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。<br />「《カード》はどう使う？」のように聞くと、CPUが覚えていることを答えます。</div>}
           {shown.map((q) => (
             <React.Fragment key={q.id}>
-              {q.kind === "teach" ? (
+              {q.kind === "teach" || q.kind === "query" ? (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <div style={bubble(P, true)}>{q.user}</div>
                 </div>
@@ -193,7 +289,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
                 </div>
               </div>
               )}
-              {q.a && q.kind !== "teach" && (
+              {q.a && q.kind !== "teach" && q.kind !== "query" && (
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <div style={bubble(P, true)}>{q.text || label(q, q.a) || q.a}</div>
                 </div>
@@ -230,7 +326,7 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
                 </button>
               ))}
               <button onClick={() => skipChat(cur.id)} style={{ padding: "7px 11px", borderRadius: 16, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12.5, fontFamily: "inherit" }}>
-                あとで・飛ばす
+                あとで答える
               </button>
               <button
                 onClick={() => muteSimilar(cur.id)}
@@ -242,13 +338,27 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
             </div>
           ) : (
             <>
-              <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>CPUに動き方を教える（例を押すと入力欄に入ります）</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, color: P.sub }}>{askOpen ? "CPUが覚えていることを聞く（押すとすぐ聞きます）" : "CPUに教える（例を押すと入力欄に入ります）"}</span>
+                <button onClick={() => setAskOpen((v) => !v)} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: askOpen ? P.accent : "transparent", color: askOpen ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
+                  {askOpen ? "教える例にもどる" : "覚えていることを聞く"}
+                </button>
+              </div>
               <div style={{ display: "flex", gap: 6, marginBottom: 8, overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 2 }}>
-                {TEACH_EX.map((ex) => (
-                  <button key={ex} onClick={() => exPick(ex)} style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 16, border: `1px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
-                    {ex}
-                  </button>
-                ))}
+                {askOpen
+                  ? (() => {
+                      const b = recallButtons(keys, cards);
+                      return [...b.cards, ...b.topics].map((ex) => (
+                        <button key={ex} onClick={() => askAboutCpu(ex, { keys, cards })} style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 16, border: `1px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                          {ex}
+                        </button>
+                      ));
+                    })()
+                  : TEACH_EX.map((ex) => (
+                      <button key={ex} onClick={() => exPick(ex)} style={{ flexShrink: 0, padding: "6px 10px", borderRadius: 16, border: `1px solid ${P.accent}`, background: P.bg, color: P.accent, fontSize: 12, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                        {ex}
+                      </button>
+                    ))}
               </div>
             </>
           )}
@@ -263,8 +373,8 @@ export default function CpuChat({ onClose, cards = [], keys = [], meKeys = [], c
               ref={inRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : "CPUに教える（例：序盤はマナを伸ばす）"}
-              aria-label={cur ? "CPUへの答え" : "CPUに教える"}
+              placeholder={cur ? (cur.kind === "cpucharge" ? "自由に答える（例：《カード》は色が必要な時だけ）" : "自由に答える（例：受け札だよ）") : "教える・聞く（例：《カード》はどう使う？）"}
+              aria-label={cur ? "CPUへの答え" : "CPUに教える・聞く"}
               style={{ flex: 1, minWidth: 0, padding: "9px 12px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }}
             />
             <button type="submit" disabled={!text.trim()} style={{ padding: "8px 14px", borderRadius: 18, border: "none", background: text.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit" }}>
