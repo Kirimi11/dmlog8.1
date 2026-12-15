@@ -20,6 +20,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
+import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -2005,6 +2006,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc.up || !wc.c) return;
       shieldWatchers(wc.c).forEach((d) => !d.hand && (d.up ? upAdded : added).forEach((x) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "shieldput", { id: x }))));
     });
+    // 担当b（4回目）：「各ターン、はじめてカードが自分のシールドゾーンに置かれた時」（そのターンの1回目だけ。src/fx/b5.js）
+    if (added.length)
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up || !wc.c) return;
+        shieldOnceB5(wc.c).forEach((d, i) => {
+          const key = `b5sh:${w}:${i}:${n.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
+          if (allyOnceRef.current[key]) return;
+          allyOnceRef.current[key] = 1;
+          effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: added[0] })), "shieldput", { id: added[0] }));
+        });
+      });
     // 担当 a（2回目）：「このクリーチャーが表向きで自分のシールドゾーンに置かれた時」（そのカード自身）
     upAdded.forEach((x) => {
       const xc = n.cards[x];
@@ -2050,6 +2063,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           });
       });
     });
+    // 担当b（4回目）：「バトルゾーンから自分のマナゾーンにカードが置かれた時」（置かれたカード1枚ごと。src/fx/b5.js）
+    const fromB = added.filter((a) => prev.z.battle.includes(a));
+    if (fromB.length)
+      n.z.battle.forEach((w) => {
+        const wc = n.cards[w];
+        if (!wc.up || !wc.c) return;
+        manaFromBattleB5(wc.c).forEach((d) => fromB.forEach((a) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "sc", { id: a }))));
+      });
     if (!effs.length) return;
     const first = !pendRef.current.length;
     pendRef.current.push(...effs);
@@ -5116,6 +5137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.fxc5 = 1; // 担当 c（4回目）：城で要塞化など（src/fx/c5.js）
+  AUTO.fxb5 = 1; // 担当b（4回目）（src/fx/b5.js）
   AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), zoneOf, effFor, recastEff, matchFilter });
@@ -5316,6 +5338,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
     if (p.a4) return perA4(p, s0, src, fxRef.current); // 担当 a（3回目）：選んだカードの文明の数（src/fx/a4.js）
+    if (p.b5) return perB5(p, s0, fxRef.current, { vs: !!vs, oppSnap, isCreature, costOf }); // 担当b（4回目）：コストが異なる自分のクリーチャー・相手のシールドの数・ガチンコ・ジャッジで勝った数（src/fx/b5.js）
     // 担当b：「そのカードのコストと同じ枚数」＝直前に動かした（見せた）カードのコスト
     if (p.drawn) return Math.max(0, ((fxRef.current && fxRef.current.drawn) || 0) + (p.d || 0));
     if (p === "movedCost") return ((fxRef.current && fxRef.current.moved) || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0);
@@ -5874,6 +5897,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (cur && cur.steps) fxRef.current = { ...cur, steps: spellToApply(x, cur.steps, cur.i, cur) };
         return [];
       }
+      case "fxb5":
+        // 担当b（4回目）：見たシールドと山札の上を入れ替える など（src/fx/b5.js）
+        return fxb5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, change, flash, stackOnShield });
       case "fxb4":
         // 担当b（3回目）：ターンの残りをとばす・このクリーチャーだけなら墓地へ（src/fx/b4.js）
         return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
@@ -6503,6 +6529,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     fxRef.current = { ...cur, steps, gmy: null };
     setVsGtop(null);
     if (win && opt.auto) { const gw = gachiWinC5(live.current, myId, allyOnceRef.current).map((d) => mkEff(d.src, d.name, d.steps, "gachiwin")); if (gw.length) queue(gw); } // 担当 c（4回目）：自分がガチンコ・ジャッジに勝った時（src/fx/c5.js）
+    // 担当b（4回目）：「負けるか中止するまでガチンコ・ジャッジする」：勝ったら勝った数を足して、もう一度（src/fx/b5.js）
+    if (x.b5loop) {
+      const r = gachiLoopB5(x, win, fxRef.current);
+      if (r.again) flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。続けるか「しない」でやめてください`, 3000);
+      if (r.again) return setF(r.cur);
+      fxRef.current = r.cur;
+    }
     fxNext();
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
