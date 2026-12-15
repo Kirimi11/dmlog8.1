@@ -644,6 +644,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [flights, setFlights] = useState([]); // 移動の演出中のカード
   const [sel, setSel] = useState(null); // 操作メニューを開いているカード id
   const [pile, setPile] = useState(null); // 一覧を開いているゾーン
+  const deckPressRef = useRef({ t: null, long: false }); // 山札：タップで1枚引く・長押しで一覧
   const [picked, setPicked] = useState([]); // 一覧で選んだカード
   const [deckOp, setDeckOp] = useState({ dir: "top", n: 3, up: true });
   const [blindOp, setBlindOp] = useState({ dir: "top", n: 1 }); // 山札の中を見ずに動かす
@@ -3943,7 +3944,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) startFx(id, "tapped"); // このクリーチャーがタップした時（担当 c）
     const shieldsLeft = vs ? (oppSnap ? oppSnap.shield.length : 0) : live.current.opp;
     // ブレイカー能力が選べる・シールドがブレイクの数より多い（どのシールドをブレイクするか選べる）ときは、攻撃の画面で止まる
-    const choose = target === "player" && shieldsLeft > 0 && (bOptsOf(id, live.current).length > 1 || shieldsLeft > atkBreaks(live.current));
+    // 一人回しの相手のシールドは枚数だけ（中身がない）なので、どのシールドをブレイクするかでは止めない
+    const choose = target === "player" && shieldsLeft > 0 && (bOptsOf(id, live.current).length > 1 || (!!vs && shieldsLeft > atkBreaks(live.current)));
     if (!atkCards(live.current).length && !choose) resolveAttack();
   };
   // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
@@ -4163,6 +4165,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const oppAttackEnd = (turnEnd) => {
     oppAttackEnd0(turnEnd);
+    // 一人回し：自分のターンを終えたあとの「相手のターンの終わり」は、そのまま次の自分のターンへ（「Nターン目へ」を押さなくてよい）
+    if (turnEnd && !vs && live.current.ended) autoRef.current = true;
     if (turnEnd && opt.auto) {
       // 相手のターン中に予約した「そのターンの終わりに〜」
       const lo = fxaLater(live.current, true);
@@ -5414,7 +5418,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「残りを好きな順序で山札の上/下に置く」は、2枚以上あれば順番をタップで選ぶ
   // 相手のカードを動かす効果は、対戦中で自分が選ぶものだけ止まって選ぶ（一人回しでは省略）
   // 公開した山札のカードを戻す前に、確認の画面を出す（相手の画面にも見えている）
-  const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck")) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
+  // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
+  const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
     x.k === "oseal" || x.k === "unseal" || x.k === "nextred" ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto) ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
@@ -6890,12 +6895,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (top > 0) {
       const grp = wait.filter((w) => pri(w) === top);
       // 呪文（宣言したS・トリガーを含む）が2つ以上あるときは、その中で処理する順を選ぶ。ほかの効果はそのあと
-      if (grp.length > 1) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key) });
+      if (grp.length > 1 && !sameFx(grp)) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key) });
       const e = grp[0];
       return advance({ ...e, i: 0, wait: wait.filter((w) => w !== e) });
     }
+    // 待機中の効果がすべて同じ（同じカードの同じ能力）なら、順番を選ぶ意味がないので、そのまま1つ目から処理する
+    if (sameFx(wait)) return advance({ ...wait[0], i: 0, wait: wait.slice(1) });
     setF(waitOnly(wait));
   };
+  const sameFx = (l) => l.length > 1 && l.every((w) => stockKey(w) === stockKey(l[0]));
   // 待機中の効果を選んで処理する／破棄する
   const fxResolve = (key) => {
     const cur = fxRef.current;
@@ -7996,12 +8004,58 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setPicked([]);
     setPile(k);
   };
+  // 盤面の山札：タップで1枚引く（自分のターン・効果の処理中でないとき）。長押しで一覧（これまでの操作）
+  const deckQuick = () => !fx && !multi && st.turn > 0 && !(vs && vsTurn !== "me") && !(vs && vsResult);
+  const pileProps = (k) => {
+    if (k !== "deck") return { onClick: () => openList(k) };
+    const r = deckPressRef.current;
+    const clear = () => r.t && (clearTimeout(r.t), (r.t = null));
+    return {
+      onPointerDown: () => {
+        clear();
+        r.long = false;
+        r.t = setTimeout(() => {
+          r.t = null;
+          r.long = true;
+          if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
+          openList("deck");
+        }, 480);
+      },
+      onPointerUp: clear,
+      onPointerLeave: clear,
+      onPointerCancel: clear,
+      onContextMenu: (e) => e.preventDefault(),
+      onClick: () => {
+        clear();
+        if (r.long) return void (r.long = false);
+        if (!deckQuick() || !st.z.deck.length) return openList("deck");
+        draw(1);
+        try {
+          const n = +(localStorage.getItem("dmlog_deck_tap_hint") || 0);
+          if (n < 3) {
+            localStorage.setItem("dmlog_deck_tap_hint", String(n + 1));
+            flash("山札をタップで1枚引きました（長押しで山札の一覧）", 2500);
+          }
+        } catch {
+          /* 保存できなくても引くのはそのまま */
+        }
+      },
+      title: "タップで1枚引く・長押しで一覧",
+    };
+  };
   // 山札の中を見ないで、上（下）から決めた枚数を別のゾーンへ動かす
   const blindMove = (to) => {
     const n = Math.min(blindOp.n, st.z.deck.length);
     if (!n) return flash("山札がありません");
     const ids = blindOp.dir === "top" ? st.z.deck.slice(0, n) : st.z.deck.slice(-n).reverse();
+    const closeAfter = !fxRef.current;
     change(`山札の${blindOp.dir === "top" ? "上" : "下"}から${n}枚を${to === "hand" ? "手札に加える" : `${destName(to)}へ`}（中は見ない）`, (s) => ids.forEach((id) => place(s, id, to)));
+    if (closeAfter) pileDone();
+  };
+  // 一覧から動かしたら、一覧を閉じて盤面に戻る（効果の処理中に開いた一覧は、続けて選べるように開いたまま）
+  const pileDone = () => {
+    setPile(null);
+    setPicked([]);
   };
   const blindPanel = () => (
     <div style={{ padding: 8, borderRadius: 8, background: P.card, marginBottom: 8 }}>
@@ -8056,7 +8110,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = st.z[k].length;
     const face = k === "grave" ? st.z[k][n - 1] : k === "hyper" ? st.z[k][0] : null;
     return (
-      <div key={k} data-zone={k} onClick={() => openList(k)} style={{ textAlign: "center", cursor: "pointer", borderRadius: 6, padding: 2, ...zoneBox(k) }}>
+      <div key={k} data-zone={k} {...pileProps(k)} style={{ textAlign: "center", cursor: "pointer", borderRadius: 6, padding: 2, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", ...zoneBox(k) }}>
         <div style={{ display: "flex", justifyContent: "center" }}>
           {n === 0 ? <div style={{ width: 40, height: 56, borderRadius: 4, border: `1.5px dashed ${P.line}` }} /> : face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={40} /> : <CardBack w={40} />}
         </div>
@@ -8486,7 +8540,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const n = st.z[k].length;
         const face = k === "grave" ? st.z[k][n - 1] : null;
         return (
-          <div key={k} data-zone={k} onClick={() => openList(k)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 10, cursor: "pointer", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
+          <div key={k} data-zone={k} {...pileProps(k)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 10, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
             {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}`, flexShrink: 0 }} />}
             <div style={{ lineHeight: 1.15, minWidth: 0 }}>
               <div style={{ fontSize: 9.5, color: P.sub, whiteSpace: "nowrap" }}>{l}</div>
@@ -9290,6 +9344,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>残り{ids.length}枚を{st.lookFrom === "gr" ? "超GR" : "山札"}の{x.bottom ? "下" : "上"}へ戻す順番を、タップして選んでください</div>
+                    {st.reveal && <div style={{ fontSize: 11, color: P.sub }}>表向きにしたカードです（相手の画面にも見えています）。</div>}
                     <div style={{ fontSize: 11, color: P.sub }}>番号が小さいほど上になります（{x.bottom ? `1番が先に${st.lookFrom === "gr" ? "超GR" : "山札"}の下に入り、そのあとのカードがその下へ` : `1番が${st.lookFrom === "gr" ? "超GR" : "山札"}の一番上`}）。選ばなかったカードは、選んだカードの下に今の並びで続きます。</div>
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {ids.map((id) => {
@@ -10472,6 +10527,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   }
                   setF({ ...fxRef.current, dn: n2, lastDrawn: top });
                 };
+                // 残りを1回で引く（途中で見て止める必要がないとき、押す回数を減らす）
+                const drawRest = () => {
+                  const s0 = live.current;
+                  const k = Math.min(x.n - dn, s0.z.deck.length);
+                  if (!k) return flash("山札がありません"), stop();
+                  change(`効果：カードを${k}枚引く（${dn ? `${dn + 1}〜${dn + k}枚目・` : ""}${x.n}枚まで）`, (s) => {
+                    for (let j = 0; j < k && s.z.deck.length; j++) place(s, s.z.deck[0], "hand");
+                  });
+                  fxRef.current = { ...fxRef.current, drawn: dn + k, dn: 0, lastDrawn: null };
+                  fxNext();
+                };
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>カードを{x.n}枚まで、1枚ずつ引く（いま{dn}枚引きました）</div>
@@ -10485,6 +10551,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button onClick={draw1} style={sbtn(true)}>
                         1枚引く（{dn + 1}枚目）
                       </button>
+                      {x.n - dn >= 2 && st.z.deck.length >= 2 && (
+                        <button onClick={drawRest} style={sbtn(false)}>
+                          {dn ? `残り${x.n - dn}枚` : `${x.n}枚`}まとめて引く
+                        </button>
+                      )}
                       <button onClick={stop} style={sbtn(false)}>
                         {dn ? "ここでやめる" : "引かない"}
                       </button>
@@ -11269,7 +11340,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       key={to}
                       onClick={() => {
                         if (!st.z.deck.length) return flash("山札がありません");
+                        const closeAfter = !fxRef.current;
                         change(to === "hand" ? "1枚ドロー" : `山札の上から1枚を${destName(to)}へ`, (s) => place(s, s.z.deck[0], to));
+                        if (closeAfter) pileDone();
                       }}
                       style={sbtn(false)}
                     >
@@ -11403,8 +11476,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <button
                       key={l}
                       onClick={() => {
+                        const closeAfter = !fxRef.current;
                         moveMany(picked, k, o);
                         setPicked([]);
+                        if (closeAfter) pileDone();
                       }}
                       style={gridBtn(false)}
                     >
