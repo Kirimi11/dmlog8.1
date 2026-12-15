@@ -2633,6 +2633,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const under = c.under || [];
     c.under = [];
+    // 担当 a（10回目）：バトルゾーンを離れた時に下にあったカード（「下にあったカードをすべて〜」で使う。src/fx/a10.js の wasU）
+    if (from === "battle" && to !== "battle") c.wasU = under.slice();
     if (o.bottom) s.z[to].push(id);
     else if (to === "deck" || to === "gr") s.z[to].unshift(id);
     else s.z[to].push(id);
@@ -5785,6 +5787,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       delete y.onlyMoved;
       y.only = moved.slice();
     }
+    // 担当 a（10回目）：このクリーチャーの下にあったカードだけ（wasU）・このクリーチャーと同じ文明（f.srcCiv）
+    if (x.wasU) {
+      delete y.wasU;
+      const sc = s0.cards[(f && f.src) || x.src];
+      y.only = ((sc && sc.wasU) || []).filter((id) => s0.cards[id]);
+    }
+    if (x.f && x.f.srcCiv) {
+      const sc = s0.cards[(f && f.src) || x.src];
+      const { srcCiv, ...rest } = x.f;
+      y.f = { ...rest, civ: sc ? civsOf(sc.c) : [] };
+    }
     if ((x.f && x.f.dyn) || x.dynPow) return fxaDyn(y, fxaApi((f && f.src) || x.src));
     return y;
   };
@@ -5829,7 +5842,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const hits = [];
         for (const id of s0.z.deck) {
           ids.push(id);
-          if (matchFilter(x.f || {}, s0.cards[id].c)) hits.push(id);
+          if (matchFilter(x.f || {}, s0.cards[id].c) && !(x.difName && hits.some((h) => s0.cards[h].n === s0.cards[id].n))) hits.push(id); // difName：名前の異なるカードだけ数える（担当 a 10回目）
           if (hits.length >= need) break;
         }
         if (!ids.length) return flash("山札がありません"), [];
@@ -6830,7 +6843,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 盤面で決まる数・条件（手札の枚数以下のコスト、こうして捨てたカード1枚につき など）をいま決める
-      if ((x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      if ((x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
@@ -9371,13 +9384,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               } else if (x.k === "pick") {
                 const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
+                // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
+                const difHit = (id) => !!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n);
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
                 const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c) || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
-                const need = Math.min(lim, cands.length);
+                const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);
                 const canGo = (x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
                 const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
@@ -9386,7 +9401,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const fi = fx.i;
                   pickHi = {
                     from: new Set([x.from, x.from2, x.from3].filter(Boolean)),
-                    cands: new Set(cands.filter((id) => fx.sel.includes(id) || !x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax)),
+                    cands: new Set(cands.filter((id) => fx.sel.includes(id) || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)))),
                     sel: new Set(fx.sel),
                     toggle: (id) => setFx((f) => (f && f.key === fk && f.i === fi ? { ...f, sel: f.sel.includes(id) ? f.sel.filter((y) => y !== id) : lim === 1 ? [id] : f.sel.length >= lim ? f.sel : [...f.sel, id] } : f)),
                   };
@@ -9435,7 +9450,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
-                        const can = cands.includes(id) && (!x.sumMax || on || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax);
+                        const can = cands.includes(id) && (on || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)));
                         return (
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div

@@ -91,7 +91,8 @@ export function extra_a9(s0, ctx) {
     return [
       { k: "ask", neg: false, text: "シールドが1つもないプレイヤーがいて、追加ターン中ではない（このターンの後にもう一度自分のターンを行う）", g },
       { k: "xturn", text: "このターンの後に自分のターンを追加する", ig: g },
-      { k: "note", text: "覚えておく効果：追加したターンの終わりに、自分のクリーチャーをすべて破壊する。", memo: true, ig: g },
+      // 担当 a（10回目）：追加したターン（次の自分のターン）の終わりに破壊する予約（fxa later の dt。src/fx/a_run.js）
+      { k: "fxa", op: "later", dt: 1, steps: [{ k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "クリーチャー" }], text: "追加したターンの終わりに：自分のクリーチャーをすべて破壊する", ig: g },
     ];
   }
 
