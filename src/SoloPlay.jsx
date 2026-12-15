@@ -23,6 +23,7 @@ import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./f
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
+import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
@@ -4469,10 +4470,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
   const vsOact = (x, by, idx) => {
     const { k, text, ...a } = x;
+    if (x.to === "none" && !x.special) return; // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない
     const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
     const msg = { t: "act", by, text, ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
     vsSend(msg);
-    if (!idx) loopRef.current.acts.push({ h: loopRef.current.h.length, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
+    if (!idx && x.special !== "c7") loopRef.current.acts.push({ h: loopRef.current.h.length, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
   const ACT_TO = { hyper: "超次元ゾーン", abyss: "深淵ゾーン", seal: "封印", grave: "墓地", hand: "手札", mana: "マナゾーン", deck: "山札", shield: "シールドゾーン", tap: "タップ", untap: "アンタップ" };
@@ -4490,6 +4492,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const zone = s0.z[m.zone] || [];
     const by = m.by ? `相手の《${m.by}》` : "相手の効果";
+    // 担当 c（6回目）：選ばれた側（持ち主）の画面で処理する効果（src/fx/c7.js）
+    if (m.special === "c7") return fxc7Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current });
     // 担当 c（5回目）：nameIn（この名前のカードだけ）・crossed（クロスギアをクロスしているクリーチャーだけ）
     const fits = (id) => matchFilter(m.f || {}, s0.cards[id].c) && tapOk(s0, id, m.tapf) && (!m.nameIn || m.nameIn.includes(s0.cards[id].n)) && (!m.crossed || s0.z.battle.some((g) => s0.cards[g].cross === id));
     if (m.special === "uncross") {
@@ -5235,6 +5239,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.fxd6 = 1; // 担当 d（5回目）：墓地とマナの入れ替えなど（src/fx/d6.js）
 
   AUTO.fxc6 = 1; // 担当 c（5回目）：同じ名前を墓地へ・シールドの数をくらべるなど（src/fx/c6.js）
+  AUTO.fxc7 = 1; // 担当 c（6回目）：ゲーム外のカード・ツインパクトの呪文側・持ち主が山札をめくるなど（src/fx/c7.js）
   AUTO.fxb5 = 1; // 担当b（4回目）（src/fx/b5.js）
   AUTO.fxb6 = 1; // 担当b（5回目）：同じ名前のクリーチャーを手札に戻す など（src/fx/b6.js）
   AUTO.fxb4 = 1; // 担当b（3回目）：ターンの残りをとばす など（src/fx/b4.js）
@@ -6089,6 +6094,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const src6 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
         return fxc6Run({ ...x, src: src6, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src6), vs: !!vs, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
       }
+      case "fxc7": {
+        // 担当 c（6回目）（src/fx/c7.js）。insert：続く手順をいまの効果に差しこむ（fxc6 と同じしくみ）
+        const src7 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
+        return fxc7Run({ ...x, src: src7, srcName: (fxRef.current && fxRef.current.name) || "" }, { ...fxaApi(src7), vs: !!vs, live: () => live.current, cardsNow, findCard, mkEff, stepsFor, castWatch, discardTrig, boardStats, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
+      }
       case "fxc5": // 担当 c（4回目）（src/fx/c5.js）
         return fxc5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), vs: !!vs, mkEff, queue: (l) => queueRef.current && queueRef.current(l), lastCast: lastCastRef.current, setCur: (c) => (fxRef.current = c) });
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
@@ -6634,7 +6644,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（表向きのG城 ジ・オリジナル：oc）：相手のクリーチャーを選ぶ効果は、相手の画面で相手が選ぶ
-      if (x.k === "oact" && x.who === "me" && x.zone === "battle" && vs && oppSnapRef.current && oppSnapRef.current.oc && !x.look && !x.fighter && !x.keep && x.to !== "battle") {
+      if (x.k === "oact" && x.who === "me" && x.zone === "battle" && vs && oppSnapRef.current && oppSnapRef.current.oc && !x.look && !x.fighter && !x.keep && x.to !== "battle" && !x.special && x.to !== "none") {
         const lc = f.lastCost != null && !isNaN(f.lastCost) ? f.lastCost : null;
         const f2 = x.sameCost && lc != null ? { ...x.f, min: lc, max: lc } : x.maxLast && lc != null ? { ...x.f, max: lc } : x.f;
         steps[i] = { ...x, who: "opp", f: f2, text: `${x.text}（相手の効果で、かわりに相手が選ぶ）` };
@@ -6649,7 +6659,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       if (x.k === "oact" && vs) vsOact(x, f.name || "");
       wait.push(...flatEffs(runStep(x).filter(Boolean)));
-      if (x.k === "fxc6" && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
+      if ((x.k === "fxc6" || x.k === "fxc7") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
     }
     if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, steps, i, sel: [], all: false, wait });
