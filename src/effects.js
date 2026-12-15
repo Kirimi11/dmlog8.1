@@ -712,7 +712,7 @@ function parseGrant(s) {
     const pm = body.match(/パワー(?:を|は)([+\-−]\d+)/);
     const power = pm ? +pm[1].replace("−", "-") : 0;
     const kws = [];
-    if (/与える|得る/.test(body)) {
+    if (/与え(?:る|、|て)|得(?:る|、|て)/.test(body)) {
       for (const q of body.matchAll(/「([^」]+)」/g)) kws.push(q[1].replace(/\s+/g, ""));
       if (!kws.length) GRANT_KW.forEach((k) => body.includes(k) && kws.push(k));
     }
