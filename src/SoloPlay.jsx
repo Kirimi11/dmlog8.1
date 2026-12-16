@@ -6894,7 +6894,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.target === "now") return moveNow([x.src], true), steps; // 唱えている呪文をすぐ動かす（レイド・エントリー：山札に加えてシャッフルしてからメクレイド。Q&A 2023.4.14）
     if (x.target === "it") {
       const mv = x.ids || (f && f.moved) || (fxRef.current && fxRef.current.moved) || [];
-      moveNow(mv.filter((id) => s0.cards[id] && (isSpell(s0.cards[id].c) || (x.to === "battle" && spellFaceOf(s0.cards[id].c))))); // 担当 a（11回目）：唱えたツインパクトの呪文側も（天上天下双極∞）
+      moveNow(mv.filter((id) => s0.cards[id] && (isSpell(s0.cards[id].c) || spellFaceOf(s0.cards[id].c)))); // 担当 a（11回目）：唱えたツインパクトの呪文側も（天上天下双極∞。目的不明の作戦などで墓地から唱えたツインパクトも山札の下へ：Q&A。バトルゾーンに出たものは動かさない）
       return steps;
     }
     const j = steps.findIndex((y, k) => k > i && y.k === "finish" && y.src === x.src);

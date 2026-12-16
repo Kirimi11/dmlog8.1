@@ -22,4 +22,8 @@ const CB = card("キャディ・ビートル");
 const m = entryMetas(CB).find((x) => x.costGtMana);
 const T = card("謀遠 テレスコ＝テレス");
 ok(!!m && entryMetaHit(m, T, 4, false) && !entryMetaHit(m, T, 5, false), "キャディ・ビートル：コスト5はマナ4なら出られず、5なら出られる");
+// 目的不明の作戦（公式Q&A）：「唱えた後、墓地に置くかわりに山札の一番下に置く」のは唱えた呪文（この呪文ではない）
+const MK = card("目的不明の作戦");
+const ms = (effectsOf(MK, "spell") || {}).steps || [];
+ok(ms.some((y) => y.k === "spellto" && y.target === "it"), "目的不明の作戦：山札の下に置くのは唱えた呪文");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

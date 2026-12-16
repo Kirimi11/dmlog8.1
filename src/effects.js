@@ -878,7 +878,9 @@ function parseExtra(s, s0, ctx) {
   // 唱えた後、墓地に置くかわりに〜（この呪文／その呪文・それ＝こうして唱えた呪文）
   if ((m = s.match(/^(?:(この呪文|その呪文|それ|こうして唱えた呪文)(?:は|を)?、?)?(?:自分の手札から)?唱えた後(?:で)?、?(その呪文を)?(?:自分の)?墓地(?:に置く|の)かわりに、?(?:自分の)?(.+?)(てもよい)?。?$/))) {
     const d = spellDest(m[3]);
-    if (d) return [{ k: "spellto", ...d, target: (m[1] && m[1] !== "この呪文") || m[2] ? "it" : "self", may: !!m[4], text: s.replace(/。$/, "") }];
+    // 主語のない「唱えた後、墓地に置くかわりに〜」が、墓地などから呪文を唱える手順のすぐ後なら、その唱えた呪文のこと（目的不明の作戦。公式Q&A：唱えた呪文が山札の下へ）
+    const prevCast = !m[1] && !m[2] && ctx && Array.isArray(ctx.steps) && ctx.steps.length > 0 && (ctx.steps[ctx.steps.length - 1].k === "pick" && ctx.steps[ctx.steps.length - 1].to === "cast");
+    if (d) return [{ k: "spellto", ...d, target: (m[1] && m[1] !== "この呪文") || m[2] || prevCast ? "it" : "self", may: !!m[4], text: s.replace(/。$/, "") }];
   }
   if ((m = s.match(/^(?:その後、)?(?:その呪文|それ)を(?:好きな順序で)?(?:自分の)?(山札の(?:一番)?下に置|持ち主の墓地に置|手札に戻|山札の(?:一番)?上に置)(?:く|す)。?$/))) {
     const d = spellDest(m[1]) || { to: "grave" };
