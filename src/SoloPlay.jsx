@@ -9400,6 +9400,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
       // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
       if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
+        (r.dec || (r.dec = {}))[id] = 0; // 相手のブロッカーがいなくなったら、もう一度考える
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
         pause(200);
         return true;
@@ -9434,6 +9435,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           pause(1500);
           return true;
         }
+        (r.dec || (r.dec = {}))[id] = 0; // 相手のブロッカーがいなくなったら、もう一度考える
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
         pause(200);
         return true;
