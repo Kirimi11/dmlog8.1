@@ -16,5 +16,17 @@ ok(JSON.stringify(D.toggleQuickCost("", "", "3")) === '["3","3"]', "コスト3�
 ok(JSON.stringify(D.toggleQuickCost("3", "3", "3")) === '["",""]', "もう一度押すと外す");
 ok(JSON.stringify(D.toggleQuickCost("3", "3", "7+")) === '["7",""]', "7+ は7以上");
 ok(D.quickCostOn("7", "", "7+") && !D.quickCostOn("7", "7", "7+") && !D.quickCostOn("2", "5", "2"), "押されているかの判定（範囲の指定は押されていない）");
+// 前の保存（prev）
+const old = { id: "x", name: "旧", cards: [{ n: "A", q: 4 }], updatedAt: "2026-12-01T00:00:00.000Z" };
+const e1 = D.withPrev(old, { id: "x", name: "新", cards: [{ n: "A", q: 3 }, { n: "B", q: 1 }], updatedAt: "2026-12-02T00:00:00.000Z" });
+ok(e1.prev && e1.prev.name === "旧" && JSON.stringify(e1.prev.cards) === '[{"n":"A","q":4}]' && e1.prev.savedAt === old.updatedAt, "カードが変わったら直す前の中身を prev に残す");
+ok(!e1.prev.prev, "残すのは1つ前だけ（prev の中に prev を入れない）");
+const e2 = D.withPrev(e1, { ...e1, prev: undefined, name: "名前だけ変更" });
+ok(e2.prev === e1.prev, "カードが同じなら前の prev を引きつぐ");
+ok(!D.withPrev(null, { id: "y", cards: [] }).prev, "新しいデッキには prev なし");
+ok(!D.withPrev(old, { ...old, name: "x" }).prev, "前の保存がなく中身も同じなら prev なし");
+const M = await import(new URL("../src/importMerge.js", import.meta.url).href);
+const m = M.mergeBoardData({ deckLists: [old] }, { deckLists: [e1] });
+ok(m.data.deckLists && m.data.deckLists[0].prev && m.data.deckLists[0].prev.name === "旧", "書き出し→読み込み（まとめる）でも prev が残る");
 console.log(fail ? `NG ${fail}件` : "ALL OK");
 process.exit(fail ? 1 : 0);

@@ -4,7 +4,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
-import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost } from "./deckTools.js";
+import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
   return load().catch((e) => {
@@ -1680,7 +1680,9 @@ export function KeyCardStatsSection({ styles, matches }) {
 // 2つのデッキを比べる（コピーして直したデッキと元のデッキなど）。差のあるカードだけ並べる
 function DeckCompareSheet({ base, lists, db, onClose }) {
   const P = palette();
-  const others = lists.filter((l) => l.id !== base.id);
+  // 「前の保存」（このデッキを最後に保存する前の中身）も比べる相手に入れる
+  const prevSave = base.prev && Array.isArray(base.prev.cards) ? { id: "__prev", name: "前の保存", cards: base.prev.cards, savedAt: base.prev.savedAt } : null;
+  const others = [...(prevSave ? [prevSave] : []), ...lists.filter((l) => l.id !== base.id)];
   const [otherId, setOtherId] = useState(others.length === 1 ? others[0].id : "");
   const other = others.find((l) => l.id === otherId);
   const d = other ? deckDiff(base.cards, other.cards) : null;
@@ -1720,8 +1722,11 @@ function DeckCompareSheet({ base, lists, db, onClose }) {
               <div style={{ fontSize: 13, marginBottom: 8 }}>「{base.name}」と、どのデッキを比べますか？</div>
               {others.map((l) => (
                 <button key={l.id} onClick={() => setOtherId(l.id)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 6, padding: "11px 12px", marginBottom: 6, borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
-                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>{l.name}</span>
-                  <span style={{ fontSize: 11.5, color: P.sub }}>{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚</span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>
+                    {l.name}
+                    {l.id === "__prev" && <span style={{ fontWeight: 400, fontSize: 11.5, color: P.sub }}>（このデッキの、直す前の中身{l.savedAt ? `・${new Date(l.savedAt).toLocaleDateString("ja-JP")}に保存` : ""}）</span>}
+                  </span>
+                  <span style={{ fontSize: 11.5, color: P.sub, flexShrink: 0 }}>{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚</span>
                 </button>
               ))}
             </>
@@ -1846,7 +1851,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         isNew={!lists.some((l) => l.id === editing.id)}
         onClose={() => setEditing(null)}
         onSave={({ name, cards, format, starters, partner, memo }) => {
-          const entry = { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() };
+          const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
           const exists = lists.some((l) => l.id === editing.id);
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
@@ -1914,7 +1919,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           isNew={false}
           onClose={() => setRoomEdit(null)}
           onSave={({ name, cards, format, starters, partner, memo }) => {
-            const entry = { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() };
+            const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
             onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
             setRoomEdit(null);
           }}
@@ -2006,7 +2011,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
                     <Copy size={16} strokeWidth={2} />
                   </button>
-                  {lists.length > 1 && (
+                  {(lists.length > 1 || l.prev) && (
                     <button onClick={() => setCompareFor(l)} style={listIconBtn(styles.editBtn)} aria-label="比べる" title="ほかのデッキと比べる">
                       <GitCompareArrows size={16} strokeWidth={2} />
                     </button>
