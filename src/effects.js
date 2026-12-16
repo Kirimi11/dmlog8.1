@@ -1935,6 +1935,8 @@ const trigC = () => {
   trigCDone = true;
   for (const [k, v] of Object.entries(C_TRIG)) if (!TRIG[k]) TRIG[k] = v;
 };
+// 担当 s1：きっかけの種類の一覧（src/fx/s1.js が、ほかで読んでいる文を除くのに使う）
+export const trigKindsS1 = () => (trigC(), trigA4(TRIG), trigA13(TRIG), Object.keys(TRIG));
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 // 攻撃誘導（ドンジャングルS7・デスロードなど）：「相手のクリーチャー（が攻撃する時）は、可能ならこのクリーチャーを攻撃する」

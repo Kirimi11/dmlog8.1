@@ -1,0 +1,512 @@
+// 担当 s1：まだ読めていなかった「〜時、」の能力を、盤面の変化から見つけて使う（汎用のきっかけ）
+//   s1Watchers(card)       … カードの文から { ev（きっかけの種類）, f, self, other, once, turn, nth, steps, text } を読む
+//   s1Hits(prev, n, ctx)   … 自分の盤面の変化（prev → n）から、誘発した能力を探す（SoloPlay の change から呼ぶ）
+//   s1OppHits(s0, a, b, ctx) … 対戦：相手の盤面（スナップショット a → b）の変化から、自分のカードの能力を探す
+//   s1Chosen(s0, ids)      … 対戦：相手の効果で自分のクリーチャーが選ばれた時（「相手がこのクリーチャーを選んだ時」）
+//   s1Battle(s0, id)       … このクリーチャーがバトルする時（バトルの結果を決めたあとに待機に入れる（仮））・「バトルの後、このクリーチャーを破壊する」
+// 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
+// ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
+import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
+import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
+import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
+import { selfShieldWatchers } from "./a2.js";
+import { allyEnterOppC4 } from "./c4.js";
+
+const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
+const zoneIn = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
+const fOk = (f, c) => !f || !Object.keys(f).length || (!f.loose && !!c && matchFilter(f, c));
+
+// ---------- ほかで読んでいる書き方か ----------
+// 状態を見て処理するもの（fx/c5.js の相手のシールドが離れた時・自分のクリーチャーがシールドをブレイクした時）も除く
+const STATE_DONE = [/^相手のシールドが離れた時、(?!.*(?:その|それ|この(?:フィールド|D2)))/, /^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、/];
+const doneCache = new Map();
+function handledElsewhere(l) {
+  if (doneCache.has(l)) return doneCache.get(l);
+  let r = STATE_DONE.some((re) => re.test(l));
+  const c = { n: "", t: "クリーチャー", e: l };
+  const fns = [enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers, destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3, shieldLeaveWatchers, oppLossWatchers, drawWatchers, selfShieldWatchers, allyEnterOppC4];
+  for (const fn of fns) {
+    if (r) break;
+    try {
+      const o = fn(c);
+      if (Array.isArray(o) ? o.length : o) r = true;
+    } catch {
+      /* 読めない */
+    }
+  }
+  for (const k of trigKindsS1()) {
+    if (r) break;
+    try {
+      const o = parseFace(l, k);
+      if (o && o.steps && o.steps.length && o.abil.some((a) => l.includes(a.text.split("\n")[0].slice(0, 12)))) r = true;
+    } catch {
+      /* 読めない */
+    }
+  }
+  doneCache.set(l, r);
+  return r;
+}
+
+// ---------- きっかけの読み取り ----------
+// 先頭の「覚醒：」「龍解：」などは、そのまま本文の手順（裏返す）になるので外す。条件つきのキーワード（マナ武装など）は手で確かめる
+const PFX_FREE = /^(?:覚醒|龍解|覚醒リンク|WS|MM|AC|メテオバーン)\s*[:：−\-―]\s*/;
+const PFX_COND = /^((?:龍)?マナ武装\s*\d+|バラバラエティ\s*\d+|ラビリンス(?:・マジック)?|レインボーナス|シビルカウント\s*\d+|革命\s*\d+|サイキック・チャンス|アッパー・ゴー|ファイナル・ドロン|灼熱ドロン・ゴー|クライマックス・ドロン・ゴー|P'S\s*ドロン・ゴー)\s*[:：−\-―]\s*/;
+const ONCE = /^(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)、?|各ターンはじめて、|自分のターンに[1一]度、|自分のターン中、?(?:そのターン)?(?:はじめて|初めて)、?)/;
+const TURN = /^(自分のターン(?:中)?(?:に)?、?|相手のターン(?:中)?(?:に)?、?)/;
+const NUM = (x) => (x == null ? null : /^[0-9]+$/.test(x) ? +x : x === "一" ? 1 : x === "二" ? 2 : null);
+
+// ev：きっかけ。what：対象の言葉（parseFilter に渡す）
+// 自分の盤面：enter（出した時）・draw・disc・mana・manaleave・brk・shleave・shput・grave・gleave・under・tap・untap・selfleave・otherleave・flip・manatap
+// 相手の盤面（対戦）：ograve・oshleave・oshput・oleave・odraw・otap・odestroy
+// そのほか：chosen（相手がこのクリーチャーを選んだ時）・battle（バトルする時）
+// 「（このクリーチャーまたは）自分の（他の）〜を出した時」。相手・プレイヤーが出すもの（ほかの担当が読む）は除く。「このドラグハートを出した時」は自分自身
+const enterD = (m, how) => {
+  const what = m[4];
+  if (/相手|プレイヤー|が|能力を使って/.test(what)) return null;
+  if (/^この/.test(what)) return { ev: "enter", selfOnly: true, what: "", how };
+  return { ev: "enter", self: !!m[1], mine: true, other: !!m[3], what, how };
+};
+const HEADS = [
+  // 出した時・召喚した時（自分の）
+  [/^(このクリーチャーまたは、?)?(自分の、?)?(他の、?)?(.{1,40}?)を(召喚して|自分の手札から|自分の墓地から|手札以外のゾーンから)?(?:バトルゾーンに)?出した時/, (m) => enterD(m, m[5] || "")],
+  [/^(このクリーチャーまたは、?)?(自分の、?)?(他の、?)?(.{1,40}?)を召喚した時/, (m) => enterD(m, "召喚して")],
+  [/^手札以外のゾーンから出した時/, () => ({ ev: "enter", self: true, selfOnly: true, what: "", how: "手札以外のゾーンから" })],
+  [/^(自分の)?(.{1,30}?)が(自分の)?(マナゾーン|手札|超次元ゾーン|墓地)から(召喚によって)?(?:バトルゾーンに)?出た時/, (m) => (/相手|プレイヤー/.test(m[2]) ? null : /^この/.test(m[2]) ? { ev: "enter", selfOnly: true, what: "", from: m[4], how: m[5] ? "召喚して" : "" } : { ev: "enter", mine: true, what: m[2], from: m[4], how: m[5] ? "召喚して" : "" })],
+  [/^自分の(エレメント)が(?:バトルゾーンに)?出た時/, (m) => ({ ev: "enter", mine: true, what: m[1], how: "" })],
+  // カードを引いた時
+  [/^(?:自分(?:が|は)、?)?(?:各ターン(?:の|、)?)?(?:([0-9]+)枚目の|最初の)?カードを引いた時/, (m, l) => ({ ev: "draw", nth: m[1] ? +m[1] : /最初の/.test(l) ? 1 : null })],
+  [/^相手(?:が|は、?)(?:そのターン)?(?:([0-9]+)枚目以降の)?カードを(?:([0-9]+)枚)?引いた時/, (m) => ({ ev: "odraw", nthMin: m[1] ? +m[1] : null })],
+  // 手札を捨てた時
+  [/^(?:自分が|自分の)?手札を(?:([0-9]+)枚)?捨てた時/, (m) => ({ ev: "disc", n: m[1] ? +m[1] : null, what: "" })],
+  [/^(.{1,40}?)を自分の手札から捨てた時/, (m) => ({ ev: "disc", what: m[1] })],
+  [/^(.{1,30}?)が(はじめて)?自分の手札から捨てられた時/, (m) => ({ ev: "disc", what: m[1], first: !!m[2] })],
+  // マナゾーンに置いた時
+  [/^(?:自分の)?マナゾーンにカードを置いた時|^カードを自分のマナゾーンに置いた時|^(?:カードが自分の|自分のマナゾーンにカードが)マナゾーンに置かれた時|^自分のマナゾーンにカードが置かれた時/, () => ({ ev: "mana", what: "" })],
+  [/^(?:自分が)?(はじめて)?(?:自分が)?(多色カード|ツインパクトカード)を(?:自分の)?マナゾーンに置いた時/, (m) => ({ ev: "mana", what: m[2], first: !!m[1] })],
+  [/^各ターン([0-9]+)枚目のカードを自分のマナゾーンに置いた時/, (m) => ({ ev: "mana", what: "", nth: +m[1] })],
+  [/^カードが自分のマナゾーンを離れた時/, () => ({ ev: "manaleave" })],
+  [/^自分のマナゾーンのカードをタップした時/, () => ({ ev: "manatap" })],
+  // シールド
+  [/^(?:自分の)?シールドがブレイクされた時|^(?:相手の)?クリーチャーが自分のシールドを(?:[0-9]+つ以上)?ブレイクした時|^自分のシールドを相手のクリーチャーがブレイクした時/, () => ({ ev: "brk" })],
+  [/^(?:自分の)?シールドが(?:シールドゾーンを)?離れた時/, () => ({ ev: "shleave", to: "" })],
+  [/^(?:カードが自分のシールドゾーンから|自分のシールドゾーンからカードが)(手札または)?墓地に置かれた時/, (m) => ({ ev: "shleave", to: m[1] ? "handgrave" : "grave" })],
+  [/^(?:自分の)?(カード|城)を(?:自分の)?シールドゾーンに置いた時|^自分のシールドゾーンにカードを置いた時|^シールドゾーンにカードが加えられた時/, (m) => ({ ev: "shput", what: m[1] === "城" ? "城" : "" })],
+  // 墓地
+  [/^(?:自分の)?(封印)(?:が|を)墓地に置(?:かれ|い)た時/, () => ({ ev: "seal" })],
+  [/^自分の墓地に(?:どこからでも)?(.{1,30}?)が置かれた時/, (m) => ({ ev: "grave", what: m[1] })],
+  [/^(自分の)?(他の)?(.{1,30}?)が(?:どこからでも)?(?:自分の)?墓地に置かれた時/, (m, l) => (/自分の墓地|^自分の/.test(l) && !/^(?:この|その|それ)/.test(m[3]) ? { ev: "grave", what: m[3], other: !!m[2] } : null)],
+  [/^(?:カードが)?自分の墓地から(?:カードが)?離れた時/, () => ({ ev: "gleave" })],
+  [/^カードが(自分のクリーチャー|このクリーチャー)の下(?:を離れた|から墓地に置かれた)時/, (m, l) => ({ ev: "under", selfOnly: m[1] === "このクリーチャー", toGrave: /墓地に置かれた/.test(l) })],
+  // タップ・アンタップ
+  [/^このクリーチャー(?:を|が、?)(はじめて|はじめてまたは2度目に|各ターンはじめて)?タップ(?:し|され)た時/, (m) => ({ ev: "tap", selfOnly: true, first: !!m[1] })],
+  [/^(?:自分の)?(他の)?(.{1,20}?)がタップ(?:し|され)た時/, (m) => (/相手|この|その|それ/.test(m[2]) ? null : { ev: "tap", what: m[2].replace(/^はじめて/, ""), other: !!m[1], first: /^はじめて/.test(m[2]) })],
+  [/^このクリーチャー(?:が|は、?)アンタップ(?:し|され)た時/, () => ({ ev: "untap", selfOnly: true })],
+  [/^他のクリーチャーがアンタップした時/, () => ({ ev: "untap", what: "クリーチャー", other: true })],
+  // このクリーチャー自身が離れた・破壊された（自分のターン中・相手のターン中だけのもの）
+  [/^(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時/, () => ({ ev: "selfleave" })],
+  [/^(?:このクリーチャーが)?破壊された時/, () => ({ ev: "selfleave", destroy: true })],
+  [/^他のエレメントが離れた時/, () => ({ ev: "otherleave" })],
+  // 覚醒・龍解した時（同じカードが裏返った）
+  [/^このクリーチャーが(覚醒|龍解|覚醒リンク)した時/, (m) => ({ ev: "flip", how: m[1] })],
+  // 相手の盤面（対戦）
+  [/^(?:(カード|呪文|クリーチャー)が(?:どこからでも)?相手の墓地(?:に|へ)置かれた時|相手の墓地に(?:どこからでも)?カードが置かれた時|相手のカードがどこからでも墓地へ置かれた時)/, (m) => ({ ev: "ograve", what: m[1] || "カード" })],
+  [/^(?:相手のシールドが(?:シールドゾーンを)?離れた時|カードが相手のシールドゾーンを離れた時)/, () => ({ ev: "oshleave" })],
+  [/^カードが相手のシールドゾーンに置かれた時/, () => ({ ev: "oshput" })],
+  [/^相手のクリーチャーが(?:バトルゾーンを)?離れた時/, () => ({ ev: "oleave" })],
+  [/^相手のクリーチャーが破壊された時/, () => ({ ev: "odestroy" })],
+  [/^(?:バトルゾーンにある)?相手のクリーチャーが(はじめて)?タップ(?:し|され)た時/, (m) => ({ ev: "otap", first: !!m[1] })],
+  // 相手がこのクリーチャー（自分のクリーチャー）を選んだ時
+  [/^(?:相手がこのクリーチャーを選んだ時|相手プレイヤーによってこのクリーチャーが選ばれた時)/, () => ({ ev: "chosen", selfOnly: true })],
+  [/^相手が自分のクリーチャー(?:またはタマシード)?を選んだ時/, () => ({ ev: "chosen" })],
+  // バトルする時
+  [/^(?:このクリーチャー(?:が|は))?(?:(サイキック・クリーチャー|ナイト|サムライ)と)?バトルする時/, (m) => ({ ev: "battle", selfOnly: true, vsWhat: m[1] || "" })],
+  [/^(?:自分の)?(.{1,12}?)がバトルする時/, (m) => (/この|その|これ|相手/.test(m[1]) ? null : { ev: "battle", what: m[1].replace(/^はじめて自分の/, ""), first: /はじめて/.test(m[1]) })],
+];
+
+// 「それ」「そのカード」を動かす1文目：出来事のカード（that）を選ぶ手順にする
+const THAT_RE = /^(?:それ|そのカード|そのクリーチャー|そのタマシード|そのシールド)を、?(?:自分の墓地から|持ち主の|自分の)?(手札に戻|手札に加え|マナゾーンに置|墓地に置|破壊|アンタップ|タップ|山札の下に置|シールド化)(す|る|く|える|してもよい|てもよい|いてもよい|えてもよい)?。?$/;
+const THAT_TO = { 手札に戻: "hand", 手札に加え: "hand", マナゾーンに置: "mana", 墓地に置: "grave", 破壊: "grave", アンタップ: "untap", タップ: "tap", 山札の下に置: "deck", シールド化: "shield" };
+function bodySteps(body, opp) {
+  const sents = body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  const tm = sents.length && sents[0].match(THAT_RE);
+  if (tm && !opp) {
+    out.push({ k: "pick", thatPick: true, n: 1, upTo: false, may: /もよい/.test(tm[2] || ""), to: THAT_TO[tm[1]], ...(tm[1] === "山札の下に置" ? { bottom: true } : {}), f: {}, cond: "その（誘発した）カード" });
+    sents.shift();
+  }
+  // 「破壊する」「マナゾーンに置く」だけの文は、このクリーチャーのこと
+  if (sents.length && /^(?:破壊する|マナゾーンに置く|手札に戻す|アンタップする|タップする)/.test(sents[0])) sents[0] = "このクリーチャーを" + sents[0];
+  if (sents.length) {
+    let st = [];
+    try {
+      st = parseBody(sents.join("").replace(/^自分は、?/, ""));
+    } catch {
+      st = [];
+    }
+    // 「それ」「その」を使う手順は、どのカードかわからないので手で処理する
+    if (!st.length || (opp && /それ|その(?:カード|クリーチャー|呪文)/.test(sents.join("")))) st = [{ k: "manual", text: sents.join("") }];
+    out.push(...st);
+  }
+  return out;
+}
+
+const wCache = new Map();
+export function s1Watchers(card) {
+  if (!card || !card.e) return [];
+  const key = card.e;
+  if (wCache.has(key)) return wCache.get(key);
+  const out = [];
+  const ls = cleanText(card.e).split("\n");
+  for (let li = 0; li < ls.length; li++) {
+    const l0 = ls[li].replace(/^\s*[■●]\s*/, "").trim();
+    if (!/時、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || handledElsewhere(l0)) continue;
+    let l = l0;
+    let pfx = "";
+    let pm;
+    if ((pm = l.match(PFX_COND))) (pfx = pm[1]), (l = l.slice(pm[0].length));
+    else l = l.replace(PFX_FREE, "");
+    let once = null;
+    let turn = null;
+    for (let k = 0; k < 2; k++) {
+      let mm;
+      if (!once && (mm = l.match(ONCE))) (once = /自分のターン/.test(mm[1]) ? "mine" : "each"), (l = l.slice(mm[0].length));
+      if (!turn && (mm = l.match(TURN))) (turn = /^自分/.test(mm[1]) ? "me" : "opp"), (l = l.slice(mm[0].length));
+    }
+    let d = null;
+    let hm = null;
+    for (const [re, fn] of HEADS) {
+      const m = l.match(re);
+      if (!m || m.index !== 0) continue;
+      const rest = l.slice(m[0].length);
+      if (!/^、/.test(rest)) continue;
+      d = fn(m, l);
+      if (d) {
+        hm = m;
+        break;
+      }
+    }
+    if (!d) continue;
+    // 自分自身の離れた時・破壊された時は、ターンの条件があるもの（ほかは TRIG が読む）だけ
+    if ((d.ev === "selfleave" || d.ev === "otherleave") && !turn) continue;
+    if (d.first && !once) once = "each";
+    let body = l.slice(hm[0].length + 1);
+    // 続く「▶」の行（選択肢）
+    const opts = [];
+    for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
+    const opp = /^o/.test(d.ev);
+    let steps;
+    // 「バトルの後、このクリーチャーを破壊する」：バトルが終わってから
+    if (d.ev === "battle" && /^(?:これが進化クリーチャーでなければ、)?バトルの後、?(?:このクリーチャーを)?(?:破壊する|山札に加えてシャッフルする)。?$/.test(body)) {
+      d.after = /山札/.test(body) ? "deck" : "grave";
+      d.afterNoEvo = /進化クリーチャーでなければ/.test(body);
+      steps = [];
+    } else if (opts.length) {
+      const mm = body.match(/次の(?:うち|中から)(?:いずれか)?([0-9]+|ひと)(?:つ|回)/);
+      const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
+      steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
+    } else steps = bodySteps(body, opp);
+    // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
+    if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k)))) steps = [{ k: "manual", text: `（バトルする時）${body}` }];
+    // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
+    const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
+    if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
+    if (pfx) steps = [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
+    if (!steps.length && !d.after) continue;
+    const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
+    out.push({ ...d, f, once, turn, pfx, text: l0, steps });
+  }
+  wCache.set(key, out);
+  return out;
+}
+
+// ---------- 自分の盤面の変化から ----------
+const tkOf = (n, ctx) => `${n.turn}:${ctx.oppTurn ? "o" : "m"}`;
+const turnOk = (d, ctx) => !d.turn || (d.turn === "me" ? !ctx.oppTurn : ctx.oppTurn);
+// once の確かめ（各ターン1回）。使ったら印をつける
+function onceOk(d, key, mem) {
+  if (!d.once) return true;
+  mem.once = mem.once || {};
+  if (mem.once[key]) return false;
+  mem.once[key] = 1;
+  return true;
+}
+// 手順に、出来事のカード（that）と、それを選ぶ手順を入れる
+function bind(steps, w, that, s) {
+  return steps.map((y) => {
+    if (y.thatPick) {
+      const z = that != null && s ? zoneIn(s, that) : null;
+      const nm = that != null && s && s.cards[that] ? s.cards[that].n : "カード";
+      return { ...y, thatPick: undefined, from: z || "battle", only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
+    }
+    return { ...y, src: w, ...(that != null ? { that } : {}) };
+  });
+}
+const live = (s, w) => {
+  const c = s.cards[w];
+  return c && c.up !== false && c.c && !(c.seal || []).length;
+};
+
+// ctx：{ mem（このゲームの記録）, oppTurn, vs }
+export function s1Hits(prev, n, ctx) {
+  const out = [];
+  if (!prev || !n || !prev.z || !n.z) return out;
+  const tk = tkOf(n, ctx);
+  const mem = ctx.mem;
+  const moved = (from, to) => (prev.z[from] || []).filter((id) => (n.z[to] || []).includes(id) && !(prev.z[to] || []).includes(id));
+  const into = (to) => (n.z[to] || []).filter((id) => !(prev.z[to] || []).includes(id));
+  const outOf = (from) => (prev.z[from] || []).filter((id) => !(n.z[from] || []).includes(id));
+  const entered = into("battle").filter((id) => n.cards[id] && n.cards[id].up !== false);
+  const drawn = moved("deck", "hand");
+  const disc = moved("hand", "grave");
+  const manaIn = into("mana");
+  const manaOut = outOf("mana");
+  const shOut = outOf("shield");
+  const shIn = into("shield");
+  const gIn = into("grave");
+  const gOut = outOf("grave");
+  const leftB = outOf("battle");
+  const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
+  const untapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && prev.cards[id].tap && !n.cards[id].tap);
+  const manaTapped = (n.z.mana || []).filter((id) => (prev.z.mana || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
+  const flipped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && n.cards[id] && prev.cards[id].n !== n.cards[id].n && n.cards[id].flipFrom);
+  const underOut = [];
+  (prev.z.battle || []).forEach((w) => {
+    const pu = (prev.cards[w] && prev.cards[w].under) || [];
+    const nu = (n.cards[w] && n.cards[w].under) || [];
+    pu.forEach((u) => !nu.includes(u) && !(n.z.battle || []).includes(u) && underOut.push({ w, u }));
+  });
+  const sealOut = [];
+  (prev.z.battle || []).forEach((w) => ((prev.cards[w] && prev.cards[w].seal) || []).forEach((u) => (n.z.grave || []).includes(u) && !((n.cards[w] && n.cards[w].seal) || []).includes(u) && sealOut.push(u)));
+  // 引いた枚数（このターンの何枚目か）
+  mem.draws = mem.draws || {};
+  const d0 = mem.draws[tk] || 0;
+  if (drawn.length) mem.draws[tk] = d0 + drawn.length;
+  mem.manas = mem.manas || {};
+  const m0 = mem.manas[tk] || 0;
+  if (manaIn.length) mem.manas[tk] = m0 + manaIn.length;
+  const any = entered.length || drawn.length || disc.length || manaIn.length || manaOut.length || shOut.length || shIn.length || gIn.length || gOut.length || leftB.length || tapped.length || untapped.length || manaTapped.length || flipped.length || underOut.length || sealOut.length;
+  if (!any) return out;
+  const push = (w, d, i, that, keyx, s = n) => {
+    if (!turnOk(d, ctx)) return;
+    if (!onceOk(d, `${w}:${i}:${tk}`, mem)) return;
+    void keyx;
+    const c = s.cards[w];
+    out.push({ w, name: c ? c.n : "カード", steps: bind(d.steps, w, that, s), that, d });
+  };
+  // バトルゾーンにある自分のカードの能力
+  const watchers = (n.z.battle || []).filter((w) => live(n, w)).map((w) => ({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone ? null : d)) }));
+  // 墓地・手札・マナゾーンで働く能力（d.zone）
+  // G城（表向きでシールドゾーンにある時に働く）
+  (n.z.shield || []).forEach((w) => {
+    const c = n.cards[w];
+    if (c && c.up && c.c && /G城/.test(c.c.t || "") && (prev.z.shield || []).includes(w)) watchers.push({ w, ds: s1Watchers(c.c).map((d) => (d.zone ? null : d)) });
+  });
+  ["grave", "hand", "mana"].forEach((z) => (n.z[z] || []).forEach((w) => n.cards[w] && n.cards[w].c && watchers.push({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone === z && (prev.z[z] || []).includes(w) ? d : null)) })));
+  // バトルゾーンを離れたカード自身の能力（自分のターン中に破壊された時など）は、離れる前の盤面で
+  leftB.forEach((w) => {
+    const pc = prev.cards[w];
+    if (!pc || pc.up === false || !pc.c) return;
+    s1Watchers(pc.c).forEach((d, i) => {
+      if (d.ev !== "selfleave") return;
+      if (d.destroy && !(n.z.grave || []).includes(w)) return;
+      push(w, d, i, null, "", prev);
+    });
+  });
+  watchers.forEach(({ w, ds }) =>
+    ds.forEach((d, i) => {
+      if (!d) return;
+      switch (d.ev) {
+        case "enter":
+          entered.forEach((x) => {
+            if (x === w && !d.self && !d.selfOnly) return;
+            if (x !== w && d.selfOnly) return;
+            if (x === w && d.other && !d.self) return;
+            if (x !== w && !fOk(d.f, n.cards[x].c)) return;
+            if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
+            const from = zoneIn(prev, x);
+            if (d.how === "召喚して" && from !== "use") return;
+            if (d.how === "自分の手札から" && from !== "hand" && !(from === "use" && n.cards[x].uFrom === "hand")) return;
+            if (d.how === "自分の墓地から" && from !== "grave") return;
+            if (d.how === "手札以外のゾーンから" && (from === "hand" || (from === "use" && n.cards[x].uFrom === "hand"))) return;
+            const FZ = { マナゾーン: "mana", 手札: "hand", 超次元ゾーン: "hyper", 墓地: "grave" };
+            if (d.from && from !== FZ[d.from] && !(from === "use" && n.cards[x].uFrom === FZ[d.from])) return;
+            push(w, d, i, x, `:${x}`);
+          });
+          break;
+        case "draw":
+          drawn.forEach((x, k) => {
+            const nth = d0 + k + 1;
+            if (d.nth != null && nth !== d.nth) return;
+            push(w, d, i, x, d.once ? "" : `:${x}`);
+          });
+          break;
+        case "disc": {
+          const hit = disc.filter((x) => fOk(d.f, n.cards[x].c));
+          if (d.n != null ? hit.length >= d.n : hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
+          break;
+        }
+        case "mana":
+          manaIn.forEach((x, k) => {
+            if (d.nth != null && m0 + k + 1 !== d.nth) return;
+            if (d.what === "多色カード" && !(n.cards[x].c && (n.cards[x].c.c || []).length > 1)) return;
+            if (d.what === "ツインパクトカード" && !(n.cards[x].c && (n.cards[x].c.b || []).length)) return;
+            push(w, d, i, x, `:${x}`);
+          });
+          break;
+        case "manaleave":
+          if (manaOut.length) push(w, d, i, manaOut[0], `:${manaOut[0]}`);
+          break;
+        case "manatap":
+          manaTapped.forEach((x) => push(w, d, i, x, `:${x}`));
+          break;
+        case "brk": {
+          // 相手のターンに、自分のシールドが手札に加わった（ブレイクされた）とみなす（仮）
+          const br = moved("shield", "hand");
+          if (ctx.vs && ctx.oppTurn && br.length) push(w, d, i, null, `:${br[0]}`);
+          break;
+        }
+        case "shleave": {
+          const hit = shOut.filter((x) => (d.to === "grave" ? (n.z.grave || []).includes(x) : d.to === "handgrave" ? (n.z.grave || []).includes(x) || (n.z.hand || []).includes(x) : true));
+          hit.forEach((x) => push(w, d, i, x, `:${x}`));
+          break;
+        }
+        case "shput":
+          shIn.forEach((x) => (d.what !== "城" || /城/.test((n.cards[x].c && n.cards[x].c.t) || "")) && push(w, d, i, x, `:${x}`));
+          break;
+        case "seal":
+          sealOut.forEach((x) => push(w, d, i, x, `:${x}`));
+          break;
+        case "grave":
+          gIn.forEach((x) => {
+            if (d.other && x === w) return;
+            if (!fOk(d.f, n.cards[x].c)) return;
+            if (d.f && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
+            push(w, d, i, x, `:${x}`);
+          });
+          break;
+        case "gleave":
+          if (gOut.length) push(w, d, i, gOut[0], `:${gOut[0]}`);
+          break;
+        case "under":
+          underOut.forEach(({ w: h, u }) => {
+            if (d.selfOnly && h !== w) return;
+            if (d.toGrave && !(n.z.grave || []).includes(u)) return;
+            push(w, d, i, u, `:${u}`);
+          });
+          break;
+        case "tap":
+          tapped.forEach((x) => {
+            if (d.selfOnly ? x !== w : (d.other && x === w) || !isCr(n.cards[x].c) || !fOk(d.f, n.cards[x].c)) return;
+            push(w, d, i, x, d.once ? "" : `:${x}`);
+          });
+          break;
+        case "untap":
+          untapped.forEach((x) => {
+            if (d.selfOnly ? x !== w : (d.other && x === w) || !isCr(n.cards[x].c)) return;
+            push(w, d, i, x, `:${x}`);
+          });
+          break;
+        case "otherleave":
+          leftB.forEach((x) => x !== w && prev.cards[x] && prev.cards[x].up !== false && push(w, d, i, null, `:${x}`));
+          break;
+        case "flip":
+          if (flipped.includes(w)) push(w, d, i, null);
+          break;
+        default:
+          break;
+      }
+    })
+  );
+  return out;
+}
+
+// ---------- 相手の盤面（対戦のスナップショット）の変化から ----------
+// a・b：相手のスナップショット（前・今）。mv：SoloPlay の oppMoves の結果 [{ n, from, to }]
+export function s1OppHits(s0, a, b, mv, ctx) {
+  const out = [];
+  if (!s0 || !a || !b) return out;
+  const tk = `${s0.turn}:${ctx.oppTurn ? "o" : "m"}`;
+  const mem = ctx.mem;
+  const toGrave = (mv || []).filter((x) => x.to === "grave");
+  const fromBattle = (mv || []).filter((x) => x.from === "battle");
+  const destroyed = toGrave.filter((x) => x.from === "battle");
+  const shA = (a.shield || []).length;
+  const shB = (b.shield || []).length;
+  const dHand = (b.hand || 0) - (a.hand || 0);
+  const dDeck = (a.deck || 0) - (b.deck || 0);
+  const drew = dHand > 0 && dDeck > 0 ? Math.min(dHand, dDeck) : 0;
+  mem.odraws = mem.odraws || {};
+  const od0 = mem.odraws[tk] || 0;
+  if (drew) mem.odraws[tk] = od0 + drew;
+  const tapN = (b.battle || []).filter((x, i) => x && x.tap && a.battle && a.battle[i] && a.battle[i].n === x.n && !a.battle[i].tap).length;
+  (s0.z.battle || []).forEach((w) => {
+    if (!live(s0, w)) return;
+    s1Watchers(s0.cards[w].c).forEach((d, i) => {
+      if (!/^o/.test(d.ev) || !turnOk(d, ctx)) return;
+      let times = 0;
+      let nm = null;
+      if (d.ev === "ograve") {
+        const hit = toGrave.filter((x) => d.what === "カード" || (ctx.findCard && (() => { const oc = ctx.findCard(x.n); return oc ? (d.what === "呪文" ? /呪文/.test(oc.t || "") : isCr(oc)) : false; })()));
+        times = hit.length;
+        nm = hit[0] && hit[0].n;
+      } else if (d.ev === "oshleave") times = Math.max(0, shA - shB);
+      else if (d.ev === "oshput") times = Math.max(0, shB - shA);
+      else if (d.ev === "oleave") (times = fromBattle.length), (nm = fromBattle[0] && fromBattle[0].n);
+      else if (d.ev === "odestroy") (times = destroyed.length), (nm = destroyed[0] && destroyed[0].n);
+      else if (d.ev === "odraw") {
+        for (let k = 0; k < drew; k++) if (d.nthMin == null || od0 + k + 1 >= d.nthMin) times++;
+        if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) times = 0;
+        if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) for (let k = 0; k < drew; k++) if (od0 + k + 1 >= 2) times++;
+      } else if (d.ev === "otap") times = tapN;
+      for (let k = 0; k < Math.min(times, 10); k++) {
+        if (!onceOk(d, `${w}:${i}:${tk}`, mem)) break;
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y));
+        out.push({ w, name: s0.cards[w].n, steps, d, oppName: nm });
+      }
+    });
+  });
+  return out;
+}
+
+// ---------- 相手の効果で自分のクリーチャーが選ばれた時 ----------
+export function s1Chosen(s0, ids, ctx) {
+  const out = [];
+  if (!s0 || !ids || !ids.length) return out;
+  const mine = ids.filter((id) => (s0.z.battle || []).includes(id));
+  if (!mine.length) return out;
+  (s0.z.battle || []).forEach((w) => {
+    if (!live(s0, w)) return;
+    s1Watchers(s0.cards[w].c).forEach((d, i) => {
+      if (d.ev !== "chosen" || !turnOk(d, ctx)) return;
+      if (d.selfOnly && !mine.includes(w)) return;
+      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
+      out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
+    });
+  });
+  return out;
+}
+
+// ---------- バトルする時 ----------
+// → { effs: [{ w, name, steps }], after: "grave" | "deck" | null }
+export function s1Battle(s0, id, ctx) {
+  const res = { effs: [], after: null };
+  if (!s0 || id == null || !s0.cards[id]) return res;
+  const card = s0.cards[id];
+  (s0.z.battle || []).concat((s0.z.battle || []).includes(id) ? [] : [id]).forEach((w) => {
+    const c = s0.cards[w];
+    if (!c || !c.c || (w !== id && !live(s0, w))) return;
+    s1Watchers(c.c).forEach((d, i) => {
+      if (d.ev !== "battle" || !turnOk(d, ctx)) return;
+      if (d.selfOnly && w !== id) return;
+      if (!d.selfOnly && (!isCr(card.c) || !fOk(d.f, card.c))) return;
+      if (d.vsWhat) return; // 相手のクリーチャーの種類を見るものは手で
+      if (d.after) {
+        if (w === id && !(d.afterNoEvo && (/進化/.test(card.c.t || "") || (card.under || []).length))) res.after = d.after;
+        return;
+      }
+      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
+      res.effs.push({ w, name: c.n, steps: bind(d.steps, w, id, s0), d });
+    });
+  });
+  return res;
+}
