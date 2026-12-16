@@ -28,7 +28,7 @@ export function CpuChatButton({ onOpen, style = {}, compact = false }) {
   const badge = n > 0 && <span style={{ minWidth: 16, height: 16, borderRadius: 8, background: P.accent, color: "#fff", fontSize: 10.5, lineHeight: "16px", textAlign: "center", padding: "0 4px", ...(compact ? { position: "absolute", top: -6, right: -6 } : {}) }}>{n}</span>;
   if (compact)
     return (
-      <button onClick={onOpen} aria-label="CPUとのチャットを開く" style={{ position: "relative", ...style, ...(n ? { borderColor: P.accent, color: P.accent } : {}) }}>
+      <button onClick={onOpen} aria-label="CPUとのチャットを開く" style={{ position: "relative", ...style, ...(n ? { border: `1px solid ${P.accent}`, color: P.accent } : {}) /* 担当 ui6：borderColor だと質問がなくなった時に枠が濃い色になる */ }}>
         チャット
         {badge}
       </button>
