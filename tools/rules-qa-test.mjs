@@ -64,4 +64,12 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const ZR = entryMetas(card("「業流」の頂 ゾロ・ア・スタート"))[0];
   ok(!!ZR && ZR.owner === "opp" && ZR.turn === "opp" && ZR.to === "hyper" && ZR.notHyper && ZR.back, "ゾロ・ア・スタート：相手のターンに出る相手のクリーチャーは超次元ゾーンへ（Q&A 2026.6.12）");
 }
+// 「次の自分のターンのはじめまで、相手のクリーチャーはすべて、攻撃もブロックもできない」（切札竜 ボルメテウス・リバース・ドラゴンなど）：行動の制限として自動で止める
+{
+  const RV = ((effectsOf(card("切札竜 ボルメテウス・リバース・ドラゴン"), "creature") || {}).steps || [])[0];
+  const { restrictRules } = await import(new URL("../src/effects.js", import.meta.url).href);
+  ok(!!RV && RV.k === "restrict" && RV.who === "opp" && RV.until === "mystart" && restrictRules(RV.text).length === 2, "ボルメテウス・リバース・ドラゴン：相手のクリーチャーはすべて攻撃もブロックもできない（行動の制限）");
+  const AM = ((effectsOf(card("芸魔龍王 アメイジン"), "creature") || {}).steps || []).find((y) => y.k === "restrict");
+  ok(!AM || AM.who !== "me", "芸魔龍王 アメイジン：「自分の手札の枚数以下のコストを持つ相手のクリーチャー」は自分への制限ではない");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
