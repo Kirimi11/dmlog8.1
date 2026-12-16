@@ -40,6 +40,8 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
+// 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
+const S4_LEAVE_TO = new Set(["grave", "hand", "mana", "shield", "deck", "hyper", "gr"]);
 const ZN = {
   deckbottom: "山札の下",
   under: "下のカード",
@@ -1409,6 +1411,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (effs.length && queueRef.current) queueRef.current(effs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppBKey, vsPhase]);
+  const s4PlacedRef = useRef(new Set()); // 担当 s4：この変更で place() が「かわりに〜して残る」を調べた（バトルゾーンを離れる）カード
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
@@ -1592,9 +1595,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const change = (label0, fn) => {
     const n = clone(live.current);
     const prev = live.current;
+    s4PlacedRef.current = new Set();
     if (fn(n) === false) return;
     tamaCreFix(n);
     let label = label0;
+    // 担当 s4：離れるかわりに払って残る置換を選ぶ（動かさずに止めたもの）
+    if (n.s4Pend) {
+      const pend = n.s4Pend.filter((pd) => n.z.battle.includes(pd.id));
+      delete n.s4Pend;
+      if (pend.length) {
+        label += `（${pend.map((pd) => `《${n.cards[pd.id].n}》`).join("・")}は置換効果を使うか選ぶまでバトルゾーンに残る）`;
+        const effs = pend.map((pd) => s4PendEff(pd, n));
+        setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+      }
+    }
     if (n.exlMsg) {
       label += `（${n.exlMsg.join("・")}）`;
       const m = n.exlMsg.join("／");
@@ -2017,6 +2031,75 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return null;
   };
+  // 担当 s4：離れる前に使える「かわりに〜して残る」置換の一覧（s：動かす前の盤面）。安いコストから並べる
+  const s4Avail = (s, id, dest) => {
+    const cc = s.cards[id] && s.cards[id].c;
+    if (!cc || isSpell(cc) || s.cards[id].up === false || (s.cards[id].seal || []).length) return [];
+    const myTurn = !vs || vsTurn !== "opp";
+    const ws = [{ w: id, c: cc, self: true }];
+    s.z.battle.forEach((b) => b !== id && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && ws.push({ w: b, c: s.cards[b].c, cross: s.cards[b].cross === id }));
+    const out = [];
+    for (const x of ws) {
+      for (const e of s4Repl(x.c)) {
+        if (!e.cost || e.who === "opp") continue;
+        if (e.who === "self" && !isCreature(cc)) continue;
+        if (!s4Hit(e, cc, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!s.cards[id].tap, turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, s) })) continue;
+        const key = `s4c:${x.w}:${e.text}:${s.turn}:${myTurn ? "m" : "o"}`;
+        if (e.once && onceRef.current.has(key)) continue;
+        const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false }));
+        if (!cost.length) continue;
+        // 払えるか（選ぶ枚数が足りるか）。離れるカード自身は選べない
+        let ok = true, price = 0;
+        const steps = cost.map((y) => {
+          if (y.k === "pick" && y.from && s.z[y.from]) {
+            const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[c].c || s.cards[c])));
+            if (!y.upTo && cand.length < (y.n || 1)) ok = false;
+            price += (y.n || 1) * (y.from === "hand" || y.from === "shield" ? 3 : y.from === "battle" ? 4 : y.from === "mana" ? 2 : 1);
+            return { ...y, only: cand };
+          }
+          if (y.k === "top" && deckN(s) < (y.n || 1)) ok = false;
+          price += 2;
+          return y;
+        });
+        if (!ok) continue;
+        out.push({ w: x.w, self: !!x.self, wn: s.cards[x.w].n, e, key, steps, price });
+      }
+    }
+    return out.sort((a, b) => a.price - b.price);
+  };
+  // 担当 s4：止めた「離れる」ごとに、持ち主に選んでもらう効果（払う＝残る／そのまま離れる）
+  const s4PendEff = (pd, s) => {
+    const nm = s.cards[pd.id].n;
+    const rk = () => `s4${Date.now()}${Math.random()}`;
+    const st = { paid: false, base: null };
+    const opts = pd.av.map((a) => {
+      const k0 = rk(), k1 = rk();
+      const need = a.steps.filter((y) => y.k === "pick" && y.from).map((y) => ({ from: y.from, n: y.n || 1 }));
+      // 払う前の枚数を覚えて、選び終わったら本当に払えたか（必要な枚数が動いたか）を確かめる
+      loseFnRef.current[k0] = () => (st.base = need.map((y) => (live.current.z[y.from] || []).length));
+      loseFnRef.current[k1] = () => {
+        const s1 = live.current;
+        const ok = need.every((y, i) => st.base && st.base[i] - (s1.z[y.from] || []).length >= y.n);
+        if (!ok) return;
+        st.paid = true;
+        if (a.e.once) onceRef.current.add(a.key);
+        flash(`《${nm}》はバトルゾーンに残りました（《${a.wn}》の効果）`, 3000);
+      };
+      return { text: `${a.self ? "" : `《${a.wn}》の効果：`}かわりに${a.e.cost}（《${nm}》は残る）`, steps: [{ k: "losefx", key: k0, b5label: "払う前の枚数を確かめる" }, ...a.steps, { k: "losefx", key: k1, b5label: `払えたら《${nm}》は残る` }] };
+    });
+    const mayAll = pd.av.every((a) => a.e.may);
+    if (mayAll) opts.push({ text: `使わない（《${nm}》は${ZN[pd.to] || pd.to}へ）`, steps: [] });
+    // 最後に：払っていなければ（使わない・選ばない・払いきれない）、本来の行き先へ動かす
+    const gk = rk();
+    loseFnRef.current[gk] = () => {
+      if (st.paid) return;
+      const s1 = live.current;
+      if (!s1.z.battle.includes(pd.id)) return;
+      change(`《${nm}》は置換効果を使わずに${ZN[pd.to] || pd.to}へ`, (s2) => place(s2, pd.id, pd.to, { ...pd.o, noRepl: true }));
+    };
+    const verb = pd.to === "grave" ? "破壊される（墓地に置かれる）" : `${ZN[pd.to] || pd.to}に置かれる`;
+    return mkEff(pd.av[0].w, pd.av[0].wn, [{ k: "modes", n: 1, text: `《${nm}》が${verb}かわりに、どうするか選ぶ${mayAll ? "（使わないなら、そのまま離れる）" : ""}`, options: opts }, { k: "losefx", key: gk, b5label: `払わなかったら《${nm}》は${ZN[pd.to] || pd.to}へ` }], "s4repl");
+  };
   const leaveCheck = (prev, n) => {
     if (!opt.auto) return;
     // 封印の付いていたクリーチャーは無視されているので、離れた時の能力も働かない（116.2a）
@@ -2144,7 +2227,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 担当 s4：「（このクリーチャー／自分の X）が離れる（破壊される）時、かわりに〜してもよい」：払えば残る（「離れた時」は起きない）。src/fx/s4.js
       {
-        const se = s4LeaveCost(prev, n, id, to(id), normal);
+        const se = s4PlacedRef.current.has(id) ? null : s4LeaveCost(prev, n, id, to(id), normal); // place() で先に聞いた（または使えなかった）ものは聞かない
         if (se) return void effs.push(se);
       }
       effs.push(effFor(id, "leave"));
@@ -2684,6 +2767,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const lk = underLock(s.cards[id].c);
       if (lk && (s.cards[id].under || []).length <= lk.max) {
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は下のカードが${lk.max}枚以下なので、離れません`];
+        return;
+      }
+    }
+    // 担当 s4：「（このクリーチャー／自分の X）が離れる（破壊される）時、かわりに〜してもよい」（アビスガルド・ジャブラッドなど）：
+    // 動かす前に止める（バトルゾーンに残ったまま・タップや下のカードもそのまま）。持ち主が払うか選ぶ（change の終わりに待機へ：s4Pend）
+    if (from === "battle" && to !== "battle") s4PlacedRef.current.add(id); // 離れた後の leaveCheck で、もう一度聞かない
+    if (from === "battle" && S4_LEAVE_TO.has(to) && !o.force && !o.noRepl && !o.noExl && !o.noRedir && !o.b7r && opt.auto) {
+      const av = s4Avail(s, id, to);
+      if (av.length) {
+        s.s4Pend = [...(s.s4Pend || []), { id, to, o: { bottom: !!o.bottom, tap: !!o.tap, faceUp: !!o.faceUp }, av }];
         return;
       }
     }
@@ -4910,6 +5003,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.lookUp = true;
         ids.forEach((id) => place(s, id, "look"));
         markReveal(s, ids, m.by);
+        s.s7Ids = ids; // 相手が選ぶまで持っておく（戻してしまっても s7do で山札の下へ）
       });
       vsSend({ t: "s7topa", names: ids.map((id) => s0.cards[id].n) });
     } else if (m.t === "s7topa") {
@@ -4917,14 +5011,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "s7do") {
       // 相手が選んだコストの自分のクリーチャーすべてと、表向きにしたカードを山札の下へ
       const s0 = live.current;
-      const cs = s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c) && costOf(s0.cards[id].c) === m.cost);
-      const lk = s0.lookFrom === "deck" ? s0.z.look.slice() : [];
-      change(`相手の《${m.by || "7777777"}》：コスト${m.cost}のクリーチャー${cs.length}体と、表向きにした${lk.length}枚を山札の下へ`, (s) => {
-        cs.forEach((id) => place(s, id, "deck", { bottom: true }));
-        lk.forEach((id) => place(s, id, "deck", { bottom: true }));
-        s.lookFrom = null;
+      const ks = Array.isArray(m.costs) && m.costs.length ? m.costs : [m.cost];
+      const cs = s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c) && ks.includes(costOf(s0.cards[id].c)));
+      const lk = (s0.s7Ids || []).filter((id) => s0.z.look.includes(id) || s0.z.deck.includes(id));
+      if (!s0.s7Ids && s0.lookFrom === "deck") lk.push(...s0.z.look);
+      // 好きな順序で山札の下に置く（セプトンはランダム）：ここでは混ぜて置く
+      const ord = [...cs, ...lk].map((id) => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      change(`相手の《${m.by || "7777777"}》：コスト${ks.join("・")}のクリーチャー${cs.length}体と、表向きにした${lk.length}枚を山札の下へ`, (s) => {
+        ord.forEach((id) => place(s, id, "deck", { bottom: true }));
+        if (!s.z.look.length) s.lookFrom = null;
+        delete s.s7Ids;
       });
-      flash(`相手の《${m.by || "7777777"}》：コスト${m.cost}のクリーチャー${cs.length}体と表向きの${lk.length}枚が山札の下へ`, 4500);
+      flash(`相手の《${m.by || "7777777"}》：コスト${ks.join("・")}のクリーチャー${cs.length}体と表向きの${lk.length}枚が山札の下へ`, 4500);
     } else if (m.t === "gtopa") {
       setVsGtop({ n: m.n || null });
     } else if (m.t === "peeka") {
@@ -5857,7 +5955,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   KIND.tograveu = "進化クリーチャーの下から墓地に置かれた時"; // 担当 a（3回目）
@@ -8092,7 +8190,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return void press(/^キャンセル$/);
     }
     // 山札の上を見ている（並べ替え）：今の並びで戻す
-    if (!fx && s0.z.look && s0.z.look.length && press(/^(この並びで上に戻す|今の並びで上に戻す|今の並びで戻す|この並びで下に戻す|今の並びで下に戻す)$/)) return;
+    if (!fx && s0.z.look && s0.z.look.length && !s0.s7Ids && press(/^(この並びで上に戻す|今の並びで上に戻す|今の並びで戻す|この並びで下に戻す|今の並びで下に戻す)$/)) return;
     // 相手の効果で、自分のカードを手で処理する依頼：できるだけ受けて「処理した」
     if (press(/^処理した$/)) return;
     // 代わりのコストを使うか：ふつうに使う
@@ -8195,7 +8293,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (press(/^相手の山札の上から\d+枚を表向きにしてもらう$/)) return;
       if (fx.steps[fx.i] && fx.steps[fx.i].k === "s7" && vsS7 && vsS7.names) {
         // 7777777：相手のクリーチャーが一番多いコストを選ぶ
-        const cnt = (n) => { const c = oppCard(n); const k = c ? costOf(c) : null; return ((oppSnap && oppSnap.battle) || []).filter((b) => b.n && oppCard(b.n) && costOf(oppCard(b.n)) === k).length; };
+        const ocnt = (k) => ((oppSnap && oppSnap.battle) || []).filter((b) => b && b.n && oppCard(b.n) && costOf(oppCard(b.n)) === k).length;
+        // セプトン：コストのボタンから、相手のクリーチャーが一番多いコストを選ぶ
+        const kb = btns().filter((y) => /^コスト\d+を選ぶ$/.test(y.t)).sort((a, b) => ocnt(+b.t.match(/\d+/)[0]) - ocnt(+a.t.match(/\d+/)[0]))[0];
+        if (kb) return kb.b.click(), pause(600);
+        const cnt = (n) => { const c = oppCard(n); return c ? [c, ...(c.b || [])].map(costOf).filter((k) => k != null).filter((k, i, a) => a.indexOf(k) === i).reduce((m, k) => m + ocnt(k), 0) : 0; };
         const best = vsS7.names.slice().sort((a, b) => cnt(b) - cnt(a))[0];
         const el = [...document.querySelectorAll("div")].find((d) => d.style.cursor === "pointer" && d.innerText && /^コスト/.test(d.innerText.trim().split("\n").pop()) && d.querySelector(`img[alt="${best}"]`));
         if (el) return el.click(), pause(600);
@@ -10976,19 +11078,44 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               else if (x.k === "s7") {
-                const pickS7 = (n) => {
-                  const c = oppCard(n);
-                  const k = c ? costOf(c) : null;
-                  if (k == null) return flash("コストが読み取れません");
-                  vsSend({ t: "s7do", cost: k, by: fx.name || "" });
-                  change(`効果：相手の《${n}》を選ぶ（コスト${k}の相手のクリーチャーすべてと表向きの3枚を相手の山札の下へ）`, () => {});
+                // 7777777（スロットン：表向きの1枚を選ぶ。ツインパクトは両方のコスト）／セプトン（表向きのカードの持つコストから1つ選ぶ）
+                const sept = /セプトン/.test(fx.name || (fx.src != null && st.cards[fx.src] ? st.cards[fx.src].n : "") || "");
+                const costsOf = (c) => (c ? [...new Set([c, ...(c.b || [])].map(costOf).filter((k) => k != null))] : []);
+                const doS7 = (costs, what) => {
+                  vsSend({ t: "s7do", cost: costs[0], costs, by: fx.name || "" });
+                  change(`効果：${what}を選ぶ（コスト${costs.join("・")}の相手のクリーチャーすべてと表向きの3枚を相手の山札の下へ）`, () => {});
                   setVsS7(null);
                   fxNext();
                 };
+                const pickS7 = (n) => {
+                  const ks = costsOf(oppCard(n));
+                  if (!ks.length) return flash("このカードのコストが読み取れません。下の数字からコストを選んでください", 3500);
+                  doS7(ks, `相手の《${n}》`);
+                };
+                const numRow = (onPick, note) => (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 11.5, color: P.sub }}>{note}</div>
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                      {Array.from({ length: 13 }, (_, k) => (
+                        <button key={k} onClick={() => onPick(k)} style={sbtn(false, { minWidth: 34, padding: "4px 6px" })}>
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+                const soloDone = (k) => {
+                  change(`効果：コスト${k}を選ぶ（一人回し：コスト${k}の相手のクリーチャーすべてと表向きの3枚を相手の山札の下へ。相手の盤面は手で）`, () => {});
+                  fxNext();
+                };
+                const vsNames = (vsS7 && vsS7.names) || [];
+                const allK = [...new Set(vsNames.flatMap((n) => costsOf(oppCard(n))))].sort((a, b) => a - b);
+                const unread = vsNames.some((n) => !costsOf(oppCard(n)).length);
                 body = !vs ? (
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
-                    <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>一人回しでは相手の山札がないので、手で処理してください。</div>
+                    <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>一人回しには相手の山札とクリーチャーがないので、カードは動きません。相手の山札の上3枚から選ぶつもりのコストを記録できます（相手の盤面は手で処理してください）。</div>
+                    {numRow(soloDone, "選ぶコスト")}
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                       <button onClick={() => fxNext()} style={sbtn(true)}>
                         処理した（次へ）
@@ -11005,22 +11132,41 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   </>
                 ) : vsS7.wait ? (
-                  <div style={{ fontSize: 13 }}>相手の山札の上を待っています…</div>
+                  <>
+                    <div style={{ fontSize: 13 }}>相手の山札の上を待っています…</div>
+                    <div style={{ fontSize: 11.5, color: P.sub, marginTop: 6 }}>相手から返事が来ないとき（相手のアプリが古いなど）は、相手に3枚を表向きにしてもらい、コストを選んで送れます。</div>
+                    {numRow((k) => doS7([k], `コスト${k}`), "選ぶコスト（手で）")}
+                  </>
                 ) : (
                   <>
-                    <div style={{ fontSize: 13 }}>相手が表向きにしたカードから1枚選んでください（そのコストの相手のクリーチャーすべてと、この{vsS7.names.length}枚が相手の山札の下へ）</div>
+                    <div style={{ fontSize: 13 }}>
+                      {sept
+                        ? `相手が表向きにしたカードの持つコストから1つ選んでください（そのコストの相手のクリーチャーすべてと、この${vsNames.length}枚が相手の山札の下へ）`
+                        : `相手が表向きにしたカードから1枚選んでください（そのコストの相手のクリーチャーすべてと、この${vsNames.length}枚が相手の山札の下へ）`}
+                    </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-                      {vsS7.names.map((n, i) => {
+                      {vsNames.map((n, i) => {
                         const c = oppCard(n);
+                        const ks = costsOf(c);
                         return (
-                          <div key={i} onClick={() => pickS7(n)} style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, width: 60 }}>
+                          <div key={i} onClick={sept ? () => onZoom({ c, n }) : () => pickS7(n)} style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, width: 60 }}>
                             {c ? <CardImage card={c} name={n} width={52} /> : <CardBack w={52} />}
-                            <div>コスト{c ? costOf(c) : "?"}</div>
+                            <div>コスト{ks.length ? ks.join("/") : "?"}</div>
                           </div>
                         );
                       })}
                     </div>
-                    {!vsS7.names.length && (
+                    {sept && allK.length > 0 && (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                        {allK.map((k) => (
+                          <button key={k} onClick={() => doS7([k], `コスト${k}`)} style={sbtn(true)}>
+                            コスト{k}を選ぶ
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {vsNames.length > 0 && unread && numRow((k) => doS7([k], `コスト${k}`), "コストが読み取れないカードがあります。数字でも選べます")}
+                    {!vsNames.length && (
                       <button onClick={() => (setVsS7(null), fxNext())} style={sbtn(true)}>
                         次へ（山札がありませんでした）
                       </button>
