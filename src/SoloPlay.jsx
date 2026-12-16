@@ -8781,6 +8781,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setDemoQ(null);
     setDemoSum(null);
   };
+  // CPU：このクリーチャーで相手プレイヤーを攻撃できるか（「プレイヤーを攻撃できない」・相手の「攻撃されない」効果）
+  const cpuPlOk = (id) => {
+    const s0 = live.current;
+    const c = s0.cards[id];
+    if (!c) return false;
+    try {
+      const ban = c.abyss !== s0.turn && c.shuu !== s0.turn ? atkBan(c.c, banCtx(id)) : null;
+      if (ban && ban.player) return false;
+      if (vs && oppSnap && guardHit(id)) return false;
+    } catch {
+      return true;
+    }
+    return true;
+  };
   const cpuCtx = () => {
     const r = cpuRef.current;
     const s0 = live.current;
@@ -8788,7 +8802,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!r.ex) r.ex = loadExamples((cpu && cpu.name) || ALL_ME); // 覚えた例（似たカード・似た場面にも効く）
     const ob = (oppSnap && oppSnap.battle) || [];
     const opS = oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5;
-    const readyIds = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id)));
+    // 相手プレイヤーを攻撃できるクリーチャーだけ（「プレイヤーを攻撃できない」ギガゲドーなどは、とどめ・数で押すに数えない）
+    const readyIds = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id) && (!sickOf(id) || plHaste(id)) && cpuPlOk(id));
     const ready = readyIds.length;
     // ダブル・ブレイカーなども数える：ブレイクの多いクリーチャーでシールドを割って、残りの1体でとどめ
     const brks = readyIds.map((id) => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } }).sort((a, b) => b - a);
@@ -9302,6 +9317,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
       if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
+        pause(200);
+        return true;
+      }
+      // プレイヤーを攻撃できないクリーチャー：倒せるクリーチャーがいれば攻撃する（どれでも）。いなければ攻撃しない
+      if (!cpuPlOk(id)) {
+        const t2 = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))).sort((a, b) => (b.p || 0) - (a.p || 0)) : [];
+        if (t2.length) {
+          r.atkN++;
+          trace("atk", s0.cards[id].n, { tgt: t2[0].n, tp: t2[0].p, myP, lethal, noPl: 1 });
+          attack(id, "creature", t2[0].i);
+          pause(1500);
+          return true;
+        }
         pause(200);
         return true;
       }

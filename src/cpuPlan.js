@@ -55,7 +55,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
   let beam = [{ rem: cards, civ: new Set(civsOfMana), ml: (mana || []).map((x) => x || []), m: (mana || []).length, steps: [], score: 0 }];
   for (let k = 0; k < H; k++) {
     const next = [];
-    const disc = [1, 0.7, 0.5, 0.4][k] || 0.4; // 先のターンほど軽く（そのころには引いたカードも使えるので、今のマナを使うほうが大事）
+    const disc = [1.3, 0.7, 0.5, 0.4][k] || 0.4; // 先のターンほど軽く。このターンに使えるのに使わないのはいちばん損（そのころには引いたカードも使える）
     beam.forEach((st) => {
       // このターンにマナに置くカード（k=0 でもう置いていれば置かない。手札がなければ置けない）
       // 次のターンからは、そのターンに引いたカードをマナに置いてもよい（DRAW：文明はわからないので、色のないマナ1枚として数える）。

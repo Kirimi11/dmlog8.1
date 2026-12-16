@@ -243,7 +243,7 @@ export const SRC_LABEL = { taught: "教えた", demo: "お手本", found: "記�
 // f：pickRoute の結果。charge(c)：マナに置く点の足し引き、use(c, lethalish)：使う点（null は使わない）
 export function comboChargeFx(f, c) {
   if (!f) return 0;
-  if (f.pieces.includes(c.n)) return c.dup > 0 ? -1 : -5; // コンボのパーツはマナに置かない（2枚目はいい）
+  if (f.pieces.includes(c.n)) return c.dup > 0 ? -1 : f.turns >= 4 ? -1 : -5; // コンボのパーツはマナに置かない（2枚目はいい。そろうのがずっと先なら弱く）
   return 0;
 }
 export function comboUseFx(f, c, ctx = {}) {

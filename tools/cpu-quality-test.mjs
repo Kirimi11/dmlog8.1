@@ -57,6 +57,10 @@ ok(pl.steps.slice(1).every((s) => !s.charge || s.charge !== "二"), "次のタ�
 const pl2 = makePlan([{ id: 1, n: "水2", cost: 2, civ: ["水"] }, { id: 2, n: "大9", cost: 9, civ: ["水"] }, { id: 3, n: "多5", cost: 5, civ: ["水", "自然"] }, { id: 4, n: "自2", cost: 2, civ: ["自然"] }], [["自然"]], false, { turn: 2 });
 ok(pl2.now.length === 1 && pl2.charge !== "多5", `今使える2コストを使い、多色はマナに置かない（${pl2.text}）`);
 
+// 文明が足りず、重い切り札をマナに置くほかに今のターンに何も使えないなら、置いて使う（ほかに置けるカードがあれば切り札は残す：cpu-plan-test）
+const pl3 = makePlan([{ id: 1, n: "闇5", cost: 5, civ: ["闇"] }, { id: 2, n: "闇自2", cost: 2, civ: ["闇", "自然"] }, { id: 3, n: "闇4", cost: 4, civ: ["闇"] }, { id: 4, n: "切札9", cost: 9, civ: ["自然"] }], [["闇"]], false, { turn: 2, free: 1, role: (n) => (n === "切札9" ? "fin" : "") });
+ok(pl3.now.includes("闇自2") && pl3.charge === "切札9", `今のターンに使える唯一の方法なら、重い切り札をマナに置く（${pl3.text}）`);
+
 // ---- 4. ブロック：生き残って倒せるブロックは、くせ（あまりブロックしない人のまね）でも迷わずする ----
 const shyB = { atk: { pl: 5, cr: 0 }, turnT: { 3: 5 }, atkT: {}, myAtk: 10, blk: 1, notes: {} };
 ok(C.blockEdge(shyB, { shield: 4, oboard: 6 }, { ap: 1000, bp: 8000, target: "player", breaks: 1 }) >= 0.8, "8000のブロッカーで1000の攻撃は必ずブロック");
