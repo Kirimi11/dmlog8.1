@@ -9495,16 +9495,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <b style={{ fontSize: 12, whiteSpace: "nowrap" }}>相手</b>
           <span style={{ display: "flex", gap: 2 }}>{Array.from({ length: Math.min(st.opp, 10) }, (_, i) => backS(i, 13))}</span>
           <b style={{ fontSize: 13 }}>{st.opp}</b>
-          <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを減らす">
+          <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを減らす">
             −
           </button>
-          <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを増やす">
+          <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを増やす">
             ＋
           </button>
           <span style={{ flex: 1 }} />
           {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>{st.win}ターン目に勝ち</span>}
           {!st.oppAtk && (
-            <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap" }}>
+            <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap", minHeight: 28, padding: "1px 10px" }}>
               相手の攻撃
             </button>
           )}
@@ -10140,16 +10140,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ))}
         </span>
         <b style={{ fontSize: 12.5 }}>{st.opp}</b>
-        <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを減らす">
+        <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを減らす">
           −
         </button>
-        <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを増やす">
+        <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを増やす">
           ＋
         </button>
         <span style={{ flex: 1 }} />
         {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>{st.win}ターン目に勝ち</span>}
         {!st.oppAtk && (
-          <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap" }}>
+          <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap", minHeight: 28, padding: "1px 10px" }}>
             相手の攻撃
           </button>
         )}
