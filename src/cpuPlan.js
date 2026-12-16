@@ -48,7 +48,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
   // マナに置く点（高いほど置きたい）
   const chargeVal = (c, rem) => {
     let s = 0;
-    if (role(c.n) === "fin") s -= rem.filter((x) => x.n === c.n).length > 2 ? 2 : 6; // 同じ切り札が手札に3枚以上あれば1枚は置いてよい
+    // 同じ切り札が手札に3枚以上あれば1枚は置いてよい。2枚でも、この先のターンでは使えないほど重いなら1枚は置いてよい
+    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : 6; }
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
     // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
     if (opt.ocr > 0 && role(c.n) === "removal" && !rem.some((x) => x !== c && role(x.n) === "removal")) s -= 3;
@@ -120,7 +121,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
   // 切り札はマナに置かない（使えないあいだも）・計画で使うカードは置かない
   const keep = {};
   best.steps.forEach((s) => s.cards.forEach((n) => (keep[n] = (keep[n] || 0) + 1)));
-  cards.forEach((c) => role(c.n) === "fin" && (keep[c.n] = Math.max(keep[c.n] || 0, cnt[c.n])));
+  cards.forEach((c) => role(c.n) === "fin" && (keep[c.n] = Math.max(keep[c.n] || 0, cnt[c.n] >= 2 && (c.cost || 0) > maxMana ? cnt[c.n] - 1 : cnt[c.n])));
   const now = best.steps[0] ? best.steps[0].cards : [];
   const later = [...new Set(best.steps.slice(1).flatMap((s) => s.cards))];
   const charge = best.steps[0] && best.steps[0].charge;

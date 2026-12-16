@@ -168,5 +168,15 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(C.pickUse([dr], null, 9, [], { turn: 9, free: 5, deckN: 20 }) === dr, "山札が多ければ使う");
 }
 
+// ---- 16. 2枚ある重い切り札（この先4ターンでは使えない）は1枚マナに置いてよい。今使える軽いカードは残す ----
+{
+  const cv = (x) => x.match(/光|水|闇|火|自然/g) || [];
+  const hd = [["ギリ", 8, "水"], ["真気楼", 5, "光水闇"], ["エルボ", 4, "光水"], ["ブレイン", 2, "水"], ["真気楼", 5, "光水闇"], ["ラビ", 3, "水"], ["ギリ", 8, "水"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) }));
+  const pf = makePlan(hd, [["光", "水", "闇"], ["水"], ["光"]], false, { turn: 4, free: 3, role: (n) => (n === "ギリ" ? "fin" : "") });
+  ok(pf.charge === "ギリ", `マナ3枚で手札に8コストの切り札が2枚：1枚はマナに置く（${pf.text}）`);
+  const pf2 = makePlan(hd.filter((x) => x.id !== 6), [["光", "水", "闇"], ["水"], ["光"]], false, { turn: 4, free: 3, role: (n) => (n === "ギリ" ? "fin" : "") });
+  ok(pf2.charge !== "ギリ", `1枚だけの切り札は置かない（${pf2.text}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
