@@ -129,3 +129,15 @@ export function extra_qa7(s0) {
     return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }];
   return null;
 }
+
+// 束になったシールドの一番上の表向きのカードだけを動かす：下にあった一番上のカードを、同じ場所のシールドにする（place の前に呼ぶ。id はシールドゾーンに残す）
+export function qa7UpTop(s, id) {
+  const c = s.cards[id];
+  if (!c || !c.up || !(c.under || []).length) return;
+  const at = s.z.shield.indexOf(id);
+  if (at < 0) return;
+  const [nx, ...rest] = c.under;
+  s.cards[nx] = { ...s.cards[nx], under: rest, ...(c.sh0 != null ? { sh0: c.sh0 } : {}) };
+  s.cards[id] = { ...c, under: [] };
+  s.z.shield.splice(at, 0, nx);
+}

@@ -272,6 +272,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const sv7 = Q.extra_qa7("いずれかのシールドゾーンにある表向きのカードを1枚選び、持ち主の墓地に置く。") || [];
   const km7 = Q.extra_qa7("自分のシールドゾーンにある表向きのカードを1枚、裏向きにする。") || [];
   ok(sv7[0] && sv7[0].from === "shield" && sv7[0].upOnly && sv7[0].to === "grave" && km7[0] && km7[0].to === "flip" && km7[0].upOnly, "煌龍 サッヴァーク：離れるかわりに表向きのシールドを墓地へ（払う手順として読む）／カクメイジン：裏向きにする");
+  const ut = { z: { shield: [1, 2] }, cards: { 1: { up: true, under: [3, 4], sh0: 1 }, 2: {}, 3: { up: false }, 4: { up: false } } };
+  Q.qa7UpTop(ut, 1);
+  ok(JSON.stringify(ut.z.shield) === "[3,1,2]" && JSON.stringify(ut.cards[3].under) === "[4]" && !ut.cards[1].under.length, "束の一番上の表向きのカードだけ墓地へ（下のカードはシールドに残る）");
   ok(Q.qa7LookLeft([{ k: "look" }], lk) && (Q.qa7LookBack(lk), lk.z.deck[0] === 9 && !lk.z.look.length && lk.cards[9].up === false), "キング・マニフェスト：効果の終わりに、残った表向きのカードは山札の上に戻す（Q&A 2020.6.26）");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
