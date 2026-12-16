@@ -8895,6 +8895,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (r.same > 14) {
       r.same = 0;
+      // 確かめる用：止まって抜けた場面（効果の手順の種類）を残す
+      try { window.__dmlogCpuEsc = [...(window.__dmlogCpuEsc || []).slice(-30), `${fx ? `${fx.name || ""}:${(fx.steps[fx.i] || {}).k || "wait"}` : pay ? "pay" : evo ? "evo" : "other"}`]; } catch { /* ignore */ }
       if (pay) return setPay(null);
       if (press(/^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/)) return;
     }
