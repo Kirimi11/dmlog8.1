@@ -243,9 +243,14 @@ export function sitSim(e, ctx) {
   if (!ctx) return 0.7;
   let s = 1;
   if (a.turn != null && ctx.turn != null) s *= 0.45 + 0.55 * Math.exp(-Math.abs(a.turn - ctx.turn) / 2.5);
-  if (a.oshield != null && ctx.oshield != null && e.act === "atk") s *= 0.5 + 0.5 * Math.exp(-Math.abs(a.oshield - ctx.oshield) / 1.5);
-  if (a.oblk != null && ctx.oblk != null && e.act === "atk") s *= (a.oblk > 0) === (ctx.oblk > 0) ? 1 : 0.6;
-  if (a.mana != null && ctx.mana != null && e.act !== "atk") s *= 0.75 + 0.25 * Math.exp(-Math.abs(a.mana - ctx.mana) / 3);
+  const atkL = e.act === "atk" || e.act === "aim";
+  if (a.oshield != null && ctx.oshield != null && atkL) s *= 0.5 + 0.5 * Math.exp(-Math.abs(a.oshield - ctx.oshield) / 1.5);
+  if (a.oblk != null && ctx.oblk != null && atkL) s *= (a.oblk > 0) === (ctx.oblk > 0) ? 1 : 0.6;
+  if (a.lethal != null && ctx.lethal != null && atkL) s *= !!a.lethal === !!ctx.lethal ? 1 : 0.5;
+  if (a.oboard != null && ctx.oboard != null && atkL) s *= (a.oboard > 0) === (ctx.oboard > 0) ? 1 : 0.6;
+  // ブロック：自分のシールドの枚数が近いほど
+  if (a.shield != null && ctx.shield != null && e.act === "blk") s *= 0.4 + 0.6 * Math.exp(-Math.abs(a.shield - ctx.shield) / 1.5);
+  if (a.mana != null && ctx.mana != null && !atkL && e.act !== "blk") s *= 0.75 + 0.25 * Math.exp(-Math.abs(a.mana - ctx.mana) / 3);
   if (a.otype && ctx.otype) s *= String(ctx.otype).includes(a.otype) || String(a.otype).includes(ctx.otype) ? 1 : 0.6;
   return s;
 }
@@ -254,9 +259,11 @@ export function exFx(exs, act, c, ctx, roleOf) {
   let s = 0;
   (exs || []).forEach((e) => {
     if (!e || e.act !== act) return;
-    const cs = act === "atk" ? 1 : cardSim(e, c, roleOf);
+    const cs = act === "atk" || act === "aim" || act === "blk" ? 1 : cardSim(e, c, roleOf);
     if (!cs) return;
-    const ss = sitSim(e, ctx);
+    let ss = sitSim(e, ctx);
+    // 使う順番（お手本の seq）：同じカードのあとなら強く、そうでなければ弱く
+    if (act === "use" && e.seq != null && ctx && Array.isArray(ctx.used)) ss *= ctx.used.length ? (e.seq && ctx.used.includes(e.seq) ? 1.3 : 0.5) : e.seq === "" ? 1.1 : 0.5;
     if (ss) s += (e.v || 0) * (e.w || 1) * cs * ss;
   });
   return s;
@@ -284,8 +291,11 @@ export function exLabel(e) {
     charge: e.v > 0 ? "をマナに置く" : "はマナに置かない",
     use: e.v > 0 ? "を早めに使う" : "は急いで使わない",
     atk: e.v > 0 ? "攻撃する" : "攻撃をがまんする",
+    aim: e.v > 0 ? "相手のクリーチャーを攻撃する" : "シールドを攻撃する",
+    blk: e.v > 0 ? "ブロックする" : "ブロックしない",
   }[e.act];
   const when = e.cond && e.cond.length ? "" : SIT_L(e.sit) ? `${SIT_L(e.sit)}（${e.sit.turn}ターン目くらい）${e.sit.otype ? `・相手が「${e.sit.otype}」` : ""}は` : "";
-  const atkWhen = e.act === "atk" && e.sit ? `相手のシールド${e.sit.oshield != null ? e.sit.oshield + "枚" : ""}${e.sit.oblk ? "・ブロッカーあり" : ""}の場面に近いときは` : "";
-  return `${e.act === "atk" ? atkWhen : when}${nm}${doIt}${e.deg ? `（${e.deg}）` : ""}`;
+  const atkWhen = (e.act === "atk" || e.act === "aim") && e.sit ? `相手のシールド${e.sit.oshield != null ? e.sit.oshield + "枚" : ""}${e.sit.oblk ? "・ブロッカーあり" : ""}の場面に近いときは` : "";
+  if (e.act === "blk") return `${e.sit && e.sit.shield != null ? `自分のシールド${e.sit.shield}枚くらいのときは` : ""}${doIt}`;
+  return `${e.act === "atk" || e.act === "aim" ? atkWhen : when}${e.seq ? `《${String(e.seq).split("／")[0]}》のあとに` : ""}${nm}${doIt}${e.deg ? `（${e.deg}）` : ""}`;
 }

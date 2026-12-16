@@ -25,7 +25,7 @@ export function civFit(cards, mana) {
 }
 
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
-// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数 }
+// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 export function makePlan(hand, mana, charged, opt = {}) {
   const H = opt.horizon || 3;
   const turn = opt.turn || 1;
@@ -89,6 +89,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
           // 前の計画と同じ（同じターンに同じカード）なら少し足す
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
+          // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
+          if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 1.5));
           if (ch) s += chargeVal(ch, st.rem) * 0.5;
           const left = rem.filter((x) => !sub.includes(x));
           next.push({ rem: left, civ, ml, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch ? ch.n : null, chargeId: ch ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
