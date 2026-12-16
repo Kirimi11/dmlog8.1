@@ -29,4 +29,7 @@ ok(ms.some((y) => y.k === "spellto" && y.target === "it"), "目的不明の作�
 // Q&A 2025.8.8・2026.6.12（とこしえの超人）：相手が手札以外から出す時、かわりにマナゾーン（手札からは働かない）
 const TK = entryMetas(card("とこしえの超人"))[0];
 ok(!!TK && TK.owner === "opp" && TK.notHand && TK.to === "mana", "とこしえの超人：相手が手札以外から出すクリーチャーはマナへ（Q&A 2025.8.8・2026.6.12）");
+// Q&A 2026.7.9（深淵の逆転撃）：パワーを-∞されたクリーチャーはパワー0以下で破壊される（-99999 として自動で処理）
+const GY = ((effectsOf(card("深淵の逆転撃"), "spell") || {}).steps || []).find((y) => y.k === "oact");
+ok(!!GY && GY.power <= -99999 && GY.until === "turn", "深淵の逆転撃：選んだ相手のクリーチャーのパワーを-∞（Q&A 2026.7.9）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
