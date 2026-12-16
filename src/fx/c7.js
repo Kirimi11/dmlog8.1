@@ -398,8 +398,8 @@ export function fxc7Run(x, api) {
     }
     case "whiteout": {
       const f = { type: "クリーチャー", noEvo: true, notCiv: x.civ };
-      const own = mine.filter((id) => api.matchFilter(f, s0.cards[id].c));
-      const opp = oppBattle(api).filter((o) => o && o.n && !o.nc && (() => { const c = api.oppCard(o.n); return c && api.matchFilter(f, c); })());
+      const own = mine.filter((id) => api.matchFilter(f, s0.cards[id].c, "battle"));
+      const opp = oppBattle(api).filter((o) => o && o.n && !o.nc && (() => { const c = api.oppCard(o.n); return c && api.matchFilter(f, c, "battle"); })());
       const n = own.length + opp.length;
       api.change(`効果：${own.length ? `${own.map((id) => nm(s0, id)).join("")}を裏向きのシールドにし、` : ""}シールドにしたクリーチャー${n}体の数だけ山札の上からシールドを足す`, (s) => {
         own.forEach((id) => api.place(s, id, "shield"));

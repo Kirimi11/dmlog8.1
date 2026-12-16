@@ -1,0 +1,29 @@
+// 公式Q&A（public/qa.json）に合わせたルールの小さなチェック。rules-twin-test.mjs から読み込む（単独でも動く）
+import fs from "node:fs";
+const { matchFilter, parseFilter, effectsOf, entryMetas, entryMetaHit } = await import(new URL("../src/effects.js", import.meta.url).href);
+const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
+const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
+const card = (n) => { const c = db.find((x) => x.n === n || (x.n || "").startsWith(n + "／")); if (!c) throw new Error("no card " + n); const t = tx[c.n]; return t ? { ...c, e: [].concat(t)[0], b: (c.b || []).map((f, i) => ({ ...f, e: [].concat(t)[i + 1] })) } : c; };
+export let fail = 0;
+const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
+// Q&A 2026.10.16（ドールバロム）：闇を含む多色カードは「闇ではないカード」ではない
+const SK = card("真気楼と誠偽感の決断");
+ok(!matchFilter(parseFilter("闇ではないカード"), SK, "hand"), "闇を含む多色カードは闇ではないカードではない（Q&A 2026.10.16）");
+// Q&A 2025.6.20（アルファディオス）：光を含む多色呪文は「光ではない呪文」ではない
+ok(!matchFilter(parseFilter("光ではない呪文"), SK, "hand"), "光を含む多色呪文は光ではない呪文ではない（Q&A 2025.6.20）");
+// Q&A 2023.4.14（レイド・エントリー）：山札に加えてシャッフルしてからメクレイド
+const RE = card("強襲竜 ボルシャック・レイダー");
+const sp = (effectsOf({ ...RE, ...RE.b[0], b: [{ n: "強襲竜 ボルシャック・レイダー", c: RE.c, k: RE.k, t: RE.t, e: RE.e }] }, "spell") || {}).steps || [];
+const iS = sp.findIndex((y) => y.k === "spellto" && y.to === "deck" && y.shuffle);
+const iM = sp.findIndex((y) => y.k === "look" || (y.k === "pick" && y.from === "look"));
+ok(iS >= 0 && sp[iS].target === "now" && (iM < 0 || iS < iM), "レイド・エントリーはすぐ山札に加えてシャッフルし、そのあとメクレイド（Q&A 2023.4.14）");
+// Q&A 2021.12.17・2023.12.15：キャディ・ビートルはマナの枚数よりコストが大きいと出られない（マナから出るカード自身は数えない：SoloPlay 側）
+const CB = card("キャディ・ビートル");
+const m = entryMetas(CB).find((x) => x.costGtMana);
+const T = card("謀遠 テレスコ＝テレス");
+ok(!!m && entryMetaHit(m, T, 4, false) && !entryMetaHit(m, T, 5, false), "キャディ・ビートル：コスト5はマナ4なら出られず、5なら出られる");
+// 目的不明の作戦（公式Q&A）：「唱えた後、墓地に置くかわりに山札の一番下に置く」のは唱えた呪文（この呪文ではない）
+const MK = card("目的不明の作戦");
+const ms = (effectsOf(MK, "spell") || {}).steps || [];
+ok(ms.some((y) => y.k === "spellto" && y.target === "it"), "目的不明の作戦：山札の下に置くのは唱えた呪文");
+if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
