@@ -307,4 +307,14 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(ym.length === 1 && ym[0].k === "opp" && /次の相手のターン、そのクリーチャーは可能であれば攻撃する/.test(ym[0].text), "「相手のクリーチャーを1体選ぶ。」と「次の相手のターン、そのクリーチャーは〜」を1つの依頼にまとめる（ヤミノ・ストライク SP）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
 }
+// 照合9（担当 qa9）
+{
+  const ord = (n, m) => ((effectsOf(card(n), m) || {}).steps || []);
+  const gu = ord("覇王になる男 ググッピー", "creature"), tz = ord("アクア・ツヴァイソード", "creature");
+  ok(gu.length === 1 && gu[0].k === "oact" && gu[0].special === "c7" && gu[0].rop === "topbot" && tz[0] && tz[0].rop === "topbot" && tz[0].f.type === "クリーチャー", "「相手の〜を1つ選ぶ。相手はそれを山札の上か下に置く」：選んだ側は対象だけ選び、上か下かは選ばれた側の画面で選ぶ（ググッピー・アクア・ツヴァイソード）");
+  const bj = ord("超竜バジュラ", "attack"), ro = ord("超神羅ロマノフカイザー・NEX", "creature"), bs = ord("バジュラ・ザ・スター", "attack"), sh = ord("シェル・フォートレス", "creature");
+  ok(bj[0] && bj[0].k === "oact" && bj[0].zone === "mana" && bj[0].to === "grave" && bj[0].n === 2 && bj[0].upTo && ro[1] && ro[1].k === "oact" && ro[1].zone === "mana" && !ro[1].upTo && bs[0] && bs[0].may && sh[0] && sh[0].zone === "mana", "相手のマナゾーンのカードを選んで墓地へ：選んだ側が動かす（超竜バジュラ・ロマノフカイザー・NEX・バジュラ・ザ・スター・シェル・フォートレス）");
+  const zg = ord("卍堕呪 ゾグジグス", "spell"), ad = ord("死神アトミック・デストロイヤー", "spell"), rr = ord("邪眼破壊神R・R・R", "attack");
+  ok(zg[1] && zg[1].k === "draw" && zg[1].per === "movedCards" && zg[2] && zg[2].k === "oact" && zg[2].dynN === "movedCards" && zg[2].to === "hand" && ad[1] && ad[1].who === "opp" && ad[1].dynN === "movedCards" && rr[0] && rr[0].who === "rand" && rr[0].dynN === "cards", "「そのクリーチャーに含まれるカード1枚につき」：引く枚数・戻す数を選んだクリーチャーのカードの数で数える（ゾグジグス：公式Q&A 2019.7.2・アトミック・デストロイヤー・R・R・R）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
