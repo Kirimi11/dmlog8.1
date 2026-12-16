@@ -26,4 +26,7 @@ ok(!!m && entryMetaHit(m, T, 4, false) && !entryMetaHit(m, T, 5, false), "キャ
 const MK = card("目的不明の作戦");
 const ms = (effectsOf(MK, "spell") || {}).steps || [];
 ok(ms.some((y) => y.k === "spellto" && y.target === "it"), "目的不明の作戦：山札の下に置くのは唱えた呪文");
+// Q&A 2025.8.8・2026.6.12（とこしえの超人）：相手が手札以外から出す時、かわりにマナゾーン（手札からは働かない）
+const TK = entryMetas(card("とこしえの超人"))[0];
+ok(!!TK && TK.owner === "opp" && TK.notHand && TK.to === "mana", "とこしえの超人：相手が手札以外から出すクリーチャーはマナへ（Q&A 2025.8.8・2026.6.12）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
