@@ -7,7 +7,7 @@
 //   s5OppHits(s0, a, b, mv, ctx) … 対戦：相手がマナに置いた時・S・トリガーを使った時・召喚以外で出した時など（相手の盤面の変化とログから）
 //   s5Use(s0, info, ctx)      … 自分・相手が呪文を唱えた（カードを使った）時
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
-import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1 } from "../effects.js";
+import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
 import { s1Watchers } from "./s1.js";
 import { oppEnterC4Run } from "./c4.js";
 
@@ -65,10 +65,15 @@ function handledElsewhere(l, card) {
   const key = l;
   if (doneCache.has(key)) return doneCache.get(key);
   let r = false;
-  try {
-    if (s1Watchers({ n: "", t: "クリーチャー", e: l }).length) r = true;
-  } catch {
-    /* 読めない */
+  // 「自分の〜が破壊された時」（leaveWatchers）・「相手のクリーチャーが攻撃する時」（oppAtkC4）・「自分の〜が攻撃する時」（allyAtkC4）
+  for (const fn of [s1Watchers, leaveWatchers, oppAtkC4, allyAtkC4]) {
+    if (r) break;
+    try {
+      const o = fn({ n: "", t: "クリーチャー", e: l });
+      if (Array.isArray(o) ? o.length : o) r = true;
+    } catch {
+      /* 読めない */
+    }
   }
   for (const k of trigKindsS1()) {
     if (r) break;
@@ -213,7 +218,7 @@ const HEADS = [
   [/^自分の、?(他の)?(?:《([^》]+)》ではない)?(.{1,20}?)が(バトル中に)?破壊された時/, (m) => (/この|その|それ|相手/.test(m[3]) ? null : { ev: "destroyed", other: !!m[1], notName: m[2] || null, what: m[3], inBattle: !!m[4] })],
   // ---- 攻撃・ブロック ----
   [/^(?:相手の|相手)クリーチャーが(?:自分を|このクリーチャーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => ({ ev: "ounblk", toMe: /自分を/.test(m[0]) })],
-  [/^相手のクリーチャーが(自分を|このクリーチャーを)?攻撃(?:した|する)時/, (m) => ({ ev: "oatk", target: m[1] === "このクリーチャーを" ? "self" : m[1] ? "player" : "" })],
+  [/^相手のクリーチャーが(自分を|このクリーチャーを)?攻撃(した|する)時/, (m, l, once) => (m[2] === "する" && !once ? null : { ev: "oatk", target: m[1] === "このクリーチャーを" ? "self" : m[1] ? "player" : "" })],
   [/^相手のクリーチャーが攻撃またはブロックした時/, () => ({ ev: "oatk", target: "" })],
   [/^自分の(.{0,20}?)クリーチャーが攻撃(?:された|される)時/, (m) => ({ ev: "atked", what: m[1] + "クリーチャー" })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
@@ -252,6 +257,9 @@ export function s5Watchers(card) {
   for (let li = 0; li < ls.length; li++) {
     const l0 = ls[li].replace(/^\s*[■●]\s*/, "").trim();
     if (!l0 || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0)) continue;
+    // 呪文の「ターンの終わりに〜」は効果の続き。「アンタップしない（できない）」は常在の能力（ほかで読む）
+    if (/呪文/.test(card.t || "") && !/クリーチャー/.test(card.t || "")) continue;
+    if (/アンタップ(?:しない|できない|されない)。?$/.test(l0)) continue;
     // 「〜「ブロッカー」を与え、自分のターンの終わりにアンタップする」
     if (/ターンの終わりにアンタップ(?:する|される)。?$/.test(l0) && /ブロッカー|離れず|リンクしている/.test(l0) && !/^このターン/.test(l0)) {
       const d = endUntap(l0);
@@ -324,7 +332,7 @@ export function s5Watchers(card) {
       if (!m || m.index !== 0) continue;
       const rest = l.slice(m[0].length);
       if (!/^(?:、|は、|においては、)/.test(rest)) continue;
-      d = fn(m, l);
+      d = fn(m, l, once);
       if (d) {
         hm = m;
         break;
