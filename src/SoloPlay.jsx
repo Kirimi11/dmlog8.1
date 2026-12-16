@@ -28,7 +28,7 @@ import { atkIgnoreS2, mustAtkS2, teamNoBlockS2, unattackS2, teamUnattackS2, unta
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
-import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
+import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf, namesDistinct } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
@@ -3058,6 +3058,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bk = hyperBack(fc.c);
       if (bk) s.cards[id] = { ...fc, n: bk.n, c: bk, flipFrom: { n: fc.n, c: fc.c } };
     }
+    // ゾロ・ア・スタートで超次元ゾーンに置いたカードが、ほかの効果で超次元ゾーンを離れたら、次のターンのはじめには出さない（公式Q&A 2026.6.12）担当 qa3
+    if (from === "hyper" && to !== "hyper" && s.zoroBack && !o.zoro) s.zoroBack = s.zoroBack.filter((y) => y !== id);
     // S・トリガー・プラス：自分のターンのはじめからブレイクされた（シールドから手札に来た）自分のシールドの数
     if (from === "shield" && to === "hand") s.brokenMe = (s.brokenMe || 0) + 1;
     // このターンに捨てた手札の数（マスターG・O・D・S）
@@ -3073,7 +3075,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       to = "battle";
     }
     // 「クリーチャーが出る時、かわりにマナゾーン・墓地に置く」メタ能力（自分・相手のバトルゾーンのカード）
-    if (to === "battle" && from !== "battle" && s.cards[id].c && isCreature(s.cards[id].c) && !o.noMeta) {
+    // とこしえの超人「相手が自身の手札以外からカードを出す時」はクリーチャー以外（タマシード・ドラグハート・フィールドなど）にも働く（notHand だけ。公式Q&A 2026.6.11 タマシード）
+    const nonCre = !!s.cards[id].c && !isCreature(s.cards[id].c) && !/呪文/.test(s.cards[id].c.t || ""); // 担当 qa3
+    if (to === "battle" && from !== "battle" && s.cards[id].c && (isCreature(s.cards[id].c) || nonCre) && !o.noMeta) {
       const myTurn = !vs || vsTurn !== "opp";
       const casters = [
         ...s.z.battle.filter((b) => b !== id && s.cards[b].up && s.cards[b].c).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c, mine: true })),
@@ -3086,7 +3090,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (summoned) justSumRef.current.add(id);
       // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
       for (const w of casters) {
-        if (w.mine) continue;
+        if (w.mine || nonCre) continue;
         const na = noAtkOnEnter(w.c);
         if (!na) continue;
         if (na === "all") s.noAtkAll = s.turn;
@@ -3104,6 +3108,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const casterTurn = w.mine ? myTurn : !myTurn;
             if (m.turn === "me" ? !casterTurn : casterTurn) return false;
           }
+          if (nonCre && !m.notHand) return false; // クリーチャー以外は「カードを出す時」（とこしえの超人）だけ 担当 qa3
+          if (m.notHyper && from === "hyper") return false; // 超次元ゾーン以外から出る時（ゾロ・ア・スタート）担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
@@ -3114,7 +3120,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           break;
         }
         if (hit) {
-          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない）`];
+          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
+          if (hit.to === "hyper") s.zoroBack = [...(s.zoroBack || []).filter((y) => y !== id), id]; // 担当 qa3：ゾロ・ア・スタート（公式Q&A 2026.6.12）
           to = hit.to;
           noEnterRef.current.add(id);
           break;
@@ -3639,6 +3646,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle.forEach((id) => hyperOff(s, id));
       if (!noDraw && !later2 && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
+    // 担当 qa3：相手の《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いたクリーチャーを出す（遅延誘発なので、とこしえの超人などの置換は受ける。公式Q&A 2026.6.12）
+    {
+      const zb = (live.current.zoroBack || []).filter((id) => zoneOf(live.current, id) === "hyper");
+      if ((live.current.zoroBack || []).length) change(zb.length ? `ターンのはじめ：《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いた${zb.map((id) => `《${live.current.cards[id].n}》`).join("")}を出す` : "ターンのはじめ：超次元ゾーンから出すクリーチャーはない", (s) => { s.zoroBack = []; });
+      zb.forEach((id) => move(id, "battle", { zoro: true }));
+    }
     // アンタップが済んだので、相手に「相手のターンのはじめに」の効果を処理してもらう
     if (vs) vsSend({ t: "osgo" });
     { const e5 = s5TurnEffs("start"); if (e5.length) queue(e5); } // 担当 s5：「自分のターンのはじめに」（墓地・表向きのシールドにある時・ドローの時も）
@@ -4403,7 +4416,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const seen = declSeenRef.current;
     const keys = rules.filter((r) => /宣言した数字|選んだ数字/.test(r.text)).map((r) => r.text);
     Object.keys(seen).forEach((k) => !keys.includes(k) && delete seen[k]);
-    keys.forEach((k) => !seen[k] && (seen[k] = live.current.z.battle.slice()));
+    // 担当 qa3：解決した時にクリーチャーだったものだけ（タマシードのジャシンは入れない）。一度クリーチャーでなくなっても効果は残る（公式Q&A 2024.6.17）が、バトルゾーンを離れたら別のカード
+    Object.keys(seen).forEach((k) => (seen[k] = seen[k].filter((y) => live.current.z.battle.includes(y))));
+    keys.forEach((k) => !seen[k] && (seen[k] = live.current.z.battle.filter((y) => live.current.cards[y] && live.current.cards[y].c && isCreature(live.current.cards[y].c))));
     return (r) => id == null || !/宣言した数字|選んだ数字/.test(r.text) || !seen[r.text] || seen[r.text].includes(id);
   };
   useEffect(() => { if (vs) declFresh(myRules(), null); }); // 担当 qa2：制限が届いたらすぐ、その時のバトルゾーンを覚える
@@ -7910,6 +7925,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(mv.some((id) => s0.cards[id] && refMatch(c.movedW, s0.cards[id].c)));
     }
     if (c.lookHas) return neg(s0.z.look.some((id) => refMatch(c.lookHas, s0.cards[id].c)));
+    // 担当 qa3：「それがすべて異なる名前なら」（ボルメテウス・ホワイト・ドラゴン・ネクサス）：墓地に置いたカード（見ているカードがなければ動かしたカード）で調べる。ツインパクトはどちらかの面の名前として数える（公式Q&A 2026.11.20）
+    if (c.lookAll && /^異なる名前$/.test(c.lookAll)) {
+      const L = (s0.z.look.length ? s0.z.look : (ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
+      return neg(L.length > 0 && namesDistinct(L.map((id) => s0.cards[id].c)));
+    }
+    // 担当 qa3：「山札の上から3枚を墓地に置いてもよい。それがすべてアビス・カードなら」（禁忌の昇淵 アビスベル）：見ているカードがなければ、いま動かしたカードで調べる
+    if (c.lookAll && c.mv && !s0.z.look.length && !/^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) {
+      const L = ((ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
+      return neg(L.length > 0 && L.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
+    }
     if (c.lookAll && /^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => isCreature(s0.cards[id].c) && costOf(s0.cards[id].c) === costOf(s0.cards[s0.z.look[0]].c))); // 担当 b（3回目）：コストがそろっているか
     if (c.lookAll) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
     if (c.myTurn) return neg(!vs || vsTurn !== "opp");
@@ -8247,6 +8272,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // メクレイドなど（f.face）：ツインパクトは条件に合う面だけ使える。両方合えば選ぶ、片方だけならその面を使う
         const c1 = live.current.cards[id].c;
         const hits = x.f && x.f.face && !spPick && ((c1._sw || c1).b || []).length ? faceHits(x.f, c1) : null;
+        // 各文明1枚ずつ（輪廻虹災）：ツインパクトは実行する面の文明だけを見る。ほかのカードと文明が重ならない面だけ使える（公式Q&A 2026.9.18）
+        if (hits && x.difCiv) {
+          const L = ids.map((y) => difCivFaces(live.current.cards[y].c, civsOf, (i) => faceHits(x.f, live.current.cards[y].c).includes(i)));
+          const okF = difCivFaceOf(L, ids.indexOf(id));
+          if (okF.length) hits.splice(0, hits.length, ...hits.filter((i) => okF.includes(i)));
+        }
         let spS = spPick || undefined;
         let sd;
         if (hits && hits.length === 1) {
@@ -9673,7 +9704,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
     );
   };
-  const hasHyper = rows.some((x) => cardZone(x.c) === "hyper");
+  const hasHyper = rows.some((x) => cardZone(x.c) === "hyper") || !!(st.z.hyper || []).length; // 担当 qa3：ゾロ・ア・スタートで置かれたカードも見えるように
   const hasGr = rows.some((x) => cardZone(x.c) === "gr");
 
   const selCard = sel && st.cards[sel];
@@ -10933,11 +10964,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
-                const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => civsOf(st.cards[y].c)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
+                const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));
-                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.f, st.cards[id].c, zoneOf(st, id) || x.from) || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && (!(x.f && x.f.civManaAny) || civsOf(st.cards[id].c).some((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
+                const ok = allNg ? [] : pextKeep(st, zoneIds.filter((id) => (!x.only || x.only.includes(id)) && (!x.downOnly || st.cards[id].up === false) && (!x.upOnly || st.cards[id].up) && (!x.needHp || (st.cards[id].hp && st.cards[id].up)) && (x.f && x.f.evoSrc ? evoMatch(evoInf, st.cards[id].c) : matchFilter(x.to === "battle" && x.f && x.f.type === "クリーチャー" && !x.f.face ? { ...x.f, face: true } : x.f, st.cards[id].c, zoneOf(st, id) || x.from) /* 担当 qa3：ツインパクトを出すときはクリーチャーの面だけで条件を見る（公式Q&A 2021.9.24 ドラゴンズ・サイン×メヂカラ） */ || (x.to === "battle" && zoneOf(st, id) === "hyper" && hyperFaceFits(x, id, "back", st))) && (!(x.f && x.f.manaLt) || (costOf(st.cards[id].c) || 0) < st.z.mana.length) && (!(x.f && x.f.ltSrc) || !st.cards[x.src] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.src].c) || 0)) && (!(x.f && x.f.ltThat) || x.that == null || !st.cards[x.that] || (costOf(st.cards[id].c) || 0) < (costOf(st.cards[x.that].c) || 0)) && (!(x.f && x.f.civMana) || civsOf(st.cards[id].c).every((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && (!(x.f && x.f.civManaAny) || civsOf(st.cards[id].c).some((v) => st.z.mana.some((mm) => mCivs(st, mm).includes(v)))) && tapOk(st, id, x.tapf)), x.f);
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);

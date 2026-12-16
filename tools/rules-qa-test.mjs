@@ -44,4 +44,74 @@ ok(zs.length === 2 && zs[0].od === "光" && zs[1].od === "闇", "吹貴ゼツ：
 // Q&A 2026.9.18（魔王ザダン）：墓地のカードの枚数以下のコストの闇のカードを墓地から実行（自身を含めて数える）
 const ZD = ((effectsOf(card("七王を統べる者 魔王ザダン"), "creature") || {}).steps || [])[0];
 ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王ザダン：墓地の枚数以下のコストの闇のカード（Q&A 2026.9.18）");
+// Q&A 2026.9.18（輪廻虹災）：ツインパクトは実行する面の文明だけを見る。暴氷・暴冥のクリーチャー側（どちらも自然）は両方は実行できない
+{
+  const { difCivFaces, difCivFaceOk } = await import(new URL("../src/fx/a11.js", import.meta.url).href);
+  const { civsOf } = await import(new URL("../src/deckrules.js", import.meta.url).href);
+  const { faceHits } = await import(new URL("../src/effects.js", import.meta.url).href);
+  const RK = ((effectsOf(card("天地命動 バラギアラ／輪廻虹災"), "spell") || {}).steps || []).find((y) => y.difCiv);
+  const L = ["天地命動 バラギアラ／輪廻暴氷", "天地命動 バラギアラ／輪廻暴冥", "天地命動 バラギアラ／輪廻虹災"].map((n) => { const c = db.find((x) => x.n === n); return difCivFaces(c, civsOf, (i) => faceHits(RK.f, c).includes(i)); });
+  ok(!!RK && RK.f.face && !difCivFaceOk(L.slice(0, 2), { 0: 0, 1: 0 }) && difCivFaceOk(L.slice(0, 2)) && L[2].length === 1, "輪廻虹災：ツインパクトは実行する面の文明だけ（暴氷・暴冥のクリーチャー側は両方は実行できない。Q&A 2026.9.18）");
+}
+// Q&A 2022.4.8・2024.10.18（テック団の波壊Go!）：「バトルゾーンにある相手のコスト5以下のカードをすべて手札に戻す」はクリーチャー以外のカードも戻す
+{
+  const md = ((effectsOf(card("テック団の波壊Go！"), "spell") || {}).steps || [])[0];
+  const o = md && md.options[0].steps[0];
+  ok(!!o && o.k === "oact" && o.who === "all" && o.zone === "battle" && o.to === "hand" && o.f.max === 5 && !o.f.type, "テック団の波壊Go!：相手のコスト5以下のカード（クリーチャー以外も）をすべて手札へ");
+}
+// Q&A 2026.6.12（ゾロ・ア・スタート）：相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりに超次元ゾーンへ（次のターンのはじめに出す）
+{
+  const ZR = entryMetas(card("「業流」の頂 ゾロ・ア・スタート"))[0];
+  ok(!!ZR && ZR.owner === "opp" && ZR.turn === "opp" && ZR.to === "hyper" && ZR.notHyper && ZR.back, "ゾロ・ア・スタート：相手のターンに出る相手のクリーチャーは超次元ゾーンへ（Q&A 2026.6.12）");
+}
+// 「次の自分のターンのはじめまで、相手のクリーチャーはすべて、攻撃もブロックもできない」（切札竜 ボルメテウス・リバース・ドラゴンなど）：行動の制限として自動で止める
+{
+  const RV = ((effectsOf(card("切札竜 ボルメテウス・リバース・ドラゴン"), "creature") || {}).steps || [])[0];
+  const { restrictRules } = await import(new URL("../src/effects.js", import.meta.url).href);
+  ok(!!RV && RV.k === "restrict" && RV.who === "opp" && RV.until === "mystart" && restrictRules(RV.text).length === 2, "ボルメテウス・リバース・ドラゴン：相手のクリーチャーはすべて攻撃もブロックもできない（行動の制限）");
+  const AM = ((effectsOf(card("芸魔龍王 アメイジン"), "creature") || {}).steps || []).find((y) => y.k === "restrict");
+  ok(!AM || AM.who !== "me", "芸魔龍王 アメイジン：「自分の手札の枚数以下のコストを持つ相手のクリーチャー」は自分への制限ではない");
+}
+// Q&A 2026.11.20（ボルメテウス・ホワイト・ドラゴン・ネクサス）：同じツインパクト2枚は、それぞれ異なる名前として扱える。同じ名前のカード（ツインパクトでない）が2枚あれば異なる名前ではない
+{
+  const { namesDistinct } = await import(new URL("../src/fx/a11.js", import.meta.url).href);
+  const C = (n) => db.find((x) => x.n === n);
+  const RD = C("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), CY = C("世界のY チャクラ・デル・フィン"), RV = C("切札竜 ボルメテウス・リバース・ドラゴン"), JO = C("CRYMAX ジャオウガ");
+  ok(!!RD && !!CY && namesDistinct([RV, JO, RD, RD]) && !namesDistinct([RV, JO, CY, CY]) && !namesDistinct([RD, RD, RD]), "ネクサス：同じツインパクト2枚は異なる名前・同じ名前のカード2枚は異なる名前ではない（Q&A 2026.11.20）");
+}
+// ボルメテウス・スクラッパー：「コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する」を自動で選ぶ（クリーチャー以外も）
+{
+  const SC = ((effectsOf(card("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), "spell") || {}).steps || [])[0];
+  ok(!!SC && SC.k === "oact" && SC.sumMax === 6 && SC.to === "grave" && !SC.f.type, "ボルメテウス・スクラッパー：コストの合計6以下の相手のエレメントを好きな数破壊");
+}
+// Q&A 2026.7.17（SSS級侵略 カリスマゾーン）：出た時、相手はこのクリーチャーよりパワーが小さい自身のクリーチャーをすべて、シャッフルして山札の下に置く
+{
+  const CZ = ((effectsOf(card("SSS級侵略 カリスマゾーン"), "creature") || {}).steps || [])[0];
+  ok(!!CZ && CZ.k === "oact" && CZ.who === "all" && CZ.to === "deck" && CZ.bottom && CZ.f.dyn && CZ.f.dyn.srcPower, "カリスマゾーン：パワーが小さい相手のクリーチャーをすべて山札の下へ（Q&A 2026.7.17）");
+}
+// メタルカオスクラッパー・ドラゴン：「その捨てたカードよりコストが小さい相手のエレメントを1つ選び、破壊する」を捨てたカードのコストで自動にする
+{
+  const MC = ((effectsOf(card("メタルカオスクラッパー・ドラゴン"), "creature") || {}).steps || [])[1];
+  ok(!!MC && MC.k === "oact" && MC.ifPrev && MC.f.dyn && MC.f.dyn.add === -1 && MC.f.dyn.cnt[0] === "movedCost", "メタルカオスクラッパー・ドラゴン：捨てたカードよりコストが小さい相手のエレメントを破壊");
+}
+// Q&A 2026.4.10（傀儡秘宝ベンゾルス）：条件で「S・トリガー」を与えるだけのカード（宝魂剣と獄門盾の決断）は「S・トリガー」を持つカードとして数えない
+{
+  const f = parseFilter("「S・トリガー」を持つカード");
+  ok(!matchFilter(f, card("宝魂剣と獄門盾の決断"), "grave") && matchFilter(f, card("デーモン・ハンド"), "grave"), "ベンゾルス：宝魂剣と獄門盾の決断は「S・トリガー」を持つカードではない（Q&A 2026.4.10）");
+}
+// Q&A 2021.9.24（ドラゴンズ・サイン）：メヂカラ・コバルト・カイザー（クリーチャー側は水のドラゴン、呪文側が光）は「光の〜ドラゴン・クリーチャー」として出せない（出すときはクリーチャーの面で見る：SoloPlay の pick to battle で face）
+{
+  const DS = ((effectsOf(card("ドラゴンズ・サイン"), "spell") || {}).steps || [])[0];
+  ok(!!DS && DS.to === "battle" && !matchFilter({ ...DS.f, face: true }, card("メヂカラ・コバルト・カイザー"), "hand"), "ドラゴンズ・サイン：メヂカラ・コバルト・カイザーは出せない（Q&A 2021.9.24）");
+}
+// Q&A 2023.7.21（悪魔右機 フリル）：「相手のコスト3以下のエレメント」はクリーチャー以外（タマシードなど）も選べる
+{
+  const FR = ((effectsOf(card("悪魔右機 フリル"), "creature") || {}).steps || [])[0];
+  ok(!!FR && FR.k === "oact" && FR.f.max === 3 && !FR.f.type && matchFilter(FR.f, card("NEXの手甲"), "battle"), "悪魔右機 フリル：コスト3以下のエレメント（タマシードも）を選べる（Q&A 2023.7.21）");
+}
+// 「バトルゾーンにある相手のコスト3以下のカードを1枚選び、破壊する」（超英雄タイムなど）：クリーチャー以外のカードも選んで自動で処理する
+{
+  const HT = ((effectsOf(card("ボルシャック・スーパーヒーロー／超英雄タイム"), "spell") || {}).steps || [])[0];
+  ok(!!HT && HT.k === "oact" && HT.who === "me" && HT.f.max === 3 && !HT.f.type && HT.to === "grave", "超英雄タイム：相手のコスト3以下のカードを1枚選んで破壊");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
