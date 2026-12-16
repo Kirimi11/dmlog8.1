@@ -58,7 +58,15 @@ export function postQa7(steps, reparse) {
     const nx = steps[i + 1];
     if (x.k === "opp" && nx && nx.k === "opp" && typeof x.text === "string" && typeof nx.text === "string") {
       const t0 = x.text.replace(/^または、相手のターンのはじめに、/, "");
-      if (BARE_PICK.test(t0) && /^(?:そうしたら、|その後、)?(?:この|その)ターン、|^相手は(?:それ|そのクリーチャー|そのシールド|そのカード|そのエレメント)|^そうしたら、/.test(nx.text)) {
+      if (BARE_PICK.test(t0) && /^(?:そうしたら、|その後、)?(?:この|その)ターン、|^次の(?:相手の|自分の)?ターン(?:のはじめまで)?、(?:その|選んだ)|^相手は(?:それ|そのクリーチャー|そのシールド|そのカード|そのエレメント)|^そうしたら、/.test(nx.text)) {
+        // 担当 qa8：「相手の〜を1つ選ぶ。相手はそれを（自身の）〜に置く。」は、選んだ側が動かすのと同じなので、「〜を1つ選び、持ち主の〜に置く」として読めれば自動にする（TOYザマス・雪精 バケラッタ）
+        const mv = typeof reparse === "function" && /^相手は(?:それら?|そのクリーチャー|そのシールド|そのカード|そのエレメント)を、?(?:自身の|自分の)?(?!.*(?:か、|か下|か上|かわりに|好きな|てもよい|ても良い))(.+)$/.exec(nx.text);
+        const rp = mv ? (() => { try { return reparse(`${t0.replace(/選ぶ。?$/, "選び、")}持ち主の${mv[1]}`); } catch { return null; } })() : null;
+        if (Array.isArray(rp) && rp.length && rp.every((y) => y && y.k === "oact" && y.who === "me")) {
+          out.push(...rp);
+          i++;
+          continue;
+        }
         out.push({ ...x, text: `${t0.replace(/。?$/, "。")}${nx.text}` });
         i++;
         continue;
