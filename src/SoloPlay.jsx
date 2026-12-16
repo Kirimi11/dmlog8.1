@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -9058,11 +9058,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
         const selN = document.querySelectorAll("[data-osel]").length;
         const lim = ax.n >= 99 ? cand.length : ax.n || 1;
+        // 危なさ（cpu.js の targetVal）：パワー・コスト・ブレイク数・進化（下のカードごと）・ブロッカー（とどめが近いときは大きく）・まだ攻撃できるか
+        const cx0 = vsTurn === "me" ? cpuCtx() : null;
+        const tvx = { to: ax.to || "", oppTurn: vsTurn !== "me", near: !!cx0 && (cx0.lethal || cx0.ready > cx0.oshield) };
         const val = (i) => {
           const o = list[i];
           if (!o || typeof o !== "object") return 0;
           const c = o.n ? oppCard(o.n) : null;
-          return (o.p || 0) / 1000 + (costOf(c || {}) || 0) * 0.5 + (c && cardTags(c).blocker ? 2 : 0) + (o.tap ? 0 : 0.3);
+          return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
         const left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
         if (selN < Math.min(lim, cand.length) && left.length && r.same < 6) {

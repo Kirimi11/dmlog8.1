@@ -1879,3 +1879,16 @@ export function payPick(free, need, cost, later = []) {
     .forEach((x) => chosen.length < cost && chosen.push(x));
   return chosen.map((x) => x.id);
 }
+
+// 相手のクリーチャーを選ぶ効果（除去・バウンス・タップなど）で、どれを選ぶか：大きいほど先に選ぶ。
+// o：{ p パワー, cost, b ブレイク数, u 下のカードの数（進化）, blk ブロッカー, tap }、x：{ to 行き先（"tap" など）, oppTurn 相手のターン（S・トリガー）, near こちらのとどめが近い }
+// ・とどめが近いときは、止めているブロッカー（タップしていない）をいちばん先に ・進化クリーチャーは下のカードもまとめて消せる
+// ・相手のターンは、まだ攻撃していない（タップしていない）クリーチャーを先に ・タップする効果で、もうタップしているものは選ばない
+export function targetVal(o, x = {}) {
+  if (!o) return 0;
+  if (x.to === "tap" && o.tap) return -1;
+  let v = (o.p || 0) / 1000 + (o.cost || 0) * 0.5 + Math.max(0, (o.b || 1) - 1) * 1.5 + (o.u > 0 ? 1.5 + o.u * 0.5 : 0);
+  if (o.blk) v += x.near && !o.tap ? 12 : 2;
+  if (!o.tap) v += x.oppTurn ? 1.5 : 0.3;
+  return Math.round(v * 10) / 10;
+}

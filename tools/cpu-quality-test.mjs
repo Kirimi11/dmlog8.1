@@ -116,5 +116,17 @@ ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, f
   ok(p2.charge !== "ヒバナ" && p2.steps[0].used === 3, `光の単色を置いて、光闇の3コストをこのターンに使う（${p2.text}）`);
 }
 
+// ---- 10. 除去の対象：いちばん危ないもの・とどめを止めるブロッカー・進化 ----
+{
+  const tv = C.targetVal;
+  const small = { p: 2000, cost: 2, b: 1 }, big = { p: 9000, cost: 7, b: 2 }, blk = { p: 3000, cost: 3, b: 1, blk: 1 };
+  ok(tv(big) > tv(small) && tv(big) > tv(blk), "ふだんは大きい・ブレイクの多いクリーチャーを選ぶ");
+  ok(tv(blk, { near: true }) > tv(big, { near: true }), "とどめが近いときは、止めているブロッカーを先に");
+  ok(tv({ ...blk, tap: 1 }, { near: true }) < tv(big, { near: true }), "タップしているブロッカーは、このターンのとどめを止めない");
+  ok(tv({ p: 5000, cost: 5, b: 1, u: 2 }) > tv({ p: 6000, cost: 5, b: 1 }), "進化クリーチャー（下のカードもまとめて消せる）を先に");
+  ok(tv({ ...small, tap: 1 }, { to: "tap" }) < 0, "タップする効果で、もうタップしているものは選ばない");
+  ok(tv({ p: 4000, cost: 4, b: 1 }, { oppTurn: true }) > tv({ p: 5000, cost: 4, b: 1, tap: 1 }, { oppTurn: true }), "相手のターン（S・トリガー）は、まだ攻撃できるクリーチャーを先に");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
