@@ -23,6 +23,7 @@ import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
+import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -724,7 +725,7 @@ export function playerRestrictions(card) {
         .replace(/^[^:：、。]{1,16}[:：]\s*/, "")
         .split("。")
         .forEach((x) => {
-          const r = restrictionOf(x);
+          const r = restrictionOf(x) || restrictionS2(x); // 担当 s2：「各ターン、相手は〜」「誰も〜」など
           if (r) out.push(r);
         })
     );
@@ -2900,7 +2901,7 @@ export function manaUseBonus(card) {
 // 「このクリーチャーはタップして出る」「…タップして出て、自分のターンのはじめにアンタップしない」
 export function entersTapped(card) {
   if (!card) return false;
-  return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして出(?:る|て)/.test(l.trim())));
+  return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?(?:出(?:る|て)|置かれ)/.test(l.trim())));
 }
 // 「相手のクリーチャーはタップして出る」（永遠のリュウセイ・カイザーなど）→ [{ k: 条件の種類, n }]（自分の場のこのカードが、相手の出すクリーチャーに効く）
 // k: "" いつも / "manacost" 自分のマナの枚数よりコストが小さい / "civil" 自分の cv 文明のクリーチャー・タマシードが n 以上 / "untap" このクリーチャーがアンタップなら / "tap" タップなら / "under" 下にn枚以上 / "lowp" このクリーチャーよりパワーが小さい / "evosa" 進化かSA・マッハファイター / "first" 各ターンはじめて / "oni" シールド合計n以下
@@ -2910,6 +2911,12 @@ export function oppTapIn(card) {
   for (const f of [card, ...(card.b || [])]) {
     for (const l0 of cleanText(f.e || "").split("\n")) {
       const l = l0.replace(/\s+/g, "");
+      // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」「相手のクリーチャーは、タップしてバトルゾーンに置かれる」・水晶武装（自分のマナの裏向きのカードの数）
+      const s2t = oppTapInS2(l);
+      if (s2t) {
+        out.push(s2t);
+        continue;
+      }
       if (!/相手の[^。]*クリーチャーは、?(?:すべて)?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?出る/.test(l) && !/相手のクリーチャーが出る時、そのクリーチャーはタップして出る/.test(l)) continue;
       let m;
       if (/^(?:■|●)?相手のクリーチャーは、?タップして(?:バトルゾーンに)?出る。?$/.test(l)) out.push({ k: "" });
@@ -2929,6 +2936,8 @@ export function oppTapIn(card) {
 }
 export function noStartUntap(card) {
   if (!card) return false;
+  // 担当 s2：「このクリーチャーは、自分のターンのはじめにアンタップしない」「自分のターン開始時に、このクリーチャーはアンタップしない」「このクリーチャーはアンタップしない」（行の頭から。条件つきは除く）
+  if ([card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?(?:このクリーチャーは、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?置かれ、自分のターンのはじめにアンタップしない|このクリーチャーは、?(?:自分のターンのはじめに)?アンタップしない|自分のターン(?:開始時|のはじめ)に、このクリーチャーはアンタップしない)。?$/.test(l.replace(/\s+/g, ""))))) return true;
   return [card, ...(card.b || [])].some((f) => /このクリーチャーは、?(?:バトルゾーンに)?タップして出て、自分のターンのはじめにアンタップしない/.test(cleanText(f.e || "").replace(/\s+/g, "")));
 }
 
