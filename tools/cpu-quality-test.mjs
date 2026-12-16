@@ -217,6 +217,7 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   const after = { oshield: 0, oblk: 0, oblkP: 0, oboard: 1, omax: 6000, board: 3, shield: 5, ready: 1, lethal: true };
   ok(!C.retryAtk(null, before, { p: 1000 }, 0), "ブロッカーがまだ起きていれば、もう一度は攻撃しない");
   ok(C.retryAtk(null, after, { p: 1000 }, 0), "ブロッカーがタップしてとどめをさせるなら、やめたクリーチャーでも攻撃する");
+  ok(C.atkCap(3) === 8 && C.atkCap(9) === 18 && C.atkCap(30) === 20, "攻撃の回数の上限：クリーチャーが9体なら18回（8回で止まって、残りのクリーチャーが攻撃しなかった）");
   // くせでやめた（強さ0.65：相手にブロッカー4000）。そのブロッカーが倒されて相手の盤面が空になった
   const empty = { oshield: 2, oblk: 0, oblkP: 0, oboard: 0, omax: 0, board: 2, shield: 5, ready: 1 };
   ok(C.retryAtk(null, empty, { p: 6000 }, 0.65), `相手の盤面が空になったら、くせでやめたクリーチャーも攻撃する（${C.attackEdge(null, empty, { p: 6000 })}）`);
