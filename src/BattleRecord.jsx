@@ -2286,6 +2286,14 @@ export default function BattleRecord() {
   const [deckOk, setDeckOk] = useState(() => deckOn());
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
+  // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
+  const [savedNote, setSavedNote] = useState("");
+  const savedTimer = useRef(null);
+  const noteSaved = (t) => {
+    setSavedNote(t);
+    clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSavedNote(""), 2200);
+  };
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
@@ -4624,6 +4632,7 @@ export default function BattleRecord() {
       setWinnerPromoManual("");
       setBest8PromoManual("");
       setShowForm(false);
+      noteSaved("記録を更新しました");
       return;
     }
     const entry = {
@@ -4660,6 +4669,7 @@ export default function BattleRecord() {
     setWinnerPromoManual("");
     setBest8PromoManual("");
     setShowForm(false);
+    noteSaved(result === "win" ? "記録しました（勝ち）" : result === "lose" ? "記録しました（負け）" : "記録しました（分け）");
   };
 
   // 大会ごとの写真（使用デッキリスト）。「写真」タブだけに出す
@@ -10092,6 +10102,11 @@ export default function BattleRecord() {
         >
           <Plus size={24} color={th("#fdfaf4")} strokeWidth={2.4} />
         </button>
+      )}
+      {savedNote && (
+        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", whiteSpace: "nowrap" }}>
+          ✓ {savedNote}
+        </div>
       )}
 
       {/* Add form modal */}
