@@ -9150,7 +9150,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
         const to = (fx.dest || x.to || "") + "";
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
-        return gain ? v : -v;
+        // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
+        const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
+        return gain ? v : -v - (planNow ? 5 : 0);
       };
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
       // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
