@@ -6,6 +6,7 @@
 //   s1Battle(s0, id)       … このクリーチャーがバトルする時（バトルの結果を決めたあとに待機に入れる（仮））・「バトルの後、このクリーチャーを破壊する」
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 // ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
+import { qa5FoeMinusBody } from "./qa5.js"; // 担当 qa5
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { isMultiCard } from "./twin.js"; // 担当 twin
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
@@ -253,6 +254,7 @@ export function s1Watchers(card) {
       const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
       steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
     } else steps = bodySteps(body, opp);
+    if (d.ev === "battle" && qa5FoeMinusBody(body)) continue; // 担当 qa5：相手のパワー-N はバトルの計算に入れる（src/fx/qa5.js）
     // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
     if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k)))) steps = [{ k: "manual", text: `（バトルする時）${body}` }];
     // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
