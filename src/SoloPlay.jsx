@@ -25,6 +25,7 @@ import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa
 import { qa6OppTeamMinus, qa6TurnMinusTmp, qa6UndCands, qa6SplitUnd, qa6UndIds, qa6OverJoe } from "./fx/qa6.js"; // 担当 qa6
 import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
+import { qa8PayCount } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -2265,12 +2266,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const st = { paid: false, base: null };
     const opts = pd.av.map((a) => {
       const k0 = rk(), k1 = rk();
-      const need = a.steps.filter((y) => y.k === "pick" && y.from).map((y) => ({ from: y.from, n: y.n || 1 }));
+      const need = a.steps.filter((y) => y.k === "pick" && y.from).map((y) => ({ from: y.from, n: y.n || 1, up: !!y.upOnly }));
       // 払う前の枚数を覚えて、選び終わったら本当に払えたか（必要な枚数が動いたか）を確かめる
-      loseFnRef.current[k0] = () => (st.base = need.map((y) => (live.current.z[y.from] || []).length));
+      // 担当 qa8：表向きのシールドを選ぶ支払い（サッヴァーク・カクメイジン）は、束の下のカードがシールドに残る・裏返すだけで、ゾーンの数が減らないので、束の中の枚数と表向きの数で数える
+      const zn = (s1, y) => qa8PayCount(s1, y.from, y.up);
+      loseFnRef.current[k0] = () => (st.base = need.map((y) => zn(live.current, y)));
       loseFnRef.current[k1] = () => {
         const s1 = live.current;
-        const ok = need.every((y, i) => st.base && st.base[i] - (s1.z[y.from] || []).length >= y.n);
+        const ok = need.every((y, i) => st.base && st.base[i] - zn(s1, y) >= y.n); // 担当 qa8
         if (!ok) return;
         st.paid = true;
         if (a.e.once) onceRef.current.add(a.key);

@@ -277,4 +277,17 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(JSON.stringify(ut.z.shield) === "[3,1,2]" && JSON.stringify(ut.cards[3].under) === "[4]" && !ut.cards[1].under.length, "束の一番上の表向きのカードだけ墓地へ（下のカードはシールドに残る）");
   ok(Q.qa7LookLeft([{ k: "look" }], lk) && (Q.qa7LookBack(lk), lk.z.deck[0] === 9 && !lk.z.look.length && lk.cards[9].up === false), "キング・マニフェスト：効果の終わりに、残った表向きのカードは山札の上に戻す（Q&A 2020.6.26）");
 }
+// 照合8（担当 qa8）
+{
+  const Q = await import("../src/fx/qa8.js");
+  const Q7 = await import("../src/fx/qa7.js");
+  const sv = { z: { shield: [1, 2] }, cards: { 1: { up: true, under: [3], sh0: 1 }, 2: {}, 3: { up: false } } };
+  const b0 = Q.qa8PayCount(sv, "shield", true);
+  Q7.qa7UpTop(sv, 1);
+  sv.z.shield = sv.z.shield.filter((x) => x !== 1);
+  const fl = { z: { shield: [5] }, cards: { 5: { up: true } } };
+  const f0 = Q.qa8PayCount(fl, "shield", true);
+  fl.cards[5].up = false;
+  ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
