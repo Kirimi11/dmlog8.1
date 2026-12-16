@@ -24,6 +24,7 @@ import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from 
 import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort, qa5ExlOf, qa5ExlDrop } from "./fx/qa5.js"; // 担当 qa5
 import { qa6OppTeamMinus, qa6TurnMinusTmp, qa6UndCands, qa6SplitUnd, qa6UndIds, qa6OverJoe } from "./fx/qa6.js"; // 担当 qa6
 import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
+import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -2201,7 +2202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let ok = true;
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && n.z[y.from]) {
-            const cand = n.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, n.cards[c].c || n.cards[c], y.from)));
+            const cand = n.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, n.cards[c].c || n.cards[c], y.from)) && (!y.upOnly || n.cards[c].up)); // 担当 qa7：表向きのシールドだけ（サッヴァーク）
             if (!y.upTo && cand.length < (y.n || 1)) ok = false;
             return { ...y, only: cand };
           }
@@ -2242,7 +2243,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let ok = true, price = 0;
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && s.z[y.from]) {
-            const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[c].c || s.cards[c], y.from)));
+            const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[c].c || s.cards[c], y.from)) && (!y.upOnly || s.cards[c].up)); // 担当 qa7：表向きのシールドだけ
             if (!y.upTo && cand.length < (y.n || 1)) ok = false;
             price += (y.n || 1) * (y.from === "hand" || y.from === "shield" ? 3 : y.from === "battle" ? 4 : y.from === "mana" ? 2 : 1);
             return { ...y, only: cand };
@@ -3125,6 +3126,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    if (o.upTop && from === "shield") qa7UpTop(s, id); // 担当 qa7：束の一番上の表向きのカードだけ動かす（下のカードはシールドに残る）
     // 超次元ゾーンのドラグハート・サイキックを裏の面（龍解・覚醒した面）で出す（o.back：裏で出すカードのid の配列）
     if (to === "battle" && from && from !== "battle" && Array.isArray(o.back) && o.back.includes(id)) {
       const fc = s.cards[id];
@@ -3185,6 +3187,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (nonCre && !m.notHand) return false; // クリーチャー以外は「カードを出す時」（とこしえの超人）だけ 担当 qa3
           if (m.notHyper && from === "hyper") return false; // 超次元ゾーン以外から出る時（ゾロ・ア・スタート）担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
+          if (!qa7ManaMore(m, w.mine ? s.z.mana.length : ((oppSnapRef.current && oppSnapRef.current.mana) || []).length, w.mine ? (((oppSnapRef.current && oppSnapRef.current.mana) || []).length) : s.z.mana.length - (from === "mana" ? 1 : 0))) return false; // 担当 qa7：ガイアハザード（書いた人のマナが多ければ）
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
         });
@@ -3353,6 +3356,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の途中で一瞬でも山札が0枚になったら、山札が0枚になったとみなす（104.2b）。山札の中での移動・見ているだけのときは除く
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
+    if (from === "battle" && to !== "battle") s.lkTap = { ...(s.lkTap || {}), [id]: !!s.cards[id].tap }; // 担当 qa7：離れる直前にタップしていたか（「これがタップされていれば」）
     const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
@@ -3758,7 +3762,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vs) return;
     if ((live.current.xturn || 0) > 0) {
       // 追加ターン：相手にターンを渡さず、もう一度自分のターン（ターンの終わりの効果が済んでから始まる）
-      change("追加ターン：相手にターンを渡さず、もう一度自分のターンを行う", (s) => (s.xturn = (s.xturn || 0) - 1));
+      change("追加ターン：相手にターンを渡さず、もう一度自分のターンを行う", (s) => ((s.xturn = (s.xturn || 0) - 1), (s.inXT = (s.turn || 0) + 1))); // 担当 qa7：inXT＝追加ターンのターン番号
       flash("追加ターン：もう一度自分のターンです", 3000);
       autoRef.current = true;
       showMyTurn();
@@ -7186,6 +7190,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const { srcCiv, ...rest } = x.f;
       y.f = { ...rest, civ: sc ? civsOf(sc.c) : [] };
     }
+    if (x.f && x.f.qa7Atk) { y = qa7AtkDyn(y, s0, f, costOf); if (!y) return flash(`${x.cond || "効果"}：攻撃しているクリーチャーがわからないので飛ばします`, 3000), null; } // 担当 qa7：攻撃しているクリーチャーよりコストが小さい
     if ((x.f && x.f.dyn) || x.dynPow) return fxaDyn(y, fxaApi((f && f.src) || x.src));
     return y;
   };
@@ -7934,6 +7939,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const ifOk = (c, s0 = live.current, ctx = fxRef.current) => {
     const neg = (r) => (c.neg ? !r : r);
     const src = ctx && ctx.src;
+    if (c.qa7) return neg(ifQa7(c, s0, src, vs ? vsTurnRef.current !== "opp" : true)); // 担当 qa7：これがタップされていれば・追加ターン中でなければ
     if (c.qa4) return neg(ifQa4(c, s0, src)); // 担当 qa4：コストを少なくして召喚していれば（src/fx/qa4.js）
     if (c.a12) return neg(ifA12(c, s0, src, { stamp: a12Stamp(s0) })); // 担当 a（12回目）（src/fx/a12.js）
     // 担当 c：「各ターン、はじめて〜した時」（そのターン1度だけ）・「自分が〇〇の呪文を唱えた時」
@@ -8261,7 +8267,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 盤面で決まる数・条件（手札の枚数以下のコスト、こうして捨てたカード1枚につき など）をいま決める
-      if ((x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
@@ -8300,6 +8306,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       i++;
     }
     if (i < steps.length) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i, sel: [], all: false, wait }); // memo：手順のあいだで覚えておく値（担当 a 12回目：卍夜の降凰祭のドルスザク）
+    if (qa7LookLeft(steps, live.current)) change(`見ているカード${live.current.z.look.length}枚を山札の上に戻す（効果の終わり）`, qa7LookBack); // 担当 qa7：総合ルール401.5（キング・マニフェストの公式Q&A 2020.6.26）
     const mdNg = steps.find((y) => y.k === "md" && y.ok === false);
     const ifNg = steps.find((y) => y.k === "if" && y.ok === false);
     if (f.name && ifNg && !mdNg) flash(`《${f.name}》：条件「${ifNg.text}」を満たしていないので、その部分は飛ばしました`, 4000);
@@ -8598,7 +8605,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // ～そして覚醒へ…～などで与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
       const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
-        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds }));
+        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));
@@ -8633,7 +8640,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (from || parentOf(st, id))
         change(x.sum && x.to === "battle" ? `効果：《${st.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : `効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-          place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}) });
+          place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
           if (ev) stackEvo(s, id, ev);
         });
       return fxNext([], false, x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : []);
