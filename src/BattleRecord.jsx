@@ -6224,7 +6224,7 @@ export default function BattleRecord() {
               削除
             </button>
           )}
-          <button onClick={() => setBoardManage(null)} style={styles.closeBtn}>
+          <button onClick={() => setBoardManage(null)} style={styles.closeBtn} aria-label="閉じる">
             <X size={14} />
           </button>
           <div style={{ fontSize: 11, color: th("#94a3b8"), width: "100%" }}>
@@ -8226,7 +8226,7 @@ export default function BattleRecord() {
           <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <span style={styles.modalTitle}>配色を選ぶ</span>
-              <button onClick={() => setThemeOpen(false)} style={styles.closeBtn}>
+              <button onClick={() => setThemeOpen(false)} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -8287,6 +8287,7 @@ export default function BattleRecord() {
               <button
                 onClick={() => setPointsBreakdownOpen(false)}
                 style={styles.closeBtn}
+                aria-label="閉じる"
               >
                 <X size={18} />
               </button>
@@ -10101,7 +10102,7 @@ export default function BattleRecord() {
               <span style={styles.modalTitle}>
                 {editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : "対戦を記録"}
               </span>
-              <button onClick={closeForm} style={styles.closeBtn}>
+              <button onClick={closeForm} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -10615,7 +10616,7 @@ export default function BattleRecord() {
               <span style={styles.modalTitle}>
                 {editingProfileId ? "相手デッキを編集" : "相手デッキを登録"}
               </span>
-              <button onClick={closeProfileForm} style={styles.closeBtn}>
+              <button onClick={closeProfileForm} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -12771,7 +12772,8 @@ const baseStyles = {
     background: "transparent",
     color: "#8a7a5c",
     cursor: "pointer",
-    padding: 4,
+    padding: 9, // 指で押しやすく（見た目の位置は margin で変えない）
+    margin: -5,
   },
   resultPicker: { display: "flex", gap: 8, marginBottom: 16 },
   modeToggleRow: {
