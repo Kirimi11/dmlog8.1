@@ -46,7 +46,7 @@ import { fxd8Run, perD8 } from "./fx/d8.js"; // 担当 d（7回目）
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
-import { qa4NoteTap, qa4TapView } from "./fx/qa4.js"; // 担当 qa4
+import { qa4NoteTap, qa4TapView, perQa4 } from "./fx/qa4.js"; // 担当 qa4
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
@@ -6889,6 +6889,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
+    if (p.qa4) return perQa4(p, fxRef.current, { oppCard, costOf }); // 担当 qa4：選んだ相手のクリーチャーのコスト（src/fx/qa4.js）
     if (p.s6) return s6CountIn(p.s6, s0, src); // 担当 qa4：「相手のタップしているクリーチャー1体につき、カードを引く」（src/fx/s6.js の s6Count）
     if (p.b7) return perB7(p, s0, { key: b7Key(s0) }); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした相手のシールドの数（src/fx/b7.js）
     if (p.a12) return perA12(p, s0, src, fxRef.current); // 担当 a（12回目）：召喚する時に破壊した数など（src/fx/a12.js）

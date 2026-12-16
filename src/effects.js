@@ -28,7 +28,8 @@ import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のう
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { s6Buffs, s6Per } from "./fx/s6.js"; // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
+import { s6Buffs, s6Per } from "./fx/s6.js";
+import { extra_qa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -1264,6 +1265,11 @@ function parseSentence(s0, ctx) {
   // 担当 d（7回目）の読み取り（src/fx/d8.js）：決まった文だけ
   {
     const y = extra_d8(String(s0 || "").trim(), ctx || {});
+    if (y) return y;
+  }
+  // 担当 qa4（公式Q&Aとの照合4。src/fx/qa4.js）：決まった文だけ
+  {
+    const y = extra_qa4(String(s0 || "").trim(), { parseFilter });
     if (y) return y;
   }
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）

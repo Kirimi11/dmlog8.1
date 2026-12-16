@@ -139,4 +139,11 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   qa4NoteTap(snap, { to: "tap", zone: "battle", who: "me", f: { type: "クリーチャー" } }, [0]);
   ok(qa4TapView(snap).battle.filter((o) => o.tap).length === 2 && qa4TapView({ battle: [] }).battle.length === 0, "対戦：タップを送ったクリーチャーは盤面が届くまでタップとして数える");
 }
+// 照合4：「その選んだクリーチャーよりもコストが小さいゴッドを1つ、自分の墓地から出してもよい」（野望の決闘・ヴィオラの黒像）：選んだ相手のクリーチャーのコストで上限を決める
+{
+  const YB = ((effectsOf(card("野望の決闘"), "spell") || {}).steps || []);
+  const { perQa4 } = await import("../src/fx/qa4.js");
+  ok(YB[1] && YB[1].k === "pick" && YB[1].from === "grave" && YB[1].to === "battle" && YB[1].f.dyn && YB[1].f.dyn.add === -1 && YB[2] && YB[2].elsePrev, "野望の決闘：選んだクリーチャーよりコストが小さいゴッドを墓地から出す・出さなければ引く");
+  ok(perQa4({ qa4: "oCost" }, { oNames: ["x"] }, { oppCard: () => ({ k: "7" }), costOf: (c) => +c.k }) === 7 && perQa4({ qa4: "oCost" }, {}, {}) === null, "選んだ相手のクリーチャーのコストを数える（一人回しでは飛ばす）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
