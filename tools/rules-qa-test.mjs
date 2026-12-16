@@ -89,4 +89,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const CZ = ((effectsOf(card("SSS級侵略 カリスマゾーン"), "creature") || {}).steps || [])[0];
   ok(!!CZ && CZ.k === "oact" && CZ.who === "all" && CZ.to === "deck" && CZ.bottom && CZ.f.dyn && CZ.f.dyn.srcPower, "カリスマゾーン：パワーが小さい相手のクリーチャーをすべて山札の下へ（Q&A 2026.7.17）");
 }
+// メタルカオスクラッパー・ドラゴン：「その捨てたカードよりコストが小さい相手のエレメントを1つ選び、破壊する」を捨てたカードのコストで自動にする
+{
+  const MC = ((effectsOf(card("メタルカオスクラッパー・ドラゴン"), "creature") || {}).steps || [])[1];
+  ok(!!MC && MC.k === "oact" && MC.ifPrev && MC.f.dyn && MC.f.dyn.add === -1 && MC.f.dyn.cnt[0] === "movedCost", "メタルカオスクラッパー・ドラゴン：捨てたカードよりコストが小さい相手のエレメントを破壊");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
