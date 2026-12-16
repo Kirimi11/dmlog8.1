@@ -185,7 +185,22 @@ const civShort = (need, pools) => {
   return need.filter((_, v) => !tryV(v, new Array(pools.length).fill(false)));
 };
 // 山札の枚数（山札の上から見ているカードも山札にあるものとして数える）
-const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFrom && s0.z.look.length) ? s0.z.look.length : 0);
+// 置いておいた見ているカードの残り（いちばん新しいもの）を、見ているカードに戻す
+const unholdLook = (s) => {
+  const hs = (s.lookHold || []).slice();
+  const h = hs.pop();
+  if (hs.length) s.lookHold = hs;
+  else delete s.lookHold;
+  if (!h) return;
+  const ids = h.ids.filter((id) => s.cards[id] && !Object.values(s.z).some((v) => v.includes(id)));
+  if (!ids.length) return;
+  s.z.look = [...ids, ...s.z.look.filter((id) => !ids.includes(id))];
+  s.lookFrom = h.from;
+  s.lookUp = h.up;
+  if (h.rv) s.reveal = h.rv;
+};
+// lookHold：メクレイドなどで使ったカードの処理が終わるまで置いておく、見ているカードの残り（山札の上にあるものとして数える）
+const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFrom && s0.z.look.length) ? s0.z.look.length : 0) + (s0.lookHold || []).reduce((a, h) => a + (h.from === "deck" ? h.ids.length : 0), 0);
 // 表向きのG城（シールドゾーンにあっても、常在効果はバトルゾーンのカードと同じように働く）
 const castleUps = (s0) => s0.z.shield.filter((g) => s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
 const activeGuards = (s0) => {
@@ -6049,7 +6064,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1 };
+  const AUTO = { nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -6739,6 +6754,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "shkeep":
+        return [];
+      case "unhold":
+        // メクレイドなど：使ったカードの処理が終わったので、置いておいた見ているカードの残りを戻す（続く「残りを山札の下に置く」で動かす）
+        if ((s0.lookHold || []).length) change(`効果：使ったカードの処理が終わったので、見ているカードの残りを動かす`, (s) => unholdLook(s));
         return [];
       case "losefx": {
         const f = loseFnRef.current[x.key];
@@ -7556,6 +7575,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash("相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」で、相手が選びます", 3500);
         continue;
       }
+      // 効果の中で選んだツインパクトの面を使う（メクレイドなどで両方の面が条件に合うとき）：呪文の面・進化元を選ぶ手順は、この効果の中で続けて処理する
+      // （そのあとで見ているカードの残りを動かす）。クリーチャーの面の「出た時」は待機に入れる（残りを動かしたあとで処理）
+      if (x.k === "self" && x.to === "cast" && x.auto && x.byFx && live.current.cards[x.src]) {
+        const r = useTrigger(x.src, x.spellSide, x.side, true).map((y) => ({ ...y, src: y.src != null ? y.src : x.src }));
+        if (x.spellSide || (r[0] && (r[0].k === "modes" || (r[0].k === "self" && r[0].to === "battle")))) steps.splice(i + 1, 0, ...r);
+        else if (live.current.z.battle.includes(x.src)) wait.push(...flatEffs([effFor(x.src, "creature")].filter(Boolean)));
+        i++;
+        continue;
+      }
       if (!isAuto(x)) break;
       if (x.k === "note" && x.memo) {
         change(`メモ：${x.text}`, () => {});
@@ -7744,6 +7772,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         fxRef.current = { ...cur, moved: ids, steps: cur.steps.map((y, k) => (k === j || k === ji ? { ...y, ids } : y)) };
       }
       const effs = ids.filter((id) => !isSpell(live.current.cards[id].c) && live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean);
+      // 見ているカードから使ったとき（メクレイド・ガチャンコなど）：残りのカードは、使ったカードの処理（呪文の効果・面の選択・進化）が終わるまで置いておく
+      // （その間の山札を見る・引く効果で混ざらないように、見ているカードから外す。処理のあとの unhold で戻し、続く「残りを〜」で動かす）
+      const holdIds = x.from === "look" && ins.length ? live.current.z.look.filter((id) => !ids.includes(id)) : [];
+      if (holdIds.length) {
+        change(`効果：見ているカードの残り${holdIds.length}枚は、使ったカードの処理が終わるまで置いておく`, (s) => {
+          s.lookHold = [...(s.lookHold || []), { ids: holdIds, from: s.lookFrom || "deck", rv: s.reveal || null, up: s.lookUp }];
+          s.z.look = s.z.look.filter((id) => !holdIds.includes(id));
+          if (!s.z.look.length) s.lookFrom = null;
+        });
+        return fxNext([...ins, { k: "unhold", src: fx.src }], false, spPick ? [] : effs);
+      }
       return fxNext(ins, false, spPick ? [] : effs);
     }
     if (x.k === "pick" && x.to === "keep" && (x.from === "hand" || x.from === "mana")) {
@@ -7888,6 +7927,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   fxDoRef.current = fxDo;
   // 相手の攻撃に宣言できること（ブロック・ニンジャ・ストライク・効果の処理）が何もなければ、自動で攻撃を受ける（バトルも自動）
   vsTakeRef.current = vsTake;
+  // 置いておいた見ているカードの残りが、効果の中止などで戻されないまま効果が終わったら、見ているカードに戻す（手で戻せるように）
+  const holdLeft = !fx && (st.lookHold || []).length ? 1 : 0;
+  useEffect(() => {
+    if (!holdLeft) return;
+    const t = setTimeout(() => {
+      if (fxRef.current || pendRef.current.length || !(live.current.lookHold || []).length) return;
+      change("見ているカードの残りを戻す（効果の処理が途中で終わったため）", (s) => {
+        while ((s.lookHold || []).length) unholdLook(s);
+      });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [holdLeft]);
   const takeKey = vs && st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !fx ? 1 : 0;
   useEffect(() => {
     if (!takeKey) return;
