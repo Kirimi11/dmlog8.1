@@ -57,6 +57,18 @@ const ZN = {
 };
 // 攻撃中のカード（ハイパーモード中なら印をつける：条件「ハイパーモード状態の」用）
 const atC = (at) => (at && at.hy ? { ...at.c, _hy: 1 } : at && at.c);
+// タマシード/クリーチャーの「〜なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない」を読む（{ civ, n } か { grave }）
+const TC_RULE = new WeakMap();
+const tamaCreRule = (c) => {
+  if (!c || !/タマシード/.test(c.t || "") || !/クリーチャー/.test(c.t || "")) return null;
+  if (TC_RULE.has(c)) return TC_RULE.get(c);
+  const e = c.e || "";
+  let m, r = null;
+  if ((m = e.match(/自分の、?(光|水|闇|火|自然)の、?クリーチャーまたは(?:(?:光|水|闇|火|自然)の)?タマシードが合計(\d+)つ以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない/))) r = { civ: m[1], n: +m[2] };
+  else if ((m = e.match(/自分の墓地にカードが(\d+)枚以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない/))) r = { grave: +m[1] };
+  if (e) TC_RULE.set(c, r); // 効果文を読み込む前は覚えない
+  return r;
+};
 const SHORT = { deck: "山札", hand: "手札", battle: "バトル", mana: "マナ", shield: "シールド", grave: "墓地", hyper: "超次元", gr: "超GR", look: "見ている", use: "使う" };
 
 function setup(rows, first) {
@@ -1424,6 +1436,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s.cards[id];
     if (c && c.hp && c.hy) s.cards[id] = { ...c, c: c.hp.off, hy: 0 };
   };
+  // タマシード/クリーチャー：「自分の〇のクリーチャーまたは〇のタマシードが合計4つ以上（ダーゼンは墓地10枚以上）なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない」
+  // 条件を満たさない間は、カードをタマシードだけのもの（パワーなし）に差し替える。バトルゾーンを離れたら元に戻す（バトルゾーン以外では常にクリーチャーでもある）
+  const tamaCreFix = (s) => {
+    Object.keys(s.cards).forEach((id) => {
+      const x = s.cards[id];
+      if (!x || !x.c) return;
+      const org = x.c._tcOrg || x.c;
+      const rule = tamaCreRule(org);
+      if (!rule) return;
+      let off = false;
+      if (s.z.battle.includes(id) && x.up !== false) {
+        if (rule.grave) off = s.z.grave.length < rule.grave;
+        else off = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && civsOf(s.cards[b].c).includes(rule.civ) && [s.cards[b].c, ...(s.cards[b].c.b || [])].some((f) => /クリーチャー|タマシード/.test((f && f.t) || ""))).length < rule.n;
+      }
+      if (off && !x.c._tcOrg) s.cards[id] = { ...x, c: { ...org, t: "タマシード", p: "", _tcOrg: org } };
+      else if (!off && x.c._tcOrg) s.cards[id] = { ...x, c: org };
+    });
+  };
   const hyperCheck = (prev, n) => {
     // Zラッシュ：お互いどちらかのシールドが離れたとき（一人回しでは相手のシールドの数が減ったとき）
     if (!prev.z.shield.some((id) => !n.z.shield.includes(id)) && !(!vs && n.opp < prev.opp)) return;
@@ -1563,6 +1593,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = clone(live.current);
     const prev = live.current;
     if (fn(n) === false) return;
+    tamaCreFix(n);
     let label = label0;
     if (n.exlMsg) {
       label += `（${n.exlMsg.join("・")}）`;
@@ -8936,7 +8967,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             return [
               <div key={"b" + i} data-oppc={i} className="dmCard" style={{ position: "relative", borderRadius: 4, boxShadow: on ? "0 0 0 3px #e0533d, 0 0 14px rgba(224,83,61,.8)" : tgt ? "0 0 0 2px rgba(224,83,61,.55)" : "none", transition: "box-shadow .15s" }}>
                 <div style={{ transform: b.tap ? "rotate(90deg)" : "none", margin: b.tap ? `0 ${(ow * 0.2) | 0}px` : 0, flexShrink: 0, transition: "transform .25s ease" }}>{c ? <WideCard card={c} name={b.n} width={ow} onClick={() => onZoom({ c, n: b.n })} /> : <CardBack w={ow} />}</div>
-                {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
+                {c && c.p && !b.nc && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                 {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                 {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
                 {b.u > 0 && (
@@ -9356,7 +9387,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <div key={"b" + i} data-oppc={i} style={{ position: "relative", borderRadius: 4, outline: drag && drag.oppc === i ? `3px solid ${P.accent}` : "none" }}>
                         {small(b.n, 40, "b" + i, b.tap)}
                         {oau.length > 0 && <span title={oau.map((x) => `《${x.n}》`).join("")} style={{ position: "absolute", left: "50%", top: -6, transform: "translateX(-50%)", zIndex: 3, padding: "0 3px", borderRadius: 6, background: "#8a4fd1", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>オーラ{oau.length}</span>}
-                        {c && c.p && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
+                        {c && c.p && !b.nc && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                         {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
                         {b.u > 0 && (
@@ -12434,6 +12465,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     )}
                   </>
                 )}
+                {selFrom === "battle" && selCard.c && selCard.c._tcOrg && <div style={{ width: "100%", fontSize: 11, color: P.accent }}>タマシード/クリーチャー：{(r => (r && r.grave ? `自分の墓地にカードが${r.grave}枚以上` : r ? `自分の${r.civ}のクリーチャー・タマシードが合計${r.n}つ以上` : "条件"))(tamaCreRule(selCard.c._tcOrg))}ないので、いまはクリーチャーではなくタマシードとして扱います（攻撃・ブロックできません）</div>}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && sickOf(sel) && <div style={{ width: "100%", fontSize: 11, color: P.accent }}>このターンに出たので召喚酔い中です（攻撃はそのまま記録できます）{keywordsOf(selCard.c).has("マッハファイター") ? "。マッハファイターなのでクリーチャーは攻撃できます" : ""}{plHaste(sel) ? "。このターンはプレイヤーを攻撃できます" : ""}</div>}
                 {(selFrom === "battle" || selFrom === "mana") && (
                   <button
