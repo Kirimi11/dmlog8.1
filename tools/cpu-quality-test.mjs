@@ -151,5 +151,15 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(cardTags({ t: "呪文", e: "S・トリガー\nクリーチャーを1体選び、持ち主の手札に戻す。" }).removal, "「クリーチャーを1体選び、手札に戻す」も除去に数える");
 }
 
+// ---- 14. 相手にクリーチャーがいない：除去だけのカード（3枚ある）をマナに置き、使えるクリーチャーは残す ----
+{
+  const R = { removal: 1, spell: 1 }, CR = { creature: 1 };
+  const hd = [["DH", 6, R], ["DH", 6, R], ["DH", 6, R], ["ストーム", 4, CR], ["ハンドガン", 3, CR], ["ボル", 6, CR]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: [], tags: h[2] }));
+  const p0 = makePlan(hd, [[], [], [], []], false, { turn: 5, free: 4, ocr: 0 });
+  ok(p0.charge === "DH", `相手にクリーチャーがいなければ、除去をマナに置く（${p0.text}）`);
+  const p1 = makePlan(hd.slice(0, 1).concat(hd.slice(3)), [[], [], [], [], [], []], true, { turn: 7, free: 6, ocr: 0 });
+  ok(!p1.now.includes("DH"), `相手にクリーチャーがいなければ、このターンに除去を使う予定にしない（${p1.text}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

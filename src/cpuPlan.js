@@ -27,6 +27,8 @@ export function civFit(cards, mana) {
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
 // opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
+// 除去だけのカード（ドロー・マナ加速・ハンデス・クリーチャーではない）
+const remOnly = (c) => !!(c && c.tags && c.tags.removal && !c.tags.creature && !c.tags.draw && !c.tags.boost && !c.tags.handes);
 export function makePlan(hand, mana, charged, opt = {}) {
   const H = opt.horizon || 4; // 4ターン先まで（3ターンだと、5コストのカードを残す値打ちが見えず、今使える安いカードをマナに置いてしまう）
   const turn = opt.turn || 1;
@@ -76,7 +78,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
         let av = m - (ch && (ch.civ || []).length > 1 ? 1 : 0);
         // このターンは、もうタップしたマナは使えない（opt.free：いま使えるマナの数。使ったあとで計画を立て直すときに効く）
         if (k === 0 && opt.free != null) av = Math.min(av, opt.free + (ch && (ch.civ || []).length <= 1 ? 1 : 0));
-        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)));
+        // 相手にクリーチャーがいない（opt.ocr === 0）：除去だけのカードはこのターンは使わない（あとのターンは半分の値打ち）
+        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)) && !(k === 0 && opt.ocr === 0 && remOnly(c)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
         ok.forEach((c) => {
@@ -90,6 +93,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
         subs.forEach((sub) => {
           const used = sub.reduce((a, x) => a + (x.cost || 0), 0);
           let s = used + sub.length * 0.3;
+          if (opt.ocr === 0) sub.forEach((c) => remOnly(c) && (s -= (c.cost || 0) * 0.5));
           // 文明が多いカードを同じターンに何枚も使うと、マナの色が足りないことがある：少しだけ下げる
           const need = new Set(sub.flatMap((x) => x.civ || []));
           if (need.size > m) s -= 2;
