@@ -19,6 +19,7 @@ import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
 import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
+import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
@@ -265,6 +266,7 @@ export function cleanText(e) {
   t = normA12(t); // 担当 a（12回目）（src/fx/a12.js）
   t = normA13(t); // 担当 a（13回目）（src/fx/a13.js）
   t = normS4(t); // 担当 s4（src/fx/s4.js）：手札から捨てられる時の置換
+  t = normS1(t); // 担当 s1（src/fx/s1.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
@@ -1938,6 +1940,8 @@ const trigC = () => {
   trigCDone = true;
   for (const [k, v] of Object.entries(C_TRIG)) if (!TRIG[k]) TRIG[k] = v;
 };
+// 担当 s1：きっかけの種類の一覧（src/fx/s1.js が、ほかで読んでいる文を除くのに使う）
+export const trigKindsS1 = () => (trigC(), trigA4(TRIG), trigA13(TRIG), Object.keys(TRIG));
 
 // キーワード能力（cards.json の a と、効果文の行頭）
 // 攻撃誘導（ドンジャングルS7・デスロードなど）：「相手のクリーチャー（が攻撃する時）は、可能ならこのクリーチャーを攻撃する」
@@ -3005,7 +3009,8 @@ export function evoMatch(info, c) {
   if (!info || !info.alts.length) return true;
   // シンカライズのタマシードは、クリーチャーとして扱う
   const cc = c && !/クリーチャー/.test(c.t || "") && [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || "")) ? { ...c, t: "クリーチャー" } : c;
-  return info.alts.some((f) => f.loose || matchFilter(f, cc));
+  const anyS1 = evoAnyS1(cc); // 担当 s1：「このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい」（src/fx/s1.js）
+  return info.alts.some((f) => f.loose || matchFilter(f, cc) || (!!anyS1 && matchFilter(evoRelaxS1(f, anyS1), cc)));
 }
 
 // 「自分の他のジョーカーズが離れた時、それの出た時にトリガーする能力を1つ使ってもよい」（富士山ッピング）

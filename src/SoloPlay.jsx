@@ -23,6 +23,7 @@ import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
+import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
@@ -814,6 +815,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
   const oppDestRef = useRef(""); // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
+  const oppS1Ref = useRef(null); // 担当 s1：相手の盤面の変化から、自分のカードの能力（src/fx/s1.js の s1OppHits）
+  const s1Mem = useRef({}); // 担当 s1：各ターン1回・引いた枚数などの記録
   const oppLossRef = useRef(null); // 相手のエレメントが破壊された・相手が手札を捨てた時の能力を待機に入れる（最新の関数）
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
   const oppEnterC4Ref = useRef(null); // 担当 c（3回目）：相手のクリーチャーが召喚以外の方法で・コストを支払わずに出た時など（fx/c4.js）
@@ -1190,6 +1193,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 相手のエレメントが破壊された（バトルゾーン→墓地）時（邪龍 ジャデンカ など）。手札を捨てた時は discN で別に知らせる
                 const lost = mv.filter((x) => x.to === "grave" && x.from === "battle");
                 if (lost.length && oppLossRef.current) oppLossRef.current(lost);
+                if (oppS1Ref.current) oppS1Ref.current(prevSnap, r.opp, mv); // 担当 s1：相手の墓地・シールド・引いた・タップした時など
               }
               if (mv.length && mv.length <= 12) {
                 const seen = new Set(prevSnap && Array.isArray(prevSnap.log) ? prevSnap.log.map((x) => x && x.i) : []);
@@ -1722,6 +1726,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     enterCheck(prev, n);
     untapCheck(prev, n);
     tapUntapCheck(prev, n);
+    s1Check(prev, n); // 担当 s1（src/fx/s1.js）
     graveCheck(prev, n);
     b3GraveLeave(prev, n);
     shieldCheck(prev, n);
@@ -2333,6 +2338,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     });
     if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+  };
+  // 担当 s1：まだ読めていなかった「〜時、」の能力（出した時・引いた時・捨てた時・タップした時・覚醒した時など。src/fx/s1.js）
+  const s1Ctx = () => ({ mem: s1Mem.current, oppTurn: !!(vs && vsTurnRef.current === "opp"), vs: !!vs, findCard: (nm) => (cardDb ? findCard(cardDb, nm) : null) });
+  const s1Check = (prev, n) => {
+    if (!opt.auto) return;
+    const hits = s1Hits(prev, n, s1Ctx());
+    if (!hits.length) return;
+    const effs = hits.map((h) => mkEff(h.w, h.name, h.steps, "s1", h.that != null ? { id: h.that } : null));
+    setTimeout(() => queueRef.current && queueRef.current(effs), 0);
   };
   // 「各ターン、はじめて自分の、〜をタップした時、それをアンタップする」（ジャシン帝・龍王武陣・コバルト・ウルフェリオン）
   // アンタップからタップになった自分のバトルゾーンのクリーチャー（攻撃・ブロック・TT・コストでタップ・効果でタップ・手でタップ）を見る
@@ -3509,6 +3523,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const kk = costFor(c, "creature") ?? k;
           out.push({ key: "zsg" + b, zone: true, spell: false, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, onceKey: zm[1] ? key : null }) });
         });
+      // 担当 s1：ほかのカードの「自分のターン中、〜を自分のマナゾーン（墓地）から召喚してもよい（唱えてもよい）」（src/fx/s1.js の zoneUseS1）
+      if (zNow === "mana" || zNow === "grave")
+        st.z.battle.forEach((b) => {
+          const bc = st.cards[b];
+          if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
+          zoneUseS1(bc.c).forEach((u, ui) => {
+            if (!u.zones.includes(zNow)) return;
+            const asSpell = u.spell || (u.any && sp && !isCreature(c));
+            if (asSpell ? !sp : !isCreature(c)) return;
+            if (!matchFilter(u.f, asSpell ? spellFaceOf(c) || c : c)) return;
+            if (u.myTurn && vs && vsTurn === "opp") return;
+            if (u.entryTurn && bc.bt !== st.turn) return;
+            const key = `s1zu:${b}:${ui}`;
+            if (u.once && (st.zsOnce || {})[key] === st.turn) return;
+            const ok = u.cond ? condEval(u.cond, b) : true;
+            if (ok === false) return;
+            const kk = costFor(asSpell && !sp ? spellFaceOf(c) || c : c, asSpell ? "spell" : "creature") ?? k;
+            const zl = zNow === "mana" ? "マナゾーン" : "墓地";
+            out.push({ key: "s1zu" + b + "_" + ui, zone: true, spell: asSpell, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, onceKey: u.once ? key : null }) });
+          });
+        });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
       const tz = ce.match(/(?:^|\n)\s*(罪・)?無月の大罪\s*(\d*)/);
       if (zNow === "hand" && tz) {
@@ -4085,11 +4120,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (effs.length) queue(effs);
   };
   oppLossRef.current = oppLossFx;
+  oppS1Ref.current = (a, b, mv) => {
+    if (!opt.auto || !a) return;
+    const effs = s1OppHits(live.current, a, b, mv, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", h.oppName ? { name: h.oppName, opp: true } : null));
+    if (effs.length) queue(effs);
+  };
+  // 担当 s1：バトルする時（結果を決めたあと。「バトルの後、このクリーチャーを破壊する」も）
+  const s1BattleFx = (id) => {
+    if (!opt.auto || id == null) return;
+    const r = s1Battle(live.current, id, s1Ctx());
+    if (r.after && live.current.z.battle.includes(id)) change(`《${live.current.cards[id].n}》：バトルの後、${r.after === "deck" ? "山札に加えてシャッフル" : "破壊する"}`, (s) => (r.after === "deck" ? (place(s, id, "deck"), (s.z.deck = shuffle(s.z.deck.slice()))) : place(s, id, "grave")));
+    if (r.effs.length) queue(r.effs.map((h) => mkEff(h.w, h.name, h.steps, "s1", { id })));
+  };
   // 相手がカードを使った時の能力を待機に入れる（used: [{ n: カード名, spell: 唱えたか }]）
   const oppUseFx = (used) => {
     const s0 = live.current;
     if (!opt.auto) return;
     const effs = [];
+    // 担当 s1：「各ターンに1度、相手が呪文を唱えた時」など（src/fx/s1.js の s1OppUse）
+    effs.push(...s1OppUse(s0, used.map((u) => ({ ...u, oc: cardDb ? findCard(cardDb, u.n) : null })), s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "oppuse", { name: h.oppName, opp: true })));
     used.forEach((u) => {
       const oc = cardDb ? findCard(cardDb, u.n) : null;
       const sp = u.spell || (oc && isSpell(oc));
@@ -4351,6 +4400,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           else change(`攻撃の後：《${nm}》を${a.to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, a.to));
         });
     }
+    if (opt.auto) { const ae = s1AtkEnd(live.current, id, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", { id })); if (ae.length) queue(ae); } // 担当 s1：自分のクリーチャーの攻撃の終わりに（src/fx/s1.js）
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
   };
@@ -4810,6 +4860,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         // バトルに勝った時（バラギアラ-MAX など）
         if (m.myDies && !m.atkDies && wid) bwinFx(wid);
+        if (wid) setTimeout(() => s1BattleFx(wid), 0); // 担当 s1：バトルする時
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => ((s.lastBrk = { id: wid0, n: m.broke }), b7Brk(s, b7Key(s), m.broke)));
@@ -5003,6 +5054,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // クリーチャーを対象にする効果は、クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）には働かない
     if (m.zone === "battle" && /クリーチャー/.test(`${m.cond || ""}${m.text || ""}${(m.f && m.f.type) || ""}`)) ids = ids.filter((id) => !s0.cards[id].c || isCreature(s0.cards[id].c));
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
+    // 担当 s1：相手が自分のクリーチャーを選んだ時（「相手がこのクリーチャーを選んだ時」）
+    if (m.who === "me" && m.zone === "battle" && opt.auto) {
+      const ch = s1Chosen(s0, ids, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1"));
+      if (ch.length) setTimeout(() => queue(ch), 0);
+    }
     applyAct(ids, m.zone, m, by);
   };
   const applyAct = (ids, from, m, by) => {
@@ -5156,6 +5212,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // バトルに勝った時／負けた時
     if (atkDies && !myDies) setTimeout(() => bwinFx(myId), 0);
     if (opt.auto && myDies && !atkDies) startFx(myId, "blose");
+    setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
     return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX };
   };
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
