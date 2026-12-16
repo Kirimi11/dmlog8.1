@@ -181,3 +181,12 @@ export function s4Ignored(ig, c, civN) {
   if (ig.mono) return civN <= 1;
   return false;
 }
+
+// ---------- 「このクリーチャーの各ブレイクの前に、〜」（ブレイクする数だけ、攻撃を通す時にくり返す） ----------
+export function s4PreBreak(card) {
+  for (const s of sentences(card)) {
+    const m = s.match(/^(?:[^:：「」]{1,16}[:：]\s*)?このクリーチャーの各ブレイクの前に、(.+)$/);
+    if (m && !/^相手のクリーチャーを1体破壊/.test(m[1])) return m[1];
+  }
+  return null;
+}
