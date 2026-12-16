@@ -32,4 +32,7 @@ ok(!!TK && TK.owner === "opp" && TK.notHand && TK.to === "mana", "とこしえ�
 // Q&A 2026.7.9（深淵の逆転撃）：パワーを-∞されたクリーチャーはパワー0以下で破壊される（-99999 として自動で処理）
 const GY = ((effectsOf(card("深淵の逆転撃"), "spell") || {}).steps || []).find((y) => y.k === "oact");
 ok(!!GY && GY.power <= -99999 && GY.until === "turn", "深淵の逆転撃：選んだ相手のクリーチャーのパワーを-∞（Q&A 2026.7.9）");
+// Q&A 2024.6.17（アルカディア・スパーク）：対象がいなくても相手は1枚引く（対戦の受け手の処理。ここでは手順に draw があることだけ）
+const AS = ((effectsOf(card("アルカディア・スパーク"), "spell") || {}).steps || [])[0];
+ok(!!AS && AS.options && AS.options[0].steps[0].draw === 1 && AS.options[0].steps[0].to === "deck", "アルカディア・スパーク：山札に加えて相手は1枚引く（Q&A 2024.6.17）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
