@@ -20,7 +20,7 @@ import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignor
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv
-import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort } from "./fx/qa5.js"; // 担当 qa5
+import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort, qa5ExlOf, qa5ExlDrop } from "./fx/qa5.js"; // 担当 qa5
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -284,7 +284,7 @@ function exOwners(st) {
   const of = {}; // クリーチャーのid → { k, n }
   let k = 0;
   st.z.battle.forEach((b) => {
-    const ex = (st.cards[b].exl || []).filter((x) => st.z.shield.includes(x));
+    const ex = qa5ExlOf(st, b); // 担当 qa5：進化元の分も
     if (!ex.length) return;
     of[b] = { k, n: ex.length };
     ex.forEach((x) => (own[x] = { owner: b, k }));
@@ -1655,10 +1655,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 「このクリーチャーの「EXライフ」シールドが離れた時」（バウ・M・ロマイオンなど）
     if (left.length && opt.auto) {
       const effs = n.z.battle
-        .filter((b) => n.cards[b].up && n.cards[b].c && prev.cards[b] && (prev.cards[b].exl || []).some((x) => left.includes(x)))
+        .filter((b) => n.cards[b].up && n.cards[b].c && prev.cards[b] && qa5ExlOf(prev, b).some((x) => left.includes(x))) // 担当 qa5：進化元の「EXライフ」シールドも（公式Q&A 2023.6.23）
         .flatMap((b) => {
           const st = exlLeaveSteps(n.cards[b].c);
-          return st ? (prev.cards[b].exl || []).filter((x) => left.includes(x)).map(() => mkEff(b, n.cards[b].n, st.map((y) => ({ ...y, src: b })), "exlleave")) : [];
+          return st ? qa5ExlOf(prev, b).filter((x) => left.includes(x)).map(() => mkEff(b, n.cards[b].n, st.map((y) => ({ ...y, src: b })), "exlleave")) : [];
         });
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
@@ -3214,10 +3214,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // EXライフ：バトルゾーンを離れる時、かわりにそのクリーチャーの「EXライフ」シールドを1つ墓地に置く（クリーチャーは残る）
     if (from === "battle" && to !== "battle" && !o.noExl) {
-      const ex = (s.cards[id].exl || []).filter((x) => s.z.shield.includes(x));
+      const ex = qa5ExlOf(s, id); // 担当 qa5：進化元の「EXライフ」シールドも（公式Q&A 2023.2.17・2026.11.6）
       if (ex.length && exLife(s.cards[id].c)) {
         place(s, ex[0], "grave", { noExl: true });
-        s.cards[id] = { ...s.cards[id], exl: ex.slice(1) };
+        qa5ExlDrop(s, id, ex[0]); // 担当 qa5
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はEXライフで残り、かわりにシールドを1つ墓地へ`];
         return;
       }

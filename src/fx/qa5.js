@@ -134,3 +134,20 @@ export function qa5ZoroSort(ids, names, nameOf) {
   });
   return [...out, ...rest];
 }
+
+// ---------- EXライフの引きつぎ ----------
+// 「EXライフ」を持つクリーチャーが「EXライフ」を持つクリーチャーに進化した時、進化元の「EXライフ」シールドは
+// 進化クリーチャーの「EXライフ」シールドとしても扱う（公式Q&A 2023.2.17・2026.11.6）。
+// id の「EXライフ」シールド：自分の分と、下にあるカード（進化元）の分（シールドゾーンにあるものだけ）
+export function qa5ExlOf(s, id) {
+  const c = s && s.cards && s.cards[id];
+  if (!c) return [];
+  const all = [...(c.exl || []), ...(c.under || []).flatMap((u) => (s.cards[u] && s.cards[u].exl) || [])];
+  return [...new Set(all)].filter((x) => s.z.shield.includes(x));
+}
+// x のシールドを id とその下のカードの「EXライフ」の一覧から外す（s を書きかえる）
+export function qa5ExlDrop(s, id, x) {
+  [id, ...((s.cards[id] && s.cards[id].under) || [])].forEach((k) => {
+    if (s.cards[k] && (s.cards[k].exl || []).includes(x)) s.cards[k] = { ...s.cards[k], exl: s.cards[k].exl.filter((y) => y !== x) };
+  });
+}
