@@ -9189,6 +9189,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.turn = s0.turn;
       r.charged = false;
       r.tried = new Set();
+      r.dec = {};
       r.atkN = 0;
       r.atkMax = null;
       r.used = [];
@@ -9366,6 +9367,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
       const bs = boardStats(s0);
       const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える
+      Object.keys(r.dec || {}).forEach((x) => {
+        const id0 = x;
+        if (atk.includes(id0) || !s0.z.battle.includes(id0) || s0.cards[id0].tap || !canAttack(id0) || edgeOf(id0) < r.dec[x] + 0.2) return;
+        delete r.dec[x];
+        atk.push(id0);
+      });
       atk.sort((a, b) => edgeOf(b) - edgeOf(a));
       // 相手の次のターンにとどめを受けるようになるなら、ブロッカーは攻撃に使わず残す（cpu.js の holdBlocker）
       {
@@ -9422,6 +9430,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(1500);
         return true;
       }
+      if (!(sickOf(id) && !plHaste(id))) (r.dec || (r.dec = {}))[id] = edge;
       trace("noatk", s0.cards[id].n, { why: sickOf(id) && !plHaste(id) ? "sick" : "habit", myP, lethal, edge });
       pause(200);
       return true;
