@@ -8924,6 +8924,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxStop();
       return pause(800);
     }
+    // 見張り2：同じ効果が3分たっても終わらない（呪文が呪文を唱え続けるなど、画面は動いている）ときも中止して先へ進む
+    if (fx && fx.steps.length) {
+      if (r.fxK !== fx.key) (r.fxK = fx.key), (r.fxAt = now);
+      else if (now - r.fxAt > 180000) {
+        r.fxAt = now;
+        change(`CPU：《${fx.name || "効果"}》の処理が終わらないので、ここで中止しました（残りは省略）`, () => {});
+        fxStop();
+        return pause(800);
+      }
+    }
     if (r.same > 14) {
       r.same = 0;
       if (pay) return setPay(null);
