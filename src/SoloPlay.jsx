@@ -4358,7 +4358,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const bat = s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c));
     bat.forEach((id) => {
       const c = s0.cards[id].c;
-      const base = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0;
+      const base = String(c.p || "").trim() === "∞" ? Infinity : parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0; // 担当 hunt5：パワー∞（帝王坂∞・ゲンムエンペラーなど）を0と読んでいた
       res[id] = { base, power: base, kws: new Set(keywordsOf(c)), fx: [], give: [] };
     });
     // 「〜1枚（1体・1人）につき」の数（下のカード・ゾーンのカード・手札がないプレイヤー）
@@ -5928,7 +5928,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 s4：「このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く」（ボルメテウス・ホワイト・ドラゴンなど）
     const bto0 = target === "player" && opS > 0 ? s4BreakTo(c.c) : null;
     const bto = bto0 && (!bto0.cond || condEval(bto0.cond, s0.atk.id, s0) === true) ? { to: bto0.to, bottom: !!bto0.bottom } : null;
-    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, ...(bto ? { bto } : {}), ...(pk ? { pick: pk } : {}), direct: target === "player" && opS === 0, ap: bsA ? bsA.power : null, ak: bsA ? [...bsA.kws, ...(s0.cards[s0.atk.id] && s0.cards[s0.atk.id].bt === s0.turn && newNoBlockS2(s0.cards[s0.atk.id].c) ? ["ブロックされない"] : [])] : [], /* 担当 s2：「出たターンの間、ブロックされない」 */ am: battleMods(s0, s0.atk.id, true, "attack", tname && cardDb ? findCard(cardDb, tname) : null), next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, ...(bto ? { bto } : {}), ...(pk ? { pick: pk } : {}), direct: target === "player" && opS === 0, ap: bsA ? (bsA.power === Infinity ? 0 : bsA.power) : null, ak: bsA ? [...bsA.kws, ...(s0.cards[s0.atk.id] && s0.cards[s0.atk.id].bt === s0.turn && newNoBlockS2(s0.cards[s0.atk.id].c) ? ["ブロックされない"] : [])] : [], /* 担当 s2：「出たターンの間、ブロックされない」 */ am: { ...battleMods(s0, s0.atk.id, true, "attack", tname && cardDb ? findCard(cardDb, tname) : null), ...(bsA && bsA.power === Infinity ? { inf: true } : {}) }, /* 担当 hunt5：パワー∞はJSONで送れないので inf で送る */ next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
     setVsWait({ by: c.n, id: s0.atk.id });
     vsWaitRef.current = { by: c.n, id: s0.atk.id };
   };
