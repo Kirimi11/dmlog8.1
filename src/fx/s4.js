@@ -21,7 +21,14 @@ const linesOf = (card) =>
       return t.trim();
     })
     .filter(Boolean);
-const sentences = (card) => linesOf(card).flatMap((l) => {
+const sentCache = new Map();
+const sentences = (card) => {
+  const k = card ? [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001") : "";
+  let v = sentCache.get(k);
+  if (!v) sentCache.set(k, (v = sentences0(card)));
+  return v;
+};
+const sentences0 = (card) => linesOf(card).flatMap((l) => {
   const out = [];
   let d = 0, cur = "";
   for (const ch of l) {
@@ -153,4 +160,24 @@ export function normS4(t) {
       return `${p}このクリーチャーが自分の手札から捨てられた時、このクリーチャーを自分の墓地から出す${may ? "てもよい" : ""}。`.replace(/出すてもよい/, "出してもよい");
     },
   );
+}
+
+// ---------- 能力の無視（∞龍 ゲンムエンペラー・切札電融 モモムゲン） ----------
+// 「コスト5以下の、クリーチャーの能力と呪文の効果を無視する」→ { kmax: 5 }、「多色ではない、〜を無視する」→ { mono: true }
+export function s4Ignore(card) {
+  for (const s of sentences(card)) {
+    const m = s.match(/^(?:コスト(\d+)以下の|(多色ではない))、クリーチャーの能力と呪文の効果を無視する。?$/);
+    if (m) return m[1] ? { kmax: +m[1], text: s } : { mono: true, text: s };
+  }
+  return null;
+}
+// 無視される側のカードか（ig：s4Ignore の結果、c：能力を使うカード、civN：文明の数）
+export function s4Ignored(ig, c, civN) {
+  if (!ig || !c) return false;
+  if (ig.kmax != null) {
+    const k = parseInt(c.k, 10);
+    return Number.isFinite(k) && k <= ig.kmax;
+  }
+  if (ig.mono) return civN <= 1;
+  return false;
 }
