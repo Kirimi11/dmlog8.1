@@ -3021,7 +3021,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
           if (m.notHand && from === "hand") return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
-          return entryMetaHit(m, s.cards[id].c, s.z.mana.length, !!(cip && cip.steps.length)) && !m.may;
+          return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
         });
         if (hit && hit.after) {
           // 出たあとで山札の下へ（出た時の能力は使える）：変更の終わりに動かす
