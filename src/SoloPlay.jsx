@@ -1213,6 +1213,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const prevSnap = oppPrevRef.current;
               oppPrevRef.current = r.opp;
               const mv = oppMoves(prevSnap, r.opp);
+              // 相手が「戻す」で同じターンの操作を取り消した：何も出ないと盤面が急に変わって見えるので、取り消した操作を知らせる
+              if (prevSnap && prevSnap.g === r.opp.g && prevSnap.turn === r.opp.turn && Array.isArray(prevSnap.log) && Array.isArray(r.opp.log) && r.opp.log.length) {
+                const top = Math.max(...r.opp.log.map((x) => (x && x.i) || 0));
+                const undone = prevSnap.log.filter((x) => x && x.i > top);
+                if (undone.length && top < Math.max(...prevSnap.log.map((x) => (x && x.i) || 0))) (flash(`相手が操作を戻しました（${undone.length === 1 ? String(undone[0].l || "").slice(0, 40) : `${undone.length}つ`}）`, 4000), setOppMove(null), setOppPlay(null));
+              }
               // 相手のクリーチャーが出た時（バラギアラ ＜ヴェロキボアロ.Star＞ など）
               const ent = mv.filter((x) => x.to === "battle" && x.from !== "battle");
               if (ent.length && oppEnterRef.current) oppEnterRef.current(ent.map((x) => x.n));
