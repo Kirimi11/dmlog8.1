@@ -485,3 +485,5 @@ export function ignoreBreaker(card) {
   }
   return "";
 }
+// 担当 s6：src/fx/s6.js が書き方をそろえた文を読むのに使う
+export { splitBuff as s3SplitBuff, bodyOf as s3BodyOf };
