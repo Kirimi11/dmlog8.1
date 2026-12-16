@@ -22,6 +22,8 @@ import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, Clipboar
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
+// デッキ一覧の「編集・コピー・削除」：指で押しやすい大きさ（約36px）と、見やすい色にする
+const listIconBtn = (base) => ({ ...base, padding: 9, minWidth: 36, minHeight: 36, display: "inline-flex", alignItems: "center", justifyContent: "center", color: T("#a3967a") });
 export function setCardTheme(fn) {
   T = fn;
 }
@@ -1882,22 +1884,22 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     </span>
                   )}
                 </span>
-                {!pickMode && <div style={styles.profileCardActions}>
-                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="編集">
-                    <Pencil size={13} strokeWidth={2} />
+                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 0" }}>
+                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={listIconBtn(styles.editBtn)} aria-label="編集">
+                    <Pencil size={16} strokeWidth={2} />
                   </button>
                   {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
-                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="コピーして作る" title="コピーして作る">
-                    <Copy size={13} strokeWidth={2} />
+                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
+                    <Copy size={16} strokeWidth={2} />
                   </button>
                   <button
                     onClick={() => {
                       if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
                     }}
-                    style={styles.deleteBtn}
+                    style={listIconBtn(styles.deleteBtn)}
                     aria-label="削除"
                   >
-                    <Trash2 size={14} strokeWidth={2} />
+                    <Trash2 size={16} strokeWidth={2} />
                   </button>
                 </div>}
               </div>
