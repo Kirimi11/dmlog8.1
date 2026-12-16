@@ -429,6 +429,26 @@ export function pickCharge(cands, p, turn, ctx = null) {
   return r.length ? r[0].c : null;
 }
 // 使うカード：その人がそのターンあたりによく使ったカードほど先に、なければコストが大きいものから
+// 山札から必ず減る枚数（引くかどうか選べないドロー・山札の上からマナ／墓地／シールド／手札へ）。「〜てもよい」「〜まで」「相手の」は数えない。
+// when："use"（使った時・出た時）／"atk"（攻撃する時）。ツインパクトは面ごとの多いほう
+const DRAIN_RE = [/カードを(\d+)枚引/g, /カードを引く/g, /自分の山札の上から(\d+)枚を(?:タップして)?(?:マナゾーン|墓地|シールド化|手札)/g];
+export function deckDrain(c, when = "use") {
+  if (!c) return 0;
+  return Math.max(0, ...[c, ...(c.b || [])].map((f) => {
+    const e = [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n").replace(/（[^（）]*）|\([^()]*\)/g, "");
+    let n = 0;
+    // 「山札の上からN枚を見る。そのうち…を手札・マナ・墓地に」（残りを山札に戻さない）：N枚とも減る
+    if (when === "use") [...e.matchAll(/([^。\n]*)自分の山札の上から(\d+)枚を見る。(そのうち[^。\n]*)/g)].forEach((m) => !/山札/.test(m[3]) && !/てもよい/.test(m[1]) && (!/時/.test(m[1]) || /出た時|唱えた時/.test(m[1])) && (n += +m[2]));
+    e.split(/[。\n]/).forEach((x) => {
+      if (/てもよい|まで|相手の山札|かわりに|ターンのはじめ|ターンの終わり|破壊された時|離れた時|ブレイクされた時/.test(x)) return;
+      const atk = /攻撃する時/.test(x);
+      if ((when === "atk") !== atk) return;
+      if (when === "use" && /時/.test(x) && !/出た時|唱えた時|シールドゾーンに置かれた時/.test(x)) return;
+      DRAIN_RE.forEach((re) => [...x.matchAll(re)].forEach((m) => (n += +(m[1] || 1))));
+    });
+    return n;
+  }));
+}
 export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   if (!cands.length) return null;
   const pf = policyNow(p, ctx);
@@ -446,6 +466,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
     // 山札が少ないときは、ドローだけの呪文は使わない（山札切れで負ける）
     if ((tg.draw || tg.boost) && !tg.creature && !tg.removal && ctx && ctx.deckN != null && ctx.deckN <= 5 && !lethalish) return false;
+    // 使うと山札が必ず減る（引くかどうか選べない）：残りがなくなる（次のターンに引けず負ける）なら、とどめのとき以外は使わない（c.dr：deckDrain）
+    if (c.dr > 0 && ctx && ctx.deckN != null && c.dr >= ctx.deckN && !lethalish) return false;
     // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
     if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）
