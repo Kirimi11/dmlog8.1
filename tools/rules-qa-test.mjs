@@ -120,4 +120,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const SS = ((effectsOf(card("スクラッパー×スクラッパー"), "spell") || {}).steps || []);
   ok(KC[0] && KC[0].k === "pick" && KC[0].to === "sel" && KC[0].may && KC[1] && KC[1].k === "oact" && KC[1].fighter === "moved" && SS[0] && SS[0].k === "pick" && !SS[0].may && SS[1].fighter === "moved", "自分と相手のクリーチャーを1体ずつ選んでバトルさせる");
 }
+// 照合4：「相手は自身の手札から7枚選び、捨てる」（ニコル・ボーラス・アクミ団の悪獄Go！）：相手が選んで捨てる
+{
+  const NB = ((effectsOf(card("ニコル・ボーラス"), "creature") || {}).steps || [])[0];
+  ok(!!NB && NB.k === "oact" && NB.who === "opp" && NB.zone === "hand" && NB.n === 7 && NB.to === "grave", "ニコル・ボーラス：相手は手札から7枚選んで捨てる");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
