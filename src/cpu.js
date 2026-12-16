@@ -738,6 +738,7 @@ export function attackEdge(p, ctx = null, a = {}) {
   const blkOk = !oblk || (myP > (ctx.oblkP || 0) && safe);
   let e = 0;
   if (!oboard && !oblk) e = 0.9; // 相手の盤面が空
+  else if (!blkOk && swarmOk(ctx)) e = ctx.oshield != null && ctx.oshield <= 2 ? 0.85 : safe ? 0.7 : 0.55; // 数で押す：ブロッカーでは全部止められない
   else if (blkOk) {
     if (ctx.oshield != null && ctx.oshield <= 2) e = 0.85; // シールドが少ない：押し切る
     else if ((ctx.board || 0) >= oboard + 2) e = 0.8; // こちらの盤面がはっきり強い
@@ -757,9 +758,16 @@ export function attackEdge(p, ctx = null, a = {}) {
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
 // 攻撃しても、相手のタップしていないブロッカー（こちらより大きいか同じパワー）に止められて負けるだけか
+// ただし、攻撃できるクリーチャーがブロッカーより多く、止められずに通る攻撃がブロッカーの数以上あるなら、数で押す（1体のブロッカーは1回しかブロックできない）
 export function suicideAtk(ctx, myP) {
   if (!ctx || ctx.lethal || !(ctx.oblk > 0)) return false;
+  if (swarmOk(ctx)) return false;
   return (myP || 0) <= (ctx.oblkP || 0);
+}
+// 数で押せるか：ctx.ready（攻撃できるクリーチャーの数）と ctx.oblk（タップしていない相手のブロッカーの数）
+export function swarmOk(ctx) {
+  if (!ctx || ctx.ready == null || !(ctx.oblk > 0)) return false;
+  return ctx.ready - ctx.oblk >= Math.max(1, ctx.oblk);
 }
 // 相手の攻撃をブロックするか（0〜1）。a：{ ap 攻撃してくるクリーチャーのパワー, bp こちらのブロッカーのパワー, target "player"|クリーチャー, breaks, direct }
 // ・とどめの攻撃（シールド0）はかならずブロック ・シールドが1枚以下ならブロックしやすく

@@ -1,0 +1,57 @@
+// CPUの「おかしな手」の直しのテスト（CPUと何度も対戦して見つけた手）：node tools/cpu-quality-test.mjs（cpu-policy-test.mjs からも動かす）
+const mem = {};
+globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => (mem[k] = String(v)), removeItem: (k) => delete mem[k] };
+globalThis.window = { dispatchEvent() {}, addEventListener() {} };
+globalThis.Event = class { constructor(t) { this.type = t; } };
+const C = await import(new URL("../src/cpu.js", import.meta.url).href);
+const CB = await import(new URL("../src/cpuCombo.js", import.meta.url).href);
+const { makePlan } = await import(new URL("../src/cpuPlan.js", import.meta.url).href);
+let fail = 0;
+const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
+Math.random = () => 0.5;
+
+// ---- 1. 数で押す：ブロッカー1体は1回しかブロックできない ----
+// 攻撃できるクリーチャー4体・相手のブロッカー（4000）1体：小さいクリーチャーでも攻撃する（前は全員「負けるだけ」で止まっていた）
+const sw = { oshield: 5, oblk: 1, oblkP: 4000, oboard: 2, omax: 4000, board: 4, shield: 5, ready: 4 };
+ok(C.suicideAtk(sw, 2000) === false, "攻撃できる数がブロッカーよりずっと多ければ、負けるだけの攻撃ではない");
+ok(C.attackEdge(null, sw, { p: 2000 }) >= 0.5, `数で押す場面は攻撃したほうがよい（${C.attackEdge(null, sw, { p: 2000 })}）`);
+// 攻撃できるのが2体・ブロッカーも2体：止められるだけなので攻撃しない
+const sw2 = { ...sw, oblk: 2, ready: 2 };
+ok(C.suicideAtk(sw2, 2000) === true && C.attackEdge(null, sw2, { p: 2000 }) === 0, "ブロッカーで全部止められるなら、負けるだけの攻撃はしない");
+ok(C.swarmOk({ ready: 3, oblk: 1 }) && !C.swarmOk({ ready: 2, oblk: 2 }) && !C.swarmOk({ ready: 3, oblk: 0 }), "数で押せるか（swarmOk）");
+
+// ---- 2. コンボ：いらなくなった準備の手順 ----
+const du = { names: ["サーチS", "軽減A", "大型B", "メイ"], steps: { サーチS: ["search"], 軽減A: ["reduce"], 大型B: ["fin", "big"], メイ: ["fin"] }, meta: {}, combos: [], hide: [] };
+const route = { key: "search>fin", steps: ["search", "fin"], src: "hyp", c: 0, win: 0 };
+// ゴールのカード（コスト1のメイ）がもう手札にある：サーチは済んだことにして、ゴールを待たせない
+const e1 = CB.evalRoute(route, { hand: [{ n: "サーチS", cost: 2 }, { n: "メイ", cost: 1 }], board: [], grave: [], used: [], mana: 1, free: 1, turn: 1 }, du);
+ok(e1.fill[0].done && !e1.miss.length, "ゴールのカードが手札にあれば、サーチの手順は済み");
+const book = [{ id: "fin", goal: "fin", routes: [route] }];
+const f1 = CB.pickRoute(book, { hand: [{ n: "サーチS", cost: 2 }, { n: "メイ", cost: 1 }], board: [], grave: [], used: [], mana: 1, free: 1, turn: 1 }, du);
+ok(f1 && !f1.pieces.includes("サーチS"), "サーチのカードはパーツにしない（マナに置ける）");
+const mei = { id: 1, n: "メイ", cost: 1, tags: { creature: 1 }, playable: true };
+ok(C.pickUse([mei], null, 1, [], { turn: 1, free: 1, combo: f1 }) === mei, "1コストのゴールのカードを、サーチを待たずに使う");
+// 軽減：両方使えるなら軽減が先（済みにしない）。軽減がなくてもいま使えて、両方は使えないなら済み
+const rr = { key: "reduce>fin", steps: ["reduce", "fin"], src: "hyp", c: 0, win: 0 };
+const e2 = CB.evalRoute(rr, { hand: [{ n: "軽減A", cost: 2 }, { n: "大型B", cost: 7 }], board: [], grave: [], used: [], mana: 7, free: 7, turn: 7 }, du);
+ok(!e2.fill[0].done && e2.fill[0].n === "軽減A", "両方使えるなら、軽減を先に使う");
+const e3 = CB.evalRoute(rr, { hand: [{ n: "軽減A", cost: 3 }, { n: "大型B", cost: 6 }], board: [], grave: [], used: [], mana: 6, free: 6, turn: 6 }, du);
+ok(e3.fill[0].done && e3.fill[0].skip, "軽減を使うと大型が出せないなら、軽減は待たない");
+// 1枚のカードはそのターンのマナでしか払えない：マナ4枚でコスト8のゴールは、4ターン先
+const e4 = CB.evalRoute({ key: "fin", steps: ["card:大型B"], src: "hyp" }, { hand: [{ n: "大型B", cost: 8 }], board: [], grave: [], used: [], mana: 4, free: 5, turn: 4 }, du);
+ok(e4.turns >= 3, `マナはためておけない：コスト8はマナ4枚から3ターン以上（${e4.turns}）`);
+// 墓地肥やし→踏み倒しの見込みは、墓地から出すカードがあるときだけ
+const duM = { names: ["肥やしM", "ただR", "墓地R"], steps: { 肥やしM: ["mill"], ただR: ["reanim"], 墓地R: ["reanim"] }, meta: { ただR: { e: "光のコスト3以下の呪文を1枚、コストを支払わずに自分の手札から唱えてもよい。" }, 墓地R: { e: "自分の墓地からクリーチャーを1体バトルゾーンに出す。" } } };
+const hy = CB.hypoCombos(duM).filter((x) => x.goal === "reanim");
+ok(hy.length === 1 && hy[0].routes[0].steps[1] === "card:墓地R", "手札からただで唱えるカードは、墓地肥やしのコンボにしない");
+
+// ---- 3. 計画：次のターンからは、引いたカードをマナに置いてもよい ----
+// 手札 2・3・4コスト、マナ1枚（2ターン目）：前は毎ターン手札のカードをマナに置く計画で、使えるカードが1枚だけだった
+const pl = makePlan([{ id: 1, n: "二", cost: 2, civ: [] }, { id: 2, n: "三", cost: 3, civ: [] }, { id: 3, n: "四", cost: 4, civ: [] }], [[]], false, { turn: 2 });
+const used = pl.steps.flatMap((s) => s.cards);
+ok(used.length >= 2, `引いたカードをマナに置けば、手札のカードを2枚以上使える（${pl.text}）`);
+ok(pl.now.includes("二"), "今使えるカードは今使う（先のターンのために今のマナを余らせない）");
+ok(pl.steps.slice(1).every((s) => !s.charge || s.charge !== "二"), "次のターンからは、使う予定のカードをマナに置かない");
+
+console.log(fail ? `NG ${fail}` : "ALL OK");
+process.exit(fail ? 1 : 0);

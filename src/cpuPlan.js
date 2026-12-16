@@ -26,6 +26,7 @@ export function civFit(cards, mana) {
 
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
 // opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
+const DRAW = { n: null, civ: [], cost: 0, draw: true };
 export function makePlan(hand, mana, charged, opt = {}) {
   const H = opt.horizon || 3;
   const turn = opt.turn || 1;
@@ -54,12 +55,16 @@ export function makePlan(hand, mana, charged, opt = {}) {
   let beam = [{ rem: cards, civ: new Set(civsOfMana), ml: (mana || []).map((x) => x || []), m: (mana || []).length, steps: [], score: 0 }];
   for (let k = 0; k < H; k++) {
     const next = [];
-    const disc = [1, 0.8, 0.65, 0.55][k] || 0.5;
+    const disc = [1, 0.7, 0.5, 0.4][k] || 0.4; // 先のターンほど軽く（そのころには引いたカードも使えるので、今のマナを使うほうが大事）
     beam.forEach((st) => {
       // このターンにマナに置くカード（k=0 でもう置いていれば置かない。手札がなければ置けない）
-      const chs = k === 0 && charged ? [null] : st.rem.length ? st.rem.filter((c, i) => st.rem.findIndex((x) => x.n === c.n) === i) : [null];
+      // 次のターンからは、そのターンに引いたカードをマナに置いてもよい（DRAW：文明はわからないので、色のないマナ1枚として数える）。
+      // 手札のカードを毎ターン置くと決めつけると、使う予定のカードまでマナに置く計画になってしまう
+      const uniq = st.rem.filter((c, i) => st.rem.findIndex((x) => x.n === c.n) === i);
+      const chs = k === 0 && charged ? [null] : k > 0 ? [...uniq, DRAW] : uniq.length ? uniq : [null];
       chs.forEach((ch) => {
-        const rem = ch ? st.rem.filter((x) => x !== ch) : st.rem;
+        const isDraw = ch === DRAW;
+        const rem = ch && !isDraw ? st.rem.filter((x) => x !== ch) : st.rem;
         const civ = new Set(st.civ);
         if (ch) (ch.civ || []).forEach((x) => civ.add(x));
         const ml = ch ? [...st.ml, ch.civ || []] : st.ml;
@@ -91,9 +96,10 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
           // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
           if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 1.5));
-          if (ch) s += chargeVal(ch, st.rem) * 0.5;
+          if (ch && !isDraw) s += chargeVal(ch, st.rem) * 0.5;
+          else if (isDraw) s -= 0.2; // 引いたカードが要るカードのこともある
           const left = rem.filter((x) => !sub.includes(x));
-          next.push({ rem: left, civ, ml, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch ? ch.n : null, chargeId: ch ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
+          next.push({ rem: left, civ, ml, m, score: st.score + s * disc, steps: [...st.steps, { turn: turn + k, charge: ch && !isDraw ? ch.n : null, chargeId: ch && !isDraw ? ch.id : null, cards: sub.map((x) => x.n), ids: sub.map((x) => x.id), mana: m, used }] });
         });
       });
     });
