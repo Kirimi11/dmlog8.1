@@ -32,6 +32,9 @@ export function oppSentH3(s) {
   t = t.replace(/^カードを(\d+)枚、自分のマナゾーンから選(?:び|んで)、?/, "自分のマナゾーンからカードを$1枚選び、");
   t = t.replace(/^自分のマナゾーンにあるカードを(\d+)枚選(?:び|んで)、?/, "自分のマナゾーンからカードを$1枚選び、");
   t = t.replace(/^自分の手札を(\d+)枚選び、(?:持ち主の)?墓地に(?:置く|おく)$/, "自分の手札を$1枚選び、捨てる");
+  t = t.replace(/^自分のクリーチャーの中から(\d+)体選(?:び|んで)、?/, "自分のクリーチャーを$1体選び、").replace(/^自分の手札をさらに/, "自分の手札を");
+  t = t.replace(/に加え、シャッフルする$/, "に加えてシャッフルする").replace(/バトルゾーンに置いてもよい$/, "バトルゾーンに出してもよい");
+  t = t.replace(/^自分の墓地をシャッフルし、山札の(?:一番)?下に置く$/, "自分の墓地のカードをすべて山札の下に置く");
   t = t.replace(/墓地におく$/, "墓地に置く").replace(/選び(?=[^、])/, "選び、").replace(/^自分の(?:タップしていない|タップされていない|アンタップされている)/, "自分のアンタップしている");
   t = t.replace(/^自分のアンタップしているクリーチャーを(\d+)体、?選び、?破壊する$/, "自分のアンタップしているクリーチャー$1体を破壊する");
   return { pre, t: t + "。", keep };
@@ -67,6 +70,8 @@ export function oppActH3(s, s0, ctx, parse) {
   }
   if (/^(?:それ以外なら|そうしなければ|そうでなければ|そうしない場合|そうしないなら|そうしなかった)/.test(String(s0 || "").trim())) return null; // 前の「してもよい」が相手の選択のときは、かけた側でわからない
   if (!okSteps(st)) return null;
+  // 「山札に加えてシャッフルする」：シャッフルの手順がなければ足す
+  if (/シャッフル/.test(o.t) && !st.some((x) => x.k === "shuffle" || x.shuffle) && st.some((x) => x.to === "deck" && !x.bottom)) st = [...st, { k: "shuffle" }];
   const may = st.some((x) => x.may);
   return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: String(s0 || s).replace(/。$/, ""), h3may: may }];
 }
