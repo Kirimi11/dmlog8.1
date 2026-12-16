@@ -647,6 +647,9 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const bs = room.bs || {};
   // ラビリンス：自分のシールドが相手より多ければ、自分の他のメタリカは相手に選ばれない（ns の印）
   const laby = room.os != null && st.z.shield.length > room.os ? st.z.battle.filter((id) => c(id).up && hasKwLine(c(id).c, "ラビリンス")) : [];
+  // 効果で与えた「選ばれない」（s.tmp：マガーオ・マーシャル・プリンセス・暴輪ノ裁キなど）：nx（相手の効果で選ばれない）・nxs（相手の呪文だけ）
+  const tns = (id) => (st.tmp || []).filter((t) => t && t.id === id && /選ばれない/.test(t.text || ""));
+  const tnx = (id) => (tns(id).some((t) => !/呪文によって/.test(t.text) || /能力/.test(t.text)) ? { nx: 1 } : tns(id).length ? { nxs: 1 } : {});
   const nsel = (id) => laby.some((l) => l !== id) && c(id).up && (c(id).c.r || []).some((r) => /メタリカ/.test(r));
   // 相手が選ぶ対象の制限：「相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ」（同期の妖精：pr）・「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（表向きのG城 ジ・オリジナル：oc）
   const hasLine = (id, re) => c(id).up !== false && !!c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => f && f.e && re.test(f.e));
@@ -662,7 +665,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -2975,6 +2978,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const out = [];
     const add = (nm, t, mine) => {
       if (ev === "draw" && !drawFitA16(t, { myTurn: !vs || vsTurn !== "opp", nth: s.drawT || 0, deck: s.z.deck.length })) return; // 担当 a16：1枚目・はじめて・山札の枚数などの条件に合わない時は知らせない
+      // 「山札の最後の1枚を引く時」は、引いている自分の山札が残り1枚（以下）の時だけ（担当 不具合さがし2）
+      if (ev === "draw" && /山札の最後の1枚/.test(t) && s.z.deck.length > 1) return;
       const key = `${s.turn}:${nm}:${t}`;
       if (s7Seen.current.has(key)) return;
       s7Seen.current.add(key);
@@ -8949,6 +8954,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const now = Date.now();
     if (now < r.wait) return;
     const pause = (ms) => (r.wait = now + ms);
+    // 担当 お手本：人が操作しているあいだ（CPUの番・ブロックの判断・理由の質問）は何もしない。止まりの見張り（同じ画面が続く・90秒）も数えない
+    // （数えると、人が支払い・効果の選択で考えているうちに「キャンセル」「破棄」を押したり、効果を中止したりしてしまう）
+    if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) {
+      r.same = 0;
+      r.since = now;
+      r.last = "";
+      return;
+    }
     const btns = () =>
       [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && !b.disabled).map((b) => ({ b, t: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, "") }));
     const press = (re) => {
@@ -8974,8 +8987,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (r.same > 14) {
       r.same = 0;
-      if (pay) return setPay(null);
-      if (press(/^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/)) return;
+      // 確かめる用：止まって抜けた場面（効果の手順の種類）を残す
+      const rec = (b) => { try { window.__dmlogCpuEsc = [...(window.__dmlogCpuEsc || []).slice(-30), `${fx ? `${fx.name || ""}:${(fx.steps[fx.i] || {}).k || "wait"}` : pay ? "pay" : evo ? "evo" : "other"}:${b}`]; } catch { /* ignore */ } };
+      if (pay) return rec("支払い"), setPay(null);
+      const esc = btns().find((y) => /^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/.test(y.t));
+      if (esc) return rec(esc.t), esc.b.click(), pause(500);
     }
     // 確かめる用：CPUの判断を盤面ごと window.__dmlogCpuTrace に残す（テストの「おかしな手」の見つけ方に使う。画面には出ない）
     const trace = (a, n, x = {}) => {
@@ -8989,8 +9005,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ignore
       }
     };
-    // 担当 お手本：お手本中は、CPUの番とブロックの判断を人がする（CPUは待つ）
-    if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) return;
     // 対戦の待合：対戦開始を押す
     if (vs && vsPhase === "lobby") {
       if (!vsReady) press(/^(対戦開始|次の対戦をはじめる)$/);
@@ -9110,7 +9124,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       };
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
       // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
-      if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap) {
+      if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap && !(ax.to === "battle" && ax.zone === "battle" && !ax.fighter)) { // バトルさせる時は下の「勝てる相手」を選ぶほう
         const list = oppSnap[ax.zone] || [];
         const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
         const selN = document.querySelectorAll("[data-osel]").length;
@@ -9137,11 +9151,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return pause(300);
       }
       if (press(/^(宣言する|これにする)$/)) return;
-      const dec = btns().find((y) => /^決定（\d+(枚|つ|体|回)）/.test(y.t));
-      const decAll = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && /^決定（\d+(枚|つ|体|回)）/.test((b.innerText || "").replace(/\s+/g, "")));
-      if (decAll && (!dec || /（0(枚|つ|体|回)）/.test(decAll.innerText))) {
+      // 「決定（1）」のように単位のないもの（相手のカードを選ぶ画面）も同じに扱う
+      const dec = btns().find((y) => /^決定（\d+(枚|つ|体|回)?）/.test(y.t));
+      const decAll = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && /^決定（\d+(枚|つ|体|回)?）/.test((b.innerText || "").replace(/\s+/g, "")));
+      if (decAll && (!dec || /（0(枚|つ|体|回)?）/.test(decAll.innerText))) {
         // まだ選んでいない：候補を1つ選ぶ（カード・選択肢の札）
-        const cands = [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
+        // 相手のカードを選ぶ画面（data-opick）：強そうなもの（パワー・コストの大きいもの）から選ぶ
+        const opk = [...document.querySelectorAll("[data-opick]")].filter((d) => d.offsetParent !== null).sort((a, b) => +b.dataset.opick - +a.dataset.opick);
+        let cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
+        // 相手の効果で自分のカードを手放す（破壊・捨てる・マナへなど）：コストの小さいものから
+        if (!opk.length && ax && ax.forOpp && ax.to !== "battle") cands = cands.slice().sort((a, b) => +(a.dataset.cpuval || 0) - +(b.dataset.cpuval || 0));
+        // 相手のクリーチャーとこのクリーチャーをバトルさせる：勝てる（パワーが小さい）相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない
+        if (opk.length && ax && ax.k === "oact" && ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null) {
+          const mp = (boardStats(s0)[fx.src] || {}).power || 0;
+          const win = opk.filter((d) => +d.dataset.opick < mp);
+          cands = win.length ? win : ax.may || ax.upTo ? [] : opk.slice().reverse();
+        }
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
@@ -9176,7 +9201,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.z.hand.length < 7 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
+      // ほかに押せるボタンのない手順（押さないと90秒止まる）：G・リンク・クロス・ダイナモは先頭の候補、文明・種族を選ぶ、相手のシールドを見る、シールドの束
+      if (ax && /^(glink|crossto|dynamo)$/.test(ax.k) && press(/^《.+》$/)) return;
+      if (ax && ax.k === "choosew") {
+        const oc = {};
+        ((oppSnap && oppSnap.battle) || []).forEach((b) => b && b.n && oppCard(b.n) && civsOf(oppCard(b.n)).forEach((v) => (oc[v] = (oc[v] || 0) + 1)));
+        const cv = btns().filter((y) => /^(光|水|闇|火|自然)$/.test(y.t)).sort((a, b) => (oc[b.t] || 0) - (oc[a.t] || 0))[0];
+        if (cv) return cv.b.click(), pause(500);
+        if (ax.what === "種族" && !fx.word) {
+          const rb = btns().find((y) => y.b.style.padding === "4px 10px" && y.t && !/[（）]/.test(y.t));
+          if (rb) return rb.b.click(), pause(500);
+          setFx({ ...fx, word: "ドラゴン" });
+          return pause(300);
+        }
+      }
+      if (ax && ax.k === "oshv" && press(/^1つ目/)) return;
+      if (ax && ax.k === "oshv" && press(/^墓地に置く/)) return;
+      { const cp = document.querySelector("[data-cpupick]"); if (cp && cp.offsetParent !== null) return cp.click(), pause(500); }
       if (press(/^(S・トリガーで使う|S・バックで使う.*|ガチンコ・ジャッジする|はい|使う|する|唱える|出す|召喚する|処理する|次へ|OK|決定|入れ替える|実行する|送る|相手に送る|今の並びで下に戻す|今の並びで上に戻す|今の並びで戻す|処理した（次へ）)$/)) return;
+      if (press(/^(そのままにする（次へ）|確認した（次へ）|リンクしない|墓地へ|置かない|やめる|使わない（手で処理）)$/)) return;
       if (press(/^(選ばない|しない|使わない|いいえ|使わない（手札に残す）)$/)) return;
       return;
     }
@@ -9317,7 +9360,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
-      if (r.charged) return false;
+      // 担当 お手本：このターンにお手本で人がマナに置いていたら、お手本をやめたあとでもう1枚置かない
+      if (r.charged || (demoRef.current.charged && demoRef.current.turn === s0.turn)) return false;
       r.charged = true;
       const hand = s0.z.hand.filter((id) => s0.cards[id].c);
       if (!hand.length || pf.charge === "stop" || (pf.charge !== "more" && s0.z.mana.length >= 7 && hand.length <= 2)) return false;
@@ -11051,6 +11095,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div
                               data-pcand={id /* CPUが自分のカードを選ぶ目印 */}
+                              data-cpuval={costOf(st.cards[id].c) || 0}
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
                               style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
@@ -11406,7 +11451,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     ) : (
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {(fixed ? [fixed] : st.z.shield).map((t, i) => (
-                        <div key={t} onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
+                        <div key={t} data-cpupick="1" onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
                           {st.cards[t].up ? <CardImage card={st.cards[t].c} name={st.cards[t].n} width={42} /> : <CardBack w={42} />}
                           {(st.cards[t].under || []).length > 0 && <span style={{ position: "absolute", right: 0, top: 0, padding: "0 4px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800 }}>束{st.cards[t].under.length + 1}</span>}
                           <div style={{ fontSize: 9.5, textAlign: "center", color: P.accent, fontWeight: 700 }}>{fixed ? "その上へ" : `${i + 1}枚目`}</div>
@@ -11537,6 +11582,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const c = ocard(o);
                   if (x.tapf && o && typeof o === "object" && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
                   if (o && typeof o === "object" && o.ns && x.zone === "battle") return false; // ラビリンスで選ばれない
+                  // 効果で与えた「選ばれない」（nx）・「呪文によって選ばれない」（nxs：効果のもとが呪文のとき）
+                  if (o && typeof o === "object" && x.zone === "battle" && !x.look && (o.nx || (o.nxs && (fx.kind === "spell" || (fx.src != null && st.cards[fx.src] && isSpell(st.cards[fx.src].c)))))) return false;
                   // 担当 s2：「このクリーチャーは、呪文によって相手に選ばれない」・相手の場の「自分のドラゴンは、呪文によって相手に選ばれない」（効果のもとのカードが呪文か・コスト・文明で）
                   if (c && x.zone === "battle" && !x.look && !fx.all && selBanOpp(c, fx, list, o)) return false;
                   // クリーチャーを選ぶ効果では、クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動など）は選べない
@@ -11577,6 +11624,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             key={i}
                             data-ocand={can ? i : undefined /* CPUが相手のカードを選ぶ目印 */}
                             data-osel={on ? 1 : undefined}
+                            data-opick={can && !on ? Math.max(1, (o && typeof o === "object" && +o.p) || (c ? (costOf(c) || 0) * 1000 : 1)) : undefined} // CPU・自動プレイが選ぶ候補（数字が大きいほど強そう）
                             onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== i && !(prI.includes(i) && !prI.includes(y))) : lim === 1 ? [i] : fx.sel.length >= lim ? fx.sel : [...fx.sel, i] })}
                             style={{ cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: can ? 1 : 0.3, transform: tap ? "rotate(90deg)" : "none", margin: tap ? "0 8px" : 0 }}
                           >

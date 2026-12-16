@@ -668,9 +668,9 @@ const oDest = (v) => {
 const oFilter = (w0, kind) => {
   let w = w0 || "";
   let tapf = null;
-  if (/アンタップしている|タップしていない/.test(w)) tapf = "untapped";
+  if (/アンタップしている|タップしていない|タップされていない/.test(w)) tapf = "untapped";
   else if (/タップしている|タップされている/.test(w)) tapf = "tapped";
-  w = w.replace(/(?:アンタップしている|タップしていない|タップしている|タップされている)/, "").replace(/^、/, "");
+  w = w.replace(/(?:アンタップしている|タップしていない|タップされていない|タップしている|タップされている)/, "").replace(/^、/, "");
   const f = kind === "クリーチャー" ? parseFilter(w + "クリーチャー") : kind === "エレメント" ? (w ? parseFilter(w + "カード") : {}) : w ? parseFilter(w) : {}; // 担当 qa3：エレメントはクリーチャー以外（タマシードなど）も（公式Q&A 2023.7.21 悪魔右機 フリル）
   return { f, tapf, cond: (w0 || "") + (kind === "シールド" ? "" : kind) };
 };
@@ -722,9 +722,15 @@ function parseOppAct(s) {
     if (d && !d.brk && d.to !== "tap" && d.to !== "untap") return { k: "oact", who: "top", zone: "deck", n: +m[1], may, ...d, f: {}, tapf: null, cond: "山札の上のカード", text: s.replace(/。$/, "") };
   }
   // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
-  if ((m = s.match(new RegExp(`^相手は、?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)を(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) {
+  // 「相手は自分自身の〜」「相手はバトルゾーンにある自身の〜」も同じ（担当 不具合さがし2）
+  if ((m = s.match(new RegExp(`^相手は、?(?:バトルゾーンにある)?(?:自分)?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)を(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) {
     const d = oDest(m[5]);
     if (d) return { k: "oact", who: "opp", zone: OZ[m[2]], n: +m[3], upTo: !!m[4], may, ...d, ...oFilter(m[1], m[2]) };
+  }
+  // 「相手は自分自身のマナゾーンからカードを1枚選び、墓地に置く」（担当 不具合さがし2）
+  if ((m = s.match(new RegExp(`^相手は、?(?:自分)?自身のマナゾーンからカードを(\\d+)枚(まで)?選(?:び、|んで)(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[3]);
+    if (d && d.to !== "tap" && d.to !== "untap") return { k: "oact", who: "opp", zone: "mana", n: +m[1], upTo: !!m[2], may, ...d, f: {}, tapf: null, cond: "カード" };
   }
   // 「その捨てたカードと同じコストの相手のクリーチャーを1体選び、破壊する」（ハンプティ・ルピア）：直前に相手の手札から捨てさせたカードのコスト
   if ((m = s.match(/^(?:その後、)?その捨てたカードと同じコストの相手のクリーチャーを(\d+)体選び、(?:持ち主の)?(破壊|手札に戻)(?:する|す)。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: m[2] === "破壊" ? "grave" : "hand", f: { type: "クリーチャー" }, sameCost: true, tapf: null, cond: "同じコストのクリーチャー", text: s.replace(/。$/, "") };
