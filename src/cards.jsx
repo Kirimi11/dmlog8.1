@@ -1991,8 +1991,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             .slice(0, 6);
           return (
             <div key={l.id} style={{ ...styles.profileCard, marginBottom: 8 }}>
-              <div style={styles.profileCardTop}>
-                <span style={styles.profileDeckName}>
+              <div style={{ ...styles.profileCardTop, flexWrap: "wrap" }}>{/* 狭い画面ではボタンを次の行へ（カードの外にはみ出さない） */}
+                <span style={{ ...styles.profileDeckName, flex: "1 1 0" }}>
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                   <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
@@ -2003,7 +2003,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     </span>
                   )}
                 </span>
-                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 0" }}>
+                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 auto" }}>
                   <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="編集">
                     <Pencil size={16} strokeWidth={2} />
                   </button>
