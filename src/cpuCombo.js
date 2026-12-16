@@ -61,6 +61,8 @@ export function mineCombos(seqs, du, minC = 2) {
     const ns = k.split("→");
     const c = typeof v === "number" ? v : (v && v.c) || 0;
     if (ns.length < 2 || c < minC || (names.size && !ns.every((n) => names.has(n)))) return;
+    // 同じカードを続けて使っただけ（《A》→《A》）はコンボにしない（ゴールを待って、手札に3枚あるのに1枚も使わなかった）
+    if (new Set(ns).size < 2) return;
     const steps = ns.map((n, i) => stepOfCard(n, du, i === ns.length - 1));
     // 同じ役わりが続く（ドロー→ドロー）だけのものはコンボにしない
     if (new Set(steps).size < 2) return;

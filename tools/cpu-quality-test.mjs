@@ -271,5 +271,12 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(pk.length === 3 && rest.some((m) => m.civ.includes("自然")), `自然のマナを1枚残す（払う：${pk.map((id) => fr.find((m) => m.id === id).civ).join(",")}）`);
 }
 
+// ---- 3回目：同じカードを続けて使っただけはコンボにしない ----
+{
+  const du3 = { names: ["真気楼", "ドロー2"], steps: { 真気楼: ["draw", "fin"], ドロー2: ["draw"] }, meta: {}, combos: [], hide: [] };
+  const mc = CB.mineCombos({ "真気楼→真気楼": { c: 5 }, "真気楼→ドロー2": { c: 3 } }, du3);
+  ok(!mc.some((cb) => cb.routes.some((r) => (r.ex[r.steps[0]] || []).includes("真気楼") && (r.ex[r.steps[r.steps.length - 1]] || []).every((n) => n === "真気楼"))), `《真気楼》→《真気楼》はコンボにしない（${JSON.stringify(mc.map((x) => x.routes.map((r) => r.ex)))}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
