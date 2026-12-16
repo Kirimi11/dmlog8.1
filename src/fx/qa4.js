@@ -47,6 +47,11 @@ export function extra_qa4(t0, lib) {
       st[st.length - 1] = { k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: false, may: false, to: "deck", bottom: true, ...(m[1] ? { draw: +m[1] } : {}), f: {}, tapf: null, cond: "", text: `相手の手札を見て1枚選び、相手の山札の一番下に置く${m[1] ? `（相手はそのあと${m[1]}枚引く）` : ""}` };
       return [];
     }
+    // 直前の「バトルゾーンにある相手のカードを1枚選ぶ」（龍脈術 水霊の計など）：選んで相手の山札の一番下へ送る手順にまとめる
+    if (!m[1] && last && last.k === "opp" && /^(?:バトルゾーンにある)?相手のカードを1枚選ぶ。?$/.test(last.text || "")) {
+      st[st.length - 1] = { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "カード", text: "バトルゾーンにある相手のカードを1枚選び、相手の山札の一番下に置く" };
+      return [];
+    }
   }
   return null;
 }

@@ -167,4 +167,10 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const JY = ((effectsOf(card("自由の逆転撃"), "spell") || {}).steps || [])[0];
   ok(!!JY && JY.k === "oact" && JY.n === 2 && JY.upTo && JY.to === "tmp" && JY.until === "mystart" && /攻撃もブロックも/.test(JY.note), "自由の逆転撃：選んだ2体まで攻撃もブロックもできない");
 }
+// 照合4：「バトルゾーンにある相手のカードを1枚選ぶ。相手はそれを自身の山札の一番下に置く。」（龍脈術 水霊の計）：1つの手順にまとめる
+{
+  const SR = ((effectsOf(card("龍脈術 水霊の計"), "spell") || {}).steps || [])[0];
+  const o = SR && SR.options && SR.options[0] && SR.options[0].steps;
+  ok(!!o && o.length === 1 && o[0].k === "oact" && o[0].zone === "battle" && o[0].to === "deck" && o[0].bottom, "水霊の計：相手のカードを1枚選んで山札の下へ");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
