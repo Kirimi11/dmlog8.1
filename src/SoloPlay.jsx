@@ -9424,6 +9424,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(1500);
         return true;
       }
+      // プレイヤーを攻撃すると、大きいブロッカーに止められて負けるだけ：倒せるクリーチャーがいればそちらを攻撃し、いなければ攻撃しない
+      // （前は倒せるクリーチャーがいると上の確かめを飛ばし、クリーチャーを攻撃しなかったときにプレイヤーへ攻撃していた）
+      if (!pf.all && !lethal && suicideAtk(ctx, myP)) {
+        if (tgt.length) {
+          r.atkN++;
+          trace("atk", s0.cards[id].n, { tgt: tgt[0].n, tp: tgt[0].p, myP, lethal });
+          attack(id, "creature", tgt[0].i);
+          pause(1500);
+          return true;
+        }
+        trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
+        pause(200);
+        return true;
+      }
       // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
       const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
       if ((lethal || pf.all || edge >= 0.7 || Math.random() < Math.max(edge, habit)) && (!sickOf(id) || plHaste(id))) {
