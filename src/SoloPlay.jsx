@@ -9239,7 +9239,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (el) return el.click(), pause(600);
       }
       // 山札が少ない（引くと山札切れで負けそう）ときは、引くかどうか選べるドローはしない
-      if (ax && ax.k === "draw" && (ax.may || ax.upTo) && s0.z.deck.length - (ax.n || 1) < 3 && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
+      // 「手札と同じ枚数引いてもよい」「山札の上からマナと同じ枚数マナに置いてもよい」のように枚数が決まるものも、その枚数で考える（《超重竜 ゴルファンタジスタ》で山札切れになっていた）
+      if (ax && (ax.may || ax.upTo) && (ax.k === "draw" || (ax.k === "top" && ["mana", "grave", "shield"].includes(ax.to)))) {
+        const dn = ax.per && !(ax.per === "cards" && ax.upTo) ? perCount(ax.per, s0, ax.src != null ? ax.src : fx.src) * (ax.n || 1) : ax.n || 1;
+        if (s0.z.deck.length - dn < 3 && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
+      }
       // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
       if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
