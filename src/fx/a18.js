@@ -125,7 +125,8 @@ export const sealGoneA18 = memo((card) => {
     if (!m) continue;
     // 「このタマシードを破壊し、その後、〜」→「このクリーチャーを破壊する。その後、〜」（読める形に）
     const body = m[1].replace(/^このタマシードを破壊し、その後、(.+?)を(\d+)体自分の墓地から出す。?$/, "このクリーチャーを破壊する。その後、自分の墓地から$1を$2体出す。");
-    const st = safeBody(body);
+    // 「このタマシードを破壊し」は強制なので、する／しないを聞かずに進める（auto）
+    const st = (safeBody(body) || []).map((y) => (y && y.k === "self" && y.to !== "cast" && !y.may ? { ...y, auto: true } : y));
     if (okSteps(st)) out.push({ text: l, steps: st });
   }
   return out;
