@@ -140,6 +140,10 @@ export function noBlockS2(ac, bc, o = {}) {
   }
   return false;
 }
+// 「このクリーチャーは、出たターンの間、ブロックされない」（出たターンかどうかは呼ぶ側で見る）
+export function newNoBlockS2(card) {
+  return sentsS2(card).some((s) => /^このクリーチャーは、?(?:バトルゾーンに)?出たターン(?:の間)?、?ブロックされない$/.test(s));
+}
 // 攻撃する側の場の src の「自分の〜はブロックされない」が、攻撃しているクリーチャー ac に効くか（o.self：src が ac 自身）
 export function teamNoBlockS2(src, ac, o = {}) {
   if (!src || !ac) return false;
@@ -322,6 +326,7 @@ export function restrictNotesS2(card) {
       atkIgnoreS2(one, dummy) ||
       mustAtkS2(one) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
+      newNoBlockS2(one) ||
       /ブロックされない$/.test(s) ||
       /^(?:このクリーチャーは、?)?(?:相手に)?攻撃されない$/.test(s) ||
       unattackS2(one, dummy) ||
