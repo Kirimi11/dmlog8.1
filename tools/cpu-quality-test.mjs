@@ -128,7 +128,12 @@ ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, f
   ok(tv({ p: 4000, cost: 4, b: 1 }, { oppTurn: true }) > tv({ p: 5000, cost: 4, b: 1, tap: 1 }, { oppTurn: true }), "相手のターン（S・トリガー）は、まだ攻撃できるクリーチャーを先に");
 }
 
-// ---- 11. 使う順：ドローを先に・相手にクリーチャーがいないなら除去だけの呪文は使わない ----
+// ---- 11. 守り：とどめを受けそうならブロッカーを残す・シールドが0になる攻撃はブロック ----
+ok(C.holdBlocker([2, 1, 1], 3, 1) === true, "相手の打点4・シールド3：ブロッカー1体で攻撃すると次のターンにとどめを受ける→残す");
+ok(C.holdBlocker([1], 3, 1) === false && C.holdBlocker([2, 2, 2, 1], 1, 1) === false, "とどめを受けない・残してもとどめを受けるなら、攻撃してよい");
+ok(C.blockEdge(null, { shield: 2 }, { ap: 9000, bp: 2000, target: "player", breaks: 2, more: 1 }) === 1, "シールドが0枚になり、まだ攻撃できる相手がいるなら、負けるブロッカーでも止める");
+ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "player", breaks: 2, more: 0 }) < 0.5, "シールドが多いうちは、負けるだけのブロックはしない");
+// ---- 12. 使う順：ドローを先に・相手にクリーチャーがいないなら除去だけの呪文は使わない ----
 {
   const dr = { id: 1, n: "ドロー", cost: 2, tags: { spell: 1, draw: 1 }, playable: true };
   const cr = { id: 2, n: "クリ", cost: 3, tags: { creature: 1 }, playable: true };

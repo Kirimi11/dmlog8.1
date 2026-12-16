@@ -731,6 +731,8 @@ export function blockEdge(p, ctx = null, a = {}) {
   let e = bp > ap ? 0.85 : bp === ap ? 0.5 : 0.12;
   if (a.target === "player" && sh <= 1) e = Math.max(e, 0.75);
   if (a.target === "player" && sh - (a.breaks || 1) <= 0 && ctx && (ctx.oboard || 0) >= 2) e = Math.max(e, 0.7); // 次のとどめにつながる
+  // シールドが全部なくなり、まだ攻撃できる相手のクリーチャー（a.more）がいる：次の攻撃でとどめになるので、かならず止める
+  if (a.target === "player" && sh - (a.breaks || 1) <= 0 && (a.more || 0) >= 1) return 1;
   e += (blockRate(p, ctx) - 0.5) * 0.4;
   e += princFx(ctx && ctx.princ, "blk", null, { ...(ctx || {}), ap, bp });
   // 生き残って攻撃してきたクリーチャーを倒せるブロックは、ただで得をする：くせ・考え方で迷わずブロック（「ブロックしない」と教えたときは別）
@@ -1897,3 +1899,12 @@ export function targetVal(o, x = {}) {
   return Math.round(v * 10) / 10;
 }
 
+// 相手の次のターンにとどめを受けるか：obB 相手のクリーチャーのブレイク数（全部が攻撃してくる）、sh 自分のシールド、k 止められるブロッカーの数（ブレイクの多いものから止める）
+export function oppLethalNext(obB, sh, k) {
+  const bb = (obB || []).map((x) => Math.max(1, x || 1)).sort((a, b) => b - a).slice(Math.max(0, k));
+  return bb.length > 0 && bb.reduce((a, x) => a + x, 0) >= (sh || 0) + 1;
+}
+// ブロッカーで攻撃すると、相手の次のターンにとどめを受けるようになるか（残しておけば止められる）
+export function holdBlocker(obB, sh, myBlk) {
+  return !oppLethalNext(obB, sh, myBlk) && oppLethalNext(obB, sh, myBlk - 1);
+}

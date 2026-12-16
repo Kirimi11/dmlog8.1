@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -9144,7 +9144,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const live2 = bl.filter((x) => pw(x) > ap).sort((a, b) => pw(a) - pw(b));
         const tie = bl.filter((x) => pw(x) === ap);
         const pick = live2[0] != null ? live2[0] : tie[0] != null ? tie[0] : bl.slice().sort((a, b) => pw(a) - pw(b))[0];
-        const e = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct }) * ((r.stance && r.stance.blk) || 1);
+        // more：まだ攻撃できる相手のクリーチャー（タップしていない。攻撃中のものは除く）。シールドが0枚になるなら、次の攻撃がとどめ
+        const more = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc && !x.tap && !x.ns).length;
+        const e0 = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct, more });
+        const e = e0 >= 1 ? 1 : e0 * ((r.stance && r.stance.blk) || 1);
         const bk = e >= 0.8 || (e > 0.2 && Math.random() < e);
         trace(bk ? "blk" : "noblk", s0.cards[pick].n, { ap, bp: pw(pick), tgt: oa.target === "player" ? "player" : "cr", br: oa.breaks || 1, e, bl: bl.map((x) => ({ n: s0.cards[x].n, p: pw(x) })) });
         if (bk) {
@@ -9344,6 +9347,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bs = boardStats(s0);
       const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
       atk.sort((a, b) => edgeOf(b) - edgeOf(a));
+      // 相手の次のターンにとどめを受けるようになるなら、ブロッカーは攻撃に使わず残す（cpu.js の holdBlocker）
+      {
+        const myBlk = s0.z.battle.filter((x) => isCreature(s0.cards[x].c) && !s0.cards[x].tap && cardTags(s0.cards[x].c).blocker).length;
+        const obB = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc).map((x) => x.b || 1);
+        const keep = !lethal && !pf.all && holdBlocker(obB, s0.z.shield.length, myBlk);
+        if (keep) {
+          const nb = atk.filter((x) => !cardTags(s0.cards[x].c).blocker);
+          atk.filter((x) => cardTags(s0.cards[x].c).blocker).forEach((x) => r.tried.add("a" + x) || trace("noatk", s0.cards[x].n, { why: "holdblk", lethal }));
+          if (!nb.length) return pause(200), true;
+          atk.splice(0, atk.length, ...nb);
+        }
+      }
       const id = atk[0];
       const edge = edgeOf(id);
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
