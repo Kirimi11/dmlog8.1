@@ -9314,6 +9314,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.turn = s0.turn;
       r.charged = false;
       r.tried = new Set();
+      r.lethRetry = new Set(); // とどめをさせるようになったときに、攻撃をやめていたクリーチャーをもう一度考えた印（1回だけ）
       r.dec = {};
       r.atkN = 0;
       r.atkMax = null;
@@ -9491,6 +9492,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         delete r.dec[x];
         atk.push(id0);
       });
+      // とどめをさせるようになった（相手のシールドが0枚になった・ブロッカーがタップした など）：攻撃をやめていたクリーチャー（ブロッカーを残す・くせ・負けるだけ）も1回だけもう一度考える
+      if (lethal)
+        s0.z.battle
+          .filter((id) => r.tried.has("a" + id) && !atk.includes(id) && !(r.lethRetry || (r.lethRetry = new Set())).has(id) && isCreature(s0.cards[id].c) && !s0.cards[id].tap && canAttack(id))
+          .forEach((id) => (r.lethRetry.add(id), atk.push(id)));
       if (!atk.length || r.atkN >= atkCap(s0.z.battle.length)) return false; // 攻撃の回数の上限（同じ手順のくり返しで止まらないように）。クリーチャーが多いときは多め
       // 方針：攻撃しない（とどめをさせるときは攻撃する）
       if (pf.no && !lethal) return false;
