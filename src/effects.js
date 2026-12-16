@@ -24,6 +24,7 @@ import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
+import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タップして出してもよい・「〜1体につき、次のうち〜」
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
@@ -277,6 +278,7 @@ export function cleanText(e) {
   t = normS5(t); // 担当 s5（src/fx/s5.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
+  t = normA16(t); // 担当 a16（src/fx/a16.js）
   return normA2(normC(t));
 }
 
@@ -2099,6 +2101,7 @@ export function parseFace(e, kind) {
     else lines.push({ l, opts: [] });
   });
   const withModes = (body, opts) => {
+    { const pa = perModesA16(body, opts); if (pa) return pa; } // 担当 a16：「〜1体につき、次のうちいずれか1つを選ぶ」
     const steps = [];
     const sents = body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean).flatMap((x) => {
       // 「このクリーチャーをアンタップし、その後、次の中から1回選ぶ」：前の部分は別の文に
