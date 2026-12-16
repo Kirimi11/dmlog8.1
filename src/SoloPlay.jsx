@@ -8331,6 +8331,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const L = ids.map((y) => difCivFaces(live.current.cards[y].c, civsOf, (i) => faceHits(x.f, live.current.cards[y].c).includes(i)));
           const okF = difCivFaceOf(L, ids.indexOf(id));
           if (okF.length) hits.splice(0, hits.length, ...hits.filter((i) => okF.includes(i)));
+          const asg = qa5DifCivAssign(L.map((l, k) => l.filter((f) => difCivFaceOf(L, k).includes(f.i)))); // 担当 qa5：面の選び方で文明が重なりうるときは、重ならないように面を決める（仮）
+          if (asg && hits.includes(asg[ids.indexOf(id)])) hits.splice(0, hits.length, asg[ids.indexOf(id)]);
         }
         let spS = spPick || undefined;
         let sd;
