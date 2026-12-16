@@ -9385,7 +9385,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const keep = !lethal && !pf.all && holdBlocker(obB, s0.z.shield.length, myBlk);
         if (keep) {
           const nb = atk.filter((x) => !cardTags(s0.cards[x].c).blocker);
-          atk.filter((x) => cardTags(s0.cards[x].c).blocker).forEach((x) => r.tried.add("a" + x) || trace("noatk", s0.cards[x].n, { why: "holdblk", lethal }));
+          atk.filter((x) => cardTags(s0.cards[x].c).blocker).forEach((x) => (r.tried.add("a" + x), trace("noatk", s0.cards[x].n, { why: "holdblk", lethal })));
           if (!nb.length) return pause(200), true;
           atk.splice(0, atk.length, ...nb);
         }
