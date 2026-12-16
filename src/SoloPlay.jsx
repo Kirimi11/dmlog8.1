@@ -2952,6 +2952,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s7Remind = (s, ev, o = {}) => {
     const out = [];
     const add = (nm, t, mine) => {
+      // 「山札の最後の1枚を引く時」は、引いている自分の山札が残り1枚（以下）の時だけ（担当 不具合さがし2）
+      if (ev === "draw" && /山札の最後の1枚/.test(t) && s.z.deck.length > 1) return;
       const key = `${s.turn}:${nm}:${t}`;
       if (s7Seen.current.has(key)) return;
       s7Seen.current.add(key);
