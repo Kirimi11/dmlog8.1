@@ -15339,7 +15339,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* ログ：自分の操作（ここまで戻せる）と、対戦中は相手の操作も時間順に */}
       {showHist && (
-        <Sheet P={P} onClose={() => setShowHist(false)} z={40}>
+        <Sheet P={P} onClose={() => setShowHist(false)} z={trigAsk ? 57 : 40}>{/* S・トリガーの宣言中に開いたログは、宣言パネルより前に出す */}
           {/* ログを開いているあいだのお知らせ（「画像をダウンロードしました」など）は、うしろの画面ではなくここに出す */}
           {msg && (
             <div role="status" style={{ marginBottom: 6, padding: "6px 10px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700 }}>
