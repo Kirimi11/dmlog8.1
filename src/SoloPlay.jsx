@@ -3570,7 +3570,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           bat.forEach((t) => {
             const r = res[t];
             if (!r || !(b.f && b.f.s3f ? b.f.s3f.test(s0.cards[t].c) : true) || (b.tapOnly && !s0.cards[t].tap)) return;
-            r.fx.push({ src: null, from: `相手の${ob.n}`, b, on, self: false });
+            r.fx.push({ src: null, from: ob.n, opp: true, b, on, self: false });
             if (on) {
               r.power += b.power * k;
               b.kws.forEach((x) => r.kws.add(x));
@@ -12031,8 +12031,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const mine = r.fx.filter((x) => !x.self);
                 const own = [...r.fx.filter((x) => x.self).map((x) => ({ b: x.b, on: x.on, n: 1, self: true })), ...r.give];
                 const st3 = (on) => (on ? { t: "発動中", c: "#2f9e5a" } : on === null ? { t: "条件を確かめて", c: "#c08a1e" } : { t: "条件を満たしていない", c: "#8a8a8a" });
-                const perW = (b) => (b.per === "under" ? "下のカード1枚につき" : b.per === "nohand" ? "手札がないプレイヤー1人につき" : b.per && b.per.zone ? `${ZN[b.per.zone] || ""}の${b.per.w || "カード"}1枚につき` : "");
-                const what = (b) => [b.power ? `${perW(b)}パワー+${b.power}` : "", ...b.kws.map((k) => `「${k}」`)].filter(Boolean).join("・");
+                const perW = (b) => (b.per === "under" ? "下のカード1枚につき" : b.per === "nohand" ? "手札がないプレイヤー1人につき" : b.per && b.per.s3 ? `${b.per.s3.text || ""}につき` : b.per && b.per.zone ? `${ZN[b.per.zone] || ""}の${b.per.w || "カード"}1枚につき` : "");
+                const what = (b) => [b.power ? `${perW(b)}パワー${b.power > 0 ? "+" : ""}${b.power}` : "", ...b.kws.map((k) => `「${k}」`), b.bplus ? `シールドをさらに${b.bplus}つブレイク` : ""].filter(Boolean).join("・");
                 return (
                   <div style={{ marginTop: 6, fontSize: 11.5, lineHeight: 1.6 }}>
                     <div>
@@ -12065,7 +12065,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       const y = st3(x.on);
                       return (
                         <div key={"m" + i} style={{ color: P.sub }}>
-                          <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> 《{x.from}》から：{what(x.b) || x.tmpText}
+                          <span style={{ color: y.c, fontWeight: 700 }}>●{y.t}</span> {x.opp ? "相手の" : ""}《{x.from}》から：{what(x.b) || x.tmpText}
                           {x.b.condText ? `（${x.b.condText}${x.b.neg ? "なければ" : "なら"}）` : ""}
                           <span style={{ color: P.text }}>　［{x.until ? `${x.until}` : `《${x.from}》が${castleUps(st).includes(x.src) ? "シールドゾーンに表向きである" : "バトルゾーンにいる"}間`}］</span>
                         </div>

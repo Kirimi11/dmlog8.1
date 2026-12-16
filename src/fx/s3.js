@@ -7,12 +7,12 @@
 // - s3BattleBuffs：「バトル中」「ブロック中」「攻撃中」「攻撃されている間」「〜とのバトル中」だけ効くパワー（SoloPlay.jsx の battleMods で足す）
 // - s3Keywords：「∞ ブレイカー」「T ・ブレイカー」（空白入り）・H・ブレイカー・バラエティ・ブレイカー・ドラゴン・ワールド・ブレイカー・SV−〜（サバイバー）
 // ルールのメモは docs/rules-notes.md の「コストの増減」「ブレイカー」
-import { cleanText, parseFilter, matchFilter, parseIf, reducersOf } from "../effects.js";
+import { cleanText, expandKw, parseFilter, matchFilter, parseIf, reducersOf } from "../effects.js";
 
 const N = (s) => String(s || "").normalize("NFKC");
-const linesOf = (card) =>
+const linesOf = (card, kw) =>
   card && card.e
-    ? cleanText(card.e)
+    ? cleanText(kw ? expandKw(card.e) : card.e)
         .split("\n")
         .map((l) => l.replace(/^\s*[■●▶►]\s*/, "").trim())
         .filter(Boolean)
@@ -371,10 +371,9 @@ function bodyOf(l) {
   const pm = body.match(/(?:^|パワー)(?:を|は|が)?、?([+\-−])(\d+)(?:する|される|され|し|、|と|$)/);
   const power = pm ? (pm[1] === "+" ? 1 : -1) * +pm[2] : 0;
   const kws = [];
-  if (/与え|得る|得、|持つ/.test(body)) {
-    for (const q of rest.matchAll(KW_GRANT)) kws.push(q[1].replace(/\s+/g, ""));
-    if (!kws.length) GRANTS.forEach((k) => rest.includes(k) && kws.push(k));
-  }
+  // 「〜」を与える・得る・持つ（「「ブロッカー」を持つクリーチャーだけを攻撃できる」のような、条件の「持つ」は除く）
+  for (const q of rest.matchAll(/「([^」]+)」(?=(?:(?:と|、)「[^」]+」)*(?:を|も)?(?:得|与え|持つ(?:。|$|、)))/g)) kws.push(q[1].replace(/\s+/g, ""));
+  if (!kws.length && /(?:を|も)(?:得|与え)/.test(body)) GRANTS.forEach((k) => body.includes(k) && kws.push(k));
   const bm = body.match(/シールドをさらに(\d+|ひと|もう1)(?:つ|枚)(?:追加で)?ブレイクする/);
   const bplus = bm ? (/^\d+$/.test(bm[1]) ? +bm[1] : 1) : 0;
   if (!power && !kws.length && !bplus) return null;
@@ -386,7 +385,7 @@ export function s3AllBuffs(card) {
   if (!card || !card.e) return [];
   if (sbS3Cache.has(card.e)) return sbS3Cache.get(card.e);
   const out = [];
-  for (const l0 of linesOf(card)) {
+  for (const l0 of linesOf(card, true)) {
     if (/^超魂X/.test(l0)) break;
     for (const s of sentsOf(l0)) {
       const h = splitBuff(s);
