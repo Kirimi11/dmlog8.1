@@ -230,5 +230,10 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(Q.qa6OppTeamMinus(snap, oc, 0) === 4000 && Q.qa6OppTeamMinus({ battle: [{ n: "斥候の旋風マーサ" }], shield: [] }, oc, 0) === 0, "効果によるバトル：相手の表向きのローズ・キャッスルも見る（相手のほかのクリーチャーの「このクリーチャー」は数えない）");
   const t = Q.qa6TurnMinusTmp(5, 4000, "《ジャリ》", "turn");
   ok(t.id === 5 && t.power === -4000 && t.until === "turn", "ジャリ：このターンの間のパワー-4000 の一時効果");
+  const lst = [{ n: "禁断の轟速 ブラックゾーン", un: ["斥候の旋風マーサ"] }, { n: "斥候の旋風マーサ" }];
+  const uc = Q.qa6UndCands({ und: 1, zone: "battle" }, lst, oc, () => true);
+  const sp = Q.qa6SplitUnd([1, ...uc.map((u) => u.key)], lst);
+  const rs = { z: { battle: [10, 11] }, cards: { 10: { n: "禁断の轟速 ブラックゾーン", under: [12, 13], seal: [13] }, 11: { n: "x" }, 12: { n: "斥候の旋風マーサ" }, 13: { n: "斥候の旋風マーサ" } } };
+  ok(uc.length === 1 && JSON.stringify(sp.idx) === "[1]" && sp.und[0].n === "斥候の旋風マーサ" && JSON.stringify(Q.qa6UndIds(rs, sp.und)) === "[12]" && !Q.qa6UndCands({ zone: "battle" }, lst, oc).length, "エアヴォ：相手のクリーチャーの下のカードも選べる（Q&A 2021.7.16。封印は選ばない）");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

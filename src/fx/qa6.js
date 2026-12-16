@@ -31,3 +31,45 @@ export function qa6OppTeamMinus(snap, oppCard, oIdx = -1, onlyTurn = false) {
 export function qa6TurnMinusTmp(id, n, by, until) {
   return { id, text: `このターン、パワー-${n}（${by}とのバトル）`, until, power: -n, kws: [], bplus: 0, ref: null, srcName: by || "", n: 1 };
 }
+
+// ---------- 相手のクリーチャーの下にあるカードも選べる（堕呪 エアヴォなど。公式Q&A 2021.7.16・2019.9.30） ----------
+// 「バトルゾーンにある（コストN以下の）カードを1枚選び」を相手のカードから選ぶとき（step の und）：相手の盤面の un（下のカードの名前）から候補を作る。
+// 候補のキーは "u:クリーチャーの位置:下の何枚目"（data-ocand は付けない：CPUは選ばない（仮））
+export function qa6UndCands(x, list, oppCard, fit) {
+  if (!x || !x.und || x.zone !== "battle" || !Array.isArray(list)) return [];
+  const out = [];
+  list.forEach((o, i) => {
+    if (!o || typeof o !== "object" || !Array.isArray(o.un)) return;
+    o.un.forEach((n, j) => {
+      const c = n ? oppCard(n) : null;
+      if (c && (!fit || fit(c))) out.push({ key: `u:${i}:${j}`, i, j, n, c });
+    });
+  });
+  return out;
+}
+export const qa6IsUnd = (k) => typeof k === "string" && /^u:\d+:\d+$/.test(k);
+// 送る側：選んだもの（数字＝クリーチャーの位置、"u:i:j"＝下のカード）を分ける
+export function qa6SplitUnd(idx, list) {
+  if (!Array.isArray(idx) || !idx.some(qa6IsUnd)) return null;
+  const und = idx.filter(qa6IsUnd).map((k) => {
+    const [, i, j] = k.split(":").map(Number);
+    const o = list && list[i];
+    return { i, j, n: (o && Array.isArray(o.un) && o.un[j]) || null };
+  });
+  return { idx: idx.filter((k) => !qa6IsUnd(k)), und };
+}
+// 受ける側：下のカードの id（名前がずれていたら、そのクリーチャーの下から同じ名前を探す。封印は選ばない）
+export function qa6UndIds(s0, und) {
+  if (!s0 || !Array.isArray(und)) return [];
+  return und
+    .map((u) => {
+      const top = s0.z.battle[u.i];
+      const c = top != null && s0.cards[top];
+      if (!c) return null;
+      const list = (c.under || []).filter((v) => !(c.seal || []).includes(v));
+      const at = (c.under || [])[u.j];
+      if (at != null && list.includes(at) && (!u.n || (s0.cards[at] && s0.cards[at].n === u.n))) return at;
+      return list.find((v) => s0.cards[v] && s0.cards[v].n === u.n) || null;
+    })
+    .filter((v) => v != null);
+}
