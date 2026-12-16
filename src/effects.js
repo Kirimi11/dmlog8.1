@@ -705,8 +705,8 @@ function parseOppAct(s) {
     return { k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "このクリーチャーよりパワーが小さいクリーチャー" };
   // 「その捨てたカードよりコストが小さい相手のエレメントを1つ選び、破壊する」（メタルカオスクラッパー・ドラゴン・オンセン・ガロウズ）：捨てたカードのコスト-1以下 担当 qa3
   {
-    const mq = s.match(/^(そうしたら、)?(?:その|こうして)捨てたカードよりコストが小さい相手の(クリーチャー|エレメント)を(?:1体|1つ)選び、破壊(する|してもよい)。?$/);
-    if (mq) return { k: "oact", who: "me", zone: "battle", n: 1, upTo: mq[3] !== "する", may: mq[3] !== "する", to: "grave", f: { ...(mq[2] === "クリーチャー" ? { type: "クリーチャー" } : {}), dyn: { key: "max", cnt: ["movedCost"], add: -1 } }, tapf: null, cond: `捨てたカードよりコストが小さい${mq[2]}`, ...(mq[1] ? { ifPrev: true } : {}) };
+    const mq = s.match(/^(そうしたら、|その後、)?(?:その|こうして)(?:捨てた)?カードよりコストが小さい相手の(クリーチャー|エレメント)を(?:1体|1つ)選び、破壊(する|してもよい)。?$/);
+    if (mq) return { k: "oact", who: "me", zone: "battle", n: 1, upTo: mq[3] !== "する", may: mq[3] !== "する", to: "grave", f: { ...(mq[2] === "クリーチャー" ? { type: "クリーチャー" } : {}), dyn: { key: "max", cnt: ["movedCost"], add: -1 } }, tapf: null, cond: `${/捨てた/.test(s) ? "捨てたカード" : "そのカード"}よりコストが小さい${mq[2]}`, ...(mq[1] === "そうしたら、" ? { ifPrev: true } : {}) };
   }
   // 「相手は自身の山札の上から1枚を墓地に置く」：相手の山札の上から（相手の画面で動く）
   if ((m = s.match(new RegExp(`^相手は、?自身の山札の上から(\\d+)枚を${OV}。?$`)))) {
