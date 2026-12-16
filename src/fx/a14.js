@@ -213,7 +213,11 @@ export function startHandA14(cards, z, shuffle) {
 export function saverA14(line) {
   const m = String(line || "").normalize("NFKC").match(/^\s*(ウルトラ・)?セイバー\s*(?:P'S)?\s*[:：\-−―]\s*([^（(」]+)/);
   if (!m) return null;
-  return { f: parseFilter(m[2].trim()), leave: !!m[1] };
+  const w = m[2].trim().replace(/^(《[^》]+》)と名前にある/, "名前に$1とある"); // 「《ドキンダム》と名前にあるクリーチャー」→「名前に《ドキンダム》とあるクリーチャー」
+  const f = parseFilter(w);
+  // 読めない条件は、何でも守ってしまわないように使わない（P'S だけのものも）
+  if (f.loose && !/^\s*ウルトラ・セイバー\s*[:：]/.test(String(line).normalize("NFKC"))) return null; // もとの「ウルトラ・セイバー:」は今までどおり（任意で選ぶ）
+  return { f, leave: !!m[1] };
 }
 
 // 進化の仕方を書いた行（進化元を選ぶ画面に、カードの書き方として出す）：「マナ進化:自然のクリーチャーを1体自分のマナゾーンから選び、このクリーチャーをその上に重ねつつ出す」など
