@@ -33,6 +33,20 @@ for _n in IMG: IMGK.setdefault(ckey(_n),_n)
 SAMECARD={'超魔導書グリモア第I章':'超魔導書グリモア第1章'}
 CIVS=['光','水','闇','火','自然','ゼロ','無色']
 HEAD=re.compile(r'^(?P<name>.+?)(?:[\u3000]+(?P<rar>[A-Za-z0-9()（）]+))?[\u3000]+(?P<civ>[^\u3000]*?(?:文明|無色)[^\u3000]*)[\u3000 ]+[(（](?P<cost>[^)）]*)[)）]\s*$')
+# 2つ目からの面で、Wiki に文明が書かれていない見出し（例：《ボルメテウス・ソウル　R　(7)》）。区切りの空行の直後だけ見出しとして読み、文明は1つ目の面から引き継ぐ
+HEAD_NOCIV=re.compile(r'^(?P<name>[^\u3000]+)[\u3000]+(?P<rar>[A-Za-z0-9()（）]+)[\u3000]+[(（](?P<cost>[^)）]*)[)）]\s*$')
+# 見出しの次の行が「種類」の行かどうか。ツインパクトの呪文の面などは Wiki に種類の行がなく、すぐ能力の文が来ることがある
+# （「S・トリガー（…）」「相手の手札を1枚…。」など）。それを種類として取らないようにする
+# 2つ目からの面で、区切りが全角の空白でない見出し（例：《パンドラ・チャージャー C 水文明　(3)》《「わたしが自然文明のプリンセス？」 UC　自然文明（1）》）
+HEAD_LOOSE=re.compile(r'^(?P<name>.+?)[\u3000 ]+(?P<rar>[A-Za-z0-9()（）]+)[\u3000 ]+(?P<civ>[^\u3000 ]*文明)[\u3000 ]*[(（](?P<cost>[^)）]*)[)）]\s*$')
+def is_type_line(r,raw=''):
+    # 「城：（説明の文）」のように「：」のあとに文が続く種類の行もあるので、「。」は「：」より前だけ見る
+    head=re.split(r'[：:]',r)[0]
+    if not r or '。' in head: return False
+    # 太字は能力の名前（「S・トリガー」など）。ただし「城：…」のように種類が太字のこともある
+    if '<strong>' in (raw or '') and not re.search(r'(クリーチャー|呪文|城|フィールド|オーラ|クロスギア|タマシード|セル|ウエポン|フォートレス)$',head.strip()): return False
+    if re.match(r'^(S・トリガー|G・ストライク|S・バック|ブロッカー|[WTQ]・ブレイカー|スピードアタッカー|チャージャー)',r): return False
+    return True
 def clean(x): return html.unescape(re.sub(r'<[^>]+>','',x)).strip()
 def reading(h2):
     # h2 like 《<ruby><rb>漢字</rb><rp>(</rp><rt>よみ</rt>...》 -> replace rb with rt
@@ -63,11 +77,33 @@ def parse_stats(rows,raws=None):
         if m:
             cur={'n':m.group('name').strip(),'x':(m.group('rar') or '').strip(),'c':parse_civ(m.group('civ')),'k':m.group('cost').strip()}
             parts.append(cur); cur['_i']=i; continue
+        m=HEAD_LOOSE.match(r) if parts and i>0 and rows[i-1]=='' else None
+        if m:
+            cur={'n':m.group('name').strip(),'x':(m.group('rar') or '').strip(),'c':parse_civ(m.group('civ')),'k':m.group('cost').strip()}
+            parts.append(cur); cur['_i']=i; continue
+        m=HEAD_NOCIV.match(r) if parts and i>0 and rows[i-1]=='' else None
+        if m:
+            cur={'n':m.group('name').strip(),'x':(m.group('rar') or '').strip(),'c':list(parts[0]['c']),'k':m.group('cost').strip()}
+            parts.append(cur); cur['_i']=i; continue
         if cur is not None and cur.get('_i')==i-1:
+            # コラボカードなどの「（元のカード名）」の行は飛ばして、次の行を種類として読む
+            if re.match(r'^（[^（）]*）$',r) and i+1<len(rows) and is_type_line(rows[i+1],raws[i+1] if raws else ''):
+                cur['_i']=i; continue
+            if not is_type_line(r,raws[i] if raws else ''):
+                # 種類の行がない：2つ目からの面（ツインパクトの呪文側）は呪文。この行は能力の文として残す
+                if len(parts)>1: cur['t']='呪文'
+                cur.setdefault('_e',[]).append(r)
+                continue
             # type line: "種類：種族　パワー" or "呪文"
             t=r
             m2=re.match(r'^(?P<t>[^：:]+)(?:[：:](?P<r>.*?))?(?:[　 ]+(?P<p>[+＋\-−]?[0-9∞?？]+[+＋\-−]?))?$',t)
-            if m2:
+            # 「：」のかわりに空白で区切ってある行（「クリーチャー　種族　4000+」「オレガ・オーラ　+0000」）
+            m3=re.match(r'^(?P<t>[^：:\u3000]+)(?:\u3000(?P<r>[^：:\u3000]+))?\u3000(?P<p>[+＋\-−]?[0-9∞?？]+[+＋\-−]?)$',t)
+            if m3:
+                cur['t']=m3.group('t').strip()
+                if m3.group('r'): cur['r']=[x for x in m3.group('r').strip().split('/') if x]
+                cur['p']=m3.group('p').replace('＋','+')
+            elif m2:
                 cur['t']=m2.group('t').strip()
                 if m2.group('r'): cur['r']=[x for x in m2.group('r').strip().split('/') if x]
                 if m2.group('p'): cur['p']=m2.group('p').replace('＋','+')
@@ -134,6 +170,11 @@ try:
     set_release_order(cards, load_products(_pp))
 except Exception as e:
     print('新カード順を付けられませんでした',e,file=sys.stderr)
+# 念のための確かめ：種類に能力の文が入った面・見出しを読めずに面が足りないツインパクトを知らせる（止めはしない）
+for c in cards:
+    for f in [c]+c.get('b',[]):
+        if re.search(r'。|^S・トリガー|^（',f.get('t','')): print('種類が読めない面',c['n'],f.get('n'),f.get('t'),file=sys.stderr)
+    if '／' in c['n'] and not c.get('b') and not c.get('fr') and not c['n'].startswith('*'): print('面が足りないかもしれないカード',c['n'],file=sys.stderr)
 json.dump(cards,open(out,'w',encoding='utf-8'),ensure_ascii=False,separators=(',',':'))
 # 効果文は別ファイル（能力・テキスト検索のときだけ読み込む）
 names={c['n'] for c in cards}
