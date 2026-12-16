@@ -1269,7 +1269,7 @@ function parseSentence(s0, ctx) {
   }
   // 担当 qa4（公式Q&Aとの照合4。src/fx/qa4.js）：決まった文だけ
   {
-    const y = extra_qa4(String(s0 || "").trim(), { parseFilter });
+    const y = extra_qa4(String(s0 || "").trim(), { parseFilter, steps: ctx && ctx.steps });
     if (y) return y;
   }
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）

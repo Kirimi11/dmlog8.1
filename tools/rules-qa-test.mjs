@@ -146,4 +146,13 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(YB[1] && YB[1].k === "pick" && YB[1].from === "grave" && YB[1].to === "battle" && YB[1].f.dyn && YB[1].f.dyn.add === -1 && YB[2] && YB[2].elsePrev, "野望の決闘：選んだクリーチャーよりコストが小さいゴッドを墓地から出す・出さなければ引く");
   ok(perQa4({ qa4: "oCost" }, { oNames: ["x"] }, { oppCard: () => ({ k: "7" }), costOf: (c) => +c.k }) === 7 && perQa4({ qa4: "oCost" }, {}, {}) === null, "選んだ相手のクリーチャーのコストを数える（一人回しでは飛ばす）");
 }
+// 照合4：言い回しちがいの相手のカードを選ぶ文（偽りの王 ヴィルヘルム・タイム・ストップン・蒼神龍ヴェール・バビロニア）
+{
+  const VW = ((effectsOf(card("偽りの王 ヴィルヘルム"), "creature") || {}).steps || [])[1];
+  const TS = ((effectsOf(card("タイム・ストップン"), "spell") || {}).steps || [])[0];
+  const VB = ((effectsOf(card("蒼神龍ヴェール・バビロニア"), "creature") || {}).steps || []);
+  ok(!!VW && VW.k === "oact" && VW.zone === "mana" && VW.to === "grave", "ヴィルヘルム：カードを1枚相手のマナゾーンから選び、墓地に置く");
+  ok(!!TS && TS.k === "oact" && TS.to === "deck" && TS.bottom && TS.f.max === 6, "タイム・ストップン：相手のコスト6以下のクリーチャーを山札の下へ");
+  ok(VB.length === 1 && VB[0].k === "oact" && VB[0].look && VB[0].to === "deck" && VB[0].bottom && VB[0].draw === 1, "バビロニア：相手の手札を見て1枚を山札の下へ・相手は1枚引く");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

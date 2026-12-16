@@ -27,6 +27,27 @@ export function extra_qa4(t0, lib) {
     if (f.loose) return null;
     return [{ k: "pick", from: "grave", n: 1, upTo: m[2] !== "す", may: m[2] !== "す", to: "battle", bottom: false, tap: false, f: { ...f, dyn: { key: "max", cnt: { qa4: "oCost" }, add: -1 } }, cond: `選んだクリーチャーよりコストが小さい${m[1]}` }];
   }
+  // 「カードを1枚相手のマナゾーンから選び、持ち主の墓地に置く」（偽りの王 ヴィルヘルム・マナ・クライシス・レオンザード・ドラゴンなど5枚）：語順ちがい
+  if ((m = t.match(/^(?:その後、)?カードを(\d+)枚(まで)?相手のマナゾーンから選び、(?:持ち主の)?(墓地に置く|手札に戻す|手札に加える)。?$/)))
+    return [{ k: "oact", who: "me", zone: "mana", n: +m[1], upTo: !!m[2], may: false, to: /墓地/.test(m[3]) ? "grave" : "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: t }];
+  // 「相手のコスト6以下のクリーチャーを1体選び、相手はそれを自身の山札の一番下に置く」（タイム・ストップン・ドツキ万次郎など5枚）
+  if ((m = t.match(/^(?:その後、)?(?:バトルゾーンにある)?相手の(.*?)(クリーチャー|エレメント|カード)を(\d+)(?:体|つ|枚)選び、相手はそれを自身の山札の一番下に置く。?$/))) {
+    const tapf = /^アンタップしている/.test(m[1]) ? "untapped" : /^タップしている/.test(m[1]) ? "tapped" : null;
+    const w = m[1].replace(/^(?:アンタップしている|タップしている)/, "");
+    const f = m[2] === "クリーチャー" ? lib.parseFilter(w + "クリーチャー") : w ? lib.parseFilter(w + "カード") : {};
+    if (f.loose) return null;
+    return [{ k: "oact", who: "me", zone: "battle", n: +m[3], upTo: false, may: false, to: "deck", bottom: true, f: m[2] === "クリーチャー" ? { ...f, type: "クリーチャー" } : f, tapf, cond: `${m[1]}${m[2]}`, text: t }];
+  }
+  // 「相手の手札を見て、その中から1枚選ぶ。相手はそれを自身の山札の一番下に戻した後、カードを1枚引く（置く）」（蒼神龍ヴェール・バビロニア・告別のカノン 弥勒）
+  if ((m = t.match(/^相手はそれを自身の山札の一番下に(?:置く|戻す|戻した後、カードを(\d+)枚引く)。?$/))) {
+    // 直前の「相手の手札を見て、その中から1枚選ぶ」（本体では相手に頼む手）を、見て選んで山札の下へ送る手順に書きかえる
+    const st = lib.steps || [];
+    const last = st[st.length - 1];
+    if (last && last.k === "opp" && /^相手の手札を見て、その中から1枚選ぶ。?$/.test(last.text || "")) {
+      st[st.length - 1] = { k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: false, may: false, to: "deck", bottom: true, ...(m[1] ? { draw: +m[1] } : {}), f: {}, tapf: null, cond: "", text: `相手の手札を見て1枚選び、相手の山札の一番下に置く${m[1] ? `（相手はそのあと${m[1]}枚引く）` : ""}` };
+      return [];
+    }
+  }
   return null;
 }
 // perCount の { qa4 } を数える（cur：fxRef.current。api.oppCard：相手のカード名からカード）
