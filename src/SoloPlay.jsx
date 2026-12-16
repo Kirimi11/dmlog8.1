@@ -9154,8 +9154,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       };
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
       // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
-      if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap && !(ax.to === "battle" && ax.zone === "battle" && !ax.fighter)) { // バトルさせる時は下の「勝てる相手」を選ぶほう
+      // バトルさせる（相手のクリーチャーとこのクリーチャー）ときは、勝てる相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない（なければいちばん弱いもの）
+      if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap) {
         const list = oppSnap[ax.zone] || [];
+        const fight = ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null;
         const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
         const selN = document.querySelectorAll("[data-osel]").length;
         const lim = ax.n >= 99 ? cand.length : ax.n || 1;
@@ -9168,7 +9170,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = o.n ? oppCard(o.n) : null;
           return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
-        const left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        let left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        if (fight) {
+          const pw = (d) => +d.dataset.opick || 0; // 画面の data-opick と同じ強さ（パワー、なければコスト×1000）
+          const mp = (boardStats(s0)[fx.src] || {}).power || 0;
+          const byP = left.slice().sort((a, b) => pw(b) - pw(a));
+          const win = byP.filter((d) => pw(d) < mp);
+          left = win.length ? win : ax.may || ax.upTo ? [] : byP.reverse();
+          if (!left.length && !selN && press(/^(選ばない|しない|使わない|次へ)$/)) return;
+        }
         if (selN < Math.min(lim, cand.length) && left.length && r.same < 6) {
           trace("tgt", fx.name || "", { zone: ax.zone, ops: ax.op || ax.to || "", opp: vsTurn !== "me", c: cand.map((d) => { const o = list[+d.dataset.ocand] || {}; return [o.n || "?", o.p || 0, o.n && cardTags(oppCard(o.n) || {}).blocker ? 1 : 0, o.u || 0, o.b || 1, o.tap ? 1 : 0, Math.round(val(+d.dataset.ocand) * 10) / 10]; }), pick: (list[+left[0].dataset.ocand] || {}).n });
           left[0].click();
@@ -9195,12 +9205,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
         // 相手の効果で自分のカードを手放す（破壊・捨てる・マナへなど）：コストの小さいものから
         if (!opk.length && ax && ax.forOpp && ax.to !== "battle") cands = cands.slice().sort((a, b) => +(a.dataset.cpuval || 0) - +(b.dataset.cpuval || 0));
-        // 相手のクリーチャーとこのクリーチャーをバトルさせる：勝てる（パワーが小さい）相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない
-        if (opk.length && ax && ax.k === "oact" && ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null) {
-          const mp = (boardStats(s0)[fx.src] || {}).power || 0;
-          const win = opk.filter((d) => +d.dataset.opick < mp);
-          cands = win.length ? win : ax.may || ax.upTo ? [] : opk.slice().reverse();
-        }
+        // （相手のクリーチャーとバトルさせるときの選び方は、上の data-ocand のほうで決める）
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
