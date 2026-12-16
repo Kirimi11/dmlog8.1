@@ -10264,13 +10264,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
   };
   // 上：ターンと履歴・設定（横長の盤面では右の列のいちばん上に出す）
-  const tbPad = opt.simple ? { padding: "6px 9px" } : {};
+  // 上の段が狭い（幅320pxの縦向き・横向きの右の列）ときは、ボタンの余白を少し詰めて「ログ」「選択」の字と（終了）を省く（終了は中央の帯でわかる）
+  const tbTight = (wide ? sideW : boardW) < 380;
+  const tbPad = opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
   const topBar = () => (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: opt.simple ? 4 : 6 }}>
-        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs ? "（終了）" : ""}` : "ゲーム開始"}</b>
+      {/* ターンの表示は「1…」と切らない。ボタンが1行に入らないとき（CPU対戦の幅320pxなど）は、ボタンを右寄せで2行にする */}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: opt.simple ? 4 : 6, rowGap: 4 }}>
+        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", flexShrink: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs && !tbTight ? "（終了）" : ""}` : "ゲーム開始"}</b>
         {!vs && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>}
-        <span style={{ flex: 1 }} />
+        <div style={{ flex: "1 1 0", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: opt.simple ? 4 : tbTight ? 3 : 6 }}>
         <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap", ...tbPad })} aria-label="対戦">
           <Swords size={14} />
           対戦
@@ -10278,7 +10281,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </button>
         <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap", ...tbPad })} aria-label="複数選択">
           <CheckSquare size={14} />
-          {vs ? null : "選択"}
+          {vs || tbTight ? null : "選択"}
         </button>
         {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
         {cpuRoom() && vsPhase === "game" && (
@@ -10289,11 +10292,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {/* 対戦中はボタンが多く、ターンの表示が「5ター…」と切れていたので、ターンの（終了）を省き（下のボタンと中央の帯でわかる）、チャットも出るCPU対戦ではログを数字だけにする */}
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (vs ? oppLog.length : 0)}`}>
           <History size={14} />
-          {cpuRoom() ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
+          {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
         </button>
         <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
           <Settings2 size={14} />
         </button>
+        </div>
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
     </>
