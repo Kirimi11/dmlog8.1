@@ -21,7 +21,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
-import { s1Hits, s1OppHits, s1Chosen, s1Battle } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
+import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1 } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
@@ -3390,6 +3390,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const kk = costFor(c, "creature") ?? k;
           out.push({ key: "zsg" + b, zone: true, spell: false, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, onceKey: zm[1] ? key : null }) });
         });
+      // 担当 s1：ほかのカードの「自分のターン中、〜を自分のマナゾーン（墓地）から召喚してもよい（唱えてもよい）」（src/fx/s1.js の zoneUseS1）
+      if (zNow === "mana" || zNow === "grave")
+        st.z.battle.forEach((b) => {
+          const bc = st.cards[b];
+          if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
+          zoneUseS1(bc.c).forEach((u, ui) => {
+            if (!u.zones.includes(zNow)) return;
+            const asSpell = u.spell || (u.any && sp && !isCreature(c));
+            if (asSpell ? !sp : !isCreature(c)) return;
+            if (!matchFilter(u.f, asSpell ? spellFaceOf(c) || c : c)) return;
+            if (u.myTurn && vs && vsTurn === "opp") return;
+            if (u.entryTurn && bc.bt !== st.turn) return;
+            const key = `s1zu:${b}:${ui}`;
+            if (u.once && (st.zsOnce || {})[key] === st.turn) return;
+            const ok = u.cond ? condEval(u.cond, b) : true;
+            if (ok === false) return;
+            const kk = costFor(asSpell && !sp ? spellFaceOf(c) || c : c, asSpell ? "spell" : "creature") ?? k;
+            const zl = zNow === "mana" ? "マナゾーン" : "墓地";
+            out.push({ key: "s1zu" + b + "_" + ui, zone: true, spell: asSpell, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, onceKey: u.once ? key : null }) });
+          });
+        });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
       const tz = ce.match(/(?:^|\n)\s*(罪・)?無月の大罪\s*(\d*)/);
       if (zNow === "hand" && tz) {
@@ -4182,6 +4203,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           else change(`攻撃の後：《${nm}》を${a.to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, a.to));
         });
     }
+    if (opt.auto) { const ae = s1AtkEnd(live.current, id, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", { id })); if (ae.length) queue(ae); } // 担当 s1：自分のクリーチャーの攻撃の終わりに（src/fx/s1.js）
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
   };

@@ -18,6 +18,7 @@ import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
 import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
 import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
+import { normS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -262,6 +263,7 @@ export function cleanText(e) {
   t = normA11(t); // 担当 a（11回目）（src/fx/a11.js）
   t = normA12(t); // 担当 a（12回目）（src/fx/a12.js）
   t = normA13(t); // 担当 a（13回目）（src/fx/a13.js）
+  t = normS1(t); // 担当 s1（src/fx/s1.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));

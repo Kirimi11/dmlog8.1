@@ -16,6 +16,27 @@ const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.
 const zoneIn = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
 const fOk = (f, c) => !f || !Object.keys(f).length || (!f.loose && !!c && matchFilter(f, c));
 
+// ---------- 言いかえ（effects.js の cleanText から呼ぶ） ----------
+// 同じタイミングの書き方を、すでに読めるきっかけの書き方にそろえる
+export function normS1(t) {
+  let s = String(t || "");
+  // 「ブロックする時」＝ブロックした時（ブロックを宣言した時）
+  s = s.replace(/(^|\n)このクリーチャーがブロックする時、/g, "$1このクリーチャーがブロックした時、");
+  // 「攻撃した時」＝攻撃する時（古い書き方）
+  s = s.replace(/(^|\n)このクリーチャーが攻撃した時、/g, "$1このクリーチャーが攻撃する時、");
+  // 「バトルした時」＝バトルする時（s1 の battle）
+  s = s.replace(/(^|\n)このクリーチャーがバトルした時、/g, "$1このクリーチャーがバトルする時、");
+  // 「相手のターンはじめに」
+  s = s.replace(/(^|\n)相手のターンはじめに、/g, "$1相手のターンのはじめに、");
+  // 「各ターンの終わりに自分の〜」（読点なし）・「ターンの終わりに、」（各ターン）
+  s = s.replace(/(^|\n)各ターンの終わりに(?=[^、])/g, "$1各ターンの終わりに、");
+  // （呪文の「ターンの終わりに」は「このターンの終わりに」なので、このクリーチャーのことを言う行だけ）
+  s = s.replace(/(^|\n)ターンの終わりに、(?=[^\n]*このクリーチャー)/g, "$1各ターンの終わりに、");
+  // 「各ターンのはじめに、〜」：自分のターンのはじめと、相手のターンのはじめの両方
+  s = s.replace(/(^|\n)各ターンのはじめに、([^\n]*)/g, "$1自分のターンのはじめに、$2\n相手のターンのはじめに、$2");
+  return s;
+}
+
 // ---------- ほかで読んでいる書き方か ----------
 // 状態を見て処理するもの（fx/c5.js の相手のシールドが離れた時・自分のクリーチャーがシールドをブレイクした時）も除く
 const STATE_DONE = [/^相手のシールドが離れた時、(?!.*(?:その|それ|この(?:フィールド|D2)))/, /^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、/];
@@ -106,6 +127,12 @@ const HEADS = [
   [/^(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時/, () => ({ ev: "selfleave" })],
   [/^(?:このクリーチャーが)?破壊された時/, () => ({ ev: "selfleave", destroy: true })],
   [/^他のエレメントが離れた時/, () => ({ ev: "otherleave" })],
+  // このカード自身が表向きでシールドゾーンに置かれた時（シールドゾーンで見る）
+  [/^(?:このクリーチャーを表向きにして自分のシールドゾーンに加えた時|この(?:クリーチャー|カード)が表向きで(?:自分の)?シールドゾーンに置かれた時|このカードを表向きで(?:自分の)?シールドゾーンに置いた時)/, () => ({ ev: "selfsh" })],
+  // このクリーチャーを召喚する時（コストを減らすなど。召喚した後に、手で処理する知らせだけ出す（仮））
+  [/^このクリーチャーを召喚する時/, () => ({ ev: "summoning", manualOnly: true })],
+  // 自分の（〜）クリーチャーの攻撃の終わりに（攻撃したのが自分のクリーチャーの時だけ見る）
+  [/^(自分の)?(.{0,20}?)クリーチャーの攻撃の終わりに/, (m) => (/この|これ|その|相手|最初|アオハル/.test(m[2]) ? null : { ev: "atkend", what: m[2] ? m[2].replace(/、$/, "") + "クリーチャー" : "クリーチャー" })],
   // 覚醒・龍解した時（同じカードが裏返った）
   [/^このクリーチャーが(覚醒|龍解|覚醒リンク)した時/, (m) => ({ ev: "flip", how: m[1] })],
   // 相手の盤面（対戦）
@@ -159,7 +186,7 @@ export function s1Watchers(card) {
   const ls = cleanText(card.e).split("\n");
   for (let li = 0; li < ls.length; li++) {
     const l0 = ls[li].replace(/^\s*[■●]\s*/, "").trim();
-    if (!/時、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || handledElsewhere(l0)) continue;
+    if (!/時、|終わりに、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || handledElsewhere(l0)) continue;
     let l = l0;
     let pfx = "";
     let pm;
@@ -211,6 +238,7 @@ export function s1Watchers(card) {
     const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
     if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
     if (pfx) steps = [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
+    if (d.manualOnly) steps = [{ k: "manual", text: `（召喚する時の能力。コストを減らす分などは手で直す）${body}` }];
     if (!steps.length && !d.after) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
     out.push({ ...d, f, once, turn, pfx, text: l0, steps });
@@ -296,6 +324,15 @@ export function s1Hits(prev, n, ctx) {
   // バトルゾーンにある自分のカードの能力
   const watchers = (n.z.battle || []).filter((w) => live(n, w)).map((w) => ({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone ? null : d)) }));
   // 墓地・手札・マナゾーンで働く能力（d.zone）
+  // このカード自身が表向きでシールドゾーンに置かれた時・このクリーチャーを召喚した時（召喚する時の知らせ）
+  shIn.forEach((x) => {
+    const c = n.cards[x];
+    if (c && c.up && c.c) s1Watchers(c.c).forEach((d, i) => d.ev === "selfsh" && push(x, d, i, null));
+  });
+  entered.forEach((x) => {
+    const c = n.cards[x];
+    if (c && c.c && zoneIn(prev, x) === "use") s1Watchers(c.c).forEach((d, i) => d.ev === "summoning" && push(x, d, i, null));
+  });
   // G城（表向きでシールドゾーンにある時に働く）
   (n.z.shield || []).forEach((w) => {
     const c = n.cards[w];
@@ -509,4 +546,60 @@ export function s1Battle(s0, id, ctx) {
     });
   });
   return res;
+}
+
+// ---------- 自分のクリーチャーの攻撃の終わりに ----------
+// id：攻撃した自分のクリーチャー（離れていても見る）→ [{ w, name, steps }]
+export function s1AtkEnd(s0, id, ctx) {
+  const out = [];
+  if (!s0 || id == null || !s0.cards[id] || !s0.cards[id].c) return out;
+  const ac = s0.cards[id].c;
+  (s0.z.battle || []).forEach((w) => {
+    if (!live(s0, w)) return;
+    s1Watchers(s0.cards[w].c).forEach((d, i) => {
+      if (d.ev !== "atkend" || !turnOk(d, ctx) || !isCr(ac) || !fOk(d.f, ac)) return;
+      if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
+      out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, id, s0), d });
+    });
+  });
+  return out;
+}
+
+// ---------- ほかのカードの「〜を自分のマナゾーン（墓地）から召喚してもよい（唱えてもよい）」 ----------
+// バトルゾーンにあるカードの能力で、マナゾーン・墓地のカードを使えるようにする（SoloPlay の使い方の一覧に出す）
+// → [{ zones, f, spell（唱える）, any（実行：どちらでも）, once（"each"|"mine"）, myTurn, entryTurn（出たターンの間だけ）, cond, after（"deckbottom"）, text }]
+const ZU_RE = /^(?:(.{2,40}?(?:あれば|なら|なければ))、)?(自分のターン(?:中)?に[1一]度、|自分のターン中(?:に)?、?|各ターン(?:に[1一]度)?、|このクリーチャーが出たターンの間、)?(?:(.{2,40}?(?:あれば|なら|なければ))、)?(?:自分の(マナゾーン|墓地)から)?(.{1,30}?)を(?:[0-9]+(?:体|枚)、?)?(?:自分の(マナゾーン(?:または墓地)?|墓地(?:またはマナゾーン)?)から)?、?(召喚|唱え|実行)してもよい。?(.*)$/;
+const zuCache = new Map();
+export function zoneUseS1(card) {
+  if (!card || !card.e) return [];
+  if (zuCache.has(card.e)) return zuCache.get(card.e);
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    // 「各ターンに1度、クリーチャーを自分のマナゾーン（墓地）から召喚してもよい」は SoloPlay がもとから読む
+    if (/^(?:各ターンに1度、)?クリーチャーを自分の(?:マナゾーン|墓地)から召喚してもよい/.test(l)) continue;
+    const m = l.match(ZU_RE);
+    if (!m) continue;
+    const [, c1, when, c2, z1, what0, z2, verb, rest] = m;
+    const zw = z1 || z2;
+    if (!zw || /^この|^その|それ|相手/.test(what0)) continue;
+    const zones = /または/.test(zw) ? ["mana", "grave"] : [zw === "墓地" ? "grave" : "mana"];
+    const what = what0.replace(/^自分の/, "").replace(/[0-9]+(?:体|枚)$/, "").replace(/・?カード$/, "");
+    const f = what ? parseFilter(what) : {};
+    if (f.loose) continue;
+    out.push({
+      zones,
+      f,
+      spell: verb === "唱え",
+      any: verb === "実行",
+      once: !when ? null : /各ターン/.test(when) ? "each" : /度/.test(when) ? "mine" : null,
+      myTurn: !!when && /自分のターン/.test(when),
+      entryTurn: !!when && /出たターンの間/.test(when),
+      cond: c1 || c2 || "",
+      after: /山札の(?:一番)?下に置/.test(rest || "") ? "deckbottom" : null,
+      text: l,
+    });
+  }
+  zuCache.set(card.e, out);
+  return out;
 }
