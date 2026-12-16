@@ -2051,12 +2051,13 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 ) : (<>
                 <button
                   onClick={() => setSoloFor(l.id)}
-                  style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                  style={{ flex: "1 1 110px", padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, whiteSpace: "nowrap" }}
                 >
                   <BarChart3 size={14} />
                   一人回し・分析
                 </button>
-                <div style={{ flex: 1 }}>
+                {/* 狭い画面では2つのボタンを上下に分ける（文字が2行に折れないように） */}
+                <div style={{ flex: "1 1 110px" }}>
                   <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
                 </div>
                 </>)}
