@@ -39,6 +39,7 @@ let NOCIV = false;
 export function setNoCiv(v) {
   NOCIV = !!v;
 }
+export const noCiv = () => NOCIV;
 export function civsOf(c) {
   if (NOCIV) return []; // 担当 qa5
   // データの「自然[ジョーカーズ]」「VR  水」「闇？」などは文明の言葉だけを見る

@@ -4,7 +4,7 @@
 // cards.json の上の c は上の面（クリーチャー側）の文明だけなので、下の面（b）も合わせて見る。
 // バトルゾーンのツインパクトはクリーチャーの面の特性（文明・名前・種族・コスト・パワー・能力）だけを持つ
 // （公式Q&A 2021.2.19「レインボーナス」・2021.9.24 ジャック・アルカディアス・2024.2.16 シューゲイザー・2026.12.10 ホーリーエンドの封印）。
-import { civsOf } from "../deckrules.js";
+import { civsOf, noCiv } from "../deckrules.js"; // 担当 qa5：noCiv
 
 // カードの文明（両方の面を合わせる。「自然[ジョーカーズ]」などは文明の言葉だけ。無色は数えない）
 export const twinCivs = (c) => civsOf(c);
@@ -31,7 +31,7 @@ export const bzCivs = (c) => civsOf(battleFace(c));
 // ゾーンが分からないとき：クリーチャーを探す条件（「多色クリーチャー」「光のクリーチャー」など：おもにバトルゾーン）は
 // 上の面の文明（c.c）で見る（仮）。それ以外（「多色カード」「光の呪文」など）は両方の面を合わせた文明で見る。
 export const civsForFilter = (f, c, zone) => {
-  if (!c) return [];
+  if (!c || noCiv()) return []; // 担当 qa5：希望のジョー星
   const raw = c.c || [];
   if (!(c.b || []).length) return raw;
   if (zone === "battle") return civsOf(battleFace(c));
