@@ -11,6 +11,7 @@ import { makePlan, planStale } from "./cpuPlan.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
+import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
@@ -237,8 +238,10 @@ const restrictionsOf = (s0) => {
   s0.z.battle.forEach((id) => {
     const c = s0.cards[id];
     if (!c.up || !c.c || (c.seal || []).length) return;
-    restrictNotesS2(c.c).forEach((t) => out.push({ w: /^相手(?:は|の)/.test(t) ? "opp" : /^(?:誰も|すべての)/.test(t) ? "both" : "me", t: /このクリーチャー|このタマシード|このカード/.test(t) ? `《${c.n}》：${t}` : t, s: c.n, u: null, c: "自動では処理しません" }));
+    restrictNotesS2(c.c).filter((t) => !s7Auto(c.c, t)).forEach((t) => out.push({ w: /^相手(?:は|の)/.test(t) ? "opp" : /^(?:誰も|すべての)/.test(t) ? "both" : "me", t: /このクリーチャー|このタマシード|このカード/.test(t) ? `《${c.n}》：${t}` : t, s: c.n, u: null, c: "自動では処理しません" }));
   });
+  // 担当 s7：自動で処理しない制限・置換（選ばれない・とどまる・かわりに・特殊な勝ち負けなど）も「手で処理」で出す
+  s0.z.battle.forEach((id) => { const c = s0.cards[id]; if (c.up && c.c && !(c.seal || []).length) s7Notes(c.c).forEach((t) => out.push({ w: /^相手(?:は|の|が)/.test(t) ? "opp" : /^(?:誰も|すべての|いずれかの)/.test(t) ? "both" : "me", t: `《${c.n}》：${t}`, s: c.n, u: null, c: "手で処理" })); });
   return out;
 };
 // 見えている制限を「だれに・どんな内容か」でまとめる（同じ内容は1行に：数と出どころ付き）。side は自分から見て "me"（自分にかかる）／"opp"（相手にかかる）
@@ -621,6 +624,7 @@ function tapInOf(st, bs = {}) {
       if (r.k === "oni") { o.n = r.n; o.s = st.z.shield.length; }
       out.push(o);
     }
+    for (const r of s7Rules(x.c)) if (r.k === "tapin" && !r.lbl && (r.who === "opp" || r.who === "all")) out.push({ k: "s7", by: x.n, ...(r.civ ? { cv: r.civ } : {}), ...(r.notCiv ? { nv: r.notCiv } : {}) }); // 担当 s7：「相手のクリーチャーは、バトルゾーンに出す時タップして置く」「闇以外のクリーチャーは〜」
   }
   return out.length ? out : undefined;
 }
@@ -653,7 +657,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
     rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
     ti: tapInOf(st, bs), // 「相手のクリーチャーはタップして出る」（条件はこちらで見て、効いているものだけ）
-    mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
+    mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)) || s7Rules(c(id).c).some((r) => r.k === "tapin" && r.who === "oppmana" && !r.lbl))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
     hand: st.z.hand.length,
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
@@ -2668,13 +2672,244 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       || (r.k === "manacost" && cost < r.n)
       || (r.k === "evosa" && (evo || kw.has("スピードアタッカー") || kw.has("マッハファイター")))
       || (r.k === "first" && first)
-      || (r.k === "oni" && r.s + s.z.shield.length <= r.n));
+      || (r.k === "oni" && r.s + s.z.shield.length <= r.n)
+      || (r.k === "s7" && (!r.cv || civsOf(card).some((v) => r.cv.includes(v))) && (!r.nv || !civsOf(card).includes(r.nv)))); // 担当 s7
     if (hit) s.exlMsg = [...(s.exlMsg || []), `《${hit.by}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return !!hit;
   };
   // 担当b（6回目）：このターンの出来事の記録の印（ターン番号と、自分のターンか相手のターンか。src/fx/b7.js）
   const b7Key = (s) => `${s.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
   const b7OppKey = () => (oppSnapRef.current ? `${oppSnapRef.current.turn}:${vsTurnRef.current === "opp" ? "m" : "o"}` : "");
+  // 担当 s7：制限と置換（W4）。読み取りは src/fx/s7.js。ここは盤面で当てはめるだけ
+  // 相手の盤面の見え方（相手のカードの条件を、相手から見て調べる）
+  const s7OppView = (self) => {
+    const os = vs ? oppSnapRef.current : null;
+    if (!os) return null;
+    const s0 = live.current;
+    return {
+      battle: (os.battle || []).filter((b) => b && b.n && oppCard(b.n)).map((b) => ({ c: oppCard(b.n), tap: !!b.tap, p: b.p })),
+      mana: (os.mana || []).map((m) => m && m.n && oppCard(m.n)).filter(Boolean),
+      grave: (os.grave || []).map((n) => oppCard(n)).filter(Boolean),
+      shieldN: (os.shield || []).length,
+      oppShieldN: s0.z.shield.length,
+      hand: os.hand,
+      oppBattle: s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c).map((b) => ({ c: s0.cards[b].c, tap: !!s0.cards[b].tap })),
+      self,
+    };
+  };
+  // 自分の盤面の見え方（s：盤面、self：そのカード）
+  const s7OwnView = (s, self) => {
+    const os = vs ? oppSnapRef.current : null;
+    const bs = boardStats(s);
+    return {
+      battle: s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c).map((b) => ({ c: s.cards[b].c, tap: !!s.cards[b].tap, p: (bs[b] || {}).power })),
+      mana: s.z.mana.map((m) => s.cards[m].c).filter(Boolean),
+      grave: s.z.grave.map((m) => s.cards[m].c).filter(Boolean),
+      shieldN: s.z.shield.length,
+      oppShieldN: os ? (os.shield || []).length : vs ? null : s.opp != null ? s.opp : null,
+      hand: s.z.hand.length,
+      oppBattle: os ? (os.battle || []).filter((b) => b && b.n && oppCard(b.n)).map((b) => ({ c: oppCard(b.n), tap: !!b.tap })) : [],
+      self,
+    };
+  };
+  const s7Live = (c) => c && c.up && c.c && !(c.seal || []).length;
+  // 相手のクリーチャー c（相手の盤面 list の o）を、いまの効果（how）では選べないか
+  const s7SelBan = (c, how, list, o) => {
+    const myTurn = !vs || vsTurn !== "opp";
+    const ob = o && typeof o === "object" ? o : {};
+    const v = s7OppView({ c, tap: !!ob.tap, p: ob.p });
+    const hit = (src, self) =>
+      s7Rules(src).some((r) => {
+        if (r.k !== "sel" || r.lbl || !s7ByOk(r.by, how)) return false;
+        if (r.turn && (r.turn === "opp") !== myTurn) return false;
+        if (r.who === "self" ? !self : r.who !== "team" || (r.x.other && self) || !s7Fits(r.x, c, { tap: !!ob.tap, p: ob.p })) return false;
+        return !r.cond || s7CondAll(r.cond, v) === true;
+      });
+    if (hit(c, true)) return true;
+    return (list || []).some((b) => b && typeof b === "object" && b !== o && b.n && oppCard(b.n) && hit(oppCard(b.n), false));
+  };
+  const s7CivHit = (a, b) => !!a && !!b && civsOf(a).some((x) => civsOf(b).includes(x));
+  // by（〜に／〜から）が、相手のクリーチャー other（パワー op）に当てはまるか。holder：書いてあるクリーチャー（パワー hp）
+  const s7ByHit = (by, other, op, holder, hp, board) => {
+    if (!by) return false;
+    if (by.smaller) return op != null && hp != null && op < hp;
+    if (by.smallerK) return (parseInt(other.k, 10) || 0) < (parseInt(holder.k, 10) || 0);
+    if (by.sameCiv === "self") return s7CivHit(other, holder);
+    if (by.sameCiv === "board") return (board || []).some((x) => s7CivHit(other, x.c));
+    if (by.only) return !s7Fits(by.only, other, { p: op });
+    if (by.not) return !s7Fits(by.not, other, { p: op });
+    if (by.x) return s7Fits(by.x, other, { p: op });
+    return true;
+  };
+  // 守る側：相手の攻撃しているクリーチャー ac を、自分の bid はブロックできないか（a：相手の攻撃）
+  const s7BlkBan = (ac, bid, a) => {
+    const bc = st.cards[bid].c;
+    const bp = (boardStats(st)[bid] || {}).power;
+    const v = s7OppView({ c: ac, tap: true, p: a.ap });
+    const hit = (src, self) =>
+      s7Rules(src).some((r) => {
+        if (r.k !== "noblk" || r.lbl) return false;
+        if (r.who === "self" ? !self : r.who !== "team" || (r.x.other && self) || !s7Fits(r.x, ac, { p: a.ap })) return false;
+        if (r.crAtk && (a.target === "player" || a.target == null)) return false;
+        if (r.by && Object.keys(r.by).length && !s7ByHit(r.by, bc, bp, ac, a.ap, v && v.battle)) return false;
+        return !r.cond || s7CondAll(r.cond, v) === true;
+      });
+    if (hit(ac, true)) return true;
+    const os = vs ? oppSnapRef.current : null;
+    return !!os && (os.battle || []).some((o) => o && o.n && o.n !== a.by && oppCard(o.n) && hit(oppCard(o.n), false));
+  };
+  // 攻撃する側：自分の id は、相手の b（カード oc）を攻撃できないか（攻撃されない・ドラゴンだけが攻撃できる・「ブロッカー」だけを攻撃できる）
+  const s7AtkBan = (id, b, oc) => {
+    const ac = st.cards[id].c;
+    const ap = (boardStats(st)[id] || {}).power;
+    const v = s7OppView({ c: oc, tap: !!b.tap, p: b.p });
+    const hit = (src, self) =>
+      s7Rules(src).some((r) => {
+        if (r.k !== "noatk" || r.lbl) return false;
+        if (r.who === "self" ? !self : r.who !== "team" || (r.x.other && self) || !s7Fits(r.x, oc, { tap: !!b.tap, p: b.p })) return false;
+        if (r.by && Object.keys(r.by).length && !s7ByHit(r.by, ac, ap, oc, b.p, v && v.battle)) return false;
+        return !r.cond || s7CondAll(r.cond, v) === true;
+      });
+    if (hit(oc, true)) return true;
+    const os = vs ? oppSnapRef.current : null;
+    if (os && (os.battle || []).some((o) => o && o.n && o !== b && oppCard(o.n) && hit(oppCard(o.n), false))) return true;
+    return s7Rules(ac).some((r) => r.k === "onlyatk" && !r.lbl && !s7Fits(r.tx, oc, { tap: !!b.tap, p: b.p }));
+  };
+  // 攻撃する側：アンタップしている相手の b（カード oc）を攻撃できるか（タップしていないクリーチャーを攻撃できる）
+  const s7UntapOk = (id, b, oc) => {
+    const c = st.cards[id];
+    const v = s7OwnView(st, { c: c.c, tap: !!c.tap });
+    const okR = (r, self, mineSrc) => {
+      if (r.k !== "untapatk" || r.lbl) return false;
+      if (r.who === "self" ? !self : r.who === "team" ? !mineSrc || (r.x.other && self) || !s7Fits(r.x, c.c) : r.who === "all" ? !s7Fits(r.x, c.c) : true) return false;
+      if (r.newOnly && c.bt !== st.turn) return false;
+      if (!s7Fits(r.tx, oc, { p: b.p })) return false;
+      return !r.cond || s7CondAll(r.cond, v) === true;
+    };
+    if (s7Rules(c.c).some((r) => okR(r, true, true))) return true;
+    if (st.z.battle.some((x) => x !== id && s7Live(st.cards[x]) && s7Rules(st.cards[x].c).some((r) => okR(r, false, true)))) return true;
+    const os = vs ? oppSnapRef.current : null;
+    return !!os && (os.battle || []).some((o) => o && o.n && oppCard(o.n) && s7Rules(oppCard(o.n)).some((r) => r.who === "all" && okR(r, false, false)));
+  };
+  // 守る側：「可能ならブロックする」で、ブロックしなければならないクリーチャー（bl：ブロックできるもの）
+  const s7MustBlk = (s0, bl) => {
+    const a = s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk : null;
+    if (!a || !bl.length) return [];
+    const ac = a.by ? oppCard(a.by) : null;
+    const os = vs ? oppSnapRef.current : null;
+    const oppR = os ? (os.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => s7Rules(oppCard(o.n))) : [];
+    if (oppR.some((r) => r.k === "mustblk" && !r.lbl && (r.who === "opp" || (r.who === "byme" && ac && s7Fits(r.x, ac, { p: a.ap }))))) return bl;
+    return bl.filter((id) => s7Rules(s0.cards[id].c).some((r) => r.k === "mustblk" && r.who === "self" && !r.lbl));
+  };
+  const s7BlkAsk = useRef(""); // 人が「攻撃を受ける」を押した時に、一度だけ知らせる
+  // 離れる（破壊される）時、かわりにとどまる・払って残る（オラクルなど）。とどまったら true
+  const s7Stay = (s, id, to) => {
+    const vc = s.cards[id].c;
+    if (!vc || !isCreature(vc)) return false;
+    const myTurn = !vs || vsTurn !== "opp";
+    const p = (boardStats(s)[id] || {}).power;
+    const me = { c: vc, tap: !!s.cards[id].tap, p: p != null ? p : parseInt(vc.p, 10) || 0 };
+    const ws = [{ w: id, c: vc, self: true }];
+    s.z.battle.forEach((b) => b !== id && s7Live(s.cards[b]) && ws.push({ w: b, c: s.cards[b].c, self: false }));
+    for (const x of ws) {
+      for (const r of s7Rules(x.c)) {
+        if ((r.k !== "stay" && r.k !== "pay") || r.lbl) continue;
+        if (r.who === "self" ? !x.self : r.who !== "team" || (r.x.other && x.self) || !s7Fits(r.x, vc, me)) continue;
+        if (r.ev === "destroy" && to !== "grave") continue;
+        if (r.notGrave && to === "grave") continue;
+        if (r.toOnly && r.toOnly !== to) continue;
+        if (r.untap && me.tap) continue;
+        if (r.turn && (r.turn === "me") !== myTurn) continue;
+        if (r.cond && s7CondAll(r.cond, s7OwnView(s, me)) !== true) continue;
+        const nm = s.cards[id].n;
+        const by = x.self ? "" : `《${s.cards[x.w].n}》の効果で、`;
+        if (r.k === "stay") {
+          s.exlMsg = [...(s.exlMsg || []), `${by}《${nm}》は離れるかわりにとどまる（置換効果）`];
+          return true;
+        }
+        // 払う置換（パワーが0より大きい時だけ）
+        if (!(me.p > 0)) continue;
+        const pay = r.pay;
+        if (pay.k === "shield") {
+          if (!s.z.shield.length) continue;
+          const sh = s.z.shield[Math.floor(Math.random() * s.z.shield.length)];
+          place(s, sh, pay.to, { noExl: true });
+          s.exlMsg = [...(s.exlMsg || []), `《${nm}》は離れるかわりに、ランダムなシールド1つを${pay.to === "grave" ? "墓地" : "手札"}へ（置換効果）`];
+          return true;
+        }
+        if (pay.k === "destroyMin") {
+          const cand = s.z.battle.filter((b) => b !== id && s7Live(s.cards[b]) && s7Fits(pay.x, s.cards[b].c));
+          if (!cand.length) continue;
+          const k0 = Math.min(...cand.map((b) => costOf(s.cards[b].c) || 0));
+          const vic = cand.find((b) => (costOf(s.cards[b].c) || 0) === k0);
+          s.exlMsg = [...(s.exlMsg || []), `《${nm}》は離れるかわりに、《${s.cards[vic].n}》を破壊（置換効果）`];
+          place(s, vic, "grave");
+          return true;
+        }
+        if (pay.k === "graveBottom") {
+          if (s.z.grave.length < pay.n) continue;
+          const g = [...s.z.grave].sort(() => Math.random() - 0.5).slice(0, pay.n);
+          g.forEach((gid) => place(s, gid, "deck", { bottom: true, noExl: true }));
+          s.exlMsg = [...(s.exlMsg || []), `《${nm}》は離れるかわりに、墓地のカード${pay.n}枚を山札の下へ（置換効果）`];
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  // いま起きたこと（ev）にかかわる、自動で処理しない置換などを「手で処理」で知らせる（同じ文は1ターンに1回）
+  const s7Seen = useRef(new Set());
+  const s7Remind = (s, ev, o = {}) => {
+    const out = [];
+    const add = (nm, t, mine) => {
+      const key = `${s.turn}:${nm}:${t}`;
+      if (s7Seen.current.has(key)) return;
+      s7Seen.current.add(key);
+      out.push(`（手で処理）${mine ? "" : "相手の"}《${nm}》：${t}`);
+    };
+    s.z.battle.forEach((b) => s7Live(s.cards[b]) && s7EvNotes(s.cards[b].c, ev, { self: b === o.id, mine: o.mine !== false }).forEach((t) => add(s.cards[b].n, t, true)));
+    if (o.id != null && !s.z.battle.includes(o.id) && s.cards[o.id] && s.cards[o.id].c && (ev === "leave" || ev === "destroy")) s7EvNotes(s.cards[o.id].c, ev, { self: true, mine: true }).forEach((t) => add(s.cards[o.id].n, t, true));
+    const os = vs ? oppSnapRef.current : null;
+    if (os) (os.battle || []).forEach((b) => b && b.n && oppCard(b.n) && s7EvNotes(oppCard(b.n), ev, { self: false, mine: false }).filter((t) => /^(?:相手|いずれかのプレイヤー|プレイヤー|すべてのプレイヤー|誰も)/.test(t) || ev === "break" || ev === "battle").forEach((t) => add(b.n, t, false)));
+    (o.extra || []).forEach((x) => x.c && s7EvNotes(x.c, ev, { self: true, mine: false }).forEach((t) => add(x.n, t, false)));
+    if (out.length) s.exlMsg = [...(s.exlMsg || []), ...out];
+    return out;
+  };
+  const s7EvOf = (from, to, o) => (from === "battle" && to !== "battle" ? (to === "grave" ? "destroy" : "leave") : from === "deck" && to === "hand" ? "draw" : from === "hand" && to === "grave" && !o.cast ? "discard" : to === "shield" && from !== "shield" ? "shield" : to === "mana" && from !== "mana" ? "mana" : null);
+  // 担当 s7：ブレイク・バトルの時に、自動で処理しない置換を知らせる（a：相手の攻撃）
+  const s7Note = (ev, a) => {
+    const s0 = { ...live.current };
+    const ac = a && a.by ? oppCard(a.by) : null;
+    const out = s7Remind(s0, ev, { extra: ac ? [{ n: a.by, c: ac }] : [] });
+    if (out.length) setTimeout(() => flash(out.join("／"), 5000), 60);
+  };
+  // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
+  const s7Guard = (myId, a) => {
+    const s0 = live.current;
+    s7Note("battle", a);
+    const vc = s0.cards[myId] && s0.cards[myId].c;
+    if (!vc) return myId;
+    for (const g of s0.z.battle) {
+      if (g === myId || !s7Live(s0.cards[g])) continue;
+      const r = s7Rules(s0.cards[g].c).find((x) => x.k === "guard" && !x.lbl && s7Fits(x.x, vc));
+      if (!r || s0.cards[g].c && !isCreature(s0.cards[g].c)) continue;
+      if (!r.may) {
+        setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
+        return g;
+      }
+      setTimeout(() => flash(`（手で処理）《${s0.cards[g].n}》：かわりにこのクリーチャーにバトルさせてもよい（使うなら手で直してください）`, 5000), 80);
+    }
+    return myId;
+  };
+  // 担当 s7：自分の場の「闇以外のクリーチャーは、バトルゾーンに出す時タップして置く」（自分のクリーチャーにも効く）
+  const s7TapOwn = (s, id) => {
+    const c = s.cards[id] && s.cards[id].c;
+    if (!c || !isCreature(c)) return false;
+    if (s7Rules(c).some((r) => r.k === "tapin" && r.who === "self" && !r.lbl)) return true;
+    const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && r.who === "all" && !r.lbl && !civsOf(c).includes(r.notCiv)));
+    if (hit != null) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[hit].n}》の効果で、《${s.cards[id].n}》はタップして出る`];
+    return hit != null;
+  };
   // 担当 s4：置き場所の置換（自分・自分の他のクリーチャー・クロスギア・相手のカード）。当てはまれば { dest, msg }
   const s4DestHit = (s, id, from, to) => {
     const myTurn = !vs || vsTurn !== "opp";
@@ -2685,7 +2920,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     s.z.battle.forEach((b) => b !== id && s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length && ws.push({ w: b, c: s.cards[b].c, mine: true, cross: s.cards[b].cross === id }));
     if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) oppSnapRef.current.battle.forEach((b) => b && b.n && oppCard(b.n) && ws.push({ w: null, n: b.n, c: oppCard(b.n), mine: false }));
     for (const x of ws) {
-      for (const e of s4Repl(x.c)) {
+      for (const e of [...s4Repl(x.c), ...(x.mine ? s7Repl(x.c) : [])]) { // 担当 s7：「破壊される時、かわりにマナゾーンに置く」（主語なし）・「このクリーチャーまたは自分の他の X」など
         if (!e.dest) continue;
         if (e.who === "cross" ? !x.cross : e.who === "opp" ? x.mine : !x.mine) continue;
         const ok = s4Hit(e, victim, { self: x.self, cross: x.cross, mine: x.mine, from, to, tap: !!s.cards[id].tap, turn: x.mine ? (myTurn ? "me" : "opp") : myTurn ? "opp" : "me", cond: x.mine ? (t) => condEval(t, x.w, s) : null });
@@ -2821,6 +3056,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 担当 s4：「（このクリーチャー／自分の X）が離れる（破壊される）時、かわりに〜してもよい」（アビスガルド・ジャブラッドなど）：
     // 動かす前に止める（バトルゾーンに残ったまま・タップや下のカードもそのまま）。持ち主が払うか選ぶ（change の終わりに待機へ：s4Pend）
+    if (from === "battle" && S4_LEAVE_TO.has(to) && !o.force && !o.noRepl && !o.noRedir && !o.b7r && !o.s7 && s7Stay(s, id, to)) return; // 担当 s7：「離れる時、パワーが0より大きければ、かわりにとどまる」・オラクルの払って残る置換など
+    if (from && from !== to && !o.s7) { const ev = s7EvOf(from, to, o); if (ev) { s7Remind(s, ev, { id, mine: true }); if (ev === "destroy") s7Remind(s, "leave", { id, mine: true }); } } // 担当 s7：自動で処理しない置換を「手で処理」で知らせる
     if (from === "battle" && to !== "battle") s4PlacedRef.current.add(id); // 離れた後の leaveCheck で、もう一度聞かない
     if (from === "battle" && S4_LEAVE_TO.has(to) && !o.force && !o.noRepl && !o.noExl && !o.noRedir && !o.b7r && opt.auto) {
       const av = s4Avail(s, id, to);
@@ -2921,7 +3158,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の途中で一瞬でも山札が0枚になったら、山札が0枚になったとみなす（104.2b）。山札の中での移動・見ているだけのときは除く
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
-    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
     if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
@@ -4041,6 +4278,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;
     const how = { spell: !!f && (f.kind === "spell" || (!!sc && isSpell(sc))), cost: sc ? parseInt(sc.k, 10) || 0 : null, civs: sc ? civsOf(sc) : [] };
     if (selBanS2(c, how)) return true;
+    if (s7SelBan(c, how, list, o)) return true; // 担当 s7：「呪文の効果によって相手がクリーチャーを選ぶ時、このクリーチャーは選べない」など
     return (list || []).some((b) => b && typeof b === "object" && b.n && oppCard(b.n) && teamSelBanS2(oppCard(b.n), c, { ...how, self: b === o }));
   };
   const blockedBy = (card, kind) => {
@@ -4114,7 +4352,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!b || b.na || b.nc || (oc && !isCreature(oc)) || (oc && unattackable(oc))) return false;
     // 担当 s2：「このクリーチャーは、これよりコストが小さいクリーチャーに攻撃されない」・相手の場の「自分の火のコマンドは攻撃されない」
     if (oc && (unattackS2(oc, st.cards[id].c) || (vs && oppSnap && (oppSnap.battle || []).some((o) => o && o.n && o !== b && oppCard(o.n) && teamUnattackS2(oppCard(o.n), oc)) || teamUnattackS2(oc, oc, { self: 1 })))) return false;
+    if (oc && s7AtkBan(id, b, oc)) return false; // 担当 s7：「火のクリーチャーから攻撃されない」「ドラゴンだけが、このクリーチャーを攻撃できる」など
     if (b.tap || lureOk(id, b, "creature")) return true; // 攻撃誘導のクリーチャーはアンタップしていても攻撃できる
+    if (oc && s7UntapOk(id, b, oc)) return true; // 担当 s7：「タップされていないクリーチャーを攻撃できる」（自分・自分の X・バトルゾーンの X）
     const k = kwsOf(id);
     return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(String(st.cards[id].c.e || "").normalize("NFKC")) || untapAtkS2(st.cards[id].c);
   };
@@ -4778,6 +5018,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const os = vs ? oppSnapRef.current : null;
       if (ac && os && (os.battle || []).some((o) => o && o.n && oppCard(o.n) && teamNoBlockS2(oppCard(o.n), ac, { bp: (boardStats(st)[id] || {}).power, ap: a.ap, self: o.n === a.by }))) return false;
     }
+    if (ac && s7BlkBan(ac, id, a)) return false; // 担当 s7：「パワー5000以下のクリーチャーにブロックされない」「自分の水のコマンドはブロックされない」「攻撃またはブロックされない」など
     if ((a.ak || []).includes("ブロックされない")) return false; // 付いているオーラなどで「ブロックされない」
     if (k.has("ブロッカー")) return true;
     // ドラゴン・ブロッカー／火・自然ブロッカーなど：攻撃しているのがドラゴン（その文明）のときだけブロックできる（攻撃しているカードがわからなければブロックできるものとする）
@@ -5394,6 +5635,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
   const vsBattle = (myId, a) => {
+    myId = s7Guard(myId, a); // 担当 s7：「自分の他のクリーチャーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーがバトルする」
     const s0 = live.current;
     if (!a || a.ap == null || !s0.cards[myId] || !s0.z.battle.includes(myId)) return null;
     if (s0.cards[myId].c && !isCreature(s0.cards[myId].c)) return null; // クリーチャーではないカードはバトルしない
@@ -5635,6 +5877,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
+    { const mb = !cpuMode && a && !a.blocked ? s7MustBlk(st, st.z.battle.filter((x) => canBlock(x))) : []; const k = `${st.turn}:${a && a.by}`; if (mb.length && s7BlkAsk.current !== k) { s7BlkAsk.current = k; return flash(`《${st.cards[mb[0]].n}》は「可能ならブロックする」ので、ブロックしてください（もう一度押すとブロックせずに受けます）`, 5000); } } // 担当 s7
     if (a.target === "player") {
       if (!st.z.shield.length) { // ダイレクトアタックかどうかは、ブレイクする時点でシールドがあるかで決める（509.1）
         const saved = loseSave("direct");
@@ -5653,6 +5896,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
       const bn = a.breaks == null ? 1 : a.breaks;
+      s7Note("break", a); // 担当 s7：ブレイクの置換（自動で処理しないもの）を知らせる
       const ids = a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
       // ネクスト・ブレイカー：表向きのカードを含まないシールドは、ブレイクするかわりに表向きにする
       const flipIds = a.next ? ids.filter((x) => !st.cards[x].up && !(st.cards[x].under || []).some((u) => st.cards[u] && st.cards[u].up)) : [];
@@ -8583,6 +8827,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 相手の攻撃を受けている：ブロックするか、攻撃を受ける
     if (s0.oppAtk) {
       const bl = s0.z.battle.filter((id) => canBlock(id));
+      { const mb = s7MustBlk(s0, bl); if (mb.length && !r.blkTried) { r.blkTried = true; block(mb[0]); return pause(800); } } // 担当 s7：「可能ならブロックする」
       if (bl.length && Math.random() < Math.min(0.95, blockRate(prof, cpuCtx()) * ((r.stance && r.stance.blk) || 1)) && !r.blkTried) {
         r.blkTried = true;
         const bs = boardStats(s0);

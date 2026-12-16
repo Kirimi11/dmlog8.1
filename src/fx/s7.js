@@ -1,0 +1,498 @@
+// 担当 s7：制限と置換（W4）の読み取り。s2（攻撃・ブロック・選ぶ制限）と s4（置換）の続き。盤面の処理は SoloPlay.jsx の小さなフック（// 担当 s7）
+//   s7Rules(card)          … カードの文から読んだ決まりの一覧（下の k の種類）。読めない文は s7Notes で「手で処理」に出す
+//     sel    … 相手が選ぶ時、選べない（このクリーチャー・自分の X）
+//     noblk  … ブロックされない（〜にブロックされない・〜にしかブロックされない・クリーチャーを攻撃する時）
+//     noatk  … 攻撃されない（〜から攻撃されない・攻撃またはブロックされない・ドラゴンだけが攻撃できる）
+//     untapatk … タップしていないクリーチャーを攻撃できる（このクリーチャー・自分の X・バトルゾーンの X）
+//     onlyatk  … 「ブロッカー」を持つクリーチャーだけを攻撃できる
+//     mustblk  … 可能ならブロックする（このクリーチャー・相手のクリーチャー）・可能ならブロックされる（自分の X）
+//     tapin    … タップして置く（このカード・相手のクリーチャー・X 以外のクリーチャー・相手のマナ）
+//     stay     … 離れる（破壊される）時、かわりにとどまる（条件・パワーが0より大きければ・タップしていれば など）
+//     pay      … 離れる（破壊される）時、パワーが0より大きければ、かわりにシールド1つを墓地へ など（オラクル。払えなければ離れる）
+//     guard    … 自分の他の X が相手のクリーチャーとバトルする時、かわりにこのクリーチャーがバトルする
+//   s7Repl(card)           … s4Repl と同じ形の、置き場所の置換（主語のない「破壊される時、かわりにマナゾーンに置く」・「このクリーチャーまたは自分の他の X」など）
+//   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
+//   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
+//   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
+import { parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect } from "../effects.js";
+import { selBanS2, noBlockS2, unattackS2, untapAtkS2 } from "./s2.js";
+import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
+import { mustAtkCrB3 } from "./b3.js";
+
+const CIV = "(?:光|水|闇|火|自然)";
+const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
+const sentCache = new Map();
+// 表と裏の面の文（（ ）の説明を除き、「」の中の 。 では切らない。空白は除く）
+export function sentsS7(card) {
+  if (!card) return [];
+  const key = [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
+  if (sentCache.has(key)) return sentCache.get(key);
+  const out = [];
+  for (const f of [card, ...(card.b || [])]) {
+    if (!f || !f.e) continue;
+    let t = nk(f.e);
+    for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
+    for (const l0 of t.split("\n")) {
+      const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "");
+      if (!l) continue;
+      let d = 0,
+        cur = "";
+      for (const ch of l) {
+        cur += ch;
+        if (ch === "「") d++;
+        else if (ch === "」") d = Math.max(0, d - 1);
+        else if (ch === "。" && !d) (out.push(cur.slice(0, -1)), (cur = ""));
+      }
+      if (cur) out.push(cur);
+    }
+  }
+  sentCache.set(key, out);
+  return out;
+}
+// 行の頭のキーワード（「マナ武装3―」「シビルカウント5:」「<鬼タイム>」「TR−」など）を外す。
+// 条件が文の中に書いてあるもの（マナ武装・シビルカウント・鬼タイム・ラビリンス・水晶武装）は外して読む。ほかのキーワード（条件が外にある）は lbl を付ける（自動では処理しない）
+const INLINE_LBL = /^(?:マナ武装\d*|シビルカウント\d*|鬼タイム|ラビリンス|水晶武装\d*)$/;
+function splitLbl(s) {
+  let m = s.match(/^[<＜]([^>＞]{1,12})[>＞]/);
+  if (!m) m = s.match(/^([^、。:：「」―−\-<>]{1,12}?)[:：―−\-](?=[^\d])/);
+  if (!m || /^(?:このクリーチャー|自分|相手|バトルゾーン|これ)/.test(m[1])) return { lbl: "", s };
+  const rest = s.slice(m[0].length);
+  return INLINE_LBL.test(m[1]) ? { lbl: "", s: rest } : { lbl: m[1], s: rest };
+}
+// 「自分の水のコマンド」「パワー6000以上のクリーチャー」→ { f, tap, other }（読めない言葉は null）
+function fl(w0) {
+  let w = String(w0 || "").replace(/^、/, "").replace(/すべて$/, "").replace(/^バトルゾーンにある/, "");
+  let tap = null,
+    other = false,
+    mine = false;
+  if (/^自分の/.test(w)) (mine = true), (w = w.replace(/^自分の、?/, ""));
+  if (/^他の/.test(w)) (other = true), (w = w.replace(/^他の、?/, ""));
+  const tm = w.match(/^(タップされている|タップしている|アンタップしている|タップされていない|タップしていない)/);
+  if (tm) (tap = /アンタップ|いない/.test(tm[1]) ? "untapped" : "tapped"), (w = w.slice(tm[1].length));
+  w = w.replace(/^(光|水|闇|火|自然)の(タップしている|タップされている)/, (a, c, t) => ((tap = "tapped"), c + "の"));
+  w = w.replace(/^((?:光|水|闇|火|自然)、)+(?:または)?/, (a) => a.replace(/、(?:または)?/g, "または"));
+  w = w.replace(/、または/g, "または");
+  if (!w || w === "クリーチャー") return { f: { type: "クリーチャー" }, tap, other, mine };
+  if (w === "カード") return { f: {}, tap, other, mine };
+  let f = parseFilter(w);
+  if ((!f || f.loose) && !/クリーチャー$/.test(w)) f = parseFilter(w + "・クリーチャー");
+  if (!f || f.loose || f.word === "以外" || /^.*以外/.test(w)) return null;
+  return { f, tap, other, mine };
+}
+const fits = (x, card, o = {}) => {
+  if (!x) return false;
+  if (!card) return true;
+  if (x.tap === "tapped" && o.tap === false) return false;
+  if (x.tap === "untapped" && o.tap === true) return false;
+  const f = x.f || {};
+  if ((f.pmin != null || f.pmax != null) && o.p != null) {
+    if ((f.pmin != null && o.p < f.pmin) || (f.pmax != null && o.p > f.pmax)) return false;
+    const { pmin, pmax, ...rest } = f;
+    return matchFilter(rest, card);
+  }
+  return matchFilter(f, card);
+};
+export const s7Fits = fits;
+
+// ---------- 「〜によって」（効果のもとの種類）→ { spell, cr, kmax, notCiv, civ, mono }
+function parseBy(b) {
+  if (!b) return null;
+  const x = { spell: /呪文/.test(b), cr: /クリーチャーの能力|カードの効果/.test(b) || !/呪文/.test(b) };
+  if (/カードの効果/.test(b)) x.spell = true;
+  let m;
+  if ((m = b.match(/コスト(\d+)以下/))) x.kmax = +m[1];
+  if ((m = b.match(new RegExp(`(${CIV})以外の`)))) x.notCiv = m[1];
+  else if ((m = b.match(new RegExp(`^(${CIV})の(?:呪文|クリーチャー)`)))) x.civ = m[1];
+  if (/多色ではない/.test(b)) x.mono = true;
+  return x;
+}
+// how：{ spell: 呪文の効果か, cost, civs } → 当てはまるか（how がなければ当てはまるとする）
+export function s7ByOk(by, how) {
+  if (!by || !how) return true;
+  if (how.spell ? !by.spell : !by.cr) return false;
+  if (by.kmax != null && !(how.cost != null && how.cost <= by.kmax)) return false;
+  if (by.notCiv && (how.civs || []).includes(by.notCiv)) return false;
+  if (by.civ && !(how.civs || []).includes(by.civ)) return false;
+  if (by.mono && (how.civs || []).length > 1) return false;
+  return true;
+}
+
+// ---------- 条件（そのカードの持ち主から見た盤面 v で）
+// v：{ battle:[{c,tap,p}], mana:[card], grave:[card], shieldN, oppShieldN, hand, oppBattle:[{c,tap}], myTurn（持ち主のターンか）, self:{c,tap,p} }
+const cnt = (arr, w) => {
+  const x = fl(w);
+  return x ? (arr || []).filter((y) => y && (y.c || y) && fits(x, y.c || y, y)).length : null;
+};
+export function s7CondOn(t0, v) {
+  if (!v) return null;
+  const t = String(t0 || "").replace(/[、。]$/, "");
+  let m;
+  if ((m = t.match(/^自分の他の(.{0,16}?)がバトルゾーンにあれば$/))) {
+    const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1] || "クリーチャー");
+    return n == null ? null : n > 0;
+  }
+  if ((m = t.match(/^(?:バトルゾーンに)?自分の(.{1,24}?)が(?:(\d+)(?:体|枚|つ)以上|1体でも)(?:バトルゾーンに)?(?:あれば|いれば|ある時)$/)) || (m = t.match(/^自分の(.{1,24}?)がバトルゾーンに(?:ある時|あれば)$/)) || (m = t.match(/^自分の(.{1,24}?)があれば$/))) {
+    const n = cnt(v.battle, m[1]);
+    return n == null ? null : n >= (+m[2] || 1);
+  }
+  if ((m = t.match(/^自分のマナゾーンに(.{0,16}?)(?:の)?カードが(\d+)枚以上あれば$/))) {
+    const n = cnt(v.mana, (m[1] ? m[1] + "の" : "") + "カード");
+    return n == null ? null : n >= +m[2];
+  }
+  if ((m = t.match(/^自分のマナゾーンに(.{1,12}?)カードがあれば$/))) {
+    const n = cnt(v.mana, m[1] + "カード");
+    return n == null ? null : n >= 1;
+  }
+  if ((m = t.match(/^自分の墓地に(.{1,16}?)が(\d+)(?:体|枚)以上あれば$/))) {
+    const n = cnt(v.grave, m[1]);
+    return n == null ? null : n >= +m[2];
+  }
+  if ((m = t.match(/^相手のシールドが(\d+)つ以下なら$/))) return v.oppShieldN == null ? null : v.oppShieldN <= +m[1];
+  if (/^相手のシールドが(?:1枚も|ひとつも|1つも)ない(?:とき|時|なら)$/.test(t)) return v.oppShieldN == null ? null : v.oppShieldN === 0;
+  if (/^自分のシールドが(?:1枚も|ひとつも|1つも)(?:なければ|ない時|ないなら)$/.test(t)) return v.shieldN == null ? null : v.shieldN === 0;
+  if ((m = t.match(/^自分のシールドが(\d+)(?:つ|枚)?以上あれば$/))) return v.shieldN == null ? null : v.shieldN >= +m[1];
+  if ((m = t.match(/^自分のシールドが(\d+)つ以下なら$/))) return v.shieldN == null ? null : v.shieldN <= +m[1];
+  if (/^自分のシールドの数が相手より多ければ$/.test(t)) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN > v.oppShieldN;
+  if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下なら$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];
+  if ((m = t.match(/^自分の手札(?:に|が)(?:カードが)?(\d+)枚以上あれば$/))) return v.hand == null ? null : v.hand >= +m[1];
+  if ((m = t.match(/^相手の(.{1,16}?)があれば$/))) {
+    const n = cnt(v.oppBattle, m[1]);
+    return n == null ? null : n > 0;
+  }
+  if ((m = t.match(/^バトルゾーンに相手の(.{1,16}?)があり$/))) {
+    const n = cnt(v.oppBattle, m[1]);
+    return n == null ? null : n > 0;
+  }
+  if ((m = t.match(/^バトルゾーンに自分の(.{0,12}?)クリーチャーが(\d+)体以上あれば$/))) {
+    const n = cnt(v.battle, (m[1] || "") + "クリーチャー");
+    return n == null ? null : n >= +m[2];
+  }
+  if (/^このクリーチャーがタップされてい(?:て|る時|れば)$|^タップしていれば$/.test(t)) return v.self ? !!v.self.tap : null;
+  if (/^(?:そのパワーが|パワーが|このクリーチャーのパワーが|そのクリーチャーのパワーが)0より大きければ$/.test(t)) return v.self && v.self.p != null ? v.self.p > 0 : null;
+  return null;
+}
+// 「A、B」「Aく、Bあれば」のような、いくつかの条件（すべて満たす）
+function condAll(t, v) {
+  if (!t) return true;
+  const parts = String(t).replace(/0より大きく、/, "0より大きければ、").split(/(?<=ければ|あれば|なら|いれば|れば|ある時|ない時|てい(?:て)|あり)、/);
+  let unk = false;
+  for (const p of parts) {
+    const r = s7CondOn(p.replace(/^このクリーチャーがタップされていて$/, "このクリーチャーがタップされていて"), v);
+    if (r === false) return false;
+    if (r == null) unk = true;
+  }
+  return unk ? null : true;
+}
+export const s7CondAll = condAll;
+
+// ---------- 読み取り ----------
+const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
+const SEL_END = "(?:は選べない|は選ばれない|を選べない|を選ぶことはできない|を選ぶことができない)";
+const ruleCache = new Map();
+export function s7Rules(card) {
+  if (!card || !card.e) return [];
+  const key = (card.n || "") + "\u0000" + [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
+  if (ruleCache.has(key)) return ruleCache.get(key);
+  const out = rulesRaw(card);
+  ruleCache.set(key, out);
+  return out;
+}
+function rulesRaw(card) {
+  const out = [];
+  for (const s0 of sentsS7(card)) {
+    const { lbl, s } = splitLbl(s0);
+    for (const r of parseOne(s)) out.push({ ...r, lbl, text: s0 });
+  }
+  return out;
+}
+function whoOf(w) {
+  if (/^(?:このクリーチャー|これ|この(?:カード|エレメント))$/.test(w)) return { who: "self" };
+  if (/^(?:これをクロス|このカードをクロス|これを付け|これが付いて|これを装備|これをクロスしてある)/.test(w)) return null; // クロス・オーラ・装備：自動では見ない
+  const nm = w.match(/^(?:自分の、?)?名前に《([^》]+)》とある(?:自分の)?クリーチャー$/);
+  if (nm) return { who: "team", x: { f: { type: "クリーチャー", name: nm[1] }, tap: null, other: false } };
+  const x = fl(w);
+  return x ? { who: "team", x } : null;
+}
+function parseOne(s) {
+  const out = [];
+  let m;
+  // ---- 選ばれない ----
+  {
+    let t = s,
+      turn = null,
+      pre = null;
+    if ((m = t.match(/^(相手|自分)のターン中(?:に)?、/))) (turn = m[1] === "相手" ? "opp" : "me"), (t = t.slice(m[0].length));
+    if ((m = t.match(/^(このクリーチャーがリンクしてい)て、/))) (pre = m[1]), (t = t.slice(m[0].length));
+    let by = null;
+    if ((m = t.match(/^(.{2,40}?)(?:によって|で)、?(?=相手が|自分のクリーチャーを相手|バトルゾーンにある自分の)/))) (by = m[1]), (t = t.slice(m[0].length));
+    if ((m = t.match(/^相手が(.{2,30}?)(?:によって|で)、?(?=(?:バトルゾーン|自分の|クリーチャー))/))) (by = m[1]), (t = "相手が" + t.slice(m[0].length));
+    const sm =
+      t.match(new RegExp(`^(?:相手が(?:バトルゾーン(?:にある|の|から))?(自分の)?クリーチャーを(?:1体)?選ぶ時|(?:バトルゾーンにある)?(?:自分の)?クリーチャーを相手が選ぶ時)、(?:${COND}、)?(?:相手は)?(.{1,40}?)${SEL_END}$`)) ||
+      t.match(new RegExp(`^相手が(?:バトルゾーンにある)?自分のクリーチャーを選ぶ時、(?:${COND}、)?(?:相手は)?(.{1,40}?)${SEL_END}$`));
+    if (sm) {
+      const [, , cond, w0] = sm.length === 4 ? sm : [null, null, sm[1], sm[2]];
+      const w = w0.replace(/^(?:自分の)?(?=(?:パワー|コスト|名前に))/, "自分の");
+      const wo = whoOf(w.replace(/^自分の(?=パワー\d)/, "").replace(/^(?=パワー\d)/, "")) || whoOf(w);
+      if (wo && !pre) out.push({ k: "sel", ...wo, by: parseBy(by), cond: cond || null, turn });
+      else out.push({ k: "manual", cat: "sel" });
+      return out;
+    }
+    // 「このクリーチャーは、呪文によって相手に選ばれない」（s2 と同じ）・「自分の X は、呪文によって相手に選ばれない」・「相手は呪文によってこのクリーチャーを選べない」・「すべてのプレイヤーは、〜このクリーチャーを選べない」
+    if ((m = t.match(/^(このクリーチャー|自分の.{1,40}?|名前に《[^》]+》とある自分のクリーチャー)は、?(?:すべて、?)?(?:(.{2,40}?)(?:によって|で)、?)?相手(?:に|によって)選ばれない$/))) {
+      const wo = whoOf(m[1].replace(/^名前に《([^》]+)》とある自分のクリーチャー$/, "名前に《$1》とあるクリーチャー"));
+      out.push(wo ? { k: "sel", ...wo, by: parseBy(m[2]), cond: null, turn } : { k: "manual", cat: "sel" });
+      return out;
+    }
+    if ((m = t.match(/^(相手|すべてのプレイヤー)は、?(?:(.{2,40}?)(?:によって|で)、?)?このクリーチャーを(?:(呪文)で)?選べない$/))) {
+      out.push({ k: "sel", who: "self", by: parseBy(m[2] || m[3]), cond: null, turn, all: m[1] !== "相手" });
+      return out;
+    }
+    if ((m = t.match(/^自分の(.{1,30}?)は攻撃もブロックもされず、(.{2,30}?)(?:によって|で)相手に選ばれない$/))) {
+      const x = fl(m[1]);
+      if (x) {
+        out.push({ k: "sel", who: "team", x, by: parseBy(m[2]), cond: null });
+        out.push({ k: "noatk", who: "team", x, blk: true, cond: null });
+        out.push({ k: "noblk", who: "team", x, cond: null });
+        return out;
+      }
+    }
+  }
+  // ---- ブロックされない ----
+  if ((m = s.match(new RegExp(`^(?:${COND}、)?(このクリーチャー|自分の.{1,30}?|バトルゾーンにある自分の.{1,30}?)は、?(?:すべて)?(?:(.{1,44}?)(?:に|から)、?)?(攻撃またはブロック|攻撃もブロックも|ブロック)されない$`)))) {
+    const [, cond, w, by0, what] = m;
+    const wo = whoOf(w.replace(/^バトルゾーンにある/, ""));
+    const by = by0 ? blkBy(by0) : {};
+    if (!wo || !by) return [{ k: "manual", cat: "noblk" }];
+    out.push({ k: "noblk", ...wo, by, cond: cond || null });
+    if (/攻撃/.test(what)) out.push({ k: "noatk", ...wo, by, blk: true, cond: cond || null });
+    return out;
+  }
+  if ((m = s.match(/^このクリーチャーは、?(.{1,20}?)にしかブロックされない$/))) {
+    const x = fl(m[1]);
+    return [x ? { k: "noblk", who: "self", by: { only: x }, cond: null } : { k: "manual", cat: "noblk" }];
+  }
+  if (/^(?:このクリーチャーは、?クリーチャーを攻撃する(?:とき|時)(?:、)?|クリーチャーを攻撃中、このクリーチャーは)ブロックされない$/.test(s)) return [{ k: "noblk", who: "self", by: {}, crAtk: true, cond: null }];
+  if ((m = s.match(new RegExp(`^${COND}、攻撃またはブロックされない$`)))) return [{ k: "noblk", who: "self", by: {}, cond: m[1] }, { k: "noatk", who: "self", by: {}, blk: true, cond: m[1] }];
+  if ((m = s.match(/^自分の(.{1,24}?)は、?(?:それ|そのクリーチャー)よりパワーの?が?小さいクリーチャーにブロックされない$/))) {
+    const x = fl(m[1]);
+    return [x ? { k: "noblk", who: "team", x, by: { smaller: true }, cond: null } : { k: "manual", cat: "noblk" }];
+  }
+  if ((m = s.match(new RegExp(`^${COND}、自分の(.{1,24}?)は、?(?:それ|そのクリーチャー)よりパワーの?が?小さいクリーチャーにブロックされない$`)))) {
+    const x = fl(m[2]);
+    return [x ? { k: "noblk", who: "team", x, by: { smaller: true }, cond: m[1] } : { k: "manual", cat: "noblk" }];
+  }
+  // ---- 攻撃されない ----
+  if ((m = s.match(new RegExp(`^(?:${COND}、)?(このクリーチャー|自分の.{1,30}?|バトルゾーンにある自分の.{1,30}?)は、?(?:(.{1,40}?)(?:に|から)、?)?攻撃されない$`)))) {
+    const [, cond, w, by0] = m;
+    const wo = whoOf(w.replace(/^バトルゾーンにある/, ""));
+    const by = by0 ? blkBy(by0) : {};
+    return [wo && by ? { k: "noatk", ...wo, by, cond: cond || null } : { k: "manual", cat: "noatk" }];
+  }
+  if ((m = s.match(/^(.{1,16}?)だけが、このクリーチャーを攻撃できる$/))) {
+    const x = fl(m[1]);
+    return [x ? { k: "noatk", who: "self", by: { not: x }, cond: null } : { k: "manual", cat: "noatk" }];
+  }
+  // ---- 攻撃できる（タップしていないクリーチャー） ----
+  const UNT = "(?:タップされていない|タップしていない|アンタップしている|アンタップされている)";
+  if ((m = s.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンに)?(出(?:た|した)ターン(?:に|、|の間、?)?)?${UNT}(.{0,24}?)を攻撃できる$`)))) {
+    const [, cond, nw, w] = m;
+    const x = !w || w === "クリーチャー" ? { f: { type: "クリーチャー" } } : fl(w.replace(/^相手の/, ""));
+    return [x ? { k: "untapatk", who: "self", tx: x, newOnly: !!nw, cond: cond || null } : { k: "manual", cat: "atkperm" }];
+  }
+  if ((m = s.match(new RegExp(`^(?:バトルゾーンにある)?(自分の)?(他の)?、?(.{1,24}?)は、?(?:すべて、?)?${UNT}(.{0,16}?)を攻撃できる$`)))) {
+    const [, mine, other, w, tw] = m;
+    const x = fl(w);
+    const tx = !tw || tw === "クリーチャー" ? { f: { type: "クリーチャー" } } : fl(tw);
+    return [x && tx ? { k: "untapatk", who: mine ? "team" : "all", x: { ...x, other: !!other }, tx, cond: null } : { k: "manual", cat: "atkperm" }];
+  }
+  if ((m = s.match(/^このクリーチャーは、?(.{1,24}?)だけを攻撃できる$/))) {
+    const x = fl(m[1]);
+    return [x ? { k: "onlyatk", tx: x } : { k: "manual", cat: "atkperm" }];
+  }
+  // ---- 可能ならブロックする・ブロックされる ----
+  if (/^このクリーチャーは、?可能(?:なら|であれば)ブロックする$/.test(s)) return [{ k: "mustblk", who: "self" }];
+  if (/^(?:バトルゾーンにある)?相手のクリーチャーは(?:すべて)?、?(?:「ブロッカー」を得、)?可能(?:なら|であれば)ブロックする$/.test(s)) return [{ k: "mustblk", who: "opp" }];
+  if ((m = s.match(/^自分の(.{1,20}?)は(?:すべて)?、?可能(?:なら|であれば)ブロックされる$/))) {
+    const x = fl(m[1]);
+    return [x ? { k: "mustblk", who: "byme", x } : { k: "manual", cat: "lure" }];
+  }
+  // ---- タップして置く ----
+  if (/^(?:バトルゾーンに(?:置く|出す)時、この(?:カード|クリーチャー)は|このクリーチャーをバトルゾーンに出す時、|このクリーチャーは、?バトルゾーンに)タップして置く$/.test(s)) return [{ k: "tapin", who: "self" }];
+  if (/^相手のクリーチャーは、?バトルゾーンに出す時、?タップして置く$/.test(s)) return [{ k: "tapin", who: "opp" }];
+  if ((m = s.match(new RegExp(`^相手は、?(${CIV}(?:または${CIV})*)のクリーチャーをバトルゾーンに出す時、そのクリーチャーはタップして置く$`)))) return [{ k: "tapin", who: "opp", civ: m[1].split("または") }];
+  if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに(?:出す時)?タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];
+  if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに出す時タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];
+  if (/^相手は、?(?:カードを(?:自身の)?マナゾーンに|自身のマナゾーンにカードを)置く時、タップして置く$/.test(s)) return [{ k: "tapin", who: "oppmana" }];
+  // ---- とどまる（離れるかわりに） ----
+  {
+    let t = s,
+      turn = null;
+    if ((m = t.match(/^(相手|自分)のターン中(?:に)?、?/))) (turn = m[1] === "相手" ? "opp" : "me"), (t = t.slice(m[0].length));
+    let pre = null;
+    if ((m = t.match(new RegExp(`^(バトルゾーンに自分のクリーチャーが\\d+体以上あれば)、`)))) (pre = m[1]), (t = t.slice(m[0].length));
+    const sm = t.match(
+      new RegExp(
+        `^(このクリーチャー|自分の(?:他の)?[^、。]{0,24}?)が(?:、)?(?:バトルゾーンを|バトルゾーンから)?(?:(自分の)?墓地以外の(?:どこか|ゾーン)に)?(離れる|破壊される|置かれる)時(にアンタップしていたら)?、(?:${COND}、)?(?:(?:このクリーチャーは|そのクリーチャーは)?(?:バトルゾーンを)?離れる|墓地に置かれる|墓地に置く)?かわりに、?(?:バトルゾーンに)?(?:とどまる|留まる)$`,
+      ),
+    );
+    if (sm) {
+      const [, w, , ev, untap, cond] = sm;
+      const notGrave = /墓地以外/.test(t);
+      if (ev === "置かれる" && !notGrave) return [{ k: "manual", cat: "stay" }];
+      const wo = whoOf(w);
+      if (!wo) return [{ k: "manual", cat: "stay" }];
+      return [{ k: "stay", ...wo, ev: ev === "破壊される" ? "destroy" : "leave", notGrave, untap: !!untap, cond: [pre, cond].filter(Boolean).join("、") || null, turn }];
+    }
+    // 「バトルゾーンを離れる時、パワーが0より大きければ、かわりにとどまる」（主語なし＝このクリーチャー）・「このクリーチャーがバトルゾーンを離れる時、COND、このクリーチャーはバトルゾーンにとどまる」
+    if ((m = t.match(new RegExp(`^(?:このクリーチャーが)?(?:バトルゾーンを)?離れる時、${COND}、(?:かわりに|(?:このクリーチャーは)?(?:バトルゾーンを)?離れるかわりに|このクリーチャーは)(?:バトルゾーンに)?(?:とどまる|留まる)$`)))) return [{ k: "stay", who: "self", ev: "leave", cond: m[1], turn }];
+    if ((m = t.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)) || (m = s.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)))
+      return [{ k: "stay", who: "team", x: { f: { type: "クリーチャー" } }, ev: "leave", toOnly: "hand", cond: null, turn: "opp" }];
+  }
+  // ---- 離れる（破壊される）時、パワーが0より大きければ、かわりに〜（オラクルなど：払えば残る） ----
+  if ((m = s.match(/^(?:このクリーチャーが|これが)?(?:バトルゾーンを)?(離れる|破壊される)時、(?:パワーが0より大きく|パワーが0より大きければ)(?:、(自分の光のドラグハートがあれば))?、かわりに(.+)$/))) {
+    const pay = payOf(m[3]);
+    return [pay ? { k: "pay", who: "self", ev: m[1] === "破壊される" ? "destroy" : "leave", cond: m[2] || null, pay } : { k: "manual", cat: "repzone" }];
+  }
+  // ---- 身代わりのバトル ----
+  if ((m = s.match(/^自分の(他の)?(.{1,24}?)が(?:相手(?:の)?クリーチャーと)?バトルする時、かわりにこのクリーチャー(?:が|に)バトル(する|させてもよい|してもよい)$/))) {
+    const x = fl(m[2]);
+    return [x ? { k: "guard", x: { ...x, other: !!m[1] }, may: m[3] !== "する" } : { k: "manual", cat: "bguard" }];
+  }
+  return out;
+}
+// 「パワー5000以下のクリーチャー」「光または水のクリーチャー」「これよりパワーが小さいクリーチャー」→ { smaller, x（合うものにだけ）}（読めなければ null）
+function blkBy(w0) {
+  const w = w0.replace(/、$/, "");
+  if (/^(?:(?:これ|このクリーチャー|それ)よりパワー(?:が|の)小さい|パワーが(?:これ|このクリーチャー)より小さい)クリーチャー$/.test(w)) return { smaller: true };
+  if (/^(?:これ|このクリーチャー)よりコストが小さいクリーチャー$/.test(w)) return { smallerK: true };
+  if (/^(?:このクリーチャーと同じ文明を持つ|バトルゾーンにある自分のクリーチャーと同じ文明を持つ)クリーチャー$/.test(w)) return { sameCiv: /バトルゾーン/.test(w) ? "board" : "self" };
+  const x = fl(w);
+  return x ? { x } : null;
+}
+// 払う置換の内容
+function payOf(t) {
+  let m;
+  if ((m = t.match(/^自分のランダムなシールド(?:1つ|ひとつ)を(墓地に置く|手札に戻す|手札に加える)$/))) return { k: "shield", to: /墓地/.test(m[1]) ? "grave" : "hand" };
+  if ((m = t.match(/^自分の他のコストの最も小さい(.{1,12}?)(?:1つ|1体)を破壊する$/))) {
+    const x = fl(m[1]);
+    return x ? { k: "destroyMin", x } : null;
+  }
+  if ((m = t.match(/^自分の墓地からランダムなカード(\d+)枚を山札の一番下に置く$/))) return { k: "graveBottom", n: +m[1] };
+  return null;
+}
+
+// ---------- 置き場所の置換（s4Repl と同じ形） ----------
+const DEST = [
+  [/^(?:自分の|持ち主の)?手札に(?:戻す|加える)$/, { to: "hand" }],
+  [/^(?:自分の|持ち主の)?マナゾーンに置く$/, { to: "mana" }],
+  [/^(?:新しいシールドとして)?(?:自分の)?シールド(?:ゾーン)?に(?:置く|加える)$|^シールド化する$/, { to: "shield" }],
+  [/^(?:自分の|持ち主の)?山札の(?:一番)?下に置く$/, { to: "deck", bottom: true }],
+];
+const replCache = new Map();
+export function s7Repl(card) {
+  if (!card || !card.e) return [];
+  const key = (card.n || "") + "\u0000" + card.e;
+  if (replCache.has(key)) return replCache.get(key);
+  const out = replRaw(card);
+  replCache.set(key, out);
+  return out;
+}
+function replRaw(card) {
+  const out = [];
+  for (const s0 of sentsS7(card)) {
+    const { lbl, s } = splitLbl(s0);
+    if (lbl) continue;
+    let m = s.match(new RegExp(`^(?:(このクリーチャーまたは)?(?:これが|このクリーチャーが)?(?:(自分の(?:他の)?[^、。「」]{0,24}?)が)?)?(破壊される|バトルゾーンを離れる|離れる)時、(?:${COND}、)?(?:(?:その|この)クリーチャーを)?(?:墓地に置く|墓地の|バトルゾーンを離れる|離れる)?かわりに、?(.+?)(てもよい)?$`));
+    if (!m) continue;
+    const [, both, team, ev0, cond, body0, may] = m;
+    const body = body0.replace(/置い$/, "置く").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/^(?:このクリーチャーを|そのクリーチャーを|それを)/, "");
+    const dh = DEST.find(([r]) => r.test(body));
+    if (!dh) continue;
+    const ev = ev0 === "破壊される" ? "destroy" : "leave";
+    const base = { ev, cond: cond || null, may: !!may, once: false, turn: null, tapped: false, dest: { ...dh[1] }, text: s0 };
+    if (!team || both) out.push({ ...base, who: "self", f: null, other: false });
+    if (team) {
+      const x = fl(team);
+      if (!x) continue;
+      out.push({ ...base, who: "ally", f: x.f, other: !!both || x.other, tapped: x.tap === "tapped" });
+    }
+  }
+  return out;
+}
+
+// ---------- 自動で処理しない文（手で処理の知らせ） ----------
+const W4_RX = /選(?:べない|ばれない|ぶことはできない)|ブロックされ(?:ない|ず)|攻撃(?:され|を受け)ない|可能(?:なら|であれば)[^。]*(?:攻撃|ブロック)|攻撃(?:でき|しない)|かわりに|代わりに|とどまる|留まる|アンタップしない|アンタップさせなく|タップして(?:バトルゾーンに)?(?:置く|置かれる)|ゲームに(?:勝|負)|負けない|できない|られない|せない|けない|れない|出ない|戻らない|置かれない|捨てられない|ブレイクしない|トリガーしない|2度トリガー|クロスギア|メテオバーン|リンクして|超次元ゾーンから|ガチンコ・ジャッジする$/;
+// ほかで読んでいる（または s2 が「手で確かめる」に出している）文は除く
+const S2_NOTE = /(?:できない|できず|されない|されず|選ばれない|選べない|アンタップしない|可能(?:なら|であれば)[^。]*攻撃する|タップして(?:バトルゾーンに)?(?:出る|置かれる)|破壊されない|扱わない)$/;
+const PERM = { spell: true, cost: 0, civs: [] };
+const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
+function doneElsewhere(card, s) {
+  if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
+  const one = { ...card, e: s + "。", b: [] };
+  try {
+    if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
+    return !!(s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length);
+  } catch (e) {
+    return false;
+  }
+}
+const noteCache = new Map();
+export function s7Notes(card) {
+  if (!card || !card.e) return [];
+  const key = (card.n || "") + "\u0000" + card.e;
+  if (noteCache.has(key)) return noteCache.get(key);
+  const auto = new Set(rulesRaw(card).filter((r) => r.k !== "manual" && !r.lbl).map((r) => r.text));
+  replRaw(card).forEach((r) => auto.add(r.text));
+  const out = sentsS7(card).filter((s) => !auto.has(s) && W4_RX.test(s) && noteable(s) && !doneElsewhere(card, s));
+  noteCache.set(key, out);
+  return out;
+}
+// 手で処理と知らせる文：置換（かわりに・とどまる）・選ばれない・ブロック/攻撃の制限・特殊な勝ち負け・まれな仕組み
+function noteable(s0) {
+  const s = splitLbl(s0).s;
+  if (/^(?:次の|このターン|そのターン|その|それ|そう|ただし|こうして|もし)|次の(?:自分|相手)のターン(?:のはじめ|開始時)?まで|ターンのはじめに、|ターンの終わりに、/.test(s)) return false;
+  if (/を得る|を得、|マナの数字|召喚コストを支払う時|を召喚する時|ゲームに負ける時/.test(s)) return false;
+  const trig = /(?:時|とき)、/.test(s);
+  // 置換（〜時、かわりに・とどまる）・能力のトリガーの置換
+  if (/(?:時|とき)、[^。]*(?:かわりに|代わりに)|とどまる$|留まる$|とどま(?:る|り)|トリガーする時|2度トリガー|トリガーしない/.test(s)) return !/(?:コスト|攻撃する|攻撃)(?:を支払う)?(?:かわりに|代わりに)|支払って|パンドラ・シフト/.test(s);
+  if (/選(?:べない|ばれない|ぶことはできない)$/.test(s) && (!trig || /選ぶ時、/.test(s))) return true;
+  if (/(?:ブロックされ(?:ない|ず)|攻撃(?:され|を受け)ない)$|可能(?:なら|であれば)[^。]*(?:攻撃|ブロック)(?:する|される)$/.test(s) && (!trig || /攻撃する(?:時|場合)、可能/.test(s))) return true;
+  if (trig) return false;
+  if (/ゲームに負けない|ゲームに勝てず|ゲームに勝てない|ゲームに負ける$/.test(s)) return true;
+  if (/クロスギア1枚につき|2倍になる|リンクしてい(?:る時|る間|れば)、|トライ・G・リンク|フリー・クロス|超次元ゾーンから、?(?:クリーチャーを召喚|呪文を1枚|カードを実行)/.test(s)) return true;
+  if (/アンタップしない$|アンタップさせなく/.test(s)) return true;
+  if (/(?:できない|られない|せない|けない|れない|出ない|戻らない|置かれない|捨てられない|ブレイクしない|ブレイクできない)$/.test(s)) return true;
+  return false;
+}
+// いま起きたことにかかわる「手で処理」の文。ev："leave"（バトルゾーンを離れる）・"destroy"・"draw"・"discard"・"break"・"battle"・"shield"・"mana"
+// o.self：このカード自身が動いた / o.mine：動いたカードは書いてあるカードの持ち主のもの
+const EV_RX = {
+  leave: /(?:離れる|戻される|置かれる)時[^。]*(?:かわりに|代わりに|とどま|留ま)|離れるかわりに/,
+  destroy: /破壊される時[^。]*(?:かわりに|代わりに|とどま|留ま)/,
+  draw: /引く時[^。]*(?:かわりに|代わりに)|カードを引く時/,
+  discard: /捨て(?:られる|る)時[^。]*(?:かわりに|代わりに)|手札は[^。]*捨てられない/,
+  break: /ブレイク(?:する|される)(?:時|たび)|ブレイクしない|ブレイクできない/,
+  battle: /バトルする時|バトルに負けて|とのバトル(?:に|で|によって)|バトルを始める時/,
+  shield: /シールドゾーンに(?:カードを)?置く時|シールドゾーンに置けない|シールドが[^。]*置かれる時/,
+  mana: /マナゾーンに(?:カードを)?置く時|マナゾーンにカードを置く時|マナゾーンに置かれる時/,
+};
+export function s7EvNotes(card, ev, o = {}) {
+  const rx = EV_RX[ev];
+  if (!rx) return [];
+  return s7Notes(card).filter((s) => {
+    if (!rx.test(s)) return false;
+    if (ev === "leave" || ev === "destroy") {
+      const selfS = /^(?:[^、]{0,14}[:：―−-])?(?:相手の(?:呪文|ターン)[^、]*、)?(?:このクリーチャー|これ|この(?:カード|オーラ)|破壊される時|バトルゾーンを離れる時|離れる時)/.test(s) && !/自分の(?:他の)?[^、。]{0,20}?が(?:バトル|破壊|離れ)/.test(s);
+      if (selfS) return !!o.self;
+      if (/^相手の|相手のクリーチャーが/.test(s)) return o.mine === false;
+      return o.mine !== false;
+    }
+    return true;
+  });
+}
+// s2 の「手で確かめる」の文 t（空白なし）を、s7 が自動で処理しているか
+export function s7Auto(card, t) {
+  if (!card || typeof t !== "string" || !t) return false;
+  const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
+  return s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && splitLbl(r.text).s === k.replace(/^[^、。:：]{1,12}[:：―−-]/, (a) => (INLINE_LBL.test(a.slice(0, -1)) ? "" : a))) || s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && r.text === k);
+}
