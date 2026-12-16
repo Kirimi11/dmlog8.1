@@ -8896,9 +8896,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.same > 14) {
       r.same = 0;
       // 確かめる用：止まって抜けた場面（効果の手順の種類）を残す
-      const rec = () => { try { window.__dmlogCpuEsc = [...(window.__dmlogCpuEsc || []).slice(-30), `${fx ? `${fx.name || ""}:${(fx.steps[fx.i] || {}).k || "wait"}` : pay ? "pay" : evo ? "evo" : "other"}`]; } catch { /* ignore */ } };
-      if (pay) return rec(), setPay(null);
-      if (press(/^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/)) return rec();
+      const rec = (b) => { try { window.__dmlogCpuEsc = [...(window.__dmlogCpuEsc || []).slice(-30), `${fx ? `${fx.name || ""}:${(fx.steps[fx.i] || {}).k || "wait"}` : pay ? "pay" : evo ? "evo" : "other"}:${b}`]; } catch { /* ignore */ } };
+      if (pay) return rec("支払い"), setPay(null);
+      const esc = btns().find((y) => /^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/.test(y.t));
+      if (esc) return rec(esc.t), esc.b.click(), pause(500);
     }
     // 対戦の待合：対戦開始を押す
     if (vs && vsPhase === "lobby") {
