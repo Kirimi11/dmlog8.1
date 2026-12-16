@@ -661,6 +661,8 @@ const oFilter = (w0, kind) => {
 const OZ = { クリーチャー: "battle", エレメント: "battle", シールド: "shield", 手札: "hand", マナゾーンのカード: "mana" };
 function parseOppAct(s) {
   let m;
+  // 「〜を1体破壊し、その後、〜1枚につき、〜」のように2つの文がまざったものは読まない（文を分けて読む）
+  if (/その後、|につき、/.test(s)) return null;
   // 「自分の手札の枚数以下のコストを持つ相手のクリーチャー」：コストの条件を「相手の」のあとへ。「すべて、持ち主の」の読点は取る
   s = s.replace(/^((?:自分の)?(?:手札|選ばれたカード)の(?:枚)?数以下のコストを持つ)相手の/, "相手の$1").replace(/をすべて、(?=持ち主の|破壊|手札|マナ|墓地|山札)/, "をすべて");
   // 「相手のタップしているクリーチャーを好きな数選び、〜してもよい」
@@ -1764,7 +1766,9 @@ function parseSentenceCore(s0, ctx) {
 const STEM = [["引き", "引く"], ["捨て", "捨てる"], ["置き", "置く"], ["加え", "加える"], ["戻し", "戻す"], ["出し", "出す"], ["見て", "見る"], ["破壊し", "破壊する"]];
 export function parseSentence2(s, ctx) {
   const r = parseSentence(s, ctx);
-  if (r.length !== 1 || r[0].k !== "manual") return r;
+  // 読めない文（manual）か、「相手に頼む」（opp）になった「〜し、その後、〜」の文は、分けて読んでみる
+  const oppJoin = r.length === 1 && r[0].k === "opp" && /し、(?:その後、)?/.test(s);
+  if (r.length !== 1 || (r[0].k !== "manual" && !oppJoin)) return r;
   for (const [a, b] of STEM) {
     const i = s.indexOf(a + "、");
     if (i < 0) continue;
@@ -1773,7 +1777,7 @@ export function parseSentence2(s, ctx) {
     const c2 = { ...ctx };
     const l = parseSentence(left, c2);
     const rr = parseSentence2(right, c2);
-    if (l.every((x) => x.k !== "manual") && rr.every((x) => x.k !== "manual")) {
+    if (l.every((x) => x.k !== "manual") && rr.every((x) => x.k !== "manual") && (!oppJoin || ![...l, ...rr].every((x) => x.k === "opp"))) {
       Object.assign(ctx, c2);
       return [...l, ...rr];
     }
