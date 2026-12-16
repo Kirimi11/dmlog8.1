@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
-import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
+import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
 import SoloPlay from "./SoloPlay.jsx";
 
 function Tab({ on, children, onClick, P }) {
@@ -167,6 +167,52 @@ function Bars({ data, P, color }) {
   );
 }
 
+// カードをタップすると、1〜5ターン目までにそのカードを1枚以上引ける確率（先攻・後攻）を出す。初動の選択（保存されるもの）は変えない
+function CardOdds({ main, total, P }) {
+  const [pick, setPick] = useState("");
+  const x = main.find((r) => r.n === pick);
+  return (
+    <>
+      <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>カードをタップすると、何ターン目までに1枚以上引けるかを出します。</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(44px, 1fr))", gap: 4 }}>
+        {main.map((r) => (
+          <div key={r.n} data-odds-card={r.n} onClick={() => setPick(pick === r.n ? "" : r.n)} style={{ position: "relative", cursor: "pointer", opacity: !pick || pick === r.n ? 1 : 0.45 }}>
+            <CardImage card={r.c} name={r.n} width={44} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: pick === r.n ? `3px solid ${P.accent}` : "none" }} />
+            <span style={{ position: "absolute", right: 1, bottom: 1, padding: "0 4px", borderRadius: 7, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 9.5, fontWeight: 700 }}>×{r.q}</span>
+          </div>
+        ))}
+      </div>
+      {x && (
+        <>
+          <div style={{ margin: "10px 0 4px", fontSize: 12.5 }}>
+            <b>{x.n}</b>
+            <span style={{ color: P.sub }}>（{x.q}枚 ／ {total}枚）</span>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead>
+              <tr style={{ color: P.sub, textAlign: "right" }}>
+                <th style={{ textAlign: "left", padding: "4px 2px", fontWeight: 400 }}>何ターン目までに</th>
+                <th style={{ padding: "4px 2px", fontWeight: 400 }}>先攻</th>
+                <th style={{ padding: "4px 2px", fontWeight: 400 }}>後攻</th>
+              </tr>
+            </thead>
+            <tbody>
+              {turnOdds(total, x.q, 5).map((o) => (
+                <tr key={o.t} style={{ borderTop: `1px solid ${P.line}`, textAlign: "right" }}>
+                  <td style={{ textAlign: "left", padding: "5px 2px" }}>{o.t}ターン目</td>
+                  <td style={{ padding: "5px 2px", fontWeight: 700 }}>{pct(o.first)}</td>
+                  <td style={{ padding: "5px 2px", fontWeight: 700 }}>{pct(o.second)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4 }}>山札を見る・引く効果を使わない場合です。</div>
+        </>
+      )}
+    </>
+  );
+}
+
 function Analysis({ main, P }) {
   const total = main.reduce((s, x) => s + x.q, 0);
   const curve = {};
@@ -246,6 +292,12 @@ function Analysis({ main, P }) {
           シールド5枚のうちS・トリガーが1枚以上ある確率：{total >= 5 && trig > 0 ? `${firstMoveOdds(total, trig, 5).p.toFixed(1)}%` : "-"}
         </div>
       </div>
+      {total >= 10 && (
+        <div style={box}>
+          <div style={h}>カードごとの引ける確率</div>
+          <CardOdds main={main} total={total} P={P} />
+        </div>
+      )}
     </div>
   );
 }

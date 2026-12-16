@@ -16,5 +16,11 @@ const t = R.firstMoveOdds(40, 12, 8);
 let p0 = 1; for (let i = 0; i < 8; i++) p0 *= (28 - i) / (40 - i);
 ok(t.p2 > 0 && t.p2 < t.p && near(100 - t.p, p0 * 100), "12枚・手札8枚の 0枚の確率");
 ok(R.firstMoveOdds(0, 4, 5).p2 === 0 && R.firstMoveOdds(40, 0, 5).p2 === 0, "空のときは0");
+// カードごとの確率（1〜5ターン目、先攻は手札4+ターン・後攻は5+ターン）
+const to = R.turnOdds(40, 4, 5);
+ok(to.length === 5 && to[0].t === 1 && to[4].t === 5, "1〜5ターン目");
+ok(near(to[0].first, R.firstMoveOdds(40, 4, 5).p) && near(to[0].second, R.firstMoveOdds(40, 4, 6).p), "1ターン目：先攻は手札5枚、後攻は6枚");
+ok(near(to[1].first, to[0].second), "先攻2ターン目と後攻1ターン目は同じ（手札6枚）");
+ok(to.every((o, i) => o.second > o.first && (i === 0 || o.first > to[i - 1].first)), "後攻のほうが高く、ターンが進むほど高い");
 console.log(fail ? `NG ${fail}件` : "ALL OK");
 process.exit(fail ? 1 : 0);

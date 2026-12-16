@@ -57,6 +57,13 @@ export function firstMoveOdds(N, K, n) {
   return { avg: (K * n) / N, p: (1 - miss) * 100, p2: K < 2 || n < 2 ? 0 : Math.max(0, 1 - miss - one) * 100 };
 }
 
+// カードごとの確率：1〜turns ターン目までに1枚以上引けている確率（%）。先攻は手札が 4+ターン、後攻は 5+ターン（シールドは見えないので数えない）
+export function turnOdds(N, K, turns = 5) {
+  const out = [];
+  for (let t = 1; t <= turns; t++) out.push({ t, first: firstMoveOdds(N, K, 4 + t).p, second: firstMoveOdds(N, K, 5 + t).p });
+  return out;
+}
+
 // 組み合わせの数 C(a, b)（40枚程度なら小数の誤差は気にならない）
 function combo(a, b) {
   if (b < 0 || b > a) return 0;
