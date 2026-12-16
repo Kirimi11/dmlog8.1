@@ -109,4 +109,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const FR = ((effectsOf(card("悪魔右機 フリル"), "creature") || {}).steps || [])[0];
   ok(!!FR && FR.k === "oact" && FR.f.max === 3 && !FR.f.type && matchFilter(FR.f, card("NEXの手甲"), "battle"), "悪魔右機 フリル：コスト3以下のエレメント（タマシードも）を選べる（Q&A 2023.7.21）");
 }
+// 「バトルゾーンにある相手のコスト3以下のカードを1枚選び、破壊する」（超英雄タイムなど）：クリーチャー以外のカードも選んで自動で処理する
+{
+  const HT = ((effectsOf(card("ボルシャック・スーパーヒーロー／超英雄タイム"), "spell") || {}).steps || [])[0];
+  ok(!!HT && HT.k === "oact" && HT.who === "me" && HT.f.max === 3 && !HT.f.type && HT.to === "grave", "超英雄タイム：相手のコスト3以下のカードを1枚選んで破壊");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

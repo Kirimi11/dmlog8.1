@@ -695,10 +695,16 @@ function parseOppAct(s) {
     const d = oDest(m[3]);
     if (d) return { k: "oact", who: "all", zone: OZ[m[2]], n: 99, may, ...d, ...oFilter(m[1], m[2]) };
   }
+  // 「バトルゾーンにある相手のコスト3以下のカードを1枚選び、破壊する」（ボルシャック・スーパーヒーロー／超英雄タイム）：クリーチャー以外のカードも選べる 担当 qa3
+  if ((m = s.match(new RegExp(`^バトルゾーンにある相手の(.*?)カードを(\\d+)枚(まで)?選び、(?:持ち主の)?${OV}。?$`))) && !/自分/.test(m[1]) && !/クリーチャー(?!では)/.test(m[1])) {
+    const d = oDest(m[4]);
+    const f1 = m[1] ? parseFilter(m[1].replace(/^、/, "") + "カード") : {};
+    if (d && !d.brk && !f1.loose && !/か、|マナゾーン|手札|墓地/.test(m[1])) return { k: "oact", who: "me", zone: "battle", n: +m[2], upTo: !!m[3], may, ...d, f: m[1] ? parseFilter(m[1].replace(/^、/, "") + "カード") : {}, tapf: null, cond: m[1].replace(/^、/, "") + "カード" };
+  }
   // 「バトルゾーンにある相手のコスト5以下のカードをすべて、持ち主の手札に戻す」（テック団の波壊Go!）：クリーチャー以外（タマシード・フィールドなど）も含めて動かす（公式Q&A 2026.12 照合3）
   if ((m = s.match(new RegExp(`^バトルゾーンにある相手の(.*?)カードをすべて(?:持ち主の)?${OV}。?$`)))) {
     const d = oDest(m[2]);
-    if (d && !d.brk && !/クリーチャー|自分/.test(m[1])) return { k: "oact", who: "all", zone: "battle", n: 99, may, ...d, f: parseFilter(m[1] + "カード"), tapf: null, cond: m[1] + "カード" };
+    if (d && !d.brk && !/クリーチャー|自分/.test(m[1])) return { k: "oact", who: "all", zone: "battle", n: 99, may, ...d, f: m[1] ? parseFilter(m[1].replace(/^、/, "") + "カード") : {}, tapf: null, cond: m[1].replace(/^、/, "") + "カード" };
   }
   // 「相手はこのクリーチャーよりパワーが小さい自身のクリーチャーをすべて、シャッフルして山札の下に置く」（SSS級侵略 カリスマゾーン）担当 qa3
   if (/^相手は、?このクリーチャーよりパワーが小さい自身のクリーチャーをすべて、?シャッフルして(?:持ち主の)?山札の(?:一番)?下に置く。?$/.test(s))
