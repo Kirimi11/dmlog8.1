@@ -1226,6 +1226,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
   const vsSince = useRef(0);
+  const vsMidRef = useRef(new Set()); // 担当 hunt4：受け取ったメッセージの mid
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
   const { db: cardDb } = useCards(!!vs);
@@ -1356,7 +1357,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
               });
           }
-          r.items.forEach((m) => vsRecv.current && vsRecv.current(m));
+          r.items.forEach((m) => {
+            if (m && m.mid) { if (vsMidRef.current.has(m.mid)) return; vsMidRef.current.add(m.mid); } // 担当 hunt4：送り直しで二重に届いたメッセージは1回だけ
+            if (vsRecv.current) vsRecv.current(m);
+          });
           fails = 0;
           setVsErr("");
         } catch (e) {
@@ -5260,7 +5264,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) startFx(id, "tapped");
   };
   // ---------- 対戦 ----------
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000));
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg, () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
