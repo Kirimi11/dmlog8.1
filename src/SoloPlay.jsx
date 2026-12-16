@@ -44,6 +44,7 @@ import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfSh
 import { fxb4Run } from "./fx/b4.js";
 import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
 import { gsA18, ninjaA18, sealGoneA18, manaUntapA18, bottomDrawA18 } from "./fx/a18.js"; // 担当 a18：G・ストライク・ニンジャ・ストライクを使った時・封印がすべてなくなった時・多色マナのアンタップ・山札の下に置いた時
+import { ninjaWhy, atkWhy, askOverride, exileBlocked, gzEval } from "./fx/a20.js"; // 担当 a20：使える条件の判定（ニンジャ・ストライク・侵略・エグザイル・G・ゼロ）
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxd7Run, perD7 } from "./fx/d7.js"; // 担当 d（6回目）
@@ -5164,7 +5165,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     oppAtkTrig();
   };
   // ニンジャ・ストライクが使えるか：マナがN枚以上で、書かれた文明がマナゾーンにあること
+  const ninjaWhyOf = (s0, a) => ninjaWhy(a, { mana: s0.z.mana.length, manaCivs: new Set(s0.z.mana.flatMap((m) => mCivs(s0, m))), swapN: a.k === "ninja" ? 0 : nSwapIds(s0, a.n).length, used: s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk.nj : undefined }); // 担当 a20：使えない理由（なければ ""）
   const ninjaOk = (s0, a) => {
+    if (ninjaWhyOf(s0, a)) return false; // 担当 a20
     if (s0.z.mana.length < a.n) return false;
     if (!a.civs) return true;
     const have = new Set(s0.z.mana.flatMap((m) => mCivs(s0, m)));
@@ -5172,14 +5175,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ニンジャ・チェンジ／ニンジャ・K：入れ替える（手札に戻す）自分のコストN以上のメカかシノビ
   const nSwapIds = (s0, n) => s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c) && (costOf(s0.cards[id].c) || 0) >= n && (matchFilter({ word: "メカ" }, s0.cards[id].c, "battle") || matchFilter({ word: "シノビ" }, s0.cards[id].c, "battle")));
-  const nSwap = (h, a) => {
+  const nSwap = (h, a, why) => {
     const nm = live.current.cards[h].n;
+    change(`${a.k === "nchange" ? "ニンジャ・チェンジ" : "ニンジャ・K"}：《${nm}》を使う${why ? "（条件外）" : ""}`, (s) => void (s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), nj: (s.oppAtk && s.oppAtk.nj) || "swap" })); // 担当 a20：この攻撃中に使ったニンジャ能力
     const pick = { k: "pick", from: "battle", n: 1, may: true, to: "hand", only: nSwapIds(live.current, a.n), f: {}, cond: `自分のコスト${a.n}以上のメカまたはシノビ` };
     if (a.k === "nchange") queue([mkEff(h, nm, [pick, { k: "self", to: "battle", etb: true, ifPrev: true, src: h }], "ninja")]);
     else queue([mkEff(h, nm, [pick, { k: "self", to: "cast", ifPrev: true, src: h }], "ninja")]);
   };
-  const ninja = (h) => {
-    change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚`, (s) => {
+  const ninja = (h, why) => {
+    change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚${why ? "（条件外）" : ""}`, (s) => {
+      s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), nj: "ninja" }; // 担当 a20：1回の攻撃に1回まで
       place(s, h, "battle");
       s.cards[h] = { ...s.cards[h], ninja: true };
     });
@@ -8577,7 +8582,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const s0 = live.current;
       if (s0.oppAtk !== a || !a || a.blocked || fxRef.current || pendRef.current.length) return;
       const canBlk = s0.z.battle.some((id) => s0.cards[id].up && !s0.cards[id].tap && isCreature(s0.cards[id].c) && kwsOf(id, s0).has("ブロッカー"));
-      const canNinja = s0.z.hand.some((h) => attackAbilities(s0.cards[h].c).some((x) => (x.k === "ninja" && ninjaOk(s0, x)) || ((x.k === "nchange" || x.k === "ninjaK") && nSwapIds(s0, x.n).length)));
+      const canNinja = s0.z.hand.some((h) => attackAbilities(s0.cards[h].c).some((x) => (x.k === "ninja" && ninjaOk(s0, x)) || ((x.k === "nchange" || x.k === "ninjaK") && nSwapIds(s0, x.n).length && !ninjaWhyOf(s0, x)))); // 担当 a20
       if (canBlk || canNinja) return;
       flash("宣言できるものがないので、自動で攻撃を受けました", 3000);
       if (vsTakeRef.current) vsTakeRef.current();
@@ -12760,7 +12765,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const list = uniqHand().flatMap((h) =>
                 attackAbilities(st.cards[h].c)
                   .filter((a) => a.k === "ninja" || a.k === "nchange" || a.k === "ninjaK")
-                  .map((a) => ({ h, a, ok: a.k === "ninja" ? ninjaOk(st, a) : nSwapIds(st, a.n).length > 0 }))
+                  .map((a) => ({ h, a, why: ninjaWhyOf(st, a), ok: a.k === "ninja" ? ninjaOk(st, a) : nSwapIds(st, a.n).length > 0 && !ninjaWhyOf(st, a) })) // 担当 a20：使えない理由
               );
               const out = st.z.battle.filter((id) => st.cards[id].ninja);
               const blocked = st.oppAtk.blocked && st.cards[st.oppAtk.blocked];
@@ -12790,7 +12795,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ) : (
                     <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>ブロックできるクリーチャー（アンタップしているブロッカー）はいません</div>
                   )}
-                  {list.map(({ h, a, ok }) => (
+                  {list.map(({ h, a, ok, why }) => (
                     <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
                       <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -12800,11 +12805,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </div>
                         <div style={{ fontSize: 10.5, color: P.sub }}>
                           {a.k === "nchange" ? `ニンジャ・チェンジ ${a.n}（コスト${a.n}以上のメカかシノビと入れ替える）` : a.k === "ninjaK" ? `ニンジャ・K ${a.n}（コスト${a.n}以上のメカかシノビを手札に戻して唱える）` : `${a.ura ? "ウラ・" : ""}ニンジャ・ストライク ${a.n}${a.civs ? `（${a.civs.join(a.anyCiv ? "または" : "と")}文明が必要）` : ""}`}
-                          {ok ? "" : "（条件を満たしていない）"}
+                          {ok ? "" : why ? "" : "（条件を満たしていない）"}
                         </div>
+                        {why && <div style={{ fontSize: 10.5, fontWeight: 700, color: "#c0392b" }}>使えません：{why}</div>}
                       </div>
-                      <button onClick={() => (a.k === "ninja" ? ninja(h) : nSwap(h, a))} style={sbtn(ok)}>
-                        {a.k === "nchange" ? "入れ替える" : a.k === "ninjaK" ? "唱える" : "召喚する"}
+                      <button onClick={() => { if (!askOverride(why)) return; a.k === "ninja" ? ninja(h, why) : nSwap(h, a, why); }} style={sbtn(ok)}>
+                        {why ? "条件外で使う" : a.k === "nchange" ? "入れ替える" : a.k === "ninjaK" ? "唱える" : "召喚する"}
                       </button>
                     </div>
                   ))}
