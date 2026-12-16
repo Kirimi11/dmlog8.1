@@ -3127,6 +3127,25 @@ export function untapWatchers(card) {
   return out;
 }
 
+// 「各ターン、はじめて自分の、〜をタップした時、それをアンタップする」（至高の魂 アビスベル＝ジャシン帝・龍王武陣）→ [{ f, what, per: "src" }]
+// 「バトルゾーンにある自分の〜が、各ターンはじめてタップした時、アンタップする」（コバルト・ウルフェリオン）→ [{ f, what, per: "each" }]
+// per "src"：この能力ごとに各ターン1回。"each"：タップしたクリーチャーごとに各ターン1回（SoloPlay の tapUntapCheck が状態の変化から見る）
+export function tapUntapWatchers(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l0 of cleanText(card.e).split("\n")) {
+    const l = l0.replace(/^\s*[■●]\s*/, "").trim();
+    let m = l.match(/^各ターン、(?:はじめて|初めて|最初に)自分の、?([^、。]{1,40}?)(?:を|が)タップ(?:し|され)た時、(?:それを|そのクリーチャーを)?アンタップする。?$/);
+    if (m && !/相手|この|その|それ|マナ/.test(m[1])) {
+      out.push({ f: parseFilter(m[1]), what: m[1], per: "src" });
+      continue;
+    }
+    m = l.match(/^(?:バトルゾーンにある)?自分の、?([^。]{1,40}?)が、?各ターン、?(?:はじめて|初めて|最初に)タップ(?:し|され)た時、(?:それを|そのクリーチャーを)?アンタップする。?$/);
+    if (m && !/相手|この|その|それ|マナ/.test(m[1])) out.push({ f: parseFilter(m[1]), what: m[1], per: "each" });
+  }
+  return out;
+}
+
 // 「カードが自分のシールドゾーンに置かれた時、〜」（世界のY チャクラ・デル・フィン）→ [{ text, steps }]
 // 「自分の（〜）クリーチャーが攻撃する時、」（バトルゾーンのカードや表向きのG城が持つ）：[{ text, once, first, other, f, steps }]
 // steps の atk: true は「そのクリーチャー」＝攻撃しているクリーチャーへの効果（SoloPlay が src を攻撃クリーチャーにする）

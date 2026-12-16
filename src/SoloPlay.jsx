@@ -10,7 +10,7 @@ import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog
 import { makePlan, planStale } from "./cpuPlan.js";
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
-import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
+import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds } from "./deckrules.js";
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -1688,6 +1688,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     hyperCheck(prev, n);
     enterCheck(prev, n);
     untapCheck(prev, n);
+    tapUntapCheck(prev, n);
     graveCheck(prev, n);
     b3GraveLeave(prev, n);
     shieldCheck(prev, n);
@@ -2253,6 +2254,55 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     });
     if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+  };
+  // 「各ターン、はじめて自分の、〜をタップした時、それをアンタップする」（ジャシン帝・龍王武陣・コバルト・ウルフェリオン）
+  // アンタップからタップになった自分のバトルゾーンのクリーチャー（攻撃・ブロック・TT・コストでタップ・効果でタップ・手でタップ）を見る
+  // （仮）相手の効果でタップされたときは「自分がタップした」ではないので働かない。各ターン＝お互いのターンそれぞれ
+  const tapUntapOnce = useRef({});
+  const tapUntapCheck = (prev, n) => {
+    if (!opt.auto) return;
+    const tapped = n.z.battle.filter((id) => prev.z.battle.includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c));
+    if (!tapped.length) return;
+    if (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) return;
+    const tk = `${n.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
+    const hits = [];
+    n.z.battle.forEach((w) => {
+      const wc = n.cards[w];
+      if (!wc || !wc.c || !wc.up || (wc.seal || []).length || !prev.z.battle.includes(w)) return;
+      tapUntapWatchers(wc.c).forEach((d, i) => {
+        const ok = (x) => {
+          const xc = n.cards[x];
+          if (matchFilter(d.f, xc.c)) return true;
+          // G-NEO進化・スター進化などで下にカードがあるクリーチャーも進化クリーチャー（仮）
+          const evoF = d.f.evo || (d.f.any || []).some((g) => g.evo);
+          return !!evoF && (xc.under || []).length > 0;
+        };
+        if (d.per === "each") {
+          tapped.filter(ok).forEach((x) => {
+            const key = `${w}:${i}:${x}:${tk}`;
+            if (tapUntapOnce.current[key]) return;
+            tapUntapOnce.current[key] = 1;
+            hits.push({ w, x });
+          });
+          return;
+        }
+        const key = `${w}:${i}:${tk}`;
+        if (tapUntapOnce.current[key]) return;
+        const x = tapped.find(ok);
+        if (x == null) return;
+        tapUntapOnce.current[key] = 1;
+        hits.push({ w, x });
+      });
+    });
+    if (!hits.length) return;
+    setTimeout(() => {
+      const s1 = live.current;
+      const hs = hits.filter((h) => s1.z.battle.includes(h.x) && s1.cards[h.x].tap);
+      const xs = [...new Set(hs.map((h) => h.x))];
+      if (!xs.length) return;
+      const by = [...new Set(hs.map((h) => s1.cards[h.w] ? s1.cards[h.w].n : "カード"))];
+      change(`《${by.join("》《")}》の効果で、${xs.map((x) => `《${s1.cards[x].n}》`).join("・")}をアンタップ（このターンはじめてタップした）`, (s) => xs.forEach((x) => (s.cards[x] = { ...s.cards[x], tap: false })));
+    }, 0);
   };
   // 墓地に置かれた時（イワシンなど）：自分のカードが新しく墓地に置かれたら、置かれる前の場所に合う能力を待機に入れる（仮）
   const graveCheck = (prev, n) => {
