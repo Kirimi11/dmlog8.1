@@ -43,7 +43,7 @@ import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./f
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
-import { contA15, thenA15, trigNotesA15 } from "./fx/a15.js"; // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
+import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js"; // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -244,6 +244,8 @@ const restrictionsOf = (s0) => {
   });
   // 担当 s7：自動で処理しない制限・置換（選ばれない・とどまる・かわりに・特殊な勝ち負けなど）も「手で処理」で出す
   s0.z.battle.forEach((id) => { const c = s0.cards[id]; if (c.up && c.c && !(c.seal || []).length) s7Notes(c.c).map((t) => contA15(c.c, t)).forEach((t) => out.push({ w: /^相手(?:は|の|が)/.test(t) ? "opp" : /^(?:誰も|すべての|いずれかの)/.test(t) ? "both" : "me", t: `《${c.n}》：${t}`, s: c.n, u: null, c: "手で処理" })); });
+  // 担当 a15：自動で処理していない「〜時、」・常在の文（src/fx/a15list.js）も「手で処理」で出す
+  s0.z.battle.forEach((id) => { const c = s0.cards[id]; if (c.up && c.c && !(c.seal || []).length) boardNotesA15(c.c).forEach((t) => out.push({ w: /^相手(?:は|の|が)/.test(t) ? "opp" : /^(?:誰も|すべての|いずれかの)/.test(t) ? "both" : "me", t: `《${c.n}》：${t}`, s: c.n, u: null, c: "手で処理" })); });
   return out;
 };
 // 見えている制限を「だれに・どんな内容か」でまとめる（同じ内容は1行に：数と出どころ付き）。side は自分から見て "me"（自分にかかる）／"opp"（相手にかかる）

@@ -1,12 +1,13 @@
 // 担当 a15：続きの文（「そうしたら」「そうした場合」「その後」「それが〜なら」など）を、前の文を読んだ処理につなげる
 //   contA15(card, s)          … 文 s のあとに同じ行で続く文（続きの言葉で始まるもの）を足した文（「手で処理」の知らせに使う）
 //   thenA15(card, text)       … 文 text のあとに続く文 → { text, steps }（置換・ゾーンから使う能力などのあとに使う手順）。なければ null
-//   trigNotesA15(card, ev, o) … ほかで読めていない「〜時、」の能力のうち、いま起きたこと ev にかかわるもの（「手で処理」で知らせる）
+//   trigNotesA15(card, ev, o) … 自動で処理していない文（a15list.js）のうち、いま起きたこと ev にかかわるもの（「手で処理」で知らせる）
+//   boardNotesA15(card)       … 自動で処理していない文のうち、出来事に結びつかないもの（盤面の「手で処理」の一覧に出す）
+//   modesA15(card, list)      … 見張りの「次のうちいずれか1つを選ぶ」に、▶ の選択肢の行をつなぐ
 // 置換（「墓地に置くかわりに手札に戻してもよい。そうしたら〜」）・ゾーンから召喚する能力（「〜を召喚してもよい。そうしたら〜」）の
 // 続きの文は、前の文を処理した処理（SoloPlay.jsx の place・s4PendEff・zoneUseS1 の run）が、置換・召喚のあとに手順として使う
-import { s1Watchers } from "./s1.js";
-import { s5Watchers } from "./s5.js";
-import { parseBody, cleanText, parseFace, trigKindsS1, leaveWatchers, enterWatchers, allyAtkWatchers, shieldWatchers, bwinWatchers, manaWatchers, oppDiscardWatchers, oppUseWatchers, leaveRedirect, scAbilities, kzOf, attackAbilities, rev0Of } from "../effects.js";
+import { A15_LIST } from "./a15list.js";
+import { parseBody, cleanText } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
 // 続きの文（前の文の結果を使う文）
@@ -109,7 +110,7 @@ export function thenA15(card, text) {
   return v;
 }
 
-// ---------- ほかで読めていない「〜時、」の能力（いま起きたことにかかわる時に「手で処理」で知らせる） ----------
+// ---------- 自動で処理していない文（a15list.js の一覧）を「手で処理」で知らせる ----------
 // ev：s7EvNotes と同じ（leave・destroy・draw・discard・break・battle・shield・mana）
 const EV_A15 = {
   leave: /^(?!.*(?:シールド|マナゾーン(?:から|の)|墓地(?:から|を)|封印|超GR|ゲーム台))(?:.*(?:バトルゾーンを|クリーチャーが|この(?:クリーチャー|カード|オーラ|タマシード)が)離れ(?:る|た)時|.*バトルゾーンから[^、。]*(?:手札|マナゾーン|山札)に戻された時)/,
@@ -121,45 +122,40 @@ const EV_A15 = {
   shield: /シールドゾーンに(?:カードを)?(?:置く|置かれた|置いた)時|シールド化(?:した|する)時/,
   mana: /マナゾーンに(?:カードを)?(?:置く|置かれた|置いた)時/,
 };
-const handledCache = new Map();
-// 文（きっかけ＋本文）が、ほかの処理で読めているか（きっかけの読み取り・見張り・置換）
-function handledA15(card, s) {
-  const one = { ...card, e: s + "。", b: [] };
-  try {
-    for (const k of trigKindsS1()) {
-      const r = parseFace(one.e, k);
-      if (r && r.abil.some((a) => a.steps.length)) return true;
-    }
-    if (leaveWatchers(one).length || enterWatchers(one).length || allyAtkWatchers(one).length || shieldWatchers(one).length || bwinWatchers(one).length || manaWatchers(one).length) return true;
-    if (oppDiscardWatchers(one).length || oppUseWatchers(one).length || scAbilities(one).length || attackAbilities(one).length || kzOf(one) || rev0Of(one)) return true;
-    if (leaveRedirect(one, "grave") || leaveRedirect(one, "hand")) return true;
-    if (s1Watchers(one).some((w) => w.steps && w.steps.length) || s5Watchers(one).some((w) => w.steps && w.steps.length)) return true;
-  } catch (e) {
-    return true; // 読めるか分からないものは知らせない
-  }
-  return false;
+const SELF_RX = /^(?:[^、:：]{1,12}[:：−\-―])?この(?:クリーチャー|カード|タマシード|オーラ)(?:が|を)/;
+const listCache = new Map();
+// カードの一覧の文 → [{ s（文）, text（続きの文も足したもの）, ev（かかわる出来事。なければ null）, self, opp }]
+function listedA15(card) {
+  if (!card || !card.e) return [];
+  const want = A15_LIST[card.n];
+  if (!want) return [];
+  const key = card.n + "\u0000" + card.e;
+  if (listCache.has(key)) return listCache.get(key);
+  const out = [];
+  for (const ss of linesOf(card))
+    ss.forEach((s, i) => {
+      if (!want.includes(s)) return;
+      const rest = [];
+      for (let j = i + 1; j < ss.length && CONT_A15.test(ss[j]); j++) rest.push(ss[j]);
+      const k = s.indexOf("時、");
+      const head = k >= 0 ? s.slice(0, k + 2) : "";
+      const ev = head ? Object.keys(EV_A15).find((e) => EV_A15[e].test(head)) || null : null;
+      out.push({ s, text: [s, ...rest].join("。"), ev, trig: !!head, self: SELF_RX.test(s), opp: /^(?:[^、:：]{1,12}[:：−\-―])?相手(?:が|の)/.test(head) });
+    });
+  listCache.set(key, out);
+  return out;
 }
-// 担当 a15：ほかの担当の見張り（s1・s5・s7 など）は extra(card, s) で調べる（循環 import を避けるため SoloPlay から渡す）
-export function trigNotesA15(card, ev, o = {}, extra) {
-  const rx = EV_A15[ev];
-  if (!card || !card.e || !rx) return [];
-  const key = (card.n || "") + "\u0000" + card.e + "\u0000" + ev;
-  let list = handledCache.get(key);
-  if (!list) {
-    list = [];
-    for (const ss of linesOf(card)) {
-      const s = ss[0];
-      if (!s || !/時、/.test(s)) continue;
-      const head = s.slice(0, s.indexOf("時、") + 2);
-      if (!rx.test(head)) continue;
-      // 置換（かわりに）は s4・s7 が知らせる。「このクリーチャーが」以外の主語は、かかわったカードを見ないので、自分のカード・自分の行動のものだけ
-      if (/かわりに|代わりに/.test(s)) continue;
-      if (handledA15(card, s) || (extra && extra(card, s))) continue;
-      list.push({ text: [s, ...ss.slice(1).filter((x, i) => ss.slice(1, i + 2).every((y) => CONT_A15.test(y)))].join("。"), self: /^(?:[^、:：]{1,12}[:：−\-―])?この(?:クリーチャー|カード|タマシード)(?:が|を)/.test(s), opp: /^(?:[^、:：]{1,12}[:：−\-―])?相手(?:が|の)/.test(head) });
-    }
-    handledCache.set(key, list);
-  }
-  return list.filter((x) => (x.self ? !!o.self : x.opp ? !!o.opp : true)).map((x) => x.text);
+// いま起きたこと ev にかかわる文（o.self：このカード自身がかかわった・o.opp：相手側のカードがかかわった）
+export function trigNotesA15(card, ev, o = {}) {
+  return listedA15(card)
+    .filter((x) => x.ev === ev && (x.self ? !!o.self : x.opp ? !!o.opp : true))
+    .map((x) => x.text);
+}
+// 盤面にある間ずっと知らせる文（出来事に結びつかない「〜時、」と、常在の文）
+export function boardNotesA15(card) {
+  return listedA15(card)
+    .filter((x) => !x.ev)
+    .map((x) => x.text);
 }
 
 // ---------- 「次のうちいずれか1つを選ぶ」のあとの ▶ の行（選択肢）を、行ごとに読む見張り（enterWatchers・s1・s5 など）にもつなげる ----------
