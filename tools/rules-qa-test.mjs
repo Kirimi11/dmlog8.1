@@ -125,4 +125,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const NB = ((effectsOf(card("ニコル・ボーラス"), "creature") || {}).steps || [])[0];
   ok(!!NB && NB.k === "oact" && NB.who === "opp" && NB.zone === "hand" && NB.n === 7 && NB.to === "grave", "ニコル・ボーラス：相手は手札から7枚選んで捨てる");
 }
+// 照合4：「相手のクリーチャーを1体選び、持ち主の超次元ゾーンに置く」（怒流牙忍法 次元隠しの術など）：相手のクリーチャーを選んで超次元ゾーンへ
+{
+  const JK = ((effectsOf(card("怒流牙忍法 次元隠しの術"), "spell") || {}).steps || [])[0];
+  ok(!!JK && JK.k === "oact" && JK.who === "me" && JK.to === "hyper", "次元隠しの術：相手のクリーチャーを持ち主の超次元ゾーンへ");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
