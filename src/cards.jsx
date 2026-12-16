@@ -132,10 +132,16 @@ export function loadCardText() {
         textFaces = faces;
         // 「このカードは、4枚より多くデッキに入れることができる」などのカード
         manyOk = new Set();
+        manyGr = new Set();
+        onlyOne = new Set();
         db.list.forEach((c) =>
           [c, ...(c.b || [])].forEach((f) => {
             if (!f.e) return;
             for (const m of f.e.matchAll(/(このカード|《([^》]+)》)は、?4枚(?:より多く|以上)デッキに入れ/g)) manyOk.add(m[2] ? m[2] : c.n);
+            // 担当 s4：「このカードをデッキに何枚入れてもよい」「2枚より多く超GRに入れることができる」「デッキに1枚だけ入れることができる」
+            if (/このカードを(?:デッキに)?何枚(?:でも)?入れてもよい|このカードはデッキに何枚でも入れ/.test(f.e)) manyOk.add(c.n);
+            for (const m of f.e.matchAll(/(このカード|《([^》]+)》)は、?2枚(?:より多く|以上)超GRに入れ/g)) manyGr.add(m[2] ? m[2] : c.n);
+            if (/このカードは、?デッキに1枚(?:だけ|まで)(?:しか)?入れ/.test(f.e)) onlyOne.add(c.n);
           })
         );
         learnedRem = learnReminders(faces);
@@ -409,6 +415,8 @@ function learnReminders(faces) {
 }
 let textFaces = [];
 let manyOk = new Set();
+let manyGr = new Set(); // 担当 s4：2枚より多く超GRに入れられる
+let onlyOne = new Set(); // 担当 s4：デッキに1枚だけ
 // 殿堂レギュレーション。アプリに入れてある一覧を使い、公式サイトから新しい一覧が取れたらそれに切り替える
 const REG_CACHE = "dmlog_regulation";
 let reg = { date: REGULATION_DATE, premium: PREMIUM, hall: HALL, combos: COMBOS };
@@ -475,6 +483,7 @@ export function maxCopies(name, opt = {}) {
     if (r === "premium") return 0;
     if (r === "hall") return 1;
   }
+  if (onlyOne.has(name)) return 1; // 担当 s4
   if (manyOk.has(name)) return Infinity;
   return opt.highlander ? 1 : 4;
 }
@@ -2703,7 +2712,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const capOf = (n) => {
     let m = maxCopies(n, fmt);
     const z = zoneOfName(n);
-    if (z === "gr") m = Math.min(m, 2);
+    if (z === "gr" && !manyGr.has(n)) m = Math.min(m, 2); // 担当 s4：2枚より多く超GRに入れられるカード
     if (z === "special") m = Math.min(m, 1);
     if (z !== "main" && !fmt.extra) m = 0;
     return m;
