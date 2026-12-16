@@ -2039,7 +2039,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   ))}
                 </div>
               )}
-              <div style={{ display: "flex", gap: 6, marginBottom: 2 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 2 }}>
                 {pickMode ? (
                 <button
                   onClick={() => setSoloFor(l.id)}
