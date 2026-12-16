@@ -2210,6 +2210,7 @@ export function parseFace(e, kind) {
   const res = { strig: lines.some((x) => /^(?:スーパー・)?S・トリガー/.test(x.l)), charger: lines.some((x) => /^(?:水晶)?チャージャー/.test(x.l)), ccharger: lines.some((x) => /^水晶チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
     const body = lines.filter(({ l }) => !KEYWORD_LINE.test(l) && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l) && !/^自分のターンのはじめに、この(?:呪文|カード)が自分のマナゾーンにあれば/.test(l)); // 担当 a（12回目）：マナゾーンで働く「ターンのはじめ」は唱えた時の効果に入れない
+    for (let i = body.length - 1; i >= 0; i--) if (/^マスター必殺トルネード[:：]/.test(body[i].l)) body.splice(i, 1); // 担当 hunt4：「マスター必殺トルネード：相手のターンの終わりに…この呪文を唱える」は唱えた時の効果ではない（入れると唱えるたびに自分をもう一度唱え続ける）
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {
       const odm = l.match(/^【OD:([^】]*)】/);

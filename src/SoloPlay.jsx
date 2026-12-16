@@ -3640,6 +3640,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ターンのはじめ：アンタップ →「自分のターンのはじめに」の効果（2つ以上なら順番を選ぶ）→ ドロー
   const nextTurn = () => {
+    // 担当 hunt4：対戦で、ターンを終えて相手に渡す前（ターンの終わりの効果を処理中）・相手のターン中は、次の自分のターンを始めない（「ターン終了」の2度押しで両方のターンになるのを防ぐ）
+    if (vs && (passAfterRef.current || vsTurnRef.current !== "me")) return;
     const noDraw = st.turn === 0 && st.first;
     const effs = st.turn > 0 && opt.auto ? null : [];
     // サイレントスキル：タップしている SS 持ちは、アンタップするかわりに SS 能力を使ってもよい（使うなら、タップしたままにする）
@@ -3747,6 +3749,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     setVsTurn("opp");
+    vsTurnRef.current = "opp"; // 担当 hunt4：次の描画を待たずに（すぐの2度押しで自分の次のターンを始めないように）
     // 「相手のターンのはじめに」の効果は、相手がアンタップしたあと（osgo を受けてから）処理する
   };
   // 相手のターンのはじめに（担当 c）：相手のアンタップのあとに処理し、終わったら相手に知らせる（相手はそれからドローする）
