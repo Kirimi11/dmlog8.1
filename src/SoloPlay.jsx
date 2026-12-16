@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -8953,6 +8953,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       mana: s0.z.mana.length,
       shield: s0.z.shield.length,
       oshield: opS,
+      deckN: s0.z.deck.length, // 山札の枚数（少ないときはドローの呪文を使わない）
       ohand: oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null,
       board: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).length,
       oboard: ob.filter((x) => !x.nc).length,
@@ -9003,6 +9004,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxStop();
       return pause(800);
     }
+    // ループを見つけた（同じ手順で同じ盤面に戻るのを2回くり返した）：CPUは宣言せず、その効果の処理をここでやめる（同じ選び方を続けて止まらないように）
+    if (loopHit) {
+      setLoopHit(null);
+      if (loopRef.current) loopRef.current.skip = loopHit.sig;
+      if (fx && fx.steps.length) {
+        change(`CPU：《${fx.name || "効果"}》が同じことのくり返しになるので、ここでやめました`, () => {});
+        fxStop();
+      }
+      return pause(800);
+    }
+    // 見張り2：同じ効果が3分たっても終わらない（呪文が呪文を唱え続けるなど、画面は動いている）ときも中止して先へ進む
+    if (fx && fx.steps.length) {
+      if (r.fxK !== fx.key) (r.fxK = fx.key), (r.fxAt = now);
+      else if (now - r.fxAt > 180000) {
+        r.fxAt = now;
+        change(`CPU：《${fx.name || "効果"}》の処理が終わらないので、ここで中止しました（残りは省略）`, () => {});
+        fxStop();
+        return pause(800);
+      }
+    }
     if (r.same > 14) {
       r.same = 0;
       // 確かめる用：止まって抜けた場面（効果の手順の種類）を残す
@@ -9017,7 +9038,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const T = window.__dmlogCpuTrace || (window.__dmlogCpuTrace = []);
         const bs = boardStats(s0);
         const ob = (oppSnap && oppSnap.battle) || [];
-        T.push({ a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 });
+        T.push({ a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 });
         if (T.length > 800) T.splice(0, T.length - 800);
       } catch {
         // ignore
@@ -9035,18 +9056,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
       if (!pay.noMana && pay.chosen.length < Math.min(cost, free.length)) {
         const need = cost > 0 ? civsOf(c.c) : [];
-        const chosen = [];
-        // 文明ごとに別のマナを1枚ずつ（112.2a）。文明の少ないマナから使う
-        const byFew = free.slice().sort((a, b) => mCivs(s0, a).length - mCivs(s0, b).length);
-        need.forEach((v) => {
-          const m = byFew.find((x) => !chosen.includes(x) && mCivs(s0, x).includes(v));
-          if (m) chosen.push(m);
-        });
-        // 残りは単色・使い道の少ないマナから
-        free
-          .filter((x) => !chosen.includes(x))
-          .sort((a, b) => civsOf(s0.cards[a].c).length - civsOf(s0.cards[b].c).length)
-          .forEach((x) => chosen.length < cost && chosen.push(x));
+        // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
+        const later = s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
+        const chosen = payPick(free.map((m) => ({ id: m, civ: mCivs(s0, m) })), need, cost, later);
         setPay({ ...pay, chosen: chosen.slice(0, Math.max(cost, need.length)) });
         return pause(300);
       }
@@ -9147,14 +9159,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
         const selN = document.querySelectorAll("[data-osel]").length;
         const lim = ax.n >= 99 ? cand.length : ax.n || 1;
+        // 危なさ（cpu.js の targetVal）：パワー・コスト・ブレイク数・進化（下のカードごと）・ブロッカー（とどめが近いときは大きく）・まだ攻撃できるか
+        const cx0 = vsTurn === "me" ? cpuCtx() : null;
+        const tvx = { to: ax.to || "", oppTurn: vsTurn !== "me", near: !!cx0 && (cx0.lethal || cx0.ready > cx0.oshield) };
         const val = (i) => {
           const o = list[i];
           if (!o || typeof o !== "object") return 0;
           const c = o.n ? oppCard(o.n) : null;
-          return (o.p || 0) / 1000 + (costOf(c || {}) || 0) * 0.5 + (c && cardTags(c).blocker ? 2 : 0) + (o.tap ? 0 : 0.3);
+          return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
         const left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
         if (selN < Math.min(lim, cand.length) && left.length && r.same < 6) {
+          trace("tgt", fx.name || "", { zone: ax.zone, ops: ax.op || ax.to || "", opp: vsTurn !== "me", c: cand.map((d) => { const o = list[+d.dataset.ocand] || {}; return [o.n || "?", o.p || 0, o.n && cardTags(oppCard(o.n) || {}).blocker ? 1 : 0, o.u || 0, o.b || 1, o.tap ? 1 : 0, Math.round(val(+d.dataset.ocand) * 10) / 10]; }), pick: (list[+left[0].dataset.ocand] || {}).n });
           left[0].click();
           return pause(300);
         }
@@ -9215,10 +9231,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const el = [...document.querySelectorAll("div")].find((d) => d.style.cursor === "pointer" && d.innerText && /^コスト/.test(d.innerText.trim().split("\n").pop()) && d.querySelector(`img[alt="${best}"]`));
         if (el) return el.click(), pause(600);
       }
-      // 「N枚まで引く」：手札が少ないうちは引く（7枚以上ならやめる）
-      if (s0.z.hand.length < 7 && press(/^1枚引く（\d+枚目）$/)) return;
+      // 山札が少ない（引くと山札切れで負けそう）ときは、引くかどうか選べるドローはしない
+      if (ax && ax.k === "draw" && (ax.may || ax.upTo) && s0.z.deck.length - (ax.n || 1) < 3 && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
+      // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
+      if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
+      if (btns().some((y) => y.t === "S・トリガーで使う")) trace("strig", fx.name || "");
       // ほかに押せるボタンのない手順（押さないと90秒止まる）：G・リンク・クロス・ダイナモは先頭の候補、文明・種族を選ぶ、相手のシールドを見る、シールドの束
       if (ax && /^(glink|crossto|dynamo)$/.test(ax.k) && press(/^《.+》$/)) return;
       if (ax && ax.k === "choosew") {
@@ -9257,7 +9276,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const live2 = bl.filter((x) => pw(x) > ap).sort((a, b) => pw(a) - pw(b));
         const tie = bl.filter((x) => pw(x) === ap);
         const pick = live2[0] != null ? live2[0] : tie[0] != null ? tie[0] : bl.slice().sort((a, b) => pw(a) - pw(b))[0];
-        const e = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct }) * ((r.stance && r.stance.blk) || 1);
+        // more：まだ攻撃できる相手のクリーチャー（タップしていない。攻撃中のものは除く）。シールドが0枚になるなら、次の攻撃がとどめ
+        const more = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc && !x.tap && !x.ns).length;
+        const e0 = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct, more });
+        const e = e0 >= 1 ? 1 : e0 * ((r.stance && r.stance.blk) || 1);
         const bk = e >= 0.8 || (e > 0.2 && Math.random() < e);
         trace(bk ? "blk" : "noblk", s0.cards[pick].n, { ap, bp: pw(pick), tgt: oa.target === "player" ? "player" : "cr", br: oa.breaks || 1, e, bl: bl.map((x) => ({ n: s0.cards[x].n, p: pw(x) })) });
         if (bk) {
@@ -9279,6 +9301,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.turn = s0.turn;
       r.charged = false;
       r.tried = new Set();
+      r.dec = {};
       r.atkN = 0;
       r.atkMax = null;
       r.used = [];
@@ -9314,7 +9337,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cv = civsOf(c.c);
       // マナにまだない文明のカード（「色が必要」の教えに使う）
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
-      return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      // 同じ名前のドリーム・クリーチャーがもうバトルゾーンにいる：出せない（使おうとしても手札に残るだけ）
+      const dead = !sf && dreamBlocked(s0, id);
+      return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
     // パーツはマナに置かず、決まりの順番で使い、そろうまでゴールのカードは出さない。選んだルートが変わったらログに出す
@@ -9329,7 +9354,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f = r.book && r.book.length ? pickRoute(r.book, { hand: handI, board: s0.z.battle.map((id) => s0.cards[id].n), grave: s0.z.grave.map((id) => s0.cards[id].n), used: r.used || [], mana: s0.z.mana.length, free: free.length + (r.charged ? 0 : 1), turn: s0.turn, deckLeft }, r.du) : null;
       ctx.combo = f;
       const sig2 = f ? routeKey(f.route.steps) + "|" + f.fill.map((x) => x.n || "-").join(",") : "";
-      if (f && sig2 !== r.comboSig && (f.have >= 0.5 || f.fill.some((x) => x.done))) change(comboText(f, r.du), () => {});
+      const ct = f ? comboText(f, r.du) : "";
+      if (f && ct && sig2 !== r.comboSig && (f.have >= 0.5 || f.fill.some((x) => x.done && !x.skip))) change(ct, () => {});
       r.comboSig = sig2;
       r.combo = f;
     } catch (err) {
@@ -9350,7 +9376,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const cf = ctx.combo;
           const cmb = { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) };
           if (cf) cf.fill.forEach((x, i) => i && x.n && cf.fill[i - 1].n && (cmb[cf.fill[i - 1].n + "→" + x.n] = 4));
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null, ocr: ((oppSnap && oppSnap.battle) || []).length });
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length });
         } catch {
           pl = null;
         }
@@ -9412,7 +9438,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         return false;
       }
-      trace("use", u.n, { can: can.map((x) => [x.n, x.cost]), k: u.cost, plan: r.plan && r.plan.text });
+      trace("use", u.n, { can: can.map((x) => [x.n, x.cost, Object.keys(x.tags || {}).filter((k) => x.tags[k]).join(" ")]), k: u.cost, tg: Object.keys(u.tags || {}).filter((k) => u.tags[k]), plan: r.plan && r.plan.text });
       r.tried.add(u.id);
       (r.used || (r.used = [])).push(u.n);
       if (r.combo && r.combo.pieces.includes(u.n)) r.comboTry = { goal: r.combo.goal && r.combo.goal.goal, text: comboText(r.combo, r.du), done: r.combo.payoff === u.n || (r.comboTry && r.comboTry.done) }; // 担当 お手本
@@ -9454,7 +9480,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
       const bs = boardStats(s0);
       const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える
+      Object.keys(r.dec || {}).forEach((x) => {
+        const id0 = x;
+        if (atk.includes(id0) || !s0.z.battle.includes(id0) || s0.cards[id0].tap || !canAttack(id0) || edgeOf(id0) < r.dec[x] + 0.2) return;
+        delete r.dec[x];
+        atk.push(id0);
+      });
       atk.sort((a, b) => edgeOf(b) - edgeOf(a));
+      // 相手の次のターンにとどめを受けるようになるなら、ブロッカーは攻撃に使わず残す（cpu.js の holdBlocker）
+      {
+        const myBlk = s0.z.battle.filter((x) => isCreature(s0.cards[x].c) && !s0.cards[x].tap && cardTags(s0.cards[x].c).blocker).length;
+        const obB = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc).map((x) => x.b || 1);
+        const keep = !lethal && !pf.all && holdBlocker(obB, s0.z.shield.length, myBlk);
+        if (keep) {
+          const nb = atk.filter((x) => !cardTags(s0.cards[x].c).blocker);
+          atk.filter((x) => cardTags(s0.cards[x].c).blocker).forEach((x) => (r.tried.add("a" + x), trace("noatk", s0.cards[x].n, { why: "holdblk", lethal })));
+          if (!nb.length) return pause(200), true;
+          atk.splice(0, atk.length, ...nb);
+        }
+      }
       const id = atk[0];
       const edge = edgeOf(id);
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
@@ -9465,6 +9510,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
       // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
       if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
+        (r.dec || (r.dec = {}))[id] = 0; // 相手のブロッカーがいなくなったら、もう一度考える
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
         pause(200);
         return true;
@@ -9489,6 +9535,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(1500);
         return true;
       }
+      // プレイヤーを攻撃すると、大きいブロッカーに止められて負けるだけ：倒せるクリーチャーがいればそちらを攻撃し、いなければ攻撃しない
+      // （前は倒せるクリーチャーがいると上の確かめを飛ばし、クリーチャーを攻撃しなかったときにプレイヤーへ攻撃していた）
+      if (!pf.all && !lethal && suicideAtk(ctx, myP)) {
+        if (tgt.length) {
+          r.atkN++;
+          trace("atk", s0.cards[id].n, { tgt: tgt[0].n, tp: tgt[0].p, myP, lethal });
+          attack(id, "creature", tgt[0].i);
+          pause(1500);
+          return true;
+        }
+        (r.dec || (r.dec = {}))[id] = 0; // 相手のブロッカーがいなくなったら、もう一度考える
+        trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
+        pause(200);
+        return true;
+      }
       // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
       const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
       if ((lethal || pf.all || edge >= 0.7 || Math.random() < Math.max(edge, habit)) && (!sickOf(id) || plHaste(id))) {
@@ -9498,6 +9559,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(1500);
         return true;
       }
+      if (!(sickOf(id) && !plHaste(id))) (r.dec || (r.dec = {}))[id] = edge;
       trace("noatk", s0.cards[id].n, { why: sickOf(id) && !plHaste(id) ? "sick" : "habit", myP, lethal, edge });
       pause(200);
       return true;
@@ -11040,7 +11102,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
                 const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ

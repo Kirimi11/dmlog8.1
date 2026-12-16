@@ -414,6 +414,7 @@ export function baseCharge(c, cands, turn, ctx, rl = () => "") {
   let s = (c.cost || 0) * 0.3 + (dup ? 1.5 + 0.5 * c.dup : 0) - (c.playable ? 2 : 0);
   if ((c.cost || 0) > mana + 3) s += 1.5;
   if (c.newCiv && turn <= 4) s += 2;
+  if (c.dead) s += 3; // 今は出せないカード（同じ名前のドリーム・クリーチャーがもういる）
   const imp = ["fin", "key", "combo"].includes(rl(c.n));
   if (imp && !dup && (cands || []).some((x) => x !== c && x.n !== c.n && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= 4;
   const dk = ctx && ctx.deck;
@@ -434,18 +435,26 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   // 方針：手札を残す（使うと残りが少なくなりすぎるときは使わない）
   if (pf.hand && pf.hand.keep && ctx && ctx.hand != null && ctx.hand - 1 < pf.hand.keep) return null;
   const lethalish = ctx && (ctx.lethal || (ctx.oshield != null && ctx.oshield <= 1));
+  const held = [];
   cands = cands.filter((c) => {
     const tg = c.tags || {};
     if (pf.card[c.n] === "hold") return false;
     // コンボのゴールのカードは、ほかの手順がそろうまで出さない（cpuCombo.js）
-    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return false;
+    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return held.push(c), false;
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
+    // 山札が少ないときは、ドローだけの呪文は使わない（山札切れで負ける）
+    if ((tg.draw || tg.boost) && !tg.creature && !tg.removal && ctx && ctx.deckN != null && ctx.deckN <= 5 && !lethalish) return false;
+    // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
+    if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）
     if (pf.fin === "keep" && roleOf(p, c.n) === "fin" && !lethalish) return false;
     return true;
   });
+  // コンボがそろうのがまだ先（2ターン以上）で、ほかに使うカードがない：ゴールのカードでも、それだけで役に立つ（ドロー・マナ加速・クリーチャー）なら使う
+  // （前は《裏魔導書グリモア》を「コンボのゴール」として待ち、マナを全部余らせていた）
+  if (!cands.length && held.length && !(ctx.combo.turns != null && ctx.combo.turns < 2)) cands = held.filter((c) => (c.tags || {}).draw || (c.tags || {}).boost || (c.tags || {}).creature);
   if (!cands.length) return null;
   const us = (p && p.use) || {};
   const cb = (p && p.combo) || {};
@@ -477,6 +486,10 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     let s = (c.cost || 0) * 1.0;
     if (planHit.includes(c)) s += 15 * Math.max(1, pl.w || 1);
     else if (waste[c.id] && !(ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n] === turn)) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
+    // ドロー・サーチの呪文は、ほかのカードも使えるなら先に（引いたカードを見てから残りを決める）
+    if ((c.tags || {}).draw && !(c.tags || {}).creature && !waste[c.id] && ctx && ctx.free != null && cands.some((x) => x !== c && (x.cost || 0) + (c.cost || 0) <= ctx.free)) s += 6;
+    // 山札が少ない：山札を減らすカード（ドロー・マナ加速）は後回し（山札切れで負けないように）
+    if (((c.tags || {}).draw || (c.tags || {}).boost) && ctx && ctx.deckN != null && ctx.deckN <= 8 && !lethalish) s -= 8;
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
@@ -726,6 +739,8 @@ export function blockEdge(p, ctx = null, a = {}) {
   let e = bp > ap ? 0.85 : bp === ap ? 0.5 : 0.12;
   if (a.target === "player" && sh <= 1) e = Math.max(e, 0.75);
   if (a.target === "player" && sh - (a.breaks || 1) <= 0 && ctx && (ctx.oboard || 0) >= 2) e = Math.max(e, 0.7); // 次のとどめにつながる
+  // シールドが全部なくなり、まだ攻撃できる相手のクリーチャー（a.more）がいる：次の攻撃でとどめになるので、かならず止める
+  if (a.target === "player" && sh - (a.breaks || 1) <= 0 && (a.more || 0) >= 1) return 1;
   e += (blockRate(p, ctx) - 0.5) * 0.4;
   e += princFx(ctx && ctx.princ, "blk", null, { ...(ctx || {}), ap, bp });
   // 生き残って攻撃してきたクリーチャーを倒せるブロックは、ただで得をする：くせ・考え方で迷わずブロック（「ブロックしない」と教えたときは別）
@@ -1855,4 +1870,49 @@ export function importCpuData(obj) {
     if (add.length) saveChat([...cur, ...add].sort((a, b) => (a.at || 0) - (b.at || 0)));
   }
   return r;
+}
+
+// 支払うマナを選ぶ：free [{ id, civ: [文明] }]、need：要る文明、cost：枚数、later：このあと使えそうな手札のカードの文明 [[文明]]。
+// 文明ごとに別のマナを1枚ずつ（112.2a）。文明の少ないマナ・あとで要らない文明のマナから使う
+// （前は残りを文明を見ずに払っていて、水の呪文に火のマナを使い、そのあと火の1コストが使えなかった）
+export function payPick(free, need, cost, later = []) {
+  const want = {};
+  later.forEach((cv) => (cv || []).forEach((v) => (want[v] = (want[v] || 0) + 1)));
+  const have = {};
+  free.forEach((m) => m.civ.forEach((v) => (have[v] = (have[v] || 0) + 1)));
+  const keepV = (m) => m.civ.reduce((a, v) => a + (want[v] || 0) / (have[v] || 1), 0);
+  const chosen = [];
+  const byFew = free.slice().sort((a, b) => a.civ.length - b.civ.length || keepV(a) - keepV(b));
+  (need || []).forEach((v) => {
+    const m = byFew.find((x) => !chosen.includes(x) && x.civ.includes(v));
+    if (m) chosen.push(m);
+  });
+  free
+    .filter((x) => !chosen.includes(x))
+    .sort((a, b) => keepV(a) - keepV(b) || a.civ.length - b.civ.length)
+    .forEach((x) => chosen.length < cost && chosen.push(x));
+  return chosen.map((x) => x.id);
+}
+
+// 相手のクリーチャーを選ぶ効果（除去・バウンス・タップなど）で、どれを選ぶか：大きいほど先に選ぶ。
+// o：{ p パワー, cost, b ブレイク数, u 下のカードの数（進化）, blk ブロッカー, tap }、x：{ to 行き先（"tap" など）, oppTurn 相手のターン（S・トリガー）, near こちらのとどめが近い }
+// ・とどめが近いときは、止めているブロッカー（タップしていない）をいちばん先に ・進化クリーチャーは下のカードもまとめて消せる
+// ・相手のターンは、まだ攻撃していない（タップしていない）クリーチャーを先に ・タップする効果で、もうタップしているものは選ばない
+export function targetVal(o, x = {}) {
+  if (!o) return 0;
+  if (x.to === "tap" && o.tap) return -1;
+  let v = (o.p || 0) / 1000 + (o.cost || 0) * 0.5 + Math.max(0, (o.b || 1) - 1) * 1.5 + (o.u > 0 ? 1.5 + o.u * 0.5 : 0);
+  if (o.blk) v += x.near && !o.tap ? 12 : 2;
+  if (!o.tap) v += x.oppTurn ? 1.5 : 0.3;
+  return Math.round(v * 10) / 10;
+}
+
+// 相手の次のターンにとどめを受けるか：obB 相手のクリーチャーのブレイク数（全部が攻撃してくる）、sh 自分のシールド、k 止められるブロッカーの数（ブレイクの多いものから止める）
+export function oppLethalNext(obB, sh, k) {
+  const bb = (obB || []).map((x) => Math.max(1, x || 1)).sort((a, b) => b - a).slice(Math.max(0, k));
+  return bb.length > 0 && bb.reduce((a, x) => a + x, 0) >= (sh || 0) + 1;
+}
+// ブロッカーで攻撃すると、相手の次のターンにとどめを受けるようになるか（残しておけば止められる）
+export function holdBlocker(obB, sh, myBlk) {
+  return !oppLethalNext(obB, sh, myBlk) && oppLethalNext(obB, sh, myBlk - 1);
 }

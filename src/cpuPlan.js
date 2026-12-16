@@ -27,13 +27,16 @@ export function civFit(cards, mana) {
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
 // opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
+// 除去だけのカード（ドロー・マナ加速・ハンデス・クリーチャーではない）
+const remOnly = (c) => !!(c && c.tags && c.tags.removal && !c.tags.creature && !c.tags.draw && !c.tags.boost && !c.tags.handes);
 export function makePlan(hand, mana, charged, opt = {}) {
   const H = opt.horizon || 4; // 4ターン先まで（3ターンだと、5コストのカードを残す値打ちが見えず、今使える安いカードをマナに置いてしまう）
   const turn = opt.turn || 1;
   const role = opt.role || (() => "");
   const combo = opt.combo || {};
   const prev = opt.prev || null;
-  const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11);
+  // dead：今は出せないカード（同じ名前のドリーム・クリーチャーがもういる など）。使う予定には入れず、マナに置く候補にする
+  const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11).map((c) => (c.dead ? { ...c, cost: 99 } : c));
   const maxMana = (mana || []).length + H;
   // 前の計画で、このターン以降に使う予定だったカード（名前 → ターン）
   const prevAt = {};
@@ -45,10 +48,12 @@ export function makePlan(hand, mana, charged, opt = {}) {
   // マナに置く点（高いほど置きたい）
   const chargeVal = (c, rem) => {
     let s = 0;
-    if (role(c.n) === "fin") s -= rem.filter((x) => x.n === c.n).length > 2 ? 2 : 6; // 同じ切り札が手札に3枚以上あれば1枚は置いてよい
+    // 同じ切り札が手札に3枚以上あれば1枚は置いてよい。2枚でも、この先のターンでは使えないほど重いなら1枚は置いてよい
+    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : 6; }
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
     // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
-    if (opt.ocr > 0 && role(c.n) === "removal" && !rem.some((x) => x !== c && role(x.n) === "removal")) s -= 3;
+    const isRem = (x) => role(x.n) === "removal" || !!(x.tags && x.tags.removal);
+    if (opt.ocr > 0 && isRem(c) && !rem.some((x) => x !== c && isRem(x))) s -= 3;
     if (rem.filter((x) => x.n === c.n).length > 1) s += 1; // 同じカードがまだある
     s += (c.cost || 0) * 0.05;
     return s;
@@ -75,7 +80,12 @@ export function makePlan(hand, mana, charged, opt = {}) {
         let av = m - (ch && (ch.civ || []).length > 1 ? 1 : 0);
         // このターンは、もうタップしたマナは使えない（opt.free：いま使えるマナの数。使ったあとで計画を立て直すときに効く）
         if (k === 0 && opt.free != null) av = Math.min(av, opt.free + (ch && (ch.civ || []).length <= 1 ? 1 : 0));
-        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)));
+        // 相手にクリーチャーがいない（opt.ocr === 0）：除去だけのカードはこのターンは使わない（あとのターンは半分の値打ち）
+        // 多色のカードはタップして置くので、その文明はこのターンには使えない（次のターンから）
+        const tapIn = ch && !isDraw && (ch.civ || []).length > 1;
+        const mlNow = tapIn ? st.ml : ml;
+        const civNow = tapIn ? new Set(st.ml.flat()) : civ;
+        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civNow.has(x)) && !(k === 0 && opt.ocr === 0 && remOnly(c)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
         ok.forEach((c) => {
@@ -83,12 +93,13 @@ export function makePlan(hand, mana, charged, opt = {}) {
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const s = subs[i];
             const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= av && civFit([...s, c], ml)) subs.push([...s, c]);
+            if (cost <= av && civFit([...s, c], mlNow)) subs.push([...s, c]);
           }
         });
         subs.forEach((sub) => {
           const used = sub.reduce((a, x) => a + (x.cost || 0), 0);
           let s = used + sub.length * 0.3;
+          if (opt.ocr === 0) sub.forEach((c) => remOnly(c) && (s -= (c.cost || 0) * 0.5));
           // 文明が多いカードを同じターンに何枚も使うと、マナの色が足りないことがある：少しだけ下げる
           const need = new Set(sub.flatMap((x) => x.civ || []));
           if (need.size > m) s -= 2;
@@ -96,6 +107,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
           // 前の計画と同じ（同じターンに同じカード）なら少し足す
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
+          // このターンのマナを余らせるのはいちばん損：前の計画どおり（多色をタップして置く など）でも、このターンに使えるマナが減るなら選ばない
+          if (k === 0) s += used * 0.5;
           // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
           if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 1.5));
           if (ch && !isDraw) s += chargeVal(ch, st.rem) * 0.5;
@@ -113,7 +126,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
   // 切り札はマナに置かない（使えないあいだも）・計画で使うカードは置かない
   const keep = {};
   best.steps.forEach((s) => s.cards.forEach((n) => (keep[n] = (keep[n] || 0) + 1)));
-  cards.forEach((c) => role(c.n) === "fin" && (keep[c.n] = Math.max(keep[c.n] || 0, cnt[c.n])));
+  cards.forEach((c) => role(c.n) === "fin" && (keep[c.n] = Math.max(keep[c.n] || 0, cnt[c.n] >= 2 && (c.cost || 0) > maxMana ? cnt[c.n] - 1 : cnt[c.n])));
   const now = best.steps[0] ? best.steps[0].cards : [];
   const later = [...new Set(best.steps.slice(1).flatMap((s) => s.cards))];
   const charge = best.steps[0] && best.steps[0].charge;

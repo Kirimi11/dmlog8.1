@@ -83,5 +83,132 @@ ok(C.worthHit({ oshield: 4, shield: 5 }, { p: 7000, cost: 6 }), "大きいクリ
 ok(!C.worthHit({ oshield: 0, shield: 5 }, { p: 7000, cost: 6, blk: true }), "相手のシールドが0枚なら、プレイヤーを攻撃する");
 ok(C.worthHit({ oshield: 4, shield: 1 }, { p: 1000, cost: 1 }), "自分のシールドが少なければ、攻めてくるクリーチャーを減らす");
 
+// ---- 6. コンボのログ：いらなくなった準備の手順は出さない ----
+ok(CB.comboText(f1, du) === "", `サーチが済んだ（ゴールが手札にある）コンボはログに出さない（${CB.comboText(f1, du)}）`);
+ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, fill: [...e3.fill, { s: "fin", n: "メイ", done: false }] }, du)), "使う準備の手順は出し、飛ばした手順は出さない");
+
+// ---- 7. 出せないカード（同じ名前のドリーム・クリーチャーがもういる）：使う予定に入れず、マナに置く ----
+{
+  const hd = [{ id: 1, n: "夢J", cost: 3, civ: [], dead: 1 }, { id: 2, n: "三", cost: 3, civ: [] }, { id: 3, n: "五", cost: 5, civ: [] }];
+  const pd = makePlan(hd, [[], [], []], false, { turn: 3 });
+  ok(!pd.steps.some((x) => x.cards.includes("夢J")), `出せないカードは使う予定に入れない（${pd.text}）`);
+  const rk = C.rankCharge(hd.map((x) => ({ ...x, tags: { creature: 1 }, playable: !x.dead && x.cost <= 3 })), null, 3, { turn: 3, mana: 3 });
+  ok(rk[0].c.n === "夢J", `出せないカードからマナに置く（${rk.map((x) => x.c.n + x.s).join(",")}）`);
+}
+
+// ---- 8. 支払い：あとで使うカードの文明のマナは残す ----
+{
+  const fr = [{ id: "火", civ: ["火"] }, { id: "闇", civ: ["闇"] }, { id: "水", civ: ["水"] }, { id: "闇2", civ: ["闇"] }];
+  const pk = C.payPick(fr, ["水"], 3, [["火"]]);
+  ok(pk.length === 3 && pk.includes("水") && !pk.includes("火"), `水の3コストは火のマナを残して払う（${pk.join(",")}）`);
+  const pk2 = C.payPick([{ id: "多", civ: ["火", "水"] }, { id: "水", civ: ["水"] }, { id: "自", civ: ["自然"] }], ["水"], 2, [["火"]]);
+  ok(pk2.includes("水") && pk2.includes("自"), `多色のマナはあとで要る文明のために残す（${pk2.join(",")}）`);
+}
+
+// ---- 9. 前の計画どおりでも、このターンのマナを余らせる（多色をタップして置く）なら変える ----
+{
+  const cv = (x) => x.match(/光|水|闇|火|自然/g) || [];
+  const hd = [["かぼちゃ", 2, "自然"], ["ラビ", 5, "光自然"], ["ラビ", 5, "光自然"], ["ピザ", 3, "光火自然"], ["マップ", 1, "自然"], ["メイ", 3, "自然"], ["トレス", 2, "自然"], ["トレス", 2, "自然"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) }));
+  const prev = { steps: [{ turn: 4, cards: ["かぼちゃ", "マップ"] }, { turn: 5, cards: ["ラビ"] }, { turn: 6, cards: ["ラビ"] }] };
+  const pp = makePlan(hd, [["自然"], ["自然"], ["自然"]], false, { turn: 4, free: 3, prev });
+  ok(pp.charge !== "ラビ" && pp.steps[0].used === 4, `多色をタップして置くと3しか使えない：単色を置いて4使う（${pp.text}）`);
+  const p2 = makePlan([["覇王", 4, "闇火"], ["覇王", 4, "闇火"], ["ヒバナ", 3, "光闇"], ["鋼鉄", 7, "光"], ["アカイブ", 2, "闇"], ["ナテハ", 2, "闇"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) })), [["闇", "火"], ["闇", "火"]], false, { turn: 3, free: 2 });
+  ok(p2.charge !== "ヒバナ" && p2.steps[0].used === 3, `光の単色を置いて、光闇の3コストをこのターンに使う（${p2.text}）`);
+}
+
+// ---- 10. 除去の対象：いちばん危ないもの・とどめを止めるブロッカー・進化 ----
+{
+  const tv = C.targetVal;
+  const small = { p: 2000, cost: 2, b: 1 }, big = { p: 9000, cost: 7, b: 2 }, blk = { p: 3000, cost: 3, b: 1, blk: 1 };
+  ok(tv(big) > tv(small) && tv(big) > tv(blk), "ふだんは大きい・ブレイクの多いクリーチャーを選ぶ");
+  ok(tv(blk, { near: true }) > tv(big, { near: true }), "とどめが近いときは、止めているブロッカーを先に");
+  ok(tv({ ...blk, tap: 1 }, { near: true }) < tv(big, { near: true }), "タップしているブロッカーは、このターンのとどめを止めない");
+  ok(tv({ p: 5000, cost: 5, b: 1, u: 2 }) > tv({ p: 6000, cost: 5, b: 1 }), "進化クリーチャー（下のカードもまとめて消せる）を先に");
+  ok(tv({ ...small, tap: 1 }, { to: "tap" }) < 0, "タップする効果で、もうタップしているものは選ばない");
+  ok(tv({ p: 4000, cost: 4, b: 1 }, { oppTurn: true }) > tv({ p: 5000, cost: 4, b: 1, tap: 1 }, { oppTurn: true }), "相手のターン（S・トリガー）は、まだ攻撃できるクリーチャーを先に");
+}
+
+// ---- 11. 守り：とどめを受けそうならブロッカーを残す・シールドが0になる攻撃はブロック ----
+ok(C.holdBlocker([2, 1, 1], 3, 1) === true, "相手の打点4・シールド3：ブロッカー1体で攻撃すると次のターンにとどめを受ける→残す");
+ok(C.holdBlocker([1], 3, 1) === false && C.holdBlocker([2, 2, 2, 1], 1, 1) === false, "とどめを受けない・残してもとどめを受けるなら、攻撃してよい");
+ok(C.blockEdge(null, { shield: 2 }, { ap: 9000, bp: 2000, target: "player", breaks: 2, more: 1 }) === 1, "シールドが0枚になり、まだ攻撃できる相手がいるなら、負けるブロッカーでも止める");
+ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "player", breaks: 2, more: 0 }) < 0.5, "シールドが多いうちは、負けるだけのブロックはしない");
+// ---- 12. 使う順：ドローを先に・相手にクリーチャーがいないなら除去だけの呪文は使わない ----
+{
+  const dr = { id: 1, n: "ドロー", cost: 2, tags: { spell: 1, draw: 1 }, playable: true };
+  const cr = { id: 2, n: "クリ", cost: 3, tags: { creature: 1 }, playable: true };
+  ok(C.pickUse([cr, dr], null, 4, [], { turn: 4, free: 5 }) === dr, "両方使えるなら、ドローの呪文を先に");
+  const rm = { id: 3, n: "除去", cost: 3, tags: { spell: 1, removal: 1 }, playable: true };
+  ok(C.pickUse([rm], null, 4, [], { turn: 4, free: 5, oboard: 0 }) === null, "相手にクリーチャーがいなければ、除去だけの呪文は使わない");
+  ok(C.pickUse([rm], null, 4, [], { turn: 4, free: 5, oboard: 1 }) === rm, "相手にクリーチャーがいれば使う");
+}
+
+// ---- 13. カードの種類：S・トリガーの説明（手札に加える時）をドローに数えない ----
+{
+  const { cardTags } = await import(new URL("../src/cpuPolicy.js", import.meta.url).href);
+  const dh = cardTags({ t: "呪文", e: "S・トリガー（この呪文を自分のシールドゾーンから手札に加える時、コストを支払わずにすぐ唱えてもよい）\n相手のクリーチャーを1体選び、破壊する。" });
+  ok(dh.removal && dh.trigger && !dh.draw, `デーモン・ハンドは除去で、ドローではない（${Object.keys(dh)}）`);
+  ok(cardTags({ t: "呪文", e: "S・トリガー\nクリーチャーを1体選び、持ち主の手札に戻す。" }).removal, "「クリーチャーを1体選び、手札に戻す」も除去に数える");
+}
+
+// ---- 14. 相手にクリーチャーがいない：除去だけのカード（3枚ある）をマナに置き、使えるクリーチャーは残す ----
+{
+  const R = { removal: 1, spell: 1 }, CR = { creature: 1 };
+  const hd = [["DH", 6, R], ["DH", 6, R], ["DH", 6, R], ["ストーム", 4, CR], ["ハンドガン", 3, CR], ["ボル", 6, CR]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: [], tags: h[2] }));
+  const p0 = makePlan(hd, [[], [], [], []], false, { turn: 5, free: 4, ocr: 0 });
+  ok(p0.charge === "DH", `相手にクリーチャーがいなければ、除去をマナに置く（${p0.text}）`);
+  const p1 = makePlan(hd.slice(0, 1).concat(hd.slice(3)), [[], [], [], [], [], []], true, { turn: 7, free: 6, ocr: 0 });
+  ok(!p1.now.includes("DH"), `相手にクリーチャーがいなければ、このターンに除去を使う予定にしない（${p1.text}）`);
+}
+
+// ---- 15. 山札が少ないときは、ドローの呪文を使わない（山札切れで負けていた） ----
+{
+  const dr = { id: 1, n: "ドロー", cost: 2, tags: { spell: 1, draw: 1 }, playable: true };
+  ok(C.pickUse([dr], null, 9, [], { turn: 9, free: 5, deckN: 3 }) === null, "山札3枚ではドローの呪文を使わない");
+  ok(C.pickUse([dr], null, 9, [], { turn: 9, free: 5, deckN: 20 }) === dr, "山札が多ければ使う");
+}
+
+// ---- 16. 2枚ある重い切り札（この先4ターンでは使えない）は1枚マナに置いてよい。今使える軽いカードは残す ----
+{
+  const cv = (x) => x.match(/光|水|闇|火|自然/g) || [];
+  const hd = [["ギリ", 8, "水"], ["真気楼", 5, "光水闇"], ["エルボ", 4, "光水"], ["ブレイン", 2, "水"], ["真気楼", 5, "光水闇"], ["ラビ", 3, "水"], ["ギリ", 8, "水"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) }));
+  const pf = makePlan(hd, [["光", "水", "闇"], ["水"], ["光"]], false, { turn: 4, free: 3, role: (n) => (n === "ギリ" ? "fin" : "") });
+  ok(pf.charge === "ギリ", `マナ3枚で手札に8コストの切り札が2枚：1枚はマナに置く（${pf.text}）`);
+  const pf2 = makePlan(hd.filter((x) => x.id !== 6), [["光", "水", "闇"], ["水"], ["光"]], false, { turn: 4, free: 3, role: (n) => (n === "ギリ" ? "fin" : "") });
+  ok(pf2.charge !== "ギリ", `1枚だけの切り札は置かない（${pf2.text}）`);
+}
+
+// ---- 17. コンボのゴールのカードでも、そろうのがずっと先で、ほかに使うカードがないなら使う（ドローなど） ----
+{
+  const gr = { id: 1, n: "グリモア", cost: 4, tags: { spell: 1, draw: 1 }, playable: true };
+  const far = { pieces: ["グリモア"], payoff: "グリモア", miss: ["mill"], nowOk: false, next: [], turns: 3, fill: [] };
+  ok(C.pickUse([gr], null, 4, [], { turn: 4, free: 4, combo: far }) === gr, "コンボが3ターン先なら、ドローのゴールのカードを今使う（マナを余らせない）");
+  ok(C.pickUse([gr], null, 4, [], { turn: 4, free: 4, combo: { ...far, turns: 1 } }) === null, "コンボが次のターンにそろうなら待つ");
+}
+
+// ---- 18. 山札が少ないときは、山札を減らすクリーチャー（ドロー・マナ加速）より、ほかのカードを先に ----
+{
+  const dc = { id: 1, n: "引くクリ", cost: 5, tags: { creature: 1, draw: 1 }, playable: true };
+  const pc = { id: 2, n: "ただのクリ", cost: 5, tags: { creature: 1 }, playable: true };
+  ok(C.pickUse([dc, pc], null, 9, [], { turn: 9, free: 5, deckN: 6 }) === pc, "山札6枚：ドローつきのクリーチャーは後回し");
+  ok(C.pickUse([{ id: 3, n: "加速", cost: 2, tags: { spell: 1, boost: 1 }, playable: true }], null, 9, [], { turn: 9, free: 5, deckN: 4 }) === null, "山札4枚：マナ加速の呪文は使わない");
+}
+
+// ---- 19. 多色カードはタップして置くので、そのターンにその文明で払えない ----
+{
+  const h = [
+    { id: "a", n: "真気楼", cost: 5, civ: ["光", "水", "闇"] },
+    { id: "b", n: "エルボロム", cost: 4, civ: ["光", "水"] },
+    { id: "c", n: "覚悟の決闘", cost: 6, civ: ["光", "水", "火"], tags: { spell: 1, removal: 1 } },
+    { id: "d", n: "グリモア", cost: 4, civ: ["水"] },
+    { id: "e", n: "マーシャル", cost: 8, civ: ["水"] },
+    { id: "f", n: "ブレイン", cost: 2, civ: ["水"] },
+  ];
+  const p = makePlan(h, [["光"], ["光"]], false, { turn: 3, free: 2, ocr: 3 });
+  ok(p.now.includes("ブレイン") && !["覚悟の決闘", "真気楼", "エルボロム"].includes(p.charge), `多色を置いても水は今は払えない：単色の水を置いて2コストを使う（${p.text}）`);
+  const p2 = makePlan([{ id: "x", n: "水2", cost: 2, civ: ["水"] }, { id: "y", n: "水火", cost: 6, civ: ["水", "火"] }], [["光"], ["光"]], false, { turn: 3, free: 2 });
+  ok(!p2.now.includes("水2"), `水の単色がなければ、多色を置いても今は水2を使えない（${p2.text}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
