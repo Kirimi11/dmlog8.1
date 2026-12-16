@@ -2883,26 +2883,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s7Seen.current.add(key);
       out.push(`（手で処理）${mine ? "" : "相手の"}《${nm}》：${t}`);
     };
-    s.z.battle.forEach((b) => s7Live(s.cards[b]) && s7EvNotes(s.cards[b].c, ev, { self: b === o.id, mine: o.mine !== false }).forEach((t) => add(s.cards[b].n, t, true)));
-    if (o.id != null && !s.z.battle.includes(o.id) && s.cards[o.id] && s.cards[o.id].c && (ev === "leave" || ev === "destroy")) s7EvNotes(s.cards[o.id].c, ev, { self: true, mine: true }).forEach((t) => add(s.cards[o.id].n, t, true));
+    // 相手の効果で動いているか（自分のカードから見て）・自分の効果で動いているか（相手のカードから見て）
+    const oppFx = !!(vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")));
+    const myFx = !!(fxRef.current && fxRef.current.kind !== "oppfx");
+    const mc = o.id != null && s.cards[o.id] ? s.cards[o.id].c || s.cards[o.id] : null; // かかわった自分のカード
+    const ac = o.atk ? o.atk.c : null; // 攻撃している相手のクリーチャー（break・battle）
+    const fight = ev === "battle" || ev === "break";
+    // 自分のカード
+    s.z.battle.forEach((b) => s7Live(s.cards[b]) && s7EvNotes(s.cards[b].c, ev, { self: b === o.id, mine: fight ? (ev === "battle" ? mc : null) : mc, opp: ac, shMine: true, byOpp: oppFx }).forEach((t) => add(s.cards[b].n, t, true)));
+    if (o.id != null && !s.z.battle.includes(o.id) && s.cards[o.id] && s.cards[o.id].c && (ev === "leave" || ev === "destroy")) s7EvNotes(s.cards[o.id].c, ev, { self: true, mine: mc, byOpp: oppFx }).forEach((t) => add(s.cards[o.id].n, t, true));
+    // 相手のカード（対戦）：攻撃しているクリーチャーは self
     const os = vs ? oppSnapRef.current : null;
-    if (os) (os.battle || []).forEach((b) => b && b.n && oppCard(b.n) && s7EvNotes(oppCard(b.n), ev, { self: false, mine: false }).filter((t) => /^(?:相手|いずれかのプレイヤー|プレイヤー|すべてのプレイヤー|誰も)/.test(t) || ev === "break" || ev === "battle").forEach((t) => add(b.n, t, false)));
-    (o.extra || []).forEach((x) => x.c && s7EvNotes(x.c, ev, { self: true, mine: false }).forEach((t) => add(x.n, t, false)));
+    const oppEv = (c, self) => ({ self, mine: fight ? ac : null, opp: fight ? (ev === "battle" ? mc : null) : mc, shMine: false, byOpp: myFx });
+    if (os) (os.battle || []).forEach((b) => b && b.n && oppCard(b.n) && !(o.atk && b.n === o.atk.n) && s7EvNotes(oppCard(b.n), ev, oppEv(oppCard(b.n), false)).forEach((t) => add(b.n, t, false)));
+    if (o.atk && ac) s7EvNotes(ac, ev, oppEv(ac, true)).forEach((t) => add(o.atk.n, t, false));
     if (out.length) s.exlMsg = [...(s.exlMsg || []), ...out];
     return out;
   };
   const s7EvOf = (from, to, o) => (from === "battle" && to !== "battle" ? (to === "grave" ? "destroy" : "leave") : from === "deck" && to === "hand" ? "draw" : from === "hand" && to === "grave" && !o.cast ? "discard" : to === "shield" && from !== "shield" ? "shield" : to === "mana" && from !== "mana" ? "mana" : null);
   // 担当 s7：ブレイク・バトルの時に、自動で処理しない置換を知らせる（a：相手の攻撃）
-  const s7Note = (ev, a) => {
+  const s7Note = (ev, a, myId) => {
     const s0 = { ...live.current };
     const ac = a && a.by ? oppCard(a.by) : null;
-    const out = s7Remind(s0, ev, { extra: ac ? [{ n: a.by, c: ac }] : [] });
+    const out = s7Remind(s0, ev, { id: myId, atk: ac ? { n: a.by, c: ac } : null });
     if (out.length) setTimeout(() => flash(out.join("／"), 5000), 60);
   };
   // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
   const s7Guard = (myId, a) => {
     const s0 = live.current;
-    s7Note("battle", a);
+    s7Note("battle", a, myId);
     const vc = s0.cards[myId] && s0.cards[myId].c;
     if (!vc) return myId;
     for (const g of s0.z.battle) {

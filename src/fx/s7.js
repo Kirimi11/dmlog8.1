@@ -14,8 +14,10 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
-import { parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect } from "../effects.js";
-import { selBanS2, noBlockS2, unattackS2, untapAtkS2 } from "./s2.js";
+import { parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
+import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2 } from "./s2.js";
+import { s1Watchers } from "./s1.js";
+import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 
@@ -23,13 +25,15 @@ const CIV = "(?:光|水|闇|火|自然)";
 const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
 const sentCache = new Map();
 // 表と裏の面の文（（ ）の説明を除き、「」の中の 。 では切らない。空白は除く）
-export function sentsS7(card) {
+// noSpell：呪文の面（ツインパクトの呪文側）は除く（バトルゾーンにあるカードの常在の能力だけを見るとき）
+export function sentsS7(card, noSpell) {
   if (!card) return [];
-  const key = [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
+  const key = (noSpell ? "B\u0002" : "") + [card.e, ...((card.b || []).map((f) => f && f.e + (f.t || "")))].join("\u0001");
   if (sentCache.has(key)) return sentCache.get(key);
   const out = [];
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
+    if (noSpell && f !== card && /呪文/.test(f.t || "")) continue;
     let t = nk(f.e);
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
@@ -431,10 +435,53 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    return !!(s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length);
+    if (s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }
+  return handledInline(s) || handledByWatch(card, s);
+}
+// SoloPlay.jsx や effects.js の中で、文を直接読んで処理している（または、その時に「手で処理」を出している）もの
+const LBL_DONE = /^(?:龍回避|解除|エターナル・[ΩΚ]|ウルトラ・セイバー|セイバー|L・ゲート|.{0,6}S-MAX進化|パラレル解除)$/;
+function handledInline(s0) {
+  const { lbl, s } = splitLbl(s0);
+  const l = s0.replace(/^[^:：、]{1,12}[:：]/, "");
+  if (lbl && LBL_DONE.test(lbl)) return true; // 離れる時の置換：SoloPlay.jsx の離れる時の処理（龍回避・解除・エターナル・セイバーなど）
+  // 負けない・勝てない（SoloPlay.jsx の loseSave）
+  if (!/時、|時に、/.test(l) && /^すべてのプレイヤーは、?クリーチャーで攻撃する以外の方法でゲームに勝たず、負けない/.test(l)) return true;
+  {
+    const m = !/時、|時に、/.test(l) && l.match(/^(?:(.+?)、)?(?:自分は|誰も)((?:クリーチャーで)?攻撃される以外の方法で)?ゲームに負け(?:ない|ず)/);
+    if (m && !/まで|そうしたら|場合|はじめに|終わりに|時/.test(m[1] || "")) return true;
+  }
+  if (/^(?:(?:各ターンに[1一]度)、)?(?:[<＜]鬼タイム[>＞])?(?:相手のターン中に)?(?:このクリーチャーが離れる時または)?自分がゲームに負ける時(?:、?または相手が(?:ゲームに)?勝つ時)?、(?:.+?、)?かわりに/.test(l)) return true;
+  if (/^相手の(?:クリーチャーの)?攻撃(?:クリーチャー)?によって、?相手がゲームに勝つ時、(?:.+?、)?かわりに/.test(l)) return true;
+  // 「このクリーチャーが破壊される時、かわりに自分の他の X を1つ破壊してもよい」（クイーン・ルピアなど）
+  if (/^このクリーチャーが破壊される時、(?:墓地に置く)?かわりに(?:、)?自分の他の.+?を\d+(?:つ|体|枚)破壊して/.test(s)) return true;
+  // 双光の使徒カリュート（c7.js）・創世と終焉のゼニスパーク（c7.js）
+  if (/バトルゾーンに《[^》]+》が他に1体でもあれば、このクリーチャーを墓地に置くかわりに自分の手札に戻す/.test(s)) return true;
+  if (/^相手がクリーチャーを選ぶ時、かわりに自分が選ぶ$/.test(s)) return true; // 神帝の黒月 ジ・オリジナル（SoloPlay.jsx の oc）
+  // 効果の一部（1回だけの効果。effectsOf で読む）：常在の能力ではない
+  if (/^(?:選んだ|選ばれた|見せたカード|このようにして|こうして|自分が勝ったら|偶数なら|奇数なら|►|▶|自分のターン中にこの呪文を唱えた|それら|これがNEO進化クリーチャーなら、選んだ|支払えなければ)/.test(s)) return true;
+  return false;
+}
+// 文を1つだけ持つカードで、ほかの読み取り（出る時の置換・下のカード・きっかけの能力など）が読めるか。きっかけの能力は、その時に手順か「手で処理」を出す
+function handledByWatch(card, s) {
+  const one = { ...card, e: s + "。", b: [] };
+  const ctl = { ...card, e: "", b: [] };
+  const ne = (f) => {
+    try {
+      const a = f(one);
+      if (!a || (Array.isArray(a) && !a.length)) return false;
+      return JSON.stringify(a) !== JSON.stringify(f(ctl));
+    } catch (e) {
+      return false;
+    }
+  };
+  if (ne(entryMetas) || ne(underLock) || ne(manaToBattle) || ne((c) => atkBanS2(c))) return true;
+  if (ne(leaveWatchers) || ne(enterWatchers) || ne(manaWatchers) || ne(shieldWatchers) || ne(bwinWatchers) || ne(oppDiscardWatchers) || ne(s1Watchers) || ne(s5Watchers)) return true;
+  // 常在のブレイクの数（リンクしている間、シールドをさらに1枚ブレイクする など）
+  if (/ブレイクする$/.test(s) && !/かわりに|代わりに|とどま|留ま|ブロック|攻撃され|選(?:ば|べ)|離れ/.test(s) && ne(staticBuffs)) return true;
+  return false;
 }
 const noteCache = new Map();
 export function s7Notes(card) {
@@ -443,7 +490,7 @@ export function s7Notes(card) {
   if (noteCache.has(key)) return noteCache.get(key);
   const auto = new Set(rulesRaw(card).filter((r) => r.k !== "manual" && !r.lbl).map((r) => r.text));
   replRaw(card).forEach((r) => auto.add(r.text));
-  const out = sentsS7(card).filter((s) => !auto.has(s) && W4_RX.test(s) && noteable(s) && !doneElsewhere(card, s));
+  const out = sentsS7(card, true).filter((s) => !auto.has(s) && W4_RX.test(s) && noteable(s) && !doneElsewhere(card, s));
   noteCache.set(key, out);
   return out;
 }
@@ -465,29 +512,75 @@ function noteable(s0) {
   return false;
 }
 // いま起きたことにかかわる「手で処理」の文。ev："leave"（バトルゾーンを離れる）・"destroy"・"draw"・"discard"・"break"・"battle"・"shield"・"mana"
-// o.self：このカード自身が動いた / o.mine：動いたカードは書いてあるカードの持ち主のもの
+// o（そのカードの持ち主から見た）：
+//   self    … このカード自身がかかわった（動いた・バトルした・ブレイクした）
+//   mine    … かかわった自分側のカード（なければ null）。true だけでもよい（カードの条件は見ない）
+//   opp     … かかわった相手側のカード（なければ null）
+//   shMine  … break：ブレイクされたシールドが自分のもの
+//   byOpp   … 相手の効果で起きた（「相手の呪文によって〜」の文は、この時だけ）
 const EV_RX = {
   leave: /(?:離れる|戻される|置かれる)時[^。]*(?:かわりに|代わりに|とどま|留ま)|離れるかわりに/,
   destroy: /破壊される時[^。]*(?:かわりに|代わりに|とどま|留ま)/,
   draw: /引く時[^。]*(?:かわりに|代わりに)|カードを引く時/,
   discard: /捨て(?:られる|る)時[^。]*(?:かわりに|代わりに)|手札は[^。]*捨てられない/,
-  break: /ブレイク(?:する|される)(?:時|たび)|ブレイクしない|ブレイクできない/,
+  break: /ブレイク(?:する|される)(?:時|とき|たび)|ブレイクしない|ブレイクできない/,
   battle: /バトルする時|バトルに負けて|とのバトル(?:に|で|によって)|バトルを始める時/,
-  shield: /シールドゾーンに(?:カードを)?置く時|シールドゾーンに置けない|シールドが[^。]*置かれる時/,
+  shield: /シールドゾーンに(?:カードを)?置く時|シールドゾーンに置けない|シールドゾーンに置かれる時/,
   mana: /マナゾーンに(?:カードを)?置く時|マナゾーンにカードを置く時|マナゾーンに置かれる時/,
 };
+// 主語の言葉が、かかわったカード c に合うか（読めない言葉は、わかる所だけ見る）
+function subjFits(w, c, self) {
+  if (!c || c === true || !w) return true;
+  const x = fl(w);
+  if (x) return !(x.other && self) && fits(x, c);
+  const nm = w.match(/《([^》]+)》/) || w.match(/名前に「([^」]+)」/);
+  if (nm && !String(c.n || "").includes(nm[1])) return false;
+  const kw = w.match(/「([^」]+)」を持つ/);
+  if (kw && !String(c.e || "").includes(kw[1]) && !(c.a || []).some((a) => String(a).includes(kw[1]))) return false;
+  if (/クリーチャー$/.test(w) && c.t && !/クリーチャー/.test(c.t)) return false;
+  if (/^他の/.test(w) && self) return false;
+  return true;
+}
+// 文の、いま起きたこと（rx に合う所）の主語 → { who: "self"|"mine"|"opp"|"any", w, shield }
+function evSubj(s0, rx, ev) {
+  const s = splitLbl(s0).s;
+  const m = rx.exec(s);
+  if (!m) return null;
+  const parts = s.slice(0, m.index).split("、");
+  let seg = parts.pop() || "";
+  while (parts.length && /の$/.test(parts[parts.length - 1])) seg = parts.pop() + seg;
+  seg = seg.replace(/^(?:各ターン(?:に[1一]度)?|相手のターン中に?|自分のターン中に?)/, "").replace(/^(?:はじめて|初めて)/, "");
+  const shield = ev === "break" && (/される/.test(m[0]) || /シールドが/.test(seg));
+  if (/このクリーチャーとの?バトル/.test(s)) return { who: "self", w: "", shield };
+  const sm = seg.match(/^(.*?)(?:が|は)/);
+  const subj = sm ? sm[1] : "";
+  if (!subj) return { who: /^(?:この|これ)/.test(s) || ev === "leave" || ev === "destroy" ? "self" : "any", w: "", shield };
+  if (/^(?:この|これ)/.test(subj)) return { who: "self", w: "", shield };
+  if (/^名前に《[^》]+》とある(?:自分|相手)の/.test(subj)) return { who: /とある自分/.test(subj) ? "mine" : "opp", w: subj.replace(/(?:自分|相手)の/, ""), shield };
+  if (/^相手/.test(subj)) return { who: "opp", w: subj.replace(/^相手の?/, ""), shield };
+  if (/^自分/.test(subj)) return { who: "mine", w: subj.replace(/^自分の?/, ""), shield };
+  return { who: "any", w: subj.replace(/^(?:バトルゾーンにある|すべての)/, ""), shield };
+}
 export function s7EvNotes(card, ev, o = {}) {
   const rx = EV_RX[ev];
   if (!rx) return [];
   return s7Notes(card).filter((s) => {
     if (!rx.test(s)) return false;
-    if (ev === "leave" || ev === "destroy") {
-      const selfS = /^(?:[^、]{0,14}[:：―−-])?(?:相手の(?:呪文|ターン)[^、]*、)?(?:このクリーチャー|これ|この(?:カード|オーラ)|破壊される時|バトルゾーンを離れる時|離れる時)/.test(s) && !/自分の(?:他の)?[^、。]{0,20}?が(?:バトル|破壊|離れ)/.test(s);
-      if (selfS) return !!o.self;
-      if (/^相手の|相手のクリーチャーが/.test(s)) return o.mine === false;
-      return o.mine !== false;
+    // 「相手の呪文（クリーチャーの能力）によって〜」は、相手の効果で起きた時だけ
+    if (/相手の、?[^。]{0,30}?によって|相手の呪文で|相手の(?:呪文|カード)の効果で/.test(s) && !o.byOpp) return false;
+    // バトルゾーン以外のゾーン（山札・マナ・シールド・手札）から置かれる時の文は、バトルゾーンを離れる時には出さない
+    if ((ev === "leave" || ev === "destroy") && /(?:山札|マナゾーン|シールドゾーン|手札)から[^。]*置かれる時/.test(s)) return false;
+    const sj = evSubj(s, rx, ev);
+    if (!sj) return false;
+    if (sj.shield) {
+      if (sj.who === "mine") return !!o.shMine;
+      if (sj.who === "opp") return o.shMine === false;
+      return true;
     }
-    return true;
+    if (sj.who === "self") return !!o.self;
+    if (sj.who === "mine") return !!o.mine && subjFits(sj.w, o.mine, o.self);
+    if (sj.who === "opp") return !!o.opp && subjFits(sj.w, o.opp, false);
+    return (!!o.mine && subjFits(sj.w, o.mine, o.self)) || (!!o.opp && subjFits(sj.w, o.opp, false));
   });
 }
 // s2 の「手で確かめる」の文 t（空白なし）を、s7 が自動で処理しているか
