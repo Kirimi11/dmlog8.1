@@ -4904,6 +4904,11 @@ export default function BattleRecord() {
     setWinnerPromoManual("");
     setBest8PromoManual("");
     setShowForm(false);
+    // 1件ずつの記録と同じく、下に「記録しました」を少し出す
+    const w = entries.filter((x) => x.result === "win").length;
+    const l = entries.filter((x) => x.result === "lose").length;
+    const d = entries.length - w - l;
+    noteSaved(`${entries.length}戦を記録しました（${w}勝${l}敗${d ? `${d}分` : ""}）`);
   };
 
   const handleImageUpload = async (e) => {
