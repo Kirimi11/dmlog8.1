@@ -5779,14 +5779,14 @@ export default function BattleRecord() {
   // matchups the recorded data doesn't cover yet
   const storageUsage = useMemo(() => {
     const matchesSize = JSON.stringify(matches || []).length;
-    const photosSize = JSON.stringify(tournamentPhotos || {}).length;
+    const photosSize = Object.keys(tournamentPhotos || {}).length ? JSON.stringify(tournamentPhotos).length : 0; // 写真がないときは0（「{}」の2Bを数えない）
     const profilesSize = JSON.stringify(deckProfiles || []).length;
     const pointsSize = JSON.stringify(tournamentPoints || []).length;
     const linksSize = JSON.stringify(links || []).length;
     const metaSize = JSON.stringify(externalMetaShares || []).length;
     const matchupsSize = JSON.stringify(externalMatchups || []).length;
     const profileImagesSize = (deckProfiles || []).reduce(
-      (sum, p) => sum + JSON.stringify(p.photos || []).length + (p.icon || "").length,
+      (sum, p) => sum + ((p.photos || []).length ? JSON.stringify(p.photos).length : 0) + (p.icon || "").length,
       0
     );
     const total =
