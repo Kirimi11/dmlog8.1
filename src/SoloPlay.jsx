@@ -9242,7 +9242,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「手札と同じ枚数引いてもよい」「山札の上からマナと同じ枚数マナに置いてもよい」のように枚数が決まるものも、その枚数で考える（《超重竜 ゴルファンタジスタ》で山札切れになっていた）
       if (ax && (ax.may || ax.upTo) && (ax.k === "draw" || (ax.k === "top" && ["mana", "grave", "shield"].includes(ax.to)))) {
         const dn = ax.per && !(ax.per === "cards" && ax.upTo) ? perCount(ax.per, s0, ax.src != null ? ax.src : fx.src) * (ax.n || 1) : ax.n || 1;
-        if (s0.z.deck.length - dn < 3 && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
+        // 山札の上からマナに置く：マナがもう8枚以上あれば置かない（それ以上のマナは使い道が少なく、山札だけ減る）。山札は多めに残す
+        const toMana = ax.k === "top" && ax.to === "mana";
+        if ((s0.z.deck.length - dn < (toMana ? 8 : 3) || (toMana && s0.z.mana.length >= 8)) && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
       }
       // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
       if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
