@@ -2360,24 +2360,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // アンタップからタップになった自分のバトルゾーンのクリーチャー（攻撃・ブロック・TT・コストでタップ・効果でタップ・手でタップ）を見る
   // （仮）相手の効果でタップされたときは「自分がタップした」ではないので働かない。各ターン＝お互いのターンそれぞれ
   const tapUntapOnce = useRef({});
+  const tapUntapHist = useRef({});
   const tapUntapCheck = (prev, n) => {
     if (!opt.auto) return;
     const tapped = n.z.battle.filter((id) => prev.z.battle.includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c));
     if (!tapped.length) return;
-    if (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) return;
+    // 相手の効果でタップされた時もアンタップする（公式Q&A 2026.12.10《にやにYAH》）
     const tk = `${n.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
+    // このターンにすでにタップしたクリーチャー（この能力のカードが出る前のものもふくむ。公式Q&A 2025.8.8）
+    const hist = tapUntapHist.current[tk] || [];
+    tapUntapHist.current = { [tk]: [...hist, ...tapped.map((x) => ({ c: n.cards[x].c, under: (n.cards[x].under || []).length }))] };
     const hits = [];
+    const used = new Set();
     n.z.battle.forEach((w) => {
       const wc = n.cards[w];
       if (!wc || !wc.c || !wc.up || (wc.seal || []).length || !prev.z.battle.includes(w)) return;
       tapUntapWatchers(wc.c).forEach((d, i) => {
-        const ok = (x) => {
-          const xc = n.cards[x];
-          if (matchFilter(d.f, xc.c)) return true;
-          // G-NEO進化・スター進化などで下にカードがあるクリーチャーも進化クリーチャー（仮）
-          const evoF = d.f.evo || (d.f.any || []).some((g) => g.evo);
-          return !!evoF && (xc.under || []).length > 0;
-        };
+        const evoF = d.f.evo || (d.f.any || []).some((g) => g.evo);
+        // G-NEO進化・スター進化などで下にカードがあるクリーチャーも進化クリーチャー（仮）
+        const okC = (c, under) => matchFilter(d.f, c) || (!!evoF && under > 0);
+        const ok = (x) => okC(n.cards[x].c, (n.cards[x].under || []).length);
         if (d.per === "each") {
           tapped.filter(ok).forEach((x) => {
             const key = `${w}:${i}:${x}:${tk}`;
@@ -2389,9 +2391,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         const key = `${w}:${i}:${tk}`;
         if (tapUntapOnce.current[key]) return;
-        const x = tapped.find(ok);
+        // このターン、前にもう条件に合うクリーチャーがタップしていたら「はじめて」ではない
+        if (hist.some((h) => okC(h.c, h.under))) {
+          tapUntapOnce.current[key] = 1;
+          return;
+        }
+        // 同時にいくつもタップされた時は、能力1つにつき1体（ほかの能力とは別のクリーチャーを選ぶ）（公式Q&A 2026.12.10）
+        const x = tapped.find((t) => ok(t) && !used.has(t)) ?? tapped.find(ok);
         if (x == null) return;
         tapUntapOnce.current[key] = 1;
+        used.add(x);
         hits.push({ w, x });
       });
     });
