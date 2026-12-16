@@ -142,7 +142,9 @@ export function qa5ZoroSort(ids, names, nameOf) {
 export function qa5ExlOf(s, id) {
   const c = s && s.cards && s.cards[id];
   if (!c) return [];
-  const all = [...(c.exl || []), ...(c.under || []).flatMap((u) => (s.cards[u] && s.cards[u].exl) || [])];
+  // 無月の門などで上に置いたとき（進化ではない）は引きつがない（Q&A 2026.10.16）
+  const evo = /進化/.test((c.c && c.c.t) || "");
+  const all = [...(c.exl || []), ...(evo ? (c.under || []).flatMap((u) => (s.cards[u] && s.cards[u].exl) || []) : [])];
   return [...new Set(all)].filter((x) => s.z.shield.includes(x));
 }
 // x のシールドを id とその下のカードの「EXライフ」の一覧から外す（s を書きかえる）
