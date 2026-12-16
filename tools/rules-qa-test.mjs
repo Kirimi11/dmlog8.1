@@ -320,5 +320,7 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(tx9[2] && tx9[2].k === "oact" && tx9[2].zone === "shield" && tx9[2].brk && gz[1] && gz[1].brk, "「このクリーチャーは相手のシールドを1枚ブレイクする」は相手のシールドを選んでブレイク（テキサス・ストーム・黒神龍ギザバッカル）");
   const ag = ord("天聖王儀 アルカディア・グローリー", "spell"), sg = ord("「無情」の極 シャングリラ", "attack");
   ok(ag.some((x) => x.k === "oact" && x.to === "shield" && x.faceUp) && sg[1] && sg[1].k === "oact" && sg[1].shuf && sg[1].ifPrev, "表向きにシールド化（アルカディア・グローリー）・山札に加えてシャッフル（シャングリラ）は選んだ側が動かす");
+  const bb = ord("超次元ブラックブルー・ホール", "spell"), bm = ord("バロメアレディの黒像", "creature"), ft = ord("超球の超人／父なるタッチダウン", "spell"), hs = ord("母なる聖地", "spell"), gd = ord("ギガンデュラ", "creature");
+  ok(bb.filter((x) => x.k === "opp").length === 1 && bm[0].k === "oact" && bm[0].to === "none" && bm[1].f.dyn.cnt.qa4 === "oCost" && ft[1].f.dyn.add === -1 && !(hs[1].f.dyn && hs[1].f.dyn.cnt && hs[1].f.dyn.cnt.qa4) && gd[2].k === "opp", "「相手のクリーチャーを1体選ぶ。」と続く依頼は1つに（ブラックブルー・ホール）。選んだ相手のクリーチャーのコストで出す（バロメアレディの黒像・父なるタッチダウン。母なる聖地は自分のクリーチャー）。手で処理の依頼のあとの「そうした場合」は依頼のまま（ギガンデュラ）");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

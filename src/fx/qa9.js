@@ -74,6 +74,25 @@ export function postQa9(steps) {
     const x = steps[i];
     if (x && x.k === "opp" && typeof x.text === "string") {
       let t = x.text;
+      // 「相手のクリーチャーを1体選ぶ。」のすぐ後が「その選んだクリーチャー以下のコスト〜を出す」（バロメアレディの黒像）：選ぶだけ（相手には送らない。選んだ名前でコストを数える）
+      const nx = steps[i + 1];
+      const nxp = nx && nx.k === "opp" && typeof nx.text === "string" ? oCostPick9(nx.text) : null;
+      if (/^相手のクリーチャーを1体選ぶ。?$/.test(N9(t)) && nxp) {
+        out.push({ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ" }, nxp);
+        i++;
+        continue;
+      }
+      const lp = out[out.length - 1];
+      const op = lp && lp.k === "oact" && lp.who === "me" && lp.zone === "battle" ? oCostPick9(t) : null;
+      if (op) {
+        out.push(op);
+        continue;
+      }
+      // 「〜を選ぶ。」だけの依頼に続く依頼をまとめる
+      while (/選ぶ。?$/.test(t) && steps[i + 1] && steps[i + 1].k === "opp" && typeof steps[i + 1].text === "string" && !steps[i + 1].ifPrev) {
+        t = `${t.replace(/。?$/, "。")}${steps[i + 1].text}`;
+        i++;
+      }
       const tt = N9(t);
       let m;
       if ((m = tt.match(TOPBOT9)) && !/、|自分/.test(m[2]) && oT9(m[2], m[3])) {
