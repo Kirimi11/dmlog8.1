@@ -2720,7 +2720,7 @@ function FilterPanel({ f, styles, onClose }) {
 }
 
 // 下の検索バー：カード名・条件・並べ替え・閉じる
-// 検索のかんたん条件：文明・S・トリガー・コストを1タップで絞る（「条件」の中と同じ条件を切りかえる）
+// 検索のかんたん条件：文明・S・トリガー・コスト・種類（クリーチャー／呪文）を1タップで絞る（「条件」の中と同じ条件を切りかえる）
 function QuickFilters({ f }) {
   const P = palette();
   const chip = (on, color) => ({
@@ -2741,7 +2741,8 @@ function QuickFilters({ f }) {
     gap: 4,
   });
   const trig = f.kws.includes("S・トリガー");
-  const any = f.civs.length > 0 || trig || f.costMin !== "" || f.costMax !== "";
+  const qType = f.type === "クリーチャー" || f.type === "呪文";
+  const any = f.civs.length > 0 || trig || f.costMin !== "" || f.costMax !== "" || qType;
   return (
     <div style={{ display: "flex", gap: 4, alignItems: "center", overflowX: "auto", padding: "6px 8px 0", scrollbarWidth: "none" }}>
       {["火", "水", "光", "闇", "自然"].map((c) => {
@@ -2775,6 +2776,12 @@ function QuickFilters({ f }) {
           </button>
         );
       })}
+      {/* カードの種類（「条件」のカードタイプと同じ。押し直すと外す） */}
+      {["クリーチャー", "呪文"].map((t) => (
+        <button key={t} aria-pressed={f.type === t} onClick={() => f.setType(f.type === t ? "" : t)} style={{ ...chip(f.type === t), marginLeft: t === "クリーチャー" ? 6 : 0 }}>
+          {t}
+        </button>
+      ))}
       {any && (
         <button
           onClick={() => {
@@ -2782,6 +2789,7 @@ function QuickFilters({ f }) {
             f.setKws((v) => v.filter((x) => x !== "S・トリガー"));
             f.setCostMin("");
             f.setCostMax("");
+            if (qType) f.setType("");
           }}
           style={{ ...chip(false), color: P.sub }}
         >
