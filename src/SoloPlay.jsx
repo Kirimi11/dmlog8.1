@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -9472,6 +9472,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return true;
         }
       }
+      // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
+      const bs = boardStats(s0);
+      const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
+      // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
+      Object.keys(r.dec || {}).forEach((x) => {
+        const id0 = x;
+        if (atk.includes(id0) || !s0.z.battle.includes(id0) || s0.cards[id0].tap || !canAttack(id0) || !retryAtk(prof, ctx, { p: (bs[id0] || {}).power || 0, blocker: !!cardTags(s0.cards[id0].c).blocker }, r.dec[x])) return;
+        delete r.dec[x];
+        atk.push(id0);
+      });
       if (!atk.length || r.atkN >= 8) return false;
       // 方針：攻撃しない（とどめをさせるときは攻撃する）
       if (pf.no && !lethal) return false;
@@ -9482,16 +9493,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const at = at0 == null ? null : at0 * st0.atk;
         r.atkMax = at == null || pf.all ? 99 : Math.floor(at) + (Math.random() < at - Math.floor(at) ? 1 : 0);
       }
-      // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
-      const bs = boardStats(s0);
-      const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
-      // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える
-      Object.keys(r.dec || {}).forEach((x) => {
-        const id0 = x;
-        if (atk.includes(id0) || !s0.z.battle.includes(id0) || s0.cards[id0].tap || !canAttack(id0) || edgeOf(id0) < r.dec[x] + 0.2) return;
-        delete r.dec[x];
-        atk.push(id0);
-      });
       atk.sort((a, b) => edgeOf(b) - edgeOf(a));
       // 相手の次のターンにとどめを受けるようになるなら、ブロッカーは攻撃に使わず残す（cpu.js の holdBlocker）
       {

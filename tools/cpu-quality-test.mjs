@@ -210,5 +210,14 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(!p2.now.includes("水2"), `水の単色がなければ、多色を置いても今は水2を使えない（${p2.text}）`);
 }
 
+// ---- 3回目：攻撃をやめたクリーチャーをもう一度考える ----
+{
+  // 1000のクリーチャーは6000のブロッカーに止められるのでやめた（強さ0）。そのあとブロッカーがタップし、相手のシールドも0枚：とどめをさせる
+  const before = { oshield: 1, oblk: 1, oblkP: 6000, oboard: 1, omax: 6000, board: 3, shield: 5, ready: 1 };
+  const after = { oshield: 0, oblk: 0, oblkP: 0, oboard: 1, omax: 6000, board: 3, shield: 5, ready: 1, lethal: true };
+  ok(!C.retryAtk(null, before, { p: 1000 }, 0), "ブロッカーがまだ起きていれば、もう一度は攻撃しない");
+  ok(C.retryAtk(null, after, { p: 1000 }, 0), "ブロッカーがタップしてとどめをさせるなら、やめたクリーチャーでも攻撃する");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
