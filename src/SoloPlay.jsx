@@ -3058,6 +3058,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bk = hyperBack(fc.c);
       if (bk) s.cards[id] = { ...fc, n: bk.n, c: bk, flipFrom: { n: fc.n, c: fc.c } };
     }
+    // ゾロ・ア・スタートで超次元ゾーンに置いたカードが、ほかの効果で超次元ゾーンを離れたら、次のターンのはじめには出さない（公式Q&A 2026.6.12）担当 qa3
+    if (from === "hyper" && to !== "hyper" && s.zoroBack && !o.zoro) s.zoroBack = s.zoroBack.filter((y) => y !== id);
     // S・トリガー・プラス：自分のターンのはじめからブレイクされた（シールドから手札に来た）自分のシールドの数
     if (from === "shield" && to === "hand") s.brokenMe = (s.brokenMe || 0) + 1;
     // このターンに捨てた手札の数（マスターG・O・D・S）
@@ -3107,6 +3109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (m.turn === "me" ? !casterTurn : casterTurn) return false;
           }
           if (nonCre && !m.notHand) return false; // クリーチャー以外は「カードを出す時」（とこしえの超人）だけ 担当 qa3
+          if (m.notHyper && from === "hyper") return false; // 超次元ゾーン以外から出る時（ゾロ・ア・スタート）担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
@@ -3117,7 +3120,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           break;
         }
         if (hit) {
-          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない）`];
+          s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
+          if (hit.to === "hyper") s.zoroBack = [...(s.zoroBack || []).filter((y) => y !== id), id]; // 担当 qa3：ゾロ・ア・スタート（公式Q&A 2026.6.12）
           to = hit.to;
           noEnterRef.current.add(id);
           break;
@@ -3642,6 +3646,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle.forEach((id) => hyperOff(s, id));
       if (!noDraw && !later2 && s.z.deck.length) place(s, s.z.deck[0], "hand");
     });
+    // 担当 qa3：相手の《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いたクリーチャーを出す（遅延誘発なので、とこしえの超人などの置換は受ける。公式Q&A 2026.6.12）
+    {
+      const zb = (live.current.zoroBack || []).filter((id) => zoneOf(live.current, id) === "hyper");
+      if ((live.current.zoroBack || []).length) change(zb.length ? `ターンのはじめ：《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いた${zb.map((id) => `《${live.current.cards[id].n}》`).join("")}を出す` : "ターンのはじめ：超次元ゾーンから出すクリーチャーはない", (s) => { s.zoroBack = []; });
+      zb.forEach((id) => move(id, "battle", { zoro: true }));
+    }
     // アンタップが済んだので、相手に「相手のターンのはじめに」の効果を処理してもらう
     if (vs) vsSend({ t: "osgo" });
     { const e5 = s5TurnEffs("start"); if (e5.length) queue(e5); } // 担当 s5：「自分のターンのはじめに」（墓地・表向きのシールドにある時・ドローの時も）
@@ -9596,7 +9606,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       </div>
     );
   };
-  const hasHyper = rows.some((x) => cardZone(x.c) === "hyper");
+  const hasHyper = rows.some((x) => cardZone(x.c) === "hyper") || !!(st.z.hyper || []).length; // 担当 qa3：ゾロ・ア・スタートで置かれたカードも見えるように
   const hasGr = rows.some((x) => cardZone(x.c) === "gr");
 
   const selCard = sel && st.cards[sel];

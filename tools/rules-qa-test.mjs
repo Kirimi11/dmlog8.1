@@ -59,4 +59,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const o = md && md.options[0].steps[0];
   ok(!!o && o.k === "oact" && o.who === "all" && o.zone === "battle" && o.to === "hand" && o.f.max === 5 && !o.f.type, "テック団の波壊Go!：相手のコスト5以下のカード（クリーチャー以外も）をすべて手札へ");
 }
+// Q&A 2026.6.12（ゾロ・ア・スタート）：相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりに超次元ゾーンへ（次のターンのはじめに出す）
+{
+  const ZR = entryMetas(card("「業流」の頂 ゾロ・ア・スタート"))[0];
+  ok(!!ZR && ZR.owner === "opp" && ZR.turn === "opp" && ZR.to === "hyper" && ZR.notHyper && ZR.back, "ゾロ・ア・スタート：相手のターンに出る相手のクリーチャーは超次元ゾーンへ（Q&A 2026.6.12）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
