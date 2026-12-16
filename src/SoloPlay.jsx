@@ -9005,11 +9005,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return pause(300);
       }
       if (press(/^(宣言する|これにする)$/)) return;
-      const dec = btns().find((y) => /^決定（\d+(枚|つ|体|回)）/.test(y.t));
-      const decAll = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && /^決定（\d+(枚|つ|体|回)）/.test((b.innerText || "").replace(/\s+/g, "")));
-      if (decAll && (!dec || /（0(枚|つ|体|回)）/.test(decAll.innerText))) {
+      // 「決定（1）」のように単位のないもの（相手のカードを選ぶ画面）も同じに扱う
+      const dec = btns().find((y) => /^決定（\d+(枚|つ|体|回)?）/.test(y.t));
+      const decAll = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && /^決定（\d+(枚|つ|体|回)?）/.test((b.innerText || "").replace(/\s+/g, "")));
+      if (decAll && (!dec || /（0(枚|つ|体|回)?）/.test(decAll.innerText))) {
         // まだ選んでいない：候補を1つ選ぶ（カード・選択肢の札）
-        const cands = [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
+        // 相手のカードを選ぶ画面（data-opick）：強そうなもの（パワー・コストの大きいもの）から選ぶ
+        const opk = [...document.querySelectorAll("[data-opick]")].filter((d) => d.offsetParent !== null).sort((a, b) => +b.dataset.opick - +a.dataset.opick);
+        const cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
@@ -11411,6 +11414,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         return (
                           <div
                             key={i}
+                            data-opick={can && !on ? Math.max(1, (o && typeof o === "object" && +o.p) || (c ? (costOf(c) || 0) * 1000 : 1)) : undefined} // CPU・自動プレイが選ぶ候補（数字が大きいほど強そう）
                             onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== i && !(prI.includes(i) && !prI.includes(y))) : lim === 1 ? [i] : fx.sel.length >= lim ? fx.sel : [...fx.sel, i] })}
                             style={{ cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: can ? 1 : 0.3, transform: tap ? "rotate(90deg)" : "none", margin: tap ? "0 8px" : 0 }}
                           >
