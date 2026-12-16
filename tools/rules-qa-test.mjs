@@ -99,4 +99,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const f = parseFilter("「S・トリガー」を持つカード");
   ok(!matchFilter(f, card("宝魂剣と獄門盾の決断"), "grave") && matchFilter(f, card("デーモン・ハンド"), "grave"), "ベンゾルス：宝魂剣と獄門盾の決断は「S・トリガー」を持つカードではない（Q&A 2026.4.10）");
 }
+// Q&A 2021.9.24（ドラゴンズ・サイン）：メヂカラ・コバルト・カイザー（クリーチャー側は水のドラゴン、呪文側が光）は「光の〜ドラゴン・クリーチャー」として出せない（出すときはクリーチャーの面で見る：SoloPlay の pick to battle で face）
+{
+  const DS = ((effectsOf(card("ドラゴンズ・サイン"), "spell") || {}).steps || [])[0];
+  ok(!!DS && DS.to === "battle" && !matchFilter({ ...DS.f, face: true }, card("メヂカラ・コバルト・カイザー"), "hand"), "ドラゴンズ・サイン：メヂカラ・コバルト・カイザーは出せない（Q&A 2021.9.24）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
