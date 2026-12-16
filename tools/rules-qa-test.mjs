@@ -53,4 +53,10 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const L = ["天地命動 バラギアラ／輪廻暴氷", "天地命動 バラギアラ／輪廻暴冥", "天地命動 バラギアラ／輪廻虹災"].map((n) => { const c = db.find((x) => x.n === n); return difCivFaces(c, civsOf, (i) => faceHits(RK.f, c).includes(i)); });
   ok(!!RK && RK.f.face && !difCivFaceOk(L.slice(0, 2), { 0: 0, 1: 0 }) && difCivFaceOk(L.slice(0, 2)) && L[2].length === 1, "輪廻虹災：ツインパクトは実行する面の文明だけ（暴氷・暴冥のクリーチャー側は両方は実行できない。Q&A 2026.9.18）");
 }
+// Q&A 2022.4.8・2024.10.18（テック団の波壊Go!）：「バトルゾーンにある相手のコスト5以下のカードをすべて手札に戻す」はクリーチャー以外のカードも戻す
+{
+  const md = ((effectsOf(card("テック団の波壊Go！"), "spell") || {}).steps || [])[0];
+  const o = md && md.options[0].steps[0];
+  ok(!!o && o.k === "oact" && o.who === "all" && o.zone === "battle" && o.to === "hand" && o.f.max === 5 && !o.f.type, "テック団の波壊Go!：相手のコスト5以下のカード（クリーチャー以外も）をすべて手札へ");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

@@ -695,6 +695,11 @@ function parseOppAct(s) {
     const d = oDest(m[3]);
     if (d) return { k: "oact", who: "all", zone: OZ[m[2]], n: 99, may, ...d, ...oFilter(m[1], m[2]) };
   }
+  // 「バトルゾーンにある相手のコスト5以下のカードをすべて、持ち主の手札に戻す」（テック団の波壊Go!）：クリーチャー以外（タマシード・フィールドなど）も含めて動かす（公式Q&A 2026.12 照合3）
+  if ((m = s.match(new RegExp(`^バトルゾーンにある相手の(.*?)カードをすべて(?:持ち主の)?${OV}。?$`)))) {
+    const d = oDest(m[2]);
+    if (d && !d.brk && !/クリーチャー|自分/.test(m[1])) return { k: "oact", who: "all", zone: "battle", n: 99, may, ...d, f: parseFilter(m[1] + "カード"), tapf: null, cond: m[1] + "カード" };
+  }
   // 「相手は自身の山札の上から1枚を墓地に置く」：相手の山札の上から（相手の画面で動く）
   if ((m = s.match(new RegExp(`^相手は、?自身の山札の上から(\\d+)枚を${OV}。?$`)))) {
     const d = oDest(m[2]);
