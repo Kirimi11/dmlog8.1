@@ -8397,8 +8397,9 @@ export default function BattleRecord() {
       <>
       <section style={styles.statCard}>
         <div style={styles.rateBlock}>
-          <span style={styles.rateNumber}>{stats.overall.rate.toFixed(1)}</span>
-          <span style={styles.ratePercent}>%</span>
+          {/* 引き分けは勝率に入れない。勝ち・負けが0のときは「—」 */}
+          <span style={styles.rateNumber}>{stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate.toFixed(1) : "—"}</span>
+          {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
         <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
 

@@ -10,7 +10,7 @@ function Tab({ on, children, onClick, P }) {
   return (
     <button
       onClick={onClick}
-      style={{ flex: 1, padding: "8px 4px", border: "none", borderBottom: `3px solid ${on ? P.accent : "transparent"}`, background: "none", color: on ? P.text : P.sub, fontWeight: on ? 700 : 400, fontSize: 13, fontFamily: "inherit", cursor: "pointer" }}
+      style={{ flex: 1, padding: "8px 4px", border: "none", borderBottom: `3px solid ${on ? P.accent : "transparent"}`, background: "none", color: on ? P.text : P.sub, fontWeight: on ? 700 : 400, fontSize: 13, whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}
     >
       {children}
     </button>

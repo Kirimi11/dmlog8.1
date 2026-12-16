@@ -10392,13 +10392,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
   };
   // 上：ターンと履歴・設定（横長の盤面では右の列のいちばん上に出す）
-  const tbPad = opt.simple ? { padding: "6px 9px" } : {};
+  // 上の段が狭い（幅320〜375pxの縦向き・横向きの右の列）ときは、ボタンの余白を少し詰めて「ログ」「選択」の字を省く。スマホの幅では（終了）も省く（中央の帯でわかる）
+  const tbTight = (wide ? sideW : boardW) < 360;
+  const tbPad = opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
   const topBar = () => (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: opt.simple ? 4 : 6 }}>
-        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs ? "（終了）" : ""}` : "ゲーム開始"}</b>
+      {/* ターンの表示は「1…」と切らない。ボタンが1行に入らないとき（CPU対戦の幅320pxなど）は、ボタンを右寄せで2行にする */}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: opt.simple ? 4 : 6, rowGap: 4 }}>
+        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", flexShrink: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs && (wide ? sideW : boardW) >= 420 ? "（終了）" : ""}` : "ゲーム開始"}</b>
         {!vs && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>}
-        <span style={{ flex: 1 }} />
+        <div style={{ flex: "1 1 0", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: opt.simple ? 4 : tbTight ? 3 : 6 }}>
         <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap", ...tbPad })} aria-label="対戦">
           <Swords size={14} />
           対戦
@@ -10406,7 +10409,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </button>
         <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap", ...tbPad })} aria-label="複数選択">
           <CheckSquare size={14} />
-          {vs ? null : "選択"}
+          {vs || tbTight ? null : "選択"}
         </button>
         {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
         {cpuRoom() && vsPhase === "game" && (
@@ -10417,11 +10420,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {/* 対戦中はボタンが多く、ターンの表示が「5ター…」と切れていたので、ターンの（終了）を省き（下のボタンと中央の帯でわかる）、チャットも出るCPU対戦ではログを数字だけにする */}
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (vs ? oppLog.length : 0)}`}>
           <History size={14} />
-          {cpuRoom() ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
+          {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
         </button>
         <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
           <Settings2 size={14} />
         </button>
+        </div>
       </div>
       {msg && <div style={{ fontSize: 12, color: P.accent, marginTop: 4, ...(opt.simple && wide ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : {}) }}>{msg}</div>}
     </>
@@ -10557,7 +10561,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     </div>
   ) : null;
   return (
-    <div style={{ minHeight: "100%", boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: `6px 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
+    <div style={{ minHeight: "100%", boxSizing: "border-box", color: P.text, ...(matBg ? { background: `linear-gradient(rgba(${veilC},${veil}), rgba(${veilC},${veil})), ${matBg}`, backgroundSize: "cover", backgroundPosition: "center" } : {}), "--dmTopB": `${topB}px`, "--dmFootH": `${footH}px`, "--dmSafeB": "0px", padding: `calc(var(--dmDemoH, 0px) + 6px) 12px ${multi ? 170 : footH + (dockMin && dockAny ? 26 : dockH) + (opt.simple ? 8 : 16)}px`, ...(opt.simple ? { display: "flex", flexDirection: "column" } : {}) }}>
       <style>{boardCss}</style>
       {flyLayer}
       {/* 上：ターンと履歴・設定 */}
@@ -13463,7 +13467,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               })}
           </div>
-          <button onClick={trigDecide} style={{ ...sbtn(true), width: "100%", justifyContent: "center", marginTop: 10 }}>
+          {/* 横向きなど高さが低い画面でも「決定」が見えるように、下にとめておく */}
+          <button onClick={trigDecide} style={{ ...sbtn(true), width: "100%", justifyContent: "center", marginTop: 10, position: "sticky", bottom: 0, zIndex: 1, boxShadow: `0 -6px 8px ${P.bg}` }}>
             決定
           </button>
         </Sheet>
@@ -14180,7 +14185,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* ターンの切り替わりを帯で大きく知らせる（対戦：自分のターン・相手のターン、一人回し：自分のターンのはじめ） */}
-      {turnBanner && !coin && !(cpuStart && !vs) && (() => {
+      {/* 勝負がついた後・待合画面では「あなたのターン」の帯を出さない（終わった直後に始まったターンの帯が待合画面にかぶっていた） */}
+      {turnBanner && !coin && !(cpuStart && !vs) && !(vs && (vsPhase !== "game" || vsResult)) && (() => {
         const ms = turnBanner.ms || 2200;
         const opp = turnBanner.tone === "opp";
         const c1 = opp ? "34,52,104" : "160,52,34";
@@ -14320,21 +14326,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
               <div style={panel(true)}>
                 <span style={{ fontSize: 11, fontWeight: 800, color: P.accent, letterSpacing: ".15em" }}>あなた</span>
-                <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50 }}>
+                {/* 狭い画面では枠からはみ出さないように、カードを少し小さくする */}
+                <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50, maxWidth: "100%" }}>
                   {myPrev.map((x) => (
-                    <CardImage key={x.n} card={x.c} name={x.n} width={34} />
+                    <div key={x.n} style={{ flex: "0 1 34px", minWidth: 0 }}>
+                      <CardImage card={x.c} name={x.n} width={34} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                    </div>
                   ))}
                 </div>
                 <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{deckName || "デッキ"}</b>
                 <span style={{ fontSize: 11, color: P.sub }}>{myTotal}枚</span>
                 {deckChoices && onPickDeck && (
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
-                    <button onClick={() => setDeckPick(true)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
-                      デッキを変える
+                    <button onClick={() => setDeckPick(true)} disabled={vsReady} aria-label="デッキを変える" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                      デッキを<wbr />変える
                     </button>
                     {onEditDeck && (
-                      <button onClick={() => onEditDeck(deckId)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
-                        リストを編集
+                      <button onClick={() => onEditDeck(deckId)} disabled={vsReady} aria-label="リストを編集" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                        リストを<wbr />編集
                       </button>
                     )}
                   </div>
@@ -14375,9 +14384,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button
                         onClick={() => setCpuDeckPick(true)}
                         disabled={vsReady}
-                        style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}
+                        aria-label="デッキを変える"
+                        style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}
                       >
-                        デッキを変える
+                        デッキを<wbr />変える
                       </button>
                     )}
                   </>
@@ -15332,7 +15342,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {msg}
             </div>
           )}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+          {/* 狭い画面（CPU対戦・対戦の幅320px）でボタンの字が「すべ／て」と折れないように、入らないボタンは次の行へ */}
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <b style={{ flex: 1 }}>ログ</b>
             {vs &&
               [
@@ -15340,7 +15351,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 ["me", "自分"],
                 ["opp", "相手"],
               ].map(([k, l]) => (
-                <button key={k} onClick={() => setLogTab(k)} style={sbtn(logTab === k, { padding: "4px 10px" })}>
+                <button key={k} onClick={() => setLogTab(k)} style={sbtn(logTab === k, { padding: "4px 10px", whiteSpace: "nowrap" })}>
                   {l}
                 </button>
               ))}
@@ -15361,11 +15372,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (r === "shared") flash(`共有シートから「画像を保存」を選ぶと写真に入ります${many}`, 4000);
                 else if (r === "download") flash(`画像をダウンロードしました${many}`, 4000);
               }}
-              style={sbtn(false, { padding: "4px 10px" })}
+              style={sbtn(false, { padding: "4px 10px", whiteSpace: "nowrap" })}
             >
               画像で保存
             </button>
-            <button onClick={() => setShowHist(false)} style={sbtn(false)}>
+            <button onClick={() => setShowHist(false)} style={sbtn(false, { whiteSpace: "nowrap" })}>
               閉じる
             </button>
           </div>

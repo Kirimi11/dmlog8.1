@@ -2039,7 +2039,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   ))}
                 </div>
               )}
-              <div style={{ display: "flex", gap: 6, marginBottom: 2 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 2 }}>
                 {pickMode ? (
                 <button
                   onClick={() => setSoloFor(l.id)}
@@ -2051,12 +2051,13 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 ) : (<>
                 <button
                   onClick={() => setSoloFor(l.id)}
-                  style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                  style={{ flex: "1 1 110px", padding: "8px 0", borderRadius: 6, border: "none", background: T("#b5432e"), color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, whiteSpace: "nowrap" }}
                 >
                   <BarChart3 size={14} />
                   一人回し・分析
                 </button>
-                <div style={{ flex: 1 }}>
+                {/* 狭い画面では2つのボタンを上下に分ける（文字が2行に折れないように） */}
+                <div style={{ flex: "1 1 110px" }}>
                   <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
                 </div>
                 </>)}
@@ -2644,9 +2645,9 @@ function FilterPanel({ f, styles, onClose }) {
               </button>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 13 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 14, rowGap: 4, marginTop: 8, fontSize: 13 }}>
             {[["all", "全て"], ["multi", "多色のみ"], ["mono", "単色のみ"]].map(([v, l]) => (
-              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer", whiteSpace: "nowrap" }}>
                 <input type="radio" checked={f.civMode === v} onChange={() => f.setCivMode(v)} />
                 {l}
               </label>
@@ -3162,11 +3163,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                         <Plus size={16} />
                       </button>
                     </div>
-                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
+                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                       拡大
                     </button>
                     {fmt.id === "duepa" && partner !== x.n && canBePartner(x.c) && (
-                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
+                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                         パートナー
                       </button>
                     )}

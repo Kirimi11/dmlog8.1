@@ -45,8 +45,23 @@ const btn = (P, main) => ({ padding: "8px 12px", borderRadius: 18, border: `1.5p
 
 // 上の帯
 export function DemoBanner({ onStop }) {
+  // 帯の高さを --dmDemoH に入れて、CPUの画面の上のバー（ターン・ログなど）が帯の下にかくれないようにする
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const upd = () => root.style.setProperty("--dmDemoH", `${Math.round(el.getBoundingClientRect().height)}px`);
+    upd();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
+    if (ro) ro.observe(el);
+    return () => {
+      if (ro) ro.disconnect();
+      root.style.removeProperty("--dmDemoH");
+    };
+  }, []);
   return (
-    <div role="status" style={{ position: "fixed", left: 0, right: 0, top: 0, zIndex: 9000, display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "#c25b00", color: "#fff", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
+    <div ref={ref} role="status" style={{ position: "fixed", left: 0, right: 0, top: 0, zIndex: 9000, display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "#c25b00", color: "#fff", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
       <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>お手本中：CPUのかわりに操作しています</span>
       <button onClick={onStop} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: "1.5px solid #fff", background: "transparent", color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}>
         お手本をやめる
