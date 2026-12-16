@@ -7,6 +7,7 @@
 //   s5OppHits(s0, a, b, mv, ctx) … 対戦：相手がマナに置いた時・S・トリガーを使った時・召喚以外で出した時など（相手の盤面の変化とログから）
 //   s5Use(s0, info, ctx)      … 自分・相手が呪文を唱えた（カードを使った）時
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
+import { modesA15 } from "./a15.js"; // 担当 a15
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
 import { s1Watchers } from "./s1.js";
 import { oppEnterC4Run } from "./c4.js";
@@ -359,8 +360,9 @@ export function s5Watchers(card) {
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
     out.push({ ...d, f, zone, once, turn, pfx, text: l0, steps });
   }
-  wCache.set(key, out);
-  return out;
+  const out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
+  wCache.set(key, out2);
+  return out2;
 }
 
 // ---------- 共通 ----------

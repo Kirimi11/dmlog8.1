@@ -23,6 +23,7 @@ import { normA14, evoA14, altA14, zoneUseA14 } from "./fx/a14.js"; // 担当 a14
 import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
+import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
@@ -2976,7 +2977,7 @@ export function evoPowers(card) {
       out.push({ text, steps: parseBody(text) });
     }
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 
 // KZ能力：「KZ−相手のクリーチャーを1体破壊する」→ { text, steps }
@@ -3080,7 +3081,7 @@ export function leaveWatchers(card) {
     });
     out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps });
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 
 // 「自分のタマシードが出た時、それを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい」など、
@@ -3154,7 +3155,7 @@ export function enterWatchers(card) {
     if (!steps.length) continue;
     out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps });
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 
 // 「自分の（〜）がアンタップした時、〜」（闘将銀河城 ハートバーンの龍解など）→ [{ f, what, text, steps }]
@@ -3241,7 +3242,7 @@ export function allyAtkWatchers(card) {
     }
     if (steps.length) out.push({ text: l, once: !!(m[1] || m[2]), first, other: !!m[3], f, cond, steps });
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 export function shieldWatchers(card) {
   if (!card || !card.e) return [];
@@ -3268,7 +3269,7 @@ export function shieldWatchers(card) {
     } else steps = parseBody(m[1]);
     if (steps.length) out.push({ text: m[1], steps, up, hand });
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 
 // スペース・チャージ：自分のマナゾーンにカードが置かれた時、その文明に合うSC能力を使ってもよい
@@ -3814,7 +3815,7 @@ export function bwinWatchers(card) {
     if (!steps.length) continue;
     out.push({ other: !!other, f: parseFilter(what), what, text: body, steps });
   }
-  return out;
+  return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 // 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが攻撃する時」
 export { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
@@ -3860,7 +3861,7 @@ export function exlLeaveSteps(card) {
   for (const l0 of cleanText(card.e).split("\n")) {
     const m = l0.trim().match(/^(?:.*?または)?このクリーチャーの「EXライフ」シールドが離れた時、(.+)$/);
     if (m) {
-      const st = parseBody(m[1]);
+      const st = modesA15(card, [{ text: m[1], steps: parseBody(m[1]) }])[0].steps; // 担当 a15：▶ の選択肢をつなぐ
       if (st.length) return st;
     }
   }

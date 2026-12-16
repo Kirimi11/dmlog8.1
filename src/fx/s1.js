@@ -6,6 +6,7 @@
 //   s1Battle(s0, id)       … このクリーチャーがバトルする時（バトルの結果を決めたあとに待機に入れる（仮））・「バトルの後、このクリーチャーを破壊する」
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 // ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
+import { modesA15 } from "./a15.js"; // 担当 a15
 import { isMultiCard } from "./twin.js"; // 担当 twin
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
@@ -246,8 +247,9 @@ export function s1Watchers(card) {
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
     out.push({ ...d, f, once, turn, pfx, text: l0, steps });
   }
-  wCache.set(key, out);
-  return out;
+  const out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
+  wCache.set(key, out2);
+  return out2;
 }
 
 // ---------- 自分の盤面の変化から ----------
