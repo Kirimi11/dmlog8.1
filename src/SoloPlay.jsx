@@ -20,7 +20,7 @@ import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignor
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv
-import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign } from "./fx/qa5.js"; // 担当 qa5
+import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort } from "./fx/qa5.js"; // 担当 qa5
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -662,7 +662,9 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   };
   const prio = (id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ/);
   const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶ時、かわりに自分が選ぶ/));
+  const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
+    ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
     ...(oc ? { oc: 1 } : {}),
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
@@ -892,6 +894,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [gyakuPay, setGyakuPay] = useState(null); // 逆転撃：次の自分のターンのはじめに払うコスト [{ name, n, civs }]
   const [vsPeek, setVsPeek] = useState(null); // 効果で見た相手の手札（名前の一覧）。null＝まだ届いていない
   const [vsS7, setVsS7] = useState(null); // 7777777：相手が表向きにした山札の上のカード { names }（null＝まだ）
+  const zoroOrdRef = useRef(null); // 担当 qa5：ゾロ・ア・スタートで出す順番（相手が決めた名前の並び）
+  const [zoroPick, setZoroPick] = useState({ k: "", ord: [] }); // 担当 qa5：相手のクリーチャーを出す順番を選んでいるところ
   const [rvSeen, setRvSeen] = useState(0); // 相手が公開したカード：確認した番号（oppSnap.rv.k）
   const [vsGtop, setVsGtop] = useState(null); // ガチンコ・ジャッジで相手が見せた山札の上のカード { n }。null＝まだ届いていない
   const vsPeekRef = useRef(null);
@@ -3672,7 +3676,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // 担当 qa3：相手の《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いたクリーチャーを出す（遅延誘発なので、とこしえの超人などの置換は受ける。公式Q&A 2026.6.12）
     {
-      const zb = (live.current.zoroBack || []).filter((id) => zoneOf(live.current, id) === "hyper");
+      const zb = qa5ZoroSort((live.current.zoroBack || []).filter((id) => zoneOf(live.current, id) === "hyper"), zoroOrdRef.current, (id) => live.current.cards[id].n); // 担当 qa5：相手が決めた順番
+      zoroOrdRef.current = null; // 担当 qa5
       if ((live.current.zoroBack || []).length) change(zb.length ? `ターンのはじめ：《「業流」の頂 ゾロ・ア・スタート》の効果で超次元ゾーンに置いた${zb.map((id) => `《${live.current.cards[id].n}》`).join("")}を出す` : "ターンのはじめ：超次元ゾーンから出すクリーチャーはない", (s) => { s.zoroBack = []; });
       zb.forEach((id) => move(id, "battle", { zoro: true }));
     }
@@ -5589,6 +5594,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         osWaitRef.current = false;
         if (!fxRef.current && !pendRef.current.length) turnDraw();
       }
+    } else if (m.t === "zoroOrd") {
+      // 担当 qa5：相手（ゾロ・ア・スタートの持ち主）が決めた、超次元ゾーンから出す順番
+      zoroOrdRef.current = Array.isArray(m.names) ? m.names : null;
+      flash(`相手が、次のターンのはじめに出す順番を決めました：${(m.names || []).map((n) => `《${n}》`).join("→")}`, 4000);
     } else if (m.t === "osgo") {
       // 相手のターンが始まった（アンタップが済んだ）：自分の「相手のターンのはじめに」の効果
       setTimeout(oppStartGo, 0);
@@ -14782,6 +14791,42 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             確認した
           </button>
         </Sheet>
+      )}
+      {/* 担当 qa5：ゾロ・ア・スタートで相手の超次元ゾーンに置いたクリーチャーを出す順番（公式Q&A 2026.6.12：持ち主ではなく、ゾロ・ア・スタートの持ち主が決める） */}
+      {vs && oppSnap && Array.isArray(oppSnap.zb) && oppSnap.zb.length > 1 && zoroPick.k !== `done:${oppSnap.zb.join("|")}` && !dockAny && (
+        <div data-qa5zoro style={{ position: "fixed", left: 8, right: 8, bottom: 84, zIndex: 35, background: P.card || "#fff", border: `1px solid ${P.accent}`, borderRadius: 10, padding: "8px 10px", fontSize: 12, boxShadow: "0 2px 10px rgba(0,0,0,.2)" }}>
+          <div>
+            相手が次のターンのはじめに出すクリーチャーの順番を決められます（《「業流」の頂 ゾロ・ア・スタート》）。出す順にタップ：
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            {oppSnap.zb.map((n, i) => {
+              const k = oppSnap.zb.join("|");
+              const ord = zoroPick.k === k ? zoroPick.ord : [];
+              const at = ord.indexOf(i);
+              return (
+                <button
+                  key={i}
+                  disabled={at >= 0}
+                  onClick={() => {
+                    const nx = [...ord, i];
+                    if (nx.length >= oppSnap.zb.length) {
+                      vsSend({ t: "zoroOrd", names: nx.map((j) => oppSnap.zb[j]) });
+                      change(`《「業流」の頂 ゾロ・ア・スタート》：相手が出す順番を${nx.map((j) => `《${oppSnap.zb[j]}》`).join("→")}に決めた`, () => {});
+                      setZoroPick({ k: `done:${k}`, ord: [] });
+                    } else setZoroPick({ k, ord: nx });
+                  }}
+                  style={sbtn(at >= 0, { padding: "4px 8px" })}
+                >
+                  {at >= 0 ? `${at + 1}. ` : ""}
+                  {n}
+                </button>
+              );
+            })}
+            <button onClick={() => setZoroPick({ k: `done:${oppSnap.zb.join("|")}`, ord: [] })} style={sbtn(false, { padding: "4px 8px" })}>
+              置いた順でいい
+            </button>
+          </div>
+        </div>
       )}
       {vsPick && oppSnap && st.cards[vsPick.id] && (
         <Sheet peek P={P} onClose={() => setVsPick(null)} z={40}>

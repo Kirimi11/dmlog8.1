@@ -121,3 +121,16 @@ export function qa5DifCivAssign(lists) {
   if (allOk || !first) return null;
   return first;
 }
+
+// ---------- ゾロ・ア・スタート：出す順番（相手が決めた名前の並び） ----------
+// ids を names の順に並べる（同じ名前は前から順に。並びにないものは元の順で後ろへ）
+export function qa5ZoroSort(ids, names, nameOf) {
+  if (!Array.isArray(names) || !names.length || ids.length < 2) return ids;
+  const rest = ids.slice();
+  const out = [];
+  names.forEach((n) => {
+    const j = rest.findIndex((id) => nameOf(id) === n);
+    if (j >= 0) out.push(...rest.splice(j, 1));
+  });
+  return [...out, ...rest];
+}
