@@ -39,6 +39,8 @@ export function oppSentH3(s) {
 
 // 1文 → 手順（相手が処理する oact）か null。parse は effects.js の文の読み取り
 export function oppActH3(s, s0, ctx, parse) {
+  // 「そのターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーは選ばれない」（慈愛の守護者キュップルン）：このターン、自分のクリーチャーに「選ばれない」を付ける
+  if (/^(?:その|この)ターン、相手が(?:バトルゾーンにある)?クリーチャーを選ぶ時、自分のクリーチャーは選ばれない。?(?:[（(][^）)]*[）)])?$/.test(String(s || "").trim())) return parse("このターン、自分のクリーチャーは相手に選ばれない。", ctx || {});
   const s1 = String(s || "").trim().replace(/。$/, "");
   const tx = String(s0 || s).replace(/。$/, "");
   let m;
