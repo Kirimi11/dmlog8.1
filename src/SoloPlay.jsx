@@ -14186,21 +14186,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
               <div style={panel(true)}>
                 <span style={{ fontSize: 11, fontWeight: 800, color: P.accent, letterSpacing: ".15em" }}>あなた</span>
-                <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50 }}>
+                {/* 狭い画面では枠からはみ出さないように、カードを少し小さくする */}
+                <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50, maxWidth: "100%" }}>
                   {myPrev.map((x) => (
-                    <CardImage key={x.n} card={x.c} name={x.n} width={34} />
+                    <div key={x.n} style={{ flex: "0 1 34px", minWidth: 0 }}>
+                      <CardImage card={x.c} name={x.n} width={34} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                    </div>
                   ))}
                 </div>
                 <b style={{ fontSize: 14, lineHeight: 1.3, wordBreak: "break-all" }}>{deckName || "デッキ"}</b>
                 <span style={{ fontSize: 11, color: P.sub }}>{myTotal}枚</span>
                 {deckChoices && onPickDeck && (
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
-                    <button onClick={() => setDeckPick(true)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
-                      デッキを変える
+                    <button onClick={() => setDeckPick(true)} disabled={vsReady} aria-label="デッキを変える" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                      デッキを<wbr />変える
                     </button>
                     {onEditDeck && (
-                      <button onClick={() => onEditDeck(deckId)} disabled={vsReady} style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}>
-                        リストを編集
+                      <button onClick={() => onEditDeck(deckId)} disabled={vsReady} aria-label="リストを編集" style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}>
+                        リストを<wbr />編集
                       </button>
                     )}
                   </div>
@@ -14241,9 +14244,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button
                         onClick={() => setCpuDeckPick(true)}
                         disabled={vsReady}
-                        style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px" })}
+                        aria-label="デッキを変える"
+                        style={sbtn(false, { opacity: vsReady ? 0.4 : 1, padding: "6px 9px", wordBreak: "keep-all" })}
                       >
-                        デッキを変える
+                        デッキを<wbr />変える
                       </button>
                     )}
                   </>
