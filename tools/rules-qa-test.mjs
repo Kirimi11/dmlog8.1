@@ -297,6 +297,8 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const wh = ord("極魔王殿 ウェルカム・ヘル", "end"), je = ord("無限銀河ジ・エンド・オブ・ユニバース", "attack");
   const jeI = je.findIndex((x) => x.k === "pick");
   ok(Q.qa8Short(wh[0], [1, 2, 3], wh[1]) && !Q.qa8Short(wh[0], [1, 2, 3, 4], wh[1]) && !Q.qa8Short({ ...wh[0], upTo: true }, [1], wh[1]) && jeI >= 0 && Q.qa8Short(je[jeI], [1, 2], je[jeI + 1]), "「N体〜してもよい。そうしたら」はN体そろう時だけ（ウェルカム・ヘル：3体では龍解できない／ジ・エンド・オブ・ユニバース：10枚そろわなければ勝てない）");
+  const am = ord("神歌の歌姫 アマテラス・キリコ", "attack");
+  ok(am[0] && am[0].k === "all" && am[0].f.other && am[1] && am[1].k === "shuffle" && am[2] && am[2].k === "look", "アマテラス・キリコ：他のクリーチャーを山札に加えてシャッフルしてから10枚を見る（前はシャッフルせず、戻したクリーチャーを見ていた）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

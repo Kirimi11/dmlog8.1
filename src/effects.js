@@ -991,7 +991,7 @@ function parseExtra(s, s0, ctx) {
       if (d && !/相手|プレイヤー/.test(cond)) {
         const zs = zonesOf(zt);
         if (zs.includes("deck")) ctx.needShuffle = true;
-        if (n === "すべて" && d.to !== "cast" && d.to !== "under") return zs.map((z) => ({ k: "all", from: z, to: d.to, bottom: !!d.bottom, tap: !!d.tap, may, f: parseFilter(cond), cond }));
+        if (n === "すべて" && d.to !== "cast" && d.to !== "under") return [...zs.map((z) => ({ k: "all", from: z, to: d.to, bottom: !!d.bottom, tap: !!d.tap, may, f: parseFilter(cond), cond })), ...(d.shuffle ? [{ k: "shuffle" }] : [])]; // 担当 qa8：「山札に加えてシャッフルする」のシャッフル
         return mkPick(zs, NUMOF(n), upTo, may || !!upTo || d.to === "cast", d, cond, d.to === "under" ? { host: "self" } : {});
       }
     }
@@ -1008,7 +1008,7 @@ function parseExtra(s, s0, ctx) {
       const tapf = /^アンタップしている/.test(X.w) ? "untapped" : /^タップしている/.test(X.w) ? "tapped" : null;
       if (d && d.to !== "cast" && d.to !== "battle") {
         const f = parseFilter(w);
-        if (X.all && d.to !== "under" && d.to !== "tap" && d.to !== "untap") return [{ k: "all", from: "battle", to: d.to, bottom: !!d.bottom, tap: !!d.tap, may, f: { ...f, ...(X.other ? { other: true } : {}) }, cond: w }];
+        if (X.all && d.to !== "under" && d.to !== "tap" && d.to !== "untap") return [{ k: "all", from: "battle", to: d.to, bottom: !!d.bottom, tap: !!d.tap, may, f: { ...f, ...(X.other ? { other: true } : {}) }, cond: w }, ...(d.shuffle ? [{ k: "shuffle" }] : [])]; // 担当 qa8：「山札に加えてシャッフルする」のシャッフル
         if (X.all && (d.to === "tap" || d.to === "untap")) return [{ k: "tapall", zone: "battle", f, cond: w, tap: d.to === "tap", may }];
         if (d.to !== "under") return [{ k: "pick", from: "battle", n: X.n, upTo: X.upTo || X.n >= 99, may: may || X.upTo, to: d.to, bottom: !!d.bottom, tap: !!d.tap, ...(d.up ? { up: true } : {}), ...(X.other ? { other: true } : {}), ...(tapf ? { tapf } : {}), f, cond: X.w }];
       }
