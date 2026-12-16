@@ -146,7 +146,8 @@ export function qa5ExlOf(s, id) {
   const c = s && s.cards && s.cards[id];
   if (!c) return [];
   // 無月の門などで上に置いたとき（進化ではない）は引きつがない（Q&A 2026.10.16）
-  const evo = /進化/.test((c.c && c.c.t) || "");
+  const t = (c.c && c.c.t) || "";
+  const evo = /進化/.test(t) || (/NEO/.test(t) && (c.under || []).length > 0); // 担当 qa6：下にカードがある NEOクリーチャーは NEO進化クリーチャー（進化クリーチャー）
   const all = [...(c.exl || []), ...(evo ? (c.under || []).flatMap((u) => (s.cards[u] && s.cards[u].exl) || []) : [])];
   return [...new Set(all)].filter((x) => s.z.shield.includes(x));
 }

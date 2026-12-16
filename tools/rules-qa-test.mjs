@@ -230,6 +230,8 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(Q.qa6OppTeamMinus(snap, oc, 0) === 4000 && Q.qa6OppTeamMinus({ battle: [{ n: "斥候の旋風マーサ" }], shield: [] }, oc, 0) === 0, "効果によるバトル：相手の表向きのローズ・キャッスルも見る（相手のほかのクリーチャーの「このクリーチャー」は数えない）");
   const t = Q.qa6TurnMinusTmp(5, 4000, "《ジャリ》", "turn");
   ok(t.id === 5 && t.power === -4000 && t.until === "turn", "ジャリ：このターンの間のパワー-4000 の一時効果");
+  const nx = { z: { shield: [7, 8] }, cards: { 1: { c: { t: "NEOクリーチャー" }, exl: [8], under: [2] }, 2: { c: {}, exl: [7] }, 3: { c: { t: "NEOクリーチャー" }, exl: [8] } } };
+  ok(JSON.stringify(Q5.qa5ExlOf(nx, 1)) === "[8,7]" && JSON.stringify(Q5.qa5ExlOf(nx, 3)) === "[8]", "EXライフ：NEOクリーチャーとして重ねた（NEO進化）ときも進化元のシールドを引きつぐ");
   const lst = [{ n: "禁断の轟速 ブラックゾーン", un: ["斥候の旋風マーサ"] }, { n: "斥候の旋風マーサ" }];
   const uc = Q.qa6UndCands({ und: 1, zone: "battle" }, lst, oc, () => true);
   const sp = Q.qa6SplitUnd([1, ...uc.map((u) => u.key)], lst);
