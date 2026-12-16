@@ -4416,7 +4416,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const seen = declSeenRef.current;
     const keys = rules.filter((r) => /宣言した数字|選んだ数字/.test(r.text)).map((r) => r.text);
     Object.keys(seen).forEach((k) => !keys.includes(k) && delete seen[k]);
-    keys.forEach((k) => !seen[k] && (seen[k] = live.current.z.battle.slice()));
+    // 担当 qa3：解決した時にクリーチャーだったものだけ（タマシードのジャシンは入れない）。一度クリーチャーでなくなっても効果は残る（公式Q&A 2024.6.17）が、バトルゾーンを離れたら別のカード
+    Object.keys(seen).forEach((k) => (seen[k] = seen[k].filter((y) => live.current.z.battle.includes(y))));
+    keys.forEach((k) => !seen[k] && (seen[k] = live.current.z.battle.filter((y) => live.current.cards[y] && live.current.cards[y].c && isCreature(live.current.cards[y].c))));
     return (r) => id == null || !/宣言した数字|選んだ数字/.test(r.text) || !seen[r.text] || seen[r.text].includes(id);
   };
   useEffect(() => { if (vs) declFresh(myRules(), null); }); // 担当 qa2：制限が届いたらすぐ、その時のバトルゾーンを覚える
