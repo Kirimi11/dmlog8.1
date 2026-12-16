@@ -161,5 +161,12 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(!p1.now.includes("DH"), `相手にクリーチャーがいなければ、このターンに除去を使う予定にしない（${p1.text}）`);
 }
 
+// ---- 15. 山札が少ないときは、ドローの呪文を使わない（山札切れで負けていた） ----
+{
+  const dr = { id: 1, n: "ドロー", cost: 2, tags: { spell: 1, draw: 1 }, playable: true };
+  ok(C.pickUse([dr], null, 9, [], { turn: 9, free: 5, deckN: 3 }) === null, "山札3枚ではドローの呪文を使わない");
+  ok(C.pickUse([dr], null, 9, [], { turn: 9, free: 5, deckN: 20 }) === dr, "山札が多ければ使う");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

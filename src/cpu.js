@@ -443,6 +443,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
+    // 山札が少ないときは、ドローだけの呪文は使わない（山札切れで負ける）
+    if (tg.draw && !tg.creature && !tg.removal && !tg.boost && ctx && ctx.deckN != null && ctx.deckN <= 5 && !lethalish) return false;
     // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
     if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）

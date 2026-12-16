@@ -8882,6 +8882,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       mana: s0.z.mana.length,
       shield: s0.z.shield.length,
       oshield: opS,
+      deckN: s0.z.deck.length, // 山札の枚数（少ないときはドローの呪文を使わない）
       ohand: oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null,
       board: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).length,
       oboard: ob.filter((x) => !x.nc).length,
@@ -9139,8 +9140,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const el = [...document.querySelectorAll("div")].find((d) => d.style.cursor === "pointer" && d.innerText && /^コスト/.test(d.innerText.trim().split("\n").pop()) && d.querySelector(`img[alt="${best}"]`));
         if (el) return el.click(), pause(600);
       }
-      // 「N枚まで引く」：手札が少ないうちは引く（7枚以上ならやめる）
-      if (s0.z.hand.length < 7 && press(/^1枚引く（\d+枚目）$/)) return;
+      // 山札が少ない（引くと山札切れで負けそう）ときは、引くかどうか選べるドローはしない
+      if (ax && ax.k === "draw" && (ax.may || ax.upTo) && s0.z.deck.length - (ax.n || 1) < 3 && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
+      // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
+      if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
       if (btns().some((y) => y.t === "S・トリガーで使う")) trace("strig", fx.name || "");
