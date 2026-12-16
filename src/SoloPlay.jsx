@@ -4005,7 +4005,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else if (a.k === "gzero") {
         alt = { label: "G・ゼロ", cost: 0 };
         title = `G・ゼロ：コストを支払わずに${sp ? "唱える" : "召喚"}`;
-        const ok = condEval(a.cond, id);
+        const ok = gzEval((t) => condEval(t, id), a.cond); // 担当 a20：読めなかった書き方も確かめる
         if (ok === false) continue;
         note = `条件：${a.cond}${ok ? "（満たしています）" : "（手で確認）"}`;
       } else if (a.k === "free") {
