@@ -29,7 +29,8 @@ import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タ
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { s6Buffs } from "./fx/s6.js"; // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
+import { s6Buffs, s6Per } from "./fx/s6.js";
+import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -288,6 +289,7 @@ export function cleanText(e) {
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   t = normA16(t); // 担当 a16（src/fx/a16.js）
+  t = normQa4(t); // 担当 qa4（src/fx/qa4.js）：軽減したときだけ使う「出た時」
   return normA2(normC(t));
 }
 
@@ -543,6 +545,7 @@ export function parseIf(c0) {
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
+  if ((x = condQa4(c))) return x; // 担当 qa4：コストを少なくして召喚していれば
   if ((x = condA2(c))) return x; // 担当 a（2回目）：攻撃している相手・出たターン（src/fx/a2.js）
   if ((x = condA4(c))) return x; // 担当 a（3回目）：攻撃中・このターン1つ目の呪文（src/fx/a4.js）
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };
@@ -652,8 +655,9 @@ let gid = 0;
 const COND_PREFIX = /^(?:<[^>]+>\s*)?[^:：−、。]{1,14}?\s*[:：−]\s*/;
 
 // 相手のカードを動かす効果：{ k: "oact", who: "me"（自分が選ぶ）|"opp"（相手が選ぶ）|"all"|"rand", zone, n, upTo, may, to, bottom, brk, f, tapf, cond }
-const OV = "(破壊|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
+const OV = "(破壊|超次元ゾーンに置|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
 const oDest = (v) => {
+  if (/^超次元ゾーン/.test(v)) return { to: "hyper" }; // 「持ち主の超次元ゾーンに置く」（怒流牙忍法 次元隠しの術など。照合4）
   if (/破壊|墓地|捨て/.test(v)) return { to: "grave" };
   if (/手札/.test(v)) return { to: "hand" };
   if (/マナ/.test(v)) return { to: "mana" };
@@ -723,7 +727,7 @@ function parseOppAct(s) {
   }
   // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
   // 「相手は自分自身の〜」「相手はバトルゾーンにある自身の〜」も同じ（担当 不具合さがし2）
-  if ((m = s.match(new RegExp(`^相手は、?(?:バトルゾーンにある)?(?:自分)?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)を(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) {
+  if ((m = s.match(new RegExp(`^相手は、?(?:バトルゾーンにある)?(?:自分)?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)(?:を|から)(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) { // 「自身の手札から7枚選び、捨てる」も（ニコル・ボーラス。照合4）
     const d = oDest(m[5]);
     if (d) return { k: "oact", who: "opp", zone: OZ[m[2]], n: +m[3], upTo: !!m[4], may, ...d, ...oFilter(m[1], m[2]) };
   }
@@ -1055,7 +1059,7 @@ export function joinFix(text) {
     .replace(/(相手の[^。]{0,40}?(?:クリーチャー|エレメント)を\d+体)(?:選ぶ|(まで)選ぶ|選んでもよい)。((?:このターン|次の[^、。]{1,14}まで)、)?((?:その(?:選んだ)?クリーチャー|それ|相手は、?それ)[^。]*。)/g, (m0, a, b, c, d) => (JOIN_NEXT.test(d) ? `${a}${b || /もよい/.test(m0) ? "まで" : ""}選び、${c || ""}${d}` : m0));
 }
 // 選んだ相手のクリーチャーへの効果として読めるもの（parseDeck の最後のまとまりと合わせる）
-const JOIN_NEXT = /^(?:その(?:選んだ)?クリーチャー|それ)(?:のパワーを[+\-−]\d+する|の能力をすべて無視する|は(?:攻撃もブロックもできない|攻撃できない|ブロックできない))。$|^(?:その(?:選んだ)?クリーチャーとこのクリーチャー|このクリーチャーとその(?:選んだ)?クリーチャー)をバトルさせる。$|^相手は、?それを山札に加えてシャッフルし、(?:相手は)?カードを\d+枚引く。$|^(?:その(?:選んだ)?クリーチャー|それ)を(?:持ち主の)?(?:破壊|手札に戻|マナゾーンに置|墓地に置|山札の(?:一番)?下に置)/;
+const JOIN_NEXT = /^(?:その(?:選んだ)?クリーチャー|それら?)(?:のパワーを[+\-−]\d+する|の能力をすべて無視する|は(?:攻撃もブロックもできない|攻撃できない|ブロックできない))。$|^(?:その(?:選んだ)?クリーチャーとこのクリーチャー|このクリーチャーとその(?:選んだ)?クリーチャー)をバトルさせる。$|^相手は、?それを山札に加えてシャッフルし、(?:相手は)?カードを\d+枚引く。$|^(?:その(?:選んだ)?クリーチャー|それ)を(?:持ち主の)?(?:破壊|手札に戻|マナゾーンに置|墓地に置|山札の(?:一番)?下に置)/;
 const PWHO = { 手札: "hand", マナゾーン: "mana", 墓地: "grave", 山札の下: "deckBottom", 山札の上: "deck", 山札の一番下: "deckBottom", シールドゾーン: "shield" };
 function parseDeck(s, ctx) {
   let m;
@@ -1217,7 +1221,7 @@ function parseDeck(s, ctx) {
     const r2 = r.replace(/^(?:このターン|次の[^、。]{1,14}まで)、/, "");
     if ((x = r2.match(/^(?:その(?:選んだ)?クリーチャー|それ)のパワーを([+\-−]\d+)する$/))) return [{ ...base, to: "tmp", power: +x[1].replace("−", "-"), until }];
     if (/^(?:その(?:選んだ)?クリーチャー|それ)の能力をすべて無視する$/.test(r2)) return [{ ...base, to: "tmp", power: 0, until, note: "能力をすべて無視する" }];
-    if (/^(?:その(?:選んだ)?クリーチャー|それ)は(?:攻撃もブロックもできない|攻撃できない|ブロックできない)$/.test(r2)) return [{ ...base, to: "tmp", power: 0, until, note: r2.replace(/^[^は]*は/, "") }];
+    if (/^(?:その(?:選んだ)?クリーチャー|それら?)は(?:攻撃もブロックもできない|攻撃できない|ブロックできない)$/.test(r2)) return [{ ...base, to: "tmp", power: 0, until, note: r2.replace(/^[^は]*は/, "") }];
     if (/^その(?:選んだ)?クリーチャーとこのクリーチャーをバトルさせる$|^このクリーチャーとその(?:選んだ)?クリーチャーをバトルさせる$/.test(r)) return [{ ...base, to: "battle" }];
     if ((x = r.match(/^相手は、?それを山札に加えてシャッフルし、(?:相手は)?カードを(\d+)枚引く$/))) return [{ ...base, to: "deck", shuf: true, draw: +x[1] }];
     if ((x = r.match(/^(?:その(?:選んだ)?クリーチャー|それ)を(?:持ち主の)?(.+)$/))) {
@@ -1271,6 +1275,11 @@ function parseSentence(s0, ctx) {
   // 担当 d（7回目）の読み取り（src/fx/d8.js）：決まった文だけ
   {
     const y = extra_d8(String(s0 || "").trim(), ctx || {});
+    if (y) return y;
+  }
+  // 担当 qa4（公式Q&Aとの照合4。src/fx/qa4.js）：決まった文だけ
+  {
+    const y = extra_qa4(String(s0 || "").trim(), { parseFilter, steps: ctx && ctx.steps });
     if (y) return y;
   }
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
@@ -1511,6 +1520,11 @@ function parseSentenceCore(s0, ctx) {
     return [{ k: "draw", n: +m[3], per: { zone, f: m[2] ? parseFilter(w) : {} , w: m[2] }, may: /てもよい/.test(s) }];
   }
   if ((m = s.match(/^自分の(?:シールドゾーンにある表向きのカード|表向きのシールド)(?:1枚|1つ)につき、カードを(\d+)枚引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], per: "shieldup", may: /てもよい/.test(s) }];
+  // 「（その後、）相手のタップしているクリーチャー1体につき、カードを1枚引く」（フラッシュ・スパーク・ボルシャック・マントラなど。照合4）：相手の盤面で数える
+  if ((m = s.match(/^(?:その後、)?(?:バトルゾーンにある)?(相手のタップしているクリーチャー1体)につき(?:、カードを(\d+)枚|(\d+)枚、カードを)引(く|いてもよい)。?$/))) {
+    const p6 = s6Per(m[1]);
+    if (p6) return [{ k: "draw", n: +(m[2] || m[3]), per: { s6: p6 }, may: m[4] !== "く" }];
+  }
   // 「山札の上から1枚目を〜そのシールドの上に裏向きで置く」（シールド化したカードの上に重ねる）
   if ((m = s.match(/^自分の山札の上から1枚目を(裏向きで|裏向きのまま|表向きで|表向きのまま)、?そのシールドの(上|下)に置く。?$/)))
     return [{ k: "shieldstack", what: "deck", n: 1, up: !/^裏向き/.test(m[1]), pos: m[2] === "上" ? "top" : "under", target: "moved", must: true }];
@@ -2353,6 +2367,7 @@ export function stepLabel(x) {
     case "draw":
       if (x.per && typeof x.per === "object" && x.per.moved) return `${x.per.w || "そのカード"}1枚につき、カードを${x.n}枚引く${opt}`;
       if (x.per === "cards" || x.per === "under" || x.per === "civ") return `${{ cards: "選んだカード", under: "下のカード", civ: "文明" }[x.per]}1${x.per === "civ" ? "つ" : "枚"}につき、カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
+      if (x.per && x.per.s6) return `${x.per.s6.text}につき、カードを${x.n}枚引く${opt}`; // 照合4
       return x.per && x.per.zone ? `自分の${ZJ[x.per.zone]}の${x.per.w || "カード"}1枚につき、カードを${x.n}枚引く${opt}` : x.per === "shieldup" ? `自分の表向きのシールド1つにつき、カードを${x.n}枚引く${opt}` : `カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
     case "top":
       return `山札の上から${x.per ? "数えた数" : `${x.n}枚`}を${x.down ? "裏向きで" : ""}${x.tap ? "タップして" : ""}${ZJ[x.to] || x.to}へ${opt}`;

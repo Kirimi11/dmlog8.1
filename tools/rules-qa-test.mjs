@@ -114,4 +114,63 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const HT = ((effectsOf(card("ボルシャック・スーパーヒーロー／超英雄タイム"), "spell") || {}).steps || [])[0];
   ok(!!HT && HT.k === "oact" && HT.who === "me" && HT.f.max === 3 && !HT.f.type && HT.to === "grave", "超英雄タイム：相手のコスト3以下のカードを1枚選んで破壊");
 }
+// 照合4：「自分と相手のクリーチャーを1体ずつ選び（選んでもよい。）、その2体をバトルさせる」（キンチョーラー・龍世界 ドラゴ大王など約30枚）
+{
+  const KC = ((effectsOf(card("キンチョーラー"), "creature") || {}).steps || []);
+  const SS = ((effectsOf(card("スクラッパー×スクラッパー"), "spell") || {}).steps || []);
+  ok(KC[0] && KC[0].k === "pick" && KC[0].to === "sel" && KC[0].may && KC[1] && KC[1].k === "oact" && KC[1].fighter === "moved" && SS[0] && SS[0].k === "pick" && !SS[0].may && SS[1].fighter === "moved", "自分と相手のクリーチャーを1体ずつ選んでバトルさせる");
+}
+// 照合4：「相手は自身の手札から7枚選び、捨てる」（ニコル・ボーラス・アクミ団の悪獄Go！）：相手が選んで捨てる
+{
+  const NB = ((effectsOf(card("ニコル・ボーラス"), "creature") || {}).steps || [])[0];
+  ok(!!NB && NB.k === "oact" && NB.who === "opp" && NB.zone === "hand" && NB.n === 7 && NB.to === "grave", "ニコル・ボーラス：相手は手札から7枚選んで捨てる");
+}
+// 照合4：「相手のクリーチャーを1体選び、持ち主の超次元ゾーンに置く」（怒流牙忍法 次元隠しの術など）：相手のクリーチャーを選んで超次元ゾーンへ
+{
+  const JK = ((effectsOf(card("怒流牙忍法 次元隠しの術"), "spell") || {}).steps || [])[0];
+  ok(!!JK && JK.k === "oact" && JK.who === "me" && JK.to === "hyper", "次元隠しの術：相手のクリーチャーを持ち主の超次元ゾーンへ");
+}
+// 照合4：「その後、相手のタップしているクリーチャー1体につき、カードを1枚引く」（フラッシュ・スパーク・ボルシャック・マントラなど7枚）：相手の盤面のタップしているクリーチャーを数えて引く
+{
+  const FS = ((effectsOf(card("フラッシュ・スパーク"), "spell") || {}).steps || [])[1];
+  ok(!!FS && FS.k === "draw" && FS.per && FS.per.s6 && FS.per.s6.side === "opp" && FS.per.s6.tap === true, "フラッシュ・スパーク：相手のタップしているクリーチャー1体につき1枚引く");
+  const { qa4NoteTap, qa4TapView } = await import("../src/fx/qa4.js");
+  const snap = { battle: [{ n: "a" }, { n: "b", tap: true }, { n: "c" }] };
+  qa4NoteTap(snap, { to: "tap", zone: "battle", who: "me", f: { type: "クリーチャー" } }, [0]);
+  ok(qa4TapView(snap).battle.filter((o) => o.tap).length === 2 && qa4TapView({ battle: [] }).battle.length === 0, "対戦：タップを送ったクリーチャーは盤面が届くまでタップとして数える");
+}
+// 照合4：「その選んだクリーチャーよりもコストが小さいゴッドを1つ、自分の墓地から出してもよい」（野望の決闘・ヴィオラの黒像）：選んだ相手のクリーチャーのコストで上限を決める
+{
+  const YB = ((effectsOf(card("野望の決闘"), "spell") || {}).steps || []);
+  const { perQa4 } = await import("../src/fx/qa4.js");
+  ok(YB[1] && YB[1].k === "pick" && YB[1].from === "grave" && YB[1].to === "battle" && YB[1].f.dyn && YB[1].f.dyn.add === -1 && YB[2] && YB[2].elsePrev, "野望の決闘：選んだクリーチャーよりコストが小さいゴッドを墓地から出す・出さなければ引く");
+  ok(perQa4({ qa4: "oCost" }, { oNames: ["x"] }, { oppCard: () => ({ k: "7" }), costOf: (c) => +c.k }) === 7 && perQa4({ qa4: "oCost" }, {}, {}) === null, "選んだ相手のクリーチャーのコストを数える（一人回しでは飛ばす）");
+}
+// 照合4：言い回しちがいの相手のカードを選ぶ文（偽りの王 ヴィルヘルム・タイム・ストップン・蒼神龍ヴェール・バビロニア）
+{
+  const VW = ((effectsOf(card("偽りの王 ヴィルヘルム"), "creature") || {}).steps || [])[1];
+  const TS = ((effectsOf(card("タイム・ストップン"), "spell") || {}).steps || [])[0];
+  const VB = ((effectsOf(card("蒼神龍ヴェール・バビロニア"), "creature") || {}).steps || []);
+  ok(!!VW && VW.k === "oact" && VW.zone === "mana" && VW.to === "grave", "ヴィルヘルム：カードを1枚相手のマナゾーンから選び、墓地に置く");
+  ok(!!TS && TS.k === "oact" && TS.to === "deck" && TS.bottom && TS.f.max === 6, "タイム・ストップン：相手のコスト6以下のクリーチャーを山札の下へ");
+  ok(VB.length === 1 && VB[0].k === "oact" && VB[0].look && VB[0].to === "deck" && VB[0].bottom && VB[0].draw === 1, "バビロニア：相手の手札を見て1枚を山札の下へ・相手は1枚引く");
+}
+// 照合4：「このクリーチャーの召喚コストを2少なくしてもよい。そうしたら、このターン、このクリーチャーが出た時、自分のクリーチャーを1体破壊する」（帝神龍装 ティーゾリス）：軽減したときだけ
+{
+  const TZ = ((effectsOf(card("帝神龍装 ティーゾリス"), "creature") || {}).steps || []);
+  const { ifQa4, qa4CostRows } = await import("../src/fx/qa4.js");
+  ok(TZ[0] && TZ[0].k === "if" && TZ[0].c.qa4 === "rcip" && TZ[1] && TZ[1].ig === TZ[0].g, "ティーゾリス：軽減して召喚したときだけ自分のクリーチャーを破壊");
+  ok(ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: { qa4cip: 3 } } }, 1) && !ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: {} } }, 1) && qa4CostRows(card("帝神龍装 ティーゾリス"), "creature")[0].red === 2, "ティーゾリス：軽減の行と印");
+}
+// 照合4：「相手のクリーチャーを2体（まで）選ぶ。次の自分のターンのはじめまで、それらは攻撃もブロックもできない」（自由の逆転撃・堕呪 ンカヴァイなど14枚）
+{
+  const JY = ((effectsOf(card("自由の逆転撃"), "spell") || {}).steps || [])[0];
+  ok(!!JY && JY.k === "oact" && JY.n === 2 && JY.upTo && JY.to === "tmp" && JY.until === "mystart" && /攻撃もブロックも/.test(JY.note), "自由の逆転撃：選んだ2体まで攻撃もブロックもできない");
+}
+// 照合4：「バトルゾーンにある相手のカードを1枚選ぶ。相手はそれを自身の山札の一番下に置く。」（龍脈術 水霊の計）：1つの手順にまとめる
+{
+  const SR = ((effectsOf(card("龍脈術 水霊の計"), "spell") || {}).steps || [])[0];
+  const o = SR && SR.options && SR.options[0] && SR.options[0].steps;
+  ok(!!o && o.length === 1 && o[0].k === "oact" && o[0].zone === "battle" && o[0].to === "deck" && o[0].bottom, "水霊の計：相手のカードを1枚選んで山札の下へ");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
