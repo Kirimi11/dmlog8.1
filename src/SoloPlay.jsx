@@ -13429,6 +13429,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               ))}
           </div>
+          <button onClick={() => setStackFor(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（重ねない）
+          </button>
         </Sheet>
       )}
 
@@ -14602,6 +14605,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </button>
             ))}
           </div>
+          <button onClick={() => setAltPick(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（使わない）
+          </button>
         </Sheet>
       )}
 
@@ -14653,6 +14659,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </button>
           </div>
           )}
+          {/* まちがえて動かした時のために、使わずに閉じるボタンも出す */}
+          <button onClick={() => setUseChoice(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（使わない）
+          </button>
         </Sheet>
       )}
 
