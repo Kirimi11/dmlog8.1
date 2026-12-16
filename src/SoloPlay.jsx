@@ -1344,6 +1344,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               });
             if (learnOn()) {
               const ok = oppKeyRef.current;
+              // 担当 a21：数えた行の見分けに、相手の対戦の番号（g）も入れる（同じ部屋で続けて対戦すると、ログの番号 i が 1 からやり直しになり、2戦目からの同じ行を数えなかった）
+              const lgK = lg.map((x) => ({ ...x, k: `${r.opp.g || 0}:${x.i}` }));
               const names = [...(r.opp.mana || []).map((x) => x && x.n), ...(r.opp.grave || []), ...(r.opp.battle || []).map((x) => x && x.n), ...(r.opp.shield || []), ...lg.map((x) => (String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《([^》]+)》を(?:手札から|[^《]*?で)?(?:マナゾーンへ|使う|唱える|コストを支払わずに召喚)/) || [])[1])].filter((n) => typeof n === "string" && n);
               names.forEach((n) => ok.seen.add(n));
               const dl = Array.isArray(r.opp.dl) ? r.opp.dl : null;
@@ -1353,10 +1355,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 ok.buf.clear();
               }
               if (ok.k) {
-                recordOppLog(ok.k, lg, cpuSeenRef.current);
+                recordOppLog(ok.k, lgK, cpuSeenRef.current);
                 recordSeen(ok.k, [...ok.seen]);
                 if (dl) recordOppDeck(ok.k, dl, false, r.opp.dn);
-              } else lg.forEach((x) => ok.buf.set(x.i + "\u0001" + x.l, x));
+              } else lgK.forEach((x) => ok.buf.set(x.k + "\u0001" + x.l, x));
             }
             if (lg.length)
               setOppLog((prev) => {
@@ -5290,6 +5292,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsReady(false);
     startingRef.current = false;
     oppKeyRef.current = { k: "", seen: new Set(), buf: new Map() }; // 相手のデッキは毎ゲーム見分けなおす
+    if (cpuSeenRef.current.size > 3000) cpuSeenRef.current = new Set(); // 担当 a21：続けて対戦しても大きくなり続けないように（見分けに対戦の番号が入っているので消してよい）
     zmDrewRef.current = false;
     setVsPhase("game");
     setGameNo((g) => g + 1);
