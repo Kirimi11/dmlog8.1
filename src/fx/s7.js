@@ -554,6 +554,9 @@ function evSubj(s0, rx, ev) {
   if (/このクリーチャーとの?バトル/.test(s)) return { who: "self", w: "", shield };
   const sm = seg.match(/^(.*?)(?:が|は)/);
   const subj = sm ? sm[1] : "";
+  // 主語がなく「〜を自分のマナゾーンに置く時」のように行き先が自分（相手）のゾーンなら、そのプレイヤーの時だけ（《幻獣妖精ユキゴン》など）
+  if (!subj && !/^(?:この|これ)/.test(s) && /(?:^|[をにでて])自分の$/.test(seg)) return { who: "mine", w: "", shield };
+  if (!subj && !/^(?:この|これ)/.test(s) && /(?:^|[をにでて])相手の$/.test(seg)) return { who: "opp", w: "", shield };
   if (!subj) return { who: /^(?:この|これ)/.test(s) || ev === "leave" || ev === "destroy" ? "self" : "any", w: "", shield };
   if (/^(?:この|これ)/.test(subj)) return { who: "self", w: "", shield };
   if (/^名前に《[^》]+》とある(?:自分|相手)の/.test(subj)) return { who: /とある自分/.test(subj) ? "mine" : "opp", w: subj.replace(/(?:自分|相手)の/, ""), shield };
