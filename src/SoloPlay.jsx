@@ -5051,8 +5051,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (id && !(vs && s0.cards[id] && zoneOf(s0, id) === "battle")) setTimeout(() => atkEnd(id), 0);
   };
   // 手札のカードを攻撃時の能力で使う
-  const useAtk = (h, kind) => {
+  const useAtk = (h, kind, why) => {
     const s0 = live.current;
+    if (why) change(`《${s0.cards[h].n}》を条件外で使う（${why}）`, () => {}); // 担当 a20
     const at = s0.atk && s0.atk.id;
     const hn = s0.cards[h].n;
     if (kind === "chance") {
@@ -12613,8 +12614,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           {ok ? "" : a.f.loose ? "（条件は手で確認）" : "（条件に合わない）"}
                         </div>
                       </div>
-                      <button onClick={() => useAtk(h, a.k)} style={sbtn(ok)}>
-                        {a.k === "invade" ? "侵略する" : a.k === "change" ? "革命チェンジ" : "唱える"}
+                      {/* 担当 a20：条件に合わないときは、それでも使うかを聞く（CPU は押さない） */}
+                      <button onClick={() => { const why = atkWhy(a, ok, at.n); if (!askOverride(why)) return; useAtk(h, a.k, why); }} style={sbtn(ok)}>
+                        {atkWhy(a, ok, at.n) ? "条件外で使う" : a.k === "invade" ? "侵略する" : a.k === "change" ? "革命チェンジ" : "唱える"}
                       </button>
                     </div>
                   ))}
