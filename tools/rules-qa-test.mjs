@@ -114,4 +114,10 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const HT = ((effectsOf(card("ボルシャック・スーパーヒーロー／超英雄タイム"), "spell") || {}).steps || [])[0];
   ok(!!HT && HT.k === "oact" && HT.who === "me" && HT.f.max === 3 && !HT.f.type && HT.to === "grave", "超英雄タイム：相手のコスト3以下のカードを1枚選んで破壊");
 }
+// 照合4：「自分と相手のクリーチャーを1体ずつ選び（選んでもよい。）、その2体をバトルさせる」（キンチョーラー・龍世界 ドラゴ大王など約30枚）
+{
+  const KC = ((effectsOf(card("キンチョーラー"), "creature") || {}).steps || []);
+  const SS = ((effectsOf(card("スクラッパー×スクラッパー"), "spell") || {}).steps || []);
+  ok(KC[0] && KC[0].k === "pick" && KC[0].to === "sel" && KC[0].may && KC[1] && KC[1].k === "oact" && KC[1].fighter === "moved" && SS[0] && SS[0].k === "pick" && !SS[0].may && SS[1].fighter === "moved", "自分と相手のクリーチャーを1体ずつ選んでバトルさせる");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
