@@ -25,7 +25,7 @@ import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa
 import { qa6OppTeamMinus, qa6TurnMinusTmp, qa6UndCands, qa6SplitUnd, qa6UndIds, qa6OverJoe } from "./fx/qa6.js"; // 担当 qa6
 import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
-import { qa8PayCount, qa8AllLabel } from "./fx/qa8.js"; // 担当 qa8
+import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -8415,6 +8415,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let x = fx.steps[fx.i];
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
     if (x && x.k === "pick" && x.elseIfNone && Array.isArray(ids) && !ids.length) return fxNext([], true); // 担当b（2回目）：1枚も選ばなかった（条件に合わなかった）ら、続く「そうでなければ」を使う
+    if (qa8Short(x, ids, fx.steps[fx.i + 1])) return flash(`${x.n}${/battle/.test(x.from) ? "体" : "枚"}そろわないので、この効果は使えません（「そうしたら」の続きも行いません）`, 3500), fxNext([], true); // 担当 qa8：「N体〜してもよい。そうしたら」は全部できる時だけ（ウェルカム・ヘルの公式Q&A）
     if (learnMe() && Array.isArray(ids) && ids.length && x && x.k === "pick") recordPick(myKey(), ids.map((id) => live.current.cards[id] && live.current.cards[id].n).filter(Boolean));
     if (x.k === "oact" && x.fighter && fxaOact(x, { ...fx, moved: (fxRef.current && fxRef.current.moved) || fx.moved }, ids, fxaApi(fx.src))) return fxNext(); // 選んだ自分のクリーチャー／相手のクリーチャー同士のバトル
     if (x.k === "pick" && (x.to === "sel" || x.to === "fight") && fxaPick(x, ids, fxaApi(fx.src))) return fxNext();

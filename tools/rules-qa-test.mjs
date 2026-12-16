@@ -294,6 +294,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const lb = Q.qa8AllLabel({ cards: { 1: { n: "A" }, 2: { n: "B" } } }, [1, 2], "battle", "grave", (z) => ({ battle: "バトルゾーン", grave: "墓地", hand: "手札", deck: "山札の下" })[z], "灼熱波");
   const lh = Q.qa8AllLabel({ cards: { 1: { n: "A" } } }, [1], "hand", "deck", (z) => ({ hand: "手札", deck: "山札の下" })[z], "X");
   ok(lb === "相手の《灼熱波》の効果：《A》《B》をバトルゾーンから墓地へ" && lh === "相手の《X》の効果：1枚を手札から山札の下へ", "相手の「自身の〜をすべて」：ログに効果の名前と見えるカードの名前（手札→山札は名前を出さない）");
+  const wh = ord("極魔王殿 ウェルカム・ヘル", "end"), je = ord("無限銀河ジ・エンド・オブ・ユニバース", "attack");
+  const jeI = je.findIndex((x) => x.k === "pick");
+  ok(Q.qa8Short(wh[0], [1, 2, 3], wh[1]) && !Q.qa8Short(wh[0], [1, 2, 3, 4], wh[1]) && !Q.qa8Short({ ...wh[0], upTo: true }, [1], wh[1]) && jeI >= 0 && Q.qa8Short(je[jeI], [1, 2], je[jeI + 1]), "「N体〜してもよい。そうしたら」はN体そろう時だけ（ウェルカム・ヘル：3体では龍解できない／ジ・エンド・オブ・ユニバース：10枚そろわなければ勝てない）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

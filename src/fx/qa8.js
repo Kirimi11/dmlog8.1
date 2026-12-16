@@ -41,3 +41,9 @@ export function postQa8(steps) {
   }
   return out;
 }
+
+// 「〜をN体（N枚）選び、〜してもよい。そうしたら、〜」：N体そろわない（選んだ数が足りない）ときは、その手順も続きも行わない
+// （極魔王殿 ウェルカム・ヘル：クリーチャーが3体しかなければ、破壊して龍解することはできない。公式Q&A）。「N体まで」（upTo）は対象外
+export function qa8Short(x, ids, next) {
+  return !!(x && x.k === "pick" && x.may && !x.upTo && (x.n || 1) > 1 && (x.n || 1) < 99 && Array.isArray(ids) && ids.length > 0 && ids.length < (x.n || 1) && next && next.ifPrev);
+}
