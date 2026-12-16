@@ -874,6 +874,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [snapRetry, setSnapRetry] = useState(0);
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   const oppSnapRef = useRef(null);
+  setNoCiv(qa5JoeOn(st, oppSnap)); // 担当 qa5：希望のジョー星がバトルゾーンにある間は、すべてのカードが文明を失う
+  useEffect(() => () => setNoCiv(false), []); // 担当 qa5
   const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
   const oppDestRef = useRef(""); // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
