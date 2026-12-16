@@ -14,6 +14,7 @@ import { normA5, preA5 } from "./fx/a5.js";
 import { normD6, extra_d6 } from "./fx/d6.js";
 import { normD7, extra_d7 } from "./fx/d7.js";
 import { normD8, extra_d8 } from "./fx/d8.js";
+import { oppActH3 } from "./fx/h3.js"; // 担当 hunt3
 import { normA9, extra_a9 } from "./fx/a9.js"; // 担当 a（9回目）
 import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
 import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
@@ -1816,6 +1817,8 @@ function parseSentenceCore(s0, ctx) {
   // 相手のカードに干渉する効果（対戦では相手の画面で動かす。一人回しでは省略）
   const oa = parseOppAct(s);
   if (oa) return [{ ...oa, text: s0 }];
+  // 担当 hunt3：「相手は自身の〜」「相手に〜させる」は、相手の画面で相手が処理する（src/fx/h3.js）
+  { const h3 = oppActH3(s, s0, ctx, parseSentence); if (h3) return h3; }
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
   // カードを動かさない、しばらく続く効果（パワー・攻撃できない・離れないなど）は、覚えておくメモにする
@@ -2425,6 +2428,7 @@ export function stepLabel(x) {
     case "auramove":
       return `付いていたオーラをすべて${ZJ[x.to]}へ`;
     case "pick":
+      if (x.keep) return `${ZJ[x.from]}から残す${String(x.cond || "カード").replace(/^残す|（ほかは[^）]*）$/g, "")}を${x.n}枚選ぶ（残りは${ZJ[x.to] || "墓地"}へ）${opt}`; // 担当 hunt3：選んだものを残す
       if (x.to === "auraon") return `${ZJ[x.from]}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、このクリーチャーに付ける${opt}`; // オーラ（src/fx/aura.js）
       if (x.to === "hyperon") return `バトルゾーンから${x.cond ? `「${x.cond}」を` : ""}${x.n}枚選んで、ハイパーモードを解放する${opt}`;
       if (x.to === "cast") return `${ZJ[x.from]}${x.from2 ? `または${ZJ[x.from2]}` : ""}から${x.cond ? `「${x.cond}」を` : ""}${x.n}枚${x.upTo ? "まで" : ""}選んで、コストを支払わずに使う${opt}`;
