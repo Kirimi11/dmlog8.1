@@ -288,6 +288,12 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const fl = { z: { shield: [5] }, cards: { 5: { up: true } } };
   const f0 = Q.qa8PayCount(fl, "shield", true);
   fl.cards[5].up = false;
+  const ord = (n, m) => ((effectsOf(card(n), m) || {}).steps || []);
+  const toy = ord("TOYザマス", "creature"), cy = ord("サイバー・ハンド", "spell"), bk = ord("雪精 バケラッタ", "creature");
+  ok(toy.length === 1 && toy[0].k === "opp" && /一番下に置く。その後、相手は自身の山札の上から1枚目/.test(toy[0].text) && cy.length === 1 && /シャッフルする。その後、相手はカードを1枚引いてもよい/.test(cy[0].text) && bk.filter((x) => x.k === "opp").length === 1, "手で処理する依頼のあとの「その後、相手は自身の〜」は依頼にまとめる（相手の画面で順番が逆にならない：TOYザマス・サイバー・ハンド・雪精 バケラッタ）");
+  const lb = Q.qa8AllLabel({ cards: { 1: { n: "A" }, 2: { n: "B" } } }, [1, 2], "battle", "grave", (z) => ({ battle: "バトルゾーン", grave: "墓地", hand: "手札", deck: "山札の下" })[z], "灼熱波");
+  const lh = Q.qa8AllLabel({ cards: { 1: { n: "A" } } }, [1], "hand", "deck", (z) => ({ hand: "手札", deck: "山札の下" })[z], "X");
+  ok(lb === "相手の《灼熱波》の効果：《A》《B》をバトルゾーンから墓地へ" && lh === "相手の《X》の効果：1枚を手札から山札の下へ", "相手の「自身の〜をすべて」：ログに効果の名前と見えるカードの名前（手札→山札は名前を出さない）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

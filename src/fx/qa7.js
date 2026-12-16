@@ -58,7 +58,7 @@ export function postQa7(steps, reparse) {
     const nx = steps[i + 1];
     if (x.k === "opp" && nx && nx.k === "opp" && typeof x.text === "string" && typeof nx.text === "string") {
       const t0 = x.text.replace(/^または、相手のターンのはじめに、/, "");
-      if (BARE_PICK.test(t0) && /^(?:そうしたら、|その後、)?(?:この|その)ターン、|^相手は(?:それ|そのクリーチャー)|^そうしたら、/.test(nx.text)) {
+      if (BARE_PICK.test(t0) && /^(?:そうしたら、|その後、)?(?:この|その)ターン、|^相手は(?:それ|そのクリーチャー|そのシールド|そのカード|そのエレメント)|^そうしたら、/.test(nx.text)) {
         out.push({ ...x, text: `${t0.replace(/。?$/, "。")}${nx.text}` });
         i++;
         continue;
