@@ -14047,7 +14047,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* ターンの切り替わりを帯で大きく知らせる（対戦：自分のターン・相手のターン、一人回し：自分のターンのはじめ） */}
-      {turnBanner && !coin && !(cpuStart && !vs) && (() => {
+      {/* 勝負がついた後・待合画面では「あなたのターン」の帯を出さない（終わった直後に始まったターンの帯が待合画面にかぶっていた） */}
+      {turnBanner && !coin && !(cpuStart && !vs) && !(vs && (vsPhase !== "game" || vsResult)) && (() => {
         const ms = turnBanner.ms || 2200;
         const opp = turnBanner.tone === "opp";
         const c1 = opp ? "34,52,104" : "160,52,34";
