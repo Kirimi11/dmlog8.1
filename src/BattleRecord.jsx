@@ -8427,6 +8427,12 @@ export default function BattleRecord() {
 
       {screen === "analysis" && (
       <>
+      {/* 記録が0件のときは画面が真っ白にならないよう、ひとこと出す */}
+      {(matches || []).length === 0 && (
+        <section style={styles.chartCard}>
+          <div style={styles.empty}>まだ記録がありません。記録をつけると、ここに勝率のグラフや分析が出ます。</div>
+        </section>
+      )}
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && (
         <section style={styles.chartCard}>
