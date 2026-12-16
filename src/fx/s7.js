@@ -193,12 +193,16 @@ export function s7Rules(card) {
   if (!card || !card.e) return [];
   const key = (card.n || "") + "\u0000" + [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
   if (ruleCache.has(key)) return ruleCache.get(key);
+  const out = rulesRaw(card);
+  ruleCache.set(key, out);
+  return out;
+}
+function rulesRaw(card) {
   const out = [];
   for (const s0 of sentsS7(card)) {
     const { lbl, s } = splitLbl(s0);
     for (const r of parseOne(s)) out.push({ ...r, lbl, text: s0 });
   }
-  ruleCache.set(key, out);
   return out;
 }
 function whoOf(w) {
@@ -389,6 +393,11 @@ export function s7Repl(card) {
   if (!card || !card.e) return [];
   const key = (card.n || "") + "\u0000" + card.e;
   if (replCache.has(key)) return replCache.get(key);
+  const out = replRaw(card);
+  replCache.set(key, out);
+  return out;
+}
+function replRaw(card) {
   const out = [];
   for (const s0 of sentsS7(card)) {
     const { lbl, s } = splitLbl(s0);
@@ -408,7 +417,6 @@ export function s7Repl(card) {
       out.push({ ...base, who: "ally", f: x.f, other: !!both || x.other, tapped: x.tap === "tapped" });
     }
   }
-  replCache.set(key, out);
   return out;
 }
 
@@ -433,8 +441,8 @@ export function s7Notes(card) {
   if (!card || !card.e) return [];
   const key = (card.n || "") + "\u0000" + card.e;
   if (noteCache.has(key)) return noteCache.get(key);
-  const auto = new Set(s7Rules(card).filter((r) => r.k !== "manual" && !r.lbl).map((r) => r.text));
-  s7Repl(card).forEach((r) => auto.add(r.text));
+  const auto = new Set(rulesRaw(card).filter((r) => r.k !== "manual" && !r.lbl).map((r) => r.text));
+  replRaw(card).forEach((r) => auto.add(r.text));
   const out = sentsS7(card).filter((s) => !auto.has(s) && W4_RX.test(s) && noteable(s) && !doneElsewhere(card, s));
   noteCache.set(key, out);
   return out;
@@ -484,6 +492,7 @@ export function s7EvNotes(card, ev, o = {}) {
 }
 // s2 の「手で確かめる」の文 t（空白なし）を、s7 が自動で処理しているか
 export function s7Auto(card, t) {
+  if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   return s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && splitLbl(r.text).s === k.replace(/^[^、。:：]{1,12}[:：―−-]/, (a) => (INLINE_LBL.test(a.slice(0, -1)) ? "" : a))) || s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && r.text === k);
 }
