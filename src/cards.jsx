@@ -1,7 +1,7 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
@@ -2071,10 +2071,12 @@ function useCardSearch() {
   const textData = useCardText(!!ability.trim() || kws.length > 0);
   const defs = useKeywordDefs();
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
-  const active = !!q.trim() || condCount > 0;
+  // カード名の入力は先に画面へ出し、重い検索はそのあとで（スマホで1文字ごとに入力が引っかからないように）
+  const dq = useDeferredValue(q);
+  const active = !!dq.trim() || condCount > 0;
   const hits = useMemo(
-    () => (active ? searchCards(db, q, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0 }) : []),
-    [db, q, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs]
+    () => (active ? searchCards(db, dq, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0 }) : []),
+    [db, dq, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs]
   );
   useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort]);
   const clearConds = () => {
