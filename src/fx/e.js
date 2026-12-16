@@ -204,9 +204,9 @@ export function millWatcher(card) {
 export function manaMods(card) {
   const ls = linesOf(card);
   return {
-    allCivs: ls.some((l) => /^自分のマナゾーンにあるカードは、すべての文明を持つ。?$/.test(l)),
+    allCivs: ls.some((l) => /^自分のマナゾーンにあるカード(?:は、すべての文明を持つ|を、?すべての文明のカードとして扱う)。?$/.test(l)), // コートニーなど「〜すべての文明のカードとして扱う」も同じ
     // 久遠の本質の月面：「自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ」
-    twinAllCivs: ls.some((l) => /^自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ。?$/.test(l)),
+    twinAllCivs: ls.some((l) => /^自分のマナゾーンにあるツインパクトカード(?:は、すべての文明を持つ|を、?すべての文明のカードとして扱う)。?$/.test(l)),
     untapCharged: ls.some((l) => /^カードを自分の手札からマナゾーンに置いた時、そのカードをアンタップする。?$/.test(l)),
     twinUntap: ls.some((l) => /^ツインパクトカードを自分のマナゾーンに置いた時、(?:自分の)?マナゾーン(?:にある|の)カードを1枚アンタップする。?$/.test(l)),
   };
