@@ -143,5 +143,13 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(C.pickUse([rm], null, 4, [], { turn: 4, free: 5, oboard: 1 }) === rm, "相手にクリーチャーがいれば使う");
 }
 
+// ---- 13. カードの種類：S・トリガーの説明（手札に加える時）をドローに数えない ----
+{
+  const { cardTags } = await import(new URL("../src/cpuPolicy.js", import.meta.url).href);
+  const dh = cardTags({ t: "呪文", e: "S・トリガー（この呪文を自分のシールドゾーンから手札に加える時、コストを支払わずにすぐ唱えてもよい）\n相手のクリーチャーを1体選び、破壊する。" });
+  ok(dh.removal && dh.trigger && !dh.draw, `デーモン・ハンドは除去で、ドローではない（${Object.keys(dh)}）`);
+  ok(cardTags({ t: "呪文", e: "S・トリガー\nクリーチャーを1体選び、持ち主の手札に戻す。" }).removal, "「クリーチャーを1体選び、手札に戻す」も除去に数える");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

@@ -371,12 +371,13 @@ export function cardTags(c) {
   if (!c) return out;
   const faces = [c, ...(c.b || [])];
   const t = faces.map((f) => f.t || "").join(" ");
-  const e = faces.map((f) => [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n")).join("\n");
+  // （）の中は能力の説明（S・トリガーの「シールドゾーンから手札に加える時」など）：ドロー・除去などに数えない
+  const e = faces.map((f) => [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n")).join("\n").replace(/（[^（）]*）|\([^()]*\)/g, "");
   if (/クリーチャー/.test(t)) out.creature = 1;
   if (/呪文/.test(t)) out.spell = 1;
   if (/カードを\d*枚?引|カードを引く|引いてもよい|手札に加え/.test(e)) out.draw = 1;
   if (/山札の上から[^。]{0,20}マナゾーンに置|マナゾーンに置いてもよい|マナ加速/.test(e)) out.boost = 1;
-  if (/相手の[^。]{0,40}クリーチャー[^。]{0,50}(?:破壊|手札に戻|マナゾーンに置|山札の(?:上|下)に|墓地に置|シールド化)/.test(e)) out.removal = 1;
+  if (/相手の[^。]{0,40}クリーチャー[^。]{0,50}(?:破壊|手札に戻|マナゾーンに置|山札の(?:上|下)に|墓地に置|シールド化)/.test(e) || /(?:^|[。\n])クリーチャーを\d+体(?:まで)?選び[^。]{0,30}(?:破壊|手札に戻|マナゾーンに置|山札の(?:上|下)に)/.test(e)) out.removal = 1;
   if (/相手の手札[^。]{0,30}(?:捨て|墓地)/.test(e)) out.handes = 1;
   if (/ブロッカー/.test(e.replace(/相手の[^。]*ブロッカー/g, ""))) out.blocker = 1;
   if (/S・トリガー|Ｓ・トリガー/.test(e)) out.trigger = 1;
