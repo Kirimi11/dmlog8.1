@@ -29,7 +29,7 @@ import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
 import { s6Buffs, s6Per } from "./fx/s6.js";
-import { extra_qa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
+import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -287,6 +287,7 @@ export function cleanText(e) {
   t = normS5(t); // 担当 s5（src/fx/s5.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
+  t = normQa4(t); // 担当 qa4（src/fx/qa4.js）：軽減したときだけ使う「出た時」
   return normA2(normC(t));
 }
 
@@ -542,6 +543,7 @@ export function parseIf(c0) {
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
+  if ((x = condQa4(c))) return x; // 担当 qa4：コストを少なくして召喚していれば
   if ((x = condA2(c))) return x; // 担当 a（2回目）：攻撃している相手・出たターン（src/fx/a2.js）
   if ((x = condA4(c))) return x; // 担当 a（3回目）：攻撃中・このターン1つ目の呪文（src/fx/a4.js）
   if (/^自分のシールドが1つも$/.test(c)) return { zone: "shield", n: 1, op: "以上" };

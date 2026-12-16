@@ -46,7 +46,7 @@ import { fxd8Run, perD8 } from "./fx/d8.js"; // 担当 d（7回目）
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
-import { qa4NoteTap, qa4TapView, perQa4 } from "./fx/qa4.js"; // 担当 qa4
+import { qa4NoteTap, qa4TapView, perQa4, ifQa4, qa4CostRows } from "./fx/qa4.js"; // 担当 qa4
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
@@ -6219,6 +6219,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       out.push(...rows);
       if (stop) out.forEach((r) => r.type === "toggle" && r.red > 0 && !r.free && ((r.on = false), (r.note = `相手の《${stop}》の効果で使えない・${r.note}`)));
     }
+    if (s0.cards[id] && s0.cards[id].c) out.push(...qa4CostRows(s0.cards[id].c, mode)); // 担当 qa4：「召喚コストを2少なくしてもよい。そうしたら、このクリーチャーが出た時、〜」
     out.push(...s6Rows(id, mode, s0, out)); // 担当 s6：「各ターンに一度」「初めて召喚する」の軽減・コストの下限・マナをすべての文明として使う
     return out;
   };
@@ -6296,7 +6297,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromHand = zoneOf(live.current, id) === "hand";
     const reds = fromHand && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? redsFor(id, mode) : [];
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
-    const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost);
+    const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip); // qa4cip：軽減を使うかで「出た時」が変わる（担当 qa4）
     if ((fromHand || (alt && alt.fromZone)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
       const on = {};
       reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
@@ -6344,6 +6345,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const e3 = reds.find((r) => r.eot && on[r.key]);
       if (e3 && mode === "creature") alt2 = { ...(alt2 || {}), mark: "eot", markVal: { t: s0.turn, to: e3.eot.to, bottom: false, draw: e3.eot.draw || 0 } };
     }
+    if (mode === "creature" && reds.some((r) => r.qa4cip && on[r.key])) alt2 = { ...(alt2 || {}), mark: "qa4cip", markVal: s0.turn }; // 担当 qa4：軽減して召喚した印（出た時の条件）
     // 担当 s6：「各ターンに一度」の軽減を使った印・「そうしたら、このクリーチャーを破壊する」（タンクリオ）・「タップして出る」（泥名）
     {
       const r6 = reds.filter((r) => r.s6 && on[r.key] && (r.once || r.killSrc));
@@ -7767,6 +7769,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const ifOk = (c, s0 = live.current, ctx = fxRef.current) => {
     const neg = (r) => (c.neg ? !r : r);
     const src = ctx && ctx.src;
+    if (c.qa4) return neg(ifQa4(c, s0, src)); // 担当 qa4：コストを少なくして召喚していれば（src/fx/qa4.js）
     if (c.a12) return neg(ifA12(c, s0, src, { stamp: a12Stamp(s0) })); // 担当 a（12回目）（src/fx/a12.js）
     // 担当 c：「各ターン、はじめて〜した時」（そのターン1度だけ）・「自分が〇〇の呪文を唱えた時」
     if (c.cx) {

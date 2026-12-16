@@ -59,3 +59,27 @@ export function perQa4(p, cur, api) {
   }
   return null;
 }
+
+// ---------- 「このクリーチャーの召喚コストを2少なくしてもよい。そうしたら、（このターン、）このクリーチャーが出た時、〜」（帝神龍装 ティーゾリス・ボルザード・ゴールド・ドラゴン） ----------
+// 言いかえ（cleanText の最後）：軽減を使った時だけ「出た時」を使うように、条件つきの「出た時」にする
+const RCIP = /このクリーチャー(?:の召喚コスト|を召喚するコスト)を(\d+)少なくしてもよい。そうしたら、(?:このターン、)?このクリーチャーが(?:バトルゾーンに)?出た時、/g;
+export function normQa4(t) {
+  return String(t || "").replace(RCIP, (m0, n) => `このクリーチャーの召喚コストを${n}少なくしてもよい。\nこのクリーチャーが出た時、コストを少なくして召喚していれば、`);
+}
+// 条件（effects.js の parseIf から）：「コストを少なくして召喚していれば」
+export function condQa4(c) {
+  return /^コストを少なくして召喚して(?:い)?(?:れば|た)?$/.test(String(c || "")) ? { qa4: "rcip" } : null;
+}
+// 条件の判定（SoloPlay.jsx の ifOk から）：このターン、このカードを軽減して召喚したか（cards[id].qa4cip にターンを覚える）
+export function ifQa4(c, s0, src) {
+  if (c.qa4 === "rcip") return !!(src != null && s0.cards[src] && s0.cards[src].qa4cip === s0.turn);
+  return false;
+}
+// 支払いの画面の行（SoloPlay.jsx の redsFor から）
+export function qa4CostRows(card, mode) {
+  if (mode !== "creature" || !card || !card.e) return [];
+  const t = String(card.e).normalize("NFKC");
+  const m = t.match(/このクリーチャー(?:の召喚コスト|を召喚するコスト)を(\d+)少なくしてもよい。そうしたら、(?:このターン、)?このクリーチャーが(?:バトルゾーンに)?出た時、([^。]+)。/);
+  if (!m) return [];
+  return [{ key: "qa4cip", type: "toggle", red: +m[1], qa4cip: true, label: `コストを${m[1]}少なく`, note: `使うか選べる・使うと出た時に「${m[2]}」`, on: false, src: null }];
+}

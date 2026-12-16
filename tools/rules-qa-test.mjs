@@ -155,4 +155,11 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(!!TS && TS.k === "oact" && TS.to === "deck" && TS.bottom && TS.f.max === 6, "タイム・ストップン：相手のコスト6以下のクリーチャーを山札の下へ");
   ok(VB.length === 1 && VB[0].k === "oact" && VB[0].look && VB[0].to === "deck" && VB[0].bottom && VB[0].draw === 1, "バビロニア：相手の手札を見て1枚を山札の下へ・相手は1枚引く");
 }
+// 照合4：「このクリーチャーの召喚コストを2少なくしてもよい。そうしたら、このターン、このクリーチャーが出た時、自分のクリーチャーを1体破壊する」（帝神龍装 ティーゾリス）：軽減したときだけ
+{
+  const TZ = ((effectsOf(card("帝神龍装 ティーゾリス"), "creature") || {}).steps || []);
+  const { ifQa4, qa4CostRows } = await import("../src/fx/qa4.js");
+  ok(TZ[0] && TZ[0].k === "if" && TZ[0].c.qa4 === "rcip" && TZ[1] && TZ[1].ig === TZ[0].g, "ティーゾリス：軽減して召喚したときだけ自分のクリーチャーを破壊");
+  ok(ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: { qa4cip: 3 } } }, 1) && !ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: {} } }, 1) && qa4CostRows(card("帝神龍装 ティーゾリス"), "creature")[0].red === 2, "ティーゾリス：軽減の行と印");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
