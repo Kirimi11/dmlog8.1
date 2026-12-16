@@ -94,4 +94,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const MC = ((effectsOf(card("メタルカオスクラッパー・ドラゴン"), "creature") || {}).steps || [])[1];
   ok(!!MC && MC.k === "oact" && MC.ifPrev && MC.f.dyn && MC.f.dyn.add === -1 && MC.f.dyn.cnt[0] === "movedCost", "メタルカオスクラッパー・ドラゴン：捨てたカードよりコストが小さい相手のエレメントを破壊");
 }
+// Q&A 2026.4.10（傀儡秘宝ベンゾルス）：条件で「S・トリガー」を与えるだけのカード（宝魂剣と獄門盾の決断）は「S・トリガー」を持つカードとして数えない
+{
+  const f = parseFilter("「S・トリガー」を持つカード");
+  ok(!matchFilter(f, card("宝魂剣と獄門盾の決断"), "grave") && matchFilter(f, card("デーモン・ハンド"), "grave"), "ベンゾルス：宝魂剣と獄門盾の決断は「S・トリガー」を持つカードではない（Q&A 2026.4.10）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
