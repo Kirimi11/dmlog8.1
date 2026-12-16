@@ -25,7 +25,7 @@ export function civFit(cards, mana) {
 }
 
 // hand：[{ id, n, cost, civ: [文明], dup? }]、mana：[[そのマナの文明]]、charged：このターンもうマナに置いた
-// opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
+// opt：{ dq：デッキの枚数 { 名前: 枚数 }, turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
 // 除去だけのカード（ドロー・マナ加速・ハンデス・クリーチャーではない）
 const remOnly = (c) => !!(c && c.tags && c.tags.removal && !c.tags.creature && !c.tags.draw && !c.tags.boost && !c.tags.handes);
@@ -49,12 +49,17 @@ export function makePlan(hand, mana, charged, opt = {}) {
   const chargeVal = (c, rem) => {
     let s = 0;
     // 同じ切り札が手札に3枚以上あれば1枚は置いてよい。2枚でも、この先のターンでは使えないほど重いなら1枚は置いてよい
-    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : 6; }
+    // デッキに4枚以上入っている切り札（opt.dq：デッキの枚数）は、この先のターンで使えないなら1枚置いてもよい（今使える軽いカードを使うほうが得）
+    if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : nn === 1 && ((opt.dq || {})[c.n] || 0) >= 4 && (c.cost || 0) > maxMana ? 2.5 : 6; }
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
     // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
     const isRem = (x) => role(x.n) === "removal" || !!(x.tags && x.tags.removal);
     if (opt.ocr > 0 && isRem(c) && !rem.some((x) => x !== c && isRem(x))) s -= 3;
     if (rem.filter((x) => x.n === c.n).length > 1) s += 1; // 同じカードがまだある
+    // マナ加速・コンボのパーツ・大事なカード（デッキの理解の役わり）は、使うと得をするのでマナに置きにくく（マナが少ないうちほど）
+    const rl = role(c.n);
+    if (rl === "boost" && (mana || []).length < 8) s -= 1.5;
+    else if (rl === "combo" || rl === "key") s -= 1.5;
     s += (c.cost || 0) * 0.05;
     return s;
   };
@@ -105,6 +110,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
           if (need.size > m) s -= 2;
           sub.forEach((a) => sub.forEach((b) => a !== b && (s += 0.5 * Math.min(3, combo[a.n + "→" + b.n] || 0))));
           sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
+          // マナ加速は早く使うほど、あとのターンのマナが増える
+          sub.forEach((c) => c.tags && c.tags.boost && !c.tags.creature && k < H - 1 && st.m < 8 && (s += 0.5));
           // 前の計画と同じ（同じターンに同じカード）なら少し足す
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
           // このターンのマナを余らせるのはいちばん損：前の計画どおり（多色をタップして置く など）でも、このターンに使えるマナが減るなら選ばない

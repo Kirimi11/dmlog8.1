@@ -14,6 +14,7 @@ import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
 import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
 import { demoExOf, demoLabel, reasonEffects, REASON_OPTS } from "./cpuDemo.js";
 import { comboChargeFx, comboUseFx, routeKey } from "./cpuCombo.js";
+import { civFit } from "./cpuPlan.js";
 import { princFx, teachPrinciple, loadGames, loadPrincEdits } from "./cpuPrinciples.js";
 import { readReason, isFiller } from "./cpuReason.js";
 import { editDeckInfo, loadDeckInfo, mergeDeckInfo } from "./cpuDeck.js";
@@ -368,6 +369,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
     s += baseCharge(c, cands, turn, ctx, rl);
     s += ROLE_CH[rl(c.n)] || 0; // 答えてもらった役わり（なければデッキの理解の役わり）
+    if (rl(c.n) === "boost" && ((ctx && ctx.mana) != null ? ctx.mana : turn) < 7) s -= 1.5; // マナ加速は使うと得（マナが少ないうち）。マナに置かない
     s += comboChargeFx(ctx && ctx.combo, c); // コンボのパーツは置かない（cpuCombo.js）
     // 教えてもらった方針：多色・大きいカード・同じカードが多いもの・呪文/クリーチャーをマナに。切り札・優先して使う種類は置きにくく
     const tg = c.tags || {};
@@ -429,6 +431,26 @@ export function pickCharge(cands, p, turn, ctx = null) {
   return r.length ? r[0].c : null;
 }
 // 使うカード：その人がそのターンあたりによく使ったカードほど先に、なければコストが大きいものから
+// 山札から必ず減る枚数（引くかどうか選べないドロー・山札の上からマナ／墓地／シールド／手札へ）。「〜てもよい」「〜まで」「相手の」は数えない。
+// when："use"（使った時・出た時）／"atk"（攻撃する時）。ツインパクトは面ごとの多いほう
+const DRAIN_RE = [/カードを(\d+)枚引/g, /カードを引く/g, /自分の山札の上から(\d+)枚を(?:タップして)?(?:マナゾーン|墓地|シールド化|手札)/g];
+export function deckDrain(c, when = "use") {
+  if (!c) return 0;
+  return Math.max(0, ...[c, ...(c.b || [])].map((f) => {
+    const e = [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n").replace(/（[^（）]*）|\([^()]*\)/g, "");
+    let n = 0;
+    // 「山札の上からN枚を見る。そのうち…を手札・マナ・墓地に」（残りを山札に戻さない）：N枚とも減る
+    if (when === "use") [...e.matchAll(/([^。\n]*)自分の山札の上から(\d+)枚を見る。(そのうち[^。\n]*)/g)].forEach((m) => !/山札/.test(m[3]) && !/てもよい/.test(m[1]) && (!/時/.test(m[1]) || /出た時|唱えた時/.test(m[1])) && (n += +m[2]));
+    e.split(/[。\n]/).forEach((x) => {
+      if (/てもよい|まで|相手の山札|かわりに|ターンのはじめ|ターンの終わり|破壊された時|離れた時|ブレイクされた時/.test(x)) return;
+      const atk = /攻撃する時/.test(x);
+      if ((when === "atk") !== atk) return;
+      if (when === "use" && /時/.test(x) && !/出た時|唱えた時|シールドゾーンに置かれた時/.test(x)) return;
+      DRAIN_RE.forEach((re) => [...x.matchAll(re)].forEach((m) => (n += +(m[1] || 1))));
+    });
+    return n;
+  }));
+}
 export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   if (!cands.length) return null;
   const pf = policyNow(p, ctx);
@@ -446,6 +468,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
     // 山札が少ないときは、ドローだけの呪文は使わない（山札切れで負ける）
     if ((tg.draw || tg.boost) && !tg.creature && !tg.removal && ctx && ctx.deckN != null && ctx.deckN <= 5 && !lethalish) return false;
+    // 使うと山札が必ず減る（引くかどうか選べない）：残りがなくなる（次のターンに引けず負ける）なら、とどめのとき以外は使わない（c.dr：deckDrain）
+    if (c.dr > 0 && ctx && ctx.deckN != null && c.dr >= ctx.deckN && !lethalish) return false;
     // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
     if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）
@@ -717,6 +741,15 @@ export function worthHit(ctx, t = {}) {
 }
 // 攻撃しても、相手のタップしていないブロッカー（こちらより大きいか同じパワー）に止められて負けるだけか
 // ただし、攻撃できるクリーチャーがブロッカーより多く、止められずに通る攻撃がブロッカーの数以上あるなら、数で押す（1体のブロッカーは1回しかブロックできない）
+// 前に攻撃をやめた（くせ・負けるだけ）クリーチャーを、もう一度考えるか：場面がはっきり良くなった（相手のブロッカーがタップした・いなくなった・とどめをさせる）とき
+// prev：やめたときの強さ（負けるだけでやめたときは 0）
+// 今の強さが「必ず攻撃する」強さ（0.7 以上）になって、やめたときより上がったときも（くせでやめたあと、相手のブロッカーがいなくなった など）
+// 1ターンに攻撃を考える回数の上限：ふつうは8回。クリーチャーが多い（Zラッシュなどでアンタップする）ときは、その2倍まで（20回まで）
+export const atkCap = (bzN) => Math.max(8, Math.min(20, (bzN || 0) * 2));
+export function retryAtk(p, ctx, a, prev) {
+  const e = attackEdge(p, ctx, a);
+  return e >= (prev || 0) + 0.2 || (e >= 0.7 && e > (prev || 0));
+}
 export function suicideAtk(ctx, myP) {
   if (!ctx || ctx.lethal || !(ctx.oblk > 0)) return false;
   if (swarmOk(ctx)) return false;
@@ -1887,10 +1920,16 @@ export function payPick(free, need, cost, later = []) {
     const m = byFew.find((x) => !chosen.includes(x) && x.civ.includes(v));
     if (m) chosen.push(m);
   });
-  free
-    .filter((x) => !chosen.includes(x))
-    .sort((a, b) => keepV(a) - keepV(b) || a.civ.length - b.civ.length)
-    .forEach((x) => chosen.length < cost && chosen.push(x));
+  // 残りは1枚ずつ、払ったあとのマナでこのあとのカードがなるべく多く払える（文明が残る）ものから。
+  // （前は文明の「要る度」だけで選び、同じ文明のマナを続けて使い切って、次のカードの文明がなくなることがあった）
+  const fitN = (pool) => later.filter((cv) => civFit([{ civ: cv || [] }], pool.map((m) => m.civ))).length;
+  while (chosen.length < cost) {
+    const rest = free.filter((x) => !chosen.includes(x));
+    if (!rest.length) break;
+    const sc = (x) => fitN(rest.filter((y) => y !== x));
+    rest.sort((a, b) => sc(b) - sc(a) || keepV(a) - keepV(b) || a.civ.length - b.civ.length);
+    chosen.push(rest[0]);
+  }
   return chosen.map((x) => x.id);
 }
 

@@ -210,5 +210,78 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(!p2.now.includes("水2"), `水の単色がなければ、多色を置いても今は水2を使えない（${p2.text}）`);
 }
 
+// ---- 3回目：攻撃をやめたクリーチャーをもう一度考える ----
+{
+  // 1000のクリーチャーは6000のブロッカーに止められるのでやめた（強さ0）。そのあとブロッカーがタップし、相手のシールドも0枚：とどめをさせる
+  const before = { oshield: 1, oblk: 1, oblkP: 6000, oboard: 1, omax: 6000, board: 3, shield: 5, ready: 1 };
+  const after = { oshield: 0, oblk: 0, oblkP: 0, oboard: 1, omax: 6000, board: 3, shield: 5, ready: 1, lethal: true };
+  ok(!C.retryAtk(null, before, { p: 1000 }, 0), "ブロッカーがまだ起きていれば、もう一度は攻撃しない");
+  ok(C.retryAtk(null, after, { p: 1000 }, 0), "ブロッカーがタップしてとどめをさせるなら、やめたクリーチャーでも攻撃する");
+  ok(C.atkCap(3) === 8 && C.atkCap(9) === 18 && C.atkCap(30) === 20, "攻撃の回数の上限：クリーチャーが9体なら18回（8回で止まって、残りのクリーチャーが攻撃しなかった）");
+  // くせでやめた（強さ0.65：相手にブロッカー4000）。そのブロッカーが倒されて相手の盤面が空になった
+  const empty = { oshield: 2, oblk: 0, oblkP: 0, oboard: 0, omax: 0, board: 2, shield: 5, ready: 1 };
+  ok(C.retryAtk(null, empty, { p: 6000 }, 0.65), `相手の盤面が空になったら、くせでやめたクリーチャーも攻撃する（${C.attackEdge(null, empty, { p: 6000 })}）`);
+  ok(!C.retryAtk(null, { ...empty, oboard: 1, oblk: 1, oblkP: 4000, omax: 4000 }, { p: 6000 }, C.attackEdge(null, { ...empty, oboard: 1, oblk: 1, oblkP: 4000, omax: 4000 }, { p: 6000 })), "場面が変わらなければ、もう一度は考えない");
+}
+
+// ---- 3回目：引くかどうか選べない効果で山札がなくならないように ----
+{
+  const dd = { n: "デドダム", t: "クリーチャー", e: "このクリーチャーが出た時、自分の山札の上から3枚を見る。そのうちの1枚を手札に加え、1枚をマナゾーンに置き、残りの1枚を墓地に置く。" };
+  const br = { n: "ブレイン", t: "呪文", e: "S・トリガー\nカードを3枚引く。" };
+  const may = { n: "任意", t: "呪文", e: "カードを2枚まで引いてもよい。" };
+  const look = { n: "見る", t: "クリーチャー", e: "このクリーチャーが出た時、自分の山札の上から3枚を見る。そのうちの1枚を手札に加え、残りを好きな順序で山札の下に置く。" };
+  const atk = { n: "攻撃ドロー", t: "クリーチャー", e: "このクリーチャーが攻撃する時、カードを1枚引く。" };
+  ok(C.deckDrain(dd) === 3 && C.deckDrain(br) === 3, `必ず減る枚数（見て3枚とも手札・マナ・墓地へ＝3、3枚引く＝3）（${C.deckDrain(dd)}・${C.deckDrain(br)}）`);
+  ok(C.deckDrain(may) === 0 && C.deckDrain(look) === 0, "「引いてもよい」「残りを山札に戻す」は数えない");
+  ok(C.deckDrain(atk) === 0 && C.deckDrain(atk, "atk") === 1, "攻撃する時のドローは、攻撃のほうに数える");
+  const a1 = { id: 1, n: "デドダム", cost: 4, tags: { creature: 1, draw: 1, boost: 1 }, dr: 3, playable: true };
+  const a2 = { id: 2, n: "ふつう", cost: 2, tags: { creature: 1 }, dr: 0, playable: true };
+  const cx = { turn: 9, free: 6, deckN: 3, oshield: 4, hand: 3 };
+  ok(C.pickUse([a1], null, 9, [], cx) === null, "山札3枚で、出た時に山札が3枚減る（選べない）クリーチャーは使わない（次のターンに引けず負ける）");
+  ok(C.pickUse([a1, a2], null, 9, [], { ...cx, deckN: 6 }) != null, "山札が多ければ使う");
+  ok(C.pickUse([a1], null, 9, [], { ...cx, lethal: true }) === a1, "とどめのときは使う");
+}
+
+// ---- 3回目：切り札を守るか、今使える1コストを使うか ----
+{
+  const P = (id, n, cost, civ, tags) => ({ id, n, cost, civ, tags });
+  const hand = [P(1, "ブレイズ", 1, ["火"], { creature: 1 }), P(2, "青銅", 3, ["自然"], { creature: 1, boost: 1 }), P(3, "ボルシャック", 6, ["火"], { creature: 1 }), P(4, "デーモン", 6, ["闇"], { spell: 1, removal: 1 }), P(5, "青銅", 3, ["自然"], { creature: 1, boost: 1 }), P(6, "青銅", 3, ["自然"], { creature: 1, boost: 1 })];
+  const role = (n) => (n === "ボルシャック" ? "fin" : "");
+  const one = makePlan(hand, [["闇"]], false, { turn: 2, role, free: 1, ocr: 1, dq: { ボルシャック: 2 } });
+  ok(one.charge !== "ボルシャック", `デッキに少ししかない切り札は守る（${one.text}）`);
+  const many = makePlan(hand, [["闇"]], false, { turn: 2, role, free: 1, ocr: 1, dq: { ボルシャック: 8 } });
+  ok(many.charge === "ボルシャック" && many.now.includes("ブレイズ"), `デッキに8枚ある切り札（当分使えない）は1枚マナに置き、今使える1コストを使う（${many.text}）`);
+  const cands = hand.map((h) => ({ ...h, dup: hand.filter((x) => x.n === h.n).length - 1, playable: h.n === "ブレイズ" ? false : false, newCiv: !["闇"].some((v) => h.civ.includes(v)), multi: false }));
+  const pick = C.pickCharge(cands, { notes: { roles: { ボルシャック: "fin" } } }, 2, { turn: 2, mana: 1, free: 1, plan: many });
+  ok(pick && pick.n === "ボルシャック", `マナに置くカードも計画に合わせる（${pick && pick.n}）`);
+}
+
+// ---- 3回目：マナ加速（ハッスル・キャッスルなど）はマナに置かず使う ----
+{
+  const P = (id, n, cost, civ, tags) => ({ id, n, cost, civ, tags });
+  const hand = [P(1, "ハッスル", 3, ["自然"], { boost: 1 }), P(2, "X", 5, ["水"], { creature: 1 }), P(3, "Y", 4, ["水"], { creature: 1 }), P(4, "Z", 7, ["水", "自然"], { creature: 1 }), P(5, "W", 6, ["水"], { creature: 1 })];
+  const pl = makePlan(hand, [["自然"], ["水"], ["水"]], false, { turn: 4, role: (n) => (n === "ハッスル" ? "boost" : ""), free: 3, ocr: 1 });
+  ok(pl.charge !== "ハッスル", `デッキの理解で「マナ加速」のカードは、計画でマナに置かない（${pl.text}）`);
+  const cands = hand.map((h) => ({ ...h, dup: 0, playable: h.cost <= 4, multi: h.civ.length > 1 }));
+  const rk = C.rankCharge(cands, null, 4, { turn: 4, mana: 3, deck: { roles: { ハッスル: "boost" } } });
+  ok(rk[0].c.n !== "ハッスル", `マナに置くカードの順でも、マナ加速は下げる（${rk.map((x) => x.c.n + x.s).join(" ")}）`);
+}
+
+// ---- 3回目：マナの払い方で、次のカードの文明を残す ----
+{
+  // マナ：自然3・光2・水2。自然のコスト3を払ったあと、光水自然のコスト3を使いたい：自然を全部使わない
+  const fr = [["自然"], ["光"], ["自然"], ["水"], ["自然"], ["光"], ["水"]].map((civ, i) => ({ id: "m" + i, civ }));
+  const pk = C.payPick(fr, ["自然"], 3, [["光", "水", "自然"]]);
+  const rest = fr.filter((m) => !pk.includes(m.id));
+  ok(pk.length === 3 && rest.some((m) => m.civ.includes("自然")), `自然のマナを1枚残す（払う：${pk.map((id) => fr.find((m) => m.id === id).civ).join(",")}）`);
+}
+
+// ---- 3回目：同じカードを続けて使っただけはコンボにしない ----
+{
+  const du3 = { names: ["真気楼", "ドロー2"], steps: { 真気楼: ["draw", "fin"], ドロー2: ["draw"] }, meta: {}, combos: [], hide: [] };
+  const mc = CB.mineCombos({ "真気楼→真気楼": { c: 5 }, "真気楼→ドロー2": { c: 3 } }, du3);
+  ok(!mc.some((cb) => cb.routes.some((r) => (r.ex[r.steps[0]] || []).includes("真気楼") && (r.ex[r.steps[r.steps.length - 1]] || []).every((n) => n === "真気楼"))), `《真気楼》→《真気楼》はコンボにしない（${JSON.stringify(mc.map((x) => x.routes.map((r) => r.ex)))}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
