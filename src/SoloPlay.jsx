@@ -15062,7 +15062,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               }}
               style={gridBtn(true)}
             >
-              {(st.cards[useChoice].c.t || "").includes("呪文") ? "上の面を使う" : "クリーチャーとして召喚"}
+              {(st.cards[useChoice].c.t || "").includes("呪文") ? "上の面を使う" : !/クリーチャー/.test(st.cards[useChoice].c.t || "") && /タマシード/.test(st.cards[useChoice].c.t || "") ? "タマシードとして出す" : "クリーチャーとして召喚" /* 担当 a18：表がタマシードのツインパクト */}
             </button>
             <button
               onClick={() => {
