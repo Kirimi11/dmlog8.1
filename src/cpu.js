@@ -743,8 +743,10 @@ export function worthHit(ctx, t = {}) {
 // ただし、攻撃できるクリーチャーがブロッカーより多く、止められずに通る攻撃がブロッカーの数以上あるなら、数で押す（1体のブロッカーは1回しかブロックできない）
 // 前に攻撃をやめた（くせ・負けるだけ）クリーチャーを、もう一度考えるか：場面がはっきり良くなった（相手のブロッカーがタップした・いなくなった・とどめをさせる）とき
 // prev：やめたときの強さ（負けるだけでやめたときは 0）
+// 今の強さが「必ず攻撃する」強さ（0.7 以上）になって、やめたときより上がったときも（くせでやめたあと、相手のブロッカーがいなくなった など）
 export function retryAtk(p, ctx, a, prev) {
-  return attackEdge(p, ctx, a) >= (prev || 0) + 0.2;
+  const e = attackEdge(p, ctx, a);
+  return e >= (prev || 0) + 0.2 || (e >= 0.7 && e > (prev || 0));
 }
 export function suicideAtk(ctx, myP) {
   if (!ctx || ctx.lethal || !(ctx.oblk > 0)) return false;
