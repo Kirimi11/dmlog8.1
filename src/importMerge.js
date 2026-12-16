@@ -368,3 +368,73 @@ export function mergeCpuAll(cur, inc, mergeNotes) {
   });
   return r;
 }
+
+// ---- 端末に置いているほかのデータ（書き出しファイルの localExtras）をまとめる ---- 担当 ui7
+// 前は「この端末にあれば読み込まない」だったので、CPUの試合のまとめ・デッキの理解・考え方の直し・よく使う順・絵柄・合言葉が
+// 「まとめる」で消えていた。どれも保存の形はそのまま、両方を残す
+const jp = (s, d) => {
+  try {
+    const v = s == null ? d : JSON.parse(s);
+    return v == null ? d : v;
+  } catch {
+    return d;
+  }
+};
+// CPUの試合のまとめ（dmlog_cpu_games）：同じ試合（at とターン）は1つ。古い順で300まで
+export function mergeGames(cur, inc) {
+  const a = (Array.isArray(cur) ? cur : []).filter(Boolean);
+  const ks = new Set(a.map((g) => g.at + ":" + g.turn));
+  const add = (Array.isArray(inc) ? inc : []).filter((g) => g && typeof g === "object" && !ks.has(g.at + ":" + g.turn) && ks.add(g.at + ":" + g.turn));
+  return [...a, ...add].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-300);
+}
+// ゲームの考え方の直し（dmlog_cpu_princ）：考え方ごとに、直した日時 at が新しいほう
+export function mergePrinc(cur, inc) {
+  const out = { ...(isObj(cur) ? cur : {}) };
+  Object.entries(isObj(inc) ? inc : {}).forEach(([k, v]) => {
+    if (!isObj(v)) return;
+    if (!isObj(out[k]) || (v.at || 0) > (out[k].at || 0)) out[k] = v;
+  });
+  return out;
+}
+// CPUのチャット（dmlog_cpu_chat）：同じ id は1つ。時間の順にならべて新しい200まで（前は読み込んだ分が後ろに付いて、新しい話が切られることがあった）
+export function mergeChat(cur, inc) {
+  const a = (Array.isArray(cur) ? cur : []).filter(Boolean);
+  const ids = new Set(a.map((x) => x.id));
+  const add = (Array.isArray(inc) ? inc : []).filter((x) => x && typeof x === "object" && (x.id == null || !ids.has(x.id)) && (ids.add(x.id), true));
+  return [...a, ...add].map((x, i) => [x, i]).sort((x, y) => (x[0].at || 0) - (y[0].at || 0) || x[1] - y[1]).map((x) => x[0]).slice(-200);
+}
+// カードのよく使う順（dmlog_card_usage）：カードごとに多いほうの回数（同じファイルを2回読んでも増えすぎない）
+export function mergeUsage(cur, inc) {
+  const out = { ...(isObj(cur) ? cur : {}) };
+  Object.entries(isObj(inc) ? inc : {}).forEach(([k, v]) => {
+    if (typeof v === "number" && Number.isFinite(v) && !(out[k] >= v)) out[k] = v;
+  });
+  return out;
+}
+// 端末に置いているデータ1つをまとめる。cur・inc は localStorage の文字列。戻り値は書く文字列（いまのままなら cur）
+// opt.mergeDeckInfo：デッキの理解のまぜ方（cpuDeck.js。なければ、ないデッキだけ足す）
+export function mergeLocalExtra(k, cur, inc, opt = {}) {
+  if (typeof inc !== "string") return cur;
+  if (cur == null || cur === "null" || cur === "") return inc;
+  const J = (v) => JSON.stringify(v);
+  switch (k) {
+    case "dmlog_cpu_games":
+      return J(mergeGames(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_princ":
+      return J(mergePrinc(jp(cur, {}), jp(inc, {})));
+    case "dmlog_cpu_chat":
+      return J(mergeChat(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_deckinfo":
+      return J(opt.mergeDeckInfo ? opt.mergeDeckInfo(jp(cur, {}), jp(inc, {})) : mergeKeys(jp(cur, {}), jp(inc, {})).obj);
+    case "dmlog_card_usage":
+      return J(mergeUsage(jp(cur, {}), jp(inc, {})));
+    case "dmlog_card_art":
+      return J(mergeKeys(jp(cur, {}), jp(inc, {})).obj); // 同じカードはいまの端末の絵柄
+    case "dmlog_vs_passes": {
+      const a = [...jp(cur, []), ...jp(inc, [])].filter((x) => typeof x === "string");
+      return J(a.filter((x, i) => a.indexOf(x) === i).slice(0, 5));
+    }
+    default:
+      return cur; // 設定（一人回しの設定・テーマ・CPU用のデッキ・鍵など）はいまの端末のまま
+  }
+}

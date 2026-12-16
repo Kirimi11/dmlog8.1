@@ -5,7 +5,7 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
-import { mergeCpuAll, cpuUid, mergeDemo } from "./importMerge.js";
+import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap } from "./cpuAskLimit.js";
 import { parseAskOrder } from "./cpuOrder.js";
@@ -1831,7 +1831,10 @@ export function importCpuData(obj) {
   // 全体の書き出しファイル（localExtras）も読めるようにする
   if (o && !o.prof && o.localExtras && typeof o.localExtras.dmlog_cpu_prof === "string") {
     try {
-      o = { prof: JSON.parse(o.localExtras.dmlog_cpu_prof), deck: o.localExtras.dmlog_cpu_deck ? JSON.parse(o.localExtras.dmlog_cpu_deck) : null, chat: o.localExtras.dmlog_cpu_chat ? JSON.parse(o.localExtras.dmlog_cpu_chat) : [] };
+      const L = o.localExtras;
+      const j = (k, d) => (L[k] ? JSON.parse(L[k]) : d);
+      // 担当 ui7：デッキの理解・試合のまとめ・考え方の直しも（前は記録・デッキ・チャットだけだった）
+      o = { prof: JSON.parse(L.dmlog_cpu_prof), deck: j("dmlog_cpu_deck", null), chat: j("dmlog_cpu_chat", []), deckinfo: j("dmlog_cpu_deckinfo", null), games: j("dmlog_cpu_games", null), princ: j("dmlog_cpu_princ", null) };
     } catch {
       return null;
     }
@@ -1853,12 +1856,9 @@ export function importCpuData(obj) {
   // デッキの理解（直した所・教えたコンボ）・試合のまとめ・ゲームの考え方の直し
   try {
     if (o.deckinfo && typeof o.deckinfo === "object") localStorage.setItem("dmlog_cpu_deckinfo", JSON.stringify(mergeDeckInfo(loadDeckInfo(), o.deckinfo)));
-    if (Array.isArray(o.games) && o.games.length) {
-      const cur = loadGames();
-      const ks = new Set(cur.map((g) => g && g.at + ":" + g.turn));
-      localStorage.setItem("dmlog_cpu_games", JSON.stringify([...cur, ...o.games.filter((g) => g && !ks.has(g.at + ":" + g.turn))].sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-300)));
-    }
-    if (o.princ && typeof o.princ === "object") localStorage.setItem("dmlog_cpu_princ", JSON.stringify({ ...o.princ, ...loadPrincEdits() }));
+    if (Array.isArray(o.games) && o.games.length) localStorage.setItem("dmlog_cpu_games", JSON.stringify(mergeGames(loadGames(), o.games)));
+    // 考え方の直しは、考え方ごとに直した日時が新しいほう（前はいつもこの端末のほうで、新しく直した分が入らなかった）。担当 ui7
+    if (o.princ && typeof o.princ === "object") localStorage.setItem("dmlog_cpu_princ", JSON.stringify(mergePrinc(loadPrincEdits(), o.princ)));
   } catch {
     // ignore
   }

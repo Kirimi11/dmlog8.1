@@ -111,6 +111,43 @@ localStorage.setItem("dmlog_cpu_prof", JSON.stringify({ [K]: blankP(K, 100, 3, "
 r = C.importCpuData({ localExtras: { dmlog_cpu_prof: JSON.stringify(fileA.prof) } });
 ok(r && C.loadProfiles()[K].lines === 140, "CPU：全体の書き出しファイルのCPU部分も足す");
 
+
+// ---- 端末に置いているほかのデータ（localExtras）をまとめる：担当 ui7 ----
+{
+  const L = (k, a, b, opt) => JSON.parse(M.mergeLocalExtra(k, JSON.stringify(a), JSON.stringify(b), opt));
+  const g = L("dmlog_cpu_games", [{ at: 1, turn: 5 }, { at: 3, turn: 7 }], [{ at: 1, turn: 5 }, { at: 2, turn: 6 }, { at: 2, turn: 6 }]);
+  ok(g.length === 3 && g.map((x) => x.at).join() === "1,2,3", "端末：試合のまとめは両方（同じ試合は1つ・古い順）");
+  const pr = L("dmlog_cpu_princ", { a: { d: 0.1, at: 5 }, b: { d: 0.3, at: 9 } }, { a: { d: -0.2, at: 8 }, b: { off: true, at: 2 }, c: { d: 0.15, at: 1 } });
+  ok(pr.a.at === 8 && pr.b.at === 9 && pr.c, "端末：考え方の直しは、考え方ごとに新しいほう（ないものは足す）");
+  const ch = L("dmlog_cpu_chat", [{ id: "x1", at: 10 }, { id: "x3", at: 30 }], [{ id: "x1", at: 10 }, { id: "x2", at: 20 }]);
+  ok(ch.map((x) => x.id).join() === "x1,x2,x3", "端末：チャットは両方・時間の順");
+  const many = Array.from({ length: 200 }, (_, i) => ({ id: "o" + i, at: i }));
+  const ch2 = L("dmlog_cpu_chat", [{ id: "new", at: 9999 }], many);
+  ok(ch2.length === 200 && ch2[ch2.length - 1].id === "new", "端末：チャットが200をこえても、新しい話は消えない");
+  const us = L("dmlog_card_usage", { A: 3, B: 1 }, { A: 2, B: 5, C: 1 });
+  ok(us.A === 3 && us.B === 5 && us.C === 1, "端末：よく使う順はカードごとに多いほう（二重に足さない）");
+  ok(JSON.stringify(L("dmlog_card_usage", us, us)) === JSON.stringify(us), "端末：同じよく使う順を2回読んでも変わらない");
+  const ar = L("dmlog_card_art", { A: "i1" }, { A: "i2", B: "i3" });
+  ok(ar.A === "i1" && ar.B === "i3", "端末：絵柄は両方（同じカードはいまの端末）");
+  const vp = L("dmlog_vs_passes", ["a", "b"], ["b", "c", "d", "e", "f"]);
+  ok(vp.join() === "a,b,c,d,e", "端末：合言葉は両方（5つまで・いまの端末が先）");
+  const di = L("dmlog_cpu_deckinfo", { k1: { at: 1, roles: { A: "fin" }, combos: [{ id: "c1" }] } }, { k1: { at: 2, roles: { B: "draw" }, combos: [{ id: "c2" }] }, k2: { at: 1 } }, { mergeDeckInfo: (await import(new URL("../src/cpuDeck.js", import.meta.url).href)).mergeDeckInfo });
+  ok(di.k1.roles.A && di.k1.roles.B && di.k1.combos.length === 2 && di.k2, "端末：デッキの理解はデッキごとにまぜる");
+  const di2 = L("dmlog_cpu_deckinfo", { k1: { at: 1 } }, { k2: { at: 1 } });
+  ok(di2.k1 && di2.k2, "端末：デッキの理解（まぜ方なし）でも、ないデッキは足す");
+  ok(M.mergeLocalExtra("dmlog_solo_opt", '{"auto":false}', '{"auto":true}') === '{"auto":false}', "端末：設定はいまの端末のまま");
+  ok(M.mergeLocalExtra("dmlog_lab", null, "1") === "1" && M.mergeLocalExtra("dmlog_cpu_games", null, "[1]") === "[1]", "端末：この端末にないものは入れる");
+  ok(M.mergeLocalExtra("dmlog_card_art", "{}", undefined) === "{}", "端末：ファイルにないものは変えない");
+  // CPUだけの読み込み：全体の書き出しファイルからも、デッキの理解・試合のまとめ・考え方の直しを入れる
+  for (const k of Object.keys(mem)) delete mem[k];
+  localStorage.setItem("dmlog_cpu_princ", JSON.stringify({ a: { d: 0.1, at: 5 } }));
+  localStorage.setItem("dmlog_cpu_games", JSON.stringify([{ at: 1, turn: 4 }]));
+  const r2 = C.importCpuData({ localExtras: { dmlog_cpu_prof: JSON.stringify({}), dmlog_cpu_games: JSON.stringify([{ at: 2, turn: 6 }]), dmlog_cpu_princ: JSON.stringify({ a: { d: -0.4, at: 9 } }), dmlog_cpu_deckinfo: JSON.stringify({ kk: { at: 1 } }) } });
+  ok(r2 && JSON.parse(mem.dmlog_cpu_games).length === 2 && JSON.parse(mem.dmlog_cpu_princ).a.at === 9 && JSON.parse(mem.dmlog_cpu_deckinfo).kk, "CPU：全体の書き出しファイルのデッキの理解・試合のまとめ・考え方の直しも入れる（直しは新しいほう）");
+  const e = C.exportCpuData();
+  ok(e.games.length === 2 && e.princ.a && e.deckinfo.kk, "CPU：書き出しに試合のまとめ・考え方の直し・デッキの理解が入る");
+}
+
 // ---- 実際のCPUの書き出しファイル ----
 const real = process.argv[2];
 if (real) {

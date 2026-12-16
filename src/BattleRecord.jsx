@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
-import { mergeBoardData } from "./importMerge.js";
+import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 
@@ -1606,7 +1606,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_lab", "dmlog_deck_on", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme"];
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_lab", "dmlog_deck_on", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout"]; // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -1620,9 +1620,10 @@ const readLocalExtras = () => {
   return out;
 };
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
-// merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。チャットは両方。ほかはこの端末にないものだけ入れる
+// merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。
+// 試合のまとめ・デッキの理解・考え方の直し・チャット・よく使う順・絵柄・合言葉は両方を残す（importMerge.js の mergeLocalExtra。担当 ui7）。設定はこの端末にないときだけ入れる
 // 戻り値 { n: 戻したものの数, cpu: CPUの記録をまとめた結果 }
-const writeLocalExtras = (ex, merge = false, mergeCpuProfiles = null) => {
+const writeLocalExtras = (ex, merge = false, mergeCpuProfiles = null, mergeDeckInfo = null) => {
   const out = { n: 0, cpu: null };
   if (!ex || typeof ex !== "object") return out;
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -1634,7 +1635,16 @@ const writeLocalExtras = (ex, merge = false, mergeCpuProfiles = null) => {
         out.n++;
         return;
       }
-      if (merge && k !== "dmlog_cpu_chat" && window.localStorage.getItem(k) != null) return;
+      if (merge && k !== "dmlog_cpu_prof") {
+        // 担当 ui7
+        const cur = window.localStorage.getItem(k);
+        const nv = mergeLocalExtra(k, cur, v, { mergeDeckInfo });
+        if (nv !== cur && nv != null) {
+          window.localStorage.setItem(k, nv);
+          out.n++;
+        }
+        return;
+      }
       if (k === "dmlog_cpu_prof") {
         const cur = JSON.parse(window.localStorage.getItem(k) || "{}") || {};
         const inc = JSON.parse(v) || {};
@@ -1645,8 +1655,7 @@ const writeLocalExtras = (ex, merge = false, mergeCpuProfiles = null) => {
       } else if (k === "dmlog_cpu_chat") {
         const cur = JSON.parse(window.localStorage.getItem(k) || "[]") || [];
         const inc = JSON.parse(v) || [];
-        const ids = new Set(cur.map((x) => x && x.id));
-        v = JSON.stringify([...cur, ...inc.filter((x) => x && !ids.has(x.id))].slice(-200));
+        v = JSON.stringify(mergeChat(cur, inc)); // 時間の順（担当 ui7）
       }
       window.localStorage.setItem(k, v);
       out.n++;
@@ -2335,6 +2344,15 @@ export default function BattleRecord() {
       return [];
     }
   });
+  // 読み込んだ合言葉を画面にも出す（前は読み込んだあと、合言葉を1つ覚えると読み込んだ分が消えていた）。担当 ui7
+  const reloadVsPasses = () => {
+    try {
+      const a = JSON.parse(localStorage.getItem("dmlog_vs_passes") || "[]");
+      setVsPasses(Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+    } catch {
+      // ignore
+    }
+  };
   const rememberVsPass = (p) => {
     const next = [p, ...vsPasses.filter((x) => x !== p)].slice(0, 5);
     setVsPasses(next);
@@ -4453,6 +4471,7 @@ export default function BattleRecord() {
     if (data.periodOverrides && typeof data.periodOverrides === "object") await persistPeriodOverrides(data.periodOverrides);
     await mergeCarriedSuggestions(data.carriedSuggestions);
     const ex = writeLocalExtras(data.localExtras);
+    reloadVsPasses(); // 担当 ui7
     setImportMessage(ex.n ? "読み込みが完了しました（CPU対戦の記録・CPU用のデッキ・設定も戻しました）。" : "読み込みが完了しました。");
   };
 
@@ -4494,7 +4513,9 @@ export default function BattleRecord() {
     await mergeCarriedSuggestions(data.carriedSuggestions);
     // CPUの記録をまとめる処理は cpu.js（大きいので、読み込むときだけ取りに行く。取れなければ前と同じ「多い方を残す」）
     const cpuMerge = await import("./cpu.js").then((m) => m.mergeCpuProfiles).catch(() => null);
-    const ex = writeLocalExtras(data.localExtras, true, cpuMerge);
+    const deckInfoMerge = await import("./cpuDeck.js").then((m) => m.mergeDeckInfo).catch(() => null); // 担当 ui7
+    const ex = writeLocalExtras(data.localExtras, true, cpuMerge, deckInfoMerge);
+    reloadVsPasses(); // 担当 ui7
     const st = (k) => stats[k] || { added: 0, same: 0, updated: 0 };
     const parts = [`対戦記録 +${st("matches").added}件${st("matches").same ? `（同じもの${st("matches").same}件は1つに）` : ""}`];
     const decks = st("deckLists").added + st("deckProfiles").added;
