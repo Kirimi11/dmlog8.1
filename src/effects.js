@@ -20,6 +20,7 @@ import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
+import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -1887,7 +1888,7 @@ function parseBody0(text) {
   return steps;
 }
 
-const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^(?:水晶)?チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$|^ナイト・マジック$|^サイクロン$|^ヨビニオン$|^メタモーフ$|^爆進ダブル$|^Evoチャージャー$|^ハイパーエナジー$|^跳次元召喚\d*$|^パワーアタッカー|^<[^>]+>\[[^\]]*\]|^《[^》]+》、《[^》]+》とデュエリスト・リンク後/;
+const KEYWORD_LINE = /^(?:スーパー・)?S・トリガー(?:・プラス|・ラッシュ)?$|^(?:水晶)?チャージャー$|^※|^S・バック|^G・ストライク$|^ブロッカー$|^スピードアタッカー$|^ジャストダイバー$|^マッハファイター$|^W・ブレイカー$|^T・ブレイカー$|^Q・ブレイカー$|^ワールド・ブレイカー$|^シールド・ゴー$|^ガードマン$|^スレイヤー$|^ナイト・マジック$|^サイクロン$|^ヨビニオン$|^メタモーフ$|^爆進ダブル$|^Evoチャージャー$|^ハイパーエナジー$|^跳次元召喚\d*$|^ビクトリーアイコン$|^[^\s・:：]{1,3}・ソウル(?:\s*[A-Z])?$|^パワーアタッカー|^<[^>]+>\[[^\]]*\]|^《[^》]+》、《[^》]+》とデュエリスト・リンク後/;
 const CIP = /この(?:クリーチャー|タマシード|カード|オーラ|クロスギア|フィールド|D2フィールド|DGフィールド|城)(?:が(?:召喚によって)?(?:バトルゾーンに)?出た|を召喚した|をバトルゾーンに出した)時(?:、?または[^、。]*?(?:時|に))?、|このクリーチャーが、進化して出た時(?:、または進化元になる時)?、|^(?:[^:：、。]{1,14}[:：]\s*)?バトルゾーンに出た時(?:、?または[^、。]*?(?:時|に))?、/;
 // ターンのはじめ・終わりに誘発する能力（バトルゾーンにあるカードのもの）
 const TRIG = {
@@ -1963,7 +1964,10 @@ export function keywordsOf(card) {
   if (card && card.e)
     cleanText(card.e)
       .split("\n")
-      .forEach((l) => {
+      .forEach((l0) => {
+        const l = s3KwLine(l0.trim()); // 「∞ ブレイカー」「T ・ブレイカー」（空白入り）をそろえる（担当 s3）
+        const m3 = l.match(S3_KW);
+        if (m3) out.add(m3[1]);
         const m = l.trim().match(/^(ブロッカー|スピードアタッカー|マッハファイター|ワールド・ブレイカー|[WTQ]・ブレイカー|パワード・ブレイカー)/);
         if (m) out.add(m[1]);
         // 数の少ないブレイカー・ブロッカー・スレイヤーなど（breakOpts・バトルの処理で使う）
@@ -2850,6 +2854,7 @@ export function selfReductions(card) {
     m = l.match(/^([^。]*?(?:あれば|なら|するなら))、この(?:クリーチャー|呪文|カード)(?:の召喚|を召喚する|を唱える|の)?コストを(\d+)少なく(してもよい|する)/);
     if (m) out.push({ k: "cond", red: +m[2], opt: m[3] === "してもよい", cond: m[1], text: l });
   }
+  out.push(...selfCostS3(card).filter((r) => r.k === "cond")); // 担当 s3：「〜なければ、召喚コストをN少なくする」「〜あれば、召喚コストはN少なくなる」
   return out;
 }
 
@@ -3380,6 +3385,7 @@ export function staticBuffs(card) {
       if (!power && !kws.length) return;
       out.push({ label, cond, condText, neg, unknown, target, f, power, kws, per, text: l0.trim() });
     });
+  out.push(...s3Buffs(card, out)); // 担当 s3：staticBuffs が読めない常在の強化（src/fx/s3.js）
   sbCache.set(card.e, out);
   return out;
 }
@@ -3428,6 +3434,7 @@ export function breakOpts(kws, power, ctx = {}) {
   if (kws.has("∞ブレイカー")) [99, 5, 4, 3, 2, 1].forEach((n) => o.push({ k: "∞ブレイカー", n }));
   if (kws.has("エイジ・ブレイカー")) [9, 8, 7, 6, 5, 4, 3, 2, 1].forEach((n) => o.push({ k: "エイジ・ブレイカー", n }));
   if (kws.has("ヌル・ブレイカー")) o.push({ k: "ヌル・ブレイカー", n: 0 });
+  o.push(...s3BreakOpts(kws, ctx)); // 担当 s3：H・バラエティ・ドラゴン・ワールド・ブレイカー
   if (!o.length) o.push({ k: "", n: 1 });
   const seen = new Set();
   return o.sort((a, b) => b.n - a.n).filter((x) => !seen.has(x.n) && seen.add(x.n));
