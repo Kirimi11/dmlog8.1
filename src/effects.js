@@ -893,9 +893,15 @@ function parseExtra(s, s0, ctx) {
     if (m[1] === "すべて") return [{ k: "all", from: "shield", to: "hand", brk: true, may, f: {} }];
     return [{ k: "pick", from: "shield", n: +m[1], may, to: "hand", brk: true, f: {}, cond: "" }];
   }
+  // 「このクリーチャーの下にあるカード1枚につき、〜を1体選び、〜する」：下のカードの枚数だけ選ぶ（《無限龍ファタル・スパイラル》など）
+  if ((m = s.match(/^この(?:クリーチャー|カード)の下に(?:ある|重ねた|重ねてある)カード1枚につき、(.+)$/))) {
+    const r = parseSentence2(m[1], ctx);
+    if (Array.isArray(r) && r.length === 1 && r[0].k === "pick" && r[0].n === 1 && !r[0].dynN) return [{ ...r[0], dynN: "under", upTo: !!(r[0].upTo || r[0].may), cond: `${r[0].cond || ""}（下のカード1枚につき1つ）` }];
+    return [{ k: "manual", text: s }];
+  }
   // このクリーチャーの下にあるカードを動かす
   if ((m = s.match(/^この(?:クリーチャー|カード)の下に(?:ある|重ねた|重ねてある|の?ある)、?(.*?)を、?(\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(まで)?、?(?:見ないで)?(?:選び|選んで)?、?(?:自分の)?(.+)$/))) {
-    const d = destX(m[4]);
+    const d = /につき|その後|[しきえり]、/.test(m[1]) ? null : destX(m[4]); // 「下にあるカード1枚につき、〜を選ぶ」は下のカードを動かす文ではない
     const w = m[1].replace(/^カード$/, "");
     if (d && d.to !== "under" && d.to !== "cast") return mkPick(["under"], NUMOF(m[2]), m[3], may || !!m[3], d, w, { host: "self" });
   }
@@ -913,7 +919,7 @@ function parseExtra(s, s0, ctx) {
     const b = !a && s.match(new RegExp(`^自分の、?(${ZONES_RE})から、?(.*?)(?:を、?)?(\\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(?:を)?(まで)?、?(?:選び、|選んで)?(?:自分の)?(.+)$`));
     if (a || b) {
       const [cond0, n, upTo, zt, rest] = a ? [a[1], a[2], a[3], a[4], a[5]] : [b[2], b[3], b[4], b[1], b[5]];
-      const cond = cond0.replace(/^自分の/, "").replace(/^、/, "");
+      const cond = cond0.replace(/^自分の/, "").replace(/^、/, "").replace(/を探索し、?$/, ""); // 「〜から呪文を探索し、1枚を手札に加える」
       const d = destX(rest) || (/^(?:選ぶ|選んでもよい)。?$/.test(rest) ? null : null);
       if (d && !/相手|プレイヤー/.test(cond)) {
         const zs = zonesOf(zt);
