@@ -84,4 +84,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const SC = ((effectsOf(card("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), "spell") || {}).steps || [])[0];
   ok(!!SC && SC.k === "oact" && SC.sumMax === 6 && SC.to === "grave" && !SC.f.type, "ボルメテウス・スクラッパー：コストの合計6以下の相手のエレメントを好きな数破壊");
 }
+// Q&A 2026.7.17（SSS級侵略 カリスマゾーン）：出た時、相手はこのクリーチャーよりパワーが小さい自身のクリーチャーをすべて、シャッフルして山札の下に置く
+{
+  const CZ = ((effectsOf(card("SSS級侵略 カリスマゾーン"), "creature") || {}).steps || [])[0];
+  ok(!!CZ && CZ.k === "oact" && CZ.who === "all" && CZ.to === "deck" && CZ.bottom && CZ.f.dyn && CZ.f.dyn.srcPower, "カリスマゾーン：パワーが小さい相手のクリーチャーをすべて山札の下へ（Q&A 2026.7.17）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

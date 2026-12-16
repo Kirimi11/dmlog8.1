@@ -700,6 +700,9 @@ function parseOppAct(s) {
     const d = oDest(m[2]);
     if (d && !d.brk && !/クリーチャー|自分/.test(m[1])) return { k: "oact", who: "all", zone: "battle", n: 99, may, ...d, f: parseFilter(m[1] + "カード"), tapf: null, cond: m[1] + "カード" };
   }
+  // 「相手はこのクリーチャーよりパワーが小さい自身のクリーチャーをすべて、シャッフルして山札の下に置く」（SSS級侵略 カリスマゾーン）担当 qa3
+  if (/^相手は、?このクリーチャーよりパワーが小さい自身のクリーチャーをすべて、?シャッフルして(?:持ち主の)?山札の(?:一番)?下に置く。?$/.test(s))
+    return { k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "このクリーチャーよりパワーが小さいクリーチャー" };
   // 「相手は自身の山札の上から1枚を墓地に置く」：相手の山札の上から（相手の画面で動く）
   if ((m = s.match(new RegExp(`^相手は、?自身の山札の上から(\\d+)枚を${OV}。?$`)))) {
     const d = oDest(m[2]);
