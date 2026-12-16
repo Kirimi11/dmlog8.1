@@ -1857,3 +1857,25 @@ export function importCpuData(obj) {
   }
   return r;
 }
+
+// 支払うマナを選ぶ：free [{ id, civ: [文明] }]、need：要る文明、cost：枚数、later：このあと使えそうな手札のカードの文明 [[文明]]。
+// 文明ごとに別のマナを1枚ずつ（112.2a）。文明の少ないマナ・あとで要らない文明のマナから使う
+// （前は残りを文明を見ずに払っていて、水の呪文に火のマナを使い、そのあと火の1コストが使えなかった）
+export function payPick(free, need, cost, later = []) {
+  const want = {};
+  later.forEach((cv) => (cv || []).forEach((v) => (want[v] = (want[v] || 0) + 1)));
+  const have = {};
+  free.forEach((m) => m.civ.forEach((v) => (have[v] = (have[v] || 0) + 1)));
+  const keepV = (m) => m.civ.reduce((a, v) => a + (want[v] || 0) / (have[v] || 1), 0);
+  const chosen = [];
+  const byFew = free.slice().sort((a, b) => a.civ.length - b.civ.length || keepV(a) - keepV(b));
+  (need || []).forEach((v) => {
+    const m = byFew.find((x) => !chosen.includes(x) && x.civ.includes(v));
+    if (m) chosen.push(m);
+  });
+  free
+    .filter((x) => !chosen.includes(x))
+    .sort((a, b) => keepV(a) - keepV(b) || a.civ.length - b.civ.length)
+    .forEach((x) => chosen.length < cost && chosen.push(x));
+  return chosen.map((x) => x.id);
+}

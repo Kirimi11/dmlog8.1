@@ -96,5 +96,14 @@ ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, f
   ok(rk[0].c.n === "夢J", `出せないカードからマナに置く（${rk.map((x) => x.c.n + x.s).join(",")}）`);
 }
 
+// ---- 8. 支払い：あとで使うカードの文明のマナは残す ----
+{
+  const fr = [{ id: "火", civ: ["火"] }, { id: "闇", civ: ["闇"] }, { id: "水", civ: ["水"] }, { id: "闇2", civ: ["闇"] }];
+  const pk = C.payPick(fr, ["水"], 3, [["火"]]);
+  ok(pk.length === 3 && pk.includes("水") && !pk.includes("火"), `水の3コストは火のマナを残して払う（${pk.join(",")}）`);
+  const pk2 = C.payPick([{ id: "多", civ: ["火", "水"] }, { id: "水", civ: ["水"] }, { id: "自", civ: ["自然"] }], ["水"], 2, [["火"]]);
+  ok(pk2.includes("水") && pk2.includes("自"), `多色のマナはあとで要る文明のために残す（${pk2.join(",")}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

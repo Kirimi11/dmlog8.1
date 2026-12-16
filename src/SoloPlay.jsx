@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf, payPick } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -8955,18 +8955,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
       if (!pay.noMana && pay.chosen.length < Math.min(cost, free.length)) {
         const need = cost > 0 ? civsOf(c.c) : [];
-        const chosen = [];
-        // 文明ごとに別のマナを1枚ずつ（112.2a）。文明の少ないマナから使う
-        const byFew = free.slice().sort((a, b) => mCivs(s0, a).length - mCivs(s0, b).length);
-        need.forEach((v) => {
-          const m = byFew.find((x) => !chosen.includes(x) && mCivs(s0, x).includes(v));
-          if (m) chosen.push(m);
-        });
-        // 残りは単色・使い道の少ないマナから
-        free
-          .filter((x) => !chosen.includes(x))
-          .sort((a, b) => civsOf(s0.cards[a].c).length - civsOf(s0.cards[b].c).length)
-          .forEach((x) => chosen.length < cost && chosen.push(x));
+        // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
+        const later = s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
+        const chosen = payPick(free.map((m) => ({ id: m, civ: mCivs(s0, m) })), need, cost, later);
         setPay({ ...pay, chosen: chosen.slice(0, Math.max(cost, need.length)) });
         return pause(300);
       }
