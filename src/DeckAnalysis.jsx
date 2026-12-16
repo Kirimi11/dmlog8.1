@@ -250,10 +250,16 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
   const [vsOn, setVsOn] = useState(false); // 対戦中は一人回し用のタブを隠す
-  // 一人回しで2ターン目以降まで進めているときは、タブを移る・閉じる前に確かめる（盤面は残らないので、まちがえて押した時に消えないように）
+  // 一人回しは、ほかのタブ（初手ドロー・初動チェック・デッキ分析）へ移っても消さずに隠しておく（戻ると同じ盤面）。
+  // 一度開くまでは作らない。閉じるときだけ、2ターン目以降まで進めていたら確かめる（盤面は残らないので、まちがえて押した時に消えないように）
+  const [soloSeen, setSoloSeen] = useState(initialTab === "solo");
   const soloTurnRef = useRef(0);
-  const leaveSolo = () => tab !== "solo" || vsOn || soloTurnRef.current < 2 || window.confirm("一人回しの盤面は消えます。よろしいですか？");
-  const goTab = (t) => t !== tab && leaveSolo() && setTab(t);
+  const leaveSolo = () => !soloSeen || vsOn || soloTurnRef.current < 2 || window.confirm("一人回しの盤面は消えます。よろしいですか？");
+  const goTab = (t) => {
+    if (t === tab) return;
+    if (t === "solo") setSoloSeen(true);
+    setTab(t);
+  };
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
   // 横向きのスマホなど高さが低い画面では、題名とタブを1行にまとめて盤面を広くする
@@ -291,7 +297,11 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
       </div>
       <div style={{ display: vsOn || short ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />}
+        {soloSeen && (
+          <div style={{ display: tab === "solo" ? "contents" : "none" }}>
+            <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />
+          </div>
+        )}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}

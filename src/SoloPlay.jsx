@@ -725,6 +725,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   });
   const [msg, setMsg] = useState("");
   const [drag, setDrag] = useState(null); // { id, x, y, over }
+  // 動かしているあいだは画面全体で文字を選ばない（指がカードの外の文字の上を通っても青くならない）
+  const dragOn = !!drag;
+  useEffect(() => {
+    if (!dragOn) return;
+    const root = document.documentElement;
+    root.classList.add("dmNoSel");
+    try {
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.rangeCount && !(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) sel.removeAllRanges();
+    } catch (e) {}
+    return () => root.classList.remove("dmNoSel");
+  }, [dragOn]);
   // 処理中の効果：{ src, steps, i, sel: [], all }
   const [fx, setFx] = useState(null);
   // ブレイクなどで手札に来たカードの S・トリガー・G・ストライク・S・バックの宣言（待機中の効果とは別）
@@ -10104,6 +10116,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 盤面の動き（出てくる・光る・考え中の点など）
   const boardCss =
     "@keyframes dmIn{from{opacity:0;scale:.86}to{opacity:1;scale:1}}.dmCard{animation:dmIn .22s ease-out}" +
+    // カードを指で動かしているあいだ・盤面の置き場では、文字が選ばれて青くならないようにする（入力欄・チャットはそのまま）
+    "[data-zone],[data-zone] *:not(input):not(textarea):not(select):not([contenteditable]),.dmNoSel *:not(input):not(textarea):not(select):not([contenteditable]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}" +
     "@keyframes dmGlow{0%,100%{opacity:1}50%{opacity:.5}}" +
     ".dmHand>.dmCard:hover{translate:0 -12px}" +
     "@keyframes dmDot{0%,20%{content:'・'}40%{content:'・・'}60%,100%{content:'・・・'}}.dmDots::after{content:'・';display:inline-block;width:2.6em;text-align:left;animation:dmDot 1.2s steps(1) infinite}" +
@@ -14919,6 +14933,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* ログ：自分の操作（ここまで戻せる）と、対戦中は相手の操作も時間順に */}
       {showHist && (
         <Sheet P={P} onClose={() => setShowHist(false)} z={40}>
+          {/* ログを開いているあいだのお知らせ（「画像をダウンロードしました」など）は、うしろの画面ではなくここに出す */}
+          {msg && (
+            <div role="status" style={{ marginBottom: 6, padding: "6px 10px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700 }}>
+              {msg}
+            </div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <b style={{ flex: 1 }}>ログ</b>
             {vs &&
