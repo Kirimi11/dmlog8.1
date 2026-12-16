@@ -4246,7 +4246,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // Jチェンジ（マナ）・Jクライム（墓地）：攻撃中のクリーチャーと入れ替えられるカード
   const jSwaps = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    if (!at) return [];
+    if (!at || s0.atk.jsw) return []; // 担当 hunt5：入れ替えて出たクリーチャーは「攻撃する時」をもう一度使えない（同じ攻撃で何度も入れ替えられて止まらなかった）
     return altAbilities(at.c)
       .filter((a) => a.k === "jchange" || a.k === "jclimb")
       .flatMap((a) => {
@@ -4267,7 +4267,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       place(s, at, zone);
       place(s, x, "battle", { tap: true });
       s.cards[x] = { ...s.cards[x], bt: -1 };
-      s.atk = { ...s.atk, id: x };
+      s.atk = { ...s.atk, id: x, jsw: 1 }; // 担当 hunt5
     });
     if (opt.auto) startFx(x, "creature");
   };
