@@ -6874,10 +6874,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const dest = { to: x.to, bottom: !!x.bottom, shuffle: !!x.shuffle, tap: !!x.tap, up: !!x.up, ...(x.host ? { host: x.host } : {}) };
     const label = x.to === "deck" ? (x.shuffle ? "山札に加えてシャッフル" : x.bottom ? "山札の下" : "山札の上") : ZN[x.to] || x.to;
-    const moveNow = (ids) => {
+    const moveNow = (ids, now) => {
       const here = ids.filter((id) => s0.cards[id] && ["grave", "use"].includes(zoneOf(s0, id)));
       if (!here.length) return;
-      change(`効果：${here.map((id) => `《${s0.cards[id].n}》`).join("")}を唱えた後、墓地のかわりに${label}へ`, (s) => {
+      change(now ? `効果：${here.map((id) => `《${s0.cards[id].n}》`).join("")}を${label}` : `効果：${here.map((id) => `《${s0.cards[id].n}》`).join("")}を唱えた後、墓地のかわりに${label}へ`, (s) => {
         here.forEach((id) => {
           const h = dest.to === "under" ? s.z.battle.find((b) => s.cards[b].up !== false && s.cards[b].n === dest.host) : null;
           if (dest.to === "under") return h ? tuckInto(s, id, h) : place(s, id, "grave");
@@ -6891,6 +6891,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (ins.length) setTimeout(() => cipFor(ins, "grave", "battle"), 0);
       }
     };
+    if (x.target === "now") return moveNow([x.src], true), steps; // 唱えている呪文をすぐ動かす（レイド・エントリー：山札に加えてシャッフルしてからメクレイド。Q&A 2023.4.14）
     if (x.target === "it") {
       const mv = x.ids || (f && f.moved) || (fxRef.current && fxRef.current.moved) || [];
       moveNow(mv.filter((id) => s0.cards[id] && (isSpell(s0.cards[id].c) || (x.to === "battle" && spellFaceOf(s0.cards[id].c))))); // 担当 a（11回目）：唱えたツインパクトの呪文側も（天上天下双極∞）
