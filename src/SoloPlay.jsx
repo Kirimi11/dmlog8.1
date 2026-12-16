@@ -7930,6 +7930,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const L = (s0.z.look.length ? s0.z.look : (ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
       return neg(L.length > 0 && namesDistinct(L.map((id) => s0.cards[id].c)));
     }
+    // 担当 qa3：「山札の上から3枚を墓地に置いてもよい。それがすべてアビス・カードなら」（禁忌の昇淵 アビスベル）：見ているカードがなければ、いま動かしたカードで調べる
+    if (c.lookAll && c.mv && !s0.z.look.length && !/^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) {
+      const L = ((ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
+      return neg(L.length > 0 && L.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
+    }
     if (c.lookAll && /^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => isCreature(s0.cards[id].c) && costOf(s0.cards[id].c) === costOf(s0.cards[s0.z.look[0]].c))); // 担当 b（3回目）：コストがそろっているか
     if (c.lookAll) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
     if (c.myTurn) return neg(!vs || vsTurn !== "opp");
