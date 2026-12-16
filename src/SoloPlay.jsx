@@ -10,7 +10,7 @@ import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog
 import { makePlan, planStale } from "./cpuPlan.js";
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
-import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
+import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
@@ -893,6 +893,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 お手本：お手本モード（cpuDemo.js・CpuDemo.jsx）。CPUの画面では、人がCPUのかわりに操作した判断を覚える
   const demoOn = useDemoFlag();
   const [demoQ, setDemoQ] = useState(null); // CPUの画面：いま聞いている「どうして？」（お手本1つ）
+  const demoTurnsRef = useRef(new Set()); // 自分の画面：お手本だったCPUのターン（そのプレーはCPUに質問させない）
   const [demoSum, setDemoSum] = useState(null); // CPUの画面：ターンの終わりのまとめ（理由を聞いていないお手本の id）
   const [demoShowP, setDemoShowP] = useState(false); // 自分の画面：CPUの画面を前に出すか（CPUの画面が知らせる）
   const demoRef = useRef({ idx: -1, first: null, turn: -1, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false });
@@ -1265,7 +1266,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const g = meSeenRef.current.gid;
                 const t = +x.t || 0;
                 let k;
-                if (!cp) return;
+                // 担当 お手本：お手本のターン（人がCPUのかわりに操作した）のプレーは、CPUのプレーとして聞かない
+                if (t && readDemoFlag()) demoTurnsRef.current.add(t);
+                if (!cp || demoTurnsRef.current.has(t)) return;
                 if ((k = l.match(/^《([^》]+)》を手札からマナゾーンへ/))) {
                   // CPUが考えた候補（CPUの画面が dmlog_cpu_cand に残す）。2枚以上あれば「この中から選んだよ」と聞く
                   let cd = null;
