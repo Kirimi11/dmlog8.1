@@ -15167,7 +15167,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {msg}
             </div>
           )}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+          {/* 狭い画面（CPU対戦・対戦の幅320px）でボタンの字が「すべ／て」と折れないように、入らないボタンは次の行へ */}
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <b style={{ flex: 1 }}>ログ</b>
             {vs &&
               [
@@ -15175,7 +15176,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 ["me", "自分"],
                 ["opp", "相手"],
               ].map(([k, l]) => (
-                <button key={k} onClick={() => setLogTab(k)} style={sbtn(logTab === k, { padding: "4px 10px" })}>
+                <button key={k} onClick={() => setLogTab(k)} style={sbtn(logTab === k, { padding: "4px 10px", whiteSpace: "nowrap" })}>
                   {l}
                 </button>
               ))}
@@ -15196,11 +15197,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (r === "shared") flash(`共有シートから「画像を保存」を選ぶと写真に入ります${many}`, 4000);
                 else if (r === "download") flash(`画像をダウンロードしました${many}`, 4000);
               }}
-              style={sbtn(false, { padding: "4px 10px" })}
+              style={sbtn(false, { padding: "4px 10px", whiteSpace: "nowrap" })}
             >
               画像で保存
             </button>
-            <button onClick={() => setShowHist(false)} style={sbtn(false)}>
+            <button onClick={() => setShowHist(false)} style={sbtn(false, { whiteSpace: "nowrap" })}>
               閉じる
             </button>
           </div>
