@@ -5593,6 +5593,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "seal") {
       // 相手の効果で、自分のクリーチャーすべてに封印をつける（山札の上から1枚ずつ裏向きで）
       const n0 = Math.max(1, Math.min(10, m.n || 1));
+      if (m.low) { // 担当 qa5：パワーが一番小さいクリーチャーすべてに（禁断の轟速 ブラックゾーン）
+        const bsL = boardStats(live.current);
+        const tg = qa5SealTargets(live.current, (id) => (bsL[id] ? bsL[id].power : null), isCreature);
+        if (!tg.length) return void flash(`相手の《${m.by || "カード"}》の効果：封印を付けるクリーチャーがいません`, 3500);
+        change(`相手の《${m.by || "カード"}》の効果で、パワーが一番小さい${tg.map((id) => `《${live.current.cards[id].n}》`).join("")}に封印を${n0}つ付ける`, (s) => { const keep = s.z.battle; s.z.battle = tg; sealAll(s, n0); s.z.battle = keep; });
+        return void flash(`相手の《${m.by || "カード"}》の効果で、${tg.map((id) => `《${live.current.cards[id].n}》`).join("")}に封印が付きました`, 4500);
+      }
       change(`相手の《${m.by || "カード"}》の効果で、自分のクリーチャーすべてに封印を${n0}つ付ける`, (s) => sealAll(s, n0));
       flash(`相手の《${m.by || "カード"}》の効果で、自分のクリーチャーに封印が${n0}つ付きました`, 4500);
     } else if (m.t === "loop") {
@@ -7421,8 +7428,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const nm = x.n || 1;
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
         if (vs) {
-          vsSend({ t: "seal", n: nm, by });
-          change(`《${by}》の効果：相手のクリーチャーすべてに封印を${nm}つ付ける`, () => {});
+          vsSend({ t: "seal", n: nm, by, ...(x.low ? { low: 1 } : {}) }); // 担当 qa5：low＝パワーが一番小さいクリーチャーだけ
+          change(`《${by}》の効果：相手の${x.low ? "パワーが一番小さい" : ""}クリーチャーすべてに封印を${nm}つ付ける`, () => {});
         } else flash("一人回しでは相手のクリーチャーがいないので、封印は省略します", 3000);
         return [];
       }
@@ -11137,7 +11144,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 </button>
                               )}
                             </div>
-                            <span style={{ width: "100%", fontSize: 9.5, lineHeight: 1.2, color: P.sub, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-all" }}>{showFace(id) ? st.cards[id].n : "裏向き"}</span>
+                            <span style={{ width: "100%", fontSize: 9.5, lineHeight: 1.2, color: P.sub, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-all" }}>{x.from === "battle" && !st.z.battle.includes(id) ? "（下のカード）" : "" /* 担当 qa5 */}{showFace(id) ? st.cards[id].n : "裏向き"}</span>
                           </div>
                         );
                       })}
