@@ -11563,6 +11563,7 @@ const baseStyles = {
     display: "flex",
     alignItems: "center",
     gap: 6,
+    flexWrap: "wrap", // 狭い画面では週の切りかえを次の行へ（右にはみ出さない）
     marginBottom: 4,
   },
   chartTitle: {
@@ -12526,12 +12527,13 @@ const baseStyles = {
     display: "flex",
     alignItems: "center",
     gap: 10,
+    flexWrap: "wrap", // 狭い画面で文が1文字ずつの縦長にならないよう、ボタンを下の行へ
     padding: "10px 20px",
     background: "#f7ece7",
     borderBottom: "1px solid #e0c9be",
   },
   periodBannerText: {
-    flex: 1,
+    flex: "1 1 200px",
     fontSize: 11.5,
     color: "#7a4a3a",
     lineHeight: 1.5,
