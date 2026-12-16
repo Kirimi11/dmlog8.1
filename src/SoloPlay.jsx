@@ -38,6 +38,7 @@ import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits } from "./fx/s5.js"; // 担当 
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
+import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxd7Run, perD7 } from "./fx/d7.js"; // 担当 d（6回目）
@@ -1459,6 +1460,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`Zラッシュ：相手のシールドが離れたので、${hit.map((id) => `《${s0.cards[id].n}》`).join("")}のハイパーモードを解放`, (s) => hit.forEach((id) => hyperOn(s, id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
+  // 担当 a17：対戦で相手のシールドの数が変わった時（相手の盤面が届いた時）も、鬼タイムの「真上の能力を無視する」を見直す（src/fx/a17oni.js）
+  useEffect(() => {
+    if (!vs || !oppSnap || !Array.isArray(oppSnap.shield) || vsPhase !== "game") return;
+    const on = oppSnap.shield.length;
+    const s0 = live.current;
+    const ol = oniFix({ cards: { ...s0.cards }, z: s0.z }, on);
+    if (ol.length) change(oniLabel(ol), (s) => void oniFix(s, on));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
   // 相手のクリーチャーがバトルゾーンを離れたとき：「他のクリーチャーが離れた時」（ダークマテリアルコンプレックスなど）
   const oppBattleRef = useRef(null);
   const oppBKey = oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.map((b) => (b && b.n) || "").join("\u0001") : null;
@@ -1716,6 +1726,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fn(n) === false) return;
     tamaCreFix(n);
     let label = label0;
+    { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
     // 担当 s4：離れるかわりに払って残る置換を選ぶ（動かさずに止めたもの）
     if (n.s4Pend) {
       const pend = n.s4Pend.filter((pd) => n.z.battle.includes(pd.id));
