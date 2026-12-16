@@ -14907,6 +14907,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* ログ：自分の操作（ここまで戻せる）と、対戦中は相手の操作も時間順に */}
       {showHist && (
         <Sheet P={P} onClose={() => setShowHist(false)} z={40}>
+          {/* ログを開いているあいだのお知らせ（「画像をダウンロードしました」など）は、うしろの画面ではなくここに出す */}
+          {msg && (
+            <div role="status" style={{ marginBottom: 6, padding: "6px 10px", borderRadius: 8, background: P.accent, color: "#fff", fontSize: 12, fontWeight: 700 }}>
+              {msg}
+            </div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <b style={{ flex: 1 }}>ログ</b>
             {vs &&
