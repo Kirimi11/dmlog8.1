@@ -290,7 +290,7 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   fl.cards[5].up = false;
   const ord = (n, m) => ((effectsOf(card(n), m) || {}).steps || []);
   const toy = ord("TOYザマス", "creature"), cy = ord("サイバー・ハンド", "spell"), bk = ord("雪精 バケラッタ", "creature");
-  ok(cy.length === 1 && cy[0].k === "opp" && /シャッフルする。その後、相手はカードを1枚引いてもよい/.test(cy[0].text), "手で処理する依頼のあとの「その後、相手は自身の〜」は依頼にまとめる（相手の画面で順番が逆にならない：サイバー・ハンド）");
+  ok(cy.length === 2 && cy[0].k === "oact" && cy[0].to === "deck" && cy[0].shuf && cy[0].tapf === "untapped" && cy[1].special === "h3", "サイバー・ハンド：選んだ側が山札に加えてシャッフルし（照合9で自動に）、そのあと相手の画面で「カードを1枚引いてもよい」（順番どおり）");
   const ys = ord("ヤバスギル・ラップ", "spell");
   ok(toy.length === 2 && toy[0].k === "oact" && toy[0].zone === "shield" && toy[0].bottom && toy[1].special === "h3" && !bk.some((x) => x.k === "opp") && ys[0].k === "opp", "「相手の〜を1つ選ぶ。相手はそれを〜に置く」は選んだ側が動かす（TOYザマス・雪精 バケラッタ）。「相手は〜してもよい」は相手が決めるので依頼のまま（ヤバスギル・ラップ）");
   const lb = Q.qa8AllLabel({ cards: { 1: { n: "A" }, 2: { n: "B" } } }, [1, 2], "battle", "grave", (z) => ({ battle: "バトルゾーン", grave: "墓地", hand: "手札", deck: "山札の下" })[z], "灼熱波");
@@ -306,5 +306,21 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const ym = ord("ヤミノ・ストライク SP", "creature");
   ok(ym.length === 1 && ym[0].k === "opp" && /次の相手のターン、そのクリーチャーは可能であれば攻撃する/.test(ym[0].text), "「相手のクリーチャーを1体選ぶ。」と「次の相手のターン、そのクリーチャーは〜」を1つの依頼にまとめる（ヤミノ・ストライク SP）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
+}
+// 照合9（担当 qa9）
+{
+  const ord = (n, m) => ((effectsOf(card(n), m) || {}).steps || []);
+  const gu = ord("覇王になる男 ググッピー", "creature"), tz = ord("アクア・ツヴァイソード", "creature");
+  ok(gu.length === 1 && gu[0].k === "oact" && gu[0].special === "c7" && gu[0].rop === "topbot" && tz[0] && tz[0].rop === "topbot" && tz[0].f.type === "クリーチャー", "「相手の〜を1つ選ぶ。相手はそれを山札の上か下に置く」：選んだ側は対象だけ選び、上か下かは選ばれた側の画面で選ぶ（ググッピー・アクア・ツヴァイソード）");
+  const bj = ord("超竜バジュラ", "attack"), ro = ord("超神羅ロマノフカイザー・NEX", "creature"), bs = ord("バジュラ・ザ・スター", "attack"), sh = ord("シェル・フォートレス", "creature");
+  ok(bj[0] && bj[0].k === "oact" && bj[0].zone === "mana" && bj[0].to === "grave" && bj[0].n === 2 && bj[0].upTo && ro[1] && ro[1].k === "oact" && ro[1].zone === "mana" && !ro[1].upTo && bs[0] && bs[0].may && sh[0] && sh[0].zone === "mana", "相手のマナゾーンのカードを選んで墓地へ：選んだ側が動かす（超竜バジュラ・ロマノフカイザー・NEX・バジュラ・ザ・スター・シェル・フォートレス）");
+  const zg = ord("卍堕呪 ゾグジグス", "spell"), ad = ord("死神アトミック・デストロイヤー", "spell"), rr = ord("邪眼破壊神R・R・R", "attack");
+  ok(zg[1] && zg[1].k === "draw" && zg[1].per === "movedCards" && zg[2] && zg[2].k === "oact" && zg[2].dynN === "movedCards" && zg[2].to === "hand" && ad[1] && ad[1].who === "opp" && ad[1].dynN === "movedCards" && rr[0] && rr[0].who === "rand" && rr[0].dynN === "cards", "「そのクリーチャーに含まれるカード1枚につき」：引く枚数・戻す数を選んだクリーチャーのカードの数で数える（ゾグジグス：公式Q&A 2019.7.2・アトミック・デストロイヤー・R・R・R）");
+  const tx9 = ord("テキサス・ストーム", "spell"), gz = ord("黒神龍ギザバッカル", "bwin");
+  ok(tx9[2] && tx9[2].k === "oact" && tx9[2].zone === "shield" && tx9[2].brk && gz[1] && gz[1].brk, "「このクリーチャーは相手のシールドを1枚ブレイクする」は相手のシールドを選んでブレイク（テキサス・ストーム・黒神龍ギザバッカル）");
+  const ag = ord("天聖王儀 アルカディア・グローリー", "spell"), sg = ord("「無情」の極 シャングリラ", "attack");
+  ok(ag.some((x) => x.k === "oact" && x.to === "shield" && x.faceUp) && sg[1] && sg[1].k === "oact" && sg[1].shuf && sg[1].ifPrev, "表向きにシールド化（アルカディア・グローリー）・山札に加えてシャッフル（シャングリラ）は選んだ側が動かす");
+  const bb = ord("超次元ブラックブルー・ホール", "spell"), bm = ord("バロメアレディの黒像", "creature"), ft = ord("超球の超人／父なるタッチダウン", "spell"), hs = ord("母なる聖地", "spell"), gd = ord("ギガンデュラ", "creature");
+  ok(bb.filter((x) => x.k === "opp").length === 1 && bm[0].k === "oact" && bm[0].to === "none" && bm[1].f.dyn.cnt.qa4 === "oCost" && ft[1].f.dyn.add === -1 && !(hs[1].f.dyn && hs[1].f.dyn.cnt && hs[1].f.dyn.cnt.qa4) && gd[2].k === "opp", "「相手のクリーチャーを1体選ぶ。」と続く依頼は1つに（ブラックブルー・ホール）。選んだ相手のクリーチャーのコストで出す（バロメアレディの黒像・父なるタッチダウン。母なる聖地は自分のクリーチャー）。手で処理の依頼のあとの「そうした場合」は依頼のまま（ギガンデュラ）");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
