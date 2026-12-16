@@ -3,6 +3,7 @@
 // 序盤のマナ・クリーチャーを出したターン・ドロー・はじめて攻撃したターン・ブロック・除去・相手のデッキのタイプ）を dmlog_cpu_games に残す。
 // 考え方（PRINC）は、デュエマのふつうの考え方を初めの強さにして、「そうした試合」と「しなかった試合」の勝率の差で強さを直す（相手のタイプ別にも）。
 // 人が「そう思う」「弱める」「消す」で直した分は dmlog_cpu_princ に残し、データより先に効く。判断には princFx で効かせる（cpu.js）
+import { lsSet } from "./lsSafe.js"; // 担当 a21
 
 export const GAMES_KEY = "dmlog_cpu_games";
 export const PRINC_KEY = "dmlog_cpu_princ";
@@ -90,7 +91,7 @@ export function loadGames() {
 export function recordGameSummary(g) {
   if (!g || !g.turn) return;
   try {
-    localStorage.setItem(GAMES_KEY, JSON.stringify([...loadGames(), g].slice(-300)));
+    lsSet(GAMES_KEY, JSON.stringify([...loadGames(), g].slice(-300)), "CPUの試合のまとめ"); // 担当 a21
   } catch {
     // ignore
   }
@@ -105,7 +106,7 @@ export function loadPrincEdits() {
 }
 function savePrincEdits(o) {
   try {
-    localStorage.setItem(PRINC_KEY, JSON.stringify(o));
+    lsSet(PRINC_KEY, JSON.stringify(o), "CPUの考え方"); // 担当 a21
     window.dispatchEvent(new Event("dmlog-cpu-chat"));
   } catch {
     // ignore

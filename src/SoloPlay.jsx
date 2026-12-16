@@ -13,6 +13,7 @@ import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
+import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
@@ -1562,6 +1563,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
   }, []);
+  // 担当 a21：端末の保存容量がいっぱいで保存できなかったら知らせる（lsSafe.js。CPUの画面からの知らせもここに来る）
+  useEffect(() => {
+    if (cpuMode) return;
+    const on = (e) => {
+      const m = `端末の保存容量がいっぱいで、${(e.detail && e.detail.what) || "データ"}を保存できませんでした。設定からデータを書き出して、いらない写真などを消してください`;
+      setMsg(m);
+      setTimeout(() => setMsg((x) => (x === m ? "" : x)), 7000);
+    };
+    window.addEventListener(STORAGE_FULL_EVENT, on);
+    return () => window.removeEventListener(STORAGE_FULL_EVENT, on);
+  }, [cpuMode]);
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
   if (main < 10 && !vs) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
@@ -5432,11 +5444,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuGo = () => {
     const { cur, deckCardsSel, dName } = cpuSel();
     const id = Math.random().toString(36).slice(2, 10);
-    try {
-      localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deckCardsSel, prof: cur ? cpuProf : "", deckName: `CPU：${dName}` }));
-    } catch {
-      return setVsErr("CPUの準備ができませんでした（保存できません）");
-    }
+    // 担当 a21：いっぱいなら一時データを消してもう一度試す
+    if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deckCardsSel, prof: cur ? cpuProf : "", deckName: `CPU：${dName}` }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
     setCpuJob(id);
     vsEnter("cpu:" + id);
   };
