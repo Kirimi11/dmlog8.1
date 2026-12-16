@@ -279,16 +279,16 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "78vh", background: P.bg, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : view === "deck" ? "CPUのデッキの理解" : view === "princ" ? "CPUが学んだゲームの考え方" : `CPUとチャット${open.length ? `（質問あと${tsu(open.length)}）` : ""}`}</b>
+          <b style={{ flex: 1, minWidth: 0, fontSize: 15, lineHeight: 1.3, overflowWrap: "anywhere" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : view === "deck" ? "CPUのデッキの理解" : view === "princ" ? "CPUが学んだゲームの考え方" : <>CPUとチャット{open.length ? <span style={{ fontSize: 12, fontWeight: 400, color: P.sub, whiteSpace: "nowrap" }}>（質問あと{tsu(open.length)}）</span> : null}</>}</b>
           {items.length > 0 && !open.length && !showTaught && (
             <button
               onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
-              style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}
+              style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit", flexShrink: 0 }}
             >
               履歴を消す
             </button>
           )}
-          <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}>
+          <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit", flexShrink: 0 }}>
             閉じる
           </button>
         </div>
