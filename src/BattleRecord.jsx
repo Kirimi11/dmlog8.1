@@ -6048,38 +6048,38 @@ export default function BattleRecord() {
 
   // custom pie labels that show the deck's icon image (when set) above its name
   const RADIAN = Math.PI / 180;
+  // 円グラフの名前：円の外側に、左右は円から離れる向きにそろえ、長い名前は2行に分けて枠からはみ出さないようにする
+  const pieSideLabel = (props, pctText) => {
+    const { cx, cy, midAngle, outerRadius, name } = props;
+    const cos = Math.cos(-midAngle * RADIAN), sin = Math.sin(-midAngle * RADIAN);
+    const r = outerRadius + 10;
+    const x = cx + r * cos, y = cy + r * sin;
+    const anchor = cos > 0.3 ? "start" : cos < -0.3 ? "end" : "middle";
+    const nm = String(name || "");
+    const half = Math.min(8, Math.ceil(nm.length / 2));
+    const lines = nm.length > 8 ? [nm.slice(0, half), nm.length > half + 8 ? nm.slice(half, half + 7) + "…" : nm.slice(half)] : [nm];
+    lines.push(pctText);
+    const lh = 12, h = lines.length * lh;
+    const top = sin < -0.3 ? y - h : sin > 0.3 ? y : y - h / 2;
+    const icon = deckIconMap[name];
+    const ix = anchor === "start" ? x : anchor === "end" ? x - 18 : x - 9;
+    const iy = sin > 0.3 ? top + h + 2 : top - 20;
+    return (
+      <g>
+        {icon && <image href={icon} x={ix} y={iy} width={18} height={18} />}
+        <text x={x} y={top} textAnchor={anchor} fontSize={10} fill={th("#5c5240")}>
+          {lines.map((t, i) => (
+            <tspan key={i} x={x} dy={i === 0 ? 10 : lh}>{t}</tspan>
+          ))}
+        </text>
+      </g>
+    );
+  };
   const renderOpponentPieLabel = (props) => {
-    const { cx, cy, midAngle, outerRadius, name, payload } = props;
-    const r = outerRadius + 24;
-    const x = cx + r * Math.cos(-midAngle * RADIAN);
-    const y = cy + r * Math.sin(-midAngle * RADIAN);
-    const icon = deckIconMap[name];
-    const pct = payload && typeof payload.percentage === "number" ? payload.percentage : null;
-    return (
-      <g>
-        {icon && <image href={icon} x={x - 9} y={y - 24} width={18} height={18} />}
-        <text x={x} y={y} textAnchor="middle" fontSize={10} fill={th("#5c5240")}>
-          {name}
-          {pct != null ? ` ${pct.toFixed(0)}%` : ""}
-        </text>
-      </g>
-    );
+    const pct = props.payload && typeof props.payload.percentage === "number" ? props.payload.percentage : null;
+    return pieSideLabel(props, pct != null ? `${pct.toFixed(0)}%` : "");
   };
-  const renderUnifiedPieLabel = (props) => {
-    const { cx, cy, midAngle, outerRadius, name, payload } = props;
-    const r = outerRadius + 26;
-    const x = cx + r * Math.cos(-midAngle * RADIAN);
-    const y = cy + r * Math.sin(-midAngle * RADIAN);
-    const icon = deckIconMap[name];
-    return (
-      <g>
-        {icon && <image href={icon} x={x - 9} y={y - 24} width={18} height={18} />}
-        <text x={x} y={y} textAnchor="middle" fontSize={10} fill={th("#5c5240")}>
-          {name} {payload.rate.toFixed(0)}%
-        </text>
-      </g>
-    );
-  };
+  const renderUnifiedPieLabel = (props) => pieSideLabel(props, `${props.payload.rate.toFixed(0)}%`);
 
   // recent streak (last 10, chronological)
   const streak = useMemo(() => {
@@ -8459,7 +8459,7 @@ export default function BattleRecord() {
             <div style={styles.empty}>この週の記録はありません。</div>
           ) : (
             <>
-          <ResponsiveContainer width="100%" height={210}>
+          <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie
                 data={unifiedDeckWinRates}
@@ -8603,7 +8603,7 @@ export default function BattleRecord() {
             </div>
           </div>
           <div ref={weeklyPieRef}>
-            <ResponsiveContainer width="100%" height={190}>
+            <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
                   data={weeklyOpponentDeckPie}
