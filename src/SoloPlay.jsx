@@ -9029,6 +9029,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
         // 相手の効果で自分のカードを手放す（破壊・捨てる・マナへなど）：コストの小さいものから
         if (!opk.length && ax && ax.forOpp && ax.to !== "battle") cands = cands.slice().sort((a, b) => +(a.dataset.cpuval || 0) - +(b.dataset.cpuval || 0));
+        // 相手のクリーチャーとこのクリーチャーをバトルさせる：勝てる（パワーが小さい）相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない
+        if (opk.length && ax && ax.k === "oact" && ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null) {
+          const mp = (boardStats(s0)[fx.src] || {}).power || 0;
+          const win = opk.filter((d) => +d.dataset.opick < mp);
+          cands = win.length ? win : ax.may || ax.upTo ? [] : opk.slice().reverse();
+        }
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
