@@ -2715,6 +2715,79 @@ function FilterPanel({ f, styles, onClose }) {
 }
 
 // 下の検索バー：カード名・条件・並べ替え・閉じる
+// 検索のかんたん条件：文明・S・トリガー・コストを1タップで絞る（「条件」の中と同じ条件を切りかえる）
+function QuickFilters({ f }) {
+  const P = palette();
+  const chip = (on, color) => ({
+    flexShrink: 0,
+    height: 30,
+    minWidth: 30,
+    padding: "0 7px",
+    borderRadius: 15,
+    border: `1px solid ${on ? color || P.accent : P.line}`,
+    background: on ? color || P.accent : P.card,
+    color: on ? "#fff" : P.text,
+    fontSize: 12.5,
+    fontWeight: on ? 700 : 400,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+  });
+  const trig = f.kws.includes("S・トリガー");
+  const any = f.civs.length > 0 || trig || f.costMin !== "" || f.costMax !== "";
+  return (
+    <div style={{ display: "flex", gap: 4, alignItems: "center", overflowX: "auto", padding: "6px 8px 0", scrollbarWidth: "none" }}>
+      {["火", "水", "光", "闇", "自然"].map((c) => {
+        const on = f.civs.includes(c);
+        return (
+          <button key={c} aria-pressed={on} onClick={() => f.setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={chip(on, CIV_COLOR[c])}>
+            {!on && <span style={{ width: 8, height: 8, borderRadius: 4, background: CIV_COLOR[c] }} />}
+            {c}
+          </button>
+        );
+      })}
+      <button aria-pressed={trig} onClick={() => f.setKws((v) => (v.includes("S・トリガー") ? v.filter((x) => x !== "S・トリガー") : [...v, "S・トリガー"]))} style={chip(trig)}>
+        S・トリガー
+      </button>
+      <span style={{ flexShrink: 0, fontSize: 11, color: P.sub, marginLeft: 2 }}>コスト</span>
+      {QUICK_COSTS.map((v) => {
+        const on = quickCostOn(f.costMin, f.costMax, v);
+        return (
+          <button
+            key={v}
+            aria-pressed={on}
+            aria-label={v === "7+" ? "コスト7以上" : `コスト${v}`}
+            onClick={() => {
+              const [lo, hi] = toggleQuickCost(f.costMin, f.costMax, v);
+              f.setCostMin(lo);
+              f.setCostMax(hi);
+            }}
+            style={chip(on)}
+          >
+            {v}
+          </button>
+        );
+      })}
+      {any && (
+        <button
+          onClick={() => {
+            f.setCivs([]);
+            f.setKws((v) => v.filter((x) => x !== "S・トリガー"));
+            f.setCostMin("");
+            f.setCostMax("");
+          }}
+          style={{ ...chip(false), color: P.sub }}
+        >
+          <X size={13} />
+          外す
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseBtn }) {
   const [sortOpen, setSortOpen] = useState(false);
   const P = palette();
@@ -3206,6 +3279,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             {active && hits.length > f.limit && <div style={{ flexShrink: 0, width: 40, alignSelf: "center", fontSize: 11, color: P.sub }}>…</div>}
           </div>
         )}
+        {resultsOpen && !panel && <QuickFilters f={f} />}
         {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
         {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
         <SearchBar
@@ -3332,6 +3406,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 
       <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
+        {!panel && <QuickFilters f={f} />}
         <SearchBar
           f={f}
           styles={styles}
