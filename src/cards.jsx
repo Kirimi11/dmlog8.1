@@ -1965,7 +1965,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           </div>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
             {[["", "すべて"], ...FORMATS.map((x) => [x.id, x.label])].map(([id, label]) => (
-              <button key={id || "all"} onClick={() => setFindFmt(id)} style={{ ...styles.chip, ...(findFmt === id ? { background: T("#b5432e"), color: "#fff", borderColor: T("#b5432e") } : {}) }}>
+              <button key={id || "all"} onClick={() => setFindFmt(id)} style={{ ...styles.chip, ...(findFmt === id ? { background: T("#b5432e"), color: "#fff", border: `1px solid ${T("#b5432e")}` /* 担当 ui6：borderColor だと選び直した時に枠の色が消える */ } : {}) }}>
                 {label}
               </button>
             ))}
