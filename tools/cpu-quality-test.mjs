@@ -237,5 +237,19 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(C.pickUse([a1], null, 9, [], { ...cx, lethal: true }) === a1, "とどめのときは使う");
 }
 
+// ---- 3回目：切り札を守るか、今使える1コストを使うか ----
+{
+  const P = (id, n, cost, civ, tags) => ({ id, n, cost, civ, tags });
+  const hand = [P(1, "ブレイズ", 1, ["火"], { creature: 1 }), P(2, "青銅", 3, ["自然"], { creature: 1, boost: 1 }), P(3, "ボルシャック", 6, ["火"], { creature: 1 }), P(4, "デーモン", 6, ["闇"], { spell: 1, removal: 1 }), P(5, "青銅", 3, ["自然"], { creature: 1, boost: 1 }), P(6, "青銅", 3, ["自然"], { creature: 1, boost: 1 })];
+  const role = (n) => (n === "ボルシャック" ? "fin" : "");
+  const one = makePlan(hand, [["闇"]], false, { turn: 2, role, free: 1, ocr: 1, dq: { ボルシャック: 2 } });
+  ok(one.charge !== "ボルシャック", `デッキに少ししかない切り札は守る（${one.text}）`);
+  const many = makePlan(hand, [["闇"]], false, { turn: 2, role, free: 1, ocr: 1, dq: { ボルシャック: 8 } });
+  ok(many.charge === "ボルシャック" && many.now.includes("ブレイズ"), `デッキに8枚ある切り札（当分使えない）は1枚マナに置き、今使える1コストを使う（${many.text}）`);
+  const cands = hand.map((h) => ({ ...h, dup: hand.filter((x) => x.n === h.n).length - 1, playable: h.n === "ブレイズ" ? false : false, newCiv: !["闇"].some((v) => h.civ.includes(v)), multi: false }));
+  const pick = C.pickCharge(cands, { notes: { roles: { ボルシャック: "fin" } } }, 2, { turn: 2, mana: 1, free: 1, plan: many });
+  ok(pick && pick.n === "ボルシャック", `マナに置くカードも計画に合わせる（${pick && pick.n}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
