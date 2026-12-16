@@ -4,6 +4,7 @@ import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
 import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
 import SoloPlay from "./SoloPlay.jsx";
+import { deckHints } from "./deckTools.js";
 
 function Tab({ on, children, onClick, P }) {
   return (
@@ -214,6 +215,7 @@ function CardOdds({ main, total, P }) {
 }
 
 function Analysis({ main, P }) {
+  const [hideHints, setHideHints] = useState(false);
   const total = main.reduce((s, x) => s + x.q, 0);
   const curve = {};
   const civ = {};
@@ -256,6 +258,8 @@ function Analysis({ main, P }) {
   })();
   const box = { background: P.card, border: `1px solid ${P.line}`, borderRadius: 8, padding: 10, marginBottom: 10 };
   const h = { fontSize: 12.5, fontWeight: 700, marginBottom: 6 };
+  const low = ["0", "1", "2"].reduce((s, k) => s + (curve[k] || 0), 0);
+  const hints = deckHints({ total, low, trig, avg: parseFloat(avgCost) || 0, civs: Object.keys(civ).length });
   return (
     <div style={{ padding: 12 }}>
       <div style={box}>
@@ -292,6 +296,23 @@ function Analysis({ main, P }) {
           シールド5枚のうちS・トリガーが1枚以上ある確率：{total >= 5 && trig > 0 ? `${firstMoveOdds(total, trig, 5).p.toFixed(1)}%` : "-"}
         </div>
       </div>
+      {hints.length > 0 && !hideHints && (
+        <div style={{ ...box, background: "transparent", borderStyle: "dashed" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: P.sub }}>ヒント（参考まで）</span>
+            <button onClick={() => setHideHints(true)} aria-label="ヒントを閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+              <X size={15} />
+            </button>
+          </div>
+          {hints.map((x) => (
+            <div key={x.k} style={{ fontSize: 12, marginTop: 4, lineHeight: 1.5 }}>
+              <b style={{ fontWeight: 700 }}>{x.t}</b>
+              <span style={{ color: P.sub }}>：{x.why}</span>
+            </div>
+          ))}
+          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 6 }}>デッキのタイプによっては気にしなくて大丈夫です。</div>
+        </div>
+      )}
       {total >= 10 && (
         <div style={box}>
           <div style={h}>カードごとの引ける確率</div>

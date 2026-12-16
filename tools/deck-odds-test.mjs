@@ -22,5 +22,14 @@ ok(to.length === 5 && to[0].t === 1 && to[4].t === 5, "1〜5ターン目");
 ok(near(to[0].first, R.firstMoveOdds(40, 4, 5).p) && near(to[0].second, R.firstMoveOdds(40, 4, 6).p), "1ターン目：先攻は手札5枚、後攻は6枚");
 ok(near(to[1].first, to[0].second), "先攻2ターン目と後攻1ターン目は同じ（手札6枚）");
 ok(to.every((o, i) => o.second > o.first && (i === 0 || o.first > to[i - 1].first)), "後攻のほうが高く、ターンが進むほど高い");
+// デッキのヒント（やさしめ。はっきり少ない・多いときだけ）
+const T = await import(new URL("../src/deckTools.js", import.meta.url).href);
+const keys = (s) => T.deckHints(s).map((x) => x.k).join(",");
+ok(keys({ total: 40, low: 8, trig: 8, avg: 4.2, civs: 2 }) === "", "ふつうのデッキにはヒントなし");
+ok(keys({ total: 40, low: 3, trig: 8, avg: 4.2, civs: 2 }) === "low", "2コスト以下が3枚なら「少なめ」");
+ok(keys({ total: 40, low: 4, trig: 4, avg: 5.5, civs: 3 }) === "", "4枚・平均5.5・3文明は出さない（ひかえめ）");
+ok(keys({ total: 40, low: 0, trig: 2, avg: 6.1, civs: 4 }) === "low,trig,heavy,civ", "全部あてはまる");
+ok(T.deckHints({ total: 20, low: 0, trig: 0, avg: 9, civs: 5 }).length === 0, "30枚より少ない（作りかけ）なら出さない");
+ok(T.deckHints({ total: 40, low: 1, trig: 8, avg: 4, civs: 2 })[0].why.includes("1枚"), "理由に枚数が入る");
 console.log(fail ? `NG ${fail}件` : "ALL OK");
 process.exit(fail ? 1 : 0);
