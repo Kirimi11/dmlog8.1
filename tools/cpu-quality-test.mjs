@@ -128,5 +128,15 @@ ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, f
   ok(tv({ p: 4000, cost: 4, b: 1 }, { oppTurn: true }) > tv({ p: 5000, cost: 4, b: 1, tap: 1 }, { oppTurn: true }), "相手のターン（S・トリガー）は、まだ攻撃できるクリーチャーを先に");
 }
 
+// ---- 11. 使う順：ドローを先に・相手にクリーチャーがいないなら除去だけの呪文は使わない ----
+{
+  const dr = { id: 1, n: "ドロー", cost: 2, tags: { spell: 1, draw: 1 }, playable: true };
+  const cr = { id: 2, n: "クリ", cost: 3, tags: { creature: 1 }, playable: true };
+  ok(C.pickUse([cr, dr], null, 4, [], { turn: 4, free: 5 }) === dr, "両方使えるなら、ドローの呪文を先に");
+  const rm = { id: 3, n: "除去", cost: 3, tags: { spell: 1, removal: 1 }, playable: true };
+  ok(C.pickUse([rm], null, 4, [], { turn: 4, free: 5, oboard: 0 }) === null, "相手にクリーチャーがいなければ、除去だけの呪文は使わない");
+  ok(C.pickUse([rm], null, 4, [], { turn: 4, free: 5, oboard: 1 }) === rm, "相手にクリーチャーがいれば使う");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

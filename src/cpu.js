@@ -443,6 +443,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
+    // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
+    if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）
     if (pf.fin === "keep" && roleOf(p, c.n) === "fin" && !lethalish) return false;
     return true;
@@ -478,6 +480,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     let s = (c.cost || 0) * 1.0;
     if (planHit.includes(c)) s += 15 * Math.max(1, pl.w || 1);
     else if (waste[c.id] && !(ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n] === turn)) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
+    // ドロー・サーチの呪文は、ほかのカードも使えるなら先に（引いたカードを見てから残りを決める）
+    if ((c.tags || {}).draw && !(c.tags || {}).creature && !waste[c.id] && ctx && ctx.free != null && cands.some((x) => x !== c && (x.cost || 0) + (c.cost || 0) <= ctx.free)) s += 6;
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
@@ -1892,3 +1896,4 @@ export function targetVal(o, x = {}) {
   if (!o.tap) v += x.oppTurn ? 1.5 : 0.3;
   return Math.round(v * 10) / 10;
 }
+
