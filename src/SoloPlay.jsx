@@ -8859,6 +8859,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const now = Date.now();
     if (now < r.wait) return;
     const pause = (ms) => (r.wait = now + ms);
+    // 担当 お手本：人が操作しているあいだ（CPUの番・ブロックの判断・理由の質問）は何もしない。止まりの見張り（同じ画面が続く・90秒）も数えない
+    // （数えると、人が支払い・効果の選択で考えているうちに「キャンセル」「破棄」を押したり、効果を中止したりしてしまう）
+    if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) {
+      r.same = 0;
+      r.since = now;
+      r.last = "";
+      return;
+    }
     const btns = () =>
       [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && !b.disabled).map((b) => ({ b, t: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, "") }));
     const press = (re) => {
@@ -8887,8 +8895,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (pay) return setPay(null);
       if (press(/^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/)) return;
     }
-    // 担当 お手本：お手本中は、CPUの番とブロックの判断を人がする（CPUは待つ）
-    if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) return;
     // 対戦の待合：対戦開始を押す
     if (vs && vsPhase === "lobby") {
       if (!vsReady) press(/^(対戦開始|次の対戦をはじめる)$/);
