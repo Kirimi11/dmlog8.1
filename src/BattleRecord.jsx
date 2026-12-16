@@ -7579,7 +7579,7 @@ export default function BattleRecord() {
         <section
           style={
             chinFull
-              ? { ...styles.calendarCard, position: "fixed", inset: 0, zIndex: 95, margin: 0, border: "none", borderRadius: 0, display: "flex", flexDirection: "column", overflow: "hidden", padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 10px)", boxSizing: "border-box", height: "100dvh" }
+              ? { ...styles.calendarCard, position: "fixed", inset: 0, zIndex: 95, margin: 0, border: "none", borderTop: 0 /* 担当 ui6：戻した時に上の線が出ないよう borderTop も一緒に更新させる */, borderRadius: 0, display: "flex", flexDirection: "column", overflow: "hidden", padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 10px)", boxSizing: "border-box", height: "100dvh" }
               : styles.calendarCard
           }
         >
