@@ -3194,6 +3194,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `同じ名前のドリーム・クリーチャーがすでにいるので、《${s.cards[id].n}》は出せません`];
       return;
     }
+    { const exw = to === "battle" && from !== "battle" && from !== "under" ? exileBlocked(s, id) : ""; if (exw) { s.exlMsg = [...(s.exlMsg || []), `${exw}ので、《${s.cards[id].n}》は出せません`]; return; } } // 担当 a20：エグザイルの名前の制限
     // G城：実行したら、バトルゾーンではなく表向きでシールドになる。表向きでシールドゾーンを離れる時は、かわりに墓地に置く
     if (to === "battle" && from !== "battle" && s.cards[id].c && /G城/.test(s.cards[id].c.t || "")) {
       to = "shield";
@@ -5065,6 +5066,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const selfGone = !!at && zoneOf(s0, at) !== "battle" && s0.atk.gone === "self" && kind === "change";
     if (!at || (zoneOf(s0, at) !== "battle" && !selfGone)) return flash(s0.atk && s0.atk.gone === "other" ? "攻撃しているクリーチャーがほかの効果でバトルゾーンを離れたので、使えません" : "攻撃しているクリーチャーがバトルゾーンにいません");
     if (dreamBlocked(s0, h)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、《" + hn + "》は出せません", 3500);
+    if (exileBlocked(s0, h)) return flash(`${exileBlocked(s0, h)}ので、《${hn}》は出せません`, 4000); // 担当 a20
     const an = s0.cards[at].n;
     if (kind === "invade") {
       const hz = zoneOf(s0, h);
@@ -6510,6 +6512,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 進化・NEO：進化元を選んでから出す
     if (mode === "creature" && to === "battle" && !(alt && alt.evoDone) && evoAsk({ id, kind: "use", to, mode, mana, alt }, true)) return;
     if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
+    if (mode === "creature" && to === "battle" && exileBlocked(live.current, id)) return flash(`${exileBlocked(live.current, id)}ので、《${live.current.cards[id].n}》は出せません`, 4000); // 担当 a20
     {
       const bl = blockedBy(faceOf(live.current.cards[id].c, mode), mode === "spell" ? "spell" : "creature");
       if (bl && zoneOf(live.current, id) === "hand") return flash(`行動の制限：${bl.replace(/^(?:次の[^、]*まで|このターン)、/, "")}。《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられ" : "出せ"}ません`, 4500);
@@ -9410,7 +9413,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // マナにまだない文明のカード（「色が必要」の教えに使う）
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
       // 同じ名前のドリーム・クリーチャーがもうバトルゾーンにいる：出せない（使おうとしても手札に残るだけ）
-      const dead = !sf && dreamBlocked(s0, id);
+      const dead = !sf && (dreamBlocked(s0, id) || !!exileBlocked(s0, id)); // 担当 a20：エグザイルの名前の制限
       return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
