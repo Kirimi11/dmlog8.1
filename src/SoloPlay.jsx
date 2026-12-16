@@ -9207,7 +9207,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cv = civsOf(c.c);
       // マナにまだない文明のカード（「色が必要」の教えに使う）
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
-      return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      // 同じ名前のドリーム・クリーチャーがもうバトルゾーンにいる：出せない（使おうとしても手札に残るだけ）
+      const dead = !sf && dreamBlocked(s0, id);
+      return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
     // パーツはマナに置かず、決まりの順番で使い、そろうまでゴールのカードは出さない。選んだルートが変わったらログに出す

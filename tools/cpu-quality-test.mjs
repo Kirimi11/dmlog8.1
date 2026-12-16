@@ -87,5 +87,14 @@ ok(C.worthHit({ oshield: 4, shield: 1 }, { p: 1000, cost: 1 }), "自分のシー
 ok(CB.comboText(f1, du) === "", `サーチが済んだ（ゴールが手札にある）コンボはログに出さない（${CB.comboText(f1, du)}）`);
 ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, fill: [...e3.fill, { s: "fin", n: "メイ", done: false }] }, du)), "使う準備の手順は出し、飛ばした手順は出さない");
 
+// ---- 7. 出せないカード（同じ名前のドリーム・クリーチャーがもういる）：使う予定に入れず、マナに置く ----
+{
+  const hd = [{ id: 1, n: "夢J", cost: 3, civ: [], dead: 1 }, { id: 2, n: "三", cost: 3, civ: [] }, { id: 3, n: "五", cost: 5, civ: [] }];
+  const pd = makePlan(hd, [[], [], []], false, { turn: 3 });
+  ok(!pd.steps.some((x) => x.cards.includes("夢J")), `出せないカードは使う予定に入れない（${pd.text}）`);
+  const rk = C.rankCharge(hd.map((x) => ({ ...x, tags: { creature: 1 }, playable: !x.dead && x.cost <= 3 })), null, 3, { turn: 3, mana: 3 });
+  ok(rk[0].c.n === "夢J", `出せないカードからマナに置く（${rk.map((x) => x.c.n + x.s).join(",")}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

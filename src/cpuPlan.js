@@ -33,7 +33,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
   const role = opt.role || (() => "");
   const combo = opt.combo || {};
   const prev = opt.prev || null;
-  const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11);
+  // dead：今は出せないカード（同じ名前のドリーム・クリーチャーがもういる など）。使う予定には入れず、マナに置く候補にする
+  const cards = (hand || []).filter((c) => c && c.n != null).slice(0, 11).map((c) => (c.dead ? { ...c, cost: 99 } : c));
   const maxMana = (mana || []).length + H;
   // 前の計画で、このターン以降に使う予定だったカード（名前 → ターン）
   const prevAt = {};

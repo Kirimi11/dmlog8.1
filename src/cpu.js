@@ -414,6 +414,7 @@ export function baseCharge(c, cands, turn, ctx, rl = () => "") {
   let s = (c.cost || 0) * 0.3 + (dup ? 1.5 + 0.5 * c.dup : 0) - (c.playable ? 2 : 0);
   if ((c.cost || 0) > mana + 3) s += 1.5;
   if (c.newCiv && turn <= 4) s += 2;
+  if (c.dead) s += 3; // 今は出せないカード（同じ名前のドリーム・クリーチャーがもういる）
   const imp = ["fin", "key", "combo"].includes(rl(c.n));
   if (imp && !dup && (cands || []).some((x) => x !== c && x.n !== c.n && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= 4;
   const dk = ctx && ctx.deck;
