@@ -300,6 +300,16 @@ export function parseFilter(phrase) {
       return { civ, ...(ty ? { type: ty[1] } : {}) };
     }
   }
+  // 「コスト2以下のドラグハート1枚、または、コスト4以下の火のドラグハート」：それぞれの条件のどちらかに合えばよい（anyF）
+  {
+    const om = p.match(/^(.+?(?:クリーチャー|カード|呪文|ドラグハート|オーラ|タマシード|ウエポン|フォートレス))を?(?:\d+(?:枚|体|つ))?、?または、?(.+)$/);
+    // 後ろ側にも自分の条件（コスト・パワー・文明・能力）があるときだけ。「コスト5以下の、タマシードまたは呪文」のように前の条件が両方にかかるものは今までどおり
+    if (om && !/または/.test(om[1]) && /コスト\d|パワー|(?:光|水|闇|火|自然)の|「/.test(om[2]) && !/^[^、]*の、/.test(om[1])) {
+      const fa = parseFilter(om[1]);
+      const fb = parseFilter(om[2]);
+      if (!fa.loose && !fb.loose && Object.keys(fa).length && Object.keys(fb).length) return { anyF: [fa, fb] };
+    }
+  }
   const f = {};
   const take = (re, fn) => {
     const m = p.match(re);
@@ -413,6 +423,7 @@ export function matchFilter(f, c) {
   if (!f || !c) return true;
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
+  if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   const k = parseInt(c.k, 10);
