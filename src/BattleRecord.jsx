@@ -12422,8 +12422,8 @@ const baseStyles = {
   },
   boardIconBtn: {
     flex: "0 0 auto",
-    width: 26,
-    height: 26,
+    width: 30,
+    height: 30,
     borderRadius: "50%",
     border: "1px solid #d9cfb8",
     background: "transparent",
