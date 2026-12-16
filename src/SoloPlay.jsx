@@ -887,6 +887,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppSnapRef = useRef(null);
   setNoCiv(qa5JoeOn(st, oppSnap)); // 担当 qa5：希望のジョー星がバトルゾーンにある間は、すべてのカードが文明を失う
   useEffect(() => () => setNoCiv(false), []); // 担当 qa5
+  useEffect(() => () => { clearInterval(trigWaitRef.current); clearTimeout(vsSnapRef.current && vsSnapRef.current.timer); }, []); // 担当 a21：画面を閉じたら、S・トリガーの終わり待ち（最長5分）と盤面の送りを止める
   const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const h3WhoRef = useRef(null); // 担当 hunt3：いま処理している相手の効果の who（相手が選んだ・ランダムなどの時だけ、かけた側にログを返す）
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
