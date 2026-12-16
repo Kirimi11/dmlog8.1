@@ -83,5 +83,9 @@ ok(C.worthHit({ oshield: 4, shield: 5 }, { p: 7000, cost: 6 }), "大きいクリ
 ok(!C.worthHit({ oshield: 0, shield: 5 }, { p: 7000, cost: 6, blk: true }), "相手のシールドが0枚なら、プレイヤーを攻撃する");
 ok(C.worthHit({ oshield: 4, shield: 1 }, { p: 1000, cost: 1 }), "自分のシールドが少なければ、攻めてくるクリーチャーを減らす");
 
+// ---- 6. コンボのログ：いらなくなった準備の手順は出さない ----
+ok(CB.comboText(f1, du) === "", `サーチが済んだ（ゴールが手札にある）コンボはログに出さない（${CB.comboText(f1, du)}）`);
+ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, fill: [...e3.fill, { s: "fin", n: "メイ", done: false }] }, du)), "使う準備の手順は出し、飛ばした手順は出さない");
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

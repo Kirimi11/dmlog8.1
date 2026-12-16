@@ -9222,7 +9222,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f = r.book && r.book.length ? pickRoute(r.book, { hand: handI, board: s0.z.battle.map((id) => s0.cards[id].n), grave: s0.z.grave.map((id) => s0.cards[id].n), used: r.used || [], mana: s0.z.mana.length, free: free.length + (r.charged ? 0 : 1), turn: s0.turn, deckLeft }, r.du) : null;
       ctx.combo = f;
       const sig2 = f ? routeKey(f.route.steps) + "|" + f.fill.map((x) => x.n || "-").join(",") : "";
-      if (f && sig2 !== r.comboSig && (f.have >= 0.5 || f.fill.some((x) => x.done))) change(comboText(f, r.du), () => {});
+      const ct = f ? comboText(f, r.du) : "";
+      if (f && ct && sig2 !== r.comboSig && (f.have >= 0.5 || f.fill.some((x) => x.done && !x.skip))) change(ct, () => {});
       r.comboSig = sig2;
       r.combo = f;
     } catch (err) {

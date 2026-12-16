@@ -226,7 +226,10 @@ export function pickRoute(book, st, du) {
 // ログの1行：「CPUのコンボ：《A》→《B》（あと《C》がほしい）」
 export function comboText(f, du) {
   if (!f) return "";
-  const seq = f.fill.map((x) => (x.n && x.n !== "墓地" ? short(x.n) : stepLabel(x.s, null))).join("→");
+  // いらなくなった準備の手順（サーチ・軽減など skip）は出さない。準備の手順が1つも残っていなければ、コンボとしては出さない
+  const fl = f.fill.filter((x) => !x.skip);
+  if (fl.length <= 1) return "";
+  const seq = fl.map((x) => (x.n && x.n !== "墓地" ? short(x.n) : stepLabel(x.s, null))).join("→");
   const miss = f.fill.filter((x) => !x.done && !x.n);
   return `CPUのコンボ：${seq}${miss.length ? `（あと${miss.map((x) => stepLabel(x.s, du, 1)).join("・")}がほしい）` : f.turns ? `（${f.turns}ターン後にそろう）` : "（今そろっている）"}${f.why ? `。${f.why}` : ""}`;
 }
