@@ -14,6 +14,7 @@ import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
 import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
 import { demoExOf, demoLabel, reasonEffects, REASON_OPTS } from "./cpuDemo.js";
 import { comboChargeFx, comboUseFx, routeKey } from "./cpuCombo.js";
+import { civFit } from "./cpuPlan.js";
 import { princFx, teachPrinciple, loadGames, loadPrincEdits } from "./cpuPrinciples.js";
 import { readReason, isFiller } from "./cpuReason.js";
 import { editDeckInfo, loadDeckInfo, mergeDeckInfo } from "./cpuDeck.js";
@@ -1915,10 +1916,16 @@ export function payPick(free, need, cost, later = []) {
     const m = byFew.find((x) => !chosen.includes(x) && x.civ.includes(v));
     if (m) chosen.push(m);
   });
-  free
-    .filter((x) => !chosen.includes(x))
-    .sort((a, b) => keepV(a) - keepV(b) || a.civ.length - b.civ.length)
-    .forEach((x) => chosen.length < cost && chosen.push(x));
+  // 残りは1枚ずつ、払ったあとのマナでこのあとのカードがなるべく多く払える（文明が残る）ものから。
+  // （前は文明の「要る度」だけで選び、同じ文明のマナを続けて使い切って、次のカードの文明がなくなることがあった）
+  const fitN = (pool) => later.filter((cv) => civFit([{ civ: cv || [] }], pool.map((m) => m.civ))).length;
+  while (chosen.length < cost) {
+    const rest = free.filter((x) => !chosen.includes(x));
+    if (!rest.length) break;
+    const sc = (x) => fitN(rest.filter((y) => y !== x));
+    rest.sort((a, b) => sc(b) - sc(a) || keepV(a) - keepV(b) || a.civ.length - b.civ.length);
+    chosen.push(rest[0]);
+  }
   return chosen.map((x) => x.id);
 }
 

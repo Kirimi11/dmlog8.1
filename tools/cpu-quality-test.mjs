@@ -262,5 +262,14 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(rk[0].c.n !== "ハッスル", `マナに置くカードの順でも、マナ加速は下げる（${rk.map((x) => x.c.n + x.s).join(" ")}）`);
 }
 
+// ---- 3回目：マナの払い方で、次のカードの文明を残す ----
+{
+  // マナ：自然3・光2・水2。自然のコスト3を払ったあと、光水自然のコスト3を使いたい：自然を全部使わない
+  const fr = [["自然"], ["光"], ["自然"], ["水"], ["自然"], ["光"], ["水"]].map((civ, i) => ({ id: "m" + i, civ }));
+  const pk = C.payPick(fr, ["自然"], 3, [["光", "水", "自然"]]);
+  const rest = fr.filter((m) => !pk.includes(m.id));
+  ok(pk.length === 3 && rest.some((m) => m.civ.includes("自然")), `自然のマナを1枚残す（払う：${pk.map((id) => fr.find((m) => m.id === id).civ).join(",")}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
