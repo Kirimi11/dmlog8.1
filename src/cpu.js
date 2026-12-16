@@ -368,6 +368,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
     s += baseCharge(c, cands, turn, ctx, rl);
     s += ROLE_CH[rl(c.n)] || 0; // 答えてもらった役わり（なければデッキの理解の役わり）
+    if (rl(c.n) === "boost" && ((ctx && ctx.mana) != null ? ctx.mana : turn) < 7) s -= 1.5; // マナ加速は使うと得（マナが少ないうち）。マナに置かない
     s += comboChargeFx(ctx && ctx.combo, c); // コンボのパーツは置かない（cpuCombo.js）
     // 教えてもらった方針：多色・大きいカード・同じカードが多いもの・呪文/クリーチャーをマナに。切り札・優先して使う種類は置きにくく
     const tg = c.tags || {};

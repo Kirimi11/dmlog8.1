@@ -251,5 +251,16 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(pick && pick.n === "ボルシャック", `マナに置くカードも計画に合わせる（${pick && pick.n}）`);
 }
 
+// ---- 3回目：マナ加速（ハッスル・キャッスルなど）はマナに置かず使う ----
+{
+  const P = (id, n, cost, civ, tags) => ({ id, n, cost, civ, tags });
+  const hand = [P(1, "ハッスル", 3, ["自然"], { boost: 1 }), P(2, "X", 5, ["水"], { creature: 1 }), P(3, "Y", 4, ["水"], { creature: 1 }), P(4, "Z", 7, ["水", "自然"], { creature: 1 }), P(5, "W", 6, ["水"], { creature: 1 })];
+  const pl = makePlan(hand, [["自然"], ["水"], ["水"]], false, { turn: 4, role: (n) => (n === "ハッスル" ? "boost" : ""), free: 3, ocr: 1 });
+  ok(pl.charge !== "ハッスル", `デッキの理解で「マナ加速」のカードは、計画でマナに置かない（${pl.text}）`);
+  const cands = hand.map((h) => ({ ...h, dup: 0, playable: h.cost <= 4, multi: h.civ.length > 1 }));
+  const rk = C.rankCharge(cands, null, 4, { turn: 4, mana: 3, deck: { roles: { ハッスル: "boost" } } });
+  ok(rk[0].c.n !== "ハッスル", `マナに置くカードの順でも、マナ加速は下げる（${rk.map((x) => x.c.n + x.s).join(" ")}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
