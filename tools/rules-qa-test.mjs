@@ -38,4 +38,7 @@ ok(!!AS && AS.options && AS.options[0].steps[0].draw === 1 && AS.options[0].step
 // Q&A 2023.10.11（アビスベル＝覇＝ロード）：「各ターン、相手のクリーチャーがはじめて攻撃するなら」の攻撃誘導は1回目の攻撃だけ
 const LB = lureOf(card("アビスベル＝覇＝ロード"));
 ok(!!LB && LB.first === true && !lureOf(card("ドンジャングルS7")).first, "アビスベル＝覇＝ロード：攻撃誘導はそのターンのはじめての攻撃だけ（Q&A 2023.10.11）");
+// Q&A 2026.9.18（吹貴ゼツ）：「OD [光(1)]」の能力は O・ドライブで追加のコストを払ったときだけ（新しい書き方）
+const ZE = card("吹貴ゼツ"); const zs = (effectsOf(ZE, "creature") || {}).steps || [];
+ok(zs.length === 2 && zs[0].od === "光" && zs[1].od === "闇", "吹貴ゼツ：OD能力は追加のコストを払ったときだけ（Q&A 2026.9.18）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

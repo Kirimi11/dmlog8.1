@@ -57,8 +57,15 @@ const KW_EXPAND = [
   [/(?:^|\n)\s*(?:メガ・)?ラスト・バースト\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r.replace(/このクリーチャーが離れて、手札、マナゾーン、または墓地に置かれた時/, "このクリーチャーがバトルゾーンを離れた時") + "。"],
   [/(?:^|\n)\s*[＜<]マジボンバー[＞>]\s*\d+\s*[（(]([^()（）]*)[）)]/g, (m, r) => "\n" + r + "。"],
 ];
+// 新しい書き方の O・ドライブ（吹貴ゼツ「OD [光(1)]〜」）を前の書き方（「O・ドライブ 光×1」「OD光−〜」）にそろえる。OD 能力は追加で払ったときだけ（公式Q&A 2026.9.18 吹貴ゼツ）
+function odNew(t) {
+  if (!/(^|\n)\s*OD\s*\[/.test(t)) return t;
+  const parts = [];
+  t = t.replace(/(^|\n)\s*OD\s*\[(光|水|闇|火|自然)\((\d+)\)\]\s*/g, (m0, a, c, n) => (parts.push(`${c}×${n}`), `${a}OD${c}−`));
+  return t.replace(/(^|\n)(\s*)O・ドライブ\s*(?=[（(])/, `$1$2O・ドライブ ${parts.join("・")}`);
+}
 export function expandKw(e, kind) {
-  let t = String(e || "").normalize("NFKC");
+  let t = odNew(String(e || "").normalize("NFKC"));
   // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
   t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
   t = t.replace(/シールドが1つもないプレイヤーがいれば、/g, "シールドが1つもないプレイヤーがいるなら、");
@@ -2667,7 +2674,7 @@ export function attackAbilities(card) {
 //  { k: "kirifuda", n, civs }, { k: "sback", f, cond }]
 export function altAbilities(card) {
   if (!card || !card.e) return [];
-  const raw = String(card.e).normalize("NFKC").split("\n");
+  const raw = odNew(String(card.e).normalize("NFKC")).split("\n");
   const ja = raw.slice(0, Math.max(0, raw.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l))) || raw.length);
   const lines = (ja.length ? ja : raw).map((l) => l.trim());
   const out = [];
