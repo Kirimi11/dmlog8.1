@@ -9047,7 +9047,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.z.hand.length < 7 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
+      // ほかに押せるボタンのない手順（押さないと90秒止まる）：G・リンク・クロス・ダイナモは先頭の候補、文明・種族を選ぶ、相手のシールドを見る、シールドの束
+      if (ax && /^(glink|crossto|dynamo)$/.test(ax.k) && press(/^《.+》$/)) return;
+      if (ax && ax.k === "choosew") {
+        const oc = {};
+        ((oppSnap && oppSnap.battle) || []).forEach((b) => b && b.n && oppCard(b.n) && civsOf(oppCard(b.n)).forEach((v) => (oc[v] = (oc[v] || 0) + 1)));
+        const cv = btns().filter((y) => /^(光|水|闇|火|自然)$/.test(y.t)).sort((a, b) => (oc[b.t] || 0) - (oc[a.t] || 0))[0];
+        if (cv) return cv.b.click(), pause(500);
+        if (ax.what === "種族" && !fx.word) {
+          const rb = btns().find((y) => y.b.style.padding === "4px 10px" && y.t && !/[（）]/.test(y.t));
+          if (rb) return rb.b.click(), pause(500);
+          setFx({ ...fx, word: "ドラゴン" });
+          return pause(300);
+        }
+      }
+      if (ax && ax.k === "oshv" && press(/^1つ目/)) return;
+      if (ax && ax.k === "oshv" && press(/^墓地に置く/)) return;
+      { const cp = document.querySelector("[data-cpupick]"); if (cp && cp.offsetParent !== null) return cp.click(), pause(500); }
       if (press(/^(S・トリガーで使う|S・バックで使う.*|ガチンコ・ジャッジする|はい|使う|する|唱える|出す|召喚する|処理する|次へ|OK|決定|入れ替える|実行する|送る|相手に送る|今の並びで下に戻す|今の並びで上に戻す|今の並びで戻す|処理した（次へ）)$/)) return;
+      if (press(/^(そのままにする（次へ）|確認した（次へ）|リンクしない|墓地へ|置かない|やめる|使わない（手で処理）)$/)) return;
       if (press(/^(選ばない|しない|使わない|いいえ|使わない（手札に残す）)$/)) return;
       return;
     }
@@ -11245,7 +11263,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     ) : (
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {(fixed ? [fixed] : st.z.shield).map((t, i) => (
-                        <div key={t} onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
+                        <div key={t} data-cpupick="1" onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
                           {st.cards[t].up ? <CardImage card={st.cards[t].c} name={st.cards[t].n} width={42} /> : <CardBack w={42} />}
                           {(st.cards[t].under || []).length > 0 && <span style={{ position: "absolute", right: 0, top: 0, padding: "0 4px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800 }}>束{st.cards[t].under.length + 1}</span>}
                           <div style={{ fontSize: 9.5, textAlign: "center", color: P.accent, fontWeight: 700 }}>{fixed ? "その上へ" : `${i + 1}枚目`}</div>
