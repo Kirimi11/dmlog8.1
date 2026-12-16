@@ -40,7 +40,7 @@ export function extra_a11(s0) {
 
   // 天地命動 バラギアラ（輪廻虹災）：各文明のカードを1枚ずつ実行
   if ((m = s.match(/^その中からコスト(\d+)以下の各文明のカードを1枚ずつ、コストを支払わずに実行してもよい$/)))
-    return [{ k: "pick", from: "look", n: 5, upTo: true, may: true, to: "cast", difCiv: true, f: { max: +m[1] }, cond: `コスト${m[1]}以下の各文明のカード（文明ごとに1枚ずつ）` }];
+    return [{ k: "pick", from: "look", n: 5, upTo: true, may: true, to: "cast", difCiv: true, f: { max: +m[1], face: true }, cond: `コスト${m[1]}以下の各文明のカード（文明ごとに1枚ずつ）` }];
 
   // ボルメテウス・ホワイト・ドラゴン・ネクサス：実行しなければ、その中から1枚を手札に
   if (/^こうして実行しなければ、その中からカードを1枚、自分の手札に戻してもよい$/.test(s)) return [{ k: "pick", from: "grave", onlyMoved: true, n: 1, upTo: false, may: true, to: "hand", f: {}, cond: "墓地に置いたカード", elsePrev: true }];
@@ -162,6 +162,36 @@ export function difCivOk(civLists) {
     return false;
   };
   return go(0);
+}
+
+// ツインパクトは実行する面の文明だけを見る（公式Q&A 2026.9.18 輪廻虹災）：カードごとに「面の文明」の候補を並べる
+// faces(c)：[{ i: 面の番号, civs }]（ツインパクトでなければ1つ）。ok(c, i)：その面が条件（コストなど）に合うか
+export function difCivFaces(c, civsOf, ok) {
+  const base = (c && (c._sw || c)) || {};
+  const fs = [base, ...(base.b || [])].map((f, i) => ({ i, civs: civsOf({ c: f.c }) })).filter((x) => !ok || ok(x.i));
+  return fs.length ? fs : [{ i: 0, civs: civsOf(c) }];
+}
+// 面の候補の並び（カードごと）から、文明が1つずつ異なるように面と文明を割り当てられるか。fix：{ カードの番号: 面 } を決めて調べる
+export function difCivFaceOk(lists, fix) {
+  const used = new Set();
+  const go = (i) => {
+    if (i >= lists.length) return true;
+    for (const f of lists[i]) {
+      if (fix && fix[i] != null && fix[i] !== f.i) continue;
+      for (const v of f.civs) {
+        if (v === "無色" || used.has(v)) continue;
+        used.add(v);
+        if (go(i + 1)) return true;
+        used.delete(v);
+      }
+    }
+    return false;
+  };
+  return go(0);
+}
+// k 番目のカードで使える面（ほかのカードと文明が重ならないように割り当てられる面）
+export function difCivFaceOf(lists, k) {
+  return (lists[k] || []).map((f) => f.i).filter((i) => difCivFaceOk(lists, { [k]: i }));
 }
 
 // ---------- 実行 ----------

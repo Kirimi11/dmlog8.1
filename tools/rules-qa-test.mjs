@@ -44,4 +44,13 @@ ok(zs.length === 2 && zs[0].od === "光" && zs[1].od === "闇", "吹貴ゼツ：
 // Q&A 2026.9.18（魔王ザダン）：墓地のカードの枚数以下のコストの闇のカードを墓地から実行（自身を含めて数える）
 const ZD = ((effectsOf(card("七王を統べる者 魔王ザダン"), "creature") || {}).steps || [])[0];
 ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王ザダン：墓地の枚数以下のコストの闇のカード（Q&A 2026.9.18）");
+// Q&A 2026.9.18（輪廻虹災）：ツインパクトは実行する面の文明だけを見る。暴氷・暴冥のクリーチャー側（どちらも自然）は両方は実行できない
+{
+  const { difCivFaces, difCivFaceOk } = await import(new URL("../src/fx/a11.js", import.meta.url).href);
+  const { civsOf } = await import(new URL("../src/deckrules.js", import.meta.url).href);
+  const { faceHits } = await import(new URL("../src/effects.js", import.meta.url).href);
+  const RK = ((effectsOf(card("天地命動 バラギアラ／輪廻虹災"), "spell") || {}).steps || []).find((y) => y.difCiv);
+  const L = ["天地命動 バラギアラ／輪廻暴氷", "天地命動 バラギアラ／輪廻暴冥", "天地命動 バラギアラ／輪廻虹災"].map((n) => { const c = db.find((x) => x.n === n); return difCivFaces(c, civsOf, (i) => faceHits(RK.f, c).includes(i)); });
+  ok(!!RK && RK.f.face && !difCivFaceOk(L.slice(0, 2), { 0: 0, 1: 0 }) && difCivFaceOk(L.slice(0, 2)) && L[2].length === 1, "輪廻虹災：ツインパクトは実行する面の文明だけ（暴氷・暴冥のクリーチャー側は両方は実行できない。Q&A 2026.9.18）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
