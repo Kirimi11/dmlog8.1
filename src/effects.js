@@ -1215,6 +1215,9 @@ function sealSentence(t) {
   // 「相手のクリーチャーを、コストの合計が8以下になるよう好きな数選び、破壊する」（爆殺!! 覇悪怒楽苦）
   m = t.match(/^相手の([^、。]*?)クリーチャーを、?コストの合計が(\d+)以下になるよう(?:に)?、?好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す)。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[3]) ? "grave" : "hand", sumMax: +m[2], f: { ...parseFilter((m[1] || "") + "クリーチャー"), type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー（コストの合計${m[2]}以下）`, text: t }];
+  // 「コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する」（ボルメテウス・スクラッパー）：語順ちがい。エレメントはクリーチャー以外も選べる（担当 qa3）
+  m = t.match(/^コストの合計が(\d+)以下になるよう(?:に)?、?相手の([^、。]*?)(クリーチャー|エレメント)を好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す)。?$/);
+  if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[4]) ? "grave" : "hand", sumMax: +m[1], f: m[3] === "クリーチャー" ? { ...parseFilter((m[2] || "") + "クリーチャー"), type: "クリーチャー" } : m[2] ? parseFilter(m[2] + "カード") : {}, tapf: null, cond: `${m[2] || ""}${m[3]}（コストの合計${m[1]}以下）`, text: t }];
   // 「そうしたら、相手のクリーチャーを1体選び、その2体をバトルさせる」：出した自分のクリーチャーと（爆殺!! 覇悪怒楽苦）
   m = t.match(/^そうしたら、相手の([^、。]*?)クリーチャーを1体選び、その2体をバトルさせる。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", fighter: "moved", ifPrev: true, f: { type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー`, text: "相手のクリーチャーを1体選び、出した自分のクリーチャーとバトルさせる" }];

@@ -79,4 +79,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const RD = C("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), CY = C("世界のY チャクラ・デル・フィン"), RV = C("切札竜 ボルメテウス・リバース・ドラゴン"), JO = C("CRYMAX ジャオウガ");
   ok(!!RD && !!CY && namesDistinct([RV, JO, RD, RD]) && !namesDistinct([RV, JO, CY, CY]) && !namesDistinct([RD, RD, RD]), "ネクサス：同じツインパクト2枚は異なる名前・同じ名前のカード2枚は異なる名前ではない（Q&A 2026.11.20）");
 }
+// ボルメテウス・スクラッパー：「コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する」を自動で選ぶ（クリーチャー以外も）
+{
+  const SC = ((effectsOf(card("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), "spell") || {}).steps || [])[0];
+  ok(!!SC && SC.k === "oact" && SC.sumMax === 6 && SC.to === "grave" && !SC.f.type, "ボルメテウス・スクラッパー：コストの合計6以下の相手のエレメントを好きな数破壊");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
