@@ -105,5 +105,16 @@ ok(/軽減/.test(CB.comboText(e2, du)) && !/軽減/.test(CB.comboText({ ...e3, f
   ok(pk2.includes("水") && pk2.includes("自"), `多色のマナはあとで要る文明のために残す（${pk2.join(",")}）`);
 }
 
+// ---- 9. 前の計画どおりでも、このターンのマナを余らせる（多色をタップして置く）なら変える ----
+{
+  const cv = (x) => x.match(/光|水|闇|火|自然/g) || [];
+  const hd = [["かぼちゃ", 2, "自然"], ["ラビ", 5, "光自然"], ["ラビ", 5, "光自然"], ["ピザ", 3, "光火自然"], ["マップ", 1, "自然"], ["メイ", 3, "自然"], ["トレス", 2, "自然"], ["トレス", 2, "自然"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) }));
+  const prev = { steps: [{ turn: 4, cards: ["かぼちゃ", "マップ"] }, { turn: 5, cards: ["ラビ"] }, { turn: 6, cards: ["ラビ"] }] };
+  const pp = makePlan(hd, [["自然"], ["自然"], ["自然"]], false, { turn: 4, free: 3, prev });
+  ok(pp.charge !== "ラビ" && pp.steps[0].used === 4, `多色をタップして置くと3しか使えない：単色を置いて4使う（${pp.text}）`);
+  const p2 = makePlan([["覇王", 4, "闇火"], ["覇王", 4, "闇火"], ["ヒバナ", 3, "光闇"], ["鋼鉄", 7, "光"], ["アカイブ", 2, "闇"], ["ナテハ", 2, "闇"]].map((h, i) => ({ id: i, n: h[0], cost: h[1], civ: cv(h[2]) })), [["闇", "火"], ["闇", "火"]], false, { turn: 3, free: 2 });
+  ok(p2.charge !== "ヒバナ" && p2.steps[0].used === 3, `光の単色を置いて、光闇の3コストをこのターンに使う（${p2.text}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

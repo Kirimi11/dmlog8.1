@@ -97,6 +97,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
           sub.forEach((c) => role(c.n) === "fin" && (s += 0.5));
           // 前の計画と同じ（同じターンに同じカード）なら少し足す
           sub.forEach((c) => prevAt[c.n] === turn + k && (s += 0.6));
+          // このターンのマナを余らせるのはいちばん損：前の計画どおり（多色をタップして置く など）でも、このターンに使えるマナが減るなら選ばない
+          if (k === 0) s += used * 0.5;
           // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
           if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 1.5));
           if (ch && !isDraw) s += chargeVal(ch, st.rem) * 0.5;
