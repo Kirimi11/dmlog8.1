@@ -13403,7 +13403,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               }}
               style={mvBtn}
             >
-              山札へ（シャッフル）
+              山札に混ぜる
             </button>
             {st.z.battle.some((x) => x !== sel) && !selHidden && (
               <button onClick={() => setStackFor(sel)} style={mvBtn}>
@@ -14909,7 +14909,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.auto} onChange={(e) => saveOpt({ ...opt, auto: e.target.checked })} />
-            効果自動処理（beta）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
+            効果自動処理（試験中）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.payMana} onChange={(e) => saveOpt({ ...opt, payMana: e.target.checked })} />
@@ -14924,7 +14924,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             手札を重ねて1列で表示する
           </label>
           <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, padding: "6px 0", borderTop: `1px solid ${P.line}` }}>
-            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札・墓地の束をタップすると、中身の一覧と山札の操作が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
+            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札はタップで1枚引き、長押しで中身の一覧と山札の操作が出ます。墓地の束はタップで中身の一覧が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />
