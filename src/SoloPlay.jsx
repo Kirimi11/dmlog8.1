@@ -13329,7 +13329,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               })}
           </div>
-          <button onClick={trigDecide} style={{ ...sbtn(true), width: "100%", justifyContent: "center", marginTop: 10 }}>
+          {/* 横向きなど高さが低い画面でも「決定」が見えるように、下にとめておく */}
+          <button onClick={trigDecide} style={{ ...sbtn(true), width: "100%", justifyContent: "center", marginTop: 10, position: "sticky", bottom: 0, zIndex: 1, boxShadow: `0 -6px 8px ${P.bg}` }}>
             決定
           </button>
         </Sheet>
