@@ -7293,7 +7293,8 @@ export default function BattleRecord() {
       )}
 
       {screen === "calendar" && (
-        <section style={styles.calendarCard}>
+        // 上の帯にくっついて枠の上が切れて見えないように、ほかの画面のカードと同じく少しあけて四方に枠をつける
+        <section style={{ ...styles.calendarCard, margin: "14px 20px 0", borderTop: `1px solid ${th("#d9cfb8")}`, borderRadius: 4 }}>
           <div style={styles.calendarNav}>
             <button
               onClick={() =>
