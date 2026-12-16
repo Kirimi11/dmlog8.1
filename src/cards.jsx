@@ -1877,6 +1877,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="編集">
                     <Pencil size={13} strokeWidth={2} />
                   </button>
+                  {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
+                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner })} style={styles.editBtn} aria-label="コピーして作る" title="コピーして作る">
+                    <Copy size={13} strokeWidth={2} />
+                  </button>
                   <button
                     onClick={() => {
                       if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
