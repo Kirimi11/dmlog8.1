@@ -4,7 +4,7 @@
 // cards.json の上の c は上の面（クリーチャー側）の文明だけなので、下の面（b）も合わせて見る。
 // バトルゾーンのツインパクトはクリーチャーの面の特性（文明・名前・種族・コスト・パワー・能力）だけを持つ
 // （公式Q&A 2021.2.19「レインボーナス」・2021.9.24 ジャック・アルカディアス・2024.2.16 シューゲイザー・2026.12.10 ホーリーエンドの封印）。
-import { civsOf, noCiv } from "../deckrules.js"; // 担当 qa5：noCiv
+import { boardCivs as civsOf, noCiv } from "../deckrules.js"; // 担当 qa5：noCiv／担当 qa6：盤面の文明
 
 // カードの文明（両方の面を合わせる。「自然[ジョーカーズ]」などは文明の言葉だけ。無色は数えない）
 export const twinCivs = (c) => civsOf(c);

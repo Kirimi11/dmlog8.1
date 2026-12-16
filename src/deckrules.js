@@ -34,14 +34,18 @@ export function cardZone(c) {
 }
 
 // 文明：無色・ゼロは文明なし
-// 担当 qa5：希望のジョー星がバトルゾーンにある間は、すべてのカードが文明を失う（一人回し・対戦の画面が setNoCiv で切りかえる）
+// 担当 qa5・qa6：希望のジョー星がバトルゾーンにある間は、盤面のすべてのカードが文明を失う（一人回し・対戦の画面が setNoCiv で切りかえる）。
+// 盤面の計算（boardCivs・fx/twin.js）だけが見る。デッキ分析・デッキ作成・カード図鑑の civsOf はいつも元の文明（照合6で直した）
 let NOCIV = false;
 export function setNoCiv(v) {
   NOCIV = !!v;
 }
 export const noCiv = () => NOCIV;
+// 盤面のカードの文明（ジョー星がいる間は文明なし）
+export function boardCivs(c) {
+  return NOCIV ? [] : civsOf(c);
+}
 export function civsOf(c) {
-  if (NOCIV) return []; // 担当 qa5
   // データの「自然[ジョーカーズ]」「VR  水」「闇？」などは文明の言葉だけを見る
   const civ = (v) => (String(v).match(/光|水|闇|火|自然|無色|ゼロ/) || [String(v).trim()])[0];
   return c ? [...new Set([c, ...(c.b || [])].flatMap((f) => (f.c || []).map(civ)))].filter((v) => v && v !== "無色" && v !== "ゼロ") : [];

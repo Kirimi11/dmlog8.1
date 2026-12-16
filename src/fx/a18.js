@@ -15,7 +15,7 @@
 //   bottomDrawA18(prev, n)  … 「バトルゾーンにあるカードを1枚、自分の山札の一番下に置いた時、カードを1枚引く」（ヤッタレ総長）[{ w, n, steps }]
 //   doneA18(card, s)        … a15list.js に残さない文（a18 で自動にした文・ほかの処理ですでに自動の文）。理由の文字か ""
 import { parseBody } from "../effects.js";
-import { civsOf } from "../deckrules.js";
+import { boardCivs as civsOf } from "../deckrules.js"; // 担当 qa6：盤面の文明（ジョー星）
 
 const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
 const flat = (s) => nk(s).replace(/[\s　]/g, "").replace(/。$/, "");
