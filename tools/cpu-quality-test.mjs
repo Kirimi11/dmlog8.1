@@ -61,6 +61,16 @@ ok(pl2.now.length === 1 && pl2.charge !== "多5", `今使える2コストを使�
 const pl3 = makePlan([{ id: 1, n: "闇5", cost: 5, civ: ["闇"] }, { id: 2, n: "闇自2", cost: 2, civ: ["闇", "自然"] }, { id: 3, n: "闇4", cost: 4, civ: ["闇"] }, { id: 4, n: "切札9", cost: 9, civ: ["自然"] }], [["闇"]], false, { turn: 2, free: 1, role: (n) => (n === "切札9" ? "fin" : "") });
 ok(pl3.now.includes("闇自2") && pl3.charge === "切札9", `今のターンに使える唯一の方法なら、重い切り札をマナに置く（${pl3.text}）`);
 
+// 相手にクリーチャーがいるとき、最後の除去カードはマナに置かない。同じ切り札が4枚あれば1枚はマナに置いてよい
+{
+  const B = (i) => ({ id: i, n: "ボル", cost: 6, civ: ["火"] });
+  const h = [B(1), B(2), B(3), B(4), { id: 5, n: "デハン", cost: 6, civ: ["闇"] }, { id: 6, n: "凶1", cost: 1, civ: ["火"] }, { id: 7, n: "鎧", cost: 3, civ: ["自然"] }];
+  const rl = (n) => (n === "デハン" ? "removal" : n === "ボル" ? "fin" : "");
+  const p4 = makePlan(h, [["闇"], ["闇"], ["自然"], ["自然"]], false, { turn: 4, role: rl, ocr: 2 });
+  ok(p4.charge !== "デハン", `相手にクリーチャーがいれば、最後の除去はマナに置かない（${p4.text}）`);
+  ok(p4.charge === "ボル", `同じ切り札が4枚あれば1枚はマナに置く（${p4.text}）`);
+}
+
 // ---- 4. ブロック：生き残って倒せるブロックは、くせ（あまりブロックしない人のまね）でも迷わずする ----
 const shyB = { atk: { pl: 5, cr: 0 }, turnT: { 3: 5 }, atkT: {}, myAtk: 10, blk: 1, notes: {} };
 ok(C.blockEdge(shyB, { shield: 4, oboard: 6 }, { ap: 1000, bp: 8000, target: "player", breaks: 1 }) >= 0.8, "8000のブロッカーで1000の攻撃は必ずブロック");

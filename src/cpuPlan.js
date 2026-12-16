@@ -45,8 +45,10 @@ export function makePlan(hand, mana, charged, opt = {}) {
   // マナに置く点（高いほど置きたい）
   const chargeVal = (c, rem) => {
     let s = 0;
-    if (role(c.n) === "fin") s -= 6;
+    if (role(c.n) === "fin") s -= rem.filter((x) => x.n === c.n).length > 2 ? 2 : 6; // 同じ切り札が手札に3枚以上あれば1枚は置いてよい
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
+    // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
+    if (opt.ocr > 0 && role(c.n) === "removal" && !rem.some((x) => x !== c && role(x.n) === "removal")) s -= 3;
     if (rem.filter((x) => x.n === c.n).length > 1) s += 1; // 同じカードがまだある
     s += (c.cost || 0) * 0.05;
     return s;

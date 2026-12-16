@@ -9202,7 +9202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const cf = ctx.combo;
           const cmb = { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) };
           if (cf) cf.fill.forEach((x, i) => i && x.n && cf.fill[i - 1].n && (cmb[cf.fill[i - 1].n + "→" + x.n] = 4));
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null });
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null, ocr: ((oppSnap && oppSnap.battle) || []).length });
         } catch {
           pl = null;
         }
