@@ -4884,6 +4884,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return setVsPick({ id, only: ok });
       }
     }
+    // 担当 a20：一人回しでも、出たターンのマッハファイターでプレイヤーを攻撃するときは、条件外の手動の操作として聞く
+    if (!vs && target === "player" && sickOf(id) && !plHaste(id) && mfNow(id) && c.abyss !== st.turn && c.shuu !== st.turn) {
+      const why = `《${c.n}》は出たターンなので、プレイヤーは攻撃できない（マッハファイターはクリーチャーだけ）`;
+      if (!askOverride(why)) return;
+      change(`《${c.n}》で条件外の攻撃（${why}）`, () => {});
+    }
     // 対戦中：召喚酔いのクリーチャーはプレイヤーを攻撃できない（マッハファイターはクリーチャーだけ）
     if (vs && target === "player" && sickOf(id) && !plHaste(id)) return flash(`《${c.n}》は出たターンなので、プレイヤーは攻撃できません${mfNow(id) ? "（マッハファイターはクリーチャーを攻撃できます）" : ""}`, 4000);
     // 対戦中：攻撃する相手のクリーチャーを選ぶ
