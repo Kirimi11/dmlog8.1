@@ -173,4 +173,42 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const o = SR && SR.options && SR.options[0] && SR.options[0].steps;
   ok(!!o && o.length === 1 && o[0].k === "oact" && o[0].zone === "battle" && o[0].to === "deck" && o[0].bottom, "水霊の計：相手のカードを1枚選んで山札の下へ");
 }
+// 照合5（担当 qa5）：バトルする時の相手のパワー-N・ブラックゾーンの封印・下のカード・ジョー星・輪廻虹災の面
+{
+  const Q = await import("../src/fx/qa5.js");
+  const { civsOf, setNoCiv } = await import("../src/deckrules.js");
+  const DM = card("死神術士デスマーチ");
+  const RC = card("我竜塔最高層 ローズ・キャッスル");
+  const s0 = { z: { battle: [1, 2] }, cards: { 1: { up: true, c: DM }, 2: { up: true, c: card("斥候の旋風マーサ") } } };
+  ok(Q.qa5BattleMinus(s0, 1) === 4000 && Q.qa5BattleMinus(s0, 2) === 0 && Q.qa5CardMinus(DM) === 4000, "デスマーチ：バトルする時、相手のパワーを-4000（Q&A 2021.12.17）");
+  const s1 = { z: { battle: [1, 2, 3] }, cards: { ...s0.cards, 3: { up: true, c: RC } } };
+  ok(Q.qa5BattleMinus(s1, 2) === 4000 && Q.qa5CardMinus(RC) === 0, "ローズ・キャッスル：自分のクリーチャーがバトルする時、相手のパワーを-4000");
+  ok(Q.qa5BattleMinus({ ...s0, cards: { ...s0.cards, 1: { up: true, c: DM, seal: [9] } } }, 1) === 0, "封印されたデスマーチは相手のパワーを下げない");
+  const { s1Watchers } = await import("../src/fx/s1.js");
+  ok(!s1Watchers(DM).some((w) => w.ev === "battle"), "デスマーチ：バトルする時の「手で処理」は出さない");
+  const BZ = ((effectsOf(card("禁断の轟速 ブラックゾーン"), "creature") || {}).steps || []).find((y) => y.k === "oseal");
+  ok(!!BZ && BZ.low && BZ.n === 1, "ブラックゾーン：相手のパワーが一番小さいクリーチャーすべてに封印");
+  const bs = { z: { battle: [1, 2, 3, 4] }, cards: { 1: { up: true, c: {} }, 2: { up: true, c: {} }, 3: { up: true, c: {} }, 4: { up: true, c: {}, seal: [8] } } };
+  const pw = { 1: 2000, 2: 4000, 3: 2000, 4: 1000 };
+  ok(JSON.stringify(Q.qa5SealTargets(bs, (id) => pw[id], () => true)) === "[1,3]", "ブラックゾーン：同じパワーならすべて、封印されたクリーチャーは数えない");
+  const AV = ((effectsOf(card("堕呪 エアヴォ"), "spell") || {}).steps || [])[0];
+  const us = { z: { battle: [1] }, cards: { 1: { up: true, c: DM, under: [5] }, 5: { up: true, c: card("斥候の旋風マーサ") } } };
+  ok(Q.qa5UnderOk(AV) && JSON.stringify(Q.qa5UnderIds(AV, us)) === "[5]", "エアヴォ：クリーチャーの下にあるカードも選べる（Q&A 2021.7.16）");
+  ok(!Q.qa5UnderOk({ k: "pick", from: "battle", either: true, f: { type: "クリーチャー" }, cond: "クリーチャー" }), "クリーチャーを選ぶ効果は下のカードを選ばない");
+  ok(Q.qa5JoeOn({ z: { battle: [1] }, cards: { 1: { up: true, n: "希望のジョー星" } } }, null) && Q.qa5JoeOn({ z: { battle: [] }, cards: {} }, { battle: [{ n: "希望のジョー星" }] }) && !Q.qa5JoeOn({ z: { battle: [] }, cards: {} }, null), "希望のジョー星：どちらのバトルゾーンにあっても");
+  const NR = card("【問2】 ノロン");
+  setNoCiv(true);
+  const lost = civsOf(NR).length === 0 && !matchFilter(parseFilter("闇のクリーチャー"), NR, "battle");
+  setNoCiv(false);
+  ok(lost && civsOf(NR).length === 2, "希望のジョー星：カードは文明を失う（Q&A 2020.7.17）");
+  const L2 = [[{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }], [{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }]];
+  const a2 = Q.qa5DifCivAssign(L2);
+  ok(JSON.stringify(Q.qa5ZoroSort([1, 2, 3], ["C", "A"], (id) => ({ 1: "A", 2: "B", 3: "C" })[id])) === "[3,1,2]" && JSON.stringify(Q.qa5ZoroSort([1, 2], null, () => "")) === "[1,2]", "ゾロ・ア・スタート：持ち主が決めた順で出す（Q&A 2026.6.12）");
+  const EV = { t: "進化クリーチャー" };
+  const xs = { z: { shield: [7, 8, 9] }, cards: { 1: { c: EV, exl: [8], under: [2] }, 2: { c: {}, exl: [7] }, 3: { c: { t: "クリーチャー" }, exl: [9], under: [2] } } };
+  ok(JSON.stringify(Q.qa5ExlOf(xs, 1)) === "[8,7]" && JSON.stringify(Q.qa5ExlOf(xs, 3)) === "[9]", "EXライフ：進化したときだけ進化元のシールドを引きつぐ（Q&A 2023.2.17・2026.10.16）");
+  Q.qa5ExlDrop(xs, 1, 7);
+  ok(xs.cards[2].exl.length === 0 && xs.cards[1].exl.length === 1, "EXライフ：使ったシールドを一覧から外す");
+  ok(!!a2 && a2[0] !== a2[1] && Q.qa5DifCivAssign([[{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }], [{ i: 0, civs: ["火"] }]]) === null, "輪廻虹災：面の選び方で文明が重なりうるときは、重ならない面に決める（Q&A 2026.9.18）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
