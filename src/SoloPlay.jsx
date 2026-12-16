@@ -579,6 +579,7 @@ function matShrink(file) {
 const hasKwLine = (c, w) => [c, ...((c && c.b) || [])].some((f) => f && f.e && new RegExp(`(?:^|\\n)\\s*${w}(?:\\s|$|[（(])`).test(String(f.e).normalize("NFKC")));
 const hasEscape = (c) => hasKwLine(c, "エスケープ");
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー");
+const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面（再読み込みから続ける）
 const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/((?:《[^》]+》)+)((?:と[^を]{0,12})?を(?:手札|山札|山札の上|シールド|見ているカード|超GR|重なりの下)から(?:手札|山札の上|山札の下|山札|シールド(?!（表）)(?:（裏）|ゾーン)?)(?:の下)?へ)/g, (_, ns, rest) => `${(ns.match(/《/g) || []).length > 1 ? `${(ns.match(/《/g) || []).length}枚` : "カード"}${rest}`) // 担当 hunt4：見えないところ同士の動き（手札→山札・シールドなど）は名前を伏せる.replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
 // 対戦：相手の盤面の前後をくらべて、公開されたカードの動き（公開ゾーンへ入った・公開ゾーンから出た）を返す
 // → [{ n, from, to }]（from / to：battle・mana・grave・shield（表向き）・hand・deck・hshield（裏向きのシールド）・""（不明））
@@ -1409,6 +1410,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 300 + (r.bad ? 1500 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
+  // 担当 hunt4：対戦中の盤面をこの端末に覚える。画面を再読み込みしても、同じ合言葉で入りなおせば続きから（vsEnter で戻す）。CPU対戦の部屋は対象外
+  useEffect(() => {
+    if (!vs || String(vs.room).startsWith("cpu-")) return;
+    if (vsPhase !== "game" || vsResult) {
+      try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ }
+      return;
+    }
+    const t = setTimeout(() => {
+      try {
+        const e = hist.entries[hist.idx];
+        localStorage.setItem(VS_RESUME, JSON.stringify({ room: vs.room, seat: vs.seat, first: vs.first, g: gameNo, since: vsSince.current, turn: vsTurn, at: Date.now(), dn: deckName, e: { label: e.label, turn: e.turn, st: e.st, at: e.at }, ol: oppLog.slice(-60) }));
+      } catch { /* 入りきらないときは覚えない */ }
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist, vsTurn, vs, vsPhase, gameNo, vsResult, oppLog]);
   // 無操作の見張り：お互いに IDLE_MS 操作がなければ警告を出し、IDLE_WARN 秒たっても応答がなければルームを解散する
   const IDLE_MS = (typeof window !== "undefined" && window.__idleMs) || 10 * 60 * 1000;
   const IDLE_WARN = (typeof window !== "undefined" && window.__idleWarn) || 60;
@@ -5356,6 +5373,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try {
       const room = await roomKey(pass);
       const r = await vsJoin(room);
+      // 担当 hunt4：同じ部屋の対戦の途中で画面を再読み込みしていたら、覚えていた盤面から続ける（相手がまだ同じ対戦をしているときだけ）
+      {
+        let sv = null;
+        try { sv = JSON.parse(localStorage.getItem(VS_RESUME) || "null"); } catch { sv = null; }
+        if (sv && sv.room === room && sv.seat === r.seat && sv.e && sv.e.st && Date.now() - (sv.at || 0) < 12 * 3600 * 1000) {
+          const pl = await vsPoll(room, r.seat, r.len).catch(() => null);
+          const o = pl && pl.opp;
+          if (o && o.ph === "game" && o.g === sv.g) {
+            vsSince.current = Math.min(sv.since || 0, r.len);
+            setVs({ room, seat: r.seat, first: sv.first || r.first });
+            setVsOpen(false);
+            setVsReady(false);
+            readyRef.current = false;
+            setGameNo(sv.g);
+            setVsPhase("game");
+            setVsTurn(sv.turn || null);
+            setVsResult(null);
+            vsResultRef.current = null;
+            setOppLog(Array.isArray(sv.ol) ? sv.ol : []);
+            setHist({ entries: [{ ...sv.e, label: `${sv.e.label}（再読み込みのあと、続きから）` }], idx: 0 });
+            setVsBusy("");
+            flash("対戦の続きから再開しました", 4000);
+            return;
+          }
+        }
+        try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ }
+      }
       vsSince.current = r.len;
       setVs({ room, seat: r.seat, first: r.first });
       setVsPhase("lobby");
@@ -5415,6 +5459,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const [cpuDeckPick, setCpuDeckPick] = useState(false); // 待合画面：CPUのデッキを選ぶ
   const vsLeave = () => {
+    try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
     setCpuJob(null);
     setVs(null);
     setVsPhase("lobby");
