@@ -4370,8 +4370,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 攻撃誘導（ドンジャングルS7など。相手の盤面の lu）：このクリーチャーが攻撃するなら攻撃先はそれに限られる（位置の一覧）。
   // クリーチャーを攻撃できないとき（出たターンにプレイヤーだけ攻撃できるダンガンオーなど）は働かない
+  // アンタップしている相手のクリーチャーを攻撃できるか（マッハファイター・アンタップキラーなど）
+  const untapHit = (id, b, oc) => {
+    if (oc && s7UntapOk(id, b, oc)) return true; // 担当 s7：「タップされていないクリーチャーを攻撃できる」（自分・自分の X・バトルゾーンの X）
+    const k = kwsOf(id);
+    return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(String(st.cards[id].c.e || "").normalize("NFKC")) || untapAtkS2(st.cards[id].c);
+  };
   const lureOk = (id, b, target) => {
     if (!b || !b.lu || b.na || (b.n && oppCard(b.n) && unattackable(oppCard(b.n))) || !canHitCr(id)) return false;
+    // アンタップしている誘導のクリーチャーは、攻撃できないので攻撃先は限られない（公式Q&A 2019.9.30 ドンジャングルS7）
+    if (!b.tap && !untapHit(id, b, b.n ? oppCard(b.n) : null)) return false;
     if (b.lu.pm && ((boardStats(st)[id] || {}).power || 0) < b.lu.pm) return false;
     return !b.lu.cr || target === "creature";
   };
@@ -4382,10 +4390,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 s2：「このクリーチャーは、これよりコストが小さいクリーチャーに攻撃されない」・相手の場の「自分の火のコマンドは攻撃されない」
     if (oc && (unattackS2(oc, st.cards[id].c) || (vs && oppSnap && (oppSnap.battle || []).some((o) => o && o.n && o !== b && oppCard(o.n) && teamUnattackS2(oppCard(o.n), oc)) || teamUnattackS2(oc, oc, { self: 1 })))) return false;
     if (oc && s7AtkBan(id, b, oc)) return false; // 担当 s7：「火のクリーチャーから攻撃されない」「ドラゴンだけが、このクリーチャーを攻撃できる」など
-    if (b.tap || lureOk(id, b, "creature")) return true; // 攻撃誘導のクリーチャーはアンタップしていても攻撃できる
-    if (oc && s7UntapOk(id, b, oc)) return true; // 担当 s7：「タップされていないクリーチャーを攻撃できる」（自分・自分の X・バトルゾーンの X）
-    const k = kwsOf(id);
-    return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(String(st.cards[id].c.e || "").normalize("NFKC")) || untapAtkS2(st.cards[id].c);
+    if (b.tap) return true; // 攻撃誘導のクリーチャーも、アンタップしていればふつうは攻撃できない（Q&A 2019.9.30）
+    return untapHit(id, b, oc);
   };
   const canAttack = (id) => {
     const c = st.cards[id];
