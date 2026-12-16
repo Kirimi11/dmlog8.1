@@ -28,7 +28,7 @@ import { atkIgnoreS2, mustAtkS2, teamNoBlockS2, unattackS2, teamUnattackS2, unta
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
 import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
-import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
+import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf, namesDistinct } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
@@ -7925,6 +7925,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(mv.some((id) => s0.cards[id] && refMatch(c.movedW, s0.cards[id].c)));
     }
     if (c.lookHas) return neg(s0.z.look.some((id) => refMatch(c.lookHas, s0.cards[id].c)));
+    // 担当 qa3：「それがすべて異なる名前なら」（ボルメテウス・ホワイト・ドラゴン・ネクサス）：墓地に置いたカード（見ているカードがなければ動かしたカード）で調べる。ツインパクトはどちらかの面の名前として数える（公式Q&A 2026.11.20）
+    if (c.lookAll && /^異なる名前$/.test(c.lookAll)) {
+      const L = (s0.z.look.length ? s0.z.look : (ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
+      return neg(L.length > 0 && namesDistinct(L.map((id) => s0.cards[id].c)));
+    }
     if (c.lookAll && /^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => isCreature(s0.cards[id].c) && costOf(s0.cards[id].c) === costOf(s0.cards[s0.z.look[0]].c))); // 担当 b（3回目）：コストがそろっているか
     if (c.lookAll) return neg(s0.z.look.length > 0 && s0.z.look.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
     if (c.myTurn) return neg(!vs || vsTurn !== "opp");

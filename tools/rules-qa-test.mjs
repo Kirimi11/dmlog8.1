@@ -72,4 +72,11 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const AM = ((effectsOf(card("芸魔龍王 アメイジン"), "creature") || {}).steps || []).find((y) => y.k === "restrict");
   ok(!AM || AM.who !== "me", "芸魔龍王 アメイジン：「自分の手札の枚数以下のコストを持つ相手のクリーチャー」は自分への制限ではない");
 }
+// Q&A 2026.11.20（ボルメテウス・ホワイト・ドラゴン・ネクサス）：同じツインパクト2枚は、それぞれ異なる名前として扱える。同じ名前のカード（ツインパクトでない）が2枚あれば異なる名前ではない
+{
+  const { namesDistinct } = await import(new URL("../src/fx/a11.js", import.meta.url).href);
+  const C = (n) => db.find((x) => x.n === n);
+  const RD = C("南雀の炎 ボルメテウス・レッド／ボルメテウス・スクラッパー"), CY = C("世界のY チャクラ・デル・フィン"), RV = C("切札竜 ボルメテウス・リバース・ドラゴン"), JO = C("CRYMAX ジャオウガ");
+  ok(!!RD && !!CY && namesDistinct([RV, JO, RD, RD]) && !namesDistinct([RV, JO, CY, CY]) && !namesDistinct([RD, RD, RD]), "ネクサス：同じツインパクト2枚は異なる名前・同じ名前のカード2枚は異なる名前ではない（Q&A 2026.11.20）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

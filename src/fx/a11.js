@@ -194,6 +194,23 @@ export function difCivFaceOf(lists, k) {
   return (lists[k] || []).map((f) => f.i).filter((i) => difCivFaceOk(lists, { [k]: i }));
 }
 
+// 「すべて異なる名前」：ツインパクトはどちらかの面の名前として数えてよい（公式Q&A 2026.11.20 ネクサス：同じツインパクト2枚を異なる名前として扱える）
+export function namesDistinct(cards) {
+  const opts = cards.map((c) => { const b = (c && (c._sw || c)) || {}; return [b.n, ...(b.b || []).map((f) => f.n)].filter(Boolean).map((n) => String(n).split("／")[0]); });
+  const used = new Set();
+  const go = (i) => {
+    if (i >= opts.length) return true;
+    for (const n of new Set(opts[i])) {
+      if (used.has(n)) continue;
+      used.add(n);
+      if (go(i + 1)) return true;
+      used.delete(n);
+    }
+    return false;
+  };
+  return go(0);
+}
+
 // ---------- 実行 ----------
 const nm = (s0, id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
 
