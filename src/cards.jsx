@@ -1991,8 +1991,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             .slice(0, 6);
           return (
             <div key={l.id} style={{ ...styles.profileCard, marginBottom: 8 }}>
-              <div style={styles.profileCardTop}>
-                <span style={styles.profileDeckName}>
+              <div style={{ ...styles.profileCardTop, flexWrap: "wrap" }}>{/* 狭い画面ではボタンを次の行へ（カードの外にはみ出さない） */}
+                <span style={{ ...styles.profileDeckName, flex: "1 1 0" }}>
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
                   <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
@@ -2003,7 +2003,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     </span>
                   )}
                 </span>
-                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 0" }}>
+                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 auto" }}>
                   <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="編集">
                     <Pencil size={16} strokeWidth={2} />
                   </button>
@@ -2609,7 +2609,13 @@ function FilterPanel({ f, styles, onClose }) {
   const rowLabel = { width: 82, flexShrink: 0, fontSize: 12.5, color: P.text, fontWeight: 700, whiteSpace: "nowrap" };
   const db = f.db;
   return (
-    <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
+    <div
+      // 狭い画面（iPhone SE など）では上が画面の外に切れないよう、置き場所の上までの高さに収める
+      ref={(el) => {
+        const a = el && el.offsetParent;
+        if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(window.innerHeight * 0.62, a.getBoundingClientRect().top - 12)))}px`;
+      }}
+      style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
         {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
           <button key={v} onClick={() => setTab(v)} style={{ flex: 1, padding: "10px 0 8px", border: "none", borderBottom: `2px solid ${tab === v ? P.accent : "transparent"}`, background: "none", color: tab === v ? P.accent : P.sub, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
@@ -3098,6 +3104,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 style={{ position: "relative", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
                 onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
+                  // −・＋などのボタンを押したときは指を追わない（追うとクリックがボタンに届かず減らせない）
+                  if (e.target.closest && e.target.closest("button")) {
+                    swipe.current = null;
+                    return;
+                  }
                   swipe.current = { x: e.clientX, y: e.clientY, used: false };
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);

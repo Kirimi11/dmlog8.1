@@ -5779,14 +5779,14 @@ export default function BattleRecord() {
   // matchups the recorded data doesn't cover yet
   const storageUsage = useMemo(() => {
     const matchesSize = JSON.stringify(matches || []).length;
-    const photosSize = JSON.stringify(tournamentPhotos || {}).length;
+    const photosSize = Object.keys(tournamentPhotos || {}).length ? JSON.stringify(tournamentPhotos).length : 0; // 写真がないときは0（「{}」の2Bを数えない）
     const profilesSize = JSON.stringify(deckProfiles || []).length;
     const pointsSize = JSON.stringify(tournamentPoints || []).length;
     const linksSize = JSON.stringify(links || []).length;
     const metaSize = JSON.stringify(externalMetaShares || []).length;
     const matchupsSize = JSON.stringify(externalMatchups || []).length;
     const profileImagesSize = (deckProfiles || []).reduce(
-      (sum, p) => sum + JSON.stringify(p.photos || []).length + (p.icon || "").length,
+      (sum, p) => sum + ((p.photos || []).length ? JSON.stringify(p.photos).length : 0) + (p.icon || "").length,
       0
     );
     const total =
@@ -8427,6 +8427,12 @@ export default function BattleRecord() {
 
       {screen === "analysis" && (
       <>
+      {/* 記録が0件のときは画面が真っ白にならないよう、ひとこと出す */}
+      {(matches || []).length === 0 && (
+        <section style={styles.chartCard}>
+          <div style={styles.empty}>まだ記録がありません。記録をつけると、ここに勝率のグラフや分析が出ます。</div>
+        </section>
+      )}
       {/* Tournament win-rate trend chart */}
       {tournamentTrend.length > 0 && (
         <section style={styles.chartCard}>
@@ -8436,7 +8442,7 @@ export default function BattleRecord() {
           </div>
           <LazyCharts h={150}>{(R) => (
           <R.ResponsiveContainer width="100%" height={150}>
-            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
               <R.CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
               <R.XAxis
                 dataKey="name"
@@ -11563,6 +11569,7 @@ const baseStyles = {
     display: "flex",
     alignItems: "center",
     gap: 6,
+    flexWrap: "wrap", // 狭い画面では週の切りかえを次の行へ（右にはみ出さない）
     marginBottom: 4,
   },
   chartTitle: {
@@ -12526,12 +12533,13 @@ const baseStyles = {
     display: "flex",
     alignItems: "center",
     gap: 10,
+    flexWrap: "wrap", // 狭い画面で文が1文字ずつの縦長にならないよう、ボタンを下の行へ
     padding: "10px 20px",
     background: "#f7ece7",
     borderBottom: "1px solid #e0c9be",
   },
   periodBannerText: {
-    flex: 1,
+    flex: "1 1 200px",
     fontSize: 11.5,
     color: "#7a4a3a",
     lineHeight: 1.5,
