@@ -1011,7 +1011,18 @@ export function CardPicker({ styles, onPick, placeholder = "カード名・よ�
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          onFocus={() => setFocus(true)}
+          onFocus={(e) => {
+            setFocus(true);
+            // 下に出る候補の一覧が画面の外に隠れないように、入力欄を上のほうへ動かす（スマホのキーボードが出たあと）
+            const el = e.currentTarget;
+            setTimeout(() => {
+              try {
+                if (document.activeElement === el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+              } catch {
+                /* 動かせなくてもそのまま */
+              }
+            }, 300);
+          }}
           onBlur={() => setTimeout(() => setFocus(false), 200)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
