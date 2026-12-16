@@ -47,3 +47,18 @@ export function postQa8(steps) {
 export function qa8Short(x, ids, next) {
   return !!(x && x.k === "pick" && x.may && !x.upTo && (x.n || 1) > 1 && (x.n || 1) < 99 && Array.isArray(ids) && ids.length > 0 && ids.length < (x.n || 1) && next && next.ifPrev);
 }
+
+// ---------- 文の読み取り（担当 qa8） ----------
+// 「相手の〜1体（1枚・1つ）につき、カードを1枚引く」：自分が引く。相手の盤面で数える（前は相手への依頼になり、相手が引くように読めていた：メルニアの虹勲章など）
+// 照合4 のフラッシュ・スパーク（相手のタップしているクリーチャー）と同じしくみ（s6Per の per）。一人回しでは相手の盤面がないので0枚
+import { s6Per } from "./s6.js";
+export function extra_qa8(s0) {
+  const s = String(s0 || "").normalize("NFKC").replace(/\s+/g, "");
+  // 「その後、引いた枚数より1枚少ない枚数、自分の手札を捨てる」（メルニアの虹勲章）：捨てる枚数が決まらないので手で処理（前は1枚だけ捨てていた）
+  if (/^その後、引いた枚数より1枚少ない枚数、自分の手札を捨てる。?$/.test(s)) return [{ k: "manual", text: "引いた枚数より1枚少ない枚数、自分の手札を捨てる" }];
+  const m = s.match(/^(?:その後、)?(?:バトルゾーンにある)?(相手の[^、。]+?(?:1体|1枚|1つ))につき(?:、カードを(\d+)枚|(\d+)枚、カードを)引(く|いてもよい)。?$/);
+  if (!m) return null;
+  const p6 = s6Per(m[1].replace(/手札にある(?:カード)?(?=1枚$)/, "手札"));
+  if (!p6) return null;
+  return [{ k: "draw", n: +(m[2] || m[3]), per: { s6: p6 }, may: m[4] !== "く" }];
+}
