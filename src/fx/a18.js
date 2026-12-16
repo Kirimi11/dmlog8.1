@@ -1,0 +1,191 @@
+// 担当 a18：「手で処理」の知らせ（a15list）・手で処理の手順だったものの一部を、自動で処理する
+//   normA18(t)              … cleanText の中で、読める書き方にそろえる
+//                             ・「このタマシードを自分の手札からマナゾーンに置いた時、アンタップする」（邪心臓の魔法陣）
+//                             ・「自分の光の呪文を唱える時、」→「唱えた時、」（霊騎ソール・デナン。仮：唱え終わってから引く）
+//                             ・「相手クリーチャー1体選びタップする」→「相手のクリーチャーを1体選び、タップする」（ボントボ＆アムベル）
+//                             ・「攻撃の終わりに、アンタップする。（各ターン中1回のみ）」（金運メカ マネーキング）
+//                             ・邪爪の魔法陣の「次の中から1回選ぶ」：自分の墓地・自分のマナ・自分のエレメントを選ぶ形に分ける（相手のカードを選ぶ形は手で処理）
+//   gsA18(card, self)       … G・ストライクを使った時の手順 [{ text, steps }]
+//                             self=true：そのカード自身の「このクリーチャーの「G・ストライク」を使った時」「〜で相手に見せた時」
+//                             self=false：バトルゾーンのカードの「自分が「G・ストライク」を使った時」
+//   ninjaA18(card, shinobi) … 「自分のシノビの「ニンジャ・ストライク」を使った時、〜」の手順 [{ text, steps }]
+//   sealGoneA18(card)       … 「このクリーチャー（タマシード）の封印がすべてなくなった（外れた）時、〜」の手順 [{ text, steps }]（禁断の鼓動は別の処理）
+//   manaUntapA18(prev, n)   … 「多色カードがタップしてマナゾーンに置かれた時、それをアンタップする」（ポミリン）：アンタップするカードの id の配列
+//   bottomDrawA18(prev, n)  … 「バトルゾーンにあるカードを1枚、自分の山札の一番下に置いた時、カードを1枚引く」（ヤッタレ総長）[{ w, n, steps }]
+//   doneA18(card, s)        … a15list.js に残さない文（a18 で自動にした文・ほかの処理ですでに自動の文）。理由の文字か ""
+import { parseBody } from "../effects.js";
+
+const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
+const flat = (s) => nk(s).replace(/[\s　]/g, "").replace(/。$/, "");
+const okSteps = (st) => Array.isArray(st) && st.length > 0 && !JSON.stringify(st).match(/"k":"(?:manual|opp)"|【/);
+const safeBody = (t) => {
+  try {
+    return parseBody(t);
+  } catch (e) {
+    return [];
+  }
+};
+// カードの行（かっこ書きを除き、空白なし）
+const linesOf = (card) => {
+  const out = [];
+  for (const f of [card, ...((card && card.b) || [])]) {
+    if (!f || !f.e) continue;
+    let t = nk(f.e);
+    for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
+    for (const l0 of t.split("\n")) {
+      const l = l0.replace(/^\s*[■●▶►]\s*/, "").replace(/\s+/g, "");
+      if (l) out.push(l);
+    }
+  }
+  return out;
+};
+const memo = (fn) => {
+  const c = new Map();
+  return (card, ...a) => {
+    if (!card || !card.e) return [];
+    const key = [card.e, ...((card.b || []).map((f) => f && f.e)), ...a].join("\u0001");
+    if (!c.has(key)) c.set(key, fn(card, ...a));
+    return c.get(key);
+  };
+};
+
+// ---------- 言いかえ ----------
+const JASO_RX = /(^|\n)(\s*)このタマシードが出た時、次の中から1回選ぶ。\n\s*[▶►][\uFE0E\uFE0F]?\s*プレイヤー1人の墓地にあるカードを好きな枚数選ぶ。その持ち主は、それらのカードをシャッフルし、山札の下に置く。\n\s*[▶►][\uFE0E\uFE0F]?\s*コスト4以下のエレメントを1つ、またはマナゾーンにあるカードを1枚選び、持ち主の山札の下に置く。そのカードの持ち主は、自身の山札の上から1枚をマナゾーンに置く。/;
+export function normA18(t) {
+  let s = String(t || "");
+  // 邪心臓の魔法陣：手札からマナゾーンに置いた時、このカードをアンタップする（selfManaTrig が読む形）
+  s = s.replace(/(^|\n)(\s*)このタマシードを(?:自分の)?手札からマナゾーンに置いた時、アンタップする。?/g, "$1$2このカードを自分の手札からマナゾーンに置いた時、このカードをアンタップする。");
+  // 霊騎ソール・デナン：「自分の光の呪文を唱える時、」→ 唱えた時（仮：唱えた呪文の効果のあとで引く）
+  s = s.replace(/(^|\n)(\s*)自分の((?:光|水|闇|火|自然)の)呪文を唱える時、/g, "$1$2自分の$3呪文を唱えた時、");
+  // ボントボ＆アムベル：「相手クリーチャー1体選びタップする」
+  s = s.replace(/相手クリーチャー(\d+)体選びタップする。/g, "相手のクリーチャーを$1体選び、タップする。");
+  // 金運メカ マネーキング：「攻撃の終わりに、アンタップする。その後、〜（この効果は、各ターン中1回のみ発動する）」→ 各ターン最初の攻撃の終わり（c.js の【ONCE:atkend】）
+  s = s.replace(/(^|\n)(\s*)攻撃の終わりに、アンタップする。(その後、自分の手札をすべてランダムな順番で山札の下に置いてもよい。そうした場合、カードを5枚引く。)/g, "$1$2このクリーチャーの攻撃の終わりに、【ONCE:atkend】このクリーチャーをアンタップする。$3");
+  // 邪爪の魔法陣：プレイヤーとカードの場所ごとの選択肢に分ける（相手のカードを選ぶものは手で処理）
+  s = s.replace(JASO_RX, (m0, a, b) =>
+    [
+      `${a}${b}このタマシードが出た時、次の中から1回選ぶ。`,
+      "▶自分の墓地からカードを好きな数選び、山札の下に置く。",
+      "▶相手の墓地のカードを好きな数選び、持ち主の山札の下に置く。",
+      "▶自分のマナゾーンにあるカードを1枚選び、山札の下に置く。その後、自分の山札の上から1枚をマナゾーンに置く。",
+      "▶相手のコスト4以下のエレメントを1つ選び、持ち主の山札の下に置く。そのカードの持ち主は、自身の山札の上から1枚をマナゾーンに置く。",
+      "▶相手のマナゾーンにあるカードを1枚選び、持ち主の山札の下に置く。そのカードの持ち主は、自身の山札の上から1枚をマナゾーンに置く。",
+    ].join("\n")
+  );
+  return s;
+}
+
+// ---------- G・ストライクを使った時 ----------
+const GS_SELF_RX = /^(?:このクリーチャーが出た時、または|この(?:クリーチャー|呪文|カード)(?:を|の))「G・ストライク」(?:能力)?(?:を使った|で相手に見せた)時、(.+)$/;
+const GS_ANY_RX = /^自分が「G・ストライク」を使った時、(.+)$/;
+const fixGs = (body) => {
+  // 「〜をマナゾーンに置き、〜してもよい」：全体をしてもよい（仮）
+  const st = safeBody(body);
+  if (/してもよい。?$/.test(body) && /置き、/.test(body)) return st.map((x) => ({ ...x, may: true }));
+  return st;
+};
+export const gsA18 = memo((card, self) => {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(self ? GS_SELF_RX : GS_ANY_RX);
+    if (!m) continue;
+    const st = fixGs(m[1]);
+    if (okSteps(st)) out.push({ text: l, steps: st });
+  }
+  return out;
+});
+
+// ---------- ニンジャ・ストライクを使った時 ----------
+const NINJA_RX = /^自分のシノビの「ニンジャ・ストライク」を使った時、(.+)$/;
+export const ninjaA18 = memo((card) => {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(NINJA_RX);
+    if (!m) continue;
+    const st = safeBody(m[1]);
+    if (okSteps(st)) out.push({ text: l, steps: st });
+  }
+  return out;
+});
+
+// ---------- 封印がすべてなくなった時 ----------
+const SEAL_RX = /^(?:禁断機動[:：])?この(?:クリーチャー|タマシード)の封印がすべて(?:なくなった|外れた)時、(.+)$/;
+export const sealGoneA18 = memo((card) => {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(SEAL_RX);
+    if (!m) continue;
+    // 「このタマシードを破壊し、その後、〜」→「このクリーチャーを破壊する。その後、〜」（読める形に）
+    const body = m[1].replace(/^このタマシードを破壊し、その後、(.+?)を(\d+)体自分の墓地から出す。?$/, "このクリーチャーを破壊する。その後、自分の墓地から$1を$2体出す。");
+    const st = safeBody(body);
+    if (okSteps(st)) out.push({ text: l, steps: st });
+  }
+  return out;
+});
+
+// ---------- 多色カードがタップしてマナゾーンに置かれた時、それをアンタップする ----------
+const POMI_RX = /(?:^|\n)\s*多色カードがタップしてマナゾーンに置かれた時、それをアンタップする/;
+const isMulti = (c) => !!c && (c.c || []).length >= 2;
+export function manaUntapA18(prev, n) {
+  if (!prev || !n || !n.z || !prev.z) return [];
+  const has = n.z.battle.some((b) => {
+    const x = n.cards[b];
+    return x && x.up !== false && x.c && !(x.seal || []).length && POMI_RX.test(nk(x.c.e));
+  });
+  if (!has) return [];
+  const old = new Set(prev.z.mana);
+  return n.z.mana.filter((id) => !old.has(id) && n.cards[id] && n.cards[id].tap && isMulti(n.cards[id].c));
+}
+
+// ---------- バトルゾーンにあるカードを自分の山札の一番下に置いた時 ----------
+const BOTTOM_RX = /^バトルゾーンにあるカードを1枚、自分の山札の一番下に置いた時、(.+)$/;
+const bottomOf = memo((card) => {
+  const out = [];
+  for (const l of linesOf(card)) {
+    const m = l.match(BOTTOM_RX);
+    if (!m) continue;
+    const st = safeBody(m[1]);
+    if (okSteps(st)) out.push({ text: l, steps: st });
+  }
+  return out;
+});
+export function bottomDrawA18(prev, n) {
+  if (!prev || !n || !n.z || !prev.z) return [];
+  const last = n.z.deck.length ? n.z.deck[n.z.deck.length - 1] : null;
+  // バトルゾーンから山札の一番下へ動いたカード（一番下の何枚か）
+  const wasB = new Set(prev.z.battle);
+  const oldDeck = new Set(prev.z.deck);
+  const moved = n.z.deck.filter((id) => wasB.has(id) && !oldDeck.has(id) && !n.z.battle.includes(id));
+  if (!moved.length || last == null || !moved.includes(last)) return [];
+  const out = [];
+  for (const b of n.z.battle) {
+    const x = n.cards[b];
+    if (!x || x.up === false || !x.c || (x.seal || []).length) continue;
+    for (const a of bottomOf(x.c)) for (let i = 0; i < moved.length; i++) out.push({ w: b, n: x.n, steps: a.steps });
+  }
+  return out;
+}
+
+// ---------- a15list.js に残さない文 ----------
+export function doneA18(card, s) {
+  const x = flat(s);
+  if (!card) return "";
+  const has = (arr) => arr.some((a) => flat(a.text).startsWith(x) || x.startsWith(flat(a.text).slice(0, 20)));
+  if (GS_SELF_RX.test(x) && has(gsA18(card, true))) return "a18:gstrike";
+  if (GS_ANY_RX.test(x) && has(gsA18(card, false))) return "a18:gstrike";
+  if (NINJA_RX.test(x) && has(ninjaA18(card))) return "a18:ninja";
+  if (SEAL_RX.test(x) && has(sealGoneA18(card))) return "a18:seal";
+  if (BOTTOM_RX.test(x) && has(bottomOf(card))) return "a18:bottom";
+  if (/^多色カードがタップしてマナゾーンに置かれた時、それをアンタップする$/.test(x)) return "a18:pomirin";
+  if (/^このタマシードを自分の手札からマナゾーンに置いた時、アンタップする$/.test(x)) return "a18:norm";
+  if (/^自分の(?:光|水|闇|火|自然)の呪文を唱える時、カードを1枚引いてもよい$/.test(x)) return "a18:norm";
+  if (/^相手クリーチャー\d+体選びタップする$/.test(x)) return "a18:norm";
+  if (/^攻撃の終わりに、アンタップする$/.test(x) && /マネーキング/.test(card.n || "")) return "a18:norm";
+  // ほかの処理ですでに自動のもの（確かめたもの）
+  if (/^輪廻∞:このカードの呪文側を、バトルゾーンに置いたまま唱えてもよい$/.test(x)) return "rinne"; // effects.js の rinneOf・SoloPlay.jsx の輪廻∞ボタン
+  if (/^禁断解放:この鼓動の封印がすべてなくなった時、クリーチャー側に裏返す$/.test(x) && /禁断解放後⇒/.test(nk(card.e))) return "kndn"; // SoloPlay.jsx の禁断解放（kndn）
+  if (/^自分のターン中に、コスト8以上のクリーチャーを召喚した時またはコスト8以上の呪文を唱えた時、/.test(x)) return "c3"; // c3.js の言いかえ（召喚して出た時・呪文を唱えた時）
+  // ツインパクトの呪文側（カードデータを直して、呪文として読めるようになった）
+  if (/^(?:相手のクリーチャーを1体選び、シールド化する|相手のパワー\d+以下のクリーチャーを1体選び、破壊する|相手のアンタップしているクリーチャーを1体選び、破壊する|自分が勝ったら、カードを1枚引く)$/.test(x) && (card.b || []).some((f) => /呪文/.test(f.t || "") && flat(f.e).includes(x))) return "twinspell";
+  return "";
+}
