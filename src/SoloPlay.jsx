@@ -3073,7 +3073,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       to = "battle";
     }
     // 「クリーチャーが出る時、かわりにマナゾーン・墓地に置く」メタ能力（自分・相手のバトルゾーンのカード）
-    if (to === "battle" && from !== "battle" && s.cards[id].c && isCreature(s.cards[id].c) && !o.noMeta) {
+    // とこしえの超人「相手が自身の手札以外からカードを出す時」はクリーチャー以外（タマシード・ドラグハート・フィールドなど）にも働く（notHand だけ。公式Q&A 2026.6.11 タマシード）
+    const nonCre = !!s.cards[id].c && !isCreature(s.cards[id].c) && !/呪文/.test(s.cards[id].c.t || ""); // 担当 qa3
+    if (to === "battle" && from !== "battle" && s.cards[id].c && (isCreature(s.cards[id].c) || nonCre) && !o.noMeta) {
       const myTurn = !vs || vsTurn !== "opp";
       const casters = [
         ...s.z.battle.filter((b) => b !== id && s.cards[b].up && s.cards[b].c).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c, mine: true })),
@@ -3086,7 +3088,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (summoned) justSumRef.current.add(id);
       // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
       for (const w of casters) {
-        if (w.mine) continue;
+        if (w.mine || nonCre) continue;
         const na = noAtkOnEnter(w.c);
         if (!na) continue;
         if (na === "all") s.noAtkAll = s.turn;
@@ -3104,6 +3106,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const casterTurn = w.mine ? myTurn : !myTurn;
             if (m.turn === "me" ? !casterTurn : casterTurn) return false;
           }
+          if (nonCre && !m.notHand) return false; // クリーチャー以外は「カードを出す時」（とこしえの超人）だけ 担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
