@@ -244,4 +244,31 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const rs = { z: { battle: [10, 11] }, cards: { 10: { n: "禁断の轟速 ブラックゾーン", under: [12, 13], seal: [13] }, 11: { n: "x" }, 12: { n: "斥候の旋風マーサ" }, 13: { n: "斥候の旋風マーサ" } } };
   ok(uc.length === 1 && JSON.stringify(sp.idx) === "[1]" && sp.und[0].n === "斥候の旋風マーサ" && JSON.stringify(Q.qa6UndIds(rs, sp.und)) === "[12]" && !Q.qa6UndCands({ zone: "battle" }, lst, oc).length, "エアヴォ：相手のクリーチャーの下のカードも選べる（Q&A 2021.7.16。封印は選ばない）");
 }
+// 照合7（担当 qa7）
+{
+  const Q = await import("../src/fx/qa7.js");
+  const st = (n, m) => ((effectsOf(card(n), m) || {}).steps || []);
+  const hd = st("勝利龍装 クラッシュ“覇道”", "destroy")[0] || {};
+  const s0 = { z: { battle: [1] }, cards: { 1: { tap: true }, 2: {} }, lkTap: { 2: true }, turn: 3 };
+  ok(hd.c && hd.c.qa7 === "selfTap" && Q.ifQa7(hd.c, s0, 1, true) && Q.ifQa7(hd.c, s0, 2, true) && !Q.ifQa7(hd.c, { ...s0, lkTap: {} }, 2, true), "クラッシュ“覇道”：破壊された時はバトルゾーンでの最後の状態（タップ）を見る（Q&A 2019.7.2）");
+  const { exlLeaveSteps } = await import("../src/effects.js");
+  const sc = (exlLeaveSteps(card("勝次逆夢 スコラッシュ“覇嵐”")) || [])[0] || {};
+  ok(sc.c && sc.c.noX && Q.ifQa7(sc.c, s0, 1, true) && !Q.ifQa7(sc.c, { ...s0, inXT: 3 }, 1, true) && !Q.ifQa7(sc.c, { ...s0, cards: { 1: {} } }, 1, true), "スコラッシュ“覇嵐”：タップしていて、追加ターン中でなければ追加ターン");
+  const dg = st("ディスタス・ゲート", "spell")[0] || {};
+  const nv = st("ノヴァルチャ・ハレイズ", "spell").find((y) => y.k === "pick") || {};
+  ok(dg.sumMax === 7 && dg.f && dg.f.word === "ディスタス" && nv.sumMax === 4 && nv.f.type === "クリーチャー", "コストの合計がN以下になるように出す：上限と種類を読む（ディスタス・ゲート・ノヴァルチャ・ハレイズ）");
+  const { allyAtkWatchers } = await import("../src/effects.js");
+  const gp = ((allyAtkWatchers(card("爆龍羅王 ゴリナボルト"))[0] || {}).steps || [])[1] || {};
+  const y = Q.qa7AtkDyn(gp, { cards: { 5: { n: "a", c: { k: "6" } } } }, { by: { id: 5 } }, (c) => +c.k);
+  ok(gp.f && gp.f.qa7Atk && y && y.f.max === 5 && !y.f.qa7Atk, "ゴリナボルト：攻撃しているクリーチャーよりコストが小さいクリーチャー");
+  const gu = st("覇王になる男 ググッピー", "creature");
+  const by = st("歓扉逆夢 バイギャラドスツ", "creature");
+  ok(gu.length === 1 && /山札の上か下/.test(gu[0].text) && by[0].k === "draw" && by[1].k === "oact", "相手の〜を選ぶ。相手は〜：1つの相手への効果にまとめる／カードを引き、相手の〜：引く手順を分ける");
+  const sd = JSON.stringify(st("闘帝合体 サンダイテイオー", "creature"));
+  ok(/"oact"[^}]*"to":"mana"/.test(sd), "サンダイテイオー：「1対選び」は「1体選び」として読む");
+  const gh = entryMetas(card("自然の四君子 ガイアハザード"))[0];
+  ok(gh && gh.manaMore && Q.qa7ManaMore(gh, 6, 5) && !Q.qa7ManaMore(gh, 5, 5), "ガイアハザード：自分のマナが相手より多い時だけ、出るクリーチャーをマナへ");
+  const lk = { z: { look: [9], deck: [8] }, cards: { 9: { up: true } }, lookFrom: "deck" };
+  ok(Q.qa7LookLeft([{ k: "look" }], lk) && (Q.qa7LookBack(lk), lk.z.deck[0] === 9 && !lk.z.look.length && lk.cards[9].up === false), "キング・マニフェスト：効果の終わりに、残った表向きのカードは山札の上に戻す（Q&A 2020.6.26）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

@@ -34,6 +34,7 @@ import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
 import { s6Buffs, s6Per } from "./fx/s6.js";
 import { extra_qa5 } from "./fx/qa5.js"; // 担当 qa5
 import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
+import { preQa7, postQa7, qa7EntryMeta } from "./fx/qa7.js"; // 担当 qa7
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
@@ -1876,6 +1877,9 @@ export function parallelNames(card) {
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 export function parseBody(text) {
+  return postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7); // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）
+}
+function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
 }
 // 「シールドを1つ見る。それを持ち主の墓地に置いてもよい。そうしたら、そのプレイヤーは自身の山札の上から1枚目をシールド化する」（堕呪 ウキドゥ）
@@ -3713,6 +3717,7 @@ export function entryMetas(card) {
       out.push({ owner: "opp", turn: "opp", to: "hyper", notHyper: true, back: true, may: false, once: false, text: l });
       continue;
     }
+    { const q7 = qa7EntryMeta(l); if (q7) { out.push(q7); continue; } } // 担当 qa7：ガイアハザード
     const m = l.match(/^(各ターンに一度、)?(?:(相手のターン中に|自分のターンに)、?)?(.*?)クリーチャーが出る時、(?:相手は|その持ち主は)?、?かわりに、?(?:それ|そのクリーチャー)?を?(?:持ち主の)?(?:(マナゾーン|墓地)に置(?:く|かせてもよい)|(手札)に(?:加える|戻す))。?$/);
     // 「〜クリーチャーが出た時、相手はそれを山札の下に置く」（奇石 ミクセル）：出たあとで山札の下へ（出た時の能力は使える）
     const m2 = !m && l.match(/^()()(.*?)クリーチャーが出た時、(?:相手は)?(?:それ|そのクリーチャー)を(?:持ち主の)?山札の(?:一番)?下に置く。?$/);
