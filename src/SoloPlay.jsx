@@ -6018,7 +6018,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (am.immune) atkDies = false;
     if (mm.immune) myDies = false;
     if ((am.foe || mm.foe) && (apX <= 0 || mpX <= 0)) (atkDies = apX <= 0), (myDies = mpX <= 0); // 担当 qa5：パワーが0以下になったクリーチャーはバトルの前に破壊される（公式Q&A 2021.12.17 デスマーチ）
-    const txt = `バトル：相手の《${a.by}》（${am.inf ? "∞" : ap2}）と《${s0.cards[myId].n}》（${mpX}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
+    const txt = `バトル：相手の《${a.by}》（${am.inf ? "∞" : ap2}）と《${s0.cards[myId].n}》（${mpX === Infinity ? "∞" : mpX}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
     change(txt, (s) => {
       if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave");
       if (!myDies && am.foeT > 0 && s.z.battle.includes(myId)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(myId, am.foeT, `《${a.by}》`, "mystart")]; // 担当 qa6：「このターン」の-N はバトルのあとも残る（ジャリ）
@@ -6028,7 +6028,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (atkDies && !myDies) setTimeout(() => bwinFx(myId), 0);
     if (opt.auto && myDies && !atkDies) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
-    return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX, ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX === Infinity ? "∞" : mpX, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
   // 敗北回避：kind は "direct"（とどめの攻撃）・"deckout"（山札切れ）・"effect"（自分の効果で負ける）・"oppwin"（相手がカードの効果で勝つ）
