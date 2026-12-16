@@ -98,7 +98,7 @@ export function h3Moves(prev, n) {
     const c = n.cards[id] || prev.cards[id];
     if (a !== b) {
       const k = `${a}>${b}`;
-      (g[k] = g[k] || []).push(PUB.has(a) || PUB.has(b) || (c && c.up && a !== "shield" && b !== "shield") ? `《${c.n}》` : null);
+      (g[k] = g[k] || []).push(PUB.has(a) || PUB.has(b) || (a === "look" && (prev.cards[id] || {}).up && b !== "shield") ? `《${c.n}》` : null); // 担当 hunt4：手札に入ったカード（表向きで見せたもの以外）は名前を出さない
     } else if (a === "battle" && !!(prev.cards[id] || {}).tap !== !!(n.cards[id] || {}).tap) taps.push(`《${c.n}》を${n.cards[id].tap ? "タップ" : "アンタップ"}`);
   }
   const out = Object.entries(g).map(([k, ns]) => {
