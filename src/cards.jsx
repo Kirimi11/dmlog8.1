@@ -2,12 +2,11 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CardScanScreen } from "./scan.jsx";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
-const DeckAnalysis = React.lazy(() =>
-  import("./DeckAnalysis.jsx").catch((e) => {
+export function importRetry(load) {
+  return load().catch((e) => {
     try {
       if (!sessionStorage.getItem("dmlog_chunk_reload")) {
         sessionStorage.setItem("dmlog_chunk_reload", "1");
@@ -16,8 +15,21 @@ const DeckAnalysis = React.lazy(() =>
       }
     } catch (x) {}
     throw e;
-  })
-);
+  });
+}
+const DeckAnalysis = React.lazy(() => importRetry(() => import("./DeckAnalysis.jsx")));
+// スクショ・写真からデッキを作る画面は、開いたときに読み込む（起動を軽くするため）
+const CardScanScreen = React.lazy(() => importRetry(() => import("./scan.jsx")).then((m) => ({ default: m.CardScanScreen })));
+// 分けて読み込む画面を待つあいだの小さな「読み込み中」（画面の操作はふさがない）
+export function LazyFallback() {
+  return (
+    <div role="status" style={{ position: "fixed", left: "50%", top: "45%", transform: "translateX(-50%)", zIndex: 4000, background: "rgba(43,36,24,.86)", color: "#fff", fontSize: 12, fontWeight: 700, padding: "8px 16px", borderRadius: 999, display: "flex", alignItems: "center", gap: 8, pointerEvents: "none", boxShadow: "0 4px 14px rgba(0,0,0,.25)" }}>
+      <span style={{ width: 12, height: 12, border: "2px solid rgba(255,255,255,.35)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "dmlogLazySpin .8s linear infinite" }} />
+      読み込み中…
+      <style>{"@keyframes dmlogLazySpin{to{transform:rotate(360deg)}}"}</style>
+    </div>
+  );
+}
 import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
@@ -1666,6 +1678,12 @@ export function KeyCardStatsSection({ styles, matches }) {
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null, onExit = null }) {
   const pickMode = mode === "solo" || mode === "vs" || mode === "cpu";
+  // 効果文（大きい）は、デッキの画面を開いたら手が空いたときに先読みする（一人回し・対戦・カードの詳細がすぐ開くように）
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200));
+    const id = idle(() => loadCardText().catch(() => {}), { timeout: 5000 });
+    return () => (window.cancelIdleCallback && window.requestIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, []);
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
@@ -1726,6 +1744,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const newId = () => `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   if (scanning) {
     return (
+      <React.Suspense fallback={<LazyFallback />}>
       <CardScanScreen
         styles={styles}
         onClose={() => setScanning(false)}
@@ -1734,6 +1753,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           setEditing({ id: newId(), name: "", cards });
         }}
       />
+      </React.Suspense>
     );
   }
   if (editing) {
@@ -1758,7 +1778,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   return (
     <section style={styles.calendarCard}>
       {soloList && db && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<LazyFallback />}>
           <DeckAnalysis
             rows={(soloList.cards || []).map((x) => ({ ...x, c: findCard(db, x.n) }))}
             starters={soloList.starters || []}
@@ -3120,7 +3140,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         );
       })()}
       {analysis && (
-        <React.Suspense fallback={null}>
+        <React.Suspense fallback={<LazyFallback />}>
           <DeckAnalysis rows={rows} starters={starters} setStarters={setStarters} onClose={() => setAnalysis(false)} />
         </React.Suspense>
       )}

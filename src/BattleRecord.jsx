@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck, mergeCpuProfiles } from "./cpu.js";
+import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
 import { mergeBoardData } from "./importMerge.js";
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
-import { CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
+import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -1623,14 +1622,14 @@ const readLocalExtras = () => {
 // 読み込み：CPUの記録は、記録ごとに多い方（行数）を残してまぜる。ほかは読み込んだもので置きかえる
 // merge（「いまのデータにまとめる」）のとき：CPUの記録はプレーの数を足す（cpu.js の mergeCpuProfiles）。チャットは両方。ほかはこの端末にないものだけ入れる
 // 戻り値 { n: 戻したものの数, cpu: CPUの記録をまとめた結果 }
-const writeLocalExtras = (ex, merge = false) => {
+const writeLocalExtras = (ex, merge = false, mergeCpuProfiles = null) => {
   const out = { n: 0, cpu: null };
   if (!ex || typeof ex !== "object") return out;
   LOCAL_EXTRA_KEYS.forEach((k) => {
     if (typeof ex[k] !== "string") return;
     try {
       let v = ex[k];
-      if (merge && k === "dmlog_cpu_prof") {
+      if (merge && k === "dmlog_cpu_prof" && mergeCpuProfiles) {
         out.cpu = mergeCpuProfiles(JSON.parse(v) || {});
         out.n++;
         return;
@@ -2146,6 +2145,37 @@ function buildColorMap(theme) {
 
 // コンポーネントの描画のたびに、いまのテーマの色対応表をここに入れる
 let ACTIVE_COLOR_MAP = {};
+// グラフの部品（recharts）は大きいので、グラフを出すときに読み込む（起動を軽くするため）。読み込むまでは同じ高さの「読み込み中」を出す
+let rechartsMod = null;
+let rechartsP = null;
+function LazyCharts({ h, children }) {
+  const [R, setR] = useState(rechartsMod);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    if (R) return;
+    let alive = true;
+    rechartsP = rechartsP || importRetry(() => import("recharts"));
+    rechartsP
+      .then((m) => {
+        rechartsMod = m;
+        alive && setR(m);
+      })
+      .catch(() => {
+        rechartsP = null;
+        alive && setErr(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [R]);
+  if (R) return children(R);
+  return (
+    <div style={{ height: h, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#8a7a5c" }}>
+      {err ? "グラフを読み込めませんでした（通信を確認してください）" : "グラフを読み込み中…"}
+    </div>
+  );
+}
+
 function th(hex) {
   return ACTIVE_COLOR_MAP[(hex || "").toLowerCase()] || hex;
 }
@@ -4462,7 +4492,9 @@ export default function BattleRecord() {
     if (m.forecastSnapshots) await persistForecastSnapshots(m.forecastSnapshots);
     if (m.periodOverrides) await persistPeriodOverrides(m.periodOverrides);
     await mergeCarriedSuggestions(data.carriedSuggestions);
-    const ex = writeLocalExtras(data.localExtras, true);
+    // CPUの記録をまとめる処理は cpu.js（大きいので、読み込むときだけ取りに行く。取れなければ前と同じ「多い方を残す」）
+    const cpuMerge = await import("./cpu.js").then((m) => m.mergeCpuProfiles).catch(() => null);
+    const ex = writeLocalExtras(data.localExtras, true, cpuMerge);
     const st = (k) => stats[k] || { added: 0, same: 0, updated: 0 };
     const parts = [`対戦記録 +${st("matches").added}件${st("matches").same ? `（同じもの${st("matches").same}件は1つに）` : ""}`];
     const decks = st("deckLists").added + st("deckProfiles").added;
@@ -8397,23 +8429,24 @@ export default function BattleRecord() {
             <Trophy size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={styles.chartTitle}>大会別 勝率の推移</span>
           </div>
-          <ResponsiveContainer width="100%" height={150}>
-            <BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
-              <XAxis
+          <LazyCharts h={150}>{(R) => (
+          <R.ResponsiveContainer width="100%" height={150}>
+            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+              <R.CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
+              <R.XAxis
                 dataKey="name"
                 tick={{ fontSize: 10, fill: th("#8a7a5c") }}
                 axisLine={{ stroke: th("#d9cfb8") }}
                 tickLine={false}
               />
-              <YAxis
+              <R.YAxis
                 domain={[0, 100]}
                 tick={{ fontSize: 10, fill: th("#8a7a5c") }}
                 axisLine={false}
                 tickLine={false}
                 width={30}
               />
-              <Tooltip
+              <R.Tooltip
                 cursor={{ fill: "rgba(181,67,46,0.08)" }}
                 contentStyle={{
                   fontSize: 12,
@@ -8427,13 +8460,14 @@ export default function BattleRecord() {
                   payload && payload[0] ? payload[0].payload.fullName : ""
                 }
               />
-              <Bar dataKey="rate" radius={[3, 3, 0, 0]} maxBarSize={34}>
+              <R.Bar dataKey="rate" radius={[3, 3, 0, 0]} maxBarSize={34}>
                 {tournamentTrend.map((entry, i) => (
-                  <Cell key={i} fill={entry.rate >= 50 ? th("#b5432e") : th("#c9bda0")} />
+                  <R.Cell key={i} fill={entry.rate >= 50 ? th("#b5432e") : th("#c9bda0")} />
                 ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+              </R.Bar>
+            </R.BarChart>
+          </R.ResponsiveContainer>
+          )}</LazyCharts>
         </section>
       )}
 
@@ -8471,9 +8505,10 @@ export default function BattleRecord() {
             <div style={styles.empty}>この週の記録はありません。</div>
           ) : (
             <>
-          <ResponsiveContainer width="100%" height={250}>
-            <PieChart>
-              <Pie
+          <LazyCharts h={250}>{(R) => (
+          <R.ResponsiveContainer width="100%" height={250}>
+            <R.PieChart>
+              <R.Pie
                 data={unifiedDeckWinRates}
                 dataKey="total"
                 nameKey="name"
@@ -8484,10 +8519,10 @@ export default function BattleRecord() {
                 labelLine={false}
               >
                 {unifiedDeckWinRates.map((entry, i) => (
-                  <Cell key={i} fill={th(PIE_COLORS[i % PIE_COLORS.length])} />
+                  <R.Cell key={i} fill={th(PIE_COLORS[i % PIE_COLORS.length])} />
                 ))}
-              </Pie>
-              <Tooltip
+              </R.Pie>
+              <R.Tooltip
                 contentStyle={{
                   fontSize: 12,
                   fontFamily: "'Zen Kaku Gothic New', sans-serif",
@@ -8502,8 +8537,9 @@ export default function BattleRecord() {
                   name,
                 ]}
               />
-            </PieChart>
-          </ResponsiveContainer>
+            </R.PieChart>
+          </R.ResponsiveContainer>
+          )}</LazyCharts>
           <div style={styles.recoNote}>
             自分が使った時と相手が使った時の結果を合算した、デッキタイプごとの総合的な勝率です。円の大きさは対戦数を表します。
           </div>
@@ -8615,9 +8651,10 @@ export default function BattleRecord() {
             </div>
           </div>
           <div ref={weeklyPieRef}>
-            <ResponsiveContainer width="100%" height={240}>
-              <PieChart>
-                <Pie
+            <LazyCharts h={240}>{(R) => (
+            <R.ResponsiveContainer width="100%" height={240}>
+              <R.PieChart>
+                <R.Pie
                   data={weeklyOpponentDeckPie}
                   dataKey="value"
                   nameKey="name"
@@ -8628,10 +8665,10 @@ export default function BattleRecord() {
                   labelLine={false}
                 >
                   {weeklyOpponentDeckPie.map((entry, i) => (
-                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                    <R.Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                   ))}
-                </Pie>
-                <Tooltip
+                </R.Pie>
+                <R.Tooltip
                   contentStyle={{
                     fontSize: 12,
                     fontFamily: "'Zen Kaku Gothic New', sans-serif",
@@ -8644,8 +8681,9 @@ export default function BattleRecord() {
                     name,
                   ]}
                 />
-              </PieChart>
-            </ResponsiveContainer>
+              </R.PieChart>
+            </R.ResponsiveContainer>
+            )}</LazyCharts>
           </div>
           <button
             onClick={() =>
@@ -8694,8 +8732,9 @@ export default function BattleRecord() {
               ? `／最後の記録は${metaForecast.gapWeeks}週前（${formatWeekLabel(metaForecast.lastWeekKey)}）`
               : ""}
           </div>
-          <ResponsiveContainer width="100%" height={Math.min(forecastShowCount, metaForecast.rows.length) * 38 + 36}>
-            <BarChart
+          <LazyCharts h={Math.min(forecastShowCount, metaForecast.rows.length) * 38 + 36}>{(R) => (
+          <R.ResponsiveContainer width="100%" height={Math.min(forecastShowCount, metaForecast.rows.length) * 38 + 36}>
+            <R.BarChart
               data={metaForecast.rows.slice(0, forecastShowCount).map((r) => ({
                 name: r.name,
                 予想: Number(r.predicted.toFixed(1)),
@@ -8704,15 +8743,15 @@ export default function BattleRecord() {
               layout="vertical"
               margin={{ top: 4, right: 16, left: 0, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke={th("#e6dcc4")} horizontal={false} />
-              <XAxis type="number" unit="%" tick={{ fontSize: 10, fill: th("#8a7a5c") }} />
-              <YAxis
+              <R.CartesianGrid strokeDasharray="3 3" stroke={th("#e6dcc4")} horizontal={false} />
+              <R.XAxis type="number" unit="%" tick={{ fontSize: 10, fill: th("#8a7a5c") }} />
+              <R.YAxis
                 type="category"
                 dataKey="name"
                 width={86}
                 tick={{ fontSize: 10, fill: th("#4a4130") }}
               />
-              <Tooltip
+              <R.Tooltip
                 formatter={(v) => `${v}%`}
                 contentStyle={{
                   fontSize: 12,
@@ -8721,11 +8760,12 @@ export default function BattleRecord() {
                   background: th("#fdfaf4"),
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="直近" fill={th("#c9bfa5")} radius={[0, 2, 2, 0]} />
-              <Bar dataKey="予想" fill={th("#b5432e")} radius={[0, 2, 2, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+              <R.Legend wrapperStyle={{ fontSize: 11 }} />
+              <R.Bar dataKey="直近" fill={th("#c9bfa5")} radius={[0, 2, 2, 0]} />
+              <R.Bar dataKey="予想" fill={th("#b5432e")} radius={[0, 2, 2, 0]} />
+            </R.BarChart>
+          </R.ResponsiveContainer>
+          )}</LazyCharts>
           <div style={{ marginTop: 6 }}>
             {metaForecast.rows.slice(0, forecastShowCount).map((r) => (
               <div

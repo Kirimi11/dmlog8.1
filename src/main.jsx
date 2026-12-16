@@ -3,13 +3,17 @@ import ReactDOM from "react-dom/client";
 import BattleRecord from "./BattleRecord.jsx";
 import { loadCards, loadCardText } from "./cards.jsx";
 
-// カードデータは起動してすぐ読み始め、効果文は手が空いたときに先読みする（一人回しや詳細表示がすぐ開くように）
-loadCards()
-  .then(() => {
-    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-    idle(() => loadCardText().catch(() => {}));
-  })
-  .catch(() => {});
+// カードデータは、最初の画面を出したあと手が空いたときに読み始める（スマホの起動を軽くするため。先に必要な画面は useCards が自分で読む）。
+// 効果文（cards-text.json・大きい）は、デッキの画面を開いたとき（cards.jsx の DeckBuilder）か、カードの詳細・検索を開いたときに読む
+// CPUの画面（?cpu=1）は前と同じく、すぐにカードデータと効果文を読む（CPUの動きに使うため）
+{
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
+  if (new URLSearchParams(location.search).has("cpu"))
+    loadCards()
+      .then(() => idle(() => loadCardText().catch(() => {})))
+      .catch(() => {});
+  else idle(() => loadCards().catch(() => {}), { timeout: 2000 });
+}
 
 // CPU対戦（実験）：?cpu=1 で開いたときは、CPUの画面だけを出す
 const CpuHost = React.lazy(() => import("./CpuHost.jsx"));
