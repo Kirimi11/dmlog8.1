@@ -115,3 +115,17 @@ export function qa7EntryMeta(l) {
 export function qa7ManaMore(m, casterMana, ownerMana) {
   return !m || !m.manaMore || casterMana > ownerMana;
 }
+
+// ---------- 文の読み取り（担当 qa7） ----------
+// 煌龍 サッヴァーク・「新時代の福音」：「自分のクリーチャーが離れる時、かわりにいずれかのシールドゾーンにある表向きのカードを1枚選び、持ち主の墓地に置いてもよい」の支払い
+//   （s4 の「離れるかわりに〜して残る」で使う。選べるのは自分のシールドゾーンの表向きのカードだけ：相手の表向きのシールドはまだ選べない（仮））
+// ボルシャック・カクメイジン：「自分のシールドゾーンにある表向きのカードを1枚、裏向きにする」
+export function extra_qa7(s0) {
+  const s = String(s0 || "").normalize("NFKC").replace(/\s+/g, "");
+  let m;
+  if ((m = s.match(/^いずれかのシールドゾーンにある表向きのカードを(\d+)枚選び、持ち主の墓地に置く。?$/)))
+    return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: false, to: "grave", f: {}, upOnly: true, cond: "表向きのシールド（自分のシールドゾーン）" }];
+  if ((m = s.match(/^自分のシールドゾーンにある表向きのカードを(\d+)枚(?:、)?裏向きにする。?$/)))
+    return [{ k: "pick", from: "shield", n: +m[1], upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }];
+  return null;
+}

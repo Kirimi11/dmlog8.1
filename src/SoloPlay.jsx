@@ -2170,7 +2170,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let ok = true;
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && n.z[y.from]) {
-            const cand = n.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, n.cards[c].c || n.cards[c], y.from)));
+            const cand = n.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, n.cards[c].c || n.cards[c], y.from)) && (!y.upOnly || n.cards[c].up)); // 担当 qa7：表向きのシールドだけ（サッヴァーク）
             if (!y.upTo && cand.length < (y.n || 1)) ok = false;
             return { ...y, only: cand };
           }
@@ -2211,7 +2211,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         let ok = true, price = 0;
         const steps = cost.map((y) => {
           if (y.k === "pick" && y.from && s.z[y.from]) {
-            const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[c].c || s.cards[c], y.from)));
+            const cand = s.z[y.from].filter((c) => c !== id && !(y.f && y.f.other && c === x.w) && (!y.f || y.f.loose || matchFilter(y.f, s.cards[c].c || s.cards[c], y.from)) && (!y.upOnly || s.cards[c].up)); // 担当 qa7：表向きのシールドだけ
             if (!y.upTo && cand.length < (y.n || 1)) ok = false;
             price += (y.n || 1) * (y.from === "hand" || y.from === "shield" ? 3 : y.from === "battle" ? 4 : y.from === "mana" ? 2 : 1);
             return { ...y, only: cand };

@@ -34,7 +34,7 @@ import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
 import { s6Buffs, s6Per } from "./fx/s6.js";
 import { extra_qa5 } from "./fx/qa5.js"; // 担当 qa5
 import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
-import { preQa7, postQa7, qa7EntryMeta } from "./fx/qa7.js"; // 担当 qa7
+import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担当 qa7
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
@@ -1294,6 +1294,7 @@ function parseSentence(s0, ctx) {
     if (y) return y;
   }
   { const y = extra_qa6(String(s0 || "").trim()); if (y) return y; } // 担当 qa6（照合6。src/fx/qa6.js）
+  { const y = extra_qa7(String(s0 || "").trim()); if (y) return y; } // 担当 qa7（照合7。src/fx/qa7.js）
   const a2 = preA2(s0, ctx); // 担当 a（2回目）の印の文（src/fx/a2.js）
   if (a2) return a2;
   const a4 = preA4(s0, ctx); // 担当 a（3回目）：数字を選ぶ・このターン〜する時（src/fx/a4.js）
