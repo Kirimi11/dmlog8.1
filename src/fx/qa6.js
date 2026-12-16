@@ -73,3 +73,16 @@ export function qa6UndIds(s0, und) {
     })
     .filter((v) => v != null);
 }
+
+// ---------- 希望のジョー星と「すべての文明を持つ」（公式Q&A 2020.7.17 リリン・ゴルドノフV世、2021.7.16 イメン＝ボアロ） ----------
+// あとからバトルゾーンに出たカードの効果が上書きする。自分のバトルゾーンの並び（出た順）で、ジョー星より後に出たものだけ効く。
+// 相手のジョー星がいるときは、いつ出たかわからないので、ジョー星が勝つ（仮）。特性定義能力（「このクリーチャーは、すべての文明を持つ」）はいつも文明を失う（Q&A 2020.7.17 ザ・ヴェルデ）
+export function qa6OverJoe(s0, src, joeOn, oppJoe) {
+  if (!joeOn) return true;
+  if (oppJoe) return false;
+  const b = (s0 && s0.z && s0.z.battle) || [];
+  const at = b.indexOf(src);
+  if (at < 0) return false;
+  const last = b.reduce((m, id, i) => (s0.cards[id] && s0.cards[id].up && s0.cards[id].n === "希望のジョー星" ? i : m), -1);
+  return at > last;
+}
