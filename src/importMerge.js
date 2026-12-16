@@ -208,6 +208,8 @@ export function cpuCounts(p) {
     put("use" + T + "t" + T + n, v.t);
   });
   Object.entries(p.order || {}).forEach(([k, v]) => put("order" + T + k, v));
+  // コンボの並び（1ターンに続けて使ったカード）：回数・ターン・勝ち/切り札につながった回数
+  Object.entries(p.seq || {}).forEach(([n, v]) => v && ["c", "t", "win", "fin"].forEach((x) => put("seq" + T + x + T + n, v[x])));
   put("atk" + T + "pl", p.atk && p.atk.pl);
   put("atk" + T + "cr", p.atk && p.atk.cr);
   CNT_ONE.forEach((k) => put("one" + T + k, p[k]));
@@ -233,6 +235,11 @@ function addCounts(p, f) {
       const n = s.slice(2).join(T);
       const m = isObj(p.use) ? p.use : (p.use = {});
       const u = m[n] || (m[n] = { c: 0, t: 0 });
+      u[s[1]] = (u[s[1]] || 0) + v;
+    } else if (k === "seq") {
+      const n = s.slice(2).join(T);
+      const m = isObj(p.seq) ? p.seq : (p.seq = {});
+      const u = m[n] || (m[n] = { c: 0, t: 0, win: 0, fin: 0 });
       u[s[1]] = (u[s[1]] || 0) + v;
     } else if (k === "order") {
       const m = isObj(p.order) ? p.order : (p.order = {});
@@ -326,11 +333,22 @@ export function mergeCpuProfile(name, cur, inc, mergeNotes) {
   if (isObj(inc.notes) && isObj(inc.notes.ask)) mergeAsk((cur.notes = isObj(cur.notes) ? cur.notes : {}), inc.notes);
   // 「あとで答える」にためた質問：質問の id ごとに1つ（どちらかで答えていれば答えたことに。cpuLater.js）
   if (isObj(inc.notes) && Array.isArray(inc.notes.later)) mergeLater((cur.notes = isObj(cur.notes) ? cur.notes : {}), inc.notes);
+  // お手本（notes.demo）：id ごとに1つ（理由を答えたほうを残す）
+  if (isObj(inc.notes) && Array.isArray(inc.notes.demo)) mergeDemo((cur.notes = isObj(cur.notes) ? cur.notes : {}), inc.notes);
   const lines = delta["one" + T + "lines"] || 0;
   const games = delta["one" + T + "games"] || 0;
   return { lines, games, same: !total(delta) };
 }
 
+export function mergeDemo(keepNotes, otherNotes) {
+  const m = new Map();
+  [...(Array.isArray(keepNotes.demo) ? keepNotes.demo : []), ...(otherNotes.demo || [])].forEach((d) => {
+    if (!isObj(d) || !d.id) return;
+    const o = m.get(d.id);
+    if (!o || ((d.why || []).length > (o.why || []).length)) m.set(d.id, d);
+  });
+  keepNotes.demo = [...m.values()].sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-200);
+}
 // CPUの記録をまとめて足す。cur は直す。戻り値 { added, merged, same }
 export function mergeCpuAll(cur, inc, mergeNotes) {
   const r = { added: 0, merged: 0, same: 0, lines: 0, games: 0 };

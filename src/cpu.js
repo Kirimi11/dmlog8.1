@@ -5,13 +5,18 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
-import { mergeCpuAll, cpuUid } from "./importMerge.js";
+import { mergeCpuAll, cpuUid, mergeDemo } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap } from "./cpuAskLimit.js";
 import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
 import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
+import { demoExOf, demoLabel, reasonEffects, REASON_OPTS } from "./cpuDemo.js";
+import { comboChargeFx, comboUseFx, routeKey } from "./cpuCombo.js";
+import { princFx, teachPrinciple, loadGames, loadPrincEdits } from "./cpuPrinciples.js";
+import { readReason, isFiller } from "./cpuReason.js";
+import { editDeckInfo, loadDeckInfo, mergeDeckInfo } from "./cpuDeck.js";
 export { isCpuQuestion } from "./cpuRecall.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
@@ -158,13 +163,14 @@ const blank = (name, me) => ({
   fxSeen: {}, // 待機中の効果に並んだ回数
   pickPref: {}, // 効果で選んだ回数（カード名）
   combo: {}, // 同じターンに「A のあとで B」を使った回数（"A→B"）
+  seq: {}, // コンボの並び：1ターンに続けて使ったカード（"A→B→C"：{ c 回数, t ターンの合計, win そのあと2ターン以内に勝った, fin 切り札につながった }。cpuCombo.js）
   vs: {}, // 相手のデッキタイプごとの自分の動き { [タイプ]: { atkT, turnT, blk, games } }
   seenCards: {}, // 相手のデッキで見えたカード（デッキを見分ける用）
   dn: "", // 最後に見たデッキ名（参考）
   decisions: 0,
   dl: null,
   cur: null, // 数えている途中のターン
-  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [], later: [], order: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
+  notes: { roles: {}, why: {}, free: [], caution: 0, burst: 0, arch: "", policy: [], memo: [], ex: [], later: [], order: [], demo: [] }, // CPUの質問への答え（カードの役わり・理由・メモ）・教えてもらった考え方（policy：条件と行動、memo：読めなかった文）・覚えた例（ex：場面とカードの特徴と判断。似たカード・似た場面にも効く。cpuAnswer.js）
   at: Date.now(),
 });
 const prof = (all, name, me) => {
@@ -274,6 +280,8 @@ function countLog(all, name, entries, seen, me, oppType) {
         cur.used.push(m[2]);
       }
     } else if (/》で相手プレイヤー(?:を攻撃|にとどめ)/.test(l) || /》で相手のクリーチャーを攻撃/.test(l)) {
+      // とどめ：2ターン以内に使ったコンボの並びは「勝ちにつながった」
+      if (/にとどめ/.test(l)) (p.recentSeq || []).forEach((x) => t - x.t <= 2 && p.seq && p.seq[x.k] && (p.seq[x.k].win = (p.seq[x.k].win || 0) + 1));
       if (/クリーチャーを攻撃/.test(l)) p.atk.cr++;
       else p.atk.pl++;
       p.atkT[t] = (p.atkT[t] || 0) + 1;
@@ -290,6 +298,7 @@ function countLog(all, name, entries, seen, me, oppType) {
       // このターンの順番：攻撃と召喚のどちらが先か、チャージは召喚の前か
       if (cur.atk > 0 && cur.use > 0) cur.atk < cur.use ? p.order.atkFirst++ : p.order.useFirst++;
       if (cur.ch > 0 && cur.use > 0) cur.ch < cur.use ? p.order.chargeFirst++ : p.order.chargeLater++;
+      addSeqs(p, cur.used, tt);
       p.cur = null;
     }
   });
@@ -297,6 +306,24 @@ function countLog(all, name, entries, seen, me, oppType) {
   p.lines += n;
   p.at = Date.now();
   return true;
+}
+// コンボの並び：このターンに続けて使ったカード（2〜4枚の並び）を数える。切り札（役わり fin）を使ったら、2ターン以内の並びに「切り札につながった」
+export function addSeqs(p, used, t, w = 1) {
+  if (!p.seq) p.seq = {};
+  const u = (used || []).filter(Boolean);
+  const roles = (p.notes && p.notes.roles) || {};
+  if (u.some((n) => roles[n] === "fin")) (p.recentSeq || []).forEach((x) => t - x.t <= 2 && p.seq[x.k] && (p.seq[x.k].fin = (p.seq[x.k].fin || 0) + 1));
+  const ks = new Set();
+  for (let len = 2; len <= 4; len++) for (let i = 0; i + len <= u.length; i++) ks.add(u.slice(i, i + len).join("→"));
+  ks.forEach((k) => {
+    const o = p.seq[k] || (p.seq[k] = { c: 0, t: 0, win: 0, fin: 0 });
+    o.c += w;
+    o.t += t * w;
+  });
+  p.recentSeq = [...(p.recentSeq || []).filter((x) => t - x.t <= 2), ...[...ks].map((k) => ({ k, t }))].slice(-30);
+  // 多すぎるときは、回数の少ないものから消す
+  const ents = Object.entries(p.seq);
+  if (ents.length > 240) ents.sort((a, b) => a[1].c - b[1].c).slice(0, ents.length - 200).forEach(([k]) => delete p.seq[k]);
 }
 export const recordOppLog = (name, entries, seen) => recordLog(name, entries, seen, false);
 // 待機中の効果を、どれから処理したか
@@ -404,8 +431,9 @@ export function rankCharge(cands, p, turn, ctx = null) {
     s += 3 * (ch[c.n] || 0);
     const u = us[c.n];
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
-    s += (c.cost || 0) * 0.6 + (c.dup || 0) * 0.8 - (c.playable ? 2 : 0);
-    s += ROLE_CH[roleOf(p, c.n)] || 0; // 答えてもらった役わり
+    s += baseCharge(c, cands, turn, ctx, rl);
+    s += ROLE_CH[rl(c.n)] || 0; // 答えてもらった役わり（なければデッキの理解の役わり）
+    s += comboChargeFx(ctx && ctx.combo, c); // コンボのパーツは置かない（cpuCombo.js）
     // 教えてもらった方針：多色・大きいカード・同じカードが多いもの・呪文/クリーチャーをマナに。切り札・優先して使う種類は置きにくく
     const tg = c.tags || {};
     const K = pf.chargeKind;
@@ -435,7 +463,30 @@ export function rankCharge(cands, p, turn, ctx = null) {
   };
   const ex = exOf(p, ctx);
   const rf = (n) => roleOf(p, n);
+  const rl = (n) => roleOf(p, n) || deckRole(ctx, n);
   return cands.map((c) => ({ c, s: Math.round(score(c) * 10) / 10 })).sort((a, b) => b.s - a.s);
+}
+// デッキの理解（cpuDeck.js の deckCtx）の役わり
+const deckRole = (ctx, n) => (ctx && ctx.deck && ctx.deck.roles && ctx.deck.roles[n]) || "";
+// マナに置くカードの、ふつうの考え方（記録や教えがなくても効く）：
+// ・手札で重なっているカードは置きやすく（1枚は残る）・マナにない文明のカードは序盤に置きやすく・今使えるカードは置きにくく
+// ・この先3ターン使えない重いカードは置きやすく。ただし手札で1枚だけの切り札・大事なカード・組み合わせのパーツは、
+//   ほかに置けるカード（重なっている・しばらく使えない・マナに置いてよい）があれば置かない
+// ・デッキに3枚以上入っていて大事でないカードは置きやすく・デッキで早く要る文明のカードは置きやすく
+export function baseCharge(c, cands, turn, ctx, rl = () => "") {
+  const mana = ctx && ctx.mana != null ? ctx.mana : turn;
+  const dup = c.dup > 0;
+  let s = (c.cost || 0) * 0.3 + (dup ? 1.5 + 0.5 * c.dup : 0) - (c.playable ? 2 : 0);
+  if ((c.cost || 0) > mana + 3) s += 1.5;
+  if (c.newCiv && turn <= 4) s += 2;
+  const imp = ["fin", "key", "combo"].includes(rl(c.n));
+  if (imp && !dup && (cands || []).some((x) => x !== c && x.n !== c.n && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= 4;
+  const dk = ctx && ctx.deck;
+  if (dk) {
+    if ((dk.dq || {})[c.n] >= 3 && !imp) s += 0.8;
+    if (c.newCiv && (c.civ || []).some((v) => ((dk.civTurn || {})[v] || 99) <= turn + 2)) s += 1.5;
+  }
+  return s;
 }
 export function pickCharge(cands, p, turn, ctx = null) {
   const r = rankCharge(cands, p, turn, ctx);
@@ -451,6 +502,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   cands = cands.filter((c) => {
     const tg = c.tags || {};
     if (pf.card[c.n] === "hold") return false;
+    // コンボのゴールのカードは、ほかの手順がそろうまで出さない（cpuCombo.js）
+    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return false;
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
@@ -488,7 +541,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     const u = us[c.n];
     let s = (c.cost || 0) * 1.0;
     if (planHit.includes(c)) s += 15 * Math.max(1, pl.w || 1);
-    else if (waste[c.id]) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
+    else if (waste[c.id] && !(ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n] === turn)) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
@@ -504,7 +557,17 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.card[c.n] === "mana") s -= 4;
     // 先読みの計画：このターンに使う予定のカードを先に、あとのターンの予定のカードはあとで
     if (pl && !planHit.includes(c) && (pl.later || []).includes(c.n)) s -= 2 * (pl.w || 1);
-    s += 4 * exFx(ex, "use", c, { ...(ctx || {}), turn }, rf);
+    s += 4 * exFx(ex, "use", c, { ...(ctx || {}), turn, used: usedThisTurn }, rf);
+    // デッキの理解：使う予定のターン・組み合わせ
+    const dk = ctx && ctx.deck;
+    if (dk) {
+      const wt = (dk.want || {})[c.n];
+      if (wt) s += turn === wt ? 12 : turn > wt ? 5 : -3; // 予定のターンなら、マナが少し余っても使う
+      usedThisTurn.forEach((a) => (dk.combo || {})[a + "→" + c.n] && (s += 4));
+      if (!r && deckRole(ctx, c.n) === "early") s += turn <= 3 ? 2 : 0;
+    }
+    if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
+    s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
     return s + Math.random() * 0.6;
   };
   const ex = exOf(p, ctx);
@@ -626,6 +689,8 @@ function mergePolicies(all, key) {
 function mergeEx(all, key) {
   const out = new Map();
   [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.ex) || []).forEach((x) => x && x.act && out.set(x.id, x)));
+  // お手本（notes.demo）から作った例も（cpuDemo.js）
+  [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.demo) || []).forEach((d) => demoExOf(d).forEach((x) => x && x.act && out.set(x.id, x))));
   return [...out.values()];
 }
 export function loadExamples(key) {
@@ -649,6 +714,11 @@ export function aggression(p, ctx = null) {
   }
   // 覚えた例（「この場面は攻撃しないほうがよかった」など）：似た場面ほど強く効く
   g += 0.12 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "atk", null, ctx)));
+  // ゲームの考え方（cpuPrinciples.js）とデッキの動き方（速攻は強気・コントロールは慎重）
+  g += princFx(ctx && ctx.princ, "atk", null, ctx || {});
+  const dt = ctx && ctx.deck && ctx.deck.type;
+  if (dt === "速攻") g += 0.1;
+  else if (dt === "コントロール" || (dt === "ランプ" && ctx.turn != null && ctx.deck.finTurn && ctx.turn < ctx.deck.finTurn)) g -= 0.08;
   return Math.max(0.1, Math.min(1, g + pf.atk));
 }
 // 攻撃したほうがよい場面か（記録のくせに関係なく）：0〜1。くせは強さを変えるだけで、止めない
@@ -676,9 +746,35 @@ export function attackEdge(p, ctx = null, a = {}) {
   }
   // 自分のシールドが少ないのに、相手にクリーチャーがいる：ブロッカーは守りに残す
   if (a.blocker && ctx.shield != null && ctx.shield <= 2 && oboard) e *= 0.3;
+  // お手本・覚えた例（似た場面で攻撃した／しなかった）とゲームの考え方
+  e += 0.12 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "atk", null, ctx)));
+  e += princFx(ctx.princ, "edge", null, ctx);
+  // 自分より大きいタップしていないブロッカーがいる：ブロックされて負けるだけ（とどめ以外はしない）
+  if (suicideAtk(ctx, myP)) e = Math.min(e, 0);
   // 教えてもらった方針（「守り」「慎重に」など）は守る：その分だけ弱める
   if (pf.atk < 0) e += pf.atk * 2;
   if (pf.all) e = Math.max(e, 0.9);
+  return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
+}
+// 攻撃しても、相手のタップしていないブロッカー（こちらより大きいか同じパワー）に止められて負けるだけか
+export function suicideAtk(ctx, myP) {
+  if (!ctx || ctx.lethal || !(ctx.oblk > 0)) return false;
+  return (myP || 0) <= (ctx.oblkP || 0);
+}
+// 相手の攻撃をブロックするか（0〜1）。a：{ ap 攻撃してくるクリーチャーのパワー, bp こちらのブロッカーのパワー, target "player"|クリーチャー, breaks, direct }
+// ・とどめの攻撃（シールド0）はかならずブロック ・シールドが1枚以下ならブロックしやすく
+// ・ブロッカーが生き残る（パワーが大きい）ならブロック、相打ちはふつう、負けるだけなら基本しない
+// ・くせ（blockRate）・方針・お手本（blk の例）・ゲームの考え方で強さを変える
+export function blockEdge(p, ctx = null, a = {}) {
+  const sh = ctx && ctx.shield != null ? ctx.shield : 5;
+  if (a.direct || (a.target === "player" && sh === 0)) return 1;
+  const ap = a.ap || 0;
+  const bp = a.bp || 0;
+  let e = bp > ap ? 0.85 : bp === ap ? 0.5 : 0.12;
+  if (a.target === "player" && sh <= 1) e = Math.max(e, 0.75);
+  if (a.target === "player" && sh - (a.breaks || 1) <= 0 && ctx && (ctx.oboard || 0) >= 2) e = Math.max(e, 0.7); // 次のとどめにつながる
+  e += (blockRate(p, ctx) - 0.5) * 0.4;
+  e += princFx(ctx && ctx.princ, "blk", null, { ...(ctx || {}), ap, bp });
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
 // 召喚より先に攻撃するか
@@ -701,15 +797,18 @@ export function chargeLater(p, ctx = null) {
 export function creatureRate(p, ctx = null) {
   const pf = policyNow(p, ctx);
   if (pf.aim) return pf.aim === "cr" ? 0.9 : 0.05;
-  if (!p || !p.atk) return 0.3;
+  const exA = 0.15 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "aim", null, ctx))); // お手本（クリーチャーを攻撃した／シールドを攻撃した）
+  const pr = princFx(ctx && ctx.princ, "aim", null, ctx || {});
+  if (!p || !p.atk) return Math.max(0.02, Math.min(0.95, 0.3 + exA + pr));
   const n = p.atk.pl + p.atk.cr;
-  return n ? p.atk.cr / n : 0.3;
+  return Math.max(0.02, Math.min(0.95, (n ? p.atk.cr / n : 0.3) + exA + pr));
 }
 // ブロックする割合
 export function blockRate(p, ctx = null) {
   const b = policyNow(p, ctx).blk;
   const base = !p || !(p.myAtk >= 3) ? 0.5 : p.blk / p.myAtk;
-  return Math.max(0.05, Math.min(0.95, base + b));
+  const exB = 0.15 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "blk", null, ctx))); // お手本（ブロックした／しなかった）
+  return Math.max(0.05, Math.min(0.95, base + b + exB));
 }
 // 待機中の効果：先に処理したい度合い（カード名）
 export function fxScore(p, name) {
@@ -742,7 +841,7 @@ export function summary(p) {
 
 // ---- CPUの質問（対戦中・対戦後に、CPUがわからなかった所を聞いて、答えを覚える） ----
 const CHAT = "dmlog_cpu_chat";
-const ROLE_CH = { mana: 3, fin: -3, early: -1, def: 0.5, draw: -0.5 };
+const ROLE_CH = { mana: 3, fin: -3, early: -1, def: 0.5, draw: -0.5, key: -2.5, combo: -2, removal: -0.5 };
 export const roleOf = (p, n) => (p && p.notes && p.notes.roles && p.notes.roles[n]) || "";
 export const ROLES = { early: "序盤に出す", draw: "手札やマナを増やす", def: "守り（受け）", fin: "とどめ・切り札", mana: "マナに置いてよい" };
 // 質問の種類ごとの選択肢 [値, 表示]
@@ -1378,6 +1477,7 @@ export function teachCpu(text, opts = {}) {
         : "ありがとう！まだ動きには結びつけられなかったから、メモしておくね。";
   const now = Date.now();
   const guessItems = gs.map((g, i) => ({ id: newId(), at: now + 1 + i, kind: "guess", qk: "guess:" + now + ":" + i, q: `「${g.text.slice(0, 40)}」は、こういう意味かな？`, t: "近いものを選んでね。ちがえば「どれでもない」か、自由に書いてね", src: g.text, vk: g.key, gopts: g.opts.map((o) => ({ key: o.key, items: o.items, label: o.items.map(policyLabel).join("。") })), keys }));
+  if (opts.out) Object.assign(opts.out, { got, unk, guess: guessItems, spread: tspread, notes });
   if (opts.noChat) return reply;
   const a = loadChat();
   a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guessItems);
@@ -1508,6 +1608,11 @@ export function forgetTaught(id) {
       if (n.policy) n.policy = n.policy.filter((x) => x && x.id !== id);
       if (n.memo) n.memo = n.memo.filter((x) => x && x.id !== id);
       if (n.ex) n.ex = n.ex.filter((x) => x && x.id !== id);
+      // お手本を消す：その理由から足した方針も消す
+      if (n.demo && n.demo.some((x) => x && x.id === id)) {
+        n.demo = n.demo.filter((x) => x && x.id !== id);
+        if (n.policy) n.policy = n.policy.filter((x) => x && x.demo !== id);
+      }
       if (n.order) n.order = n.order.filter((x) => x && x.id !== id);
     }
   });
@@ -1517,6 +1622,180 @@ export function forgetTaught(id) {
   } catch {
     // ignore
   }
+}
+
+// ---- お手本モード（cpuDemo.js）：人がCPUのかわりに操作した判断を覚える ----
+// チャットに1つ足す（返事だけのもの。kind "teach" なら答えはいらない）
+export function pushChat(item) {
+  const a = loadChat();
+  a.push({ id: newId(), at: Date.now(), ...item });
+  saveChat(a);
+}
+// d：お手本1つ（cpuDemo.js の形）。keys：覚えさせる記録（CPUがまねする記録）。id を返す
+export function recordDemo(keys, d) {
+  const all = loadProfiles();
+  const ks = [...new Set((keys || []).filter(Boolean))];
+  if (!ks.length) ks.push(ALL_ME);
+  const id = d.id || "dm" + newId();
+  ks.forEach((k) => {
+    const p = prof(all, k, k.startsWith("自分："));
+    p.notes = { ...blank("", false).notes, ...(p.notes || {}) };
+    p.notes.demo = [...(p.notes.demo || []).filter((x) => x && x.id !== id), { ...d, id, at: d.at || Date.now() }].slice(-200);
+  });
+  saveProfiles(all);
+  return id;
+}
+// お手本のターンの使った順番を、コンボの並びとして強めに数える（cpu.js の addSeqs。お手本は2回分）
+export function recordDemoSeq(keys, used, turn) {
+  if (!used || used.length < 2) return;
+  const all = loadProfiles();
+  [...new Set((keys || []).filter(Boolean))].forEach((k) => addSeqs(prof(all, k, k.startsWith("自分：")), used, turn, 2));
+  saveProfiles(all);
+}
+export function findDemo(id) {
+  const all = loadProfiles();
+  for (const p of Object.values(all)) {
+    const d = ((p && p.notes && p.notes.demo) || []).find((x) => x && x.id === id);
+    if (d) return d;
+  }
+  return null;
+}
+// お手本の理由に答える：k は理由のボタン（cpuDemo.js の REASON_OPTS）か "text"（文。複雑な文も読む：learnReason）。
+// 覚えた例・方針・役わりを足し、チャットに「わかった：〜」を出して返事を返す
+export function answerDemo(id, k, text = "", opts = {}) {
+  const all = loadProfiles();
+  const ps = Object.values(all).filter((p) => p && p.notes && (p.notes.demo || []).some((x) => x && x.id === id));
+  const d = ps.length ? ps[0].notes.demo.find((x) => x.id === id) : null;
+  if (!d) return "";
+  const lines = [];
+  let user = "";
+  if (k && k !== "text") {
+    const r = reasonEffects(d, k);
+    const opt = (REASON_OPTS[d.act] || []).find((x) => x[0] === k);
+    user = `お手本「${demoLabel(d)}」の理由：${opt ? opt[1] : k}`;
+    ps.forEach((p) => {
+      const dd = p.notes.demo.find((x) => x.id === id);
+      dd.why = [...new Set([...(dd.why || []), k])];
+      dd.rex = [...(dd.rex || []).filter((x) => !String(x.id).startsWith(id + ":r" + k)), ...r.rex];
+      if (r.any) dd.any = true;
+      r.pol.forEach((it) => addPolicyTo([p], it));
+      if (Object.keys(r.roles).length) p.notes.roles = { ...(p.notes.roles || {}), ...r.roles };
+    });
+    saveProfiles(all);
+    if (r.label) lines.push(r.label);
+  }
+  let rep2 = "";
+  if (text && String(text).trim()) {
+    user = user ? `${user}／${text}` : `お手本「${demoLabel(d)}」の理由：${text}`;
+    ps.forEach((p) => {
+      const dd = p.notes.demo.find((x) => x.id === id);
+      dd.text = String(text).slice(0, 200);
+    });
+    saveProfiles(all);
+    rep2 = learnReason(text, { ...opts, keys: opts.keys || ps.map((p) => p.name).filter(Boolean), card: d.n, sit: d.sit, noChat: true });
+  }
+  const reply = lines.length ? `わかった：\n・${lines.join("\n・")}${rep2 ? "\n" + rep2.replace(/^わかった[：！!]\s*/, "") : ""}` : rep2 || "ありがとう！お手本として覚えておくね。";
+  pushChat({ kind: "teach", qk: "demo:" + id + ":" + Date.now(), user, a: "teach", reply, ans: Date.now(), demo: id });
+  return reply;
+}
+// お手本の一覧（覚えたこと）
+export function listDemos(keys) {
+  const all = loadProfiles();
+  const ks = [...new Set([...(keys || []).filter(Boolean), ALL_ME])];
+  const seen = new Set();
+  const out = [];
+  ks.forEach((k) =>
+    ((all[k] && all[k].notes && all[k].notes.demo) || []).forEach((d) => {
+      if (!d || seen.has(d.id)) return;
+      seen.add(d.id);
+      const why = (d.why || []).map((w) => ((REASON_OPTS[d.act] || []).find((x) => x[0] === w) || [])[1]).filter(Boolean);
+      out.push({ id: d.id, label: demoLabel(d), sub: [why.length ? `理由：${why.join("・")}` : "", d.text ? `理由の文：${d.text}` : ""].filter(Boolean).join("　") || "理由はまだ聞いていない", at: d.at || 0, act: d.act });
+    })
+  );
+  return out.sort((a, b) => b.at - a.at);
+}
+
+// ---- こみいった文を読んで覚える（cpuReason.js の readReason → 覚えた例・方針・デッキの理解・コンボ。残りは teachCpu） ----
+// opts：{ keys, cards, attr(n), card（話のカード）, sit（場面）, deck: { names }（CPUのデッキ。予定・コンボ・役わりを直す）, meKeys, noChat }
+// 返事：「わかった：・〜 ・〜」と、読めなかった所（「ここはよくわからなかった：『…』」）。あいまいな所は「こういう意味かな？」（kind "guess"）
+export function learnReason(text, opts = {}) {
+  const t = String(text || "").trim().slice(0, 400);
+  if (!t) return "";
+  const R = readReason(t, opts);
+  const all = loadProfiles();
+  const keys = [...new Set((opts.keys || []).filter(Boolean))];
+  if (!keys.length) keys.push(ALL_ME);
+  const ps = keys.map((k) => prof(all, k, k.startsWith("自分：")));
+  ps.forEach((p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) }));
+  const attr = (n) => ({ ...((opts.attr && opts.attr(n)) || {}), n });
+  const deck = opts.deck && (opts.deck.names || []).length ? opts.deck.names : null;
+  const now = Date.now();
+  const exs = [];
+  const got = [];
+  const E = (e) => exs.push({ id: newId(), at: now, text: t, w: 1.5, why: ["reason"], ...e });
+  R.items.forEach((it) => {
+    if (it.k === "plan") {
+      if (deck && it.turn) editDeckInfo(deck, { want: { [it.n]: it.turn } });
+      E({ act: "use", v: 1, card: attr(it.n), ...(it.turn ? { sit: { turn: it.turn } } : {}) });
+      E({ act: "charge", v: -1, card: { n: it.n } });
+    } else if (it.k === "civ") E({ act: "charge", v: 1, gen: "civNeed", card: { civ: [it.civ] } });
+    else if (it.k === "dup") E({ act: "charge", v: 1, gen: "dup", card: attr(it.n) });
+    else if (it.k === "combo") {
+      const key = routeKey(it.steps);
+      if (deck) editDeckInfo(deck, { combos: [{ id: "taught:" + key, goal: it.goal, src: "taught", routes: [{ key, steps: it.steps, src: "taught", strict: !!it.strict, ex: it.ex, c: 0, win: 0, at: now }] }], roles: Object.fromEntries(Object.entries(it.roles).map(([n, r]) => [n, r])) });
+      ps.forEach((p) => Object.entries(it.roles).forEach(([n, r]) => (p.notes.roles = { ...p.notes.roles, [n]: r })));
+    } else if (it.k === "fin") {
+      ps.forEach((p) => (p.notes.roles = { ...p.notes.roles, [it.n]: "fin" }));
+      if (deck) editDeckInfo(deck, { roles: { [it.n]: "fin" } });
+    } else if (it.k === "protect") {
+      ps.forEach((p) => (p.notes.roles = { ...p.notes.roles, [it.n]: "key" }));
+      if (deck) editDeckInfo(deck, { roles: { [it.n]: "key" } });
+    } else if (it.k === "cardpol") addPolicyTo(ps, { id: newId(), cond: it.cond, act: { k: "card", n: it.n, v: it.v }, text: t, w: 1, at: now });
+    else if (it.k === "pol") addPolicyTo(ps, { id: newId(), ...it.item, text: t, w: 1, at: now });
+    if (it.label) got.push(it.label);
+  });
+  if (exs.length) ps.forEach((p) => (p.notes.ex = [...(p.notes.ex || []), ...exs].slice(-150)));
+  if (R.items.length) ps.forEach((p) => (p.notes.free = [...(p.notes.free || []), { q: "教えてくれたこと", a: t, card: opts.card || "", at: now }].slice(-50)));
+  saveProfiles(all);
+  // ゲームの考え方（「序盤はマナを伸ばすのが大事」など。cpuPrinciples.js）
+  const pr = R.items.filter((x) => x.k === "princ").flatMap((x) => teachPrinciple(x.text));
+  pr.forEach((x) => got.push(`考え方：${x.label}${x.neg ? "（弱める）" : "（強める）"}`));
+  // 読めなかった節は、これまでの読み方へ（話のカードがあれば、そのカードの話として）
+  const rest = R.rest.filter((x) => !isFiller(x) && !(pr.length && R.items.length === 0 && false));
+  let unk = [];
+  let guess = [];
+  let restReply = "";
+  if (rest.length) {
+    let rt = rest.join("。");
+    if (opts.card && !findCardsIn(rt, opts.cards || []).length) rt = `《${opts.card}》は${rt}`;
+    const out = {};
+    restReply = teachCpu(rt, { keys, cards: [...new Set([...(opts.cards || []), ...(opts.card ? [opts.card] : [])])], attr: opts.attr, meKeys: opts.meKeys, noChat: true, out });
+    (out.got || []).forEach((g) => got.push(g));
+    (out.spread || []).length && got.push(`似たカードにも広げるね：${out.spread.join("。")}`);
+    unk = (out.unk || []).filter((u) => !isFiller(u));
+    guess = out.guess || [];
+    // 何も読めなかった所
+    if (!(out.got || []).length && !guess.length) unk = [...new Set([...rest.filter((x) => x.replace(/[《》]/g, "").length >= 3), ...unk])];
+  }
+  const lines = [];
+  if (got.length) lines.push(`わかった：\n・${[...new Set(got)].join("\n・")}`);
+  if (unk.length) lines.push(`ここはよくわからなかった：「${unk.map((u) => u.slice(0, 24)).join("」「")}」${guess.length ? "" : "（メモしておくね）"}`);
+  if (guess.length) lines.push("わからない所は、こういう意味かな？を下に出したよ。近いものを選んでね");
+  const reply = lines.join("\n") || restReply || "ありがとう！まだ動きには結びつけられなかったから、メモしておくね。";
+  if (!opts.noChat) {
+    const a = loadChat();
+    a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guess);
+    saveChat(a);
+  } else if (guess.length) {
+    const a = loadChat();
+    a.push(...guess);
+    saveChat(a);
+  }
+  return reply;
+}
+// 文が「こみいった文」か（予定・コンボ・色・2枚目・反対の条件などがある）。チャットで教えるとき、こちらで読む
+export function isComplexReason(text, cards = []) {
+  return readReason(text, { cards }).items.some((x) => ["plan", "combo", "civ", "dup", "cardpol", "protect"].includes(x.k));
 }
 
 // ---- 育てているCPUだけを書き出す・読み込む ----
@@ -1530,7 +1809,7 @@ export function exportCpuData(names) {
   } catch {
     deck = null;
   }
-  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat() };
+  return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits() };
 }
 // 教えてもらったこと（方針・メモ・カードの役わり・理由・感想・覚えた例）は、もう一方の記録からも足す（同じ id・同じ条件と種類なら keep 側のまま）
 function mergeTaught(keep, other) {
@@ -1554,6 +1833,7 @@ function mergeTaught(keep, other) {
   a.vlearn = [...(a.vlearn || []), ...(b.vlearn || []).filter((x) => x && x.k && !vs.has(x.k))].slice(-80);
   const es = new Set((a.ex || []).map((x) => x && x.id));
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
+  mergeDemo(a, b);
   return keep;
 }
 // CPUの記録を、この端末の記録に足す（同じ名前の記録はプレーの数を足し、教えたことをまぜる。同じ分は二重に足さない：importMerge.js の mergeCpuAll）
@@ -1589,6 +1869,18 @@ export function importCpuData(obj) {
     } catch {
       // ignore
     }
+  }
+  // デッキの理解（直した所・教えたコンボ）・試合のまとめ・ゲームの考え方の直し
+  try {
+    if (o.deckinfo && typeof o.deckinfo === "object") localStorage.setItem("dmlog_cpu_deckinfo", JSON.stringify(mergeDeckInfo(loadDeckInfo(), o.deckinfo)));
+    if (Array.isArray(o.games) && o.games.length) {
+      const cur = loadGames();
+      const ks = new Set(cur.map((g) => g && g.at + ":" + g.turn));
+      localStorage.setItem("dmlog_cpu_games", JSON.stringify([...cur, ...o.games.filter((g) => g && !ks.has(g.at + ":" + g.turn))].sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-300)));
+    }
+    if (o.princ && typeof o.princ === "object") localStorage.setItem("dmlog_cpu_princ", JSON.stringify({ ...o.princ, ...loadPrincEdits() }));
+  } catch {
+    // ignore
   }
   if (Array.isArray(o.chat) && o.chat.length) {
     const cur = loadChat();

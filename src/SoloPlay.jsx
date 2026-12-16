@@ -8,6 +8,12 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
+import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
+import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
+import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
+import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
+import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
@@ -884,6 +890,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsResultRef = useRef(null);
   // 待合画面：対戦の前と後はここ。2人とも「対戦開始」を押したら始まる
   const [vsPhase, setVsPhase] = useState("lobby"); // "lobby" | "game"
+  // 担当 お手本：お手本モード（cpuDemo.js・CpuDemo.jsx）。CPUの画面では、人がCPUのかわりに操作した判断を覚える
+  const demoOn = useDemoFlag();
+  const [demoQ, setDemoQ] = useState(null); // CPUの画面：いま聞いている「どうして？」（お手本1つ）
+  const [demoSum, setDemoSum] = useState(null); // CPUの画面：ターンの終わりのまとめ（理由を聞いていないお手本の id）
+  const [demoShowP, setDemoShowP] = useState(false); // 自分の画面：CPUの画面を前に出すか（CPUの画面が知らせる）
+  const demoRef = useRef({ idx: -1, first: null, turn: -1, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false });
   const [vsReady, setVsReady] = useState(false);
   const readyRef = useRef(false);
   readyRef.current = vsReady;
@@ -985,6 +997,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);
     // 対戦中は、相手のデッキタイプ（相手のデッキ名）ごとの動きも覚える
     const ot = vs ? oppKeyRef.current.k : "";
+    recordLog(myKey(), es.slice(-20), r.seen, true, ot); // 自分のプレーを覚える（CPUのまね・コンボの並び）
     if (cpuRoom()) {
       // CPUの質問：はじめて使ったカードの役わり・いつもは使うカードをマナに置いた理由
       const all = loadProfiles();
@@ -1449,6 +1462,43 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [oppBKey, vsPhase]);
   const s4PlacedRef = useRef(new Set()); // 担当 s4：この変更で place() が「かわりに〜して残る」を調べた（バトルゾーンを離れる）カード
   const onceRef = useRef(new Set()); // 「各ターンに1度」の能力を使ったか（"カードid:ターン"）
+  // 担当 お手本：CPUの画面で、お手本の判断をログから読んで覚える（ログの1行と、その前の盤面）
+  useEffect(() => {
+    if (!cpuMode) return;
+    const R = demoRef.current;
+    const e0 = hist.entries[0];
+    if (R.first !== e0 || hist.idx < R.idx) {
+      R.first = e0;
+      R.idx = hist.idx;
+      return;
+    }
+    const from = R.idx;
+    R.idx = hist.idx;
+    if (!demoOn || !vs || vsPhase !== "game") return;
+    try {
+      hist.entries.slice(from + 1, hist.idx + 1).forEach((e, j) => demoSee(e, hist.entries[from + j].st));
+      if (vsTurn === "me") R.ready = Math.max(R.ready, cpuCtx().ready || 0);
+    } catch (err) {
+      console.error("demo", err);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist]);
+  // CPUの画面：お手本で人が操作する場面か（CPUの番・CPUが攻撃を受けている・理由を聞いている）。自分の画面に知らせて前に出してもらう
+  const demoShow = cpuMode && demoOn && !!vs && vsPhase === "game" && (vsTurn === "me" || !!st.oppAtk || !!demoQ || !!demoSum);
+  useEffect(() => {
+    if (!cpuMode) return;
+    try {
+      window.parent && window.parent !== window && window.parent.postMessage({ dmlogDemo: { show: demoShow } }, "*");
+    } catch {
+      // ignore
+    }
+  }, [demoShow]);
+  useEffect(() => {
+    if (cpuMode) return;
+    const on = (e) => e && e.data && e.data.dmlogDemo && setDemoShowP(!!e.data.dmlogDemo.show);
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
   // ここより後でフック（useState など）を呼ばないこと（下の早期 return でフックの数が変わると画面が落ちる）
 
   if (main < 10 && !vs) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると一人回しができます。</div>;
@@ -5103,6 +5153,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
   const vsFinish = (win, reason) => {
     if (vsResultRef.current) return;
+    // 担当 お手本：1試合のまとめ（勝ち方・序盤の動きなど）を残して、ゲームの考え方を学ぶ（cpuPrinciples.js）。自分の画面とCPUの画面の両方
+    if (vs && labOn()) {
+      try {
+        const an = analyzeDeck(rows);
+        const fin = Object.keys(an.roles).filter((n) => an.roles[n] === "fin");
+        let opp = "";
+        if (cpuMode) opp = (cpuRef.current.pred && cpuRef.current.pred.type) || "";
+        else {
+          const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+          if (cpuRoom() && j && Array.isArray(j.cards)) opp = analyzeDeck(j.cards.map((x) => ({ n: x.n, q: x.q, c: cardDb ? findCard(cardDb, x.n) : null }))).type;
+        }
+        const es = hist.entries.slice(1, hist.idx + 1).map((e) => ({ l: e.label, t: e.turn }));
+        recordGameSummary(summarizeGame(es, { won: win, reason, me: an.type, opp, fin, tags: (n) => { const x = rows.find((y) => y.n === n); return x && x.c ? cardTags(x.c) : {}; } }));
+      } catch (err) {
+        console.error("game summary", err);
+      }
+      // CPUがコンボを始めたのに、ゴールまで行けずに負けた：何が悪かったか1つだけ聞く（質問の数の決まりは askCpu が守る）
+      const ct = cpuMode && cpuRef.current.comboTry;
+      if (ct && !ct.done && !win) askCpu({ kind: "cpufb", qk: `combo:${ct.goal}:${Date.now().toString(36).slice(0, 6)}`, keys: [(cpu && cpu.name) || ALL_ME], q: "コンボがうまくいかなかったよ。何が悪かったと思う？", t: ct.text });
+      if (cpuMode) cpuRef.current.comboTry = null;
+    }
     if (learnOn()) {
       // 短いゲームで見分けがつかないまま終わったときも、見えたカードで記録を決めて、ためていたログを入れる
       const ok = oppKeyRef.current;
@@ -5914,6 +5985,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
+    if (cpuMode && demoOn && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) addDemo({ act: "noblk", n: "", t: st.turn, sit: demoSit(st, st.turn) }); // 担当 お手本
     { const mb = !cpuMode && a && !a.blocked ? s7MustBlk(st, st.z.battle.filter((x) => canBlock(x))) : []; const k = `${st.turn}:${a && a.by}`; if (mb.length && s7BlkAsk.current !== k) { s7BlkAsk.current = k; return flash(`《${st.cards[mb[0]].n}》は「可能ならブロックする」ので、ブロックしてください（もう一度押すとブロックせずに受けます）`, 5000); } } // 担当 s7
     s5AtkFx("ounblk", { by: a.by, target: a.target === "player" ? "player" : null }); // 担当 s5：「相手のクリーチャーが攻撃してブロックされなかった時」
     if (a.target === "player") {
@@ -8632,6 +8704,59 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 1回に1つだけ動かす（0.7秒ごと）。効果の処理・支払い・ブロックなどは画面のボタンを押して進める
   const cpuRef = useRef({ turn: -1, charged: false, tried: new Set(), atkN: 0, last: "", same: 0, wait: 0 });
   // CPUの判断に使う今の盤面（教えてもらった方針の条件を見る）
+  // 担当 お手本：ログの1行 e（label・turn）と、その前の盤面 prev から、お手本の判断を覚える（cpu.js の recordDemo）
+  const demoKeys = () => [(cpu && cpu.name) || ALL_ME];
+  const demoOpts = () => ({ keys: demoKeys(), cards: [...new Set(rows.map((x) => x.n))], attr: (n) => { const x = rows.find((y) => y.n === n); return x && x.c ? cardAttrs(x.c, n) : null; }, deck: { names: rows.map((x) => x.n) } });
+  const demoAttr = (s0, id) => {
+    const c = s0.cards[id];
+    const cv = civsOf(c.c);
+    return { ...(cardAttrs(c.c, c.n) || { n: c.n }), ...(cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x))) ? { newCiv: 1 } : {}), dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1 };
+  };
+  const demoSee = (e, prev) => {
+    const k = classifyDemo(e.label);
+    if (!k) return;
+    const R = demoRef.current;
+    const t = e.turn || prev.turn || 0;
+    const mine = vsTurn === "me";
+    if (k.act === "end") {
+      if (!mine) return;
+      if (!R.atk && R.ready > 0) addDemo({ act: "noatk", n: "", t, sit: demoSit(prev, t) });
+      recordDemoSeq(demoKeys(), R.used, t);
+      if (R.pend.length) setDemoSum(R.pend.slice());
+      Object.assign(R, { turn: -1, ready: 0, atk: 0, used: [], charged: false, asked: 0, pend: [] });
+      return;
+    }
+    if (R.turn !== t && k.act !== "blk") Object.assign(R, { turn: t, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false });
+    const id = prev.z.hand.find((h) => prev.cards[h].n === k.n);
+    if (k.act === "charge" && mine && !R.charged && id != null) {
+      R.charged = true;
+      addDemo({ act: "charge", n: k.n, t, card: demoAttr(prev, id), others: prev.z.hand.filter((h) => h !== id).map((h) => demoAttr(prev, h)).slice(0, 8), sit: demoSit(prev, t) });
+    } else if (k.act === "use" && mine) {
+      addDemo({ act: "use", n: k.n, t, card: id != null ? demoAttr(prev, id) : { n: k.n }, seq: R.used.length ? R.used[R.used.length - 1] : "", sit: demoSit(prev, t) });
+      R.used.push(k.n);
+    } else if (k.act === "atk" && mine) {
+      addDemo({ act: "atk", n: k.n, t, tgt: k.tgt, tn: k.tn, first: R.atk === 0, sit: demoSit(prev, t) });
+      R.atk++;
+    } else if (k.act === "blk") addDemo({ act: "blk", n: k.n, t, sit: demoSit(prev, t) });
+  };
+  const demoSit = (prev, t) => {
+    const c0 = cpuCtx();
+    return { ...cpuSitOf({ ...c0, turn: t, hand: prev.z.hand.length, mana: prev.z.mana.length, shield: prev.z.shield.length }), board: c0.board, oboard: c0.oboard, lethal: c0.lethal ? 1 : 0, ready: c0.ready, free: prev.z.mana.filter((m) => !prev.cards[m].tap).length };
+  };
+  const addDemo = (d0) => {
+    const R = demoRef.current;
+    const d = { ...d0, at: Date.now() };
+    d.id = recordDemo(demoKeys(), d);
+    if (isKeyDecision(d) && R.asked < 2 && !demoQ) {
+      R.asked++;
+      setDemoQ(d);
+    } else R.pend.push(d.id);
+  };
+  const demoStop = () => {
+    setDemoFlag(false);
+    setDemoQ(null);
+    setDemoSum(null);
+  };
   const cpuCtx = () => {
     const r = cpuRef.current;
     const s0 = live.current;
@@ -8648,8 +8773,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const brkLeft = brks.slice(blkUp.length);
     const brkSum = brkLeft.slice(0, Math.max(0, brkLeft.length - 1)).reduce((a, b) => a + b, 0);
     const pol = r.pol;
-    const extra = pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0;
+    // 担当 お手本：デッキの理解（cpuDeck.js）・ゲームの考え方（cpuPrinciples.js）。デッキの理解はターンごとに読み直す（チャットで直した分）
+    if (!r.du || r.duT !== s0.turn) {
+      try {
+        r.du = understandDeck(rows);
+        r.dctx = deckCtx(r.du);
+      } catch {
+        r.du = null;
+        r.dctx = null;
+      }
+      r.duT = s0.turn;
+    }
+    const otype0 = r.pred ? `${r.pred.type}${r.predArch ? " " + r.predArch : ""}` : "";
+    if (!r.princ || r.princT !== s0.turn) {
+      try {
+        r.princ = princCtx(otype0);
+      } catch {
+        r.princ = null;
+      }
+      r.princT = s0.turn;
+    }
+    const extra = Math.max(pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { oshield: opS }));
     return {
+      deck: r.dctx,
+      princ: r.princ,
       pol,
       ex: r.ex,
       otype: r.pred ? `${r.pred.type}${r.predArch ? " " + r.predArch : ""}` : "", // 相手のデッキのタイプ（CPUの読み）
@@ -8705,6 +8852,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (pay) return setPay(null);
       if (press(/^(破棄|この効果を使わない（破棄）|キャンセル|閉じる|やめる|自動の処理を中止する|もう一度押すと中止.*)$/)) return;
     }
+    // 担当 お手本：お手本中は、CPUの番とブロックの判断を人がする（CPUは待つ）
+    if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) return;
     // 対戦の待合：対戦開始を押す
     if (vs && vsPhase === "lobby") {
       if (!vsReady) press(/^(対戦開始|次の対戦をはじめる)$/);
@@ -8868,12 +9017,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (s0.oppAtk) {
       const bl = s0.z.battle.filter((id) => canBlock(id));
       { const mb = s7MustBlk(s0, bl); if (mb.length && !r.blkTried) { r.blkTried = true; block(mb[0]); return pause(800); } } // 担当 s7：「可能ならブロックする」
-      if (bl.length && Math.random() < Math.min(0.95, blockRate(prof, cpuCtx()) * ((r.stance && r.stance.blk) || 1)) && !r.blkTried) {
+      // 担当 お手本：ブロックの判断（cpu.js の blockEdge）。とどめは必ず止める・生き残るブロッカーで止める・負けるだけのブロックはしない
+      if (bl.length && !r.blkTried) {
         r.blkTried = true;
         const bs = boardStats(s0);
-        bl.sort((a, b) => ((bs[b] || {}).power || 0) - ((bs[a] || {}).power || 0));
-        block(bl[0]);
-        return pause(800);
+        const oa = s0.oppAtk || {};
+        const ap = +oa.ap || 0;
+        const pw = (x) => (bs[x] || {}).power || 0;
+        // 生き残るブロッカーの中でいちばん小さいもの。いなければ相打ち、それもなければいちばん小さいもの（とどめを止める用）
+        const live2 = bl.filter((x) => pw(x) > ap).sort((a, b) => pw(a) - pw(b));
+        const tie = bl.filter((x) => pw(x) === ap);
+        const pick = live2[0] != null ? live2[0] : tie[0] != null ? tie[0] : bl.slice().sort((a, b) => pw(a) - pw(b))[0];
+        const e = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct }) * ((r.stance && r.stance.blk) || 1);
+        if (e >= 0.8 || (e > 0.2 && Math.random() < e)) {
+          block(pick);
+          return pause(800);
+        }
       }
       if (press(/^(攻撃を受ける.*|とどめを受ける.*)$/)) return;
       return void press(/^(OK|次へ|処理した（次へ）)$/);
@@ -8926,6 +9085,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
       return { id, n: c.n, tags: cardTags(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, playable: cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
     };
+    // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
+    // パーツはマナに置かず、決まりの順番で使い、そろうまでゴールのカードは出さない。選んだルートが変わったらログに出す
+    try {
+      if (r.du && (r.bookT !== s0.turn || !r.book)) {
+        r.book = comboBook(r.du, (prof && prof.seq) || (cpu && cpu.seq) || {});
+        r.bookT = s0.turn;
+      }
+      const deckLeft = {};
+      s0.z.deck.forEach((id) => s0.cards[id] && (deckLeft[s0.cards[id].n] = (deckLeft[s0.cards[id].n] || 0) + 1));
+      const handI = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c) }));
+      const f = r.book && r.book.length ? pickRoute(r.book, { hand: handI, board: s0.z.battle.map((id) => s0.cards[id].n), grave: s0.z.grave.map((id) => s0.cards[id].n), used: r.used || [], mana: s0.z.mana.length, free: free.length + (r.charged ? 0 : 1), turn: s0.turn, deckLeft }, r.du) : null;
+      ctx.combo = f;
+      const sig2 = f ? routeKey(f.route.steps) + "|" + f.fill.map((x) => x.n || "-").join(",") : "";
+      if (f && sig2 !== r.comboSig && (f.have >= 0.5 || f.fill.some((x) => x.done))) change(comboText(f, r.du), () => {});
+      r.comboSig = sig2;
+      r.combo = f;
+    } catch (err) {
+      ctx.combo = null;
+    }
     // 先読みの計画（cpuPlan.js）：手札・マナ（数と文明）から2〜3ターン先まで、どのターンに何を使うかを考える。
     // ふだんは中くらいの強さ。「先を考えて」「計画的に」と教えてもらうと強く守る（方針 plan）。
     // 引いた・捨てたカードがあれば立て直し、ターンをまたいでも前の計画に近いものを選ぶ（makePlan の prev）
@@ -8937,7 +9115,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const mid = r.planT === s0.turn;
         let pl = null;
         try {
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => cpuRoleOf(prof, n), combo: (prof && prof.combo) || {}, prev, free: free.length });
+          // 担当 お手本：デッキの理解の役わり・使う予定のターン・組み合わせと、コンボのパーツ（マナに置かない）も計画に
+          const cf = ctx.combo;
+          const cmb = { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) };
+          if (cf) cf.fill.forEach((x, i) => i && x.n && cf.fill[i - 1].n && (cmb[cf.fill[i - 1].n + "→" + x.n] = 4));
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null });
         } catch {
           pl = null;
         }
@@ -8993,6 +9175,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!u) return false;
       r.tried.add(u.id);
       (r.used || (r.used = [])).push(u.n);
+      if (r.combo && r.combo.pieces.includes(u.n)) r.comboTry = { goal: r.combo.goal && r.combo.goal.goal, text: comboText(r.combo, r.du), done: r.combo.payoff === u.n || (r.comboTry && r.comboTry.done) }; // 担当 お手本
       if (r.planKnown) r.planKnown.delete(u.id);
       useAny(u.id, false, true);
       pause(1000);
@@ -9037,7 +9220,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.tried.add("a" + id);
       const myP = (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
-      const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))) : [];
+      // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
+      const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
+      // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
+      if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
+        pause(200);
+        return true;
+      }
       if (!lethal && tgt.length && pf.aim !== "pl" && !pf.all && Math.random() < Math.max(0.5, creatureRate(prof, ctx))) {
         r.atkN++;
         attack(id, "creature", tgt[0].i);
@@ -9833,6 +10022,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {vs ? null : "選択"}
         </button>
         {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
+        {cpuRoom() && vsPhase === "game" && (
+          <button onClick={() => setDemoFlag(!demoOn)} aria-label={demoOn ? "お手本をやめる" : "お手本を見せる"} style={sbtn(demoOn, { whiteSpace: "nowrap", ...tbPad, ...(demoOn ? { background: "#c25b00", borderColor: "#c25b00", color: "#fff" } : {}) })}>
+            {demoOn ? "お手本中" : "お手本"}
+          </button>
+        )}
         <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })}>
           <History size={14} />
           ログ {hist.idx + (vs ? oppLog.length : 0)}
@@ -13977,9 +14171,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }}
         />
       )}
+      {/* 担当 お手本：CPUの画面（お手本中）の帯・「どうして？」・ターンの終わりのまとめ。自分の画面はお手本モードの知らせ */}
+      {cpuMode && demoShow && <DemoBanner onStop={demoStop} />}
+      {cpuMode && demoQ && <DemoAsk key={demoQ.id} d={demoQ} opts={demoOpts()} onDone={(how) => { if (how === "later") demoRef.current.pend.push(demoQ.id); setDemoQ(null); }} />}
+      {cpuMode && !demoQ && demoSum && <DemoSummary ids={demoSum} opts={demoOpts()} onClose={() => setDemoSum(null)} onStop={() => { setDemoSum(null); demoStop(); }} />}
+      {!cpuMode && demoOn && !demoShowP && cpuRoom() && vsPhase === "game" && (
+        <div role="status" style={{ position: "fixed", left: 8, right: 8, bottom: 8, zIndex: 900, display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 12, background: "#c25b00", color: "#fff", fontSize: 12.5, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
+          <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>お手本モード：CPUの番になると、CPUのかわりに操作します</span>
+          <button onClick={() => setDemoFlag(false)} style={{ flexShrink: 0, padding: "4px 10px", borderRadius: 14, border: "1.5px solid #fff", background: "transparent", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
+            やめる
+          </button>
+        </div>
+      )}
       {/* CPU対戦（実験）：CPUの画面を見えないところで開く */}
       {cpuJob && vs && String(vs.room).startsWith("cpu-") && (
-        <iframe title="CPU" aria-hidden="true" tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={{ position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
+        <iframe title="CPU" aria-hidden={!(demoOn && demoShowP)} tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={demoOn && demoShowP ? { position: "fixed", left: 0, top: 0, width: "100vw", height: "100dvh", border: 0, opacity: 1, zIndex: 5000, background: "#fff" } : { position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />
       )}
       {/* CPUと対戦（はじめる前）：うしろに一人回しの盤面を見せず、無地の背景にする（閉じても盤面は出さない） */}
       {cpuStart && !vs && !cpuMode && labOn() && (
