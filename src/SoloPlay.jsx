@@ -8924,6 +8924,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxStop();
       return pause(800);
     }
+    // ループを見つけた（同じ手順で同じ盤面に戻るのを2回くり返した）：CPUは宣言せず、その効果の処理をここでやめる（同じ選び方を続けて止まらないように）
+    if (loopHit) {
+      setLoopHit(null);
+      if (loopRef.current) loopRef.current.skip = loopHit.sig;
+      if (fx && fx.steps.length) {
+        change(`CPU：《${fx.name || "効果"}》が同じことのくり返しになるので、ここでやめました`, () => {});
+        fxStop();
+      }
+      return pause(800);
+    }
     // 見張り2：同じ効果が3分たっても終わらない（呪文が呪文を唱え続けるなど、画面は動いている）ときも中止して先へ進む
     if (fx && fx.steps.length) {
       if (r.fxK !== fx.key) (r.fxK = fx.key), (r.fxAt = now);
