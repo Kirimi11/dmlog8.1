@@ -3683,7 +3683,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ...mgEffs(s0, "end"),
       ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
-      ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id }], "abyss")),
+      ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "abyss")),
       ...eot.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
       ...later.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })),
       ...Array.from({ length: taizai }, () => mkEff(null, "無月の大罪", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "無月の大罪：破壊する自分のクリーチャー" }], "taizai")),
@@ -7211,6 +7211,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // エスケープ：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
         if (x.to !== "battle") {
           // アビスラッシュ（ターンの終わりに山札の下へ）・L・ゲート（山札の一番下へ）
+          // アビスラッシュ：そのときクリーチャーでなければ（条件を満たさないタマシード/クリーチャー）山札の下に置かない（公式Q&A 2023.6.23）
+          if (x.onlyCre && sc && zoneOf(s0, x.src) === "battle" && !isCreature(sc.c)) return flash(`《${sc.n}》はいまクリーチャーではないので、山札の下に置きません`, 3500), [];
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
           return [];
         }
