@@ -1724,7 +1724,7 @@ function DeckCompareSheet({ base, lists, db, onClose }) {
                 <button key={l.id} onClick={() => setOtherId(l.id)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 6, padding: "11px 12px", marginBottom: 6, borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>
                     {l.name}
-                    {l.id === "__prev" && <span style={{ fontWeight: 400, fontSize: 11.5, color: P.sub }}>（このデッキの、直す前の中身{l.savedAt ? `・${new Date(l.savedAt).toLocaleDateString("ja-JP")}に保存` : ""}）</span>}
+                    {l.id === "__prev" && <span style={{ fontWeight: 400, fontSize: 11.5, color: P.sub }}>（直す前{l.savedAt ? `・${new Date(l.savedAt).getMonth() + 1}/${new Date(l.savedAt).getDate()}` : ""}）</span>}
                   </span>
                   <span style={{ fontSize: 11.5, color: P.sub, flexShrink: 0 }}>{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚</span>
                 </button>

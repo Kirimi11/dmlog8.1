@@ -50,7 +50,7 @@ export function toggleQuickCost(costMin, costMax, v) {
 }
 
 // デッキのヒント（初心者向け・やさしめ）：はっきり少ない・多いときだけ出す。デッキのタイプによっては気にしなくてよいもの
-// s = { total, low（コスト2以下の枚数）, trig（S・トリガー）, avg（平均コスト）, civs（文明の数） }。40枚くらいのデッキ（30枚以上）だけ
+// s = { total, low（コスト2以下の枚数）, trig（S・トリガー）, avg（平均コスト）, civs（4枚以上入っている文明の数） }。40枚くらいのデッキ（30枚以上）だけ
 export function deckHints(s = {}) {
   const { total = 0, low = 0, trig = 0, avg = 0, civs = 0 } = s;
   if (total < 30) return [];
@@ -58,6 +58,6 @@ export function deckHints(s = {}) {
   if (low < total * 0.1) out.push({ k: "low", t: "2コスト以下が少なめ", why: `${low}枚。序盤（2ターン目まで）に使えるカードが少ないと、出だしが遅くなりやすいです。` });
   if (trig < total * 0.1) out.push({ k: "trig", t: "S・トリガーが少なめ", why: `${trig}枚。シールドをブレイクされた時の守りが少なめです（攻めるデッキなら気にしなくてOK）。` });
   if (avg > 5.5) out.push({ k: "heavy", t: "重いカードが多め", why: `平均コスト ${avg.toFixed(1)}。マナがたまるまで動きにくいかもしれません。` });
-  if (civs >= 4) out.push({ k: "civ", t: "文明が多め", why: `${civs}文明。マナの文明がそろわずに使えないカードが出やすくなります。` });
+  if (civs >= 4) out.push({ k: "civ", t: "文明が多め", why: `4枚以上入っている文明が${civs}つ。マナの文明がそろわずに使えないカードが出やすくなります。` });
   return out;
 }

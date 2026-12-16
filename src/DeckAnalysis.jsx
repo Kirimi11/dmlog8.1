@@ -259,7 +259,7 @@ function Analysis({ main, P }) {
   const box = { background: P.card, border: `1px solid ${P.line}`, borderRadius: 8, padding: 10, marginBottom: 10 };
   const h = { fontSize: 12.5, fontWeight: 700, marginBottom: 6 };
   const low = ["0", "1", "2"].reduce((s, k) => s + (curve[k] || 0), 0);
-  const hints = deckHints({ total, low, trig, avg: parseFloat(avgCost) || 0, civs: Object.keys(civ).length });
+  const hints = deckHints({ total, low, trig, avg: parseFloat(avgCost) || 0, civs: Object.values(civ).filter((v) => v >= 4).length }); // 文明の数は4枚以上入っている文明だけ（少しだけ入れた色は数えない）
   return (
     <div style={{ padding: 12 }}>
       <div style={box}>
