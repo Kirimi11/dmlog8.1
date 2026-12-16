@@ -162,4 +162,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(TZ[0] && TZ[0].k === "if" && TZ[0].c.qa4 === "rcip" && TZ[1] && TZ[1].ig === TZ[0].g, "ティーゾリス：軽減して召喚したときだけ自分のクリーチャーを破壊");
   ok(ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: { qa4cip: 3 } } }, 1) && !ifQa4({ qa4: "rcip" }, { turn: 3, cards: { 1: {} } }, 1) && qa4CostRows(card("帝神龍装 ティーゾリス"), "creature")[0].red === 2, "ティーゾリス：軽減の行と印");
 }
+// 照合4：「相手のクリーチャーを2体（まで）選ぶ。次の自分のターンのはじめまで、それらは攻撃もブロックもできない」（自由の逆転撃・堕呪 ンカヴァイなど14枚）
+{
+  const JY = ((effectsOf(card("自由の逆転撃"), "spell") || {}).steps || [])[0];
+  ok(!!JY && JY.k === "oact" && JY.n === 2 && JY.upTo && JY.to === "tmp" && JY.until === "mystart" && /攻撃もブロックも/.test(JY.note), "自由の逆転撃：選んだ2体まで攻撃もブロックもできない");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
