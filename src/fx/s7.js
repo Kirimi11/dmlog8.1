@@ -20,6 +20,7 @@ import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
+import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
 const CIV = "(?:光|水|闇|火|自然)";
 const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
@@ -581,7 +582,7 @@ export function s7EvNotes(card, ev, o = {}) {
     if (sj.who === "mine") return !!o.mine && subjFits(sj.w, o.mine, o.self);
     if (sj.who === "opp") return !!o.opp && subjFits(sj.w, o.opp, false);
     return (!!o.mine && subjFits(sj.w, o.mine, o.self)) || (!!o.opp && subjFits(sj.w, o.opp, false));
-  });
+  }).map((s) => contA15(card, s)); // 担当 a15
 }
 // s2 の「手で確かめる」の文 t（空白なし）を、s7 が自動で処理しているか
 export function s7Auto(card, t) {
