@@ -232,6 +232,10 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(t.id === 5 && t.power === -4000 && t.until === "turn", "ジャリ：このターンの間のパワー-4000 の一時効果");
   const jz = { z: { battle: [1, 2, 3] }, cards: { 1: { up: true, n: "薫風妖精コートニー" }, 2: { up: true, n: "希望のジョー星" }, 3: { up: true, n: "透明妖精リリン" } } };
   ok(!Q.qa6OverJoe(jz, 1, true, false) && Q.qa6OverJoe(jz, 3, true, false) && Q.qa6OverJoe(jz, 1, false, false) && !Q.qa6OverJoe(jz, 3, true, true), "ジョー星：あとから出たカードの「すべての文明」が上書きする（Q&A 2020.7.17 リリン）");
+  {
+    const sv = ((effectsOf(card("煌龍 サッヴァーク"), "creature") || {}).steps || [])[0] || {};
+    ok(sv.k === "oact" && sv.to === "shield" && sv.faceUp && sv.shtop && Q.extra_qa6("相手のクリーチャーを1体破壊する。") === null, "煌龍 サッヴァーク：相手のカードを表向きでシールド1つの上に置く（相手の画面で束の一番上へ）");
+  }
   const nx = { z: { shield: [7, 8] }, cards: { 1: { c: { t: "NEOクリーチャー" }, exl: [8], under: [2] }, 2: { c: {}, exl: [7] }, 3: { c: { t: "NEOクリーチャー" }, exl: [8] } } };
   ok(JSON.stringify(Q5.qa5ExlOf(nx, 1)) === "[8,7]" && JSON.stringify(Q5.qa5ExlOf(nx, 3)) === "[8]", "EXライフ：NEOクリーチャーとして重ねた（NEO進化）ときも進化元のシールドを引きつぐ");
   const lst = [{ n: "禁断の轟速 ブラックゾーン", un: ["斥候の旋風マーサ"] }, { n: "斥候の旋風マーサ" }];

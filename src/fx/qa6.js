@@ -86,3 +86,13 @@ export function qa6OverJoe(s0, src, joeOn, oppJoe) {
   const last = b.reduce((m, id, i) => (s0.cards[id] && s0.cards[id].up && s0.cards[id].n === "希望のジョー星" ? i : m), -1);
   return at > last;
 }
+
+// ---------- 文の読み取り（effects.js の parseSentence から） ----------
+export function extra_qa6(t0) {
+  const t = String(t0 || "").trim().replace(/^[▶■►]/, "");
+  // 「バトルゾーンにある相手のカードを1枚選び、表向きで持ち主のシールド1つの上に置く」（煌龍 サッヴァーク）：
+  // 相手の画面で、選んだカードを表向きにしてシールドの束の一番上に置く（シールドが1つもなければ何もしない。公式Q&A 2019.7.2 の考え方）
+  if (/^バトルゾーンにある相手のカードを1枚選び、表向きで持ち主のシールド1つの上に置く。?$/.test(t))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, to: "shield", faceUp: true, shtop: 1, cond: "カード", f: {}, text: t }];
+  return null;
+}
