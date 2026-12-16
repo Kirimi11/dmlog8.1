@@ -1,0 +1,20 @@
+// デッキの道具（デッキを比べる・検索のかんたん条件）のテスト：node tools/deck-tools-test.mjs
+const D = await import(new URL("../src/deckTools.js", import.meta.url).href);
+let fail = 0;
+const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
+const a = [{ n: "A", q: 4 }, { n: "B", q: 2 }, { n: "C", q: 4 }, { n: "E", q: 1 }, { n: "E", q: 1 }];
+const b = [{ n: "A", q: 4 }, { n: "B", q: 4 }, { n: "D", q: 3 }];
+const d = D.deckDiff(a, b);
+ok(d.same === 1, "同じ枚数のカードは1種類（A）");
+ok(JSON.stringify(d.moreA) === JSON.stringify([{ n: "C", a: 4, b: 0 }, { n: "E", a: 2, b: 0 }]), "a のほうが多い：C（差4）→ E（同名2行は足す）");
+ok(JSON.stringify(d.moreB) === JSON.stringify([{ n: "D", a: 0, b: 3 }, { n: "B", a: 2, b: 4 }]), "b のほうが多い：D（差3）→ B（差2）");
+ok(d.totalA === 12 && d.totalB === 11, "合計枚数");
+const e = D.deckDiff([], null);
+ok(e.moreA.length === 0 && e.moreB.length === 0 && e.same === 0 && e.totalA === 0, "空のデッキでもこわれない");
+ok(D.deckDiff(a, a).moreA.length === 0 && D.deckDiff(a, a).same === 4, "同じデッキは差なし");
+ok(JSON.stringify(D.toggleQuickCost("", "", "3")) === '["3","3"]', "コスト3を押すと3〜3");
+ok(JSON.stringify(D.toggleQuickCost("3", "3", "3")) === '["",""]', "もう一度押すと外す");
+ok(JSON.stringify(D.toggleQuickCost("3", "3", "7+")) === '["7",""]', "7+ は7以上");
+ok(D.quickCostOn("7", "", "7+") && !D.quickCostOn("7", "7", "7+") && !D.quickCostOn("2", "5", "2"), "押されているかの判定（範囲の指定は押されていない）");
+console.log(fail ? `NG ${fail}件` : "ALL OK");
+process.exit(fail ? 1 : 0);

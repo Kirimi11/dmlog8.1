@@ -4,6 +4,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
+import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost } from "./deckTools.js";
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
   return load().catch((e) => {
@@ -1676,6 +1677,86 @@ export function KeyCardStatsSection({ styles, matches }) {
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
+// 2つのデッキを比べる（コピーして直したデッキと元のデッキなど）。差のあるカードだけ並べる
+function DeckCompareSheet({ base, lists, db, onClose }) {
+  const P = palette();
+  const others = lists.filter((l) => l.id !== base.id);
+  const [otherId, setOtherId] = useState(others.length === 1 ? others[0].id : "");
+  const other = others.find((l) => l.id === otherId);
+  const d = other ? deckDiff(base.cards, other.cards) : null;
+  const cut = (t) => (t.length > 7 ? `${t.slice(0, 6)}…` : t);
+  const col = { width: 54, flexShrink: 0, textAlign: "center", fontSize: 12.5 };
+  const rowsOf = (list, side) =>
+    list.map((x) => (
+      <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", borderTop: `1px solid ${P.line}` }}>
+        <CardImage card={findCard(db, x.n)} name={x.n} width={30} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.n}</span>
+        <span style={{ ...col, fontWeight: side === "a" ? 700 : 400, color: side === "a" ? P.accent : P.sub }}>{x.a}枚</span>
+        <span style={{ ...col, fontWeight: side === "b" ? 700 : 400, color: side === "b" ? P.accent : P.sub }}>{x.b}枚</span>
+      </div>
+    ));
+  const head = (t, list) => {
+    const n = list.reduce((s, x) => s + Math.abs(x.a - x.b), 0);
+    return (
+      <div style={{ fontSize: 12.5, fontWeight: 700, margin: "12px 0 4px" }}>
+        {t}
+        <span style={{ fontWeight: 400, color: P.sub }}>　{list.length}種類・{n}枚分</span>
+      </div>
+    );
+  };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="デッキを比べる" style={{ width: "100%", maxWidth: 560, maxHeight: "86vh", display: "flex", flexDirection: "column", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 12px 8px", borderBottom: `1px solid ${P.line}` }}>
+          <GitCompareArrows size={18} color={P.accent} />
+          <b style={{ flex: 1, fontSize: 14.5 }}>デッキを比べる</b>
+          <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 6 }}>
+            <X size={20} />
+          </button>
+        </div>
+        <div style={{ overflowY: "auto", padding: "8px 14px 16px" }}>
+          {!other ? (
+            <>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>「{base.name}」と、どのデッキを比べますか？</div>
+              {others.map((l) => (
+                <button key={l.id} onClick={() => setOtherId(l.id)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 6, padding: "11px 12px", marginBottom: 6, borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>{l.name}</span>
+                  <span style={{ fontSize: 11.5, color: P.sub }}>{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚</span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 8, fontSize: 11.5, color: P.sub }}>
+                <span style={{ flex: 1 }}>
+                  {others.length > 1 && (
+                    <button onClick={() => setOtherId("")} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+                      ほかのデッキと比べる
+                    </button>
+                  )}
+                </span>
+                <span style={{ ...col, fontSize: 11, lineHeight: 1.3, wordBreak: "break-all" }}>{cut(base.name)}<br />{d.totalA}枚</span>
+                <span style={{ ...col, fontSize: 11, lineHeight: 1.3, wordBreak: "break-all" }}>{cut(other.name)}<br />{d.totalB}枚</span>
+              </div>
+              {!d.moreA.length && !d.moreB.length ? (
+                <div style={{ fontSize: 13, margin: "16px 0" }}>2つのデッキの中身は同じです。</div>
+              ) : (
+                <>
+                  {d.moreA.length > 0 && head(`「${base.name}」のほうが多い`, d.moreA)}
+                  {rowsOf(d.moreA, "a")}
+                  {d.moreB.length > 0 && head(`「${other.name}」のほうが多い`, d.moreB)}
+                  {rowsOf(d.moreB, "b")}
+                </>
+              )}
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 12 }}>同じ枚数のカード：{d.same}種類（ここには出していません）</div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null, onExit = null }) {
   const pickMode = mode === "solo" || mode === "vs" || mode === "cpu";
   // 効果文（大きい）は、デッキの画面を開いたら手が空いたときに先読みする（一人回し・対戦・カードの詳細がすぐ開くように）
@@ -1687,6 +1768,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
+  const [compareFor, setCompareFor] = useState(null); // 比べるシートを開いているデッキ
   const [attachTarget, setAttachTarget] = useState("");
   const [attachName, setAttachName] = useState("");
   const [msg, setMsg] = useState("");
@@ -1823,6 +1905,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           />
         </React.Suspense>
       )}
+      {compareFor && <DeckCompareSheet base={compareFor} lists={lists} db={db} onClose={() => setCompareFor(null)} />}
       {roomEdit && (
         <DeckEditorScreen
           styles={styles}
@@ -1907,12 +1990,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 <span style={styles.profileDeckName}>
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
-                  <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle" }}>{formatOf(l.format).label}</span>
-                  {l.memo && (
-                    <span style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 11.5, color: T("#7a6f5d"), fontWeight: 400, marginTop: 2, whiteSpace: "pre-wrap" }}>
-                      メモ：{l.memo}
-                    </span>
-                  )}
+                  <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
                   {hitCards.length > 0 && (
                     <span style={{ display: "block", fontSize: 11, color: T("#b5432e"), fontWeight: 400 }}>
                       {hitCards.slice(0, 3).map((x) => `《${x.n}》${x.q}枚`).join("・")}
@@ -1928,6 +2006,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
                     <Copy size={16} strokeWidth={2} />
                   </button>
+                  {lists.length > 1 && (
+                    <button onClick={() => setCompareFor(l)} style={listIconBtn(styles.editBtn)} aria-label="比べる" title="ほかのデッキと比べる">
+                      <GitCompareArrows size={16} strokeWidth={2} />
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
@@ -1939,6 +2022,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   </button>
                 </div>}
               </div>
+              {l.memo && (
+                <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 12, color: T("#7a6f5d"), marginTop: 2, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
+                  メモ：{l.memo}
+                </div>
+              )}
               {preview.length > 0 && (
                 <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
                   {preview.map((x) => (
