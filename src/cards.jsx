@@ -2609,7 +2609,13 @@ function FilterPanel({ f, styles, onClose }) {
   const rowLabel = { width: 82, flexShrink: 0, fontSize: 12.5, color: P.text, fontWeight: 700, whiteSpace: "nowrap" };
   const db = f.db;
   return (
-    <div style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
+    <div
+      // 狭い画面（iPhone SE など）では上が画面の外に切れないよう、置き場所の上までの高さに収める
+      ref={(el) => {
+        const a = el && el.offsetParent;
+        if (a) el.style.maxHeight = `${Math.round(Math.max(160, Math.min(window.innerHeight * 0.62, a.getBoundingClientRect().top - 12)))}px`;
+      }}
+      style={{ position: "absolute", left: 8, right: 8, bottom: "calc(100% + 6px)", maxHeight: "62vh", overflowY: "auto", background: P.card, border: `1px solid ${P.line}`, borderRadius: 10, boxShadow: "0 6px 24px rgba(0,0,0,.18)", padding: "0 14px 10px", zIndex: 2 }}>
       <div style={{ position: "sticky", top: 0, zIndex: 1, background: P.card, display: "flex", borderBottom: `1px solid ${P.line}`, margin: "0 -14px 12px" }}>
         {[["cond", "条件"], ["kw", "タグ編集"]].map(([v, l]) => (
           <button key={v} onClick={() => setTab(v)} style={{ flex: 1, padding: "10px 0 8px", border: "none", borderBottom: `2px solid ${tab === v ? P.accent : "transparent"}`, background: "none", color: tab === v ? P.accent : P.sub, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
