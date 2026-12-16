@@ -86,7 +86,12 @@ export function hypoCombos(du) {
   if (goal && has("reduce")) add(goal, ["reduce", goal]);
   if (goal && has("search")) add(goal, ["search", goal]);
   if (goal && has("boost")) add(goal, ["boost", goal]);
-  if (has("mill") && has("reanim")) add("reanim", ["mill", "reanim"]);
+  // 墓地肥やし→踏み倒しは、墓地から出す・唱えるカードがあるときだけ（手札からただで使うカードは墓地と関係ない）。そのカードをゴールにする
+  if (has("mill"))
+    Object.entries(du.steps)
+      .filter(([n, x]) => (x || []).includes("reanim") && /墓地から/.test(((du.meta || {})[n] || {}).e || ""))
+      .slice(0, 2)
+      .forEach(([n]) => add("reanim", ["mill", "card:" + n]));
   // 効果文にデッキの別のカードの名前が書いてある（「《B》を探す」など）
   Object.entries(du.meta || {}).forEach(([a, m]) => {
     (du.names || []).forEach((b) => {
@@ -150,6 +155,20 @@ export function evalRoute(route, st, du) {
     }
     return { s, n: null, done: false, inDeck: fs.reduce((a, n) => a + ((st.deckLeft || {})[n] || 0), 0) };
   });
+  // もういらない準備の手順：あとの手順のカードが全部手札・場にあるなら、サーチ・ドローは済んだことにする。
+  // マナ加速・コスト軽減は、それがなくてもあとのカードをいま使えるなら済んだことにする（そのカードはパーツにしない＝マナに置ける・ゴールを待たせない）
+  fill.forEach((x, i) => {
+    if (x.done || !["search", "boost", "reduce"].includes(x.s) || i === fill.length - 1) return;
+    const after = fill.slice(i + 1);
+    if (after.some((y) => !y.done && !y.n)) return;
+    const rest = after.reduce((a, y) => a + (!y.done && y.n ? y.cost || 0 : 0), 0);
+    // （両方使えるなら、手順どおり先に使う）
+    const both = x.n ? (x.cost || 0) + Math.max(0, rest - (x.s === "reduce" ? 2 : 0)) <= (st.free || 0) : false;
+    if (x.s === "search" || (st.free != null && rest <= st.free && !both)) {
+      if (x.s === "reduce" && x.n) red -= 2;
+      fill[i] = { s: x.s, n: null, done: true, skip: true };
+    }
+  });
   const miss = fill.filter((x) => !x.done && !x.n);
   // 軽減があれば、そのあとのカードのコストを少なく見る（1より少なくしない）
   let cost = 0;
@@ -161,6 +180,11 @@ export function evalRoute(route, st, du) {
     turns++;
     sum += (st.mana || 0) + turns;
   }
+  // 1枚のカードはそのターンのマナでしか払えない（マナはためておけない）：いちばん重いカードを払えるターンまで
+  // （コスト軽減の手順は、まだ手札になくても見つけたら効くとして、そのあとのカードを軽く見る）
+  const redAll = fill.filter((x) => x.s === "reduce" && !x.skip).length * 2;
+  const big1 = Math.max(0, ...fill.map((x, i) => (!x.done && x.n ? (fill.slice(0, i).some((y) => y.s === "reduce" && !y.skip) && redAll ? Math.max(1, (x.cost || 0) - redAll) : x.cost || 0) : 0)));
+  while (turns < 5 && big1 > (turns === 0 ? (st.free != null ? st.free : st.mana || 0) : (st.mana || 0) + turns)) turns++;
   // 足りないカードは引くまで：山札に多いほど早い
   // サーチの手順が手札にある（済んでいる）なら、足りないカードはサーチで探せる（1ターンずつ）
   const dig = fill.some((x) => x.s === "search" && (x.n || x.done));
@@ -219,7 +243,7 @@ export const SRC_LABEL = { taught: "教えた", demo: "お手本", found: "記�
 // f：pickRoute の結果。charge(c)：マナに置く点の足し引き、use(c, lethalish)：使う点（null は使わない）
 export function comboChargeFx(f, c) {
   if (!f) return 0;
-  if (f.pieces.includes(c.n)) return c.dup > 0 ? -1 : -5; // コンボのパーツはマナに置かない（2枚目はいい）
+  if (f.pieces.includes(c.n)) return c.dup > 0 ? -1 : f.turns >= 4 ? -1 : -5; // コンボのパーツはマナに置かない（2枚目はいい。そろうのがずっと先なら弱く）
   return 0;
 }
 export function comboUseFx(f, c, ctx = {}) {

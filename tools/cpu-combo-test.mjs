@@ -60,7 +60,9 @@ const fLate = CB.pickRoute(book, st([["軽減A", 2], ["大型B", 7]], { mana: 3,
 ok(!fLate.nowOk && C.pickUse([hand2[1]], null, 3, [], { turn: 3, free: 3, combo: fLate }) === null, "そろうまでゴールのカードは出さない");
 // 計画：コンボの並びを同じターンに
 const pl = makePlan([{ id: 1, n: "軽減A", cost: 2, civ: [] }, { id: 2, n: "大型B", cost: 5, civ: [] }, { id: 3, n: "ふつうX", cost: 3, civ: [] }], [[], [], [], [], [], []], true, { turn: 6, combo: { "軽減A→大型B": 4 }, role: (n) => (n === "大型B" || n === "軽減A" ? "fin" : "") });
-ok(pl.steps[0].cards.includes("軽減A") && pl.steps[0].cards.includes("大型B") || pl.steps.some((s) => s.cards.includes("軽減A") && s.cards.includes("大型B")), `計画でパーツを同じターンに（${pl.text}）`);
+// （同じターンか、軽減を先のターンに出しておく：このターンのマナを使い切るほうを選ぶこともある）
+const tOf = (n) => (pl.steps.find((s) => s.cards.includes(n)) || {}).turn;
+ok(tOf("軽減A") != null && tOf("大型B") != null && tOf("軽減A") <= tOf("大型B"), `計画でパーツを順番どおりに（${pl.text}）`);
 ok(!Object.keys(pl.keep).length || pl.keep["軽減A"] || pl.keep["大型B"], "計画でパーツは残す");
 
 // ---- 5. 教えたコンボ（文）：役わりのルートになる ----
