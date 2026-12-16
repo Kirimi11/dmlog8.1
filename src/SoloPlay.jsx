@@ -10944,7 +10944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src)); // 担当 c（7回目）：f.other（「他の」）も自分を除く
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
                 const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => civsOf(st.cards[y].c)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
