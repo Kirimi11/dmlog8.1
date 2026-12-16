@@ -11091,7 +11091,7 @@ const fontImport = `
 const baseStyles = {
   page: {
     minHeight: "100vh",
-    background: "#f4efe3",
+    backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
     backgroundImage:
       "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
     backgroundSize: "16px 16px",
@@ -11102,7 +11102,7 @@ const baseStyles = {
   },
   gatePage: {
     minHeight: "100vh",
-    background: "#f4efe3",
+    backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
     backgroundImage:
       "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
     backgroundSize: "16px 16px",
