@@ -23,6 +23,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
+import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
@@ -98,6 +99,7 @@ function setup(rows, first) {
   z.shield = z.deck.splice(0, 5);
   z.shield.forEach((id) => (cards[id] = { ...cards[id], sh0: true })); // ゲーム開始時に置いたシールド（あとから増えたものと区別する）
   z.hand = z.deck.splice(0, 5);
+  startHandA14(cards, z, shuffle); // 担当 a14：「ゲーム開始時の5枚の手札に含める」（src/fx/a14.js）
   z.hand.forEach((id) => (cards[id].up = true));
   // opp：相手のシールドの枚数（攻撃の練習用）、win：ダイレクトアタックしたターン
   return { cards, z, turn: 0, first, lookFrom: null, lookUp: true, opp: 5, win: 0 };
@@ -2194,9 +2196,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // ウルトラ・セイバー:X：自分の X が離れる時、かわりに「ウルトラ・セイバー:X」を持つクリーチャーを破壊してもよい
       const savers = prev.z.battle.filter((w) => w !== id && n.z.battle.includes(w) && ((boardStats(prev)[w] || {}).kws ? [...boardStats(prev)[w].kws] : []).concat(String(prev.cards[w].c.e || "").normalize("NFKC").split("\n")).some((k) => {
-        const um = String(k).match(/^\s*ウルトラ・セイバー\s*[:：]\s*([^（(」]+)/);
-        if (!um) return false;
-        const uf = parseFilter(um[1].trim());
+        const sv = saverA14(k); // 担当 a14：「ウルトラ・セイバー-X」「〜P'S:X」「セイバー:X」（破壊される時だけ）も読む（src/fx/a14.js）
+        if (!sv || (!sv.leave && to(id) !== "grave")) return false;
+        const uf = sv.f;
         return uf.loose || matchFilter(uf, cc);
       }));
       if (savers.length) {
@@ -3037,7 +3039,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const info = evoInfo(s0.cards[e.id].c);
     if (!info) return false;
-    const pool = s0.z[info.from].filter((x) => x !== e.id && (info.from !== "battle" || evoHost(s0.cards[x].c)));
+    const pool = (info.top ? s0.z.deck.slice(0, info.top) : s0.z[info.from]).filter((x) => x !== e.id && (info.from !== "battle" || evoHost(s0.cards[x].c))); // 担当 a14：info.top（山札の上からN枚だけ）
     if (!pool.length && !always) return false;
     setEvo({ ...e, info, chosen: [] });
     return true;
@@ -5810,6 +5812,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const ssm = String(live.current.cards[id].c.e || "").normalize("NFKC").match(/(?:^|\n)\s*(∞)?ソウルシフト/);
     const er = mode === "creature" && !(alt && alt.evoDone) ? evoCountReduce(live.current.cards[id].c) || (ssm ? { soul: ssm[1] ? "sum" : "max", min: 1 } : null) : null;
     if (er && zoneOf(live.current, id) === "hand" && evoAsk({ id, kind: "usecost", to, mode, alt, er }, false)) return;
+    if (!er && mode === "creature" && !(alt && (alt.evoDone || alt.cost != null)) && zoneOf(live.current, id) === "hand" && (hasEvoCostA14(live.current.cards[id].c) || live.current.z.battle.some((b) => b !== id && hostEvoCostA14(live.current.cards[b].c))) && evoAsk({ id, kind: "usecost", to, mode, alt, er: { a14: true } }, false)) return; // 担当 a14：進化元で軽くなるときは、先に進化元を選ぶ
     const cardC = alt && alt.side ? swapC(live.current.cards[id].c) : live.current.cards[id].c;
     if (mode === "spell" && to !== "deckbottom") to = spellTo(cardC);
     const cost = alt && alt.cost != null ? alt.cost : costFor(cardC, mode);
@@ -5898,6 +5901,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         place(s, id, "shield");
         s.cards[id] = { ...s.cards[id], up: true };
       });
+    }
+    // 担当 a14：デッキ進化（クリーチャーでなければ手札に戻る）・Mデッキ進化（上から3枚の中のクリーチャー）・OMGデッキ進化（src/fx/a14.js の deckEvoA14）
+    {
+      const de = mode === "creature" && to === "battle" && !(alt && (alt.evo || alt.evoDone)) && live.current.z.deck.length ? deckEvoA14(live.current.cards[id].c) : null;
+      const s0 = live.current;
+      const nm = s0.cards[id].n;
+      const tapM = (s) => (mana || []).forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
+      if (de && de.kind === "omg") {
+        change(`OMGデッキ進化：山札をシャッフルし、1枚目を裏向きのまま《${nm}》の下に重ねる`, (s) => (s.z.deck = shuffle(s.z.deck)));
+        alt = { ...(alt || {}), evo: [live.current.z.deck[0]], evoDone: true };
+      } else if (de && de.kind === "top") {
+        const top = s0.z.deck[de.n - 1];
+        if (top && isCreature(s0.cards[top].c)) alt = { ...(alt || {}), evo: [top], evoDone: true };
+        else {
+          change(`デッキ進化：山札の上は《${top ? s0.cards[top].n : "なし"}》（クリーチャーではない）ので、《${nm}》は手札に戻る`, tapM);
+          return flash(`デッキ進化：山札の上がクリーチャーではないので、《${nm}》は出せません（手札に戻ります）`, 4000);
+        }
+      } else if (de && de.kind === "pick") {
+        const top = s0.z.deck.slice(0, de.n);
+        if (!top.some((x) => isCreature(s0.cards[x].c))) {
+          change(`Mデッキ進化：表向きにした${top.map((x) => `《${s0.cards[x].n}》`).join("")}にクリーチャーがないので、すべて墓地へ。《${nm}》は手札に戻る`, (s) => (tapM(s), top.forEach((x) => place(s, x, "grave"))));
+          return flash(`Mデッキ進化：クリーチャーがなかったので、《${nm}》は手札に戻ります`, 4000);
+        }
+        setEvo({ id, kind: "use", to, mode, mana, alt: { ...(alt || {}), a14rest: top }, info: { name: "Mデッキ進化", from: "deck", top: de.n, opt: false, n: de.pick, many: false, cond: "クリーチャー", alts: [{ type: "クリーチャー" }] }, chosen: [] });
+        return;
+      }
     }
     // デッキ進化：山札の上から N 枚の上に置きつつ出す（山札のカードは裏向きのまま下に重ねる）
     {
@@ -14130,7 +14159,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         st.cards[evo.id] &&
         (() => {
           const { id, info, chosen } = evo;
-          const pool = st.z[info.from].filter((x) => x !== id && (info.from !== "battle" || evoHost(st.cards[x].c)));
+          const pool = (info.top ? st.z.deck.slice(0, info.top) : st.z[info.from]).filter((x) => x !== id && (info.from !== "battle" || evoHost(st.cards[x].c))); // 担当 a14：info.top（Mデッキ進化）
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c));
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
           const enough = info.many ? chosen.length >= 1 : chosen.length === info.n;
@@ -14146,6 +14175,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               setFx(f2);
               return fxDoRef.current && fxDoRef.current(f2.steps[f2.i].k === "pick" ? [e.id] : [], undefined, f2);
             }
+            if (e.kind === "usecost" && e.er.a14) {
+              // 担当 a14：進化して出すときだけ軽くなる（NEO進化として召喚する場合・このクリーチャーから進化する）（src/fx/a14.js の evoCostA14）
+              const base = costOf(live.current.cards[e.id].c) || 0;
+              const red = ids.length ? evoCostA14(live.current.cards[e.id].c, ids.map((x) => live.current.cards[x].c)) : 0;
+              return useCard(e.id, e.to, e.mode, { ...(e.alt || {}), evoDone: true, evo: ids, ...(red ? { cost: Math.max(Math.min(1, base), base - red), label: e.alt && e.alt.label ? e.alt.label : "進化して軽減" } : {}) });
+            }
             if (e.kind === "usecost") {
               // 進化元（とその下のカード）の枚数ぶん、コストを下げてから使う
               const base = costOf(live.current.cards[e.id].c) || 0;
@@ -14158,6 +14193,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               return useCard(e.id, e.to, e.mode, { ...(e.alt || {}), evoDone: true, evo: ids, cost: Math.max(Math.min(e.er.min, base), base - e.er.per * cnt), label: e.alt && e.alt.label ? e.alt.label : "進化元の数で軽減" });
             }
             doUse(e.id, e.to, e.mode, e.mana, { ...(e.alt || {}), evoDone: true, evo: ids });
+            // 担当 a14：Mデッキ進化で表向きにした残りは墓地へ
+            const rest = e.alt && e.alt.a14rest ? e.alt.a14rest.filter((x) => !ids.includes(x)) : [];
+            if (rest.length) change(`Mデッキ進化：表向きにした残り${rest.map((x) => `《${live.current.cards[x].n}》`).join("")}を墓地へ`, (s) => rest.forEach((x) => s.z.deck.includes(x) && place(s, x, "grave")));
           };
           return (
             <Sheet peek P={P} onClose={() => setEvo(null)} z={40}>
@@ -14167,6 +14205,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <div style={{ fontSize: 12, marginTop: 2 }}>
                 {ZN[info.from]}の{info.cond || "クリーチャー"}を{info.many ? "1体以上" : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
               </div>
+              {evoLineA14(st.cards[id].c) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>カードの書き方：{evoLineA14(st.cards[id].c)}</div>}
               <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>条件に合うカードを先に、合わないカードは暗く表示しています。{info.alts.some((f) => f.loose) ? "条件を一部読み取れないので、手で確認してください。" : ""}</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {list.map((x) => {

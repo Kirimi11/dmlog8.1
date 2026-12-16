@@ -18,6 +18,7 @@ import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
 import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
 import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
+import { normA14, evoA14, altA14, zoneUseA14 } from "./fx/a14.js"; // 担当 a14
 import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 
@@ -266,6 +267,7 @@ export function cleanText(e) {
   t = normA11(t); // 担当 a（11回目）（src/fx/a11.js）
   t = normA12(t); // 担当 a（12回目）（src/fx/a12.js）
   t = normA13(t); // 担当 a（13回目）（src/fx/a13.js）
+  t = normA14(t); // 担当 a14（src/fx/a14.js）：ダッシュのゆれ・効果のない見出しの行
   t = normS4(t); // 担当 s4（src/fx/s4.js）：手札から捨てられる時の置換
   t = normS1(t); // 担当 s1（src/fx/s1.js）
 
@@ -2681,6 +2683,7 @@ export function altAbilities(card) {
     else if (!/時、|ターンのはじめ|ターンの終わり|サバキ|チャンス/.test(l) && (m = l.match(/^(?:([^:−―、。]{1,16}?)\s*[:−―]\s*)?([^。]*?(?:なら|あれば|なければ))、この(クリーチャー|呪文|カード)をコストを支払わずに(?:召喚し|唱え|出し)てもよい/)))
       add({ k: "free", name: (m[1] || "").trim(), cond: m[2], spell: m[3] === "呪文", text: l });
   }
+  for (const x of altA14(card, lines)) add(x); // 担当 a14：トリプル・天才・ゴージャス・シンパシー（src/fx/a14.js）
   return out;
 }
 
@@ -2987,6 +2990,7 @@ export function evoInfo(card) {
   const lines = card.e ? cleanText(card.e).split("\n").map((l) => l.trim()) : [];
   // 禁断スター進化：進化元なしで出し、出た時に山札から下に置く（進化元を選ばない。離れる時はスター進化と同じ）
   if (lines.some((l) => /^禁断スター進化\s*[:：]/.test(l))) return null;
+  { const y = evoA14(card); if (y) return y; } // 担当 a14：墓地呪文進化・超無限〜進化・シールド進化など（src/fx/a14.js）
   for (const l of lines) {
     const m = l.match(/^((?:G-)?[^:−\-()、。]{0,14}?進化[^:−\-()、。]{0,6}?)\s*[:−\-]\s*(.*)$/);
     if (!m) continue;
@@ -3828,6 +3832,7 @@ export function selfZoneUse(card) {
       out.push({ zones, spell, cost: m[5] != null ? +m[5] : null, free: !!m[6], cond: m[1] || "", after, text: l });
     }
   }
+  out.push(...zoneUseA14(card)); // 担当 a14：「このクリーチャーは、マナゾーンから召喚してもよい」など（src/fx/a14.js）
   return out;
 }
 
