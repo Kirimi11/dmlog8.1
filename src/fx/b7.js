@@ -294,7 +294,7 @@ export function fxb7Run(x, api) {
     }
     case "entRet": {
       const f = parseFilter(x.w);
-      const ids = me.ent.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up !== false && api.matchFilter(f, s0.cards[id].c) && !(x.noEvo && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "")));
+      const ids = me.ent.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up !== false && api.matchFilter(f, s0.cards[id].c, "battle") && !(x.noEvo && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "")));
       if (!ids.length) return api.flash(`${x.text}：戻すカードはありません`, 3000), [];
       api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}を手札に戻す（このターンに出したもの）`, (s) => ids.forEach((id) => api.place(s, id, "hand")));
       return [];

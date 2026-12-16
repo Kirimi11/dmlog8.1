@@ -4,6 +4,7 @@
 // oppEnterC4 / oppEnterC4Run：相手のクリーチャーが「召喚以外の方法で」「コストを支払わずに」「手札以外から」などで出た時（対戦）
 import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
+import { bzCivs } from "./twin.js"; // 担当 twin
 import { normC5, extra_c5 } from "./c5.js";
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
@@ -186,7 +187,7 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.what === "creTama" && !isCre && !isTama) continue;
         if (d.turn && (d.turn === "opp") !== !!ctx.oppTurn) continue;
         if (d.max != null && !(cost <= d.max)) continue;
-        if (d.multi && civsOf(oc).length < 2) continue;
+        if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
         if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;
         if (d.how === "notSum" && how.summoned) continue;
         if (d.how === "free" && !how.free) continue;

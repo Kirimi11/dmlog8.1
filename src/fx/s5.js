@@ -406,8 +406,8 @@ function statOk(stat, rec) {
   if (!stat) return true;
   if (stat.k === "manaIn") return rec.manaIn === 0;
   if (stat.k === "manaOut") return rec.manaOut > 0;
-  if (stat.k === "enter") return !rec.enter.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c)));
-  if (stat.k === "destroyed") return rec.destroyed.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c)));
+  if (stat.k === "enter") return !rec.enter.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
+  if (stat.k === "destroyed") return rec.destroyed.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "shGrave") return rec.shGrave > 0;
   return false;
 }

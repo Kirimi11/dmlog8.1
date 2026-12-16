@@ -1,5 +1,5 @@
 import { extra_a, prejoin_a } from "./fx/a.js";
-import { civsForFilter } from "./fx/twin.js"; // 担当 twin
+import { civsForFilter, battleFace, faceCosts } from "./fx/twin.js"; // 担当 twin
 import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
@@ -409,23 +409,26 @@ export function faceHits(f, c) {
   // 担当 twin：下の面に種族（r）が書かれていなければ、その面は種族を持たない（上の面の種族を引き継がない。種族のない呪文の面がメクレイドに合ってしまうのを防ぐ）
   return [top, ...b.map((x) => nn({ ...top, a: undefined, p: undefined, r: undefined, ...x }))].map((x, i) => (matchFilter(g, x) ? i : -1)).filter((i) => i >= 0);
 }
-export function matchFilter(f, c) {
+// zone：カードのあるゾーン（分かるとき。"battle" ならツインパクトはクリーチャーの面だけで見る。ほかのゾーンなら両方の面）担当 twin
+export function matchFilter(f, c, zone) {
   if (!f || !c) return true;
+  if (zone === "battle") c = battleFace(c); // 担当 twin
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   const k = parseInt(c.k, 10);
-  if (f.max != null && !(k <= f.max)) return false;
-  if (f.min != null && !(k >= f.min)) return false;
+  const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
+  const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
+  if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
-  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq)) return false; // 同じ名前（担当 b 5回目）
-  if (f.notName && faces.some((x) => (x.n || "") === f.notName)) return false;
+  if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
+  if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.kw))) return false;
   // orWord：文明が合わなくても、この言葉（種族など）を持てば合う（「闇、火、またはナイト呪文」担当 a 10回目）
-  const cv = civsForFilter(f, c); // 担当 twin：ツインパクトは両方の面の文明
+  const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v)) && !(f.orWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.orWord)) || (x.t || "").includes(f.orWord)))) return false;
   if (f.hyperMode && !c._hy) return false;
   if (f.civAll && !f.civAll.every((v) => cv.includes(v))) return false;
@@ -445,7 +448,7 @@ export function matchFilter(f, c) {
   if (f.noEvo && /進化/.test(t)) return false;
   if (f.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
   const one = (g) => {
-    if (g !== f && ((g.min != null && !(k >= g.min)) || (g.max != null && !(k <= g.max)))) return false;
+    if (g !== f && (g.min != null || g.max != null) && !kIn(g, g.min, g.max)) return false;
     if (g.type === "クリーチャー" && !faces.some((x) => /クリーチャー/.test(x.t || ""))) return false;
     if (g.type === "進化" && !/進化/.test(t)) return false;
     if (g.type === "呪文" && !faces.some((x) => /呪文/.test(x.t || ""))) return false;
@@ -2556,19 +2559,20 @@ export function countSpec(phrase, defSide = "me") {
   const sides = side === "both" ? ["me", "opp"] : [side];
   return { zones: sides.flatMap((sd) => zone.map((z) => ({ side: sd, zone: z }))), f, tap, ...(distinct ? { distinct: true } : {}), ...(civs ? { civs: true } : {}) };
 }
-export function matchCond(f, c) {
+export function matchCond(f, c, zone) {
   if (!f || !c) return true;
+  if (zone === "battle") c = battleFace(c); // 担当 twin
   const faces = [c, ...(c.b || [])];
   const k = parseInt(c.k, 10);
   const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
-  const cv = civsForFilter(f, c); // 担当 twin：ツインパクトは両方の面の文明
+  const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v))) return false;
   if (f.hyperMode && !c._hy) return false;
   if (f.civAll && !f.civAll.every((v) => cv.includes(v))) return false;
   if (f.multi && !(cv.length > 1)) return false;
-  if (f.cmin != null && !(k >= f.cmin)) return false;
-  if (f.cmax != null && !(k <= f.cmax)) return false;
+  const kIn = (lo, hi) => (zone && (c.b || []).length ? faceCosts(c) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi)); // 担当 twin
+  if ((f.cmin != null || f.cmax != null) && !kIn(f.cmin, f.cmax)) return false;
   if (f.pmin != null && !(pw >= f.pmin)) return false;
   if (f.words && f.words.length) {
     const ok = f.words.some((w) => {
@@ -3642,7 +3646,7 @@ export function entryMetaHit(m, c, manaN, hasCip) {
   if (m.costGtMana && !((parseInt(c.k, 10) || 0) > manaN)) return false;
   if (m.hasCip && !hasCip) return false;
   if (m.f) {
-    const hit = matchCond(m.f, c);
+    const hit = matchCond(m.f, c, "battle"); // 担当 twin：出るクリーチャーはクリーチャーの面
     if (m.neg ? hit : !hit) return false;
   } else if (m.neg) return false;
   return true;

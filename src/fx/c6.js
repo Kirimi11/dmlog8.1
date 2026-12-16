@@ -392,7 +392,7 @@ export function fxc6Run(x, api) {
       return api.insert(steps);
     }
     case "allShieldUp": {
-      const bs = s0.z.battle.filter((id) => s0.cards[id].up && api.isCreature(s0.cards[id].c) && api.matchFilter(x.f, s0.cards[id].c));
+      const bs = s0.z.battle.filter((id) => s0.cards[id].up && api.isCreature(s0.cards[id].c) && api.matchFilter(x.f, s0.cards[id].c, "battle"));
       if (bs.length) api.change(`効果：${bs.map((id) => nm(s0, id)).join("")}を表向きのシールドにする`, (s) => bs.forEach((id) => api.place(s, id, "shield", { faceUp: true })));
       if (api.vs) api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, to: "shield", faceUp: true, f: x.f, text: x.text }, x.srcName || "");
       return [];

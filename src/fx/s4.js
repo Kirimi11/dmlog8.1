@@ -101,7 +101,7 @@ export function s4Hit(e, victim, o) {
   if (e.who === "self" && !o.self) return false;
   if (e.who === "ally" && (!o.mine || (e.other && o.self))) return false;
   if (e.who === "opp" && o.mine) return false;
-  if ((e.who === "ally" || e.who === "opp") && victim && e.f && !matchFilter(e.f, victim)) return false;
+  if ((e.who === "ally" || e.who === "opp") && victim && e.f && !matchFilter(e.f, victim, o.from === "battle" ? "battle" : o.from) /* 担当 twin */) return false;
   if (e.who === "cross" && !o.cross) return false;
   if (e.tapped && !o.tap) return false;
   if (e.turn && o.turn && e.turn !== o.turn) return false;
