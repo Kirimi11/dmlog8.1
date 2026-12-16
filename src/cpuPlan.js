@@ -28,7 +28,7 @@ export function civFit(cards, mana) {
 // opt：{ turn, horizon=3, role(n)：役わり, combo：{ "A→B": 回数 }, prev：前の計画, beam=6, free：このターンにいま使えるマナの数, want：{ 名前: 使う予定のターン } }
 const DRAW = { n: null, civ: [], cost: 0, draw: true };
 export function makePlan(hand, mana, charged, opt = {}) {
-  const H = opt.horizon || 3;
+  const H = opt.horizon || 4; // 4ターン先まで（3ターンだと、5コストのカードを残す値打ちが見えず、今使える安いカードをマナに置いてしまう）
   const turn = opt.turn || 1;
   const role = opt.role || (() => "");
   const combo = opt.combo || {};

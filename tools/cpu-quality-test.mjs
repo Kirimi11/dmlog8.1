@@ -53,5 +53,21 @@ ok(used.length >= 2, `引いたカードをマナに置けば、手札のカー�
 ok(pl.now.includes("二"), "今使えるカードは今使う（先のターンのために今のマナを余らせない）");
 ok(pl.steps.slice(1).every((s) => !s.charge || s.charge !== "二"), "次のターンからは、使う予定のカードをマナに置かない");
 
+// 4ターン先まで見る：5コストの多色カードを残し（あとで使う）、今は2コストを使う（多色をマナに置くとタップされて何も使えない）
+const pl2 = makePlan([{ id: 1, n: "水2", cost: 2, civ: ["水"] }, { id: 2, n: "大9", cost: 9, civ: ["水"] }, { id: 3, n: "多5", cost: 5, civ: ["水", "自然"] }, { id: 4, n: "自2", cost: 2, civ: ["自然"] }], [["自然"]], false, { turn: 2 });
+ok(pl2.now.length === 1 && pl2.charge !== "多5", `今使える2コストを使い、多色はマナに置かない（${pl2.text}）`);
+
+// ---- 4. ブロック：生き残って倒せるブロックは、くせ（あまりブロックしない人のまね）でも迷わずする ----
+const shyB = { atk: { pl: 5, cr: 0 }, turnT: { 3: 5 }, atkT: {}, myAtk: 10, blk: 1, notes: {} };
+ok(C.blockEdge(shyB, { shield: 4, oboard: 6 }, { ap: 1000, bp: 8000, target: "player", breaks: 1 }) >= 0.8, "8000のブロッカーで1000の攻撃は必ずブロック");
+ok(C.blockEdge(shyB, { shield: 4, oboard: 6 }, { ap: 6000, bp: 2000, target: "player", breaks: 1 }) < 0.5, "負けるだけのブロックはしない（シールドが多いとき）");
+
+// ---- 5. クリーチャーを攻撃する価値：小さいクリーチャーより、シールドを割る ----
+ok(!C.worthHit({ oshield: 4, shield: 5 }, { p: 1000, cost: 1 }), "小さいクリーチャー（1000）は攻撃せず、シールドを割る");
+ok(C.worthHit({ oshield: 4, shield: 5 }, { p: 4000, blk: true, cost: 2 }), "ブロッカーは倒す");
+ok(C.worthHit({ oshield: 4, shield: 5 }, { p: 7000, cost: 6 }), "大きいクリーチャーは倒す");
+ok(!C.worthHit({ oshield: 0, shield: 5 }, { p: 7000, cost: 6, blk: true }), "相手のシールドが0枚なら、プレイヤーを攻撃する");
+ok(C.worthHit({ oshield: 4, shield: 1 }, { p: 1000, cost: 1 }), "自分のシールドが少なければ、攻めてくるクリーチャーを減らす");
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

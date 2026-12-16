@@ -8,7 +8,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, worthHit, sitOf as cpuSitOf } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -8997,6 +8997,36 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else auraStep(ax, "cancel");
         return pause(600);
       }
+      // 自分のカードを選ぶとき（覚えた好みがなければ）：手に入る・出す・使う側なら強いカード、失う側（墓地・山札の下・マナなど）なら弱いカードから
+      const ownPickVal = (x, d) => {
+        const id = d && d.dataset ? d.dataset.pcand : null;
+        const cc = id != null && s0.cards[id];
+        if (!x || x.k !== "pick" || !cc) return 0;
+        const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
+        const to = (fx.dest || x.to || "") + "";
+        const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
+        return gain ? v : -v;
+      };
+      // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
+      // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
+      if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap) {
+        const list = oppSnap[ax.zone] || [];
+        const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
+        const selN = document.querySelectorAll("[data-osel]").length;
+        const lim = ax.n >= 99 ? cand.length : ax.n || 1;
+        const val = (i) => {
+          const o = list[i];
+          if (!o || typeof o !== "object") return 0;
+          const c = o.n ? oppCard(o.n) : null;
+          return (o.p || 0) / 1000 + (costOf(c || {}) || 0) * 0.5 + (c && cardTags(c).blocker ? 2 : 0) + (o.tap ? 0 : 0.3);
+        };
+        const left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        if (selN < Math.min(lim, cand.length) && left.length && r.same < 6) {
+          left[0].click();
+          return pause(300);
+        }
+        if (selN && press(/^決定（\d+）$/)) return pause(500);
+      }
       // 数字・名前の宣言
       const inp = document.querySelector('input[placeholder="数字"], input[placeholder*="名前"], input[placeholder*="カード名"]');
       if (inp && inp.offsetParent !== null && !inp.value) {
@@ -9015,8 +9045,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
           .filter((d) => !/solid/.test(d.style.outline || "") && !/0px 0px 0px 3px/.test(d.style.boxShadow || ""))
-          .map((d) => ({ d, sc: prof ? Object.keys(prof.pickPref || {}).reduce((m, n) => (nameOf(d).includes(n.replace(/\s/g, "")) ? Math.max(m, pickScore(prof, n)) : m), 0) : 0 }))
-          .sort((a, b) => b.sc - a.sc)
+          .map((d) => ({ d, sc: prof ? Object.keys(prof.pickPref || {}).reduce((m, n) => (nameOf(d).includes(n.replace(/\s/g, "")) ? Math.max(m, pickScore(prof, n)) : m), 0) : 0, v: ownPickVal(ax, d) }))
+          .sort((a, b) => b.sc - a.sc || b.v - a.v)
           .map((x) => x.d);
         const pick = pool[0];
         if (pick && r.same < 6) {
@@ -9268,7 +9298,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const myP = (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
       // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
-      const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
+      const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
       // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
       if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
@@ -10903,6 +10933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         return (
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div
+                              data-pcand={id /* CPUが自分のカードを選ぶ目印 */}
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
                               style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
@@ -11427,6 +11458,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         return (
                           <div
                             key={i}
+                            data-ocand={can ? i : undefined /* CPUが相手のカードを選ぶ目印 */}
+                            data-osel={on ? 1 : undefined}
                             onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== i && !(prI.includes(i) && !prI.includes(y))) : lim === 1 ? [i] : fx.sel.length >= lim ? fx.sel : [...fx.sel, i] })}
                             style={{ cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: can ? 1 : 0.3, transform: tap ? "rotate(90deg)" : "none", margin: tap ? "0 8px" : 0 }}
                           >

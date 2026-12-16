@@ -757,6 +757,16 @@ export function attackEdge(p, ctx = null, a = {}) {
   if (pf.all) e = Math.max(e, 0.9);
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
+// クリーチャーを攻撃して倒す価値があるか（t：{ p パワー, blk ブロッカー, cost }）。
+// ブロッカー（これからの攻撃を止める）・大きいクリーチャー（脅威）は倒す。小さいクリーチャーより、シールドを割って押すほうがよい。
+// 相手のシールドが0枚なら、プレイヤーを攻撃する（ブロックするしかない）。自分のシールドが少ないときは、攻めてくるクリーチャーを減らす
+export function worthHit(ctx, t = {}) {
+  if (ctx && ctx.oshield === 0) return false;
+  if (t.blk) return true;
+  if ((t.p || 0) >= 5000 || (t.cost || 0) >= 5) return true;
+  if (ctx && ctx.shield != null && ctx.shield <= 2) return true;
+  return false;
+}
 // 攻撃しても、相手のタップしていないブロッカー（こちらより大きいか同じパワー）に止められて負けるだけか
 // ただし、攻撃できるクリーチャーがブロッカーより多く、止められずに通る攻撃がブロッカーの数以上あるなら、数で押す（1体のブロッカーは1回しかブロックできない）
 export function suicideAtk(ctx, myP) {
@@ -783,6 +793,8 @@ export function blockEdge(p, ctx = null, a = {}) {
   if (a.target === "player" && sh - (a.breaks || 1) <= 0 && ctx && (ctx.oboard || 0) >= 2) e = Math.max(e, 0.7); // 次のとどめにつながる
   e += (blockRate(p, ctx) - 0.5) * 0.4;
   e += princFx(ctx && ctx.princ, "blk", null, { ...(ctx || {}), ap, bp });
+  // 生き残って攻撃してきたクリーチャーを倒せるブロックは、ただで得をする：くせ・考え方で迷わずブロック（「ブロックしない」と教えたときは別）
+  if (bp > ap && policyNow(p, ctx).blk >= 0) e = Math.max(e, 0.85);
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
 // 召喚より先に攻撃するか
