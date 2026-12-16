@@ -10023,7 +10023,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </button>
         {cpuRoom() && <CpuChatButton compact onOpen={() => setChatOpen(true)} style={{ ...sbtn(false, { whiteSpace: "nowrap", ...tbPad }), position: "relative" }} />}
         {cpuRoom() && vsPhase === "game" && (
-          <button onClick={() => setDemoFlag(!demoOn)} aria-label={demoOn ? "お手本をやめる" : "お手本を見せる"} style={sbtn(demoOn, { whiteSpace: "nowrap", ...tbPad, ...(demoOn ? { background: "#c25b00", borderColor: "#c25b00", color: "#fff" } : {}) })}>
+          <button onClick={() => { if (!demoOn) flash("お手本モード：CPUの番になると、CPUのかわりに操作します（もう一度押すとやめる）", 4500); setDemoFlag(!demoOn); }} aria-label={demoOn ? "お手本をやめる" : "お手本を見せる"} style={sbtn(demoOn, { whiteSpace: "nowrap", ...tbPad, ...(demoOn ? { background: "#c25b00", borderColor: "#c25b00", color: "#fff" } : {}) })}>
             {demoOn ? "お手本中" : "お手本"}
           </button>
         )}
@@ -13830,7 +13830,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }
           const cards = [...new Set([...((job && job.cards) || []).map((x) => x.n), ...rows.map((x) => x.n)])];
           const cardAttr = (n) => (cardDb ? cardAttrs(findCard(cardDb, n), n) : null);
-          return <CpuChat onClose={() => setChatOpen(false)} cards={cards} keys={[(job && job.prof) || ALL_ME]} meKeys={[myKey()]} cardAttr={cardAttr} />;
+          // 担当 お手本：CPUのデッキ（デッキの理解・コンボの画面）と、CPUの記録のカードの並び（コンボを見つける）
+          const cpuRows = cardDb ? ((job && job.cards) || []).map((x) => ({ n: x.n, q: x.q, c: findCard(cardDb, x.n) })) : [];
+          let seqs = {};
+          try {
+            const pa = loadProfiles();
+            seqs = ((pa[(job && job.prof) || ALL_ME] || pa[ALL_ME] || {}).seq) || {};
+          } catch {
+            seqs = {};
+          }
+          return <CpuChat onClose={() => setChatOpen(false)} cards={cards} keys={[(job && job.prof) || ALL_ME]} meKeys={[myKey()]} cardAttr={cardAttr} cpuRows={cpuRows} seqs={seqs} />;
         })()}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
       {vs && vsPhase === "lobby" && !splash && (() => {
@@ -14171,18 +14180,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }}
         />
       )}
-      {/* 担当 お手本：CPUの画面（お手本中）の帯・「どうして？」・ターンの終わりのまとめ。自分の画面はお手本モードの知らせ */}
+      {/* 担当 お手本：CPUの画面（お手本中）の帯・「どうして？」・ターンの終わりのまとめ（自分の画面は、上のバーの「お手本中」と、はじめた時の知らせ） */}
       {cpuMode && demoShow && <DemoBanner onStop={demoStop} />}
       {cpuMode && demoQ && <DemoAsk key={demoQ.id} d={demoQ} opts={demoOpts()} onDone={(how) => { if (how === "later") demoRef.current.pend.push(demoQ.id); setDemoQ(null); }} />}
       {cpuMode && !demoQ && demoSum && <DemoSummary ids={demoSum} opts={demoOpts()} onClose={() => setDemoSum(null)} onStop={() => { setDemoSum(null); demoStop(); }} />}
-      {!cpuMode && demoOn && !demoShowP && cpuRoom() && vsPhase === "game" && (
-        <div role="status" style={{ position: "fixed", left: 8, right: 8, bottom: 8, zIndex: 900, display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 12, background: "#c25b00", color: "#fff", fontSize: 12.5, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
-          <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>お手本モード：CPUの番になると、CPUのかわりに操作します</span>
-          <button onClick={() => setDemoFlag(false)} style={{ flexShrink: 0, padding: "4px 10px", borderRadius: 14, border: "1.5px solid #fff", background: "transparent", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
-            やめる
-          </button>
-        </div>
-      )}
       {/* CPU対戦（実験）：CPUの画面を見えないところで開く */}
       {cpuJob && vs && String(vs.room).startsWith("cpu-") && (
         <iframe title="CPU" aria-hidden={!(demoOn && demoShowP)} tabIndex={-1} src={`/?cpu=1&cpupid=cpu${cpuJob}`} style={demoOn && demoShowP ? { position: "fixed", left: 0, top: 0, width: "100vw", height: "100dvh", border: 0, opacity: 1, zIndex: 5000, background: "#fff" } : { position: "fixed", left: -5000, top: 0, width: 390, height: 844, border: 0, opacity: 0, pointerEvents: "none" }} />

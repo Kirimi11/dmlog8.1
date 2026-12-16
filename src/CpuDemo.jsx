@@ -2,7 +2,7 @@
 // ・上の帯「お手本中：CPUのかわりに操作しています」と「お手本をやめる」
 // ・大事な判断のあとの「どうして？」（理由のボタン・自由な文・あとで）。1ターンに2つまで、ほかはターンの終わりにまとめて
 // ・ターンの終わりのまとめ（理由を聞いていない判断の一覧・次のターンもお手本／お手本をやめる）
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
 import { answerDemo, findDemo } from "./cpu.js";
 import { DEMO_FLAG, reasonOpts, demoLabel, QUESTION } from "./cpuDemo.js";
@@ -60,17 +60,20 @@ export function DemoAsk({ d, opts, onDone }) {
   const P = palette();
   const [txt, setTxt] = useState("");
   const [reply, setReply] = useState("");
+  // onDone は親が描くたびに作り直されるので、ref で持つ（作り直しのたびにタイマーがやり直しになって、返事が消えなくならないように）
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   useEffect(() => {
     if (!reply) return;
-    const t = setTimeout(() => onDone("answered"), 2600);
+    const t = setTimeout(() => doneRef.current("answered"), 2600);
     return () => clearTimeout(t);
-  }, [reply, onDone]);
+  }, [reply]);
   const go = (k, text = "") => setReply(answerDemo(d.id, k, text, opts) || "ありがとう！");
   const cur = findDemo(d.id) || d;
   return (
     <div style={{ position: "fixed", left: 8, right: 8, bottom: 8, zIndex: 9001, background: P.card, color: P.text, border: `2px solid #c25b00`, borderRadius: 14, padding: 12, boxShadow: "0 6px 20px rgba(0,0,0,.35)", maxHeight: "60vh", overflowY: "auto" }}>
       {reply ? (
-        <div style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{reply}</div>
+        <div onClick={() => doneRef.current("answered")} style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: "pre-wrap", cursor: "pointer" }}>{reply}</div>
       ) : (
         <>
           <div style={{ fontSize: 14.5, fontWeight: 800 }}>{QUESTION[cur.act] || "どうして？"}</div>

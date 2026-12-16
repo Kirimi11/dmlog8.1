@@ -109,6 +109,7 @@ export function readReason(text, opts = {}) {
   });
   // ---- 2. 節ごと ----
   let lastCond = null;
+  let then = null; // 条件つきの「〜してから」の節：次の節も同じ条件 { s, conds }
   let pend = null; // 条件だけの節（「相手が速攻なら」）：次の節の条件にする { j, conds }
   const glue = {}; // 読めなかった節につなげる、前の条件だけの節（j → 前の j）
   cl.forEach((c, j) => {
@@ -122,6 +123,11 @@ export function readReason(text, opts = {}) {
     if (!conds.length && lastCond && /^(?:い|あ|持って(?:い)?)(?:る|たら|れば)(?:なら|時|とき|場合)?|^(?:そうでなければ|それ以外|逆に)/.test(s)) conds = lastCond.map((x) => (x.k === "oblk" ? { ...x, op: x.op === "<=" ? ">=" : "<=", v: x.op === "<=" ? 1 : 0 } : x.k === "lethal" ? { ...x, v: x.v ? 0 : 1 } : x));
     if (conds.length) lastCond = conds;
     if (!conds.length && pj) conds = pj.conds;
+    // 「〜なら《Z》で除去してから、攻撃」：「てから」の後ろの節も同じ条件
+    const th = then && then.s === c.s ? then.conds : null;
+    then = null;
+    if (!conds.length && th) conds = th;
+    if (conds.length && /[てで]から$/.test(s)) then = { s: c.s, conds };
     // コンボの文の中の「4ターン目に《A》」も予定として読む
     if (used.has(j)) {
       const tr0 = /\d+ターン目/.test(s) ? turnRef(s, sitTurn) : null;
@@ -158,7 +164,7 @@ export function readReason(text, opts = {}) {
       took = true;
     }
     // 2枚目
-    if (cs.length && /2枚目|二枚目|かぶ|重な|ダブ|何枚も|2枚ある|被っ/.test(s)) {
+    if (cs.length && /2枚目|二枚目|かぶ|重な|ダブ|何枚も|2枚ある|被っ|同じカード(?:が|は)?(?:多|たくさん)|枚数が多/.test(s)) {
       cs.forEach((n) => items.push({ k: "dup", n, label: `${short(n)}は2枚目（手札で重なっている）ならマナに置いてよい` }));
       took = true;
     }

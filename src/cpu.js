@@ -1125,6 +1125,16 @@ export function answerCpu(id, v, text = "", opts = {}) {
   const cands = Array.isArray(q.cands) ? q.cands : [];
   const candN = cands.map((x) => x.n);
   const cardQ = ["role", "charge", "cpucharge"].includes(q.kind); // カードについての質問（カード名のない文も、このカードの話として読む）
+  // 担当 お手本：「から」「なら」「てから」などがある、こみいった答えは区切って読む（cpuReason.js の readReason → learnReason）
+  if (!v && t && !["cpupred", "deck", "manual", "cpufb"].includes(q.kind) && isComplexReason(t, [...new Set([q.card, ...candN, ...(opts.cards || [])].filter(Boolean))])) {
+    const now = Date.now();
+    const reply = learnReason(t, { keys: (q.keys || []).filter(Boolean), cards: [...new Set([q.card, ...candN, ...(opts.cards || [])].filter(Boolean))], attr: opts.attr, card: cardQ ? q.card : "", deck: opts.deck, noChat: true });
+    const all = loadProfiles();
+    laterDone(Object.values(all), id, now);
+    saveProfiles(all);
+    saveChat(loadChat().map((x) => (x.id === id ? { ...x, a: "text", text: t, reply, ans: now } : x)));
+    return reply;
+  }
   const R = t && !["cpupred", "deck", "manual"].includes(q.kind) ? readAnswer(t, { cards: [...new Set([q.card, ...candN, ...(opts.cards || [])].filter(Boolean))], card: cardQ ? q.card : "" }) : null;
   // 文で答えたときは、言葉から選択肢を読み取る（カードについての質問は、読み取りで何もわからなかったときだけ）
   if (!v && t && (!cardQ || !R || (!R.parts.length && !R.policies.length && !R.any))) {

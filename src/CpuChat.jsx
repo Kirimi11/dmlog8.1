@@ -1,7 +1,9 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason } from "./cpu.js";
+import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
+import { understandDeck } from "./cpuDeck.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -54,7 +56,7 @@ const ORDER_EX = ["この質問はもう聞かないで", "マナの質問はし
 const TEACH_EX = ["序盤はマナを伸ばす", "手札が少ない時はドローを優先", "相手のシールドが2枚以下なら全員で攻撃", "相手にブロッカーがいる時は無理に攻めない", "切り札は温存", "多色カードはマナに置く", "もっと攻めて", "攻撃は慎重に", "《》はマナに置いていい", "《》は早めに使って", "《》は切り札だから残して"];
 
 // 覚えたこと（教えた考え方・カードの役わり・メモ）の一覧。消すボタンつき
-function Taught({ keys, P }) {
+function Taught({ keys, P, du, seqs }) {
   useCpuChat(); // 教えた・消したら読み直す
   const [, setN] = useState(0);
   const del = (id) => {
@@ -107,11 +109,19 @@ function Taught({ keys, P }) {
       {orders.map((x) => row(x.id, x.label, `指示した文：${x.text}・消すと元にもどします`))}
     </>
   );
+  const extra = (
+    <>
+      <DemoList P={P} keys={keys} />
+      {du && <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>コンボ（ゴールとルート。「デッキ」でも見られます）</div>}
+      {du && <ComboList P={P} du={du} seqs={seqs} />}
+    </>
+  );
   if (!policies.length && !roles.length && !memos.length && !examples.length)
     return (
       <>
         {orderRows}
         {mutedRows}
+        {extra}
         <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>まだ何も覚えていません。<br />「CPUに教える」から、考え方やカードの使い方を教えてね。</div>
       </>
     );
@@ -119,6 +129,7 @@ function Taught({ keys, P }) {
     <>
       {orderRows}
       {mutedRows}
+      {extra}
       {policies.length > 0 && head("考え方（この時は、こうする）", policies.length)}
       {policies.map((x) => row(x.id, x.label, `教えた文：${x.text}${x.src && x.src.endsWith("すべての対戦") ? "（すべてのCPU）" : ""}`))}
       {roles.length > 0 && head("カードの役わり", roles.length)}
@@ -207,13 +218,20 @@ function Later({ P, cards, cardAttr, hide }) {
 }
 
 // cardAttr(n)：カードの特徴（文明・コスト・種類・種族）。覚えた例を似たカードに広げるのに使う
-export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKeys = [], cardAttr = null }) {
+export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKeys = [], cardAttr = null, cpuRows = [], seqs = {} }) {
   const items = useCpuChat();
   const P = palette();
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
   const [view, setView] = useState("chat"); // chat：チャット・later：あとで答える・taught：覚えたこと
   const showTaught = view !== "chat";
+  let du = null;
+  if (view === "taught" && cpuRows.length)
+    try {
+      du = understandDeck(cpuRows);
+    } catch {
+      du = null;
+    }
   const [mode, setMode] = useState("teach"); // 下の入力：teach（教える）・ask（覚えていることを聞く）・order（CPUへの指示）
   // 閉じたら、まだ答えていない質問は「あとで答える」にためる
   const onClose = () => {
@@ -241,11 +259,12 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     }
     if (!cur) {
       // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
-      if (t.trim()) (isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : teachCpu(t, o));
+      // 「から」「なら」「てから」などがある、こみいった文は区切って読む（cpuReason.js。予定・コンボはCPUのデッキの理解にも）
+      if (t.trim()) isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : isComplexReason(t, cards) ? learnReason(t, { ...o, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null }) : teachCpu(t, o);
       setText("");
       return;
     }
-    answerCpu(cur.id, v, t, { cards, attr: cardAttr });
+    answerCpu(cur.id, v, t, { cards, attr: cardAttr, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null });
     setText("");
   };
   const exPick = (ex) => {
@@ -260,7 +279,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "78vh", background: P.bg, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : `CPUとチャット${open.length ? `（質問あと${tsu(open.length)}）` : ""}`}</b>
+          <b style={{ flex: 1, minWidth: 0, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{view === "taught" ? "覚えたこと" : view === "later" ? "あとで答える" : view === "deck" ? "CPUのデッキの理解" : view === "princ" ? "CPUが学んだゲームの考え方" : `CPUとチャット${open.length ? `（質問あと${tsu(open.length)}）` : ""}`}</b>
           {items.length > 0 && !open.length && !showTaught && (
             <button
               onClick={() => window.confirm("質問の履歴を消しますか？（覚えた答えは消えません）") && clearChat()}
@@ -273,13 +292,15 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
             閉じる
           </button>
         </div>
-        <div style={{ display: "flex", gap: 6, padding: "8px 12px", borderBottom: `1px solid ${P.line}` }}>
+        <div style={{ display: "flex", gap: 4, padding: "8px 10px", borderBottom: `1px solid ${P.line}` }}>
           {[
             ["chat", "チャット"],
             ["later", "あとで答える"],
             ["taught", "覚えたこと"],
+            ["deck", "デッキ"],
+            ["princ", "考え方"],
           ].map(([k, l]) => (
-            <button key={k} onClick={() => setView(k)} aria-label={k === "later" ? `あとで答える質問（${laterN}）` : l} style={{ position: "relative", flex: 1, padding: "6px 4px", borderRadius: 14, border: `1.5px solid ${view === k ? P.accent : P.line}`, background: view === k ? P.accent : "transparent", color: view === k ? "#fff" : P.sub, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+            <button key={k} onClick={() => setView(k)} aria-label={k === "later" ? `あとで答える質問（${laterN}）` : l} style={{ position: "relative", flex: "1 1 auto", padding: "6px 3px", borderRadius: 14, border: `1.5px solid ${view === k ? P.accent : P.line}`, background: view === k ? P.accent : "transparent", color: view === k ? "#fff" : P.sub, fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
               {l}
               {k === "later" && laterN > 0 && <span style={{ marginLeft: 4, minWidth: 16, height: 16, borderRadius: 8, background: view === k ? "#fff" : P.accent, color: view === k ? P.accent : "#fff", fontSize: 10.5, lineHeight: "16px", padding: "0 4px", display: "inline-block" }}>{laterN}</span>}
             </button>
@@ -293,7 +314,17 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         {view === "taught" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが覚えた考え方です。条件に合うときだけ、CPUの動きに使います。いらないものは「消す」で忘れさせられます。しばらく聞かない質問は「また聞く」で元にもどせます。</div>
-            <Taught keys={keys} P={P} />
+            <Taught keys={keys} P={P} du={du} seqs={seqs} />
+          </div>
+        )}
+        {view === "deck" && (
+          <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <DeckView P={P} rows={cpuRows} seqs={seqs} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />
+          </div>
+        )}
+        {view === "princ" && (
+          <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <PrincView P={P} keys={keys} cards={cards} cardAttr={cardAttr} meKeys={meKeys} />
           </div>
         )}
         <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: showTaught ? "none" : "flex", flexDirection: "column", gap: 8 }}>
