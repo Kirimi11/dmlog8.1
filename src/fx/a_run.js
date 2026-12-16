@@ -6,6 +6,7 @@
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
 import { fxa4Run } from "./a4.js";
+import { qa5BattleMinus, qa5CardMinus } from "./qa5.js"; // 担当 qa5：バトルする時の相手のパワー-N
 import { fxa11Run } from "./a11.js";
 import { fxa12Run } from "./a12.js";
 import { fxa13Run } from "./a13.js";
@@ -198,8 +199,8 @@ export function fxaRun(x, api) {
 // 自分のクリーチャー2体のバトル：パワーの大きいほうが勝ち、負けたほうを破壊（同じなら両方）
 function fightOwn(a, b, api, tapAlso) {
   const s0 = api.s0;
-  const pa = powOf(api, s0, a);
-  const pb = powOf(api, s0, b);
+  const pa = powOf(api, s0, a) - qa5BattleMinus(s0, b); // 担当 qa5
+  const pb = powOf(api, s0, b) - qa5BattleMinus(s0, a); // 担当 qa5
   const dead = [pa <= pb ? a : null, pb <= pa ? b : null].filter(Boolean);
   api.change(`バトル：${nm(s0, a)}（${pa}）と${nm(s0, b)}（${pb}）→ ${dead.length === 2 ? "相打ち" : `${nm(s0, dead[0])}の負け`}`, (s) => {
     if (tapAlso) [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true }));
@@ -245,8 +246,8 @@ export function fxaOact(x, fx, ids, api) {
   const me = ((fx.moved || (api.cur && api.cur.moved)) || []).find((id) => s0.z.battle.includes(id));
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
   const o = snap.battle[ids[0]];
-  const op = oppPow(api, o);
-  const mp = powOf(api, s0, me);
+  const op = oppPow(api, o) - qa5BattleMinus(s0, me); // 担当 qa5
+  const mp = powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null); // 担当 qa5
   const oppLose = mp >= op;
   const meLose = op >= mp;
   api.change(`バトル：${nm(s0, me)}（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
