@@ -2,6 +2,7 @@
 // normC6：cleanText の最後（normC5 の中）で、読める書き方に言いかえる
 // extra_c6：本体で「手で処理」になった文を手順にする（extra_c5 から呼ぶ）
 // fxc6Run：{ k: "fxc6", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+import { isMultiCard } from "./twin.js"; // 担当 twin
 import { parseFace } from "../effects.js";
 import { normC7, extra_c7 } from "./c7.js";
 
@@ -354,7 +355,7 @@ export function fxc6Run(x, api) {
       // カードを2枚引き、見せる。その中に多色カードがあれば、さらに1枚引く
       const got = s0.z.deck.slice(0, x.n || 2);
       if (!got.length) return api.flash("山札がありません"), [];
-      const multi = got.some((id) => (s0.cards[id].c.c || []).length > 1);
+      const multi = got.some((id) => isMultiCard(s0.cards[id].c)); // 担当 twin：ツインパクトは両方の面の文明
       const more = multi && s0.z.deck.length > got.length;
       api.change(`効果：カードを${got.length}枚引いて見せる（${got.map((id) => nm(s0, id)).join("")}）${multi ? (more ? "。多色カードがあるので、さらに1枚引く" : "。多色カードがあるが、山札がない") : "。多色カードはない"}`, (s) => {
         got.forEach((id) => api.place(s, id, "hand"));

@@ -141,7 +141,7 @@ export function oppEnterC4(card) {
 // GR召喚はコストを支払ったものとして召喚する（総合ルール 701.30a）。マナはタップしない（仮）
 export function enterHowC4(nm, from, logs) {
   const esc = String(nm).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：)?《${esc}》を(?:([^《]*?)で)?(使う|コストを支払わずに召喚)`);
+  const useRe = new RegExp(`^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《${esc}》を(?:([^《]*?)で)?(使う|コストを支払わずに召喚)`); // 担当 twin：「効果：《X》をコストを支払わずに召喚」（メクレイドなど）も召喚
   const grRe = new RegExp(`GR召喚[：:]?《${esc}》`);
   let use = null;
   for (const l of logs || []) {

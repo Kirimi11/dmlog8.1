@@ -2409,7 +2409,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const abil = scAbilities(wc.c);
       if (!abil.length) return;
       added.forEach((a) => {
-        const civs = n.cards[a].c.c || [];
+        const civs = civsOf(n.cards[a].c); // 担当 twin：マナに置いたツインパクトは両方の面の文明（どちらかの面が多色・合わせて2文明以上なら多色）
         const multi = civs.length > 1;
         abil
           .filter((b) => !b.civ || (b.civ === "多色" ? multi : civs.includes(b.civ)))
@@ -3751,7 +3751,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 数を数えて下げる軽減（countSpec）：自分のゾーンは盤面から、相手のゾーンは対戦の相手の盤面から数える。
   // → { n, unknown（一人回しで相手の数が分からない） }
   const countFor = (spec, s0 = live.current) => {
-    const fit = (c, tap) => !!c && matchCond(spec.f, c) && (!spec.f.cre || isCreature(c)) && (!spec.f.colorless || !(c.c || []).length) && (!spec.tap || tap);
+    const fit = (c, tap) => !!c && matchCond(spec.f, c) && (!spec.f.cre || isCreature(c)) && (!spec.f.colorless || !civsOf(c).length) /* 担当 twin */ && (!spec.tap || tap);
     const items = [];
     let unknown = false;
     for (const { side, zone } of spec.zones) {
@@ -3775,7 +3775,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     }
     const hit = items.filter((x) => (x.any ? (spec.f.words || []).every((w) => w === "カード") && !spec.f.civ && spec.f.cmin == null && spec.f.cmax == null : fit(x.c, x.tap)));
-    const n = spec.civs ? new Set(hit.flatMap((x) => x.c.c || [])).size : spec.distinct ? new Set(hit.map((x) => costOf(x.c))).size : hit.length;
+    const n = spec.civs ? new Set(hit.flatMap((x) => civsOf(x.c))).size /* 担当 twin：ツインパクトは両方の面の文明 */ : spec.distinct ? new Set(hit.map((x) => costOf(x.c))).size : hit.length;
     return { n, unknown };
   };
   const sympathyCost = (id, a) => {
@@ -7206,7 +7206,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
           return [];
         }
-        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(x.etb ? `効果：《${sc.n}》をバトルゾーンに出す` : `効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle", x.tap ? { tap: true } : {}));
+        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(x.etb ? (x.sum ? `効果：《${sc.n}》をコストを支払わずに召喚` : `効果：《${sc.n}》をバトルゾーンに出す`) : `効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle", { ...(x.tap ? { tap: true } : {}), ...(x.sum ? { summon: true } : {}) })); // 担当 twin：sum＝召喚
         // ニンジャ・チェンジなどで出たときは「出た時」の能力も使う
         if (x.etb && opt.auto && sc) return [effFor(x.src, "creature")].filter(Boolean);
         return [];
@@ -8277,8 +8277,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (from || parentOf(st, id))
-        change(`効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-          place(s, id, x.to, { bottom: x.bottom, tap: x.tap });
+        change(x.sum && x.to === "battle" ? `効果：《${st.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : `効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
+          place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}) });
           if (ev) stackEvo(s, id, ev);
         });
       return fxNext([], false, x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : []);
@@ -8566,7 +8566,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const crS = !!(crF.e && parseFace(crF.e, "creature").strig);
           const spS = !!(spF.e && parseFace(spF.e, "spell").strig);
           const note = (has) => (has || crS === spS || byFx ? "" : "（S・トリガーを与えられている時だけ）");
-          const oc = { text: `《${crF.n || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}`, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
+          const oc = { text: `《${(crF === c0 ? faceNames(c0)[0] : crF.n) || faceNames(c0)[0]}》（クリーチャー）を出す${note(crS)}` /* 担当 twin：面の名前 */, steps: [{ k: "self", to: "cast", spellSide: false, side: -1, byFx, src: id, auto: true }] };
           const os = { text: `《${spF.n || faceNames(c0)[1]}》（呪文）を唱える${note(spS)}`, steps: [{ k: "self", to: "cast", spellSide: true, side: -1, byFx, src: id, auto: true }] };
           // 「呪文を唱えられない」「クリーチャーを出せない」などで使えない面は出さない（チャクラ・デル・フィンなど）
           const blC = blockedBy(faceOf(c0, "creature"), "creature");
@@ -8609,11 +8609,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (byFx) delete viaRef.current[id];
         else viaRef.current[id] = "S・トリガー";
         if (!byFx) strigUsed(id);
-        return [{ k: "self", to: "battle", src: id, text: `《${s0.cards[id].n}》をバトルゾーンに出す（${info.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }];
+        return [{ k: "self", to: "battle", src: id, sum: true /* 担当 twin：召喚して出す */, text: `《${s0.cards[id].n}》をバトルゾーンに出す（${info.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }];
       }
     }
-    change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : "出す"}`, (s) => {
-      place(s, id, to, { cast: mode === "spell" });
+    // 担当 twin：コストを支払わずに「実行・使う・召喚」したクリーチャー（メクレイド・S・トリガーなど）は召喚して出る（「召喚以外の方法で出る時」に当たらない）。相手の画面は記録の「コストを支払わずに召喚」で見分ける
+    change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : isCreature(c) ? "コストを支払わずに召喚" : "出す"}`, (s) => {
+      place(s, id, to, { cast: mode === "spell", summon: mode === "creature" && to === "battle" && isCreature(c) });
       // 担当 a（13回目）：効果・S・トリガーで唱えたコスト5以上の呪文も「このターンにコスト5以上の呪文を使った」に数える（ラクリマ・クロウラー）
       if (mode === "spell" && (costOf(isSpell(c) ? c : spellFaceOf(c) || c) || 0) >= 5) s.big5 = a12Stamp(s);
     });

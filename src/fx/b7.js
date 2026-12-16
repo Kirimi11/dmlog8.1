@@ -84,7 +84,7 @@ function restSteps(r) {
   // 「このクリーチャーをコストが次に大きいほうに裏返す」（覚醒：覇音獣 五朗丸）
   if (/^このクリーチャーをコストが次に大きいほうに裏返す$/.test(r)) return [{ k: "flipself", may: false, untap: false }];
   // 「このクリーチャーをコストを支払わずに召喚してもよい」（手札から：幼夢妖精プロフェッサー・キャロット）
-  if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, etb: true }];
+  if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, etb: true, sum: true /* 担当 twin：召喚 */ }];
   // 「このクリーチャーを自分の手札からバトルゾーンに出してもよい」（“SNG”シンガー）：出た時の能力も使う
   if (/^このクリーチャーを自分の手札から(?:バトルゾーンに)?出してもよい$/.test(r)) return [{ k: "self", to: "battle", may: true, etb: true }];
   return body(r);

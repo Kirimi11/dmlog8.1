@@ -6,6 +6,7 @@
 //   s1Battle(s0, id)       … このクリーチャーがバトルする時（バトルの結果を決めたあとに待機に入れる（仮））・「バトルの後、このクリーチャーを破壊する」
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 // ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
+import { isMultiCard } from "./twin.js"; // 担当 twin
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
@@ -387,7 +388,7 @@ export function s1Hits(prev, n, ctx) {
         case "mana":
           manaIn.forEach((x, k) => {
             if (d.nth != null && m0 + k + 1 !== d.nth) return;
-            if (d.what === "多色カード" && !(n.cards[x].c && (n.cards[x].c.c || []).length > 1)) return;
+            if (d.what === "多色カード" && !(n.cards[x].c && isMultiCard(n.cards[x].c))) return; // 担当 twin：ツインパクトは両方の面の文明
             if (d.what === "ツインパクトカード" && !(n.cards[x].c && (n.cards[x].c.b || []).length)) return;
             push(w, d, i, x, `:${x}`);
           });

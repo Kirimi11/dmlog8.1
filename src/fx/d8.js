@@ -32,7 +32,7 @@ export function extra_d8(s0, ctx) {
   // このカード自身を動かす
   if (/^これを自分の墓地から山札の上に置いてもよい$/.test(s)) return [{ k: "self", to: "deck", bottom: false, tap: false, may: true }];
   if (/^このG城を墓地に置いてもよい$/.test(s)) return [{ k: "self", to: "grave", bottom: false, tap: false, may: true }];
-  if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(s)) return [{ k: "self", to: "battle", etb: true, may: true }];
+  if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(s)) return [{ k: "self", to: "battle", etb: true, may: true, sum: true /* 担当 twin：召喚 */ }];
   // 「[闇(2)]支払って、手札にあるこのカードを捨ててもよい」（幽忍 ハンゾウ）：マナの支払いは手で（仮）
   if ((m = s.match(/^\[([^\]]*)\]支払って、手札にあるこのカードを捨ててもよい$/))) return [{ k: "note", text: `捨てるなら、先に[${m[1]}(2)]をマナを手でタップして支払う` }, { k: "self", to: "grave", bottom: false, tap: false, may: true }];
   // 「このクリーチャーの「EXライフ」シールドを墓地に置いてもよい」（覚醒連結 XXDDZ）

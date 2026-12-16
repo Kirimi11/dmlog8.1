@@ -1,4 +1,5 @@
 import { extra_a, prejoin_a } from "./fx/a.js";
+import { civsForFilter } from "./fx/twin.js"; // 担当 twin
 import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
@@ -399,10 +400,14 @@ export function parseFilter(phrase) {
 export function faceHits(f, c) {
   if (!c) return [];
   const base = c._sw || c;
-  if (!(base.b || []).length) return matchFilter({ ...f, face: false }, base) ? [0] : [];
+  // 担当 twin：メクレイドの「指定の種族」は種族で見る（カード名に種族の言葉が入っているだけのカード〔封魔アビス・ムグムールなど〕は合わない）
+  const nn = (x) => (f.word || f.any ? { ...x, n: "" } : x);
+  if (!(base.b || []).length) return matchFilter({ ...f, face: false }, nn(base)) ? [0] : [];
   const g = { ...f, face: false };
-  const { b, _sw, ...top } = base;
-  return [top, ...b.map((x) => ({ ...top, a: undefined, p: undefined, ...x }))].map((x, i) => (matchFilter(g, x) ? i : -1)).filter((i) => i >= 0);
+  const { b, _sw, ...top0 } = base;
+  const top = nn(top0);
+  // 担当 twin：下の面に種族（r）が書かれていなければ、その面は種族を持たない（上の面の種族を引き継がない。種族のない呪文の面がメクレイドに合ってしまうのを防ぐ）
+  return [top, ...b.map((x) => nn({ ...top, a: undefined, p: undefined, r: undefined, ...x }))].map((x, i) => (matchFilter(g, x) ? i : -1)).filter((i) => i >= 0);
 }
 export function matchFilter(f, c) {
   if (!f || !c) return true;
@@ -420,14 +425,15 @@ export function matchFilter(f, c) {
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.kw))) return false;
   // orWord：文明が合わなくても、この言葉（種族など）を持てば合う（「闇、火、またはナイト呪文」担当 a 10回目）
-  if (f.civ && !(c.c || []).some((v) => f.civ.includes(v)) && !(f.orWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.orWord)) || (x.t || "").includes(f.orWord)))) return false;
+  const cv = civsForFilter(f, c); // 担当 twin：ツインパクトは両方の面の文明
+  if (f.civ && !cv.some((v) => f.civ.includes(v)) && !(f.orWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.orWord)) || (x.t || "").includes(f.orWord)))) return false;
   if (f.hyperMode && !c._hy) return false;
-  if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
-  if (f.multi && !((c.c || []).length > 1)) return false;
-  if (f.mono && (c.c || []).length > 1) return false;
-  if (f.notColorless && !(c.c || []).filter((v) => v !== "無色").length) return false;
+  if (f.civAll && !f.civAll.every((v) => cv.includes(v))) return false;
+  if (f.multi && !(cv.length > 1)) return false;
+  if (f.mono && cv.length > 1) return false;
+  if (f.notColorless && !cv.filter((v) => v !== "無色").length) return false;
   if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
-  if (f.notCiv && (c.c || []).includes(f.notCiv)) return false;
+  if (f.notCiv && cv.includes(f.notCiv)) return false;
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
   if (f.pmin != null || f.pmax != null) {
@@ -1548,13 +1554,14 @@ function parseSentenceCore(s0, ctx) {
       return [{ k: "choosew", what: q[1] }];
     }
     if (ctx.chooseW && /(?:選んだ|その)(?:種族|文明)/.test(s)) return [{ k: "cdefer", text: s }];
-    if ((q = s.match(/^(?:そうしたら、)?([^、。]+?)(・W)?・メクレイド(\d+)(?:する|してもよい)。?$/))) {
+    if ((q = s.match(/^(?:そうしたら、)?([^、。]+?)(・W)?・メクレイド(\d+|∞)(?:する|してもよい)。?$/))) {
       const may = /してもよい/.test(s);
       const dbl = !!q[2];
+      if (q[3] === "∞") q[3] = "9999"; // 担当 twin：メクレイド∞（コストの上限なし：無弦皇 ジャッキー）
       return [
         { k: "look", n: dbl ? 6 : 3, ...(may ? { may: true } : {}) },
         // 「マジック+アビス・メクレイド」：どちらかの種族を持てばよい。face：ツインパクトは面ごとに（コスト・種族を）調べる（その面だけ使える）
-        { k: "pick", from: "look", n: dbl ? 2 : 1, upTo: true, may: true, to: "cast", f: { ...(/\+/.test(q[1]) ? { max: +q[3], any: q[1].split("+").map((w) => ({ word: w.trim() })) } : parseFilter(`コスト${q[3]}以下の${q[1]}`)), face: true }, cond: `コスト${q[3]}以下の${q[1]}` },
+        { k: "pick", from: "look", n: dbl ? 2 : 1, upTo: true, may: true, to: "cast", f: { ...(/\+/.test(q[1]) ? { max: +q[3], any: q[1].split("+").map((w) => ({ word: w.trim() })) } : parseFilter(`コスト${q[3]}以下の${q[1]}`)), face: true }, cond: q[3] === "9999" ? `${q[1]}（コストの上限なし）` : `コスト${q[3]}以下の${q[1].replace(/\+/g, "か")}` },
         { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
       ];
     }
@@ -2555,10 +2562,11 @@ export function matchCond(f, c) {
   const k = parseInt(c.k, 10);
   const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
-  if (f.civ && !(c.c || []).some((v) => f.civ.includes(v))) return false;
+  const cv = civsForFilter(f, c); // 担当 twin：ツインパクトは両方の面の文明
+  if (f.civ && !cv.some((v) => f.civ.includes(v))) return false;
   if (f.hyperMode && !c._hy) return false;
-  if (f.civAll && !f.civAll.every((v) => (c.c || []).includes(v))) return false;
-  if (f.multi && !((c.c || []).length > 1)) return false;
+  if (f.civAll && !f.civAll.every((v) => cv.includes(v))) return false;
+  if (f.multi && !(cv.length > 1)) return false;
   if (f.cmin != null && !(k >= f.cmin)) return false;
   if (f.cmax != null && !(k <= f.cmax)) return false;
   if (f.pmin != null && !(pw >= f.pmin)) return false;
