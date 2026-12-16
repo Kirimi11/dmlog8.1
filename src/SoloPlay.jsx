@@ -13,6 +13,7 @@ import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
 import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // 担当 お手本：コンボ
+import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -94,6 +95,8 @@ const tamaCreRule = (c) => {
   if (e) TC_RULE.set(c, r); // 効果文を読み込む前は覚えない
   return r;
 };
+// 担当 a21：一人回し・対戦で覚えておく操作（戻す・ログ）の数。確かめる用に window.__histMax で変えられる
+const histMax = () => Math.max(20, (typeof window !== "undefined" && +window.__histMax) || 300);
 const SHORT = { deck: "山札", hand: "手札", battle: "バトル", mana: "マナ", shield: "シールド", grave: "墓地", hyper: "超次元", gr: "超GR", look: "見ている", use: "使う" };
 
 function setup(rows, first) {
@@ -697,7 +700,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     rd: !!room.rd, // 待合画面で「対戦開始」を押している
     g: room.g || 0, // この部屋で始めた対戦の数（準備がそろったか確かめる）
     ph: room.ph || "lobby",
-    log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j, l: vsMask(e.label), at: e.at || 0, t: e.turn })),
+    log: hist.entries.slice(Math.max(1, hist.idx - 14), hist.idx + 1).map((e, j) => ({ i: Math.max(1, hist.idx - 14) + j + (hist.off || 0), l: vsMask(e.label), at: e.at || 0, t: e.turn })), // 担当 a21：i は通し番号（古い操作を消しても変わらない）
   };
 }
 
@@ -1029,7 +1032,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       recordOppDeck(myKey(), myDl(), true, deckName); // CPUが同じデッキを使えるように、デッキリストも覚える
       if (cpuRoom()) askNewGame([myKey(), ALL_ME, cpuJobProf()]); // 似た質問を「しばらく聞かない」の数え（対戦の数）
     }
-    const es = hist.entries.slice(1, hist.idx + 1).map((e, j) => ({ k: r.gid + ":" + (j + 1), l: e.label, t: e.turn, st: e.st }));
+    const es = hist.entries.slice(1, hist.idx + 1).map((e, j) => ({ k: r.gid + ":" + (j + 1 + (hist.off || 0)), l: e.label, t: e.turn, st: e.st })); // 担当 a21：通し番号
     r.maxT = Math.max(r.maxT, ...es.map((e) => e.t || 0), 0);
     // 対戦中は、相手のデッキタイプ（相手のデッキ名）ごとの動きも覚える
     const ot = vs ? oppKeyRef.current.k : "";
@@ -1526,13 +1529,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!cpuMode) return;
     const R = demoRef.current;
     const e0 = hist.entries[0];
-    if (R.first !== e0 || hist.idx < R.idx) {
+    const off = hist.off || 0; // 担当 a21：R.idx は通し番号（古い操作を消しても続きから読む）
+    if (R.first !== e0 || off + hist.idx < R.idx) {
       R.first = e0;
-      R.idx = hist.idx;
+      R.idx = off + hist.idx;
       return;
     }
-    const from = R.idx;
-    R.idx = hist.idx;
+    const from = Math.max(0, R.idx - off);
+    R.idx = off + hist.idx;
     if (!demoOn || !vs || vsPhase !== "game") return;
     try {
       hist.entries.slice(from + 1, hist.idx + 1).forEach((e, j) => demoSee(e, hist.entries[from + j].st));
@@ -1912,10 +1916,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     loopTrack(label, n);
     setHist((h) => {
-      const entries = h.entries.slice(0, h.idx + 1);
-      entries.push({ label, turn: n.turn, st: n, at: Date.now() });
-      const cut = entries.length > 300 ? entries.length - 300 : 0;
-      return { entries: entries.slice(cut), idx: entries.length - 1 - cut };
+      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now() }, histMax()); // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
     });
   };
   // ループの検出：自分の盤面（ゾーンの中身と並び・タップ・表裏・重なり）の指紋を操作ごとに覚え、
@@ -2057,7 +2058,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
     vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
   };
-  const undo = () => hist.idx > 0 && setHist((h) => ({ ...h, idx: h.idx - 1 }));
+  const undo = () => hist.idx > (hist.off ? 1 : 0) && setHist((h) => ({ ...h, idx: h.idx - 1 })); // 担当 a21：古い操作を消したあとは、ゲーム開始まで飛ばない
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
 
   const zoneOf = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
@@ -5305,7 +5306,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
           if (cpuRoom() && j && Array.isArray(j.cards)) opp = analyzeDeck(j.cards.map((x) => ({ n: x.n, q: x.q, c: cardDb ? findCard(cardDb, x.n) : null }))).type;
         }
-        const es = hist.entries.slice(1, hist.idx + 1).map((e) => ({ l: e.label, t: e.turn }));
+        const es = [...(hist.old || []), ...hist.entries.slice(1, hist.idx + 1)].map((e) => ({ l: e.label, t: e.turn })); // 担当 a21：消した古い操作も入れる
         recordGameSummary(summarizeGame(es, { won: win, reason, me: an.type, opp, fin, tags: (n) => { const x = rows.find((y) => y.n === n); return x && x.c ? cardTags(x.c) : {}; } }));
       } catch (err) {
         console.error("game summary", err);
@@ -10433,9 +10434,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </button>
         )}
         {/* 対戦中はボタンが多く、ターンの表示が「5ター…」と切れていたので、ターンの（終了）を省き（下のボタンと中央の帯でわかる）、チャットも出るCPU対戦ではログを数字だけにする */}
-        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (vs ? oppLog.length : 0)}`}>
+        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)}`}>
           <History size={14} />
-          {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
+          {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)}
         </button>
         <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
           <Settings2 size={14} />
@@ -13152,7 +13153,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       <div ref={watchH(setFootH)} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 5, display: "flex", gap: 5, alignItems: "center", justifyContent: "center", flexWrap: "wrap", padding: "7px 8px calc(env(safe-area-inset-bottom, 0px) + 7px)", background: P.card, borderTop: `1px solid ${P.line}`, boxShadow: "0 -2px 10px rgba(0,0,0,.08)" }}>
         {/* 左：小さな操作（戻す・進む・ドロー・全アンタップ・GR召喚）、右：ターンの区切り（大きく） */}
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", flex: "1 1 auto", maxWidth: 560 }}>
-          <button onClick={undo} disabled={hist.idx === 0} style={sbtn(false, { padding: "7px 9px", opacity: hist.idx === 0 ? 0.4 : 1 })} aria-label="戻す">
+          <button onClick={undo} disabled={hist.idx <= (hist.off ? 1 : 0)} style={sbtn(false, { padding: "7px 9px", opacity: hist.idx <= (hist.off ? 1 : 0) ? 0.4 : 1 })} aria-label="戻す">
             <Undo2 size={14} />
           </button>
           <button onClick={redo} disabled={hist.idx >= hist.entries.length - 1} style={sbtn(false, { padding: "7px 9px", opacity: hist.idx >= hist.entries.length - 1 ? 0.4 : 1 })} aria-label="進む">
@@ -15375,6 +15376,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <button
               onClick={async () => {
                 const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i }));
+                if (hist.old && hist.old.length) mine.splice(1, 0, ...hist.old.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0 }))); // 担当 a21：消した古い操作のログも
                 const theirs = vs ? oppLog.map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
                 const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
                 if (!lines.length) return flash("ログがありません");
@@ -15400,6 +15402,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>自分の操作の「ここまで戻す」で、その操作をした直後の盤面に戻ります。戻したあとの操作は「進む」でやり直せます（新しく操作すると消えます）。</div>
           {(() => {
             const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn }));
+            if (hist.old && hist.old.length) mine.splice(1, 0, ...hist.old.map((e) => ({ who: "me", i: 0.5, old: 1, l: e.label, at: e.at || 0, t: e.turn }))); // 担当 a21：消した古い操作（戻せない）のログも出す
             // 相手の画面の「相手」はこちらのことなので「あなた」に言いかえる
             const theirs = vs ? oppLog.map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : [];
             const tab = vs ? logTab : "me";
@@ -15420,7 +15423,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   )}
                   <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6, borderLeft: vs ? `3px solid ${me ? "#2f6fd6" : P.accent}` : "none", background: me && e.i === hist.idx ? P.tray : "transparent", opacity: me && e.i > hist.idx ? 0.45 : 1, fontSize: 12.5 }}>
                     <span style={{ flex: 1, minWidth: 0 }}>{e.l}</span>
-                    {me && e.i !== hist.idx && (
+                    {me && !e.old && e.i !== hist.idx && (
                       <button onClick={() => logRewind(e)} style={mini}>
                         ここまで戻す
                       </button>
