@@ -669,7 +669,7 @@ const oFilter = (w0, kind) => {
   if (/アンタップしている|タップしていない/.test(w)) tapf = "untapped";
   else if (/タップしている|タップされている/.test(w)) tapf = "tapped";
   w = w.replace(/(?:アンタップしている|タップしていない|タップしている|タップされている)/, "").replace(/^、/, "");
-  const f = kind === "クリーチャー" || kind === "エレメント" ? parseFilter(w + "クリーチャー") : w ? parseFilter(w) : {};
+  const f = kind === "クリーチャー" ? parseFilter(w + "クリーチャー") : kind === "エレメント" ? (w ? parseFilter(w + "カード") : {}) : w ? parseFilter(w) : {}; // 担当 qa3：エレメントはクリーチャー以外（タマシードなど）も（公式Q&A 2023.7.21 悪魔右機 フリル）
   return { f, tapf, cond: (w0 || "") + (kind === "シールド" ? "" : kind) };
 };
 const OZ = { クリーチャー: "battle", エレメント: "battle", シールド: "shield", 手札: "hand", マナゾーンのカード: "mana" };

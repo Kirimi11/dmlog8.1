@@ -104,4 +104,9 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const DS = ((effectsOf(card("ドラゴンズ・サイン"), "spell") || {}).steps || [])[0];
   ok(!!DS && DS.to === "battle" && !matchFilter({ ...DS.f, face: true }, card("メヂカラ・コバルト・カイザー"), "hand"), "ドラゴンズ・サイン：メヂカラ・コバルト・カイザーは出せない（Q&A 2021.9.24）");
 }
+// Q&A 2023.7.21（悪魔右機 フリル）：「相手のコスト3以下のエレメント」はクリーチャー以外（タマシードなど）も選べる
+{
+  const FR = ((effectsOf(card("悪魔右機 フリル"), "creature") || {}).steps || [])[0];
+  ok(!!FR && FR.k === "oact" && FR.f.max === 3 && !FR.f.type && matchFilter(FR.f, card("NEXの手甲"), "battle"), "悪魔右機 フリル：コスト3以下のエレメント（タマシードも）を選べる（Q&A 2023.7.21）");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
