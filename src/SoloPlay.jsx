@@ -1226,6 +1226,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
   const vsSince = useRef(0);
+  const waitEndRef = useRef(null); // 担当 hunt4：相手の答えを待っている間の「ターン終了」を一度止めた
   const vsMidRef = useRef(new Set()); // 担当 hunt4：受け取ったメッセージの mid
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
@@ -3771,6 +3772,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら毎ターン攻撃します。攻撃してから終了してください（攻撃しないなら、もう一度「ターン終了」）`, 4000);
     }
     mustAtkRef.current = "";
+    // 担当 hunt4：対戦で相手が攻撃の答え（ブロック・ブレイク）を選んでいる間にターンを終えると、相手の画面で攻撃と相手のターンが重なるので、一度止める（もう一度押せば終える）
+    if (vs && vsWait && !cpuMode && waitEndRef.current !== st.turn) {
+      waitEndRef.current = st.turn;
+      return flash("相手が攻撃の答えを選んでいます。終わるまで待ってからターンを終了してください（もう一度押すと、待たずに終了します）", 5000);
+    }
+    waitEndRef.current = null;
     // CPUの質問：攻撃できるクリーチャーがいるのに、このターン攻撃しなかった理由（1ゲームに1回）
     if (cpuRoom() && st.turn >= 3 && oppSnap && Array.isArray(oppSnap.shield) && oppSnap.shield.length) {
       const can = st.z.battle.filter((id) => canAttack(id) && (!sickOf(id) || plHaste(id)));
