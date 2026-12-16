@@ -2286,6 +2286,14 @@ export default function BattleRecord() {
   const [deckOk, setDeckOk] = useState(() => deckOn());
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
+  // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
+  const [savedNote, setSavedNote] = useState("");
+  const savedTimer = useRef(null);
+  const noteSaved = (t) => {
+    setSavedNote(t);
+    clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSavedNote(""), 2200);
+  };
   const [deckVsPass, setDeckVsPass] = useState(""); // 対戦：合言葉（入れ終わったら deckVsReady）
   const [deckVsReady, setDeckVsReady] = useState(false);
   // 対戦で使った合言葉（新しい順に5つまで）。前回のものを最初から入れておく
@@ -4624,6 +4632,7 @@ export default function BattleRecord() {
       setWinnerPromoManual("");
       setBest8PromoManual("");
       setShowForm(false);
+      noteSaved("記録を更新しました");
       return;
     }
     const entry = {
@@ -4660,6 +4669,7 @@ export default function BattleRecord() {
     setWinnerPromoManual("");
     setBest8PromoManual("");
     setShowForm(false);
+    noteSaved(result === "win" ? "記録しました（勝ち）" : result === "lose" ? "記録しました（負け）" : "記録しました（分け）");
   };
 
   // 大会ごとの写真（使用デッキリスト）。「写真」タブだけに出す
@@ -6048,38 +6058,38 @@ export default function BattleRecord() {
 
   // custom pie labels that show the deck's icon image (when set) above its name
   const RADIAN = Math.PI / 180;
+  // 円グラフの名前：円の外側に、左右は円から離れる向きにそろえ、長い名前は2行に分けて枠からはみ出さないようにする
+  const pieSideLabel = (props, pctText) => {
+    const { cx, cy, midAngle, outerRadius, name } = props;
+    const cos = Math.cos(-midAngle * RADIAN), sin = Math.sin(-midAngle * RADIAN);
+    const r = outerRadius + 10;
+    const x = cx + r * cos, y = cy + r * sin;
+    const anchor = cos > 0.3 ? "start" : cos < -0.3 ? "end" : "middle";
+    const nm = String(name || "");
+    const half = Math.min(8, Math.ceil(nm.length / 2));
+    const lines = nm.length > 8 ? [nm.slice(0, half), nm.length > half + 8 ? nm.slice(half, half + 7) + "…" : nm.slice(half)] : [nm];
+    lines.push(pctText);
+    const lh = 12, h = lines.length * lh;
+    const top = sin < -0.3 ? y - h : sin > 0.3 ? y : y - h / 2;
+    const icon = deckIconMap[name];
+    const ix = anchor === "start" ? x : anchor === "end" ? x - 18 : x - 9;
+    const iy = sin > 0.3 ? top + h + 2 : top - 20;
+    return (
+      <g>
+        {icon && <image href={icon} x={ix} y={iy} width={18} height={18} />}
+        <text x={x} y={top} textAnchor={anchor} fontSize={10} fill={th("#5c5240")}>
+          {lines.map((t, i) => (
+            <tspan key={i} x={x} dy={i === 0 ? 10 : lh}>{t}</tspan>
+          ))}
+        </text>
+      </g>
+    );
+  };
   const renderOpponentPieLabel = (props) => {
-    const { cx, cy, midAngle, outerRadius, name, payload } = props;
-    const r = outerRadius + 24;
-    const x = cx + r * Math.cos(-midAngle * RADIAN);
-    const y = cy + r * Math.sin(-midAngle * RADIAN);
-    const icon = deckIconMap[name];
-    const pct = payload && typeof payload.percentage === "number" ? payload.percentage : null;
-    return (
-      <g>
-        {icon && <image href={icon} x={x - 9} y={y - 24} width={18} height={18} />}
-        <text x={x} y={y} textAnchor="middle" fontSize={10} fill={th("#5c5240")}>
-          {name}
-          {pct != null ? ` ${pct.toFixed(0)}%` : ""}
-        </text>
-      </g>
-    );
+    const pct = props.payload && typeof props.payload.percentage === "number" ? props.payload.percentage : null;
+    return pieSideLabel(props, pct != null ? `${pct.toFixed(0)}%` : "");
   };
-  const renderUnifiedPieLabel = (props) => {
-    const { cx, cy, midAngle, outerRadius, name, payload } = props;
-    const r = outerRadius + 26;
-    const x = cx + r * Math.cos(-midAngle * RADIAN);
-    const y = cy + r * Math.sin(-midAngle * RADIAN);
-    const icon = deckIconMap[name];
-    return (
-      <g>
-        {icon && <image href={icon} x={x - 9} y={y - 24} width={18} height={18} />}
-        <text x={x} y={y} textAnchor="middle" fontSize={10} fill={th("#5c5240")}>
-          {name} {payload.rate.toFixed(0)}%
-        </text>
-      </g>
-    );
-  };
+  const renderUnifiedPieLabel = (props) => pieSideLabel(props, `${props.payload.rate.toFixed(0)}%`);
 
   // recent streak (last 10, chronological)
   const streak = useMemo(() => {
@@ -6224,7 +6234,7 @@ export default function BattleRecord() {
               削除
             </button>
           )}
-          <button onClick={() => setBoardManage(null)} style={styles.closeBtn}>
+          <button onClick={() => setBoardManage(null)} style={styles.closeBtn} aria-label="閉じる">
             <X size={14} />
           </button>
           <div style={{ fontSize: 11, color: th("#94a3b8"), width: "100%" }}>
@@ -6627,7 +6637,7 @@ export default function BattleRecord() {
           <div style={styles.weekNav}>
             <button
               onClick={() => setMetaWeekOffset((v) => v - 1)}
-              style={styles.weekNavBtn}
+              style={styles.weekNavBtn} aria-label="前の週"
             >
               <ChevronLeft size={13} />
             </button>
@@ -6636,7 +6646,7 @@ export default function BattleRecord() {
             </span>
             <button
               onClick={() => setMetaWeekOffset((v) => Math.min(0, v + 1))}
-              style={styles.weekNavBtn}
+              style={styles.weekNavBtn} aria-label="次の週"
               disabled={metaWeekOffset >= 0}
             >
               <ChevronRight size={13} />
@@ -7293,7 +7303,8 @@ export default function BattleRecord() {
       )}
 
       {screen === "calendar" && (
-        <section style={styles.calendarCard}>
+        // 上の帯にくっついて枠の上が切れて見えないように、ほかの画面のカードと同じく少しあけて四方に枠をつける
+        <section style={{ ...styles.calendarCard, margin: "14px 20px 0", borderTop: `1px solid ${th("#d9cfb8")}`, borderRadius: 4 }}>
           <div style={styles.calendarNav}>
             <button
               onClick={() =>
@@ -8225,7 +8236,7 @@ export default function BattleRecord() {
           <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <span style={styles.modalTitle}>配色を選ぶ</span>
-              <button onClick={() => setThemeOpen(false)} style={styles.closeBtn}>
+              <button onClick={() => setThemeOpen(false)} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -8286,6 +8297,7 @@ export default function BattleRecord() {
               <button
                 onClick={() => setPointsBreakdownOpen(false)}
                 style={styles.closeBtn}
+                aria-label="閉じる"
               >
                 <X size={18} />
               </button>
@@ -8437,7 +8449,7 @@ export default function BattleRecord() {
             <div style={styles.weekNav}>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => v - 1)}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="前の週"
               >
                 <ChevronLeft size={13} />
               </button>
@@ -8448,7 +8460,7 @@ export default function BattleRecord() {
               </span>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => Math.min(0, v + 1))}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="次の週"
                 disabled={deckRateWeekOffset >= 0}
               >
                 <ChevronRight size={13} />
@@ -8459,7 +8471,7 @@ export default function BattleRecord() {
             <div style={styles.empty}>この週の記録はありません。</div>
           ) : (
             <>
-          <ResponsiveContainer width="100%" height={210}>
+          <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie
                 data={unifiedDeckWinRates}
@@ -8587,7 +8599,7 @@ export default function BattleRecord() {
             <Swords size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={styles.chartTitle}>週間 対戦相手デッキ内訳</span>
             <div style={styles.weekNav}>
-              <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn}>
+              <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
                 <ChevronLeft size={13} />
               </button>
               <span style={styles.weekNavLabel}>
@@ -8595,7 +8607,7 @@ export default function BattleRecord() {
               </span>
               <button
                 onClick={() => setPieWeekOffset((v) => Math.min(0, v + 1))}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="次の週"
                 disabled={pieWeekOffset >= 0}
               >
                 <ChevronRight size={13} />
@@ -8603,7 +8615,7 @@ export default function BattleRecord() {
             </div>
           </div>
           <div ref={weeklyPieRef}>
-            <ResponsiveContainer width="100%" height={190}>
+            <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
                   data={weeklyOpponentDeckPie}
@@ -10091,6 +10103,11 @@ export default function BattleRecord() {
           <Plus size={24} color={th("#fdfaf4")} strokeWidth={2.4} />
         </button>
       )}
+      {savedNote && (
+        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", whiteSpace: "nowrap" }}>
+          ✓ {savedNote}
+        </div>
+      )}
 
       {/* Add form modal */}
       {showForm && (
@@ -10100,7 +10117,7 @@ export default function BattleRecord() {
               <span style={styles.modalTitle}>
                 {editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : "対戦を記録"}
               </span>
-              <button onClick={closeForm} style={styles.closeBtn}>
+              <button onClick={closeForm} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -10614,7 +10631,7 @@ export default function BattleRecord() {
               <span style={styles.modalTitle}>
                 {editingProfileId ? "相手デッキを編集" : "相手デッキを登録"}
               </span>
-              <button onClick={closeProfileForm} style={styles.closeBtn}>
+              <button onClick={closeProfileForm} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
               </button>
             </div>
@@ -11620,6 +11637,11 @@ const baseStyles = {
     background: "transparent",
     borderRadius: 4,
     padding: 2,
+    minWidth: 30, // 指で押しやすい大きさ
+    minHeight: 30,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     cursor: "pointer",
     color: "#5c5240",
   },
@@ -12415,8 +12437,8 @@ const baseStyles = {
   },
   boardIconBtn: {
     flex: "0 0 auto",
-    width: 26,
-    height: 26,
+    width: 30,
+    height: 30,
     borderRadius: "50%",
     border: "1px solid #d9cfb8",
     background: "transparent",
@@ -12770,7 +12792,8 @@ const baseStyles = {
     background: "transparent",
     color: "#8a7a5c",
     cursor: "pointer",
-    padding: 4,
+    padding: 9, // 指で押しやすく（見た目の位置は margin で変えない）
+    margin: -5,
   },
   resultPicker: { display: "flex", gap: 8, marginBottom: 16 },
   modeToggleRow: {

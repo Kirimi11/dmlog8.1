@@ -690,7 +690,7 @@ const noAtkOnEnter = (c) => {
   const y = r && (r.steps || []).find(isNoAtkStep);
   return y ? (y.k === "restrict" ? "all" : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
@@ -1038,6 +1038,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (onVsChange) onVsChange(!!vs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!vs]);
+  // 一人回しのターン（タブを移る・閉じる前の確認に使う。対戦中は 0）
+  useEffect(() => {
+    if (onSoloTurn) onSoloTurn(vs ? 0 : st.turn || 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.turn, !!vs]);
   // 大きな知らせは少ししたら消す
   useEffect(() => {
     if (!turnBanner) return;
@@ -1227,6 +1232,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const prevSnap = oppPrevRef.current;
               oppPrevRef.current = r.opp;
               const mv = oppMoves(prevSnap, r.opp);
+              // 相手が「戻す」で同じターンの操作を取り消した：何も出ないと盤面が急に変わって見えるので、取り消した操作を知らせる
+              if (prevSnap && prevSnap.g === r.opp.g && prevSnap.turn === r.opp.turn && Array.isArray(prevSnap.log) && Array.isArray(r.opp.log) && r.opp.log.length) {
+                const top = Math.max(...r.opp.log.map((x) => (x && x.i) || 0));
+                const undone = prevSnap.log.filter((x) => x && x.i > top);
+                if (undone.length && top < Math.max(...prevSnap.log.map((x) => (x && x.i) || 0))) (flash(`相手が操作を戻しました（${undone.length === 1 ? String(undone[0].l || "").slice(0, 40) : `${undone.length}つ`}）`, 4000), setOppMove(null), setOppPlay(null));
+              }
               // 相手のクリーチャーが出た時（バラギアラ ＜ヴェロキボアロ.Star＞ など）
               const ent = mv.filter((x) => x.to === "battle" && x.from !== "battle");
               if (ent.length && oppEnterRef.current) oppEnterRef.current(ent.map((x) => x.n));
@@ -9687,16 +9698,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <b style={{ fontSize: 12, whiteSpace: "nowrap" }}>相手</b>
           <span style={{ display: "flex", gap: 2 }}>{Array.from({ length: Math.min(st.opp, 10) }, (_, i) => backS(i, 13))}</span>
           <b style={{ fontSize: 13 }}>{st.opp}</b>
-          <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを減らす">
+          <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを減らす">
             −
           </button>
-          <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを増やす">
+          <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを増やす">
             ＋
           </button>
           <span style={{ flex: 1 }} />
           {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>{st.win}ターン目に勝ち</span>}
           {!st.oppAtk && (
-            <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap" }}>
+            <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap", minHeight: 28, padding: "1px 10px" }}>
               相手の攻撃
             </button>
           )}
@@ -10012,7 +10023,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const topBar = () => (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: opt.simple ? 4 : 6 }}>
-        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended ? "（終了）" : ""}` : "ゲーム開始"}</b>
+        <b style={{ fontSize: opt.simple ? 14 : 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs ? "（終了）" : ""}` : "ゲーム開始"}</b>
         {!vs && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>}
         <span style={{ flex: 1 }} />
         <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap", ...tbPad })} aria-label="対戦">
@@ -10030,9 +10041,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {demoOn ? "お手本中" : "お手本"}
           </button>
         )}
-        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })}>
+        {/* 対戦中はボタンが多く、ターンの表示が「5ター…」と切れていたので、ターンの（終了）を省き（下のボタンと中央の帯でわかる）、チャットも出るCPU対戦ではログを数字だけにする */}
+        <button onClick={() => setShowHist(true)} style={sbtn(false, { whiteSpace: "nowrap", ...tbPad })} aria-label={`ログ ${hist.idx + (vs ? oppLog.length : 0)}`}>
           <History size={14} />
-          ログ {hist.idx + (vs ? oppLog.length : 0)}
+          {cpuRoom() ? "" : "ログ "}{hist.idx + (vs ? oppLog.length : 0)}
         </button>
         <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
           <Settings2 size={14} />
@@ -10337,16 +10349,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ))}
         </span>
         <b style={{ fontSize: 12.5 }}>{st.opp}</b>
-        <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを減らす">
+        <button onClick={() => oppShield(-1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを減らす">
           −
         </button>
-        <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px" }} aria-label="相手のシールドを増やす">
+        <button onClick={() => oppShield(1)} style={{ ...mini, padding: "0 7px", minWidth: 32, minHeight: 28, fontSize: 14 }} aria-label="相手のシールドを増やす">
           ＋
         </button>
         <span style={{ flex: 1 }} />
         {st.win > 0 && <span style={{ fontSize: 11, color: P.accent, fontWeight: 700, whiteSpace: "nowrap" }}>{st.win}ターン目に勝ち</span>}
         {!st.oppAtk && (
-          <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap" }}>
+          <button onClick={oppAttack} style={{ ...mini, whiteSpace: "nowrap", minHeight: 28, padding: "1px 10px" }}>
             相手の攻撃
           </button>
         )}
@@ -13593,7 +13605,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               }}
               style={mvBtn}
             >
-              山札へ（シャッフル）
+              山札に混ぜる
             </button>
             {st.z.battle.some((x) => x !== sel) && !selHidden && (
               <button onClick={() => setStackFor(sel)} style={mvBtn}>
@@ -13626,6 +13638,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               ))}
           </div>
+          <button onClick={() => setStackFor(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（重ねない）
+          </button>
         </Sheet>
       )}
 
@@ -14812,6 +14827,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </button>
             ))}
           </div>
+          <button onClick={() => setAltPick(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（使わない）
+          </button>
         </Sheet>
       )}
 
@@ -14863,6 +14881,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </button>
           </div>
           )}
+          {/* まちがえて動かした時のために、使わずに閉じるボタンも出す */}
+          <button onClick={() => setUseChoice(null)} style={{ ...sbtn(false), width: "100%", marginTop: 8, justifyContent: "center" }}>
+            やめる（使わない）
+          </button>
         </Sheet>
       )}
 
@@ -15102,7 +15124,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.auto} onChange={(e) => saveOpt({ ...opt, auto: e.target.checked })} />
-            効果自動処理（beta）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
+            効果自動処理（試験中）：出た時・唱えた時・S・トリガーの効果を、よくある書き方のものだけ自動で処理する（ドロー・マナ加速・サーチ・墓地回収など。相手への効果は省略）
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.payMana} onChange={(e) => saveOpt({ ...opt, payMana: e.target.checked })} />
@@ -15117,7 +15139,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             手札を重ねて1列で表示する
           </label>
           <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6, padding: "6px 0", borderTop: `1px solid ${P.line}` }}>
-            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札・墓地の束をタップすると、中身の一覧と山札の操作が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
+            使い方：カードを指で動かして、置きたいゾーン（山札・墓地の束にも）で離すと移ります。タップすると移動先や詳細を選べます。山札はタップで1枚引き、長押しで中身の一覧と山札の操作が出ます。墓地の束はタップで中身の一覧が出ます。効果の処理や攻撃・ブロックの操作は画面の下に出ます（「たたむ」で隠せます）。
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "8px 0" }}>
             <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />

@@ -1,5 +1,5 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
 import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
@@ -250,6 +250,10 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const [tab, setTab] = useState(initialTab);
   const [zoom, setZoom] = useState(null);
   const [vsOn, setVsOn] = useState(false); // 対戦中は一人回し用のタブを隠す
+  // 一人回しで2ターン目以降まで進めているときは、タブを移る・閉じる前に確かめる（盤面は残らないので、まちがえて押した時に消えないように）
+  const soloTurnRef = useRef(0);
+  const leaveSolo = () => tab !== "solo" || vsOn || soloTurnRef.current < 2 || window.confirm("一人回しの盤面は消えます。よろしいですか？");
+  const goTab = (t) => t !== tab && leaveSolo() && setTab(t);
   const main = rows.filter((x) => cardZone(x.c) === "main");
   const gr = rows.filter((x) => cardZone(x.c) === "gr");
   // 横向きのスマホなど高さが低い画面では、題名とタブを1行にまとめて盤面を広くする
@@ -261,16 +265,16 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   }, []);
   const tabs = (
     <>
-      <Tab P={P} on={tab === "solo"} onClick={() => setTab("solo")}>
+      <Tab P={P} on={tab === "solo"} onClick={() => goTab("solo")}>
         一人回し
       </Tab>
-      <Tab P={P} on={tab === "draw"} onClick={() => setTab("draw")}>
+      <Tab P={P} on={tab === "draw"} onClick={() => goTab("draw")}>
         初手ドロー
       </Tab>
-      <Tab P={P} on={tab === "first"} onClick={() => setTab("first")}>
+      <Tab P={P} on={tab === "first"} onClick={() => goTab("first")}>
         初動チェック
       </Tab>
-      <Tab P={P} on={tab === "stats"} onClick={() => setTab("stats")}>
+      <Tab P={P} on={tab === "stats"} onClick={() => goTab("stats")}>
         デッキ分析
       </Tab>
     </>
@@ -281,13 +285,13 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
         {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
         {short && vsOn && <span style={{ flex: 1 }} />}
-        <button onClick={() => (!vsOn || window.confirm("対戦を終えて閉じますか？")) && onClose()} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+        <button onClick={() => (!vsOn || window.confirm("対戦を終えて閉じますか？")) && leaveSolo() && onClose()} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
       <div style={{ display: vsOn || short ? "none" : "flex", background: P.card, borderBottom: `1px solid ${P.line}` }}>{tabs}</div>
       <div style={{ flex: 1, overflowY: "auto" }}>
-        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />}
+        {tab === "solo" && <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}
