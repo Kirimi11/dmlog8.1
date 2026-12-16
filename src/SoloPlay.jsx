@@ -25,7 +25,7 @@ import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa
 import { qa6OppTeamMinus, qa6TurnMinusTmp, qa6UndCands, qa6SplitUnd, qa6UndIds, qa6OverJoe } from "./fx/qa6.js"; // 担当 qa6
 import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
-import { qa8PayCount } from "./fx/qa8.js"; // 担当 qa8
+import { qa8PayCount, qa8AllLabel } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -7522,7 +7522,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return [];
         }
         if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
-        change(`効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         // こうして出したクリーチャーの「出た時」

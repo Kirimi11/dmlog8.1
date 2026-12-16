@@ -8,3 +8,36 @@ export function qa8PayCount(s, from, upOnly) {
   if (!upOnly) return z.length;
   return z.reduce((t, id) => t + 1 + (((s.cards || {})[id] || {}).under || []).length + (((s.cards || {})[id] || {}).up ? 1 : 0), 0);
 }
+
+// 相手の効果を自分の画面で処理する（hunt3 の「相手は自身の〜をすべて〜」）とき、ログに効果の名前と、見えるゾーンのカードの名前を出す
+// （対戦のログの「すべて」では、こちらの写しの行「相手の処理：」を出さないので、ここで名前が出ないと「バトルゾーンの2枚を墓地へ」だけになっていた）
+const PUB8 = new Set(["battle", "mana", "grave", "hyper", "abyss"]);
+export function qa8AllLabel(s0, ids, from, to, toL, by) {
+  const named = PUB8.has(from) || PUB8.has(to);
+  const ns = named ? ids.map((id) => `《${((s0.cards || {})[id] || {}).n || "カード"}》`).join("") : `${ids.length}枚`;
+  return `相手の《${by || "カード"}》の効果：${ns}を${toL(from)}から${toL(to)}へ`;
+}
+
+// 読んだ手順の後直し（effects.js の parseBody の最後。postQa7 のあと）
+// 手で処理してもらう相手への効果（k:"opp"＝相手に依頼）のすぐ後に、「その後、相手は自身の〜」「そうしたら、相手は〜」（hunt3：相手の画面で自動に処理）が続くと、
+// 相手の画面では自動の手順が先に動き、依頼はあとで手で処理されるので順番が逆になる（TOYザマス：新しいシールドを先に置いてしまう、サイバー・ハンド：山札に戻す前に引く）。
+// 「そうしたら」の手順は、依頼をしたかどうかもわからない。そこで、続きの手順も1つの依頼の文にまとめる
+const DEP8 = /^(?:その後|そうしたら|そうした場合|こうして)、/;
+export function postQa8(steps) {
+  if (!Array.isArray(steps) || steps.length < 2) return steps;
+  const out = [];
+  for (let i = 0; i < steps.length; i++) {
+    const x = steps[i];
+    if (x && x.k === "opp" && typeof x.text === "string") {
+      let t = x.text;
+      while (i + 1 < steps.length && steps[i + 1] && steps[i + 1].k === "oact" && steps[i + 1].special === "h3" && DEP8.test(String(steps[i + 1].text || ""))) {
+        t = `${t.replace(/。?$/, "。")}${String(steps[i + 1].text).replace(/。?$/, "。")}`;
+        i++;
+      }
+      out.push(t === x.text ? x : { ...x, text: t });
+      continue;
+    }
+    out.push(x);
+  }
+  return out;
+}
