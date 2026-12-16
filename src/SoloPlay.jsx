@@ -684,7 +684,7 @@ const noAtkOnEnter = (c) => {
   const y = r && (r.steps || []).find(isNoAtkStep);
   return y ? (y.k === "restrict" ? "all" : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
@@ -1024,6 +1024,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (onVsChange) onVsChange(!!vs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!vs]);
+  // 一人回しのターン（タブを移る・閉じる前の確認に使う。対戦中は 0）
+  useEffect(() => {
+    if (onSoloTurn) onSoloTurn(vs ? 0 : st.turn || 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.turn, !!vs]);
   // 大きな知らせは少ししたら消す
   useEffect(() => {
     if (!turnBanner) return;
