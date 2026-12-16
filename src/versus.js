@@ -90,7 +90,25 @@ function localCall(body) {
 const route = (body) => (isLocal(body.room) ? Promise.resolve().then(() => localCall(body)) : call(body));
 
 export const vsJoin = (room) => route({ op: "join", room, pid: playerId() });
-export const vsSendMsg = (room, seat, msg) => route({ op: "send", room, seat, msg });
+// 担当 hunt4：メッセージは部屋ごとに順番に送り、通信が一時的に切れても少し待って送り直す（mid で二重に届いても1回だけ処理する）
+const sendQ = new Map();
+export const vsSendMsg = (room, seat, msg, onRetry) => {
+  const m = { ...(msg || {}), mid: (msg && msg.mid) || Math.random().toString(36).slice(2, 9) + Date.now().toString(36) };
+  const run = async () => {
+    for (let k = 0; ; k++) {
+      try {
+        return await route({ op: "send", room, seat, msg: m });
+      } catch (e) {
+        if (k >= 9 || ["full", "bad", "big", "op"].includes(e.code)) throw e;
+        if (k === 0 && onRetry) onRetry();
+        await new Promise((ok) => setTimeout(ok, Math.min(8000, 500 * 2 ** k)));
+      }
+    }
+  };
+  const p = (sendQ.get(room) || Promise.resolve()).catch(() => {}).then(run);
+  sendQ.set(room, p);
+  return p;
+};
 export const vsSendSnap = (room, seat, snap) => route({ op: "snap", room, seat, snap });
 export const vsRestart = (room, seat) => route({ op: "restart", room, seat });
 export async function vsPoll(room, seat, since) {

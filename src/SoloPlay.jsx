@@ -583,14 +583,20 @@ function matShrink(file) {
 const hasKwLine = (c, w) => [c, ...((c && c.b) || [])].some((f) => f && f.e && new RegExp(`(?:^|\\n)\\s*${w}(?:\\s|$|[（(])`).test(String(f.e).normalize("NFKC")));
 const hasEscape = (c) => hasKwLine(c, "エスケープ");
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー");
-const vsMask = (l) => String(l || "").replace(/《[^》]+》((?:を|の)?(?:山札|シールド|見ているカード|超GR|超次元ゾーン)から手札へ)/g, "カード$1").replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
+const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面（再読み込みから続ける）
+// 担当 hunt4：見えないところ同士の動き（山札・シールド→手札、手札→山札・シールドなど）は名前を伏せて「山札から1枚を手札へ」のように送る
+const VS_HID = "(?:手札|山札の上|山札|シールド|見ているカード|超GR|超次元ゾーン|重なりの下)";
+const vsMask = (l) =>
+  String(l || "")
+    .replace(new RegExp(`((?:《[^》]+》)+)(?:を|の)(${VS_HID})から(手札|山札の上|山札の下|山札|シールド(?!（表）)(?:（裏）|ゾーン)?)(の下)?へ`, "g"), (_, ns, a, b, u) => `${a}から${(ns.match(/《/g) || []).length}枚を${b}${u || ""}へ`)
+    .replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
 // 対戦：相手の盤面の前後をくらべて、公開されたカードの動き（公開ゾーンへ入った・公開ゾーンから出た）を返す
 // → [{ n, from, to }]（from / to：battle・mana・grave・shield（表向き）・hand・deck・hshield（裏向きのシールド）・""（不明））
 const PUB_Z = ["battle", "mana", "grave", "shield"];
 function oppMoves(a, b) {
   if (!a || !b || a.g !== b.g || a.ph !== b.ph || b.ph === "lobby" || (b.turn || 0) < (a.turn || 0)) return [];
   const pub = (s) => ({
-    battle: (s.battle || []).flatMap((x) => (x && x.n ? [x.n, ...(x.un || [])] : [])),
+    battle: (s.battle || []).flatMap((x) => (x && x.n ? [x.n, ...(x.un || []).filter(Boolean)] : [])),
     mana: (s.mana || []).map((x) => x && x.n).filter(Boolean),
     grave: (s.grave || []).filter(Boolean),
     shield: (s.shield || []).filter(Boolean),
@@ -674,7 +680,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => c(u).n) } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -1239,6 +1245,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
   const vsSince = useRef(0);
+  const waitEndRef = useRef(null); // 担当 hunt4：相手の答えを待っている間の「ターン終了」を一度止めた
+  const vsMidRef = useRef(new Set()); // 担当 hunt4：受け取ったメッセージの mid
   const vsRecv = useRef(null);
   const vsSnapRef = useRef({ last: "", timer: null });
   const { db: cardDb } = useCards(!!vs);
@@ -1370,7 +1378,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
               });
           }
-          r.items.forEach((m) => vsRecv.current && vsRecv.current(m));
+          r.items.forEach((m) => {
+            if (m && m.mid) { if (vsMidRef.current.has(m.mid)) return; vsMidRef.current.add(m.mid); } // 担当 hunt4：送り直しで二重に届いたメッセージは1回だけ
+            if (vsRecv.current) vsRecv.current(m);
+          });
           fails = 0;
           setVsErr("");
         } catch (e) {
@@ -1424,6 +1435,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 300 + (r.bad ? 1500 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
+  // 担当 hunt4：対戦中の盤面をこの端末に覚える。画面を再読み込みしても、同じ合言葉で入りなおせば続きから（vsEnter で戻す）。CPU対戦の部屋は対象外
+  useEffect(() => {
+    if (!vs || String(vs.room).startsWith("cpu-")) return;
+    if (vsPhase !== "game" || vsResult) {
+      try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ }
+      return;
+    }
+    const t = setTimeout(() => {
+      try {
+        const e = hist.entries[hist.idx];
+        localStorage.setItem(VS_RESUME, JSON.stringify({ room: vs.room, seat: vs.seat, first: vs.first, g: gameNo, since: vsSince.current, turn: vsTurn, at: Date.now(), dn: deckName, e: { label: e.label, turn: e.turn, st: e.st, at: e.at }, ol: oppLog.slice(-60) }));
+      } catch { /* 入りきらないときは覚えない */ }
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist, vsTurn, vs, vsPhase, gameNo, vsResult, oppLog]);
   // 無操作の見張り：お互いに IDLE_MS 操作がなければ警告を出し、IDLE_WARN 秒たっても応答がなければルームを解散する
   const IDLE_MS = (typeof window !== "undefined" && window.__idleMs) || 10 * 60 * 1000;
   const IDLE_WARN = (typeof window !== "undefined" && window.__idleWarn) || 60;
@@ -3630,6 +3657,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ターンのはじめ：アンタップ →「自分のターンのはじめに」の効果（2つ以上なら順番を選ぶ）→ ドロー
   const nextTurn = () => {
+    // 担当 hunt4：対戦で、ターンを終えて相手に渡す前（ターンの終わりの効果を処理中）・相手のターン中は、次の自分のターンを始めない（「ターン終了」の2度押しで両方のターンになるのを防ぐ）
+    if (vs && (passAfterRef.current || vsTurnRef.current !== "me")) return;
     const noDraw = st.turn === 0 && st.first;
     const effs = st.turn > 0 && opt.auto ? null : [];
     // サイレントスキル：タップしている SS 持ちは、アンタップするかわりに SS 能力を使ってもよい（使うなら、タップしたままにする）
@@ -3738,6 +3767,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     setVsTurn("opp");
+    vsTurnRef.current = "opp"; // 担当 hunt4：次の描画を待たずに（すぐの2度押しで自分の次のターンを始めないように）
     // 「相手のターンのはじめに」の効果は、相手がアンタップしたあと（osgo を受けてから）処理する
   };
   // 相手のターンのはじめに（担当 c）：相手のアンタップのあとに処理し、終わったら相手に知らせる（相手はそれからドローする）
@@ -3768,6 +3798,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`${must.map((id) => `《${st.cards[id].n}》`).join("")}は可能なら毎ターン攻撃します。攻撃してから終了してください（攻撃しないなら、もう一度「ターン終了」）`, 4000);
     }
     mustAtkRef.current = "";
+    // 担当 hunt4：対戦で相手が攻撃の答え（ブロック・ブレイク）を選んでいる間にターンを終えると、相手の画面で攻撃と相手のターンが重なるので、一度止める（もう一度押せば終える）
+    if (vs && vsWait && !cpuMode && waitEndRef.current !== st.turn) {
+      waitEndRef.current = st.turn;
+      return flash("相手が攻撃の答えを選んでいます。終わるまで待ってからターンを終了してください（もう一度押すと、待たずに終了します）", 5000);
+    }
+    waitEndRef.current = null;
     // CPUの質問：攻撃できるクリーチャーがいるのに、このターン攻撃しなかった理由（1ゲームに1回）
     if (cpuRoom() && st.turn >= 3 && oppSnap && Array.isArray(oppSnap.shield) && oppSnap.shield.length) {
       const can = st.z.battle.filter((id) => canAttack(id) && (!sickOf(id) || plHaste(id)));
@@ -5273,7 +5309,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) startFx(id, "tapped");
   };
   // ---------- 対戦 ----------
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000));
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg, () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -5386,6 +5422,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     try {
       const room = await roomKey(pass);
       const r = await vsJoin(room);
+      // 担当 hunt4：同じ部屋の対戦の途中で画面を再読み込みしていたら、覚えていた盤面から続ける（相手がまだ同じ対戦をしているときだけ）
+      {
+        let sv = null;
+        try { sv = JSON.parse(localStorage.getItem(VS_RESUME) || "null"); } catch { sv = null; }
+        if (sv && sv.room === room && sv.seat === r.seat && sv.e && sv.e.st && Date.now() - (sv.at || 0) < 12 * 3600 * 1000) {
+          const pl = await vsPoll(room, r.seat, r.len).catch(() => null);
+          const o = pl && pl.opp;
+          if (o && o.ph === "game" && o.g === sv.g) {
+            vsSince.current = Math.min(sv.since || 0, r.len);
+            setVs({ room, seat: r.seat, first: sv.first || r.first });
+            setVsOpen(false);
+            setVsReady(false);
+            readyRef.current = false;
+            setGameNo(sv.g);
+            setVsPhase("game");
+            setVsTurn(sv.turn || null);
+            setVsResult(null);
+            vsResultRef.current = null;
+            setOppLog(Array.isArray(sv.ol) ? sv.ol : []);
+            setHist({ entries: [{ ...sv.e, label: `${sv.e.label}（再読み込みのあと、続きから）` }], idx: 0 });
+            setVsBusy("");
+            flash("対戦の続きから再開しました", 4000);
+            return;
+          }
+        }
+        try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ }
+      }
       vsSince.current = r.len;
       setVs({ room, seat: r.seat, first: r.first });
       setVsPhase("lobby");
@@ -5445,6 +5508,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const [cpuDeckPick, setCpuDeckPick] = useState(false); // 待合画面：CPUのデッキを選ぶ
   const vsLeave = () => {
+    try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
     setCpuJob(null);
     setVs(null);
     setVsPhase("lobby");
@@ -5825,9 +5889,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`${by}の効果：${tg.map((id) => `《${live.current.cards[id].n}》`).join("")}に封印が付きました`, 4000);
     }
     if (m.shtop && !live.current.z.shield.length) return flash(`${by}の効果：シールドがないので、シールドの上に置けません（何も起きません）`, 4000); // 担当 qa6：煌龍 サッヴァーク
-    const names = ids.map((id) => (live.current.cards[id].up || (from !== "shield" && m.to !== "shield") ? `《${live.current.cards[id].n}》` : from === "deck" ? "山札の上のカード" : "シールド")).join(""); // 裏向きのシールドになるカードの名前は出さない
+    const names0 = ids.map((id) => (live.current.cards[id].up || (from !== "shield" && m.to !== "shield") ? `《${live.current.cards[id].n}》` : null)); // 裏向きのシールドになるカードの名前は出さない
+    const hid0 = names0.filter((x) => !x).length; // 担当 hunt4：名前を出さないカードは「シールド2つ」のようにまとめる（「シールドシールド」にしない）
+    const names = names0.filter(Boolean).join("") + (hid0 ? `${names0.some(Boolean) ? "と" : ""}${from === "deck" ? "山札の上のカード" : "シールド"}${hid0 > 1 ? `${hid0}${from === "deck" ? "枚" : "つ"}` : ""}` : "");
+    const fromT = ["hand", "deck", "look", "gr"].includes(from) && m.to !== "tap" && m.to !== "untap" ? `${ZN[from]}から` : ""; // 担当 hunt4：見えないところからの動きは元の場所も書く（相手に送るときに名前を伏せるため）
     if (m.brk || (from === "shield" && m.to === "hand")) markGrant(ids);
-    change(`${by}の効果：${names}を${m.to === "tap" || m.to === "untap" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
+    change(`${by}の効果：${names}を${fromT}${m.to === "tap" || m.to === "untap" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
       ids.forEach((id) => {
         if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: true } : {}) };
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
@@ -15058,7 +15125,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <div key={i} style={{ display: "flex", gap: 8, padding: "7px 0", borderTop: i ? `1px solid ${P.line}` : "none", marginTop: i ? 0 : 8 }}>
                 {c ? <CardImage card={c} name={n} width={64} onClick={() => onZoom({ c, n })} /> : <CardBack w={64} />}
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{i + 1}. {n}</div>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>{i + 1}. {n || "裏向きのカード"}</div>
                   {c && <div style={{ color: P.sub, fontSize: 11 }}>{[c.t, (c.c || []).join("/"), c.k != null ? `コスト${c.k}` : "", c.p ? `パワー${c.p}` : ""].filter(Boolean).join("　")}</div>}
                   {txt.length > 0 && <div style={{ marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 120, overflowY: "auto" }}>{txt.join("\n")}</div>}
                 </div>
@@ -15380,8 +15447,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               ))}
             <button
               onClick={async () => {
-                const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i }));
-                const theirs = vs ? oppLog.map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
+                const mine = hist.entries.map((e) => ({ who: vs ? "me" : "", t: e.turn, l: e.label, at: e.at || 0, i: e.i })).filter((e) => !(vs && /^相手の処理：/.test(e.l))); // 担当 hunt4：相手が自分で動かしたカードの行は相手の行と重なるので、合わせたログでは出さない
+                const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l))).map((e) => ({ who: "opp", t: e.t, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0 })) : [];
                 const lines = [...mine.map((e, i) => ({ ...e, i })), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? (x.i || 0) - (y.i || 0) : 0));
                 if (!lines.length) return flash("ログがありません");
                 let imgs;
@@ -15407,9 +15474,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {(() => {
             const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn }));
             // 相手の画面の「相手」はこちらのことなので「あなた」に言いかえる
-            const theirs = vs ? oppLog.map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : [];
+            const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l))).map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : []; // 担当 hunt4：「相手の処理：」はこちらが動かしたカードの写しなので、相手の行には出さない
             const tab = vs ? logTab : "me";
-            const list = (tab === "me" ? mine : tab === "opp" ? theirs : [...mine, ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : 0)));
+            const list = (tab === "me" ? mine : tab === "opp" ? theirs : [...mine.filter((e) => !/^相手の処理：/.test(e.l)), ...theirs].sort((x, y) => x.at - y.at || (x.who === y.who ? x.i - y.i : 0)));
             let prevHead = null;
             return list.map((e, k) => {
               const headKey = `${e.who}:${e.t}`;
