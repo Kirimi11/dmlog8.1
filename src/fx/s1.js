@@ -182,6 +182,23 @@ function bodySteps(body, opp) {
 }
 
 const wCache = new Map();
+// 条件つきのキーワード（バラバラエティ・マナ武装など）：条件を盤面から確かめられるものは「〜あれば、」の文にして自動で処理する
+// ・バラバラエティN：コストが異なる自分のエレメントがN以上（決まった条件）
+// ・マナ武装・シビルカウント・レインボーナス・ラビリンス・<鬼タイム>：本文に条件（「〜あれば、」「〜なら、」）が書いてあるときだけ
+export function pfxLiftS1(pfx, body) {
+  const p = String(pfx || "").normalize("NFKC").trim();
+  let m;
+  if ((m = p.match(/^バラバラエティ\s*(\d+)$/))) return `コストが異なる自分のエレメントが${m[1]}体以上あれば、${body}`;
+  if (/^(?:(?:龍)?マナ武装\s*\d+|シビルカウント\s*\d+|レインボーナス|ラビリンス|<鬼タイム>)$/.test(p) && /^[^、。「」]{2,60}?(?:あれば|なら|多ければ|少なければ)、/.test(body)) return body;
+  return null;
+}
+// 上の文を手順にする（mk：本文を手順にする関数）。条件が読めない・手で処理が残るときは null（これまでどおり「手で処理」）
+export function pfxStepsS1(pfx, body, mk) {
+  const t = pfxLiftS1(pfx, body);
+  if (!t) return null;
+  const st = mk(t);
+  return st && st.length && st[0].k === "if" && st[0].c && !st.some((y) => y.k === "manual") ? st : null;
+}
 export function s1Watchers(card) {
   if (!card || !card.e) return [];
   const key = card.e;
@@ -241,7 +258,7 @@ export function s1Watchers(card) {
     // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
     const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
     if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
-    if (pfx) steps = [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
+    if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, opp)) || [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
     if (d.manualOnly) steps = [{ k: "manual", text: `（召喚する時の能力。コストを減らす分などは手で直す）${body}` }];
     if (!steps.length && !d.after) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;

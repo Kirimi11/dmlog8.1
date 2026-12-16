@@ -9,7 +9,7 @@
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
-import { s1Watchers } from "./s1.js";
+import { s1Watchers, pfxStepsS1 } from "./s1.js";
 import { oppEnterC4Run } from "./c4.js";
 
 const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
@@ -193,7 +193,7 @@ function turnLine(l, pre, zone0) {
   if (dm) steps = drawX(dm[1]);
   else if (/^(?:この|その)(?:クリーチャー|カード)をアンタップする時/.test(body) || /^カードをアンタップした時/.test(body) || /そのクリーチャー(?:と|を)このクリーチャー|裏返しリンク|リンクさせる/.test(body)) steps = man(body);
   else steps = bodySteps(body, { each: side === "each", noThat: true });
-  if (pre) steps = man(`${pre}：条件を満たしていれば、${body}`);
+  if (pre) steps = pfxStepsS1(pre, body, (t) => bodySteps(t, { each: side === "each", noThat: true })) || man(`${pre}：条件を満たしていれば、${body}`); // 本文に条件があるキーワードは自動で（pfxStepsS1）
   return { ev: "turn", ph, side, zone: zone || null, first, steps };
 }
 // 「N枚まで余分に引く」「もう1枚余分に引いてもよい」
@@ -352,7 +352,7 @@ export function s5Watchers(card) {
     else if (/バトルは行われない|その攻撃を中止|相手のシールドを\d(?:枚|つ)ブレイクする|ターンを終了|ゲームに負け/.test(body)) steps = man(body);
     else if (opts.length) steps = man(`${body}${opts.map((o) => `／${o}`).join("")}`);
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
-    if (pfx) steps = man(`${pfx}：条件を満たしていれば、${body}`);
+    if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) })) || man(`${pfx}：条件を満たしていれば、${body}`);
     if (condTxt) steps = man(`${condTxt}なら、${body}`);
     // 「そのクリーチャーを墓地から出す」（破壊されたクリーチャー）
     if (d.ev === "destroyed" && /^そのクリーチャーを(?:自分の)?墓地から(?:バトルゾーンに)?出す。?$/.test(body)) steps = [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, thatPick: true, cond: "その（破壊された）クリーチャー" }];

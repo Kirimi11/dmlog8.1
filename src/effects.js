@@ -301,6 +301,16 @@ export function parseFilter(phrase) {
       return { civ, ...(ty ? { type: ty[1] } : {}) };
     }
   }
+  // 「コスト2以下のドラグハート1枚、または、コスト4以下の火のドラグハート」：それぞれの条件のどちらかに合えばよい（anyF）
+  {
+    const om = p.match(/^(.+?(?:クリーチャー|カード|呪文|ドラグハート|オーラ|タマシード|ウエポン|フォートレス))を?(?:\d+(?:枚|体|つ))?、?または、?(.+)$/);
+    // 後ろ側にも自分の条件（コスト・パワー・文明・能力）があるときだけ。「コスト5以下の、タマシードまたは呪文」のように前の条件が両方にかかるものは今までどおり
+    if (om && !/または/.test(om[1]) && /コスト\d|パワー|(?:光|水|闇|火|自然)の|「/.test(om[2]) && !/^[^、]*の、/.test(om[1])) {
+      const fa = parseFilter(om[1]);
+      const fb = parseFilter(om[2]);
+      if (!fa.loose && !fb.loose && Object.keys(fa).length && Object.keys(fb).length) return { anyF: [fa, fb] };
+    }
+  }
   const f = {};
   const take = (re, fn) => {
     const m = p.match(re);
@@ -416,6 +426,7 @@ export function matchFilter(f, c, zone) {
   if (zone === "battle") c = battleFace(c); // 担当 twin
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
+  if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   const k = parseInt(c.k, 10);
@@ -654,6 +665,8 @@ const oFilter = (w0, kind) => {
 const OZ = { クリーチャー: "battle", エレメント: "battle", シールド: "shield", 手札: "hand", マナゾーンのカード: "mana" };
 function parseOppAct(s) {
   let m;
+  // 「〜を1体破壊し、その後、〜1枚につき、〜」のように2つの文がまざったものは読まない（文を分けて読む）
+  if (/その後、|につき、/.test(s)) return null;
   // 「自分の手札の枚数以下のコストを持つ相手のクリーチャー」：コストの条件を「相手の」のあとへ。「すべて、持ち主の」の読点は取る
   s = s.replace(/^((?:自分の)?(?:手札|選ばれたカード)の(?:枚)?数以下のコストを持つ)相手の/, "相手の$1").replace(/をすべて、(?=持ち主の|破壊|手札|マナ|墓地|山札)/, "をすべて");
   // 「相手のタップしているクリーチャーを好きな数選び、〜してもよい」
@@ -899,9 +912,15 @@ function parseExtra(s, s0, ctx) {
     if (m[1] === "すべて") return [{ k: "all", from: "shield", to: "hand", brk: true, may, f: {} }];
     return [{ k: "pick", from: "shield", n: +m[1], may, to: "hand", brk: true, f: {}, cond: "" }];
   }
+  // 「このクリーチャーの下にあるカード1枚につき、〜を1体選び、〜する」：下のカードの枚数だけ選ぶ（《無限龍ファタル・スパイラル》など）
+  if ((m = s.match(/^この(?:クリーチャー|カード)の下に(?:ある|重ねた|重ねてある)カード1枚につき、(.+)$/))) {
+    const r = parseSentence2(m[1], ctx);
+    if (Array.isArray(r) && r.length === 1 && r[0].k === "pick" && r[0].n === 1 && !r[0].dynN) return [{ ...r[0], dynN: "under", upTo: !!(r[0].upTo || r[0].may), cond: `${r[0].cond || ""}（下のカード1枚につき1つ）` }];
+    return [{ k: "manual", text: s }];
+  }
   // このクリーチャーの下にあるカードを動かす
   if ((m = s.match(/^この(?:クリーチャー|カード)の下に(?:ある|重ねた|重ねてある|の?ある)、?(.*?)を、?(\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(まで)?、?(?:見ないで)?(?:選び|選んで)?、?(?:自分の)?(.+)$/))) {
-    const d = destX(m[4]);
+    const d = /につき|その後|[しきえり]、/.test(m[1]) ? null : destX(m[4]); // 「下にあるカード1枚につき、〜を選ぶ」は下のカードを動かす文ではない
     const w = m[1].replace(/^カード$/, "");
     if (d && d.to !== "under" && d.to !== "cast") return mkPick(["under"], NUMOF(m[2]), m[3], may || !!m[3], d, w, { host: "self" });
   }
@@ -914,11 +933,12 @@ function parseExtra(s, s0, ctx) {
   }
   // 「〈条件〉をN枚、自分の手札またはマナゾーンから〜」「自分の墓地から呪文1枚を手札に戻す」など（ゾーンを2〜3つ書いたものも）
   {
-    const a = s.match(new RegExp(`^(.*?)を、?(\\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(まで)?、?(?:コストを支払わずに)?(?:自分の、?)?(${ZONES_RE})から、?(?:選び、)?(?:自分の)?(.+)$`));
+    let a = s.match(new RegExp(`^(.*?)を、?(\\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(まで)?、?(?:コストを支払わずに)?(?:自分の、?)?(${ZONES_RE})から、?(?:選び、)?(?:自分の)?(.+)$`));
+    if (a && /その後|につき|。|[しきえり]、/.test(a[1])) a = null; // 前の文・数え方がまざった〈条件〉は読まない（文を分けて読む）
     const b = !a && s.match(new RegExp(`^自分の、?(${ZONES_RE})から、?(.*?)(?:を、?)?(\\d+|好きな数|好きな枚数|すべて)(?:枚|体|つ)?(?:を)?(まで)?、?(?:選び、|選んで)?(?:自分の)?(.+)$`));
     if (a || b) {
       const [cond0, n, upTo, zt, rest] = a ? [a[1], a[2], a[3], a[4], a[5]] : [b[2], b[3], b[4], b[1], b[5]];
-      const cond = cond0.replace(/^自分の/, "").replace(/^、/, "");
+      const cond = cond0.replace(/^自分の/, "").replace(/^、/, "").replace(/を探索し、?$/, ""); // 「〜から呪文を探索し、1枚を手札に加える」
       const d = destX(rest) || (/^(?:選ぶ|選んでもよい)。?$/.test(rest) ? null : null);
       if (d && !/相手|プレイヤー/.test(cond)) {
         const zs = zonesOf(zt);
@@ -1662,9 +1682,11 @@ function parseSentenceCore(s0, ctx) {
     return [{ k: "pick", from: ZONE[m[3]], n: +m[2], upTo: false, may: mayOf(s), to: "battle", bottom: false, tap: !!m[4], f: { ...f, manaLt: true }, cond: `マナの枚数よりコストが小さい${m[1]}` }];
   }
   // 「〈条件〉をN枚、自分の墓地から手札に戻す」など
-  if ((m = s.match(/^(.*?)(?:を)?(\d+|好きな数)(?:枚|体|つ)?(まで)?、?自分の(墓地|マナゾーン|手札|山札|シールドゾーン)から(?:自分の)?(.*)$/)) || (m = s.match(/^自分の(墓地|マナゾーン|手札|山札|シールドゾーン)から、?(.*?)を(\d+)(?:枚|体)?(まで)?(?:選び、)?(?:自分の)?(.*)$/))) {
+  // 1つ目の書き方は「〈条件〉を」に「その後」「につき」（前の文・数え方）がまざっていない時だけ（まざっていると文を分けて読む）
+  let m1 = null;
+  if (((m = m1 = s.match(/^(.*?)(?:を)?(\d+|好きな数)(?:枚|体|つ)?(まで)?、?自分の(墓地|マナゾーン|手札|山札|シールドゾーン)から(?:自分の)?(.*)$/)) && !/その後|につき|。|[しきえり]、/.test(m1[1])) || ((m1 = null), (m = s.match(/^自分の(墓地|マナゾーン|手札|山札|シールドゾーン)から、?(.*?)を(\d+)(?:枚|体)?(まで)?(?:選び、)?(?:自分の)?(.*)$/)))) {
     let cond, n, upTo, zone, rest;
-    if (/^自分の/.test(s)) [, zone, cond, n, upTo, rest] = m;
+    if (!m1) [, zone, cond, n, upTo, rest] = m;
     else [, cond, n, upTo, zone, rest] = m;
     const to = destOf(rest);
     if (to && !/相手/.test(cond)) {
@@ -1715,7 +1737,7 @@ function parseSentenceCore(s0, ctx) {
   // このクリーチャー自身を動かす
   // 墓地などで誘発する能力の「このクリーチャーが自分の墓地にあれば、」は、置き場所の条件なので読み飛ばす（誘発は置き場所で決める）
   if ((m = s.match(/^この(?:クリーチャー|カード|呪文)が自分の(?:墓地|マナゾーン|超次元ゾーン|手札)にあ(?:れば|り[^、。]*?ば)、(.+)$/))) return parseSentence2(m[1], ctx);
-  if ((m = s.match(/^このクリーチャーを(?:自分の(?:墓地|マナゾーン|手札)から)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/))) return [{ k: "self", to: "battle", may: mayOf(s) }];
+  if ((m = s.match(/^この(?:クリーチャー|フィールド|タマシード)を(?:自分の(?:墓地|マナゾーン|手札)から)?(?:バトルゾーンに)?出(?:す|してもよい)。?$/))) return [{ k: "self", to: "battle", may: mayOf(s) }];
   if ((m = s.match(/^このクリーチャーを(破壊|持ち主の手札に戻|手札に戻|マナゾーンに置|山札の(?:一番)?下に置)(?:する|す|く|してもよい|いてもよい)。?$/))) {
     const to = destOf(m[1]);
     return [{ k: "self", to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", may: mayOf(s) }];
@@ -1750,7 +1772,9 @@ function parseSentenceCore(s0, ctx) {
 const STEM = [["引き", "引く"], ["捨て", "捨てる"], ["置き", "置く"], ["加え", "加える"], ["戻し", "戻す"], ["出し", "出す"], ["見て", "見る"], ["破壊し", "破壊する"]];
 export function parseSentence2(s, ctx) {
   const r = parseSentence(s, ctx);
-  if (r.length !== 1 || r[0].k !== "manual") return r;
+  // 読めない文（manual）か、「相手に頼む」（opp）になった「〜し、その後、〜」の文は、分けて読んでみる
+  const oppJoin = r.length === 1 && r[0].k === "opp" && /し、(?:その後、)?/.test(s);
+  if (r.length !== 1 || (r[0].k !== "manual" && !oppJoin)) return r;
   for (const [a, b] of STEM) {
     const i = s.indexOf(a + "、");
     if (i < 0) continue;
@@ -1759,7 +1783,7 @@ export function parseSentence2(s, ctx) {
     const c2 = { ...ctx };
     const l = parseSentence(left, c2);
     const rr = parseSentence2(right, c2);
-    if (l.every((x) => x.k !== "manual") && rr.every((x) => x.k !== "manual")) {
+    if (l.every((x) => x.k !== "manual") && rr.every((x) => x.k !== "manual") && (!oppJoin || ![...l, ...rr].every((x) => x.k === "opp"))) {
       Object.assign(ctx, c2);
       return [...l, ...rr];
     }
