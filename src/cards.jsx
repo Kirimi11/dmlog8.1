@@ -2645,9 +2645,9 @@ function FilterPanel({ f, styles, onClose }) {
               </button>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 13 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 14, rowGap: 4, marginTop: 8, fontSize: 13 }}>
             {[["all", "全て"], ["multi", "多色のみ"], ["mono", "単色のみ"]].map(([v, l]) => (
-              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <label key={v} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer", whiteSpace: "nowrap" }}>
                 <input type="radio" checked={f.civMode === v} onChange={() => f.setCivMode(v)} />
                 {l}
               </label>
@@ -3163,11 +3163,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                         <Plus size={16} />
                       </button>
                     </div>
-                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
+                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                       拡大
                     </button>
                     {fmt.id === "duepa" && partner !== x.n && canBePartner(x.c) && (
-                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: "2px 8px", fontFamily: "inherit", cursor: "pointer" }}>
+                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                         パートナー
                       </button>
                     )}
