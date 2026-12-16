@@ -5037,6 +5037,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const hz = zoneOf(s0, h);
       const from = hz === "shield" ? "表向きのシールドの" : hz === "hyper" ? "超次元ゾーンの" : "手札の";
       change(selfGone ? `革命チェンジ：${from}《${hn}》を出す（《${an}》は自分の能力でバトルゾーンを離れている）` : `革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
+        // 担当 qa4：出るカードが置換効果（相手のゾロ・ア・スタートなど）でバトルゾーンに出られないときは、入れ替えは失敗して何も起きない（公式Q&A 2026.6.12・総合ルール 701.26b）
+        if (!selfGone && qa4RevFails(s, h)) return false;
         if (!selfGone) {
           if (hz === "shield") {
             place(s, at, "shield");
@@ -5048,6 +5050,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.atk = { ...s.atk, id: h };
       });
     }
+    if (kind === "change" && !selfGone && zoneOf(live.current, h) !== "battle") return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、革命チェンジは失敗しました（《${an}》がそのまま攻撃します）`, 4500); // 担当 qa4
     if (opt.auto) {
       startFx(h, "creature");
       if (kind === "change") {
@@ -5057,6 +5060,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (fr.length) queue([mkEff(h, s0.cards[h].n, fr, "frev")]);
       }
     }
+  };
+  // 担当 qa4：革命チェンジで出るカードが、出る時の置換効果でバトルゾーン以外に行くか（写しで試す。noEnterRef の印は元にもどす）
+  const qa4RevFails = (s, h) => {
+    const t = clone(s);
+    const had = noEnterRef.current.has(h);
+    place(t, h, "battle", { tap: true });
+    if (!had) noEnterRef.current.delete(h);
+    return zoneOf(t, h) !== "battle";
   };
   // 相手の攻撃（ニンジャ・ストライクを使う場面）
   // 手札の同じ名前のカードは1つにまとめる
