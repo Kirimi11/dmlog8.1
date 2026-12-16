@@ -3098,6 +3098,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 style={{ position: "relative", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
                 onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
+                  // −・＋などのボタンを押したときは指を追わない（追うとクリックがボタンに届かず減らせない）
+                  if (e.target.closest && e.target.closest("button")) {
+                    swipe.current = null;
+                    return;
+                  }
                   swipe.current = { x: e.clientX, y: e.clientY, used: false };
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);
