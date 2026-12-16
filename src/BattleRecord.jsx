@@ -8436,7 +8436,7 @@ export default function BattleRecord() {
           </div>
           <LazyCharts h={150}>{(R) => (
           <R.ResponsiveContainer width="100%" height={150}>
-            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+            <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
               <R.CartesianGrid stroke={th("#e6ddc6")} vertical={false} />
               <R.XAxis
                 dataKey="name"
