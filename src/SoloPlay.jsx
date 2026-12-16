@@ -21,7 +21,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivOk } from "./fx/a11.js"; // 担当 a（11回目）
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
-import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1 } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
+import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
@@ -3948,6 +3948,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (!opt.auto) return;
     const effs = [];
+    // 担当 s1：「各ターンに1度、相手が呪文を唱えた時」など（src/fx/s1.js の s1OppUse）
+    effs.push(...s1OppUse(s0, used.map((u) => ({ ...u, oc: cardDb ? findCard(cardDb, u.n) : null })), s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "oppuse", { name: h.oppName, opp: true })));
     used.forEach((u) => {
       const oc = cardDb ? findCard(cardDb, u.n) : null;
       const sp = u.spell || (oc && isSpell(oc));

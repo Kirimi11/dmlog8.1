@@ -142,6 +142,8 @@ const HEADS = [
   [/^相手のクリーチャーが(?:バトルゾーンを)?離れた時/, () => ({ ev: "oleave" })],
   [/^相手のクリーチャーが破壊された時/, () => ({ ev: "odestroy" })],
   [/^(?:バトルゾーンにある)?相手のクリーチャーが(はじめて)?タップ(?:し|され)た時/, (m) => ({ ev: "otap", first: !!m[1] })],
+  // 相手がカードを使った時（対戦の相手のログから。oppUseWatchers が読まない書き方：各ターンに1度・はじめて・それを使うものなど）
+  [/^相手が、?(?:自身の)?(?:手札から)?(.{0,20}?)(呪文|クリーチャー|カード)を(唱えた|召喚した|実行した|使った)時/, (m) => (/が|を|この|その/.test(m[1]) ? null : { ev: "ouse", what: m[1].replace(/の$/, ""), spell: m[2] !== "クリーチャー", creature: m[2] !== "呪文" })],
   // 相手がこのクリーチャー（自分のクリーチャー）を選んだ時
   [/^(?:相手がこのクリーチャーを選んだ時|相手プレイヤーによってこのクリーチャーが選ばれた時)/, () => ({ ev: "chosen", selfOnly: true })],
   [/^相手が自分のクリーチャー(?:またはタマシード)?を選んだ時/, () => ({ ev: "chosen" })],
@@ -601,5 +603,47 @@ export function zoneUseS1(card) {
     });
   }
   zuCache.set(card.e, out);
+  return out;
+}
+
+// ---------- 進化元の種族・文明を問わない（「このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい」） ----------
+// → { race, civ }（問わないもの）か null。effects.js の evoMatch が使う
+export function evoAnyS1(c) {
+  if (!c) return null;
+  const e = [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n").normalize("NFKC");
+  const m = e.match(/(?:^|\n)\s*(?:[A-Z]{2}\s*[−\-―]\s*)?(?:この(?:クリーチャー|タマシード)の上に、?(?:自分の)?(?:どの|どんな|好きな)(種族|文明)の(?:NEOクリーチャーまたは)?進化クリーチャーを置いてもよい|(?:どの|どんな|好きな)(種族|文明)の進化クリーチャーを、?この(?:クリーチャー|タマシード)の上に置いてもよい)/);
+  if (!m) return null;
+  const k = m[1] || m[2];
+  return { race: k === "種族", civ: k === "文明" };
+}
+// 進化元の条件から、問わないもの（種族の言葉・文明）を外す
+export function evoRelaxS1(f, any) {
+  if (!f || !any) return f;
+  const g = { ...f };
+  if (any.race) delete g.word;
+  if (any.civ) delete g.civ;
+  if (g.any) g.any = g.any.map((x) => evoRelaxS1(x, any));
+  return g;
+}
+
+// ---------- 相手がカードを使った時（対戦） ----------
+// used：[{ n, oc（カードの情報。なければ null）, spell }] → [{ w, name, steps, oppName }]
+export function s1OppUse(s0, used, ctx) {
+  const out = [];
+  if (!s0 || !used || !used.length) return out;
+  (s0.z.battle || []).forEach((w) => {
+    if (!live(s0, w)) return;
+    s1Watchers(s0.cards[w].c).forEach((d, i) => {
+      if (d.ev !== "ouse" || !turnOk(d, ctx)) return;
+      used.forEach((u) => {
+        const sp = u.spell || (!!u.oc && /呪文/.test(u.oc.t || "") && !isCr(u.oc));
+        if (sp ? !d.spell : !d.creature) return;
+        if (d.f && Object.keys(d.f).length && !(u.oc && fOk(d.f, u.oc))) return;
+        if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y));
+        out.push({ w, name: s0.cards[w].n, steps, oppName: u.n });
+      });
+    });
+  });
   return out;
 }

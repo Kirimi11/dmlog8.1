@@ -18,7 +18,7 @@ import { normA10, extra_a10 } from "./fx/a10.js"; // 担当 a（10回目）
 import { normA11, extra_a11 } from "./fx/a11.js"; // 担当 a（11回目）
 import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
-import { normS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
+import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
@@ -3002,7 +3002,8 @@ export function evoMatch(info, c) {
   if (!info || !info.alts.length) return true;
   // シンカライズのタマシードは、クリーチャーとして扱う
   const cc = c && !/クリーチャー/.test(c.t || "") && [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || "")) ? { ...c, t: "クリーチャー" } : c;
-  return info.alts.some((f) => f.loose || matchFilter(f, cc));
+  const anyS1 = evoAnyS1(cc); // 担当 s1：「このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい」（src/fx/s1.js）
+  return info.alts.some((f) => f.loose || matchFilter(f, cc) || (!!anyS1 && matchFilter(evoRelaxS1(f, anyS1), cc)));
 }
 
 // 「自分の他のジョーカーズが離れた時、それの出た時にトリガーする能力を1つ使ってもよい」（富士山ッピング）
