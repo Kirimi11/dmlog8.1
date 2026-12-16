@@ -9023,7 +9023,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // まだ選んでいない：候補を1つ選ぶ（カード・選択肢の札）
         // 相手のカードを選ぶ画面（data-opick）：強そうなもの（パワー・コストの大きいもの）から選ぶ
         const opk = [...document.querySelectorAll("[data-opick]")].filter((d) => d.offsetParent !== null).sort((a, b) => +b.dataset.opick - +a.dataset.opick);
-        const cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
+        let cands = opk.length ? opk : [...document.querySelectorAll('div[style*="max-height: 260px"] div[style*="cursor: pointer"]')].filter((d) => d.offsetParent !== null);
+        // 相手の効果で自分のカードを手放す（破壊・捨てる・マナへなど）：コストの小さいものから
+        if (!opk.length && ax && ax.forOpp && ax.to !== "battle") cands = cands.slice().sort((a, b) => +(a.dataset.cpuval || 0) - +(b.dataset.cpuval || 0));
         const panels = [...document.querySelectorAll("button")].filter((b) => b.offsetParent !== null && /^(効果\s*\d|《)/.test((b.innerText || "").trim()) && b.style.borderRadius === "10px");
         const nameOf = (d) => ((d.parentElement && d.parentElement.innerText) || d.innerText || "").replace(/[《》⤢\s]/g, "");
         const pool = (cands.length ? cands : panels)
@@ -10919,6 +10921,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         return (
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div
+                              data-cpuval={costOf(st.cards[id].c) || 0}
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
                               style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
