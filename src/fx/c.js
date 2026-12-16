@@ -2,6 +2,7 @@
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
 import { parseFilter, matchFilter, parseFace, altCosts } from "../effects.js";
 import { normC3, extra_c3 } from "./c3.js";
+import { atkBanS2, noBlockS2, unattackS2 } from "./s2.js"; // 担当 s2
 
 // ---------- 言い回しの違いをそろえる（cleanText の最後に通す） ----------
 // 「〜とき、」「自分のターン終了時、」などの書き方の違いで、能力のきっかけが読み取れず黙って無視されていたもの
@@ -103,7 +104,7 @@ export function cWrap(body, nextGid) {
 // → { player: 相手プレイヤーを攻撃できない, creature: クリーチャーを攻撃できない }（どちらも false なら null）
 // ctx.dT：このターンにエレメントが破壊されたか（true / false。わからなければ undefined）
 export function atkBan(card, ctx = {}) {
-  if (!card || !card.e) return null;
+  if (!card || !card.e || ctx.ign) return null; // ign：「攻撃できない能力を無効にする」（担当 s2）
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
   const ls = t.split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").trim());
   // 「このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない」（マタン＝マルピア）：わかるときだけ止める
@@ -117,6 +118,9 @@ export function atkBan(card, ctx = {}) {
     else if (/^このクリーチャーは、?(?:相手の)?クリーチャーを攻撃(?:することが)?できない。?$/.test(l)) creature = true;
     else if (/^このクリーチャーは、?攻撃(?:することが)?できない。?$/.test(l)) player = creature = true;
   }
+  // 担当 s2：主語のない「攻撃できない。」・条件つきの「〜なければ、このクリーチャーは攻撃できない」（src/fx/s2.js）
+  const x = atkBanS2(card, ctx);
+  if (x && (x.player || x.creature)) return { player: player || x.player, creature: creature || x.creature, ...(player || creature ? {} : { why: x.why }) };
   return player || creature ? { player, creature } : null;
 }
 
@@ -331,6 +335,7 @@ const linesOf = (card) =>
 // 攻撃しているクリーチャー（ac）が、ブロッカー（bc、パワー bp）にブロックされないか。ap は攻撃しているクリーチャーのパワー
 export function noBlock(ac, bc, o = {}) {
   if (!ac) return false;
+  if (noBlockS2(ac, bc, o)) return true; // 担当 s2：書き方のゆれ・「攻撃もブロックもされない」
   for (const l of linesOf(ac)) {
     if (/^このクリーチャーは、?ブロックされない。?$/.test(l)) return true;
     let m;
@@ -346,7 +351,7 @@ export function noBlock(ac, bc, o = {}) {
 }
 // このクリーチャーは攻撃されない（相手はこのクリーチャーを攻撃できない）
 export function unattackable(card) {
-  return linesOf(card).some((l) => /^このクリーチャーは、?(?:相手に)?攻撃されない。?$/.test(l));
+  return linesOf(card).some((l) => /^このクリーチャーは、?(?:相手に)?攻撃されない。?$/.test(l)) || unattackS2(card, null); // 担当 s2：「攻撃もブロックもされない」
 }
 
 // 「自分の（他の）〇〇クリーチャーがバトルに勝った時」：勝ったクリーチャー（wc）が条件に合うか。self は能力を持つカード自身が勝ったとき
