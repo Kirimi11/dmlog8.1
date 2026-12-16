@@ -20,6 +20,7 @@ import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
+import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
@@ -268,6 +269,7 @@ export function cleanText(e) {
   t = normA13(t); // 担当 a（13回目）（src/fx/a13.js）
   t = normS4(t); // 担当 s4（src/fx/s4.js）：手札から捨てられる時の置換
   t = normS1(t); // 担当 s1（src/fx/s1.js）
+  t = normS5(t); // 担当 s5（src/fx/s5.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
   return normA2(normC(t));
