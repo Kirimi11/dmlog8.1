@@ -4,6 +4,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
+import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
   return load().catch((e) => {
@@ -30,7 +31,7 @@ export function LazyFallback() {
     </div>
   );
 }
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -1676,6 +1677,91 @@ export function KeyCardStatsSection({ styles, matches }) {
 
 // デッキリスト作成：相手デッキ図鑑とは別に、デッキリストを作って保存する。できたリストは図鑑のデッキに追加できる
 // mode："build"＝作成・編集（ふつう）／"solo"＝一人回しするデッキを選ぶ／"vs"＝対戦に使うデッキを選ぶ（vsPass の部屋に入る）
+// 2つのデッキを比べる（コピーして直したデッキと元のデッキなど）。差のあるカードだけ並べる
+function DeckCompareSheet({ base, lists, db, onClose }) {
+  const P = palette();
+  // 「前の保存」（このデッキを最後に保存する前の中身）も比べる相手に入れる
+  const prevSave = base.prev && Array.isArray(base.prev.cards) ? { id: "__prev", name: "前の保存", cards: base.prev.cards, savedAt: base.prev.savedAt } : null;
+  const others = [...(prevSave ? [prevSave] : []), ...lists.filter((l) => l.id !== base.id)];
+  const [otherId, setOtherId] = useState(others.length === 1 ? others[0].id : "");
+  const other = others.find((l) => l.id === otherId);
+  const d = other ? deckDiff(base.cards, other.cards) : null;
+  const cut = (t) => (t.length > 7 ? `${t.slice(0, 6)}…` : t);
+  const col = { width: 54, flexShrink: 0, textAlign: "center", fontSize: 12.5 };
+  const rowsOf = (list, side) =>
+    list.map((x) => (
+      <div key={x.n} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", borderTop: `1px solid ${P.line}` }}>
+        <CardImage card={findCard(db, x.n)} name={x.n} width={30} />
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.n}</span>
+        <span style={{ ...col, fontWeight: side === "a" ? 700 : 400, color: side === "a" ? P.accent : P.sub }}>{x.a}枚</span>
+        <span style={{ ...col, fontWeight: side === "b" ? 700 : 400, color: side === "b" ? P.accent : P.sub }}>{x.b}枚</span>
+      </div>
+    ));
+  const head = (t, list) => {
+    const n = list.reduce((s, x) => s + Math.abs(x.a - x.b), 0);
+    return (
+      <div style={{ fontSize: 12.5, fontWeight: 700, margin: "12px 0 4px" }}>
+        {t}
+        <span style={{ fontWeight: 400, color: P.sub }}>　{list.length}種類・{n}枚分</span>
+      </div>
+    );
+  };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="デッキを比べる" style={{ width: "100%", maxWidth: 560, maxHeight: "86vh", display: "flex", flexDirection: "column", background: P.bg, color: P.text, borderRadius: "14px 14px 0 0", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 12px 8px", borderBottom: `1px solid ${P.line}` }}>
+          <GitCompareArrows size={18} color={P.accent} />
+          <b style={{ flex: 1, fontSize: 14.5 }}>デッキを比べる</b>
+          <button onClick={onClose} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 6 }}>
+            <X size={20} />
+          </button>
+        </div>
+        <div style={{ overflowY: "auto", padding: "8px 14px 16px" }}>
+          {!other ? (
+            <>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>「{base.name}」と、どのデッキを比べますか？</div>
+              {others.map((l) => (
+                <button key={l.id} onClick={() => setOtherId(l.id)} style={{ display: "flex", width: "100%", alignItems: "center", gap: 6, padding: "11px 12px", marginBottom: 6, borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>
+                    {l.name}
+                    {l.id === "__prev" && <span style={{ fontWeight: 400, fontSize: 11.5, color: P.sub }}>（直す前{l.savedAt ? `・${new Date(l.savedAt).getMonth() + 1}/${new Date(l.savedAt).getDate()}` : ""}）</span>}
+                  </span>
+                  <span style={{ fontSize: 11.5, color: P.sub, flexShrink: 0 }}>{(l.cards || []).reduce((s, x) => s + x.q, 0)}枚</span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 8, fontSize: 11.5, color: P.sub }}>
+                <span style={{ flex: 1 }}>
+                  {others.length > 1 && (
+                    <button onClick={() => setOtherId("")} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+                      ほかのデッキと比べる
+                    </button>
+                  )}
+                </span>
+                <span style={{ ...col, fontSize: 11, lineHeight: 1.3, wordBreak: "break-all" }}>{cut(base.name)}<br />{d.totalA}枚</span>
+                <span style={{ ...col, fontSize: 11, lineHeight: 1.3, wordBreak: "break-all" }}>{cut(other.name)}<br />{d.totalB}枚</span>
+              </div>
+              {!d.moreA.length && !d.moreB.length ? (
+                <div style={{ fontSize: 13, margin: "16px 0" }}>2つのデッキの中身は同じです。</div>
+              ) : (
+                <>
+                  {d.moreA.length > 0 && head(`「${base.name}」のほうが多い`, d.moreA)}
+                  {rowsOf(d.moreA, "a")}
+                  {d.moreB.length > 0 && head(`「${other.name}」のほうが多い`, d.moreB)}
+                  {rowsOf(d.moreB, "b")}
+                </>
+              )}
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 12 }}>同じ枚数のカード：{d.same}種類（ここには出していません）</div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, matches, mode = "build", vsPass = "", onVsRecord = null, onExit = null }) {
   const pickMode = mode === "solo" || mode === "vs" || mode === "cpu";
   // 効果文（大きい）は、デッキの画面を開いたら手が空いたときに先読みする（一人回し・対戦・カードの詳細がすぐ開くように）
@@ -1687,6 +1773,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
+  const [compareFor, setCompareFor] = useState(null); // 比べるシートを開いているデッキ
   const [attachTarget, setAttachTarget] = useState("");
   const [attachName, setAttachName] = useState("");
   const [msg, setMsg] = useState("");
@@ -1735,7 +1822,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           const c = findCard(db, x.n);
           return !!(c && c._s && c._s.includes(q));
         });
-        if (!normCard(l.name || "").includes(q) && hitCards.length === 0) return null;
+        if (!normCard(l.name || "").includes(q) && !normCard(l.memo || "").includes(q) && hitCards.length === 0) return null;
         return { l, hitCards };
       })
       .filter(Boolean);
@@ -1763,8 +1850,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         initial={editing}
         isNew={!lists.some((l) => l.id === editing.id)}
         onClose={() => setEditing(null)}
-        onSave={({ name, cards, format, starters, partner }) => {
-          const entry = { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, updatedAt: new Date().toISOString() };
+        onSave={({ name, cards, format, starters, partner, memo }) => {
+          const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
           const exists = lists.some((l) => l.id === editing.id);
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
@@ -1810,7 +1897,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
               mode === "vs" || mode === "cpu"
                 ? (id) => {
                     const l = lists.find((x) => x.id === id);
-                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner });
+                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" });
                   }
                 : null
             }
@@ -1823,6 +1910,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           />
         </React.Suspense>
       )}
+      {compareFor && <DeckCompareSheet base={compareFor} lists={lists} db={db} onClose={() => setCompareFor(null)} />}
       {roomEdit && (
         <DeckEditorScreen
           styles={styles}
@@ -1830,8 +1918,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           initial={roomEdit}
           isNew={false}
           onClose={() => setRoomEdit(null)}
-          onSave={({ name, cards, format, starters, partner }) => {
-            const entry = { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, updatedAt: new Date().toISOString() };
+          onSave={({ name, cards, format, starters, partner, memo }) => {
+            const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
             onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
             setRoomEdit(null);
           }}
@@ -1871,7 +1959,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             <input
               value={findQ}
               onChange={(e) => setFindQ(e.target.value)}
-              placeholder="デッキ名・カード名で探す"
+              placeholder="デッキ名・カード名・メモで探す"
               style={{ ...styles.input, width: "100%", boxSizing: "border-box", paddingLeft: 30 }}
             />
           </div>
@@ -1907,7 +1995,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 <span style={styles.profileDeckName}>
                   {l.name}
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚</span>
-                  <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle" }}>{formatOf(l.format).label}</span>
+                  <span style={{ marginLeft: 6, padding: "1px 6px", borderRadius: 8, background: T("#ece3cf"), color: T("#7a6f5d"), fontSize: 10.5, fontWeight: 700, verticalAlign: "middle", display: "inline-block", whiteSpace: "nowrap" }}>{formatOf(l.format).label}</span>
                   {hitCards.length > 0 && (
                     <span style={{ display: "block", fontSize: 11, color: T("#b5432e"), fontWeight: 400 }}>
                       {hitCards.slice(0, 3).map((x) => `《${x.n}》${x.q}枚`).join("・")}
@@ -1916,13 +2004,18 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   )}
                 </span>
                 {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 0" }}>
-                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner })} style={listIconBtn(styles.editBtn)} aria-label="編集">
+                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="編集">
                     <Pencil size={16} strokeWidth={2} />
                   </button>
                   {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
-                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
+                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
                     <Copy size={16} strokeWidth={2} />
                   </button>
+                  {(lists.length > 1 || l.prev) && (
+                    <button onClick={() => setCompareFor(l)} style={listIconBtn(styles.editBtn)} aria-label="比べる" title="ほかのデッキと比べる">
+                      <GitCompareArrows size={16} strokeWidth={2} />
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
@@ -1934,6 +2027,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   </button>
                 </div>}
               </div>
+              {l.memo && (
+                <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 12, color: T("#7a6f5d"), marginTop: 2, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
+                  メモ：{l.memo}
+                </div>
+              )}
               {preview.length > 0 && (
                 <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
                   {preview.map((x) => (
@@ -2622,6 +2720,87 @@ function FilterPanel({ f, styles, onClose }) {
 }
 
 // 下の検索バー：カード名・条件・並べ替え・閉じる
+// 検索のかんたん条件：文明・S・トリガー・コスト・種類（クリーチャー／呪文）を1タップで絞る（「条件」の中と同じ条件を切りかえる）
+function QuickFilters({ f }) {
+  const P = palette();
+  const chip = (on, color) => ({
+    flexShrink: 0,
+    height: 30,
+    minWidth: 30,
+    padding: "0 7px",
+    borderRadius: 15,
+    border: `1px solid ${on ? color || P.accent : P.line}`,
+    background: on ? color || P.accent : P.card,
+    color: on ? "#fff" : P.text,
+    fontSize: 12.5,
+    fontWeight: on ? 700 : 400,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+  });
+  const trig = f.kws.includes("S・トリガー");
+  const qType = f.type === "クリーチャー" || f.type === "呪文";
+  const any = f.civs.length > 0 || trig || f.costMin !== "" || f.costMax !== "" || qType;
+  return (
+    <div style={{ display: "flex", gap: 4, alignItems: "center", overflowX: "auto", padding: "6px 8px 0", scrollbarWidth: "none" }}>
+      {["火", "水", "光", "闇", "自然"].map((c) => {
+        const on = f.civs.includes(c);
+        return (
+          <button key={c} aria-pressed={on} onClick={() => f.setCivs((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))} style={chip(on, CIV_COLOR[c])}>
+            {!on && <span style={{ width: 8, height: 8, borderRadius: 4, background: CIV_COLOR[c] }} />}
+            {c}
+          </button>
+        );
+      })}
+      <button aria-pressed={trig} onClick={() => f.setKws((v) => (v.includes("S・トリガー") ? v.filter((x) => x !== "S・トリガー") : [...v, "S・トリガー"]))} style={chip(trig)}>
+        S・トリガー
+      </button>
+      <span style={{ flexShrink: 0, fontSize: 11, color: P.sub, marginLeft: 2 }}>コスト</span>
+      {QUICK_COSTS.map((v) => {
+        const on = quickCostOn(f.costMin, f.costMax, v);
+        return (
+          <button
+            key={v}
+            aria-pressed={on}
+            aria-label={v === "7+" ? "コスト7以上" : `コスト${v}`}
+            onClick={() => {
+              const [lo, hi] = toggleQuickCost(f.costMin, f.costMax, v);
+              f.setCostMin(lo);
+              f.setCostMax(hi);
+            }}
+            style={chip(on)}
+          >
+            {v}
+          </button>
+        );
+      })}
+      {/* カードの種類（「条件」のカードタイプと同じ。押し直すと外す） */}
+      {["クリーチャー", "呪文"].map((t) => (
+        <button key={t} aria-pressed={f.type === t} onClick={() => f.setType(f.type === t ? "" : t)} style={{ ...chip(f.type === t), marginLeft: t === "クリーチャー" ? 6 : 0 }}>
+          {t}
+        </button>
+      ))}
+      {any && (
+        <button
+          onClick={() => {
+            f.setCivs([]);
+            f.setKws((v) => v.filter((x) => x !== "S・トリガー"));
+            f.setCostMin("");
+            f.setCostMax("");
+            if (qType) f.setType("");
+          }}
+          style={{ ...chip(false), color: P.sub }}
+        >
+          <X size={13} />
+          外す
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SearchBar({ f, styles, panel, setPanel, closeLabel, closeIcon, onCloseBtn }) {
   const [sortOpen, setSortOpen] = useState(false);
   const P = palette();
@@ -2703,9 +2882,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [format, setFormat] = useState(initial.format || "advance");
   const [starters, setStarters] = useState(initial.starters || []);
   const [partner, setPartner] = useState(initial.partner || "");
+  // デッキのメモ（回し方・入れ替えの理由など。デッキと一緒に保存）
+  const [memo, setMemo] = useState(initial.memo || "");
+  const [memoOpen, setMemoOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
   // 開いたときの中身。何も変えていなければ「×」で確認なしに閉じる
-  const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.format || "advance", v.starters || [], v.partner || ""]);
+  const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.format || "advance", v.starters || [], v.partner || "", (v.memo || "").trim()]);
   const [initialSnap] = useState(() => snap(initial));
   // 読み込んだデッキに両面カードの裏の名前があれば、表の名前にまとめる（画像読み取りの結果など）
   useEffect(() => {
@@ -2834,7 +3016,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
-            if (snap({ name, cards, format, starters, partner }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
+            if (snap({ name, cards, format, starters, partner, memo }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
           }}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"
@@ -2845,7 +3027,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         <b style={{ fontSize: 13, color: total === fmt.main ? "#3a7a3a" : total > fmt.main ? P.accent : P.text, flexShrink: 0 }}>
           {total}/{fmt.main}
         </b>
-        <button onClick={() => onSave({ name, cards, format, starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "" })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+        <button onClick={() => onSave({ name, cards, format, starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "", memo: memo.trim() })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
           保存
         </button>
       </div>
@@ -2873,9 +3055,13 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
         {cards.length > 0 && (
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => setAnalysis(true)} style={{ display: "inline-flex", alignItems: "center", gap: 3, marginRight: "auto", padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+            <button onClick={() => setAnalysis(true)} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
               <BarChart3 size={13} />
               分析
+            </button>
+            <button onClick={() => setMemoOpen((v) => !v)} aria-expanded={memoOpen} style={{ display: "inline-flex", alignItems: "center", gap: 3, marginLeft: -2, marginRight: "auto", padding: "4px 10px", borderRadius: 14, border: `1px solid ${memoOpen || memo.trim() ? P.accent : P.line}`, background: memoOpen ? P.accent : P.card, color: memoOpen ? "#fff" : P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
+              <NotebookPen size={13} />
+              メモ{memo.trim() && !memoOpen ? "あり" : ""}
             </button>
             <select value={sortMode} onChange={(e) => setSortMode(e.target.value)} aria-label="並べ替え" style={{ ...styles.input, width: "auto", padding: "4px 6px", fontSize: 12 }}>
               {DECK_SORTS.map(([k, l]) => (
@@ -2886,6 +3072,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             </select>
             <span style={{ fontSize: 11.5, color: P.sub }}>並べ方</span>
             <LayoutToggle P={P} value={view} onChange={setView} />
+          </div>
+        )}
+        {cards.length > 0 && memoOpen && (
+          <div onClick={(e) => e.stopPropagation()} style={{ margin: "0 0 8px" }}>
+            <textarea value={memo} onChange={(e) => setMemo(e.target.value.slice(0, 1000))} rows={4} placeholder="回し方・入れ替えの理由など（デッキと一緒に保存されます）" style={{ ...styles.input, width: "100%", boxSizing: "border-box", padding: "8px 10px", fontSize: 13.5, lineHeight: 1.5, resize: "vertical" }} />
           </div>
         )}
         {cards.length === 0 ? (
@@ -3101,6 +3292,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             {active && hits.length > f.limit && <div style={{ flexShrink: 0, width: 40, alignSelf: "center", fontSize: 11, color: P.sub }}>…</div>}
           </div>
         )}
+        {resultsOpen && !panel && <QuickFilters f={f} />}
         {active && resultsOpen && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{hits.length.toLocaleString()}件・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
         {!active && resultsOpen && freq.length > 0 && <div style={{ fontSize: 10.5, color: P.sub, padding: "0 10px" }}>{Object.keys(readUsage()).length ? "よく入力するカード・新しいカード" : "新しいカード"}・タップで詳細、上フリックで1枚追加、下フリックで1枚減らす</div>}
         <SearchBar
@@ -3227,6 +3419,7 @@ export function CardBrowserScreen({ styles, deckProfiles, deckLists, matches, on
 
       <div style={{ position: "relative", borderTop: `1px solid ${P.line}`, background: P.tray }}>
         {panel && <FilterPanel f={f} styles={styles} onClose={() => setPanel(false)} />}
+        {!panel && <QuickFilters f={f} />}
         <SearchBar
           f={f}
           styles={styles}

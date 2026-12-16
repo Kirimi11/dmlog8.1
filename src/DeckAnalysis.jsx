@@ -2,8 +2,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
 import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
-import { cardZone, civsOf, firstMoveOdds, shuffle } from "./deckrules.js";
+import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
 import SoloPlay from "./SoloPlay.jsx";
+import { deckHints } from "./deckTools.js";
 
 function Tab({ on, children, onClick, P }) {
   return (
@@ -82,6 +83,9 @@ function DrawSim({ main, gr, P, onZoom }) {
   );
 }
 
+// 確率の表示（99.95%以上は「99.9%以上」）
+const pct = (v) => (v >= 99.95 ? "99.9%以上" : `${v.toFixed(1)}%`);
+
 // ---------- 初動チェック ----------
 function FirstMove({ main, starters, setStarters, P }) {
   const N = main.reduce((s, x) => s + x.q, 0);
@@ -115,8 +119,9 @@ function FirstMove({ main, starters, setStarters, P }) {
           <thead>
             <tr style={{ color: P.sub, textAlign: "right" }}>
               <th style={{ textAlign: "left", padding: "4px 2px", fontWeight: 400 }}>手札の枚数</th>
-              <th style={{ padding: "4px 2px", fontWeight: 400 }}>1枚以上引ける確率</th>
-              <th style={{ padding: "4px 2px", fontWeight: 400 }}>引ける平均枚数</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>1枚以上</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>2枚以上</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>平均</th>
             </tr>
           </thead>
           <tbody>
@@ -129,19 +134,20 @@ function FirstMove({ main, starters, setStarters, P }) {
                     {n}枚 <span style={{ color: P.sub, fontSize: 11 }}>（{turn}）</span>
                   </td>
                   <td style={{ padding: "6px 2px", fontWeight: 700 }}>
-                    <span style={{ display: "inline-block", width: 60, height: 6, borderRadius: 3, background: P.line, marginRight: 6, verticalAlign: "middle", overflow: "hidden" }}>
+                    <span style={{ display: "inline-block", width: 36, height: 6, borderRadius: 3, background: P.line, marginRight: 6, verticalAlign: "middle", overflow: "hidden" }}>
                       <span style={{ display: "block", width: `${o.p}%`, height: "100%", background: P.accent }} />
                     </span>
-                    {o.p >= 99.95 ? "99.9%以上" : `${o.p.toFixed(1)}%`}
+                    {pct(o.p)}
                   </td>
-                  <td style={{ padding: "6px 2px" }}>{o.avg.toFixed(2)}枚</td>
+                  <td style={{ padding: "6px 2px" }}>{pct(o.p2)}</td>
+                  <td style={{ padding: "6px 2px", color: P.sub }}>{o.avg.toFixed(1)}枚</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       )}
-      <div style={{ fontSize: 10.5, color: P.sub, marginTop: 8 }}>先攻は1ターン目に引かないので、手札5枚が先攻1ターン目、6枚が後攻1ターン目・先攻2ターン目です（手札を使っていない場合）。</div>
+      <div style={{ fontSize: 10.5, color: P.sub, marginTop: 8 }}>「2枚以上」は初動を2枚以上引けている確率です（2枚目で動きをつなげたいとき用）。先攻は1ターン目に引かないので、手札5枚が先攻1ターン目、6枚が後攻1ターン目・先攻2ターン目です（手札を使っていない場合）。</div>
     </div>
   );
 }
@@ -162,7 +168,54 @@ function Bars({ data, P, color }) {
   );
 }
 
+// カードをタップすると、1〜5ターン目までにそのカードを1枚以上引ける確率（先攻・後攻）を出す。初動の選択（保存されるもの）は変えない
+function CardOdds({ main, total, P }) {
+  const [pick, setPick] = useState("");
+  const x = main.find((r) => r.n === pick);
+  return (
+    <>
+      <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>カードをタップすると、何ターン目までに1枚以上引けるかを出します。</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(44px, 1fr))", gap: 4 }}>
+        {main.map((r) => (
+          <div key={r.n} data-odds-card={r.n} onClick={() => setPick(pick === r.n ? "" : r.n)} style={{ position: "relative", cursor: "pointer", opacity: !pick || pick === r.n ? 1 : 0.45 }}>
+            <CardImage card={r.c} name={r.n} width={44} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: pick === r.n ? `3px solid ${P.accent}` : "none" }} />
+            <span style={{ position: "absolute", right: 1, bottom: 1, padding: "0 4px", borderRadius: 7, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 9.5, fontWeight: 700 }}>×{r.q}</span>
+          </div>
+        ))}
+      </div>
+      {x && (
+        <>
+          <div style={{ margin: "10px 0 4px", fontSize: 12.5 }}>
+            <b>{x.n}</b>
+            <span style={{ color: P.sub }}>（{x.q}枚 ／ {total}枚）</span>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead>
+              <tr style={{ color: P.sub, textAlign: "right" }}>
+                <th style={{ textAlign: "left", padding: "4px 2px", fontWeight: 400 }}>何ターン目までに</th>
+                <th style={{ padding: "4px 2px", fontWeight: 400 }}>先攻</th>
+                <th style={{ padding: "4px 2px", fontWeight: 400 }}>後攻</th>
+              </tr>
+            </thead>
+            <tbody>
+              {turnOdds(total, x.q, 5).map((o) => (
+                <tr key={o.t} style={{ borderTop: `1px solid ${P.line}`, textAlign: "right" }}>
+                  <td style={{ textAlign: "left", padding: "5px 2px" }}>{o.t}ターン目</td>
+                  <td style={{ padding: "5px 2px", fontWeight: 700 }}>{pct(o.first)}</td>
+                  <td style={{ padding: "5px 2px", fontWeight: 700 }}>{pct(o.second)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 4 }}>山札を見る・引く効果を使わない場合です。</div>
+        </>
+      )}
+    </>
+  );
+}
+
 function Analysis({ main, P }) {
+  const [hideHints, setHideHints] = useState(false);
   const total = main.reduce((s, x) => s + x.q, 0);
   const curve = {};
   const civ = {};
@@ -205,6 +258,8 @@ function Analysis({ main, P }) {
   })();
   const box = { background: P.card, border: `1px solid ${P.line}`, borderRadius: 8, padding: 10, marginBottom: 10 };
   const h = { fontSize: 12.5, fontWeight: 700, marginBottom: 6 };
+  const low = ["0", "1", "2"].reduce((s, k) => s + (curve[k] || 0), 0);
+  const hints = deckHints({ total, low, trig, avg: parseFloat(avgCost) || 0, civs: Object.values(civ).filter((v) => v >= 4).length }); // 文明の数は4枚以上入っている文明だけ（少しだけ入れた色は数えない）
   return (
     <div style={{ padding: 12 }}>
       <div style={box}>
@@ -241,6 +296,29 @@ function Analysis({ main, P }) {
           シールド5枚のうちS・トリガーが1枚以上ある確率：{total >= 5 && trig > 0 ? `${firstMoveOdds(total, trig, 5).p.toFixed(1)}%` : "-"}
         </div>
       </div>
+      {hints.length > 0 && !hideHints && (
+        <div style={{ ...box, background: "transparent", borderStyle: "dashed" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: P.sub }}>ヒント（参考まで）</span>
+            <button onClick={() => setHideHints(true)} aria-label="ヒントを閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+              <X size={15} />
+            </button>
+          </div>
+          {hints.map((x) => (
+            <div key={x.k} style={{ fontSize: 12, marginTop: 4, lineHeight: 1.5 }}>
+              <b style={{ fontWeight: 700 }}>{x.t}</b>
+              <span style={{ color: P.sub }}>：{x.why}</span>
+            </div>
+          ))}
+          <div style={{ fontSize: 10.5, color: P.sub, marginTop: 6 }}>デッキのタイプによっては気にしなくて大丈夫です。</div>
+        </div>
+      )}
+      {total >= 10 && (
+        <div style={box}>
+          <div style={h}>カードごとの引ける確率</div>
+          <CardOdds main={main} total={total} P={P} />
+        </div>
+      )}
     </div>
   );
 }
