@@ -78,3 +78,26 @@ export function h3Recv(m, api) {
 }
 
 
+// かけた側に返すログ：相手の効果で動いた自分のカード（prev → n）。見えないところ同士の動き（手札→山札など）は名前を出さない
+const ZJ3 = { hand: "手札", battle: "バトルゾーン", mana: "マナゾーン", grave: "墓地", shield: "シールド", deck: "山札", hyper: "超次元ゾーン", look: "見ているカード", abyss: "深淵", gr: "超GR" };
+const PUB = new Set(["battle", "mana", "grave", "hyper", "abyss"]);
+export function h3Moves(prev, n) {
+  const zo = (s, id) => Object.keys(s.z || {}).find((k) => (s.z[k] || []).includes(id));
+  const g = {};
+  const taps = [];
+  for (const id of Object.keys(prev.cards || {})) {
+    const a = zo(prev, id), b = zo(n, id);
+    if (!a || !b) continue;
+    const c = n.cards[id] || prev.cards[id];
+    if (a !== b) {
+      const k = `${a}>${b}`;
+      (g[k] = g[k] || []).push(PUB.has(a) || PUB.has(b) || (c && c.up && a !== "shield" && b !== "shield") ? `《${c.n}》` : null);
+    } else if (a === "battle" && !!(prev.cards[id] || {}).tap !== !!(n.cards[id] || {}).tap) taps.push(`《${c.n}》を${n.cards[id].tap ? "タップ" : "アンタップ"}`);
+  }
+  const out = Object.entries(g).map(([k, ns]) => {
+    const [a, b] = k.split(">");
+    const named = ns.filter(Boolean);
+    return `${named.length === ns.length ? named.join("") : `${ns.length}枚`}を${ZJ3[a] || a}から${ZJ3[b] || b}へ`;
+  });
+  return [...out, ...taps].join("・");
+}
