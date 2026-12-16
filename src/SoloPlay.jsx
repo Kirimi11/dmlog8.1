@@ -11657,7 +11657,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               else if (x.k === "s7") {
-                // 7777777（スロットン：表向きの1枚を選ぶ。ツインパクトは両方のコスト）／セプトン（表向きのカードの持つコストから1つ選ぶ）
+                // 7777777（スロットン：表向きの1枚を選ぶ。ツインパクトはどちらかのコストを選ぶ）／セプトン（表向きのカードの持つコストから1つ選ぶ）
                 const sept = /セプトン/.test(fx.name || (fx.src != null && st.cards[fx.src] ? st.cards[fx.src].n : "") || "");
                 const costsOf = (c) => (c ? [...new Set([c, ...(c.b || [])].map(costOf).filter((k) => k != null))] : []);
                 const doS7 = (costs, what) => {
@@ -11728,9 +11728,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const c = oppCard(n);
                         const ks = costsOf(c);
                         return (
-                          <div key={i} onClick={sept ? () => onZoom({ c, n }) : () => pickS7(n)} style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, width: 60 }}>
+                          <div key={i} onClick={sept || ks.length > 1 ? () => onZoom({ c, n }) : () => pickS7(n)} style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, width: 60 }}>
                             {c ? <CardImage card={c} name={n} width={52} /> : <CardBack w={52} />}
                             <div>コスト{ks.length ? ks.join("/") : "?"}</div>
+                            {/* ツインパクトはどちらか1つのコストを選ぶ（公式Q&A 2019.7.2 7777777） */}
+                            {!sept && ks.length > 1 && ks.map((k) => (
+                              <button key={k} onClick={(e) => (e.stopPropagation(), doS7([k], `相手の《${n}》（コスト${k}）`))} style={sbtn(true, { padding: "2px 4px", fontSize: 10.5, marginTop: 2, width: "100%" })}>
+                                コスト{k}を選ぶ
+                              </button>
+                            ))}
                           </div>
                         );
                       })}
