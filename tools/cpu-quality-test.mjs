@@ -194,5 +194,21 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(C.pickUse([{ id: 3, n: "加速", cost: 2, tags: { spell: 1, boost: 1 }, playable: true }], null, 9, [], { turn: 9, free: 5, deckN: 4 }) === null, "山札4枚：マナ加速の呪文は使わない");
 }
 
+// ---- 19. 多色カードはタップして置くので、そのターンにその文明で払えない ----
+{
+  const h = [
+    { id: "a", n: "真気楼", cost: 5, civ: ["光", "水", "闇"] },
+    { id: "b", n: "エルボロム", cost: 4, civ: ["光", "水"] },
+    { id: "c", n: "覚悟の決闘", cost: 6, civ: ["光", "水", "火"], tags: { spell: 1, removal: 1 } },
+    { id: "d", n: "グリモア", cost: 4, civ: ["水"] },
+    { id: "e", n: "マーシャル", cost: 8, civ: ["水"] },
+    { id: "f", n: "ブレイン", cost: 2, civ: ["水"] },
+  ];
+  const p = makePlan(h, [["光"], ["光"]], false, { turn: 3, free: 2, ocr: 3 });
+  ok(p.now.includes("ブレイン") && !["覚悟の決闘", "真気楼", "エルボロム"].includes(p.charge), `多色を置いても水は今は払えない：単色の水を置いて2コストを使う（${p.text}）`);
+  const p2 = makePlan([{ id: "x", n: "水2", cost: 2, civ: ["水"] }, { id: "y", n: "水火", cost: 6, civ: ["水", "火"] }], [["光"], ["光"]], false, { turn: 3, free: 2 });
+  ok(!p2.now.includes("水2"), `水の単色がなければ、多色を置いても今は水2を使えない（${p2.text}）`);
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

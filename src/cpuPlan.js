@@ -52,7 +52,8 @@ export function makePlan(hand, mana, charged, opt = {}) {
     if (role(c.n) === "fin") { const nn = rem.filter((x) => x.n === c.n).length; s -= nn > 2 || (nn === 2 && (c.cost || 0) > maxMana) ? 2 : 6; }
     if ((c.cost || 0) > maxMana) s += 1.5; // この先のターンでは使えない
     // 相手にクリーチャーがいるときは、手札で最後の除去カードはマナに置かない（opt.ocr：相手のクリーチャーの数）
-    if (opt.ocr > 0 && role(c.n) === "removal" && !rem.some((x) => x !== c && role(x.n) === "removal")) s -= 3;
+    const isRem = (x) => role(x.n) === "removal" || !!(x.tags && x.tags.removal);
+    if (opt.ocr > 0 && isRem(c) && !rem.some((x) => x !== c && isRem(x))) s -= 3;
     if (rem.filter((x) => x.n === c.n).length > 1) s += 1; // 同じカードがまだある
     s += (c.cost || 0) * 0.05;
     return s;
@@ -80,7 +81,11 @@ export function makePlan(hand, mana, charged, opt = {}) {
         // このターンは、もうタップしたマナは使えない（opt.free：いま使えるマナの数。使ったあとで計画を立て直すときに効く）
         if (k === 0 && opt.free != null) av = Math.min(av, opt.free + (ch && (ch.civ || []).length <= 1 ? 1 : 0));
         // 相手にクリーチャーがいない（opt.ocr === 0）：除去だけのカードはこのターンは使わない（あとのターンは半分の値打ち）
-        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civ.has(x)) && !(k === 0 && opt.ocr === 0 && remOnly(c)));
+        // 多色のカードはタップして置くので、その文明はこのターンには使えない（次のターンから）
+        const tapIn = ch && !isDraw && (ch.civ || []).length > 1;
+        const mlNow = tapIn ? st.ml : ml;
+        const civNow = tapIn ? new Set(st.ml.flat()) : civ;
+        const ok = rem.filter((c) => (c.cost || 0) > 0 && (c.cost || 0) <= av && (c.civ || []).every((x) => civNow.has(x)) && !(k === 0 && opt.ocr === 0 && remOnly(c)));
         // 使うカードの組み合わせ（マナの数まで）
         const subs = [[]];
         ok.forEach((c) => {
@@ -88,7 +93,7 @@ export function makePlan(hand, mana, charged, opt = {}) {
           for (let i = 0; i < n0 && subs.length < 512; i++) {
             const s = subs[i];
             const cost = s.reduce((a, x) => a + (x.cost || 0), 0) + (c.cost || 0);
-            if (cost <= av && civFit([...s, c], ml)) subs.push([...s, c]);
+            if (cost <= av && civFit([...s, c], mlNow)) subs.push([...s, c]);
           }
         });
         subs.forEach((sub) => {
