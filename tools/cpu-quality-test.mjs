@@ -186,5 +186,13 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(C.pickUse([gr], null, 4, [], { turn: 4, free: 4, combo: { ...far, turns: 1 } }) === null, "コンボが次のターンにそろうなら待つ");
 }
 
+// ---- 18. 山札が少ないときは、山札を減らすクリーチャー（ドロー・マナ加速）より、ほかのカードを先に ----
+{
+  const dc = { id: 1, n: "引くクリ", cost: 5, tags: { creature: 1, draw: 1 }, playable: true };
+  const pc = { id: 2, n: "ただのクリ", cost: 5, tags: { creature: 1 }, playable: true };
+  ok(C.pickUse([dc, pc], null, 9, [], { turn: 9, free: 5, deckN: 6 }) === pc, "山札6枚：ドローつきのクリーチャーは後回し");
+  ok(C.pickUse([{ id: 3, n: "加速", cost: 2, tags: { spell: 1, boost: 1 }, playable: true }], null, 9, [], { turn: 9, free: 5, deckN: 4 }) === null, "山札4枚：マナ加速の呪文は使わない");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
