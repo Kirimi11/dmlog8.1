@@ -41,4 +41,7 @@ ok(!!LB && LB.first === true && !lureOf(card("ドンジャングルS7")).first, 
 // Q&A 2026.9.18（吹貴ゼツ）：「OD [光(1)]」の能力は O・ドライブで追加のコストを払ったときだけ（新しい書き方）
 const ZE = card("吹貴ゼツ"); const zs = (effectsOf(ZE, "creature") || {}).steps || [];
 ok(zs.length === 2 && zs[0].od === "光" && zs[1].od === "闇", "吹貴ゼツ：OD能力は追加のコストを払ったときだけ（Q&A 2026.9.18）");
+// Q&A 2026.9.18（魔王ザダン）：墓地のカードの枚数以下のコストの闇のカードを墓地から実行（自身を含めて数える）
+const ZD = ((effectsOf(card("七王を統べる者 魔王ザダン"), "creature") || {}).steps || [])[0];
+ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王ザダン：墓地の枚数以下のコストの闇のカード（Q&A 2026.9.18）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
