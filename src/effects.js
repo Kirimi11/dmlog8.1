@@ -25,6 +25,7 @@ import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
 import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タップして出してもよい・「〜1体につき、次のうち〜」
+import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそろえる（邪心臓・ソール・デナン・ボントボ・マネーキング・邪爪の魔法陣）
 
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
@@ -288,6 +289,7 @@ export function cleanText(e) {
   t = normS5(t); // 担当 s5（src/fx/s5.js）
 
   t = normB7(t); // 担当 b（6回目）（src/fx/b7.js）
+  t = normA18(t); // 担当 a18（src/fx/a18.js）
   t = normA16(t); // 担当 a16（src/fx/a16.js）
   t = normQa4(t); // 担当 qa4（src/fx/qa4.js）：軽減したときだけ使う「出た時」
   return normA2(normC(t));

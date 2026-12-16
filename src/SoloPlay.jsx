@@ -39,6 +39,7 @@ import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } 
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
+import { gsA18, ninjaA18, sealGoneA18, manaUntapA18, bottomDrawA18 } from "./fx/a18.js"; // 担当 a18：G・ストライク・ニンジャ・ストライクを使った時・封印がすべてなくなった時・多色マナのアンタップ・山札の下に置いた時
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
 import { fxd6Run } from "./fx/d6.js"; // 担当 d（5回目）
 import { fxd7Run, perD7 } from "./fx/d7.js"; // 担当 d（6回目）
@@ -1743,6 +1744,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (n.a16Q) { const q = n.a16Q; delete n.a16Q; setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.z.battle.includes(x.w)).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a16draw"))), 0); } // 担当 a16
     if (n.a15Q) { const q = n.a15Q; delete n.a15Q; setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "s4repl"))), 0); } // 担当 a15：置換のあとの続きの手順
+    if (opt.auto) { // 担当 a18：多色カードをアンタップ（ポミリン）・山札の一番下に置いた時（ヤッタレ総長）・封印がすべてなくなった時（VV-8・髑髏魔城）（src/fx/a18.js）
+      const pu = manaUntapA18(prev, n);
+      if (pu.length) { pu.forEach((m) => (n.cards[m] = { ...n.cards[m], tap: false })); label += `（${pu.map((m) => `《${n.cards[m].n}》`).join("・")}をアンタップ）`; }
+      const q = [...bottomDrawA18(prev, n), ...n.z.battle.filter((b) => prev.z.battle.includes(b) && n.cards[b] && n.cards[b].c && !n.cards[b].kndn && prev.cards[b] && (prev.cards[b].seal || []).length && !(n.cards[b].seal || []).length).flatMap((b) => sealGoneA18(n.cards[b].c).map((a) => ({ w: b, n: n.cards[b].n, steps: a.steps })))];
+      if (q.length) setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a18"))), 0);
+    }
     if (n.exlMsg) {
       label += `（${n.exlMsg.join("・")}）`;
       const m = n.exlMsg.join("／");
@@ -5162,6 +5169,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[h] = { ...s.cards[h], ninja: true };
     });
     if (opt.auto) startFx(h, "creature");
+    { const hc = live.current.cards[h] && live.current.cards[h].c; if (opt.auto && hc && [hc, ...(hc.b || [])].some((f) => (f.r || []).includes("シノビ"))) queue(live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length).flatMap((b) => ninjaA18(live.current.cards[b].c).map((a) => mkEff(b, live.current.cards[b].n, a.steps.map((y) => ({ ...y, src: b })), "a18ninja")))); } // 担当 a18：「自分のシノビの「ニンジャ・ストライク」を使った時」
   };
   const oppAttackEnd = (turnEnd) => {
     oppAttackEnd0(turnEnd);
@@ -6656,6 +6664,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   Object.assign(KIND, { a16draw: "1枚目のカードを引く時", a16god: "ゴッドとリンクした時" }); // 担当 a16
+  Object.assign(KIND, { a18: "能力", a18ninja: "ニンジャ・ストライクを使った時" }); // 担当 a18
   KIND.tograveu = "進化クリーチャーの下から墓地に置かれた時"; // 担当 a（3回目）
   KIND.togravee = "進化クリーチャーとして墓地に置かれた時"; // 担当 a（3回目）
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
@@ -8644,7 +8653,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const trigEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n }], "strig");
   // シールドから手札に来たカードのG・ストライク
-  const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }], "gstrike");
+  const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }, ...(opt.auto ? [...gsA18(live.current.cards[id].c, true).flatMap((a) => a.steps.map((y) => ({ ...y, src: id }))), ...live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length).flatMap((b) => gsA18(live.current.cards[b].c, false).flatMap((a) => a.steps.map((y) => ({ ...y, src: b })))) ] : [])], "gstrike"); // 担当 a18：「G・ストライク」を使った時（src/fx/a18.js）
   // 「自分のシールドゾーンから手札に加える裁きの紋章すべてに「S・トリガー」を与える」など、場の能力で与えられるS・トリガー（ブレイクする前の盤面で調べる）
   const grantRef = useRef(new Set());
   const strigGrant = (s0, id) => {
@@ -15190,7 +15199,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               }}
               style={gridBtn(true)}
             >
-              {(st.cards[useChoice].c.t || "").includes("呪文") ? "上の面を使う" : "クリーチャーとして召喚"}
+              {(st.cards[useChoice].c.t || "").includes("呪文") ? "上の面を使う" : !/クリーチャー/.test(st.cards[useChoice].c.t || "") && /タマシード/.test(st.cards[useChoice].c.t || "") ? "タマシードとして出す" : "クリーチャーとして召喚" /* 担当 a18：表がタマシードのツインパクト */}
             </button>
             <button
               onClick={() => {
