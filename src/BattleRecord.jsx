@@ -6627,7 +6627,7 @@ export default function BattleRecord() {
           <div style={styles.weekNav}>
             <button
               onClick={() => setMetaWeekOffset((v) => v - 1)}
-              style={styles.weekNavBtn}
+              style={styles.weekNavBtn} aria-label="前の週"
             >
               <ChevronLeft size={13} />
             </button>
@@ -6636,7 +6636,7 @@ export default function BattleRecord() {
             </span>
             <button
               onClick={() => setMetaWeekOffset((v) => Math.min(0, v + 1))}
-              style={styles.weekNavBtn}
+              style={styles.weekNavBtn} aria-label="次の週"
               disabled={metaWeekOffset >= 0}
             >
               <ChevronRight size={13} />
@@ -8439,7 +8439,7 @@ export default function BattleRecord() {
             <div style={styles.weekNav}>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => v - 1)}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="前の週"
               >
                 <ChevronLeft size={13} />
               </button>
@@ -8450,7 +8450,7 @@ export default function BattleRecord() {
               </span>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => Math.min(0, v + 1))}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="次の週"
                 disabled={deckRateWeekOffset >= 0}
               >
                 <ChevronRight size={13} />
@@ -8589,7 +8589,7 @@ export default function BattleRecord() {
             <Swords size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={styles.chartTitle}>週間 対戦相手デッキ内訳</span>
             <div style={styles.weekNav}>
-              <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn}>
+              <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
                 <ChevronLeft size={13} />
               </button>
               <span style={styles.weekNavLabel}>
@@ -8597,7 +8597,7 @@ export default function BattleRecord() {
               </span>
               <button
                 onClick={() => setPieWeekOffset((v) => Math.min(0, v + 1))}
-                style={styles.weekNavBtn}
+                style={styles.weekNavBtn} aria-label="次の週"
                 disabled={pieWeekOffset >= 0}
               >
                 <ChevronRight size={13} />
@@ -11622,6 +11622,11 @@ const baseStyles = {
     background: "transparent",
     borderRadius: 4,
     padding: 2,
+    minWidth: 30, // 指で押しやすい大きさ
+    minHeight: 30,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     cursor: "pointer",
     color: "#5c5240",
   },
