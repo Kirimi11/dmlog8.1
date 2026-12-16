@@ -1974,7 +1974,7 @@ export function lureOf(c) {
       if (!/相手の[^、。]*?クリーチャー/.test(l) || !/可能(?:なら|であれば)、?このクリーチャーを攻撃する。?$/.test(l)) continue;
       if (/^(?:シンカパワー|革命\d|マナドライブ)|リンクしていれば|出(?:した|た)時|次の自分のターン/.test(l)) continue;
       const pm = l.match(/パワー(\d+)以上/);
-      return { tap: /タップ(?:されて|して)い(?:て|れば|る)/.test(l), pmin: pm ? +pm[1] : null, cr: /自分のクリーチャーを攻撃する時/.test(l) };
+      return { tap: /タップ(?:されて|して)い(?:て|れば|る)/.test(l), pmin: pm ? +pm[1] : null, cr: /自分のクリーチャーを攻撃する時/.test(l), first: /はじめて攻撃/.test(l) };
     }
   }
   return null;

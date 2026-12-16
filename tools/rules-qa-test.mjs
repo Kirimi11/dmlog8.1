@@ -1,6 +1,6 @@
 // 公式Q&A（public/qa.json）に合わせたルールの小さなチェック。rules-twin-test.mjs から読み込む（単独でも動く）
 import fs from "node:fs";
-const { matchFilter, parseFilter, effectsOf, entryMetas, entryMetaHit } = await import(new URL("../src/effects.js", import.meta.url).href);
+const { matchFilter, parseFilter, effectsOf, entryMetas, entryMetaHit, lureOf } = await import(new URL("../src/effects.js", import.meta.url).href);
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
 const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
 const card = (n) => { const c = db.find((x) => x.n === n || (x.n || "").startsWith(n + "／")); if (!c) throw new Error("no card " + n); const t = tx[c.n]; return t ? { ...c, e: [].concat(t)[0], b: (c.b || []).map((f, i) => ({ ...f, e: [].concat(t)[i + 1] })) } : c; };
@@ -35,4 +35,7 @@ ok(!!GY && GY.power <= -99999 && GY.until === "turn", "深淵の逆転撃：選�
 // Q&A 2024.6.17（アルカディア・スパーク）：対象がいなくても相手は1枚引く（対戦の受け手の処理。ここでは手順に draw があることだけ）
 const AS = ((effectsOf(card("アルカディア・スパーク"), "spell") || {}).steps || [])[0];
 ok(!!AS && AS.options && AS.options[0].steps[0].draw === 1 && AS.options[0].steps[0].to === "deck", "アルカディア・スパーク：山札に加えて相手は1枚引く（Q&A 2024.6.17）");
+// Q&A 2023.10.11（アビスベル＝覇＝ロード）：「各ターン、相手のクリーチャーがはじめて攻撃するなら」の攻撃誘導は1回目の攻撃だけ
+const LB = lureOf(card("アビスベル＝覇＝ロード"));
+ok(!!LB && LB.first === true && !lureOf(card("ドンジャングルS7")).first, "アビスベル＝覇＝ロード：攻撃誘導はそのターンのはじめての攻撃だけ（Q&A 2023.10.11）");
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
