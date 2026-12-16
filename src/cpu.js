@@ -18,6 +18,7 @@ import { civFit } from "./cpuPlan.js";
 import { princFx, teachPrinciple, loadGames, loadPrincEdits } from "./cpuPrinciples.js";
 import { readReason, isFiller } from "./cpuReason.js";
 import { editDeckInfo, loadDeckInfo, mergeDeckInfo } from "./cpuDeck.js";
+import { lsSet } from "./lsSafe.js"; // 担当 a21
 export { isCpuQuestion } from "./cpuRecall.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
@@ -70,9 +71,9 @@ export function loadProfiles() {
 }
 function saveProfiles(p) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    lsSet(KEY, JSON.stringify(p), "CPUの学習"); // 担当 a21：いっぱいなら知らせる
   } catch {
-    /* いっぱいのときはあきらめる */
+    /* 何もしない */
   }
 }
 export function deleteProfile(k) {
@@ -871,7 +872,7 @@ export function loadChat() {
 }
 function saveChat(a) {
   try {
-    localStorage.setItem(CHAT, JSON.stringify(a.slice(-200)));
+    lsSet(CHAT, JSON.stringify(a.slice(-200)), "CPUのチャット"); // 担当 a21
   } catch {
     // ignore
   }

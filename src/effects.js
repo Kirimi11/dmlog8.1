@@ -260,7 +260,22 @@ function expandRare(t, kind) {
   t = t.replace(/(^|\n)\s*(?:飛行|ワルイコト・シテヤッタ)(?=\s*(?:[（(]|\n|$))[^\n]*/g, "$1");
   return t;
 }
+// 担当 a21：cleanText は盤面を描くたびに同じ文で何十回も呼ばれ、長い試合では重さのいちばんの原因だった。
+// 結果は文だけで決まるので、覚えて使い回す（多くなりすぎたら捨てて覚え直す）
+const CLEAN_CACHE = new Map();
 export function cleanText(e) {
+  const k = String(e || "");
+  let v = CLEAN_CACHE.get(k);
+  if (v === undefined) {
+    v = cleanText0(k);
+    if (CLEAN_CACHE.size >= 5000) CLEAN_CACHE.clear();
+    CLEAN_CACHE.set(k, v);
+  }
+  return v;
+}
+// 覚えずに読む（確かめる用：tools/a21-long-test.mjs）
+export const cleanTextRaw = (e) => cleanText0(String(e || ""));
+function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");

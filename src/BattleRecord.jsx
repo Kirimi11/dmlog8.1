@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
+import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
@@ -2925,6 +2926,12 @@ export default function BattleRecord() {
     load();
     window.addEventListener("dmlog-gemini-usage", load);
     return () => window.removeEventListener("dmlog-gemini-usage", load);
+  }, []);
+  // 担当 a21：CPUの学習などを端末の保存容量がいっぱいで保存できなかったとき、上の帯で知らせる（src/lsSafe.js）
+  useEffect(() => {
+    const on = (e) => setError(`端末の保存容量がいっぱいで、${(e.detail && e.detail.what) || "データ"}を保存できませんでした。データを書き出してから、いらない写真などを消してください。`);
+    window.addEventListener(STORAGE_FULL_EVENT, on);
+    return () => window.removeEventListener(STORAGE_FULL_EVENT, on);
   }, []);
   // ほかの画面（スクショからデッキを作る など）から「Gemini APIキーを登録する」を押したとき、キーの入力欄を開く
   useEffect(() => {

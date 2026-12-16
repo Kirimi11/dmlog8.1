@@ -5,6 +5,7 @@
 // 使う所：rankCharge・pickUse・aggression（ctx.deck）と makePlan（role・want・combo）。CPUの質問の答え・お手本の理由からも直す（cpu.js の learnReason）
 import { cardTags } from "./cpuPolicy.js";
 import { cardZone, civsOf } from "./deckrules.js";
+import { lsSet } from "./lsSafe.js"; // 担当 a21
 
 export const DECK_KEY = "dmlog_cpu_deckinfo";
 // 役わり（コード → 表示）。マナに置くか・いつ使うかに効く
@@ -143,7 +144,7 @@ export function loadDeckInfo() {
 }
 function saveDeckInfo(o) {
   try {
-    localStorage.setItem(DECK_KEY, JSON.stringify(o));
+    lsSet(DECK_KEY, JSON.stringify(o), "CPUのデッキの理解"); // 担当 a21
   } catch {
     // ignore
   }
