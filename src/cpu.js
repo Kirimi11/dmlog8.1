@@ -435,11 +435,12 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   // 方針：手札を残す（使うと残りが少なくなりすぎるときは使わない）
   if (pf.hand && pf.hand.keep && ctx && ctx.hand != null && ctx.hand - 1 < pf.hand.keep) return null;
   const lethalish = ctx && (ctx.lethal || (ctx.oshield != null && ctx.oshield <= 1));
+  const held = [];
   cands = cands.filter((c) => {
     const tg = c.tags || {};
     if (pf.card[c.n] === "hold") return false;
     // コンボのゴールのカードは、ほかの手順がそろうまで出さない（cpuCombo.js）
-    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return false;
+    if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return held.push(c), false;
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
     // 除去は大きいクリーチャーがいるときだけ・温存
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
@@ -451,6 +452,9 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.fin === "keep" && roleOf(p, c.n) === "fin" && !lethalish) return false;
     return true;
   });
+  // コンボがそろうのがまだ先（2ターン以上）で、ほかに使うカードがない：ゴールのカードでも、それだけで役に立つ（ドロー・マナ加速・クリーチャー）なら使う
+  // （前は《裏魔導書グリモア》を「コンボのゴール」として待ち、マナを全部余らせていた）
+  if (!cands.length && held.length && !(ctx.combo.turns != null && ctx.combo.turns < 2)) cands = held.filter((c) => (c.tags || {}).draw || (c.tags || {}).boost || (c.tags || {}).creature);
   if (!cands.length) return null;
   const us = (p && p.use) || {};
   const cb = (p && p.combo) || {};

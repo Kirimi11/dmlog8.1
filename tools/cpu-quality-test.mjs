@@ -178,5 +178,13 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   ok(pf2.charge !== "ギリ", `1枚だけの切り札は置かない（${pf2.text}）`);
 }
 
+// ---- 17. コンボのゴールのカードでも、そろうのがずっと先で、ほかに使うカードがないなら使う（ドローなど） ----
+{
+  const gr = { id: 1, n: "グリモア", cost: 4, tags: { spell: 1, draw: 1 }, playable: true };
+  const far = { pieces: ["グリモア"], payoff: "グリモア", miss: ["mill"], nowOk: false, next: [], turns: 3, fill: [] };
+  ok(C.pickUse([gr], null, 4, [], { turn: 4, free: 4, combo: far }) === gr, "コンボが3ターン先なら、ドローのゴールのカードを今使う（マナを余らせない）");
+  ok(C.pickUse([gr], null, 4, [], { turn: 4, free: 4, combo: { ...far, turns: 1 } }) === null, "コンボが次のターンにそろうなら待つ");
+}
+
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
