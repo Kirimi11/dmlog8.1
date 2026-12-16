@@ -82,6 +82,9 @@ function DrawSim({ main, gr, P, onZoom }) {
   );
 }
 
+// 確率の表示（99.95%以上は「99.9%以上」）
+const pct = (v) => (v >= 99.95 ? "99.9%以上" : `${v.toFixed(1)}%`);
+
 // ---------- 初動チェック ----------
 function FirstMove({ main, starters, setStarters, P }) {
   const N = main.reduce((s, x) => s + x.q, 0);
@@ -115,8 +118,9 @@ function FirstMove({ main, starters, setStarters, P }) {
           <thead>
             <tr style={{ color: P.sub, textAlign: "right" }}>
               <th style={{ textAlign: "left", padding: "4px 2px", fontWeight: 400 }}>手札の枚数</th>
-              <th style={{ padding: "4px 2px", fontWeight: 400 }}>1枚以上引ける確率</th>
-              <th style={{ padding: "4px 2px", fontWeight: 400 }}>引ける平均枚数</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>1枚以上</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>2枚以上</th>
+              <th style={{ padding: "4px 2px", fontWeight: 400 }}>平均</th>
             </tr>
           </thead>
           <tbody>
@@ -129,19 +133,20 @@ function FirstMove({ main, starters, setStarters, P }) {
                     {n}枚 <span style={{ color: P.sub, fontSize: 11 }}>（{turn}）</span>
                   </td>
                   <td style={{ padding: "6px 2px", fontWeight: 700 }}>
-                    <span style={{ display: "inline-block", width: 60, height: 6, borderRadius: 3, background: P.line, marginRight: 6, verticalAlign: "middle", overflow: "hidden" }}>
+                    <span style={{ display: "inline-block", width: 36, height: 6, borderRadius: 3, background: P.line, marginRight: 6, verticalAlign: "middle", overflow: "hidden" }}>
                       <span style={{ display: "block", width: `${o.p}%`, height: "100%", background: P.accent }} />
                     </span>
-                    {o.p >= 99.95 ? "99.9%以上" : `${o.p.toFixed(1)}%`}
+                    {pct(o.p)}
                   </td>
-                  <td style={{ padding: "6px 2px" }}>{o.avg.toFixed(2)}枚</td>
+                  <td style={{ padding: "6px 2px" }}>{pct(o.p2)}</td>
+                  <td style={{ padding: "6px 2px", color: P.sub }}>{o.avg.toFixed(1)}枚</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       )}
-      <div style={{ fontSize: 10.5, color: P.sub, marginTop: 8 }}>先攻は1ターン目に引かないので、手札5枚が先攻1ターン目、6枚が後攻1ターン目・先攻2ターン目です（手札を使っていない場合）。</div>
+      <div style={{ fontSize: 10.5, color: P.sub, marginTop: 8 }}>「2枚以上」は初動を2枚以上引けている確率です（2枚目で動きをつなげたいとき用）。先攻は1ターン目に引かないので、手札5枚が先攻1ターン目、6枚が後攻1ターン目・先攻2ターン目です（手札を使っていない場合）。</div>
     </div>
   );
 }

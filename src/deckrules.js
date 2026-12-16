@@ -47,11 +47,23 @@ export function canBePartner(c) {
 
 // 山札 N 枚に当たりが K 枚あるとき、n 枚引いて当たりを引く平均枚数と、1枚以上引く確率（%）
 export function firstMoveOdds(N, K, n) {
-  if (!(N > 0) || !(K > 0) || !(n > 0)) return { avg: 0, p: 0 };
+  if (!(N > 0) || !(K > 0) || !(n > 0)) return { avg: 0, p: 0, p2: 0 };
   n = Math.min(n, N);
+  K = Math.min(K, N);
   let miss = 1; // 1枚も引かない確率 = C(N-K, n) / C(N, n)
   for (let i = 0; i < n; i++) miss *= Math.max(0, N - K - i) / (N - i);
-  return { avg: (K * n) / N, p: (1 - miss) * 100 };
+  // ちょうど1枚引く確率 = K × C(N-K, n-1) / C(N, n)（超幾何分布）
+  const one = (K * combo(N - K, n - 1)) / combo(N, n);
+  return { avg: (K * n) / N, p: (1 - miss) * 100, p2: K < 2 || n < 2 ? 0 : Math.max(0, 1 - miss - one) * 100 };
+}
+
+// 組み合わせの数 C(a, b)（40枚程度なら小数の誤差は気にならない）
+function combo(a, b) {
+  if (b < 0 || b > a) return 0;
+  b = Math.min(b, a - b);
+  let r = 1;
+  for (let i = 1; i <= b; i++) r = (r * (a - b + i)) / i;
+  return r;
 }
 
 export function shuffle(a) {
