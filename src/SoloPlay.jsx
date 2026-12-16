@@ -1144,6 +1144,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vs, vsPhase, vsReady, oppSnap, gameNo]);
+  // 対戦が始まったら盤面をいちばん上から見せる（待合画面でスクロールした分がうしろの盤面に残るため）
+  useEffect(() => {
+    if (vs && vsPhase === "game") window.scrollTo(0, 0);
+  }, [vsPhase, !!vs]);
   // 待合画面でデッキを変えたら、そのデッキで並べ直す
   const deckIdRef = useRef(deckId + "|" + deckVer);
   useEffect(() => {
@@ -14277,7 +14281,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const badge = (on, t) => <span style={{ padding: "2px 10px", borderRadius: 10, fontSize: 11.5, fontWeight: 700, background: on ? "#3f8f55" : P.line, color: on ? "#fff" : P.sub }}>{t}</span>;
         const REASON = { direct: "とどめ", deckout: "山札切れ", oppdeckout: "相手の山札切れ", resign: "投了", oppresign: "相手の投了", effect: "カードの効果で勝利", oppeffect: "相手のカードの効果", efflose: "カードの効果で敗北", oppefflose: "相手のカードの効果で敗北" };
         return (
-          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px 24px" }}>
+          <div style={{ position: "fixed", inset: 0, zIndex: 50, background: P.bg, overflowY: "auto", overscrollBehavior: "contain", padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px 24px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
               <button
                 onClick={() => {
