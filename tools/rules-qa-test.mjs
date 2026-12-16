@@ -130,4 +130,13 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const JK = ((effectsOf(card("怒流牙忍法 次元隠しの術"), "spell") || {}).steps || [])[0];
   ok(!!JK && JK.k === "oact" && JK.who === "me" && JK.to === "hyper", "次元隠しの術：相手のクリーチャーを持ち主の超次元ゾーンへ");
 }
+// 照合4：「その後、相手のタップしているクリーチャー1体につき、カードを1枚引く」（フラッシュ・スパーク・ボルシャック・マントラなど7枚）：相手の盤面のタップしているクリーチャーを数えて引く
+{
+  const FS = ((effectsOf(card("フラッシュ・スパーク"), "spell") || {}).steps || [])[1];
+  ok(!!FS && FS.k === "draw" && FS.per && FS.per.s6 && FS.per.s6.side === "opp" && FS.per.s6.tap === true, "フラッシュ・スパーク：相手のタップしているクリーチャー1体につき1枚引く");
+  const { qa4NoteTap, qa4TapView } = await import("../src/fx/qa4.js");
+  const snap = { battle: [{ n: "a" }, { n: "b", tap: true }, { n: "c" }] };
+  qa4NoteTap(snap, { to: "tap", zone: "battle", who: "me", f: { type: "クリーチャー" } }, [0]);
+  ok(qa4TapView(snap).battle.filter((o) => o.tap).length === 2 && qa4TapView({ battle: [] }).battle.length === 0, "対戦：タップを送ったクリーチャーは盤面が届くまでタップとして数える");
+}
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

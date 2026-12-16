@@ -46,6 +46,7 @@ import { fxd8Run, perD8 } from "./fx/d8.js"; // 担当 d（7回目）
 import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
+import { qa4NoteTap, qa4TapView } from "./fx/qa4.js"; // 担当 qa4
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
@@ -4228,7 +4229,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 s6：「〜1体につき」「〜の文明ひとつにつき」の数（src/fx/s6.js の s6Count）。相手のゾーンは対戦の相手の盤面から
   const s6CountIn = (per, s0, src) => {
     const me = { hand: s0.z.hand.map((id) => ({ id, c: s0.cards[id].c })), hyper: (s0.z.hyper || []).map((id) => ({ id, c: s0.cards[id].c })), ...Object.fromEntries(["battle", "mana", "grave", "shield"].map((z) => [z, (s0.z[z] || []).filter((id) => z !== "battle" || s0.cards[id].up !== false).map((id) => ({ id, c: z === "shield" && !s0.cards[id].up ? null : s0.cards[id].c, tap: !!s0.cards[id].tap }))])) };
-    const os = vs ? oppSnapRef.current : null;
+    const os = vs ? qa4TapView(oppSnapRef.current) : null; // 担当 qa4
     const oc = (n) => (n && cardDb ? findCard(cardDb, n) : null);
     const opp = os ? { battle: (os.battle || []).filter((o) => o && o.n).map((o) => ({ c: oc(o.n), tap: !!o.tap })), mana: (os.mana || []).map((o) => ({ c: oc(o && o.n), tap: !!(o && o.tap) })), grave: (os.grave || []).map((n) => ({ c: oc(n) })), shield: (os.shield || []).map((n) => ({ c: oc(n) })), hand: new Array(os.hand || 0).fill({ c: null }) } : null;
     return s6Count(per, { me, opp, drawT: s0.drawT || 0 }, src);
@@ -5632,6 +5633,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
     const msg = { t: "act", by, text, ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
     vsSend(msg);
+    qa4NoteTap(oppSnapRef.current, x, idx); // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
     if (!idx && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
@@ -6887,6 +6889,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (p === "atkT") return new Set(s0.atkL || []).size;
     if (p === "srcCost") return (sc && costOf(sc.c)) || 0;
+    if (p.s6) return s6CountIn(p.s6, s0, src); // 担当 qa4：「相手のタップしているクリーチャー1体につき、カードを引く」（src/fx/s6.js の s6Count）
     if (p.b7) return perB7(p, s0, { key: b7Key(s0) }); // 担当b（6回目）：このターンに自分のクリーチャーがブレイクした相手のシールドの数（src/fx/b7.js）
     if (p.a12) return perA12(p, s0, src, fxRef.current); // 担当 a（12回目）：召喚する時に破壊した数など（src/fx/a12.js）
     if (p.a13) return perA13(p, s0, src, fxRef.current); // 担当 a（13回目）：捨てたクリーチャーのパワーなど（src/fx/a13.js）

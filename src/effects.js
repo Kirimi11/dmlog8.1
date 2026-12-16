@@ -28,7 +28,7 @@ import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のう
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { s6Buffs } from "./fx/s6.js"; // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
+import { s6Buffs, s6Per } from "./fx/s6.js"; // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
 //       墓地/マナ/手札から手札/バトル/マナ/墓地へ・手札を捨てる・自分のクリーチャーを破壊/手札に戻す・GR召喚・シャッフル
@@ -1504,6 +1504,11 @@ function parseSentenceCore(s0, ctx) {
     return [{ k: "draw", n: +m[3], per: { zone, f: m[2] ? parseFilter(w) : {} , w: m[2] }, may: /てもよい/.test(s) }];
   }
   if ((m = s.match(/^自分の(?:シールドゾーンにある表向きのカード|表向きのシールド)(?:1枚|1つ)につき、カードを(\d+)枚引(?:く|いてもよい)。?$/))) return [{ k: "draw", n: +m[1], per: "shieldup", may: /てもよい/.test(s) }];
+  // 「（その後、）相手のタップしているクリーチャー1体につき、カードを1枚引く」（フラッシュ・スパーク・ボルシャック・マントラなど。照合4）：相手の盤面で数える
+  if ((m = s.match(/^(?:その後、)?(?:バトルゾーンにある)?(相手のタップしているクリーチャー1体)につき(?:、カードを(\d+)枚|(\d+)枚、カードを)引(く|いてもよい)。?$/))) {
+    const p6 = s6Per(m[1]);
+    if (p6) return [{ k: "draw", n: +(m[2] || m[3]), per: { s6: p6 }, may: m[4] !== "く" }];
+  }
   // 「山札の上から1枚目を〜そのシールドの上に裏向きで置く」（シールド化したカードの上に重ねる）
   if ((m = s.match(/^自分の山札の上から1枚目を(裏向きで|裏向きのまま|表向きで|表向きのまま)、?そのシールドの(上|下)に置く。?$/)))
     return [{ k: "shieldstack", what: "deck", n: 1, up: !/^裏向き/.test(m[1]), pos: m[2] === "上" ? "top" : "under", target: "moved", must: true }];
@@ -2345,6 +2350,7 @@ export function stepLabel(x) {
     case "draw":
       if (x.per && typeof x.per === "object" && x.per.moved) return `${x.per.w || "そのカード"}1枚につき、カードを${x.n}枚引く${opt}`;
       if (x.per === "cards" || x.per === "under" || x.per === "civ") return `${{ cards: "選んだカード", under: "下のカード", civ: "文明" }[x.per]}1${x.per === "civ" ? "つ" : "枚"}につき、カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
+      if (x.per && x.per.s6) return `${x.per.s6.text}につき、カードを${x.n}枚引く${opt}`; // 照合4
       return x.per && x.per.zone ? `自分の${ZJ[x.per.zone]}の${x.per.w || "カード"}1枚につき、カードを${x.n}枚引く${opt}` : x.per === "shieldup" ? `自分の表向きのシールド1つにつき、カードを${x.n}枚引く${opt}` : `カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
     case "top":
       return `山札の上から${x.per ? "数えた数" : `${x.n}枚`}を${x.down ? "裏向きで" : ""}${x.tap ? "タップして" : ""}${ZJ[x.to] || x.to}へ${opt}`;
