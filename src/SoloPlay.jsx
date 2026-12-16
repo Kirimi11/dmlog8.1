@@ -22,6 +22,7 @@ import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分�
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv／担当 qa6：盤面はジョー星を見る boardCivs
 import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort, qa5ExlOf, qa5ExlDrop } from "./fx/qa5.js"; // 担当 qa5
+import { qa6OppTeamMinus, qa6TurnMinusTmp } from "./fx/qa6.js"; // 担当 qa6
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -5531,6 +5532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 相手の画面で決まったバトルの結果を反映する
         const wid = wid0;
         if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}）`, (s) => place(s, wid, "grave"));
+        if (!m.atkDies && m.foeT > 0 && wid && live.current.z.battle.includes(wid)) change(`《${live.current.cards[wid].n}》のパワーはこのターン-${m.foeT}（相手の《${m.mine}》）`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(wid, +m.foeT, `相手の《${m.mine}》`, "turn")])); // 担当 qa6：ジャリ
         // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
         if (m.myDies && !m.atkDies && wid && live.current.z.battle.includes(wid) && live.current.cards[wid].bt === live.current.turn && kwsOf(wid).has("マスター・マッハファイター")) {
           change(`マスター・マッハファイター：《${live.current.cards[wid].n}》をアンタップし、相手のシールドを1つブレイク`, (s) => (s.cards[wid] = { ...s.cards[wid], tap: false }));
@@ -5694,6 +5696,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
+  // 担当 qa6：効果によるバトルのあと、「このターン、バトルしている相手クリーチャーのパワーを-N」（ジャリ）を残す
+  const qa6AfterFight = (me, meLose, oppLose, oc, oIdx, by) => {
+    const myT = !(vs && vsTurn === "opp");
+    const mine = meLose ? 0 : qa5CardMinus(oc, true) + qa6OppTeamMinus(oppSnapRef.current, oppCard, oIdx, true);
+    if (mine > 0 && live.current.z.battle.includes(me)) change(`《${live.current.cards[me].n}》のパワーはこのターン-${mine}`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(me, mine, "相手のクリーチャー", myT ? "turn" : "mystart")]));
+    const theirs = oppLose || !live.current.cards[me] ? 0 : qa5BattleMinus(live.current, me, true);
+    if (theirs > 0 && oIdx != null && oIdx >= 0) vsOact({ k: "oact", zone: "battle", to: "tmp", power: -theirs, until: myT ? "turn" : "mystart", text: `このターン、パワーを-${theirs}する` }, by || live.current.cards[me].n, [oIdx]);
+  };
   const vsOact = (x, by, idx) => {
     const { k, text, ...a } = x;
     if (x.to === "none" && !x.special) return; // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない
@@ -5884,6 +5894,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (battleSafeS2(c, o) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamBattleSafeS2(s0.cards[b].c, c, o))) out.immune = true;
     }
     out.foe = qa5BattleMinus(s0, id); // 担当 qa5：「このクリーチャーがバトルする時、バトルしている相手クリーチャーのパワーを-4000」（死神術士デスマーチなど）
+    out.foeT = qa5BattleMinus(s0, id, true); // 担当 qa6：そのうち「このターン」の分（ジャリ）
     return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
@@ -5919,13 +5930,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const txt = `バトル：相手の《${a.by}》（${am.inf ? "∞" : ap2}）と《${s0.cards[myId].n}》（${mpX}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
     change(txt, (s) => {
       if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave");
+      if (!myDies && am.foeT > 0 && s.z.battle.includes(myId)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(myId, am.foeT, `《${a.by}》`, "mystart")]; // 担当 qa6：「このターン」の-N はバトルのあとも残る（ジャリ）
       s.oppAtk = false;
     });
     // バトルに勝った時／負けた時
     if (atkDies && !myDies) setTimeout(() => bwinFx(myId), 0);
     if (opt.auto && myDies && !atkDies) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
-    return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX };
+    return { myDies, atkDies, mine: s0.cards[myId].n, mp: mpX, ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
   // 敗北回避：kind は "direct"（とどめの攻撃）・"deckout"（山札切れ）・"effect"（自分の効果で負ける）・"oppwin"（相手がカードの効果で勝つ）
@@ -6663,7 +6675,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   // 担当 a（12回目）：いまのターンの印（対戦では相手のターンも分ける）
   const a12Stamp = (s0) => `${s0.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]) });
+  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]), qa6AfterFight /* 担当 qa6 */ });
   // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
   //   もう一度唱える手順そのもの・手札から唱えた時だけの手順（recastDrop）と、それだけのための条件は除く。may なら唱えるかを先に聞く
   const recastEff = (id, may) => {
@@ -8312,7 +8324,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       let op = o && o.p != null ? o.p : oc ? parseInt(String(oc.p || "0").replace(/[^\d]/g, ""), 10) || 0 : 0; // 担当 qa5：let
       const bs = boardStats(s0)[fx.src];
       const mp0 = bs ? bs.power : 0;
-      const mp = mp0 - qa5CardMinus(oc); // 担当 qa5：バトルする時の相手のパワー-N
+      const mp = mp0 - qa5CardMinus(oc) - qa6OppTeamMinus(oppSnap, oppCard, ids[0]); // 担当 qa5：バトルする時の相手のパワー-N／担当 qa6：相手の場のローズ・キャッスルなど
       op = op - qa5BattleMinus(s0, fx.src); // 担当 qa5
       if (!s0.z.battle.includes(fx.src)) {
         flash("このクリーチャーがバトルゾーンにないので、バトルしません", 3000);
@@ -8324,6 +8336,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (meLose) place(s, fx.src, "grave");
       });
       if (oppLose) vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, fx.name || "", ids);
+      qa6AfterFight(fx.src, meLose, oppLose, oc, ids[0], fx.name || ""); // 担当 qa6：「このターン」の-N を残す（ジャリ）
       return fxNext();
     }
     if (x.k === "pick" && x.forOpp) {

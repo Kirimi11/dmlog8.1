@@ -198,9 +198,11 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   ok(Q.qa5JoeOn({ z: { battle: [1] }, cards: { 1: { up: true, n: "希望のジョー星" } } }, null) && Q.qa5JoeOn({ z: { battle: [] }, cards: {} }, { battle: [{ n: "希望のジョー星" }] }) && !Q.qa5JoeOn({ z: { battle: [] }, cards: {} }, null), "希望のジョー星：どちらのバトルゾーンにあっても");
   const NR = card("【問2】 ノロン");
   setNoCiv(true);
-  const lost = civsOf(NR).length === 0 && !matchFilter(parseFilter("闇のクリーチャー"), NR, "battle");
+  const { boardCivs } = await import("../src/deckrules.js");
+  const lost = boardCivs(NR).length === 0 && !matchFilter(parseFilter("闇のクリーチャー"), NR, "battle");
+  const pure = civsOf(NR).length === 2; // 担当 qa6：デッキ分析・図鑑の文明はジョー星に左右されない
   setNoCiv(false);
-  ok(lost && civsOf(NR).length === 2, "希望のジョー星：カードは文明を失う（Q&A 2020.7.17）");
+  ok(lost && pure && boardCivs(NR).length === 2, "希望のジョー星：盤面のカードは文明を失う（Q&A 2020.7.17）・デッキ分析の文明はそのまま");
   const L2 = [[{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }], [{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }]];
   const a2 = Q.qa5DifCivAssign(L2);
   ok(JSON.stringify(Q.qa5ZoroSort([1, 2, 3], ["C", "A"], (id) => ({ 1: "A", 2: "B", 3: "C" })[id])) === "[3,1,2]" && JSON.stringify(Q.qa5ZoroSort([1, 2], null, () => "")) === "[1,2]", "ゾロ・ア・スタート：持ち主が決めた順で出す（Q&A 2026.6.12）");
@@ -210,5 +212,23 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   Q.qa5ExlDrop(xs, 1, 7);
   ok(xs.cards[2].exl.length === 0 && xs.cards[1].exl.length === 1, "EXライフ：使ったシールドを一覧から外す");
   ok(!!a2 && a2[0] !== a2[1] && Q.qa5DifCivAssign([[{ i: 0, civs: ["光"] }, { i: 1, civs: ["水"] }], [{ i: 0, civs: ["火"] }]]) === null, "輪廻虹災：面の選び方で文明が重なりうるときは、重ならない面に決める（Q&A 2026.9.18）");
+}
+// 照合6（担当 qa6）
+{
+  const Q5 = await import("../src/fx/qa5.js");
+  const Q = await import("../src/fx/qa6.js");
+  const RC = card("我竜塔最高層 ローズ・キャッスル");
+  const JR = card("ジャリ ＜デスマ.Star＞");
+  const DM = card("死神術士デスマーチ");
+  const MS = card("斥候の旋風マーサ");
+  const g = { z: { battle: [1], shield: [3, 4] }, cards: { 1: { up: true, c: MS }, 3: { up: true, c: RC }, 4: { c: RC } } };
+  ok(Q5.qa5BattleMinus(g, 1) === 4000, "ローズ・キャッスル：表向きのG城はシールドゾーンから働く（裏向きは働かない）");
+  const j = { z: { battle: [1, 2], shield: [] }, cards: { 1: { up: true, c: JR }, 2: { up: true, c: DM } } };
+  ok(Q5.qa5BattleMinus(j, 1) === 4000 && Q5.qa5BattleMinus(j, 1, true) === 4000 && Q5.qa5BattleMinus(j, 2, true) === 0 && Q5.qa5CardMinus(JR, true) === 4000 && Q5.qa5CardMinus(DM, true) === 0, "ジャリ：「このターン」の-4000 はバトルのあとも残る（デスマーチは「そのバトルの終わりまで」）");
+  const oc = (n) => card(n);
+  const snap = { battle: [{ n: "斥候の旋風マーサ" }, { n: "死神術士デスマーチ" }], shield: [null, "我竜塔最高層 ローズ・キャッスル"] };
+  ok(Q.qa6OppTeamMinus(snap, oc, 0) === 4000 && Q.qa6OppTeamMinus({ battle: [{ n: "斥候の旋風マーサ" }], shield: [] }, oc, 0) === 0, "効果によるバトル：相手の表向きのローズ・キャッスルも見る（相手のほかのクリーチャーの「このクリーチャー」は数えない）");
+  const t = Q.qa6TurnMinusTmp(5, 4000, "《ジャリ》", "turn");
+  ok(t.id === 5 && t.power === -4000 && t.until === "turn", "ジャリ：このターンの間のパワー-4000 の一時効果");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }

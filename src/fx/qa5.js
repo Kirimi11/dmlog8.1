@@ -22,27 +22,30 @@ export function qa5FoeMinus(c) {
   const out = [];
   linesOf(c).forEach((l) => {
     const m = l.match(FOE_LINE);
-    if (m) out.push({ self: m[1] === "このクリーチャー", n: +m[3] });
+    if (m) out.push({ self: m[1] === "このクリーチャー", n: +m[3], turn: /^このターン/.test(m[2]) }); // 担当 qa6：turn＝「このターン」（バトルのあとも残る）
   });
   minusCache.set(c, out);
   return out;
 }
 // 自分のクリーチャー id がバトルする時、バトルの相手のパワーから引く数（このクリーチャー自身と、自分のバトルゾーンのカードが与えるもの）
-export function qa5BattleMinus(s0, id) {
+// 担当 qa6：表向きのG城（我竜塔最高層 ローズ・キャッスル）はシールドゾーンから働く。onlyTurn なら「このターン」の分だけ
+export function qa5BattleMinus(s0, id, onlyTurn = false) {
   if (!s0 || !s0.cards || !s0.cards[id] || !s0.z || !s0.z.battle) return 0;
   let n = 0;
-  s0.z.battle.forEach((src) => {
+  const castles = (s0.z.shield || []).filter((g) => s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
+  [...s0.z.battle, ...castles].forEach((src) => {
     const sc = s0.cards[src];
     if (!sc || sc.up === false || !sc.c || (sc.seal || []).length) return;
     qa5FoeMinus(sc.c).forEach((d) => {
+      if (onlyTurn && !d.turn) return;
       if (d.self ? src === id : true) n += d.n;
     });
   });
   return n;
 }
-// 相手のカード（名前から引いたカード）自身の「このクリーチャーがバトルする時、相手のパワーを-N」（相手の場のほかのカードはわからないので見ない（仮））
-export function qa5CardMinus(c) {
-  return qa5FoeMinus(c).filter((d) => d.self).reduce((t, d) => t + d.n, 0);
+// 相手のカード（名前から引いたカード）自身の「このクリーチャーがバトルする時、相手のパワーを-N」（相手の場のほかのカードは qa6.js の qa6OppTeamMinus）
+export function qa5CardMinus(c, onlyTurn = false) {
+  return qa5FoeMinus(c).filter((d) => d.self && (!onlyTurn || d.turn)).reduce((t, d) => t + d.n, 0);
 }
 
 // ---------- 文の読み取り（effects.js の parseSentence から） ----------

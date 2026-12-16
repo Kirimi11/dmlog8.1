@@ -7,6 +7,7 @@
 
 import { fxa4Run } from "./a4.js";
 import { qa5BattleMinus, qa5CardMinus } from "./qa5.js"; // 担当 qa5：バトルする時の相手のパワー-N
+import { qa6OppTeamMinus, qa6TurnMinusTmp } from "./qa6.js"; // 担当 qa6
 import { fxa11Run } from "./a11.js";
 import { fxa12Run } from "./a12.js";
 import { fxa13Run } from "./a13.js";
@@ -205,6 +206,11 @@ function fightOwn(a, b, api, tapAlso) {
   api.change(`バトル：${nm(s0, a)}（${pa}）と${nm(s0, b)}（${pb}）→ ${dead.length === 2 ? "相打ち" : `${nm(s0, dead[0])}の負け`}`, (s) => {
     if (tapAlso) [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true }));
     dead.forEach((id) => api.place(s, id, "grave"));
+    // 担当 qa6：「このターン」の-N（ジャリ）はバトルのあとも残る
+    [[a, b], [b, a]].forEach(([x, y]) => {
+      const t = dead.includes(x) ? 0 : qa5BattleMinus(s0, y, true);
+      if (t > 0 && s.z.battle.includes(x)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(x, t, nm(s0, y), api.oppNow ? "mystart" : "turn")];
+    });
   });
 }
 
@@ -247,7 +253,7 @@ export function fxaOact(x, fx, ids, api) {
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
   const o = snap.battle[ids[0]];
   const op = oppPow(api, o) - qa5BattleMinus(s0, me); // 担当 qa5
-  const mp = powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null); // 担当 qa5
+  const mp = powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null) - qa6OppTeamMinus(snap, api.oppCard, ids[0]); // 担当 qa5／担当 qa6：相手の場のローズ・キャッスルなど
   const oppLose = mp >= op;
   const meLose = op >= mp;
   api.change(`バトル：${nm(s0, me)}（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
@@ -256,6 +262,7 @@ export function fxaOact(x, fx, ids, api) {
   });
   if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
   if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
+  if (api.qa6AfterFight) api.qa6AfterFight(me, meLose, oppLose, o && o.n && api.oppCard ? api.oppCard(o.n) : null, ids[0], by); // 担当 qa6
   return true;
 }
 
