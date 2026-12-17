@@ -2355,6 +2355,7 @@ export function stepLabel(x) {
   const opt = x.may ? "（任意）" : "";
   if (x.b5label) return x.b5label + opt; // 担当 b（4回目）：数を数える手順の見出し（src/fx/b5.js）
   if (x.k === "fxb5") return x.text || "効果"; // 担当 b（4回目）
+  if (x.k === "pick" && x.brk && x.dynN && x.from === "shield" && x.text) return x.text + opt; // 担当 marshal：「同じ数の自分のシールドをブレイクする」（マーシャル・クロウラー。前は「シールドから1枚手札へ」と出ていた）
   if (x.k === "fxb6") return x.text || "効果"; // 担当 b（5回目）
   if (x.k === "fxb7") return x.text || "効果"; // 担当 b（6回目）
   switch (x.k) {
