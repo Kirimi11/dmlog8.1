@@ -389,13 +389,14 @@ export function s6CostRows(ctx, rows = []) {
     rs.forEach((r, i) => {
       if (r.free || r.shCost || r.sasage || !r.n) return;
       if (!(r.kind === "any" || r.kind === mode)) return;
+      if (r.zone && ctx.zone !== r.zone) return; // 担当 jsabyss：「墓地にある〜」は墓地から使うときだけ
       if (!(r.f.loose || matchFilter(r.f, face))) return;
       const meta = b.c._s6.find((x) => sameS(x.s, r.text)) || {};
       const key = `s6b${b.id}_${i}`;
       if (meta.once && once[key] === turn) return;
       const cok = r.cond ? ctx.condEval(r.cond, b.id, ctx.s0) : true;
       if (cok === false) return;
-      out.push({ key, type: "toggle", red: r.n, s6: true, once: !!meta.once, killSrc: !!meta.kill, label: `《${b.c.n || ""}》：コストを${r.upTo ? "最大" : ""}${r.n}少なく`, note: [meta.once ? "各ターンに一度" : "", meta.first ? "このターン初めての召喚なら使う（手で確認）" : "", meta.kill ? `使うと《${b.c.n || ""}》を破壊` : "", r.opt ? "使うか選べる" : "強制", r.cond ? `条件：${r.cond}${cok === true ? "（満たしています）" : "（手で確認）"}` : ""].filter(Boolean).join("・"), on: !r.opt && !meta.first && !meta.kill && cok === true, src: b.id });
+      out.push({ key, type: "toggle", red: r.n, s6: true, once: !!meta.once, killSrc: !!meta.kill, label: `《${b.c.n || ""}》：コストを${r.upTo ? "最大" : ""}${r.n}少なく`, note: [meta.once ? "各ターンに一度" : "", meta.first ? "このターン初めての召喚なら使う（手で確認）" : "", meta.kill ? `使うと《${b.c.n || ""}》を破壊` : "", r.opt ? "使うか選べる" : "強制", r.cond ? `条件：${r.cond}${cok === true ? "（満たしています）" : "（手で確認）"}` : ""].filter(Boolean).join("・"), on: !r.opt && !meta.first && !meta.kill && cok === true, src: b.id, ...(r.zone ? { zone: r.zone } : {}) });
     });
   });
   if (mine.length || opp.length) {

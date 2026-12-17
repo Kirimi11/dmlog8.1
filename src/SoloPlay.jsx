@@ -4222,6 +4222,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } catch (e) {
       /* 読めなければ出さない */
     }
+    // 担当 jsabyss：墓地から使うときは「自分の墓地にある〜のコストを2少なくする」（アビス記号jS・アビスベル＝ジャシン帝）を入れたコストを出す
+    if (zoneOf(st, id) === "grave")
+      return out.map((o) => {
+        if (!o.zone || !(o.cost > 0)) return o;
+        const k2 = graveCost(id, o.spell ? "spell" : "creature", o.cost);
+        return k2 === o.cost ? o : { ...o, cost: k2, title: String(o.title).replace(`コスト${o.cost}`, `コスト${k2}・軽減${o.cost - k2}`) };
+      });
     return out;
   };
   // 手札以外のゾーン（墓地・マナ・シールド・超次元）から、カードの能力で使える（唱える・召喚する）ボタン。自分のメインステップ以外・マナが足りないときは押せない
@@ -6350,6 +6357,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (b === id) return;
       reducersOf(s0.cards[b].c).forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;
+        if (r.zone && zoneOf(s0, id) !== r.zone) return; // 担当 jsabyss：「自分の墓地にある〜の召喚コストを2少なくする」は墓地から使うときだけ
         // ツインパクトの呪文側を唱えるときは、呪文側で条件を見る
         if (!(r.f.loose || matchFilter(r.f, mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c))) return;
         // 「各ターンに1度」で、このターンにもう使った（シールドを墓地に置いて軽減：邪具 ガンマ＝ガンマ）
@@ -6370,6 +6378,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           src: b,
           sasage: r.sasage,
           shCost: r.shCost || 0,
+          ...(r.zone ? { zone: r.zone } : {}),
         });
       });
     });
@@ -6441,6 +6450,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return [];
     }
   };
+  // 担当 jsabyss：墓地から使うカードの軽減の行（「自分の墓地にあるカードの実行コストを2少なくする」など。zone: "grave" の行だけ）
+  const graveReds = (id, mode, s0 = live.current) => {
+    try {
+      return zoneOf(s0, id) === "grave" ? redsFor(id, mode).filter((r) => r.zone === "grave" && r.type === "toggle" && r.red > 0) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  // 担当 jsabyss：墓地から使うときの、強制の軽減を入れたコスト（コストは1より少なくならない。もとが0ならそのまま）
+  const graveCost = (id, mode, base) => {
+    if (!(base > 0)) return base;
+    const red = graveReds(id, mode).filter((r) => r.on).reduce((a, r) => a + r.red, 0);
+    return red ? Math.max(1, base - red) : base;
+  };
   // 担当 s3：強制で増えるコストの合計（CPU が払えるかを見る）
   const s3IncOf = (id, mode, s0 = live.current) => s3CostInfo(id, mode, s0).rows.filter((r) => r.inc && r.on).reduce((a, r) => a - r.red, 0);
   const payInfo = (pay) => {
@@ -6483,10 +6506,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (mode === "spell" && to !== "deckbottom") to = spellTo(cardC);
     const cost = alt && alt.cost != null ? alt.cost : costFor(cardC, mode);
     const fromHand = zoneOf(live.current, id) === "hand";
-    const reds = fromHand && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? redsFor(id, mode) : [];
+    // 担当 jsabyss：墓地から使うときは「自分の墓地にある〜のコストを2少なくする」（アビス記号jS・アビスベル＝ジャシン帝）の軽減だけ
+    const fromGrave = zoneOf(live.current, id) === "grave";
+    const reds = fromHand && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? redsFor(id, mode) : fromGrave && cost > 0 ? graveReds(id, mode) : [];
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
     const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip); // qa4cip：軽減を使うかで「出た時」が変わる（担当 qa4）
-    if ((fromHand || (alt && alt.fromZone)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
+    if ((fromHand || (alt && alt.fromZone) || (fromGrave && reds.length)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
       const on = {};
       reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
       return setPay({ id, to, mode, chosen: [], alt, reds, on, sel: [], manual: 0, noMana: !opt.payMana });
