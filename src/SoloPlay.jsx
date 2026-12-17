@@ -5282,8 +5282,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const atkAckRef = useRef({ n: 0, pend: {} }); // 攻撃中に相手へ送った効果（aq）：相手の処理が終わると actack が来る
   const atkHoldRef = useRef(null); // { key, at, manual, t }：攻撃を通すのを待っている
   const resolveAtkRef = useRef(null);
+  const mustAutoRef = useRef(null); // 担当 atkorder：選ぶ余地のない決まった選択（候補が選ぶ数以下）
+  const mustDoneRef = useRef(new Set());
   const atkBxRef = useRef(""); // ブレイクの前の能力（ドラゴン・ブレイカーなど）を入れた攻撃
   const [atkHold, setAtkHold] = useState(false);
+  const [atkHoldLong, setAtkHoldLong] = useState(false); // 相手の処理を15秒以上待っている（「待たずに進める」を出す）
   const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
   // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
   const atkAckTag = (msg) => {
@@ -5297,7 +5300,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const { [aq]: _d, ...rest } = atkAckRef.current.pend;
     atkAckRef.current.pend = rest;
   };
-  // 受けた側：効果の処理（S・トリガーの宣言・待機の効果も）が落ち着いたら actack を返す（5分で打ち切り）
+  // 受けた側：効果の処理（S・トリガーの宣言・待機の効果も）が落ち着いたら actack を返す（処理中は返さない。30分で見張りをやめる）
   const ackWhenCalm = (aq) => {
     let calm = 0;
     let n = 0;
@@ -5305,9 +5308,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n++;
       const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
       calm = busy ? 0 : calm + 1;
-      if (calm >= 3 || n > 1200 || vsResultRef.current) {
+      if (calm >= 3 || n > 7200 || vsResultRef.current) {
         clearInterval(t);
-        if (!vsResultRef.current) vsSend({ t: "actack", aq });
+        if (!vsResultRef.current && calm >= 3) vsSend({ t: "actack", aq });
       }
     }, 250);
   };
@@ -5318,20 +5321,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (h) clearInterval(h.t);
     atkHoldRef.current = null;
     setAtkHold(false);
+    setAtkHoldLong(false);
   };
-  // 待つ：落ち着いたら自動で攻撃を通す。人が「攻撃を通す」を押して、相手の返事だけを15秒以上待っているなら、待たずに進める
+  // 人が自分で「待たずに進める」を押したとき（相手が落ちた・返事が来ないとき用）
+  const atkSkipWait = () => {
+    if (!live.current.atk || atkLocalBusy()) return;
+    atkAckRef.current.pend = {};
+    atkHoldStop();
+    change("相手の処理を待たずに攻撃を進めた", () => {});
+    resolveAttack();
+  };
+  // 待つ：落ち着いたら自動で攻撃を通す。相手が処理中なら、人が「攻撃を通す」を押しても進めない（15秒たったら別の「待たずに進める」ボタンを出す）
   const holdAttack = (manual) => {
     const s0 = live.current;
     const key = atkKeyOf(s0);
     const h = atkHoldRef.current;
     if (h && h.key === key) {
-      const g = atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), manual, cpu: cpuMode, waited: Date.now() - h.at });
-      if (g.force) {
-        atkAckRef.current.pend = {};
-        atkHoldStop();
-        change("相手の処理の返事がないので、待たずに攻撃を通す", () => {});
-        return false;
-      }
+      const g = atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: Date.now() - h.at });
       if (manual && g.msg) flash(g.msg, 4000);
       return !g.go;
     }
@@ -5344,6 +5350,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return atkHoldStop();
       }
       calm = atkLocalBusy() || atkOppBusy() ? 0 : calm + 1;
+      const hh = atkHoldRef.current;
+      if (hh && !hh.long && atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: Date.now() - hh.at }).canSkip) {
+        hh.long = true;
+        setAtkHoldLong(true);
+      }
       if (calm >= 2) {
         atkHoldStop();
         if (resolveAtkRef.current) resolveAtkRef.current(); // いまの画面の関数で（相手の盤面などが新しいもの）
@@ -8770,6 +8781,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return !hyperFaceFits(x, id, "front", s0) && hyperFaceFits(x, id, "back", s0) ? "back" : "front";
   };
   // いまの手順を「する」で実行する（任意の手順・選ぶ手順）
+  // 担当 atkorder：決まった選択で候補が選ぶ数以下なら、全部を自動で選んで進める（画面を描いたあとで）
+  useEffect(() => {
+    const m = mustAutoRef.current;
+    mustAutoRef.current = null;
+    if (!fx) return void mustDoneRef.current.clear();
+    if (!m || mustDoneRef.current.has(m.key)) return;
+    mustDoneRef.current.add(m.key);
+    const t = setTimeout(() => {
+      const f1 = fxRef.current;
+      if (f1 && `${f1.key || f1.name}:${f1.i}` === m.key.split(":").slice(0, -1).join(":") && m.ids.every((id) => live.current.cards[id])) {
+        flash(`選ぶ数より候補が少ないので、${m.ids.length}枚すべてを選びました`, 3000);
+        fxDoRef.current && fxDoRef.current(m.ids);
+      }
+    }, 400);
+    void t;
+  });
   const fxDo = (ids, cnt, f0) => {
     const fx = f0 || fxRef.current;
     let x = fx.steps[fx.i];
@@ -11717,6 +11744,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);
                 const canGo = (x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
+                // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
+                // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
+                const mustPick = !!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx";
+                if (mustPick && !fx.all && cands.length <= lim) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
                 const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
                 {
@@ -11837,9 +11868,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         決定（{fx.sel.length}枚）
                       </button>
                       {cands.length > 0 && lim > 1 && <span style={{ fontSize: 11, color: P.sub }}>{fx.sel.length}/{lim}枚 選択中</span>}
-                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
-                        {cands.length ? "選ばない" : "次へ"}
-                      </button>
+                      {!mustPick && (
+                        <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                          {cands.length ? "選ばない" : "次へ"}
+                        </button>
+                      )}
                       {ok.length < zoneIds.length && (
                         <label style={{ fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 4 }}>
                           <input type="checkbox" checked={fx.all} onChange={(e) => setFx({ ...fx, all: e.target.checked, sel: [] })} />
@@ -13328,11 +13361,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                     );
                   })()}
-                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                  <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <button onClick={resolveAttack} disabled={atkHold && !!fx} style={sbtn(true, atkHold && fx ? { opacity: 0.5 } : null)}>{/* 担当 atkorder：自分の「攻撃する時」の効果を処理している間は押せない（終わったら自動で攻撃を通す） */}
                       {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
                       {atkHold ? "（「攻撃する時」の効果が終わるのを待っています）" : ""}
                     </button>
+                    {atkHold && atkHoldLong && !fx && vs && !cpuMode && (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 11, color: P.sub }}>相手がまだ処理中です</span>
+                        <button onClick={atkSkipWait} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                          待たずに進める
+                        </button>
+                      </span>
+                    )}
                   </div>
                 </div>
               );
