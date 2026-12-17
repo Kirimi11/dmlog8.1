@@ -60,6 +60,7 @@ import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
 import { qa4NoteTap, qa4TapView, perQa4, ifQa4, qa4CostRows } from "./fx/qa4.js"; // 担当 qa4
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { basePowerH5, powerTextH5, jSwapOpenH5 } from "./fx/hunt5.js"; // 担当 hunt5
+import { isNegInfH6, powDeltaTextH6, powerAfterNegInfH6, powerCheckedH6, cpuGachiMoreH6, gachiTargetsH6 } from "./fx/hunt6.js"; // 担当 hunt6
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
@@ -1230,12 +1231,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st]);
   // 状況起因処理：パワーが0以下のクリーチャーは破壊される（703.4c）。盤面が変わるたびに確かめる
-  // カードのパワーが0や∞など（数えられないもの）のクリーチャーは、読み取れない効果でパワーが決まることがあるので見ない
+  // カードのパワーが0のクリーチャーは、読み取れない効果でパワーが決まることがあるので見ない（担当 hunt6：「0000+」で自分のパワーを決める能力が読めるものは見る。∞も見る：-∞されたら0）
   const pow0Ref = useRef("");
   useEffect(() => {
     if (!opt.auto || !st.turn || (vs && (vsPhase !== "game" || vsResultRef.current))) return;
     const bs = boardStats(st);
-    const dead = Object.keys(bs).filter((id) => st.z.battle.includes(id) && bs[id].base > 0 && bs[id].power <= 0 && !(st.cards[id].seal || []).length);
+    const dead = Object.keys(bs).filter((id) => st.z.battle.includes(id) && powerCheckedH6(st.cards[id].c, bs[id].base, staticBuffs(st.cards[id].c)) && bs[id].power <= 0 && !(st.cards[id].seal || []).length); // 担当 hunt6：「0000+」で読めるパワーのカード（命運の守護者ティオスなど）も見る
     const key = dead.length ? `${st.turn}|${dead.join(",")}|${dead.map((id) => bs[id].power).join(",")}` : "";
     if (!dead.length || pow0Ref.current === key) return void (pow0Ref.current = key);
     pow0Ref.current = key; // 「離れない」などで残ったときに、同じ盤面でくり返さない
@@ -4447,9 +4448,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!r) return;
       r.fx.push({ src: t.ref, from: t.srcName, b: { label: "", condText: "", neg: false, power: t.power, kws: t.kws, text: t.text }, on: true, self: false, until: UNTIL_LABEL[t.until], tmpText: t.text.replace(/^[^、]*、/, "") });
       r.power += t.power;
+      if (isNegInfH6(t.power)) r.negInf = true; // 担当 hunt6：「パワーを-∞する」を受けた（∞のクリーチャーも0になる：総合ルール 108.1c）
       t.kws.forEach((k) => r.kws.add(k));
       r.bplus = (r.bplus || 0) + (t.bplus || 0);
     });
+    Object.values(res).forEach((r) => (r.power = powerAfterNegInfH6(r.power, r.negInf))); // 担当 hunt6
     // クルー・ブレイカー:X：バトルゾーンにある自分の他の X 1体につき、シールドをさらに1つブレイクする
     Object.keys(res).forEach((id) => {
       const lines = [String(s0.cards[id].c.e || "").normalize("NFKC"), ...[...res[id].kws]].join("\n");
@@ -5889,14 +5892,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // このターンだけの効果（パワー・能力の無視など）：相手のターンが終わるまで（＝次の自分のターンのはじめまで）
       const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
       const until = m.until === "turn" ? "mystart" : m.until === "mystart" ? "oppstart" : m.until === "oppstart" ? "mystart" : m.until || "mystart";
-      change(`${by}の効果：${names}${m.power ? `のパワーを${m.power > 0 ? "+" : ""}${m.power}` : `に「${m.note || m.text}」`}`, (s) => {
+      change(`${by}の効果：${names}${m.power ? `のパワーを${powDeltaTextH6(m.power)}` /* 担当 hunt6：-∞は「-∞」と出す */ : `に「${m.note || m.text}」`}`, (s) => {
         s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.text || "", until, power: m.power || 0, kws: [], bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
       });
       // パワーが0以下になったクリーチャーは破壊される
       const bs = boardStats(live.current);
       const dead = ids.filter((id) => live.current.z.battle.includes(id) && bs[id] && bs[id].power <= 0 && isCreature(live.current.cards[id].c));
       if (dead.length) change(`パワーが0以下になったので${dead.map((id) => `《${live.current.cards[id].n}》`).join("")}を破壊`, (s) => dead.forEach((id) => place(s, id, "grave")));
-      return flash(`${by}の効果：${names}${m.power ? `のパワー${m.power}` : `：${m.note || m.text}`}`, 4000);
+      return flash(`${by}の効果：${names}${m.power ? `のパワー${powDeltaTextH6(m.power)}` : `：${m.note || m.text}`}`, 4000);
     }
     if (m.to === "seal") {
       // 相手の効果で、選ばれた自分のクリーチャーに封印をつける
@@ -8407,7 +8410,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当b（4回目）：「負けるか中止するまでガチンコ・ジャッジする」：勝ったら勝った数を足して、もう一度（src/fx/b5.js）
     if (x.b5loop) {
       const r = gachiLoopB5(x, win, fxRef.current);
-      if (r.again) flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。続けるか「しない」でやめてください`, 3000);
+      if (r.again) flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。続けるか「ここで中止する」でやめてください`, 3000); // 担当 hunt6：ボタン名に合わせる
       if (r.again) return setF(r.cur);
       fxRef.current = r.cur;
     }
@@ -9447,6 +9450,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ax && ax.k === "oshv" && press(/^1つ目/)) return;
       if (ax && ax.k === "oshv" && press(/^墓地に置く/)) return;
       { const cp = document.querySelector("[data-cpupick]"); if (cp && cp.offsetParent !== null) return cp.click(), pause(500); }
+      // 担当 hunt6：「負けるか中止するまでガチンコ・ジャッジする」：勝って得るものがもうない・何回も勝った・山札が少ない時は中止する（前は勝つかぎり何度でも続けていた）
+      if (ax && ax.k === "gachi" && ax.b5loop && fx.gmy == null && (fx.b5w || 0) > 0) {
+        const src = cardDb ? findCard(cardDb, fx.name || "") : null;
+        const tg = gachiTargetsH6(String((src && src.e) || ""), { oppCre: ((oppSnap && oppSnap.battle) || []).filter(Boolean).length, oppSh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, hand: live.current.z.hand.length, vs: !!vs });
+        if (!cpuGachiMoreH6({ wins: fx.b5w || 0, targets: tg, deck: live.current.z.deck.length }) && press(/^(ここで中止する.*|しない)$/)) return;
+      }
       if (press(/^(S・トリガーで使う|S・バックで使う.*|ガチンコ・ジャッジする|はい|使う|する|唱える|出す|召喚する|処理する|次へ|OK|決定|入れ替える|実行する|送る|相手に送る|今の並びで下に戻す|今の並びで上に戻す|今の並びで戻す|処理した（次へ）)$/)) return;
       if (press(/^(そのままにする（次へ）|確認した（次へ）|リンクしない|墓地へ|置かない|やめる|使わない（手で処理）)$/)) return;
       if (press(/^(選ばない|しない|使わない|いいえ|使わない（手札に残す）)$/)) return;
@@ -12183,7 +12192,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           }}
                           style={sbtn(false)}
                         >
-                          {x.may ? "しない" : "飛ばす"}
+                          {x.b5loop && (fx.b5w || 0) > 0 ? `ここで中止する（${fx.b5w}回勝ち）` : x.may ? "しない" : "飛ばす" /* 担当 hunt6：くり返すガチンコ・ジャッジは「中止」とわかるように */}
                         </button>
                       </div>
                     </>

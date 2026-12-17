@@ -9,7 +9,7 @@ eq("0000+ は0", basePowerH5({ p: "0000+" }), 0);
 eq("5000- は5000", basePowerH5({ p: "5000-" }), 5000);
 eq("パワーなし", basePowerH5({}), 0);
 eq("∞どうしのバトルは相打ち（>=）", basePowerH5({ p: "∞" }) >= basePowerH5({ p: "∞" }), true);
-eq("∞に-99999しても∞のまま（仮）", basePowerH5({ p: "∞" }) - 99999, Infinity);
+eq("∞に-99999の足し算だけでは∞のまま（0にするのは hunt6 の powerAfterNegInfH6）", basePowerH5({ p: "∞" }) - 99999, Infinity);
 eq("∞の表示", powerTextH5(Infinity), "∞");
 eq("数字の表示", powerTextH5(3000), 3000);
 eq("JSONで送ると∞はnull（だから印で送る）", JSON.parse(JSON.stringify({ p: Infinity })).p, null);
