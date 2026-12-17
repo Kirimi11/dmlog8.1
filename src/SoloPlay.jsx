@@ -20,6 +20,7 @@ import CpuChat, { CpuChatButton } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
+import { oppAckBusy, atkGate } from "./fx/atkorder.js"; // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv／担当 qa6：盤面はジョー星を見る boardCivs
@@ -5137,6 +5138,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atkN = (s.atkN || 0) + 1;
       s.atkL = [...(s.atkL || []), id];
     });
+    atkBxRef.current = ""; // 担当 atkorder：新しい攻撃（ブレイクの前の能力はまだ）
     // 侵略・革命チェンジなどを宣言できるときは、「攻撃する時」の効果を処理する前に、先に宣言するか選べるようにする
     const declNow = opt.auto && atkCards(live.current).length > 0;
     if (opt.auto) {
@@ -5176,7 +5178,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const resolveAttack0 = () => {
     const s0 = live.current;
     if (!s0.atk) return;
-    breakerExtras(s0);
+    if (atkBxRef.current !== atkKeyOf(s0)) breakerExtras(s0); // 担当 atkorder：ふつうは resolveAttack が先に入れている
     const { id, target } = s0.atk;
     const c = s0.cards[id];
     if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
@@ -5274,13 +5276,105 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
   };
-  const resolveAttack = () => {
+  // 担当 atkorder：「攻撃する時」に誘発した効果（相手が自分の画面で処理するもの＝「相手は自身の手札を2枚選び、捨てる」なども）を
+  // すべて解決してから、ブロック・ブレイク・バトルへ進む（総合ルール：攻撃の宣言 → 攻撃時の能力の解決 → ブロック → バトル・ブレイク）。
+  // 前は攻撃の宣言のすぐあとに相手へ攻撃（atk）を送っていたので、ゴツンマ＝ダンマで相手が手札を捨てる前にシールドがブレイクされていた
+  const atkAckRef = useRef({ n: 0, pend: {} }); // 攻撃中に相手へ送った効果（aq）：相手の処理が終わると actack が来る
+  const atkHoldRef = useRef(null); // { key, at, manual, t }：攻撃を通すのを待っている
+  const resolveAtkRef = useRef(null);
+  const atkBxRef = useRef(""); // ブレイクの前の能力（ドラゴン・ブレイカーなど）を入れた攻撃
+  const [atkHold, setAtkHold] = useState(false);
+  const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
+  // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
+  const atkAckTag = (msg) => {
+    if (!vs || !msg || msg.t !== "act" || !live.current.atk || (vs && vsTurnRef.current === "opp")) return msg;
+    const aq = `${vs.seat || ""}${Date.now().toString(36)}${++atkAckRef.current.n}`;
+    atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: Date.now() };
+    return { ...msg, aq };
+  };
+  const atkAckDone = (aq) => {
+    if (!aq || !atkAckRef.current.pend[aq]) return;
+    const { [aq]: _d, ...rest } = atkAckRef.current.pend;
+    atkAckRef.current.pend = rest;
+  };
+  // 受けた側：効果の処理（S・トリガーの宣言・待機の効果も）が落ち着いたら actack を返す（5分で打ち切り）
+  const ackWhenCalm = (aq) => {
+    let calm = 0;
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
+      calm = busy ? 0 : calm + 1;
+      if (calm >= 3 || n > 1200 || vsResultRef.current) {
+        clearInterval(t);
+        if (!vsResultRef.current) vsSend({ t: "actack", aq });
+      }
+    }, 250);
+  };
+  const atkLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current);
+  const atkOppBusy = () => oppAckBusy(atkAckRef.current.pend);
+  const atkHoldStop = () => {
+    const h = atkHoldRef.current;
+    if (h) clearInterval(h.t);
+    atkHoldRef.current = null;
+    setAtkHold(false);
+  };
+  // 待つ：落ち着いたら自動で攻撃を通す。人が「攻撃を通す」を押して、相手の返事だけを15秒以上待っているなら、待たずに進める
+  const holdAttack = (manual) => {
     const s0 = live.current;
+    const key = atkKeyOf(s0);
+    const h = atkHoldRef.current;
+    if (h && h.key === key) {
+      const g = atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), manual, cpu: cpuMode, waited: Date.now() - h.at });
+      if (g.force) {
+        atkAckRef.current.pend = {};
+        atkHoldStop();
+        change("相手の処理の返事がないので、待たずに攻撃を通す", () => {});
+        return false;
+      }
+      if (manual && g.msg) flash(g.msg, 4000);
+      return !g.go;
+    }
+    if (h) atkHoldStop();
+    let calm = 0;
+    const t = setInterval(() => {
+      const s1 = live.current;
+      if (!s1.atk || atkKeyOf(s1) !== key || s1.atk.goneAsk || (vs && vsResultRef.current)) {
+        if (!s1.atk) atkAckRef.current.pend = {}; // 攻撃が中断された
+        return atkHoldStop();
+      }
+      calm = atkLocalBusy() || atkOppBusy() ? 0 : calm + 1;
+      if (calm >= 2) {
+        atkHoldStop();
+        if (resolveAtkRef.current) resolveAtkRef.current(); // いまの画面の関数で（相手の盤面などが新しいもの）
+      }
+    }, 250);
+    atkHoldRef.current = { key, at: Date.now(), manual: !!manual, t };
+    setAtkHold(true);
+    if (manual) flash("「攻撃する時」の効果の処理が終わってから、攻撃を通します", 3500);
+    return true;
+  };
+  const resolveAttack = (ev) => {
+    const s0 = live.current;
+    if (!s0.atk) return;
+    const manual = !!(ev && typeof ev === "object" && "type" in ev);
+    // 担当 atkorder：攻撃時の効果（自分の画面・相手の画面）が終わるまで待つ
+    if ((atkLocalBusy() || (vs && atkOppBusy())) && holdAttack(manual)) return;
+    if (atkHoldRef.current) atkHoldStop();
+    // ブレイクの前の能力（ドラゴン・ブレイカー・マスター・「各ブレイクの前に」）も、ブレイクより先に解決する
+    const key = atkKeyOf(s0);
+    if (atkBxRef.current !== key) {
+      atkBxRef.current = key;
+      breakerExtras(s0);
+      if (atkLocalBusy() && holdAttack(false)) return;
+    }
+    atkAckRef.current.pend = {};
     const id = s0.atk && s0.atk.id;
     resolveAttack0();
     // 対戦で相手に送った攻撃は、相手の返事（atkres）が来てから攻撃の終わり
     if (id && !(vs && s0.cards[id] && zoneOf(s0, id) === "battle")) setTimeout(() => atkEnd(id), 0);
   };
+  resolveAtkRef.current = resolveAttack;
   // 手札のカードを攻撃時の能力で使う
   const useAtk = (h, kind, why) => {
     const s0 = live.current;
@@ -5493,7 +5587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) startFx(id, "tapped");
   };
   // ---------- 対戦 ----------
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, msg, () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, atkAckTag(msg), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -5970,6 +6064,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         oppFxRef.current = false;
         h3WhoRef.current = null; // 担当 hunt3
       }
+      if (m.aq) ackWhenCalm(m.aq); // 担当 atkorder：相手の「攻撃する時」の効果を処理し終えたら知らせる（相手はそれまでブレイク・バトルに進まない）
+    } else if (m.t === "actack") {
+      atkAckDone(m.aq); // 担当 atkorder
     }
   };
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
@@ -6428,6 +6525,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = () => {
     const a = st.oppAtk;
+    // 担当 atkorder：自分の画面で処理中の効果（相手のクリーチャーが攻撃する時の能力など）が終わってから攻撃を受ける
+    if (fxRef.current || pendRef.current.length) return flash("処理中の効果が終わってから、攻撃を受けてください", 3500);
     if (cpuMode && demoOn && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) addDemo({ act: "noblk", n: "", t: st.turn, sit: demoSit(st, st.turn) }); // 担当 お手本
     { const mb = !cpuMode && a && !a.blocked ? s7MustBlk(st, st.z.battle.filter((x) => canBlock(x))) : []; const k = `${st.turn}:${a && a.by}`; if (mb.length && s7BlkAsk.current !== k) { s7BlkAsk.current = k; return flash(`《${st.cards[mb[0]].n}》は「可能ならブロックする」ので、ブロックしてください（もう一度押すとブロックせずに受けます）`, 5000); } } // 担当 s7
     s5AtkFx("ounblk", { by: a.by, target: a.target === "player" ? "player" : null }); // 担当 s5：「相手のクリーチャーが攻撃してブロックされなかった時」
@@ -13230,8 +13329,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     );
                   })()}
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                    <button onClick={resolveAttack} style={sbtn(true)}>
+                    <button onClick={resolveAttack} disabled={atkHold && !!fx} style={sbtn(true, atkHold && fx ? { opacity: 0.5 } : null)}>{/* 担当 atkorder：自分の「攻撃する時」の効果を処理している間は押せない（終わったら自動で攻撃を通す） */}
                       {st.atk.target === "player" ? (st.opp > 0 ? `攻撃を通す（シールドを${n >= 99 ? "すべて" : `${Math.min(n, st.opp)}枚`}ブレイク）` : "ダイレクトアタック") : "攻撃を終える"}
+                      {atkHold ? "（「攻撃する時」の効果が終わるのを待っています）" : ""}
                     </button>
                   </div>
                 </div>
