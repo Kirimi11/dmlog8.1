@@ -131,6 +131,8 @@ ok(r && C.loadProfiles()[K].lines === 140, "CPU：全体の書き出しファイ
   ok(ar.A === "i1" && ar.B === "i3", "端末：絵柄は両方（同じカードはいまの端末）");
   const vp = L("dmlog_vs_passes", ["a", "b"], ["b", "c", "d", "e", "f"]);
   ok(vp.join() === "a,b,c,d,e", "端末：合言葉は両方（5つまで・いまの端末が先）");
+  const lp = L("dmlog_loops", [{ id: "l1", at: 1, name: "古い" }, { id: "l2", at: 5 }], [{ id: "l1", at: 9, name: "新しい" }, { id: "l3", at: 3 }]); // 担当 loop2
+  ok(lp.length === 3 && lp.find((x) => x.id === "l1").name === "新しい", "端末：保存したループは両方（同じループは新しいほう）");
   const di = L("dmlog_cpu_deckinfo", { k1: { at: 1, roles: { A: "fin" }, combos: [{ id: "c1" }] } }, { k1: { at: 2, roles: { B: "draw" }, combos: [{ id: "c2" }] }, k2: { at: 1 } }, { mergeDeckInfo: (await import(new URL("../src/cpuDeck.js", import.meta.url).href)).mergeDeckInfo });
   ok(di.k1.roles.A && di.k1.roles.B && di.k1.combos.length === 2 && di.k2, "端末：デッキの理解はデッキごとにまぜる");
   const di2 = L("dmlog_cpu_deckinfo", { k1: { at: 1 } }, { k2: { at: 1 } });

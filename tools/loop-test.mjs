@@ -1,6 +1,6 @@
 // 担当 loop：手順の長いループの見つけ方（src/loopFind.js）のテスト（node tools/loop-test.mjs）
 // マークロとバウMのループ：1周で手札・墓地の並びや同じ名前のカードの id が入れかわっても、同じ盤面として見つける
-import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, zoneDiffText } from "../src/loopFind.js";
+import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, zoneDiffText, LOOP_MAX, stockN, waitCount, takeW, cycleText, loopName, savedMatch, sameResult, toSaved, addSaved, mergeLoops } from "../src/loopFind.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 
@@ -74,8 +74,45 @@ eq("ちがいの文：ゾーンが同じなら空", zoneDiffText(boardZones(A), 
 // 7. 残りの回数：合計の回数から、もうくり返した周を引く
 eq("1周で見つけて合計10回 → 残り9回", loopMore(10, 1), 9);
 eq("2周で見つけて合計10回 → 残り8回", loopMore(10, 2), 8);
-eq("99回まで", loopMore(500, 1), 98);
+eq("二けたより多く（500回）", loopMore(500, 1), 499);
+eq(`${LOOP_MAX}回まで`, loopMore(10 ** 9, 1), LOOP_MAX - 1);
 eq("合計1回なら残りなし", loopMore(1, 1), 0);
+
+// 8. 担当 loop2：ストックを「×n」の1つの効果で持つ（何万回でも効果の数は増えない）
+const BIG = { ...MAKURO, key: 7, cnt: 99998 };
+eq("まとめた効果は n 個と数える", stockMap([BIG, BAUM_X]), { [stockKeyN(MAKURO)]: 99998, [stockKeyN(BAUM_X)]: 1 });
+eq("待機の合計", waitCount([BIG, BAUM_X, MAKURO]), 100000);
+const [one, rest] = takeW([BAUM_X, BIG], BIG, 8);
+eq("1つ取り出す：取り出したものは×なし・新しい key", [one.cnt, one.key, one.name], [undefined, 8, "マークロ"]);
+eq("1つ取り出す：残りは×n−1で同じ場所", rest.map((e) => [e.name, stockN(e), e.key]), [["真邪連結 バウ・M・ロマイオン", 1, undefined], ["マークロ", 99997, 7]]);
+eq("×2から取り出すと、残りはふつうの1つ（×なし）", takeW([BIG], BIG)[1].length, 1);
+const two = { ...MAKURO, cnt: 2 }; const [, r2b] = takeW([two], two);
+eq("×2 → 残り1つは cnt なし", r2b.map((e) => e.cnt), [undefined]);
+const [o1, r1b] = takeW([BAUM_X, MAKURO], MAKURO);
+eq("ふつうの効果は取り除く", [o1 === MAKURO, r1b.length], [true, 1]);
+// 宣言のあとの1周：まとめたストックを1つ使って、また1つ増える → 1周で増えたのは本当の1周分（宣言で足した分は入らない）
+const after = [{ ...BAUM_X, cnt: 5000 }, { ...MAKURO, cnt: 5000 }];
+const after2 = [{ ...BAUM_X, cnt: 5000 }, { ...MAKURO, cnt: 5000 }, BAUM_X];
+const rr = findCycle([snap(A, after, 1), snap(B, after2, 17)], labs, []);
+eq("宣言のあとの1周：増えたのは1つだけ", rr && rr.gain.map((g) => g.n), [1]);
+eq("1周の結果の文", cycleText({ gain: [{ key: stockKeyN(BAUM_X), n: 1 }, { key: stockKeyN(MAKURO), n: 1 }], oppD: -1, acts: [{}, {}] }), "ストック＋《真邪連結 バウ・M・ロマイオン》×1・《マークロ》×1、相手のシールド−1、相手への効果2つ");
+eq("ループの名前", loopName(["効果：《マークロ》を出す", "効果：《マークロ》を墓地へ", "効果：《バウM》を出す"]), "《マークロ》・《バウM》のループ");
+
+// 9. 担当 loop2：保存したループ（一人回しで宣言 → 対戦で同じ盤面になったら出す。1周見せて同じ結果なら省略できる）
+const hit = { labels: labs.map((x) => x.label), k: 16, gain: [{ key: stockKeyN(BAUM_X), n: 1, e: BAUM_X }], oppD: 0, acts: [], oppE: 4 };
+const sv = toSaved(hit, boardZones(A), 1000);
+eq("保存：名前・手の数・ストック", [sv.name, sv.k, sv.gain.map((g) => g.n)], ["《死神ゼノミックナウ》・《マークロ》のループ", 16, [1]]);
+eq("保存：同じものは同じ id", toSaved(hit, boardZones(B), 2000).id, sv.id);
+const G = mk(5, { battle: [["c1", "マークロ"], ["c2", "シーザー"], ["c3", "バウM"], ["c9", "ボルシャック"]], hand: [["h1", "ペテンシー"], ["h2", "ブレスラ"], ["h3", "ゲート"], ["h4", "ゼノミック"], ["h5", "ボルシャック"]], deck: [["d1", "ボルシャック"]], grave: [["g1", "ブレスラ"]], mana: [["m1", "ボルシャック"]] });
+eq("対戦：始めのカードがそろっていれば出す（ほかのカード・山札・マナ・ターンはちがってよい）", savedMatch(sv, boardZones(G)), true);
+const H = mk(5, { battle: [["c1", "マークロ"], ["c2", "シーザー"]], hand: [["h1", "ペテンシー"], ["h2", "ブレスラ"], ["h3", "ゲート"], ["h4", "ゼノミック"]], grave: [["g1", "ブレスラ"]] });
+eq("対戦：足りないカードがあれば出さない", savedMatch(sv, boardZones(H)), false);
+eq("見せた1周が同じ結果", sameResult(sv, { gain: [{ key: stockKeyN(BAUM_X), n: 1 }], acts: [{}, {}, {}, {}] }), true);
+eq("見せた1周の結果がちがう", sameResult(sv, { gain: [{ key: stockKeyN(BAUM_X), n: 2 }] }), false);
+eq("ストックが増えないループは、相手への効果があれば同じ", sameResult(toSaved({ ...hit, gain: [] }, boardZones(A)), { gain: [], acts: [{}] }), true);
+const l2 = addSaved(addSaved([], sv), { ...sv, at: 5 });
+eq("保存：同じ id は1つ", l2.length, 1);
+eq("読み込み：両方を残し、同じ id は新しいほう", mergeLoops([sv, { id: "x", at: 1 }], [{ ...sv, at: 9999 }]).map((x) => [x.id === sv.id ? "sv" : x.id, x.at]), [["sv", 9999], ["x", 1]]);
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);

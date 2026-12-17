@@ -51,7 +51,7 @@ export function stockMap(list) {
   (list || []).forEach((e) => {
     if (!e || TRANSIENT.has(e.kind) || oppCaused(e)) return;
     const k = stockKeyN(e);
-    m[k] = (m[k] || 0) + 1;
+    m[k] = (m[k] || 0) + stockN(e); // 担当 loop2：まとめた効果（×n）は n 個と数える
   });
   return m;
 }
@@ -149,7 +149,93 @@ export function manualCycle(a, b, labels, acts) {
   };
 }
 
-// 残りの回数：合計 times 回のうち、もう done 周したぶんを引く（99回まで）
+// 残りの回数：合計 times 回のうち、もう done 周したぶんを引く（LOOP_MAX 回まで）
 export function loopMore(times, done) {
-  return Math.max(0, Math.min(+times || 0, 99) - (done || 0));
+  return Math.max(0, Math.min(Math.floor(+times) || 0, LOOP_MAX) - (done || 0));
+}
+
+// ───────── 担当 loop2：大きな回数のループ・ストックのまとめ・「このループを行う」・保存したループ ─────────
+// 前は、ループで増えた待機中の効果（ストック）を1つずつ別の効果として待機に入れていた（99回×2種類でも約200個）。
+// さらに、宣言のあとに同じループをもう1周すると、宣言で足したストックまで「1周で増えた」と数えて、次の宣言で 98×99＝9702 個…と雪だるま式に増え、画面が固まった。
+// ここでは：ストックは「×n」の1つの効果（cnt）として持ち、1つ処理するたびに n を1減らす。宣言のあとは見つけ方の記録を消し、同じループは聞き直さない。
+export const LOOP_MAX = 99999; // 回数の上限（入力は5けたまで）
+export const ACT_CAP = 40; // 相手への効果をくり返す上限（相手のカードは有限なので、それ以上は同じ結果。対戦の通信もこれで1回にまとめる）
+// まとめた効果の数（ふつうの効果は1）
+export const stockN = (e) => (e && e.cnt > 1 ? Math.floor(e.cnt) : 1);
+// 待機の一覧の合計（まとめた効果は n 個）
+export const waitCount = (list) => (list || []).reduce((t, e) => t + stockN(e), 0);
+// 待機の一覧から e を1つ取り出す：まとめた効果（×n）なら、1つ（cnt なし・新しい key）を取り出して、残り（×n−1）は同じ場所に残す
+export function takeW(list, e, newKey) {
+  if (!e) return [null, list || []];
+  if (stockN(e) > 1) {
+    const one = { ...e, key: newKey != null ? newKey : e.key };
+    delete one.cnt;
+    const left = stockN(e) - 1;
+    const rest = (list || []).map((w) => (w === e ? (left > 1 ? { ...e, cnt: left } : (({ cnt, ...o }) => o)(e)) : w));
+    return [one, rest];
+  }
+  return [e, (list || []).filter((w) => w !== e)];
+}
+// 1周の結果の文（「ストック＋《A》×1・《B》×1、相手のシールド−1、相手への効果2つ」）
+export function cycleText(c) {
+  const out = [];
+  const st = (c.gain || []).map((g) => `《${String(g.key || "").split("|")[0]}》×${g.n}`);
+  if (st.length) out.push(`ストック＋${st.join("・")}`);
+  if (c.oppD) out.push(`相手のシールド${c.oppD > 0 ? "+" : "−"}${Math.abs(c.oppD)}`);
+  const na = (c.acts || []).length || c.nActs || 0;
+  if (na) out.push(`相手への効果${na}つ`);
+  else if (c.oppE) out.push(`相手への効果${c.oppE}つ`);
+  return out.join("、") || "盤面は変わらない";
+}
+// ループの名前：操作のログに出てくるカード名の多い順に2つ
+export function loopName(labels) {
+  const cnt = {};
+  (labels || []).forEach((l) => (String(l).match(/《[^》]+》/g) || []).forEach((n) => (cnt[n] = (cnt[n] || 0) + 1)));
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]);
+  return top.length ? `${top.join("・")}のループ` : "ループ";
+}
+// 盤面（ターンを見ない）：保存したループと比べる
+export const zoneSig = (z) => JSON.stringify(z || {});
+// 保存したループの始めの盤面と、いまの盤面が合うか：バトルゾーン・手札・墓地・シールドに、始めのカードがすべてある（ほかにカードがあってもよい）
+// 山札・マナは対戦ごとにちがうので見ない。本当にループできるかは、相手に1周見せて確かめる（見せた1周が始めの盤面に戻り、増えるものが同じ）
+export const MATCH_ZONES = ["battle", "hand", "grave", "shield"];
+export function savedMatch(sv, z) {
+  if (!sv || !sv.z || !z) return false;
+  const cnt = (l) => (l || []).reduce((m, x) => ((m[x] = (m[x] || 0) + 1), m), {});
+  return MATCH_ZONES.every((k) => {
+    const A = cnt(sv.z[k]), B = cnt(z[k]);
+    return Object.keys(A).every((x) => (B[x] || 0) >= A[x]);
+  });
+}
+// 1周の結果が保存したループと同じか：増える待機中の効果（ストック）の種類と数が同じ
+// （相手への効果は、一人回しでは送らずに数えるだけ・対戦では送るので、数え方がちがう。ストックで見分ける。ストックが増えないループは相手への効果があること）
+export function sameResult(sv, c) {
+  const g = (l) => JSON.stringify((l || []).map((x) => [x.key, x.n]).sort());
+  if (g(sv.gain) !== g(c.gain)) return false;
+  if ((sv.gain || []).length) return true;
+  return !!((sv.nActs || sv.oppE || sv.oppD) && ((c.acts || []).length || c.oppE || c.oppD));
+}
+// 保存する形（ストックの見本は名前・種類・手順だけ。id は対戦ごとにちがう）
+export function toSaved(c, z, now = Date.now()) {
+  const gain = (c.gain || []).map((g) => ({ key: g.key, n: g.n, e: g.e ? { name: g.e.name, kind: g.e.kind, opt: !!g.e.opt, steps: g.e.steps } : null }));
+  const acts = (c.acts || []).map((m) => ({ ...m }));
+  const base = { z, gain: gain.map(({ key, n }) => ({ key, n })), oppD: c.oppD || 0, nActs: acts.length || c.nActs || 0 };
+  // id：同じ始めの盤面・同じストックなら同じループ（一人回しと対戦で相手への効果の数え方がちがっても1つ）
+  return { id: "lp" + hash(zoneSig(z) + JSON.stringify(base.gain)), name: loopName(c.labels), k: c.k || (c.labels || []).length, labels: (c.labels || []).slice(0, 60), z, gain, oppD: c.oppD || 0, oppE: c.oppE || 0, acts, nActs: base.nActs, at: now };
+}
+function hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+// 保存したループの一覧に足す（同じ id は新しいほう）。多すぎたら古いものから消す
+export function addSaved(list, sv, max = 30) {
+  const l = (list || []).filter((x) => x && x.id !== sv.id);
+  return [sv, ...l].slice(0, max);
+}
+// 書き出しファイルの読み込み：両方を残す（同じ id は新しいほう）
+export function mergeLoops(a, b) {
+  const m = {};
+  [...(a || []), ...(b || [])].forEach((x) => { if (x && x.id && (!m[x.id] || (x.at || 0) > (m[x.id].at || 0))) m[x.id] = x; });
+  return Object.values(m).sort((x, y) => (y.at || 0) - (x.at || 0));
 }
