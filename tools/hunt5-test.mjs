@@ -1,0 +1,20 @@
+// 担当 hunt5：ランダムなデッキの総当たりで見つけた不具合の直しのテスト（node tools/hunt5-test.mjs）
+import { basePowerH5, powerTextH5, jSwapOpenH5 } from "../src/fx/hunt5.js";
+let ng = 0;
+const eq = (name, got, want) => { const ok = Object.is(got, want); if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${String(got)}${ok ? "" : ` （ほしいのは ${String(want)}）`}`); };
+eq("パワー∞は無限大", basePowerH5({ p: "∞" }), Infinity);
+eq("ふつうのパワー", basePowerH5({ p: "5000" }), 5000);
+eq("+のつくパワー", basePowerH5({ p: "12000+" }), 12000);
+eq("0000+ は0", basePowerH5({ p: "0000+" }), 0);
+eq("5000- は5000", basePowerH5({ p: "5000-" }), 5000);
+eq("パワーなし", basePowerH5({}), 0);
+eq("∞どうしのバトルは相打ち（>=）", basePowerH5({ p: "∞" }) >= basePowerH5({ p: "∞" }), true);
+eq("∞に-99999しても∞のまま（仮）", basePowerH5({ p: "∞" }) - 99999, Infinity);
+eq("∞の表示", powerTextH5(Infinity), "∞");
+eq("数字の表示", powerTextH5(3000), 3000);
+eq("JSONで送ると∞はnull（だから印で送る）", JSON.parse(JSON.stringify({ p: Infinity })).p, null);
+eq("攻撃中：まだ入れ替えていない", jSwapOpenH5({ id: "c1" }), true);
+eq("攻撃中：入れ替えたあと", jSwapOpenH5({ id: "c2", jsw: 1 }), false);
+eq("攻撃していない", jSwapOpenH5(null), false);
+console.log(ng ? `NG ${ng}` : "ALL OK");
+process.exit(ng ? 1 : 0);
