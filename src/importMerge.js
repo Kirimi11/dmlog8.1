@@ -5,6 +5,7 @@
 // 同じ id で中身が違うときは、新しい方（updatedAt など）。わからなければ、いまの端末の方を残す。
 import { mergeAsk } from "./cpuAskLimit.js";
 import { mergeLater } from "./cpuLater.js";
+import { mergeLoops } from "./loopFind.js"; // 担当 loop2：保存したループ
 
 const time = (x, ...ks) => {
   for (const k of ks) {
@@ -430,6 +431,8 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       return J(mergeUsage(jp(cur, {}), jp(inc, {})));
     case "dmlog_card_art":
       return J(mergeKeys(jp(cur, {}), jp(inc, {})).obj); // 同じカードはいまの端末の絵柄
+    case "dmlog_loops": // 担当 loop2：保存したループは両方を残す（同じループは新しいほう）
+      return J(mergeLoops(jp(cur, []), jp(inc, [])));
     case "dmlog_vs_passes": {
       const a = [...jp(cur, []), ...jp(inc, [])].filter((x) => typeof x === "string");
       return J(a.filter((x, i) => a.indexOf(x) === i).slice(0, 5));
