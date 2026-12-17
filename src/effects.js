@@ -1146,6 +1146,8 @@ function parseDeck(s, ctx) {
     if (per) {
       const o = /^相手の/.test(m[2]) && parseOppAct(m[2] + "。");
       if (o && o.who === "me") return [{ ...o, dynN: per, text }];
+      // 担当 seikimatsu：「こうして捨てたカード1枚につき、相手の手札を1枚見ないで選び、捨てさせる」（～世紀末の善悪～・絶望の悪魔龍 フューチャレス・マガン金剛 ＜Nワル.鬼＞）：数えた数だけ相手の手札をランダムに捨てさせる
+      if (o && o.who === "rand" && o.zone === "hand" && per.moved) return [{ ...o, dynN: per, text }];
       const mm = m[2].match(/^自分のマナゾーンにある(?:カード)?を?(?:カードを)?(\d+)枚(アンタップ|タップ)する$/);
       if (mm) return [{ k: "pick", from: "mana", n: +mm[1], upTo: false, may: false, to: mm[2] === "アンタップ" ? "untap" : "tap", tapf: mm[2] === "アンタップ" ? "tapped" : "untapped", f: {}, cond: `${mm[2]}するマナ`, dynN: per }];
     }
@@ -2363,6 +2365,7 @@ export function stepLabel(x) {
   if (x.k === "pick" && x.brk && x.dynN && x.from === "shield" && x.text) return x.text + opt; // 担当 marshal：「同じ数の自分のシールドをブレイクする」（マーシャル・クロウラー。前は「シールドから1枚手札へ」と出ていた）
   if (x.k === "fxb6") return x.text || "効果"; // 担当 b（5回目）
   if (x.k === "fxb7") return x.text || "効果"; // 担当 b（6回目）
+  if (x.k === "ocast") return x.text || "相手が捨てた呪文を唱える（任意）"; // 担当 seikimatsu
   switch (x.k) {
     case "if":
       return `条件：${x.text}`;
