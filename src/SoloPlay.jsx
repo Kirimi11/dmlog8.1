@@ -66,6 +66,7 @@ import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, stri
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
+import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -2003,7 +2004,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       for (let t = 1; t <= k && same; t++) same = h[i - k + t].label === h[i + t].label;
       const labels = h.slice(i + 1, j + 1).map((e) => e.label);
       // 手でタップ・アンタップをくり返しただけなどは除く（効果やカードの使用を含むものだけ）
-      if (!same || !labels.some((x) => /効果|唱え|召喚|出す|使う|S・トリガー|能力|破壊|ブレイク/.test(x))) break;
+      // 担当 viva：相手のカードの効果を受けただけ（「相手の《〜》の効果：」。ビバの -4000 を同じクリーチャーに2回など）は、自分のループではないので除く
+      if (!same || !labels.some((x) => /効果|唱え|召喚|出す|使う|S・トリガー|能力|破壊|ブレイク/.test(x) && !/^相手の(?:《[^》]*》の)?効果/.test(x))) break;
       if (L.skip === h[j].sig) break;
       const acts = L.acts.filter((a) => a.h > i && a.h <= j).map((a) => a.m);
       // 1周で増えた待機中の効果（ストック）。宣言すると残りの回数分だけ待機に足す
@@ -8323,6 +8325,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!ok) while (i < steps.length && (steps[i].ig === x.g || steps[i].og === x.g)) (steps[i] = { ...steps[i], skipped: true }), i++;
         continue;
       }
+      // 担当 viva：「ガチンコ・ジャッジで勝った数だけ、相手の〜を1体選ぶ」：勝った数だけ同じ手順に分ける（1回ずつ選ぶ。同じものをまた選べる。src/fx/viva.js）
+      if (x.vivaRep) {
+        const r = vivaRepSteps(x, perCount(x.vivaRep, live.current, f.src != null ? f.src : x.src), { vs: !!vs, opp: oppSnapRef.current });
+        if (r.msg) change(`効果：${r.msg}`, () => {});
+        if (r.flash) flash(r.flash, 3500);
+        steps.splice(i, 1, ...r.steps);
+        continue;
+      }
       // 盤面で決まる数・条件（手札の枚数以下のコスト、こうして捨てたカード1枚につき など）をいま決める
       if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
@@ -9403,7 +9413,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = o.n ? oppCard(o.n) : null;
           return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
-        let left = cand.filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        let left = (vivaCpuCand(ax, cand, list) /* 担当 viva：勝った数だけ -4000 は、倒せる大きいものから */ || cand).filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
         if (fight) {
           const pw = (d) => +d.dataset.opick || 0; // 画面の data-opick と同じ強さ（パワー、なければコスト×1000）
           const mp = (boardStats(s0)[fx.src] || {}).power || 0;

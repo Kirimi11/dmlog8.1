@@ -5,6 +5,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
+import { pre_viva } from "./fx/viva.js"; // 担当 viva：ガチンコ・ジャッジで勝った数だけ相手を選ぶ
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
 import { normB5, extra_b5 } from "./fx/b5.js";
@@ -1333,6 +1334,8 @@ function parseSentence(s0, ctx) {
   if (preE && preE.length) return preE;
   const preM = pre_murdan(s0); // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
   if (preM) return preM;
+  const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
+  if (preV) return preV;
   const r = parseSentenceCore(s0, ctx);
   // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
   const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
