@@ -2957,7 +2957,11 @@ export function reducersOf(card) {
     const m = l.match(/(?:^|、)(?:自分の)?([^。、]*?)(?:1体目|1枚目)?(?:を召喚する|の召喚|を唱える|を実行する|を使う)コストを(最大)?(\d+)少なく(してもよい|する)/);
     if (!m) continue;
     const pre = l.slice(0, l.indexOf(m[0]) + (m[0].startsWith("、") ? 1 : 0)).replace(/、$/, "");
-    const t = m[1].replace(/^自分の/, "").trim();
+    let t = m[1].replace(/^自分の/, "").trim();
+    // 担当 jsabyss：「自分の墓地にあるクリーチャーの召喚コストを2少なくする」：墓地から使うカードだけ（zone: "grave"）
+    const zm = t.match(/^(墓地|マナゾーン|シールドゾーン|手札)(?:にある|の)、?/);
+    const zone = zm ? { 墓地: "grave", マナゾーン: "mana", シールドゾーン: "shield", 手札: "hand" }[zm[1]] : "";
+    if (zm) t = t.slice(zm[0].length).trim() || "カード";
     if (!t || /^(?:この|その|相手|次)/.test(t) || /相手/.test(t)) continue;
     if (pre && !/^(?:各ターン(?:に1度)?|.*(?:あれば|なら))$/.test(pre)) continue;
     const verb = (l.slice(l.indexOf(m[0])).match(/を召喚する|の召喚|を唱える|を実行する|を使う/) || [""])[0];
@@ -2970,6 +2974,7 @@ export function reducersOf(card) {
       kind: /召喚/.test(verb) ? "creature" : /唱える/.test(verb) ? "spell" : "any",
       once: /各ターンに1度|1体目|1枚目/.test(l),
       cond: /あれば|なら$/.test(pre) ? pre : "",
+      ...(zone ? { zone } : {}), // 担当 jsabyss
       text: l,
     });
   }

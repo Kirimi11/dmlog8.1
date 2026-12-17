@@ -137,6 +137,10 @@ export function costStatics(card) {
       let pre = m[1].replace(/、$/, "");
       const who = m[2] ? (/相手/.test(m[2]) ? "opp" : "me") : /^自分の/.test(m[3]) ? "me" : "all";
       let obj = m[3].replace(/すべて$/, "").replace(/^(?:バトルゾーンにある)?/, "").replace(/^自分の/, "");
+      // 担当 jsabyss：「自分の墓地にあるカードの実行コストを2少なくする」（アビス記号jS）：墓地から使うカードだけ（zone: "grave"）
+      let zone = "";
+      const zm = obj.match(/^(墓地|マナゾーン|シールドゾーン|手札)(?:にある|の)、?/);
+      if (zm) (zone = { 墓地: "grave", マナゾーン: "mana", シールドゾーン: "shield", 手札: "hand" }[zm[1]]), (obj = obj.slice(zm[0].length));
       let other = false;
       if (/^他の/.test(obj)) (other = true), (obj = obj.slice(2));
       const verb = m[4] || m[5] || m[6] || "";
@@ -160,7 +164,7 @@ export function costStatics(card) {
         else if (/(?:あれば|なければ|なら|いれば)$/.test(pre)) cond = pre;
         else continue;
       }
-      out.push({ sign: m[9] === "多く" ? 1 : -1, n: +m[8], who, kind, f, other, opt: m[10] === "してもよい", upTo: !!m[7], per, turn, cond, nocross, label: lab ? lab[1] : "", text: s.replace(/。$/, "") });
+      out.push({ sign: m[9] === "多く" ? 1 : -1, n: +m[8], who, kind, f, other, opt: m[10] === "してもよい", upTo: !!m[7], per, turn, cond, nocross, label: lab ? lab[1] : "", ...(zone ? { zone } : {}), text: s.replace(/。$/, "") });
     }
   }
   csCache.set(card.e, out);
@@ -217,6 +221,7 @@ export function s3CostRows(ctx) {
   const use = (r, ownerMe) => {
     // r.who は持ち主から見た相手・自分。使うのは自分なので、持ち主が自分なら me/all、相手なら opp/all
     if (!(r.who === "all" || r.who === (ownerMe ? "me" : "opp"))) return false;
+    if (r.zone && ctx.zone !== r.zone) return false; // 担当 jsabyss：「墓地にある〜」は墓地から使うときだけ
     return kindOk(r.kind) && r.f.test(card);
   };
   const turnOk = (r, ownerMe) => !r.turn || (r.turn === "own") === (ownerMe ? !ctx.oppTurn : !!ctx.oppTurn);
@@ -232,9 +237,9 @@ export function s3CostRows(ctx) {
       const on = turnOk(r, true) && (!r.nocross || b.cross == null) && cok !== false;
       const name = b.c.n || "";
       if (r.sign > 0)
-        rows.push({ key: `s3m${b.id}_${i}`, type: "toggle", red: -n, inc: true, label: `《${name}》：コスト+${n}`, note: `強制${r.cond ? `・条件：${r.cond}${cok === true ? "（満たしています）" : cok === false ? "（満たしていません）" : "（手で確認）"}` : ""}${r.turn ? `・${r.turn === "own" ? "自分" : "相手"}のターン中` : ""}`, on, src: b.id });
+        rows.push({ key: `s3m${b.id}_${i}`, type: "toggle", red: -n, inc: true, label: `《${name}》：コスト+${n}`, note: `強制${r.cond ? `・条件：${r.cond}${cok === true ? "（満たしています）" : cok === false ? "（満たしていません）" : "（手で確認）"}` : ""}${r.turn ? `・${r.turn === "own" ? "自分" : "相手"}のターン中` : ""}`, on, src: b.id, ...(r.zone ? { zone: r.zone } : {}) });
       else
-        rows.push({ key: `s3m${b.id}_${i}`, type: "toggle", red: n, label: `《${name}》：コストを${r.upTo ? "最大" : ""}${n}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}${r.cond ? `・条件：${r.cond}${cok === true ? "（満たしています）" : cok === false ? "（満たしていません）" : "（手で確認）"}` : ""}${r.turn ? `・${r.turn === "own" ? "自分" : "相手"}のターン中` : ""}${r.nocross ? "・クロスされていない時" : ""}`, on: on && !r.opt && cok === true, src: b.id });
+        rows.push({ key: `s3m${b.id}_${i}`, type: "toggle", red: n, label: `《${name}》：コストを${r.upTo ? "最大" : ""}${n}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}${r.cond ? `・条件：${r.cond}${cok === true ? "（満たしています）" : cok === false ? "（満たしていません）" : "（手で確認）"}` : ""}${r.turn ? `・${r.turn === "own" ? "自分" : "相手"}のターン中` : ""}${r.nocross ? "・クロスされていない時" : ""}${r.zone === "grave" ? "・墓地から使うカードだけ" : ""}`, on: on && !r.opt && cok === true, src: b.id, ...(r.zone ? { zone: r.zone } : {}) });
     });
   });
   let stop = "";
