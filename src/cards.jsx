@@ -5,6 +5,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncE
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
+import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
   return load().catch((e) => {
@@ -68,6 +69,7 @@ export function loadCards() {
             if (k && !byName.has(k)) byName.set(k, c);
           });
         });
+        markTwinVersions(list, byName, normCard); // 担当 kernel：ツインパクトの片面と同じ名前のふつうのカードに、ツインパクト版の名前（_tw）
         // 両面カード（サイキックの覚醒・ドラグハートの龍解など）：裏の面には表の面の名前（fr）がある
         list.forEach((c) => {
           const front = c.fr && byName.get(normCard(c.fr));
@@ -610,7 +612,7 @@ export function searchCards(db, query, opts = {}) {
   const toks = queryTokens(query);
   const faceCond = { type, race, ability, costMin, costMax, powMin, powMax };
   const needFace = type || race || ability || costMin !== "" || costMax !== "" || powMin !== "" || powMax !== "";
-  const out = [];
+  let out = []; // 担当 kernel：並べ替えで入れ直すので let
   const fuzzy = [];
   for (const c of db.list) {
     // 名前・よみに含まれる → 区切った言葉がすべて含まれる → 文字が飛び飛びに順番どおり含まれる（略称など）
@@ -668,6 +670,7 @@ export function searchCards(db, query, opts = {}) {
     out.sort((a, b) => (parseInt(a.k, 10) || 0) - (parseInt(b.k, 10) || 0));
   }
   if (fuzzyAdd.length) out.push(...fuzzyAdd);
+  if (q) out = placeTwinsAfter(out); // 担当 kernel：同じ名前のツインパクト版を、ふつうのカードのすぐ後ろに並べる
   return limit ? out.slice(0, limit) : out;
 }
 
@@ -3060,6 +3063,18 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             {problems.length > 6 && <div>ほか{problems.length - 6}件</div>}
           </div>
         )}
+        {/* 担当 kernel：ツインパクト版があるふつうのカード（絵柄が同じで見分けにくい）。入れ替えボタン */}
+        {db &&
+          twinHints(cards, (n) => findCard(db, n)).slice(0, 4).map((h) => (
+            <div key={h.n} onClick={(e) => e.stopPropagation()} style={{ fontSize: 11.5, color: P.text, background: P.card, border: `1px solid ${P.line}`, borderRadius: 6, padding: "6px 8px", margin: "4px 0", lineHeight: 1.5 }}>
+              《{h.n}》はツインパクトではないカードです。同じ名前のツインパクト版もあります。
+              {h.tw.map((t) => (
+                <button key={t} onClick={() => { setCards((cs) => swapToTwin(cs, h.n, t)); setStarters((ss) => [...new Set(ss.map((x) => (x === h.n ? t : x)))]); if (partner === h.n) setPartner(t); }} style={{ display: "block", marginTop: 4, padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: P.card, color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>
+                  《{t}》に入れ替える
+                </button>
+              ))}
+            </div>
+          ))}
         {cards.length > 0 && (
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap", gap: 6, margin: "2px 0 6px" }} onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setAnalysis(true)} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>

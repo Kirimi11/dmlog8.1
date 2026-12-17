@@ -6689,6 +6689,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
   // 手札（墓地など）から使うとき、踏み倒し・代わりのコストなどがあれば、ふつうに使うか選ぶ
+  // 担当 kernel：デッキに《青寂の精霊龍 カーネル》など、同じ名前のツインパクト版があるふつうのカードが入っていたら、開いたときに1回だけ知らせる
+  const twinNoteRef = useRef("");
+  useEffect(() => {
+    const tw = (rows || []).filter((x) => x && x.c && (x.c._tw || []).length);
+    const key = tw.map((x) => x.n).join("|");
+    if (!tw.length || twinNoteRef.current === key) return;
+    twinNoteRef.current = key;
+    setTimeout(() => flash(`${tw.slice(0, 2).map((x) => `《${x.n}》`).join("")}${tw.length > 2 ? `ほか${tw.length - 2}種類` : ""}はツインパクトではないカードです（ツインパクト版はデッキ編集で入れ替えられます）`, 6000), 1200);
+  }, [rows]);
   const useAny = (id, skipAlt, battle) => {
     const c = st.cards[id].c;
     if (!skipAlt && altOptions(id).length) return setAltPick({ id, battle });
