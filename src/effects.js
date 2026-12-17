@@ -4,6 +4,7 @@ import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
+import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
 import { normB5, extra_b5 } from "./fx/b5.js";
@@ -706,6 +707,8 @@ function parseOppAct(s) {
   let m;
   // 「〜を1体破壊し、その後、〜1枚につき、〜」のように2つの文がまざったものは読まない（文を分けて読む）
   if (/その後、|につき、/.test(s)) return null;
+  // 担当 murdan：「相手の手札を見てクリーチャーを1体選び、捨てさせる」（マーダン＝ロウ）は手札から選ぶ（「体」でもバトルゾーンではない）
+  if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)(?:枚|体)(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
   // 「自分の手札の枚数以下のコストを持つ相手のクリーチャー」：コストの条件を「相手の」のあとへ。「すべて、持ち主の」の読点は取る
   s = s.replace(/^((?:自分の)?(?:手札|選ばれたカード)の(?:枚)?数以下のコストを持つ)相手の/, "相手の$1").replace(/をすべて、(?=持ち主の|破壊|手札|マナ|墓地|山札)/, "をすべて");
   // 「相手のタップしているクリーチャーを好きな数選び、〜してもよい」
@@ -762,7 +765,7 @@ function parseOppAct(s) {
   // 「その捨てたカードと同じコストの相手のクリーチャーを1体選び、破壊する」（ハンプティ・ルピア）：直前に相手の手札から捨てさせたカードのコスト
   if ((m = s.match(/^(?:その後、)?その捨てたカードと同じコストの相手のクリーチャーを(\d+)体選び、(?:持ち主の)?(破壊|手札に戻)(?:する|す)。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: m[2] === "破壊" ? "grave" : "hand", f: { type: "クリーチャー" }, sameCost: true, tapf: null, cond: "同じコストのクリーチャー", text: s.replace(/。$/, "") };
   // 「相手の手札を見て、その中から呪文を1枚選び、捨てさせる」：対戦では相手の手札を見て自分で選ぶ
-  if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)枚(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
+  if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)(?:枚|体)(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
   // 「相手の手札を見る」
   if (/^相手の手札を見る。?$/.test(s)) return { k: "oact", who: "me", zone: "hand", look: true, view: true, n: 0, to: "grave", f: {}, cond: "", text: "相手の手札を見る" };
   // 「相手の手札を見ないで1枚選び、捨てさせる」
@@ -1328,6 +1331,8 @@ function parseSentence(s0, ctx) {
   if (pre && pre.length) return pre;
   const preE = pre_e(String(s0 || "").trim(), ctx || {});
   if (preE && preE.length) return preE;
+  const preM = pre_murdan(s0); // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
+  if (preM) return preM;
   const r = parseSentenceCore(s0, ctx);
   // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
   const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
@@ -2511,6 +2516,10 @@ export function stepLabel(x) {
       return x.pick >= 99 ? "好きな数のクリーチャーのKZ能力を使う" : "クリーチャー1体のKZ能力を使う";
     case "kzplus":
       return "キズナプラス：下のカードを1枚墓地に置いて、KZ能力を使う（任意）";
+    case "useetb": // 担当 murdan
+    case "movedto":
+      if (x.opp) return x.text;
+      return `手動で処理：${x.text}`;
     case "borrow":
       return `${x.cond ? `「${x.cond}」の` : ""}「出た時」の能力を1つ使う${opt}`;
     case "until":
