@@ -67,6 +67,7 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
+import { oniExpand, gachiValOni, gachiValText, oniCpuVal } from "./fx/onikiri.js"; // 担当 onikiri
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
@@ -7637,7 +7638,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return [];
         }
         if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
-        change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from /* 担当 onikiri：シールドから動かしたときはシールド */, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         // こうして出したクリーチャーの「出た時」
@@ -8384,6 +8385,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!ok) while (i < steps.length && (steps[i].ig === x.g || steps[i].og === x.g)) (steps[i] = { ...steps[i], skipped: true }), i++;
         continue;
       }
+      // 担当 onikiri：刃鬼（相手のシールドの数だけガチンコ・ジャッジ・勝った数だけハンターを1体ずつ）・鬼丸「V」（勝った数だけ相手がクリーチャーかシールドをマナへ）（src/fx/onikiri.js）
+      if (x.oniN || x.oniRep) {
+        const r = oniExpand(x, perCount(x.oniN || x.oniRep, live.current, f.src != null ? f.src : x.src), { vs: !!vs, oppSh: live.current.opp || 0 });
+        if (r.soloOppDec) change(`効果：${r.msg}`, (s) => (s.opp = Math.max(0, (s.opp || 0) - r.soloOppDec)));
+        else if (r.msg) change(`効果：${r.msg}`, () => {});
+        if (r.flash) flash(r.flash, 3500);
+        steps.splice(i, 1, ...r.steps);
+        continue;
+      }
       // 担当 viva：「ガチンコ・ジャッジで勝った数だけ、相手の〜を1体選ぶ」：勝った数だけ同じ手順に分ける（1回ずつ選ぶ。同じものをまた選べる。src/fx/viva.js）
       if (x.vivaRep) {
         const r = vivaRepSteps(x, perCount(x.vivaRep, live.current, f.src != null ? f.src : x.src), { vs: !!vs, opp: oppSnapRef.current });
@@ -8530,6 +8540,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setVsGtop(null);
     if (win && opt.auto) { const gw = gachiWinC5(live.current, myId, allyOnceRef.current).map((d) => mkEff(d.src, d.name, d.steps, "gachiwin")); if (gw.length) queue(gw); } // 担当 c（4回目）：自分がガチンコ・ジャッジに勝った時（src/fx/c5.js）
     // 担当b（4回目）：「負けるか中止するまでガチンコ・ジャッジする」：勝ったら勝った数を足して、もう一度（src/fx/b5.js）
+    if (x.oniW) fxRef.current = { ...fxRef.current, b5w: (fxRef.current.b5w || 0) + (win ? 1 : 0) }; // 担当 onikiri：刃鬼の決まった回数のガチンコ・ジャッジ（勝った数を数える）
     if (x.b5loop) {
       const r = gachiLoopB5(x, win, fxRef.current);
       if (r.again) flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。続けるか「ここで中止する」でやめてください`, 3000); // 担当 hunt6：ボタン名に合わせる
@@ -8750,7 +8761,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // ～そして覚醒へ…～などで与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
       const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
-      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[x.from]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
+      const fzO = (x.from2 || x.from3) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
+      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
         (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
@@ -9450,6 +9462,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const id = d && d.dataset ? d.dataset.pcand : null;
         const cc = id != null && s0.cards[id];
         if (!x || x.k !== "pick" || !cc) return 0;
+        if (x.oniCS) { const bs = s0.z.shield.includes(id) ? null : boardStats(s0)[id]; return -oniCpuVal({ zone: s0.z.shield.includes(id) ? "shield" : "battle", cost: costOf(cc.c) || 0, power: bs ? bs.power : gachiValOni(cc.c, true, costOf), under: (cc.under || []).length, shields: s0.z.shield.length }); } // 担当 onikiri：相手の鬼丸「V」でマナへ置くもの（いちばん困らないもの。src/fx/onikiri.js）
         const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
         const to = (fx.dest || x.to || "") + "";
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
@@ -11555,7 +11568,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 </button>
                               )}
                             </div>
-                            <span style={{ width: "100%", fontSize: 9.5, lineHeight: 1.2, color: P.sub, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-all" }}>{x.from === "battle" && !st.z.battle.includes(id) ? "（下のカード）" : "" /* 担当 qa5 */}{showFace(id) ? st.cards[id].n : "裏向き"}</span>
+                            <span style={{ width: "100%", fontSize: 9.5, lineHeight: 1.2, color: P.sub, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-all" }}>{x.from === "battle" && !st.z.battle.includes(id) && !(x.from2 === "shield" && st.z.shield.includes(id)) ? "（下のカード）" : "" /* 担当 qa5 */}{showFace(id) ? st.cards[id].n : st.z.shield.includes(id) ? "シールド（裏向き）" /* 担当 onikiri */ : "裏向き"}</span>
                           </div>
                         );
                       })}
@@ -12339,7 +12352,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               } else if (x.k === "gachi") {
                 // ガチンコ・ジャッジ：お互いに山札の上を見せ、自分のコスト（パワー）が相手以上なら勝ち。見せたカードは山札の一番下へ
                 const myId = fx.gmy != null ? fx.gmy : null;
-                const val = (c) => (c ? (x.power ? parseInt(String(c.p || "0").replace(/[^\d]/g, ""), 10) || 0 : costOf(c) || 0) : 0);
+                const val = (c) => gachiValOni(c, !!x.power, costOf); // 担当 onikiri：パワーの∞・パワーのないカードは0・ツインパクトは大きいほうのコスト（src/fx/onikiri.js）
                 const myC = myId != null && st.cards[myId] ? st.cards[myId].c : null;
                 const oppC = vs && vsGtop && vsGtop.n ? oppCard(vsGtop.n) : null;
                 const unit = x.power ? "パワー" : "コスト";
@@ -12383,7 +12396,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           {myC ? <CardImage card={myC} name={st.cards[myId].n} width={56} /> : null}
                           <div>
                             自分：{unit}
-                            {val(myC)}
+                            {gachiValText(val(myC))}
                           </div>
                         </div>
                         {vs && (
@@ -12392,7 +12405,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             {vsGtop && (
                               <div>
                                 相手：{unit}
-                                {val(oppC)}
+                                {gachiValText(val(oppC))}
                               </div>
                             )}
                           </div>
@@ -12407,7 +12420,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </div>
                       ) : (
                         <>
-                          <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>一人回しでは相手の山札がないので、勝ったかどうかを選んでください（相手のカードの{unit}が{val(myC)}以下なら勝ち）。</div>
+                          <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>一人回しでは相手の山札がないので、勝ったかどうかを選んでください（相手のカードの{unit}が{gachiValText(val(myC))}以下なら勝ち）。</div>
                           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                             <button onClick={() => gachiDone(x, true, myId)} style={sbtn(true)}>
                               勝った

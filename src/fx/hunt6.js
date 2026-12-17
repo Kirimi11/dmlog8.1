@@ -44,7 +44,7 @@ export function cpuGachiMoreH6({ wins = 0, targets = 99, deck = 40, cap = 5 } = 
 // ・手札から出す（真実の名 タイガー・レジェンド）→ 手札の数
 // ・引く・マナに置く（アクア・PTA・華麗の超人）→ 上限まで
 export function gachiTargetsH6(text, { oppCre = 0, oppSh = 5, hand = 0, vs = false } = {}) {
-  const t = String(text || "").normalize("NFKC");
+  const t = String(text || "").normalize("NFKC").replace(/次の効果を使う。(?:\([^)]*\))?\s*\n\s*[▶►]\s*/g, ""); // 担当 onikiri：鬼丸「V」の「次の効果を使う。▶〜」を1行で見る
   const m = t.match(/勝った(?:数|回数)、([^\n]*)|勝つたび、([^\n]*)/);
   const after = m ? m[1] || m[2] || "" : t;
   if (/クリーチャーまたはシールド/.test(after)) return vs ? oppCre + oppSh : 99;
