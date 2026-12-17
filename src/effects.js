@@ -5,7 +5,8 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
-import { pre_viva } from "./fx/viva.js"; // 担当 viva：ガチンコ・ジャッジで勝った数だけ相手を選ぶ
+import { pre_viva } from "./fx/viva.js";
+import { normOni, pre_onikiri } from "./fx/onikiri.js"; // 担当 onikiri：勝利宣言 鬼丸「V」・「必勝」の頂 カイザー「刃鬼」 // 担当 viva：ガチンコ・ジャッジで勝った数だけ相手を選ぶ
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
 import { normB5, extra_b5 } from "./fx/b5.js";
@@ -294,6 +295,7 @@ function cleanText0(e) {
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
+  t = normOni(t); // 担当 onikiri（src/fx/onikiri.js）
   t = normB5(t); // 担当 b（4回目）の言い回しのそろえ（src/fx/b5.js）
   t = normB6(t); // 担当 b（5回目）の言い回しのそろえ（src/fx/b6.js）
   t = normA4(t); // 担当 a（3回目）（src/fx/a4.js）
@@ -463,6 +465,7 @@ export function faceHits(f, c) {
 export function matchFilter(f, c, zone) {
   if (!f || !c) return true;
   if (zone === "battle") c = battleFace(c); // 担当 twin
+  if (f.zCre && zone === "battle" && !String(c.t || "").includes("クリーチャー")) return false; // 担当 onikiri：「クリーチャーまたはシールド」のバトルゾーン側はクリーチャーだけ
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
   if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
@@ -1334,6 +1337,8 @@ function parseSentence(s0, ctx) {
   if (preE && preE.length) return preE;
   const preM = pre_murdan(s0); // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
   if (preM) return preM;
+  const preO = pre_onikiri(s0, ctx); // 担当 onikiri
+  if (preO) return preO;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
   const r = parseSentenceCore(s0, ctx);
