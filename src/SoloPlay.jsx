@@ -66,6 +66,7 @@ import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, stri
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
+import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -8325,6 +8326,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      // 担当 murdan：選んだ相手のカード（墓地・バトルゾーン）の「出た時」の能力を使う／そのカードを相手の山札の下へ（マーダン＝ロウ・アイングダン）
+      if ((x.k === "useetb" || x.k === "movedto") && x.opp) {
+        const r = murdanStep(x, fxRef.current, { oppCard, usableCip, by: f.name || "" });
+        if (r.kind === "borrow") {
+          steps[i] = { ...r.step, src: f.src };
+          break;
+        }
+        if (r.kind === "send") {
+          vsOact(r.msg, f.name || "", r.idx);
+          change(`効果：${r.msg.text}`, () => {});
+        } else if (r.why) flash(r.why, 3500);
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
       if (!isAuto(x)) break;
       if (x.k === "note" && x.memo) {
         change(`メモ：${x.text}`, () => {});
@@ -8476,7 +8492,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "oact") {
-      if (vs && oppSnap && Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, oNames: ids.map((i) => (oppSnap[x.zone] || [])[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) }; // 担当b（3回目）：選んだ相手のカードの名前（「選んだクリーチャーのコストと同じ枚数」で使う）
+      if (vs && oppSnap && Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, oNames: ids.map((i) => (oppSnap[x.zone] || [])[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) };
+      if (vs && oppSnap && Array.isArray(ids) && ids.length && fxRef.current && !x.look && (x.murdan || (fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "useetb" && fx.steps[fx.i + 1].opp))) fxRef.current = murdanRemember(fxRef.current, x, ids, fxRef.current.oNames || []); // 担当 murdan：選んだ相手のカードを覚える（続く「出た時の能力を使う」「山札の下に置く」で使う） // 担当b（3回目）：選んだ相手のカードの名前（「選んだクリーチャーのコストと同じ枚数」で使う）
       vsOact(x, fx.name || "", ids);
       // 捨てさせたカードのコストを覚えておく（「同じコストの相手のクリーチャー」用）
       if (x.look && vsPeekRef.current && ids.length) {
@@ -11840,6 +11857,46 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   </>
                 );
+              } else if (x.k === "borrow" && x.ref === "oppn") {
+                // 担当 murdan：選んだ相手のカードの「出た時」の能力を、自分が1つ使う
+                const oc = (x.names || []).map((n) => ({ n, c: oppCard(n) })).filter((o) => o.c);
+                body = (
+                  <>
+                    <div style={{ fontSize: 13 }}>{(x.names || []).map((n) => `《${n}》`).join("")}の「出た時」の能力を、自分が1つ使う{x.may ? "（任意）" : ""}</div>
+                    <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>相手のカードの能力を、自分の効果として使います（カードは相手のもののまま）。</div>
+                    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+                      {oc.map((o, j) => (
+                        <div key={j} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
+                          <div onClick={() => onZoom({ c: o.c, n: o.n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                            <CardImage card={o.c} name={o.n} width={44} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700 }}>《{o.n}》（相手のカード）</div>
+                            {usableCip(o.c).map((ab, k) => (
+                              <button
+                                key={k}
+                                data-cpupick={j === 0 && k === 0 ? 1 : undefined}
+                                onClick={() => {
+                                  change(`相手の《${o.n}》の「出た時」の能力を使う`, () => {});
+                                  fxNext(ab.steps.map((y) => ({ ...y, src: fx.src })));
+                                }}
+                                style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                              >
+                                <b style={{ color: P.accent }}>この能力を使う：</b>
+                                {ab.text.length > 90 ? ab.text.slice(0, 90) + "…" : ab.text}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                        使わない
+                      </button>
+                    </div>
+                  </>
+                );
               } else if (x.k === "borrow") {
                 // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
                 const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
@@ -11922,7 +11979,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
-                      {x.look ? (vsPeek ? (x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。選んだカードは相手の画面で動きます。`}
+                      {x.look ? (vsPeek ? (x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : "選んだカードは相手の画面で動きます。"}`}
                       {prI.length > 0 && `（${prI.map((i) => `《${list[i].n}》`).join("")}は「可能ならこのクリーチャーを選ぶ」ので、先に選びます）`}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
@@ -11953,7 +12010,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           </div>
                         );
                       })}
-                      {!list.length && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.zone === "shield" ? "シールド" : "クリーチャー"}がありません</div>}
+                      {!list.length && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.zone === "shield" ? "シールド" : x.zone === "grave" ? "墓地にカード" /* 担当 murdan */ : "クリーチャー"}がありません</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
                       {x.view ? (
