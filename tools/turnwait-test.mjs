@@ -1,6 +1,6 @@
 // 担当 turnwait：ターンのはじめ・ターンの終わりの効果（相手の画面で処理するものも）が終わるまで、ドロー・ターンを渡す・次のターンに進まない判断のテスト
 import { readFileSync } from "node:fs";
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS } from "../src/fx/turnwait.js";
+import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed } from "../src/fx/turnwait.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
 const now = 1_000_000;
@@ -20,6 +20,18 @@ ok(!turnAckTag({ t: "turn" }, "end", mk).aq, "act・req 以外には付けない
 ok(!!turnAckTag({ t: "req", text: "手で処理" }, "start", mk).aq, "手で処理してもらう効果（req）にも付ける");
 ok(!turnAckTag({ t: "act", aq: "atk1" }, "end", mk).aq, "攻撃中の番号が付いたものはそのまま");
 { const r = turnAckTag({ t: "act", text: "手札を1枚捨てる" }, "end", mk); ok(r.aq === "q2" && r.msg.aq === "q2" && r.msg.text === "手札を1枚捨てる", "ターンの終わりに送る効果に番号"); }
+
+ok(!!turnAckTag({ t: "loop", acts: [] }, "end", mk).aq, "ループでまとめて送る効果にも付ける");
+
+// 呪文の解決中に送った効果（公式Q&A 49660・49661）
+ok(sqWaitNeed([{ k: "oact" }, { k: "self", to: "battle" }], 0), "続き（このカードを出す）があれば待つ");
+ok(!sqWaitNeed([{ k: "oact" }], 0), "最後の手順なら待たない");
+ok(!sqWaitNeed([{ k: "oact" }, { k: "finish" }, { k: "x", skipped: true }], 0), "飛ばす手順・終わりだけなら待たない");
+ok(sqBusy({ kind: "oppfx", steps: [{}], i: 0, wait: [] }, []), "相手が選んでいる間（送られた効果）は返事をしない");
+ok(sqBusy({ kind: "creature", steps: [{}], i: 0, wait: [{ kind: "selfdisc" }] }, []), "捨てられる時の置換（バイケン）が待機中なら返事をしない");
+ok(sqBusy(null, [{ kind: "selfdisco" }]), "待機に入れたばかりの置換も待つ");
+ok(!sqBusy({ kind: "creature", steps: [{}], i: 0, wait: [{ kind: "creature" }] }, []), "「出た時」は待たない（アナザー・ワールドの出た時より呪文の続きが先：Q&A 49661）");
+ok(!sqBusy(null, []), "何もなければ返事をする");
 
 // 返事待ち
 ok(!turnOppBusy({}, now), "返事待ちなし");
@@ -61,7 +73,16 @@ has(/oeWaitRef\.current = true/, "相手のターンの終わりの場面");
 ok(!/20000\);\s*\n\s*}\s*\n\s*const later2/.test(src), "20秒で勝手にドローしない");
 has(/!fxRef\.current && !pendRef\.current\.length\) turnDraw\(\); \/\/ 担当 turnwait/, "待機に入れたばかりのターンのはじめの効果より先にドローしない");
 has(/待たずに進める/, "「待たずに進める」ボタン");
-has(/if \(vs && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)\)\) \{/, "CPUは相手を待っている間は動かない");
+has(/sqTag\(turnTag\(atkAckTag\(msg\)\)\)/, "呪文の解決中に送る効果に sq を付ける");
+has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq\)/, "受けた側は置換まで終わったら sqack");
+has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
+has(/const w = sqWrap\(steps, i, \(\) => vsOact\(x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
+has(/return fxNext\(sqW \? \[sqW\] : \[\]\)/, "選んで送る効果も待つ");
+has(/if \(m\.aq\) ackWhenCalm\(m\.aq\); \/\/ 担当 turnwait：ループ/, "ループで受けた効果の返事");
+has(/msg\.t !== "act" && msg\.t !== "loop"\) \|\| !live\.current\.atk/, "攻撃中のループも待つ");
+has(/data-turnwaitbtn="1"/, "待っている間は「Nターン目へ」を出さない");
+has(/fx\.steps\[fx\.i\]\.k === "oppwait"\)\)\) \{/, "CPUは効果の途中で相手を待つ間は動かない");
+has(/if \(vs && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.current\)/, "CPUは相手を待っている間は動かない");
 has(/if \(vs && oeWaitRef\.current && turnOppWait\(\)\) \{\s*turnHoldOn\("oppend"\)/, "「ターン目へ」を押しても相手のターンの終わりの効果を待つ");
 has(/r\.aq && vsSend\(\{ t: "actack", aq: r\.aq \}\)/, "「処理した」で相手に知らせる");
 has(/if \(m\.aq && cpuMode\) vsSend\(\{ t: "actack", aq: m\.aq \}\)/, "CPUは手で処理する効果をすぐ知らせる（止まらない）");
