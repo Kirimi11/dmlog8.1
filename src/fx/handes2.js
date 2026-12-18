@@ -9,7 +9,9 @@
 //  ・漢気の2号 ボスカツ：「その捨てたカードと同じ文明を持つ、コスト8以下の多色クリーチャーを1体、自分の手札から出してもよい」
 // 前はこれらの文を「相手への効果」として相手に頼んでいた（自分の墓地・手札・山札の効果なのに、相手の画面に出ていた）。
 // 「見ないで選び、捨てさせる」も、続きの手順で捨てたカードを使うときは、相手の手札の名前の一覧をもらって自分の画面でランダムに選ぶ（randPick）。
-// 置換効果などで実際には墓地に置かれなかったとき（公式Q&A 2024.7.19 アナザー・ワールド）は、捨てる側の画面にその置き換えの自動処理がないため、今は手で判断する（捨てた名前をそのまま使う）。
+// 置換効果などで実際には墓地に置かれなかったとき（公式Q&A 2024.7.19 アナザー・ワールド）は、続きの効果では何もしない。
+//  対戦：相手の手札を捨てさせた時は rq をつけて送り、相手の画面が「捨てる時、かわりに」（マッドネス・ラストルなど）を処理し終えたら
+//  実際に墓地に置かれたカードの名前を返す（discres）。それまで続きの手順は h2wait で待つ。自分で捨てた時は、置き換えを続きの手順の前に処理して h2Refresh で覚え直す。
 // 自分の手札を捨てたあとの続き（2回目）：最期の竜炎・孤高の決闘・ゲット・ザ・フューチャー・邪悪発動・皇天闘と炎天華の決断・
 //  絶超哲駆 ロビンフッド（いずれかと同じコスト）・ドドンガ轟キャイエス（コストの合計）・裏斬隠 テンサイ・ハート（同じコストすべて）・拘束の毒 ジェリフィ（捨てた枚数だけ）。
 //  捨てたカードは SoloPlay.jsx の fxDo で h2RememberOwn に覚える（引いたあとでも、捨てたカードのコストを使う）。
@@ -34,6 +36,9 @@ export function pre_handes2(s0) {
   // ボスカツ
   if ((m = s.match(/^その捨てたカードと同じ文明を持つ、コスト(\d+)以下の多色クリーチャーを1体、自分の手札から(?:バトルゾーンに)?出してもよい$/)))
     return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", max: +m[1], multi: true }, h2: "civ", cond: `捨てたカードと同じ文明を持つ、コスト${m[1]}以下の多色クリーチャー`, text: s }];
+  // 蒼神龍バイケン：「（捨てるかわりに出した）そうした場合、相手のクリーチャー1体を手札に戻してもよい」
+  if (/^そうした場合、相手のクリーチャー1体を(?:持ち主の)?手札に戻してもよい$/.test(s))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, ifPrev: true, to: "hand", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: s }];
   // ここから自分の手札を捨てたあとの続き（前は「相手への効果」として相手に頼んでいた）
   // 最期の竜炎・孤高の決闘・ゲット・ザ・フューチャー・邪悪発動・皇天闘と炎天華の決断：捨てたカード以下のコストの相手のクリーチャー（エレメント）を破壊
   if ((m = s.match(/^(?:その後、)?(?:その|こうして)捨てたカード以下のコスト(?:を持つ|の)相手の(クリーチャー|エレメント)を1(?:体|つ)、?(?:選び、)?破壊(する|してもよい)$/))) {
@@ -86,12 +91,46 @@ export function h2SendFilter(x, cur) {
 }
 
 // 担当 handes2：自分の手札から捨てたカード（何枚でも）を覚える。コスト・文明はすべてのカード（ツインパクトは両方の面）の分
-export function h2RememberOwn(cur, cards) {
+export function h2RememberOwn(cur, cards, ids) {
   const cs = (cards || []).filter(Boolean);
   if (!cs.length) return cur;
   const costs = cs.flatMap(h2CostsOf).filter((v, i, a) => a.indexOf(v) === i);
-  return { ...cur, h2: { name: cs.map((c) => c.n).join("》《"), costs, civs: cs.flatMap(h2CivsOf).filter((v, i, a) => a.indexOf(v) === i), own: true } };
+  return { ...cur, h2: { name: cs.map((c) => c.n).join("》《"), costs, civs: cs.flatMap(h2CivsOf).filter((v, i, a) => a.indexOf(v) === i), own: true, ...(ids ? { ids: ids.slice() } : {}) } };
 }
+// 担当 handes2：捨てたカードのうち、実際に墓地に置かれたものだけで覚え直す（置き換えでバトルゾーン・マナゾーンなどへ行ったものは使わない：公式Q&A 2024.7.19）
+//  inGrave(id) → 墓地にあるか、cardOf(id) → カード。1枚も墓地になければ h2 を消す（続きの効果は何もしない）
+export function h2Refresh(cur, inGrave, cardOf) {
+  const h = cur && cur.h2;
+  if (!h || !h.ids) return cur;
+  const ids = h.ids.filter(inGrave);
+  if (ids.length === h.ids.length) return cur;
+  if (!ids.length) return { ...cur, h2: null, h2gone: h.name, lastCost: null };
+  const r = h2RememberOwn(cur, ids.map(cardOf), ids);
+  return { ...r, lastCost: r.h2.costs[0] };
+}
+// 相手の画面から届いた「実際に墓地に置かれたカードの名前」で覚え直す（対戦：相手の手札を捨てさせた時）
+export function h2FromGrave(cur, names, oppCard) {
+  const h = cur && cur.h2;
+  if (!h) return cur;
+  const ns = (names || []).filter(Boolean);
+  if (!ns.length) return { ...cur, h2: null, h2gone: h.name, lastCost: null };
+  if (ns.length === 1 && ns[0] === h.name) return cur;
+  const cs = ns.map((n) => oppCard(n)).filter(Boolean);
+  if (!cs.length) return cur;
+  const costs = cs.flatMap(h2CostsOf).filter((v, i, a) => a.indexOf(v) === i);
+  return { ...cur, lastCost: costs[0], h2: { name: ns.join("》《"), costs, civs: cs.flatMap(h2CivsOf).filter((v, i, a) => a.indexOf(v) === i) } };
+}
+
+// バトルゾーンのカードの「自分が手札を捨てる時、墓地に置くかわりに〜」（魔素縫合 アモデゴラス：マナ／グラディアン・バレット・ドラゴン：コスト3以下のクリーチャーを出す）
+export function h2BattleRepl(c) {
+  const t = String((c && c.e) || "").normalize("NFKC").replace(/\s+/g, "");
+  if (/自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい/.test(t)) return { kind: "mana" };
+  const m = t.match(/各ターンに一度、コスト(\d+)以下のクリーチャーを1体以上自分の手札から捨てる時、それらを墓地に置くかわりにすべて出してもよい/);
+  if (m) return { kind: "out", max: +m[1], sa: /スピードアタッカー/.test(t) };
+  return null;
+}
+// 円舞の使徒ラストル：「相手のターン中、自分の手札を捨てる時、その手札のかわりにこのクリーチャーを破壊すれば1枚も捨てなくてよい」
+export const h2IsLastoru = (c) => /相手のターン中、自分の手札を捨てる時、その手札のかわりにこのクリーチャーを破壊すれば1枚も捨てなくてよい/.test(String((c && c.e) || "").normalize("NFKC").replace(/\s+/g, ""));
 
 // 続きの手順で「捨てたカード」を使うか（見ないで選ぶ時に、自分の画面で選んで名前を覚えるため）
 export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2));
@@ -122,3 +161,24 @@ export function h2Resolve(x, cur, { vs }) {
   }
   return y;
 }
+
+// ---------- 担当 handes2：手札から捨てられる時の置き換え（マッドネス）の言いかえのゆれ ----------
+// normS4（src/fx/s4.js）が「捨てられた時、墓地から出す」に言いかえられる形にそろえる。マナゾーンに置く・出して2枚引くはここで言いかえる
+export function normH2Mad(t) {
+  let s = String(t || "");
+  if (!/捨て(?:られる|る)時/.test(s)) return s;
+  s = s
+    .replace(/(^|\n|。)相手のターン中、(この(?:クリーチャー|カード)が(?:自分の)?手札から捨てられる時)/g, "$1相手のターン中に、$2") // 宣凶師ビンゴレ・無頼聖者サンフィスト・緑神龍アーク・デラセルナ
+    .replace(/(捨てられる時、墓地に置くかわりに)自分のバトルゾーンに/g, "$1バトルゾーンに") // アクア提督 ザ・ミスター
+    .replace(/(捨てられる時、墓地に置くかわりに(?:バトルゾーンに)?出して)も良い。/g, "$1もよい。") // 翔竜提督ザークピッチ
+    .replace(/このクリーチャーを手札から捨てる時、/g, "このクリーチャーが手札から捨てられる時、") // 永遠のエメラルド・リュウセイ
+    .replace(/(^|\n|。)このカードを自分の手札から捨てる時、墓地に置くかわりに自分のNEOクリーチャー1体の下に置いてもよい。/g, "$1このクリーチャーが自分の手札から捨てられた時、このクリーチャーを自分のNEOクリーチャー1体の下に置いてもよい。") // 貝獣 ヒヨク（タマシードの tuck と同じ手順）
+    // エイリアン・ファーザー・マザー・エイリアン：マナゾーンに置く
+    .replace(/(^|\n|。)((?:相手のターン中に、|相手の、?[^。\n]{0,30}?によって、))?このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりに自分のマナゾーンに置いてもよい。/g, (a, h, pre) => `${h}${pre || ""}このクリーチャーが自分の手札から捨てられた時、このクリーチャーを自分の墓地からマナゾーンに置いてもよい。`)
+    // アクア闘士 サンダーボルト：出して2枚引く
+    .replace(/(^|\n|。)((?:相手の、?[^。\n]{0,30}?によって、))?このクリーチャーが自分の手札から捨てられる時、墓地に置くかわりにバトルゾーンに出し、カードを(\d+)枚引いてもよい。/g, (a, h, pre, n) => `${h}${pre || ""}このクリーチャーが自分の手札から捨てられた時、このクリーチャーを自分の墓地から出してもよい。そうしたら、カードを${n}枚引く。`);
+  return s;
+}
+
+// 手札から捨てられる時の置き換え（マッドネス）を持つカードか（自分の効果で捨てた時に、続きの手順の前に処理するため）
+export const h2IsMad = (c) => !!c && [c, ...(c.b || [])].some((f) => /(?:捨てられる|捨てる)時、[^。]*かわりに/.test(String((f && f.e) || "").normalize("NFKC")));

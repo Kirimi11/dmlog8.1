@@ -1,7 +1,7 @@
 // 担当 handes2：《ハンプティ・ルピア》ほか「相手の手札を捨てさせる」と「その捨てたカード」を使う続きの手順のテスト（node tools/handes2-test.mjs）
 import fs from "fs";
 import { effectsOf } from "../src/effects.js";
-import { pre_handes2, h2Remember, h2RememberOwn, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
+import { pre_handes2, h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, normH2Mad, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
@@ -82,6 +82,31 @@ eq("ドドンガ：合計6以下", h2Resolve(oa("ドドンガ轟キャイエス"
 eq("邪悪発動：コスト6以上すべて", h2Resolve(ja[1], own1, { vs: true }).f.min, 6);
 eq("テンサイ・ハート：コスト6だけ", pick(h2Resolve(oa("裏斬隠 テンサイ・ハート", "creature")[0], own1, { vs: true }).f, ["min", "max"]), { min: 6, max: 6 });
 eq("捨てていない：飛ばす", h2Resolve(ja[1], {}, { vs: true }), null);
+
+// 4c. 捨てる時の置き換え（マッドネスなど）：実際に墓地に置かれたカードだけを使う（公式Q&A 2024.7.19 アナザー・ワールド）
+const tit = card("剛撃霊樹 タイタニス");
+const own2 = h2RememberOwn({}, [tit, card("ボルシャック・ドラゴン")], [10, 11]);
+eq("墓地に残ったボルシャックだけ", h2Costs(h2Refresh(own2, (id) => id === 11, (id) => (id === 11 ? card("ボルシャック・ドラゴン") : tit))), [6]);
+eq("1枚も墓地にない：何もしない", h2Refresh(own2, () => false, () => tit).h2, null);
+eq("全部墓地：そのまま", h2Refresh(own2, () => true, () => tit) === own2, true);
+const aw = h2Remember({}, "蒼神龍アナザー・ワールド", card("蒼神龍アナザー・ワールド"));
+eq("相手の画面：墓地に置かれなかった（かわりに出した）", h2FromGrave(aw, [], (n) => card(n)).h2, null);
+eq("相手の画面：墓地に置かれた", h2FromGrave(aw, ["蒼神龍アナザー・ワールド"], (n) => card(n)) === aw, true);
+eq("アモデゴラス：マナゾーンへ", h2BattleRepl(card("魔素縫合 アモデゴラス")), { kind: "mana" });
+eq("グラディアン：コスト3以下を出す", h2BattleRepl(card("グラディアン・バレット・ドラゴン")), { kind: "out", max: 3, sa: true });
+eq("ラストル", [h2IsLastoru(card("円舞の使徒ラストル")), h2IsLastoru(tit)], [true, false]);
+eq("マッドネスのカード", [h2IsMad(tit), h2IsMad(card("蒼神龍アナザー・ワールド")), h2IsMad(card("ボルシャック・ドラゴン"))], [true, true, false]);
+const sd = (n, m = "selfdisco") => kinds(effectsOf(card(n), m).steps).concat(effectsOf(card(n), m).steps.map((y) => (y.to ? "→" + y.to : "")).filter(Boolean));
+eq("アクア提督 ザ・ミスター（自分のバトルゾーンに）", sd("アクア提督 ザ・ミスター"), ["self", "→battle"]);
+eq("エイリアン・ファーザー（マナゾーンに）", sd("エイリアン・ファーザー"), ["self", "→mana"]);
+eq("アクア闘士 サンダーボルト（出して2枚引く）", kinds(effectsOf(card("アクア闘士 サンダーボルト"), "selfdisco").steps), ["self", "draw"]);
+eq("サンダーボルト：出したら引く", effectsOf(card("アクア闘士 サンダーボルト"), "selfdisco").steps[1].ifPrev, true);
+eq("宣凶師ビンゴレ（相手のターン中、）", kinds(effectsOf(card("宣凶師ビンゴレ"), "selfdisc").steps), ["if", "self"]);
+eq("翔竜提督ザークピッチ（出しても良い）", effectsOf(card("翔竜提督ザークピッチ"), "selfdisc").steps.slice(-1)[0].may, true);
+eq("永遠のエメラルド・リュウセイ", sd("永遠のエメラルド・リュウセイ"), ["self", "→battle"]);
+eq("貝獣 ヒヨク：NEOクリーチャーの下", kinds(effectsOf(card("貝獣 ヒヨク"), "selfdisc").steps), ["tuck"]);
+eq("蒼神龍バイケン：そうした場合、相手のクリーチャーを手札に戻す", pick(effectsOf(card("蒼神龍バイケン"), "selfdisc").steps.slice(-1)[0], ["k", "to", "ifPrev", "may"]), { k: "oact", to: "hand", ifPrev: true, may: true });
+eq("ほかの文は変えない", normH2Mad("このクリーチャーが出た時、カードを1枚引く。"), "このクリーチャーが出た時、カードを1枚引く。");
 
 // 5. ほかの文は読まない
 eq("ほかの文", pre_handes2("その後、相手のクリーチャーを1体選び、破壊する。"), null);
