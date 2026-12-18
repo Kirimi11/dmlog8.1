@@ -1349,6 +1349,12 @@ function parseSentence(s0, ctx) {
   if (preZ) return preZ;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
+  // 担当 leftover-b：「ガチンコ・ジャッジに勝った数だけ、〜を1体、自分の手札から出してもよい」（真実の名 タイガー・レジェンド）は、
+  // 前はふつうの読み方が文全体を条件として読んで（「光の」などが読めず）1体しか出せなかった。くり返すガチンコ・ジャッジのあとなら、先に b5 の読み方で勝った数にする
+  if (/^ガチンコ・ジャッジに勝った数だけ、/.test(String(s0 || "").trim()) && ctx && Array.isArray(ctx.steps) && ctx.steps.some((y) => y && y.k === "gachi" && y.b5loop)) {
+    const y = extra_b5(String(s0 || "").trim(), ctx);
+    if (y && y.length) return y;
+  }
   const r = parseSentenceCore(s0, ctx);
   // 読めない条件の「すべて」（あとで手で処理になる）も、追加ルールで読めればそちらを使う
   const loose = (x) => (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose;
