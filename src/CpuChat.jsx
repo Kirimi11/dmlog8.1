@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason } from "./cpu.js";
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
 
@@ -238,6 +238,16 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     stockOpenChat();
     onClose0();
   };
+  const [toast, setToast] = useState("");
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const skipAll = () => {
+    const n = skipAllChat();
+    if (n) setToast(`${n}件を「あとで答える」に移しました`);
+  };
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
@@ -286,6 +296,11 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
               style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit", flexShrink: 0 }}
             >
               履歴を消す
+            </button>
+          )}
+          {open.length > 0 && view === "chat" && (
+            <button onClick={skipAll} aria-label={`まだ答えていない質問${open.length}件をすべてあとで答える`} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap" }}>
+              すべてあとで答える
             </button>
           )}
           <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit", flexShrink: 0 }}>
@@ -361,6 +376,11 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           <div ref={endRef} />
         </div>
         <div style={{ padding: "8px 10px 10px", borderTop: `1px solid ${P.line}`, background: P.card, display: showTaught ? "none" : "block" }}>
+          {toast && (
+            <div role="status" style={{ fontSize: 12, color: P.accent, fontWeight: 700, marginBottom: 6, textAlign: "center" }}>
+              {toast}
+            </div>
+          )}
           {open.length > 0 && (
             <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
               {[

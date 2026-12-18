@@ -1047,6 +1047,16 @@ export function skipChat(id) {
   stockLater(a.filter((x) => x.id === id));
   saveChat(a.map((x) => (x.id === id ? { ...x, skip: true } : x)));
 }
+// 「すべてあとで答える」：チャットでまだ答えていない質問をまとめて「あとで答える」に移す。移した数を返す
+export function skipAllChat() {
+  const a = loadChat();
+  const open = a.filter((x) => x && x.id && !x.a && !x.skip);
+  if (!open.length) return 0;
+  stockLater(open);
+  const ids = new Set(open.map((x) => x.id));
+  saveChat(a.map((x) => (ids.has(x.id) ? { ...x, skip: true } : x)));
+  return open.length;
+}
 export function clearChat() {
   saveChat([]);
 }
