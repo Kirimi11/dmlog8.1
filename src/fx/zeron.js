@@ -1,0 +1,32 @@
+// 零龍（ゼーロン）の「離れない」と、破壊の儀の数え方（担当 zeron）
+// 実行は SoloPlay.jsx：place()（離れない）・代わりのコストの候補（フォーエバー・オカルトなど）・change（破壊の儀の数）
+// ・zeronStay(card, power, mu) … バトルゾーンを離れないなら理由の文、離れるなら ""
+//     《零龍》「このクリーチャーは、パワーが0以下の間離れず」：パワーが0以下の間は離れない（パワーが1以上なら離れて、ゲームに負ける）
+//     《滅亡の起源 零無》「零龍カードは離れない」：零無がバトルゾーンにある間、お互いの零龍カード（零龍星雲・零龍の儀・零龍クリーチャー）は離れない（公式Q&A 33056・42654）
+// ・代わりのコスト・置換の「かわりに破壊する」では、離れないクリーチャーは選べない（公式Q&A 40503 フォーエバー・オカルト・41459・40629）
+// ・muOf(cards)               … カードの一覧に「零龍カードは離れない」（零無）があるか
+// ・destroyedIds(prev, n, isCr) … この動きで破壊されたクリーチャー（墓地に置かれた・GR／サイキック／ドラグハートで墓地から戻った）
+//     GRクリーチャー・サイキック・ドラグハートは、破壊されると墓地に置かれてすぐ超GR・超次元ゾーンに戻る（総合ルール 804.4b・806.4b・809.2b、公式Q&A 41648・34920）ので、破壊されたことになる
+//     スター進化の一番上だけ墓地に置いたのも破壊（公式Q&A 40197）。「墓地に置くかわりにマナ」などの置換で墓地に行かなかったものは破壊ではない（公式Q&A 34924）
+const nk = (s) => String(s || "").normalize("NFKC");
+
+// 零龍カード（カードタイプに「零龍」とある：零龍星雲・零龍の儀・零龍クリーチャー。公式Q&A 33055）
+export const isZeronCard = (card) => !!card && /零龍/.test(nk(card.t));
+// 「零龍カードは離れない」を持つカード（滅亡の起源 零無）
+export const zeronGuard = (card) => !!card && /(?:^|\n)\s*零龍カードは(?:バトルゾーンを)?離れない/.test(nk(card.e));
+// 「このクリーチャーは、パワーが0以下の間離れず」（零龍）
+export const pow0Stay = (card) => !!card && /このクリーチャーは、?パワーが0以下の間(?:、)?(?:バトルゾーンを)?離れ(?:ず|ない)/.test(nk(card.e));
+
+export function zeronStay(card, power, mu) {
+  if (!card) return "";
+  if (pow0Stay(card) && (power == null || power <= 0)) return "パワーが0以下の間は離れない";
+  if (mu && isZeronCard(card)) return "《滅亡の起源 零無》の効果で、零龍カードは離れない";
+  return "";
+}
+
+export const muOf = (cards) => (cards || []).some((c) => zeronGuard(c));
+
+export function destroyedIds(prev, n, isCr) {
+  const back = n.desGo || [];
+  return prev.z.battle.filter((id) => (n.z.grave.includes(id) || back.includes(id)) && prev.cards[id] && prev.cards[id].c && isCr(prev.cards[id].c));
+}

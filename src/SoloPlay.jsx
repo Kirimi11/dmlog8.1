@@ -31,6 +31,7 @@ import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } fro
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
+import { zeronStay, muOf, destroyedIds } from "./fx/zeron.js"; // 担当 zeron
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { atkIgnoreS2, mustAtkS2, teamNoBlockS2, unattackS2, teamUnattackS2, untapAtkS2, plHasteS2, teamHasteS2, newBanS2, selBanS2, teamSelBanS2, redirS2, battleSafeS2, teamBattleSafeS2, manaTapS2, restrictNotesS2, newNoBlockS2 } from "./fx/s2.js"; // 担当 s2
@@ -1832,6 +1833,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = clone(live.current);
     const prev = live.current;
     s4PlacedRef.current = new Set();
+    delete n.desGo; // 担当 zeron：この動きで破壊されて超GR・超次元に戻ったクリーチャー（前の動きの分は消す）
     if (fn(n) === false) return;
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
     tamaCreFix(n);
@@ -1954,7 +1956,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     // 零龍星雲の儀（仮）：自分のカードの動きで儀の条件を満たしたら、《滅亡の起源 零無》にリンクするか聞く
     {
-      const desIds = prev.z.battle.filter((id) => n.z.grave.includes(id) && prev.cards[id].c && isCreature(prev.cards[id].c));
+      const desIds = destroyedIds(prev, n, isCreature); // 担当 zeron：GRクリーチャー・サイキックの破壊も数える
       const desN = desIds.length;
       // ids：このターンに破壊された自分のクリーチャー（担当 a：「このターンに破壊された自分のクリーチャーをすべて墓地から出す」で使う）
       if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN, ids: [...(n.desT && n.desT.t === n.turn ? n.desT.ids || [] : []), ...desIds] };
@@ -2476,7 +2478,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return;
       }
     }
-    const to = (id) => zoneOf(n, id);
+    const to = (id) => ((n.desGo || []).includes(id) ? "grave" : zoneOf(n, id)); // 担当 zeron：破壊されて超GR・超次元に戻ったものも「破壊された」
     const effs = [];
     // 担当 s4：「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
     const loser = left.find((id) => prev.cards[id].c && s4LoseOnLeave(prev.cards[id].c));
@@ -3287,6 +3289,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return null;
   };
+  // 担当 zeron：バトルゾーンを離れないクリーチャーか（零龍「パワーが0以下の間離れず」・零無「零龍カードは離れない」・効果で得た「離れない」・下のカードが少ないうちは離れない）。離れないなら理由の文
+  const cantLeave = (s, id) => {
+    const cd = s.cards[id];
+    if (!cd || !cd.c || cd.up === false) return "";
+    if ((s.tmp || []).some((t) => t.id === id && /離れない/.test(t.text || ""))) return "効果で「離れない」";
+    const lk = underLock(cd.c);
+    if (lk && (cd.under || []).length <= lk.max) return `下のカードが${lk.max}枚以下なので離れない`;
+    const mu = muOf([...s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.map((b) => b && b.n && oppCard(b.n)) : [])]);
+    const bs = boardStats({ ...s, z: { ...s.z } }); // 動かしている途中の盤面なので、覚えておいた計算は使わない
+    return zeronStay(cd.c, bs[id] ? bs[id].power : undefined, mu);
+  };
   const place = (s, id, to, o = {}) => {
     let wpn = []; // いっしょに離れるウエポン（装備していたクリーチャーが離れた時）
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
@@ -3408,6 +3421,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「離れない」ので、バトルゾーンに残ります`];
       return;
     }
+    // 担当 zeron：零龍はパワーが0以下の間離れない・零無があれば零龍カードは離れない（破壊しようとしても、バトルゾーンに残る。公式Q&A 34338・38629）
+    if (from === "battle" && to !== "battle" && !o.force && opt.auto && s.cards[id].c) {
+      const zr = zeronStay(s.cards[id].c, 0, true) ? cantLeave(s, id) : "";
+      if (zr) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${zr}ので、バトルゾーンに残ります`];
+        return;
+      }
+    }
     // ダークマテリアルコンプレックスなど：下のカードが少ないうちは、離れない
     if (from === "battle" && to !== "battle" && !o.force && s.cards[id].c) {
       const lk = underLock(s.cards[id].c);
@@ -3510,6 +3531,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const z0 = cardZone((s.cards[id].flipFrom && s.cards[id].flipFrom.c) || s.cards[id].c);
       if (z0 === "hyper" || z0 === "gr") {
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${z0 === "hyper" ? "超次元ゾーン" : "超GRの下"}へ`];
+        if (to === "grave" && isCreature(s.cards[id].c)) s.desGo = [...(s.desGo || []), id]; // 担当 zeron：墓地に置かれてすぐ戻る＝破壊されたことになる（破壊の儀・破壊された時。総合ルール 809.2b）
         to = z0;
         if (z0 === "gr") o = { ...o, bottom: true };
       }
@@ -4336,15 +4358,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const ae = zoneOf(st, id) === "hand" ? altCostE(c) : null;
       const nm = c.n || st.cards[id].n;
-      if (ae && ae.kind === "darth" && st.z.battle.some((b) => isCreature(st.cards[b].c)) && st.z.hand.length > 1 && st.z.deck.length)
+      if (ae && ae.kind === "darth" && st.z.battle.some((b) => isCreature(st.cards[b].c) && !cantLeave(st, b)) && st.z.hand.length > 1 && st.z.deck.length)
         out.push({ key: "darth", title: "代わりのコストで召喚（マナを使わない）", note: ae.text, free: true, run: () => queue([mkEff(id, nm, [
-          { k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "破壊する自分のクリーチャー（代わりのコスト）" },
+          { k: "pick", from: "battle", n: 1, may: false, to: "grave", only: st.z.battle.filter((b) => !cantLeave(st, b)), f: { type: "クリーチャー" }, cond: "破壊する自分のクリーチャー（代わりのコスト）" }, // 担当 zeron：離れないクリーチャーは選べない
           { k: "top", n: 1, up: true, tap: false, to: "grave", may: false },
           { k: "pick", from: "hand", n: 1, may: false, to: "grave", only: st.z.hand.filter((h) => h !== id), f: {}, cond: "捨てる手札（代わりのコスト）" },
           { k: "usecard", src: id, to: "battle", mode: "creature", label: "代わりのコスト", fixed: 0 },
         ], "alt")]) });
       if (ae && ae.kind === "destroy") {
-        const myCr = st.z.battle.filter((b) => isCreature(st.cards[b].c) && (!ae.civ || bzCivs(st.cards[b].c).includes(ae.civ)));
+        // 担当 zeron：「離れない」クリーチャー（零龍など）は代わりのコストとして破壊できない（公式Q&A 40503）
+        const myCr = st.z.battle.filter((b) => isCreature(st.cards[b].c) && (!ae.civ || bzCivs(st.cards[b].c).includes(ae.civ)) && !cantLeave(st, b));
         const disc = st.z.hand.filter((h) => h !== id && (!ae.discCiv || civsOf(st.cards[h].c).includes(ae.discCiv)));
         if (myCr.length >= ae.n && disc.length >= ae.disc)
           out.push({ key: "destroyalt", title: `代わりのコストで${ae.spell ? "唱える" : "召喚"}（マナを使わない）`, note: ae.text, free: true, run: () => queue([mkEff(id, nm, [
@@ -4353,9 +4376,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             { k: "usecard", src: id, to: ae.spell ? "grave" : "battle", mode: ae.spell ? "spell" : "creature", label: "代わりのコスト", fixed: 0 },
           ], "alt")]) });
       }
-      if (ae && ae.kind === "elem" && st.z.battle.length >= ae.n)
+      const elOk = ae && ae.kind === "elem" ? st.z.battle.filter((b) => !cantLeave(st, b)) : []; // 担当 zeron：離れないものは選べない
+      if (ae && ae.kind === "elem" && elOk.length >= ae.n)
         out.push({ key: "elemalt", title: `エレメントを${ae.n}つ破壊して唱える（コスト${ae.pay}）`, note: ae.text, free: false, run: () => queue([mkEff(id, nm, [
-          { k: "pick", from: "battle", n: ae.n, may: false, to: "grave", f: {}, cond: `破壊する自分のエレメント（${ae.n}つ）` },
+          { k: "pick", from: "battle", n: ae.n, may: false, to: "grave", only: elOk, f: {}, cond: `破壊する自分のエレメント（${ae.n}つ）` },
           { k: "usecard", src: id, to: "grave", mode: "spell", label: "代わりのコスト", fixed: ae.pay },
         ], "alt")]) });
     }
@@ -6524,7 +6548,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const sm = smaxOf(s0.cards[id].c);
     // 鬼S-MAX進化・CRY-S-MAX進化：負けるかわりに、自分の表向きのカードを3枚破壊する（か、シールドを1つ墓地に置く）。できなければ負ける
     if (sm.up) {
-      const ups = s0.z.battle.filter((b) => s0.cards[b].up !== false);
+      const ups = s0.z.battle.filter((b) => s0.cards[b].up !== false && !cantLeave(s0, b)); // 担当 zeron：置換では離れないカードを破壊できない（公式Q&A 41459）
       const opts = [];
       if (ups.length >= sm.up) opts.push({ text: `表向きのカードを${sm.up}枚破壊する`, steps: [{ k: "pick", from: "battle", n: sm.up, may: false, to: "grave", only: ups, f: {}, cond: "破壊する自分の表向きのカード（負けるかわりに）", src: id }] });
       if (sm.shield && s0.z.shield.length >= sm.shield) opts.push({ text: `シールドを${sm.shield}つ墓地に置く`, steps: [{ k: "pick", from: "shield", n: sm.shield, may: false, to: "grave", f: {}, cond: "墓地に置くシールド（負けるかわりに）", src: id }] });
