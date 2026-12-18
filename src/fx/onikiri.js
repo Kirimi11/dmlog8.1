@@ -109,7 +109,7 @@ export function oniExpand(x, k, ctx = {}) {
     return { steps: [{ ...base, steps: picks, text: `${t}（${k}回）` }], msg: `ガチンコ・ジャッジで${k}回勝ったので、相手は${k}回選んでマナゾーンに置く` };
   }
   // 刃鬼：ハンターを1体ずつ出す（出せるものがなければ出さない）
-  const steps = Array.from({ length: k }, (_, j) => ({ ...base, cond: `ハンター（${j + 1}/${k}体目）`, text: `ハンターを1体、自分の墓地・マナゾーン・手札から出す（${j + 1}/${k}体目）` }));
+  const steps = Array.from({ length: k }, (_, j) => ({ ...base, oniHunt: true /* 担当 leftover-b：出せるハンターがなくなったら残りを飛ばす */, cond: `ハンター（${j + 1}/${k}体目）`, text: `ハンターを1体、自分の墓地・マナゾーン・手札から出す（${j + 1}/${k}体目）` }));
   return { steps, msg: `ガチンコ・ジャッジで${k}回勝ったので、ハンターを${k}体出す（1体ずつ）` };
 }
 
@@ -121,4 +121,57 @@ export function oniCpuVal({ zone, cost = 0, power = 0, under = 0, shields = 5 } 
   if (zone === "shield") return shields >= 4 ? 2.5 : shields === 3 ? 4 : shields === 2 ? 7 : 10;
   const p = power === Infinity ? 20 : (+power || 0) / 2000;
   return (+cost || 0) + p + under * 2;
+}
+
+// ---------- 担当 leftover-b：出せるものがないときに、むだな「次へ」をなくす ----------
+// 刃鬼：ハンターを出す手順（oniHunt）で、墓地・マナゾーン・手札に条件に合うカードが1枚もなければ、残りの回数も出せない
+// （出すのは墓地・マナ・手札からだけで、出してもこれらのゾーンにハンターは増えないので、この後の回も同じ）。
+// 進化ハンターは先に出したハンターに重ねられる（公式Q&A 40471）ので、カードが残っているうちは飛ばさない。
+// match：effects.js の matchFilter（f, card, zone）
+export function oniHuntLeft(x, s0, match) {
+  if (!x || !s0 || !s0.z) return 0;
+  const zs = [x.from, x.from2, x.from3].filter(Boolean);
+  let n = 0;
+  for (const z of zs) for (const id of s0.z[z] || []) if (s0.cards[id] && s0.cards[id].c && (!x.f || match(x.f, s0.cards[id].c, z))) n++;
+  return n;
+}
+// 手順の一覧 steps の i 番目から続く、刃鬼のハンターを出す手順の数（まとめて飛ばす）
+export function oniHuntRun(steps, i) {
+  let j = i;
+  while (j < steps.length && steps[j] && steps[j].oniHunt && !steps[j].skipped) j++;
+  return j - i;
+}
+// くり返すガチンコ・ジャッジ（「自分が負けるか中止するまで」）のあとの手順を見て、これ以上勝っても何もできなくなる勝ち数（上限）を出す。
+// 勝った数が上限に届いたら、くり返しを自動で中止する（「中止するまで」なので、やめてよい）。上限がわからない・いくら勝っても得なら null。
+// ・鬼丸「V」（oniKind cs）：相手のクリーチャー（タマシードなどは数えない）とシールドの合計（一人回しは相手のシールドの数）
+// ・R.S.F.K.（勝った数だけ相手のシールドをブレイク）：相手のシールドの数
+// ・ビバ・ラ・レヴォリューション（勝った数だけ相手のクリーチャーを選んで-4000）：対戦で相手のクリーチャーがいなければ 0（同じものを何度も選べるので、いれば上限なし）
+// ・アクア・PTA（引く）・華麗の超人（山札の上からマナ）：自分の山札の枚数
+// ・鬼無双 カイザー「勝」（勝つたびにパワー+6000など）・タイガー・レジェンドなどは上限なし
+// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数）, deckN（自分の山札の枚数） }
+// 戻り値：{ cap, what（メッセージ用） } か null
+export function oniLoopCap(steps, i, ctx = {}) {
+  const y = (steps || []).slice(i + 1).find((z) => z && !z.skipped);
+  if (!y) return null;
+  const os = ctx.oppSnap;
+  const oppCre = os ? (Array.isArray(os.battle) ? os.battle : []).filter((o) => o && !o.nc).length : null;
+  const oppSh = ctx.vs ? (os ? (Array.isArray(os.shield) ? os.shield.length : typeof os.shield === "number" ? os.shield : 0) : null) : Math.max(0, ctx.oppSh | 0);
+  const deckN = ctx.deckN == null ? null : Math.max(0, ctx.deckN | 0);
+  if (y.oniKind === "cs" && y.oniRep) {
+    if (!ctx.vs) return { cap: oppSh, what: "相手のシールド" }; // 一人回し：相手のクリーチャーはいない
+    return oppCre == null || oppSh == null ? null : { cap: oppCre + oppSh, what: "相手のクリーチャーとシールド" };
+  }
+  if (y.vivaRep && y.k === "oact" && y.zone === "shield" && y.brk) return oppSh == null ? null : { cap: oppSh, what: "相手のシールド" };
+  if (y.vivaRep && y.k === "oact" && y.zone === "battle") return ctx.vs && oppCre === 0 ? { cap: 0, what: "相手のクリーチャー" } : null;
+  if (y.per && y.per.b5 === "gwins" && (y.k === "draw" || y.k === "top") && deckN != null) return { cap: deckN, what: "自分の山札" };
+  return null;
+}
+// 自分のバトルゾーンに「ガチンコ・ジャッジに勝った時」「勝つたび」など、勝つだけで得をする能力があるか（あれば自動で中止しない）
+// s0：盤面。封印されたカード・裏向きのカードは見ない
+export function gachiWinBenefit(s0) {
+  if (!s0 || !s0.z || !s0.cards) return false;
+  return (s0.z.battle || []).some((b) => {
+    const c = s0.cards[b];
+    return !!c && c.up !== false && !!c.c && !(c.seal || []).length && /ガチンコ・ジャッジに勝(?:った時|つたび|った場合)/.test(String(c.c.e || "").normalize("NFKC") + (c.c.b || []).map((f) => String(f.e || "")).join("\n"));
+  });
 }

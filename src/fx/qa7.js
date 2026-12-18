@@ -9,6 +9,7 @@
 // - 自然の四君子 ガイアハザード：「相手のクリーチャーが出る時、自分のマナゾーンのカードが相手のより多ければ、相手はかわりにそのクリーチャーをマナゾーンに置く」
 // - 効果の終わりに、見ている山札のカードが残っていたら山札の上に戻す（総合ルール401.5。キング・マニフェストの公式Q&A 2020.6.26）
 import { parseFilter } from "../effects.js";
+import { pre_zeron } from "./zeron.js"; // 担当 leftover-b
 
 export function preQa7(text) {
   const t = String(text || "");
@@ -64,6 +65,12 @@ export function postQa7(steps, reparse) {
         const rp = mv ? (() => { try { return reparse(`${t0.replace(/選ぶ。?$/, "選び、")}持ち主の${mv[1]}`); } catch { return null; } })() : null;
         if (Array.isArray(rp) && rp.length && rp.every((y) => y && y.k === "oact" && y.who === "me")) {
           out.push(...rp);
+          i++;
+          continue;
+        }
+        const zr = pre_zeron(`${t0.replace(/。?$/, "。")}${nx.text}`); // 担当 leftover-b：「〜1体選んでもよい。そうしたら、そのクリーチャーの能力を無視する」（闇鎧亜グランド・アルカディアス）
+        if (zr) {
+          out.push(...zr);
           i++;
           continue;
         }
