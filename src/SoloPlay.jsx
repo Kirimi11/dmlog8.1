@@ -12004,8 +12004,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const canGo = (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
-                const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter)); // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
-                if (mustPick && !fx.all && cands.length <= lim) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
+                const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) : 0;
+                const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalN); // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
+                // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）
+                if (mustPick && !fx.all && cands.length > 0 && cands.length <= lim && !(x.either && oppLegalN > 0)) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
                 const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
                 {
@@ -12041,8 +12043,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {x.either &&
                       (vs && oppSnap ? (
                         <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                          どちらのクリーチャーでも選べます。
-                          <button
+                          {oppLegalN > 0 ? "どちらのクリーチャーでも選べます。" : "どちらのクリーチャーでも選べる効果ですが、相手に選べるクリーチャーはいません。" /* 担当 leftover-c */}
+                          {oppLegalN > 0 && <button
                             onClick={() => {
                               const steps = fx.steps.slice();
                               steps[fx.i] = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ${x.odraw ? `（持ち主はカードを${x.odraw}枚引く）` : ""}`, ...(x.odraw ? { draw: x.odraw } : {}), ...(qa5UnderOk(x) ? { und: 1 } : {}), eitherOf: x /* 担当 leftover-c：自分のクリーチャーから選ぶに戻せるように */ }; // 担当 c（5回目）：odraw／担当 qa6：und＝相手のクリーチャーの下のカードも選べる
@@ -12051,7 +12053,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             style={sbtn(false, { padding: "4px 10px" })}
                           >
                             相手のクリーチャーから選ぶ
-                          </button>
+                          </button>}
                         </div>
                       ) : (
                         <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>どちらのクリーチャーでも選べる効果です。相手のクリーチャーを選ぶときは「選ばない」で進めてください。</div>
