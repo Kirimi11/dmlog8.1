@@ -2,6 +2,7 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
+import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
@@ -2924,6 +2925,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!(x === w && d.self) && !matchFilter(d.f, n.cards[x].c, "battle")) return;
           // 「〜が召喚によって出た時」：召喚して出たときだけ
           if (d.sum && sumRef.current !== x) return;
+          // 担当 jagaist：「自分の山札からクリーチャーが出た時」：山札から出たときだけ（手札・墓地などからは誘発しない）
+          if (d.fromDeck && !n.cards[x].entDk) return;
           // 「自分のターン中、〜が出た時」
           if (d.myTurn && vs && vsTurn === "opp") return;
           // 「各ターンに1度」：このターンにもう使った、または同じ能力がもう待機に入っているなら誘発しない
@@ -3559,6 +3562,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
     if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
+    jagaistDeckMark(c, from, to, s.lookFrom); // 担当 jagaist：山札から（見ている・使う途中を通っても）出たか（entDk）
     // 超GR・超次元ゾーンへ戻ったカードの本来の行き先（墓地なら「破壊された」：オーラの「これを付けたクリーチャーが破壊された時」で使う）
     if (auraTo && auraTo.to !== to) c.gto = auraTo.to;
     else delete c.gto;
@@ -4018,6 +4022,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const bad = st.z.battle.filter((id) => st.cards[id].bad);
     // アビスラッシュで出したクリーチャーは、このターンの終わりに山札の下へ
     const abyss = st.z.battle.filter((id) => st.cards[id].abyss === st.turn);
+    const jgEnd = jagaistEnd(st); // 担当 jagaist：ジャガイストで墓地から出して、このターンに攻撃したアビス
     // 無月の大罪：このターンの終わりに、自分のクリーチャーを1体破壊する（使った回数ぶん）
     const taizai = st.taizai && st.taizai.turn === st.turn ? st.taizai.n : 0;
     // 効果で「このターンの終わりに〜」と予約したカード（アリス・ルピア、メラベンチャー・ザ・ジョニーなど）
@@ -4042,6 +4047,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         bad.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave"));
         abyss.forEach((id) => s.z.battle.includes(id) && place(s, id, "deck", { bottom: true }));
+        jgEnd.forEach((id) => s.z.battle.includes(id) && place(s, id, "deck", { bottom: true })); // 担当 jagaist
         eot.forEach((id) => {
           const e = s.cards[id].eot;
           if (!s.z.battle.includes(id)) return;
@@ -4072,6 +4078,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
       ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "abyss")),
+      ...jgEnd.filter((id) => !abyss.includes(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "jgst")), // 担当 jagaist
       ...eot.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
       ...later.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })),
       ...Array.from({ length: taizai }, () => mkEff(null, "無月の大罪", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "無月の大罪：破壊する自分のクリーチャー" }], "taizai")),
@@ -4806,7 +4813,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
   };
   // 担当 s2：「このクリーチャーは、出たターンに相手プレイヤーを攻撃できる」・場の「自分のクリーチャーは、出たターンに相手プレイヤーを攻撃できる」
-  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && (s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
+  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && (s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
   // 担当 s2：「ドラゴンではないクリーチャーは、出たターンに攻撃できない」（どちらの場のカードでも、どちらのクリーチャーにも効く）
   const newBanOf = (id) => {
     const c = st.cards[id];
@@ -7232,7 +7239,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   Object.assign(KIND, { a16draw: "1枚目のカードを引く時", a16god: "ゴッドとリンクした時" }); // 担当 a16
@@ -7569,7 +7576,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
     if (x.f && x.f.dynMax) {
-      const mx = x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : movedN;
+      const mx = x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN;
       const { dynMax, ...rest } = x.f;
       y.f = { ...rest, max: rest.max != null ? Math.min(rest.max, mx) : mx };
       y.cond = `${x.cond || ""}（コスト${mx}以下）`;
@@ -8492,6 +8499,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const theirs = os.battle.length;
       return c.cmp === "more" ? mine > theirs : mine < theirs;
     }
+    // 担当 jagaist：相手の手札の枚数（ボジャガイスト「その後、相手の手札が1枚もなければ」）。一人回しでは相手がいないので満たすものとして扱う
+    if (c.ohandMax != null) {
+      const os = oppSnapRef.current;
+      if (!vs || !os) return true;
+      const h = typeof os.hand === "number" ? os.hand : Array.isArray(os.hand) ? os.hand.length : 0;
+      return neg(Math.max(0, h - (c.ohandSent || 0)) <= c.ohandMax); // ohandSent：いま捨てるよう送った枚数（相手の盤面が届く前なので引いて見る）
+    }
     if (c.who) {
       const os = oppSnapRef.current;
       if (!vs || !os) return true; // 一人回しでは相手の盤面がないので、満たすものとして扱う（暫定）
@@ -8630,12 +8644,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 「〜してもよい」をしなかったときは、続く「そうしたら、」を飛ばす
-      if (x.ifPrev && skipIf) {
+      // 担当 jagaist：ただし「そうしたら、メクレイドする」で何も使わなかった時も、見たカードは山札の下へ（mekAll：見ているカードがあれば飛ばさない）
+      if (x.ifPrev && skipIf && !(x.mekAll && live.current.z.look.length)) {
         steps[i] = { ...x, skipped: true };
         i++;
         continue;
       }
       skipIf = false;
+      // 担当 jagaist：「手札をN枚捨ててもよい。そうしたら、〜」：手札がN枚より少なければ捨てられず、「そうしたら」以降もしない（公式Q&A 2023.7.21）
+      if (x.k === "pick" && x.exact && x.from === "hand" && live.current.z.hand.length < (x.n || 1)) {
+        flash(`手札が${x.n}枚ないので捨てられません（「そうしたら」以降もしません）`, 3500);
+        steps[i] = { ...x, skipped: true };
+        skipIf = true;
+        i++;
+        continue;
+      }
       // マナドライブ：条件を満たさなければ、この能力の残りを飛ばす
       if (x.k === "md") {
         const ok = mdOk(x);
@@ -11899,7 +11922,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);
-                const canGo = (x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
+                const canGo = (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
                 const mustPick = !!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx";
@@ -12023,7 +12046,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
                         決定（{fx.sel.length}枚）
                       </button>
-                      {cands.length > 0 && lim > 1 && <span style={{ fontSize: 11, color: P.sub }}>{fx.sel.length}/{lim}枚 選択中</span>}
+                      {cands.length > 0 && lim > 1 && <span style={{ fontSize: 11, color: P.sub }}>{fx.sel.length}/{lim}枚 選択中{x.exact ? `（ちょうど${lim}枚。捨てないなら「選ばない」）` : ""}</span>}
                       {!mustPick && (
                         <button onClick={() => fxNext([], true)} style={sbtn(false)}>
                           {cands.length ? "選ばない" : "次へ"}

@@ -5,6 +5,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
+import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
 import { pre_viva } from "./fx/viva.js";
 import { normOni, pre_onikiri } from "./fx/onikiri.js"; // 担当 onikiri：勝利宣言 鬼丸「V」・「必勝」の頂 カイザー「刃鬼」 // 担当 viva：ガチンコ・ジャッジで勝った数だけ相手を選ぶ
 import { normB3, extra_b3 } from "./fx/b3.js";
@@ -1912,7 +1913,11 @@ export function parallelNames(card) {
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 export function parseBody(text) {
-  return postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))); // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  const jg = jagaistBody(text); // 担当 jagaist：ジャガイストの「山札から出た時」の本文
+  if (jg) return jg;
+  const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
+  if (bj) return bj;
+  return jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))); // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
 }
 function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
@@ -3283,7 +3288,8 @@ export function enterWatchers(card) {
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中(?:、|に、?))?(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)|各ターンはじめて|(?:はじめて|初めて))?(この(?:クリーチャー|タマシード)、?(?:または|か)、?)?(?:バトルゾーンに)?(名前に《[^》]+》とある)?(自分の、?)?(他の、?)?([^、。]*?)が(?:バトルゾーンに)?(召喚によって)?(?:バトルゾーンに)?出た時(?:または(?:[^、。]*?)時)?、(.*)$/);
     if (!m) continue;
     const [, myTurn, once, self, nameC, mine, other, what0, sum, body] = m;
-    const what = (nameC || "") + what0;
+    const jw = jagaistWhat((nameC || "") + what0); // 担当 jagaist：「自分の山札からクリーチャーが出た時」
+    const what = jw.what;
     // 「自分の」「他の」「このクリーチャーまたは」がなくても、「クリーチャーが出た時」「進化クリーチャーが出た時」などは誘発する（相手のものは見えないので自分のものだけ）
     // 「自分のターン中にドラゴンが出た時」（爆熱天守 バトライ閣の龍解）も、自分のものとして読む
     if (!self && !mine && !other && !myTurn && !/クリーチャー$|タマシード$/.test(what)) continue;
@@ -3298,7 +3304,7 @@ export function enterWatchers(card) {
     }
     const steps = parseBody(body);
     if (!steps.length) continue;
-    out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps });
+    out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps, ...(jw.fromDeck ? { fromDeck: true } : {}) });
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
