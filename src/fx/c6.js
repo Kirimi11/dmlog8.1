@@ -161,7 +161,7 @@ function extraC6(s, ctx) {
     if (m) {
       const other = /^他の/.test(m[4]);
       const f = /タマシード/.test(m[4]) ? { any: [{ type: "クリーチャー" }, { word: "タマシード" }] } : { type: "クリーチャー", ...(other ? { other: true } : {}) };
-      return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: m[1], bottom: m[2] === "1", f, cond: m[4], odraw: 1 }];
+      return [{ k: "pick", from: "battle", n: 1, upTo: false, may: m[3] === "1" /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: m[1], bottom: m[2] === "1", f, cond: m[4], odraw: 1 }];
     }
   }
   if (s === "【C6:ODRAW】") return [{ k: "fxc6", op: "ownerDraw", n: 1, text: "選んだカードの持ち主がカードを1枚引く（相手のカードなら相手が引く）" }];

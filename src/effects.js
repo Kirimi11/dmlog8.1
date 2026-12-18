@@ -1044,7 +1044,7 @@ function parseExtra(s, s0, ctx) {
   if ((m = s.match(/^(?:バトルゾーンにある)?([^、。]*?)(クリーチャー|クロスギア|エレメント)を(\d+)(?:体|枚|つ)(まで)?(?:選び、|、)?(?:持ち主の)?(タップする|アンタップする|タップしてもよい|アンタップしてもよい|破壊する|破壊してもよい|手札に戻す|手札に戻してもよい|墓地に置く|墓地に置いてもよい|マナゾーンに置く|マナゾーンに置いてもよい|山札の(?:一番)?(?:上|下)に置く|山札の(?:一番)?(?:上|下)に置いてもよい)。?$/)) && !/相手|自分|プレイヤー|そ(?:の|れ)|この|他の/.test(m[1])) {
     const d = destX(m[5]);
     const f = parseFilter(m[1] + m[2]);
-    if (d && !f.loose) return [{ k: "pick", from: "battle", n: +m[3], upTo: !!m[4], may: true, either: true, to: d.to, bottom: !!d.bottom, f, cond: m[1] + m[2] }];
+    if (d && !f.loose) return [{ k: "pick", from: "battle", n: +m[3], upTo: !!m[4], may: /てもよい/.test(m[5]) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: d.to, bottom: !!d.bottom, f, cond: m[1] + m[2] }];
   }
   // 「〈数えるもの〉1体につき（N枚）、カードをN枚引く／山札の上から1枚をマナゾーンに置く／GR召喚する」
   if ((m = s.match(/^(.+?)(?:1体|1枚|1つ|ひとつ|1種類)(?:または[^、]*?(?:1体|1枚|1つ))?につき(?:(\d+)(?:枚|回))?、?(.+)$/))) {
@@ -1170,7 +1170,7 @@ function parseDeck(s, ctx) {
     const cs = [...w.matchAll(/コスト(\d+)以下の/g)].map((x) => x[1]);
     if (cs.length > 1 && cs.every((x) => x === cs[0])) w = w.replace(/(または)コスト\d+以下の/, "$1");
     const f = parseFilter(w);
-    if (d && !f.loose && /または|カード|タマシード/.test(m[1]) && ["grave", "hand", "mana", "deck", "shield"].includes(d.to)) return [{ k: "pick", from: "battle", n, upTo: false, may: true, either: true, to: d.to, bottom: !!d.bottom, f, cond: w }];
+    if (d && !f.loose && /または|カード|タマシード/.test(m[1]) && ["grave", "hand", "mana", "deck", "shield"].includes(d.to)) return [{ k: "pick", from: "battle", n, upTo: false, may: /てもよい/.test(m[3]) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: d.to, bottom: !!d.bottom, f, cond: w }];
     if (false) {
       const lbl = `${w}を${n}つ選び、持ち主の${m[3]}`;
       return [
@@ -1853,7 +1853,7 @@ function parseSentenceCore(s0, ctx) {
   if ((m = s.match(/^(?:バトルゾーンにある)?(.*?)(クリーチャー|エレメント)を(\d+)(?:体|つ)(まで)?(?:選び、|、)?(?:持ち主の)?(破壊する|破壊してもよい|手札に戻す|手札に戻してもよい|マナゾーンに置く|マナゾーンに置いてもよい|墓地に置く|墓地に置いてもよい|山札の(?:一番)?下に置く|山札の(?:一番)?下に置いてもよい)。?$/)) && !/相手|自分|プレイヤー|そ(?:の|れ)|この/.test(m[1])) {
     const to = destOf(m[5]);
     const f = parseFilter(m[1] + "クリーチャー");
-    if (to && !f.loose) return [{ k: "pick", from: "battle", n: +m[3], upTo: !!m[4], may: true, either: true, to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", f, cond: m[1] + m[2] }];
+    if (to && !f.loose) return [{ k: "pick", from: "battle", n: +m[3], upTo: !!m[4], may: /てもよい/.test(m[5]) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", f, cond: m[1] + m[2] }];
   }
   if (/^(?:バトルゾーンにある)?(?:自分の)?(?:他の)?クリーチャーを(\d+)体選ぶ。?$/.test(s)) return [{ k: "note", text: `対象を選ぶ（覚えておく）：${s0}`, memo: true }];
   if (/^次の(?:自分|相手)のターンの(?:はじめ|終わり)に、/.test(s)) return [{ k: "note", text: `覚えておく効果：${s0}`, memo: true }];

@@ -73,6 +73,7 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
+import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC } from "./fx/leftoverC.js"; // 担当 leftover-c
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal } from "./fx/onikiri.js"; // 担当 onikiri
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
@@ -6223,7 +6224,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (theirs > 0 && oIdx != null && oIdx >= 0) vsOact({ k: "oact", zone: "battle", to: "tmp", power: -theirs, until: myT ? "turn" : "mystart", text: `このターン、パワーを-${theirs}する` }, by || live.current.cards[me].n, [oIdx]);
   };
   const vsOact = (x, by, idx) => {
-    const { k, text, ...a } = x;
+    const { k, text, eitherOf, ...a } = x; // eslint-disable-line no-unused-vars -- 担当 leftover-c：eitherOf は相手に送らない
     if (x.to === "none" && !x.special) return; // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない
     const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
     const qa6U = qa6SplitUnd(idx, srcList); // 担当 qa6：相手のクリーチャーの下のカード（"u:i:j"）は und で送る
@@ -9745,6 +9746,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = cpuRef.current;
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
+    try { window.__dmlogCpuZ = { hand: s0.z.hand.length, grave: s0.z.grave.length, at: Date.now() }; } catch { /* ignore */ } // 担当 leftover-c：確かめる用（CPUの本当の手札・墓地の数。画面には出ない）
     const now = Date.now();
     if (now < r.wait) return;
     const pause = (ms) => (r.wait = now + ms);
@@ -9917,6 +9919,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else auraStep(ax, "cancel");
         return pause(600);
       }
+      // 担当 leftover-c：「どちらのクリーチャーでもよい」効果（クリーチャーを1体選び、手札に戻す・タップする・アンタップする など）。
+      // 前は自分のカードを選ぶ画面のまま、自分のクリーチャー（《アクア・サーファー》自身など）を意味なく戻していた。
+      // 相手のクリーチャーを選ぶ（除去・タップ）か、自分にとって得なとき（自分のをアンタップ・出た時を使い直す）だけ自分のを選び、ほかは選ばない
+      if (ax && ax.k === "pick" && ax.either && ax.from === "battle" && vs && oppSnap && !(fx.sel || []).length) {
+        const opp = oppLegalC(ax, oppSnap, oppCard, isCreature, matchFilter, true);
+        const pc = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"); // 選べるものだけ
+        const own = pc.map((d) => { const id = d.dataset.pcand; const cc = s0.cards[id]; return cc ? { id, tap: !!cc.tap, cost: costOf(cc.c) || 0, src: String(id) === String(fx.src), ...ownInfoC(cc.c), ...((cc.under || []).length ? { bad: true } : {}) } : null; }).filter(Boolean);
+        const eKey = `${fx.key || fx.name}:${fx.i}`;
+        let plan = eitherPlanC({ to: fx.dest || ax.to, may: ax.may || ax.upTo, opp, own, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, myTurn: vsTurn === "me" });
+        if (plan.who === "opp" && r.eitherNo === eKey) plan = ax.may || ax.upTo ? { who: "skip" } : { who: "any" }; // 相手の画面に選べるものがなかった：自分のから（選ばなくてよいなら選ばない）
+        trace("either", fx.name || "", { to: ax.to, who: plan.who, opp: opp.length, own: own.length });
+        if (plan.who === "opp" && press(/^相手のクリーチャーから選ぶ$/)) return pause(400);
+        if (plan.who === "self") { const d = pc.find((y) => String(y.dataset.pcand) === String(plan.id)); if (d) return d.click(), pause(300); }
+        if (plan.who === "skip" && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
+      }
       // 自分のカードを選ぶとき（覚えた好みがなければ）：手に入る・出す・使う側なら強いカード、失う側（墓地・山札の下・マナなど）なら弱いカードから
       const ownPickVal = (x, d) => {
         const id = d && d.dataset ? d.dataset.pcand : null;
@@ -9938,6 +9955,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const fight = ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null;
         const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
         const selN = document.querySelectorAll("[data-osel]").length;
+        if (!cand.length && ax.eitherOf) { // 担当 leftover-c：相手に選べるものがなかった（どちらでもよい効果）：自分のクリーチャーから選ぶに戻す
+          r.eitherNo = `${fx.key || fx.name}:${fx.i}`;
+          if (press(/^自分のクリーチャーから選ぶ$/)) return pause(400);
+        }
         const lim = ax.n >= 99 ? cand.length : ax.n || 1;
         // 危なさ（cpu.js の targetVal）：パワー・コスト・ブレイク数・進化（下のカードごと）・ブロッカー（とどめが近いときは大きく）・まだ攻撃できるか
         const cx0 = vsTurn === "me" ? cpuCtx() : null;
@@ -9949,6 +9970,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
         let left = (vivaCpuCand(ax, cand, list) /* 担当 viva：勝った数だけ -4000 は、倒せる大きいものから */ || cand).filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        if (ax.to === "tap" && (ax.may || ax.upTo)) { // 担当 leftover-c：もうタップしているクリーチャーをタップしても意味がない（選べるものがなければ選ばない）
+          left = left.filter((d) => val(+d.dataset.ocand) >= 0);
+          if (!left.length && !selN && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
+        }
         if (fight) {
           const pw = (d) => +d.dataset.opick || 0; // 画面の data-opick と同じ強さ（パワー、なければコスト×1000）
           const mp = (boardStats(s0)[fx.src] || {}).power || 0;
@@ -12013,7 +12038,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const canGo = (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
-                const mustPick = !!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx";
+                const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter)); // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
                 if (mustPick && !fx.all && cands.length <= lim) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
                 const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
@@ -12054,7 +12079,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <button
                             onClick={() => {
                               const steps = fx.steps.slice();
-                              steps[fx.i] = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ${x.odraw ? `（持ち主はカードを${x.odraw}枚引く）` : ""}`, ...(x.odraw ? { draw: x.odraw } : {}), ...(qa5UnderOk(x) ? { und: 1 } : {}) }; // 担当 c（5回目）：odraw／担当 qa6：und＝相手のクリーチャーの下のカードも選べる
+                              steps[fx.i] = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ${x.odraw ? `（持ち主はカードを${x.odraw}枚引く）` : ""}`, ...(x.odraw ? { draw: x.odraw } : {}), ...(qa5UnderOk(x) ? { und: 1 } : {}), eitherOf: x /* 担当 leftover-c：自分のクリーチャーから選ぶに戻せるように */ }; // 担当 c（5回目）：odraw／担当 qa6：und＝相手のクリーチャーの下のカードも選べる
                               setF({ ...fx, steps, sel: [] });
                             }}
                             style={sbtn(false, { padding: "4px 10px" })}
@@ -12718,9 +12743,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           <button onClick={() => fxDo(fx.sel)} disabled={!canGo || !fx.sel.length} style={sbtn(true, { opacity: canGo && fx.sel.length ? 1 : 0.4 })}>
                             決定（{fx.sel.length}）
                           </button>
+                          {x.eitherOf && (
+                            <button onClick={() => { const steps = fx.steps.slice(); steps[fx.i] = x.eitherOf; setF({ ...fx, steps, sel: [] }); }} style={sbtn(false)} /* 担当 leftover-c：どちらのクリーチャーでもよい効果：自分のクリーチャーから選ぶに戻す */>
+                              自分のクリーチャーから選ぶ
+                            </button>
+                          )}
+                          {!(x.eitherOf && !x.may && !x.upTo) && ( /* 担当 leftover-c：必ず選ぶ効果は「選ばない」で飛ばせない（相手に選べるものがなければ自分のから選ぶ） */
                           <button onClick={() => (!cands.length && x.draw && x.to === "deck" ? fxDo([]) : fxNext([], true))} style={sbtn(false)} /* 担当 qa2：対象がなくても相手は引く（アルカディア・スパーク） */>
                             {cands.length ? "選ばない" : "次へ"}
                           </button>
+                          )}
                         </>
                       )}
                       {!x.view && cands.length < list.length && (

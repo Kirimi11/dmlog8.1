@@ -124,7 +124,7 @@ export function extra_b6(s0, ctx) {
   // 「こうして捨てた手札1枚につき、バトルゾーンにある「ブロッカー」を持つクリーチャーを1体選び、持ち主の手札に戻す」（封魔アンドロリウス）
   if ((m = s.match(/^こうして捨てた手札1枚につき、バトルゾーンにある(.+?)を1体選び、持ち主の手札に戻す。?$/)) && prev && prev.k === "pick" && prev.from === "hand" && prev.to === "grave") {
     const f = parseFilter(m[1]);
-    if (!f.loose) return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: false, may: true, either: true, to: "hand", bottom: false, f, cond: `${m[1]}（捨てた枚数と同じ数）` }];
+    if (!f.loose) return [{ k: "pick", from: "battle", n: 1, dynN: { moved: true, w: "" }, upTo: false, may: false /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: "hand", bottom: false, f, cond: `${m[1]}（捨てた枚数と同じ数）` }];
   }
   // 「その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ」（メガ・ブラスター）：直前に墓地に置いた手札の枚数
   if (/^その後、その枚数と同じ数の自分のクリーチャーをバトルゾーンから選ぶ。?$/.test(s) && prev && prev.k === "pick" && prev.from === "hand")
@@ -175,7 +175,7 @@ export function extra_b6(s0, ctx) {
   // 「バトルゾーンにあるクリーチャーを1体選び、それと同じ名前のクリーチャーをすべて持ち主の手札に戻す」（normB6 で直した文：蓄積された魔力の渦・連弾スパイラル）
   if (/^バトルゾーンにあるクリーチャーを1体選び、それと同じ名前のクリーチャーをすべて持ち主の手札に戻す。?$/.test(s))
     return [
-      { k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "hand", bottom: false, f: { type: "クリーチャー" }, cond: "クリーチャー" },
+      { k: "pick", from: "battle", n: 1, upTo: false, may: false /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: "hand", bottom: false, f: { type: "クリーチャー" }, cond: "クリーチャー" },
       { k: "fxb6", op: "sameName", text: "選んだクリーチャーと同じ名前のクリーチャーをすべて、持ち主の手札に戻す" },
     ];
   return null;
