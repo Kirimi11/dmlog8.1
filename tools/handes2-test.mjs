@@ -1,7 +1,7 @@
 // 担当 handes2：《ハンプティ・ルピア》ほか「相手の手札を捨てさせる」と「その捨てたカード」を使う続きの手順のテスト（node tools/handes2-test.mjs）
 import fs from "fs";
 import { effectsOf } from "../src/effects.js";
-import { pre_handes2, h2Remember, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
+import { pre_handes2, h2Remember, h2RememberOwn, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
@@ -61,6 +61,27 @@ eq("対戦で捨てていない：飛ばす", h2Resolve(vg[1], {}, { vs: true })
 eq("一人回し：条件を外して手で確認（任意）", pick(h2Resolve(vg[1], {}, { vs: false }), ["upTo", "may"]), { upTo: true, may: true });
 eq("h2 の印は消える", "h2" in h2Resolve(bt[1], boja, { vs: true }), false);
 eq("続きで捨てたカードを使う（見ないで選ぶを自分の画面で）", [h2NeedLast(vg, 0), h2NeedLast(bar, 0), h2NeedLast(steps("堕魔 グリペイジ"), 0)], [true, true, false]);
+
+// 4b. 自分の手札を捨てたあとの続き（前は相手に頼んでいた）
+const oa = (n, m = "spell") => steps(n, m).filter((y) => y.k === "oact");
+eq("最期の竜炎：捨てたカード以下のエレメント", pick(oa("最期の竜炎")[0], ["maxLast", "to", "f"]), { maxLast: true, to: "grave", f: {} });
+eq("孤高の決闘：捨てたカード以下のクリーチャー", pick(oa("孤高の決闘")[0], ["maxLast", "to"]), { maxLast: true, to: "grave" });
+eq("ゲット・ザ・フューチャー：手順", kinds(steps("ゲット・ザ・フューチャー", "spell")), ["pick/hand", "draw", "oact/me/battle"]);
+const ja = oa("邪悪発動");
+eq("邪悪発動：破壊してもよい・以上は攻撃もブロックもできない", [pick(ja[0], ["maxLast", "may"]), pick(ja[1], ["who", "to", "h2", "until", "note"])], [{ maxLast: true, may: true }, { who: "all", to: "tmp", h2: "geAll", until: "turn", note: "攻撃もブロックもできない" }]);
+eq("テンサイ・ハート：同じコストすべて（次の自分のターンのはじめまで）", pick(oa("裏斬隠 テンサイ・ハート", "creature")[0], ["who", "h2", "until"]), { who: "all", h2: "eqAll", until: "mystart" });
+eq("ロビンフッド：いずれかと同じコストを手札に", pick(oa("絶超哲駆 ロビンフッド", "attack")[0], ["sameCost", "to"]), { sameCost: true, to: "hand" });
+eq("ドドンガ：コストの合計", pick(oa("ドドンガ轟キャイエス")[0], ["h2", "n", "upTo"]), { h2: "sum", n: 2, upTo: true });
+eq("ジェリフィ：捨てた枚数だけ選ぶ", pick(oa("拘束の毒 ジェリフィ", "creature")[0], ["to", "note", "until"]).note + "/" + JSON.stringify(oa("拘束の毒 ジェリフィ", "creature")[0].dynN), "攻撃もブロックもできない/{\"moved\":true,\"w\":\"カード\"}");
+const kd = JSON.stringify(steps("皇天闘と炎天華の決断", "spell"));
+eq("皇天闘と炎天華の決断：選ぶ効果の中も読む", /"maxLast":true/.test(kd) && !/"k":"opp","text":"こうして捨てた/.test(kd), true);
+const own = h2RememberOwn({}, [card("ボルシャック・ドラゴン"), card("解体人形ジェニー")]);
+eq("自分が捨てた2枚：いずれかと同じコスト", [h2CostOk({ sameCost: true }, own, 6), h2CostOk({ sameCost: true }, own, 4), h2CostOk({ sameCost: true }, own, 5)], [true, true, false]);
+const own1 = h2RememberOwn({}, [card("ボルシャック・ドラゴン")]);
+eq("ドドンガ：合計6以下", h2Resolve(oa("ドドンガ轟キャイエス")[0], own1, { vs: true }).sumMax, 6);
+eq("邪悪発動：コスト6以上すべて", h2Resolve(ja[1], own1, { vs: true }).f.min, 6);
+eq("テンサイ・ハート：コスト6だけ", pick(h2Resolve(oa("裏斬隠 テンサイ・ハート", "creature")[0], own1, { vs: true }).f, ["min", "max"]), { min: 6, max: 6 });
+eq("捨てていない：飛ばす", h2Resolve(ja[1], {}, { vs: true }), null);
 
 // 5. ほかの文は読まない
 eq("ほかの文", pre_handes2("その後、相手のクリーチャーを1体選び、破壊する。"), null);

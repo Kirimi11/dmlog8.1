@@ -9,7 +9,10 @@
 //  ・漢気の2号 ボスカツ：「その捨てたカードと同じ文明を持つ、コスト8以下の多色クリーチャーを1体、自分の手札から出してもよい」
 // 前はこれらの文を「相手への効果」として相手に頼んでいた（自分の墓地・手札・山札の効果なのに、相手の画面に出ていた）。
 // 「見ないで選び、捨てさせる」も、続きの手順で捨てたカードを使うときは、相手の手札の名前の一覧をもらって自分の画面でランダムに選ぶ（randPick）。
-// 置換効果などで実際には墓地に置かれなかったとき（公式Q&A 2024.7.19 アナザー・ワールド）は、今は手で判断する（捨てた名前をそのまま使う）。
+// 置換効果などで実際には墓地に置かれなかったとき（公式Q&A 2024.7.19 アナザー・ワールド）は、捨てる側の画面にその置き換えの自動処理がないため、今は手で判断する（捨てた名前をそのまま使う）。
+// 自分の手札を捨てたあとの続き（2回目）：最期の竜炎・孤高の決闘・ゲット・ザ・フューチャー・邪悪発動・皇天闘と炎天華の決断・
+//  絶超哲駆 ロビンフッド（いずれかと同じコスト）・ドドンガ轟キャイエス（コストの合計）・裏斬隠 テンサイ・ハート（同じコストすべて）・拘束の毒 ジェリフィ（捨てた枚数だけ）。
+//  捨てたカードは SoloPlay.jsx の fxDo で h2RememberOwn に覚える（引いたあとでも、捨てたカードのコストを使う）。
 
 const norm = (s0) => String(s0 || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "");
 
@@ -31,6 +34,24 @@ export function pre_handes2(s0) {
   // ボスカツ
   if ((m = s.match(/^その捨てたカードと同じ文明を持つ、コスト(\d+)以下の多色クリーチャーを1体、自分の手札から(?:バトルゾーンに)?出してもよい$/)))
     return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", max: +m[1], multi: true }, h2: "civ", cond: `捨てたカードと同じ文明を持つ、コスト${m[1]}以下の多色クリーチャー`, text: s }];
+  // ここから自分の手札を捨てたあとの続き（前は「相手への効果」として相手に頼んでいた）
+  // 最期の竜炎・孤高の決闘・ゲット・ザ・フューチャー・邪悪発動・皇天闘と炎天華の決断：捨てたカード以下のコストの相手のクリーチャー（エレメント）を破壊
+  if ((m = s.match(/^(?:その後、)?(?:その|こうして)捨てたカード以下のコスト(?:を持つ|の)相手の(クリーチャー|エレメント)を1(?:体|つ)、?(?:選び、)?破壊(する|してもよい)$/))) {
+    const may = m[2] === "してもよい";
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: may, may, to: "grave", f: m[1] === "クリーチャー" ? { type: "クリーチャー" } : {}, maxLast: true, h2last: true, tapf: null, cond: `捨てたカードのコスト以下の${m[1]}`, text: s }];
+  }
+  // 絶超哲駆 ロビンフッド：こうして捨てたカードのいずれかと同じコスト
+  if ((m = s.match(/^その後、こうして捨てたカードのいずれかと同じコストを持つ相手のクリーチャーを1体選び、持ち主の(手札に戻す|破壊する)$/)))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: m[1] === "手札に戻す" ? "hand" : "grave", f: { type: "クリーチャー" }, sameCost: true, h2last: true, tapf: null, cond: "捨てたカードのいずれかと同じコストのクリーチャー", text: s }];
+  // ドドンガ轟キャイエス：コストの合計が捨てたカードのコスト以下になるように
+  if ((m = s.match(/^(?:その後、)?コストの合計が(?:その|こうして)?捨てたカードのコスト以下になるように、?相手のクリーチャーを(\d+)体まで選び、破壊する$/)))
+    return [{ k: "oact", who: "me", zone: "battle", n: +m[1], upTo: true, may: true, to: "grave", f: { type: "クリーチャー" }, h2: "sum", tapf: null, cond: "コストの合計が捨てたカードのコスト以下", text: s }];
+  // 裏斬隠 テンサイ・ハート（同じコスト）・邪悪発動（以上）：相手のクリーチャーはすべて攻撃もブロックもできない
+  if ((m = s.match(/^(次の自分のターンのはじめまで|このターン)、(?:その|こうして)捨てたカード(と同じコストの|以上のコストを持つ)相手のクリーチャーは(?:すべて)?、?攻撃もブロックもできない$/)))
+    return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: m[1] === "このターン" ? "turn" : "mystart", note: "攻撃もブロックもできない", f: { type: "クリーチャー" }, h2: /同じ/.test(m[2]) ? "eqAll" : "geAll", tapf: null, cond: `捨てたカード${/同じ/.test(m[2]) ? "と同じコスト" : "以上のコスト"}のクリーチャー`, text: s }];
+  // 拘束の毒 ジェリフィ：こうして捨てたカード1枚につき、相手のクリーチャーを1体選ぶ。そのクリーチャーは〜攻撃もブロックもできない
+  if ((m = s.match(/^こうして捨てたカード1枚につき、相手のクリーチャーを1体選び、(次の自分のターンのはじめまで|このターン)、そのクリーチャーは攻撃もブロックもできない$/)))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, until: m[1] === "このターン" ? "turn" : "mystart", note: "攻撃もブロックもできない", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynN: { moved: true, w: "カード" }, text: s }];
   return null;
 }
 
@@ -64,6 +85,14 @@ export function h2SendFilter(x, cur) {
   return x.f;
 }
 
+// 担当 handes2：自分の手札から捨てたカード（何枚でも）を覚える。コスト・文明はすべてのカード（ツインパクトは両方の面）の分
+export function h2RememberOwn(cur, cards) {
+  const cs = (cards || []).filter(Boolean);
+  if (!cs.length) return cur;
+  const costs = cs.flatMap(h2CostsOf).filter((v, i, a) => a.indexOf(v) === i);
+  return { ...cur, h2: { name: cs.map((c) => c.n).join("》《"), costs, civs: cs.flatMap(h2CivsOf).filter((v, i, a) => a.indexOf(v) === i), own: true } };
+}
+
 // 続きの手順で「捨てたカード」を使うか（見ないで選ぶ時に、自分の画面で選んで名前を覚えるため）
 export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2));
 
@@ -81,6 +110,10 @@ export function h2Resolve(x, cur, { vs }) {
   if (h2 === "le") return { ...y, f: { ...x.f, max: hi }, cond: `コスト${hi}以下のクリーチャー（捨てた《${h.name}》）` };
   if (h2 === "lt") return hi - 1 < 0 ? null : { ...y, f: { ...x.f, max: hi - 1 }, cond: `${x.cond}（コスト${hi - 1}以下。捨てた《${h.name}》）` };
   if (h2 === "civ") return h.civs.length ? { ...y, f: { ...x.f, civ: h.civs }, cond: `${x.cond}（${h.civs.join("・")}。捨てた《${h.name}》）` } : null;
+  // 相手のクリーチャーへの効果：コストの合計（ドドンガ）・同じコスト／以上のクリーチャーすべて（テンサイ・ハート／邪悪発動。ツインパクトはクリーチャー側／小さいほう）
+  if (h2 === "sum") return { ...y, sumMax: hi, text: `${x.text}（コストの合計${hi}以下。捨てた《${h.name}》）` };
+  if (h2 === "eqAll") return { ...y, f: { ...x.f, min: h.costs[0], max: h.costs[0] }, cond: `コスト${h.costs[0]}のクリーチャー`, text: `${x.text}（コスト${h.costs[0]}）` };
+  if (h2 === "geAll") { const lo = Math.min(...h.costs); return { ...y, f: { ...x.f, min: lo }, cond: `コスト${lo}以上のクリーチャー`, text: `${x.text}（コスト${lo}以上）` }; }
   if (h2 === "n") {
     // ツインパクトはどちらのコストでもよい（ここでは大きいほう。置くかどうかは選べる）
     if (hi <= 0) return null;
