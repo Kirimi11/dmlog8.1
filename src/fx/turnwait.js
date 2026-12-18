@@ -21,9 +21,9 @@ export function turnPhaseOf({ passAfter, startPh, osDone, oeWait }) {
 
 // 相手に送る効果に番号を付ける：{ msg, aq }（付けないときは aq なし）
 // 攻撃中にすでに番号（攻撃の aq）が付いたものは、そのまま
-// 「req」（相手に手で処理してもらう効果）も、相手が「処理した」を押すまで待つ
+// 「req」（相手に手で処理してもらう効果）も、相手が「処理した」を押すまで待つ。「loop」（ループでまとめて送る効果）も待つ
 export function turnAckTag(msg, phase, mkId) {
-  if (!msg || (msg.t !== "act" && msg.t !== "req") || msg.aq || !phase) return { msg };
+  if (!msg || (msg.t !== "act" && msg.t !== "req" && msg.t !== "loop") || msg.aq || !phase) return { msg }; // loop：ループで相手にまとめて送る効果
   const aq = mkId();
   return { msg: { ...msg, aq }, aq };
 }
@@ -43,4 +43,23 @@ export function turnGate({ phase, local, opp, cpu, waited }) {
     canSkip: !local && !!opp && !cpu && waited > TURN_FORCE_MS,
     msg: local ? `「${lb}」の効果の処理が終わってから、${AFTER[phase] || "進めます"}` : `相手が効果を処理しています（${lb}の効果）。終わったら自動で${AFTER[phase] || "進めます"}`,
   };
+}
+
+// ---------- 担当 turnwait：呪文・能力の解決中に相手へ送った効果を待つ（公式Q&A 49660） ----------
+// 例：《ボルメテウス・ソウル》で相手の手札をすべて捨てる → 相手の《斬隠蒼頭龍バイケン》が「捨てられる時、かわりに出す。そうしたら、クリーチャーを1体手札に戻す」
+//   → 手札に戻すのが先で、そのあとに呪文の続き「このカードを出す」。
+// 相手の画面で、送った効果そのもの（相手が選ぶ：oppfx）と、置換の効果（捨てられる時・離れる時のかわり）が終わったら返事（sqack）を返す。
+// 「出た時」などのふつうの誘発は待たない（公式Q&A 49661：アナザー・ワールドの「出た時」より、呪文の「このカードを出す」が先）
+export const SQ_KINDS = new Set(["oppfx", "selfdisc", "selfdisco", "s4repl"]);
+const sqHit = (e) => !!e && SQ_KINDS.has(e.kind);
+// 相手の画面：送られた効果と置換の効果がまだ残っているか（cur：処理中の効果、pend：待機に入れたばかりの効果）
+export function sqBusy(cur, pend) {
+  if (cur && (sqHit(cur) && cur.steps && cur.i < cur.steps.length)) return true;
+  if (cur && (cur.wait || []).some(sqHit)) return true;
+  return (pend || []).some(sqHit);
+}
+// 送った効果のあとに、まだこの効果の続き（「このカードを出す」など）があるか
+const SQ_TAIL_SKIP = new Set(["finish", "oppwait", "note"]);
+export function sqWaitNeed(steps, i) {
+  return (steps || []).slice(i + 1).some((y) => y && !y.skipped && !SQ_TAIL_SKIP.has(y.k));
 }

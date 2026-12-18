@@ -23,7 +23,7 @@ import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } fro
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { oppAckBusy, atkGate } from "./fx/atkorder.js";
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
+import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv／担当 qa6：盤面はジョー星を見る boardCivs
@@ -5555,7 +5555,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
   // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
   const atkAckTag = (msg) => {
-    if (!vs || !msg || msg.t !== "act" || !live.current.atk || (vs && vsTurnRef.current === "opp")) return msg;
+    if (!vs || !msg || (msg.t !== "act" && msg.t !== "loop") || !live.current.atk || (vs && vsTurnRef.current === "opp")) return msg; // 担当 turnwait：ループでまとめて送る効果も待つ
     const aq = `${vs.seat || ""}${Date.now().toString(36)}${++atkAckRef.current.n}`;
     atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: Date.now() };
     return { ...msg, aq };
@@ -5870,7 +5870,43 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.aq) turnAckRef.current.pend = { ...turnAckRef.current.pend, [r.aq]: Date.now() };
     return r.msg;
   };
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, turnTag(atkAckTag(msg)), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  // 担当 turnwait：呪文・能力の解決中に相手へ送る効果（sqWrap が番号を用意したとき）に sq を付けて、相手の返事 sqack を待つ
+  const sqNRef = useRef(0);
+  const sqNextRef = useRef(null);
+  const sqPendRef = useRef({}); // sq → 送った時刻
+  const sqTag = (msg) => {
+    const sq = sqNextRef.current;
+    if (!sq || !msg || msg.t !== "act") return msg;
+    sqNextRef.current = null; // 1つの効果に1つだけ
+    sqPendRef.current = { ...sqPendRef.current, [sq]: Date.now() };
+    return { ...msg, sq };
+  };
+  // 送る：続きの手順があれば番号を付け、「相手の処理を待つ」手順（oppwait）を返す（続きの前に入れる）
+  const sqWrap = (steps, i, send) => {
+    const sq = vs && sqWaitNeed(steps, i) ? `${vs.seat || ""}s${Date.now().toString(36)}${++sqNRef.current}` : null;
+    sqNextRef.current = sq;
+    try {
+      send();
+    } finally {
+      sqNextRef.current = null;
+    }
+    return sq && sqPendRef.current[sq] ? { k: "oppwait", sq } : null;
+  };
+  const sqWaiting = (sq) => !!sqPendRef.current[sq] && Date.now() - sqPendRef.current[sq] < TURN_ACK_MAX;
+  // 受けた側：送られた効果と置換の効果（捨てられる時・離れる時のかわり）が終わったら sqack を返す（「出た時」などの誘発は待たない）
+  const sqAckWhenCalm = (sq) => {
+    let calm = 0;
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      calm = sqBusy(fxRef.current, pendRef.current) || busyRef.current ? 0 : calm + 1;
+      if (calm >= 3 || n > 7200 || vsResultRef.current) {
+        clearInterval(t);
+        if (!vsResultRef.current && calm >= 3) vsSend({ t: "sqack", sq });
+      }
+    }, 250);
+  };
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, sqTag(turnTag(atkAckTag(msg))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -6286,6 +6322,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (r > 0 && JSON.stringify([live.current.z, waitCount(stockNow())]) === before) break; // 何も変わらない（もうカードがない）
       }
       flash(`${head}（1周ごとに${m.res || "盤面は変わらない"}${done ? `。相手への効果を${done}回分受けました` : ""}）`, 6000);
+      if (m.aq) ackWhenCalm(m.aq); // 担当 turnwait：ループでまとめて受けた効果を処理し終えたら知らせる（攻撃・ターンのはじめ/終わりの待ち）
     } else if (m.t === "shpeek") {
       // 相手の効果で、自分のシールドを1つ見られる（見せるのはその1つだけ）
       // 番号は sh（i はメッセージの通し番号に使われる）
@@ -6353,6 +6390,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         h3WhoRef.current = null; // 担当 hunt3
       }
       if (m.aq) ackWhenCalm(m.aq); // 担当 atkorder：相手の「攻撃する時」の効果を処理し終えたら知らせる（相手はそれまでブレイク・バトルに進まない）
+      if (m.sq) sqAckWhenCalm(m.sq);
+      // 担当 turnwait：相手の呪文の続きは、この効果（と置換の効果）が終わってから
+    } else if (m.t === "sqack") {
+      // 担当 turnwait：相手が送った効果を処理し終えた：呪文・能力の続きへ
+      if (sqPendRef.current[m.sq]) { const { [m.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; }
+      const cur = fxRef.current;
+      const y = cur && cur.steps && cur.steps[cur.i];
+      if (y && y.k === "oppwait" && y.sq === m.sq) fxNext();
     } else if (m.t === "actack") {
       atkAckDone(m.aq); // 担当 atkorder
       if (m.aq && turnAckRef.current.pend[m.aq]) { const { [m.aq]: _d, ...rest } = turnAckRef.current.pend; turnAckRef.current.pend = rest; } // 担当 turnwait
@@ -8395,6 +8440,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       case "atkwait":
         return [];
+      case "oppwait": // 担当 turnwait
+        return [];
       case "strig":
         // 宣言したS・トリガー：聞かずに使う（担当 strig：呪文は唱え、クリーチャーなどはこの時に出す）。クリーチャーの「出た時」は、ほかのS・トリガーを使い終えるまで待機に入れる
         if (!x.decl || !live.current.z.hand.includes(x.src)) return [];
@@ -9141,6 +9188,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      if (x.k === "oppwait" && !sqWaiting(x.sq)) {
+        // 担当 turnwait：相手の返事がもう来た（または5分たった）
+        steps[i] = { ...x, skipped: true };
+        i++;
+        continue;
+      }
       if (!isAuto(x)) break;
       if (x.k === "note" && x.memo && noStayLine(x.text)) {
         // 担当 leftover-b：鬼槍の一撃の鬼タイム：このターン、離れない効果を無視する（相手に送る破壊にも印をつける：vsOact）
@@ -9152,7 +9205,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.k === "opp" && vs) vsSend({ t: "req", by: f.name || "", text: x.text });
       if ((x.k === "opp" || (x.k === "oact" && x.who !== "me")) && !cpuMode) loopRef.current.oe = (loopRef.current.oe || 0) + 1; // 担当 loop2：対戦でも数える（保存したループと比べる） // 担当 marshal：一人回しで省いた相手への効果を数える（ループの「1周ごとに相手への効果」）
-      if (x.k === "oact" && vs) vsOact(x, f.name || "");
+      if (x.k === "oact" && vs) {
+        const w = sqWrap(steps, i, () => vsOact(x, f.name || "")); // 担当 turnwait：相手の処理（バイケンなど）が終わってから続きへ（公式Q&A 49660）
+        if (w) steps.splice(i + 1, 0, w);
+      }
       wait.push(...flatEffs(runStep(x).filter(Boolean)));
       if ((x.k === "fxc6" || x.k === "fxc7" || x.k === "fxc8") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
@@ -9339,7 +9395,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (vs && oppSnap && Array.isArray(ids) && ids.length && fxRef.current && !x.look && (x.murdan || (fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "useetb" && fx.steps[fx.i + 1].opp))) fxRef.current = murdanRemember(fxRef.current, x, ids, fxRef.current.oNames || []); // 担当 murdan：選んだ相手のカードを覚える（続く「出た時の能力を使う」「山札の下に置く」で使う） // 担当b（3回目）：選んだ相手のカードの名前（「選んだクリーチャーのコストと同じ枚数」で使う）
       // 担当 handes2：相手の手札を捨てさせて、続きで捨てたカードを使う：相手の画面で「捨てる時、かわりに」を処理し終えたら、実際に墓地に置かれたカードを返してもらう
       const h2rq = vs && x.zone === "hand" && x.to === "grave" && h2NeedLast(fx.steps, fx.i) ? `h2:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` : null;
-      vsOact(h2rq ? { ...x, rq: h2rq } : x, fx.name || "", ids);
+      const sqW = sqWrap(fx.steps, fx.i, () => vsOact(h2rq ? { ...x, rq: h2rq } : x, fx.name || "", ids)); // 担当 turnwait：相手の処理が終わってから続きへ
       if (h2rq) {
         fxRef.current = { ...fxRef.current, h2pend: h2rq };
         setTimeout(() => h2Resume(h2rq, null), 20000); // 返事が来ない（前の版の相手など）ときは、捨てた名前のまま進める
@@ -9350,7 +9406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cd = nm && oppCard(nm);
         if (cd) fxRef.current = h2Remember(fxRef.current, nm, cd); // 担当 handes2：ツインパクトは両方の面のコスト・文明を覚える
       }
-      return fxNext();
+      return fxNext(sqW ? [sqW] : []);
     }
     if (x.k === "pick" && (x.to === "tap" || x.to === "untap")) {
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${x.to === "tap" ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: x.to === "tap", ...(x.frz ? { frz: true } : {}) })));
@@ -9603,6 +9659,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vsPeek, peekKey]);
+  // 担当 turnwait：効果の途中で相手の処理を待っている（oppwait）：15秒で「待たずに進める」、5分返事がなければ続きへ
+  const [sqLong, setSqLong] = useState("");
+  const sqKey = fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait" ? fx.steps[fx.i].sq : "";
+  useEffect(() => {
+    setSqLong("");
+    if (!sqKey) return;
+    const t1 = setTimeout(() => setSqLong(sqKey), TURN_FORCE_MS);
+    const t2 = setTimeout(() => {
+      const cur = fxRef.current;
+      const y = cur && cur.steps && cur.steps[cur.i];
+      if (y && y.k === "oppwait" && y.sq === sqKey) fxNext();
+    }, TURN_ACK_MAX);
+    return () => (clearTimeout(t1), clearTimeout(t2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sqKey]);
   // 「相手のターンのはじめに」の効果がすべて終わったら、相手に知らせる（相手のドローはそのあと）
   useEffect(() => {
     if (!osDoneRef.current || fxRef.current || pendRef.current.length || trigAskRef.current) return;
@@ -10067,7 +10138,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     // 担当 turnwait：ターンのはじめ・終わりの効果を相手（人）が処理しているのを待っている間は何もしない（ドローの前に動く・待たずに次のターンを始めるのを防ぐ）。止まりの見張りも数えない
-    if (vs && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) {
+    if (vs && (turnHoldRef.current || (drawRef.current && osWaitRef.current) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
       r.same = 0;
       r.since = now;
       r.last = "";
@@ -12223,6 +12294,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               let body = null;
               if (x.k === "h2wait") {
                 body = <div style={{ fontSize: 13 }}>{x.text}<div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>相手の画面で、捨てたカードの「捨てる時、かわりに」の能力を処理しています…（終わったら、実際に墓地に置かれたカードで続けます）</div></div>; // 担当 handes2
+              } else if (x.k === "oppwait") {
+                // 担当 turnwait：相手が送った効果を処理している（相手の《斬隠蒼頭龍バイケン》など）。終わったら自動で続きへ
+                body = (
+                  <div data-oppwait="1" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
+                    <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+                    <span style={{ flex: 1, minWidth: 160 }}>相手が効果を処理しています。終わったら自動で続きを処理します</span>
+                    {sqLong === x.sq && !cpuMode && (
+                      <button onClick={() => { const { [x.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; change("相手の処理を待たずに効果の続きを処理した", () => {}); fxNext(); }} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                        待たずに進める
+                      </button>
+                    )}
+                  </div>
+                );
               } else if (x.k === "atkwait") {
                 const s0 = st;
                 const at = s0.atk && s0.cards[s0.atk.id];
@@ -14480,6 +14564,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <button disabled style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>
             {!vsResult && <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />}
             {vsResult ? "対戦終了" : vsTurn === "opp" ? "相手のターン" : "相手を待っています"}
+          </button>
+        ) : vs && st.ended && (passAfterRef.current || turnHold) ? (
+          <button disabled data-turnwaitbtn="1" style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>{/* 担当 turnwait：ターンの終わり・相手のターンの終わりの効果を処理している間は「Nターン目へ」を出さない */}
+            <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+            {turnHold ? "相手の処理を待っています" : "ターンの終わりの処理中"}
           </button>
         ) : st.turn > 0 && !st.ended ? (
           <button onClick={endTurn} style={sbtn(true, { padding: "9px 16px", fontSize: 14, borderRadius: 20, boxShadow: "0 3px 10px rgba(181,67,46,.4)" })}>
