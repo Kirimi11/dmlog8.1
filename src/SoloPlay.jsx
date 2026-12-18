@@ -4309,7 +4309,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const key = `zs:${b}`;
           if (zm[1] && (st.zsOnce || {})[key] === st.turn) return;
           const kk = costFor(c, "creature") ?? k;
-          out.push({ key: "zsg" + b, zone: true, spell: false, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, onceKey: zm[1] ? key : null }) });
+          out.push({ key: "zsg" + b, zone: true, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, onceKey: zm[1] ? key : null }) });
         });
       // 担当 s1：ほかのカードの「自分のターン中、〜を自分のマナゾーン（墓地）から召喚してもよい（唱えてもよい）」（src/fx/s1.js の zoneUseS1）
       if (zNow === "mana" || zNow === "grave")
@@ -4329,7 +4329,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (ok === false) return;
             const kk = costFor(asSpell && !sp ? spellFaceOf(c) || c : c, asSpell ? "spell" : "creature") ?? k;
             const zl = zNow === "mana" ? "マナゾーン" : "墓地";
-            out.push({ key: "s1zu" + b + "_" + ui, zone: true, spell: asSpell, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => { useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, onceKey: u.once ? key : null }); const th = !u.after && thenA15(bc.c, u.text.split("。")[0]); if (th) setTimeout(() => queueRef.current && queueRef.current([mkEff(b, bc.n, th.steps.map((y) => ({ ...y, src: b })), "manabonus")]), 0); } }); // 担当 a15：「そうしたら、〜」の続き
+            out.push({ key: "s1zu" + b + "_" + ui, zone: true, spell: asSpell, grant: bc.n, act: asSpell ? "唱える" : "出す" /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => { useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, onceKey: u.once ? key : null }); const th = !u.after && thenA15(bc.c, u.text.split("。")[0]); if (th) setTimeout(() => queueRef.current && queueRef.current([mkEff(b, bc.n, th.steps.map((y) => ({ ...y, src: b })), "manabonus")]), 0); } }); // 担当 a15：「そうしたら、〜」の続き
+          });
+        });
+      // 担当 zonemark：ほかのカードの「自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、〜」（創世竜 Drache der'Zen。effects.js の manaUseBonus）
+      // 使い方はバトルゾーンへ動かすのと同じ（useCard）。fromZone でコストを払う画面を出し（強制の軽減は先に引いておく）、そうしたらの続きは useCard の manaBonusEffs が積む
+      // 「1つ」は1回に1枚の意味で、1ターンに1度の制限は書かれていないので回数は数えない
+      if (zNow === "mana" && !sp && !isCreature(c) && /タマシード/.test(c.t || "") && !(vs && vsTurn === "opp"))
+        st.z.battle.forEach((b) => {
+          const bc = st.cards[b];
+          if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
+          manaUseBonus(bc.c).forEach((w, wi) => {
+            if (w.f && Object.keys(w.f).length && !matchFilter(w.f, c)) return;
+            const base = costFor(c, "creature") ?? k;
+            let kk = base;
+            try {
+              const red = redsFor(id, "creature").filter((r) => r.type === "toggle" && r.on && r.red > 0).reduce((a2, r) => a2 + r.red, 0);
+              if (red && base > 0) kk = Math.max(1, base - red);
+            } catch (e) {
+              /* 軽減が読めなければ元のコスト */
+            }
+            out.push({ key: "mub" + b + "_" + wi, zone: true, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}${kk !== base ? `・軽減${base - kk}` : ""}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true }) }); // マナから使うときは手札用の軽減の行が出ないので、軽減したコストを渡す
           });
         });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
@@ -4414,6 +4434,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zl = ZM_ZONE[from] || "";
     const named = { fushigi: "フシギバース", mugen: "ムゲンクライム", bakutan: "マナ爆誕", abyss: "アビスラッシュ", night: "ナイトラッシュ", recycle: "リサイクル" }[o.key];
     if (named) return { badge: named, head: `${named}で${o.spell ? "唱える" : "出す"}` };
+    if (o.grant) return { badge: `${zl}から${o.act || "出す"}`, head: `《${o.grant}》で${zl}から${o.act || "出す"}` }; // 担当 zonemark：ほかのカードが許すとき（創世竜 Drache der'Zen など）
     return { badge: o.spell ? "唱える" : "出せる", head: `${zl}から${o.spell ? "唱える" : "出す"}` };
   };
   // 担当 zonemark：手札以外から使う方法（フシギバース・ムゲンクライム・マナ爆誕は zone の印がないので、ここで足す）
