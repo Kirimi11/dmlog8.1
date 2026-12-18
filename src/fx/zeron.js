@@ -17,9 +17,19 @@ export const zeronGuard = (card) => !!card && /(?:^|\n)\s*零龍カードは(?:�
 // 「このクリーチャーは、パワーが0以下の間離れず」（零龍）
 export const pow0Stay = (card) => !!card && /このクリーチャーは、?パワーが0以下の間(?:、)?(?:バトルゾーンを)?離れ(?:ず|ない)/.test(nk(card.e));
 
-export function zeronStay(card, power, mu) {
+// 担当 leftover-b：能力が無視されている（または失っている）クリーチャーか（一時的な効果 tmp の文で見る）
+// 公式Q&A 41143：能力を無視された《零龍》は「パワーが0以下の間離れず」も無視されるので、パワー0のまま状況起因処理で破壊され、持ち主はゲームに負ける
+// 公式Q&A 42654：ただし《滅亡の起源 零無》の「零龍カードは離れない」は零無の能力なので、零龍の能力を無視しても離れない
+const IGN_RE = /能力をすべて無視|能力を無視する|(?:すべての|全ての)?能力を失/;
+export const abilIgn = (tmp, id) => (tmp || []).some((t) => t && t.id === id && (IGN_RE.test(t.text || "") || IGN_RE.test(t.note || "")));
+// 担当 leftover-b：《鬼槍の一撃》の鬼タイム「このターン、クリーチャーがバトルゾーンを離れない効果を無視する」（公式Q&A 34211：パワー0の零龍はすぐ破壊される）
+export const noStayLine = (t) => /このターン、?クリーチャーが(?:バトルゾーンを)?離れない効果を(?:すべて)?無視する/.test(nk(t));
+// noStay：覚えたターンの印（desKey と同じ形）。いまのターンの印と同じなら「離れない」を無視する
+export const noStayOn = (s, key) => !!s && s.noStay != null && s.noStay === key;
+
+export function zeronStay(card, power, mu, ign) {
   if (!card) return "";
-  if (pow0Stay(card) && (power == null || power <= 0)) return "パワーが0以下の間は離れない";
+  if (pow0Stay(card) && !ign && (power == null || power <= 0)) return "パワーが0以下の間は離れない"; // 担当 leftover-b：能力が無視されていたら離れる（公式Q&A 41143）
   if (mu && isZeronCard(card)) return "《滅亡の起源 零無》の効果で、零龍カードは離れない";
   return "";
 }

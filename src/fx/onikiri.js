@@ -109,7 +109,7 @@ export function oniExpand(x, k, ctx = {}) {
     return { steps: [{ ...base, steps: picks, text: `${t}（${k}回）` }], msg: `ガチンコ・ジャッジで${k}回勝ったので、相手は${k}回選んでマナゾーンに置く` };
   }
   // 刃鬼：ハンターを1体ずつ出す（出せるものがなければ出さない）
-  const steps = Array.from({ length: k }, (_, j) => ({ ...base, cond: `ハンター（${j + 1}/${k}体目）`, text: `ハンターを1体、自分の墓地・マナゾーン・手札から出す（${j + 1}/${k}体目）` }));
+  const steps = Array.from({ length: k }, (_, j) => ({ ...base, oniHunt: true /* 担当 leftover-b：出せるハンターがなくなったら残りを飛ばす */, cond: `ハンター（${j + 1}/${k}体目）`, text: `ハンターを1体、自分の墓地・マナゾーン・手札から出す（${j + 1}/${k}体目）` }));
   return { steps, msg: `ガチンコ・ジャッジで${k}回勝ったので、ハンターを${k}体出す（1体ずつ）` };
 }
 
@@ -121,4 +121,37 @@ export function oniCpuVal({ zone, cost = 0, power = 0, under = 0, shields = 5 } 
   if (zone === "shield") return shields >= 4 ? 2.5 : shields === 3 ? 4 : shields === 2 ? 7 : 10;
   const p = power === Infinity ? 20 : (+power || 0) / 2000;
   return (+cost || 0) + p + under * 2;
+}
+
+// ---------- 担当 leftover-b：出せるものがないときに、むだな「次へ」をなくす ----------
+// 刃鬼：ハンターを出す手順（oniHunt）で、墓地・マナゾーン・手札に条件に合うカードが1枚もなければ、残りの回数も出せない
+// （出すのは墓地・マナ・手札からだけで、出してもこれらのゾーンにハンターは増えないので、この後の回も同じ）。
+// 進化ハンターは先に出したハンターに重ねられる（公式Q&A 40471）ので、カードが残っているうちは飛ばさない。
+// match：effects.js の matchFilter（f, card, zone）
+export function oniHuntLeft(x, s0, match) {
+  if (!x || !s0 || !s0.z) return 0;
+  const zs = [x.from, x.from2, x.from3].filter(Boolean);
+  let n = 0;
+  for (const z of zs) for (const id of s0.z[z] || []) if (s0.cards[id] && s0.cards[id].c && (!x.f || match(x.f, s0.cards[id].c, z))) n++;
+  return n;
+}
+// 手順の一覧 steps の i 番目から続く、刃鬼のハンターを出す手順の数（まとめて飛ばす）
+export function oniHuntRun(steps, i) {
+  let j = i;
+  while (j < steps.length && steps[j] && steps[j].oniHunt && !steps[j].skipped) j++;
+  return j - i;
+}
+// 鬼丸「V」：くり返すガチンコ・ジャッジのあとに「勝った数だけ、相手はクリーチャーかシールドをマナへ」があるとき、
+// 勝った数が、相手のクリーチャーとシールドの合計に届いたら、これ以上勝っても相手は何も置けない（「負けるか中止するまで」なので、ここで中止してよい）。
+// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数） }
+// 戻り値：上限の数（この効果のあとに鬼丸「V」の手順がなければ null）
+export function oniLoopCap(steps, i, ctx = {}) {
+  const after = (steps || []).slice(i + 1);
+  if (!after.some((y) => y && !y.skipped && y.oniKind === "cs" && y.oniRep)) return null;
+  if (!ctx.vs) return Math.max(0, ctx.oppSh | 0); // 一人回し：相手のクリーチャーはいない
+  const os = ctx.oppSnap;
+  if (!os) return null;
+  const cre = (Array.isArray(os.battle) ? os.battle : []).filter((o) => o && !o.nc).length;
+  const sh = Array.isArray(os.shield) ? os.shield.length : typeof os.shield === "number" ? os.shield : 0;
+  return cre + sh;
 }
