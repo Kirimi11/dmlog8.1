@@ -874,9 +874,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const queueRef = useRef(null);
   const evoPendRef = useRef([]);
   // シンカパワー：進化した直後に、待機へ入れる（効果自動処理がオフなら知らせるだけ）
-  useEffect(() => {
+  // 担当 drache2：盤面を変えた直後（change の中）からも呼ぶ。前は描画のあと（useEffect）だけで、進化クリーチャーの「出た時」が先に始まって、
+  // 好きな順番で選べないことがあった（公式Q&A 46499：「進化元になる時」は進化クリーチャーが出てから使い、「出た時」と好きな順番）
+  // 担当 drache2：効果の手順の中で進化・下に置いたときは、fxNext がここで取り出して、いま処理中の効果の待機に入れる（前は効果が終わってから
+  // 入ったので、待機の「出た時」が先に勝手に始まり、順番を選べなかった）
+  const evoPendTake = () => {
     const pend = evoPendRef.current;
-    if (!pend.length) return;
+    if (!pend.length) return [];
     evoPendRef.current = [];
     const seen = new Set();
     const effs = [];
@@ -887,8 +891,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!p.w.steps.length) return flash(`《${p.name}》のシンカパワーは自動で処理できません。手で処理してください：${p.w.text}`, 5000);
       effs.push(mkEff(p.id, p.name, p.w.steps.map((x) => ({ ...x, src: p.id })), "evopower"));
     });
+    return effs;
+  };
+  const evoPendFlush = () => {
+    const effs = evoPendTake();
     if (effs.length && queueRef.current) queueRef.current(effs);
-  }, [hist]);
+  };
+  useEffect(() => evoPendFlush(), [hist]); // eslint-disable-line react-hooks/exhaustive-deps
   const fxDoRef = useRef(null);
   const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
   const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
@@ -2015,6 +2024,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     jingiCheck(prev, n);
     hyperCheck(prev, n);
     enterCheck(prev, n);
+    if (evoPendRef.current.length) setTimeout(() => evoPendFlush(), 0); // 担当 drache2：シンカパワーは同じ操作で誘発した「出た時」と一緒に待機へ
     untapCheck(prev, n);
     tapUntapCheck(prev, n);
     s1Check(prev, n); // 担当 s1（src/fx/s1.js）
@@ -2328,6 +2338,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     delete c.sh0;
     s.cards[id] = c;
     s.cards[host] = { ...s.cards[host], under: [...(s.cards[host].under || []), id, ...own] };
+    // 担当 drache2：進化クリーチャー・NEOクリーチャーの下に置いたら、置いたカードは進化元になる。シンカパワー（「進化元になる時」として扱う。
+    // 公式Q&A 48036・48122：創世竜 Drache der'Zen の「下に置いてもよい」でパーリ騎士の心絵を置いた時もトリガー）を待機に入れる。
+    // 進化でもNEOでもないクリーチャーの下ではトリガーしない（Q&A 47363）
+    const hc = s.cards[host].c;
+    if (hc && isCreature(hc) && /進化|NEO/.test(hc.t || ""))
+      [id, ...own].forEach((x) => {
+        const pw = s.cards[x] && s.cards[x].c ? evoPowers(s.cards[x].c) : [];
+        pw.forEach((w) => evoPendRef.current.push({ k: `${host}:${x}:${s.turn}:t`, id: host, name: s.cards[x].n, w }));
+      });
   };
   // シールドの束：card を target のシールドの「上（top）」または「下（under）」に重ねる。束は1枚のシールドと数える（z.shield には束の一番上だけが入る）
   const stackOnShield = (s, id, target, pos, up) => {
@@ -4380,7 +4399,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           manaUseBonus(bc.c).forEach((w, wi) => {
             if (w.f && Object.keys(w.f).length && !matchFilter(w.f, c)) return;
             const kk = costFor(c, "creature") ?? k; // 担当 zonepay：軽減は支払いの画面（useCard の zp）で入れるので、ここではもとのコストを渡す（前は先に引いていて二重になりうるため）
-            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */ }) });
+            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, mubBy: b /* 担当 drache2 */ }) });
           });
         });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
@@ -7029,19 +7048,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 使う：クリーチャーなどはバトルゾーンへ。呪文は効果を処理しているあいだ「使う」ゾーンに置き、終わったら墓地（チャージャーはマナ）へ
   // 創世竜 Drache der'Zen：自分のターン中にマナゾーンからタマシードを実行したら、山札の上をマナに置いてもよい
-  const manaBonusEffs = (id, fromZone) => {
+  // 担当 drache2：使った能力は1つだけなので、「そうしたら」も1つだけ（前は創世竜が2体いると2回ブーストできていた）。by＝ボタンで選んだ創世竜。
+  // ないとき（マナから動かした・手で動かした）は、使える1体目の能力を使ったものとする。「そうしたら」は使った能力の一部なので、
+  // 待機の中でいちばん先に解決する（strigOrder.js の waitPri。出したタマシードの「出た時」・創世竜の「下に置いてもよい」などはそのあと）
+  const manaBonusEffs = (id, fromZone, by) => {
     if (!opt.auto || fromZone !== "mana" || (vs && vsTurn !== "me")) return [];
     const s1 = live.current;
-    if (!/タマシード/.test(s1.cards[id].c.t || "")) return [];
-    const mb = [];
+    if (!s1.cards[id] || !/タマシード/.test(s1.cards[id].c.t || "")) return [];
+    const hits = [];
     s1.z.battle.forEach((b) => {
-      if (!s1.cards[b].up || !s1.cards[b].c) return;
+      if (!s1.cards[b].up || !s1.cards[b].c || (s1.cards[b].seal || []).length) return;
       manaUseBonus(s1.cards[b].c).forEach((w) => {
         if (w.f && Object.keys(w.f).length && !matchFilter(w.f, s1.cards[id].c)) return;
-        mb.push(mkEff(b, s1.cards[b].n, w.steps.map((x) => ({ ...x, src: b })), "manabonus", { id }));
+        hits.push({ b, w });
       });
     });
-    return mb;
+    const h = hits.find((x) => x.b === by) || hits[0];
+    return h ? [mkEff(h.b, s1.cards[h.b].n, h.w.steps.map((x) => ({ ...x, src: h.b })), "manabonus", { id })] : [];
   };
   const doUse = (id, to, mode, mana, alt) => {
     // 両面とも呪文のツインパクト：下の面を選んだら、下の面として唱える
@@ -7146,7 +7169,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
-    const mb = manaBonusEffs(id, fromZone);
+    const mb = manaBonusEffs(id, fromZone, alt && alt.mubBy); // 担当 drache2
     const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : [];
     // 置換効果（キャディ・ビートルなど）でバトルゾーンに出なかった：「出た時」の能力は誘発しない
     const noEnter = mode === "creature" && ((noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) || !!(live.current.cards[id] && live.current.cards[id].noCip && live.current.cards[id].bt === live.current.turn && live.current.z.battle.includes(id))); // 担当 s4：noCip
@@ -8983,7 +9006,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const steps = cur.steps.slice();
     steps.splice(cur.i + 1, 0, ...ins);
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
-    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs(effs.filter(Boolean))] }, skip);
+    advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs([...effs, ...evoPendTake()].filter(Boolean))] }, skip); // 担当 drache2：この手順で誘発したシンカパワー
   };
   // ガチンコ・ジャッジの結果：見せたカードを山札の一番下へ。勝ったら「負けたら」の手順を、負けたら「勝ったら」の手順を飛ばす
   const gachiDone = (x, win, myId) => {
@@ -10433,7 +10456,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       pause(200);
       return true;
     };
-    const plan = [...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, useStep])];
+    // 担当 drache2：創世竜 Drache der'Zen などの「タマシードを1つ、自分のマナゾーンから実行してもよい」：手札で使うものがなくなったら、
+    // マナゾーンのタマシードを実行する（ボタンと同じ run。支払い・「そうしたら」のブースト・出た時はふつうの手順で進む）
+    const manaUseStep = () => {
+      if (!opt.auto || st.atk || st.oppAtk) return false;
+      for (const id of s0.z.mana) {
+        if (r.tried.has("mub" + id) || !s0.cards[id] || !s0.cards[id].c) continue;
+        let o = null;
+        try { o = zoneOpts(id, "mana").find((x) => /^mub/.test(x.key) && !zoneNg(x)); } catch { o = null; }
+        if (!o) continue;
+        r.tried.add("mub" + id);
+        trace("use", s0.cards[id].n, { from: "mana", k: o.cost });
+        (r.used || (r.used = [])).push(s0.cards[id].n);
+        o.run();
+        pause(1000);
+        return true;
+      }
+      return false;
+    };
+    const plan = [...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, useStep]), manaUseStep];
     const af = attackFirst(prof, ctx);
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
