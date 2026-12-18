@@ -141,17 +141,37 @@ export function oniHuntRun(steps, i) {
   while (j < steps.length && steps[j] && steps[j].oniHunt && !steps[j].skipped) j++;
   return j - i;
 }
-// 鬼丸「V」：くり返すガチンコ・ジャッジのあとに「勝った数だけ、相手はクリーチャーかシールドをマナへ」があるとき、
-// 勝った数が、相手のクリーチャーとシールドの合計に届いたら、これ以上勝っても相手は何も置けない（「負けるか中止するまで」なので、ここで中止してよい）。
-// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数） }
-// 戻り値：上限の数（この効果のあとに鬼丸「V」の手順がなければ null）
+// くり返すガチンコ・ジャッジ（「自分が負けるか中止するまで」）のあとの手順を見て、これ以上勝っても何もできなくなる勝ち数（上限）を出す。
+// 勝った数が上限に届いたら、くり返しを自動で中止する（「中止するまで」なので、やめてよい）。上限がわからない・いくら勝っても得なら null。
+// ・鬼丸「V」（oniKind cs）：相手のクリーチャー（タマシードなどは数えない）とシールドの合計（一人回しは相手のシールドの数）
+// ・R.S.F.K.（勝った数だけ相手のシールドをブレイク）：相手のシールドの数
+// ・ビバ・ラ・レヴォリューション（勝った数だけ相手のクリーチャーを選んで-4000）：対戦で相手のクリーチャーがいなければ 0（同じものを何度も選べるので、いれば上限なし）
+// ・アクア・PTA（引く）・華麗の超人（山札の上からマナ）：自分の山札の枚数
+// ・鬼無双 カイザー「勝」（勝つたびにパワー+6000など）・タイガー・レジェンドなどは上限なし
+// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数）, deckN（自分の山札の枚数） }
+// 戻り値：{ cap, what（メッセージ用） } か null
 export function oniLoopCap(steps, i, ctx = {}) {
-  const after = (steps || []).slice(i + 1);
-  if (!after.some((y) => y && !y.skipped && y.oniKind === "cs" && y.oniRep)) return null;
-  if (!ctx.vs) return Math.max(0, ctx.oppSh | 0); // 一人回し：相手のクリーチャーはいない
+  const y = (steps || []).slice(i + 1).find((z) => z && !z.skipped);
+  if (!y) return null;
   const os = ctx.oppSnap;
-  if (!os) return null;
-  const cre = (Array.isArray(os.battle) ? os.battle : []).filter((o) => o && !o.nc).length;
-  const sh = Array.isArray(os.shield) ? os.shield.length : typeof os.shield === "number" ? os.shield : 0;
-  return cre + sh;
+  const oppCre = os ? (Array.isArray(os.battle) ? os.battle : []).filter((o) => o && !o.nc).length : null;
+  const oppSh = ctx.vs ? (os ? (Array.isArray(os.shield) ? os.shield.length : typeof os.shield === "number" ? os.shield : 0) : null) : Math.max(0, ctx.oppSh | 0);
+  const deckN = ctx.deckN == null ? null : Math.max(0, ctx.deckN | 0);
+  if (y.oniKind === "cs" && y.oniRep) {
+    if (!ctx.vs) return { cap: oppSh, what: "相手のシールド" }; // 一人回し：相手のクリーチャーはいない
+    return oppCre == null || oppSh == null ? null : { cap: oppCre + oppSh, what: "相手のクリーチャーとシールド" };
+  }
+  if (y.vivaRep && y.k === "oact" && y.zone === "shield" && y.brk) return oppSh == null ? null : { cap: oppSh, what: "相手のシールド" };
+  if (y.vivaRep && y.k === "oact" && y.zone === "battle") return ctx.vs && oppCre === 0 ? { cap: 0, what: "相手のクリーチャー" } : null;
+  if (y.per && y.per.b5 === "gwins" && (y.k === "draw" || y.k === "top") && deckN != null) return { cap: deckN, what: "自分の山札" };
+  return null;
+}
+// 自分のバトルゾーンに「ガチンコ・ジャッジに勝った時」「勝つたび」など、勝つだけで得をする能力があるか（あれば自動で中止しない）
+// s0：盤面。封印されたカード・裏向きのカードは見ない
+export function gachiWinBenefit(s0) {
+  if (!s0 || !s0.z || !s0.cards) return false;
+  return (s0.z.battle || []).some((b) => {
+    const c = s0.cards[b];
+    return !!c && c.up !== false && !!c.c && !(c.seal || []).length && /ガチンコ・ジャッジに勝(?:った時|つたび|った場合)/.test(String(c.c.e || "").normalize("NFKC") + (c.c.b || []).map((f) => String(f.e || "")).join("\n"));
+  });
 }

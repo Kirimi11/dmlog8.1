@@ -52,3 +52,20 @@ export function addDes(rec, key, d) {
   return { k: key, n: Math.max(0, base + d) };
 }
 export const desCount = (own, opp, key) => (own && own.k === key ? own.n : 0) + (opp && opp.k === key ? opp.n : 0);
+
+// ---------- 担当 leftover-b：相手のクリーチャーの能力を無視する効果の読み取り（effects.js の parseSentence から） ----------
+// 前は「相手に頼む（手で処理）」になっていて、能力を無視された零龍が破壊されなかった（公式Q&A 41143）。
+// ・「このターン、相手のクリーチャーすべての能力を無視する」（伝説の禁断 ドキンダムX GS・ケッシング・ゼロ）
+// ・「次の自分のターンのはじめまで、相手のクリーチャーすべての能力を無視する」（禁時混成王 ドキンダンテXXII）
+// ・「相手のクリーチャーを1体選んでもよい。そうしたら、そのターン、そのクリーチャーの能力を無視する」（闇鎧亜グランド・アルカディアス）
+// 相手の画面では「能力をすべて無視する」の一時効果（tmp）として付く（abilIgn が見る）
+const UNT = { このターン: "turn", そのターン: "turn", 次の自分のターンのはじめまで: "mystart", 次の相手のターンのはじめまで: "oppstart" };
+export function pre_zeron(s0) {
+  const s = nk(s0).trim().replace(/。$/, "");
+  let m;
+  if ((m = s.match(/^(そうしたら、)?(このターン|そのターン|次の自分のターンのはじめまで|次の相手のターンのはじめまで)、相手のクリーチャーすべての能力を(?:すべて)?無視する$/)))
+    return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: UNT[m[2]], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", note: "能力をすべて無視する", text: `${m[2]}、相手のクリーチャーすべての能力をすべて無視する`, ...(m[1] ? { ifPrev: true } : {}) }];
+  if ((m = s.match(/^相手のクリーチャーを1体選んでもよい。そうしたら、(このターン|そのターン)、そのクリーチャーの能力を(?:すべて)?無視する$/)))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "tmp", power: 0, until: "turn", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", note: "能力をすべて無視する", text: "相手のクリーチャーを1体選び、このターン、そのクリーチャーの能力をすべて無視する" }];
+  return null;
+}

@@ -7,6 +7,7 @@ import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
 import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
 import { pre_viva } from "./fx/viva.js";
+import { pre_zeron } from "./fx/zeron.js"; // 担当 leftover-b
 import { normOni, pre_onikiri } from "./fx/onikiri.js"; // 担当 onikiri：勝利宣言 鬼丸「V」・「必勝」の頂 カイザー「刃鬼」 // 担当 viva：ガチンコ・ジャッジで勝った数だけ相手を選ぶ
 import { normB3, extra_b3 } from "./fx/b3.js";
 import { normB4, extra_b4 } from "./fx/b4.js";
@@ -1344,6 +1345,8 @@ function parseSentence(s0, ctx) {
   if (preM) return preM;
   const preO = pre_onikiri(s0, ctx); // 担当 onikiri
   if (preO) return preO;
+  const preZ = pre_zeron(s0); // 担当 leftover-b：相手のクリーチャーの能力を無視する（零龍の公式Q&A 41143）
+  if (preZ) return preZ;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
   const r = parseSentenceCore(s0, ctx);
@@ -1915,6 +1918,7 @@ export function parallelNames(card) {
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 export function parseBody(text) {
+  if (/^相手のクリーチャーを1体選んでもよい。そうしたら、/.test(String(text || "").trim())) { const z = pre_zeron(text); if (z) return z; } // 担当 leftover-b：闇鎧亜グランド・アルカディアス（1体の能力を無視する）
   const jg = jagaistBody(text); // 担当 jagaist：ジャガイストの「山札から出た時」の本文
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」

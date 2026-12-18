@@ -73,7 +73,7 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
-import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
+import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
@@ -8965,11 +8965,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.oniW) fxRef.current = { ...fxRef.current, b5w: (fxRef.current.b5w || 0) + (win ? 1 : 0) }; // 担当 onikiri：刃鬼の決まった回数のガチンコ・ジャッジ（勝った数を数える）
     if (x.b5loop) {
       const r = gachiLoopB5(x, win, fxRef.current);
-      // 担当 leftover-b：鬼丸「V」：勝った数が相手のクリーチャーとシールドの合計に届いたら、これ以上勝っても置けるものがないので自動で中止する
-      const cap = r.again ? oniLoopCap(cur.steps, cur.i, { vs: !!vs, oppSnap: oppSnapRef.current, oppSh: live.current.opp || 0 }) : null;
-      if (r.again && cap != null && r.wins >= cap) {
-        flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。相手のクリーチャーとシールドは合計${cap}つなので、ここで中止します`, 4000);
-        change(`ガチンコ・ジャッジ：${r.wins}回勝ち（相手のクリーチャーとシールドの数に届いたので中止）`, () => {});
+      // 担当 leftover-b：「負けるか中止するまで」：勝った数が、これ以上勝っても何もできない数（鬼丸「V」は相手のクリーチャーとシールドの合計、
+      // R.S.F.K. は相手のシールド、アクア・PTA・華麗の超人は自分の山札など）に届いたら、自動で中止する。
+      // ただし自分のバトルゾーンに「ガチンコ・ジャッジに勝った時」などの能力があれば、勝つだけで得なので中止せず、続けるか選んでもらう
+      const lc = r.again ? oniLoopCap(cur.steps, cur.i, { vs: !!vs, oppSnap: oppSnapRef.current, oppSh: live.current.opp || 0, deckN: live.current.z.deck.length }) : null;
+      if (r.again && lc && r.wins >= lc.cap) {
+        if (gachiWinBenefit(live.current)) {
+          flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。${lc.what}は${lc.cap}なので、これ以上勝っても使えません（「勝った時」の能力のために続けてもよい。やめるなら「ここで中止する」）`, 6000);
+          return setF(r.cur);
+        }
+        flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。${lc.what}は${lc.cap}なので、ここで中止します`, 4000);
+        change(`ガチンコ・ジャッジ：${r.wins}回勝ち（${lc.what}の数に届いたので中止）`, () => {});
         fxRef.current = r.cur;
         return void fxNext();
       }
