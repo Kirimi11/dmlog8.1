@@ -73,6 +73,7 @@ import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
 import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
+import { eitherPlanC, ownInfoC } from "./fx/leftoverC.js"; // 担当 leftover-c
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal } from "./fx/onikiri.js"; // 担当 onikiri
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
@@ -9711,6 +9712,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = cpuRef.current;
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
+    try { window.__dmlogCpuZ = { hand: s0.z.hand.length, grave: s0.z.grave.length, at: Date.now() }; } catch { /* ignore */ } // 担当 leftover-c：確かめる用（CPUの本当の手札・墓地の数。画面には出ない）
     const now = Date.now();
     if (now < r.wait) return;
     const pause = (ms) => (r.wait = now + ms);
@@ -9883,6 +9885,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else auraStep(ax, "cancel");
         return pause(600);
       }
+      // 担当 leftover-c：「どちらのクリーチャーでもよい」効果（クリーチャーを1体選び、手札に戻す・タップする・アンタップする など）。
+      // 前は自分のカードを選ぶ画面のまま、自分のクリーチャー（《アクア・サーファー》自身など）を意味なく戻していた。
+      // 相手のクリーチャーを選ぶ（除去・タップ）か、自分にとって得なとき（自分のをアンタップ・出た時を使い直す）だけ自分のを選び、ほかは選ばない
+      if (ax && ax.k === "pick" && ax.either && ax.from === "battle" && vs && oppSnap && !(fx.sel || []).length) {
+        const ol = (oppSnap.battle || []).filter((o) => o && typeof o === "object" && !o.nc && !o.ns && !o.nx);
+        const opp = ol.map((o) => { const c = o.n ? oppCard(o.n) : null; return { tap: !!o.tap, ok: !c || (isCreature(c) && (!ax.f || ax.f.loose || matchFilter(ax.f, c))) }; });
+        const pc = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"); // 選べるものだけ
+        const own = pc.map((d) => { const id = d.dataset.pcand; const cc = s0.cards[id]; return cc ? { id, tap: !!cc.tap, cost: costOf(cc.c) || 0, src: String(id) === String(fx.src), ...ownInfoC(cc.c), ...((cc.under || []).length ? { bad: true } : {}) } : null; }).filter(Boolean);
+        const plan = eitherPlanC({ to: fx.dest || ax.to, may: ax.may || ax.upTo, opp, own, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, myTurn: vsTurn === "me" });
+        trace("either", fx.name || "", { to: ax.to, who: plan.who, opp: opp.length, own: own.length });
+        if (plan.who === "opp" && press(/^相手のクリーチャーから選ぶ$/)) return pause(400);
+        if (plan.who === "self") { const d = pc.find((y) => String(y.dataset.pcand) === String(plan.id)); if (d) return d.click(), pause(300); }
+        if (plan.who === "skip" && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
+      }
       // 自分のカードを選ぶとき（覚えた好みがなければ）：手に入る・出す・使う側なら強いカード、失う側（墓地・山札の下・マナなど）なら弱いカードから
       const ownPickVal = (x, d) => {
         const id = d && d.dataset ? d.dataset.pcand : null;
@@ -9915,6 +9931,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
         let left = (vivaCpuCand(ax, cand, list) /* 担当 viva：勝った数だけ -4000 は、倒せる大きいものから */ || cand).filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        if (ax.to === "tap" && (ax.may || ax.upTo)) { // 担当 leftover-c：もうタップしているクリーチャーをタップしても意味がない（選べるものがなければ選ばない）
+          left = left.filter((d) => val(+d.dataset.ocand) >= 0);
+          if (!left.length && !selN && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
+        }
         if (fight) {
           const pw = (d) => +d.dataset.opick || 0; // 画面の data-opick と同じ強さ（パワー、なければコスト×1000）
           const mp = (boardStats(s0)[fx.src] || {}).power || 0;

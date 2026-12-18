@@ -1,0 +1,45 @@
+// 担当 leftover-c：CPUが「どちらのクリーチャーでもよい」効果で、誰のクリーチャーを選ぶかのテスト（node tools/leftover-c-test.mjs）
+import fs from "node:fs";
+import { eitherPlanC, ownInfoC } from "../src/fx/leftoverC.js";
+const { effectsOf } = await import(new URL("../src/effects.js", import.meta.url).href);
+const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
+const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
+const card = (n) => { const c = db.find((x) => x.n === n); return c && tx[n] ? { ...c, e: tx[n].join("\n") } : c; };
+let ng = 0;
+const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
+
+// 《アクア・サーファー》の効果は「どちらのクリーチャーでもよい」（either）
+const aq = (effectsOf(card("アクア・サーファー")) || {}).steps || [];
+eq("アクア・サーファー：どちらでもよい手札に戻す", aq.map((y) => [y.k, y.to, !!y.either, !!y.may]), [["pick", "hand", true, true]]);
+const ae = ownInfoC(card("アクア・サーファー"));
+eq("アクア・サーファー：出た時がある", ae.cip, true);
+
+// 相手のクリーチャーがいれば、相手のを選ぶ
+eq("相手がいる：相手のを戻す", eitherPlanC({ to: "hand", opp: [{ tap: false }], own: [{ id: "a", cip: true, cost: 5, src: true }] }), { who: "opp" });
+// 相手がいない・自分には効果のもとしかいない：選ばない（前は自分の《アクア・サーファー》を戻していた）
+eq("相手がいない：自分の効果のもとは戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "a", cip: true, cost: 5, src: true }], free: 9, myTurn: true }), { who: "skip" });
+// 相手のクリーチャーが条件に合わない：選ばない
+eq("相手が条件に合わない：選ばない", eitherPlanC({ to: "hand", opp: [{ tap: false, ok: false }], own: [{ id: "b", cip: false, cost: 2 }], myTurn: true, free: 5 }), { who: "skip" });
+// 相手がいない・自分に出た時のクリーチャーがあり、このターンにもう一度出せる：戻して使い直す
+eq("出た時を使い直す", eitherPlanC({ to: "hand", opp: [], own: [{ id: "a", cip: true, cost: 5, src: true }, { id: "b", cip: true, cost: 3 }], free: 3, myTurn: true }), { who: "self", id: "b" });
+eq("マナが足りないなら戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "b", cip: true, cost: 3 }], free: 2, myTurn: true }), { who: "skip" });
+eq("相手のターンには戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "b", cip: true, cost: 3 }], free: 5, myTurn: false }), { who: "skip" });
+eq("GR・進化などは戻さない", eitherPlanC({ to: "hand", opp: [], own: [{ id: "b", cip: true, cost: 3, bad: true }], free: 5, myTurn: true }), { who: "skip" });
+// 除去（破壊・マナ・山札・シールド化）：相手がいれば相手、いなければ選ばない（自分のは選ばない）
+for (const to of ["grave", "mana", "deck", "shield", "hyper"]) {
+  eq(`${to}：相手のを選ぶ`, eitherPlanC({ to, opp: [{ tap: true }], own: [{ id: "b", cost: 3 }] }), { who: "opp" });
+  eq(`${to}：相手がいなければ選ばない`, eitherPlanC({ to, opp: [], own: [{ id: "b", cip: true, cost: 3 }], free: 9, myTurn: true }), { who: "skip" });
+}
+// タップ：相手のアンタップしているもの。タップ済みしかいなければ選ばない
+eq("タップ：相手のアンタップ", eitherPlanC({ to: "tap", opp: [{ tap: false }], own: [{ id: "b" }] }), { who: "opp" });
+eq("タップ：相手がタップ済みだけ", eitherPlanC({ to: "tap", opp: [{ tap: true }], own: [{ id: "b" }] }), { who: "skip" });
+// アンタップ：自分のタップしているもの（コストの大きいもの）。なければ選ばない（相手のは起こさない）
+eq("アンタップ：自分のタップ済み", eitherPlanC({ to: "untap", opp: [{ tap: true }], own: [{ id: "a", tap: true, cost: 2 }, { id: "b", tap: true, cost: 6 }, { id: "c", tap: false, cost: 9 }] }), { who: "self", id: "b" });
+eq("アンタップ：自分にタップ済みなし", eitherPlanC({ to: "untap", opp: [{ tap: true }], own: [{ id: "c", tap: false }] }), { who: "skip" });
+// 選ばなければならない（may でない）：相手がいなければ、ふつうの選び方
+eq("必ず選ぶ：相手がいなければふつう", eitherPlanC({ to: "grave", may: false, opp: [], own: [{ id: "b" }] }), { who: "any" });
+// ほかの「どちらでもよい」カードも同じ形（either）で読めている
+const eitherOf = (n) => { const r = effectsOf(card(n)) || {}; const all = [...(r.steps || []), ...(r.abil || []).flatMap((a) => a.steps || [])]; return all.some((y) => y && y.either); };
+for (const n of ["アクア・バウンサー", "オッケーBros.", "レディゴ・カリ・ゲルス", "由緒正しき独弾 パルサー"]) eq(`${n}：どちらでもよい`, eitherOf(n), true);
+console.log(ng ? `NG ${ng}` : "ALL OK");
+process.exit(ng ? 1 : 0);
