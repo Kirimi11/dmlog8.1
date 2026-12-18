@@ -4307,7 +4307,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (ok === false) return;
         const kk = u.free ? 0 : u.cost != null ? u.cost : costFor(u.spell && !sp ? spellFaceOf(c) || c : c, u.spell ? "spell" : "creature") ?? k;
         const zl = { mana: "マナゾーン", grave: "墓地", shield: "シールドゾーン", hyper: "超次元ゾーン" }[zNow];
-        out.push({ key: "zone" + ui, zone: true, spell: u.spell, cost: kk, title: `${zl}から${u.spell ? "唱える" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true }) });
+        out.push({ key: "zone" + ui, zone: true, zp: true /* 担当 zonepay */, spell: u.spell, cost: kk, title: `${zl}から${u.spell ? "唱える" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */ }) });
       });
       // 「各ターンに1度、クリーチャーを自分のマナゾーン（墓地）から召喚してもよい」（ゴルフ＝ゴルファンタジスタ・シキガミ＝コブラ）。コストは支払う
       if ((zNow === "mana" || zNow === "grave") && isCreature(c))
@@ -4319,7 +4319,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const key = `zs:${b}`;
           if (zm[1] && (st.zsOnce || {})[key] === st.turn) return;
           const kk = costFor(c, "creature") ?? k;
-          out.push({ key: "zsg" + b, zone: true, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, onceKey: zm[1] ? key : null }) });
+          out.push({ key: "zsg" + b, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: zm[1] ? key : null }) });
         });
       // 担当 s1：ほかのカードの「自分のターン中、〜を自分のマナゾーン（墓地）から召喚してもよい（唱えてもよい）」（src/fx/s1.js の zoneUseS1）
       if (zNow === "mana" || zNow === "grave")
@@ -4339,11 +4339,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (ok === false) return;
             const kk = costFor(asSpell && !sp ? spellFaceOf(c) || c : c, asSpell ? "spell" : "creature") ?? k;
             const zl = zNow === "mana" ? "マナゾーン" : "墓地";
-            out.push({ key: "s1zu" + b + "_" + ui, zone: true, spell: asSpell, grant: bc.n, act: asSpell ? "唱える" : "出す" /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => { useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, onceKey: u.once ? key : null }); const th = !u.after && thenA15(bc.c, u.text.split("。")[0]); if (th) setTimeout(() => queueRef.current && queueRef.current([mkEff(b, bc.n, th.steps.map((y) => ({ ...y, src: b })), "manabonus")]), 0); } }); // 担当 a15：「そうしたら、〜」の続き
+            out.push({ key: "s1zu" + b + "_" + ui, zone: true, zp: true /* 担当 zonepay */, spell: asSpell, grant: bc.n, act: asSpell ? "唱える" : "出す" /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zl}から${asSpell ? "唱える" : "召喚"}（コスト${kk}）`, note: [u.once ? (u.once === "each" ? "各ターンに1度" : "自分のターンに1度") : "", u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => { useCard(id, asSpell ? u.after || "grave" : "battle", asSpell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: u.once ? key : null }); const th = !u.after && thenA15(bc.c, u.text.split("。")[0]); if (th) setTimeout(() => queueRef.current && queueRef.current([mkEff(b, bc.n, th.steps.map((y) => ({ ...y, src: b })), "manabonus")]), 0); } }); // 担当 a15：「そうしたら、〜」の続き
           });
         });
       // 担当 zonemark：ほかのカードの「自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、〜」（創世竜 Drache der'Zen。effects.js の manaUseBonus）
-      // 使い方はバトルゾーンへ動かすのと同じ（useCard）。fromZone でコストを払う画面を出し（強制の軽減は先に引いておく）、そうしたらの続きは useCard の manaBonusEffs が積む
+      // 使い方はバトルゾーンへ動かすのと同じ（useCard）。fromZone でコストを払う画面を出し（軽減は zp で手札と同じように入る。担当 zonepay）、そうしたらの続きは useCard の manaBonusEffs が積む
       // 「1つ」は1回に1枚の意味で、1ターンに1度の制限は書かれていないので回数は数えない
       if (zNow === "mana" && !sp && !isCreature(c) && /タマシード/.test(c.t || "") && !(vs && vsTurn === "opp"))
         st.z.battle.forEach((b) => {
@@ -4351,15 +4351,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
           manaUseBonus(bc.c).forEach((w, wi) => {
             if (w.f && Object.keys(w.f).length && !matchFilter(w.f, c)) return;
-            const base = costFor(c, "creature") ?? k;
-            let kk = base;
-            try {
-              const red = redsFor(id, "creature").filter((r) => r.type === "toggle" && r.on && r.red > 0).reduce((a2, r) => a2 + r.red, 0);
-              if (red && base > 0) kk = Math.max(1, base - red);
-            } catch (e) {
-              /* 軽減が読めなければ元のコスト */
-            }
-            out.push({ key: "mub" + b + "_" + wi, zone: true, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}${kk !== base ? `・軽減${base - kk}` : ""}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true }) }); // マナから使うときは手札用の軽減の行が出ないので、軽減したコストを渡す
+            const kk = costFor(c, "creature") ?? k; // 担当 zonepay：軽減は支払いの画面（useCard の zp）で入れるので、ここではもとのコストを渡す（前は先に引いていて二重になりうるため）
+            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */ }) });
           });
         });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
@@ -4430,10 +4423,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       /* 読めなければ出さない */
     }
     // 担当 jsabyss：墓地から使うときは「自分の墓地にある〜のコストを2少なくする」（アビス記号jS・アビスベル＝ジャシン帝）を入れたコストを出す
-    if (zoneOf(st, id) === "grave")
+    // 担当 zonepay：コストを払って手札以外から使う能力（zp）は、手札から使うときと同じ強制の軽減を入れたコストを出す（マナ・墓地・シールド・超次元）
+    if (zoneOf(st, id) !== "hand")
       return out.map((o) => {
         if (!o.zone || !(o.cost > 0)) return o;
-        const k2 = graveCost(id, o.spell ? "spell" : "creature", o.cost);
+        if (!o.zp && zoneOf(st, id) !== "grave") return o;
+        const k2 = o.zp ? zonePayCost(id, o.spell ? "spell" : "creature", o.cost) : graveCost(id, o.spell ? "spell" : "creature", o.cost);
         return k2 === o.cost ? o : { ...o, cost: k2, title: String(o.title).replace(`コスト${o.cost}`, `コスト${k2}・軽減${o.cost - k2}`) };
       });
     return out;
@@ -6848,6 +6843,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const red = graveReds(id, mode).filter((r) => r.on).reduce((a, r) => a + r.red, 0);
     return red ? Math.max(1, base - red) : base;
   };
+  // 担当 zonepay：コストを払って手札以外から使うときの軽減の行（redsFor と同じ。ゾーンの決まった軽減は redsFor の中で zoneOf と比べて外れる）
+  // 自分自身がシールドにあるときの「シールドを選んで軽減」（shd）は、自分を選べてしまうので出さない
+  const zonePayReds = (id, mode, s0 = live.current) => {
+    try {
+      const z = zoneOf(s0, id);
+      const out = redsFor(id, mode).filter((r) => !(r.zone && r.zone !== z) && !(r.key === "shd" && z === "shield"));
+      // シンパシー：手札では「別の方法（altOptions）」のボタンで軽減したコストを出すが、手札以外から使うときはボタンがないので、軽減の行にする
+      const c = s0.cards[id] && s0.cards[id].c;
+      if (c && (mode === "spell") === isSpell(c))
+        altAbilities(c).forEach((a, i) => {
+          if (a.k !== "sympathy") return;
+          const r = sympathyCost(id, a);
+          const red = Math.max(0, (costOf(c) || 0) - r.cost);
+          out.push({ key: `symp${i}`, type: "toggle", red, floor: Math.min(a.min, costOf(c) || 0), label: `シンパシー：コストを${red}少なく`, note: `強制・${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}${r.unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}`, on: red > 0 });
+        });
+      return out;
+    } catch (e) {
+      return [];
+    }
+  };
+  // 担当 zonepay：手札以外から使うときの、強制の軽減（はじめから on の行）を入れたコスト。ボタン・印・マナが足りるかの見積もりに使う（支払いの画面と同じ payInfo で計算）
+  const zonePayCost = (id, mode, base) => {
+    if (!(base > 0)) return base;
+    try {
+      const reds = zonePayReds(id, mode);
+      const on = {};
+      reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
+      return payInfo({ id, mode, alt: { cost: base }, reds, on, sel: [], manual: 0 }).cost;
+    } catch (e) {
+      return base;
+    }
+  };
   // 担当 s3：強制で増えるコストの合計（CPU が払えるかを見る）
   const s3IncOf = (id, mode, s0 = live.current) => s3CostInfo(id, mode, s0).rows.filter((r) => r.inc && r.on).reduce((a, r) => a - r.red, 0);
   const payInfo = (pay) => {
@@ -6892,7 +6919,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromHand = zoneOf(live.current, id) === "hand";
     // 担当 jsabyss：墓地から使うときは「自分の墓地にある〜のコストを2少なくする」（アビス記号jS・アビスベル＝ジャシン帝）の軽減だけ
     const fromGrave = zoneOf(live.current, id) === "grave";
-    const reds = fromHand && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? redsFor(id, mode) : fromGrave && cost > 0 ? graveReds(id, mode) : [];
+    // 担当 zonepay：カードの能力でコストを払って手札以外（マナ・墓地・シールド・超次元）から使うとき（alt.zp）は、手札から使うときと同じ軽減（「手札にある〜」などゾーンが決まった軽減は、そのゾーンだけ）
+    const zp = !fromHand && !!(alt && alt.zp);
+    const reds = (fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)) : fromGrave && cost > 0 ? graveReds(id, mode) : [];
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
     const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip); // qa4cip：軽減を使うかで「出た時」が変わる（担当 qa4）
     if ((fromHand || (alt && alt.fromZone) || (fromGrave && reds.length)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
