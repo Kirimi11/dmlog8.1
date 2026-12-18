@@ -742,6 +742,7 @@ const DM_HOST = "https://dm.takaratomy.co.jp";
 function imgPath(i) {
   return i.startsWith("p/") ? `/wp-content/themes/dm2019/img/product/${i.slice(2)}.jpg` : `/wp-content/card/cardimage/${i}.jpg`;
 }
+const artOrImg = (card, img) => img || artOf(card); // 担当 imgretry
 export function cardImageUrl(card, img) {
   const i = img || artOf(card);
   return i ? DM_HOST + imgPath(i) : null;
@@ -782,8 +783,17 @@ export function useLandscape(card, img) {
 export function CardImage({ card, name, width = 60, onClick, style, img, wide }) {
   useCardArt();
   const [broken, setBroken] = useState(false);
+  const [tries, setTries] = useState(0); // 担当 imgretry：読み込みに失敗した回数
   const url = cardImageUrl(card, img);
-  useEffect(() => setBroken(false), [url]);
+  useEffect(() => (setBroken(false), setTries(0)), [url]);
+  // 担当 imgretry：公式サイトは一度にたくさん読むと一時的に断る（503）ので、1回の失敗で色の板にせず、
+  // 少し待って読み直す（2回目はアプリのサーバー経由 /cardimg/、3回目以降は公式に印を付けて）。4回失敗したら色の板
+  const src = !url || !tries ? url : tries % 2 ? sameOriginImageUrl(artOrImg(card, img)) + `?r=${tries}` : `${url}?r=${tries}`;
+  const onErr = () => {
+    if (tries >= 4) return setBroken(true);
+    const n = tries + 1;
+    setTimeout(() => setTries((t) => (t === n - 1 ? n : t)), 800 * n + Math.random() * 1200);
+  };
   useSyncExternalStore(landSub, () => (url ? LAND.get(url) : null));
   const natLand = !!url && LAND.get(url) === true;
   const side = sidewaysArt(card);
@@ -810,11 +820,11 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
     return (
       <div onClick={onClick} style={{ width, height: h, position: "relative", overflow: "hidden", borderRadius: Math.max(3, Math.min(width, h) / 16), background: T("#ece3cf"), cursor: onClick ? "pointer" : "default", flexShrink: 0, ...style }}>
         <img
-          src={url}
+          src={src}
           alt={card.n}
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={() => setBroken(true)}
+          onError={onErr}
           onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
           style={{ position: "absolute", left: "50%", top: "50%", width: h, height: width, objectFit: "cover", transform: `translate(-50%,-50%) rotate(${turn}deg)`, display: "block" }}
         />
@@ -822,11 +832,11 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
     );
   return (
     <img
-      src={url}
+      src={src}
       alt={card.n}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setBroken(true)}
+      onError={onErr}
       onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
       onClick={onClick}
       style={{ width, height: h, objectFit: "cover", borderRadius: Math.max(3, width / 16), background: T("#ece3cf"), cursor: onClick ? "pointer" : "default", flexShrink: 0, display: "block", ...style }}
