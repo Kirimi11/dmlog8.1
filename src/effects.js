@@ -2282,7 +2282,9 @@ export function parseFace(e, kind) {
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {
       const odm = l.match(/^【OD:([^】]*)】/);
-      const st = withModes(l.replace(/^【OD:[^】]*】/, ""), opts);
+      let st = withModes(l.replace(/^【OD:[^】]*】/, ""), opts);
+      // 担当 matakanarazu：呪文の「このカードを出す」（必ず行う）は聞かずに自動で出す（出た時の能力は使う：SoloPlay.jsx の selfPutOut）
+      if (/^このカードを出す。?$/.test(l)) st = st.map((x) => (x.k === "self" && x.to === "battle" && !x.may ? { ...x, auto: true, text: "このカードを出す" } : x));
       res.steps.push(...(odm ? st.map((x) => ({ ...x, od: odm[1] })) : st));
     });
   } else {

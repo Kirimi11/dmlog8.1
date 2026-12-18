@@ -7451,6 +7451,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (hasKwLine(c.c, "シールド・フォース") && s0.z.shield.length) out.push([{ k: "sfpick", src: id, may: true }]);
     return out;
   };
+  // 担当 matakanarazu：効果でこのカード自身を動かす（手で「する」を押した時も、自動で進めた時も同じ出し方）。
+  // バトルゾーンの外から出たら「出た時」の能力を返す（noEtb：エスケープなどで残るだけのときは返さない）
+  const selfPutOut = (id, x, ev) => {
+    const s0 = live.current;
+    const from = zoneOf(s0, id);
+    if (from || parentOf(s0, id))
+      change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
+        place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
+        if (ev) stackEvo(s, id, ev);
+      });
+    return x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : [];
+  };
   const effFor = (id, mode) => {
     // 置換効果でバトルゾーンに出なかったクリーチャーは「出た時」を使えない
     if (mode === "creature" && noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) return null;
@@ -8108,9 +8120,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
           return [];
         }
-        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(x.etb ? (x.sum ? `効果：《${sc.n}》をコストを支払わずに召喚` : `効果：《${sc.n}》をバトルゾーンに出す`) : `効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle", { ...(x.tap ? { tap: true } : {}), ...(x.sum ? { summon: true } : {}) })); // 担当 twin：sum＝召喚
-        // ニンジャ・チェンジなどで出たときは「出た時」の能力も使う
-        if (x.etb && opt.auto && sc) return [effFor(x.src, "creature")].filter(Boolean);
+        // 担当 matakanarazu：自動で出す（「このカードを出す」・ベンゾの「クリーチャー側を出す」・ニンジャ・チェンジなど）も、手で「する」を押した時と同じ出し方で「出た時」を使う
+        if (sc && !x.noEtb) return zoneOf(s0, x.src) === "battle" ? [] : selfPutOut(x.src, x, null);
+        // エスケープなど（noEtb）：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
+        if (sc && zoneOf(s0, x.src) && zoneOf(s0, x.src) !== "battle") change(`効果：《${sc.n}》はバトルゾーンに残る`, (s) => place(s, x.src, "battle", { ...(x.tap ? { tap: true } : {}), ...(x.sum ? { summon: true } : {}) }));
         return [];
       }
       case "usecard": {
@@ -9329,12 +9342,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.to === "battle" && from !== "battle" && !x.noEtb && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
-      if (from || parentOf(st, id))
-        change(x.sum && x.to === "battle" ? `効果：《${st.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : `効果：《${st.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-          place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
-          if (ev) stackEvo(s, id, ev);
-        });
-      return fxNext([], false, x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : []);
+      return fxNext([], false, selfPutOut(id, x, ev)); // 担当 matakanarazu：自動で進めた時（runStep の self）と同じ出し方
     }
     fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
   };
