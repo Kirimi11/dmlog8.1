@@ -48,6 +48,7 @@ import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } 
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
+import { gsCands, gsBest, noAtkNow, markNoAtk } from "./fx/gstrike.js"; // 担当 gstrike
 import { gsA18, ninjaA18, sealGoneA18, manaUntapA18, bottomDrawA18 } from "./fx/a18.js"; // 担当 a18：G・ストライク・ニンジャ・ストライクを使った時・封印がすべてなくなった時・多色マナのアンタップ・山札の下に置いた時
 import { ninjaWhy, atkWhy, askOverride, exileBlocked, gzEval } from "./fx/a20.js"; // 担当 a20：使える条件の判定（ニンジャ・ストライク・侵略・エグザイル・G・ゼロ）
 import { fxc5Run, fortLeftC5, gachiWinC5, oppShieldLeftC5, allyBrkC5 } from "./fx/c5.js"; // 担当 c（4回目）
@@ -695,7 +696,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).noAtkT != null && c(id).noAtkT === st.turn ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す） */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -775,6 +776,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 処理中の効果：{ src, steps, i, sel: [], all }
   const [fx, setFx] = useState(null);
   // ブレイクなどで手札に来たカードの S・トリガー・G・ストライク・S・バックの宣言（待機中の効果とは別）
+  const gsDoneRef = useRef({ k: "", ids: [] }); // 担当 gstrike：このターンにG・ストライクで選んだ相手のクリーチャーの位置
   const [trigAsk, setTrigAsk0] = useState(null); // { st: [S・トリガー], gs: [G・ストライク], sb: [S・バック], off: [使わないもの "k:id"] }
   const trigAskRef = useRef(null);
   const kaihouEffRef = useRef(null); // 禁断解放・禁断爆発・零龍卍誕した時の効果（change の中から使う）
@@ -3537,6 +3539,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (from === "battle" && to !== "battle" && s.tmp && s.tmp.length) s.tmp = s.tmp.filter((t) => t.id !== id);
+    if (from === "battle" && to !== "battle" && c.noAtkT != null) delete c.noAtkT; // 担当 gstrike：離れたら別のカード（G・ストライクなどの「攻撃できない」は消える）
     // 下の面で唱えたツインパクトは、手札・山札・シールドに行ったら元の向きに戻す
     if (c.c && c.c._sw && ["hand", "deck", "shield", "gr", "hyper"].includes(to)) c.c = c.c._sw;
     if (to !== "shield") delete c.sh0;
@@ -5072,6 +5075,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const attack = (id, target, tidx) => {
     const c = st.cards[id];
+    if (noAtkNow(c, st)) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
     const ban = c && c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c, banCtx(id)) : null;
     if (ban && ban[target === "player" ? "player" : "creature"]) return flash(`《${c.n}》は${ban.why ? `「${ban.why}」ので、` : atkBan(c.c, {}) ? "" : "このターンにエレメントが破壊されていないので、"}${target === "player" ? "相手プレイヤー" : "クリーチャー"}を攻撃できません`, 3500);
@@ -6165,6 +6169,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     applyAct(ids, m.zone, m, by);
   };
   const applyAct = (ids, from, m, by) => {
+    // 担当 gstrike：G・ストライクで選ばれた：このターン、そのクリーチャーは攻撃できない（攻撃中なら、その攻撃は止まらない：公式Q&A 39515）
+    if (m.to === "noatk") {
+      const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
+      change(`${by}の${m.gs ? "G・ストライク" : "効果"}：${names}はこのターン攻撃できない`, (s) => markNoAtk(s, ids));
+      return flash(`${by}の${m.gs ? "G・ストライク" : "効果"}：${names}はこのターン攻撃できません`, 4000);
+    }
     if (m.to === "tmp") {
       // このターンだけの効果（パワー・能力の無視など）：相手のターンが終わるまで（＝次の自分のターンのはじめまで）
       const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
@@ -10498,6 +10508,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     st.cards[id].hy ? (
       <span style={{ position: "absolute", right: -4, top: -6, zIndex: 4, padding: "0 5px", borderRadius: 8, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 9.5, fontWeight: 800, lineHeight: "16px", border: "1.5px solid #fff", pointerEvents: "none" }}>ハイパー</span>
     ) : null;
+  // 担当 gstrike：このターン攻撃できない（相手のG・ストライク・カルマ コットンなど）。自分のターンの間だけ出す（ターンが変われば消える）
+  const naTag = (id) =>
+    noAtkNow(st.cards[id], st) && st.cards[id].up !== false && isCreature(st.cards[id].c || {}) && (!vs || vsTurn !== "opp") ? (
+      <span data-noatk={id} title="このターン攻撃できない" style={{ position: "absolute", left: "50%", top: "30%", transform: "translateX(-50%)", zIndex: 4, padding: "0 4px", borderRadius: 8, background: "#7a2230", color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "15px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>攻撃できない</span>
+    ) : null;
   // 封印：ついている数（封印されたクリーチャーは能力がなく、攻撃・ブロックできず、選ばれない）
   const slTag = (id) =>
     (st.cards[id].seal || []).length ? (
@@ -10747,6 +10762,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {c && c.p && !b.nc && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                 {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                 {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
+                {b.nk && vsTurn === "opp" ? <span data-oppnoatk={i} title="このターン攻撃できない" style={{ position: "absolute", left: "50%", top: "30%", transform: "translateX(-50%)", zIndex: 3, padding: "0 3px", borderRadius: 6, background: "#7a2230", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>攻撃できない</span> : null /* 担当 gstrike */}
                 {b.u > 0 && (
                   <span onClick={() => b.un && setOppUnder({ n: b.n, un: b.un })} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
                     +{b.u}
@@ -10807,6 +10823,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {exTag(id)}
               {hyTag(id)}
               {slTag(id)}
+              {naTag(id)}
               {eqTag(id)}
             </div>,
             auraStack(id, bw),
@@ -11181,6 +11198,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         {c && c.p && !b.nc && <span style={{ position: "absolute", left: "50%", bottom: 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                         {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                         {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
+                        {b.nk && vsTurn === "opp" ? <span data-oppnoatk={i} title="このターン攻撃できない" style={{ position: "absolute", left: "50%", top: "30%", transform: "translateX(-50%)", zIndex: 3, padding: "0 3px", borderRadius: 6, background: "#7a2230", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>攻撃できない</span> : null /* 担当 gstrike */}
                         {b.u > 0 && (
                           <span onClick={() => b.un && setOppUnder({ n: b.n, un: b.un })} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
                             +{b.u}
@@ -12085,9 +12103,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               } else if (x.k === "gstrike") {
                 // G・ストライク：相手のクリーチャーを1体選ぶと、そのターンは攻撃できない
-                const opps = vs && oppSnap ? oppSnap.battle.map((b, i) => ({ i, n: b.n, nc: b.nc })).filter((b) => b.n && !b.nc) : [];
-                const done = (txt, send) => {
-                  if (send) vsSend({ t: "req", by: srcName, text: send });
+                // 担当 gstrike：攻撃中のクリーチャーも選べる（その攻撃は止まらない・公式Q&A 39515）。ジャストダイバー・ラビリンス・封印（ns）・効果の「選ばれない」（nx）・「〜によって選ばれない」は選べない
+                const gsList = vs && oppSnap ? oppSnap.battle : [];
+                const gsK = `${st.turn}:${vsTurn}`;
+                const opps = gsCands(gsList, (o) => !!oppCard(o.n) && (!isCreature(oppCard(o.n)) || selBanOpp(oppCard(o.n), { kind: "gstrike" }, gsList, o.b)), gsDoneRef.current.k === gsK ? gsDoneRef.current.ids : []);
+                const gsPick = gsBest(opps); // CPU：まだ攻撃できる（アンタップ・まだ止めていない）いちばん強いクリーチャー
+                const done = (txt, o) => {
+                  if (o) gsDoneRef.current = { k: gsK, ids: [...(gsDoneRef.current.k === gsK ? gsDoneRef.current.ids : []), o.i] };
+                  if (o) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "noatk", gs: 1, text: `G・ストライク：《${o.n}》はこのターン攻撃できない` }, srcName, [o.i]); // 担当 gstrike：相手の画面でそのクリーチャーに「このターン攻撃できない」を付ける
                   change(txt, () => {});
                   fxNext();
                 };
@@ -12099,9 +12122,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         {opps.map((o) => {
                           const oc = oppCard(o.n);
                           return (
-                            <div key={o.i} onClick={() => done(`G・ストライク：相手の《${o.n}》はこのターン攻撃できない`, `G・ストライク：《${o.n}》（左から${o.i + 1}番目）はこのターン攻撃できません`)} style={{ cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4, padding: 1, textAlign: "center", fontSize: 10, width: 56 }}>
+                            <div key={o.i} data-gscand={o.i} {...(gsPick === o ? { "data-cpupick": 1 } : {})} onClick={() => done(`G・ストライク：相手の《${o.n}》（左から${o.i + 1}番目）はこのターン攻撃できない`, o)} style={{ cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4, padding: 1, textAlign: "center", fontSize: 10, width: 56 }}>
                               {oc ? <CardImage card={oc} name={o.n} width={52} /> : <CardBack w={52} />}
-                              選ぶ
+                              {o.nk ? "止めている" : o.tap ? "選ぶ（タップ中）" : "選ぶ"}
                             </div>
                           );
                         })}
@@ -13592,6 +13615,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {exTag(id)}
               {hyTag(id)}
               {slTag(id)}
+              {naTag(id)}
               {eqTag(id)}
             </div>,
             auraStack(id, 56),
@@ -14542,6 +14566,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 )}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && (
                   <>
+                    {!noAtkNow(selCard, st) /* 担当 gstrike：このターン攻撃できない印があれば攻撃ボタンを出さない（ブロックはできる） */ && (<>
                     <button
                       onClick={() => {
                         attack(sel, "player");
@@ -14560,6 +14585,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     >
                       ⚔ クリーチャーを攻撃
                     </button>
+                    </>)}
                     {kwsOf(sel).has("ブロッカー") && (
                       <button
                         onClick={() => {
@@ -14574,6 +14600,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 )}
                 {selFrom === "battle" && selCard.c && selCard.c._tcOrg && <div style={{ width: "100%", fontSize: 11, color: P.accent }}>タマシード/クリーチャー：{(r => (r && r.grave ? `自分の墓地にカードが${r.grave}枚以上` : r ? `自分の${r.civ}のクリーチャー・タマシードが合計${r.n}つ以上` : "条件"))(tamaCreRule(selCard.c._tcOrg))}ないので、いまはクリーチャーではなくタマシードとして扱います（攻撃・ブロックできません）</div>}
+                {selFrom === "battle" && isCreature(selCard.c) && noAtkNow(selCard, st) && (!vs || vsTurn !== "opp") && <div style={{ width: "100%", fontSize: 11, color: "#c0392b", fontWeight: 700 }}>このターンは攻撃できません（相手のG・ストライクなどの効果）</div> /* 担当 gstrike */}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && sickOf(sel) && <div style={{ width: "100%", fontSize: 11, color: P.accent }}>このターンに出たので召喚酔い中です（攻撃はそのまま記録できます）{keywordsOf(selCard.c).has("マッハファイター") ? "。マッハファイターなのでクリーチャーは攻撃できます" : ""}{plHaste(sel) ? "。このターンはプレイヤーを攻撃できます" : ""}</div>}
                 {(selFrom === "battle" || selFrom === "mana") && (
                   <button
