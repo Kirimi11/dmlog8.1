@@ -30,3 +30,15 @@ export function destroyedIds(prev, n, isCr) {
   const back = n.desGo || [];
   return prev.z.battle.filter((id) => (n.z.grave.includes(id) || back.includes(id)) && prev.cards[id] && prev.cards[id].c && isCr(prev.cards[id].c));
 }
+
+// 破壊の儀の「このターン中、他に2体以上破壊されていたら」は、お互いのクリーチャーを数える（「自分の」と書いていない）
+// 対戦では自分と相手のターンを分けて数える（key：一人回しは turn、対戦は `${turn}:${vsTurn}`）
+// ・addDes(rec, key, d) … このターンの数に d を足す（ターンが変わっていたら数えなおす。0 より小さくしない：相手が「戻す」をした時）
+// ・desCount(own, opp, key) … 自分の分と相手の分を足した、このターンに破壊されたクリーチャーの数
+// 相手の分は、相手の盤面の送り（dk：このゲームで破壊された自分のクリーチャーの数の合計）の増えた分で知る。合計なので、送りを取りこぼしても1回ずつ数える
+export const desKey = (turn, vs, vsTurn) => (vs ? `${turn}:${vsTurn}` : `${turn}`);
+export function addDes(rec, key, d) {
+  const base = rec && rec.k === key ? rec.n : 0;
+  return { k: key, n: Math.max(0, base + d) };
+}
+export const desCount = (own, opp, key) => (own && own.k === key ? own.n : 0) + (opp && opp.k === key ? opp.n : 0);

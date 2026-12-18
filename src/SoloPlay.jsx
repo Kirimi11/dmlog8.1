@@ -31,7 +31,7 @@ import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } fro
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
-import { zeronStay, muOf, destroyedIds } from "./fx/zeron.js"; // 担当 zeron
+import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount } from "./fx/zeron.js"; // 担当 zeron
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { atkIgnoreS2, mustAtkS2, teamNoBlockS2, unattackS2, teamUnattackS2, untapAtkS2, plHasteS2, teamHasteS2, newBanS2, selBanS2, teamSelBanS2, redirS2, battleSafeS2, teamBattleSafeS2, manaTapS2, restrictNotesS2, newNoBlockS2 } from "./fx/s2.js"; // 担当 s2
@@ -716,6 +716,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)) || s7Rules(c(id).c).some((r) => r.k === "tapin" && r.who === "oppmana" && !r.lbl))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
     hand: st.z.hand.length,
+    dk: st.desN || 0, // 担当 zeron：このゲームで破壊された自分のクリーチャーの数の合計（相手の破壊の儀で数える）
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
     b7: b7Snap(st), // このターンの出来事の記録（シールドが離れた・手札を捨てた数。担当b 6回目：src/fx/b7.js）
     deck: st.z.deck.length,
@@ -931,6 +932,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppFxRef = useRef(false); // 相手の効果で自分のカードが動いている間
   const h3WhoRef = useRef(null); // 担当 hunt3：いま処理している相手の効果の who（相手が選んだ・ランダムなどの時だけ、かけた側にログを返す）
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
+  const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
+  const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
   const oppDestRef = useRef(""); // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
   const oppS1Ref = useRef(null); // 担当 s1：相手の盤面の変化から、自分のカードの能力（src/fx/s1.js の s1OppHits）
   const s1Mem = useRef({}); // 担当 s1：各ターン1回・引いた枚数などの記録
@@ -1331,6 +1334,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               if (ent.length && oppEnterRef.current) oppEnterRef.current(ent.map((x) => x.n));
               if (ent.length && oppEnterC4Ref.current) oppEnterC4Ref.current(ent, prevSnap, r.opp);
               // 相手が自身の手札を捨てた時（謀遠 テレスコ＝テレス）：相手の盤面の「手札から捨てた数」が増えたぶん（自分の効果で捨てさせたときも）
+              // 担当 zeron：相手のクリーチャーが破壊された数（GRクリーチャー・サイキックが戻ったものも。合計の増えた分だけ）
+              if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dk || 0) !== (prevSnap.dk || 0) && oppDesFxRef.current) oppDesFxRef.current((r.opp.dk || 0) - (prevSnap.dk || 0));
               if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dc || 0) > (prevSnap.dc || 0) && oppDiscRef.current) oppDiscRef.current(Math.min(10, r.opp.dc - (prevSnap.dc || 0)));
               // 担当 seikimatsu：相手が手札から捨てたカード（手札→墓地。唱えたものは除く）の名前を、「相手が手札から呪文を捨てた時」に渡す
               if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dc || 0) > (prevSnap.dc || 0) && oppDiscSpRef.current) {
@@ -1959,13 +1964,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const desIds = destroyedIds(prev, n, isCreature); // 担当 zeron：GRクリーチャー・サイキックの破壊も数える
       const desN = desIds.length;
       // ids：このターンに破壊された自分のクリーチャー（担当 a：「このターンに破壊された自分のクリーチャーをすべて墓地から出す」で使う）
+      // 担当 zeron：破壊の儀はお互いのクリーチャーを数える。desN（合計）は相手に送り、desV はこのターン（対戦では自分と相手のターンを分ける）の自分の分
+      const dKey = desKey(n.turn, vs, vsTurn);
+      if (desN) (n.desN = (n.desN || 0) + desN), (n.desV = addDes(n.desV, dKey, desN));
       if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN, ids: [...(n.desT && n.desT.t === n.turn ? n.desT.ids || [] : []), ...desIds] };
       if (opt.auto && n.z.battle.some((id) => n.cards[id].zm)) {
         const rit = (nm) => n.z.battle.find((id) => n.cards[id].up && n.cards[id].n === nm && /零龍星雲/.test(n.cards[id].c.t || ""));
         const hit = [];
         if (rit("墓地の儀") && n.z.grave.some((id) => !prev.z.grave.includes(id)) && n.z.grave.length >= 8) hit.push(rit("墓地の儀"));
         if (rit("復活の儀") && n.z.battle.some((id) => prev.z.grave.includes(id))) hit.push(rit("復活の儀"));
-        if (rit("破壊の儀") && desN && n.desT.n >= 3) hit.push(rit("破壊の儀"));
+        if (rit("破壊の儀") && desN && desCount(n.desV, oppDesRef.current, dKey) >= 3) hit.push(rit("破壊の儀")); // 担当 zeron：相手のクリーチャーの分も足す
         if (hit.length) setTimeout(() => queueRef.current && queueRef.current(hit.map((g) => ritEffRef.current && ritEffRef.current(g)).filter(Boolean)), 0);
       }
     }
@@ -4979,6 +4987,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const mine = s0.z.battle.filter((w) => s0.cards[w].up && s0.cards[w].c && !(s0.cards[w].seal || []).length).map((w) => ({ w, n: s0.cards[w].n, c: s0.cards[w].c }));
     const effs = oppEnterC4Run(ent, prev, snap, { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length }).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
     if (effs.length) queue(effs);
+  };
+  // 担当 zeron：相手のクリーチャーが d 体破壊された（d が負なら、相手が「戻す」で取り消した）。自分の破壊の儀の条件を満たしたら、リンクするか聞く
+  oppDesFxRef.current = (d) => {
+    const s0 = live.current;
+    const key = desKey(s0.turn, vs, vsTurn);
+    oppDesRef.current = addDes(oppDesRef.current, key, d);
+    if (!(d > 0) || !opt.auto || !s0.z.battle.some((id) => s0.cards[id].zm)) return;
+    const g = s0.z.battle.find((id) => s0.cards[id].up && s0.cards[id].n === "破壊の儀" && /零龍星雲/.test((s0.cards[id].c && s0.cards[id].c.t) || ""));
+    if (g && desCount(s0.desV, oppDesRef.current, key) >= 3 && ritEffRef.current) {
+      const e = ritEffRef.current(g);
+      if (e) queue([e]);
+    }
   };
   // lost：[{ n, from: "battle" }]（相手のバトルゾーンから墓地へ行ったカード）
   const oppLossFx = (lost) => {

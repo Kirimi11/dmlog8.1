@@ -3,7 +3,7 @@
 // ②フォーエバー・オカルトの代わりのコスト（クリーチャーを3体破壊）は読める。離れないクリーチャーは候補から外す（SoloPlay.jsx の cantLeave）
 // ③破壊の儀：GRクリーチャー・サイキックが破壊されて超GR・超次元に戻ったのも「破壊された」と数える。マナに置く置換などは数えない
 import fs from "fs";
-import { zeronStay, muOf, destroyedIds, isZeronCard, pow0Stay, zeronGuard } from "../src/fx/zeron.js";
+import { zeronStay, muOf, destroyedIds, isZeronCard, pow0Stay, zeronGuard, desKey, addDes, desCount } from "../src/fx/zeron.js";
 import { altCostE } from "../src/fx/e.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
@@ -37,5 +37,16 @@ eq("墓地・GR・サイキックは破壊、マナに置く置換とオーラ�
 eq("desGo がなければ前と同じ（墓地だけ）", destroyedIds(prev, { ...n, desGo: undefined }, isCr), ["a"]);
 eq("GRの行き先を変えたら破壊として覚える（place）", /if \(to === "grave" && isCreature\(s\.cards\[id\]\.c\)\) s\.desGo = /.test(src), true);
 eq("破壊の儀の数は destroyedIds で数える", /const desIds = destroyedIds\(prev, n, isCreature\)/.test(src), true);
+// 4. 対戦：相手のクリーチャーが破壊された分も破壊の儀に数える（「クリーチャーが破壊された時」はお互いのクリーチャー）
+eq("破壊の儀の文は「自分の」と書いていない", /^クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら/.test(ht.e), true);
+const k1 = desKey(3, true, "opp"), k2 = desKey(3, true, "me");
+eq("対戦では自分と相手のターンを分ける", [k1, k2, desKey(3, false)], ["3:opp", "3:me", "3"]);
+let own = addDes(null, k1, 1), opp = addDes(null, k1, 2);
+eq("自分1体＋相手2体（GR込み）で3体", desCount(own, opp, k1), 3);
+eq("ターンが変わったら数えなおす", [desCount(own, opp, k2), addDes(opp, k2, 1).n], [0, 1]);
+eq("相手が戻したら減らす（0より小さくしない）", [addDes(opp, k1, -1).n, addDes(opp, k1, -5).n], [1, 0]);
+eq("盤面の送りに dk（破壊された数の合計）を入れる", /dk: st\.desN \|\| 0/.test(src), true);
+eq("相手の dk の増えた分を数える", /\(r\.opp\.dk \|\| 0\) - \(prevSnap\.dk \|\| 0\)/.test(src), true);
+eq("自分の破壊でも相手の分を足す", /desCount\(n\.desV, oppDesRef\.current, dKey\) >= 3/.test(src), true);
 console.log(ng ? `NG ${ng}` : "ALL OK");
 if (ng) process.exit(1);
