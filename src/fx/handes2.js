@@ -132,6 +132,36 @@ export function h2BattleRepl(c) {
 // 円舞の使徒ラストル：「相手のターン中、自分の手札を捨てる時、その手札のかわりにこのクリーチャーを破壊すれば1枚も捨てなくてよい」
 export const h2IsLastoru = (c) => /相手のターン中、自分の手札を捨てる時、その手札のかわりにこのクリーチャーを破壊すれば1枚も捨てなくてよい/.test(String((c && c.e) || "").normalize("NFKC").replace(/\s+/g, ""));
 
+// 手札を捨てる時、墓地に置くかわりの能力（3回目）：SoloPlay.jsx の place が、使えるなら墓地に置かずに手札に止め（h2p）、
+//  選んでから直接動かす（墓地を通らないので「墓地に置かれた時」「捨てた時」「墓地を離れた時」・墓地の枚数は働かない：公式Q&A 2021.9.24・2024.7.19）。
+// h2MadStepsOf：捨てるカード自身の置き換え（マッドネス）の手順。opp＝相手の効果で捨てる（true）／一人回しで手で捨てた（"ask"）
+export function h2MadStepsOf(c, opp, effectsOf) {
+  if (!c || !h2IsMad(c)) return [];
+  const out = [];
+  const e = effectsOf(c, "selfdisc");
+  if (e && e.steps && e.steps.length) out.push({ opp: false, steps: e.steps });
+  const eo = opp ? effectsOf(c, "selfdisco") : null;
+  if (eo && eo.steps && eo.steps.length) out.push({ opp: true, steps: eo.steps });
+  return out;
+}
+// h2HoldKindOf：手札から墓地に置く時、止めるか。"last"＝相手のターン中で円舞の使徒ラストルがある／"repl"＝マッドネス・アモデゴラス・グラディアン／null＝そのまま捨てる
+//  ctx：{ oppTurn（対戦の相手のターン中）, effectsOf, ignored(id)（能力が無視されている）, gradUsed(b)（グラディアンをこのターンに使った）, isCreature, costOf }
+export function h2HoldKindOf(s, id, o, ctx) {
+  const c = s.cards[id] && s.cards[id].c;
+  if (!c) return null;
+  const srcs = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
+  if (o.h2ok !== "last" && ctx.oppTurn && srcs.some((b) => h2IsLastoru(s.cards[b].c))) return "last";
+  if (!(ctx.ignored && ctx.ignored(id)) && h2MadStepsOf(c, o.h2opp, ctx.effectsOf).length) return "repl";
+  return srcs.some((b) => {
+    const r = h2BattleRepl(s.cards[b].c);
+    if (!r) return false;
+    if (r.kind === "mana") return true;
+    return ctx.isCreature(c) && (ctx.costOf(c) || 0) <= r.max && !(ctx.gradUsed && ctx.gradUsed(b));
+  })
+    ? "repl"
+    : null;
+}
+
 // 続きの手順で「捨てたカード」を使うか（見ないで選ぶ時に、自分の画面で選んで名前を覚えるため）
 export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2));
 

@@ -79,7 +79,7 @@ import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC } from "./fx/leftoverC.js
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
-import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
+import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
@@ -877,6 +877,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const pendRef = useRef([]); // バトルゾーンを離れた時に誘発した効果（盤面を変えたあとで待機に入れる）
   const queueRef = useRef(null);
   const evoPendRef = useRef([]);
+  const h2HoldFlushRef = useRef(null); // 担当 handes2
+  const h2HoldRef = useRef([]); // 担当 handes2：手札を捨てる時の置き換え（かわりに出す・マナに置く・ラストル）を選ぶまで手札に止めたカード（1回の動きごと）
   // シンカパワー：進化した直後に、待機へ入れる（効果自動処理がオフなら知らせるだけ）
   // 担当 drache2：盤面を変えた直後（change の中）からも呼ぶ。前は描画のあと（useEffect）だけで、進化クリーチャーの「出た時」が先に始まって、
   // 好きな順番で選べないことがあった（公式Q&A 46499：「進化元になる時」は進化クリーチャーが出てから使い、「出た時」と好きな順番）
@@ -1885,6 +1887,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => queueRef.current && queueRef.current(effs), 0);
       }
     }
+    // 担当 handes2：手札を捨てる時の置き換えを選ぶまで手札に止めたカード
+    let h2Only = false;
+    if (n.h2Hold) {
+      const why = (/^(.*?の(?:効果|能力))：/.exec(label0) || [])[1] || (/^効果：/.test(label0) && fxRef.current && fxRef.current.name ? `《${fxRef.current.name}》の効果` : "");
+      const hh = n.h2Hold.map((x) => ({ ...x, why }));
+      delete n.h2Hold;
+      // 止めただけ（ゾーンが何も変わらない）なら、ログに行を足さない（選んだ結果を1行で出す）
+      h2Only = Object.keys(n.z).every((k) => (prev.z[k] || []).length === n.z[k].length && n.z[k].every((v, j) => v === prev.z[k][j]));
+      if (!h2Only) label += hh.some((x) => x.k === "last") ? "（円舞の使徒ラストルの能力を使うか選ぶまで、手札は捨てない）" : `（${hh.map((x) => `《${n.cards[x.id].n}》`).join("・")}は墓地に置くかわりの能力を使うか選ぶ）`;
+      h2HoldRef.current.push(hh);
+      setTimeout(() => h2HoldFlushRef.current && h2HoldFlushRef.current(), 0);
+    }
     if (n.a16Q) { const q = n.a16Q; delete n.a16Q; setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.z.battle.includes(x.w)).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a16draw"))), 0); } // 担当 a16
     if (n.a15Q) { const q = n.a15Q; delete n.a15Q; setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "s4repl"))), 0); } // 担当 a15：置換のあとの続きの手順
     if (opt.auto) { // 担当 a18：多色カードをアンタップ（ポミリン）・山札の一番下に置いた時（ヤッタレ総長）・封印がすべてなくなった時（VV-8・髑髏魔城）（src/fx/a18.js）
@@ -2050,6 +2064,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     mugetsuCheck(prev, n);
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     loopTrack(label, n);
+    if (h2Only) return void setHist((h) => ({ ...h, entries: h.entries.map((e, j) => (j === h.idx ? { ...e, st: n } : e)) })); // 担当 handes2：止めただけの動きは、いまの操作の盤面に入れる（ログの行は足さない）
     setHist((h) => {
       return pushHist(h, { label, turn: n.turn, st: n, at: Date.now() }, histMax()); // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
     });
@@ -3255,8 +3270,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ev === "draw" && !drawFitA16(t, { myTurn: !vs || vsTurn !== "opp", nth: s.drawT || 0, deck: s.z.deck.length })) return; // 担当 a16：1枚目・はじめて・山札の枚数などの条件に合わない時は知らせない
       // 「山札の最後の1枚を引く時」は、引いている自分の山札が残り1枚（以下）の時だけ（担当 不具合さがし2）
       if (ev === "draw" && /山札の最後の1枚/.test(t) && s.z.deck.length > 1) return;
-      if (ev === "discard" && /自分が手札を捨てる時、墓地に置くかわりにマナゾーン|手札から捨てる時、それらを墓地に置くかわりにすべて出して/.test(String(t).replace(/\s+/g, ""))) return; // 担当 handes2：アモデゴラス・グラディアンは自動で処理する（h2BattleEffs）
-      if (ev === "discard" && vs && (oppFxRef.current || (fxRef.current && (fxRef.current.steps || []).some((y) => y && y.k === "h2disc"))) && /その手札のかわりにこのクリーチャーを破壊すれば/.test(String(t).replace(/\s+/g, ""))) return; // 担当 handes2：相手の効果で捨てる時のラストルは自動で聞く
+      if (ev === "discard" && /自分が手札を捨てる時、墓地に置くかわりにマナゾーン|手札から捨てる時、それらを墓地に置くかわりにすべて出して/.test(String(t).replace(/\s+/g, ""))) return; // 担当 handes2：アモデゴラス・グラディアンは自動で処理する（h2HoldKind・h2AskSteps）
+      if (ev === "discard" && vs && opt.auto && /その手札のかわりにこのクリーチャーを破壊すれば/.test(String(t).replace(/\s+/g, ""))) return; // 担当 handes2：ラストルは捨てる前に自動で聞く（相手の効果は vsApply、自分の効果は h2HoldKind）
       const key = `${s.turn}:${nm}:${t}`;
       if (s7Seen.current.has(key)) return;
       s7Seen.current.add(key);
@@ -3362,6 +3377,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 担当 handes2：手札を捨てる時、墓地に置くかわりの能力（マッドネス・アモデゴラス・グラディアン・ラストル）が使えるなら、墓地には置かずに手札に止めて、使うか選んでから直接動かす
+    // （墓地を通ると「墓地に置かれた時」「捨てた時」「墓地を離れた時」や墓地の枚数が誤って働くため。公式Q&A 2021.9.24・2024.7.19）
+    if (from === "hand" && to === "grave" && !o.cast && o.h2ok !== true) {
+      const hk = h2HoldKind(s, id, o);
+      if (hk) {
+        s.h2Hold = [...(s.h2Hold || []), { id, k: hk, opp: o.h2opp || false }];
+        s.cards[id] = { ...s.cards[id], h2p: 1 };
+        return;
+      }
+    }
+    if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
     if (o.upTop && from === "shield") qa7UpTop(s, id); // 担当 qa7：束の一番上の表向きのカードだけ動かす（下のカードはシールドに残る）
     // 超次元ゾーンのドラグハート・サイキックを裏の面（龍解・覚醒した面）で出す（o.back：裏で出すカードのid の配列）
     if (to === "battle" && from && from !== "battle" && Array.isArray(o.back) && o.back.includes(id)) {
@@ -3712,7 +3738,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const und = from === "battle" && to !== "battle" && !/スター進化|G-NEO/.test((st.cards[id].c && st.cards[id].c.t) || "") ? st.cards[id].under || [] : [];
     const undT = und.length && ["grave", "mana", "hand"].includes(to) ? `（重なっていた${und.map((u) => `《${st.cards[u].n}》`).join("")}も1枚ずつ${destName(to, o)}へ）` : "";
     change(`${nm}を${from ? ZN[from] : "重なりの下"}から${destName(to, o)}へ${evoText(ev)}${undT}`, (s) => {
-      place(s, id, to, o);
+      place(s, id, to, to === "grave" && !vs ? { h2opp: "ask", ...o } : o); // 担当 handes2：一人回しで手で捨てた時は、相手のカードで捨てたことにして置き換えを使えるようにする
       if (ev) stackEvo(s, id, ev);
     });
     if (!o.noFx) cipFor([id], from, to);
@@ -3767,11 +3793,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 手札から捨てたとき：バトルゾーンのジョット・ガン・ジョラゴンなどで、捨てたカードの「出た時」の能力を使える
   const discardTrig = (ids, opp) => {
     const s0 = live.current;
-    return selfDiscEffs(ids, opp).concat(h2BattleEffs(ids), s0.z.battle
+    return selfDiscEffs(ids, opp).concat(s0.z.battle
       .map((b) => {
         const d = discardBorrow(s0.cards[b].c);
         if (!d) return null;
-        const hit = ids.filter((id) => matchFilter(d.f, s0.cards[id].c) && usableCip(s0.cards[id].c).length);
+        const hit = ids.filter((id) => s0.z.grave.includes(id) /* 担当 handes2：置き換えで墓地に置かれなかったカードでは誘発しない（公式Q&A 2021.9.24） */ && matchFilter(d.f, s0.cards[id].c) && usableCip(s0.cards[id].c).length);
         return hit.length ? mkEff(b, s0.cards[b].n, [{ k: "borrow", ref: "list", ids: hit, may: true, f: {}, cond: d.cond, src: b }], "discard") : null;
       })
       .filter(Boolean)
@@ -3794,26 +3820,69 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 a（13回目）：捨てたカード自身の「手札から捨てられた時」（src/fx/a13.js の A13_TRIG）
   //   opp：true＝相手の効果で捨てた（「相手の〜によって」のものも使う）。"ask"＝一人回しで手で捨てた（相手のカードで捨てたことにするか選ぶ）
-  // 担当 handes2：バトルゾーンの「自分が手札を捨てる時、墓地に置くかわりに〜」（魔素縫合 アモデゴラス：マナゾーンへ／グラディアン・バレット・ドラゴン：コスト3以下のクリーチャーを出す）
-  const h2BattleEffs = (ids) => {
-    if (!opt.auto) return [];
+  // 担当 handes2：手札を捨てる時、墓地に置くかわりの能力が使えるか（place で手札に止めるか）
+  //   "last"＝相手のターン中で、円舞の使徒ラストルがある（破壊すれば1枚も捨てない）／"repl"＝捨てるカード自身（マッドネス）・アモデゴラス・グラディアンの置き換え
+  const h2Srcs = (s) => s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
+  const h2GradKey = (b, s) => `${b}:${s.turn}:${vsTurnRef.current === "opp" ? "o" : "m"}:h2grad`;
+  const h2MadSteps = (s, id, opp) => (s4IgnoreBy(id, "selfdisc") ? [] : h2MadStepsOf(s.cards[id] && s.cards[id].c, opp, effectsOf));
+  const h2HoldKind = (s, id, o) => (opt.auto ? h2HoldKindOf(s, id, o, { oppTurn: !!vs && vsTurnRef.current === "opp", effectsOf, ignored: (x) => s4IgnoreBy(x, "selfdisc"), gradUsed: (b) => onceRef.current.has(h2GradKey(b, s)), isCreature, costOf }) : null);
+  // 止めたカード（1回の動きの分）を、選ぶ手順にする
+  const h2StepsOf = (hh) => {
     const s0 = live.current;
-    const inG = ids.filter((id) => s0.cards[id] && s0.z.grave.includes(id));
-    if (!inG.length) return [];
-    return s0.z.battle
-      .filter((b) => s0.cards[b].up !== false)
-      .map((b) => {
-        const r = h2BattleRepl(s0.cards[b].c);
-        if (!r) return null;
-        if (r.kind === "mana") return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "mana", only: inG.slice(), f: {}, cond: "捨てたカード（墓地に置くかわりにマナゾーンへ）", src: b }], "h2rep");
-        const cr = inG.filter((id) => isCreature(s0.cards[id].c) && (costOf(s0.cards[id].c) || 0) <= r.max);
-        if (!cr.length) return null;
-        const key = `${b}:${s0.turn}:${vsTurnRef.current === "opp" ? "o" : "m"}:h2grad`;
-        if (onceRef.current.has(key)) return null;
-        onceRef.current.add(key);
-        return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: cr.length, upTo: true, may: true, to: "battle", only: cr, f: { type: "クリーチャー" }, cond: `捨てたコスト${r.max}以下のクリーチャー（墓地に置くかわりにすべて出す）`, src: b }, ...(r.sa ? [{ k: "note", memo: true, text: "このターン、こうして出したクリーチャーに「スピードアタッカー」を与える（手で確認）" }] : [])], "h2rep");
-      })
-      .filter(Boolean);
+    const last = hh.filter((x) => x.k === "last");
+    const L = last.length ? h2Srcs(s0).find((b) => h2IsLastoru(s0.cards[b].c)) : null;
+    const out = [];
+    if (L != null) {
+      const ids = last.map((x) => x.id);
+      out.push({ k: "modes", n: 1, src: L, text: `相手のターン中、${last[0].why ? `${last[0].why}で` : ""}手札を${ids.length}枚捨てる時`, options: [{ text: `《${s0.cards[L].n}》を破壊して、手札を1枚も捨てない`, steps: [{ k: "h2keep", L, ids, why: last[0].why }] }, { text: "手札を捨てる", steps: [{ k: "h2go", ids, opp: last[0].opp, ok: "last", why: last[0].why }] }] });
+    } else if (last.length) out.push({ k: "h2go", ids: last.map((x) => x.id), opp: last[0].opp, ok: "last", why: last[0].why });
+    const rp = hh.filter((x) => x.k === "repl");
+    rp.forEach((x) => out.push({ k: "h2ask", id: x.id, opp: x.opp, grp: rp.map((y) => y.id), src: x.id, why: x.why }));
+    return out;
+  };
+  const h2EffsOf = (hh) => {
+    const s0 = live.current;
+    const st0 = h2StepsOf(hh);
+    if (!st0.length) return [];
+    const src = st0[0].src;
+    return [mkEff(src, (s0.cards[src] && s0.cards[src].n) || "手札を捨てる時", st0, hh.some((x) => x.k === "last") ? "h2last" : "h2rep")];
+  };
+  h2HoldFlushRef.current = () => {
+    const gs = h2HoldRef.current.splice(0);
+    if (gs.length) queue(gs.flatMap(h2EffsOf));
+  };
+  // 置き換えを使わずに捨てた（墓地に置いた）カードの「捨てた時」
+  const h2AfterGo = (ids, opp) => {
+    if (!opt.auto) return;
+    const g = ids.filter((id) => live.current.z.grave.includes(id));
+    if (g.length) setTimeout(() => queue(discardTrig(g, opp)), 0);
+  };
+  // 「h2ask」：止めたカード1枚の置き換えを選ぶ（いまの盤面で使えるものだけ）。使わないなら墓地に置く（捨てる）
+  const h2AskSteps = (x) => {
+    const s0 = live.current;
+    const id = x.id;
+    const cd = s0.cards[id];
+    if (!cd || !s0.z.hand.includes(id) || !cd.h2p) return [];
+    const nm = `《${cd.n}》`;
+    const opts = [];
+    h2MadSteps(s0, id, x.opp).forEach((m) => {
+      const steps = m.steps.map((y) => ({ ...y, src: id, may: false, ...(y.k === "self" ? { auto: true, h2rep: 1, h2why: x.why } : {}) }));
+      const y0 = steps[0];
+      const what = y0.k === "self" ? `${nm}を${toLabel(y0)}へ${steps.some((y) => y.k === "draw") ? "（そのあとカードを引く）" : ""}` : stepLabel(y0).replace(/このクリーチャー|このカード/, nm);
+      opts.push({ text: `${x.opp === "ask" && m.opp ? "相手のカードで捨てた：" : ""}${nm}の能力：かわりに${what}`, steps });
+    });
+    h2Srcs(s0).forEach((b) => {
+      const r = h2BattleRepl(s0.cards[b].c);
+      if (!r) return;
+      if (r.kind === "mana") return void opts.push({ text: `《${s0.cards[b].n}》の能力：かわりに${nm}をマナゾーンに置く`, steps: [{ k: "h2mv", ids: [id], to: "mana", src: b, why: x.why }] });
+      if (onceRef.current.has(h2GradKey(b, s0))) return;
+      const el = (x.grp || [id]).filter((g) => s0.z.hand.includes(g) && s0.cards[g].h2p && isCreature(s0.cards[g].c) && (costOf(s0.cards[g].c) || 0) <= r.max);
+      if (!el.includes(id)) return;
+      opts.push({ text: `《${s0.cards[b].n}》の能力：かわりに${el.map((g) => `《${s0.cards[g].n}》`).join("")}をすべて出す（このターン「スピードアタッカー」）`, steps: [{ k: "h2mv", ids: el, to: "battle", sa: !!r.sa, src: b, once: h2GradKey(b, s0), why: x.why }] });
+    });
+    const go = { k: "h2go", ids: [id], opp: x.opp, ok: true, why: x.why };
+    if (!opts.length) return [go];
+    return [{ k: "modes", n: 1, src: id, text: `${nm}を手札から捨てる時（墓地に置くかわりに）`, options: [...opts, { text: `${nm}を墓地に置く（そのまま捨てる）`, steps: [go] }] }];
   };
   const selfDiscEffs = (ids, opp) => {
     if (!opt.auto) return [];
@@ -3821,6 +3890,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return ids
       .filter((id) => s0.cards[id] && s0.z.grave.includes(id))
       .flatMap((id) => {
+        if (h2IsMad(s0.cards[id].c)) return []; // 担当 handes2：「捨てる時、かわりに」は捨てる前に選ぶ（h2AskSteps）。墓地に置かれたなら使わなかった
         const out = [effFor(id, "selfdisc")];
         const eo = opp ? effFor(id, "selfdisco") : null;
         if (eo && opp === "ask") out.push(mkEff(id, s0.cards[id].n, [{ k: "modes", n: 1, text: "相手のカードによって手札から捨てた時の能力を使うか", options: [{ text: "相手のカードで捨てた（能力を使う）", steps: eo.steps }, { text: "自分で捨てた（使わない）", steps: [] }] }], "selfdisco"));
@@ -3836,7 +3906,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const what = ids.length === 1 ? (["battle", "grave", "mana"].includes(to) ? `《${st.cards[ids[0]].n}》` : nameFor(st, ids[0])) : `${ids.length}枚`;
     change(`${what}を${from ? `${ZN[from]}から` : ""}${destName(to, o)}へ`, (s) => {
       // 山札の上に置くときは、選んだ順の1枚目がいちばん上になるように逆から置く
-      (to === "deck" && !o.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, to, o));
+      (to === "deck" && !o.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, to, to === "grave" && !vs ? { h2opp: "ask", ...o } : o)) /* 担当 handes2 */;
     });
     cipFor(ids, from, to);
   };
@@ -6472,6 +6542,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.zone === "battle" && /クリーチャー/.test(`${m.cond || ""}${m.text || ""}${(m.f && m.f.type) || ""}`)) ids = ids.filter((id) => !s0.cards[id].c || isCreature(s0.cards[id].c));
     // 「相手はそれを山札に加えてシャッフルし、カードを1枚引く」（アルカディア・スパーク）：対象がなくても引く（公式Q&A 2024.6.17） 担当 qa2
     if (!ids.length && m.draw && m.to === "deck") change(`${by}の効果：${m.text}（対象がないので、カードを${m.draw}枚引く）`, (s) => { for (let k = 0; k < m.draw && s.z.deck.length; k++) place(s, s.z.deck[0], "hand"); });
+    // 担当 handes2：手札がなくても、ラストルは破壊できる（捨てる枚数を決めていないので0枚も含む：公式Q&A）
+    if (!ids.length && !s0.z.hand.length && m.zone === "hand" && m.to === "grave" && opt.auto && vsTurnRef.current === "opp") {
+      const L = s0.z.battle.find((b) => s0.cards[b].up !== false && !(s0.cards[b].seal || []).length && h2IsLastoru(s0.cards[b].c));
+      if (L != null) return void queue([mkEff(L, s0.cards[L].n, [{ k: "modes", n: 1, text: `${by}の効果で手札を捨てる時（手札はありません）`, options: [{ text: `《${s0.cards[L].n}》を破壊する`, steps: [{ k: "h2lastoru", id: L, m, by }] }, { text: "何もしない", steps: [{ k: "h2disc", ids: [], m, by }] }] }], "h2last")]);
+    }
     if (!ids.length && m.rq) vsSend({ t: "discres", rq: m.rq, grave: [] }); // 担当 handes2
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
     // 担当 s1：相手が自分のクリーチャーを選んだ時（「相手がこのクリーチャーを選んだ時」）
@@ -6532,7 +6607,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ids.forEach((id) => {
         if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: true } : {}) };
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
-        else place(s, id, m.to, { bottom: m.bottom, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
+        else place(s, id, m.to, { bottom: m.bottom, ...(from === "hand" && m.to === "grave" ? { h2opp: true, ...(m.h2l ? { h2ok: "last" } : {}) } : {}) /* 担当 handes2：相手の効果で捨てる（ラストルはもう聞いた） */, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
         if (m.shtop && m.to === "shield" && s.z.shield.includes(id)) { const tg = s.z.shield.find((x) => x !== id); if (tg != null) stackOnShield(s, id, tg, "top", true); } // 担当 qa6：表向きでシールド1つの上に（煌龍 サッヴァーク）
       });
       if (m.shuf && m.to === "deck") s.z.deck = shuffle(s.z.deck);
@@ -7523,7 +7598,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
   const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
-  Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "自分が手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
+  Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   Object.assign(KIND, { a16draw: "1枚目のカードを引く時", a16god: "ゴッドとリンクした時" }); // 担当 a16
   Object.assign(KIND, { a18: "能力", a18ninja: "ニンジャ・ストライクを使った時" }); // 担当 a18
@@ -7617,7 +7692,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const from = zoneOf(s0, id);
     if (from || parentOf(s0, id))
-      change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
+      change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : x.h2rep && from === "hand" ? `${x.h2why ? `${x.h2why}で捨てる時、` : ""}《${s0.cards[id].n}》の能力：墓地に置くかわりに${toLabel(x)}へ${evoText(ev)}` /* 担当 handes2 */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
         place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
         if (ev) stackEvo(s, id, ev);
       });
@@ -8922,6 +8997,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 loop2：効果の途中でシールドをブレイクして、S・トリガーなどの宣言を待っている間は、この効果の続きを止める（宣言のあと trigDecide が続ける）。
       // 《真気楼と誠偽感の決断》で「実行」を2回選び、1回目の《ペテンズ・ゲート》でブレイクした時：宣言がすべて終わってから、ゲートを山札の下に置き、2回目を選ぶ
       if (trigAskRef.current && !cpuMode) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i, sel: [], all: false, wait, hold: { skipIf: !!skipIf } });
+      if (h2HoldRef.current.length) steps.splice(i, 0, ...h2HoldRef.current.splice(0).flatMap(h2StepsOf)); // 担当 handes2：この効果で捨てる時の置き換えは、次の手順の前に選ぶ
       const x = steps[i];
       // 先に飛ばすと決まった手順（ガチンコ・ジャッジに負けた時の「勝ったら」など）
       if (x.skipped) {
@@ -9059,10 +9135,40 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 盤面で決まる数・条件（手札の枚数以下のコスト、こうして捨てたカード1枚につき など）をいま決める
       // 担当 handes2：相手の画面で「捨てる時、かわりに」を選んでもらった結果で、捨てるかどうか（円舞の使徒ラストル）
+      // 担当 handes2：手札を捨てる時の置き換え（place で手札に止めたカード）
+      if (x.k === "h2ask") {
+        steps.splice(i, 1, ...h2AskSteps(x));
+        continue;
+      }
+      if (x.k === "h2go" || x.k === "h2keep" || x.k === "h2mv") {
+        const s0 = live.current;
+        const ids2 = (x.ids || []).filter((id) => s0.z.hand.includes(id) && s0.cards[id].h2p);
+        const nms = ids2.map((id) => `《${s0.cards[id].n}》`).join("");
+        if (x.k === "h2keep") {
+          const Ln = s0.cards[x.L] ? s0.cards[x.L].n : "クリーチャー";
+          if (s0.z.battle.includes(x.L)) change(`${x.why ? `${x.why}で手札を捨てる時、` : ""}《${Ln}》を破壊して、手札を1枚も捨てない`, (s) => { place(s, x.L, "grave"); ids2.forEach((id) => (s.cards[id] = { ...s.cards[id], h2p: 0 })); });
+          else if (ids2.length) { change(`${nms}を捨てる（《${Ln}》がいないので、かわりに破壊できない）`, (s) => ids2.forEach((id) => place(s, id, "grave", { h2ok: "last", h2opp: x.opp }))); h2AfterGo(ids2, x.opp); }
+        } else if (x.k === "h2go" && ids2.length) {
+          change(`${x.why ? `${x.why}：` : ""}${nms}を手札から捨てる`, (s) => ids2.forEach((id) => place(s, id, "grave", { h2ok: x.ok, h2opp: x.opp })));
+          h2AfterGo(ids2, x.opp);
+        } else if (x.k === "h2mv" && ids2.length) {
+          const bn = s0.cards[x.src] ? s0.cards[x.src].n : "";
+          if (x.once) onceRef.current.add(x.once);
+          change(`${x.why ? `${x.why}で捨てる時、` : ""}《${bn}》の能力：${nms}を墓地に置くかわりに${x.to === "mana" ? "マナゾーン" : "バトルゾーン"}へ`, (s) => {
+            ids2.forEach((id) => place(s, id, x.to));
+            if (x.sa) s.tmp = [...(s.tmp || []), ...ids2.filter((id) => s.z.battle.includes(id)).map((id) => ({ id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: x.src, srcName: bn, n: 1 }))];
+          });
+          if (x.to === "battle") { const ef = ids2.filter((id) => live.current.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean); if (ef.length) setTimeout(() => queue(ef), 0); }
+        }
+        steps[i] = { ...x, skipped: !ids2.length };
+        { const hh = h2HoldRef.current.splice(0); if (hh.length) steps.splice(i + 1, 0, ...hh.flatMap(h2StepsOf)); } // ラストルのあと、捨てるカード自身の置き換えも続けて選ぶ
+        i++;
+        continue;
+      }
       if (x.k === "h2disc" || x.k === "h2lastoru") {
         if (x.k === "h2disc") {
           const ids2 = x.ids.filter((id) => live.current.z.hand.includes(id));
-          if (ids2.length) applyAct(ids2, "hand", x.m, x.by);
+          if (ids2.length) applyAct(ids2, "hand", { ...x.m, h2l: 1 }, x.by);
           else if (x.m.rq) vsSend({ t: "discres", rq: x.m.rq, grave: [] });
         } else {
           const nm = live.current.cards[x.id] ? live.current.cards[x.id].n : "クリーチャー";
@@ -9504,7 +9610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
       const fzO = (x.from2 || x.from3) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
-        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
+        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.from === "hand" && x.to === "grave" && fx.kind === "oppfx" ? { h2opp: true } : {}) /* 担当 handes2 */, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));
@@ -9522,11 +9628,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 動かしたカードを覚えておく（続く「そのカードの『出た時』の能力を使う」で使う）。置いた先ごとにも覚える（「こうして火のカードをマナゾーンに置いたら」で使う）
       fxRef.current = { ...fxRef.current, moved: ids, movedTo: { ...((fxRef.current && fxRef.current.movedTo) || {}), [x.to]: ids } };
       // バトルゾーンに出したクリーチャーの「出た時」は待機に入れる。手札から捨てたときは「捨てた時」も
-      // 担当 handes2：自分の手札から捨てて、続きで「捨てたカード」を使う：捨てるかわりの能力（マッドネス・アモデゴラスなど）を続きの手順の前に処理する（置き換えなので、墓地に置かれなかったカードは使わない）
-      if (x.from === "hand" && x.to === "grave" && opt.auto && h2NeedLast(fx.steps, fx.i)) {
-        const effs = discardTrig(ids);
-        const mad = effs.filter((e) => e && e.src != null && live.current.cards[e.src] && (h2IsMad(live.current.cards[e.src].c) || h2BattleRepl(live.current.cards[e.src].c)));
-        return fxNext(mad.flatMap((e) => e.steps.map((y) => ({ ...y, src: y.src != null ? y.src : e.src }))), false, effs.filter((e) => !mad.includes(e)));
+      // 担当 handes2：手札から捨てる時の置き換え（かわりに出す・マナに置く・ラストル）を選ぶまで手札に止めたカードは、続きの手順の前に選ぶ。
+      // 「捨てたカード」は、実際に墓地に置かれたカードだけ（公式Q&A 2021.9.24・2024.7.19）
+      if (x.from === "hand" && x.to === "grave") {
+        const hh = h2HoldRef.current.splice(0);
+        fxRef.current = { ...fxRef.current, moved: ids.filter((i) => live.current.z.grave.includes(i)), movedTo: { ...((fxRef.current && fxRef.current.movedTo) || {}), grave: ids.filter((i) => live.current.z.grave.includes(i)) } };
+        if (hh.length) return fxNext(hh.flatMap(h2StepsOf), false, opt.auto ? discardTrig(ids) : []);
       }
       return fxNext([], false, x.to === "battle" && !x.noEtb ? ids.map((id) => effFor(id, isSpell(st.cards[id].c) ? "spell" : "creature")).filter(Boolean) : x.from === "hand" && x.to === "grave" && opt.auto ? discardTrig(ids) : x.brk && x.from === "shield" && opt.auto ? [...brokenEffs(ids), ...(x.to === "hand" ? sbackEffs(ids) : [])] : x.from === "shield" && x.to === "hand" && opt.auto ? shHandEffs(ids, noTrigNext(fx)) : []);
     }
@@ -9603,6 +9710,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vsPeek, peekKey]);
+  // 担当 handes2：置き換えを選ぶまで手札に止めたカードが、効果の中止・破棄などで選ばれないまま残ったら、そのまま捨てる（墓地に置く）
+  const h2Stuck = st.z.hand.some((id) => st.cards[id] && st.cards[id].h2p) && !fx ? 1 : 0;
+  useEffect(() => {
+    if (!h2Stuck) return;
+    const t = setTimeout(() => {
+      const s0 = live.current;
+      if (fxRef.current || pendRef.current.length || trigAskRef.current || h2HoldRef.current.length) return;
+      const ids = s0.z.hand.filter((id) => s0.cards[id] && s0.cards[id].h2p);
+      if (!ids.length) return;
+      change(`${ids.map((id) => `《${s0.cards[id].n}》`).join("")}を手札から捨てる（置き換えを使わなかった）`, (s) => ids.forEach((id) => place(s, id, "grave", { h2ok: true })));
+      h2AfterGo(ids, false);
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h2Stuck, st]);
   // 「相手のターンのはじめに」の効果がすべて終わったら、相手に知らせる（相手のドローはそのあと）
   useEffect(() => {
     if (!osDoneRef.current || fxRef.current || pendRef.current.length || trigAskRef.current) return;

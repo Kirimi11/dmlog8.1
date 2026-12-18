@@ -1,7 +1,7 @@
 // 担当 handes2：《ハンプティ・ルピア》ほか「相手の手札を捨てさせる」と「その捨てたカード」を使う続きの手順のテスト（node tools/handes2-test.mjs）
 import fs from "fs";
 import { effectsOf } from "../src/effects.js";
-import { pre_handes2, h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, normH2Mad, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
+import { pre_handes2, h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, normH2Mad, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf, h2MadStepsOf, h2HoldKindOf } from "../src/fx/handes2.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
@@ -133,5 +133,33 @@ for (const c0 of db) {
   }
 }
 eq(`相手の手札を捨てさせる手順はすべて手札から（${cnt}件）`, bad, []);
+
+// 7. 手札を捨てる時、墓地に置くかわり（3回目）：墓地に置かずに手札に止めるか（h2HoldKindOf）
+{
+  const cs = { aw: card("蒼神龍アナザー・ワールド"), hy: card("貝獣 ヒヨク"), amo: card("魔素縫合 アモデゴラス"), gr: card("グラディアン・バレット・ドラゴン"), la: card("円舞の使徒ラストル"), ti: card("剛撃霊樹 タイタニス"), bon: card("ボン・キゴマイム／♪やせ蛙 ラッキーナンバー ここにあり") };
+  const isCr = (c) => /クリーチャー/.test(c.t || "");
+  const costOf = (c) => parseInt(c.k, 10) || 0;
+  const S = (hand, battle) => ({ cards: Object.fromEntries([...hand, ...battle].map((k) => [k, { n: cs[k].n, c: cs[k], up: true }])), z: { hand, battle, grave: [] } });
+  const ctx = (o = {}) => ({ oppTurn: false, effectsOf, isCreature: isCr, costOf, gradUsed: () => false, ...o });
+  eq("アナザー・ワールド：相手の効果で捨てる時は止める", h2HoldKindOf(S(["aw"], []), "aw", { h2opp: true }, ctx()), "repl");
+  eq("アナザー・ワールド：自分の効果で捨てる時は止めない（そのまま墓地へ）", h2HoldKindOf(S(["aw"], []), "aw", {}, ctx()), null);
+  eq("アナザー・ワールド：一人回しで手で捨てた時は選ぶ", h2HoldKindOf(S(["aw"], []), "aw", { h2opp: "ask" }, ctx()), "repl");
+  eq("タイタニス：相手の効果で捨てる時は止める", h2HoldKindOf(S(["ti"], []), "ti", { h2opp: true }, ctx()), "repl");
+  eq("ヒヨク：自分の効果で捨てる時も止める", h2HoldKindOf(S(["hy"], []), "hy", {}, ctx()), "repl");
+  eq("ふつうのカードは止めない", h2HoldKindOf(S(["bon"], []), "bon", { h2opp: true }, ctx()), null);
+  eq("能力が無視されていたら止めない", h2HoldKindOf(S(["aw"], []), "aw", { h2opp: true }, ctx({ ignored: () => true })), null);
+  eq("アモデゴラスがいれば、ふつうのカードも止める", h2HoldKindOf(S(["bon"], ["amo"]), "bon", {}, ctx()), "repl");
+  eq("グラディアン：コスト3以下のクリーチャー", h2HoldKindOf(S(["bon"], ["gr"]), "bon", {}, ctx()), "repl");
+  eq("グラディアン：このターンに使ったら止めない", h2HoldKindOf(S(["bon"], ["gr"]), "bon", {}, ctx({ gradUsed: () => true })), null);
+  eq("グラディアン：コスト4以上は止めない", h2HoldKindOf(S(["aw"], ["gr"]), "aw", {}, ctx()), null);
+  eq("ラストル：相手のターン中は、自分の効果で捨てる時も止める", h2HoldKindOf(S(["bon"], ["la"]), "bon", {}, ctx({ oppTurn: true })), "last");
+  eq("ラストル：自分のターン中は止めない", h2HoldKindOf(S(["bon"], ["la"]), "bon", {}, ctx()), null);
+  eq("ラストル：もう聞いた時は、カード自身の置き換えだけ", h2HoldKindOf(S(["aw"], ["la"]), "aw", { h2ok: "last", h2opp: true }, ctx({ oppTurn: true })), "repl");
+  const sl = S(["bon"], ["la"]);
+  sl.cards.la.seal = [1];
+  eq("封印のついたラストルは使えない", h2HoldKindOf(sl, "bon", {}, ctx({ oppTurn: true })), null);
+  eq("マッドネスの手順（アナザー・ワールド・相手の効果）", h2MadStepsOf(cs.aw, true, effectsOf).map((m) => [m.opp, m.steps[0].k, m.steps[0].to]), [[true, "self", "battle"]]);
+  eq("マッドネスの手順（自分の効果では使えない）", h2MadStepsOf(cs.aw, false, effectsOf), []);
+}
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
