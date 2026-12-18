@@ -9003,7 +9003,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 leftover-b：「負けるか中止するまで」：勝った数が、これ以上勝っても何もできない数（鬼丸「V」は相手のクリーチャーとシールドの合計、
       // R.S.F.K. は相手のシールド、アクア・PTA・華麗の超人は自分の山札など）に届いたら、自動で中止する。
       // ただし自分のバトルゾーンに「ガチンコ・ジャッジに勝った時」などの能力があれば、勝つだけで得なので中止せず、続けるか選んでもらう
-      const lc = r.again ? oniLoopCap(cur.steps, cur.i, { vs: !!vs, oppSnap: oppSnapRef.current, oppSh: live.current.opp || 0, deckN: live.current.z.deck.length }) : null;
+      const lc = r.again ? oniLoopCap(cur.steps, cur.i, { vs: !!vs, oppSnap: oppSnapRef.current, oppSh: live.current.opp || 0, deckN: live.current.z.deck.length, hand: live.current.z.hand.map((id) => live.current.cards[id] && live.current.cards[id].c), match: matchFilter /* 担当 leftover-b：タイガー・レジェンド */ }) : null;
       if (r.again && lc && r.wins >= lc.cap) {
         if (gachiWinBenefit(live.current)) {
           flash(`ガチンコ・ジャッジ：${r.wins}回勝ちました。${lc.what}は${lc.cap}なので、これ以上勝っても使えません（「勝った時」の能力のために続けてもよい。やめるなら「ここで中止する」）`, 6000);

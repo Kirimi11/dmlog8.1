@@ -148,7 +148,7 @@ export function oniHuntRun(steps, i) {
 // ・ビバ・ラ・レヴォリューション（勝った数だけ相手のクリーチャーを選んで-4000）：対戦で相手のクリーチャーがいなければ 0（同じものを何度も選べるので、いれば上限なし）
 // ・アクア・PTA（引く）・華麗の超人（山札の上からマナ）：自分の山札の枚数
 // ・鬼無双 カイザー「勝」（勝つたびにパワー+6000など）・タイガー・レジェンドなどは上限なし
-// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数）, deckN（自分の山札の枚数） }
+// ctx：{ vs, oppSnap（対戦の相手の盤面）, oppSh（一人回しの相手のシールドの数）, deckN（自分の山札の枚数）, hand・match（タイガー・レジェンド） }
 // 戻り値：{ cap, what（メッセージ用） } か null
 export function oniLoopCap(steps, i, ctx = {}) {
   const y = (steps || []).slice(i + 1).find((z) => z && !z.skipped);
@@ -164,6 +164,10 @@ export function oniLoopCap(steps, i, ctx = {}) {
   if (y.vivaRep && y.k === "oact" && y.zone === "shield" && y.brk) return oppSh == null ? null : { cap: oppSh, what: "相手のシールド" };
   if (y.vivaRep && y.k === "oact" && y.zone === "battle") return ctx.vs && oppCre === 0 ? { cap: 0, what: "相手のクリーチャー" } : null;
   if (y.per && y.per.b5 === "gwins" && (y.k === "draw" || y.k === "top") && deckN != null) return { cap: deckN, what: "自分の山札" };
+  // 真実の名 タイガー・レジェンド（勝った数まで、手札から条件に合うクリーチャーを出す）：手札の条件に合うカードの数
+  // ctx.hand：自分の手札のカード（card）の一覧、ctx.match：effects.js の matchFilter
+  if (y.k === "pick" && y.from === "hand" && !y.from2 && y.dynN && y.dynN.b5 === "gwins" && Array.isArray(ctx.hand) && typeof ctx.match === "function")
+    return { cap: ctx.hand.filter((c) => c && (!y.f || ctx.match(y.f, c, "hand"))).length, what: "手札の出せるカード" };
   return null;
 }
 // 自分のバトルゾーンに「ガチンコ・ジャッジに勝った時」「勝つたび」など、勝つだけで得をする能力があるか（あれば自動で中止しない）

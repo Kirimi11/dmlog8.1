@@ -81,4 +81,8 @@ const TL = effectsOf(card("真実の名 タイガー・レジェンド"), "creat
 eq("タイガー・レジェンド：くり返すガチンコ・ジャッジ → 勝った数まで出す", [TL[0].b5loop, TL[1].k, TL[1].from, TL[1].to, TL[1].upTo, TL[1].dynN], [true, "pick", "hand", "battle", true, { b5: "gwins" }]);
 eq("タイガー・レジェンド：光のブロッカーで進化でないクリーチャーだけ", [matchFilter(TL[1].f, { t: "クリーチャー", c: ["光"], a: ["ブロッカー"], e: "ブロッカー" }), matchFilter(TL[1].f, { t: "クリーチャー", c: ["水"], a: ["ブロッカー"], e: "ブロッカー" }), matchFilter(TL[1].f, { t: "進化クリーチャー", c: ["光"], a: ["ブロッカー"], e: "ブロッカー" }), matchFilter(TL[1].f, { t: "クリーチャー", c: ["光"], a: [], e: "" })], [true, false, false, false]);
 
+const lightB = { t: "クリーチャー", c: ["光"], a: ["ブロッカー"], e: "ブロッカー" };
+eq("タイガー・レジェンド：手札の出せるカードの数で中止", oniLoopCap(TL, 0, { hand: [lightB, lightB, { t: "クリーチャー", c: ["水"], a: ["ブロッカー"], e: "ブロッカー" }, { t: "呪文", c: ["光"] }], match: matchFilter }), { cap: 2, what: "手札の出せるカード" });
+eq("タイガー・レジェンド：手札がないと上限0", oniLoopCap(TL, 0, { hand: [], match: matchFilter }).cap, 0);
+
 console.log(ng ? `NG ${ng}` : "ALL OK");
