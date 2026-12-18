@@ -41,6 +41,7 @@ import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
 import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担当 qa7
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
+import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
@@ -677,6 +678,7 @@ function parseIf2(c) {
   if ((x = c.match(/^相手の(墓地|マナゾーン)に(.+?)が$/))) return { oppZ: ZONE[x[1]], w: x[2], n: 1, op: "以上" };
   if ((x = c.match(/^相手の(アンタップしている|タップしている)?クリーチャーが(\d+)体(以上|以下)$/))) return { oppZ: "battle", tapf: x[1] ? (/^アンタップ/.test(x[1]) ? "untapped" : "tapped") : null, n: +x[2], op: x[3] };
   if ((x = c.match(/^相手の(アンタップしている|タップしている)?クリーチャーが$/))) return { oppZ: "battle", tapf: x[1] ? (/^アンタップ/.test(x[1]) ? "untapped" : "tapped") : null, n: 1, op: "以上" };
+  if ((x = condOppH0(c))) return x; // 担当 opphand0：相手の墓地のクリーチャーの数・山札・手札がなければ など（src/fx/opphand0.js）
   return null;
 }
 let gid = 0;
