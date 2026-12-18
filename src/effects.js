@@ -2978,7 +2978,7 @@ export function reducersOf(card) {
     const pre = l.slice(0, l.indexOf(m[0]) + (m[0].startsWith("、") ? 1 : 0)).replace(/、$/, "");
     let t = m[1].replace(/^自分の/, "").trim();
     // 担当 jsabyss：「自分の墓地にあるクリーチャーの召喚コストを2少なくする」：墓地から使うカードだけ（zone: "grave"）
-    const zm = t.match(/^(墓地|マナゾーン|シールドゾーン|手札)(?:にある|の)、?/);
+    const zm = t.match(/^(墓地|マナゾーン|シールドゾーン|手札)(?:にある|の|から)、?/); // 担当 zonepay：「手札から召喚する〜」も手札だけ
     const zone = zm ? { 墓地: "grave", マナゾーン: "mana", シールドゾーン: "shield", 手札: "hand" }[zm[1]] : "";
     if (zm) t = t.slice(zm[0].length).trim() || "カード";
     if (!t || /^(?:この|その|相手|次)/.test(t) || /相手/.test(t)) continue;
