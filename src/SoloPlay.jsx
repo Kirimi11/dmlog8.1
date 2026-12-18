@@ -77,7 +77,7 @@ import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC } from "./fx/leftoverC.js
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
-import { h2Remember, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
+import { h2Remember, h2RememberOwn, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
@@ -7999,7 +7999,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ids = s0.z.look.slice();
         if (!ids.length) return [];
         // 「こうして墓地に置いたカード以下のコスト」で使う（覚悟の決闘）
-        if (x.markCost) fxRef.current = { ...fxRef.current, lastCost: Math.max(...ids.map((id) => parseInt(s0.cards[id].c.k, 10) || 0)) };
+        if (x.markCost) fxRef.current = { ...fxRef.current, lastCost: Math.max(...ids.map((id) => parseInt(s0.cards[id].c.k, 10) || 0)), h2: null }; // 担当 handes2：前に捨てたカードより、いま墓地に置いたカードを使う
         change(`効果：残り${ids.length}枚を${x.shuffle ? "シャッフルして" : ""}${s0.lookFrom === "gr" && x.to === "deck" ? (x.bottom ? "超GRの下" : "超GRの上") : toLabel(x)}へ`, (s) => {
           const back = x.shuffle ? shuffle(ids) : ids;
           if (x.to === "deck") {
@@ -9096,6 +9096,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fx = f0 || fxRef.current;
     let x = fx.steps[fx.i];
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
+    if (x && x.k === "pick" && x.from === "hand" && x.to === "grave" && Array.isArray(ids) && ids.length && fxRef.current) fxRef.current = h2RememberOwn(fxRef.current, ids.map((id) => live.current.cards[id] && live.current.cards[id].c)); // 担当 handes2：自分の手札から捨てたカード（「こうして捨てたカード以下のコスト」などで使う）
     if (x && x.k === "pick" && x.elseIfNone && Array.isArray(ids) && !ids.length) return fxNext([], true); // 担当b（2回目）：1枚も選ばなかった（条件に合わなかった）ら、続く「そうでなければ」を使う
     if (qa8Short(x, ids, fx.steps[fx.i + 1])) return flash(`${x.n}${/battle/.test(x.from) ? "体" : "枚"}そろわないので、この効果は使えません（「そうしたら」の続きも行いません）`, 3500), fxNext([], true); // 担当 qa8：「N体〜してもよい。そうしたら」は全部できる時だけ（ウェルカム・ヘルの公式Q&A）
     if (learnMe() && Array.isArray(ids) && ids.length && x && x.k === "pick") recordPick(myKey(), ids.map((id) => live.current.cards[id] && live.current.cards[id].n).filter(Boolean));
