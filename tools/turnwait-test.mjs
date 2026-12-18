@@ -73,6 +73,8 @@ has(/oeWaitRef\.current = true/, "相手のターンの終わりの場面");
 ok(!/20000\);\s*\n\s*}\s*\n\s*const later2/.test(src), "20秒で勝手にドローしない");
 has(/!fxRef\.current && !pendRef\.current\.length\) turnDraw\(\); \/\/ 担当 turnwait/, "待機に入れたばかりのターンのはじめの効果より先にドローしない");
 has(/待たずに進める/, "「待たずに進める」ボタン");
+has(/const tw = setInterval\(\(\) => \{[\s\S]{0,200}y\.sq === sqKey && !sqWaiting\(sqKey\)\) \{\s*clearInterval\(tw\);\s*fxNext\(\);/, "返事が先に届いていたら、待つ手順に戻ってきた時にすぐ続きへ（止まらない）");
+has(/if \(!fxOn \|\| !vsPick\) return;\s*setVsPick\(null\)/, "効果が始まったら攻撃する相手を選ぶ画面を閉じる");
 has(/sqTag\(turnTag\(atkAckTag\(msg\)\)\)/, "呪文の解決中に送る効果に sq を付ける");
 has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq\)/, "受けた側は置換まで終わったら sqack");
 has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");

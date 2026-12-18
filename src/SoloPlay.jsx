@@ -9771,19 +9771,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vsPeek, peekKey]);
+  // 担当 turnwait：攻撃する相手のクリーチャーを選んでいる間に効果の処理が始まったら、選ぶ画面を閉じる（効果の画面が隠れて押せなくなっていた。攻撃はまだ宣言していないので、効果のあとで選び直す）
+  const fxOn = !!fx;
+  useEffect(() => {
+    if (!fxOn || !vsPick) return;
+    setVsPick(null);
+    flash("効果の処理が始まったので、攻撃する相手を選ぶ画面を閉じました。効果のあとで選び直してください", 4000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fxOn]);
   // 担当 turnwait：効果の途中で相手の処理を待っている（oppwait）：15秒で「待たずに進める」、5分返事がなければ続きへ
   const [sqLong, setSqLong] = useState("");
   const sqKey = fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait" ? fx.steps[fx.i].sq : "";
   useEffect(() => {
     setSqLong("");
     if (!sqKey) return;
+    // 相手の返事（sqack）を受けた時にこの手順にいなかった（別の効果・S・トリガーで一度離れていた・画面の描き直しの間だった）ときも、
+    // この手順にいる間は見張って、返事が来ていれば続きへ（前はずっと待ったままになることがあった）
+    const tw = setInterval(() => {
+      const cur = fxRef.current;
+      const y = cur && cur.steps && cur.steps[cur.i];
+      if (y && y.k === "oppwait" && y.sq === sqKey && !sqWaiting(sqKey)) {
+        clearInterval(tw);
+        fxNext();
+      }
+    }, 400);
     const t1 = setTimeout(() => setSqLong(sqKey), TURN_FORCE_MS);
     const t2 = setTimeout(() => {
       const cur = fxRef.current;
       const y = cur && cur.steps && cur.steps[cur.i];
       if (y && y.k === "oppwait" && y.sq === sqKey) fxNext();
     }, TURN_ACK_MAX);
-    return () => (clearTimeout(t1), clearTimeout(t2));
+    return () => (clearTimeout(t1), clearTimeout(t2), clearInterval(tw));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sqKey]);
   // 担当 handes2：置き換えを選ぶまで手札に止めたカードが、効果の中止・破棄などで選ばれないまま残ったら、そのまま捨てる（墓地に置く）
