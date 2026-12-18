@@ -4160,14 +4160,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // シンパシー：条件に合う自分のカードの数だけコストが少なくなる（「自分の墓地にある」「マナゾーンにある」ならそのゾーンを数える）
   // 数を数えて下げる軽減（countSpec）：自分のゾーンは盤面から、相手のゾーンは対戦の相手の盤面から数える。
   // → { n, unknown（一人回しで相手の数が分からない） }
-  const countFor = (spec, s0 = live.current) => {
+  // 担当 zonepay2：self＝いま使っているカード。使うカードは保留状態（使うゾーン）になってからコストが決まるので、墓地・マナ・手札などにあっても数えない
+  // （公式Q&A 2025.4.18《貴布人 テブルカッケ＝エディ》・2023.7.21《エル・セミファイナルのマスク》：保留状態のカードは墓地の枚数として数えない。総合ルール 409.1c・601.1a・601.1e）
+  // ただし「墓地にカードが7枚以上あれば」のような条件（condEval）は自身も数える（公式Q&A 2026.9.18《七王を統べる者 魔王ザダン》）ので、ここだけ（1枚につきの数え）を変える
+  const countFor = (spec, s0 = live.current, self = null) => {
     const fit = (c, tap, zone) => !!c && matchCond(spec.f, c, zone) && (!spec.f.cre || isCreature(c)) && (!spec.f.colorless || !(zone === "battle" ? bzCivs : civsOf)(c).length) /* 担当 twin */ && (!spec.tap || tap);
     const items = [];
     let unknown = false;
     for (const { side, zone } of spec.zones) {
       if (side === "me") {
         if (zone === "shieldUp") items.push(...Array(shieldUpCount(s0)).fill({ c: { t: "カード" }, any: true }));
-        else (s0.z[zone] || []).forEach((x) => (zone !== "battle" || s0.cards[x].up !== false) && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield", zone }));
+        else (s0.z[zone] || []).forEach((x) => x !== self /* 担当 zonepay2 */ && (zone !== "battle" || s0.cards[x].up !== false) && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield", zone }));
         continue;
       }
       const os = vs ? oppSnapRef.current : null;
@@ -4191,13 +4194,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sympathyCost = (id, a) => {
     const c = st.cards[id].c;
     if (a.spec) {
-      const { n, unknown } = countFor(a.spec);
+      const { n, unknown } = countFor(a.spec, live.current, id); // 担当 zonepay2：使うカード自身は数えない
       const k = costOf(c) || 0;
       return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone: a.spec.zones[0].zone, unknown };
     }
     const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : /^自分のシールドゾーンにある表向きのカード/.test(a.cond) ? "shield" : "battle";
     const f = parseCond(a.cond.replace(/^自分の(?:墓地|マナゾーン)にある/, ""));
-    const n = zone === "shield" ? shieldUpCount(st) : st.z[zone].filter((x) => f.loose || matchCond(f, st.cards[x].c, zone)).length;
+    const n = zone === "shield" ? shieldUpCount(st) : st.z[zone].filter((x) => x !== id /* 担当 zonepay2：使うカード自身は数えない */ && (f.loose || matchCond(f, st.cards[x].c, zone))).length;
     const k = costOf(c) || 0;
     return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone };
   };
@@ -4216,14 +4219,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ムゲンクライム：自分のクリーチャーをN体タップし、コストを支払って、手札または墓地から召喚する
         if (zNow !== "hand" && zNow !== "grave") continue;
         if (st.z.battle.filter((x) => x !== id && !st.cards[x].tap && isCreature(st.cards[x].c)).length < a.n) continue;
-        out.push({ key: "mugen", title: `ムゲンクライム${a.n}（コスト${a.cost}）`, note: `クリーチャーを${a.n}体タップして${zNow === "grave" ? "墓地から" : ""}召喚`, free: false, run: () => startAlt(id, { act: "tap", from: "battle", n: a.n, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, payCost: a.cost, payLabel: "ムゲンクライム" }) });
+        out.push({ key: "mugen", zp: zNow !== "hand" /* 担当 zonepay2 */, spell: false, cost: a.cost, title: `ムゲンクライム${a.n}（コスト${a.cost}）`, note: `クリーチャーを${a.n}体タップして${zNow === "grave" ? "墓地から" : ""}召喚`, free: false, run: () => startAlt(id, { act: "tap", from: "battle", n: a.n, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, payCost: a.cost, payLabel: "ムゲンクライム" }) });
         continue;
       }
       if (a.k === "fushigi") {
         // フシギバース：自分のクリーチャーを1体タップしてマナゾーンに置き、コストからそのコストを引いた数を支払って、墓地から召喚する
         if (zNow !== "grave") continue;
         if (!st.z.battle.some((x) => !st.cards[x].tap && isCreature(st.cards[x].c))) continue;
-        out.push({ key: "fushigi", title: `フシギバース（コスト${a.cost}−マナに置くクリーチャーのコスト）`, note: `クリーチャーを1体タップしてマナゾーンに置く（最低コスト${a.min}）`, free: false, run: () => startAlt(id, { act: "manaTap", from: "battle", n: 1, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, fushigi: { cost: a.cost, min: a.min }, payLabel: "フシギバース" }) });
+        // 担当 zonepay2：相手の《煌ノ裁徒 ダイヤモン星》など「コストを少なくできない」があれば、フシギバースは使えない
+        // （公式Q&A 2022.7.28：フシギバースはカードを使うコストを少なくする能力を含むので、ダイヤモン星がいると使えない。ムゲンクライムは使える）
+        if (s3CostInfo(id, "creature").stop) continue;
+        // 担当 zonepay2：フシギバースのコストにも、ふつうの軽減（《一番隊 ルグンドド》《流星のガイアッシュ・カイザー》《アビスベル＝ジャシン帝》など）が入る
+        // （公式Q&A 2020.3.27《一番隊 ルグンドド》・2021.10.22《流星のガイアッシュ・カイザー》・2022.9.16《アビスベル＝ジャシン帝》）。数はマナに置くクリーチャーを選んでから、支払いの画面で引く
+        const fr = a.cost - zonePayCost(id, "creature", a.cost);
+        out.push({ key: "fushigi", zp: true /* 担当 zonepay2 */, spell: false, title: `フシギバース（コスト${a.cost}−マナに置くクリーチャーのコスト${fr > 0 ? `・軽減${fr}` : ""}）`, note: `クリーチャーを1体タップしてマナゾーンに置く（最低コスト${a.min}）`, free: false, run: () => startAlt(id, { act: "manaTap", from: "battle", n: 1, untapped: true, f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, fushigi: { cost: a.cost, min: a.min }, payLabel: "フシギバース" }) });
         continue;
       }
       if (a.k === "galaxy") {
@@ -4248,7 +4257,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (a.k === "bakutan") {
         // マナ爆誕X：マナゾーンから、コストXを支払って召喚する
         if (zNow !== "mana") continue;
-        out.push({ key: "bakutan", title: `マナ爆誕（コスト${a.cost}）`, note: "マナゾーンから召喚（アンタップで出る）", free: false, run: () => useCard(id, "battle", "creature", { label: "マナ爆誕", cost: a.cost }) });
+        out.push({ key: "bakutan", zp: true /* 担当 zonepay2 */, spell: false, cost: a.cost, title: `マナ爆誕（コスト${a.cost}）`, note: "マナゾーンから召喚（アンタップで出る）", free: false, run: () => useCard(id, "battle", "creature", { label: "マナ爆誕", cost: a.cost, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
         continue;
       }
       if (a.k === "buzz") {
@@ -4303,16 +4312,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const f = parseFilter(w);
         return f.loose || matchFilter(f, c);
       })());
-      if (zNow === "grave" && isCreature(c) && (/(?:^|\n)\s*アビスラッシュ/.test(ce) || abyssGrant)) out.push({ key: "abyss", zone: true, spell: false, cost: k, title: `アビスラッシュ（墓地から召喚・コスト${k}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "アビスラッシュ", cost: k, mark: "abyss", markVal: st.turn }) });
+      if (zNow === "grave" && isCreature(c) && (/(?:^|\n)\s*アビスラッシュ/.test(ce) || abyssGrant)) out.push({ key: "abyss", zone: true, zp: true /* 担当 zonepay2 */, spell: false, cost: k, title: `アビスラッシュ（墓地から召喚・コスト${k}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "アビスラッシュ", cost: k, mark: "abyss", markVal: st.turn, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
       // ナイトラッシュ[文明(N)]：墓地からコストNで召喚する。このターン、プレイヤーを攻撃でき、ターンの終わりに山札の下へ（アビスラッシュと同じ扱い）
       const nr = ce.match(/(?:^|\n)\s*ナイトラッシュ\s*\[([^\]]*?)\((\d+)\)\]/);
-      if (zNow === "grave" && isCreature(c) && nr) out.push({ key: "night", zone: true, spell: false, cost: +nr[2], title: `ナイトラッシュ（墓地から召喚・コスト${nr[2]}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "ナイトラッシュ", cost: +nr[2], mark: "abyss", markVal: st.turn }) });
+      if (zNow === "grave" && isCreature(c) && nr) out.push({ key: "night", zone: true, zp: true /* 担当 zonepay2 */, spell: false, cost: +nr[2], title: `ナイトラッシュ（墓地から召喚・コスト${nr[2]}）`, note: "このターンはプレイヤーを攻撃でき、ターンの終わりに山札の下へ", free: false, run: () => useCard(id, "battle", "creature", { label: "ナイトラッシュ", cost: +nr[2], mark: "abyss", markVal: st.turn, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
       // リサイクル[文明(N)]：墓地からコストNで唱え、唱えた後は山札の下へ
       const rc = ce.match(/(?:^|\n)\s*リサイクル\s*\[([^\]]*?)\((\d+)\)\]/);
-      if (zNow === "grave" && sp && rc) out.push({ key: "recycle", zone: true, spell: true, cost: +rc[2], title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2] }) });
+      if (zNow === "grave" && sp && rc) out.push({ key: "recycle", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: +rc[2], title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2], fromZone: true, zp: true /* 担当 zonepay2 */ }) });
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
-      if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k }) });
+      if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
       // 自分の効果で、マナゾーン・墓地・シールドゾーンから使う（「このクリーチャーを自分のマナゾーンから召喚してもよい」など）。コストは支払う
       selfZoneUse(c).forEach((u, ui) => {
         if (!u.zones.includes(zNow) || (zNow === "shield" && card.up === false && vs)) return;
@@ -4432,7 +4441,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     // 担当 s6：「このクリーチャーを[水(5)]支払って召喚してもよい」・《プリン＆リュウセイ》の「自分のクリーチャーを[光/水/闇/火/自然(5)]支払って」（src/fx/s6.js）
     try {
-      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, run: () => useCard(id, "battle", "creature", alt) }));
+      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, "battle", "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
     } catch (e) {
       /* 読めなければ出さない */
     }
@@ -4440,7 +4449,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 zonepay：コストを払って手札以外から使う能力（zp）は、手札から使うときと同じ強制の軽減を入れたコストを出す（マナ・墓地・シールド・超次元）
     if (zoneOf(st, id) !== "hand")
       return out.map((o) => {
-        if (!o.zone || !(o.cost > 0)) return o;
+        if ((!o.zone && !o.zp) || !(o.cost > 0)) return o; // 担当 zonepay2：ムゲンクライム・マナ爆誕（zone の印なし）も zp なら軽減を出す
         if (!o.zp && zoneOf(st, id) !== "grave") return o;
         const k2 = o.zp ? zonePayCost(id, o.spell ? "spell" : "creature", o.cost) : graveCost(id, o.spell ? "spell" : "creature", o.cost);
         return k2 === o.cost ? o : { ...o, cost: k2, title: String(o.title).replace(`コスト${o.cost}`, `コスト${k2}・軽減${o.cost - k2}`) };
@@ -4564,10 +4573,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 「すべてのクリーチャーは、シールドをさらに1つブレイクする」（暴命天 バラギアラ）：対戦では相手のバトルゾーンのものも数える
   const oppGbN = () => (vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).reduce((a, b) => a + (b.n ? globalBreakPlus(findCard(cardDb, b.n)) : 0), 0) : 0);
   // 担当 s3：「〜1枚（1体）につき」の数。owner は効果の持ち主（"me"＝自分・"opp"＝相手）。per.side はその持ち主から見た自分・相手
-  const s3Count = (per, owner, src, s0 = live.current) => {
+  // 担当 zonepay2：used＝コストを決めているカード（保留状態なので、墓地・マナ・手札にあっても数えない。総合ルール 409.1c）
+  const s3Count = (per, owner, src, s0 = live.current, used = null) => {
     const side = per.side === "me" ? owner : owner === "me" ? "opp" : "me";
     if (side === "me") {
-      const ids = (s0.z[per.zone] || []).filter((x) => x !== src || !per.other);
+      const ids = (s0.z[per.zone] || []).filter((x) => (x !== src || !per.other) && x !== used);
       if (per.zone === "shield" || per.zone === "hand") return per.f.all || !per.f.parts ? ids.length : ids.filter((x) => per.f.test(s0.cards[x].c)).length;
       return ids.filter((x) => s0.cards[x] && s0.cards[x].c && (!per.down || s0.cards[x].up === false) && (per.zone !== "battle" || s0.cards[x].up !== false) && per.f.test(s0.cards[x].c)).length;
     }
@@ -6749,7 +6759,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // alt：別の方法で使う { label, cost, mark }（J・O・E・B・A・D・G・ゼロ・シンパシー・キリフダッシュなど）
   // 使えるコストの軽減：盤面のカードが与えるもの（Re：奪取・GQ・ササゲールなど）と、カード自身のもの（ハイパーエナジー・条件つきなど）
   // [{ key, type: "toggle"|"act", red, label, note, on, src, sasage, a }]
-  const redsFor = (id, mode) => {
+  // 担当 zonepay2：zAs＝使うカードがもともとあったゾーン（フシギバース・ムゲンクライムはマナを払う時には使うゾーンに動いているので、もとのゾーンで軽減を見る）
+  const redsFor = (id, mode, zAs) => {
     const s0 = live.current;
     const card = s0.cards[id];
     const out = [];
@@ -6758,7 +6769,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (b === id) return;
       reducersOf(s0.cards[b].c).forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;
-        if (r.zone && zoneOf(s0, id) !== r.zone) return; // 担当 jsabyss：「自分の墓地にある〜の召喚コストを2少なくする」は墓地から使うときだけ
+        if (r.zone && (zAs || zoneOf(s0, id)) !== r.zone) return; // 担当 jsabyss（zAs は担当 zonepay2）：「自分の墓地にある〜の召喚コストを2少なくする」は墓地から使うときだけ
         // ツインパクトの呪文側を唱えるときは、呪文側で条件を見る
         if (!(r.f.loose || matchFilter(r.f, mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c))) return;
         // 「各ターンに1度」で、このターンにもう使った（シールドを墓地に置いて軽減：邪具 ガンマ＝ガンマ）
@@ -6801,7 +6812,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(d * r.red, b0 - (r.min || 1))), label: `このターン引いた${d}枚につきコストを${r.red}少なく`, note: `強制・コストは${r.min || 1}より少なくならない（このターン引いたカード：${d}枚）`, on: true });
       } else if (r.k === "count") {
         // 「自分の墓地にあるクリーチャー1体につき、コストを1少なくする（コストはN以下にならない）」など
-        const { n, unknown } = countFor(r.spec, s0);
+        const { n, unknown } = countFor(r.spec, s0, id); // 担当 zonepay2：使うカード自身は数えない
         const b0 = costFor(card.c, mode) || 0;
         const red = Math.max(0, Math.min(Math.floor(n / (r.per || 1)) * r.red, b0 - r.min));
         out.push({ key: `s${i}`, type: "toggle", red, floor: r.min, label: `${r.what}${r.per}${r.unit}につきコストを${r.red}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}・いま${n}${unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}・コストは${r.min}より少なくならない`, on: red > 0 });
@@ -6813,35 +6824,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     // 担当 s3：常在のコストの増減（自分・相手のバトルゾーンのカード、カード自身の「コストを3多くする」）。相手の「軽減は無効」（ダイヤモン星）
     {
-      const { rows, stop } = s3CostInfo(id, mode, s0);
+      const { rows, stop } = s3CostInfo(id, mode, s0, zAs); // 担当 zonepay2：zAs
       out.push(...rows);
       if (stop) out.forEach((r) => r.type === "toggle" && r.red > 0 && !r.free && ((r.on = false), (r.note = `相手の《${stop}》の効果で使えない・${r.note}`)));
     }
     if (s0.cards[id] && s0.cards[id].c) out.push(...qa4CostRows(s0.cards[id].c, mode)); // 担当 qa4：「召喚コストを2少なくしてもよい。そうしたら、このクリーチャーが出た時、〜」
-    out.push(...s6Rows(id, mode, s0, out)); // 担当 s6：「各ターンに一度」「初めて召喚する」の軽減・コストの下限・マナをすべての文明として使う
+    out.push(...s6Rows(id, mode, s0, out, zAs)); // 担当 s6（zAs は担当 zonepay2）：「各ターンに一度」「初めて召喚する」の軽減・コストの下限・マナをすべての文明として使う
     return out;
   };
   // 担当 s3：コストの増減の行（redsFor・CPU の払えるかの見積もり）
-  const s3CostInfo = (id, mode, s0 = live.current) => {
+  const s3CostInfo = (id, mode, s0 = live.current, zAs) => {
     const card = s0.cards[id];
     if (!card || !card.c) return { rows: [], stop: "" };
     const face = mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c;
     const mine = s0.z.battle.filter((b) => b !== id && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => ({ id: b, c: s0.cards[b].c, cross: s0.cards[b].cross }));
     const opp = vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).map((o) => ({ c: o && o.n ? findCard(cardDb, o.n) : null, tap: !!(o && o.tap) })) : null;
     try {
-      return s3CostRows({ card: face, mode, id, s0, mine, opp, oppTurn: !!vs && vsTurn === "opp", countPer: (per, owner, src) => s3Count(per, owner, src, s0), condEval, zone: zoneOf(s0, id), castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 });
+      return s3CostRows({ card: face, mode, id, s0, mine, opp, oppTurn: !!vs && vsTurn === "opp", countPer: (per, owner, src) => s3Count(per, owner, src, s0, id) /* 担当 zonepay2：使うカード自身は数えない */, condEval, zone: zAs || zoneOf(s0, id), castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 });
     } catch (e) {
       return { rows: [], stop: "" };
     }
   };
   // 担当 s6：支払いの行を足す（src/fx/s6.js の s6CostRows・s6ManaAny）
-  const s6Rows = (id, mode, s0, rows) => {
+  const s6Rows = (id, mode, s0, rows, zAs) => {
     const card = s0.cards[id];
     if (!card || !card.c) return [];
     try {
       const face = mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c;
       const mine = s0.z.battle.filter((b) => b !== id && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => ({ id: b, c: s0.cards[b].c, cross: s0.cards[b].cross }));
-      const out = s6CostRows({ card: face, mode, id, s0, mine, opp: null, oppTurn: !!vs && vsTurn === "opp", countPer: (per, owner, src) => s3Count(per, owner, src, s0), condEval, zone: zoneOf(s0, id), castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 }, rows);
+      const out = s6CostRows({ card: face, mode, id, s0, mine, opp: null, oppTurn: !!vs && vsTurn === "opp", countPer: (per, owner, src) => s3Count(per, owner, src, s0, id) /* 担当 zonepay2：使うカード自身は数えない */, condEval, zone: zAs || zoneOf(s0, id), castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 }, rows);
       mine.forEach((b) => {
         const ma = s6ManaAny(b.c);
         if (ma && (ma.kind === "any" || mode === "creature") && ma.f.test(face)) out.push({ key: `s6civ${b.id}`, type: "toggle", red: 0, anyCiv: true, s6: true, label: `《${b.c.n || ""}》：マナをすべての文明として使う`, note: "使うか選べる（文明が足りなくても払える）", on: true, src: b.id });
@@ -6867,10 +6878,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 zonepay：コストを払って手札以外から使うときの軽減の行（redsFor と同じ。ゾーンの決まった軽減は redsFor の中で zoneOf と比べて外れる）
   // 自分自身がシールドにあるときの「シールドを選んで軽減」（shd）は、自分を選べてしまうので出さない
-  const zonePayReds = (id, mode, s0 = live.current) => {
+  const zonePayReds = (id, mode, s0 = live.current, zAs) => {
     try {
-      const z = zoneOf(s0, id);
-      const out = redsFor(id, mode).filter((r) => !(r.zone && r.zone !== z) && !(r.key === "shd" && z === "shield"));
+      const z = zAs || zoneOf(s0, id); // 担当 zonepay2：zAs＝もとのゾーン（フシギバース・ムゲンクライムでマナを払う時）
+      const out = redsFor(id, mode, z).filter((r) => !(r.zone && r.zone !== z) && !(r.key === "shd" && z === "shield"));
       // シンパシー：手札では「別の方法（altOptions）」のボタンで軽減したコストを出すが、手札以外から使うときはボタンがないので、軽減の行にする
       const c = s0.cards[id] && s0.cards[id].c;
       if (c && (mode === "spell") === isSpell(c))
@@ -7228,8 +7239,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - (costOf(s0.cards[chosen[0]].c) || 0)) : a.payCost;
     if (pc != null) {
       const alt = { label: a.payLabel, cost: pc };
-      if (opt.payMana && pc > 0) setPay({ id, to: "battle", mode: "creature", chosen: [], alt, reds: [], on: {}, sel: [], manual: 0, noMana: false });
-      else doUse(id, "battle", "creature", [], alt);
+      // 担当 zonepay2：ムゲンクライム・フシギバースのマナのコストにも、ふつうの軽減を入れる（前は軽減の行が空だった）
+      // （公式Q&A 2020.9.11《コッコ・ルピア》・2020.3.27《一番隊 ルグンドド》・2021.10.22《流星のガイアッシュ・カイザー》・2022.9.16《アビスベル＝ジャシン帝》）
+      // カードは使うゾーンに動いているので、もとのゾーン（altUse.from）で見る。タップする体数・マナに置くことは軽減しない（同 2022.9.16）
+      const fromZ = altUse.from || "hand";
+      let reds = [];
+      try {
+        reds = pc > 0 ? (fromZ === "hand" ? redsFor(id, "creature", "hand") : zonePayReds(id, "creature", s0, fromZ)) : [];
+      } catch (e) {
+        reds = [];
+      }
+      const on = {};
+      reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
+      const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip);
+      if (pc > 0 && (opt.payMana || side)) setPay({ id, to: "battle", mode: "creature", chosen: [], alt, reds, on, sel: [], manual: 0, noMana: !opt.payMana });
+      else {
+        const info = pc > 0 && reds.length ? payInfo({ id, mode: "creature", alt, reds, on, sel: [], manual: 0 }) : null;
+        doUse(id, "battle", "creature", [], info && info.red > 0 ? { ...alt, label: `${alt.label}・軽減${info.red}`, cost: info.cost } : alt);
+      }
     } else doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
     if (altUse.resume && fxRef.current) fxNext();
   };

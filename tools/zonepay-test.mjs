@@ -63,5 +63,41 @@ for (const k of ['key: "zone" + ui', 'key: "zsg" + b', 'key: "s1zu" + b + "_" + 
 eq("ボタンのコストも zonePayCost で軽減を入れる", /o\.zp \? zonePayCost\(/.test(src), true);
 eq("CPU の支払いは payInfo（支払いの画面と同じ軽減）", /if \(pay\) \{\s*const c = s0\.cards\[pay\.id\];\s*const \{ cost \} = payInfo\(pay\);/.test(src), true);
 
+// 6. 担当 zonepay2：墓地から唱える・アビスラッシュ・ナイトラッシュ・リサイクル・フシギバース・ムゲンクライム・マナ爆誕・[水(5)]支払いも盤面の軽減を入れる
+for (const k of ["abyss", "night", "recycle", "gcast"]) {
+  const l = (src.match(new RegExp(`out\\.push\\(\\{ key: "${k}"[^\\n]*`)) || [""])[0];
+  eq(`${k} は zp つき（ボタンと支払い）`, /zone: true, zp: true/.test(l) && /fromZone: true, zp: true/.test(l), true);
+}
+const bk = (src.match(/out\.push\(\{ key: "bakutan"[^\n]*/) || [""])[0];
+eq("マナ爆誕は zp つき", /zp: true/.test(bk) && /fromZone: true, zp: true/.test(bk), true);
+const mg = (src.match(/out\.push\(\{ key: "mugen"[^\n]*/) || [""])[0];
+eq("ムゲンクライムは手札以外なら zp・コストつき", /zp: zNow !== "hand"/.test(mg) && /cost: a\.cost/.test(mg), true);
+const fs2 = (src.match(/out\.push\(\{ key: "fushigi"[^\n]*/) || [""])[0];
+eq("フシギバースは zp・軽減を見出しに出す", /zp: true/.test(fs2) && /軽減\$\{fr\}/.test(fs2), true);
+eq("フシギバースはダイヤモン星などがいると出さない（Q&A 2022.7.28）", /if \(s3CostInfo\(id, "creature"\)\.stop\) continue;/.test(src), true);
+eq("ムゲンクライム・フシギバースの支払いに軽減の行（前は reds: []）", /reds: \[\], on: \{\}, sel: \[\], manual: 0, noMana: false/.test(src), false);
+eq("ムゲンクライム・フシギバースはもとのゾーンで軽減を見る", /zonePayReds\(id, "creature", s0, fromZ\)/.test(src) && /redsFor\(id, "creature", "hand"\)/.test(src), true);
+eq("redsFor・s3・s6 にもとのゾーン（zAs）", /const redsFor = \(id, mode, zAs\)/.test(src) && /zone: zAs \|\| zoneOf\(s0, id\)/.test(src), true);
+eq("[水(5)]支払いも手札以外なら zp", /o\.zone \? \{ \.\.\.alt, zp: true \} : alt/.test(src), true);
+eq("zone の印がなくても zp なら軽減をボタンに出す", /if \(\(!o\.zone && !o\.zp\) \|\| !\(o\.cost > 0\)\) return o;/.test(src), true);
+// 公式Q&A：ジャシン帝の軽減はアビスラッシュ・ムゲンクライム・フシギバースに入る（2022.9.16）→ 墓地のゾーンの軽減で効く
+const GI = card("大樹王 ギガンディダノス");
+eq("ギガンディダノスはフシギバース", !!altAbilities(GI).find((a) => a.k === "fushigi"), true);
+eq("ジャシン帝は墓地から召喚するギガンディダノスに効く", applies(rt[0], GI, "creature", "grave"), true);
+
+// 7. 担当 zonepay2：数える軽減で、使うカード自身は数えない（保留状態。Q&A 2025.4.18・2023.7.21。総合ルール 409.1c）
+eq("countFor は使うカード（self）を数えない", /const countFor = \(spec, s0 = live\.current, self = null\)/.test(src) && /x !== self \/\* 担当 zonepay2 \*\//.test(src), true);
+eq("シンパシーは countFor に自分を渡す", /countFor\(a\.spec, live\.current, id\)/.test(src), true);
+eq("昔のシンパシーの数えも自分を除く", /x !== id \/\* 担当 zonepay2：使うカード自身は数えない \*\//.test(src), true);
+eq("カード自身の数える軽減も自分を除く", /countFor\(r\.spec, s0, id\)/.test(src), true);
+eq("s3・s6 の数えも自分を除く", (src.match(/s3Count\(per, owner, src, s0, id\)/g) || []).length, 2);
+eq("s3Count は used を除く", /\(x !== src \|\| !per\.other\) && x !== used/.test(src), true);
+// ウラギリダムス（墓地のクリーチャーの数のシンパシー）が墓地にあり、墓地のクリーチャーが自分を入れて3体：数えるのは2体
+{
+  const grave = [UD, card("ボルシャック・ドラゴン"), card("かぐやば姫")].map((c, i) => ({ id: "g" + i, c }));
+  const cnt = (self) => grave.filter((x) => x.id !== self && matchFilter({ type: "クリーチャー" }, x.c)).length;
+  eq("自分を入れずに数える（墓地のクリーチャー3体 → 2）", cnt("g0"), 2);
+}
+
 console.log(ng ? `NG ${ng}件` : "ALL OK");
 if (ng) process.exit(1);
