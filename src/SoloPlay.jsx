@@ -71,6 +71,7 @@ import { vivaRepSteps, vivaCpuCand } from "./fx/viva.js"; // 担当 viva
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal } from "./fx/onikiri.js"; // 担当 onikiri
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
+import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -7986,7 +7987,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "atkwait":
         return [];
       case "strig":
-        // 宣言したS・トリガー：聞かずに使う。クリーチャーの「出た時」は、ほかのS・トリガーを使い終えるまで待機に入れる
+        // 宣言したS・トリガー：聞かずに使う（担当 strig：呪文は唱え、クリーチャーなどはこの時に出す）。クリーチャーの「出た時」は、ほかのS・トリガーを使い終えるまで待機に入れる
         if (!x.decl || !live.current.z.hand.includes(x.src)) return [];
         {
           const c = live.current.cards[x.src];
@@ -8708,14 +8709,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const take1 = (e) => { const [one, rest] = takeW(wait, e, ++keyRef.current); return advance({ ...one, i: 0, wait: rest }); }; // 担当 loop2：まとめた効果（×n）は1つ取り出して、残りは待機に
     if (wait.length === 1) return take1(wait[0]);
-    // ルール：宣言したS・トリガー（呪文→クリーチャーの順）と、唱えている呪文の効果を先に処理してから、ほかの誘発した効果を処理する
+    // ルール：宣言したS・トリガーと、唱えている呪文の効果を先に処理してから、ほかの誘発した効果を処理する
+    // 担当 strig：宣言したS・トリガー・G・ストライク・S・バックは、呪文もクリーチャーなども同じ組で「好きな順番で処理」（公式Q&A 45078・42951・47076）。
+    // 前は呪文を先にすべて唱えてからクリーチャーを出していた。クリーチャーの「出た時」はこれまでどおり、宣言したものをすべて使ってから（Q&A 43801・45557）
     // 封印を外す（コマンドが出た時の状況起因処理：703.1「状況起因処理より前にその他の効果を処理することはできません」）は、それよりも先
-    const pri = (e) => (e.sba ? 5 : e.decl ? (e.declSpell ? 3 : 2) : e.kind === "spell" ? 4 : 0);
+    const pri = waitPri; // 担当 strig（src/strigOrder.js）
     const top = Math.max(...wait.map(pri));
     if (top > 0) {
       const grp = wait.filter((w) => pri(w) === top);
       // 呪文（宣言したS・トリガーを含む）が2つ以上あるときは、その中で処理する順を選ぶ。ほかの効果はそのあと
-      if (grp.length > 1 && !sameFx(grp)) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key) });
+      if (grp.length > 1 && !sameFx(grp)) return setF({ ...waitOnly(wait), only: grp.map((w) => w.key), onlyDecl: top === 3 }); // 担当 strig：onlyDecl＝宣言したものから使う順を選ぶ
       return take1(grp[0]);
     }
     // 待機中の効果がすべて同じ（同じカードの同じ能力）なら、順番を選ぶ意味がないので、そのまま1つ目から処理する
@@ -9297,13 +9300,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const effs = s1.z.battle.filter((b) => b !== id && s1.cards[b].up && s1.cards[b].c).flatMap((b) => strigUseWatchers(s1.cards[b].c).map((w) => mkEff(b, s1.cards[b].n, w.steps.map((y) => ({ ...y, src: b })), "strigused", { id })));
     if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
   };
+  // 担当 strig：CPU が宣言したS・トリガーなどを使う順。①自分のクリーチャーもまきこむ「すべて」の除去呪文（パワー3000以下をすべて破壊など）を先に
+  // （あとに出す自分のクリーチャーをまきこまない）②クリーチャー・タマシードなどを出す・G・ストライク・S・バック ③ほかの呪文（出したクリーチャーを数える・選べる呪文が効くように）
+  const cpuDeclRank = (e) => cpuDeclRank0(e, e && e.decl && e.declSpell && live.current.cards[e.src] && live.current.cards[e.src].c && live.current.cards[e.src].c.e); // 担当 strig（src/strigOrder.js）
   // S・トリガーで使うと呪文として唱えるか
   const strigSpell = (id) => {
     const c = live.current.cards[id] && live.current.cards[id].c;
     if (!c) return false;
     return isSpell(c) || [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
   };
-  // 宣言したS・トリガーを、待機中の効果にする（呪文を先に処理する）
+  // 宣言したS・トリガーを、待機中の効果にする（担当 strig：呪文もクリーチャーなども、宣言したものの中で使う順を選ぶ。declSpell は表示と CPU の順番用）
   const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true }], "strig"), decl: true, declSpell: strigSpell(id) }));
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
@@ -9667,7 +9673,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
     if (fx && !fx.steps.length && fx.wait.length) {
-      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
+      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || cpuDeclRank(a) - cpuDeclRank(b) /* 担当 strig */ || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
       setWaitSel(null);
       fxResolve(best.key);
       return pause(600);
@@ -11444,7 +11450,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             )}
                           </div>
                         );
-                      const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? (y.decl ? "宣言したS・トリガーを使う" : "S・トリガーで使うか選ぶ") : y.k === "strigdecl" ? "使うS・トリガーを宣言する" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
+                      const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? (y.decl ? (e.declSpell ? "宣言したS・トリガー：唱える" : "宣言したS・トリガー：バトルゾーンに出す") /* 担当 strig */ : "S・トリガーで使うか選ぶ") : y.k === "strigdecl" ? "使うS・トリガーを宣言する" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
                       return (
                         <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
                           <div style={{ position: "relative", flexShrink: 0 }}>
@@ -11509,7 +11515,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       return (
                         <>
                           <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>
-                            {fx.only
+                            {fx.only && fx.onlyDecl /* 担当 strig */
+                              ? `宣言したS・トリガーなどが${fx.only.length}つあります。先に使うものを1つ選んで「OK」を押してください（呪文は唱え、クリーチャーなどはバトルゾーンに出します。出た時の効果は、宣言したものをすべて使ってから処理します）。`
+                              : fx.only
                               ? `呪文の効果が${fx.only.length}つあります。先に処理する呪文を1つ選んで「OK」を押してください（呪文をすべて処理してから、ほかの効果${fx.wait.length - fx.only.length ? `${fx.wait.length - fx.only.length}つ` : ""}を処理します）。`
                               : `${waitCount(fx.wait)}つの効果が待機しています。1つ選んで「OK」を押すと、その効果から処理します（残りはそのあと順に選べます）。`}
                           </div>
@@ -11528,11 +11536,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           {loopDoRow()}
                           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "28vh", overflowY: "auto", padding: 2 }}>
                             {fx.wait.map((e, wi) => {
-                              if (!canPick(e)) return null; // 呪文を先に処理するので、ほかの効果はまだ選べない
+                              if (!canPick(e)) return null; // 呪文（宣言したS・トリガーなど）を先に処理するので、ほかの効果はまだ選べない
                               const sk = stockKey(e);
                               if (fx.wait.findIndex((w) => stockKey(w) === sk) !== wi) return null; // 同じ効果は1つにまとめる
                               const dup = waitCount(fx.wait.filter((w) => stockKey(w) === sk)); // 担当 loop2
-                              const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? (y.decl ? "宣言したS・トリガーを使う" : "S・トリガーで使うか選ぶ") : y.k === "strigdecl" ? "使うS・トリガーを宣言する" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
+                              const lines = e.steps.filter((y) => y.k !== "finish").map((y) => (y.k === "strig" ? (y.decl ? (e.declSpell ? "宣言したS・トリガー：唱える" : "宣言したS・トリガー：バトルゾーンに出す") /* 担当 strig */ : "S・トリガーで使うか選ぶ") : y.k === "strigdecl" ? "使うS・トリガーを宣言する" : y.k === "sback" ? "S・バックで使うか選ぶ" : stepLabel(y)));
                               return optPanel({
                                 key: e.key,
                                 on: cur === e,
@@ -11640,7 +11648,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <>
                     {askHead("使うS・トリガーを宣言してください")}
-                    <div style={{ fontSize: 12, color: P.sub, marginBottom: 6 }}>使うものを選んで決定すると、呪文を先に唱えてから、クリーチャーを出します（出た時の効果は、S・トリガーをすべて使ったあとに処理します）。タップで使う／使わないを切り替え。</div>
+                    <div style={{ fontSize: 12, color: P.sub, marginBottom: 6 }}>使うものを選んで決定すると、使う順を選んで、1枚ずつ唱える・出すをします（担当 strig：呪文もクリーチャーも同じ順の中で選べます。出た時の効果は、S・トリガーをすべて使ったあとに処理します）。タップで使う／使わないを切り替え。</div>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                       {cand.map((id) => (
                         <div key={id} onClick={() => setFx({ ...fx, sel: off.includes(id) ? off.filter((y) => y !== id) : [...off, id] })} style={{ textAlign: "center", fontSize: 11, cursor: "pointer", opacity: off.includes(id) ? 0.4 : 1 }}>
@@ -14189,7 +14197,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {trigAsk && (
         <Sheet peek P={P} onClose={() => {}} z={56}>
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>使うものを宣言</div>
-          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>手札に来たカードです。タップで使う／使わないを切り替えて「決定」。</div>
+          <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 8 }}>手札に来たカードです。タップで使う／使わないを切り替えて「決定」。2枚以上なら、決定のあとで使う順（呪文を唱える・クリーチャーなどを出す）を選べます。{/* 担当 strig */}</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
             {[...trigAsk.st.map((id) => ["st", id, "S・トリガー"]), ...trigAsk.gs.map((id) => ["gs", id, "G・ストライク"]), ...trigAsk.sb.map((id) => ["sb", id, "S・バック"])]
               .filter(([, id]) => st.cards[id] && st.z.hand.includes(id))
