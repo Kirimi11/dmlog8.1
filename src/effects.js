@@ -5,6 +5,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
+import { pre_handes2 } from "./fx/handes2.js"; // 担当 handes2
 import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
 import { pre_viva } from "./fx/viva.js";
 import { pre_zeron } from "./fx/zeron.js"; // 担当 leftover-b
@@ -1343,6 +1344,8 @@ function parseSentence(s0, ctx) {
   if (preE && preE.length) return preE;
   const preM = pre_murdan(s0); // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
   if (preM) return preM;
+  const preH2 = pre_handes2(s0); // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順（src/fx/handes2.js）
+  if (preH2) return preH2;
   const preO = pre_onikiri(s0, ctx); // 担当 onikiri
   if (preO) return preO;
   const preZ = pre_zeron(s0); // 担当 leftover-b：相手のクリーチャーの能力を無視する（零龍の公式Q&A 41143）

@@ -1,0 +1,91 @@
+// 担当 handes2：相手の手札を捨てさせたあと、「その捨てたカード」を使う続きの手順
+//  ・ハンプティ・ルピア：「その捨てたカードと同じコストの相手のクリーチャーを1体選び、破壊する」
+//    ツインパクトを捨てたときは、どちらの面のコストを使うか自分が決める（公式Q&A 2024.10.18：クリーチャー側3・呪文側2なら、3でも2でもよい）。
+//    手札が0枚などで捨てられなかったときは、何も破壊しない（前は「同じコスト」の条件が外れて、相手のクリーチャーをどれでも選べていた）。
+//  ・バロム魔神の封：「その後、捨てたカードのコスト以下の相手のクリーチャーを1体破壊する」
+//  ・ブラック・タッチ：「その後、そのコスト以下のクリーチャーを1体、自分の墓地から手札に戻す」
+//  ・雷獣ヴォルグ・ティーガー／雷鳴の悪魔龍 トラトウルフ：「その捨てたカードよりコストが小さい（闇の）クリーチャーを1体、自分の墓地から出してもよい」
+//  ・～墓碑に刻まれし魔弾の名～：「その捨てたカードのコストと同じ枚数、自分の山札の上から墓地に置いてもよい」
+//  ・漢気の2号 ボスカツ：「その捨てたカードと同じ文明を持つ、コスト8以下の多色クリーチャーを1体、自分の手札から出してもよい」
+// 前はこれらの文を「相手への効果」として相手に頼んでいた（自分の墓地・手札・山札の効果なのに、相手の画面に出ていた）。
+// 「見ないで選び、捨てさせる」も、続きの手順で捨てたカードを使うときは、相手の手札の名前の一覧をもらって自分の画面でランダムに選ぶ（randPick）。
+// 置換効果などで実際には墓地に置かれなかったとき（公式Q&A 2024.7.19 アナザー・ワールド）は、今は手で判断する（捨てた名前をそのまま使う）。
+
+const norm = (s0) => String(s0 || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "");
+
+export function pre_handes2(s0) {
+  const s = norm(s0);
+  let m;
+  // バロム魔神の封
+  if (/^その後、(?:その)?捨てたカードのコスト以下の相手のクリーチャーを1体(?:選び、)?破壊する$/.test(s))
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, maxLast: true, h2last: true, tapf: null, cond: "捨てたカードのコスト以下のクリーチャー", text: s }];
+  // ブラック・タッチ
+  if (/^その後、そのコスト以下のクリーチャーを1体、自分の墓地から手札に戻す$/.test(s))
+    return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, h2: "le", cond: "捨てたカードのコスト以下のクリーチャー", text: s }];
+  // ヴォルグ・ティーガー／トラトウルフ
+  if ((m = s.match(/^その後、その捨てたカードよりコストが小さい(闇の)?クリーチャーを1体、自分の墓地から(?:バトルゾーンに)?出してもよい$/)))
+    return [{ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", ...(m[1] ? { civ: ["闇"] } : {}) }, h2: "lt", cond: `捨てたカードよりコストが小さい${m[1] || ""}クリーチャー`, text: s }];
+  // 魔弾の名
+  if (/^その後、その捨てたカードのコストと同じ枚数、自分の山札の上から墓地に置いてもよい$/.test(s))
+    return [{ k: "top", n: 1, per: "h2cost", to: "grave", up: false, tap: false, may: true, h2: "n", text: s }];
+  // ボスカツ
+  if ((m = s.match(/^その捨てたカードと同じ文明を持つ、コスト(\d+)以下の多色クリーチャーを1体、自分の手札から(?:バトルゾーンに)?出してもよい$/)))
+    return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", max: +m[1], multi: true }, h2: "civ", cond: `捨てたカードと同じ文明を持つ、コスト${m[1]}以下の多色クリーチャー`, text: s }];
+  return null;
+}
+
+// カードのコスト（ツインパクトは両方の面）・文明（両方の面）
+const intK = (k) => { const v = parseInt(k, 10); return isNaN(v) ? null : v; };
+export const h2CostsOf = (c) => (c ? [c, ...(c.b || [])].map((x) => intK(x.k)).filter((v) => v != null).filter((v, i, a) => a.indexOf(v) === i) : []);
+export const h2CivsOf = (c) => (c ? [c, ...(c.b || [])].flatMap((x) => x.c || []).filter((v, i, a) => a.indexOf(v) === i) : []);
+
+// 相手の手札から捨てさせたカードを覚える（効果の中だけ。lastCost は前からある「同じコスト」用の値。ツインパクトは大きいほうを入れておく）
+export function h2Remember(cur, name, card) {
+  const costs = h2CostsOf(card);
+  return { ...cur, lastCost: costs.length ? costs[0] : cur && cur.lastCost, h2: { name, costs, civs: h2CivsOf(card) } };
+}
+// 覚えているコストの一覧（なければ null）。h2 がなければ前からある lastCost（覚悟の決闘など）
+export const h2Costs = (cur) => (cur && cur.h2 && cur.h2.costs && cur.h2.costs.length ? cur.h2.costs : cur && cur.lastCost != null && !isNaN(cur.lastCost) ? [cur.lastCost] : null);
+
+// 「同じコスト」「〜以下」の相手のカードを選べるか：選べる／選べない（捨てたカードがない・コストが合わない）
+export function h2CostOk(x, cur, cost) {
+  if (!x || (!x.sameCost && !x.maxLast)) return true;
+  const ks = h2Costs(cur);
+  if (!ks) return false; // 担当 handes2：捨てたカードがない（手札0枚・選ばなかった）：何も選べない
+  if (cost == null) return false;
+  return x.sameCost ? ks.includes(cost) : cost <= Math.max(...ks);
+}
+// 相手の画面で選んでもらう時（G城の「かわりに自分が選ぶ」）に送るコストの条件（ツインパクトはクリーチャー側＝最初の面）
+export function h2SendFilter(x, cur) {
+  const ks = h2Costs(cur);
+  if (!ks) return null;
+  if (x.sameCost) return { ...x.f, min: ks[0], max: ks[0] };
+  if (x.maxLast) return { ...x.f, max: Math.max(...ks) };
+  return x.f;
+}
+
+// 続きの手順で「捨てたカード」を使うか（見ないで選ぶ時に、自分の画面で選んで名前を覚えるため）
+export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2));
+
+// 自分の手順（墓地・手札から選ぶ・山札の上から置く）を、捨てたカードで決める。
+// 対戦で捨てたカードがわからない（捨てられなかった）ときは飛ばす（null）。一人回し（相手の手札がない）は条件を外して手で確認
+export function h2Resolve(x, cur, { vs }) {
+  const h = cur && cur.h2;
+  const { h2, ...y } = x;
+  if (!h || !h.costs) {
+    if (vs) return null;
+    if (h2 === "n") { const { per, ...z } = y; return { ...z, n: 1, text: `${x.text}（一人回し：捨てたカードのコストは手で確認。1枚ずつ）` }; } // eslint-disable-line no-unused-vars
+    return { ...y, upTo: true, may: true, cond: `${x.cond}（一人回し：手で確認）` };
+  }
+  const hi = Math.max(...h.costs);
+  if (h2 === "le") return { ...y, f: { ...x.f, max: hi }, cond: `コスト${hi}以下のクリーチャー（捨てた《${h.name}》）` };
+  if (h2 === "lt") return hi - 1 < 0 ? null : { ...y, f: { ...x.f, max: hi - 1 }, cond: `${x.cond}（コスト${hi - 1}以下。捨てた《${h.name}》）` };
+  if (h2 === "civ") return h.civs.length ? { ...y, f: { ...x.f, civ: h.civs }, cond: `${x.cond}（${h.civs.join("・")}。捨てた《${h.name}》）` } : null;
+  if (h2 === "n") {
+    // ツインパクトはどちらのコストでもよい（ここでは大きいほう。置くかどうかは選べる）
+    if (hi <= 0) return null;
+    const { per, ...z } = y; // eslint-disable-line no-unused-vars
+    return { ...z, n: hi, text: `${x.text}（《${h.name}》のコスト${hi}：${hi}枚）` };
+  }
+  return y;
+}

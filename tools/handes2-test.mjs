@@ -1,0 +1,91 @@
+// 担当 handes2：《ハンプティ・ルピア》ほか「相手の手札を捨てさせる」と「その捨てたカード」を使う続きの手順のテスト（node tools/handes2-test.mjs）
+import fs from "fs";
+import { effectsOf } from "../src/effects.js";
+import { pre_handes2, h2Remember, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf, h2CivsOf } from "../src/fx/handes2.js";
+let ng = 0;
+const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
+const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
+const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url)));
+const card = (n) => { const c = db.find((x) => x.n === n); const t = [].concat(tx[n] || []); return { ...c, e: t[0], b: (c.b || []).map((f, i) => ({ ...f, e: t[i + 1] })) }; };
+const pick = (o, ks) => Object.fromEntries(ks.map((k) => [k, o && o[k]]));
+const kinds = (st) => st.map((y) => `${y.k}${y.who ? "/" + y.who : ""}${y.zone ? "/" + y.zone : y.from ? "/" + y.from : ""}`);
+
+// 1. ハンプティ・ルピア：相手の手札を見て選ぶ → 同じコストの相手のクリーチャー
+const hp = effectsOf(card("ハンプティ・ルピア"), "creature").steps;
+eq("ハンプティ：手順", kinds(hp), ["oact/me/hand", "oact/me/battle"]);
+eq("ハンプティ：1つ目は相手の手札を見て選ぶ（バトルゾーンではない）", pick(hp[0], ["zone", "look", "n", "to"]), { zone: "hand", look: true, n: 1, to: "grave" });
+eq("ハンプティ：2つ目は同じコストの相手のクリーチャーを破壊", pick(hp[1], ["zone", "sameCost", "to", "n"]), { zone: "battle", sameCost: true, to: "grave", n: 1 });
+
+// 2. 捨てたカードのコスト（ツインパクトは両方の面：公式Q&A 2024.10.18）
+const bon = card("ボン・キゴマイム／♪やせ蛙 ラッキーナンバー ここにあり");
+eq("ツインパクトのコスト", h2CostsOf(bon), [3, 2]);
+const cur = h2Remember({ key: 1 }, bon.n, bon);
+eq("覚えたコスト", h2Costs(cur), [3, 2]);
+eq("デドダム（コスト3）を選べる", h2CostOk(hp[1], cur, 3), true);
+eq("同期の妖精（コスト2）も選べる", h2CostOk(hp[1], cur, 2), true);
+eq("コスト4は選べない", h2CostOk(hp[1], cur, 4), false);
+eq("捨てていない（手札0枚）：何も選べない", h2CostOk(hp[1], { key: 1 }, 3), false);
+eq("ほかの効果には関係しない", h2CostOk({ k: "oact" }, { key: 1 }, 3), true);
+const jn = card("解体人形ジェニー");
+eq("ふつうのカード（ジェニー）", h2Costs(h2Remember({}, jn.n, jn)), [4]);
+eq("相手に選んでもらう時（G城）の条件：クリーチャー側", pick(h2SendFilter(hp[1], cur), ["min", "max"]), { min: 3, max: 3 });
+eq("前からある lastCost（覚悟の決闘）も使える", h2Costs({ lastCost: 5 }), [5]);
+eq("文明（両方の面）", h2CivsOf(card("同期の妖精／ド浮きの動悸")).length > 0, true);
+
+// 3. 似たカード：続きの手順が「捨てたカード」を使う（前は相手への効果として相手に頼んでいた）
+const steps = (n, m = "creature") => effectsOf(card(n), m).steps;
+const bar = steps("バロム魔神の封");
+eq("バロム魔神の封：手順", kinds(bar), ["oact/rand/hand", "oact/me/battle"]);
+eq("バロム魔神の封：捨てたカードのコスト以下", pick(bar[1], ["maxLast", "to"]), { maxLast: true, to: "grave" });
+eq("バロム：コスト6を捨てたらコスト6以下", [h2CostOk(bar[1], { lastCost: 6 }, 6), h2CostOk(bar[1], { lastCost: 6 }, 7)], [true, false]);
+const bt = steps("ブラック・タッチ", "spell");
+eq("ブラック・タッチ：手順", kinds(bt), ["oact/me/hand", "pick/grave"]);
+eq("ブラック・タッチ：自分の墓地から手札", pick(bt[1], ["to", "h2"]), { to: "hand", h2: "le" });
+const vg = steps("雷獣ヴォルグ・ティーガー", "attack");
+eq("ヴォルグ・ティーガー：手順", kinds(vg), ["oact/rand/hand", "pick/grave"]);
+const tw = steps("雷鳴の悪魔龍 トラトウルフ", "attack");
+eq("トラトウルフ：闇のクリーチャーを墓地から出す", pick(tw[1], ["to", "h2", "may"]), { to: "battle", h2: "lt", may: true });
+eq("トラトウルフ：闇", tw[1].f.civ, ["闇"]);
+const md = steps("～墓碑に刻まれし魔弾の名～");
+eq("魔弾の名：山札の上から墓地", pick(md[1], ["k", "to", "may", "h2"]), { k: "top", to: "grave", may: true, h2: "n" });
+const bk = steps("漢気の2号 ボスカツ");
+eq("ボスカツ：手札から多色クリーチャー", pick(bk[1], ["k", "from", "to", "h2"]), { k: "pick", from: "hand", to: "battle", h2: "civ" });
+
+// 4. 捨てたカードで続きを決める（h2Resolve）
+const boja = h2Remember({}, "ボルシャック・ドラゴン", card("ボルシャック・ドラゴン")); // コスト6・火
+eq("ブラック・タッチ：コスト6以下", h2Resolve(bt[1], boja, { vs: true }).f.max, 6);
+eq("ヴォルグ：コスト5以下（より小さい）", h2Resolve(vg[1], boja, { vs: true }).f.max, 5);
+eq("魔弾の名：6枚", h2Resolve(md[1], boja, { vs: true }).n, 6);
+eq("ボスカツ：火の多色", pick(h2Resolve(bk[1], boja, { vs: true }).f, ["civ", "multi", "max"]), { civ: ["火"], multi: true, max: 8 });
+eq("対戦で捨てていない：飛ばす", h2Resolve(vg[1], {}, { vs: true }), null);
+eq("一人回し：条件を外して手で確認（任意）", pick(h2Resolve(vg[1], {}, { vs: false }), ["upTo", "may"]), { upTo: true, may: true });
+eq("h2 の印は消える", "h2" in h2Resolve(bt[1], boja, { vs: true }), false);
+eq("続きで捨てたカードを使う（見ないで選ぶを自分の画面で）", [h2NeedLast(vg, 0), h2NeedLast(bar, 0), h2NeedLast(steps("堕魔 グリペイジ"), 0)], [true, true, false]);
+
+// 5. ほかの文は読まない
+eq("ほかの文", pre_handes2("その後、相手のクリーチャーを1体選び、破壊する。"), null);
+
+// 6. 「相手の手札を見て〜選び、捨てさせる」「見ないで選び、捨てさせる」は、すべて手札から（バトルゾーンを選ぶ手順にしない）
+let bad = [];
+const reLook = /^(?:このクリーチャーが出た時、|このクリーチャーをバトルゾーンに出した時、|このクリーチャーがバトルゾーンに出た時、|このクリーチャーが攻撃する時、)?相手の手札を見(?:て|ないで)[^。]*?選び、捨てさせる。/;
+let cnt = 0;
+for (const c0 of db) {
+  const t = [].concat(tx[c0.n] || []);
+  if (!t.length) continue;
+  const c = { ...c0, e: t[0], b: (c0.b || []).map((f, i) => ({ ...f, e: t[i + 1] })) };
+  const lines = t.join("\n").split("\n").filter((l) => reLook.test(l.trim()) && !/のクリーチャー(?:を|すべて)/.test(l.split("捨てさせる")[0]));
+  if (!lines.length) continue;
+  for (const m of ["creature", "spell", "attack", "destroy"]) {
+    let st;
+    try { st = effectsOf(c, m).steps; } catch { continue; }
+    if (!st || !st.length || !st.some((y) => y.k === "oact")) continue;
+    if (!effectsOf(c, m).text || !reLook.test(effectsOf(c, m).text.replace(/^[^相]*?(?=相手の手札を見)/, ""))) continue;
+    cnt++;
+    // 最初に出てくる「相手の〜を選ぶ」手順が手札（バトルゾーンを選ぶ手順になっていない）
+    const first = st.find((y) => y.k === "oact" && (y.zone === "hand" || y.zone === "battle"));
+    if (!first || first.zone !== "hand") bad.push(`${c0.n}:${m}`);
+  }
+}
+eq(`相手の手札を捨てさせる手順はすべて手札から（${cnt}件）`, bad, []);
+
+console.log(ng ? `NG ${ng}` : "ALL OK");

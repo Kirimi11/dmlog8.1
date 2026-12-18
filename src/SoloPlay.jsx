@@ -77,6 +77,7 @@ import { eitherPlanC, ownInfoC, eitherMustC, oppLegalC } from "./fx/leftoverC.js
 import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRun, oniLoopCap, gachiWinBenefit } from "./fx/onikiri.js"; // 担当 onikiri // 担当 leftover-b
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
+import { h2Remember, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
@@ -6130,7 +6131,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手の効果であなたの手札が見られる（見せるのはこの時だけ）
       const names = live.current.z.hand.map((id) => live.current.cards[id].n);
       vsSend({ t: "peeka", names });
-      flash(`相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
+      flash(m.rand ? `相手の《${m.by || "カード"}》の効果で、あなたの手札から見ないで選ばれます` /* 担当 handes2 */ : `相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
     } else if (m.t === "osdone") {
       // 相手の「相手のターンのはじめに」の効果が終わった：ターンのはじめのドロー
       if (osWaitRef.current) {
@@ -7675,6 +7676,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const resolveDyn = (x, f) => {
     const s0 = live.current;
     const cur = fxRef.current || f;
+    if (x.h2) return h2Resolve(x, cur, { vs: !!(vs && oppSnap) }); // 担当 handes2：捨てたカードのコスト・文明で決める（src/fx/handes2.js）
     const moved = (cur && cur.moved) || [];
     const movedN = cur && cur.movedN != null ? cur.movedN : moved.length;
     let y = { ...x };
@@ -8875,7 +8877,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // 盤面で決まる数・条件（手札の枚数以下のコスト、こうして捨てたカード1枚につき など）をいま決める
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      // 担当 handes2：対戦で「見ないで選び、捨てさせる」の続きが捨てたカードを使う：相手の手札の名前をもらって、自分の画面でランダムに選ぶ
+      if (x.k === "oact" && x.who === "rand" && x.zone === "hand" && !x.dynN && vs && oppSnapRef.current && h2NeedLast(steps, i)) {
+        steps[i] = { ...x, who: "me", look: true, randPick: true, upTo: false, f: {}, text: x.text || `相手の手札を見ないで${x.n}枚選び、捨てさせる` };
+        break;
+      }
+      // 担当 handes2：「その捨てたカードと同じコスト」「捨てたカードのコスト以下」：対戦で捨てたカードがない（手札0枚など）ときは何もしない
+      if (x.k === "oact" && (x.sameCost || x.maxLast) && vs && oppSnapRef.current && !h2Costs(fxRef.current || f)) {
+        steps[i] = { ...x, skipped: true };
+        change(`効果：${x.text || x.cond}（捨てたカードがないので、何もしない）`, () => {});
+        flash("捨てたカードがないので、続きの効果では何も選びません", 3500);
+        i++;
+        continue;
+      }
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
@@ -8887,8 +8902,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（表向きのG城 ジ・オリジナル：oc）：相手のクリーチャーを選ぶ効果は、相手の画面で相手が選ぶ
       if (x.k === "oact" && x.who === "me" && x.zone === "battle" && vs && oppSnapRef.current && oppSnapRef.current.oc && !x.look && !x.fighter && !x.keep && x.to !== "battle" && !x.special && x.to !== "none") {
-        const lc = f.lastCost != null && !isNaN(f.lastCost) ? f.lastCost : null;
-        const f2 = x.sameCost && lc != null ? { ...x.f, min: lc, max: lc } : x.maxLast && lc != null ? { ...x.f, max: lc } : x.f;
+        const f2 = h2SendFilter(x, fxRef.current || f) || x.f; // 担当 handes2：ツインパクトはクリーチャー側のコスト
         steps[i] = { ...x, who: "opp", f: f2, text: `${x.text}（相手の効果で、かわりに相手が選ぶ）` };
         flash("相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」で、相手が選びます", 3500);
         continue;
@@ -9117,7 +9131,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.look && vsPeekRef.current && ids.length) {
         const nm = vsPeekRef.current[ids[0]];
         const cd = nm && oppCard(nm);
-        if (cd) fxRef.current = { ...fxRef.current, lastCost: parseInt(cd.k, 10) };
+        if (cd) fxRef.current = h2Remember(fxRef.current, nm, cd); // 担当 handes2：ツインパクトは両方の面のコスト・文明を覚える
       }
       return fxNext();
     }
@@ -9351,9 +9365,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => {
     vsPeekRef.current = null;
     setVsPeek(null);
-    if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "" });
+    if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "", ...(fx.steps[fx.i].randPick ? { rand: 1 } : {}) /* 担当 handes2 */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peekKey]);
+  // 担当 handes2：「見ないで選び、捨てさせる」を自分の画面で選ぶ（続きで捨てたカードを使う時）：相手の手札が届いたら、ランダムに選んで捨てさせる
+  useEffect(() => {
+    const x = fx && fx.steps && fx.steps[fx.i];
+    if (!x || !x.randPick || !Array.isArray(vsPeek)) return;
+    const t = setTimeout(() => {
+      const cur = fxRef.current;
+      if (!cur || cur.steps[cur.i] !== x) return;
+      const idx = shuffle(vsPeek.map((_, i) => i)).slice(0, x.n || 1);
+      if (!idx.length) {
+        change(`効果：${x.text}（相手の手札がないので、捨てさせない）`, () => {});
+        return fxNext([], true);
+      }
+      fxDo(idx);
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vsPeek, peekKey]);
   // 「相手のターンのはじめに」の効果がすべて終わったら、相手に知らせる（相手のドローはそのあと）
   useEffect(() => {
     if (!osDoneRef.current || fxRef.current || pendRef.current.length || trigAskRef.current) return;
@@ -10005,6 +10036,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
       // 前は「決定（N）」の形が合わず、選ばずに「選ばない」で進めていた（除去が空振りしていた）
       // バトルさせる（相手のクリーチャーとこのクリーチャー）ときは、勝てる相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない（なければいちばん弱いもの）
+      // 担当 handes2：相手の手札を見て選ぶ（見ないで選ぶ）：手札が届くまで待つ（前は届く前に「選ばない」を押して、捨てさせずに「同じコストの相手のクリーチャー」へ進んでいた）
+      if (vsPeekRef.current || !(ax && ax.look)) r.peekW = 0;
+      if (ax && ax.k === "oact" && ax.look && vs && !vsPeekRef.current && (r.peekW = (r.peekW || 0) + 1) < 40) return pause(500);
+      if (ax && ax.k === "oact" && ax.randPick) return pause(500);
       if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap) {
         const list = oppSnap[ax.zone] || [];
         const fight = ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null;
@@ -12752,7 +12787,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   if (c && x.zone === "battle" && !x.look && !fx.all && selBanOpp(c, fx, list, o)) return false;
                   // クリーチャーを選ぶ効果では、クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動など）は選べない
                   if (x.zone === "battle" && ((o && typeof o === "object" && o.nc) || (c && !isCreature(c))) && (/クリーチャー/.test(x.cond || "") || /クリーチャー/.test((x.f && x.f.type) || ""))) return false;
-                  let f = x.sameCost && fx.lastCost != null && !isNaN(fx.lastCost) ? { ...x.f, min: fx.lastCost, max: fx.lastCost } : x.maxLast && fx.lastCost != null && !isNaN(fx.lastCost) ? { ...x.f, max: fx.lastCost } : x.f;
+                  if (!x.look && !h2CostOk(x, fx, c ? costOf(c) : null)) return false; // 担当 handes2：捨てたカードと同じコスト（ツインパクトはどちらの面でも）・以下。捨てたカードがなければ選べない
+                  let f = x.f;
                   // パワーの条件は、相手の画面で計算した今のパワーで（届いていれば）
                   if (f && (f.pmax != null || f.pmin != null) && o && typeof o === "object" && o.p != null) {
                     if ((f.pmax != null && o.p > f.pmax) || (f.pmin != null && o.p < f.pmin)) return false;
@@ -12770,26 +12806,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const prOk = !prI.length || fx.sel.every((i) => prI.includes(i)) || prI.every((i) => fx.sel.includes(i));
                 const canGo = prOk && (x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === Math.min(lim, cands.length));
                 const oCost = (i) => costOf(ocard(list[i]) || {}) || 0;
+                // 担当 handes2：続きが「その捨てたカードと同じコスト／以下の相手のクリーチャー」なら、破壊できるクリーチャーがいるコストのカードを先に（CPU・自動プレイの選び方）
+                const h2Nx = x.look ? fx.steps.slice(fx.i + 1).find((y) => y && (y.sameCost || y.maxLast)) : null;
+                const h2Bk = h2Nx ? (oppSnap.battle || []).filter((b) => b && b.n && !b.nc).map((b) => costOf(oppCard(b.n) || {})).filter((k) => k != null) : [];
+                const h2PickBonus = (c) => (h2Nx && h2CostsOf(c).some((k) => (h2Nx.sameCost ? h2Bk.includes(k) : h2Bk.some((b) => b <= k))) ? 100000 : 0);
                 const oSum = fx.sel.reduce((a, i) => a + oCost(i), 0);
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
-                      {x.look ? (vsPeek ? (x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : "選んだカードは相手の画面で動きます。"}`}
+                      {x.randPick ? (vsPeek ? `相手の手札${vsPeek.length}枚から、見ないで${x.n}枚選びます…` : "相手の手札を確認しています…") /* 担当 handes2 */ : x.look ? (vsPeek ? (x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : "選んだカードは相手の画面で動きます。"}`}
                       {prI.length > 0 && `（${prI.map((i) => `《${list[i].n}》`).join("")}は「可能ならこのクリーチャーを選ぶ」ので、先に選びます）`}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {list.map((o, i) => {
-                        const c = ocard(o);
+                        const c = x.randPick ? null : ocard(o); // 担当 handes2：見ないで選ぶ時は裏向き
                         const on = fx.sel.includes(i);
-                        const can = cands.includes(i) && (!x.sumMax || on || oSum + oCost(i) <= x.sumMax) && (on || !prI.length || prI.includes(i) || prI.every((j) => fx.sel.includes(j)));
+                        const can = !x.randPick && cands.includes(i) && (!x.sumMax || on || oSum + oCost(i) <= x.sumMax) && (on || !prI.length || prI.includes(i) || prI.every((j) => fx.sel.includes(j)));
                         const tap = o && typeof o === "object" && o.tap;
                         return (
                           <div
                             key={i}
                             data-ocand={can ? i : undefined /* CPUが相手のカードを選ぶ目印 */}
                             data-osel={on ? 1 : undefined}
-                            data-opick={can && !on ? Math.max(1, (o && typeof o === "object" && +o.p) || (c ? (costOf(c) || 0) * 1000 : 1)) : undefined} // CPU・自動プレイが選ぶ候補（数字が大きいほど強そう）
+                            data-opick={can && !on ? Math.max(1, (o && typeof o === "object" && +o.p) || (c ? (costOf(c) || 0) * 1000 : 1)) + (x.look && c ? h2PickBonus(c) : 0) /* 担当 handes2 */ : undefined} // CPU・自動プレイが選ぶ候補（数字が大きいほど強そう）
                             onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== i && !(prI.includes(i) && !prI.includes(y))) : lim === 1 ? [i] : fx.sel.length >= lim ? fx.sel : [...fx.sel, i] })}
                             style={{ cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: can ? 1 : 0.3, transform: tap ? "rotate(90deg)" : "none", margin: tap ? "0 8px" : 0 }}
                           >
@@ -12806,10 +12846,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           </div>
                         );
                       })}
-                      {!list.length && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.zone === "shield" ? "シールド" : x.zone === "grave" ? "墓地にカード" /* 担当 murdan */ : "クリーチャー"}がありません</div>}
+                      {!list.length && !(x.look && !vsPeek) /* 担当 handes2：手札が届くまでは出さない */ && <div style={{ fontSize: 12, color: P.sub }}>相手の{x.look || x.zone === "hand" ? "手札" /* 担当 handes2 */ : x.zone === "shield" ? "シールド" : x.zone === "grave" ? "墓地にカード" /* 担当 murdan */ : "クリーチャー"}がありません</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
-                      {x.view ? (
+                      {x.randPick ? null /* 担当 handes2：自動でランダムに選ぶ */ : x.view ? (
                         <button onClick={() => fxNext()} disabled={!vsPeek} style={sbtn(true, { opacity: vsPeek ? 1 : 0.4 })}>
                           確認した（次へ）
                         </button>
@@ -12824,7 +12864,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             </button>
                           )}
                           {!(x.eitherOf && !x.may && !x.upTo) && ( /* 担当 leftover-c：必ず選ぶ効果は「選ばない」で飛ばせない（相手に選べるものがなければ自分のから選ぶ） */
-                          <button onClick={() => (!cands.length && x.draw && x.to === "deck" ? fxDo([]) : fxNext([], true))} style={sbtn(false)} /* 担当 qa2：対象がなくても相手は引く（アルカディア・スパーク） */>
+                          <button onClick={() => (!cands.length && x.draw && x.to === "deck" ? fxDo([]) : fxNext([], true))} disabled={!!x.look && !vsPeek /* 担当 handes2：相手の手札が届くまでは押せない（前は届く前に押すと、捨てずに次の「同じコスト」へ進んでいた） */} style={sbtn(false, { opacity: x.look && !vsPeek ? 0.4 : 1 })} /* 担当 qa2：対象がなくても相手は引く（アルカディア・スパーク） */>
                             {cands.length ? "選ばない" : "次へ"}
                           </button>
                           )}
