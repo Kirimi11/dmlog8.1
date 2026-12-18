@@ -1,7 +1,7 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason, isAskOff, setAskOff, ASK_MODE_EV } from "./cpu.js";
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
 
@@ -17,6 +17,40 @@ export function useCpuChat() {
     };
   }, []);
   return items;
+}
+
+// 質問モードのスイッチ（チャット上部・CPUと対戦の準備画面。どちらも同じ設定：cpu.js の isAskOff・setAskOff）
+// オフ：CPUからは質問しない（教える・覚えていることを聞く・CPUへの指示・「あとで答える」は使える）
+export function useAskOff() {
+  const [off, setOff] = useState(() => isAskOff());
+  useEffect(() => {
+    const up = () => setOff(isAskOff());
+    [ASK_MODE_EV, "dmlog-cpu-chat", "storage"].forEach((e) => window.addEventListener(e, up));
+    return () => [ASK_MODE_EV, "dmlog-cpu-chat", "storage"].forEach((e) => window.removeEventListener(e, up));
+  }, []);
+  return off;
+}
+export function AskModeSwitch({ style = {}, compact = false }) {
+  const P = palette();
+  const off = useAskOff();
+  const on = !off;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, ...style }}>
+      <div style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>CPUからの質問：{on ? "オン" : "オフ"}</div>
+        {!compact || off ? <div style={{ fontSize: 11, color: P.sub }}>{on ? "対戦中・対戦後に、CPUがわからなかった所を聞きます" : "CPUからは質問しません（教える・覚えていることを聞く・あとで答えるは使えます）"}</div> : null}
+      </div>
+      <button
+        role="switch"
+        aria-checked={on}
+        aria-label="CPUからの質問（質問モード）"
+        onClick={() => setAskOff(on)}
+        style={{ flexShrink: 0, position: "relative", width: 52, height: 30, borderRadius: 15, border: "none", padding: 0, background: on ? P.accent : P.line, transition: "background .15s", cursor: "pointer" }}
+      >
+        <span style={{ position: "absolute", top: 3, left: on ? 25 : 3, width: 24, height: 24, borderRadius: 12, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.3)", transition: "left .15s" }} />
+      </button>
+    </div>
+  );
 }
 
 // 開くボタン（まだ答えていない質問の数つき）。compact：上のバーに入れる小さいボタン（質問がなくても出す）
@@ -220,6 +254,7 @@ function Later({ P, cards, cardAttr, hide }) {
 // cardAttr(n)：カードの特徴（文明・コスト・種類・種族）。覚えた例を似たカードに広げるのに使う
 export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKeys = [], cardAttr = null, cpuRows = [], seqs = {} }) {
   const items = useCpuChat();
+  const askOff = useAskOff();
   const P = palette();
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
@@ -321,6 +356,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
             </button>
           ))}
         </div>
+        <AskModeSwitch compact style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }} />
         {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
             <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} />
@@ -343,7 +379,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           </div>
         )}
         <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: showTaught ? "none" : "flex", flexDirection: "column", gap: 8 }}>
-          {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。<br />「《カード》はどう使う？」のように聞くと、CPUが覚えていることを答えます。</div>}
+          {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>{askOff ? "質問モードがオフなので、CPUからは質問しません（上のスイッチでオンにできます）。" : "CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。"}<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。<br />「《カード》はどう使う？」のように聞くと、CPUが覚えていることを答えます。</div>}
           {shown.map((q) => (
             <React.Fragment key={q.id}>
               {q.kind === "teach" || q.kind === "query" || q.kind === "order" ? (

@@ -9,6 +9,7 @@
 //   k：[{ f, n, c, v, t }] 答えの記録（覚えたことで答えられる質問は聞かない：cpuAskKnown.js）
 //   said：「前に教えてもらったから聞かなかった」と言った対戦（g）。1回の対戦に1回だけ
 //   cap：{ n, at } 1回の対戦で聞く質問の数の上限（チャットの「CPUへの指示」：「質問は1回の対戦で3つまで」。0なら聞かない）
+//   off：{ v, at } 質問モード（v が true ならCPUから質問しない。チャット上部・準備画面のスイッチ、「質問モードオフ」「質問しないで」）
 
 // 大きい種類（質問の kind）ごとの名前
 export const ASK_LABEL = {
@@ -133,6 +134,16 @@ export function askSetCap(ps, n, now = Date.now()) {
   notesOf(ps).forEach((a) => (a.cap = n == null ? { n: null, at: now } : { n: Math.max(0, Math.min(20, +n || 0)), at: now }));
 }
 export const askCap = (ps) => askCapOf(notesOf(ps));
+// 質問モード：オフ（CPUから質問しない）か。いちばん新しく決めたもの
+export function askOffOf(as) {
+  const o = as.map((a) => a && a.off).filter((x) => x && typeof x === "object").sort((x, y) => (y.at || 0) - (x.at || 0))[0];
+  return !!(o && o.v);
+}
+export const askIsOff = (ps) => askOffOf(ps.filter(Boolean).map((p) => (p.notes && p.notes.ask) || null));
+// 質問モードを決める（off が true でオフ）
+export function askSetOff(ps, off, now = Date.now()) {
+  notesOf(ps).forEach((a) => (a.off = { v: !!off, at: now }));
+}
 
 // しばらく聞かない（自分で止めた・同じ答えが続いた）
 export function askMute(ps, key, by = "user", now = Date.now()) {
@@ -242,6 +253,7 @@ export function mergeAsk(keepNotes, otherNotes) {
   const a = N(keepNotes);
   a.g = Math.max(a.g, +b.g || 0);
   if (b.cap && (!a.cap || (+b.cap.at || 0) > (+a.cap.at || 0))) a.cap = { ...b.cap };
+  if (b.off && typeof b.off === "object" && (!a.off || (+b.off.at || 0) > (+a.off.at || 0))) a.off = { ...b.off };
   ["m", "low"].forEach((k) =>
     Object.entries(b[k] || {}).forEach(([key, x]) => {
       if (!x) return;

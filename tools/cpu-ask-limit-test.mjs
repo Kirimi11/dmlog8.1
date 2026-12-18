@@ -233,5 +233,51 @@ ok(!C.askCpu({ kind: "cpucharge", qk: "cc2:" + gid, keys: [CP], card: "A", q: "�
   C.orderCpu("マナの質問はしばらくいい", {});
   ok(!C.askCpu(cc("光N9", ["光N9", "闇N8"], 2)), "「しばらくいい」は新しい場面でも聞かない");
 }
+
+// ---- 質問モード（オン・オフ） ----
+{
+  const O = await import(new URL("../src/cpuOrder.js", import.meta.url).href);
+  ok(O.parseAskOrder("質問モードオフ").k === "off" && O.parseAskOrder("質問しないで").k === "off" && O.parseAskOrder("質問モードをオンにして").k === "on", "読む：質問モードオフ・質問しないで・質問モードオン");
+  const CP3 = "相手：CPUモードテスト";
+  C.recordGame(CP3, false);
+  C.orderCpu("質問をまた聞いて", {});
+  C.orderCpu("質問の数の制限はなし", {});
+  const mq = (i) => ({ kind: ["role", "cpuatk", "deck", "manual", "cpufb"][i % 5], qk: `mode:${i}:${Math.random()}`, keys: [CP3], card: "M" + i, q: "質問" + i });
+  C.askNewGame([CP3, C.ALL_ME]);
+  ok(!C.isAskOff() && C.askCpu(mq(0)), "はじめはオン：質問する");
+  C.setAskOff(true);
+  const lat0 = C.listLater().length;
+  const ch0 = C.loadChat().length;
+  ok(C.isAskOff() && [1, 2, 3, 4].every((i) => !C.askCpu(mq(i))), "オフ：質問しない");
+  ok(C.loadChat().length === ch0 && C.listLater().length === lat0, "オフ：チャットにも「あとで答える」にもためない・「聞かずに動いたよ」も出さない");
+  const q0 = C.loadChat().find((x) => x.kind === "role" && /質問0/.test(x.q));
+  C.answerCpu(q0.id, "", "早めに使う");
+  ok(!!C.loadChat().find((x) => x.id === q0.id).a, "オフでも、前の質問に答えられる");
+  ok(/攻/.test(C.teachCpu("もっと攻めて", { keys: [CP3] })), "オフでも教えられる");
+  ok(!!C.askAboutCpu("どう動く？", { keys: [CP3] }), "オフでも覚えていることを聞ける");
+  // 書き出し・読み込みで残る
+  const ex3 = JSON.parse(JSON.stringify(C.exportCpuData()));
+  localStorage.setItem("dmlog_cpu_prof", "{}");
+  ok(!C.isAskOff(), "記録を消すとオン");
+  C.importCpuData(ex3);
+  ok(C.isAskOff(), "書き出し・読み込みでオフが残る");
+  // まとめる：新しいほう
+  const a1 = { ask: { off: { v: true, at: 100 } } };
+  L.mergeAsk(a1, { ask: { off: { v: false, at: 200 } } });
+  const a2 = { ask: { off: { v: true, at: 300 } } };
+  L.mergeAsk(a2, { ask: { off: { v: false, at: 200 } } });
+  ok(a1.ask.off.v === false && a2.ask.off.v === true, "まとめるときは新しく決めたほう");
+  // チャットの指示で切りかえ
+  let rr = C.orderCpu("質問をまた聞いて", {});
+  ok(!C.isAskOff() && /質問モードをオン/.test(rr), "「質問をまた聞いて」でオンにもどる " + rr);
+  rr = C.orderCpu("質問しないで", {});
+  ok(C.isAskOff() && /質問モードをオフ/.test(rr) && !C.askCpu(mq(5)), "「質問しないで」でオフ");
+  rr = C.orderCpu("質問モードオン", {});
+  ok(!C.isAskOff() && C.askCpu(mq(6)), "「質問モードオン」で質問する");
+  C.orderCpu("質問モードオフ", {});
+  const oid = C.listTaught([CP3]).orders.find((x) => /質問モードをオフ/.test(x.label)).id;
+  C.forgetTaught(oid);
+  ok(!C.isAskOff(), "「覚えたこと」でオフの指示を消すとオンにもどる");
+}
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

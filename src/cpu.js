@@ -7,7 +7,7 @@
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
-import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap } from "./cpuAskLimit.js";
+import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap, askIsOff, askSetOff } from "./cpuAskLimit.js";
 import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
@@ -884,6 +884,8 @@ function saveChat(a) {
 }
 // 質問を足す（同じ質問 qk は一度だけ。似た質問を続けて聞きすぎたら・しばらく聞かない種類なら聞かない：cpuAskLimit.js）。足したら true
 export function askCpu(q) {
+  // 質問モードがオフなら聞かない（「あとで答える」にもためない・「聞かずに動いたよ」も言わない）
+  if (isAskOff()) return false;
   const a = loadChat();
   if (a.some((x) => x.qk === q.qk)) return false;
   // 「あとで答える」にためた質問（答えたものも）と同じなら聞かない
@@ -912,6 +914,28 @@ export function askCpu(q) {
   a.push({ id: newId(), at: Date.now(), ...q, fam, cat });
   saveChat(a);
   return true;
+}
+// ---- 質問モード（オン・オフ）：オフのとき、CPUから質問しない（教える・覚えていることを聞く・CPUへの指示・「あとで答える」は使える）
+// 設定はすべての記録の notes.ask.off に置く（いちばん新しいもの。書き出し・読み込みは mergeAsk）
+export const ASK_MODE_EV = "dmlog-cpu-askmode";
+export function isAskOff() {
+  try {
+    return askIsOff(Object.values(loadProfiles()));
+  } catch {
+    return false;
+  }
+}
+export function setAskOff(off) {
+  const all = loadProfiles();
+  prof(all, ALL_ME, true);
+  askSetOff(Object.values(all).filter(Boolean), !!off);
+  saveProfiles(all);
+  try {
+    window.dispatchEvent(new Event(ASK_MODE_EV));
+  } catch {
+    // ignore
+  }
+  return !!off;
 }
 // 覚えていたので聞かなかったとき、1回の対戦に1回だけチャットで言う（kind "info"。答えはいらない）
 function knownSay(all, keys, kn) {
@@ -1545,11 +1569,19 @@ export function orderCpu(text, opts = {}) {
       const label = `${ORDER_FAM_L(fams)}の質問は${o.off ? "もう聞かない（「質問をまた聞いて」で戻せるよ）" : "しばらく聞かない"}`;
       got.push(label);
       orders.push({ act: { k: "mute", fams, off: !!o.off }, label, text: sn });
+    } else if (o.k === "off" || o.k === "on") {
+      askSetOff(ps, o.k === "off", now);
+      const label = o.k === "off" ? "質問モードをオフにする（こちらからは質問しないよ。「質問モードオン」か「質問をまた聞いて」で戻せるよ）" : "質問モードをオンにする";
+      got.push(label);
+      orders.push({ act: { k: o.k }, label, text: sn });
     } else if (o.k === "unmute") {
       const keys = fams.length ? fams : [...new Set(askMuted(ps).map((x) => x.key))];
       keys.forEach((k) => askUnmute(ps, k, now));
       if (!fams.length && askCap(ps) === 0) askSetCap(ps, null, now);
-      const label = fams.length ? `${ORDER_FAM_L(fams)}の質問をまた聞く` : "止めていた質問をまた聞く";
+      // 「質問をまた聞いて」（種類なし）は質問モードもオンにもどす
+      const wasOff = !fams.length && askIsOff(ps);
+      if (wasOff) askSetOff(ps, false, now);
+      const label = fams.length ? `${ORDER_FAM_L(fams)}の質問をまた聞く` : wasOff ? "質問モードをオンにして、止めていた質問もまた聞く" : "止めていた質問をまた聞く";
       got.push(label);
       orders.push({ act: { k: "unmute", fams }, label, text: sn });
     } else if (o.k === "cap") {
@@ -1618,6 +1650,7 @@ export function forgetTaught(id) {
     const ps = Object.values(all).filter(Boolean);
     if (od.act.k === "mute") od.act.fams.forEach((f) => askUnmute(ps, f));
     if (od.act.k === "cap") askSetCap(ps, null);
+    if (od.act.k === "off") askSetOff(ps, false);
   }
   Object.values(all).forEach((p) => {
     const n = p && p.notes;
