@@ -4169,7 +4169,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let unknown = false;
     for (const { side, zone } of spec.zones) {
       if (side === "me") {
-        if (zone === "shieldUp") items.push(...Array(shieldUpCount(s0)).fill({ c: { t: "カード" }, any: true }));
+        if (zone === "shieldUp") items.push(...Array(Math.max(0, shieldUpCount(s0) - (self != null && s0.z.shield.includes(self) && s0.cards[self].up ? 1 : 0)) /* 担当 zonepay2：表向きのシールドにある使うカード自身は数えない */).fill({ c: { t: "カード" }, any: true }));
         else (s0.z[zone] || []).forEach((x) => x !== self /* 担当 zonepay2 */ && (zone !== "battle" || s0.cards[x].up !== false) && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield", zone }));
         continue;
       }
@@ -4200,7 +4200,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const zone = /^自分の墓地にある/.test(a.cond) ? "grave" : /^自分のマナゾーンにある/.test(a.cond) ? "mana" : /^自分のシールドゾーンにある表向きのカード/.test(a.cond) ? "shield" : "battle";
     const f = parseCond(a.cond.replace(/^自分の(?:墓地|マナゾーン)にある/, ""));
-    const n = zone === "shield" ? shieldUpCount(st) : st.z[zone].filter((x) => x !== id /* 担当 zonepay2：使うカード自身は数えない */ && (f.loose || matchCond(f, st.cards[x].c, zone))).length;
+    const n = zone === "shield" ? Math.max(0, shieldUpCount(st) - (st.z.shield.includes(id) && st.cards[id].up ? 1 : 0)) /* 担当 zonepay2：自分は数えない */ : st.z[zone].filter((x) => x !== id /* 担当 zonepay2：使うカード自身は数えない */ && (f.loose || matchCond(f, st.cards[x].c, zone))).length;
     const k = costOf(c) || 0;
     return { cost: Math.max(Math.min(a.min, k), k - Math.floor(n / a.per) * a.red), n, zone };
   };
@@ -7226,6 +7226,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const altExec = () => {
     const { id, a, chosen } = altUse;
     const s0 = live.current;
+    // 担当 zonepay2：ムゲンクライム・フシギバースの軽減は、マナに置く（タップする）前の盤面で見る。
+    // フシギバースでマナに置くクリーチャー自身の軽減も効く（公式Q&A 2021.9.24《ボルシャック・西南・ドラゴン》：マナゾーンに置く西南の能力で2少なくできる）
+    // ただし、マナに置くクリーチャーの「ササゲール」（破壊して軽減）は、もうバトルゾーンにないので使えない
+    const preReds = (() => {
+      if (!(a.fushigi || a.payCost != null)) return [];
+      try {
+        const fromZ = altUse.from || "hand";
+        const rs = fromZ === "hand" ? redsFor(id, "creature", "hand") : zonePayReds(id, "creature", s0, fromZ);
+        return a.act === "manaTap" ? rs.filter((r) => !(r.sasage && chosen.includes(r.src))) : rs;
+      } catch (e) {
+        return [];
+      }
+    })();
     const names = chosen.map((m) => (s0.cards[m].up || a.from !== "shield" ? `《${s0.cards[m].n}》` : "シールド")).join("");
     change(`代わりのコスト：${names}を${altActName(a)}`, (s) =>
       chosen.forEach((m) => {
@@ -7242,13 +7255,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 zonepay2：ムゲンクライム・フシギバースのマナのコストにも、ふつうの軽減を入れる（前は軽減の行が空だった）
       // （公式Q&A 2020.9.11《コッコ・ルピア》・2020.3.27《一番隊 ルグンドド》・2021.10.22《流星のガイアッシュ・カイザー》・2022.9.16《アビスベル＝ジャシン帝》）
       // カードは使うゾーンに動いているので、もとのゾーン（altUse.from）で見る。タップする体数・マナに置くことは軽減しない（同 2022.9.16）
-      const fromZ = altUse.from || "hand";
-      let reds = [];
-      try {
-        reds = pc > 0 ? (fromZ === "hand" ? redsFor(id, "creature", "hand") : zonePayReds(id, "creature", s0, fromZ)) : [];
-      } catch (e) {
-        reds = [];
-      }
+      const reds = pc > 0 ? preReds : [];
       const on = {};
       reds.forEach((r) => r.type === "toggle" && (on[r.key] = r.on));
       const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip);

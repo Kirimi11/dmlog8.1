@@ -99,5 +99,19 @@ eq("s3Count は used を除く", /\(x !== src \|\| !per\.other\) && x !== used/.
   eq("自分を入れずに数える（墓地のクリーチャー3体 → 2）", cnt("g0"), 2);
 }
 
+// 8. 担当 zonepay2（2回目）：表向きのシールドにある自分は数えない・フシギバースでマナに置くクリーチャーの軽減も効く（Q&A 2021.9.24《ボルシャック・西南・ドラゴン》）
+eq("表向きのシールドを数えるときも自分を除く", /shieldUpCount\(s0\) - \(self != null && s0\.z\.shield\.includes\(self\) && s0\.cards\[self\]\.up \? 1 : 0\)/.test(src) && /shieldUpCount\(st\) - \(st\.z\.shield\.includes\(id\) && st\.cards\[id\]\.up \? 1 : 0\)/.test(src), true);
+{
+  const ax = src.slice(src.indexOf("const altExec = () => {"), src.indexOf("const altCancel = () => {"));
+  eq("フシギバースの軽減はマナに置く前に見る（preReds が change より前）", ax.indexOf("const preReds") > 0 && ax.indexOf("const preReds") < ax.indexOf("change(`代わりのコスト"), true);
+  eq("マナに置くクリーチャーのササゲールは使えない", /rs\.filter\(\(r\) => !\(r\.sasage && chosen\.includes\(r\.src\)\)\)/.test(ax), true);
+}
+const SN = card("ボルシャック・西南・ドラゴン");
+const rs = reducersOf(SN);
+eq("西南はドラゴンの召喚コストを2少なく（ゾーンの決まりなし）", rs[0] && rs[0].n === 2 && !rs[0].zone, true);
+// 能力で墓地から召喚（テブルカッケ＝エディ）は s1zu の zp で盤面の軽減が入り、《～黒馬の騎兵長～》は墓地の自分を数えない（Q&A 2025.4.18）
+const KB = card("～黒馬の騎兵長～");
+eq("黒馬の騎兵長は墓地のカードを数える軽減（countFor で自分を除く）", (selfReductions(KB)[0] || {}).k, "count");
+
 console.log(ng ? `NG ${ng}件` : "ALL OK");
 if (ng) process.exit(1);
