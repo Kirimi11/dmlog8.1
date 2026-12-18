@@ -137,9 +137,11 @@ for l in open(src,encoding='utf-8'):
             IMG[page]=IMG[alt]
             if alt in ALTS and page not in ALTS: ALTS[page]=ALTS[alt]
     if page in IMG: c['i']=IMG[page]
-    elif pkey(page) in PREV:
-        c['i']=PREV[pkey(page)][0]
-        if len(PREV[pkey(page)])>1: c['v']=PREV[pkey(page)][1:]
+    elif pkey(page) in PREV or pkey(page.split('／')[0]) in PREV:
+        # 先行画像は表の名前（ツインパクトは／の前）で探す。Wiki にツインパクト全体の名前のページができても画像を失わないように
+        _pv=PREV.get(pkey(page)) or PREV[pkey(page.split('／')[0])]
+        c['i']=_pv[0]
+        if len(_pv)>1: c['v']=_pv[1:]
     if page in FRONT and FRONT[page]!=page: c['fr']=FRONT[page]
     if ALTS.get(page): c['v']=ALTS[page]
     TEXT[page]=['\n'.join(p.get('_e',[])) for p in parts[:4]]
