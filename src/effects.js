@@ -5,7 +5,7 @@ import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
 import { extra_d, pre_d } from "./fx/d.js";
 import { extra_e, pre_e, prejoin_e } from "./fx/e.js";
 import { pre_murdan } from "./fx/murdan.js"; // 担当 murdan
-import { pre_handes2 } from "./fx/handes2.js"; // 担当 handes2
+import { pre_handes2, normH2Mad } from "./fx/handes2.js"; // 担当 handes2
 import { jagaistBody, jagaistWhat, jagaistExact, jagaistMekRest, jagaistBoja } from "./fx/jagaist.js"; // 担当 jagaist
 import { pre_viva } from "./fx/viva.js";
 import { pre_zeron } from "./fx/zeron.js"; // 担当 leftover-b
@@ -313,6 +313,7 @@ function cleanText0(e) {
   t = normA12(t); // 担当 a（12回目）（src/fx/a12.js）
   t = normA13(t); // 担当 a（13回目）（src/fx/a13.js）
   t = normA14(t); // 担当 a14（src/fx/a14.js）：ダッシュのゆれ・効果のない見出しの行
+  t = normH2Mad(t); // 担当 handes2：マッドネスの書き方のゆれ（src/fx/handes2.js）
   t = normS4(t); // 担当 s4（src/fx/s4.js）：手札から捨てられる時の置換
   t = normS1(t); // 担当 s1（src/fx/s1.js）
   t = normS5(t); // 担当 s5（src/fx/s5.js）
