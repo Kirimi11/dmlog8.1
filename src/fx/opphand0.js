@@ -27,9 +27,58 @@ export function condOppH0(c) {
   return null;
 }
 
+// ---------- 相手に送った「手札を捨てる」の分（相手の盤面が届く前） ----------
+// 「相手は自身の手札を2枚選び、捨てる。その後、相手の手札が1枚もなければ」のように、捨てさせた直後に相手の手札の数を見ると、
+// 相手の画面で捨てて盤面が届くまでは、捨てる前の枚数のまま。→ 送った時に「捨てた後の枚数」（expect）を覚えて、届くまではそれで数える。
+// 画面（CPU の見えない画面も）ごとに1つ。届いた（相手の手札が expect 以下になった）・相手のターンが進んだ・時間が経ったら消す。
+let PEND = null; // { expect, turn, at }
+const PEND_MS = 90000;
+// 送った相手への効果 x（oact）が、相手の手札から決まった枚数を必ず出すなら、その枚数（わからない・してもよいなら null）
+export function ohDiscardN(x, idx, hand) {
+  if (!x || x.k !== "oact" && x.k != null) return null;
+  if (x.may || x.upTo || x.h3may) return null;
+  if (x.special === "h3") {
+    const st = (x.steps || []).filter((y) => y && y.from === "hand" && !y.may && !y.upTo && (!y.f || !Object.keys(y.f).length));
+    return st.length ? st.reduce((a, y) => a + (y.all ? hand : +y.n || 0), 0) : null;
+  }
+  if (x.special || x.zone !== "hand" || x.to === "none" || x.to === "hand") return null;
+  if (idx && idx.length) return idx.length; // 選んで送った（見て選ぶ）
+  if (x.f && Object.keys(x.f).length) return null; // 条件つき（「呪文を1枚」など）は何枚捨てるかわからない
+  if (x.who === "all") return hand;
+  return +x.n || 0;
+}
+// vsOact から呼ぶ：送った時の相手の手札の数から、捨てた後の枚数を覚える
+export function ohNoteSent(snap, x, idx) {
+  if (!snap || typeof snap.hand !== "number") return;
+  const cur = oppHandN(snap);
+  const n = ohDiscardN(x, idx, cur);
+  if (n == null || n <= 0) return;
+  PEND = { expect: Math.max(0, cur - n), turn: snap.turn, at: Date.now() };
+}
+// いま覚えている分があるか（ボジャガイストの ohandSent と二重に引かないため）
+export function ohPending(snap) {
+  oppHandN(snap);
+  return !!PEND;
+}
+// 相手の手札の数（送った捨てる分が届く前なら、捨てた後の枚数）
+export function oppHandN(snap) {
+  const raw = snap && typeof snap.hand === "number" ? snap.hand : snap && Array.isArray(snap.hand) ? snap.hand.length : 0;
+  if (!PEND) return raw;
+  if (raw <= PEND.expect || (snap && snap.turn !== PEND.turn) || Date.now() - PEND.at > PEND_MS) {
+    PEND = null; // 届いた・ターンが進んだ・時間切れ
+    return raw;
+  }
+  return PEND.expect;
+}
+// テスト用：覚えた分を消す
+export function ohReset() {
+  PEND = null;
+}
+
 // 相手の盤面のゾーンの中身（数える対象）。数で届くゾーン（手札・山札）は { n } を返す
 export function oppZoneList(os, zone) {
   if (!os) return null;
+  if (zone === "hand") return { n: oppHandN(os) }; // 担当 opphand0：送った捨てる分が届く前は、捨てた後の枚数
   const v = os[zone];
   if (typeof v === "number") return { n: v };
   if (!Array.isArray(v)) return { list: [] };

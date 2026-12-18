@@ -4,7 +4,7 @@
 // ②数え方：対戦で届く相手の盤面（手札・山札は数、バトルゾーンは nc を数えない）。一人回し（相手の盤面なし）は null
 import fs from "fs";
 import { parseIf, parseBody, effectsOf } from "../src/effects.js";
-import { condOppH0, oppZoneN, oppZoneList, cmpN } from "../src/fx/opphand0.js";
+import { condOppH0, oppZoneN, oppZoneList, cmpN, ohDiscardN, ohNoteSent, ohPending, oppHandN, ohReset } from "../src/fx/opphand0.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
@@ -56,6 +56,37 @@ eq("「相手の山札が13枚以下」山札14", cmpN(oppZoneN({ deck: 14 }, "d
   const j = src.indexOf("if (c.who) {");
   eq("手札の条件はシールドの条件より先に見る", i > 0 && j > i, true);
   eq("手札の条件は相手の手札の数で見る", /oppZoneN\(os, "hand"\)/.test(src.slice(i, i + 400)), true);
+}
+
+// ④ 捨てさせた直後（相手の盤面が届く前）：送った時に「捨てた後の枚数」を覚えて数える（どのカードでも。CPU の画面でも同じ）
+{
+  const one = (t) => parseBody(t).find((x) => x.k === "oact");
+  eq("捨てる枚数：相手は自身の手札を2枚選び、捨てる", ohDiscardN(one("相手は自身の手札を2枚選び、捨てる。"), null, 5), 2);
+  eq("捨てる枚数：見ないで2枚", ohDiscardN(one("相手の手札を2枚見ないで選び、捨てさせる。"), null, 5), 2);
+  eq("捨てる枚数：すべて", ohDiscardN(one("相手は自身の手札をすべて捨てる。"), null, 4), 4);
+  eq("捨てる枚数：見て選んだ（idx）", ohDiscardN(one("相手の手札を見て1枚選び、捨てさせる。"), [3], 5), 1);
+  eq("捨てる枚数：相手は手札を2枚捨てる（h3）", ohDiscardN(one("相手は手札を2枚捨てる。"), null, 5), 2);
+  eq("してもよい・条件つきは数えない", [ohDiscardN({ k: "oact", zone: "hand", n: 1, may: true, to: "grave", f: {} }, null, 5), ohDiscardN({ k: "oact", zone: "hand", n: 1, to: "grave", f: { type: "呪文" } }, null, 5)], [null, null]);
+  eq("手札以外（シールド）は数えない", ohDiscardN(one("相手は自身のシールドを1つ選び、墓地に置く。"), null, 5), null);
+  ohReset();
+  const snap = { hand: 2, turn: 3, shield: [1, 2, 3, 4, 5] };
+  ohNoteSent(snap, one("相手の手札を2枚見ないで選び、捨てさせる。"), null);
+  eq("送った直後：相手の手札は0枚として数える", [oppHandN(snap), oppZoneN(snap, "hand"), ohPending(snap)], [0, 0, true]);
+  eq("送った直後：「相手の手札が1枚もなければ」を満たす", !cmpN(oppZoneN(snap, "hand"), "以上", 1), true);
+  const stale = { ...snap, hand: 2 }; // まだ捨てる前の盤面がもう一度届いた
+  eq("捨てる前の盤面がまた届いても、捨てた後の枚数", oppHandN(stale), 0);
+  const got = { ...snap, hand: 0 }; // 届いた
+  eq("届いたら届いた数", [oppHandN(got), ohPending(got)], [0, false]);
+  eq("届いたあとは元の数（相手が引いた）", oppHandN({ ...snap, hand: 1 }), 1);
+  ohNoteSent({ hand: 3, turn: 3 }, one("相手は自身の手札を1枚選んで捨てる。"), null);
+  eq("ターンが進んだら消す", oppHandN({ hand: 3, turn: 4 }), 3);
+  ohNoteSent({ hand: 1, turn: 3 }, one("相手は自身の手札を2枚選び、捨てる。"), null);
+  eq("手札より多く捨てさせても0枚", oppHandN({ hand: 1, turn: 3 }), 0);
+  ohReset();
+  eq("一人回し（盤面なし）では覚えない", (ohNoteSent(null, one("相手は自身の手札を2枚選び、捨てる。"), null), ohPending(null)), false);
+  const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
+  eq("相手への効果を送る時に覚える（vsOact）", /ohNoteSent\(oppSnapRef\.current, x, idx\)/.test(src), true);
+  eq("ボジャガイストは二重に引かない", /ohPending\(os\) \? 0 : c\.ohandSent/.test(src), true);
 }
 
 console.log(ng ? `NG ${ng}件` : "ALL OK");
