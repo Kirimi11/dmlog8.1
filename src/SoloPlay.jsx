@@ -3,6 +3,7 @@
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
+import { oppZoneList, oppZoneN, cmpN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
@@ -8466,8 +8467,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.who && c.zone === "hand") {
       const os = oppSnapRef.current;
       if (!vs || !os) return true; // 一人回しでは相手の手札がないので、満たすものとして扱う（暫定）
-      const v = os.hand || 0;
-      return neg(c.op === "以下" ? v <= c.n : v >= c.n);
+      const v = oppZoneN(os, "hand") || 0; // 担当 opphand0：相手の手札の枚数（シールドではなく手札で見る）
+      return neg(cmpN(v, c.op, c.n));
     }
     if (c.cmpSh) return neg(s0.z.battle.filter((id) => isCreature(s0.cards[id].c)).length >= s0.z.shield.length);
     if (c.selfZone) return neg(!!src && zoneOf(s0, src) === c.selfZone);
@@ -8516,7 +8517,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const os = oppSnapRef.current;
       if (!vs || !os) return true; // 一人回しでは相手の盤面がないので、満たすものとして扱う（暫定）
       const mine = s0.z.battle.filter((id) => isCreature(s0.cards[id].c)).length;
-      const theirs = os.battle.length;
+      const theirs = oppZoneN(os, "battle") || 0; // 担当 opphand0：クリーチャーでないカード（nc）は数えない
       return c.cmp === "more" ? mine > theirs : mine < theirs;
     }
     // 担当 jagaist：相手の手札の枚数（ボジャガイスト「その後、相手の手札が1枚もなければ」）。一人回しでは相手がいないので満たすものとして扱う
@@ -8540,7 +8541,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const os = oppSnapRef.current;
       const mineN = c.cmpZ === "battle" ? s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c)).length : (s0.z[c.cmpZ] || []).length;
       let oppN = null;
-      if (vs && os) oppN = Array.isArray(os[c.cmpZ]) ? os[c.cmpZ].length : typeof os[c.cmpZ] === "number" ? os[c.cmpZ] : null;
+      if (vs && os) oppN = oppZoneN(os, c.cmpZ); // 担当 opphand0：手札・山札は数、バトルゾーンはクリーチャーだけ
       else if (c.cmpZ === "shield" && s0.opp != null) oppN = s0.opp;
       if (oppN == null) return true;
       const a = c.mine ? mineN : oppN;
@@ -8551,7 +8552,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.oppZ) {
       const os = oppSnapRef.current;
       if (!vs || !os) return true;
-      const list = os[c.oppZ] || [];
+      // 担当 opphand0：手札・山札は数で届く（数だけで比べる）。バトルゾーンはクリーチャーでないカードを数えない
+      const zl = oppZoneList(os, c.oppZ);
+      if (!zl.list) return neg(cmpN(zl.n, c.op, c.n));
+      const list = zl.list;
       const f2 = c.w ? parseFilter(c.w) : null;
       const cnt = list.filter((o) => {
         const nm = o && typeof o === "object" ? o.n : o;
