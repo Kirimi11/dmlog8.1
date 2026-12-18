@@ -230,7 +230,7 @@ export function fxa11Run(x, api) {
         const at = s.z.battle.indexOf(id);
         s.cards[id] = { ...s.cards[id], under: [] };
         s.z.battle.splice(at, 1, next);
-        s.cards[next] = { ...s.cards[next], under: rest, tap: x.untap ? false : !!s.cards[id].tap, bt: s.cards[id].bt, up: true };
+        s.cards[next] = { ...s.cards[next], under: rest, tap: x.untap ? false : !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true }; // 担当 neosick：残るカードは自分がバトルゾーン（下を含む）に来たターン
         s.z.battle.push(id);
         if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
         s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
