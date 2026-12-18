@@ -365,7 +365,16 @@ const GLOW = {
   cand: { boxShadow: "0 0 0 2px #ffd34d, 0 0 12px 3px rgba(255,200,60,.85)", animation: "dmGlow 1.2s ease-in-out infinite" },
   on: { boxShadow: "0 0 0 3px #ff6a3d, 0 0 14px 4px rgba(255,106,61,.9)" },
   atk: { boxShadow: "0 0 0 2px rgba(224,83,61,.9), 0 0 10px 2px rgba(224,83,61,.55)" },
+  zone: { boxShadow: "0 0 0 2px #2fd3a0, 0 0 10px 3px rgba(47,211,160,.85)", animation: "dmGlow 1.4s ease-in-out infinite" }, // 担当 zonemark：手札以外のゾーンからいま使えるカード
 };
+// 担当 zonemark：ゾーンの束（マナ・墓地）を光らせる枠（中の字が薄くならないように、枠だけ点滅させる）
+const ZmRing = ({ r = 8 }) => <span style={{ position: "absolute", inset: -1, zIndex: 1, borderRadius: r, pointerEvents: "none", ...GLOW.zone }} />;
+// 担当 zonemark：手札以外から使えるカードの小さな印（「フシギバース」「唱える」「出せる」など）
+const ZmBadge = ({ label, style }) => (
+  <span data-zonemark={label} style={{ position: "absolute", left: "50%", top: -7, transform: "translateX(-50%)", zIndex: 5, maxWidth: "140%", overflow: "hidden", textOverflow: "ellipsis", padding: "0 4px", borderRadius: 7, background: "linear-gradient(135deg,#1fae7e,#e0a21a)", color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px", border: "1.5px solid #fff", whiteSpace: "nowrap", pointerEvents: "none", boxShadow: "0 1px 3px rgba(0,0,0,.35)", ...style }}>
+    {label}
+  </span>
+);
 // 移動の演出：行き先ごとの光の色
 const FLY_C = { battle: "255,92,64", mana: "64,200,110", grave: "150,90,220", hand: "70,150,255", shield: "240,190,60", deck: "90,120,200", hyper: "200,80,200", gr: "60,200,200", look: "255,255,255" };
 function Flight({ f, onDone }) {
@@ -4367,33 +4376,54 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     return out;
   };
-  // 手札以外のゾーン（墓地・マナ・シールド・超次元）から、カードの能力で使える（唱える・召喚する）ボタン。自分のメインステップ以外・マナが足りないときは押せない
-  const zoneUseButtons = (id, from, done) => {
-    if (!id || !st.cards[id] || !["mana", "grave", "shield", "hyper"].includes(from)) return null;
-    const zo = altOptions(id).filter((o) => o.zone);
-    if (!zo.length) return null;
-    const why = vs && vsTurn === "opp" ? "相手のターン中は使えません" : st.atk || st.oppAtk ? "攻撃中は使えません" : "";
+  // 担当 zonemark：手札以外のゾーンから使える方法の名前（カードの印と、ボタンの見出しに使う）
+  const ZM_ZONE = { mana: "マナ", grave: "墓地", shield: "シールド", hyper: "超次元" };
+  const zmInfo = (o, from) => {
+    const zl = ZM_ZONE[from] || "";
+    const named = { fushigi: "フシギバース", mugen: "ムゲンクライム", bakutan: "マナ爆誕", abyss: "アビスラッシュ", night: "ナイトラッシュ", recycle: "リサイクル" }[o.key];
+    if (named) return { badge: named, head: `${named}で${o.spell ? "唱える" : "出す"}` };
+    return { badge: o.spell ? "唱える" : "出せる", head: `${zl}から${o.spell ? "唱える" : "出す"}` };
+  };
+  // 担当 zonemark：手札以外から使う方法（フシギバース・ムゲンクライム・マナ爆誕は zone の印がないので、ここで足す）
+  const zoneOpts = (id, from) => (["mana", "grave", "shield", "hyper"].includes(from) ? altOptions(id).filter((o) => o.zone || ["fushigi", "mugen", "bakutan"].includes(o.key)) : []);
+  // 担当 zonemark：いま押せないわけ（相手のターン・攻撃中・マナ不足）。空なら押せる
+  const zoneNg = (o) => {
+    if (vs && vsTurn === "opp") return "相手のターン中は使えません";
+    if (st.atk || st.oppAtk) return "攻撃中は使えません";
     const freeMana = st.z.mana.filter((m) => !st.cards[m].tap).length;
+    return opt.payMana && (o.cost || 0) > freeMana ? `マナが足りません（コスト${o.cost}・アンタップ${freeMana}）` : "";
+  };
+  // 手札以外のゾーン（墓地・マナ・シールド・超次元）から、カードの能力で使える（唱える・召喚する）ボタン。自分のメインステップ以外・マナが足りないときは押せない
+  // 担当 zonemark：大きく目立つボタンにして、「フシギバースで出す」「墓地から唱える」のように方法の名前を出す
+  const zoneUseButtons = (id, from, done) => {
+    if (!id || !st.cards[id]) return null;
+    const zo = zoneOpts(id, from);
+    if (!zo.length) return null;
     return (
-      <div style={{ display: "grid", gridTemplateColumns: zo.length > 1 ? "1fr 1fr" : "1fr", gap: 6, marginTop: 12 }}>
-        {zo.map((o) => {
-          const ng = why || (opt.payMana && (o.cost || 0) > freeMana ? `マナが足りません（コスト${o.cost}・アンタップ${freeMana}）` : "");
-          return (
-            <button
-              key={o.key}
-              data-zoneuse={o.key}
-              disabled={!!ng}
-              onClick={() => {
-                done();
-                o.run();
-              }}
-              style={{ ...gridBtn(!ng), display: "flex", flexDirection: "column", alignItems: "center", gap: 1, ...(ng ? { opacity: 0.45, cursor: "default" } : {}) }}
-            >
-              {o.title}
-              <span style={{ fontSize: 10, fontWeight: 400, opacity: 0.85 }}>{ng || o.note}</span>
-            </button>
-          );
-        })}
+      <div data-zonemark-box style={{ marginTop: 12, padding: 8, borderRadius: 12, background: "linear-gradient(135deg, rgba(47,211,160,.16), rgba(255,200,60,.14))", border: "1.5px solid #2fbf8f" }}>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#1f8f68", marginBottom: 6 }}>✨ このカードは{ZM_ZONE[from]}から使えます</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 6 }}>
+          {zo.map((o) => {
+            const ng = zoneNg(o);
+            const zi = zmInfo(o, from);
+            return (
+              <button
+                key={o.key}
+                data-zoneuse={o.key}
+                disabled={!!ng}
+                onClick={() => {
+                  done();
+                  o.run();
+                }}
+                style={{ padding: "11px 10px", minHeight: 54, borderRadius: 10, border: ng ? `1px solid ${P.line}` : "2px solid #fff", background: ng ? P.card : "linear-gradient(135deg, #1fae7e, #e0a21a)", color: ng ? P.text : "#fff", boxShadow: ng ? "none" : "0 2px 10px rgba(31,174,126,.45)", fontFamily: "inherit", cursor: ng ? "default" : "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, ...(ng ? { opacity: 0.5 } : {}) }}
+              >
+                <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: 0.5 }}>{zi.head}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.95 }}>{o.title}</span>
+                <span style={{ fontSize: 10.5, fontWeight: 400, opacity: 0.9 }}>{ng || o.note}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     );
   };
@@ -10427,11 +10457,41 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {children}
     </div>
   );
+  // 担当 zonemark：自分の手札以外のゾーン（マナ・墓地・表向きのシールド・超次元）で、いま使えるカード（id → 印の文字）。盤面が変わった時だけ計算する
+  const zoneMarks = useMemo(() => {
+    const m = new Map();
+    if (vs && vsTurn === "opp") return m;
+    if (st.atk || st.oppAtk) return m;
+    ["mana", "grave", "shield", "hyper"].forEach((z) =>
+      (st.z[z] || []).forEach((id) => {
+        const cd = st.cards[id];
+        if (!cd || !cd.c || (z === "shield" && !cd.up)) return;
+        try {
+          const ok = zoneOpts(id, z).filter((o) => !zoneNg(o));
+          if (!ok.length) return;
+          const names = [...new Set(ok.map((o) => zmInfo(o, z).badge))];
+          m.set(id, names.length > 1 && names.includes("唱える") && names.includes("出せる") ? "使える" : names[0]);
+        } catch (e) {
+          /* 読めないカードは印を付けない */
+        }
+      })
+    );
+    return m;
+  }, [st, vs, vsTurn, opt.payMana]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 担当 zonemark：ゾーンの束（マナ・墓地）にまとめて出す印（1枚ならその名前、何枚もなら「使える○」）
+  const zoneMarkOf = (k) => {
+    const ids = (st.z[k] || []).filter((id) => zoneMarks.has(id));
+    if (!ids.length) return null;
+    const names = [...new Set(ids.map((id) => zoneMarks.get(id)))];
+    return names.length === 1 && ids.length === 1 ? names[0] : names.length === 1 ? `${names[0]}${ids.length}` : `使える${ids.length}`;
+  };
   const pileBox = (k) => {
     const n = st.z[k].length;
     const face = k === "grave" ? st.z[k][n - 1] : k === "hyper" ? st.z[k][0] : null;
     return (
-      <div key={k} data-zone={k} {...pileProps(k)} style={{ textAlign: "center", cursor: "pointer", borderRadius: 6, padding: 2, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", ...zoneBox(k) }}>
+      <div key={k} data-zone={k} {...pileProps(k)} style={{ position: "relative", textAlign: "center", cursor: "pointer", borderRadius: 6, padding: 2, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", ...zoneBox(k) }}>
+        {zoneMarkOf(k) && <ZmRing r={6} />}
+        {zoneMarkOf(k) && <ZmBadge label={zoneMarkOf(k)} /> /* 担当 zonemark */}
         <div style={{ display: "flex", justifyContent: "center" }}>
           {n === 0 ? <div style={{ width: 40, height: 56, borderRadius: 4, border: `1.5px dashed ${P.line}` }} /> : face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={40} /> : <CardBack w={40} />}
         </div>
@@ -10545,7 +10605,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const exC = ex ? EX_COLORS[ex.k % EX_COLORS.length] : null;
     return (
       <div key={id} title={ex ? `《${st.cards[ex.owner].n}》のEXライフ` : undefined} style={{ position: "relative", flexShrink: 0, marginLeft: packed ? -Math.round(w * 0.45) : 0, borderRadius: Math.max(3, w / 14), outline: exC ? `2px solid ${exC}` : added ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
-        <PlayCard card={c} w={w} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} glow={glow} />
+        <PlayCard card={c} w={w} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} glow={glow || (zoneMarks.has(id) ? "zone" : undefined) /* 担当 zonemark */} />
+        {!glow && zoneMarks.has(id) && <ZmBadge label={zoneMarks.get(id)} /> /* 担当 zonemark */}
         {ex && (
           <span style={{ position: "absolute", left: "50%", bottom: 2, transform: "translateX(-50%)", zIndex: 3, display: "flex", alignItems: "center", gap: 1, padding: "0 2px", borderRadius: 7, background: exC, pointerEvents: "none" }}>
             <span style={{ display: "block", width: 14, height: 14, borderRadius: 7, overflow: "hidden", flexShrink: 0 }}>
@@ -10837,7 +10898,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const resRow = () => (
     <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
-      <div data-zone="mana" onClick={() => openList("mana")} style={{ flexShrink: 0, width: 74, borderRadius: 37, padding: "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `2px solid ${P.accent}`, transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
+      <div data-zone="mana" onClick={() => openList("mana")} style={{ position: "relative", flexShrink: 0, width: 74, borderRadius: 37, padding: "5px 0", textAlign: "center", cursor: "pointer", background: P.card, border: `2px solid ${P.accent}`, transition: "box-shadow .15s", ...zoneGlow("mana", pickZone("mana")) }}>
         <div style={{ fontSize: 9.5, color: P.sub, lineHeight: 1 }}>マナ</div>
         <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.15 }}>
           {untappedMana}
@@ -10851,6 +10912,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </span>
           ))}
         </div>
+        {zoneMarkOf("mana") && <ZmRing r={37} />}
+        {zoneMarkOf("mana") && <ZmBadge label={zoneMarkOf("mana")} /> /* 担当 zonemark */}
       </div>
       {[
         ["grave", "墓地"],
@@ -10861,12 +10924,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const n = st.z[k].length;
         const face = k === "grave" ? st.z[k][n - 1] : null;
         return (
-          <div key={k} data-zone={k} {...pileProps(k)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 10, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
+          <div key={k} data-zone={k} {...pileProps(k)} style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", borderRadius: 10, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
             {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}`, flexShrink: 0 }} />}
             <div style={{ lineHeight: 1.15, minWidth: 0 }}>
               <div style={{ fontSize: 9.5, color: P.sub, whiteSpace: "nowrap" }}>{l}</div>
               <b style={{ fontSize: 14 }}>{n}</b>
             </div>
+            {zoneMarkOf(k) && <ZmRing r={10} />}
+            {zoneMarkOf(k) && <ZmBadge label={zoneMarkOf(k)} /> /* 担当 zonemark */}
           </div>
         );
       })}
@@ -13632,7 +13697,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         </>,
         <div style={row}>
           {st.z.mana.map((id) => (
-            <PlayCard key={id} card={st.cards[id]} w={40} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} />
+            <div key={id} style={{ position: "relative" }}>
+              <PlayCard card={st.cards[id]} w={40} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} glow={zoneMarks.has(id) ? "zone" : undefined /* 担当 zonemark */} />
+              {zoneMarks.has(id) && <ZmBadge label={zoneMarks.get(id)} />}
+            </div>
           ))}
         </div>
       )}
@@ -14003,14 +14071,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               })}
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
+          {pile !== "under" && pileIds.some((id) => zoneMarks.has(id)) && (
+            <div data-zonemark-hint style={{ margin: "0 0 8px", padding: "6px 8px", borderRadius: 8, background: "rgba(47,211,160,.14)", border: "1px solid #2fbf8f", color: "#1f8f68", fontSize: 12, fontWeight: 700 }}>
+              ✨ 光っているカードは、いまこのゾーンから使えます（タップして選ぶと使うボタンが出ます）
+            </div>
+          ) /* 担当 zonemark */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 8, paddingTop: 6 }}>
             {pileIds.map((id, i) => {
               const on = picked.includes(id);
               const c = st.cards[id];
               // 山札・超GRの一覧はサーチ用に表を見せる。裏向きのシールドは裏のまま
               const showFace = pile === "deck" || pile === "gr" || c.up;
               return (
-                <div key={id} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap ? 0.55 : 1 }}>
+                <div key={id} data-zm={zoneMarks.has(id) ? "1" : undefined} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap && !zoneMarks.has(id) ? 0.55 : 1 }}>
+                  {zoneMarks.has(id) && <ZmRing r={5} />}
+                  {zoneMarks.has(id) && <ZmBadge label={zoneMarks.get(id)} style={{ top: -6, fontSize: 9.5, lineHeight: "15px" }} /> /* 担当 zonemark */}
                   {c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
                   {showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
                   {on && (
