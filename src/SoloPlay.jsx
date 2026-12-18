@@ -208,6 +208,7 @@ function startPlace(cards, z) {
 const STAT_CACHE = new WeakMap(); // 盤面（st）ごとの常在効果の計算結果
 // 一時的な効果（このターン・次のターンのはじめまで…）の「いつまで」の表示と、期限の切れ方
 const UNTIL_LABEL = { turn: "このターンの終わりまで", oppstart: "次の相手のターンのはじめまで", mystart: "次の自分のターンのはじめまで", oppend: "次の相手のターンの終わりまで", myend: "次の自分のターンの終わりまで" };
+const WAIT_STEP_K = new Set(["oppwait", "atkwait"]); // 担当 turnwait：相手を待つだけの手順（「手順 N/M」に数えない）
 // 自分のターンを終えたとき（when="end"）／次の自分のターンになったとき（when="start"）に切れる一時効果を取り除く
 const expireTmp = (tmp, when) =>
   (tmp || []).flatMap((t) => {
@@ -4060,6 +4061,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const turnOppWait = () => !!vs && turnOppBusy(turnAckRef.current.pend);
   const turnLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current);
   const turnRemoteBusy = () => turnOppWait() || !!osWaitRef.current;
+  // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果・相手の処理のどちらかが残っている）
+  const startWaiting = () => !!drawRef.current && !!(fxRef.current || pendRef.current.length || trigAskRef.current || turnRemoteBusy());
   const turnHoldStop = () => {
     const h = turnHoldRef.current;
     if (h) clearInterval(h.t);
@@ -4138,6 +4141,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return all ? "self" : null;
   };
   const endTurn = () => {
+    // 担当 turnwait：対戦で、ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えない（ボタンを隠す前に押されたとき・CPUの操作）
+    if (vs && startWaiting() && live.current.turn > 0 && !live.current.ended) return flash("ターンのはじめの効果の処理が終わって、ドローしてからターンを終了してください", 3500);
     const must = st.z.battle.filter((id) => canAttack(id) && mustOf(id));
     const mk = `${st.turn}|${must.join(",")}`;
     if (must.length && mustAtkRef.current !== mk) {
@@ -13845,7 +13850,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               // 手順の進み具合（S・トリガーを使うかの確認・終わりの印は数えない）
-              const shown = fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish");
+              const shown = fx.steps.filter((y) => y.k !== "strig" && y.k !== "finish" && !WAIT_STEP_K.has(y.k)); // 担当 turnwait：相手を待つだけの手順（oppwait・atkwait）は数えない（h2wait は待っている元の手順なので、元の手順として数える）
               const curN = shown.filter((y) => fx.steps.indexOf(y) <= fx.i).length;
               const nextStep = shown.find((y) => fx.steps.indexOf(y) > fx.i && !y.skipped);
               const srcCard = st.cards[x.k === "strig" ? x.src : fx.src];
@@ -13881,7 +13886,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           return (
                             <div key={j} style={{ color: idx === fx.i ? P.text : undefined, fontWeight: idx === fx.i ? 700 : 400, textDecoration: y.skipped ? "line-through" : "none", opacity: idx < fx.i ? 0.6 : 1 }}>
                               {idx < fx.i ? "✓ " : idx === fx.i ? "▶ " : "・"}
-                              {stepLabel(y)}
+                              {stepLabel(y.k === "h2wait" && y.orig ? y.orig : y)}
                             </div>
                           );
                         })
@@ -14564,6 +14569,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <button disabled style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>
             {!vsResult && <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />}
             {vsResult ? "対戦終了" : vsTurn === "opp" ? "相手のターン" : "相手を待っています"}
+          </button>
+        ) : vs && st.turn > 0 && !st.ended && startWaiting() ? (
+          <button disabled data-startwaitbtn="1" style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>{/* 担当 turnwait：ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えられない */}
+            <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+            {turnHold ? "相手の処理を待っています" : "ターンのはじめの処理中"}
           </button>
         ) : vs && st.ended && (passAfterRef.current || turnHold) ? (
           <button disabled data-turnwaitbtn="1" style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>{/* 担当 turnwait：ターンの終わり・相手のターンの終わりの効果を処理している間は「Nターン目へ」を出さない */}
