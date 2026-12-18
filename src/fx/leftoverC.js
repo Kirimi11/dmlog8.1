@@ -37,3 +37,21 @@ export function ownInfoC(c) {
     bad: /GR|サイキック|ドラグハート|進化/.test(t),
   };
 }
+
+// 相手のバトルゾーンで、どちらでもよい効果 x の条件に合うもの（選べないもの〔ns・nx〕・クリーチャーではないカード〔nc〕は除く）
+// list=true なら [{ tap, ok }] の一覧、ふだんは条件に合う数
+export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = false) {
+  const ol = ((snap && snap.battle) || []).filter((o) => o && typeof o === "object" && !o.nc && !o.ns && !o.nx);
+  const r = ol.map((o) => {
+    const c = o.n ? oppCard(o.n) : null;
+    const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
+    const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || matchFilter(x.f, c))));
+    return { tap: !!o.tap, ok };
+  });
+  return list ? r : r.filter((o) => o.ok).length;
+}
+
+// どちらでもよい効果が「必ず選ぶ」（〜してもよい・まで でない）で、対戦中に自分か相手に選べるものがあれば、「選ばない」で飛ばせない
+export function eitherMustC(x, vsOn, ownN, oppN) {
+  return !!(x && x.either && !x.may && !x.upTo && vsOn && (ownN > 0 || oppN > 0));
+}

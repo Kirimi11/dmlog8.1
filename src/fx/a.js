@@ -461,7 +461,7 @@ function extra(s0, ctx) {
     const r = wf(m[3] || "");
     if (r) {
       const n = +m[4];
-      const one = (to) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: true, ...(m[1] ? {} : { either: true }), to, ...(m[2] ? { other: true } : {}), f: r.f, cond: `${m[2] ? "他の" : ""}${m[3] || ""}クリーチャー` });
+      const one = (to) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: /してもよい/.test(s) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, ...(m[1] ? {} : { either: true }), to, ...(m[2] ? { other: true } : {}), f: r.f, cond: `${m[2] ? "他の" : ""}${m[3] || ""}クリーチャー` });
       const mode = { k: "modes", n: 1, rep: false, text: `${m[1] ? "自分の" : ""}${m[2] ? "他の" : ""}${m[3] || ""}クリーチャーを1体選び、タップまたはアンタップする`, options: [{ text: "タップする", steps: [one("tap")] }, { text: "アンタップする", steps: [one("untap")] }] };
       return Array.from({ length: n }, () => mode);
     }
@@ -561,7 +561,7 @@ function extra(s0, ctx) {
       const r = wf(m[2], m[3] === "クリーチャー" ? "クリーチャー" : m[3] === "クロスギア" ? "クロスギア" : "");
       if (r) {
         const to = /手札/.test(m[6]) ? "hand" : /マナ/.test(m[6]) ? "mana" : /墓地/.test(m[6]) ? "grave" : /シールド/.test(m[6]) ? "shield" : "deck";
-        return [{ k: "pick", from: "battle", n: +m[4], upTo: !!m[5], may: true, either: true, to, bottom: to === "deck", tap: tapM, ...(m[1] ? { other: true } : {}), ...(r.tapf ? { tapf: r.tapf } : {}), f: r.f, cond: `${m[1] || ""}${m[2] || ""}${m[3]}` }];
+        return [{ k: "pick", from: "battle", n: +m[4], upTo: !!m[5], may: /てもよい/.test(m[7]) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to, bottom: to === "deck", tap: tapM, ...(m[1] ? { other: true } : {}), ...(r.tapf ? { tapf: r.tapf } : {}), f: r.f, cond: `${m[1] || ""}${m[2] || ""}${m[3]}` }];
       }
     }
     // 「クリーチャーではないカードを1枚破壊する」「無色以外のエレメント1つを破壊する」「コスト3以下のクリーチャー1体、またはコスト3以下のタマシードを1枚、破壊する」
@@ -576,13 +576,13 @@ function extra(s0, ctx) {
         const r = wf(m[1], m[2] === "クリーチャー" ? "クリーチャー" : m[2] === "タマシード" ? "タマシード" : "");
         if (r) f = r.f;
       }
-      if (f) return [{ k: "pick", from: "battle", n: +m[3], upTo: false, may: true, either: true, to: "grave", f, cond: `${m[1]}${m[2]}` }];
+      if (f) return [{ k: "pick", from: "battle", n: +m[3], upTo: false, may: /てもよい/.test(m[5]) /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: "grave", f, cond: `${m[1]}${m[2]}` }];
     }
     // 「バトルゾーンにクリーチャーが4体以上あれば、そのうちの1体を選び、持ち主のマナゾーンに置く」
     if ((m = s.match(/^バトルゾーンにクリーチャーが(\d+)体以上あれば、そのうちの1体を選び、持ち主の(マナゾーンに置|手札に戻|墓地に置)(く|す)。?$/))) {
       const g = gid(s);
       const to = /マナ/.test(m[2]) ? "mana" : /手札/.test(m[2]) ? "hand" : "grave";
-      return [{ k: "ask", text: `バトルゾーンにクリーチャーが（両方のプレイヤー合わせて）${m[1]}体以上ある`, g }, { k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to, f: { type: "クリーチャー" }, cond: "クリーチャー", ig: g }];
+      return [{ k: "ask", text: `バトルゾーンにクリーチャーが（両方のプレイヤー合わせて）${m[1]}体以上ある`, g }, { k: "pick", from: "battle", n: 1, upTo: false, may: false /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to, f: { type: "クリーチャー" }, cond: "クリーチャー", ig: g }];
     }
   }
 
@@ -933,7 +933,7 @@ function extra2(s, s0, ctx, head) {
     if (ls && ls.k === "note" && ls.memo && /^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?他のクリーチャーを1体選ぶ。?$/.test(ls.text || "")) {
       ctx.steps.pop();
       const to = /手札/.test(m[1]) ? "hand" : "grave";
-      return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, other: true, to, f: { type: "クリーチャー", other: true }, cond: "他のクリーチャー" }, { k: "self", to, bottom: false, may: false }];
+      return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, other: true, to, f: { type: "クリーチャー", other: true }, cond: "他のクリーチャー" }, { k: "self", to, bottom: false, may: false }];
     }
   }
   // ---- ターンの終わり（「そのターンの終了時、」など言い方の違い） ----

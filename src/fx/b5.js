@@ -175,7 +175,7 @@ export function extra_b5(s0, ctx) {
   }
   // 「バトルゾーンにある、ドラゴンまたはフェニックスではないクリーチャーを1体選び、裏向きにして持ち主のシールドゾーンに置く」（セレスティアル・アーク）
   if ((m = s.match(/^バトルゾーンにある、?([ァ-ヴー・]+)または([ァ-ヴー・]+)ではないクリーチャーを1体選び、裏向きにして持ち主のシールドゾーンに置く。?$/)))
-    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, either: true, to: "shield", f: { type: "クリーチャー", notWords: [m[1], m[2]] }, cond: `${m[1]}または${m[2]}ではないクリーチャー` }];
+    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false /* 担当 leftover-c：「〜してもよい」でなければ必ず選ぶ */, either: true, to: "shield", f: { type: "クリーチャー", notWords: [m[1], m[2]] }, cond: `${m[1]}または${m[2]}ではないクリーチャー` }];
   // 「シールドを1つ選び、持ち主のマナゾーンに置いてもよい」（緑神龍ダグラドルグランR）：自分のシールドか相手のシールドか（選ばなくてもよい）
   if (/^シールドを1つ選び、持ち主のマナゾーンに置いてもよい。?$/.test(s))
     return [
