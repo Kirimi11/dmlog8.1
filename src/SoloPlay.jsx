@@ -79,6 +79,7 @@ import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastStep
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
+import { evoNow, btUnder } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -274,8 +275,8 @@ const restrictionsOf = (s0) => {
     const c = s0.cards[id];
     if ((c.seal || []).length) return; // 封印されたクリーチャーは能力がない
     // 「これが進化クリーチャーなら」（一音の妖精）：下にカードがあれば条件を満たす
-    const evoNow = (c.under || []).length > 0 || /進化/.test((c.c && c.c.t) || "");
-    if (c.up && c.c) playerRestrictions(c.c).forEach((r) => out.push({ w: r.who, t: r.cond && /^これが進化クリーチャー$/.test(r.cond) && evoNow ? r.text.replace(/^これが進化クリーチャーなら、/, "") : r.text, s: c.n, u: null, c: r.cond && !(/^これが進化クリーチャー$/.test(r.cond) && evoNow) ? r.cond : "" }));
+    const evoNowC = evoNow(c); // 担当 neosick：NEOでもふつうのクリーチャーでもないカードの下のカードでは進化にならない
+    if (c.up && c.c) playerRestrictions(c.c).forEach((r) => out.push({ w: r.who, t: r.cond && /^これが進化クリーチャー$/.test(r.cond) && evoNowC ? r.text.replace(/^これが進化クリーチャーなら、/, "") : r.text, s: c.n, u: null, c: r.cond && !(/^これが進化クリーチャー$/.test(r.cond) && evoNowC) ? r.cond : "" }));
     // 自分を守る常在効果（行動の制限として読めないもの）：条件を満たしていないときは条件つきで出す
     if (c.up && c.c)
       playerGuards(c.c).forEach((g) => {
@@ -1939,7 +1940,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 付いていたクリーチャーが進化して下に置かれた：進化クリーチャーに付いたまま（310.7）。進化でなく下に置かれたら、オーラも下へ（310.8b）
         const par = parentOf(n, ac.aura);
         if (par != null && n.z.battle.includes(par)) {
-          if (/進化/.test((n.cards[par].c && n.cards[par].c.t) || "")) n.cards[id] = { ...ac, aura: par };
+          if (evoNow(n.cards[par])) n.cards[id] = { ...ac, aura: par }; // 担当 neosick：NEO進化（下にカードがあるNEO）も進化
           else {
             n.z.battle = n.z.battle.filter((x) => x !== id);
             n.cards[par] = { ...n.cards[par], under: [...(n.cards[par].under || []), id] };
@@ -2334,6 +2335,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     c.under = [];
     c.tap = false;
     c.up = true;
+    c.bt = btUnder(c, from === "battle" || !!par, s.turn); // 担当 neosick：ほかのゾーンから下に置いたカードは、このターンに出たものとして扱う（公式Q&A 40527・33290）
     delete c.exl;
     delete c.sh0;
     s.cards[id] = c;
@@ -2857,7 +2859,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const tk = `${n.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
     // このターンにすでにタップしたクリーチャー（この能力のカードが出る前のものもふくむ。公式Q&A 2025.8.8）
     const hist = tapUntapHist.current[tk] || [];
-    tapUntapHist.current = { [tk]: [...hist, ...tapped.map((x) => ({ c: n.cards[x].c, under: (n.cards[x].under || []).length }))] };
+    tapUntapHist.current = { [tk]: [...hist, ...tapped.map((x) => ({ c: n.cards[x].c, under: evoNow(n.cards[x]) ? 1 : 0 /* 担当 neosick */ }))] };
     const hits = [];
     const used = new Set();
     n.z.battle.forEach((w) => {
@@ -2867,7 +2869,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const evoF = d.f.evo || (d.f.any || []).some((g) => g.evo);
         // G-NEO進化・スター進化などで下にカードがあるクリーチャーも進化クリーチャー（仮）
         const okC = (c, under) => matchFilter(d.f, c, "battle") || (!!evoF && under > 0);
-        const ok = (x) => okC(n.cards[x].c, (n.cards[x].under || []).length);
+        const ok = (x) => okC(n.cards[x].c, evoNow(n.cards[x]) ? 1 : 0); // 担当 neosick：下にカードがあっても、NEOでないふつうのクリーチャーは進化ではない
         if (d.per === "each") {
           tapped.filter(ok).forEach((x) => {
             const key = `${w}:${i}:${x}:${tk}`;
@@ -3524,7 +3526,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const at = s.z.battle.indexOf(id);
         s.cards[id] = { ...s.cards[id], under: [] };
         s.z.battle.splice(at, 1, next);
-        s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[id].bt, up: true };
+        s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true }; // 担当 neosick：残るカードは、自分がバトルゾーン（下を含む）に来たターン
         s.z.battle.push(id);
         if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
         s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next })); // 残るクリーチャーは同じクリーチャー：装備・クロスはそのまま
@@ -3738,13 +3740,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const z = zoneOf(s, x);
       if (z) s.z[z] = s.z[z].filter((y) => y !== x);
       under.push(x, ...(s.cards[x].under || []));
-      s.cards[x] = { ...s.cards[x], under: [], tap: false };
+      s.cards[x] = { ...s.cards[x], under: [], tap: false, bt: btUnder(s.cards[x], z === "battle", s.turn) }; // 担当 neosick
     });
     if (at >= 0 && zoneOf(s, id) === "battle") {
       s.z.battle = s.z.battle.filter((y) => y !== id);
       s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), bt: -1 };
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
@@ -3885,6 +3887,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${x.info.name}：《${s0.cards[id].n}》を${ZN[from]}から、${ev.map((y) => `《${s0.cards[y].n}》`).join("")}の上に召喚`, (s) => {
       place(s, id, "battle");
       stackEvo(s, id, ev);
+      // 担当 neosick：無月の門は進化ではないので、魔導具のタップの状態を引き継がず、召喚酔いもする（公式Q&A 31666。召喚酔いは sickOf がタイプで決める）
+      s.cards[id] = { ...s.cards[id], tap: entersTapped(s.cards[id].c) };
     });
     const s1 = live.current;
     const follow = [];
@@ -4168,12 +4172,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const stackOnto = (id, target) =>
     change(`《${st.cards[id].n}》を《${st.cards[target].n}》の上に重ねる`, (s) => {
       const from = zoneOf(s, id);
+      const bt0 = from === "battle" && s.cards[id].bt != null ? s.cards[id].bt : s.turn; // 担当 neosick
       if (from) s.z[from] = s.z[from].filter((x) => x !== id);
       const t = s.cards[target];
       const i = s.z.battle.indexOf(target);
       s.z.battle[i] = id;
       s.cards[target] = { ...t, under: [] };
-      s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])], bt: -1 }; // 進化は召喚酔いしない
+      s.cards[id] = { ...s.cards[id], up: true, tap: t.tap, under: [target, ...(t.under || [])], bt: bt0 }; // 担当 neosick：出たターンは残す（進化している間は sickOf で召喚酔いしない）
     });
   const stackOntoFx = (id, target) => {
     stackOnto(id, target);
@@ -4569,7 +4574,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${zone === "mana" ? "Jチェンジ" : "Jクライム"}：《${s0.cards[at].n}》と${ZN[zone]}の《${s0.cards[x].n}》を入れ替える`, (s) => {
       place(s, at, zone);
       place(s, x, "battle", { tap: true });
-      s.cards[x] = { ...s.cards[x], bt: -1 };
+      // 担当 neosick：入れ替えで出たクリーチャーもこのターンに出たクリーチャー（あとでアンタップしても召喚酔い。公式Q&A 40364）
       s.atk = { ...s.atk, id: x, jsw: 1 }; // 担当 hunt5
     });
     if (opt.auto) startFx(x, "creature");
@@ -4782,7 +4787,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const pickText = (ids) => `（左から${ids.map((i) => i + 1).join("・")}つ目）`;
   const sickOf = (id) => {
     const c = st.cards[id];
-    if (c.bt !== st.turn || /進化/.test(c.c.t || "")) return false;
+    // 担当 neosick：進化かどうかは「いま」の状態で見る。NEO・G-NEOは下にカードがある間だけ進化（下のカードがすべて離れたら召喚酔いに戻る。公式Q&A 46523）
+    if (c.bt !== st.turn || evoNow(c)) return false;
     // リンクしたゴッド（804.5）・覚醒したサイキック・クリーチャー（覚醒リンクを含む：805.6）は召喚酔いしない
     if (c.link != null && st.z.battle.includes(c.link)) return false;
     if ((c.cells || []).length) return false;
@@ -5567,7 +5573,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.z[hz] = s.z[hz].filter((x) => x !== h);
         s.z.battle[s.z.battle.indexOf(at)] = h;
         s.cards[at] = { ...t, under: [] };
-        s.cards[h] = { ...s.cards[h], up: true, tap: true, under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: -1 };
+        s.cards[h] = { ...s.cards[h], up: true, tap: true, under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
         s.atk = { ...s.atk, id: h };
       });
     } else {
@@ -5584,7 +5590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           } else place(s, at, "hand");
         }
         place(s, h, "battle", { tap: true });
-        s.cards[h] = { ...s.cards[h], bt: -1 };
+        // 担当 neosick：革命チェンジで出たクリーチャーは召喚酔いする（あとでアンタップしても、もう一度は攻撃できない。公式Q&A 40364）
         s.atk = { ...s.atk, id: h };
       });
     }
