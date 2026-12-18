@@ -3,7 +3,7 @@
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
-import { oppZoneList, oppZoneN, cmpN } from "./fx/opphand0.js"; // 担当 opphand0
+import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
@@ -4083,7 +4083,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     passAfterRef.current = true;
     const s0 = live.current;
     // 手札の儀（仮）：自分のターンの終わりに、手札が1枚もないプレイヤーがいれば
-    const teRit = s0.z.battle.some((id) => s0.cards[id].zm) && (!s0.z.hand.length || (vs && oppSnap && oppSnap.hand === 0)) ? s0.z.battle.find((id) => s0.cards[id].up && s0.cards[id].n === "手札の儀") : null;
+    const teRit = s0.z.battle.some((id) => s0.cards[id].zm) && (!s0.z.hand.length || (vs && oppSnap && oppZoneN(oppSnap, "hand") === 0)) ? /* 担当 opphand0 */ s0.z.battle.find((id) => s0.cards[id].up && s0.cards[id].n === "手札の儀") : null;
     queue([
       ...(teRit && opt.auto ? [ritEff(teRit)] : []),
       ...trigEffs("end"),
@@ -4578,7 +4578,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const os = vs ? oppSnapRef.current : null;
     if (!os) return 0;
-    if (per.zone === "hand") return per.f.all ? os.hand || 0 : 0;
+    if (per.zone === "hand") return per.f.all ? oppZoneN(os, "hand") || 0 : 0; // 担当 opphand0
     const arr = os[per.zone] || [];
     if (!Array.isArray(arr)) return 0;
     const n = arr.length - (per.other && per.zone === "battle" && src == null ? 1 : 0);
@@ -4641,7 +4641,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (per && per.s3) return s3Count(per.s3, "me", src, s0); // 担当 s3：「自分の墓地の呪文1枚につき」など
       if (per && per.s6) return s6CountIn(per.s6, s0, src); // 担当 s6：「相手のタップされているクリーチャー1体につき」など
       if (per === "under") return (sc.under || []).length;
-      if (per === "nohand") return (s0.z.hand.length ? 0 : 1) + (vs && oppSnapRef.current && oppSnapRef.current.hand === 0 ? 1 : 0);
+      if (per === "nohand") return (s0.z.hand.length ? 0 : 1) + (vs && oppSnapRef.current && oppZoneN(oppSnapRef.current, "hand") === 0 ? 1 : 0); // 担当 opphand0
       if (per && per.zone) return (s0.z[per.zone] || []).filter((id) => id !== src && s0.cards[id].c && (!per.f || per.f.loose || matchFilter(per.f, s0.cards[id].c, per.zone))).length;
       return 1;
     };
@@ -6225,7 +6225,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (qa6U) (idx = qa6U.idx), (a.und = qa6U.und);
     const msg = { t: "act", by, text, ...a, idx: idx || null, names: idx ? idx.map((i) => srcList[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) : null };
     vsSend(msg);
-    qa4NoteTap(oppSnapRef.current, x, idx); // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
+    qa4NoteTap(oppSnapRef.current, x, idx);
+    ohNoteSent(oppSnapRef.current, x, idx); // 担当 opphand0：相手の手札を捨てさせた分（相手の盤面が届くまでは、捨てた後の枚数で数える） // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
     if (!idx && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
@@ -8524,8 +8525,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.ohandMax != null) {
       const os = oppSnapRef.current;
       if (!vs || !os) return true;
-      const h = typeof os.hand === "number" ? os.hand : Array.isArray(os.hand) ? os.hand.length : 0;
-      return neg(Math.max(0, h - (c.ohandSent || 0)) <= c.ohandMax); // ohandSent：いま捨てるよう送った枚数（相手の盤面が届く前なので引いて見る）
+      const h = oppZoneN(os, "hand") || 0; // 担当 opphand0：送った捨てる分を覚えていれば、もう引いてある
+      return neg(Math.max(0, h - (ohPending(os) ? 0 : c.ohandSent || 0)) <= c.ohandMax); // ohandSent：いま捨てるよう送った枚数（相手の盤面が届く前なので引いて見る）
     }
     if (c.who) {
       const os = oppSnapRef.current;
