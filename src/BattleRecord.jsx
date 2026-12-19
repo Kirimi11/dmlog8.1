@@ -2098,7 +2098,13 @@ const COLOR_ROLES = {
 const THEMES = [
   {
     id: "classic",
-    name: "クラシック（標準）",
+    name: "スタンダード（標準）",
+    // 2026-12-19：カードの裏面の紺と金を土台にした標準の配色（前のクリーム色は「クリーム」に残す）
+    c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#9a6b14", secondarySoft: "#f5eedf", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
+  },
+  {
+    id: "cream",
+    name: "クリーム（前の標準）",
     c: { accent: "#b5432e", accentSoft: "#f7ece7", accentLine: "#e0c9be", secondary: "#33475b", secondarySoft: "#eef1f4", paper: "#fdfaf4", paper2: "#fbf7ee", paper3: "#f4efe3", lineLight: "#ece5d2", line: "#d9cfb8", text: "#2b2620", text2: "#5c5240", muted: "#8a7a5c" },
   },
   {
@@ -2232,7 +2238,7 @@ export default function BattleRecord() {
     try {
       document.body.style.background = activeTheme.c.paper3;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", activeTheme.c.paper3);
+      if (meta) meta.setAttribute("content", activeTheme.c.accent); // 上の見出しの帯と同じ色
     } catch {
       // ignore
     }
@@ -6239,15 +6245,16 @@ export default function BattleRecord() {
           aria-label="いますぐセーブ"
           style={{
             position: "absolute",
-            right: 16,
-            top: 26,
+            right: 14,
+            bottom: 11,
             display: "flex",
             alignItems: "center",
             gap: 5,
-            padding: "8px 14px",
-            border: "none",
-            borderRadius: 20,
-            background: th("#b5432e"),
+            minHeight: 36,
+            padding: "0 12px",
+            border: "1px solid rgba(255,255,255,.45)",
+            borderRadius: 8,
+            background: "transparent",
             color: th("#fdfaf4"),
             fontSize: 13,
             fontWeight: 700,
@@ -6259,10 +6266,9 @@ export default function BattleRecord() {
           セーブ
         </button>
         <div style={styles.headerRow}>
-          <Swords size={22} color={th("#b5432e")} strokeWidth={2.2} />
+          <Swords size={20} color="#c9a64a" strokeWidth={2.4} />
           <h1 style={styles.title}>DmLog</h1>
         </div>
-        <div style={styles.headerSub}>対戦の記録と勝率</div>
       </header>
 
       {screen !== "dice" && (
@@ -6367,27 +6373,28 @@ export default function BattleRecord() {
             ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot]] : []),
           ];
           return (
-            <section style={{ margin: "16px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
-              {items.map(([k, label, desc, Icon]) => (
-                <button
-                  key={k}
-                  onClick={() => {
-                    setDeckHub(k);
-                    setDeckVsReady(false);
-                                  if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
-                  }}
-                  style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", padding: "22px 18px", border: `1px solid ${th("#e3d8c0")}`, borderRadius: 14, background: th("#fdfaf4"), boxShadow: "0 1px 3px rgba(0,0,0,.06)", textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, flexShrink: 0, borderRadius: 14, background: k === "vs" ? th("#b5432e") : th("#f3e6dc"), color: k === "vs" ? "#fff" : th("#b5432e") }}>
-                    <Icon size={26} strokeWidth={2} />
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 18, fontWeight: 800, color: th("#2b2620"), letterSpacing: ".06em" }}>{label}</span>
-                    <span style={{ display: "block", fontSize: 12.5, color: th("#8a7a5c"), marginTop: 3 }}>{desc}</span>
-                  </span>
-                  <ChevronRight size={20} color={th("#c9b99a")} />
-                </button>
-              ))}
+            <section style={{ margin: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {items.map(([k, label, desc, Icon]) => {
+                const main = k === "vs";
+                return (
+                  <button
+                    key={k}
+                    onClick={() => {
+                      setDeckHub(k);
+                      setDeckVsReady(false);
+                      if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
+                    }}
+                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? th("#fdfaf4") : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
+                  >
+                    <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
+                    <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: main ? 19 : 16, fontWeight: 800 }}>{label}</span>
+                      <span style={{ display: "block", fontSize: 11.5, opacity: 0.72, marginTop: 3, lineHeight: 1.4 }}>{desc}</span>
+                    </span>
+                    {main && <ChevronRight size={20} />}
+                  </button>
+                );
+              })}
             </section>
           );
         }
@@ -6541,7 +6548,7 @@ export default function BattleRecord() {
               {autoSaveAt && (
                 <button
                   onClick={restoreAutoSave}
-                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 16, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
                 >
                   戻す
                 </button>
@@ -6614,7 +6621,7 @@ export default function BattleRecord() {
                         setLabOk(false);
                         setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
                       }}
-                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 16, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
                     >
                       閉じる
                     </button>
@@ -8504,10 +8511,10 @@ export default function BattleRecord() {
                 width={30}
               />
               <R.Tooltip
-                cursor={{ fill: "rgba(181,67,46,0.08)" }}
+                cursor={{ fill: "rgba(31,42,72,0.08)" }}
                 contentStyle={{
                   fontSize: 12,
-                  fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                  fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                   border: `1px solid ${th("#d9cfb8")}`,
                   borderRadius: 4,
                   background: th("#fdfaf4"),
@@ -8582,7 +8589,7 @@ export default function BattleRecord() {
               <R.Tooltip
                 contentStyle={{
                   fontSize: 12,
-                  fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                  fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                   border: `1px solid ${th("#d9cfb8")}`,
                   borderRadius: 4,
                   background: th("#fdfaf4"),
@@ -8728,7 +8735,7 @@ export default function BattleRecord() {
                 <R.Tooltip
                   contentStyle={{
                     fontSize: 12,
-                    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                     border: `1px solid ${th("#d9cfb8")}`,
                     borderRadius: 4,
                     background: th("#fdfaf4"),
@@ -11133,7 +11140,6 @@ function formatDate(iso) {
 }
 
 const fontImport = `
-  @import url('https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap');
   .spin { animation: br-spin 0.9s linear infinite; }
   @keyframes br-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 `;
@@ -11142,10 +11148,7 @@ const baseStyles = {
   page: {
     minHeight: "100vh",
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
-    backgroundImage:
-      "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
-    backgroundSize: "16px 16px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
     paddingBottom: 150,
     position: "relative",
@@ -11153,10 +11156,7 @@ const baseStyles = {
   gatePage: {
     minHeight: "100vh",
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
-    backgroundImage:
-      "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
-    backgroundSize: "16px 16px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
     display: "flex",
     alignItems: "center",
@@ -11170,7 +11170,7 @@ const baseStyles = {
     border: "1px solid #d9cfb8",
     borderRadius: 8,
     padding: "26px 22px",
-    boxShadow: "2px 2px 0 rgba(90,70,40,0.08)",
+
   },
   gateHeaderRow: {
     display: "flex",
@@ -11192,7 +11192,7 @@ const baseStyles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "40px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     boxSizing: "border-box",
   },
   gatePinOverlay: {
@@ -11204,7 +11204,7 @@ const baseStyles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "40px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     boxSizing: "border-box",
     zIndex: 90,
   },
@@ -11223,7 +11223,7 @@ const baseStyles = {
   },
   gatePinTitle: {
     display: "block",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 22,
     fontWeight: 700,
     color: "#f2efe8",
@@ -11278,7 +11278,7 @@ const baseStyles = {
     fontSize: 32,
     fontWeight: 400,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   gatePinKeyIcon: {
     width: 78,
@@ -11335,19 +11335,20 @@ const baseStyles = {
     padding: 40,
     textAlign: "center",
     color: "#7a6f5d",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   header: {
-    padding: "28px 20px 14px",
-    borderBottom: "1px solid #d9cfb8",
+    padding: "calc(env(safe-area-inset-top) + 12px) 16px 12px",
+    background: "#b5432e",
+    color: "#fdfaf4",
+    borderBottom: "3px solid #c9a64a",
   },
-  headerRow: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", rowGap: 6 },
+  headerRow: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", rowGap: 6, minHeight: 34 },
   title: {
-    fontFamily: "'Shippori Mincho', serif",
-    fontSize: 26,
-    fontWeight: 700,
+    fontSize: 21,
+    fontWeight: 800,
     margin: 0,
-    letterSpacing: "0.04em",
+    letterSpacing: "0.01em",
   },
   headerSub: {
     fontSize: 12,
@@ -11400,7 +11401,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   calendarMonthSummary: {
     display: "flex",
@@ -11511,7 +11512,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   deckDbAddBtn: {
     display: "flex",
@@ -11520,7 +11521,7 @@ const baseStyles = {
     border: "1px solid #b5432e",
     background: "#f7ece7",
     color: "#b5432e",
-    borderRadius: 20,
+    borderRadius: 8,
     padding: "5px 12px",
     fontSize: 12,
     fontWeight: 500,
@@ -11591,14 +11592,14 @@ const baseStyles = {
     padding: "20px 20px 16px",
     background: "#fdfaf4",
     border: "1px solid #d9cfb8",
-    borderRadius: 4,
-    boxShadow: "2px 2px 0 rgba(90,70,40,0.08)",
+    borderRadius: 8,
   },
   rateBlock: { display: "flex", alignItems: "baseline" },
   rateNumber: {
-    fontFamily: "'Shippori Mincho', serif",
-    fontSize: 52,
-    fontWeight: 700,
+    fontSize: 48,
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
+    fontVariantNumeric: "tabular-nums",
     color: "#b5432e",
     lineHeight: 1,
   },
@@ -11781,7 +11782,7 @@ const baseStyles = {
     fontWeight: 700,
     cursor: "pointer",
     fontFamily: "inherit",
-    boxShadow: "0 1px 2px rgba(90,70,40,0.12)",
+    boxShadow: "none",
   },
   pointsList: {
     display: "flex",
@@ -11883,7 +11884,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   streakRow: {
     display: "flex",
@@ -11917,7 +11918,7 @@ const baseStyles = {
     whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -11929,7 +11930,7 @@ const baseStyles = {
     whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
@@ -11989,13 +11990,13 @@ const baseStyles = {
     alignItems: "center",
     gap: 4,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
     fontSize: 12,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   matchupDeckTabActive: {
@@ -12004,14 +12005,14 @@ const baseStyles = {
     alignItems: "center",
     gap: 4,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
     fontSize: 12,
     fontWeight: 700,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   matchupCard: {
@@ -12316,9 +12317,9 @@ const baseStyles = {
     color: "#fdfaf4",
     fontSize: 12.5,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   lightboxCloseBtn: {
     border: "none",
@@ -12450,7 +12451,7 @@ const baseStyles = {
   chip: {
     padding: "4px 11px",
     fontSize: 11.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -12471,7 +12472,7 @@ const baseStyles = {
   chipSmall: {
     padding: "3px 9px",
     fontSize: 10.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -12516,26 +12517,26 @@ const baseStyles = {
   boardTab: {
     flex: "0 0 auto",
     padding: "5px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
     fontSize: 12,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   boardTabActive: {
     flex: "0 0 auto",
     padding: "5px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
     fontSize: 12,
     fontWeight: 700,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   boardIconBtn: {
@@ -12636,15 +12637,15 @@ const baseStyles = {
     right: 20,
     bottom: 84,
     zIndex: 41,
-    width: 54,
-    height: 54,
-    borderRadius: "50%",
+    width: 56,
+    height: 56,
+    borderRadius: 14,
     background: "#b5432e",
-    border: "none",
+    border: "2px solid #c9a64a",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: "0 4px 14px rgba(90,50,30,0.35)",
+    boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
     cursor: "pointer",
   },
   tabBar: {
@@ -12697,10 +12698,10 @@ const baseStyles = {
     margin: "12px 16px",
     display: "flex",
     flexDirection: "column",
-    gap: 8,
+    gap: 0,
   },
   settingsGroupLabel: {
-    margin: "10px 2px 0",
+    margin: "22px 4px 4px",
     fontSize: 12,
     fontWeight: 700,
     letterSpacing: "0.08em",
@@ -12758,10 +12759,12 @@ const baseStyles = {
     gap: 12,
     width: "100%",
     boxSizing: "border-box",
-    padding: "12px 14px",
-    background: "#fdfaf4",
-    border: "1px solid #d9cfb8",
-    borderRadius: 10,
+    minHeight: 52,
+    padding: "11px 6px",
+    background: "transparent",
+    border: "none",
+    borderBottom: "1px solid #d9cfb8",
+    borderRadius: 0,
     color: "#2b2620",
     cursor: "pointer",
     fontFamily: "inherit",
@@ -12773,10 +12776,12 @@ const baseStyles = {
     gap: 12,
     width: "100%",
     boxSizing: "border-box",
-    padding: "12px 14px",
+    minHeight: 52,
+    padding: "11px 6px",
     background: "#f7ece7",
-    border: "1px solid #b5432e",
-    borderRadius: 10,
+    border: "none",
+    borderBottom: "1px solid #b5432e",
+    borderRadius: 0,
     color: "#2b2620",
     cursor: "pointer",
     fontFamily: "inherit",
@@ -12823,10 +12828,10 @@ const baseStyles = {
     background: "#fdfaf4",
     borderRadius: "12px 12px 0 0",
     padding: "22px 20px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   confirmTitle: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 16,
     fontWeight: 700,
     color: "#2b2620",
@@ -12878,7 +12883,7 @@ const baseStyles = {
     background: "#fdfaf4",
     borderRadius: "12px 12px 0 0",
     padding: "26px 20px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   modalHeader: {
     display: "flex",
@@ -12887,7 +12892,7 @@ const baseStyles = {
     marginBottom: 14,
   },
   modalTitle: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 17,
     fontWeight: 700,
   },
@@ -12931,7 +12936,7 @@ const baseStyles = {
     fontWeight: 700,
     cursor: "pointer",
     fontFamily: "inherit",
-    boxShadow: "0 1px 2px rgba(90,70,40,0.12)",
+    boxShadow: "none",
   },
   batchList: {
     display: "flex",
@@ -13138,7 +13143,7 @@ const baseStyles = {
     flexWrap: "wrap",
   },
   storageUsageTotal: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 20,
     fontWeight: 700,
     color: "#b5432e",
