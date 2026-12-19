@@ -1260,6 +1260,14 @@ const RESULTS = {
   lose: { label: "負け", short: "●", color: "#33475b", bg: "#eef1f4" },
   draw: { label: "分け", short: "△", color: "#8a7a5c", bg: "#f5f1e6" },
 };
+// 2026-12-20：「デュエル」配色では、勝ちを水色・負けを赤にして暗い地でも見えるようにする
+const GAME_RESULT = { win: ["#5ec8ff", "rgba(94,200,255,.14)"], lose: ["#e0614b", "rgba(224,97,75,.16)"], draw: ["#9aa6c7", "rgba(154,166,199,.14)"] };
+function rCol(r) {
+  return GAME_THEME && GAME_RESULT[r] ? GAME_RESULT[r][0] : (RESULTS[r] || RESULTS.draw).color;
+}
+function rBg(r) {
+  return GAME_THEME && GAME_RESULT[r] ? GAME_RESULT[r][1] : (RESULTS[r] || RESULTS.draw).bg;
+}
 
 const TURN_ORDERS = {
   first: { label: "先手", short: "先" },
@@ -2104,7 +2112,7 @@ const THEMES = [
     name: "デュエル（標準）",
     // 2026-12-20：対戦カードゲームの画面のような、深い青に金のふちの標準の配色（公式の絵や部品は使わず、色と形だけ）。game: true で形も変える
     game: true,
-    c: { accent: "#2a4fae", accentSoft: "#17234a", accentLine: "#34477c", secondary: "#f0c64a", secondarySoft: "#18213f", paper: "#111a38", paper2: "#0d1530", paper3: "#080d20", lineLight: "#202c55", line: "#3a4a7a", text: "#eef1fa", text2: "#c6cde3", muted: "#9aa6c7", headerBg: "#070b18", headerText: "#eef1fa" },
+    c: { accent: "#4277e0", accentSoft: "#17234a", accentLine: "#34477c", secondary: "#f0c64a", secondarySoft: "#18213f", paper: "#111a38", paper2: "#0d1530", paper3: "#080d20", lineLight: "#202c55", line: "#3a4a7a", text: "#eef1fa", text2: "#c6cde3", muted: "#9aa6c7", headerBg: "#070b18", headerText: "#eef1fa" },
   },
   {
     id: "classic",
@@ -7711,8 +7719,8 @@ export default function BattleRecord() {
                       <span
                         style={{
                           ...styles.resultBadge,
-                          color: RESULTS[m.result].color,
-                          background: RESULTS[m.result].bg,
+                          color: rCol(m.result),
+                          background: rBg(m.result),
                         }}
                       >
                         {RESULTS[m.result].short}
@@ -8632,8 +8640,8 @@ export default function BattleRecord() {
                 title={`${RESULTS[m.result].label} vs ${m.opponent}`}
                 style={{
                   ...styles.streakDot,
-                  color: RESULTS[m.result].color,
-                  borderColor: RESULTS[m.result].color,
+                  color: rCol(m.result),
+                  borderColor: rCol(m.result),
                 }}
               >
                 {RESULTS[m.result].short}
@@ -9836,8 +9844,8 @@ export default function BattleRecord() {
                                   <span
                                     style={{
                                       ...styles.resultBadge,
-                                      color: RESULTS[m.result].color,
-                                      background: RESULTS[m.result].bg,
+                                      color: rCol(m.result),
+                                      background: rBg(m.result),
                                     }}
                                   >
                                     {RESULTS[m.result].short}
@@ -10054,8 +10062,8 @@ export default function BattleRecord() {
                                   <span
                                     style={{
                                       ...styles.resultBadge,
-                                      color: RESULTS[m.result].color,
-                                      background: RESULTS[m.result].bg,
+                                      color: rCol(m.result),
+                                      background: rBg(m.result),
                                     }}
                                   >
                                     {RESULTS[m.result].short}
@@ -10226,8 +10234,8 @@ export default function BattleRecord() {
                 <span
                   style={{
                     ...styles.resultBadge,
-                    color: RESULTS[m.result].color,
-                    background: RESULTS[m.result].bg,
+                    color: rCol(m.result),
+                    background: rBg(m.result),
                   }}
                 >
                   {RESULTS[m.result].short}
@@ -10373,7 +10381,7 @@ export default function BattleRecord() {
           style={styles.fab}
           aria-label="対戦結果を追加"
         >
-          <Plus size={24} color={th("#fdfaf4")} strokeWidth={2.4} />
+          <Plus size={24} color={GAME_THEME ? "#ffffff" : th("#fdfaf4")} strokeWidth={2.4} />
         </button>
       )}
       {tierNote && (
