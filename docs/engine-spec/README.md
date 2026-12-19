@@ -34,7 +34,7 @@
 3. 判断は `src/fx/<中身の分かる名前>.js` の純粋な関数に切り出し、`tools/<名前>-test.mjs` を書く。[06](06-test-cases.md) の該当メカニクスのテストケースも足す。
 4. `npm test`（全テスト）・`npm run parse:diff`・`npx vite build` を通す。
 5. 2人対戦（片方の盤面が遅れて届く状態も）と CPU 対戦で1回は通す。通せなかったら報告に「未確認」と書く。
-6. main への push は本番反映と同じ（CLAUDE.md）。ユーザーの OK まで作業ブランチに置く。
+6. main への push は本番反映と同じ（CLAUDE.md）。テスト・ビルド・回帰確認が通ってから .claude/skills/dm-release の手順で。係の分担は ../agents.md。
 
 ## 4. 章の一覧（必要な時だけ開く）
 
