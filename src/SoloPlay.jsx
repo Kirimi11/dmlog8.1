@@ -23,9 +23,10 @@ import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinci
 import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
-import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js";
-import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど） // 担当 s7：制限と置換（W4）
-import { oppAckBusy, atkGate } from "./fx/atkorder.js";
+import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
+import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
+import { oppAckBusy, atkGate, ATK_FORCE_MS, ATK_ACK_MAX } from "./fx/atkorder.js";
+import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -2287,7 +2288,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => {
       if (fxRef.current || pendRef.current.length) return;
       const s0 = live.current;
-      if (s0.atk && zoneOf(s0, s0.atk.id) !== "battle") {
+      // 担当 breakcast：ブレイクするシールドが決まった後（ブレイクの前の能力の解決中）に離れても、攻撃は続く（決まっていたシールドはブレイクする。公式Q&A 43802）
+      const brkSet = !!(s0.atk && brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0));
+      if (s0.atk && !brkSet && zoneOf(s0, s0.atk.id) !== "battle") {
         const nm = s0.cards[s0.atk.id] ? s0.cards[s0.atk.id].n : "";
         // 自分の能力で離れたときは、革命チェンジできる手札があれば攻撃を止めずに選ばせる
         if (s0.atk.gone === "self" && atkCards(s0).length && !s0.atk.goneAsk) {
@@ -2301,7 +2304,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`《${nm}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
       }
       const w = vsWaitRef.current;
-      if (w && w.id && zoneOf(s0, w.id) !== "battle") {
+      if (w && w.id && !brkPreRef.current && zoneOf(s0, w.id) !== "battle") {
         vsWaitRef.current = null;
         setVsWait(null);
         vsSend({ t: "atkcancel", by: w.by });
@@ -5697,14 +5700,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 攻撃を通す：プレイヤーへの攻撃なら、いま攻撃しているクリーチャーのブレイカーの数だけシールドを減らす
   // ブレイクの前後に働くブレイカー能力：ドラゴン・ブレイカー（山札の上をシールド化）・マスター（相手のクリーチャーを破壊）・G・ブレイカー（攻撃の後、自分のシールドをすべてブレイク）
-  const breakerExtras = (s0) => {
-    const { id, target } = s0.atk;
+  // 担当 breakcast：a（攻撃）・left（ブレイクするシールドを決めた時のシールドの数）は、対戦で相手がブロックしなかった後（brkq）に渡す。dry：手順があるかだけ調べる
+  const breakerExtras = (s0, a = s0.atk, left0 = null, dry = false) => {
+    if (!a) return false;
+    const { id, target } = a;
     const c = s0.cards[id];
-    const left = vs ? (oppSnap ? oppSnap.shield.length : 0) : s0.opp;
-    if (target !== "player" || !c || zoneOf(s0, id) !== "battle" || left <= 0) return;
+    const left = left0 != null ? left0 : vs ? (oppSnap ? oppSnap.shield.length : 0) : s0.opp;
+    if (target !== "player" || !c || zoneOf(s0, id) !== "battle" || left <= 0) return false;
     const kws = kwsOf(id, s0);
-    const k = s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(id, s0)[0] || {}).k || "";
-    const n = Math.min(atkBreaks(s0), left);
+    const k = a.brkK != null ? a.brkK : (bOptsOf(id, s0)[0] || {}).k || "";
+    const n = Math.min(a.brk != null ? a.brk : breaksOf(id, s0), left);
     const steps = [];
     if (/^ドラゴン・[WT]・ブレイカー$/.test(k) && n > 0) steps.push({ k: "top", n, to: "shield", text: `${k}：ブレイクの前に、山札の上から1枚ずつシールド化する` });
     if (/^マスター・/.test(k) && c.bt === s0.turn && n > 0) steps.push({ k: "oact", who: "me", zone: "battle", n, upTo: true, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `${k}：各ブレイクの前に、相手のクリーチャーを1体ずつ破壊する（${n}体）` });
@@ -5714,8 +5719,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const body = parseBody(/。$/.test(pb) ? pb : pb + "。");
       if (body.length && !body.every((x) => x.k === "manual" || x.k === "look")) for (let i = 0; i < n; i++) steps.push(...body.map((x) => ({ ...x, src: id })));
     }
-    if (steps.length && opt.auto) queue([mkEff(id, c.n, steps, "attack")]);
+    if (dry) return !!(steps.length && opt.auto);
+    if (steps.length && opt.auto) queue([mkEff(id, c.n, steps, "prebrk")]); // 担当 breakcast：きっかけは「ブレイクするシールドが決まった」
     if (/G・ブレイカー$/.test(k) && kws.has(k)) afterAtkRef.current = [...afterAtkRef.current, { id, gself: true }];
+    return !!(steps.length && opt.auto);
   };
   const resolveAttack0 = () => {
     const s0 = live.current;
@@ -5725,21 +5732,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[id];
     if (vs && c && zoneOf(s0, id) === "battle") return vsAttack(s0, c);
     if (!vs && target !== "player" && c && zoneOf(s0, id) === "battle" && hasBwin(id, s0)) flash(`《${c.n}》がバトルに勝ったら、カードのメニューの「バトルに勝った時の能力を使う」で能力を使えます`, 5000);
-    if (target !== "player" || !c || zoneOf(s0, id) !== "battle") return change("攻撃の終わり", (s) => (s.atk = null));
-    const n = atkBreaks(s0);
+    const lk = brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0) ? brkLockRef.current.n : null; // 担当 breakcast
+    brkLockRef.current = null;
+    // 担当 breakcast：ブレイクの前の能力の間に攻撃したクリーチャーが離れても、決まっていたシールドはブレイクする（公式Q&A 43802）
+    const here = !!c && zoneOf(s0, id) === "battle";
+    if (target !== "player" || !c || (!here && !(lk != null && lk > 0))) return change("攻撃の終わり", (s) => (s.atk = null));
+    const n = lk != null ? lk : atkBreaks(s0);
+    // 担当 breakcast：ブレイクする予定だったシールドがブレイクの前の能力でなくなった：ダイレクトアタックにはならず、攻撃は中止（公式Q&A 43864）
+    if (brkSolo(lk, s0.opp).cancel) {
+      flash(`ブレイクする予定だったシールドがなくなったので、《${c.n}》の攻撃は中止されました（ダイレクトアタックにはなりません）`, 4500);
+      return change("攻撃の中止（ブレイクするシールドがなくなった）", (s) => (s.atk = null));
+    }
     // 担当 e：「〜あれば、ゲームに勝つ。そうでなければ、その攻撃を中止する」（お目覚めメイ様）：条件を満たさなければブレイクしない
     {
       const ac = atkCancelOf(c.c);
       const pc = ac ? parseIf(ac) : null;
-      if (pc && ifOk(pc, s0, { src: id }) === false) {
+      if (here && pc && ifOk(pc, s0, { src: id }) === false) {
         flash(`《${c.n}》：条件（${ac}）を満たしていないので、その攻撃は中止しました`, 4000);
         return change("攻撃の中止", (s) => (s.atk = null));
       }
     }
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
-    if (opt.auto) startFx(id, "unblk");
-    s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
-    if (s0.opp > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）
+    if (here && opt.auto) startFx(id, "unblk");
+    if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
+    if (here && s0.opp > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）
     if (s0.opp > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
     const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
     if (s0.opp > 0)
@@ -5830,12 +5846,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const mustAutoRef = useRef(null); // 担当 atkorder：選ぶ余地のない決まった選択（候補が選ぶ数以下）
   const mustDoneRef = useRef(new Set());
   const atkBxRef = useRef(""); // ブレイクの前の能力（ドラゴン・ブレイカーなど）を入れた攻撃
+  const brkLockRef = useRef(null); // 担当 breakcast：一人回しで決まったブレイクの数 { key, n }
+  const brkPreRef = useRef(null); // 担当 breakcast：対戦で、相手がブロックしないと決めた後のブレイクの前の能力を解決中 { by, t }
+  const [brkPre, setBrkPre] = useState(null); // 担当 breakcast：{ by, idx, long }（画面の表示用）
   const [atkHold, setAtkHold] = useState(false);
   const [atkHoldLong, setAtkHoldLong] = useState(false); // 相手の処理を15秒以上待っている（「待たずに進める」を出す）
   const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
   // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
   const atkAckTag = (msg) => {
-    if (!vs || !msg || (msg.t !== "act" && msg.t !== "loop") || !live.current.atk || (vs && vsTurnRef.current === "opp")) return msg; // 担当 turnwait：ループでまとめて送る効果も待つ
+    if (!vs || !msg || (msg.t !== "act" && msg.t !== "loop") || !(live.current.atk || brkPreRef.current) || (vs && vsTurnRef.current === "opp")) return msg; // 担当 breakcast：ブレイクの前の能力で送る効果も待つ // 担当 turnwait：ループでまとめて送る効果も待つ
     const aq = `${vs.seat || ""}${Date.now().toString(36)}${++atkAckRef.current.n}`;
     atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: Date.now() };
     return { ...msg, aq };
@@ -5921,8 +5940,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const key = atkKeyOf(s0);
     if (atkBxRef.current !== key) {
       atkBxRef.current = key;
-      breakerExtras(s0);
-      if (atkLocalBusy() && holdAttack(false)) return;
+      // 担当 breakcast：対戦では、相手がブロックしないと決めて、ブレイクするシールドが決まってから（brkq）解決する（公式Q&A 43805・43086）
+      const vsDefer = vs && s0.atk.target === "player" && s0.cards[s0.atk.id] && zoneOf(s0, s0.atk.id) === "battle";
+      if (!vsDefer) {
+        // 一人回し：ブレイクするシールドの数は、ブレイクの前の能力を解決する前に決まる（あとで増えても・シールドが減ってもそのまま。公式Q&A 47357・43864）
+        if (!vs && s0.atk.target === "player" && s0.opp > 0) brkLockRef.current = { key, n: Math.min(atkBreaks(s0), s0.opp) };
+        breakerExtras(s0);
+        if (atkLocalBusy() && holdAttack(false)) return;
+      }
     }
     atkAckRef.current.pend = {};
     const id = s0.atk && s0.atk.id;
@@ -6128,6 +6153,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   };
   const block = (id) => {
+    if (st.oppAtk && st.oppAtk.brkIds) return flash("ブロックしないことを決めたので、もうブロックできません（相手の「ブレイクの前に」の能力を解決中）", 3500); // 担当 breakcast
     change(`《${st.cards[id].n}》でブロック`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
       if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id };
@@ -6515,7 +6541,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
-      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null }));
+      change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null }));
       oppAtkTrig();
       // このクリーチャーが攻撃された時（担当 c）
       if (m.target !== "player" && opt.auto) {
@@ -6532,6 +6558,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (live.current.oppAtk) change(`相手の《${m.by}》の攻撃が中断された（バトルゾーンを離れた）`, (s) => void (s.oppAtk = false));
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
+      if (brkPreRef.current) brkPreStop(); // 担当 breakcast
       const wid0 = vsWaitRef.current ? vsWaitRef.current.id : null;
       vsWaitRef.current = null;
       setVsWait(null);
@@ -6571,7 +6598,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.broke && wid0) change(`相手のシールドを${m.broke}枚ブレイク`, (s) => ((s.lastBrk = { id: wid0, n: m.broke }), b7Brk(s, b7Key(s), m.broke)));
         if (m.broke > 0) zrushOpp();
         if (m.broke > 0 && opt.auto) { const ol = oppShieldLeftC5(live.current, m.broke).map((d) => mkEff(d.src, d.name, d.steps, "oppshleave")); if (ol.length) queue(ol); } // 担当 c（4回目）：相手のシールドが離れた時（src/fx/c5.js）
-        flash(m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
+        if (m.gone) change("ブレイクする予定だったシールドがなくなったので、攻撃は中止（ダイレクトアタックにはならない）", () => {}); // 担当 breakcast
+        flash(m.gone ? "ブレイクする予定だったシールドがなくなったので、攻撃は中止されました（ダイレクトアタックにはなりません）" : m.saved ? `相手は《${m.saved}》の効果で、負けるかわりに効果を使いました` : m.blocked ? `相手は《${m.blocked}》でブロックしました（バトルの結果はお互いに手で処理）` : m.broke != null ? `相手のシールドを${m.broke}枚ブレイクしました` : "相手が攻撃を受けました（バトルの結果はお互いに手で処理）", 5000);
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
@@ -6607,6 +6635,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!vsResultRef.current) vsSend({ t: "blkqa", q: m.q });
         }
       }, 250);
+    } else if (m.t === "brkq") {
+      brkPreStart(m); // 担当 breakcast
+    } else if (m.t === "brkgo") {
+      // 担当 breakcast：相手のブレイクの前の能力が終わった：自分の画面の効果が落ち着いたら、決まっていたシールドをブレイクされる
+      let n = 0;
+      const t = setInterval(() => {
+        n++;
+        const a = live.current.oppAtk;
+        if (!a || !a.brkIds || n > 1200 || vsResultRef.current) return clearInterval(t);
+        if (fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current) return;
+        clearInterval(t);
+        if (vsTakeRef.current) vsTakeRef.current({ go: true });
+      }, 300);
     } else if (m.t === "blkqa") {
       blkSeqRef.current.ack = { ...blkSeqRef.current.ack, [m.q]: 1 }; // 担当 turnwait
     } else if (m.t === "trigdone") {
@@ -6969,7 +7010,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = target === "player" ? "player" : tidx;
     const tc = t !== "player" && oppSnap && oppSnap.battle[t];
     const tname = tc ? tc.n || "裏向きのカード" : "クリーチャー";
-    change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク${pk ? pickText(pk) : ""}` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
+    // 担当 breakcast：ブレイクの前の能力（各ブレイクの前に呪文を唱える・ドラゴン・ブレイカー・マスターなど）があれば、相手はブロックしないと決めたら
+    // ブレイクするシールドを決めて知らせ（brkq）、こちらがその能力をすべて解決してから（brkgo）ブレイクする
+    const pre = target === "player" && opS > 0 && breakerExtras(s0, s0.atk, opS, true);
+    change(target === "player" ? (opS > 0 ? `《${c.n}》の攻撃：相手のシールドを${n >= 99 ? "すべて" : `${Math.min(n, opS)}枚`}ブレイク${pre ? "する（ブロックされなければ、ブレイクの前の能力を解決してから）" : ""}${pk ? pickText(pk) : ""}` : `《${c.n}》でとどめの攻撃`) : `《${c.n}》で相手の《${tname}》を攻撃`, (s) => {
       s.atk = null;
       if (target === "player" && opS > 0) s.brk = [...(s.brk || []), s0.atk.id];
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
@@ -6978,9 +7022,52 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 s4：「このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く」（ボルメテウス・ホワイト・ドラゴンなど）
     const bto0 = target === "player" && opS > 0 ? s4BreakTo(c.c) : null;
     const bto = bto0 && (!bto0.cond || condEval(bto0.cond, s0.atk.id, s0) === true) ? { to: bto0.to, bottom: !!bto0.bottom } : null;
-    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, ...(bto ? { bto } : {}), ...(pk ? { pick: pk } : {}), direct: target === "player" && opS === 0, ap: bsA ? (bsA.power === Infinity ? 0 : bsA.power) : null, ak: bsA ? [...bsA.kws, ...(s0.cards[s0.atk.id] && s0.cards[s0.atk.id].bt === s0.turn && newNoBlockS2(s0.cards[s0.atk.id].c) ? ["ブロックされない"] : [])] : [], /* 担当 s2：「出たターンの間、ブロックされない」 */ am: { ...battleMods(s0, s0.atk.id, true, "attack", tname && cardDb ? findCard(cardDb, tname) : null), ...(bsA && bsA.power === Infinity ? { inf: true } : {}) }, /* 担当 hunt5：パワー∞はJSONで送れないので inf で送る */ next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
+    vsSend({ t: "atk", by: c.n, target: t, tname, breaks: n, ...(pre ? { pre: 1 } : {}), ...(bto ? { bto } : {}), ...(pk ? { pick: pk } : {}), direct: target === "player" && opS === 0, ap: bsA ? (bsA.power === Infinity ? 0 : bsA.power) : null, ak: bsA ? [...bsA.kws, ...(s0.cards[s0.atk.id] && s0.cards[s0.atk.id].bt === s0.turn && newNoBlockS2(s0.cards[s0.atk.id].c) ? ["ブロックされない"] : [])] : [], /* 担当 s2：「出たターンの間、ブロックされない」 */ am: { ...battleMods(s0, s0.atk.id, true, "attack", tname && cardDb ? findCard(cardDb, tname) : null), ...(bsA && bsA.power === Infinity ? { inf: true } : {}) }, /* 担当 hunt5：パワー∞はJSONで送れないので inf で送る */ next: (s0.atk.brkK != null ? s0.atk.brkK : (bOptsOf(s0.atk.id, s0)[0] || {}).k) === "ネクスト・ブレイカー" });
     setVsWait({ by: c.n, id: s0.atk.id });
-    vsWaitRef.current = { by: c.n, id: s0.atk.id };
+    vsWaitRef.current = { by: c.n, id: s0.atk.id, atk: pre ? { ...s0.atk } : null };
+  };
+  // 担当 breakcast：相手がブロックしないと決め、ブレイクするシールドが決まった（brkq）：ブレイクの前の能力をすべて解決し、相手の画面の処理も終わったら brkgo
+  const brkPreStop = () => {
+    const b = brkPreRef.current;
+    if (b && b.t) clearInterval(b.t);
+    brkPreRef.current = null;
+    setBrkPre(null);
+  };
+  const brkPreGo = (skip) => {
+    if (!brkPreRef.current) return;
+    if (skip) {
+      if (atkLocalBusy()) return flash("効果の処理が終わってから進めてください", 3000);
+      change("相手の処理を待たずにブレイクへ進めた", () => {});
+    }
+    brkPreStop();
+    atkAckRef.current.pend = {};
+    vsSend({ t: "brkgo" });
+  };
+  const brkPreStart = (m) => {
+    const w = vsWaitRef.current;
+    const s1 = live.current;
+    if (!w || !w.atk || !s1.cards[w.id]) return vsSend({ t: "brkgo" });
+    brkPreStop();
+    const idx = Array.isArray(m.idx) ? m.idx : [];
+    change(`《${w.by}》の攻撃：相手はブロックしない。ブレイクするシールドが決まった${idx.length ? pickText(idx) : ""}。ブレイクの前の能力を解決してからブレイクする`, () => {});
+    atkAckRef.current.pend = {};
+    brkPreRef.current = { by: w.by, at: Date.now() };
+    setBrkPre({ by: w.by, idx, long: false });
+    breakerExtras(s1, w.atk, Math.max(0, +m.n || 0));
+    let calm = 0;
+    const t = setInterval(() => {
+      const b = brkPreRef.current;
+      if (!b || (vs && vsResultRef.current)) return void (b && clearInterval(t), b && (brkPreRef.current = null), setBrkPre(null));
+      const lb = atkLocalBusy();
+      const ob = atkOppBusy();
+      calm = lb || ob ? 0 : calm + 1;
+      if (!b.long && !lb && ob && !cpuMode && Date.now() - b.at > ATK_FORCE_MS) {
+        b.long = true;
+        setBrkPre((p) => (p ? { ...p, long: true } : p));
+      }
+      if (calm >= 2) brkPreGo(false);
+    }, 250);
+    brkPreRef.current.t = t;
   };
   // バトル中だけ効く効果をカードの文（と、このターンだけ与えられた効果）から読む：{ bonus（バトル中のパワー加算）, win（すべてのバトルに勝つ）, immune（破壊されない） }
   const battleMods = (s0, id, attacker, role = attacker ? "attack" : "", foe = null) => {
@@ -7304,14 +7391,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 250);
   };
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
-  const vsTake = () => {
+  const vsTake = (opt2) => {
     const a = st.oppAtk;
+    const go = !!(opt2 && opt2.go === true); // 担当 breakcast：相手のブレイクの前の能力が終わった（brkgo）
+    if (a && a.brkIds && !go) return flash("相手が「ブレイクの前に」の能力を解決しています。終わったら、決まっていたシールドがブレイクされます", 3500);
     // 担当 atkorder：自分の画面で処理中の効果（相手のクリーチャーが攻撃する時の能力など）が終わってから攻撃を受ける
     if (fxRef.current || pendRef.current.length) return flash("処理中の効果が終わってから、攻撃を受けてください", 3500);
     if (cpuMode && demoOn && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) addDemo({ act: "noblk", n: "", t: st.turn, sit: demoSit(st, st.turn) }); // 担当 お手本
     { const mb = !cpuMode && a && !a.blocked ? s7MustBlk(st, st.z.battle.filter((x) => canBlock(x))) : []; const k = `${st.turn}:${a && a.by}`; if (mb.length && s7BlkAsk.current !== k) { s7BlkAsk.current = k; return flash(`《${st.cards[mb[0]].n}》は「可能ならブロックする」ので、ブロックしてください（もう一度押すとブロックせずに受けます）`, 5000); } } // 担当 s7
-    s5AtkFx("ounblk", { by: a.by, target: a.target === "player" ? "player" : null }); // 担当 s5：「相手のクリーチャーが攻撃してブロックされなかった時」
+    if (!go) s5AtkFx("ounblk", { by: a.by, target: a.target === "player" ? "player" : null }); // 担当 s5：「相手のクリーチャーが攻撃してブロックされなかった時」
     if (a.target === "player") {
+      // 担当 breakcast：ブレイクする予定だったシールドがすべてシールドゾーンを離れた：ダイレクトアタックにはならず、攻撃は中止（公式Q&A 43864）
+      if (go && brkRemain(a.brkIds, st.z.shield).cancel) {
+        change(`相手の《${a.by}》の攻撃：ブレイクする予定だったシールドがなくなったので、攻撃は中止`, (s) => void (s.oppAtk = false));
+        return vsSend({ t: "atkres", broke: 0, gone: 1 });
+      }
       if (!st.z.shield.length) { // ダイレクトアタックかどうかは、ブレイクする時点でシールドがあるかで決める（509.1）
         const saved = loseSave("direct");
         if (saved) {
@@ -7330,7 +7424,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
       const bn = a.breaks == null ? 1 : a.breaks;
       s7Note("break", a); // 担当 s7：ブレイクの置換（自動で処理しないもの）を知らせる
-      const ids = a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      const ids = go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      // 担当 breakcast：相手にブレイクの前の能力があれば、ここでブレイクするシールドを決めて知らせ、相手がその能力をすべて解決するのを待つ（公式Q&A 43805・43863）
+      if (a.pre && !go && ids.length) {
+        const idx = ids.map((x) => st.z.shield.indexOf(x)).sort((x, y) => x - y);
+        change(`相手の《${a.by}》の攻撃：ブレイクされるシールドが決まった${pickText(idx)}。相手の「ブレイクの前に」の能力を待つ`, (s) => void (s.oppAtk = { ...s.oppAtk, brkIds: ids, brkIdx: idx }));
+        return vsSend({ t: "brkq", n: ids.length, idx });
+      }
       // ネクスト・ブレイカー：表向きのカードを含まないシールドは、ブレイクするかわりに表向きにする
       const flipIds = a.next ? ids.filter((x) => !st.cards[x].up && !(st.cards[x].under || []).some((u) => st.cards[u] && st.cards[u].up)) : [];
       if (flipIds.length) {
@@ -7358,7 +7458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
       markGrant(got);
-      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${a.pick && a.pick.length && bn < st.z.shield.length ? pickText(brkPickOf(a.pick, st.z.shield.length, bn)) : ""}${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
+      change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${go ? pickText(ids.map((x) => st.z.shield.indexOf(x)).sort((x, y) => x - y)) : a.pick && a.pick.length && bn < st.z.shield.length ? pickText(brkPickOf(a.pick, st.z.shield.length, bn)) : ""}${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
         ids.forEach((id) => place(s, id, "hand"));
         s.oppAtk = false;
       });
@@ -7959,7 +8059,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
-  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
+  const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", prebrk: "各ブレイクの前に", /* 担当 breakcast */ blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
@@ -10044,13 +10144,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 300);
     return () => clearTimeout(t);
   }, [holdLeft]);
-  const takeKey = vs && st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !fx ? 1 : 0;
+  const takeKey = vs && st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !st.oppAtk.brkIds && !fx ? 1 : 0; // 担当 breakcast：ブレイクするシールドを決めた後は待つ
+  // 担当 breakcast：相手の「ブレイクの前に」を待つ間、15秒たったら「待たずに受ける」を出す（人が押したときだけ）。返事が来ないまま5分たったら受ける（通信切れ）
+  const brkWaitKey = vs && st.oppAtk && st.oppAtk.brkIds ? st.oppAtk.brkIds.join(",") : "";
+  const [brkWaitLong, setBrkWaitLong] = useState(false);
+  useEffect(() => {
+    setBrkWaitLong(false);
+    if (!brkWaitKey) return;
+    const t1 = setTimeout(() => setBrkWaitLong(true), ATK_FORCE_MS);
+    const t2 = setTimeout(() => {
+      const a = live.current.oppAtk;
+      if (a && a.brkIds && a.brkIds.join(",") === brkWaitKey && vsTakeRef.current) vsTakeRef.current({ go: true });
+    }, ATK_ACK_MAX);
+    return () => (clearTimeout(t1), clearTimeout(t2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brkWaitKey]);
   useEffect(() => {
     if (!takeKey) return;
     const a = live.current.oppAtk;
     const t = setTimeout(() => {
       const s0 = live.current;
-      if (s0.oppAtk !== a || !a || a.blocked || fxRef.current || pendRef.current.length) return;
+      if (s0.oppAtk !== a || !a || a.blocked || a.brkIds || fxRef.current || pendRef.current.length) return;
       const canBlk = s0.z.battle.some((id) => s0.cards[id].up && !s0.cards[id].tap && isCreature(s0.cards[id].c) && kwsOf(id, s0).has("ブロッカー"));
       const canNinja = s0.z.hand.some((h) => attackAbilities(s0.cards[h].c).some((x) => (x.k === "ninja" && ninjaOk(s0, x)) || ((x.k === "nchange" || x.k === "ninjaK") && nSwapIds(s0, x.n).length && !ninjaWhyOf(s0, x)))); // 担当 a20
       if (canBlk || canNinja) return;
@@ -11836,7 +11950,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         )}
         {vsWait && (
           <span className="dmPulse" style={{ fontSize: 10.5, padding: "0 7px", borderRadius: 8, background: "#d9a400", color: "#fff", fontWeight: 700, whiteSpace: "nowrap" }}>
-            相手が選んでいます
+            {brkPre ? "ブレイクの前の能力を解決中" : "相手が選んでいます"}{/* 担当 breakcast */}
           </span>
         )}
       </>
@@ -11850,8 +11964,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const packed = n && i > 0 && o.shield[i - 1];
           const sbn = Array.isArray(o.sb) ? o.sb[i] || 0 : 0;
           const c = n ? oppCard(n) : null;
+          const bp = !!(brkPre && brkPre.idx && brkPre.idx.includes(i)); // 担当 breakcast：ブレイクすると決まったシールド
           return (
-            <span key={"s" + i} title={sbn ? `シールドの束（${sbn + 1}枚で1つ）` : undefined} className="dmCard" style={{ position: "relative", display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
+            <span key={"s" + i} data-brkpick={bp ? i : undefined} title={bp ? "ブレイクするシールド" : sbn ? `シールドの束（${sbn + 1}枚で1つ）` : undefined} className="dmCard" style={{ position: "relative", display: "inline-flex", marginLeft: packed ? -9 : 0, borderRadius: 3, outline: bp ? "2px solid #e0453a" : exC ? `2px solid ${exC}` : added && !n ? `2px solid ${SH_ADD}` : "none", outlineOffset: 1 }}>
               {n ? c ? <CardImage card={c} name={n} width={20} onClick={() => onZoom({ c, n })} /> : <CardBack w={20} /> : backS("b", 20)}
               {sbn > 0 && <span style={{ position: "absolute", left: -2, top: -4, padding: "0 3px", borderRadius: 6, background: "#6a4fb3", color: "#fff", fontSize: 8, fontWeight: 800, lineHeight: "11px" }}>束{sbn + 1}</span>}
             </span>
@@ -12506,7 +12621,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {/* 対戦：相手の対応待ち・相手から届いた効果 */}
           {vsWait && (
             <div style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px dashed ${P.accent}`, fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ flex: 1 }}>《{vsWait.by}》の攻撃：相手がブロック・シールドのブレイクを選んでいます…</span>
+              <span data-brkpre={brkPre ? "1" : undefined} style={{ flex: 1 }}>{brkPre ? `《${vsWait.by}》の攻撃：ブレイクするシールド${brkPre.idx && brkPre.idx.length ? pickText(brkPre.idx) : ""}が決まりました。ブレイクの前の能力を解決してからブレイクします${fx ? "" : "（相手の処理を待っています）"}` : `《${vsWait.by}》の攻撃：相手がブロック・シールドのブレイクを選んでいます…`}</span>{/* 担当 breakcast */}
+              {brkPre && brkPre.long && !fx && !cpuMode && (
+                <button onClick={() => brkPreGo(true)} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                  待たずに進める
+                </button>
+              )}
               <button onClick={() => setVsWait(null)} style={{ ...mini }}>
                 閉じる
               </button>
@@ -12575,7 +12695,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               );
               // 何に対して誘発したか：「きっかけ」の1行（カードの絵つき）
               // 「《〜》＋この言葉」で、何が起きたから誘発したかを書く
-              const BYV = { oppuse: "を相手が使った", manain: "がマナゾーンに置かれた", entero: "がバトルゾーンに出た", leaveo: "がバトルゾーンを離れた", destroyo: "が破壊された", oppenter: "がバトルゾーンに出た", sc: "がマナゾーンに置かれた", shieldput: "がシールドゾーンに置かれた", attack: "が攻撃した", jingi: "がバトルゾーンを離れた", manabonus: "をマナゾーンから使った", bwin: "がバトルに勝った", creature: "がバトルゾーンに出た", spell: "を唱えた", destroy: "が破壊された", leave: "がバトルゾーンを離れた", block: "がブロックした", discard: "が手札から捨てられた", blose: "がバトルに負けた", attacked: "が攻撃された", blocked: "がブロックされた", brk: "がシールドをブレイクした", unblk: "がブロックされなかった", tapped: "がタップされた", rev: "が革命チェンジで出た", castme: "を唱えた" };
+              const BYV = { oppuse: "を相手が使った", manain: "がマナゾーンに置かれた", entero: "がバトルゾーンに出た", leaveo: "がバトルゾーンを離れた", destroyo: "が破壊された", oppenter: "がバトルゾーンに出た", sc: "がマナゾーンに置かれた", shieldput: "がシールドゾーンに置かれた", attack: "が攻撃した", jingi: "がバトルゾーンを離れた", manabonus: "をマナゾーンから使った", bwin: "がバトルに勝った", creature: "がバトルゾーンに出た", spell: "を唱えた", destroy: "が破壊された", leave: "がバトルゾーンを離れた", block: "がブロックした", discard: "が手札から捨てられた", blose: "がバトルに負けた", attacked: "が攻撃された", prebrk: "のブレイクするシールドが決まった", /* 担当 breakcast */ blocked: "がブロックされた", brk: "がシールドをブレイクした", unblk: "がブロックされなかった", tapped: "がタップされた", rev: "が革命チェンジで出た", castme: "を唱えた" };
               const causeOf = (e, big) => {
                 if (!e.kind || !KIND[e.kind]) return null;
                 // きっかけのカード：記録があればそれ、なければ自分自身の能力（出た時・破壊された時など）は自分
@@ -14807,8 +14927,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     ));
                   })()}
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                    {st.oppAtk.vs && !blocked && (
-                      <button onClick={vsTake} style={sbtn(true)}>
+                    {st.oppAtk.vs && !blocked && st.oppAtk.brkIds && (
+                      <span data-brkwait="1" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: P.sub }}>{/* 担当 breakcast */}
+                        <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+                        ブレイクされるシールド{pickText(st.oppAtk.brkIdx || [])}が決まりました。相手が「ブレイクの前に」の能力を解決しています
+                        {brkWaitLong && !cpuMode && !fx && (
+                          <button onClick={() => (change("相手の処理を待たずに攻撃を受けた", () => {}), vsTake({ go: true }))} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                            待たずに受ける
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    {st.oppAtk.vs && !blocked && !st.oppAtk.brkIds && (
+                      <button onClick={() => vsTake()} style={sbtn(true)}>
                         {st.oppAtk.target === "player" ? (!st.z.shield.length ? "とどめを受ける（負け）" : "攻撃を受ける（シールドをブレイク）") : "攻撃を受ける（バトルは手で処理）"}
                       </button>
                     )}

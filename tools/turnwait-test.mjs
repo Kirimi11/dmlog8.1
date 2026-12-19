@@ -81,7 +81,7 @@ has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
 has(/const w = sqWrap\(steps, i, \(\) => vsOact\(x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
 has(/return fxNext\(sqW \? \[sqW\] : \[\]\)/, "選んで送る効果も待つ");
 has(/if \(m\.aq\) ackWhenCalm\(m\.aq\); \/\/ 担当 turnwait：ループ/, "ループで受けた効果の返事");
-has(/msg\.t !== "act" && msg\.t !== "loop"\) \|\| !live\.current\.atk/, "攻撃中のループも待つ");
+has(/msg\.t !== "act" && msg\.t !== "loop"\) \|\| !\(?live\.current\.atk/, "攻撃中のループも待つ");
 has(/data-turnwaitbtn="1"/, "待っている間は「Nターン目へ」を出さない");
 has(/vs && st\.turn > 0 && !st\.ended && startWaiting\(\) \? \(/, "ターンのはじめの効果を待っている間は「ターン終了」を出さない");
 has(/if \(vs && startWaiting\(\) && live\.current\.turn > 0 && !live\.current\.ended\) return flash/, "ドロー前はターンを終えない");
