@@ -6,6 +6,7 @@ import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
+import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
@@ -2701,6 +2702,8 @@ export default function BattleRecord() {
   const [metaOcrLoading, setMetaOcrLoading] = useState(false);
   const [metaOcrError, setMetaOcrError] = useState(null);
   const [metaMultiNote, setMetaMultiNote] = useState(null);
+  const [metaPasteOpen, setMetaPasteOpen] = useState(false);
+  const [metaPasteText, setMetaPasteText] = useState("");
   const [linksOpen, setLinksOpen] = useState(false);
   const [foodOpen, setFoodOpen] = useState(false);
   const [foodRadius, setFoodRadius] = useState(500);
@@ -4211,7 +4214,7 @@ export default function BattleRecord() {
     const existing = externalMetaShares.filter((e) => e.weekKey === metaWeekKey);
     setMetaRows(
       existing.length > 0
-        ? existing.map((e) => ({ deckType: e.deckType, percentage: String(e.percentage) }))
+        ? existing.map((e) => ({ deckType: e.deckType, percentage: String(e.percentage), ...(e.src ? { src: e.src } : {}) }))
         : [{ deckType: "", percentage: "" }]
     );
     setMetaOcrError(null);
@@ -4230,7 +4233,7 @@ export default function BattleRecord() {
 
   const saveMetaRows = () => {
     const cleanRows = metaRows
-      .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage) }))
+      .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage), src: r.src }))
       .filter((r) => r.deckType && !Number.isNaN(r.percentage) && r.percentage > 0);
     withDeckMergeCheck(
       cleanRows.map((r) => r.deckType),
@@ -4238,20 +4241,96 @@ export default function BattleRecord() {
         const others = ctx.meta.filter((e) => e.weekKey !== metaWeekKey);
         // 同じ週に、統合の結果同じデッキになった行は割合を合算する
         const merged = {};
+        const srcOf = {};
         cleanRows.forEach((r) => {
           const name = mapName(r.deckType);
           merged[name] = (merged[name] || 0) + r.percentage;
+          if (r.src && !srcOf[name]) srcOf[name] = r.src;
         });
         const entries = Object.keys(merged).map((name) => ({
           id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           weekKey: metaWeekKey,
           deckType: name,
-          percentage: merged[name],
+          percentage: Math.round(merged[name] * 10) / 10,
+          // 記事の名前（貼り付け・画像から入れたとき）。次に同じ名前が来たら、ここで直した名前に寄せる
+          ...(srcOf[name] ? { src: srcOf[name] } : {}),
         }));
         persistExternalMeta([...others, ...entries]);
         ensureDeckProfilesExist(Object.keys(merged), ctx.profiles);
       }
     );
+  };
+
+  // 田園補完計画の「オリジナルCS入賞数ランキング」の記事の文を貼り付けて、その週（複数週でも可）の使用率として登録する（src/metaPaste.js）
+  const applyMetaPaste = (text) => {
+    setMetaOcrError(null);
+    setMetaMultiNote(null);
+    const weeks = parseRankingText(text, todayInputValue()).filter((w) => w.weekKey);
+    if (weeks.length === 0) {
+      setMetaOcrError("入賞数ランキングが見つかりませんでした。記事の「入賞数1位(…件、…%)」から下をコピーして、もう一度貼り付けてください。");
+      setMetaPasteOpen(true);
+      return;
+    }
+    const ctx0 = { profiles: deckProfiles, meta: externalMetaShares };
+    const byWeek = {};
+    weeks.forEach((w) => {
+      byWeek[w.weekKey] = toMetaRows(w, ctx0);
+    });
+    const allNames = Object.values(byWeek).flatMap((rows) => rows.map((r) => r.deckType));
+    withDeckMergeCheck(allNames, (mapName, ctx) => {
+      const weekKeys = Object.keys(byWeek).sort();
+      const others = ctx.meta.filter((x) => !weekKeys.includes(x.weekKey));
+      const entries = [];
+      const profileNames = [];
+      weekKeys.forEach((wk) => {
+        const merged = {};
+        const srcOf = {};
+        byWeek[wk].forEach((r) => {
+          const name = mapName(r.deckType);
+          merged[name] = (merged[name] || 0) + r.percentage;
+          if (!srcOf[name]) srcOf[name] = r.src;
+        });
+        Object.keys(merged).forEach((name) => {
+          entries.push({
+            id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            weekKey: wk,
+            deckType: name,
+            percentage: Math.round(merged[name] * 10) / 10,
+            src: srcOf[name],
+          });
+          if (merged[name] >= 1) profileNames.push(name);
+        });
+      });
+      persistExternalMeta([...others, ...entries]);
+      ensureDeckProfilesExist(profileNames, ctx.profiles);
+      // 表示する週を、貼り付けた一番新しい週に合わせる
+      const last = weekKeys[weekKeys.length - 1];
+      const cur = new Date(getWeekKey(todayInputValue() + "T00:00:00") + "T00:00:00").getTime();
+      const off = Math.round((new Date(last + "T00:00:00").getTime() - cur) / (7 * 24 * 60 * 60 * 1000));
+      setMetaWeekOffset(Math.min(0, off));
+      setMetaPasteText("");
+      setMetaPasteOpen(false);
+      setMetaMultiNote(
+        `${METAPASTE_SOURCE.name}から${weekKeys.length}週分を登録しました：` +
+          weekKeys.map((wk) => `${formatWeekLabel(wk)}（${entries.filter((x) => x.weekKey === wk).length}デッキ）`).join("、")
+      );
+      const warn = weeks.flatMap((w) => w.warnings);
+      if (warn.length) setMetaOcrError(`読み取りの注意：${warn.slice(0, 3).join(" / ")}`);
+    });
+  };
+
+  // クリップボードの文をそのまま読む（読めない端末では貼り付け欄を出す）
+  const pasteMetaFromClipboard = async () => {
+    try {
+      const t = navigator.clipboard && navigator.clipboard.readText ? await navigator.clipboard.readText() : "";
+      if (t && t.trim()) {
+        applyMetaPaste(t);
+        return;
+      }
+    } catch {
+      /* 読めないときは下の貼り付け欄へ */
+    }
+    setMetaPasteOpen(true);
   };
 
   // 使用率の円グラフ画像を複数枚まとめて読み込み、画像のタイトルにある期間(例: 2026/11/16〜11/22)ごとに週別で登録する
@@ -4288,7 +4367,8 @@ export default function BattleRecord() {
         const rows = (Array.isArray(parsed.rows) ? parsed.rows : [])
           .filter((r) => r && typeof r.deckType === "string" && !Number.isNaN(Number(r.percentage)))
           .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage) }))
-          .filter((r) => r.deckType && r.percentage > 0 && !/^(その他|others?)$/i.test(r.deckType));
+          .filter((r) => r.deckType && r.percentage > 0 && !/^(その他|others?)$/i.test(r.deckType))
+          .map((r) => ({ ...r, src: r.deckType, deckType: guessDeckName(r.deckType, "", { profiles: deckProfiles, meta: externalMetaShares }) }));
         if (rows.length === 0) {
           problems.push(`${i + 1}枚目：使用率を読み取れませんでした`);
           continue;
@@ -4332,16 +4412,19 @@ export default function BattleRecord() {
       const profileNames = [];
       weekKeys.forEach((wk) => {
         const merged = {};
+        const srcOf = {};
         byWeek[wk].forEach((r) => {
           const name = mapName(r.deckType);
           merged[name] = (merged[name] || 0) + r.percentage;
+          if (r.src && !srcOf[name]) srcOf[name] = r.src;
         });
         Object.keys(merged).forEach((name) => {
           entries.push({
             id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             weekKey: wk,
             deckType: name,
-            percentage: merged[name],
+            percentage: Math.round(merged[name] * 10) / 10,
+            ...(srcOf[name] ? { src: srcOf[name] } : {}),
           });
           // 細かいデッキまで図鑑に自動追加すると増えすぎるため、1%以上のものだけ追加
           if (merged[name] >= 1) profileNames.push(name);
@@ -4389,7 +4472,7 @@ export default function BattleRecord() {
       }
       const newRows = parsed
         .filter((p) => p && typeof p.deckType === "string" && !Number.isNaN(Number(p.percentage)))
-        .map((p) => ({ deckType: p.deckType.trim(), percentage: String(Number(p.percentage)) }));
+        .map((p) => ({ deckType: guessDeckName(p.deckType.trim(), "", { profiles: deckProfiles, meta: externalMetaShares }), percentage: String(Number(p.percentage)), src: p.deckType.trim() }));
       if (newRows.length === 0) {
         setMetaOcrError("使用率を読み取れませんでした。手動で入力してください。");
         return;
@@ -6932,6 +7015,34 @@ export default function BattleRecord() {
             大会レポートなどにある「デッキ使用率」を手入力、または円グラフの画像を読み込んで登録できます。「次回の使用候補」の計算にのみ参考情報として反映され、自分の対戦記録から作る「週間 対戦相手デッキ内訳」のグラフには表示・加算されません。全ての集計画面（タブ）で共通して使われます。
           </div>
           {geminiUsageLine}
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={pasteMetaFromClipboard} style={{ ...styles.photoUploadBtn, flex: 1 }}>
+              <ListTree size={14} />
+              {METAPASTE_SOURCE.name}の記事を貼り付けて読み込む
+            </button>
+            <a href={METAPASTE_SOURCE.url} target="_blank" rel="noopener noreferrer" style={{ ...styles.photoUploadBtn, flex: "0 0 auto", width: "auto", padding: "10px 12px", textDecoration: "none" }}>
+              <ExternalLink size={14} />
+              記事を開く
+            </a>
+          </div>
+          <div style={styles.desc}>
+            毎週の「オリジナルCS入賞数ランキング」の記事で、本文をコピーしてからボタンを押すと、期間・デッキ・割合を読み取ってその週に登録します（ページ全体のコピーでも、何週分かまとめても可）。デッキ名は今の名前にそろえます。出典：{METAPASTE_SOURCE.name}
+          </div>
+          {metaPasteOpen && (
+            <div>
+              <textarea
+                value={metaPasteText}
+                onChange={(e) => setMetaPasteText(e.target.value)}
+                placeholder="ここに記事の文を貼り付け"
+                rows={5}
+                style={{ ...styles.inputSmall, width: "100%", boxSizing: "border-box", fontSize: 13 }}
+              />
+              <button onClick={() => applyMetaPaste(metaPasteText)} style={styles.submitBtn} disabled={!metaPasteText.trim()}>
+                貼り付けた文から登録
+              </button>
+            </div>
+          )}
 
           <div style={styles.weekNav}>
             <button
