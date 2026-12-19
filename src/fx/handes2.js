@@ -135,13 +135,21 @@ export const h2IsLastoru = (c) => /相手のターン中、自分の手札を捨
 // 手札を捨てる時、墓地に置くかわりの能力（3回目）：SoloPlay.jsx の place が、使えるなら墓地に置かずに手札に止め（h2p）、
 //  選んでから直接動かす（墓地を通らないので「墓地に置かれた時」「捨てた時」「墓地を離れた時」・墓地の枚数は働かない：公式Q&A 2021.9.24・2024.7.19）。
 // h2MadStepsOf：捨てるカード自身の置き換え（マッドネス）の手順。opp＝相手の効果で捨てる（true）／一人回しで手で捨てた（"ask"）
-export function h2MadStepsOf(c, opp, effectsOf) {
+//  oppTurn：いまが（対戦の）相手のターン中か。true/false なら「相手のターン中に、捨てられる時」など、ターンの条件に合わない置き換えは外す
+//   （前は自分のターンに自分の呪文で捨てても、《メテオキャノン・ドラゴン》などの置き換えを選ばせ、選ぶと捨てられずに手札に残っていた）。undefined＝わからない（一人回しで手で捨てた）：外さない
+export function h2TurnOk(steps, oppTurn) {
+  const y = steps && steps[0];
+  if (oppTurn == null || !y || y.k !== "if" || !y.c || y.c.oppTurn == null) return true;
+  if (Object.keys(y.c).some((k) => k !== "oppTurn" && k !== "neg")) return true;
+  return y.c.neg ? !oppTurn : !!oppTurn;
+}
+export function h2MadStepsOf(c, opp, effectsOf, oppTurn) {
   if (!c || !h2IsMad(c)) return [];
   const out = [];
   const e = effectsOf(c, "selfdisc");
-  if (e && e.steps && e.steps.length) out.push({ opp: false, steps: e.steps });
+  if (e && e.steps && e.steps.length && h2TurnOk(e.steps, oppTurn)) out.push({ opp: false, steps: e.steps });
   const eo = opp ? effectsOf(c, "selfdisco") : null;
-  if (eo && eo.steps && eo.steps.length) out.push({ opp: true, steps: eo.steps });
+  if (eo && eo.steps && eo.steps.length && h2TurnOk(eo.steps, oppTurn)) out.push({ opp: true, steps: eo.steps });
   return out;
 }
 // h2HoldKindOf：手札から墓地に置く時、止めるか。"last"＝相手のターン中で円舞の使徒ラストルがある／"repl"＝マッドネス・アモデゴラス・グラディアン／null＝そのまま捨てる
@@ -151,7 +159,7 @@ export function h2HoldKindOf(s, id, o, ctx) {
   if (!c) return null;
   const srcs = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
   if (o.h2ok !== "last" && ctx.oppTurn && srcs.some((b) => h2IsLastoru(s.cards[b].c))) return "last";
-  if (!(ctx.ignored && ctx.ignored(id)) && h2MadStepsOf(c, o.h2opp, ctx.effectsOf).length) return "repl";
+  if (!(ctx.ignored && ctx.ignored(id)) && h2MadStepsOf(c, o.h2opp, ctx.effectsOf, o.h2opp === "ask" ? undefined : !!ctx.oppTurn).length) return "repl";
   return srcs.some((b) => {
     const r = h2BattleRepl(s.cards[b].c);
     if (!r) return false;

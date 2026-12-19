@@ -3965,7 +3965,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   //   "last"＝相手のターン中で、円舞の使徒ラストルがある（破壊すれば1枚も捨てない）／"repl"＝捨てるカード自身（マッドネス）・アモデゴラス・グラディアンの置き換え
   const h2Srcs = (s) => s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
   const h2GradKey = (b, s) => `${b}:${s.turn}:${vsTurnRef.current === "opp" ? "o" : "m"}:h2grad`;
-  const h2MadSteps = (s, id, opp) => (s4IgnoreBy(id, "selfdisc") ? [] : h2MadStepsOf(s.cards[id] && s.cards[id].c, opp, effectsOf));
+  const h2MadSteps = (s, id, opp) => (s4IgnoreBy(id, "selfdisc") ? [] : h2MadStepsOf(s.cards[id] && s.cards[id].c, opp, effectsOf, opp === "ask" ? undefined : !!vs && vsTurnRef.current === "opp")); // ターンの条件（相手のターン中に）に合わない置き換えは出さない
   const h2HoldKind = (s, id, o) => (opt.auto ? h2HoldKindOf(s, id, o, { oppTurn: !!vs && vsTurnRef.current === "opp", effectsOf, ignored: (x) => s4IgnoreBy(x, "selfdisc"), gradUsed: (b) => onceRef.current.has(h2GradKey(b, s)), isCreature, costOf }) : null);
   // 止めたカード（1回の動きの分）を、選ぶ手順にする
   const h2StepsOf = (hh) => {
@@ -4023,7 +4023,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     const go = { k: "h2go", ids: [id], opp: x.opp, ok: true, why: x.why };
     if (!opts.length) return [go];
-    return [{ k: "modes", n: 1, src: id, text: `${nm}を手札から捨てる時（墓地に置くかわりに）`, options: [...opts, { text: `${nm}を墓地に置く（そのまま捨てる）`, steps: [go] }] }];
+    // 最後にもう一度 h2go：「選ばない」・条件に合わず置き換えられなかった時も、手札に止めたままにせず墓地に置く（置き換えで動いたカードには何もしない）
+    return [{ k: "modes", n: 1, src: id, text: `${nm}を手札から捨てる時（墓地に置くかわりに）`, options: [...opts, { text: `${nm}を墓地に置く（そのまま捨てる）`, steps: [go] }] }, go];
   };
   const selfDiscEffs = (ids, opp) => {
     if (!opt.auto) return [];

@@ -160,6 +160,16 @@ eq(`相手の手札を捨てさせる手順はすべて手札から（${cnt}件�
   eq("封印のついたラストルは使えない", h2HoldKindOf(sl, "bon", {}, ctx({ oppTurn: true })), null);
   eq("マッドネスの手順（アナザー・ワールド・相手の効果）", h2MadStepsOf(cs.aw, true, effectsOf).map((m) => [m.opp, m.steps[0].k, m.steps[0].to]), [[true, "self", "battle"]]);
   eq("マッドネスの手順（自分の効果では使えない）", h2MadStepsOf(cs.aw, false, effectsOf), []);
+  // 「相手のターン中に、捨てられる時、かわりに」（メテオキャノン・ドラゴン・斬隠蒼頭龍バイケン）：自分のターンに自分の呪文（炎氷渦と鎮魂禍の決断）で捨てる時は止めない
+  for (const n of ["メテオキャノン・ドラゴン", "斬隠蒼頭龍バイケン"]) {
+    const mc = card(n);
+    const S2 = { cards: { m: { n, c: mc, up: true } }, z: { hand: ["m"], battle: [], grave: [] } };
+    eq(`${n}：自分のターンに自分の効果で捨てる時は止めない`, h2HoldKindOf(S2, "m", {}, ctx()), null);
+    eq(`${n}：相手のターンに捨てる時は止める`, h2HoldKindOf(S2, "m", { h2opp: true }, ctx({ oppTurn: true })), "repl");
+    eq(`${n}：一人回しで手で捨てた時は選ぶ`, h2HoldKindOf(S2, "m", { h2opp: "ask" }, ctx()), "repl");
+    eq(`${n}：自分のターンの置き換えの手順は出さない`, h2MadStepsOf(mc, false, effectsOf, false), []);
+    eq(`${n}：ターンがわからない時は今までどおり`, h2MadStepsOf(mc, false, effectsOf).length, 1);
+  }
 }
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
