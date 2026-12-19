@@ -2056,6 +2056,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const toBottom = n.toBottom;
     if (toBottom) delete n.toBottom;
+    STAT_CACHE.delete(n); // 担当 frev：動かしている途中（革命チェンジで入れ替える前など）に計算した常在効果の結果を残さない（攻撃のパワーが送れず、バトルが「手で処理」になっていた）
     live.current = n;
     setNoCiv(qa5JoeOn(n, oppSnapRef.current)); // 担当 qa6：ジョー星が出た・離れたらすぐ盤面の文明を切りかえる（次の描画を待たない）
     if (toBottom)
@@ -3466,12 +3467,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return null;
   };
+  // 担当 frev：「相手のカードの効果では離れない」効果を受けているか（ドギラゴン逆の極限ファイナル革命）
+  const oppStayOf = (s, id) => !!s && !noStayNow(s) && (s.tmp || []).some((t) => t.id === id && t.oppStay);
   // 担当 zeron：バトルゾーンを離れないクリーチャーか（零龍「パワーが0以下の間離れず」・零無「零龍カードは離れない」・効果で得た「離れない」・下のカードが少ないうちは離れない）。離れないなら理由の文
   const cantLeave = (s, id) => {
     const cd = s.cards[id];
     if (!cd || !cd.c || cd.up === false) return "";
     if (noStayNow(s)) return ""; // 担当 leftover-b：このターン、離れない効果を無視する（鬼槍の一撃）
-    if ((s.tmp || []).some((t) => t.id === id && /離れない/.test(t.text || ""))) return "効果で「離れない」";
+    if ((s.tmp || []).some((t) => t.id === id && !t.oppStay && /離れない/.test(t.text || ""))) return "効果で「離れない」"; // 担当 frev：「相手のカードの効果では離れない」は自分の効果・コストでは離れる
     const lk = underLock(cd.c);
     if (lk && (cd.under || []).length <= lk.max) return `下のカードが${lk.max}枚以下なので離れない`;
     const mu = muOf([...s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.map((b) => b && b.n && oppCard(b.n)) : [])]);
@@ -3543,7 +3546,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
         s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、このターン、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃できない`];
       }
-      const cip = effectsOf(s.cards[id].c, "creature");
+      const cip0 = effectsOf(s.cards[id].c, "creature");
+      const frx = effectsOf(s.cards[id].c, "frev"); // 担当 frev：「極限ファイナル革命：このクリーチャーが出た時」も「このクリーチャーが出た時」で始まる能力（キーワードは飛ばす。地封龍 ギャイアの公式Q&A 3075・1694）
+      const cip = cip0 && cip0.steps.length ? cip0 : frx && frx.ext && frx.steps.length ? frx : cip0;
       for (const w of casters) {
         const hit = entryMetas(w.c).find((m) => {
           // 出るクリーチャー（自分のもの）の持ち主が、書いた人から見て誰か
@@ -3609,8 +3614,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 「次の自分のターンのはじめまで、このクリーチャーは離れない」など、効果で得た「離れない」
     const nsT = from === "battle" && !!(o.noStay || noStayNow(s)); // 担当 leftover-b：鬼槍の一撃の鬼タイム：このターン「離れない」効果を無視する（公式Q&A 34211。「かわりに」の置換は無視しない）
-    if (from === "battle" && to !== "battle" && !o.force && !nsT && (s.tmp || []).some((t) => t.id === id && /離れない/.test(t.text || ""))) {
+    if (from === "battle" && to !== "battle" && !o.force && !nsT && (s.tmp || []).some((t) => t.id === id && !t.oppStay && /離れない/.test(t.text || ""))) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「離れない」ので、バトルゾーンに残ります`];
+      return;
+    }
+    // 担当 frev：「相手のカードの効果によって、自分のクリーチャーは離れない」（ドギラゴン逆の極限ファイナル革命）：相手の効果で動かす時だけ残る。バトルに負けた破壊（o.bl・状況起因処理）は防げない（公式Q&A 49029）
+    if (from === "battle" && to !== "battle" && !o.force && !nsT && !o.bl && (o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")))) && oppStayOf(s, id)) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は相手のカードの効果では離れないので、バトルゾーンに残ります`];
       return;
     }
     // 担当 zeron：零龍はパワーが0以下の間離れない・零無があれば零龍カードは離れない（破壊しようとしても、バトルゾーンに残る。公式Q&A 34338・38629）
@@ -6010,7 +6020,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.atk = { ...s.atk, id: h };
       });
     }
-    if (kind === "change" && !selfGone && zoneOf(live.current, h) !== "battle") return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、革命チェンジは失敗しました（《${an}》がそのまま攻撃します）`, 4500); // 担当 qa4
+    if (kind === "change" && !selfGone && zoneOf(live.current, h) !== "battle") {
+      // 担当 frev：失敗したこともログに残す（相手の画面にも出る。前は何も残らず「処理が止まった」ように見えた）
+      const why = qa4RevWhy(live.current, h);
+      change(`革命チェンジ：《${hn}》は${why ? `${why}ので、` : "置換効果で"}バトルゾーンに出られず、入れ替えは失敗（《${an}》がそのまま攻撃する。総合ルール 701.26b）`, () => {});
+      return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、革命チェンジは失敗しました（《${an}》がそのまま攻撃します）`, 4500); // 担当 qa4
+    }
     if (opt.auto) {
       startFx(h, "creature");
       if (kind === "change") {
@@ -6022,6 +6037,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   // 担当 qa4：革命チェンジで出るカードが、出る時の置換効果でバトルゾーン以外に行くか（写しで試す。noEnterRef の印は元にもどす）
+  // 担当 frev：出られない理由（相手の《地封龍 ギャイア》の効果で、など）
+  const qa4RevWhy = (s, h) => {
+    const t = clone(s);
+    t.exlMsg = [];
+    const had = noEnterRef.current.has(h);
+    place(t, h, "battle", { tap: true });
+    if (!had) noEnterRef.current.delete(h);
+    const m = (t.exlMsg || []).find((x) => /かわりに/.test(x)) || "";
+    const w = /^《([^》]+)》の効果/.exec(m);
+    return w ? `《${w[1]}》の効果で、出る時かわりに${/墓地/.test(m) ? "墓地" : /手札/.test(m) ? "手札" : /超次元/.test(m) ? "超次元ゾーン" : "マナゾーン"}に置かれる` : "";
+  };
   const qa4RevFails = (s, h) => {
     const t = clone(s);
     const had = noEnterRef.current.has(h);
@@ -6592,7 +6618,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else if (m.battle && m.myDies != null) {
         // 相手の画面で決まったバトルの結果を反映する
         const wid = wid0;
-        if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}）`, (s) => place(s, wid, "grave"));
+        // 担当 frev：スレイヤーだけで破壊される時（atkSl）は、相手のカードの効果。「相手のカードの効果では離れない」なら残る
+        const keptSl = !!(m.atkDies && m.atkSl && wid && oppStayOf(live.current, wid));
+        if (keptSl) change(`バトル：相手の《${m.mine}》のスレイヤー：《${live.current.cards[wid].n}》は相手のカードの効果では離れないので、破壊されない`, () => {});
+        else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }));
         if (!m.atkDies && m.foeT > 0 && wid && live.current.z.battle.includes(wid)) change(`《${live.current.cards[wid].n}》のパワーはこのターン-${m.foeT}（相手の《${m.mine}》）`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(wid, +m.foeT, `相手の《${m.mine}》`, "turn")])); // 担当 qa6：ジャリ
         // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
         if (m.myDies && !m.atkDies && wid && live.current.z.battle.includes(wid) && live.current.cards[wid].bt === live.current.turn && kwsOf(wid).has("マスター・マッハファイター")) {
@@ -6600,7 +6629,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (oppSnap && oppSnap.shield.length) vsSend({ t: "act", by: live.current.cards[wid].n, text: "マスター・マッハファイター：シールドを1つブレイクする", who: "rand", zone: "shield", n: 1, to: "hand", brk: true });
         }
         // バトルに勝った時（バラギアラ-MAX など）
-        if (m.myDies && !m.atkDies && wid) bwinFx(wid);
+        if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
         if (wid) setTimeout(() => s1BattleFx(wid), 0); // 担当 s1：バトルする時
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
@@ -6997,7 +7026,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ids.forEach((id) => {
         if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: true } : {}) };
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
-        else place(s, id, m.to, { bottom: m.bottom, ...(from === "hand" && m.to === "grave" ? { h2opp: true, ...(m.h2l ? { h2ok: "last" } : {}) } : {}) /* 担当 handes2：相手の効果で捨てる（ラストルはもう聞いた） */, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
+        else place(s, id, m.to, { bottom: m.bottom, ...(m.bl ? { bl: true } : {}) /* 担当 frev：バトルに負けた破壊（状況起因処理） */, ...(from === "hand" && m.to === "grave" ? { h2opp: true, ...(m.h2l ? { h2ok: "last" } : {}) } : {}) /* 担当 handes2：相手の効果で捨てる（ラストルはもう聞いた） */, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
         if (m.shtop && m.to === "shield" && s.z.shield.includes(id)) { const tg = s.z.shield.find((x) => x !== id); if (tg != null) stackOnShield(s, id, tg, "top", true); } // 担当 qa6：表向きでシールド1つの上に（煌龍 サッヴァーク）
       });
       if (m.shuf && m.to === "deck") s.z.deck = shuffle(s.z.deck);
@@ -7177,25 +7206,34 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const atkCard = typeof oppCard === "function" ? oppCard(a.by) : null;
     const myCard = s0.cards[myId].c;
     const slays = (kws, c) => !!c && [...kws].some((k) => { const q = k.match(/^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)スレイヤー$/); return (q && bzCivs(c).some((v) => q[1].split("・").includes(v))) || (k === "ゴッドスレイヤー" && matchFilter({ word: "ゴッド" }, c, "battle")); });
-    let myDies = apX >= mpX || theirs.has("スレイヤー") || slays(theirs, myCard);
-    let atkDies = mpX >= apX || mine.has("スレイヤー") || slays(mine, atkCard);
-    if (am.win && !mm.win) (myDies = true), (atkDies = false);
-    else if (mm.win && !am.win) (atkDies = true), (myDies = false);
-    else if (mm.win && am.win) (atkDies = false), (myDies = false);
-    if (am.immune) atkDies = false;
-    if (mm.immune) myDies = false;
-    if ((am.foe || mm.foe) && (apX <= 0 || mpX <= 0)) (atkDies = apX <= 0), (myDies = mpX <= 0); // 担当 qa5：パワーが0以下になったクリーチャーはバトルの前に破壊される（公式Q&A 2021.12.17 デスマーチ）
-    const txt = `バトル：相手の《${a.by}》（${am.inf ? "∞" : ap2}）と《${s0.cards[myId].n}》（${powerTextH5(mpX)}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}`;
+    // 担当 frev：パワーで負けた（myLoss・atkLoss：状況起因処理）か、スレイヤー（相手のカードの効果）だけで破壊されるかを分けておく
+    let myLoss = apX >= mpX;
+    let atkLoss = mpX >= apX;
+    const mySl = theirs.has("スレイヤー") || slays(theirs, myCard);
+    const atkSl0 = mine.has("スレイヤー") || slays(mine, atkCard);
+    if (am.win && !mm.win) (myLoss = true), (atkLoss = false);
+    else if (mm.win && !am.win) (atkLoss = true), (myLoss = false);
+    let myDies = myLoss || (!(mm.win && !am.win) && mySl);
+    let atkDies = atkLoss || (!(am.win && !mm.win) && atkSl0);
+    if (mm.win && am.win) (atkDies = false), (myDies = false), (myLoss = false), (atkLoss = false);
+    if (am.immune) (atkDies = false), (atkLoss = false);
+    if (mm.immune) (myDies = false), (myLoss = false);
+    if ((am.foe || mm.foe) && (apX <= 0 || mpX <= 0)) (atkDies = apX <= 0), (myDies = mpX <= 0), (atkLoss = atkDies), (myLoss = myDies); // 担当 qa5：パワーが0以下になったクリーチャーはバトルの前に破壊される（公式Q&A 2021.12.17 デスマーチ）
+    // 担当 frev：スレイヤーの破壊は相手のカードの効果。「相手のカードの効果では離れない」（ドギラゴン逆の極限ファイナル革命）なら残る（公式Q&A 49953）
+    const myKept = myDies && !myLoss && oppStayOf(s0, myId);
+    if (myKept) myDies = false;
+    const atkSl = atkDies && !atkLoss; // 相手の画面で、離れない効果を受けているか確かめる
+    const txt = `バトル：相手の《${a.by}》（${am.inf ? "∞" : ap2}）と《${s0.cards[myId].n}》（${powerTextH5(mpX)}）→ ${myDies && atkDies ? "相打ち" : myDies ? `《${s0.cards[myId].n}》が破壊` : atkDies ? `相手の《${a.by}》が破壊` : "どちらも残る"}${myDies && !myLoss ? "（スレイヤー）" : ""}${atkSl ? "（スレイヤー）" : ""}${myKept ? `（《${s0.cards[myId].n}》は相手のスレイヤーの効果では離れない）` : ""}`;
     change(txt, (s) => {
-      if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave");
+      if (myDies && s.z.battle.includes(myId)) place(s, myId, "grave", myLoss ? { bl: true } : {});
       if (!myDies && am.foeT > 0 && s.z.battle.includes(myId)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(myId, am.foeT, `《${a.by}》`, "mystart")]; // 担当 qa6：「このターン」の-N はバトルのあとも残る（ジャリ）
       s.oppAtk = false;
     });
     // バトルに勝った時／負けた時
-    if (atkDies && !myDies) setTimeout(() => bwinFx(myId), 0);
-    if (opt.auto && myDies && !atkDies) startFx(myId, "blose");
+    if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && bwinFx(myId), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
+    if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
-    return { myDies, atkDies, mine: s0.cards[myId].n, mp: powerTextH5(mpX), /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    return { myDies, atkDies, ...(atkSl ? { atkSl: 1 } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   vsBattleRef.current = vsBattle; // 担当 turnwait
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
@@ -8759,6 +8797,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`《${sc ? sc.n : "カード"}》の効果：${x.text}`, (s) => (s.noLose = [...(s.noLose || []), { until: x.until, deck: !!x.deck, opp: !!x.opp, once: !!x.once, t: s.turn, side: myT ? "m" : "o", by: sc ? sc.n : "カード" }]));
         return [];
       }
+      case "oppstay": {
+        // 担当 frev：解決した時にバトルゾーンにいる自分のクリーチャーだけ、相手のカードの効果では離れない（公式Q&A 49027。あとで出たものは離れる）
+        const sc = x.src && s0.cards[x.src];
+        const ids = s0.z.battle.filter((b) => s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c));
+        change(`《${sc ? sc.n : "カード"}》の効果：${x.text}（${ids.map((b) => `《${s0.cards[b].n}》`).join("・") || "対象なし"}）`, (s) => (s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: "相手のカードの効果では離れない", oppStay: true, until: x.until || "mystart", power: 0, kws: [], bplus: 0, ref: x.src, srcName: sc ? sc.n : "", n: 1 }))]));
+        return [];
+      }
       case "topunder": {
         // 山札の上から表向きにして、このクリーチャーの下に置く（するかは先に決めてある）
         const host = x.src;
@@ -9920,12 +9965,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxNext();
       }
       if (bswapFight(fx.src, ids[0], fx.name || "")) return fxNext(); // 担当 abyssbattle：「バトルする時、かわりに〜」
-      const oppLose = mp >= op;
-      const meLose = op >= mp;
-      change(`バトル：《${s0.cards[fx.src].n}》（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
-        if (meLose) place(s, fx.src, "grave");
+      // 担当 frev：スレイヤー（バトルの後、バトルした相手のクリーチャーを破壊）は効果のバトルでも働く。スレイヤーの破壊は相手のカードの効果なので、
+      // 「相手のカードの効果では離れない」（ドギラゴン逆の極限ファイナル革命）なら残る。バトルに負けた破壊（状況起因処理）は防げない（公式Q&A 49029・49953）
+      const myK = bs ? bs.kws : new Set();
+      const opK = new Set([...(oc ? keywordsOf(oc) : []), ...((o && o.kws) || [])]);
+      const slaysK = (kws, c) => [...kws].some((k) => k === "スレイヤー" || (!!c && ((/^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)スレイヤー$/.exec(k) || [])[1] || "").split("・").filter(Boolean).some((v) => bzCivs(c).includes(v))));
+      const oppLoseP = mp >= op;
+      const meLoseP = op >= mp;
+      const oppSl = !oppLoseP && slaysK(myK, oc);
+      const meSl0 = !meLoseP && slaysK(opK, s0.cards[fx.src].c);
+      const meSl = meSl0 && !oppStayOf(s0, fx.src);
+      const oppLose = oppLoseP || oppSl;
+      const meLose = meLoseP || meSl;
+      change(`バトル：《${s0.cards[fx.src].n}》（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLoseP && meLoseP ? "→ 相打ち" : oppLoseP ? "→ 勝ち" : meLoseP ? "→ 負け" : "→ どちらも残る"}${oppSl ? `（スレイヤーで相手の《${(o && o.n) || "クリーチャー"}》を破壊）` : ""}${meSl ? `（相手のスレイヤーで《${s0.cards[fx.src].n}》を破壊）` : meSl0 ? `（相手のスレイヤーの効果では離れない）` : ""}`, (s) => {
+        if (meLose) place(s, fx.src, "grave", meLoseP ? { bl: true } : { oppEff: true });
       });
-      if (oppLose) vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, fx.name || "", ids);
+      if (oppLose) vsOact({ ...x, to: "grave", ...(oppLoseP ? { bl: true } : {}), text: oppLoseP ? `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` : `スレイヤー：バトルした《${(o && o.n) || "クリーチャー"}》を破壊` }, fx.name || "", ids);
       qa6AfterFight(fx.src, meLose, oppLose, oc, ids[0], fx.name || ""); // 担当 qa6：「このターン」の-N を残す（ジャリ）
       return fxNext();
     }
