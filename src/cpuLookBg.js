@@ -8,6 +8,18 @@ let W = null;
 let seq = 0;
 const sent = new Set();
 const wait = new Map();
+// Worker を止める（時間切れ・エラー：計算を続けていると次の質問が後ろに並ぶので、作り直す。カードも送り直す）
+const kill = () => {
+  wait.forEach((f) => f(null));
+  wait.clear();
+  sent.clear();
+  try {
+    if (W) W.terminate();
+  } catch {
+    // ignore
+  }
+  W = null;
+};
 const start = () => {
   if (W || typeof Worker !== "function") return W;
   try {
@@ -19,17 +31,7 @@ const start = () => {
       wait.delete(m.id);
       f(m.err ? null : m);
     };
-    W.onerror = () => {
-      wait.forEach((f) => f(null));
-      wait.clear();
-      sent.clear();
-      try {
-        W.terminate();
-      } catch {
-        // ignore
-      }
-      W = null;
-    };
+    W.onerror = kill;
   } catch {
     W = null;
   }
@@ -46,7 +48,7 @@ export function askLook(q, timeout = 4000) {
   });
   return new Promise((ok) => {
     const t = setTimeout(() => {
-      if (wait.has(id)) wait.delete(id), ok(null);
+      if (wait.has(id)) wait.delete(id), ok(null), kill();
     }, timeout);
     wait.set(id, (m) => (clearTimeout(t), ok(m)));
     try {
