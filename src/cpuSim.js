@@ -1,0 +1,366 @@
+// CPUのAIの練習用の「簡単な対戦」（担当 cpurl）。本物の盤面（SoloPlay.jsx）は画面なしでは動かせないので、
+// 学習はこの簡単なルールで速く回す：マナ・召喚・呪文・攻撃・ブロック・ブレイク・S・トリガー・W/T・ブレイカー・
+// スピードアタッカー・ブロッカー・除去／ドロー／マナ加速／ハンデス（効果文のおおまかな種類 cardTags）だけ。
+// こまかい効果は読まない（おおまかな練習）。手の選び方は本物と同じ cpu.js の関数（rankCharge・pickUse・attackEdge・blockEdge）を使い、
+// AI は ctx.rl のモデルの点を足すだけ（cpuRL.js）。Node（tools/cpu-rl/train.mjs）と端末（「学習する」）の両方で動く。
+import { rankCharge, pickUse, attackEdge, blockEdge, aggression, worthHit, suicideAtk, creatureRate, targetVal, rlAtk, rlBlk, rlAim } from "./cpu.js";
+import { cardTags } from "./cpuPolicy.js";
+import { makePlan } from "./cpuPlan.js";
+
+const num = (x) => {
+  const m = String(x == null ? "" : x).match(/\d+/);
+  return m ? +m[0] : null;
+};
+const NOT_MAIN = /GR|サイキック|ドラグハート|ゼニス・セレス|超次元/;
+// カード（cards.json の形）→ 練習用のカード
+export function simCard(c) {
+  if (!c) return null;
+  const t = c.t || "";
+  const txt = [(c.a || []).join("\n"), c.e || ""].join("\n");
+  const ab = (c.a || []).join("\n");
+  const cost = num(c.k);
+  const creature = /クリーチャー/.test(t);
+  const ps = String(c.p || "");
+  const tags = cardTags(c);
+  const brk = /ワールド・ブレイカー/.test(ab) ? 99 : /Q・ブレイカー/.test(ab) ? 4 : /T・ブレイカー/.test(ab) ? 3 : /W・ブレイカー|パワード・ブレイカー/.test(ab) ? 2 : 1;
+  const dn = [...txt.matchAll(/カードを(\d+)枚引/g)].map((m) => +m[1]);
+  return {
+    n: c.n,
+    cost: cost == null ? 99 : cost,
+    civ: c.c || [],
+    creature,
+    spell: !creature && /呪文/.test(t),
+    evo: creature && /進化/.test(t),
+    power: /∞/.test(ps) ? 999999 : num(ps) || 0,
+    brk,
+    blocker: /(^|\n)ブロッカー/.test(ab) || /ブロッカー/.test(ab.replace(/相手の[^。]*ブロッカー/g, "")),
+    speed: /スピードアタッカー|マッハファイター/.test(ab),
+    noAtk: /このクリーチャーは攻撃できない/.test(txt),
+    noPl: /プレイヤーを攻撃できない/.test(txt),
+    unbl: /ブロックされない/.test(ab),
+    trig: /S・トリガー/.test(ab),
+    tags: { ...tags, ...(creature ? { creature: 1 } : {}) },
+    drawN: dn.length ? Math.max(...dn) : 1,
+    notMain: NOT_MAIN.test(t),
+  };
+}
+// デッキ（[{ n, q }] か [[n, q]]）→ 40枚の名前の配列（メインデッキだけ。足りなければくり返す）
+export function deckNames(rows, lookup) {
+  const out = [];
+  (rows || []).forEach((r) => {
+    const n = Array.isArray(r) ? r[0] : r.n;
+    const q = Array.isArray(r) ? r[1] : r.q;
+    const c = lookup(n);
+    if (!c || simCard(c).notMain) return;
+    for (let i = 0; i < (q || 1); i++) out.push(c.n);
+  });
+  if (!out.length) return out;
+  const base = out.slice();
+  while (out.length < 40) out.push(base[out.length % base.length]);
+  return out.slice(0, 40);
+}
+
+const shuffle = (a, rng) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+// ---- 対戦 ----
+// agents[i]：makeAgent の結果。opt：{ rng, maxTurn, lookup }。返り値：{ win: 0|1|-1(引き分け), turns, recs: [i の判断の記録] }
+export function playGame(decks, agents, opt = {}) {
+  const rng = opt.rng || Math.random;
+  const maxTurn = opt.maxTurn || 30;
+  const cache = opt.cardCache || new Map();
+  const sc = (n) => {
+    if (!cache.has(n)) cache.set(n, simCard(opt.lookup(n)));
+    return cache.get(n);
+  };
+  let uid = 0;
+  const P = decks.map((names) => {
+    const deck = shuffle(names.map((n) => ({ id: ++uid, c: sc(n) })), rng);
+    return { deck, hand: deck.splice(0, 5), shield: deck.splice(0, 5), mana: [], board: [], grave: [], turn: 0 };
+  });
+  // ふつうは手札5枚・シールド5枚から（手札を先に配っても同じ）
+  let winner = null;
+  const first = rng() < 0.5 ? 0 : 1;
+  const G = { P, rng, sc, opt };
+  const draw = (p, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      if (!P[p].deck.length) return false;
+      P[p].hand.push(P[p].deck.shift());
+    }
+    return true;
+  };
+  const destroy = (p, x) => {
+    const b = P[p].board;
+    const i = b.indexOf(x);
+    if (i >= 0) b.splice(i, 1);
+    P[p].grave.push(x);
+  };
+  // 効果（おおまかな種類から）：除去＝相手のいちばん価値の高いクリーチャーを1体、ドロー＝N枚、マナ加速＝山札の上を1枚マナへ、ハンデス＝相手の手札を1枚
+  const effect = (p, card) => {
+    const o = 1 - p;
+    const tg = card.c.tags;
+    if (tg.removal && P[o].board.length) {
+      const t = P[o].board.slice().sort((a, b) => targetVal({ p: b.c.power, cost: b.c.cost, b: b.c.brk, blk: b.c.blocker, tap: b.tap }) - targetVal({ p: a.c.power, cost: a.c.cost, b: a.c.brk, blk: a.c.blocker, tap: a.tap }))[0];
+      destroy(o, t);
+    }
+    if (tg.draw) draw(p, Math.min(3, card.c.drawN || 1));
+    if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
+    if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(rng() * P[o].hand.length), 1)[0]);
+  };
+  const enter = (p, card, sick = true) => {
+    if (card.c.creature) {
+      if (card.c.evo && P[p].board.length) {
+        // 進化：いちばん小さいクリーチャーの上に重ねる（召喚酔いしない）
+        const base = P[p].board.slice().sort((a, b) => a.c.power - b.c.power)[0];
+        P[p].board.splice(P[p].board.indexOf(base), 1);
+        P[p].grave.push(base);
+        sick = false;
+      }
+      P[p].board.push({ ...card, tap: false, sick: sick && !card.c.speed });
+      effect(p, card);
+    } else {
+      effect(p, card);
+      if (card.c.spell) P[p].grave.push(card);
+      else P[p].board.push({ ...card, tap: false, sick: true, perm: true }); // クロスギア・タマシードなど：置くだけ
+    }
+  };
+  const civOk = (p, card, pool) => (card.c.civ || []).every((v) => pool.some((m) => (m.c.civ || []).includes(v)));
+  const freeMana = (p) => P[p].mana.filter((m) => !m.tap);
+  const canPay = (p, card) => card.c.cost > 0 && card.c.cost < 99 && freeMana(p).length >= card.c.cost && civOk(p, card, freeMana(p)) && !(card.c.evo && !P[p].board.some((x) => x.c.creature));
+  const pay = (p, card) => {
+    const pool = freeMana(p);
+    const need = [...(card.c.civ || [])];
+    const used = new Set();
+    need.forEach((v) => {
+      const m = pool.find((x) => !used.has(x) && (x.c.civ || []).includes(v));
+      if (m) used.add(m);
+    });
+    pool.forEach((m) => used.size < card.c.cost && !used.has(m) && used.add(m));
+    used.forEach((m) => (m.tap = true));
+  };
+  const blockers = (p) => P[p].board.filter((x) => x.c.creature && x.c.blocker && !x.tap);
+  // シールドをブレイク：手札に。S・トリガーはただで使う（ふつうのCPUと同じく使える時は使う）
+  const breakSh = (o, n) => {
+    for (let i = 0; i < n && P[o].shield.length; i++) {
+      const s = P[o].shield.shift();
+      if (s.c.trig && (s.c.creature || s.c.spell)) enter(o, s, true);
+      else P[o].hand.push(s);
+    }
+  };
+  const battle = (p, a, o, b) => {
+    if (a.c.power > b.c.power) destroy(o, b);
+    else if (a.c.power < b.c.power) destroy(p, a);
+    else {
+      destroy(o, b);
+      destroy(p, a);
+    }
+  };
+  for (let T = 0; T < maxTurn * 2 && winner == null; T++) {
+    const p = (first + T) % 2;
+    const o = 1 - p;
+    const me = P[p];
+    me.turn++;
+    me.board.forEach((x) => ((x.tap = false), (x.sick = false)));
+    me.mana.forEach((m) => (m.tap = false));
+    if (!(T === 0)) {
+      if (!draw(p)) {
+        winner = o;
+        break;
+      }
+    }
+    const A = agents[p];
+    A.begin(G, p);
+    // マナ
+    if (me.hand.length) {
+      const c = A.charge(G, p);
+      if (c) {
+        me.hand.splice(me.hand.indexOf(c), 1);
+        me.mana.push({ ...c, tap: (c.c.civ || []).length > 1 });
+      }
+    }
+    A.charged = true;
+    // 使う
+    for (let k = 0; k < 10; k++) {
+      const c = A.use(G, p);
+      if (!c) break;
+      pay(p, c);
+      me.hand.splice(me.hand.indexOf(c), 1);
+      enter(p, c, true);
+    }
+    // 攻撃
+    for (let k = 0; k < 12 && winner == null; k++) {
+      const ready = me.board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== me.turn);
+      if (!ready.length) break;
+      let acted = false;
+      for (const a of ready) {
+        if (!me.board.includes(a) || a.tap) continue;
+        const d = A.attack(G, p, a);
+        if (!d) {
+          a.tap = a.tap || false;
+          a.skip = me.turn;
+          continue;
+        }
+        acted = true;
+        a.tap = true;
+        if (d.t === "cr") {
+          const tgt = d.x;
+          // 相手がブロックできる
+          const bl = blockers(o).filter((x) => x !== tgt);
+          const bk = !a.c.unbl && bl.length ? agents[o].block(G, o, a, bl, "cr", 0) : null;
+          if (bk) (bk.tap = true), battle(p, a, o, bk);
+          else if (P[o].board.includes(tgt)) battle(p, a, o, tgt);
+        } else {
+          const bl = blockers(o);
+          const bk = !a.c.unbl && bl.length ? agents[o].block(G, o, a, bl, "player", ready.filter((x) => !x.tap && x !== a).length) : null;
+          if (bk) {
+            bk.tap = true;
+            battle(p, a, o, bk);
+          } else if (!P[o].shield.length) {
+            winner = p;
+            break;
+          } else breakSh(o, a.c.brk);
+        }
+        break; // 盤面が変わったので、攻撃できるクリーチャーを数え直す
+      }
+      if (!acted) break;
+    }
+    me.board.forEach((x) => delete x.skip);
+  }
+  agents.forEach((A, i) => A.end && A.end(G, i, winner == null ? 0.5 : winner === i ? 1 : 0));
+  return { win: winner == null ? -1 : winner, turns: Math.max(P[0].turn, P[1].turn), first };
+}
+
+// ---- CPU（本物と同じ cpu.js の判断）。model があれば AI の点を足す（rec に判断を記録） ----
+export function makeAgent(model = null, opt = {}) {
+  const A = { model, recs: [], deckCtx: opt.deckCtx || null, roles: opt.roles || {}, plan: null, planUsed: 0, used: [] };
+  const ctxOf = (G, p) => {
+    const me = G.P[p];
+    const op = G.P[1 - p];
+    const ob = op.board.filter((x) => x.c.creature);
+    const blkUp = ob.filter((x) => !x.tap && x.c.blocker);
+    const readyC = me.board.filter((x) => x.c.creature && !x.tap && (!x.sick || x.c.speed) && !x.c.noAtk && !x.c.noPl);
+    const brks = readyC.map((x) => Math.max(1, Math.min(5, x.c.brk))).sort((a, b) => b - a);
+    const brkLeft = brks.slice(blkUp.length);
+    const brkSum = brkLeft.slice(0, Math.max(0, brkLeft.length - 1)).reduce((a, b) => a + b, 0);
+    const ctx = {
+      deck: A.deckCtx,
+      turn: me.turn,
+      hand: me.hand.length,
+      mana: me.mana.length,
+      shield: me.shield.length,
+      oshield: op.shield.length,
+      deckN: me.deck.length,
+      ohand: op.hand.length,
+      board: me.board.filter((x) => x.c.creature).length,
+      oboard: ob.length,
+      oblk: blkUp.length,
+      oblkP: blkUp.reduce((m, x) => Math.max(m, x.c.power), 0),
+      omax: ob.reduce((m, x) => Math.max(m, x.c.power), 0),
+      ready: readyC.length,
+      obig: ob.some((x) => x.c.power >= 6000 || x.c.cost >= 6),
+      lethal: brkLeft.length > 0 && brkSum >= op.shield.length,
+      free: me.mana.filter((m) => !m.tap).length,
+      charged: !!A.charged,
+    };
+    if (A.model) {
+      ctx.rl = A.model;
+      ctx.rlRec = A.recs;
+      if (opt.explore) ctx.rlExplore = opt.explore;
+    }
+    return ctx;
+  };
+  const infoOf = (G, p, x) => {
+    const me = G.P[p];
+    const c = x.c;
+    const newCiv = c.civ.length > 0 && c.civ.some((v) => !me.mana.some((m) => (m.c.civ || []).includes(v)));
+    const free = me.mana.filter((m) => !m.tap);
+    const playable = c.cost > 0 && c.cost < 99 && free.length >= c.cost && c.civ.every((v) => free.some((m) => (m.c.civ || []).includes(v))) && !(c.evo && !me.board.some((y) => y.c.creature));
+    return { id: x.id, n: c.n, x, tags: c.tags, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
+  };
+  A.begin = (G, p) => {
+    A.charged = false;
+    A.used = [];
+    A.plan = null;
+    A.planKey = "";
+  };
+  const planCtx = (G, p, ctx) => {
+    const me = G.P[p];
+    const key = me.turn + "|" + me.hand.map((h) => h.id).join(",") + "|" + A.charged;
+    if (A.planKey !== key && !A.plan) {
+      A.planKey = key;
+      try {
+        A.plan = makePlan(me.hand.map((h) => infoOf(G, p, h)), me.mana.map((m) => m.c.civ || []), A.charged, { turn: me.turn, role: (n) => A.roles[n] || "", combo: (A.deckCtx && A.deckCtx.combo) || {}, prev: null, free: ctx.free, want: (A.deckCtx && A.deckCtx.want) || null, dq: (A.deckCtx && A.deckCtx.dq) || null, ocr: ctx.oboard });
+      } catch {
+        A.plan = null;
+      }
+      A.planUsed = A.used.length;
+    }
+    ctx.plan = A.plan ? { ...A.plan, w: 1, done: A.used.slice(A.planUsed) } : null;
+  };
+  A.charge = (G, p) => {
+    const me = G.P[p];
+    if (me.mana.length >= 7 && me.hand.length <= 2) return null;
+    const ctx = ctxOf(G, p);
+    planCtx(G, p, ctx);
+    const rk = rankCharge(me.hand.map((h) => infoOf(G, p, h)), null, me.turn, ctx);
+    A.plan = null; // マナに置いたら計画を立て直す（本物と同じ）
+    return rk.length ? rk[0].c.x : null;
+  };
+  A.use = (G, p) => {
+    const me = G.P[p];
+    const ctx = ctxOf(G, p);
+    planCtx(G, p, ctx);
+    const can = me.hand.map((h) => infoOf(G, p, h)).filter((x) => x.playable && x.cost > 0);
+    const u = pickUse(can, null, me.turn, A.used, ctx);
+    if (!u) return null;
+    A.used.push(u.n);
+    return u.x;
+  };
+  A.attack = (G, p, a) => {
+    const ctx = ctxOf(G, p);
+    const o = G.P[1 - p];
+    const myP = a.c.power;
+    if (ctx.lethal && !a.c.noPl) return { t: "pl" };
+    // クリーチャーを攻撃（タップしている相手のクリーチャーで、こちらが勝てて、倒す価値があるもの）
+    const tgt = o.board.filter((x) => x.c.creature && x.tap && x.c.power < myP && worthHit(ctx, { p: x.c.power, blk: x.c.blocker, cost: x.c.cost })).sort((x, y) => (y.c.blocker ? 1 : 0) - (x.c.blocker ? 1 : 0) || y.c.power - x.c.power);
+    if (tgt.length && a.c.noPl) return { t: "cr", x: tgt[0] };
+    if (tgt.length) {
+      // 本物と同じ：とどめでなければ max(0.5, クリーチャーを攻撃する割合) で倒しにいく（AI は確率に足す）
+      const t0 = tgt[0];
+      const r = rlAim(null, ctx, { p: t0.c.power, blk: t0.c.blocker, cost: t0.c.cost }, { p: myP }, Math.max(0.5, creatureRate(null, ctx)));
+      const pa = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr;
+      const act = G.rng() < pa;
+      if (A.model && r.f && pa > 0 && pa < 1) A.recs.push({ k: "aim", f: r.f, p: pa, act, t: ctx.turn });
+      if (act) return { t: "cr", x: t0 };
+    }
+    if (a.c.noPl) return null;
+    if (suicideAtk(ctx, myP)) return null;
+    const aa = { p: myP, blocker: a.c.blocker, brk: a.c.brk };
+    const edge = attackEdge(null, ctx, aa);
+    const habit = aggression(null, ctx);
+    const r = rlAtk(null, ctx, aa, edge, edge >= 0.7 ? 1 : Math.max(edge, habit));
+    const pr = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr; // 練習ではときどき逆も試す
+    const act = pr >= 1 || G.rng() < pr;
+    if (A.model && r.f && pr > 0 && pr < 1) A.recs.push({ k: "atk", f: r.f, p: pr, act, t: ctx.turn });
+    return act ? { t: "pl" } : null;
+  };
+  A.block = (G, p, a, bl, target, more) => {
+    const ctx = ctxOf(G, p);
+    const live = bl.filter((x) => x.c.power > a.c.power).sort((x, y) => x.c.power - y.c.power);
+    const tie = bl.filter((x) => x.c.power === a.c.power);
+    const pick = live[0] || tie[0] || bl.slice().sort((x, y) => x.c.power - y.c.power)[0];
+    const ba = { ap: a.c.power, bp: pick.c.power, target, breaks: a.c.brk, direct: target === "player" && ctx.shield === 0, more };
+    const e = blockEdge(null, ctx, ba);
+    const r = rlBlk(null, ctx, ba, e, e >= 0.8 ? 1 : e > 0.2 ? e : 0);
+    const pr = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr;
+    const act = pr >= 1 || G.rng() < pr;
+    if (A.model && r.f && pr > 0 && pr < 1) A.recs.push({ k: "blk", f: r.f, p: pr, act, t: ctx.turn });
+    return act ? pick : null;
+  };
+  return A;
+}
