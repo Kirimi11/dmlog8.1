@@ -1899,7 +1899,7 @@ export function exportCpuData(names) {
   return { type: "dmlog-cpu", v: 1, at: Date.now(), prof: pick, deck, chat: names && names.length ? [] : loadChat(), deckinfo: loadDeckInfo(), games: loadGames(), princ: loadPrincEdits() };
 }
 // 教えてもらったこと（方針・メモ・カードの役わり・理由・感想・覚えた例）は、もう一方の記録からも足す（同じ id・同じ条件と種類なら keep 側のまま）
-function mergeTaught(keep, other) {
+export function mergeTaught(keep, other) {
   const a = (keep.notes = { ...blank("", false).notes, ...(keep.notes || {}) });
   const b = (other && other.notes) || {};
   const ks = new Set((a.policy || []).filter((x) => x && x.act).flatMap((x) => [x.id, policyKey(x)]));
