@@ -30,11 +30,6 @@ const set = (k, v) => {
 };
 
 export function labOn() {
-  try {
-    if (location.hash === "#lab-off") set(LAB, null);
-  } catch {
-    /* 何もしない */
-  }
   return get(LAB) === "1";
 }
 // デッキ機能（デッキタブ・一人回し・対戦・CPU）。実験機能を開いた端末は、デッキ機能も開いている
@@ -141,7 +136,5 @@ export async function unlockLab(code) {
 export async function unlockDeck(code) {
   return !!(await startUnlock("deck", code)).ok;
 }
-export function lockLab() {
-  set(LAB, null);
-  set(TOK.lab, null);
-}
+// 前と同じ名前で残す（今は何もしない：一度開いたら閉じられない。2026-12-20 のユーザー指示）
+export function lockLab() {}

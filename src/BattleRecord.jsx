@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, lockLab, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
+import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -6659,8 +6659,9 @@ export default function BattleRecord() {
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を9種類から選ぶ", Palette, false, () => setThemeOpen(true)],
-            ["deckfeat", "デッキ機能", deckOk ? "デッキ：使えます" : "コードを入れると使えます", Layers, false, null],
-            ...(deckOk ? [["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null]] : []),
+            // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
+            ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
+            ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -6687,18 +6688,6 @@ export default function BattleRecord() {
                     <span style={styles.settingsItemLabel}>{label}</span>
                     <span style={styles.settingsItemDesc}>{labOk ? "CPU対戦が使えます。「デッキ」の画面の「デッキ作成」の下から始められます。" : "コードを入れると使えます"}</span>
                   </span>
-                  {labOk && (
-                    <button
-                      onClick={() => {
-                        lockLab();
-                        setLabOk(false);
-                        setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
-                      }}
-                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                    >
-                      閉じる
-                    </button>
-                  )}
                 </div>
                 {!labOk && unlockBox("lab")}
                 {labMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{labMsg}</div>}
