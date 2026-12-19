@@ -183,10 +183,16 @@ export function s4Ignored(ig, c, civN) {
 }
 
 // ---------- 「このクリーチャーの各ブレイクの前に、〜」（ブレイクする数だけ、攻撃を通す時にくり返す） ----------
+// 担当 breakcast：続きの文（「それを唱えた後、墓地のかわりに山札の下に置く」：芸魔王将 カクメイジン）も入れる。
+// 条件つき（「自分の、〜があれば、このクリーチャーの各ブレイクの前に、〜」：芸魔虎車 チャトランプ）は条件を前に付ける
 export function s4PreBreak(card) {
-  for (const s of sentences(card)) {
-    const m = s.match(/^(?:[^:：「」]{1,16}[:：]\s*)?このクリーチャーの各ブレイクの前に、(.+)$/);
-    if (m && !/^相手のクリーチャーを1体破壊/.test(m[1])) return m[1];
+  const ss = sentences(card);
+  for (let i = 0; i < ss.length; i++) {
+    const m = ss[i].match(/^(?:[^:：「」]{1,16}[:：]\s*)?(?:(自分の、?[^。]{1,40}?(?:があれば|がいれば))、)?このクリーチャーの各ブレイクの前に、(.+)$/);
+    if (!m || /^相手のクリーチャーを1体破壊/.test(m[2])) continue;
+    let out = (m[1] ? m[1].replace(/^自分の、/, "自分の") + "、" : "") + m[2];
+    for (let j = i + 1; j < ss.length && /^(?:それを唱えた後|こうして唱えた)/.test(ss[j]); j++) out += ss[j];
+    return out;
   }
   return null;
 }
