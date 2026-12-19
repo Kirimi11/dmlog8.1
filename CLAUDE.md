@@ -46,6 +46,7 @@
 
 # DmLog メモ
 
+- **対戦・一人回し・CPU・効果の処理（src/SoloPlay.jsx・src/effects.js・src/fx・src/versus.js・src/cpu*.js）に触る前に、必ず docs/engine-spec/README.md（短い必読ページ）を読むこと**。くわしい章（構造・公式ルールの番号・実装の約束・過去の不具合・未解決・テストケース）はそこからリンク。直したら `npm test`（全テスト）と、読み取りを変えた時は `npm run parse:save`（変更前）／`npm run parse:diff`（変更後）を走らせる。
 - デュエマのルールや用語（ハンデス・cip・pig など）は docs/rules-notes.md を参照。用語判定は src/cards.jsx の CARD_TERMS。
 - DECK MAKER（deck-maker.com のデュエマ部分）の機能のまとめは docs/deckmaker-notes.md。
 - DUEL HUB（www.duel-hub.com）の一人回しのまとめは docs/duelhub-notes.md。一人回しは src/SoloPlay.jsx、効果自動処理（効果文を手順にする）は src/effects.js。
