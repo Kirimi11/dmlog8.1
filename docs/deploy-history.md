@@ -7,3 +7,4 @@
 - 2026-12-19: 週1回のTier1〜2サンプル（DUEL HUB のCS結果・実験機能の端末だけ）を dmlog8-1 に反映（main への push の自動デプロイ）。毎週月曜 4:41 に update-tierlists.yml が public/tier-lists.json を更新する
 - 2026-12-19: ui-refresh を dmlog8-1 に反映（見た目の作り直し：紺と金の配色・端末の字体・設定の一覧・デッキの入口のタイル・ダークの作り直し・盤面の手札をまっすぐ・下のボタンを大きく）。テスト60本OK・ビルドOK・ブラウザで一人回しとCPU対戦の開始を確認
 - 2026-12-20: デッキ機能・実験機能の解放を「パスワード＋LINEのコード」の二段階に（api/unlock.js・src/cpuLock.js）を dmlog8-1 に反映（main への push の自動デプロイ）。Vercel の環境変数が入るまでは前と同じ判定のまま。テスト61本OK・ビルドOK。ブラウザでの見た目の確認は未実施（この環境から試しのデプロイ先に出せないため）。
+- 2026-12-20 11d4b4b：解放ロックのLINEのコードをDayLogの送信口（/api/notify・共有の合言葉）から送るように。dmlog8-1 に UNLOCK_*・LINE_USER_ID・LINE_NOTIFY_* を設定し、ロックが二段階に切り替わった（status は deck/lab とも true、正しいパスワードでLINE送信まで確認）。
