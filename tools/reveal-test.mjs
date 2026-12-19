@@ -1,7 +1,7 @@
 // 担当 reveal：山札など非公開のゾーンから条件つきで手札に加える時は相手に見せる（node tools/reveal-test.mjs）
 import fs from "fs";
 import { parseFace } from "../src/effects.js";
-import { revealToHand, hasCond, textShows, cardTextOf } from "../src/fx/reveal.js";
+import { revealToHand, hasCond, textShows, cardTextOf, manualShows } from "../src/fx/reveal.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url)));
@@ -42,6 +42,12 @@ eq("「相手に見せてから手札に加える」は見せる文", textShows(
 const all = Object.keys(tx).filter((n) => { try { return shows(n); } catch { return false; } });
 eq("見せるカードが十分ある（300枚以上）", all.length >= 300, true);
 for (const n of ["クリスタル・メモリー", "ウマキン☆プロジェクト", "オリジナル・ブレイン"]) eq(`${n}：見せない`, all.includes(n), false);
+
+// 4. 手で処理の文：条件つき・「見せて」なら「相手に見せて手札へ」を出す
+eq("手で処理：ドラゴンまたはファイアー・バードを公開して手札へ", manualShows("その中からドラゴンまたはファイアー・バード1枚を公開してから手札に加える。"), true);
+eq("手で処理：火のクリーチャーを1体選び手札へ（条件つき）", manualShows("その中から火のクリーチャーを1体選び、手札に加える。"), true);
+eq("手で処理：カードを1枚（条件なし）は出さない", manualShows("その中からカードを1枚選び、手札に加える。"), false);
+eq("手で処理：G・ストライクは出さない", manualShows("G・ストライク（このカードを自分のシールドゾーンから手札に加える時、表向きにし、相手のクリーチャーを1体選んでもよい）"), false);
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);

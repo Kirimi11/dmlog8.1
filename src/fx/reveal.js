@@ -2,6 +2,8 @@
 // 条件のない「カードを1枚手札に加える」（クリスタル・メモリーなど）は見せない。カードの文に「相手に見せ」「表向きにし」があればそのとおり見せる。
 // メモは docs/rules-notes.md の「サーチで手札に加えるカードを見せる」。テストは tools/reveal-test.mjs。
 
+import { parseFilter } from "../effects.js";
+
 // 非公開のゾーン（look は、見ているカードが山札・シールドなどから来たとき）
 const HIDDEN = new Set(["deck", "look", "shield", "gr", "hyper"]);
 const PUBLIC_LOOK = new Set(["grave", "mana", "battle"]);
@@ -38,3 +40,17 @@ export function revealToHand(x, { lookFrom, text, faceUp } = {}) {
 
 // 一人回しのログ・相手の画面に出す文
 export const revealLabel = (names, by) => `${names.map((n) => `《${n}》`).join("")}を手札に加える（${by ? `《${by}》の効果で` : ""}相手に見せた）`;
+
+// 「手で処理」の文（デジタル専用カードなど）：条件つき・「相手に見せて」で手札に加える文なら、手で動かす時に「相手に見せて手札へ」を出す
+export function manualShows(text) {
+  const t = String(text || "");
+  if (!/手札に加え/.test(t) || /手札に加える時/.test(t)) return false;
+  if (textShows(t)) return true;
+  const m = t.match(/(?:その中から|山札から)、?(.+?)を(?:\d+|１|２|３)(?:枚|体|つ)/);
+  if (!m) return false;
+  try {
+    return hasCond(parseFilter(m[1]));
+  } catch {
+    return false;
+  }
+}

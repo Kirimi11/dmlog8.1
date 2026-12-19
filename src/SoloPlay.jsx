@@ -8,7 +8,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
-import { revealToHand, cardTextOf } from "./fx/reveal.js"; // 担当 reveal
+import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
@@ -639,7 +639,9 @@ const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面�
 // 担当 hunt4：見えないところ同士の動き（山札・シールド→手札、手札→山札・シールドなど）は名前を伏せて「山札から1枚を手札へ」のように送る
 const VS_HID = "(?:手札|山札の上|山札|シールド|見ているカード|超GR|超次元ゾーン|重なりの下)";
 const vsMask = (l) =>
-  String(l || "")
+  /（相手に見せた）$/.test(String(l || "")) // 担当 reveal：相手に見せて手札に加えたカードは名前を隠さない
+    ? String(l)
+    : String(l || "")
     .replace(new RegExp(`((?:《[^》]+》)+)(?:を|の)(${VS_HID})から(手札|山札の上|山札の下|山札|シールド(?!（表）)(?:（裏）|ゾーン)?)(の下)?へ`, "g"), (_, ns, a, b, u) => `${a}から${(ns.match(/《/g) || []).length}枚を${b}${u || ""}へ`)
     .replace(/^シールドをブレイク：《[^》]+》/, "シールドをブレイク");
 // 対戦：相手の盤面の前後をくらべて、公開されたカードの動き（公開ゾーンへ入った・公開ゾーンから出た）を返す
@@ -10738,6 +10740,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
     try { window.__dmlogCpuZ = { hand: s0.z.hand.length, grave: s0.z.grave.length, at: Date.now() }; } catch { /* ignore */ } // 担当 leftover-c：確かめる用（CPUの本当の手札・墓地の数。画面には出ない）
+    // 担当 reveal：相手（人）が条件つきのサーチで見せたカードを、CPUも見る（ログに残し、デッキの読み・メタの判断の見えたカードに入る：oppSnap.rva）
+    if (oppSnap && oppSnap.rv && oppSnap.rv.hand && r.rvK !== oppSnap.rv.k) {
+      r.rvK = oppSnap.rv.k;
+      change(`CPUが見たカード：相手が${oppSnap.rv.by ? `《${oppSnap.rv.by}》で` : ""}手札に加えた${(oppSnap.rv.names || []).map((n) => `《${n}》`).join("")}`, () => {});
+      try { window.__dmlogCpuRv = { names: oppSnap.rv.names, all: oppSnap.rva || [], seen: seenOfSnap(oppSnap) }; } catch { /* ignore */ } // 確かめる用
+    }
     const now = Date.now();
     if (now < r.wait) return;
     const pause = (ms) => (r.wait = now + ms);
@@ -14243,8 +14251,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       const sel = (fx.msel || []).filter((id) => st.z[mz].includes(id));
                       const ZS = [["hand", "手札"], ["battle", "バトル"], ["mana", "マナ"], ["grave", "墓地"], ["shield", "シールド"], ["deck", "山札"], ["hyper", "超次元"]];
                       const DS = [["grave", "墓地"], ["hand", "手札"], ["mana", "マナ"], ["battle", "バトル"], ["shield", "シールド"], ["deckTop", "山札の上"], ["deckBottom", "山札の下"], ["tap", "タップ"], ["untap", "アンタップ"]];
-                      const go = () => {
+                      // 担当 reveal：条件つきで山札・裏向きのシールドから手札に加える文は「相手に見せて手札へ」を出す
+                      const mShow = mto === "hand" && (mz === "deck" || (mz === "shield" && sel.some((id) => !st.cards[id].up))) && manualShows(x.text);
+                      const go = (show) => {
                         if (!sel.length) return;
+                        if (show === true) change(`効果：${sel.map((id) => `《${st.cards[id].n}》`).join("")}を相手に見せる（手札に加えるカード）`, (s2) => markHandRv(s2, sel, (s2.cards[fx.src] || {}).n));
                         if (mto === "tap" || mto === "untap") change(`効果：${sel.map((id) => `《${st.cards[id].n}》`).join("")}を${mto === "tap" ? "タップ" : "アンタップ"}`, (s2) => sel.forEach((id) => (s2.cards[id] = { ...s2.cards[id], tap: mto === "tap" })));
                         else sel.forEach((id) => move(id, mto === "deckTop" || mto === "deckBottom" ? "deck" : mto, mto === "deckBottom" ? { bottom: true } : mto === "shield" ? {} : {}));
                         setFx({ ...(fxRef.current || fx), msel: [] });
@@ -14279,9 +14290,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               </button>
                             ))}
                           </div>
-                          <button onClick={go} disabled={!sel.length} style={sbtn(true, { marginTop: 6, opacity: sel.length ? 1 : 0.4 })}>
-                            選んだ{sel.length}枚を動かす
+                          <button onClick={() => go(mShow)} disabled={!sel.length} style={sbtn(true, { marginTop: 6, opacity: sel.length ? 1 : 0.4 })}>
+                            {mShow ? `相手に見せて手札へ（${sel.length}枚）` : `選んだ${sel.length}枚を動かす`}
                           </button>
+                          {mShow && <div style={{ fontSize: 11, color: P.sub, marginTop: 3 }}>条件つきで手札に加えるカードは、相手に見せます（相手の画面にも出ます）。</div>}
                         </div>
                       );
                     })()}
