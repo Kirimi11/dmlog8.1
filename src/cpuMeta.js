@@ -404,7 +404,7 @@ export function deckMetaList(rows) {
 const nameOf = (x) => (typeof x === "string" ? x : x && x.n) || "";
 export function seenOfSnap(snap) {
   if (!snap) return [];
-  return [...(snap.mana || []), ...(snap.grave || []), ...(snap.battle || []), ...(snap.shield || [])].map(nameOf).filter(Boolean);
+  return [...(snap.mana || []), ...(snap.grave || []), ...(snap.battle || []), ...(snap.shield || []), ...(snap.rva || []) /* 担当 reveal：手札に加える時に見せたカード */].map(nameOf).filter(Boolean);
 }
 export function predDeckOf(pred, profiles, decks) {
   if (!pred) return [];
