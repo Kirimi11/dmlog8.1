@@ -3337,12 +3337,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!r) return null;
     return bswapCondOk(r, s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c).map((b) => ({ c: s0.cards[b].c })), bzCivs) ? r : null;
   };
-  // 相手の場のカード（oppSnap.battle の1つ）の「バトルする時、かわりに〜」：条件つきのもの（ダイコン・リーガー）は相手の盤面がわからないので使わない
+  // 相手の場のカード（oppSnap.battle の1つ）の「バトルする時、かわりに〜」：条件つきのもの（ダイコン・リーガー）は相手の盤面（oppSnap）の表向きのカードで数える
   const bswapOppOf = (o) => {
     if (!o || !o.n || o.sl || o.na || typeof oppCard !== "function") return null;
     const r = bswapRule(oppCard(o.n));
-    return r && !r.cond ? r : null;
+    if (!r || !r.cond) return r;
+    const cs = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n).map((x) => ({ c: oppCard(x.n) })).filter((x) => x.c);
+    return bswapCondOk(r, cs, bzCivs) ? r : null;
   };
+  // 担当 abyssbattle：相手のカードの「かわりに自分のクリーチャーを1体手札に戻す」（ロケットマン）は、相手の画面で相手が選ぶ（h3：相手の効果として処理。CPU も同じ）
+  const bswapOppOwn = (r, nm, by) => vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: bswapOwnSteps(r), f: {}, tapf: null, cond: "", text: `《${nm}》の効果：バトルするかわりに、自分のクリーチャーを1体手札に戻す` }, by || `《${nm}》`, null);
   // 置換で動かす（深淵送りは妨げられない）
   const bswapPlace = (s, id, to) => {
     if (!to || !s.z.battle.includes(id)) return;
@@ -3366,7 +3370,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     if (pk.by === "me" && r.foe) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: r.foe, text: `${myN}の効果：バトルするかわりに、${r.foe === "abyss" ? "深淵送り" : r.foe === "grave" ? "破壊" : r.foe === "hand" ? "手札に戻す" : "マナゾーンに置く"}` }, by || s0.cards[me].n, [oi]);
     if (pk.by === "opp" && r.untap) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "untap", text: `${opN}の効果：バトルするかわりに、このクリーチャーをアンタップ` }, `相手の《${o.n}》`, [oi]);
-    if (pk.by === "opp" && r.ownPick) flash(`${opN}の「自分のクリーチャーを1体手札に戻す」は相手の画面で手で処理してください`, 5000);
+    if (pk.by === "opp" && r.self) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: r.self, text: `${opN}の効果：バトルするかわりに、このクリーチャーを${r.self === "mana" ? "マナゾーンに置く" : "動かす"}` }, `相手の《${o.n}》`, [oi]);
+    if (pk.by === "opp" && r.ownPick) bswapOppOwn(r, o.n, `相手の《${o.n}》`);
     if (pk.by === "me" && r.ownPick) queue([mkEff(me, s0.cards[me].n, bswapOwnSteps(r).map((y) => ({ ...y, src: me })), "bswap")]);
     return true;
   };
@@ -3387,7 +3392,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.ownPick) queue([mkEff(src, s0.cards[src].n, bswapOwnSteps(r).map((y) => ({ ...y, src })), "bswap")]);
     return true;
   };
-  // 担当 abyssbattle：相手のクリーチャー同士のバトル（oppSnap の位置 i1・i2）。置きかえたら true（条件つき・手札に戻すものは相手の画面で手で）
+  // 担当 abyssbattle：相手のクリーチャー同士のバトル（oppSnap の位置 i1・i2）。置きかえたら true（手札に戻すものは相手の画面で相手が選ぶ）
   const bswapOppPair = (i1, i2, by, dry) => {
     const [o1, o2] = [oppSnap && oppSnap.battle[i1], oppSnap && oppSnap.battle[i2]];
     const pk = bswapPick({ rule: bswapOppOf(o1) }, { rule: bswapOppOf(o2) }, true, false);
@@ -3401,7 +3406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (r.foe) vsOact({ ...A, to: r.foe, text: `相手の《${so.n}》の効果：バトルするかわりに動かす` }, by, [fi]);
       if (r.untap) vsOact({ ...A, to: "untap", text: `相手の《${so.n}》の効果：アンタップ` }, by, [si]);
     }
-    if (r.ownPick) flash(`相手の《${so.n}》の「自分のクリーチャーを1体手札に戻す」は相手の画面で手で処理してください`, 5000);
+    if (r.ownPick) bswapOppOwn(r, so.n, by);
     return true;
   };
   // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
@@ -11079,7 +11084,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const bs = boardStats(s0);
         const oa = s0.oppAtk || {};
         const ap = +oa.ap || 0;
-        const pw = (x) => { const w = !(oa.am && oa.am.bsw) && bswapOf(s0, x); return w && w.foe && !w.self ? 1e9 : (bs[x] || {}).power || 0; }; // 担当 abyssbattle：ジャシン帝などはブロックすれば攻撃してきたクリーチャーを深淵送りにできる（相手の攻撃側の置換が先）
+        const aBsw = oa.am && oa.am.bsw && oa.am.bsw.foe ? oa.am.bsw : null; // 担当 abyssbattle：攻撃してきたのがジャシン帝など（相手のターンなので相手の置換が先）：ブロックしたクリーチャーは負けるのと同じ
+        const pw = (x) => { if (aBsw) return -1; const w = bswapOf(s0, x); return w && w.foe && !w.self ? 1e9 : (bs[x] || {}).power || 0; }; // 担当 abyssbattle：ジャシン帝などはブロックすれば攻撃してきたクリーチャーを深淵送りにできる（相手の攻撃側の置換が先）
         // 生き残るブロッカーの中でいちばん小さいもの。いなければ相打ち、それもなければいちばん小さいもの（とどめを止める用）
         const live2 = bl.filter((x) => pw(x) > ap).sort((a, b) => pw(a) - pw(b));
         const tie = bl.filter((x) => pw(x) === ap);
