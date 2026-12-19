@@ -1,6 +1,6 @@
 // 担当 turnwait：ターンのはじめ・ターンの終わりの効果（相手の画面で処理するものも）が終わるまで、ドロー・ターンを渡す・次のターンに進まない判断のテスト
 import { readFileSync } from "node:fs";
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed } from "../src/fx/turnwait.js";
+import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed, actGate, mainAckTag } from "../src/fx/turnwait.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
 const now = 1_000_000;
@@ -71,11 +71,11 @@ has(/oeWaitRef\.current && turnOppWait\(\)\) return void turnHoldOn\("oppend"\)/
 has(/osWaitRef\.current \|\| turnOppWait\(\)\) return void turnHoldOn\("start"\)/, "ドローの前に相手を待つ");
 has(/oeWaitRef\.current = true/, "相手のターンの終わりの場面");
 ok(!/20000\);\s*\n\s*}\s*\n\s*const later2/.test(src), "20秒で勝手にドローしない");
-has(/!fxRef\.current && !pendRef\.current\.length\) turnDraw\(\); \/\/ 担当 turnwait/, "待機に入れたばかりのターンのはじめの効果より先にドローしない");
+has(/turnDraw\(\); \/\/ 担当 turnwait：効果（待機に入れたばかりの効果・あとから待機に入る効果も）がすべて終わるのを見張ってから/, "待機に入れたばかりのターンのはじめの効果より先にドローしない");
 has(/待たずに進める/, "「待たずに進める」ボタン");
 has(/const tw = setInterval\(\(\) => \{[\s\S]{0,200}y\.sq === sqKey && !sqWaiting\(sqKey\)\) \{\s*clearInterval\(tw\);\s*fxNext\(\);/, "返事が先に届いていたら、待つ手順に戻ってきた時にすぐ続きへ（止まらない）");
 has(/if \(!fxOn \|\| !vsPick\) return;\s*setVsPick\(null\)/, "効果が始まったら攻撃する相手を選ぶ画面を閉じる");
-has(/sqTag\(turnTag\(atkAckTag\(msg\)\)\)/, "呪文の解決中に送る効果に sq を付ける");
+has(/sqTag\(mainTag\(turnTag\(atkAckTag\(msg\)\)\)\)/, "呪文の解決中に送る効果に sq を付ける（自分のターン中に送る効果にも番号）");
 has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq\)/, "受けた側は置換まで終わったら sqack");
 has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
 has(/const w = sqWrap\(steps, i, \(\) => vsOact\(x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
@@ -93,6 +93,45 @@ has(/if \(vs && \(turnHoldRef\.current \|\| \(drawRef\.current && osWaitRef\.cur
 has(/if \(vs && oeWaitRef\.current && turnOppWait\(\)\) \{\s*turnHoldOn\("oppend"\)/, "「ターン目へ」を押しても相手のターンの終わりの効果を待つ");
 has(/r\.aq && vsSend\(\{ t: "actack", aq: r\.aq \}\)/, "「処理した」で相手に知らせる");
 has(/if \(m\.aq && cpuMode\) vsSend\(\{ t: "actack", aq: m\.aq \}\)/, "CPUは手で処理する効果をすぐ知らせる（止まらない）");
+
+// ---------- 効果の処理がすべて終わるまで次の行動をしない（actGate） ----------
+ok(actGate({ kind: "atk" }).go, "何も残っていなければ進める");
+{ const g = actGate({ kind: "atk", local: true, cpu: false, waited: 99999 }); ok(g.hold && !g.canSkip && g.why === "local", "自分の効果の処理中は攻撃しない（待たずに進めるは出さない）"); }
+{ const g = actGate({ kind: "use", opp: true, cpu: false, waited: 1000 }); ok(g.hold && !g.canSkip && /相手が効果を処理/.test(g.msg), "相手の処理中（S・トリガーなど）は召喚しない"); }
+ok(actGate({ kind: "end", opp: true, cpu: false, waited: TURN_FORCE_MS + 1 }).canSkip, "15秒たったら「待たずに進める」");
+ok(!actGate({ kind: "end", opp: true, cpu: true, waited: TURN_FORCE_MS * 9 }).canSkip, "CPUは「待たずに進める」を出さない（返事を待つ）");
+ok(actGate({ kind: "atk", req: true }).hold && actGate({ kind: "end", req: true }).hold, "手で処理の依頼が残っている間は攻撃・ターン終了しない");
+ok(actGate({ kind: "use", req: true }).go && actGate({ kind: "charge", req: true }).go && actGate({ kind: "draw", req: true }).go, "手で処理の依頼のためにカードを動かす・引くのは止めない");
+{ let k = 0; const r = mainAckTag({ t: "act" }, true, () => `g${++k}`); ok(r.aq === "g1" && r.msg.aq === "g1", "自分のターン中に送る効果に番号"); }
+ok(!mainAckTag({ t: "act" }, false, () => "x").aq, "相手のターン中（S・トリガーで送る効果など）は付けない（相手の画面で処理中として待たれる）");
+ok(!mainAckTag({ t: "act", aq: "a1" }, true, () => "x").aq && !mainAckTag({ t: "turn" }, true, () => "x").aq, "番号付き・効果以外には付けない");
+has(/const useAny = \(id, skipAlt, battle\) => \{\s*if \(actHold\("use"\)\) return;/, "召喚・唱える・「使う」へのドラッグを止める");
+has(/const attack = \(id, target, tidx\) => \{\s*if \(actHold\("atk"\)\) return;/, "攻撃（ドラッグ・CPU）を止める");
+has(/const endTurn = \(\) => \{\s*if \(st\.turn > 0 && !st\.ended && actHold\("end"\)\) return;/, "ターン終了を止める");
+has(/const draw = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドローのボタンを止める");
+has(/const chargeNote = \(\) => \{\s*if \([^\n]*actHold\("charge"\)\) return true;/, "マナチャージを止める");
+ok((src.match(/if \(chargeNote\(\)\) return;/g) || []).length >= 2 && /from === "hand" && chargeNote\(\)\) return;/.test(src), "マナに置くボタン・ドラッグの両方で止める");
+has(/if \(actHold\("use"\)\) return; \/\/ 担当 turnwait\s*done\(\);\s*o\.run\(\);/, "手札以外から使うボタンも止める");
+has(/if \(kind === "use" && vs && vsTurnRef\.current === "opp"\) return false;/, "相手のターン中の対応（ニンジャ・ストライクなど）は止めない");
+has(/const manual = !!\(y && y\.k === "note"/, "効果を手で処理している手順では、カードを動かす・引くのは止めない");
+has(/atkEndWaitRef\.current\.length > 0 && now - trigWaitAtRef\.current < TURN_ACK_MAX/, "ブレイク後、相手のS・トリガーの処理が終わる（trigdone）まで相手の処理中とみなす");
+has(/\(trigWaitAtRef\.current = Date\.now\(\)\)/, "S・トリガー待ちの時刻を覚える（5分で待つのをやめる）");
+has(/mainAckRef\.current\.pend\[m\.aq\]/, "actack で自分のターン中に送った効果の待ちを消す");
+has(/data-actwait="1"/, "相手の処理を待っている帯");
+has(/onClick=\{actSkipWait\}/, "帯に「待たずに進める」");
+has(/data-actwaitbtn="1"/, "効果の処理中はターン終了ボタンのかわりに押せない表示");
+has(/ids\.forEach\(\(id, k\) => setTimeout\(\(\) => atkEndRef\.current && atkEndRef\.current\(id\)/, "待たずに進めたら、S・トリガーを待っていた攻撃の終わりも進める");
+// ターンのはじめのドロー：効果がすべて終わるのを見張ってから
+has(/drawWatchRef\.current = setInterval\(\(\) => \{[\s\S]{0,400}calm = actLocalBusy\(\) \? 0 : calm \+ 1;\s*if \(calm < 2\) return;/, "ドローは自分の効果（あとから待機に入る効果も）が少しの間なにも残っていないのを見てから");
+has(/const startWaiting = \(\) => !!drawRef\.current;/, "ドローするまでは「ターン終了」を押せない");
+has(/const startPh = !!drawRef\.current && kind !== "draw"/, "ドローするまでは召喚・攻撃・マナチャージもしない");
+has(/zoroBack \|\| \[\]\)\.length > 0\); \/\/ 担当 turnwait/, "ゾロ・ア・スタートで出す「出た時」もドローの前");
+has(/\(drawRef\.current && myIdle\) \|\| \(vsTurn === "me" && !s0\.atk && myIdle && actOppBusy\(\)\)/, "CPUもドローを待つ・相手の処理を待つ");
+// ブロック後、バトルの前に「ブロックした時」「ブロックされた時」
+has(/vsSend\(\{ t: "blkq", q, blocked: nm \}\)/, "ブロックしたら相手に「ブロックされた時」を処理してもらう");
+has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| Date\.now\(\) - at > TURN_ACK_MAX\)/, "自分の「ブロックした時」と相手の返事（blkqa）を待ってからバトル");
+has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,600}vsSend\(\{ t: "blkqa", q: m\.q \}\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
+has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);

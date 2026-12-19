@@ -37,7 +37,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 ok(/to: "noatk", gs: 1/.test(src) && !/vsSend\(\{ t: "req", by: srcName, text: send \}\)/.test(src), "G・ストライクは相手の画面へ「攻撃できない」の効果として送る（ただの文のお願いではない）");
 ok(/if \(m\.to === "noatk"\)[\s\S]{0,400}markNoAtk\(s, ids\)/.test(src), "受け取った側で、そのクリーチャーに印を付ける");
 ok(/const canAttack = \(id\) => \{\s*const c = st\.cards\[id\];\s*if \(noAtkLeft\(c, st, igOfS\(st, id\)\)\)/.test(src), "攻撃ボタン（canAttack）は印のあるクリーチャーを出さない（CPU も canAttack で選ぶ）");
-ok(/const attack = \(id, target, tidx\) => \{\s*const c = st\.cards\[id\];\s*if \(noAtkLeft\(c, st, igOfS\(st, id\)\)\) return flash/.test(src), "攻撃の宣言（ドラッグ・CPU）でも止めて理由を出す");
+ok(/const attack = \(id, target, tidx\) => \{\s*(?:if \(actHold\("atk"\)\) return;[^\n]*\n\s*)?const c = st\.cards\[id\];\s*if \(noAtkLeft\(c, st, igOfS\(st, id\)\)\) return flash/.test(src), "攻撃の宣言（ドラッグ・CPU）でも止めて理由を出す");
 ok(/noAtkLeft\(c\(id\), st, igOfS\(st, id\)\) \? \{ nk: 1 \}/.test(src) && /b\.nk && vsTurn === "opp"/.test(src), "相手の画面にも「攻撃できない」の印を出す（自分の番の間だけ。担当 redzone：レッドゾーンなどで無視できるときは出さない）");
 ok(/\{naTag\(id\)\}/.test(src) && (src.match(/\{naTag\(id\)\}/g) || []).length >= 2, "自分の盤面（ふつう・小さい盤面）に「攻撃できない」の印");
 ok(/data-cpupick/.test(src) && /gsPick === o/.test(src), "CPU が守る側のとき、G・ストライクで相手のクリーチャーを選ぶ");

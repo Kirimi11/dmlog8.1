@@ -63,3 +63,27 @@ const SQ_TAIL_SKIP = new Set(["finish", "oppwait", "note"]);
 export function sqWaitNeed(steps, i) {
   return (steps || []).slice(i + 1).some((y) => y && !y.skipped && !SQ_TAIL_SKIP.has(y.k));
 }
+
+// ---------- 担当 turnwait：効果の処理がすべて終わるまで、次の行動（召喚・唱える・攻撃・ターン終了・マナチャージ・ドロー）をしない ----------
+// 例：攻撃してシールドをブレイク → 相手のS・トリガーの処理が終わる前に、次の攻撃・召喚をしない。
+//     自分のメインの呪文で相手に手札を捨てさせた → 相手が選び終わる前に攻撃しない。
+// kind：use（召喚・唱える・「使う」へ動かす）／atk（攻撃）／end（ターン終了）／charge（マナチャージ）／draw（ドローのボタン）
+// local：自分の画面で処理中の効果（処理中・待機中・S・トリガーの確認・支払い）
+// req：相手から届いた「手で処理」の依頼が残っている（手で動かす操作のため、使う・マナ・ドローは止めない）
+// opp：相手の返事待ち（攻撃の答え・S・トリガー・送った効果・依頼）／cpu：CPUが動かす画面／waited：待ちはじめてからの時間
+const ACT_LABEL = { use: "カードを使って", atk: "攻撃して", end: "ターンを終了して", charge: "マナに置いて", draw: "ドローして" };
+export const ACT_REQ_HOLD = new Set(["atk", "end"]);
+export function actGate({ kind, local, req, opp, cpu, waited }) {
+  const after = ACT_LABEL[kind] || "進めて";
+  if (local) return { hold: true, canSkip: false, why: "local", msg: `効果の処理中です。処理が終わってから${after}ください` };
+  if (req && ACT_REQ_HOLD.has(kind)) return { hold: true, canSkip: false, why: "req", msg: `相手からの依頼（手で処理）を「処理した」で終えてから${after}ください` };
+  if (opp) return { hold: true, canSkip: !cpu && waited > TURN_FORCE_MS, why: "opp", msg: `相手が効果を処理しています。終わってから${after}ください` };
+  return { go: true };
+}
+// 自分のターン中（攻撃中・ターンのはじめ/終わりの番号が付かなかったもの）に相手へ送る効果にも番号を付けて、相手の返事を待つ
+export const MAIN_ACK_T = new Set(["act", "loop", "req"]);
+export function mainAckTag(msg, myTurn, mkId) {
+  if (!myTurn || !msg || !MAIN_ACK_T.has(msg.t) || msg.aq) return { msg, aq: null };
+  const aq = mkId();
+  return { msg: { ...msg, aq }, aq };
+}

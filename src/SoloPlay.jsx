@@ -23,7 +23,7 @@ import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } fro
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
 import { oppAckBusy, atkGate } from "./fx/atkorder.js";
-import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
+import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv／担当 qa6：盤面はジョー星を見る boardCivs
@@ -3912,6 +3912,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     cipFor(ids, from, to);
   };
   const draw = (n = 1) => {
+    if (actHold("draw")) return; // 担当 turnwait：ドローのボタン（効果の処理中・相手の処理中は押せない。手で処理の依頼のときは押せる）
+    if (vs && startWaiting()) return flash("ターンのはじめの効果の処理が終わると、自動でドローします", 3500); // 担当 turnwait
     if (!st.z.deck.length) return flash("山札がありません");
     change(`${n}枚ドロー`, (s) => {
       for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
@@ -4034,7 +4036,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       setTimeout(() => {
         if (osWaitRef.current === tok) {
           osWaitRef.current = false;
-          if (!fxRef.current && !pendRef.current.length) turnDraw();
+          turnDraw(); // 担当 turnwait：自分の効果が終わるのを見張ってから
         }
       }, TURN_ACK_MAX);
     }
@@ -4048,7 +4050,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return false;
       }
     })();
-    const later2 = later || oppStartFx || s5Pre;
+    const later2 = later || oppStartFx || s5Pre || (opt.auto && !noDraw && (live.current.zoroBack || []).length > 0); // 担当 turnwait：ゾロ・ア・スタートで出すクリーチャーの「出た時」も、ドローの前
     oeWaitRef.current = false; // 担当 turnwait：相手のターンの終わりの効果は済んだ
     startPhRef.current = !!later2; // 担当 turnwait：ドローまでに相手へ送る効果は、相手の処理が終わるのを待つ
     const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
@@ -4101,13 +4103,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       drawRef.current = true;
       if (later) turnTriggers("start");
       if (ssEffs.length) queue(ssEffs);
-      if (!fxRef.current && !pendRef.current.length) turnDraw(); // 担当 turnwait：待機に入れたばかりの効果（pendRef）があるときは、それが終わってから（前はドローが先になっていた）
+      turnDraw(); // 担当 turnwait：効果（待機に入れたばかりの効果・あとから待機に入る効果も）がすべて終わるのを見張ってからドローする
     }
   };
   // ターンのはじめの効果がすべて終わったら、ターンのはじめのドロー
+  // 担当 turnwait：すぐにはドローせず、自分の効果（処理中・待機中・あとから待機に入る効果・S・トリガーの確認・支払い）が
+  // 少しの間なにも残っていないことを見張ってからドローする（前は、あとから待機に入る効果より先にドローすることがあった）
+  const drawWatchRef = useRef(null);
+  const drawNowRef = useRef(null);
+  const drawWatchStop = () => {
+    clearInterval(drawWatchRef.current);
+    drawWatchRef.current = null;
+  };
   const turnDraw = () => {
     if (!drawRef.current) return;
     if (osWaitRef.current || turnOppWait()) return void turnHoldOn("start"); // 担当 turnwait：相手の画面の処理（相手のターンのはじめの効果・自分が送った効果）が終わるまで待つ
+    if (drawWatchRef.current) return;
+    let calm = 0;
+    drawWatchRef.current = setInterval(() => {
+      if (!drawRef.current || vsResultRef.current) return drawWatchStop();
+      if (osWaitRef.current || turnOppWait()) {
+        drawWatchStop();
+        return turnHoldOn("start");
+      }
+      calm = actLocalBusy() ? 0 : calm + 1;
+      if (calm < 2) return;
+      drawWatchStop();
+      if (drawNowRef.current) drawNowRef.current();
+    }, 150);
+  };
+  drawNowRef.current = () => {
+    if (!drawRef.current) return;
     drawRef.current = false;
     startPhRef.current = false; // 担当 turnwait
     if (!live.current.z.deck.length) return flash("山札がないのでドローできません");
@@ -4132,7 +4158,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const turnLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current);
   const turnRemoteBusy = () => turnOppWait() || !!osWaitRef.current;
   // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果・相手の処理のどちらかが残っている）
-  const startWaiting = () => !!drawRef.current && !!(fxRef.current || pendRef.current.length || trigAskRef.current || turnRemoteBusy());
+  const startWaiting = () => !!drawRef.current; // ドローするまで（ドローは効果がすべて終わったら自動で行う）
   const turnHoldStop = () => {
     const h = turnHoldRef.current;
     if (h) clearInterval(h.t);
@@ -4154,7 +4180,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (!turnRemoteBusy()) {
         turnHoldStop();
-        if (drawRef.current && !fxRef.current && !pendRef.current.length) turnDraw();
+        if (drawRef.current) turnDraw(); // ドローは自分の効果が終わるのを見張ってから
         return;
       }
       if (!h.long && turnGate({ phase, local: turnLocalBusy(), opp: true, cpu: cpuMode, waited: Date.now() - at }).canSkip) {
@@ -4174,6 +4200,75 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change("相手の処理を待たずに進めた", () => {});
     if (drawRef.current) turnDraw();
   };
+  // 担当 turnwait：効果の処理（自分・相手・CPU）がすべて終わるまで、次の行動（召喚・唱える・攻撃・ターン終了・マナチャージ・ドロー）をしない
+  // 相手の処理（攻撃の答え・ブレイク後のS・トリガー・自分のターンに送った効果・手で処理の依頼）を待つ間は帯を出し、15秒で「待たずに進める」
+  const mainAckRef = useRef({ n: 0, pend: {} }); // 自分のターン中に相手へ送った効果（aq）：相手の処理が終わると actack が来る
+  const trigWaitAtRef = useRef(0); // 相手のS・トリガーの処理を待ちはじめた時刻
+  const actWaitAtRef = useRef(0); // 相手の処理を待ちはじめた時刻
+  const [actWait, setActWait] = useState(null); // { long }：相手の処理を待っている（帯・ボタン）
+  const mainTag = (msg) => {
+    if (!vs) return msg;
+    const r = mainAckTag(msg, vsTurnRef.current === "me", () => `${vs.seat || ""}g${Date.now().toString(36)}${++mainAckRef.current.n}`);
+    if (r.aq) mainAckRef.current.pend = { ...mainAckRef.current.pend, [r.aq]: Date.now() };
+    return r.msg;
+  };
+  const actLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current);
+  const actOppBusy = () => {
+    if (!vs) return false;
+    const now = Date.now();
+    return !!vsWaitRef.current || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
+  };
+  // 次の行動をしてよいか：だめなら理由を出して true
+  const actHold = (kind) => {
+    if (kind === "use" && vs && vsTurnRef.current === "opp") return false; // 相手のターン中に使う（ニンジャ・ストライク・G・ゼロなどの対応）は止めない
+    const opp = actOppBusy();
+    const cur = fxRef.current;
+    const y = cur && cur.steps && cur.steps[cur.i];
+    const manual = !!(y && y.k === "note" && kind !== "atk" && kind !== "end"); // 効果を手で処理している手順（カードを動かす・引く）は止めない
+    const startPh = !!drawRef.current && kind !== "draw" && !(vs && vsTurnRef.current === "opp"); // ターンのはじめの効果が終わってドローするまで
+    const g = actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? Date.now() - actWaitAtRef.current : 0 });
+    if (g.go) return false;
+    if (g.why === "opp" && vsWaitRef.current) return flash("相手がブロック・シールドのブレイクを選んでいます。攻撃が終わってから進めてください", 3500), true; // 攻撃の答えを待っている
+    if (g.why === "opp" && atkEndWaitRef.current.length) return flash("相手がS・トリガーなどを処理しています。終わってから進めてください", 3500), true;
+    flash(g.msg, 3500);
+    return true;
+  };
+  // 人が「待たずに進める」を押したとき（相手が落ちた・返事が来ないとき用）。S・トリガーを待っていた攻撃の終わりも進める
+  const actSkipWait = () => {
+    if (actLocalBusy()) return flash("自分の効果の処理が終わってから進めてください", 3000);
+    mainAckRef.current.pend = {};
+    atkAckRef.current.pend = {};
+    turnAckRef.current.pend = {};
+    const ids = atkEndWaitRef.current;
+    atkEndWaitRef.current = [];
+    if (vsWaitRef.current) setVsWait(null);
+    actWaitAtRef.current = 0;
+    setActWait(null);
+    change("相手の処理を待たずに進めた", () => {});
+    ids.forEach((id, k) => setTimeout(() => atkEndRef.current && atkEndRef.current(id), 100 + k * 50));
+  };
+  // 相手の処理を待っているかを見張る（画面の帯とボタンのため。refs だけを見る）
+  const vsOn = !!vs;
+  useEffect(() => {
+    if (!vsOn) return;
+    const t = setInterval(() => {
+      // S・トリガーの終わり（trigdone）が5分来なければ、待つのをやめて攻撃の終わりへ
+      if (atkEndWaitRef.current.length && Date.now() - trigWaitAtRef.current > TURN_ACK_MAX) {
+        const ids = atkEndWaitRef.current;
+        atkEndWaitRef.current = [];
+        ids.forEach((id) => atkEndRef.current && atkEndRef.current(id));
+      }
+      const opp = !vsResultRef.current && vsTurnRef.current === "me" && actOppBusy();
+      if (!opp) {
+        actWaitAtRef.current = 0;
+        return setActWait((w) => (w ? null : w));
+      }
+      if (!actWaitAtRef.current) actWaitAtRef.current = Date.now();
+      const long = !cpuMode && Date.now() - actWaitAtRef.current > TURN_FORCE_MS;
+      setActWait((w) => (w && w.long === long ? w : { long }));
+    }, 300);
+    return () => clearInterval(t);
+  }, [vsOn]);
   const passTurn = () => {
     if (!vs) return;
     if ((live.current.xturn || 0) > 0) {
@@ -4211,6 +4306,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return all ? "self" : null;
   };
   const endTurn = () => {
+    if (st.turn > 0 && !st.ended && actHold("end")) return; // 担当 turnwait：効果の処理（相手の処理も）が終わるまで、ターンを終えない
     // 担当 turnwait：対戦で、ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えない（ボタンを隠す前に押されたとき・CPUの操作）
     if (vs && startWaiting() && live.current.turn > 0 && !live.current.ended) return flash("ターンのはじめの効果の処理が終わって、ドローしてからターンを終了してください", 3500);
     const must = st.z.battle.filter((id) => canAttack(id) && mustOf(id));
@@ -4300,8 +4396,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ]);
   };
   // マナチャージは自分のターンに1枚だけ（503.1・503.2）。効果で増えることもあるので止めずに知らせる
+  // 担当 turnwait：効果の処理（相手の処理も）が終わるまではマナに置かない（止めたら true。効果で置くときは手で処理の依頼・効果の手順なので止めない）
   const chargeNote = () => {
-    if (vs && vsTurn === "opp") return flash("相手のターンです。マナチャージは自分のターンだけです（効果で置くときはそのままで大丈夫です）", 3500);
+    if (!(vs && vsTurn === "opp") && st.turn > 0 && !st.ended && actHold("charge")) return true;
+    if (vs && vsTurn === "opp") return void flash("相手のターンです。マナチャージは自分のターンだけです（効果で置くときはそのままで大丈夫です）", 3500);
     const done = hist.entries.slice(1, hist.idx + 1).filter((e) => e.turn === st.turn && /^《[^》]*》を(?:手札|墓地)からマナゾーンへ/.test(e.label || "")).length;
     if (done >= 1) flash(`このターン${done + 1}枚目のマナチャージです（ふつうは1ターンに1枚。効果で増えるときはそのままで大丈夫です）`, 3500);
   };
@@ -4311,6 +4409,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     startPhRef.current = false; // 担当 turnwait
     oeWaitRef.current = false;
     turnAckRef.current.pend = {};
+    mainAckRef.current.pend = {}; // 担当 turnwait
+    atkEndWaitRef.current = [];
+    drawRef.current = false;
+    drawWatchStop();
     turnHoldStop();
     setSel(null);
     setPile(null);
@@ -4699,6 +4801,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 data-zoneuse={o.key}
                 disabled={!!ng}
                 onClick={() => {
+                  if (actHold("use")) return; // 担当 turnwait
                   done();
                   o.run();
                 }}
@@ -5409,6 +5512,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return ((oppSnapRef.current && oppSnapRef.current.pg) || []).find((g) => (g.mp == null || p <= g.mp) && (g.lt == null || p < g.lt) && (!g.nw || c.bt === s0.turn) && (!g.cv || civsOf(c.c).includes(g.cv))) || null;
   };
   const attack = (id, target, tidx) => {
+    if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
     const c = st.cards[id];
     if (noAtkLeft(c, st, igOfS(st, id))) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike・担当 redzone
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
@@ -5616,6 +5720,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
   };
+  const blkDoneRef = useRef(null); // 担当 turnwait：「ブロックされた時」を済ませたブロック（blkq の番号）
+  const atkEndRef = useRef(null); // 担当 turnwait：見張りの中から、いまの画面の atkEnd を呼ぶ
+  atkEndRef.current = atkEnd;
   // 担当 atkorder：「攻撃する時」に誘発した効果（相手が自分の画面で処理するもの＝「相手は自身の手札を2枚選び、捨てる」なども）を
   // すべて解決してから、ブロック・ブレイク・バトルへ進む（総合ルール：攻撃の宣言 → 攻撃時の能力の解決 → ブロック → バトル・ブレイク）。
   // 前は攻撃の宣言のすぐあとに相手へ攻撃（atk）を送っていたので、ゴツンマ＝ダンマで相手が手札を捨てる前にシールドがブレイクされていた
@@ -5929,9 +6036,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
     if (vs && st.oppAtk && st.oppAtk.vs) {
       const a = st.oppAtk;
-      // ブロックしたクリーチャーとのバトルも自動で決める
-      const r = a.ap != null ? vsBattle(id, { ...a, blocked: id }) : null;
-      vsSend({ t: "atkres", blocked: st.cards[id].n, ...(r ? { battle: true, ...r } : {}) });
+      const nm = st.cards[id].n;
+      // 担当 turnwait：「ブロックした時」（自分の画面）と、相手の「ブロックされた時」（相手の画面。blkq → blkqa）の効果が終わってからバトルする
+      // （前はブロックしてすぐバトルを決めていたので、ブロックした時・ブロックされた時の効果がバトルのあとになっていた）
+      const q = `${vs.seat || ""}b${Date.now().toString(36)}${++blkSeqRef.current.n}`;
+      vsSend({ t: "blkq", q, blocked: nm });
+      const at = Date.now();
+      let calm = 0;
+      const t = setInterval(() => {
+        if (vsResultRef.current) return clearInterval(t);
+        calm = actLocalBusy() ? 0 : calm + 1;
+        if (calm < 3 || !(blkSeqRef.current.ack[q] || Date.now() - at > TURN_ACK_MAX)) return;
+        clearInterval(t);
+        // ブロックしたクリーチャーとのバトルも自動で決める（ブロックしたクリーチャーが離れていたらバトルしない）
+        const r = a.ap != null && vsBattleRef.current ? vsBattleRef.current(id, { ...a, blocked: id }) : null;
+        vsSend({ t: "atkres", blocked: nm, bq: q, ...(r ? { battle: true, ...r } : {}) });
+      }, 250);
     }
     if (opt.auto) startFx(id, "block");
     s5AtkFx("block", { id }); // 担当 s5：「自分の〜がブロックした時」
@@ -5981,7 +6101,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 250);
   };
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, sqTag(turnTag(atkAckTag(msg))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, sqTag(mainTag(turnTag(atkAckTag(msg)))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -6063,6 +6183,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     clearInterval(trigWaitRef.current);
     trigWaitRef.current = null;
     atkEndWaitRef.current = [];
+    mainAckRef.current.pend = {}; // 担当 turnwait
     vsWaitRef.current = null;
     setVsWait(null);
     // この部屋の戦績に入れる（相手のデッキは相手が使っているデッキの名前。待合画面で直せる）
@@ -6305,8 +6426,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
-        if (m.blocked) startFx(wid0, "blocked");
-        if (m.blocked) s5AtkFx("blocked", { id: wid0 }); // 担当 s5
+        const bDone = m.bq && blkDoneRef.current === m.bq; // 担当 turnwait：「ブロックされた時」はバトルの前に済ませた（blkq）
+        if (m.blocked && !bDone) startFx(wid0, "blocked");
+        if (m.blocked && !bDone) s5AtkFx("blocked", { id: wid0 }); // 担当 s5
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
         if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
@@ -6317,9 +6439,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
       // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
       if (!m.lose && wid0) {
-        if (m.trig && m.broke > 0) atkEndWaitRef.current = [...atkEndWaitRef.current, wid0];
+        if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = Date.now()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
         else setTimeout(() => atkEnd(wid0), 100);
       }
+    } else if (m.t === "blkq") {
+      // 担当 turnwait：自分の攻撃がブロックされた：「ブロックされた時」の効果を処理し終えたら、相手に知らせる（相手はそれからバトルする）
+      const wid = vsWaitRef.current ? vsWaitRef.current.id : null;
+      blkDoneRef.current = m.q;
+      if (wid && opt.auto && live.current.cards[wid] && zoneOf(live.current, wid) === "battle") startFx(wid, "blocked");
+      if (wid) s5AtkFx("blocked", { id: wid });
+      let calm = 0;
+      let n = 0;
+      const t = setInterval(() => {
+        n++;
+        calm = actLocalBusy() ? 0 : calm + 1;
+        if (calm >= 3 || n > 1200 || vsResultRef.current) {
+          clearInterval(t);
+          if (!vsResultRef.current) vsSend({ t: "blkqa", q: m.q });
+        }
+      }, 250);
+    } else if (m.t === "blkqa") {
+      blkSeqRef.current.ack = { ...blkSeqRef.current.ack, [m.q]: 1 }; // 担当 turnwait
     } else if (m.t === "trigdone") {
       const ids = atkEndWaitRef.current;
       atkEndWaitRef.current = [];
@@ -6362,7 +6502,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手の「相手のターンのはじめに」の効果が終わった：ターンのはじめのドロー
       if (osWaitRef.current) {
         osWaitRef.current = false;
-        if (!fxRef.current && !pendRef.current.length) turnDraw();
+        turnDraw(); // 担当 turnwait：自分の効果が終わるのを見張ってから
       }
     } else if (m.t === "zoroOrd") {
       // 担当 qa5：相手（ゾロ・ア・スタートの持ち主）が決めた、超次元ゾーンから出す順番
@@ -6476,6 +6616,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "actack") {
       atkAckDone(m.aq); // 担当 atkorder
       if (m.aq && turnAckRef.current.pend[m.aq]) { const { [m.aq]: _d, ...rest } = turnAckRef.current.pend; turnAckRef.current.pend = rest; } // 担当 turnwait
+      if (m.aq && mainAckRef.current.pend[m.aq]) { const { [m.aq]: _d, ...rest } = mainAckRef.current.pend; mainAckRef.current.pend = rest; } // 担当 turnwait：自分のターン中に送った効果
     }
   };
   // 自分のカードの効果で、相手のカードを動かす（相手の画面で動く）
@@ -6749,6 +6890,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
+  const blkSeqRef = useRef({ n: 0, ack: {} }); // 担当 turnwait：ブロックのあと、相手の「ブロックされた時」の効果が終わった（blkqa）
+  const vsBattleRef = useRef(null);
   const vsBattle = (myId, a) => {
     myId = s7Guard(myId, a); // 担当 s7：「自分の他のクリーチャーが相手のクリーチャーとバトルする時、かわりにこのクリーチャーがバトルする」
     const s0 = live.current;
@@ -6790,6 +6933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
     return { myDies, atkDies, mine: s0.cards[myId].n, mp: powerTextH5(mpX), /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
+  vsBattleRef.current = vsBattle; // 担当 turnwait
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
   // 敗北回避：kind は "direct"（とどめの攻撃）・"deckout"（山札切れ）・"effect"（自分の効果で負ける）・"oppwin"（相手がカードの効果で勝つ）
   // 負けないなら、助けたカードの名前を返す（かわりの効果は待機に入れる）。負けるなら false
@@ -7492,6 +7636,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setTimeout(() => flash(`${tw.slice(0, 2).map((x) => `《${x.n}》`).join("")}${tw.length > 2 ? `ほか${tw.length - 2}種類` : ""}はツインパクトではないカードです（ツインパクト版はデッキ編集で入れ替えられます）`, 6000), 1200);
   }, [rows]);
   const useAny = (id, skipAlt, battle) => {
+    if (actHold("use")) return; // 担当 turnwait：効果の処理（相手の処理も）が終わるまで、次のカードを使わない
     const c = st.cards[id].c;
     if (!skipAlt && altOptions(id).length) return setAltPick({ id, battle });
     const faces = [c, ...(c.b || [])];
@@ -10285,7 +10430,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     // 担当 turnwait：ターンのはじめ・終わりの効果を相手（人）が処理しているのを待っている間は何もしない（ドローの前に動く・待たずに次のターンを始めるのを防ぐ）。止まりの見張りも数えない
-    if (vs && (turnHoldRef.current || (drawRef.current && osWaitRef.current) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
+    // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果が残っていない）・相手の処理（S・トリガー・送った効果）を待っている間も何もしない
+    const myIdle = !fx && !pendRef.current.length && !trigAskRef.current && !vsReqs.length;
+    if (vs && (turnHoldRef.current || (drawRef.current && osWaitRef.current) || (drawRef.current && myIdle) || (vsTurn === "me" && !s0.atk && myIdle && actOppBusy()) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
       r.same = 0;
       r.since = now;
       r.last = "";
@@ -11065,7 +11212,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // バトルゾーンへ動かすと「使う」と同じ（召喚・詠唱。手札・マナ・墓地・シールドから）
       if (to === "battle" && ["hand", "mana", "grave", "shield"].includes(from)) return useAny(id);
       // 手札から多色カードをマナに置くときはタップして置く
-      if (to === "mana" && from === "hand") chargeNote();
+      if (to === "mana" && from === "hand" && chargeNote()) return; // 担当 turnwait：効果の処理中は置かない
       move(id, to, { tap: to === "mana" && from === "hand" && civsOf(c.c).length > 1 });
     };
     window.addEventListener("pointermove", onMove);
@@ -11304,7 +11451,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     el._ro.observe(el);
   };
   const oppCard = (n) => (n && cardDb ? findCard(cardDb, n) : null);
-  const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length || (turnHold && vs)); // 担当 turnwait
+  const dockAny = !!(fx || st.z.look.length || st.atk || st.oppAtk || st.kiri || vsWait || vsReqs.length || (turnHold && vs) || (actWait && vs)); // 担当 turnwait
   // シールド1枚：表向きは前の表向きに少し重ねて詰める。あとから増えた裏向きのシールドは色の枠と「追」の印
   const exo = exOwners(st);
   // カードに出す常在効果の表示：パワー・ブレイク数・与えられたキーワード・効果を出している側の枠
@@ -12135,6 +12282,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               <span style={{ flex: 1, minWidth: 160 }}>{turnGate({ phase: turnHold.phase, local: false, opp: true, cpu: cpuMode, waited: 0 }).msg}</span>
               {turnHold.long && !cpuMode && (
                 <button onClick={turnSkipWait} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                  待たずに進める
+                </button>
+              )}
+            </div>
+          )}
+          {/* 担当 turnwait：相手が効果（S・トリガー・送った効果・依頼）を処理している間は、次の行動をしない（15秒たったら「待たずに進める」） */}
+          {actWait && vs && !vsWait && !turnHold && !atkHold && (
+            <div data-actwait="1" style={{ marginTop: 8, padding: 8, borderRadius: 10, background: P.tray, border: `1.5px dashed ${P.accent}`, fontSize: 12.5, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+              <span style={{ flex: 1, minWidth: 160 }}>{atkEndWaitRef.current.length ? "相手がS・トリガーなどを処理しています。終わるまで次の攻撃・召喚などはできません" : "相手が効果を処理しています。終わるまで次の行動はできません"}</span>
+              {actWait.long && !cpuMode && (
+                <button onClick={actSkipWait} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
                   待たずに進める
                 </button>
               )}
@@ -14717,6 +14876,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
             {turnHold ? "相手の処理を待っています" : "ターンのはじめの処理中"}
           </button>
+        ) : st.turn > 0 && !st.ended && (fx || (vs && (actWait || vsReqs.length))) ? (
+          <button disabled data-actwaitbtn="1" style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>{/* 担当 turnwait：効果の処理（相手の処理・手で処理の依頼も）が終わるまでは、ターンを終えられない */}
+            <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
+            {fx ? "効果の処理中" : vsReqs.length ? "依頼を処理してください" : "相手の処理を待っています"}
+          </button>
         ) : vs && st.ended && (passAfterRef.current || turnHold) ? (
           <button disabled data-turnwaitbtn="1" style={sbtn(false, { opacity: 0.75, cursor: "default", padding: "8px 14px" })}>{/* 担当 turnwait：ターンの終わり・相手のターンの終わりの効果を処理している間は「Nターン目へ」を出さない */}
             <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
@@ -15535,7 +15699,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 12 }}>
               <button
                 onClick={() => {
-                  chargeNote();
+                  if (chargeNote()) return; // 担当 turnwait
                   move(sel, "mana", { tap: civsOf(selCard.c).length > 1 });
                   setSel(null);
                 }}
@@ -15582,7 +15746,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {selFrom === "grave" && selCard.c && !(vs && vsTurn === "opp") && st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && /マナチャージを墓地から行ってもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC"))) && (
             <button
               onClick={() => {
-                chargeNote();
+                if (chargeNote()) return; // 担当 turnwait
                 move(sel, "mana", { tap: civsOf(selCard.c).length > 1 });
                 setSel(null);
               }}
