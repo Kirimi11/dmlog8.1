@@ -2445,7 +2445,7 @@ export default function BattleRecord() {
   const [labCode, setLabCode] = useState("");
   const [labMsg, setLabMsg] = useState("");
   // デッキ機能：コード（設定の「デッキ機能」）を入れた端末だけ、下の「デッキ」が出る。一度出たら消えない
-  const [deckOk, setDeckOk] = useState(() => deckOn());
+  const [deckOk, setDeckOk] = useState(() => true);
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
   // 開くときの2段目（LINE に届いた6桁のコード）。rid があるあいだは、コードの入力欄を出す
