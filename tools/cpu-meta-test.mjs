@@ -101,8 +101,27 @@ const pf = C.policyNow(null, pfCtx);
 if (pf.card && pf.card["封魔ゴーゴンシャック"] === "mana") ok(C.pickCharge(ch2, null, 2, pfCtx).n === "封魔ゴーゴンシャック", "教えた方針（マナに置く）がメタの判断より先");
 else ok(M.metaTaught({ card: { "封魔ゴーゴンシャック": "mana" } }, [], "封魔ゴーゴンシャック") && M.metaChargeFx(hQ, { n: "封魔ゴーゴンシャック" }, "", true) === 0, "教えた方針があるカードにはメタの判断を効かせない");
 ok(M.metaTaught(null, [{ card: { n: "封魔ゴーゴンシャック" } }], "封魔ゴーゴンシャック"), "覚えた例があるカードも、教えた内容が先");
+// 2枚以上の刺さるメタカード：効果が重なる（コスト増）なら2枚とも残す。重ならないなら1枚はマナでよい。マナが少なくほかに置けるカードがなければマナ優先
+ok(hQ.cards["封魔ゴーゴンシャック"].stack && !hQ.cards["光神龍スペル・デル・フィン"].stack, "ゴーゴンシャック（コスト増）は重なる・スペル・デル・フィン（唱えられない）は重ならない");
+{
+  const dupOf = (h) => h.map((x) => ({ ...x, dup: h.filter((y) => y.n === x.n).length - 1 }));
+  const g2 = dupOf([card(1, "封魔ゴーゴンシャック", 3), card(2, "封魔ゴーゴンシャック", 3), card(3, "天災 デドダム", 3), card(4, "ボルシャック・ドラゴン", 7)]);
+  let n = 0;
+  for (let i = 0; i < 20; i++) if (C.pickCharge(g2, null, 3, { turn: 3, mana: 3, free: 3, hand: 4, meta: hQ }).n === "封魔ゴーゴンシャック") n++;
+  ok(n === 0, `重なるメタ2枚：2枚とも残して、ほかのカードをマナに（ゴーゴンを置いた回数 ${n}/20）`);
+  const s2 = dupOf([card(1, "光神龍スペル・デル・フィン", 9), card(2, "光神龍スペル・デル・フィン", 9), card(3, "天災 デドダム", 3)]);
+  const rs = C.rankCharge(s2, null, 3, { turn: 3, mana: 3, free: 3, hand: 3, meta: hQ });
+  const rs1 = C.rankCharge(s2.slice(0, 1).map((x) => ({ ...x, dup: 0 })).concat(s2[2]), null, 3, { turn: 3, mana: 3, free: 3, hand: 2, meta: hQ });
+  ok(rs.find((x) => x.c.n === "光神龍スペル・デル・フィン").s > rs1.find((x) => x.c.n === "光神龍スペル・デル・フィン").s, "重ならないメタ2枚：1枚だけのときより置きやすい（今までどおり重なった分）");
+  const g3 = dupOf([card(1, "封魔ゴーゴンシャック", 3), card(2, "封魔ゴーゴンシャック", 3)]);
+  ok(C.pickCharge(g3, null, 2, { turn: 2, mana: 1, free: 1, hand: 2, meta: hQ }).n === "封魔ゴーゴンシャック", "マナが少なくほかに置けるカードがない：マナを優先（1枚置く）");
+  const g4 = dupOf([card(1, "封魔ゴーゴンシャック", 3), card(2, "封魔ゴーゴンシャック", 3), card(3, "光神龍スペル・デル・フィン", 9)]);
+  const f4 = M.metaChargeFx(hQ, g4[0], "", false, g4, { mana: 2 });
+  ok(f4 === -6 * hQ.cards["封魔ゴーゴンシャック"].hit, "マナ2枚以下でほかも刺さるメタだけ：重なる分の上乗せはしない");
+  ok(M.metaRole(hQ, "封魔ゴーゴンシャック") === "fin" && M.metaRole(hQ, "光神龍スペル・デル・フィン") === "key", "計画：重なるメタは全部残す（切り札と同じ）・重ならないメタは大事なカード");
+}
 // 計画：刺さるメタカードは使う予定・マナに置かない役わり
-ok(M.metaRole(hQ, "封魔ゴーゴンシャック") === "key" && M.metaRole(hR, "封魔ゴーゴンシャック") === "", "計画：刺さるときだけ大事なカード");
+ok(M.metaRole(hQ, "封魔ゴーゴンシャック") && M.metaRole(hR, "封魔ゴーゴンシャック") === "", "計画：刺さるときだけ大事なカード");
 ok(M.metaWant(hQ, { x: 3 }, 4)["封魔ゴーゴンシャック"] === 4 && M.metaWant(hQ, { x: 3 }, 4).x === 3, "計画：刺さるメタカードは今のターンの予定に（前の予定はそのまま）");
 // ⑤説明：ログ・チャット
 ok(/相手は呪文.*《光神龍スペル・デル・フィン》を先に出す/.test(M.metaLogText(hQ, "光神龍スペル・デル・フィン")), "ログ：" + M.metaLogText(hQ, "光神龍スペル・デル・フィン"));
