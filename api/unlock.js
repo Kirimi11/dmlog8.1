@@ -1,0 +1,187 @@
+// デッキ機能・実験機能（CPU対戦）を開く（Vercel のサーバー関数）。
+// 1) パスワードをサーバーで確かめる → 2) 合っていれば持ち主の LINE に6桁のコードを送る → 3) そのコードが合えば、署名つきの「開いた券」を返す。
+// 券は端末に置き、起動のたびにここで確かめる（端末の記録を書きかえただけでは開かない）。
+// 必要な環境変数（どれかがないと、その機能は「準備中」= 前と同じ端末だけの判定のまま）：
+//   LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（DayLog と同じ LINE の鍵と送り先）
+//   UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（パスワードの SHA-256。作り方は docs/features/app-data.md）
+//   KV_REST_API_URL・KV_REST_API_TOKEN（対戦の部屋と同じデータ置き場。回数制限と使い捨てコードを置く）
+//   UNLOCK_SECRET（任意。券の署名の鍵。ないときは上の鍵から作る）
+//   POST { op: "status" }                          → { deck, lab }（それぞれ使えるか）
+//   POST { op: "start", feature, code }            → { rid } LINE にコードを送った / 401 code / 429 limit / 502 line / 503 off
+//   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
+//   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+
+const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const FEATURES = {
+  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
+  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
+};
+const OTP_TTL = 300; // コードの有効期限（秒）
+const OTP_TRIES = 5; // 1つのコードで外してよい回数
+const IP_LIMIT = 10; // 1つの接続元から15分に試せる回数（パスワード・コードの合計）
+const SEND_LIMIT = 6; // 1時間に LINE へ送る回数の上限（全体）
+const TOKEN_DAYS = 400;
+
+// 手元のテスト用（Vercel 上では使わない）
+const mem = globalThis.__dmlogUnlock || (globalThis.__dmlogUnlock = new Map());
+function memRun([cmd, k, ...a]) {
+  const now = Date.now();
+  const e = mem.get(k);
+  const v = e && (!e.exp || e.exp > now) ? e.v : null;
+  switch (cmd) {
+    case "INCR": {
+      const n = (+v || 0) + 1;
+      mem.set(k, { v: String(n), exp: e && v != null ? e.exp : 0 });
+      return n;
+    }
+    case "SET": {
+      if (a.includes("NX") && v != null) return null;
+      const ex = a[1] === "EX" ? now + +a[2] * 1000 : 0;
+      mem.set(k, { v: a[0], exp: ex });
+      return "OK";
+    }
+    case "GET":
+      return v;
+    case "DEL":
+      return mem.delete(k) && v != null ? 1 : 0;
+    default:
+      throw new Error("cmd " + cmd);
+  }
+}
+async function redis(cmds) {
+  if (!URL_ || !TOKEN) {
+    if (process.env.VERCEL) {
+      const e = new Error("no_store");
+      e.code = 503;
+      throw e;
+    }
+    return cmds.map(memRun);
+  }
+  const r = await fetch(URL_.replace(/\/$/, "") + "/pipeline", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmds),
+  });
+  if (!r.ok) throw new Error(`store ${r.status}`);
+  const j = await r.json();
+  return j.map((x) => {
+    if (x.error) throw new Error(x.error);
+    return x.result;
+  });
+}
+
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const sameHex = (a, b) => {
+  const x = Buffer.from(String(a || ""), "utf8");
+  const y = Buffer.from(String(b || ""), "utf8");
+  return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
+};
+const storeOk = () => !!(URL_ && TOKEN) || !process.env.VERCEL;
+const lineOk = () => !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_USER_ID);
+// その機能を「LINE のコードつき」で開く準備ができているか
+const hashOk = (f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "");
+// 2つの機能は同時に切りかえる（片方だけだと、実験機能の端末の記録からデッキ機能が開けてしまうため）
+export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && lineOk() && storeOk();
+function secret() {
+  // パスワードを変えても、開いた端末はそのまま（全部の端末を閉じたいときは UNLOCK_SECRET を変える）
+  const s = process.env.UNLOCK_SECRET || `${process.env.LINE_CHANNEL_ACCESS_TOKEN || ""}|${TOKEN || ""}`;
+  return sha("dmlog-unlock-key:" + s);
+}
+const b64 = (s) => Buffer.from(s).toString("base64url");
+const sign = (body) => createHmac("sha256", secret()).update(body).digest("base64url");
+export function makeToken(f, now = Date.now()) {
+  const body = b64(JSON.stringify({ f, exp: now + TOKEN_DAYS * 864e5, n: randomBytes(6).toString("hex") }));
+  return body + "." + sign(body);
+}
+export function tokenOk(t, f, now = Date.now()) {
+  if (typeof t !== "string" || t.length > 400) return false;
+  const [body, sig] = t.split(".");
+  if (!body || !sig || !sameHex(sig, sign(body))) return false;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    return p.f === f && typeof p.exp === "number" && p.exp > now;
+  } catch {
+    return false;
+  }
+}
+
+function ipOf(req) {
+  const h = req.headers || {};
+  return String(h["x-real-ip"] || String(h["x-forwarded-for"] || "").split(",")[0] || "local").trim().slice(0, 64);
+}
+// 回数を1つ数えて、上限をこえたら true
+async function over(key, limit, ttl) {
+  // 期限は最初の1回目からの時間（試すたびに延びないように）
+  const [, n] = await redis([["SET", key, "0", "EX", String(ttl), "NX"], ["INCR", key]]);
+  return n > limit;
+}
+
+async function linePush(text) {
+  const r = await fetch("https://api.line.me/v2/bot/message/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}` },
+    body: JSON.stringify({ to: process.env.LINE_USER_ID, messages: [{ type: "text", text }] }),
+  });
+  if (!r.ok) throw new Error(`LINE ${r.status}`);
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (req.method !== "POST") return res.status(405).json({ error: "method" });
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    const op = body.op;
+    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab") });
+    if (op === "check") {
+      const t = body.tokens || {};
+      const on = { deck: ready("deck"), lab: ready("lab") };
+      const lab = on.lab && tokenOk(t.lab, "lab");
+      // 実験機能の券があればデッキ機能も開いている
+      const deck = on.deck && (tokenOk(t.deck, "deck") || lab);
+      return res.status(200).json({ deck, lab, on });
+    }
+    const f = body.feature;
+    if (!FEATURES[f]) return res.status(400).json({ error: "bad" });
+    if (!ready(f)) return res.status(503).json({ error: "off" });
+    const ip = sha("ip:" + ipOf(req)).slice(0, 24);
+    if (await over(`dmun:ip:${ip}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
+
+    if (op === "start") {
+      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
+      if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
+      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
+      const otp = String(randomInt(0, 1e6)).padStart(6, "0");
+      const rid = randomBytes(16).toString("hex");
+      await redis([["SET", `dmun:otp:${rid}`, JSON.stringify({ f, h: sha("otp:" + rid + ":" + otp) }), "EX", String(OTP_TTL)]]);
+      try {
+        await linePush(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`);
+      } catch {
+        await redis([["DEL", `dmun:otp:${rid}`]]);
+        return res.status(502).json({ error: "line" });
+      }
+      return res.status(200).json({ rid });
+    }
+    if (op === "verify") {
+      const rid = String(body.rid || "");
+      const otp = String(body.otp || "").replace(/\D/g, "");
+      if (!/^[0-9a-f]{32}$/.test(rid)) return res.status(400).json({ error: "bad" });
+      const [raw] = await redis([["GET", `dmun:otp:${rid}`]]);
+      const rec = raw ? JSON.parse(raw) : null;
+      if (!rec || rec.f !== f) return res.status(410).json({ error: "expired" });
+      if (await over(`dmun:try:${rid}`, OTP_TRIES, OTP_TTL)) {
+        await redis([["DEL", `dmun:otp:${rid}`]]);
+        return res.status(410).json({ error: "expired" });
+      }
+      if (otp.length !== 6 || !sameHex(sha("otp:" + rid + ":" + otp), rec.h)) return res.status(401).json({ error: "otp" });
+      // 使い捨て（同時に2回送られても、消せたほうだけに券を出す）
+      const [gone] = await redis([["DEL", `dmun:otp:${rid}`]]);
+      if (!gone) return res.status(410).json({ error: "expired" });
+      return res.status(200).json({ token: makeToken(f) });
+    }
+    return res.status(400).json({ error: "bad" });
+  } catch (e) {
+    return res.status(e.code || 500).json({ error: e.code === 503 ? "off" : "server" });
+  }
+}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
+import { labOn, lockLab, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -1609,7 +1609,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_lab", "dmlog_deck_on", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2094,12 +2094,21 @@ const COLOR_ROLES = {
   text: ["#2b2620"],
   text2: ["#5c5240", "#4a4130"],
   muted: ["#8a7a5c", "#a89a7e", "#a89c80", "#7a6f5d"],
+  // 2026-12-19：上の見出しの帯（テーマに無ければこの色のまま＝紺の帯に白い字）
+  headerBg: ["#1f2a49"],
+  headerText: ["#fdfaf5"],
 };
 
 const THEMES = [
   {
     id: "classic",
-    name: "クラシック（標準）",
+    name: "スタンダード（標準）",
+    // 2026-12-19：カードの裏面の紺と金を土台にした標準の配色（前のクリーム色は「クリーム」に残す）
+    c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#2f4a6e", secondarySoft: "#eef1f6", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
+  },
+  {
+    id: "cream",
+    name: "クリーム（前の標準）",
     c: { accent: "#b5432e", accentSoft: "#f7ece7", accentLine: "#e0c9be", secondary: "#33475b", secondarySoft: "#eef1f4", paper: "#fdfaf4", paper2: "#fbf7ee", paper3: "#f4efe3", lineLight: "#ece5d2", line: "#d9cfb8", text: "#2b2620", text2: "#5c5240", muted: "#8a7a5c" },
   },
   {
@@ -2135,7 +2144,8 @@ const THEMES = [
   {
     id: "dark",
     name: "ダーク",
-    c: { accent: "#e0705a", accentSoft: "#3a2621", accentLine: "#5a3a32", secondary: "#7fa3c4", secondarySoft: "#232c35", paper: "#25221e", paper2: "#1d1b18", paper3: "#1a1815", lineLight: "#35312b", line: "#4a453c", text: "#efe9dc", text2: "#cdc4b0", muted: "#9d937d" },
+    // 2026-12-19：茶色がかった暗い色から、カードの裏の紺に近い暗い色と青・金に変えた
+    c: { accent: "#4a6fc4", accentSoft: "#1e2840", accentLine: "#33466f", secondary: "#c9a64a", secondarySoft: "#1f2433", paper: "#1b202c", paper2: "#161a24", paper3: "#10131a", lineLight: "#262c3a", line: "#363e50", text: "#e9ecf2", text2: "#c3c9d5", muted: "#8c94a7", headerBg: "#161a24", headerText: "#e9ecf2" },
   },
 ];
 
@@ -2233,7 +2243,7 @@ export default function BattleRecord() {
     try {
       document.body.style.background = activeTheme.c.paper3;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", activeTheme.c.paper3);
+      if (meta) meta.setAttribute("content", activeTheme.c.headerBg || "#1f2a49"); // 上の見出しの帯と同じ色
     } catch {
       // ignore
     }
@@ -2328,6 +2338,88 @@ export default function BattleRecord() {
   const [deckOk, setDeckOk] = useState(() => deckOn());
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
+  // 開くときの2段目（LINE に届いた6桁のコード）。rid があるあいだは、コードの入力欄を出す
+  const [unlockStep, setUnlockStep] = useState({ deck: null, lab: null });
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
+  const unlockBox = (f) => {
+    const isDeck = f === "deck";
+    const code = isDeck ? deckCode : labCode;
+    const setCode = isDeck ? setDeckCode : setLabCode;
+    const setMsg = isDeck ? setDeckMsg : setLabMsg;
+    const rid = unlockStep[f];
+    const done = () => {
+      setCode("");
+      setUnlockStep((s) => ({ ...s, [f]: null }));
+      if (isDeck) setDeckOk(deckOn());
+      else {
+        setLabOk(labOn());
+        setDeckOk(deckOn());
+      }
+      setMsg(isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
+    };
+    const errText = { code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
+    const go = async () => {
+      if (unlockBusy || !String(code).trim()) return;
+      setUnlockBusy(true);
+      try {
+        if (!rid) {
+          const r = await startUnlock(f, code);
+          if (r.ok) done();
+          else if (r.step === "otp") {
+            setCode("");
+            setUnlockStep((s) => ({ ...s, [f]: r.rid }));
+            setMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
+          } else setMsg(errText[r.error] || errText.net);
+        } else {
+          const r = await finishUnlock(f, rid, code);
+          if (r.ok) done();
+          else {
+            if (r.error === "expired" || r.error === "limit") {
+              setCode("");
+              setUnlockStep((s) => ({ ...s, [f]: null }));
+            }
+            setMsg(errText[r.error] || errText.net);
+          }
+        }
+      } finally {
+        setUnlockBusy(false);
+      }
+    };
+    return (
+      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+        <input
+          value={code}
+          onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
+          placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
+          aria-label={(isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
+          autoCapitalize={rid ? "off" : "characters"}
+          inputMode={rid ? "numeric" : undefined}
+          autoComplete={rid ? "one-time-code" : "off"}
+          style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
+        />
+        <button
+          onClick={go}
+          disabled={unlockBusy}
+          style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: unlockBusy ? "default" : "pointer", opacity: unlockBusy ? 0.6 : 1 }}
+        >
+          {rid ? "開く" : "入れる"}
+        </button>
+        {rid && (
+          <button
+            onClick={() => {
+              setCode("");
+              setUnlockStep((s) => ({ ...s, [f]: null }));
+              setMsg("");
+            }}
+            style={{ padding: "8px 10px", border: `1px solid ${th("#b5432e")}`, borderRadius: 10, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+          >
+            戻る
+          </button>
+        )}
+      </div>
+    );
+  };
   // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
   const [savedNote, setSavedNote] = useState("");
   // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：起動時に public/tier-lists.json の週が新しければデッキ作成の「サンプル」に取り込む（src/tierSamples.js）
@@ -2434,13 +2526,24 @@ export default function BattleRecord() {
   const [cardDbOpen, setCardDbOpen] = useState(false);
   const [deckBuildOpen, setDeckBuildOpen] = useState(false);
   const [deckLists, setDeckLists] = useState([]);
-  // 前からデッキがある端末（読み込んだデータにデッキがあったときも）・実験機能を開いた端末は、デッキ機能を開いたことにする（消えないように）
+  // 実験機能を開いた端末は、デッキ機能も開いている（デッキの入ったデータを読み込んだだけでは開かない。api/unlock.js）
   useEffect(() => {
-    if (!deckOk && ((deckLists && deckLists.length > 0) || labOk)) {
-      markDeckOn();
-      setDeckOk(true);
-    }
-  }, [deckLists, labOk, deckOk]);
+    if (!deckOk && labOk) setDeckOk(deckOn());
+  }, [labOk, deckOk]);
+  // 起動時に、開いた券をサーバーで確かめる（端末の記録を書きかえただけの端末は閉じる。通信できないときは今のまま）
+  useEffect(() => {
+    let live = true;
+    checkUnlocks()
+      .then((r) => {
+        if (!live) return;
+        setDeckOk(r.deck);
+        setLabOk(r.lab);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   // サイコロは実験機能（CPU対戦）を開いた端末だけ。開いていないのにサイコロの画面なら、ホームへ
   useEffect(() => {
     if (screen === "dice" && !labOk) setScreen("home");
@@ -6240,16 +6343,17 @@ export default function BattleRecord() {
           aria-label="いますぐセーブ"
           style={{
             position: "absolute",
-            right: 16,
-            top: 26,
+            right: 14,
+            bottom: 11,
             display: "flex",
             alignItems: "center",
             gap: 5,
-            padding: "8px 14px",
-            border: "none",
-            borderRadius: 20,
-            background: th("#b5432e"),
-            color: th("#fdfaf4"),
+            minHeight: 36,
+            padding: "0 12px",
+            border: "1px solid rgba(255,255,255,.45)",
+            borderRadius: 8,
+            background: "transparent",
+            color: th("#fdfaf5"),
             fontSize: 13,
             fontWeight: 700,
             fontFamily: "inherit",
@@ -6260,10 +6364,9 @@ export default function BattleRecord() {
           セーブ
         </button>
         <div style={styles.headerRow}>
-          <Swords size={22} color={th("#b5432e")} strokeWidth={2.2} />
+          <Swords size={20} color="#c9a64a" strokeWidth={2.4} />
           <h1 style={styles.title}>DmLog</h1>
         </div>
-        <div style={styles.headerSub}>対戦の記録と勝率</div>
       </header>
 
       {screen !== "dice" && (
@@ -6368,27 +6471,28 @@ export default function BattleRecord() {
             ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot]] : []),
           ];
           return (
-            <section style={{ margin: "16px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
-              {items.map(([k, label, desc, Icon]) => (
-                <button
-                  key={k}
-                  onClick={() => {
-                    setDeckHub(k);
-                    setDeckVsReady(false);
-                                  if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
-                  }}
-                  style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", padding: "22px 18px", border: `1px solid ${th("#e3d8c0")}`, borderRadius: 14, background: th("#fdfaf4"), boxShadow: "0 1px 3px rgba(0,0,0,.06)", textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, flexShrink: 0, borderRadius: 14, background: k === "vs" ? th("#b5432e") : th("#f3e6dc"), color: k === "vs" ? "#fff" : th("#b5432e") }}>
-                    <Icon size={26} strokeWidth={2} />
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 18, fontWeight: 800, color: th("#2b2620"), letterSpacing: ".06em" }}>{label}</span>
-                    <span style={{ display: "block", fontSize: 12.5, color: th("#8a7a5c"), marginTop: 3 }}>{desc}</span>
-                  </span>
-                  <ChevronRight size={20} color={th("#c9b99a")} />
-                </button>
-              ))}
+            <section style={{ margin: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {items.map(([k, label, desc, Icon]) => {
+                const main = k === "vs";
+                return (
+                  <button
+                    key={k}
+                    onClick={() => {
+                      setDeckHub(k);
+                      setDeckVsReady(false);
+                      if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
+                    }}
+                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
+                  >
+                    <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
+                    <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: main ? 19 : 16, fontWeight: 800 }}>{label}</span>
+                      <span style={{ display: "block", fontSize: 11.5, opacity: 0.72, marginTop: 3, lineHeight: 1.4 }}>{desc}</span>
+                    </span>
+                    {main && <ChevronRight size={20} />}
+                  </button>
+                );
+              })}
             </section>
           );
         }
@@ -6542,7 +6646,7 @@ export default function BattleRecord() {
               {autoSaveAt && (
                 <button
                   onClick={restoreAutoSave}
-                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 16, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
                 >
                   戻す
                 </button>
@@ -6556,7 +6660,7 @@ export default function BattleRecord() {
             ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
-            ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            ["theme", "配色を変える", "全体の色を9種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             ["deckfeat", "デッキ機能", deckOk ? "デッキ：使えます" : "コードを入れると使えます", Layers, false, null],
             ...(deckOk ? [["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null]] : []),
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
@@ -6574,31 +6678,7 @@ export default function BattleRecord() {
                     <span style={styles.settingsItemDesc}>{deckOk ? "デッキ：使えます。下の「デッキ」から、デッキ作成・一人回し・対戦ができます。" : "コードを入れると使えます"}</span>
                   </span>
                 </div>
-                {!deckOk && (
-                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                    <input
-                      value={deckCode}
-                      onChange={(e) => setDeckCode(e.target.value)}
-                      placeholder="コード"
-                      aria-label="デッキ機能のコード"
-                      autoCapitalize="characters"
-                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
-                    />
-                    <button
-                      onClick={async () => {
-                        const ok = await unlockDeck(deckCode).catch(() => false);
-                        if (ok) {
-                          setDeckOk(true);
-                          setDeckCode("");
-                        }
-                        setDeckMsg(ok ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "コードが違います");
-                      }}
-                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                    >
-                      入れる
-                    </button>
-                  </div>
-                )}
+                {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
               </div>
             ) : key === "lab" ? (
@@ -6616,35 +6696,13 @@ export default function BattleRecord() {
                         setLabOk(false);
                         setLabMsg("実験機能を閉じました（覚えた記録は残っています）");
                       }}
-                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 16, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                      style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
                     >
                       閉じる
                     </button>
                   )}
                 </div>
-                {!labOk && (
-                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                    <input
-                      value={labCode}
-                      onChange={(e) => setLabCode(e.target.value)}
-                      placeholder="コード"
-                      aria-label="実験機能のコード"
-                      autoCapitalize="characters"
-                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
-                    />
-                    <button
-                      onClick={async () => {
-                        const ok = await unlockLab(labCode).catch(() => false);
-                        setLabOk(!!ok);
-                        setLabMsg(ok ? "CPU対戦が使えるようになりました（「デッキ」の画面にあります）" : "コードが違います");
-                        if (ok) setLabCode("");
-                      }}
-                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                    >
-                      入れる
-                    </button>
-                  </div>
-                )}
+                {!labOk && unlockBox("lab")}
                 {labMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{labMsg}</div>}
               </div>
             ) : (
@@ -8506,10 +8564,10 @@ export default function BattleRecord() {
                 width={30}
               />
               <R.Tooltip
-                cursor={{ fill: "rgba(181,67,46,0.08)" }}
+                cursor={{ fill: "rgba(31,42,72,0.08)" }}
                 contentStyle={{
                   fontSize: 12,
-                  fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                  fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                   border: `1px solid ${th("#d9cfb8")}`,
                   borderRadius: 4,
                   background: th("#fdfaf4"),
@@ -8584,7 +8642,7 @@ export default function BattleRecord() {
               <R.Tooltip
                 contentStyle={{
                   fontSize: 12,
-                  fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                  fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                   border: `1px solid ${th("#d9cfb8")}`,
                   borderRadius: 4,
                   background: th("#fdfaf4"),
@@ -8616,7 +8674,7 @@ export default function BattleRecord() {
       {recommendation.length > 0 && (
         <section style={styles.chartCard}>
           <div style={styles.chartHeader}>
-            <Sparkles size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
+            <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={styles.chartTitle}>次回の使用候補（データからの提案）</span>
           </div>
           <div style={styles.recoList}>
@@ -8730,7 +8788,7 @@ export default function BattleRecord() {
                 <R.Tooltip
                   contentStyle={{
                     fontSize: 12,
-                    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+                    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
                     border: `1px solid ${th("#d9cfb8")}`,
                     borderRadius: 4,
                     background: th("#fdfaf4"),
@@ -11135,7 +11193,6 @@ function formatDate(iso) {
 }
 
 const fontImport = `
-  @import url('https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap');
   .spin { animation: br-spin 0.9s linear infinite; }
   @keyframes br-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 `;
@@ -11144,10 +11201,7 @@ const baseStyles = {
   page: {
     minHeight: "100vh",
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
-    backgroundImage:
-      "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
-    backgroundSize: "16px 16px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
     paddingBottom: 150,
     position: "relative",
@@ -11155,10 +11209,7 @@ const baseStyles = {
   gatePage: {
     minHeight: "100vh",
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
-    backgroundImage:
-      "radial-gradient(circle at 1px 1px, rgba(120,100,70,0.07) 1px, transparent 0)",
-    backgroundSize: "16px 16px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
     display: "flex",
     alignItems: "center",
@@ -11172,7 +11223,7 @@ const baseStyles = {
     border: "1px solid #d9cfb8",
     borderRadius: 8,
     padding: "26px 22px",
-    boxShadow: "2px 2px 0 rgba(90,70,40,0.08)",
+
   },
   gateHeaderRow: {
     display: "flex",
@@ -11194,7 +11245,7 @@ const baseStyles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "40px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     boxSizing: "border-box",
   },
   gatePinOverlay: {
@@ -11206,7 +11257,7 @@ const baseStyles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "40px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     boxSizing: "border-box",
     zIndex: 90,
   },
@@ -11225,7 +11276,7 @@ const baseStyles = {
   },
   gatePinTitle: {
     display: "block",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 22,
     fontWeight: 700,
     color: "#f2efe8",
@@ -11280,7 +11331,7 @@ const baseStyles = {
     fontSize: 32,
     fontWeight: 400,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   gatePinKeyIcon: {
     width: 78,
@@ -11337,19 +11388,20 @@ const baseStyles = {
     padding: 40,
     textAlign: "center",
     color: "#7a6f5d",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   header: {
-    padding: "28px 20px 14px",
-    borderBottom: "1px solid #d9cfb8",
+    padding: "calc(env(safe-area-inset-top) + 12px) 16px 12px",
+    background: "#1f2a49",
+    color: "#fdfaf5",
+    borderBottom: "3px solid #c9a64a",
   },
-  headerRow: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", rowGap: 6 },
+  headerRow: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", rowGap: 6, minHeight: 34 },
   title: {
-    fontFamily: "'Shippori Mincho', serif",
-    fontSize: 26,
-    fontWeight: 700,
+    fontSize: 21,
+    fontWeight: 800,
     margin: 0,
-    letterSpacing: "0.04em",
+    letterSpacing: "0.01em",
   },
   headerSub: {
     fontSize: 12,
@@ -11402,7 +11454,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   calendarMonthSummary: {
     display: "flex",
@@ -11513,7 +11565,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   deckDbAddBtn: {
     display: "flex",
@@ -11522,7 +11574,7 @@ const baseStyles = {
     border: "1px solid #b5432e",
     background: "#f7ece7",
     color: "#b5432e",
-    borderRadius: 20,
+    borderRadius: 8,
     padding: "5px 12px",
     fontSize: 12,
     fontWeight: 500,
@@ -11593,14 +11645,14 @@ const baseStyles = {
     padding: "20px 20px 16px",
     background: "#fdfaf4",
     border: "1px solid #d9cfb8",
-    borderRadius: 4,
-    boxShadow: "2px 2px 0 rgba(90,70,40,0.08)",
+    borderRadius: 8,
   },
   rateBlock: { display: "flex", alignItems: "baseline" },
   rateNumber: {
-    fontFamily: "'Shippori Mincho', serif",
-    fontSize: 52,
-    fontWeight: 700,
+    fontSize: 48,
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
+    fontVariantNumeric: "tabular-nums",
     color: "#b5432e",
     lineHeight: 1,
   },
@@ -11783,7 +11835,7 @@ const baseStyles = {
     fontWeight: 700,
     cursor: "pointer",
     fontFamily: "inherit",
-    boxShadow: "0 1px 2px rgba(90,70,40,0.12)",
+    boxShadow: "none",
   },
   pointsList: {
     display: "flex",
@@ -11885,7 +11937,7 @@ const baseStyles = {
     fontSize: 13.5,
     fontWeight: 700,
     color: "#2b2620",
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   streakRow: {
     display: "flex",
@@ -11919,7 +11971,7 @@ const baseStyles = {
     whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -11931,7 +11983,7 @@ const baseStyles = {
     whiteSpace: "nowrap",
     padding: "6px 14px",
     fontSize: 12.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
@@ -11991,13 +12043,13 @@ const baseStyles = {
     alignItems: "center",
     gap: 4,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
     fontSize: 12,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   matchupDeckTabActive: {
@@ -12006,14 +12058,14 @@ const baseStyles = {
     alignItems: "center",
     gap: 4,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
     fontSize: 12,
     fontWeight: 700,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   matchupCard: {
@@ -12318,9 +12370,9 @@ const baseStyles = {
     color: "#fdfaf4",
     fontSize: 12.5,
     padding: "6px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   lightboxCloseBtn: {
     border: "none",
@@ -12452,7 +12504,7 @@ const baseStyles = {
   chip: {
     padding: "4px 11px",
     fontSize: 11.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -12473,7 +12525,7 @@ const baseStyles = {
   chipSmall: {
     padding: "3px 9px",
     fontSize: 10.5,
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
@@ -12518,26 +12570,26 @@ const baseStyles = {
   boardTab: {
     flex: "0 0 auto",
     padding: "5px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #d9cfb8",
     background: "transparent",
     color: "#7a6f5d",
     fontSize: 12,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   boardTabActive: {
     flex: "0 0 auto",
     padding: "5px 12px",
-    borderRadius: 20,
+    borderRadius: 8,
     border: "1px solid #b5432e",
     background: "#b5432e",
     color: "#fdfaf4",
     fontSize: 12,
     fontWeight: 700,
     cursor: "pointer",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     whiteSpace: "nowrap",
   },
   boardIconBtn: {
@@ -12638,15 +12690,15 @@ const baseStyles = {
     right: 20,
     bottom: 84,
     zIndex: 41,
-    width: 54,
-    height: 54,
-    borderRadius: "50%",
+    width: 56,
+    height: 56,
+    borderRadius: 14,
     background: "#b5432e",
-    border: "none",
+    border: "2px solid #c9a64a",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: "0 4px 14px rgba(90,50,30,0.35)",
+    boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
     cursor: "pointer",
   },
   tabBar: {
@@ -12699,10 +12751,10 @@ const baseStyles = {
     margin: "12px 16px",
     display: "flex",
     flexDirection: "column",
-    gap: 8,
+    gap: 0,
   },
   settingsGroupLabel: {
-    margin: "10px 2px 0",
+    margin: "22px 4px 4px",
     fontSize: 12,
     fontWeight: 700,
     letterSpacing: "0.08em",
@@ -12760,10 +12812,12 @@ const baseStyles = {
     gap: 12,
     width: "100%",
     boxSizing: "border-box",
-    padding: "12px 14px",
-    background: "#fdfaf4",
-    border: "1px solid #d9cfb8",
-    borderRadius: 10,
+    minHeight: 52,
+    padding: "11px 6px",
+    background: "transparent",
+    border: "none",
+    borderBottom: "1px solid #d9cfb8",
+    borderRadius: 0,
     color: "#2b2620",
     cursor: "pointer",
     fontFamily: "inherit",
@@ -12775,10 +12829,12 @@ const baseStyles = {
     gap: 12,
     width: "100%",
     boxSizing: "border-box",
-    padding: "12px 14px",
+    minHeight: 52,
+    padding: "11px 6px",
     background: "#f7ece7",
-    border: "1px solid #b5432e",
-    borderRadius: 10,
+    border: "none",
+    borderBottom: "1px solid #b5432e",
+    borderRadius: 0,
     color: "#2b2620",
     cursor: "pointer",
     fontFamily: "inherit",
@@ -12825,10 +12881,10 @@ const baseStyles = {
     background: "#fdfaf4",
     borderRadius: "12px 12px 0 0",
     padding: "22px 20px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   confirmTitle: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 16,
     fontWeight: 700,
     color: "#2b2620",
@@ -12880,7 +12936,7 @@ const baseStyles = {
     background: "#fdfaf4",
     borderRadius: "12px 12px 0 0",
     padding: "26px 20px 24px",
-    fontFamily: "'Zen Kaku Gothic New', sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   modalHeader: {
     display: "flex",
@@ -12889,7 +12945,7 @@ const baseStyles = {
     marginBottom: 14,
   },
   modalTitle: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 17,
     fontWeight: 700,
   },
@@ -12933,7 +12989,7 @@ const baseStyles = {
     fontWeight: 700,
     cursor: "pointer",
     fontFamily: "inherit",
-    boxShadow: "0 1px 2px rgba(90,70,40,0.12)",
+    boxShadow: "none",
   },
   batchList: {
     display: "flex",
@@ -13140,7 +13196,7 @@ const baseStyles = {
     flexWrap: "wrap",
   },
   storageUsageTotal: {
-    fontFamily: "'Shippori Mincho', serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     fontSize: 20,
     fontWeight: 700,
     color: "#b5432e",

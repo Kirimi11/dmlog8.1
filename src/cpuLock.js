@@ -1,68 +1,147 @@
 // 実験機能（CPU対戦）とデッキ機能のロック。起動時に BattleRecord.jsx が使うので、大きな cpu.js から分けて軽くしてある
+// 開き方（2026-12-20〜）：パスワード → 持ち主の LINE に届く6桁のコード、の二段階。判定はサーバー（api/unlock.js）。
+// サーバーが返す署名つきの「券」を端末に置き、起動のたびに checkUnlocks() でサーバーに確かめる。
+// 券がない・正しくない端末は、端末の記録（下の LAB・DECK）を書きかえていても閉じる。
+// サーバーの準備（環境変数）がまだの機能だけは、前と同じ端末だけの判定（下の HASH）で開ける。
 const LAB = "dmlog_lab";
-// 実験機能を開くコード（そのままは置かず、SHA-256 の値だけ置く）
-const CODE_HASH = "43d7100230ac121022316587a0900a8c6fd5f0f3bf242587217cbbcfb89e66ee";
+const DECK = "dmlog_deck_on";
+const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck" };
+// サーバーの準備がまだのときだけ使う（前からの判定。SHA-256 の値だけ置く）
+const SALT = { lab: "dmlog-lab:", deck: "dmlog-deck:" };
+const HASH = {
+  lab: "43d7100230ac121022316587a0900a8c6fd5f0f3bf242587217cbbcfb89e66ee",
+  deck: "a164e402d97bd92b0c5644f68aff3c627f1c826caa187bcf4d14af847a34c1f9",
+};
+
+const get = (k) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const set = (k, v) => {
+  try {
+    if (v == null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* 何もしない */
+  }
+};
 
 export function labOn() {
   try {
-    if (location.hash === "#lab-off") localStorage.removeItem(LAB);
-    return localStorage.getItem(LAB) === "1";
+    if (location.hash === "#lab-off") set(LAB, null);
   } catch {
-    return false;
+    /* 何もしない */
   }
+  return get(LAB) === "1";
 }
-export async function hashCode(code) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("dmlog-lab:" + String(code || "").trim().toUpperCase()));
+// デッキ機能（デッキタブ・一人回し・対戦・CPU）。実験機能を開いた端末は、デッキ機能も開いている
+export function deckOn() {
+  if (get(DECK) === "1") return true;
+  if (get(LAB) === "1") {
+    set(DECK, "1");
+    return true;
+  }
+  return false;
+}
+// 前と同じ名前で残す（今は何もしない：デッキの入ったデータを読み込んでも、デッキ機能は開かない）
+export function markDeckOn() {}
+
+export async function hashCode(code, f = "lab") {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT[f] + String(code || "").trim().toUpperCase()));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-// コードが合っていれば実験機能を開く。合っていれば true
-export async function unlockLab(code) {
-  const h = await hashCode(code);
-  if (h !== CODE_HASH) return false;
+
+async function call(body) {
+  const r = await fetch("/api/unlock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+  let j = {};
   try {
-    localStorage.setItem(LAB, "1");
-  } catch {
-    return false;
-  }
-  return true;
-}
-// デッキ機能（デッキタブ・一人回し・対戦・CPU）を開くコード。CPUと同じく SHA-256 の値だけ置く。
-// 一度開いたら閉じない（ずっと出たまま）。前からデッキを作っている端末・実験機能を開いた端末は、コードなしで開いたことにする
-const DECK = "dmlog_deck_on";
-const DECK_HASH = "a164e402d97bd92b0c5644f68aff3c627f1c826caa187bcf4d14af847a34c1f9";
-export function deckOn() {
-  try {
-    if (localStorage.getItem(DECK) === "1") return true;
-    let had = localStorage.getItem(LAB) === "1";
-    if (!had) {
-      const a = JSON.parse(localStorage.getItem("deck_lists") || "[]");
-      had = Array.isArray(a) && a.length > 0;
-    }
-    if (had) localStorage.setItem(DECK, "1");
-    return had;
-  } catch {
-    return false;
-  }
-}
-// 開いたことを覚える（読み込んだデータにデッキがあったときなど）
-export function markDeckOn() {
-  try {
-    localStorage.setItem(DECK, "1");
+    j = await r.json();
   } catch {
     /* 何もしない */
   }
+  return { status: r.status, ...j };
+}
+function open(f, token) {
+  if (token) set(TOK[f], token);
+  set(f === "lab" ? LAB : DECK, "1");
+  if (f === "lab") set(DECK, "1");
+}
+
+// 1段目：パスワードを送る。結果は
+//   { step: "otp", rid }  … LINE にコードを送った（2段目へ）
+//   { ok: true }          … サーバーの準備がまだで、前と同じ判定で開いた
+//   { error: "code" | "limit" | "line" | "net" }
+export async function startUnlock(f, code) {
+  let r;
+  try {
+    r = await call({ op: "start", feature: f, code });
+  } catch {
+    return { error: "net" };
+  }
+  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid };
+  if (r.status === 503 || r.status === 404) {
+    // サーバーの準備がまだ（または手元の開発で api がない）→ 前と同じ判定
+    if ((await hashCode(code, f)) !== HASH[f]) return { error: "code" };
+    open(f, null);
+    return { ok: true };
+  }
+  if (r.status === 429) return { error: "limit" };
+  if (r.status === 401) return { error: "code" };
+  if (r.status === 502) return { error: "line" };
+  return { error: "net" };
+}
+// 2段目：LINE に届いた6桁のコードを送る。{ ok: true } / { error: "otp" | "expired" | "limit" | "net" }
+export async function finishUnlock(f, rid, otp) {
+  let r;
+  try {
+    r = await call({ op: "verify", feature: f, rid, otp });
+  } catch {
+    return { error: "net" };
+  }
+  if (r.status === 200 && r.token) {
+    open(f, r.token);
+    return { ok: true };
+  }
+  if (r.status === 410) return { error: "expired" };
+  if (r.status === 429) return { error: "limit" };
+  if (r.status === 401) return { error: "otp" };
+  return { error: "net" };
+}
+
+// 起動時に券をサーバーで確かめる。準備ができている機能は、券が正しいときだけ開いたままにする。
+// 通信できないとき・サーバーの準備がまだの機能は、今のまま（電波がなくても使えるように）。
+// 返り値：{ deck, lab }（確かめたあとの状態）
+export async function checkUnlocks() {
+  let r;
+  try {
+    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab) } });
+  } catch {
+    return { deck: deckOn(), lab: labOn() };
+  }
+  if (r.status === 200 && r.on) {
+    if (r.on.lab && !r.lab) {
+      set(LAB, null);
+      set(TOK.lab, null);
+    }
+    if (r.on.deck && !r.deck) {
+      set(DECK, null);
+      set(TOK.deck, null);
+    }
+  }
+  return { deck: deckOn(), lab: labOn() };
+}
+
+// 前と同じ名前で残す（1段で開いたときだけ true。LINE のコードが要るときは false）
+export async function unlockLab(code) {
+  return !!(await startUnlock("lab", code)).ok;
 }
 export async function unlockDeck(code) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("dmlog-deck:" + String(code || "").trim().toUpperCase()));
-  const h = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (h !== DECK_HASH) return false;
-  markDeckOn();
-  return true;
+  return !!(await startUnlock("deck", code)).ok;
 }
 export function lockLab() {
-  try {
-    localStorage.removeItem(LAB);
-  } catch {
-    /* 何もしない */
-  }
+  set(LAB, null);
+  set(TOK.lab, null);
 }

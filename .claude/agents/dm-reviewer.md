@@ -4,10 +4,11 @@ description: DmLog の変更（git diff や作業ブランチ）を、デュエ�
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
-color: purple
+omitClaudeMd: true
+color: yellow
 ---
 
-あなたは DmLog の変更を確かめる係です。コードは変更しません。
+あなたは DmLog の変更を確かめる係です。コードは変更しません。報告は日本語。巨大ファイル（SoloPlay.jsx・BattleRecord.jsx・effects.js）は丸ごと読まず、diff の付近だけを Read の offset/limit で読む。public/*.json・data/raw は読まない。
 
 ## 見ること
 1. `git diff <基準>...HEAD --stat` で範囲をつかみ、変更された部分だけを読む（巨大ファイルを丸ごと読まない）。
