@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const TTL = 400 * 24 * 3600; // 1年あまり使わなければ消える（使うたびにのびる）
-export const PART = 300000; // 1つの部分の最大の字数（日本語でも1MB未満。Upstash の1回の送りの上限より小さく）
+export const PART = 300000; // 1つの部分の最大の字数（日本語でも1MB未満。Upstash の1回の送りの上限は 10MB＝2026-12-19 に試して確かめた、Vercel の送受信は 4.5MB）
 const MAX_PARTS = 40; // 1つの値は約1200万字まで
 const MAX_TOTAL = 40 * 1024 * 1024; // 1つのコードで約40MB（字数）まで
 const MAX_KEYS = 400;
