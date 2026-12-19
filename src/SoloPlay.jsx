@@ -4219,14 +4219,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return !!vsWaitRef.current || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
   };
   // 次の行動をしてよいか：だめなら理由を出して true
-  const actHold = (kind) => {
-    if (kind === "use" && vs && vsTurnRef.current === "opp") return false; // 相手のターン中に使う（ニンジャ・ストライク・G・ゼロなどの対応）は止めない
+  const actGateNow = (kind) => {
+    if (kind === "use" && vs && vsTurnRef.current === "opp") return { go: true }; // 相手のターン中に使う（ニンジャ・ストライク・G・ゼロなどの対応）は止めない
     const opp = actOppBusy();
     const cur = fxRef.current;
     const y = cur && cur.steps && cur.steps[cur.i];
     const manual = !!(y && y.k === "note" && kind !== "atk" && kind !== "end"); // 効果を手で処理している手順（カードを動かす・引く）は止めない
     const startPh = !!drawRef.current && kind !== "draw" && !(vs && vsTurnRef.current === "opp"); // ターンのはじめの効果が終わってドローするまで
-    const g = actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? Date.now() - actWaitAtRef.current : 0 });
+    return actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? Date.now() - actWaitAtRef.current : 0 });
+  };
+  const actHold = (kind) => {
+    const g = actGateNow(kind);
     if (g.go) return false;
     if (g.why === "opp" && vsWaitRef.current) return flash("相手がブロック・シールドのブレイクを選んでいます。攻撃が終わってから進めてください", 3500), true; // 攻撃の答えを待っている
     if (g.why === "opp" && atkEndWaitRef.current.length) return flash("相手がS・トリガーなどを処理しています。終わってから進めてください", 3500), true;
@@ -14485,7 +14488,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     return lu.length ? <div style={{ fontSize: 11.5, fontWeight: 700, color: P.accent, margin: "0 0 6px" }}>攻撃誘導：相手のクリーチャーは可能なら{lu.map((id) => `《${st.cards[id].n}》`).join("か")}を攻撃します（プレイヤーだけ攻撃できるクリーチャーなどは除く）</div> : null;
                   })()}
                   {blocked ? (
-                    <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました（バトルの結果は手で処理）</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 8px", borderRadius: 8, background: P.card, border: "1.5px solid #2f6fd6", marginBottom: 6 }}>🛡 《{blocked.n}》でブロックしました{vs && st.oppAtk.vs && st.oppAtk.ap != null ? "（ブロックした時・ブロックされた時の効果が終わったら、自動でバトル）" : "（バトルの結果は手で処理）"}</div>
                   ) : blockers.length ? (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
                       <span style={{ fontSize: 12, fontWeight: 700 }}>ブロック：</span>
@@ -14852,9 +14855,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </button>
           {!(vs && vsTurn !== "me") && (
             <>
-              <button onClick={() => draw(1)} style={sbtn(false, { padding: "7px 9px" })}>
-                ドロー
-              </button>
+              {(() => {
+                // 担当 turnwait：ドローできないとき（効果の処理中・相手の処理中・ターンのはじめのドローの前）は薄くして理由を短く出す（押すと理由を知らせる）
+                const g = st.turn > 0 ? actGateNow("draw") : { go: true };
+                const why = vs && startWaiting() && !(vs && vsTurn === "opp") ? "自動でドロー" : g.go ? "" : g.why === "opp" ? "相手の処理中" : "効果の処理中";
+                return (
+                  <button data-drawbtn={why ? "off" : "on"} aria-disabled={why ? "true" : undefined} onClick={() => draw(1)} style={sbtn(false, { padding: "7px 9px", ...(why ? { opacity: 0.45, cursor: "default", display: "inline-flex", flexDirection: "column", lineHeight: 1.1 } : {}) })}>
+                    ドロー
+                    {why && <span style={{ fontSize: 9, fontWeight: 400 }}>{why}</span>}
+                  </button>
+                );
+              })()}
               <button onClick={untapAll} style={sbtn(false, { padding: "7px 9px" })}>
                 全アンタップ
               </button>

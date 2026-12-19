@@ -112,7 +112,8 @@ has(/const draw = \(n = 1\) => \{\s*if \(actHold\("draw"\)\) return;/, "ドロ�
 has(/const chargeNote = \(\) => \{\s*if \([^\n]*actHold\("charge"\)\) return true;/, "マナチャージを止める");
 ok((src.match(/if \(chargeNote\(\)\) return;/g) || []).length >= 2 && /from === "hand" && chargeNote\(\)\) return;/.test(src), "マナに置くボタン・ドラッグの両方で止める");
 has(/if \(actHold\("use"\)\) return; \/\/ 担当 turnwait\s*done\(\);\s*o\.run\(\);/, "手札以外から使うボタンも止める");
-has(/if \(kind === "use" && vs && vsTurnRef\.current === "opp"\) return false;/, "相手のターン中の対応（ニンジャ・ストライクなど）は止めない");
+has(/if \(kind === "use" && vs && vsTurnRef\.current === "opp"\) return \{ go: true \};/, "相手のターン中の対応（ニンジャ・ストライクなど）は止めない");
+has(/const g = st\.turn > 0 \? actGateNow\("draw"\)[\s\S]{0,300}data-drawbtn=\{why \? "off" : "on"\}/, "ドローできないときはドローのボタンを薄くして理由を出す");
 has(/const manual = !!\(y && y\.k === "note"/, "効果を手で処理している手順では、カードを動かす・引くのは止めない");
 has(/atkEndWaitRef\.current\.length > 0 && now - trigWaitAtRef\.current < TURN_ACK_MAX/, "ブレイク後、相手のS・トリガーの処理が終わる（trigdone）まで相手の処理中とみなす");
 has(/\(trigWaitAtRef\.current = Date\.now\(\)\)/, "S・トリガー待ちの時刻を覚える（5分で待つのをやめる）");
@@ -133,5 +134,6 @@ has(/calm < 3 \|\| !\(blkSeqRef\.current\.ack\[q\] \|\| Date\.now\(\) - at > TUR
 has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,600}vsSend\(\{ t: "blkqa", q: m\.q \}\)/, "攻撃側は「ブロックされた時」を処理し終えたら blkqa");
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 
+has(/ブロックしました\{vs && st\.oppAtk\.vs && st\.oppAtk\.ap != null \? "（ブロックした時・ブロックされた時の効果が終わったら、自動でバトル）"/, "ブロックの表示：効果のあとで自動でバトルすると出す");
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);
