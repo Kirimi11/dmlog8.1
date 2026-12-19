@@ -2144,7 +2144,7 @@ const THEMES = [
     id: "dark",
     name: "ダーク",
     // 2026-12-19：茶色がかった暗い色から、カードの裏の紺に近い暗い色と青・金に変えた
-    c: { accent: "#4a6fc4", accentSoft: "#1e2840", accentLine: "#33466f", secondary: "#c9a64a", secondarySoft: "#29251a", paper: "#1b202c", paper2: "#161a24", paper3: "#10131a", lineLight: "#262c3a", line: "#363e50", text: "#e9ecf2", text2: "#c3c9d5", muted: "#8c94a7", headerBg: "#161a24", headerText: "#e9ecf2" },
+    c: { accent: "#4a6fc4", accentSoft: "#1e2840", accentLine: "#33466f", secondary: "#c9a64a", secondarySoft: "#1f2433", paper: "#1b202c", paper2: "#161a24", paper3: "#10131a", lineLight: "#262c3a", line: "#363e50", text: "#e9ecf2", text2: "#c3c9d5", muted: "#8c94a7", headerBg: "#161a24", headerText: "#e9ecf2" },
   },
 ];
 
@@ -6388,7 +6388,7 @@ export default function BattleRecord() {
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
                     }}
-                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? th("#fdfaf4") : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
+                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
                   >
                     <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
                     <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
