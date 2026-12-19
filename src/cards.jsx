@@ -780,13 +780,42 @@ function imgPath(i) {
   return i.startsWith("p/") ? `/wp-content/themes/dm2019/img/product/${i.slice(2)}.jpg` : `/wp-content/card/cardimage/${i}.jpg`;
 }
 const artOrImg = (card, img) => img || artOf(card); // 担当 imgretry
+// 担当 imgfast：ふだんはアプリのサーバー経由（/cardimg/）で読む。サーバー（Vercel の CDN）が30日ためておき、
+// 端末では public/sw.js が一度読んだ画像を保存するので、2回目からは通信しない（vercel.json の headers と対応）
 export function cardImageUrl(card, img) {
   const i = img || artOf(card);
-  return i ? DM_HOST + imgPath(i) : null;
+  return i ? sameOriginImageUrl(i) : null;
 }
-// 同じオリジン経由の画像URL（キャンバスに描くデッキ画像の書き出し用。vite.config.js・vercel.json の rewrites と対応）
+// 公式サイトの画像URL（サーバー経由で読めなかったときの読み直し用）
+function officialImageUrl(i) {
+  return DM_HOST + imgPath(i);
+}
+// 同じオリジン経由の画像URL（キャンバスに描くデッキ画像の書き出しにも使う。vite.config.js・vercel.json の rewrites と対応）
 function sameOriginImageUrl(i) {
   return i.startsWith("p/") ? `/prodimg/${i.slice(2)}.jpg` : `/cardimg/${i}.jpg`;
+}
+// 担当 imgfast：これから出そうなカード（デッキの中身）の画像を、手が空いたときに少しずつ先に読んでおく（同時に3枚まで）
+const warmed = new Set();
+export function warmCardImages(cards) {
+  if (typeof window === "undefined") return;
+  const urls = [];
+  (cards || []).forEach((c) => {
+    const u = c && c.i ? cardImageUrl(c) : null;
+    if (u && !warmed.has(u)) warmed.add(u), urls.push(u);
+  });
+  if (!urls.length) return;
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  const one = () =>
+    new Promise((res) => {
+      const im = new Image();
+      im.decoding = "async";
+      im.onload = im.onerror = () => res();
+      im.src = urls.shift();
+    });
+  const lane = async () => {
+    while (urls.length) await one();
+  };
+  idle(() => [lane(), lane(), lane()], { timeout: 1500 });
 }
 
 // 横向きのカード：画像がもともと横長（D2フィールド・禁断フィールドなど）か、
@@ -824,11 +853,12 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
   const url = cardImageUrl(card, img);
   useEffect(() => (setBroken(false), setTries(0)), [url]);
   // 担当 imgretry：公式サイトは一度にたくさん読むと一時的に断る（503）ので、1回の失敗で色の板にせず、
-  // 少し待って読み直す（2回目はアプリのサーバー経由 /cardimg/、3回目以降は公式に印を付けて）。4回失敗したら色の板
-  const src = !url || !tries ? url : tries % 2 ? sameOriginImageUrl(artOrImg(card, img)) + `?r=${tries}` : `${url}?r=${tries}`;
+  // 読み直す（2回目はすぐ公式から直接、3回目以降は少し待って交互に印を付けて）。4回失敗したら色の板
+  const src = !url || !tries ? url : tries % 2 ? officialImageUrl(artOrImg(card, img)) + (tries > 1 ? `?r=${tries}` : "") : `${url}?r=${tries}`;
   const onErr = () => {
     if (tries >= 4) return setBroken(true);
     const n = tries + 1;
+    if (n === 1) return setTries((t) => (t === 0 ? 1 : t));
     setTimeout(() => setTries((t) => (t === n - 1 ? n : t)), 800 * n + Math.random() * 1200);
   };
   useSyncExternalStore(landSub, () => (url ? LAND.get(url) : null));
@@ -860,6 +890,7 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
           src={src}
           alt={card.n}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={onErr}
           onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
@@ -872,6 +903,7 @@ export function CardImage({ card, name, width = 60, onClick, style, img, wide })
       src={src}
       alt={card.n}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={onErr}
       onLoad={(e) => { if (!LAND.has(url) || LAND.get(url) == null) { LAND.set(url, e.currentTarget.naturalWidth > e.currentTarget.naturalHeight); landSubs.forEach((f) => f()); } }}
