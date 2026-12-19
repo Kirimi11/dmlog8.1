@@ -199,6 +199,12 @@ export function fxaRun(x, api) {
 
 // 自分のクリーチャー2体のバトル：パワーの大きいほうが勝ち、負けたほうを破壊（同じなら両方）
 function fightOwn(a, b, api, tapAlso) {
+  // 担当 abyssbattle：「バトルする時、かわりに〜」（ランブル・レクターなど）ならバトルしない
+  if (api.bswapOwnFight && api.bswapOwnFight(a, b, true)) {
+    if (tapAlso) api.change("バトルさせるクリーチャーをタップ", (s) => [a, b].forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
+    api.bswapOwnFight(a, b);
+    return;
+  }
   const s0 = api.s0;
   const pa = powOf(api, s0, a) - qa5BattleMinus(s0, b); // 担当 qa5
   const pb = powOf(api, s0, b) - qa5BattleMinus(s0, a); // 担当 qa5
@@ -240,6 +246,11 @@ export function fxaOact(x, fx, ids, api) {
   if (x.fighter === "none") {
     // 相手のクリーチャー同士
     if (ids.length < 2) return api.flash("バトルさせる相手のクリーチャーが2体そろわないので、バトルしません", 3000), true;
+    if (api.bswapOppPair && api.bswapOppPair(ids[0], ids[1], by, true)) {
+      if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 2));
+      api.bswapOppPair(ids[0], ids[1], by);
+      return true;
+    } // 担当 abyssbattle
     const [o1, o2] = [snap.battle[ids[0]], snap.battle[ids[1]]];
     const [p1, p2] = [oppPow(api, o1), oppPow(api, o2)];
     const lose = [p1 <= p2 ? ids[0] : null, p2 <= p1 ? ids[1] : null].filter((v) => v != null);
@@ -251,6 +262,12 @@ export function fxaOact(x, fx, ids, api) {
   // 選んだ（出した）自分のクリーチャーと
   const me = ((fx.moved || (api.cur && api.cur.moved)) || []).find((id) => s0.z.battle.includes(id));
   if (me == null) return api.flash("バトルさせる自分のクリーチャーがバトルゾーンにないので、バトルしません", 3000), true;
+  if (api.bswapFight && api.bswapFight(me, ids[0], by, true)) {
+    if (x.tapAlso) api.change(`効果：${nm(s0, me)}をタップ`, (s) => (s.cards[me] = { ...s.cards[me], tap: true }));
+    if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
+    api.bswapFight(me, ids[0], by);
+    return true;
+  } // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど）
   const o = snap.battle[ids[0]];
   const op = oppPow(api, o) - qa5BattleMinus(s0, me); // 担当 qa5
   const mp = powOf(api, s0, me) - qa5CardMinus(o && o.n && api.oppCard ? api.oppCard(o.n) : null) - qa6OppTeamMinus(snap, api.oppCard, ids[0]); // 担当 qa5／担当 qa6：相手の場のローズ・キャッスルなど

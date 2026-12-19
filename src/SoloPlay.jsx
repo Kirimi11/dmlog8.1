@@ -21,7 +21,8 @@ import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinci
 import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
-import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
+import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js";
+import { bswapRule, bswapCondOk, bswapPick, bswapText, bswapOwnSteps } from "./fx/bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」（アビスガルド＝ジャシン帝の深淵送りなど） // 担当 s7：制限と置換（W4）
 import { oppAckBusy, atkGate } from "./fx/atkorder.js";
 import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
@@ -3306,6 +3307,81 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const out = s7Remind(s0, ev, { id: myId, atk: ac ? { n: a.by, c: ac } : null });
     if (out.length) setTimeout(() => flash(out.join("／"), 5000), 60);
   };
+  // 担当 abyssbattle：このクリーチャーの「バトルする時、かわりに〜」（能力が生きていて、条件を満たすときだけ）
+  const bswapOf = (s0, id) => {
+    const c = s0.cards[id];
+    if (!s7Live(c) || !s0.z.battle.includes(id)) return null;
+    const r = bswapRule(c.c);
+    if (!r) return null;
+    return bswapCondOk(r, s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c).map((b) => ({ c: s0.cards[b].c })), bzCivs) ? r : null;
+  };
+  // 相手の場のカード（oppSnap.battle の1つ）の「バトルする時、かわりに〜」：条件つきのもの（ダイコン・リーガー）は相手の盤面がわからないので使わない
+  const bswapOppOf = (o) => {
+    if (!o || !o.n || o.sl || o.na || typeof oppCard !== "function") return null;
+    const r = bswapRule(oppCard(o.n));
+    return r && !r.cond ? r : null;
+  };
+  // 置換で動かす（深淵送りは妨げられない）
+  const bswapPlace = (s, id, to) => {
+    if (!to || !s.z.battle.includes(id)) return;
+    if (to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true });
+    else place(s, id, to);
+  };
+  // 自分のクリーチャー me と相手のクリーチャー（oppSnap の位置 oi）のバトルを、置換で置きかえる（効果のバトル）。置きかえたら true
+  const bswapFight = (me, oi, by, dry) => {
+    const s0 = live.current;
+    const o = oppSnap && oppSnap.battle[oi];
+    const pk = s0.z.battle.includes(me) ? bswapPick({ rule: bswapOf(s0, me) }, { rule: bswapOppOf(o) }, !(vs && vsTurnRef.current === "opp")) : null;
+    if (!pk || dry) return !!pk;
+    const r = pk.rule;
+    const myN = `《${s0.cards[me].n}》`;
+    const opN = `相手の《${(o && o.n) || "クリーチャー"}》`;
+    change(pk.by === "me" ? bswapText(r, myN, opN) : bswapText(r, opN, myN), (s) => {
+      if (pk.by === "me") {
+        bswapPlace(s, me, r.self);
+        if (r.untap && s.z.battle.includes(me)) s.cards[me] = { ...s.cards[me], tap: false };
+      } else bswapPlace(s, me, r.foe);
+    });
+    if (pk.by === "me" && r.foe) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: r.foe, text: `${myN}の効果：バトルするかわりに、${r.foe === "abyss" ? "深淵送り" : r.foe === "grave" ? "破壊" : r.foe === "hand" ? "手札に戻す" : "マナゾーンに置く"}` }, by || s0.cards[me].n, [oi]);
+    if (pk.by === "opp" && r.untap) vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "untap", text: `${opN}の効果：バトルするかわりに、このクリーチャーをアンタップ` }, `相手の《${o.n}》`, [oi]);
+    if (pk.by === "opp" && r.ownPick) flash(`${opN}の「自分のクリーチャーを1体手札に戻す」は相手の画面で手で処理してください`, 5000);
+    if (pk.by === "me" && r.ownPick) queue([mkEff(me, s0.cards[me].n, bswapOwnSteps(r).map((y) => ({ ...y, src: me })), "bswap")]);
+    return true;
+  };
+  // 担当 abyssbattle：自分のクリーチャー2体のバトル（「相手のクリーチャーと」のものは使えない）。置きかえたら true
+  const bswapOwnFight = (a, b, dry) => {
+    const s0 = live.current;
+    const ra = bswapOf(s0, a);
+    const rb = bswapOf(s0, b);
+    const pk = bswapPick({ rule: ra }, { rule: rb }, true, false);
+    if (!pk || dry) return !!pk;
+    const [src, foe] = pk.by === "me" ? [a, b] : [b, a];
+    const r = pk.rule;
+    change(bswapText(r, `《${s0.cards[src].n}》`, `《${s0.cards[foe].n}》`), (s) => {
+      bswapPlace(s, foe, r.foe);
+      bswapPlace(s, src, r.self);
+      if (r.untap && s.z.battle.includes(src)) s.cards[src] = { ...s.cards[src], tap: false };
+    });
+    if (r.ownPick) queue([mkEff(src, s0.cards[src].n, bswapOwnSteps(r).map((y) => ({ ...y, src })), "bswap")]);
+    return true;
+  };
+  // 担当 abyssbattle：相手のクリーチャー同士のバトル（oppSnap の位置 i1・i2）。置きかえたら true（条件つき・手札に戻すものは相手の画面で手で）
+  const bswapOppPair = (i1, i2, by, dry) => {
+    const [o1, o2] = [oppSnap && oppSnap.battle[i1], oppSnap && oppSnap.battle[i2]];
+    const pk = bswapPick({ rule: bswapOppOf(o1) }, { rule: bswapOppOf(o2) }, true, false);
+    if (!pk || dry) return !!pk;
+    const [si, fi, so] = pk.by === "me" ? [i1, i2, o1] : [i2, i1, o2];
+    const r = pk.rule;
+    const A = { k: "oact", who: "me", zone: "battle", n: 1 };
+    change(bswapText(r, `相手の《${so.n}》`, `相手の《${(pk.by === "me" ? o2 : o1).n || "クリーチャー"}》`), () => {});
+    if (r.foe && r.self === r.foe) vsOact({ ...A, n: 2, to: r.foe, text: "バトルするかわりに、その2体を動かす" }, by, [si, fi]);
+    else {
+      if (r.foe) vsOact({ ...A, to: r.foe, text: `相手の《${so.n}》の効果：バトルするかわりに動かす` }, by, [fi]);
+      if (r.untap) vsOact({ ...A, to: "untap", text: `相手の《${so.n}》の効果：アンタップ` }, by, [si]);
+    }
+    if (r.ownPick) flash(`相手の《${so.n}》の「自分のクリーチャーを1体手札に戻す」は相手の画面で手で処理してください`, 5000);
+    return true;
+  };
   // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
   const s7Guard = (myId, a) => {
     const s0 = live.current;
@@ -6283,6 +6359,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (m.lose) {
         change("とどめの攻撃が通った", (s) => (s.win = s.win || s.turn || 1));
         vsFinish(true, "direct");
+      } else if (m.battle && m.bsw) {
+        // 担当 abyssbattle：相手の画面で「バトルする時、かわりに〜」に置きかわった（バトルは起きない）
+        const b = m.bsw;
+        const wid = wid0;
+        const DT = { abyss: "深淵送り", grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く" };
+        if (wid && live.current.z.battle.includes(wid)) {
+          const wn = `《${live.current.cards[wid].n}》`;
+          if (b.by === "def" && b.foe) change(`相手の《${b.n}》の効果：バトルするかわりに、${wn}を${DT[b.foe]}`, (s) => bswapPlace(s, wid, b.foe));
+          if (b.by === "atk" && (b.self || b.untap)) change(`${wn}の効果：バトルするかわりに${b.self ? `、${wn}を${DT[b.self]}` : ""}${b.untap ? `、${wn}をアンタップ` : ""}`, (s) => {
+            bswapPlace(s, wid, b.self);
+            if (b.untap && s.z.battle.includes(wid)) s.cards[wid] = { ...s.cards[wid], tap: false };
+          });
+          if (b.by === "atk" && b.own) queue([mkEff(wid, live.current.cards[wid].n, bswapOwnSteps({ ownPick: b.own }).map((y) => ({ ...y, src: wid })), "bswap")]);
+        }
+        flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}${b.by === "def" ? `相手の《${b.n}》の効果で、バトルするかわりにあなたのクリーチャーが${DT[b.foe] || "動きました"}` : `《${b.n}》の効果で、バトルするかわりに${b.foe ? `相手のクリーチャーを${DT[b.foe]}` : "効果を使いました"}`}（バトルは起きません）`, 5000);
       } else if (m.battle && m.myDies != null) {
         // 相手の画面で決まったバトルの結果を反映する
         const wid = wid0;
@@ -6744,6 +6835,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const o = { atk: !!attacker, blk: !attacker && !!s0.oppAtk && s0.oppAtk.blocked === id };
       if (battleSafeS2(c, o) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamBattleSafeS2(s0.cards[b].c, c, o))) out.immune = true;
     }
+    { const bw = bswapOf(s0, id); if (bw) out.bsw = { vsOpp: bw.vsOpp, foe: bw.foe, self: bw.self, untap: bw.untap, ownPick: bw.ownPick }; } // 担当 abyssbattle：攻撃側の「バトルする時、かわりに〜」も相手の画面へ送る
     out.foe = qa5BattleMinus(s0, id); // 担当 qa5：「このクリーチャーがバトルする時、バトルしている相手クリーチャーのパワーを-4000」（死神術士デスマーチなど）
     out.foeT = qa5BattleMinus(s0, id, true); // 担当 qa6：そのうち「このターン」の分（ジャリ）
     return out;
@@ -6754,6 +6846,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (!a || a.ap == null || !s0.cards[myId] || !s0.z.battle.includes(myId)) return null;
     if (s0.cards[myId].c && !isCreature(s0.cards[myId].c)) return null; // クリーチャーではないカードはバトルしない
+    // 担当 abyssbattle：「バトルする時、かわりに〜」：バトルせずに置きかえる（相手のターンなので、攻撃側（相手）の置換が先）
+    {
+      const pk = bswapPick({ rule: bswapOf(s0, myId) }, { rule: (a.am && a.am.bsw) || null }, false);
+      if (pk) {
+        const r = pk.rule;
+        const myN = `《${s0.cards[myId].n}》`;
+        const opN = `相手の《${a.by}》`;
+        change(pk.by === "me" ? bswapText(r, myN, opN) : bswapText(r, opN, myN), (s) => {
+          if (pk.by === "me") {
+            bswapPlace(s, myId, r.self);
+            if (r.untap && s.z.battle.includes(myId)) s.cards[myId] = { ...s.cards[myId], tap: false };
+          } else bswapPlace(s, myId, r.foe);
+          s.oppAtk = false;
+        });
+        if (pk.by === "me" && r.ownPick) queue([mkEff(myId, s0.cards[myId].n, bswapOwnSteps(r).map((y) => ({ ...y, src: myId })), "bswap")]);
+        return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "", bsw: { by: pk.by === "me" ? "def" : "atk", foe: r.foe || null, self: r.self || null, untap: !!r.untap, own: r.ownPick || null, n: pk.by === "me" ? s0.cards[myId].n : a.by } };
+      }
+    }
     const bs = boardStats(s0)[myId];
     const myP = bs ? bs.power : 0;
     const mine = new Set(bs ? [...bs.kws] : []);
@@ -7618,7 +7728,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   // 担当 a（12回目）：いまのターンの印（対戦では相手のターンも分ける）
   const a12Stamp = (s0) => `${s0.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]), qa6AfterFight /* 担当 qa6 */ });
+  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, bswapFight, bswapOwnFight, bswapOppPair, /* 担当 abyssbattle */ setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]), qa6AfterFight /* 担当 qa6 */ });
   // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
   //   もう一度唱える手順そのもの・手札から唱えた時だけの手順（recastDrop）と、それだけのための条件は除く。may なら唱えるかを先に聞く
   const recastEff = (id, may) => {
@@ -9487,6 +9597,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash("このクリーチャーがバトルゾーンにないので、バトルしません", 3000);
         return fxNext();
       }
+      if (bswapFight(fx.src, ids[0], fx.name || "")) return fxNext(); // 担当 abyssbattle：「バトルする時、かわりに〜」
       const oppLose = mp >= op;
       const meLose = op >= mp;
       change(`バトル：《${s0.cards[fx.src].n}》（${mp}）と相手の《${(o && o.n) || "クリーチャー"}》（${op}）${oppLose && meLose ? "→ 相打ち" : oppLose ? "→ 勝ち" : "→ 負け"}`, (s) => {
