@@ -44,6 +44,14 @@ const listIconBtn = (base) => ({ ...base, padding: 9, minWidth: 36, minHeight: 3
 export function setCardTheme(fn) {
   T = fn;
 }
+// 2026-12-20：「デュエル」配色（形も変える）を使っているか
+let GAME_ON = false;
+export function setGameTheme(on) {
+  GAME_ON = !!on;
+}
+export function isGameTheme() {
+  return GAME_ON;
+}
 
 let cardsPromise = null;
 let cardsCache = null;

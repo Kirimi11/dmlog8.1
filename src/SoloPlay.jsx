@@ -7,7 +7,7 @@ import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
-import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
+import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
@@ -11787,7 +11787,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const untappedMana = st.z.mana.filter((id) => !st.cards[id].tap).length;
   const label = { fontSize: 11.5, color: P.sub, display: "flex", alignItems: "center", gap: 6, margin: "8px 0 3px" };
   const row = { display: "flex", gap: 5, flexWrap: "wrap", padding: "2px 0 4px", minHeight: 44, alignItems: "flex-end" };
-  const sbtn = (on, extra) => ({ padding: "7px 10px", minHeight: 36, boxSizing: "border-box", borderRadius: 8, border: on ? "none" : `1px solid ${P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, ...extra });
+  const GM = isGameTheme(); // 2026-12-20：「デュエル」配色のときは、押すボタンを光る青に
+  const sbtn = (on, extra) => ({ padding: "7px 10px", minHeight: 36, boxSizing: "border-box", borderRadius: 8, border: on ? "none" : `1px solid ${P.line}`, background: on ? (GM ? "linear-gradient(180deg,#2f56b8 0%,#1b3378 100%)" : P.accent) : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, ...extra });
   const mini = { padding: "1px 8px", borderRadius: 6, border: `1px solid ${P.line}`, background: P.card, color: P.sub, fontSize: 11, fontFamily: "inherit", cursor: "pointer" };
   const mvBtn = { padding: "7px 2px", borderRadius: 8, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 11.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" };
   const gridBtn = (on) => ({ padding: "10px 4px", borderRadius: 8, border: on ? "none" : `1px solid ${P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
@@ -12094,8 +12095,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const hiOf = (id, zone) => (multi || !pickHi || !pickHi.from.has(zone) ? undefined : pickHi.sel.has(id) ? "on" : pickHi.cands.has(id) ? "cand" : "dim");
   const pickZone = (k) => !!(pickHi && !multi && pickHi.from.has(k));
   const backS = (k, w, extra) => <span key={k} style={{ width: w, height: Math.round(w * 1.4), borderRadius: 2, background: "linear-gradient(135deg,#2a3f7a,#14204a)", border: "1px solid #c9a64a", flexShrink: 0, boxSizing: "border-box", ...extra }} />;
-  const OPP_TINT = "150,62,48";
-  const ME_TINT = "31,42,72";
+  const OPP_TINT = GM ? "224,97,75" : "150,62,48";
+  const ME_TINT = GM ? "94,200,255" : "31,42,72";
   const oppBoard = () => {
     const atkDrop = !!(drag && drag.atk);
     const over = atkDrop && drag.over === "opp" && drag.oppc == null;
@@ -12309,7 +12310,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     while (bw > 38 && per(bw) > avail) bw -= 2;
     const ritW = Math.round(bw * 0.45);
     return (
-      <div data-zone="battle" style={{ position: "relative", flex: 1, minHeight: Math.round(bw * 1.4) + 26, borderRadius: 8, padding: "17px 6px 7px", background: `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
+      <div data-zone="battle" style={{ position: "relative", flex: 1, minHeight: Math.round(bw * 1.4) + 26, borderRadius: 8, padding: "17px 6px 7px", background: GM ? `radial-gradient(circle at 50% 55%, transparent 0 46px, rgba(${ME_TINT},.16) 47px 49px, transparent 50px), rgba(${ME_TINT},.05)` : `rgba(${ME_TINT},.04)`, border: ids.length ? `1px solid rgba(${ME_TINT},.18)` : `1.5px dashed rgba(${ME_TINT},.22)`, display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", transition: "box-shadow .15s", ...zoneGlow("battle") }}>
         <span style={{ position: "absolute", left: 10, top: 2, fontSize: 10, color: P.sub, pointerEvents: "none" }}>バトルゾーン {ids.length}</span>
         {ids.length > 0 && (
           <button onClick={() => openList("battle")} style={{ ...mini, position: "absolute", right: 6, top: 2, fontSize: 10, padding: "0 7px", lineHeight: "15px" }}>
@@ -15453,12 +15454,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {turnHold ? "相手の処理を待っています" : "ターンの終わりの処理中"}
           </button>
         ) : st.turn > 0 && !st.ended ? (
-          <button onClick={endTurn} style={sbtn(true, { padding: "9px 18px", minHeight: 46, fontSize: 15, borderBottom: "3px solid #c9a64a" })}>
+          <button onClick={endTurn} style={sbtn(true, { padding: "9px 18px", minHeight: 46, fontSize: 15, borderBottom: "3px solid #c9a64a", ...(GM ? { minHeight: 50, padding: "9px 22px", borderRadius: 999, border: "2px solid #f0c64a", boxShadow: "0 0 14px rgba(94,200,255,.55), 0 3px 8px rgba(0,0,0,.45)", fontSize: 15.5, letterSpacing: "0.04em" } : {}) })}>
             <Flag size={15} />
             ターン終了
           </button>
         ) : st.turn === 0 && autoRef.current ? null : (
-          <button onClick={nextTurn} style={sbtn(true, { padding: "9px 18px", minHeight: 46, fontSize: 15, borderBottom: "3px solid #c9a64a" })}>
+          <button onClick={nextTurn} style={sbtn(true, { padding: "9px 18px", minHeight: 46, fontSize: 15, borderBottom: "3px solid #c9a64a", ...(GM ? { minHeight: 50, padding: "9px 22px", borderRadius: 999, border: "2px solid #f0c64a", boxShadow: "0 0 14px rgba(94,200,255,.55), 0 3px 8px rgba(0,0,0,.45)", fontSize: 15.5, letterSpacing: "0.04em" } : {}) })}>
             <Play size={15} />
             {st.turn ? `${st.turn + 1}ターン目へ` : "1ターン目へ"}
           </button>

@@ -5,7 +5,7 @@ import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
-import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
+import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -2100,8 +2100,15 @@ const COLOR_ROLES = {
 
 const THEMES = [
   {
+    id: "duel",
+    name: "デュエル（標準）",
+    // 2026-12-20：対戦カードゲームの画面のような、深い青に金のふちの標準の配色（公式の絵や部品は使わず、色と形だけ）。game: true で形も変える
+    game: true,
+    c: { accent: "#2a4fae", accentSoft: "#17234a", accentLine: "#34477c", secondary: "#f0c64a", secondarySoft: "#18213f", paper: "#111a38", paper2: "#0d1530", paper3: "#080d20", lineLight: "#202c55", line: "#3a4a7a", text: "#eef1fa", text2: "#c6cde3", muted: "#9aa6c7", headerBg: "#070b18", headerText: "#eef1fa" },
+  },
+  {
     id: "classic",
-    name: "スタンダード（標準）",
+    name: "スタンダード",
     // 2026-12-19：カードの裏面の紺と金を土台にした標準の配色（前のクリーム色は「クリーム」に残す）
     c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#2f4a6e", secondarySoft: "#eef1f6", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
   },
@@ -2203,6 +2210,82 @@ function th(hex) {
 
 setCardTheme(th);
 
+// 2026-12-20：「デュエル」配色のときだけ、色に加えて形も変える（パネルの角を切る・金のふち・光るボタンなど）
+let GAME_THEME = false;
+const GAME = {
+  bg: "radial-gradient(ellipse at 50% 0%, #1b2a5c 0%, #0b1330 48%, #05081a 100%)",
+  panel: "rgba(16,26,58,.88)",
+  edge: "#c9a64a",
+  edge2: "rgba(201,166,74,.35)",
+  gold: "#f0c64a",
+  hi: "#5ec8ff",
+  btn: "linear-gradient(180deg,#2f56b8 0%,#1b3378 100%)",
+  cut: "polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)",
+  glow: "0 0 14px rgba(94,200,255,.55)",
+  num: "'Rajdhani', 'DIN Alternate', 'Helvetica Neue', sans-serif",
+};
+function gameStyles(st, c) {
+  const out = {};
+  Object.keys(st).forEach((k) => {
+    let v = st[k];
+    if (v && typeof v === "object") {
+      v = { ...v };
+      // 濃い青の地のボタン・選んだタブ：上から下へ少し暗くなる青に、白い字
+      if (v.background === c.accent) {
+        v.background = GAME.btn;
+        if (v.color === c.paper || v.color === c.paper2) v.color = "#ffffff";
+      }
+      // カード状のまとまり：半透明の紺に金の細いふち、角は斜めに
+      if (/Card$/.test(k) && v.border) {
+        v.background = GAME.panel;
+        v.border = `1px solid ${GAME.edge2}`;
+        v.borderRadius = "2px 14px 2px 14px";
+      }
+    }
+    out[k] = v;
+  });
+  const bgPage = { backgroundImage: GAME.bg, backgroundRepeat: "no-repeat", backgroundSize: "100% 900px" };
+  out.page = { ...out.page, ...bgPage };
+  out.gatePage = { ...out.gatePage, ...bgPage };
+  out.header = { ...out.header, background: "linear-gradient(180deg,#0f1a40 0%,#070b18 100%)", borderBottom: `2px solid ${GAME.edge}`, boxShadow: "0 2px 12px rgba(0,0,0,.5)" };
+  out.title = { ...out.title, fontFamily: GAME.num, fontSize: 25, letterSpacing: "0.04em" };
+  out.statCard = { ...out.statCard, background: "linear-gradient(160deg, rgba(42,79,174,.42) 0%, rgba(16,26,58,.94) 60%)", border: `1px solid ${GAME.edge}`, borderRadius: 0, clipPath: GAME.cut, padding: "16px 18px 14px" };
+  out.streakDot = { ...out.streakDot, borderRadius: 3, background: "rgba(0,0,0,.25)" };
+  out.tabBar = { ...out.tabBar, background: "linear-gradient(180deg,#0d1532 0%,#060a18 100%)", borderTop: `1px solid ${GAME.edge}` };
+  out.tabBarBtnActive = { ...out.tabBarBtnActive, color: GAME.gold, textShadow: "0 0 8px rgba(240,198,74,.5)" };
+  out.fab = { ...out.fab, borderRadius: "50%", width: 60, height: 60, background: "radial-gradient(circle at 35% 30%, #4f7be0 0%, #2a4fae 55%, #17306f 100%)", border: `2px solid ${GAME.gold}`, boxShadow: `${GAME.glow}, 0 4px 10px rgba(0,0,0,.5)` };
+  return out;
+}
+
+// 勝率の輪（デュエル配色のホーム）
+function WinRing({ rate, size = 112 }) {
+  const r = (size - 14) / 2;
+  const len = 2 * Math.PI * r;
+  const has = rate != null;
+  const p = has ? Math.max(0, Math.min(100, rate)) / 100 : 0;
+  return (
+    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} style={{ transform: "rotate(-90deg)", filter: "drop-shadow(0 0 6px rgba(240,198,74,.45))" }}>
+        <defs>
+          <linearGradient id="dmRingG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffe38a" />
+            <stop offset="100%" stopColor="#c9952a" />
+          </linearGradient>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(5,8,26,.55)" stroke="rgba(255,255,255,.09)" strokeWidth={9} />
+        {has && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#dmRingG)" strokeWidth={9} strokeLinecap="round" strokeDasharray={`${len * p} ${len}`} />}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <span style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 31, lineHeight: 1, color: GAME.gold, fontVariantNumeric: "tabular-nums" }}>
+          {has ? rate.toFixed(1) : "—"}
+          {has && <span style={{ fontSize: 15, marginLeft: 1 }}>%</span>}
+        </span>
+        <span style={{ fontSize: 10, color: "#9aa6c7", marginTop: 3, letterSpacing: "0.08em" }}>勝率</span>
+      </div>
+    </div>
+  );
+}
+
 function themeStyleTree(node, map) {
   if (typeof node === "string") {
     return node.replace(/#[0-9a-fA-F]{6}/g, (h) => map[h.toLowerCase()] || h);
@@ -2219,18 +2302,38 @@ function themeStyleTree(node, map) {
 }
 
 export default function BattleRecord() {
-  const [themeId, setThemeId] = useState("classic");
+  const [themeId, setThemeId] = useState("duel");
   const [themeOpen, setThemeOpen] = useState(false);
   const activeTheme = getTheme(themeId);
   const colorMap = useMemo(() => buildColorMap(activeTheme), [activeTheme]);
   ACTIVE_COLOR_MAP = colorMap;
-  const styles = useMemo(() => themeStyleTree(baseStyles, colorMap), [colorMap]);
+  GAME_THEME = !!activeTheme.game;
+  setGameTheme(GAME_THEME);
+  const styles = useMemo(() => {
+    const st = themeStyleTree(baseStyles, colorMap);
+    return activeTheme.game ? gameStyles(st, activeTheme.c) : st;
+  }, [colorMap, activeTheme]);
 
   useEffect(() => {
     (async () => {
       try {
         const res = await window.storage.get(THEME_KEY, false);
-        if (res && res.value) setThemeId(res.value);
+        // 2026-12-20：新しい標準「デュエル」に一度だけ切り替える（前の標準・ダーク・クリームを使っていた人も）。そのあと選び直した配色はそのまま
+        let moved = false;
+        try {
+          moved = localStorage.getItem("dmlog_theme_v3") === "1";
+          localStorage.setItem("dmlog_theme_v3", "1");
+        } catch {
+          moved = true;
+        }
+        if (!moved && (!res || !res.value || ["classic", "dark", "cream"].includes(res.value))) {
+          setThemeId("duel");
+          try {
+            await window.storage.set(THEME_KEY, "duel", false);
+          } catch {
+            // 保存できなくても今回は新しい配色で出す
+          }
+        } else if (res && res.value) setThemeId(res.value);
       } catch {
         // 保存された配色がなければ標準のまま
       }
@@ -6333,7 +6436,7 @@ export default function BattleRecord() {
 
   return (
     <div style={styles.page}>
-      <style>{fontImport}</style>
+      <style>{(GAME_THEME ? "@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');\n" : "") + fontImport}</style>
 
       <header style={{ ...styles.header, position: "relative" }}>
         <button
@@ -6364,7 +6467,9 @@ export default function BattleRecord() {
         </button>
         <div style={styles.headerRow}>
           <Swords size={20} color="#c9a64a" strokeWidth={2.4} />
-          <h1 style={styles.title}>DmLog</h1>
+          <h1 style={styles.title}>
+            Dm<span style={{ color: "#f0c64a" }}>Log</span>
+          </h1>
         </div>
       </header>
 
@@ -6481,7 +6586,7 @@ export default function BattleRecord() {
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
                     }}
-                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
+                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${main ? GAME.gold : GAME.edge2}`, borderRadius: 0, clipPath: GAME.cut, background: main ? "linear-gradient(100deg,#2f56b8 0%,#1b3378 70%,#14265c 100%)" : GAME.panel, boxShadow: main ? "inset 0 0 18px rgba(94,200,255,.25)" : "none", minHeight: main ? 84 : 104 } : {}) }}
                   >
                     <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
                     <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
@@ -6658,7 +6763,7 @@ export default function BattleRecord() {
             ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
-            ["theme", "配色を変える", "全体の色を9種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
@@ -8488,12 +8593,36 @@ export default function BattleRecord() {
       {screen === "home" && (
       <>
       <section style={styles.statCard}>
+        {GAME_THEME ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <WinRing rate={stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate : null} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, color: "#9aa6c7", letterSpacing: "0.1em" }}>総合成績</div>
+              <div style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 26, lineHeight: 1.15, color: "#eef1fa", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                {stats.overall.win}
+                <span style={{ fontSize: 13, color: "#9aa6c7", margin: "0 6px 0 2px" }}>勝</span>
+                {stats.overall.lose}
+                <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>敗</span>
+                {stats.overall.draw ? (
+                  <>
+                    <span style={{ marginLeft: 6 }}>{stats.overall.draw}</span>
+                    <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>分</span>
+                  </>
+                ) : null}
+              </div>
+              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{stats.overall.total}戦</div>
+            </div>
+          </div>
+        ) : (
+        <>
         <div style={styles.rateBlock}>
           {/* 引き分けは勝率に入れない。勝ち・負けが0のときは「—」 */}
           <span style={styles.rateNumber}>{stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate.toFixed(1) : "—"}</span>
           {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
         <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
+        </>
+        )}
 
         {streak.length > 0 && (
           <div style={styles.streakRow}>
