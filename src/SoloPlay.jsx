@@ -6154,12 +6154,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     else queue([mkEff(h, nm, [pick, { k: "self", to: "cast", ifPrev: true, src: h }], "ninja")]);
   };
   const ninja = (h, why) => {
+    // 担当 spec：ニンジャ・ストライクは「コストを支払わずに召喚」なので「召喚によって出た時」を使う（rules-notes の「ニンジャ・ストライクは使わない側」の暫定をやめる）
+    const sum0 = sumRef.current;
+    sumRef.current = h;
+    try {
     change(`ニンジャ・ストライク：《${live.current.cards[h].n}》をコストを支払わずに召喚${why ? "（条件外）" : ""}`, (s) => {
       s.oppAtk = { ...(s.oppAtk && typeof s.oppAtk === "object" ? s.oppAtk : {}), nj: "ninja" }; // 担当 a20：1回の攻撃に1回まで
       place(s, h, "battle");
       s.cards[h] = { ...s.cards[h], ninja: true };
     });
     if (opt.auto) startFx(h, "creature");
+    } finally {
+      sumRef.current = sum0; // 担当 spec
+    }
     { const hc = live.current.cards[h] && live.current.cards[h].c; if (opt.auto && hc && [hc, ...(hc.b || [])].some((f) => (f.r || []).includes("シノビ"))) queue(live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length).flatMap((b) => ninjaA18(live.current.cards[b].c).map((a) => mkEff(b, live.current.cards[b].n, a.steps.map((y) => ({ ...y, src: b })), "a18ninja")))); } // 担当 a18：「自分のシノビの「ニンジャ・ストライク」を使った時」
   };
   const oppAttackEnd = (turnEnd) => {
@@ -8238,6 +8245,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 matakanarazu：効果でこのカード自身を動かす（手で「する」を押した時も、自動で進めた時も同じ出し方）。
   // バトルゾーンの外から出たら「出た時」の能力を返す（noEtb：エスケープなどで残るだけのときは返さない）
   const selfPutOut = (id, x, ev) => {
+    // 担当 spec：「コストを支払わずに召喚」（メクレイド・S・トリガーの進化など sum:true）も召喚なので「召喚によって出た時」を使う
+    const sum0 = sumRef.current;
+    if (x.sum && x.to === "battle") sumRef.current = id;
+    try {
     const s0 = live.current;
     const from = zoneOf(s0, id);
     if (from || parentOf(s0, id))
@@ -8246,6 +8257,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (ev) stackEvo(s, id, ev);
       });
     return x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : [];
+    } finally {
+      sumRef.current = sum0; // 担当 spec
+    }
   };
   const effFor = (id, mode) => {
     // 置換効果でバトルゾーンに出なかったクリーチャーは「出た時」を使えない
@@ -10692,8 +10706,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 担当 twin：コストを支払わずに「実行・使う・召喚」したクリーチャー（メクレイド・S・トリガーなど）は召喚して出る（「召喚以外の方法で出る時」に当たらない）。相手の画面は記録の「コストを支払わずに召喚」で見分ける
     magHoldRef.current = mode === "spell" ? null : { id, effs: [] }; // 担当 magnum
+    // 担当 spec：S・トリガー・効果で「コストを支払わずに召喚」したクリーチャーも召喚なので、「召喚によって出た時」を使う（総合ルール 112.3a・112.3g：コストなしの実行も召喚。sumRef は doUse だけが立てていた）
+    const sum0 = sumRef.current;
+    if (mode === "creature" && to === "battle" && isCreature(c)) sumRef.current = id;
+    try {
     change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : isCreature(c) ? "コストを支払わずに召喚" : "出す"}`, (s) => {
       place(s, id, to, { cast: mode === "spell", summon: mode === "creature" && to === "battle" && isCreature(c) });
+      // 担当 spec：S・トリガー・効果で唱えた呪文も「唱えた」ので、「そのターン自分が呪文を唱えていれば」・回数の制限に数える（doUse と同じ数え方）
+      if (mode === "spell") s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 };
       // 担当 a（13回目）：効果・S・トリガーで唱えたコスト5以上の呪文も「このターンにコスト5以上の呪文を使った」に数える（ラクリマ・クロウラー）
       if (mode === "spell" && (costOf(isSpell(c) ? c : spellFaceOf(c) || c) || 0) >= 5) s.big5 = a12Stamp(s);
     });
@@ -10714,6 +10734,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (/クロスギア/.test(c.t || "") && hasKwLine(c, "S・トリガーX") && live.current.z.battle.some((b) => b !== id && isCreature(live.current.cards[b].c))) return [{ k: "crossto", src: id }, ...stepsFor(id, mode)];
     return stepsFor(id, mode);
+    } finally {
+      sumRef.current = sum0; // 担当 spec
+    }
   };
 
   // ---------- CPU対戦（実験）：cpuMode のとき、この画面をCPUが動かす ----------

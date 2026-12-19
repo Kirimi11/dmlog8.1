@@ -13,6 +13,9 @@
 - 試しのデプロイは、Vercel の dmlog 系のうち dmlog8-1・dmlog6-0 以外（dmlog, dmlog2.0, dmlog3-0〜dmlog8-0, dmlog8-0-2hth, dmlog-links など）を自由に使ってよい。dmlog8-1（公開中）と dmlog6-0（ほかの人が見ている）には触れない。Vercel API（api.vercel.com）はこの環境から認証済みで使える。
 - 自動モードの安全チェックで push などが止められたら、理由と必要な許可を短く伝えてユーザーに判断してもらう。
 
+## 対戦エンジンを触る前に（必読）
+- **対戦・一人回し・CPU・効果の処理（src/SoloPlay.jsx・src/effects.js・src/fx・src/versus.js・src/cpu*.js）に触る前に、必ず docs/engine-spec/README.md を読む**。直したら `npm test`、読み取りを変えた時は `npm run parse:save`（変更前）／`npm run parse:diff`（変更後）。
+
 ## ユーザーへの伝え方
 - 説明・報告・質問はすべて日本語。途中の一言・進捗の一覧・スクショの説明にも英語の文を1つもまぜない（何度も注意されている）。エラーや英語の資料は日本語に直して伝える（コマンド名・ファイル名はそのまま）。
 - プログラミングはほぼ初心者。専門用語は避けるか一言で意味を添え、「何ができたか・どう使うか」を中心に。
@@ -57,7 +60,7 @@
 - 他サイトの調査：docs/deckmaker-notes.md（DECK MAKER）、docs/duelhub-notes.md（DUEL HUB の一人回し）。
 - 自動化したカードの一覧：docs/auto-cards-*.md（必要なときだけ grep）。
 - Claude Code の使い方（トークン節約・エージェント）：docs/claude-code-guide.md。
-- 対戦エンジンの仕様書：docs/engine-spec/README.md（効果処理・対戦・CPUを触る前に必読の12か条。ルールの番号つきの根拠は docs/engine-spec/02-rules-model.md。ブランチ claude/engine-spec から入る）。効果の読み取りを変えたら `npm run parse:save`（変更前）→ `npm run parse:diff`（変更後）で全カードの差分を確かめる。
+- 対戦エンジンの仕様書：docs/engine-spec/README.md（短い必読ページ・12か条。くわしい章：構造・公式ルールの番号つきの根拠 02-rules-model.md・実装の約束・過去の不具合・未解決・テストケース）。効果の読み取りを変えたら `npm run parse:save`（変更前）→ `npm run parse:diff`（変更後）で全カードの差分を確かめる。
 - 主なファイル：一人回し・対戦・CPUの操作は src/SoloPlay.jsx、効果文を手順にするのは src/effects.js と src/fx/、記録・設定・書き出しは src/BattleRecord.jsx、デッキ作成は src/cards.jsx、CPUの頭は src/cpu*.js。
 - 新しい仕組みを足したら、該当する docs/features/*.md に1〜3行で追記する（CLAUDE.md には書かない）。
 
