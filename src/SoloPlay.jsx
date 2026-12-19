@@ -8,6 +8,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
+import { revealToHand, cardTextOf } from "./fx/reveal.js"; // 担当 reveal
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
@@ -750,6 +751,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     deck: st.z.deck.length,
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
     rv: st.rv || undefined, // 最後に公開したカード
+    rva: st.rva && st.rva.length ? st.rva : undefined, // 担当 reveal：手札に加える時に見せたカード（この対戦の分。CPUの見えたカードに入れる）
     turn: st.turn,
     ended: !!st.ended,
     dn: String(dn || "").slice(0, 60), // 使っているデッキの名前（相手の記録に入る）
@@ -8514,8 +8516,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 公開した（表向きにした）山札のカードを覚える：相手の画面にも見せる（rv）。戻すまで reveal
   const markReveal = (s, ids, by) => {
     s.reveal = true;
-    s.rv = { k: ((s.rv && s.rv.k) || 0) + 1, names: ids.map((id) => s.cards[id].n), by: by || "" };
+    s.rv = { k: Math.max(((s.rv && s.rv.k) || 0) + 1, Date.now()), names: ids.map((id) => s.cards[id].n), by: by || "" }; // 担当 reveal：始め直した対戦でも前の番号と重ならないように（確認した番号 rvSeen と同じだと出なかった）
   };
+  // 担当 reveal：条件つきで手札に加えるカードを相手に見せる（rv の hand。山札の公開と同じ確認の画面を相手に出す）
+  const markHandRv = (s, ids, by) => {
+    const names = ids.map((id) => s.cards[id] && s.cards[id].n).filter(Boolean);
+    if (!names.length) return;
+    s.rv = { k: Math.max(((s.rv && s.rv.k) || 0) + 1, Date.now()), names, by: by || "", hand: 1 };
+    s.rva = [...(s.rva || []), ...names].slice(-60);
+  };
+  const handRvOf = (x, s0, ids, src) => revealToHand(x, { lookFrom: s0.lookFrom, text: cardTextOf(s0.cards[src] && s0.cards[src].c), faceUp: x.from === "shield" && ids.every((id) => s0.cards[id] && s0.cards[id].up) }); // 担当 reveal
   const untilLook = (x, s0) => {
         const need = x.n || 1;
         const ids = [];
@@ -8800,6 +8810,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return [];
         }
         if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
+        const srcA = fxRef.current && fxRef.current.src; // 担当 reveal
+        if (handRvOf(x, s0, ids, srcA)) change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}を相手に見せる（手札に加えるカード）`, (s) => markHandRv(s, ids, (s.cards[srcA] || {}).n));
         change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from /* 担当 onikiri：シールドから動かしたときはシールド */, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
@@ -10088,8 +10100,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // ～そして覚醒へ…～などで与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
       const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
+      const hrv = x.to === "hand" && ids.length && handRvOf(x, st, ids, fx.src); // 担当 reveal：条件つきで山札などから手札に加える時は相手に見せる
       const fzO = (x.from2 || x.from3) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
-      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}`, (s) => {
+      change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}${hrv ? "（相手に見せた）" : ""}`, (s) => {
+        if (hrv) markHandRv(s, ids, (s.cards[fx.src] || {}).n); // 担当 reveal
         (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.from === "hand" && x.to === "grave" && fx.kind === "oppfx" ? { h2opp: true } : {}) /* 担当 handes2 */, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
@@ -11124,7 +11138,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.pol = loadPolicies((cpu && cpu.name) || ALL_ME); // チャットで教えてもらった方針（対戦中に教えてもらったものも、次のターンから効く）
       // 相手のデッキタイプを、見えているカード（マナ・墓地・バトルゾーン・表向きのシールド）から予測する
       if (oppSnap) {
-        const seen = [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...(oppSnap.battle || []).map((x) => x && x.n), ...(oppSnap.shield || [])].filter(Boolean);
+        const seen = [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...(oppSnap.battle || []).map((x) => x && x.n), ...(oppSnap.shield || []), ...(oppSnap.rva || []) /* 担当 reveal：手札に加える時に見せたカード */].filter(Boolean);
         const pr = predictType(seen);
         const arch = pr && pr.prof ? ((loadProfiles()[pr.prof] || {}).notes || {}).arch : "";
         if (pr && pr.conf >= 0.3 && (!r.pred || r.pred.type !== pr.type)) change(`CPUの読み：相手は「${pr.type}」${arch ? `（${arch}）` : ""}のデッキ（見えたカード${pr.hits}枚が一致・確からしさ${Math.round(pr.conf * 100)}%）`, () => {});
@@ -17082,12 +17096,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 対戦：相手が山札から公開した（表向きにした）カードを確認する */}
       {/* 下の処理パネル（処理中の効果・攻撃・ブロック・相手からの依頼など）があるあいだは出さない：知らせるだけの画面が上にかぶさって、 */}
       {/* 効果の「する／しない」などが押せず止まらないように（相手のターンに《アリス・ルピア》で公開したとき、《アドミラル・アレグル》の任意のドローが押せなかった）。パネルが空いたら出す */}
-      {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && !dockAny && (oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
+      {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && !dockAny && (oppSnap.rv.hand ? oppSnap.rv.names : oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
         <Sheet peek P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
-          <b>相手{oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード</b>
-          <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
+          <b data-rvhand={oppSnap.rv.hand ? "1" : undefined}>{oppSnap.rv.hand ? `相手が${oppSnap.rv.by ? `《${oppSnap.rv.by}》で` : ""}手札に加えたカード（公開）` /* 担当 reveal */ : `相手${oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード`}</b>
+          <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.rv.hand ? "条件に合うカードを手札に加えたことを確かめるために見せたカードです。" : oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
-            {(oppSnap.lk || oppSnap.rv.names).map((n, i) => {
+            {(oppSnap.rv.hand ? oppSnap.rv.names : oppSnap.lk || oppSnap.rv.names).map((n, i) => {
               const c = n && cardDb ? findCard(cardDb, n) : null;
               return <div key={i}>{c ? <CardImage card={c} name={n} width={52} onClick={() => onZoom({ c, n })} /> : <CardBack w={52} />}</div>;
             })}
