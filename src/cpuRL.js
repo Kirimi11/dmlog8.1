@@ -223,10 +223,15 @@ export function loadShipped() {
   return shipP;
 }
 // 使うモデル：端末のモデル、なければアプリに入れた重み（読み込んで端末に保存）
+let shippedChecked = false;
 export async function ensureRL() {
   const m = loadRL();
-  if (m) return m;
+  // 端末でまだ何も学んでいない（アプリに入れた重みのまま）なら、アプリの重みが新しくなったときに入れかえる（1回の起動で1回だけ確かめる）
+  const fresh = m && m.base && !(m.real > 0) && !(m.sim > 0) && !(m.bc > 0);
+  if (m && (!fresh || shippedChecked)) return m;
+  shippedChecked = true;
   const s = await loadShipped();
+  if (m && (!s || s.ver === m.base)) return m;
   return s ? saveRL({ ...s, games: 0, real: 0, sim: 0, hist: [], base: s.ver }) : null;
 }
 export function rlOpt() {
