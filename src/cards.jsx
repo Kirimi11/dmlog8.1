@@ -5,6 +5,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncE
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
+import { labOn } from "./cpuLock.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
@@ -21,6 +22,7 @@ export function importRetry(load) {
 }
 const DeckAnalysis = React.lazy(() => importRetry(() => import("./DeckAnalysis.jsx")));
 // スクショ・写真からデッキを作る画面は、開いたときに読み込む（起動を軽くするため）
+const CpuDeckTeach = React.lazy(() => importRetry(() => import("./CpuDeckTeach.jsx"))); // CPUへの動き方（このデッキを使う時）
 const CardScanScreen = React.lazy(() => importRetry(() => import("./scan.jsx")).then((m) => ({ default: m.CardScanScreen })));
 // 分けて読み込む画面を待つあいだの小さな「読み込み中」（画面の操作はふさがない）
 export function LazyFallback() {
@@ -1794,6 +1796,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [findQ, setFindQ] = useState("");
   const [findFmt, setFindFmt] = useState("");
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
+  const [teachFor, setTeachFor] = useState(null); // 「CPUへの動き方」を開いているデッキの id（実験機能を開いた端末だけ）
   const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
   // CPUと対戦：先にデッキを選ばず、すぐCPUを選ぶ画面へ（自分のデッキは対戦の待合画面で選ぶ）。前にCPU対戦で使ったデッキ、なければ一覧の最初
   const cpuAuto = useRef(false);
@@ -2076,6 +2079,24 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                 </div>
                 </>)}
               </div>
+              {!pickMode && labOn() && (l.cards || []).length > 0 && (
+                <div style={{ marginTop: 4 }}>
+                  <button
+                    onClick={() => setTeachFor(teachFor === l.id ? null : l.id)}
+                    aria-expanded={teachFor === l.id}
+                    style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px dashed ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                  >
+                    <NotebookPen size={14} />
+                    CPUへの動き方（このデッキ用）
+                    {teachFor === l.id ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                  {teachFor === l.id && (
+                    <React.Suspense fallback={<div style={{ fontSize: 12, color: T("#8a7a5c"), padding: 6 }}>読み込み中…</div>}>
+                      <CpuDeckTeach P={palette()} names={(l.cards || []).map((x) => x.n)} findC={(n) => findCard(db, n)} />
+                    </React.Suspense>
+                  )}
+                </div>
+              )}
               {!pickMode && <>
               <DeckListView list={l.cards} title={l.name} />
               {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
