@@ -3,7 +3,7 @@
 delete process.env.KV_REST_API_URL;
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.VERCEL;
-const { default: handler } = await import(new URL("../api/sync.js", import.meta.url).href);
+const { default: handler, PART } = await import(new URL("../api/sync.js", import.meta.url).href);
 let fail = 0;
 const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
 const call = (body, method = "POST") => new Promise((resolve) => {
@@ -31,7 +31,7 @@ ok(r.code === 409 && r.j.conflict && r.j.cur.h === "h1", "前の値が変わっ�
 r = await call({ op: "put", id, key: "matches", base: "h1", h: "h2", n: 1, data: "[2]" });
 ok(r.code === 200 && r.j.ver === 2, "前の値どおりなら書ける");
 // 大きい値（3つに分ける）
-const P = "x".repeat(1000000);
+const P = "x".repeat(PART);
 await call({ op: "part", id, up: "up12345678", i: 0, data: P });
 await call({ op: "part", id, up: "up12345678", i: 1, data: P });
 r = await call({ op: "put", id, key: "tournament_photos", base: null, h: "hb", n: 3, up: "up12345678", data: "yz" });
@@ -40,11 +40,13 @@ const g = await Promise.all([0, 1, 2].map((i) => call({ op: "get", id, key: "tou
 ok(g.map((x) => x.j.data).join("") === P + P + "yz", "分けた値を読むと元どおり");
 r = await call({ op: "put", id, key: "tournament_photos", base: "hb", h: "hc", n: 2, up: "nope0000", data: "q" });
 ok(r.code === 409 && r.j.error === "parts", "途中の部分がなければ 409（送り直し）");
-ok((await call({ op: "put", id, key: "x", base: null, h: "h", n: 1, data: "y".repeat(1000001) })).code === 400, "1回で送れるのは100万字まで");
+ok((await call({ op: "put", id, key: "x", base: null, h: "h", n: 1, data: "y".repeat(PART + 1) })).code === 400, "1回で送れる字数に上限");
 r = await call({ op: "del", id, key: "matches", base: "h2" });
 ok(r.code === 200, "消した印を置ける");
 r = await call({ op: "list", id, since: 2 });
 ok(r.j.items.matches && r.j.items.matches.del, "消した印が一覧に出る");
+const S = await import(new URL("../src/cloud/syncCore.js", import.meta.url).href);
+ok(S.CHUNK === PART, "端末の分け方とサーバーの上限が同じ");
 // 回数の制限
 let last;
 for (let i = 0; i < 125; i++) last = await call({ op: "put", id: id2, key: "k" + (i % 3), base: null, h: "h" + i, n: 1, data: "1" });

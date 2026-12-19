@@ -114,8 +114,8 @@ export function decide(k, L, R, base, helpers) {
   return { act: "merge", value: mergeValue(k, L, R, helpers) };
 }
 
-// 大きい値は分けて送る（Vercel のサーバー関数は1回 4.5MB まで。日本語は1文字3バイトなので、100万字ずつ。api/sync.js の PART と同じ）
-export const CHUNK = 1000000;
+// 大きい値は分けて送る（日本語は1文字3バイトなので、30万字ずつ＝1MB 未満。api/sync.js の PART と同じ）
+export const CHUNK = 300000;
 export function splitValue(v) {
   if (v == null) return [];
   const out = [];

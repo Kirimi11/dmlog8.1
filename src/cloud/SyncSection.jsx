@@ -72,7 +72,7 @@ export default function SyncSection({ th = (x) => x, styles = {} }) {
             </div>
             <input
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => (setInput(e.target.value), setMsg(""))}
               placeholder="ABCD-EFGH-JKMN-PQRS"
               autoCapitalize="characters"
               autoCorrect="off"

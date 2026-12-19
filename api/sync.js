@@ -1,6 +1,6 @@
 // 引き継ぎコードでのクラウド保存（Vercel のサーバー関数）。データ置き場は対戦の部屋（api/room.js）と同じ Upstash Redis。
 // コードそのものは送られてこない（ブラウザで SHA-256 にした値 id が来る。ここでもう一度 SHA-256 にした値を置き場の名前にする）。
-// アプリの localStorage のキーごとに置く。大きい値は 100万字ずつに分ける（Vercel の1回の送受信は 4.5MB まで）。
+// アプリの localStorage のキーごとに置く。大きい値は 30万字ずつに分ける（Vercel の1回の送受信は 4.5MB、Upstash の1回の送りは 1MB を目安に）。
 //   POST { op: "list", id, since }                      → { ver, items: { キー: { h, v, n, at } } }   since より新しいものだけ
 //   POST { op: "get", id, key, i }                      → { h, n, data }                              i 番目の部分
 //   POST { op: "part", id, up, i, data }                → { ok }                                      大きい値の途中の部分（10分だけ置く）
@@ -11,8 +11,8 @@ import { createHash } from "node:crypto";
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const TTL = 400 * 24 * 3600; // 1年あまり使わなければ消える（使うたびにのびる）
-const PART = 1000000; // 1つの部分の最大の字数
-const MAX_PARTS = 12; // 1つの値は約1200万字まで
+export const PART = 300000; // 1つの部分の最大の字数（日本語でも1MB未満。Upstash の1回の送りの上限より小さく）
+const MAX_PARTS = 40; // 1つの値は約1200万字まで
 const MAX_TOTAL = 40 * 1024 * 1024; // 1つのコードで約40MB（字数）まで
 const MAX_KEYS = 400;
 const RATE = 120; // 1つのコードで1分に送れる回数
