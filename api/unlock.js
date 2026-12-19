@@ -2,7 +2,7 @@
 // 1) パスワードをサーバーで確かめる → 2) 合っていれば持ち主の LINE に6桁のコードを送る → 3) そのコードが合えば、署名つきの「開いた券」を返す。
 // 券は端末に置き、起動のたびにここで確かめる（端末の記録を書きかえただけでは開かない）。
 // 必要な環境変数（どれかがないと、その機能は「準備中」= 前と同じ端末だけの判定のまま）：
-//   LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（DayLog と同じ LINE の鍵と送り先）
+//   LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify と共有の合言葉。こちらを優先）、または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接送る）
 //   UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（パスワードの SHA-256。作り方は docs/features/app-data.md）
 //   KV_REST_API_URL・KV_REST_API_TOKEN（対戦の部屋と同じデータ置き場。回数制限と使い捨てコードを置く）
 //   UNLOCK_SECRET（任意。券の署名の鍵。ないときは上の鍵から作る）
@@ -79,7 +79,9 @@ const sameHex = (a, b) => {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 };
 const storeOk = () => !!(URL_ && TOKEN) || !process.env.VERCEL;
-const lineOk = () => !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_USER_ID);
+// LINE への送り方：DayLog の送信口（LINE_NOTIFY_URL と LINE_NOTIFY_SECRET。鍵は DayLog だけが持つ）、なければ直接（LINE_CHANNEL_ACCESS_TOKEN と LINE_USER_ID）
+const relayOk = () => !!(process.env.LINE_NOTIFY_URL && process.env.LINE_NOTIFY_SECRET);
+const lineOk = () => relayOk() || !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_USER_ID);
 // その機能を「LINE のコードつき」で開く準備ができているか
 const hashOk = (f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "");
 // 2つの機能は同時に切りかえる（片方だけだと、実験機能の端末の記録からデッキ機能が開けてしまうため）
@@ -119,6 +121,15 @@ async function over(key, limit, ttl) {
 }
 
 async function linePush(text) {
+  if (relayOk()) {
+    const q = await fetch(process.env.LINE_NOTIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-notify-secret": process.env.LINE_NOTIFY_SECRET },
+      body: JSON.stringify({ text }),
+    });
+    if (!q.ok) throw new Error(`LINE relay ${q.status}`);
+    return;
+  }
   const r = await fetch("https://api.line.me/v2/bot/message/push", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}` },
