@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
-import { importTier } from "./tierSamples.js";
+import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
-import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
+import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -1617,7 +1617,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2615,6 +2615,7 @@ export default function BattleRecord() {
   const [periodEditDraft, setPeriodEditDraft] = useState({ reflected: "", excluded: "", winnerPromo: "", best8Promo: "" });
   const [forecastSnapshots, setForecastSnapshots] = useState([]);
   const [globalDataReady, setGlobalDataReady] = useState(false);
+  const [showTierOut, setShowTierOut] = useState(false); // 相手デッキ図鑑：Tier外に落ちた自動のサンプルも出すか
   const loadedBoardRef = useRef(null);
   const weeklyPieRef = useRef(null);
   const [searchRank, setSearchRank] = useState("");
@@ -3999,6 +4000,60 @@ export default function BattleRecord() {
       setError("デッキリストの保存に失敗しました。端末の保存容量が上限に達している可能性があります。");
     }
   };
+
+  // デッキのフォーマットの自動分類を入れたあと、はじめて開いた時に一度だけ「保存されているデッキを正しい分類に直すか」を聞く。
+  // 答えはどちらでも dmlog_fmt_reclass に残し、二度と聞かない（書き出し・引き継ぎコードにも入るので、ほかの端末でも聞かない）。
+  // 変わるデッキがなければ聞かずに済ませる。デッキがまだない時（引き継ぎ前など）は印を付けずに待つ
+  const fmtAsked = useRef(false);
+  useEffect(() => {
+    if (!globalDataReady || fmtAsked.current) return;
+    let done = false;
+    try {
+      done = !!window.localStorage.getItem("dmlog_fmt_reclass");
+    } catch {
+      done = true;
+    }
+    if (done || !deckLists.some((l) => l && l.format !== "duepa" && (l.cards || []).length)) return;
+    fmtAsked.current = true;
+    const mark = (v) => {
+      try {
+        window.localStorage.setItem("dmlog_fmt_reclass", JSON.stringify({ v, at: new Date().toISOString() }));
+      } catch {
+        // ignore
+      }
+    };
+    Promise.all([loadCards(), refreshRegulation()])
+      .then(([db]) => {
+        const { next, changed } = reclassDeckLists(deckLists, db);
+        if (!changed) {
+          mark("same");
+          return;
+        }
+        const yes = window.confirm(
+          `デッキのフォーマット（アドバンス・オリジナル・殿堂ゼロ）を、保存の時に中身から自動で決めるようにしました。\n\n保存されているデッキのうち ${changed}件 の分類が変わります。保存されているレギュレーションを正しいものに変更しますか？\n\n（OK＝変更する／キャンセル＝今のまま。この確認は一度だけです）`
+        );
+        mark(yes ? "changed" : "kept");
+        if (yes) persistDeckLists(next);
+      })
+      .catch(() => {
+        fmtAsked.current = false; // カードが読めなかった時は次に開いた時にもう一度
+      });
+  }, [globalDataReady, deckLists]);
+
+  // 今週の Tier1〜2 のサンプルを相手デッキ図鑑にも入れる（実験機能を開いた端末だけ。tierSamples.js の syncTierProfiles）。
+  // 取り込みのたび（週が変わった時）に、変わったリストを置きかえ、Tier 外に落ちた自動のデッキは図鑑に出さない
+  const profilesRef = useRef(deckProfiles);
+  profilesRef.current = deckProfiles;
+  useEffect(() => {
+    if (!labOk || !globalDataReady) return undefined;
+    const run = () => {
+      const r = syncTierProfiles(profilesRef.current, loadTier());
+      if (r.changed) persistProfiles(r.next);
+    };
+    run();
+    window.addEventListener(TIER_EVENT, run);
+    return () => window.removeEventListener(TIER_EVENT, run);
+  }, [labOk, globalDataReady]);
 
   // デッキリスト作成画面のリストを、相手デッキ図鑑のデッキに付ける（profileId が null なら新しく登録）
   const attachDeckListToProfile = (list, profileId, newName) => {
@@ -7438,10 +7493,16 @@ export default function BattleRecord() {
                 <div style={styles.empty}>該当するデッキがありません</div>
               ) : null;
             })()}
+            {deckProfiles.some(tierHidden) && (
+              <button onClick={() => setShowTierOut((v) => !v)} style={{ ...styles.chip, margin: "6px 0" }}>
+                {showTierOut ? "Tier外に落ちたサンプルを隠す" : `Tier外に落ちたサンプル（${deckProfiles.filter(tierHidden).length}件）も見る`}
+              </button>
+            )}
             <div style={styles.profileList}>
               {deckProfiles
                 .filter((p) => {
                   const q = normDeckName(deckDbQuery);
+                  if (tierHidden(p) && !showTierOut) return false;
                   return (
                     !q ||
                     [p.deckType, p.finish, ...(p.aliases || []), ...(p.similarDecks || [])]
