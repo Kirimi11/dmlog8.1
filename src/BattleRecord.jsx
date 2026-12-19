@@ -2093,6 +2093,9 @@ const COLOR_ROLES = {
   text: ["#2b2620"],
   text2: ["#5c5240", "#4a4130"],
   muted: ["#8a7a5c", "#a89a7e", "#a89c80", "#7a6f5d"],
+  // 2026-12-19：上の見出しの帯（テーマに無ければこの色のまま＝紺の帯に白い字）
+  headerBg: ["#1f2a49"],
+  headerText: ["#fdfaf5"],
 };
 
 const THEMES = [
@@ -2140,7 +2143,8 @@ const THEMES = [
   {
     id: "dark",
     name: "ダーク",
-    c: { accent: "#e0705a", accentSoft: "#3a2621", accentLine: "#5a3a32", secondary: "#7fa3c4", secondarySoft: "#232c35", paper: "#25221e", paper2: "#1d1b18", paper3: "#1a1815", lineLight: "#35312b", line: "#4a453c", text: "#efe9dc", text2: "#cdc4b0", muted: "#9d937d" },
+    // 2026-12-19：茶色がかった暗い色から、カードの裏の紺に近い暗い色と青・金に変えた
+    c: { accent: "#4a6fc4", accentSoft: "#1e2840", accentLine: "#33466f", secondary: "#c9a64a", secondarySoft: "#29251a", paper: "#1b202c", paper2: "#161a24", paper3: "#10131a", lineLight: "#262c3a", line: "#363e50", text: "#e9ecf2", text2: "#c3c9d5", muted: "#8c94a7", headerBg: "#161a24", headerText: "#e9ecf2" },
   },
 ];
 
@@ -2238,7 +2242,7 @@ export default function BattleRecord() {
     try {
       document.body.style.background = activeTheme.c.paper3;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", activeTheme.c.accent); // 上の見出しの帯と同じ色
+      if (meta) meta.setAttribute("content", activeTheme.c.headerBg || "#1f2a49"); // 上の見出しの帯と同じ色
     } catch {
       // ignore
     }
@@ -6255,7 +6259,7 @@ export default function BattleRecord() {
             border: "1px solid rgba(255,255,255,.45)",
             borderRadius: 8,
             background: "transparent",
-            color: th("#fdfaf4"),
+            color: th("#fdfaf5"),
             fontSize: 13,
             fontWeight: 700,
             fontFamily: "inherit",
@@ -6561,7 +6565,7 @@ export default function BattleRecord() {
             ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
-            ["theme", "配色を変える", "全体の色を8種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            ["theme", "配色を変える", "全体の色を9種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             ["deckfeat", "デッキ機能", deckOk ? "デッキ：使えます" : "コードを入れると使えます", Layers, false, null],
             ...(deckOk ? [["lab", "実験機能", labOk ? "CPU対戦：使えます" : "コードを入れると使えます", FlaskConical, false, null]] : []),
             ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
@@ -11339,8 +11343,8 @@ const baseStyles = {
   },
   header: {
     padding: "calc(env(safe-area-inset-top) + 12px) 16px 12px",
-    background: "#b5432e",
-    color: "#fdfaf4",
+    background: "#1f2a49",
+    color: "#fdfaf5",
     borderBottom: "3px solid #c9a64a",
   },
   headerRow: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", rowGap: 6, minHeight: 34 },
