@@ -151,6 +151,11 @@ export function makeLearner(model, decks, opt = {}) {
     get model() {
       return st.model;
     },
+    // ほかで学んだモデル（あなたとの対戦の結果）に入れかえる。ためていた勾配は捨てる
+    reset(m) {
+      st.model = cleanModel(m);
+      st.g = zero();
+    },
     step() {
       const dA = decks[Math.floor(rnd() * decks.length)];
       const dB = decks[Math.floor(rnd() * decks.length)];

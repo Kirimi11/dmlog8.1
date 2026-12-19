@@ -1,10 +1,11 @@
 // CPUのAIが迷ったときだけ Gemini に聞く（担当 cpurl）。端末の Gemini キー（src/gemini.js。無料枠の回数はデッキの読み取りと共通）。
 // ・「迷ったときは Gemini に聞く」をオンにした端末だけ（cpuRL.js の rlOpt().gem）。キーがなければ聞かない
+// ・聞くのは：マナ・使うカード（AIの自信が低い時）、とどめを狙うか（打点は足りそうだがブロッカーがいる時）、自動で処理できない自分の効果（引く・マナに置く・何もしない）
 // ・1回の対戦で GEM_PER_GAME 回まで。無料枠の残りが GEM_KEEP 回以下なら聞かない（デッキの読み取りのために残す）
 // ・GEM_TIMEOUT ミリ秒で答えがなければ、AI（学習したモデル）の判断のまま進める
 import { readGeminiKey, callGemini, readGeminiUsage, GEMINI_DAILY_LIMIT } from "./gemini.js";
 
-export const GEM_PER_GAME = 2;
+export const GEM_PER_GAME = 3; // マナ・使うカード・とどめの確認・手で処理の効果をあわせて
 export const GEM_KEEP = 5;
 export const GEM_TIMEOUT = 6000;
 export const GEM_CONF = 45; // AIの自信がこれより低いとき「迷った」とする
@@ -38,17 +39,68 @@ export function parseGemAnswer(text, n) {
   const i = m ? +m[0] - 1 : -1;
   return i >= 0 && i < n ? i : null;
 }
-// 聞く：番号（0 から）か null（キーなし・回数切れ・時間切れ・読めない）
-export async function consultGemini(kind, cands, sit, opt = {}) {
+// 聞く（共通）：答えの文か null（キーなし・回数切れ・時間切れ）
+async function ask(text, opt = {}) {
   try {
     const st = await gemLeft();
     if (!st.key || st.left <= 0) return null;
     const key = await readGeminiKey();
-    const call = (opt.call || callGemini)(key, [{ text: gemPrompt(kind, cands, sit) }], 60);
+    const call = (opt.call || callGemini)(key, [{ text }], 60);
     const to = new Promise((res) => setTimeout(() => res(null), opt.timeout || GEM_TIMEOUT));
-    const ans = await Promise.race([call.catch(() => null), to]);
-    return ans == null ? null : parseGemAnswer(ans, cands.length);
+    return await Promise.race([call.catch(() => null), to]);
   } catch {
     return null;
   }
+}
+// マナ・使うカード：番号（0 から）か null
+export async function consultGemini(kind, cands, sit, opt = {}) {
+  const ans = await ask(gemPrompt(kind, cands, sit), opt);
+  return ans == null ? null : parseGemAnswer(ans, cands.length);
+}
+const sitText = (sit) => `${sit.turn}ターン目、自分のシールド${sit.shield}枚・手札${sit.hand}枚、相手のシールド${sit.oshield}枚・手札${sit.ohand == null ? "?" : sit.ohand}枚`;
+// とどめを狙う場面か：打点は足りる（ブロッカーを考えなければ）が、相手にブロッカーがいてふつうの計算では足りない
+export function hardLethal(ctx, brks) {
+  const sum = (brks || []).reduce((a, b) => a + b, 0);
+  return !!ctx && !ctx.lethal && (ctx.oblk || 0) > 0 && (brks || []).length > (ctx.oblk || 0) && sum >= (ctx.oshield || 0) + 1;
+}
+export function lethalPrompt(me, opp, sit) {
+  return [
+    "あなたはデュエル・マスターズの上級者です。このターンに全員で攻撃してとどめを狙うべきか答えてください。",
+    `場面：${sitText(sit)}。`,
+    `自分の攻撃できるクリーチャー：${me.map((x) => `《${x.n}》パワー${x.p}${x.b > 1 ? `・${x.b}枚ブレイク` : ""}`).join("、")}`,
+    `相手のクリーチャー：${opp.length ? opp.map((x) => `《${x.n}》パワー${x.p}${x.blk ? "・ブロッカー" : ""}${x.tap ? "・タップ" : ""}`).join("、") : "なし"}`,
+    "答えは「はい」か「いいえ」だけを書いてください。",
+  ].join("\n");
+}
+export const parseYes = (t) => (/はい|yes/i.test(String(t || "")) ? true : /いいえ|no/i.test(String(t || "")) ? false : null);
+export async function consultLethal(me, opp, sit, opt = {}) {
+  const ans = await ask(lethalPrompt(me, opp, sit), opt);
+  return ans == null ? null : parseYes(ans);
+}
+// 自動で処理できない自分の効果：アプリで動かせる簡単な手順（自分の山札から引く・山札の上をマナへ・何もしない）のどれかを選んでもらう
+export const MANUAL_ACTS = [
+  { k: "draw", label: "自分の山札からカードを引く" },
+  { k: "mana", label: "自分の山札の上のカードをマナゾーンに置く" },
+  { k: "none", label: "このどちらでもない（何もしない）" },
+];
+export function manualPrompt(name, text, sit) {
+  return [
+    "あなたはデュエル・マスターズの上級者です。次の効果を、下の手順のどれか1つにすると何になりますか。",
+    `カード：《${name}》`,
+    `効果：${String(text).replace(/\s+/g, " ").slice(0, 200)}`,
+    `場面：${sitText(sit)}。`,
+    ...MANUAL_ACTS.map((a, i) => `${i + 1}. ${a.label}`),
+    "答えは「番号 枚数」の形で書いてください（例：1 2）。3 のときは 3 だけ。",
+  ].join("\n");
+}
+export function parseManual(t) {
+  const m = String(t || "").normalize("NFKC").match(/(\d+)(?:\D+(\d+))?/);
+  if (!m) return null;
+  const a = MANUAL_ACTS[+m[1] - 1];
+  if (!a) return null;
+  return { k: a.k, n: a.k === "none" ? 0 : Math.max(1, Math.min(3, +(m[2] || 1))) };
+}
+export async function consultManual(name, text, sit, opt = {}) {
+  const ans = await ask(manualPrompt(name, text, sit), opt);
+  return ans == null ? null : parseManual(ans);
 }

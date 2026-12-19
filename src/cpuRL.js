@@ -10,15 +10,20 @@ export const RL_KEY = "dmlog_cpu_rl"; // 端末ごとのモデル（書き出し
 export const RL_OPT = "dmlog_cpu_rl_opt"; // { on, gem }（AIを使う・迷ったら Gemini に聞く）
 export const RL_EV = "dmlog-cpu-rl";
 // 足す点の上限（cap×tanh(w・特徴)）：マナ・使うカードは点（だいたい -10〜+15）に ±4、攻撃・ブロックは確率（0〜1）に ±0.4
-export const RL_CAP = { charge: 4, use: 4, atk: 0.4, blk: 0.4, aim: 0.4 };
-export const KINDS = ["charge", "use", "atk", "blk", "aim"];
-export const FEAT_N = { charge: 16, use: 16, atk: 14, blk: 11, aim: 12 };
+export const RL_CAP = { charge: 4, use: 4, atk: 0.4, blk: 0.4, aim: 0.4, tgt: 4, ord: 1 };
+export const KINDS = ["charge", "use", "atk", "blk", "aim", "tgt", "ord"];
+// 候補から1つ選ぶ判断（softmax）。ほかは「する／しない」の確率
+export const PICK_KINDS = ["charge", "use", "tgt", "ord"];
+// 特徴は後ろに足していく（前の版のモデルの重みがそのまま使えるように）
+export const FEAT_N = { charge: 21, use: 21, atk: 18, blk: 13, aim: 12, tgt: 10, ord: 10 };
 export const FEAT_LABEL = {
-  charge: ["コスト", "今使える", "重なり", "新しい文明", "多色", "クリーチャー", "呪文", "ドロー", "マナ加速", "除去", "ブロッカー", "S・トリガー", "重すぎる", "序盤×コスト", "除去×相手の数", "S・トリガー×自分のシールド"],
-  use: ["コスト", "クリーチャー", "呪文", "ドロー", "マナ加速", "除去", "ハンデス", "ブロッカー", "パワー", "ブレイク数", "スピードアタッカー", "除去×相手の数", "クリーチャー×相手のシールド少", "ドロー×手札少", "ブロッカー×自分のシールド少", "マナの使い切り"],
-  atk: ["かたより", "パワー", "ブロッカー", "相手のシールド", "自分のシールド", "相手の数", "相手のほうが強い", "相手のブロッカー", "ブロッカーより強い", "盤面の差", "ふつうの強さ", "ブレイク数", "ターン", "相手の手札"],
+  charge: ["コスト", "今使える", "重なり", "新しい文明", "多色", "クリーチャー", "呪文", "ドロー", "マナ加速", "除去", "ブロッカー", "S・トリガー", "重すぎる", "序盤×コスト", "除去×相手の数", "S・トリガー×自分のシールド", "切り札", "序盤用", "同じ文明の手札", "ターン×今使える", "手札の多さ×コスト"],
+  use: ["コスト", "クリーチャー", "呪文", "ドロー", "マナ加速", "除去", "ハンデス", "ブロッカー", "パワー", "ブレイク数", "スピードアタッカー", "除去×相手の数", "クリーチャー×相手のシールド少", "ドロー×手札少", "ブロッカー×自分のシールド少", "マナの使い切り", "切り札", "ターン", "相手のブロッカー×クリーチャー", "除去×相手に大型", "相手より強い"],
+  atk: ["かたより", "パワー", "ブロッカー", "相手のシールド", "自分のシールド", "相手の数", "相手のほうが強い", "相手のブロッカー", "ブロッカーより強い", "盤面の差", "ふつうの強さ", "ブレイク数", "ターン", "相手の手札", "自分の手札", "シールドを割り切れる", "攻撃できる数", "相手の次のとどめ"],
+  tgt: ["パワー", "コスト", "ブレイク数", "ブロッカー", "タップ", "相手のターン", "自分のシールド", "相手のシールド", "とどめが近い", "進化"],
+  ord: ["パワー", "ブレイク数", "ブロッカー", "ブロックされない", "ブロッカーより強い", "相手のブロッカー", "負けるかも", "相手のシールド", "とどめ", "W以上"],
   aim: ["かたより", "相手のパワー", "相手がブロッカー", "相手のコスト", "自分のパワー", "相手のシールド", "自分のシールド", "相手の数", "自分の数", "相手のシールド少", "ターン", "相手の手札"],
-  blk: ["かたより", "攻撃側のパワー", "ブロッカーのパワー", "勝てる", "相打ち", "自分のシールド", "プレイヤーへの攻撃", "ブレイク数", "相手の数", "自分の数", "まだ攻撃できる相手"],
+  blk: ["かたより", "攻撃側のパワー", "ブロッカーのパワー", "勝てる", "相打ち", "自分のシールド", "プレイヤーへの攻撃", "ブレイク数", "相手の数", "自分の数", "まだ攻撃できる相手", "大型の攻撃", "ターン"],
 };
 
 const cl = (x, a = -1, b = 1) => Math.max(a, Math.min(b, Number.isFinite(x) ? x : 0));
@@ -32,21 +37,31 @@ export function featCharge(c, ctx = {}) {
   const mana = n0(ctx.mana != null ? ctx.mana : ctx.turn);
   const t = cl(n0(ctx.turn) / 10, 0, 1);
   const cost = cl(n0(c.cost) / 10, 0, 1.5);
-  return [cost, c.playable ? 1 : 0, c.dup > 0 ? 1 : 0, c.newCiv ? 1 : 0, c.multi ? 1 : 0, tg.creature ? 1 : 0, tg.spell ? 1 : 0, tg.draw ? 1 : 0, tg.boost ? 1 : 0, tg.removal ? 1 : 0, tg.blocker ? 1 : 0, tg.trigger ? 1 : 0, n0(c.cost) > mana + 2 ? 1 : 0, (1 - t) * cost, tg.removal ? cl(n0(ctx.oboard) / 5, 0, 1) : 0, tg.trigger ? 1 - cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1) : 0];
+  return [cost, c.playable ? 1 : 0, c.dup > 0 ? 1 : 0, c.newCiv ? 1 : 0, c.multi ? 1 : 0, tg.creature ? 1 : 0, tg.spell ? 1 : 0, tg.draw ? 1 : 0, tg.boost ? 1 : 0, tg.removal ? 1 : 0, tg.blocker ? 1 : 0, tg.trigger ? 1 : 0, n0(c.cost) > mana + 2 ? 1 : 0, (1 - t) * cost, tg.removal ? cl(n0(ctx.oboard) / 5, 0, 1) : 0, tg.trigger ? 1 - cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1) : 0, roleIs(ctx, c, "fin"), roleIs(ctx, c, "early") || roleIs(ctx, c, "draw"), cl(n0(c.sameCiv) / 5, 0, 1), t * (c.playable ? 1 : 0), cl(n0(ctx.hand) / 8, 0, 1.5) * cost];
 }
+const roleIs = (ctx, c, r) => (ctx && ctx.deck && ctx.deck.roles && ctx.deck.roles[c.n] === r ? 1 : 0);
 export function featUse(c, ctx = {}) {
   const tg = c.tags || {};
   const free = Math.max(1, n0(ctx.free) || n0(ctx.mana) || 1);
-  return [cl(n0(c.cost) / 10, 0, 1.5), tg.creature ? 1 : 0, tg.spell ? 1 : 0, tg.draw ? 1 : 0, tg.boost ? 1 : 0, tg.removal ? 1 : 0, tg.handes ? 1 : 0, tg.blocker ? 1 : 0, cl(n0(c.power) / 10000, 0, 2), cl(n0(c.brk || (tg.creature ? 1 : 0)) / 3, 0, 1.5), c.speed ? 1 : 0, tg.removal ? cl(n0(ctx.oboard) / 5, 0, 1) : 0, tg.creature && n0(ctx.oshield) <= 2 ? 1 : 0, tg.draw ? 1 - cl(n0(ctx.hand) / 6, 0, 1) : 0, tg.blocker ? 1 - cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1) : 0, cl(n0(c.cost) / free, 0, 1)];
+  return [cl(n0(c.cost) / 10, 0, 1.5), tg.creature ? 1 : 0, tg.spell ? 1 : 0, tg.draw ? 1 : 0, tg.boost ? 1 : 0, tg.removal ? 1 : 0, tg.handes ? 1 : 0, tg.blocker ? 1 : 0, cl(n0(c.power) / 10000, 0, 2), cl(n0(c.brk || (tg.creature ? 1 : 0)) / 3, 0, 1.5), c.speed ? 1 : 0, tg.removal ? cl(n0(ctx.oboard) / 5, 0, 1) : 0, tg.creature && n0(ctx.oshield) <= 2 ? 1 : 0, tg.draw ? 1 - cl(n0(ctx.hand) / 6, 0, 1) : 0, tg.blocker ? 1 - cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1) : 0, cl(n0(c.cost) / free, 0, 1), roleIs(ctx, c, "fin"), cl(n0(ctx.turn) / 10, 0, 1.5), tg.creature && n0(ctx.oblk) > 0 ? 1 : 0, tg.removal && ctx.obig ? 1 : 0, tg.creature && n0(c.power) > n0(ctx.omax) ? 1 : 0];
 }
 export function featAtk(a = {}, ctx = {}, edge = 0) {
   const myP = n0(a.p);
-  return [1, cl(myP / 10000, 0, 2), a.blocker ? 1 : 0, cl(n0(ctx.oshield) / 5, 0, 1), cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1), cl(n0(ctx.oboard) / 5, 0, 1.5), n0(ctx.omax) >= myP && n0(ctx.oboard) > 0 ? 1 : 0, n0(ctx.oblk) > 0 ? 1 : 0, n0(ctx.oblk) > 0 && myP > n0(ctx.oblkP) ? 1 : 0, cl((n0(ctx.board) - n0(ctx.oboard)) / 5), cl(edge, 0, 1), cl(n0(a.brk || 1) / 3, 0, 1.5), cl(n0(ctx.turn) / 10, 0, 1.5), ctx.ohand != null ? cl(n0(ctx.ohand) / 8, 0, 1) : 0.5];
+  return [1, cl(myP / 10000, 0, 2), a.blocker ? 1 : 0, cl(n0(ctx.oshield) / 5, 0, 1), cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1), cl(n0(ctx.oboard) / 5, 0, 1.5), n0(ctx.omax) >= myP && n0(ctx.oboard) > 0 ? 1 : 0, n0(ctx.oblk) > 0 ? 1 : 0, n0(ctx.oblk) > 0 && myP > n0(ctx.oblkP) ? 1 : 0, cl((n0(ctx.board) - n0(ctx.oboard)) / 5), cl(edge, 0, 1), cl(n0(a.brk || 1) / 3, 0, 1.5), cl(n0(ctx.turn) / 10, 0, 1.5), ctx.ohand != null ? cl(n0(ctx.ohand) / 8, 0, 1) : 0.5, cl(n0(ctx.hand) / 8, 0, 1.5), n0(a.brk || 1) >= n0(ctx.oshield) ? 1 : 0, cl(n0(ctx.ready) / 5, 0, 1.5), ctx.olethal ? 1 : 0];
 }
 export function featBlk(a = {}, ctx = {}) {
   const ap = n0(a.ap);
   const bp = n0(a.bp);
-  return [1, cl(ap / 10000, 0, 2), cl(bp / 10000, 0, 2), bp > ap ? 1 : 0, bp === ap ? 1 : 0, cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1), a.target === "player" ? 1 : 0, cl(n0(a.breaks || 1) / 3, 0, 1.5), cl(n0(ctx.oboard) / 5, 0, 1.5), cl(n0(ctx.board) / 5, 0, 1.5), cl(n0(a.more) / 3, 0, 1)];
+  return [1, cl(ap / 10000, 0, 2), cl(bp / 10000, 0, 2), bp > ap ? 1 : 0, bp === ap ? 1 : 0, cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1), a.target === "player" ? 1 : 0, cl(n0(a.breaks || 1) / 3, 0, 1.5), cl(n0(ctx.oboard) / 5, 0, 1.5), cl(n0(ctx.board) / 5, 0, 1.5), cl(n0(a.more) / 3, 0, 1), ap >= 6000 ? 1 : 0, cl(n0(ctx.turn) / 10, 0, 1.5)];
+}
+// 効果で相手のクリーチャーを選ぶ（破壊・手札に戻すなど）。o：{ p, cost, b（ブレイク数）, blk, tap, u（進化の下の数） }、x：{ oppTurn, near }
+export function featTgt(o = {}, ctx = {}, x = {}) {
+  return [cl(n0(o.p) / 10000, 0, 2), cl(n0(o.cost) / 10, 0, 1.5), cl(n0(o.b || 1) / 3, 0, 1.5), o.blk ? 1 : 0, o.tap ? 1 : 0, x.oppTurn ? 1 : 0, cl(n0(ctx.shield != null ? ctx.shield : 5) / 5, 0, 1), cl(n0(ctx.oshield) / 5, 0, 1), x.near ? 1 : 0, cl(n0(o.u) / 3, 0, 1)];
+}
+// 攻撃するクリーチャーの順番（先に攻撃する1体）。a：{ p, brk, blocker, unbl }
+export function featOrd(a = {}, ctx = {}) {
+  const p = n0(a.p);
+  return [cl(p / 10000, 0, 2), cl(n0(a.brk || 1) / 3, 0, 1.5), a.blocker ? 1 : 0, a.unbl ? 1 : 0, n0(ctx.oblk) > 0 && p > n0(ctx.oblkP) ? 1 : 0, n0(ctx.oblk) > 0 ? 1 : 0, n0(ctx.oblk) > 0 && p <= n0(ctx.oblkP) ? 1 : 0, cl(n0(ctx.oshield) / 5, 0, 1), ctx.lethal ? 1 : 0, n0(a.brk || 1) >= 2 ? 1 : 0];
 }
 
 // クリーチャーを攻撃するか（プレイヤーのかわりに）。t：倒せる相手のクリーチャー { p, blk, cost }、a：攻撃するクリーチャー { p }
@@ -73,6 +88,7 @@ export function cleanModel(m) {
   e.real = Math.max(0, n0(m.real));
   e.hist = Array.isArray(m.hist) ? trimHist(m.hist.filter((x) => x && (x.r === 1 || x.r === 0 || x.r === 0.5))) : [];
   e.at = n0(m.at);
+  if (m.bc) e.bc = Math.max(0, n0(m.bc)); // あなたのプレーをまねして学んだ判断の数（cpuImitate.js）
   if (m.base) e.base = String(m.base);
   if (m.ev) e.ev = m.ev;
   return e;
@@ -89,7 +105,7 @@ export function rlScore(model, kind, f) {
 
 // ---- 判断の記録（自分との対戦から学ぶ用）と自信 ----
 // 候補から選ぶ（マナ・使う）：s＝最後の点、f＝特徴。いちばん点の高いものを選ぶ。自信＝点の softmax（温度 TEMP）の選んだものの確率
-export const TEMP = { charge: 1.5, use: 1.5 };
+export const TEMP = { charge: 1.5, use: 1.5, tgt: 1.5, ord: 0.5 };
 export function softmax(s, temp = 1) {
   const m = Math.max(...s);
   const e = s.map((x) => Math.exp((x - m) / temp));
@@ -116,7 +132,7 @@ export function rlGrad(recs, R, base = 0.5, model = null) {
   (recs || []).forEach((r) => {
     if (!r || !g[r.k] || !Array.isArray(r.f)) return;
     const n = FEAT_N[r.k];
-    if (r.k === "charge" || r.k === "use") {
+    if (PICK_KINDS.includes(r.k)) {
       if (!(r.f.length > 1) || r.ch == null || !Array.isArray(r.s)) return;
       const T = r.tau || TEMP[r.k];
       const pi = softmax(r.s, T);

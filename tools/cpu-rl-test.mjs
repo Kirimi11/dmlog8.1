@@ -53,13 +53,17 @@ ok(t3.rlRec.length === 0, "覚えた例（お手本など）があればAIの点
 const t4 = { ...ctx0, deck: { want: { C: 5 }, roles: {}, dq: {} }, rl: cheap, rlRec: [] };
 C.rankCharge(cands, null, 4, t4);
 ok(t4.rlRec.length === 0, "デッキに教えた使う予定のターンがあればAIの点は足さない");
-const t5 = { ...ctx0, plan: { charge: "B", keep: {}, steps: [], now: [], later: [] }, rl: cheap, rlRec: [] };
+const planPol = [{ act: { k: "plan", v: "more" } }]; // 「先を考えて」と教えた
+const t5 = { ...ctx0, pol: planPol, plan: { charge: "B", keep: {}, steps: [], now: [], later: [] }, rl: cheap, rlRec: [] };
 C.rankCharge(cands, null, 4, t5);
-ok(t5.rlRec.length === 0, "先読みの計画でマナに置くカードが決まっていればAIの点は足さない");
-// 使うカード：計画で今使うカードがあれば足さない
-const u1 = { ...ctx0, free: 8, plan: { now: ["A"], done: [], later: [], keep: {}, steps: [] }, rl: cheap, rlRec: [] };
+ok(t5.rlRec.length === 0, "計画を強めるよう教えたら、計画で決まったマナにAIの点は足さない");
+const t6 = { ...ctx0, plan: { charge: "B", keep: {}, steps: [], now: [], later: [] }, rl: cheap, rlRec: [] };
+const t6r = C.rankCharge(cands, null, 4, t6);
+ok(t6.rlRec.length === 1 && t6r[0].c.n === "B", "ふつうの計画（自動）にはAIの点も足すが、計画の点のほうが大きい");
+// 使うカード：計画を強めるよう教えたら足さない
+const u1 = { ...ctx0, free: 8, pol: planPol, plan: { now: ["A"], done: [], later: [], keep: {}, steps: [] }, rl: cheap, rlRec: [] };
 C.pickUse(cands, null, 4, [], u1);
-ok(u1.rlRec.length === 0, "計画で今使うカードがあれば使う順にAIの点は足さない");
+ok(u1.rlRec.length === 0, "計画を強めるよう教えたら、使う順にAIの点は足さない");
 const u2 = { ...ctx0, free: 8, rl: cheap, rlRec: [] };
 C.pickUse([card("A", 3), card("B", 5)], null, 4, [], u2);
 ok(u2.rlRec.length === 1 && u2.rlRec[0].k === "use", "計画がなければ使う順にAIの点を足す");
@@ -82,6 +86,17 @@ ok(C.rlBlk(null, { ...ctx0, rl: shy, pol: [{ act: { k: "atk", v: "def" } }] }, {
 const m1 = C.rlAim(null, { ...ctx0, rl: shy }, { p: 2000 }, { p: 5000 }, 0.5);
 ok(m1.f && m1.pr > 0.5, "AIの点でクリーチャーを攻撃する確率が変わる");
 ok(C.rlAim(null, { ...ctx0, rl: shy, pol: [{ act: { k: "aim", v: "pl" } }] }, { p: 2000 }, { p: 5000 }, 0.5).pr === 0.5, "狙いの方針を教えたら変えない");
+
+// 5b. 効果で選ぶ相手・先に攻撃するクリーチャー（rlRank）
+const tg = [{ c: "x", s: 5, f: RL.featTgt({ p: 9000, blk: 0 }, ctx0, {}) }, { c: "y", s: 4.5, f: RL.featTgt({ p: 2000, blk: 1 }, ctx0, {}) }];
+ok(C.rlRank("tgt", tg.map((x) => ({ ...x })), { ...ctx0 }) === 0, "AIなし：危なさのいちばん高い相手");
+const bm = RL.emptyModel();
+bm.w.tgt[3] = 2; // ブロッカーを選びたがる
+const tc = { ...ctx0, rl: bm, rlRec: [] };
+ok(C.rlRank("tgt", tg.map((x) => ({ ...x })), tc) === 1 && tc.rlRec[0].k === "tgt", "AIの点で選ぶ相手が変わり、記録する");
+const om = RL.emptyModel();
+om.w.ord[1] = 3; // ブレイク数の多いクリーチャーから
+ok(C.rlRank("ord", [{ c: 1, s: 0, f: RL.featOrd({ p: 3000, brk: 1 }, ctx0) }, { c: 2, s: 0, f: RL.featOrd({ p: 6000, brk: 2 }, ctx0) }], { ...ctx0, rl: om }) === 1, "先に攻撃するクリーチャーをAIが選ぶ");
 
 // 6. 学習の向き：勝った対戦で選んだカードの特徴のほうへ動く／攻撃して勝てば攻撃の向きへ
 const rec = { k: "charge", f: [RL.featCharge(card("A", 2), ctx0), RL.featCharge(card("C", 8), ctx0)], s: [0, 0], ch: 1 };
@@ -128,6 +143,43 @@ ok(/マナゾーンに置くカード/.test(G.gemPrompt("charge", [{ n: "A", cos
 let called = 0;
 const ans = await G.consultGemini("use", [{ n: "A", cost: 2 }, { n: "B", cost: 3 }], {}, { call: async () => (called++, "1") });
 ok(ans === null && called === 0, "キーがなければ Gemini を呼ばない");
+
+// 11. あなたのプレーをまねる（行動のまね）：選んだほうの点が上がる・攻撃した判断で攻撃の点が上がる
+{
+  const BC = await import(new URL("../src/cpuImitate.js", import.meta.url).href);
+  BC.bcClear();
+  const m0 = RL.emptyModel();
+  const cs = [card("A", 2), card("B", 6)];
+  const fB = RL.featCharge(cs[1], ctx0);
+  for (let i = 0; i < 20; i++) BC.bcPick("charge", cs, 1, ctx0, m0);
+  const m1 = BC.bcFlush(m0, { save: false, lr: 0.05 });
+  const fA = RL.featCharge(cs[0], ctx0);
+  ok(m1 && RL.rlScore(m1, "charge", fB) - RL.rlScore(m1, "charge", fA) > 0 && m1.bc === 20, "まね：あなたがマナに置いたほうの点が上がる");
+  const a = { p: 5000 };
+  for (let i = 0; i < 20; i++) BC.bcAtk(a, ctx0, true, m0);
+  const m2 = BC.bcFlush(m0, { save: false, lr: 0.05 });
+  ok(m2 && RL.rlScore(m2, "atk", RL.featAtk(a, ctx0, 0.5)) > 0, "まね：あなたが攻撃した場面で攻撃しやすくなる");
+  ok(BC.bcFlush(m0, { save: false }) === null, "まね：記録がなければ何もしない");
+}
+// 12. Gemini：とどめの確認・手で処理の効果（答えの読み方・キーなしでは呼ばない）
+ok(G.parseYes("はい") === true && G.parseYes("いいえ") === false && G.parseYes("?") === null, "とどめの答え（はい／いいえ）を読む");
+ok(G.hardLethal({ oblk: 1, oshield: 2, lethal: false }, [1, 1, 2]) && !G.hardLethal({ oblk: 0, oshield: 2 }, [1, 1, 1]) && !G.hardLethal({ oblk: 2, oshield: 2 }, [1, 1]), "迷うとどめの場面だけ聞く");
+{
+  const a1 = G.parseManual("1 2"), a2 = G.parseManual("3"), a3 = G.parseManual("２　９");
+  ok(a1.k === "draw" && a1.n === 2 && a2.k === "none" && a3.k === "mana" && a3.n === 3 && G.parseManual("わからない") === null, "手で処理の効果の答え（引く・マナ・何もしない）を読む");
+  let n = 0;
+  const r1 = await G.consultLethal([{ n: "A", p: 1, b: 1 }], [], { turn: 3 }, { call: async () => (n++, "はい") });
+  const r2 = await G.consultManual("A", "カードを1枚引く", { turn: 3 }, { call: async () => (n++, "1 1") });
+  ok(r1 === null && r2 === null && n === 0, "キーがなければ、とどめ・手で処理でも Gemini を呼ばない");
+}
+// 13. 端末の学習：ほかで学んだモデルに入れかえられる
+{
+  const L = Train.makeLearner(RL.emptyModel(), [DECKS[0], DECKS[1]].map((d) => d), { lookup, seed: 3 });
+  const m = RL.emptyModel();
+  m.w.atk[0] = 0.3;
+  L.reset(m);
+  ok(L.model.w.atk[0] === 0.3, "端末の学習：ほかで学んだモデルに入れかえる");
+}
 
 // 10. アプリに入れた最初の重み
 const p = new URL("../public/cpu-model.json", import.meta.url);

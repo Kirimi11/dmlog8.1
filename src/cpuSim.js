@@ -3,7 +3,7 @@
 // スピードアタッカー・ブロッカー・除去／ドロー／マナ加速／ハンデス（効果文のおおまかな種類 cardTags）だけ。
 // こまかい効果は読まない（おおまかな練習）。手の選び方は本物と同じ cpu.js の関数（rankCharge・pickUse・attackEdge・blockEdge）を使い、
 // AI は ctx.rl のモデルの点を足すだけ（cpuRL.js）。Node（tools/cpu-rl/train.mjs）と端末（「学習する」）の両方で動く。
-import { rankCharge, pickUse, attackEdge, blockEdge, aggression, worthHit, suicideAtk, creatureRate, targetVal, rlAtk, rlBlk, rlAim } from "./cpu.js";
+import { rankCharge, pickUse, attackEdge, blockEdge, aggression, worthHit, suicideAtk, creatureRate, targetVal, rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js";
 import { cardTags } from "./cpuPolicy.js";
 import { makePlan } from "./cpuPlan.js";
 
@@ -104,10 +104,7 @@ export function playGame(decks, agents, opt = {}) {
   const effect = (p, card) => {
     const o = 1 - p;
     const tg = card.c.tags;
-    if (tg.removal && P[o].board.length) {
-      const t = P[o].board.slice().sort((a, b) => targetVal({ p: b.c.power, cost: b.c.cost, b: b.c.brk, blk: b.c.blocker, tap: b.tap }) - targetVal({ p: a.c.power, cost: a.c.cost, b: a.c.brk, blk: a.c.blocker, tap: a.tap }))[0];
-      destroy(o, t);
-    }
+    if (tg.removal && P[o].board.length) destroy(o, agents[p].target(G, p, P[o].board));
     if (tg.draw) draw(p, Math.min(3, card.c.drawN || 1));
     if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
     if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(rng() * P[o].hand.length), 1)[0]);
@@ -197,7 +194,7 @@ export function playGame(decks, agents, opt = {}) {
       const ready = me.board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== me.turn);
       if (!ready.length) break;
       let acted = false;
-      for (const a of ready) {
+      for (const a of A.order(G, p, ready)) {
         if (!me.board.includes(a) || a.tap) continue;
         const d = A.attack(G, p, a);
         if (!d) {
@@ -266,6 +263,7 @@ export function makeAgent(model = null, opt = {}) {
       lethal: brkLeft.length > 0 && brkSum >= op.shield.length,
       free: me.mana.filter((m) => !m.tap).length,
       charged: !!A.charged,
+      olethal: oppLethalNext(ob.map((x) => Math.min(5, x.c.brk)), me.shield.length, me.board.filter((x) => x.c.creature && x.c.blocker && !x.tap).length),
     };
     if (A.model) {
       ctx.rl = A.model;
@@ -280,7 +278,8 @@ export function makeAgent(model = null, opt = {}) {
     const newCiv = c.civ.length > 0 && c.civ.some((v) => !me.mana.some((m) => (m.c.civ || []).includes(v)));
     const free = me.mana.filter((m) => !m.tap);
     const playable = c.cost > 0 && c.cost < 99 && free.length >= c.cost && c.civ.every((v) => free.some((m) => (m.c.civ || []).includes(v))) && !(c.evo && !me.board.some((y) => y.c.creature));
-    return { id: x.id, n: c.n, x, tags: c.tags, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
+    const sameCiv = me.hand.filter((h) => h !== x && (h.c.civ || []).some((v) => c.civ.includes(v))).length;
+    return { id: x.id, n: c.n, x, sameCiv, tags: c.tags, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
   };
   A.begin = (G, p) => {
     A.charged = false;
@@ -348,6 +347,24 @@ export function makeAgent(model = null, opt = {}) {
     const act = pr >= 1 || G.rng() < pr;
     if (A.model && r.f && pr > 0 && pr < 1) A.recs.push({ k: "atk", f: r.f, p: pr, act, t: ctx.turn });
     return act ? { t: "pl" } : null;
+  };
+  // 効果で相手のクリーチャーを選ぶ：本物と同じ「危なさ」（targetVal）に AI の点を足す
+  A.target = (G, p, list) => {
+    const ctx = ctxOf(G, p);
+    const x = { oppTurn: false, near: ctx.lethal || ctx.ready > ctx.oshield };
+    const items = list.map((b) => {
+      const o = { p: b.c.power, cost: b.c.cost, b: b.c.brk, blk: b.c.blocker, tap: b.tap, u: 0 };
+      return { c: b, s: targetVal(o, x), f: featTgt(o, ctx, x) };
+    });
+    return list[rlRank("tgt", items, ctx)];
+  };
+  // 攻撃するクリーチャーの順番：本物と同じくバトルゾーンの順。AI は先に攻撃する1体を選ぶ
+  A.order = (G, p, ready) => {
+    if (ready.length < 2 || !A.model) return ready;
+    const ctx = ctxOf(G, p);
+    const items = ready.map((a) => ({ c: a, s: 0, f: featOrd({ p: a.c.power, brk: a.c.brk, blocker: a.c.blocker, unbl: a.c.unbl }, ctx) }));
+    const i = rlRank("ord", items, ctx);
+    return [ready[i], ...ready.filter((_, j) => j !== i)];
   };
   A.block = (G, p, a, bl, target, more) => {
     const ctx = ctxOf(G, p);

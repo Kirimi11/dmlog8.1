@@ -20,7 +20,8 @@ import { princFx, teachPrinciple, loadGames, loadPrincEdits } from "./cpuPrincip
 import { readReason, isFiller } from "./cpuReason.js";
 import { editDeckInfo, loadDeckInfo, mergeDeckInfo } from "./cpuDeck.js";
 import { lsSet } from "./lsSafe.js"; // 担当 a21
-import { featCharge, featUse, featAtk, featBlk, featAim, rlScore, confOf } from "./cpuRL.js"; // 担当 cpurl（featAtk・featBlk は rlAtk・rlBlk で使う）
+import { featCharge, featUse, featAtk, featBlk, featAim, rlScore, confOf } from "./cpuRL.js";
+export { featTgt, featOrd } from "./cpuRL.js"; // 担当 cpurl（featAtk・featBlk は rlAtk・rlBlk で使う）
 export { isCpuQuestion } from "./cpuRecall.js";
 export { findCardsIn, cardAttrs, sitOf } from "./cpuAnswer.js";
 export { cardTags } from "./cpuPolicy.js";
@@ -424,8 +425,8 @@ export function rankCharge(cands, p, turn, ctx = null) {
   const rl = (n) => roleOf(p, n) || deckRole(ctx, n);
   const res = cands.map((c) => ({ c, s: Math.round(score(c) * 10) / 10 }));
   // 担当 cpurl：AI（学習したモデル）の点を足す。教えたことが関係する判断では足さない（rlGate）
-  // 先読みの計画でマナに置くカードが決まっているときも足さない（計画を優先する）
-  if (ctx && ctx.rl && cands.length > 1 && !(ctx.plan && ctx.plan.charge && cands.some((c) => c.n === ctx.plan.charge)) && !rlGate("charge", cands, p, ctx, pf, ex)) rlAdd("charge", res, ctx, (c) => featCharge(c, ctx));
+  // 先読みの計画は自動なので AI の点も足す（計画の点のほうが大きい）。「先を考えて」などと教えて計画を強めたときは足さない
+  if (ctx && ctx.rl && cands.length > 1 && !(ctx.plan && ctx.plan.charge && pf.plan > 0) && !rlGate("charge", cands, p, ctx, pf, ex)) rlAdd("charge", res, ctx, (c) => featCharge(c, ctx));
   return res.sort((a, b) => b.s - a.s);
 }
 // 担当 cpurl：攻撃する確率に AI の点を足す（pr：ふつうの考え方の確率、edge：attackEdge）。
@@ -480,7 +481,14 @@ function rlAdd(kind, res, ctx, featOf) {
   }
   const conf = confOf(sc, ch, kind);
   if (Array.isArray(ctx.rlRec)) ctx.rlRec.push({ k: kind, f: fs, s: sc, ch, t: ctx.turn, ...(ctx.rlExplore > 0 ? { tau: ctx.rlExplore } : {}) });
-  ctx.rlLast = { k: kind, n: res[ch].c.n, conf, changed: ch !== before, from: res[before].c.n };
+  ctx.rlLast = { k: kind, n: res[ch].c && res[ch].c.n, conf, changed: ch !== before, from: res[before].c && res[before].c.n, ch };
+}
+// 担当 cpurl：ほかの「候補から1つ選ぶ」判断（効果で選ぶ相手のクリーチャー tgt・先に攻撃するクリーチャー ord）に AI の点を足す。
+// items：[{ c, s（ふつうの点）, f（特徴） }]。点を書きかえ、いちばん点の高いものの番号を返す（AI を使わないときは、ふつうの点のまま）
+export function rlRank(kind, items, ctx) {
+  if (!ctx || !ctx.rl || !items || items.length < 2) return items && items.length ? items.reduce((b, x, i) => (x.s > items[b].s ? i : b), 0) : -1;
+  rlAdd(kind, items, ctx, (c) => items.find((x) => x.c === c).f);
+  return ctx.rlLast.ch;
 }
 // デッキの理解（cpuDeck.js の deckCtx）の役わり
 const deckRole = (ctx, n) => (ctx && ctx.deck && ctx.deck.roles && ctx.deck.roles[n]) || "";
@@ -626,7 +634,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   const rf = (n) => roleOf(p, n);
   const res = cands.map((c) => ({ c, s: score(c) }));
   // 担当 cpurl：AI の点。計画で今使うカードがあるとき（計画どおり）・教えたことが関係するときは足さない
-  if (ctx && ctx.rl && cands.length > 1 && !planHit.length && !rlGate("use", cands, p, ctx, pf, ex)) rlAdd("use", res, ctx, (c) => featUse(c, ctx));
+  if (ctx && ctx.rl && cands.length > 1 && !(planHit.length && pf.plan > 0) && !rlGate("use", cands, p, ctx, pf, ex)) rlAdd("use", res, ctx, (c) => featUse(c, ctx));
   return res.reduce((b, x) => (x.s > b.s ? x : b), res[0]).c;
 }
 // このターンに攻撃する回数の目安（覚えていなければ null＝できるだけ攻撃）。相手のデッキタイプ別の記録があればそれを使う

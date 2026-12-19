@@ -14,19 +14,22 @@ const setRandom = (r) => (Math.random = r);
 const EVAL_SEEDS = Array.from({ length: +(process.env.EVAL || 2000) }, (_, i) => 900000 + i);
 const evalOf = (m) => Train.winRate(m, null, decks, EVAL_SEEDS, { seeded, setRandom, lookup, cardCache });
 
-const rnd = seeded(12345);
+const SEED = +(process.env.SEED || 12345);
+const rnd = seeded(SEED);
 let model = fromI >= 0 ? RL.cleanModel(JSON.parse(readFileSync(args[fromI + 1], "utf8"))) : RL.emptyModel();
 const t0 = Date.now();
 const before = evalOf(model);
 console.log(`学習前：ふつうのCPUとの勝率 ${(before * 100).toFixed(1)}%（${EVAL_SEEDS.length}戦）`);
-const st = { model, pool: [], seed: 777, iter: 0 };
+// 相手の候補：ふつうのCPU（いつも6割）と、始めのモデル・学習中に保存した自分
+const st = { model, pool: fromI >= 0 ? [RL.cleanModel(model)] : [], seed: (SEED * 7 + 777) >>> 0, iter: 0 };
 const opt = { decks, seeded, setRandom, lookup, cardCache, gauss: Train.gaussOf(rnd), rnd, sigma: +(process.env.SIGMA || 0.3), pop: +(process.env.POP || 8), games: +(process.env.GAMES || 16), lr: +(process.env.LR || 0.5) };
 let best = { m: model, w: before };
 for (let i = 1; i <= iters; i++) {
   if (process.env.ALG === "rf") Train.rfStep(st, { ...opt, batch: +(process.env.BATCH || 64), lr: +(process.env.LR || 0.05), explore: +(process.env.TAU || 1) });
   else Train.esStep(st, opt);
   if (i % 20 === 0) {
-    st.pool = [...st.pool, RL.cleanModel(st.model)].slice(-5); // 前の自分を相手の候補に
+    st.pool = [...st.pool, RL.cleanModel(st.model)].slice(-6); // 前の自分を相手の候補に
+    if (process.env.CKPT) writeFileSync(process.env.CKPT, JSON.stringify(st.model)); // 途中の保存（長い学習を止めても使えるように）
     const w = Train.winRate(st.model, null, decks, EVAL_SEEDS.slice(0, 400).map((x) => x + 50000), { seeded, setRandom, lookup, cardCache });
     console.log(`${i}回目：学習中の勝率（確認用400戦）${(w * 100).toFixed(1)}%  ${Math.round((Date.now() - t0) / 1000)}秒`);
     if (w >= best.w2 || best.w2 == null) best = { m: RL.cleanModel(st.model), w2: w };
