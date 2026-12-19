@@ -1,5 +1,13 @@
 {
-  "env": {
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "70"
+  "autoCompactWindow": 200000,
+  "permissions": {
+    "deny": [
+      "Read(./public/cards.json)",
+      "Read(./public/cards-text.json)",
+      "Read(./public/cards-hash.json)",
+      "Read(./public/qa.json)",
+      "Read(./data/raw/**)",
+      "Read(./package-lock.json)"
+    ]
   }
 }
