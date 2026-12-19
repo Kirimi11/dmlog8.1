@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
+import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import CloudAccount from "./cloud/CloudAccount.jsx"; // クラウド保存（Googleログイン）のアカウント欄。設定がない時は何も出さない
@@ -2329,6 +2330,22 @@ export default function BattleRecord() {
   const [deckMsg, setDeckMsg] = useState("");
   // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
   const [savedNote, setSavedNote] = useState("");
+  // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：起動時に public/tier-lists.json の週が新しければデッキ作成の「サンプル」に取り込む（src/tierSamples.js）
+  const [tierNote, setTierNote] = useState("");
+  useEffect(() => {
+    if (!labOk) return undefined;
+    let alive = true;
+    let timer = null;
+    importTier().then((r) => {
+      if (!alive || !r.ok || !r.changed) return;
+      setTierNote(`今週のTier1〜2のサンプルを${r.count}件取り込みました`);
+      timer = setTimeout(() => setTierNote(""), 5000);
+    });
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [labOk]);
   const savedTimer = useRef(null);
   const noteSaved = (t) => {
     setSavedNote(t);
@@ -10184,6 +10201,11 @@ export default function BattleRecord() {
         >
           <Plus size={24} color={th("#fdfaf4")} strokeWidth={2.4} />
         </button>
+      )}
+      {tierNote && (
+        <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", maxWidth: "90vw", textAlign: "center" }}>
+          {tierNote}
+        </div>
       )}
       {savedNote && (
         <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 150, zIndex: 42, padding: "8px 16px", borderRadius: 20, background: th("#2b2620"), color: th("#fdfaf4"), fontSize: 13, fontWeight: 700, boxShadow: "0 4px 12px rgba(0,0,0,.25)", pointerEvents: "none", whiteSpace: "nowrap" }}>

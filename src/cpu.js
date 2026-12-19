@@ -26,6 +26,7 @@ export { cardTags } from "./cpuPolicy.js";
 const KEY = "dmlog_cpu_prof";
 // 実験機能・デッキ機能のロックは cpuLock.js（起動時に読む小さなファイル。ここは前と同じ名前で使えるように出し直す）
 export { labOn, hashCode, unlockLab, deckOn, markDeckOn, unlockDeck, lockLab } from "./cpuLock.js";
+import { labOn } from "./cpuLock.js"; // 今週のサンプルを読みの候補にするかどうか（knownDecks）
 
 // 自分のすべての対戦（一人回し・対戦・どのデッキでも）のプレーをまとめた記録
 export const ALL_ME = "自分：すべての対戦";
@@ -598,6 +599,13 @@ export function knownDecks() {
     (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).forEach((d) => {
       if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => similarity(o.names, d.cards) > 0.9)) out.push({ type: deckLabel(d.cards), names: namesOf(d.cards), prof: null });
     });
+    // 今週の Tier1〜2 のサンプル（src/tierSamples.js の dmlog_tier_samples）も、デッキタイプの名前つきで読みの候補にする
+    if (labOn()) {
+      const t = JSON.parse(localStorage.getItem("dmlog_tier_samples") || "null");
+      ((t && t.decks) || []).forEach((d) => {
+        if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => similarity(o.names, d.cards) > 0.9)) out.push({ type: d.archetype || deckLabel(d.cards), names: namesOf(d.cards), prof: null });
+      });
+    }
   } catch {
     /* 何もしない */
   }
