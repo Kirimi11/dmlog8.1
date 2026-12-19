@@ -8511,13 +8511,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 公開した（表向きにした）山札のカードを覚える：相手の画面にも見せる（rv）。戻すまで reveal
   const markReveal = (s, ids, by) => {
     s.reveal = true;
-    s.rv = { k: ((s.rv && s.rv.k) || 0) + 1, names: ids.map((id) => s.cards[id].n), by: by || "" };
+    s.rv = { k: Math.max(((s.rv && s.rv.k) || 0) + 1, Date.now()), names: ids.map((id) => s.cards[id].n), by: by || "" }; // 担当 reveal：始め直した対戦でも前の番号と重ならないように（確認した番号 rvSeen と同じだと出なかった）
   };
   // 担当 reveal：条件つきで手札に加えるカードを相手に見せる（rv の hand。山札の公開と同じ確認の画面を相手に出す）
   const markHandRv = (s, ids, by) => {
     const names = ids.map((id) => s.cards[id] && s.cards[id].n).filter(Boolean);
     if (!names.length) return;
-    s.rv = { k: ((s.rv && s.rv.k) || 0) + 1, names, by: by || "", hand: 1 };
+    s.rv = { k: Math.max(((s.rv && s.rv.k) || 0) + 1, Date.now()), names, by: by || "", hand: 1 };
     s.rva = [...(s.rva || []), ...names].slice(-60);
   };
   const handRvOf = (x, s0, ids, src) => revealToHand(x, { lookFrom: s0.lookFrom, text: cardTextOf(s0.cards[src] && s0.cards[src].c), faceUp: x.from === "shield" && ids.every((id) => s0.cards[id] && s0.cards[id].up) }); // 担当 reveal
