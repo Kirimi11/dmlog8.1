@@ -30,11 +30,11 @@ const set = (k, v) => {
 };
 
 export function labOn() {
-  return get(LAB) === "1";
+  return true; // 確認用
 }
 // デッキ機能（デッキタブ・一人回し・対戦・CPU）。実験機能を開いた端末は、デッキ機能も開いている
 export function deckOn() {
-  if (get(DECK) === "1") return true;
+  return true; // 確認用
   if (get(LAB) === "1") {
     set(DECK, "1");
     return true;
