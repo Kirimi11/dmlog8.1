@@ -4,9 +4,9 @@
 
 ## 引きつぎ（新しいセッションは最初にここを読む。終わるときに書きかえる）
 <!-- 3〜5行で：いまの作業ブランチと最新コミット／本番に未反映のもの／ユーザーの返事待ちのこと／次にやること -->
-- main（ed1663e）がそのまま本番 dmlog8-1 に公開中（12-19）。作業ブランチ claude/affectionate-pasteur-mkqyxu も同じ位置で、未反映の直しはない。
+- main がそのまま本番 dmlog8-1 に公開中（12-19 深夜：仕様書 docs/engine-spec と、トークン節約の設定〔短い CLAUDE.md・.claude/agents・rules・skills・tools/card.mjs・codemap.mjs〕が入った）。
+- 未確認：engine-spec の2つの直し（無コスト召喚の「召喚によって出た時」・S・トリガーの呪文の数え方）のブラウザでの対戦確認はまだ。
 - 返事待ち：ヴォルテックスのドロー・蘇生が再発したら、ログ画面のスクショかデッキの中身をもらう。
-- 設定の見直し（トークン節約）は claude/token-saving-setup ブランチ（PR）。マージされたら、この行を消す。
 
 ## 目的
 - どのセッションでも共通の作業ルール・設定・経緯が共有されるようにする
@@ -72,3 +72,4 @@
 - 2026-12-19: 728614f を dmlog8-1 に反映（百発人形マグナム・決断の4コスト・同時の能力の順番・CPUの代わりのコスト）
 - 2026-12-19: 362d46b を dmlog8-1 に反映（メラベンチャー＋富士山ッピングのドロー・メテオキャノン等の捨てられる時かわりに）。注意：main に push すると Vercel が自動で本番に反映している（git ソースの production デプロイあり）
 - 2026-12-19: 作業ブランチ claude/engine-spec を main に入れて 8-1 に反映（ユーザーの「本番に入れる」）：対戦エンジンの仕様書 docs/engine-spec/（必読の README＋7章）、全テストの実行 `npm test`（tools/run-tests.mjs）、全カードの読み取りの差分 `npm run parse:save/parse:diff`（tools/parse-diff.mjs）。直し：S・トリガー・効果・ニンジャ・ストライク・メクレイドで無コスト召喚したクリーチャーの「召喚によって出た時」、S・トリガー・効果で唱えた呪文を「このターン呪文を唱えていれば」に数える（tools/summon-cast-test.mjs）。ブラウザでの対戦の確認はまだ（S・トリガー・ニンジャ・ストライク・メクレイドで「召喚によって出た時」があるカード、S・トリガーの呪文のあとの「呪文を唱えていれば」を見る）。
+- 2026-12-19: PR #1（claude/token-saving-setup）を main に入れて 8-1 に反映（ユーザーの「mainに入れる」）：CLAUDE.md を約1.9万字→約5千字（機能メモは docs/features/）、.claude/settings.json（autoCompactWindow 20万・巨大 JSON の Read 禁止）、.claude/agents（dm-locator・dm-tester・dm-fixer・dm-reviewer）、.claude/rules、.claude/skills/dm-release、tools/card.mjs・codemap.mjs、docs/claude-code-guide.md。アプリの中身は変更なし。
