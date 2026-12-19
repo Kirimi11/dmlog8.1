@@ -80,9 +80,10 @@ function localCall(body) {
     return { ok: true };
   }
   if (op === "restart") {
-    const first = Math.random() < 0.5 ? "p1" : "p2";
+    const first = body.first === "p1" || body.first === "p2" ? body.first : Math.random() < 0.5 ? "p1" : "p2"; // 担当 cpureset：CPU対戦の始め直しは先攻を決めて渡す
     r.seats.first = first;
-    r.log.push({ t: "start", first, from: seat, at: Date.now() });
+    if (body.redo) r.snap = {}; // 始め直す前の盤面を相手に見せない（新しい盤面が届くまで「読み込み中」）
+    r.log.push({ t: "start", first, ...(body.redo ? { redo: 1 } : {}), from: seat, at: Date.now() });
     return { first };
   }
   throw new Error("bad");
@@ -110,7 +111,7 @@ export const vsSendMsg = (room, seat, msg, onRetry) => {
   return p;
 };
 export const vsSendSnap = (room, seat, snap) => route({ op: "snap", room, seat, snap });
-export const vsRestart = (room, seat) => route({ op: "restart", room, seat });
+export const vsRestart = (room, seat, o = {}) => route({ op: "restart", room, seat, ...o }); // 担当 cpureset：o＝{ first, redo }（CPUの部屋だけ）
 export async function vsPoll(room, seat, since) {
   if (isLocal(room)) {
     const r = lroom(room);

@@ -1001,6 +1001,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppPrevRef = useRef(null);
   const [oppList, setOppList] = useState(null); // 相手のゾーンの一覧 "grave" | "mana"
   const [logTab, setLogTab] = useState("all");
+  // 担当 cpureset：CPU対戦の先攻・後攻（me＝先攻／opp＝後攻／rand＝ランダム）。次回も同じ（dmlog_cpu_first）
+  const [cpuFirst, setCpuFirstS] = useState(() => {
+    try {
+      const v = localStorage.getItem("dmlog_cpu_first");
+      return v === "me" || v === "opp" ? v : "rand";
+    } catch {
+      return "rand";
+    }
+  });
+  const setCpuFirst = (v) => {
+    setCpuFirstS(v);
+    try { localStorage.setItem("dmlog_cpu_first", v); } catch { /* 覚えられなくてもよい */ }
+  };
   const [coin, setCoin] = useState(null); // 先攻・後攻を決めるコイン { first: 自分が先攻か, key }
   const [turnBanner, setTurnBanner] = useState(null); // 「あなたのターン」を大きく出す { text, key }
   const [vsResult, setVsResult] = useState(null); // 勝ち負け { win, reason, turn, saved }
@@ -1222,7 +1235,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vs || vs.seat !== "p1" || vsPhase !== "lobby" || !vsReady || startingRef.current) return;
     if (!oppSnap || !oppSnap.rd || (oppSnap.g || 0) !== gameNo) return;
     startingRef.current = true;
-    vsRestart(vs.room, vs.seat).catch(() => {
+    // 担当 cpureset：CPU対戦は待合画面で選んだ先攻・後攻（ランダムなら部屋が決める）
+    const cf = cpuRoom() ? cpuFirst : "rand";
+    vsRestart(vs.room, vs.seat, cf === "me" ? { first: vs.seat } : cf === "opp" ? { first: vs.seat === "p1" ? "p2" : "p1" } : {}).catch(() => {
       startingRef.current = false;
       flash("始められませんでした。通信を確かめてください", 4000);
     });
@@ -4282,7 +4297,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       showMyTurn();
       return;
     }
-    const send = (n) => vsSendMsg(vs.room, vs.seat, { t: "turn" }).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
+    const send = (n) => vsSendMsg(vs.room, vs.seat, rkTag({ t: "turn" })).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
     setVsTurn("opp");
     vsTurnRef.current = "opp"; // 担当 hunt4：次の描画を待たずに（すぐの2度押しで自分の次のターンを始めないように）
@@ -6104,7 +6119,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 250);
   };
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, sqTag(mainTag(turnTag(atkAckTag(msg)))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  // 担当 cpureset：CPU対戦で始め直した回数（rk）を付けて送る。始め直す前の対戦のメッセージがあとから届いても使わない
+  const redoNRef = useRef(0);
+  const rkTag = (msg) => (vs && String(vs.room).startsWith("cpu-") ? { ...msg, rk: redoNRef.current } : msg);
+  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -6211,6 +6229,37 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!window.confirm("投了しますか？（負けになります）")) return;
     vsSend({ t: "end", reason: "resign" });
     vsFinish(false, "resign");
+  };
+  // 担当 cpureset：CPU対戦で始め直す（先攻・後攻・最初から）。相手（CPU）の同意は待たずに、両方の盤面をデッキから作り直す（勝ち負けの記録には入れない）
+  const cpuRedo = (meFirst) => {
+    if (!vs) return;
+    const first = meFirst ? vs.seat : vs.seat === "p1" ? "p2" : "p1";
+    vsRestart(vs.room, vs.seat, { first, redo: 1 }).catch(() => flash("始め直せませんでした。もう一度押してください", 4000));
+  };
+  // 担当 cpureset：始め直す前の対戦の処理中・待機中の効果、CPUの考え中のこと（計画・候補・お手本の途中）を片づける
+  const redoClear = () => {
+    redoNRef.current += 1;
+    pendRef.current = [];
+    setF(null);
+    setTrigAsk(null);
+    setPay(null);
+    setEvo(null);
+    setAltPick(null);
+    setUseChoice(null);
+    setGyakuPay(null);
+    setDemoQ(null);
+    setDemoSum(null);
+    clearInterval(trigWaitRef.current);
+    trigWaitRef.current = null;
+    sqPendRef.current = {};
+    osWaitRef.current = false;
+    vsWaitRef.current = null;
+    vsWinPendRef.current = null;
+    winBlockRef.current = new Set();
+    cpuRef.current = { turn: -1, charged: false, tried: new Set(), atkN: 0, last: "", same: 0, wait: 0 };
+    demoRef.current = { idx: -1, first: null, turn: -1, used: [], asked: 0, atk: 0, ready: 0, pend: [], charged: false };
+    if (cpuMode) ["dmlog_cpu_plan", "dmlog_cpu_cand"].forEach((k) => { try { localStorage.removeItem(k); } catch { /* なくてもよい */ } });
+    readyRef.current = true; // vsBegin は「対戦開始」を押したときだけ始めるので、始め直しは押したことにする
   };
   const vsEnter = async (passArg) => {
     const pass = (typeof passArg === "string" ? passArg : vsPass).trim();
@@ -6338,9 +6387,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vs) return;
     if (m.t === "start") {
       setVs((v) => v && { ...v, first: m.first });
+      if (m.redo && String(vs.room).startsWith("cpu-")) redoClear(); // 担当 cpureset
       return vsBegin(m.first, vs.seat);
     }
     if (m.from === vs.seat) return;
+    if (m.rk != null && m.rk !== redoNRef.current) return; // 担当 cpureset：始め直す前の対戦のメッセージ
     if (m.t === "rewind") {
       // 相手が過去のターンまで巻き戻した：こちらも、そのときの盤面に戻る
       const es = hist.entries;
@@ -16127,9 +16178,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             {/* 合言葉（CPU対戦では出さない） */}
             {cpuRoom() ? (
               <div style={{ fontSize: 12, color: P.sub, textAlign: "center", lineHeight: 1.6, margin: "2px 0 12px" }}>
-                CPUと対戦します。「対戦開始」を押すと始まります（先攻・後攻はコインで決めます）。
+                CPUと対戦します。「対戦開始」を押すと始まります。
                 <br />
                 対戦中も上の「チャット」でCPUに動き方を教えられます。
+                {/* 担当 cpureset：先攻・後攻を選ぶ（ランダムはコインで決める） */}
+                <div role="radiogroup" aria-label="先攻・後攻" style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center", marginTop: 8 }}>
+                  <span style={{ fontSize: 12, color: P.text, fontWeight: 700 }}>あなたは</span>
+                  {[["me", "先攻"], ["opp", "後攻"], ["rand", "ランダム"]].map(([v, t]) => (
+                    <button key={v} role="radio" aria-checked={cpuFirst === v} disabled={vsReady} onClick={() => setCpuFirst(v)} style={sbtn(cpuFirst === v, { padding: "6px 12px", opacity: vsReady ? 0.5 : 1 })}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (<>
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 12, background: P.card, border: `1px solid ${P.line}`, marginBottom: 6 }}>
@@ -17439,10 +17499,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <input type="checkbox" checked={opt.fxDetail} onChange={(e) => saveOpt({ ...opt, fxDetail: e.target.checked })} />
             誘発している能力の詳細を表示する（オフにすると、待機中の効果をカード名だけの1行で並べる）
           </label>
+          {/* 担当 cpureset：CPU対戦では、始め直すとCPUの盤面もデッキから作り直す。2人対戦では自分の盤面だけ戻ってずれるので出さない（投了して次の対戦へ） */}
+          {vs && !cpuRoom() ? (
+            <div style={{ fontSize: 11.5, color: P.sub, marginTop: 8, lineHeight: 1.6 }}>2人対戦では始め直せません（相手の盤面とずれるため）。やめるときは「投了する」、少し前に戻すときはログの「ここまで戻す」を使ってください。</div>
+          ) : (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
             <button
               onClick={() => {
-                reset(!st.first);
+                if (vs) cpuRedo(!st.first); // 担当 cpureset
+                else reset(!st.first);
                 setShowSet(false);
               }}
               style={sbtn(false)}
@@ -17451,8 +17516,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             </button>
             <button
               onClick={() => {
-                if (window.confirm("最初からやり直しますか？")) {
-                  reset();
+                if (window.confirm(vs ? "最初からやり直しますか？（CPUの盤面も最初から作り直します）" : "最初からやり直しますか？")) {
+                  if (vs) cpuRedo(st.first); // 担当 cpureset
+                  else reset();
                   setShowSet(false);
                 }
               }}
@@ -17462,6 +17528,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               最初から
             </button>
           </div>
+          )}
+          {/* 担当 cpureset：対戦中の投了は設定からもできる（CPU対戦でも「対戦」の画面と同じ確認・記録） */}
+          {vs && vsPhase === "game" && !vsResult && (
+            <div style={{ marginTop: 8 }}>
+              <button
+                onClick={() => {
+                  setShowSet(false);
+                  vsResign();
+                }}
+                style={sbtn(false, { color: "#c0392b", borderColor: "#c0392b" })}
+              >
+                <Flag size={14} />
+                投了する
+              </button>
+            </div>
+          )}
         </Sheet>
       )}
     </div>
