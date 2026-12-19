@@ -433,6 +433,14 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       return J(mergeKeys(jp(cur, {}), jp(inc, {})).obj); // 同じカードはいまの端末の絵柄
     case "dmlog_loops": // 担当 loop2：保存したループは両方を残す（同じループは新しいほう）
       return J(mergeLoops(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_rl": {
+      // 担当 cpurl：CPUのAIのモデルは、学習した対戦の多いほう（同じなら新しいほう）
+      const a = jp(cur, null);
+      const b = jp(inc, null);
+      if (!isObj(b) || !isObj(b.w)) return cur;
+      if (!isObj(a) || !isObj(a.w)) return inc;
+      return (+b.games || 0) > (+a.games || 0) || ((+b.games || 0) === (+a.games || 0) && (+b.at || 0) > (+a.at || 0)) ? inc : cur;
+    }
     case "dmlog_vs_passes": {
       const a = [...jp(cur, []), ...jp(inc, [])].filter((x) => typeof x === "string");
       return J(a.filter((x, i) => a.indexOf(x) === i).slice(0, 5));
