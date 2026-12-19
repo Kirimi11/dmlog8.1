@@ -32,7 +32,7 @@ import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
-import { normOppAll1, normSelAll1, joinAll1 } from "./fx/oall1.js"; // 担当 全カード自動化1
+import { normOppAll1, normSelAll1, joinAll1, sumPowAll1 } from "./fx/oall1.js"; // 担当 全カード自動化1
 import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タップして出してもよい・「〜1体につき、次のうち〜」
 import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそろえる（邪心臓・ソール・デナン・ボントボ・マネーキング・邪爪の魔法陣）
 
@@ -1306,6 +1306,7 @@ function sealSentence(t) {
   const num = (x) => (/^\d+$/.test(x) ? parseInt(x, 10) : 1);
   let m = t.match(/^(?:その後、)?相手は自身のクリーチャーすべてに封印を(\d+|ひとつ|一つ)つ?付ける。?$/);
   if (m) return [{ k: "oseal", n: num(m[1]), text: t }];
+  { const sp = sumPowAll1(t); if (sp) { const { w, ...o } = sp; return [{ ...o, f: { ...parseFilter(w + "クリーチャー"), type: "クリーチャー" }, text: t }]; } } // 担当 全カード自動化5：パワーの合計
   // 「相手のクリーチャーを、コストの合計が8以下になるよう好きな数選び、破壊する」（爆殺!! 覇悪怒楽苦）
   m = t.match(/^相手の([^、。]*?)クリーチャーを、?コストの合計が(\d+)以下になるよう(?:に)?、?好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す)。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[3]) ? "grave" : "hand", sumMax: +m[2], f: { ...parseFilter((m[1] || "") + "クリーチャー"), type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー（コストの合計${m[2]}以下）`, text: t }];

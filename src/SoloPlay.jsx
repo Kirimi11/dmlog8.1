@@ -13987,6 +13987,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const h2Bk = h2Nx ? (oppSnap.battle || []).filter((b) => b && b.n && !b.nc).map((b) => costOf(oppCard(b.n) || {})).filter((k) => k != null) : [];
                 const h2PickBonus = (c) => (h2Nx && h2CostsOf(c).some((k) => (h2Nx.sameCost ? h2Bk.includes(k) : h2Bk.some((b) => b <= k))) ? 100000 : 0);
                 const oSum = fx.sel.reduce((a, i) => a + oCost(i), 0);
+                const oPow = (i) => Math.max(0, (list[i] && typeof list[i] === "object" && +list[i].p) || +(ocard(list[i]) || {}).p || 0); // 担当 全カード自動化5：パワーの合計（盤面のいまのパワー）
+                const oPSum = fx.sel.reduce((a, i) => a + oPow(i), 0);
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
@@ -13998,7 +14000,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       {list.map((o, i) => {
                         const c = x.randPick ? null : ocard(o); // 担当 handes2：見ないで選ぶ時は裏向き
                         const on = fx.sel.includes(i);
-                        const can = !x.randPick && cands.includes(i) && (!x.sumMax || on || oSum + oCost(i) <= x.sumMax) && (on || !prI.length || prI.includes(i) || prI.every((j) => fx.sel.includes(j)));
+                        const can = !x.randPick && cands.includes(i) && (!x.sumMax || on || oSum + oCost(i) <= x.sumMax) && (!x.sumPow || on || oPSum + oPow(i) <= x.sumPow) && (on || !prI.length || prI.includes(i) || prI.every((j) => fx.sel.includes(j)));
                         const tap = o && typeof o === "object" && o.tap;
                         return (
                           <div

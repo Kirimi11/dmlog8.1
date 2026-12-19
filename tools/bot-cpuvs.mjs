@@ -39,7 +39,7 @@ window.__botStart = async (id, a, b) => {
 window.__botLog = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); return r ? r.log.map((m) => m.t + ":" + m.from).join(" ") : ""; };
 window.__botState = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (!r) return null;
   const c = (t) => r.log.filter((m) => m.t === t).length;
-  const won = r.log.find((m) => m.t === "won" || m.t === "lost" || (m.t === "start" && m.from !== "server"));
+  const won = r.log.find((m, i) => m.t === "won" || m.t === "lost" || (m.t === "start" && m.from !== "server" && r.log.slice(0, i).some((x) => x.t === "turn"))); // 始め直し（1試合が終わって次の試合）
   const last = won ? r.log.indexOf(won) : r.log.length;
   return { n: r.log.length, ends: r.log.slice(0, last).filter((m) => m.t === "turn").length, req: c("req"), reqs: r.log.filter((m) => m.t === "req").map((m) => String(m.text || m.label || (m.step && m.step.text) || JSON.stringify(m).slice(0, 80)).slice(0, 80)).slice(-20), won: won ? (won.t === "start" ? "始め直し" : won.t) + ":" + won.from : "", seats: r.seats }; };
 </script></body>`);
