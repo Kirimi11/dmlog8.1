@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, unlockLab, lockLab, deckOn, markDeckOn, unlockDeck } from "./cpuLock.js";
+import { labOn, lockLab, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -1608,7 +1608,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_lab", "dmlog_deck_on", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_first"]; // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_first"]; // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2337,6 +2337,88 @@ export default function BattleRecord() {
   const [deckOk, setDeckOk] = useState(() => deckOn());
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
+  // 開くときの2段目（LINE に届いた6桁のコード）。rid があるあいだは、コードの入力欄を出す
+  const [unlockStep, setUnlockStep] = useState({ deck: null, lab: null });
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
+  const unlockBox = (f) => {
+    const isDeck = f === "deck";
+    const code = isDeck ? deckCode : labCode;
+    const setCode = isDeck ? setDeckCode : setLabCode;
+    const setMsg = isDeck ? setDeckMsg : setLabMsg;
+    const rid = unlockStep[f];
+    const done = () => {
+      setCode("");
+      setUnlockStep((s) => ({ ...s, [f]: null }));
+      if (isDeck) setDeckOk(deckOn());
+      else {
+        setLabOk(labOn());
+        setDeckOk(deckOn());
+      }
+      setMsg(isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
+    };
+    const errText = { code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
+    const go = async () => {
+      if (unlockBusy || !String(code).trim()) return;
+      setUnlockBusy(true);
+      try {
+        if (!rid) {
+          const r = await startUnlock(f, code);
+          if (r.ok) done();
+          else if (r.step === "otp") {
+            setCode("");
+            setUnlockStep((s) => ({ ...s, [f]: r.rid }));
+            setMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
+          } else setMsg(errText[r.error] || errText.net);
+        } else {
+          const r = await finishUnlock(f, rid, code);
+          if (r.ok) done();
+          else {
+            if (r.error === "expired" || r.error === "limit") {
+              setCode("");
+              setUnlockStep((s) => ({ ...s, [f]: null }));
+            }
+            setMsg(errText[r.error] || errText.net);
+          }
+        }
+      } finally {
+        setUnlockBusy(false);
+      }
+    };
+    return (
+      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+        <input
+          value={code}
+          onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
+          placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
+          aria-label={(isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
+          autoCapitalize={rid ? "off" : "characters"}
+          inputMode={rid ? "numeric" : undefined}
+          autoComplete={rid ? "one-time-code" : "off"}
+          style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
+        />
+        <button
+          onClick={go}
+          disabled={unlockBusy}
+          style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: unlockBusy ? "default" : "pointer", opacity: unlockBusy ? 0.6 : 1 }}
+        >
+          {rid ? "開く" : "入れる"}
+        </button>
+        {rid && (
+          <button
+            onClick={() => {
+              setCode("");
+              setUnlockStep((s) => ({ ...s, [f]: null }));
+              setMsg("");
+            }}
+            style={{ padding: "8px 10px", border: `1px solid ${th("#b5432e")}`, borderRadius: 10, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+          >
+            戻る
+          </button>
+        )}
+      </div>
+    );
+  };
   // 対戦を記録・更新した直後に、下に「記録しました」を少し出す（記録の一覧は下のほうにあって見えないことがあるので）
   const [savedNote, setSavedNote] = useState("");
   // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：起動時に public/tier-lists.json の週が新しければデッキ作成の「サンプル」に取り込む（src/tierSamples.js）
@@ -2443,13 +2525,24 @@ export default function BattleRecord() {
   const [cardDbOpen, setCardDbOpen] = useState(false);
   const [deckBuildOpen, setDeckBuildOpen] = useState(false);
   const [deckLists, setDeckLists] = useState([]);
-  // 前からデッキがある端末（読み込んだデータにデッキがあったときも）・実験機能を開いた端末は、デッキ機能を開いたことにする（消えないように）
+  // 実験機能を開いた端末は、デッキ機能も開いている（デッキの入ったデータを読み込んだだけでは開かない。api/unlock.js）
   useEffect(() => {
-    if (!deckOk && ((deckLists && deckLists.length > 0) || labOk)) {
-      markDeckOn();
-      setDeckOk(true);
-    }
-  }, [deckLists, labOk, deckOk]);
+    if (!deckOk && labOk) setDeckOk(deckOn());
+  }, [labOk, deckOk]);
+  // 起動時に、開いた券をサーバーで確かめる（端末の記録を書きかえただけの端末は閉じる。通信できないときは今のまま）
+  useEffect(() => {
+    let live = true;
+    checkUnlocks()
+      .then((r) => {
+        if (!live) return;
+        setDeckOk(r.deck);
+        setLabOk(r.lab);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   // サイコロは実験機能（CPU対戦）を開いた端末だけ。開いていないのにサイコロの画面なら、ホームへ
   useEffect(() => {
     if (screen === "dice" && !labOk) setScreen("home");
@@ -6583,31 +6676,7 @@ export default function BattleRecord() {
                     <span style={styles.settingsItemDesc}>{deckOk ? "デッキ：使えます。下の「デッキ」から、デッキ作成・一人回し・対戦ができます。" : "コードを入れると使えます"}</span>
                   </span>
                 </div>
-                {!deckOk && (
-                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                    <input
-                      value={deckCode}
-                      onChange={(e) => setDeckCode(e.target.value)}
-                      placeholder="コード"
-                      aria-label="デッキ機能のコード"
-                      autoCapitalize="characters"
-                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
-                    />
-                    <button
-                      onClick={async () => {
-                        const ok = await unlockDeck(deckCode).catch(() => false);
-                        if (ok) {
-                          setDeckOk(true);
-                          setDeckCode("");
-                        }
-                        setDeckMsg(ok ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "コードが違います");
-                      }}
-                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                    >
-                      入れる
-                    </button>
-                  </div>
-                )}
+                {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
               </div>
             ) : key === "lab" ? (
@@ -6631,29 +6700,7 @@ export default function BattleRecord() {
                     </button>
                   )}
                 </div>
-                {!labOk && (
-                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                    <input
-                      value={labCode}
-                      onChange={(e) => setLabCode(e.target.value)}
-                      placeholder="コード"
-                      aria-label="実験機能のコード"
-                      autoCapitalize="characters"
-                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
-                    />
-                    <button
-                      onClick={async () => {
-                        const ok = await unlockLab(labCode).catch(() => false);
-                        setLabOk(!!ok);
-                        setLabMsg(ok ? "CPU対戦が使えるようになりました（「デッキ」の画面にあります）" : "コードが違います");
-                        if (ok) setLabCode("");
-                      }}
-                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                    >
-                      入れる
-                    </button>
-                  </div>
-                )}
+                {!labOk && unlockBox("lab")}
                 {labMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{labMsg}</div>}
               </div>
             ) : (
