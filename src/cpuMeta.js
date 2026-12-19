@@ -325,7 +325,7 @@ export function loadMeta() {
 // 相手の動きの短いまとめ（使用度の高い順に3つ）
 export function usageText(usage) {
   const u = Object.entries(usage || {})
-    .filter(([k, v]) => v >= 0.35 && !["summon", "atk", "mono"].includes(k))
+    .filter(([k, v]) => v >= 0.35 && !["summon", "atk", "mono", "civ"].includes(k))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
   return u.length ? u.map(([k, v]) => `${META[k].u}${v >= 0.75 ? "（多い）" : ""}`).join("・") : "";
