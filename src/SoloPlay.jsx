@@ -80,6 +80,7 @@ import { mkNoteGone, mkLiveBattle } from "./fx/matakanarazu.js"; // 担当 matak
 import { magnumHits, magnumSteps, magPaidOf } from "./fx/magnum.js"; // 担当 magnum
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { basePowerH5, powerTextH5, jSwapOpenH5 } from "./fx/hunt5.js"; // 担当 hunt5
+import { atkKindOpen, atkSwapWhy, atkCondOk, atkAfterSwap, shieldPickLock } from "./fx/atkSwap.js"; // 担当 revswap：革命チェンジ・侵略は攻撃を始めたクリーチャーがいて条件を満たす時だけ
 import { isNegInfH6, powDeltaTextH6, powerAfterNegInfH6, powerCheckedH6, cpuGachiMoreH6, gachiTargetsH6 } from "./fx/hunt6.js"; // 担当 hunt6
 import { fxb6Run } from "./fx/b6.js";
 import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
@@ -2029,7 +2030,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.cards[id] = { ...ac, auraQ: from0 === "use" ? "hand" : from0 };
       setTimeout(() => queueRef.current && queueRef.current([mkEff(id, ac.n, [{ k: "aura", src: id, kind: auraKind(ac.c) }], "aura")]), 0);
     });
-    // 攻撃中のクリーチャーがバトルゾーンを離れた：自分の能力で離れたか（革命チェンジはそのときだけ使える）
+    // 攻撃中のクリーチャーがバトルゾーンを離れた（担当 revswap：自分の能力でも相手の効果でも、そのあと革命チェンジ・侵略は使えない。公式Q&A 49148）
     if (n.atk && prev.atk && n.atk.id === prev.atk.id && prev.z.battle.includes(n.atk.id) && !n.z.battle.includes(n.atk.id))
       n.atk = { ...n.atk, gone: fxRef.current && fxRef.current.src === n.atk.id ? "self" : "other" };
     // 封印：自分のコマンドが出たら、同じ文明の自分のクリーチャーの封印を1つ外す
@@ -2321,12 +2322,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const brkSet = !!(s0.atk && brkLockRef.current && brkLockRef.current.key === atkKeyOf(s0));
       if (s0.atk && !brkSet && zoneOf(s0, s0.atk.id) !== "battle") {
         const nm = s0.cards[s0.atk.id] ? s0.cards[s0.atk.id].n : "";
-        // 自分の能力で離れたときは、革命チェンジできる手札があれば攻撃を止めずに選ばせる
-        if (s0.atk.gone === "self" && atkCards(s0).length && !s0.atk.goneAsk) {
-          change(`《${nm}》は自分の能力でバトルゾーンを離れた（革命チェンジできます）`, (s) => (s.atk = { ...s.atk, goneAsk: true }));
-          return flash(`《${nm}》は自分の能力で離れたので、革命チェンジを使えます（使わなければ「攻撃を終える」）`, 4500);
-        }
-        if (s0.atk.gone === "self" && s0.atk.goneAsk) return;
+        // 担当 revswap：前は自分の能力で離れた時に革命チェンジを使わせていたが、攻撃を始めたクリーチャーがいなければ革命チェンジは失敗する（公式Q&A 49148・アゴクイのQ&A）
         change(`攻撃の中断：《${nm}》がバトルゾーンを離れた`, (s) => {
           s.atk = null;
         });
@@ -5058,7 +5054,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // Jチェンジ（マナ）・Jクライム（墓地）：攻撃中のクリーチャーと入れ替えられるカード
   const jSwaps = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    if (!at || !jSwapOpenH5(s0.atk)) return []; // 担当 hunt5：入れ替えて出たクリーチャーは「攻撃する時」をもう一度使えない（同じ攻撃で何度も入れ替えられて止まらなかった）
+    if (!at || !jSwapOpenH5(s0.atk) || !atkKindOpen(s0.atk, "jchange")) return []; // 担当 revswap：離れた・革命チェンジで入れ替わった後も使えない。担当 hunt5：入れ替えて出たクリーチャーは「攻撃する時」をもう一度使えない（同じ攻撃で何度も入れ替えられて止まらなかった）
     return altAbilities(at.c)
       .filter((a) => a.k === "jchange" || a.k === "jclimb")
       .flatMap((a) => {
@@ -5079,7 +5075,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       place(s, at, zone);
       place(s, x, "battle", { tap: true });
       // 担当 neosick：入れ替えで出たクリーチャーもこのターンに出たクリーチャー（あとでアンタップしても召喚酔い。公式Q&A 40364）
-      s.atk = { ...s.atk, id: x, jsw: 1 }; // 担当 hunt5
+      s.atk = atkAfterSwap(s.atk, x, { jsw: 1 }); // 担当 hunt5・revswap：別のクリーチャーになった印
     });
     if (opt.auto) startFx(x, "creature");
   };
@@ -5425,19 +5421,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
   const atkCards = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    // 攻撃中のクリーチャーが離れたら侵略はできない。革命チェンジは自分の能力で離れたときだけできる
-    const gone = s0.atk && s0.atk.gone;
-    const okK = (k) => !((gone && k === "invade") || (gone === "other" && k === "change"));
-    return [...sInvade(s0, gone), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && okK(a.k) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at), "battle"))))), ...jSwaps(s0), ...bioT(s0)];
+    // 担当 revswap：攻撃を始めたクリーチャーが離れた・別のクリーチャーに入れ替わったら、侵略・革命チェンジはもう使えない（入れ替わった先が条件を満たしていても。公式Q&A 46235・49148）
+    return [...sInvade(s0), ...s0.z.hand.filter((h) => attackAbilities(s0.cards[h].c).some((a) => a.k === "ddd" || (a.k !== "ninja" && atkKindOpen(s0.atk, a.k) && a.f && (a.f.loose || !at || atkCondNow(s0, a.f))))), ...jSwaps(s0), ...bioT(s0)];
+  };
+  // 担当 revswap：条件は攻撃を始めた時のクリーチャー（oid）と、いま攻撃しているクリーチャー（侵略で進化していればその進化クリーチャー）の両方で満たす（公式Q&A 48946・40836）
+  const atkCondNow = (s0, f) => {
+    const a = s0.atk;
+    if (!a) return false;
+    const cur = s0.cards[a.id];
+    const org = s0.cards[a.oid != null ? a.oid : a.id];
+    return atkCondOk(f, atC(org), atC(cur), (ff, c) => matchCond(ff, c, "battle"));
   };
   // S級侵略：手札以外（バトルゾーン・墓地・マナゾーン・超次元ゾーン）から重ねられるカード
   // S革命チェンジ（表向きのシールドから）・P革命チェンジ（超次元ゾーンから）も、ここで手札以外から入れ替えられるカードとして出す
-  const zoneAtkOk = (s0, x, z, a, gone) =>
-    a.k === "invade" ? !gone && (a.zones || []).includes(z) : a.k === "change" ? gone !== "other" && (a.zones || []).includes(z) && z !== "hand" && (z !== "shield" || !!s0.cards[x].up) : false;
-  const sInvade = (s0, gone = s0.atk && s0.atk.gone) => {
+  const zoneAtkOk = (s0, x, z, a) =>
+    !atkKindOpen(s0.atk, a.k) ? false : a.k === "invade" ? (a.zones || []).includes(z) : a.k === "change" ? (a.zones || []).includes(z) && z !== "hand" && (z !== "shield" || !!s0.cards[x].up) : false;
+  const sInvade = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
     return ["battle", "grave", "mana", "hyper", "shield"].flatMap((z) =>
-      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => zoneAtkOk(s0, x, z, a, gone) && a.f && (a.f.loose || !at || matchCond(a.f, atC(at), "battle"))))
+      (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => zoneAtkOk(s0, x, z, a) && a.f && (a.f.loose || !at || atkCondNow(s0, a.f))))
     );
   };
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
@@ -5803,7 +5805,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (learnOn()) recordMyAttack(oppKeyRef.current.k);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
-      s.atk = { id, target, tidx };
+      s.atk = { id, target, tidx, oid: id }; // 担当 revswap：oid＝攻撃を始めたクリーチャー
       s.atkN = (s.atkN || 0) + 1;
       s.atkL = [...(s.atkL || []), id];
     });
@@ -6033,7 +6035,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let calm = 0;
     const t = setInterval(() => {
       const s1 = live.current;
-      if (!s1.atk || atkKeyOf(s1) !== key || s1.atk.goneAsk || (vs && vsResultRef.current)) {
+      if (!s1.atk || atkKeyOf(s1) !== key || (vs && vsResultRef.current)) {
         if (!s1.atk) atkAckRef.current.pend = {}; // 攻撃が中断された
         return atkHoldStop();
       }
@@ -6091,9 +6093,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`アタック・チャンス：《${hn}》`, () => {});
       return doUse(h, sp ? spellTo(s0.cards[h].c) : "battle", sp ? "spell" : "creature", []);
     }
-    // 攻撃中のクリーチャーが自分の能力で離れたときは、革命チェンジだけ使える（手札のクリーチャーが出て攻撃を続ける）
-    const selfGone = !!at && zoneOf(s0, at) !== "battle" && s0.atk.gone === "self" && kind === "change";
-    if (!at || (zoneOf(s0, at) !== "battle" && !selfGone)) return flash(s0.atk && s0.atk.gone === "other" ? "攻撃しているクリーチャーがほかの効果でバトルゾーンを離れたので、使えません" : "攻撃しているクリーチャーがバトルゾーンにいません");
+    // 担当 revswap：攻撃を始めたクリーチャーが離れた・別のクリーチャーに入れ替わった後は、侵略・革命チェンジは失敗する（入れ替わった先が条件を満たしていても。公式Q&A 46235・49148・40284）
+    if (s0.atk && !atkKindOpen(s0.atk, kind)) {
+      const on = s0.cards[s0.atk.oid != null ? s0.atk.oid : at];
+      change(`${kind === "invade" ? "侵略" : "革命チェンジ"}：《${hn}》は使えない（${atkSwapWhy(s0.atk, on && on.n).replace(/、革命チェンジ・侵略は使えません$/, "")}）`, () => {});
+      return flash(atkSwapWhy(s0.atk, on && on.n), 4000);
+    }
+    if (!at || zoneOf(s0, at) !== "battle") return flash("攻撃しているクリーチャーがバトルゾーンにいません");
     if (dreamBlocked(s0, h)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、《" + hn + "》は出せません", 3500);
     if (exileBlocked(s0, h)) return flash(`${exileBlocked(s0, h)}ので、《${hn}》は出せません`, 4000); // 担当 a20
     const an = s0.cards[at].n;
@@ -6111,21 +6117,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
       const hz = zoneOf(s0, h);
       const from = hz === "shield" ? "表向きのシールドの" : hz === "hyper" ? "超次元ゾーンの" : "手札の";
-      change(selfGone ? `革命チェンジ：${from}《${hn}》を出す（《${an}》は自分の能力でバトルゾーンを離れている）` : `革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
+      change(`革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
         // 担当 qa4：出るカードが置換効果（相手のゾロ・ア・スタートなど）でバトルゾーンに出られないときは、入れ替えは失敗して何も起きない（公式Q&A 2026.6.12・総合ルール 701.26b）
-        if (!selfGone && qa4RevFails(s, h)) return false;
-        if (!selfGone) {
-          if (hz === "shield") {
-            place(s, at, "shield");
-            s.cards[at] = { ...s.cards[at], up: true };
-          } else place(s, at, "hand");
-        }
+        if (qa4RevFails(s, h)) return false;
+        if (hz === "shield") {
+          place(s, at, "shield");
+          s.cards[at] = { ...s.cards[at], up: true };
+        } else place(s, at, "hand");
         place(s, h, "battle", { tap: true });
         // 担当 neosick：革命チェンジで出たクリーチャーは召喚酔いする（あとでアンタップしても、もう一度は攻撃できない。公式Q&A 40364）
-        s.atk = { ...s.atk, id: h };
+        // 担当 revswap：入れ替わって出たのは別のクリーチャー（sw の印）。このあと残りの革命チェンジ・侵略は使えない（公式Q&A 46235）
+        s.atk = atkAfterSwap(s.atk, h);
       });
     }
-    if (kind === "change" && !selfGone && zoneOf(live.current, h) !== "battle") {
+    if (kind === "change" && zoneOf(live.current, h) !== "battle") {
       // 担当 frev：失敗したこともログに残す（相手の画面にも出る。前は何も残らず「処理が止まった」ように見えた）
       const why = qa4RevWhy(live.current, h);
       change(`革命チェンジ：《${hn}》は${why ? `${why}ので、` : "置換効果で"}バトルゾーンに出られず、入れ替えは失敗（《${an}》がそのまま攻撃する。総合ルール 701.26b）`, () => {});
@@ -13408,8 +13413,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const list = at
                   ? [...uniqHand(), ...sInvade(s0)].flatMap((h) =>
                       attackAbilities(s0.cards[h].c)
-                        .filter((a) => ["invade", "change"].includes(a.k) && a.f && !((s0.atk.gone && a.k === "invade") || (s0.atk.gone === "other" && a.k === "change")) && (zoneOf(s0, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(s0, h, zoneOf(s0, h), a, s0.atk.gone)))
-                        .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at), "battle") }))
+                        .filter((a) => ["invade", "change"].includes(a.k) && a.f && atkKindOpen(s0.atk, a.k) && (zoneOf(s0, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(s0, h, zoneOf(s0, h), a)))
+                        .map((a) => ({ h, a, ok: atkCondNow(s0, a.f) }))
                     )
                   : [];
                 body = (
@@ -15071,11 +15076,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             st.cards[st.atk.id] &&
             (() => {
               const at = st.cards[st.atk.id];
-              const gone = st.atk.gone;
-              const list = [...uniqHand(), ...sInvade(st, gone)].flatMap((h) =>
+              // 担当 revswap：攻撃を始めたクリーチャーが離れた・入れ替わった後は、侵略・革命チェンジを出さない（入れ替わった先が条件を満たしていても使えない）
+              const list = [...uniqHand(), ...sInvade(st)].flatMap((h) =>
                 attackAbilities(st.cards[h].c)
-                  .filter((a) => a.k !== "ninja" && !((gone && a.k === "invade") || (gone === "other" && a.k === "change")) && a.f && (zoneOf(st, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(st, h, zoneOf(st, h), a, gone)))
-                  .map((a) => ({ h, a, ok: !a.f.loose && matchCond(a.f, atC(at), "battle") }))
+                  .filter((a) => a.k !== "ninja" && atkKindOpen(st.atk, a.k) && a.f && (zoneOf(st, h) === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(st, h, zoneOf(st, h), a)))
+                  .map((a) => ({ h, a, ok: atkCondNow(st, a.f) }))
               );
               const n = atkBreaks(st);
               const bo = st.atk.target === "player" ? bOptsOf(st.atk.id) : [];
@@ -15181,25 +15186,41 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     if (st.atk.target !== "player" || left <= n) return null;
                     const osh = vs && oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield : [];
                     const pick = (st.atk.pick || []).filter((i) => i < left);
+                    // 担当 revswap：まだ処理する効果・使うか決めていない宣言が残っている間は、ブレイクするシールドを選べない（509.3：シールドは攻撃の段階が終わってから選ぶ）
+                    const fxStep = fx && fx.steps && fx.steps[fx.i];
+                    const declOpen = !st.atk.nodecl && (list.some((x) => x.ok) || jSwaps(st).length > 0);
+                    const lock = shieldPickLock({ busy: !!fx || atkLocalBusy(), opp: !!vs && atkOppBusy(), decl: declOpen, name: fx && fxStep && fxStep.k !== "atkwait" ? fx.name : "" });
+                    const lockMsg = fxStep && fxStep.k === "atkwait" ? "先に、侵略・革命チェンジを宣言するか決めてください（終わるとシールドを選べます）" : lock;
                     const tog = (i) => {
+                      if (lock) return flash(lockMsg, 3500);
                       const p = pick.includes(i) ? pick.filter((x) => x !== i) : [...pick, i].slice(-n);
                       change(`ブレイクするシールド：${p.length ? pickText([...p].sort((x, y) => x - y)).slice(1, -1) : "おまかせ（左から）"}`, (s) => void (s.atk = { ...s.atk, pick: p }));
                     };
                     return (
                       <div style={{ marginTop: 8, paddingTop: 6, borderTop: `1px solid ${P.line}` }}>
                         <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 4 }}>ブレイクするシールドを{n}つ選ぶ（選ばない分は左から）</div>
-                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "flex-end" }}>
+                        {lock && (
+                          <div data-shlock="1" style={{ fontSize: 11.5, fontWeight: 700, color: P.accent, marginBottom: 4, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <span style={{ flex: 1, minWidth: 160 }}>{lockMsg}</span>
+                            {!fx && declOpen && !(vs && atkOppBusy()) && (
+                              <button onClick={() => change("侵略・革命チェンジなどは使わない", (s) => void (s.atk = { ...s.atk, nodecl: 1 }))} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                                使わない
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "flex-end", opacity: lock ? 0.45 : 1 }}>
                           {Array.from({ length: left }, (_, i) => {
                             const on = pick.includes(i);
                             return (
-                              <button key={i} data-shpick={i} onClick={() => tog(i)} aria-label={`左から${i + 1}つ目のシールド`} style={{ width: 40, padding: "4px 0 3px", borderRadius: 6, cursor: "pointer", border: `2px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 11, fontWeight: 700, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+                              <button key={i} data-shpick={i} disabled={!!lock} onClick={() => tog(i)} aria-label={`左から${i + 1}つ目のシールド`} style={{ width: 40, padding: "4px 0 3px", borderRadius: 6, cursor: "pointer", border: `2px solid ${on ? P.accent : P.line}`, background: on ? P.accent : P.card, color: on ? "#fff" : P.text, fontSize: 11, fontWeight: 700, fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
                                 {backS(i, 18, on ? { outline: "2px solid #fff" } : null)}
                                 {i + 1}
                                 {osh[i] ? <span style={{ fontSize: 8.5, fontWeight: 400, maxWidth: 38, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{osh[i]}</span> : null}
                               </button>
                             );
                           })}
-                          <button onClick={() => change("ブレイクするシールド：おまかせ（左から）", (s) => (s.atk = { ...s.atk, pick: [] }))} style={sbtn(!pick.length)}>
+                          <button disabled={!!lock} onClick={() => change("ブレイクするシールド：おまかせ（左から）", (s) => (s.atk = { ...s.atk, pick: [] }))} style={sbtn(!pick.length)}>
                             おまかせ（左から）
                           </button>
                         </div>
