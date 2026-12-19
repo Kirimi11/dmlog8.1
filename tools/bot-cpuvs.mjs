@@ -50,12 +50,14 @@ await new Promise((ok) => { srv.stdout.on("data", (d) => /Local/.test(String(d))
 let launchOpt = { headless: true };
 if (process.env.DMLOG_CHROME_MOD) { const m = (await import(process.env.DMLOG_CHROME_MOD)).default; launchOpt = { headless: true, executablePath: await m.executablePath(), args: m.args }; }
 const { chromium } = await import("playwright");
-const br = await chromium.launch(launchOpt);
+let br = null; // 1試合ごとにブラウザを立ち上げ直す（--single-process のブラウザは2つ目の画面で止まることがある）
 let tot = { stall: 0, err: 0, req: 0, done: 0 };
 const reqAll = {};
 try {
   for (let g = 0; g < games; g++) {
     const a = decks[g % decks.length], b = decks[(g + 1) % decks.length];
+    if (br) await br.close().catch(() => {});
+    br = await chromium.launch(launchOpt);
     const ctx = await br.newContext({ viewport: { width: 800, height: 900 } });
     const pg = await ctx.newPage();
     const errs = [];
@@ -83,7 +85,7 @@ try {
     await ctx.close();
   }
 } finally {
-  await br.close();
+  if (br) await br.close().catch(() => {});
   srv.kill();
 }
 console.log(`\n決着 ${tot.done}/${games}・止まり ${tot.stall}・エラー ${tot.err}・手で処理の依頼 ${tot.req}`);
