@@ -1,0 +1,26 @@
+# 一時的な調査用（田園補完計画のページの形を見るだけ）。調べ終わったらブランチごと消す
+name: meta-probe
+on:
+  push:
+    branches: [claude/meta-probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, 'probe result')"
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p probe
+          UA="Mozilla/5.0 (compatible; DmLog-metashares/1.0; weekly)"
+          f(){ curl -sL -m 60 -A "$UA" -o "probe/$1" -w "$1 %{http_code} %{size_download}\n" "$2" >> probe/log.txt; sleep 3; }
+          f top.html "https://supersolenoid.jp/"
+          f rss.xml "https://supersolenoid.jp/?xml"
+          f search.html "https://supersolenoid.jp/?q=%E5%85%A5%E8%B3%9E%E6%95%B0%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0"
+          f e48585.html "https://supersolenoid.jp/blog-entry-48585.html"
+          f sitemap.xml "https://supersolenoid.jp/sitemaps.xml"
+          cat probe/log.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add probe && git commit -m "probe result" && git push
