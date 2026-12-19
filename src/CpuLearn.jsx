@@ -8,6 +8,7 @@ import { understandDeck, editDeckInfo, resetDeckInfo, deckPlanText, DROLE, DROLE
 import { comboBook, goalLabel, routeLabel, SRC_LABEL } from "./cpuCombo.js";
 import { learnPrinciples, strengthLabel, editPrinciple, teachPrinciple, winPatterns, loadGames } from "./cpuPrinciples.js";
 import { listDemos, forgetTaught, learnReason, teachCpu } from "./cpu.js";
+import { deckMetaList } from "./cpuMeta.js"; // 担当 cpumeta
 
 const short = (n) => `《${String(n).split("／")[0]}》`;
 const btn = (P, on = false) => ({ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit" });
@@ -165,6 +166,7 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys }) {
       </div>
       <Head P={P}>コンボ（ゴールと、手札に合わせて選ぶルート）</Head>
       <ComboList P={P} du={du} seqs={seqs} />
+      <MetaList P={P} rows={rows} />
       <Head P={P}>カードの役わり（タップで直す）</Head>
       {uniq
         .slice()
@@ -215,6 +217,38 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys }) {
           直した所を元にもどす
         </button>
       )}
+    </>
+  );
+}
+
+// 担当 cpumeta：CPUのデッキのメタカード（相手の動きを止めるカード）と、今の相手への刺さり度（CPUの画面が残した判断 dmlog_cpu_meta）
+function MetaList({ P, rows }) {
+  let d = null;
+  try {
+    d = deckMetaList(rows);
+  } catch {
+    d = null;
+  }
+  if (!d || !d.list.length) return null;
+  const col = (h) => (h == null ? P.sub : h >= 0.35 ? P.accent : P.sub);
+  return (
+    <>
+      <Head P={P}>メタカード（相手の動きを止めるカード）</Head>
+      <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>
+        {d.at ? `今の相手の動き：${d.usage || "目立つ動きはまだ見えない"}${d.src ? `（${d.src}）` : ""}。刺さるものは早めに出して、マナに置きません。` : "対戦で相手のカードが見えると、今の相手への刺さり度が出ます。"}
+      </div>
+      {d.list.map((x) => (
+        <div key={x.n} style={{ ...box(P), padding: "6px 10px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{short(x.n)}</span>
+            <span style={{ fontSize: 12, color: col(x.hit), flexShrink: 0, fontWeight: x.hit >= 0.35 ? 700 : 400 }}>{x.label || "相手しだい"}</span>
+          </div>
+          <div style={{ fontSize: 11.5, color: P.sub }}>
+            {x.cats.join("・")}
+            {x.why ? `／${x.why}` : ""}
+          </div>
+        </div>
+      ))}
     </>
   );
 }

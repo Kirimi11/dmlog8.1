@@ -8,6 +8,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
+import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
+import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
@@ -10391,9 +10393,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       r.princT = s0.turn;
     }
+    // 担当 cpumeta：メタカードの刺さり度（相手の見えたカード・デッキの読みから。cpuMeta.js）。ターンごと・相手の見えたカードが変わったら作り直す
+    {
+      const mk = s0.turn + "|" + (r.pred ? r.pred.type + r.pred.conf : "") + "|" + seenOfSnap(oppSnap).length;
+      if (r.metaK !== mk) {
+        r.metaK = mk;
+        try {
+          r.meta = metaFromGame({ rows, snap: oppSnap, pred: r.pred, lookup: oppCard, profiles: loadProfiles(), decks: knownDecks() });
+          saveMeta(r.meta, s0.turn, { game: String(gameNo) });
+        } catch {
+          r.meta = null;
+        }
+      }
+    }
     const extra = Math.max(pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { oshield: opS }));
     return {
       deck: r.dctx,
+      meta: r.meta, // 担当 cpumeta
       princ: r.princ,
       pol,
       ex: r.ex,
@@ -10887,7 +10903,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const cf = ctx.combo;
           const cmb = { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) };
           if (cf) cf.fill.forEach((x, i) => i && x.n && cf.fill[i - 1].n && (cmb[cf.fill[i - 1].n + "→" + x.n] = 4));
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || ""), combo: cmb, prev, free: free.length, want: (r.dctx && r.dctx.want) || null, dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length });
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || metaRole(ctx.meta, n) || ""), combo: cmb, prev, free: free.length, want: metaWant(ctx.meta, (r.dctx && r.dctx.want) || null, s0.turn), /* 担当 cpumeta */ dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length });
         } catch {
           pl = null;
         }
@@ -10913,6 +10929,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       ctx.plan = planW && r.plan ? { ...r.plan, w: planW, done: (r.used || []).slice(r.planUsed || 0) } : null;
     }
+    // 担当 cpumeta：メタカードの判断をログに（1回の対戦で、カードごと・種類ごとに1回）
+    const metaSay = (n, kind) => {
+      const m = ctx.meta;
+      const h = m && m.cards && m.cards[n];
+      if (!h || h.hit < 0.35) return;
+      const said = r.metaSaid && r.metaSaid.g === gameNo ? r.metaSaid : (r.metaSaid = { g: gameNo, s: new Set() });
+      const k = kind + ":" + n;
+      if (said.s.has(k) || (kind === "keep" && said.s.has("use:" + n))) return;
+      said.s.add(k);
+      const lt = metaLogText(m, n, kind);
+      if (lt) change(lt, () => {});
+      if (kind === "use") saveMeta(m, s0.turn, { game: String(gameNo), used: { n, turn: s0.turn, why: h.why } });
+    };
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
       // 担当 お手本：このターンにお手本で人がマナに置いていたら、お手本をやめたあとでもう1枚置かない
@@ -10933,6 +10962,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } catch {
         // ignore
       }
+      hand.forEach((id) => id !== c.id && metaSay(s0.cards[id].n, "keep")); // 担当 cpumeta：刺さるメタカードはマナに置かずに残した
       trace("charge", c.n, { hi: hand.map(info).map((x) => ({ n: x.n, k: x.cost, pl: x.playable, civ: x.civ, tg: Object.keys(x.tags || {}).filter((k) => x.tags[k]), nc: x.newCiv })), mciv: s0.z.mana.map((m) => mCivs(s0, m)), rk: rk.slice(0, 4).map((x) => [x.c.n, x.s]), plan: r.plan && r.plan.text });
       if (r.planKnown) r.planKnown.delete(c.id); // 自分で動かしたカードは、計画の立て直しに数えない
       move(c.id, "mana", { tap: civsOf(s0.cards[c.id].c).length > 1 });
@@ -10949,6 +10979,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         return false;
       }
+      metaSay(u.n, "use"); // 担当 cpumeta
       trace("use", u.n, { can: can.map((x) => [x.n, x.cost, Object.keys(x.tags || {}).filter((k) => x.tags[k]).join(" ")]), k: u.cost, tg: Object.keys(u.tags || {}).filter((k) => u.tags[k]), plan: r.plan && r.plan.text });
       r.tried.add(u.id);
       (r.used || (r.used = [])).push(u.n);

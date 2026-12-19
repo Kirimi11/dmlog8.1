@@ -4,6 +4,7 @@
 //             ブロック・S・トリガー・待機中の効果を処理する順番・効果で選ぶカード
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
+import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
@@ -397,6 +398,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
     }
     // 覚えた例：同じカード・似たカード（役わり・コスト・文明）・似た場面ほど強く
     s += 4 * exFx(ex, "charge", c, { ...(ctx || {}), turn: (ctx && ctx.turn) || turn }, rf);
+    s += metaChargeFx(ctx && ctx.meta, c, rl(c.n), metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードはマナに置かない
     return s + Math.random() * 0.8;
   };
   const ex = exOf(p, ctx);
@@ -541,6 +543,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     }
     if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
     s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
+    s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
     return s + Math.random() * 0.6;
   };
   const ex = exOf(p, ctx);
@@ -997,7 +1000,7 @@ const recallProfs = (keys) => {
 export function askAboutCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 200);
   if (!t) return "";
-  const reply = planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []);
+  const reply = metaAnswer(t, opts.cards || []) || planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []); // 担当 cpumeta：メタカードの質問
   const a = loadChat();
   const now = Date.now();
   a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
