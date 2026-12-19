@@ -33,7 +33,7 @@
   - 場所を探す：`node tools/codemap.mjs src/SoloPlay.jsx <ことば>`（定義と行番号）、`grep -n`。
   - ファイルの大きさ：`node tools/codemap.mjs --sizes`。
 - public/*.json・data/raw は読まない・grep しない（1行が数MB。Read は設定で禁止している）。カードは `node tools/card.mjs <カード名> [--fx] [--qa 5]`（効果文・アプリの読み取り・公式Q&A）、名前の一部からは `--find`。
-- テストは `npm test`（= `node tools/test-all.mjs`。失敗だけを短く出す。全文は約20万字あるので直接は出さない）。関係するテストだけなら `node tools/test-all.mjs mera handes2`。
+- テストは `npm test`（= `node tools/run-tests.mjs`。1本1行で結果を出し、NG の行だけくわしく出す。テストの全出力は約20万字あるので、各テストを直接まとめて流さない）。関係するテストだけなら `node tools/run-tests.mjs mera handes2`。
 - 長いログや出力は tail・head・grep で必要な所だけ。独立したコマンドは1回にまとめる。一度読んだファイルや分かっている事実は読み直さない。
 - 調べ物の分担：grep や1〜2ファイルで済む小さな確認は自分で。大量のファイル・ページを読む調査はサブエージェントに任せ、結論だけ受け取る（下の「サブエージェント」）。
 - バックグラウンドのサブエージェントは、終わるたびにメインのセッションが起こされて全部を読み直す。並列は本当に独立した作業だけ、2〜3本まで。
@@ -57,6 +57,7 @@
 - 他サイトの調査：docs/deckmaker-notes.md（DECK MAKER）、docs/duelhub-notes.md（DUEL HUB の一人回し）。
 - 自動化したカードの一覧：docs/auto-cards-*.md（必要なときだけ grep）。
 - Claude Code の使い方（トークン節約・エージェント）：docs/claude-code-guide.md。
+- 対戦エンジンの仕様書：docs/engine-spec/README.md（効果処理・対戦・CPUを触る前に必読の12か条。ルールの番号つきの根拠は docs/engine-spec/02-rules-model.md。ブランチ claude/engine-spec から入る）。効果の読み取りを変えたら `npm run parse:save`（変更前）→ `npm run parse:diff`（変更後）で全カードの差分を確かめる。
 - 主なファイル：一人回し・対戦・CPUの操作は src/SoloPlay.jsx、効果文を手順にするのは src/effects.js と src/fx/、記録・設定・書き出しは src/BattleRecord.jsx、デッキ作成は src/cards.jsx、CPUの頭は src/cpu*.js。
 - 新しい仕組みを足したら、該当する docs/features/*.md に1〜3行で追記する（CLAUDE.md には書かない）。
 

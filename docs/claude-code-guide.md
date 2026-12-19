@@ -98,7 +98,7 @@
 - **本番反映の手順（.claude/skills/dm-release）**：「反映して」のときだけ読み込まれます。
 - **道具（tools/）**
   - card.mjs：カード1枚の効果文・アプリの読み取り方・公式Q&Aを短く出す。
-  - test-all.mjs（npm test）：全56本のテストを約15秒で動かし、失敗だけを出す（約20万字 → 1行）。
+  - run-tests.mjs（npm test）：全56本のテストを約15秒で動かし、1本1行の結果と NG の行だけを出す（約20万字 → 約60行）。仕様書の作業で作られたものと同じファイルにそろえた。
   - codemap.mjs：巨大ファイルの「どこに何があるか」を行番号つきで出す。
 - **PROGRESS.md に「引きつぎ」の欄**を作りました。
 
@@ -107,7 +107,7 @@
 ## 5. エージェント（Claude）向けの作業手順
 
 ### 5-1. 基本の流れ（1つの依頼）
-1. PROGRESS.md の「引きつぎ」を読む。CLAUDE.md の「地図」から、必要な docs/features/*.md を1つだけ読む。
+1. PROGRESS.md の「引きつぎ」を読む。効果処理・対戦・CPUを触るなら docs/engine-spec/README.md（12か条）を読む。CLAUDE.md の「地図」から、必要な docs/features/*.md を1つだけ読む。
 2. 場所が分からなければ dm-locator に聞く（巨大ファイルを自分で読み回さない）。
 3. 小さな直し（1〜2か所）は自分で。ルールの確認・テストの追加・ほかの場面への影響の確認が要る直しは dm-fixer に任せる。
 4. dm-tester（または `npm test`）で全テスト。効果処理の順番・置換効果・S・トリガーなどに関わる変更は dm-reviewer で確かめる。
@@ -117,7 +117,7 @@
 ### 5-2. 読む量を減らす決まり
 - ファイルは `node tools/codemap.mjs <ファイル> <ことば>` と `grep -n` で場所を決め、Read の offset/limit で 200〜400 行ずつ。
 - カードは `node tools/card.mjs <名前> --fx --qa 5`。public/*.json は読まない・grep しない。
-- テストは `npm test` か `node tools/test-all.mjs <ことば>`。テストの全文は /tmp/dmlog-tests/ にあるので、NG の前後だけ grep する。
+- テストは `npm test` か `node tools/run-tests.mjs <ことば>`。NG が出たら、そのテストだけを `node tools/<名前>-test.mjs 2>&1 | grep -n -B3 -A3 "^NG"` で見る。
 - 回帰ボットなど、毎回作るスクリプトは tools/ に保存して使い回す（一時フォルダに置かない）。
 - 1つのセッションで関係ない作業を続けない。区切りで引きつぎを書く。
 

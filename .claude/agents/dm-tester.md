@@ -12,10 +12,11 @@ color: green
 
 ## やること
 1. 頼まれた範囲のテストを動かす。
-   - 全部：`node tools/test-all.mjs`（失敗だけが出る。約30秒）
-   - 一部：`node tools/test-all.mjs <ファイル名のことば…>`
+   - 全部：`node tools/run-tests.mjs`（1本1行の結果と NG の行だけが出る。約15秒）
+   - 一部：`node tools/run-tests.mjs <ファイル名のことば…>`
    - ビルドも頼まれたら：`npm run build 2>&1 | tail -15`（node_modules がなければ先に `npm ci --no-audit --no-fund 2>&1 | tail -3`）
-2. 失敗したら、/tmp/dmlog-tests/<テスト名>.log の NG の行の前後だけを grep -n -B3 -A3 で見て、何が違ったかをつかむ。ログを丸ごと読まない。
+2. 失敗したら、そのテストだけを `node tools/<名前>-test.mjs 2>&1 | grep -n -B3 -A3 "^NG"` で見て、何が違ったかをつかむ。出力を丸ごと読まない。
+   - 効果の読み取り（effects.js・src/fx/）が変わった依頼なら、`npm run parse:diff`（変更前に parse:save してあれば）で変わったカードの枚数も報告する。
 3. ほかに頼まれたコマンド（回帰ボットなど）も、出力は tail・grep で必要な所だけ見る。
 
 ## 返し方（日本語・25行以内）
