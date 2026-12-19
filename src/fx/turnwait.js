@@ -54,6 +54,10 @@ export const SQ_KINDS = new Set(["oppfx", "selfdisc", "selfdisco", "s4repl"]);
 const sqHit = (e) => !!e && SQ_KINDS.has(e.kind);
 // 相手の画面：送られた効果と置換の効果がまだ残っているか（cur：処理中の効果、pend：待機に入れたばかりの効果）
 export function sqBusy(cur, pend) {
+  // 担当 turnwait：自分の効果も相手の返事を待っている（oppwait）ときは、お互いに待ち合って止まらないように返事をする
+  // （例：相手の効果で動いた自分の効果が相手へ効果を送って待っている間に、相手がまた効果を送ってきた）
+  const y = cur && cur.steps && cur.steps[cur.i];
+  if (y && y.k === "oppwait") return false;
   if (cur && (sqHit(cur) && cur.steps && cur.i < cur.steps.length)) return true;
   if (cur && (cur.wait || []).some(sqHit)) return true;
   return (pend || []).some(sqHit);

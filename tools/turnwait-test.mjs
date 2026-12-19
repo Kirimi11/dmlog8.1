@@ -135,5 +135,8 @@ has(/m\.t === "blkq"[\s\S]{0,500}startFx\(wid, "blocked"\)[\s\S]{0,600}vsSend\(\
 has(/if \(m\.blocked && !bDone\) startFx\(wid0, "blocked"\)/, "「ブロックされた時」を二度処理しない");
 
 has(/ブロックしました\{vs && st\.oppAtk\.vs && st\.oppAtk\.ap != null \? "（ブロックした時・ブロックされた時の効果が終わったら、自動でバトル）"/, "ブロックの表示：効果のあとで自動でバトルすると出す");
+// お互いに相手の返事を待って止まらない（自分の効果も oppwait なら返事をする）
+ok(!sqBusy({ kind: "oppfx", steps: [{ k: "oact" }, { k: "oppwait", sq: "x" }, { k: "self" }], i: 1, wait: [{ kind: "oppfx" }] }, [{ kind: "oppfx" }]), "自分の効果が相手の返事を待っている間は、待ち合いにならないように返事をする");
+ok(sqBusy({ kind: "oppfx", steps: [{ k: "pick" }], i: 0, wait: [] }, []), "自分が選んでいる途中（送られた効果）はまだ返事をしない");
 console.log(ng ? `NG ${ng}` : "ALL OK");
 process.exit(ng ? 1 : 0);
