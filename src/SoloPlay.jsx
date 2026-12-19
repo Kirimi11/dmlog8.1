@@ -3899,6 +3899,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const bcNote = (kind, id, extra = {}) => {
     try {
       if (!bcOn()) return;
+      if (!loadRL()) return void ensureRL().catch(() => {}); // 端末にモデルがまだない（CPUと対戦したことがない）：アプリに入れた重みを読んでから記録する
       const b = bcTurn();
       const cx = bcCtx();
       if (kind === "charge") {
@@ -3919,8 +3920,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (t0) bcAim({ p: t0.p || 0, blk: !!cardTags(oppCard(t0.n) || {}).blocker, cost: costOf(oppCard(t0.n) || {}) || 0 }, { p: me.power }, cx, extra.target !== "player");
         }
       } else if (kind === "end") {
-        // 攻撃できたのに攻撃しなかったクリーチャー
-        st.z.battle.filter((x) => st.cards[x].c && isCreature(st.cards[x].c) && !st.cards[x].tap && !b.atk.has(x) && canAttack(x) && (!sickOf(x) || plHaste(x))).forEach((x) => {
+        // 攻撃できたのに攻撃しなかったクリーチャー（相手がいる対戦だけ。一人回しは相手の盤面がないので数えない）
+        if (vs) st.z.battle.filter((x) => st.cards[x].c && isCreature(st.cards[x].c) && !st.cards[x].tap && !b.atk.has(x) && canAttack(x) && (!sickOf(x) || plHaste(x))).forEach((x) => {
           const me = bcInfo(st, x, cx.free);
           bcAtk({ p: me.power, blocker: !!me.tags.blocker, brk: me.brk || 1 }, cx, false);
         });
@@ -4223,6 +4224,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nextTurn = () => {
     // 担当 hunt4：対戦で、ターンを終えて相手に渡す前（ターンの終わりの効果を処理中）・相手のターン中は、次の自分のターンを始めない（「ターン終了」の2度押しで両方のターンになるのを防ぐ）
     if (vs && (passAfterRef.current || vsTurnRef.current !== "me")) return;
+    if (!vs && st.turn > 0 && !st.ended) bcNote("end"); // 担当 cpurl：一人回しで「ターン終了」を押さずに次のターンへ進んだときも、ためたプレーで学ぶ
     // 担当 turnwait：自分の「相手のターンの終わりに」で相手に送った効果を、相手がまだ処理している（「ターン目へ」を押しても待つ）
     if (vs && oeWaitRef.current && turnOppWait()) {
       turnHoldOn("oppend");
