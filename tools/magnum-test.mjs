@@ -25,6 +25,9 @@ ok(M.magPaidOf({ mana: 0, alt: { label: "G・ゼロ" } }) === false, "G・ゼロ
 ok(M.magPaidOf({ mana: 0, alt: { label: "代わりのコスト" } }) === false, "代わりのコスト：タップせずに");
 ok(M.magPaidOf({ mana: 0, alt: { label: "[水/闇/火(4)]支払い", cost: 4 } }) === true, "[水/闇/火(4)]支払い：払った");
 ok(M.magPaidOf({ mana: 0, cost: 0 }) === false, "コスト0：タップせずに");
+// マナ爆誕：「マナ爆誕N（このクリーチャーを自分のマナゾーンから、コストNを支払って召喚してもよい）」はマナを払う。マナ爆誕0 は「コストを支払わずに召喚」
+ok(M.magPaidOf({ mana: 0, alt: { label: "マナ爆誕", cost: 0 } }) === false, "マナ爆誕0：タップせずに");
+ok(M.magPaidOf({ mana: 0, alt: { label: "マナ爆誕", cost: 6 } }) === true && M.magPaidOf({ mana: 6, payMana: true, alt: { label: "マナ爆誕", cost: 6 } }) === true, "マナ爆誕6：マナをタップして払う");
 
 // ③ 当たるか
 const mine = { w: "m1", n: "百発人形マグナム", c: card("百発人形マグナム"), mine: true };

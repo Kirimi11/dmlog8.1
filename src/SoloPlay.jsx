@@ -854,6 +854,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   const justSumRef = useRef(new Set()); // この変更で召喚して出たカード（最終禁断フィールドの封印は召喚・侵略ZEROで出たコマンドでだけ外せる）
+  const magHoldRef = useRef(null); // 担当 magnum：S・トリガーで出したクリーチャー：ターン・プレイヤー（相手）のマグナムを「出た時」より先に解決する（公式Q&A 40280）
   const magPaidRef = useRef(null); // 担当 magnum：doUse でマナゾーンのカードをタップして払ったカード（百発人形マグナムに当たらない）
   const noEnterRef = useRef(new Set()); // 置換効果（キャディ・ビートルなど「出る時、かわりに〜に置く」）で、バトルゾーンに出なかったカード：「出た時」は誘発しない
   live.current = st;
@@ -1906,7 +1907,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (n.magIn) {
       const mi = n.magIn.filter((x) => n.z.battle.includes(x.id));
       delete n.magIn;
-      const effs = mi.length ? magEffs(mi, n) : [];
+      let effs = mi.length ? magEffs(mi, n) : [];
+      // 担当 magnum：同時に誘発した能力はターン・プレイヤーのものから（総合ルール 603.3・公式Q&A 40280）。相手のターンに自分がS・トリガーで出した時、相手のマグナムは useTrigger が「出た時」より先に入れる
+      const hold = magHoldRef.current;
+      if (hold && vs && vsTurn === "opp") {
+        const pre = effs.filter((e) => e.kind === "oppfx" && e.by && e.by.id === hold.id);
+        if (pre.length) (hold.effs = pre.map((e) => ({ ...e, sba: true }))), (effs = effs.filter((e) => !pre.includes(e))); // sba：待機の一覧の先頭に（CPUも先に選ぶ）
+      }
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
@@ -4885,7 +4892,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     // 担当 s6：「このクリーチャーを[水(5)]支払って召喚してもよい」・《プリン＆リュウセイ》の「自分のクリーチャーを[光/水/闇/火/自然(5)]支払って」（src/fx/s6.js）
     try {
-      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, o.spell ? spellTo(c) : "battle", o.spell ? "spell" : "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 magnum：呪文の[水/闇/火(4)]支払いも // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
+      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, s6alt: alt, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, o.spell ? spellTo(c) : "battle", o.spell ? "spell" : "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 magnum：呪文の[水/闇/火(4)]支払いも // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
     } catch (e) {
       /* 読めなければ出さない */
     }
@@ -10666,6 +10673,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 担当 twin：コストを支払わずに「実行・使う・召喚」したクリーチャー（メクレイド・S・トリガーなど）は召喚して出る（「召喚以外の方法で出る時」に当たらない）。相手の画面は記録の「コストを支払わずに召喚」で見分ける
+    magHoldRef.current = mode === "spell" ? null : { id, effs: [] }; // 担当 magnum
     change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : isCreature(c) ? "コストを支払わずに召喚" : "出す"}`, (s) => {
       place(s, id, to, { cast: mode === "spell", summon: mode === "creature" && to === "battle" && isCreature(c) });
       // 担当 a（13回目）：効果・S・トリガーで唱えたコスト5以上の呪文も「このターンにコスト5以上の呪文を使った」に数える（ラクリマ・クロウラー）
@@ -10677,6 +10685,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!byFx) strigUsed(id);
     if (mode === "spell") setTimeout(() => castWatch(id), 0);
     // S・トリガーX：クロスギアはジェネレートして、自分のクリーチャーにクロスする（クリーチャーがいれば必ず）
+    // 担当 magnum：相手のターンに出した時、相手（ターン・プレイヤー）のマグナムを先に解決し、そのあとで「出た時」（公式Q&A 40280）
+    const mh = magHoldRef.current;
+    magHoldRef.current = null;
+    if (mh && mh.effs.length) {
+      const cip = stepsFor(id, mode);
+      const effs = [...mh.effs, ...(cip.length ? [mkEff(id, live.current.cards[id] ? live.current.cards[id].n : "", cip, "creature")] : [])];
+      setTimeout(() => queueRef.current && queueRef.current(effs), 0); // S・トリガーの宣言の処理が終わってから待機に入れる（その場で入れると消えることがある）
+      return [];
+    }
     if (/クロスギア/.test(c.t || "") && hasKwLine(c, "S・トリガーX") && live.current.z.battle.some((b) => b !== id && isCreature(live.current.cards[b].c))) return [{ k: "crossto", src: id }, ...stepsFor(id, mode)];
     return stepsFor(id, mode);
   };
@@ -10939,7 +10956,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const { cost } = payInfo(pay);
       const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
       if (!pay.noMana && pay.chosen.length < Math.min(cost, free.length)) {
-        const need = cost > 0 ? civsOf(c.c) : [];
+        const need = cost > 0 ? (pay.alt && Array.isArray(pay.alt.civs) && pay.alt.civs.length && !pay.alt.anyCiv ? pay.alt.civs : pay.alt && pay.alt.anyCiv ? [] : civsOf(c.c)) : []; // 担当 magnum：[水/闇/火(4)]支払いはその文明
         // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
         const later = s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
         const chosen = payPick(free.map((m) => ({ id: m, civ: mCivs(s0, m) })), need, cost, later);
@@ -10965,7 +10982,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (altPick) {
       const { id, battle } = altPick;
       setAltPick(null);
-      useAny(id, true, battle);
+      // 担当 magnum：CPUが[水/闇/火(4)]支払いなど、マナで払う安い代わりのコストを選んでいたら、それで使う
+      const ao = r.altWant && r.altWant.id === id ? altOptions(id).find((o) => o.key === r.altWant.key) : null;
+      r.altWant = null;
+      if (ao) {
+        change(`CPU：《${s0.cards[id].n}》を代わりのコストで使う（${ao.title}）`, () => {});
+        ao.run();
+      } else useAny(id, true, battle);
       return pause(600);
     }
     // ツインパクト：払えるほうで使う（両方払えるならクリーチャー）
@@ -11262,6 +11285,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ctx.charged = !!r.charged; // マナに置く前なら、計画のカードはマナに置いてから使う（pickUse）
     const pf = policyNow(prof, ctx);
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => mCivs(s0, m))).length; // 文明ごとに別のマナ（112.2a）
+    // 担当 magnum：マナで払う代わりのコスト（「〜あれば、[水/闇/火(4)]支払って唱えてもよい」など。手札から・条件を満たす・払える・ふつうより安い）
+    const cheapAlt = (id, cost) => {
+      try {
+        if (zoneOf(s0, id) !== "hand") return null;
+        const pool = free.map((m) => mCivs(s0, m));
+        const os = altOptions(id).filter((o) => o.s6alt && o.s6alt.cost != null && o.s6alt.cost < (cost == null ? 99 : cost) && o.s6alt.cost <= free.length && (o.s6alt.anyCiv || !civShort(o.s6alt.civs || [], pool).length));
+        return os.sort((a, b) => a.s6alt.cost - b.s6alt.cost)[0] || null;
+      } catch {
+        return null;
+      }
+    };
     const info = (id) => {
       const c = s0.cards[id];
       const sf = spellFaceOf(c.c);
@@ -11275,7 +11309,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const newCiv = cv.length > 0 && cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x)));
       // 同じ名前のドリーム・クリーチャーがもうバトルゾーンにいる：出せない（使おうとしても手札に残るだけ）
       const dead = !sf && (dreamBlocked(s0, id) || !!exileBlocked(s0, id)); // 担当 a20：エグザイルの名前の制限
-      return { id, n: c.n, tags: cardTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      const ca = cheapAlt(id, cost);
+      const o0 = { id, n: c.n, tags: cardTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      return ca ? { ...o0, cost: ca.s6alt.cost, playable: !dead, altKey: ca.key } : o0;
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
     // パーツはマナに置かず、決まりの順番で使い、そろうまでゴールのカードは出さない。選んだルートが変わったらログに出す
@@ -11391,6 +11427,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       metaSay(u.n, "use"); // 担当 cpumeta
       trace("use", u.n, { can: can.map((x) => [x.n, x.cost, Object.keys(x.tags || {}).filter((k) => x.tags[k]).join(" ")]), k: u.cost, tg: Object.keys(u.tags || {}).filter((k) => u.tags[k]), plan: r.plan && r.plan.text });
       r.tried.add(u.id);
+      r.altWant = u.altKey ? { id: u.id, key: u.altKey } : null; // 担当 magnum：代わりのコストで使う
       if (r.du && (r.du.teach || []).some((x) => (x.want || {})[u.n] === s0.turn)) change(`CPU：デッキに教えてもらったとおり、${s0.turn}ターン目に《${String(u.n).split("／")[0]}》を使う`, () => {}); // デッキ一覧の「CPUへの動き方」（cpuDeckTeach.js）
       (r.used || (r.used = [])).push(u.n);
       if (r.combo && r.combo.pieces.includes(u.n)) r.comboTry = { goal: r.combo.goal && r.combo.goal.goal, text: comboText(r.combo, r.du), done: r.combo.payoff === u.n || (r.comboTry && r.comboTry.done) }; // 担当 お手本
