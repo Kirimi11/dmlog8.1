@@ -1,16 +1,13 @@
-// クラウド保存の今の様子（ログインした人・保存の状態）。画面（設定のアカウント欄・ログイン画面）が見る小さな入れ物。
-// Firebase は読み込まない（設定がない時に大きなファイルを読まないように）
+// 引き継ぎコードでのクラウド保存の今の様子。画面（設定の「データの引き継ぎ」・上の帯）が見る小さな入れ物
 import { useEffect, useState } from "react";
-import { cloudEnabled } from "./config.js";
 
 let st = {
-  enabled: cloudEnabled,
-  ready: false, // ログインの確認が終わった
-  user: null, // { uid, email, name, photo }
-  phase: "idle", // idle / loading（最初の読み込み）/ ready
-  status: "saved", // saved（保存済み）/ saving（保存中）/ offline（オフライン）/ error
+  enabled: false, // サーバーの置き場が使える（使えない時は今までどおり端末だけ。欄も出さない）
+  code: "",
+  status: "saved", // saved（保存済み）/ pending（保存待ち）/ saving（保存中）/ offline（オフライン）/ error
   lastSyncAt: 0,
   remoteNew: 0, // 別の端末から届いた変更（画面に反映していない数）
+  epoch: 0, // アプリを作り直した回数（コードを入れた時・「画面に反映」）
   error: "",
 };
 const subs = new Set();
@@ -28,5 +25,3 @@ export function useCloud() {
   }, []);
   return s;
 }
-// sync.js が入れる操作（ログアウトなど）
-export const cloudActions = { logout: null, signIn: null, syncNow: null, reflect: null };

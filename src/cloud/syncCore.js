@@ -114,8 +114,8 @@ export function decide(k, L, R, base, helpers) {
   return { act: "merge", value: mergeValue(k, L, R, helpers) };
 }
 
-// 大きい値は分けて置く（Firestore の1つの文書は 1MiB まで。日本語は1文字3バイトなので、文字数で 25万字ずつ）
-export const CHUNK = 250000;
+// 大きい値は分けて送る（Vercel のサーバー関数は1回 4.5MB まで。日本語は1文字3バイトなので、100万字ずつ。api/sync.js の PART と同じ）
+export const CHUNK = 1000000;
 export function splitValue(v) {
   if (v == null) return [];
   const out = [];
@@ -129,5 +129,18 @@ export function splitValue(v) {
   }
   return out.length ? out : [""];
 }
-// キー名 → 文書の id（「/」などを使えないので変える）
-export const docIdOf = (k) => encodeURIComponent(k).replace(/\./g, "%2E");
+
+// ---- 引き継ぎコード ----
+// 32種類の文字（まぎらわしい 0・1・O・I はなし）×16文字 = 80ビット。4文字ずつ「-」で区切って見せる
+export const CODE_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export function makeCode(rand) {
+  const b = new Uint8Array(16);
+  rand(b);
+  return [...b].map((x) => CODE_ABC[x & 31]).join("");
+}
+// 入れた文字をそろえる（小文字・空白・「-」はOK）。正しくなければ null
+export function normCode(s) {
+  const c = String(s || "").toUpperCase().replace(/[\s\-ー－・]/g, "");
+  return /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/.test(c) ? c : null;
+}
+export const showCode = (c) => (c || "").replace(/(.{4})(?=.)/g, "$1-");

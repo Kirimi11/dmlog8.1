@@ -7,7 +7,7 @@ const J = JSON.stringify;
 
 // 置くキー・置かないキー
 ["matches", "matches_b123", "tournament_photos", "deck_lists", "saved_links", "boards_meta", "card_keywords", "dmlog_cpu_prof", "dmlog_theme", "carried_suggestions_b9", "opponent_deck_profiles"].forEach((k) => ok(S.isSyncedKey(k), `置く：${k}`));
-["gemini_api_key", "dmlog_export_pw", "dmlog_vs_resume", "dmlog_vs_pid", "dmlog_cpu_plan", "dmlog_cpu_cand", "dmlog_cpu_job", "dmlog_cpu_demo", "dmlog_cpu_meta", "dmlog_last_backup", "dmlog_cloud_base:u1", "matchesX"].forEach((k) => ok(!S.isSyncedKey(k), `置かない：${k}`));
+["gemini_api_key", "dmlog_export_pw", "dmlog_vs_resume", "dmlog_vs_pid", "dmlog_cpu_plan", "dmlog_cpu_cand", "dmlog_cpu_job", "dmlog_cpu_demo", "dmlog_cpu_meta", "dmlog_last_backup", "dmlog_sync_base:u1", "dmlog_sync_code", "matchesX"].forEach((k) => ok(!S.isSyncedKey(k), `置かない：${k}`));
 
 // まとめ方：対戦記録は両方
 const m = (id, opp) => ({ id, date: "2026-12-01T12:00:00.000Z", opponent: opp, opponentDeck: "赤単", myDeck: "青黒", tournament: "CS", turnOrder: "first", result: "win" });
@@ -45,7 +45,12 @@ const emo = "a".repeat(S.CHUNK - 1) + "😀" + "b";
 const pe = S.splitValue(emo);
 ok(pe.join("") === emo && !/[\ud800-\udbff]$/.test(pe[0]), "絵文字を途中で切らない");
 ok(S.splitValue("").length === 1 && S.splitValue(null).length === 0, "空・なし");
-ok(!/[\/.]/.test(S.docIdOf("a/b.c")), "文書の id に / . を使わない");
+// 引き継ぎコード
+const c1 = S.makeCode((b) => { for (let i = 0; i < b.length; i++) b[i] = (i * 37 + 11) & 255; });
+ok(c1.length === 16 && S.normCode(c1) === c1, "コードは16文字");
+ok(S.normCode(S.showCode(c1).toLowerCase()) === c1 && S.showCode(c1).split("-").length === 4, "小文字・区切りつきで入れても同じコード（4文字×4）");
+ok(S.normCode("ABCD-EFGH-JKLM-NPQ0") === null && S.normCode("short") === null, "まちがったコードは null（0・短い）");
+ok(Math.log2(S.CODE_ABC.length) * 16 >= 80, "80ビット以上");
 
 // BattleRecord.jsx の LOCAL_EXTRA_KEYS（書き出す範囲）と同じか
 const { readFileSync } = await import("node:fs");

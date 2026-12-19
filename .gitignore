@@ -5,7 +5,3 @@ dist
 __pycache__/
 .claude/worktrees/
 
-# Firebase エミュレーターのログ
-firebase-debug.log
-firestore-debug.log
-ui-debug.log

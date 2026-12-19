@@ -1,9 +1,0 @@
-rules_version = '2';
-// DmLog：ログインした人は、自分の場所（users/自分のid の下）だけ読み書きできる。ほかはすべて禁止
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-  }
-}
