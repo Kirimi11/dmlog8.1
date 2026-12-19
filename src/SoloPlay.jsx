@@ -11749,7 +11749,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         )}
         {vsWait && (
           <span className="dmPulse" style={{ fontSize: 10.5, padding: "0 7px", borderRadius: 8, background: "#d9a400", color: "#fff", fontWeight: 700, whiteSpace: "nowrap" }}>
-            相手が選んでいます
+            {brkPre ? "ブレイクの前の能力を解決中" : "相手が選んでいます"}{/* 担当 breakcast */}
           </span>
         )}
       </>
