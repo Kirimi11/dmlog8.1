@@ -117,3 +117,52 @@ export function sampleToDeck(s, patch = {}, newId = () => `dl_${Date.now()}_${Ma
     updatedAt: new Date().toISOString(),
   };
 }
+
+// サンプル（今週の Tier1〜2）を相手デッキ図鑑にも入れる（純粋な関数。テストあり：tools/tierlists-test.mjs）
+// - 同じデッキの見分け方：図鑑のデッキに付けた tierKey（= サンプルの id「tier_<デッキタイプのkey>」）。
+//   まだ付いていなければ、名前（デッキ名・別名）がデッキタイプと同じで、カードが空・自分のデッキリストを付けていない図鑑のデッキを使う。
+//   なければ新しく作る（tierAuto の印。自分で作ったものと見分ける）。
+// - 中身が変わったら新しいリストに置きかえる。
+// - Tier1〜2 から外れたら tierOut の印を付け、自動で作ったもの（tierAuto）は図鑑に出さない（消さない。対戦の記録・メモ・写真は残る）。
+//   次の週にまた入れば印を外して出す。取り込みは毎週（GitHub Actions が月曜 4:41 に tier-lists.json を作り、アプリを開いた時に週が新しければ取り込む）。
+export function syncTierProfiles(profiles, tier, newId = () => `dp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`) {
+  const list = Array.isArray(profiles) ? profiles : [];
+  const decks = ((tier && tier.decks) || []).filter((d) => d && d.id && Array.isArray(d.cards) && d.cards.length);
+  if (!decks.length) return { next: list, changed: false, added: 0, updated: 0, hidden: 0 };
+  const norm = (s) => String(s || "").replace(/[\s　]/g, "").toLowerCase();
+  const out = list.map((p) => p);
+  const keys = new Set(decks.map((d) => d.id));
+  let added = 0;
+  let updated = 0;
+  let hidden = 0;
+  const cardsOf = (d) => d.cards.map((x) => ({ n: x.n, q: x.q }));
+  decks.forEach((d) => {
+    let i = out.findIndex((p) => p && p.tierKey === d.id);
+    if (i < 0)
+      i = out.findIndex(
+        (p) => p && !p.tierKey && !p.deckListId && !(p.cards || []).length && [p.deckType, ...(p.aliases || [])].some((n) => n && norm(n) === norm(d.archetype))
+      );
+    if (i < 0) {
+      out.push({ id: newId(), deckType: d.archetype, finish: "", icon: "", category: "", link: d.src || "", photos: [], cards: cardsOf(d), tierKey: d.id, tierWeek: d.week || (tier && tier.week) || "", tierAuto: true });
+      added++;
+      return;
+    }
+    const p = out[i];
+    if (p.tierKey === d.id && !p.tierOut && sameCards(p.cards, d.cards)) return;
+    const { tierOut, ...rest } = p;
+    void tierOut;
+    out[i] = { ...rest, cards: cardsOf(d), tierKey: d.id, tierWeek: d.week || (tier && tier.week) || "" };
+    updated++;
+  });
+  out.forEach((p, i) => {
+    if (p && p.tierKey && !keys.has(p.tierKey) && !p.tierOut) {
+      out[i] = { ...p, tierOut: true };
+      hidden++;
+    }
+  });
+  return { next: out, changed: added + updated + hidden > 0, added, updated, hidden };
+}
+// 図鑑に出すか（自動で作ったサンプルが Tier 外に落ちたものは出さない）
+export function tierHidden(p) {
+  return !!(p && p.tierAuto && p.tierOut);
+}

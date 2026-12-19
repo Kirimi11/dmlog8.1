@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import BattleRecord from "./BattleRecord.jsx";
 import { loadCards, loadCardText } from "./cards.jsx";
+import SyncGate from "./cloud/SyncGate.jsx";
 
 // カードデータは、最初の画面を出したあと手が空いたときに読み始める（スマホの起動を軽くするため。先に必要な画面は useCards が自分で読む）。
 // 効果文（cards-text.json・大きい）は、デッキの画面を開いたとき（cards.jsx の DeckBuilder）か、カードの詳細・検索を開いたときに読む
@@ -25,7 +26,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <CpuHost />
       </React.Suspense>
     ) : (
-      <BattleRecord />
+      // 引き継ぎコードのクラウド保存（サーバーが使えない時は今までどおり端末だけ）
+      <SyncGate>{(epoch) => <BattleRecord key={epoch} />}</SyncGate>
     )}
   </React.StrictMode>
 );
