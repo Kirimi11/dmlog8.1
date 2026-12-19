@@ -71,6 +71,7 @@ import { fxc7Run, fxc7Recv } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
 import { qa4NoteTap, qa4TapView, perQa4, ifQa4, qa4CostRows } from "./fx/qa4.js"; // 担当 qa4
 import { mkNoteGone, mkLiveBattle } from "./fx/matakanarazu.js"; // 担当 matakanarazu
+import { magnumHits, magnumSteps, magPaidOf } from "./fx/magnum.js"; // 担当 magnum
 import { fxb5Run, perB5, gachiLoopB5, shieldOnceB5, manaFromBattleB5 } from "./fx/b5.js";
 import { basePowerH5, powerTextH5, jSwapOpenH5 } from "./fx/hunt5.js"; // 担当 hunt5
 import { isNegInfH6, powDeltaTextH6, powerAfterNegInfH6, powerCheckedH6, cpuGachiMoreH6, gachiTargetsH6 } from "./fx/hunt6.js"; // 担当 hunt6
@@ -853,6 +854,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いちばん新しい盤面（1回の操作で続けて盤面を変えるときに使う）
   const live = useRef(st);
   const justSumRef = useRef(new Set()); // この変更で召喚して出たカード（最終禁断フィールドの封印は召喚・侵略ZEROで出たコマンドでだけ外せる）
+  const magPaidRef = useRef(null); // 担当 magnum：doUse でマナゾーンのカードをタップして払ったカード（百発人形マグナムに当たらない）
   const noEnterRef = useRef(new Set()); // 置換効果（キャディ・ビートルなど「出る時、かわりに〜に置く」）で、バトルゾーンに出なかったカード：「出た時」は誘発しない
   live.current = st;
   const text = useCardText(true);
@@ -1900,6 +1902,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     s4PlacedRef.current = new Set();
     delete n.desGo; // 担当 zeron：この動きで破壊されて超GR・超次元に戻ったクリーチャー（前の動きの分は消す）
     if (fn(n) === false) return;
+    // 担当 magnum：マナゾーンのカードをタップせずに出した（百発人形マグナム・早撃人形マグナム）
+    if (n.magIn) {
+      const mi = n.magIn.filter((x) => n.z.battle.includes(x.id));
+      delete n.magIn;
+      const effs = mi.length ? magEffs(mi, n) : [];
+      if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+    }
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
     tamaCreFix(n);
     let label = label0;
@@ -3605,6 +3614,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     { const exw = to === "battle" && from !== "battle" && from !== "under" ? exileBlocked(s, id) : ""; if (exw) { s.exlMsg = [...(s.exlMsg || []), `${exw}ので、《${s.cards[id].n}》は出せません`]; return; } } // 担当 a20：エグザイルの名前の制限
+    // 担当 magnum：マナゾーンのカードをタップせずに出したクリーチャー・クロスギア（変更の終わりに百発人形マグナムなどを見る）
+    if (to === "battle" && from !== "battle" && from !== "under" && from !== "hyperlink" && s.cards[id].c && magPaidRef.current !== id) {
+      const mc = s.cards[id].c;
+      const mk = isCreature(mc) ? "cre" : /クロスギア/.test(mc.t || "") ? "xg" : null;
+      if (mk) s.magIn = [...(s.magIn || []), { id, k: mk }];
+    }
     // G城：実行したら、バトルゾーンではなく表向きでシールドになる。表向きでシールドゾーンを離れる時は、かわりに墓地に置く
     if (to === "battle" && from !== "battle" && s.cards[id].c && /G城/.test(s.cards[id].c.t || "")) {
       to = "shield";
@@ -4870,7 +4885,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     // 担当 s6：「このクリーチャーを[水(5)]支払って召喚してもよい」・《プリン＆リュウセイ》の「自分のクリーチャーを[光/水/闇/火/自然(5)]支払って」（src/fx/s6.js）
     try {
-      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, "battle", "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
+      s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, o.spell ? spellTo(c) : "battle", o.spell ? "spell" : "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 magnum：呪文の[水/闇/火(4)]支払いも // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
     } catch (e) {
       /* 読めなければ出さない */
     }
@@ -7898,6 +7913,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromZone = zoneOf(live.current, id);
     const how = alt && alt.label ? `${alt.label}${alt.cost != null ? `・コスト${alt.cost}` : ""}で` : "";
     const evoTxt = evoText(alt && alt.evo);
+    // 担当 magnum：マナゾーンのカードをタップして払ったか（払っていなければ、出た・唱えた時に百発人形マグナムなどが働く）
+    {
+      const cf = live.current.cards[id].c;
+      const k0 = alt && alt.cost != null ? alt.cost : costOf(mode === "spell" && !isSpell(cf) && spellFaceOf(cf) ? spellFaceOf(cf) : cf);
+      magPaidRef.current = magPaidOf({ mana: mana.length, payMana: opt.payMana, alt, cost: k0 }) ? id : null;
+    }
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
       place(s, id, viaUse ? "use" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell" });
@@ -7941,6 +7962,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (frE.length) extra.push(mkEff(id, name, frE, "frev"));
     if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
     if (mode === "spell") castWatch(id);
+    magPaidRef.current = null;
     strigUsed(id);
   };
   // 「使う」ゾーンに置いたカード：種類を見て、召喚か詠唱か（ツインパクトは選ぶ）
@@ -8114,6 +8136,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
+  KIND.magnum = "マナをタップせずに出した・唱えた時"; // 担当 magnum
   Object.assign(KIND, { a16draw: "1枚目のカードを引く時", a16god: "ゴッドとリンクした時" }); // 担当 a16
   Object.assign(KIND, { a18: "能力", a18ninja: "ニンジャ・ストライクを使った時" }); // 担当 a18
   KIND.tograveu = "進化クリーチャーの下から墓地に置かれた時"; // 担当 a（3回目）
@@ -8288,10 +8311,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 自分が呪文を唱えた時（担当 c）：バトルゾーンの自分のカードの「自分が呪文を唱えた時」を待機に入れる
   const lastCastRef = useRef(null);
   const cOnceRef = useRef({});
+  // 担当 magnum：マナゾーンのカードをタップせずに出した・唱えた時の《百発人形マグナム》《早撃人形マグナム》（自分と相手のバトルゾーンのもの）
+  // list：[{ id, k: "cre"|"xg"|"spell" }]。出した（唱えた）プレイヤーの画面で処理する。相手のマグナムなら相手のカードの効果（oppfx）で、必ず選ぶ
+  const magEffs = (list, s0 = live.current) => {
+    if (!opt.auto || !list.length) return [];
+    const srcs = [
+      ...s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => ({ w: b, n: s0.cards[b].n, c: s0.cards[b].c, mine: true })),
+      ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? mkLiveBattle(oppSnapRef.current).map((b) => (b && b.n ? { w: null, n: b.n, c: oppCard(b.n), mine: false } : null)).filter((x) => x && x.c) : []),
+    ];
+    return magnumHits(srcs, list).map((h) => {
+      const nm = s0.cards[h.id] ? s0.cards[h.id].n : "";
+      const st = magnumSteps(h, nm);
+      const e = h.src.mine ? mkEff(h.src.w, h.src.n, st.map((y) => ({ ...y, src: y.k === "self" ? h.id : h.src.w })), "magnum", { id: h.id }) : mkEff(null, h.src.n, st, "oppfx", { id: h.id });
+      const kk = list.find((x) => x.id === h.id);
+      return { ...e, trigText: `${h.src.mine ? "" : "相手の"}《${h.src.n}》：《${nm}》をマナゾーンのカードをタップせずに${kk && kk.k === "spell" ? "唱えた" : "出した"}ので誘発` };
+    });
+  };
   const castWatch = (sid) => {
     lastCastRef.current = sid;
     if (!opt.auto) return;
     const s0 = live.current;
+    if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
     queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean));
     if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
@@ -12799,7 +12839,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </span>
                     )}
                     <span style={{ minWidth: 0 }}>
-                      {bn && !self ? (
+                      {e.trigText ? (
+                        <>{e.trigText}</>
+                      ) : bn && !self ? (
                         <>
                           {e.by && e.by.opp ? "相手の" : ""}
                           <b>《{bn}》</b>

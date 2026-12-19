@@ -31,6 +31,9 @@ export function pre_d(s0, ctx) {
     const head = parseBody(m[1].replace(/捨て$/, "捨てる").replace(/置き$/, "置く") + "。");
     if (head.length && !head.some((x) => x.k === "manual")) return [...head, { k: "draw", n: 1, dynN: { moved: true }, may: m[2] !== "く", upTo: false }];
   }
+  // 担当 magnum：「自分の手札をすべて捨て、その枚数より1枚多くカードを引く」（炎氷渦と鎮魂禍の決断。前は捨てるだけで引かなかった）
+  m = s.match(/^(自分の手札をすべて捨て)(?:て|、)(?:その後、)?(?:その|捨てた|それと同じ)枚数より(\d+)枚多く(?:カードを)?引(く|いてもよい)$/);
+  if (m) return [{ k: "all", from: "hand", to: "grave", may: false, f: {} }, { k: "draw", n: 1, dynN: { moved: true }, may: m[3] !== "く", upTo: false }, { k: "draw", n: +m[2], may: m[3] !== "く", upTo: false }];
   const u = UNTIL_D.find(([re]) => re.test(s));
   if (u) {
     const g = guardBody(s.replace(u[0], ""));

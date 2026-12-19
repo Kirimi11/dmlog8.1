@@ -482,11 +482,15 @@ export function s6AltPay(card) {
   for (const l0 of N(card.e).split("\n")) {
     const l = l0.trim();
     if (zu.includes(l)) continue;
-    const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なければ|なら))、)?(?:自分の(墓地|マナゾーン)から)?このクリーチャーを、?(?:自分の(墓地|マナゾーン)から)?\[([^\]]*?)\((\d+)\)\](?:を)?支払って、?(?:自分の(墓地|マナゾーン)から)?召喚してもよい。?(?:そうしたら、|そうした場合、)?(.*)$/);
+    // 担当 magnum：呪文の「自分の墓地にカードが6枚以上あれば、この呪文を[水/闇/火(4)]支払って唱えてもよい」（炎氷渦と鎮魂禍の決断）も読む（spell）
+    const m = l.match(/^(?:([^（(：:。]+?(?:あれば|なければ|なら))、)?(?:自分の(墓地|マナゾーン)から)?この(クリーチャー|呪文)を、?(?:自分の(墓地|マナゾーン)から)?\[([^\]]*?)\((\d+)\)\](?:を)?支払って、?(?:自分の(墓地|マナゾーン)から)?(召喚|唱え)てもよい。?(?:そうしたら、|そうした場合、)?(.*)$/);
     if (!m) continue;
-    const z = m[2] || m[3] || m[6];
-    const civs = m[4].split("/").map((x) => x.trim()).filter(Boolean);
-    out.push({ civs, n: +m[5], cond: m[1] || "", zone: z === "墓地" ? "grave" : z === "マナゾーン" ? "mana" : "hand", then: (m[7] || "").trim(), text: l });
+    const spell = m[3] === "呪文";
+    if (spell !== (m[8] === "唱え")) continue;
+    if (spell && m[9]) continue; // 「そうしたら、〜」つきの呪文（ペダンティック）は唱えた時の効果で聞く（fx/a.js の ALTPAY）
+    const z = m[2] || m[4] || m[7];
+    const civs = m[5].split("/").map((x) => x.trim()).filter(Boolean);
+    out.push({ civs, n: +m[6], cond: m[1] || "", zone: z === "墓地" ? "grave" : z === "マナゾーン" ? "mana" : "hand", then: (m[9] || "").trim(), text: l, spell });
   }
   apCache.set(card.e, out);
   return out;
@@ -516,7 +520,7 @@ const thenSteps = (t) => {
 export function s6AltOptions(ctx) {
   const { c, zone } = ctx;
   const out = [];
-  if (!c || !/クリーチャー/.test(c.t || "")) return out;
+  if (!c || !/クリーチャー|呪文/.test(c.t || "")) return out;
   const ZL = { hand: "手札", grave: "墓地", mana: "マナゾーン" };
   s6AltPay(c).forEach((a, i) => {
     if (a.zone !== zone) return;
@@ -528,9 +532,9 @@ export function s6AltOptions(ctx) {
     out.push({
       key: "s6alt" + i,
       zone: zone !== "hand",
-      spell: false,
+      spell: !!a.spell,
       cost: a.n,
-      title: `${zone !== "hand" ? `${ZL[zone]}から` : ""}[${a.civs.join("/")}(${a.n})]を支払って召喚`,
+      title: `${zone !== "hand" ? `${ZL[zone]}から` : ""}[${a.civs.join("/")}(${a.n})]を支払って${a.spell ? "唱える" : "召喚"}`,
       note: [a.cond ? `条件：${a.cond}${ok === true ? "（満たしています）" : "（手で確認）"}` : "", a.then ? `そうしたら：${a.then}` : ""].filter(Boolean).join("・") || "代わりの支払い",
       free: false,
       alt: { label: lab, cost: a.n, civs: anyC ? [] : a.civs, anyCiv: anyC, fromZone: zone !== "hand", s6then: then },
