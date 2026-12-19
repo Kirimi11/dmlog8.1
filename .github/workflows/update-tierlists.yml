@@ -1,0 +1,41 @@
+# 今週の Tier1〜2 のサンプル：週に1回、DUEL HUB の CS 結果（オリジナル）から Tier1〜2 のデッキリストを取り込み、
+# 変わっていれば public/tier-lists.json だけをコミットする（Vercel が自動で公開し直す。アプリは実験機能を開いた端末だけ取り込む）
+name: Tier1〜2のサンプルの更新
+
+on:
+  schedule:
+    - cron: "41 19 * * 0" # 毎週月曜 4:41（日本時間）。週末の CS の結果が出そろったあと
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-tierlists
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 名前そろえのテスト
+        run: python tools/tierlists/update.py --selftest
+      - name: Tier1〜2 のリストを取り込む
+        run: python tools/tierlists/update.py
+      - name: 変わっていればコミット（public/tier-lists.json だけ）
+        run: |
+          git add public/tier-lists.json
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Tier1〜2のサンプルを自動更新"
+          git pull --rebase
+          git push
