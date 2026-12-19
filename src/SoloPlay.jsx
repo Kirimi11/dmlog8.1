@@ -12,8 +12,12 @@ import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担�
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
+import { loadRL, saveRL, ensureRL, rlOpt, rlLearnGame } from "./cpuRL.js"; // 担当 cpurl：CPUのAI（学習したモデル）
+import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_PER_GAME, GEM_TIMEOUT } from "./cpuGemini.js"; // 担当 cpurl：迷ったときに Gemini に聞く
+import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
+import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
@@ -23,6 +27,7 @@ import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存�
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
 import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
+import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
@@ -329,6 +334,41 @@ const groupRestrictions = (own, theirs) => {
 const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
 // EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
 const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
+// 担当 tapview（2026-12-20）：一覧や効果で選ぶ画面で、タップ中は横向き＋暗く、アンタップ中は縦向きのまま明るく見せる
+function TapWrap({ tap, children }) {
+  return (
+    <div style={{ position: "relative", width: "100%", aspectRatio: "5 / 7", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ width: "100%", transform: tap ? "rotate(90deg) scale(.71)" : "none", filter: tap ? "brightness(.5) saturate(.5)" : "none", transition: "transform .2s, filter .2s" }}>{children}</div>
+    </div>
+  );
+}
+function TapTag({ tap }) {
+  return (
+    <span style={{ position: "absolute", left: "50%", bottom: 2, transform: "translateX(-50%)", zIndex: 2, fontSize: 9.5, fontWeight: 800, lineHeight: "15px", padding: "0 6px", borderRadius: 8, whiteSpace: "nowrap", pointerEvents: "none", background: tap ? "rgba(20,24,36,.9)" : "#2f9e62", color: tap ? "#c9cfdd" : "#fff", border: tap ? "1px solid #6b7280" : "1px solid #8be3b0" }}>
+      {tap ? "タップ中" : "アンタップ"}
+    </span>
+  );
+}
+function TapCount({ ids, cards, P }) {
+  const t = ids.filter((id) => cards[id] && cards[id].tap).length;
+  return (
+    <div data-tapcount style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, margin: "4px 0 2px" }}>
+      <span style={{ padding: "1px 8px", borderRadius: 9, background: "#2f9e62", color: "#fff", fontWeight: 800 }}>アンタップ {ids.length - t}枚</span>
+      <span style={{ padding: "1px 8px", borderRadius: 9, background: "rgba(20,24,36,.9)", color: "#c9cfdd", border: "1px solid #6b7280", fontWeight: 800 }}>タップ中 {t}枚</span>
+      <span style={{ color: P.sub, fontSize: 11 }}>横向きで暗いカードがタップ中</span>
+    </div>
+  );
+}
+// 担当 shieldview（2026-12-20）：シールドの状態の印（EXライフ・効果で見た・あとから追加・束・表向き）
+function shieldTags(c, ex, exC, owner) {
+  const out = [];
+  if (ex) out.push({ t: "EXライフ", bg: exC, d: `《${owner}》のエクストラライフ` });
+  if (c.up) out.push({ t: "表向き", bg: "#b8860b", d: "表向きのシールド" });
+  if (c.peekd && !c.up) out.push({ t: "見た", bg: "#2b7fd4", d: "効果で中身を見たシールド" });
+  if (!c.up && !c.sh0 && !ex) out.push({ t: "追加", bg: SH_ADD, d: "あとから増えたシールド" });
+  if ((c.under || []).length > 0) out.push({ t: `束${c.under.length + 1}`, bg: "#6a4fb3", d: `${c.under.length + 1}枚で1つのシールド` });
+  return out;
+}
 function exOwners(st) {
   const own = {}; // シールドのid → { owner, k }
   const of = {}; // クリーチャーのid → { k, n }
@@ -3842,6 +3882,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     c.under = [];
     // 担当 a（10回目）：バトルゾーンを離れた時に下にあったカード（「下にあったカードをすべて〜」で使う。src/fx/a10.js の wasU）
     if (from === "battle" && to !== "battle") c.wasU = under.slice();
+    if (from !== to) delete c.peekd; // 担当 shieldview：ゾーンを移ったら「見た」の印は消す
     if (o.bottom) s.z[to].push(id);
     else if (to === "deck" || to === "gr") s.z[to].unshift(id);
     else s.z[to].push(id);
@@ -3872,8 +3913,75 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   };
   const destName = (to, o = {}) => (to === "deck" ? (o.bottom ? "山札の下" : "山札の上") : to === "shield" ? `シールド（${o.faceUp ? "表" : "裏"}）` : ZN[to]);
+  // 担当 cpurl：あなたのプレー（マナ・使う・攻撃・ブロック）を CPU の AI がまねして学ぶ（cpuImitate.js）。実験機能・AIを使う端末のあなたの画面だけ
+  const bcRef = useRef({ t: -1, charged: false, atk: new Set() });
+  const bcOn = () => !cpuMode && labOn() && rlOpt().on && st.turn > 0 && (!vs || vsTurn === "me");
+  const bcTurn = () => {
+    const b = bcRef.current;
+    if (b.t !== st.turn) bcRef.current = { t: st.turn, charged: false, atk: new Set() };
+    return bcRef.current;
+  };
+  const bcCtx = (s0 = st) => {
+    const ob = vs ? ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc) : [];
+    const blk = ob.filter((x) => !x.tap && cardTags(oppCard(x.n) || {}).blocker);
+    const free = s0.z.mana.filter((m) => !s0.cards[m].tap).length;
+    return { turn: s0.turn, hand: s0.z.hand.length, mana: s0.z.mana.length, free, shield: s0.z.shield.length, oshield: vs && oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, deckN: s0.z.deck.length, board: s0.z.battle.filter((x) => s0.cards[x].c && isCreature(s0.cards[x].c)).length, oboard: ob.length, oblk: blk.length, oblkP: blk.reduce((m, x) => Math.max(m, x.p || 0), 0), omax: ob.reduce((m, x) => Math.max(m, x.p || 0), 0), obig: ob.some((x) => (x.p || 0) >= 6000), ohand: vs && oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null };
+  };
+  const bcInfo = (s0, id, free) => {
+    const c = s0.cards[id].c;
+    const cv = civsOf(c);
+    const cost = costOf(c) || 0;
+    return { id, n: s0.cards[id].n, cost, tags: cardTags(c), civ: cv, multi: cv.length > 1, newCiv: cv.some((x) => !s0.z.mana.some((m) => mCivs(s0, m).includes(x))), dup: s0.z.hand.filter((h) => s0.cards[h].n === s0.cards[id].n).length - 1, playable: cost > 0 && cost <= free, power: parseInt(String(c.p || "").replace(/[^0-9]/g, ""), 10) || 0, brk: (() => { try { return isCreature(c) ? Math.min(5, +breakCount(c) || 1) : 0; } catch { return 1; } })(), sameCiv: s0.z.hand.filter((h) => h !== id && s0.cards[h].c && civsOf(s0.cards[h].c).some((v) => cv.includes(v))).length };
+  };
+  const bcNote = (kind, id, extra = {}) => {
+    try {
+      if (!bcOn()) return;
+      if (!loadRL()) return void ensureRL().catch(() => {}); // 端末にモデルがまだない（CPUと対戦したことがない）：アプリに入れた重みを読んでから記録する
+      const b = bcTurn();
+      const cx = bcCtx();
+      if (kind === "charge") {
+        if (b.charged) return;
+        b.charged = true;
+        const hand = st.z.hand.filter((h) => st.cards[h].c);
+        bcPick("charge", hand.map((h) => bcInfo(st, h, cx.free)), hand.indexOf(id), cx);
+      } else if (kind === "use") {
+        const hand = st.z.hand.filter((h) => st.cards[h].c && (h === id || ((costOf(st.cards[h].c) || 0) > 0 && (costOf(st.cards[h].c) || 0) <= cx.free)));
+        bcPick("use", hand.map((h) => bcInfo(st, h, cx.free)), hand.indexOf(id), cx);
+      } else if (kind === "atk") {
+        b.atk.add(id);
+        const me = bcInfo(st, id, cx.free);
+        const ob = vs ? ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc && x.tap && (x.p || 0) < me.power) : [];
+        if (extra.target === "player") bcAtk({ p: me.power, blocker: !!me.tags.blocker, brk: me.brk || 1 }, cx, true);
+        if (ob.length || extra.target !== "player") {
+          const t0 = extra.target !== "player" && extra.t ? extra.t : ob[0];
+          if (t0) bcAim({ p: t0.p || 0, blk: !!cardTags(oppCard(t0.n) || {}).blocker, cost: costOf(oppCard(t0.n) || {}) || 0 }, { p: me.power }, cx, extra.target !== "player");
+        }
+      } else if (kind === "end") {
+        // 攻撃できたのに攻撃しなかったクリーチャー（相手がいる対戦だけ。一人回しは相手の盤面がないので数えない）
+        if (vs) st.z.battle.filter((x) => st.cards[x].c && isCreature(st.cards[x].c) && !st.cards[x].tap && !b.atk.has(x) && canAttack(x) && (!sickOf(x) || plHaste(x))).forEach((x) => {
+          const me = bcInfo(st, x, cx.free);
+          bcAtk({ p: me.power, blocker: !!me.tags.blocker, brk: me.brk || 1 }, cx, false);
+        });
+        bcFlush();
+      }
+    } catch (err) {
+      console.error("cpu bc", err);
+    }
+  };
+  // 相手の攻撃をブロックした／しなかった（あなたの画面だけ。相手のターン）
+  const bcBlock = (id, act) => {
+    try {
+      if (cpuMode || !vs || !labOn() || !rlOpt().on) return;
+      const a = st.oppAtk || {};
+      const bp = id != null ? (boardStats(st)[id] || {}).power || 0 : Math.max(0, ...st.z.battle.filter((x) => canBlock(x)).map((x) => (boardStats(st)[x] || {}).power || 0));
+      bcBlk({ ap: +a.ap || 0, bp, target: a.target === "player" ? "player" : "cr", breaks: a.breaks || 1, more: 0 }, bcCtx(), act);
+    } catch (err) {
+      console.error("cpu bc", err);
+    }
+  };
   const move = (id, to, o = {}) => {
     const from = zoneOf(st, id);
+    if (to === "mana" && from === "hand") bcNote("charge", id); // 担当 cpurl
     // 超次元ゾーンのドラグハート・サイキック（両面）を手で出すときは、どちらの面で出すか選ぶ
     if (to === "battle" && from === "hyper" && !o.back && !cpuMode && hyperBack(st.cards[id].c)) return setFaceAsk({ ids: [id], back: [], go: (back) => move(id, to, { ...o, back }) });
     // 進化クリーチャーをバトルゾーンに出すときは、進化元を選んでから
@@ -4153,6 +4261,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const nextTurn = () => {
     // 担当 hunt4：対戦で、ターンを終えて相手に渡す前（ターンの終わりの効果を処理中）・相手のターン中は、次の自分のターンを始めない（「ターン終了」の2度押しで両方のターンになるのを防ぐ）
     if (vs && (passAfterRef.current || vsTurnRef.current !== "me")) return;
+    if (!vs && st.turn > 0 && !st.ended) bcNote("end"); // 担当 cpurl：一人回しで「ターン終了」を押さずに次のターンへ進んだときも、ためたプレーで学ぶ
     // 担当 turnwait：自分の「相手のターンの終わりに」で相手に送った効果を、相手がまだ処理している（「ターン目へ」を押しても待つ）
     if (vs && oeWaitRef.current && turnOppWait()) {
       turnHoldOn("oppend");
@@ -4456,6 +4565,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const endTurn = () => {
     if (st.turn > 0 && !st.ended && actHold("end")) return; // 担当 turnwait：効果の処理（相手の処理も）が終わるまで、ターンを終えない
+    if (st.turn > 0 && !st.ended) bcNote("end"); // 担当 cpurl：攻撃しなかったクリーチャーも覚えて、ためたプレーで学ぶ
     // 担当 turnwait：対戦で、ターンのはじめの効果（相手の処理も）が終わってドローするまでは、ターンを終えない（ボタンを隠す前に押されたとき・CPUの操作）
     if (vs && startWaiting() && live.current.turn > 0 && !live.current.ended) return flash("ターンのはじめの効果の処理が終わって、ドローしてからターンを終了してください", 3500);
     const must = st.z.battle.filter((id) => canAttack(id) && mustOf(id));
@@ -5724,6 +5834,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 0);
     const k = kwsOf(id);
     const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター")) && !(target === "player" && plHaste(id)); // 担当 abyssbattle：出たターンに相手プレイヤーを攻撃できるもの（アビスラッシュ・ジャシン帝のブレイクで出したアビスなど）は「召喚酔い中」と書かない
+    bcNote("atk", id, { target, t: target !== "player" && vs && oppSnap && oppSnap.battle ? oppSnap.battle[tidx] : null }); // 担当 cpurl：あなたの攻撃をまねて学ぶ（止められた攻撃は数えない）
     if (learnOn()) recordMyAttack(oppKeyRef.current.k);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
@@ -6225,6 +6336,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const block = (id) => {
     if (st.oppAtk && st.oppAtk.brkIds) return flash("ブロックしないことを決めたので、もうブロックできません（相手の「ブレイクの前に」の能力を解決中）", 3500); // 担当 breakcast
+    bcBlock(id, true); // 担当 cpurl
     change(`《${st.cards[id].n}》でブロック`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
       if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id };
@@ -6343,6 +6455,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         console.error("game summary", err);
       }
       // CPUがコンボを始めたのに、ゴールまで行けずに負けた：何が悪かったか1つだけ聞く（質問の数の決まりは askCpu が守る）
+      // 担当 cpurl：CPUのAIは、この対戦の判断（rlRec）と勝ち負けで少し学ぶ（端末のモデル。方策勾配）
+      if (cpuMode && rlOpt().on) {
+        try {
+          const m = loadRL();
+          if (m) saveRL(rlLearnGame(m, cpuRef.current.rlRec || [], win ? 1 : 0, { real: true }));
+        } catch (err) {
+          console.error("cpu rl", err);
+        }
+        cpuRef.current.rlRec = [];
+      }
       const ct = cpuMode && cpuRef.current.comboTry;
       if (ct && !ct.done && !win) askCpu({ kind: "cpufb", qk: `combo:${ct.goal}:${Date.now().toString(36).slice(0, 6)}`, keys: [(cpu && cpu.name) || ALL_ME], q: "コンボがうまくいかなかったよ。何が悪かったと思う？", t: ct.text });
       if (cpuMode) cpuRef.current.comboTry = null;
@@ -7485,6 +7607,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (cpuMode && demoOn && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) addDemo({ act: "noblk", n: "", t: st.turn, sit: demoSit(st, st.turn) }); // 担当 お手本
     { const mb = !cpuMode && a && !a.blocked ? s7MustBlk(st, st.z.battle.filter((x) => canBlock(x))) : []; const k = `${st.turn}:${a && a.by}`; if (mb.length && s7BlkAsk.current !== k) { s7BlkAsk.current = k; return flash(`《${st.cards[mb[0]].n}》は「可能ならブロックする」ので、ブロックしてください（もう一度押すとブロックせずに受けます）`, 5000); } } // 担当 s7
     if (!go) s5AtkFx("ounblk", { by: a.by, target: a.target === "player" ? "player" : null }); // 担当 s5：「相手のクリーチャーが攻撃してブロックされなかった時」
+    if (!go && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) bcBlock(null, false); // 担当 cpurl：ブロックできたのにしなかった
     if (a.target === "player") {
       // 担当 breakcast：ブレイクする予定だったシールドがすべてシールドゾーンを離れた：ダイレクトアタックにはならず、攻撃は中止（公式Q&A 43864）
       if (go && brkRemain(a.brkIds, st.z.shield).cancel) {
@@ -7857,6 +7980,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return h ? [mkEff(h.b, s1.cards[h.b].n, h.w.steps.map((x) => ({ ...x, src: h.b })), "manabonus", { id })] : [];
   };
   const doUse = (id, to, mode, mana, alt) => {
+    if (zoneOf(live.current, id) === "hand") bcNote("use", id); // 担当 cpurl
     // 両面とも呪文のツインパクト：下の面を選んだら、下の面として唱える
     if (alt && alt.side && live.current.cards[id] && !live.current.cards[id].c._sw) {
       const nm2 = faceNames(live.current.cards[id].c)[1];
@@ -10204,7 +10328,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick" && x.to === "view") {
-      change(`効果：シールド${ids.length}つを見た`, () => {});
+      change(`効果：シールド${ids.length}つを見た`, (s) => ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], peekd: 1 }))); // 担当 shieldview：見たシールドに印
       fxRef.current = { ...fxRef.current, moved: ids }; // 続く「そのシールドに含まれるカードを〜」で使う
       if (cpuMode) return fxNext();
       return setSeeView({ ids });
@@ -10898,12 +11022,54 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
       lethal: brkLeft.length > 0 && brkSum >= opS + extra,
+      // 担当 cpurl：CPUのAI（実験機能の端末で「AIを使う」のとき）。判断は r.rlRec に残し、対戦が終わったら学ぶ（vsFinish）
+      ...(cpuMode && rlOpt().on && loadRL() ? { rl: loadRL(), rlRec: r.rlRec || (r.rlRec = []), olethal: (() => { try { return oppLethalNext(ob.filter((x) => !x.nc).map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length); } catch { return false; } })() } : {}),
     };
+  };
+  // 担当 cpurl：Gemini に聞いた回数（1回の対戦で GEM_PER_GAME 回まで。マナ・使うカード・とどめ・手で処理の効果をあわせて）
+  const gemBook = () => {
+    const r = cpuRef.current;
+    return r.gem && r.gem.g === gameNo ? r.gem : (r.gem = { g: gameNo, n: 0, ans: {}, asked: new Set(), done: new Set() });
+  };
+  // 担当 cpurl：CPUの効果で「自動では処理できない文」が出た：「迷ったときは Gemini に聞く」がオンなら、引く・マナに置く・何もしない のどれかを聞いて動かす。
+  // 返り値 true：聞いている／動かした（このあと「処理した（次へ）」を押す）。false：ふだんどおり（そのまま次へ）
+  const gemManualStep = (ax, fx) => {
+    if (!labOn() || !rlOpt().gem || !ax || !ax.text) return false;
+    const r = cpuRef.current;
+    const G = gemBook();
+    const key = `m:${fx.key || fx.name || ""}:${fx.i || 0}:${ax.text}`;
+    if (G.done.has(key)) return false;
+    if (key in G.ans) {
+      const a = G.ans[key];
+      delete G.ans[key];
+      G.done.add(key);
+      const s0 = live.current;
+      const nm = String(fx.name || "").split("／")[0];
+      if (a && (a.k === "draw" || a.k === "mana") && a.n > 0) {
+        s0.z.deck.slice(0, a.n).forEach((id) => move(id, a.k === "draw" ? "hand" : "mana"));
+        change(`CPU（AI）：自動で処理できない${nm ? `《${nm}》の` : ""}効果を Gemini に読んでもらった → ${a.k === "draw" ? `カードを${a.n}枚引く` : `山札の上から${a.n}枚をマナに置く`}`, () => {});
+      } else change(`CPU（AI）：自動で処理できない${nm ? `《${nm}》の` : ""}効果は${a && a.k === "none" ? "、Gemini の読みでは引く・マナに置くではないので" : "、Gemini に聞けなかったので"}、そのまま次へ進む`, () => {});
+      r.wait = Date.now() + 600;
+      return true;
+    }
+    if (G.asked.has(key) || G.n >= GEM_PER_GAME) return false;
+    G.asked.add(key);
+    G.n++;
+    const s0 = live.current;
+    r.wait = Date.now() + GEM_TIMEOUT + 1500;
+    consultManual(fx.name || "", ax.text, { turn: s0.turn, shield: s0.z.shield.length, hand: s0.z.hand.length, oshield: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, ohand: oppSnap && typeof oppSnap.hand === "number" ? oppSnap.hand : null })
+      .then((a) => (G.ans[key] = a))
+      .finally(() => (r.wait = 0));
+    return true;
   };
   const cpuTick = () => {
     const r = cpuRef.current;
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
+    if (!r.rlInit) {
+      r.rlInit = 1;
+      ensureRL().catch(() => {}); // 担当 cpurl：端末のモデルがなければ、アプリに入れた重み（public/cpu-model.json）を読む
+    }
     try { window.__dmlogCpuZ = { hand: s0.z.hand.length, grave: s0.z.grave.length, at: Date.now() }; } catch { /* ignore */ } // 担当 leftover-c：確かめる用（CPUの本当の手札・墓地の数。画面には出ない）
     // 担当 reveal：相手（人）が条件つきのサーチで見せたカードを、CPUも見る（ログに残し、デッキの読み・メタの判断の見えたカードに入る：oppSnap.rva）
     if (oppSnap && oppSnap.rv && oppSnap.rv.hand && r.rvK !== oppSnap.rv.k) {
@@ -11154,6 +11320,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
         };
         let left = (vivaCpuCand(ax, cand, list) /* 担当 viva：勝った数だけ -4000 は、倒せる大きいものから */ || cand).filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
+        // 担当 cpurl：選ぶ相手のクリーチャーに AI の点を足す（危なさ targetVal ＋ AI。タップする効果・バトルは今までどおり）
+        if (left.length > 1 && ax.to !== "tap" && !fight) {
+          const cxr = cx0 || cpuCtx();
+          if (cxr.rl) {
+            const items = left.map((d) => { const o = list[+d.dataset.ocand] || {}; const c = o.n ? oppCard(o.n) : null; const oo = { p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }; return { c: d, s: val(+d.dataset.ocand), f: featTgt(oo, cxr, tvx) }; });
+            const ti = rlRank("tgt", items, cxr);
+            if (ti > 0) left.unshift(...left.splice(ti, 1));
+          }
+        }
         if (ax.to === "tap" && (ax.may || ax.upTo)) { // 担当 leftover-c：もうタップしているクリーチャーをタップしても意味がない（選べるものがなければ選ばない）
           left = left.filter((d) => val(+d.dataset.ocand) >= 0);
           if (!left.length && !selN && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
@@ -11261,6 +11436,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const tg = gachiTargetsH6(String((src && src.e) || ""), { oppCre: ((oppSnap && oppSnap.battle) || []).filter(Boolean).length, oppSh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, hand: live.current.z.hand.length, vs: !!vs });
         if (!cpuGachiMoreH6({ wins: fx.b5w || 0, targets: tg, deck: live.current.z.deck.length }) && press(/^(ここで中止する.*|しない)$/)) return;
       }
+      if (ax && ax.k === "manual" && gemManualStep(ax, fx)) return; // 担当 cpurl：手で処理の効果を Gemini に読んでもらう
       if (press(/^(S・トリガーで使う|S・バックで使う.*|ガチンコ・ジャッジする|はい|使う|する|唱える|出す|召喚する|処理する|次へ|OK|決定|入れ替える|実行する|送る|相手に送る|今の並びで下に戻す|今の並びで上に戻す|今の並びで戻す|処理した（次へ）)$/)) return;
       if (press(/^(そのままにする（次へ）|確認した（次へ）|リンクしない|墓地へ|置かない|やめる|使わない（手で処理）)$/)) return;
       if (press(/^(選ばない|しない|使わない|いいえ|使わない（手札に残す）)$/)) return;
@@ -11285,9 +11461,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const pick = live2[0] != null ? live2[0] : tie[0] != null ? tie[0] : bl.slice().sort((a, b) => pw(a) - pw(b))[0];
         // more：まだ攻撃できる相手のクリーチャー（タップしていない。攻撃中のものは除く）。シールドが0枚になるなら、次の攻撃がとどめ
         const more = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc && !x.tap && !x.ns).length;
-        const e0 = blockEdge(prof, cpuCtx(), { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct, more });
+        const bcx = cpuCtx();
+        const ba = { ap, bp: pw(pick), target: oa.target, breaks: oa.breaks, direct: oa.direct, more };
+        const e0 = blockEdge(prof, bcx, ba);
         const e = e0 >= 1 ? 1 : e0 * ((r.stance && r.stance.blk) || 1);
-        const bk = e >= 0.8 || (e > 0.2 && Math.random() < e);
+        // 担当 cpurl：ブロックする確率に AI の点を足す（かならず止める時・勝てるブロック・教えた方針のときは足さない）。判断は対戦のあとで学ぶ
+        const blk0 = e >= 0.8 ? 1 : e > 0.2 ? e : 0;
+        const bR = rlBlk(prof, bcx, ba, e0, blk0);
+        const bk = bR.pr >= 1 || (bR.pr > 0 && Math.random() < bR.pr);
+        if (bR.f && bcx.rlRec && bR.pr > 0 && bR.pr < 1) bcx.rlRec.push({ k: "blk", f: bR.f, p: bR.pr, act: bk, t: s0.turn });
+        if (bR.f && Math.abs(bR.d) >= 0.1 && bk !== (blk0 >= 0.5)) change(`CPU（AI）：《${String(s0.cards[pick].n).split("／")[0]}》で${bk ? "ブロックする" : "ブロックしない"}（自信 ${Math.round((bk ? bR.pr : 1 - bR.pr) * 100)}%）`, () => {});
         trace(bk ? "blk" : "noblk", s0.cards[pick].n, { ap, bp: pw(pick), tgt: oa.target === "player" ? "player" : "cr", br: oa.breaks || 1, e, bl: bl.map((x) => ({ n: s0.cards[x].n, p: pw(x) })) });
         if (bk) {
           block(pick);
@@ -11333,6 +11516,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ctx.free = free.length; // いま使えるマナ（多色をマナに置くとタップされるので、計画のカードが使えなくならないかを見る）
     ctx.charged = !!r.charged; // マナに置く前なら、計画のカードはマナに置いてから使う（pickUse）
     const pf = policyNow(prof, ctx);
+    if (r.gem && r.gem.g === gameNo && r.gem.all === s0.turn) pf.all = true; // 担当 cpurl：Gemini に「全員で攻撃してとどめを狙う」と言われたターン
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => mCivs(s0, m))).length; // 文明ごとに別のマナ（112.2a）
     // 担当 magnum：マナで払う代わりのコスト（「〜あれば、[水/闇/火(4)]支払って唱えてもよい」など。手札から・条件を満たす・払える・ふつうより安い）
     const cheapAlt = (id, cost) => {
@@ -11359,7 +11543,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 同じ名前のドリーム・クリーチャーがもうバトルゾーンにいる：出せない（使おうとしても手札に残るだけ）
       const dead = !sf && (dreamBlocked(s0, id) || !!exileBlocked(s0, id)); // 担当 a20：エグザイルの名前の制限
       const ca = cheapAlt(id, cost);
-      const o0 = { id, n: c.n, tags: cardTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      const pw0 = parseInt(String((c.c && c.c.p) || "").replace(/[^0-9]/g, ""), 10) || 0; // 担当 cpurl：AI の特徴（パワー・ブレイク数・スピードアタッカー）
+      const sameCiv = s0.z.hand.filter((h) => h !== id && s0.cards[h].c && civsOf(s0.cards[h].c).some((v) => cv.includes(v))).length; // 担当 cpurl
+      const o0 = { id, n: c.n, power: pw0, sameCiv, brk: (() => { try { return isCreature(c.c) ? Math.min(5, +breakCount(c.c) || 1) : 0; } catch { return 1; } })(), speed: (() => { try { return keywordsOf(c.c).has("スピードアタッカー"); } catch { return false; } })(), tags: cardTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
       return ca ? { ...o0, cost: ca.s6alt.cost, playable: !dead, altKey: ca.key } : o0;
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。
@@ -11436,6 +11622,40 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (lt) change(lt, () => {});
       if (kind === "use") saveMeta(m, s0.turn, { game: String(gameNo), used: { n, turn: s0.turn, why: h.why } });
     };
+    // 担当 cpurl：AI（学習したモデル）が、ふつうの考え方と違うものを選んだときだけログに出す（自信＝AIの点の割合）
+    const rlSay = (cx, kind, extra) => {
+      const L = cx && cx.rlLast;
+      if (kind === "atk" || kind === "blk") {
+        if (extra) change(extra, () => {});
+        return;
+      }
+      if (!L || L.k !== kind || !L.changed) return;
+      const nm = String(L.n).split("／")[0];
+      change(`CPU（AI）：${kind === "charge" ? `《${nm}》をマナに置く` : `《${nm}》を先に使う`}（自信 ${L.conf}%）`, () => {});
+    };
+    // 担当 cpurl：AI が迷った（自信が低い）とき、「迷ったときは Gemini に聞く」がオンなら Gemini に聞く（1回の対戦で GEM_PER_GAME 回まで）。
+    // 聞いているあいだは待ち（GEM_TIMEOUT まで）、答え（カード名）が来たら次の考え直しでそれを選ぶ。答えがなければ AI の判断のまま
+    const gemPick = (kind, list, key) => {
+      if (!rlOpt().gem || !ctx.rl) return null;
+      const G = gemBook();
+      if (key in G.ans) {
+        const a = G.ans[key];
+        delete G.ans[key];
+        return a ? { n: a } : null;
+      }
+      if (G.asked.has(key) || G.n >= GEM_PER_GAME || !ctx.rlLast || ctx.rlLast.k !== kind || !hardSpot(ctx.rlLast, s0.turn) || list.length < 2) return null;
+      G.asked.add(key);
+      G.n++;
+      const cands = list.slice(0, 6).map((x) => { const cc = s0.cards[x.id] && s0.cards[x.id].c; return { n: x.n, cost: x.cost, t: cc ? cc.e || (cc.a || []).join(" ") : "" }; });
+      r.wait = Date.now() + GEM_TIMEOUT + 1500;
+      consultGemini(kind, cands, { turn: s0.turn, mana: ctx.mana, hand: ctx.hand, shield: ctx.shield, board: ctx.board, oshield: ctx.oshield, oboard: ctx.oboard, otype: ctx.otype })
+        .then((i) => {
+          G.ans[key] = i == null ? "" : cands[i].n;
+          if (i == null) change("CPU（AI）：Gemini に聞けなかったので、AIの判断で進める", () => {});
+        })
+        .finally(() => (r.wait = 0));
+      return { wait: true };
+    };
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
       // 担当 お手本：このターンにお手本で人がマナに置いていたら、お手本をやめたあとでもう1枚置かない
@@ -11443,9 +11663,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.charged = true;
       const hand = s0.z.hand.filter((id) => s0.cards[id].c);
       if (!hand.length || pf.charge === "stop" || (pf.charge !== "more" && s0.z.mana.length >= 7 && hand.length <= 2)) return false;
+      ctx.rlLast = null;
       const rk = rankCharge(hand.map(info), prof, s0.turn, ctx);
+      // 担当 cpurl：迷ったら Gemini に聞く（聞いているあいだは待つ）
+      const gp = rk.length ? gemPick("charge", rk.map((x) => x.c), "c" + s0.turn + ":" + hand.join(",")) : null;
+      if (gp && gp.wait) return (r.charged = false), true;
+      const gc = gp && gp.n ? rk.find((x) => x.c.n === gp.n) : null;
+      if (gc) rk.splice(rk.indexOf(gc), 1), rk.unshift(gc);
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
+      if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
+      else rlSay(ctx, "charge"); // 担当 cpurl
       // 考えた候補（点の高い順）を残す。相手の画面（自分）が「この中から選んだよ。どれが正しかった？」と質問するのに使う
       try {
         const seen = new Set();
@@ -11465,7 +11693,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     const useStep = () => {
       const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0);
-      const u = pickUse(can, prof, s0.turn, r.used || [], ctx);
+      ctx.rlLast = null;
+      let u = pickUse(can, prof, s0.turn, r.used || [], ctx);
+      // 担当 cpurl：迷ったら Gemini に聞く（聞いているあいだは待つ）。答えのカードが使えるならそれを使う
+      const gp = u ? gemPick("use", can, "u" + s0.turn + ":" + can.map((x) => x.id).join(",") + ":" + free.length) : null;
+      if (gp && gp.wait) return true;
+      const gu = gp && gp.n ? can.find((x) => x.n === gp.n) : null;
+      if (gu) (u = gu), change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(gu.n).split("／")[0]}》を先に使う`, () => {});
+      else if (u) rlSay(ctx, "use"); // 担当 cpurl
       if (!u) {
         if (can.length && r.nouseT !== s0.turn + ":" + free.length) {
           r.nouseT = s0.turn + ":" + free.length;
@@ -11547,6 +11782,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           atk.splice(0, atk.length, ...nb);
         }
       }
+      // 担当 cpurl：とどめを狙うか迷う（打点は足りそうだがブロッカーがいる）：「迷ったときは Gemini に聞く」がオンなら、ターンに1回だけ聞く
+      if (!lethal && !pf.all && ctx.rl && rlOpt().gem) {
+        const G = gemBook();
+        const lk = "l:" + s0.turn;
+        const brks = atk.map((x) => { try { return Math.max(1, +breaksOf(x, s0) || 1); } catch { return 1; } });
+        if (lk in G.ans) {
+          const yes = G.ans[lk];
+          delete G.ans[lk];
+          G.done.add(lk);
+          if (yes === true) (G.all = s0.turn), (pf.all = true), (r.atkMax = 99);
+          change(yes === true ? "CPU（AI）：とどめを狙えるか Gemini に聞いた → 全員で攻撃する" : yes === false ? "CPU（AI）：とどめを狙えるか Gemini に聞いた → 今は全員では攻撃しない" : "CPU（AI）：Gemini に聞けなかったので、AIの判断で攻撃する", () => {});
+        } else if (!G.asked.has(lk) && G.n < GEM_PER_GAME && hardLethal(ctx, brks)) {
+          G.asked.add(lk);
+          G.n++;
+          r.wait = Date.now() + GEM_TIMEOUT + 1500;
+          const me = atk.map((x, i) => ({ n: String(s0.cards[x].n).split("／")[0], p: (bs[x] || {}).power || 0, b: brks[i] }));
+          const opp = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc).map((x) => ({ n: String(x.n).split("／")[0], p: x.p || 0, blk: !!cardTags(oppCard(x.n) || {}).blocker, tap: !!x.tap }));
+          consultLethal(me, opp, { turn: s0.turn, shield: ctx.shield, hand: ctx.hand, oshield: ctx.oshield, ohand: ctx.ohand })
+            .then((y) => (G.ans[lk] = y))
+            .finally(() => (r.wait = 0));
+          return true;
+        }
+      }
+      // 担当 cpurl：先に攻撃するクリーチャーを AI が選ぶ（ふつうはバトルゾーンの順。AI を使わないときはそのまま）
+      if (ctx.rl && atk.length > 1) {
+        const items = atk.map((x) => ({ c: x, s: 0, f: featOrd({ p: (bs[x] || {}).power || 0, brk: (() => { try { return Math.max(1, +breaksOf(x, s0) || 1); } catch { return 1; } })(), blocker: !!cardTags(s0.cards[x].c).blocker, unbl: unbOf(x) }, ctxOf(x)) }));
+        const oi = rlRank("ord", items, ctx);
+        if (oi > 0) atk.unshift(...atk.splice(oi, 1));
+      }
       const id = atk[0];
       const edge = edgeOf(id);
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
@@ -11584,7 +11848,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pause(200);
         return true;
       }
-      if (!lethal && tgt.length && pf.aim !== "pl" && !pf.all && Math.random() < Math.max(0.5, creatureRate(prof, ctx))) {
+      // 担当 cpurl：クリーチャーを倒しにいく確率に AI の点を足す（判断は対戦のあとで学ぶ）
+      const aimR = !lethal && tgt.length && pf.aim !== "pl" && !pf.all ? rlAim(prof, ctx, { p: tgt[0].p || 0, blk: !!cardTags(oppCard(tgt[0].n)).blocker, cost: costOf(oppCard(tgt[0].n) || {}) || 0 }, { p: myP }, Math.max(0.5, creatureRate(prof, ctx))) : null;
+      const aimGo = !!aimR && Math.random() < aimR.pr;
+      if (aimR && aimR.f && ctx.rlRec && aimR.pr > 0 && aimR.pr < 1) ctx.rlRec.push({ k: "aim", f: aimR.f, p: aimR.pr, act: aimGo, t: s0.turn });
+      if (aimGo) {
         r.atkN++;
         trace("atk", s0.cards[id].n, { tgt: tgt[0].n, tp: tgt[0].p, myP, lethal });
         attack(id, "creature", tgt[0].i);
@@ -11608,7 +11876,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
       const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
-      if ((lethal || pf.all || edge >= 0.7 || Math.random() < Math.max(edge, habit)) && (!sickOf(id) || plHaste(id))) {
+      const atk0 = lethal || pf.all || edge >= 0.7 ? 1 : Math.min(1, Math.max(edge, habit));
+      // 担当 cpurl：攻撃する確率に AI の点を足す（とどめ・全員で攻撃・教えた方針のときは足さない）。判断は対戦のあとで学ぶ
+      const atkR = lethal || pf.all ? { pr: 1 } : rlAtk(prof, ctxOf(id), { p: myP, blocker: !!cardTags(s0.cards[id].c).blocker, brk: (() => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } })() }, edge, atk0);
+      const atkPr = atkR.pr;
+      const atkGo = (atkPr >= 1 || Math.random() < atkPr) && (!sickOf(id) || plHaste(id));
+      if (atkR.f && ctx.rlRec && (!sickOf(id) || plHaste(id))) {
+        if (atkPr > 0 && atkPr < 1) ctx.rlRec.push({ k: "atk", f: atkR.f, p: atkPr, act: atkGo, t: s0.turn });
+        const nm = String(s0.cards[id].n).split("／")[0];
+        // AI の点で、ふつうなら必ず攻撃する場面でやめた・ふつうなら迷う場面で攻撃した、ときだけログに
+        if (atkR.d <= -0.1 && !atkGo && atk0 >= 1) rlSay(ctx, "atk", `CPU（AI）：《${nm}》は攻撃しない（自信 ${Math.round((1 - atkPr) * 100)}%）`);
+        else if (atkR.d >= 0.1 && atkGo && atk0 < 1) rlSay(ctx, "atk", `CPU（AI）：《${nm}》で攻撃する（自信 ${Math.round(atkPr * 100)}%）`);
+      }
+      if (atkGo) {
         r.atkN++;
         trace("atk", s0.cards[id].n, { tgt: "player", myP, lethal, edge });
         attack(id, "player");
@@ -12069,6 +12349,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <span style={{ color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px" }}>EX</span>
           </span>
         )}
+        {c.peekd && !c.up && <span title="効果で中身を見たシールド" style={{ position: "absolute", right: -3, bottom: -4, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: "#2b7fd4", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>見</span> /* 担当 shieldview */}
         {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
         {(c.under || []).length > 0 && (
           <span title={`シールドの束（${c.under.length + 1}枚で1つ）`} style={{ position: "absolute", left: 1, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: "#6a4fb3", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>
@@ -13327,7 +13608,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalN); // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
                 // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）
                 if (mustPick && !fx.all && cands.length > 0 && cands.length <= lim && !(x.either && oppLegalN > 0)) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
-                const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
+                const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up || (!!st.cards[id].peekd && zoneOf(st, id) === "shield"); // 担当 shieldview：自分が効果で見たシールドは表を見せる
+                const tapIds = zoneIds.filter((id) => ["mana", "battle"].includes(zoneOf(st, id))); // 担当 tapview
+                const shIds = zoneIds.filter((id) => zoneOf(st, id) === "shield"); // 担当 shieldview
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
                 {
                   const fk = fx.key;
@@ -13379,20 +13662,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       ))}
                     {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
-                    {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
+                    {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（{tapIds.length ? "枠のないカード" : "暗いカード"}は対象外）</div>}
+                    {tapIds.length > 0 && <TapCount ids={tapIds} cards={st.cards} P={P} /> /* 担当 tapview */}
+                    {shIds.length > 0 && shIds.some((id) => shieldTags(st.cards[id], exo.own[id], null, "").length) && <div data-shlegend style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>シールドの印：EXライフ＝エクストラライフ／見た＝効果で中身を見た／追加＝あとから増えた／束＝重なって1つ／表向き</div> /* 担当 shieldview */}
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
                         const can = cands.includes(id) && (on || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)));
+                        const tz = tapIds.includes(id); // 担当 tapview：マナ・バトルのカードはタップの向きを見せる
+                        const inSh = shIds.includes(id); // 担当 shieldview
+                        const shEx = inSh ? exo.own[id] : null;
+                        const shTags = inSh ? shieldTags(st.cards[id], shEx, shEx ? EX_COLORS[shEx.k % EX_COLORS.length] : null, shEx && st.cards[shEx.owner] ? st.cards[shEx.owner].n : "") : [];
                         return (
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div
                               data-pcand={id /* CPUが自分のカードを選ぶ目印 */}
                               data-cpuval={costOf(st.cards[id].c) || 0}
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
-                              style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
+                              style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : (tz || inSh) && can ? "2px dashed #5ec8ff" : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
-                              {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {tz ? <TapWrap tap={!!st.cards[id].tap}>{showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}</TapWrap> : showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {tz && <TapTag tap={!!st.cards[id].tap} /> /* 担当 tapview */}
+                              {shTags.length > 0 && (
+                                <span style={{ position: "absolute", left: 2, bottom: 2, right: 2, zIndex: 2, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>
+                                  {shTags.map((g) => <span key={g.t} title={g.d} style={{ fontSize: 9, fontWeight: 800, lineHeight: "14px", padding: "0 4px", borderRadius: 7, background: g.bg, color: "#fff", whiteSpace: "nowrap" }}>{g.t}</span>)}
+                                </span>
+                              ) /* 担当 shieldview */}
                               {on && <span style={{ position: "absolute", left: 3, top: 3, minWidth: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{lim === 1 ? "✓" : fx.sel.indexOf(id) + 1}</span>}
                               {showFace(id) && (
                                 <button
@@ -15638,6 +15933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               ✨ 光っているカードは、いまこのゾーンから使えます（タップして選ぶと使うボタンが出ます）
             </div>
           ) /* 担当 zonemark */}
+          {(pile === "mana" || pile === "battle") && pileIds.length > 0 && <TapCount ids={pileIds} cards={st.cards} P={P} /> /* 担当 tapview */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 8, paddingTop: 6 }}>
             {pileIds.map((id, i) => {
               const on = picked.includes(id);
@@ -15645,11 +15941,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 山札・超GRの一覧はサーチ用に表を見せる。裏向きのシールドは裏のまま
               const showFace = pile === "deck" || pile === "gr" || c.up;
               return (
-                <div key={id} data-zm={zoneMarks.has(id) ? "1" : undefined} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap && !zoneMarks.has(id) ? 0.55 : 1 }}>
+                <div key={id} data-zm={zoneMarks.has(id) ? "1" : undefined} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap && !zoneMarks.has(id) && pile !== "mana" && pile !== "battle" ? 0.55 : 1 }}>
                   {zoneMarks.has(id) && <ZmRing r={5} />}
                   {zoneMarks.has(id) && <ZmBadge label={zoneMarks.get(id)} style={{ top: -6, fontSize: 9.5, lineHeight: "15px" }} /> /* 担当 zonemark */}
-                  {c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
-                  {showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
+                  {pile === "shield" && (() => {
+                    const ex = exo.own[id];
+                    const tg = shieldTags(c, ex, ex ? EX_COLORS[ex.k % EX_COLORS.length] : null, ex && st.cards[ex.owner] ? st.cards[ex.owner].n : "");
+                    return tg.length ? <span style={{ position: "absolute", left: 2, bottom: 2, right: 2, zIndex: 2, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{tg.map((g) => <span key={g.t} style={{ fontSize: 9, fontWeight: 800, lineHeight: "14px", padding: "0 4px", borderRadius: 7, background: g.bg, color: "#fff", whiteSpace: "nowrap" }}>{g.t}</span>)}</span> : null;
+                  })() /* 担当 shieldview */}
+                  {pile === "mana" || pile === "battle" ? <TapTag tap={!!c.tap} /> : c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
+                  {pile === "mana" || pile === "battle" ? (
+                    <TapWrap tap={!!c.tap}>{showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}</TapWrap>
+                  ) : showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
                   {on && (
                     <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       {picked.indexOf(id) + 1}
@@ -17200,6 +17503,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </div>
                         {/* 質問モード（チャット上部のスイッチと同じ設定） */}
                         <AskModeSwitch style={{ marginTop: 10, padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}` }} />
+                        {/* 担当 cpurl：CPUのAI（強化学習）。モデル・学習する・リセット・Gemini */}
+                        <CpuAiPanel style={{ marginTop: 10 }} flash={flash} />
                         {cur && (
                           <details style={{ marginTop: 8 }}>
                             <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 700, color: P.accent }}>

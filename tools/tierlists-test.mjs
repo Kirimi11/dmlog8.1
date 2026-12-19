@@ -1,7 +1,7 @@
 // 今週の Tier1〜2 のサンプル：名前そろえ（tools/tierlists/update.py --selftest）・取り込みと置きかえ（src/tierSamples.js）・public/tier-lists.json の形
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { buildTier, sampleToDeck, sampleName } from "../src/tierSamples.js";
+import { buildTier, sampleToDeck, sampleName, syncTierProfiles, tierHidden } from "../src/tierSamples.js";
 
 let ng = 0;
 const ok = (c, t) => {
@@ -47,6 +47,31 @@ ok(mine.id === "dl_x" && !mine.sample && !mine.tier && mine.name === "ぼくの�
 ok(/元のリスト：https:\/\/example.com\/t/.test(mine.memo), "メモに元のリストのURL");
 ok(sampleToDeck(j2, {}, () => "dl_y").name === "JOKERS（サンプルから）", "名前を変えないときは「（サンプルから）」");
 ok(sampleName({ tier: 2, archetype: "生徒会" }) === "【サンプル】Tier2 生徒会", "名前の形");
+
+// 4) 相手デッキ図鑑へ入れる（syncTierProfiles）
+{
+  let n = 0;
+  const id = () => `dp_t${++n}`;
+  const mine = { id: "dp_me", deckType: "DEMONIO", finish: "メモ", cards: [] }; // 自分で作った同じ名前のデッキ（カードなし）
+  const own = { id: "dp_own", deckType: "REDZONE", cards: [{ n: "自分のカード", q: 40 }] }; // 自分でリストを付けたもの
+  const s1 = syncTierProfiles([mine, own], r1.value, id);
+  const j = s1.next.find((p) => p.tierKey === "tier_jokers");
+  ok(s1.changed && s1.added === 1 && j && j.tierAuto && j.deckType === "JOKERS" && j.cards.length === 2, "図鑑に無いデッキタイプは新しく作る（自動の印）");
+  const m = s1.next.find((p) => p.id === "dp_me");
+  ok(m.tierKey === "tier_demonio" && m.cards.length === 1 && m.finish === "メモ" && !m.tierAuto, "同じ名前でカードの無い自分の図鑑のデッキにはリストを入れる（メモは残す）");
+  ok(syncTierProfiles(s1.next, r1.value, id).changed === false, "同じ週をもう一度入れても変わらない");
+  const s2 = syncTierProfiles(s1.next, r2.value, id);
+  const j2b = s2.next.find((p) => p.tierKey === "tier_jokers");
+  ok(j2b.id === j.id && j2b.cards.length === 3, "中身が変わったら同じ図鑑のデッキを新しいリストに置きかえる");
+  ok(s2.next.find((p) => p.id === "dp_own").cards[0].n === "自分のカード" && s2.next.some((p) => p.tierKey === "tier_redzone" && p.tierAuto), "自分でリストを付けた図鑑のデッキは変えない（別に作る）");
+  const m2 = s2.next.find((p) => p.id === "dp_me");
+  ok(m2.tierOut && !tierHidden(m2), "Tier外に落ちたら印を付けるが、自分で作った図鑑のデッキは出したまま");
+  const s3 = syncTierProfiles(s2.next.map((p) => (p.tierKey === "tier_jokers" ? { ...p, finish: "書いたメモ" } : p)), { week: "2027-01-04", decks: r1.value.decks.filter((d) => d.id === "tier_demonio") }, id);
+  const j3 = s3.next.find((p) => p.tierKey === "tier_jokers");
+  ok(tierHidden(j3) && j3.finish === "書いたメモ" && s3.next.length === s2.next.length, "自動で作ったものはTier外で隠す（消さない・メモは残る）");
+  ok(!s3.next.find((p) => p.id === "dp_me").tierOut, "また Tier に入れば印を外す");
+  ok(syncTierProfiles([mine], { week: "", decks: [] }).changed === false, "サンプルが空の時は何もしない");
+}
 
 // 3) 今の public/tier-lists.json の形
 const real = JSON.parse(fs.readFileSync("public/tier-lists.json", "utf8"));

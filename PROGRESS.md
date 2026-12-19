@@ -5,6 +5,8 @@
 ## 引きつぎ（新しいセッションは最初にここを読む。終わるときに書きかえる）
 - 2026-12-20 解放の二段階化（パスワード＋LINEのコード）を main に入れた。残り：dmlog8-1 の Vercel に環境変数（docs/features/app-data.md のロックの節）を入れる。入れるまでは前の判定のまま。
 <!-- 3〜5行で：いまの作業ブランチと最新コミット／本番に未反映のもの／ユーザーの返事待ちのこと／次にやること -->
+- 12-20：デッキのフォーマット自動分類・既存デッキの一度だけの確認（dmlog_fmt_reclass）・サンプルリストのタブ・サンプルを相手デッキ図鑑へ（tierKey/tierAuto/tierOut）を main に反映。デッキメーカー（deck-maker.com）のURL取り込みは未着手：この環境から deck-maker.com に届かず、調べるための一時ワークフローの push も自動モードで止められた（ユーザーの判断待ち）。
+- 12-20：見た目を「デュエル（標準）」配色に（ブランチ ui-game、ユーザーが案Eを選んだ）。深い青に金のふち・角を切ったパネル・勝率の輪・光る＋とターン終了。game: true のテーマだけ形も変わる（BattleRecord.jsx の gameStyles・WinRing、cards.jsx の isGameTheme）。前の標準・ダーク・クリームの人は一度だけデュエルに切り替える（localStorage dmlog_theme_v3）。ほかの配色は前のまま選べる。
 - 12-19 夜：見た目を作り直して本番に反映（ブランチ ui-refresh）。標準の配色は紺と金、前のクリーム色は「クリーム（前の標準）」に残した。ダークも紺系に。盤面は手札をまっすぐ並べ、下のボタンを大きくした。
 - 12-20：係（.claude/agents）を役割固定の10係に分けた（dm-fixer は廃止）。使い分けと作業の流れは docs/agents.md。実装係は tools/agent-guard.mjs で担当外のファイルを書きかえられない。本番反映もテスト・ビルドが通れば確認不要（ユーザー指示）。
 - main がそのまま本番 dmlog8-1 に公開中（12-19 深夜：仕様書 docs/engine-spec と、トークン節約の設定〔短い CLAUDE.md・.claude/agents・rules・skills・tools/card.mjs・codemap.mjs〕が入った）。
