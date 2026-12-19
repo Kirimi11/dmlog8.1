@@ -200,9 +200,50 @@ export function editDeckInfo(names, fix) {
 export function resetDeckInfo(names) {
   const all = loadDeckInfo();
   const k = findDeckKey(names, all);
-  delete all[k];
+  // デッキ一覧で教えた「CPUへの動き方」（teach）は残す（チャットで直した所だけ元にもどす）
+  const keep = all[k] && (all[k].teach || []).length ? { names: all[k].names, teach: all[k].teach, teachDel: all[k].teachDel || [], at: Date.now() } : null;
+  if (keep) all[k] = keep;
+  else delete all[k];
   saveDeckInfo(all);
 }
+
+// ---- デッキごとに教えた動き方（デッキ一覧の「CPUへの動き方」。cpuDeckTeach.js） ----
+// teach：[{ id, text, reply, at, pol（方針）, ex（覚えた例）, roles, want, combos, type, unk（読めなかった所）, guess（こういう意味かな？） }]
+// teachDel：消した id（読み込みでもどらないように）
+// このデッキに効く分：中身がよく似たデッキ（6割以上同じカード）に教えた分もすべて（CPU用に直したデッキでも元のデッキの文が効く）
+export function deckTeachOf(names, all = loadDeckInfo()) {
+  const k = deckKeyOf(names);
+  const seen = new Set();
+  const out = [];
+  Object.entries(all)
+    .map(([kk, v]) => [kk, v, kk === k ? 2 : jac(names, (v && v.names) || [])])
+    .filter(([, v, s]) => v && (v.teach || []).length && s >= 0.6)
+    .sort((a, b) => b[2] - a[2])
+    .forEach(([kk, v]) => (v.teach || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), out.push({ ...x, dk: kk }))));
+  return out.sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+// 書き直す：fn(teach の配列) が新しい配列を返す。消した id は teachDel に
+export function editDeckTeach(names, fn, dk = "") {
+  const all = loadDeckInfo();
+  const k = dk && all[dk] ? dk : findDeckKey(names, all);
+  const cur = all[k] || { names: [...new Set(names || [])], roles: {}, want: {}, combos: [], hide: [] };
+  const before = cur.teach || [];
+  const next = fn(before.slice()) || [];
+  const ids = new Set(next.map((x) => x.id));
+  const del = before.filter((x) => !ids.has(x.id)).map((x) => x.id);
+  cur.teach = next.slice(-40);
+  if (del.length) cur.teachDel = [...new Set([...(cur.teachDel || []), ...del])].slice(-200);
+  cur.at = Date.now();
+  all[k] = cur;
+  saveDeckInfo(all);
+  return k;
+}
+const mergeTeach = (a, b) => {
+  const del = new Set([...(a.teachDel || []), ...(b.teachDel || [])]);
+  const m = new Map();
+  [...(a.teach || []), ...(b.teach || [])].forEach((x) => x && x.id && !del.has(x.id) && (!m.has(x.id) || (x.at2 || x.at || 0) >= (m.get(x.id).at2 || m.get(x.id).at || 0)) && m.set(x.id, x));
+  return { teach: [...m.values()].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-40), teachDel: [...del].slice(-200) };
+};
 // 読み込み：同じデッキは新しいほうを先に、役わり・予定はまぜる
 export function mergeDeckInfo(cur, inc) {
   const out = { ...(cur || {}) };
@@ -213,7 +254,7 @@ export function mergeDeckInfo(cur, inc) {
     const [nw, od] = (v.at || 0) > (a.at || 0) ? [v, a] : [a, v];
     const cs = new Map();
     [...(od.combos || []), ...(nw.combos || [])].forEach((c) => c && typeof c === "object" && c.id && cs.set(c.id, c));
-    out[k] = { ...od, ...nw, roles: { ...(od.roles || {}), ...(nw.roles || {}) }, want: { ...(od.want || {}), ...(nw.want || {}) }, combos: [...cs.values()], hide: [...new Set([...(od.hide || []), ...(nw.hide || [])])] };
+    out[k] = { ...od, ...nw, roles: { ...(od.roles || {}), ...(nw.roles || {}) }, want: { ...(od.want || {}), ...(nw.want || {}) }, combos: [...cs.values()], hide: [...new Set([...(od.hide || []), ...(nw.hide || [])])], ...mergeTeach(od, nw) };
   });
   return out;
 }
@@ -225,22 +266,37 @@ export function understandDeck(rows) {
   const all = loadDeckInfo();
   const k = findDeckKey(names, all);
   const ed = all[k] || {};
-  const roles = { ...an.roles, ...(ed.roles || {}) };
+  // デッキ一覧で教えた動き方（自動の分析より先、チャットで直した所よりあと）
+  const tch = deckTeachOf(names, all);
+  const tRoles = {};
+  const tWant = {};
+  const tCombos = new Map();
+  let tType = "";
+  tch.forEach((x) => {
+    Object.assign(tRoles, x.roles || {});
+    Object.assign(tWant, x.want || {});
+    (x.combos || []).forEach((c) => c && c.id && tCombos.set(c.id, c));
+    if (x.type) tType = x.type;
+  });
+  const roles = { ...an.roles, ...tRoles, ...(ed.roles || {}) };
   const fin = Object.keys(roles).filter((n) => roles[n] === "fin");
   const key = Object.keys(roles).filter((n) => roles[n] === "key");
   const finTurn = ed.finTurn != null ? ed.finTurn : an.finTurn;
-  const want = { ...(ed.want || {}) };
+  const want = { ...tWant, ...(ed.want || {}) };
   return {
     key: k,
     names,
     roles,
     auto: an.roles,
-    edited: !!all[k],
-    type: ed.type || an.type,
+    edited: !!(all[k] && (Object.keys(all[k].roles || {}).length || Object.keys(all[k].want || {}).length || (all[k].combos || []).length || (all[k].hide || []).length || all[k].type || all[k].finTurn != null)),
+    type: ed.type || tType || an.type,
     autoType: an.type,
     finTurn,
     want,
-    combos: (ed.combos || []).filter((x) => x && typeof x === "object" && x.routes),
+    combos: [...(ed.combos || []), ...[...tCombos.values()].filter((c) => !(ed.combos || []).some((e) => e && e.id === c.id))].filter((x) => x && typeof x === "object" && x.routes),
+    teach: tch,
+    pol: tch.flatMap((x) => x.pol || []),
+    ex: tch.flatMap((x) => x.ex || []),
     hide: ed.hide || [],
     steps: an.steps,
     meta: an.meta,
@@ -264,7 +320,7 @@ export function deckCtx(du) {
   (du.combos || []).forEach((c) => (c.routes || []).forEach((r) => (r.steps || []).forEach((s, i) => i && s.startsWith("card:") && r.steps[i - 1].startsWith("card:") && (combo[r.steps[i - 1].slice(5) + "→" + s.slice(5)] = 3))));
   const civTurn = {};
   Object.entries(du.civNeed || {}).forEach(([v, o]) => (civTurn[v] = o.turn));
-  return { roles, want: du.want || {}, type: du.type, finTurn: du.finTurn, dq: du.dq || {}, combo, civTurn, safe: du.safe || [] };
+  return { roles, want: du.want || {}, type: du.type, finTurn: du.finTurn, dq: du.dq || {}, combo, civTurn, safe: du.safe || [], pol: du.pol || [], ex: du.ex || [] };
 }
 
 // 短い説明（チャットの「CPUのデッキの理解」）

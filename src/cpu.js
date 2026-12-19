@@ -354,9 +354,21 @@ export function levelOf(p) {
 // ---- 手の選び方（プロフィールがなければ、ふつうの考え方だけで選ぶ） ----
 // マナに置くカード：その人がよくマナに置くカードほど選びやすく、よく早く使うカードは置きにくい
 // ctx：今の盤面（turn・hand・mana・shield・oshield・ohand・board・oboard・oblk・lethal・obig、pol＝最新の方針）。教えてもらった方針は条件を満たすときだけ効く
-const polOf = (p, ctx) => (ctx && ctx.pol) || (p && p.notes && p.notes.policy) || [];
+// デッキごとに教えた動き方（デッキ一覧の「CPUへの動き方」。cpuDeck.js の understandDeck → deckCtx の pol・ex）は、そのデッキを使う時だけ足す（同じ条件・同じ種類なら、デッキのほうを使う）
+const polOf = (p, ctx) => {
+  const base = (ctx && ctx.pol) || (p && p.notes && p.notes.policy) || [];
+  const dp = (ctx && ctx.deck && ctx.deck.pol) || [];
+  if (!dp.length) return base;
+  const m = new Map();
+  [...base, ...dp].forEach((x) => x && x.act && m.set(policyKey(x), x));
+  return [...m.values()];
+};
 export const policyNow = (p, ctx) => policyFx(polOf(p, ctx), ctx || null);
-const exOf = (p, ctx) => (ctx && ctx.ex) || (p && p.notes && p.notes.ex) || [];
+const exOf = (p, ctx) => {
+  const base = (ctx && ctx.ex) || (p && p.notes && p.notes.ex) || [];
+  const de = (ctx && ctx.deck && ctx.deck.ex) || [];
+  return de.length ? [...base, ...de] : base;
+};
 // マナに置くカードの候補を、点の高い順に { c, s } で返す（CPUが「この中から選んだ」と質問するのにも使う）
 export function rankCharge(cands, p, turn, ctx = null) {
   if (!cands.length) return [];
@@ -372,6 +384,11 @@ export function rankCharge(cands, p, turn, ctx = null) {
     s += ROLE_CH[rl(c.n)] || 0; // 答えてもらった役わり（なければデッキの理解の役わり）
     if (rl(c.n) === "boost" && ((ctx && ctx.mana) != null ? ctx.mana : turn) < 7) s -= 1.5; // マナ加速は使うと得（マナが少ないうち）。マナに置かない
     s += comboChargeFx(ctx && ctx.combo, c); // コンボのパーツは置かない（cpuCombo.js）
+    // 使う予定のターン（デッキに教えた「3ターン目に《A》」など）がまだ来ていないカードは置かない（同じカードが2枚あれば少しだけ）
+    {
+      const wt = ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n];
+      if (wt && wt >= ((ctx && ctx.turn) || turn)) s -= c.dup > 0 ? 2 : 8;
+    }
     // 教えてもらった方針：多色・大きいカード・同じカードが多いもの・呪文/クリーチャーをマナに。切り札・優先して使う種類は置きにくく
     const tg = c.tags || {};
     const K = pf.chargeKind;
@@ -1361,6 +1378,15 @@ function vagueLearned(all) {
   (n.vlearn || []).forEach((x) => x && x.k && (out[x.k] = x.items || null));
   return out;
 }
+// 「こういう意味かな？」で選んだ読み方を覚える（チャットの外：デッキ一覧の「CPUへの動き方」でも使う）。items が null なら「どれでもない」
+export function rememberVague(vk, items) {
+  if (!vk) return;
+  const all = loadProfiles();
+  const me = prof(all, ALL_ME, true);
+  me.notes = { ...blank("", false).notes, ...(me.notes || {}) };
+  me.notes.vlearn = [...(me.notes.vlearn || []).filter((x) => x && x.k !== vk), { id: newId(), k: vk, items: items ? items.map(({ cond, act, loose }) => ({ cond, act, ...(loose ? { loose } : {}) })) : null, at: Date.now() }].slice(-80);
+  saveProfiles(all);
+}
 function answerGuess(a, q, v, text, opts) {
   const all = loadProfiles();
   const keys = [...new Set([...(q.keys || []), ALL_ME].filter(Boolean))];
@@ -1839,11 +1865,12 @@ export function learnReason(text, opts = {}) {
   if (unk.length) lines.push(`ここはよくわからなかった：「${unk.map((u) => u.slice(0, 24)).join("」「")}」${guess.length ? "" : "（メモしておくね）"}`);
   if (guess.length) lines.push("わからない所は、こういう意味かな？を下に出したよ。近いものを選んでね");
   const reply = lines.join("\n") || restReply || "ありがとう！まだ動きには結びつけられなかったから、メモしておくね。";
+  if (opts.out) Object.assign(opts.out, { got: [...new Set(got)], unk, guess });
   if (!opts.noChat) {
     const a = loadChat();
     a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guess);
     saveChat(a);
-  } else if (guess.length) {
+  } else if (guess.length && !opts.out) {
     const a = loadChat();
     a.push(...guess);
     saveChat(a);

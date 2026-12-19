@@ -117,7 +117,9 @@ export function makePlan(hand, mana, charged, opt = {}) {
           // このターンのマナを余らせるのはいちばん損：前の計画どおり（多色をタップして置く など）でも、このターンに使えるマナが減るなら選ばない
           if (k === 0) s += used * 0.5;
           // 使う予定のターン（デッキの理解・教えてもらった予定：opt.want）に使うなら足す
-          if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 1.5));
+          if (opt.want) sub.forEach((c) => opt.want[c.n] === turn + k && (s += 3));
+          // 予定のカード（1枚しかない）をそのターンより前にマナに置かない
+          if (opt.want && ch && !isDraw && opt.want[ch.n] >= turn + k && !st.rem.some((x) => x !== ch && x.n === ch.n)) s -= 3;
           if (ch && !isDraw) s += chargeVal(ch, st.rem) * 0.5;
           else if (isDraw) s -= 0.2; // 引いたカードが要るカードのこともある
           const left = rem.filter((x) => !sub.includes(x));

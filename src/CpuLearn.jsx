@@ -8,6 +8,7 @@ import { understandDeck, editDeckInfo, resetDeckInfo, deckPlanText, DROLE, DROLE
 import { comboBook, goalLabel, routeLabel, SRC_LABEL } from "./cpuCombo.js";
 import { learnPrinciples, strengthLabel, editPrinciple, teachPrinciple, winPatterns, loadGames } from "./cpuPrinciples.js";
 import { listDemos, forgetTaught, learnReason, teachCpu } from "./cpu.js";
+import CpuDeckTeach from "./CpuDeckTeach.jsx"; // デッキごとの「CPUへの動き方」（デッキ一覧と同じ欄）
 
 const short = (n) => `《${String(n).split("／")[0]}》`;
 const btn = (P, on = false) => ({ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit" });
@@ -133,6 +134,8 @@ export function DeckView({ P, rows, seqs, keys, cards, cardAttr, meKeys }) {
     <>
       <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUが自分のデッキをどう考えているかです。役わりや動き方はタップで直せます。直した所は、自動の分析より先に効きます。</div>
       <div style={{ ...box(P), whiteSpace: "pre-wrap" }}>{deckPlanText(du)}</div>
+      <Head P={P}>CPUへの動き方（このデッキを使う時）</Head>
+      <CpuDeckTeach P={P} names={names} attr={cardAttr} compact />
       <Head P={P}>デッキの動き方{du.type !== du.autoType ? "（直した）" : ""}</Head>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {DTYPES.map((t) => (

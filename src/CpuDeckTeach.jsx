@@ -1,0 +1,109 @@
+// デッキごとの「CPUへの動き方（このデッキを使う時）」の欄：文を足す・一覧で見る・消す・「こういう意味かな？」に答える
+// デッキ一覧（cards.jsx の DeckBuilder）と、CPU対戦のチャットの「デッキ」（CpuLearn.jsx の DeckView）で使う
+import React, { useEffect, useState } from "react";
+import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
+import { cardAttrs } from "./cpuAnswer.js";
+
+const btn = (P, on = false) => ({ flexShrink: 0, padding: "6px 11px", borderRadius: 14, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit", cursor: "pointer" });
+
+// findC(n)：カードのデータ（あれば、カードの特徴＝文明・コスト・種類で似たカードにも広げる）
+export default function CpuDeckTeach({ P, names, attr = null, findC = null, compact = false }) {
+  const at = attr || (findC ? (n) => cardAttrs(findC(n), n) : null);
+  const [t, setT] = useState("");
+  const [last, setLast] = useState(null); // 今書いた文の返事
+  const [, setN] = useState(0);
+  const re = () => setN((n) => n + 1);
+  useEffect(() => {
+    const f = () => re();
+    window.addEventListener("dmlog-cpu-chat", f);
+    window.addEventListener("storage", f);
+    return () => {
+      window.removeEventListener("dmlog-cpu-chat", f);
+      window.removeEventListener("storage", f);
+    };
+  }, []);
+  const list = listDeckTeach(names);
+  const send = () => {
+    const s = t.trim();
+    if (!s) return;
+    const r = teachDeck(names, s, { attr: at });
+    setLast(r);
+    setT("");
+    re();
+  };
+  return (
+    <div data-deckteach="1" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: compact ? 0 : 6 }}>
+      <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUがこのデッキを使う時だけの動き方を、ふだんの言葉で書けます（例：「3ターン目に《カード名》を出す」「序盤はマナを伸ばす」「相手のシールドが2枚以下なら全員で攻撃」）。</div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <textarea
+          value={t}
+          onChange={(e) => setT(e.target.value)}
+          rows={2}
+          placeholder="このデッキの動き方を書く"
+          aria-label="CPUへの動き方を書く"
+          style={{ flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 14, fontFamily: "inherit", resize: "vertical" }}
+        />
+        <button onClick={send} disabled={!t.trim()} style={{ ...btn(P, true), alignSelf: "stretch", opacity: t.trim() ? 1 : 0.5 }}>
+          教える
+        </button>
+      </div>
+      {last && (
+        <div data-deckteach-reply="1" style={{ padding: "8px 10px", borderRadius: 10, background: P.card, border: `1.5px solid ${P.accent}`, fontSize: 12.5, lineHeight: 1.55, whiteSpace: "pre-wrap", color: P.text }}>
+          {last.reply || "（下の「こういう意味かな？」から選んでね）"}
+          {last.unk && last.unk.length > 0 && !/よくわからなかった|うまく使えない/.test(last.reply || "") ? `\nここはよくわからなかった：「${last.unk.map((u) => String(u).slice(0, 24)).join("」「")}」（メモしておくね）` : ""}
+        </div>
+      )}
+      {list.length > 0 && <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "4px 2px 0" }}>このデッキに教えた動き方（{list.length}）</div>}
+      {list.map((x) => (
+        <div key={x.id} style={{ padding: "7px 9px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5, color: P.text }}>
+          <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+            <div style={{ flex: 1, minWidth: 0, fontWeight: 700, whiteSpace: "pre-wrap" }}>「{x.text}」</div>
+            <button
+              onClick={() => {
+                if (!window.confirm("この動き方を消しますか？")) return;
+                dropDeckTeach(names, x.id, x.dk);
+                if (last && last.id === x.id) setLast(null);
+                re();
+              }}
+              aria-label="この動き方を消す"
+              style={btn(P)}
+            >
+              消す
+            </button>
+          </div>
+          {x.reply ? <div style={{ color: P.sub, whiteSpace: "pre-wrap", marginTop: 2 }}>{x.reply}</div> : null}
+          {(x.guess || []).map((g) => (
+            <div key={g.id} style={{ marginTop: 5, padding: "6px 8px", borderRadius: 8, border: `1px dashed ${P.accent}` }}>
+              <div style={{ fontWeight: 700 }}>{g.q}</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 4 }}>
+                {(g.gopts || []).map((o, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      const m = answerDeckGuess(names, x.id, g.id, i, x.dk);
+                      if (last && last.id === x.id) setLast({ ...last, reply: m, unk: [] });
+                      re();
+                    }}
+                    style={{ ...btn(P), flexShrink: 1, maxWidth: "100%", boxSizing: "border-box", whiteSpace: "normal", textAlign: "left", color: P.text, lineHeight: 1.45 }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    const m = answerDeckGuess(names, x.id, g.id, "none", x.dk);
+                    if (last && last.id === x.id) setLast({ ...last, reply: m, unk: [] });
+                    re();
+                  }}
+                  style={btn(P)}
+                >
+                  どれでもない
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

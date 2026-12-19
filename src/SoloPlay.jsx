@@ -10442,7 +10442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       r.princT = s0.turn;
     }
-    const extra = Math.max(pol.length ? policyNow(null, { pol, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { oshield: opS }));
+    const extra = Math.max(pol.length || (r.dctx && (r.dctx.pol || []).length) ? policyNow(null, { pol, deck: r.dctx, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { oshield: opS }));
     return {
       deck: r.dctx,
       princ: r.princ,
@@ -11002,6 +11002,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       trace("use", u.n, { can: can.map((x) => [x.n, x.cost, Object.keys(x.tags || {}).filter((k) => x.tags[k]).join(" ")]), k: u.cost, tg: Object.keys(u.tags || {}).filter((k) => u.tags[k]), plan: r.plan && r.plan.text });
       r.tried.add(u.id);
+      if (r.du && (r.du.teach || []).some((x) => (x.want || {})[u.n] === s0.turn)) change(`CPU：デッキに教えてもらったとおり、${s0.turn}ターン目に《${String(u.n).split("／")[0]}》を使う`, () => {}); // デッキ一覧の「CPUへの動き方」（cpuDeckTeach.js）
       (r.used || (r.used = [])).push(u.n);
       if (r.combo && r.combo.pieces.includes(u.n)) r.comboTry = { goal: r.combo.goal && r.combo.goal.goal, text: comboText(r.combo, r.du), done: r.combo.payoff === u.n || (r.comboTry && r.comboTry.done) }; // 担当 お手本
       if (r.planKnown) r.planKnown.delete(u.id);
