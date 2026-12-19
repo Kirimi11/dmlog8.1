@@ -47,6 +47,12 @@ r = await call({ op: "list", id, since: 2 });
 ok(r.j.items.matches && r.j.items.matches.del, "消した印が一覧に出る");
 const S = await import(new URL("../src/cloud/syncCore.js", import.meta.url).href);
 ok(S.CHUNK === PART, "端末の分け方とサーバーの上限が同じ");
+// 全部消す
+r = await call({ op: "wipe", id });
+ok(r.code === 200, "全部消せる");
+r = await call({ op: "list", id, since: 0 });
+ok(!r.j.ver && !Object.keys(r.j.items).length, "消したら空");
+ok((await call({ op: "get", id, key: "tournament_photos", i: 1 })).j.data == null, "分けた部分も消える");
 // 回数の制限
 let last;
 for (let i = 0; i < 125; i++) last = await call({ op: "put", id: id2, key: "k" + (i % 3), base: null, h: "h" + i, n: 1, data: "1" });

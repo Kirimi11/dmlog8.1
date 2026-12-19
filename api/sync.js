@@ -6,6 +6,7 @@
 //   POST { op: "part", id, up, i, data }                → { ok }                                      大きい値の途中の部分（10分だけ置く）
 //   POST { op: "put", id, key, base, h, n, up, data }   → { ok, v, ver } / 409 { conflict, cur }      最後の部分。クラウドの値が base（前にそろえた値）のままの時だけ書く
 //   POST { op: "del", id, key, base }                   → 同上（消した印を置く）
+//   POST { op: "wipe", id }                             → { ok }   このコードのデータを全部消す
 import { createHash } from "node:crypto";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -141,6 +142,25 @@ export default async function handler(req, res) {
       const [m, data] = await redis([["HGET", k.meta, key], ["GET", k.val(key, i)]]);
       const meta = m ? JSON.parse(m) : null;
       return res.status(200).json({ h: meta ? meta.h : null, n: meta ? meta.n : 0, del: meta ? !!meta.del : true, data: data == null ? null : data });
+    }
+
+    if (op === "wipe") {
+      // このコードのクラウドのデータを全部消す（コードを作り直した時の前のコード・テストの後かたづけ）
+      const [arr] = await redis([["HGETALL", k.meta]]);
+      const cmds = [];
+      for (let i = 0; i < (arr || []).length; i += 2) {
+        let n = 0;
+        try {
+          n = JSON.parse(arr[i + 1]).n || 0;
+        } catch {
+          n = 0;
+        }
+        for (let j = 0; j < Math.max(n, 1); j++) cmds.push(["DEL", k.val(arr[i], j)]);
+        cmds.push(["DEL", k.lock(arr[i])]);
+      }
+      cmds.push(["DEL", k.meta], ["DEL", k.ver], ["DEL", k.size], ["DEL", k.rate]);
+      for (let i = 0; i < cmds.length; i += 200) await redis(cmds.slice(i, i + 200));
+      return res.status(200).json({ ok: true, keys: (arr || []).length / 2 });
     }
 
     // ここから下は書く操作：1つのコードで1分に RATE 回まで
