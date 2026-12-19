@@ -1,7 +1,8 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason, isAskOff, setAskOff, ASK_MODE_EV } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason, isAskOff, setAskOff, ASK_MODE_EV, planAnswer } from "./cpu.js";
+import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
 
@@ -306,6 +307,12 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
       // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
       // 「から」「なら」「てから」などがある、こみいった文は区切って読む（cpuReason.js。予定・コンボはCPUのデッキの理解にも）
       if (t.trim()) isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : isComplexReason(t, cards) ? learnReason(t, { ...o, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null }) : teachCpu(t, o);
+      setText("");
+      return;
+    }
+    // 担当 cpumeta：質問に答える途中でも「このメタは刺さる？」「なぜ《X》を出した？」「どう動く予定？」はCPUへの質問として答える（今の質問はそのまま残す）
+    if (!v && t.trim() && isCpuQuestion(t) && (metaAnswer(t, cards) || planAnswer(t))) {
+      askAboutCpu(t, { keys, cards });
       setText("");
       return;
     }

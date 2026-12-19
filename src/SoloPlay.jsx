@@ -10399,7 +10399,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (r.metaK !== mk) {
         r.metaK = mk;
         try {
-          r.meta = metaFromGame({ rows, snap: oppSnap, pred: r.pred, lookup: oppCard, profiles: loadProfiles(), decks: knownDecks() });
+          let m = metaFromGame({ rows, snap: oppSnap, pred: r.pred, lookup: oppCard, profiles: loadProfiles(), decks: knownDecks() });
+          // 相手のカードがまだ見えない（対戦のはじめ）：同じ部屋の前の対戦の読みを使う（見えたら作り直す）
+          if (m) r.metaG = gameNo;
+          else if (r.meta && r.metaG !== gameNo) m = { ...r.meta, src: "前の対戦の相手（まだ相手のカードが見えないので）" };
+          r.meta = m;
           saveMeta(r.meta, s0.turn, { game: String(gameNo) });
         } catch {
           r.meta = null;

@@ -334,7 +334,7 @@ export function usageText(usage) {
 export function metaAnswer(text, deckNames = []) {
   const t = String(text || "");
   const askMeta = /メタ|刺さ|ささる|咎め/.test(t);
-  const askWhy = /(?:なぜ|なんで|何で|どうして|理由)[^。]*(?:出し|使っ|召喚|唱え|早)|(?:出し|使っ|召喚)た(?:の)?(?:は|って)?(?:なぜ|なんで|どうして|理由)/.test(t);
+  const askWhy = !/なぜなら|なんでかというと|理由は[^？?]*(?:から|ため)/.test(t) && /(?:なぜ|なんで|何で|どうして|理由)[^。]*(?:出し|使っ|召喚|唱え|早)|(?:出し|使っ|召喚)た(?:の)?(?:は|って)?(?:なぜ|なんで|どうして|理由)/.test(t);
   if (!askMeta && !askWhy) return "";
   const m = loadMeta();
   const cards = (m && m.cards) || {};
