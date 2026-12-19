@@ -124,8 +124,9 @@ async function callGeminiScan(key, payload) {
 }
 
 // 使える読み方を選ぶ：端末に Gemini キー → サーバー（使えるときだけ）→ なし（端末の中の絵柄照合だけ）
-async function pickReader() {
-  const key = await readGeminiKey();
+// Gemini は遅いので、自動の読み取りでは使わない（「AIで読む」ボタンを押したときだけ）
+async function pickReader(manual) {
+  const key = manual ? await readGeminiKey() : null;
   if (key) {
     if (await geminiUsedUp()) return { why: "quota" };
     return { call: (p) => callGeminiScan(key, p), name: "Gemini" };
@@ -166,13 +167,14 @@ export function CardScanScreen({ styles, onDone, onClose }) {
 
   const detected = useRef(0);
   // 見つかったカードが少ない（重なった写真など）ときは画像全体を、そうでなければ自信のないカードだけをAIで読む
-  const runAI = async (list, imgs) => {
+  const runAI = async (list, imgs, manual = false) => {
     const unsure = list.filter((e) => !e.sure && e.crop);
     const noGrid = detected.current < 30;
     if (!noGrid && !unsure.length) return list;
     setAiErr("");
     setFb(null);
-    const reader = await pickReader();
+    const reader = await pickReader(manual);
+    if (!manual && !reader.call) return list; // 自動のときは端末の中の照合の結果のまま
     if (!reader.call) {
       setFb(reader.why);
       return list;
@@ -257,7 +259,7 @@ export function CardScanScreen({ styles, onDone, onClose }) {
   };
 
   const retryAI = async () => {
-    const after = await runAI(entries || [], images.current);
+    const after = await runAI(entries || [], images.current, true);
     setEntries(after);
     setBusy("");
   };
