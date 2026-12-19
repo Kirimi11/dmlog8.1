@@ -1,0 +1,254 @@
+// CPUの先読み（担当 cpurl）：迷う判断（マナに置く・使う・攻撃）で、候補ごとに「簡単な対戦（src/cpuSim.js）」を
+// その場から最後まで何回か打ってみて、いちばん勝てた候補を選ぶ（モンテカルロの先読み）。
+// 見えないもの（自分の山札の順番とシールド、相手の手札・山札・シールド）は1回ごとに混ぜなおす（相手の分は読んだデッキから）。
+// 打ってみる対戦の手は、ふつうのCPU＋AIのモデル（makeAgent）。同じ回は、どの候補も同じ混ぜ方・同じ乱数で比べる（運の差を消す）。
+// 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
+import { makeAgent, runGame, playTurn, resolveAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
+
+export const LOOK_N = 8; // 候補ごとに打ってみる回数（上限）
+export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ秒。2回ずつは必ず打つ）
+export const LOOK_K = 4; // 比べる候補の数（ふつうの手＋ほか）
+
+// 決まった乱数（mulberry32）
+export function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const shuffle = (a, rng) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const cp = (x) => ({ ...x });
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+// 盤面の写し。me（判断する側）から見えないものは混ぜなおす：自分の山札＋シールド、相手の手札＋山札＋シールド
+// opool(b, rng)：相手の見えないカードのかわり（本物の対戦では読んだデッキから）。なければ相手の本当の残り（練習の対戦）
+export function cloneFor(G, me, rng, opt = {}) {
+  const P = G.P.map((x) => ({ deck: x.deck.map(cp), hand: x.hand.map(cp), shield: x.shield.map(cp), mana: x.mana.map(cp), board: x.board.map(cp), grave: x.grave.map(cp), turn: x.turn }));
+  if (!opt.peek) {
+    const a = P[me];
+    const pool = shuffle([...a.deck, ...a.shield], rng);
+    a.shield = pool.splice(0, a.shield.length);
+    a.deck = pool;
+    const b = P[1 - me];
+    const op = shuffle(opt.opool ? opt.opool(b, rng) : [...b.hand, ...b.deck, ...b.shield], rng);
+    const nh = b.hand.length;
+    const ns = b.shield.length;
+    b.hand = op.splice(0, nh);
+    b.shield = op.splice(0, ns);
+    b.deck = op.splice(0, b.deck.length);
+  }
+  return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null };
+}
+const byId = (list, x) => list.find((y) => y.id === x.id);
+
+// 候補を比べる。cands：[(H) => 続けるところ]（写しの盤面 H に候補の手を入れ、今のターンをどこから続けるか 2 使う・3 攻撃 を返す）
+// mid：今のターンの手番の側の途中の状態 { charged, used }。返り値 { best, rate: [勝率…], n: 回数 }
+export function evalCands(G, me, cands, look = {}, mid = {}) {
+  const k = cands.length;
+  if (k < 2) return { best: 0, rate: [], n: 0 };
+  const N = look.n || LOOK_N;
+  const ms = look.ms || 0;
+  const t0 = now();
+  const sum = new Array(k).fill(0);
+  const R0 = Math.random;
+  let seed = (look.seed || 1) >>> 0;
+  let n = 0;
+  const agentOpt = (i) => (i === me ? look.meOpt || {} : look.oppOpt || {});
+  try {
+    for (; n < N; n++) {
+      if (ms && n >= 2 && now() - t0 > ms) break;
+      const s0 = (seed = (seed * 1664525 + 1013904223) >>> 0);
+      for (let j = 0; j < k; j++) {
+        const rng = mulberry(s0);
+        Math.random = rng;
+        const H = cloneFor(G, me, rng, look);
+        H.agents = [0, 1].map((i) => makeAgent(look.model || null, agentOpt(i)));
+        const cur = (H.first + H.T) % 2;
+        const ap = H.agents[cur];
+        ap.charged = true;
+        ap.used = cur === me ? (mid.used || []).slice() : [];
+        const from = cands[j](H);
+        if (H.winner == null) {
+          playTurn(H, from || 2);
+          H.T++;
+          if (H.winner == null) runGame(H, 0);
+        }
+        sum[j] += H.winner === me ? 1 : H.winner == null ? 0.5 : 0;
+      }
+    }
+  } finally {
+    Math.random = R0;
+  }
+  const rate = sum.map((x) => x / Math.max(1, n));
+  // ふつうの手（0番）を少しだけひいきする（同じくらいなら変えない）
+  const adj = sum.slice();
+  adj[0] += 0.5;
+  let best = 0;
+  adj.forEach((x, i) => x > adj[best] && (best = i));
+  return { best, rate, n };
+}
+
+// ---- 候補の手（練習の対戦・本物の対戦で共通） ----
+const chargeC = (p, card) => (H) => {
+  const m = H.P[p];
+  const x = byId(m.hand, card);
+  m.hand.splice(m.hand.indexOf(x), 1);
+  m.mana.push({ ...x, tap: (x.c.civ || []).length > 1 });
+  return 2;
+};
+const useC = (p, card) => (H) => {
+  if (!card) return 3; // 使わない：攻撃から
+  const m = H.P[p];
+  const x = byId(m.hand, card);
+  pay(H, p, x);
+  m.hand.splice(m.hand.indexOf(x), 1);
+  enter(H, p, x, true);
+  return 2;
+};
+const atkC = (p, a, d) => (H) => {
+  const m = H.P[p];
+  const ah = byId(m.board, a);
+  if (!d) {
+    ah.skip = m.turn;
+    return 3;
+  }
+  const dd = d.t === "pl" ? d : { t: "cr", x: byId(H.P[1 - p].board, d.x) };
+  resolveAttack(H, p, ah, dd, undefined, readyOf(H, p).filter((x) => x !== ah).length);
+  return 3;
+};
+// 使えるか（マナの数・文明・進化元）
+export const canUse = (P, card) => {
+  const free = P.mana.filter((m) => !m.tap);
+  const c = card.c;
+  return c.cost > 0 && c.cost < 99 && free.length >= c.cost && (c.civ || []).every((v) => free.some((m) => (m.c.civ || []).includes(v))) && !(c.evo && !P.board.some((y) => y.c.creature));
+};
+const uniq = (list) => {
+  const s = new Set();
+  return list.filter((x) => !x || (!s.has(x.c.n) && s.add(x.c.n)));
+};
+
+// ---- 練習の対戦の中の先読み（勝率を測る用） ----
+// look：{ n, k, ms, kinds: { charge, use, atk }, peek, opool, seed }
+export function makeLookAgent(model = null, opt = {}, look = {}) {
+  const A = makeAgent(model, opt);
+  const K = look.k || LOOK_K;
+  const kinds = look.kinds || { charge: 1, use: 1, atk: 1 };
+  const base = { charge: A.charge, use: A.use, attack: A.attack };
+  A.stats = { dec: 0, roll: 0, changed: 0 };
+  let seed = (look.seed || 1) >>> 0;
+  const L = (me) => ({ ...look, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) });
+  const run = (G, p, cands, mid) => {
+    const r = evalCands(G, p, cands, L(p), mid);
+    if (cands.length > 1) {
+      A.stats.dec++;
+      A.stats.roll += r.n * cands.length;
+      if (r.best) A.stats.changed++;
+    }
+    return r.best;
+  };
+  A.charge = (G, p) => {
+    const def = base.charge(G, p);
+    if (!kinds.charge || !def) return def;
+    const opts = uniq([def, ...G.P[p].hand]).slice(0, K);
+    return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] })];
+  };
+  A.use = (G, p) => {
+    const def = base.use(G, p);
+    if (!kinds.use) return def;
+    const me = G.P[p];
+    const used = def ? A.used.slice(0, -1) : A.used.slice();
+    const opts = uniq([def, ...me.hand.filter((h) => canUse(me, h)), ...(def ? [null] : [])]).slice(0, K + 1);
+    if (opts.length < 2) return def;
+    const pick = opts[run(G, p, opts.map((c) => useC(p, c)), { used })];
+    A.used = used;
+    if (pick) A.used.push(pick.c.n);
+    return pick;
+  };
+  A.attack = (G, p, a) => {
+    const def = base.attack(G, p, a);
+    if (!kinds.atk) return def;
+    const o = G.P[1 - p];
+    // とどめ（シールド0でブロッカーがいない）はそのまま
+    if (def && def.t === "pl" && !o.shield.length && !o.board.some((x) => x.c.blocker && !x.tap)) return def;
+    const key = (d) => (!d ? "-" : d.t === "pl" ? "pl" : "cr" + d.x.id);
+    const opts = [def];
+    const add = (d) => !opts.some((x) => key(x) === key(d)) && opts.push(d);
+    if (!a.c.noPl) add({ t: "pl" });
+    o.board.filter((x) => x.c.creature && x.tap && x.c.power < a.c.power).slice(0, 2).forEach((x) => add({ t: "cr", x }));
+    add(null);
+    return opts[run(G, p, opts.map((d) => atkC(p, a, d)), { used: A.used })];
+  };
+  return A;
+}
+
+// ---- 本物の対戦の盤面から（SoloPlay.jsx の cpuTick が作る view。Web Worker で動かす） ----
+// view：{
+//   me:  { hand:[名前], mana:[{n,tap}], board:[{n,tap,sick,p,b}], shield:[名前], deck:[名前], grave:[名前], turn },
+//   opp: { hand: 枚数, mana:[{n,tap}], board:[{n,tap,p,b}], shield: 枚数, deck: 枚数, grave:[名前], turn, pool:[名前]（読んだデッキのカード） },
+//   used:[このターンに使ったカード名], cur: "me"|"opp"（今のターンの側）
+// }
+// cards：{ 名前: cards.json の形のカード }。opts：kind ごとの候補（下の lookDecide）
+export function simFromView(view, cards) {
+  const cache = new Map();
+  const sc0 = (n) => {
+    if (!cache.has(n)) cache.set(n, simCard(cards[n] || { n, k: "99", c: [], t: "", a: [], p: "" }));
+    return cache.get(n);
+  };
+  let uid = 0;
+  const card = (n, o = {}) => {
+    let c = sc0(n);
+    if (o.p != null && c.creature && +o.p !== c.power) c = { ...c, power: +o.p || 0 };
+    if (o.b != null && c.creature && +o.b > 0 && +o.b !== c.brk) c = { ...c, brk: Math.min(99, +o.b) };
+    return { id: ++uid, c };
+  };
+  const side = (s, mine) => ({
+    hand: mine ? (s.hand || []).map((n) => card(n)) : [],
+    mana: (s.mana || []).map((m) => ({ ...card(m.n), tap: !!m.tap })),
+    board: (s.board || []).map((x) => ({ ...card(x.n, x), tap: !!x.tap, sick: !!x.sick })),
+    shield: mine ? (s.shield || []).map((n) => card(n)) : [],
+    deck: mine ? (s.deck || []).map((n) => card(n)) : [],
+    grave: (s.grave || []).map((n) => card(n)),
+    turn: s.turn || 1,
+  });
+  const me = side(view.me, true);
+  const op = side(view.opp, false);
+  // 相手の手札・シールド・山札は、枚数だけ読んだデッキのカード（混ぜなおす時に入れかわる）
+  const pool = (view.opp.pool || []).length ? view.opp.pool : (view.me.deck || []).concat(view.me.hand || []);
+  const pick = (i) => card(pool[i % pool.length]);
+  let k = 0;
+  op.hand = Array.from({ length: view.opp.hand || 0 }, () => pick(k++));
+  op.shield = Array.from({ length: view.opp.shield || 0 }, () => pick(k++));
+  op.deck = Array.from({ length: Math.min(40, view.opp.deck || 0) }, () => pick(k++));
+  const curI = view.cur === "opp" ? 1 : 0;
+  const G = { P: [me, op], rng: Math.random, sc: sc0, opt: {}, agents: null, first: (curI + 1) % 2, T: 1, maxTurn: 16, winner: null };
+  // 混ぜなおすときの相手のカード：読んだデッキからランダムに
+  const opool = (b, rng) => Array.from({ length: b.hand.length + b.shield.length + b.deck.length }, () => card(pool[Math.floor(rng() * pool.length)]));
+  return { G, opool };
+}
+// 本物の対戦の判断。kind：charge（opts＝手札の番号の並び。0番がふつうの手）／use（手札の番号、-1＝使わない）／
+// atk（a＝攻撃するクリーチャーのバトルゾーンの番号、opts＝"pl"・相手のクリーチャーの番号・-1＝攻撃しない）
+// 返り値 { best（opts の番号）, rate: [勝率…], n }
+export function lookDecide(q) {
+  const { G, opool } = simFromView(q.view, q.cards || {});
+  const me = 0;
+  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, meOpt: q.meOpt || {}, oppOpt: {} };
+  const P = G.P[me];
+  let cands = [];
+  if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));
+  else if (q.kind === "use") cands = q.opts.map((i) => useC(me, i < 0 ? null : P.hand[i]));
+  else if (q.kind === "atk") {
+    const a = P.board[q.a];
+    if (!a) return { best: 0, rate: [], n: 0 };
+    cands = q.opts.map((o) => atkC(me, a, o === "pl" ? { t: "pl" } : o < 0 ? null : { t: "cr", x: G.P[1].board[o] }));
+  }
+  return evalCands(G, me, cands, look, { used: q.view.used || [] });
+}

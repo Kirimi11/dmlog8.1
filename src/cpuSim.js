@@ -69,10 +69,10 @@ const shuffle = (a, rng) => {
 };
 
 // ---- 対戦 ----
-// agents[i]：makeAgent の結果。opt：{ rng, maxTurn, lookup }。返り値：{ win: 0|1|-1(引き分け), turns, recs: [i の判断の記録] }
-export function playGame(decks, agents, opt = {}) {
+// 先読み（src/cpuLook.js）が途中から続けられるように、対戦は G（盤面）と「ターンのどこから」に分けてある。
+// newGame → runGame（最後まで）。G：{ P, rng, sc, opt, agents, first, T（何番目のターンか）, maxTurn, winner }
+export function newGame(decks, agents, opt = {}) {
   const rng = opt.rng || Math.random;
-  const maxTurn = opt.maxTurn || 30;
   const cache = opt.cardCache || new Map();
   const sc = (n) => {
     if (!cache.has(n)) cache.set(n, simCard(opt.lookup(n)));
@@ -84,95 +84,126 @@ export function playGame(decks, agents, opt = {}) {
     return { deck, hand: deck.splice(0, 5), shield: deck.splice(0, 5), mana: [], board: [], grave: [], turn: 0 };
   });
   // ふつうは手札5枚・シールド5枚から（手札を先に配っても同じ）
-  let winner = null;
   const first = rng() < 0.5 ? 0 : 1;
-  const G = { P, rng, sc, opt };
-  const draw = (p, n = 1) => {
-    for (let i = 0; i < n; i++) {
-      if (!P[p].deck.length) return false;
-      P[p].hand.push(P[p].deck.shift());
+  return { P, rng, sc, opt, agents, first, T: 0, maxTurn: opt.maxTurn || 30, winner: null };
+}
+const draw = (G, p, n = 1) => {
+  const P = G.P;
+  for (let i = 0; i < n; i++) {
+    if (!P[p].deck.length) return false;
+    P[p].hand.push(P[p].deck.shift());
+  }
+  return true;
+};
+const destroy = (G, p, x) => {
+  const b = G.P[p].board;
+  const i = b.indexOf(x);
+  if (i >= 0) b.splice(i, 1);
+  G.P[p].grave.push(x);
+};
+// 効果（おおまかな種類から）：除去＝相手のいちばん価値の高いクリーチャーを1体、ドロー＝N枚、マナ加速＝山札の上を1枚マナへ、ハンデス＝相手の手札を1枚
+const effect = (G, p, card) => {
+  const P = G.P;
+  const o = 1 - p;
+  const tg = card.c.tags;
+  if (tg.removal && P[o].board.length) destroy(G, o, G.agents[p].target(G, p, P[o].board));
+  if (tg.draw) draw(G, p, Math.min(3, card.c.drawN || 1));
+  if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
+  if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(G.rng() * P[o].hand.length), 1)[0]);
+};
+export const enter = (G, p, card, sick = true) => {
+  const P = G.P;
+  if (card.c.creature) {
+    if (card.c.evo && P[p].board.length) {
+      // 進化：いちばん小さいクリーチャーの上に重ねる（召喚酔いしない）
+      const base = P[p].board.slice().sort((a, b) => a.c.power - b.c.power)[0];
+      P[p].board.splice(P[p].board.indexOf(base), 1);
+      P[p].grave.push(base);
+      sick = false;
     }
-    return true;
-  };
-  const destroy = (p, x) => {
-    const b = P[p].board;
-    const i = b.indexOf(x);
-    if (i >= 0) b.splice(i, 1);
-    P[p].grave.push(x);
-  };
-  // 効果（おおまかな種類から）：除去＝相手のいちばん価値の高いクリーチャーを1体、ドロー＝N枚、マナ加速＝山札の上を1枚マナへ、ハンデス＝相手の手札を1枚
-  const effect = (p, card) => {
-    const o = 1 - p;
-    const tg = card.c.tags;
-    if (tg.removal && P[o].board.length) destroy(o, agents[p].target(G, p, P[o].board));
-    if (tg.draw) draw(p, Math.min(3, card.c.drawN || 1));
-    if (tg.boost && P[p].deck.length) P[p].mana.push({ ...P[p].deck.shift(), tap: true });
-    if (tg.handes && P[o].hand.length) P[o].grave.push(P[o].hand.splice(Math.floor(rng() * P[o].hand.length), 1)[0]);
-  };
-  const enter = (p, card, sick = true) => {
-    if (card.c.creature) {
-      if (card.c.evo && P[p].board.length) {
-        // 進化：いちばん小さいクリーチャーの上に重ねる（召喚酔いしない）
-        const base = P[p].board.slice().sort((a, b) => a.c.power - b.c.power)[0];
-        P[p].board.splice(P[p].board.indexOf(base), 1);
-        P[p].grave.push(base);
-        sick = false;
-      }
-      P[p].board.push({ ...card, tap: false, sick: sick && !card.c.speed });
-      effect(p, card);
-    } else {
-      effect(p, card);
-      if (card.c.spell) P[p].grave.push(card);
-      else P[p].board.push({ ...card, tap: false, sick: true, perm: true }); // クロスギア・タマシードなど：置くだけ
-    }
-  };
-  const civOk = (p, card, pool) => (card.c.civ || []).every((v) => pool.some((m) => (m.c.civ || []).includes(v)));
-  const freeMana = (p) => P[p].mana.filter((m) => !m.tap);
-  const canPay = (p, card) => card.c.cost > 0 && card.c.cost < 99 && freeMana(p).length >= card.c.cost && civOk(p, card, freeMana(p)) && !(card.c.evo && !P[p].board.some((x) => x.c.creature));
-  const pay = (p, card) => {
-    const pool = freeMana(p);
-    const need = [...(card.c.civ || [])];
-    const used = new Set();
-    need.forEach((v) => {
-      const m = pool.find((x) => !used.has(x) && (x.c.civ || []).includes(v));
-      if (m) used.add(m);
-    });
-    pool.forEach((m) => used.size < card.c.cost && !used.has(m) && used.add(m));
-    used.forEach((m) => (m.tap = true));
-  };
-  const blockers = (p) => P[p].board.filter((x) => x.c.creature && x.c.blocker && !x.tap);
-  // シールドをブレイク：手札に。S・トリガーはただで使う（ふつうのCPUと同じく使える時は使う）
-  const breakSh = (o, n) => {
-    for (let i = 0; i < n && P[o].shield.length; i++) {
-      const s = P[o].shield.shift();
-      if (s.c.trig && (s.c.creature || s.c.spell)) enter(o, s, true);
-      else P[o].hand.push(s);
-    }
-  };
-  const battle = (p, a, o, b) => {
-    if (a.c.power > b.c.power) destroy(o, b);
-    else if (a.c.power < b.c.power) destroy(p, a);
-    else {
-      destroy(o, b);
-      destroy(p, a);
-    }
-  };
-  for (let T = 0; T < maxTurn * 2 && winner == null; T++) {
-    const p = (first + T) % 2;
-    const o = 1 - p;
-    const me = P[p];
+    P[p].board.push({ ...card, tap: false, sick: sick && !card.c.speed });
+    effect(G, p, card);
+  } else {
+    effect(G, p, card);
+    if (card.c.spell) P[p].grave.push(card);
+    else P[p].board.push({ ...card, tap: false, sick: true, perm: true }); // クロスギア・タマシードなど：置くだけ
+  }
+};
+const freeMana = (G, p) => G.P[p].mana.filter((m) => !m.tap);
+export const pay = (G, p, card) => {
+  const pool = freeMana(G, p);
+  const need = [...(card.c.civ || [])];
+  const used = new Set();
+  need.forEach((v) => {
+    const m = pool.find((x) => !used.has(x) && (x.c.civ || []).includes(v));
+    if (m) used.add(m);
+  });
+  pool.forEach((m) => used.size < card.c.cost && !used.has(m) && used.add(m));
+  used.forEach((m) => (m.tap = true));
+};
+export const blockers = (G, p) => G.P[p].board.filter((x) => x.c.creature && x.c.blocker && !x.tap);
+// シールドをブレイク：手札に。S・トリガーはただで使う（ふつうのCPUと同じく使える時は使う）
+const breakSh = (G, o, n) => {
+  const P = G.P;
+  for (let i = 0; i < n && P[o].shield.length; i++) {
+    const s = P[o].shield.shift();
+    if (s.c.trig && (s.c.creature || s.c.spell)) enter(G, o, s, true);
+    else P[o].hand.push(s);
+  }
+};
+const battle = (G, p, a, o, b) => {
+  if (a.c.power > b.c.power) destroy(G, o, b);
+  else if (a.c.power < b.c.power) destroy(G, p, a);
+  else {
+    destroy(G, o, b);
+    destroy(G, p, a);
+  }
+};
+// 攻撃できるクリーチャー（このターンにまだ攻撃していない・やめていない）
+export const readyOf = (G, p) => G.P[p].board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== G.P[p].turn);
+// 攻撃を1回処理する（d：{ t: "pl" } か { t: "cr", x }）。bk：先読みが決めたブロック（undefined なら相手に聞く）
+export function resolveAttack(G, p, a, d, bk, more) {
+  const P = G.P;
+  const o = 1 - p;
+  a.tap = true;
+  if (d.t === "cr") {
+    const tgt = d.x;
+    // 相手がブロックできる
+    const bl = blockers(G, o).filter((x) => x !== tgt);
+    if (bk === undefined) bk = !a.c.unbl && bl.length ? G.agents[o].block(G, o, a, bl, "cr", 0) : null;
+    if (bk) (bk.tap = true), battle(G, p, a, o, bk);
+    else if (P[o].board.includes(tgt)) battle(G, p, a, o, tgt);
+  } else {
+    const bl = blockers(G, o);
+    if (bk === undefined) bk = !a.c.unbl && bl.length ? G.agents[o].block(G, o, a, bl, "player", more != null ? more : readyOf(G, p).filter((x) => x !== a).length) : null;
+    if (bk) {
+      bk.tap = true;
+      battle(G, p, a, o, bk);
+    } else if (!P[o].shield.length) G.winner = p;
+    else breakSh(G, o, a.c.brk);
+  }
+}
+// 1ターン（from：0 はじめ・1 マナ・2 使う・3 攻撃。先読みは途中から続ける）
+export function playTurn(G, from = 0) {
+  const P = G.P;
+  const p = (G.first + G.T) % 2;
+  const o = 1 - p;
+  const me = P[p];
+  const A = G.agents[p];
+  if (from <= 0) {
     me.turn++;
     me.board.forEach((x) => ((x.tap = false), (x.sick = false)));
     me.mana.forEach((m) => (m.tap = false));
-    if (!(T === 0)) {
-      if (!draw(p)) {
-        winner = o;
-        break;
+    if (!(G.T === 0)) {
+      if (!draw(G, p)) {
+        G.winner = o;
+        return;
       }
     }
-    const A = agents[p];
     A.begin(G, p);
-    // マナ
+  }
+  // マナ
+  if (from <= 1) {
     if (me.hand.length) {
       const c = A.charge(G, p);
       if (c) {
@@ -181,55 +212,54 @@ export function playGame(decks, agents, opt = {}) {
       }
     }
     A.charged = true;
-    // 使う
+  }
+  // 使う
+  if (from <= 2) {
     for (let k = 0; k < 10; k++) {
       const c = A.use(G, p);
       if (!c) break;
-      pay(p, c);
+      pay(G, p, c);
       me.hand.splice(me.hand.indexOf(c), 1);
-      enter(p, c, true);
+      enter(G, p, c, true);
+      if (G.winner != null) return;
     }
-    // 攻撃
-    for (let k = 0; k < 12 && winner == null; k++) {
-      const ready = me.board.filter((x) => x.c.creature && !x.tap && !x.sick && !x.c.noAtk && x.skip !== me.turn);
-      if (!ready.length) break;
-      let acted = false;
-      for (const a of A.order(G, p, ready)) {
-        if (!me.board.includes(a) || a.tap) continue;
-        const d = A.attack(G, p, a);
-        if (!d) {
-          a.tap = a.tap || false;
-          a.skip = me.turn;
-          continue;
-        }
-        acted = true;
-        a.tap = true;
-        if (d.t === "cr") {
-          const tgt = d.x;
-          // 相手がブロックできる
-          const bl = blockers(o).filter((x) => x !== tgt);
-          const bk = !a.c.unbl && bl.length ? agents[o].block(G, o, a, bl, "cr", 0) : null;
-          if (bk) (bk.tap = true), battle(p, a, o, bk);
-          else if (P[o].board.includes(tgt)) battle(p, a, o, tgt);
-        } else {
-          const bl = blockers(o);
-          const bk = !a.c.unbl && bl.length ? agents[o].block(G, o, a, bl, "player", ready.filter((x) => !x.tap && x !== a).length) : null;
-          if (bk) {
-            bk.tap = true;
-            battle(p, a, o, bk);
-          } else if (!P[o].shield.length) {
-            winner = p;
-            break;
-          } else breakSh(o, a.c.brk);
-        }
-        break; // 盤面が変わったので、攻撃できるクリーチャーを数え直す
-      }
-      if (!acted) break;
-    }
-    me.board.forEach((x) => delete x.skip);
   }
+  // 攻撃
+  for (let k = 0; k < 12 && G.winner == null; k++) {
+    const ready = readyOf(G, p);
+    if (!ready.length) break;
+    let acted = false;
+    for (const a of A.order(G, p, ready)) {
+      if (!me.board.includes(a) || a.tap) continue;
+      const d = A.attack(G, p, a);
+      if (!d) {
+        a.skip = me.turn;
+        continue;
+      }
+      acted = true;
+      resolveAttack(G, p, a, d, undefined, ready.filter((x) => !x.tap && x !== a).length);
+      break; // 盤面が変わったので、攻撃できるクリーチャーを数え直す
+    }
+    if (!acted) break;
+  }
+  me.board.forEach((x) => delete x.skip);
+}
+// 最後まで（from：今のターンをどこから続けるか）
+export function runGame(G, from = 0) {
+  for (; G.T < G.maxTurn * 2 && G.winner == null; G.T++) {
+    playTurn(G, from);
+    from = 0;
+    if (G.winner != null) break;
+  }
+  return G;
+}
+// agents[i]：makeAgent の結果。opt：{ rng, maxTurn, lookup }。返り値：{ win: 0|1|-1(引き分け), turns, first }
+export function playGame(decks, agents, opt = {}) {
+  const G = newGame(decks, agents, opt);
+  runGame(G);
+  const winner = G.winner;
   agents.forEach((A, i) => A.end && A.end(G, i, winner == null ? 0.5 : winner === i ? 1 : 0));
-  return { win: winner == null ? -1 : winner, turns: Math.max(P[0].turn, P[1].turn), first };
+  return { win: winner == null ? -1 : winner, turns: Math.max(G.P[0].turn, G.P[1].turn), first: G.first };
 }
 
 // ---- CPU（本物と同じ cpu.js の判断）。model があれば AI の点を足す（rec に判断を記録） ----

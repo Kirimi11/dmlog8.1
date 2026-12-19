@@ -66,6 +66,13 @@ export default function CpuAiPanel({ style = {}, flash = () => {} }) {
         <div style={{ flex: 1, fontSize: 13 }}>AIを使う：{opt.on ? "オン" : "オフ"}</div>
         <Switch on={opt.on} label="CPUのAIを使う" onChange={(v) => setOpt(setRlOpt({ on: v }))} />
       </div>
+      <div style={row}>
+        <div style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
+          <div style={{ fontSize: 13 }}>先を読む：{opt.look ? "オン" : "オフ"}</div>
+          <div style={{ fontSize: 11, color: P.sub }}>マナ・使うカード・攻撃で迷ったら、候補ごとに最後まで何回か試しに打ってみて、いちばん勝てた手を選びます（1回の判断に0.5秒ほど。端末の中だけで動きます）</div>
+        </div>
+        <Switch on={opt.look} label="先を読む" onChange={(v) => setOpt(setRlOpt({ look: v }))} />
+      </div>
       <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.6 }}>
         {m ? (
           <>

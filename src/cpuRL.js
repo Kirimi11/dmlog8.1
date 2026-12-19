@@ -7,7 +7,7 @@
 import { lsSet } from "./lsSafe.js";
 
 export const RL_KEY = "dmlog_cpu_rl"; // 端末ごとのモデル（書き出しに入れる。まとめ方は学習した対戦が多いほう）
-export const RL_OPT = "dmlog_cpu_rl_opt"; // { on, gem }（AIを使う・迷ったら Gemini に聞く）
+export const RL_OPT = "dmlog_cpu_rl_opt"; // { on, gem, look }（AIを使う・迷ったら Gemini に聞く・先を読む）
 export const RL_EV = "dmlog-cpu-rl";
 // 足す点の上限（cap×tanh(w・特徴)）：マナ・使うカードは点（だいたい -10〜+15）に ±4、攻撃・ブロックは確率（0〜1）に ±0.4
 export const RL_CAP = { charge: 4, use: 4, atk: 0.4, blk: 0.4, aim: 0.4, tgt: 4, ord: 1 };
@@ -237,9 +237,9 @@ export async function ensureRL() {
 export function rlOpt() {
   try {
     const o = JSON.parse(localStorage.getItem(RL_OPT) || "null");
-    return { on: !o || o.on !== false, gem: !!(o && o.gem) };
+    return { on: !o || o.on !== false, gem: !!(o && o.gem), look: !o || o.look !== false };
   } catch {
-    return { on: true, gem: false };
+    return { on: true, gem: false, look: true };
   }
 }
 export function setRlOpt(p) {
