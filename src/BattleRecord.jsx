@@ -4,6 +4,7 @@ import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLoc
 import { importTier } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
+import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
 
@@ -1616,7 +1617,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_first"]; // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -6765,6 +6766,7 @@ export default function BattleRecord() {
               )}
             </div>
           </div>
+          <SyncSection th={th} styles={styles} />
           {[
             ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
             ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
