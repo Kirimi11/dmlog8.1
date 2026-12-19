@@ -6,6 +6,7 @@ import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 import { labOn } from "./cpuLock.js";
+import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
 export function importRetry(load) {
@@ -34,7 +35,7 @@ export function LazyFallback() {
     </div>
   );
 }
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows, Trophy, RefreshCw } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -1798,10 +1799,22 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const [teachFor, setTeachFor] = useState(null); // 「CPUへの動き方」を開いているデッキの id（実験機能を開いた端末だけ）
   const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
+  // 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ。src/tierSamples.js）。自分のデッキ（lists）とは別に置き、デッキ選びでは後ろに足す
+  const [tier, setTier] = useState(() => (labOn() ? loadTier() : { week: "", decks: [] }));
+  const [tierBusy, setTierBusy] = useState(false);
+  const [tierOpen, setTierOpen] = useState(true);
+  useEffect(() => {
+    const on = () => setTier(labOn() ? loadTier() : { week: "", decks: [] });
+    window.addEventListener(TIER_EVENT, on);
+    return () => window.removeEventListener(TIER_EVENT, on);
+  }, []);
+  const samples = tier.decks;
+  const allLists = useMemo(() => (samples.length ? [...lists, ...samples] : lists), [lists, samples]);
+  const isSample = (id) => samples.some((x) => x.id === id);
   // CPUと対戦：先にデッキを選ばず、すぐCPUを選ぶ画面へ（自分のデッキは対戦の待合画面で選ぶ）。前にCPU対戦で使ったデッキ、なければ一覧の最初
   const cpuAuto = useRef(false);
   useEffect(() => {
-    if (mode !== "cpu" || cpuAuto.current || soloFor || !lists.length) return;
+    if (mode !== "cpu" || cpuAuto.current || soloFor || !allLists.length) return;
     cpuAuto.current = true;
     let last = "";
     try {
@@ -1809,8 +1822,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     } catch {
       last = "";
     }
-    setSoloFor((lists.find((l) => l.id === last) || lists[0]).id);
-  }, [mode, lists, soloFor]);
+    setSoloFor((allLists.find((l) => l.id === last) || allLists[0]).id);
+  }, [mode, allLists, soloFor]);
   const pickSolo = (id) => {
     setSoloFor(id);
     if (mode === "cpu")
@@ -1878,7 +1891,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     );
   }
 
-  const soloList = soloFor && lists.find((l) => l.id === soloFor);
+  const soloList = soloFor && allLists.find((l) => l.id === soloFor);
   return (
     <section style={styles.calendarCard}>
       {soloList && db && (
@@ -1895,11 +1908,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             vsPass={mode === "vs" ? vsPass : ""}
             cpuStart={mode === "cpu"}
             styles={styles}
-            onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: lists.find((l) => l.id === r.deckId) || soloList }) : null}
+            onRecord={onVsRecord ? (r) => onVsRecord({ ...r, list: allLists.find((l) => l.id === r.deckId) || soloList }) : null}
             deckId={soloList.id}
             deckChoices={
               mode === "vs" || mode === "cpu"
-                ? lists.map((l) => ({
+                ? allLists.map((l) => ({
                     id: l.id,
                     name: l.name || "名前のないデッキ",
                     total: (l.cards || []).reduce((n, x) => n + x.q, 0),
@@ -1913,8 +1926,10 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
             onEditDeck={
               mode === "vs" || mode === "cpu"
                 ? (id) => {
-                    const l = lists.find((x) => x.id === id);
-                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] });
+                    const l = allLists.find((x) => x.id === id);
+                    // サンプルを直すときは、自分のデッキとしてコピーを作る（サンプル自体は毎週更新される）
+                    if (l && l.sample) setRoomEdit({ ...sampleToDeck(l, {}, newId), fromSample: true });
+                    else if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] });
                   }
                 : null
             }
@@ -1933,11 +1948,14 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           styles={styles}
           z={400}
           initial={roomEdit}
-          isNew={false}
+          isNew={!!roomEdit.fromSample}
           onClose={() => setRoomEdit(null)}
           onSave={({ name, cards, format, starters, partner, memo, order }) => {
             const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
-            onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
+            if (roomEdit.fromSample) {
+              onSave([entry, ...lists]);
+              pickSolo(entry.id);
+            } else onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
             setRoomEdit(null);
           }}
         />
@@ -1945,7 +1963,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
           <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
-          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{lists.length ? "次の画面でCPUを選び、対戦の待合画面で使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
+          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{allLists.length ? "次の画面でCPUを選び、対戦の待合画面で使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
           {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
         </div>
       )}
@@ -1993,7 +2011,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       {lists.length > 0 && shown.length === 0 && <div style={styles.empty}>条件に合うデッキがありません</div>}
       {lists.length === 0 ? (
         <div style={styles.empty}>
-          {pickMode ? "まだデッキリストがありません。「デッキ作成」から作ってください。" : <>まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。</>}
+          {pickMode ? (samples.length ? "自分のデッキはまだありません。下のサンプルからも選べます。" : "まだデッキリストがありません。「デッキ作成」から作ってください。") : <>まだデッキリストがありません。「新しく作る」からカードを選んでリストを作り、できたリストは相手デッキ図鑑のデッキに追加できます。</>}
         </div>
       ) : (
         shown.map(({ l, hitCards }) => {
@@ -2155,7 +2173,100 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           );
         })
       )}
+      {labOn() && (samples.length > 0 || !pickMode) && (
+        <TierSampleSection
+          styles={styles}
+          tier={tier}
+          db={db}
+          pickMode={pickMode}
+          mode={mode}
+          open={tierOpen}
+          setOpen={setTierOpen}
+          busy={tierBusy}
+          onPick={(id) => (pickMode ? pickSolo(id) : setSoloFor(id))}
+          onCopy={(s) => setEditing(sampleToDeck(s, {}, newId))}
+          onReload={async () => {
+            setTierBusy(true);
+            const r = await importTier({ force: true });
+            setTierBusy(false);
+            flash(r.ok ? `Tier1〜2のサンプルを${r.count}件取り込みました` : `取り込めませんでした：${r.reason}`);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+// 今週の Tier1〜2 のサンプル（実験機能を開いた端末だけ）：自分のデッキの下に別のまとまりで出す。
+// 直したいときは「自分のデッキとして保存」でコピーを作る（サンプル自体は毎週新しいリストに置きかわる）
+function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, busy, onPick, onCopy, onReload }) {
+  const samples = tier.decks || [];
+  const src = tier.source || {};
+  const btn = { flex: "1 1 110px", padding: "8px 0", borderRadius: 6, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, whiteSpace: "nowrap" };
+  return (
+    <div style={{ marginTop: 14, paddingTop: 10, borderTop: `2px dashed ${T("#d8cfb8")}` }} data-testid="tier-samples">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ width: "100%", display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "none", padding: "2px 0", fontFamily: "inherit", cursor: "pointer", color: T("#5a4e38") }}>
+        <Trophy size={15} color={T("#b5432e")} />
+        <span style={{ fontSize: 14, fontWeight: 800, flex: 1, textAlign: "left" }}>サンプル（今週のTier1〜2・オリジナル）</span>
+        <span style={{ fontSize: 11.5, color: T("#8a7a5c") }}>{samples.length}件</span>
+        {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+      </button>
+      {open && (
+        <>
+          <div style={{ fontSize: 11.5, color: T("#8a7a5c"), margin: "4px 0 8px", lineHeight: 1.5 }}>
+            {samples.length ? `${tier.week} 取り込み・${src.name || "DUEL HUB"}${src.period ? `（${src.period}）` : ""}のCS入賞から。毎週新しいリストに置きかわります。` : "まだ取り込んでいません。"}
+            {!pickMode && samples.length > 0 && "直して使うときは「自分のデッキとして保存」。"}
+          </div>
+          {!pickMode && (
+            <button onClick={onReload} disabled={busy} style={{ width: "100%", padding: "8px 0", marginBottom: 8, borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: busy ? "default" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+              <RefreshCw size={14} />
+              {busy ? "取り込み中…" : "今すぐ取り込み直す"}
+            </button>
+          )}
+          {samples.map((l) => {
+            const total = (l.cards || []).reduce((n, x) => n + x.q, 0);
+            const preview = [...(l.cards || [])].map((x) => ({ ...x, c: findCard(db, x.n) })).sort((a, b) => b.q - a.q).slice(0, 6);
+            return (
+              <div key={l.id} style={{ ...styles.profileCard, marginBottom: 8 }}>
+                <div style={{ ...styles.profileDeckName }}>
+                  <span style={{ marginRight: 6, padding: "1px 7px", borderRadius: 8, background: l.tier === 1 ? T("#b5432e") : T("#c98a2e"), color: "#fff", fontSize: 11, fontWeight: 800, verticalAlign: "middle", display: "inline-block" }}>Tier{l.tier}</span>
+                  {l.archetype}
+                  <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚・入賞率{l.rate}%</span>
+                </div>
+                {l.memo && <div style={{ fontSize: 11.5, color: T("#7a6f5d"), marginTop: 2, lineHeight: 1.45 }}>{l.memo.replace(/^.*?。/, "")}</div>}
+                {preview.length > 0 && (
+                  <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
+                    {preview.map((x) => (
+                      <CardImage key={x.n} card={x.c} name={x.n} width={40} />
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 2 }}>
+                  {pickMode ? (
+                    <button onClick={() => onPick(l.id)} style={{ ...btn, flex: 1, padding: "11px 0", border: "none", background: T("#b5432e"), color: "#fff", fontSize: 14 }}>
+                      {mode === "vs" || mode === "cpu" ? <Swords size={15} /> : <BarChart3 size={15} />}
+                      {mode === "vs" ? "このデッキで対戦する" : mode === "cpu" ? "このデッキでCPUと対戦" : "このデッキで一人回し"}
+                    </button>
+                  ) : (
+                    <>
+                      <button onClick={() => onPick(l.id)} style={{ ...btn, border: "none", background: T("#b5432e"), color: "#fff" }}>
+                        <BarChart3 size={14} />
+                        一人回し・分析
+                      </button>
+                      <button onClick={() => onCopy(l)} style={{ ...btn, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38") }}>
+                        <Copy size={14} />
+                        自分のデッキとして保存
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!pickMode && <DeckListView list={l.cards} title={l.name} />}
+              </div>
+            );
+          })}
+        </>
+      )}
+    </div>
   );
 }
 
