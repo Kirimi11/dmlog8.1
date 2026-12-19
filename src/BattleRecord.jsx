@@ -2100,7 +2100,7 @@ const THEMES = [
     id: "classic",
     name: "スタンダード（標準）",
     // 2026-12-19：カードの裏面の紺と金を土台にした標準の配色（前のクリーム色は「クリーム」に残す）
-    c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#9a6b14", secondarySoft: "#f5eedf", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
+    c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#2f4a6e", secondarySoft: "#eef1f6", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
   },
   {
     id: "cream",
@@ -8621,7 +8621,7 @@ export default function BattleRecord() {
       {recommendation.length > 0 && (
         <section style={styles.chartCard}>
           <div style={styles.chartHeader}>
-            <Sparkles size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
+            <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
             <span style={styles.chartTitle}>次回の使用候補（データからの提案）</span>
           </div>
           <div style={styles.recoList}>

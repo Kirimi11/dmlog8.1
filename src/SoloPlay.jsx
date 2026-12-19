@@ -1191,7 +1191,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 大きな知らせは少ししたら消す
   useEffect(() => {
     if (!turnBanner) return;
-    const t = setTimeout(() => setTurnBanner(null), turnBanner.ms || 2200);
+    const t = setTimeout(() => setTurnBanner(null), turnBanner.ms || 1600);
     return () => clearTimeout(t);
   }, [turnBanner]);
   // 画面の大きさ（縦長・横長で盤面の並べ方を変える）
@@ -16573,15 +16573,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* ターンの切り替わりを帯で大きく知らせる（対戦：自分のターン・相手のターン、一人回し：自分のターンのはじめ） */}
       {/* 勝負がついた後・待合画面では「あなたのターン」の帯を出さない（終わった直後に始まったターンの帯が待合画面にかぶっていた） */}
       {turnBanner && !coin && !(cpuStart && !vs) && !(vs && (vsPhase !== "game" || vsResult)) && (() => {
-        const ms = turnBanner.ms || 2200;
+        const ms = turnBanner.ms || 1600; // 2026-12-19：盤面にかぶる時間を短く（2.2秒→1.6秒）
         const opp = turnBanner.tone === "opp";
-        const c1 = opp ? "34,52,104" : "160,52,34";
+        const c1 = opp ? "150,62,48" : "31,42,72"; // 自分＝カードの裏の紺、相手＝くすんだ赤
         return (
           <div key={turnBanner.key} style={{ position: "fixed", left: 0, right: 0, top: "40%", zIndex: 55, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
             <style>{boardCss}</style>
             <div style={{ position: "relative", width: "100%", padding: "12px 0 11px", overflow: "hidden", textAlign: "center", color: "#fff", background: `linear-gradient(90deg, rgba(${c1},0) 0%, rgba(${c1},.94) 16%, rgba(${c1},.94) 84%, rgba(${c1},0) 100%)`, animation: `dmBandK ${ms}ms ease forwards` }}>
-              <span style={{ position: "absolute", left: 0, right: 0, top: 3, height: 2, background: "linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent)" }} />
-              <span style={{ position: "absolute", left: 0, right: 0, bottom: 3, height: 2, background: "linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent)" }} />
+              <span style={{ position: "absolute", left: 0, right: 0, top: 3, height: 2, background: "linear-gradient(90deg, transparent, #c9a64a, transparent)" }} />
+              <span style={{ position: "absolute", left: 0, right: 0, bottom: 3, height: 2, background: "linear-gradient(90deg, transparent, #c9a64a, transparent)" }} />
               <span style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "30%", background: "linear-gradient(100deg, transparent, rgba(255,255,255,.28), transparent)", animation: `dmShineK ${ms}ms ease-out forwards` }} />
               <div style={{ animation: `dmSlideK ${ms}ms ease forwards` }}>
                 <div style={{ fontSize: 27, fontWeight: 900, letterSpacing: ".16em", fontStyle: "italic", textShadow: "0 2px 6px rgba(0,0,0,.35)" }}>{turnBanner.text}</div>
