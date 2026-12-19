@@ -200,7 +200,9 @@ export function princCtx(otype = "", list = learnPrinciples()) {
 // 判断への効き方（kind："use" 使うカードの点・"atk" 攻撃する気・"edge" 攻撃したほうがよいか・"blk" ブロック・"aim" クリーチャーを狙う・"extra" とどめの打点を多めに）
 export function princFx(pr, kind, c, ctx = {}) {
   if (!pr || !pr.w) return 0;
-  const W = (k) => pr.w[k] || 0;
+  // デッキ一覧で教えた考え方（このデッキだけ。cpuDeckTeach.js → deckCtx の princ：{ k: { d, off } }）
+  const dp = (ctx.deck && ctx.deck.princ) || {};
+  const W = (k) => (dp[k] && dp[k].off ? 0 : clamp((pr.w[k] || 0) + ((dp[k] && dp[k].d) || 0), 0, 1));
   const ot = pr.otype || ctx.otype || "";
   const turn = ctx.turn || 0;
   const tg = (c && c.tags) || {};

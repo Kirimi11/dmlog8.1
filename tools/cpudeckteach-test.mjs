@@ -25,6 +25,7 @@ console.log("   返事：" + r1.reply.replace(/\n/g, " / "));
 ok(/わかった/.test(r1.reply) && /3ターン目/.test(r1.reply), "「わかった：〜3ターン目〜」と返す");
 let du = D.understandDeck(rows);
 ok(du.want["キャディ・ビートル"] === 3, "デッキの理解に、3ターン目にキャディ・ビートル");
+ok(!du.safe.includes("キャディ・ビートル"), "予定のカードは「マナに置いてもよいカード」に入れない");
 ok(!(D.loadDeckInfo()[du.key].want || {})["キャディ・ビートル"], "チャットで直した所（want）ではなく、教えた文（teach）に入る");
 ok(JSON.stringify(Object.keys(C.loadProfiles())) === profBefore && !C.loadProfiles()[T.TMP_KEY], "記録（プロフィール）は増えない（一時の記録は消す）");
 // CPUがこのデッキの時：3ターン目はキャディ・ビートルを使う
@@ -87,6 +88,27 @@ D.editDeckInfo(edited.map((r) => r.n), { type: "速攻" });
 const edu2 = D.understandDeck(edited);
 ok(edu2.want["キャディ・ビートル"] === 3 && edu2.type === "速攻", "直したデッキの記録が別にあっても効く");
 
+// 6b) 考え方の文は、全体の考え方を変えず、このデッキだけ
+{
+  const Pr = await import(new URL("../src/cpuPrinciples.js", import.meta.url).href);
+  const before = localStorage.getItem(Pr.PRINC_KEY);
+  const r7 = T.teachDeck(names, "序盤はマナを伸ばすのが大事", { attr });
+  console.log("   返事：" + r7.reply.replace(/\n/g, " / "));
+  ok(localStorage.getItem(Pr.PRINC_KEY) === before, "全体の考え方（dmlog_cpu_princ）は変わらない");
+  ok(/このデッキだけ/.test(r7.reply), "返事に「このデッキだけ」");
+  const du7 = D.understandDeck(rows);
+  ok(((du7.princ || {}).earlyMana || {}).d > 0, "デッキの理解に考え方の強め（earlyMana）");
+  const pr = Pr.princCtx("");
+  const boost = { n: "x", cost: 2, tags: { boost: 1 } };
+  const withDeck = Pr.princFx(pr, "use", boost, { turn: 2, deck: D.deckCtx(du7) });
+  const noDeck = Pr.princFx(pr, "use", boost, { turn: 2, deck: D.deckCtx(hdu) });
+  ok(withDeck > noDeck, `このデッキの時だけ序盤のマナ加速を強く（${withDeck.toFixed(2)} > ${noDeck.toFixed(2)}）`);
+  const r8 = T.teachDeck(names, "3ターン目にキャディ・ビートルを出してから攻めるのが大事", { attr });
+  ok(localStorage.getItem(Pr.PRINC_KEY) === before, "こみいった文（learnReason）でも全体の考え方は変わらない");
+  T.dropDeckTeach(names, r7.id);
+  T.dropDeckTeach(names, r8.id);
+  ok(!((D.understandDeck(rows).princ || {}).earlyMana), "消すと考え方の強めも消える");
+}
 // 7) 一覧・消す
 const L = T.listDeckTeach(names);
 ok(L.length === 6, `一覧に6つ（${L.length}）`);

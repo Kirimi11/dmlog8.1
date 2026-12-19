@@ -5,6 +5,7 @@
 import { teachCpu, learnReason, isComplexReason, loadProfiles, deleteProfile, rememberVague } from "./cpu.js";
 import { loadDeckInfo, findDeckKey, deckTeachOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
 import { policyLabel } from "./cpuPolicy.js";
+import { PRINC_KEY, teachPrinciple, loadPrincEdits } from "./cpuPrinciples.js";
 
 // 読み取りに使う一時の記録（終わったら消す）
 export const TMP_KEY = "＊デッキに教える（一時）";
@@ -32,6 +33,9 @@ export function teachDeck(names, text, opts = {}) {
   const k = findDeckKey(names, all0);
   const before = J(all0[k] || null);
   deleteProfile(TMP_KEY);
+  // 考え方（「序盤はマナを伸ばすのが大事」など）は全体の考え方を変えず、このデッキだけの強め・弱めにする（終わったら元にもどす）
+  const princRaw = localStorage.getItem(PRINC_KEY);
+  const princBefore = loadPrincEdits();
   const out = {};
   let reply = "";
   try {
@@ -39,6 +43,29 @@ export function teachDeck(names, text, opts = {}) {
     reply = isComplexReason(t, cards) ? learnReason(t, { ...o, deck: { names } }) : teachCpu(t, o);
   } catch {
     reply = "";
+  }
+  // 考え方の文：learnReason が読まなかった時も、ここで読む
+  let pGot = [];
+  if (JSON.stringify(loadPrincEdits()) === JSON.stringify(princBefore) && /大事|大切|重要|べき|ほうがいい|方がいい|がいい|しない(?:ほうが|方が)?いい|しなくていい/.test(t)) {
+    try {
+      pGot = teachPrinciple(t);
+    } catch {
+      pGot = [];
+    }
+  }
+  const princAfter = loadPrincEdits();
+  const princ = {};
+  Object.entries(princAfter).forEach(([k, v]) => {
+    const b = princBefore[k] || {};
+    const d = (v.d || 0) - (b.d || 0);
+    const off = !!v.off !== !!b.off ? !!v.off : undefined;
+    if (Math.abs(d) > 1e-9 || off !== undefined) princ[k] = { d: Math.round(d * 100) / 100, ...(off !== undefined ? { off } : {}) };
+  });
+  try {
+    if (princRaw == null) localStorage.removeItem(PRINC_KEY);
+    else localStorage.setItem(PRINC_KEY, princRaw);
+  } catch {
+    // ignore
   }
   const p = loadProfiles()[TMP_KEY];
   const n = (p && p.notes) || {};
@@ -70,13 +97,15 @@ export function teachDeck(names, text, opts = {}) {
   const pol = (n.policy || []).map((x) => ({ ...x, deck: 1 }));
   const ex = (n.ex || []).map((x) => ({ ...x, w: Math.max(1.5, x.w || 1), deck: 1 })); // デッキに書いた文は少し強く
   const type = typeOfArch(n.arch);
-  const got = [...new Set(out.got || [])];
+  const got = [...new Set([...(out.got || []).map((g) => (/^考え方：/.test(g) ? `${g}（このデッキだけ）` : g)), ...pGot.map((x) => `考え方：${x.label}${x.neg ? "（弱める）" : "（強める）"}（このデッキだけ）`)])];
   const unk = [...new Set([...(out.unk || []), ...(n.memo || []).map((m) => m.text)].filter(Boolean))];
   const guess = (out.guess || []).map((g) => ({ id: g.id, q: g.q, src: g.src, vk: g.vk, gopts: g.gopts }));
-  const ok = got.length || pol.length || ex.length || Object.keys(want).length || Object.keys(roles).length || combos.length || type;
+  if (Object.keys(princ).length && reply) reply = reply.replace(/(考え方：[^\n]*?（(?:強める|弱める)）)(?!（このデッキだけ）)/g, "$1（このデッキだけ）");
+  if (pGot.length) reply = (reply && !/^ありがとう！まだ/.test(reply) ? reply + "\n" : "わかった：\n") + pGot.map((x) => `・考え方：${x.label}${x.neg ? "（弱める）" : "（強める）"}（このデッキだけ）`).join("\n");
+  const ok = Object.keys(princ).length || got.length || pol.length || ex.length || Object.keys(want).length || Object.keys(roles).length || combos.length || type;
   if (!ok && !guess.length) reply = `ごめんね、ここはよくわからなかった：「${t.slice(0, 40)}」（メモしておくね。「3ターン目に《カード名》を出す」「序盤はマナを伸ばす」のように書くと動きに使えるよ）`;
   else if (!reply) reply = ok ? `わかった：\n・${got.join("\n・")}` : "";
-  const item = { id: newId(), text: t, reply, at: Date.now(), pol, ex, roles, want, combos, ...(type ? { type } : {}), unk, guess };
+  const item = { id: newId(), text: t, reply, at: Date.now(), pol, ex, roles, want, combos, princ, ...(type ? { type } : {}), unk, guess };
   editDeckTeach(names, (a) => [...a, item]);
   return { id: item.id, reply, got, unk, guess };
 }

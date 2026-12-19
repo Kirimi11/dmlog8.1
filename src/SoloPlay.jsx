@@ -10442,7 +10442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       r.princT = s0.turn;
     }
-    const extra = Math.max(pol.length || (r.dctx && (r.dctx.pol || []).length) ? policyNow(null, { pol, deck: r.dctx, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { oshield: opS }));
+    const extra = Math.max(pol.length || (r.dctx && (r.dctx.pol || []).length) ? policyNow(null, { pol, deck: r.dctx, turn: s0.turn, oshield: opS }).extra : 0, princFx(r.princ, "extra", null, { deck: r.dctx, oshield: opS }));
     return {
       deck: r.dctx,
       princ: r.princ,

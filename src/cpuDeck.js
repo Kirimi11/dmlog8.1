@@ -296,6 +296,11 @@ export function understandDeck(rows) {
     combos: [...(ed.combos || []), ...[...tCombos.values()].filter((c) => !(ed.combos || []).some((e) => e && e.id === c.id))].filter((x) => x && typeof x === "object" && x.routes),
     teach: tch,
     pol: tch.flatMap((x) => x.pol || []),
+    // 考え方（cpuPrinciples.js）の強め・弱め：このデッキに教えた分を足す（新しい「消す・戻す」が先）
+    princ: tch.reduce((o, x) => {
+      Object.entries(x.princ || {}).forEach(([k, v]) => (o[k] = { d: Math.max(-1, Math.min(1, ((o[k] && o[k].d) || 0) + (v.d || 0))), off: v.off != null ? v.off : !!(o[k] && o[k].off) }));
+      return o;
+    }, {}),
     ex: tch.flatMap((x) => x.ex || []),
     hide: ed.hide || [],
     steps: an.steps,
@@ -303,7 +308,7 @@ export function understandDeck(rows) {
     curve: an.curve,
     civNeed: an.civNeed,
     dq: an.dq,
-    safe: an.safe.filter((n) => !["fin", "key", "combo"].includes(roles[n])),
+    safe: an.safe.filter((n) => !["fin", "key", "combo"].includes(roles[n]) && !want[n]), // 使う予定のターンがあるカードは「マナに置いてもよい」に入れない
     fin,
     key2: key,
     dig: [...fin, ...key].slice(0, 4),
@@ -320,7 +325,7 @@ export function deckCtx(du) {
   (du.combos || []).forEach((c) => (c.routes || []).forEach((r) => (r.steps || []).forEach((s, i) => i && s.startsWith("card:") && r.steps[i - 1].startsWith("card:") && (combo[r.steps[i - 1].slice(5) + "→" + s.slice(5)] = 3))));
   const civTurn = {};
   Object.entries(du.civNeed || {}).forEach(([v, o]) => (civTurn[v] = o.turn));
-  return { roles, want: du.want || {}, type: du.type, finTurn: du.finTurn, dq: du.dq || {}, combo, civTurn, safe: du.safe || [], pol: du.pol || [], ex: du.ex || [] };
+  return { roles, want: du.want || {}, type: du.type, finTurn: du.finTurn, dq: du.dq || {}, combo, civTurn, safe: du.safe || [], pol: du.pol || [], ex: du.ex || [], princ: du.princ || {} };
 }
 
 // 短い説明（チャットの「CPUのデッキの理解」）
