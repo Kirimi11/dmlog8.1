@@ -3,7 +3,7 @@
 // 知らせは BattleRecord.jsx が受けて上の帯に出す（CPUの画面は見えない iframe なので、いちばん外の画面にも送る）
 export const STORAGE_FULL_EVENT = "dmlog-storage-full";
 // いっぱいのときに消してよいもの（消しても次の対戦で作り直す・学習の結果は変わらない）
-const SCRATCH = ["dmlog_cpu_cand", "dmlog_cpu_plan"];
+const SCRATCH = ["dmlog_cpu_cand", "dmlog_cpu_plan", "dmlog_cpu_meta"]; // 担当 cpumeta：メタカードの今の判断
 
 export function isQuotaError(e) {
   if (!e) return false;
