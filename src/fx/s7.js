@@ -20,6 +20,7 @@ import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
+import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
 const CIV = "(?:光|水|闇|火|自然)";
@@ -358,6 +359,8 @@ function parseOne(s) {
     const pay = payOf(m[3]);
     return [pay ? { k: "pay", who: "self", ev: m[1] === "破壊される" ? "destroy" : "leave", cond: m[2] || null, pay } : { k: "manual", cat: "repzone" }];
   }
+  // 担当 abyssbattle：「このクリーチャーが（相手のクリーチャーと）バトルする時、かわりに〜」（ジャシン帝・ランブル・レクターなど：SoloPlay.jsx の bswapOf）
+  if (bswapLine(s)) return [{ k: "bswap" }];
   // ---- 身代わりのバトル ----
   if ((m = s.match(/^自分の(他の)?(.{1,24}?)が(?:相手(?:の)?クリーチャーと)?バトルする時、かわりにこのクリーチャー(?:が|に)バトル(する|させてもよい|してもよい)$/))) {
     const x = fl(m[2]);
