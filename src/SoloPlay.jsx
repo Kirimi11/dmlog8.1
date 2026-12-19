@@ -11504,7 +11504,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 有利な場面（相手の盤面が空・シールドが少ない・こちらが強い・失うものがない）は、くせの回数をこえても攻撃する
       const bs = boardStats(s0);
-      const edgeOf = (x) => attackEdge(prof, ctx, { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // 担当 jazzy：「ブロックされない」（ジャジーブラッドなどで与えられたものも）クリーチャーは、相手のブロッカーを気にしない
+      const unbOf = (x) => !!(bs[x] && bs[x].kws && bs[x].kws.has("ブロックされない"));
+      const ctxOf = (x) => (unbOf(x) ? { ...ctx, oblk: 0, oblkP: 0 } : ctx);
+      const edgeOf = (x) => attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
       // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
       // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
       Object.keys(r.dec || {}).forEach((x) => {
@@ -11559,7 +11562,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
       // 担当 お手本：自分より大きいブロッカーに止められて負けるだけの攻撃はしない（とどめ・全員で攻撃の方針のときは別。クリーチャーを倒しにいくのは別）
-      if (!pf.all && !tgt.length && suicideAtk(ctx, myP)) {
+      if (!pf.all && !tgt.length && suicideAtk(ctxOf(id), myP)) {
         (r.dec || (r.dec = {}))[id] = 0; // 相手のブロッカーがいなくなったら、もう一度考える
         trace("noatk", s0.cards[id].n, { why: "suicide", myP, lethal });
         pause(200);
@@ -11587,7 +11590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // プレイヤーを攻撃すると、大きいブロッカーに止められて負けるだけ：倒せるクリーチャーがいればそちらを攻撃し、いなければ攻撃しない
       // （前は倒せるクリーチャーがいると上の確かめを飛ばし、クリーチャーを攻撃しなかったときにプレイヤーへ攻撃していた）
-      if (!pf.all && !lethal && suicideAtk(ctx, myP)) {
+      if (!pf.all && !lethal && suicideAtk(ctxOf(id), myP)) {
         if (tgt.length) {
           r.atkN++;
           trace("atk", s0.cards[id].n, { tgt: tgt[0].n, tp: tgt[0].p, myP, lethal });
