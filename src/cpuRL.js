@@ -162,21 +162,25 @@ export function recentWin(m, real = true) {
 }
 
 // ---- 保存（端末ごと）と、アプリに入れた最初の重み（public/cpu-model.json） ----
+// 読むたびに保存の文字列を見て、変わっていたら読み直す（CPUの画面と準備画面の「学習する」が別々に書いても、古いモデルで上書きしない）
 let cache = null;
+let cacheRaw = null;
 export function loadRL() {
-  if (cache) return cache;
   try {
     const raw = localStorage.getItem(RL_KEY);
-    if (raw) return (cache = cleanModel(JSON.parse(raw)));
+    if (raw && raw === cacheRaw && cache) return cache;
+    cacheRaw = raw;
+    cache = raw ? cleanModel(JSON.parse(raw)) : null;
+    return cache;
   } catch {
-    // ignore
+    return cache;
   }
-  return null;
 }
 export function saveRL(m) {
   cache = cleanModel(m);
   try {
-    lsSet(RL_KEY, JSON.stringify(cache), "CPUのAI");
+    cacheRaw = JSON.stringify(cache);
+    lsSet(RL_KEY, cacheRaw, "CPUのAI");
     window.dispatchEvent(new Event(RL_EV));
   } catch {
     // ignore
@@ -185,6 +189,7 @@ export function saveRL(m) {
 }
 export function resetRL(shipped) {
   cache = null;
+  cacheRaw = null;
   try {
     localStorage.removeItem(RL_KEY);
   } catch {
@@ -234,4 +239,4 @@ export function mergeRL(a, b) {
   if (!y) return x;
   return y.games > x.games || (y.games === x.games && y.at > x.at) ? y : x;
 }
-export const _resetCache = () => (cache = null);
+export const _resetCache = () => ((cache = null), (cacheRaw = null));
