@@ -42,5 +42,6 @@ const sp = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf
 ok(/evoCondNow\(c\.w, rc\)/.test(sp), "ifOk の「これが進化クリーチャー」は evoCondNow（いまの状態）");
 ok(/y && y\.maxPick/.test(sp), "fxDo が選んだカードのコストを覚える");
 ok(/a\.ak \|\| \[\]\)\.includes\("ブロックされない"\)/.test(sp), "対戦：攻撃の ak の「ブロックされない」でブロックできない");
+ok(/suicideAtk\(ctxOf\(id\), myP\)/.test(sp) && /oblk: 0, oblkP: 0/.test(sp), "CPU：「ブロックされない」クリーチャーは相手のブロッカーを気にせず攻撃する");
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
