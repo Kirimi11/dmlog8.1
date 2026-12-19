@@ -111,7 +111,9 @@ function metaOfLine(s) {
   if (/超次元ゾーン以外/.test(s)) add("nonhand");
   return out;
 }
-// カードのメタ → [{ k, w, f?, s（もとの文） }]。メタでなければ []
+// 2枚出すと効果が重なる（コストを増やす・パワーを下げる）：2枚目も意味がある
+const STACK = /多く(?:する|なる)|パワーを-\d|-\d+される/;
+// カードのメタ → [{ k, w, f?, s（もとの文）, stack? }]。メタでなければ []
 export function classifyMeta(c) {
   if (!c) return [];
   const e = textOf(c);
@@ -123,7 +125,8 @@ export function classifyMeta(c) {
       const o = out.find((x) => x.k === m.k);
       if (o) {
         if (m.w > o.w) Object.assign(o, m, { s });
-      } else out.push({ ...m, s });
+        if (STACK.test(s)) o.stack = 1;
+      } else out.push({ ...m, s, ...(STACK.test(s) ? { stack: 1 } : {}) });
     });
   });
   return out.sort((a, b) => b.w - a.w);
@@ -241,14 +244,16 @@ export function metaHits(rows, opp, src = "") {
     const cats = ms.map((m) => {
       const r = usageFor(m, opp);
       const h = m.w * r.u;
-      const o = { k: m.k, w: m.w, u: Math.round(r.u * 100) / 100, hit: Math.round(h * 100) / 100, f: m.f || null, ex: r.cards.slice(0, 3) };
+      const o = { k: m.k, w: m.w, ...(m.stack ? { stack: 1 } : {}), u: Math.round(r.u * 100) / 100, hit: Math.round(h * 100) / 100, f: m.f || null, ex: r.cards.slice(0, 3) };
       if (!best || h > best.hit) best = o;
       return o;
     });
     // ほかのカテゴリも少し足す（いくつも止めるカードは少し強く）
     const extra = cats.filter((o) => o !== best).reduce((a, o) => a + o.hit * 0.25, 0);
     const hit = Math.min(1, Math.round((best.hit + extra) * 100) / 100);
-    cards[x.n] = { hit, k: best.k, f: best.f, cats, why: whyOf(best), ex: best.ex };
+    // 重ねて意味がある（刺さるカテゴリで効果が重なる）：2枚とも残して出す
+    const stack = cats.some((o) => o.stack && o.hit >= HIT_LOW);
+    cards[x.n] = { hit, k: best.k, f: best.f, cats, why: whyOf(best), ex: best.ex, ...(stack ? { stack: 1 } : {}) };
   });
   return { cards, usage, src, n: (opp || []).length };
 }
@@ -279,15 +284,27 @@ export function metaUseFx(meta, c, turn, taught = false) {
   return 6 * h.hit + (turn <= 4 ? 2 : 0);
 }
 // rankCharge に足す点：刺さるメタカードはマナに置かない。刺さらないメタだけのカードは少しだけ置きやすく
-export function metaChargeFx(meta, c, role = "", taught = false) {
+// 手札に2枚以上ある刺さるメタカード：効果が重なるカード（stack）なら2枚とも残す（ふつうは重なったカードを1枚マナに置くので、その分を打ち消す）。
+// 重ならないカードは今までどおり1枚はマナに置いてよい。ただしマナが2枚以下で、ほかにマナに置けるカード（刺さるメタカード以外）がないときはマナを優先
+export function metaChargeFx(meta, c, role = "", taught = false, cands = null, ctx = null) {
   const h = meta && meta.cards && meta.cards[c.n];
   if (!h || taught) return 0;
-  if (h.hit >= HIT_ON) return -6 * h.hit;
+  if (h.hit >= HIT_ON) {
+    let s = -6 * h.hit;
+    if (h.stack && c.dup > 0) {
+      const mana = ctx && ctx.mana != null ? ctx.mana : 99;
+      const hot = (x) => { const o = meta.cards[x.n]; return o && o.hit >= HIT_ON; };
+      const other = (cands || []).some((x) => x !== c && x.n !== c.n && !hot(x));
+      if (mana > 2 || other) s -= 3 + 0.5 * c.dup; // 重なったカードを置きやすくする分（baseCharge）より強く
+    }
+    return s;
+  }
   if (h.hit < HIT_LOW && meta.n >= 4 && !["fin", "key", "combo", "early", "boost"].includes(role)) return 0.8;
   return 0;
 }
 // 計画（makePlan）：刺さるメタカードは役わり「大事なカード」（マナに置かない）、使う予定はこのターン
-export const metaRole = (meta, n) => (meta && meta.cards && meta.cards[n] && meta.cards[n].hit >= HIT_ON ? "key" : "");
+// 効果が重なるメタカードは「切り札」と同じ扱い（計画で全部残す）。ほかは「大事なカード」
+export const metaRole = (meta, n) => (meta && meta.cards && meta.cards[n] && meta.cards[n].hit >= HIT_ON ? (meta.cards[n].stack ? "fin" : "key") : "");
 export function metaWant(meta, want, turn) {
   if (!meta || !meta.cards) return want;
   const hot = Object.entries(meta.cards).filter(([, h]) => h.hit >= HIT_ON);

@@ -415,7 +415,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
     }
     // 覚えた例：同じカード・似たカード（役わり・コスト・文明）・似た場面ほど強く
     s += 4 * exFx(ex, "charge", c, { ...(ctx || {}), turn: (ctx && ctx.turn) || turn }, rf);
-    s += metaChargeFx(ctx && ctx.meta, c, rl(c.n), metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードはマナに置かない
+    s += metaChargeFx(ctx && ctx.meta, c, rl(c.n), metaTaught(pf, ex, c.n), cands, ctx); // 担当 cpumeta：今の相手に刺さるメタカードはマナに置かない
     return s + Math.random() * 0.8;
   };
   const ex = exOf(p, ctx);

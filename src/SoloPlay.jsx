@@ -11185,7 +11185,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const cf = ctx.combo;
           const cmb = { ...((prof && prof.combo) || {}), ...((r.dctx && r.dctx.combo) || {}) };
           if (cf) cf.fill.forEach((x, i) => i && x.n && cf.fill[i - 1].n && (cmb[cf.fill[i - 1].n + "→" + x.n] = 4));
-          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (r.dctx && r.dctx.roles[n]) || metaRole(ctx.meta, n) || ""), combo: cmb, prev, free: free.length, want: metaWant(ctx.meta, (r.dctx && r.dctx.want) || null, s0.turn), /* 担当 cpumeta */ dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length });
+          pl = makePlan(hand.map(info), s0.z.mana.map((m) => mCivs(s0, m)), r.charged, { turn: s0.turn, role: (n) => (cf && cf.pieces.includes(n) ? "fin" : cpuRoleOf(prof, n) || (metaRole(ctx.meta, n) === "fin" ? "fin" : "") || (r.dctx && r.dctx.roles[n]) || metaRole(ctx.meta, n) || ""), combo: cmb, prev, free: free.length, want: metaWant(ctx.meta, (r.dctx && r.dctx.want) || null, s0.turn), /* 担当 cpumeta */ dq: (r.dctx && r.dctx.dq) || null, ocr: ((oppSnap && oppSnap.battle) || []).filter((x) => x && !x.nc).length });
         } catch {
           pl = null;
         }
