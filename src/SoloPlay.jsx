@@ -3794,6 +3794,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (from === "battle" && to !== "battle" && s.tmp && s.tmp.length) s.tmp = s.tmp.filter((t) => t.id !== id);
+    // 担当 mera：離れたら別のカード。「このターンの終わりに、それらを〜」の予約（メラベンチャー・ザ・ジョニーなど）は消える（戻ってきても新しいカードなので山札の下に置かない・引かない）
+    if (from === "battle" && to !== "battle" && c.eot) delete c.eot;
+    // 担当 mera：バトルゾーンに出るたびに番号を付ける（予約した効果の「それら」が同じカードのままか見分ける：fxaLater）
+    if (to === "battle" && from !== "battle") c.ent = s.entN = (s.entN || 0) + 1;
     if (from === "battle" && to !== "battle" && c.noAtkT != null) delete c.noAtkT; // 担当 gstrike：離れたら別のカード（G・ストライクなどの「攻撃できない」は消える）
     // 下の面で唱えたツインパクトは、手札・山札・シールドに行ったら元の向きに戻す
     if (c.c && c.c._sw && ["hand", "deck", "shield", "gr", "hyper"].includes(to)) c.c = c.c._sw;
@@ -4533,7 +4537,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ...bad.map((id) => mkEff(id, s0.cards[id].n, [{ k: "bad", src: id }], "bad")),
       ...abyss.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "abyss")),
       ...jgEnd.filter((id) => !abyss.includes(id)).map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: "deck", bottom: true, auto: true, src: id, onlyCre: true }], "jgst")), // 担当 jagaist
-      ...eot.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
+      ...eot.map((id) => mkEff(id, s0.cards[id].n, [{ k: "self", to: s0.cards[id].eot.to, bottom: !!s0.cards[id].eot.bottom, auto: true, src: id, eotChk: true }, ...(s0.cards[id].eot.draw ? [{ k: "draw", n: s0.cards[id].eot.draw, ifPrev: true }] : [])], "eot")),
       ...later.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved })),
       ...Array.from({ length: taizai }, () => mkEff(null, "無月の大罪", [{ k: "pick", from: "battle", n: 1, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "無月の大罪：破壊する自分のクリーチャー" }], "taizai")),
     ]);
@@ -8929,6 +8933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.to !== "battle") {
           // アビスラッシュ（ターンの終わりに山札の下へ）・L・ゲート（山札の一番下へ）
           // アビスラッシュ：そのときクリーチャーでなければ（条件を満たさないタマシード/クリーチャー）山札の下に置かない（公式Q&A 2023.6.23）
+          if ((x.onlyCre || x.eotChk) && sc && zoneOf(s0, x.src) !== "battle") return []; // 担当 mera：先に離れた（手札に戻った）カードは、ターンの終わりに山札の下へ置かない（新しいカード）
           if (x.onlyCre && sc && zoneOf(s0, x.src) === "battle" && !isCreature(sc.c)) return flash(`《${sc.n}》はいまクリーチャーではないので、山札の下に置きません`, 3500), [];
           if (sc && zoneOf(s0, x.src)) change(`効果：《${sc.n}》を${toLabel(x)}へ`, (s) => place(s, x.src, x.to, { bottom: x.bottom, tap: x.tap }));
           return [];
@@ -9623,6 +9628,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         if (!ok) while (i < steps.length && steps[i].mdg) (steps[i] = { ...steps[i], skipped: true }), i++;
         continue;
+      }
+      // 担当 mera：「このターンの終わりに、それらを山札の下に置き、こうして下に置いたクリーチャー1体につき引く」（メラベンチャー・ザ・ジョニー）：
+      // 先に別の効果（富士山ッピングなど）で手札に戻った・離れたカードは置けないので、その分は引かない（前は手札から山札の下へ動かして引いていた）
+      if (x.k === "self" && x.eotChk) {
+        const lc = live.current.cards[x.src];
+        if (!(live.current.z.battle.includes(x.src) && lc && lc.eot && lc.eot.t === live.current.turn)) {
+          if (lc) change(`効果：《${lc.n}》はもうバトルゾーンにない（離れたので別のカード）ので、${x.to === "deck" ? `山札の下に置かず${steps.slice(i + 1).some((y) => y.ifPrev && y.k === "draw") ? "、カードも引かない" : ""}` : "何もしない"}`, () => {});
+          steps[i] = { ...x, skipped: true };
+          i++;
+          while (i < steps.length && steps[i].ifPrev) (steps[i] = { ...steps[i], skipped: true }), i++;
+          continue;
+        }
       }
       // 零龍星雲の儀：もうリンクした儀（同じ条件で2回待機に入ったもの）・零無がないときは、儀の効果ごと飛ばす
       if (x.k === "zlink" && (!live.current.z.battle.includes(x.src) || !live.current.z.battle.some((id) => live.current.cards[id].zm))) {
