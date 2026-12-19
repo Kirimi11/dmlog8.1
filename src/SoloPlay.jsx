@@ -1301,7 +1301,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     vsSend({ t: "end", reason: "deckout" });
     vsFinish(false, "deckout");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deckLeft, vsTurn, st.deck0]);
+    // 担当 frev：自分のターンが進んだ時も確かめる（ドギラゴン逆の「次の自分のターンのはじめまで負けない」が切れたら、山札0枚で負け。前は相手のターン中に確かめたきりだった）
+  }, [deckLeft, vsTurn, st.deck0, vs ? st.turn : 0]);
   // 常に働く勝利条件：「自分のシールドが10以上あれば、自分はゲームに勝つ」（光霊姫アレフティナなど）。盤面が変わるたびに確かめる
   useEffect(() => {
     if (st.win || (vs && (vsPhase !== "game" || vsResultRef.current)) || !st.turn) return;
@@ -7935,6 +7936,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (mode === "creature") mainEffs.length = 0;
       else mainEffs.forEach((e, i) => (mainEffs[i] = { ...e, steps: (e.steps || []).filter((x) => x.k === "finish" || x.k === "shieldstack") }));
     }
+    // 担当 frev：召喚して出た時も極限ファイナル革命（ドギラゴン逆・ドギラゴールデンなど）を使う（前は doUse が「出た時」の能力だけ見ていて、召喚では誘発しなかった）
+    const frE = opt.auto && mode === "creature" && to === "battle" && !noEnter && !igBy && live.current.z.battle.includes(id) ? frSteps(id, false) : [];
+    if (frE.length) extra.push(mkEff(id, name, frE, "frev"));
     if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
     if (mode === "spell") castWatch(id);
     strigUsed(id);

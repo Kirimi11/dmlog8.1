@@ -59,6 +59,8 @@ ok(/const meSl = meSl0 && !oppStayOf\(s0, fx\.src\)/.test(src) && /スレイヤ�
 ok(/frx && frx\.ext && frx\.steps\.length/.test(src), "地封龍 ギャイア：極限ファイナル革命も「このクリーチャーが出た時」で始まる能力（Q&A 3075）");
 ok(/const why = qa4RevWhy\(live\.current, h\)/.test(src), "革命チェンジが失敗した時もログに残す");
 ok(/if \(via \? r\.ext : !r\.ext\) return \[\];/.test(src), "ファイナル革命は革命チェンジで出た時、極限は出た時");
+ok(/const frE = opt\.auto && mode === "creature" && to === "battle"/.test(src), "召喚して出た時も極限ファイナル革命が誘発する（前は革命チェンジで出た時だけ）");
+ok(/\[deckLeft, vsTurn, st\.deck0, vs \? st\.turn : 0\]/.test(src), "対戦：自分のターンが進んだ時も山札0枚を確かめる（負けない効果が切れたら負け）");
 
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);
