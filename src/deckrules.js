@@ -104,7 +104,34 @@ export const DECK_SORTS = [
   ["type", "タイプ順"],
   ["new", "新カード順"],
   ["added", "入れた順"],
+  ["mine", "自分で並べた順"],
 ];
+// カード検索：名前か条件があれば探す。何も入れていなくても「一致度順」以外の並べ替えを選んだら、すべてのカードを並べる（browse）
+export function searchMode(q, condCount, sort) {
+  const typed = !!String(q || "").trim() || condCount > 0;
+  const browse = !typed && !!sort && sort !== "match";
+  return { browse, active: typed || browse };
+}
+// 自分で並べた順（デッキの order：カード名の並び）。デッキにないカード・同じ名前の2つ目は消す
+export function cleanOrder(order, cards) {
+  const have = new Set((cards || []).map((x) => x.n));
+  const seen = new Set();
+  return (Array.isArray(order) ? order : []).filter((n) => typeof n === "string" && have.has(n) && !seen.has(n) && seen.add(n));
+}
+// 並んでいる名前 names（いまの見た目の順）の n を前（dir=-1）・後ろ（dir=1）へ1つ動かした並び。
+// same(a, b) が false の相手（別のゾーンなど）とは入れかえない。動かせないときは null
+export function moveInOrder(names, n, dir, same = () => true) {
+  const i = names.indexOf(n);
+  if (i < 0) return null;
+  for (let j = i + dir; j >= 0 && j < names.length; j += dir) {
+    if (!same(names[j], n)) continue;
+    const r = names.slice();
+    r[i] = names[j];
+    r[j] = n;
+    return r;
+  }
+  return null;
+}
 const CIV_ORDER = ["光", "水", "闇", "火", "自然"];
 function typeRank(c) {
   const t = (c && c.t) || "";
@@ -115,7 +142,7 @@ function typeRank(c) {
   return 4;
 }
 export const newRank = (c) => (c && typeof c.o === "number" ? c.o : 1e6);
-export function sortDeckRows(rows, mode) {
+export function sortDeckRows(rows, mode, order) {
   const cost = (x) => {
     const k = parseInt(x.c && x.c.k, 10);
     return isNaN(k) ? 99 : k;
@@ -129,6 +156,12 @@ export function sortDeckRows(rows, mode) {
   };
   const r = rows.map((x, i) => ({ ...x, _i: i }));
   if (mode === "added") return r;
+  // 自分で並べた順：order にあるカードはその順、ないカード（あとで入れたなど）はうしろに入れた順
+  if (mode === "mine") {
+    const at = new Map((Array.isArray(order) ? order : []).map((n, i) => [n, i]));
+    const pos = (x) => (at.has(x.n) ? at.get(x.n) : 1e6 + x._i);
+    return r.sort((a, b) => pos(a) - pos(b));
+  }
   if (mode === "civ") return r.sort((a, b) => civKey(a) - civKey(b) || byCost(a, b));
   if (mode === "count") return r.sort((a, b) => b.q - a.q || byCost(a, b));
   if (mode === "type") return r.sort((a, b) => typeRank(a.c) - typeRank(b.c) || byCost(a, b));

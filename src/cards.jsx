@@ -3,7 +3,7 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
-import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank } from "./deckrules.js";
+import { ZONES, FORMATS, DECK_SORTS, formatOf, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
@@ -32,7 +32,7 @@ export function LazyFallback() {
     </div>
   );
 }
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -607,7 +607,7 @@ function faceMatches(f, { type, race, ability, costMin, costMax, powMin, powMax 
 
 export function searchCards(db, query, opts = {}) {
   if (!db) return [];
-  const { civs = [], civMode = "all", type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", kws = [], kwMode = "and", sort = "", limit = 60 } = opts;
+  const { civs = [], civMode = "all", type = "", race = "", ability = "", costMin = "", costMax = "", powMin = "", powMax = "", kws = [], kwMode = "and", sort = "", limit = 60, fronts = false } = opts;
   const q = normCard(query);
   const toks = queryTokens(query);
   const faceCond = { type, race, ability, costMin, costMax, powMin, powMax };
@@ -615,6 +615,7 @@ export function searchCards(db, query, opts = {}) {
   let out = []; // 担当 kernel：並べ替えで入れ直すので let
   const fuzzy = [];
   for (const c of db.list) {
+    if (fronts && c.fr) continue; // すべてのカードを並べるときは、両面カードの裏の面を出さない（表の面で1枚）
     // 名前・よみに含まれる → 区切った言葉がすべて含まれる → 文字が飛び飛びに順番どおり含まれる（略称など）
     let loose = false;
     if (q && !c._s.includes(q) && !(toks.length > 1 && toks.every((t) => c._s.includes(t)))) {
@@ -1863,8 +1864,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
         initial={editing}
         isNew={!lists.some((l) => l.id === editing.id)}
         onClose={() => setEditing(null)}
-        onSave={({ name, cards, format, starters, partner, memo }) => {
-          const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
+        onSave={({ name, cards, format, starters, partner, memo, order }) => {
+          const entry = withPrev(lists.find((l) => l.id === editing.id), { id: editing.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
           const exists = lists.some((l) => l.id === editing.id);
           onSave(exists ? lists.map((l) => (l.id === editing.id ? entry : l)) : [entry, ...lists]);
           setEditing(null);
@@ -1910,7 +1911,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
               mode === "vs" || mode === "cpu"
                 ? (id) => {
                     const l = lists.find((x) => x.id === id);
-                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" });
+                    if (l) setRoomEdit({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] });
                   }
                 : null
             }
@@ -1931,8 +1932,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           initial={roomEdit}
           isNew={false}
           onClose={() => setRoomEdit(null)}
-          onSave={({ name, cards, format, starters, partner, memo }) => {
-            const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), updatedAt: new Date().toISOString() });
+          onSave={({ name, cards, format, starters, partner, memo, order }) => {
+            const entry = withPrev(lists.find((l) => l.id === roomEdit.id), { id: roomEdit.id, name: (name || "").trim() || "名前のないデッキ", cards, format, starters, partner, ...(memo ? { memo } : {}), ...(order && order.length ? { order } : {}), updatedAt: new Date().toISOString() });
             onSave(lists.map((l) => (l.id === roomEdit.id ? entry : l)));
             setRoomEdit(null);
           }}
@@ -2017,11 +2018,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   )}
                 </span>
                 {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 auto" }}>
-                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="編集">
+                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] })} style={listIconBtn(styles.editBtn)} aria-label="編集">
                     <Pencil size={16} strokeWidth={2} />
                   </button>
                   {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
-                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "" })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
+                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, starters: l.starters, partner: l.partner, memo: l.memo || "", order: [...(l.order || [])] })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
                     <Copy size={16} strokeWidth={2} />
                   </button>
                   {(lists.length > 1 || l.prev) && (
@@ -2216,9 +2217,11 @@ function useCardSearch() {
   const condCount = [civs.length > 0, civMode !== "all", type, race.trim(), ability.trim(), kws.length > 0, costMin !== "" || costMax !== "", powMin !== "" || powMax !== ""].filter(Boolean).length;
   // カード名の入力は先に画面へ出し、重い検索はそのあとで（スマホで1文字ごとに入力が引っかからないように）
   const dq = useDeferredValue(q);
-  const active = !!dq.trim() || condCount > 0;
+  // 何も入れていなくても「一致度順」以外の並べ替えを選んだら、すべてのカードをその順に出す
+  // （前は何も入れていないとき、よく入力するカード・新しいカードの候補のままで、並べ替えが効かなかった）
+  const { browse, active } = searchMode(dq, condCount, sort);
   const hits = useMemo(
-    () => (active ? searchCards(db, dq, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0 }) : []),
+    () => (active ? searchCards(db, dq, { civs, civMode, type, race: race.trim(), ability: ability.trim(), costMin, costMax, powMin, powMax, kws, kwMode, sort, limit: 0, fronts: browse }) : []),
     [db, dq, active, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort, textData.ready, defs]
   );
   useEffect(() => setLimit(60), [q, civs, civMode, type, race, ability, costMin, costMax, powMin, powMax, kws, kwMode, sort]);
@@ -2906,8 +2909,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   const [memo, setMemo] = useState(initial.memo || "");
   const [memoOpen, setMemoOpen] = useState(false);
   const [analysis, setAnalysis] = useState(false);
+  // 自分で並べた順（カード名の並び。デッキと一緒に保存）と、↑↓で動かしている最中か
+  const [order, setOrder] = useState(() => (Array.isArray(initial.order) ? initial.order : []));
+  const [reorder, setReorder] = useState(false);
   // 開いたときの中身。何も変えていなければ「×」で確認なしに閉じる
-  const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.format || "advance", v.starters || [], v.partner || "", (v.memo || "").trim()]);
+  const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.format || "advance", v.starters || [], v.partner || "", (v.memo || "").trim(), cleanOrder(v.order, v.cards)]);
   const [initialSnap] = useState(() => snap(initial));
   // 読み込んだデッキに両面カードの裏の名前があれば、表の名前にまとめる（画像読み取りの結果など）
   useEffect(() => {
@@ -2923,6 +2929,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       });
       return out;
     });
+    setOrder((o) => (o.some((n) => physicalName(db, n) !== n) ? o.map((n) => physicalName(db, n)) : o));
   }, [db]);
   const fmt = formatOf(format);
   const [sortMode, setSortModeState] = useState(() => readPref("dmlog_deck_sort", "cost", DECK_SORTS.map((x) => x[0])));
@@ -3014,7 +3021,15 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
     setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
   };
   const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
-  const rows = sortDeckRows(cards.map((x) => ({ ...x, c: findCard(db, x.n) })), sortMode);
+  const rows = sortDeckRows(cards.map((x) => ({ ...x, c: findCard(db, x.n) })), sortMode, order);
+  // 並べ替え：いまの見た目の順から、同じゾーンのとなりのカードと入れかえて「自分で並べた順」にする
+  const moveCard = (n, dir) => {
+    const r = moveInOrder(rows.map((x) => x.n), n, dir, (a, b) => zoneOfName(a) === zoneOfName(b));
+    if (!r) return;
+    setOrder(r);
+    if (sortMode !== "mine") setSortMode("mine");
+  };
+  const lay = reorder ? "stack" : view;
   const groups = ZONES.map((z) => ({ ...z, rows: rows.filter((x) => cardZone(x.c) === z.id) })).filter((g) => g.rows.length);
   // 今のデッキで気になる点（フォーマットを変えたときなど）
   const problems = [];
@@ -3036,7 +3051,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px", borderBottom: `1px solid ${P.line}`, background: P.card }}>
         <button
           onClick={() => {
-            if (snap({ name, cards, format, starters, partner, memo }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
+            if (snap({ name, cards, format, starters, partner, memo, order }) === initialSnap || window.confirm("保存せずに閉じますか？")) onClose();
           }}
           style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}
           aria-label="保存せずに閉じる"
@@ -3047,7 +3062,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         <b style={{ fontSize: 13, color: total === fmt.main ? "#3a7a3a" : total > fmt.main ? P.accent : P.text, flexShrink: 0 }}>
           {total}/{fmt.main}
         </b>
-        <button onClick={() => onSave({ name, cards, format, starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "", memo: memo.trim() })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+        <button onClick={() => onSave({ name, cards, format, starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "", memo: memo.trim(), order: cleanOrder(order, cards) })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
           保存
         </button>
       </div>
@@ -3079,7 +3094,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             <div key={h.n} onClick={(e) => e.stopPropagation()} style={{ fontSize: 11.5, color: P.text, background: P.card, border: `1px solid ${P.line}`, borderRadius: 6, padding: "6px 8px", margin: "4px 0", lineHeight: 1.5 }}>
               《{h.n}》はツインパクトではないカードです。同じ名前のツインパクト版もあります。
               {h.tw.map((t) => (
-                <button key={t} onClick={() => { setCards((cs) => swapToTwin(cs, h.n, t)); setStarters((ss) => [...new Set(ss.map((x) => (x === h.n ? t : x)))]); if (partner === h.n) setPartner(t); }} style={{ display: "block", marginTop: 4, padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: P.card, color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>
+                <button key={t} onClick={() => { setCards((cs) => swapToTwin(cs, h.n, t)); setOrder((o) => o.map((x) => (x === h.n ? t : x))); setStarters((ss) => [...new Set(ss.map((x) => (x === h.n ? t : x)))]); if (partner === h.n) setPartner(t); }} style={{ display: "block", marginTop: 4, padding: "4px 10px", borderRadius: 14, border: `1px solid ${P.accent}`, background: P.card, color: P.accent, fontSize: 12, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>
                   《{t}》に入れ替える
                 </button>
               ))}
@@ -3095,15 +3110,24 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
               <NotebookPen size={13} />
               メモ{memo.trim() && !memoOpen ? "あり" : ""}
             </button>
-            <select value={sortMode} onChange={(e) => setSortMode(e.target.value)} aria-label="並べ替え" style={{ ...styles.input, width: "auto", padding: "4px 6px", fontSize: 12 }}>
+            <select value={sortMode} onChange={(e) => setSortMode(e.target.value)} aria-label="並べる順" style={{ ...styles.input, width: "auto", padding: "4px 6px", fontSize: 12 }}>
               {DECK_SORTS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
                 </option>
               ))}
             </select>
-            <span style={{ fontSize: 11.5, color: P.sub }}>並べ方</span>
-            <LayoutToggle P={P} value={view} onChange={setView} />
+            <button onClick={() => { setReorder((v) => !v); setSelected(null); }} aria-pressed={reorder} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "4px 10px", borderRadius: 14, border: `1px solid ${reorder ? P.accent : P.line}`, background: reorder ? P.accent : P.card, color: reorder ? "#fff" : P.text, fontSize: 12, fontWeight: reorder ? 700 : 400, fontFamily: "inherit", cursor: "pointer" }}>
+              <ArrowUpDown size={13} />
+              {reorder ? "完了" : "並べ替え"}
+            </button>
+            {!reorder && <span style={{ fontSize: 11.5, color: P.sub }}>並べ方</span>}
+            {!reorder && <LayoutToggle P={P} value={view} onChange={setView} />}
+          </div>
+        )}
+        {cards.length > 0 && reorder && (
+          <div onClick={(e) => e.stopPropagation()} style={{ fontSize: 11.5, color: P.text, background: P.card, border: `1px solid ${P.accent}`, borderRadius: 6, padding: "6px 8px", margin: "0 0 6px", lineHeight: 1.5 }}>
+            カードの ↑ で前へ、↓ で後ろへ1つ動かします（同じゾーンの中で）。動かすと「自分で並べた順」になり、デッキと一緒に保存されます。終わったら「完了」。
           </div>
         )}
         {cards.length > 0 && memoOpen && (
@@ -3113,7 +3137,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
         {cards.length === 0 ? (
           <div style={{ ...styles.empty, marginTop: 20 }}>
-            下に並んでいるカード（よく入力するカード・新しいカード）を上にフリックするとデッキに1枚追加、タップで詳細が出ます。カード名を入れるか「条件」で絞り込んで探すこともできます。
+            下に並んでいるカード（よく入力するカード・新しいカード）を上にフリックするとデッキに1枚追加、タップで詳細が出ます。カード名を入れるか「条件」で絞り込んで探すこともできます。デッキに入ったカードは、右にフリックで1枚増やす・左にフリックで1枚減らせます。
           </div>
         ) : (
           groups.map((g) => (
@@ -3123,11 +3147,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
               {g.label}　{g.rows.reduce((s, x) => s + x.q, 0)}{g.id === "main" ? `/${fmt.main}` : g.max ? `/${g.max}` : ""}枚
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: view === "spread" ? "repeat(8, 1fr)" : "repeat(auto-fill, minmax(70px, 1fr))", gap: view === "spread" ? 3 : 6 }}>
-            {(view === "spread" ? g.rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : g.rows).map((x) => (
+          <div style={{ display: "grid", gridTemplateColumns: lay === "spread" ? "repeat(8, 1fr)" : "repeat(auto-fill, minmax(70px, 1fr))", gap: lay === "spread" ? 3 : 6 }}>
+            {(lay === "spread" ? g.rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : g.rows).map((x) => (
               <div
                 key={`${x.n}#${x.i || 0}`}
-                style={{ position: "relative", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+                style={{ position: "relative", touchAction: reorder ? "manipulation" : "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
                 onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   // −・＋などのボタンを押したときは指を追わない（追うとクリックがボタンに届かず減らせない）
@@ -3135,7 +3159,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     swipe.current = null;
                     return;
                   }
-                  swipe.current = { x: e.clientX, y: e.clientY, used: false };
+                  if (reorder) {
+                    swipe.current = null;
+                    return;
+                  }
+                  swipe.current = { x: e.clientX, y: e.clientY, t: Date.now(), used: false };
                   try {
                     e.currentTarget.setPointerCapture(e.pointerId);
                   } catch {
@@ -3147,11 +3175,14 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                   if (!st) return;
                   const dx = e.clientX - st.x;
                   const dy = e.clientY - st.y;
-                  // 上にフリックで1枚追加、下にフリックで1枚減らす
-                  if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+                  // 上・右にフリックで1枚追加、下・左にフリックで1枚減らす
+                  // 横は、はっきり横に（縦の1.5倍より大きく）速く（0.6秒以内に40px以上）動かしたときだけ
+                  const vert = Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx);
+                  const horiz = !vert && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - (st.t || 0) < 600;
+                  if (vert || horiz) {
                     st.used = true;
-                    if (dy < 0) {
-                      if (qtyOf(x.n) < maxCopies(x.n)) bumpFlash(x.n, "+1");
+                    if (vert ? dy < 0 : dx > 0) {
+                      if (qtyOf(x.n) < capOf(x.n)) bumpFlash(x.n, "+1");
                       add(x.n);
                     } else {
                       sub(x.n);
@@ -3161,11 +3192,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (swipe.current && swipe.current.used) return;
+                  if (reorder || (swipe.current && swipe.current.used)) return;
                   setSelected(selected === `${x.n}#${x.i || 0}` ? null : `${x.n}#${x.i || 0}`);
                 }}
               >
-                {flash && flash.n === x.n && (view !== "spread" || (x.i || 0) === 0) && (
+                {flash && flash.n === x.n && (lay !== "spread" || (x.i || 0) === 0) && (
                   <span key={flash.t} style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", zIndex: 2, padding: "2px 8px", borderRadius: 10, background: flash.d === "+1" ? "#3a7a3a" : flash.d === "−1" ? P.accent : "rgba(0,0,0,.8)", whiteSpace: "nowrap", color: "#fff", fontSize: 13, fontWeight: 700, pointerEvents: "none", animation: "dmlogFlash .7s ease-out forwards" }}>
                     {flash.d}
                   </span>
@@ -3177,22 +3208,32 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     パートナー
                   </span>
                 )}
-                {view !== "spread" && <span style={{ position: "absolute", right: 2, bottom: 2, padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
+                {lay !== "spread" && <span style={{ position: "absolute", right: 2, ...(reorder ? { top: 2 } : { bottom: 2 }), padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
+                {reorder && (
+                  <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "space-between", padding: 3, background: "linear-gradient(transparent, rgba(0,0,0,.55))", borderRadius: "0 0 4px 4px" }}>
+                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, -1); }} aria-label={`《${x.n}》を前へ`} style={roundBtn(P.text)}>
+                      <ArrowUp size={16} />
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, 1); }} aria-label={`《${x.n}》を後ろへ`} style={roundBtn(P.text)}>
+                      <ArrowDown size={16} />
+                    </button>
+                  </div>
+                )}
                 {selected === `${x.n}#${x.i || 0}` && (
                   <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, background: "rgba(0,0,0,.45)", borderRadius: 4 }}>
-                    <div style={{ display: "flex", gap: view === "spread" ? 2 : 6 }}>
-                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={view === "spread" ? { ...roundBtn(P.accent), width: 20, height: 20 } : roundBtn(P.accent)}>
+                    <div style={{ display: "flex", gap: lay === "spread" ? 2 : 6 }}>
+                      <button onClick={(e) => { e.stopPropagation(); sub(x.n); }} aria-label="1枚減らす" style={lay === "spread" ? { ...roundBtn(P.accent), width: 20, height: 20 } : roundBtn(P.accent)}>
                         <Minus size={16} />
                       </button>
-                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={view === "spread" ? { ...roundBtn("#3a7a3a"), width: 20, height: 20 } : roundBtn("#3a7a3a")}>
+                      <button onClick={(e) => { e.stopPropagation(); add(x.n); }} aria-label="1枚増やす" style={lay === "spread" ? { ...roundBtn("#3a7a3a"), width: 20, height: 20 } : roundBtn("#3a7a3a")}>
                         <Plus size={16} />
                       </button>
                     </div>
-                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
+                    <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: lay === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                       拡大
                     </button>
                     {fmt.id === "duepa" && partner !== x.n && canBePartner(x.c) && (
-                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: view === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
+                      <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: lay === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                         パートナー
                       </button>
                     )}
@@ -3204,6 +3245,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           </div>
           ))
         )}
+        {cards.length > 0 && !reorder && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>デッキのカード：右フリックで1枚増やす・左フリックで1枚減らす（上・下フリックも同じ）、タップで拡大など</div>}
         <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
           <button onClick={(e) => { e.stopPropagation(); setPasteText(deckToText(cards)); setPasteOpen((v) => !v); }} style={styles.addMatchToTournamentBtn}>
             <ClipboardPaste size={13} />
@@ -3594,12 +3636,12 @@ export function MatchDeckListPicker({ styles, lists, value, onChange }) {
       {editing && value && (
         <DeckEditorScreen
           styles={styles}
-          initial={{ name: value.name, cards: value.cards || [], format: value.format, starters: value.starters, partner: value.partner }}
+          initial={{ name: value.name, cards: value.cards || [], format: value.format, starters: value.starters, partner: value.partner, order: value.order || [] }}
           isNew={false}
           title="この対戦用に修正中（元のリストは変わりません）"
           onClose={() => setEditing(false)}
-          onSave={({ name, cards, format, starters, partner }) => {
-            onChange({ ...value, name: (name || "").trim() || value.name, cards, format, starters, partner, edited: true });
+          onSave={({ name, cards, format, starters, partner, order }) => {
+            onChange({ ...value, name: (name || "").trim() || value.name, cards, format, starters, partner, ...(order && order.length ? { order } : {}), edited: true });
             setEditing(false);
           }}
         />
