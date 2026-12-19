@@ -21,3 +21,12 @@ export const newNonEvo = (card, turn) => !!card && card.bt === turn && !evoNow(c
 
 // 下に置いた・進化元にしたカードの「出たターン」：バトルゾーン（重なりの下を含む）から来たならそのまま、ほかのゾーンからならこのターン
 export const btUnder = (card, fromBattle, turn) => (fromBattle && card && card.bt != null ? card.bt : turn);
+
+// 担当 jazzy：条件「これが（NEO）進化クリーチャーなら」「〜進化クリーチャー以外なら」を、バトルゾーンのカードのいまの状態で見る。
+// 進化の言葉でなければ null（ほかの読み方にまかせる）
+export const evoCondNow = (w, card) => {
+  const m = String(w || "").match(/^(NEO)?進化クリーチャー(以外|ではない)?$/);
+  if (!m) return null;
+  const r = evoNow(card) && (!m[1] || /NEO/.test(typeOf(card)));
+  return m[2] ? !r : r;
+};

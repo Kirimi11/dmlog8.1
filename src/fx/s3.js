@@ -379,6 +379,8 @@ function bodyOf(l) {
   // 「〜」を与える・得る・持つ（「「ブロッカー」を持つクリーチャーだけを攻撃できる」のような、条件の「持つ」は除く）
   for (const q of rest.matchAll(/「([^」]+)」(?=(?:(?:と|、)「[^」]+」)*(?:を|も)?(?:得|与え|持つ(?:。|$|、)))/g)) kws.push(q[1].replace(/\s+/g, ""));
   if (!kws.length && /(?:を|も)(?:得|与え)/.test(body)) GRANTS.forEach((k) => body.includes(k) && kws.push(k));
+  // 担当 jazzy：「〜を与え、それらはすべてブロックされない」（邪龍 ジャジーブラッド）：同じ対象に「ブロックされない」も（攻撃の送り ak で相手のブロックを止める）
+  if (kws.length && /、(?:それら|そのクリーチャー)(?:は)?(?:すべて)?ブロックされない$/.test(body)) kws.push("ブロックされない");
   const bm = body.match(/シールドをさらに(\d+|ひと|もう1)(?:つ|枚)(?:追加で)?ブレイクする/);
   const bplus = bm ? (/^\d+$/.test(bm[1]) ? +bm[1] : 1) : 0;
   if (!power && !kws.length && !bplus) return null;
