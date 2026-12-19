@@ -665,7 +665,8 @@ function oppMoves(a, b) {
   const dh = (b.hand || 0) - (a.hand || 0);
   const dd = (b.deck || 0) - (a.deck || 0);
   const ds = (b.shield || []).filter((x) => !x).length - (a.shield || []).filter((x) => !x).length;
-  const hidTo = dh > 0 ? "hand" : ds > 0 ? "hshield" : dd > 0 ? "deck" : "";
+  const dab = (b.ab || 0) - (a.ab || 0); // 担当 abyssbattle：深淵送り
+  const hidTo = dab > 0 ? "abyss" : dh > 0 ? "hand" : ds > 0 ? "hshield" : dd > 0 ? "deck" : "";
   const hidFrom = dh < 0 ? "hand" : ds < 0 ? "hshield" : dd < 0 ? "deck" : "";
   const out = [];
   added.forEach((x) => {
@@ -724,6 +725,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
     ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
+    ...(st.z.abyss && st.z.abyss.length ? { ab: st.z.abyss.length } : {}), // 担当 abyssbattle：深淵ゾーンの枚数（相手の画面の「相手のカードが移動」で行き先を出す）
     ...(oc ? { oc: 1 } : {}),
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
@@ -5546,7 +5548,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (oe.length) queue(oe);
     }, 0);
     const k = kwsOf(id);
-    const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター"));
+    const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター")) && !(target === "player" && plHaste(id)); // 担当 abyssbattle：出たターンに相手プレイヤーを攻撃できるもの（アビスラッシュ・ジャシン帝のブレイクで出したアビスなど）は「召喚酔い中」と書かない
     if (learnOn()) recordMyAttack(oppKeyRef.current.k);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
       s.cards[id] = { ...s.cards[id], tap: true };
@@ -10742,7 +10744,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const bs = boardStats(s0);
         const oa = s0.oppAtk || {};
         const ap = +oa.ap || 0;
-        const pw = (x) => (bs[x] || {}).power || 0;
+        const pw = (x) => { const w = !(oa.am && oa.am.bsw) && bswapOf(s0, x); return w && w.foe && !w.self ? 1e9 : (bs[x] || {}).power || 0; }; // 担当 abyssbattle：ジャシン帝などはブロックすれば攻撃してきたクリーチャーを深淵送りにできる（相手の攻撃側の置換が先）
         // 生き残るブロッカーの中でいちばん小さいもの。いなければ相打ち、それもなければいちばん小さいもの（とどめを止める用）
         const live2 = bl.filter((x) => pw(x) > ap).sort((a, b) => pw(a) - pw(b));
         const tie = bl.filter((x) => pw(x) === ap);
@@ -10990,7 +10992,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return true;
         } }
       r.tried.add("a" + id);
-      const myP = (bs[id] || {}).power || 0;
+      const bswA = bswapOf(s0, id); // 担当 abyssbattle：「バトルする時、かわりに相手のクリーチャーを深淵送り（破壊など）」はバトルに負けない：どのクリーチャーも倒せる・ブロックされても負けない
+      const myP = bswA && bswA.foe && !bswA.self ? 1e9 : (bs[id] || {}).power || 0;
       const ob = (oppSnap && oppSnap.battle) || [];
       // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
@@ -17194,7 +17197,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 相手が使ったカード・相手のカードの動き（公開ゾーンへ入った・公開ゾーンから出た）：上のほうに帯で大きく出す。帯は触っても下の操作の邪魔にならず、×で閉じる */}
       {((oppPlay && oppCard(oppPlay.n)) || oppMove) && (() => {
-        const ZL = { battle: "バトルゾーン", mana: "マナ", grave: "墓地", shield: "シールド（表）", hand: "手札", deck: "山札", hshield: "シールド" };
+        const ZL = { battle: "バトルゾーン", mana: "マナ", grave: "墓地", shield: "シールド（表）", hand: "手札", deck: "山札", hshield: "シールド", abyss: "深淵ゾーン" /* 担当 abyssbattle */ };
         const band = (key, tone, children, onClose) => (
           <div key={key} style={{ position: "relative", pointerEvents: "none", overflow: "hidden", borderRadius: wide ? 14 : 0, background: tone === "play" ? "linear-gradient(100deg, rgba(34,52,104,.0) 0%, rgba(34,52,104,.93) 8%, rgba(34,52,104,.93) 92%, rgba(34,52,104,0) 100%)" : "linear-gradient(100deg, rgba(30,28,40,0) 0%, rgba(30,28,40,.88) 8%, rgba(30,28,40,.88) 92%, rgba(30,28,40,0) 100%)", color: "#fff", animation: "dmRevealK .25s ease-out", padding: "8px 28px" }}>
             <span style={{ position: "absolute", left: 0, right: 0, top: 2, height: 2, background: "linear-gradient(90deg, transparent, rgba(160,190,255,.9), transparent)" }} />
