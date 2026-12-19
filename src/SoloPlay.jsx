@@ -16329,6 +16329,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             setCpuEdit({
                               name: useCustom ? cpuCustom.name : useOpp ? cpuProf.replace(/^(自分|相手)：/, "") : pickSaved ? pickSaved.name || "デッキ" : deckName || "デッキ",
                               cards: deckCardsSel.map((x) => ({ n: x.n, q: +x.q || 1 })),
+                              // 自分で並べた順（CPU用に直したデッキ・元のデッキの並び）も引きつぐ
+                              order: (useCustom ? cpuCustom.order : pickSaved ? pickSaved.order : null) || [],
                             })
                           }
                           style={sbtn(false, { padding: "5px 10px" })}
@@ -16409,11 +16411,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           styles={deckStyles || {}}
           z={300}
           title="CPUのデッキ"
-          initial={{ name: cpuEdit.name, cards: cpuEdit.cards, format: "advance" }}
+          initial={{ name: cpuEdit.name, cards: cpuEdit.cards, format: "advance", order: cpuEdit.order || [] }}
           isNew={false}
           onClose={() => setCpuEdit(null)}
-          onSave={({ name, cards }) => {
-            const v = { name: (name || "").trim() || "CPUのデッキ", cards: (cards || []).map((x) => ({ n: x.n, q: x.q })) };
+          onSave={({ name, cards, order }) => {
+            const v = { name: (name || "").trim() || "CPUのデッキ", cards: (cards || []).map((x) => ({ n: x.n, q: x.q })), ...(order && order.length ? { order } : {}) };
             if (v.cards.length) {
               setCpuCustom(v);
               setCpuDeck("custom");

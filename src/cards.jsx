@@ -3147,7 +3147,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
               {g.label}　{g.rows.reduce((s, x) => s + x.q, 0)}{g.id === "main" ? `/${fmt.main}` : g.max ? `/${g.max}` : ""}枚
             </div>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: lay === "spread" ? "repeat(8, 1fr)" : "repeat(auto-fill, minmax(70px, 1fr))", gap: lay === "spread" ? 3 : 6 }}>
+          <div style={{ display: "grid", gridTemplateColumns: lay === "spread" ? "repeat(8, 1fr)" : `repeat(auto-fill, minmax(${reorder ? 84 : 70}px, 1fr))`, gap: lay === "spread" ? 3 : 6 }}>
             {(lay === "spread" ? g.rows.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, i }))) : g.rows).map((x) => (
               <div
                 key={`${x.n}#${x.i || 0}`}
@@ -3210,12 +3210,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 )}
                 {lay !== "spread" && <span style={{ position: "absolute", right: 2, ...(reorder ? { top: 2 } : { bottom: 2 }), padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
                 {reorder && (
-                  <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "space-between", padding: 3, background: "linear-gradient(transparent, rgba(0,0,0,.55))", borderRadius: "0 0 4px 4px" }}>
-                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, -1); }} aria-label={`《${x.n}》を前へ`} style={roundBtn(P.text)}>
-                      <ArrowUp size={16} />
+                  <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "space-between", gap: 4, padding: 3, background: "linear-gradient(transparent, rgba(0,0,0,.55))", borderRadius: "0 0 4px 4px" }}>
+                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, -1); }} aria-label={`《${x.n}》を前へ`} style={{ ...roundBtn(P.text), width: 36, height: 36, borderRadius: 18, flexShrink: 0 }}>
+                      <ArrowUp size={19} />
                     </button>
-                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, 1); }} aria-label={`《${x.n}》を後ろへ`} style={roundBtn(P.text)}>
-                      <ArrowDown size={16} />
+                    <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, 1); }} aria-label={`《${x.n}》を後ろへ`} style={{ ...roundBtn(P.text), width: 36, height: 36, borderRadius: 18, flexShrink: 0 }}>
+                      <ArrowDown size={19} />
                     </button>
                   </div>
                 )}

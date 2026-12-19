@@ -58,6 +58,19 @@ ok(d.deckLists.length === 3 && dl.dl3 && !dl.dl9, "デッキリスト：足す�
 ok(dl.dl1.name === "青黒(新)", "デッキリスト：同じ id は直した日時が新しい方");
 ok(d.deckProfiles.length === 2 && d.deckProfiles[0].id === "dp1" && d.deckProfiles[0].finish === "速攻" && d.deckProfiles[0].photos.length === 2 && d.deckProfiles[0].cards.length === 1, "デッキ図鑑：同じデッキ名は1つ（空いている所と写真を足す）");
 ok(d.links.length === 2, "リンク：同じ URL は1つ");
+// デッキの「自分で並べた順」（order）：並びだけ違う同じデッキは、新しく保存したほうの並びを残す
+{
+  const deck = (id, order, at) => ({ id, name: "並び", cards: [{ n: "A", q: 4 }, { n: "B", q: 4 }], ...(order ? { order } : {}), updatedAt: at });
+  const run = (cur, inc) => { const r = M.mergeBoardData({ deckLists: [cur] }, { deckLists: [inc] }); return (r.data.deckLists || [cur]); };
+  let L = run(deck("o1", ["A", "B"], "2026-12-01T00:00:00Z"), deck("o1", ["B", "A"], "2026-12-05T00:00:00Z"));
+  ok(L.length === 1 && JSON.stringify(L[0].order) === '["B","A"]', "並び：同じ id は新しく保存したファイル側の並び");
+  L = run(deck("o1", ["A", "B"], "2026-12-09T00:00:00Z"), deck("o1", ["B", "A"], "2026-12-05T00:00:00Z"));
+  ok(L.length === 1 && JSON.stringify(L[0].order) === '["A","B"]', "並び：いまの端末のほうが新しければいまの並び");
+  L = run(deck("o1", ["A", "B"], "2026-12-01T00:00:00Z"), deck("o2", ["B", "A"], "2026-12-05T00:00:00Z"));
+  ok(L.length === 1 && JSON.stringify(L[0].order) === '["B","A"]', "並び：id がちがっても名前とカードが同じなら1つにして、新しいほうの並び");
+  L = run(deck("o1", null, "2026-12-01T00:00:00Z"), deck("o1", ["B", "A"], "2026-12-05T00:00:00Z"));
+  ok(JSON.stringify(L[0].order) === '["B","A"]', "並び：並びのなかったデッキに、新しいほうの並びが入る");
+}
 ok(d.tournamentPoints.length === 2 && d.tournamentPoints[0].points === 3, "ポイント：同じ大会・同じ日はいまの方");
 ok(d.externalMetaShares.length === 2 && !d.externalMetaShares.some((e) => e.id === "emX"), "環境の割合：いまある週はそのまま、ない週を足す");
 ok(d.externalMatchups.length === 1, "デッキ相性：足す");
