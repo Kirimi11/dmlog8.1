@@ -5,7 +5,7 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
-import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel } from "./cpuPolicy.js";
+import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap, askIsOff, askSetOff } from "./cpuAskLimit.js";
@@ -406,6 +406,8 @@ export function rankCharge(cands, p, turn, ctx = null) {
     if (pf.card[c.n] === "use") s -= 4;
     if (pf.card[c.n] === "mana") s += 6;
     if (pf.card[c.n] === "nomana") s -= 5;
+    // 担当 cpurl：カード名のない教え（「火文明のカードはマナに置かない」「4コスト以下のクリーチャーを先に出す」など。方針 attr）
+    (pf.attr || []).forEach((a) => attrMatch(a.f, c) && (s += a.v === "mana" ? 6 * a.w : a.v === "nomana" ? -5 * a.w : a.v === "pre" ? -3 * a.w : 0));
     // 先読みの計画（cpuPlan.js）：計画でマナに置くカードを選び、計画で使うカード・切り札は置かない
     const pl = ctx && ctx.plan;
     if (pl) {
@@ -465,7 +467,7 @@ export function rlGate(kind, cands, p, ctx, pf, ex) {
     if (Object.values(K).some((x) => x)) return true;
   } else if (Object.keys(pf.avoid || {}).length || pf.removal) return true;
   const dk = ctx && ctx.deck;
-  return cands.some((c) => pf.card[c.n] || roleOf(p, c.n) || (dk && dk.want && dk.want[c.n]) || exFx(ex, kind, c, { ...(ctx || {}), turn: ctx && ctx.turn }, (n) => roleOf(p, n)) || metaTaught(pf, ex, c.n));
+  return cands.some((c) => pf.card[c.n] || (pf.attr || []).some((a) => attrMatch(a.f, c)) || roleOf(p, c.n) || (dk && dk.want && dk.want[c.n]) || exFx(ex, kind, c, { ...(ctx || {}), turn: ctx && ctx.turn }, (n) => roleOf(p, n)) || metaTaught(pf, ex, c.n));
 }
 // 点に AI の点を足し、判断を記録する（ctx.rlRec：自分との対戦から学ぶ用。ctx.rlLast：ログ用）
 function rlAdd(kind, res, ctx, featOf) {
@@ -481,7 +483,7 @@ function rlAdd(kind, res, ctx, featOf) {
     res[ch].s = Math.max(...sc) + 0.01;
   }
   const conf = confOf(sc, ch, kind);
-  if (Array.isArray(ctx.rlRec)) ctx.rlRec.push({ k: kind, f: fs, s: sc, ch, t: ctx.turn, ...(ctx.rlExplore > 0 ? { tau: ctx.rlExplore } : {}) });
+  if (Array.isArray(ctx.rlRec)) ctx.rlRec.push({ k: kind, f: fs, s: sc, ch, t: ctx.turn, ...(ctx.rlExplore > 0 ? { tau: ctx.rlExplore } : {}), ...(ctx.rlIds ? { ids: res.map((x) => x.c && x.c.id) } : {}) }); // ids：先読みの学び直し（練習の対戦だけ）
   ctx.rlLast = { k: kind, n: res[ch].c && res[ch].c.n, conf, changed: ch !== before, from: res[before].c && res[before].c.n, ch };
 }
 // 担当 cpurl：ほかの「候補から1つ選ぶ」判断（効果で選ぶ相手のクリーチャー tgt・先に攻撃するクリーチャー ord）に AI の点を足す。
@@ -549,6 +551,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   cands = cands.filter((c) => {
     const tg = c.tags || {};
     if (pf.card[c.n] === "hold") return false;
+    if (!lethalish && pf.card[c.n] !== "use" && (pf.attr || []).some((a) => a.v === "avoid" && attrMatch(a.f, c))) return false; // 担当 cpurl：カード名のない「使わない」
     // コンボのゴールのカードは、ほかの手順がそろうまで出さない（cpuCombo.js）
     if (ctx && ctx.combo && comboUseFx(ctx.combo, c, ctx) === null && !lethalish) return held.push(c), false;
     if (Object.keys(pf.avoid).some((t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]))) return pf.card[c.n] === "use";
@@ -614,6 +617,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (pf.charge === "more" && tg.boost) s += 3;
     if (pf.fin === "rush" && r === "fin") s += 5;
     if (pf.card[c.n] === "use") s += 8;
+    (pf.attr || []).forEach((a) => a.v === "pre" && attrMatch(a.f, c) && (s += 5 * a.w)); // 担当 cpurl：カード名のない「優先して使う」
     if (pf.card[c.n] === "mana") s -= 4;
     // 先読みの計画：このターンに使う予定のカードを先に、あとのターンの予定のカードはあとで
     if (pl && !planHit.includes(c) && (pl.later || []).includes(c.n)) s -= 2 * (pl.w || 1);
@@ -1507,6 +1511,30 @@ function answerGuess(a, q, v, text, opts) {
   return reply;
 }
 
+// 担当 cpurl：Gemini に言いかえてもらった方針を記録に足し、チャットに「こう読んだよ」を出す（cpuTeachAi.js）
+export async function aiFillChat(sents, keys) {
+  try {
+    const { aiTeach } = await import("./cpuTeachAi.js");
+    for (const u of sents) {
+      const r = await aiTeach(u);
+      if (!r) continue;
+      const all = loadProfiles();
+      const ps = keys.map((k) => prof(all, k, k.startsWith("自分："))).filter(Boolean);
+      ps.forEach((p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) }));
+      const now = Date.now();
+      const its = r.items.map((x) => ({ id: newId(), ...x, w: 1, at: now, src: "ai", text: u }));
+      its.forEach((it) => addPolicyTo(ps, it));
+      saveProfiles(all);
+      const c = loadChat();
+      c.push({ id: newId(), at: now, kind: "teach", qk: "teach:ai:" + now, user: u, a: "teach", reply: `「${u.slice(0, 30)}」を Gemini でこう読んだよ${r.note ? `（${r.note}）` : ""}：\n・${its.map(policyLabel).join("\n・")}\n（ちがっていたら、方針の一覧から消してね）`, ans: now });
+      saveChat(c);
+      chatNotify();
+    }
+  } catch {
+    // 読めなくても、教えた文はメモに残っている
+  }
+}
+
 export function teachCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 300);
   if (!t) return "";
@@ -1637,6 +1665,8 @@ export function teachCpu(text, opts = {}) {
   const a = loadChat();
   a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guessItems);
   saveChat(a);
+  // 担当 cpurl：読めなかった文（抽象的な言い方など）は、Gemini に方針へ言いかえてもらう（キーがあるときだけ。あとから返事を足す）
+  if (unk.length && !opts.noAi) aiFillChat(unk.slice(0, 2), keys);
   return reply || guessItems.map((g) => g.q + "\n" + g.gopts.map((o) => "・" + o.label).join("\n")).join("\n");
 }
 

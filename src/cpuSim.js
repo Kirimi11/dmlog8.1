@@ -299,6 +299,7 @@ export function makeAgent(model = null, opt = {}) {
       ctx.rl = A.model;
       ctx.rlRec = A.recs;
       if (opt.explore) ctx.rlExplore = opt.explore;
+      if (opt.ids) ctx.rlIds = 1;
     }
     return ctx;
   };
@@ -409,5 +410,7 @@ export function makeAgent(model = null, opt = {}) {
     if (A.model && r.f && pr > 0 && pr < 1) A.recs.push({ k: "blk", f: r.f, p: pr, act, t: ctx.turn });
     return act ? pick : null;
   };
+  A.ctxOf = ctxOf; // 先読みの学び直し（tools/cpu-rl/distill.mjs）が、同じ盤面の数字・候補の形を使う
+  A.infoOf = infoOf;
   return A;
 }

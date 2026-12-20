@@ -36,3 +36,4 @@ CPUが質問する・チャットで教える・指示を読む部分。関係�
   設定は notes.ask.off（{ v, at }。cpuAskLimit.js の askIsOff・askSetOff、cpu.js の isAskOff・setAskOff。
   読み込みは mergeAsk で新しいほう）。オフのとき askCpu は何も聞かず「あとで答える」にもためず「聞かずに動いたよ」も出さない、お手本の「どうして？」とまとめも出さない（教える・覚えていることを聞く・CPUへの指示・あとで答えるは使える）。
   チャットの「質問モードオフ／オン」「質問しないで」（前は上限0だった）でも切りかわり、「質問をまた聞いて」でオンにもどる。
+- カード名のない教え方（担当 cpurl。cpuPolicy.js の readAttrs・attrMatch）：「火文明のカードはマナに置かない」「4コスト以下のクリーチャーを先に出す」「ジョーカーズのクリーチャーを優先」「ドローの呪文は手札が少ない時に使う」を方針 attr（f＝文明・コスト・種族・種類・効果の種類、v＝pre/avoid/mana/nomana）に、「相手のブロッカーを先に除去」を方針 tgt（効果で選ぶ相手。SoloPlay の相手を選ぶ所で +6）に読む。rankCharge・pickUse に効き、合うカードがあれば AI・先読みは使わない（rlGate）。抽象的な言い方（テンポ・リソース・展開・相手の嫌がること・相手の動きを見て）は cpuVague.js の SURE。それでも読めない文は Gemini で方針に言いかえ（cpuTeachAi.js。決まりの中の条件・行動だけ受け取る。チャットは aiFillChat、デッキの教えは aiFillDeck）、返事に「Gemini でこう読んだよ」を足す。動きに使えていない教えはデッキの欄に赤字で出す。テストは tools/cpu-teach2-test.mjs。

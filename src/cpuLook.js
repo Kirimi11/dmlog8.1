@@ -4,6 +4,7 @@
 // 打ってみる対戦の手は、ふつうのCPU＋AIのモデル（makeAgent）。同じ回は、どの候補も同じ混ぜ方・同じ乱数で比べる（運の差を消す）。
 // 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
 import { makeAgent, runGame, playTurn, resolveAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
+import { rlScore } from "./cpuRL.js";
 
 export const LOOK_N = 8; // 候補ごとに打ってみる回数（上限）
 export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ秒。2回ずつは必ず打つ）
@@ -139,36 +140,56 @@ const uniq = (list) => {
 // ---- 練習の対戦の中の先読み（勝率を測る用） ----
 // look：{ n, k, ms, kinds: { charge, use, atk }, peek, opool, seed }
 export function makeLookAgent(model = null, opt = {}, look = {}) {
-  const A = makeAgent(model, opt);
+  const A = makeAgent(model, look.rec ? { ...opt, ids: 1 } : opt);
+  // look.rec（配列）：先読みの判断を学び直し用に残す { k, f:[特徴…], s:[ふつうの点…], r:[試し打ちの勝率…] }（tools/cpu-rl/distill.mjs）
+  const note = (kind, opts, r, recN) => {
+    if (!look.rec || !model || r.n < 2) return;
+    const rec = A.recs.slice(recN).reverse().find((x) => x.k === kind && Array.isArray(x.ids));
+    if (!rec) return;
+    const f = [];
+    const s = [];
+    const rr = [];
+    opts.forEach((c, j) => {
+      const i = c ? rec.ids.indexOf(c.id) : -1;
+      if (i < 0) return;
+      f.push(rec.f[i]);
+      s.push(rec.s[i] - rlScore(model, kind, rec.f[i]));
+      rr.push(r.rate[j]);
+    });
+    if (f.length >= 2 && Math.max(...rr) - Math.min(...rr) > 0) look.rec.push({ k: kind, f, s, r: rr });
+  };
   const K = look.k || LOOK_K;
   const kinds = look.kinds || { charge: 1, use: 1, atk: 1 };
   const base = { charge: A.charge, use: A.use, attack: A.attack };
   A.stats = { dec: 0, roll: 0, changed: 0 };
   let seed = (look.seed || 1) >>> 0;
   const L = (me) => ({ ...look, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) });
-  const run = (G, p, cands, mid) => {
+  const run = (G, p, cands, mid, after) => {
     const r = evalCands(G, p, cands, L(p), mid);
     if (cands.length > 1) {
       A.stats.dec++;
       A.stats.roll += r.n * cands.length;
       if (r.best) A.stats.changed++;
     }
+    if (after) after(r);
     return r.best;
   };
   A.charge = (G, p) => {
+    const n0 = A.recs.length;
     const def = base.charge(G, p);
     if (!kinds.charge || !def) return def;
     const opts = uniq([def, ...G.P[p].hand]).slice(0, K);
-    return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] })];
+    return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] }, (r) => note("charge", opts, r, n0))];
   };
   A.use = (G, p) => {
+    const n0 = A.recs.length;
     const def = base.use(G, p);
     if (!kinds.use) return def;
     const me = G.P[p];
     const used = def ? A.used.slice(0, -1) : A.used.slice();
     const opts = uniq([def, ...me.hand.filter((h) => canUse(me, h)), ...(def ? [null] : [])]).slice(0, K + 1);
     if (opts.length < 2) return def;
-    const pick = opts[run(G, p, opts.map((c) => useC(p, c)), { used })];
+    const pick = opts[run(G, p, opts.map((c) => useC(p, c)), { used }, (r) => note("use", opts, r, n0))];
     A.used = used;
     if (pick) A.used.push(pick.c.n);
     return pick;

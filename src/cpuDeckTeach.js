@@ -23,6 +23,27 @@ const typeOfArch = (a) => {
   return DTYPES.includes(s) ? s : "";
 };
 
+// 担当 cpurl：Gemini に言いかえてもらった方針を、デッキの教え（id）に足す。どう読んだかを返事に足す（cpuTeachAi.js）
+async function aiFillDeck(names, id, sents, dk) {
+  try {
+    const { aiTeach } = await import("./cpuTeachAi.js");
+    for (const u of sents) {
+      const r = await aiTeach(u);
+      if (!r) continue;
+      const now = Date.now();
+      const its = r.items.map((x) => ({ id: newId(), ...x, w: 1, at: now, deck: 1, src: "ai", text: u }));
+      editDeckTeach(names, (a) => a.map((x) => (x.id === id ? { ...x, pol: [...(x.pol || []), ...its], unk: (x.unk || []).filter((v) => v !== u), ai: [...(x.ai || []), u], reply: `${x.reply || ""}\n「${u.slice(0, 30)}」を Gemini でこう読んだよ${r.note ? `（${r.note}）` : ""}：${its.map(policyLabel).join("・")}（ちがっていたら、この教えを消して言いかえてね）`.trim(), at2: now } : x)), dk);
+      try {
+        window.dispatchEvent(new Event("dmlog-cpu-chat"));
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // 読めなくても、文はメモに残っている
+  }
+}
+
 // 教える。names：デッキのカード名（1種類1つ。understandDeck の names と同じ形）、opts.cards：文の中で探すカード名、opts.attr(n)：カードの特徴
 // 返す：{ id, reply, got, unk, guess }
 export function teachDeck(names, text, opts = {}) {
@@ -107,6 +128,8 @@ export function teachDeck(names, text, opts = {}) {
   else if (!reply) reply = ok ? `わかった：\n・${got.join("\n・")}` : "";
   const item = { id: newId(), text: t, reply, at: Date.now(), pol, ex, roles, want, combos, princ, ...(type ? { type } : {}), unk, guess };
   editDeckTeach(names, (a) => [...a, item]);
+  // 担当 cpurl：読めなかった文（抽象的な言い方など）は、Gemini に方針へ言いかえてもらい、あとからこの教えに足す（キーがあるときだけ）
+  if (unk.length && !opts.noAi) aiFillDeck(names, item.id, unk.slice(0, 2), k);
   return { id: item.id, reply, got, unk, guess };
 }
 

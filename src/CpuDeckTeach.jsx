@@ -120,6 +120,12 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
             </button>
           </div>
           {x.reply ? <div style={{ color: P.sub, whiteSpace: "pre-wrap", marginTop: 2 }}>{x.reply}</div> : null}
+          {/* 担当 cpurl：動きに使えていない教え（読めなかった・まだ Gemini が読んでいない）は、そうと分かるように */}
+          {!((x.pol || []).length || (x.ex || []).length || Object.keys(x.roles || {}).length || Object.keys(x.want || {}).length || (x.combos || []).length || Object.keys(x.princ || {}).length || x.type || (x.guess || []).length) ? (
+            <div data-teach-unread="1" style={{ marginTop: 3, color: "#c0392b", fontWeight: 700, fontSize: 11.5 }}>まだ動きに使えていません（言いかえると読めることがあります。例：「序盤は4コスト以下のクリーチャーを優先」）</div>
+          ) : (x.unk || []).length ? (
+            <div data-teach-unread="1" style={{ marginTop: 3, color: "#c0392b", fontSize: 11.5 }}>読めなかった所：「{x.unk.map((u) => String(u).slice(0, 24)).join("」「")}」</div>
+          ) : null}
           {(x.guess || []).map((g) => (
             <div key={g.id} style={{ marginTop: 5, padding: "6px 8px", borderRadius: 8, border: `1px dashed ${P.accent}` }}>
               <div style={{ fontWeight: 700 }}>{g.q}</div>

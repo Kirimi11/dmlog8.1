@@ -7,7 +7,10 @@
 //             removal（big / hold）・fin（keep / rush）・hand（keep / dump）・atk（more / all / less / no / def）・lethal・extra・
 //             keepBlk・aim（cr / pl）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・
 //             card（n の カードを use：使う / hold：使わない / mana：マナに置く / nomana：マナに置かない）・
-//             plan（more：先を読んで計画どおりに動く。cpuPlan.js の計画を強く守る）
+//             plan（more：先を読んで計画どおりに動く。cpuPlan.js の計画を強く守る）・
+//             attr（カード名のないカードの条件 f＝{ civ（文明）, race（種族の言葉）, cmin / cmax（コスト）, type（creature / spell）, tag（効果の種類） } の
+//             カードを v＝pre：優先して使う / avoid：使わない / mana：マナに置く / nomana：マナに置かない）・
+//             tgt（効果で選ぶ相手のクリーチャー：v＝blocker / big / small / evo を先に）
 // ふだんの言い方・あいまいな言い方（「焦らないで」「手札を大事に」「先を考えて」など）は cpuVague.js で読む
 import { fixWords, FILLER, ALWAYS, readSure, guessKeys, optItems, defaultConds, vagueKey } from "./cpuVague.js";
 
@@ -149,6 +152,96 @@ const ACTS = [
   [/慎重|がまん|我慢|様子見|控えめ|ゆっくり|攻めすぎな/, () => ({ k: "atk", v: "less" })],
   [/攻め|攻撃(?:する|して|しよう|しに|を優先|$)|殴|強気|積極的に攻|アグレッシブ|ガンガン|どんどん攻/, () => ({ k: "atk", v: "more" })],
 ];
+// ---- カード名のないカードの条件（文明・種族・コスト・効果の種類）＋使う・使わない・マナに置く・置かない（担当 cpurl） ----
+const CIVS = ["火", "水", "自然", "光", "闇", "ゼロ", "無色"];
+const TAGW = [["draw", "ドロー"], ["removal", "除去"], ["boost", "マナ加速|ブースト"], ["handes", "ハンデス"], ["blocker", "ブロッカー"], ["trigger", "S・トリガー|トリガー"]];
+const NOUN = "(?:カード|クリーチャー|呪文)";
+const ATTR_RE = new RegExp(
+  "(?:(" + CIVS.join("|") + ")(?:文明)?の?)?" + // 文明
+    "(?:(\\d+)コスト(以下|以上|まで|未満|より上|より下)?の?|コスト(?:が)?(\\d+)(以下|以上|まで|未満)?の?)?" + // コスト
+    "(?:([ァ-ヶー・＝]{2,14}|[一-龥]{1,4}[ァ-ヶー・＝]{1,12})の)?" + // 種族（カタカナの言葉）
+    "(?:(" + TAGW.map((x) => x[1]).join("|") + ")の?)?" + // 効果の種類
+    "(" + NOUN + ")?(?:は|を|から|も)?"
+);
+const ATTR_VERB = [
+  ["nomana", /^(?:を|は)?(?:マナ(?:ゾーン)?に?(?:は)?(?:置かな|おかな|入れな|チャージしな)|チャージしな)/],
+  ["mana", /^(?:を|は|から)?(?:マナ(?:ゾーン)?に(?:置|入れ|チャージ)|チャージ)/],
+  ["avoid", /^(?:を|は)?(?:使わな|出さな|唱えな|後回し|あとで|後で|控え|温存|残|我慢|がまん|とっておく|取っておく)/],
+  ["pre", /^(?:を|は|から)?(?:優先|最優先|先に|先|最初に|早めに|早く|どんどん|積極的に|多めに|使う|使って|使い|出す|出して|唱え|並べ|展開)/],
+];
+function readAttrs(s) {
+  let rest = s;
+  const acts = [];
+  const g = new RegExp(ATTR_RE.source, "g");
+  let m;
+  while ((m = g.exec(rest))) {
+    if (!m[0]) {
+      g.lastIndex++;
+      continue;
+    }
+    const [all, civ, c1, op1, c2, op2, race0, tagw, noun] = m;
+    const race = race0 && !/^(?:相手|自分|切り札|大型|小型)/.test(race0) ? race0 : "";
+    const cn = c1 || c2;
+    const op = op1 || op2 || "";
+    if (!noun && !tagw) continue; // 「カード・クリーチャー・呪文」か効果の種類（「光のブロッカー」）で終わる言い方だけ
+    if (!civ && !cn && !race && !tagw) continue; // 種類だけ（「呪文は使わない」）は前からの読み方（TAGS）
+    if (!civ && !cn && !race && !noun) continue; // 効果の種類だけ（「ドローを優先」）も前からの読み方
+    if (race0 && !race && !civ && !cn && !tagw) continue;
+    // 動詞の前の条件（読んで□にした所）と「〜時に」「〜は」は飛ばす（「ドローの呪文は手札が少ない時に使う」「6コスト以上のカードは序盤は使わない」）
+    const skip = /^(?:は|を|も)?(?:[□]+(?:[^□、。]{0,3}?(?:時|とき|なら|場合|うち))?(?:に|は|には|も)?)?/.exec(rest.slice(m.index + all.length))[0];
+    const after = rest.slice(m.index + all.length + skip.length);
+    const vb = ATTR_VERB.find(([, re]) => re.test(after));
+    if (!vb) continue;
+    const f = {};
+    if (civ) f.civ = civ;
+    if (cn) {
+      const n = +cn;
+      if (/以上|より上/.test(op)) f.cmin = op === "より上" ? n + 1 : n;
+      else if (/以下|まで|未満|より下/.test(op)) f.cmax = op === "未満" || op === "より下" ? n - 1 : n;
+      else (f.cmin = n), (f.cmax = n);
+    }
+    if (race) f.race = race;
+    if (tagw) f.tag = TAGW.find(([, re]) => new RegExp("^(?:" + re + ")$").test(tagw))[0];
+    if (noun === "クリーチャー") f.type = "creature";
+    if (noun === "呪文") f.type = "spell";
+    acts.push({ k: "attr", v: vb[0], f });
+    const len = all.length + skip.length + vb[1].exec(after)[0].length;
+    rest = rest.slice(0, m.index) + "□".repeat(len) + rest.slice(m.index + len);
+    g.lastIndex = m.index + len;
+  }
+  // 効果で選ぶ相手：「相手のブロッカーを先に除去」「大きいクリーチャーから倒す」
+  const tm = /(?:相手の)?(ブロッカー|大きい(?:クリーチャー)?|大型(?:クリーチャー)?|強い(?:クリーチャー)?|切り札|フィニッシャー|小さい(?:クリーチャー)?|進化(?:クリーチャー)?)(?:を|から|は)(?:先に|優先して|優先的に|まず|最初に)?(?:除去|破壊|倒|どか|処理|狙)/.exec(rest);
+  if (tm) {
+    const w = tm[1];
+    acts.push({ k: "tgt", v: /ブロッカー/.test(w) ? "blocker" : /小さい/.test(w) ? "small" : /進化/.test(w) ? "evo" : "big" });
+    rest = rest.slice(0, tm.index) + "□".repeat(tm[0].length) + rest.slice(tm.index + tm[0].length);
+  }
+  return { acts, rest };
+}
+// カードがカード名のない条件 f に合うか（c：cpu.js の候補 { n, civ, cost, tags, races }）
+export function attrMatch(f, c) {
+  if (!f || !c) return false;
+  const tg = c.tags || {};
+  if (f.civ && !(c.civ || []).includes(f.civ)) return false;
+  if (f.cmin != null && !((c.cost || 0) >= f.cmin)) return false;
+  if (f.cmax != null && !((c.cost || 0) <= f.cmax)) return false;
+  if (f.type && !tg[f.type]) return false;
+  if (f.tag && !tg[f.tag]) return false;
+  if (f.race && !(c.races || []).some((r) => String(r).includes(f.race) || f.race.includes(String(r)))) return false;
+  return true;
+}
+export function attrLabel(f) {
+  const p = [];
+  if (f.civ) p.push(`${f.civ}文明の`);
+  if (f.cmin != null && f.cmax != null && f.cmin === f.cmax) p.push(`${f.cmin}コストの`);
+  else {
+    if (f.cmin != null) p.push(`${f.cmin}コスト以上の`);
+    if (f.cmax != null) p.push(`${f.cmax}コスト以下の`);
+  }
+  if (f.race) p.push(`${f.race}の`);
+  if (f.tag) p.push(`${TAG_LABEL[f.tag] ? TAG_LABEL[f.tag].replace(/（.*）/, "") : f.tag}の`);
+  return p.join("") + (f.type === "creature" ? "クリーチャー" : f.type === "spell" ? "呪文" : "カード");
+}
 function readActs(s) {
   let rest = s;
   const acts = [];
@@ -178,7 +271,7 @@ function readActs(s) {
 const sig = (x) => JSON.stringify([...(x.cond || [])].sort((a, b) => (a.k + a.op).localeCompare(b.k + b.op)));
 // 同じ条件で同じ種類の行動は、新しく教えたほうに置きかえる
 const GROUP = { plan: "plan", atk: "stance", charge: "charge", hand: "hand", fin: "fin", removal: "removal", aim: "aim", blk: "blk" };
-export const policyKey = (x) => sig(x) + "|" + x.act.k + ":" + (x.act.k === "use" ? x.act.tag : x.act.k === "card" ? x.act.n : x.act.k === "order" ? (x.act.v === "chargeLater" ? "c" : "a") : GROUP[x.act.k] || x.act.v || "");
+export const policyKey = (x) => sig(x) + "|" + x.act.k + ":" + (x.act.k === "use" ? x.act.tag : x.act.k === "card" ? x.act.n : x.act.k === "attr" ? JSON.stringify(x.act.f) : x.act.k === "tgt" ? "tgt" : x.act.k === "order" ? (x.act.v === "chargeLater" ? "c" : "a") : GROUP[x.act.k] || x.act.v || "");
 
 // 方針の条件を決める：文の条件（cur）があればそれ、見分けられない条件（loose）ならそれ、
 // どちらもなければ行動ごとの決まりの条件（「マナを伸ばして」は序盤など。「いつも」と書いてあればつけない）。fix は言い方そのものの条件
@@ -228,7 +321,10 @@ export function parsePolicy(text, opts = {}) {
       // ふだんの言い方（「手札を大事に」「ガンガン」）を先に読む
       const S = readSure(cl);
       const { conds, rest } = readConds(S.rest);
-      const { acts, rest: rest2 } = readActs(rest);
+      const ra = readAttrs(rest); // 担当 cpurl：カード名のないカードの条件・効果で選ぶ相手を先に読む（「火文明のカードはマナに置かない」が「マナを置かない」にならないように）
+      const rd = readActs(ra.rest);
+      const acts = [...ra.acts, ...rd.acts];
+      const rest2 = rd.rest;
       // 条件らしい言い方なのに読めなかった（「〜の時は」「〜なら」）
       const lc = !conds.length && /(?:時|とき|なら|場合|たら|うちは|れば)/.exec(rest);
       if (conds.length) (cur = conds), (curLoose = "");
@@ -309,6 +405,10 @@ export function actLabel(a) {
       return a.v === "more" ? "ブロックを多めにする" : "ブロックはしない";
     case "card":
       return `《${String(a.n).split("／")[0]}》${{ hold: "は使わない", mana: "をマナに置く", nomana: "はマナに置かない" }[a.v] || "を使う"}`;
+    case "attr":
+      return `${attrLabel(a.f || {})}${{ avoid: "は使わない", mana: "をマナに置く", nomana: "はマナに置かない" }[a.v] || "を優先して使う"}`;
+    case "tgt":
+      return `効果で選ぶ相手は${{ blocker: "ブロッカー", small: "小さいクリーチャー", evo: "進化クリーチャー" }[a.v] || "大きいクリーチャー"}を先に`;
     default:
       return "";
   }
@@ -334,7 +434,7 @@ export function activePolicies(pol, ctx) {
 // 効いている方針をまとめる
 export function policyFx(pol, ctx) {
   const A = activePolicies(pol, ctx);
-  const fx = { plan: 0, charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, n: A.length };
+  const fx = { plan: 0, charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, attr: [], tgt: {}, n: A.length };
   // 条件つきの方針を、いつもの方針より強く（後で上書き）
   A.sort((a, b) => (a.cond || []).length - (b.cond || []).length || (a.at || 0) - (b.at || 0)).forEach((x) => {
     const a = x.act;
@@ -360,6 +460,8 @@ export function policyFx(pol, ctx) {
     else if (a.k === "order") fx.order[a.v === "chargeLater" ? "charge" : "atk"] = a.v;
     else if (a.k === "blk") fx.blk += (a.v === "more" ? 0.4 : -0.4) * w;
     else if (a.k === "card") fx.card[a.n] = a.v;
+    else if (a.k === "attr" && a.f) fx.attr.push({ v: a.v, f: a.f, w });
+    else if (a.k === "tgt") fx.tgt[a.v] = (fx.tgt[a.v] || 0) + w;
     else if (a.k === "plan") fx.plan += (a.v === "less" ? -1 : 1) * w;
   });
   return fx;

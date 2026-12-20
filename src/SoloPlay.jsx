@@ -11339,17 +11339,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 危なさ（cpu.js の targetVal）：パワー・コスト・ブレイク数・進化（下のカードごと）・ブロッカー（とどめが近いときは大きく）・まだ攻撃できるか
         const cx0 = vsTurn === "me" ? cpuCtx() : null;
         const tvx = { to: ax.to || "", oppTurn: vsTurn !== "me", near: !!cx0 && (cx0.lethal || cx0.ready > cx0.oshield) };
+        // 担当 cpurl：教えた「効果で選ぶ相手」（「相手のブロッカーを先に除去」など。方針 tgt）を先に
+        const pfT = (() => { try { return policyNow(prof, cx0 || cpuCtx()).tgt || {}; } catch { return {}; } })();
         const val = (i) => {
           const o = list[i];
           if (!o || typeof o !== "object") return 0;
           const c = o.n ? oppCard(o.n) : null;
-          return targetVal({ p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }, tvx);
+          const oo = { p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap };
+          const tb = (pfT.blocker && oo.blk ? 6 * pfT.blocker : 0) + (pfT.big && (oo.p >= 6000 || oo.cost >= 6) ? 6 * pfT.big : 0) + (pfT.small && oo.p <= 3000 ? 6 * pfT.small : 0) + (pfT.evo && oo.u > 0 ? 6 * pfT.evo : 0);
+          return targetVal(oo, tvx) + tb;
         };
         let left = (vivaCpuCand(ax, cand, list) /* 担当 viva：勝った数だけ -4000 は、倒せる大きいものから */ || cand).filter((d) => !d.hasAttribute("data-osel")).sort((a, b) => val(+b.dataset.ocand) - val(+a.dataset.ocand));
         // 担当 cpurl：選ぶ相手のクリーチャーに AI の点を足す（危なさ targetVal ＋ AI。タップする効果・バトルは今までどおり）
         if (left.length > 1 && ax.to !== "tap" && !fight) {
           const cxr = cx0 || cpuCtx();
-          if (cxr.rl) {
+          if (cxr.rl && !Object.keys(pfT).length) {
             const items = left.map((d) => { const o = list[+d.dataset.ocand] || {}; const c = o.n ? oppCard(o.n) : null; const oo = { p: o.p || 0, cost: costOf(c || {}) || 0, b: o.b || 1, u: o.u || 0, blk: !!(c && cardTags(c).blocker), tap: !!o.tap }; return { c: d, s: val(+d.dataset.ocand), f: featTgt(oo, cxr, tvx) }; });
             const ti = rlRank("tgt", items, cxr);
             if (ti > 0) left.unshift(...left.splice(ti, 1));
