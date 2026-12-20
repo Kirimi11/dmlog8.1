@@ -5361,7 +5361,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
   // 自分にかかっている行動の制限（相手のカードのものを含む）。読み取れる「できない」を、実際の行動で止める
-  const myRules = (ownOnly) => groupRestrictions(restrictionsOf(live.current), vs && oppSnapRef.current && !ownOnly ? oppSnapRef.current.rs : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
+  // 担当 silent：条件つきの制限（「自分のターン中、相手は〜」「自分のシールドが1枚もなければ、相手は〜」「革命0−〜」）の条件を、書いたカードの持ち主から見て調べる。
+  // 満たしていれば条件を外した文に、満たしていなければ外す。わからない条件はそのまま（これまでどおり止めない）
+  const condRules = (list, mine) =>
+    (list || []).flatMap((r) => {
+      if (!r || !r.c || !r.t || !r.t.startsWith(r.c)) return [r];
+      const k = r.t.indexOf("、", r.c.length);
+      if (k < 0) return [r];
+      const full = r.t.slice(0, k).replace(/^革命\d+[−\-―]/, "");
+      const body = r.t.slice(k + 1);
+      const myTurn = !vs || vsTurnRef.current !== "opp";
+      let ok = null;
+      const tm = full.match(/^(自分|相手)のターン中$/);
+      if (tm) ok = (tm[1] === "自分") === (mine ? myTurn : !myTurn);
+      else if (/^自分のシールドが0(?:枚|つ)なら$/.test(full)) ok = mine ? live.current.z.shield.length === 0 : !!(oppSnapRef.current && Array.isArray(oppSnapRef.current.shield)) && oppSnapRef.current.shield.length === 0;
+      else {
+        try {
+          const v = mine ? s7OwnView(live.current, null) : s7OppView(null);
+          ok = v ? s7CondAll(full, v) : null;
+        } catch {
+          ok = null;
+        }
+      }
+      if (ok === true) return [{ ...r, t: body, c: "" }];
+      if (ok === false) return [];
+      return [r];
+    });
+  const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules(oppSnapRef.current.rs, false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
   // 担当 s2：相手のクリーチャー c（相手の盤面 list の o）を、いまの効果 f では選べないか
   const selBanOpp = (c, f, list, o) => {
     const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;

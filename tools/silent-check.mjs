@@ -19,6 +19,17 @@ const { boardNotesA15 } = await import(R + "src/fx/a15.js");
 const EF = await import(R + "src/effects.js");
 const { shieldBans } = await import(R + "src/fx/statban.js");
 const { newBanS2 } = await import(R + "src/fx/s2.js");
+const { s7CondAll } = await import(R + "src/fx/s7.js");
+// SoloPlay の condRules と同じ：条件を盤面から調べられるか（見本の盤面で true/false が出るか）
+const DUMMY_V = { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: null };
+const condReadable = (t, cond) => {
+  if (!t.startsWith(cond)) return null;
+  const k = t.indexOf("、", cond.length);
+  if (k < 0) return null;
+  const full = t.slice(0, k).replace(/^革命\d+[−\-―]/, "");
+  if (/^(自分|相手)のターン中$|^自分のシールドが0(?:枚|つ)なら$/.test(full)) return t.slice(k + 1);
+  try { return s7CondAll(full, DUMMY_V) != null ? t.slice(k + 1) : null; } catch { return null; }
+};
 // 文をそのまま返すだけの関数（どの行を消しても結果が変わる）・解析用の関数は除く
 const ECHO = /^(?:fxaDyn|brkSolo|abyssRushMark|markNoAtk|powerTextH5|powerAfterNegInfH6|jagaistExact|jagaistMekRest|jagaistWhat|qa4TapView|postQa\d|cardTextOf|evoRelaxS1|ocastStep|battleFace|sents\w*|ownInfoC|trigZone|cleanText\w*|norm\w*)$/;
 const mods = [R + "src/effects.js", ...fs.readdirSync(R + "src/fx").filter((f) => f.endsWith(".js")).map((f) => R + "src/fx/" + f)];
@@ -36,7 +47,7 @@ for (const m of mods) {
     if (r && r.includes("カードを1枚引く。\\nスピードアタッカー")) fns.splice(i, 1);
   }
 }
-const MODES = ["creature", "attack", "leave", "destroy", "start", "end", "spell", "strig"];
+const MODES = [...new Set([...(typeof EF.trigKindsS1 === "function" ? EF.trigKindsS1() : []), "creature", "attack", "leave", "destroy", "start", "end", "spell", "strig", "tapped", "oppenter"])];
 const ser = (r) => { try { return JSON.stringify(r, (k, v) => (typeof v === "function" ? 0 : v instanceof Set ? [...v] : v)); } catch { return "X"; } };
 const sig = (card) => fns.map(([k, f]) => { let r; try { r = k === "effectsOf" ? MODES.map((m) => f(card, m)) : f(card); } catch { r = "ERR"; } return String(ser(r)).replace(/"(?:g|gl|gid|uid)":\d+/g, ""); });
 const SRC = [R + "src/SoloPlay.jsx", ...mods].map((f) => fs.readFileSync(f, "utf8").normalize("NFKC")).join("\n");
@@ -72,18 +83,19 @@ for (const n of names) {
   let b0 = null, notes = null;
   try {
     for (const r0 of EF.playerRestrictions(card)) {
-      if (/無視して/.test(r0.text)) continue; // 制限ではなく「無視する」効果
+      if (/無視して|エグザイル/.test(r0.text)) continue; // 制限ではなく「無視する」効果・エグザイルの名前の制限（a20 の exileBlocked が止める）
       const r = /^これが進化クリーチャー$/.test(r0.cond || "") ? { ...r0, text: r0.text.replace(/^これが進化クリーチャーなら、/, "") } : r0;
       const sb = shieldBans(card).some((x) => r.text.includes(x.text) || x.text.includes(r.text));
       const nb = /出たターン/.test(r.text) && newBanS2({ n: "x", e: r.text + "。" }, { t: "進化クリーチャー", r: [], c: [] }, null, "opp");
-      const enforced = sb || nb || (EF.restrictRules(r.text).length > 0 && (!r.cond || /^これが進化クリーチャー$/.test(r.cond)));
+      const body = r.cond && !/^これが進化クリーチャー$/.test(r.cond) ? condReadable(r.text, r.cond) : r.text;
+      const enforced = sb || nb || (body != null && EF.restrictRules(body).length > 0);
       if (!enforced) showOnly.push([n, r.text + (r.cond ? `（条件：${r.cond}）` : "")]);
     }
   } catch {}
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim();
     const k = nk(l).replace(/[（(].*$/, "");
-    if (!l || l.length < 4 || /⇒《|^[A-Z]・ソウル$|^パワーアタッカー|^無月の大罪|^解除$|^ノー・チョイス$/.test(l) || /^[（(].*[)）]$/.test(l) || (l.match(/[A-Za-z]/g) || []).length > l.length / 3 || /^※/.test(l) || kws.has(k) || [...kws].some((w) => k.startsWith(w) && k.length <= w.length + 8)) continue;
+    if (!l || l.length < 4 || /⇒《|^バトル中、このクリーチャーのパワーを\+\d+する。?$|^[A-Z]・ソウル$|^パワーアタッカー|^無月の大罪|^解除$|^ノー・チョイス$/.test(l) || /^[（(].*[)）]$/.test(l) || (l.match(/[A-Za-z]/g) || []).length > l.length / 3 || /^※/.test(l) || kws.has(k) || [...kws].some((w) => k.startsWith(w) && k.length <= w.length + 8)) continue;
     b0 = b0 || sig(card);
     const s2 = sig({ ...card, e: lines.filter((_, j) => j !== i).join("\n") });
     if (s2.some((x, j) => x !== b0[j])) continue;
