@@ -21,46 +21,57 @@ const tag = (bg, fg = "#fff") => ({ display: "inline-block", padding: "1px 7px",
 
 // ---- 解放（LINE のコード） ----
 function UnlockPanel({ P, onOpen }) {
+  // デッキ機能・実験機能と同じ流れ：実験機能のパスワード → 持ち主の LINE に届く6桁のコード
   const [rid, setRid] = useState("");
-  const [otp, setOtp] = useState("");
+  const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const ERR = { need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。少し待ってからもう一度どうぞ。", line: "LINE に送れませんでした。少し待ってからもう一度どうぞ。", net: "つながりませんでした。電波のよい所でもう一度どうぞ。", otp: "コードがちがいます。", expired: "コードの期限が切れました。もう一度送ってください。" };
-  const send = async () => {
+  const ERR = { code: "パスワードが違います。", need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。しばらくしてからやり直してください。", line: "LINE に送れませんでした。しばらくしてからやり直してください。", net: "つながりませんでした。電波のよい所でやり直してください。", otp: "コードが違います。", expired: "コードの期限が切れました。パスワードからやり直してください。" };
+  const go = async () => {
+    if (busy || !code.trim()) return;
     setBusy(true);
-    setMsg("");
-    const r = await startBuildUnlock();
-    setBusy(false);
-    if (r.ok) return onOpen();
-    if (r.step === "otp") {
-      setRid(r.rid);
-      setMsg("LINE に6桁のコードを送りました（5分間だけ使えます）。");
-    } else setMsg(ERR[r.error] || ERR.net);
-  };
-  const verify = async () => {
-    setBusy(true);
-    const r = await finishBuildUnlock(rid, otp);
-    setBusy(false);
-    if (r.ok) return onOpen();
-    if (r.error === "expired") setRid("");
-    setMsg(ERR[r.error] || ERR.net);
+    try {
+      if (!rid) {
+        const r = await startBuildUnlock(code);
+        if (r.ok) return onOpen();
+        if (r.step === "otp") {
+          setCode("");
+          setRid(r.rid);
+          setMsg("LINE に6桁のコードを送りました。5分以内に入れてください。");
+        } else setMsg(ERR[r.error] || ERR.net);
+      } else {
+        const r = await finishBuildUnlock(rid, code);
+        if (r.ok) return onOpen();
+        if (r.error === "expired" || r.error === "limit") {
+          setRid("");
+          setCode("");
+        }
+        setMsg(ERR[r.error] || ERR.net);
+      }
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div style={card(P)}>
       <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>CPUと構築する（試作）</div>
-      <div style={{ fontSize: 13, color: P.sub }}>実験機能を開いた端末で、持ち主の LINE に届くコードを入れると使えます。</div>
-      {!rid ? (
-        <button disabled={busy} onClick={send} style={btn(P, true, { width: "100%", marginTop: 10, padding: "11px 0", borderRadius: 10 })}>
-          {busy ? "送っています…" : "LINE にコードを送る"}
+      <div style={{ fontSize: 13, color: P.sub }}>実験機能と同じパスワードを入れると、持ち主の LINE に届くコードで使えます。</div>
+      <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+        <input
+          value={code}
+          onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && go()}
+          placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
+          aria-label={rid ? "LINE に届いたコード" : "パスワード"}
+          autoCapitalize={rid ? "off" : "characters"}
+          inputMode={rid ? "numeric" : undefined}
+          autoComplete={rid ? "one-time-code" : "off"}
+          style={{ flex: 1, minWidth: 0, padding: "9px 10px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 16, background: P.bg, color: P.text }}
+        />
+        <button disabled={busy || !code.trim()} onClick={go} style={btn(P, true)}>
+          {rid ? "開く" : "入れる"}
         </button>
-      ) : (
-        <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-          <input value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6桁のコード" aria-label="LINE に届いたコード" style={{ flex: 1, minWidth: 0, padding: "9px 10px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 16, background: P.bg, color: P.text }} />
-          <button disabled={busy || otp.length !== 6} onClick={verify} style={btn(P, true)}>
-            開く
-          </button>
-        </div>
-      )}
+      </div>
       {msg && <div style={{ marginTop: 8, fontSize: 12.5, color: P.sub }}>{msg}</div>}
     </div>
   );

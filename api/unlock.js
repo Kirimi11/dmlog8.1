@@ -10,7 +10,7 @@
 //   POST { op: "start", feature, code }            → { rid } LINE にコードを送った / 401 code / 429 limit / 502 line / 503 off
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
-//   POST { op: "start", feature: "build", tokens: { lab } } → CPUと構築する：パスワードのかわりに実験機能の券を確かめて LINE にコードを送る
+//   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、実験機能のパスワードを確かめて LINE にコードを送る
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -18,8 +18,9 @@ const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TO
 const FEATURES = {
   deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
   lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
-  // CPUと構築する（2026-12-20〜）：実験機能を開いた端末だけが、パスワードなしで LINE のコードを頼める（実験機能の券がパスワードのかわり）
-  build: { needs: "lab", name: "CPUと構築する" },
+  // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能と同じもの。
+  // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
+  build: { needs: "lab", salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "CPUと構築する" },
 };
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
@@ -167,12 +168,9 @@ export default async function handler(req, res) {
     if (await over(`dmun:ip:${ip}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
 
     if (op === "start") {
-      if (FEATURES[f].needs) {
-        if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
-      } else {
-        const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-        if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
-      }
+      if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
+      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
+      if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
       if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
       const otp = String(randomInt(0, 1e6)).padStart(6, "0");
       const rid = randomBytes(16).toString("hex");

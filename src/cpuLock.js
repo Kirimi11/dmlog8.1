@@ -69,21 +69,24 @@ function open(f, token) {
 export function buildOn() {
   return labOn() && get(BUILD) === "1";
 }
-// 1段目：パスワードのかわりに実験機能の券を送り、LINE にコードを送ってもらう。
-// { step: "otp", rid } / { ok: true }（サーバーの準備がまだ：実験機能を開いた端末ならそのまま開く）/ { error: "need" | "limit" | "line" | "net" }
-export async function startBuildUnlock() {
+// 1段目：デッキ機能・実験機能と同じ流れ。実験機能のパスワードと実験機能の券を送り、合っていれば LINE にコードを送ってもらう。
+// { step: "otp", rid } / { ok: true }（サーバーの準備がまだ：前と同じ端末だけの判定）/ { error: "code" | "need" | "limit" | "line" | "net" }
+export async function startBuildUnlock(code) {
   if (!labOn()) return { error: "need" };
+  if (!String(code || "").trim()) return { error: "code" };
   let r;
   try {
-    r = await call({ op: "start", feature: "build", tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "start", feature: "build", code, tokens: { lab: get(TOK.lab) } });
   } catch {
     return { error: "net" };
   }
   if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid };
   if (r.status === 503 || r.status === 404) {
+    if ((await hashCode(code, "lab")) !== HASH.lab) return { error: "code" };
     open("build", null);
     return { ok: true };
   }
+  if (r.status === 401) return { error: "code" };
   if (r.status === 403) return { error: "need" };
   if (r.status === 429) return { error: "limit" };
   if (r.status === 502) return { error: "line" };

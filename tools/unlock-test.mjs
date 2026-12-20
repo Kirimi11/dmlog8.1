@@ -82,15 +82,19 @@ await t("券の確認・書きかえた券は通らない", async () => {
   const lab = await call({ op: "check", tokens: { lab: makeToken("lab") } });
   assert.equal(lab.body.deck, true, "実験機能の券でデッキ機能も開く");
 });
-await t("CPUと構築する：実験機能の券がないと頼めない・券があればLINEのコードで開く", async () => {
+await t("CPUと構築する：実験機能の券と実験機能のパスワード→LINEのコード", async () => {
   const before = sent.length;
-  const no = await call({ op: "start", feature: "build", code: PASS });
-  assert.equal(no.status, 403, "パスワードでは開かない");
-  const no2 = await call({ op: "start", feature: "build", tokens: { lab: makeToken("deck") } });
-  assert.equal(no2.status, 403, "デッキ機能の券では開かない");
-  assert.equal(sent.length, before);
   const labT = makeToken("lab");
-  const r = await call({ op: "start", feature: "build", tokens: { lab: labT } });
+  const no = await call({ op: "start", feature: "build", code: PASS });
+  assert.equal(no.status, 403, "実験機能の券がないと頼めない");
+  const no2 = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: makeToken("deck") } });
+  assert.equal(no2.status, 403, "デッキ機能の券では頼めない");
+  const no3 = await call({ op: "start", feature: "build", tokens: { lab: labT } });
+  assert.equal(no3.status, 401, "パスワードがないと頼めない");
+  const no4 = await call({ op: "start", feature: "build", code: "WRONG", tokens: { lab: labT } });
+  assert.equal(no4.status, 401);
+  assert.equal(sent.length, before, "LINE には送らない");
+  const r = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: labT } });
   assert.equal(r.status, 200);
   assert.match(sent[before], /CPUと構築する/);
   const otp = sent[before].match(/(\d{6})/)[1];
