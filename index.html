@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-title" content="DmLog" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/cards.json" as="fetch" crossorigin="anonymous" />
+    <!-- cards.json（約600KB・圧縮後）は先読みしない。最初の画面を出してから main.jsx が手の空いた時に読む（スマホの起動を軽くするため） -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <style>
       /* 入力欄に触れたときに画面が拡大されないよう、文字サイズを16px以上にする */

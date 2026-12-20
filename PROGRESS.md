@@ -4,6 +4,7 @@
 
 ## 引きつぎ（新しいセッションは最初にここを読む。終わるときに書きかえる）
 <!-- 3〜5行で：いまの作業ブランチと最新コミット／本番に未反映のもの／ユーザーの返事待ちのこと／次にやること。本番に入れたものの説明は docs/features と docs/deploy-history.md に書き、ここには残さない -->
+- 2026-12-21 朝 記録画面の使いやすさ7件（大会中モード・試合数・先後別・棒グラフ・保存表示・＋ボタン・先読みやめ）を main に。説明は docs/features/app-data.md の末尾。cobuild-test の2行NGは main の時点から（このブランチの変更ではない）。
 - main＝本番 dmlog8-1（最新 2026-12-20）。12-20 夕方にトークン節約の2回目（.ignore・CLAUDE.md 8.4KB・テストの出力1行。数字は status の7）。全体の点検と残りの片づけは docs/status/2026-12-20.md。過去の引きつぎは docs/progress/history-2026-12.md。
 - 作業中のブランチ：claude/cpu-ai-stronger（CPUの先読み・未反映）。全カード自動化は docs/auto-cards-2026-12-19-all.md（未自動 2009枚・自動 83.9%）。
 - 2026-12-20 解放の二段階化（パスワード＋LINEのコード）を main に入れた。残り：dmlog8-1 の Vercel に環境変数（docs/features/app-data.md のロックの節）を入れる。入れるまでは前の判定のまま。

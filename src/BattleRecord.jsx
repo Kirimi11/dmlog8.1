@@ -7,6 +7,7 @@ import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
+import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
@@ -1552,6 +1553,8 @@ function finalizeMatchupPairMap(pairMap) {
       rate: aRate,
       firstRate: aFirstRate,
       secondRate: aSecondRate,
+      firstN: (aFirstWin || 0) + (aFirstLose || 0),
+      secondN: (aSecondWin || 0) + (aSecondLose || 0),
     });
     if (!byMyDeck[b]) byMyDeck[b] = [];
     byMyDeck[b].push({
@@ -1563,6 +1566,8 @@ function finalizeMatchupPairMap(pairMap) {
       rate: bRate,
       firstRate: bFirstRate,
       secondRate: bSecondRate,
+      firstN: (aSecondWin || 0) + (aSecondLose || 0),
+      secondN: (aFirstWin || 0) + (aFirstLose || 0),
     });
   });
 
@@ -2313,6 +2318,28 @@ function themeStyleTree(node, map) {
   return node;
 }
 
+// 勝率と試合数を一緒に出す。試合数が少ない（5戦未満）数字は薄くして、たまたまの100%を目立たせない
+const FEW_GAMES = 5;
+function RateN({ rate, n, style }) {
+  const few = n != null && n < FEW_GAMES;
+  return (
+    <span style={{ ...style, opacity: few ? 0.55 : 1, whiteSpace: "nowrap" }} title={few ? "試合数が少ないので目安です" : undefined}>
+      {Number(rate).toFixed(0)}%
+      {n != null && n > 0 && <span style={{ fontSize: "0.72em", fontWeight: 600, marginLeft: 3, opacity: 0.85 }}>（{n}戦）</span>}
+    </span>
+  );
+}
+// 先手・後手の勝率を1行で（どちらも記録がなければ何も出さない）
+function TurnSplitLine({ turn, color }) {
+  if (!turn) return null;
+  const part = (label, r) => (r.win + r.lose > 0 ? <span style={{ marginRight: 10 }}>{label} <RateN rate={r.rate} n={r.win + r.lose} style={{ fontWeight: 700 }} /></span> : null);
+  const a = part("先手", turn.first), b = part("後手", turn.second);
+  if (!a && !b) return null;
+  return <div style={{ fontSize: 12, color, marginTop: 4 }}>{a}{b}</div>;
+}
+// 並べる時だけ使う：試合数が少ないほど50%に寄せた勝率（1戦1勝が10戦8勝より上に来ないように）
+const shrunkRate = (rate, n) => ((rate / 100) * (n || 0) + 0.5 * 4) / ((n || 0) + 4);
+
 export default function BattleRecord() {
   const [themeId, setThemeId] = useState("duel");
   const [themeOpen, setThemeOpen] = useState(false);
@@ -2414,6 +2441,14 @@ export default function BattleRecord() {
   };
   const [view, setView] = useState("log"); // log | tournaments
   const [batchMode, setBatchMode] = useState(false);
+  // 大会中モード：大会名・自分のデッキ・日付を1回入れたら、各回戦は相手デッキ・勝敗・先後だけで続けて記録する。
+  // 途中でアプリを閉じても続きから入れられるよう、この端末だけに覚える（クラウド・書き出しには入れない一時データ）
+  const LIVE_KEY = "dmlog_live_event";
+  const [liveMode, setLiveMode] = useState(false);
+  const [liveRound, setLiveRound] = useState(1);
+  const [liveMore, setLiveMore] = useState(false);
+  const saveLive = (v) => { try { v ? localStorage.setItem(LIVE_KEY, JSON.stringify(v)) : localStorage.removeItem(LIVE_KEY); } catch {} };
+  const readLive = () => { try { return JSON.parse(localStorage.getItem(LIVE_KEY) || "null"); } catch { return null; } };
   const [batchRounds, setBatchRounds] = useState(() => [makeRound()]);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrError, setOcrError] = useState(null);
@@ -2441,6 +2476,27 @@ export default function BattleRecord() {
   const [tournamentPoints, setTournamentPoints] = useState([]); // [{id, tournament, date, points}]
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [screen, setScreen] = useState("home");
+  const [deckRateSort, setDeckRateSort] = useState("total"); // デッキ別勝率の並び（試合数順／勝率順）
+  const [deckRateAll, setDeckRateAll] = useState(false);
+  // ＋ボタンが一覧の編集・削除や分析のボタンに重ならないよう、下へスクロールしている間は隠す（上へ戻す・一番下に着くと出す）
+  const [fabHidden, setFabHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY, raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const y = window.scrollY, d = y - last;
+        const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
+        if (y < 40 || atBottom || d < -6) setFabHidden(false);
+        else if (d > 6) setFabHidden(true);
+        if (Math.abs(d) > 6) last = y;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  useEffect(() => { setFabHidden(false); }, [screen]);
   // デッキタブ：最初は「対戦・一人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
   const [deckHub, setDeckHub] = useState("home");
   const [deckTopKey, setDeckTopKey] = useState(0); // 下の「デッキ」を押し直したら、中の画面（デッキの詳細など）も最初に戻す // "home" | "vs" | "solo" | "build" | "cpu"
@@ -3154,6 +3210,10 @@ export default function BattleRecord() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState(null);
   const [backupBannerDismissed, setBackupBannerDismissed] = useState(false);
+  // クラウドに自動保存できている間は「まだバックアップしていません」を出さない（保存の表示を1つにまとめる）
+  const cloud = useCloud();
+  const cloudOn = cloud.enabled && !!cloud.code;
+  const cloudTrouble = cloudOn && (cloud.status === "error" || cloud.status === "offline" || !!cloud.error);
   const [exportPinOpen, setExportPinOpen] = useState(false);
   const [exportPinDraft, setExportPinDraft] = useState("");
   const [exportPinTextMode, setExportPinTextMode] = useState(false);
@@ -5085,9 +5145,27 @@ export default function BattleRecord() {
       note: note.trim(),
       ...(keyCards.length ? { keyCards } : {}),
       ...(matchDeckList ? { myDeckList: matchDeckList } : {}),
-      date: new Date(dateBase).toISOString(),
+      ...(liveMode ? { round: liveRound } : {}),
+      // 大会中モードは回戦ごとに1分ずらして、同じ日の中でも何回戦目かの順番が残るようにする
+      date: new Date(dateBase + (liveMode ? liveRound * 60000 : 0)).toISOString(),
     };
     persist([entry, ...matches]);
+    if (liveMode) {
+      if (opponentDeck.trim()) ensureDeckProfilesExist([canonicalDeckName(opponentDeck)]);
+      const next = liveRound + 1;
+      setLiveRound(next);
+      saveLive({ date: matchDate, tournament: tournament.trim(), myDeck: myDeck, round: next, list: matchDeckList || null });
+      setOpponent("");
+      setOpponentDeck("");
+      setNote("");
+      setKeyCards([]);
+      setResult("win");
+      setTurnOrder(null);
+      setLiveMore(false);
+      requestAnimationFrame(() => { const el = document.getElementById("dmlog-add-modal"); if (el) el.scrollTop = 0; });
+      noteSaved(`${liveRound}回戦を記録しました（${result === "win" ? "勝ち" : result === "lose" ? "負け" : "分け"}）`);
+      return;
+    }
     if (tournament.trim())
       savePoints(tournament.trim(), matchDate, points, rank, myDeck, alwaysReflect, winnerPromoManual, best8PromoManual, participants, judgeBonus);
     if (opponentDeck.trim()) ensureDeckProfilesExist([canonicalDeckName(opponentDeck)]);
@@ -5197,6 +5275,7 @@ export default function BattleRecord() {
 
   const openAddToTournament = (row) => {
     setEditingId(null);
+    setLiveMode(false);
     setOpponent("");
     setOpponentDeck("");
     setMyDeck("");
@@ -5604,6 +5683,11 @@ export default function BattleRecord() {
   const stats = useMemo(() => {
     const calc = calcRecord;
     const overall = calc(matches || []);
+    // 先手・後手で分けた成績（ホームと自分デッキ別で出す）
+    overall.turn = {
+      first: calc((matches || []).filter((m) => m.turnOrder === "first")),
+      second: calc((matches || []).filter((m) => m.turnOrder === "second")),
+    };
 
     const groupBy = (key) => {
       const map = {};
@@ -6408,7 +6492,7 @@ export default function BattleRecord() {
         }
       });
     });
-    return combos.sort((a, b) => b.rate - a.rate || b.freq - a.freq).slice(0, 3);
+    return combos.sort((a, b) => shrunkRate(b.rate, b.total) - shrunkRate(a.rate, a.total) || b.freq - a.freq).slice(0, 3);
   }, [matchupAnalysisForPrediction, recentOpponentFreq]);
 
   // overall learned advantage/disadvantage across all matchup history (not limited to recent opponents)
@@ -6444,8 +6528,8 @@ export default function BattleRecord() {
       });
     });
     // 勝率50%より上だけを有利、下だけを不利に出す（記録が少ないと0%の組み合わせが「有利」に並んでいた）
-    const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => b.rate - a.rate).slice(0, 2);
-    const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => a.rate - b.rate).slice(0, 2);
+    const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => shrunkRate(b.rate, b.total) - shrunkRate(a.rate, a.total)).slice(0, 2);
+    const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => shrunkRate(a.rate, a.total) - shrunkRate(b.rate, b.total)).slice(0, 2);
     return { favorable, unfavorable };
   }, [matchupAnalysisForPrediction, matches]);
 
@@ -6533,7 +6617,6 @@ export default function BattleRecord() {
     const pct = props.payload && typeof props.payload.percentage === "number" ? props.payload.percentage : null;
     return pieSideLabel(props, pct != null ? `${pct.toFixed(0)}%` : "");
   };
-  const renderUnifiedPieLabel = (props) => pieSideLabel(props, `${props.payload.rate.toFixed(0)}%`);
 
   // recent streak (last 10, chronological)
   const streak = useMemo(() => {
@@ -6896,13 +6979,19 @@ export default function BattleRecord() {
       {screen === "settings" && (
         <section style={styles.settingsMenu}>
           <div style={styles.backupCard}>
-            <div style={styles.settingsItemLabel}>バックアップ</div>
+            <div style={styles.settingsItemLabel}>{cloudOn ? "ファイルにも保存（予備）" : "バックアップ"}</div>
+            {cloudOn && (
+              <div style={{ ...styles.settingsItemDesc, fontWeight: 700, color: cloudTrouble ? th("#b5432e") : th("#4a7a3a") }}>
+                {cloudTrouble ? "クラウドに保存できていません" : `クラウドに自動で保存しています${cloud.lastSyncAt ? `（最後：${new Date(cloud.lastSyncAt).getHours()}:${String(new Date(cloud.lastSyncAt).getMinutes()).padStart(2, "0")}）` : ""}`}
+              </div>
+            )}
             <div style={styles.settingsItemDesc}>
+              {cloudOn ? "ファイルの保存は機種変更やもしもの時の予備です。" : ""}
               {lastBackupAt
                 ? `前回の保存：${new Date(lastBackupAt).getMonth() + 1}/${new Date(lastBackupAt).getDate()}（${
                     backupDaysAgo === 0 ? "今日" : `${backupDaysAgo}日前`
                   }）`
-                : "まだ保存していません"}
+                : cloudOn ? "（ファイルはまだ保存していません）" : "まだ保存していません"}
               {exportPassword.trim() ? "／パスワード付き" : ""}
             </div>
             <button onClick={exportBoardData} disabled={backupBusy} style={styles.backupBtn}>
@@ -8795,10 +8884,12 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {screen === "home" && (matches || []).length > 0 && !backupBannerDismissed && (lastBackupAt == null || backupDaysAgo >= 7) && (
+      {screen === "home" && (matches || []).length > 0 && !backupBannerDismissed && (cloudOn ? cloudTrouble : (lastBackupAt == null || backupDaysAgo >= 7)) && (
         <div style={styles.backupBanner}>
           <span style={{ flex: 1 }}>
-            {lastBackupAt == null ? "まだバックアップしていません。" : `前回のバックアップから${backupDaysAgo}日たっています。`}
+            {cloudOn
+              ? (cloud.error === "full" ? "クラウドの容量がいっぱいで保存できていません。" : "クラウドに保存できていません（電波が戻ると自動で保存します）。")
+              : lastBackupAt == null ? "まだバックアップしていません。" : `前回のバックアップから${backupDaysAgo}日たっています。`}
           </span>
           <button onClick={exportBoardData} disabled={backupBusy} style={styles.backupBannerBtn}>
             今すぐ保存
@@ -8830,6 +8921,7 @@ export default function BattleRecord() {
                 ) : null}
               </div>
               <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{stats.overall.total}戦</div>
+              <TurnSplitLine turn={stats.overall.turn} color="#c6cde3" />
             </div>
           </div>
         ) : (
@@ -8840,6 +8932,7 @@ export default function BattleRecord() {
           {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
         <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
+        <div style={{ textAlign: "center" }}><TurnSplitLine turn={stats.overall.turn} color={th("#8a7a5c")} /></div>
         </>
         )}
 
@@ -8957,43 +9050,39 @@ export default function BattleRecord() {
             <div style={styles.empty}>この週の記録はありません。</div>
           ) : (
             <>
-          <LazyCharts h={250}>{(R) => (
-          <R.ResponsiveContainer width="100%" height={250}>
-            <R.PieChart>
-              <R.Pie
-                data={unifiedDeckWinRates}
-                dataKey="total"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                outerRadius={72}
-                label={renderUnifiedPieLabel}
-                labelLine={false}
-              >
-                {unifiedDeckWinRates.map((entry, i) => (
-                  <R.Cell key={i} fill={th(PIE_COLORS[i % PIE_COLORS.length])} />
+          {/* 円グラフだとデッキが多い時に読めないので、試合数つきの横棒にする（並び替え・全部表示つき） */}
+          <div style={{ display: "flex", gap: 6, margin: "2px 0 8px" }}>
+            {[["total", "試合数順"], ["rate", "勝率順"]].map(([k, l]) => (
+              <button key={k} onClick={() => setDeckRateSort(k)} style={{ ...styles.weekNavBtn, width: "auto", padding: "3px 10px", fontSize: 11.5, fontWeight: deckRateSort === k ? 800 : 500, opacity: deckRateSort === k ? 1 : 0.65 }}>{l}</button>
+            ))}
+          </div>
+          {(() => {
+            const rows = [...unifiedDeckWinRates].sort((a, b) =>
+              deckRateSort === "rate" ? shrunkRate(b.rate, b.win + b.lose) - shrunkRate(a.rate, a.win + a.lose) || b.total - a.total : b.total - a.total
+            );
+            const shown = deckRateAll ? rows : rows.slice(0, 10);
+            return (
+              <div style={{ display: "grid", gap: 6 }}>
+                {shown.map((r) => (
+                  <div key={r.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 7.5em) 1fr auto", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: th("#2b2620") }}>{r.name}</span>
+                    <div style={{ position: "relative", height: 10, borderRadius: 5, background: th("#e6ddc6"), overflow: "hidden", opacity: r.win + r.lose < FEW_GAMES ? 0.55 : 1 }}>
+                      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${r.win + r.lose > 0 ? r.rate : 0}%`, borderRadius: 5, background: r.rate >= 50 ? th("#b5432e") : th("#c9bda0") }} />
+                      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: th("#8a7a5c"), opacity: 0.5 }} />
+                    </div>
+                    <RateN rate={r.rate} n={r.win + r.lose} style={{ fontWeight: 700, color: th("#2b2620"), minWidth: "5.6em", textAlign: "right" }} />
+                  </div>
                 ))}
-              </R.Pie>
-              <R.Tooltip
-                contentStyle={{
-                  fontSize: 12,
-                  fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
-                  border: `1px solid ${th("#d9cfb8")}`,
-                  borderRadius: 4,
-                  background: th("#fdfaf4"),
-                }}
-                formatter={(value, name, props) => [
-                  `${props.payload.win}勝${props.payload.lose}敗${
-                    props.payload.draw ? `${props.payload.draw}分` : ""
-                  }（勝率${props.payload.rate.toFixed(0)}%）`,
-                  name,
-                ]}
-              />
-            </R.PieChart>
-          </R.ResponsiveContainer>
-          )}</LazyCharts>
+                {rows.length > 10 && (
+                  <button onClick={() => setDeckRateAll((v) => !v)} style={{ ...styles.weekNavBtn, width: "auto", justifySelf: "center", padding: "4px 14px", fontSize: 12 }}>
+                    {deckRateAll ? "上位10だけにする" : `すべて表示（${rows.length}）`}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           <div style={styles.recoNote}>
-            自分が使った時と相手が使った時の結果を合算した、デッキタイプごとの総合的な勝率です。円の大きさは対戦数を表します。
+            自分が使った時と相手が使った時の結果を合算した、デッキタイプごとの総合的な勝率です。（ ）は試合数、真ん中の線が50%です。
           </div>
             </>
           )}
@@ -9017,7 +9106,7 @@ export default function BattleRecord() {
               <div key={r.myDeck} style={styles.recoRow}>
                 <span style={styles.recoRank}>{i + 1}</span>
                 <span style={styles.recoDeckName}>{r.myDeck}</span>
-                <span style={styles.recoRate}>{r.expectedRate.toFixed(0)}%</span>
+                <RateN rate={r.expectedRate} n={r.sampleSize} style={styles.recoRate} />
               </div>
             ))}
           </div>
@@ -9035,7 +9124,7 @@ export default function BattleRecord() {
                     <span style={styles.recoComboLabel}>
                       {s.myDeck} <span style={styles.recoVs}>vs</span> {s.opponentDeck}
                     </span>
-                    <span style={styles.recoRate}>{s.rate.toFixed(0)}%</span>
+                    <RateN rate={s.rate} n={s.total} style={styles.recoRate} />
                   </div>
                 ))}
               </div>
@@ -9054,7 +9143,7 @@ export default function BattleRecord() {
                       <span style={styles.matchupSummaryText}>
                         {c.myDeck} vs {c.opponentDeck}
                       </span>
-                      <span style={styles.matchupSummaryRateGood}>{c.rate.toFixed(0)}%</span>
+                      <RateN rate={c.rate} n={c.total} style={styles.matchupSummaryRateGood} />
                     </div>
                   ))}
                 </div>
@@ -9065,7 +9154,7 @@ export default function BattleRecord() {
                       <span style={styles.matchupSummaryText}>
                         {c.myDeck} vs {c.opponentDeck}
                       </span>
-                      <span style={styles.matchupSummaryRateBad}>{c.rate.toFixed(0)}%</span>
+                      <RateN rate={c.rate} n={c.total} style={styles.matchupSummaryRateBad} />
                     </div>
                   ))}
                 </div>
@@ -9651,6 +9740,11 @@ export default function BattleRecord() {
 
                     {isOpen && (
                       <div style={styles.myDeckOppList}>
+                        {(() => {
+                          const l = (matches || []).filter((m) => (m.myDeck || "").trim() === row.name);
+                          const turn = { first: calcRecord(l.filter((m) => m.turnOrder === "first")), second: calcRecord(l.filter((m) => m.turnOrder === "second")) };
+                          return <div style={{ padding: "2px 4px 6px" }}><TurnSplitLine turn={turn} color={th("#8a7a5c")} /></div>;
+                        })()}
                         {oppRows.length === 0 && (
                           <div style={styles.empty}>対戦相手デッキの記録がありません。</div>
                         )}
@@ -10335,9 +10429,9 @@ export default function BattleRecord() {
                             <div key={`turn-${row.opponentDeck}`} style={styles.matchupTurnRow}>
                               <span style={styles.matchupTurnLabel}>vs {row.opponentDeck}</span>
                               <span style={styles.matchupTurnValue}>
-                                先手{row.firstRate != null ? `${row.firstRate.toFixed(0)}%` : "―"}
+                                先手{row.firstRate != null ? <RateN rate={row.firstRate} n={row.firstN} /> : "―"}
                                 　後手
-                                {row.secondRate != null ? `${row.secondRate.toFixed(0)}%` : "―"}
+                                {row.secondRate != null ? <RateN rate={row.secondRate} n={row.secondN} /> : "―"}
                               </span>
                             </div>
                           ))}
@@ -10587,9 +10681,24 @@ export default function BattleRecord() {
             setAlwaysReflect(false);
             setWinnerPromoManual("");
             setBest8PromoManual("");
+            {
+              const lv = readLive();
+              if (lv && lv.date === todayInputValue()) {
+                setLiveMode(true);
+                setLiveRound(lv.round || 1);
+                setLiveMore(false);
+                setMatchDate(lv.date);
+                setTournament(lv.tournament || "");
+                setMyDeck(lv.myDeck || "");
+                setMatchDeckList(lv.list || null);
+              } else {
+                if (lv) saveLive(null);
+                setLiveMode(false);
+              }
+            }
             setShowForm(true);
           }}
-          style={styles.fab}
+          style={{ ...styles.fab, transition: "transform .2s ease, opacity .2s ease", ...(fabHidden ? { transform: "translateY(120px)", opacity: 0, pointerEvents: "none" } : null) }}
           aria-label="対戦結果を追加"
         >
           <Plus size={24} color={GAME_THEME ? "#ffffff" : th("#fdfaf4")} strokeWidth={2.4} />
@@ -10609,10 +10718,10 @@ export default function BattleRecord() {
       {/* Add form modal */}
       {showForm && (
         <div style={styles.modalOverlay} onClick={closeForm}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+          <div id="dmlog-add-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <span style={styles.modalTitle}>
-                {editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : "対戦を記録"}
+                {editingId ? "対戦を編集" : batchMode ? "大会の結果をまとめて記録" : liveMode ? `大会中・${liveRound}回戦` : "対戦を記録"}
               </span>
               <button onClick={closeForm} style={styles.closeBtn} aria-label="閉じる">
                 <X size={18} />
@@ -10633,6 +10742,59 @@ export default function BattleRecord() {
                 >
                   大会をまとめて
                 </button>
+              </div>
+            )}
+
+            {!editingId && !batchMode && (
+              <div style={{ ...styles.backupCard, padding: "10px 12px", marginBottom: 12 }}>
+                <label style={{ ...styles.checkboxRow, margin: 0, fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
+                    checked={liveMode}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setLiveMode(on);
+                      setLiveMore(false);
+                      if (on) {
+                        // 今日すでにこの大会の記録があれば、その次の回戦から
+                        const done = (matches || []).filter((m) => toDateInputValue(m.date) === matchDate && (m.tournament || "").trim() === tournament.trim()).length;
+                        setLiveRound(done + 1);
+                        saveLive({ date: matchDate, tournament: tournament.trim(), myDeck, round: done + 1, list: matchDeckList || null });
+                      } else saveLive(null);
+                    }}
+                  />
+                  大会中モード（続けて記録する）
+                </label>
+                <div style={{ ...styles.hintText, marginTop: 4 }}>
+                  {liveMode
+                    ? "記録しても画面を閉じず、次の回戦をすぐ入れられます。大会名・デッキは引き継ぎます。"
+                    : "大会名とデッキを1回入れたら、あとは相手デッキ・勝敗・先後だけで続けて記録できます。"}
+                </div>
+                {liveMode && (() => {
+                  const today = (matches || [])
+                    .filter((m) => toDateInputValue(m.date) === matchDate && (m.tournament || "").trim() === tournament.trim())
+                    .sort((x, y) => (x.round || 0) - (y.round || 0) || (x.date < y.date ? -1 : 1));
+                  if (today.length === 0) return null;
+                  const w = today.filter((m) => m.result === "win").length, l = today.filter((m) => m.result === "lose").length;
+                  return (
+                    <div style={{ marginTop: 8, fontSize: 12.5 }}>
+                      <div style={{ fontWeight: 700, marginBottom: 4 }}>ここまで {w}勝{l}敗</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                        {today.map((m, k) => (
+                          <span key={m.id} style={{ ...styles.chip, cursor: "default", borderColor: m.result === "win" ? th("#b5432e") : undefined }}>
+                            {m.round || k + 1}. {m.result === "win" ? "○" : m.result === "lose" ? "●" : "△"} {m.opponentDeck || "相手不明"}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => { saveLive(null); setLiveMode(false); setShowForm(false); noteSaved(`大会の記録を終えました（${w}勝${l}敗）`); }}
+                        style={{ ...styles.backupBannerBtn, marginTop: 8 }}
+                      >
+                        大会を終える
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -10668,6 +10830,8 @@ export default function BattleRecord() {
               </div>
             )}
 
+            {/* 大会中モードでは回戦ごとの入力を短くするため、ポイント・順位の欄は出さない（大会別からあとで入れる） */}
+            {!(liveMode && !editingId && !batchMode) && (<>
             {/* 大会名を入れるまではポイント・順位・参加人数の欄を出さない（入力できないので、勝敗の欄を上に出す） */}
             {tournament.trim() && (<>
             <div style={styles.pointsRankRow}>
@@ -10798,6 +10962,7 @@ export default function BattleRecord() {
                 </div>
               </>
             )}
+            </>)}
 
             {!batchMode ? (
               <>
@@ -10833,6 +10998,7 @@ export default function BattleRecord() {
                   ))}
                 </div>
 
+                {(!liveMode || editingId || liveMore) && (<>
                 <label style={styles.fieldLabel}>対戦相手（任意）</label>
                 <input
                   value={opponent}
@@ -10840,6 +11006,7 @@ export default function BattleRecord() {
                   placeholder="例：たなかさん／未記入でも可"
                   style={styles.input}
                 />
+                </>)}
 
                 <label style={styles.fieldLabel}>相手のデッキタイプ（任意）</label>
                 <input
@@ -10865,6 +11032,9 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                {liveMode && !editingId && !liveMore && myDeck.trim() ? (
+                  <div style={{ ...styles.hintText, margin: "4px 0 10px" }}>自分のデッキ：<b>{myDeck}</b></div>
+                ) : (<>
                 <label style={styles.fieldLabel}>自分の使用デッキ（任意）</label>
                 <input
                   value={myDeck}
@@ -10889,6 +11059,9 @@ export default function BattleRecord() {
                   </div>
                 )}
 
+                </>)}
+
+                {(!liveMode || editingId || liveMore) && (<>
                 {deckOk && (<>
                 <label style={styles.fieldLabel}>使ったデッキリスト（任意）</label>
                 <MatchDeckListPicker
@@ -10912,9 +11085,15 @@ export default function BattleRecord() {
                   placeholder="一言メモ"
                   style={styles.input}
                 />
+                </>)}
+                {liveMode && !editingId && (
+                  <button onClick={() => setLiveMore((v) => !v)} style={{ ...styles.weekNavBtn, width: "auto", padding: "4px 12px", fontSize: 12, margin: "2px 0 10px" }}>
+                    {liveMore ? "くわしい欄をとじる" : "くわしく入れる（相手の名前・カード・メモ・デッキ）"}
+                  </button>
+                )}
 
                 <button onClick={addMatch} style={styles.submitBtn}>
-                  {editingId ? "更新する" : "記録する"}
+                  {editingId ? "更新する" : liveMode ? `${liveRound}回戦を記録して次へ` : "記録する"}
                 </button>
               </>
             ) : (
