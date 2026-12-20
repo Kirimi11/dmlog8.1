@@ -16,6 +16,10 @@ import SyncGate from "./cloud/SyncGate.jsx";
   else idle(() => loadCards().catch(() => {}), { timeout: 2000 });
 }
 
+// 担当 imgfast：カード画像を端末に保存する仕組み（public/sw.js）。画像のほかの通信には手を出さない
+if ("serviceWorker" in navigator && import.meta.env.PROD)
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+
 // CPU対戦（実験）：?cpu=1 で開いたときは、CPUの画面だけを出す
 const CpuHost = React.lazy(() => import("./CpuHost.jsx"));
 const isCpu = new URLSearchParams(location.search).has("cpu");

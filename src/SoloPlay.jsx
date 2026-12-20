@@ -7,7 +7,7 @@ import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
-import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen } from "./cards.jsx";
+import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
@@ -334,6 +334,41 @@ const groupRestrictions = (own, theirs) => {
 const SH_ADD = "#2f9e8f"; // あとから増えたシールドの印の色
 // EXライフ：どのクリーチャーのシールドかを色で結ぶ（バトルゾーンの並び順で色を決める）
 const EX_COLORS = ["#d9822b", "#7b5cd6", "#d6457a", "#3b82c4", "#5a9e3a", "#b8860b"];
+// 担当 tapview（2026-12-20）：一覧や効果で選ぶ画面で、タップ中は横向き＋暗く、アンタップ中は縦向きのまま明るく見せる
+function TapWrap({ tap, children }) {
+  return (
+    <div style={{ position: "relative", width: "100%", aspectRatio: "5 / 7", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ width: "100%", transform: tap ? "rotate(90deg) scale(.71)" : "none", filter: tap ? "brightness(.5) saturate(.5)" : "none", transition: "transform .2s, filter .2s" }}>{children}</div>
+    </div>
+  );
+}
+function TapTag({ tap }) {
+  return (
+    <span style={{ position: "absolute", left: "50%", bottom: 2, transform: "translateX(-50%)", zIndex: 2, fontSize: 9.5, fontWeight: 800, lineHeight: "15px", padding: "0 6px", borderRadius: 8, whiteSpace: "nowrap", pointerEvents: "none", background: tap ? "rgba(20,24,36,.9)" : "#2f9e62", color: tap ? "#c9cfdd" : "#fff", border: tap ? "1px solid #6b7280" : "1px solid #8be3b0" }}>
+      {tap ? "タップ中" : "アンタップ"}
+    </span>
+  );
+}
+function TapCount({ ids, cards, P }) {
+  const t = ids.filter((id) => cards[id] && cards[id].tap).length;
+  return (
+    <div data-tapcount style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, margin: "4px 0 2px" }}>
+      <span style={{ padding: "1px 8px", borderRadius: 9, background: "#2f9e62", color: "#fff", fontWeight: 800 }}>アンタップ {ids.length - t}枚</span>
+      <span style={{ padding: "1px 8px", borderRadius: 9, background: "rgba(20,24,36,.9)", color: "#c9cfdd", border: "1px solid #6b7280", fontWeight: 800 }}>タップ中 {t}枚</span>
+      <span style={{ color: P.sub, fontSize: 11 }}>横向きで暗いカードがタップ中</span>
+    </div>
+  );
+}
+// 担当 shieldview（2026-12-20）：シールドの状態の印（EXライフ・効果で見た・あとから追加・束・表向き）
+function shieldTags(c, ex, exC, owner) {
+  const out = [];
+  if (ex) out.push({ t: "EXライフ", bg: exC, d: `《${owner}》のエクストラライフ` });
+  if (c.up) out.push({ t: "表向き", bg: "#b8860b", d: "表向きのシールド" });
+  if (c.peekd && !c.up) out.push({ t: "見た", bg: "#2b7fd4", d: "効果で中身を見たシールド" });
+  if (!c.up && !c.sh0 && !ex) out.push({ t: "追加", bg: SH_ADD, d: "あとから増えたシールド" });
+  if ((c.under || []).length > 0) out.push({ t: `束${c.under.length + 1}`, bg: "#6a4fb3", d: `${c.under.length + 1}枚で1つのシールド` });
+  return out;
+}
 function exOwners(st) {
   const own = {}; // シールドのid → { owner, k }
   const of = {}; // クリーチャーのid → { k, n }
@@ -784,6 +819,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
+  useEffect(() => warmCardImages(rows.map((x) => x.c)), [rows]); // 担当 imgfast：デッキのカード画像を先に読んでおく
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
   const [hist, setHist] = useState(() => ({ entries: [{ label: "ゲーム開始（シャッフル・シールド5枚・手札5枚）", turn: 0, st: setup(rows, true) }], idx: 0 }));
   const st = hist.entries[hist.idx].st;
@@ -3847,6 +3883,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     c.under = [];
     // 担当 a（10回目）：バトルゾーンを離れた時に下にあったカード（「下にあったカードをすべて〜」で使う。src/fx/a10.js の wasU）
     if (from === "battle" && to !== "battle") c.wasU = under.slice();
+    if (from !== to) delete c.peekd; // 担当 shieldview：ゾーンを移ったら「見た」の印は消す
     if (o.bottom) s.z[to].push(id);
     else if (to === "deck" || to === "gr") s.z[to].unshift(id);
     else s.z[to].push(id);
@@ -10292,7 +10329,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick" && x.to === "view") {
-      change(`効果：シールド${ids.length}つを見た`, () => {});
+      change(`効果：シールド${ids.length}つを見た`, (s) => ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], peekd: 1 }))); // 担当 shieldview：見たシールドに印
       fxRef.current = { ...fxRef.current, moved: ids }; // 続く「そのシールドに含まれるカードを〜」で使う
       if (cpuMode) return fxNext();
       return setSeeView({ ids });
@@ -12313,6 +12350,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <span style={{ color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px" }}>EX</span>
           </span>
         )}
+        {c.peekd && !c.up && <span title="効果で中身を見たシールド" style={{ position: "absolute", right: -3, bottom: -4, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: "#2b7fd4", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>見</span> /* 担当 shieldview */}
         {added && <span style={{ position: "absolute", right: -3, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 2px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>追</span>}
         {(c.under || []).length > 0 && (
           <span title={`シールドの束（${c.under.length + 1}枚で1つ）`} style={{ position: "absolute", left: 1, top: -5, zIndex: 3, minWidth: 14, height: 14, padding: "0 3px", borderRadius: 7, background: "#6a4fb3", color: "#fff", fontSize: 9, fontWeight: 800, lineHeight: "14px", textAlign: "center", pointerEvents: "none" }}>
@@ -13571,7 +13609,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const mustPick = (!!(x.h3 || x.forOpp) && !x.may && !x.upTo && !x.sumMin && !x.difName && !x.difCiv && cands.length > 0 && fx.kind === "oppfx") || eitherMustC(x, !!(vs && oppSnap), cands.length, oppLegalN); // 担当 leftover-c：どちらのクリーチャーでもよい「必ず選ぶ」効果
                 // 担当 leftover-c：どちらでもよい効果は、相手にも選べるものがあれば自分のを自動では選ばない（相手のを選べるように）
                 if (mustPick && !fx.all && cands.length > 0 && cands.length <= lim && !(x.either && oppLegalN > 0)) mustAutoRef.current = { key: `${fx.key || fx.name}:${fx.i}:${cands.join(",")}`, ids: cands.slice() };
-                const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up;
+                const showFace = (id) => x.from === "deck" || x.from === "look" || x.from === "under" || st.cards[id].up || (!!st.cards[id].peekd && zoneOf(st, id) === "shield"); // 担当 shieldview：自分が効果で見たシールドは表を見せる
+                const tapIds = zoneIds.filter((id) => ["mana", "battle"].includes(zoneOf(st, id))); // 担当 tapview
+                const shIds = zoneIds.filter((id) => zoneOf(st, id) === "shield"); // 担当 shieldview
                 // 盤面でも候補を光らせ、タップで選べるようにする（下の一覧と同じ選び方）
                 {
                   const fk = fx.key;
@@ -13623,20 +13663,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       ))}
                     {x.allOf && <div style={{ fontSize: 11.5, color: allNg ? P.accent : P.sub, marginTop: 2 }}>{allNg ? `すべてが「${x.allCond}」ではないので、出せません（「次へ」で進めてください）` : `すべて「${x.allCond}」なので使えます`}</div>}
                     {x.f && x.f.loose && <div style={{ fontSize: 11, color: P.sub }}>条件は読み取れなかったので、すべてのカードから選べます。</div>}
-                    {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（暗いカードは対象外）</div>}
+                    {ok.length < zoneIds.length && !fx.all && <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>条件に合うカード {ok.length}枚（{tapIds.length ? "枠のないカード" : "暗いカード"}は対象外）</div>}
+                    {tapIds.length > 0 && <TapCount ids={tapIds} cards={st.cards} P={P} /> /* 担当 tapview */}
+                    {shIds.length > 0 && shIds.some((id) => shieldTags(st.cards[id], exo.own[id], null, "").length) && <div data-shlegend style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>シールドの印：EXライフ＝エクストラライフ／見た＝効果で中身を見た／追加＝あとから増えた／束＝重なって1つ／表向き</div> /* 担当 shieldview */}
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, maxHeight: 260, overflowY: "auto" }}>
                       {zoneIds.map((id) => {
                         const on = fx.sel.includes(id);
                         const can = cands.includes(id) && (on || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)));
+                        const tz = tapIds.includes(id); // 担当 tapview：マナ・バトルのカードはタップの向きを見せる
+                        const inSh = shIds.includes(id); // 担当 shieldview
+                        const shEx = inSh ? exo.own[id] : null;
+                        const shTags = inSh ? shieldTags(st.cards[id], shEx, shEx ? EX_COLORS[shEx.k % EX_COLORS.length] : null, shEx && st.cards[shEx.owner] ? st.cards[shEx.owner].n : "") : [];
                         return (
                           <div key={id} style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, opacity: !can ? 0.35 : 1 }}>
                             <div
                               data-pcand={id /* CPUが自分のカードを選ぶ目印 */}
                               data-cpuval={costOf(st.cards[id].c) || 0}
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
-                              style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
+                              style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : (tz || inSh) && can ? "2px dashed #5ec8ff" : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
-                              {showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {tz ? <TapWrap tap={!!st.cards[id].tap}>{showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}</TapWrap> : showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {tz && <TapTag tap={!!st.cards[id].tap} /> /* 担当 tapview */}
+                              {shTags.length > 0 && (
+                                <span style={{ position: "absolute", left: 2, bottom: 2, right: 2, zIndex: 2, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>
+                                  {shTags.map((g) => <span key={g.t} title={g.d} style={{ fontSize: 9, fontWeight: 800, lineHeight: "14px", padding: "0 4px", borderRadius: 7, background: g.bg, color: "#fff", whiteSpace: "nowrap" }}>{g.t}</span>)}
+                                </span>
+                              ) /* 担当 shieldview */}
                               {on && <span style={{ position: "absolute", left: 3, top: 3, minWidth: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{lim === 1 ? "✓" : fx.sel.indexOf(id) + 1}</span>}
                               {showFace(id) && (
                                 <button
@@ -15884,6 +15936,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               ✨ 光っているカードは、いまこのゾーンから使えます（タップして選ぶと使うボタンが出ます）
             </div>
           ) /* 担当 zonemark */}
+          {(pile === "mana" || pile === "battle") && pileIds.length > 0 && <TapCount ids={pileIds} cards={st.cards} P={P} /> /* 担当 tapview */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 8, paddingTop: 6 }}>
             {pileIds.map((id, i) => {
               const on = picked.includes(id);
@@ -15891,11 +15944,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 山札・超GRの一覧はサーチ用に表を見せる。裏向きのシールドは裏のまま
               const showFace = pile === "deck" || pile === "gr" || c.up;
               return (
-                <div key={id} data-zm={zoneMarks.has(id) ? "1" : undefined} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap && !zoneMarks.has(id) ? 0.55 : 1 }}>
+                <div key={id} data-zm={zoneMarks.has(id) ? "1" : undefined} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 5, opacity: c.tap && !zoneMarks.has(id) && pile !== "mana" && pile !== "battle" ? 0.55 : 1 }}>
                   {zoneMarks.has(id) && <ZmRing r={5} />}
                   {zoneMarks.has(id) && <ZmBadge label={zoneMarks.get(id)} style={{ top: -6, fontSize: 9.5, lineHeight: "15px" }} /> /* 担当 zonemark */}
-                  {c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
-                  {showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
+                  {pile === "shield" && (() => {
+                    const ex = exo.own[id];
+                    const tg = shieldTags(c, ex, ex ? EX_COLORS[ex.k % EX_COLORS.length] : null, ex && st.cards[ex.owner] ? st.cards[ex.owner].n : "");
+                    return tg.length ? <span style={{ position: "absolute", left: 2, bottom: 2, right: 2, zIndex: 2, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>{tg.map((g) => <span key={g.t} style={{ fontSize: 9, fontWeight: 800, lineHeight: "14px", padding: "0 4px", borderRadius: 7, background: g.bg, color: "#fff", whiteSpace: "nowrap" }}>{g.t}</span>)}</span> : null;
+                  })() /* 担当 shieldview */}
+                  {pile === "mana" || pile === "battle" ? <TapTag tap={!!c.tap} /> : c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
+                  {pile === "mana" || pile === "battle" ? (
+                    <TapWrap tap={!!c.tap}>{showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}</TapWrap>
+                  ) : showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
                   {on && (
                     <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       {picked.indexOf(id) + 1}
