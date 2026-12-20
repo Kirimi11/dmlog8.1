@@ -325,6 +325,10 @@ export function restrictNotesS2(card) {
   if (noteCache.has(e)) return noteCache.get(e);
   const dummy = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "ブロッカー\nスピードアタッカー" };
   const out = sentsS2(card).filter((s) => {
+    // 担当 silent：ほかで自動で処理している文は「手で確かめる」に出さない
+    //   エグザイルの名前の制限（a20 の exileBlocked）・タマシード/クリーチャーの「〜なければクリーチャーとして扱わない」（SoloPlay の tamaCreRule）
+    if (/^自分の他の、?名前に《[^》]+》とある(?:エグザイル・)?クリーチャー(?:は|を)、?(?:バトルゾーンに)?出(?:せない|すことはできない)$/.test(s)) return false;
+    if (/^(?:自分の、?(?:光|水|闇|火|自然)の、?クリーチャーまたは(?:(?:光|水|闇|火|自然)の)?タマシードが合計\d+つ以上|自分の墓地にカードが\d+枚以上)なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない$/.test(s)) return false;
     if (!NOTE_RX.test(s) || /時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return false;
     const one = { ...card, e: s + "。", b: [] };
     const hit =
