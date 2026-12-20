@@ -116,6 +116,15 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(d.k === "oact" && d.sumMax === 5 && d.to === "mana", "コストの合計・マナゾーンに置く（リャンジャオ）");
 }
 
+// ⑩ 5回目：「（条件、）このクリーチャーは破壊されない／離れない」を、とどまる置換として処理する
+{
+  const S7b = await import(new URL("../src/fx/s7.js", import.meta.url).href);
+  const st = (n) => S7b.s7Rules(card(n)).filter((r) => r.k === "stay");
+  ok(st("不死身のブーストグレンオー").some((r) => r.who === "self" && r.ev === "destroy" && !r.cond), "ブーストグレンオー：破壊されない");
+  ok(st("凶鬼000号 ゼロヴォイド").some((r) => r.ev === "destroy" && /10枚以上/.test(r.cond)), "ゼロヴォイド：墓地10枚以上なら破壊されない");
+  ok(st("アウルーリー-T8").some((r) => r.ev === "leave" && /シールドがなければ/.test(r.cond)), "アウルーリー：シールドがなければ離れない");
+}
+
 // ④ ループの省略（マナが全部アンタップする・特定のカード以外アンタップできる）
 {
   const mk = (tapM, tapB) => ({ turn: 3, z: { mana: ["m1", "m2", "m3"], battle: ["b1", "b2"], hand: ["h1"], grave: [], shield: [], deck: [] }, cards: { m1: { n: "M", tap: tapM[0] }, m2: { n: "M", tap: tapM[1] }, m3: { n: "N", tap: tapM[2] }, b1: { n: "X", tap: tapB[0] }, b2: { n: "Y", tap: tapB[1] }, h1: { n: "H" } } });

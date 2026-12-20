@@ -336,6 +336,12 @@ function parseOne(s) {
     if ((m = t.match(/^(相手|自分)のターン中(?:に)?、?/))) (turn = m[1] === "相手" ? "opp" : "me"), (t = t.slice(m[0].length));
     let pre = null;
     if ((m = t.match(new RegExp(`^(バトルゾーンに自分のクリーチャーが\\d+体以上あれば)、`)))) (pre = m[1]), (t = t.slice(m[0].length));
+    // 担当 silent：「（条件、）このクリーチャーは破壊されない」「〜、このクリーチャーは（バトルゾーンを）離れない」→ 破壊される（離れる）時、かわりにとどまる と同じに扱う
+    {
+      const nm = t.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンを)?(破壊されない|離れない)$`));
+      const wo = nm && whoOf("このクリーチャー");
+      if (wo) return [{ k: "stay", ...wo, ev: nm[2] === "破壊されない" ? "destroy" : "leave", notGrave: false, untap: false, cond: [pre, nm[1]].filter(Boolean).join("、") || null, turn }];
+    }
     const sm = t.match(
       new RegExp(
         `^(このクリーチャー|自分の(?:他の)?[^、。]{0,24}?)が(?:、)?(?:バトルゾーンを|バトルゾーンから)?(?:(自分の)?墓地以外の(?:どこか|ゾーン)に)?(離れる|破壊される|置かれる)時(にアンタップしていたら)?、(?:${COND}、)?(?:(?:このクリーチャーは|そのクリーチャーは)?(?:バトルゾーンを)?離れる|墓地に置かれる|墓地に置く)?かわりに、?(?:バトルゾーンに)?(?:とどまる|留まる)$`,
