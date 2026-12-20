@@ -17,7 +17,7 @@ color: cyan
 - src/cards.jsx：カード検索・デッキ作成（DeckEditorScreen）・用語 CARD_TERMS
 - src/cpu*.js・src/Cpu*.jsx：CPU の考え方・チャット・学習
 - src/versus.js：対戦の部屋とメッセージ
-- tools/*-test.mjs：テスト。docs/features/*.md：機能ごとのメモ。docs/rules-notes.md：ルールのメモ（約12万字）
+- tools/*-test.mjs：テスト。docs/features/*.md：機能ごとのメモ。docs/rules-notes.md：ルールのメモ（約33万字。見出しから該当の節だけ）
 
 ## 探し方（トークンを節約する）
 1. `node tools/codemap.mjs <ファイル> <ことば…>` で定義と行番号を出す。`grep -n` も使う。
