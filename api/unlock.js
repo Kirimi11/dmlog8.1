@@ -10,6 +10,7 @@
 //   POST { op: "start", feature, code }            → { rid } LINE にコードを送った / 401 code / 429 limit / 502 line / 503 off
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
+//   POST { op: "start", feature: "build", tokens: { lab } } → CPUと構築する：パスワードのかわりに実験機能の券を確かめて LINE にコードを送る
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -17,6 +18,8 @@ const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TO
 const FEATURES = {
   deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
   lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
+  // CPUと構築する（2026-12-20〜）：実験機能を開いた端末だけが、パスワードなしで LINE のコードを頼める（実験機能の券がパスワードのかわり）
+  build: { needs: "lab", name: "CPUと構築する" },
 };
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
@@ -86,6 +89,8 @@ const lineOk = () => relayOk() || !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && pr
 const hashOk = (f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "");
 // 2つの機能は同時に切りかえる（片方だけだと、実験機能の端末の記録からデッキ機能が開けてしまうため）
 export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && lineOk() && storeOk();
+// 前の機能（実験機能）を開いた券があるか
+const needOk = (f, tokens) => !FEATURES[f].needs || tokenOk((tokens || {})[FEATURES[f].needs], FEATURES[f].needs);
 function secret() {
   // パスワードを変えても、開いた端末はそのまま（全部の端末を閉じたいときは UNLOCK_SECRET を変える）
   const s = process.env.UNLOCK_SECRET || `${process.env.LINE_CHANNEL_ACCESS_TOKEN || ""}|${TOKEN || ""}`;
@@ -144,14 +149,16 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return res.status(405).json({ error: "method" });
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const op = body.op;
-    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab") });
+    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab"), build: ready("build") });
     if (op === "check") {
       const t = body.tokens || {};
-      const on = { deck: ready("deck"), lab: ready("lab") };
+      const on = { deck: ready("deck"), lab: ready("lab"), build: ready("build") };
       const lab = on.lab && tokenOk(t.lab, "lab");
       // 実験機能の券があればデッキ機能も開いている
       const deck = on.deck && (tokenOk(t.deck, "deck") || lab);
-      return res.status(200).json({ deck, lab, on });
+      // CPUと構築するは、実験機能も開いているときだけ
+      const build = on.build && lab && tokenOk(t.build, "build");
+      return res.status(200).json({ deck, lab, build, on });
     }
     const f = body.feature;
     if (!FEATURES[f]) return res.status(400).json({ error: "bad" });
@@ -160,8 +167,12 @@ export default async function handler(req, res) {
     if (await over(`dmun:ip:${ip}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
 
     if (op === "start") {
-      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-      if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
+      if (FEATURES[f].needs) {
+        if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
+      } else {
+        const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
+        if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
+      }
       if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
       const otp = String(randomInt(0, 1e6)).padStart(6, "0");
       const rid = randomBytes(16).toString("hex");
@@ -189,6 +200,7 @@ export default async function handler(req, res) {
       // 使い捨て（同時に2回送られても、消せたほうだけに券を出す）
       const [gone] = await redis([["DEL", `dmun:otp:${rid}`]]);
       if (!gone) return res.status(410).json({ error: "expired" });
+      if (FEATURES[f].needs && !needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
       return res.status(200).json({ token: makeToken(f) });
     }
     return res.status(400).json({ error: "bad" });

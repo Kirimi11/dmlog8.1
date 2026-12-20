@@ -1,0 +1,12 @@
+# CPUと構築する（試作・2026-12-20〜）
+
+実験機能（CPU対戦）を開いた端末だけ。デッキの入口のタイル「CPUと構築する」（BattleRecord.jsx の deckHub "cobuild" → src/build/BuildScreen.jsx を遅れて読む）。
+- 解放：パスワードなし。実験機能の券（dmlog_unlock_lab）をサーバーに見せると持ち主の LINE に6桁のコード → 券 dmlog_unlock_build・印 dmlog_build_on（api/unlock.js の feature "build"・cpuLock.js の startBuildUnlock / finishBuildUnlock / buildOn）。起動時の checkUnlocks で実験機能の券ごと確かめる。サーバーの準備がまだなら実験機能の端末はそのまま開く。書き出しには入れない。
+- 流れ：①聞き取り（buildHear.js：軸・レギュレーション・捨ててよい対面・入れたい/使いたくない・好み。読めない答えは端末の Gemini キーで読む）②案（buildGen.js：定番型・王道・速攻・受け重視・ランプ・踏み倒し・環境メタ・新案から型のちがう5〜10個）③選ぶ ④CPUの試合（buildTest.js：src/cpuSim.js の簡単な対戦を読むだけで使い、環境の各デッキに40試合。侵略・メクレイドなどで早く出せるカードはコストを直して cardCache に入れる）⑤直す（抜く/入れる＋一言）→ 試し直す。
+- カードの理解（buildCards.js）：役わり（初動・加速・ドロー・除去・受け・軽減・墓地肥やし・踏み倒し・切り札など）、出し方（侵略・革命チェンジ・D・D・D・キリフダッシュ・J・O・E・シンパシー・G・ゼロ・墓地から・進化）、ほかのカードにしてあげられること（メクレイド・手札/山札から踏み倒し・墓地から出す・軽減・墓地肥やし）、つながり（linkOf）と実際に出せるターン（landTurn）。
+- 安定感（buildSolo.js）：一人回しで初動ターン・事故率（2・3ターン目に何も使えない）・切り札の着地ターンの分布と出し方、起点のカードを1枚増減したときの変化（enablerNeeds）。
+- 環境（buildEnv.js）：public/tier-lists.json（DUEL HUB の CS 結果・オリジナル）。重み＝使用率（rate と、4週以内の取りこんだ使用率の平均）×強さ（入賞率の数が公開されていないので、優勝÷入賞を 25% に寄せた値）。捨ててよい対面は重み0、「おまかせ」は重みの低いほうから合計6%まで。
+- 学習（buildLearn.js）：localStorage dmlog_build_learn（直し・選んだ案・試した結果・判断の理由 codes を構造化して残す。書き出し・引き継ぎコードに入る。まとめは mergeBuildLearn）、持っているカード dmlog_build_owned。精度＝採用率・試した案の平均勝率・1案あたりの直した枚数。
+- 自動で処理できないカード（buildAuto.js）：tools/auto-count.mjs と同じ数え方で、案に出たカードだけ調べる。
+- テスト：node tools/cobuild-test.mjs、解放は tools/unlock-test.mjs。
+- 限り（試作）：試合は簡単な対戦なので、ループ・こまかい効果の強さは出ない。環境のデッキはオリジナルだけ（アドバンスを選んでも相手はオリジナルのリスト）。新案の探索は軽め（共起0でつながりの強いカードを多めに入れた1案を、少ない試合でふるう）。

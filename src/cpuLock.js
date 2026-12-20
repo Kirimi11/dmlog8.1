@@ -5,7 +5,8 @@
 // サーバーの準備（環境変数）がまだの機能だけは、前と同じ端末だけの判定（下の HASH）で開ける。
 const LAB = "dmlog_lab";
 const DECK = "dmlog_deck_on";
-const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck" };
+const BUILD = "dmlog_build_on"; // CPUと構築する（実験機能のあとに開ける。2026-12-20〜）
+const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck", build: "dmlog_unlock_build" };
 // サーバーの準備がまだのときだけ使う（前からの判定。SHA-256 の値だけ置く）
 const SALT = { lab: "dmlog-lab:", deck: "dmlog-deck:" };
 const HASH = {
@@ -61,8 +62,49 @@ async function call(body) {
 }
 function open(f, token) {
   if (token) set(TOK[f], token);
-  set(f === "lab" ? LAB : DECK, "1");
+  set(f === "lab" ? LAB : f === "build" ? BUILD : DECK, "1");
   if (f === "lab") set(DECK, "1");
+}
+// CPUと構築する：実験機能を開いた端末だけ
+export function buildOn() {
+  return labOn() && get(BUILD) === "1";
+}
+// 1段目：パスワードのかわりに実験機能の券を送り、LINE にコードを送ってもらう。
+// { step: "otp", rid } / { ok: true }（サーバーの準備がまだ：実験機能を開いた端末ならそのまま開く）/ { error: "need" | "limit" | "line" | "net" }
+export async function startBuildUnlock() {
+  if (!labOn()) return { error: "need" };
+  let r;
+  try {
+    r = await call({ op: "start", feature: "build", tokens: { lab: get(TOK.lab) } });
+  } catch {
+    return { error: "net" };
+  }
+  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid };
+  if (r.status === 503 || r.status === 404) {
+    open("build", null);
+    return { ok: true };
+  }
+  if (r.status === 403) return { error: "need" };
+  if (r.status === 429) return { error: "limit" };
+  if (r.status === 502) return { error: "line" };
+  return { error: "net" };
+}
+export async function finishBuildUnlock(rid, otp) {
+  let r;
+  try {
+    r = await call({ op: "verify", feature: "build", rid, otp, tokens: { lab: get(TOK.lab) } });
+  } catch {
+    return { error: "net" };
+  }
+  if (r.status === 200 && r.token) {
+    open("build", r.token);
+    return { ok: true };
+  }
+  if (r.status === 410) return { error: "expired" };
+  if (r.status === 429) return { error: "limit" };
+  if (r.status === 401) return { error: "otp" };
+  if (r.status === 403) return { error: "need" };
+  return { error: "net" };
 }
 
 // 1段目：パスワードを送る。結果は
@@ -112,9 +154,9 @@ export async function finishUnlock(f, rid, otp) {
 export async function checkUnlocks() {
   let r;
   try {
-    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab) } });
+    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab), build: get(TOK.build) } });
   } catch {
-    return { deck: deckOn(), lab: labOn() };
+    return { deck: deckOn(), lab: labOn(), build: buildOn() };
   }
   if (r.status === 200 && r.on) {
     if (r.on.lab && !r.lab) {
@@ -125,8 +167,12 @@ export async function checkUnlocks() {
       set(DECK, null);
       set(TOK.deck, null);
     }
+    if (r.on.build && !r.build) {
+      set(BUILD, null);
+      set(TOK.build, null);
+    }
   }
-  return { deck: deckOn(), lab: labOn() };
+  return { deck: deckOn(), lab: labOn(), build: buildOn() };
 }
 
 // 前と同じ名前で残す（1段で開いたときだけ true。LINE のコードが要るときは false）

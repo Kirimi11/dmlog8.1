@@ -42,7 +42,7 @@ const t = (name, fn) => fn().then(() => { ok++; console.log("OK " + name); }, (e
 
 await t("status", async () => {
   const r = await call({ op: "status" });
-  assert.deepEqual(r.body, { deck: true, lab: true });
+  assert.deepEqual(r.body, { deck: true, lab: true, build: true });
 });
 await t("パスワード違い", async () => {
   const r = await call({ op: "start", feature: "deck", code: "WRONG" });
@@ -82,6 +82,26 @@ await t("券の確認・書きかえた券は通らない", async () => {
   const lab = await call({ op: "check", tokens: { lab: makeToken("lab") } });
   assert.equal(lab.body.deck, true, "実験機能の券でデッキ機能も開く");
 });
+await t("CPUと構築する：実験機能の券がないと頼めない・券があればLINEのコードで開く", async () => {
+  const before = sent.length;
+  const no = await call({ op: "start", feature: "build", code: PASS });
+  assert.equal(no.status, 403, "パスワードでは開かない");
+  const no2 = await call({ op: "start", feature: "build", tokens: { lab: makeToken("deck") } });
+  assert.equal(no2.status, 403, "デッキ機能の券では開かない");
+  assert.equal(sent.length, before);
+  const labT = makeToken("lab");
+  const r = await call({ op: "start", feature: "build", tokens: { lab: labT } });
+  assert.equal(r.status, 200);
+  assert.match(sent[before], /CPUと構築する/);
+  const otp = sent[before].match(/(\d{6})/)[1];
+  const good = await call({ op: "verify", feature: "build", rid: r.body.rid, otp, tokens: { lab: labT } });
+  assert.equal(good.status, 200);
+  assert.ok(tokenOk(good.body.token, "build"));
+  const c = await call({ op: "check", tokens: { lab: labT, build: good.body.token } });
+  assert.equal(c.body.build, true);
+  const c2 = await call({ op: "check", tokens: { build: good.body.token } });
+  assert.equal(c2.body.build, false, "実験機能の券がなければ閉じる");
+});
 await t("コードは5回外すと使えなくなる", async () => {
   const before = sent.length;
   const r = await call({ op: "start", feature: "lab", code: PASS });
@@ -117,4 +137,4 @@ await t("準備がまだの機能は off", async () => {
   assert.equal(c.body.on.lab, false);
   assert.equal(s.body.deck, false, "片方だけの準備では、両方とも前のまま");
 });
-console.log(`unlock: ${ok}/9 OK`);
+console.log(`unlock: ${ok}/10 OK`);

@@ -6,6 +6,7 @@
 import { mergeAsk } from "./cpuAskLimit.js";
 import { mergeLater } from "./cpuLater.js";
 import { mergeLoops } from "./loopFind.js"; // 担当 loop2：保存したループ
+import { mergeBuildLearn } from "./build/buildLearn.js"; // CPUと構築する：直しの記録
 
 const time = (x, ...ks) => {
   for (const k of ks) {
@@ -440,6 +441,16 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
       if (!isObj(b) || !isObj(b.w)) return cur;
       if (!isObj(a) || !isObj(a.w)) return inc;
       return (+b.games || 0) > (+a.games || 0) || ((+b.games || 0) === (+a.games || 0) && (+b.at || 0) > (+a.at || 0)) ? inc : cur;
+    }
+    case "dmlog_build_learn": // CPUと構築する：直しの記録（セッションは両方、点の調整は大きいほう）
+      return J(mergeBuildLearn(jp(cur, null), jp(inc, null)));
+    case "dmlog_build_owned": {
+      // 持っているカード：多いほう
+      const a = jp(cur, {});
+      const b = jp(inc, {});
+      const out = isObj(a) ? { ...a } : {};
+      if (isObj(b)) Object.entries(b).forEach(([n, q]) => (out[n] = Math.max(+out[n] || 0, +q || 0)));
+      return J(out);
     }
     case "dmlog_vs_passes": {
       const a = [...jp(cur, []), ...jp(inc, [])].filter((x) => typeof x === "string");
