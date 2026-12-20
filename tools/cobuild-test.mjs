@@ -159,6 +159,39 @@ await t("持っていないカードの印と代わりの候補", async () => {
   const m = G.missingOf(gen.cands[1], gen.pool, ctx3);
   assert.ok(m.length > 0 && !m.some((x) => x.n === "ジョギラゴン＆ジョニー 〜Jの旅路〜"));
 });
+await t("おまかせ：軸を決めなくても、環境に強そうな軸と新案から型のちがう案", async () => {
+  let r = H.parseLocal("おまかせで", "axis", H.emptyPrefs(), ctx, env);
+  assert.ok(r.understood && r.prefs.axis.auto);
+  assert.notEqual(H.nextSlot(r.prefs), "axis");
+  const simWr = Object.fromEntries(env.decks.map((d, i) => [d.key, 0.3 + i * 0.05]));
+  const axes = G.autoAxes(ctx, env, { simWr });
+  assert.ok(axes.filter((a) => a.kind === "env").length >= 2);
+  assert.ok(axes.every((a) => a.why));
+  const g = G.generate({ axis: { auto: true }, reg: "original", discard: [] }, ctx, env, { simWr });
+  assert.ok(g.cands.length >= 4, String(g.cands.length));
+  assert.ok(new Set(g.cands.map((c) => c.axisName)).size >= 2, "軸が2つ以上");
+  g.cands.forEach((c) => {
+    assert.ok(c.axisWhy && c.axisWhy.includes("選んだ理由"));
+    assert.equal(c.cards.reduce((a, x) => a + x.q, 0), 40, c.label);
+  });
+});
+await t("構築意図：案から・ふつうのデッキから同じ形", async () => {
+  const I = await import(R + "src/build/buildIntent.js");
+  const a = I.intentOfCand(gen.cands[0], findCard, ["ジョギラゴン＆ジョニー 〜Jの旅路〜"]);
+  assert.equal(a.v, 1);
+  assert.equal(a.src, "cobuild");
+  assert.ok(a.fins[0].n === "ジョギラゴン＆ジョニー 〜Jの旅路〜" && a.fins[0].how);
+  assert.ok(a.keep.includes("ジョギラゴン＆ジョニー 〜Jの旅路〜"));
+  assert.ok(["速攻", "中速", "コントロール", "ランプ", "踏み倒し", "メタビート"].includes(a.type));
+  const rz = tier.decks.find((d) => d.key === "redzone");
+  const b = I.intentOf({ cards: rz.cards }, findCard);
+  assert.equal(b.src, "auto");
+  assert.ok(b.fins.some((f) => f.n === "轟く邪道 レッドゾーン" && /D・D・D/.test(f.how)), JSON.stringify(b.fins));
+  assert.ok(b.roles["轟く邪道 レッドゾーン"].includes("fin"));
+  const saved = { cards: rz.cards, intent: { ...b, src: "cobuild", sig: I.intentSig(rz.cards) } };
+  assert.equal(I.intentOf(saved, findCard).src, "cobuild", "保存した意図を使う");
+  assert.equal(I.intentOf({ ...saved, cards: rz.cards.slice(1) }, findCard).src, "auto", "中身が変われば読み直す");
+});
 await t("書き出し・引き継ぎコードの対象に入っている", async () => {
   const br = readFileSync(R + "src/BattleRecord.jsx", "utf8");
   const sc = readFileSync(R + "src/cloud/syncCore.js", "utf8");
@@ -167,4 +200,4 @@ await t("書き出し・引き継ぎコードの対象に入っている", async
   });
   assert.ok(!br.includes('"dmlog_unlock_build"') && !br.includes('"dmlog_build_on"'), "解放の印は書き出さない");
 });
-console.log(`cobuild: ${ok}/11 OK`);
+console.log(`cobuild: ${ok}/13 OK`);

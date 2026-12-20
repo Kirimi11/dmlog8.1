@@ -13,6 +13,7 @@ import { cardInfo, ROLE_LABEL, short } from "./buildCards.js";
 import { emptyPrefs, question, nextSlot, parseLocal, parseGemini, prefsSummary, regLabel } from "./buildHear.js";
 import { loadLearn, saveLearn, startSession, recordPick, recordTest, recordEdit, accuracy, loadOwned, saveOwned } from "./buildLearn.js";
 import { unautoOf } from "./buildAuto.js";
+import { intentOfCand, intentSig } from "./buildIntent.js";
 
 const pct = (x) => (x == null ? "—" : `${Math.round(x * 100)}%`);
 const btn = (P, on = false, extra = {}) => ({ padding: "7px 12px", borderRadius: 16, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.text, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", ...extra });
@@ -109,6 +110,7 @@ function CandCard({ P, c, picked, onPick, res, unauto, onEdit, onSave, testing }
         {un.length > 0 && <span style={tag("#c98a1a")}>自動でない {un.length}種</span>}
         {c.missing && c.missing.length > 0 && <span style={tag("#b5432e")}>持っていない {c.missing.length}種</span>}
       </div>
+      {c.axisWhy && <div style={{ fontSize: 12, marginTop: 4, color: P.sub }}>{c.axisWhy}</div>}
       <div style={{ fontSize: 12.5, marginTop: 4 }}>{c.aim}</div>
       <div style={{ fontSize: 12, color: P.sub, marginTop: 4 }}>
         一人回し：初動{s.firstPlay ?? "—"}ターン・事故{pct(s.accident)}・切り札{s.finAvg ?? "—"}ターン目（5ターン目までに{pct(s.finBy && s.finBy[5])}）
@@ -358,7 +360,7 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     }
     if (cur === "axis") {
       const a = r.prefs.axis;
-      say("cpu", `軸：${[...a.cards.map(short), a.deck, ...a.races].filter(Boolean).join("・")}${r.summary ? `（${r.summary}）` : ""}`);
+      say("cpu", a.auto ? "軸はおまかせですね。案を出すときに、環境に強そうな軸を既存の型と新しい組み合わせの両方から選びます。" : `軸：${[...a.cards.map(short), a.deck, ...a.races].filter(Boolean).join("・")}${r.summary ? `（${r.summary}）` : ""}`);
     }
     setPrefs(r.prefs);
     ask(r.prefs);
@@ -368,7 +370,20 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     await new Promise((res) => setTimeout(res, 30));
     const env1 = envDecks(tier, metaShares, discardList(p, envDecks(tier, metaShares, [])));
     const ctx1 = makeCtx({ list: db.list, find: (n) => findCard(db, n), races: db.races, tier, lists, learn: learnRef.current, owned, maxCopies: (n, r) => maxCopies(n, { reg: r !== "zero" }), env: env1 });
-    const g = generate(p, ctx1, env1);
+    // おまかせ：環境のデッキどうしを少ない試合数で戦わせ、強そうな軸を選ぶ材料にする
+    let simWr = null;
+    if (p.axis && p.axis.auto) {
+      simWr = {};
+      const live = env1.decks.filter((d) => !d.dropped && d.weight > 0);
+      for (let i = 0; i < live.length; i++) {
+        setBusy(`環境に強そうな軸を探しています（${i + 1}/${live.length}）…`);
+        const r = await testCandidate({ cards: live[i].cards }, env1, { lookup: (n) => findCard(db, n), model, games: 6 });
+        if (!r.error) simWr[live[i].key] = r.wwr;
+      }
+      setBusy("案を組んでいます…");
+      await new Promise((res) => setTimeout(res, 30));
+    }
+    const g = generate(p, ctx1, env1, simWr ? { simWr } : {});
     if (!g.cands.length) {
       setBusy("");
       say("cpu", g.error || "案を組めませんでした。軸を変えてもう一度どうぞ。", ["最初からやり直す"]);
@@ -377,15 +392,19 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     let cands = g.cands;
     let msg = "";
     // 新案は少ない試合でふるい、王道型より目に見えて弱いものは外す
-    const nv = cands.find((c) => c.novel);
-    if (nv) {
-      setBusy("新案をCPUの試合でふるっています…");
-      const base = cands.find((c) => c.kind === "core") || cands.find((c) => !c.novel);
-      const sc = await screenNovel(nv, base, env1, { lookup: (n) => findCard(db, n), model });
-      if (!sc.keep) {
-        cands = cands.filter((c) => c !== nv);
-        msg = "効果文のつながりから新しい型も1つ組みましたが、CPUの試合で弱かったので外しました。";
-      } else msg = `新案は少ない試合で${pct(sc.a.wwr)}（くらべた王道型 ${sc.b && !sc.b.error ? pct(sc.b.wwr) : "—"}）でした。`;
+    const novels = cands.filter((c) => c.novel);
+    if (novels.length) {
+      const base = cands.find((c) => c.kind === "core" && !c.novel) || cands.find((c) => !c.novel);
+      const kept = [];
+      const dropped = [];
+      for (const nv of novels) {
+        setBusy(`新案をCPUの試合でふるっています（${kept.length + dropped.length + 1}/${novels.length}）…`);
+        const sc = await screenNovel(nv, base, env1, { lookup: (n) => findCard(db, n), model });
+        if (sc.keep) kept.push(`${nv.label} ${pct(sc.a.wwr)}`);
+        else dropped.push(nv);
+      }
+      cands = cands.filter((c) => !dropped.includes(c));
+      msg = [kept.length ? `新案は少ない試合で ${kept.join("・")}（くらべた案は${base ? base.label : "—"}）でした。` : "", dropped.length ? `新案を${dropped.length}つ組みましたが、CPUの試合で弱かったので外しました。` : ""].filter(Boolean).join("");
     }
     setBusy("自動で処理できるかを調べています…");
     const un = await unautoOf([...new Set(cands.flatMap((c) => c.cards.map((x) => x.n)))], (n) => findCard(db, n)).catch(() => ({}));
@@ -415,9 +434,16 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     setProgress(null);
   };
   const saveDeck = (c) => {
-    const ax = gen.ax.names[0] ? short(gen.ax.names[0]).replace(/[《》]/g, "") : gen.ax.sample ? gen.ax.sample.name : "";
+    const ax = c.axisName ? c.axisName.replace(/[《》]/g, "") : gen.ax.names[0] ? short(gen.ax.names[0]).replace(/[《》]/g, "") : gen.ax.sample ? gen.ax.sample.name : "";
     const name = `${ax} ${c.label}（CPUと構築）`.trim();
-    const deck = { id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name, cards: c.cards, format: regId === "zero" ? "zero" : regId, fmtManual: true, starters: [], partner: "", updatedAt: new Date().toISOString() };
+    // 構築意図（型・勝ち筋・切り札と出し方・温存するカード・受けの枚数）をデッキに残す。CPU のプレイが読む（buildIntent.js の intentOf）
+    let intent = null;
+    try {
+      intent = { ...intentOfCand(c, (n) => findCard(db, n), gen.ax.names || []), sig: intentSig(c.cards) };
+    } catch {
+      intent = null;
+    }
+    const deck = { id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name, cards: c.cards, format: regId === "zero" ? "zero" : regId, fmtManual: true, starters: [], partner: "", updatedAt: new Date().toISOString(), ...(intent ? { intent } : {}) };
     if (onSave) onSave([...lists, deck]);
     setNote(`「${name}」をデッキ作成の一覧に保存しました。`);
   };
@@ -429,7 +455,7 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
       L = recordEdit(L, { sid: gen.sid, cid: c.id, out: e.out, in: e.in, why: e.why, outInfo: oi && cardInfo(oi), inInfo: ii && cardInfo(ii) });
     });
     const id = `${c.id}e${Date.now().toString(36)}`;
-    const nc = { ...c, id, label: `${c.label}（直し${edits.length}）`, cards, why: { ...c.why }, missing: [] };
+    const nc = { ...c, axisWhy: c.axisWhy, id, label: `${c.label}（直し${edits.length}）`, cards, why: { ...c.why }, missing: [] };
     edits.forEach((e) => e.in.forEach((n) => (nc.why[n] = [`直しで入れた${e.why ? "：" + e.why : ""}`])));
     commitLearn(L);
     setEditing(null);

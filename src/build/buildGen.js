@@ -347,6 +347,7 @@ export function missingOf(cand, pool, ctx) {
 // prefs：{ axis:{cards,deck,races}, reg:"original"|"advance"|"zero", discard:[], include:[], exclude:[], style:{speed,def,big,colors} }
 // → { ax, cands:[{ id, kind, label, aim, cards, why, codes, civ, solo, range, novel, missing }], pool }
 export function generate(prefs, ctx, env, opt = {}) {
+  if (prefs.axis && prefs.axis.auto) return generateAuto(prefs, ctx, env, opt);
   const reg = prefs.reg || "original";
   const ax = axisOf(prefs, ctx);
   if (!ax.names.length && !ax.sample) return { ax, cands: [], pool: [], error: "軸のカードかデッキタイプが見つかりませんでした" };
@@ -356,6 +357,7 @@ export function generate(prefs, ctx, env, opt = {}) {
   if (style.speed) kinds = ["sample", "aggro", "core", "meta", "cheat", "control", "ramp", "novel"];
   else if (style.def) kinds = ["sample", "control", "core", "meta", "ramp", "cheat", "aggro", "novel"];
   else if (style.big) kinds = ["sample", "cheat", "ramp", "core", "control", "meta", "aggro", "novel"];
+  if (opt.kinds) kinds = opt.kinds;
   const out = [];
   kinds.forEach((k) => {
     if (k === "cheat" && !pool.some((x) => x.i.roles.has("cheat") || x.i.roles.has("reanim"))) return;
@@ -377,6 +379,68 @@ export function generate(prefs, ctx, env, opt = {}) {
     c.missing = missingOf(c, pool, ctx);
   });
   return { ax, cands: out.slice(0, opt.max || 10), pool };
+}
+
+// ---- おまかせ（軸を決めない） ----
+// 軸の候補：①環境のデッキのうち、強さ（優勝÷入賞）と使用率、簡単な対戦での重みつき勝率（simWr があれば）が高いもの
+// ②新案：サンプルにも自分のデッキにも入っていない切り札のうち、効果文でつながるカードがいちばん多いもの
+// simWr：{ 環境デッキの key: 重みつき勝率 }（BuildScreen が少ない試合数で測って渡す。なくても動く）
+export function autoAxes(ctx, env, opt = {}) {
+  const sim = opt.simWr || {};
+  const live = ((env && env.decks) || []).filter((d) => d.cards && d.cards.length);
+  const scored = live
+    .map((d) => {
+      const wr = sim[d.key];
+      const sc = d.strength * (1 + d.share / 50) * (wr != null ? 0.5 + wr * 1.5 : 1);
+      const why = [`優勝${d.wins}/入賞${d.entries}（強さ${d.strength}）`, `使用率${d.share}%`, wr != null ? `簡単な対戦で環境に${Math.round(wr * 100)}%` : ""].filter(Boolean).join("・");
+      return { kind: "env", axis: { deck: d.name }, name: d.name, sc, why, wr };
+    })
+    .sort((a, b) => b.sc - a.sc);
+  const out = scored.slice(0, opt.envN || 3);
+  // 新案の軸
+  const used = new Set([...ctx.freq.keys()]);
+  const staples = [...ctx.freq.keys()].map((n) => ctx.infoOf(n)).filter((i) => i && i.main);
+  let best = null;
+  ctx.list.forEach((c) => {
+    if (used.has(c.n) || ctx.maxCopies(c.n, opt.reg || "original") <= 0) return;
+    const t = [(c.a || []).join(""), c.e || ""].join("");
+    if (!/侵略|革命チェンジ|メクレイド|コストを支払わずに|墓地から|G・ゼロ|J・O・E|シンパシー/.test(t)) return;
+    const i = cardInfo(c);
+    if (!i.main || !i.roles.has("fin") || !i.creature) return;
+    // 環境で使われているカードとのつながり（出し方の元・踏み倒し・種族の指定）
+    let links = 0;
+    staples.forEach((x) => {
+      if (linkOf(i, x, ctx).s >= 1.2) links++;
+    });
+    if (links >= 4 && (!best || links > best.links || (links === best.links && i.power > best.i.power))) best = { i, links };
+  });
+  if (best) out.push({ kind: "novel", axis: { cards: [best.i.n] }, name: short(best.i.n), sc: 0, why: `サンプルにないカード。環境で使われているカード${best.links}種と効果文でつながる` });
+  return out;
+}
+export function generateAuto(prefs, ctx, env, opt = {}) {
+  const axes = autoAxes(ctx, env, { ...opt, reg: prefs.reg });
+  if (!axes.length) return { ax: { names: [], sample: null, races: [] }, cands: [], pool: [], error: "環境のデッキが読めなかったので、おまかせでは組めませんでした" };
+  const all = [];
+  const pools = new Map();
+  let firstAx = null;
+  axes.forEach((a, ai) => {
+    const kinds = a.kind === "novel" ? ["novel", "core", "cheat"] : ai === 0 ? ["sample", "core", "meta"] : ["sample", "core"];
+    const g = generate({ ...prefs, axis: a.axis }, ctx, env, { ...opt, kinds, max: kinds.length });
+    if (!g.cands.length) return;
+    if (!firstAx) firstAx = g.ax;
+    g.pool.forEach((x) => !pools.has(x.n) && pools.set(x.n, x));
+    g.cands.forEach((c) => {
+      const names = c.cards.map((x) => x.n);
+      if (all.some((o) => jac(o.cards.map((x) => x.n), names) > 0.8)) return;
+      c.axisName = a.name;
+      c.axisWhy = `軸に${a.name}を選んだ理由：${a.why}`;
+      c.label = `${a.name}・${c.label}`;
+      if (a.kind === "novel") c.novel = true;
+      c.codes = [{ k: "auto-axis", n: a.name, why: a.why, sc: Math.round(a.sc * 100) / 100 }, ...(c.codes || [])];
+      all.push(c);
+    });
+  });
+  return { ax: firstAx || { names: [], sample: null, races: [] }, cands: all.slice(0, opt.max || 10), pool: [...pools.values()], axes };
 }
 
 // 1枚入れかえたときのデッキ（直し）

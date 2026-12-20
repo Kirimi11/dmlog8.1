@@ -272,7 +272,8 @@ export function landTurn(info, deckInfos = [], boost = 0) {
   let best = { t: base, how: "手札から" };
   const others = deckInfos.filter((x) => x.n !== info.n);
   const take = (t, how) => {
-    if (t < best.t) best = { t: Math.max(1, t), how };
+    // 同じターンなら手札から以外（マナを残せる・出たターンに攻撃できる）を選ぶ
+    if (t < best.t || (t === best.t && best.how === "手札から")) best = { t: Math.max(1, t), how };
   };
   info.entries.forEach((en) => {
     if ((en.k === "invade" || en.k === "revchange") && en.cond) {

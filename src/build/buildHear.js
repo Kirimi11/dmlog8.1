@@ -12,10 +12,10 @@ export const REGS = [
 export const regLabel = (id) => (REGS.find((r) => r[0] === id) || REGS[0])[1];
 
 export function emptyPrefs() {
-  return { axis: { cards: [], deck: "", races: [] }, reg: "", discard: null, include: [], exclude: [], style: {}, notes: [] };
+  return { axis: { cards: [], deck: "", races: [], auto: false }, reg: "", discard: null, include: [], exclude: [], style: {}, notes: [] };
 }
 export function question(slot, env) {
-  if (slot === "axis") return { text: "軸にしたいカードかデッキタイプを教えてください。\n例：《ジョギラゴン＆ジョニー 〜Jの旅路〜》、レッドゾーン、ジョーカーズ", chips: (env ? env.decks.slice(0, 5).map((d) => d.name) : []) };
+  if (slot === "axis") return { text: "軸にしたいカードかデッキタイプを教えてください。決めていなければ「おまかせ」で、環境に強そうな軸を私が選びます。\n例：《ジョギラゴン＆ジョニー 〜Jの旅路〜》、レッドゾーン、ジョーカーズ", chips: ["おまかせ（CPUが選ぶ）", ...(env ? env.decks.slice(0, 4).map((d) => d.name) : [])] };
   if (slot === "reg") return { text: "レギュレーションはどれにしますか？", chips: REGS.map((r) => r[1]) };
   if (slot === "discard") {
     const live = env ? env.decks : [];
@@ -28,7 +28,7 @@ export function question(slot, env) {
   return { text: "", chips: [] };
 }
 export function nextSlot(p) {
-  if (!p.axis.cards.length && !p.axis.deck && !p.axis.races.length) return "axis";
+  if (!p.axis.auto && !p.axis.cards.length && !p.axis.deck && !p.axis.races.length) return "axis";
   if (!p.reg) return "reg";
   if (p.discard == null) return "discard";
   if (!p.wantsDone) return "wants";
@@ -65,7 +65,12 @@ export function parseLocal(text, slot, p, ctx, env, deckNames = []) {
   if (/重い|大型|ロマン|踏み倒/.test(s)) out.style.big = 1;
   if (/2色|二色/.test(s)) out.style.colors = 2;
   else if (/3色|三色/.test(s)) out.style.colors = 3;
+  if (slot === "axis" && !found.cards.length && !found.decks.length && (/おまかせ|お任せ|任せ|決めてない|決まってない|なんでも|何でも|わからない|自由/.test(s) || NONE.test(s))) {
+    out.axis = { cards: [], deck: "", races: [], auto: true };
+    return { prefs: out, found, understood: true };
+  }
   if (slot === "axis") {
+    out.axis.auto = false;
     if (found.cards.length) out.axis.cards = [...new Set([...out.axis.cards, ...found.cards])];
     if (found.decks.length) out.axis.deck = found.decks[0];
     if (found.races.length && !found.cards.length && !found.decks.length) out.axis.races = found.races.slice(0, 2);
@@ -124,7 +129,7 @@ export async function parseGemini(text, slot, p, env, ctx) {
 
 // 聞き取りのまとめ（案を出す前に見せる）
 export function prefsSummary(p, env) {
-  const ax = [...p.axis.cards.map((n) => `《${n}》`), p.axis.deck, ...p.axis.races].filter(Boolean).join("・") || "なし";
+  const ax = p.axis.auto ? "おまかせ（環境に強そうな軸をCPUが選ぶ）" : [...p.axis.cards.map((n) => `《${n}》`), p.axis.deck, ...p.axis.races].filter(Boolean).join("・") || "なし";
   const dis = Array.isArray(p.discard) ? (p.discard.length ? p.discard.join("・") : "なし") : p.discard === "auto" ? "おまかせ" : "なし";
   const st = [p.style.speed && "速め", p.style.def && "受け多め", p.style.big && "重い切り札を早く", p.style.colors && `${p.style.colors}色まで`].filter(Boolean).join("・");
   return [`軸：${ax}`, `レギュレーション：${regLabel(p.reg)}`, `捨ててよい対面：${dis}`, p.include.length ? `入れたい：${p.include.map((n) => `《${n}》`).join("")}` : "", p.exclude.length ? `使いたくない：${p.exclude.map((n) => `《${n}》`).join("")}` : "", st ? `好み：${st}` : "", env && env.format !== "original" && p.reg !== "original" ? "" : ""]

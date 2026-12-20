@@ -10,3 +10,15 @@
 - 自動で処理できないカード（buildAuto.js）：tools/auto-count.mjs と同じ数え方で、案に出たカードだけ調べる。
 - テスト：node tools/cobuild-test.mjs、解放は tools/unlock-test.mjs。
 - 限り（試作）：試合は簡単な対戦なので、ループ・こまかい効果の強さは出ない。環境のデッキはオリジナルだけ（アドバンスを選んでも相手はオリジナルのリスト）。新案の探索は軽め（共起0でつながりの強いカードを多めに入れた1案を、少ない試合でふるう）。
+- おまかせ（2026-12-20 ユーザー指示）：聞き取りの軸で「おまかせ」。環境のデッキどうしを少ない試合（1対面6試合）で戦わせた重みつき勝率と、強さ（優勝÷入賞）・使用率から軸を3つ、サンプルにも自分のデッキにもない切り札で環境のカードと効果文でつながるものを新案の軸に1つ選び（buildGen.js の autoAxes / generateAuto）、型のちがう案にする。案には「軸に〜を選んだ理由」（axisWhy）と codes の auto-axis。
+
+## 構築意図の形（CPU のプレイ側が読むだけで使う）
+CPUと構築するで保存したデッキは deck_lists のデッキに intent を持つ。ふつうのデッキは src/build/buildIntent.js の intentOf(deck, lookup)（保存があり中身が同じならそれ、なければ deckIntent で読み取る）。lookup(n) は効果文つきのカード。
+- v：1（形の版）・src："cobuild"（構築で決めた）/"auto"（読み取った）・at・sig（中身の署名。変わったら読み直す）
+- type：速攻 / 中速 / コントロール / ランプ / 踏み倒し / メタビート。kind：構築の型の id（sample・core・aggro・control・ramp・cheat・meta・novel）
+- plan：勝ち筋の一文。aim：構築の狙い（案の説明）。axisWhy：おまかせで軸を選んだ理由
+- fins：[{ n, turn（出せる見込みのターン）, how（手札から・侵略・革命チェンジ・D・D・D・メクレイド（《X》）・踏み倒し（《X》）・墓地から（《X》）・軽減（《X》）など）, q }]。finTurn：一人回しの切り札の平均ターン
+- keep：温存するカード（切り札と、その出し方の元・踏み倒し・軽減のカード。マナに置かない・早く使いすぎない）。enablers：[{ n, k（meclaid・cheatHand・cheatDeck・reanim・reduce・source） }]
+- defense：受け（S・トリガー・ブロッカー）の枚数、low：3コスト以下の動き、boost：マナ加速の枚数
+- roles：{ カード名: [役わり] }（early・boost・draw・removal・handes・trigger・blocker・reduce・mill・reanim・cheat・lock・fin・speed）
+- stance：attack（先に攻める）/ balanced / defend（切り札まで受ける）。stable：{ firstPlay, accident, finBy5 }
