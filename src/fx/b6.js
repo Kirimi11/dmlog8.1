@@ -42,7 +42,7 @@ export function extra_b6(s0, ctx) {
   // 「このカードを山札に加え、シャッフルする」（レイド・エントリー）：唱えている呪文をすぐ山札に加えてシャッフルし、そのあとメクレイドする（公式Q&A 2023.4.14）
   if (/^このカードを山札に加え(?:て)?、?シャッフルする。?$/.test(s)) return [{ k: "spellto", to: "deck", shuffle: true, target: "now", may: false, text: "この呪文を山札に加えてシャッフルする" }];
   // 「攻撃されている相手のクリーチャーを破壊する」（normB6 で直した文：エンドブリンガー・ドラグーン）：相手に頼む
-  if (/^攻撃されている相手のクリーチャーを破壊する。?$/.test(s)) return [{ k: "opp", text: "攻撃されている相手のクリーチャーを破壊する" }];
+  if (/^攻撃されている相手のクリーチャーを破壊する。?$/.test(s)) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkTgt: true, cond: "攻撃されている相手のクリーチャー", text: "攻撃されている相手のクリーチャーを破壊する" }]; // 担当 silent：自分の攻撃先（atkTgt）を選んで破壊
   // 「このようにして、名前に《紫電》とあるドラゴンを自分の墓地に置いた場合、このクリーチャーをアンタップする」（超竜G・紫電・ドラゴン）：直前に下から墓地に置いたカード
   if ((m = s.match(/^このようにして、(.+?)を自分の墓地に置いた場合、このクリーチャーをアンタップする。?$/)) && has((y) => y.k === "pick" && y.from === "under" && y.to === "grave")) {
     const f = parseFilter(m[1]);
@@ -98,7 +98,7 @@ export function extra_b6(s0, ctx) {
     if (w) return [{ k: "pick", from: "look", n: 1, upTo: true, may: true, to: "shield", bottom: false, tap: false, f: w.f, cond: `${w.cond}（裏向きのまま新しいシールドに）` }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }];
   }
   // 「このクリーチャーと攻撃しているクリーチャーを持ち主の手札に戻す」（ワダウザノミコト：ブロックした時）
-  if (/^このクリーチャーと攻撃しているクリーチャーを持ち主の手札に戻す。?$/.test(s)) return [{ k: "self", to: "hand", bottom: false, may: false }, { k: "opp", text: "攻撃している相手のクリーチャーを持ち主の手札に戻す" }];
+  if (/^このクリーチャーと攻撃しているクリーチャーを持ち主の手札に戻す。?$/.test(s)) return [{ k: "self", to: "hand", bottom: false, may: false }, { k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: {}, tapf: null, atkNow: true, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを持ち主の手札に戻す" }]; // 担当 silent：atkNow
   // 「（山札の上から4枚を見る。）その中から1枚を手札に加え、残りを好きな順序で山札の上か下に置く」（ワダウザノミコト）：上に置くカードを選び、残りは下へ
   if ((m = s.match(/^その中から(\d+)枚を手札に加え、残りを好きな順序で山札の上か下に置く。?$/)) && ctx && ctx.src === "look")
     return [

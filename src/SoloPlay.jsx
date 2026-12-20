@@ -785,7 +785,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) ? { mc: 1 } : {}),
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -10059,6 +10059,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         steps[i] = y;
         continue;
       }
+      // 担当 silent（ユーザーの依頼 12-21：冥土人形ヴァミリア・バレルなど）：相手のバトルゾーンに選べるカードが1枚もなければ、その手順は飛ばして続き（ハンデスなど）へ進む
+      if (x.k === "oact" && x.who === "me" && x.zone === "battle" && !x.look && !x.fighter && vs && oppSnapRef.current && !oppSnapRef.current.oc && Array.isArray(oppSnapRef.current.battle)) {
+        const crOnly = /クリーチャー/.test(x.cond || "") || /クリーチャー/.test((x.f && x.f.type) || "");
+        const anyOk = oppSnapRef.current.battle.some((o) => {
+          if (!o) return false;
+          if (typeof o !== "object") return true;
+          if (o.ns || (crOnly && o.nc)) return false;
+          if (x.atkNow && !o.atkg) return false;
+          if (x.tapf && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
+          const oc = o.n && cardDb ? findCard(cardDb, o.n) : null;
+          if (!oc || !x.f || x.f.loose) return true;
+          const { pmax, pmin, ...rest } = x.f;
+          if (o.p != null && ((pmax != null && o.p > pmax) || (pmin != null && o.p < pmin))) return false;
+          try {
+            return matchFilter(o.p != null ? rest : x.f, oc);
+          } catch {
+            return true;
+          }
+        });
+        if (!anyOk) {
+          steps[i] = { ...x, skipped: true };
+          change(`効果：${x.text || x.cond}（相手のバトルゾーンに選べるカードがないので、飛ばす）`, () => {});
+          i++;
+          continue;
+        }
+      }
       // 相手の「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（表向きのG城 ジ・オリジナル：oc）：相手のクリーチャーを選ぶ効果は、相手の画面で相手が選ぶ
       if (x.k === "oact" && x.who === "me" && x.zone === "battle" && vs && oppSnapRef.current && oppSnapRef.current.oc && !x.look && !x.fighter && !x.keep && x.to !== "battle" && !x.special && x.to !== "none") {
         const f2 = h2SendFilter(x, fxRef.current || f) || x.f; // 担当 handes2：ツインパクトはクリーチャー側のコスト
@@ -14620,6 +14646,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const c = ocard(o);
                   if (x.tapf && o && typeof o === "object" && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
                   if (o && typeof o === "object" && o.ns && x.zone === "battle") return false; // ラビリンスで選ばれない
+                  // 担当 silent：「攻撃している相手のクリーチャー」（atkNow）・「攻撃されている相手のクリーチャー」＝自分の攻撃先（atkTgt）だけ
+                  if (x.atkNow && !(o && typeof o === "object" && o.atkg)) return false;
+                  if (x.atkTgt && !(st.atk && st.atk.target !== "player" && list.indexOf(o) === st.atk.tidx)) return false;
                   // 効果で与えた「選ばれない」（nx）・「呪文によって選ばれない」（nxs：効果のもとが呪文のとき）
                   if (o && typeof o === "object" && x.zone === "battle" && !x.look && (o.nx || (o.nxs && (fx.kind === "spell" || (fx.src != null && st.cards[fx.src] && isSpell(st.cards[fx.src].c)))))) return false;
                   // 担当 s2：「このクリーチャーは、呪文によって相手に選ばれない」・相手の場の「自分のドラゴンは、呪文によって相手に選ばれない」（効果のもとのカードが呪文か・コスト・文明で）

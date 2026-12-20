@@ -92,6 +92,16 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(!S2b.restrictNotesS2(card("神聖牙 US パンク")).some((t) => /エグザイル/.test(t)), "エグザイルの名前の制限は a20 が止めるので「手で確かめる」に出さない");
 }
 
+// ⑧ 4回目：相手に頼んでいた「攻撃している相手のクリーチャー」を、自分で選んで動かす（atkNow）
+{
+  const E4 = await import(new URL("../src/effects.js", import.meta.url).href);
+  const st = (n) => (E4.effectsOf(card(n), "oppatk") || { steps: [] }).steps;
+  const mk = st("ムカチャッカ")[0];
+  ok(mk && mk.k === "oact" && mk.atkNow && mk.to === "grave", "ムカチャッカ：攻撃している相手のクリーチャーを破壊（相手に頼まない）");
+  const ms = st("流れ星ムサシ")[0];
+  ok(ms && ms.k === "oact" && ms.atkNow && ms.f.pmax === 3000, "流れ星ムサシ：攻撃している相手のパワー3000以下を破壊");
+}
+
 // ④ ループの省略（マナが全部アンタップする・特定のカード以外アンタップできる）
 {
   const mk = (tapM, tapB) => ({ turn: 3, z: { mana: ["m1", "m2", "m3"], battle: ["b1", "b2"], hand: ["h1"], grave: [], shield: [], deck: [] }, cards: { m1: { n: "M", tap: tapM[0] }, m2: { n: "M", tap: tapM[1] }, m3: { n: "N", tap: tapM[2] }, b1: { n: "X", tap: tapB[0] }, b2: { n: "Y", tap: tapB[1] }, h1: { n: "H" } } });
