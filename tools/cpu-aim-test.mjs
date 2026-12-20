@@ -30,6 +30,19 @@ const deck = ["A", "A", "B", "B", "A", "B", "A", "B", "A", "B"];
 const view = { me: { hand: ["A", "B"], mana: [{ n: "A" }, { n: "A" }, { n: "B" }], board: [{ n: "B", p: 7000, b: 2 }], shield: deck.slice(0, 5), deck: [...deck, ...deck], grave: [], turn: 4 }, opp: { hand: 4, mana: [{ n: "A" }], board: [], shield: 5, deck: 20, grave: [], turn: 4, pool: deck }, used: [], cur: "me" };
 const r = L.lookDecide({ view, cards, kind: "charge", opts: [0, 1], n: 2, aim: { k: "race" } });
 ok(Array.isArray(r.prog) && r.prog.length === 2, "先読みは候補ごとの計画の進み具合も返す");
+// 構築意図を出発点にする（src/build/buildIntent.js の形）
+const it = { src: "cobuild", type: "踏み倒し", plan: "Xをメクレイドで出して勝つ", stance: "defend", fins: [{ n: "切り札X", turn: 5, how: "メクレイド（《Y》）" }], keep: ["切り札X", "Y"] };
+const ia = A.pickAim({ ...s0, type: "", board: 1, oboard: 1, myPow: 3000, oPow: 3000, mana: 4, finCost: 7, intent: it });
+ok(ia.k === "fin" && /メクレイド/.test(ia.plan[0]) && ia.plan.some((p) => /温存：《Y》/.test(p)) && /構築の狙い/.test(ia.why) && ia.intent.src === "cobuild", `構築意図の切り札・出し方・温存が狙いと計画に入る（${ia.plan.join("→")}）`);
+ok(A.pickAim({ ...s0, type: "", intent: { ...it, stance: "attack", type: "速攻" } }).k === "race", "構築意図が先に攻める型なら殴り切る");
+const C = await import(new URL("../src/cpu.js", import.meta.url).href);
+const hc = (n, o = {}) => ({ n, cost: 3, dup: 0, playable: false, civ: ["火"], ...o });
+const hand = [hc("Y"), hc("Z", { cost: 9 })];
+const sNo = C.baseCharge(hand[0], hand, 3, { mana: 3, deck: { dq: {}, civTurn: {} } });
+const sKeep = C.baseCharge(hand[0], hand, 3, { mana: 3, deck: { dq: {}, civTurn: {}, intent: it } });
+ok(sKeep < sNo, "温存するカードはほかに置けるカードがあればマナに置きにくい");
+const solo = [hc("Y")];
+ok(C.baseCharge(solo[0], solo, 3, { mana: 3, deck: { dq: {}, civTurn: {}, intent: it } }) === C.baseCharge(solo[0], solo, 3, { mana: 3, deck: { dq: {}, civTurn: {} } }), "ほかに置けるカードがなければ温存カードでも置ける");
 // 判断の記録
 for (let i = 0; i < 205; i++) A.recordThink({ g: "1", t: 1, kind: "use", cands: [{ label: "x", rate: 50 }], pick: "x" });
 const th = A.loadThink();

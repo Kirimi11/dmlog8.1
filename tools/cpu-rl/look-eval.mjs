@@ -29,6 +29,7 @@ if (isMainThread) {
   const { RL, Train, lookup, DECKS, seeded } = await import("./common.mjs");
   const Sim = await import(new URL("../../src/cpuSim.js", import.meta.url).href);
   const L = await import(new URL("../../src/cpuLook.js", import.meta.url).href);
+  const BI = await import(new URL("../../src/build/buildIntent.js", import.meta.url).href);
   const mf = env.MODEL || "public/cpu-model.json";
   const model = mf === "none" ? null : RL.cleanModel(JSON.parse(readFileSync(mf, "utf8")));
   const oppM = env.OPP === "ai" ? model : null;
@@ -43,6 +44,23 @@ if (isMainThread) {
     const n = b.hand.length + b.deck.length + b.shield.length;
     return Array.from({ length: n }, (_, i) => ({ id: fid--, c: sc(d.names[Math.floor(rng() * d.names.length)]) }));
   };
+  // INTENT=1：先読みする側のデッキの理解に構築意図（src/build/buildIntent.js）を足す（配りが変わらないよう、対戦の前に全部読む）。KEEPW：温存カードをマナに置きにくくする強さ
+  if (env.INTENT) {
+    const mr = Math.random;
+    for (const d of decks) {
+      const q = {};
+      d.names.forEach((n) => (q[n] = (q[n] || 0) + 1));
+      let it = null;
+      try {
+        it = BI.deckIntent(Object.entries(q).map(([n, k]) => ({ n, q: k })), lookup);
+      } catch {
+        it = null;
+      }
+      if (it && env.KEEPW) it.keepW = +env.KEEPW;
+      d.itd = d.dc ? { ...d.dc, intent: it } : null;
+    }
+    Math.random = mr;
+  }
   let s = 0;
   const st = { dec: 0, roll: 0, changed: 0, ms: 0 };
   for (const sd of workerData.seeds) {
@@ -50,7 +68,8 @@ if (isMainThread) {
     Math.random = rng;
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
+    const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();

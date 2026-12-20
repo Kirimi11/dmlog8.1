@@ -8,11 +8,15 @@ export const THINK_KEY = "dmlog_cpu_think";
 
 const nm = (n) => `《${String(n || "").split("／")[0]}》`;
 // s：{ type（デッキのタイプ）, turn, shield, oshield, board, oboard, myPow, oPow, mana, hand, olethal, blk（自分のブロッカー）,
-//      fin: [切り札の名前], finCost, finHave（手札かバトルゾーンにある）, combo: { have（0〜1）, pieces: [名前], goal }, pf: { atk, plan } }
-export function pickAim(s = {}) {
+//      fin: [切り札の名前], finCost, finHave（手札かバトルゾーンにある）, combo: { have（0〜1）, pieces: [名前], goal }, pf: { atk, plan },
+//      intent（デッキの構築意図。src/build/buildIntent.js の形：type・plan・fins[{ n, turn, how }]・keep・stance） }
+// 構築意図があれば出発点にする：型と攻め/受けの構え（stance）、切り札とその出し方・出せる見込みのターン、温存するカード
+export function pickAim(s0 = {}) {
+  const it = s0.intent || null;
+  const s = it ? { ...s0, fin: [...new Set([...(it.fins || []).map((f) => f.n), ...(s0.fin || [])])], type: s0.type || it.type || "" } : s0;
   const pf = s.pf || {};
-  const aggro = /速攻|ビート/.test(s.type || "");
-  const slow = /コントロール|ランプ/.test(s.type || "");
+  const aggro = /速攻|ビート/.test(s.type || "") || (it && it.stance === "attack");
+  const slow = (/コントロール|ランプ/.test(s.type || "") && !(it && it.stance === "attack")) || (it && it.stance === "defend" && !/速攻|ビート/.test(s0.type || ""));
   const behind = !!s.olethal || (s.shield <= 2 && s.oboard > s.board) || ((s.oPow || 0) > (s.myPow || 0) * 1.5 && s.shield < s.oshield);
   let k = "";
   let why = "";
@@ -30,13 +34,19 @@ export function pickAim(s = {}) {
     plan.push(`毎ターンシールドをブレイクして、${Math.max(1, Math.ceil((s.oshield || 0) / Math.max(1, s.board || 1)))}ターンほどで相手のシールドを0に`, "シールドが0になったらとどめ");
   } else if (k === "fin") {
     const f = (s.fin || [])[0];
-    plan.push(`${nm(f)}をマナに置かず、マナ${s.finCost}枚で出す${s.mana < s.finCost ? `（あと${s.finCost - s.mana}枚）` : ""}`, "出すまでは守りながらマナを伸ばす", `${nm(f)}が出たら攻める`);
+    const fi = it && (it.fins || []).find((x) => x.n === f);
+    if (fi && fi.how && fi.how !== "手札から") plan.push(`${nm(f)}を${fi.how}で出す${fi.turn ? `（${fi.turn}ターン目ごろ）` : ""}`);
+    else plan.push(`${nm(f)}をマナに置かず、マナ${s.finCost}枚で出す${s.mana < s.finCost ? `（あと${s.finCost - s.mana}枚）` : ""}`);
+    plan.push("出すまでは守りながらマナを伸ばす", `${nm(f)}が出たら攻める`);
   } else if (k === "combo") {
     const miss = (s.combo.pieces || []).filter((n) => !(s.combo.got || []).includes(n));
     plan.push(miss.length ? `足りない部品：${miss.map(nm).join("")}` : "部品はそろった：順番に使う", "部品はマナに置かない", s.combo.goal ? `${nm(s.combo.goal)}で決める` : "そろったら決める");
   } else if (k === "hold") plan.push("ブロッカーを残す", "相手のいちばん大きい攻撃役をどかす", "シールドを守ってから反撃");
   else plan.push("マナを伸ばす", "手札を減らしすぎない", "次のターンに使うカードを残す");
-  return { k, text: AIMS[k], why, plan, fin: s.fin || [], finCost: s.finCost || 0, pieces: (s.combo && s.combo.pieces) || [] };
+  const keep = it ? (it.keep || []).filter((n) => !(s.fin || []).slice(0, 1).includes(n)).slice(0, 3) : [];
+  if (keep.length && k !== "race") plan.push(`温存：${keep.map(nm).join("")}`);
+  if (it && it.plan) why += `／構築の狙い：${it.plan}`;
+  return { k, text: AIMS[k], why, plan, intent: it ? { src: it.src, type: it.type, plan: it.plan, stance: it.stance } : null, fin: s.fin || [], finCost: s.finCost || 0, pieces: (s.combo && s.combo.pieces) || [] };
 }
 
 // このターンの終わりに計画がどれだけ進んだか（0〜1）。H：練習の対戦の盤面（cpuSim.js）、me：自分の番号、base：判断した時の { oshield }

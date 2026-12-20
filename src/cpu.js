@@ -500,6 +500,7 @@ const deckRole = (ctx, n) => (ctx && ctx.deck && ctx.deck.roles && ctx.deck.role
 // ・この先3ターン使えない重いカードは置きやすく。ただし手札で1枚だけの切り札・大事なカード・組み合わせのパーツは、
 //   ほかに置けるカード（重なっている・しばらく使えない・マナに置いてよい）があれば置かない
 // ・デッキに3枚以上入っていて大事でないカードは置きやすく・デッキで早く要る文明のカードは置きやすく
+export const KEEP_W = 3; // 構築意図の温存カードをマナに置きにくくする強さ
 export function baseCharge(c, cands, turn, ctx, rl = () => "") {
   const mana = ctx && ctx.mana != null ? ctx.mana : turn;
   const dup = c.dup > 0;
@@ -513,6 +514,9 @@ export function baseCharge(c, cands, turn, ctx, rl = () => "") {
   if (dk) {
     if ((dk.dq || {})[c.n] >= 3 && !imp) s += 0.8;
     if (c.newCiv && (c.civ || []).some((v) => ((dk.civTurn || {})[v] || 99) <= turn + 2)) s += 1.5;
+    // 構築意図（src/build/buildIntent.js）の温存するカード（切り札の出し方の元・踏み倒し・軽減など）：ほかに置けるカードがあれば置かない
+    const kp = dk.intent && dk.intent.keep;
+    if (kp && !imp && !dup && kp.includes(c.n) && (cands || []).some((x) => x !== c && x.n !== c.n && !kp.includes(x.n) && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= dk.intent.keepW != null ? dk.intent.keepW : KEEP_W;
   }
   return s;
 }

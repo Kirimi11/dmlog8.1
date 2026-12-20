@@ -10983,6 +10983,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       try {
         r.du = understandDeck(rows);
         r.dctx = deckCtx(r.du);
+        // 担当 cpurl：デッキの構築意図（src/build/buildIntent.js の intentOf。CPUと構築するで組んだデッキは保存した意図、ふつうのデッキは読み取る）。
+        // 狙いの出発点（型・構え・切り札とその出し方・温存するカード）に使う。読みこみは遅れて（最初のターンは意図なしのこともある）
+        const cards = rows.map((x) => ({ n: x.n, q: +x.q || 1 }));
+        const sig = cards.map((x) => `${x.n}×${x.q}`).sort().join("|");
+        if (r.itSig !== sig) {
+          r.itSig = sig;
+          r.it = null;
+          import("./build/buildIntent.js")
+            .then((m) => {
+              let saved = null;
+              try {
+                saved = (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).find((d) => d && deckId && d.id === deckId) || null;
+              } catch {
+                saved = null;
+              }
+              const lk = (n) => { const x = rows.find((y) => y.n === n); return x ? x.c : null; };
+              if (r.itSig === sig) r.it = m.intentOf({ cards, intent: saved && saved.intent }, lk);
+              if (r.it && r.dctx) r.dctx = { ...r.dctx, intent: r.it };
+            })
+            .catch(() => {});
+        }
+        if (r.it && r.dctx) r.dctx = { ...r.dctx, intent: r.it };
       } catch {
         r.du = null;
         r.dctx = null;
@@ -11703,11 +11725,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cb = r.combo && r.combo.route ? r.combo : null;
       const pieces = cb ? [...new Set((cb.fill || []).map((x) => x.n).filter(Boolean))] : [];
       const have = [...s0.z.hand, ...s0.z.battle, ...s0.z.grave].map((id) => s0.cards[id].n);
-      const aim = pickAim({ type: (r.du && r.du.type) || "", turn: s0.turn, shield: s0.z.shield.length, oshield: ctx.oshield, board: myCr.length, oboard: ctx.oboard, myPow: myCr.reduce((a, id) => a + ((bs0[id] || {}).power || 0), 0), oPow: ob0.reduce((a, x) => a + (x.p || 0), 0), mana: s0.z.mana.length, hand: s0.z.hand.length, oblk: ctx.oblk, olethal: !!ctx.olethal, fin, finCost: finCs.length ? Math.min(...finCs) : 0, combo: cb ? { have: cb.have || 0, pieces, got: pieces.filter((n) => have.includes(n)), goal: cb.route && cb.route.goal } : null, pf: { atk: pf.atk || 0, plan: pf.plan || 0 } });
+      const aim = pickAim({ type: (r.du && r.du.type) || "", turn: s0.turn, shield: s0.z.shield.length, oshield: ctx.oshield, board: myCr.length, oboard: ctx.oboard, myPow: myCr.reduce((a, id) => a + ((bs0[id] || {}).power || 0), 0), oPow: ob0.reduce((a, x) => a + (x.p || 0), 0), mana: s0.z.mana.length, hand: s0.z.hand.length, oblk: ctx.oblk, olethal: !!ctx.olethal, fin, finCost: finCs.length ? Math.min(...finCs) : 0, combo: cb ? { have: cb.have || 0, pieces, got: pieces.filter((n) => have.includes(n)), goal: cb.route && cb.route.goal } : null, pf: { atk: pf.atk || 0, plan: pf.plan || 0 }, intent: (r.dctx && r.dctx.intent) || null });
       if (!r.aim || r.aim.k !== aim.k || r.aimT !== s0.turn) {
         if (!r.aim || r.aim.k !== aim.k) {
           change(`CPUの狙い：${aim.text}（${aim.why}）。計画：${aim.plan.join("→")}`, () => {});
-          recordThink({ g: String(gameNo), t: s0.turn, kind: "aim", aim: { k: aim.k, text: aim.text, why: aim.why, plan: aim.plan } });
+          recordThink({ g: String(gameNo), t: s0.turn, kind: "aim", aim: { k: aim.k, text: aim.text, why: aim.why, plan: aim.plan, intent: aim.intent } });
         }
         r.aimT = s0.turn;
       }

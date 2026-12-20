@@ -179,7 +179,7 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     const fin = Object.keys(dc.roles || {}).filter((n) => dc.roles[n] === "fin");
     const finCost = fin.length ? Math.min(...fin.map((n) => (G.sc(n) || {}).cost || 99)) : 0;
     const crs = (b) => b.filter((x) => x.c.creature);
-    return pickAim({ type: dc.type, turn: me.turn, shield: me.shield.length, oshield: op.shield.length, board: crs(me.board).length, oboard: crs(op.board).length, myPow: crs(me.board).reduce((a, x) => a + x.c.power, 0), oPow: crs(op.board).reduce((a, x) => a + x.c.power, 0), mana: me.mana.length, hand: me.hand.length, oblk: op.board.filter((x) => x.c.blocker && !x.tap).length, fin, finCost: finCost < 99 ? finCost : 0 });
+    return pickAim({ type: dc.type, turn: me.turn, shield: me.shield.length, oshield: op.shield.length, board: crs(me.board).length, oboard: crs(op.board).length, myPow: crs(me.board).reduce((a, x) => a + x.c.power, 0), oPow: crs(op.board).reduce((a, x) => a + x.c.power, 0), mana: me.mana.length, hand: me.hand.length, oblk: op.board.filter((x) => x.c.blocker && !x.tap).length, fin, finCost: finCost < 99 ? finCost : 0, intent: dc.intent || null });
   };
   let curG = null;
   let curP = 0;
