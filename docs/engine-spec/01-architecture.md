@@ -87,7 +87,8 @@ useRef 133個のうち、ゲームのルール上の状態を持つものが多�
 ### 1.5 2人対戦での状態の持ち方
 
 - **各プレイヤーの画面が自分の `st` だけを持つ**（権威あるサーバー状態はない）。相手の盤面は `oppSnap`（相手が送ってくる公開情報のスナップショット）でしか分からない。
-- `vsSnapOf(st, hist, dn, room)` SoloPlay.jsx：battle は `{ n:名前, tap, nc, ns, nx, lu, … }` の配列、mana/grave は名前、shield は表向きなら名前・裏なら null、hand/deck は枚数、`rs`（行動制限）、`ti`（タップして出る）、`pg`（攻撃されない）、`b7`（このターンの出来事）、ログ 15件 など。**カードの id は送らない**ので、相手のカードは「名前＋配列の位置」で指す（例：攻撃対象 `m.target` は相手の battle の添字、`s1.z.battle[m.target]` で名前も照合 SoloPlay.jsx）。
+- `vsSnapOf(st, hist, dn, room)` SoloPlay.jsx：battle は `{ n:名前, tap, nc, ns, nx, lu, … }` の配列、mana/grave は名前、shield は表向きなら名前・裏なら null、hand/deck は枚数、`rs`（行動制限）、`ti`（タップして出る）、`pg`（攻撃されない）、`b7`（このターンの出来事）、ログ 15件 など。
+  **カードの id は送らない**ので、相手のカードは「名前＋配列の位置」で指す（例：攻撃対象 `m.target` は相手の battle の添字、`s1.z.battle[m.target]` で名前も照合 SoloPlay.jsx）。
 - 相手のカードに効く効果は、相手に「依頼」（`req` = 手で処理してもらう文、`act` = 構造化された操作）を送り、**相手の画面がその人の state を変える**。バトルの結果も守る側の画面で計算して `atkres` で返す。
 - CPU 対戦も同じ仕組み：CpuHost.jsx が見えない iframe で `<SoloPlay cpu={prof} vsAuto="cpu:…">` を開き、versus.js の端末内の部屋（`cpu-` で始まる room、`window.top.__dmlogCpuRooms`）でつなぐ。CPU の操作は `cpuTick`（SoloPlay.jsx）がボタンを押す代わりに関数を呼ぶ。
 
@@ -216,7 +217,8 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 送信：`vsSend(msg)` SoloPlay.jsx = `vsSendMsg(room, seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))))`（**番号付けのタグを5重に巻く**）。versus.js は部屋ごとに直列送信・指数バックオフで最大10回再送・mid で重複排除。受信は `vsPoll` を一定間隔で呼ぶポーリング（SoloPlay.jsx）。
 
 メッセージ種別（送信回数の多い順）：`atkres`(10か所) `req` `discres` `osdone` `end` `actack` `brkgo` … 受信側の分岐は SoloPlay.jsx：
-`turn`（ターンを渡す）, `atk`/`atkcancel`/`atkres`（攻撃・結果）, `blkq`/`blkqa`（ブロックされた時の能力を済ませてからバトル）, `brkq`/`brkgo`（ブレイク前の能力）, `trigdone`（相手のS・トリガー処理が終わった→攻撃の終わりの能力）, `req`（手で処理の依頼）, `act`（構造化された操作。`aq`→`actack`、`sq`→`sqack`）, `osgo`/`osdone`（相手のターンのはじめの効果）, `idlew/idleok/idleend`, `peek/peeka`, `gtop/gtopa`, `shpeek/shpeeka`, `s7top/s7topa/s7do`, `seal`, `discres`, `won/wonok/wonno/lost/end`, `rewind`, `loop`, `skipturn`, `zoroOrd`, `actlog`, `start`。
+`turn`（ターンを渡す）, `atk`/`atkcancel`/`atkres`（攻撃・結果）, `blkq`/`blkqa`（ブロックされた時の能力を済ませてからバトル）, `brkq`/`brkgo`（ブレイク前の能力）, `trigdone`（相手のS・トリガー処理が終わった→攻撃の終わりの能力）, `req`（手で処理の依頼）, `act`（構造化された操作。
+`aq`→`actack`、`sq`→`sqack`）, `osgo`/`osdone`（相手のターンのはじめの効果）, `idlew/idleok/idleend`, `peek/peeka`, `gtop/gtopa`, `shpeek/shpeeka`, `s7top/s7topa/s7do`, `seal`, `discres`, `won/wonok/wonno/lost/end`, `rewind`, `loop`, `skipturn`, `zoroOrd`, `actlog`, `start`。
 
 待ちの仕組みは**ack 番号の種類ごとに別実装**：
 - `aq`/`actack`（攻撃する時の効果・ターン中の効果）：fx/atkorder.js `oppAckBusy`、受信側 `ackWhenCalm`（setInterval 250ms で「3回続けて暇なら」ack）。
@@ -228,7 +230,7 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 
 ## 4. テストの仕組み
 
-- `tools/*-test.mjs` 68本（2026-12-20）。`npm test`（= tools/run-tests.mjs）でまとめて走らせ、1本1行で結果を出す。名前の一部を渡すとその本だけ（例 `node tools/run-tests.mjs mera handes2`）。各ファイルは `OK/NG` を出して NG の数で終了コードを返す。
+- `tools/*-test.mjs` 68本（2026-12-20）。`npm test`（= tools/run-tests.mjs）でまとめて走らせる。全部 OK なら1行、NG の本だけくわしく（-v で全部の本を1行ずつ）。名前の一部を渡すとその本だけ（例 `node tools/run-tests.mjs mera handes2`）。各ファイルは `OK/NG` を出して NG の数で終了コードを返す。
 - 対象：
   - effects.js の読み取り API（effectsOf, enterWatchers, keywordsOf, parseIf …）を public/cards-text.json の実カード文で呼び、手順の形（k や from/to/n）を確かめる（例 finalrev-test.mjs）。
   - fx の純粋関数（brkRemain, waitPri, turnPhaseOf, oppAckBusy, loopFind …）。

@@ -1,9 +1,6 @@
 # CLAUDE.md（dmlog8.1）
 
-<!-- このファイルは毎回のセッションと、ほとんどのサブエージェントで最初に丸ごと読み込まれる。
-     長いほど毎回のトークンが増えるので、ここには「いつも必要な決まり」と「地図」だけを書く。
-     機能ごとの詳しいメモは docs/features/、反映の記録は docs/deploy-history.md と PROGRESS.md に書く。
-     目安：200行・8KB 以内。2026-12-19 に 43KB から分けた（内容は消さずに移しただけ）。 -->
+<!-- 毎回のセッションで丸ごと読まれる。いつも必要な決まりと地図だけ（目安 8KB）。くわしいメモは docs/features/、記録は PROGRESS.md と docs/deploy-history.md。 -->
 
 ## いちばん大事な決まり（本番）
 - 【2026-12-19 のユーザー指示】ユーザーにしてもらう作業は限りなく0にする。Claude ができる方法があればそちらを選び、ユーザーの作業が要る案は、ほかに方法がないときだけ（そのときも手順を最小にし、理由を添える）。
@@ -31,37 +28,27 @@
 - mindjob（あたまの整理帳）は本人だけが使う個人用アプリで、開発スピード優先。
 
 ## トークンを節約する決まり（質は落とさない。優先順位は 質 > トークン > 時間）
-- 1つの依頼（不具合1件・機能1つ）ごとに新しいセッションで始めるのが基本。同じセッションで続けるほど、毎回の返事で過去のやりとり全部を読み直す。区切りでは PROGRESS.md の「引きつぎ」に次の人が読む3〜5行を書き、push する。
-- 巨大ファイルは丸ごと読まない（SoloPlay.jsx 約1.8万行、BattleRecord.jsx 約1.3万行、effects.js、cards.jsx、docs/rules-notes.md は全部で数十万トークン）。先に場所を決めて、Read の offset/limit で 200〜400 行ずつ読む。
-  - 場所を探す：`node tools/codemap.mjs src/SoloPlay.jsx <ことば>`（定義と行番号）、`grep -n`。
-  - ファイルの大きさ：`node tools/codemap.mjs --sizes`。
-- public/*.json・data/raw は読まない・grep しない（1行が数MB。Read は設定で禁止している）。カードは `node tools/card.mjs <カード名> [--fx] [--qa 5]`（効果文・アプリの読み取り・公式Q&A）、名前の一部からは `--find`。
-- テストは `npm test`（= `node tools/run-tests.mjs`。1本1行で結果を出し、NG の行だけくわしく出す。テストの全出力は約20万字あるので、各テストを直接まとめて流さない）。関係するテストだけなら `node tools/run-tests.mjs mera handes2`。
-- 長いログや出力は tail・head・grep で必要な所だけ。独立したコマンドは1回にまとめる。一度読んだファイルや分かっている事実は読み直さない。
-- 調べ物の分担：grep や1〜2ファイルで済む小さな確認は自分で。大量のファイル・ページを読む調査は係に任せ、結論だけ受け取る（下の「係」）。
-- バックグラウンドのサブエージェントは、終わるたびにメインのセッションが起こされて全部を読み直す。並列は本当に独立した作業だけ、2〜3本まで。
-- 確認の範囲は変更に関係するところに絞る（ただし本番に反映する前の回帰確認は省かない）。
+- 1つの依頼（不具合1件・機能1つ）＝1つの新しいセッション。区切りで PROGRESS.md の「引きつぎ」に3〜5行を書いて push。
+- 巨大ファイル（SoloPlay.jsx 約1.8万行・BattleRecord.jsx 約1.4万行・effects.js・cards.jsx・docs/rules-notes.md）は丸ごと読まない。場所を決めてから Read の offset/limit で200〜400行ずつ。場所は `node tools/codemap.mjs <ファイル> <ことば>`、大きさは `--sizes`。
+- 検索は Grep ツールか `rg`（.ignore でカードデータ・data/raw・古い記録を除いてある）。`grep -r` はリポジトリ全体に使わない（public/*.json は1行が数MBで、1回で1300万字返る）。
+- public/*.json・data/raw は読まない（Read は設定で禁止）。カードは `node tools/card.mjs <カード名> [--fx] [--qa 5]`、名前の一部からは `--find`。
+- テストは `npm test`（全部 OK なら1行だけ。NG の本だけくわしく出る。全部の本を見るときは -v）。関係するものだけなら `node tools/run-tests.mjs mera handes2`。各テストを直接まとめて流さない（全出力は約20万字）。
+- 長い出力は tail・head・grep で必要な所だけ。独立したコマンドは1回にまとめる。読んだファイル・分かった事実は読み直さない。
+- 小さな確認は自分で、大量に読む調査は係に任せて結論だけ受け取る。サブエージェントは終わるたびに全部を読み直すので、並列は独立した作業だけ2〜3本まで。
+- 確認の範囲は変更に関係するところに絞る（本番に反映する前の回帰確認は省かない）。
 
-## 係（サブエージェント・.claude/agents/）
-- 係は役割を固定している。何をどの係に渡すか・作業の流れは docs/agents.md（作業を受けたら最初に読む）。
-- 確かめる係：dm-rules（正しい動きと根拠）・dm-locator（場所）・dm-tester（テスト）・dm-reviewer（変更の確認）
-- 実装係（担当のファイルしか書きかえられない）：dm-parser（効果文の読み取り）・dm-engine（実行・順番・置換・対戦の通信）・dm-cpu（CPU）・dm-ui（画面と記録）・dm-carddata（カードデータの取り込み）
-- 文書の係：dm-docs（仕様書・メモ・CLAUDE.md を今のコードに合わせて短く保つ）
-
-## 地図（必要なときだけ読む）
-- 進捗・引きつぎ：PROGRESS.md（新しいセッションはまずここの「引きつぎ」）。本番反映の記録：docs/deploy-history.md。全体の点検（ブランチ・テスト・ムダ）：docs/status/ の最新の日付。
-- デュエマのルール・用語（ハンデス・cip・pig など）：docs/rules-notes.md（約12万字・担当ごとの記録。`grep -n "^## " docs/rules-notes.md` で見出しを出し、該当の節だけ読む）。総合ルールとアプリの違い：docs/rules-diff.md。用語判定は src/cards.jsx の CARD_TERMS。
-- 機能ごとのメモ：docs/features/（目次は docs/features/README.md。CPU対戦の土台・CPUの質問とチャット・お手本・盤面・データ）。
-- 他サイトの調査：docs/deckmaker-notes.md（DECK MAKER）、docs/duelhub-notes.md（DUEL HUB の一人回し）。
-- 自動化したカードの一覧：docs/auto-cards-*.md（必要なときだけ grep）。
-- Claude Code の使い方（トークン節約・エージェント）：docs/claude-code-guide.md。
-- 対戦エンジンの仕様書：docs/engine-spec/README.md（短い必読ページ・12か条。くわしい章：構造・公式ルールの番号つきの根拠 02-rules-model.md・実装の約束・過去の不具合・未解決・テストケース）。効果の読み取りを変えたら `npm run parse:save`（変更前）→ `npm run parse:diff`（変更後）で全カードの差分を確かめる。
-- 主なファイル：一人回し・対戦・CPUの操作は src/SoloPlay.jsx、効果文を手順にするのは src/effects.js と src/fx/、記録・設定・書き出しは src/BattleRecord.jsx、デッキ作成は src/cards.jsx、CPUの頭は src/cpu*.js。
-- 新しい仕組みを足したら、該当する docs/features/*.md に1〜3行で追記する（CLAUDE.md には書かない）。
+## 係と地図（必要なときだけ読む）
+- 係（.claude/agents/ の10係）の使い分けと作業の流れ：docs/agents.md（作業を受けたら最初に読む）。
+- 進捗・引きつぎ：PROGRESS.md。本番反映の記録：docs/deploy-history.md。全体の点検：docs/status/ の最新。
+- 対戦エンジンの仕様書：docs/engine-spec/README.md（12か条。くわしい章への案内つき）。
+- ルール・用語：docs/rules-notes.md（`grep -n "^## "` で見出し→該当の節だけ。索引は engine-spec/07）。総合ルールとの違い：docs/rules-diff.md。用語判定は src/cards.jsx の CARD_TERMS。
+- 機能ごとのメモ：docs/features/（目次 README.md）。新しい仕組みはここに1〜3行で足す（CLAUDE.md には書かない）。
+- そのほか：docs/claude-code-guide.md（使い方）、docs/deckmaker-notes.md・docs/duelhub-notes.md（他サイト）、docs/auto-cards-*.md（自動化したカード。必要なときだけ）。
+- 主なファイル：盤面・対戦・CPUの操作 src/SoloPlay.jsx、効果文→手順 src/effects.js と src/fx/、記録・設定・書き出し src/BattleRecord.jsx、デッキ作成 src/cards.jsx、CPUの頭 src/cpu*.js。
 
 ## 環境
-- 自動 compact は .claude/settings.json の autoCompactWindow（20万トークン）で早めに行う。compact の前後で必要な状態は PROGRESS.md に残す。
-- Vercel との対応：リポジトリ mindjob → プロジェクト mindjob（自動デプロイ有効）、dmlog8.1 → dmlog8-1（自動デプロイ有効・main への push で公開）。
+- 自動 compact は .claude/settings.json の autoCompactWindow（20万トークン）。前後で必要な状態は PROGRESS.md に。
+- Vercel：mindjob → mindjob、dmlog8.1 → dmlog8-1（どちらも自動デプロイ。dmlog8-1 は main だけ公開）。
 - 進捗の見せ方：①返信内の一覧 ②画面のタスクリスト ③PROGRESS.md（GitHub からスマホで見られる）。
 
 # Compact instructions

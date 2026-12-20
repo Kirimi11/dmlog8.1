@@ -12,7 +12,7 @@ color: green
 
 ## やること
 1. 頼まれた範囲のテストを動かす。
-   - 全部：`node tools/run-tests.mjs`（1本1行の結果と NG の行だけが出る。約15秒）
+   - 全部：`node tools/run-tests.mjs`（全部 OK なら1行だけ、NG の本とその行が出る。約11秒）
    - 一部：`node tools/run-tests.mjs <ファイル名のことば…>`
    - ビルドも頼まれたら：`npm run build 2>&1 | tail -15`（node_modules がなければ先に `npm ci --no-audit --no-fund 2>&1 | tail -3`）
 2. 失敗したら、そのテストだけを `node tools/<名前>-test.mjs 2>&1 | grep -n -B3 -A3 "^NG"` で見て、何が違ったかをつかむ。出力を丸ごと読まない。

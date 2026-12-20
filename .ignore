@@ -1,0 +1,8 @@
+# Grep ツール・rg が読まないもの（1行が数MBのカードデータなど）。node の道具（tools/card.mjs など）は今までどおり読める。
+# 中身を見たいときは node tools/card.mjs を使う。どうしても検索するときはファイル名を直接 rg に渡す（直接渡したファイルは読まれる）。
+public/cards.json
+public/cards-text.json
+public/cards-hash.json
+public/qa.json
+data/raw/
+package-lock.json

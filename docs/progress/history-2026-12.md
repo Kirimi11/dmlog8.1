@@ -55,3 +55,16 @@
 - 2026-12-19: PR #1（claude/token-saving-setup）を main に入れて 8-1 に反映（ユーザーの「mainに入れる」）：CLAUDE.md を約1.9万字→約5千字（機能メモは docs/features/）、.claude/settings.json（autoCompactWindow 20万・巨大 JSON の Read 禁止）、.claude/agents（dm-locator・dm-tester・dm-fixer・dm-reviewer）、.claude/rules、.claude/skills/dm-release、tools/card.mjs・codemap.mjs、docs/claude-code-guide.md。アプリの中身は変更なし。
 - 2026-12-19: 1989025 を dmlog8-1 に反映（main への push の自動デプロイ）：ジャジーブラッドの進化ならSA・ブロックされない・出た時の破壊、CPUがブロックされないクリーチャーで攻撃する
 - 2026-12-19: 週1回のTier1〜2サンプル（DUEL HUB のCS結果・実験機能の端末だけ）を dmlog8-1 に反映（main への push の自動デプロイ）。毎週月曜 4:41 に update-tierlists.yml が public/tier-lists.json を更新する
+
+## 2026-12-20 に PROGRESS.md の「引きつぎ」から移したもの（本番に入りずみ）
+- 12-20 全体の点検（docs/status/2026-12-20.md）：テスト68本・ビルド OK。mainに入りずみの古いブランチ14本は消してよい（この環境からは削除が止められている。一覧は status）。仕様書01の行番号を外し関数名に、PROGRESS の過去の記録は docs/progress/history-2026-12.md へ。
+- 2026-12-20 革命チェンジの直し（12-20 ユーザーの「本番に出す」で main に入れた）：入れ替わった後・攻撃者が離れた後（自分の能力でも）は侵略・革命チェンジ・Jチェンジを出さない。条件は攻撃開始時と解決時の両方。ブレイクするシールドは残りの処理・使える宣言（「使わない」で閉じる）が終わるまで選べない。判定は src/fx/atkSwap.js、テスト tools/atkswap-test.mjs（67本OK・ビルドOK）。ブラウザでの対戦確認は未。
+- 2026-12-20 カード画像を速く（b05d76d・本番反映済み）：画像はふだん Vercel 経由（/cardimg/。vercel.json で CDN に30日）で読み、public/sw.js が端末に保存。失敗時はすぐ公式から直接。この環境からは本番・公式サイトに届かず実測できていない（iPhone での体感の確認待ち）。詳しくは docs/features/app-data.md。
+- 2026-12-20 使用率の貼り付け取り込み（8eb9839・本番反映済み）：田園補完計画（supersolenoid.jp）の入賞数ランキングの文を貼ると週ごとに登録。ブログはサーバーからの取得を断る（GitHub Actions で 403）ので自動取得はしない。詳しくは docs/features/app-data.md。ブランチ claude/meta-probe は調査用の残り（不要）。
+- 12-20 全カード自動化（ブランチ auto-all-1）：効果文の言い回しのゆれを型ごとに直し、未自動 2268→2009枚（自動 81.8%→83.9%）。数える道具 tools/auto-count.mjs、自動対戦の道具 tools/bot-cpuvs.mjs、記録 docs/auto-cards-2026-12-19-all.md。次は常在の制限・置換（約660枚。エンジン側の仕組みが要る）。
+- 12-20：対戦画面の見分けやすさ（マナのタップ向き・シールドの印・バトルゾーンの折り返し・ブレイクの照準）を main に入れた（ブランチ ui-tapview）。Vercel の1日の公開上限で本番反映は上限が解けた後の最初のデプロイ。ブラウザでの見た目の確認はまだ（試しのページも上限で出せなかった）。反映後に確認すること。
+- 12-20：デッキのフォーマット自動分類・既存デッキの一度だけの確認（dmlog_fmt_reclass）・サンプルリストのタブ・サンプルを相手デッキ図鑑へ（tierKey/tierAuto/tierOut）を main に反映。デッキメーカー（deck-maker.com）のURL取り込みは未着手：この環境から deck-maker.com に届かず、調べるための一時ワークフローの push も自動モードで止められた（ユーザーの判断待ち）。
+- 12-20：見た目を「デュエル（標準）」配色に（ブランチ ui-game、ユーザーが案Eを選んだ）。深い青に金のふち・角を切ったパネル・勝率の輪・光る＋とターン終了。game: true のテーマだけ形も変わる（BattleRecord.jsx の gameStyles・WinRing、cards.jsx の isGameTheme）。前の標準・ダーク・クリームの人は一度だけデュエルに切り替える（localStorage dmlog_theme_v3）。ほかの配色は前のまま選べる。
+- 12-19 夜：見た目を作り直して本番に反映（ブランチ ui-refresh）。標準の配色は紺と金、前のクリーム色は「クリーム（前の標準）」に残した。ダークも紺系に。盤面は手札をまっすぐ並べ、下のボタンを大きくした。
+- 12-20：係（.claude/agents）を役割固定の10係に分けた（dm-fixer は廃止）。使い分けと作業の流れは docs/agents.md。実装係は tools/agent-guard.mjs で担当外のファイルを書きかえられない。本番反映もテスト・ビルドが通れば確認不要（ユーザー指示）。
+- main がそのまま本番 dmlog8-1 に公開中（12-19 深夜：仕様書 docs/engine-spec と、トークン節約の設定〔短い CLAUDE.md・.claude/agents・rules・skills・tools/card.mjs・codemap.mjs〕が入った）。
