@@ -13,6 +13,7 @@
 - 2026-12-20 CPUと構築する（試作）を main に：src/build/・docs/features/cobuild.md。次は試合を本物の盤面に近づける・アドバンスの環境データ・新案の探索を広げる。
 - 2026-12-20 夜 動いていないカードの点検（担当 silent）：`node tools/silent-check.mjs`（--deck/--cpu で利用者のカード、--all で全カード）が「だまって無視」と「制限の一覧に出るが止めていない」を数える。直した型は docs/auto-cards-2026-12-19-all.md の「silent」。未確認：CPUどうしの自動対戦（この環境ではブラウザが localhost を開けなかった）。
 - 2026-12-20 夜 CPUのAI第2弾を main に（担当 cpurl）：勝率 67.5%→70.1%（同じ配り6000戦）。狙い・計画（src/cpuAim.js）、構築意図を出発点に、カード名のない教え（cpuPolicy の attr・tgt、cpuTeachAi.js）、判断の記録 dmlog_cpu_think（あとで作るCPUとの相談で読む）。次はCPUとの相談機能。
+- 2026-12-21 CPUの手読み：ブランチ claude/cpu-hand-read（main に入れる前。自動モードが main への push を止めたので、ユーザーの返事待ち）。説明は docs/features/cpu-core.md の末尾。練習の対戦では差なし（1200戦 65.7%→65.4%・誤差内）。
 - 返事待ち：ヴォルテックスのドロー・蘇生が再発したら、ログ画面のスクショかデッキの中身をもらう。
 
 ## 目的
