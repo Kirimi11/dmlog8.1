@@ -998,7 +998,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
   const [loopOfferOff, setLoopOfferOff] = useState([]);
   const savedOffer = vs && !cpuMode && loopNowZ && !loopReady && !loopHit && !loopMarked ? savedLoops.find((sv) => !loopOfferOff.includes(sv.id) && savedMatch(sv, loopNowZ)) || null : null;
-  const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
+  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn())); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
   const [cpuProf, setCpuProf] = useState(() => (labOn() && loadProfiles()[ALL_ME] ? ALL_ME : "")); // CPUがまねするプロフィール（相手のデッキ名）
   // CPU用に中を見て直したデッキ（この端末に覚える）{ name, cards:[{n,q}] }
