@@ -18,6 +18,7 @@ const RG = await import(R + "src/regulation.js");
 const RL = await import(R + "src/cpuRL.js");
 const IM = await import(R + "src/importMerge.js");
 const BB = await import(R + "src/build/buildBase.js");
+const RB = await import(R + "src/build/buildReal.js");
 
 let ok = 0;
 const t = async (name, fn) => {
@@ -238,4 +239,32 @@ await t("お題のカード名：正式名称でなければ候補で確かめ�
   const r = H.parseLocal(`《${part}》`, "axis", H.emptyPrefs(), ctx, env, []);
   assert.equal(r.found.raw[0].raw, part);
 });
-console.log(`cobuild: ${ok}/16 OK`);
+await t("本物の対戦の成績：少ない試合では決めない・はっきり上回ったら出す・上回らなければ外す", () => {
+  const opps = [{ key: "x", weight: 0.6 }, { key: "y", weight: 0.4 }];
+  const ref = [{ n: "A", q: 40 }];
+  const cand = [{ n: "B", q: 40 }];
+  let b = {};
+  const put = (cards, key, w, l) => {
+    for (let i = 0; i < w; i++) b = RB.addRec(b, cards, key, { win: "a" });
+    for (let i = 0; i < l; i++) b = RB.addRec(b, cards, key, { win: "b" });
+  };
+  put(cand, "x", 3, 0);
+  put(ref, "x", 0, 3);
+  assert.equal(RB.realVerdict(b, cand, ref, opps).state, "measuring", "6試合では決めない");
+  put(cand, "x", 5, 1);
+  put(cand, "y", 5, 1);
+  put(ref, "x", 3, 3);
+  put(ref, "y", 3, 3);
+  assert.equal(RB.realVerdict(b, cand, ref, opps).state, "stronger");
+  let b2 = {};
+  b = b2;
+  put(cand, "x", 9, 9);
+  put(cand, "y", 9, 9);
+  put(ref, "x", 9, 9);
+  put(ref, "y", 9, 9);
+  assert.equal(RB.realVerdict(b, cand, ref, opps).state, "notStronger", "36試合で差がなければ外す");
+  const j = RB.nextJob({}, [{ id: "r", cards: ref }, { id: "c", cards: cand }], opps);
+  assert.ok(j && j.g === 0);
+  assert.equal(RB.deckSig([{ n: "B", q: 1 }, { n: "A", q: 2 }]), "A×2|B×1");
+});
+console.log(`cobuild: ${ok}/17 OK`);

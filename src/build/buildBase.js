@@ -327,3 +327,12 @@ export function judge(c, res, refRes, un = {}, refCards = []) {
   if (worst && worst.d < -GATE.worstDrop) return { ok: false, d, why: `全体は${pt(d)}だが、${worst.name}に${pt(worst.d)}下がる` };
   return { ok: true, d, why: `入賞リストに${pt(d)}（${pct(refRes.wwr)}→${pct(res.wwr)}）` };
 }
+
+// 本物の対戦で測る前のふるい：役わりの枚数が崩れていない・入賞リストにない「自動で処理できないカード」を足していない
+export function preCheck(c, refCards = [], un = {}) {
+  if (c.check && !c.check.ok) return { ok: false, why: `役わりの枚数が崩れる（${c.check.bad.join("・")}）` };
+  const inRef = new Set(refCards.map((x) => x.n));
+  const add = c.cards.filter((x) => un[x.n] && !inRef.has(x.n)).map((x) => x.n);
+  if (add.length) return { ok: false, why: `入賞リストにない、自動で処理できないカード（${add.slice(0, 3).map(short).join("・")}）が入り、正しく測れない` };
+  return { ok: true };
+}

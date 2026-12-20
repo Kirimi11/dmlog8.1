@@ -8,7 +8,8 @@ import { buildOn, startBuildUnlock, finishBuildUnlock } from "../cpuLock.js";
 import { cleanModel } from "../cpuRL.js";
 import { envDecks, lowWeight } from "./buildEnv.js";
 import { makeCtx, swapCards, resolveName, nameCands } from "./buildGen.js";
-import { forge, judge } from "./buildBase.js";
+import { forge, preCheck } from "./buildBase.js";
+import { realGame, loadBench, saveBench, addRec, benchOpps, benchWr, realVerdict, nextJob } from "./buildReal.js";
 import { testCandidate } from "./buildTest.js";
 import { cardInfo, ROLE_LABEL, short } from "./buildCards.js";
 import { emptyPrefs, question, nextSlot, parseLocal, parseGemini, prefsSummary, regLabel } from "./buildHear.js";
@@ -35,8 +36,8 @@ function loadHist() {
 function saveHist(g) {
   try {
     if (!g) return localStorage.removeItem(HIST_KEY);
-    const keep = (c) => ({ id: c.id, root: c.root, parent: c.parent, ver: c.ver || 0, edits: c.edits || [], label: c.label, cards: c.cards, why: c.why, aim: c.aim, civ: c.civ, solo: c.solo, swaps: c.swaps, judge: c.judge, refName: c.refName, axisName: c.axisName, axisWhy: c.axisWhy, novel: c.novel, wr: c.wr });
-    localStorage.setItem(HIST_KEY, JSON.stringify({ at: Date.now(), sid: g.sid, ax: { names: g.ax.names || [], sample: null, races: g.ax.races || [] }, cands: g.cands.map(keep), held: (g.held || []).slice(0, 20) }));
+    const keep = (c) => ({ ref: c.ref, check: c.check, id: c.id, root: c.root, parent: c.parent, ver: c.ver || 0, edits: c.edits || [], label: c.label, cards: c.cards, why: c.why, aim: c.aim, civ: c.civ, solo: c.solo, swaps: c.swaps, judge: c.judge, refName: c.refName, axisName: c.axisName, axisWhy: c.axisWhy, novel: c.novel, wr: c.wr });
+    localStorage.setItem(HIST_KEY, JSON.stringify({ at: Date.now(), sid: g.sid, ax: { names: g.ax.names || [], sample: null, races: g.ax.races || [] }, cands: g.cands.map(keep), pend: (g.pend || []).map((c) => ({ ...keep(c), ref: c.ref })), refs: (g.refs || []).map((r) => ({ key: r.key, name: r.name, cards: r.cards })), held: (g.held || []).slice(0, 20) }));
   } catch {
     /* 端末の容量がいっぱいのときは残さない */
   }
@@ -100,7 +101,14 @@ function UnlockPanel({ P, onOpen }) {
 }
 
 // ---- 案1つ ----
-function CandCard({ P, c, picked, onPick, res, unauto, onEdit, onSave, testing, versions = [], onShowVer, onEditFrom, onDelVer }) {
+const realLine = (v) =>
+  v.state === "stronger"
+    ? `本物のCPU対戦：入賞リスト${pct(v.b.wr)}に対して${pct(v.a.wr)}（${v.a.games}試合）で上回った`
+    : v.state === "notStronger"
+      ? `本物のCPU対戦：入賞リスト${pct(v.b.wr)}に対して${pct(v.a.wr)}（${v.a.games}試合）で、はっきり上回らない`
+      : `本物のCPU対戦で確かめ中（${v.a.games}試合${v.a.wr != null ? `・いま${pct(v.a.wr)}、入賞リスト${pct(v.b.wr)}` : ""}）`;
+
+function CandCard({ P, c, picked, onPick, res, unauto, onEdit, onSave, testing, versions = [], onShowVer, onEditFrom, onDelVer, real }) {
   const [open, setOpen] = useState(false);
   const [hist, setHist] = useState(false);
   const s = c.solo || {};
@@ -117,6 +125,7 @@ function CandCard({ P, c, picked, onPick, res, unauto, onEdit, onSave, testing, 
       </div>
       {c.axisWhy && <div style={{ fontSize: 12, marginTop: 4, color: P.sub }}>{c.axisWhy}</div>}
       {c.judge && c.judge.ok && <div style={{ fontSize: 12.5, marginTop: 4, color: "#2f7fd8" }}>{c.refName ? `CS入賞リスト（${c.refName}）とくらべて：` : ""}{c.judge.why}</div>}
+      {real && <div style={{ fontSize: 12, marginTop: 4, color: real.state === "stronger" ? "#2f7fd8" : real.state === "notStronger" ? "#b5432e" : P.sub }}>{realLine(real)}</div>}
       {c.swaps && c.swaps.length > 0 && (
         <div style={{ marginTop: 4, fontSize: 12 }}>
           <div style={{ color: P.sub }}>入れ替え（入賞リストから）</div>
@@ -170,7 +179,7 @@ function CandCard({ P, c, picked, onPick, res, unauto, onEdit, onSave, testing, 
             編集履歴（{versions.length}版）
           </button>
         )}
-        {res && !res.error && onEdit && (
+        {onEdit && (
           <button disabled={testing} onClick={onEdit} style={btn(P)}>
             直す
           </button>
@@ -328,6 +337,19 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
   const [shown, setShown] = useState({}); // 元の案の id → 表示している版の id
   const [showHeld, setShowHeld] = useState(false);
   const [saved, setSaved] = useState(() => loadHist());
+  const [bench, setBench] = useState(() => loadBench()); // 本物の対戦の成績（端末に残す）
+  const [benchOn, setBenchOn] = useState(false);
+  const [benchNow, setBenchNow] = useState("");
+  const benchRef = useRef({ stop: false, running: false });
+  const genRef = useRef(null);
+  genRef.current = gen;
+  useEffect(
+    () => () => {
+      benchRef.current.stop = true;
+      benchRef.current.aborted = true;
+    },
+    []
+  );
   const abortRef = useRef(null);
   const learnRef = useRef(learn);
   // 学習はいくつもの処理が続けて書くので、いつも最新を ref から読む
@@ -491,61 +513,82 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     const look = (n) => findCard(db, n);
     setBusy("自動で処理できるかを調べています…");
     const un = await unautoOf([...new Set([...g.cands, ...g.refs].flatMap((c) => c.cards.map((x) => x.n)))], look).catch(() => ({}));
-    // ① 比べる基準：同じ型のCS入賞リスト（今週のサンプル）を同じ相手・同じ試合数で戦わせる
-    const refRes = {};
-    for (const r of g.refs) {
-      setBusy(`比べるCS入賞リスト（${r.name}）を試合させています…`);
-      refRes[r.key] = await testCandidate({ cards: r.cards }, env1, { lookup: look, model, games: 12 });
-    }
-    // ② 案ごとに、役わりの枚数・自動で処理できるか・試合で入賞リストをはっきり上回るかを見る。上回ったものだけ試合数を増やしてもう一度
-    const pass = [];
+    // 簡単な対戦では強さを測れないので、ここでは役わりの枚数と自動で処理できるかだけでふるい、
+    // 残った案は本物の対戦（CPU本体）で、同じ型のCS入賞リストと同じ相手・同じ数だけ戦わせて比べる（下の runBench）
+    const pend = [];
     const held = [];
-    const res2 = {};
-    const refRes2 = {};
-    for (let i = 0; i < g.cands.length; i++) {
-      const c = g.cands[i];
+    g.cands.forEach((c) => {
       const ref = g.refs.find((r) => r.key === c.ref) || { cards: [], name: "" };
       c.refName = ref.name;
-      setBusy(`案を入賞リストとくらべています（${i + 1}/${g.cands.length}）…`);
-      let j = judge(c, null, refRes[c.ref], un, ref.cards);
-      let res = null;
-      if (j.need) {
-        res = await testCandidate(c, env1, { lookup: look, model, games: 12 });
-        j = judge(c, res, refRes[c.ref], un, ref.cards);
-        if (j.ok) {
-          setBusy(`入賞リストを上回ったので、試合数を増やして確かめています（${c.label}）…`);
-          if (!refRes2[c.ref]) refRes2[c.ref] = await testCandidate({ cards: ref.cards }, env1, { lookup: look, model, games: 30, seed: 777 });
-          res = await testCandidate(c, env1, { lookup: look, model, games: 30, seed: 777 });
-          j = judge(c, res, refRes2[c.ref], un, ref.cards);
-        }
-      }
-      c.judge = j;
-      c.wr = res && !res.error ? res.wwr : null;
-      if (j.ok) {
+      const pc = preCheck(c, ref.cards, un);
+      if (pc.ok) {
         c.root = c.id;
         c.ver = 0;
-        pass.push(c);
-        res2[c.id] = res;
-      } else held.push({ label: c.label, why: j.why, wr: c.wr, unreliable: !!j.unreliable, cards: c.cards, refName: ref.name });
-    }
-    const st = startSession(learnRef.current, p, pass);
+        pend.push(c);
+      } else held.push({ label: c.label, why: pc.why, cards: c.cards, refName: ref.name });
+    });
+    const st = startSession(learnRef.current, p, pend);
     commitLearn(st.learn);
     setUnauto(un);
-    const ng = { ...g, cands: pass, held, refRes, env: env1, sid: st.sid, ctx: ctx1 };
+    const ng = { ...g, cands: [], pend, held, env: env1, sid: st.sid, ctx: ctx1 };
     setGen(ng);
     saveHist(ng);
     setShown({});
     setPicked([]);
-    setResults(res2);
+    setResults({});
     setBusy("");
     const refNames = g.refs.map((r) => r.name).join("・");
-    const bad = [...new Set(held.filter((h) => h.unreliable).map((h) => h.refName))];
-    say(
-      "cpu",
-      pass.length
-        ? `CS入賞リスト（${refNames}）とくらべて、はっきり上回った案が${pass.length}個あります。入れ替えたカードごとの理由と数字は各案に書いています。`
-        : `今回は、CS入賞リスト（${refNames}）をはっきり上回る案は見つかりませんでした。弱くなるかもしれない案は出していません。試した${held.length}案と結果は「出さなかった案」にあります。${bad.length ? `\n${bad.join("・")}は、自動で処理できないカードがあるなどで、いまの試合の仕組みでは強さを正しく測れません。` : ""}`
-    );
+    if (!pend.length) {
+      say("cpu", `組んだ${held.length}案は、役わりの枚数が崩れるなどで弱くなるおそれがあったので出していません。理由は「出さなかった案」にあります。`);
+      return;
+    }
+    say("cpu", `${pend.length}案を、CS入賞リスト（${refNames}）と本物のCPU対戦で比べます。はっきり上回ったものだけ案として出します。画面を開いている間に少しずつ進み、途中で閉じても次に続きから測れます。`);
+    runBench(ng);
+  };
+  // 本物の対戦で少しずつ測る。案ごとに、比べる入賞リストと同じ相手（環境の重みの大きい3つ）・同じ試合数
+  const runBench = async (g0) => {
+    if (benchRef.current.running) return;
+    benchRef.current = { stop: false, running: true };
+    setBenchOn(true);
+    let B = loadBench();
+    try {
+      for (let k = 0; k < 400; k++) {
+        if (benchRef.current.stop) break;
+        await new Promise((r) => setTimeout(r, 0));
+        const g = genRef.current || g0;
+        if (!g || !g.env) break;
+        const opps = benchOpps(g.env, 3);
+        const list = [...(g.refs || []).map((r) => ({ id: r.key, name: r.name, cards: r.cards })), ...[...(g.pend || []), ...g.cands.filter((c) => c.ver > 0)].map((c) => ({ id: c.id, name: c.label, cards: c.cards }))];
+        const job = list.length > (g.refs || []).length ? nextJob(B, list, opps) : null;
+        if (!job) break;
+        setBenchNow(`${job.d.name} 対 ${job.o.name}（本物のCPU対戦）`);
+        const r = await realGame({ name: job.d.name, cards: job.d.cards }, { name: job.o.name, cards: job.o.cards }, { signal: benchRef.current });
+        B = saveBench(addRec(loadBench(), job.d.cards, job.o.key, r));
+        setBench({ ...B });
+        // 決まった案を動かす：上回った→案として出す、上回らない→出さなかった案へ
+        setGen((x) => {
+          if (!x) return x;
+          const pend = [];
+          const cands = [...x.cands];
+          const held = [...(x.held || [])];
+          (x.pend || []).forEach((c) => {
+            const ref = (x.refs || []).find((rf) => rf.key === c.ref);
+            const v = ref ? realVerdict(B, c.cards, ref.cards, opps) : { state: "notStronger", a: { wr: null, games: 0 }, b: { wr: null, games: 0 } };
+            if (v.state === "stronger") cands.push({ ...c, wr: v.a.wr, judge: { ok: true, why: `本物のCPU対戦で、入賞リスト${pct(v.b.wr)}に対して${pct(v.a.wr)}（${v.a.games}試合）` } });
+            else if (v.state === "notStronger") held.push({ label: c.label, why: `本物のCPU対戦で、入賞リスト${pct(v.b.wr)}に対して${pct(v.a.wr)}（${v.a.games}試合）で、はっきり上回らない`, wr: v.a.wr, cards: c.cards, refName: c.refName });
+            else pend.push(c);
+          });
+          const ng = { ...x, pend, cands, held };
+          saveHist(ng);
+          return ng;
+        });
+      }
+    } catch (e) {
+      if (!benchRef.current.stop) say("cpu", `本物の対戦で測るのが止まりました（${String((e && e.message) || e).slice(0, 60)}）。「続きを測る」で再開できます。`);
+    }
+    benchRef.current.running = false;
+    setBenchOn(false);
+    setBenchNow("");
   };
   const runTests = async (ids, extra = []) => {
     const ac = { aborted: false };
@@ -606,8 +649,8 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
     setShown((s) => ({ ...s, [root]: id }));
     const un = await unautoOf(cards.map((x) => x.n), (n) => findCard(db, n)).catch(() => ({}));
     setUnauto((u) => ({ ...u, ...un }));
-    setPicked((p) => [...p, id]);
-    await runTests([id], [nc]);
+    // 直した版も、本物の対戦で入賞リストと比べる（決まるまでは「確かめ中」に出る）
+    setTimeout(() => runBench(null), 0);
   };
   const delVer = (id) => {
     setGen((g) => {
@@ -626,12 +669,16 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
   const openSaved = () => {
     if (!saved) return;
     const env1 = envDecks(tier, metaShares, discardList(prefs, envDecks(tier, metaShares, [])));
-    setGen({ ax: saved.ax, cands: saved.cands, held: saved.held || [], refs: [], pool: [], env: env1, sid: saved.sid, ctx });
+    setGen({ ax: saved.ax, cands: saved.cands, pend: saved.pend || [], held: saved.held || [], refs: saved.refs || [], pool: [], env: env1, sid: saved.sid, ctx });
     setResults({});
     setSaved(null);
     say("cpu", `前回の案と編集履歴を開きました（${saved.cands.length}版）。`);
   };
   const roots = gen ? gen.cands.filter((c) => !c.ver) : [];
+  const realOf = (c) => {
+    const ref = gen && (gen.refs || []).find((r) => r.key === c.ref);
+    return ref ? realVerdict(bench, c.cards, ref.cards, benchOpps(gen.env, 3)) : null;
+  };
   const versionsOf = (root) => gen.cands.filter((x) => (x.root || x.id) === root.id).sort((a, b) => (a.ver || 0) - (b.ver || 0));
   const acc = accuracy(learn);
   const ownedN = Object.keys(owned).length;
@@ -759,7 +806,8 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
                 P={P}
                 c={c}
                 picked={picked.includes(c.id)}
-                onPick={results[c.id] ? null : () => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                onPick={null}
+                real={realOf(c)}
                 res={results[c.id]}
                 unauto={unauto}
                 testing={!!progress}
@@ -803,24 +851,33 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
               )}
             </div>
           )}
-          <div style={{ position: "sticky", bottom: 8, display: "flex", gap: 6 }}>
-            {progress ? (
-              <>
-                <div style={{ ...card(P), flex: 1, fontSize: 12.5 }}>
-                  {progress.label}を試しています（{progress.i + 1}/{progress.n}）… {Math.round((progress.done / Math.max(1, progress.total)) * 100)}%
-                </div>
-                <button onClick={() => abortRef.current && (abortRef.current.aborted = true)} style={btn(P)}>
-                  止める
-                </button>
-              </>
-            ) : (
-              <button disabled={!picked.filter((id) => !results[id]).length} onClick={() => runTests(picked.filter((id) => !results[id]))} style={btn(P, true, { flex: 1, padding: "12px 0", borderRadius: 10 })}>
-                選んだ案をCPUで試す（{picked.filter((id) => !results[id]).length}個）
-              </button>
-            )}
-          </div>
+          {((gen.pend || []).length > 0 || benchOn) && (
+            <div style={{ ...card(P), position: "sticky", bottom: 8, fontSize: 12.5 }}>
+              <b>本物のCPU対戦で確かめ中（{(gen.pend || []).length}案）</b>
+              {(gen.pend || []).map((c) => {
+                const v = realOf(c);
+                return (
+                  <div key={c.id} style={{ marginTop: 3, color: P.sub }}>
+                    {c.label}：{v ? realLine(v).replace("本物のCPU対戦で確かめ中", "") : "—"}
+                  </div>
+                );
+              })}
+              {benchNow && <div style={{ marginTop: 4 }}>いま：{benchNow}</div>}
+              <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                {benchOn ? (
+                  <button onClick={() => (benchRef.current.stop = true, (benchRef.current.aborted = true))} style={btn(P)}>
+                    止める
+                  </button>
+                ) : (
+                  <button onClick={() => runBench(gen)} style={btn(P, true)}>
+                    続きを測る
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div style={{ fontSize: 11, color: P.sub }}>
-            案は、同じ型のCS入賞リスト（今週のサンプル）と同じ相手・同じ試合数で戦わせ、役わりの枚数が崩れず、勝率がはっきり上回り、苦手な相手を増やさないものだけ出しています。試合はCPUの練習用の簡単な対戦（効果はおおまかにしか読まない）で、確かめは1つの相手に30試合ずつ。侵略・メクレイドなどは「実際に出せるターン」に直して入れています。{gen.env.note}。
+            案は、同じ型のCS入賞リスト（今週のサンプル）と、環境で多い3つの相手に同じ数だけ本物のCPU対戦（CPU本体・見えない画面で速く回す）をさせて比べ、役わりの枚数が崩れず、勝率がはっきり上回ったものだけ出しています（1案あたり12〜36試合）。{gen.env.note}。
           </div>
         </>
       )}

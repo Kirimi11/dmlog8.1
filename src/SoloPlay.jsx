@@ -824,6 +824,8 @@ const noAtkOnEnter = (c) => {
 export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
+  // 担当 CPUと構築する：強さを測る対戦（src/build/buildReal.js）では、CPUの間（ま）を短くして速く回す（?cpufast=1。人が見る対戦では使わない）
+  const cpuFast = cpuMode && typeof location !== "undefined" && /[?&]cpufast=1/.test(location.search);
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   useEffect(() => warmCardImages(rows.map((x) => x.c)), [rows]); // 担当 imgfast：デッキのカード画像を先に読んでおく
@@ -6525,6 +6527,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 勝ち負けが決まった（reason：direct＝とどめの攻撃／deckout＝山札切れ／resign＝投了）
   const vsFinish = (win, reason) => {
     if (vsResultRef.current) return;
+    // 担当 CPUと構築する：CPUの画面の勝ち負けを、いちばん上の画面に知らせる（強さを測る対戦が読む。buildReal.js）
+    if (cpuMode && vs) {
+      try {
+        const w = window.top || window;
+        const k = new URLSearchParams(location.search).get("cpupid") || "";
+        (w.__dmlogCpuResults || (w.__dmlogCpuResults = {}))[`${vs.room}|${k}`] = { win: !!win, reason, turn: live.current ? live.current.turn : 0, at: Date.now() };
+      } catch {
+        /* 別のサイトの中など */
+      }
+    }
     // 担当 お手本：1試合のまとめ（勝ち方・序盤の動きなど）を残して、ゲームの考え方を学ぶ（cpuPrinciples.js）。自分の画面とCPUの画面の両方
     if (vs && labOn()) {
       try {
@@ -11196,7 +11208,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const now = Date.now();
     if (now < r.wait) return;
-    const pause = (ms) => (r.wait = now + ms);
+    const pause = (ms) => (r.wait = now + (cpuFast ? Math.min(ms, 150) : ms));
     // 担当 お手本：人が操作しているあいだ（CPUの番・ブロックの判断・理由の質問）は何もしない。止まりの見張り（同じ画面が続く・90秒）も数えない
     // （数えると、人が支払い・効果の選択で考えているうちに「キャンセル」「破棄」を押したり、効果を中止したりしてしまう）
     if (demoOn && vs && vsPhase === "game" && (vsTurn === "me" || s0.oppAtk || demoQ || demoSum)) {
@@ -12295,7 +12307,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } catch (e) {
         console.error("cpu", e);
       }
-    }, 700);
+    }, cpuFast ? 90 : 700);
     return () => clearInterval(t);
   }, [cpuMode]);
 
