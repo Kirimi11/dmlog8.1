@@ -3,11 +3,58 @@
 import React, { useEffect, useState } from "react";
 import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
 import { cardAttrs } from "./cpuAnswer.js";
+import { guideOf, learnGuide, GUIDE_EV } from "./cpuGuide.js";
+import { labOn } from "./cpuLock.js";
 
 const btn = (P, on = false) => ({ flexShrink: 0, padding: "6px 11px", borderRadius: 14, border: `1px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.sub, fontSize: 12, fontFamily: "inherit", cursor: "pointer" });
 
 // findC(n)：カードのデータ（あれば、カードの特徴＝文明・コスト・種類で似たカードにも広げる）
-export default function CpuDeckTeach({ P, names, attr = null, findC = null, compact = false }) {
+// 担当 cpurl：解説記事から学んだ回し方（cpuGuide.js）。出どころの記事の題名とリンク、Google 検索の候補（Google の決まりで見せる）、学び直すボタン
+function GuidePanel({ P, deck, names }) {
+  const [, setN] = useState(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const f = () => setN((n) => n + 1);
+    window.addEventListener(GUIDE_EV, f);
+    return () => window.removeEventListener(GUIDE_EV, f);
+  }, []);
+  const g = guideOf(names);
+  const run = () => {
+    setBusy(true);
+    learnGuide({ ...deck, cards: names.map((n) => [n, 1]) }, { force: true }).finally(() => setBusy(false));
+  };
+  const msg = !g ? "まだ学んでいません" : g.ok ? `学んだ日：${new Date(g.at).toLocaleDateString("ja-JP")}（下の「教えた動き方」に入っています）` : g.none ? "解説記事が見つかりませんでした" : "Gemini に聞けませんでした（キー・無料枠をご確認ください）";
+  return (
+    <div data-cpuguide="1" style={{ padding: "7px 9px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 12, lineHeight: 1.5, color: P.text }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>解説記事から学ぶ</b>
+          <div style={{ color: P.sub, fontSize: 11.5 }}>{busy ? "Gemini が記事を探して読んでいます…" : msg}</div>
+        </div>
+        <button onClick={run} disabled={busy} style={{ ...btn(P), opacity: busy ? 0.5 : 1 }}>
+          {g && g.ok ? "学び直す" : "学ぶ"}
+        </button>
+      </div>
+      <div style={{ color: P.sub, fontSize: 11, marginTop: 2 }}>公開されている回し方の記事を Gemini（Google 検索）で探し、要約だけを覚えます（記事の文は保存しません）。デッキ1つにつき1回、無料枠を使います。</div>
+      {g && g.src && g.src.length ? (
+        <div style={{ marginTop: 4, fontSize: 11.5 }}>
+          出どころ：
+          {g.src.map((x, i) => (
+            <span key={i}>
+              {i ? "・" : ""}
+              <a href={x.u} target="_blank" rel="noopener noreferrer" style={{ color: P.accent }}>
+                {x.t || "記事"}
+              </a>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {g && g.sugg ? <iframe title="Google 検索の候補" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={g.sugg} style={{ width: "100%", height: 64, border: 0, marginTop: 4 }} /> : null}
+    </div>
+  );
+}
+
+export default function CpuDeckTeach({ P, names, attr = null, findC = null, compact = false, deck = null }) {
   const at = attr || (findC ? (n) => cardAttrs(findC(n), n) : null);
   const [t, setT] = useState("");
   const [last, setLast] = useState(null); // 今書いた文の返事
@@ -33,6 +80,7 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
   };
   return (
     <div data-deckteach="1" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: compact ? 0 : 6 }}>
+      {deck && labOn() ? <GuidePanel P={P} deck={deck} names={names} /> : null}
       <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUがこのデッキを使う時だけの動き方を、ふだんの言葉で書けます（例：「3ターン目に《カード名》を出す」「序盤はマナを伸ばす」「相手のシールドが2枚以下なら全員で攻撃」）。</div>
       <div style={{ display: "flex", gap: 6 }}>
         <textarea

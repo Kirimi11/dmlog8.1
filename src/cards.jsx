@@ -2110,7 +2110,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   </button>
                   {teachFor === l.id && (
                     <React.Suspense fallback={<div style={{ fontSize: 12, color: T("#8a7a5c"), padding: 6 }}>読み込み中…</div>}>
-                      <CpuDeckTeach P={palette()} names={(l.cards || []).map((x) => x.n)} findC={(n) => findCard(db, n)} />
+                      <CpuDeckTeach P={palette()} names={(l.cards || []).map((x) => x.n)} findC={(n) => findCard(db, n)} deck={{ name: l.name, archetype: l.archetype }} />
                     </React.Suspense>
                   )}
                 </div>

@@ -6610,7 +6610,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // CPUの部屋を作って入る（このあと待合画面で自分のデッキを選んで「対戦開始」）
   const cpuGo = () => {
-    const { cur, deckCardsSel, dName } = cpuSel();
+    const { cur, deckCardsSel, dName, pickSaved } = cpuSel();
+    // 担当 cpurl：CPUがサンプルリスト（今週の Tier）のデッキを使う：まだなら、そのデッキの回し方を解説記事から1回だけ学ぶ（裏で。cpuGuide.js）
+    if (pickSaved && (String(pickSaved.id || "").startsWith("tier_") || pickSaved.archetype)) import("./cpuGuide.js").then((m) => m.learnGuide(pickSaved)).catch(() => {});
     const id = Math.random().toString(36).slice(2, 10);
     // 担当 a21：いっぱいなら一時データを消してもう一度試す
     if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deckCardsSel, prof: cur ? cpuProf : "", deckName: `CPU：${dName}` }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
