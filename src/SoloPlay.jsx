@@ -16,6 +16,7 @@ import { loadRL, saveRL, ensureRL, rlOpt, rlLearnGame } from "./cpuRL.js"; // �
 import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_PER_GAME, GEM_TIMEOUT } from "./cpuGemini.js"; // 担当 cpurl：迷ったときに Gemini に聞く
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
 import { rlGate } from "./cpu.js"; // 担当 cpurl
+import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
@@ -11095,6 +11096,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // ループを見つけた（同じ手順で同じ盤面に戻るのを2回くり返した）：CPUは宣言せず、その効果の処理をここでやめる（同じ選び方を続けて止まらないように）
     if (loopHit) {
+      // 担当 cpurl：1周の結果が相手にだけ効くループ（相手のシールドが減る・相手への効果）なら、人と同じく回数を決めて宣言する（cpuLoop.js）。1回の対戦で3回まで
+      let lt = 0;
+      try { lt = (r.loopN || 0) < 3 ? cpuLoopTimes(loopHit, { oshield: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null }) : 0; } catch { lt = 0; }
+      if (lt > 0) {
+        r.loopN = (r.loopN || 0) + 1;
+        change(`CPU：同じ手順をくり返せるので、ループとして合計${lt}回行う`, () => {});
+        loopDeclare(lt);
+        if (fx && fx.steps.length) fxStop(); // 宣言したので、くり返していた効果はここで終える
+        return pause(1200);
+      }
       setLoopHit(null);
       if (loopRef.current) loopSkip(loopHit);
       if (fx && fx.steps.length) {
@@ -11525,7 +11536,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // パーツはマナに置かず、決まりの順番で使い、そろうまでゴールのカードは出さない。選んだルートが変わったらログに出す
     try {
       if (r.du && (r.bookT !== s0.turn || !r.book)) {
-        r.book = comboBook(r.du, (prof && prof.seq) || (cpu && cpu.seq) || {});
+        // 担当 cpurl：保存したループ（部品がこのデッキにあるもの）もコンボのルートに（部品をそろえる）
+        let lc = [];
+        try { lc = loopCombos(savedLoops, r.du.names || []); } catch { lc = []; }
+        r.book = comboBook(lc.length ? { ...r.du, combos: [...(r.du.combos || []), ...lc] } : r.du, (prof && prof.seq) || (cpu && cpu.seq) || {});
         r.bookT = s0.turn;
       }
       const deckLeft = {};
