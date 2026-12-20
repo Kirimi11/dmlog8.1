@@ -28,5 +28,20 @@ ok(!D.withPrev(old, { ...old, name: "x" }).prev, "前の保存がなく中身も
 const M = await import(new URL("../src/importMerge.js", import.meta.url).href);
 const m = M.mergeBoardData({ deckLists: [old] }, { deckLists: [e1] });
 ok(m.data.deckLists && m.data.deckLists[0].prev && m.data.deckLists[0].prev.name === "旧", "書き出し→読み込み（まとめる）でも prev が残る");
+
+// フォーマットの自動分類（deckrules.js の autoFormat）
+{
+  const R = await import(new URL("../src/deckrules.js", import.meta.url).href);
+  const zones = { サイキ: "hyper", GR: "gr", 禁断: "special" };
+  const regs = { プレ: "premium", 殿: "hall" };
+  const opt = { zoneOf: (n) => zones[n] || "main", regOf: (n) => regs[n] || null, combos: [["コA", "コB"]] };
+  const f = (cs) => R.autoFormat(cs.map(([n, q]) => ({ n, q })), opt);
+  ok(f([["ふつう", 40]]) === "original", "外のゾーンがなく違反もない → オリジナル");
+  ok(f([["ふつう", 40], ["サイキ", 2]]) === "advance" && f([["ふつう", 40], ["GR", 12]]) === "advance" && f([["ふつう", 40], ["禁断", 1]]) === "advance", "超次元・超GR・ゲーム開始時のカード → アドバンス");
+  ok(f([["ふつう", 39], ["殿", 1]]) === "original" && f([["ふつう", 38], ["殿", 2]]) === "zero", "殿堂入りは1枚ならそのまま、2枚で殿堂ゼロ");
+  ok(f([["ふつう", 39], ["プレ", 1], ["サイキ", 2]]) === "zero", "プレミアム殿堂が入れば外のゾーンがあっても殿堂ゼロ（違反が先）");
+  ok(f([["コA", 1], ["コB", 1]]) === "zero" && f([["コA", 1]]) === "original", "プレミアム殿堂コンビがそろうと殿堂ゼロ");
+  ok(/プレミアム殿堂/.test(R.autoFormatReason([{ n: "プレ", q: 1 }], opt)), "理由の一言");
+}
 console.log(fail ? `NG ${fail}件` : "ALL OK");
 process.exit(fail ? 1 : 0);

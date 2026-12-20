@@ -42,7 +42,7 @@ export default function SyncSection({ th = (x) => x, styles = {} }) {
       <div style={styles.settingsItemLabel}>データの引き継ぎ</div>
       <div style={{ ...styles.settingsItemDesc, lineHeight: 1.6 }}>データは自動でクラウドにも保存されます。別の端末でこのコードを入れると、同じデータが使えます。</div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-        <div data-testid="sync-code" style={{ flex: 1, padding: "9px 10px", background: "#fff", border: `1px solid ${th("#e0c9be")}`, borderRadius: 8, fontFamily: "ui-monospace, Menlo, monospace", fontSize: 15.5, fontWeight: 700, letterSpacing: "0.04em", textAlign: "center", userSelect: "all" }}>
+        <div data-testid="sync-code" style={{ flex: 1, padding: "9px 10px", background: th("#fdfaf4"), color: th("#2b2620"), border: `1px solid ${th("#e0c9be")}`, borderRadius: 8, fontFamily: "ui-monospace, Menlo, monospace", fontSize: 15.5, fontWeight: 700, letterSpacing: "0.04em", textAlign: "center", userSelect: "all" }}>
           {showCode(s.code)}
         </div>
         <button onClick={copy} style={btn}>
@@ -78,7 +78,7 @@ export default function SyncSection({ th = (x) => x, styles = {} }) {
               autoCorrect="off"
               spellCheck={false}
               aria-label="引き継ぎコード"
-              style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${th("#d9cfb8")}`, borderRadius: 8, fontFamily: "ui-monospace, Menlo, monospace", letterSpacing: "0.04em", background: "#fff" }}
+              style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${th("#d9cfb8")}`, borderRadius: 8, fontFamily: "ui-monospace, Menlo, monospace", letterSpacing: "0.04em", background: th("#fdfaf4"), color: th("#2b2620"), fontSize: 16 }}
             />
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button

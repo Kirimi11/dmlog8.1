@@ -49,14 +49,9 @@
 - 文書の係：dm-docs（仕様書・メモ・CLAUDE.md を今のコードに合わせて短く保つ）
 
 ## 地図（必要なときだけ読む）
-- 進捗・引きつぎ：PROGRESS.md（新しいセッションはまずここの「引きつぎ」）。本番反映の記録：docs/deploy-history.md。
+- 進捗・引きつぎ：PROGRESS.md（新しいセッションはまずここの「引きつぎ」）。本番反映の記録：docs/deploy-history.md。全体の点検（ブランチ・テスト・ムダ）：docs/status/ の最新の日付。
 - デュエマのルール・用語（ハンデス・cip・pig など）：docs/rules-notes.md（約12万字・担当ごとの記録。`grep -n "^## " docs/rules-notes.md` で見出しを出し、該当の節だけ読む）。総合ルールとアプリの違い：docs/rules-diff.md。用語判定は src/cards.jsx の CARD_TERMS。
-- 機能ごとのメモ（docs/features/）：
-  - cpu-core.md：CPU対戦の土台（記録の見分け・準備画面・待合・始め直し・投了・先攻後攻・CPUの書き出し）
-  - cpu-chat.md：CPUの質問・チャット・指示・質問モード・あとで答える
-  - cpu-teach.md：お手本・こみいった文・デッキの理解・コンボ・考え方・デッキごとの教え・メタカード判断
-  - play.md：一人回し・対戦の盤面、オーラ、各ブレイクの前に、サーチの公開、攻撃の流れ、革命チェンジ、マグナム、マッドネス、メラベンチャー
-  - app-data.md：データの書き出し・読み込み、デッキ機能のロック、デッキ作成画面、スクショからデッキ
+- 機能ごとのメモ：docs/features/（目次は docs/features/README.md。CPU対戦の土台・CPUの質問とチャット・お手本・盤面・データ）。
 - 他サイトの調査：docs/deckmaker-notes.md（DECK MAKER）、docs/duelhub-notes.md（DUEL HUB の一人回し）。
 - 自動化したカードの一覧：docs/auto-cards-*.md（必要なときだけ grep）。
 - Claude Code の使い方（トークン節約・エージェント）：docs/claude-code-guide.md。

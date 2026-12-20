@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
-import { importTier } from "./tierSamples.js";
+import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
-import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs } from "./cards.jsx";
+import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
+import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
 // Outside claude.ai's artifact environment, window.storage doesn't exist.
 // This shim backs the same get/set/delete/list interface with localStorage so the
@@ -1261,6 +1262,14 @@ const RESULTS = {
   lose: { label: "負け", short: "●", color: "#33475b", bg: "#eef1f4" },
   draw: { label: "分け", short: "△", color: "#8a7a5c", bg: "#f5f1e6" },
 };
+// 2026-12-20：「デュエル」配色では、勝ちを水色・負けを赤にして暗い地でも見えるようにする
+const GAME_RESULT = { win: ["#5ec8ff", "rgba(94,200,255,.14)"], lose: ["#e0614b", "rgba(224,97,75,.16)"], draw: ["#9aa6c7", "rgba(154,166,199,.14)"] };
+function rCol(r) {
+  return GAME_THEME && GAME_RESULT[r] ? GAME_RESULT[r][0] : (RESULTS[r] || RESULTS.draw).color;
+}
+function rBg(r) {
+  return GAME_THEME && GAME_RESULT[r] ? GAME_RESULT[r][1] : (RESULTS[r] || RESULTS.draw).bg;
+}
 
 const TURN_ORDERS = {
   first: { label: "先手", short: "先" },
@@ -1609,7 +1618,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2101,8 +2110,15 @@ const COLOR_ROLES = {
 
 const THEMES = [
   {
+    id: "duel",
+    name: "デュエル（標準）",
+    // 2026-12-20：対戦カードゲームの画面のような、深い青に金のふちの標準の配色（公式の絵や部品は使わず、色と形だけ）。game: true で形も変える
+    game: true,
+    c: { accent: "#4277e0", accentSoft: "#17234a", accentLine: "#34477c", secondary: "#f0c64a", secondarySoft: "#18213f", paper: "#111a38", paper2: "#0d1530", paper3: "#080d20", lineLight: "#202c55", line: "#3a4a7a", text: "#eef1fa", text2: "#c6cde3", muted: "#9aa6c7", headerBg: "#070b18", headerText: "#eef1fa" },
+  },
+  {
     id: "classic",
-    name: "スタンダード（標準）",
+    name: "スタンダード",
     // 2026-12-19：カードの裏面の紺と金を土台にした標準の配色（前のクリーム色は「クリーム」に残す）
     c: { accent: "#1f2a48", accentSoft: "#e7eaf1", accentLine: "#c3c9d8", secondary: "#2f4a6e", secondarySoft: "#eef1f6", paper: "#ffffff", paper2: "#f7f8fa", paper3: "#eceef2", lineLight: "#e4e7ed", line: "#cfd4de", text: "#161a22", text2: "#3c4453", muted: "#697285" },
   },
@@ -2204,6 +2220,82 @@ function th(hex) {
 
 setCardTheme(th);
 
+// 2026-12-20：「デュエル」配色のときだけ、色に加えて形も変える（パネルの角を切る・金のふち・光るボタンなど）
+let GAME_THEME = false;
+const GAME = {
+  bg: "radial-gradient(ellipse at 50% 0%, #1b2a5c 0%, #0b1330 48%, #05081a 100%)",
+  panel: "rgba(16,26,58,.88)",
+  edge: "#c9a64a",
+  edge2: "rgba(201,166,74,.35)",
+  gold: "#f0c64a",
+  hi: "#5ec8ff",
+  btn: "linear-gradient(180deg,#2f56b8 0%,#1b3378 100%)",
+  cut: "polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)",
+  glow: "0 0 14px rgba(94,200,255,.55)",
+  num: "'Rajdhani', 'DIN Alternate', 'Helvetica Neue', sans-serif",
+};
+function gameStyles(st, c) {
+  const out = {};
+  Object.keys(st).forEach((k) => {
+    let v = st[k];
+    if (v && typeof v === "object") {
+      v = { ...v };
+      // 濃い青の地のボタン・選んだタブ：上から下へ少し暗くなる青に、白い字
+      if (v.background === c.accent) {
+        v.background = GAME.btn;
+        if (v.color === c.paper || v.color === c.paper2) v.color = "#ffffff";
+      }
+      // カード状のまとまり：半透明の紺に金の細いふち、角は斜めに
+      if (/Card$/.test(k) && v.border) {
+        v.background = GAME.panel;
+        v.border = `1px solid ${GAME.edge2}`;
+        v.borderRadius = "2px 14px 2px 14px";
+      }
+    }
+    out[k] = v;
+  });
+  const bgPage = { backgroundImage: GAME.bg, backgroundRepeat: "no-repeat", backgroundSize: "100% 900px" };
+  out.page = { ...out.page, ...bgPage };
+  out.gatePage = { ...out.gatePage, ...bgPage };
+  out.header = { ...out.header, background: "linear-gradient(180deg,#0f1a40 0%,#070b18 100%)", borderBottom: `2px solid ${GAME.edge}`, boxShadow: "0 2px 12px rgba(0,0,0,.5)" };
+  out.title = { ...out.title, fontFamily: GAME.num, fontSize: 25, letterSpacing: "0.04em" };
+  out.statCard = { ...out.statCard, background: "linear-gradient(160deg, rgba(42,79,174,.42) 0%, rgba(16,26,58,.94) 60%)", border: `1px solid ${GAME.edge}`, borderRadius: 0, clipPath: GAME.cut, padding: "16px 18px 14px" };
+  out.streakDot = { ...out.streakDot, borderRadius: 3, background: "rgba(0,0,0,.25)" };
+  out.tabBar = { ...out.tabBar, background: "linear-gradient(180deg,#0d1532 0%,#060a18 100%)", borderTop: `1px solid ${GAME.edge}` };
+  out.tabBarBtnActive = { ...out.tabBarBtnActive, color: GAME.gold, textShadow: "0 0 8px rgba(240,198,74,.5)" };
+  out.fab = { ...out.fab, borderRadius: "50%", width: 60, height: 60, background: "radial-gradient(circle at 35% 30%, #4f7be0 0%, #2a4fae 55%, #17306f 100%)", border: `2px solid ${GAME.gold}`, boxShadow: `${GAME.glow}, 0 4px 10px rgba(0,0,0,.5)` };
+  return out;
+}
+
+// 勝率の輪（デュエル配色のホーム）
+function WinRing({ rate, size = 112 }) {
+  const r = (size - 14) / 2;
+  const len = 2 * Math.PI * r;
+  const has = rate != null;
+  const p = has ? Math.max(0, Math.min(100, rate)) / 100 : 0;
+  return (
+    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} style={{ transform: "rotate(-90deg)", filter: "drop-shadow(0 0 6px rgba(240,198,74,.45))" }}>
+        <defs>
+          <linearGradient id="dmRingG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffe38a" />
+            <stop offset="100%" stopColor="#c9952a" />
+          </linearGradient>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(5,8,26,.55)" stroke="rgba(255,255,255,.09)" strokeWidth={9} />
+        {has && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#dmRingG)" strokeWidth={9} strokeLinecap="round" strokeDasharray={`${len * p} ${len}`} />}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <span style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 31, lineHeight: 1, color: GAME.gold, fontVariantNumeric: "tabular-nums" }}>
+          {has ? rate.toFixed(1) : "—"}
+          {has && <span style={{ fontSize: 15, marginLeft: 1 }}>%</span>}
+        </span>
+        <span style={{ fontSize: 10, color: "#9aa6c7", marginTop: 3, letterSpacing: "0.08em" }}>勝率</span>
+      </div>
+    </div>
+  );
+}
+
 function themeStyleTree(node, map) {
   if (typeof node === "string") {
     return node.replace(/#[0-9a-fA-F]{6}/g, (h) => map[h.toLowerCase()] || h);
@@ -2220,18 +2312,38 @@ function themeStyleTree(node, map) {
 }
 
 export default function BattleRecord() {
-  const [themeId, setThemeId] = useState("classic");
+  const [themeId, setThemeId] = useState("duel");
   const [themeOpen, setThemeOpen] = useState(false);
   const activeTheme = getTheme(themeId);
   const colorMap = useMemo(() => buildColorMap(activeTheme), [activeTheme]);
   ACTIVE_COLOR_MAP = colorMap;
-  const styles = useMemo(() => themeStyleTree(baseStyles, colorMap), [colorMap]);
+  GAME_THEME = !!activeTheme.game;
+  setGameTheme(GAME_THEME);
+  const styles = useMemo(() => {
+    const st = themeStyleTree(baseStyles, colorMap);
+    return activeTheme.game ? gameStyles(st, activeTheme.c) : st;
+  }, [colorMap, activeTheme]);
 
   useEffect(() => {
     (async () => {
       try {
         const res = await window.storage.get(THEME_KEY, false);
-        if (res && res.value) setThemeId(res.value);
+        // 2026-12-20：新しい標準「デュエル」に一度だけ切り替える（前の標準・ダーク・クリームを使っていた人も）。そのあと選び直した配色はそのまま
+        let moved = false;
+        try {
+          moved = localStorage.getItem("dmlog_theme_v3") === "1";
+          localStorage.setItem("dmlog_theme_v3", "1");
+        } catch {
+          moved = true;
+        }
+        if (!moved && (!res || !res.value || ["classic", "dark", "cream"].includes(res.value))) {
+          setThemeId("duel");
+          try {
+            await window.storage.set(THEME_KEY, "duel", false);
+          } catch {
+            // 保存できなくても今回は新しい配色で出す
+          }
+        } else if (res && res.value) setThemeId(res.value);
       } catch {
         // 保存された配色がなければ標準のまま
       }
@@ -2504,6 +2616,7 @@ export default function BattleRecord() {
   const [periodEditDraft, setPeriodEditDraft] = useState({ reflected: "", excluded: "", winnerPromo: "", best8Promo: "" });
   const [forecastSnapshots, setForecastSnapshots] = useState([]);
   const [globalDataReady, setGlobalDataReady] = useState(false);
+  const [showTierOut, setShowTierOut] = useState(false); // 相手デッキ図鑑：Tier外に落ちた自動のサンプルも出すか
   const loadedBoardRef = useRef(null);
   const weeklyPieRef = useRef(null);
   const [searchRank, setSearchRank] = useState("");
@@ -2589,6 +2702,8 @@ export default function BattleRecord() {
   const [metaOcrLoading, setMetaOcrLoading] = useState(false);
   const [metaOcrError, setMetaOcrError] = useState(null);
   const [metaMultiNote, setMetaMultiNote] = useState(null);
+  const [metaPasteOpen, setMetaPasteOpen] = useState(false);
+  const [metaPasteText, setMetaPasteText] = useState("");
   const [linksOpen, setLinksOpen] = useState(false);
   const [foodOpen, setFoodOpen] = useState(false);
   const [foodRadius, setFoodRadius] = useState(500);
@@ -3889,6 +4004,60 @@ export default function BattleRecord() {
     }
   };
 
+  // デッキのフォーマットの自動分類を入れたあと、はじめて開いた時に一度だけ「保存されているデッキを正しい分類に直すか」を聞く。
+  // 答えはどちらでも dmlog_fmt_reclass に残し、二度と聞かない（書き出し・引き継ぎコードにも入るので、ほかの端末でも聞かない）。
+  // 変わるデッキがなければ聞かずに済ませる。デッキがまだない時（引き継ぎ前など）は印を付けずに待つ
+  const fmtAsked = useRef(false);
+  useEffect(() => {
+    if (!globalDataReady || fmtAsked.current) return;
+    let done = false;
+    try {
+      done = !!window.localStorage.getItem("dmlog_fmt_reclass");
+    } catch {
+      done = true;
+    }
+    if (done || !deckLists.some((l) => l && l.format !== "duepa" && (l.cards || []).length)) return;
+    fmtAsked.current = true;
+    const mark = (v) => {
+      try {
+        window.localStorage.setItem("dmlog_fmt_reclass", JSON.stringify({ v, at: new Date().toISOString() }));
+      } catch {
+        // ignore
+      }
+    };
+    Promise.all([loadCards(), refreshRegulation()])
+      .then(([db]) => {
+        const { next, changed } = reclassDeckLists(deckLists, db);
+        if (!changed) {
+          mark("same");
+          return;
+        }
+        const yes = window.confirm(
+          `デッキのフォーマット（アドバンス・オリジナル・殿堂ゼロ）を、保存の時に中身から自動で決めるようにしました。\n\n保存されているデッキのうち ${changed}件 の分類が変わります。保存されているレギュレーションを正しいものに変更しますか？\n\n（OK＝変更する／キャンセル＝今のまま。この確認は一度だけです）`
+        );
+        mark(yes ? "changed" : "kept");
+        if (yes) persistDeckLists(next);
+      })
+      .catch(() => {
+        fmtAsked.current = false; // カードが読めなかった時は次に開いた時にもう一度
+      });
+  }, [globalDataReady, deckLists]);
+
+  // 今週の Tier1〜2 のサンプルを相手デッキ図鑑にも入れる（実験機能を開いた端末だけ。tierSamples.js の syncTierProfiles）。
+  // 取り込みのたび（週が変わった時）に、変わったリストを置きかえ、Tier 外に落ちた自動のデッキは図鑑に出さない
+  const profilesRef = useRef(deckProfiles);
+  profilesRef.current = deckProfiles;
+  useEffect(() => {
+    if (!labOk || !globalDataReady) return undefined;
+    const run = () => {
+      const r = syncTierProfiles(profilesRef.current, loadTier());
+      if (r.changed) persistProfiles(r.next);
+    };
+    run();
+    window.addEventListener(TIER_EVENT, run);
+    return () => window.removeEventListener(TIER_EVENT, run);
+  }, [labOk, globalDataReady]);
+
   // デッキリスト作成画面のリストを、相手デッキ図鑑のデッキに付ける（profileId が null なら新しく登録）
   const attachDeckListToProfile = (list, profileId, newName) => {
     if (profileId) {
@@ -4045,7 +4214,7 @@ export default function BattleRecord() {
     const existing = externalMetaShares.filter((e) => e.weekKey === metaWeekKey);
     setMetaRows(
       existing.length > 0
-        ? existing.map((e) => ({ deckType: e.deckType, percentage: String(e.percentage) }))
+        ? existing.map((e) => ({ deckType: e.deckType, percentage: String(e.percentage), ...(e.src ? { src: e.src } : {}) }))
         : [{ deckType: "", percentage: "" }]
     );
     setMetaOcrError(null);
@@ -4064,7 +4233,7 @@ export default function BattleRecord() {
 
   const saveMetaRows = () => {
     const cleanRows = metaRows
-      .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage) }))
+      .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage), src: r.src }))
       .filter((r) => r.deckType && !Number.isNaN(r.percentage) && r.percentage > 0);
     withDeckMergeCheck(
       cleanRows.map((r) => r.deckType),
@@ -4072,20 +4241,96 @@ export default function BattleRecord() {
         const others = ctx.meta.filter((e) => e.weekKey !== metaWeekKey);
         // 同じ週に、統合の結果同じデッキになった行は割合を合算する
         const merged = {};
+        const srcOf = {};
         cleanRows.forEach((r) => {
           const name = mapName(r.deckType);
           merged[name] = (merged[name] || 0) + r.percentage;
+          if (r.src && !srcOf[name]) srcOf[name] = r.src;
         });
         const entries = Object.keys(merged).map((name) => ({
           id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           weekKey: metaWeekKey,
           deckType: name,
-          percentage: merged[name],
+          percentage: Math.round(merged[name] * 10) / 10,
+          // 記事の名前（貼り付け・画像から入れたとき）。次に同じ名前が来たら、ここで直した名前に寄せる
+          ...(srcOf[name] ? { src: srcOf[name] } : {}),
         }));
         persistExternalMeta([...others, ...entries]);
         ensureDeckProfilesExist(Object.keys(merged), ctx.profiles);
       }
     );
+  };
+
+  // 田園補完計画の「オリジナルCS入賞数ランキング」の記事の文を貼り付けて、その週（複数週でも可）の使用率として登録する（src/metaPaste.js）
+  const applyMetaPaste = (text) => {
+    setMetaOcrError(null);
+    setMetaMultiNote(null);
+    const weeks = parseRankingText(text, todayInputValue()).filter((w) => w.weekKey);
+    if (weeks.length === 0) {
+      setMetaOcrError("入賞数ランキングが見つかりませんでした。記事の「入賞数1位(…件、…%)」から下をコピーして、もう一度貼り付けてください。");
+      setMetaPasteOpen(true);
+      return;
+    }
+    const ctx0 = { profiles: deckProfiles, meta: externalMetaShares };
+    const byWeek = {};
+    weeks.forEach((w) => {
+      byWeek[w.weekKey] = toMetaRows(w, ctx0);
+    });
+    const allNames = Object.values(byWeek).flatMap((rows) => rows.map((r) => r.deckType));
+    withDeckMergeCheck(allNames, (mapName, ctx) => {
+      const weekKeys = Object.keys(byWeek).sort();
+      const others = ctx.meta.filter((x) => !weekKeys.includes(x.weekKey));
+      const entries = [];
+      const profileNames = [];
+      weekKeys.forEach((wk) => {
+        const merged = {};
+        const srcOf = {};
+        byWeek[wk].forEach((r) => {
+          const name = mapName(r.deckType);
+          merged[name] = (merged[name] || 0) + r.percentage;
+          if (!srcOf[name]) srcOf[name] = r.src;
+        });
+        Object.keys(merged).forEach((name) => {
+          entries.push({
+            id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            weekKey: wk,
+            deckType: name,
+            percentage: Math.round(merged[name] * 10) / 10,
+            src: srcOf[name],
+          });
+          if (merged[name] >= 1) profileNames.push(name);
+        });
+      });
+      persistExternalMeta([...others, ...entries]);
+      ensureDeckProfilesExist(profileNames, ctx.profiles);
+      // 表示する週を、貼り付けた一番新しい週に合わせる
+      const last = weekKeys[weekKeys.length - 1];
+      const cur = new Date(getWeekKey(todayInputValue() + "T00:00:00") + "T00:00:00").getTime();
+      const off = Math.round((new Date(last + "T00:00:00").getTime() - cur) / (7 * 24 * 60 * 60 * 1000));
+      setMetaWeekOffset(Math.min(0, off));
+      setMetaPasteText("");
+      setMetaPasteOpen(false);
+      setMetaMultiNote(
+        `${METAPASTE_SOURCE.name}から${weekKeys.length}週分を登録しました：` +
+          weekKeys.map((wk) => `${formatWeekLabel(wk)}（${entries.filter((x) => x.weekKey === wk).length}デッキ）`).join("、")
+      );
+      const warn = weeks.flatMap((w) => w.warnings);
+      if (warn.length) setMetaOcrError(`読み取りの注意：${warn.slice(0, 3).join(" / ")}`);
+    });
+  };
+
+  // クリップボードの文をそのまま読む（読めない端末では貼り付け欄を出す）
+  const pasteMetaFromClipboard = async () => {
+    try {
+      const t = navigator.clipboard && navigator.clipboard.readText ? await navigator.clipboard.readText() : "";
+      if (t && t.trim()) {
+        applyMetaPaste(t);
+        return;
+      }
+    } catch {
+      /* 読めないときは下の貼り付け欄へ */
+    }
+    setMetaPasteOpen(true);
   };
 
   // 使用率の円グラフ画像を複数枚まとめて読み込み、画像のタイトルにある期間(例: 2026/11/16〜11/22)ごとに週別で登録する
@@ -4122,7 +4367,8 @@ export default function BattleRecord() {
         const rows = (Array.isArray(parsed.rows) ? parsed.rows : [])
           .filter((r) => r && typeof r.deckType === "string" && !Number.isNaN(Number(r.percentage)))
           .map((r) => ({ deckType: r.deckType.trim(), percentage: Number(r.percentage) }))
-          .filter((r) => r.deckType && r.percentage > 0 && !/^(その他|others?)$/i.test(r.deckType));
+          .filter((r) => r.deckType && r.percentage > 0 && !/^(その他|others?)$/i.test(r.deckType))
+          .map((r) => ({ ...r, src: r.deckType, deckType: guessDeckName(r.deckType, "", { profiles: deckProfiles, meta: externalMetaShares }) }));
         if (rows.length === 0) {
           problems.push(`${i + 1}枚目：使用率を読み取れませんでした`);
           continue;
@@ -4166,16 +4412,19 @@ export default function BattleRecord() {
       const profileNames = [];
       weekKeys.forEach((wk) => {
         const merged = {};
+        const srcOf = {};
         byWeek[wk].forEach((r) => {
           const name = mapName(r.deckType);
           merged[name] = (merged[name] || 0) + r.percentage;
+          if (r.src && !srcOf[name]) srcOf[name] = r.src;
         });
         Object.keys(merged).forEach((name) => {
           entries.push({
             id: `em_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             weekKey: wk,
             deckType: name,
-            percentage: merged[name],
+            percentage: Math.round(merged[name] * 10) / 10,
+            ...(srcOf[name] ? { src: srcOf[name] } : {}),
           });
           // 細かいデッキまで図鑑に自動追加すると増えすぎるため、1%以上のものだけ追加
           if (merged[name] >= 1) profileNames.push(name);
@@ -4223,7 +4472,7 @@ export default function BattleRecord() {
       }
       const newRows = parsed
         .filter((p) => p && typeof p.deckType === "string" && !Number.isNaN(Number(p.percentage)))
-        .map((p) => ({ deckType: p.deckType.trim(), percentage: String(Number(p.percentage)) }));
+        .map((p) => ({ deckType: guessDeckName(p.deckType.trim(), "", { profiles: deckProfiles, meta: externalMetaShares }), percentage: String(Number(p.percentage)), src: p.deckType.trim() }));
       if (newRows.length === 0) {
         setMetaOcrError("使用率を読み取れませんでした。手動で入力してください。");
         return;
@@ -6334,7 +6583,7 @@ export default function BattleRecord() {
 
   return (
     <div style={styles.page}>
-      <style>{fontImport}</style>
+      <style>{(GAME_THEME ? "@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');\n" : "") + fontImport}</style>
 
       <header style={{ ...styles.header, position: "relative" }}>
         <button
@@ -6365,7 +6614,9 @@ export default function BattleRecord() {
         </button>
         <div style={styles.headerRow}>
           <Swords size={20} color="#c9a64a" strokeWidth={2.4} />
-          <h1 style={styles.title}>DmLog</h1>
+          <h1 style={styles.title}>
+            Dm<span style={{ color: "#f0c64a" }}>Log</span>
+          </h1>
         </div>
       </header>
 
@@ -6482,7 +6733,7 @@ export default function BattleRecord() {
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
                     }}
-                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}
+                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${main ? GAME.gold : GAME.edge2}`, borderRadius: 0, clipPath: GAME.cut, background: main ? "linear-gradient(100deg,#2f56b8 0%,#1b3378 70%,#14265c 100%)" : GAME.panel, boxShadow: main ? "inset 0 0 18px rgba(94,200,255,.25)" : "none", minHeight: main ? 84 : 104 } : {}) }}
                   >
                     <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
                     <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
@@ -6660,11 +6911,11 @@ export default function BattleRecord() {
             ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
-            ["theme", "配色を変える", "全体の色を9種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
-            ["update", "更新リンク", "DmLogの更新用ページを開く", LinkIcon, false, () => window.open("https://dmlog-links.vercel.app/", "_blank", "noopener")],
+            // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
             {{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key] && (
@@ -6764,6 +7015,34 @@ export default function BattleRecord() {
             大会レポートなどにある「デッキ使用率」を手入力、または円グラフの画像を読み込んで登録できます。「次回の使用候補」の計算にのみ参考情報として反映され、自分の対戦記録から作る「週間 対戦相手デッキ内訳」のグラフには表示・加算されません。全ての集計画面（タブ）で共通して使われます。
           </div>
           {geminiUsageLine}
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={pasteMetaFromClipboard} style={{ ...styles.photoUploadBtn, flex: 1 }}>
+              <ListTree size={14} />
+              {METAPASTE_SOURCE.name}の記事を貼り付けて読み込む
+            </button>
+            <a href={METAPASTE_SOURCE.url} target="_blank" rel="noopener noreferrer" style={{ ...styles.photoUploadBtn, flex: "0 0 auto", width: "auto", padding: "10px 12px", textDecoration: "none" }}>
+              <ExternalLink size={14} />
+              記事を開く
+            </a>
+          </div>
+          <div style={styles.desc}>
+            毎週の「オリジナルCS入賞数ランキング」の記事で、本文をコピーしてからボタンを押すと、期間・デッキ・割合を読み取ってその週に登録します（ページ全体のコピーでも、何週分かまとめても可）。デッキ名は今の名前にそろえます。出典：{METAPASTE_SOURCE.name}
+          </div>
+          {metaPasteOpen && (
+            <div>
+              <textarea
+                value={metaPasteText}
+                onChange={(e) => setMetaPasteText(e.target.value)}
+                placeholder="ここに記事の文を貼り付け"
+                rows={5}
+                style={{ ...styles.inputSmall, width: "100%", boxSizing: "border-box", fontSize: 13 }}
+              />
+              <button onClick={() => applyMetaPaste(metaPasteText)} style={styles.submitBtn} disabled={!metaPasteText.trim()}>
+                貼り付けた文から登録
+              </button>
+            </div>
+          )}
 
           <div style={styles.weekNav}>
             <button
@@ -7325,10 +7604,16 @@ export default function BattleRecord() {
                 <div style={styles.empty}>該当するデッキがありません</div>
               ) : null;
             })()}
+            {deckProfiles.some(tierHidden) && (
+              <button onClick={() => setShowTierOut((v) => !v)} style={{ ...styles.chip, margin: "6px 0" }}>
+                {showTierOut ? "Tier外に落ちたサンプルを隠す" : `Tier外に落ちたサンプル（${deckProfiles.filter(tierHidden).length}件）も見る`}
+              </button>
+            )}
             <div style={styles.profileList}>
               {deckProfiles
                 .filter((p) => {
                   const q = normDeckName(deckDbQuery);
+                  if (tierHidden(p) && !showTierOut) return false;
                   return (
                     !q ||
                     [p.deckType, p.finish, ...(p.aliases || []), ...(p.similarDecks || [])]
@@ -7608,8 +7893,8 @@ export default function BattleRecord() {
                       <span
                         style={{
                           ...styles.resultBadge,
-                          color: RESULTS[m.result].color,
-                          background: RESULTS[m.result].bg,
+                          color: rCol(m.result),
+                          background: rBg(m.result),
                         }}
                       >
                         {RESULTS[m.result].short}
@@ -8490,12 +8775,36 @@ export default function BattleRecord() {
       {screen === "home" && (
       <>
       <section style={styles.statCard}>
+        {GAME_THEME ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <WinRing rate={stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate : null} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, color: "#9aa6c7", letterSpacing: "0.1em" }}>総合成績</div>
+              <div style={{ fontFamily: GAME.num, fontWeight: 700, fontSize: 26, lineHeight: 1.15, color: "#eef1fa", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                {stats.overall.win}
+                <span style={{ fontSize: 13, color: "#9aa6c7", margin: "0 6px 0 2px" }}>勝</span>
+                {stats.overall.lose}
+                <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>敗</span>
+                {stats.overall.draw ? (
+                  <>
+                    <span style={{ marginLeft: 6 }}>{stats.overall.draw}</span>
+                    <span style={{ fontSize: 13, color: "#9aa6c7", marginLeft: 2 }}>分</span>
+                  </>
+                ) : null}
+              </div>
+              <div style={{ fontSize: 12, color: "#c6cde3", marginTop: 4 }}>全{stats.overall.total}戦</div>
+            </div>
+          </div>
+        ) : (
+        <>
         <div style={styles.rateBlock}>
           {/* 引き分けは勝率に入れない。勝ち・負けが0のときは「—」 */}
           <span style={styles.rateNumber}>{stats.overall.win + stats.overall.lose > 0 ? stats.overall.rate.toFixed(1) : "—"}</span>
           {stats.overall.win + stats.overall.lose > 0 && <span style={styles.ratePercent}>%</span>}
         </div>
         <div style={styles.rateLabel}>総合勝率（{stats.overall.win}勝{stats.overall.lose}敗{stats.overall.draw ? `${stats.overall.draw}分` : ""}・全{stats.overall.total}戦）</div>
+        </>
+        )}
 
         {streak.length > 0 && (
           <div style={styles.streakRow}>
@@ -8505,8 +8814,8 @@ export default function BattleRecord() {
                 title={`${RESULTS[m.result].label} vs ${m.opponent}`}
                 style={{
                   ...styles.streakDot,
-                  color: RESULTS[m.result].color,
-                  borderColor: RESULTS[m.result].color,
+                  color: rCol(m.result),
+                  borderColor: rCol(m.result),
                 }}
               >
                 {RESULTS[m.result].short}
@@ -9709,8 +10018,8 @@ export default function BattleRecord() {
                                   <span
                                     style={{
                                       ...styles.resultBadge,
-                                      color: RESULTS[m.result].color,
-                                      background: RESULTS[m.result].bg,
+                                      color: rCol(m.result),
+                                      background: rBg(m.result),
                                     }}
                                   >
                                     {RESULTS[m.result].short}
@@ -9927,8 +10236,8 @@ export default function BattleRecord() {
                                   <span
                                     style={{
                                       ...styles.resultBadge,
-                                      color: RESULTS[m.result].color,
-                                      background: RESULTS[m.result].bg,
+                                      color: rCol(m.result),
+                                      background: rBg(m.result),
                                     }}
                                   >
                                     {RESULTS[m.result].short}
@@ -10099,8 +10408,8 @@ export default function BattleRecord() {
                 <span
                   style={{
                     ...styles.resultBadge,
-                    color: RESULTS[m.result].color,
-                    background: RESULTS[m.result].bg,
+                    color: rCol(m.result),
+                    background: rBg(m.result),
                   }}
                 >
                   {RESULTS[m.result].short}
@@ -10246,7 +10555,7 @@ export default function BattleRecord() {
           style={styles.fab}
           aria-label="対戦結果を追加"
         >
-          <Plus size={24} color={th("#fdfaf4")} strokeWidth={2.4} />
+          <Plus size={24} color={GAME_THEME ? "#ffffff" : th("#fdfaf4")} strokeWidth={2.4} />
         </button>
       )}
       {tierNote && (

@@ -1,10 +1,10 @@
-# DmLog 対戦エンジン アーキテクチャ調査（dmlog8.1 / HEAD ed1663e・2026-12-19）
+# DmLog 対戦エンジン アーキテクチャ調査（dmlog8.1・2026-12-19 調査、12-20 点検）
 
-> 仕様書 [README](README.md) の第1章。2026-12-19 の調査結果。行番号は HEAD ed1663e 時点なので、関数名で grep して探すこと。2026-12-19 の作業ブランチで useTrigger・selfPutOut・ninja に sumRef の設定を足した（[05 §6](05-open-issues.md)）。
+> 仕様書 [README](README.md) の第1章。2026-12-19 の調査結果。場所は関数名で書いている（行番号は変わるので 2026-12-20 に外した）。今の行は `node tools/codemap.mjs src/SoloPlay.jsx <関数名>` で分かる。2026-12-19 の作業ブランチで useTrigger・selfPutOut・ninja に sumRef の設定を足した（[05 §6](05-open-issues.md)）。
 
 対象：一人回し・2人対戦・CPU対戦の「盤面」と「効果の自動処理」。
 目的：Claude Code のエージェント向け仕様書の土台にする、正確な構造の地図。
-読み方：`ファイル:行` は HEAD ed1663e 時点。行番号は変わりやすいので、関数名で grep して探すこと。
+読み方：場所はファイル名と関数名。今の行は `node tools/codemap.mjs <ファイル> <関数名>` か `grep -n` で探す。
 
 ---
 
@@ -26,7 +26,7 @@ src/versus.js (132行)                   … 部屋・メッセージ送受信�
 src/CpuHost.jsx                         … 見えない iframe で SoloPlay をもう1つ開き、cpu プロフィールを渡すだけ
 src/strigOrder.js (19行)                … 待機中の効果の優先度 waitPri
 src/loopFind.js (241行)                 … ループ検出
-tools/*-test.mjs (57本)                 … node で effects.js / fx / cpu*.js を直接呼ぶテスト（盤面の実行はテストしない）
+tools/*-test.mjs (68本)                 … node で effects.js / fx / cpu*.js を直接呼ぶテスト（盤面の実行はテストしない）
 ```
 
 **要点**：効果の「読み取り」は effects.js + fx（純粋関数・テスト可能）、効果の「実行・誘発・順番・通信」は SoloPlay.jsx の巨大コンポーネント内のクロージャ（React に密結合・テスト不可）に分かれている。
@@ -37,7 +37,7 @@ tools/*-test.mjs (57本)                 … node で effects.js / fx / cpu*.js 
 
 ### 1.1 盤面オブジェクト `st`（片方のプレイヤーの分だけ）
 
-生成：`setup(rows, first)` SoloPlay.jsx:130。
+生成：`setup(rows, first)` SoloPlay.jsx。
 
 ```js
 st = {
@@ -57,7 +57,7 @@ st = {
 ```
 
 - 出現数（`s.xxx`/`st.xxx` 参照の多い順）：cards 2171, turn 227, atk 153, oppAtk 128, exlMsg 70, tmp 49, opp 49, lookFrom 28, win 26, castT 26 …（grep 集計）。**状態の型定義・一覧は存在しない**。フィールドは各担当が必要に応じて足している。
-- `exlMsg`/`s4Pend`/`h2Hold`/`a16Q`/`magIn` などは「state を介して change() の後処理へ伝える伝言板」で、change() が読んで `delete` する（SoloPlay.jsx:1906-1951）。ゲームの状態と制御フローの伝言が同じオブジェクトに混ざっている。
+- `exlMsg`/`s4Pend`/`h2Hold`/`a16Q`/`magIn` などは「state を介して change() の後処理へ伝える伝言板」で、change() が読んで `delete` する（SoloPlay.jsx）。ゲームの状態と制御フローの伝言が同じオブジェクトに混ざっている。
 
 ### 1.2 カードのインスタンス `CardInst`
 
@@ -68,28 +68,28 @@ st = {
   link, kndn, zm, fs, cor, exl /*EXライフ*/, flipFrom, noCip, noAtkT, frz, eot, dsw, jd, ninja, uFrom, ent, ... }
 ```
 - 設定箇所の集計（`cards[x] = { ...cards[x], key:`）：tap 42, under 20, up 19, c 9, n 8, aura 7, cross 6, seal 3 …
-- 召喚酔い：`bt = s.turn`（place 内 SoloPlay.jsx:3781）＋ `sickOf(id)`（SoloPlay.jsx:5216）が進化・NEO・リンク・覚醒などを見て決める（fx/neosick.js の evoNow / btUnder）。
+- 召喚酔い：`bt = s.turn`（place 内 SoloPlay.jsx）＋ `sickOf(id)`（SoloPlay.jsx）が進化・NEO・リンク・覚醒などを見て決める（fx/neosick.js の evoNow / btUnder）。
 - 進化：上のカードの `under` に下のカードの id を持つ（スタック）。下のカードはどのゾーン配列にも入らない（`parentOf` で探す）。
 - 封印：`seal` に山札から付けたカードの id。封印付きのクリーチャーは能力が無視される扱い（leaveCheck など各所で `seal.length` を個別に確認）。
-- 超次元・GR：`z.hyper` / `z.gr`。setup で cardZone() により振り分け。禁断などはゲーム開始時に `z.battle`（startPlace SoloPlay.jsx:178）。
+- 超次元・GR：`z.hyper` / `z.gr`。setup で cardZone() により振り分け。禁断などはゲーム開始時に `z.battle`（startPlace SoloPlay.jsx）。
 
 ### 1.3 履歴・巻き戻し
 
-- `hist = { entries: [{ label, turn, st, at }], idx }`（SoloPlay.jsx:782）。**1操作ごとに盤面全体のコピー**を積む（pushHist, histTrim.js、上限 histMax()=300）。
+- `hist = { entries: [{ label, turn, st, at }], idx }`（SoloPlay.jsx）。**1操作ごとに盤面全体のコピー**を積む（pushHist, histTrim.js、上限 histMax()=300）。
 - `const st = hist.entries[hist.idx].st`（783行）が描画用、`live = useRef(st)`（855行）が「最新」。change() は `live.current = n` を同期で書き、React の state は後から追いつく。コード中で `live.current` 454回・`st.z/cards/...` 987回が混在しており、**どちらを読むかで「1つ前の盤面」を見てしまう**種類の不具合が起きうる。
 
 ### 1.4 state の外にあるゲーム状態（useRef）
 
 useRef 133個のうち、ゲームのルール上の状態を持つものが多数ある（**巻き戻し・再読み込み・相手への送信の対象外**）：
 `frRef`（ファイナル革命を使ったターン/ゲーム）, `odPaidRef`（O・ドライブで払った文明）, `viaRef`（どの方法で出したか：革命チェンジ/D・D・D…）, `sumRef`（召喚中のカード）, `noEnterRef`, `cOnceRef`/`allyOnceRef`/`onceRef`（1ターンに1度）, `gsDoneRef`（G・ストライクで選んだもの）, `oppDesRef`（破壊の儀の数）, `winBlockRef`, `magHoldRef`/`magPaidRef`, `zmDrewRef`, `startPhRef`/`passAfterRef`/`osWaitRef`/`oeWaitRef`/`drawRef`（ターンの段階）, `pendRef`（キューに入る前の効果）, `fxRef`（処理中の効果の最新値）… 
-→ 「ターンの段階（フェイズ）」も明示的な状態機械ではなく、これらのフラグの組み合わせから `turnPhaseOf(...)`（fx/turnwait.js）で推定している（SoloPlay.jsx:4301）。
+→ 「ターンの段階（フェイズ）」も明示的な状態機械ではなく、これらのフラグの組み合わせから `turnPhaseOf(...)`（fx/turnwait.js）で推定している（SoloPlay.jsx）。
 
 ### 1.5 2人対戦での状態の持ち方
 
 - **各プレイヤーの画面が自分の `st` だけを持つ**（権威あるサーバー状態はない）。相手の盤面は `oppSnap`（相手が送ってくる公開情報のスナップショット）でしか分からない。
-- `vsSnapOf(st, hist, dn, room)` SoloPlay.jsx:713：battle は `{ n:名前, tap, nc, ns, nx, lu, … }` の配列、mana/grave は名前、shield は表向きなら名前・裏なら null、hand/deck は枚数、`rs`（行動制限）、`ti`（タップして出る）、`pg`（攻撃されない）、`b7`（このターンの出来事）、ログ 15件 など。**カードの id は送らない**ので、相手のカードは「名前＋配列の位置」で指す（例：攻撃対象 `m.target` は相手の battle の添字、`s1.z.battle[m.target]` で名前も照合 SoloPlay.jsx:6611）。
+- `vsSnapOf(st, hist, dn, room)` SoloPlay.jsx：battle は `{ n:名前, tap, nc, ns, nx, lu, … }` の配列、mana/grave は名前、shield は表向きなら名前・裏なら null、hand/deck は枚数、`rs`（行動制限）、`ti`（タップして出る）、`pg`（攻撃されない）、`b7`（このターンの出来事）、ログ 15件 など。**カードの id は送らない**ので、相手のカードは「名前＋配列の位置」で指す（例：攻撃対象 `m.target` は相手の battle の添字、`s1.z.battle[m.target]` で名前も照合 SoloPlay.jsx）。
 - 相手のカードに効く効果は、相手に「依頼」（`req` = 手で処理してもらう文、`act` = 構造化された操作）を送り、**相手の画面がその人の state を変える**。バトルの結果も守る側の画面で計算して `atkres` で返す。
-- CPU 対戦も同じ仕組み：CpuHost.jsx が見えない iframe で `<SoloPlay cpu={prof} vsAuto="cpu:…">` を開き、versus.js の端末内の部屋（`cpu-` で始まる room、`window.top.__dmlogCpuRooms`）でつなぐ。CPU の操作は `cpuTick`（SoloPlay.jsx:10872）がボタンを押す代わりに関数を呼ぶ。
+- CPU 対戦も同じ仕組み：CpuHost.jsx が見えない iframe で `<SoloPlay cpu={prof} vsAuto="cpu:…">` を開き、versus.js の端末内の部屋（`cpu-` で始まる room、`window.top.__dmlogCpuRooms`）でつなぐ。CPU の操作は `cpuTick`（SoloPlay.jsx）がボタンを押す代わりに関数を呼ぶ。
 
 ---
 
@@ -97,31 +97,31 @@ useRef 133個のうち、ゲームのルール上の状態を持つものが多�
 
 ### 2.1 読み取りの入口
 
-- `effectsOf(card, mode)` effects.js:2378 → `parseFace(e, kind)` effects.js:2226（結果は `kind + 文` でキャッシュ）。
-- mode（=きっかけの種類）は `TRIG` の鍵（effects.js:2073〜）。実行時に fx が足す（trigC / trigA4 / trigA13：**`if (!T[k])` なので先に登録した方が勝つ**）。現在35種：
+- `effectsOf(card, mode)` effects.js → `parseFace(e, kind)` effects.js（結果は `kind + 文` でキャッシュ）。
+- mode（=きっかけの種類）は `TRIG` の鍵（effects.js）。実行時に fx が足す（trigC / trigA4 / trigA13：**`if (!T[k])` なので先に登録した方が勝つ**）。現在35種：
   `creature rev frev start gplace gleave end oppend oppatk attack atkend unblk block leave destroy oppenter bwin kaihou tograve tograveb fromgrave tograved blose tapped castme attacked blocked brk allybwin oppstart tt tograveu togravee selfdisc selfdisco`（＋ `spell`）。
-  - 例 `frev`：`/ファイナル革命[：:]このクリーチャーが(?:「革命チェンジ」によって)?出た時、…/`。`res.ext` で極限かどうか。`frSteps()` SoloPlay.jsx:~8187 が「そのターン（極限はゲーム中）に他のファイナル革命を使っていないか」を **frRef（state外）** で判定。
+  - 例 `frev`：`/ファイナル革命[：:]このクリーチャーが(?:「革命チェンジ」によって)?出た時、…/`。`res.ext` で極限かどうか。`frSteps()` SoloPlay.jsx が「そのターン（極限はゲーム中）に他のファイナル革命を使っていないか」を **frRef（state外）** で判定。
 - `parseFace` の流れ：
-  1. `cleanText(expandKw(e, kind))`：NFKC・かっこ書き削除・**norm関数 約25個を固定順で直列適用**（effects.js:286-328：normB3→normB4→normOni→normB5→normB6→normA4→…→normQa4→normC（中で normC2→normC3→…→normC8 が入れ子）→normA2）。言い回しを「本体が読める形」や `【FRZ:1】【REP:…】【A10:…】` のような**内部マーカー文字列**に書き換える。
+  1. `cleanText(expandKw(e, kind))`：NFKC・かっこ書き削除・**norm関数 約25個を固定順で直列適用**（effects.js：normB3→normB4→normOni→normB5→normB6→normA4→…→normQa4→normC（中で normC2→normC3→…→normC8 が入れ子）→normA2）。言い回しを「本体が読める形」や `【FRZ:1】【REP:…】【A10:…】` のような**内部マーカー文字列**に書き換える。
   2. 行に分け、`▶` 行を直前の行の選択肢 `opts` に。
   3. 呪文：キーワード行を除いた全行を本文に。それ以外：各行を `TRIG[kind]` の正規表現で探し、マッチ後ろを本文にする。`【BR】【経由:…】【手札から】【召喚以外】【OD:…】` などのマーカーを剥がして step に印（br, viaOnly, handOnly, noSum, od）を付ける。
   4. `withModes(body, opts)` で「次のうちいずれか」→ `{k:"modes", n, options:[{text, steps}]}`。
-  5. 本文 → `parseBody`（effects.js:1945）。
+  5. 本文 → `parseBody`（effects.js）。
 - `parseBody(text)`：先頭で特殊ケース（zeron, jagaist）→ `parseBodyQ7`→`parseBodyRaw`（`【LP】【CHAIN】【FRZ】【JUMP】【REP】【HENREI】【SHUU】【STP】…` マーカーの解釈）→ `parseBody0`。結果に後処理を**入れ子の関数呼び出し**で重ねる：
-  `abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))`（effects.js:1951）。
+  `abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))`（effects.js）。
 - `parseBody0`：`joinFix(text).split("。")` で文に分け、文ごとに `parseSentence2(s, ctx)`。`そうしたら、` → 直前を条件に `ifPrev`、`それ以外なら/そうしなければ` → `elsePrev`。`ctx.steps` で前の文の手順を後の文の読み取りが見られる（＝文脈依存の読み取り）。
 - `parseSentence2`：読めなかった（manual）文を「〜し、〜」で2文に割って再挑戦。
-- `parseSentence`（effects.js:1322〜1460）＝**フックの優先順位そのもの**：
+- `parseSentence`（effects.js）＝**フックの優先順位そのもの**：
   1. `extra_d7` → `extra_d8` → `extra_qa4` → `extra_qa5` → `extra_qa6` → `extra_qa7` → `extra_qa8` → `extra_qa9`（「決まった文だけ」なので最優先）
   2. `preA2`, `preA4`, `preB7`, `preA5`, `sealSentence`, `pre_d`, `pre_e`, `pre_murdan`, `pre_handes2`, `pre_onikiri`, `pre_zeron`, `pre_viva` …（本体より先）
-  3. 本体 `parseSentenceCore(s0, ctx)`（effects.js:1460〜1906 の巨大な if 連鎖）
+  3. 本体 `parseSentenceCore(s0, ctx)`（effects.js の巨大な if 連鎖）
   4. 本体の結果が全部 `manual`（または条件の読めない「すべて」）なら：`extra_a, extra_b, extra_c(→c3→c4→…→c8 の連鎖), extra_d, extra_e, extra_b2` → `extra_b3` → `b4` → `b5` → `b6` → `b7` → `d6` → `a9` → `a10` → `a11` → `a12` → `a13` の順に**最初に値を返したものを採用**。
   5. `opp`（相手に頼む）や `note memo`（覚えておく）になった文も extra_a で再挑戦。一部 manual なら extra_c / extra_e で部分置換。
 - つまり**優先順位＝ effects.js 内のコードの並び順**で、モジュール間の上書き関係はどこにも宣言されていない。後から来たモジュールは (a) norm で文を書き換えて前のモジュールに読ませる、(b) pre_* で先回りする、(c) post* で結果を書き換える、(d) 実行時に SoloPlay.jsx に直接コードを足す、のいずれかで「前のものを直す」。
 
 ### 2.2 手順（step）のスキーマ
 
-effects.js:62-75 のコメントが元の定義（draw/top/look/pick/rest/shuffle/gr/opp/modes/self/note/manual の12種）だが、現在は **`k:` の種類が約146**（effects.js+fx の `k: "…"` の集計。誤検出含む）、全カード走査で実際に出たのは77種。代表：
+effects.js のコメントが元の定義（draw/top/look/pick/rest/shuffle/gr/opp/modes/self/note/manual の12種）だが、現在は **`k:` の種類が約146**（effects.js+fx の `k: "…"` の集計。誤検出含む）、全カード走査で実際に出たのは77種。代表：
 
 | k | 意味 | 主なフィールド |
 |---|---|---|
@@ -145,15 +145,15 @@ effects.js:62-75 のコメントが元の定義（draw/top/look/pick/rest/shuffl
 
 ### 2.3 実行（SoloPlay.jsx 内）
 
-- 効果オブジェクト（eff）：`mkEff(id, name, steps, kind, by)` SoloPlay.jsx:8146 → `{ key, name, src, steps, opt, kind, by }`。複数能力は `split` に分け `flatEffs` で別々の効果にする（abilParts）。
-- 処理中の効果：`fx = { src, name, steps, i /*いまの手順*/, sel, all, wait: [eff…] /*待機中の効果*/, moved, movedN, movedTo, memo, drawn, hold, only, … }`（setF で fxRef と state を同時更新 SoloPlay.jsx:8140）。
-- `effFor(id, mode)` SoloPlay.jsx:8250：置換で出なかった・能力無視（s4IgnoreBy）・noCip を除外 → abilParts（stepsFor で evoOnly/sumOnly/handOnly/viaOnly/odOk を判定）＋ 超魂（soulFor）＋ サバイバー（svFor）＋ 出る時の追加（G・リンク・シールド・フォース）＋ ファイナル革命（frSteps）。
-- `queue(effs)` SoloPlay.jsx:8276：処理中があれば `wait` に足す（`sba` は先頭）。なければ `pendRef` にためて **`setTimeout(flushQueue, 0)`** で「同じ操作で誘発したもの」をまとめ、1つなら即 advance、2つ以上なら nextWait。
-- `advance(f, skipIf)` SoloPlay.jsx:9577-9876（約300行）：手順を前から見て、`skipped/elsePrev/ifPrev/md/rep/shkeep/if/oppwait…` を処理しつつ、`isAuto(x)`（SoloPlay.jsx:8137。AUTO 表＋条件）な手順は `runStep(x)` を呼んで自動で進め、**自動でない手順（選ぶ・任意）で止まって UI に出す**（setF）。最後まで行けば `nextWait(wait)`。S・トリガーの宣言待ち（trigAskRef）中は止めて `hold` に記録。
-- `runStep(x)` SoloPlay.jsx:8645〜9576（約930行の `switch(x.k)`、case 約76）：各手順を `change(label, fn)` で盤面に適用し、新しく誘発した効果の配列を返す。担当専用の手順は `fxaRun / fxb4Run…fxd8Run / fxc5Run…fxc8Run` に api（盤面・change・place 等）を渡して実行。
-- ユーザーの選択：UI が `fx.steps[fx.i]` を表示し、押されたら `fxDo(ids, cnt)` SoloPlay.jsx:10012 → 手順ごとの分岐（約280行）→ `fxNext(ins, skip, effs)` SoloPlay.jsx:9941（次の手順へ。ins で手順を差し込み、effs で誘発を wait へ）。「中止」は fxStop、待機から選ぶのは fxResolve / 破棄は fxDiscard。CPU は cpuTick が同じ関数（fxDoRef / fxResolve）を呼ぶ。
-- 「必ず選ぶ」で候補が足りないときの自動選択は useEffect＋setTimeout 400ms（SoloPlay.jsx:~9995）。
-- 手で処理（manual）：`{k:"manual", text}` は isAuto でないので UI に文を出し、「処理した」で進めるだけ。盤面はユーザーが手でカードを動かす。`manualGuess(text)`（effects.js:3860）は文から from/to/n を推測して UI の補助に使う。対戦で相手側の文（`opp`）は `req` メッセージで相手に送り、相手の画面の `vsReqs` 一覧に出る。**CPU は手で処理できないので受け取った瞬間に ack を返す（＝その効果は実質無視）** SoloPlay.jsx:6851。
+- 効果オブジェクト（eff）：`mkEff(id, name, steps, kind, by)` SoloPlay.jsx → `{ key, name, src, steps, opt, kind, by }`。複数能力は `split` に分け `flatEffs` で別々の効果にする（abilParts）。
+- 処理中の効果：`fx = { src, name, steps, i /*いまの手順*/, sel, all, wait: [eff…] /*待機中の効果*/, moved, movedN, movedTo, memo, drawn, hold, only, … }`（setF で fxRef と state を同時更新 SoloPlay.jsx）。
+- `effFor(id, mode)` SoloPlay.jsx：置換で出なかった・能力無視（s4IgnoreBy）・noCip を除外 → abilParts（stepsFor で evoOnly/sumOnly/handOnly/viaOnly/odOk を判定）＋ 超魂（soulFor）＋ サバイバー（svFor）＋ 出る時の追加（G・リンク・シールド・フォース）＋ ファイナル革命（frSteps）。
+- `queue(effs)` SoloPlay.jsx：処理中があれば `wait` に足す（`sba` は先頭）。なければ `pendRef` にためて **`setTimeout(flushQueue, 0)`** で「同じ操作で誘発したもの」をまとめ、1つなら即 advance、2つ以上なら nextWait。
+- `advance(f, skipIf)` SoloPlay.jsx（約300行）：手順を前から見て、`skipped/elsePrev/ifPrev/md/rep/shkeep/if/oppwait…` を処理しつつ、`isAuto(x)`（SoloPlay.jsx。AUTO 表＋条件）な手順は `runStep(x)` を呼んで自動で進め、**自動でない手順（選ぶ・任意）で止まって UI に出す**（setF）。最後まで行けば `nextWait(wait)`。S・トリガーの宣言待ち（trigAskRef）中は止めて `hold` に記録。
+- `runStep(x)` SoloPlay.jsx（約930行の `switch(x.k)`、case 約76）：各手順を `change(label, fn)` で盤面に適用し、新しく誘発した効果の配列を返す。担当専用の手順は `fxaRun / fxb4Run…fxd8Run / fxc5Run…fxc8Run` に api（盤面・change・place 等）を渡して実行。
+- ユーザーの選択：UI が `fx.steps[fx.i]` を表示し、押されたら `fxDo(ids, cnt)` SoloPlay.jsx → 手順ごとの分岐（約280行）→ `fxNext(ins, skip, effs)` SoloPlay.jsx（次の手順へ。ins で手順を差し込み、effs で誘発を wait へ）。「中止」は fxStop、待機から選ぶのは fxResolve / 破棄は fxDiscard。CPU は cpuTick が同じ関数（fxDoRef / fxResolve）を呼ぶ。
+- 「必ず選ぶ」で候補が足りないときの自動選択は useEffect＋setTimeout 400ms（SoloPlay.jsx）。
+- 手で処理（manual）：`{k:"manual", text}` は isAuto でないので UI に文を出し、「処理した」で進めるだけ。盤面はユーザーが手でカードを動かす。`manualGuess(text)`（effects.js）は文から from/to/n を推測して UI の補助に使う。対戦で相手側の文（`opp`）は `req` メッセージで相手に送り、相手の画面の `vsReqs` 一覧に出る。**CPU は手で処理できないので受け取った瞬間に ack を返す（＝その効果は実質無視）** SoloPlay.jsx。
 - 一人回しの相手：`opp` 手順は省略（何もしない）、相手のシールドは `st.opp` の数だけ。
 
 全カード走査（node で effectsOf を creature/attack/leave/destroy/start/end/spell に適用、12,476枚、8.4秒）：
@@ -166,10 +166,10 @@ effects.js:62-75 のコメントが元の定義（draw/top/look/pick/rest/shuffl
 
 ### 3.1 誘発の検出：**盤面の差分（prev → n）方式**
 
-中心は `change(label0, fn)` SoloPlay.jsx:1900〜2120（約220行＋後処理）：
+中心は `change(label0, fn)` SoloPlay.jsx（約220行＋後処理）：
 1. `n = clone(live.current)`、`fn(n)` で盤面を書き換える（place などで直接ゾーン配列を操作）。
 2. 伝言フィールドを処理（magIn→magnum, s4Pend→置換を選ぶ, h2Hold→捨てる時の置き換え, a16Q, a15Q, a18 の多色アンタップ/封印が全部外れた時, exlMsg, nextRed, ウエポン装備, オーラ 310.5 …）。多くは **`setTimeout(() => queueRef.current(effs), 0)`** で後から待機に入れる（このパターンが24か所）。
-3. `live.current = n` のあと、**差分チェック関数を固定順で全部呼ぶ**（SoloPlay.jsx:2085-2105）：
+3. `live.current = n` のあと、**差分チェック関数を固定順で全部呼ぶ**（SoloPlay.jsx）：
    `leaveCheck → jingiCheck → hyperCheck → enterCheck → (evoPendFlush) → untapCheck → tapUntapCheck → s1Check → s5Check → graveCheck → b3GraveLeave → shieldCheck → scCheck → sizeCheck → eCheck → (G城 gplace/gleave) → mugetsuCheck → atkCheck → loopTrack`
    各チェックは `prev` と `n` のゾーン配列を比べて「出た・離れた・墓地に増えた・タップした…」を推測し、カードの *Watchers（effects.js / fx の約35関数：enterWatchers, leaveWatchers, manaWatchers, s1Hits, s5Hits, destroyWatchersB3, shieldLeaveWatchers, drawWatchers, millWatcher …）で誘発する能力を探して queue する。
 4. `pushHist` で履歴に積む。
@@ -177,66 +177,66 @@ effects.js:62-75 のコメントが元の定義（draw/top/look/pick/rest/shuffl
 → **「イベント」（破壊された／手札に戻された／召喚された／効果で出た／置換された）はデータとして存在せず、ゾーンの変化から逆算**している。そのため「破壊されて超次元に戻った」（`desGo`）、「捨てた」（`h2opp`）、「バトルに負けて破壊」（`bl`）、「相手の効果で」（`oppEff`）、「召喚で」（`sumRef`）などの区別は、place のオプション・state の伝言・useRef に個別に足されている。
 
 ほかの検出の入口（差分ではなく直接呼ぶもの）：
-- 出た時：`cipFor(ids, from, to)` SoloPlay.jsx:3932（place の中 3889・4057 から）
-- ターンのはじめ/終わり：`trigEffs(kind)` / `turnTriggers` SoloPlay.jsx:4081-4150（battle/grave/mana/hyper/hand/shield を走査）、無月の門 mgEffs
-- 攻撃：`attack(id, target)` SoloPlay.jsx:5662 → effFor(id,"attack")（侵略・革命チェンジを先に宣言できるよう `atkWaitEff` で包む）、allyAtk、startFx(id,"tapped")
-- ブレイク・S・トリガー：trigDecl → 宣言 UI（trigAsk）→ trigDecide → trigQueue（SoloPlay.jsx:10568-10611）
+- 出た時：`cipFor(ids, from, to)` SoloPlay.jsx（place の中から）
+- ターンのはじめ/終わり：`trigEffs(kind)` / `turnTriggers` SoloPlay.jsx（battle/grave/mana/hyper/hand/shield を走査）、無月の門 mgEffs
+- 攻撃：`attack(id, target)` SoloPlay.jsx → effFor(id,"attack")（侵略・革命チェンジを先に宣言できるよう `atkWaitEff` で包む）、allyAtk、startFx(id,"tapped")
+- ブレイク・S・トリガー：trigDecl → 宣言 UI（trigAsk）→ trigDecide → trigQueue（SoloPlay.jsx）
 - 呪文を唱えた時：castWatch（magnum, castme, s5）
 - 対戦の相手の出来事：メッセージ受信（atk→oppAtkTrig、atkres→blocked/bwin/brk/unblk/atkEnd …）、相手のスナップショットの差分（oppMoves, s1OppHits, s5OppHits, oppSpellDiscWatch …）
 
 ### 3.2 キュー（待機）と順番
 
 - 単一の「待機中の効果」リスト `fx.wait`（処理中の効果に付属）＋ 一時バッファ `pendRef` ＋ 宣言待ち `trigAskRef` ＋ 捨てる時の置き換え `h2HoldRef` ＋ シンカパワー `evoPendRef` ＋ 担当ごとの保留（`magHoldRef`, `atkEndWaitRef`, `sqPendRef`, `brkPreRef` …）。**中央のスタック/キューは1つではなく、少なくとも6〜8か所に分散**。
-- 順番 `nextWait(wait)` SoloPlay.jsx:9895：`waitPri`（strigOrder.js：sba=5 > 唱えている呪文/manabonus=4 > 宣言したS・トリガー等=3 > その他=0）の最大の組だけを候補にし、組に2つ以上あればユーザーに順番を選ばせる、同じ能力だけなら1つ目から。CPU は `cpuDeclRank` と学習スコアで並べる（SoloPlay.jsx:11042）。
-- **ターン・プレイヤー優先（APNAP・総合ルール 603.3）は一般には実装されていない**。各画面が自分の効果だけを自分の順番で処理する。docs/rules-notes.md:635 にも「ターン・プレイヤーの効果を先に解決する所（501.2）は2つの画面で同時に処理する簡略化」とある。例外として magnum だけ個別対応（magHoldRef, SoloPlay.jsx:857/1911/10706）。
+- 順番 `nextWait(wait)` SoloPlay.jsx：`waitPri`（strigOrder.js：sba=5 > 唱えている呪文/manabonus=4 > 宣言したS・トリガー等=3 > その他=0）の最大の組だけを候補にし、組に2つ以上あればユーザーに順番を選ばせる、同じ能力だけなら1つ目から。CPU は `cpuDeclRank` と学習スコアで並べる（SoloPlay.jsx）。
+- **ターン・プレイヤー優先（APNAP・総合ルール 603.3）は一般には実装されていない**。各画面が自分の効果だけを自分の順番で処理する。docs/rules-notes.md:635 にも「ターン・プレイヤーの効果を先に解決する所（501.2）は2つの画面で同時に処理する簡略化」とある。例外として magnum だけ個別対応（magHoldRef, SoloPlay.jsx/1911/10706）。
 - `setTimeout(…, 0)` で後から queue される誘発と、同期で queue される誘発が混在するため、**同じ操作で起きた誘発の「まとめ」に入るかどうかがタイミング依存**（flushQueue の 0ms 待ちに間に合うか）。drache2・marshal・loop2 などのコメントは、この「先に勝手に始まってしまった」系の直しの履歴。
 
 ### 3.3 置換効果（「かわりに」）
 
 一元的な置換の層はなく、場所ごとに別実装：
-- `place(s, id, to, o)` SoloPlay.jsx:3503-3930（約430行）の中に「かわりに」の分岐が約21か所（handes2 の捨てる時、qa7 の束、zeron の離れない、s4 の離れるかわりに、s7、frev の oppStay、オーラ・ウエポンの行き先 …）。
+- `place(s, id, to, o)` SoloPlay.jsx（約430行）の中に「かわりに」の分岐が約21か所（handes2 の捨てる時、qa7 の束、zeron の離れない、s4 の離れるかわりに、s7、frev の oppStay、オーラ・ウエポンの行き先 …）。
 - fx/s4.js（離れる/破壊される時の置換、出た時の能力の無効、ブレイクの置換）、fx/s7.js（制限と置換 W4）、fx/b7.js（このターンの間の置換）、fx/bswap.js（バトルするかわりに）、fx/handes2.js（マッドネス等：墓地へ置かずに手札に止めて選ばせる h2Hold）、fx/a15.js（置換のあとの続き a15Q）。
 - 「選ぶまで動かさずに止める」方式（s4Pend, h2Hold）は change の伝言＋setTimeout queue で実装。
 
 ### 3.4 状況起因処理（SBA）と勝敗
 
-- パワー0以下の破壊：`useEffect(..., [st])` SoloPlay.jsx:1330-1342。**描画のあとに走る**ので、効果の途中（ユーザーの選択待ち）でも破壊が入る／逆に1つの手順の中では入らない。同じ盤面で繰り返さないために pow0Ref の文字列キーで抑止。
-- 山札0枚：useEffect SoloPlay.jsx:1271-1302（`st.deck0` で「効果の途中で一瞬0枚」を検出）。
-- 常在の勝利条件（「〜あれば、ゲームに勝つ」）：useEffect SoloPlay.jsx:1304-1328 が**毎回全カードの効果文を正規表現で読み直す**。
-- 封印を外す（コマンドが出た時）は `sba:true` の効果として wait の先頭へ（queue 8281・nextWait 9910）。
+- パワー0以下の破壊：`useEffect(..., [st])` SoloPlay.jsx。**描画のあとに走る**ので、効果の途中（ユーザーの選択待ち）でも破壊が入る／逆に1つの手順の中では入らない。同じ盤面で繰り返さないために pow0Ref の文字列キーで抑止。
+- 山札0枚：useEffect SoloPlay.jsx（`st.deck0` で「効果の途中で一瞬0枚」を検出）。
+- 常在の勝利条件（「〜あれば、ゲームに勝つ」）：useEffect SoloPlay.jsx が**毎回全カードの効果文を正規表現で読み直す**。
+- 封印を外す（コマンドが出た時）は `sba:true` の効果として wait の先頭へ（queue・nextWait）。
 - 勝ちの宣言は `vsDeclareWin`→相手が `won` を受けて `loseSave`（負けない効果）を確認→`wonok/wonno`。
 
 ### 3.5 ブレイク・S・トリガー・ブレイク前の能力（breakcast）
 
-fx/breakcast.js のコメントが手順を定義：①ブロックされなかったらブレイクするシールドを決める（数も確定）②ブレイク前の能力を数だけ解決③残っているシールドだけブレイク、全部なくなったら攻撃中止。対戦では守る側が①を決めて `brkq` を送り、攻撃側が②を終えたら `brkgo` を返す（brkPreStart/brkPreGo SoloPlay.jsx:7096-7112、受信 6704-6718）。守る側は `setInterval` 300ms で自分の画面が落ち着くまで待ってからブレイクを受ける。
+fx/breakcast.js のコメントが手順を定義：①ブロックされなかったらブレイクするシールドを決める（数も確定）②ブレイク前の能力を数だけ解決③残っているシールドだけブレイク、全部なくなったら攻撃中止。対戦では守る側が①を決めて `brkq` を送り、攻撃側が②を終えたら `brkgo` を返す（brkPreStart/brkPreGo SoloPlay.jsx、受信 6704-6718）。守る側は `setInterval` 300ms で自分の画面が落ち着くまで待ってからブレイクを受ける。
 S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは全部使う）→ 宣言 UI → trigDecide → declEffs（decl:true, waitPri=3）。宣言待ちの間は advance/nextWait が止まる。
 
 ### 3.6 2人対戦の待ち合わせ（プロトコル）
 
-送信：`vsSend(msg)` SoloPlay.jsx:6294 = `vsSendMsg(room, seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))))`（**番号付けのタグを5重に巻く**）。versus.js は部屋ごとに直列送信・指数バックオフで最大10回再送・mid で重複排除。受信は `vsPoll` を一定間隔で呼ぶポーリング（SoloPlay.jsx:1369）。
+送信：`vsSend(msg)` SoloPlay.jsx = `vsSendMsg(room, seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))))`（**番号付けのタグを5重に巻く**）。versus.js は部屋ごとに直列送信・指数バックオフで最大10回再送・mid で重複排除。受信は `vsPoll` を一定間隔で呼ぶポーリング（SoloPlay.jsx）。
 
-メッセージ種別（送信回数の多い順）：`atkres`(10か所) `req` `discres` `osdone` `end` `actack` `brkgo` … 受信側の分岐は SoloPlay.jsx:~6590-6900：
+メッセージ種別（送信回数の多い順）：`atkres`(10か所) `req` `discres` `osdone` `end` `actack` `brkgo` … 受信側の分岐は SoloPlay.jsx：
 `turn`（ターンを渡す）, `atk`/`atkcancel`/`atkres`（攻撃・結果）, `blkq`/`blkqa`（ブロックされた時の能力を済ませてからバトル）, `brkq`/`brkgo`（ブレイク前の能力）, `trigdone`（相手のS・トリガー処理が終わった→攻撃の終わりの能力）, `req`（手で処理の依頼）, `act`（構造化された操作。`aq`→`actack`、`sq`→`sqack`）, `osgo`/`osdone`（相手のターンのはじめの効果）, `idlew/idleok/idleend`, `peek/peeka`, `gtop/gtopa`, `shpeek/shpeeka`, `s7top/s7topa/s7do`, `seal`, `discres`, `won/wonok/wonno/lost/end`, `rewind`, `loop`, `skipturn`, `zoroOrd`, `actlog`, `start`。
 
 待ちの仕組みは**ack 番号の種類ごとに別実装**：
 - `aq`/`actack`（攻撃する時の効果・ターン中の効果）：fx/atkorder.js `oppAckBusy`、受信側 `ackWhenCalm`（setInterval 250ms で「3回続けて暇なら」ack）。
 - `sq`/`sqack`（呪文の続きは相手の処理後）：fx/turnwait.js `sqBusy`, `sqWrap` で `{k:"oppwait"}` 手順を差し込む。
 - `q`/`blkqa`（ブロックされた時）、`brkq`/`brkgo`、`trigdone`、`osgo/osdone`、ターンの段階（turnwait：turnPhaseOf, turnGate, TURN_ACK_MAX=5分, FORCE=15秒で「待たずに進める」ボタン）。
-- 「自分の画面が暇か」の判定が `actLocalBusy`(4360), `atkLocalBusy`, `turnLocalBusy`(4303), `ackWhenCalm` 内のインライン, `brkgo` 内のインライン と**少なくとも5つの写し**があり、含めるフラグ（busyRef＝支払い・進化選択中 など）が微妙に違う。
+- 「自分の画面が暇か」の判定が `actLocalBusy`, `atkLocalBusy`, `turnLocalBusy`, `ackWhenCalm` 内のインライン, `brkgo` 内のインライン と**少なくとも5つの写し**があり、含めるフラグ（busyRef＝支払い・進化選択中 など）が微妙に違う。
 
 ---
 
 ## 4. テストの仕組み
 
-- `tools/*-test.mjs` 57本。**まとめて走らせるランナー・npm script はない**（package.json は dev/build/preview だけ）。各ファイルが `node tools/xxx-test.mjs` で動き、`OK/NG` を出して `fail` を数える。
+- `tools/*-test.mjs` 68本（2026-12-20）。`npm test`（= tools/run-tests.mjs）でまとめて走らせ、1本1行で結果を出す。名前の一部を渡すとその本だけ（例 `node tools/run-tests.mjs mera handes2`）。各ファイルは `OK/NG` を出して NG の数で終了コードを返す。
 - 対象：
   - effects.js の読み取り API（effectsOf, enterWatchers, keywordsOf, parseIf …）を public/cards-text.json の実カード文で呼び、手順の形（k や from/to/n）を確かめる（例 finalrev-test.mjs）。
   - fx の純粋関数（brkRemain, waitPri, turnPhaseOf, oppAckBusy, loopFind …）。
   - cpu*.js の学習・方針の読み取り。
   - **SoloPlay.jsx は import できない**（React・巨大コンポーネント）ので、breakcast / turnwait / neosick / redzone / opphand0 など16本は `readFileSync("SoloPlay.jsx")` して**文字列が含まれるか**で「つなぎ忘れ」を確かめているだけ。
 - **できないこと**：盤面を作って効果を実際に解決する・誘発の順番・待機の並び・2人対戦のメッセージのやりとり・置換・SBA のタイミングのテスト。つまり「処理の順番が違う」系の不具合はテストで再現できない。
-- 実行結果（2026-12-19、Node v22.24.0）：**57本すべて rc=0、NG 0**。OK 行の合計 2,190（ALL OK だけを出すファイルが6本）。時間はほぼ0.04〜0.5秒、reveal-test 7.8秒、a21-long-test 5.5秒。代表：finalrev-test OK33、handes2-test OK94、strig-test OK12、rules-twin-test OK102。
-- `npm ci`（6秒）＋ `vite build`（11秒）を /tmp のコピーで実行：**成功**。SoloPlay のチャンクが 1,337.78kB（gzip 479kB）で 500kB 超の警告。
+- 実行結果（2026-12-20、Node v22）：**68本すべて OK**（約11秒）。遅いのは reveal-test 約7秒・sw-img-test 約7秒・a21-long-test 約4秒。
+- `npm ci` ＋ `npm run build`（約7秒）：**成功**。SoloPlay のチャンクが約1.8MB で 500kB 超の警告。
 
 ---
 
@@ -277,9 +277,9 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 - 実行（解決）を確かめる自動テストがないので、直しが別の順番の不具合を生んでも検出できない。
 
 ### 典型的な不具合の流れ（コメントから読み取れる実例）
-- 「進化クリーチャーの出た時が先に勝手に始まって順番を選べない」（drache2：evoPendRef を change の中と fxNext から取り出すよう直した SoloPlay.jsx:895-）
-- 「S・トリガーの宣言より先に待機中のバウMが始まった」（marshal：flushQueue で trigAskRef を見る SoloPlay.jsx:8298-8302）
-- 「効果の途中でブレイクして宣言待ちの間に続きが進んだ」（loop2：advance の hold SoloPlay.jsx:9583-9586）
+- 「進化クリーチャーの出た時が先に勝手に始まって順番を選べない」（drache2：evoPendRef を change の中と fxNext から取り出すよう直した SoloPlay.jsx-）
+- 「S・トリガーの宣言より先に待機中のバウMが始まった」（marshal：flushQueue で trigAskRef を見る SoloPlay.jsx）
+- 「効果の途中でブレイクして宣言待ちの間に続きが進んだ」（loop2：advance の hold SoloPlay.jsx）
 - 「サガが何も出さないのに自分を破壊」（marshal：skipped の may のあと ifPrev も飛ばす 9590-）
 - 「相手の処理待ちのまま止まる」「待ち合いで止まる」（turnwait／hunt4 の ack・タイマー群）
 いずれも中央モデルがないため**症状ごとに局所的なフラグを足す**形で直されている。
@@ -365,6 +365,8 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 | twin.js | 51 | — | E,S | ツインパクトの文明 |
 | viva.js | 83 | pre | E,S | ビバ・ラ・レヴォリューション（勝った数だけ選ぶ） |
 | zeron.js | 71 | pre | E,S | 零龍の離れない・破壊の儀の数・能力の無視 |
+| atkSwap.js | 60 | 判定 | S | 攻撃中の入れ替え（革命チェンジ・侵略・Jチェンジ）を使えるか、ブレイクするシールドを選べるか（2026-12-20） |
+| oall1.js | 87 | norm | E | 全カード自動化1〜6：相手のカードを動かす文の言い回しのゆれを parseOppAct が読める形にそろえる（2026-12-19） |
 
 （行数は `wc -l`。b.js 107KB・a.js 95KB・c7.js 73KB が大きい。）
 
@@ -372,28 +374,28 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 
 ## 7. 主要関数の索引（SoloPlay.jsx）
 
-| 関数 | 行 | 役割 |
-|---|---|---|
-| setup / startPlace | 130 / 178 | ゲーム開始の盤面 |
-| vsSnapOf | 713 | 相手に送る公開スナップ |
-| SoloPlay (component) | 776–18020 | すべて |
-| 山札0・常在勝利・パワー0 SBA | 1271 / 1304 / 1330 | useEffect で判定 |
-| vsPoll ループ | ~1369 | 対戦メッセージ受信 |
-| change | 1900 | 盤面更新＋差分チェック＋履歴 |
-| leaveCheck / enterCheck | 2574 / 3004 | 離れた時・出た時の検出 |
-| place | 3503 | 1枚を動かす（置換・オーラ・ウエポン・召喚酔いの bt） |
-| cipFor | 3932 | 出た時の誘発 |
-| trigEffs / turnTriggers / nextTurn / turnDraw / endTurn | 4081 / 4147 / 4152 / 4263 / 4456 | ターンの流れ |
-| sickOf / canAttack | 5216 / 5342 | 召喚酔い・攻撃可否 |
-| attack / resolveAttack0 / resolveAttack / block | 5662 / 5774 / 5979 / 6218 | 攻撃 |
-| vsSend / メッセージ処理 | 6294 / ~6590–6900 | 対戦プロトコル |
-| applyAct / brkPreStart/Go | 7014 / 7096–7112 | 相手からの操作・ブレイク前 |
-| doUse / startAlt | 7849 / 8010 | カードを使う・代わりのコスト |
-| isAuto / isOpt / setF / mkEff | 8137–8146 | 効果の基本 |
-| stepsFor / frSteps / abilParts / effFor | 8170–8250 | カード→効果 |
-| queue / flushQueue / startFx | 8276 / ~8293 / 8350 | 待機に入れる |
-| runStep | 8645–9576 | 自動手順の実行（switch） |
-| advance | 9577–9876 | 手順を進める |
-| nextWait / fxResolve / fxDiscard / fxNext / fxDo | 9895 / 9925 / 9932 / 9941 / 10012 | 待機・選択 |
-| trigDecl / trigQueue / trigDecide | 10568 / 10587 / 10593 | S・トリガー等の宣言 |
-| cpuTick | 10872 | CPU の操作 |
+| 関数 | 役割 |
+|---|---|
+| setup / startPlace | ゲーム開始の盤面 |
+| vsSnapOf | 相手に送る公開スナップ |
+| SoloPlay (component) | すべて |
+| 山札0・常在勝利・パワー0 SBA | useEffect で判定 |
+| vsPoll ループ | 対戦メッセージ受信 |
+| change | 盤面更新＋差分チェック＋履歴 |
+| leaveCheck / enterCheck | 離れた時・出た時の検出 |
+| place | 1枚を動かす（置換・オーラ・ウエポン・召喚酔いの bt） |
+| cipFor | 出た時の誘発 |
+| trigEffs / turnTriggers / nextTurn / turnDraw / endTurn | ターンの流れ |
+| sickOf / canAttack | 召喚酔い・攻撃可否 |
+| attack / resolveAttack0 / resolveAttack / block | 攻撃 |
+| vsSend / メッセージ処理 | 対戦プロトコル |
+| applyAct / brkPreStart/Go | 相手からの操作・ブレイク前 |
+| doUse / startAlt | カードを使う・代わりのコスト |
+| isAuto / isOpt / setF / mkEff | 効果の基本 |
+| stepsFor / frSteps / abilParts / effFor | カード→効果 |
+| queue / flushQueue / startFx | 待機に入れる |
+| runStep | 自動手順の実行（switch） |
+| advance | 手順を進める |
+| nextWait / fxResolve / fxDiscard / fxNext / fxDo | 待機・選択 |
+| trigDecl / trigQueue / trigDecide | S・トリガー等の宣言 |
+| cpuTick | CPU の操作 |

@@ -3,10 +3,45 @@
 
 export const FORMATS = [
   { id: "advance", label: "アドバンス", main: 40, extra: true, reg: true, note: "殿堂レギュレーションどおり（超次元・超GRも使える）" },
-  { id: "original", label: "オリジナル", main: 40, extra: true, reg: true, note: "（暫定）殿堂はアドバンスと同じリストで確認しています。オリジナル用の制限が分かったら差し替えます" },
+  { id: "original", label: "オリジナル", main: 40, extra: false, reg: true, note: "超次元・超GR・ゲーム開始時に置くカードは使えない。殿堂はアドバンスと同じリストで確認" },
   { id: "zero", label: "殿堂ゼロ", main: 40, extra: true, reg: false, note: "殿堂入り・プレミアム殿堂の制限なし" },
   { id: "duepa", label: "デュエパーティー", main: 60, extra: false, reg: false, highlander: true, note: "パートナーを含めて60枚・同名1枚まで・パートナーの文明のカードだけ" },
 ];
+
+// デッキの中身からフォーマットを自動で決める（保存の時・既存デッキの分類し直し。docs/features/app-data.md）
+// 決まり（上から順に見る）：
+// 1. 殿堂レギュレーションに違反している（プレミアム殿堂を入れた・殿堂入りを2枚以上・プレミアム殿堂コンビ）→ 殿堂ゼロ
+// 2. 超次元ゾーン・超GRゾーン・ゲーム開始時に置くカード（禁断・零龍など）がある → アドバンス（オリジナルではこれらは使えない）
+// 3. どれもない → オリジナル
+// デュエパーティーは作り方がちがうので、自動では変えない（呼ぶ側で除く）。
+// opt：zoneOf(name) → "main"/"hyper"/"gr"/"special"、regOf(name) → "premium"/"hall"/null、combos：プレミアム殿堂コンビ（名前の組）、norm：名前をそろえる関数
+export function autoFormat(cards, { zoneOf, regOf, combos = [], norm = (x) => x } = {}) {
+  const cs = (cards || []).filter((x) => x && x.n && x.q > 0);
+  const over = cs.some((x) => {
+    const r = regOf ? regOf(x.n) : null;
+    return (r === "premium" && x.q > 0) || (r === "hall" && x.q > 1);
+  });
+  const names = new Set(cs.map((x) => norm(x.n)));
+  const clash = (combos || []).some((p) => Array.isArray(p) && p.length > 1 && p.every((m) => names.has(norm(m))));
+  if (over || clash) return "zero";
+  if (zoneOf && cs.some((x) => zoneOf(x.n) !== "main")) return "advance";
+  return "original";
+}
+// 理由（エディタに出す一言）
+export function autoFormatReason(cards, opt = {}) {
+  const { zoneOf, regOf, combos = [], norm = (x) => x } = opt;
+  const cs = (cards || []).filter((x) => x && x.n && x.q > 0);
+  const p = cs.find((x) => regOf && regOf(x.n) === "premium");
+  if (p) return `《${p.n}》はプレミアム殿堂`;
+  const h = cs.find((x) => regOf && regOf(x.n) === "hall" && x.q > 1);
+  if (h) return `《${h.n}》は殿堂入りで${h.q}枚`;
+  const names = new Set(cs.map((x) => norm(x.n)));
+  const c = (combos || []).find((q) => Array.isArray(q) && q.length > 1 && q.every((m) => names.has(norm(m))));
+  if (c) return `${c.join(" ＋ ")} はプレミアム殿堂コンビ`;
+  const e = zoneOf && cs.find((x) => zoneOf(x.n) !== "main");
+  if (e) return `《${e.n}》は${{ hyper: "超次元ゾーン", gr: "超GRゾーン", special: "ゲーム開始時に置くカード" }[zoneOf(e.n)] || "メインデッキの外"}`;
+  return "超次元・超GRなどの外のゾーンがない";
+}
 
 export function formatOf(id) {
   return FORMATS.find((f) => f.id === id) || FORMATS[0];

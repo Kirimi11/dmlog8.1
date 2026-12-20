@@ -32,6 +32,7 @@ import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
 import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
+import { normOppAll1, normSelAll1, joinAll1, sumPowAll1 } from "./fx/oall1.js"; // 担当 全カード自動化1
 import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タップして出してもよい・「〜1体につき、次のうち〜」
 import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそろえる（邪心臓・ソール・デナン・ボントボ・マネーキング・邪爪の魔法陣）
 
@@ -715,10 +716,20 @@ const oFilter = (w0, kind) => {
   return { f, tapf, cond: (w0 || "") + (kind === "シールド" ? "" : kind) };
 };
 const OZ = { クリーチャー: "battle", エレメント: "battle", シールド: "shield", 手札: "hand", マナゾーンのカード: "mana" };
+// 担当 全カード自動化1：「各プレイヤーは〜」の相手のぶん。「相手は自身の〜」に読みかえて、相手の画面で自動で処理できる形にする（読めなければこれまでどおり相手に頼む）
+function eachOppAll1(s, s0, ctx) {
+  const t = s.replace(/^各プレイヤーは、?(?:それぞれ)?/, "相手は").replace(/(自分自身|自分|自身)の/g, "自身の").replace(/それぞれの/g, "持ち主の");
+  const oa = parseOppAct(t);
+  if (oa && oa.who !== "me") return [{ ...oa, text: `相手も同じく：${s0}` }];
+  const h = oppActH3(t, t, ctx, parseSentence);
+  if (h && h.length && h.every((x) => x.k !== "manual" && x.k !== "opp" && !(x.k === "note" && x.memo))) return h.map((x) => (x.k === "oact" ? { ...x, text: `相手も同じく：${s0}` } : x));
+  return [{ k: "opp", text: `相手も同じく：${s0}` }];
+}
 function parseOppAct(s) {
   let m;
   // 「〜を1体破壊し、その後、〜1枚につき、〜」のように2つの文がまざったものは読まない（文を分けて読む）
   if (/その後、|につき、/.test(s)) return null;
+  s = normOppAll1(s); // 担当 全カード自動化1：言い回しのゆれをそろえる（src/fx/oall1.js）
   // 担当 murdan：「相手の手札を見てクリーチャーを1体選び、捨てさせる」（マーダン＝ロウ）は手札から選ぶ（「体」でもバトルゾーンではない）
   if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)(?:枚|体)(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
   // 「自分の手札の枚数以下のコストを持つ相手のクリーチャー」：コストの条件を「相手の」のあとへ。「すべて、持ち主の」の読点は取る
@@ -1091,7 +1102,7 @@ const SPELL_SIDE_LINE = /^このカードを(?:自分の)?(?:手札から)?マ�
 // ---------- 実際のデッキで手動になっていた文（複数の文にまたがる選択・遅れて効く効果・どちらのプレイヤーのカードでも選べる効果など） ----------
 // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの〜」のように、選ぶ文と選んだものへの効果を1文にまとめる（parseBody0 で使う）
 export function joinFix(text) {
-  return prejoin_e(prejoin_a(joinA2(String(text || ""))))
+  return prejoin_e(prejoin_a(joinA2(joinAll1(String(text || ""))))) // 担当 全カード自動化3：joinAll1
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
@@ -1107,7 +1118,7 @@ const JOIN_NEXT = /^(?:その(?:選んだ)?クリーチャー|それら?)(?:の�
 const PWHO = { 手札: "hand", マナゾーン: "mana", 墓地: "grave", 山札の下: "deckBottom", 山札の上: "deck", 山札の一番下: "deckBottom", シールドゾーン: "shield" };
 function parseDeck(s, ctx) {
   let m;
-  const text = s.replace(/。$/, "");
+  const text = normSelAll1(s.replace(/。$/, "")); // 担当 全カード自動化3：選んだ相手のクリーチャーへの効果の言い回しをそろえる
   const grantLast = (kw) => ({ k: "grant", target: "last", f: null, until: "turn", text: `このターン、それらに「${kw}」を与える`, power: 0, kws: [kw], bplus: 0 });
   const eot = (v, draw) => ({ k: "eot", target: "last", to: /破壊/.test(v) ? "grave" : /手札/.test(v) ? "hand" : "deck", bottom: /山札/.test(v), draw: draw ? +draw : 0, text: `このターンの終わりに、それらを${/破壊/.test(v) ? "破壊する" : /手札/.test(v) ? "手札に戻す" : "山札の下に置く"}${draw ? `（1体につき${draw}枚引く）` : ""}` });
   // プレイヤー1人の墓地のカードを好きな数選び、持ち主の山札の下へ（コッコ・武・ルピア）
@@ -1295,6 +1306,7 @@ function sealSentence(t) {
   const num = (x) => (/^\d+$/.test(x) ? parseInt(x, 10) : 1);
   let m = t.match(/^(?:その後、)?相手は自身のクリーチャーすべてに封印を(\d+|ひとつ|一つ)つ?付ける。?$/);
   if (m) return [{ k: "oseal", n: num(m[1]), text: t }];
+  { const sp = sumPowAll1(t); if (sp) { const { w, ...o } = sp; return [{ ...o, f: { ...parseFilter(w + "クリーチャー"), type: "クリーチャー" }, text: t }]; } } // 担当 全カード自動化5：パワーの合計
   // 「相手のクリーチャーを、コストの合計が8以下になるよう好きな数選び、破壊する」（爆殺!! 覇悪怒楽苦）
   m = t.match(/^相手の([^、。]*?)クリーチャーを、?コストの合計が(\d+)以下になるよう(?:に)?、?好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す)。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[3]) ? "grave" : "hand", sumMax: +m[2], f: { ...parseFilter((m[1] || "") + "クリーチャー"), type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー（コストの合計${m[2]}以下）`, text: t }];
@@ -1619,11 +1631,11 @@ function parseSentenceCore(s0, ctx) {
   // 「各プレイヤーは自身の〜」：自分のぶんを処理し、相手のぶんは省略
   if ((m = s.match(/^各プレイヤーは、?(?:自身の|自分の)(.+)$/))) {
     const r = parseSentence2("自分の" + m[1].replace(/自身の/g, "自分の"), { ...ctx });
-    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, { k: "opp", text: `相手も同じく：${s0}` }];
+    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppAll1(s, s0, ctx)];
   }
   if ((m = s.match(/^各プレイヤーは、?(?:それぞれ)?(.+)$/))) {
     const r = parseSentence2(m[1].replace(/自身の/g, "自分の"), { ...ctx });
-    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, { k: "opp", text: `相手も同じく：${s0}` }];
+    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppAll1(s, s0, ctx)];
   }
   // 「自分のクリーチャーの数が相手より多ければ、〜」（G城など）：対戦では相手の盤面と比べる。一人回しでは相手の盤面がないので満たすものとして扱う
   if ((m = s.match(/^自分のクリーチャーの数が相手より(多|少な)ければ、(.+)$/))) {
