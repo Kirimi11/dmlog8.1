@@ -37,6 +37,36 @@ export function boardSigN(s) {
   return JSON.stringify([s && s.turn, boardZones(s)]);
 }
 
+// ───────── 担当 silent（2026-12-20）：タップの違いを見ないループ ─────────
+// ユーザーの依頼：「ループの過程で繰り返すとマナが全部アンタップしたり、特定のカード以外アンタップできる場合もループとして省略。成立しているかの判別も」
+// 1周ごとにマナ（とクリーチャー）のタップの並びが違っても、同じカードが同じゾーンに戻っていれば同じ盤面とみなす（lsig）。
+// そのかわり、アンタップしているマナ・バトルゾーンのカードの数（res）が1周で減らないか調べる。減るなら、続けられる周の数を出す（成立しない）
+export function boardSigLoose(s) {
+  const z = boardZones(s);
+  const strip = (x) => String(x).replace(/\|T(?=\||$)/g, "|");
+  if (z.mana) z.mana = z.mana.map((x) => String(x).replace(/\|T$/, "")).sort();
+  if (z.battle) z.battle = z.battle.map(strip).sort();
+  return JSON.stringify([s && s.turn, z]);
+}
+export function resOf(s) {
+  if (!s || !s.z || !s.cards) return { mana: 0, cr: 0 };
+  const un = (k) => (s.z[k] || []).filter((id) => s.cards[id] && !s.cards[id].tap).length;
+  return { mana: un("mana"), cr: un("battle") };
+}
+// a：始めの res、b：1周後の res → { ok（成立）, left（成立しないとき、あと何周できるか）, why }
+export function loopResOk(a, b) {
+  if (!a || !b) return { ok: true, left: null, why: "" };
+  const dm = (b.mana || 0) - (a.mana || 0);
+  const dc = (b.cr || 0) - (a.cr || 0);
+  if (dm >= 0 && dc >= 0) return { ok: true, left: null, why: "" };
+  const lefts = [];
+  if (dm < 0) lefts.push(Math.floor((b.mana || 0) / -dm));
+  if (dc < 0) lefts.push(Math.floor((b.cr || 0) / -dc));
+  const parts = [dm < 0 ? `アンタップしているマナが1周で${-dm}枚減る` : "", dc < 0 ? `アンタップしているバトルゾーンのカードが1周で${-dc}枚減る` : ""].filter(Boolean);
+  const left = Math.min(...lefts);
+  return { ok: false, left, why: `${parts.join("・")}ので、あと${left}周しかできない（ループは成立しない）` };
+}
+
 // 待機中の効果（ストック）の見分け：同じ名前のカードの同じ能力なら同じもの（id は見ない）
 export function stockKeyN(e) {
   return `${e && e.name}|${e && e.kind}|${JSON.stringify(((e && e.steps) || []).map((y) => [y.k, y.text || "", y.n || ""]))}`;
@@ -112,7 +142,8 @@ export function findCycle(snaps, labels, acts, opt = {}) {
   let best = null;
   for (let i = j - 1; i >= minI; i--) {
     const a = snaps[i];
-    if (a.sig !== b.sig || a.busy) continue;
+    const loose = a.sig !== b.sig && !!a.lsig && a.lsig === b.lsig; // 担当 silent：タップの違いだけ
+    if ((a.sig !== b.sig && !loose) || a.busy) continue;
     const between = (labels || []).filter((x) => x.q > a.q && x.q <= b.q).map((x) => x.label);
     if (between.some((x) => /^ループを宣言|^ターン|[0-9]+ターン目へ/.test(x))) break; // 宣言・ターンをまたぐものは数えない
     if (between.filter(isUse).length < 2) continue;
@@ -128,7 +159,8 @@ export function findCycle(snaps, labels, acts, opt = {}) {
     if (!gain.length && !oppD && !nActs && !oppE) continue;
     // いくつも当てはまるときは、増えた数がいちばん少ない（＝本当の1周の）ものにする。同じなら近いほう
     const size = gain.reduce((t, x) => t + x.n, 0) + Math.abs(oppD) + nActs + oppE;
-    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, labels: between, size };
+    const res = loose ? { ...loopResOk(a.res, b.res), loose: true } : null; // 担当 silent
+    if (!best || size < best.size) best = { i, j, gain, oppD, nActs, oppE, labels: between, size, res };
   }
   return best;
 }
@@ -137,9 +169,11 @@ export function findCycle(snaps, labels, acts, opt = {}) {
 export function manualCycle(a, b, labels, acts) {
   const between = (labels || []).filter((x) => x.q > a.q && x.q <= b.q).map((x) => x.label);
   const { gain, lost } = stockDiff(a.stk, b.stk);
+  const loose = a.sig !== b.sig && !!a.lsig && a.lsig === b.lsig; // 担当 silent：タップの違いだけ
   return {
-    same: a.sig === b.sig,
-    diff: a.sig === b.sig ? "" : a.turn !== b.turn ? "ターンが変わっています" : zoneDiffText(a.z, b.z),
+    res: loose ? { ...loopResOk(a.res, b.res), loose: true } : null,
+    same: a.sig === b.sig || loose,
+    diff: a.sig === b.sig || loose ? "" : a.turn !== b.turn ? "ターンが変わっています" : zoneDiffText(a.z, b.z),
     gain,
     lost,
     oppD: (b.opp || 0) - (a.opp || 0),
@@ -185,7 +219,10 @@ export function cycleText(c) {
   const na = (c.acts || []).length || c.nActs || 0;
   if (na) out.push(`相手への効果${na}つ`);
   else if (c.oppE) out.push(`相手への効果${c.oppE}つ`);
-  return out.join("、") || "盤面は変わらない";
+  const base = out.join("、") || "盤面は変わらない";
+  // 担当 silent：タップの違いを見ないループの成立
+  if (c.res && c.res.loose) return base + (c.res.ok ? "（マナ・カードのタップは1周ごとに戻るので、ループは成立）" : `（${c.res.why}）`);
+  return base;
 }
 // ループの名前：操作のログに出てくるカード名の多い順に2つ
 export function loopName(labels) {
