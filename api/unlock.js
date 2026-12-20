@@ -11,7 +11,7 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-//   POST { op: "sendpass", feature: "build", tokens: { lab } }     → CPUと構築するのパスワードを持ち主の LINE に送る（全体で1日1回。429 passlimit）
+//   POST { op: "sendpass", feature: "build", code, tokens: { lab } } → 実験機能のパスワードが合えば、CPUと構築するのパスワードを持ち主の LINE に送る（全体で1日1回。401 code / 403 need / 429 passlimit）
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -20,7 +20,8 @@ const FEATURES = {
   deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
   lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
   // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能とは別（ユーザー指示）。
-  // パスワードはどこにも置かず、サーバーの鍵から毎回作る（buildPass）。持ち主の LINE にだけ送れる（op "sendpass"・1日1回）。
+  // パスワードはどこにも置かず、サーバーの鍵から毎回作る（buildPass）。持ち主の LINE に送る（op "sendpass"）のは、実験機能の券があり、
+  // 実験機能のパスワードが合ったときだけ（全体で1日1回）。無条件で押せて LINE が鳴る形にはしない（2026-12-20 ユーザー指示）。
   // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
   build: { needs: "lab", derived: true, name: "CPUと構築する" },
 };
@@ -199,7 +200,10 @@ export default async function handler(req, res) {
     if (op === "sendpass") {
       if (!FEATURES[f].derived) return res.status(400).json({ error: "bad" });
       if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
-      // 全体で1日1回（連打しても LINE に何度も送らない）
+      // 前の機能（実験機能）のパスワードが合うまで LINE には送らない。外した回数は上の接続元の制限（15分に10回）で数えている
+      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
+      if (!code || !passOk(FEATURES[f].needs, code)) return res.status(401).json({ error: "code" });
+      // 全体で1日1回
       const [first] = await redis([["SET", "dmun:passsent:" + f, "1", "EX", "86400", "NX"]]);
       if (!first) return res.status(429).json({ error: "passlimit" });
       if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) {

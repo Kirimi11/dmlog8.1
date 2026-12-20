@@ -4,7 +4,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useCards, useCardText, useRegulation, findCard, maxCopies, palette, parseDeckText, CivDots } from "../cards.jsx";
 import { labOn } from "../cpuLock.js";
-import { buildOn, startBuildUnlock, finishBuildUnlock, sendBuildPass } from "../cpuLock.js";
+import { buildOn, startBuildUnlock, finishBuildUnlock } from "../cpuLock.js";
+import BuildPassSend from "./BuildPassSend.jsx";
 import { cleanModel } from "../cpuRL.js";
 import { envDecks, lowWeight } from "./buildEnv.js";
 import { makeCtx, generate, swapCards, resolveName } from "./buildGen.js";
@@ -22,12 +23,12 @@ const tag = (bg, fg = "#fff") => ({ display: "inline-block", padding: "1px 7px",
 
 // ---- 解放（LINE のコード） ----
 function UnlockPanel({ P, onOpen }) {
-  // デッキ機能・実験機能と同じ流れ：CPUと構築するのパスワード（実験機能とは別。持ち主の LINE にだけ届く）→ LINE に届く6桁のコード
+  // デッキ機能・実験機能と同じ流れ：CPUと構築するのパスワード（実験機能とは別。CPU機能のパスワードが合うと持ち主の LINE に届く）→ LINE に届く6桁のコード
   const [rid, setRid] = useState("");
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const ERR = { off: "まだ準備中です。しばらくしてから試してください。", passlimit: "パスワードは1日1回まで送れます。前に届いたLINEを見てください。", code: "パスワードが違います。", need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。しばらくしてからやり直してください。", line: "LINE に送れませんでした。しばらくしてからやり直してください。", net: "つながりませんでした。電波のよい所でやり直してください。", otp: "コードが違います。", expired: "コードの期限が切れました。パスワードからやり直してください。" };
+  const ERR = { off: "まだ準備中です。しばらくしてから試してください。", code: "パスワードが違います。", need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。しばらくしてからやり直してください。", line: "LINE に送れませんでした。しばらくしてからやり直してください。", net: "つながりませんでした。電波のよい所でやり直してください。", otp: "コードが違います。", expired: "コードの期限が切れました。パスワードからやり直してください。" };
   const go = async () => {
     if (busy || !code.trim()) return;
     setBusy(true);
@@ -56,7 +57,7 @@ function UnlockPanel({ P, onOpen }) {
   return (
     <div style={card(P)}>
       <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>CPUと構築する（試作）</div>
-      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主の LINE に届くコードで使えます。パスワードは下のボタンで持ち主の LINE に届きます。</div>
+      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主の LINE に届くコードで使えます。パスワードは、下でCPU機能のパスワードを入れると持ち主の LINE に届きます。</div>
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         <input
           value={code}
@@ -73,23 +74,7 @@ function UnlockPanel({ P, onOpen }) {
           {rid ? "開く" : "入れる"}
         </button>
       </div>
-      {!rid && (
-        <button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const r = await sendBuildPass();
-              setMsg(r.ok ? "LINE にパスワードを送りました。" : ERR[r.error] || ERR.net);
-            } finally {
-              setBusy(false);
-            }
-          }}
-          style={{ marginTop: 8, padding: 0, border: "none", background: "transparent", color: P.accent, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", textDecoration: "underline" }}
-        >
-          パスワードを LINE に送る（1日1回）
-        </button>
-      )}
+      {!rid && <BuildPassSend color={P.accent} inputStyle={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text }} />}
       {msg && <div style={{ marginTop: 8, fontSize: 12.5, color: P.sub }}>{msg}</div>}
     </div>
   );
