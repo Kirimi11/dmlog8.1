@@ -5,8 +5,9 @@
 // 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
 import { makeAgent, runGame, playTurn, resolveAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
 import { rlScore } from "./cpuRL.js";
+import { aimProgress, pickAim, AIM_LAM } from "./cpuAim.js";
 
-export const LOOK_N = 8; // 候補ごとに打ってみる回数（上限）
+export const LOOK_N = 16; // 候補ごとに打ってみる回数（上限。2026-12-20 に 8→16：400戦で勝率が約3%上がった。時間の上限 LOOK_MS で止まる）
 export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ秒。2回ずつは必ず打つ）
 export const LOOK_K = 4; // 比べる候補の数（ふつうの手＋ほか）
 
@@ -60,6 +61,9 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
   const ms = look.ms || 0;
   const t0 = now();
   const sum = new Array(k).fill(0);
+  const psum = new Array(k).fill(0); // 狙い（cpuAim.js）の計画の進み具合
+  const aim = look.aim && look.aim.k ? look.aim : null;
+  const base = { oshield: G.P[1 - me].shield.length };
   const R0 = Math.random;
   let seed = (look.seed || 1) >>> 0;
   let n = 0;
@@ -80,9 +84,10 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
         const from = cands[j](H);
         if (H.winner == null) {
           playTurn(H, from || 2);
+          if (aim) psum[j] += H.winner === me ? 1 : aimProgress(H, me, aim, base);
           H.T++;
           if (H.winner == null) runGame(H, 0);
-        }
+        } else if (aim) psum[j] += H.winner === me ? 1 : 0;
         sum[j] += H.winner === me ? 1 : H.winner == null ? 0.5 : 0;
       }
     }
@@ -90,12 +95,14 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
     Math.random = R0;
   }
   const rate = sum.map((x) => x / Math.max(1, n));
-  // ふつうの手（0番）を少しだけひいきする（同じくらいなら変えない）
-  const adj = sum.slice();
+  const prog = psum.map((x) => x / Math.max(1, n));
+  // 勝率に、狙いの計画の進み具合を少し足す（同じくらいの手なら狙いに合う手）。ふつうの手（0番）を少しだけひいきする（同じくらいなら変えない）
+  const lam = look.lam != null ? look.lam : AIM_LAM;
+  const adj = sum.map((x, j) => x + (aim ? lam * psum[j] : 0));
   adj[0] += 0.5;
   let best = 0;
   adj.forEach((x, i) => x > adj[best] && (best = i));
-  return { best, rate, n };
+  return { best, rate, n, ...(aim ? { prog } : {}) };
 }
 
 // ---- 候補の手（練習の対戦・本物の対戦で共通） ----
@@ -163,8 +170,23 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
   const base = { charge: A.charge, use: A.use, attack: A.attack };
   A.stats = { dec: 0, roll: 0, changed: 0 };
   let seed = (look.seed || 1) >>> 0;
-  const L = (me) => ({ ...look, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) });
+  // 狙い（練習の対戦）：デッキの理解（deckCtx）のタイプ・切り札と、盤面から
+  const simAim = (G, p) => {
+    if (!look.aim) return null;
+    const me = G.P[p];
+    const op = G.P[1 - p];
+    const dc = opt.deckCtx || {};
+    const fin = Object.keys(dc.roles || {}).filter((n) => dc.roles[n] === "fin");
+    const finCost = fin.length ? Math.min(...fin.map((n) => (G.sc(n) || {}).cost || 99)) : 0;
+    const crs = (b) => b.filter((x) => x.c.creature);
+    return pickAim({ type: dc.type, turn: me.turn, shield: me.shield.length, oshield: op.shield.length, board: crs(me.board).length, oboard: crs(op.board).length, myPow: crs(me.board).reduce((a, x) => a + x.c.power, 0), oPow: crs(op.board).reduce((a, x) => a + x.c.power, 0), mana: me.mana.length, hand: me.hand.length, oblk: op.board.filter((x) => x.c.blocker && !x.tap).length, fin, finCost: finCost < 99 ? finCost : 0 });
+  };
+  let curG = null;
+  let curP = 0;
+  const L = (me) => ({ ...look, aim: curG ? simAim(curG, curP) : null, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) });
   const run = (G, p, cands, mid, after) => {
+    curG = G;
+    curP = p;
     const r = evalCands(G, p, cands, L(p), mid);
     if (cands.length > 1) {
       A.stats.dec++;
@@ -261,7 +283,7 @@ export function simFromView(view, cards) {
 export function lookDecide(q) {
   const { G, opool } = simFromView(q.view, q.cards || {});
   const me = 0;
-  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, meOpt: q.meOpt || {}, oppOpt: {} };
+  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null };
   const P = G.P[me];
   let cands = [];
   if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));

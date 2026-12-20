@@ -17,6 +17,7 @@ import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
 import { rlGate } from "./cpu.js"; // 担当 cpurl
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
+import { pickAim, recordThink } from "./cpuAim.js"; // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
@@ -11692,6 +11693,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 cpurl：先読み（src/cpuLook.js）。マナ・使うカード・攻撃で、候補ごとに簡単な対戦を最後まで何回か試しに打ち、いちばん勝てた手を選ぶ。
     // Web Worker（src/cpuLookWorker.js）で動かし、考えているあいだは待つ（画面は固まらない）。答えがなければふつうの判断のまま。
     // 「先を読む」がオンで AI を使っているときだけ。教えたことが関係する判断（rlGate）・とどめ・全員で攻撃の方針のときは使わない
+    // 担当 cpurl：狙い（cpuAim.js）。デッキのタイプ・切り札・コンボと盤面・教えた攻め/守りから勝ち筋と計画を決める。変わったらログに出して記録する
+    try {
+      const ob0 = ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.nc);
+      const bs0 = boardStats(s0);
+      const myCr = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c));
+      const fin = r.du ? Object.keys(r.du.roles || {}).filter((n) => r.du.roles[n] === "fin") : [];
+      const finCs = fin.map((n) => { const row = rows.find((x) => x.n === n); return row ? costOf(row.c) : null; }).filter((x) => x != null);
+      const cb = r.combo && r.combo.route ? r.combo : null;
+      const pieces = cb ? [...new Set((cb.fill || []).map((x) => x.n).filter(Boolean))] : [];
+      const have = [...s0.z.hand, ...s0.z.battle, ...s0.z.grave].map((id) => s0.cards[id].n);
+      const aim = pickAim({ type: (r.du && r.du.type) || "", turn: s0.turn, shield: s0.z.shield.length, oshield: ctx.oshield, board: myCr.length, oboard: ctx.oboard, myPow: myCr.reduce((a, id) => a + ((bs0[id] || {}).power || 0), 0), oPow: ob0.reduce((a, x) => a + (x.p || 0), 0), mana: s0.z.mana.length, hand: s0.z.hand.length, oblk: ctx.oblk, olethal: !!ctx.olethal, fin, finCost: finCs.length ? Math.min(...finCs) : 0, combo: cb ? { have: cb.have || 0, pieces, got: pieces.filter((n) => have.includes(n)), goal: cb.route && cb.route.goal } : null, pf: { atk: pf.atk || 0, plan: pf.plan || 0 } });
+      if (!r.aim || r.aim.k !== aim.k || r.aimT !== s0.turn) {
+        if (!r.aim || r.aim.k !== aim.k) {
+          change(`CPUの狙い：${aim.text}（${aim.why}）。計画：${aim.plan.join("→")}`, () => {});
+          recordThink({ g: String(gameNo), t: s0.turn, kind: "aim", aim: { k: aim.k, text: aim.text, why: aim.why, plan: aim.plan } });
+        }
+        r.aimT = s0.turn;
+      }
+      r.aim = aim;
+    } catch {
+      // 狙いが決められなくても、ふだんの判断で動く
+    }
     const lookOk = () => !!ctx.rl && rlOpt().look && !!oppSnap;
     const lookView = () => {
       if (!oppSnap) return null;
@@ -11752,11 +11775,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         used: (r.used || []).slice(),
         cur: "me",
       };
-      return { ids: { hand, board, ob }, q: { view, cards, model: ctx.rl, n: LOOK_N, ms: LOOK_MS, meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} } } };
+      return { ids: { hand, board, ob }, q: { view, cards, model: ctx.rl, n: LOOK_N, ms: LOOK_MS, meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
     };
     // 返り値：{ best, rate, n, pick }（答え。pick は聞いた時の候補の印 ids[best]。呼ぶ側は今の候補から印で探す）・{ wait: true }（考えている）・null（使わない・答えがない）
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）
-    const lookPick = (key, ids, mk) => {
+    const lookPick = (key, ids, mk, labels = []) => {
       const L = r.look && r.look.g === gameNo ? r.look : (r.look = { g: gameNo, ans: {}, ids: {}, asked: new Set(), fail: 0 });
       if (key in L.ans) {
         const a = L.ans[key];
@@ -11765,6 +11788,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         delete L.ids[key];
         if (!a || !a.n) return (L.fail = (L.fail || 0) + 1), null;
         L.fail = 0;
+        // 判断の記録（あとで会話から読む）：狙い・候補手と試し打ちの勝率・選んだ手
+        const lab = (L.lab && L.lab[key]) || [];
+        recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0 });
         return { ...a, pick: was[a.best] };
       }
       if (L.asked.has(key) || L.fail >= 3) return null; // 3回続けて答えがない（Worker が使えない・遅い端末）：この対戦では先読みをやめる
@@ -11777,6 +11803,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!q || !q.opts || q.opts.length < 2 || q.opts.length !== ids.length || q.opts.some((o) => o == null || (typeof o === "number" && o < -1))) return null;
       L.asked.add(key);
       L.ids[key] = ids.slice();
+      (L.lab || (L.lab = {}))[key] = labels.slice();
       r.wait = Date.now() + 5000;
       const W = (() => { try { return (window.__dmlogCpuLook = window.__dmlogCpuLook || { ask: 0, ans: 0, none: 0, chg: 0, ms: 0 }); } catch { return {}; } })(); // 確かめる用（tools/bot-cpuvs.mjs が数える）
       W.ask++;
@@ -11810,7 +11837,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const lp = lookPick("c" + s0.turn + ":" + hand.join(","), cand.map((x) => x.c.id), () => {
             const L = lookView();
             return L && { ...L.q, kind: "charge", opts: cand.map((x) => ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.c.id))) };
-          });
+          }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`));
           if (lp && lp.wait) return rlBack(rl0), (r.charged = false), true;
           if (lp) {
             looked = true;
@@ -11869,7 +11896,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const lp = lookPick(lk, cand.map((x) => (x ? x.id : -1)), () => {
             const L = lookView();
             return L && { ...L.q, kind: "use", opts: cand.map((x) => (x ? ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.id)) : -1)) };
-          });
+          }, cand.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")));
           if (lp && lp.wait) return rlBack(rl0), true;
           if (lp) {
             looked = true;
@@ -12049,7 +12076,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             const L = lookView();
             const ai = L ? L.ids.board.indexOf(id) : -1;
             return L && ai >= 0 && { ...L.q, kind: "atk", a: ai, opts: opts.map((o) => (o === "pl" || o === -1 ? o : ((i) => (i < 0 ? null : i))(L.ids.ob.findIndex((x) => x.i === o.i)))) };
-          });
+          }, opts.map((o) => `《${String(s0.cards[id].n).split("／")[0]}》${o === "pl" ? "でプレイヤーを攻撃" : o === -1 ? "は攻撃しない" : `で《${String(o.n).split("／")[0]}》を攻撃`}`));
           if (lp && lp.wait) return rlBack(rlA), r.tried.delete("a" + id), true;
           const o = lp ? opts.find((x) => (x === "pl" || x === -1 ? x : "c" + x.i) === lp.pick) : undefined;
           if (lp && o !== undefined) {

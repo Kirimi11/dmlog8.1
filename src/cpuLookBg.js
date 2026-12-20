@@ -1,7 +1,7 @@
 // CPUの先読みの画面側（担当 cpurl）：Web Worker（src/cpuLookWorker.js）に盤面と候補を送り、いちばん勝てた候補の番号を受け取る。
 // カードは同じ Worker に1回だけ送る。Worker が使えない・時間内に答えがないときは null（ふつうの判断のまま）。
 // 先読みの強さ（src/cpuLook.js と同じ目安。こちらに書くのは、画面のプログラムに練習の対戦を入れないため）
-export const LOOK_N = 8; // 候補ごとに打ってみる回数（上限）
+export const LOOK_N = 16; // 候補ごとに打ってみる回数（上限。2026-12-20 に 8→16：400戦で勝率が約3%上がった。時間の上限 LOOK_MS で止まる）
 export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ秒）
 export const LOOK_K = 4; // 比べる候補の数
 let W = null;

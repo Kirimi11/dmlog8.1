@@ -50,7 +50,7 @@ if (isMainThread) {
     Math.random = rng;
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), kinds, peek: !!env.PEEK, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dA.dc, roles: (dA.dc && dA.dc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();
