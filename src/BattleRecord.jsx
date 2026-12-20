@@ -10387,7 +10387,7 @@ export default function BattleRecord() {
                                       </span>
                                     </div>
                                     <div style={styles.rowBottom}>
-                                      <span>{formatDate(m.date)}</span>
+                                      <span>{formatDate(m.date, m.round)}</span>
                                       {m.tournament && (
                                         <span style={styles.rowTournament}>・{m.tournament}</span>
                                       )}
@@ -10573,7 +10573,7 @@ export default function BattleRecord() {
                     )}
                   </div>
                   <div style={styles.rowBottom}>
-                    <span>{formatDate(m.date)}</span>
+                    <span>{formatDate(m.date, m.round)}</span>
                     {m.tournament && <span style={styles.rowTournament}>・{m.tournament}</span>}
                     {m.note && <span style={styles.rowNote}>・{m.note}</span>}
                     {Array.isArray(m.keyCards) && m.keyCards.length > 0 && (
@@ -10963,6 +10963,7 @@ export default function BattleRecord() {
               </>
             )}
             </>)}
+            {liveMode && !editingId && !batchMode && <div style={{ height: 10 }} />}
 
             {!batchMode ? (
               <>
@@ -11630,7 +11631,7 @@ export default function BattleRecord() {
             <div style={styles.confirmDialog} onClick={(e) => e.stopPropagation()}>
               <div style={styles.confirmTitle}>この記録を削除しますか？</div>
               <div style={styles.confirmDetail}>
-                {formatDate(target.date)}
+                {formatDate(target.date, target.round)}
                 {target.opponent ? `　vs ${target.opponent}` : ""}
                 {target.tournament ? `　${target.tournament}` : ""}
                 　{RESULTS[target.result]?.label}
@@ -11694,10 +11695,12 @@ export default function BattleRecord() {
   );
 }
 
-function formatDate(iso) {
+function formatDate(iso, round) {
   const d = new Date(iso);
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
+  // 大会中モードの記録は時刻を1分ずつずらしてあるので、時刻ではなく「N回戦」を出す
+  if (round) return `${sameDay ? "今日" : `${d.getMonth() + 1}/${d.getDate()}`} ${round}回戦`;
   if (sameDay) {
     // 日付だけで記録した対戦は12:00で保存しているので、時刻は出さない（全部「12:00」になって紛らわしいため）
     if (d.getHours() === 12 && d.getMinutes() === 0 && d.getSeconds() === 0) return "今日";
