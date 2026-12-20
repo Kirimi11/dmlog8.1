@@ -1960,6 +1960,8 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   }
 
   const soloList = soloFor && allLists.find((l) => l.id === soloFor);
+  // CPUと対戦：デッキの一覧は出さない（CPUの画面が出るまで「読み込み中」だけ。カードや画面の読み込み待ちの間に一覧が一瞬見えないように）
+  const cpuWait = mode === "cpu" && allLists.length > 0;
   return (
     <section style={styles.calendarCard}>
       {soloList && db && (
@@ -2028,6 +2030,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           }}
         />
       )}
+      {cpuWait ? (
+        <div role="status" style={{ padding: "40px 0", textAlign: "center", fontSize: 13, color: T("#8a7a5c") }}>
+          CPUと対戦の画面を開いています…
+        </div>
+      ) : (<>
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
           <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
@@ -2272,6 +2279,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
           }}
         />
       )}
+      </>)}
     </section>
   );
 }

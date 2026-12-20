@@ -69,7 +69,7 @@ function open(f, token) {
 export function buildOn() {
   return labOn() && get(BUILD) === "1";
 }
-// 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、sendBuildPass で持ち主の LINE に届く）と
+// 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、持ち主の LINE に1回だけ届く）と
 // 実験機能の券を送り、合っていれば LINE にコードを送ってもらう。
 // { step: "otp", rid } / { error: "code" | "need" | "off" | "limit" | "line" | "net" }
 export async function startBuildUnlock(code) {
@@ -87,25 +87,6 @@ export async function startBuildUnlock(code) {
   if (r.status === 401) return { error: "code" };
   if (r.status === 403) return { error: "need" };
   if (r.status === 429) return { error: "limit" };
-  if (r.status === 502) return { error: "line" };
-  return { error: "net" };
-}
-// CPUと構築するのパスワードを持ち主の LINE に送ってもらう：実験機能（CPU）のパスワードが合ったときだけ、全体で1日1回。
-// { ok: true } / { error: "code" | "passlimit" | "need" | "off" | "limit" | "line" | "net" }
-export async function sendBuildPass(labCode) {
-  if (!labOn()) return { error: "need" };
-  if (!String(labCode || "").trim()) return { error: "code" };
-  let r;
-  try {
-    r = await call({ op: "sendpass", feature: "build", code: labCode, tokens: { lab: get(TOK.lab) } });
-  } catch {
-    return { error: "net" };
-  }
-  if (r.status === 200 && r.sent) return { ok: true };
-  if (r.status === 401) return { error: "code" };
-  if (r.status === 403) return { error: "need" };
-  if (r.status === 429) return { error: r.error === "passlimit" ? "passlimit" : "limit" };
-  if (r.status === 503 || r.status === 404) return { error: "off" };
   if (r.status === 502) return { error: "line" };
   return { error: "net" };
 }
@@ -134,7 +115,7 @@ export async function finishBuildUnlock(rid, otp) {
 export async function startUnlock(f, code) {
   let r;
   try {
-    r = await call({ op: "start", feature: f, code });
+    r = await call({ op: "start", feature: f, code, tokens: { deck: get(TOK.deck) } });
   } catch {
     return { error: "net" };
   }
@@ -147,6 +128,7 @@ export async function startUnlock(f, code) {
   }
   if (r.status === 429) return { error: "limit" };
   if (r.status === 401) return { error: "code" };
+  if (r.status === 403) return { error: "need" };
   if (r.status === 502) return { error: "line" };
   return { error: "net" };
 }
@@ -154,7 +136,7 @@ export async function startUnlock(f, code) {
 export async function finishUnlock(f, rid, otp) {
   let r;
   try {
-    r = await call({ op: "verify", feature: f, rid, otp });
+    r = await call({ op: "verify", feature: f, rid, otp, tokens: { deck: get(TOK.deck) } });
   } catch {
     return { error: "net" };
   }

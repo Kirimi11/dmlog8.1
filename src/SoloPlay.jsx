@@ -40,6 +40,8 @@ import { oppAckBusy, atkGate, ATK_FORCE_MS, ATK_ACK_MAX } from "./fx/atkorder.js
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
+import { shieldBans, shieldBanOn, undoShieldPut } from "./fx/statban.js"; // 担当 silent：シールドゾーンにカードを置けない
+import { oppEvWatchers, oppEvHits, capOppEv } from "./fx/oppev.js"; // 担当 silent：相手のエレメントが出た時または呪文を唱えた時（ウィリデ・ゴル・ゲルス）
 import { faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
 import { cardZone, boardCivs as civsOf, shuffle, firstMoveOdds, setNoCiv } from "./deckrules.js"; // 担当 qa5：setNoCiv／担当 qa6：盤面はジョー星を見る boardCivs
 import { qa5BattleMinus, qa5CardMinus, qa5SealTargets, qa5UnderIds, qa5JoeOn, qa5DifCivAssign, qa5ZoroSort, qa5ExlOf, qa5ExlDrop } from "./fx/qa5.js"; // 担当 qa5
@@ -98,7 +100,7 @@ import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastStep
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
-import { boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
+import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
@@ -999,7 +1001,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
   const [loopOfferOff, setLoopOfferOff] = useState([]);
   const savedOffer = vs && !cpuMode && loopNowZ && !loopReady && !loopHit && !loopMarked ? savedLoops.find((sv) => !loopOfferOff.includes(sv.id) && savedMatch(sv, loopNowZ)) || null : null;
-  const [vsOpen, setVsOpen] = useState(false); // 合言葉を入れる画面
+  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn())); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
   const [cpuProf, setCpuProf] = useState(() => (labOn() && loadProfiles()[ALL_ME] ? ALL_ME : "")); // CPUがまねするプロフィール（相手のデッキ名）
   // CPU用に中を見て直したデッキ（この端末に覚える）{ name, cards:[{n,q}] }
@@ -1944,12 +1946,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const steps = parseBody(m[1]);
     return steps.length ? [mkEff(id, `${t.n}（${cr}）`, steps, "unseal")] : [];
   };
+  // 担当 silent：「シールドゾーンにカードを置けない」（src/fx/statban.js）。自分のカードの禁止と、対戦なら相手のカードの禁止で、自分が置けないか
+  const shieldBanUndo = (prev, n) => {
+    if (!n.z.shield.some((id) => !prev.z.shield.includes(id))) return [];
+    const myTurn = !vs || vsTurnRef.current !== "opp";
+    const rules = [];
+    prev.z.battle.forEach((b) => {
+      const c = prev.cards[b];
+      if (!c || !c.up || !c.c || (c.seal || []).length) return;
+      shieldBans(c.c).forEach((r) => shieldBanOn(r, "me", { ownerTurn: myTurn, condOk: (t) => s7CondAll(t, s7OwnView(prev, null)) }) && rules.push({ ...r, src: c.n }));
+    });
+    const os = vs ? oppSnapRef.current : null;
+    ((os && os.battle) || []).forEach((b) => {
+      const oc = b && b.n ? (cardDb ? findCard(cardDb, b.n) : null) : null;
+      if (!oc) return;
+      shieldBans(oc).forEach((r) => shieldBanOn(r, "opp", { ownerTurn: !myTurn, condOk: (t) => s7CondAll(t, s7OppView(null)) }) && rules.push({ ...r, src: b.n }));
+    });
+    if (!rules.length) return [];
+    return undoShieldPut(prev, n, (id, z) => rules.some((r) => !r.fromBattle || z === "battle"));
+  };
   const change = (label0, fn) => {
     const n = clone(live.current);
     const prev = live.current;
     s4PlacedRef.current = new Set();
     delete n.desGo; // 担当 zeron：この動きで破壊されて超GR・超次元に戻ったクリーチャー（前の動きの分は消す）
     if (fn(n) === false) return;
+    const sbBack = shieldBanUndo(prev, n); // 担当 silent：シールドゾーンに置けない間に増えたシールドは元の場所へ
     // 担当 magnum：マナゾーンのカードをタップせずに出した（百発人形マグナム・早撃人形マグナム）
     if (n.magIn) {
       const mi = n.magIn.filter((x) => n.z.battle.includes(x.id));
@@ -1966,6 +1988,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
     tamaCreFix(n);
     let label = label0;
+    if (sbBack.length) label += `（シールドゾーンにカードを置けないので、${sbBack.length}枚は元の場所に残る）`;
     { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
     // 担当 s4：離れるかわりに払って残る置換を選ぶ（動かさずに止めたもの）
     if (n.s4Pend) {
@@ -2220,7 +2243,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (!L.samplesN) L.samplesN = {};
     (list || []).forEach((e) => e && (L.samplesN[stockKeyN(e)] = e));
-    return { sig: boardSigN(s0), z: boardZones(s0), turn: s0.turn, stk: stockMap(list), opp: s0.opp || 0, q: L.q, busy: busyList(list), oe: L.oe || 0 }; // 担当 marshal：busy・oe
+    return { sig: boardSigN(s0), lsig: boardSigLoose(s0), res: resOf(s0), z: boardZones(s0), turn: s0.turn, stk: stockMap(list), opp: s0.opp || 0, q: L.q, busy: busyList(list), oe: L.oe || 0 }; // 担当 marshal：busy・oe
   };
   const loopGainE = (gain) => gain.map((g) => ({ ...g, e: (loopRef.current.samplesN || {})[g.key] })).filter((g) => g.e);
   const loopActsIn = (qa, qb) => loopRef.current.acts.filter((a) => a.q > qa && a.q <= qb).map((a) => a.m);
@@ -2234,7 +2257,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = findCycle(L.snaps, L.labs, L.acts, { skip: L.skipN });
     if (!r) return;
     const a = L.snaps[r.i];
-    const hit = { k: r.labels.length, labels: r.labels, nsig: b.sig, z: b.z, sigs: L.snaps.slice(r.i, r.j + 1).map((x) => x.sig), oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(a.q, b.q), gain: loopGainE(r.gain), done: 1, auto1: true };
+    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: b.z, sigs: L.snaps.slice(r.i, r.j + 1).map((x) => x.sig), oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(a.q, b.q), gain: loopGainE(r.gain), done: 1, auto1: true };
     setLoopHit((h) => h || hit);
   };
   // 担当 loop：手で宣言する（自動で見つからないとき）。「ループ開始」で今を覚え、「1周終わり」で比べる
@@ -2250,7 +2273,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = manualCycle(L.mark, b, L.labs, L.acts);
     if (typeof window !== "undefined" && window.__loopDebug) L.lastManual = { a: L.mark, b }; // 確かめる用
     if (!r.labels.length) return flash("まだ何も操作していません。1周したら「1周終わり」を押してください", 3500);
-    const hit = { k: r.labels.length, labels: r.labels, nsig: b.sig, z: L.mark.z, savedTry: L.savedTry || null, sigs: [L.mark.sig, ...L.snaps.filter((x) => x.q > L.mark.q && x.q <= b.q).map((x) => x.sig)], oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(L.mark.q, b.q), gain: loopGainE(r.gain), lost: loopGainE(r.lost), diff: r.diff, done: 1, manual: true };
+    const hit = { res: r.res, k: r.labels.length, labels: r.labels, nsig: b.sig, z: L.mark.z, savedTry: L.savedTry || null, sigs: [L.mark.sig, ...L.snaps.filter((x) => x.q > L.mark.q && x.q <= b.q).map((x) => x.sig)], oppD: r.oppD, oppE: r.oppE, acts: loopActsIn(L.mark.q, b.q), gain: loopGainE(r.gain), lost: loopGainE(r.lost), diff: r.diff, done: 1, manual: true };
     L.mark = null;
     setLoopMarked(false);
     setLoopHit(hit);
@@ -2310,6 +2333,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const L = loopHit;
     if (!L) return;
     times = Math.max(1, Math.min(LOOP_MAX, Math.floor(+times) || 0));
+    if (L.res && !L.res.ok && L.res.left != null) times = Math.max(1, Math.min(times, (L.done || 1) + L.res.left)); // 担当 silent：成立しないループは、続けられる周まで
     const more = loopMore(times, L.done || 2); // 担当 loop：もうくり返した周（前の見つけ方は2周、新しい見つけ方・手での宣言は1周）を引く
     loopSkip(L);
     setLoopHit(null);
@@ -5338,7 +5362,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
   // 自分にかかっている行動の制限（相手のカードのものを含む）。読み取れる「できない」を、実際の行動で止める
-  const myRules = (ownOnly) => groupRestrictions(restrictionsOf(live.current), vs && oppSnapRef.current && !ownOnly ? oppSnapRef.current.rs : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
+  // 担当 silent：条件つきの制限（「自分のターン中、相手は〜」「自分のシールドが1枚もなければ、相手は〜」「革命0−〜」）の条件を、書いたカードの持ち主から見て調べる。
+  // 満たしていれば条件を外した文に、満たしていなければ外す。わからない条件はそのまま（これまでどおり止めない）
+  const condRules = (list, mine) =>
+    (list || []).flatMap((r) => {
+      if (!r || !r.c || !r.t || !r.t.startsWith(r.c)) return [r];
+      const k = r.t.indexOf("、", r.c.length);
+      if (k < 0) return [r];
+      const full = r.t.slice(0, k).replace(/^革命\d+[−\-―]/, "");
+      const body = r.t.slice(k + 1);
+      const myTurn = !vs || vsTurnRef.current !== "opp";
+      let ok = null;
+      const tm = full.match(/^(自分|相手)のターン中$/);
+      if (tm) ok = (tm[1] === "自分") === (mine ? myTurn : !myTurn);
+      else if (/^自分のシールドが0(?:枚|つ)なら$/.test(full)) ok = mine ? live.current.z.shield.length === 0 : !!(oppSnapRef.current && Array.isArray(oppSnapRef.current.shield)) && oppSnapRef.current.shield.length === 0;
+      else {
+        try {
+          const v = mine ? s7OwnView(live.current, null) : s7OppView(null);
+          ok = v ? s7CondAll(full, v) : null;
+        } catch {
+          ok = null;
+        }
+      }
+      if (ok === true) return [{ ...r, t: body, c: "" }];
+      if (ok === false) return [];
+      return [r];
+    });
+  const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules(oppSnapRef.current.rs, false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
   // 担当 s2：相手のクリーチャー c（相手の盤面 list の o）を、いまの効果 f では選べないか
   const selBanOpp = (c, f, list, o) => {
     const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;
@@ -5413,7 +5463,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const ig = igOfS(st, id); // 担当 redzone：相手のカードの制限は「相手のカードによる攻撃できない効果を無視」で、すべては「攻撃できない効果をすべて無視」で無視する
     if (ig.any) return null;
     for (const b of st.z.battle) if (st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length) { const r = newBanS2(st.cards[b].c, c.c, k); if (r) return `《${st.cards[b].n}》：${r}`; }
-    for (const b of (vs && oppSnap && !ig.opp && oppSnap.battle) || []) { const oc = b && b.n ? oppCard(b.n) : null; const r = oc && newBanS2(oc, c.c, k); if (r) return `相手の《${b.n}》：${r}`; }
+    for (const b of (vs && oppSnap && !ig.opp && oppSnap.battle) || []) { const oc = b && b.n ? oppCard(b.n) : null; const r = oc && newBanS2(oc, c.c, k, "opp"); if (r) return `相手の《${b.n}》：${r}`; }
     return null;
   };
   // いま相手のクリーチャーを攻撃できるか（召喚酔い・「クリーチャーを攻撃できない」）
@@ -5594,6 +5644,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (vs && y.k === "grant" && y.target === "last") return { k: "opp", text: y.text.replace(/そのクリーチャー/g, `《${nm}》`), ...(y.ig ? { ig: y.ig } : {}), ...(y.og ? { og: y.og } : {}) };
       return y;
     }).filter(Boolean);
+  // 担当 silent：「相手のエレメントが出た時または相手が呪文を唱えた時」（src/fx/oppev.js）。kind："enter"|"spell"、list：[カード名]
+  const oppEvFx = (kind, list) => {
+    const s0 = live.current;
+    const effs = [];
+    list.forEach((nm) => {
+      const oc = cardDb ? findCard(cardDb, nm) : null;
+      const sp = kind === "spell";
+      const k = oc ? (sp && !isSpell(oc) && spellFaceOf(oc) ? costOf(spellFaceOf(oc)) : costOf(oc)) : null;
+      s0.z.battle.forEach((w) => {
+        const wc = s0.cards[w];
+        if (!wc.up || !wc.c || (wc.seal || []).length) return;
+        oppEvWatchers(wc.c).forEach((d, i) => {
+          if (!oppEvHits(d, { kind, oc, oppTurn: !!(vs && vsTurn === "opp") })) return;
+          if (d.once) {
+            const key = `oev:${w}:${i}:${s0.turn}:${vs && vsTurn === "opp" ? "o" : "m"}`;
+            if (allyOnceRef.current[key]) return;
+            allyOnceRef.current[key] = 1;
+          }
+          const st1 = d.capRef ? capOppEv(d.steps, k) : d.steps;
+          effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppuse", { name: nm, opp: true }));
+        });
+      });
+    });
+    return effs;
+  };
   const oppEnterFx = (names) => {
     const s0 = live.current;
     if (!opt.auto) return;
@@ -5609,6 +5684,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (st1.length) effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
       });
     });
+    effs.push(...oppEvFx("enter", names)); // 担当 silent
     if (effs.length) queue(effs);
   };
   oppEnterRef.current = oppEnterFx;
@@ -5711,6 +5787,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    effs.push(...oppEvFx("spell", used.filter((u) => { const oc = cardDb ? findCard(cardDb, u.n) : null; return u.spell || (oc && isSpell(oc)); }).map((u) => u.n))); // 担当 silent
     if (effs.length) queue(effs);
   };
   oppUseRef.current = oppUseFx;
@@ -16406,6 +16483,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
           <div style={{ color: P.sub, maxHeight: 64, overflow: "auto", marginBottom: 6 }}>{loopHit.labels.join(" → ")}</div>
           {vs && savedFor(loopHit) && <div data-loopsaved="1" style={{ color: P.accent, fontWeight: 700, marginBottom: 6 }}>保存したループ「{savedFor(loopHit).name}」と同じ1周を相手に見せました。回数を選ぶと、残りはくり返さずに省略します（相手の画面にも出ます）。</div>}
+          {loopHit.res && loopHit.res.loose && <div data-loopres={loopHit.res.ok ? "ok" : "ng"} style={{ color: loopHit.res.ok ? P.sub : P.accent, marginBottom: 6 }}>{loopHit.res.ok ? "マナやカードのタップの並びは周ごとに違いますが、1周でアンタップしているマナ・カードの数は減らないので、ループは成立しています。" : `ループは成立しません：${loopHit.res.why}。回数はそこまでにします。`}</div>}
           {loopHit.manual && loopHit.diff && <div style={{ color: P.accent, marginBottom: 6 }}>始めと盤面が少し違います（{loopHit.diff}）。それでもループとして宣言できます。</div>}
           <div style={{ color: P.sub, marginBottom: 6 }}>
             ループとして宣言すると、合計の回数（いまの{loopHit.done || 2}周を含む）だけくり返したことにします

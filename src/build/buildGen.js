@@ -86,6 +86,23 @@ export function resolveName(ctx, s) {
   return hit ? hit.n : null;
 }
 
+// 入力（ゆれあり）に合うカードの候補（正式名称の確認用）。sure：入力が正式名称そのもの
+export function nameCands(ctx, s, max = 4) {
+  const k = norm(s);
+  const hit = ctx.find(s);
+  if (hit && norm(hit.n) === k) return { sure: true, cands: [hit.n] };
+  const out = [];
+  const add = (n) => n && !out.includes(n) && out.push(n);
+  if (hit) add(hit.n);
+  if (k.length >= 2) {
+    const sc = (x) => (ctx.freq.get(x.n) || 0) * 2 + (ctx.pop.get(x.n) || 0) - x.n.length / 100;
+    const a = ctx.list.filter((x) => norm(x.n).startsWith(k) || norm(x.y || "").startsWith(k));
+    const b = ctx.list.filter((x) => !a.includes(x) && (norm(x.n).includes(k) || norm(x.y || "").includes(k)));
+    [...a.sort((p, q) => sc(q) - sc(p)), ...b.sort((p, q) => sc(q) - sc(p))].forEach((x) => add(x.n));
+  }
+  return { sure: false, cands: out.slice(0, max) };
+}
+
 // 軸を決める。prefs.axis：{ cards:[名前], deck:デッキタイプ名, races:[] }
 export function axisOf(prefs, ctx) {
   const ax = prefs.axis || {};
@@ -295,7 +312,7 @@ export function buildPool(ax, ctx, env) {
 }
 
 // 型の狙いの説明
-function aimOf(cand, ax, ctx, solo) {
+export function aimOf(cand, ax, ctx, solo) {
   const infos = cand.cards.map((c) => ctx.infoOf(c.n)).filter(Boolean);
   const cnt = (r) => cand.cards.reduce((a, c) => a + ((ctx.infoOf(c.n) || { roles: new Set() }).roles.has(r) ? c.q : 0), 0);
   const fin = ax.names.map((n) => ctx.infoOf(n)).filter(Boolean)[0] || infos.filter((i) => i.roles.has("fin")).sort((a, b) => b.cost - a.cost)[0];

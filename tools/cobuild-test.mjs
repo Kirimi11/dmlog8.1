@@ -17,6 +17,7 @@ const H = await import(R + "src/build/buildHear.js");
 const RG = await import(R + "src/regulation.js");
 const RL = await import(R + "src/cpuRL.js");
 const IM = await import(R + "src/importMerge.js");
+const BB = await import(R + "src/build/buildBase.js");
 
 let ok = 0;
 const t = async (name, fn) => {
@@ -200,4 +201,41 @@ await t("書き出し・引き継ぎコードの対象に入っている", async
   });
   assert.ok(!br.includes('"dmlog_unlock_build"') && !br.includes('"dmlog_build_on"'), "解放の印は書き出さない");
 });
-console.log(`cobuild: ${ok}/13 OK`);
+await t("作り直し：CS入賞リストを土台に入れ替えるだけ。中心カードは残し、40枚・殿堂を守る", () => {
+  const f = BB.forge({ axis: { cards: [], deck: "レッドゾーン", races: [] }, reg: "original" }, ctx, env);
+  const ref = f.refs.find((r) => r.name === "レッドゾーン");
+  assert.ok(ref, "比べる基準はレッドゾーンの入賞リスト");
+  assert.ok(f.cands.length >= 2);
+  const fours = ref.cards.filter((c) => c.q >= 4).map((c) => c.n);
+  f.cands.filter((c) => c.swaps.length).forEach((c) => {
+    assert.equal(c.cards.reduce((a, x) => a + x.q, 0), 40, c.label);
+    c.cards.forEach((x) => assert.ok(x.q <= maxCopies(x.n, "original"), x.n));
+    fours.forEach((n) => assert.ok(c.cards.some((x) => x.n === n), `${c.label}に${n}が残る`));
+    assert.ok(c.swaps.reduce((a, w) => a + w.q, 0) <= 8, "入れ替えは8枚まで");
+    assert.ok(c.simBase >= 0.8, "土台と8割以上同じ");
+    c.swaps.forEach((w) => assert.ok(w.why && w.num, "1枚ごとに理由と数字"));
+  });
+});
+await t("判定：役わりが崩れる・自動でないカード・上回らない案は出さない", () => {
+  const ref = tier.decks.find((d) => d.archetype === "レッドゾーン");
+  const per = [{ key: "a", name: "A", weight: 0.5, wr: 0.5 }];
+  const c = { cards: ref.cards, check: { ok: true, bad: [] } };
+  assert.equal(BB.judge({ ...c, check: { ok: false, bad: ["S・トリガー12"] } }, null, { wwr: 0.5, per }, {}, ref.cards).ok, false);
+  assert.equal(BB.judge(c, null, { wwr: 0.5, per }, { [ref.cards[0].n]: ["x"] }, ref.cards).unreliable, true);
+  assert.equal(BB.judge(c, null, { wwr: 0.5, per }, {}, ref.cards).need, true);
+  assert.equal(BB.judge(c, { wwr: 0.52, per }, { wwr: 0.5, per }, {}, ref.cards).ok, false, "+2ポイントは足りない");
+  assert.equal(BB.judge(c, { wwr: 0.3, per }, { wwr: 0.2, per }, {}, ref.cards).unreliable, true, "基準がほとんど勝てない型は測れない");
+  assert.equal(BB.judge(c, { wwr: 0.6, per: [{ ...per[0], wr: 0.3 }] }, { wwr: 0.5, per }, {}, ref.cards).ok, false, "苦手が増える");
+  assert.equal(BB.judge(c, { wwr: 0.6, per: [{ ...per[0], wr: 0.55 }] }, { wwr: 0.5, per }, {}, ref.cards).ok, true);
+});
+await t("お題のカード名：正式名称でなければ候補で確かめる", () => {
+  const full = tier.decks[0].cards[0].n;
+  assert.equal(G.nameCands(ctx, full).sure, true);
+  const part = full.replace(/[《》]/g, "").slice(0, 4);
+  const nc = G.nameCands(ctx, part);
+  assert.equal(nc.sure, false);
+  assert.ok(nc.cands.length >= 1 && nc.cands.length <= 4);
+  const r = H.parseLocal(`《${part}》`, "axis", H.emptyPrefs(), ctx, env, []);
+  assert.equal(r.found.raw[0].raw, part);
+});
+console.log(`cobuild: ${ok}/16 OK`);

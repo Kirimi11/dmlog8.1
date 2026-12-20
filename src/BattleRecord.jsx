@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
-import BuildPassSend from "./build/BuildPassSend.jsx"; // CPUと構築するのパスワードを LINE で受け取る欄（CPU機能のパスワードが合ったときだけ）
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -2479,7 +2478,7 @@ export default function BattleRecord() {
       }
       setMsg(isBuild ? "CPUと構築するが使えるようになりました（「デッキ」の画面にあります）" : isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
     };
-    const errText = { need: "先に実験機能（CPU対戦）を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
+    const errText = { need: isBuild ? "先に実験機能（CPU対戦）を開いてください" : "先にデッキ機能を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
     const go = async () => {
       if (unlockBusy || !String(code).trim()) return;
       setUnlockBusy(true);
@@ -6965,11 +6964,10 @@ export default function BattleRecord() {
                   <Icon size={18} color={th("#8a7a5c")} />
                   <span style={{ flex: 1, textAlign: "left" }}>
                     <span style={styles.settingsItemLabel}>{label}</span>
-                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（下でCPU機能のパスワードを入れると持ち主のLINEに届きます）を入れると、LINEに届くコードで使えます。</span>
+                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（LINEで届いたもの）を入れると、LINEに届くコードで使えます。</span>
                   </span>
                 </div>
                 {unlockBox("build")}
-                {!unlockStep.build && <BuildPassSend color={th("#b5432e")} inputStyle={styles.input} />}
                 {buildMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{buildMsg}</div>}
               </div>
             ) : key === "lab" ? (

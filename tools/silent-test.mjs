@@ -1,0 +1,115 @@
+// 担当 silent（2026-12-20）：「自動のはずが、だまって何もしていなかった」効果のテスト：node tools/silent-test.mjs
+import fs from "node:fs";
+const S6 = await import(new URL("../src/fx/s6.js", import.meta.url).href);
+const OE = await import(new URL("../src/fx/oppev.js", import.meta.url).href);
+const SB = await import(new URL("../src/fx/statban.js", import.meta.url).href);
+const LP = await import(new URL("../src/loopFind.js", import.meta.url).href);
+const texts = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
+const cards = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
+const arr = Array.isArray(cards) ? cards : Object.values(cards);
+let fail = 0;
+const ok = (c, m) => { console.log((c ? "OK  " : "NG  ") + m); if (!c) fail++; };
+const card = (n) => { const x = arr.find((y) => y.n === n) || {}; return { ...x, n, t: x.t || "クリーチャー", e: (texts[n] || [""])[0] }; };
+
+// ① 代わりの支払い（「召喚してもよい」が読めていなかった）
+const en = S6.s6AltPay(card("邪天 エンヤス＝ゴルギーニ"));
+ok(en.length === 1 && en[0].n === 4 && en[0].civs.join() === "光" && !en[0].spell, "エンヤス＝ゴルギーニ：[光(4)]支払って召喚");
+const wi = S6.s6AltPay(card("ウィリデ・ゴル・ゲルス"));
+ok(wi.length === 1 && wi[0].n === 2 && /多ければ/.test(wi[0].cond), "ウィリデ・ゴル・ゲルス：シールドが相手より多ければ[光(2)]");
+const mz = S6.s6AltPay(card("愛銀河マーズ・シンギュラリティ"));
+ok(mz.length === 1 && mz[0].n === 3, "マーズ・シンギュラリティ：「召喚してよい」も読む");
+const E = await import(new URL("../src/effects.js", import.meta.url).href);
+ok(E.selfZoneUse(card("深淵首領 ゴルフ＝ゴルファンタジスタ")).some((u) => u.zones.includes("mana")), "ゴルフ＝ゴルファンタジスタ：マナゾーンからは selfZoneUse が読む（重ねて読まない）");
+let altN = 0;
+for (const [n, v] of Object.entries(texts)) if (/^[^（(<\n]*このクリーチャーを\[[^\]]+\]支払って(?:自分の\S{2,6}から)?召喚してもよい/m.test(String(v[0] || "").normalize("NFKC")) && S6.s6AltPay(card(n)).length) altN++;
+ok(altN >= 20, `「このクリーチャーを[〜]支払って召喚してもよい」の行が読める（${altN}枚）`);
+
+// ② 相手のエレメントが出た時または呪文を唱えた時
+const ow = OE.oppEvWatchers(card("ウィリデ・ゴル・ゲルス"));
+ok(ow.length === 1 && ow[0].spell && ow[0].elem === "エレメント" && ow[0].oppTurn && ow[0].once && ow[0].capRef, "ウィリデ：相手のターン中・はじめて・エレメントか呪文・コストの比べ");
+ok(ow[0].steps.some((y) => y.k === "draw" && y.may) && ow[0].steps.some((y) => y.k === "pick" && y.from === "hand" && y.to === "battle"), "ウィリデ：1枚引いてもよい・手札から出してもよい");
+const capped = OE.capOppEv(ow[0].steps, 5);
+ok(capped.find((y) => y.k === "pick").f.max === 5, "出たカードがコスト5なら、コスト5以下だけ出せる");
+ok(OE.capOppEv(ow[0].steps, null).find((y) => y.k === "pick").f.max == null, "コストがわからなければ比べない");
+ok(OE.oppEvHits(ow[0], { kind: "spell", oppTurn: true }) && OE.oppEvHits(ow[0], { kind: "enter", oc: { t: "タマシード" }, oppTurn: true }), "相手のターン：呪文でもタマシードが出ても誘発");
+ok(!OE.oppEvHits(ow[0], { kind: "spell", oppTurn: false }), "自分のターン：誘発しない");
+ok(!OE.oppEvWatchers(card("終末の監視者 ジ・ウォッチ")).length && E.oppUseWatchers(card("終末の監視者 ジ・ウォッチ")).some((d) => d.spell), "ジ・ウォッチ：前からの読み方（2行に分ける）のままで、重ねて読まない");
+ok(!OE.oppEvHits({ elem: "クリーチャー", spell: true }, { kind: "enter", oc: { t: "タマシード" }, oppTurn: true }), "「相手のクリーチャーが出た時」はタマシードでは誘発しない");
+ok(!OE.oppEvWatchers(card("冥土人形ロッカ・マグナム")).length, "タップせずに〜（ロッカ・マグナム）はここでは読まない");
+ok(!OE.oppEvWatchers(card("ボルシャック・ドラゴン")).length, "関係ないカードは読まない");
+
+// ③ シールドゾーンにカードを置けない
+const fu = SB.shieldBans(card("鬼星の絆 フウジン天＆ライジン天"));
+ok(fu.length === 1 && fu[0].who === "opp" && fu[0].turn === "opp", "フウジン天＆ライジン天：相手のターン中、相手は置けない");
+ok(SB.shieldBanOn(fu[0], "opp", { ownerTurn: false }) && !SB.shieldBanOn(fu[0], "opp", { ownerTurn: true }) && !SB.shieldBanOn(fu[0], "me", { ownerTurn: false }), "相手のターンだけ・相手だけにかかる");
+const gk = SB.shieldBans(card("極悪！獄鬼夜城"));
+ok(gk.length === 1 && gk[0].who === "both" && /合計6つ以下なら$/.test(gk[0].cond), "獄鬼夜城：条件つきで誰も置けない");
+ok(SB.shieldBanOn(gk[0], "me", { ownerTurn: true, condOk: () => true }) && !SB.shieldBanOn(gk[0], "me", { ownerTurn: true, condOk: () => false }) && !SB.shieldBanOn(gk[0], "me", { ownerTurn: true, condOk: () => null }), "条件を満たす時だけ（わからない時は止めない）");
+const bn = SB.shieldBans(card("バニャーニャ・タンク"));
+ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニャ・タンク：バトルゾーンのクリーチャーだけ");
+{
+  const prev = { z: { deck: ["d1", "d2"], hand: ["h1"], shield: ["s1"], battle: ["b1"], grave: [] }, cards: { d1: { n: "A" }, d2: { n: "B" }, h1: { n: "C" }, s1: { n: "S" }, b1: { n: "E", under: ["u1"] }, u1: { n: "U" } } };
+  const n = JSON.parse(JSON.stringify(prev));
+  n.z.deck = ["d2"];
+  n.z.shield = ["s1", "d1", "b1", "u1"];
+  n.z.battle = [];
+  n.cards.b1 = { n: "E", under: [] };
+  const back = SB.undoShieldPut(prev, n, () => true);
+  ok(back.length === 2 && n.z.shield.join() === "s1" && n.z.deck.join() === "d1,d2" && n.z.battle.join() === "b1" && n.cards.b1.under.join() === "u1", "増えたシールドを元の場所（山札の上・バトルゾーン＋進化元）へ戻す");
+  const n2 = JSON.parse(JSON.stringify(prev));
+  n2.z.deck = ["d2"];
+  n2.z.shield = ["s1", "d1"];
+  ok(SB.undoShieldPut(prev, n2, (id, z) => z === "battle").length === 0 && n2.z.shield.length === 2, "バトルゾーンからだけの禁止：山札からは置ける");
+}
+
+// ⑤ 行動の制限（一覧に出るだけで止めていなかった書き方）
+{
+  const E2 = await import(new URL("../src/effects.js", import.meta.url).href);
+  const S2 = await import(new URL("../src/fx/s2.js", import.meta.url).href);
+  const h = (t, c) => E2.restrictRules(t).some((r) => E2.restrictHits(r, c, "spell"));
+  ok(h("相手は光ではない呪文を唱えられない", { c: ["水"] }) && !h("相手は光ではない呪文を唱えられない", { c: ["光", "水"] }), "光ではない呪文：光を持たない呪文だけ止める");
+  ok(h("相手は多色ではない呪文を唱えられない", { c: ["火"] }) && !h("相手は多色ではない呪文を唱えられない", { c: ["火", "自然"] }), "多色ではない呪文：単色だけ止める");
+  ok(h("相手は呪文を唱えることができない", { c: ["火"] }), "「唱えることができない」も止める");
+  ok(E2.restrictRules("相手は、各ターンに一度しか呪文を唱えられない")[0].limit === 1, "各ターンに一度しか：1回まで");
+  ok(!E2.restrictRules("相手は、自身のターンに1回までしか呪文を唱えられない").length, "自身のターンに〜：だれのターンかを数えられないので止めない（表示だけ）");
+  const zen = card("全能ゼンノー");
+  ok(!!S2.newBanS2(zen, { t: "クリーチャー", r: [], c: [] }, null, "opp") && !S2.newBanS2(zen, { t: "クリーチャー", r: [], c: [] }, null), "ゼンノー：相手のクリーチャーだけ、出たターンに攻撃できない");
+}
+
+// ⑥ 2回目：「誰も〜」・種類・種族・このクリーチャーがはじめてタップした時
+{
+  const E3 = await import(new URL("../src/effects.js", import.meta.url).href);
+  const hc = (t, c) => E3.restrictRules(t).some((r) => E3.restrictHits(r, c, "creature"));
+  ok(hc("誰もコスト4以下のクリーチャーを召喚できない", { k: "3", c: ["火"] }) && !hc("誰もコスト4以下のクリーチャーを召喚できない", { k: "5", c: ["火"] }), "誰もコスト4以下のクリーチャーを召喚できない");
+  ok(hc("誰もゼニスを召喚できない", { k: "12", c: ["光"], r: ["ゼニス"] }) && !hc("誰もゼニスを召喚できない", { k: "12", c: ["光"], r: ["ドラゴン"] }), "ゼニスだけ止める");
+  ok(hc("誰もサイキック・クリーチャーをバトルゾーンに出すことはできない", { k: "7", t: "サイキック・クリーチャー" }) && !hc("誰もサイキック・クリーチャーをバトルゾーンに出すことはできない", { k: "7", t: "クリーチャー" }), "サイキック・クリーチャーだけ止める");
+  ok(/ONCE:tap/.test(E3.cleanText(card("ボルバルザーク・紫電・ドラゴン").e)), "紫電・ドラゴン：はじめてタップした時は前からの読み方（ONCE）で動く（重ねて読まない）");
+}
+
+// ④ ループの省略（マナが全部アンタップする・特定のカード以外アンタップできる）
+{
+  const mk = (tapM, tapB) => ({ turn: 3, z: { mana: ["m1", "m2", "m3"], battle: ["b1", "b2"], hand: ["h1"], grave: [], shield: [], deck: [] }, cards: { m1: { n: "M", tap: tapM[0] }, m2: { n: "M", tap: tapM[1] }, m3: { n: "N", tap: tapM[2] }, b1: { n: "X", tap: tapB[0] }, b2: { n: "Y", tap: tapB[1] }, h1: { n: "H" } } });
+  const a = mk([1, 0, 0], [0, 0]);
+  const b = mk([0, 0, 1], [0, 0]);
+  ok(LP.boardSigN(a) !== LP.boardSigN(b) && LP.boardSigLoose(a) === LP.boardSigLoose(b), "タップの並びだけ違う盤面：ゆるい比べでは同じ");
+  ok(LP.loopResOk(LP.resOf(a), LP.resOf(b)).ok, "アンタップのマナの数が同じ：成立");
+  const c = mk([1, 1, 0], [1, 0]);
+  const r = LP.loopResOk(LP.resOf(a), LP.resOf(c));
+  ok(!r.ok && r.left === 1 && /成立しない/.test(r.why), "1周でマナとカードが減る：成立しない（あと何周か）");
+  const d = mk([1, 1, 1], [0, 0]);
+  const r2 = LP.loopResOk({ mana: 3, cr: 2 }, { mana: 2, cr: 2 });
+  ok(!r2.ok && r2.left === 2, "1周でマナが1枚減る・残り2枚：あと2周");
+  // findCycle：タップだけ違う盤面に戻り、ストックが増えた
+  const stk1 = { "A|x|[]": 1 }, stk2 = { "A|x|[]": 2 };
+  const snaps = [{ sig: LP.boardSigN(a), lsig: LP.boardSigLoose(a), res: LP.resOf(a), stk: stk1, q: 1 }, { sig: LP.boardSigN(b), lsig: LP.boardSigLoose(b), res: LP.resOf(b), stk: stk2, q: 5 }];
+  const labels = [{ q: 2, label: "《A》を召喚" }, { q: 3, label: "効果：《A》の能力" }, { q: 4, label: "効果：マナをすべてアンタップ" }];
+  const fc = LP.findCycle(snaps, labels, []);
+  ok(fc && fc.res && fc.res.loose && fc.res.ok, "タップの並びが違っても1周のループとして見つけ、成立と判定");
+  ok(/成立/.test(LP.cycleText({ gain: fc.gain, res: fc.res })), "1周の文に成立が出る");
+  const snaps2 = [snaps[0], { ...snaps[1], sig: LP.boardSigN(d), lsig: LP.boardSigLoose(d), res: LP.resOf(d) }];
+  const fc2 = LP.findCycle(snaps2, labels, []);
+  ok(fc2 && fc2.res && !fc2.res.ok, "マナが減っていくくり返し：見つけるが「成立しない」");
+}
+
+console.log(fail ? `NG ${fail}` : "すべて OK");
+if (fail) process.exit(1);

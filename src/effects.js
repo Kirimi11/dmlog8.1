@@ -3750,12 +3750,12 @@ export function restrictRules(text) {
   const out = [];
   let lastEq = null;
   t.split(/(?<=ず|ない)、/).forEach((c0) => {
-    const c = c0.replace(/^(?:相手|自分|各プレイヤー|プレイヤー)は、?/, "");
+    const c = c0.replace(/^(?:相手|自分|各プレイヤー|プレイヤー)は、?|^誰も、?/, ""); // 担当 silent：「誰も〜」も
     let act = null;
     if (/攻撃もブロックもできない/.test(c)) act = ["attack", "block"];
     else if (/攻撃できない/.test(c)) act = ["attack"];
     else if (/ブロックできない/.test(c)) act = ["block"];
-    else if (/唱えられ|唱えることはでき/.test(c)) act = ["spell"];
+    else if (/唱えられ|唱えることはでき|唱えることができ/.test(c)) act = ["spell"]; // 担当 silent：「唱えることができない」も
     else if (/召喚でき|召喚することはでき|出せ|出すことはでき/.test(c)) act = ["creature"];
     else if (/使え|使うことはでき|実行でき/.test(c)) act = /呪文/.test(c) ? ["spell"] : /クリーチャー/.test(c) ? ["creature"] : ["any"];
     if (!act) return;
@@ -3766,11 +3766,18 @@ export function restrictRules(text) {
     else if ((m = c.match(/コスト(\d+)以下/))) r.max = +m[1];
     else if ((m = c.match(/コスト(\d+)以上/))) r.min = +m[1];
     else if ((m = c.match(/コスト(\d+)の/))) r.eq = +m[1];
-    if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:を持つ)?(?:の)?(?:カード|呪文|クリーチャー)/))) r.civ = m[1];
+    // 担当 silent：「光ではない呪文」「光以外の呪文」（その文明を持たないもの）・「多色ではない呪文」（単色・無色）
+    if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:ではない|以外の)/))) r.notCiv = m[1];
+    else if (/多色ではない|多色以外の/.test(c)) r.mono = true;
+    // 担当 silent：「サイキック・クリーチャー」（カードの種類）・「ゼニス」（種族）
+    if (/サイキック・クリーチャー/.test(c)) r.type = "サイキック";
+    if (/ゼニス/.test(c)) r.race = "ゼニス";
+    else if ((m = c.match(/(光|水|闇|火|自然)(?:文明)?(?:を持つ)?(?:の)?(?:カード|呪文|クリーチャー)/))) r.civ = m[1];
     // 「各ターン1回しか呪文を唱えられない」「クリーチャーを1体までしか出せない」：そのターンにN回（体）使ったら、それ以上はできない
     if ((m = c.match(/(\d+)(?:回|体|枚)(?:まで)?しか/))) r.limit = +m[1];
+    else if (/(?:一|1)度しか/.test(c)) r.limit = 1; // 担当 silent：「各ターンに一度しか呪文を唱えられない」
     // 読めない条件（種族・パワー・各ターンなど）があるものは自動で止めない
-    const rest = c.replace(/すべて|各ターン|\d+(?:回|体|枚)(?:まで)?しか|(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
+    const rest = c.replace(/サイキック・クリーチャー|ゼニス|バトルゾーンに|(?:光|水|闇|火|自然)(?:文明)?(?:ではない|以外の)|多色ではない|多色以外の|各ターンに?|(?:一|1)度しか|唱えることができない|すべて|各ターン|\d+(?:回|体|枚)(?:まで)?しか|(?:宣言した数字|選んだ数字)[（(]\d+[）)]と同じコスト(?:の)?|コスト\d+(?:以下|以上)?の?|(?:光|水|闇|火|自然)(?:文明)?(?:を持つ)?の?|相手の|自分の|カード|呪文|クリーチャー|エレメント|を|は|が|も|唱えられず|唱えられない|唱えることはできない|召喚できない|召喚することはできない|出せない|出すことはできない|使えない|使うことはできない|実行できない|攻撃もブロックもできない|攻撃できない|ブロックできない|、|ず|ない|同じコスト|持つ|の/g, "");
     if (rest) return;
     act.forEach((a) => out.push({ act: a, ...r }));
   });
@@ -3787,6 +3794,10 @@ export function restrictHits(rule, card, kind) {
   if (rule.max != null && k > rule.max) return false;
   if (rule.min != null && k < rule.min) return false;
   if (rule.civ && !(card.c || []).includes(rule.civ)) return false;
+  if (rule.notCiv && (card.c || []).includes(rule.notCiv)) return false; // 担当 silent
+  if (rule.type && !String(card.t || "").includes(rule.type)) return false;
+  if (rule.race && !(card.r || []).some((x) => String(x).includes(rule.race))) return false;
+  if (rule.mono && (card.c || []).filter((x) => x !== "無色" && x !== "ゼロ").length > 1) return false;
   return true;
 }
 

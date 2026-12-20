@@ -189,9 +189,15 @@ export function teamHasteS2(src, card) {
   });
 }
 // 出たターンに攻撃できない（場のカード src が、どちらのプレイヤーのクリーチャー card にも効かせる）。kws：card の能力（Set）
-export function newBanS2(src, card, kws) {
+// side（担当 silent）："opp"＝src は card の持ち主の相手のカード（「相手のクリーチャーは、出たターン、攻撃できない」が効く）／"own"＝同じ持ち主
+export function newBanS2(src, card, kws, side) {
   for (const s of sentsS2(src)) {
     let m;
+    // 担当 silent：「相手の（進化）クリーチャーは、（すべて）出たターン（に／、）攻撃できない」（全能ゼンノー・改竄の炎 ボルメテウス・ハック・巨魔天 アオフェシー・Dの天災 海底研究所）
+    if ((m = s.match(/^相手の(進化)?クリーチャーは、?(?:すべて、?)?(?:バトルゾーンに)?出たターン(?:に|、)?攻撃できない$/))) {
+      if (side === "opp" && (!m[1] || /進化/.test((card && card.t) || ""))) return s;
+      continue;
+    }
     if ((m = s.match(/^(.{1,20}?)ではないクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に|、)?攻撃できない$/))) {
       if (!fitW(m[1] + "クリーチャー", card)) return s;
       continue;
@@ -334,6 +340,7 @@ export function restrictNotesS2(card) {
       selBanS2(one, { spell: true, cost: 0, civs: [] }) ||
       newBanS2(one, dummy, new Set(["スピードアタッカー"])) ||
       newBanS2(one, { ...dummy, r: ["__"] }, null) ||
+      newBanS2(one, { ...dummy, t: "進化クリーチャー" }, null, "opp") ||
       plHasteS2(one) ||
       teamHasteS2(one, { ...dummy }) ||
       untapAtkS2(one) ||
