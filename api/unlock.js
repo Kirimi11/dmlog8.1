@@ -11,21 +11,18 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-//   POST { op: "sendall", code, tokens: { deck, lab, build } } → 開いた端末（どれかの券）から、今のパスワード（どれか1つ。前のパスワードも可）が合えば、
-//                                                       3つのパスワードを1通にまとめて持ち主の LINE に送る（全体で1日1回。401 code / 403 need / 429 passlimit）
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-// パスワード（2026-12-20〜）：3つともサーバーの鍵から作り（derivePass）、どこにも保存しない。持ち主の LINE にまとめて送れる（op "sendall"）。
-// 前のパスワード（UNLOCK_DECK_HASH・UNLOCK_LAB_HASH の値）は、もう開くのには使えず、「まとめて受け取る」の確かめにだけ使える。
-// 開いた端末の券は鍵（secret）が同じなのでそのまま使える。
+// 開き方は3つとも同じ「パスワード → 持ち主の LINE に届く6桁のコード」。デッキ機能 → 実験機能 → CPUと構築する の順に1つずつ開く（2026-12-20 ユーザー指示）。
+// デッキ機能・実験機能のパスワードは環境変数のハッシュ（前からのもの）。CPUと構築するのパスワードはサーバーの鍵から作り（derivePass）、どこにも保存しない。
 const FEATURES = {
-  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", derived: true, name: "デッキ機能" },
-  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", derived: true, name: "実験機能（CPU対戦）" },
+  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
+  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", needs: "deck", name: "実験機能（CPU対戦）" }, // デッキ機能を開いた端末だけ（段階的に開く）
   // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能とは別（ユーザー指示）。
-  // パスワードは3つとも同じ作り方（derivePass）。受け取りは「まとめて受け取る」（op "sendall"）。無条件で押せて LINE が鳴る形にはしない（2026-12-20 ユーザー指示）。
+  // パスワードは実験機能とは別（derivePass）。新しくしたときに1回だけ持ち主の LINE に送る（autoSendOnce）。
   // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
   build: { needs: "lab", derived: true, name: "CPUと構築する" },
 };
@@ -122,11 +119,14 @@ export function derivePass(f) {
 }
 export const buildPass = () => derivePass("build");
 const normPass = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-const passOk = (f, code) => !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))));
-const passText = () => `DmLogのパスワード\n・デッキ機能：${derivePass("deck")}\n・実験機能（CPU対戦）：${derivePass("lab")}\n・CPUと構築する：${derivePass("build")}\n設定のそれぞれの欄に入れると、次にLINEで6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
-// 新しいパスワードにしたとき、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない）
+const passOk = (f, code) =>
+  FEATURES[f].derived
+    ? !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))))
+    : sameHex(sha(FEATURES[f].salt + String(code || "").trim().toUpperCase()), String(process.env[FEATURES[f].env] || "").toLowerCase());
+const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、LINEに6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+// CPUと構築するのパスワードを、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない。送り直したいときは鍵の名前の v を上げる）
 async function autoSendOnce() {
-  const key = "dmun:passauto:" + PASS_VER;
+  const key = "dmun:passauto:v2:" + PASS_VER;
   const [first] = await redis([["SET", key, "1", "NX"]]);
   if (!first) return;
   try {
@@ -135,8 +135,6 @@ async function autoSendOnce() {
     await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
   }
 }
-// 前のパスワード（環境変数のハッシュ）。開くのには使わない。「まとめて受け取る」の確かめにだけ
-const oldPassOk = (code) => ["deck", "lab"].some((f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "") && sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase()));
 const b64 = (s) => Buffer.from(s).toString("base64url");
 const sign = (body) => createHmac("sha256", secret()).update(body).digest("base64url");
 export function makeToken(f, now = Date.now()) {
@@ -207,29 +205,6 @@ export default async function handler(req, res) {
         }
       }
       return res.status(200).json({ deck, lab, build, on });
-    }
-    if (op === "sendall") {
-      if (!ready("deck")) return res.status(503).json({ error: "off" });
-      const ipA = sha("ip:" + ipOf(req)).slice(0, 24);
-      if (await over(`dmun:ip:${ipA}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
-      const t = body.tokens || {};
-      // 開いた端末からだけ（どれかの券）
-      if (!["deck", "lab", "build"].some((k) => tokenOk(t[k], k))) return res.status(403).json({ error: "need" });
-      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-      if (!code || !(["deck", "lab", "build"].some((k) => passOk(k, code)) || oldPassOk(code))) return res.status(401).json({ error: "code" });
-      const [first] = await redis([["SET", "dmun:passsent:all", "1", "EX", "86400", "NX"]]);
-      if (!first) return res.status(429).json({ error: "passlimit" });
-      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) {
-        await redis([["DEL", "dmun:passsent:all"]]);
-        return res.status(429).json({ error: "limit" });
-      }
-      try {
-        await linePush(passText());
-      } catch {
-        await redis([["DEL", "dmun:passsent:all"]]);
-        return res.status(502).json({ error: "line" });
-      }
-      return res.status(200).json({ sent: true });
     }
     const f = body.feature;
     if (!FEATURES[f]) return res.status(400).json({ error: "bad" });
