@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
+import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -2454,6 +2454,49 @@ export default function BattleRecord() {
   const [deckMsg, setDeckMsg] = useState("");
   // 開くときの2段目（LINE に届いた6桁のコード）。rid があるあいだは、コードの入力欄を出す
   const [unlockStep, setUnlockStep] = useState({ deck: null, lab: null });
+  // CPUと構築する（実験機能を開いた端末だけ。パスワードはなく、LINE に届く6桁のコードだけ）
+  const [buildOk, setBuildOk] = useState(() => buildOn());
+  const [buildRid, setBuildRid] = useState("");
+  const [buildCode, setBuildCode] = useState("");
+  const [buildMsg, setBuildMsg] = useState("");
+  const buildErr = { need: "先に実験機能（CPU対戦）を開いてください", otp: "コードが違います", expired: "コードの期限が切れました。もう一度送ってください", limit: "試した回数が多すぎます。しばらくしてから試してください", line: "LINEに送れませんでした。しばらくしてから試してください", net: "つながりませんでした。電波のよい所でもう一度試してください" };
+  const buildDone = () => {
+    setBuildCode("");
+    setBuildRid("");
+    setBuildOk(buildOn());
+    setBuildMsg("CPUと構築するが使えるようになりました（「デッキ」の画面にあります）");
+  };
+  const buildSend = async () => {
+    if (unlockBusy) return;
+    setUnlockBusy(true);
+    try {
+      const r = await startBuildUnlock();
+      if (r.ok) buildDone();
+      else if (r.step === "otp") {
+        setBuildRid(r.rid);
+        setBuildMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
+      } else setBuildMsg(buildErr[r.error] || buildErr.net);
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+  const buildVerify = async () => {
+    if (unlockBusy || buildCode.length !== 6) return;
+    setUnlockBusy(true);
+    try {
+      const r = await finishBuildUnlock(buildRid, buildCode);
+      if (r.ok) buildDone();
+      else {
+        if (r.error === "expired" || r.error === "limit") {
+          setBuildCode("");
+          setBuildRid("");
+        }
+        setBuildMsg(buildErr[r.error] || buildErr.net);
+      }
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
   const unlockBox = (f) => {
@@ -2653,6 +2696,7 @@ export default function BattleRecord() {
         if (!live) return;
         setDeckOk(r.deck);
         setLabOk(r.lab);
+        setBuildOk(!!r.build);
       })
       .catch(() => {});
     return () => {
@@ -6931,6 +6975,8 @@ export default function BattleRecord() {
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
+            // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
+            ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "LINEに届くコードを入れると使えます", Sparkles, false, null]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -6948,6 +6994,46 @@ export default function BattleRecord() {
                 </div>
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key === "cobuild" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。持ち主のLINEに届く6桁のコードを入れると使えます。</span>
+                  </span>
+                </div>
+                {!buildRid ? (
+                  <button
+                    onClick={buildSend}
+                    disabled={unlockBusy}
+                    style={{ width: "100%", marginTop: 8, padding: "9px 0", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: unlockBusy ? "default" : "pointer", opacity: unlockBusy ? 0.6 : 1 }}
+                  >
+                    LINEにコードを送る
+                  </button>
+                ) : (
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <input
+                      value={buildCode}
+                      onChange={(e) => setBuildCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onKeyDown={(e) => e.key === "Enter" && buildVerify()}
+                      placeholder="LINEに届いた6桁"
+                      aria-label="CPUと構築するのLINEのコード"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      style={{ ...styles.input, flex: 1, minWidth: 0, fontSize: 16 }}
+                    />
+                    <button
+                      onClick={buildVerify}
+                      disabled={unlockBusy || buildCode.length !== 6}
+                      style={{ padding: "8px 14px", border: "none", borderRadius: 10, background: th("#b5432e"), color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", opacity: unlockBusy || buildCode.length !== 6 ? 0.6 : 1 }}
+                    >
+                      開く
+                    </button>
+                  </div>
+                )}
+                {buildMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{buildMsg}</div>}
               </div>
             ) : key === "lab" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
