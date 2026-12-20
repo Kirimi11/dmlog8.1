@@ -40,11 +40,14 @@ const NONE = /^(?:特に)?(?:なし|ない|無し|ありません|大丈夫|お�
 export function parseLocal(text, slot, p, ctx, env, deckNames = []) {
   const s = String(text || "").trim();
   const out = { ...p, axis: { ...p.axis, cards: [...p.axis.cards], races: [...p.axis.races] }, include: [...p.include], exclude: [...p.exclude], style: { ...p.style }, notes: [...(p.notes || [])] };
-  const found = { cards: [], decks: [], races: [] };
+  const found = { cards: [], decks: [], races: [], raw: [] };
   // 《》「」の中はカード名
   [...s.matchAll(/[《「『]([^》」』]+)[》」』]/g)].forEach((m) => {
     const n = resolveName(ctx, m[1]);
-    if (n) found.cards.push(n);
+    if (n) {
+      found.cards.push(n);
+      found.raw.push({ raw: m[1], n });
+    }
   });
   // かっこなしのカード名（4文字以上で、名前の始まりと合うもの）
   if (!found.cards.length)
@@ -52,7 +55,10 @@ export function parseLocal(text, slot, p, ctx, env, deckNames = []) {
       const t = tok.replace(/(?:を|が|は|で|に)(?:軸|入れ|使).*$/, "").replace(/(?:を|が|は)$/, "");
       if (t.length < 4) return;
       const c = ctx.find(t);
-      if (c) found.cards.push(c.n);
+      if (c) {
+        found.cards.push(c.n);
+        found.raw.push({ raw: t, n: c.n });
+      }
     });
   const names = [...new Set([...(env ? env.decks.map((d) => d.name) : []), ...deckNames])];
   names.forEach((n) => n && n.length >= 2 && s.includes(n) && found.decks.push(n));
@@ -121,7 +127,9 @@ export async function parseGemini(text, slot, p, env, ctx) {
       out.exclude = [...p.exclude, ...(j.exclude || []).map((n) => resolveName(ctx, n)).filter(Boolean)];
       out.wantsDone = true;
     }
-    return { prefs: out, summary: j.summary || "" };
+    // AI が読んだカード名は、入力どおりの名前でないことがあるので、組む前に確かめる（raw）
+    const axRaw = slot === "axis" ? (j.axisCards || []).map((n) => ({ raw: n, n: resolveName(ctx, n), ai: true })).filter((x) => x.n) : [];
+    return { prefs: out, summary: j.summary || "", raw: axRaw };
   } catch {
     return null;
   }
