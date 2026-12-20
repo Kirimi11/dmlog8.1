@@ -9,7 +9,7 @@ self.onmessage = (e) => {
   Object.assign(cards, q.cards || {});
   try {
     const r = lookDecide({ ...q, cards });
-    self.postMessage({ id: q.id, best: r.best, rate: r.rate, n: r.n });
+    self.postMessage({ id: q.id, best: r.best, rate: r.rate, n: r.n, ...(r.prog ? { prog: r.prog } : {}), ...(r.read ? { read: r.read } : {}) });
   } catch (err) {
     self.postMessage({ id: q.id, err: String((err && err.message) || err) });
   }

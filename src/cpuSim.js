@@ -13,6 +13,7 @@ const num = (x) => {
   return m ? +m[0] : null;
 };
 const NOT_MAIN = /GR|サイキック|ドラグハート|ゼニス・セレス|超次元/;
+const HOLD = /ニンジャ・ストライク|革命0トリガー|侵略|革命チェンジ/;
 // カード（cards.json の形）→ 練習用のカード
 export function simCard(c) {
   if (!c) return null;
@@ -44,6 +45,7 @@ export function simCard(c) {
     tt: ttTags(c),
     drawN: dn.length ? Math.max(...dn) : 1,
     notMain: NOT_MAIN.test(t),
+    hold: HOLD.test(ab), // 手読み（cpuLook.js の readWeight）：相手のターン・攻撃の時に手札から使うので、わざと持っておくカード
   };
 }
 // デッキ（[{ n, q }] か [[n, q]]）→ 40枚の名前の配列（メインデッキだけ。足りなければくり返す）

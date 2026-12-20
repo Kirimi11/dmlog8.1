@@ -31,6 +31,46 @@ const shuffle = (a, rng) => {
 };
 const cp = (x) => ({ ...x });
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+// ---- 手読み（2026-12-21。デュエチューブの「状況から手札を予測するクイズ」の考え方） ----
+// 相手の前のターンの終わりに「マナが N 枚あいていたのに使わなかった」なら、その時に手札にあったカードは
+// 「N 枚で今すぐ使えるカード」ではなさそう（READ_EPS 倍に下げる）。そのあとに増えた手札（こちらがブレイクしたシールドなど）は読めないので重みなし。
+// 手札に加える時に見せたカード（known）は、手札にある見込みが高い（READ_KNOWN 倍）。ニンジャ・ストライク・革命0トリガー・侵略・革命チェンジ（simCard の hold）は下げない。
+// rd：{ held: 前のターンの終わりからある手札の枚数, free: あいていたマナの数, civ: [あいていたマナの文明], cre: バトルゾーンにクリーチャーがいた, known: [名前], eps }
+export const READ_EPS = 0.15;
+export const READ_KNOWN = 6;
+export const READ_DUP = 2.5; // 本物の対戦だけ（練習の対戦のCPUはかぶりを埋める決まりがないので、測ったら差がなかった）
+export const READ_EPS_REAL = 0.3; // 本物の対戦の相手（人）は、わざと使わずに持っておくこともあるので、下げ方を弱める
+export function readWeight(rd, c) {
+  if (!rd || !c) return 1;
+  if ((rd.known || []).includes(c.n)) return READ_KNOWN;
+  if ((rd.dup || []).includes(c.n)) return READ_DUP; // かぶったカードは1枚を埋めるので、前のターンに置いたカードの2枚目は手札にありそう
+  if (c.hold) return 1; // ニンジャ・ストライク・革命0トリガー・侵略・革命チェンジは、使えても持っておくカード
+  const castable = c.cost > 0 && c.cost < 99 && !c.notMain && c.cost <= rd.free && (c.civ || []).every((v) => (rd.civ || []).includes(v)) && !(c.evo && !rd.cre);
+  return castable ? (rd.eps != null ? rd.eps : READ_EPS) : 1;
+}
+// 相手の見えないカード（並びは自由）から、手札・シールド・山札を作る。手札の held 枚は手読みの重みで選び、のこりはふつうに混ぜる
+export function dealHidden(cards, nh, ns, rd, rng) {
+  const rest = shuffle(cards.slice(), rng);
+  const hand = [];
+  const held = rd ? Math.min(nh, rd.held || 0) : 0;
+  for (let i = 0; i < held && rest.length; i++) {
+    const w = rest.map((c) => readWeight(rd, c.c));
+    let t = rng() * w.reduce((a, b) => a + b, 0);
+    let j = 0;
+    while (j < w.length - 1 && (t -= w[j]) > 0) j++;
+    hand.push(rest.splice(j, 1)[0]);
+  }
+  while (hand.length < nh && rest.length) hand.push(rest.shift());
+  return { hand, shield: rest.splice(0, ns), deck: rest };
+}
+// 盤面（練習の対戦の G）から、相手 o の手読みの材料を作る。held：こちらのターンのはじめの相手の手札の枚数（null なら読まない）
+export function readOf(G, o, held) {
+  const b = G.P[o];
+  if (held == null || !b.turn) return null;
+  const free = b.mana.filter((m) => !m.tap);
+  return { held: Math.min(held, b.hand.length), free: free.length, civ: [...new Set(free.flatMap((m) => m.c.civ || []))], cre: b.board.some((x) => x.c.creature), known: [] };
+}
 // 盤面の写し。me（判断する側）から見えないものは混ぜなおす：自分の山札＋シールド、相手の手札＋山札＋シールド
 // opool(b, rng)：相手の見えないカードのかわり（本物の対戦では読んだデッキから）。なければ相手の本当の残り（練習の対戦）
 export function cloneFor(G, me, rng, opt = {}) {
@@ -41,12 +81,19 @@ export function cloneFor(G, me, rng, opt = {}) {
     a.shield = pool.splice(0, a.shield.length);
     a.deck = pool;
     const b = P[1 - me];
-    const op = shuffle(opt.opool ? opt.opool(b, rng) : [...b.hand, ...b.deck, ...b.shield], rng);
-    const nh = b.hand.length;
-    const ns = b.shield.length;
-    b.hand = op.splice(0, nh);
-    b.shield = op.splice(0, ns);
-    b.deck = op.splice(0, b.deck.length);
+    // peekHand（測定用）：相手の手札だけ本当のまま（手読みが完ぺきなときの上限）
+    if (opt.peekHand) {
+      const ph = shuffle([...b.deck, ...b.shield], rng);
+      b.shield = ph.splice(0, b.shield.length);
+      b.deck = ph;
+      return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null };
+    }
+    const op = opt.opool ? opt.opool(b, rng) : [...b.hand, ...b.deck, ...b.shield];
+    const nd = b.deck.length;
+    const d = dealHidden(op, b.hand.length, b.shield.length, opt.read || null, rng);
+    b.hand = d.hand;
+    b.shield = d.shield;
+    b.deck = d.deck.slice(0, nd);
   }
   return { P, rng, sc: G.sc, opt: G.opt, agents: null, first: G.first, T: G.T, maxTurn: G.maxTurn, winner: null };
 }
@@ -183,7 +230,18 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
   };
   let curG = null;
   let curP = 0;
-  const L = (me) => ({ ...look, aim: curG ? simAim(curG, curP) : null, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) });
+  // 手読み（look.read）：こちらのターンのはじめの相手の手札の枚数を覚える（そのあとブレイクで増えた分は読まない）
+  let held = null;
+  const begin0 = A.begin;
+  A.begin = (G, p) => {
+    begin0(G, p);
+    held = G.P[1 - p].turn ? G.P[1 - p].hand.length : null;
+  };
+  const readNow = () => (look.read && curG ? readOf(curG, 1 - curP, held) : null);
+  const L = (me) => {
+    const rd = readNow();
+    return { ...look, aim: curG ? simAim(curG, curP) : null, read: rd ? { ...rd, eps: look.read.eps } : null, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) };
+  };
   const run = (G, p, cands, mid, after) => {
     curG = G;
     curP = p;
@@ -273,17 +331,27 @@ export function simFromView(view, cards) {
   op.deck = Array.from({ length: Math.min(40, view.opp.deck || 0) }, () => pick(k++));
   const curI = view.cur === "opp" ? 1 : 0;
   const G = { P: [me, op], rng: Math.random, sc: sc0, opt: {}, agents: null, first: (curI + 1) % 2, T: 1, maxTurn: 16, winner: null };
-  // 混ぜなおすときの相手のカード：読んだデッキからランダムに
-  const opool = (b, rng) => Array.from({ length: b.hand.length + b.shield.length + b.deck.length }, () => card(pool[Math.floor(rng() * pool.length)]));
-  return { G, opool };
+  // 混ぜなおすときの相手のカード：読んだデッキの「まだ見えていないカード」から重ならないように（枚数読み）。足りない分だけランダムに足す
+  const need = (b) => b.hand.length + b.shield.length + b.deck.length;
+  const opool = (b, rng) => {
+    const out = pool.map((n) => card(n));
+    while (out.length < need(b)) out.push(card(pool[Math.floor(rng() * pool.length)]));
+    return out;
+  };
+  // 手読みの材料（SoloPlay.jsx の lookView が view.opp.read に入れる）
+  // view.opp.read：{ held: こちらのターンのはじめの相手の手札の枚数, known: [手札に加える時に見せたカード], dup: [前のターンにマナに置いたカード] }。あいていたマナ・文明は盤面から
+  const r0 = view.opp.read;
+  const rd = r0 && r0.held > 0 ? readOf(G, 1, r0.held) : null;
+  const read = rd ? { ...rd, known: (r0.known || []).filter((n) => pool.includes(n)), dup: (r0.dup || []).filter((n) => pool.includes(n)), eps: READ_EPS_REAL } : null;
+  return { G, opool, read };
 }
 // 本物の対戦の判断。kind：charge（opts＝手札の番号の並び。0番がふつうの手）／use（手札の番号、-1＝使わない）／
 // atk（a＝攻撃するクリーチャーのバトルゾーンの番号、opts＝"pl"・相手のクリーチャーの番号・-1＝攻撃しない）
 // 返り値 { best（opts の番号）, rate: [勝率…], n }
 export function lookDecide(q) {
-  const { G, opool } = simFromView(q.view, q.cards || {});
+  const { G, opool, read } = simFromView(q.view, q.cards || {});
   const me = 0;
-  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null };
+  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null };
   const P = G.P[me];
   let cands = [];
   if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));
@@ -293,5 +361,12 @@ export function lookDecide(q) {
     if (!a) return { best: 0, rate: [], n: 0 };
     cands = q.opts.map((o) => atkC(me, a, o === "pl" ? { t: "pl" } : o < 0 ? null : { t: "cr", x: G.P[1].board[o] }));
   }
-  return evalCands(G, me, cands, look, { used: q.view.used || [] });
+  const r = evalCands(G, me, cands, look, { used: q.view.used || [] });
+  // 手読みのまとめ（判断の記録・ログ用）：前のターンからある手札の枚数・あいていたマナ・「手札にはなさそう」なカード・見せたカード
+  if (read) {
+    const pool = [...new Set(q.view.opp.pool || [])];
+    const unlikely = pool.filter((n) => readWeight({ ...read, known: [], dup: [] }, G.sc(n)) < 1);
+    r.read = { held: read.held, free: read.free, civ: read.civ, unlikely: unlikely.slice(0, 8), un: unlikely.length, known: read.known, dup: read.dup };
+  }
+  return r;
 }

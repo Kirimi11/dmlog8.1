@@ -1,6 +1,6 @@
 // CPUの先読み（src/cpuLook.js）の勝率を測る（Node）：node tools/cpu-rl/look-eval.mjs [戦数=400] [seed の始め=700000]
 // 環境変数：N（候補ごとの打ってみる回数）・K（候補の数）・KINDS（charge,use,atk,blk）・MODEL（AIの重み。"none" で重みなし）・
-// OPP（相手：normal＝ふつうのCPU・ai＝AIつき）・PEEK=1（相手の見えないカードを見てよい：上限の確認用）・J（並べる数）
+// OPP（相手：normal＝ふつうのCPU・ai＝AIつき）・PEEK=1（相手の見えないカードを見てよい：上限の確認用）・READ=1（手読み：src/cpuLook.js の dealHidden。READ_EPS で下げ方）・J（並べる数）
 // 先読みするCPUとふつうのCPUを、eval.mjs と同じ配り（同じ seed）で対戦させる。
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ if (isMainThread) {
   const st = res.reduce((a, r) => ({ dec: a.dec + r.st.dec, roll: a.roll + r.st.roll, changed: a.changed + r.st.changed, ms: a.ms + r.st.ms }), { dec: 0, roll: 0, changed: 0, ms: 0 });
   const w = s / n;
   const se = Math.sqrt((w * (1 - w)) / n);
-  console.log(`先読み（N=${env.N || 8}・K=${env.K || 4}・${env.KINDS || "全部"}${env.PEEK ? "・見えるカードあり" : ""}）とふつうのCPU：勝率 ${(w * 100).toFixed(1)}%（±${(se * 196).toFixed(1)}・${n}戦・${Math.round((Date.now() - t0) / 1000)}秒）`);
+  console.log(`先読み（N=${env.N || 8}・K=${env.K || 4}・${env.KINDS || "全部"}${env.PEEK ? "・見えるカードあり" : ""}${env.PEEKH ? "・相手の手札だけ見える" : ""}${env.READ ? `・手読み${env.READ_EPS ? "（" + env.READ_EPS + "）" : ""}` : ""}）とふつうのCPU：勝率 ${(w * 100).toFixed(1)}%（±${(se * 196).toFixed(1)}・${n}戦・${Math.round((Date.now() - t0) / 1000)}秒）`);
   console.log(`判断 ${st.dec}回（変えた ${st.changed}回）・打ってみた対戦 ${st.roll}回・1判断あたり ${(st.ms / Math.max(1, st.dec)).toFixed(1)}ミリ秒（1回 ${(st.ms / Math.max(1, st.roll)).toFixed(2)}ミリ秒）`);
 } else {
   const { RL, Train, lookup, DECKS, seeded } = await import("./common.mjs");
@@ -69,7 +69,7 @@ if (isMainThread) {
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
     const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();

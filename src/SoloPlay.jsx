@@ -11681,6 +11681,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.atkN = 0;
       r.atkMax = null;
       r.used = [];
+      r.oh0 = oppSnap ? oppHandN(oppSnap) || 0 : null; // 手読み（担当 cpurl。src/cpuLook.js の dealHidden）：こちらのターンのはじめの相手の手札の枚数
+      { // 手読み：相手が前のターンにマナに置いたカード（前のこちらのターンのはじめのマナとの差）。かぶったカードは1枚を埋めるので、2枚目を持っていそう
+        const om = oppSnap ? (oppSnap.mana || []).map((x) => x && x.n).filter(Boolean) : [];
+        const prev = {};
+        (r.omPrev || []).forEach((n) => (prev[n] = (prev[n] || 0) + 1));
+        if (r.omG !== gameNo) (r.omG = gameNo), (r.omPrev = null); // 新しい対戦では前の対戦のマナを使わない
+        r.oDup = r.omPrev ? om.filter((n) => !(prev[n]-- > 0)) : [];
+        r.omPrev = om;
+      }
       r.ex = loadExamples((cpu && cpu.name) || ALL_ME);
       r.pol = loadPolicies((cpu && cpu.name) || ALL_ME); // チャットで教えてもらった方針（対戦中に教えてもらったものも、次のターンから効く）
       // 相手のデッキタイプを、見えているカード（マナ・墓地・バトルゾーン・表向きのシールド）から予測する
@@ -11894,6 +11903,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // なければ読んだデッキタイプのカード、それもなければ見えたカード
       const seenN = {};
       [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean).forEach((n) => (seenN[n] = (seenN[n] || 0) + 1));
+      const seenN0 = { ...seenN };
       let pool = [];
       (Array.isArray(oppSnap.dl) ? oppSnap.dl : oppDlRef.current || []).forEach((row) => {
         const n = Array.isArray(row) ? row[0] : row && row.n;
@@ -11925,6 +11935,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           grave: (oppSnap.grave || []).filter(Boolean).map(on),
           turn: oppSnap.turn || s0.turn,
           pool,
+          // 手読み：前のターンの終わりからある手札の枚数と、手札に加える時に見せたカード（そのあと見えたゾーンに出ていないもの）
+          read: r.oh0 > 0 ? { held: r.oh0, known: (() => { const k = { ...seenN0 }; return (oppSnap.rva || []).filter((n) => n && !(k[n]-- > 0)).map(on); })(), dup: (r.oDup || []).slice(0, 2).map(on) } : null,
         },
         used: (r.used || []).slice(),
         cur: "me",
@@ -11944,7 +11956,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         L.fail = 0;
         // 判断の記録（あとで会話から読む）：狙い・候補手と試し打ちの勝率・選んだ手
         const lab = (L.lab && L.lab[key]) || [];
-        recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0 });
+        recordThink({ g: String(gameNo), t: s0.turn, kind: key[0] === "c" ? "charge" : key[0] === "u" ? "use" : "atk", aim: r.aim ? { k: r.aim.k, text: r.aim.text, why: r.aim.why, plan: r.aim.plan } : null, cands: (a.rate || []).map((x, i) => ({ label: lab[i] || String(was[i]), rate: Math.round(x * 100), ...(a.prog ? { prog: Math.round(a.prog[i] * 100) } : {}) })), pick: lab[a.best] || String(was[a.best]), changed: a.best > 0, ...(a.read ? { read: a.read } : {}) });
+        // 手読み（担当 cpurl）：そのターンの最初の答えで1回だけ、何を読んだかをログに出す
+        if (a.read && (a.read.un > 0 || (a.read.dup || []).length) && r.readSaid !== gameNo + ":" + s0.turn) {
+          r.readSaid = gameNo + ":" + s0.turn;
+          const no = a.read.un > 0 ? `相手は前のターン、マナを${a.read.free}枚残したまま手札を${a.read.held}枚持っていたので、${a.read.unlikely.slice(0, 3).join("・")}${a.read.un > 3 ? `など${a.read.un}種` : ""}は手札にない見込み` : "";
+          const yes = [...a.read.known, ...(a.read.dup || [])].slice(0, 2);
+          change(`CPUの手読み：${[no, yes.length ? `${yes.join("・")}は手札にありそう` : ""].filter(Boolean).join("。")}`, () => {});
+        }
         return { ...a, pick: was[a.best] };
       }
       if (L.asked.has(key) || L.fail >= 3) return null; // 3回続けて答えがない（Worker が使えない・遅い端末）：この対戦では先読みをやめる
