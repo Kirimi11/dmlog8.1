@@ -14,7 +14,7 @@
   実験機能を開いた端末はデッキ機能も開く。一度開いたら閉じられない（閉じるボタン・#lab-off はなし）。開いたあとは設定の「デッキ機能」「実験機能」の項目ごと出さない。
   設定の「実験機能」の行はデッキ機能を開いた後だけ、下の「サイコロ」タブは実験機能を開いた端末だけ（BattleRecord.jsx の labOk）。
   - Vercel の環境変数：LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify に送ってもらう。
-    LINE の鍵は DayLog だけが持つ。2026-12-20〜これを使用）または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接）、UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（`printf "dmlog-deck:パスワードの大文字" | sha256sum` の値。
+    LINE の鍵は DayLog だけが持つ。2026-12-20〜これを使用）または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接）、UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（2026-12-20〜は前のパスワードの確かめ用。今のパスワードは鍵から作る：docs/features/cobuild.md の「パスワード」。値は `printf "dmlog-deck:パスワードの大文字" | sha256sum`。
     lab は dmlog-lab:）、UNLOCK_SECRET（長いランダムな文字。変えると全端末が閉じる）、KV_REST_API_URL・KV_REST_API_TOKEN（対戦と共用）。
     UNLOCK_SECRET 以外のどれかが欠けると、両方とも前の端末だけの判定のまま。回数制限：同じ接続元から15分に10回、LINE への送信は1時間に6回、1つのコードは5回まで。
     テストは tools/unlock-test.mjs。

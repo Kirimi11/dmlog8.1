@@ -18,7 +18,8 @@ globalThis.fetch = async (url, opt) => {
   sent.push(JSON.parse(opt.body).messages[0].text);
   return { ok: true, status: 200, text: async () => "" };
 };
-const { default: handler, tokenOk, makeToken, buildPass } = await import("../api/unlock.js");
+const { default: handler, tokenOk, makeToken, buildPass, derivePass } = await import("../api/unlock.js");
+const dp = (f) => derivePass(f);
 
 let ip = 0;
 async function call(body, who) {
@@ -51,7 +52,7 @@ await t("パスワード違い", async () => {
 });
 let token;
 await t("パスワード→LINEのコード→券", async () => {
-  const r = await call({ op: "start", feature: "deck", code: " test-pass-123 " });
+  const r = await call({ op: "start", feature: "deck", code: " " + dp("deck").toUpperCase().replace(/-/g, " ") + " " });
   assert.equal(r.status, 200);
   assert.equal(sent.length, 1);
   const otp = sent[0].match(/(\d{6})/)[1];
@@ -82,36 +83,59 @@ await t("券の確認・書きかえた券は通らない", async () => {
   const lab = await call({ op: "check", tokens: { lab: makeToken("lab") } });
   assert.equal(lab.body.deck, true, "実験機能の券でデッキ機能も開く");
 });
-await t("CPUと構築する：実験機能のパスワードが合ったときだけ、パスワードをLINEへ（1日1回）→LINEのコード", async () => {
+await t("新しいパスワード：覚えやすい形・3つとも別・前のパスワードでは開かない", async () => {
+  const ps = ["deck", "lab", "build"].map(dp);
+  ps.forEach((p) => assert.match(p, /^[a-z]{3,9}-[a-z]{3,9}-[a-z]{3,9}-\d{2}$/));
+  assert.equal(new Set(ps).size, 3);
+  assert.ok(!ps.some((p) => /test|pass/i.test(p)));
+  const before = sent.length;
+  const old = await call({ op: "start", feature: "deck", code: PASS });
+  assert.equal(old.status, 401, "前のパスワードでは開かない");
+  const crossed = await call({ op: "start", feature: "deck", code: dp("lab") });
+  assert.equal(crossed.status, 401, "ほかの機能のパスワードでは開かない");
+  assert.equal(sent.length, before);
+});
+await t("まとめて受け取る：開いた端末＋今のパスワードが合ったときだけ、3つを1通で（1日1回）", async () => {
+  const before = sent.length;
+  const no1 = await call({ op: "sendall", code: dp("deck") });
+  assert.equal(no1.status, 403, "開いていない端末からは送らない");
+  const no2 = await call({ op: "sendall", tokens: { deck: makeToken("deck") } });
+  assert.equal(no2.status, 401, "パスワードなしでは送らない");
+  const no3 = await call({ op: "sendall", code: "WRONG", tokens: { deck: makeToken("deck") } });
+  assert.equal(no3.status, 401);
+  assert.equal(sent.length, before, "ここまで LINE は鳴らない");
+  const ok = await call({ op: "sendall", code: PASS, tokens: { deck: makeToken("deck") } });
+  assert.equal(ok.status, 200, "前のパスワードでも受け取れる");
+  const msg = sent[before];
+  ["deck", "lab", "build"].forEach((f) => assert.ok(msg.includes(dp(f)), f));
+  const again = await call({ op: "sendall", code: dp("lab"), tokens: { lab: makeToken("lab") } });
+  assert.equal(again.status, 429);
+  assert.equal(again.body.error, "passlimit");
+  assert.equal(sent.length, before + 1);
+});
+await t("新しいパスワードは最初の確かめで1回だけ自動で LINE へ", async () => {
+  const before = sent.length;
+  await call({ op: "check", tokens: {} });
+  await call({ op: "check", tokens: {} });
+  await call({ op: "check", tokens: { deck: makeToken("deck") } });
+  // 自動の1通（前のテストの確かめで送られている）＋「まとめて受け取る」の1通だけ
+  assert.equal(sent.filter((m) => m.includes("DmLogのパスワード")).length, 2);
+  assert.equal(sent.length, before, "2回目からは送らない");
+});
+await t("CPUと構築する：実験機能の券＋構築のパスワード→LINEのコード", async () => {
   const before = sent.length;
   const labT = makeToken("lab");
-  const old = await call({ op: "showpass", feature: "build", code: PASS, tokens: { lab: labT } });
-  assert.equal(old.status, 400, "画面に出す口はない");
-  const np = await call({ op: "sendpass", feature: "build", code: PASS, tokens: { lab: makeToken("deck") } });
-  assert.equal(np.status, 403, "実験機能の券がないと送らない");
-  const nc = await call({ op: "sendpass", feature: "build", tokens: { lab: labT } });
-  assert.equal(nc.status, 401, "パスワードなしでは送らない");
-  const wrong = await call({ op: "sendpass", feature: "build", code: "WRONG", tokens: { lab: labT } });
-  assert.equal(wrong.status, 401, "実験機能のパスワードが違えば送らない");
-  assert.equal(sent.length, before, "ここまで LINE は鳴らない");
-  const sp = await call({ op: "sendpass", feature: "build", code: PASS, tokens: { lab: labT } });
-  assert.equal(sp.status, 200);
-  assert.ok(!sp.body.pass, "パスワードは画面に返さない");
-  const pass = sent[before].match(/パスワード：([A-Z2-9]{12})/)[1];
-  assert.equal(pass, buildPass());
-  const sp2 = await call({ op: "sendpass", feature: "build", code: PASS, tokens: { lab: labT } });
-  assert.equal(sp2.status, 429, "1日1回まで");
-  assert.equal(sp2.body.error, "passlimit");
-  assert.equal(sent.length, before + 1);
-  const no = await call({ op: "start", feature: "build", code: pass });
+  const gone = await call({ op: "sendpass", feature: "build", code: dp("lab"), tokens: { lab: labT } });
+  assert.equal(gone.status, 400, "構築だけを送る口はない");
+  const no = await call({ op: "start", feature: "build", code: dp("build") });
   assert.equal(no.status, 403, "実験機能の券がないと頼めない");
-  const no2 = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: labT } });
+  const no2 = await call({ op: "start", feature: "build", code: dp("lab"), tokens: { lab: labT } });
   assert.equal(no2.status, 401, "実験機能のパスワードでは開かない");
-  assert.equal(sent.length, before + 1, "パスワードが合うまで LINE には送らない");
-  const r = await call({ op: "start", feature: "build", code: pass.toLowerCase(), tokens: { lab: labT } });
+  assert.equal(sent.length, before, "パスワードが合うまで LINE には送らない");
+  const r = await call({ op: "start", feature: "build", code: dp("build"), tokens: { lab: labT } });
   assert.equal(r.status, 200);
-  assert.match(sent[before + 1], /CPUと構築する/);
-  const otp = sent[before + 1].match(/(\d{6})/)[1];
+  assert.match(sent[before], /CPUと構築する/);
+  const otp = sent[before].match(/(\d{6})/)[1];
   const good = await call({ op: "verify", feature: "build", rid: r.body.rid, otp, tokens: { lab: labT } });
   assert.equal(good.status, 200);
   assert.ok(tokenOk(good.body.token, "build"));
@@ -123,13 +147,13 @@ await t("CPUと構築する：実験機能のパスワードが合ったとき�
 await t("どの解放も、パスワードが合う前に LINE に送らない", async () => {
   const before = sent.length;
   for (const f of ["deck", "lab", "build"]) {
-    for (const body of [{ op: "start", feature: f }, { op: "start", feature: f, code: "WRONG" }, { op: "start", feature: f, code: "WRONG", tokens: { lab: makeToken("lab") } }, { op: "sendpass", feature: f }, { op: "sendpass", feature: f, code: "WRONG", tokens: { lab: makeToken("lab") } }, { op: "verify", feature: f, rid: "0".repeat(32), otp: "123456" }, { op: "status" }, { op: "check", tokens: {} }]) await call(body);
+    for (const body of [{ op: "start", feature: f }, { op: "start", feature: f, code: "WRONG" }, { op: "start", feature: f, code: "WRONG", tokens: { lab: makeToken("lab") } }, { op: "sendall" }, { op: "sendall", code: "WRONG", tokens: { lab: makeToken("lab") } }, { op: "verify", feature: f, rid: "0".repeat(32), otp: "123456" }, { op: "status" }, { op: "check", tokens: {} }]) await call(body);
   }
   assert.equal(sent.length, before);
 });
 await t("コードは5回外すと使えなくなる", async () => {
   const before = sent.length;
-  const r = await call({ op: "start", feature: "lab", code: PASS });
+  const r = await call({ op: "start", feature: "lab", code: dp("lab") });
   const otp = sent[before].match(/(\d{6})/)[1];
   const wrong = otp === "000000" ? "111111" : "000000";
   for (let i = 0; i < 5; i++) assert.equal((await call({ op: "verify", feature: "lab", rid: r.body.rid, otp: wrong })).status, 401);
@@ -142,19 +166,19 @@ await t("同じ接続元からの試しすぎ", async () => {
 });
 await t("LINE へ送る回数の上限", async () => {
   let last;
-  for (let i = 0; i < 6; i++) last = await call({ op: "start", feature: "deck", code: PASS });
+  for (let i = 0; i < 6; i++) last = await call({ op: "start", feature: "deck", code: dp("deck") });
   assert.equal(last.status, 429);
 });
 await t("LINE に送れないときは line", async () => {
   const keep = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 429, text: async () => "" });
-  const r = await call({ op: "start", feature: "lab", code: PASS }, "8.8.8.8");
+  const r = await call({ op: "start", feature: "lab", code: dp("lab") }, "8.8.8.8");
   globalThis.fetch = keep;
   assert.ok(r.status === 502 || r.status === 429, String(r.status));
 });
 await t("準備がまだの機能は off", async () => {
   delete process.env.UNLOCK_LAB_HASH;
-  const r = await call({ op: "start", feature: "lab", code: PASS });
+  const r = await call({ op: "start", feature: "lab", code: dp("lab") });
   assert.equal(r.status, 503);
   const s = await call({ op: "status" });
   assert.equal(s.body.lab, false);
@@ -162,4 +186,4 @@ await t("準備がまだの機能は off", async () => {
   assert.equal(c.body.on.lab, false);
   assert.equal(s.body.deck, false, "片方だけの準備では、両方とも前のまま");
 });
-console.log(`unlock: ${ok}/11 OK`);
+console.log(`unlock: ${ok}/14 OK`);

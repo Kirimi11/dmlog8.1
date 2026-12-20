@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useCards, useCardText, useRegulation, findCard, maxCopies, palette, parseDeckText, CivDots } from "../cards.jsx";
 import { labOn } from "../cpuLock.js";
 import { buildOn, startBuildUnlock, finishBuildUnlock } from "../cpuLock.js";
-import BuildPassSend from "./BuildPassSend.jsx";
+import PassSend from "./PassSend.jsx";
 import { cleanModel } from "../cpuRL.js";
 import { envDecks, lowWeight } from "./buildEnv.js";
 import { makeCtx, generate, swapCards, resolveName } from "./buildGen.js";
@@ -57,7 +57,7 @@ function UnlockPanel({ P, onOpen }) {
   return (
     <div style={card(P)}>
       <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>CPUと構築する（試作）</div>
-      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主の LINE に届くコードで使えます。パスワードは、下でCPU機能のパスワードを入れると持ち主の LINE に届きます。</div>
+      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主の LINE に届くコードで使えます。パスワードは、下で今のパスワード（どれか1つ）を入れると、3つまとめて持ち主の LINE に届きます。</div>
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         <input
           value={code}
@@ -74,7 +74,7 @@ function UnlockPanel({ P, onOpen }) {
           {rid ? "開く" : "入れる"}
         </button>
       </div>
-      {!rid && <BuildPassSend color={P.accent} inputStyle={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text }} />}
+      {!rid && <PassSend color={P.accent} inputStyle={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, background: P.bg, color: P.text }} />}
       {msg && <div style={{ marginTop: 8, fontSize: 12.5, color: P.sub }}>{msg}</div>}
     </div>
   );

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
-import BuildPassSend from "./build/BuildPassSend.jsx"; // CPUと構築するのパスワードを LINE で受け取る欄（CPU機能のパスワードが合ったときだけ）
+import PassSend from "./build/PassSend.jsx"; // 3つのパスワードをまとめて LINE で受け取る欄（今のパスワードが合ったときだけ）
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
@@ -6941,6 +6941,8 @@ export default function BattleRecord() {
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
             // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
             ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
+            // 3つのパスワードをまとめて LINE で受け取る（開いた端末だけ。今のパスワードが要る）
+            ...(deckOk ? [["passes", "パスワードを受け取る", "デッキ機能・実験機能・CPUと構築するのパスワード", Sparkles, false, null]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -6959,17 +6961,28 @@ export default function BattleRecord() {
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
               </div>
+            ) : key === "passes" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>今のパスワードのどれか1つを入れると、3つのパスワードを1通にまとめて持ち主のLINEに送ります（1日1回まで）。</span>
+                  </span>
+                </div>
+                <PassSend color={th("#b5432e")} inputStyle={styles.input} startOpen />
+              </div>
             ) : key === "cobuild" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <Icon size={18} color={th("#8a7a5c")} />
                   <span style={{ flex: 1, textAlign: "left" }}>
                     <span style={styles.settingsItemLabel}>{label}</span>
-                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（下でCPU機能のパスワードを入れると持ち主のLINEに届きます）を入れると、LINEに届くコードで使えます。</span>
+                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワードを入れると、LINEに届くコードで使えます。パスワードは下で今のパスワードを入れると、3つまとめて持ち主のLINEに届きます。</span>
                   </span>
                 </div>
                 {unlockBox("build")}
-                {!unlockStep.build && <BuildPassSend color={th("#b5432e")} inputStyle={styles.input} />}
+                {!unlockStep.build && <PassSend color={th("#b5432e")} inputStyle={styles.input} />}
                 {buildMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{buildMsg}</div>}
               </div>
             ) : key === "lab" ? (

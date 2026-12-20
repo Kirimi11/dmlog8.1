@@ -69,7 +69,7 @@ function open(f, token) {
 export function buildOn() {
   return labOn() && get(BUILD) === "1";
 }
-// 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、sendBuildPass で持ち主の LINE に届く）と
+// 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、sendAllPasses で持ち主の LINE に届く）と
 // 実験機能の券を送り、合っていれば LINE にコードを送ってもらう。
 // { step: "otp", rid } / { error: "code" | "need" | "off" | "limit" | "line" | "net" }
 export async function startBuildUnlock(code) {
@@ -90,14 +90,14 @@ export async function startBuildUnlock(code) {
   if (r.status === 502) return { error: "line" };
   return { error: "net" };
 }
-// CPUと構築するのパスワードを持ち主の LINE に送ってもらう：実験機能（CPU）のパスワードが合ったときだけ、全体で1日1回。
+// 3つのパスワード（デッキ機能・実験機能・CPUと構築する）を1通にまとめて持ち主の LINE に送ってもらう。
+// 開いた端末（どれかの券）から、今のパスワードのどれか1つが合ったときだけ。全体で1日1回。
 // { ok: true } / { error: "code" | "passlimit" | "need" | "off" | "limit" | "line" | "net" }
-export async function sendBuildPass(labCode) {
-  if (!labOn()) return { error: "need" };
-  if (!String(labCode || "").trim()) return { error: "code" };
+export async function sendAllPasses(code) {
+  if (!String(code || "").trim()) return { error: "code" };
   let r;
   try {
-    r = await call({ op: "sendpass", feature: "build", code: labCode, tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "sendall", code, tokens: { deck: get(TOK.deck), lab: get(TOK.lab), build: get(TOK.build) } });
   } catch {
     return { error: "net" };
   }

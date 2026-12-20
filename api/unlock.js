@@ -11,17 +11,21 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-//   POST { op: "sendpass", feature: "build", code, tokens: { lab } } → 実験機能のパスワードが合えば、CPUと構築するのパスワードを持ち主の LINE に送る（全体で1日1回。401 code / 403 need / 429 passlimit）
+//   POST { op: "sendall", code, tokens: { deck, lab, build } } → 開いた端末（どれかの券）から、今のパスワード（どれか1つ。前のパスワードも可）が合えば、
+//                                                       3つのパスワードを1通にまとめて持ち主の LINE に送る（全体で1日1回。401 code / 403 need / 429 passlimit）
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { WORDS } from "./_words.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// パスワード（2026-12-20〜）：3つともサーバーの鍵から作り（derivePass）、どこにも保存しない。持ち主の LINE にまとめて送れる（op "sendall"）。
+// 前のパスワード（UNLOCK_DECK_HASH・UNLOCK_LAB_HASH の値）は、もう開くのには使えず、「まとめて受け取る」の確かめにだけ使える。
+// 開いた端末の券は鍵（secret）が同じなのでそのまま使える。
 const FEATURES = {
-  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
-  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
+  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", derived: true, name: "デッキ機能" },
+  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", derived: true, name: "実験機能（CPU対戦）" },
   // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能とは別（ユーザー指示）。
-  // パスワードはどこにも置かず、サーバーの鍵から毎回作る（buildPass）。持ち主の LINE に送る（op "sendpass"）のは、実験機能の券があり、
-  // 実験機能のパスワードが合ったときだけ（全体で1日1回）。無条件で押せて LINE が鳴る形にはしない（2026-12-20 ユーザー指示）。
+  // パスワードは3つとも同じ作り方（derivePass）。受け取りは「まとめて受け取る」（op "sendall"）。無条件で押せて LINE が鳴る形にはしない（2026-12-20 ユーザー指示）。
   // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
   build: { needs: "lab", derived: true, name: "CPUと構築する" },
 };
@@ -100,17 +104,39 @@ function secret() {
   const s = process.env.UNLOCK_SECRET || `${process.env.LINE_CHANNEL_ACCESS_TOKEN || ""}|${TOKEN || ""}`;
   return sha("dmlog-unlock-key:" + s);
 }
-// CPUと構築するのパスワード：サーバーの鍵から作る12文字（まぎらわしい字なし）。平文はどこにも保存しない。
-// 鍵（UNLOCK_SECRET など）を変えるとパスワードも変わる。PASS_VER を上げても変えられる
+// パスワード：サーバーの鍵から作る「身近な単語3つ＋2桁の数字」（覚えやすく、鍵を知らないと分からない）。平文はどこにも保存しない。
+// 入れるときは大文字・小文字・区切り（- や空白）を問わない。開くには、このあと持ち主の LINE に届く6桁のコードも要る。
+// 鍵（UNLOCK_SECRET など）を変えるとパスワードも変わる（券も変わる＝全端末が閉じる）。パスワードだけ変えたいときは PASS_VER を上げる
 const PASS_VER = "v1";
-const PASS_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export function buildPass() {
-  const h = createHmac("sha256", secret()).update("dmlog-build-pass:" + PASS_VER).digest();
-  let out = "";
-  for (let i = 0; i < 12; i++) out += PASS_ABC[h[i] % PASS_ABC.length];
-  return out;
+function rawPass(f, salt = "") {
+  const h = createHmac("sha256", secret()).update(`dmlog-${f}-pass:${PASS_VER}${salt}`).digest();
+  const w = (i) => WORDS[h.readUInt16BE(i) % WORDS.length];
+  return `${w(0)}-${w(2)}-${w(4)}-${String(h.readUInt16BE(6) % 100).padStart(2, "0")}`;
 }
-const passOk = (f, code) => (FEATURES[f].derived ? sameHex(sha("p:" + code), sha("p:" + buildPass())) : sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase()));
+export function derivePass(f) {
+  // 3つとも別の組み合わせにする
+  const others = ["deck", "lab", "build"].filter((x) => x !== f);
+  let p = rawPass(f);
+  for (let i = 1; i < 5 && others.some((o) => rawPass(o) === p); i++) p = rawPass(f, ":" + i);
+  return p;
+}
+export const buildPass = () => derivePass("build");
+const normPass = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const passOk = (f, code) => !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))));
+const passText = () => `DmLogのパスワード\n・デッキ機能：${derivePass("deck")}\n・実験機能（CPU対戦）：${derivePass("lab")}\n・CPUと構築する：${derivePass("build")}\n設定のそれぞれの欄に入れると、次にLINEで6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+// 新しいパスワードにしたとき、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない）
+async function autoSendOnce() {
+  const key = "dmun:passauto:" + PASS_VER;
+  const [first] = await redis([["SET", key, "1", "NX"]]);
+  if (!first) return;
+  try {
+    await linePush(passText());
+  } catch {
+    await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
+  }
+}
+// 前のパスワード（環境変数のハッシュ）。開くのには使わない。「まとめて受け取る」の確かめにだけ
+const oldPassOk = (code) => ["deck", "lab"].some((f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "") && sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase()));
 const b64 = (s) => Buffer.from(s).toString("base64url");
 const sign = (body) => createHmac("sha256", secret()).update(body).digest("base64url");
 export function makeToken(f, now = Date.now()) {
@@ -173,7 +199,37 @@ export default async function handler(req, res) {
       const deck = on.deck && (tokenOk(t.deck, "deck") || lab);
       // CPUと構築するは、実験機能も開いているときだけ
       const build = on.build && lab && tokenOk(t.build, "build");
+      if (on.deck) {
+        try {
+          await autoSendOnce();
+        } catch {
+          /* 送れなくても確かめの答えは返す */
+        }
+      }
       return res.status(200).json({ deck, lab, build, on });
+    }
+    if (op === "sendall") {
+      if (!ready("deck")) return res.status(503).json({ error: "off" });
+      const ipA = sha("ip:" + ipOf(req)).slice(0, 24);
+      if (await over(`dmun:ip:${ipA}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
+      const t = body.tokens || {};
+      // 開いた端末からだけ（どれかの券）
+      if (!["deck", "lab", "build"].some((k) => tokenOk(t[k], k))) return res.status(403).json({ error: "need" });
+      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
+      if (!code || !(["deck", "lab", "build"].some((k) => passOk(k, code)) || oldPassOk(code))) return res.status(401).json({ error: "code" });
+      const [first] = await redis([["SET", "dmun:passsent:all", "1", "EX", "86400", "NX"]]);
+      if (!first) return res.status(429).json({ error: "passlimit" });
+      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) {
+        await redis([["DEL", "dmun:passsent:all"]]);
+        return res.status(429).json({ error: "limit" });
+      }
+      try {
+        await linePush(passText());
+      } catch {
+        await redis([["DEL", "dmun:passsent:all"]]);
+        return res.status(502).json({ error: "line" });
+      }
+      return res.status(200).json({ sent: true });
     }
     const f = body.feature;
     if (!FEATURES[f]) return res.status(400).json({ error: "bad" });
@@ -196,27 +252,6 @@ export default async function handler(req, res) {
         return res.status(502).json({ error: "line" });
       }
       return res.status(200).json({ rid });
-    }
-    if (op === "sendpass") {
-      if (!FEATURES[f].derived) return res.status(400).json({ error: "bad" });
-      if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
-      // 前の機能（実験機能）のパスワードが合うまで LINE には送らない。外した回数は上の接続元の制限（15分に10回）で数えている
-      const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-      if (!code || !passOk(FEATURES[f].needs, code)) return res.status(401).json({ error: "code" });
-      // 全体で1日1回
-      const [first] = await redis([["SET", "dmun:passsent:" + f, "1", "EX", "86400", "NX"]]);
-      if (!first) return res.status(429).json({ error: "passlimit" });
-      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) {
-        await redis([["DEL", "dmun:passsent:" + f]]);
-        return res.status(429).json({ error: "limit" });
-      }
-      try {
-        await linePush(`DmLogの「${FEATURES[f].name}」のパスワード：${buildPass()}\n設定の「${FEATURES[f].name}」に入れると、次にLINEで6桁のコードが届きます。このパスワードは誰にも教えないでください。`);
-      } catch {
-        await redis([["DEL", "dmun:passsent:" + f]]);
-        return res.status(502).json({ error: "line" });
-      }
-      return res.status(200).json({ sent: true });
     }
     if (op === "verify") {
       const rid = String(body.rid || "");
