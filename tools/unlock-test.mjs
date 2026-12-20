@@ -18,7 +18,7 @@ globalThis.fetch = async (url, opt) => {
   sent.push(JSON.parse(opt.body).messages[0].text);
   return { ok: true, status: 200, text: async () => "" };
 };
-const { default: handler, tokenOk, makeToken } = await import("../api/unlock.js");
+const { default: handler, tokenOk, makeToken, buildPass } = await import("../api/unlock.js");
 
 let ip = 0;
 async function call(body, who) {
@@ -82,22 +82,30 @@ await t("券の確認・書きかえた券は通らない", async () => {
   const lab = await call({ op: "check", tokens: { lab: makeToken("lab") } });
   assert.equal(lab.body.deck, true, "実験機能の券でデッキ機能も開く");
 });
-await t("CPUと構築する：実験機能の券と実験機能のパスワード→LINEのコード", async () => {
+await t("CPUと構築する：別のパスワード（LINEに1日1回だけ送る）→LINEのコード", async () => {
   const before = sent.length;
   const labT = makeToken("lab");
-  const no = await call({ op: "start", feature: "build", code: PASS });
+  const np = await call({ op: "sendpass", feature: "build", tokens: { lab: makeToken("deck") } });
+  assert.equal(np.status, 403, "実験機能の券がないとパスワードは送らない");
+  const sp = await call({ op: "sendpass", feature: "build", tokens: { lab: labT } });
+  assert.equal(sp.status, 200);
+  const pass = sent[before].match(/パスワード：([A-Z0-9]{12})/)[1];
+  assert.equal(pass, buildPass());
+  const sp2 = await call({ op: "sendpass", feature: "build", tokens: { lab: labT } });
+  assert.equal(sp2.status, 429, "1日1回まで");
+  assert.equal(sp2.body.error, "passlimit");
+  assert.equal(sent.length, before + 1);
+  const no = await call({ op: "start", feature: "build", code: pass });
   assert.equal(no.status, 403, "実験機能の券がないと頼めない");
-  const no2 = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: makeToken("deck") } });
-  assert.equal(no2.status, 403, "デッキ機能の券では頼めない");
+  const no2 = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: labT } });
+  assert.equal(no2.status, 401, "実験機能のパスワードでは開かない");
   const no3 = await call({ op: "start", feature: "build", tokens: { lab: labT } });
-  assert.equal(no3.status, 401, "パスワードがないと頼めない");
-  const no4 = await call({ op: "start", feature: "build", code: "WRONG", tokens: { lab: labT } });
-  assert.equal(no4.status, 401);
-  assert.equal(sent.length, before, "LINE には送らない");
-  const r = await call({ op: "start", feature: "build", code: PASS, tokens: { lab: labT } });
+  assert.equal(no3.status, 401);
+  assert.equal(sent.length, before + 1, "パスワードが合うまで LINE には送らない");
+  const r = await call({ op: "start", feature: "build", code: pass.toLowerCase(), tokens: { lab: labT } });
   assert.equal(r.status, 200);
-  assert.match(sent[before], /CPUと構築する/);
-  const otp = sent[before].match(/(\d{6})/)[1];
+  assert.match(sent[before + 1], /CPUと構築する/);
+  const otp = sent[before + 1].match(/(\d{6})/)[1];
   const good = await call({ op: "verify", feature: "build", rid: r.body.rid, otp, tokens: { lab: labT } });
   assert.equal(good.status, 200);
   assert.ok(tokenOk(good.body.token, "build"));

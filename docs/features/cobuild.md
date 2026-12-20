@@ -1,7 +1,7 @@
 # CPUと構築する（試作・2026-12-20〜）
 
 実験機能（CPU対戦）を開いた端末だけ。解放は設定の「実験機能」と同じ場所の「CPUと構築する」の行（BattleRecord.jsx の unlockBox("build")。開いたら行ごと出さない）か、デッキの入口のタイルから。入口はデッキのタイル「CPUと構築する」（BattleRecord.jsx の deckHub "cobuild" → src/build/BuildScreen.jsx を遅れて読む）。
-- 解放：デッキ機能・実験機能と同じ流れ（2026-12-20 ユーザー指示）。実験機能と同じパスワード＋実験機能の券（dmlog_unlock_lab）をサーバーで確かめてから持ち主の LINE に6桁のコード。回数の制限（接続元15分10回・LINE 送信1時間6回・1つのコード5回）もほかと共通 → 券 dmlog_unlock_build・印 dmlog_build_on（api/unlock.js の feature "build"・cpuLock.js の startBuildUnlock / finishBuildUnlock / buildOn）。起動時の checkUnlocks で実験機能の券ごと確かめる。サーバーの準備がまだならほかと同じく端末だけの判定（実験機能のパスワード）。書き出しには入れない。
+- 解放：デッキ機能・実験機能と同じ流れ（2026-12-20 ユーザー指示）。CPUと構築する専用のパスワード（実験機能とは別。2026-12-20 ユーザー指示）＋実験機能の券（dmlog_unlock_lab）をサーバーで確かめてから持ち主の LINE に6桁のコード。パスワードはどこにも保存せず、サーバーの鍵から作る（api/unlock.js の buildPass。鍵か PASS_VER を変えると変わる）。持ち主の LINE に送るのは「パスワードをLINEに送る」（op sendpass・実験機能の券が要る・全体で1日1回）。回数の制限（接続元15分10回・LINE 送信1時間6回・1つのコード5回）もほかと共通 → 券 dmlog_unlock_build・印 dmlog_build_on（api/unlock.js の feature "build"・cpuLock.js の startBuildUnlock / finishBuildUnlock / buildOn）。起動時の checkUnlocks で実験機能の券ごと確かめる。サーバーの準備がまだなら開けない（パスワードがサーバーにしかないため）。書き出しには入れない。
 - 流れ：①聞き取り（buildHear.js：軸・レギュレーション・捨ててよい対面・入れたい/使いたくない・好み。読めない答えは端末の Gemini キーで読む）②案（buildGen.js：定番型・王道・速攻・受け重視・ランプ・踏み倒し・環境メタ・新案から型のちがう5〜10個）③選ぶ ④CPUの試合（buildTest.js：src/cpuSim.js の簡単な対戦を読むだけで使い、環境の各デッキに40試合。侵略・メクレイドなどで早く出せるカードはコストを直して cardCache に入れる）⑤直す（抜く/入れる＋一言）→ 試し直す。
 - カードの理解（buildCards.js）：役わり（初動・加速・ドロー・除去・受け・軽減・墓地肥やし・踏み倒し・切り札など）、出し方（侵略・革命チェンジ・D・D・D・キリフダッシュ・J・O・E・シンパシー・G・ゼロ・墓地から・進化）、ほかのカードにしてあげられること（メクレイド・手札/山札から踏み倒し・墓地から出す・軽減・墓地肥やし）、つながり（linkOf）と実際に出せるターン（landTurn）。
 - 安定感（buildSolo.js）：一人回しで初動ターン・事故率（2・3ターン目に何も使えない）・切り札の着地ターンの分布と出し方、起点のカードを1枚増減したときの変化（enablerNeeds）。

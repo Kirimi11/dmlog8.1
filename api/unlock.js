@@ -10,7 +10,8 @@
 //   POST { op: "start", feature, code }            → { rid } LINE にコードを送った / 401 code / 429 limit / 502 line / 503 off
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
-//   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、実験機能のパスワードを確かめて LINE にコードを送る
+//   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
+//   POST { op: "sendpass", feature: "build", tokens: { lab } }     → CPUと構築するのパスワードを持ち主の LINE に送る（全体で1日1回。429 passlimit）
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -18,9 +19,10 @@ const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TO
 const FEATURES = {
   deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
   lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "実験機能（CPU対戦）" },
-  // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能と同じもの。
+  // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能とは別（ユーザー指示）。
+  // パスワードはどこにも置かず、サーバーの鍵から毎回作る（buildPass）。持ち主の LINE にだけ送れる（op "sendpass"・1日1回）。
   // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
-  build: { needs: "lab", salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", name: "CPUと構築する" },
+  build: { needs: "lab", derived: true, name: "CPUと構築する" },
 };
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
@@ -97,6 +99,17 @@ function secret() {
   const s = process.env.UNLOCK_SECRET || `${process.env.LINE_CHANNEL_ACCESS_TOKEN || ""}|${TOKEN || ""}`;
   return sha("dmlog-unlock-key:" + s);
 }
+// CPUと構築するのパスワード：サーバーの鍵から作る12文字（まぎらわしい字なし）。平文はどこにも保存しない。
+// 鍵（UNLOCK_SECRET など）を変えるとパスワードも変わる。PASS_VER を上げても変えられる
+const PASS_VER = "v1";
+const PASS_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function buildPass() {
+  const h = createHmac("sha256", secret()).update("dmlog-build-pass:" + PASS_VER).digest();
+  let out = "";
+  for (let i = 0; i < 12; i++) out += PASS_ABC[h[i] % PASS_ABC.length];
+  return out;
+}
+const passOk = (f, code) => (FEATURES[f].derived ? sameHex(sha("p:" + code), sha("p:" + buildPass())) : sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase()));
 const b64 = (s) => Buffer.from(s).toString("base64url");
 const sign = (body) => createHmac("sha256", secret()).update(body).digest("base64url");
 export function makeToken(f, now = Date.now()) {
@@ -170,7 +183,7 @@ export default async function handler(req, res) {
     if (op === "start") {
       if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
       const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-      if (!code || !sameHex(sha(FEATURES[f].salt + code), String(process.env[FEATURES[f].env]).toLowerCase())) return res.status(401).json({ error: "code" });
+      if (!code || !passOk(f, code)) return res.status(401).json({ error: "code" });
       if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
       const otp = String(randomInt(0, 1e6)).padStart(6, "0");
       const rid = randomBytes(16).toString("hex");
@@ -182,6 +195,24 @@ export default async function handler(req, res) {
         return res.status(502).json({ error: "line" });
       }
       return res.status(200).json({ rid });
+    }
+    if (op === "sendpass") {
+      if (!FEATURES[f].derived) return res.status(400).json({ error: "bad" });
+      if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
+      // 全体で1日1回（連打しても LINE に何度も送らない）
+      const [first] = await redis([["SET", "dmun:passsent:" + f, "1", "EX", "86400", "NX"]]);
+      if (!first) return res.status(429).json({ error: "passlimit" });
+      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) {
+        await redis([["DEL", "dmun:passsent:" + f]]);
+        return res.status(429).json({ error: "limit" });
+      }
+      try {
+        await linePush(`DmLogの「${FEATURES[f].name}」のパスワード：${buildPass()}\n設定の「${FEATURES[f].name}」に入れると、次にLINEで6桁のコードが届きます。このパスワードは誰にも教えないでください。`);
+      } catch {
+        await redis([["DEL", "dmun:passsent:" + f]]);
+        return res.status(502).json({ error: "line" });
+      }
+      return res.status(200).json({ sent: true });
     }
     if (op === "verify") {
       const rid = String(body.rid || "");
