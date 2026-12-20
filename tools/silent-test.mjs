@@ -86,6 +86,12 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(/ONCE:tap/.test(E3.cleanText(card("ボルバルザーク・紫電・ドラゴン").e)), "紫電・ドラゴン：はじめてタップした時は前からの読み方（ONCE）で動く（重ねて読まない）");
 }
 
+// ⑦ 3回目：ほかで動いている常在の文を「自動では処理しません」に出さない
+{
+  const S2b = await import(new URL("../src/fx/s2.js", import.meta.url).href);
+  ok(!S2b.restrictNotesS2(card("神聖牙 US パンク")).some((t) => /エグザイル/.test(t)), "エグザイルの名前の制限は a20 が止めるので「手で確かめる」に出さない");
+}
+
 // ④ ループの省略（マナが全部アンタップする・特定のカード以外アンタップできる）
 {
   const mk = (tapM, tapB) => ({ turn: 3, z: { mana: ["m1", "m2", "m3"], battle: ["b1", "b2"], hand: ["h1"], grave: [], shield: [], deck: [] }, cards: { m1: { n: "M", tap: tapM[0] }, m2: { n: "M", tap: tapM[1] }, m3: { n: "N", tap: tapM[2] }, b1: { n: "X", tap: tapB[0] }, b2: { n: "Y", tap: tapB[1] }, h1: { n: "H" } } });
