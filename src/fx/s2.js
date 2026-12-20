@@ -15,7 +15,7 @@
 //   redirS2(card)           … 「このクリーチャーをアンタップして、相手クリーチャーの攻撃先を〜に変更してもよい」
 //   restrictionS2(line)     … restrictionOf が読まない書き方（「各ターン、相手は〜」「自分のターン中、相手は〜」）
 //   battleSafeS2(card, o)   … 「バトル中、このクリーチャーは破壊されない」（ブロック中・攻撃中も）
-import { parseFilter, matchFilter, restrictionOf } from "../effects.js";
+import { parseFilter, matchFilter, restrictionOf, oppTapIn } from "../effects.js";
 
 const sentCache = new Map();
 // カードの（表の面の）文を、行の頭の ■ と（ ）の説明を除いて、文ごとに分ける
@@ -328,6 +328,9 @@ export function restrictNotesS2(card) {
     // 担当 silent：ほかで自動で処理している文は「手で確かめる」に出さない
     //   エグザイルの名前の制限（a20 の exileBlocked）・タマシード/クリーチャーの「〜なければクリーチャーとして扱わない」（SoloPlay の tamaCreRule）
     if (/^自分の他の、?名前に《[^》]+》とある(?:エグザイル・)?クリーチャー(?:は|を)、?(?:バトルゾーンに)?出(?:せない|すことはできない)$/.test(s)) return false;
+    // 相手のクリーチャーはタップして出る（effects.js の oppTapIn が読み、SoloPlay が対戦で相手に伝える）
+    if (/タップして(?:バトルゾーンに)?出る$|タップして置かれる$/.test(s) && oppTapIn({ e: s + "。" }).length) return false;
+    if (/^相手のカードはマナゾーンにタップして置かれる$/.test(s)) return false; // SoloPlay の盤面の送り（mt）で相手に伝える
     if (/^(?:自分の、?(?:光|水|闇|火|自然)の、?クリーチャーまたは(?:(?:光|水|闇|火|自然)の)?タマシードが合計\d+つ以上|自分の墓地にカードが\d+枚以上)なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない$/.test(s)) return false;
     if (!NOTE_RX.test(s) || /時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return false;
     const one = { ...card, e: s + "。", b: [] };
