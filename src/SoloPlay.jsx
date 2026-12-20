@@ -11774,15 +11774,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       L.asked.add(key);
       L.ids[key] = ids.slice();
       r.wait = Date.now() + 5000;
+      const W = (() => { try { return (window.__dmlogCpuLook = window.__dmlogCpuLook || { ask: 0, ans: 0, none: 0, chg: 0, ms: 0 }); } catch { return {}; } })(); // 確かめる用（tools/bot-cpuvs.mjs が数える）
+      W.ask++;
+      const t0 = Date.now();
       askLook(q)
-        .then((a) => (L.ans[key] = a))
+        .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))
         .catch(() => (L.ans[key] = null))
         .finally(() => (r.wait = 0));
       return { wait: true };
     };
     const rlKeep = () => (Array.isArray(ctx.rlRec) ? ctx.rlRec.length : -1);
     const rlBack = (n) => n >= 0 && Array.isArray(ctx.rlRec) && ctx.rlRec.length > n && ctx.rlRec.splice(n);
-    const lookSay = (text, a) => change(`CPU（先読み）：${text}（試しに打った勝率 ${Math.round(a.rate[0] * 100)}%→${Math.round(a.rate[a.best] * 100)}%）`, () => {});
+    const lookSay = (text, a) => (window.__dmlogCpuLook && window.__dmlogCpuLook.chg++, 0) || change(`CPU（先読み）：${text}（試しに打った勝率 ${Math.round(a.rate[0] * 100)}%→${Math.round(a.rate[a.best] * 100)}%）`, () => {});
     // 覚えた順番で動く：チャージ→召喚→攻撃（「召喚のあとでチャージ」「召喚より先に攻撃」も覚えていれば、その順）
     const chargeStep = () => {
       // 担当 お手本：このターンにお手本で人がマナに置いていたら、お手本をやめたあとでもう1枚置かない

@@ -80,7 +80,10 @@ try {
     if (why === "決着") tot.done++;
     tot.err += errs.length; tot.req += st.req;
     (st.reqs || []).forEach((t) => (reqAll[t] = (reqAll[t] || 0) + 1));
-    console.log(`${why === "止まり" || errs.length ? "NG" : "OK"} ${g + 1}. ${a.name} 対 ${b.name}：${why}（${st.won || "-"}）ターン${st.ends} 通信${st.n} 手で処理の依頼${st.req}${errs.length ? " エラー" + errs.length + "：" + errs[0] : ""}`);
+    // CPUの先読み（担当 cpurl）：聞いた・答えがあった・答えがなかった・手を変えた回数と、1回の考える時間
+    const lk = (await Promise.all(pg.frames().map((f) => f.evaluate(() => window.__dmlogCpuLook || null).catch(() => null)))).filter(Boolean).reduce((a, x) => ({ ask: a.ask + x.ask, ans: a.ans + x.ans, none: a.none + x.none, chg: a.chg + x.chg, ms: a.ms + x.ms }), { ask: 0, ans: 0, none: 0, chg: 0, ms: 0 });
+    const lkT = lk.ask ? `・先読み ${lk.ask}回（答え${lk.ans}・なし${lk.none}・手を変えた${lk.chg}・平均${Math.round(lk.ms / Math.max(1, lk.ans + lk.none))}ミリ秒）` : "";
+    console.log(`${why === "止まり" || errs.length ? "NG" : "OK"} ${g + 1}. ${a.name} 対 ${b.name}：${why}（${st.won || "-"}）ターン${st.ends} 通信${st.n} 手で処理の依頼${st.req}${lkT}${errs.length ? " エラー" + errs.length + "：" + errs[0] : ""}`);
     if (why !== "決着" && process.env.BOT_SHOT) { await pg.screenshot({ path: `/tmp/bot-stall-${g}.png` }); console.log((await pg.evaluate((id) => window.__botLog(id), id)).slice(-600)); }
     await ctx.close();
   }
