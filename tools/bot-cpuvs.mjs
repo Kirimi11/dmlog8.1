@@ -63,7 +63,7 @@ try {
     const errs = [];
     pg.on("pageerror", (e) => errs.push(String(e.message || e).slice(0, 160)));
     pg.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource|api\//.test(m.text())) errs.push(m.text().slice(0, 160)); });
-    for (let k = 0; ; k++) { try { await pg.goto(`http://localhost:${port}/bot.html`, { waitUntil: "domcontentloaded", timeout: 90000 }); break; } catch (e) { if (k >= 2) throw e; await pg.waitForTimeout(3000); } }
+    for (let k = 0; ; k++) { try { await pg.goto(`http://127.0.0.1:${port}/bot.html`, { waitUntil: "domcontentloaded", timeout: 90000 }); break; } catch (e) { if (k >= 2) throw e; await pg.waitForTimeout(3000); } }
     const id = "bot" + g + Date.now().toString(36);
     await pg.evaluate(([id, a, b]) => window.__botStart(id, a, b), [id, a, b]);
     const t0 = Date.now(); let last = -1, lastAt = Date.now(), st = null, why = "時間切れ";

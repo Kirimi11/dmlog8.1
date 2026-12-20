@@ -102,6 +102,20 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(ms && ms.k === "oact" && ms.atkNow && ms.f.pmax === 3000, "流れ星ムサシ：攻撃している相手のパワー3000以下を破壊");
 }
 
+// ⑨ 5回目：パワー・コストの合計がN以下になるように選ぶ（書き方のゆれ）
+{
+  const E5 = await import(new URL("../src/effects.js", import.meta.url).href);
+  const f = (t) => (E5.parseFace(t, "spell").steps || [])[0] || {};
+  const a = f("パワーの合計が7000以下になるように相手のクリーチャーを2体まで選び、破壊する。");
+  ok(a.k === "oact" && a.sumPow === 7000 && a.n === 2 && a.to === "grave", "パワーの合計が先に来る書き方（アークゼオス）");
+  const b = f("コストの合計が9以下になるように、相手のクリーチャーを2体まで選び、破壊する。");
+  ok(b.k === "oact" && b.sumMax === 9 && b.n === 2, "コストの合計（怒像アゲ）");
+  const c = f("相手のクリーチャーを、パワーの合計が4000以下になるように好きな数選ぶ。それらをすべて破壊する。");
+  ok(c.k === "oact" && c.sumPow === 4000 && c.n === 99, "「選ぶ。それらをすべて破壊する」（スクラッパーレッド）");
+  const d = f("相手のクリーチャーをコストの合計が5以下になるように好きな数選び、持ち主のマナゾーンに置く。");
+  ok(d.k === "oact" && d.sumMax === 5 && d.to === "mana", "コストの合計・マナゾーンに置く（リャンジャオ）");
+}
+
 // ④ ループの省略（マナが全部アンタップする・特定のカード以外アンタップできる）
 {
   const mk = (tapM, tapB) => ({ turn: 3, z: { mana: ["m1", "m2", "m3"], battle: ["b1", "b2"], hand: ["h1"], grave: [], shield: [], deck: [] }, cards: { m1: { n: "M", tap: tapM[0] }, m2: { n: "M", tap: tapM[1] }, m3: { n: "N", tap: tapM[2] }, b1: { n: "X", tap: tapB[0] }, b2: { n: "Y", tap: tapB[1] }, h1: { n: "H" } } });
