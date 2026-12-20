@@ -83,6 +83,11 @@ try {
     // CPUの先読み（担当 cpurl）：聞いた・答えがあった・答えがなかった・手を変えた回数と、1回の考える時間
     const lk = (await Promise.all(pg.frames().map((f) => f.evaluate(() => window.__dmlogCpuLook || null).catch(() => null)))).filter(Boolean).reduce((a, x) => ({ ask: a.ask + x.ask, ans: a.ans + x.ans, none: a.none + x.none, chg: a.chg + x.chg, ms: a.ms + x.ms }), { ask: 0, ans: 0, none: 0, chg: 0, ms: 0 });
     const lkT = lk.ask ? `・先読み ${lk.ask}回（答え${lk.ans}・なし${lk.none}・手を変えた${lk.chg}・平均${Math.round(lk.ms / Math.max(1, lk.ans + lk.none))}ミリ秒）` : "";
+    // CPUの狙い（担当 cpurl）：判断の記録（dmlog_cpu_think）の狙いの数と、構築意図が入った数
+    const th = await pg.evaluate(() => { try { const a = JSON.parse(localStorage.getItem("dmlog_cpu_think") || "[]"); const aims = a.filter((x) => x.kind === "aim"); return { aims: aims.length, it: aims.filter((x) => x.aim && x.aim.intent).length, last: aims.length ? aims[aims.length - 1].aim.text + "／" + (aims[aims.length - 1].aim.why || "") : "" }; } catch { return null; } }).catch(() => null);
+    const itd = (await Promise.all(pg.frames().map((f) => f.evaluate(() => window.__dmlogCpuIntent || null).catch(() => null)))).filter(Boolean);
+    console.log(`   構築意図：${JSON.stringify(itd).slice(0, 200)}`);
+    if (th && th.aims) console.log(`   狙い ${th.aims}回（構築意図あり ${th.it}）：${th.last.slice(0, 90)}`);
     console.log(`${why === "止まり" || errs.length ? "NG" : "OK"} ${g + 1}. ${a.name} 対 ${b.name}：${why}（${st.won || "-"}）ターン${st.ends} 通信${st.n} 手で処理の依頼${st.req}${lkT}${errs.length ? " エラー" + errs.length + "：" + errs[0] : ""}`);
     if (why !== "決着" && process.env.BOT_SHOT) { await pg.screenshot({ path: `/tmp/bot-stall-${g}.png` }); console.log((await pg.evaluate((id) => window.__botLog(id), id)).slice(-600)); }
     await ctx.close();

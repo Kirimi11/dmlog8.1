@@ -11001,8 +11001,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               const lk = (n) => { const x = rows.find((y) => y.n === n); return x ? x.c : null; };
               if (r.itSig === sig) r.it = m.intentOf({ cards, intent: saved && saved.intent }, lk);
               if (r.it && r.dctx) r.dctx = { ...r.dctx, intent: r.it };
+              window.__dmlogCpuIntent = { ok: !!r.it, src: r.it && r.it.src, type: r.it && r.it.type, n: cards.length };
             })
-            .catch(() => {});
+            .catch((e) => (window.__dmlogCpuIntent = { ok: false, err: String((e && e.message) || e).slice(0, 120) }));
         }
         if (r.it && r.dctx) r.dctx = { ...r.dctx, intent: r.it };
       } catch {
