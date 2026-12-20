@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, deckOn, startUnlock, finishUnlock, checkUnlocks } from "./cpuLock.js";
+import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import BuildPassSend from "./build/BuildPassSend.jsx"; // CPUと構築するのパスワードを LINE で受け取る欄（CPU機能のパスワードが合ったときだけ）
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
+// CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
+const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
@@ -1618,7 +1621,7 @@ function drawToCompressedDataUrl(img, maxDim, quality) {
 const SUGGESTION_FIELDS = ["opponent", "myDeck", "opponentDeck", "tournament"];
 const EMPTY_SUGGESTIONS = { opponent: {}, myDeck: {}, opponentDeck: {}, tournament: {} };
 // 書き出し・読み込みで引き継ぐ、端末に置いているほかのデータ（CPU対戦の記録・CPU用のデッキ・一人回しの設定・合言葉・カードのよく使う順・絵柄など）
-const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_cpu_first"]; // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
+const LOCAL_EXTRA_KEYS = ["dmlog_fmt_reclass", "dmlog_cpu_prof", "dmlog_cpu_deck", "dmlog_cpu_chat", "dmlog_cpu_deckinfo", "dmlog_cpu_games", "dmlog_cpu_princ", "dmlog_solo_opt", "dmlog_vs_passes", "dmlog_card_usage", "dmlog_card_art", "dmlog_theme", "dmlog_cpu_mydeck", "dmlog_deck_sort", "dmlog_deck_layout", "dmlog_deck_image_layout", "dmlog_loops", "dmlog_cpu_rl", "dmlog_cpu_rl_opt", "dmlog_build_learn", "dmlog_build_owned", "dmlog_cpu_first"]; // CPUと構築する：直しの記録・持っているカード // 担当 cpurl：CPUのAIのモデル（まとめは学習した対戦の多いほう）とその設定（この端末のまま） // 担当 cpureset：CPU対戦の先攻・後攻（設定なので読み込みはこの端末のまま） // 担当 loop2：保存したループ // 担当 ui7：前にCPU対戦で使ったデッキ・デッキの並べ方も
 const readLocalExtras = () => {
   const out = {};
   LOCAL_EXTRA_KEYS.forEach((k) => {
@@ -2451,32 +2454,38 @@ export default function BattleRecord() {
   const [deckCode, setDeckCode] = useState("");
   const [deckMsg, setDeckMsg] = useState("");
   // 開くときの2段目（LINE に届いた6桁のコード）。rid があるあいだは、コードの入力欄を出す
-  const [unlockStep, setUnlockStep] = useState({ deck: null, lab: null });
+  const [unlockStep, setUnlockStep] = useState({ deck: null, lab: null, build: null });
+  // CPUと構築する（実験機能を開いた端末だけ。開き方はほかと同じ：実験機能のパスワード → LINE に届く6桁のコード）
+  const [buildOk, setBuildOk] = useState(() => buildOn());
+  const [buildCode, setBuildCode] = useState("");
+  const [buildMsg, setBuildMsg] = useState("");
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
   const unlockBox = (f) => {
     const isDeck = f === "deck";
-    const code = isDeck ? deckCode : labCode;
-    const setCode = isDeck ? setDeckCode : setLabCode;
-    const setMsg = isDeck ? setDeckMsg : setLabMsg;
+    const isBuild = f === "build";
+    const code = isBuild ? buildCode : isDeck ? deckCode : labCode;
+    const setCode = isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
+    const setMsg = isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
     const rid = unlockStep[f];
     const done = () => {
       setCode("");
       setUnlockStep((s) => ({ ...s, [f]: null }));
-      if (isDeck) setDeckOk(deckOn());
+      if (isBuild) setBuildOk(buildOn());
+      else if (isDeck) setDeckOk(deckOn());
       else {
         setLabOk(labOn());
         setDeckOk(deckOn());
       }
-      setMsg(isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
+      setMsg(isBuild ? "CPUと構築するが使えるようになりました（「デッキ」の画面にあります）" : isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
     };
-    const errText = { code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
+    const errText = { need: "先に実験機能（CPU対戦）を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
     const go = async () => {
       if (unlockBusy || !String(code).trim()) return;
       setUnlockBusy(true);
       try {
         if (!rid) {
-          const r = await startUnlock(f, code);
+          const r = isBuild ? await startBuildUnlock(code) : await startUnlock(f, code);
           if (r.ok) done();
           else if (r.step === "otp") {
             setCode("");
@@ -2484,7 +2493,7 @@ export default function BattleRecord() {
             setMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
           } else setMsg(errText[r.error] || errText.net);
         } else {
-          const r = await finishUnlock(f, rid, code);
+          const r = isBuild ? await finishBuildUnlock(rid, code) : await finishUnlock(f, rid, code);
           if (r.ok) done();
           else {
             if (r.error === "expired" || r.error === "limit") {
@@ -2504,7 +2513,7 @@ export default function BattleRecord() {
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
           placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
-          aria-label={(isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
+          aria-label={(isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}
@@ -2651,6 +2660,7 @@ export default function BattleRecord() {
         if (!live) return;
         setDeckOk(r.deck);
         setLabOk(r.lab);
+        setBuildOk(!!r.build);
       })
       .catch(() => {});
     return () => {
@@ -6719,7 +6729,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot]] : []),
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles]] : []),
           ];
           return (
             <section style={{ margin: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -6805,6 +6815,20 @@ export default function BattleRecord() {
                   デッキを選ぶ
                 </button>
               </div>
+            </section>
+          );
+        }
+        if (deckHub === "cobuild") {
+          if (!labOk) {
+            setTimeout(() => setDeckHub("home"), 0);
+            return null;
+          }
+          return (
+            <section style={{ margin: "12px 16px" }}>
+              {back}
+              <React.Suspense fallback={<div style={{ padding: 16, fontSize: 13, color: th("#8a7a5c") }}>読み込んでいます…</div>}>
+                <BuildScreen lists={deckLists} onSave={persistDeckLists} metaShares={externalMetaShares} deckProfiles={deckProfiles} />
+              </React.Suspense>
             </section>
           );
         }
@@ -6915,6 +6939,8 @@ export default function BattleRecord() {
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
+            // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
+            ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -6932,6 +6958,19 @@ export default function BattleRecord() {
                 </div>
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key === "cobuild" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（下でCPU機能のパスワードを入れると持ち主のLINEに届きます）を入れると、LINEに届くコードで使えます。</span>
+                  </span>
+                </div>
+                {unlockBox("build")}
+                {!unlockStep.build && <BuildPassSend color={th("#b5432e")} inputStyle={styles.input} />}
+                {buildMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{buildMsg}</div>}
               </div>
             ) : key === "lab" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
