@@ -78,7 +78,7 @@ export function extra_d8(s0, ctx) {
         k: "modes", ifPrev: false, n: 1, rep: false, text: "プレイヤーを1人選び、そのプレイヤーの墓地を超次元ゾーンに置いてもよい",
         options: [
           { text: "自分の墓地を超次元ゾーンに置く", steps: [{ k: "all", from: "grave", to: "hyper", bottom: false, tap: false, may: false, f: {}, cond: "墓地のカード" }] },
-          { text: "相手の墓地を超次元ゾーンに置く", steps: [{ k: "opp", text: "相手の墓地のカードをすべて、相手の超次元ゾーンに置く" }] },
+          { text: "相手の墓地を超次元ゾーンに置く", steps: [{ k: "oact", who: "all", zone: "grave", n: 99, upTo: false, may: false, f: {}, tapf: null, cond: "墓地のカード", to: "hyper", text: "相手の墓地のカードをすべて、相手の超次元ゾーンに置く" }] /* 常在2：相手の画面で動かす */ },
           { text: "置かない", steps: [] },
         ],
       },

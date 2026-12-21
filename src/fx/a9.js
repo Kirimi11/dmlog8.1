@@ -79,7 +79,7 @@ export function extra_a9(s0, ctx) {
         k: "modes", n: 1, rep: false, ifPrev: false, a9: MARK, text: "プレイヤーを1人選び、その墓地からカードを2枚まで選んで山札に加えてシャッフルする",
         options: [
           { text: "自分を選ぶ", steps: [{ k: "pick", from: "grave", n: 2, upTo: true, may: false, to: "deck", bottom: false, f: {}, cond: "山札に加える墓地のカード" }, { k: "shuffle" }] },
-          { text: "相手を選ぶ", steps: [{ k: "opp", text: "相手の墓地からカードを2枚まで選び、相手はそれを山札の一番上に置いてシャッフルする" }] },
+          { text: "相手を選ぶ", steps: [{ k: "oact", who: "me", zone: "grave", n: 2, upTo: true, may: true, f: {}, tapf: null, cond: "相手の墓地のカード", to: "deck", shuf: true, text: "相手の墓地からカードを2枚まで選び、相手はそれを山札の一番上に置いてシャッフルする" }] /* 常在2：相手の画面で動かしてシャッフル（vsApply の shuf） */ },
         ],
       },
     ];

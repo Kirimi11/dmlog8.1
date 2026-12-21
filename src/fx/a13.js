@@ -116,7 +116,7 @@ export function extra_a13(s0) {
       { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { word: "タマシード" }, cond: "残す自分のタマシード" },
       { k: "fxa", op: "a13keep", text: "残すタマシードを覚える" },
       { k: "fxa", op: "a13keepKill", text: "選ばなかった自分のクリーチャーとタマシードをすべて破壊する" },
-      { k: "opp", text: "相手は自身のクリーチャー1体とタマシードを1枚選び、選ばなかったクリーチャーとタマシードをすべて破壊する" },
+      { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", bottom: false, f: { type: "クリーチャー" }, cond: "残すクリーチャー", keep: true, forOpp: true }, { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", bottom: false, f: { word: "タマシード" }, cond: "残すタマシード", keep: true, forOpp: true }], f: {}, tapf: null, cond: "", text: "相手は自身のクリーチャー1体とタマシードを1枚選び、選ばなかったクリーチャーとタマシードをすべて破壊する" } /* 常在2：相手の画面で処理（h3 の keep） */,
     ];
 
   return null;

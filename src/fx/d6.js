@@ -81,7 +81,7 @@ export function extra_d6(s0, ctx) {
 function extraD6(s) {
   let m;
   // 「攻撃クリーチャーを破壊し、カードを2枚引く」（絡新婦：ブロックした時）
-  if ((m = s.match(/^攻撃クリーチャーを破壊し、カードを(\d+)枚引く$/))) return [{ k: "opp", text: "ブロックされた攻撃クリーチャーを破壊する" }, { k: "draw", n: +m[1], may: false, upTo: false }];
+  if ((m = s.match(/^攻撃クリーチャーを破壊し、カードを(\d+)枚引く$/))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: "ブロックされた攻撃クリーチャーを破壊する" } /* 常在2：いま攻撃している相手のクリーチャー */, { k: "draw", n: +m[1], may: false, upTo: false }];
   // 「自分のクリーチャーを2体まで選ぶ」（ソーラー・チャージャー）
   if ((m = s.match(/^自分のクリーチャーを(\d+)体まで選ぶ$/))) return [{ k: "pick", from: "battle", n: +m[1], upTo: true, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }];
   // 「自分のカードを1枚、マナゾーンまたはバトルゾーンから墓地に置いてもよい」（深淵の怖豪 キャッシュ＝キャラッシュ）
