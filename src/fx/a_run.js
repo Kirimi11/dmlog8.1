@@ -205,7 +205,7 @@ export function fxaRun(x, api) {
       const c = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && !(x.other && id === x.src));
       if (!c.length) return api.flash(`${x.text}：対象がありません`, 3000), [];
       const id = c[Math.floor(Math.random() * c.length)];
-      api.change(`効果：ランダムに選んだ${nm(s0, id)}を${x.to === "grave" ? "破壊" : x.to}`, (s) => api.place(s, id, x.to));
+      api.change(`効果：ランダムに選んだ${nm(s0, id)}を${{ grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く" }[x.to] || x.to}`, (s) => api.place(s, id, x.to));
       return [];
     }
     case "alone": {
