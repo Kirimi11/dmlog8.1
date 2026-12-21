@@ -2745,7 +2745,8 @@ export default function BattleRecord() {
   }, []);
   // サイコロは実験機能（CPU対戦）を開いた端末だけ。開いていないのにサイコロの画面なら、ホームへ
   useEffect(() => {
-    if (screen === "dice" && !labOk) setScreen("home");
+    // サイコロは2026-12-21 のユーザー指示で入口を消した（画面のコードは残してある）。開いていたらホームへ
+    if (screen === "dice") setScreen("home");
   }, [screen, labOk]);
   const [profileDeckListId, setProfileDeckListId] = useState(null);
   const [keyCards, setKeyCards] = useState([]);
@@ -7197,16 +7198,6 @@ export default function BattleRecord() {
             </>
           )}
         </section>
-          {labOk && (
-            <button onClick={() => goTab("dice")} style={{ ...styles.settingsItem, margin: "4px 20px 0", width: "calc(100% - 40px)", boxSizing: "border-box" }}>
-              <Dice5 size={18} color={th("#8a7a5c")} />
-              <span style={{ flex: 1, textAlign: "left" }}>
-                <span style={styles.settingsItemLabel}>サイコロ</span>
-                <span style={styles.settingsItemDesc}>チンチロのサイコロを振る</span>
-              </span>
-              <ChevronRight size={16} color={th("#a89c80")} />
-            </button>
-          )}
           </>
         );
       })()}
@@ -10965,8 +10956,7 @@ export default function BattleRecord() {
             ["points", "ポイント", Trophy],
             ["settings", "設定", SettingsIcon],
           ].filter(([key]) => key !== "deck" || deckOk).map(([key, label, Icon]) => {
-            // サイコロは「ポイント」の中に移したので、サイコロの画面では「ポイント」を選ばれた状態にする
-            const on = screen === key || (key === "points" && screen === "dice");
+            const on = screen === key;
             return (
             <button
               key={key}
