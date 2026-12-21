@@ -8982,11 +8982,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   //   引いた後に「同じ枚数をもう一度引いてもよい」を待機に入れる（はじめての1枚だけのものは、このターン最初のドローの時だけ）
   const drawDblEff = (s0, drawn, first) => {
     if (!opt.auto || !drawn) return null;
-    const RX = /^(?:各ターン、)?自分が(?:はじめて)?カードを(?:1枚)?引く時、(?:1枚のかわりに|かわりにカードを|かわりに)2枚引いてもよい$/;
-    const hit = s0.z.battle.find((id) => { const c = s0.cards[id]; if (!c || !c.up || !c.c || (c.seal || []).length) return false; return cleanText(c.c.e || "").split("\n").some((l) => { const t = l.trim().replace(/。$/, ""); return RX.test(t) && (!/はじめて/.test(t) || first); }); });
+    const RX = /^(?:レインボーナス\s*[:：]\s*)?(?:各ターン、)?自分が(?:はじめて)?カードを(?:1枚)?引く時、(自分の多色クリーチャーがあれば、)?(?:1枚のかわりに|かわりにカードを|かわりに)、?2枚引い(てから自分の手札を1枚捨て)?てもよい$/;
+    const multi = () => s0.z.battle.some((id) => s0.cards[id] && s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c) && civsOf(s0.cards[id].c).length >= 2);
+    let mt = null;
+    const hit = s0.z.battle.find((id) => { const c = s0.cards[id]; if (!c || !c.up || !c.c || (c.seal || []).length) return false; return cleanText(c.c.e || "").split("\n").some((l) => { const t = l.trim().replace(/。$/, ""); const m = t.match(RX); if (!m || (/はじめて/.test(t) && !first) || (m[1] && !multi())) return false; mt = { first: /はじめて/.test(t), disc: !!m[2] }; return true; }); }); // 常在2：カメヲロォル（多色があれば）・メーテル（引いてから捨てる）
     if (hit == null) return null;
-    const firstOnly = cleanText(s0.cards[hit].c.e || "").includes("はじめてカードを");
-    const n = firstOnly ? 1 : drawn;
+    const n = mt.first ? 1 : drawn;
+    if (mt.disc) return mkEff(hit, s0.cards[hit].n, [{ k: "draw", n, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${n}枚引いて、手札を${n}枚捨てる` }, { k: "pick", from: "hand", n, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", ifPrev: true }], "drawdbl");
     return mkEff(hit, s0.cards[hit].n, [{ k: "draw", n, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${n}枚引く` }], "drawdbl");
   };
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
