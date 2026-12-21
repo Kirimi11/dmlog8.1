@@ -171,6 +171,16 @@ export function extra_d8(s0, ctx) {
 
 // ---------- 数える（dynN の { d8 }） ----------
 export function perD8(p, s0, src, o) {
+  if (p.d8 === "myCardCivs") {
+    // 常在2：バトルゾーンにある自分のカード（クリーチャー以外も）の文明の数（すべってコロバナナ）
+    const set = new Set();
+    s0.z.battle.forEach((id) => {
+      const c = s0.cards[id];
+      if (!c || c.up === false || !c.c) return;
+      [c.c, ...(c.c.b || [])].forEach((f) => (f.c || c.c.c || []).forEach((x) => CIVS.forEach((v) => String(x).includes(v) && set.add(v))));
+    });
+    return set.size;
+  }
   if (p.d8 === "myCivs") {
     // 自分のクリーチャーが持つ文明の数（無色は数えない）
     const set = new Set();
