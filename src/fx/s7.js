@@ -19,6 +19,7 @@ import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from
 import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
+import { normH2Mad } from "./handes2.js"; // 常在2：マッドネスの書き方のゆれ
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
@@ -636,6 +637,7 @@ function doneElsewhere(card, s) {
   if (/^自分の他の、?名前に[《「][^》」]+[》」]とある(?:エグザイル・)?クリーチャーを(?:バトルゾーンに)?出すことはできない$/.test(s)) return true; // 担当 常在2：fx/a20.js の exileBlocked
   if (/^(?:(?:相手|自分)のターン中、)?(?:相手|自分)が(?:自身の)?(?:手札以外から)?(?:自身の)?マナゾーンにカードを置く時、かわりに(?:持ち主の)?(?:墓地|山札の下|手札)に置く$/.test(s)) return true; // 担当 常在2：handprot の manaRedirect // 担当 常在2：SoloPlay の対戦の盤面（qa）で止める
   if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
+  { const h = normH2Mad(s + "。"); if (h !== s + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（selfdisc で処理）
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
@@ -807,6 +809,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   { const k2 = k.replace(/^((?!これ|この|それ)(?:バトルゾーンにある)?(?:自分の|すべての)?[^、。「」]{1,24}?)は(?:すべて)?、?「[^」]+」を得、(.+?)(。|$)/, "$1は$2"); if (k2 !== k) return s7Auto(card, k2); } // 担当 常在2
+  { const h = normH2Mad(k + "。"); if (h !== k + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（ビンゴレ・サンフィストなど：selfdisc で処理）
   { const k3 = k.replace(/^バラバラエティ(\d+)[:：]/, "名前が異なる自分のクリーチャーが$1体以上あれば、").replace(/このクリーチャーは種族に[^、。]{1,20}を追加し、(バトル中、?破壊されない)/, "このクリーチャーは$1"); const im = k3.match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/); if (im && s7CondKnown(im[1])) return true; } // 常在2：条件つきの「バトル中破壊されない」（SoloPlay の battleMods）
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(k)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍
