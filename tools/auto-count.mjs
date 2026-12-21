@@ -10,7 +10,8 @@ const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const E = await import(R + "src/effects.js");
 const { A15_LIST } = await import(R + "src/fx/a15list.js");
-const { s7Notes, s7Auto } = await import(R + "src/fx/s7.js");
+const { s7Notes, s7Auto, s7Handled } = await import(R + "src/fx/s7.js");
+const { selfSummonBan } = await import(R + "src/fx/selfban.js");
 const { restrictNotesS2 } = await import(R + "src/fx/s2.js");
 const { boardNotesA15 } = await import(R + "src/fx/a15.js");
 const texts = JSON.parse(fs.readFileSync(R + "public/cards-text.json", "utf8"));
@@ -29,7 +30,7 @@ for (const n of Object.keys(texts).sort()) {
   const walk = (v) => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk); if (v.k === "manual") add("読めない", v.text); if (v.k === "opp") add("相手に頼む", v.text); if (v.k === "note" && v.memo) add("覚えておくだけ", v.text); if (v.k === "ask") add("条件を聞く", v.text); for (const k in v) if (v[k] && typeof v[k] === "object") walk(v[k]); };
   for (const m of MODES) { try { const r = E.effectsOf(card, m); if (r && r.steps) walk(r.steps); } catch (e) { add("エラー", e.message); } }
   for (const w of WATCH) { try { walk(E[w](card)); } catch (e) { add("エラー", e.message); } }
-  (A15_LIST[n] || []).forEach((t) => add("読めない「時」", t));
+  (A15_LIST[n] || []).filter((t) => !s7Handled(card, t) && !selfSummonBan({ e: t }).length).forEach((t) => add("読めない「時」", t)); // 担当 常在2：自動で処理するようになった文は数えない
   try { restrictNotesS2(card).filter((t) => !s7Auto(card, t)).forEach((t) => add("常在", t)); } catch {}
   try { s7Notes(card).forEach((t) => add("常在", t)); } catch {}
   try { boardNotesA15(card).forEach((t) => add("常在", t)); } catch {}

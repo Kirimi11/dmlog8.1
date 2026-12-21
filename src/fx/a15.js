@@ -150,7 +150,7 @@ function listedA15(card) {
 // いま起きたこと ev にかかわる文（o.self：このカード自身がかかわった・o.opp：相手側のカードがかかわった）
 export function trigNotesA15(card, ev, o = {}) {
   return listedA15(card)
-    .filter((x) => x.ev === ev && (x.self ? !!o.self : x.opp ? !!o.opp : true))
+    .filter((x) => x.ev === ev && (x.self ? !!o.self : x.opp ? !!o.opp : true) && !s7Handled(card, x.s)) // 担当 常在2：自動で処理する文は知らせない
     .map((x) => x.text);
 }
 // 盤面にある間ずっと知らせる文（出来事に結びつかない「〜時、」と、常在の文）
