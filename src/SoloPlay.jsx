@@ -3621,8 +3621,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
     // 担当 常在2：「相手は自身の山札からカードを墓地に置くことはできない」：山札に残す
-    if (to === "grave" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !o.force && opt.auto) {
-      const mb = myRules().find((r) => r.act === "mill");
+    if (to !== "hand" && to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !o.force && opt.auto) {
+      const mb = myRules().find((r) => r.act === "mill" && (r.all || to === "grave"));
       if (mb) {
         if (from === "look") place(s, id, "deck", { force: true });
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${mb.text}。《${s.cards[id].n}》は山札に残る`];
@@ -8281,8 +8281,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (bl && zoneOf(live.current, id) === "hand") return flash(`行動の制限：${bl.replace(/^(?:次の[^、]*まで|このターン)、/, "")}。《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられ" : "出せ"}ません`, 4500);
     }
     // 担当 常在2：「墓地から呪文を唱えられない」
-    if (mode === "spell" && zoneOf(live.current, id) === "grave") {
-      const gb = myRules().find((r) => r.from && restrictHits(r, faceOf(live.current.cards[id].c, "spell"), "spell", "grave"));
+    if (mode === "spell" && zoneOf(live.current, id) !== "hand") {
+      const zz = zoneOf(live.current, id) === "use" ? live.current.cards[id].uFrom || "hand" : zoneOf(live.current, id);
+      const gb = myRules().find((r) => r.from && restrictHits(r, faceOf(live.current.cards[id].c, "spell"), "spell", zz));
       if (gb) return flash(`行動の制限：${gb.text}。《${live.current.cards[id].n}》は唱えられません`, 4000);
     }
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
