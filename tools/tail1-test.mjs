@@ -110,8 +110,33 @@ const tkb = st({ battle: [[1, "滝水仙人"]], hand: [[2, jk]] });
 const tkh = S1.s1Hits(tka, tkb, ctx()).find((h) => h.d.ev === "bounce");
 ok(tkh && tkh.steps.some((y) => y.k === "borrow" && y.ref === "list" && y.ids.join() === "2"), "滝水仙人：戻ったカードの「出た時」の能力を使う");
 
+// ⑨ 2回目：言いかえ・ゴッドとリンク・ブレイクの数
+const A16 = await import(new URL("../src/fx/a16.js", import.meta.url).href);
+const S3 = await import(new URL("../src/fx/s3.js", import.meta.url).href);
+const ana = A16.godLinkA16(card("神帝アナ"));
+ok(ana.length === 1 && ana[0].steps[0].k === "oact" && ana[0].steps[0].who === "opp" && ana[0].steps[0].may, "神帝アナ：ゴッドとリンクした時、相手が選んで手札に戻す（してもよい）");
+ok(A16.godLinkA16(card("天神シャイン・バルキリー")).length === 1, "天神シャイン・バルキリー：前から自動（一覧から消した）");
+const bh = S3.s3AllBuffs(card("超竜バハム")).find((b) => b.bplus);
+ok(bh && bh.target === "self" && bh.per && bh.per.s3 && bh.per.s3.f, "超竜バハム：自分のドラゴノイド1体につき、シールドをさらに1つブレイク");
+const dt = w1("終断γ ドルテラ", "seal");
+ok(dt && dt.once === "each" && dt.steps[0].who === "rand", "終断γ ドルテラ：封印を墓地に置いた時、相手の手札をランダムに捨てる（各ターン1回）");
+const bg = w1("魔道凶獣バラムゲイナー", "enter");
+ok(bg && bg.zone === "grave" && bg.f.multi, "魔道凶獣バラムゲイナー：多色クリーチャーを召喚した時、墓地から手札に");
+ok(E.leaveWatchers(card("ゼロ・カイザー")).some((d) => d.steps.some((y) => y.k === "oact" && y.brk)), "ゼロ・カイザー：相手のシールドを1つブレイク");
+ok(E.bwinWatchers(card("零戦ガイアール・ゲキドラゴン")).some((d) => d.steps.some((y) => y.k === "oact" && y.brk)), "零戦ガイアール・ゲキドラゴン：相手のシールドを1つブレイク");
+ok((E.effectsOf(card("終末の覇王アザファウスト"), "attack").steps || []).some((y) => y.k === "oact" && y.keep && y.brk), "アザファウスト：相手のシールドを1つ残してブレイク");
+ok(E.leaveWatchers(card("宇宙巨匠ゼノン・ダヴィンチ")).some((d) => d.steps[0].k === "pick" && d.steps[0].from === "mana"), "宇宙巨匠ゼノン・ダヴィンチ：マナゾーンから出す");
+ok((E.effectsOf(card("ムラマサ・リザード"), "tt").steps || []).some((y) => y.k === "grant"), "ムラマサ・リザード：スピードアタッカーを与える");
+ok(E.ssAbility(card("災厄秘宝ゲジラ")).some((y) => y.k === "oact" && y.brk && y.n === 2), "災厄秘宝ゲジラ：SS 相手のシールドを2つブレイク");
+ok(E.evoInfo({ ...card("無敵巨兵グランダイバーX") }) && E.evoInfo(card("無敵巨兵グランダイバーX")).cond === "グレートメカオー", "グランダイバーX：グレートメカオーの上に進化");
+ok(E.evoPowers(card("ストップンの心絵")).some((a) => a.steps.some((y) => y.k === "oact" && y.to === "shield")), "ストップンの心絵：シンカパワーで相手のクリーチャーをシールド化");
+const sc = w1("減退の魔将スクリューマー", "omanadeck");
+const scs = st({ battle: [[1, "減退の魔将スクリューマー"]] });
+ok(sc && S1.s1OppHits(scs, { shield: [] }, { shield: [] }, [{ n: "ボルシャック・ドラゴン", from: "deck", to: "mana" }], ctx()).some((h) => h.d.ev === "omanadeck"), "スクリューマー：相手が山札からマナゾーンに置いた時");
+ok(!S1.s1OppHits(scs, { shield: [] }, { shield: [] }, [{ n: "ボルシャック・ドラゴン", from: "hand", to: "mana" }], ctx()).some((h) => h.d.ev === "omanadeck"), "スクリューマー：手札からのマナは誘発しない");
+
 // 読めるようになった文は a15list から消した
-for (const n of ["感応 TT-20", "光器クシナダ", "ノロイ 丙-三式", "要塞の覚醒者ルナ・アレグリア", "応援者 オシヤバミ", "TOYザマス", "巡霊者シリアス", "神帝スヴァ", "魚籠びっくん", "ディープ・パープルドラゴン", "黒神龍ヘル・オベル", "地獄魔槍 ブリティッシュ", "紅神龍ガルワインド", "黒神龍バズラデューダ", "緑神龍ソウルガルダス", "騒音機装DJアフロ・スピーカー", "レッド・ABYTHEN・カイザー", "ガチャンコ ブラックミニ", "奇術王エンドレス・パペット", "滝水仙人"])
+for (const n of ["感応 TT-20", "光器クシナダ", "ノロイ 丙-三式", "要塞の覚醒者ルナ・アレグリア", "応援者 オシヤバミ", "TOYザマス", "巡霊者シリアス", "神帝スヴァ", "魚籠びっくん", "ディープ・パープルドラゴン", "黒神龍ヘル・オベル", "地獄魔槍 ブリティッシュ", "紅神龍ガルワインド", "黒神龍バズラデューダ", "緑神龍ソウルガルダス", "騒音機装DJアフロ・スピーカー", "レッド・ABYTHEN・カイザー", "ガチャンコ ブラックミニ", "奇術王エンドレス・パペット", "滝水仙人", "天神シャイン・バルキリー", "神帝アナ", "超竜バハム", "終断γ ドルテラ", "魔道凶獣バラムゲイナー", "ゼロ・カイザー", "零戦ガイアール・ゲキドラゴン", "神滅恐皇グールギヌス", "ベノム・カプセル", "災厄秘宝ゲジラ", "堕チシ八叉ノ蛇神", "減退の魔将スクリューマー", "ストップンの心絵", "ルベル・ゴルギーニ", "無敵巨兵グランダイバーX"])
   ok(!A15_LIST[n], `${n}：「手で処理」の一覧に残っていない`);
 console.log(fail ? `NG ${fail}` : "すべて OK");
 process.exit(fail ? 1 : 0);

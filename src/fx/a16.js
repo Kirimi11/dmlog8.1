@@ -154,7 +154,10 @@ export function godLinkA16(card) {
   for (const l of linesOf(card)) {
     const m = l.match(GOD_RX);
     if (!m) continue;
-    const st = safeBody(m[1]);
+    // 担当 tail1：「相手にバトルゾーンにある自分自身のクリーチャーを1体選ばせ、持ち主の手札に戻してもよい」（神帝アナ）→ 戻させるかを選んでから、相手が選んで戻す
+    const may = /選ばせ、持ち主の手札に戻してもよい。?$/.test(m[1]);
+    const st0 = safeBody(m[1].replace(/^相手にバトルゾーンにある自分自身のクリーチャーを1体選ばせ、持ち主の手札に戻してもよい。?$/, "相手は自身のクリーチャーを1体選び、持ち主の手札に戻す。"));
+    const st = may && st0.length === 1 ? [{ ...st0[0], may: true }] : st0;
     if (okSteps(st)) out.push({ text: l, steps: st });
   }
   godCache.set(card.e, out);
