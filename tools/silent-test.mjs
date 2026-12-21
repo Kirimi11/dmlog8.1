@@ -205,6 +205,14 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   { const g = E.restrictRules(E.restrictionOf("墓地から呪文を唱えられない").text)[0]; ok(g && E.restrictHits(g, { t: "呪文" }, "spell", "grave") && !E.restrictHits(g, { t: "呪文" }, "spell"), "墓地から呪文を唱えられない（手札からは止めない）"); }
   ok(S7.s7Rules(card("Dの侵略 クリム・ゾーン")).some((r) => r.k === "stay" && r.toOnly === "hand"), "手札に戻らない");
   ok(E.restrictRules("相手は自身の山札からカードを墓地に置くことはできない")[0].act === "mill", "山札からカードを墓地に置けない");
+  // 12回目
+  { const t = (x) => { const r = E.restrictionOf(x); return r ? E.restrictRules(r.text) : []; };
+    ok(t("相手は手札以外から呪文を唱えられない")[0].from.includes("grave"), "手札以外から呪文を唱えられない");
+    ok(t("誰も、光以外のクリーチャーを召喚したり、光以外の呪文を唱えることはできない").length === 2, "〜したり、〜できない（2つの制限）");
+    ok(t("自分はGR召喚できない")[0].zone.only[0] === "gr", "GR召喚できない");
+    ok(t("誰も、自身のターン中、コスト5以上の呪文を唱えることはできない")[0].ownTurn === true, "自身のターン中だけの制限");
+    ok(E.restrictHits(E.restrictRules("相手は名前に《・》とある呪文を唱えられない")[0], { n: "ア・イ", t: "呪文" }, "spell"), "名前に《・》とある呪文");
+    ok(t("相手は、自身のターンに2体しかクリーチャーをバトルゾーンに出せない")[0].limit === 2, "自身のターンにN体しか出せない"); }
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 

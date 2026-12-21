@@ -5560,7 +5560,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (ig && ig.any) return null;
     const rs = myRules(!!(ig && ig.opp));
     const pre = kind === "attack" || kind === "block" ? declFresh(rs, id) : () => true; // 担当 qa2：宣言した数字の制限は解決した時にいたクリーチャーだけ
-    const hit = rs.find((r) => (!r.paid || paid) && restrictHits(r, card, kind) && (r.limit == null || used >= r.limit) && pre(r)); // 担当 常在2：paid＝コストを支払って使う時だけの制限
+    const myTurnB = !vs || vsTurnRef.current !== "opp";
+    const hit = rs.find((r) => (!r.paid || paid) && (!r.ownTurn || myTurnB) && restrictHits(r, card, kind) && (r.limit == null || used >= r.limit) && pre(r)); // 担当 常在2：paid＝コストを支払って使う時だけの制限
     return hit ? hit.text : null;
   };
   // 呪文側（ツインパクト）は下面のコスト・文明で調べる
@@ -9698,6 +9699,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const id = live.current.z.gr[0];
           if (!id) break;
           change(`効果：GR召喚《${live.current.cards[id].n}》${x.tap ? "（タップして出る）" : ""}`, (s) => place(s, id, "battle", { tap: !!x.tap }));
+          if (!live.current.z.battle.includes(id)) break; // 担当 常在2：「GR召喚できない」などで出なかった
           out.push(effFor(id, "creature"));
           fxRef.current = { ...fxRef.current, moved: [...(i ? fxRef.current.moved || [] : []), id] }; // 「そのGRクリーチャーに〜を与える」で使う
         }
