@@ -488,6 +488,10 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の[^、。]{1,20}が攻撃する時、)そのクリーチャーはパワーを\+(\d+)され、バトル中破壊されない。/g, "$1【ATKPWIMM:$2】。"); // 266：完全攻撃革命
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
+  t = t.replace(/相手のエレメントを、コストの合計が(\d+)以下になるように好きな数選ぶ。それらをすべて、持ち主のマナゾーンに置くか破壊する。/g, "次のうちいずれか1つを選ぶ。\n▶コストの合計が$1以下になるよう、相手のエレメントを好きな数選び、破壊する。\n▶コストの合計が$1以下になるよう、相手のエレメントを好きな数選び、持ち主のマナゾーンに置く。"); // 299：魔誕の死神ベル・ヘル・デ・スカル
+  t = t.replace(/相手のクリーチャーを、コストの合計がその捨てた手札のコスト以下になるように好きな数選び、(破壊する|持ち主の手札に戻す)。/g, "コストの合計がその捨てた手札のコスト以下になるように相手のクリーチャーを99体まで選び、$1。"); // 299：零分後の世界・ゴゴゴ・Cho絶・ラッシュ
+  t = t.replace(/バトルゾーンにある相手のクリーチャーを1体選ぶ。そのクリーチャーと、バトルゾーンにある同じ名前を持つクリーチャーをすべてタップする。/g, "【RENDAN】。"); // 299：連弾スパーク
+  t = t.replace(/相手のパワー(\d+)以下のクリーチャーをすべて破壊する。(バトルゾーンに自分の《[^》]+》)が1体でもあれば、パワー\d+以下のかわりに(\d+)以下の相手のクリーチャーをすべて破壊する。/g, "$2がなければ、相手のパワー$1以下のクリーチャーをすべて破壊する。$2があれば、相手のパワー$3以下のクリーチャーをすべて破壊する。"); // 299：ヘリオス・ティガ・ドラゴン
   t = t.replace(/自分のマナゾーンのカードを(\d+)枚、墓地に置く。/g, "自分のマナゾーンからカードを$1枚選び、墓地に置く。"); // 296：カラフル・ダンス（前はバトルゾーンから選んでいた）
   t = t.replace(/自分の(墓地|手札)から((?:(?:光|水|闇|火|自然)の)?コスト\d+以下の[^、。を\d]{1,20}?)をバトルゾーンに出してもよい。/g, "$2を1体、自分の$1からバトルゾーンに出してもよい。"); // 296：クスクス・ハッカ（前は「3体」「コスト」と読んでいた）
   t = t.replace(/バトルゾーンにある相手の(光|水|闇|火|自然)のクリーチャー1体につき、相手は自分自身の手札から1枚選んで持ち主の墓地に置く。相手の手札がそれ以下の場合は、相手は自分自身の手札をすべて持ち主の墓地に置く。/g, "【OBCDISC:$1】。"); // 294：ソウル・イーター
@@ -1831,8 +1835,8 @@ function sealSentence(t) {
   if (m) m = [m[0], m[1], m[3], m[4], m[2]];
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: m[4] ? +m[4] : 99, upTo: true, may: false, to: /破壊/.test(m[3]) ? "grave" : "hand", sumMax: +m[2], f: { ...parseFilter((m[1] || "") + "クリーチャー"), type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー（コストの合計${m[2]}以下）`, text: t }];
   // 「コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する」（ボルメテウス・スクラッパー）：語順ちがい。エレメントはクリーチャー以外も選べる（担当 qa3）
-  m = t.match(/^コストの合計が(\d+)以下になるよう(?:に)?、?相手の([^、。]*?)(クリーチャー|エレメント)を好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す)。?$/);
-  if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[4]) ? "grave" : "hand", sumMax: +m[1], f: m[3] === "クリーチャー" ? { ...parseFilter((m[2] || "") + "クリーチャー"), type: "クリーチャー" } : m[2] ? parseFilter(m[2] + "カード") : {}, tapf: null, cond: `${m[2] || ""}${m[3]}（コストの合計${m[1]}以下）`, text: t }];
+  m = t.match(/^コストの合計が(\d+)以下になるよう(?:に)?、?相手の([^、。]*?)(クリーチャー|エレメント)を好きな数選び、(破壊する|持ち主の手札に戻す|手札に戻す|持ち主のマナゾーンに置く)。?$/);
+  if (m) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: /破壊/.test(m[4]) ? "grave" : /マナ/.test(m[4]) ? "mana" : "hand", sumMax: +m[1], f: m[3] === "クリーチャー" ? { ...parseFilter((m[2] || "") + "クリーチャー"), type: "クリーチャー" } : m[2] ? parseFilter(m[2] + "カード") : {}, tapf: null, cond: `${m[2] || ""}${m[3]}（コストの合計${m[1]}以下）`, text: t }];
   // 「そうしたら、相手のクリーチャーを1体選び、その2体をバトルさせる」：出した自分のクリーチャーと（爆殺!! 覇悪怒楽苦）
   m = t.match(/^そうしたら、相手の([^、。]*?)クリーチャーを1体選び、その2体をバトルさせる。?$/);
   if (m) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", fighter: "moved", ifPrev: true, f: { type: "クリーチャー" }, tapf: null, cond: `${m[1] || ""}クリーチャー`, text: "相手のクリーチャーを1体選び、出した自分のクリーチャーとバトルさせる" }];
@@ -2599,6 +2603,7 @@ export function parseSentence2(s, ctx) {
     { const ne = String(s).match(/^【OENTT:(破壊する|持ち主の手札に戻す)】。?$/); if (ne) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: ne[1] === "破壊する" ? "grave" : "hand", newT: true, f: { type: "クリーチャー" }, tapf: null, cond: "このターンに出たクリーチャー", text: `このターンに出た相手のクリーチャーをすべて${ne[1]}` }]; }
     { const ob = String(s).match(/^【OBCDISC:(光|水|闇|火|自然)】。?$/); if (ob) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: `oppBC:${ob[1]}`, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: `手札（相手の${ob[1]}のクリーチャーの数）`, text: `相手は、自身の${ob[1]}のクリーチャー1体につき1枚、手札を選んで捨てる` }]; }
     if (/^【ODISCMV】。?$/.test(String(s))) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: "movedN", upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札（加えたシールドと同じ数）", text: "相手は、こうして加えたシールドと同じ数、自身の手札を選んで捨てる" }];
+    if (/^【RENDAN】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、タップする" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tap", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "同じ名前のクリーチャー", text: "同じ名前を持つ相手のクリーチャーをすべてタップする" }];
     if (/^【MITAMA】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, dynN: "castT", upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（このターンに唱えた呪文の数だけ）", text: "相手のクリーチャーを、このターンに唱えた呪文の数だけ選び、次の自分のターンのはじめまで、攻撃もブロックもできなくする", to: "tmp", power: 0, until: "mystart", note: "攻撃もブロックもできない" }];
     if (/^【OMANAHAND】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "mana", n: 99, may: false, to: "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードをすべて手札に戻す" }];
     if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
