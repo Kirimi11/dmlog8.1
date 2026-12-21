@@ -4831,6 +4831,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     startPhRef.current = false; // 担当 turnwait
     if (!live.current.z.deck.length) return flash("山札がないのでドローできません");
     const s0d = live.current;
+    // 常在2：結晶龍 プロタゴニスト「自分のターン中、1枚目のカードを引く時、かわりに自分の手札をシャッフルして山札の下に置き、その後、その手札の枚数より1枚多くカードを引く」
+    if (!(s0d.drawT > 0) && s0d.z.battle.some((b) => s0d.cards[b].up && s0d.cards[b].c && !(s0d.cards[b].seal || []).length && /自分のターン中、1枚目のカードを引く時、かわりに自分の手札をシャッフルして山札の下に置き、その後、その手札の枚数より1枚多くカードを引く/.test(String(s0d.cards[b].c.e || "").normalize("NFKC")))) {
+      const hn = s0d.z.hand.length;
+      return change(`結晶龍 プロタゴニスト：手札${hn}枚をシャッフルして山札の下に置き、${hn + 1}枚引く`, (s) => {
+        shuffle([...s.z.hand]).forEach((h) => place(s, h, "deck", { bottom: true }));
+        for (let i = 0; i < hn + 1 && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
+      });
+    }
     change("ターンのはじめのドロー（1枚）", (s) => place(s, s.z.deck[0], "hand"));
     { const de = drawDblEff(s0d, 1, !(s0d.drawT > 0)); if (de && queueRef.current) setTimeout(() => queueRef.current && queueRef.current([de]), 0); } // 常在2：引く時、2枚引いてもよい
   };
@@ -9605,7 +9613,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const n = x.per && !(x.per === "cards" && x.upTo) ? perCount(x.per, s0, x.src) * (x.n || 1) : x.n || 1;
     switch (x.k) {
       case "draw":
-        if (!s0.z.deck.length) return flash("山札がありません"), [];
+        if (!s0.z.deck.length) {
+          // 常在2：不死鳥縫合 ブラック・ビッグバン「自分がカードを引く時、自分の山札にカードがなければ、かわりにクリーチャーを1体、墓地から出してもよい」
+          const bb = s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分がカードを引く時、自分の山札にカードがなければ、かわりにクリーチャーを1体、墓地から出してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+          if (bb != null && s0.z.grave.some((g) => s0.cards[g].c && isCreature(s0.cards[g].c))) return [mkEff(bb, s0.cards[bb].n, [{ k: "pick", from: "grave", n: 1, upTo: false, may: true, to: "battle", f: { type: "クリーチャー" }, cond: "山札がないので、引くかわりに墓地から出すクリーチャー" }], "draw")];
+          return flash("山札がありません"), [];
+        }
         if (!n) return flash("数えるカードがないので、引きません"), [];
         { // 常在2：世界の果て ターミネーター「自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい」
           const tm = !x.noTerm && n >= s0.z.deck.length && s0.z.grave.length ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
