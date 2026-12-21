@@ -588,6 +588,17 @@ export function s7Notes(card) {
   noteCache.set(key, out);
   return out;
 }
+// 担当 常在2：文 s を、s7 か、ほかの読み取り（制限・置換など）が自動で処理しているか（a15 の一覧の文にも使う）
+export function s7Handled(card, s0) {
+  const s = nk(s0).replace(/\s+/g, "").replace(/。$/, "");
+  const one = { ...card, e: s + "。", b: [] };
+  try {
+    if (rulesRaw(one).some((r) => r.k !== "manual" && !r.lbl) || replRaw(one).length) return true;
+  } catch {
+    return false;
+  }
+  return doneElsewhere(card, s);
+}
 // 手で処理と知らせる文：置換（かわりに・とどまる）・選ばれない・ブロック/攻撃の制限・特殊な勝ち負け・まれな仕組み
 function noteable(s0) {
   const s = splitLbl(s0).s;
