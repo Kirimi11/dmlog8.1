@@ -1,6 +1,6 @@
 // 追加の文の読み取り（担当 c）：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 // effects.js の関数（parseFilter・parseBody など）は import して使ってよい
-import { parseFilter, matchFilter, parseFace, altCosts } from "../effects.js";
+import { parseFilter, matchFilter, parseFace, altCosts, eachOppSteps } from "../effects.js";
 import { normC3, extra_c3 } from "./c3.js";
 import { atkBanS2, noBlockS2, unattackS2 } from "./s2.js"; // 担当 s2
 
@@ -207,7 +207,12 @@ function extraC(s, ctx) {
         if (ALIVE(y) && !y.some((x) => x.memo)) st = y;
       }
     }
-    if (st) return [...st.map((x) => ({ ...x, both: x.k === "all" ? true : x.both })), { k: "opp", text: `相手も同じように：${s}` }];
+    if (st) {
+      const own = st.map((x) => ({ ...x, both: x.k === "all" ? true : x.both }));
+      // 担当 常在2：相手のぶんが自動の手順にできるなら（山札の上から1枚目をマナ・シールドへ など）、頼まずに相手の画面で処理する。"all"（両方に効く手順）は自分の手順だけで足りる
+      const op = own.some((x) => x.k === "all" || x.both) ? null : eachOppSteps(s);
+      return [...own, ...(op || [{ k: "opp", text: `相手も同じように：${s}` }])];
+    }
   }
   return extraC2(s, ctx);
 }

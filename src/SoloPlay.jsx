@@ -10494,7 +10494,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     void t;
   });
   const fxDo = (ids, cnt, f0) => {
-    const fx = f0 || fxRef.current;
+    let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
     let x = fx.steps[fx.i];
     if (Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, movedN: ids.length }; // 「選ばれたカードの枚数以下のコスト」で使う
     if (x && x.k === "pick" && x.from === "hand" && x.to === "grave" && Array.isArray(ids) && ids.length && fxRef.current) fxRef.current = h2RememberOwn(fxRef.current, ids.map((id) => live.current.cards[id] && live.current.cards[id].c), ids); // 担当 handes2：自分の手札から捨てたカード（「こうして捨てたカード以下のコスト」などで使う）
@@ -10507,6 +10507,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.k === "pick" && (x.to === "sel" || x.to === "fight") && fxaPick(x, ids, fxaApi(fx.src))) return fxNext();
     if (x.k === "oact" && x.to === "battle" && ids && ids.length) {
       // 選んだ相手のクリーチャーとこのクリーチャーをバトルさせる：パワーの大きいほうが勝ち、負けたほうを破壊（同じなら両方）
+      // 担当 常在2：x.host＝「これを装備したクリーチャー」とバトル（ドラグハート・ウエポン）。この処理の中は fx.src を装備先にして読む
+      if (x.host) {
+        const hs = live.current.cards[fx.src] && live.current.cards[fx.src].cross;
+        if (hs == null || !live.current.z.battle.includes(hs)) return fxNext();
+        fx = { ...fx, src: hs };
+      }
       const s0 = live.current;
       const o = oppSnap && oppSnap.battle[ids[0]];
       const oc = o && o.n ? oppCard(o.n) : null;

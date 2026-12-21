@@ -61,4 +61,6 @@ if (D) { const d = JSON.parse(fs.readFileSync(D, "utf8")); const m = new Map(); 
 const J = opt("--json");
 if (J) fs.writeFileSync(J, JSON.stringify(items));
 const K = opt("--kind");
+const NM = opt("--names"); // 担当 常在2：--names 文の一部 → その文を持つカード名をすべて
+if (NM) items.filter((x) => (!K || x[1] === K) && x[2].replace(/\d+/g, "N").includes(NM)).forEach(([n, k, t]) => console.log(`${n}｜${k}｜${t.slice(0, 80)}`));
 if (K) { const c = {}; items.filter((x) => x[1] === K).forEach(([n, , t]) => { const key = t.replace(/\d+/g, "N").replace(/《[^》]*》/g, "《》"); (c[key] = c[key] || []).push(n); }); console.log(`\n${K}：${Object.keys(c).length}型`); Object.entries(c).sort((a, b) => b[1].length - a[1].length).slice(0, Number(opt("--top") || 80)).forEach(([t, ns]) => console.log(`${ns.length} ${t.slice(0, 110)}｜${ns.slice(0, 2).join("・")}`)); }
