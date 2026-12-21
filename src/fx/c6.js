@@ -126,7 +126,7 @@ function extraC6(s, ctx) {
     if (m)
       return [{ k: "modes", n: 1, text: "どちらのプレイヤーの墓地から選ぶか選ぶ", options: [
         { text: "自分の墓地", steps: [{ k: "pick", from: "grave", n: +m[1], upTo: false, may: true, to: "deck", bottom: true, tap: false, f: {}, cond: "山札の下に置くカード" }] },
-        { text: "相手の墓地", steps: [{ k: "opp", text: `相手の墓地にあるカードを${m[1]}枚選び、好きな順序で持ち主の山札の下に置く` }, { k: "fxc6", op: "movedSelf", text: "（相手の墓地のカードを置いたものとして続ける）" }] },
+        { text: "相手の墓地", steps: [{ k: "oact", who: "me", zone: "grave", n: +m[1], upTo: false, may: true, to: "deck", bottom: true, f: {}, tapf: null, cond: "相手の墓地のカード", text: `相手の墓地にあるカードを${m[1]}枚選び、好きな順序で持ち主の山札の下に置く` } /* 常在2：相手の画面で動かす */, { k: "fxc6", op: "movedSelf", text: "（相手の墓地のカードを置いたものとして続ける）" }] },
       ] }];
   }
   // 【C6:PRISM】【C6:SAME:zone】【C6:SHCMP】（normC6 の印）
