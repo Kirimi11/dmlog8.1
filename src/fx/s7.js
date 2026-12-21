@@ -609,6 +609,8 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(s)) return true;
+  if (/^このクリーチャーが相手のシールドをブレイクする時、相手はかわりにそのシールドをすべてのプレイヤーに見せる$/.test(s)) return true; // 289：ブレイクしない（noBreak）
+  if (/^相手の呪文の効果またはクリーチャーの能力によって、カードが自分の山札から離れる時、離れるかわりにとどまる$/.test(s)) return true; // 289：ドラグ変怪（相手からの山札の操作を受けない）
   if (/^.+?(?:あれば|なら)、このクリーチャーの召喚コストを\[[^\]]*?\]にしてもよい$/.test(s)) return true; // 275：使う方法（altAbilities の condn） // 254：サクスメロディ（gr の tap）
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
@@ -864,6 +866,8 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
+  if (/^このクリーチャーが相手のシールドをブレイクする時、相手はかわりにそのシールドをすべてのプレイヤーに見せる$/.test(k)) return true; // 289
+  if (/^相手の呪文の効果またはクリーチャーの能力によって、カードが自分の山札から離れる時、離れるかわりにとどまる$/.test(k)) return true; // 289：ドラグ変怪（相手からの山札の操作を受けない）
   if (/^.+?(?:あれば|なら)、このクリーチャーの召喚コストを\[[^\]]*?\]にしてもよい$/.test(k)) return true; // 275
   { const k2 = k.replace(/^((?!これ|この|それ)(?:バトルゾーンにある)?(?:自分の|すべての)?[^、。「」]{1,24}?)は(?:すべて)?、?「[^」]+」を得、(.+?)(。|$)/, "$1は$2"); if (k2 !== k) return s7Auto(card, k2); } // 担当 常在2
   { const pr = playerRestrictions({ e: k + "。" }); if (pr.length && pr.every((r) => r.cond && s7CondKnown(r.text.slice(0, r.text.indexOf("、"))))) return true; } // 常在2：条件つきの行動の制限（条件を盤面で調べる：SoloPlay の condRules）

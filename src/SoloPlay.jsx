@@ -1131,6 +1131,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsPick, setVsPick] = useState(null); // 攻撃する相手のクリーチャーを選んでいる { id }
   const [vsTurn, setVsTurn] = useState(null); // "me" | "opp"
   const vsTurnRef = useRef(null);
+  const passAtRef = useRef(0); // 289：自分がターンを渡した時刻（相手のターン中に「このターンに出た」を見る）
   vsTurnRef.current = vsTurn;
   const [oppLog, setOppLog] = useState([]); // 相手の操作の記録 [{ i, l, at, t }]
   const [oppPlay, setOppPlay] = useState(null); // 相手が使ったカード（しばらく大きく出す） { n, key }
@@ -4173,6 +4174,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (auraTo && auraTo.to !== to) c.gto = auraTo.to;
     else delete c.gto;
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
+    if (to === "battle" && from !== "battle") c.btAt = Date.now(); // 289：相手のターン中に出たかの判定用
     if (to === "battle" && from !== "battle") s.entT = [...(s.entT || []), id]; // このターンに出たカード（「そのターンに出た最初のドラゴンでなければ」「そのターン、ドラゴンが出ていれば」）
     // ジャストダイバー：出た時から次の自分のターンのはじめまで、相手に選ばれず、攻撃されない
     // 「出た時」にトリガーする能力（公式Q&A 40533・40534）なので、相手の《終末縫合王 ザ=キラー・キーナリー》《界王類絶対目 ワルド・ブラッキオ》などで
@@ -5008,6 +5010,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const send = (n) => vsSendMsg(vs.room, vs.seat, rkTag({ t: "turn" })).catch(() => (n > 0 ? setTimeout(() => send(n - 1), 1500) : flash("ターンを相手に送れませんでした。通信を確かめてください", 4000)));
     send(4);
+    passAtRef.current = Date.now();
     setVsTurn("opp");
     vsTurnRef.current = "opp"; // 担当 hunt4：次の描画を待たずに（すぐの2度押しで自分の次のターンを始めないように）
     // 「相手のターンのはじめに」の効果は、相手がアンタップしたあと（osgo を受けてから）処理する
@@ -7769,7 +7772,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.special === "h3") return h3Recv(m, { flash, queue, mkEff }); // 担当 hunt3：「相手は自身の〜」を自分の効果として処理する（src/fx/h3.js）
     if (m.special === "c8") return fxc8Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current }); // 担当 c（7回目）（src/fx/c8.js）
     // 担当 c（5回目）：nameIn（この名前のカードだけ）・crossed（クロスギアをクロスしているクリーチャーだけ）
-    const fits = (id) => matchFilter(m.f || {}, s0.cards[id].c, zoneOf(s0, id)) && tapOk(s0, id, m.tapf) && (!m.nameIn || m.nameIn.includes(s0.cards[id].n)) && (!m.crossed || s0.z.battle.some((g) => s0.cards[g].cross === id));
+    const fits = (id) => matchFilter(m.f || {}, s0.cards[id].c, zoneOf(s0, id)) && tapOk(s0, id, m.tapf) && (!m.newT || (vsTurnRef.current === "opp" ? (s0.cards[id].btAt || 0) > (passAtRef.current || 0) : s0.cards[id].bt === s0.turn)) /* 289：このターンに出た相手のクリーチャー */ && (!m.nameIn || m.nameIn.includes(s0.cards[id].n)) && (!m.crossed || s0.z.battle.some((g) => s0.cards[g].cross === id));
     if (m.special === "uncross") {
       // 担当 c（5回目）：クロスギアをすべてクリーチャーから外す（魔后メイガス）
       const gs = s0.z.battle.filter((g) => s0.cards[g].cross != null);
@@ -7791,6 +7794,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       return flash(`${by}の効果：マナゾーンのカードと手札が入れ替わりました`, 4000);
     }
+    if ((m.zone === "deck" || m.who === "top") && s0.z.battle.some((b) => s0.cards[b].up !== false && /相手の呪文の効果またはクリーチャーの能力によって、カードが自分の山札から離れる時、離れるかわりにとどまる/.test((s0.cards[b].c && s0.cards[b].c.e) || ""))) return flash(`${by}の効果：自分の山札のカードは離れずにとどまります（ドラグ変怪）`, 4000); // 289
     let ids = [];
     if (m.who === "top") ids = (s0.z.deck || []).slice(0, m.n || 1);
     else if (m.who === "me") ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter(Boolean);
@@ -9332,7 +9336,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto) return;
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
-    queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean));
+    queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
     if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
   const startFx = (id, mode, force) => {
@@ -9515,8 +9519,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.cond = `${x.cond || ""}（パワー${pw + (dynPmaxThat.add || 0)}以下）`;
     }
     if (x.f && x.f.dynMax) {
-      const mx = x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN;
-      const { dynMax, ...rest } = x.f;
+      const mx = (x.f.dynMaxAdd || 0) + (x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN);
+      const { dynMax, dynMaxAdd, ...rest } = x.f;
       y.f = { ...rest, max: rest.max != null ? Math.min(rest.max, mx) : mx };
       y.cond = `${x.cond || ""}（コスト${mx}以下）`;
     }
@@ -16046,12 +16050,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const k = parseInt(val, 10);
                   if (isNaN(k) || k < 0) return flash("0以上の数字を入力してください");
                   const cur = fxRef.current;
-                  const steps = cur.steps.map((y, i) => {
+                  const steps = cur.steps.flatMap((y, i) => {
                     if (i <= cur.i || !y.text) return y;
                     if (y.f && y.f.declK) return { ...y, f: { min: k, max: k }, cond: `コスト${k}の${/クリーチャー/.test(y.cond || "") ? "クリーチャー" : "エレメント"}`, text: y.text.replace(/(?:その|選んだ)数字/g, `宣言した数字（${k}）`) }; // 担当 常在2
                     const text = y.text.replace(/(?:その|選んだ)数字/g, `宣言した数字（${k}）`);
                     // 「その数字と同じコストの相手のエレメントをすべて破壊する」は、コストが合うものを自動で破壊する
                     if (y.k === "opp" && /^宣言した数字（\d+）と同じコストの相手の(?:エレメント|クリーチャー)をすべて破壊する/.test(text)) return { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { min: k, max: k }, cond: `コスト${k}`, tapf: null, text: `コスト${k}の相手のエレメントをすべて破壊する` };
+                    if (y.k === "opp") { const dm = text.match(/^宣言した数字（\d+）と同じコスト(?:を持つ)?の?相手の(.+)$/); const ds = dm ? parseDeferred(`相手のコスト${k}の${dm[1]}`, "") : null; if (ds && ds.length && !ds.some((z) => z.k === "manual" || z.k === "opp")) return ds.map((z) => ({ ...z, src: y.src })); } // 289：機術士ディール（宣言した数字と同じコストの相手のクリーチャーを手札へ）
                     return { ...y, text };
                   });
                   change(`宣言：数字「${k}」`, () => {});
