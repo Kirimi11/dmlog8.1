@@ -173,6 +173,7 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:MANACMP】") return [{ k: "fxc7", op: "oppmanacmp", text: "相手は、自身のマナゾーンのカードの枚数より大きいコストのクリーチャーをすべて手札に戻す" }]; // 280：得波!ウェイブMAX
   if (s === "【C7:OPPKEEP1MANA】") return [{ k: "fxc7", op: "oppkeep1", text: "相手は自身のクリーチャーを1体選び、それ以外の自身のクリーチャーをすべてマナゾーンに置く" }]; // 278：大宇宙シンラ
   if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
   if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
@@ -462,6 +463,10 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "oppmanacmp":
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, "manacmp", {}, x.text);
+      return [];
     case "oppkeep1":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       sendC7(api, x, "keep1mana", {}, x.text);
@@ -718,6 +723,13 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "manacmp": {
+      const k = s0.z.mana.length;
+      const tg = s0.z.battle.filter((i) => s0.cards[i].up !== false && s0.cards[i].c && /クリーチャー/.test(s0.cards[i].c.t || "") && costN(s0.cards[i].c) > k);
+      if (!tg.length) return fl(`マナ${k}枚より大きいコストのクリーチャーはありませんでした`);
+      api.change(`${by}の効果：マナ${k}枚より大きいコストの${tg.map((i) => nm(s0, i)).join("")}を手札に戻す`, (s) => tg.forEach((i) => api.place(s, i, "hand")));
+      return fl(`${tg.length}体が手札に戻りました`);
+    } // 280
     case "keep1mana": {
       const cr = s0.z.battle.filter((i) => s0.cards[i].up !== false && s0.cards[i].c && /クリーチャー/.test(s0.cards[i].c.t || ""));
       if (cr.length <= 1) return fl("クリーチャーは1体以下なので、そのまま");
