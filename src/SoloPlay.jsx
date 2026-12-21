@@ -325,7 +325,8 @@ const crossBmax = (s0, id, atk) => {
   });
   return mx;
 };
-const auraNoAtk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && ((s0.cards[w].aura === id && s0.cards[w].c && /(?:^|\n)\s*これを付けたクリーチャーは[^。\n]*?、?攻撃できない/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))) || (s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && /(?:^|\n)\s*これをクロスしたクリーチャーは、?攻撃(?:することが)?できない/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))))); // 担当 常在2：クロスギアも（マキシマム・ディフェンス）
+const auraNoPl = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].aura === id && s0.cards[w].c && /(?:^|\n)\s*これを付けたクリーチャーは[^。\n]*?、?(?:相手)?プレイヤーを攻撃できない/.test(String(s0.cards[w].c.e || "").normalize("NFKC")));
+const auraNoAtk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && ((s0.cards[w].aura === id && s0.cards[w].c && /(?:^|\n)\s*これを付けたクリーチャーは(?:「[^」]+」を得、)?攻撃できない/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))) || (s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && /(?:^|\n)\s*これをクロスしたクリーチャーは、?攻撃(?:することが)?できない/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))))); // 担当 常在2：クロスギアも（マキシマム・ディフェンス）
 const equipNoBlk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && s7Rules(s0.cards[w].c).some((r) => r.k === "noblk" && r.who === "equip" && !r.lbl && !r.cond && !(r.by && Object.keys(r.by).length)));
 const SEGARE_RE = /(?:^|。|\n)相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く/; // 担当 常在2：ベイB セガーレ
 const PON_RE = /相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計(\d+)つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く/; // 担当 常在2：ベイビーポンの助
@@ -6259,6 +6260,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
     const c = st.cards[id];
     if (powAtkBan(id)) return flash(`《${c.n}》は、それよりパワーが大きいクリーチャーの効果で攻撃できません`, 3500); // 担当 常在2：光器ノーブル・アデル・恐・古代王 サウザールピオ
+    if (target === "player" && auraNoPl(st, id)) return flash(`《${c.n}》は付いているオーラの効果で相手プレイヤーを攻撃できません`, 3500); // 担当 常在2：零星シェダス
     if (auraNoAtk(st, id)) return flash(`《${c.n}》は付いているオーラの効果で攻撃できません`, 3500); // 担当 常在2：楼罪 ビルデ漸ング
     if (noAtkLeft(c, st, igOfS(st, id))) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike・担当 redzone
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
@@ -11713,6 +11715,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[id];
     if (!c) return false;
     if (c.noPlAtkT === s0.turn) return false; // 担当 常在2：相手の効果で相手プレイヤーを攻撃できない
+    if (auraNoPl(s0, id)) return false; // 担当 常在2：オーラで相手プレイヤーを攻撃できない
     try {
       const ban = c.abyss !== s0.turn && c.shuu !== s0.turn ? atkBan(c.c, banCtx(id)) : null;
       if (ban && ban.player) return false;

@@ -28,7 +28,7 @@ import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルす�
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
 const CIV = "(?:光|水|闇|火|自然)";
-const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃");
+const nk = (s) => String(s || "").normalize("NFKC").replace(/擊/g, "撃").replace(/[\uFE0E\uFE0F]/g, ""); // 担当 常在2：異体字セレクタを外す
 const sentCache = new Map();
 // 表と裏の面の文（（ ）の説明を除き、「」の中の 。 では切らない。空白は除く）
 // noSpell：呪文の面（ツインパクトの呪文側）は除く（バトルゾーンにあるカードの常在の能力だけを見るとき）
@@ -604,7 +604,7 @@ function doneElsewhere(card, s) {
   if (/^自分のドラゴンがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く/.test(s)) return true; // 担当 常在2：インフィニティ・ドラゴン（place）
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(s)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(s)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
-  if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?攻撃できない$/.test(s)) return true;
+  if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?(?:相手プレイヤーを)?攻撃できない$/.test(s)) return true;
   if (/^これをクロスしたクリーチャーは、?攻撃(?:することが)?できない$/.test(s)) return true;
   if (/^これをクロスしたクリーチャーは、?パワー\d+以下のクリーチャーに(?:攻撃|ブロック)されない$/.test(s)) return true;
   if (/^これをクロスしたクリーチャーは、?そのクリーチャーよりパワーの小さいクリーチャーにブロックされない$/.test(s)) return true; // 担当 常在2：SoloPlay の crossBmax // 担当 常在2：SoloPlay の auraNoAtk
@@ -821,7 +821,7 @@ export function s7Auto(card, t) {
   if (/^自分のドラゴンがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く/.test(k)) return true; // 担当 常在2：インフィニティ・ドラゴン（place）
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(k)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(k)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
-  if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?攻撃できない$/.test(k)) return true;
+  if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?(?:相手プレイヤーを)?攻撃できない$/.test(k)) return true;
   if (/^これをクロスしたクリーチャーは、?攻撃(?:することが)?できない$/.test(k)) return true;
   if (/^これをクロスしたクリーチャーは、?パワー\d+以下のクリーチャーに(?:攻撃|ブロック)されない$/.test(k)) return true;
   if (/^これをクロスしたクリーチャーは、?そのクリーチャーよりパワーの小さいクリーチャーにブロックされない$/.test(k)) return true; // 担当 常在2：SoloPlay の crossBmax // 担当 常在2：SoloPlay の auraNoAtk
