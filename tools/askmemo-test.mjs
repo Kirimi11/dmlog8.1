@@ -66,5 +66,22 @@ const sd = { turn: 3, dly: [{ t: 2, when: "mystart" }, { t: 3, when: "mystart" }
 eq("覚えたターンより後の自分のターンのはじめに起きる", dlyDue(sd, "start").map((y) => y.t), [2]);
 eq("起きたものは記録から消す", dlyRest(sd, "start").map((y) => y.t + y.when), ["3mystart", "2myend"]);
 eq("終わりに起きるもの", dlyDue(sd, "end").map((y) => y.when), ["myend"]);
+
+// ④ 3回目：相手の盤面・追加ターン・S・トリガーを与える・次に召喚するクリーチャーのコスト・見たカード／加えたカード
+eq("「W・ブレイカー」を持つクリーチャーがあれば", amCond("バトルゾーンに「W・ブレイカー」を持つクリーチャーがあれば"), { bzAll: "「W・ブレイカー」を持つクリーチャー", n: 1 });
+eq("相手の自然のクリーチャーが1体でも", amCond("バトルゾーンに相手の自然のクリーチャーが1体でもあれば"), { oppZ: "battle", w: "自然のクリーチャー", n: 1, op: "以上" });
+eq("追加ターン中でなければ", amCond("追加ターン中でなければ"), { am: { k: "noXT" } });
+eq("《〜》が自分の墓地にあれば", amCond("《魔弾グローリー・ゲート》が自分の墓地にあれば"), { zone: "grave", w: "《魔弾グローリー・ゲート》", n: 1, op: "以上" });
+eq("追加ターン：自分のターン中で、いまが追加ターン", amOk({ k: "noXT" }, { s0: { turn: 4, inXT: 4, z: {} }, my: true, sub: () => true }), false);
+eq("追加ターン：相手のターン中は追加ターンではない", amOk({ k: "noXT" }, { s0: { turn: 4, inXT: 4, z: {} }, my: false, sub: () => true }), true);
+eq("シールドゾーンのカードすべてに「S・トリガー」→ strigall", fixAM([{ k: "note", memo: true, text: "覚えておく効果：次の自分のターンのはじめまで、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える。" }]).map((y) => [y.k, y.until]), [["strigall", "mystart"]]);
+eq("次に召喚する自分のドラゴンの召喚コストを最大3少なく → nextred", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、次に召喚する自分のドラゴンの召喚コストを最大3少なくする。" }]).map((y) => [y.k, y.n, y.f]), [["nextred", 3, { type: "クリーチャー", word: "ドラゴン" }]]);
+eq("無色クリーチャーは文明で", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、次に召喚する自分の無色クリーチャーの召喚コストを最大2少なくする。" }])[0].f, { type: "クリーチャー", civ: ["無色"] });
+eq("呪文の軽減は置きかえない", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、次に唱える自分の呪文のコストを最大2少なくしてもよい。" }])[0].k, "note");
+eq("ただし、コストは0以下にならない → 手順にしない", fixAM([{ k: "nextred", n: 3 }, { k: "note", memo: true, text: "ただし、コストは0以下にならない。" }]).map((y) => y.k), ["nextred"]);
+eq("見たカードを出さないなら → 見ているカードが残っていれば", fixAM([{ k: "pick", from: "look", to: "battle" }, { k: "ask", text: "出さないなら", g: 2 }]).map((y) => y.k + (y.c ? ":" + y.c.am.k : "")), ["pick", "if:lookAny"]);
+eq("前が見たカードを選ぶ手順でなければそのまま", fixAM([{ k: "draw" }, { k: "ask", text: "出さないなら", g: 2 }]).map((y) => y.k), ["draw", "ask"]);
+eq("加えたカードが〜であれば → 動かしたカード", fixAM([{ k: "pick", from: "battle", to: "shield" }, { k: "ask", text: "加えたカードが闇または火のカードであれば", g: 1 }])[1].c, { ref: "it", w: "闇または火のカード" });
+eq("見ているカードがあれば満たす", amOk({ k: "lookAny" }, { s0: { z: { look: ["x"] } }, sub: () => true }), true);
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

@@ -3,7 +3,7 @@
 // - amCond(text)：ask の文（語尾つき）→ ifOk の条件。既存の条件（parseIf・b7・bzAll など）で表せるものはそれを使い、
 //   表せないもの（「かつ」「または」・合計・相手の盤面が空 など）は { am } にする（SoloPlay の ifOk から amOk で確かめる）
 // - amOk(a, api)：{ am } の条件を確かめる。api = { s0, src, vs, os（相手の盤面）, sub（ifOk を呼ぶ） }
-import { parseIf, parseBody } from "../effects.js";
+import { parseIf, parseBody, parseFilter } from "../effects.js";
 
 const N = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").replace(/[（]/g, "(").replace(/[）]/g, ")").replace(/。$/, "");
 const pI = (t) => {
@@ -91,6 +91,18 @@ const RULES = [
   // バトルゾーンにある自分のクリーチャーがすべてタップされているなら（時空の剣士 GENJI・XX）・このクリーチャーだけなら（凶鬼06号 ギーコギルス）
   [/^バトルゾーンにある自分のクリーチャーがすべてタップ(?:され|し)ている(?:なら|ならば)$/, () => ({ am: { k: "allTap" } })],
   [/^バトルゾーンにある自分のクリーチャーがこのクリーチャーだけなら$/, () => ({ am: { k: "onlySelf" } })],
+  // ---- 3回目 ----
+  // バトルゾーンに「W・ブレイカー」を持つクリーチャーがあれば（マネコン）：どちらのプレイヤーのものも
+  [/^バトルゾーンに「([^」]+)」を持つクリーチャーがあれば$/, (m) => ({ bzAll: `「${m[1]}」を持つクリーチャー`, n: 1 })],
+  // バトルゾーンに相手の自然のクリーチャーが1体でもあれば（ガルベリアス・ドラゴン）：対戦で相手の盤面を見る（一人回しは満たすものとして扱う）
+  [/^バトルゾーンに相手の([^、。]+?クリーチャー)が(\d+)体(?:でも|以上)あれば$/, (m) => ({ oppZ: "battle", w: m[1], n: +m[2], op: "以上" })],
+  // 相手の、コスト9以上またはパワー15000以上のクリーチャーがあれば（地雷冥土 The World Is Mine）
+  [/^相手の、?コスト(\d+)以上またはパワー(\d+)以上のクリーチャーがあれば$/, (m) => ({ am: { any: [{ oppZ: "battle", w: `コスト${m[1]}以上のクリーチャー`, n: 1, op: "以上" }, { oppZ: "battle", w: `パワー${m[2]}以上のクリーチャー`, n: 1, op: "以上" }] } })],
+  // 《〜》が自分の墓地（マナゾーン）にあれば（魔弾アルカディア・エッグ）
+  [/^(《[^》]+》)が自分の(墓地|マナゾーン)にあれば$/, (m) => ({ zone: m[2] === "墓地" ? "grave" : "mana", w: m[1], n: 1, op: "以上" })],
+  // 追加ターン中でなければ（切札電融 デス・フェルザーク）・〜があり、これが追加ターンでなければ（春咲栄久＜アマテラス.Star＞）
+  [/^追加ターン中でなければ$/, () => ({ am: { k: "noXT" } })],
+  [/^自分のマナゾーンに([^、。]+?)が(\d+)(体|枚)以上あり、これが追加ターンでなければ$/, (m) => all(pI(`自分のマナゾーンに${m[1]}が${m[2]}${m[3]}以上`), { am: { k: "noXT" } })],
 ];
 
 // ask の文 → ifOk の条件（読めなければ null）
@@ -187,9 +199,31 @@ function fixOne(x) {
     }
   }
   if (x.k === "note" && x.memo) {
+    // 「ただし、コストは0以下にならない」：コストは1より小さくならない（本体の「0以下にはならない」と同じく、手順にしない）
+    if (/^ただし、(?:コストは)?0以下に(?:は)?ならない。?$/.test(N(x.text))) return [];
     const r = memoStep(x);
     if (r) return r;
     const t = N(String(x.text || "").replace(/^覚えておく効果：/, ""));
+    // 「次の自分のターンのはじめまで、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える」（♪離れても 周りが廻り 離回りなり）
+    // ＝手札に加えるシールドカードに与える（担当 c の strigall）
+    {
+      const m = t.match(/^次の自分のターンの(はじめ|終わり)まで、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える$/);
+      if (m) {
+        let st = null;
+        try { st = parseBody(`次の自分のターンの${m[1]}まで、手札に加えるシールドカードすべてに「S・トリガー」を与える。`); } catch {}
+        if (Array.isArray(st) && st.length === 1 && st[0].k === "strigall") { const o = { ...st[0] }; ["src", "ig", "og", "ifPrev", "elsePrev", "mdg", "gg"].forEach((k) => x[k] != null && (o[k] = x[k])); return o; }
+      }
+    }
+    // 「このターン、次に（自分が）召喚する（自分の）〜の（召喚）コストを（最大）N少なくする（してもよい）」（オレは決闘者!!・グランドモールトミカビル・龍覇の天啓など）
+    // ＝本体の「次に召喚するクリーチャーのコストを少なくする」（nextred：召喚する時の軽減に出る）
+    {
+      const m = t.match(/^このターン、次に(?:自分が)?召喚する(?:自分の)?([^、。]*?)の(?:召喚)?コストを(?:最大)?(\d+)少なく(?:する|してもよい)$/) || t.match(/^このターン、次に自分の([^、。]+?)を召喚する時、その召喚コストを(?:最大)?(\d+)少なく(?:する|してもよい)$/);
+      if (m && !/呪文|カード/.test(m[1])) {
+        const w = m[1] === "無色" || m[1] === "無色クリーチャー" ? null : /クリーチャー$/.test(m[1]) ? m[1] : m[1] ? m[1] + "クリーチャー" : "クリーチャー";
+        const f = w ? parseFilter(w) : { type: "クリーチャー", civ: ["無色"] };
+        if (!f.loose) { const o = { k: "nextred", n: +m[2], f, text: t }; ["src", "ig", "og", "ifPrev", "elsePrev", "mdg", "gg"].forEach((k) => x[k] != null && (o[k] = x[k])); return o; }
+      }
+    }
     const dl = dlyStep(t);
     if (dl) { ["src", "ig", "og", "ifPrev", "elsePrev", "mdg", "gg"].forEach((k) => x[k] != null && (dl[k] = x[k])); return dl; }
     const rp = UNTIL.some(([re]) => re.test(t)) ? reparse(t) : null;
@@ -207,6 +241,29 @@ export function fixAM(steps) {
       const p = out[out.length - 1];
       if (p && p.k === "oact" && p.to === "tap" && p.zone === "battle") {
         out[out.length - 1] = { ...p, frz: true, text: `${String(p.text || "").replace(/。$/, "")}（次の相手のターンのはじめにアンタップしない）` };
+        continue;
+      }
+    }
+    // 「（見たカードを）出さないなら、それを手札に加える」（神業の精霊ムルジム・究極ゲート）：見ているカードが残っていれば
+    if (x && x.k === "ask" && /^(?:出さないなら|こうしてクリーチャーをバトルゾーンに出したのでなければ)$/.test(N(x.text))) {
+      const p = out[out.length - 1];
+      if (p && p.k === "pick" && p.from === "look") {
+        const { neg, ...rest } = x;
+        out.push({ ...rest, k: "if", c: { am: { k: "lookAny" } }, am1: true });
+        continue;
+      }
+    }
+    // 「（選んで）加えた／戻したカードが〜であれば」（ドンドン守るナウ・どんどん掘るナウ）：直前に自分が選んで動かしたカード（ref it）
+    // 「そのカードのコストが奇数なら」（奇天烈X グランドダイス）：直前に見たカード
+    if (x && x.k === "ask") {
+      const t = N(x.text);
+      const p = out[out.length - 1];
+      let c = null, m;
+      if (p && p.k === "pick" && (m = t.match(/^(?:このようにして|こうして)?(?:加えた|戻した|手札に加えた)カードが([^、。]+?)(?:であれば|なら)$/)) && !parseFilter(m[1]).loose) c = { ref: "it", w: m[1] };
+      else if (p && p.k === "look" && (m = t.match(/^そのカードのコストが(奇数|偶数)なら$/))) c = { ref: "it", w: `コストが${m[1]}` };
+      if (c) {
+        const { neg, ...rest } = x;
+        out.push({ ...rest, k: "if", c, am1: true });
         continue;
       }
     }
@@ -238,6 +295,11 @@ export function amOk(a, api) {
       const m = mine();
       return m.length === 1 && m[0] === src;
     }
+    case "lookAny":
+      return (s0.z.look || []).length > 0;
+    case "noXT":
+      // 追加ターン中でない（相手のターン中は追加ターンではない）
+      return !(api.my !== false && s0.inXT != null && s0.inXT === s0.turn);
     case "crGtSh":
       return mine().length > s0.z.shield.length;
     default:

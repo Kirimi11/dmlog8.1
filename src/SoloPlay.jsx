@@ -9606,7 +9606,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.qa7) return neg(ifQa7(c, s0, src, vs ? vsTurnRef.current !== "opp" : true)); // 担当 qa7：これがタップされていれば・追加ターン中でなければ
     if (c.qa4) return neg(ifQa4(c, s0, src)); // 担当 qa4：コストを少なくして召喚していれば（src/fx/qa4.js）
     if (c.a12) return neg(ifA12(c, s0, src, { stamp: a12Stamp(s0) })); // 担当 a（12回目）（src/fx/a12.js）
-    if (c.am) return neg(amOk(c.am, { s0, src, vs: !!vs, os: oppSnapRef.current, sub: (q) => ifOk(q, s0, ctx) })); // 担当 askmemo：「かつ」「または」・合計など（src/fx/askmemo.js）
+    if (c.am) return neg(amOk(c.am, { s0, src, vs: !!vs, my: vs ? vsTurnRef.current !== "opp" : true, os: oppSnapRef.current, sub: (q) => ifOk(q, s0, ctx) })); // 担当 askmemo：「かつ」「または」・合計など（src/fx/askmemo.js）
     // 担当 c：「各ターン、はじめて〜した時」（そのターン1度だけ）・「自分が〇〇の呪文を唱えた時」
     if (c.cx) {
       if (c.cx.spf) {
