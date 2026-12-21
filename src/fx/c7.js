@@ -173,6 +173,7 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:REVPUT】") return [{ k: "fxc7", op: "opprevput", text: "相手は山札の上から進化ではないクリーチャーが出るまで表向きにし、それを出す（残りは山札の下）" }]; // 282：コマンダー・ラッキーロトファイブ
   if (s === "【C7:MILLALL2】") return [{ k: "fxc7", op: "oppmill2", text: "相手は自身の山札を一番下の2枚を残してすべて墓地に置く" }]; // 281：絶対絶命 ガロウズ・ゴクドラゴン
   if (s === "【C7:BOTPUT】") return [{ k: "fxc7", op: "oppbotput", text: "相手は山札の一番下を表向きにし、進化ではないクリーチャーなら出してもよい" }]; // 281：サイバーX・ザナドゥ
   if (s === "【C7:MANACMP】") return [{ k: "fxc7", op: "oppmanacmp", text: "相手は、自身のマナゾーンのカードの枚数より大きいコストのクリーチャーをすべて手札に戻す" }]; // 280：得波!ウェイブMAX
@@ -465,6 +466,10 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "opprevput":
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, "revput", {}, x.text);
+      return [];
     case "oppmill2":
     case "oppbotput":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
@@ -730,6 +735,17 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "revput": {
+      const d = s0.z.deck;
+      const i = d.findIndex((id) => { const c = s0.cards[id].c || {}; return /クリーチャー/.test(c.t || "") && !/進化/.test(c.t || ""); });
+      const shown = i < 0 ? d.slice() : d.slice(0, i);
+      const hit = i < 0 ? null : d[i];
+      api.change(`${by}の効果：山札の上から${shown.length + (hit != null ? 1 : 0)}枚を表向きにし、${hit != null ? `${nm(s0, hit)}を出す` : "クリーチャーは出なかった"}（残りは山札の下）`, (s) => {
+        if (hit != null) api.place(s, hit, "battle");
+        shown.forEach((id) => api.place(s, id, "deck", { bottom: true }));
+      });
+      return hit != null ? api.queue([api.effFor(hit, "creature")].filter(Boolean)) : [];
+    } // 282
     case "mill2": {
       const n = Math.max(0, s0.z.deck.length - 2);
       if (!n) return fl("山札は2枚以下なので、そのまま");
