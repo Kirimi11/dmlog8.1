@@ -238,7 +238,7 @@ const WAIT_STEP_K = new Set(["oppwait", "atkwait"]); // 担当 turnwait：相手
 const expireTmp = (tmp, when) =>
   (tmp || []).flatMap((t) => {
     if (when === "end") return t.until === "turn" || t.until === "oppstart" ? [] : t.until === "myend" ? (t.n > 1 ? [{ ...t, n: t.n - 1 }] : []) : [t];
-    return t.until === "mystart" || t.until === "oppend" ? [] : [t];
+    return t.until === "mystart" || t.until === "oppend" || t.until === "turn" /* 常在2：相手のターン中に付けた「このターン」（ブロックした時など）は、自分のターンのはじめに切れる */ ? [] : [t];
   });
 // いまの盤面から出る、プレイヤーの行動の制限（常在のものと、効果で記録した一時的なもの）。who は持ち主から見て opp／me／both
 // プレイヤーを守る常在効果の条件（このクリーチャーがタップしている・シールドがない・タップしているクリーチャーがN体以上）を満たしているか
