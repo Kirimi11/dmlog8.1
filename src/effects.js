@@ -488,6 +488,9 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の[^、。]{1,20}が攻撃する時、)そのクリーチャーはパワーを\+(\d+)され、バトル中破壊されない。/g, "$1【ATKPWIMM:$2】。"); // 266：完全攻撃革命
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
+  t = t.replace(/(^|\n|。)数字をひとつ選ぶ。/g, "$1数字を1つ選ぶ。"); // 292：滅亡ルーレット
+  t = t.replace(/その後、相手の手札を見る。相手は、その中から、選ばれたカードと同じ名前のカードをすべて捨てる。/g, "その後、相手の手札を見て、《【DECL】》をすべて捨てさせる。"); // 292：ノクターン・ドラグーン
+  t = t.replace(/その後、こうして加えたシールドと同じ数、相手は自身の手札を選び、捨てる。/g, "【ODISCMV】。"); // 292：血貴き侵略 ブラッドゾーン
   t = t.replace(/相手の手札から最もコストの(小さい|大きい)カード1枚を捨てさせる。(?:（複数あるなら、その中からランダムに1枚）)?/g, (m0, a) => (a === "大きい" ? "【C7:DISCMAX】。" : "【C7:DISCMIN】。")); // 292：ジェニー・ダーツ
   t = t.replace(/その後、相手のクリーチャーを1体選んでもよい。そのGRクリーチャーと、選んだ相手のクリーチャーをバトルさせる。/g, "その後、相手のクリーチャーを1体選び、出したクリーチャーとバトルさせてもよい。"); // 291：KAMASE-BURN!
   t = t.replace(/(^|\n)自分のクリーチャーが出た時、または自分が呪文を唱えた時、(次のうちいずれか1つを選ぶ。)((?:\n[▶►][^\n]*)+)/g, "$1自分のクリーチャーが出た時、$2$3\n自分が呪文を唱えた時、$2$3"); // 291：終絶電融 パワーロビン
@@ -2521,6 +2524,7 @@ export function parseSentence2(s, ctx) {
     { const pg = String(s).match(/^パワーの合計が(\d+)以下になるよう(?:に)?、相手のクリーチャーを好きな数選び、持ち主の墓地またはマナゾーンに置く。?$/); if (pg) { const o = (to, w) => ({ text: `${w}に置く`, steps: [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to, sumPow: +pg[1], f: { type: "クリーチャー" }, cond: `クリーチャー（パワーの合計${pg[1]}以下）`, tapf: null, text: `パワーの合計が${pg[1]}以下になるよう、相手のクリーチャーを好きな数選び、${w}に置く` }] }); return [{ k: "modes", n: 1, text: "選んだクリーチャーを墓地かマナゾーンに置く（先に置き場所を選ぶ）", options: [o("grave", "墓地"), o("mana", "マナゾーン")] }]; } } // 286：バークアステカA
     { const mc = String(s).match(/^(?:その後、)?(?:表向きにしたカード|この呪文の効果でマナゾーンに置いたカード|その\d+枚のコストの合計)より、?コストが小さい相手の([^、。]*?)クリーチャーを1体(?:選び、)?(?:持ち主の)?(マナゾーンに置く|破壊する|手札に戻す)。?$/); if (mc) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: /マナ/.test(mc[2]) ? "mana" : /手札/.test(mc[2]) ? "hand" : "grave", f: { ...parseFilter((mc[1] || "") + "クリーチャー"), dyn: { key: "max", cnt: ["movedCost"], add: -1 } }, tapf: null, cond: `${mc[1] || ""}クリーチャー`, text: String(s).replace(/。$/, "") }]; } // 286：フェアリー・トラップ・フェイバリット・ムーブ・ボルシャック・大和・モモキング
     { const ne = String(s).match(/^【OENTT:(破壊する|持ち主の手札に戻す)】。?$/); if (ne) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: ne[1] === "破壊する" ? "grave" : "hand", newT: true, f: { type: "クリーチャー" }, tapf: null, cond: "このターンに出たクリーチャー", text: `このターンに出た相手のクリーチャーをすべて${ne[1]}` }]; }
+    if (/^【ODISCMV】。?$/.test(String(s))) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: "movedN", upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札（加えたシールドと同じ数）", text: "相手は、こうして加えたシールドと同じ数、自身の手札を選んで捨てる" }];
     if (/^【MITAMA】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, dynN: "castT", upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（このターンに唱えた呪文の数だけ）", text: "相手のクリーチャーを、このターンに唱えた呪文の数だけ選び、次の自分のターンのはじめまで、攻撃もブロックもできなくする", to: "tmp", power: 0, until: "mystart", note: "攻撃もブロックもできない" }];
     if (/^【OMANAHAND】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "mana", n: 99, may: false, to: "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードをすべて手札に戻す" }];
     if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
@@ -2852,6 +2856,8 @@ function fixDeclare(steps) {
       out[j] = { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: /破壊/.test(dm[2]) ? "grave" : /手札/.test(dm[2]) ? "hand" : "mana", f: { declK: 1 }, tapf: null, cond: `宣言した数字と同じコストの${dm[1]}`, text: x.text };
       continue;
     }
+    if (/^自分の手札を相手に見せ、その中から(?:その|選んだ)数字と同じコストのカードをすべて捨てる。?$/.test(x.text)) { out[j] = { k: "all", from: "hand", to: "grave", bottom: false, may: false, f: { declK: 1 }, cond: "宣言した数字と同じコストのカード", text: x.text }; continue; } // 292：滅亡ルーレット
+    if (/^(?:その後、)?相手は自分自身の手札を見せ、その中から(?:その|選んだ)数字と同じコストのカードをすべて捨てる。?$/.test(x.text)) { out[j] = { k: "oact", who: "all", zone: "hand", n: 99, upTo: false, may: false, to: "grave", f: { declK: 1 }, tapf: null, cond: "宣言した数字と同じコストのカード", text: x.text }; continue; } // 292
     const hit = UNTIL.find(([re]) => re.test(x.text));
     if (hit && /できない|唱えられず|実行できない/.test(x.text) && /^(?:[^、]*、)?相手(?:は|のクリーチャーは)|相手のクリーチャーは/.test(x.text)) out[j] = { k: "restrict", who: "opp", until: hit[1], text: x.text.replace(/。$/, "") };
   }
