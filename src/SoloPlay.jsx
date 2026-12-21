@@ -3630,6 +3630,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 担当 常在2：相手の《陰陽の伝道士セイメイ》「相手は、呪文を自分自身の墓地から手札に戻すことができない」
+    if (from === "grave" && to === "hand" && !o.force && vs && oppSnapRef.current && isSpell(s.cards[id].c) && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /相手は、?呪文を自分自身の墓地から手札に戻すことができない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
+      s.exlMsg = [...(s.exlMsg || []), `相手の効果で、《${s.cards[id].n}》は墓地から手札に戻せない`];
+      return;
+    }
     // 担当 handes2：手札を捨てる時、墓地に置くかわりの能力（マッドネス・アモデゴラス・グラディアン・ラストル）が使えるなら、墓地には置かずに手札に止めて、使うか選んでから直接動かす
     // （墓地を通ると「墓地に置かれた時」「捨てた時」「墓地を離れた時」や墓地の枚数が誤って働くため。公式Q&A 2021.9.24・2024.7.19）
     // 担当 常在2：「相手の呪文の効果またはクリーチャーの能力によって、自分の手札は捨てられない」：相手の効果で捨てる時は手札に残す
@@ -9618,6 +9623,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const nm = fc && (x.name || flipName(fc.c, "up")); // x.name：「《X》の方に裏返す」（担当b 5回目）
         const other = nm ? oppCard(nm) : null;
         if (!fc || zoneOf(s0, x.src) !== "battle") return [];
+        // 担当 常在2：相手の《界王類邪龍目 ザ＝デッドブラッキオ》「相手のドラグハートは龍解できない」
+        if (/ドラグハート/.test((fc.c && fc.c.t) || "") && vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /相手のドラグハートは龍解できない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) return flash(`相手の効果で、《${fc.n}》は龍解できません`, 3000), [];
         if (!other) return flash(`《${fc.n}》の裏返した面（${nm || "不明"}）が見つからないので、手で裏返してください`, 4000), [];
         change(`《${fc.n}》を《${other.n}》に裏返す${x.untap ? "（アンタップ）" : ""}`, (s) => {
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c }, cross: null, ...(x.untap ? { tap: false } : {}) }; // 龍解したウエポンは装備から外れる
