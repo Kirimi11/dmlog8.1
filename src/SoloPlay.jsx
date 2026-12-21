@@ -2117,6 +2117,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const k = nr.findIndex((r) => matchFilter(r.f || {}, n.cards[id].c, "battle"));
         // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
         if (k >= 0 && nr[k].sa) n.tmp = [...(n.tmp || []), { id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }];
+        if (k >= 0 && nr[k].kw) n.tmp = [...(n.tmp || []), { id, text: `このターン、「${nr[k].kw}」を得る`, until: "turn", power: 0, kws: [nr[k].kw], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }]; // 常在2：カタパルト・チャージャー（マッハファイター）
         if (k >= 0) nr.splice(k, 1);
       });
       n.nextRed = nr;
@@ -9818,8 +9819,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "nextred": {
         // このターン、次に召喚する自分のクリーチャー1体のコストを少なくする（召喚したら消える）
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
-        change(x.sa && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「スピードアタッカー」を与える` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
-          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}) }];
+        change((x.sa || x.kw) && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「${x.kw || "スピードアタッカー"}」を与える` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
+          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}) }];
         });
         return [];
       }
