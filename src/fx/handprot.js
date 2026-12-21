@@ -68,3 +68,15 @@ export function manaRedirect(card) {
     }
   return out;
 }
+
+// 担当 常在2：「相手のクリーチャーがこのクリーチャーとのバトルによって破壊される時、墓地に置くかわりに持ち主のマナゾーンに置く」（はさ目姉）など
+//   battleLoseTo(card) → "mana" | "deckbottom" | "tap" | null（相手のクリーチャーがこのクリーチャーとのバトルに負けた時の行き先）
+export function battleLoseTo(card) {
+  if (!card || !card.e) return null;
+  for (const l of nk(card.e).split("\n"))
+    for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
+      const m = s.match(/^相手のクリーチャーがこのクリーチャーと(?:の)?バトル(?:によって|で|して)破壊される時、(?:相手は)?(?:そのクリーチャーを(?:自身の|持ち主の)?墓地に置くかわりに(?:持ち主の)?(マナゾーン|山札の一番下)に置く|破壊するかわりにタップする)$/);
+      if (m) return m[1] === "マナゾーン" ? "mana" : m[1] ? "deckbottom" : "tap";
+    }
+  return null;
+}
