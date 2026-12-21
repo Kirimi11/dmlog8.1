@@ -3361,7 +3361,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 離れる（破壊される）時、かわりにとどまる・払って残る（オラクルなど）。とどまったら true
   const s7Stay = (s, id, to, o = {}) => {
     const vc = s.cards[id].c;
-    if (!vc || !isCreature(vc)) return false;
+    if (!vc || (!isCreature(vc) && !s7Rules(vc).some((r) => r.k === "stay" && r.who === "self" && !r.lbl))) return false; // 担当 常在2：鼓動・フィールド・タマシードの「離れない」も
     const myTurn = !vs || vsTurn !== "opp";
     // 担当 常在2：原因（相手の呪文・クリーチャーの能力・バトルに負けた）と、出たターン
     const oppE = !o.bl && !!(o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))));
