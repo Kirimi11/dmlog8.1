@@ -720,14 +720,14 @@ let gid = 0;
 const COND_PREFIX = /^(?:<[^>]+>\s*)?[^:：−、。]{1,14}?\s*[:：−]\s*/;
 
 // 相手のカードを動かす効果：{ k: "oact", who: "me"（自分が選ぶ）|"opp"（相手が選ぶ）|"all"|"rand", zone, n, upTo, may, to, bottom, brk, f, tapf, cond }
-const OV = "(破壊|超次元ゾーンに置|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
+const OV = "(破壊|超次元ゾーンに置|手札に戻|手札に加え|マナゾーンに(?:タップして)?置|墓地に置|捨て|山札の(?:一番)?下に置|山札の(?:一番)?上に置|シールド化|シールドゾーンに置|タップ|アンタップ|ブレイク)(?:する|す|く|える|る|させる|してもよい|てもよい|いてもよい|えてもよい)?";
 const oDest = (v) => {
   if (/^超次元ゾーン/.test(v)) return { to: "hyper" }; // 「持ち主の超次元ゾーンに置く」（怒流牙忍法 次元隠しの術など。照合4）
   if (/破壊|墓地|捨て/.test(v)) return { to: "grave" };
   if (/手札/.test(v)) return { to: "hand" };
   if (/マナ/.test(v)) return { to: "mana" };
   if (/山札の(?:一番)?下/.test(v)) return { to: "deck", bottom: true };
-  if (/山札の上/.test(v)) return { to: "deck" };
+  if (/山札の(?:一番)?上/.test(v)) return { to: "deck" }; // 担当 常在2：「一番上」も
   if (/シールド/.test(v)) return { to: "shield" };
   if (/^アンタップ/.test(v)) return { to: "untap" };
   if (/^タップ/.test(v)) return { to: "tap" };
@@ -826,7 +826,7 @@ function parseOppAct(s) {
   // 担当 常在2：「（そうしたら、）その表向きにしたカードと同じコストの相手のクリーチャーを1体選び、持ち主の手札に戻す」（五番龍 レイクポーチャー ParZero）
   if ((m = s.match(/^(そうしたら、|そうした場合、)?その(?:表向きにした|見せた)カードと同じコストの相手のクリーチャーを(\d+)体選び、持ち主の(手札に戻す|墓地に置く|マナゾーンに置く)。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[2], upTo: false, may: false, ...oDest(m[3]), f: { type: "クリーチャー", dyn: { key: "eq", cnt: ["movedCost"] } }, tapf: null, cond: "そのカードと同じコストのクリーチャー", text: s.replace(/。$/, ""), ...(m[1] ? { ifPrev: true } : {}) };
   // 担当 常在2：「相手のクリーチャーは、次の相手のターンのはじめにアンタップしない」（すべて：to frz）・「相手のマナゾーンにあるカードをすべてタップする」
-  if (/^相手のクリーチャーは(?:すべて)?、?次の相手のターンのはじめにアンタップしない。?$/.test(s)) return { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "frz", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: s.replace(/。$/, "") };
+  if ((m = s.match(/^相手の(?:パワー(\d+)以下の)?クリーチャーは(?:すべて)?、?次の相手のターンのはじめにアンタップしない。?$/))) return { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "frz", f: { type: "クリーチャー", ...(m[1] ? { pmax: +m[1] } : {}) }, tapf: null, cond: m[1] ? `パワー${m[1]}以下のクリーチャー` : "クリーチャー", text: s.replace(/。$/, "") };
   if ((m = s.match(/^相手のマナゾーン(?:にある|の)カードをすべてタップ(する|し、次の相手のターンのはじめにアンタップしない)。?$/))) return { k: "oact", who: "all", zone: "mana", n: 99, upTo: false, may: false, to: "tap", f: {}, tapf: null, cond: "マナゾーンのカード", text: s.replace(/。$/, ""), ...(m[1] !== "する" ? { frz: true } : {}) };
   // 担当 常在2：「相手は（相手も）カードをN枚引く」→ 相手の山札の上からN枚を手札へ（相手の画面で動く）
   if ((m = s.match(/^相手[はも]、?カードを(\d+)枚引く。?$/))) return { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "draw", n: +m[1], may: false, upTo: false }], f: {}, tapf: null, cond: "", text: s.replace(/。$/, ""), h3may: false };
