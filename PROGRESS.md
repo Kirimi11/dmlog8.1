@@ -3,6 +3,7 @@
 最終更新: 2026-12-20
 
 ## 引きつぎ（新しいセッションは最初にここを読む。終わるときに書きかえる）
+- 2026-12-21 昼過ぎ ゾーンの進化（担当 evozone）を dmlog8-1 に反映：アビスラブ＝ジャシン帝の S-NEO進化（墓地）・効果で出す山札進化・自由の目紙・進化の条件4枚・CPU が進化元なしで出さない。npm test（cobuild の2件は既存の NG）・parse:diff 0枚。画面での回帰は未確認（この環境に node_modules なし）。
 - 2026-12-21: efb0f89 を dmlog8-1 に反映： CPU に TopTier（競技勢の YouTube）の基礎動画8本から学んだ考え方を4つ（先ドロー・テンポ・ターンを渡すと負けるなら攻める・後攻で自分のシールドを減らすカードを出さない）。PRINC に入れたので「考え方」の画面で強さを直せる。CPUどうし8000戦×2組で入れない時と同じ勝率（弱くならない）。テスト76本中75本OK（cobuild の2行NGは反映前から）・ビルド（esbuild で全体を束ねる確認）OK。ブラウザでの回帰は未確認（この環境に playwright がない）。 デッキ解説11本の回し方も反映（cpuGuide の builtinGuide）。次：TopTier の残りの動画（約255本）。読み方は docs/features/cpu-toptier.md。
 - 2026-12-21 iPhone の確認（担当 iphone）：ブランチ claude/iphone-check に見た目の直し6件（説明は docs/features/app-data.md の末尾）。テスト 77本中76本OK（cobuild の2行NGは前から）。ユーザーの「本番に入れる」で main に入れた。ビルドはこの環境で未確認（node_modules なし・構文は tsc で確認）で、Vercel の結果で確かめる。
 - 2026-12-21 昼 予測の作り直しを main に（ユーザー「本番に入れる」）：次回の使用候補・相性の見込み・相手の分布（src/predict.js）と、開いている間の環境デッキどうしのCPU対戦（src/envLeague.js）。説明は docs/features/predict.md。テスト81本中80本OK（cobuild の2行NGは前から）・ビルドOK。ブラウザでの確認と裏のCPU対戦の実働は未確認（この環境にブラウザがない）。
