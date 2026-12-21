@@ -52,6 +52,7 @@ import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
+import { handNoDiscard, strigBans } from "./fx/handprot.js"; // 担当 常在2
 import { selfSummonBlocked } from "./fx/selfban.js"; // 担当 常在2
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
@@ -3595,6 +3596,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const from = zoneOf(s, id);
     // 担当 handes2：手札を捨てる時、墓地に置くかわりの能力（マッドネス・アモデゴラス・グラディアン・ラストル）が使えるなら、墓地には置かずに手札に止めて、使うか選んでから直接動かす
     // （墓地を通ると「墓地に置かれた時」「捨てた時」「墓地を離れた時」や墓地の枚数が誤って働くため。公式Q&A 2021.9.24・2024.7.19）
+    // 担当 常在2：「相手の呪文の効果またはクリーチャーの能力によって、自分の手札は捨てられない」：相手の効果で捨てる時は手札に残す
+    if (from === "hand" && to === "grave" && !o.cast && !o.force && (o.h2opp || o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))))) {
+      const hp = s.z.battle.find((b) => s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length && handNoDiscard(s.cards[b].c));
+      if (hp) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[hp].n}》の効果で、手札の《${s.cards[id].n}》は捨てられない`];
+        return;
+      }
+    }
     if (from === "hand" && to === "grave" && !o.cast && o.h2ok !== true) {
       const hk = h2HoldKind(s, id, o);
       if (hk) {
@@ -4700,7 +4709,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m === "self" || m === "selfCr") return m;
     if ((st.tmp || []).some((t) => t.id === id && /^可能なら攻撃する（/.test(t.text || ""))) return "self"; // 担当 相手に頼む2：相手の効果で「可能なら攻撃する」（src/fx/oall2.js の型20）
     // 担当 常在2：自分の場の「（自分の）クリーチャーは可能なら攻撃する」・相手の場の「（相手の）クリーチャーは可能なら攻撃する」（タップしていれば、も）
-    const all = st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length && ["all", "team"].includes(mustAtkS2(st.cards[b].c))) || ((vs && oppSnap && oppSnap.battle) || []).some((o) => o && o.n && oppCard(o.n) && ((k) => k === "all" || k === "opp" || (k === "oppTap" && o.tap))(mustAtkS2(oppCard(o.n))));
+    const all = st.z.battle.some((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length && (["all", "team"].includes(mustAtkS2(st.cards[b].c)) || (b !== id && mustAtkS2(st.cards[b].c) === "afterAtk" && (st.atkL || []).includes(b)))) || ((vs && oppSnap && oppSnap.battle) || []).some((o) => o && o.n && oppCard(o.n) && ((k) => k === "all" || k === "opp" || (k === "oppTap" && o.tap))(mustAtkS2(oppCard(o.n))));
     return all ? "self" : null;
   };
   const endTurn = () => {
@@ -10998,10 +11007,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto || !ids.length) return;
     const s0 = live.current;
     const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
-    const st1 = brk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id))) : [];
+    // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
+    const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp")), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me")) : [])];
+    const st1 = brk && !sbn.length ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id))) : [];
     const gs1 = brk ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
     if (sb) ids.forEach((id) => sbGrpRef.current.set(id, ids));
-    const sb1 = sb ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
+    const sb1 = sb && !sbn.some((r) => r.all) ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
     if (!st1.length && !gs1.length && !sb1.length) return;
     // CPU：S・トリガー・G・ストライクはすべて使う。S・バックは使える時だけ（使うカードは効果の画面で選ぶ）
     if (cpuMode) {

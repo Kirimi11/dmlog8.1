@@ -22,6 +22,7 @@ import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
+import { handNoDiscard, strigBans } from "./handprot.js";
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
@@ -489,7 +490,9 @@ function replRaw(card) {
     const { lbl, s } = splitLbl(s0);
     if (lbl) continue;
     // 担当 常在2：「名前に《X》とある自分のクリーチャー」「自分の「KW」を持つクリーチャー」も主語に
-    let m = s.replace(/^(?:自分の、?)?名前に《([^》]+)》とある自分の(クリーチャー)が/, "自分の名前に《$1》とある$2が").replace(/^自分の「([^」]+)」を持つクリーチャーが/, "自分の「$1」を持つクリーチャーが").match(new RegExp(`^(?:(このクリーチャーまたは)?(?:これが|このクリーチャーが)?(?:(自分の(?:他の)?(?:[^、。「」]|「[^」]+」){0,24}?)が)?)?(破壊される|バトルゾーンを離れる|離れる)時、(?:${COND}、)?(?:(?:その|この)クリーチャーを)?(?:墓地に置く|墓地の|バトルゾーンを離れる|離れる)?かわりに、?(.+?)(てもよい)?$`));
+    // 担当 常在2：古い書き方「このクリーチャーがバトルゾーンから自分の墓地に置かれるとき、裏向きにして自分のシールドに加える」＝破壊される時、かわりにシールドへ
+    const s1 = s.replace(/^このクリーチャーがバトルゾーンから(?:自分の)?墓地に置かれる(?:とき|時)、(?:裏向きにして)?(?:自分の)?(シールド(?:ゾーン)?に加える|手札に戻す|マナゾーンに置く)$/, "このクリーチャーが破壊される時、かわりに$1");
+    let m = s1.replace(/^(?:自分の、?)?名前に《([^》]+)》とある自分の(クリーチャー)が/, "自分の名前に《$1》とある$2が").replace(/^自分の「([^」]+)」を持つクリーチャーが/, "自分の「$1」を持つクリーチャーが").match(new RegExp(`^(?:(このクリーチャーまたは)?(?:これが|このクリーチャーが)?(?:(自分の(?:他の)?(?:[^、。「」]|「[^」]+」){0,24}?)が)?)?(破壊される|バトルゾーンを離れる|離れる)時、(?:${COND}、)?(?:(?:その|この)クリーチャーを)?(?:墓地に置く|墓地の|バトルゾーンを離れる|離れる)?かわりに、?(.+?)(てもよい)?$`));
     if (!m) continue;
     const [, both, team, ev0, cond, body0, may] = m;
     const body = body0.replace(/置い$/, "置く").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/^(?:このクリーチャーを|そのクリーチャーを|それを)/, "");
@@ -518,7 +521,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (handNoDiscard(one) || strigBans(one).length || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }

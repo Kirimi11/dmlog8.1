@@ -16,6 +16,7 @@
 //   restrictionS2(line)     … restrictionOf が読まない書き方（「各ターン、相手は〜」「自分のターン中、相手は〜」）
 //   battleSafeS2(card, o)   … 「バトル中、このクリーチャーは破壊されない」（ブロック中・攻撃中も）
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
+import { handNoDiscard, strigBans } from "./handprot.js";
 import { parseFilter, matchFilter, restrictionOf, oppTapIn, noStartUntap, noStartUntapCond } from "../effects.js";
 import { s7CondKnown } from "./s7.js"; // 担当 常在2
 
@@ -124,6 +125,7 @@ export function mustAtkS2(card) {
     // 担当 常在2：自分のクリーチャー（team）・相手のクリーチャー（opp）・このクリーチャーがタップしていれば相手のクリーチャー（oppTap）
     if (/^(?:バトルゾーンにある)?自分のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "team";
     if (/^(?:バトルゾーンにある)?相手のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "opp";
+    if (/^このクリーチャーが攻撃したターン、自分の他のクリーチャー(?:も|は)(?:すべて)?、?可能(?:なら|であれば)攻撃する$/.test(s)) return "afterAtk";
     if (/^(?:相手のターン(?:中)?に?、?)?このクリーチャーがタップされてい(?:れば|たら)、相手のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)攻撃する$/.test(s)) return "oppTap";
   }
   return null;
@@ -141,6 +143,7 @@ export function noBlockS2(ac, bc, o = {}) {
   if (!ac) return false;
   for (const s of sentsS2(ac)) {
     if (/^(?:このクリーチャーは、?)?(?:ブロックされない|攻撃もブロックもされない|ブロックされず、.*)$/.test(s) && !/^このクリーチャーは、?ブロックされない$/.test(s)) return true;
+    if (/^このクリーチャーの攻撃先は変更(?:でき|され)ない$/.test(s)) return true; // 担当 常在2：攻撃先を変えられない＝ブロックで攻撃先を変えられない
     let m;
     if ((m = s.match(/^このクリーチャーは、?(.{2,24}?)クリーチャーにブロックされない$/)) && blockWho(m[1], bc, o)) return true;
   }
@@ -346,6 +349,7 @@ export function restrictNotesS2(card) {
       mustAtkS2(one) ||
       selfSummonBan(one).length ||
       noStartUntap(one) ||
+      handNoDiscard(one) || strigBans(one).length ||
       (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
       newNoBlockS2(one) ||
