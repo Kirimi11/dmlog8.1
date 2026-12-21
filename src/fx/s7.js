@@ -196,6 +196,11 @@ export function s7CondOn(t0, v) {
     const civ = m[1];
     return v.battle ? v.battle.filter((y) => y && y.c && (y.c.c || []).includes(civ) && /クリーチャー|タマシード/.test(y.c.t || "")).length >= +m[2] : null;
   }
+  // 常在2：「バトルゾーンに相手のXが（1体も）なければ」「〜があれば」（聖隷王ガガ・アルカディアス）
+  if (Array.isArray(v.oppBattle) && (m = t.match(/^(?:バトルゾーンに)?相手の(.{1,16}?)が(?:バトルゾーンに)?(?:1体も|1枚も|ひとつも)?(なければ|あれば)$/))) {
+    const n = cnt(v.oppBattle, m[1]);
+    return n == null ? null : m[2] === "なければ" ? n === 0 : n > 0;
+  }
   if ((m = t.match(/^バトルゾーンに相手の(.{1,16}?)が(\d+)体でもあれば$/))) {
     const n = cnt(v.oppBattle, m[1]);
     return n == null ? null : n >= +m[2];
@@ -811,6 +816,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   { const k2 = k.replace(/^((?!これ|この|それ)(?:バトルゾーンにある)?(?:自分の|すべての)?[^、。「」]{1,24}?)は(?:すべて)?、?「[^」]+」を得、(.+?)(。|$)/, "$1は$2"); if (k2 !== k) return s7Auto(card, k2); } // 担当 常在2
+  { const pr = playerRestrictions({ e: k + "。" }); if (pr.length && pr.every((r) => r.cond && s7CondKnown(r.text.slice(0, r.text.indexOf("、"))))) return true; } // 常在2：条件つきの行動の制限（条件を盤面で調べる：SoloPlay の condRules）
   { const h = normH2Mad(k + "。"); if (h !== k + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（ビンゴレ・サンフィストなど：selfdisc で処理）
   { const k3 = k.replace(/^バラバラエティ(\d+)[:：]/, "名前が異なる自分のクリーチャーが$1体以上あれば、").replace(/このクリーチャーは種族に[^、。]{1,20}を追加し、(バトル中、?破壊されない)/, "このクリーチャーは$1"); const im = k3.match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/); if (im && s7CondKnown(im[1])) return true; } // 常在2：条件つきの「バトル中破壊されない」（SoloPlay の battleMods）
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
