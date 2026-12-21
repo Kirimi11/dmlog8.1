@@ -8,8 +8,10 @@ export function selfSummonBan(card) {
   for (const l0 of nk(card.e).split("\n")) {
     for (const s0 of l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
       const s = s0.replace(/する事/g, "すること");
+      let m;
       if (/^このクリーチャー(?:は、?召喚できない|を召喚することは(?:でき|出来)ない)$/.test(s)) out.push({ k: "never", text: s });
       else if (/^このクリーチャーは、?自分の手札から召喚(?:でき|すること(?:は|が)でき)ない$/.test(s)) out.push({ k: "hand", text: s });
+      else if ((m = s.match(/^このクリーチャーは、?自分の手札が(\d+)枚以下なら(?:、)?召喚(?:できる|することができる)$/))) out.push({ k: "handMax", n: +m[1], text: s }); // 担当 常在2：“BC” ヒット（数えるのはこのカードを除いた手札）
       else if (/^呪文を唱えたターン(?:のみ|だけ)、?このクリーチャーを召喚(?:できる|することができる)$/.test(s)) out.push({ k: "spellTurn", text: s });
     }
   }
@@ -20,6 +22,7 @@ export function selfSummonBlocked(card, o = {}) {
     if (r.k === "never") return r.text;
     if (r.k === "hand" && o.zone === "hand") return r.text;
     if (r.k === "spellTurn" && !(o.castN > 0)) return r.text;
+    if (r.k === "handMax" && o.zone === "hand" && o.hand != null && o.hand - 1 > r.n) return r.text;
   }
   return null;
 }

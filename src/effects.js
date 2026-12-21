@@ -804,6 +804,8 @@ function parseOppAct(s) {
     const d = oDest(m[2]);
     if (d && !d.brk && d.to !== "tap" && d.to !== "untap") return { k: "oact", who: "top", zone: "deck", n: +m[1], may, ...d, f: {}, tapf: null, cond: "山札の上のカード", text: s.replace(/。$/, "") };
   }
+  // 担当 常在2：「相手は（相手も）カードをN枚引く」→ 相手の山札の上からN枚を手札へ（相手の画面で動く）
+  if ((m = s.match(/^相手[はも]、?カードを(\d+)枚引く。?$/))) return { k: "oact", who: "top", zone: "deck", n: +m[1], may: false, to: "hand", f: {}, tapf: null, cond: "山札の上のカード", text: s.replace(/。$/, "") };
   // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
   // 「相手は自分自身の〜」「相手はバトルゾーンにある自身の〜」も同じ（担当 不具合さがし2）
   if ((m = s.match(new RegExp(`^相手は、?(?:バトルゾーンにある)?(?:自分)?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)(?:を|から)(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) { // 「自身の手札から7枚選び、捨てる」も（ニコル・ボーラス。照合4）
@@ -1978,6 +1980,21 @@ export function parseSentence2(s, ctx) {
   const r = parseSentence(s, ctx);
   // 読めない文（manual）か、「相手に頼む」（opp）になった「〜し、その後、〜」の文は、分けて読んでみる
   const oppJoin = r.length === 1 && r[0].k === "opp" && /し、(?:その後、)?/.test(s);
+  // 「自分の手札をすべて捨て、カードを3枚引いてもよい」：前半だけ読めて引く手順が抜けたときも分けて読む
+  const lostDraw = r.length >= 1 && r.every((x) => x.k !== "manual" && x.k !== "draw" && x.k !== "opp") && /(?:捨て|置き|加え|戻し)、(?:その後、)?カードを\d+枚引(?:く|いてもよい)。?$/.test(s);
+  if (lostDraw) {
+    const m = s.match(/^(.*?)(捨て|置き|加え|戻し)、(?:その後、)?(カードを\d+枚引(?:く|いてもよい)。?)$/);
+    const b = { 捨て: "捨てる", 置き: "置く", 加え: "加える", 戻し: "戻す" }[m[2]];
+    const may = /いてもよい。?$/.test(s);
+    const c2 = { ...ctx };
+    const mv = { 捨て: "捨ててもよい", 置き: "置いてもよい", 加え: "加えてもよい", 戻し: "戻してもよい" }[m[2]];
+    const l = parseSentence(m[1] + (may ? mv : b) + "。", c2);
+    const rr = parseSentence(m[3].replace(/いてもよい/, "く"), c2);
+    if (l.length && l.every((x) => x.k !== "manual") && rr.length && rr.every((x) => x.k !== "manual")) {
+      Object.assign(ctx, c2);
+      return [...l, ...rr.map((x) => (may ? { ...x, ifPrev: true } : x))];
+    }
+  }
   if (r.length !== 1 || (r[0].k !== "manual" && !oppJoin)) return r;
   for (const [a, b] of STEM) {
     const i = s.indexOf(a + "、");

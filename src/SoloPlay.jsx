@@ -8315,7 +8315,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
     if (mode === "creature" && to === "battle" && !(alt && alt.free)) {
       const s0 = live.current;
-      const sb = selfSummonBlocked(live.current.cards[id].c, { zone: zoneOf(s0, id), castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 });
+      const sb = selfSummonBlocked(live.current.cards[id].c, { zone: zoneOf(s0, id), hand: s0.z.hand.length, castN: s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0 });
       if (sb) return flash(`《${s0.cards[id].n}》：${sb}`, 4000);
     }
     // 裁きの紋章：手札から唱えた後、墓地のかわりにシールド1つの上へ（手札からでなければ、またはシールドがなければ墓地へ）

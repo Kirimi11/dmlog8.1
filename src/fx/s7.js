@@ -223,11 +223,11 @@ function condAll(t, v) {
 export const s7CondAll = condAll;
 // 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
 export function s7CondKnown(t) {
-  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1 } }) != null;
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1 }, myTurn: true }) != null;
 }
 
 // ---------- 読み取り ----------
-const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
+const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて|以下で|以上で))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
 const SEL_END = "(?:は選べない|は選ばれない|を選べない|を選ぶことはできない|を選ぶことができない)";
 const ruleCache = new Map();
 export function s7Rules(card) {
