@@ -103,7 +103,7 @@ import { oniExpand, gachiValOni, gachiValText, oniCpuVal, oniHuntLeft, oniHuntRu
 import { oppSpellDiscWatch, isSpellCard, oppDiscardedNames, ocastStep, ocastSteps } from "./fx/seikimatsu.js"; // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を唱える（～世紀末の善悪～）
 import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：相手のカードの「出た時」の能力を自分が使う
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
-import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
+import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
@@ -3879,7 +3879,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "battle" && from !== "battle") c.bt = s.turn; // バトルゾーンに出たターン（召喚酔い）
     if (to === "battle" && from !== "battle") s.entT = [...(s.entT || []), id]; // このターンに出たカード（「そのターンに出た最初のドラゴンでなければ」「そのターン、ドラゴンが出ていれば」）
     // ジャストダイバー：出た時から次の自分のターンのはじめまで、相手に選ばれず、攻撃されない
-    if (to === "battle" && from !== "battle" && c.c && keywordsOf(c.c).has("ジャストダイバー")) c.jd = true;
+    // 「出た時」にトリガーする能力（公式Q&A 40533・40534）なので、相手の《終末縫合王 ザ=キラー・キーナリー》《界王類絶対目 ワルド・ブラッキオ》などで
+    // 出た時の能力がトリガーしないとき（noCip）は守られない。宣言はいらず、出た時に自動で効く（2026-12-21 ユーザーの決め方）
+    if (to === "battle" && from !== "battle" && c.c && keywordsOf(c.c).has("ジャストダイバー") && !c.noCip && !s4IgnoreBy(id, "creature")) c.jd = true; // 担当 atkpool：ゲンムエンペラーなどで能力が無視されているときも
     if (to !== "battle") delete c.jd;
     // EXライフ：出す時に山札の上からシールド化して、そのシールドを覚えておく
     if (to === "battle" && from !== "battle" && !o.noExl) {
@@ -6341,7 +6343,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.z[hz] = s.z[hz].filter((x) => x !== h);
         s.z.battle[s.z.battle.indexOf(at)] = h;
         s.cards[at] = { ...t, under: [] };
-        s.cards[h] = { ...s.cards[h], up: true, tap: true, under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
+        s.cards[h] = { ...s.cards[h], up: true, tap: !!t.tap, /* 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ */ under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
         s.atk = { ...s.atk, id: h };
       });
     } else {
@@ -6351,11 +6353,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
         // 担当 qa4：出るカードが置換効果（相手のゾロ・ア・スタートなど）でバトルゾーンに出られないときは、入れ替えは失敗して何も起きない（公式Q&A 2026.6.12・総合ルール 701.26b）
         if (qa4RevFails(s, h)) return false;
+        // 担当 atkpool：入れ替えて出るクリーチャーは、元のクリーチャーの向き（タップ・アンタップ）を引きつぐ（2026-12-21 ユーザーの決め方）。
+        // 《至高の魂 アビスベル＝ジャシン帝》の「はじめてタップした時、それをアンタップする」で攻撃中にアンタップしてから入れ替えると、アンタップで出る
+        const atTap = !!s.cards[at].tap;
         if (hz === "shield") {
           place(s, at, "shield");
           s.cards[at] = { ...s.cards[at], up: true };
         } else place(s, at, "hand");
-        place(s, h, "battle", { tap: true });
+        place(s, h, "battle", { tap: atTap });
         // 担当 neosick：革命チェンジで出たクリーチャーは召喚酔いする（あとでアンタップしても、もう一度は攻撃できない。公式Q&A 40364）
         // 担当 revswap：入れ替わって出たのは別のクリーチャー（sw の印）。このあと残りの革命チェンジ・侵略は使えない（公式Q&A 46235）
         s.atk = atkAfterSwap(s.atk, h);
@@ -10357,6 +10362,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (skip) steps[cur.i] = { ...steps[cur.i], skipped: true };
     advance({ ...cur, steps, i: cur.i + 1, opt: ins.length ? isOpt(steps.slice(cur.i + 1)) : cur.opt, wait: [...cur.wait, ...flatEffs([...effs, ...evoPendTake()].filter(Boolean))] }, skip); // 担当 drache2：この手順で誘発したシンカパワー
   };
+  // 担当 atkpool：「先に宣言しますか？」で「処理する」を押した時。革命チェンジ・侵略で攻撃中のクリーチャーが入れ替わり、
+  // 出た時の効果などが待機していれば、攻撃する時の効果の残りも待機に戻して、どれから処理するか選べるようにする（src/strigOrder.js）
+  const atkwaitGo = () => {
+    const cur = fxRef.current;
+    const ev = flatEffs(evoPendTake().filter(Boolean));
+    const pool = cur && atkWaitRepool({ ...cur, wait: [...cur.wait, ...ev] }, live.current.atk, ++keyRef.current);
+    if (!pool) return fxNext([], false, ev);
+    pool[0] = { ...pool[0], opt: isOpt(pool[0].steps) };
+    nextWait(pool);
+  };
   // ガチンコ・ジャッジの結果：見せたカードを山札の一番下へ。勝ったら「負けたら」の手順を、負けたら「勝ったら」の手順を飛ばす
   const gachiDone = (x, win, myId) => {
     const cur = fxRef.current;
@@ -14039,7 +14054,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     {askHead("先に宣言しますか？")}
                     <div style={{ fontSize: 12, color: P.sub, marginBottom: 6 }}>
-                      「攻撃する時」の効果（山札の上を見るなど）を処理する前に、侵略・革命チェンジを宣言できます。宣言してから「処理する」を押すと、そのあとで効果を処理します（攻撃する時の効果は、出したクリーチャーが入れ替わっても処理します）。
+                      「攻撃する時」の効果（山札の上を見るなど）を処理する前に、侵略・革命チェンジを宣言できます。宣言してから「処理する」を押すと、攻撃する時の効果と、出たクリーチャーの「出た時」などの効果を、好きな順番で処理できます（攻撃する時の効果は、クリーチャーが入れ替わっても処理します）。
                     </div>
                     {list.map(({ h, a, ok }) => (
                       <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
@@ -14056,7 +14071,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </button>
                       </div>
                     ))}
-                    <button onClick={() => fxNext()} style={{ ...sbtn(true), width: "100%", marginTop: 8 }}>
+                    <button onClick={() => atkwaitGo()} style={{ ...sbtn(true), width: "100%", marginTop: 8 }}>
                       処理する
                     </button>
                   </>
@@ -14791,7 +14806,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 使える「出た時」の能力：直前に動かしたカード（なければ手札・墓地・バトル・マナから選ぶ）
                 const prev = x.ref === "list" ? x.ids : x.ref === "prev" && fx.moved && fx.moved.length ? fx.moved : null;
                 const pool = prev || (x.ref === "battle" ? st.z.battle : [...st.z.hand, ...st.z.grave, ...st.z.battle, ...st.z.mana]).filter((id) => id !== fx.src);
-                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && usableCip(st.cards[id].c).length);
+                // 担当 atkpool：「ジャストダイバー」も注釈が「このクリーチャーが出た時」で始まる能力なので使える（2026-12-21 ユーザーの決め方・公式Q&A 40523）。
+                // 使うのは能力を使ったクリーチャー（公式Q&A 49408）なので、そのクリーチャーが次の自分のターンのはじめまで選ばれず、攻撃されない
+                const jdOk = (c) => !!c && keywordsOf(c).has("ジャストダイバー");
+                const jdUser = x.src != null ? x.src : fx.src;
+                const cands = pool.filter((id) => st.cards[id] && matchFilter(x.f, st.cards[id].c) && (usableCip(st.cards[id].c).length || jdOk(st.cards[id].c)));
                 const miss = prev && !cands.length;
                 body = (
                   <>
@@ -14822,6 +14841,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 {ab.text.length > 90 ? ab.text.slice(0, 90) + "…" : ab.text}
                               </button>
                             ))}
+                            {jdOk(st.cards[id].c) && (
+                              <button
+                                data-borrow-jd="1"
+                                onClick={() => {
+                                  if (x.once) onceRef.current.add(x.once);
+                                  const un = st.cards[jdUser] ? st.cards[jdUser].n : "";
+                                  change(`《${st.cards[id].n}》の「ジャストダイバー」を使う${un ? `（《${un}》は次の自分のターンのはじめまで相手に選ばれず、攻撃されない）` : ""}`, (s) => {
+                                    if (jdUser != null && s.z.battle.includes(jdUser)) s.cards[jdUser] = { ...s.cards[jdUser], jd: true };
+                                  });
+                                  fxNext();
+                                }}
+                                style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
+                              >
+                                <b style={{ color: P.accent }}>この能力を使う：</b>
+                                ジャストダイバー（{st.cards[jdUser] ? `《${st.cards[jdUser].n}》` : "能力を使ったクリーチャー"}は次の自分のターンのはじめまで、相手に選ばれず、攻撃されない）
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}
