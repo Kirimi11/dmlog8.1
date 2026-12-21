@@ -17,3 +17,22 @@ export const cpuDeclRank = (e, text) => {
   const tx = String(text || "").normalize("NFKC");
   return /すべて/.test(tx) && /(破壊|手札に戻|マナゾーンに置|山札|墓地に置|封印)/.test(tx) && !/相手の[^。]{0,24}すべて/.test(tx) ? 0 : 2;
 };
+
+// 担当 atkpool：「攻撃する時」の効果の先頭（atkwait：先に侵略・革命チェンジを宣言するか）で宣言して、攻撃中のクリーチャーが
+// 入れ替わったら、その攻撃する時の効果の残りも、宣言で出たクリーチャーの「出た時」・ファイナル革命などと同じ待機に戻す。
+// どちらも同じプレイヤー（ターン・プレイヤー）の待機中の効果なので、本人が好きな順番で解決する（総合ルール 101.4・605.1、
+// 公式Q&A 47498：先に革命チェンジを解決して入れ替えた後で、元のクリーチャーの「攻撃する時」を解決できる）。
+// 前は攻撃する時の効果の残りを必ず先に解決し、出た時の効果はそのあとだった。
+//   cur：いま処理している効果（cur.i が atkwait の手順）、atk：いまの s.atk、key：新しい番号
+//   戻り値：待機に入れる効果の一覧（null なら、このまま続きを処理する）
+export const atkWaitRepool = (cur, atk, key) => {
+  if (!cur || !Array.isArray(cur.steps)) return null;
+  const x = cur.steps[cur.i];
+  if (!x || x.k !== "atkwait" || !atk || x.aid == null || atk.id === x.aid) return null; // 入れ替わっていない
+  const wait = cur.wait || [];
+  if (!wait.length) return null; // ほかに待機している効果がない（順番を選ぶ意味がない）
+  const rest = cur.steps.slice(cur.i + 1);
+  if (!rest.length || rest.every((y) => y.skipped)) return null;
+  const { i: _i, wait: _w, sel: _s, all: _a, hold: _h, ...base } = cur;
+  return [{ ...base, key, steps: rest }, ...wait];
+};
