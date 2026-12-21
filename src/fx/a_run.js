@@ -81,6 +81,13 @@ export function fxaRun(x, api) {
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
+    case "mcT": {
+      // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
+      api.change(`効果：${x.text}`, (s) => {
+        s.mcT = { t: s.turn, until: x.until };
+      });
+      return [];
+    }
     case "later": {
       // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
       api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
