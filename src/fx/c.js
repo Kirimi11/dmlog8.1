@@ -213,7 +213,9 @@ function extraC(s, ctx) {
       // 担当 常在2：「各プレイヤーは自身の手札と墓地を山札に加えてシャッフルする」など、両方に効く手順は相手の画面でも同じ手順を処理する
       const h3ok = own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !x.ifPrev && !x.ig && !x.elsePrev);
       const op = own.some((x) => x.k === "all" || x.both) ? (h3ok ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null) : eachOppSteps(s);
-      return [...own, ...(op || [{ k: "opp", text: `相手も同じように：${s}` }])];
+      // 担当 常在2：「各プレイヤーは（自分のクリーチャー1体につき1枚）カードを引く（てもよい）」は、相手の画面で同じ手順（数は相手の盤面で数える・引くかは相手が決める）
+      const op2 = !op && own.length && own.every((x) => x.k === "draw" && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
+      return [...own, ...(op || op2 || [{ k: "opp", text: `相手も同じように：${s}` }])];
     }
   }
   return extraC2(s, ctx);
@@ -288,10 +290,10 @@ function extraC2(s, ctx) {
     return [{ k: "draw", n: 1, may: m[2] !== "く", per: { zone: "battle", f: { civ: [m[1]], ...ELEM }, w: `${m[1]}のクリーチャーまたはタマシード` } }];
   // 各プレイヤーは、バトルゾーンにある自分自身の（「〜」を持つ）クリーチャー1体につき1枚カードを引く（自分のぶん＋相手に知らせる）
   if ((m = s.match(/^各プレイヤーは、?バトルゾーンにある自分自身の(「[^」]+」を持つ)?クリーチャー1体につき1枚、?カードを引(く|いてもよい)$/)))
-    return [
-      { k: "draw", n: 1, may: m[2] !== "く", per: { zone: "battle", f: m[1] ? { kw: m[1].slice(1, m[1].indexOf("」")), type: "クリーチャー" } : { type: "クリーチャー" }, w: `${m[1] || ""}クリーチャー` } },
-      { k: "opp", text: `相手も同じように：${s}` },
-    ];
+  {
+    const dr = { k: "draw", n: 1, may: m[2] !== "く", per: { zone: "battle", f: m[1] ? { kw: m[1].slice(1, m[1].indexOf("」")), type: "クリーチャー" } : { type: "クリーチャー" }, w: `${m[1] || ""}クリーチャー` } };
+    return [dr, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [dr], f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }]; // 担当 常在2：相手の画面で、相手のクリーチャーの数だけ引く
+  }
   // 合計5つになるよう、（自分の）山札の上からシールド化する（アルカディアス）
   if ((m = s.match(/^(?:自分のシールドが)?合計(\d+)つになるよう(?:に)?、(?:自分の)?山札の上から(?:カードを)?シールド化する$/))) return [{ k: "shfill", total: +m[1] }];
   // 自分の手札をすべて捨て、同じ枚数のカードを引く

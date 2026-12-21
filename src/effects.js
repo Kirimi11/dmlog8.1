@@ -774,7 +774,7 @@ export function eachOppSteps(s) {
   }
 }
 function eachOppAll1(s, s0, ctx) {
-  const t = s.replace(/^各プレイヤーは、?(?:それぞれ)?/, "相手は").replace(/(自分自身|自分|自身)の/g, "自身の").replace(/それぞれの/g, "持ち主の");
+  const t = s.replace(/^各プレイヤーは、?(?:それぞれ)?/, "相手は").replace(/(自分自身|自分|自身)の/g, "自身の").replace(/それぞれの/g, "持ち主の").replace(/(\d+)(体|枚|つ)ずつ/g, "$1$2"); // 担当 常在2：「1体ずつ選び」
   const oa = parseOppAct(t);
   if (oa && oa.who !== "me") return [{ ...oa, text: `相手も同じく：${s0}` }];
   const h = oppActH3(t, t, ctx, parseSentence);
