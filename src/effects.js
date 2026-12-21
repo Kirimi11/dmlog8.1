@@ -488,6 +488,7 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の[^、。]{1,20}が攻撃する時、)そのクリーチャーはパワーを\+(\d+)され、バトル中破壊されない。/g, "$1【ATKPWIMM:$2】。"); // 266：完全攻撃革命
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
+  t = t.replace(/(このクリーチャーが攻撃する(?:時|とき)、)相手がブロックする前に、/g, "$1").replace(/持ち主の手札に戻してよい。/g, "持ち主の手札に戻してもよい。"); // 284：キング・ネプタス・ステンドグラス・スリーアイズ・ドラゴンフライ
   t = t.replace(/相手のエレメントを2つまで選ぶ。そのうち1つをマナゾーンに置き、もう1つをシールド化する。/g, "相手のエレメントを1つまで選び、マナゾーンに置く。相手のエレメントを1つまで選び、シールド化する。"); // 283：アルジェン・ゴルギーニ
   t = t.replace(/その後、(?:バトルゾーンにある)?相手のクリーチャーを同じ数選び、持ち主の手札に戻してもよい。/g, "【OSAMEN:hand:may】。").replace(/その後、その数以下の相手のクリーチャーを(?:バトルゾーンから)?選び、(持ち主の手札に戻す|破壊する)。/g, (m0, d) => `【OSAMEN:${/破壊/.test(d) ? "grave" : "hand"}:upto】。`); // 283：ショック・ハリケーン・ハイドロ・コミューン・トラップ・コミューン
   t = t.replace(/バトルゾーンにある相手のカードを1枚選ぶ。相手はそのカードを、自身のマナゾーンに置くか、手札に戻す。/g, "【C7:CHOOSE2:mana:hand】。"); // 283：ウェイブの伝説
@@ -2489,6 +2490,7 @@ export function parseSentence2(s, ctx) {
     { const pi = String(s).match(/^【ATKPWIMM:(\d+)】。?$/); if (pi) return [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、このクリーチャーはパワー+${pi[1]}・バトル中破壊されない`, power: +pi[1], kws: [], bplus: 0 }]; }
     if (/^【KEEP1MANA】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "mana", f: { type: "クリーチャー" }, cond: "残すクリーチャー（ほかはマナゾーンへ）" }];
     { const sn = String(s).match(/^【OSAMEN:(hand|grave):(may|upto)】。?$/); if (sn) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: sn[2] === "may", to: sn[1], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynN: "movedN", text: `相手のクリーチャーを${sn[2] === "may" ? "同じ数" : "その数以下"}選び、${sn[1] === "hand" ? "持ち主の手札に戻す" : "破壊する"}` }]; } // 283
+    if (/^その後、そのクリーチャーのコストと同じ枚数、自分の山札の上から墓地に置く。?$/.test(String(s))) return [{ k: "top", n: 1, up: false, tap: false, to: "grave", may: false, dynN: "oppSelCost", text: "破壊したクリーチャーのコストと同じ枚数、山札の上から墓地に置く" }]; // 284：スーパー・デーモン・ハンド
     if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
     { const pv = String(s).match(/^【PLDECKV:(\d+)】。?$/); if (pv) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: [{ k: "look", n: +pv[1], may: false }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }] }, { text: "相手の山札（見るだけ）", steps: [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +pv[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${pv[1]}枚を見る（元に戻す）` }] }] }]; } // 254：ガード・ビジョン
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);
