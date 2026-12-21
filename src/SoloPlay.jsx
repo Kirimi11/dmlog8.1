@@ -8808,6 +8808,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     // 担当 常在2：ブロッケン・ヴォーン「自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい」（置くほうを選ぶ）
     if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
+    // 常在2：超神龍バイラス・ゲイル「S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す」
+    if (mode === "spell" && to === "grave" && alt && alt.label === "S・トリガー" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す/.test(String(x.c.e || "").normalize("NFKC")); })) to = "hand";
     // 常在2：不夜城艦 クランヴィア「自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、このクリーチャーの下に置いてもよい」
     let underHost = null;
     if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "hand") {
@@ -11795,7 +11797,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = live.current.cards[id].c;
     const spellStrig = [c, ...(c.b || [])].some((f) => f.e && /呪文/.test(f.t || c.t || "") && parseFace(f.e, "spell").strig);
     const mode = spellSide === false ? "creature" : spellSide || spellStrig || isSpell(c) ? "spell" : "creature";
-    const to = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
+    const to0 = mode === "spell" ? (spellTo(c) === "shieldtop" ? "grave" : spellTo(c)) : "battle"; // 裁きの紋章のシールド行きは手札から唱えたときだけ
+    const to = mode === "spell" && to0 === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す/.test(String(x.c.e || "").normalize("NFKC")); }) ? "hand" : to0; // 常在2：超神龍バイラス・ゲイル
     // 「呪文を唱えられない」「クリーチャーを出せない」：S・トリガーや効果で使うときも止める
     {
       const bl = blockedBy(faceOf(c, mode), mode === "spell" ? "spell" : "creature");
