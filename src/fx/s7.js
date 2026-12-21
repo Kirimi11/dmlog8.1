@@ -43,7 +43,10 @@ export function sentsS7(card, noSpell) {
     let t = nk(f.e);
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
-      const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "");
+      const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")
+        // 担当 常在2：クロスギアの「パワーは+Nされ、ブロックされない」「パワーN以下のクリーチャーに攻撃またはブロックされない」→ 2文に
+        .replace(/これをクロスしたクリーチャーのパワーは(\+\d+)され、ブロックされない(。|$)/g, "これをクロスしたクリーチャーのパワーは$1される。これをクロスしたクリーチャーはブロックされない$2")
+        .replace(/これをクロスしたクリーチャーは、?(パワー\d+以下のクリーチャー)に攻撃またはブロックされない(。|$)/g, "これをクロスしたクリーチャーは、$1に攻撃されない。これをクロスしたクリーチャーは、$1にブロックされない$2");
       if (!l) continue;
       let d = 0,
         cur = "";
@@ -311,11 +314,12 @@ function parseOne(s) {
     }
   }
   // ---- ブロックされない ----
-  if ((m = s.match(new RegExp(`^(?:${COND}、)?(このクリーチャー|自分の.{1,30}?|バトルゾーンにある自分の.{1,30}?)は、?(?:すべて)?(?:(.{1,44}?)(?:に|から)、?)?(攻撃またはブロック|攻撃もブロックも|ブロック)されない$`)))) {
+  if ((m = s.match(new RegExp(`^(?:${COND}、)?(このクリーチャー|これを(?:クロス|装備)(?:した|している|してある)クリーチャー|自分の.{1,30}?|バトルゾーンにある自分の.{1,30}?)は、?(?:すべて)?(?:(.{1,44}?)(?:に|から)、?)?(攻撃またはブロック|攻撃もブロックも|ブロック)されない$`)))) {
     const [, cond, w, by0, what] = m;
     const wo = whoOf(w.replace(/^バトルゾーンにある/, ""));
     const by = by0 ? blkBy(by0) : {};
     if (!wo || !by) return [{ k: "manual", cat: "noblk" }];
+    if (wo.who === "equip" && (Object.keys(by).length || cond || /攻撃/.test(what))) return [{ k: "manual", cat: "noblk" }]; // 担当 常在2：装備先は条件なしの「ブロックされない」だけ（SoloPlay の equipNoBlk）
     out.push({ k: "noblk", ...wo, by, cond: cond || null });
     if (/攻撃/.test(what)) out.push({ k: "noatk", ...wo, by, blk: true, cond: cond || null });
     return out;
