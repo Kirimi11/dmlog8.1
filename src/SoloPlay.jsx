@@ -275,6 +275,10 @@ const unholdLook = (s) => {
 // lookHold：メクレイドなどで使ったカードの処理が終わるまで置いておく、見ているカードの残り（山札の上にあるものとして数える）
 const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFrom && s0.z.look.length) ? s0.z.look.length : 0) + (s0.lookHold || []).reduce((a, h) => a + (h.from === "deck" ? h.ids.length : 0), 0);
 // 表向きのG城（シールドゾーンにあっても、常在効果はバトルゾーンのカードと同じように働く）
+const NOTAP_ALL_RE = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない/; // 担当 常在2：弩闘！桃天守閣
+const UNTAP_IN_RE = /(?:^|\n)\s*自分のクリーチャーがタップして出る時、かわりにアンタップして出る/; // 担当 常在2：弩闘！桃天守閣
+const untapIn = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && UNTAP_IN_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
+const noTapAll = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && NOTAP_ALL_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
 const castleUps = (s0) => s0.z.shield.filter((g) => s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
 const activeGuards = (s0) => {
   const out = [];
@@ -809,7 +813,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))) ? { mcf: 1 } : {}), // 担当 常在2：仁義の超刃（はじめての攻撃だけ）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) || (st.mcT && st.turn === st.mcT.t) ? { mc: 1 } : {}), // 担当 常在2：mcT＝期間つき（次の自分のターンのはじめまで：自分のターンの数が進むまで）
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !(c(id).seal || []).length ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...((c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !(c(id).seal || []).length) || (c(id).up && c(id).c && isCreature(c(id).c) && noTapAll(st)) ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -3985,7 +3989,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     if (from === "battle" && to !== "battle") s.lkTap = { ...(s.lkTap || {}), [id]: !!s.cards[id].tap }; // 担当 qa7：離れる直前にタップしていたか（「これがタップされていれば」）
-    const c = { ...s.cards[id], tap: !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    const c = { ...s.cards[id], tap: (to === "battle" && from !== "battle" && isCreature(s.cards[id].c || {}) && untapIn(s)) ? false : !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
     if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
@@ -7529,7 +7533,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return;
       }
     }
-    if (m.to === "tap" && m.zone === "battle") ids = ids.filter((id) => !(s0.cards[id].c && !(s0.cards[id].seal || []).length && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(s0.cards[id].c.e || "").normalize("NFKC")))); // 担当 常在2：不屈のウレックス
+    if (m.to === "tap" && m.zone === "battle") ids = ids.filter((id) => !(s0.cards[id].c && !(s0.cards[id].seal || []).length && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(s0.cards[id].c.e || "").normalize("NFKC"))));
+    if (m.to === "tap" && m.zone === "battle" && noTapAll(s0)) ids = ids.filter((id) => !isCreature(s0.cards[id].c || {})); // 担当 常在2：弩闘！桃天守閣 // 担当 常在2：不屈のウレックス
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
     applyAct(ids, m.zone, m, by);
   };
