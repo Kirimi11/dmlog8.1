@@ -106,6 +106,9 @@ def main():
     # 画像のないカードを、表記を変えて公式サイトで探し直す（両面の裏・記号の違い・公式の名前が空のものなど）
     left = max(60, min(1800, BUDGET * 1.5 - (time.time() - t0)))
     run([os.path.join(TOOLS, "missing.py"), off, det, os.path.join(PUB, "cards.json"), str(left)], timeout=left + 300)
+    # 結びついた画像が本当にそのカードのものか、公式の詳細ページの名前で確かめ、違うものを外す（check_images.py）
+    left = max(60, min(3600, BUDGET * 1.55 - (time.time() - t0)))
+    run([os.path.join(TOOLS, "check_images.py"), off, det, prod, str(left), os.path.join(RAW, "image-check.json")], timeout=left + 300)
     gzip_back(det, "details.jsonl.gz", "id")
     gzip_back(off, "official.jsonl.gz", "name")
     # カードリストにまだ載っていない新弾（発売前）の先行公開画像。カード名との対応は preview_names.json
@@ -152,5 +155,39 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
 
 
+def images_only():
+    # 画像の取り違えだけを確かめて直し、アプリのデータを作り直す（python update.py images）
+    work = tempfile.mkdtemp()
+    off, det, prod = (os.path.join(work, n) for n in ("official.jsonl", "details.jsonl", "products.jsonl"))
+    gunzip("official.jsonl.gz", off)
+    gunzip("details.jsonl.gz", det)
+    gunzip("products.jsonl.gz", prod)
+    run([os.path.join(TOOLS, "check_images.py"), off, det, prod, str(BUDGET), os.path.join(RAW, "image-check.json")], timeout=BUDGET + 600)
+    gzip_back(det, "details.jsonl.gz", "id")
+    gzip_back(off, "official.jsonl.gz", "name")
+    # 画像を外したカードは、表記を変えて探し直す
+    gunzip("details.jsonl.gz", det)
+    run([os.path.join(TOOLS, "missing.py"), off, det, os.path.join(PUB, "cards.json"), "1800"], timeout=2400)
+    gzip_back(det, "details.jsonl.gz", "id")
+    gzip_back(off, "official.jsonl.gz", "name")
+    wiki, hs = os.path.join(work, "wiki.jsonl"), os.path.join(work, "hashes.jsonl")
+    gunzip("wiki.jsonl.gz", wiki)
+    gunzip("official.jsonl.gz", off)
+    gunzip("hashes.jsonl.gz", hs)
+    # いちばん上の画像が変わったカードの画像の特徴データ（カードの読み取りに使う）
+    try:
+        subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "hashcrawl.py"), off, hs], env=dict(os.environ, ONCE="1"), timeout=3600)
+    except subprocess.TimeoutExpired:
+        print("  (画像の特徴データは時間切れ。続きは次回)", flush=True)
+    gzip_back(hs, "hashes.jsonl.gz", "img")
+    gunzip("hashes.jsonl.gz", hs)
+    run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off, os.path.join(RAW, "previews.json")])
+    run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
+    shutil.rmtree(work, ignore_errors=True)
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["images"]:
+        images_only()
+    else:
+        main()

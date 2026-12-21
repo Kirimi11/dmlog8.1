@@ -1,0 +1,42 @@
+# カード画像の取り違えの点検（2026-12-21）：全カードの画像を公式の詳細ページの名前で確かめ、違うものを外す。
+# 作業用ブランチ card-image-check に push されたときだけ動き、結果も同じブランチにコミットする（本番の main には入れない）。
+name: カード画像の点検
+
+on:
+  push:
+    branches: [card-image-check]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-cards
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow numpy
+      - name: 画像を確かめて直す
+        env:
+          CRAWL_SECONDS: "14400"
+          WORKERS: "4"
+        run: python tools/carddata/update.py images
+      - name: 変わっていればコミット
+        run: |
+          git add public/cards.json public/cards-text.json public/cards-hash.json data/raw
+          if git diff --cached --quiet; then
+            echo "変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "カード画像の点検：名前の違う画像を外す"
+          git push
