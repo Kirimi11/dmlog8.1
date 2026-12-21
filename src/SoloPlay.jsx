@@ -3649,6 +3649,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, "hand", { ...o, force: true });
       }
     }
+    // 担当 常在2：「自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい」（置くほうを選ぶ）
+    if (from === "hand" && to === "grave" && !o.cast && !o.force && s.z.battle.some((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は捨てるかわりにマナゾーンへ`];
+      return place(s, id, "mana", { ...o, force: true });
+    }
     // 担当 常在2：《ρρ ブロロッコ》「このオーラがバトルゾーンから自分の墓地に置かれた時、マナゾーンに置く」
     if (from === "battle" && to === "grave" && !o.force && s.cards[id].c && /このオーラがバトルゾーンから自分の墓地に置かれた時、マナゾーンに置く/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地からマナゾーンへ`];
