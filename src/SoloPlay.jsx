@@ -7624,6 +7624,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     applyAct(ids, m.zone, m, by);
   };
   const applyAct = (ids, from, m, by) => {
+    // 担当 常在2：相手が選んだ自分のシールドを表向きにする（アクア・マスター など）
+    if (m.to === "faceup") {
+      change(`${by}の効果：シールド${ids.length}つを表向きにする（${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}）`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
+      return;
+    }
     // 担当 常在2：《邪眼左神エンドレス》相手が選んだ自分のクリーチャー2体：1体目をもう1体の下に置く
     if (m.to === "pairTuck") {
       if (ids.length < 2) return flash(`${by}の効果：クリーチャーが2体ないので、下に置きません`, 3000);
