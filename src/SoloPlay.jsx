@@ -806,6 +806,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...(st.z.abyss && st.z.abyss.length ? { ab: st.z.abyss.length } : {}), // 担当 abyssbattle：深淵ゾーンの枚数（相手の画面の「相手のカードが移動」で行き先を出す）
     ...(oc ? { oc: 1 } : {}),
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
+    ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))) ? { mcf: 1 } : {}), // 担当 常在2：仁義の超刃（はじめての攻撃だけ）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) || (st.mcT && st.turn === st.mcT.t) ? { mc: 1 } : {}), // 担当 常在2：mcT＝期間つき（次の自分のターンのはじめまで：自分のターンの数が進むまで）
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
     battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...(nsel(id) ? { ns: 1 } : {}), ...tnx(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !(c(id).seal || []).length ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
@@ -6167,7 +6168,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (tc && !atkTargetOk(id, tc, oc)) return flash(`アンタップしているクリーチャーは攻撃できません（マッハファイターは出たターンなら攻撃できます）`, 4000);
     }
     // 担当b3：相手に「可能ならクリーチャーを攻撃する」（mc）があれば、攻撃できるクリーチャーがいる間はプレイヤーを攻撃できない
-    if (vs && target === "player" && oppSnap && oppSnap.mc && Array.isArray(oppSnap.battle) && canHitCr(id)) {
+    if (vs && target === "player" && oppSnap && (oppSnap.mc || (oppSnap.mcf && !(st.atkN || 0))) && Array.isArray(oppSnap.battle) && canHitCr(id)) {
       const ok = oppSnap.battle.map((b, i) => (b && atkTargetOk(id, b, b.n ? oppCard(b.n) : null) && (igOfS(st, id).tgt || !(b.n && oppCard(b.n) && unattackable(oppCard(b.n)))) ? i : -1)).filter((i) => i >= 0);
       if (ok.length) {
         flash(`相手の効果で、《${c.n}》は可能ならクリーチャーを攻撃します。攻撃するクリーチャーを選んでください`, 4000);

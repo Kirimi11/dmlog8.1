@@ -561,6 +561,7 @@ const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
+  if (/^各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する$/.test(s)) return true; // 担当 常在2：仁義の超刃（対戦の盤面の mcf）
   if (/出る時、かわりに/.test(s) && (() => { try { return entryMetas(card).some((m) => String(m.text || "").replace(/\s+/g, "").startsWith(s)); } catch (e) { return false; } })()) return true; // 担当 常在2：2文にまたがる出る時の置換（ゾロ・ア・スタート）
   if (/^相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計\d+つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く$/.test(s)) return true; // 担当 常在2：ベイビーポンの助（SoloPlay の place）
   if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(s)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍（SoloPlay のターンのはじめ）
