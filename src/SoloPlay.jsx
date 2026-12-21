@@ -1510,7 +1510,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 相手がカードを使った時（禁時混成王 ドキンダンテXXII・「相手が呪文を唱えた時」など）：相手のログの新しい「使う／唱える」から
               {
                 const seen0 = new Set(prevSnap && Array.isArray(prevSnap.log) ? prevSnap.log.map((x) => x && x.i) : []);
-                const used = prevSnap ? (Array.isArray(r.opp.log) ? r.opp.log : []).filter((x) => x && !seen0.has(x.i)).map((x) => String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《([^》]+)》を(?:[^《]*?で)?(使う|唱える|コストを支払わずに召喚|召喚)/)).filter(Boolean).map((m) => ({ n: m[1], spell: m[2] === "唱える" })) : [];
+                const used = prevSnap ? (Array.isArray(r.opp.log) ? r.opp.log : []).filter((x) => x && !seen0.has(x.i)).map((x) => String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《([^》]+)》を(?:[^《]*?で)?(使う|唱える|コストを支払わずに召喚|召喚)/)).filter(Boolean).map((m) => ({ n: m[1], spell: m[2] === "唱える", free: /^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)|コストを支払わずに|G・ゼロ/.test(m[0]) /* 担当 常在2：マナをタップせずに使った（流星のガイアッシュ・カイザー） */ })) : [];
                 if (used.length && oppUseRef.current) oppUseRef.current(used);
                 // 相手のエレメントが破壊された（バトルゾーン→墓地）時（邪龍 ジャデンカ など）。手札を捨てた時は discN で別に知らせる
                 const lost = mv.filter((x) => x.to === "grave" && x.from === "battle");
@@ -6091,8 +6091,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.effs.length) queue(r.effs.map((h) => mkEff(h.w, h.name, h.steps, "s1", { id })));
   };
   // 相手がカードを使った時の能力を待機に入れる（used: [{ n: カード名, spell: 唱えたか }]）
+  const oppFreeRef = useRef(-1); // 担当 常在2：相手がマナをタップせずにカードを使ったターン（流星のガイアッシュ・カイザー）
   const oppUseFx = (used) => {
     const s0 = live.current;
+    if (used.some((u) => u.free) && oppSnapRef.current) oppFreeRef.current = oppSnapRef.current.turn; // 担当 常在2：相手がこのターン、マナをタップせずに使った
     if (!opt.auto) return;
     const effs = [];
     // 担当 s1：「各ターンに1度、相手が呪文を唱えた時」など（src/fx/s1.js の s1OppUse）
@@ -6735,7 +6737,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 相手のターン中に予約した「そのターンの終わりに〜」
       const lo = fxaLater(live.current, true);
       if (lo.length) change("相手のターンの終わりの予約を処理する", (s) => (s.later = (s.later || []).filter((r) => !r.opp)));
-      queue([...trigEffs("oppend"), ...mgEffs(live.current, "oppend"), ...lo.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved }))]);
+      // 担当 常在2：割り込み：《流星のガイアッシュ・カイザー》相手がそのターン中マナをタップせずに出すか唱えていて、自分の《流星のガイアッシュ・カイザー》がなければ、手札から出してもよい
+      const s0g = live.current;
+      const gx = vs && oppSnapRef.current && oppFreeRef.current === oppSnapRef.current.turn && !s0g.z.battle.some((b) => s0g.cards[b].n === "流星のガイアッシュ・カイザー") ? s0g.z.hand.filter((h) => s0g.cards[h].n === "流星のガイアッシュ・カイザー").slice(0, 1).map((h) => mkEff(h, s0g.cards[h].n, [{ k: "self", to: "battle", bottom: false, tap: false, may: true, src: h }], "gaiash")) : [];
+      queue([...gx, ...trigEffs("oppend"), ...mgEffs(live.current, "oppend"), ...lo.map((r) => ({ ...mkEff(r.src, r.name, r.steps, "eot"), moved: r.moved }))]);
       queue(s5TurnEffs("oppend")); // 担当 s5
     }
   };
@@ -8116,7 +8121,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
       const bn = a.breaks == null ? 1 : a.breaks;
       s7Note("break", a); // 担当 s7：ブレイクの置換（自動で処理しないもの）を知らせる
-      const ids = go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      let ids = go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      // 担当 常在2：割り込み：自分の表向きのシールド《我竜塔第一層 セイント・キャッスル》「相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい」（2つ以上ブレイクされる時に使う）
+      if (!go && ids.length >= 2) {
+        const castle = st.z.shield.find((x) => st.cards[x].up && st.cards[x].c && /相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい/.test(String(st.cards[x].c.e || "").normalize("NFKC")));
+        if (castle != null) {
+          flash(`《${st.cards[castle].n}》の効果で、${ids.length}つのかわりにこのシールドだけをブレイクさせる`, 4000);
+          ids = [castle];
+        }
+      }
       // 担当 breakcast：相手にブレイクの前の能力があれば、ここでブレイクするシールドを決めて知らせ、相手がその能力をすべて解決するのを待つ（公式Q&A 43805・43863）
       if (a.pre && !go && ids.length) {
         const idx = ids.map((x) => st.z.shield.indexOf(x)).sort((x, y) => x - y);
@@ -8549,6 +8562,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const zz = zoneOf(live.current, id) === "use" ? live.current.cards[id].uFrom || "hand" : zoneOf(live.current, id);
       const gb = myRules().find((r) => r.from && restrictHits(r, faceOf(live.current.cards[id].c, "spell"), "spell", zz));
       if (gb) return flash(`行動の制限：${gb.text}。《${live.current.cards[id].n}》は唱えられません`, 4000);
+    }
+    // 担当 常在2：割り込み：相手の《世界竜皇 ボルシャック・ヒカリスマ》「相手がクリーチャーではないカードを実行する時、かわりに自分のシールドゾーンにある表向きのカードを1枚裏向きにし、その実行するカードを持ち主の墓地に置いてもよい」
+    // 相手の表向きのシールドがあれば使う（相手の得になるので「てもよい」は使うほうで決める）。払ったコストは戻らない
+    if (mode !== "creature" && vs && oppSnapRef.current && !(alt && alt.noCounter)) {
+      const os = oppSnapRef.current;
+      const hk = (os.battle || []).find((b) => b && b.n && !b.sl && oppCard(b.n) && /相手がクリーチャーではないカードを実行する時、かわりに自分のシールドゾーンにある表向きのカードを1枚裏向きにし、その実行するカードを持ち主の墓地に置いてもよい/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "")));
+      if (hk && (os.shield || []).some(Boolean)) {
+        const nm = live.current.cards[id].n;
+        change(`相手の《${hk.n}》の効果：《${nm}》は実行されず、墓地に置かれた`, (s) => {
+          (mana || []).forEach((m) => s.cards[m] && s.z.mana.includes(m) && (s.cards[m] = { ...s.cards[m], tap: true }));
+          place(s, id, "grave", { force: true });
+        });
+        vsOact({ k: "oact", who: "opp", special: "h3", zone: "shield", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }], f: {}, tapf: null, cond: "", text: `《${hk.n}》の効果：表向きのシールドを1枚裏向きにする（《${nm}》を墓地に置いたかわり）` }, `《${hk.n}》`, null);
+        return flash(`相手の《${hk.n}》の効果で、《${nm}》は墓地に置かれました`, 4000);
+      }
     }
     // 担当 常在2：《無双と竜機の伝説》「追加ターンにこの呪文を唱えられない」
     if (mode === "spell" && live.current.inXT != null && live.current.inXT === live.current.turn && /追加ターンにこの呪文を唱えられない/.test(String(live.current.cards[id].c.e || "").normalize("NFKC"))) return flash(`《${live.current.cards[id].n}》は追加ターンには唱えられません`, 4000);
