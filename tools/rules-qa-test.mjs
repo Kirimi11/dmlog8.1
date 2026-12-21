@@ -302,7 +302,7 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const am = ord("神歌の歌姫 アマテラス・キリコ", "attack");
   ok(am[0] && am[0].k === "all" && am[0].f.other && am[1] && am[1].k === "shuffle" && am[2] && am[2].k === "look", "アマテラス・キリコ：他のクリーチャーを山札に加えてシャッフルしてから10枚を見る（前はシャッフルせず、戻したクリーチャーを見ていた）");
   const mel = ord("メルニアの虹勲章", "creature"), gin = ord("銀河の伝説", "spell").concat(ord("アクア・ディープス", "creature"));
-  ok(mel[0] && mel[0].k === "draw" && mel[0].per && mel[0].per.s6 && mel[0].per.s6.side === "opp" && mel[0].per.s6.zone === "hand" && mel[1] && mel[1].k === "manual" && !gin.some((x) => x.k === "opp"), "「相手の〜1体（1枚）につき、カードを1枚引く」は自分が引く（相手の盤面で数える。前は相手への依頼になっていた：メルニアの虹勲章・アクア・ディープスなど6枚）");
+  ok(mel[0] && mel[0].k === "draw" && mel[0].per && mel[0].per.s6 && mel[0].per.s6.side === "opp" && mel[0].per.s6.zone === "hand" && mel[1] && (mel[1].k === "manual" || (mel[1].k === "pick" && mel[1].dynN && mel[1].dynN.drawn && mel[1].dynN.d === -1)) && !gin.some((x) => x.k === "opp"), "「相手の〜1体（1枚）につき、カードを1枚引く」は自分が引く（相手の盤面で数える。前は相手への依頼になっていた：メルニアの虹勲章・アクア・ディープスなど6枚）");
   const ym = ord("ヤミノ・ストライク SP", "creature");
   ok(ym.length === 1 && ym[0].k === "oact" && ym[0].to === "tmp" && /^可能なら攻撃する（/.test(ym[0].text), "「相手のクリーチャーを1体選ぶ。」と「次の相手のターン、そのクリーチャーは〜」を1つにまとめ、相手の画面で「可能なら攻撃する」を付ける（ヤミノ・ストライク SP。担当 相手に頼む2で自動に）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");

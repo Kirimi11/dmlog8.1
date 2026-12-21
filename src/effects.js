@@ -2547,7 +2547,12 @@ function parseBody0(text) {
   ctx.steps = steps; // 追加ルール（src/fx/）が直前の手順を見られるように
   const sents = joinFix(text).split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
   for (const s of sents) {
-    const r = parseSentence2(s, ctx);
+    let r = parseSentence2(s, ctx);
+    // 担当 常在2：「そうした場合、」「その後、」「かわりに、」などが付いて読めなかった文は、前置きを外して読み直す（「そうしたら」の印は下で付ける）
+    if (r.length && r.every((x) => x.k === "manual" || x.k === "opp" || (x.k === "note" && x.memo)) && /^(?:そうした(?:ら|場合|なら)|その後|かわりに)、/.test(s)) {
+      const r2 = parseSentence2(s.replace(/^(?:そうした(?:ら|場合|なら)|その後|かわりに)、/, ""), ctx);
+      if (r2.length && !r2.some((x) => x.k === "manual" || x.k === "opp" || (x.k === "note" && x.memo))) r = r2;
+    }
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^(?:そうした(?:ら|場合|なら)|そしたら)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     // 「それ以外なら」「そうしなければ」：直前の「してもよい」をしなかったときだけ
