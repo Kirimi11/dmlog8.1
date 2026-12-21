@@ -6479,7 +6479,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (opt.auto) queue(brokenEffs(got));
       }
     }
-    let due = afterAtkRef.current.filter((a) => a.id === id);
+    let due = afterAtkRef.current.filter((a) => a.id === id && (!a.turn || a.turn === `${live.current.turn}:${vsTurnRef.current || "me"}`));
     // 担当 a（12回目）：その攻撃の終わりに、自分のドラグハートをすべてクリーチャー側に裏返し、アンタップする（爆炎龍覇 モルトSAGA。このクリーチャーが離れていても）
     if (due.some((a) => a.to === "dhflip")) {
       afterAtkRef.current = afterAtkRef.current.filter((a) => !(a.id === id && a.to === "dhflip"));
@@ -10011,6 +10011,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "afteratk":
+        if (x.target === "last") { // 常在2：選んだクリーチャーのこのターン最初の攻撃の終わりに（邪竜 フレイム＝グレイス）
+          const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
+          afterAtkRef.current = [...afterAtkRef.current, ...ids.map((id) => ({ id, to: x.to, turn: `${s0.turn}:${vsTurnRef.current || "me"}` }))];
+          return [];
+        }
         afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to }];
         return [];
       case "xturn": {
