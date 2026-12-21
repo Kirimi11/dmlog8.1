@@ -836,13 +836,21 @@ export function restrictionOf(line) {
     const zl = zoneBanNorm(l);
     if (zl !== l) return restrictionOf(zl);
   }
+  // 担当 常在2：「このクリーチャーがタップしていれば、〜」（条件はカードのタップ。SoloPlay の restrictionsOf が決める）
+  {
+    const tm = l.match(/^(このクリーチャーが(?:タップ(?:し|され)てい(?:れば|なければ)|アンタップしていれば))、(.+)$/);
+    if (tm && !/このクリーチャー|このカード/.test(tm[2])) {
+      const r = restrictionOf(tm[2]);
+      if (r) return { ...r, text: l, cond: tm[1] };
+    }
+  }
   if (!l || /少なく|軽減|ただし|S・トリガー」は使えない|^そのクリーチャー|^それ|[^、]+を\d+体(?:まで)?選|無効|このクリーチャー|このカード/.test(l)) return null;
   if (/時、|たび、/.test(l)) return null;
   // 「〜なら、相手は〜できない」：条件つき（条件は読めないので、確かめて使う印を付ける）
   const cm = l.match(/^(.{2,60}?)(?:であれば|あれば|なければ|ならば|なら|場合)、(.*)$/);
   if (cm) {
     const r = restrictionOf(cm[2]);
-    return r && /^(?:相手|各プレイヤー|プレイヤー)/.test(cm[2]) ? { ...r, text: l, cond: cm[1] } : null;
+    return r && /^(?:相手|各プレイヤー|プレイヤー|すべてのプレイヤー|誰も)/.test(cm[2]) ? { ...r, text: l, cond: cm[1] } : null;
   }
   let m = l.match(/^(相手|自分|各プレイヤー|プレイヤー)は、?(.*)$/);
   if (m && RX_ACT.test(m[2])) return { who: m[1] === "相手" ? "opp" : m[1] === "自分" ? "me" : "both", text: l };
@@ -3789,7 +3797,7 @@ export function restrictRules(text) {
   const out = [];
   let lastEq = null;
   t.split(/(?<=ず|ない)、/).forEach((c0) => {
-    const c = c0.replace(/^(?:相手|自分|各プレイヤー|プレイヤー)は、?|^誰も、?/, ""); // 担当 silent：「誰も〜」も
+    const c = c0.replace(/^(?:相手|自分|各プレイヤー|すべてのプレイヤー|プレイヤー)は、?|^誰も、?/, ""); // 担当 silent：「誰も〜」も（担当 常在2：すべてのプレイヤーも）
     let act = null;
     // 担当 常在2：出すゾーンの制限 → act "put"・zone { not: [...] } か { only: [...] }（restrictHits の 4つ目に、出す前のゾーン）
     const ZK = { 手札: "hand", 山札: "deck", 墓地: "grave", マナゾーン: "mana", シールドゾーン: "shield", 超次元ゾーン: "hyper" };

@@ -26,6 +26,11 @@ export function shieldBans(card) {
         out.push({ who: m[2] === "相手" ? "opp" : "me", turn: m[1] === "自分" ? "me" : m[1] === "相手" ? "opp" : null, cond: null, fromBattle: false, to: m[3] === "墓地" ? "grave" : "mana", text: s });
         continue;
       }
+      m = s.match(/^(相手|自分|誰も|各プレイヤー)は?、?カードをシールド化(?:できない|することはできない)$/); // 担当 常在2
+      if (m) {
+        out.push({ who: m[1] === "相手" ? "opp" : m[1] === "自分" ? "me" : "both", turn: null, cond: null, fromBattle: false, text: s });
+        continue;
+      }
       m = s.match(/^バトルゾーンにある(相手の|自分の)?クリーチャーは、?シールドゾーンに置けない$/);
       if (m) out.push({ who: m[1] === "相手の" ? "opp" : m[1] === "自分の" ? "me" : "both", turn: null, cond: null, fromBattle: true, text: s });
     }

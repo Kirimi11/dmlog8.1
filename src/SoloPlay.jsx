@@ -305,7 +305,14 @@ const restrictionsOf = (s0) => {
     if ((c.seal || []).length) return; // 封印されたクリーチャーは能力がない
     // 「これが進化クリーチャーなら」（一音の妖精）：下にカードがあれば条件を満たす
     const evoNowC = evoNow(c); // 担当 neosick：NEOでもふつうのクリーチャーでもないカードの下のカードでは進化にならない
-    if (c.up && c.c) playerRestrictions(c.c).forEach((r) => out.push({ w: r.who, t: r.cond && /^これが進化クリーチャー$/.test(r.cond) && evoNowC ? r.text.replace(/^これが進化クリーチャーなら、/, "") : r.text, s: c.n, u: null, c: r.cond && !(/^これが進化クリーチャー$/.test(r.cond) && evoNowC) ? r.cond : "" }));
+    if (c.up && c.c) playerRestrictions(c.c).forEach((r0) => {
+      // 担当 常在2：「このクリーチャーがタップしていれば（していなければ）、〜」はカードのタップで決める
+      const tq = r0.cond && r0.cond.match(/^このクリーチャーが(?:タップ(?:し|され)てい(れば)|アンタップしてい(れば)|タップ(?:し|され)ていなければ)$/);
+      const tapOk = tq ? (tq[1] ? !!c.tap : !c.tap) : null;
+      if (tapOk === false) return;
+      const r = tapOk ? { ...r0, cond: null, text: r0.text.replace(/^[^、]*、/, "") } : r0;
+      out.push({ w: r.who, t: r.cond && /^これが進化クリーチャー$/.test(r.cond) && evoNowC ? r.text.replace(/^これが進化クリーチャーなら、/, "") : r.text, s: c.n, u: null, c: r.cond && !(/^これが進化クリーチャー$/.test(r.cond) && evoNowC) ? r.cond : "" });
+    });
     // 自分を守る常在効果（行動の制限として読めないもの）：条件を満たしていないときは条件つきで出す
     if (c.up && c.c)
       playerGuards(c.c).forEach((g) => {

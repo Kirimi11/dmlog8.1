@@ -417,6 +417,8 @@ function stayMore(t0) {
   const o = {};
   if ((m = t.match(new RegExp(`^${COND}、`)))) (cond = m[1]), (t = t.slice(m[0].length));
   if ((m = t.match(new RegExp(`^${BY_RX}`)))) (o.by = byOf(m[1])), (t = t.slice(m[0].length));
+  // 「X は（バトルゾーンから）手札に戻らない」
+  if ((m = t.match(new RegExp(`^${SUBJ}は、?(?:バトルゾーンから)?(?:手札に戻らない|手札に戻されない)$`)))) return { w: m[1], ev: "leave", cond, o: { ...o, toOnly: "hand" } };
   // 「X は、〜離れない（破壊されない）」
   if ((m = t.match(new RegExp(`^${SUBJ}は、?(.*?)(?:バトルゾーンを)?(離れない|破壊されない)$`)))) {
     let w = m[1],
