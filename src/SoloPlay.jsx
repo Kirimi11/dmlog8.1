@@ -7927,7 +7927,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
       if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) out.immune = true;
       // 常在2：条件つき「（条件）、このクリーチャーはバトル中破壊されない」（ドラッグ・ドラグーン・光喜 コエル〔バラバラエティ〕）：自分のクリーチャーだけ
-      if (s0.z.battle.includes(id) && (m = l.replace(/\s+/g, "").replace(/。$/, "").replace(/^バラバラエティ(\d+)[:：]/, "名前が異なる自分のクリーチャーが$1体以上あれば、").match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/))) {
+      if (s0.z.battle.includes(id) && (m = l.replace(/\s+/g, "").replace(/。$/, "").replace(/^バラバラエティ(\d+)[:：]/, "コストが異なる自分のエレメントが$1体以上あれば、").match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/))) {
         try {
           if (s7CondAll(m[1], s7OwnView(s0, { c, tap: !!s0.cards[id].tap, u: (s0.cards[id].under || []).length })) === true) out.immune = true;
         } catch {}
