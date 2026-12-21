@@ -425,6 +425,7 @@ function cleanText0(e) {
   t = t.replace(/^(S\s*[−\-]\s*)?バトルゾーンに出た時、(?!(?:この|その)ター)/gm, "$1このクリーチャーがバトルゾーンに出た時、"); // 常在2：コモロキシ（主語のない古い書き方）
   t = t.replace(/^攻撃できない。$/gm, "このクリーチャーは攻撃できない。"); // 常在2：コモロキシ
   t = t.replace(/(破壊された時、)それよりパワーの小さい相手のクリーチャーを/g, "$1【THATPOWLT】相手のクリーチャーを"); // 常在2：メガ・デューバー・ドラゴン
+  t = t.replace(/アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを1体破壊する。/g, "【BGJ】。"); // 常在2：超竜騎神ボルガウルジャック
   t = t.replace(/このターン、自分のクリーチャー1体はブロックされず、相手がクリーチャーを選ぶ時、そのクリーチャーを選べない。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーはブロックされない。このターン、そのクリーチャーは相手に選ばれない。"); // 常在2：堕呪 ルアグリ
   t = t.replace(/このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは破壊されない。/g, "【UNTNODES】。"); // 常在2：邪天 エンヤス＝ゴルギーニ
   t = t.replace(/(次の自分のターンのはじめまで、)自分の手札の枚数以下のコストを持つ相手のクリーチャーはすべて、攻撃もブロックもできない。/g, "$1相手のコスト【手札N】以下のクリーチャーはすべて、攻撃もブロックもできない。"); // 常在2：芸魔龍王 アメイジン・♪ハイパーで ハイクがますます ハイクラス
@@ -2387,6 +2388,7 @@ export function parseSentence2(s, ctx) {
   { const lm = String(s).match(/^次の自分のターンのはじめまで、相手のクリーチャーが攻撃する時、そのクリーチャーは可能なら自分の、?([^、。]{1,30}?クリーチャー)を攻撃する。?$/); if (lm) { const f = parseFilter(lm[1]); if (f && !f.loose) return [{ k: "fxa", op: "luT", who: "all", f, text: `次の自分のターンのはじめまで、相手のクリーチャーは可能なら自分の${lm[1]}を攻撃する` }]; } } // 常在2：モモからうまれたモモキング
   if (/^次の自分のターンのはじめまで、相手のクリーチャーが攻撃する時、(?:そのクリーチャーは)?可能(?:なら|であれば)そのクリーチャーを攻撃する。?$/.test(String(s))) return [{ k: "fxa", op: "luT", who: "moved", text: "次の自分のターンのはじめまで、相手のクリーチャーは可能ならそのクリーチャーを攻撃する" }]; // 常在2：情熱の逆転撃
   { const dg = String(s).match(/^【DANGAN:([^】]+)】。?$/); if (dg) return [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、このクリーチャーは自分の他の${dg[1]}1枚につきシールドをさらに1つブレイクする`, power: 0, kws: [], bplus: 0, dynPow: { per: { zone: "battle", f: { ...parseFilter(dg[1]) }, tapf: null, other: true }, n: 0, b: 1 } }]; } // 常在2：超特Q ダンガンオー
+  if (/^【BGJ】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー", notWords: ["アーマード・ドラゴン", "ティラノ・ドレイク"], dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さいクリーチャー", to: "grave", text: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを1体破壊する" }]; // 常在2：超竜騎神ボルガウルジャック
   if (/^【SHVIEWANY】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "シールドを1つ選んで見る（その後、元に戻す）", options: [{ text: "自分のシールドを見る", steps: [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "シールド" }] }, { text: "相手のシールドを見る", steps: [{ k: "oshv", n: 1, grave: false, refill: false }] }] }];
   if (/^【PYTHON】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", other: true, ifPrev: true, f: { type: "クリーチャー" }, cond: "自分の他のクリーチャー" }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーはアンタップしているクリーチャーを攻撃できる", power: 0, kws: [], bplus: 0, ifPrev: true }];
   if (/^【UNTNODES】。?$/.test(String(s))) return [{ k: "tapself", tap: false, may: false }, { k: "grant", target: "self", f: null, until: "mystart", text: "次の自分のターンのはじめまで、このクリーチャーは破壊されない", power: 0, kws: [], bplus: 0 }];
