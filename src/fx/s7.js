@@ -608,6 +608,7 @@ const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
+  if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(s)) return true; // 254：サクスメロディ（gr の tap）
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
   if (/^自分のクリーチャーがタップして出る時、かわりにアンタップして出る$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
@@ -861,6 +862,7 @@ export function s7EvNotes(card, ev, o = {}) {
 export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
+  if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   { const k2 = k.replace(/^((?!これ|この|それ)(?:バトルゾーンにある)?(?:自分の|すべての)?[^、。「」]{1,24}?)は(?:すべて)?、?「[^」]+」を得、(.+?)(。|$)/, "$1は$2"); if (k2 !== k) return s7Auto(card, k2); } // 担当 常在2
   { const pr = playerRestrictions({ e: k + "。" }); if (pr.length && pr.every((r) => r.cond && s7CondKnown(r.text.slice(0, r.text.indexOf("、"))))) return true; } // 常在2：条件つきの行動の制限（条件を盤面で調べる：SoloPlay の condRules）
   { const h = normH2Mad(k + "。"); if (h !== k + "。" && (normS4(h) !== h || /捨てられた時、このクリーチャーを自分の墓地から/.test(h))) return true; } // 常在2：手札から捨てられる時のかわり（ビンゴレ・サンフィストなど：selfdisc で処理）
