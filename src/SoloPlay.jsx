@@ -301,6 +301,7 @@ const igOfS = (s0, id) => {
 // 担当 常在2：このクリーチャーに付いているクロスギア・ウエポンの「これをクロスした（装備した）クリーチャーはブロックされない」（条件なし）
 const equipNoBlk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && s7Rules(s0.cards[w].c).some((r) => r.k === "noblk" && r.who === "equip" && !r.lbl && !r.cond && !(r.by && Object.keys(r.by).length)));
 const SEGARE_RE = /(?:^|。|\n)相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く/; // 担当 常在2：ベイB セガーレ
+const PON_RE = /相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計(\d+)つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く/; // 担当 常在2：ベイビーポンの助
 const restrictionsOf = (s0) => {
   const out = [];
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
@@ -3668,6 +3669,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、《${s.cards[id].n}》はバトルゾーンのかわりにマナゾーンへ`];
         s.segQ = [...(s.segQ || []), w.n];
         return place(s, id, "mana", { ...o, force: true });
+      }
+      // 担当 常在2：相手の《ベイビーポンの助》（自分のターンに、マナの枚数よりコストが大きいクリーチャー：相手のジョーカーズが合計3つ以上なら山札の下へ）
+      if (k > s.z.mana.length && vsTurnRef.current !== "opp") {
+        const os = oppSnapRef.current;
+        const jk = (c) => !!c && /ジョーカーズ/.test([...(c.r || []), c.t || ""].join(" "));
+        const jn = (os.battle || []).filter((x) => x && x.n && jk(oppCard(x.n))).length + (os.mana || []).filter((m) => m && m.n && jk(oppCard(m.n))).length;
+        const pon = (os.battle || []).filter((x) => x && x.n && !x.sl && oppCard(x.n)).map((x) => ({ x, m: String(oppCard(x.n).e || "").normalize("NFKC").replace(/\s+/g, "").match(PON_RE) })).filter((y) => y.m && jn >= +y.m[1]);
+        if (pon.length > used) {
+          const w = pon[used].x;
+          s.segU = { k: sk, n: used + 1 };
+          s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、《${s.cards[id].n}》はバトルゾーンのかわりに山札の下へ`];
+          s.segQ = [...(s.segQ || []), { n: w.n, to: "deck" }];
+          return place(s, id, "deck", { ...o, force: true, bottom: true });
+        }
       }
     }
     // 担当 常在2：「相手が手札以外から自身のマナゾーンにカードを置く時、かわりに墓地に置く」（星空に浮かぶニンギョ）：相手の場のカードの効果で行き先を変える
@@ -7423,7 +7438,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }, 250);
   };
   const segSendRef = useRef(null);
-  segSendRef.current = (q) => q.forEach((nm) => vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "mana", f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》をマナゾーンに置く（コストの大きいクリーチャーのかわりにマナゾーンに置いた後）` }, nm));
+  segSendRef.current = (q) => q.forEach((q0) => { const nm = typeof q0 === "string" ? q0 : q0.n; const dk = typeof q0 === "object" && q0.to === "deck"; vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: dk ? "deck" : "mana", bottom: dk, f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》を${dk ? "山札の下" : "マナゾーン"}に置く（コストの大きいクリーチャーのかわりに置いた後）` }, nm); });
   const vsOact = (x, by, idx) => {
     const { k, text, eitherOf, ...a } = x; // eslint-disable-line no-unused-vars -- 担当 leftover-c：eitherOf は相手に送らない
     if (x.to === "none" && !x.special) return; // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない
