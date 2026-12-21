@@ -9944,6 +9944,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg((s0.entT || []).filter((id) => s0.cards[id] && !(c.other && id === src) && (f.loose || matchFilter(f, s0.cards[id].c, "battle"))).length >= (c.min || 1));
     }
     // このクリーチャーにウエポンが装備されている（「1枚も装備されていなければ」は neg）
+    if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
+      const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
+      const f = c.underF ? parseFilter(c.underF) : null;
+      return neg(c.underN ? ud.length >= c.underN : ud.some((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")));
+    }
+    if (c.topPow) { // 担当 常在2：いちばんパワーが大きいクリーチャーが自分のもの（同じパワーのクリーチャーがほかにあれば満たさない）
+      const bs = boardStats(s0);
+      const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c || {})).map((id) => (bs[id] || {}).power || 0).sort((a, b) => b - a);
+      const op = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.nc).map((b) => +b.p || 0) : [];
+      return neg(mine.length > 0 && mine[0] > Math.max(-1e9, ...op, mine.length > 1 ? mine[1] : -1e9));
+    }
     if (c.entN) {
       const ek = `${s0.turn}:${vs ? vsTurnRef.current : "me"}`; // 担当 常在2：このターンに出たクリーチャー（自分と相手）
       return neg((s0.entCnt && s0.entCnt.k === ek ? s0.entCnt.n : 0) + (oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0) >= c.entN);
