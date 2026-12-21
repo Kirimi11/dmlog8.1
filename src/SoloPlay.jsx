@@ -3355,7 +3355,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const oppK = oc0 ? (/呪文/.test(oc0.t || "") && !/クリーチャー/.test(oc0.t || "") ? "spell" : /クリーチャー/.test(oc0.t || "") && !/呪文/.test(oc0.t || "") ? "cr" : null) : null;
     const byOk = (by) => !by || (oppE && (by === "opp" || (by === "crspell" ? oppK != null : oppK === by)));
     const p = (boardStats(s)[id] || {}).power;
-    const me = { c: vc, tap: !!s.cards[id].tap, p: p != null ? p : parseInt(vc.p, 10) || 0 };
+    const me = { c: vc, tap: !!s.cards[id].tap, p: p != null ? p : parseInt(vc.p, 10) || 0, u: (s.cards[id].under || []).length }; // 担当 常在2：u＝下のカードの枚数
     const ws = [{ w: id, c: vc, self: true }];
     s.z.battle.forEach((b) => b !== id && s7Live(s.cards[b]) && ws.push({ w: b, c: s.cards[b].c, self: false }));
     for (const x of ws) {
@@ -4558,7 +4558,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return;
         }
         if (s.cards[id].tap && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」
-        if (s.cards[id].tap && s.z.battle.includes(id) && noStartUntapCond(s.cards[id].c) && s7CondAll(noStartUntapCond(s.cards[id].c), s7OwnView(s, { c: s.cards[id].c, tap: true })) === true) return; // 担当 常在2：条件つきの「アンタップしない」
+        if (s.cards[id].tap && s.z.battle.includes(id) && noStartUntapCond(s.cards[id].c) && s7CondAll(noStartUntapCond(s.cards[id].c), s7OwnView(s, { c: s.cards[id].c, tap: true, u: (s.cards[id].under || []).length })) === true) return; // 担当 常在2：条件つきの「アンタップしない」
         if (s.cards[id].tap && (s.cards[id].seal || []).length && isCreature(s.cards[id].c)) return; // 封印の付いたクリーチャーは無視され、アンタップもしない（116.2a）
         const lk = s.cards[id].tap && underLock(s.cards[id].c);
         if (lk && (s.cards[id].under || []).length <= lk.max) return; // 下のカードが少ないうちは、アンタップしない
