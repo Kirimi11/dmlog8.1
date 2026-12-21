@@ -5645,6 +5645,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             ok: (cond, neg) => {
               try {
                 const q = parseIf(cond);
+                if (q && q.cmpZ && !(vs && oppSnapRef.current)) return null; // 担当 常在2：相手の盤面がわからない時（一人回し）は止めない
                 return q ? ifOk({ ...q, neg }, live.current, { src: id }) : null;
               } catch {
                 return null;
