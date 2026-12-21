@@ -416,6 +416,7 @@ function cleanText0(e) {
   t = t.replace(/その後、相手は自分自身の墓地に文明が(\d+)つ以上なければ、手札を1枚選んで捨てる。/g, "その後、相手の墓地に文明が$1つ以上なければ、相手は自身の手札を1枚選んで捨てる。"); // 常在2：ヘル・チャリオット
   t = t.replace(/このターン、(?:バトルゾーンにある)?自分のクリーチャー1体はブロックされない。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーはブロックされない。"); // 常在2：鎧亜戦隊ディス・ボクサー
   t = t.replace(/これをクロスしたクリーチャーのパワーは、そのクリーチャーのコストの数だけ\+1000され、それよりパワーの小さいクリーチャーにブロックされない。/g, "これをクロスしたクリーチャーのパワーは、そのクリーチャーのコストの数だけ+1000される。\nこれをクロスしたクリーチャーは、そのクリーチャーよりパワーの小さいクリーチャーにブロックされない。"); // 常在2：鬼装 オーガ・フィスト
+  t = t.replace(/相手は自身の山札の上から(\d+)枚を表向きにする。自分はそのうちの1枚を選び、墓地に置かせる。/g, "【OTOPG:$1】。"); // 常在2：腐敗麗姫ベラ
   t = t.replace(/このターン、自分のクリーチャー1体はブロックされず、相手がクリーチャーを選ぶ時、そのクリーチャーを選べない。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーはブロックされない。このターン、そのクリーチャーは相手に選ばれない。"); // 常在2：堕呪 ルアグリ
   t = t.replace(/このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは破壊されない。/g, "【UNTNODES】。"); // 常在2：邪天 エンヤス＝ゴルギーニ
   t = t.replace(/(次の自分のターンのはじめまで、)自分の手札の枚数以下のコストを持つ相手のクリーチャーはすべて、攻撃もブロックもできない。/g, "$1相手のコスト【手札N】以下のクリーチャーはすべて、攻撃もブロックもできない。"); // 常在2：芸魔龍王 アメイジン・♪ハイパーで ハイクがますます ハイクラス
@@ -2367,6 +2368,7 @@ export function parseSentence2(s, ctx) {
     if (ob) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: +ob[1], n: 1, upTo: true, may: true, to: "deck", bottom: true, f: {}, tapf: null, cond: "相手の山札の上のカード", text: "相手の山札の上のカードを見て、山札の一番下に置いてもよい" }];
   }
   { const au = String(s).match(/^【AFTALLUNT:([^】]+)】。?$/); if (au) return [{ k: "afteratk", to: "untap", target: "all", f: parseFilter(au[1]), text: `このターン、${au[1]}それぞれの最初の攻撃の終わりにアンタップする` }]; }
+  { const og = String(s).match(/^【OTOPG:(\d+)】。?$/); if (og) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: +og[1], n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "相手の山札の上のカード", text: `相手の山札の上から${og[1]}枚を表向きにし、そのうち1枚を墓地に置かせる` }]; } // 常在2：腐敗麗姫ベラ
   if (/^【SHVIEWANY】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "シールドを1つ選んで見る（その後、元に戻す）", options: [{ text: "自分のシールドを見る", steps: [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "シールド" }] }, { text: "相手のシールドを見る", steps: [{ k: "oshv", n: 1, grave: false, refill: false }] }] }];
   if (/^【PYTHON】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", other: true, ifPrev: true, f: { type: "クリーチャー" }, cond: "自分の他のクリーチャー" }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーはアンタップしているクリーチャーを攻撃できる", power: 0, kws: [], bplus: 0, ifPrev: true }];
   if (/^【UNTNODES】。?$/.test(String(s))) return [{ k: "tapself", tap: false, may: false }, { k: "grant", target: "self", f: null, until: "mystart", text: "次の自分のターンのはじめまで、このクリーチャーは破壊されない", power: 0, kws: [], bplus: 0 }];
