@@ -1,4 +1,5 @@
 import { extra_a, prejoin_a } from "./fx/a.js";
+import { sNeoEvo, evoFix } from "./fx/evozone.js";
 import { civsForFilter, battleFace, faceCosts } from "./fx/twin.js"; // 担当 twin
 import { extra_b, extra_b2 } from "./fx/b.js";
 import { extra_c, normC, C_TRIG, cWrap } from "./fx/c.js";
@@ -3238,7 +3239,11 @@ export function trigZone(card, kind) {
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
 // S-MAX進化など進化元がいらないもの、山札・超GRから重ねるものは null（手で処理）
 export function evoInfo(card) {
+  return evoFix(evoInfo0(card), card, evoAlts); // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
+}
+function evoInfo0(card) {
   if (!card) return null;
+  { const y = sNeoEvo(card, evoAlts); if (y) return y; } // 担当 evozone：S-NEO進化（墓地）＝バトルゾーンまたは墓地から（公式Q&A 47944）
   const t = card.t || "";
   const lines = card.e ? cleanText(card.e).split("\n").map((l) => l.trim()) : [];
   // 禁断スター進化：進化元なしで出し、出た時に山札から下に置く（進化元を選ばない。離れる時はスター進化と同じ）
