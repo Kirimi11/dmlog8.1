@@ -9291,6 +9291,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         y.text = `${x.text}（${ok ? "条件を満たしているので" : "条件は手で確認："}${x.alt.rep ? `${x.alt.n}回` : "両方"}選べます）`;
       }
     }
+    // 担当 常在2：「カード名を1つ選んで言う」：自分のカードの名前から選ぶ（declName）・選んだ名前のカード（f.memoName）
+    if (x.declName) {
+      delete y.declName;
+      const names = [...new Set(Object.values(s0.cards || {}).map((c) => c && c.n).filter(Boolean))].sort();
+      y.options = names.map((nm) => ({ text: nm, steps: [{ k: "fxa", op: "declName", name: nm, src: x.src }] }));
+    }
+    if (x.f && x.f.memoName) {
+      const { memoName, ...rest } = x.f;
+      y.f = { ...rest, nameEq: ((fxRef.current && fxRef.current.memo) || {}).declName || "\u0000" };
+      if (y.cond) y.cond = String(y.cond).replace("【DECL】", ((fxRef.current && fxRef.current.memo) || {}).declName || "選んだ名前");
+    }
     if (x.onlyMoved) {
       delete y.onlyMoved;
       y.only = moved.slice();
@@ -10602,7 +10613,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };

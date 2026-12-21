@@ -219,14 +219,14 @@ export function extra_b5(s0, ctx) {
     ];
   }
   // 「カード名を1つ選んで言う」：選んだ名前はアプリでは覚えないので、メモを出して続ける（その名前のカードかどうかは、続く手順で手で選ぶ）
-  if (/^カード(?:名|の名前)を(?:1つ|ひとつ)?選んで言う。?$/.test(s)) return [{ k: "note", memo: true, text: "カード名を1つ選んで言う（選んだ名前はアプリでは覚えないので、相手に伝えるかメモしてください）" }];
+  if (/^カード(?:名|の名前)を(?:1つ|ひとつ)?選んで言う。?$/.test(s)) return [{ k: "modes", declName: true, n: 1, text: "カード名を1つ選んで言う（自分のカードの名前から）", options: [{ text: "（名前を選ぶ）", steps: [] }] }];
   // 「カードの名前を1つ選び、自分の山札の上から4枚を表向きにしてもよい」（深淵歌姫 ウタゴエ＝クライネ）
   if ((m = s.match(/^カード(?:名|の名前)を(?:1つ|ひとつ)選び、自分の山札の上から(\d+)枚を表向きにしてもよい。?$/)))
-    return [{ k: "note", memo: true, text: "カード名を1つ選んで言う（選んだ名前はアプリでは覚えないので、相手に伝えるかメモしてください）" }, { k: "look", n: +m[1], may: true, open: true }];
+    return [{ k: "modes", declName: true, n: 1, text: "カード名を1つ選んで言う（自分のカードの名前から）", options: [{ text: "（名前を選ぶ）", steps: [] }] }, { k: "look", n: +m[1], may: true, open: true }];
   // 「その中から選んだ名前を持つカードをすべて手札に加え、残りを墓地に置く」：選んだ名前のカードは手で選ぶ
   if (/^見せたカードのうち、選んだ名前を持つカードをすべて手札に加え、残りを墓地に置く。?$/.test(s) && prev && prev.k === "look")
     return [
-      { k: "pick", from: "look", n: 99, upTo: true, may: true, to: "hand", tap: false, f: {}, cond: "選んだ名前のカード（すべて選ぶ）" },
+      { k: "pick", from: "look", n: 99, upTo: true, may: true, to: "hand", tap: false, f: { memoName: true }, cond: "選んだ名前のカード（すべて選ぶ）" },
       { k: "rest", to: "grave", bottom: false, shuffle: false, ordered: false },
     ];
   // 「（自分のシールドを1枚見る。）そのシールドの中に選んだカードがあれば、相手に見せ、そのシールドを手札に加えてもよい」（神託の精霊アルメリック）：選んだ名前のカードかは手で決める

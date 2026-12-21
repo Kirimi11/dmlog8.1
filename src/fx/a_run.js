@@ -107,6 +107,12 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "declName": {
+      // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
+      if (api.setMemo) api.setMemo("declName", x.name || "");
+      api.change(`効果：カード名《${x.name}》を選んで言う`, () => {});
+      return [];
+    }
     case "underRnd": {
       // 担当 常在2：このクリーチャーの下のカードを、相手が見ないで1枚選ぶ（ランダム）→ 墓地へ。続く手順の対象（moved）にする
       const src = api.src;
