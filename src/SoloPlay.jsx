@@ -3624,10 +3624,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
     // 担当 常在2：「いずれかのプレイヤーの山札から手札以外のゾーンにカードが置かれる時、かわりに〜」（カレイコの黒像・キクチ師範代・DG）
     if ((from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !["hand", "deck", "look", "use"].includes(to) && !o.force && opt.auto && s.cards[id]) {
-      const srcs = [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c })), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && oppCard(x.n)).map((x) => ({ n: x.n, c: oppCard(x.n) })) : [])];
+      const srcs = [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c, mine: true })), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && oppCard(x.n)).map((x) => ({ n: x.n, c: oppCard(x.n), mine: false })) : [])];
       for (const w of srcs) {
         const dr = deckRedirect(w.c);
-        if (!dr || (dr.zones && !dr.zones.includes(to)) || (dr.to === "grave" && to === "grave")) continue;
+        if (!dr || (dr.who === "opp" && w.mine) || (dr.zones && !dr.zones.includes(to)) || (dr.to === "grave" && to === "grave")) continue;
         s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は${dr.to === "grave" ? "墓地" : dr.to === "shuffle" ? "山札に加えてシャッフル" : "山札の一番下"}へ`];
         if (dr.to === "shuffle") {
           place(s, id, "deck", { ...o, force: true });

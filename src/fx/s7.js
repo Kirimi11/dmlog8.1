@@ -22,7 +22,7 @@ import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
-import { brkStrigOnly } from "./handprot.js"; // 担当 常在2
+import { brkStrigOnly, deckRedirect } from "./handprot.js"; // 担当 常在2
 import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak } from "./handprot.js";
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
@@ -61,13 +61,15 @@ export function sentsS7(card, noSpell) {
 }
 // 行の頭のキーワード（「マナ武装3―」「シビルカウント5:」「<鬼タイム>」「TR−」など）を外す。
 // 条件が文の中に書いてあるもの（マナ武装・シビルカウント・鬼タイム・ラビリンス・水晶武装）は外して読む。ほかのキーワード（条件が外にある）は lbl を付ける（自動では処理しない）
-const INLINE_LBL = /^(?:マナ武装\d*|シビルカウント\d*|鬼タイム|ラビリンス|水晶武装\d*|G・G・G)$/; // 担当 常在2：G・G・G は条件が文に書いてある
+const INLINE_LBL = /^(?:マナ武装\d*|シビルカウント\d*|鬼タイム|ラビリンス|水晶武装\d*|G・G・G|レインボーナス|革命\d+)$/; // 担当 常在2：G・G・G は条件が文に書いてある
 function splitLbl(s) {
   let m = s.match(/^[<＜]([^>＞]{1,12})[>＞]/);
   if (!m) m = s.match(/^([^、。:：「」―−\-<>]{1,12}?)[:：―−\-](?=[^\d])/);
   if (!m || /^(?:このクリーチャー|自分|相手|バトルゾーン|これ)/.test(m[1])) return { lbl: "", s };
   const rest = s.slice(m[0].length);
-  return INLINE_LBL.test(m[1]) ? { lbl: "", s: rest } : { lbl: m[1], s: rest };
+  // 担当 常在2：レインボーナス・革命N は、その条件が文に書いてある時だけ外して読む
+  const inl = INLINE_LBL.test(m[1]) && (/^革命\d+$/.test(m[1]) ? /シールドが\d+つ以下/.test(rest) : m[1] === "レインボーナス" ? /多色/.test(rest) : true);
+  return inl ? { lbl: "", s: rest } : { lbl: m[1], s: rest };
 }
 // 「自分の水のコマンド」「パワー6000以上のクリーチャー」→ { f, tap, other }（読めない言葉は null）
 function fl(w0) {
@@ -229,7 +231,7 @@ export function s7CondKnown(t) {
 }
 
 // ---------- 読み取り ----------
-const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて|以下で|以上で))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
+const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて|以下で|以上で|0より大きく))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
 const SEL_END = "(?:は選べない|は選ばれない|を選べない|を選ぶことはできない|を選ぶことができない)";
 const ruleCache = new Map();
 export function s7Rules(card) {
@@ -402,7 +404,7 @@ function parseOne(s) {
         if (wo) return [{ k: "stay", ...wo, ev: r2.ev, notGrave: false, untap: false, cond: [pre, r2.cond].filter(Boolean).join("、") || null, turn, ...r2.o }];
       }
     }
-    const sm = t.replace(/、(?:その|この)クリーチャーは墓地に置かれるかわりに/, "、墓地に置かれるかわりに").match(
+    const sm = t.replace(/、(?:その|この)クリーチャーは墓地に置かれるかわりに/, "、墓地に置かれるかわりに").replace(/、その[^、。はが]{1,12}は(バトルゾーンを)?離れるかわりに/, "、そのクリーチャーは$1離れるかわりに").match(
       new RegExp(
         `^(このクリーチャー|これを(?:クロス|装備)(?:した|している|してある)クリーチャー|自分の(?:他の)?[^、。]{0,24}?)が(?:、)?(?:バトルゾーンを|バトルゾーンから)?(?:(自分の)?墓地以外の(?:どこか|ゾーン)に)?(離れる|破壊される|置かれる)時(にアンタップしていたら)?、(?:${COND}、)?(?:(?:このクリーチャーは|そのクリーチャーは)?(?:バトルゾーンを)?離れる|墓地に置かれる|墓地に置く)?かわりに、?(?:バトルゾーンに)?(?:とどまる|留まる)$`,
       ),
@@ -549,7 +551,7 @@ const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
-  if (/^いずれかのプレイヤーの山札から、?(?:手札以外のゾーン|バトルゾーンまたはマナゾーン)にカードが置かれる時、かわりにそのプレイヤーはそのカードを(?:墓地に置く|山札に加えてシャッフルする|自身の山札の一番下に置く)$/.test(s)) return true; // 担当 常在2：handprot の deckRedirect
+  if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
   if (/^このクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに見せる$/.test(s) && brkStrigOnly(card)) return true; // 担当 常在2：P・サファイア（対戦）
   if (/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から\d+枚を、?(?:持ち主の)?墓地に置く$/.test(s)) return true; // 担当 常在2：handprot の brkMill（対戦）
   if (/^相手のクリーチャーがこのクリーチャーと(?:の)?バトル(?:によって|で|して)破壊される時、(?:相手は)?(?:そのクリーチャーを(?:自身の|持ち主の)?墓地に置くかわりに(?:持ち主の)?(?:マナゾーン|山札の一番下)に置く|破壊するかわりにタップする)$/.test(s)) return true; // 担当 常在2：handprot の battleLoseTo（対戦のバトルで）

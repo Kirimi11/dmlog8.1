@@ -104,8 +104,8 @@ export function deckRedirect(card) {
   if (!card || !card.e) return null;
   for (const l of nk(card.e).split("\n"))
     for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
-      const m = s.match(/^いずれかのプレイヤーの山札から、?(手札以外のゾーン|バトルゾーンまたはマナゾーン)にカードが置かれる時、かわりにそのプレイヤーはそのカードを(墓地に置く|山札に加えてシャッフルする|自身の山札の一番下に置く)$/);
-      if (m) return { zones: /手札以外/.test(m[1]) ? null : ["battle", "mana"], to: /墓地/.test(m[2]) ? "grave" : /シャッフル/.test(m[2]) ? "shuffle" : "deckbottom" };
+      const m = s.match(/^(いずれかのプレイヤー|相手)の山札から、?(手札以外のゾーン|バトルゾーンまたはマナゾーン)にカードが置かれる時、かわりに(?:そのプレイヤーは)?そのカードを(墓地に置く|山札に加えてシャッフルする|(?:自身|持ち主)の山札の(?:一番)?下に置く)$/);
+      if (m) return { who: m[1] === "相手" ? "opp" : "all", zones: /手札以外/.test(m[2]) ? null : ["battle", "mana"], to: /墓地/.test(m[3]) ? "grave" : /シャッフル/.test(m[3]) ? "shuffle" : "deckbottom" };
     }
   return null;
 }
