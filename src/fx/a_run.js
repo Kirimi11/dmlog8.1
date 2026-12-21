@@ -82,6 +82,14 @@ export function fxaRun(x, api) {
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
+    case "luT": {
+      // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
+      if (api.src == null || !api.s0.z.battle.includes(api.src)) return [];
+      api.change(`効果：${x.text}`, (s) => {
+        s.cards[api.src] = { ...s.cards[api.src], luT: s.turn };
+      });
+      return [];
+    }
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {

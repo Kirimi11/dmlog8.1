@@ -788,7 +788,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const hasLine = (id, re) => c(id).up !== false && !!c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => f && f.e && re.test(f.e));
   // 攻撃誘導（lu）：相手の画面で攻撃先を決める。タップの条件はここで見る
   const lu = (id) => {
-    const l = c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) : null;
+    const l = c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ : null;
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const prio = (id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ/);
