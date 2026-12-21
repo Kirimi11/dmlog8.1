@@ -836,7 +836,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;
-  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3)); // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ
+  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3) || (hasLine(id, /相手のターン中、相手が自分の他のクリーチャーを選ぶ時、可能ならこのクリーチャーを選ぶ/) && vs && vsTurnRef.current === "opp")); // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ・パス・オクタン（相手のターン中だけ）
   const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && (hasLine(id, /(?:^|\n)相手が(?:クリーチャー|バトルゾーンのカード|バトルゾーンにあるクリーチャー)を選ぶ時、かわりに自分が選ぶ/) || ((q) => !!q && room.os != null && st.z.shield.length + room.os <= +q[1])(String((c(id).c && c(id).c.e) || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/)))); // 担当 常在2：バトルゾーンのカード・鬼タイムの条件つき
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
@@ -8799,6 +8799,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "shieldtop" && (zoneOf(live.current, id) !== "hand" || !live.current.z.shield.length)) to = "grave";
     // 担当 常在2：ブロッケン・ヴォーン「自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい」（置くほうを選ぶ）
     if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
+    // 常在2：不夜城艦 クランヴィア「自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、このクリーチャーの下に置いてもよい」
+    let underHost = null;
+    if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "hand") {
+      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); });
+      if (kv != null) (to = "under"), (underHost = live.current.cards[kv].n);
+    }
     const emblem = mode === "spell" && to === "shieldtop";
     const evoNow = !!(alt && alt.evo && alt.evo.length);
     odPaidRef.current[id] = (alt && alt.od) || null;
@@ -8830,7 +8836,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
-      place(s, id, viaUse ? "use" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell" });
+      place(s, id, viaUse ? "use" : to === "under" ? "grave" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell" });
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
       if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0 };
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
@@ -8854,7 +8860,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone, alt && alt.mubBy); // 担当 drache2
-    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to }] : steps, mode)] : [];
+    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to, ...(underHost ? { host: underHost } : {}) }] : steps, mode)] : [];
     // 置換効果（キャディ・ビートルなど）でバトルゾーンに出なかった：「出た時」の能力は誘発しない
     const noEnter = mode === "creature" && ((noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) || !!(live.current.cards[id] && live.current.cards[id].noCip && live.current.cards[id].bt === live.current.turn && live.current.z.battle.includes(id))); // 担当 s4：noCip
     const extra = opt.auto && mode === "creature" && to === "battle" && !noEnter ? entryExtra(id).map((p) => mkEff(id, name, p, "creature")) : [];
