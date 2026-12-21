@@ -605,6 +605,8 @@ function doneElsewhere(card, s) {
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(s)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(s)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
   if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?攻撃できない$/.test(s)) return true;
+  if (/^これをクロスしたクリーチャーは、?攻撃(?:することが)?できない$/.test(s)) return true;
+  if (/^これをクロスしたクリーチャーは、?パワー\d+以下のクリーチャーに(?:攻撃|ブロック)されない$/.test(s)) return true; // 担当 常在2：SoloPlay の crossBmax // 担当 常在2：SoloPlay の auraNoAtk
   if (/^(?:自分のシールドが1枚もない場合、)?このクリーチャーよりパワーが?の?小さい(?:相手の)?クリーチャーは攻撃できない$/.test(s)) return true; // 担当 常在2：SoloPlay の powAtkBan
   if (/^自分は、?このクリーチャーよりパワーが小さいクリーチャーに攻撃されない$/.test(s)) return true; // 担当 常在2：playerGuards（ltSrc） // 担当 常在2：SoloPlay の auraNoAtk
   if (/^相手のターンの終わりに、相手がそのターン中、マナゾーンのカードをタップせずに、クリーチャーを出すか呪文を唱えていて、自分の《流星のガイアッシュ・カイザー》がなければ/.test(s)) return true; // 担当 常在2：oppAttackEnd（oppFreeT）
@@ -819,6 +821,8 @@ export function s7Auto(card, t) {
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(k)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(k)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
   if (/^これを付けたクリーチャーは(?:「[^」]+」を得、)?攻撃できない$/.test(k)) return true;
+  if (/^これをクロスしたクリーチャーは、?攻撃(?:することが)?できない$/.test(k)) return true;
+  if (/^これをクロスしたクリーチャーは、?パワー\d+以下のクリーチャーに(?:攻撃|ブロック)されない$/.test(k)) return true; // 担当 常在2：SoloPlay の crossBmax // 担当 常在2：SoloPlay の auraNoAtk
   if (/^(?:自分のシールドが1枚もない場合、)?このクリーチャーよりパワーが?の?小さい(?:相手の)?クリーチャーは攻撃できない$/.test(k)) return true; // 担当 常在2：SoloPlay の powAtkBan
   if (/^自分は、?このクリーチャーよりパワーが小さいクリーチャーに攻撃されない$/.test(k)) return true; // 担当 常在2：playerGuards（ltSrc） // 担当 常在2：SoloPlay の auraNoAtk
   if (/^相手のターンの終わりに、相手がそのターン中、マナゾーンのカードをタップせずに、クリーチャーを出すか呪文を唱えていて、自分の《流星のガイアッシュ・カイザー》がなければ/.test(k)) return true; // 担当 常在2：oppAttackEnd（oppFreeT）
