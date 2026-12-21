@@ -218,6 +218,10 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(S7.s7CondOn("自分の手札が1枚以下なら", { hand: 1 }) === true && S7.s7CondOn("自分のターンなら", { myTurn: false }) === false, "手札N枚以下・自分のターンなら");
   ok(HP.zoneLocks({ e: "カードは相手の墓地またはマナゾーンを離れず、呪文は相手の墓地またはマナゾーンから唱えられない。" })[0].zones.length === 2, "相手の墓地・マナゾーンを離れない");
   ok(HP.atkTgtRule({ e: "このクリーチャーは光以外のクリーチャーを攻撃できない。" }).only === "光のクリーチャー" && HP.atkTgtRule({ e: "このクリーチャーが攻撃する時、可能なら相手プレイヤーを攻撃する。" }).mustPlayer, "攻撃先の決まり");
+  // 16回目：条件の読み取り（マナ・墓地の一覧のカードの数え方の直し）
+  { const v = { battle: [{ c: { n: "g", t: "クリーチャー", r: ["ゴッド"], c: ["光"] }, tap: false }], mana: [{ n: "a", t: "呪文", c: ["水"] }], grave: [{ n: "b", t: "クリーチャー", c: ["火"] }], hand: 2, shieldN: 1, oppShieldN: 1, oppBattle: [], self: null };
+    ok(S7.s7CondOn("自分のマナゾーンに水のカードが1枚以上あれば", v) === true && S7.s7CondOn("自分の墓地に火のクリーチャーが1体以上あれば", v) === true, "マナ・墓地の文明つきの枚数（前は数えられていなかった）");
+    ok(S7.s7CondOn("バトルゾーンに自分のゴッドがあれば", v) === true && S7.s7CondOn("自分の光のクリーチャーまたは光のタマシードが合計1つ以上あれば", v) === true, "自分のXがあれば・シビルカウント"); }
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 

@@ -130,7 +130,9 @@ export function s7ByOk(by, how) {
 // v：{ battle:[{c,tap,p}], mana:[card], grave:[card], shieldN, oppShieldN, hand, oppBattle:[{c,tap}], myTurn（持ち主のターンか）, self:{c,tap,p} }
 const cnt = (arr, w) => {
   const x = fl(w);
-  return x ? (arr || []).filter((y) => y && (y.c || y) && fits(x, y.c || y, y)).length : null;
+  // 担当 常在2：マナ・墓地の一覧はカードそのもの（y.c は文明の配列）、バトルゾーンの一覧は { c: カード, tap, p }
+  const cardOf = (y) => (y && y.c && !Array.isArray(y.c) && typeof y.c === "object" ? y.c : y);
+  return x ? (arr || []).filter((y) => y && fits(x, cardOf(y), y)).length : null;
 };
 export function s7CondOn(t0, v) {
   if (!v) return null;
@@ -149,7 +151,8 @@ export function s7CondOn(t0, v) {
     const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1] || "クリーチャー");
     return n == null ? null : n > 0;
   }
-  if ((m = t.match(/^(?:バトルゾーンに)?自分の(.{1,24}?)が(?:(\d+)(?:体|枚|つ)以上|1体でも)(?:バトルゾーンに)?(?:あれば|いれば|ある時)$/)) || (m = t.match(/^自分の(.{1,24}?)がバトルゾーンに(?:ある時|あれば)$/)) || (m = t.match(/^自分の(.{1,24}?)があれば$/))) {
+  // 担当 常在2：ゾーンの言葉（マナゾーンに・墓地に・手札に・シールドゾーンに）がある形は下の読み取りへ
+  if (!/^自分の(?:マナゾーン|墓地|手札|シールドゾーン|シールド)(?:に|が)/.test(t) && ((m = t.match(/^(?:バトルゾーンに)?自分の(.{1,24}?)が(?:(\d+)(?:体|枚|つ)以上|1体でも)(?:バトルゾーンに)?(?:あれば|いれば|ある時)$/)) || (m = t.match(/^自分の(.{1,24}?)がバトルゾーンに(?:ある時|あれば)$/)) || (m = t.match(/^(?:バトルゾーンに)?自分の(.{1,24}?)が(?:あれば|いれば)$/)))) {
     const n = cnt(v.battle, m[1]);
     return n == null ? null : n >= (+m[2] || 1);
   }
@@ -168,7 +171,20 @@ export function s7CondOn(t0, v) {
   if ((m = t.match(/^相手のシールドが(\d+)つ以下なら$/))) return v.oppShieldN == null ? null : v.oppShieldN <= +m[1];
   if (/^相手のシールドが(?:1枚も|ひとつも|1つも)ない(?:とき|時|なら)$/.test(t)) return v.oppShieldN == null ? null : v.oppShieldN === 0;
   if (/^自分のシールドが(?:1枚も|ひとつも|1つも)(?:なければ|ない時|ないなら)$/.test(t)) return v.shieldN == null ? null : v.shieldN === 0;
-  if ((m = t.match(/^自分のシールドが(\d+)(?:つ|枚)?以上あれば$/))) return v.shieldN == null ? null : v.shieldN >= +m[1];
+  if ((m = t.match(/^自分のシールドが(\d+)(?:つ|枚)?以上(?:あれば|なら)$/))) return v.shieldN == null ? null : v.shieldN >= +m[1];
+  if ((m = t.match(/^自分の墓地に(?:カード|クリーチャー)が(\d+)(?:枚|体)以上あれば$/))) return v.grave == null ? null : (/クリーチャー/.test(t) ? v.grave.filter((c) => /クリーチャー/.test((c && c.t) || "")).length : v.grave.length) >= +m[1];
+  if ((m = t.match(/^自分の手札にカードが(\d+)枚以上あれば$/))) return v.hand == null ? null : v.hand >= +m[1];
+  if ((m = t.match(/^自分の(光|水|闇|火|自然)の、?クリーチャーまたは(?:光|水|闇|火|自然)の?タマシードが合計(\d+)つ以上あれば$/))) {
+    const civ = m[1];
+    return v.battle ? v.battle.filter((y) => y && y.c && (y.c.c || []).includes(civ) && /クリーチャー|タマシード/.test(y.c.t || "")).length >= +m[2] : null;
+  }
+  if ((m = t.match(/^バトルゾーンに相手の(.{1,16}?)が(\d+)体でもあれば$/))) {
+    const n = cnt(v.oppBattle, m[1]);
+    return n == null ? null : n >= +m[2];
+  }
+  if ((m = t.match(/^バトルゾーンに自分のクリーチャーが他に(\d+)体以上(?:出ているなら|あれば)$/))) return v.battle ? v.battle.filter((y) => !(v.self && y.c === v.self.c) && /クリーチャー/.test((y.c && y.c.t) || "クリーチャー")).length >= +m[1] : null;
+  if (/^自分のクリーチャーがこのクリーチャーだけなら$/.test(t)) return v.battle ? v.battle.filter((y) => /クリーチャー/.test((y.c && y.c.t) || "クリーチャー")).length <= 1 : null;
+  if (/^バトルゾーンにある自分のクリーチャーの数が相手より多ければ$/.test(t)) return v.battle && v.oppBattle ? v.battle.length > v.oppBattle.length : null;
   if ((m = t.match(/^自分のシールドが(\d+)つ以下なら$/))) return v.shieldN == null ? null : v.shieldN <= +m[1];
   if (/^自分のシールドの数が相手より多ければ$/.test(t)) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN > v.oppShieldN;
   if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下なら$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];
@@ -188,7 +204,7 @@ export function s7CondOn(t0, v) {
     const n = cnt(v.battle, (m[1] || "") + "クリーチャー");
     return n == null ? null : n >= +m[2];
   }
-  if (/^このクリーチャーがタップされてい(?:て|る時|れば)$|^タップしていれば$/.test(t)) return v.self ? !!v.self.tap : null;
+  if (/^このクリーチャーがタップ(?:され|し)てい(?:て|る時|れば)$|^タップしていれば$/.test(t)) return v.self ? !!v.self.tap : null;
   if (/^(?:そのパワーが|パワーが|このクリーチャーのパワーが|そのクリーチャーのパワーが)0より大きければ$/.test(t)) return v.self && v.self.p != null ? v.self.p > 0 : null;
   return null;
 }
