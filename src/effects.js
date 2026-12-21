@@ -725,6 +725,7 @@ function parseDistribute(s, from) {
 export function parseIf(c0) {
   let c1 = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^<[^>]+>\s*/, "");
   for (let k = 0; k < 2; k++) c1 = c1.replace(/^(?:革命\d+(?:トリガー)?[―−\-]|クリーチャーが自分を攻撃する時、)/, "");
+  c1 = c1.replace(/^この効果を使った後、/, ""); // 常在2：審判の精霊ラストジャッジ
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
