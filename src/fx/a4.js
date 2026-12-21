@@ -180,7 +180,7 @@ export function preA4(s0, ctx) {
     return [{ ...b[0], power: 0, dynPow: { per: { zone: "grave" }, n: +m[2] }, text: s.replace(/。$/, "") }];
   }
   // 「次の自分のターンのはじめまで、自分のクリーチャー1体は呪文によって相手に選ばれない」（アアルカイトの電影）：覚えておく効果
-  if (/^次の自分のターンのはじめまで、自分のクリーチャー1体は呪文によって相手に選ばれない。?$/.test(s)) return [{ k: "note", text: `覚えておく効果：${s}`, memo: true }];
+  if (/^次の自分のターンのはじめまで、自分のクリーチャー1体は呪文によって相手に選ばれない。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "grant", target: "last", f: null, until: "mystart", text: "次の自分のターンのはじめまで、そのクリーチャーは呪文によって相手に選ばれない", power: 0, kws: [], bplus: 0 }]; // 常在2：選んだ1体に（vsSnapOf の nxs）
   // 「このカードをバトルゾーンに戻す」（ジャババ・ハット：墓地からバトルゾーンへ。「出た時」も使う）
   if (/^このカードをバトルゾーンに戻す。?$/.test(s)) return [{ k: "self", to: "battle", etb: true, may: false }];
   // 「そうしたら、そのカードが持つ文明の数、カードを引く」（オンセン・ディス・カイザー）：捨てたカードの文明の数
