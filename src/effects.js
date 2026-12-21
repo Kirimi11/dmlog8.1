@@ -488,6 +488,7 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の[^、。]{1,20}が攻撃する時、)そのクリーチャーはパワーを\+(\d+)され、バトル中破壊されない。/g, "$1【ATKPWIMM:$2】。"); // 266：完全攻撃革命
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
+  t = t.replace(/バトルゾーンにある自分のクリーチャーを1体選び、それ以外の自分のクリーチャーをすべてマナゾーンに置く。その後、相手はバトルゾーンにある自分自身のクリーチャーを1体選び、それ以外の自分自身のクリーチャーをすべて持ち主のマナゾーンに置く。/g, "【KEEP1MANA】。【C7:OPPKEEP1MANA】。"); // 278：大宇宙シンラ
   t = t.replace(/(?:その後、)?自分は相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚選んで自身の手札に戻し、もう1枚を墓地に置く。/g, "【C7:SPLIT2M】。"); // 277
   t = t.replace(/相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す。|相手のクリーチャーを2体選ぶ。相手はその中から1体選んで自身の手札に加え、もう1体を破壊する。/g, "【C7:SPLIT2】。"); // 277
   t = t.replace(/相手のクリーチャーを1体選ぶ。相手はそのクリーチャーを、破壊するか山札の上に置く。/g, "【C7:DESTTOP】。"); // 276：蛇王のL ナーガ
@@ -2480,6 +2481,7 @@ export function parseSentence2(s, ctx) {
     if (/^【SAMEGRVH】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "クリーチャー" }, { k: "all", from: "grave", to: "hand", f: { type: "クリーチャー", nameMoved: true }, cond: "同じ名前のクリーチャー", may: false }];
     if (/^【ATKSELFGRV】。?$/.test(String(s))) return [{ k: "self", to: "grave", bottom: false, tap: false, may: false, atk: true, text: "そのクリーチャーを墓地に置く" }];
     { const pi = String(s).match(/^【ATKPWIMM:(\d+)】。?$/); if (pi) return [{ k: "grant", target: "last", f: null, until: "turn", text: `このターン、このクリーチャーはパワー+${pi[1]}・バトル中破壊されない`, power: +pi[1], kws: [], bplus: 0 }]; }
+    if (/^【KEEP1MANA】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "mana", f: { type: "クリーチャー" }, cond: "残すクリーチャー（ほかはマナゾーンへ）" }];
     if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
     { const pv = String(s).match(/^【PLDECKV:(\d+)】。?$/); if (pv) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: [{ k: "look", n: +pv[1], may: false }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }] }, { text: "相手の山札（見るだけ）", steps: [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +pv[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${pv[1]}枚を見る（元に戻す）` }] }] }]; } // 254：ガード・ビジョン
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);

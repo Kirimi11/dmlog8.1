@@ -173,6 +173,7 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:OPPKEEP1MANA】") return [{ k: "fxc7", op: "oppkeep1", text: "相手は自身のクリーチャーを1体選び、それ以外の自身のクリーチャーをすべてマナゾーンに置く" }]; // 278：大宇宙シンラ
   if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
   if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
@@ -461,6 +462,10 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "oppkeep1":
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, "keep1mana", {}, x.text);
+      return [];
     case "vcharon3":
       sendC7(api, x, "vcharon", {}, "手札をすべて山札の下に置いて同じ枚数を引き、シールドをすべて山札の下に置いて同じ枚数をシールド化する");
       return [];
@@ -713,6 +718,11 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "keep1mana": {
+      const cr = s0.z.battle.filter((i) => s0.cards[i].up !== false && s0.cards[i].c && /クリーチャー/.test(s0.cards[i].c.t || ""));
+      if (cr.length <= 1) return fl("クリーチャーは1体以下なので、そのまま");
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "mana", only: cr, f: { type: "クリーチャー" }, cond: "残すクリーチャー（ほかはマナゾーンへ）" }], "oppfx")]);
+    } // 278
     case "split2m": {
       const two = ids.filter((i) => s0.z.mana.includes(i)).slice(0, 2);
       if (!two.length) return fl("対象がありませんでした");
