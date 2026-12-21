@@ -9066,6 +9066,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", prebrk: "各ブレイクの前に", /* 担当 breakcast */ blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
   Object.assign(KIND, { tapdraw: "自分のクリーチャーがタップした時" }); // 常在2：浄化ノ正裁Z
+  if (!KIND.draw) KIND.draw = "カードを引く時"; // 常在2：世界の果て ターミネーター
   Object.assign(KIND, { h2last: "相手のターン中、手札を捨てる時", h2rep: "手札を捨てる時（墓地に置くかわりに）" }); // 担当 handes2
   KIND.gleaveb3 = "墓地からカードが離れた時"; // 担当b3
   KIND.magnum = "マナをタップせずに出した・唱えた時"; // 担当 magnum
@@ -9606,6 +9607,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "draw":
         if (!s0.z.deck.length) return flash("山札がありません"), [];
         if (!n) return flash("数えるカードがないので、引きません"), [];
+        { // 常在2：世界の果て ターミネーター「自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい」
+          const tm = !x.noTerm && n >= s0.z.deck.length && s0.z.grave.length ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
+          if (tm != null) {
+            const k0 = s0.z.deck.length - 1;
+            if (k0 > 0) change(`効果：カードを${k0}枚引く`, (s) => { for (let i = 0; i < k0 && s.z.deck.length > 1; i++) place(s, s.z.deck[0], "hand"); });
+            return [mkEff(tm, s0.cards[tm].n, [{ k: "modes", n: 1, src: tm, text: "山札の最後の1枚を引く時", options: [{ text: "かわりに墓地から1枚手札に戻す", steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "手札に戻すカード" }] }, { text: "最後の1枚を引く", steps: [{ k: "draw", n: 1, may: false, upTo: false, noTerm: true, noDbl: true }] }] }], "draw")];
+          }
+        }
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
