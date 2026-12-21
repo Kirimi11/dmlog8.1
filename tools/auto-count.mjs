@@ -60,3 +60,5 @@ const D = opt("--deck");
 if (D) { const d = JSON.parse(fs.readFileSync(D, "utf8")); const m = new Map(); (d.deckLists || []).forEach((dl) => (dl.cards || []).forEach((c) => all.has(c.n) && m.set(c.n, (m.get(c.n) || []).concat(dl.name)))); console.log(`\nデッキの中の未自動 ${m.size}枚`); for (const [n, ds] of m) console.log(`${n}［${ds.length}］：${items.filter((x) => x[0] === n).map((x) => x[1] + "「" + x[2].slice(0, 50) + "」").join(" ")}`); }
 const J = opt("--json");
 if (J) fs.writeFileSync(J, JSON.stringify(items));
+const K = opt("--kind");
+if (K) { const c = {}; items.filter((x) => x[1] === K).forEach(([n, , t]) => { const key = t.replace(/\d+/g, "N").replace(/《[^》]*》/g, "《》"); (c[key] = c[key] || []).push(n); }); console.log(`\n${K}：${Object.keys(c).length}型`); Object.entries(c).sort((a, b) => b[1].length - a[1].length).slice(0, Number(opt("--top") || 80)).forEach(([t, ns]) => console.log(`${ns.length} ${t.slice(0, 110)}｜${ns.slice(0, 2).join("・")}`)); }

@@ -14,12 +14,13 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
-import { parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
-import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2 } from "./s2.js";
+import { noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
+import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
+import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
@@ -133,6 +134,15 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  // 担当 常在2：「バトルゾーンにある自分の他のクリーチャーがN体以下なら」「バトルゾーンに自分のDNフィールドがなければ」
+  if ((m = t.match(/^(?:バトルゾーンにある)?自分の他の(.{0,16}?クリーチャー)が(\d+)体以下(?:なら|であれば)$/))) {
+    const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1]);
+    return n == null ? null : n <= +m[2];
+  }
+  if ((m = t.match(/^(?:バトルゾーンに)?自分の(.{1,16}?)が(?:バトルゾーンに)?(?:1体も|1枚も|ひとつも)?なければ$/))) {
+    const n = cnt(v.battle, m[1]);
+    return n == null ? null : n === 0;
+  }
   if ((m = t.match(/^自分の他の(.{0,16}?)がバトルゾーンにあれば$/))) {
     const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1] || "クリーチャー");
     return n == null ? null : n > 0;
@@ -190,6 +200,10 @@ function condAll(t, v) {
   return unk ? null : true;
 }
 export const s7CondAll = condAll;
+// 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
+export function s7CondKnown(t) {
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1 } }) != null;
+}
 
 // ---------- 読み取り ----------
 const COND = "((?:[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ|ある時|ない時|ないとき|あり|ていて))(?:、[^、。「」]{2,40}?(?:あれば|なければ|なら|いれば|ければ))?)";
@@ -342,6 +356,15 @@ function parseOne(s) {
       const wo = nm && whoOf("このクリーチャー");
       if (wo) return [{ k: "stay", ...wo, ev: nm[2] === "破壊されない" ? "destroy" : "leave", notGrave: false, untap: false, cond: [pre, nm[1]].filter(Boolean).join("、") || null, turn }];
     }
+    // 担当 常在2：「X は、（相手の呪文によって・破壊以外の方法で・バトル中・出たターン・パワーがN以下の間）離れない（破壊されない）」
+    //   「相手の呪文の効果で X がバトルゾーンを離れる時、（そのクリーチャーは）離れずにとどまる」・「X がバトルに負けて破壊される時、墓地に置くかわりにとどまる」
+    {
+      const r2 = stayMore(t);
+      if (r2) {
+        const wo = whoOf(r2.w);
+        if (wo) return [{ k: "stay", ...wo, ev: r2.ev, notGrave: false, untap: false, cond: [pre, r2.cond].filter(Boolean).join("、") || null, turn, ...r2.o }];
+      }
+    }
     const sm = t.match(
       new RegExp(
         `^(このクリーチャー|自分の(?:他の)?[^、。]{0,24}?)が(?:、)?(?:バトルゾーンを|バトルゾーンから)?(?:(自分の)?墓地以外の(?:どこか|ゾーン)に)?(離れる|破壊される|置かれる)時(にアンタップしていたら)?、(?:${COND}、)?(?:(?:このクリーチャーは|そのクリーチャーは)?(?:バトルゾーンを)?離れる|墓地に置かれる|墓地に置く)?かわりに、?(?:バトルゾーンに)?(?:とどまる|留まる)$`,
@@ -373,6 +396,47 @@ function parseOne(s) {
     return [x ? { k: "guard", x: { ...x, other: !!m[1] }, may: m[3] !== "する" } : { k: "manual", cat: "bguard" }];
   }
   return out;
+}
+// 担当 常在2：とどまる（離れない・破壊されない）の、主語・原因・期間つきの言い方 → { w, ev, cond, o: { by, notDestroy, battle, notBl, newTurn, pmax, toOnly } }（読めなければ null）
+const BY_RX = "相手の(?:、)?(呪文の効果|呪文|クリーチャーの能力または(?:相手の)?呪文|呪文またはクリーチャーの能力|クリーチャーの能力|カードの効果|効果)(?:によって|で)、?";
+const byOf = (w) => (/呪文/.test(w) && /クリーチャー/.test(w) ? "crspell" : /呪文/.test(w) ? "spell" : /クリーチャー/.test(w) ? "cr" : "opp");
+const SUBJ = "(このクリーチャー|自分の(?:他の)?[^、。はが]{1,24}?|名前に《[^》]+》とある自分のクリーチャー)";
+function stayMore(t0) {
+  let t = t0,
+    m,
+    cond = null;
+  const o = {};
+  if ((m = t.match(new RegExp(`^${COND}、`)))) (cond = m[1]), (t = t.slice(m[0].length));
+  if ((m = t.match(new RegExp(`^${BY_RX}`)))) (o.by = byOf(m[1])), (t = t.slice(m[0].length));
+  // 「X は、〜離れない（破壊されない）」
+  if ((m = t.match(new RegExp(`^${SUBJ}は、?(.*?)(?:バトルゾーンを)?(離れない|破壊されない)$`)))) {
+    let w = m[1],
+      mid = m[2];
+    const ev = m[3] === "破壊されない" ? "destroy" : "leave";
+    let k;
+    for (let i = 0; i < 6 && mid; i++) {
+      mid = mid.replace(/^[、]/, "");
+      if ((k = mid.match(new RegExp(`^${BY_RX}`)))) (o.by = byOf(k[1])), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^すべて、?/))) mid = mid.slice(k[0].length);
+      else if ((k = mid.match(/^破壊以外の方法で、?/))) (o.notDestroy = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^バトルに負けた時以外、?/))) (o.notBl = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^(?:バトル中|バトルで|バトルによって)、?/))) (o.battle = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^(?:バトルゾーンに)?(?:出た|召喚された)ターン(?:の間)?、?/))) (o.newTurn = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^パワーが(\d+)以下の間、?/))) (o.pmax = +k[1]), (mid = mid.slice(k[0].length));
+      else break;
+    }
+    if (mid) return null;
+    if (o.battle && ev !== "destroy") return null;
+    return { w, ev, cond, o };
+  }
+  // 「（相手の呪文の効果で、）X が（バトルゾーンを・から）離れる（手札に戻される）時、（そのクリーチャーは）離れずに（離れるかわりに）とどまる」
+  if ((m = t.match(new RegExp(`^${SUBJ}が、?(?:バトルゾーンを|バトルゾーンから)?(離れる|手札に戻される|バトルに負けて破壊される|破壊される)時、(?:(?:その|この)クリーチャーは)?(?:バトルゾーンを|バトルゾーンから)?(?:離れずに|離れるかわりに|手札に戻されるかわりに|墓地に置くかわりに|墓地に置かれるかわりに)(?:バトルゾーンに)?(?:とどまる|留まる)$`)))) {
+    if (!o.by && !/バトルに負けて/.test(m[2])) return null; // 原因のない形は上の読み取り（s7 本体）に任せる
+    if (/手札に戻される/.test(m[2])) o.toOnly = "hand";
+    if (/バトルに負けて/.test(m[2])) o.battle = true;
+    return { w: m[1], ev: /破壊/.test(m[2]) ? "destroy" : "leave", cond, o };
+  }
+  return null;
 }
 // 「パワー5000以下のクリーチャー」「光または水のクリーチャー」「これよりパワーが小さいクリーチャー」→ { smaller, x（合うものにだけ）}（読めなければ null）
 function blkBy(w0) {
@@ -445,7 +509,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }

@@ -150,5 +150,42 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(fc2 && fc2.res && !fc2.res.ok, "マナが減っていくくり返し：見つけるが「成立しない」");
 }
 
+// ⑪ 常在2：離れない・破壊されない（原因・期間つき）・ブレイクの置き場所・可能なら攻撃する・攻撃の制限の言い回し
+{
+  const S7 = await import(new URL("../src/fx/s7.js", import.meta.url).href);
+  const S4 = await import(new URL("../src/fx/s4.js", import.meta.url).href);
+  const S2 = await import(new URL("../src/fx/s2.js", import.meta.url).href);
+  const st = (n) => S7.s7Rules(card(n)).filter((r) => r.k === "stay");
+  ok(st("ギガデウス").some((r) => r.who === "self" && r.by === "spell"), "ギガデウス：相手の呪文で離れる時だけとどまる");
+  ok(st("恋葉ココア").some((r) => r.notDestroy), "恋葉ココア：破壊以外の方法で離れない");
+  ok(st("無限龍王ボルシャック・ライジングNEX").some((r) => r.who === "team" && r.notDestroy), "ライジングNEX：自分のクリーチャーは破壊以外で離れない");
+  ok(st("永遠のプリンプリン").some((r) => r.battle && r.ev === "destroy"), "プリンプリン：バトルに負けた時だけとどまる");
+  ok(st("青守銀 ヘイサン").some((r) => r.newTurn), "ヘイサン：出たターンだけ離れない");
+  ok(st("龍装者 ジスタジオ").some((r) => r.notBl && r.x.f.pmin === 12000), "ジスタジオ：パワー12000以上・バトルに負けた時以外");
+  ok(st("範丸の超人").some((r) => r.by === "cr"), "範丸の超人：相手のクリーチャーの能力では離れない");
+  ok(st("巨人の覚醒者セツダン").some((r) => r.toOnly === "hand" && r.by === "crspell"), "セツダン：手札に戻される時だけ");
+  ok(S7.s7Notes(card("ギガデウス")).length === 0, "ギガデウス：「手で処理」に出さない");
+  const bt = (e) => S4.s4BreakTo({ n: "x", e });
+  ok((bt("このクリーチャーがシールドをブレイクする時、相手はそれを手札に加えるかわりに墓地に置く。") || {}).to === "grave", "ブレイクしたシールドは墓地へ（「それを」）");
+  ok((bt("このクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに自身の山札の一番下に置く。") || {}).bottom === true, "ブレイクしたシールドは山札の下へ（「相手のシールドを」）");
+  const mk = (e) => S2.mustAtkS2({ n: "x", t: "クリーチャー", e });
+  ok(mk("相手のクリーチャーは可能なら攻撃する。") === "opp" && mk("クリーチャーはすべて、可能なら攻撃する。") === "all" && mk("自分のクリーチャーはすべて、可能であれば毎ターン攻撃する。") === "team", "可能なら攻撃する：相手・すべて・自分");
+  ok(mk("相手のターン中、このクリーチャーがタップされていたら、相手のクリーチャーはすべて、可能なら攻撃する。") === "oppTap", "タップしていれば、相手のクリーチャーは可能なら攻撃する");
+  const pr = E.playerRestrictions({ n: "x", t: "クリーチャー", e: "パワー4000以下の相手のクリーチャーは攻撃することができない。" });
+  const SB2 = await import(new URL("../src/fx/selfban.js", import.meta.url).href);
+  ok(SB2.selfSummonBlocked(card("U・S・A・SIIFU"), { zone: "hand" }) && !SB2.selfSummonBlocked(card("地底探検モーグ"), { zone: "mana" }) && SB2.selfSummonBlocked(card("地底探検モーグ"), { zone: "hand" }), "召喚できない・手札から召喚できない（マナからはよい）");
+  ok(SB2.selfSummonBlocked(card("予言者ユーク"), { zone: "hand", castN: 0 }) && !SB2.selfSummonBlocked(card("予言者ユーク"), { zone: "hand", castN: 1 }), "呪文を唱えたターンのみ召喚できる");
+  const zr = (t) => { const r = E.restrictionOf(t); return r ? E.restrictRules(r.text) : []; };
+  const z1 = zr("相手のクリーチャーは、相手の手札以外から出ない")[0];
+  ok(z1 && E.restrictHits(z1, { t: "クリーチャー" }, "put", "grave") && !E.restrictHits(z1, { t: "クリーチャー" }, "put", "hand"), "手札以外から出ない：墓地からは止め、手札からは止めない");
+  const z2 = zr("クリーチャーを、墓地からバトルゾーンに出せない")[0];
+  ok(z2 && E.restrictHits(z2, { t: "クリーチャー" }, "put", "grave") && !E.restrictHits(z2, { t: "クリーチャー" }, "put", "mana"), "墓地からバトルゾーンに出せない");
+  ok(!E.restrictHits(z1, { t: "クリーチャー", k: "3" }, "creature"), "ゾーンの制限は召喚の制限としては見ない");
+  ok(zr("すべてのプレイヤーは、各ターン、クリーチャーを2体までしか出せない")[0].limit === 2, "すべてのプレイヤーは〜2体までしか出せない");
+  ok(E.noStartUntapCond(card("紅の猛り 天鎖")) && S7.s7CondKnown(E.noStartUntapCond(card("紅の猛り 天鎖"))), "天鎖：シールドが少ない時はアンタップしない（条件が読める）");
+  ok(S7.s7CondOn("バトルゾーンにある自分の他のクリーチャーが2体以下なら", { battle: [{ c: { t: "クリーチャー" } }], self: null }) === true, "自分の他のクリーチャーがN体以下なら");
+  ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
+}
+
 console.log(fail ? `NG ${fail}` : "すべて OK");
 if (fail) process.exit(1);

@@ -6,6 +6,7 @@
 //   modesA15(card, list)      … 見張りの「次のうちいずれか1つを選ぶ」に、▶ の選択肢の行をつなぐ
 // 置換（「墓地に置くかわりに手札に戻してもよい。そうしたら〜」）・ゾーンから召喚する能力（「〜を召喚してもよい。そうしたら〜」）の
 // 続きの文は、前の文を処理した処理（SoloPlay.jsx の place・s4PendEff・zoneUseS1 の run）が、置換・召喚のあとに手順として使う
+import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { A15_LIST } from "./a15list.js";
 import { parseBody, cleanText } from "../effects.js";
 
@@ -154,7 +155,7 @@ export function trigNotesA15(card, ev, o = {}) {
 // 盤面にある間ずっと知らせる文（出来事に結びつかない「〜時、」と、常在の文）
 export function boardNotesA15(card) {
   return listedA15(card)
-    .filter((x) => !x.ev)
+    .filter((x) => !x.ev && !selfSummonBan({ e: x.s }).length) // 担当 常在2：召喚の制限は SoloPlay の doUse で止める
     .map((x) => x.text);
 }
 

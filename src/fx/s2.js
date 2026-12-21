@@ -15,7 +15,9 @@
 //   redirS2(card)           … 「このクリーチャーをアンタップして、相手クリーチャーの攻撃先を〜に変更してもよい」
 //   restrictionS2(line)     … restrictionOf が読まない書き方（「各ターン、相手は〜」「自分のターン中、相手は〜」）
 //   battleSafeS2(card, o)   … 「バトル中、このクリーチャーは破壊されない」（ブロック中・攻撃中も）
-import { parseFilter, matchFilter, restrictionOf, oppTapIn } from "../effects.js";
+import { selfSummonBan } from "./selfban.js"; // 担当 常在2
+import { parseFilter, matchFilter, restrictionOf, oppTapIn, noStartUntap, noStartUntapCond } from "../effects.js";
+import { s7CondKnown } from "./s7.js"; // 担当 常在2
 
 const sentCache = new Map();
 // カードの（表の面の）文を、行の頭の ■ と（ ）の説明を除いて、文ごとに分ける
@@ -28,7 +30,7 @@ export function sentsS2(card) {
     .replace(/\([^()]*\)|（[^（）]*）/g, "")
     .split("\n")
     .forEach((l0) => {
-      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").replace(/する事が/g, "することが").trim(); // 担当 常在2：「攻撃する事ができない」
       if (!l) return;
       l.split("。").forEach((x) => x && out.push(x));
     });
@@ -118,7 +120,11 @@ export function mustAtkS2(card) {
   for (const s of sentsS2(card)) {
     if (/^このクリーチャーは、?可能(?:なら|であれば)、?毎ターン、?クリーチャーを攻撃する$/.test(s)) return "selfCr";
     if (/^このクリーチャーは、?(?:可能(?:なら|であれば)、?(?:毎ターン、?)?|毎ターン、?可能(?:なら|であれば)、?)(?:相手プレイヤーを)?攻撃する$/.test(s)) return "self";
-    if (/^すべてのクリーチャーは、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "all";
+    if (/^(?:すべての)?クリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "all";
+    // 担当 常在2：自分のクリーチャー（team）・相手のクリーチャー（opp）・このクリーチャーがタップしていれば相手のクリーチャー（oppTap）
+    if (/^(?:バトルゾーンにある)?自分のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "team";
+    if (/^(?:バトルゾーンにある)?相手のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)、?(?:毎ターン、?)?攻撃する$/.test(s)) return "opp";
+    if (/^(?:相手のターン(?:中)?に?、?)?このクリーチャーがタップされてい(?:れば|たら)、相手のクリーチャーは(?:すべて)?、?可能(?:なら|であれば)攻撃する$/.test(s)) return "oppTap";
   }
   return null;
 }
@@ -338,6 +344,9 @@ export function restrictNotesS2(card) {
       atkBanS2(one, { ok: () => true, atkd: [], link: false, evo: false }) ||
       atkIgnoreS2(one, dummy) ||
       mustAtkS2(one) ||
+      selfSummonBan(one).length ||
+      noStartUntap(one) ||
+      (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
       newNoBlockS2(one) ||
       /ブロックされない$/.test(s) ||
