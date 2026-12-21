@@ -35,3 +35,7 @@ CPUと構築するで保存したデッキは deck_lists のデッキに intent 
 - defense：受け（S・トリガー・ブロッカー）の枚数、low：3コスト以下の動き、boost：マナ加速の枚数
 - roles：{ カード名: [役わり] }（early・boost・draw・removal・handes・trigger・blocker・reduce・mill・reanim・cheat・lock・fin・speed）
 - stance：attack（先に攻める）/ balanced / defend（切り札まで受ける）。stable：{ firstPlay, accident, finBy5 }
+
+## 入力の候補・作成履歴（2026-12-21）
+- 入力欄の最後の言葉（2文字以上）が名前の一部なら、nameCands で正式名称の候補を最大4件出し、押すと《正式名称》に置きかえる（レギュレーション・捨てる対面を聞いているときは出さない）。
+- 作成履歴：dmlog_build_hist は配列（新しい順・最大10回ぶん、sid ごとに上書き。前の1回ぶんの形も読む）。チャット欄の下に並べ、開く・削除ができる。出さなかった案も構築（DeckListView）を見られる。
