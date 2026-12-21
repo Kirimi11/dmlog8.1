@@ -10625,6 +10625,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(mv.some((id) => s0.cards[id] && refMatch(c.movedW, s0.cards[id].c)));
     }
     if (c.lookHas) return neg(s0.z.look.some((id) => refMatch(c.lookHas, s0.cards[id].c)));
+    if (c.lookSum != null) { const L = (s0.z.look.length ? s0.z.look : (ctx && ctx.moved) || []).filter((id) => s0.cards[id]); const sm = L.reduce((a, id) => a + (costOf(s0.cards[id].c) || 0), 0); return neg(L.length > 0 && (c.op === "以下" ? sm <= c.lookSum : sm >= c.lookSum)); } // 270
     // 担当 qa3：「それがすべて異なる名前なら」（ボルメテウス・ホワイト・ドラゴン・ネクサス）：墓地に置いたカード（見ているカードがなければ動かしたカード）で調べる。ツインパクトはどちらかの面の名前として数える（公式Q&A 2026.11.20）
     if (c.lookAll && /^異なる名前$/.test(c.lookAll)) {
       const L = (s0.z.look.length ? s0.z.look : (ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
