@@ -5792,6 +5792,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 出たターンでも相手プレイヤーだけ攻撃できる（超特Q ダンガンオー・「このターン相手プレイヤーを攻撃できる」）
   // このターンにエレメントが破壊されたか：自分のは盤面の印（destT）、相手のは対戦で相手の盤面の動き（oppDestRef）から。一人回しで相手のぶんはわからない
   // 担当 s2：条件つきの「〜なければ、このクリーチャーは攻撃できない」の条件（ok）・このターンに攻撃した他のクリーチャー（atkd）・リンク・進化・「攻撃できない能力を無効にする」（ign）
+  // 担当 常在2：「このクリーチャーよりパワーが小さいクリーチャーは攻撃できない」（光器ノーブル・アデル：どちらのクリーチャーも）・
+  //   「自分のシールドが1枚もない場合、このクリーチャーよりパワーの小さい相手のクリーチャーは攻撃できない」（恐・古代王 サウザールピオ：相手の場）
+  const powAtkBan = (id) => {
+    const bs = boardStats(st);
+    const ap = (bs[id] || {}).power || 0;
+    const ADEL = /(?:^|\n)\s*このクリーチャーよりパワーが小さいクリーチャーは攻撃できない/;
+    const SAUZ = /(?:^|\n)\s*自分のシールドが1枚もない場合、このクリーチャーよりパワーの小さい相手のクリーチャーは攻撃できない/;
+    if (st.z.battle.some((b) => b !== id && st.cards[b].up && !(st.cards[b].seal || []).length && st.cards[b].c && ADEL.test(String(st.cards[b].c.e || "").normalize("NFKC")) && ((bs[b] || {}).power || 0) > ap)) return true;
+    const os = vs ? oppSnapRef.current : null;
+    if (!os) return false;
+    return (os.battle || []).some((o) => o && o.n && oppCard(o.n) && !(o.sl > 0) && typeof o.p === "number" && o.p > ap && (ADEL.test(String(oppCard(o.n).e || "").normalize("NFKC")) || (SAUZ.test(String(oppCard(o.n).e || "").normalize("NFKC")) && Array.isArray(os.shield) && os.shield.length === 0)));
+  };
   const banCtx = (id) => {
     const c = id != null && st.cards[id];
     const own = st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length);
@@ -5869,7 +5881,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = st.cards[id];
     if (noAtkLeft(c, st, igOfS(st, id))) return false; // 相手のカルマ コットン・G・ストライクなど（担当 redzone：レッドゾーンなどで無視できるときは攻撃できる）
     if (newBanOf(id)) return false; // 担当 s2
-    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && !(c.seal || []).length && isCreature(c.c) && !auraNoAtk(st, id) && (!sickOf(id) || plHaste(id) || (mfNow(id) && (!vs || (oppSnap && oppSnap.battle.length > 0)))) && !blockedBy(c.c, "attack", id) && (c.abyss === st.turn || c.shuu === st.turn || !((atkBan(c.c, banCtx(id)) || {}).player && (atkBan(c.c, banCtx(id)) || {}).creature));
+    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && !(c.seal || []).length && isCreature(c.c) && !auraNoAtk(st, id) && !powAtkBan(id) && (!sickOf(id) || plHaste(id) || (mfNow(id) && (!vs || (oppSnap && oppSnap.battle.length > 0)))) && !blockedBy(c.c, "attack", id) && (c.abyss === st.turn || c.shuu === st.turn || !((atkBan(c.c, banCtx(id)) || {}).player && (atkBan(c.c, banCtx(id)) || {}).creature));
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
@@ -6233,6 +6245,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const attack = (id, target, tidx) => {
     if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
     const c = st.cards[id];
+    if (powAtkBan(id)) return flash(`《${c.n}》は、それよりパワーが大きいクリーチャーの効果で攻撃できません`, 3500); // 担当 常在2：光器ノーブル・アデル・恐・古代王 サウザールピオ
     if (auraNoAtk(st, id)) return flash(`《${c.n}》は付いているオーラの効果で攻撃できません`, 3500); // 担当 常在2：楼罪 ビルデ漸ング
     if (noAtkLeft(c, st, igOfS(st, id))) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike・担当 redzone
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
