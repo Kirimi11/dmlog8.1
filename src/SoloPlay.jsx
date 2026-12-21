@@ -15364,6 +15364,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const cur = fxRef.current;
                   const steps = cur.steps.map((y, i) => {
                     if (i <= cur.i || !y.text) return y;
+                    if (y.f && y.f.declK) return { ...y, f: { min: k, max: k }, cond: `コスト${k}の${/クリーチャー/.test(y.cond || "") ? "クリーチャー" : "エレメント"}`, text: y.text.replace(/(?:その|選んだ)数字/g, `宣言した数字（${k}）`) }; // 担当 常在2
                     const text = y.text.replace(/(?:その|選んだ)数字/g, `宣言した数字（${k}）`);
                     // 「その数字と同じコストの相手のエレメントをすべて破壊する」は、コストが合うものを自動で破壊する
                     if (y.k === "opp" && /^宣言した数字（\d+）と同じコストの相手の(?:エレメント|クリーチャー)をすべて破壊する/.test(text)) return { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f: { min: k, max: k }, cond: `コスト${k}`, tapf: null, text: `コスト${k}の相手のエレメントをすべて破壊する` };
