@@ -3922,6 +3922,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「離れない」ので、バトルゾーンに残ります`];
       return;
     }
+    // 担当 常在2：効果で得た「（次の自分のターンのはじめまで、）破壊されない」（バトル中だけのものは除く）
+    if (from === "battle" && to === "grave" && !o.force && !nsT && (s.tmp || []).some((t) => t.id === id && !t.oppStay && /破壊されない/.test(t.text || "") && !/バトル中|バトルで/.test(t.text || ""))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で「破壊されない」ので、バトルゾーンに残ります`];
+      return;
+    }
     // 担当 frev：「相手のカードの効果によって、自分のクリーチャーは離れない」（ドギラゴン逆の極限ファイナル革命）：相手の効果で動かす時だけ残る。バトルに負けた破壊（o.bl・状況起因処理）は防げない（公式Q&A 49029）
     if (from === "battle" && to !== "battle" && !o.force && !nsT && !o.bl && (o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")))) && oppStayOf(s, id)) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は相手のカードの効果では離れないので、バトルゾーンに残ります`];
@@ -5809,7 +5814,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
   };
   // 担当 s2：「このクリーチャーは、出たターンに相手プレイヤーを攻撃できる」・場の「自分のクリーチャーは、出たターンに相手プレイヤーを攻撃できる」
-  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && (s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
+  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && ((s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
   // 担当 s2：「ドラゴンではないクリーチャーは、出たターンに攻撃できない」（どちらの場のカードでも、どちらのクリーチャーにも効く）
   const newBanOf = (id) => {
     const c = st.cards[id];

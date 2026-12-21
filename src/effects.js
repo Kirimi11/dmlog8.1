@@ -2394,6 +2394,11 @@ export function parallelNames(card) {
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 // 担当 常在2：「カード名を1つ選んで言う」のあとの「選んだカード」「選んだ名前の（を持つ）カード」は、選んだ名前のカードだけ（f.memoName）
 // 担当 常在2：「自分のクリーチャーを1体選ぶ。」のすぐ後が、選んだクリーチャー（moved）を使う手順なら、覚えておくメモではなく選ぶ手順にする（ソーラー・ドライブ）
+// 担当 常在2：文字だけの「ブロックされない」を与える効果は、キーワード「ブロックされない」にする（攻撃の時に相手に伝わる）
+function grantKwFix(r) {
+  if (!Array.isArray(r)) return r;
+  return r.map((x) => (x && x.k === "grant" && !x.power && !(x.kws || []).length && !x.bplus && /^(?:(?:このターン|次の自分のターンのはじめまで)、)?(?:選んだクリーチャーに|(?:この|その|選んだ)クリーチャーは、?|自分のクリーチャーは(?:すべて)?、?)ブロックされない$/.test(String(x.text || "")) ? { ...x, kws: ["ブロックされない"] } : x));
+}
 function selNoteFix(r) {
   if (!Array.isArray(r)) return r;
   const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot") && y.target === "last"));
@@ -2412,7 +2417,7 @@ export function parseBody(text) {
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
   if (bj) return bj;
-  return selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  return grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7)))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
 }
 function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
