@@ -7873,6 +7873,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     }
+    if (attacker) (s0.tmp || []).forEach((t) => t.id === id && (t.kws || []).forEach((k) => { const pm = String(k).match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; })); // 常在2：効果で得た「パワーアタッカー+N」（無法の裏技ドドンガ轟）
     const lines = [c, ...(c.b || [])].flatMap((f) => cleanText(f.e || "").split("\n").map((l) => l.trim().replace(/^[■●]\s*/, "")));
     const texts = [...lines, ...((s0.tmp || []).filter((t) => t.id === id && t.text).map((t) => t.text))];
     texts.forEach((l) => {
@@ -8364,7 +8365,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 「このターン、次に召喚するクリーチャー1体のコストをN少なくする」（フェアリー・ギフト・鬼寄せの術）
     if (mode === "creature")
       (s0.nextRed || []).forEach((r, i) => {
-        if (r.t !== s0.turn || !matchFilter(r.f || {}, card.c)) return;
+        if (r.t !== s0.turn || !r.n || !matchFilter(r.f || {}, card.c)) return;
         out.push({ key: `nx${i}`, type: "toggle", red: r.n, label: `《${r.by}》：コストを${r.n}少なく`, note: "強制・このターン次に召喚するクリーチャー1体", on: true, src: null });
       });
     // 担当 e：「召喚する時、自分のシールドを2つまで選ぶ。選んだシールド1つにつきコストを1少なく」（選んだシールドは手札へ。S・トリガーは使えない）
@@ -9786,8 +9787,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "nextred": {
         // このターン、次に召喚する自分のクリーチャー1体のコストを少なくする（召喚したら消える）
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
-        change(`《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
-          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by }];
+        change(x.sa && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「スピードアタッカー」を与える` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
+          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}) }];
         });
         return [];
       }
