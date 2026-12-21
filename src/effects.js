@@ -675,15 +675,44 @@ export function parseFilter(phrase) {
   if (!/相手/.test(p)) take(/(?:自分の)?(墓地にあるカード|墓地のカード)の(?:枚)?数以下のコスト(?:を持つ|の)、?/, () => (f.dynMax = "grave")); // 担当 qa2：魔王ザダン（「相手の墓地」かもしれない文は読まない）
   take(/(?:自分の)?(手札|マナゾーンにあるカード|マナゾーンのカード|選ばれたカード|(?:こうして|その)(?:選んだ|捨てた|置いた)カード)の(?:枚)?数以下のコスト(?:を持つ|の)、?/, (m) => (f.dynMax = m[1] === "手札" ? "hand" : /マナ/.test(m[1]) ? "mana" : "moved"));
   take(/名前が《([^》]+)》(?:で)?(?:は)?ない、?/, (m) => (f.notName = m[1]));
-  take(/(?:^|、)(クリーチャー|呪文)では(?:ない|なく)、?/, (m) => (f.notType = m[1]));
+  take(/(?:^|、)(クリーチャー|呪文)で(?:は)?(?:ない|なく)、?/, (m) => (f.notType = m[1]));
   // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
-  p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)(?:にある|の(?=.))/, ""); // 296：「バトルゾーンのクリーチャー」も
+  p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)(?:にある|の(?=.))/, "");
+  if (p === "もう" || p === "残り") return {};
+  {
+    const nm2 = p.match(/^(.*?)(?:名前に)?((?:《[^》]+》(?:、|または|か)?){2,})(?:と名前にある|とある|を持つ)(?:、)?(.*)$/);
+    if (nm2) {
+      const g = parseFilter(nm2[1] + nm2[3]);
+      if (!g.loose) return { ...g, nameAny: [...nm2[2].matchAll(/《([^》]+)》/g)].map((x) => x[1]) };
+    }
+  }
+  // 296：「光でも進化でもない」「進化でも多色でもない」：それぞれの「〜ではない」にする
+  {
+    const dm = p.match(/^(.*?)((?:[^、。でも]{1,12}?でも){2,3})ない、?(.*)$/);
+    if (dm) {
+      const ws = dm[2].split("でも").filter(Boolean);
+      const g = parseFilter(dm[1] + dm[3]);
+      if (!g.loose) {
+        for (const w of ws) {
+          if (/^(光|水|闇|火|自然)$/.test(w)) g.notCiv = w;
+          else if (w === "進化") g.noEvo = true;
+          else if (w === "多色") g.mono = true;
+          else if (/^[゠-ヿー・一-鿿]{2,12}$/.test(w)) g.notWords = [...(g.notWords || []), w];
+          else return { ...g, loose: true };
+        }
+        return g;
+      }
+    }
+  } // 296：「その中から1枚をシールド化し、もう1枚を墓地に置く」
+  p = p.replace(/^種族に([^、。]{1,12}?)とある/, "$1の").replace(/^コストが(\d+)(以下|以上)の/, "コスト$1$2の").replace(/^(コスト\d+(?:以下|以上))で(「)/, "$1の$2"); // 296：言い方のゆれ // 296：「バトルゾーンのクリーチャー」も
   take(/(?:^|の)他の/, () => (f.other = true)); // 296：「パワー4000以下の他のクリーチャー」（前は「他」という種族として読んでいた）
   take(/、?(?:パワーが一番|一番パワーが)(小さい|大きい)、?/, (m) => (f.pext = m[1] === "小さい" ? "min" : "max"));
   take(/、?(?:コストが一番|一番コストが)(小さい|大きい)、?/, (m) => (f.cext = m[1] === "小さい" ? "min" : "max"));
   take(/パワー(\d+)以下の?/, (m) => (f.pmax = +m[1]));
   take(/パワー(\d+)以上の?/, (m) => (f.pmin = +m[1]));
   take(/パワー(\d+)の/, (m) => (f.pmin = f.pmax = +m[1])); // 296：「パワー6000のクリーチャー」（ボルバルザーク）
+  take(/^(?:アンタップしている|タップされていない|タップしていない)/, () => (f.tapS = "untapped")); // 296：自分のカードを選ぶ時もタップの状態を見る（SoloPlay の tapOk）
+  take(/^(?:他の)?(?:タップしている|タップされている)/, (m) => ((f.tapS = "tapped"), /^他の/.test(m[0]) && (f.other = true)));
   take(/^(光|水|闇|火|自然)(?:文明)?ではない/, (m) => (f.notCiv = m[1]));
   take(/^(光|水|闇|火|自然)以外の(?:文明の)?/, (m) => (f.notCiv = m[1]));
   take(/、?進化(?:クリーチャー)?以外の、?/, () => (f.noEvo = true)); // 295：「進化以外のクリーチャー」（聖獣王ペガサス）
@@ -796,6 +825,7 @@ export function matchFilter(f, c, zone) {
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
+  if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
   if (f.kw && !(c.a || []).some((a) => a.includes(f.kw)) && !faces.some((x) => String(x.e || "").normalize("NFKC").replace(/「[^」]+」(?:能力)?を与え/g, "").includes(f.kw))) return false; // 担当 qa3：条件で「S・トリガー」を与えるだけのカードは持っていない（公式Q&A 2026.4.10 ベンゾルス）
