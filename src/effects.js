@@ -398,6 +398,7 @@ function cleanText0(e) {
   t = t.replace(/自分のシールド・?カードを1枚見る。そのカード(?:を、自分の山札の上から1枚目と|と、自分の山札の上から1枚目を)入れ替えてもよい。|自分のシールドを1枚見る。その後、自分の山札から1枚目を、裏向きのままシールドに加えてもよい。そうした場合、見たシールドを山札の一番上に置く。/g, "【SHSWAP】。"); // 常在2：シャンデレラ・ボーイ・夜に吹くシト・巡霊者カルチア
   t = t.replace(/(次の自分のターンのはじめまで、)自分の([^、。「」]{1,16})はすべてのバトルに勝つ。/g, "$1自分の$2すべてに「すべてのバトルに勝つ」を与える。").replace(/(次の自分のターンのはじめまで、)選んだクリーチャーはすべてのバトルに勝つ。/g, "$1そのクリーチャーに「このクリーチャーはすべてのバトルに勝つ」を与える。"); // 常在2：陰陽の果て 白夜・虹・望・一・体
   t = t.replace(/このターン、バトルゾーンにある自分の「ブロッカー」を持つクリーチャー1体のパワーは\+(\d+)され、「W・ブレイカー」を得、そのクリーチャーの攻撃できない効果はすべて無効になる。/g, "自分の「ブロッカー」を持つクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを+$1し、「W・ブレイカー」を与える。このターン、そのクリーチャーは攻撃できない効果をすべて無視する。"); // 常在2：ヘブンズ・サンダー
+  t = t.replace(/次の相手のターンのはじめに、このクリーチャーを墓地からバトルゾーンに出す。/g, "【LATERSELF】。"); // 常在2：凶鬼51号 ハーシル
   t = t.replace(/このターン、(ゴッド、フェニックス、またはクリエイター)それぞれの最初の攻撃の終わりに、そのクリーチャーをアンタップする。/g, "【AFTALLUNT:$1】。"); // 常在2：滅亡の光
   t = t.replace(/自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーがはじめて攻撃する時、そのクリーチャーをアンタップする。/g, "【PICKAFTUNT】。"); // 常在2：灼熱の町 アチーチ・タウン（攻撃の後にアンタップ：結果は同じ）
   t = t.replace(/このターン、自分のクリーチャー1体に「スピードアタッカー」を与え、そのクリーチャーの最初の攻撃の終わりにアンタップする。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーに「スピードアタッカー」を与える。【AFTLASTUNT】。"); // 常在2：邪竜 フレイム＝グレイス
@@ -2341,6 +2342,7 @@ export function parseSentence2(s, ctx) {
     if (ob) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: +ob[1], n: 1, upTo: true, may: true, to: "deck", bottom: true, f: {}, tapf: null, cond: "相手の山札の上のカード", text: "相手の山札の上のカードを見て、山札の一番下に置いてもよい" }];
   }
   { const au = String(s).match(/^【AFTALLUNT:([^】]+)】。?$/); if (au) return [{ k: "afteratk", to: "untap", target: "all", f: parseFilter(au[1]), text: `このターン、${au[1]}それぞれの最初の攻撃の終わりにアンタップする` }]; }
+  if (/^【LATERSELF】。?$/.test(String(s))) return [{ k: "fxa", op: "later", when: "oppstart", steps: [{ k: "self", to: "battle", bottom: false, tap: false, may: false }], text: "次の相手のターンのはじめに、このクリーチャーを墓地からバトルゾーンに出す" }];
   if (/^【PICKAFTUNT】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "afteratk", to: "untap", target: "last", text: "そのクリーチャーのこのターン最初の攻撃の後にアンタップする" }];
   if (/^【AFTLASTUNT】。?$/.test(String(s))) return [{ k: "afteratk", to: "untap", target: "last", text: "そのクリーチャーの最初の攻撃の終わりにアンタップする" }];
   {
@@ -2968,7 +2970,7 @@ export function parseFace(e, kind) {
       // 「召喚によって出た時」：召喚して出たときだけ（効果で出したときは使わない）
       if ((kind === "creature" || !TRIG[kind]) && /召喚によって(?:バトルゾーンに)?出た時/.test(m[0])) steps = steps.map((x) => ({ ...x, sumOnly: true }));
       // 「自分のターン中に、このクリーチャーがバトルに勝った時」
-      if (steps.length && /自分のターン中に、/.test(m[0])) {
+      if (steps.length && (/自分のターン中に、/.test(m[0]) || /^自分のターン(?:中)?に、?$/.test(l.slice(0, m.index)))) { // 常在2：前に付いた「自分のターン中に、」も（凶鬼51号 ハーシル）
         const og = ++gid;
         steps = [{ k: "if", c: { myTurn: true, neg: false }, text: "自分のターン中", g: og }, ...steps.map((x) => ({ ...x, og }))];
       }
