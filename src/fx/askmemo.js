@@ -3,7 +3,7 @@
 // - amCond(text)：ask の文（語尾つき）→ ifOk の条件。既存の条件（parseIf・b7・bzAll など）で表せるものはそれを使い、
 //   表せないもの（「かつ」「または」・合計・相手の盤面が空 など）は { am } にする（SoloPlay の ifOk から amOk で確かめる）
 // - amOk(a, api)：{ am } の条件を確かめる。api = { s0, src, vs, os（相手の盤面）, sub（ifOk を呼ぶ） }
-import { parseIf } from "../effects.js";
+import { parseIf, parseBody } from "../effects.js";
 
 const N = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").replace(/[（]/g, "(").replace(/[）]/g, ")").replace(/。$/, "");
 const pI = (t) => {
@@ -127,6 +127,56 @@ function memoStep(x) {
   return null;
 }
 
+// 覚えておく効果の文を、本体が読める書き方に言いかえて読み直す（選んだクリーチャーに与える・自分の〜すべてに与える）。
+// 本体で読めて、選ぶ（pick）と与える（grant）だけになり、与えるのが本体の動かせる能力（GRANT_OK）・パワーだけのときに使う
+const GRANT_OK = new Set(["スピードアタッカー", "ブロッカー", "マッハファイター", "ワールド・ブレイカー", "Q・ブレイカー", "T・ブレイカー", "W・ブレイカー", "パワード・ブレイカー", "スレイヤー", "ジャストダイバー", "シールド・ゴー", "アンタップキラー"]);
+const RW = [
+  // 「タップされていない（アンタップしている）クリーチャーを攻撃できる」＝アンタップキラー（SoloPlay の canHitUntap が kws で見る）
+  [/(?:、)?(?:タップされていない|アンタップしている|アンタップされている)クリーチャーを攻撃できる/g, "「アンタップキラー」を得る"],
+  [/パワー(?:は|を)\+(\d+)され、/g, "パワーを+$1し、"],
+  [/シールドをさらにもう/g, "シールドをさらに"],
+  [/ひとつ/g, "1つ"],
+  [/ふたつ/g, "2つ"],
+  [/(\d+)枚ブレイク/g, "$1つブレイク"],
+  // 「自分のハンター1体」「自分のジョーカーズすべて」「自分のドラゴンは」→ 〜クリーチャー（本体はクリーチャーの語で読む）
+  [/自分の([^、。「」]+?)(\d+)体(は|に|の)/g, (m, a, n, p) => (/クリーチャー$/.test(a) ? m : `自分の${a}クリーチャー${n}体${p}`)],
+  [/自分の([^、。「」]+?)すべて(は|に|の)/g, (m, a, p) => (/クリーチャー$/.test(a) ? m : `自分の${a}クリーチャーすべて${p}`)],
+  [/自分の([^、。「」の]+?)は「/g, (m, a) => (/クリーチャー/.test(a) ? m : `自分の${a}クリーチャーすべては「`)],
+];
+function reparse(t0) {
+  let t = t0;
+  for (const [re, f] of RW) t = t.replace(re, f);
+  if (t === t0 || /バトル中|と自分の|それぞれ|につき/.test(t)) return null;
+  let st;
+  try {
+    st = parseBody(t + "。");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(st) || !st.length) return null;
+  const ok = st.every((y) => (y.k === "pick" && y.to === "sel" && y.from === "battle") || (y.k === "grant" && !(y.f && y.f.loose) && (y.kws || []).every((k) => GRANT_OK.has(k))));
+  return ok && st.some((y) => y.k === "grant") ? st : null;
+}
+// 「次の自分のターンのはじめに／終わりに、〜」：中身が本体で読めて、それ・そのクリーチャーを指さない（いま決まっていない）ときだけ、覚えておく手順（dly）にする
+const BAD = (st) => { let b = false; const w = (v) => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(w); if (v.k === "manual" || v.k === "opp" || v.k === "ask" || v.k === "dly" || (v.k === "note" && v.memo)) b = true; for (const k in v) if (v[k] && typeof v[k] === "object") w(v[k]); }; w(st); return b; };
+function dlyStep(t) {
+  const m = t.match(/^次の自分のターンの(はじめ|終わり)に、(.+)$/);
+  if (!m || /その|それ|こうして|選んだ/.test(m[2])) return null;
+  let st;
+  try {
+    st = parseBody(m[2].replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/自分のシールド(\d+)(つ|枚)を/, "自分のシールドを$1$2") + "。");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(st) || !st.length || BAD(st)) return null;
+  return { k: "dly", when: m[1] === "はじめ" ? "mystart" : "myend", steps: st, text: t, body: m[2] };
+}
+const DLY_W = { start: "mystart", end: "myend" };
+// いま起きる覚えた効果（覚えたターンより後の自分のターン）と、残り
+export const dlyDue = (s0, kind) => (s0.dly || []).filter((d) => d.when === DLY_W[kind] && d.t < s0.turn);
+export const dlyRest = (s0, kind) => (s0.dly || []).filter((d) => !(d.when === DLY_W[kind] && d.t < s0.turn));
+const FRZ = /^(?:次の相手のターンのはじめに|次の自分のターンのはじめまで)、(?:それら|そのクリーチャー|それらのクリーチャー)はアンタップしない$/;
+
 function fixOne(x) {
   if (!x || typeof x !== "object") return x;
   if (x.k === "ask" && x.text) {
@@ -139,12 +189,32 @@ function fixOne(x) {
   if (x.k === "note" && x.memo) {
     const r = memoStep(x);
     if (r) return r;
+    const t = N(String(x.text || "").replace(/^覚えておく効果：/, ""));
+    const dl = dlyStep(t);
+    if (dl) { ["src", "ig", "og", "ifPrev", "elsePrev", "mdg", "gg"].forEach((k) => x[k] != null && (dl[k] = x[k])); return dl; }
+    const rp = UNTIL.some(([re]) => re.test(t)) ? reparse(t) : null;
+    if (rp) return rp.map((y) => { const o = { ...y }; ["src", "ig", "og", "ifPrev", "elsePrev", "mdg", "gg"].forEach((k) => x[k] != null && o[k] == null && (o[k] = x[k])); return o; });
   }
   if (Array.isArray(x.options)) return { ...x, options: x.options.map((o) => (o && Array.isArray(o.steps) ? { ...o, steps: fixAM(o.steps) } : o)) };
   return x;
 }
 export function fixAM(steps) {
-  return Array.isArray(steps) ? steps.map(fixOne) : steps;
+  if (!Array.isArray(steps)) return steps;
+  const out = [];
+  for (const x of steps) {
+    // 「（相手のクリーチャーを）タップする。次の相手のターンのはじめに、それらはアンタップしない」：直前のタップ（oact）に「アンタップしない」の印（frz）を付ける
+    if (x && x.k === "note" && x.memo && FRZ.test(N(String(x.text || "").replace(/^覚えておく効果：/, "")))) {
+      const p = out[out.length - 1];
+      if (p && p.k === "oact" && p.to === "tap" && p.zone === "battle") {
+        out[out.length - 1] = { ...p, frz: true, text: `${String(p.text || "").replace(/。$/, "")}（次の相手のターンのはじめにアンタップしない）` };
+        continue;
+      }
+    }
+    const y = fixOne(x);
+    if (Array.isArray(y)) out.push(...y);
+    else out.push(y);
+  }
+  return out;
 }
 
 // ---------- { am } の条件を確かめる（SoloPlay の ifOk から） ----------

@@ -319,7 +319,7 @@ S・トリガー：ブレイクで手札に来たカード → trigDecl（CPUは
 | b5.js | 346 | norm, extra, Run | E,S | 担当b 4回目（fxb5）・くり返しガチンコ（gachiLoopB5） |
 | b6.js | 228 | norm, extra, Run | E,S | 担当b 5回目（fxb6） |
 | b7.js | 321 | norm, pre, extra, Run | E,S | 「このターン〜していれば」・このターンの間の置換・出来事の記録 b7Snap |
-| askmemo.js | 140 | fixAM, amCond, amOk | E,S | 「条件を聞く」を盤面の条件（if）に・「覚えておくだけ」を制限（restrict）に。parseBody の最後。{ am }（かつ・または・合計など）は ifOk から |
+| askmemo.js | 210 | fixAM, amCond, amOk, dlyDue | E,S | 「条件を聞く」を盤面の条件（if）に・「覚えておくだけ」を制限・与える効果・アンタップしない（frz）・次の自分のターンのはじめ／終わりの効果（dly：s.dly に覚えて dlyEffs で待機へ）に。parseBody の最後。{ am }（かつ・または・合計など）は ifOk から |
 | breakcast.js | 19 | — | S | 各ブレイクの前の能力の順番（brkq/brkgo） |
 | bswap.js | 82 | — | E,S | 「バトルするかわりに〜」（ジャシン帝の深淵送り等） |
 | c.js | 366 | norm, extra | E,S | 担当c：言い回し統一・C_TRIG（bwin/blose/tapped/castme…）・TT・攻撃制限 |

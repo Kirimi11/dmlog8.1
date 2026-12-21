@@ -3,7 +3,7 @@
 // ②確かめ方：amOk（かつ・または・合計・相手の盤面が空・すべてタップ・このクリーチャーだけ・クリーチャーの数とシールドの数）
 import fs from "fs";
 import { effectsOf } from "../src/effects.js";
-import { amCond, amOk, fixAM } from "../src/fx/askmemo.js";
+import { amCond, amOk, fixAM, dlyDue, dlyRest } from "../src/fx/askmemo.js";
 let ng = 0;
 const eq = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); const ok = g === w; if (!ok) ng++; console.log(`${ok ? "OK" : "NG"} ${name}: ${g}${ok ? "" : ` （ほしいのは ${w}）`}`); };
 const db = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url)));
@@ -50,5 +50,21 @@ eq("クリーチャー2 > シールド1", amOk({ k: "crGtSh" }, api()), true);
 eq("一人回し：相手のシールドが0", amOk({ k: "oppEmpty" }, api()), true);
 eq("対戦：相手にクリーチャーがいる", amOk({ k: "oppEmpty" }, api({ vs: true, os: { shield: [], battle: [{ n: "x" }] } })), false);
 eq("対戦：相手のシールドもクリーチャーもない（クリーチャーでないカードは数えない）", amOk({ k: "oppEmpty" }, api({ vs: true, os: { shield: [], battle: [{ n: "y", nc: 1 }] } })), true);
+
+// ③ 2回目：アンタップしない（frz）・言いかえて与える（grant）・次の自分のターンのはじめに（dly）
+eq("相手のクリーチャーをタップ → アンタップしない印", fixAM([{ k: "oact", who: "all", zone: "battle", to: "tap", n: 99, text: "相手のクリーチャーをすべてタップする" }, { k: "note", memo: true, text: "覚えておく効果：次の相手のターンのはじめに、それらはアンタップしない。" }]).map((y) => [y.k, !!y.frz]), [["oact", true]]);
+eq("前が自分のカードなら印を付けない", fixAM([{ k: "tapself" }, { k: "note", memo: true, text: "覚えておく効果：次の相手のターンのはじめに、それらはアンタップしない。" }]).map((y) => y.k), ["tapself", "note"]);
+eq("ハンター1体にスピードアタッカー", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、バトルゾーンにある自分のハンター1体は「スピードアタッカー」を得る。" }]).map((y) => [y.k, y.to || (y.kws || []).join()]), [["pick", "sel"], ["grant", "スピードアタッカー"]]);
+eq("タップされていないクリーチャーを攻撃できる → アンタップキラー", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、バトルゾーンにある自分のクリーチャー1体はタップされていないクリーチャーを攻撃できる。" }]).map((y) => y.k + (y.kws ? ":" + y.kws.join() : "")), ["pick", "grant:アンタップキラー"]);
+eq("ハンターすべて +3000・さらに1つブレイク", fixAM([{ k: "note", memo: true, text: "覚えておく効果：このターン、自分のハンターすべてのパワーは+3000され、シールドをさらにもう1つブレイクする。" }]).map((y) => [y.k, y.target, y.power, y.bplus]), [["grant", "all", 3000, 1]]);
+eq("バトル中のパワーは置きかえない", fixAM([{ k: "note", memo: true, text: "覚えておく効果：次の自分のターンのはじめまで、自分のジョーカーズすべてのパワーをバトル中+10000する。" }])[0].k, "note");
+const d = fixAM([{ k: "note", memo: true, text: "覚えておく効果：次の自分のターンのはじめに、自分のシールド1つを墓地に置く。", ig: 7 }])[0];
+eq("次の自分のターンのはじめに → dly", [d.k, d.when, d.ig, d.steps.map((y) => [y.k, y.from, y.to, y.n])], ["dly", "mystart", 7, [["pick", "shield", "grave", 1]]]);
+eq("次の自分のターンの終わりに、負ける", fixAM([{ k: "note", memo: true, text: "覚えておく効果：次の自分のターンの終わりに、自分はゲームに負ける。" }]).map((y) => [y.k, y.when, y.steps[0].k]), [["dly", "myend", "win"]]);
+eq("「そのクリーチャー」を指すものは置きかえない", fixAM([{ k: "note", memo: true, text: "覚えておく効果：次の自分のターンのはじめに、そのクリーチャーを手札に戻す。" }])[0].k, "note");
+const sd = { turn: 3, dly: [{ t: 2, when: "mystart" }, { t: 3, when: "mystart" }, { t: 2, when: "myend" }] };
+eq("覚えたターンより後の自分のターンのはじめに起きる", dlyDue(sd, "start").map((y) => y.t), [2]);
+eq("起きたものは記録から消す", dlyRest(sd, "start").map((y) => y.t + y.when), ["3mystart", "2myend"]);
+eq("終わりに起きるもの", dlyDue(sd, "end").map((y) => y.when), ["myend"]);
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

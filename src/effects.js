@@ -2528,6 +2528,8 @@ export function stepLabel(x) {
       return `手札が${x.n}枚になるまでカードを引く${opt}`;
     case "deckbot":
       return `山札の一番下から${x.n}枚を${ZJ[x.to] || x.to}へ${opt}`;
+    case "dly": // 担当 askmemo
+      return `次の自分のターンの${x.when === "mystart" ? "はじめ" : "終わり"}に「${x.body || ""}」（覚えておいて、そのときに処理）`;
     case "restrict":
       return `行動の制限を記録：${x.text.replace(/^[^、]*、/, "")}`;
     case "grant":

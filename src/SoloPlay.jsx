@@ -104,7 +104,7 @@ import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担�
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
-import { amOk } from "./fx/askmemo.js"; // 担当 askmemo
+import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 // 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
@@ -4284,7 +4284,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const turnTriggers = (kind) => {
     if (!opt.auto) return;
-    queue(trigEffs(kind));
+    queue([...trigEffs(kind), ...dlyEffs(kind)]);
+  };
+  // 担当 askmemo：「次の自分のターンのはじめに／終わりに、〜」と覚えた効果（s.dly）のうち、いま起きるものを効果にして記録から消す（src/fx/askmemo.js）
+  const dlyEffs = (kind) => {
+    const s0 = live.current;
+    const due = dlyDue(s0, kind);
+    if (!due.length) return [];
+    change(`覚えておいた効果：${due.map((d) => `《${d.n}》`).join("")}（${kind === "start" ? "ターンのはじめ" : "ターンの終わり"}）`, (s) => (s.dly = dlyRest(s, kind)));
+    return opt.auto ? due.map((d) => mkEff(d.src, d.n, d.steps.map((y) => ({ ...y, src: d.src })), kind)) : [];
   };
   // ターンのはじめ：アンタップ →「自分のターンのはじめに」の効果（2つ以上なら順番を選ぶ）→ ドロー
   const nextTurn = () => {
@@ -4304,7 +4312,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return mkEff(id, st.cards[id].n, [{ k: "ask", neg: false, text: "サイレントスキル：アンタップするかわりに、SS能力を使いますか？（使うとタップしたまま）", g, src: id }, ...ssAbility(st.cards[id].c).map((x) => ({ ...x, ig: g, src: id })), { k: "tapself", tap: true, ig: g, src: id }], "start");
     }) : [];
     // 効果を処理しているあいだはドローを待つ
-    const later = ssEffs.length > 0 || (effs === null && (() => {
+    const later = ssEffs.length > 0 || (effs === null && (live.current.dly || []).some((d) => d.when === "mystart")) /* 担当 askmemo */ || (effs === null && (() => {
       const s1 = live.current;
       return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up) && !(z === "battle" && (s1.cards[id].seal || []).length && isCreature(s1.cards[id].c))));
     })());
@@ -4672,6 +4680,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     queue([
       ...(teRit && opt.auto ? [ritEff(teRit)] : []),
       ...trigEffs("end"),
+      ...dlyEffs("end"), // 担当 askmemo：「次の自分のターンの終わりに、〜」
       ...s5TurnEffs("end"), // 担当 s5：「自分のターンの終わりに」（アンタップ・このターンの記録・予約した「そのターンの終わりに」）
       ...mgEffs(s0, "end"),
       ...joe.map((id) => mkEff(id, s0.cards[id].n, [{ k: "joe", src: id }], "joe")),
@@ -8340,6 +8349,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
+  AUTO.dly = 1; // 担当 askmemo：「次の自分のターンのはじめに／終わりに、〜」を覚えるだけ
   AUTO.fxc5 = 1; // 担当 c（4回目）：城で要塞化など（src/fx/c5.js）
   AUTO.fxd7 = 1; // 担当 d（6回目）：超GRを見る・墓地から見ないで選ぶ・オールサンライズなど（src/fx/d7.js）
   AUTO.fxd8 = 1; // 担当 d（7回目）：封印を1つ外す・EXライフを墓地へ・ゴッドのリンクを外す・ガチンコ・ジャッジで見せたカードを出すなど（src/fx/d8.js）
@@ -8966,6 +8976,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.cards[id] = { ...h, under: [t, ...(h.under || [])], ...(lk && will === lk.untapAt ? { tap: false } : {}) };
         });
         if (lk && will === lk.untapAt) flash(`下に${will}枚目が置かれたので、《${s0.cards[id].n}》をアンタップしました`, 3500);
+        return [];
+      }
+      case "dly": {
+        // 担当 askmemo：「次の自分のターンのはじめに／終わりに、〜」：覚えておいて、そのときに効果として待機に入れる（dlyEffs）
+        const nm0 = s0.cards[x.src] ? s0.cards[x.src].n : "";
+        change(`効果：次の自分のターンの${x.when === "mystart" ? "はじめ" : "終わり"}に「${x.body || x.text}」（覚えておく）`, (s) => {
+          s.dly = [...(s.dly || []), { t: s.turn, when: x.when, steps: x.steps, src: x.src, n: nm0 }];
+        });
         return [];
       }
       case "restrict": {
