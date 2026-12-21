@@ -214,7 +214,7 @@ function extraC6(s, ctx) {
   if (s === "【C6:SHVIEWALL】")
     return [{ k: "modes", n: 1, text: "どちらのプレイヤーのシールドをすべて見るか選ぶ（任意。見たら元に戻す）", options: [
       { text: "自分のシールドをすべて見る", steps: [{ k: "pick", from: "shield", n: 99, upTo: true, may: true, to: "view", f: {}, cond: "シールド" }] },
-      { text: "相手のシールドをすべて見る", steps: [{ k: "opp", text: "相手のシールドをすべて見せる（見せたら元に戻す）" }] },
+      { text: "相手のシールドをすべて見る", steps: [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }] } /* 常在2：peek でシールドを見る */,
       { text: "見ない", steps: [] },
     ] }];
   if (s === "【C6:SHCMP】") return [{ k: "fxc6", op: "shcmp", text: "シールドが多いプレイヤー（同じ数なら両方）は、自分のシールドを1つ選んで墓地に置く" }];
