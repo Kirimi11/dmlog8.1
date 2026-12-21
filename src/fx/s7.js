@@ -46,6 +46,8 @@ export function sentsS7(card, noSpell) {
     for (const l0 of t.split("\n")) {
       const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")
         // 担当 常在2：クロスギアの「パワーは+Nされ、ブロックされない」「パワーN以下のクリーチャーに攻撃またはブロックされない」→ 2文に
+        .replace(/(自分の超GRにカードがあれば、)このクリーチャーは攻撃できず、離れる時、かわりにとどまる(。|$)/g, "$1このクリーチャーは攻撃できない。$1このクリーチャーはバトルゾーンを離れない$2") // 常在2：白皇世の意志 御嶺
+        .replace(/(バトルゾーンに自分のクリーチャーが\d+体以上あれば、)このクリーチャーはブロックされず、このクリーチャーが攻撃する時カードを\d+枚引き、相手がバトルゾーンにあるクリーチャーを選ぶ時このクリーチャーは選べない(。|$)/g, "$1このクリーチャーはブロックされない。$1このクリーチャーは相手に選ばれない$2") // 常在2：ワルスラナイトS（攻撃する時のドローは effects）
         .replace(/(バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、)このクリーチャーはブロックされず、バトルゾーンを離れる時、離れるかわりにとどまる(。|$)/g, "$1このクリーチャーはブロックされない。$1このクリーチャーはバトルゾーンを離れない$2") // 常在2：新聖綺神 クロスオーバー・ヨミ
         .replace(/これをクロスしたクリーチャーのパワーは(\+\d+)され、ブロックされない(。|$)/g, "これをクロスしたクリーチャーのパワーは$1される。これをクロスしたクリーチャーはブロックされない$2")
         .replace(/この(?:タマシード|鼓動|最終禁断フィールド|D2フィールド|フィールド)は、?([^。]{0,24}?(?:離れない|破壊されない))/g, "このクリーチャーは$1") // 担当 常在2：クリーチャーでないカードの「離れない」
@@ -153,6 +155,7 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  if (/^自分の超GRにカードがあれば$/.test(t)) return v.grN == null ? null : v.grN > 0; // 常在2：白皇世の意志 御嶺
   if (/^(?:バトルゾーンにある)?自分のクリーチャーがこのクリーチャーだけ(?:であれば|なら)$/.test(t)) return (v.battle || []).filter((y) => y.c && matchFilter({ type: "クリーチャー" }, y.c, "battle")).length === 1; // 常在2：新聖綺神 クロスオーバー・ヨミ
   if ((m = t.match(/^コストが異なる自分のエレメントが(\d+)(?:体|つ)以上あれば$/))) return new Set((v.battle || []).filter((y) => y.c && parseInt(y.c.k, 10) >= 0).map((y) => parseInt(y.c.k, 10))).size >= +m[1]; // 常在2：バラバラエティ（コストが異なるエレメント）
   if ((m = t.match(/^名前が異なる自分のクリーチャーが(\d+)体以上あれば$/))) return new Set((v.battle || []).filter((y) => y.c && matchFilter({ type: "クリーチャー" }, y.c, "battle")).map((y) => y.c.n)).size >= +m[1];
@@ -250,7 +253,7 @@ function condAll(t, v) {
 export const s7CondAll = condAll;
 // 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
 export function s7CondKnown(t) {
-  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0 }, myTurn: true }) != null;
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, grN: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0 }, myTurn: true }) != null;
 }
 
 // ---------- 読み取り ----------
@@ -829,6 +832,7 @@ export function s7Auto(card, t) {
   { const pr = playerRestrictions({ e: k + "。" }); if (pr.length && pr.every((r) => r.cond && s7CondKnown(r.text.slice(0, r.text.indexOf("、"))))) return true; } // 常在2：条件つきの行動の制限（条件を盤面で調べる：SoloPlay の condRules）
   { const h = normH2Mad(k + "。"); if (h !== k + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（ビンゴレ・サンフィストなど：selfdisc で処理）
   { const k3 = k.replace(/^バラバラエティ(\d+)[:：]/, "コストが異なる自分のエレメントが$1体以上あれば、").replace(/このクリーチャーは種族に[^、。]{1,20}を追加し、(バトル中、?破壊されない)/, "このクリーチャーは$1"); const im = k3.match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/); if (im && s7CondKnown(im[1])) return true; } // 常在2：条件つきの「バトル中破壊されない」（SoloPlay の battleMods）
+  if (/^バトルゾーンに自分のクリーチャーが\d+体以上あれば、このクリーチャーはブロックされず、このクリーチャーが攻撃する時カードを\d+枚引き、相手がバトルゾーンにあるクリーチャーを選ぶ時このクリーチャーは選べない$/.test(k)) return true; // 常在2：ワルスラナイトS（sentsS7 で2文・攻撃時は effects）
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(k)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(k)) return true;

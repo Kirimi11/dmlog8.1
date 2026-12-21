@@ -3315,6 +3315,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       shieldN: s.z.shield.length,
       oppShieldN: os ? (os.shield || []).length : vs ? null : s.opp != null ? s.opp : null,
       hand: s.z.hand.length,
+      grN: (s.z.gr || []).length, // 常在2：超GRの枚数（白皇世の意志 御嶺）
       myTurn: !vs || vsTurnRef.current !== "opp", // 担当 常在2
       oppBattle: os ? (os.battle || []).filter((b) => b && b.n && oppCard(b.n)).map((b) => ({ c: oppCard(b.n), tap: !!b.tap })) : [],
       self,
@@ -10352,6 +10353,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.oppFreeCr) return vs && oppSnapRef.current ? neg(oppFreeCrRef.current === oppSnapRef.current.turn) : null; // 常在2：このターン、相手のクリーチャーがコストを支払わずに出ていたら
     if (c.oppGraveCiv) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.grave)) return null; const cs = new Set(os.grave.flatMap((n) => { const oc = n && cardDb ? findCard(cardDb, n) : null; return oc ? civsOf(oc) : []; })); return neg(cs.size >= c.oppGraveCiv); } // 常在2：ヘル・チャリオット
     if (c.p3 != null) { const S = s0 || st; const bs = boardStats(S); return neg(S.z.battle.filter((id) => S.cards[id] && S.cards[id].up !== false && S.cards[id].c && isCreature(S.cards[id].c) && ((bs[id] || {}).power || 0) % 1000 === c.p3).length >= c.p3n); } // 常在2：パワーの最後の三桁（時空の幸運ファイブスター）
+    if (c.grHas) { const S = s0 || st; return neg(((S.z && S.z.gr) || []).length > 0); } // 常在2：自分の超GRにカードがあれば
     if (c.selfSumd) return neg(!!src && !!s0.cards[src] && !!s0.cards[src].sumd); // 常在2：このクリーチャーが召喚によって出ていたら
     if (c.civsHas) { const S = s0 || st; const ids = (ctx && ctx.moved) || []; const cs = new Set(ids.flatMap((id) => (S.cards[id] && S.cards[id].c ? civsOf(S.cards[id].c) : []))); return neg(c.civsHas.every((v) => cs.has(v))); } // 常在2：見せたカードの文明に〜と〜があれば（U・ナーギ）
     if (c.manaCivMore) { const S = s0 || st; const o = vs && oppSnapRef.current; if (!o || !Array.isArray(o.mana)) return null; const mine = new Set(S.z.mana.flatMap((m) => mCivs(S, m))); const theirs = new Set(o.mana.filter((x) => x && (x.n || typeof x === "string")).flatMap((x) => { const cd = oppCard(typeof x === "string" ? x : x.n); return cd ? civsOf(cd) : []; })); return neg(mine.size > theirs.size); } // 常在2：自分のマナゾーンの文明の数が相手より多い
