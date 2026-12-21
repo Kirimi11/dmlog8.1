@@ -166,6 +166,20 @@ export function fxaRun(x, api) {
     }
     case "luT": {
       // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
+      if (x.who === "all") {
+        // 常在2：自分の X すべて（モモからうまれたモモキング）
+        const ids = api.s0.z.battle.filter((id) => api.s0.cards[id] && api.s0.cards[id].up !== false && api.s0.cards[id].c && api.matchFilter && api.matchFilter(x.f || {}, api.s0.cards[id].c, "battle"));
+        if (!ids.length) return [];
+        api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], luT: s.turn })));
+        return [];
+      }
+      if (x.who === "moved") {
+        // 常在2：「そのクリーチャー」（直前に出した・選んだ自分のクリーチャー：情熱の逆転撃）
+        const ids = ((api.cur && api.cur.moved) || []).filter((id) => api.s0.z.battle.includes(id));
+        if (!ids.length) return [];
+        api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], luT: s.turn })));
+        return [];
+      }
       if (api.src == null || !api.s0.z.battle.includes(api.src)) return [];
       api.change(`効果：${x.text}`, (s) => {
         s.cards[api.src] = { ...s.cards[api.src], luT: s.turn };
