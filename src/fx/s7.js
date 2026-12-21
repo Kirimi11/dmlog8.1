@@ -548,7 +548,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (/^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) || handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (/^相手のクリーチャーはすべて、?シールドをひとつ少なくブレイクする$/.test(s) || /^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) || handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }
