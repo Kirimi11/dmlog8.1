@@ -395,7 +395,8 @@ export function s3AllBuffs(card) {
   for (const l0 of linesOf(card, true)) {
     if (/^超魂X/.test(l0)) break;
     for (const s0 of sentsOf(l0)) {
-      const s = N(s0).replace(/^(このクリーチャーがリンクしていれば、)(シールドをさらに)/, "$1このクリーチャーは$2"); // 担当 常在2：双魔左神ディーヴォ・龍機左神オアシス
+      const s = N(s0)
+        .replace(/^(このクリーチャーがリンクしていれば、)(シールドをさらに)/, "$1このクリーチャーは$2"); // 担当 常在2：双魔左神ディーヴォ・龍機左神オアシス（アルティメット・影虎・ドラゴンは cleanText で）
       const h = splitBuff(s);
       if (!h || h.battle) continue;
       const b = bodyOf(h.rest);
@@ -412,7 +413,7 @@ export function s3AllBuffs(card) {
       }
       // SV−（サバイバー）：「このクリーチャー」は自分のサバイバーすべて
       if (h.label === "SV" && b.target === "self") (b.target = "all"), (b.f = s3Filter("サバイバー"));
-      out.push({ label: h.label, cond, condText, neg: h.neg, unknown, target: b.target, f: b.f ? { s3f: b.f } : {}, power: b.power, kws: b.kws, per: h.per ? { s3: h.per } : null, bplus: b.bplus, side: b.side, tapOnly: b.tap, s3: true, text: l0, sent: s.replace(/。$/, "") });
+      out.push({ label: h.label, cond, condText, neg: h.neg, unknown, target: b.target, f: b.f ? { s3f: b.f } : {}, power: b.power, kws: b.kws, per: h.per ? { s3: h.per } : null, bplus: b.bplus, side: b.side, tapOnly: b.tap, s3: true, text: l0, sent: N(s0).replace(/。$/, "") }); // 担当 常在2：書きかえる前の文（ほかの読み取りが「読めた文」と照らす）
     }
   }
   sbS3Cache.set(card.e, out);
