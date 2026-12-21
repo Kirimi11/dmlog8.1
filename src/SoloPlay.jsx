@@ -1095,6 +1095,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
   const oppDestRef = useRef("");
   const myBwinRef = useRef(""); // 担当 常在2：自分のクリーチャーがバトルに勝ったターン
+  const oppGraveNRef = useRef({ k: "", n: 0 }); // 常在2：このターンに相手の墓地に置かれたカードの数（グ：ルボカッサ・ZEROの急襲）
   const oppAtkNRef = useRef({ k: "", n: 0 }); // 常在2：このターンに攻撃した相手のクリーチャーの数（相手のターン中の「クリーチャーが攻撃していなければ」）
   const oppDestNRef = useRef({ k: "", n: 0 }); // 担当 常在2：このターンに破壊された相手のクリーチャーの数（デミブラム・ストーカー）
   const oppSumNRef = useRef({ k: "", n: 0 }); // 担当 常在2：このターンに相手が召喚したクリーチャーの数（バレット・ザ・シルバー） // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
@@ -1533,6 +1534,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 if (used.length && oppUseRef.current) oppUseRef.current(used);
                 // 相手のエレメントが破壊された（バトルゾーン→墓地）時（邪龍 ジャデンカ など）。手札を捨てた時は discN で別に知らせる
                 const lost = mv.filter((x) => x.to === "grave" && x.from === "battle");
+                { const toG = mv.filter((x) => x.to === "grave").length; if (toG) { const k = `${live.current.turn}:${vsTurnRef.current || "me"}`; oppGraveNRef.current = { k, n: (oppGraveNRef.current.k === k ? oppGraveNRef.current.n : 0) + toG }; } } // 常在2：このターンに相手の墓地に置かれたカードの数
                 if (lost.length && oppLossRef.current) oppLossRef.current(lost);
                 if (oppS1Ref.current) oppS1Ref.current(prevSnap, r.opp, mv); // 担当 s1：相手の墓地・シールド・引いた・タップした時など
               }
@@ -10273,6 +10275,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.bmCnt) { const os = vs && oppSnapRef.current; if (!os) return null; const S = s0 || st; const n = [...S.z.battle, ...S.z.mana].filter((id) => S.cards[id] && S.cards[id].c && matchFilter(c.bmCnt.f, S.cards[id].c, "battle")).length; const empty = Array.isArray(os.shield) && os.shield.length === 0 && !(os.battle || []).some((o) => o && o.n && oppCard(o.n) && isCreature(oppCard(o.n))); return neg(n >= c.bmCnt.n && (!c.oppEmpty || empty)); } // 担当 常在2：ジョリー・ザ・ジョニー
     if (c.zonesEach) { const S = s0 || st; return neg(c.zonesEach.zones.every((z) => (S.z[z] || []).some((id) => S.cards[id] && (S.cards[id].n === c.zonesEach.name || (S.cards[id].c && S.cards[id].c.n === c.zonesEach.name))))); } // 担当 常在2：P・P・P・P
     if (c.anyDestN) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const mine = S.destNT && S.destNT.k === tk ? S.destNT.n : 0; const opp = vs && oppDestNRef.current.k === `${S.turn}:${vsTurn}` ? oppDestNRef.current.n : 0; return mine + opp >= c.anyDestN ? neg(true) : vs ? neg(false) : null; } // 常在2：このターン、クリーチャー（エレメント）がN体以上破壊されていれば
+    if (c.oppGraveN) { const S = s0 || st; return vs ? neg(oppGraveNRef.current.k === `${S.turn}:${vsTurnRef.current || "me"}` && oppGraveNRef.current.n >= c.oppGraveN) : null; } // 常在2：このターン、相手の墓地にカードがN枚以上置かれていたら
+    if (c.oppFreeCr) return vs && oppSnapRef.current ? neg(oppFreeCrRef.current === oppSnapRef.current.turn) : null; // 常在2：このターン、相手のクリーチャーがコストを支払わずに出ていたら
     if (c.drawTN) return neg(((s0 || st).drawT || 0) >= c.drawTN); // 常在2：このターン、自分がカードをN枚以上引いていれば
     if (c.myShLeftT) { const S = s0 || st; return neg(S.shLeftT === `${S.turn}:${vsTurnRef.current || "me"}`); } // 常在2：このターン、自分のシールドがシールドゾーンを離れていれば
     if (c.oppDestN) return vs ? neg(oppDestNRef.current.k === `${(s0 || st).turn}:${vsTurn}` && oppDestNRef.current.n >= c.oppDestN) : null; // 担当 常在2：このターン、相手のクリーチャーがN体以上破壊されている

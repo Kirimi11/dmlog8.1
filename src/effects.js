@@ -717,6 +717,8 @@ export function parseIf(c0) {
   let x;
   if (/^相手の封印(?:が(?:あれば|ある)?)?$/.test(c)) return { oppSeal: true };
   { const dm = c.match(/^(?:この|その)ターン(?:中)?、(?:クリーチャーが(\d+)体|エレメントが(\d+)つ)以上破壊されてい(?:れば|たら)?$/); if (dm) return { anyDestN: +(dm[1] || dm[2]) }; } // 常在2：禁断竜王 Vol-Val-8・邪竜 バラ＝ボルシャック
+  { const dm = c.match(/^(?:この|その)ターン(?:中)?、相手の(?:墓地にカードが|カードが)(\d+)枚以上(?:どこからでも)?(?:墓地に)?置かれてい(?:れば|たら)?$/); if (dm) return { oppGraveN: +dm[1] }; } // 常在2：グ：ルボカッサ・ZEROの急襲
+  if (/^(?:この|その)ターン(?:中)?、相手のクリーチャーがコストを支払わずに出てい(?:れば|たら)?$/.test(c)) return { oppFreeCr: true }; // 常在2：バサラ（侵略ZERO）
   { const dm = c.match(/^(?:この|その)ターン(?:中)?、自分がカードを(\d+)枚以上引いてい(?:れば|たら)?$/); if (dm) return { drawTN: +dm[1] }; } // 常在2：爆裂英雄 A・R・T
   if (/^(?:この|その)ターン(?:中)?、自分のシールドがシールドゾーンを離れてい(?:れば|たら)?$/.test(c)) return { myShLeftT: true }; // 常在2：終斗する巨砲 クロム
   { const nb = c.match(/^(《[^》]+》)が$/); if (nb) return { zone: "battle", w: nb[1], n: 1, op: "以上" }; } // 常在2：神聖騎 オルタナティブ（前の文の「バトルゾーンに自分の《X》」を受ける）
