@@ -1905,7 +1905,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   // 担当 e：シールドが離れた時（オシオキムーン）・このターンにシールドが置かれた・マナに置いた時のアンタップ（カサブランカ・コンダマ）
   const eCheck = (prev, n) => {
-    if (n.z.shield.some((id) => !prev.z.shield.includes(id))) n.shPutT = n.turn;
+    if (n.z.shield.some((id) => !prev.z.shield.includes(id))) (n.shPutT = n.turn), (n.shPutK = `${n.turn}:${vsTurnRef.current || "me"}`); // shPutK：相手のターン中かも分ける
     // 「カードを1枚以上自分の山札の上から墓地に置いた時、その中から1枚を手札に戻してもよい」（邪粋 ナグリアイ＝バイブス）
     const milled = n.z.grave.filter((id) => prev.z.deck.includes(id));
     if (milled.length && opt.auto) {
@@ -8809,7 +8809,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
       if (alt && alt.onceKey) s.zsOnce = { ...(s.zsOnce || {}), [alt.onceKey]: s.turn }; // 「各ターンに1度」使った
       if (alt && alt.taizai) s.taizai = { turn: s.turn, n: (s.taizai && s.taizai.turn === s.turn ? s.taizai.n : 0) + 1 };
-      if (mode === "spell") s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }; // 「そのターン自分が呪文を唱えていれば」
+      if (mode === "spell") s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }, (s.castK = `${s.turn}:${vsTurnRef.current || "me"}`); // 「そのターン自分が呪文を唱えていれば」
       {
         // 担当 a（12回目）：このターンにコスト5以上の呪文・タマシードを使った（ラクリマ・クロウラー）
         const uc = s.cards[id].c;
@@ -10333,6 +10333,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 相手のターン中（一人回しでは S・トリガーで使ったときを相手のターンとみなす）
     if (c.oppTurn) return neg(vs ? vsTurn !== "me" : !c.turnOnly && !!src && viaRef.current[src] === "S・トリガー");
     if (c.brokenMe) return neg((s0.brokenMe || 0) >= c.brokenMe);
+    if (c.oppTurnDid) { const S = s0 || st; return neg(vsTurnRef.current === "opp" && (c.oppTurnDid === "cast" ? S.castK : S.shPutK) === `${S.turn}:opp`); } // 常在2：「相手のターン中に自分が呪文を唱えていたら／シールドゾーンにカードが置かれていれば」（マトリクス・アレキサンドライト）
     if (c.castTurn) return neg(!!s0.castT && s0.castT.t === s0.turn && s0.castT.n >= c.castTurn);
     // ホーリー・フィールド：自分のシールドの数が相手以上（一人回しは相手のシールドの残り数で比べる）
     if (c.shGe) {
@@ -10381,6 +10382,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.civsHas) { const S = s0 || st; const ids = (ctx && ctx.moved) || []; const cs = new Set(ids.flatMap((id) => (S.cards[id] && S.cards[id].c ? civsOf(S.cards[id].c) : []))); return neg(c.civsHas.every((v) => cs.has(v))); } // 常在2：見せたカードの文明に〜と〜があれば（U・ナーギ）
     if (c.manaCivMore) { const S = s0 || st; const o = vs && oppSnapRef.current; if (!o || !Array.isArray(o.mana)) return null; const mine = new Set(S.z.mana.flatMap((m) => mCivs(S, m))); const theirs = new Set(o.mana.filter((x) => x && (x.n || typeof x === "string")).flatMap((x) => { const cd = oppCard(typeof x === "string" ? x : x.n); return cd ? civsOf(cd) : []; })); return neg(mine.size > theirs.size); } // 常在2：自分のマナゾーンの文明の数が相手より多い
     if (c.drawTN) return neg(((s0 || st).drawT || 0) >= c.drawTN); // 常在2：このターン、自分がカードをN枚以上引いていれば
+    if (c.faceShN) { const S = s0 || st; return neg(S.z.shield.filter((x) => S.cards[x] && (S.cards[x].up || (S.cards[x].under || []).some((u) => S.cards[u] && S.cards[u].up))).length >= c.faceShN); } // 常在2：白騎士の聖霊王 ℵHEAVEN（表向きのカードを含むシールド）
     if (c.myShLeftT) { const S = s0 || st; return neg(S.shLeftT === `${S.turn}:${vsTurnRef.current || "me"}`); } // 常在2：このターン、自分のシールドがシールドゾーンを離れていれば
     if (c.oppDestN) return vs ? neg(oppDestNRef.current.k === `${(s0 || st).turn}:${vsTurn}` && oppDestNRef.current.n >= c.oppDestN) : null; // 担当 常在2：このターン、相手のクリーチャーがN体以上破壊されている
     if (c.oppSumN) return vs ? neg(oppSumNRef.current.k === `${(s0 || st).turn}:${vsTurnRef.current}` && oppSumNRef.current.n >= c.oppSumN) : null; // 担当 常在2：このターン、相手がクリーチャーをN体以上召喚している
@@ -11757,7 +11759,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${byFx ? "効果" : "S・トリガー"}：《${live.current.cards[id].n}》を${mode === "spell" ? "唱える" : isCreature(c) ? "コストを支払わずに召喚" : "出す"}`, (s) => {
       place(s, id, to, { cast: mode === "spell", summon: mode === "creature" && to === "battle" && isCreature(c) });
       // 担当 spec：S・トリガー・効果で唱えた呪文も「唱えた」ので、「そのターン自分が呪文を唱えていれば」・回数の制限に数える（doUse と同じ数え方）
-      if (mode === "spell") s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 };
+      if (mode === "spell") s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }, (s.castK = `${s.turn}:${vsTurnRef.current || "me"}`);
       // 担当 a（13回目）：効果・S・トリガーで唱えたコスト5以上の呪文も「このターンにコスト5以上の呪文を使った」に数える（ラクリマ・クロウラー）
       if (mode === "spell" && (costOf(isSpell(c) ? c : spellFaceOf(c) || c) || 0) >= 5) s.big5 = a12Stamp(s);
     });
