@@ -16,7 +16,7 @@
 //   restrictionS2(line)     … restrictionOf が読まない書き方（「各ターン、相手は〜」「自分のターン中、相手は〜」）
 //   battleSafeS2(card, o)   … 「バトル中、このクリーチャーは破壊されない」（ブロック中・攻撃中も）
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
-import { handNoDiscard, strigBans } from "./handprot.js";
+import { handNoDiscard, strigBans, zoneLocks, atkTgtRule } from "./handprot.js";
 import { parseFilter, matchFilter, restrictionOf, oppTapIn, noStartUntap, noStartUntapCond } from "../effects.js";
 import { s7CondKnown } from "./s7.js"; // 担当 常在2
 
@@ -350,7 +350,7 @@ export function restrictNotesS2(card) {
       selfSummonBan(one).length ||
       noStartUntap(one) ||
       /^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) ||
-      handNoDiscard(one) || strigBans(one).length ||
+      handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) ||
       (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
       newNoBlockS2(one) ||

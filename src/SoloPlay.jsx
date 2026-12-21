@@ -52,7 +52,7 @@ import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
-import { handNoDiscard, strigBans } from "./fx/handprot.js"; // 担当 常在2
+import { handNoDiscard, strigBans, zoneLocks, atkTgtRule } from "./fx/handprot.js"; // 担当 常在2
 import { selfSummonBlocked } from "./fx/selfban.js"; // 担当 常在2
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
@@ -3621,6 +3621,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
+    // 担当 常在2：「カードは墓地を離れない」「カードは相手の墓地またはマナゾーンを離れない」：そのゾーンに残す
+    if ((from === "grave" || from === "mana") && to !== from && !o.force && opt.auto) {
+      const zl = [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length).flatMap((b) => zoneLocks(s.cards[b].c).filter((r) => r.who !== "opp").map((r) => ({ ...r, n: s.cards[b].n }))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && oppCard(x.n)).flatMap((x) => zoneLocks(oppCard(x.n)).filter((r) => r.who !== "me").map((r) => ({ ...r, n: x.n }))) : [])].find((r) => r.zones.includes(from));
+      if (zl) {
+        s.exlMsg = [...(s.exlMsg || []), `《${zl.n}》の効果で、《${s.cards[id].n}》は${from === "grave" ? "墓地" : "マナゾーン"}を離れない`];
+        return;
+      }
+    }
     // 担当 常在2：「相手は自身の山札からカードを墓地に置くことはできない」：山札に残す
     if (to !== "hand" && to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !o.force && opt.auto) {
       const mb = myRules().find((r) => r.act === "mill" && (r.all || to === "grave"));
@@ -6011,6 +6019,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 出たターンにプレイヤーだけ攻撃できるクリーチャー（ダンガンオーなど）は、クリーチャーを攻撃できない
     if (target === "creature" && plHaste(id) && sickOf(id) && !mfNow(id)) return flash(`《${c.n}》は出たターンなので、相手プレイヤーだけ攻撃できます`, 3500);
+    // 担当 常在2：「このクリーチャーは光以外のクリーチャーを攻撃できない」・「攻撃する時、可能なら相手プレイヤーを攻撃する」
+    {
+      const tr = target !== "player" && c && c.abyss !== st.turn && c.shuu !== st.turn ? atkTgtRule(c.c) : null;
+      if (tr && tr.mustPlayer && !(ban && ban.player) && !(vs && oppSnap && guardHit(id)) && !blockedBy(c.c, "attack", id)) return flash(`《${c.n}》は可能なら相手プレイヤーを攻撃します`, 3500);
+      const tc = tr && tr.only && vs && oppSnap && tidx != null && oppSnap.battle[tidx] && oppSnap.battle[tidx].n ? oppCard(oppSnap.battle[tidx].n) : null;
+      if (tc && !matchFilter(parseFilter(tr.only), tc, "battle")) return flash(`《${c.n}》は${tr.only}しか攻撃できません`, 3500);
+    }
     // 対戦：相手に攻撃誘導（可能ならこのクリーチャーを攻撃する）があれば、攻撃先はそれに限られる（1体ならそれを攻撃。CPUは先頭）
     {
       const lr = lureIdx(id, target);

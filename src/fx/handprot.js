@@ -20,3 +20,31 @@ export function strigBans(card) {
     }
   return out;
 }
+// 担当 常在2：「カードは墓地を離れない」「相手の墓地にあるカードは、墓地を離れない」「カードは相手の墓地またはマナゾーンを離れない」など
+//   → [{ who: "all"|"opp"|"me"（書いた人から見て、だれのゾーンか）, zones: ["grave"|"mana"] }]
+const ZN = { 墓地: "grave", マナゾーン: "mana" };
+export function zoneLocks(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l of nk(card.e).split("\n"))
+    for (const s0 of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
+      const s = s0.replace(/、呪文は.*$/, "").replace(/離れず$/, "離れない");
+      let m = s.match(/^(?:(相手|自分)の(?:墓地にある)?)?カードは、?(?:(相手|自分)の)?((?:墓地|マナゾーン)(?:または(?:墓地|マナゾーン))?)を離れない$/);
+      if (!m) continue;
+      const who = m[1] || m[2] ? ((m[1] || m[2]) === "相手" ? "opp" : "me") : "all";
+      out.push({ who, zones: m[3].split("または").map((z) => ZN[z]) });
+    }
+  return out;
+}
+// 担当 常在2：攻撃先の決まり（「このクリーチャーは光以外のクリーチャーを攻撃できない」→ only「光のクリーチャー」・「このクリーチャーが攻撃する時、可能なら相手プレイヤーを攻撃する」→ mustPlayer）
+export function atkTgtRule(card) {
+  if (!card || !card.e) return null;
+  let out = null;
+  for (const l of nk(card.e).split("\n"))
+    for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
+      let m;
+      if ((m = s.match(/^このクリーチャーは、?((?:光|水|闇|火|自然))以外のクリーチャーを攻撃(?:でき|することはでき|することができ)ない$/))) out = { ...out, only: m[1] + "のクリーチャー" };
+      else if (/^このクリーチャーが攻撃する時、可能(?:なら|であれば)相手プレイヤーを攻撃する$/.test(s)) out = { ...out, mustPlayer: true };
+    }
+  return out;
+}
