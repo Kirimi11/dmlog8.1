@@ -10907,7 +10907,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
