@@ -29,6 +29,8 @@ def literal(file, var):
 
 
 ALIAS = literal("allversions.py", "ALIAS")  # 公式の名前 -> Wiki の名前
+# 1字だけ公式とWikiで違う同じカード（画像を見て確かめたもの）
+ALIAS.update({"芸馬猫刄 スゴローニャ": "芸魔猫刄 スゴローニャ"})
 NAMELESS = literal("missing.py", "NAMELESS")  # 番号 -> Wiki の名前（公式の名前が空・違うもの）
 SAME = str.maketrans({"Ф": "Φ", "ф": "φ", "∑": "Σ", "Ζ": "Z", "Α": "A", "Β": "B", "Ε": "E", "Ο": "O", "ヘ": "へ", "ベ": "べ", "ペ": "ぺ", "ニ": "二", "‟": "“", **{a: b for a, b in zip("ァィゥェォャュョッヮ", "アイウエオヤユヨツワ")}})
 
@@ -36,12 +38,18 @@ SAME = str.maketrans({"Ф": "Φ", "ф": "φ", "∑": "Σ", "Ζ": "Z", "Α": "A",
 def norm(s):
     s = unicodedata.normalize("NFKC", s.translate(SAME)).lower()
     s = "".join(c for c in s if c != "_" and unicodedata.category(c) not in ("So", "Sk"))
-    return re.sub(r"[\s~〜～・=＝《》「」『』\-ー‐－―'’‘\"“”!?！？.,、。:：<>＜＞()（）\[\]【】*/／]", "", s)
+    return re.sub(r"[\s~〜～・=＝《》「」『』\-ー‐－―'’‘\"“”!?！？.,、。:：<>＜＞()（）\[\]【】*/／|｜]", "", s)
 
 
 def official_keys(n):
     # 公式の名前から、Wiki の名前と比べるときの形（allversions.py の find と同じ言いかえ）
-    n = ALIAS.get(n, n)
+    # 両面の名前が改行で並ぶもの（「…装備【大剣】vs.獄焔蛸」「紅き団長 ドギラゴン悪」）は面ごとにも比べる
+    if "\n" in n.strip():
+        ks = set()
+        for x in [n.replace("\n", " / ")] + [y for y in n.split("\n") if y.strip()]:
+            ks |= official_keys(x)
+        return ks
+    n = ALIAS.get(n, n.strip())
     # 「スカージ [ガチャンコ　ガチロボ]」のような、名前のあとの［作品名］は比べない
     n = re.sub(r"\s*\[[^\[\]]*\]\s*$", "", n) or n
     out = {n}
@@ -57,7 +65,11 @@ def official_keys(n):
 
 
 def wiki_keys(name):
-    out = {name, *[x for x in re.split(r"[／]", name) if x.strip() and x.strip() != "*"]}
+    parts = [x for x in re.split(r"[／]", name) if x.strip() and x.strip() != "*"]
+    # ツインパクト（「A／B」）は、全体か表の面（A）の名前で比べる。呪文の面（B）だけの別のカードの画像は使わない
+    if "／" in name and "*" not in name:
+        parts = parts[:1]
+    out = {name, *parts}
     return {norm(x) for x in out if norm(x)}
 
 
@@ -174,10 +186,9 @@ def keys_of(i, fn):
     if not d or not (d.get("names") or d.get("faces")):
         return set(), False
     ks = set()
-    for n in d.get("names") or []:
-        ks |= official_keys(re.sub(r"\s*\([^()]*\)\s*$", "", n))
-    for n, _ in d.get("faces") or []:
-        ks |= official_keys(re.sub(r"\s*\([^()]*\)\s*$", "", n))
+    for n in (d.get("names") or []) + [x for x, _ in d.get("faces") or []]:
+        # 「マキシマムザ亮君(暴天覚醒MAXIMUM神羅曼象)」のように（）まで名前のものもあるので、両方で比べる
+        ks |= official_keys(n) | official_keys(re.sub(r"\s*\([^()]*\)\s*$", "", n))
     return ks, True
 
 
