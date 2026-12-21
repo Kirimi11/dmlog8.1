@@ -89,6 +89,19 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "underRnd": {
+      // 担当 常在2：このクリーチャーの下のカードを、相手が見ないで1枚選ぶ（ランダム）→ 墓地へ。続く手順の対象（moved）にする
+      const src = api.src;
+      const und = (src != null && s0.cards[src] && s0.cards[src].under) || [];
+      if (!und.length) return [];
+      const u = und[Math.floor(Math.random() * und.length)];
+      api.change(`効果：${x.text}（${nm(s0, u)}）`, (s) => {
+        s.cards[src] = { ...s.cards[src], under: (s.cards[src].under || []).filter((y) => y !== u) };
+        api.place(s, u, "grave", { noExl: true });
+      });
+      api.setMoved([u]);
+      return [];
+    }
     case "luT": {
       // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
       if (api.src == null || !api.s0.z.battle.includes(api.src)) return [];
