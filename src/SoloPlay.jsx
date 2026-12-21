@@ -5966,6 +5966,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const atkCondNow = (s0, f) => {
     const a = s0.atk;
     if (!a) return false;
+    if (f && f.notFirst && (s0.atkN || 0) < 2) return false; // 常在2：轟怒プレスユー（このターンはじめての攻撃でなければ）
     const cur = s0.cards[a.id];
     const org = s0.cards[a.oid != null ? a.oid : a.id];
     return atkCondOk(f, atC(org), atC(cur), (ff, c) => matchCond(ff, c, "battle"));
@@ -7964,7 +7965,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } catch {}
       }
       // 担当 常在2：「このクリーチャーは、パワーN以下のクリーチャーとのバトル中、破壊されない」「火のクリーチャーとバトル中、破壊されない」
-      if (foe && (m = l.replace(/\s+/g, "").replace(/。$/, "").match(/^このクリーチャーは、?(.{1,24}?クリーチャー)との?バトル中、?破壊されない$/))) {
+      if (foe && (m = l.replace(/\s+/g, "").replace(/。$/, "").match(/^このクリーチャーは、?(.{1,24}?クリーチャー)との?(?:バトル中、?破壊されない|バトルに負けても、?墓地には置かれない)$/))) {
         try {
           if (matchFilter(parseFilter(m[1]), foe, "battle")) out.immune = true;
         } catch {}
@@ -10319,6 +10320,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(s0.z.shield.length === 0 || (vs ? !!os && Array.isArray(os.shield) && os.shield.length === 0 : (s0.opp || 0) === 0));
     }
     if (c.brkOther) return neg((s0.brk || []).some((x) => x !== src));
+    if (c.brkSelf) return neg((s0.brk || []).includes(src));
     // 担当 a（2回目）：このクリーチャーが相手プレイヤー／クリーチャーを攻撃している・このクリーチャーが出たターン
     if (c.atkTgt) return neg(!!src && !!s0.atk && s0.atk.id === src && (c.atkTgt === "player" ? s0.atk.target === "player" : s0.atk.target !== "player"));
     if (c.selfNew) return neg(!!src && !!s0.cards[src] && s0.cards[src].bt === s0.turn);
