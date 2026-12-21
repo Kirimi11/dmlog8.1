@@ -3966,6 +3966,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const under0 = s.cards[id].under || [];
       const t = (s.cards[id].c && s.cards[id].c.t) || "";
+      // 担当 常在2：《インフィニティ・ドラゴン》「自分のドラゴンがバトルゾーンを離れる時、山札の上から1枚目を墓地に置く。それがドラゴンかファイアー・バードなら、とどまる」・《剣豪の覚醒者クリムゾン GENJI・XX》（ファイアー・バードなら、とどまる）
+      {
+        const raceOf = (c) => [c, ...((c && c.b) || [])].flatMap((f) => (f && f.r) || []).join("・");
+        const me = s.cards[id];
+        const genji = /このクリーチャーがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く。そのカードがファイアー・バードであれば、このクリーチャーはバトルゾーンを離れるかわりにとどまり/.test(String((me.c && me.c.e) || "").normalize("NFKC").replace(/\s+/g, ""));
+        const inf = !genji && /ドラゴン/.test(raceOf(me.c)) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分のドラゴンがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く/.test(String(s.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+        if ((genji || inf) && s.z.deck.length && !o.noRedir) {
+          const top = s.z.deck[0];
+          place(s, top, "grave", { noExl: true });
+          const r = raceOf(s.cards[top].c);
+          if (genji ? /ファイアー・バード/.test(r) : /ドラゴン|ファイアー・バード/.test(r)) {
+            s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を墓地に置き、《${s.cards[id].n}》は離れるかわりにとどまる`];
+            return;
+          }
+          s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を墓地に置いた（とどまらない）`];
+        }
+      }
       // 担当 常在2：メテオバーン−離れる時、かわりに下のカードを1枚選び墓地に置いてもよい（創聖神 EVE など）。残るほうを選ぶ
       if (under0.length && !o.noRedir && /メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) {
         const u = under0[under0.length - 1];

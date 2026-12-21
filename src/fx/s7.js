@@ -600,6 +600,7 @@ function doneElsewhere(card, s) {
   if (/^自分はゲームに勝てず、相手はゲームに負けない$/.test(s)) return true;
   if (/^追加ターンにこの呪文を唱えられない$/.test(s)) return true;
   if (/^零龍カードは離れない$/.test(s)) return true;
+  if (/^自分のドラゴンがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く/.test(s)) return true; // 担当 常在2：インフィニティ・ドラゴン（place）
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(s)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(s)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
   if (/^相手のターンの終わりに、相手がそのターン中、マナゾーンのカードをタップせずに、クリーチャーを出すか呪文を唱えていて、自分の《流星のガイアッシュ・カイザー》がなければ/.test(s)) return true; // 担当 常在2：oppAttackEnd（oppFreeT）
@@ -810,6 +811,7 @@ export function s7Auto(card, t) {
   if (/^自分はゲームに勝てず、相手はゲームに負けない$/.test(k)) return true;
   if (/^追加ターンにこの呪文を唱えられない$/.test(k)) return true;
   if (/^零龍カードは離れない$/.test(k)) return true;
+  if (/^自分のドラゴンがバトルゾーンを離れる時、自分の山札の上から1枚目を墓地に置く/.test(k)) return true; // 担当 常在2：インフィニティ・ドラゴン（place）
   if (/^自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる$/.test(k)) return true; // 担当 常在2：レッドゾーンZ（出る側の place）
   if (/^バトルゾーンにある自分の封印は、各ターン1つだけ、闇または火のコスト5以上のコマンドを召喚または「侵略ZERO」を使って出すことによってのみ、外すことができる/.test(k)) return true; // 担当 常在2：FORBIDDEN STAR（unsealFor で処理済み）
   if (/^相手のターンの終わりに、相手がそのターン中、マナゾーンのカードをタップせずに、クリーチャーを出すか呪文を唱えていて、自分の《流星のガイアッシュ・カイザー》がなければ/.test(k)) return true; // 担当 常在2：oppAttackEnd（oppFreeT）
