@@ -8134,7 +8134,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.oppAtk = false;
       });
       if (opt.auto) {
-        trigDecl(got, true, true);
+        trigDecl(got, !(a.by && oppCard(a.by) && /相手は、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことができない/.test(String(oppCard(a.by).e || "").normalize("NFKC"))), true); // 担当 常在2：霊騎ガリウム
       }
       vsSend({ t: "atkres", broke: ids.length, trig: !!opt.auto });
       if (opt.auto) waitTrigDone();
