@@ -189,6 +189,7 @@ export function s7CondOn(t0, v) {
   if (/^自分のシールドの数が相手より多ければ$/.test(t)) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN > v.oppShieldN;
   if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下なら$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];
   if ((m = t.match(/^自分の手札(?:に|が)(?:カードが)?(\d+)枚以上あれば$/))) return v.hand == null ? null : v.hand >= +m[1];
+  if ((m = t.match(/^自分の墓地(?:にある|の)カードが(\d+)枚(より少なければ|未満なら|以下なら|以上なら|以上あれば)$/))) return v.grave == null ? null : /以上/.test(m[2]) ? v.grave.length >= +m[1] : /以下/.test(m[2]) ? v.grave.length <= +m[1] : v.grave.length < +m[1]; // 担当 常在2
   if ((m = t.match(/^自分の手札(?:が|の枚数が)(\d+)枚以下(?:なら|で|であれば)$/))) return v.hand == null ? null : v.hand <= +m[1]; // 担当 常在2
   if ((m = t.match(/^(自分|相手)のターン(?:中)?(?:なら|で|であれば)$/))) return v.myTurn == null ? null : v.myTurn === (m[1] === "自分");
   if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下で$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];

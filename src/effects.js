@@ -3273,7 +3273,7 @@ export function noStartUntapCond(card) {
   if (!card) return null;
   for (const f of [card, ...(card.b || [])])
     for (const l of cleanText(f.e || "").split("\n")) {
-      const m = l.replace(/\s+/g, "").replace(/^(?:■|●)/, "").match(/^([^、。「」]{2,40}?(?:なら|なければ|あれば|れば))、(?:自分のターンのはじめに、?)?このクリーチャーは、?(?:自分のターンのはじめに)?アンタップしない。?$/);
+      const m = l.replace(/\s+/g, "").replace(/^(?:■|●)/, "").match(/^([^、。「」]{2,40}?(?:なら|なければ|あれば|れば))、(?:自分のターンのはじめに、?)?このクリーチャーは、?(?:自分のターンのはじめに)?アンタップ(?:しない|されない)。?$/); // 担当 常在2：「アンタップされない」（ジュランデス：ターンのはじめのアンタップで見る）
       if (m) return m[1];
     }
   return null;
