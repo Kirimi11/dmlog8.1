@@ -394,7 +394,8 @@ export function s3AllBuffs(card) {
   const out = [];
   for (const l0 of linesOf(card, true)) {
     if (/^超魂X/.test(l0)) break;
-    for (const s of sentsOf(l0)) {
+    for (const s0 of sentsOf(l0)) {
+      const s = N(s0).replace(/^(このクリーチャーがリンクしていれば、)(シールドをさらに)/, "$1このクリーチャーは$2"); // 担当 常在2：双魔左神ディーヴォ・龍機左神オアシス
       const h = splitBuff(s);
       if (!h || h.battle) continue;
       const b = bodyOf(h.rest);
