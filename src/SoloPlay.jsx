@@ -9,6 +9,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
+import { rvHoldOf, rvUnseen, isRvKey } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -807,6 +808,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
     rv: st.rv || undefined, // 最後に公開したカード
     rva: st.rva && st.rva.length ? st.rva : undefined, // 担当 reveal：手札に加える時に見せたカード（この対戦の分。CPUの見えたカードに入れる）
+    rvs: typeof room.rvs === "number" ? room.rvs : undefined, // 担当 rvwait：相手が見せたカードを自分が「確認した」番号（相手はこれが届くまで続きを待つ）
     turn: st.turn,
     ended: !!st.ended,
     dn: String(dn || "").slice(0, 60), // 使っているデッキの名前（相手の記録に入る）
@@ -1055,6 +1057,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const zoroOrdRef = useRef(null); // 担当 qa5：ゾロ・ア・スタートで出す順番（相手が決めた名前の並び）
   const [zoroPick, setZoroPick] = useState({ k: "", ord: [] }); // 担当 qa5：相手のクリーチャーを出す順番を選んでいるところ
   const [rvSeen, setRvSeen] = useState(0); // 相手が公開したカード：確認した番号（oppSnap.rv.k）
+  const rvSeenRef = useRef(0); // 担当 rvwait
+  rvSeenRef.current = rvSeen;
   const [vsGtop, setVsGtop] = useState(null); // ガチンコ・ジャッジで相手が見せた山札の上のカード { n }。null＝まだ届いていない
   const vsPeekRef = useRef(null);
   const [vsReqs, setVsReqs] = useState([]); // 相手から届いた効果の依頼など
@@ -1595,7 +1599,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
+      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -1607,7 +1611,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     }, 300 + (r.bad ? 1500 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
+  }, [st, vs, vsReady, vsPhase, gameNo, deckName, rows, roomRec.length, snapRetry, vsTurn, oppSnap, rvSeen]); // oppSnap：担当 s6（相手の盤面で変わるパワー「相手のクリーチャー1体につき」も送り直す。同じ中身なら送らない）
   // 担当 hunt4：対戦中の盤面をこの端末に覚える。画面を再読み込みしても、同じ合言葉で入りなおせば続きから（vsEnter で戻す）。CPU対戦の部屋は対象外
   useEffect(() => {
     if (!vs || String(vs.room).startsWith("cpu-")) return;
@@ -4597,11 +4601,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.aq) mainAckRef.current.pend = { ...mainAckRef.current.pend, [r.aq]: Date.now() };
     return r.msg;
   };
-  const actLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current);
+  // 担当 rvwait（ユーザーの依頼 12-21）：対戦で見せたカードの「確認した」を処理中として扱う。"rvo:番号"＝相手が見せたカードを自分が確認する、"rvm:番号"＝自分が見せたカードを相手が確認する（src/fx/rvwait.js）
+  const rvHoldKey = () => (vs ? rvHoldOf({ mine: live.current.rv, opp: oppSnapRef.current, seen: rvSeenRef.current, maxMs: TURN_ACK_MAX }) : "");
+  const actLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current || rvHoldKey().startsWith("rvo:"));
   const actOppBusy = () => {
     if (!vs) return false;
     const now = Date.now();
-    return !!vsWaitRef.current || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
+    return !!vsWaitRef.current || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
   };
   // 次の行動をしてよいか：だめなら理由を出して true
   const actGateNow = (kind) => {
@@ -6589,7 +6595,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return sq && sqPendRef.current[sq] ? { k: "oppwait", sq } : null;
   };
-  const sqWaiting = (sq) => !!sqPendRef.current[sq] && Date.now() - sqPendRef.current[sq] < TURN_ACK_MAX;
+  const sqWaiting = (sq) => (isRvKey(sq) && rvHoldKey() !== sq ? false : !!sqPendRef.current[sq] && Date.now() - sqPendRef.current[sq] < TURN_ACK_MAX); // 担当 rvwait：見せたカードの確認は、確認が届いたら待ち終わり
   // 受けた側：送られた効果と置換の効果（捨てられる時・離れる時のかわり）が終わったら sqack を返す（「出た時」などの誘発は待たない）
   const sqAckWhenCalm = (sq) => {
     let calm = 0;
@@ -9963,6 +9969,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      // 担当 rvwait（ユーザーの依頼 12-21）：見せたカード（手札に加えるカード・山札の公開）の確認が終わるまで、効果の続きを処理しない（自分が見せた側でも、見せられた側でも）。
+      // 待つ手順（oppwait）を差し込み、確認が届いたら続きへ。5分たった・「待たずに進める」を押したものは、もう一度は待たない
+      if (vs && x.k !== "oppwait") {
+        const rk = rvHoldKey();
+        if (rk && !(rk in sqPendRef.current)) {
+          sqPendRef.current = { ...sqPendRef.current, [rk]: Date.now() };
+          steps.splice(i, 0, { k: "oppwait", sq: rk });
+          continue;
+        }
+      }
       // 「唱えた後、墓地のかわりに〜」（強制）：唱え終わったときの置き場所を変える
       if (x.k === "spellto" && !x.may && !(x.elsePrev && !skipIf)) { // 「そうしなければ、〜」（elsePrev）で、直前をしたときは下で飛ばす（担当 d 7回目）
         steps.splice(0, steps.length, ...spellToApply(x, steps, i, f));
@@ -11380,6 +11396,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.since = now;
       r.last = "";
       return;
+    }
+    // 担当 rvwait：相手（人）が見せたカードの「確認した」を、ほかの何よりも先に押す（相手はこの確認を待っている。待っている間の見張りより前に）
+    {
+      const rb = vs ? document.querySelector("[data-rvok]") : null;
+      if (rb && rb.offsetParent !== null) {
+        rb.click();
+        return pause(400);
+      }
     }
     // 担当 turnwait：ターンのはじめ・終わりの効果を相手（人）が処理しているのを待っている間は何もしない（ドローの前に動く・待たずに次のターンを始めるのを防ぐ）。止まりの見張りも数えない
     // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果が残っていない）・相手の処理（S・トリガー・送った効果）を待っている間も何もしない
@@ -13993,9 +14017,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <div data-oppwait="1" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
                     <span className="dmSpin" style={{ width: 10, height: 10, color: P.sub }} />
-                    <span style={{ flex: 1, minWidth: 160 }}>相手が効果を処理しています。終わったら自動で続きを処理します</span>
-                    {sqLong === x.sq && !cpuMode && (
-                      <button onClick={() => { const { [x.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = rest; change("相手の処理を待たずに効果の続きを処理した", () => {}); fxNext(); }} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
+                    <span style={{ flex: 1, minWidth: 160 }}>{String(x.sq).startsWith("rvo:") ? "相手が見せたカードを確認してください。「確認した」を押すと続きを処理します" : String(x.sq).startsWith("rvm:") ? "相手が、見せたカードを確認しています。確認が終わったら自動で続きを処理します" : "相手が効果を処理しています。終わったら自動で続きを処理します"}</span>
+                    {sqLong === x.sq && !cpuMode && !String(x.sq).startsWith("rvo:") /* 担当 rvwait：自分が確認する番は「確認した」を押す */ && (
+                      <button onClick={() => { const { [x.sq]: _d, ...rest } = sqPendRef.current; sqPendRef.current = isRvKey(x.sq) ? { ...rest, [x.sq]: 1 } /* 担当 rvwait：同じ公開ではもう待たない */ : rest; change(isRvKey(x.sq) ? "相手の確認を待たずに効果の続きを処理した" : "相手の処理を待たずに効果の続きを処理した", () => {}); fxNext(); }} style={sbtn(false, { padding: "4px 8px", fontSize: 11.5 })}>
                         待たずに進める
                       </button>
                     )}
@@ -18188,19 +18212,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
 
       {/* 対戦：攻撃する相手のクリーチャーを選ぶ */}
       {/* 対戦：相手が山札から公開した（表向きにした）カードを確認する */}
-      {/* 下の処理パネル（処理中の効果・攻撃・ブロック・相手からの依頼など）があるあいだは出さない：知らせるだけの画面が上にかぶさって、 */}
-      {/* 効果の「する／しない」などが押せず止まらないように（相手のターンに《アリス・ルピア》で公開したとき、《アドミラル・アレグル》の任意のドローが押せなかった）。パネルが空いたら出す */}
-      {vs && oppSnap && oppSnap.rv && oppSnap.rv.k !== rvSeen && !dockAny && (oppSnap.rv.hand ? oppSnap.rv.names : oppSnap.lk || oppSnap.rv.names || []).length > 0 && (
+      {/* 担当 rvwait（ユーザーの依頼 12-21）：この確認は処理中として扱う。下の処理パネルがあっても先に出し、「確認した」を押すまで自分の効果の続き・次の行動を止める（相手も確認が届くまで待つ）。 */}
+      {/* 前はパネルがあるあいだは隠していた（《アリス・ルピア》の公開で《アドミラル・アレグル》の任意のドローが押せなかったため）。いまは先に確認してからパネルへ進む */}
+      {vs && rvUnseen(oppSnap, rvSeen) && (
         <Sheet peek P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
           <b data-rvhand={oppSnap.rv.hand ? "1" : undefined}>{oppSnap.rv.hand ? `相手が${oppSnap.rv.by ? `《${oppSnap.rv.by}》で` : ""}手札に加えたカード（公開）` /* 担当 reveal */ : `相手${oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード`}</b>
           <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.rv.hand ? "条件に合うカードを手札に加えたことを確かめるために見せたカードです。" : oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
+          <div data-rvwait="1" style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>確認が終わるまで、相手も自分も次の処理に進みません。</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
             {(oppSnap.rv.hand ? oppSnap.rv.names : oppSnap.lk || oppSnap.rv.names).map((n, i) => {
               const c = n && cardDb ? findCard(cardDb, n) : null;
               return <div key={i}>{c ? <CardImage card={c} name={n} width={52} onClick={() => onZoom({ c, n })} /> : <CardBack w={52} />}</div>;
             })}
           </div>
-          <button onClick={() => setRvSeen(oppSnap.rv.k)} style={{ ...sbtn(true), marginTop: 10 }}>
+          <button data-rvok="1" onClick={() => setRvSeen(oppSnap.rv.k)} style={{ ...sbtn(true), marginTop: 10 }}>
             確認した
           </button>
         </Sheet>
