@@ -1280,13 +1280,14 @@ function parseDeck(s, ctx) {
   // 「コストの合計がその捨てた手札のコスト以下になるように相手のクリーチャーを2体まで選び、破壊する」（アリスの突撃インタビュー）
   if ((m = text.match(/^コストの合計が(?:その)?(?:捨てた手札|こうして捨てたカード|捨てたカード)のコスト以下になるように相手の(.*?)クリーチャーを(\d+)体(まで)?選び、(破壊する|持ち主の手札に戻す)$/))) return [{ k: "oact", who: "me", zone: "battle", n: +m[2], upTo: !!m[3], may: false, ...oDest(m[4]), ...oFilter(m[1], "クリーチャー"), dynSum: "movedCost", text }];
   // 「〜1枚につき、相手の〜を1体選び、破壊する」「このクリーチャーに含まれるカード1枚につき、自分のマナゾーンにあるカードを1枚アンタップする」
-  if ((m = text.match(/^(.+?)1(?:枚|体|つ)につき、(.+)$/))) {
+  if ((m = text.replace(/ひとつにつき/, "1つにつき").replace(/(1(?:枚|体|つ))につき(?=相手|「)/, "$1につき、").match(/^(.+?)1(?:枚|体|つ)につき、(.+)$/))) { // 担当 常在2：「ひとつにつき」「1体につき相手の」（読点なし）
     const per = perOf(m[1]);
     if (per) {
-      const o = /^相手[のは]/.test(m[2]) && parseOppAct(m[2] + "。"); // 担当 常在2：「相手は自身の手札を1枚選び、捨てる」も
+      const o = /^(?:「[^」]+」を持つ)?相手[のは]/.test(m[2]) && parseOppAct(m[2] + "。"); // 担当 常在2：「相手は自身の手札を1枚選び、捨てる」も
       if (o && o.who === "me") return [{ ...o, dynN: per, text }];
+      if (o && o.who === "opp" && (o.n || 1) === 1 && !o.special && !(per.moved && /相手/.test(m[1]))) return [{ ...o, dynN: per, text }]; // 担当 常在2：「〜1体につき、相手は自身のクリーチャーを1体選んで破壊する」
       // 担当 seikimatsu：「こうして捨てたカード1枚につき、相手の手札を1枚見ないで選び、捨てさせる」（～世紀末の善悪～・絶望の悪魔龍 フューチャレス・マガン金剛 ＜Nワル.鬼＞）：数えた数だけ相手の手札をランダムに捨てさせる
-      if (o && (o.who === "rand" || o.who === "opp") && o.zone === "hand" && o.to === "grave") return [{ ...o, dynN: per, text }]; // 担当 常在2：盤面のクリーチャーの数でも（クエイクス・オレオレ・ダークネスなど）
+      if (o && (o.who === "rand" || o.who === "opp") && o.zone === "hand" && o.to === "grave" && !(per.moved && /相手/.test(m[1]))) return [{ ...o, dynN: per, text }]; // 担当 常在2：盤面のクリーチャーの数でも（クエイクス・オレオレ・ダークネスなど）
       const mm = m[2].match(/^自分のマナゾーンにある(?:カード)?を?(?:カードを)?(\d+)枚(アンタップ|タップ)する$/);
       if (mm) return [{ k: "pick", from: "mana", n: +mm[1], upTo: false, may: false, to: mm[2] === "アンタップ" ? "untap" : "tap", tapf: mm[2] === "アンタップ" ? "tapped" : "untapped", f: {}, cond: `${mm[2]}するマナ`, dynN: per }];
     }
