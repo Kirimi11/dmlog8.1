@@ -229,7 +229,7 @@ for r in rows:
         continue
     alts = [fn for fn, _, m in good if not m]
     if main_bad:
-        new = next(((fn, i) for fn, i, m in good if not m), None)
+        new = next(((i, fn) for fn, i, m in good if not m), None)  # (番号, 画像)
         if new is None:
             # 別バージョンに名前の合うものがなければ、名前の合う番号を探す
             cands = []
@@ -238,8 +238,8 @@ for r in rows:
             new = cands[0] if cands else None
         if new:
             r["id"], r["img"] = new
-            alts = [fn for fn in alts if fn != new[0]]
-            main_bad["now"] = new[0]
+            alts = [fn for fn in alts if fn != new[1]]
+            main_bad["now"] = new[1]
         else:
             for k in ("id", "img", "faces"):
                 r.pop(k, None)
