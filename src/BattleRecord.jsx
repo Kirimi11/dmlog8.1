@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
+// 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
+import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
+import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
@@ -6190,59 +6193,18 @@ export default function BattleRecord() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches, externalMetaShares, forecastCalibration, globalDataReady, boardsLoaded]);
 
-  // recommended decks for next time: weight each of my decks' matchup win rate
-  // by how often each opponent deck has recently been seen
-  const recentOpponentFreq = useMemo(() => {
-    const now = new Date();
-    const isWeekend = now.getDay() === 0 || now.getDay() === 6;
-
-    let recentOpp;
-    if (isWeekend) {
-      // weekends: reference the past week's worth of usage
-      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      recentOpp = (matches || []).filter(
-        (m) => new Date(m.date).getTime() >= cutoff && (m.opponentDeck || "").trim()
-      );
-    } else {
-      // weekdays: reference the previous day's usage
-      const yesterday = new Date(now);
-      yesterday.setDate(now.getDate() - 1);
-      const key = toDateInputValue(yesterday.toISOString());
-      recentOpp = (matches || []).filter(
-        (m) => toDateInputValue(m.date) === key && (m.opponentDeck || "").trim()
-      );
-    }
-    if (recentOpp.length === 0) {
-      // fallback: last 4 weeks, then all-time
-      const cutoff = Date.now() - 28 * 24 * 60 * 60 * 1000;
-      recentOpp = (matches || []).filter(
-        (m) => new Date(m.date).getTime() >= cutoff && (m.opponentDeck || "").trim()
-      );
-    }
-    if (recentOpp.length === 0) {
-      recentOpp = (matches || []).filter((m) => (m.opponentDeck || "").trim());
-    }
-    const oppFreq = {};
-    recentOpp.forEach((m) => {
-      const d = m.opponentDeck.trim();
-      oppFreq[d] = (oppFreq[d] || 0) + 1;
-    });
-
-    // blend in manually/OCR-entered external meta share data for the current week,
-    // converted to pseudo match-counts so it can weigh in alongside real recorded matches
-    const currentWeekKey = toDateInputValue(getWeekStart(new Date()).toISOString());
-    const externalThisWeek = externalMetaShares.filter((e) => e.weekKey === currentWeekKey);
-    if (externalThisWeek.length > 0) {
-      const totalPct = externalThisWeek.reduce((s, e) => s + e.percentage, 0) || 100;
-      const pseudoTotal = 20;
-      externalThisWeek.forEach((e) => {
-        const pseudoCount = (e.percentage / totalPct) * pseudoTotal;
-        oppFreq[e.deckType] = (oppFreq[e.deckType] || 0) + pseudoCount;
-      });
-    }
-
-    return oppFreq;
-  }, [matches, externalMetaShares]);
+  // 予測に使う DUEL HUB のCS入賞の割合（public/tier-lists.json。毎週自動で作られる）。どの端末でも読む（実験機能とは別）
+  const [tierData, setTierData] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${import.meta.env.BASE_URL || "/"}tier-lists.json`, { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => alive && j && Array.isArray(j.decks) && setTierData(j))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // known deck names, most-frequently-used first, for quick-select chips and as fallback
   // candidates for the recommendation engine when no matchup data exists yet
@@ -6315,42 +6277,47 @@ export default function BattleRecord() {
     return map;
   }, [deckProfiles]);
 
-  // shared win-rate lookup + estimation used both by the automatic recommendation and by
-  // the manual "find a counter deck" tool below
-  const rateLookupForPrediction = useMemo(() => {
-    const lookup = {};
-    matchupAnalysisForPrediction.forEach((deck) => {
-      lookup[deck.myDeck] = {};
-      deck.rows.forEach((row) => {
-        lookup[deck.myDeck][row.opponentDeck] = row.rate;
-      });
-    });
-    return lookup;
-  }, [matchupAnalysisForPrediction]);
-
-  // when there's no recorded matchup for a my-deck/opponent-deck pair, first try the
-  // opponent deck's declared "similar decks" (from the deck compendium) as a stand-in,
-  // then fall back to the アグロ→ソリティア→コントロール→アグロ advantage relationship
-  const estimateMatchupRate = (myDeckName, oppDeckName) => {
-    const known = rateLookupForPrediction[myDeckName]?.[oppDeckName];
-    if (known != null) return known;
-    const similars = similarDeckMap[oppDeckName];
-    if (similars && similars.length > 0) {
-      const knownSimilar = similars
-        .map((s) => rateLookupForPrediction[myDeckName]?.[s])
-        .filter((r) => r != null);
-      if (knownSimilar.length > 0) {
-        return knownSimilar.reduce((sum, r) => sum + r, 0) / knownSimilar.length;
-      }
-    }
-    const myCat = deckCategoryMap[myDeckName];
-    const oppCat = deckCategoryMap[oppDeckName];
-    if (myCat && oppCat) {
-      if (CATEGORY_ADVANTAGE[myCat] === oppCat) return 60;
-      if (CATEGORY_ADVANTAGE[oppCat] === myCat) return 40;
-    }
-    return 50;
-  };
+  // CPUどうしの対戦の結果（CPUと構築する・下の「CPU対戦で相性を測る」で測ったもの。端末の dmlog_build_bench）
+  const [benchVer, setBenchVer] = useState(0);
+  // 自分のデッキリスト → 記録で使っているデッキ名、DUEL HUB のデッキ → 記録にある相手の名前、に寄せる
+  const cpuDeckMap = useMemo(() => {
+    const myNames = allMyDeckNames;
+    const lists = (deckLists || [])
+      .filter((l) => l && l.name && Array.isArray(l.cards) && l.cards.reduce((a, c) => a + (+c.q || 0), 0) >= 40)
+      .map((l) => ({ name: mapDeckName(l.name, myNames) || l.name, cards: l.cards }));
+    const oppNames = suggestOpponentDeckNames;
+    const opps = ((tierData && tierData.decks) || [])
+      .filter((d) => d && d.key && Array.isArray(d.cards) && d.cards.length)
+      .map((d) => ({ key: d.key, archetype: mapDeckName(d.archetype, oppNames) || d.archetype, cards: d.cards }));
+    return { lists, opps };
+  }, [deckLists, tierData, allMyDeckNames, suggestOpponentDeckNames]);
+  const cpuPairs = useMemo(
+    () => cpuPairsFromBench(loadBench(), cpuDeckMap.lists, cpuDeckMap.opps, deckSig),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cpuDeckMap, benchVer]
+  );
+  // 相性の見込み：デッキの地力＋自分の腕を土台に、組み合わせの記録・取りこんだ相性・CPU どうしの対戦・似たデッキ・型で寄せる（src/predict.js）
+  const predModel = useMemo(
+    () =>
+      fitMatchupModel(matches || [], {
+        externalMatchups,
+        cpu: cpuPairs,
+        categories: deckCategoryMap,
+        similars: similarDeckMap,
+      }),
+    [matches, externalMatchups, cpuPairs, deckCategoryMap, similarDeckMap]
+  );
+  // 次に当たりそうな相手デッキの割合：最近の自分の記録＋取りこんだ週間使用率＋DUEL HUB のCS入賞の割合
+  const oppDist = useMemo(
+    () =>
+      forecastOpponents(matches || [], {
+        externalMeta: externalMetaShares,
+        tier: tierData,
+        knownNames: suggestOpponentDeckNames,
+      }),
+    [matches, externalMetaShares, tierData, suggestOpponentDeckNames]
+  );
+  const estimateMatchupRate = (myDeckName, oppDeckName) => predModel.rate(myDeckName, oppDeckName).p * 100;
 
   // 外部の使用率データで、長期間(直近の記録がある週のうち4週以上すべて)使用率が1%に満たないデッキは
   // 次回の使用候補から外す。外部データに一度も載っていないデッキ(自分だけの名前など)は判定しない
@@ -6378,32 +6345,118 @@ export default function BattleRecord() {
     return out;
   }, [externalMetaShares]);
 
-  const recommendation = useMemo(() => {
-    const totalOpp = Object.values(recentOpponentFreq).reduce((a, b) => a + b, 0);
-    if (totalOpp === 0) return [];
-
-    const myDeckNames =
-      matchupAnalysisForPrediction.length > 0
-        ? matchupAnalysisForPrediction.map((d) => d.myDeck)
-        : allMyDeckNames.slice(0, 8);
-    if (myDeckNames.length === 0) return [];
-
-    // 使用率が長期間1%未満のデッキは候補から外す（全部外れてしまう場合は外さない）
-    const filteredNames = myDeckNames.filter((n) => !lowMetaDecks.has(normDeckName(n)));
-    const candidateNames = filteredNames.length > 0 ? filteredNames : myDeckNames;
-
-    const scored = candidateNames.map((myDeckName) => {
-      let weightedSum = 0;
-      Object.entries(recentOpponentFreq).forEach(([oppDeck, freq]) => {
-        weightedSum += freq * estimateMatchupRate(myDeckName, oppDeck);
-      });
-      const expectedRate = totalOpp > 0 ? weightedSum / totalOpp : 50;
-      const sampleSize = matchupAnalysisForPrediction.find((d) => d.myDeck === myDeckName)?.total || 0;
-      return { myDeck: myDeckName, expectedRate, sampleSize };
+  // 候補にする自分のデッキ：自分が使ったデッキ・取りこんだ相性の自分側・40枚の自分のデッキリスト
+  const candidateMyDecks = useMemo(() => {
+    const names = [...allMyDeckNames];
+    (externalMatchups || []).forEach((e) => {
+      const n = (e.myDeck || "").trim();
+      if (n) names.push(n);
     });
+    cpuDeckMap.lists.forEach((l) => names.push(l.name));
+    const seen = new Set();
+    const out = names.filter((n) => {
+      const k = normDeckName(n);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    // 使用率が長期間1%未満のデッキは候補から外す（全部外れてしまう場合は外さない）
+    const kept = out.filter((n) => !lowMetaDecks.has(normDeckName(n)));
+    return kept.length > 0 ? kept : out;
+  }, [allMyDeckNames, externalMatchups, cpuDeckMap, lowMetaDecks]);
 
-    return scored.sort((a, b) => b.expectedRate - a.expectedRate).slice(0, 3);
-  }, [matchupAnalysisForPrediction, recentOpponentFreq, rateLookupForPrediction, deckCategoryMap, similarDeckMap, allMyDeckNames, lowMetaDecks]);
+  const recommendation = useMemo(
+    () => recommendDecks(predModel, oppDist, candidateMyDecks).slice(0, 3),
+    [predModel, oppDist, candidateMyDecks]
+  );
+
+  // 「CPU対戦で相性を測る」（実験機能を開いた端末だけ）：候補の上位のデッキ（40枚のリストがあるもの）×当たりそうな相手（DUEL HUB のリストがあるもの）を
+  // CPU本体どうしで戦わせ、結果を端末に残す（CPUと構築すると同じ dmlog_build_bench）。1組 CPU_PAIR_GAMES 試合まで。止めても続きから。
+  const CPU_PAIR_GAMES = 4;
+  const [cpuMeasure, setCpuMeasure] = useState(null); // { running, done, total, msg }
+  const cpuMeasureAbort = useRef(null);
+  const cpuMeasureJobs = useMemo(() => {
+    const mine = recommendation
+      .map((r) => cpuDeckMap.lists.find((l) => normDeckName(l.name) === normDeckName(r.myDeck)))
+      .filter(Boolean);
+    const opps = oppDist
+      .map((d) => cpuDeckMap.opps.find((o) => normDeckName(o.archetype) === normDeckName(d.name)))
+      .filter(Boolean)
+      .filter((o, i, a) => a.findIndex((x) => x.key === o.key) === i)
+      .slice(0, 4);
+    const jobs = [];
+    mine.forEach((m) => opps.forEach((o) => jobs.push({ my: m, opp: o })));
+    return jobs;
+  }, [recommendation, oppDist, cpuDeckMap]);
+  const cpuJobCount = (bench, j) => {
+    const r = recOf(bench, j.my.cards, j.opp.key);
+    return { g: r.w + r.l + r.n, stalls: r.n };
+  };
+  const cpuMeasureLeft = useMemo(() => {
+    const bench = loadBench();
+    return cpuMeasureJobs.reduce((a, j) => {
+      const c = cpuJobCount(bench, j);
+      return a + (c.stalls >= 3 ? 0 : Math.max(0, CPU_PAIR_GAMES - c.g));
+    }, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cpuMeasureJobs, benchVer]);
+  const startCpuMeasure = async () => {
+    if (cpuMeasure && cpuMeasure.running) return;
+    const jobs = cpuMeasureJobs.slice();
+    const ac = new AbortController();
+    cpuMeasureAbort.current = ac;
+    const total = cpuMeasureLeft;
+    let done = 0;
+    setCpuMeasure({ running: true, done, total, msg: "準備しています" });
+    try {
+      for (;;) {
+        if (ac.signal.aborted) break;
+        const bench = loadBench();
+        let next = null;
+        jobs.forEach((j) => {
+          const c = cpuJobCount(bench, j);
+          if (c.stalls >= 3 || c.g >= CPU_PAIR_GAMES) return;
+          if (!next || c.g < next.g) next = { j, g: c.g };
+        });
+        if (!next) break;
+        const { j } = next;
+        setCpuMeasure({ running: true, done, total, msg: `${j.my.name} 対 ${j.opp.archetype}` });
+        const r = await realGame({ name: j.my.name, cards: j.my.cards }, { name: j.opp.archetype, cards: j.opp.cards }, { signal: ac.signal });
+        if (ac.signal.aborted) break;
+        saveBench(addRec(loadBench(), j.my.cards, j.opp.key, r));
+        done++;
+        setBenchVer((v) => v + 1);
+      }
+      setCpuMeasure({ running: false, done, total, msg: ac.signal.aborted ? "止めました（続きから測れます）" : "測り終わりました" });
+    } catch (e) {
+      setCpuMeasure({ running: false, done, total, msg: ac.signal.aborted ? "止めました（続きから測れます）" : "途中で止まりました（続きから測れます）" });
+    }
+  };
+  const stopCpuMeasure = () => {
+    if (cpuMeasureAbort.current) cpuMeasureAbort.current.abort();
+  };
+  useEffect(() => () => cpuMeasureAbort.current && cpuMeasureAbort.current.abort(), []);
+
+  // 予測の精度：その日より前の記録だけで予想 → その日の実際の結果と照合、を全部の日でくり返す（ボタンを押したときだけ。少し時間がかかる）
+  const [predAcc, setPredAcc] = useState(null);
+  const runPredAccuracy = () => {
+    setPredAcc({ busy: true });
+    setTimeout(() => {
+      try {
+        const r = predictBacktest(matches || [], {
+          externalMatchups,
+          externalMeta: externalMetaShares,
+          categories: deckCategoryMap,
+          similars: similarDeckMap,
+          cpu: cpuPairs,
+          params: { extLagDays: 7 },
+        });
+        setPredAcc(r);
+      } catch {
+        setPredAcc({ error: true });
+      }
+    }, 30);
+  };
 
   // manual counter-deck finder: pick one or more opponent decks, get the top 3 of my decks
   // with the best (estimated) win rate against that combination
@@ -6433,7 +6486,7 @@ export default function BattleRecord() {
     });
 
     return scored.sort((a, b) => b.avgRate - a.avgRate).slice(0, 3);
-  }, [counterSearchOpponents, matchupAnalysisForPrediction, rateLookupForPrediction, deckCategoryMap, similarDeckMap, allMyDeckNames]);
+  }, [counterSearchOpponents, matchupAnalysisForPrediction, predModel, allMyDeckNames]);
 
   // 予想で急に増えそうなデッキ(直近の週との差が大きいもの)と、それに対する自分のデッキの相性
   const surgeCounters = useMemo(() => {
@@ -6472,7 +6525,7 @@ export default function BattleRecord() {
       return { name: sd.name, best };
     });
     return { surged, overall, perDeck };
-  }, [metaForecast, matchupAnalysisForPrediction, rateLookupForPrediction, deckCategoryMap, similarDeckMap, allMyDeckNames]);
+  }, [metaForecast, matchupAnalysisForPrediction, predModel, allMyDeckNames]);
 
 
   // for each frequently-seen opponent deck, the best-performing deck of mine against it
@@ -6480,23 +6533,29 @@ export default function BattleRecord() {
   // weighted toward opponent decks seen recently
   const comboSuggestions = useMemo(() => {
     if (matchupAnalysisForPrediction.length === 0) return [];
+    // 当たりそうな相手（割合3%以上）との、実際に記録のある組み合わせを、相性の見込み（記録が少ないほど土台に寄せた値）の高い順に
+    const share = {};
+    oppDist.forEach((d) => {
+      share[normDeckName(d.name)] = (share[normDeckName(d.name)] || 0) + d.share;
+    });
     const combos = [];
     matchupAnalysisForPrediction.forEach((deck) => {
       deck.rows.forEach((row) => {
-        const freq = recentOpponentFreq[row.opponentDeck] || 0;
-        if (freq > 0) {
+        const freq = share[normDeckName(row.opponentDeck)] || 0;
+        if (freq >= 0.03) {
+          const r = predModel.rate(deck.myDeck, row.opponentDeck);
           combos.push({
             myDeck: deck.myDeck,
             opponentDeck: row.opponentDeck,
-            rate: row.rate,
+            rate: r.p * 100,
             total: row.total,
             freq,
           });
         }
       });
     });
-    return combos.sort((a, b) => shrunkRate(b.rate, b.total) - shrunkRate(a.rate, a.total) || b.freq - a.freq).slice(0, 3);
-  }, [matchupAnalysisForPrediction, recentOpponentFreq]);
+    return combos.sort((a, b) => b.rate - a.rate || b.freq - a.freq).slice(0, 3);
+  }, [matchupAnalysisForPrediction, oppDist, predModel]);
 
   // overall learned advantage/disadvantage across all matchup history (not limited to recent opponents)
   const learnedMatchupSummary = useMemo(() => {
@@ -6531,10 +6590,12 @@ export default function BattleRecord() {
       });
     });
     // 勝率50%より上だけを有利、下だけを不利に出す（記録が少ないと0%の組み合わせが「有利」に並んでいた）
-    const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => shrunkRate(b.rate, b.total) - shrunkRate(a.rate, a.total)).slice(0, 2);
-    const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => shrunkRate(a.rate, a.total) - shrunkRate(b.rate, b.total)).slice(0, 2);
+    // 並べる順は相性の見込み（記録が少ない組は土台に寄せた値。src/predict.js）
+    const pm = (c) => predModel.rate(c.myDeck, c.opponentDeck).p;
+    const favorable = combos.filter((c) => c.rate > 50).sort((a, b) => pm(b) - pm(a)).slice(0, 2);
+    const unfavorable = combos.filter((c) => c.rate < 50).sort((a, b) => pm(a) - pm(b)).slice(0, 2);
     return { favorable, unfavorable };
-  }, [matchupAnalysisForPrediction, matches]);
+  }, [matchupAnalysisForPrediction, matches, predModel]);
 
   const tournamentTrend = useMemo(() => {
     return [...stats.byTournament]
@@ -9106,17 +9167,64 @@ export default function BattleRecord() {
           </div>
           <div style={styles.recoList}>
             {recommendation.map((r, i) => (
-              <div key={r.myDeck} style={styles.recoRow}>
-                <span style={styles.recoRank}>{i + 1}</span>
-                <span style={styles.recoDeckName}>{r.myDeck}</span>
-                <RateN rate={r.expectedRate} n={r.sampleSize} style={styles.recoRate} />
+              <div key={r.myDeck} style={{ ...styles.recoRow, flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={styles.recoRank}>{i + 1}</span>
+                  <span style={styles.recoDeckName}>{r.myDeck}</span>
+                  <RateN rate={r.expectedRate} n={r.sampleSize} style={styles.recoRate} />
+                </div>
+                <div style={styles.recoDetail}>
+                  見込みの幅 {Math.round(r.lo)}〜{Math.round(r.hi)}%
+                  {r.cpuGames > 0 && `・CPU対戦 ${r.cpuGames}戦`}
+                </div>
+                {r.top.length > 0 && (
+                  <div style={styles.recoDetail}>
+                    おもな相手：
+                    {r.top.map((t, k) => (
+                      <span key={t.opp}>
+                        {k > 0 && "、"}
+                        {t.opp}（{Math.round(t.share * 100)}%・勝率{Math.round(t.rate)}%）
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
           <div style={styles.recoNote}>
-            対戦相手のデッキ傾向（土日は直近1週間・平日は前日を参照）と、デッキ相性の記録をもとに算出した期待勝率です。
+            当たりそうな相手の割合（最近の自分の記録・取りこんだ週間使用率・DUEL HUB のCS入賞の割合）と、相性の見込み（自分の記録・取りこんだ相性・CPUどうしの対戦）から出した期待勝率です。
+            記録が少ない組み合わせは、デッキの地力と自分の通算の勝ちやすさから見込みます。
             {lowMetaDecks.size > 0 && "外部の使用率データで直近の4週以上ずっと使用率が1%未満のデッキは、候補から除いています。"}
           </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            <button onClick={runPredAccuracy} style={styles.viewWeeklyBtn} disabled={!!(predAcc && predAcc.busy)}>
+              {predAcc && predAcc.busy ? "確かめています…" : "予想の精度を確かめる"}
+            </button>
+            {labOk && cpuMeasureJobs.length > 0 && (
+              cpuMeasure && cpuMeasure.running ? (
+                <button onClick={stopCpuMeasure} style={styles.viewWeeklyBtn}>CPU対戦を止める</button>
+              ) : (
+                cpuMeasureLeft > 0 && (
+                  <button onClick={startCpuMeasure} style={styles.viewWeeklyBtn}>
+                    CPU対戦で相性を測る（残り{cpuMeasureLeft}試合）
+                  </button>
+                )
+              )
+            )}
+          </div>
+          {predAcc && !predAcc.busy && (
+            <div style={styles.recoNote}>
+              {predAcc.error || !predAcc.games
+                ? "記録が少ないため、まだ確かめられません。"
+                : `過去${predAcc.days}日・${predAcc.games}戦で「その日より前の記録だけで予想→実際と照合」すると、勝ち負けの的中は${(predAcc.acc * 100).toFixed(1)}%（いつも勝ちと予想した場合は${(predAcc.winShare * 100).toFixed(1)}%）、相手の顔ぶれの重なりは${(predAcc.distOverlap * 100).toFixed(0)}%です。`}
+            </div>
+          )}
+          {cpuMeasure && (
+            <div style={styles.recoNote}>
+              CPU対戦：{cpuMeasure.done}/{cpuMeasure.total}試合　{cpuMeasure.msg}
+              {cpuMeasure.running && "（この画面を開いたままにしてください。1試合およそ1分）"}
+            </div>
+          )}
 
           {comboSuggestions.length > 0 && (
             <>
@@ -12255,6 +12363,7 @@ const baseStyles = {
   },
   recoDeckName: { fontSize: 13.5, fontWeight: 500, flex: 1, color: "#2b2620" },
   recoRate: { fontSize: 14, fontWeight: 700, color: "#b5432e" },
+  recoDetail: { fontSize: 11, color: "#8a7a5c", lineHeight: 1.5, paddingLeft: 28 },
   recoNote: {
     fontSize: 10.5,
     color: "#a89a7e",
