@@ -478,6 +478,7 @@ function cleanText0(e) {
   t = t.replace(/(ターンの終わりに、)そのターン、このクリーチャーがシールドをブレイクしていた場合、/g, "$1このターン中にこのクリーチャーがシールドをブレイクしていれば、"); // 257：怪盗パクルパン
   t = t.replace(/このターンが終わるまで、(バトルゾーンにある自分の[^、。]{1,20}はすべて、)種族に[^、。]{1,20}を追加し、/g, "このターン、$1"); // 257：レジェンド・アタッカー（種族の追加は省く）
   t = t.replace(/(次に(?:唱える|使う)(?:自分の)?[^、。]{0,12}(?:呪文|カード)のコストを(?:最大)?\d+少なく(?:する|してもよい))。ただし、?コストは(\d)(?:より少なくならない|未満にはならない)。/g, "$1（最低$2）。").replace(/(次に(?:唱える|使う)(?:自分の)?[^、。]{0,12}(?:呪文|カード)のコストを(?:最大)?\d+少なく(?:する|してもよい))。ただし、?コストは(\d)以下にはならない。/g, (m0, a1, d) => `${a1}（最低${+d + 1}）。`); // 258
+  t = t.replace(/(このターン、自分のクリーチャーを召喚した時、)自分の山札を見る。その中から、召喚したクリーチャーと同じ名前のクリーチャーを1体選び、バトルゾーンに出してもよい。その後、山札をシャッフルする。/g, "$1【SAMENMDK】。"); // 259：神秘と創造の石碑
   t = t.replace(/相手のクリーチャーをすべてタップする。(自分の[^、。]{1,20}があるなら|自分の[^、。]{1,20}があれば)、次の相手のターン開始時、それらはアンタップしない。/g, (m0, c) => `${c.replace(/なら$/, "れば").replace(/あるれば$/, "あれば")}、相手のクリーチャーをすべてタップする。次の相手のターンのはじめに、それらはアンタップしない。${c.replace(/(?:あるなら|あれば)$/, "なければ")}、相手のクリーチャーをすべてタップする。`); // 254：ルナティック・ギャラクシー
   t = t.replace(/相手のシールドを(?:ひとつ|1つ)選んで見る。そのシールドを持ち主の山札の一番下に置かせてもよい。そうしたら、相手は自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く。/g, "【OSHVB】。"); // 254：ガチャンコ ミニロボ3号
   t = t.replace(/いずれかのプレイヤーの山札の上から1枚目を見る。そのカードを持ち主の山札の下に置いてもよい。/g, "【ANYTOPB】。"); // 常在2：アクア・ベララー
@@ -1709,6 +1710,9 @@ function sealSentence(t) {
   m = t.match(/^(?:このターン、)?次に召喚する自分の(.*?)クリーチャー(?:1体)?のコストを(\d+)少なくする。?$/);
   if (m) return [{ k: "nextred", n: +m[2], f: m[1] ? parseFilter(m[1] + "クリーチャー") : {}, text: t }];
   if (/^ただし、?コストは0以下にはならない。?$/.test(t)) return [];
+  // 259：「このターン、自分のマジックを使うコストを4少なくする」（芸魔龍馬 バルバトチェス）：このターンの間ずっと
+  m = t.match(/^このターン、自分の([^、。]{1,16}?)を使うコストを(\d+)少なくする。?(?:ただし、?コストは0以下に(?:は)?ならない。?)?$/);
+  if (m) return [{ k: "nextred", n: +m[2], kind: "any", all: true, min: 1, f: parseFilter(m[1]), text: t }];
   // 258：「このターン、次に唱える自分の呪文のコストを（最大）3少なくする（してもよい）」（魔光人形ドンキノフ）・「次に使う自分の火のカードのコストを1少なくする」（ブランド・絶十）
   m = t.match(/^(?:(?:この|その)ターン、)?次に(唱える|使う)(?:自分の)?(.*?)(呪文|カード)のコストを(?:最大)?(\d+)少なく(?:する|してもよい)(?:（最低(\d)）)?。?$/);
   if (m) return [{ k: "nextred", n: +m[4], kind: m[3] === "呪文" ? "spell" : "any", ...(m[5] ? { min: +m[5] } : {}), f: m[2] ? parseFilter(m[2] + m[3]) : {}, text: t }];
@@ -2444,6 +2448,7 @@ export function parseSentence2(s, ctx) {
     if (/^【SWAPGM】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "墓地のカードすべてとマナゾーンのカードすべてを入れ替えるか選ぶ", options: [{ text: "入れ替える", steps: [{ k: "fxa", op: "swapGM", text: "墓地とマナゾーンのカードを入れ替える" }] }, { text: "入れ替えない", steps: [] }] }];
     { const fg = String(s).match(/^【FILLG:(\d+)】。?$/); if (fg) return [{ k: "modes", n: 1, text: `墓地が${fg[1]}枚になるよう、山札の上から墓地に置くか選ぶ`, options: [{ text: "置く", steps: [{ k: "fxa", op: "fillGrave", to: +fg[1], text: `墓地が${fg[1]}枚になるよう山札の上から置く` }] }, { text: "置かない", steps: [] }] }]; }
     if (/^【OSHV】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }];
+    if (/^【SAMENMDK】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "召喚したクリーチャーと同じ名前のクリーチャー" }, { k: "shuffle" }];
     if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
     { const pv = String(s).match(/^【PLDECKV:(\d+)】。?$/); if (pv) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: [{ k: "look", n: +pv[1], may: false }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }] }, { text: "相手の山札（見るだけ）", steps: [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +pv[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${pv[1]}枚を見る（元に戻す）` }] }] }]; } // 254：ガード・ビジョン
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);

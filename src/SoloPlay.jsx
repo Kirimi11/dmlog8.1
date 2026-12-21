@@ -2118,7 +2118,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const nr = n.nextRed.filter((r) => r.t === n.turn);
       const came = n.z.battle.filter((id) => prev.z.hand.includes(id) && !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c));
       came.forEach((id) => {
-        const k = nr.findIndex((r) => r.kind !== "spell" && matchFilter(r.f || {}, n.cards[id].c, "battle"));
+        const k = nr.findIndex((r) => r.kind !== "spell" && !r.all && matchFilter(r.f || {}, n.cards[id].c, "battle"));
         // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
         if (k >= 0 && nr[k].sa) n.tmp = [...(n.tmp || []), { id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }];
         if (k >= 0 && nr[k].kw) n.tmp = [...(n.tmp || []), { id, text: `このターン、「${nr[k].kw}」を得る`, until: "turn", power: 0, kws: [nr[k].kw], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }]; // 常在2：カタパルト・チャージャー（マッハファイター）
@@ -3198,6 +3198,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => twA4(n, "summon", x, vs ? vsTurn === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "summon", { id: x })))); // 259：「このターン、自分のクリーチャーを召喚した時」
     // 担当 c（3回目）：「相手のターン中、自分の（他の）〜が出た時」（fx/c4.js の allyEnterOppC4。対戦の相手のターン中だけ）
     if (vs && vsTurn === "opp")
       n.z.battle.forEach((w) => {
@@ -8502,7 +8503,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!matchFilter(r.f || {}, face)) return;
       const red = r.min != null ? Math.min(r.n, Math.max(0, (costFor(card.c, mode) || 0) - r.min)) : r.n;
       if (red <= 0) return;
-      out.push({ key: `nx${i}`, type: "toggle", red, nxI: i, label: `《${r.by}》：コストを${red}少なく`, note: kd === "creature" ? "強制・このターン次に召喚するクリーチャー1体" : "このターン次に使う1枚", on: true, src: null });
+      out.push({ key: `nx${i}`, type: "toggle", red, nxI: i, ...(r.all ? { nxAll: true } : {}), label: `《${r.by}》：コストを${red}少なく`, note: kd === "creature" ? "強制・このターン次に召喚するクリーチャー1体" : "このターン次に使う1枚", on: true, src: null });
     });
     // 担当 e：「召喚する時、自分のシールドを2つまで選ぶ。選んだシールド1つにつきコストを1少なく」（選んだシールドは手札へ。S・トリガーは使えない）
     {
@@ -8673,7 +8674,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const info = payInfo(pay);
     const s0 = live.current;
     const sas = reds.filter((r) => r.sasage && on[r.key]);
-    { const nxU = mode !== "creature" ? reds.filter((r) => r.nxI != null && on[r.key]) : []; if (nxU.length) change(`軽減：${nxU.map((r) => r.label).join("、")}（使った）`, (s) => (s.nextRed = (s.nextRed || []).filter((x, j) => !nxU.some((r) => r.nxI === j)))); } // 258：呪文・カードの「次に使う」軽減を使った
+    { const nxU = mode !== "creature" ? reds.filter((r) => r.nxI != null && !r.nxAll && on[r.key]) : []; if (nxU.length) change(`軽減：${nxU.map((r) => r.label).join("、")}（使った）`, (s) => (s.nextRed = (s.nextRed || []).filter((x, j) => !nxU.some((r) => r.nxI === j)))); } // 258：呪文・カードの「次に使う」軽減を使った
     const act = reds.find((r) => r.type === "act");
     // 鬼黒皇グレイテスト・ジャオウガ：選んだシールドは見ないで覚えておき、出た時に手札へ（中身はログにも出さない）
     const shd = act && act.key === "shd";
@@ -9478,6 +9479,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
+    if (x.f && x.f.nameThat) x = { ...x, f: { ...x.f, nameThat: undefined, name: x.that != null && s0.cards[x.that] ? s0.cards[x.that].n : "\u0000" } }; // 259：召喚したクリーチャーと同じ名前
     if (x.f && x.f.nameMoved) { const mid = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.cards[id]); x = { ...x, f: { ...x.f, nameMoved: undefined, name: mid != null ? s0.cards[mid].n : "\u0000" } }; } // 254：選んだクリーチャーと同じ名前（成長の揺り籠）
     if (x.onlyThat) return x.that != null && s0.cards[x.that] && (s0.z[x.from] || []).includes(x.that) ? { ...x, only: [x.that], n: 1 } : (flash(`${x.cond || "そのカード"}：もう${ZN[x.from] || "そのゾーン"}にないので飛ばします`, 2500), null); // 常在2：「そのクリーチャーを自分の墓地から〜」（破壊されたそのクリーチャーだけ）
     if (x.f && x.f.dynPmaxThat) {
@@ -9978,7 +9980,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // このターン、次に召喚する自分のクリーチャー1体のコストを少なくする（召喚したら消える）
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
         change((x.sa || x.kw) && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「${x.kw || "スピードアタッカー"}」を与える` : x.kind ? `《${by}》の効果：このターン、次に${x.kind === "spell" ? "唱える" : "使う"}${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}${x.kind === "spell" ? "呪文" : "カード"}のコストを${x.n}少なくする` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
-          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}) }];
+          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}), ...(x.all ? { all: true } : {}) }];
         });
         return [];
       }

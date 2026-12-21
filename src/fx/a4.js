@@ -133,9 +133,9 @@ export function preA4(s0, ctx) {
     return [{ k: "pick", from: "battle", n, upTo: true, may: false, to: "hand", f: parseFilter("ジョーカーズ"), cond: `自分の他のジョーカーズ（Jトルネード${n}回まで）`, other: true }];
   }
   // ---- このターン、そのクリーチャー（自分のクリーチャー）が攻撃する時・バトルに勝った時・破壊された時 ----
-  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された|シールドをブレイクした)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する|シールドをブレイクした|ブロックされた)時、(.+)$/))) {
+  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された|シールドをブレイクした)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する|シールドをブレイクした|ブロックされた)時、(.+)$/)) || ((m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーを(召喚した)時、(.+)$/)))) { // 259：召喚した時（神秘と創造の石碑）
     const mine = m.length === 4;
-    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy", シールドをブレイクした: "break", ブロックされた: "blocked" }[mine ? m[2] : m[1]];
+    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy", シールドをブレイクした: "break", ブロックされた: "blocked", 召喚した: "summon" }[mine ? m[2] : m[1]];
     const body = mine ? m[3] : m[2];
     let steps;
     if (/^攻撃の後、それを破壊する。?$/.test(body)) steps = [{ k: "afteratk", to: "grave", atk: true, text: "攻撃の後、破壊する" }];
@@ -151,7 +151,8 @@ export function preA4(s0, ctx) {
       f = parseFilter(w + "クリーチャー");
       if (!f || f.loose) return null;
     }
-    return [{ k: "fxa", op: "a4tw", on, who: mine ? "mine" : "moved", f, steps, text: `このターン、${mine ? `自分の${m[1] || ""}クリーチャー` : "そのクリーチャー"}が${mine ? m[2] : m[1]}時：${body.replace(/。$/, "")}` }];
+    const tw4 = [{ k: "fxa", op: "a4tw", on, who: mine ? "mine" : "moved", f, steps, text: `このターン、${mine ? `自分の${m[1] || ""}クリーチャー` : "そのクリーチャー"}が${mine ? m[2] : m[1]}時：${body.replace(/。$/, "")}` }];
+    return on === "summon" ? tw4.map((r) => ({ ...r, text: r.text.replace("が召喚した時", "を召喚した時").replace("【SAMENMDK】", "同じ名前のクリーチャーを山札から出してもよい") })) : tw4;
   }
   // 「（このクリーチャーは）自分のシールドを好きな数ブレイクしてもよい」：自分のシールドを選んでブレイク（S・トリガーは使える）
   if (/^(?:このクリーチャーは、?)?自分のシールドを好きな数ブレイクしてもよい。?$/.test(s))
