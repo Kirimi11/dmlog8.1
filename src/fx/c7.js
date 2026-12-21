@@ -173,6 +173,7 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
   if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
   if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
   if (s === "【C7:FANSWER】") return [{ k: "fxc7", op: "fanswer", text: "相手の手札を見て1枚選ぶ。相手はそれを捨てるか、残りの手札をすべて捨てる" }];
@@ -710,6 +711,12 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "destTop": {
+      const id = ids.find((i) => s0.z.battle.includes(i));
+      if (id == null) return fl("対象がありませんでした");
+      const mv = (to) => [{ k: "all", from: "battle", to, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }];
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を破壊するか、山札の上に置く（選ぶ）`, options: [{ text: "破壊する", steps: mv("grave") }, { text: "山札の上に置く", steps: mv("deck") }] }], "oppfx")]);
+    } // 276
     case "anymana": {
       const id = ids.find((i) => s0.z.mana.includes(i));
       if (id == null) return fl("対象がありませんでした");
