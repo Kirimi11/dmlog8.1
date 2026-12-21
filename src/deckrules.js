@@ -167,6 +167,17 @@ export function moveInOrder(names, n, dir, same = () => true) {
   }
   return null;
 }
+// 並んでいる名前 names の n を、to のいる場所へ動かした並び（前から後ろへなら to のうしろ、後ろから前へなら to のまえ）。
+// 並べ替えで「カードをタップ → 置きたい場所のカードをタップ」に使う。same(to, n) が false（別のゾーン）や動かせないときは null
+export function moveToInOrder(names, n, to, same = () => true) {
+  const i = names.indexOf(n);
+  const j = names.indexOf(to);
+  if (i < 0 || j < 0 || i === j || !same(to, n)) return null;
+  const r = names.slice();
+  r.splice(i, 1);
+  r.splice(j, 0, n);
+  return r;
+}
 const CIV_ORDER = ["光", "水", "闇", "火", "自然"];
 function typeRank(c) {
   const t = (c && c.t) || "";
