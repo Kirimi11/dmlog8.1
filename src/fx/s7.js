@@ -367,6 +367,10 @@ function parseOne(s) {
   // ---- タップして置く ----
   if (/^(?:バトルゾーンに(?:置く|出す)時、この(?:カード|クリーチャー)は|このクリーチャーをバトルゾーンに出す時、|このクリーチャーは、?バトルゾーンに)タップして置く$/.test(s)) return [{ k: "tapin", who: "self" }];
   if (/^相手のクリーチャーは、?バトルゾーンに出す時、?タップして置く$/.test(s)) return [{ k: "tapin", who: "opp" }];
+  if ((m = s.match(/^自分の(.{1,30}?)は、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?(?:置かれる|出る)$/))) { // 担当 常在2
+    const x = fl(m[1]);
+    if (x) return [{ k: "tapin", who: "team", x }];
+  }
   if ((m = s.match(new RegExp(`^相手は、?(${CIV}(?:または${CIV})*)のクリーチャーをバトルゾーンに出す時、そのクリーチャーはタップして置く$`)))) return [{ k: "tapin", who: "opp", civ: m[1].split("または") }];
   if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに(?:出す時)?タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];
   if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに出す時タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];

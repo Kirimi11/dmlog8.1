@@ -3551,7 +3551,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s.cards[id] && s.cards[id].c;
     if (!c || !isCreature(c)) return false;
     if (s7Rules(c).some((r) => r.k === "tapin" && r.who === "self" && !r.lbl)) return true;
-    const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && r.who === "all" && !r.lbl && !bzCivs(c).includes(r.notCiv)));
+    const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && !r.lbl && ((r.who === "all" && !bzCivs(c).includes(r.notCiv)) || (r.who === "team" && s7Fits(r.x, c))))); // 担当 常在2：team（自分の「KW」を持つクリーチャーはタップして置かれる）
     if (hit != null) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[hit].n}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return hit != null;
   };
