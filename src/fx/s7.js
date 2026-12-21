@@ -21,6 +21,7 @@ import { s5Watchers } from "./s5.js";
 import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
+import { shieldBans } from "./statban.js";
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
@@ -143,7 +144,7 @@ export function s7CondOn(t0, v) {
     const n = cnt(v.battle, m[1]);
     return n == null ? null : n === 0;
   }
-  if ((m = t.match(/^自分の他の(.{0,16}?)がバトルゾーンにあれば$/))) {
+  if ((m = t.match(/^(?:バトルゾーンに)?自分の他の(.{0,16}?)が(?:バトルゾーンに)?(?:あれば|いれば)$/))) {
     const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1] || "クリーチャー");
     return n == null ? null : n > 0;
   }
@@ -258,14 +259,21 @@ function parseOne(s) {
       return out;
     }
     // 「このクリーチャーは、呪文によって相手に選ばれない」（s2 と同じ）・「自分の X は、呪文によって相手に選ばれない」・「相手は呪文によってこのクリーチャーを選べない」・「すべてのプレイヤーは、〜このクリーチャーを選べない」
+    // 担当 常在2：頭に条件（「自分の他のオラクルがあれば、」など）があっても読む
+    let cnd = null;
+    if (!pre && (m = t.match(new RegExp(`^${COND}、(?=(?:このクリーチャー|自分の|名前に|相手は|すべてのプレイヤーは))`)))) (cnd = m[1]), (t = t.slice(m[0].length));
     if ((m = t.match(/^(このクリーチャー|自分の.{1,40}?|名前に《[^》]+》とある自分のクリーチャー)は、?(?:すべて、?)?(?:(.{2,40}?)(?:によって|で)、?)?相手(?:に|によって)選ばれない$/))) {
       const wo = whoOf(m[1].replace(/^名前に《([^》]+)》とある自分のクリーチャー$/, "名前に《$1》とあるクリーチャー"));
-      out.push(wo ? { k: "sel", ...wo, by: parseBy(m[2]), cond: null, turn } : { k: "manual", cat: "sel" });
+      out.push(wo ? { k: "sel", ...wo, by: parseBy(m[2]), cond: cnd, turn } : { k: "manual", cat: "sel" });
       return out;
     }
     if ((m = t.match(/^(相手|すべてのプレイヤー)は、?(?:(.{2,40}?)(?:によって|で)、?)?このクリーチャーを(?:(呪文)で)?選べない$/))) {
-      out.push({ k: "sel", who: "self", by: parseBy(m[2] || m[3]), cond: null, turn, all: m[1] !== "相手" });
+      out.push({ k: "sel", who: "self", by: parseBy(m[2] || m[3]), cond: cnd, turn, all: m[1] !== "相手" });
       return out;
+    }
+    if ((m = t.match(/^相手は、?(自分の.{1,30}?)を選べない$/))) {
+      const wo = whoOf(m[1]);
+      if (wo) return [{ k: "sel", ...wo, by: null, cond: cnd, turn }];
     }
     if ((m = t.match(/^自分の(.{1,30}?)は攻撃もブロックもされず、(.{2,30}?)(?:によって|で)相手に選ばれない$/))) {
       const x = fl(m[1]);
@@ -480,7 +488,8 @@ function replRaw(card) {
   for (const s0 of sentsS7(card)) {
     const { lbl, s } = splitLbl(s0);
     if (lbl) continue;
-    let m = s.match(new RegExp(`^(?:(このクリーチャーまたは)?(?:これが|このクリーチャーが)?(?:(自分の(?:他の)?[^、。「」]{0,24}?)が)?)?(破壊される|バトルゾーンを離れる|離れる)時、(?:${COND}、)?(?:(?:その|この)クリーチャーを)?(?:墓地に置く|墓地の|バトルゾーンを離れる|離れる)?かわりに、?(.+?)(てもよい)?$`));
+    // 担当 常在2：「名前に《X》とある自分のクリーチャー」「自分の「KW」を持つクリーチャー」も主語に
+    let m = s.replace(/^(?:自分の、?)?名前に《([^》]+)》とある自分の(クリーチャー)が/, "自分の名前に《$1》とある$2が").replace(/^自分の「([^」]+)」を持つクリーチャーが/, "自分の「$1」を持つクリーチャーが").match(new RegExp(`^(?:(このクリーチャーまたは)?(?:これが|このクリーチャーが)?(?:(自分の(?:他の)?(?:[^、。「」]|「[^」]+」){0,24}?)が)?)?(破壊される|バトルゾーンを離れる|離れる)時、(?:${COND}、)?(?:(?:その|この)クリーチャーを)?(?:墓地に置く|墓地の|バトルゾーンを離れる|離れる)?かわりに、?(.+?)(てもよい)?$`));
     if (!m) continue;
     const [, both, team, ev0, cond, body0, may] = m;
     const body = body0.replace(/置い$/, "置く").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/^(?:このクリーチャーを|そのクリーチャーを|それを)/, "");
@@ -509,7 +518,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }

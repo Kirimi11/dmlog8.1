@@ -1974,7 +1974,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       shieldBans(oc).forEach((r) => shieldBanOn(r, "opp", { ownerTurn: !myTurn, condOk: (t) => s7CondAll(t, s7OppView(null)) }) && rules.push({ ...r, src: b.n }));
     });
     if (!rules.length) return [];
-    return undoShieldPut(prev, n, (id, z) => rules.some((r) => !r.fromBattle || z === "battle"));
+    return undoShieldPut(prev, n, (id, z) => { const r = rules.find((r) => !r.fromBattle || z === "battle"); return r ? r.to || true : false; }); // 担当 常在2：to があれば、そのゾーンへ
   };
   const change = (label0, fn) => {
     const n = clone(live.current);
@@ -1999,7 +1999,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
     tamaCreFix(n);
     let label = label0;
-    if (sbBack.length) label += `（シールドゾーンにカードを置けないので、${sbBack.length}枚は元の場所に残る）`;
+    if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
     { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
     // 担当 s4：離れるかわりに払って残る置換を選ぶ（動かさずに止めたもの）
     if (n.s4Pend) {

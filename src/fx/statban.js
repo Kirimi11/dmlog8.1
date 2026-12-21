@@ -20,6 +20,12 @@ export function shieldBans(card) {
         out.push({ who: m[3] === "相手は" ? "opp" : m[3] === "自分は" ? "me" : "both", turn: m[1] === "自分" ? "me" : m[1] === "相手" ? "opp" : null, cond: m[2] || null, fromBattle: false, text: s });
         continue;
       }
+      // 担当 常在2：「相手のターン中に、相手が自身のシールドゾーンにカードを置く時、かわりに墓地（マナゾーン）に置く」→ to つき
+      m = s.match(/^(?:(自分|相手)のターン中に?、)?(相手|自分)が(?:カードを)?(?:自身の)?シールドゾーンに(?:カードを)?置く時、かわりに(墓地|マナゾーン)に置く$/);
+      if (m) {
+        out.push({ who: m[2] === "相手" ? "opp" : "me", turn: m[1] === "自分" ? "me" : m[1] === "相手" ? "opp" : null, cond: null, fromBattle: false, to: m[3] === "墓地" ? "grave" : "mana", text: s });
+        continue;
+      }
       m = s.match(/^バトルゾーンにある(相手の|自分の)?クリーチャーは、?シールドゾーンに置けない$/);
       if (m) out.push({ who: m[1] === "相手の" ? "opp" : m[1] === "自分の" ? "me" : "both", turn: null, cond: null, fromBattle: true, text: s });
     }
@@ -46,8 +52,16 @@ export function undoShieldPut(prev, n, ban) {
   const pull = (id) => Object.keys(n.z).forEach((k) => Array.isArray(n.z[k]) && n.z[k].includes(id) && (n.z[k] = n.z[k].filter((x) => x !== id)));
   for (const id of added) {
     const z = zoneOf(prev, id);
-    if (!z || z === "shield" || !ban(id, z)) continue;
+    const b = z && z !== "shield" ? ban(id, z) : false;
+    if (!b) continue;
     pull(id);
+    if (typeof b === "string") {
+      // 置くかわりに別のゾーンへ（担当 常在2）。下にあったカードもいっしょに
+      n.z[b] = [...(n.z[b] || []), id, ...((n.cards[id] && n.cards[id].under) || [])];
+      if (n.cards[id]) n.cards[id] = { ...n.cards[id], under: [], tap: false };
+      back.push(id);
+      continue;
+    }
     const at = prev.z[z].indexOf(id);
     const arr = (n.z[z] || []).slice();
     arr.splice(Math.min(at, arr.length), 0, id);
