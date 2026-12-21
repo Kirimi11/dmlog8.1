@@ -22,6 +22,7 @@ import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
+import { brkStrigOnly } from "./handprot.js"; // 担当 常在2
 import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak } from "./handprot.js";
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
@@ -547,6 +548,7 @@ const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
+  if (/^このクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに見せる$/.test(s) && brkStrigOnly(card)) return true; // 担当 常在2：P・サファイア（対戦）
   if (/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から\d+枚を、?(?:持ち主の)?墓地に置く$/.test(s)) return true; // 担当 常在2：handprot の brkMill（対戦）
   if (/^相手のクリーチャーがこのクリーチャーと(?:の)?バトル(?:によって|で|して)破壊される時、(?:相手は)?(?:そのクリーチャーを(?:自身の|持ち主の)?墓地に置くかわりに(?:持ち主の)?(?:マナゾーン|山札の一番下)に置く|破壊するかわりにタップする)$/.test(s)) return true; // 担当 常在2：handprot の battleLoseTo（対戦のバトルで）
   if (/^自分の他の、?名前に[《「][^》」]+[》」]とある(?:エグザイル・)?クリーチャーを(?:バトルゾーンに)?出すことはできない$/.test(s)) return true; // 担当 常在2：fx/a20.js の exileBlocked
