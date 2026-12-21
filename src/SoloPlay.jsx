@@ -10619,6 +10619,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f2 = parseFilter(c.evoFrom);
       return neg(!!src && !!s0.cards[src] && (s0.cards[src].under || []).some((u) => s0.cards[u] && (f2.loose || matchFilter(f2, s0.cards[u].c, "under") || refMatch(c.evoFrom, s0.cards[u].c))));
     }
+    if (c.movedMin != null) { const mv = ((ctx && ctx.moved) || []).filter((id) => s0.cards[id]); const cnt = c.movedW ? mv.filter((id) => refMatch(c.movedW, s0.cards[id].c)).length : mv.length; const r = cnt >= c.movedMin; return neg(c.inv ? !r : r); } // 271
     if (c.movedW) {
       // 「こうして〜をマナゾーンに置いたら」：そのゾーンへ置いたカード（movedTo）があれば、そちらで調べる（もう1枚を山札の下に置いた後でも）
       const mv = (ctx && c.movedZ && ctx.movedTo && ctx.movedTo[c.movedZ]) || (ctx && ctx.moved) || [];
