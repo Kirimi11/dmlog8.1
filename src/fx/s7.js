@@ -242,7 +242,7 @@ function rulesRaw(card) {
   const out = [];
   for (const s0 of sentsS7(card)) {
     const { lbl, s } = splitLbl(s0);
-    for (const r of parseOne(s)) out.push({ ...r, lbl, text: s0 });
+    for (const r of parseOne(s.replace(/^これを装備したクリーチャーに「[^」]+」を与え、攻撃中、そのクリーチャーは破壊されない$/, "これを装備したクリーチャーは攻撃中、破壊されない"))) out.push({ ...r, lbl, text: s0 }); // 担当 常在2：与える能力は staticBuffs が読む
   }
   return out;
 }
@@ -395,7 +395,7 @@ function parseOne(s) {
     {
       const r2 = stayMore(t);
       if (r2) {
-        const wo = whoOf(r2.w);
+        const wo = r2.w === "これを装備したクリーチャー" ? { who: "equip" } : whoOf(r2.w); // 担当 常在2：ウエポンの装備先
         if (wo) return [{ k: "stay", ...wo, ev: r2.ev, notGrave: false, untap: false, cond: [pre, r2.cond].filter(Boolean).join("、") || null, turn, ...r2.o }];
       }
     }
@@ -434,7 +434,7 @@ function parseOne(s) {
 // 担当 常在2：とどまる（離れない・破壊されない）の、主語・原因・期間つきの言い方 → { w, ev, cond, o: { by, notDestroy, battle, notBl, newTurn, pmax, toOnly } }（読めなければ null）
 const BY_RX = "相手の(?:、)?(呪文の効果|呪文|クリーチャーの能力または(?:相手の)?呪文|呪文またはクリーチャーの能力|クリーチャーの能力|カードの効果|効果)(?:によって|で)、?";
 const byOf = (w) => (/呪文/.test(w) && /クリーチャー/.test(w) ? "crspell" : /呪文/.test(w) ? "spell" : /クリーチャー/.test(w) ? "cr" : "opp");
-const SUBJ = "(このクリーチャー|自分の(?:他の)?[^、。はが]{1,24}?|名前に《[^》]+》とある自分のクリーチャー)";
+const SUBJ = "(このクリーチャー|これを装備したクリーチャー|自分の(?:他の)?[^、。はが]{1,24}?|名前に《[^》]+》とある自分のクリーチャー)";
 function stayMore(t0) {
   let t = t0,
     m,
@@ -457,6 +457,7 @@ function stayMore(t0) {
       else if ((k = mid.match(/^破壊以外の方法で、?/))) (o.notDestroy = true), (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^バトルに負けた時以外、?/))) (o.notBl = true), (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^(?:バトル中|バトルで|バトルによって)、?/))) (o.battle = true), (mid = mid.slice(k[0].length));
+      else if ((k = mid.match(/^攻撃中(?:は)?、?/))) (o.atk = true), (mid = mid.slice(k[0].length)); // 担当 常在2：無敵王剣 ギガハート
       else if ((k = mid.match(/^(?:バトルゾーンに)?(?:出た|召喚された)ターン(?:の間)?、?/))) (o.newTurn = true), (mid = mid.slice(k[0].length));
       else if ((k = mid.match(/^パワーが(\d+)以下の間、?/))) (o.pmax = +k[1]), (mid = mid.slice(k[0].length));
       else break;
@@ -544,6 +545,8 @@ const S2_NOTE = /(?:できない|できず|されない|されず|選ばれな�
 const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
+  if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
+  if (/^(?:(?:相手|自分)のターン中、)?(?:相手|自分)が(?:自身の)?(?:手札以外から)?(?:自身の)?マナゾーンにカードを置く時、かわりに(?:持ち主の)?(?:墓地|山札の下|手札)に置く$/.test(s)) return true; // 担当 常在2：handprot の manaRedirect // 担当 常在2：SoloPlay の対戦の盤面（qa）で止める
   if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
   const one = { ...card, e: s + "。", b: [] };
   try {

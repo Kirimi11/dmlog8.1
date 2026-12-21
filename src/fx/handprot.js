@@ -53,3 +53,17 @@ export function noBreak(card) {
   if (!card || !card.e) return false;
   return nk(card.e).split("\n").some((l) => l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。").some((s) => /^このクリーチャーは、?シールドを(?:ブレイクできない|ブレイクすることができない|(?:1|ひと)つもブレイクしない)$/.test(s)));
 }
+
+// 担当 常在2：「相手のターン中、相手が自身の手札以外から自身のマナゾーンにカードを置く時、かわりに墓地に置く」（星空に浮かぶニンギョ）
+//   manaRedirect(card) → [{ who: "opp" | "me", turn: "owner" | null, notHand, to }]（who＝影響を受けるプレイヤー：カードの持ち主から見て）
+export function manaRedirect(card) {
+  if (!card || !card.e) return [];
+  const out = [];
+  for (const l of nk(card.e).split("\n"))
+    for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
+      const m = s.match(/^(?:(相手|自分)のターン中、)?(相手|自分)が(?:自身の)?(手札以外から)?(?:自身の)?マナゾーンにカードを置く時、かわりに(?:持ち主の)?(墓地|山札の下|手札)に置く$/);
+      if (!m) continue;
+      out.push({ who: m[2] === "相手" ? "opp" : "me", turn: m[1] ? (m[1] === m[2] ? "owner" : "other") : null, notHand: !!m[3], to: { 墓地: "grave", 山札の下: "deckbottom", 手札: "hand" }[m[4]] });
+    }
+  return out;
+}
