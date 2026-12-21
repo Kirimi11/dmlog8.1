@@ -5706,6 +5706,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       { const xs = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id); const nn = xs.filter((w) => s0.cards[w].c && /これをクロスしたクリーチャーのパワーは、そのクリーチャーにクロスされているクロスギア1枚につき、\+1000される/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length; if (nn) res[id].power += 1000 * nn * xs.length; } // 常在2：天装 ニチリーン・ニョライ
       { const no = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].c && /これをクロスしたクリーチャーのパワーは、そのクリーチャーのコストの数だけ\+1000され/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length; if (no) res[id].power += 1000 * no * (parseInt(s0.cards[id].c.k, 10) || 0); } // 常在2：鬼装 オーガ・フィスト
+      // 常在2：「このクリーチャーがリンクしている間、シールドをさらに1枚ブレイクする」（極大左神 マックス）
+      if (/このクリーチャーがリンクしている間、シールドをさらに1枚ブレイクする/.test(lines) && s0.cards[id].link != null && s0.z.battle.includes(s0.cards[id].link)) res[id].bplus = (res[id].bplus || 0) + 1;
+      // 常在2：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーすべてのパワーを+Nする」（裁キノ聖堂 レ・リョーカク）
+      s0.z.shield.forEach((g) => { const gc = s0.cards[g]; const pm = gc && gc.up && gc.c && String(gc.c.e || "").normalize("NFKC").match(/このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーすべてのパワーを\+(\d+)する/); if (pm) res[id].power += +pm[1]; });
       // 常在2：クロスギア1枚につき追加ブレイク（維新の超人）・タップしている間、クロスギアをクロスしている自分のクリーチャーは追加ブレイク（鬼神装甲クロウ・トドロキ）
       if (/このクリーチャーにクロスされたクロスギア1枚につき、シールドをさらに1枚ブレイクする/.test(lines)) res[id].bplus = (res[id].bplus || 0) + s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id).length;
       if (s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id)) res[id].bplus = (res[id].bplus || 0) + s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].up !== false && s0.cards[w].tap && s0.cards[w].c && /このクリーチャーがタップされている時、クロスギアをクロスしている自分のクリーチャーはすべて、シールドをさらに1枚ブレイクする/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length;
