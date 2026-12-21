@@ -7419,8 +7419,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // このターンだけの効果（パワー・能力の無視など）：相手のターンが終わるまで（＝次の自分のターンのはじめまで）
       const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
       const until = m.until === "turn" ? "mystart" : m.until === "mystart" ? "oppstart" : m.until === "oppstart" ? "mystart" : m.until || "mystart";
+      const bs0 = m.powerSet != null ? boardStats(live.current) : null; // 担当 常在2：「パワーをNにする」は、いまのパワーとの差を足す
       change(`${by}の効果：${names}${m.power ? `のパワーを${powDeltaTextH6(m.power)}` /* 担当 hunt6：-∞は「-∞」と出す */ : `に「${m.note || m.text}」`}`, (s) => {
-        s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.text || "", until, power: m.power || 0, kws: [], bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
+        s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.text || "", until, power: m.powerSet != null ? m.powerSet - ((bs0[id] || {}).power || 0) : m.power || 0, kws: [], bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
       });
       // パワーが0以下になったクリーチャーは破壊される
       const bs = boardStats(live.current);
