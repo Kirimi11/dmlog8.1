@@ -80,3 +80,14 @@ export function battleLoseTo(card) {
     }
   return null;
 }
+
+// 担当 常在2：「このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上からN枚を墓地に置く」（S級宇宙 アダムスキー）→ N（なければ 0）
+export function brkMill(card) {
+  if (!card || !card.e) return 0;
+  for (const l of nk(card.e).split("\n"))
+    for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
+      const m = s.match(/^このクリーチャーがシールドをブレイクする時(?:またはバトルに勝つ時)?、かわりに相手の山札の上から(\d+)枚を、?(?:持ち主の)?墓地に置く$/);
+      if (m) return +m[1];
+    }
+  return 0;
+}
