@@ -94,7 +94,9 @@ def work(r):
         alts = []
         for p, ids in by.items():
             for i in ids:
-                if len(ids) > 1 or prefix(r["id"]) == p:
+                # 名前の検索は部分一致なので、どの番号も詳細ページの名前で確かめる
+                # （同じ商品に名前の一部が同じ別のカードが1枚だけあると、それを別バージョンにしていた）
+                if True:
                     names, _ = detail(i)
                     if not any(norm(n) == target or norm(n.split("／")[0]) == target for n in names):
                         continue

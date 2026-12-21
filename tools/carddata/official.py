@@ -57,8 +57,8 @@ def work(name):
             if i not in ids: ids.append(i); img[i]=fn
         rec['n']=len(ids)
         target={norm(name),norm(first)}
-        if len(ids)==1: rec['id']=ids[0]
-        else:
+        # 検索は部分一致なので、1件だけでも名前を確かめる（《アビスベル＝ジャシン帝》で《至高の魂 アビスベル＝ジャシン帝》が出ていた）
+        if True:
             for i in ids[:10]:
                 dn=detail_name(i)
                 if any(norm(d) in target or norm(d.split('／')[0]) in target for d in dn):
