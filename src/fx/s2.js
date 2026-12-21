@@ -352,6 +352,8 @@ export function restrictNotesS2(card) {
       noStartUntap(one) ||
       /^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) ||
       handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) || shieldBans(one).length || // 担当 常在2：シールド化できない
+      /^相手は、?ターンを追加(?:できない|することはできない)$/.test(s) ||
+      /^相手は、?このクリーチャーをタップ(?:できない|することはできない)$/.test(s) || // 担当 常在2：対戦の盤面（nt）で選ばせない // 担当 常在2：SoloPlay の xturn で止める
       /^自分の他の、?名前に[《「][^》」]+[》」]とある(?:エグザイル・)?クリーチャー(?:は、?(?:バトルゾーンに)?出せない|を(?:バトルゾーンに)?出すことはできない)$/.test(s) || // 担当 常在2：fx/a20.js の exileBlocked
       (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
