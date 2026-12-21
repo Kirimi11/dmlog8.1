@@ -2599,6 +2599,18 @@ function parseBody0(text) {
       const r2 = parseSentence2(s.replace(/^(?:そうした(?:ら|場合|なら)|その後|かわりに)、/, ""), ctx);
       if (r2.length && !r2.some((x) => x.k === "manual" || x.k === "opp" || (x.k === "note" && x.memo))) r = r2;
     }
+    // 常在2：「このターン、（盤面の条件）していれば（なければ）、〜」：条件が読めて続きも読める時だけ（スキマ・デ・ミール・「朽ちれども!?」）
+    if (r.length && r.every((x) => x.k === "manual" || x.k === "opp" || (x.k === "note" && x.memo))) {
+      const tm = s.match(/^((?:この|その)ターン(?:中)?、[^、。]{2,40}?(?:ていれば|ていなければ|ていたら|ていなかったら))、(.+)$/);
+      const tc = tm && parseIf(tm[1]);
+      if (tc) {
+        const r3 = parseSentence2(tm[2], ctx);
+        if (r3.length && !r3.some((x) => x.k === "manual" || x.k === "opp" || (x.k === "note" && x.memo))) {
+          const g = ++gid;
+          r = [{ k: "if", c: tc, text: tm[1], g }, ...r3.map((x) => ({ ...x, ig: x.ig || g }))];
+        }
+      }
+    }
     // 「そうしたら、」の文は、直前の「〜してもよい」をしたときだけ
     if (/^(?:そうした(?:ら|場合|なら)|そしたら)、/.test(s)) r.forEach((x) => (x.ifPrev = true));
     // 「それ以外なら」「そうしなければ」：直前の「してもよい」をしなかったときだけ
