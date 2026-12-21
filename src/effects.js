@@ -4608,6 +4608,7 @@ export function playerGuards(card) {
 
     else if (/^(?:自分は攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
     else if ((m = r.match(/^相手のパワー(\d+)以下のクリーチャーは、?自分を攻撃できない$/))) out.push({ cond, maxPow: +m[1], text: l });
+    else if (/^自分は、?このクリーチャーよりパワーが小さいクリーチャーに攻撃されない$/.test(l)) out.push({ cond, ltSrc: true, text: l }); // 担当 常在2：大樹王 ギガンディダノス
   }
   return out;
 }
