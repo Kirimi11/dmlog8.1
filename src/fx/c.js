@@ -210,7 +210,9 @@ function extraC(s, ctx) {
     if (st) {
       const own = st.map((x) => ({ ...x, both: x.k === "all" ? true : x.both }));
       // 担当 常在2：相手のぶんが自動の手順にできるなら（山札の上から1枚目をマナ・シールドへ など）、頼まずに相手の画面で処理する。"all"（両方に効く手順）は自分の手順だけで足りる
-      const op = own.some((x) => x.k === "all" || x.both) ? null : eachOppSteps(s);
+      // 担当 常在2：「各プレイヤーは自身の手札と墓地を山札に加えてシャッフルする」など、両方に効く手順は相手の画面でも同じ手順を処理する
+      const h3ok = own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !x.ifPrev && !x.ig && !x.elsePrev);
+      const op = own.some((x) => x.k === "all" || x.both) ? (h3ok ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null) : eachOppSteps(s);
       return [...own, ...(op || [{ k: "opp", text: `相手も同じように：${s}` }])];
     }
   }

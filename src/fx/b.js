@@ -1043,7 +1043,8 @@ function b2(s0, ctx) {
   // 各プレイヤーが山札・手札を入れ替えた後の「それぞれ（カードを）5枚引く」
   if ((m = s.match(/^それぞれ、?(?:カードを)?(\d+)枚(まで)?(?:カードを)?引(く|いてもよい)$/))) {
     const upTo = !!m[2] || m[3] !== "く";
-    return [{ k: "draw", n: +m[1], ...(upTo ? { upTo: true, may: true } : {}) }, { k: "opp", text: `相手もカードを${m[1]}枚${upTo ? "まで" : ""}引く` }];
+    const dr = { k: "draw", n: +m[1], ...(upTo ? { upTo: true, may: true } : {}) };
+    return [dr, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ ...dr, may: !!upTo, upTo: !!upTo }], f: {}, tapf: null, cond: "", text: `相手もカードを${m[1]}枚${upTo ? "まで" : ""}引く` }]; // 担当 常在2：相手の画面で引く
   }
   return null;
 }
