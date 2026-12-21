@@ -175,6 +175,7 @@ function extraC7(s, ctx) {
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
   { const cm = s.match(/^【C7:CHOOSE2:(\w+):(\w+)】$/); if (cm) return [pickC7("battle", 1, "choose2", {}, "カード", `相手のカードを1枚選ぶ。相手はそれを${cm[1] === "mana" ? "マナゾーン" : cm[1]}か${cm[2] === "hand" ? "手札" : cm[2]}に置く`, { tos: [cm[1], cm[2]] })]; } // 283：ウェイブの伝説
   if (s === "【C7:REVPUT】") return [{ k: "fxc7", op: "opprevput", text: "相手は山札の上から進化ではないクリーチャーが出るまで表向きにし、それを出す（残りは山札の下）" }]; // 282：コマンダー・ラッキーロトファイブ
+  if (s === "【C7:DISCMIN】" || s === "【C7:DISCMAX】") { const mx = s === "【C7:DISCMAX】"; return [{ k: "fxc7", op: mx ? "oppdiscmax" : "oppdiscmin", text: `相手の手札から最もコストの${mx ? "大きい" : "小さい"}カード1枚を捨てさせる（同じならランダム）` }]; } // 292：ジェニー・ダーツ
   if (s === "【C7:MILLALL2】") return [{ k: "fxc7", op: "oppmill2", text: "相手は自身の山札を一番下の2枚を残してすべて墓地に置く" }]; // 281：絶対絶命 ガロウズ・ゴクドラゴン
   if (s === "【C7:BOTPUT】") return [{ k: "fxc7", op: "oppbotput", text: "相手は山札の一番下を表向きにし、進化ではないクリーチャーなら出してもよい" }]; // 281：サイバーX・ザナドゥ
   if (s === "【C7:MANACMP】") return [{ k: "fxc7", op: "oppmanacmp", text: "相手は、自身のマナゾーンのカードの枚数より大きいコストのクリーチャーをすべて手札に戻す" }]; // 280：得波!ウェイブMAX
@@ -472,6 +473,11 @@ export function fxc7Run(x, api) {
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       sendC7(api, x, "revput", {}, x.text);
       return [];
+    case "oppdiscmin":
+    case "oppdiscmax":
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, x.op === "oppdiscmax" ? "discmax" : "discmin", {}, x.text);
+      return [];
     case "oppmill2":
     case "oppbotput":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
@@ -748,6 +754,17 @@ export function fxc7Recv(m, api) {
       });
       return hit != null ? api.queue([api.effFor(hit, "creature")].filter(Boolean)) : [];
     } // 282
+    case "discmin":
+    case "discmax": {
+      const h = s0.z.hand.slice();
+      if (!h.length) return fl("手札がありません");
+      const cs = h.map((i) => costN(s0.cards[i].c));
+      const want = m.rop === "discmax" ? Math.max(...cs) : Math.min(...cs);
+      const cand = h.filter((i, j) => cs[j] === want);
+      const pick = cand[Math.floor(Math.random() * cand.length)];
+      api.change(`${by}の効果：手札の《${s0.cards[pick].n}》（コスト${want}）を捨てる`, (s) => api.place(s, pick, "grave"));
+      return fl(`《${s0.cards[pick].n}》を捨てました`);
+    } // 292
     case "mill2": {
       const n = Math.max(0, s0.z.deck.length - 2);
       if (!n) return fl("山札は2枚以下なので、そのまま");

@@ -488,6 +488,7 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の[^、。]{1,20}が攻撃する時、)そのクリーチャーはパワーを\+(\d+)され、バトル中破壊されない。/g, "$1【ATKPWIMM:$2】。"); // 266：完全攻撃革命
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
+  t = t.replace(/相手の手札から最もコストの(小さい|大きい)カード1枚を捨てさせる。(?:（複数あるなら、その中からランダムに1枚）)?/g, (m0, a) => (a === "大きい" ? "【C7:DISCMAX】。" : "【C7:DISCMIN】。")); // 292：ジェニー・ダーツ
   t = t.replace(/その後、相手のクリーチャーを1体選んでもよい。そのGRクリーチャーと、選んだ相手のクリーチャーをバトルさせる。/g, "その後、相手のクリーチャーを1体選び、出したクリーチャーとバトルさせてもよい。"); // 291：KAMASE-BURN!
   t = t.replace(/(^|\n)自分のクリーチャーが出た時、または自分が呪文を唱えた時、(次のうちいずれか1つを選ぶ。)((?:\n[▶►][^\n]*)+)/g, "$1自分のクリーチャーが出た時、$2$3\n自分が呪文を唱えた時、$2$3"); // 291：終絶電融 パワーロビン
   t = t.replace(/相手のクリーチャーを1体選ぶ。その後、このターンに自分が唱えた他の呪文1枚につき、相手のクリーチャーをさらに1体選ぶ。次の自分のターンのはじめまで、それらは攻撃もブロックもできない。/g, "【MITAMA】。"); // 291：連続魔導技術 ミタマ
@@ -3119,8 +3120,8 @@ export function parseFace(e, kind) {
       if (modeIf) {
         const g = ++gid;
         steps.push({ k: "if", c: { ...modeIf.c, neg: false }, text: modeIf.text, g });
-        steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
-      } else steps.push({ ...(gWin ? { gg: gWin.g } : {}), k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })), ...(alt ? { alt } : {}) });
+        steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : o, steps: st }; }), ...(alt ? { alt } : {}) });
+      } else steps.push({ ...(gWin ? { gg: gWin.g } : {}), k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : o, steps: st }; }), ...(alt ? { alt } : {}) });
       return steps;
     }
     return parseBody(body);
@@ -4303,7 +4304,7 @@ export function shieldWatchers(card) {
     if (opts.length && mi >= 0) {
       const head = sents[mi].replace(/、?(?:その後、)?(?:そうしたら、)?次の(?:うち|中から)[^。]*?選[^。]*。?$/, "");
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
-      steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => ({ text: o, steps: parseBody(o) })) }];
+      steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : o, steps: st }; }) }];
     } else steps = parseBody(m[1]);
     if (steps.length) out.push({ text: m[1], steps, up, hand });
   }
