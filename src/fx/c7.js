@@ -173,6 +173,7 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  { const cm = s.match(/^【C7:CHOOSE2:(\w+):(\w+)】$/); if (cm) return [pickC7("battle", 1, "choose2", {}, "カード", `相手のカードを1枚選ぶ。相手はそれを${cm[1] === "mana" ? "マナゾーン" : cm[1]}か${cm[2] === "hand" ? "手札" : cm[2]}に置く`, { tos: [cm[1], cm[2]] })]; } // 283：ウェイブの伝説
   if (s === "【C7:REVPUT】") return [{ k: "fxc7", op: "opprevput", text: "相手は山札の上から進化ではないクリーチャーが出るまで表向きにし、それを出す（残りは山札の下）" }]; // 282：コマンダー・ラッキーロトファイブ
   if (s === "【C7:MILLALL2】") return [{ k: "fxc7", op: "oppmill2", text: "相手は自身の山札を一番下の2枚を残してすべて墓地に置く" }]; // 281：絶対絶命 ガロウズ・ゴクドラゴン
   if (s === "【C7:BOTPUT】") return [{ k: "fxc7", op: "oppbotput", text: "相手は山札の一番下を表向きにし、進化ではないクリーチャーなら出してもよい" }]; // 281：サイバーX・ザナドゥ
@@ -788,6 +789,13 @@ export function fxc7Recv(m, api) {
       const opt = (d, h) => ({ text: `${nm(s0, d)}を破壊し、${nm(s0, h)}を手札に戻す`, steps: [{ k: "all", from: "battle", to: "grave", bottom: false, may: false, f: {}, only: [d], cond: nm(s0, d) }, { k: "all", from: "battle", to: "hand", bottom: false, may: false, f: {}, only: [h], cond: nm(s0, h) }] });
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれた2体のうち、どちらを破壊するか選ぶ（もう1体は手札へ）", options: [opt(two[0], two[1]), opt(two[1], two[0])] }], "oppfx")]);
     } // 277
+    case "choose2": {
+      const id = ids.find((i) => s0.z.battle.includes(i));
+      if (id == null) return fl("対象がありませんでした");
+      const ZJ = { mana: "マナゾーンに置く", hand: "手札に戻す", grave: "墓地に置く", deck: "山札の上に置く" };
+      const tos = m.tos || ["mana", "hand"];
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}をどうするか選ぶ`, options: tos.map((t) => ({ text: ZJ[t] || t, steps: [{ k: "all", from: "battle", to: t, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }] })) }], "oppfx")]);
+    } // 283
     case "destTop": {
       const id = ids.find((i) => s0.z.battle.includes(i));
       if (id == null) return fl("対象がありませんでした");
