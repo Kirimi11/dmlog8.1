@@ -159,7 +159,11 @@ export function extra_b7(s0) {
       { k: "pick", from: "grave", from2: "mana", n: 99, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: {}, onlyMoved: true, cond: "このターンにバトルゾーンから墓地・マナゾーンに置かれた自分のカード" },
     ];
   // アクア工作員 シャミセン（normB7 で分けた相手のぶん）
-  if ((m = s.match(/^【B7:OPPDD:(\d+):(\d+)】。?$/))) return [{ k: "opp", text: `相手も同じく：カードを${m[1]}枚引いてもよい。そうしたら、自身の手札を${m[2]}枚捨てる` }];
+  if ((m = s.match(/^【B7:OPPDD:(\d+):(\d+)】。?$/))) {
+    const st = parseBody(`カードを${m[1]}枚引いてもよい。そうしたら、自分の手札を${m[2]}枚捨てる。`); // 担当 常在2：相手の画面で、引くか相手が決める
+    if (st && st.length === 2 && st.every((x) => x.k !== "manual" && x.k !== "opp")) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: `相手も同じく：カードを${m[1]}枚引いてもよい。そうしたら、自身の手札を${m[2]}枚捨てる` }];
+    return [{ k: "opp", text: `相手も同じく：カードを${m[1]}枚引いてもよい。そうしたら、自身の手札を${m[2]}枚捨てる` }];
+  }
   // 「このターン、次に自分の手札に加えるシールドのカードはすべて「S・トリガー」を得る」（ピュアガゼルスター）（仮：このターンに手札に加えるシールドカードすべて）
   if (/^このターン、次に自分の手札に加えるシールドのカードはすべて「S・トリガー」を得る。?$/.test(s)) return [{ k: "strigall", until: "turn", w: "", text: "このターン、手札に加えるシールドカードすべてに「S・トリガー」を与える" }];
   // 「相手のターン中に、このクリーチャーが破壊された時、そのターン自分が手札に加えるシールドカードはすべて「S・トリガー」を得る」（純白の翼 キグナシオン）
