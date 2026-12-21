@@ -561,6 +561,7 @@ const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
+  if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(s)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍（SoloPlay のターンのはじめ）
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(s)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く$/.test(s)) return true; // 担当 常在2：ベイB セガーレ（SoloPlay の place）
   if (/^S\s*[−\-―]/.test(s) && /スーパー・S・トリガー/.test(String(card.e || ""))) return true; // 担当 常在2：S能力の行は出た時・唱えた時に【SST】で処理
@@ -741,5 +742,6 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
+  if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(k)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍
   return s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && splitLbl(r.text).s === k.replace(/^[^、。:：]{1,12}[:：―−-]/, (a) => (INLINE_LBL.test(a.slice(0, -1)) ? "" : a))) || s7Rules(card).some((r) => r.k !== "manual" && !r.lbl && r.text === k);
 }

@@ -2068,6 +2068,7 @@ export function parseSentence2(s, ctx) {
     const per = pq && perOf(pq[1]);
     if (per && per.moved) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: "turn", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", dynPow: { per, n: +pq[2].replace("−", "-") }, text: String(s).replace(/。$/, "") }];
   }
+  if (/^相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない。?$/.test(String(s))) return [{ k: "note", text: "（相手のマナゾーンのアンタップは、相手の画面で数を限ります）" }]; // 担当 常在2：卍月 ガ・リュザーク 卍（SoloPlay のターンのはじめ）
   // 担当 常在2：「AするかBする」（自分が選ぶ）→ どちらか1つを選ぶ（封魔魂具バジル・奇面王機ボーンキラー・魔弾 ソード・ランチャー）
   {
     const eo = String(s).match(/^(?!相手は)([^。]{4,60}?(?:破壊する|捨てさせる|引く))か、([^。]{4,80}?(?:破壊する|捨てさせる|引く|置く|戻す))。?$/);
