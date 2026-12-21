@@ -194,7 +194,8 @@ function extraC6(s, ctx) {
         hyperbg: "バトルゾーンと墓地にある自分のカードをすべて超次元ゾーンに置く",
         manacost: "自分のマナゾーンの枚数以上のコストを持つ自分のクリーチャーをすべて、山札の下に置く",
       };
-      return [{ k: "fxc6", op: "each", what: m[1], word: m[2] || "", text: T[m[1]] }, { k: "opp", text: `相手も同じく：${T[m[1]]}` }];
+      const st = { k: "fxc6", op: "each", what: m[1], word: m[2] || "", text: T[m[1]] };
+      return [st, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [st], f: {}, tapf: null, cond: "", text: `相手も同じく：${T[m[1]]}` }]; // 担当 常在2：相手の画面で同じ手順
     }
   }
   if (s === "【C6:SHSWAP】") {

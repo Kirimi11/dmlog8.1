@@ -67,7 +67,10 @@ export function extra_d8(s0, ctx) {
     return [{ k: /もよい$/.test(s) ? "fxd8m" : "fxd8", op: "gachiPut", may: /もよい$/.test(s), gg: ctx.gachi.g, text: "ガチンコ・ジャッジで見せたクリーチャーを、山札の下に置くかわりにバトルゾーンに出す" }];
   // 「各プレイヤーは、サイキックでもドラグハートでもないクリーチャーをすべて、超次元ゾーンから出す」（生ける屍）
   if (/^各プレイヤーは、サイキックでもドラグハートでもないクリーチャーをすべて、超次元ゾーンから出す$/.test(s))
-    return [{ k: "all", from: "hyper", to: "battle", bottom: false, tap: false, may: false, f: { type: "クリーチャー", notWords: ["サイキック", "ドラグハート"] }, cond: "サイキックでもドラグハートでもないクリーチャー" }, { k: "opp", text: "相手も同じく：サイキックでもドラグハートでもないクリーチャーをすべて、超次元ゾーンから出す" }];
+  {
+    const a = { k: "all", from: "hyper", to: "battle", bottom: false, tap: false, may: false, f: { type: "クリーチャー", notWords: ["サイキック", "ドラグハート"] }, cond: "サイキックでもドラグハートでもないクリーチャー" };
+    return [a, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [a], f: {}, tapf: null, cond: "", text: "相手も同じく：サイキックでもドラグハートでもないクリーチャーをすべて、超次元ゾーンから出す" }]; // 担当 常在2：相手の画面で同じ手順
+  }
   // 「プレイヤーを1人選び、そのプレイヤーの墓地を持ち主の超次元ゾーンに置いてもよい」（芸魔紅虎 カラクレナイゴ）
   if (/^プレイヤーを1人選び、そのプレイヤーの墓地を持ち主の超次元ゾーンに置いてもよい$/.test(s))
     return [

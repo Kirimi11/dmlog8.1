@@ -773,6 +773,16 @@ export function eachOppSteps(s) {
     return null;
   }
 }
+// 担当 常在2：「各プレイヤーは〜」で相手のぶんが頼むままのとき、自分の手順が相手のぶんも動かしていれば（煉獄の開放）頼まない。
+// 自分のゾーンだけを動かす手順なら、相手の画面で同じ手順を処理する（生ける屍など）
+function eachOppMirror(r, op, s0) {
+  if (!(op.length === 1 && op[0].k === "opp")) return op;
+  if (!/相手/.test(String(s0)) && r.some((x) => x.k === "oact" && x.who !== "me")) return [];
+  const OK = new Set(["all", "shuffle", "draw"]);
+  if (!/その後|それぞれ|残り|最大/.test(String(s0)) && r.every((x) => OK.has(x.k) && !x.ifPrev && !x.ig && !x.elsePrev && !x.per && !(x.f && x.f.loose)))
+    return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: r.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じく：${String(s0).replace(/。$/, "")}` }];
+  return op;
+}
 function eachOppAll1(s, s0, ctx) {
   const t = s.replace(/^各プレイヤーは、?(?:それぞれ)?/, "相手は").replace(/(自分自身|自分|自身)の/g, "自身の").replace(/それぞれの/g, "持ち主の").replace(/(\d+)(体|枚|つ)ずつ/g, "$1$2"); // 担当 常在2：「1体ずつ選び」
   const oa = parseOppAct(t);
@@ -1731,11 +1741,11 @@ function parseSentenceCore(s0, ctx) {
   // 「各プレイヤーは自身の〜」：自分のぶんを処理し、相手のぶんは省略
   if ((m = s.match(/^各プレイヤーは、?(?:自身の|自分の)(.+)$/))) {
     const r = parseSentence2("自分の" + m[1].replace(/自身の/g, "自分の"), { ...ctx });
-    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppAll1(s, s0, ctx)];
+    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppMirror(r, eachOppAll1(s, s0, ctx), s0)];
   }
   if ((m = s.match(/^各プレイヤーは、?(?:それぞれ)?(.+)$/))) {
     const r = parseSentence2(m[1].replace(/自身の/g, "自分の"), { ...ctx });
-    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppAll1(s, s0, ctx)];
+    if (r.length && r.every((x) => x.k !== "manual" && x.k !== "opp")) return [...r, ...eachOppMirror(r, eachOppAll1(s, s0, ctx), s0)];
   }
   // 「自分のクリーチャーの数が相手より多ければ、〜」（G城など）：対戦では相手の盤面と比べる。一人回しでは相手の盤面がないので満たすものとして扱う
   if ((m = s.match(/^自分のクリーチャーの数が相手より(多|少な)ければ、(.+)$/))) {

@@ -211,7 +211,7 @@ function extraC(s, ctx) {
       const own = st.map((x) => ({ ...x, both: x.k === "all" ? true : x.both }));
       // 担当 常在2：相手のぶんが自動の手順にできるなら（山札の上から1枚目をマナ・シールドへ など）、頼まずに相手の画面で処理する。"all"（両方に効く手順）は自分の手順だけで足りる
       // 担当 常在2：「各プレイヤーは自身の手札と墓地を山札に加えてシャッフルする」など、両方に効く手順は相手の画面でも同じ手順を処理する
-      const h3ok = own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !x.ifPrev && !x.ig && !x.elsePrev);
+      const h3ok = !/その後|それぞれ|残り|最大/.test(s) && own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !(x.f && x.f.loose) && !x.ifPrev && !x.ig && !x.elsePrev);
       const op = own.some((x) => x.k === "all" || x.both) ? (h3ok ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null) : eachOppSteps(s);
       // 担当 常在2：「各プレイヤーは（自分のクリーチャー1体につき1枚）カードを引く（てもよい）」は、相手の画面で同じ手順（数は相手の盤面で数える・引くかは相手が決める）
       const op2 = !op && own.length && own.every((x) => x.k === "draw" && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
