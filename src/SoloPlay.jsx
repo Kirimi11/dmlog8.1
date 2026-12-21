@@ -3648,6 +3648,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, dr.to === "grave" ? "grave" : "deck", { ...o, force: true, bottom: dr.to === "deckbottom" });
       }
     }
+    // 担当 常在2：相手の《ダブル・リボルバードラゴン》「自分のターン中に、このクリーチャーがタップされていた場合、相手のクリーチャーがバトルゾーンに出る時、かわりに墓地に置かれる」
+    if (to === "battle" && from !== "battle" && !o.force && opt.auto && vs && oppSnapRef.current && vsTurnRef.current === "opp" && s.cards[id] && s.cards[id].c && isCreature(s.cards[id].c)) {
+      const rv = (oppSnapRef.current.battle || []).find((x) => x && x.n && x.tap && !x.sl && oppCard(x.n) && /自分のターン中に、このクリーチャーがタップされていた場合、相手のクリーチャーがバトルゾーンに出る時、そのクリーチャーはバトルゾーンに出るかわりに持ち主の墓地に置かれる/.test(String(oppCard(x.n).e || "").normalize("NFKC").replace(/\s+/g, "")));
+      if (rv) {
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${rv.n}》の効果で、《${s.cards[id].n}》はバトルゾーンのかわりに墓地へ`];
+        return place(s, id, "grave", { ...o, force: true });
+      }
+    }
     // 担当 常在2：相手の《ベイB セガーレ》「相手が、自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く」
     if (to === "battle" && from !== "battle" && !o.force && opt.auto && vs && oppSnapRef.current && s.cards[id] && s.cards[id].c && isCreature(s.cards[id].c)) {
       const k = parseInt(String(s.cards[id].c.k || "0").replace(/[^\d]/g, ""), 10) || 0;
