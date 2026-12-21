@@ -821,7 +821,7 @@ function parseOppAct(s) {
   if (/^相手のクリーチャーは(?:すべて)?、?次の相手のターンのはじめにアンタップしない。?$/.test(s)) return { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "frz", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: s.replace(/。$/, "") };
   if ((m = s.match(/^相手のマナゾーン(?:にある|の)カードをすべてタップ(する|し、次の相手のターンのはじめにアンタップしない)。?$/))) return { k: "oact", who: "all", zone: "mana", n: 99, upTo: false, may: false, to: "tap", f: {}, tapf: null, cond: "マナゾーンのカード", text: s.replace(/。$/, ""), ...(m[1] !== "する" ? { frz: true } : {}) };
   // 担当 常在2：「相手は（相手も）カードをN枚引く」→ 相手の山札の上からN枚を手札へ（相手の画面で動く）
-  if ((m = s.match(/^相手[はも]、?カードを(\d+)枚引く。?$/))) return { k: "oact", who: "top", zone: "deck", n: +m[1], may: false, to: "hand", f: {}, tapf: null, cond: "山札の上のカード", text: s.replace(/。$/, "") };
+  if ((m = s.match(/^相手[はも]、?カードを(\d+)枚引く。?$/))) return { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "draw", n: +m[1], may: false, upTo: false }], f: {}, tapf: null, cond: "", text: s.replace(/。$/, ""), h3may: false };
   // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
   // 「相手は自分自身の〜」「相手はバトルゾーンにある自身の〜」も同じ（担当 不具合さがし2）
   if ((m = s.match(new RegExp(`^相手は、?(?:バトルゾーンにある)?(?:自分)?自身の(.*?)(クリーチャー|エレメント|シールド|手札|マナゾーンのカード)(?:を|から)(\\d+)(?:体|つ|枚)(まで)?(?:選び、|、|選んで)?(?:持ち主の)?${OV}。?$`)))) { // 「自身の手札から7枚選び、捨てる」も（ニコル・ボーラス。照合4）
