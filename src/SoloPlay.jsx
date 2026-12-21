@@ -7762,6 +7762,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return flash(`${by}の効果：${tg.map((id) => `《${live.current.cards[id].n}》`).join("")}に封印が付きました`, 4000);
     }
     if (m.shtop && !live.current.z.shield.length) return flash(`${by}の効果：シールドがないので、シールドの上に置けません（何も起きません）`, 4000); // 担当 qa6：煌龍 サッヴァーク
+    // 常在2：「相手のカードの効果によって、自分のシールドは手札以外のゾーンに置かれない」（緑知銀 ジェンバン）・「自分のシールドが手札以外のゾーンに置かれる時、かわりにとどまる」（極幻空 ザハ・エルハ）
+    if (from === "shield" && m.to !== "hand" && !m.brk && ids.length) {
+      const lk = live.current.z.battle.find((b) => { const c = live.current.cards[b]; return c && c.up && c.c && !(c.seal || []).length && /(?:自分のシールドは、?手札以外のゾーンに置かれない|自分のシールドが、?シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる)/.test(cleanText(c.c.e || "")); });
+      if (lk != null) return flash(`《${live.current.cards[lk].n}》の効果で、シールドはシールドゾーンにとどまります（${by}の効果）`, 4500);
+    }
     const names0 = ids.map((id) => (live.current.cards[id].up || (from !== "shield" && m.to !== "shield") ? `《${live.current.cards[id].n}》` : null)); // 裏向きのシールドになるカードの名前は出さない
     const hid0 = names0.filter((x) => !x).length; // 担当 hunt4：名前を出さないカードは「シールド2つ」のようにまとめる（「シールドシールド」にしない）
     const names = names0.filter(Boolean).join("") + (hid0 ? `${names0.some(Boolean) ? "と" : ""}${from === "deck" ? "山札の上のカード" : "シールド"}${hid0 > 1 ? `${hid0}${from === "deck" ? "枚" : "つ"}` : ""}` : "");

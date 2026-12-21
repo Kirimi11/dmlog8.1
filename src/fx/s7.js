@@ -639,6 +639,7 @@ function doneElsewhere(card, s) {
   if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
   { const h = normH2Mad(s + "。"); if (h !== s + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（selfdisc で処理）
   if (/^(?:各ターン、)?自分が(?:はじめて)?カードを(?:1枚)?引く時、(?:1枚のかわりに|かわりにカードを|かわりに)2枚引いてもよい$/.test(s)) return true; // 常在2：SoloPlay の drawDblEff
+  if (/^(?:相手のカードの効果によって、)?自分のシールドは、?手札以外のゾーンに置かれない$|^自分のシールドが、?シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる$/.test(s)) return true; // 常在2：SoloPlay の vsApply（相手の効果でシールドが動く時）
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
