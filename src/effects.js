@@ -362,6 +362,8 @@ function cleanText0(e) {
   t = t.replace(/相手のアンタップしているクリーチャー(\d+)体を(?:持ち主の)?マナゾーンに置く。?/g, "相手のアンタップしているクリーチャーを$1体選び、持ち主のマナゾーンに置く。");
   // 担当 常在2：「各相手の手札をN枚ずつ見ないで選び、捨てさせる」（ネロマノフ）
   t = t.replace(/各相手の手札を(\d+)枚ずつ見ないで選び、捨てさせる/g, "相手の手札を$1枚見ないで選び、捨てさせる");
+  // 担当 常在2：「カードに能力が書かれていないクリーチャーを召喚した時、」（アクア・ティーチャー）→ 自分が〜
+  t = t.replace(/(^|\n)\s*(カードに能力が書かれていないクリーチャー)を召喚した時、/g, "$1自分の$2が召喚によって出た時、");
   // 真・天命王 ネバーエンド：「自分のドラゴンが攻撃する時、相手のクリーチャーを1体選びタップしてもよい。そのクリーチャーは次の相手のターンのはじめにアンタップされない」→ フリーズと同じ手順（そのクリーチャー＝選んだクリーチャー。攻撃しているクリーチャーではない）
   t = t.replace(/(が攻撃する時、)相手のクリーチャーを1体選び、?タップしてもよい。そのクリーチャーは、?次の相手のターンのはじめにアンタップされない。/g, "$1【FRZ:1】");
   // 「自分のシールドゾーンにあるカードを1枚マナゾーンに置く」（バクロ法師の封など）→「自分のシールドを1つ…」
@@ -459,6 +461,7 @@ export function parseFilter(phrase) {
   take(/^((?:(?:光|水|闇|火|自然)と)+(?:光|水|闇|火|自然))を(?:両方|すべて)?持つ/, (m) => (f.civAll = m[1].split("と")));
   // 「ドラゴンではないクリーチャー」：その言葉（種族など）を持たない
   take(/^、?無色(?:では|で)ない、?/, () => (f.notColorless = true));
+  take(/^(?:カードに)?能力(?:が書かれていない|のない|を持たない)/, () => (f.vanilla = true)); // 担当 常在2：能力の書かれていないクリーチャー
   take(/^、?(?!多色)([゠-ヿー・一-鿿A-Za-z0-9]{2,16}?)では(?:ない|なく)、?/, (m) => (f.notWord = m[1]));
   take(/^、?多色(?:では|で)ない、?/, () => (f.mono = true));
   take(/^(?:多色|多色の)/, () => (f.multi = true));
@@ -565,6 +568,7 @@ export function matchFilter(f, c, zone) {
   if (f.multi && !(cv.length > 1)) return false;
   if (f.mono && cv.length > 1) return false;
   if (f.notColorless && !cv.filter((v) => v !== "無色").length) return false;
+  if (f.vanilla && String(c.e || "").replace(/[（(][^）)]*[）)]/g, "").trim()) return false; // 担当 常在2
   if (f.notWord && faces.some((x) => (x.r || c.r || []).some((r) => r.includes(f.notWord)) || (x.n || "").includes(f.notWord) || (x.t || "").includes(f.notWord))) return false;
   if (f.notCiv && cv.includes(f.notCiv)) return false;
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
