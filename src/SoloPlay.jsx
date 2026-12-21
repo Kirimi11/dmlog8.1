@@ -300,6 +300,7 @@ const igOfS = (s0, id) => {
 };
 // 担当 常在2：このクリーチャーに付いているクロスギア・ウエポンの「これをクロスした（装備した）クリーチャーはブロックされない」（条件なし）
 const equipNoBlk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && s7Rules(s0.cards[w].c).some((r) => r.k === "noblk" && r.who === "equip" && !r.lbl && !r.cond && !(r.by && Object.keys(r.by).length)));
+const SEGARE_RE = /(?:^|。|\n)相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く/; // 担当 常在2：ベイB セガーレ
 const restrictionsOf = (s0) => {
   const out = [];
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
@@ -2042,6 +2043,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const q = [...bottomDrawA18(prev, n), ...n.z.battle.filter((b) => prev.z.battle.includes(b) && n.cards[b] && n.cards[b].c && !n.cards[b].kndn && prev.cards[b] && (prev.cards[b].seal || []).length && !(n.cards[b].seal || []).length).flatMap((b) => sealGoneA18(n.cards[b].c).map((a) => ({ w: b, n: n.cards[b].n, steps: a.steps })))];
       if (q.length) setTimeout(() => queueRef.current && queueRef.current(q.filter((x) => live.current.cards[x.w]).map((x) => mkEff(x.w, x.n, x.steps.map((y) => ({ ...y, src: x.w })), "a18"))), 0);
     }
+    if (n.segQ) { const q = n.segQ; delete n.segQ; setTimeout(() => segSendRef.current && segSendRef.current(q), 0); } // 担当 常在2：相手の《ベイB セガーレ》をマナゾーンへ（相手の画面で）
     if (n.exlMsg) {
       label += `（${n.exlMsg.join("・")}）`;
       const m = n.exlMsg.join("／");
@@ -3257,7 +3259,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s7SelBan = (c, how, list, o) => {
     const myTurn = !vs || vsTurn !== "opp";
     const ob = o && typeof o === "object" ? o : {};
-    const v = s7OppView({ c, tap: !!ob.tap, p: ob.p });
+    const v = s7OppView({ c, tap: !!ob.tap, p: ob.p, u: ob.u }); // 担当 常在2：u＝下のカードの枚数
     const hit = (src, self) =>
       s7Rules(src).some((r) => {
         if (r.k !== "sel" || r.lbl || !s7ByOk(r.by, how)) return false;
@@ -3638,6 +3640,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return;
         }
         return place(s, id, dr.to === "grave" ? "grave" : "deck", { ...o, force: true, bottom: dr.to === "deckbottom" });
+      }
+    }
+    // 担当 常在2：相手の《ベイB セガーレ》「相手が、自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く」
+    if (to === "battle" && from !== "battle" && !o.force && opt.auto && vs && oppSnapRef.current && s.cards[id] && s.cards[id].c && isCreature(s.cards[id].c)) {
+      const k = parseInt(String(s.cards[id].c.k || "0").replace(/[^\d]/g, ""), 10) || 0;
+      const sk = `${s.turn}:${vsTurnRef.current}`;
+      const used = s.segU && s.segU.k === sk ? s.segU.n : 0;
+      const sg = k > s.z.mana.length ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && !x.sl && oppCard(x.n) && SEGARE_RE.test(String(oppCard(x.n).e || "").normalize("NFKC").replace(/\s+/g, ""))) : [];
+      if (sg.length > used) {
+        const w = sg[used];
+        s.segU = { k: sk, n: used + 1 };
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、《${s.cards[id].n}》はバトルゾーンのかわりにマナゾーンへ`];
+        s.segQ = [...(s.segQ || []), w.n];
+        return place(s, id, "mana", { ...o, force: true });
       }
     }
     // 担当 常在2：「相手が手札以外から自身のマナゾーンにカードを置く時、かわりに墓地に置く」（星空に浮かぶニンギョ）：相手の場のカードの効果で行き先を変える
@@ -7377,6 +7393,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 250);
   };
+  const segSendRef = useRef(null);
+  segSendRef.current = (q) => q.forEach((nm) => vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "mana", f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》をマナゾーンに置く（コストの大きいクリーチャーのかわりにマナゾーンに置いた後）` }, nm));
   const vsOact = (x, by, idx) => {
     const { k, text, eitherOf, ...a } = x; // eslint-disable-line no-unused-vars -- 担当 leftover-c：eitherOf は相手に送らない
     if (x.to === "none" && !x.special) return; // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない

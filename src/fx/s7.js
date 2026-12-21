@@ -46,7 +46,8 @@ export function sentsS7(card, noSpell) {
       const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")
         // 担当 常在2：クロスギアの「パワーは+Nされ、ブロックされない」「パワーN以下のクリーチャーに攻撃またはブロックされない」→ 2文に
         .replace(/これをクロスしたクリーチャーのパワーは(\+\d+)され、ブロックされない(。|$)/g, "これをクロスしたクリーチャーのパワーは$1される。これをクロスしたクリーチャーはブロックされない$2")
-        .replace(/これをクロスしたクリーチャーは、?(パワー\d+以下のクリーチャー)に攻撃またはブロックされない(。|$)/g, "これをクロスしたクリーチャーは、$1に攻撃されない。これをクロスしたクリーチャーは、$1にブロックされない$2");
+        .replace(/これをクロスしたクリーチャーは、?(パワー\d+以下のクリーチャー)に攻撃またはブロックされない(。|$)/g, "これをクロスしたクリーチャーは、$1に攻撃されない。これをクロスしたクリーチャーは、$1にブロックされない$2")
+        .replace(/このクリーチャーは、?カードが(\d+)枚以上含まれていなければ、攻撃できず、相手に選ばれない/g, (m0, n) => `このクリーチャーの下にカードが${n - 1}枚以上なければ、このクリーチャーは攻撃できない。このクリーチャーの下にカードが${n - 1}枚以上なければ、このクリーチャーは相手に選ばれない`); // 担当 常在2：禁断英雄 モモキングダムX（含まれるカード＝このカードと下のカード）
       if (!l) continue;
       let d = 0,
         cur = "";
@@ -144,6 +145,8 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  // 担当 常在2：「このクリーチャーの下にカードがN枚以上なければ」（モモキングダムX。v.self.u＝下のカードの枚数）
+  if ((m = t.match(/^このクリーチャーの下に(?:ある)?カードが(\d+)枚以上(なければ|あれば)$/))) return v.self && v.self.u != null ? (v.self.u >= +m[1]) === (m[2] === "あれば") : null;
   // 担当 常在2：「バトルゾーンにある自分の他のクリーチャーがN体以下なら」「バトルゾーンに自分のDNフィールドがなければ」
   if ((m = t.match(/^(?:バトルゾーンにある)?自分の他の(.{0,16}?クリーチャー)が(\d+)体以下(?:なら|であれば)$/))) {
     const n = cnt((v.battle || []).filter((y) => y !== v.self && y.c !== (v.self && v.self.c)), m[1]);
@@ -230,7 +233,7 @@ function condAll(t, v) {
 export const s7CondAll = condAll;
 // 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
 export function s7CondKnown(t) {
-  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1 }, myTurn: true }) != null;
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0 }, myTurn: true }) != null;
 }
 
 // ---------- 読み取り ----------
@@ -556,6 +559,7 @@ const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
+  if (/^相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く$/.test(s)) return true; // 担当 常在2：ベイB セガーレ（SoloPlay の place）
   if (/^S\s*[−\-―]/.test(s) && /スーパー・S・トリガー/.test(String(card.e || ""))) return true; // 担当 常在2：S能力の行は出た時・唱えた時に【SST】で処理
   if (/^このクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに見せる$/.test(s) && brkStrigOnly(card)) return true; // 担当 常在2：P・サファイア（対戦）
   if (/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から\d+枚を、?(?:持ち主の)?墓地に置く$/.test(s)) return true; // 担当 常在2：handprot の brkMill（対戦）
