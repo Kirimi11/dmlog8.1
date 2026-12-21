@@ -173,6 +173,8 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
+  if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
   if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
   if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
@@ -711,6 +713,21 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "split2m": {
+      const two = ids.filter((i) => s0.z.mana.includes(i)).slice(0, 2);
+      if (!two.length) return fl("対象がありませんでした");
+      const mv = (id, to) => ({ k: "all", from: "mana", to, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) });
+      if (two.length === 1) return api.queue([api.mkEff(null, m.by || "相手のカード", [mv(two[0], "hand")], "oppfx")]);
+      const opt = (h, g) => ({ text: `${nm(s0, h)}を手札に戻し、${nm(s0, g)}を墓地に置く`, steps: [mv(h, "hand"), mv(g, "grave")] });
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれたマナのカード2枚のうち、どちらを手札に戻すか選ぶ（もう1枚は墓地へ）", options: [opt(two[0], two[1]), opt(two[1], two[0])] }], "oppfx")]);
+    } // 277
+    case "split2": {
+      const two = ids.filter((i) => s0.z.battle.includes(i)).slice(0, 2);
+      if (!two.length) return fl("対象がありませんでした");
+      if (two.length === 1) return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "all", from: "battle", to: "grave", bottom: false, may: false, f: {}, only: two, cond: nm(s0, two[0]) }], "oppfx")]);
+      const opt = (d, h) => ({ text: `${nm(s0, d)}を破壊し、${nm(s0, h)}を手札に戻す`, steps: [{ k: "all", from: "battle", to: "grave", bottom: false, may: false, f: {}, only: [d], cond: nm(s0, d) }, { k: "all", from: "battle", to: "hand", bottom: false, may: false, f: {}, only: [h], cond: nm(s0, h) }] });
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれた2体のうち、どちらを破壊するか選ぶ（もう1体は手札へ）", options: [opt(two[0], two[1]), opt(two[1], two[0])] }], "oppfx")]);
+    } // 277
     case "destTop": {
       const id = ids.find((i) => s0.z.battle.includes(i));
       if (id == null) return fl("対象がありませんでした");
