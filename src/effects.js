@@ -869,6 +869,11 @@ function parseOppAct(s) {
   if ((m = s.match(/^相手のタップされているクリーチャーを(\d+)体選び、次の相手のターンのはじめにアンタップさせない。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: "frz", f: { type: "クリーチャー" }, tapf: "tapped", cond: "タップされているクリーチャー", text: s.replace(/。$/, "") };
   if ((m = s.match(/^相手の(?:パワー(\d+)以下の)?クリーチャーは(?:すべて)?、?次の相手のターンのはじめにアンタップしない。?$/))) return { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "frz", f: { type: "クリーチャー", ...(m[1] ? { pmax: +m[1] } : {}) }, tapf: null, cond: m[1] ? `パワー${m[1]}以下のクリーチャー` : "クリーチャー", text: s.replace(/。$/, "") };
   if ((m = s.match(/^相手のマナゾーン(?:にある|の)カードをすべてタップ(する|し、次の相手のターンのはじめにアンタップしない)。?$/))) return { k: "oact", who: "all", zone: "mana", n: 99, upTo: false, may: false, to: "tap", f: {}, tapf: null, cond: "マナゾーンのカード", text: s.replace(/。$/, ""), ...(m[1] !== "する" ? { frz: true } : {}) };
+  // 担当 常在2：「そのカードよりコストが小さい相手のクリーチャーを1体破壊する」「そのカード以下のコストを持つ相手のクリーチャーを1体破壊する」（捨てた・墓地に置いたカードのコストで）
+  if ((m = s.match(/^(?:そうした場合、|そうしたら、)?(?:その(?:カード|クリーチャー)|それ)(?:よりコストが小さい|以下のコストを持つ)相手の(?:バトルゾーンにある)?クリーチャーを(\d+)体破壊する。?$/)))
+    return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "max", cnt: ["movedCost"], add: /よりコストが小さい/.test(s) ? -1 : 0 } }, tapf: null, cond: /よりコストが小さい/.test(s) ? "そのカードよりコストが小さいクリーチャー" : "そのカード以下のコストのクリーチャー", text: s.replace(/。$/, "") };
+  if ((m = s.match(/^(?:(?:それ|そのクリーチャー)よりパワー[のが]小さい|パワーがそのクリーチャーより小さい)相手のクリーチャーを(\d+)体、?破壊する。?$/)))
+    return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", cnt: ["movedPow"], add: -1 } }, tapf: null, cond: "そのクリーチャーよりパワーが小さいクリーチャー", text: s.replace(/。$/, "") }; // 担当 常在2：メガ・デストロイ・ドラゴン・トレジャー・チャンス
   // 担当 常在2：「相手は（相手も）カードをN枚引く」→ 相手の山札の上からN枚を手札へ（相手の画面で動く）
   if ((m = s.match(/^相手[はも]、?カードを(\d+)枚引く。?$/))) return { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "draw", n: +m[1], may: false, upTo: false }], f: {}, tapf: null, cond: "", text: s.replace(/。$/, ""), h3may: false };
   // 相手が選ぶ：「相手は自身のクリーチャーを1体選び、破壊する」「相手は自身の手札を1枚選び、捨てる」
@@ -2049,6 +2054,11 @@ function parseSentenceCore(s0, ctx) {
 // 「自分の手札を1枚捨て、カードを2枚引く」のように、1文に動作が2つあるときは分けて読む
 const STEM = [["引き", "引く"], ["捨て", "捨てる"], ["置き", "置く"], ["加え", "加える"], ["戻し", "戻す"], ["出し", "出す"], ["見て", "見る"], ["破壊し", "破壊する"], ["破壊して", "破壊する"], ["タップして", "タップする"], ["シャッフルして", "シャッフルする"]]; // 担当 常在2：「〜して、」も
 export function parseSentence2(s, ctx) {
+  // 担当 常在2：「そのカードよりコストが小さい（それよりパワーの小さい）相手のクリーチャーを1体破壊する」（ctx.lastOpp の前に読む）
+  if (/^(?:そうした場合、|そうしたら、)?(?:その(?:カード|クリーチャー)|それ)(?:よりコストが小さい|以下のコストを持つ|よりパワーの小さい)相手の|^(?:そうした場合、|そうしたら、)?パワーがそのクリーチャーより小さい相手の/.test(String(s))) {
+    const oq = parseOppAct(String(s));
+    if (oq && oq.f && oq.f.dyn) return [{ ...oq, ...(/^そう(?:した場合|したら)、/.test(String(s)) ? { ifPrev: true } : {}) }];
+  }
   // 担当 常在2：「このターン、自分のクリーチャーすべて（このクリーチャー）のパワーをバトル中+N」：バトルで読む文の形（battleMods）にする
   {
     const bm2 = String(s).match(/^(?:このターン|そのターン)、(自分のクリーチャーすべて|このクリーチャー|その(?:選んだ)?クリーチャー)のパワーをバトル中\+(\d+)する。?$/);
