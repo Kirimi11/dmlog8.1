@@ -5703,6 +5703,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const f = parseFilter(w);
         res[id].bplus = (res[id].bplus || 0) + bat.filter((o) => o !== id && (w === "ブロッカー" ? res[o].kws.has("ブロッカー") : !f.loose && matchFilter(f, s0.cards[o].c, "battle"))).length;
       }
+      { const xs = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id); const nn = xs.filter((w) => s0.cards[w].c && /これをクロスしたクリーチャーのパワーは、そのクリーチャーにクロスされているクロスギア1枚につき、\+1000される/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length; if (nn) res[id].power += 1000 * nn * xs.length; } // 常在2：天装 ニチリーン・ニョライ
+      // 常在2：クロスギア1枚につき追加ブレイク（維新の超人）・タップしている間、クロスギアをクロスしている自分のクリーチャーは追加ブレイク（鬼神装甲クロウ・トドロキ）
+      if (/このクリーチャーにクロスされたクロスギア1枚につき、シールドをさらに1枚ブレイクする/.test(lines)) res[id].bplus = (res[id].bplus || 0) + s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id).length;
+      if (s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id)) res[id].bplus = (res[id].bplus || 0) + s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].up !== false && s0.cards[w].tap && s0.cards[w].c && /このクリーチャーがタップされている時、クロスギアをクロスしている自分のクリーチャーはすべて、シールドをさらに1枚ブレイクする/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length;
       // 常在2：「バトルゾーンにある相手の文明ひとつにつき1枚、シールドを追加でブレイクする」（混沌の魔将ヴァジュータ）
       if (/バトルゾーンにある相手の文明ひとつにつき1枚、シールドを追加でブレイクする/.test(lines) && vs && oppSnapRef.current) res[id].bplus = (res[id].bplus || 0) + new Set((oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl).flatMap((b) => { const oc = cardDb ? findCard(cardDb, b.n) : null; return oc ? civsOf(oc) : []; })).size;
     });
