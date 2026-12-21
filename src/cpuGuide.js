@@ -8,6 +8,7 @@
 // ・Google の決まりにより、検索で調べた答えを見せるときは「Google 検索の候補」（searchEntryPoint）も見せる（CpuDeckTeach.jsx）。
 import { readGeminiKey, readGeminiUsage, bumpGeminiUsage, GEMINI_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
 import { deckKeyOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
+import TT_GUIDES from "./data/toptierGuides.js"; // 担当 cpurl：TopTier（YouTube）のデッキ解説から自分の言葉でまとめた回し方（docs/features/cpu-toptier.md）
 
 export const GUIDE_KEY = "dmlog_cpu_guide";
 export const GUIDE_EV = "dmlog-cpu-guide";
@@ -155,6 +156,44 @@ async function askSearch(key, text, fetchFn = fetch) {
   throw last || new Error("Gemini API error");
 }
 
+// 担当 cpurl：TopTier の動画のまとめ（src/data/toptier-guides.json）から、このデッキに合う回し方を探す（Gemini を使わない・無料）。
+// 合う：見分けのカード（key）の半分以上（2枚以上）と、まとめに出てくるカードの4割以上がデッキにある。いちばん多く重なるもの
+export function builtinGuide(names, guides = TT_GUIDES) {
+  const N = new Set((names || []).map((n) => String(n).split("／")[0]));
+  const has = (n) => N.has(String(n).split("／")[0]);
+  let best = null;
+  (guides || []).forEach((g) => {
+    const key = (g.key || []).filter(Boolean);
+    const kHit = key.filter(has).length;
+    if (kHit < Math.min(2, key.length) || kHit * 2 < key.length) return;
+    const all = uniq([...Object.keys(g.roles || {}), ...(g.mulligan || []), ...(g.turns || []).flatMap((t) => t.cards || []), ...(g.loop || [])]);
+    if (!all.length) return;
+    const r = all.filter(has).length / all.length;
+    if (r < 0.4) return;
+    const sc = r + kHit * 0.1;
+    if (!best || sc > best.sc) best = { g, sc };
+  });
+  return best ? best.g : null;
+}
+// 動画のまとめは、そのターンに使えるカードを広く挙げている。そのまま「使う予定のターン」「役わり」にすると、
+// 予定のカードをマナに置けない・ほかの手より先に使うなどで、CPUどうしの対戦（tools/cpu-rl/tt-guide-eval.mjs）で勝率が 44.5%→37.5% に下がった。
+// 役わりごとに測って、効いた分だけ入れる：役わりは序盤（early）とマナ加速（boost）、予定のターンは切り札（fin）だけ（12000戦で +0.5±0.4）。
+// 除去・守り・ドローの役わりは -1.4、キーカード・コンボは手に残しすぎる。手順の文（動き・初手・どかす相手・勝ち方）はそのまま見せる
+const SLIM_ROLES = new Set(["early", "boost"]);
+export function slimGuide(g, mode = "slim") {
+  if (!g || mode === "full") return g;
+  if (String(mode).startsWith("roles=")) {
+    // 確かめる用（tools/cpu-rl/tt-guide-eval.mjs）："roles=early,boost;want=fin"
+    const [a, b = ""] = String(mode).split(";");
+    const rs = new Set(a.slice(6).split(",").filter(Boolean));
+    const ws = new Set(b.replace("want=", "").split(",").filter(Boolean));
+    return { ...g, roles: Object.fromEntries(Object.entries(g.roles || {}).filter(([, r]) => rs.has(r))), want: Object.fromEntries(Object.entries(g.want || {}).filter(([n]) => ws.has((g.roles || {})[n]))), loop: [] };
+  }
+  const roles = Object.fromEntries(Object.entries(g.roles || {}).filter(([, r]) => SLIM_ROLES.has(r)));
+  const fin = new Set(Object.entries(g.roles || {}).filter(([, r]) => r === "fin").map(([n]) => n));
+  const want = mode === "slim" ? Object.fromEntries(Object.entries(g.want || {}).filter(([n]) => fin.has(n))) : {};
+  return { ...g, roles: mode === "text" ? {} : roles, want, loop: mode === "text" ? [] : g.loop };
+}
 const busy = new Set();
 // このデッキの回し方を学ぶ（まだなら1回だけ）。deck：{ name, archetype, cards: [{ n, q }] か [[n, q]] }。
 // opt.force：前に失敗・見つからなかったデッキも聞き直す（デッキの欄のボタン）。返り値：保存した記録か null（聞かなかった）
@@ -166,6 +205,24 @@ export async function learnGuide(deck, opt = {}) {
   const old = all[k];
   if (old && !opt.force && (old.ok || Date.now() - (old.at || 0) < WEEK)) return null; // 学べた・この1週間に聞いたデッキは聞き直さない（ボタンの「学び直す」だけ）
   if (busy.has(k)) return null;
+  // 担当 cpurl：TopTier の動画のまとめに合うデッキは、それを使う（Gemini に聞かない）。学び直すボタン（force）でも同じ
+  const bg = builtinGuide(names);
+  if (bg) {
+    const g = slimGuide(parseGuide(JSON.stringify(bg), names), (globalThis.__ttGuideMode) || "slim");
+    if (g && !g.none) {
+      const arch = `${bg.arch}（TopTier）`; // g は slimGuide 済み（none は parseGuide の段階で落ちる）
+      const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [{ t: `TopTier の動画（${bg.date || ""}）`, u: `https://www.youtube.com/watch?v=${bg.video}` }], sugg: "", q: [], tt: bg.video };
+      const t = guideTeach(g, arch);
+      t.text = t.text.replace(/^解説記事の要約/, "TopTier の動画のまとめ");
+      rec.tid = t.id;
+      editDeckTeach(names, (l) => [...l.filter((x) => x.src !== "guide"), t]);
+      const a2 = loadGuides();
+      a2[k] = rec;
+      saveGuides(a2);
+      return rec;
+    }
+  }
+  if (opt.builtinOnly) return null;
   const key = await (opt.readKey || readGeminiKey)();
   if (!key) return null;
   const u = await (opt.readUsage || readGeminiUsage)();

@@ -40,4 +40,17 @@ const off = { w: { ...pr.w, drawFirst: 0 }, otype: "" };
 ok(P.princFx(off, "use", draw, { free: 5, hand: 4, turn: 4 }) === 0, "強さ0（消した）なら効かない");
 ok(P.TEACH.some(([k, re]) => k === "drawFirst" && re.test("先ドローを意識して")), "「先ドロー」で教えられる");
 ok(P.TEACH.some(([k, re]) => k === "passLose" && re.test("ターンを渡すと負けるなら殴る")), "「ターンを渡すと負ける」で教えられる");
+// 動画のまとめ（デッキごとの回し方）
+const G = await import(new URL("../src/cpuGuide.js", import.meta.url).href);
+const RZ = ["轟く邪道 レッドゾーン", "キユリのASMラジオ", "キャディ・ビートル", "ピザスターのアンティハムト", "神判のカルマ コットン／ジャッジ・水晶チャージャー", "鬼星の絆 フウジン天＆ライジン天", "ハンプティ・ルピア", "世界のY チャクラ・デル・フィン"];
+const bg = G.builtinGuide(RZ);
+ok(bg && /レッドゾーン/.test(bg.arch), "レッドゾーンのデッキにレッドゾーンのまとめが合う");
+ok(!G.builtinGuide(["ボルシャック・ドラゴン", "アクア・ハルカス", "デーモン・ハンド", "ナチュラル・トラップ", "ホーリー・スパーク"]), "関係ないデッキには合わない");
+const sg = G.slimGuide(G.parseGuide(JSON.stringify(bg), RZ));
+ok(Object.values(sg.roles).every((r) => r === "early" || r === "boost"), "役わりは序盤・マナ加速だけ入れる");
+ok(Object.keys(sg.want).every((n) => bg.roles[n] === "fin"), "予定のターンは切り札だけ");
+ok(sg.turns.length > 0 && !!sg.win, "動き・勝ち方の文は残す");
+const mem2 = await G.learnGuide({ name: "テスト", cards: RZ.map((n) => [n, 1]) }, { builtinOnly: true });
+ok(mem2 && mem2.ok && /TopTier/.test(mem2.arch) && /youtube\.com\/watch\?v=/.test(mem2.src[0].u), "Gemini なしで覚え、出どころに動画を残す");
+ok((await G.learnGuide({ name: "x", cards: [["ボルシャック・ドラゴン", 4], ["アクア・ハルカス", 4], ["デーモン・ハンド", 4], ["ナチュラル・トラップ", 4], ["ホーリー・スパーク", 4]] }, { builtinOnly: true })) === null, "合わないデッキは何もしない（Gemini も呼ばない）");
 if (fail) process.exit(1);

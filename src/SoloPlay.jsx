@@ -6747,6 +6747,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const { cur, deckCardsSel, dName, pickSaved } = cpuSel();
     // 担当 cpurl：CPUがサンプルリスト（今週の Tier）のデッキを使う：まだなら、そのデッキの回し方を解説記事から1回だけ学ぶ（裏で。cpuGuide.js）
     if (pickSaved && (String(pickSaved.id || "").startsWith("tier_") || pickSaved.archetype)) import("./cpuGuide.js").then((m) => m.learnGuide(pickSaved)).catch(() => {});
+    // 担当 cpurl：ほかのデッキも、TopTier の動画のまとめに合うなら、その回し方を入れる（Gemini は使わない）
+    else if (Array.isArray(deckCardsSel) && deckCardsSel.length) import("./cpuGuide.js").then((m) => m.learnGuide({ name: dName, cards: deckCardsSel }, { builtinOnly: true })).catch(() => {});
     const id = Math.random().toString(36).slice(2, 10);
     // 担当 a21：いっぱいなら一時データを消してもう一度試す
     if (!lsSet("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deckCardsSel, prof: cur ? cpuProf : "", deckName: `CPU：${dName}` }), "CPUの準備")) return setVsErr("CPUの準備ができませんでした（端末の保存容量がいっぱいかもしれません）");
