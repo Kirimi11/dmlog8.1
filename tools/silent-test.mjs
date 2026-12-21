@@ -197,6 +197,9 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(S7.s7Repl({ n: "t9", e: "このクリーチャーがバトルゾーンから自分の墓地に置かれるとき、裏向きにして自分のシールドに加える。" }).some((r) => r.dest.to === "shield"), "墓地に置かれるとき、シールドに加える（古い書き方）");
   const z3 = zr("誰も超次元ゾーンまたは超GRから、クリーチャーをバトルゾーンに出せない")[0] || E.restrictRules("誰も超次元ゾーンまたは超GRから、クリーチャーをバトルゾーンに出せない")[0];
   ok(z3 && E.restrictHits(z3, { t: "サイキック・クリーチャー" }, "put", "hyper") && E.restrictHits(z3, { t: "クリーチャー" }, "put", "gr") && !E.restrictHits(z3, { t: "クリーチャー" }, "put", "hand"), "超次元ゾーン・超GRから出せない");
+  // 10回目
+  ok(E.playerGuards({ n: "x", e: "相手のパワー3000以下のクリーチャーはすべて、プレイヤーを攻撃できない。" })[0].maxPow === 3000 && E.playerGuards({ n: "x", e: "相手のサイキック・クリーチャーは、プレイヤーを攻撃できない。" })[0].type === "サイキック", "プレイヤーを攻撃できない（パワー・サイキック）");
+  ok(E.restrictRules(E.playerRestrictions({ n: "x", e: "相手の呪文を唱えるコストは無限のマナを必要とする。" })[0].text)[0].paid === true, "無限のマナ：コストを支払う時だけ止める");
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 

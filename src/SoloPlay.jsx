@@ -281,7 +281,7 @@ const activeGuards = (s0) => {
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
     const c = s0.cards[id];
     if (!c.up || !c.c || (c.seal || []).length) return; // 封印されたクリーチャーは能力がない
-    playerGuards(c.c).forEach((g) => guardOn(s0, id, g) && out.push({ ...(g.maxPow != null ? { mp: g.maxPow } : {}), ...(g.newOnly ? { nw: 1 } : {}), s: c.n }));
+    playerGuards(c.c).forEach((g) => guardOn(s0, id, g) && out.push({ ...(g.maxPow != null ? { mp: g.maxPow } : {}), ...(g.newOnly ? { nw: 1 } : {}), ...(g.type ? { ty: g.type } : {}), s: c.n }));
   });
   (s0.tmp || []).filter((t) => t.pg).forEach((t) => out.push({ ...(t.pg.maxPow != null ? { mp: t.pg.maxPow } : {}), ...(t.pg.ltPow != null ? { lt: t.pg.ltPow } : {}), ...(t.pg.civ ? { cv: t.pg.civ } : {}), s: t.srcName || "" }));
   return out;
@@ -5534,7 +5534,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return (r) => id == null || !/宣言した数字|選んだ数字/.test(r.text) || !seen[r.text] || seen[r.text].includes(id);
   };
   useEffect(() => { if (vs) declFresh(myRules(), null); }); // 担当 qa2：制限が届いたらすぐ、その時のバトルゾーンを覚える
-  const blockedBy = (card, kind, id) => {
+  const blockedBy = (card, kind, id, paid) => {
     const s0 = live.current;
     // 担当 c（7回目）：「この呪文を唱えられなくする効果を無視する」（DREAMの逆転撃・ウルザの激怒）
     if (kind === "spell" && card && /この呪文を唱えられなくする効果を無視する/.test(String(card.e || "").normalize("NFKC"))) return null;
@@ -5544,7 +5544,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (ig && ig.any) return null;
     const rs = myRules(!!(ig && ig.opp));
     const pre = kind === "attack" || kind === "block" ? declFresh(rs, id) : () => true; // 担当 qa2：宣言した数字の制限は解決した時にいたクリーチャーだけ
-    const hit = rs.find((r) => restrictHits(r, card, kind) && (r.limit == null || used >= r.limit) && pre(r));
+    const hit = rs.find((r) => (!r.paid || paid) && restrictHits(r, card, kind) && (r.limit == null || used >= r.limit) && pre(r)); // 担当 常在2：paid＝コストを支払って使う時だけの制限
     return hit ? hit.text : null;
   };
   // 呪文側（ツインパクト）は下面のコスト・文明で調べる
@@ -5977,7 +5977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[id];
     if (igOfS(s0, id).tgt) return null; // 担当 redzone：相手の「自分は攻撃されない」（ギガンディダノスなど）も無視する（公式Q&A 47380）
     const p = (boardStats(s0)[id] || {}).power || 0;
-    return ((oppSnapRef.current && oppSnapRef.current.pg) || []).find((g) => (g.mp == null || p <= g.mp) && (g.lt == null || p < g.lt) && (!g.nw || c.bt === s0.turn) && (!g.cv || civsOf(c.c).includes(g.cv))) || null;
+    return ((oppSnapRef.current && oppSnapRef.current.pg) || []).find((g) => (g.mp == null || p <= g.mp) && (g.lt == null || p < g.lt) && (!g.nw || c.bt === s0.turn) && (!g.cv || civsOf(c.c).includes(g.cv)) && (!g.ty || String(c.c.t || "").includes(g.ty))) || null; // 担当 常在2：ty（サイキック）
   };
   const attack = (id, target, tidx) => {
     if (actHold("atk")) return; // 担当 turnwait：前の攻撃の相手のS・トリガーなど、効果の処理が終わるまで次の攻撃をしない
@@ -8261,7 +8261,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (mode === "creature" && to === "battle" && dreamBlocked(live.current, id)) return flash("同じ名前のドリーム・クリーチャーがすでにバトルゾーンにいるので、新しくは出せません", 3500);
     if (mode === "creature" && to === "battle" && exileBlocked(live.current, id)) return flash(`${exileBlocked(live.current, id)}ので、《${live.current.cards[id].n}》は出せません`, 4000); // 担当 a20
     {
-      const bl = blockedBy(faceOf(live.current.cards[id].c, mode), mode === "spell" ? "spell" : "creature");
+      const bl = blockedBy(faceOf(live.current.cards[id].c, mode), mode === "spell" ? "spell" : "creature", undefined, true);
       if (bl && zoneOf(live.current, id) === "hand") return flash(`行動の制限：${bl.replace(/^(?:次の[^、]*まで|このターン)、/, "")}。《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられ" : "出せ"}ません`, 4500);
     }
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
