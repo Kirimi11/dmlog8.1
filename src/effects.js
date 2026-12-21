@@ -3888,7 +3888,10 @@ export function underLock(card) {
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
 export function restrictRules(text) {
-  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/^(?:次の(?:自分|相手)のターンの(?:はじめ|終わり)まで|次の(?:自分|相手)のターン中|このターン|そのターン)、/, "");
+  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "")
+    // 担当 常在2：「相手は2体以上クリーチャーを出せない」→ 1体までしか出せない・「相手は1度しかクリーチャーで攻撃できない」→ 相手のクリーチャーは1体しか攻撃できない
+    .replace(/^(相手|自分)は、?(\d+)体以上(?:の)?クリーチャーを(?:バトルゾーンに)?出せない$/, (a, w, n) => `${w}はクリーチャーを${Math.max(0, +n - 1)}体までしか出せない`)
+    .replace(/^(相手|自分)は、?(?:各ターン、?)?(\d+)(?:度|回|体)しかクリーチャーで攻撃できない$/, (a, w, n) => `${w}のクリーチャーは各ターン${n}体しか攻撃できない`).replace(/^(?:次の(?:自分|相手)のターンの(?:はじめ|終わり)まで|次の(?:自分|相手)のターン中|このターン|そのターン)、/, "");
   const out = [];
   let lastEq = null;
   t.split(/(?<=ず|ない)、/).forEach((c0) => {
