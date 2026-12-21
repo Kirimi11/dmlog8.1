@@ -52,7 +52,7 @@ import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
-import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak, manaRedirect, battleLoseTo, brkMill, brkStrigOnly } from "./fx/handprot.js"; // 担当 常在2
+import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak, manaRedirect, battleLoseTo, brkMill, brkStrigOnly, deckRedirect } from "./fx/handprot.js"; // 担当 常在2
 import { selfSummonBlocked, selfSummonBan } from "./fx/selfban.js"; // 担当 常在2
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
@@ -3622,6 +3622,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
+    // 担当 常在2：「いずれかのプレイヤーの山札から手札以外のゾーンにカードが置かれる時、かわりに〜」（カレイコの黒像・キクチ師範代・DG）
+    if ((from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !["hand", "deck", "look", "use"].includes(to) && !o.force && opt.auto && s.cards[id]) {
+      const srcs = [...s.z.battle.filter((b) => s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c })), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((x) => x && x.n && oppCard(x.n)).map((x) => ({ n: x.n, c: oppCard(x.n) })) : [])];
+      for (const w of srcs) {
+        const dr = deckRedirect(w.c);
+        if (!dr || (dr.zones && !dr.zones.includes(to)) || (dr.to === "grave" && to === "grave")) continue;
+        s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は${dr.to === "grave" ? "墓地" : dr.to === "shuffle" ? "山札に加えてシャッフル" : "山札の一番下"}へ`];
+        if (dr.to === "shuffle") {
+          place(s, id, "deck", { ...o, force: true });
+          s.z.deck = shuffle(s.z.deck);
+          return;
+        }
+        return place(s, id, dr.to === "grave" ? "grave" : "deck", { ...o, force: true, bottom: dr.to === "deckbottom" });
+      }
+    }
     // 担当 常在2：「相手が手札以外から自身のマナゾーンにカードを置く時、かわりに墓地に置く」（星空に浮かぶニンギョ）：相手の場のカードの効果で行き先を変える
     if (to === "mana" && from !== "mana" && !o.force && opt.auto && vs && oppSnapRef.current && s.cards[id]) {
       const myT = vsTurnRef.current !== "opp";
