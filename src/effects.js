@@ -34,6 +34,7 @@ import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
 import { normOppAll1, normSelAll1, joinAll1, sumPowAll1 } from "./fx/oall1.js"; // 担当 全カード自動化1
+import { joinAll2, oppCont2, oppAll2 } from "./fx/oall2.js"; // 担当 相手に頼む2（2026-12-21）
 import { normA16, perModesA16 } from "./fx/a16.js"; // 担当 a16：返霊・タップして出してもよい・「〜1体につき、次のうち〜」
 import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそろえる（邪心臓・ソール・デナン・ボントボ・マネーキング・邪爪の魔法陣）
 
@@ -1108,7 +1109,7 @@ const SPELL_SIDE_LINE = /^このカードを(?:自分の)?(?:手札から)?マ�
 // ---------- 実際のデッキで手動になっていた文（複数の文にまたがる選択・遅れて効く効果・どちらのプレイヤーのカードでも選べる効果など） ----------
 // 「相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーの〜」のように、選ぶ文と選んだものへの効果を1文にまとめる（parseBody0 で使う）
 export function joinFix(text) {
-  return prejoin_e(prejoin_a(joinA2(joinAll1(String(text || ""))))) // 担当 全カード自動化3：joinAll1
+  return prejoin_e(prejoin_a(joinA2(joinAll1(joinAll2(String(text || "")))))) // 担当 相手に頼む2：joinAll2 // 担当 全カード自動化3：joinAll1
     .replace(/相手の、シールド(\d+)つとクリーチャー(\d+)体を選ぶ。(?:その後、)?相手の手札を(\d+)枚見ないで選ぶ。相手はそれらをすべて墓地に置く。/g, "相手のシールドを$1つ選び、墓地に置く。相手のクリーチャーを$2体選び、墓地に置く。相手の手札を$3枚見ないで選び、捨てさせる。")
     .replace(/相手のシールドを(\d+)つ選ぶ。このクリーチャーは、相手のそれ以外のシールドをすべてブレイクする。/g, "相手のシールドを$1つ選び、それ以外のシールドをすべてブレイクする。")
     // 「その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい」→ 2回に分けて選ぶ
@@ -1811,6 +1812,7 @@ function parseSentenceCore(s0, ctx) {
     const to = destOf(m[4]);
     return [{ k: "pick", from: "hand", n: +m[2], upTo: !!m[3], may: mayOf(m[5]) || !!m[3], to: to === "deckBottom" ? "deck" : to, bottom: to === "deckBottom", tap: /タップして/.test(m[4]), f: parseFilter(m[1]), cond: m[1] || "" }];
   }
+  { const c2 = oppCont2(s, ctx); if (c2) return c2; } // 担当 相手に頼む2：直前の手順の続き（フリーズ・見たシールドの続き。src/fx/oall2.js）
   // 直前に相手のクリーチャーを選んだ続き（バトルさせる・パワーを下げるなど）
   if (ctx.lastOpp && !/その捨てたカードと同じコスト/.test(s) && /^(?:それ|その|そのクリーチャー|このターン、そのクリーチャー|そのターン、そのクリーチャー|次の(?:自分|相手)の[^、]*、そのクリーチャー|ただし|その選んだ)/.test(s)) return [{ k: "opp", text: s0 }];
   {
@@ -1916,6 +1918,7 @@ function parseSentenceCore(s0, ctx) {
   if (oa) return [{ ...oa, text: s0 }];
   // 担当 hunt3：「相手は自身の〜」「相手に〜させる」は、相手の画面で相手が処理する（src/fx/h3.js）
   { const h3 = oppActH3(s, s0, ctx, parseSentence); if (h3) return h3; }
+  { const o2 = oppAll2(s, s0, ctx, parseSentence); if (o2) return o2; } // 担当 相手に頼む2：相手のカードを選んで動かす文の型（src/fx/oall2.js）
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
   // カードを動かさない、しばらく続く効果（パワー・攻撃できない・離れないなど）は、覚えておくメモにする
