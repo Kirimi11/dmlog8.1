@@ -100,6 +100,17 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "shSwapTop": {
+      // 常在2：見た自分のシールドと、山札の上から1枚目を入れ替える（シャンデレラ・ボーイ・夜に吹くシト・巡霊者カルチア）
+      const sid = moved.find((id) => s0.z.shield.includes(id));
+      const top = s0.z.deck[0];
+      if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
+      api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        api.place(s, top, "shield");
+        api.place(s, sid, "deck");
+      });
+      return [];
+    }
     case "swapGM": {
       // 常在2：「自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替える」（マテン龍樹）
       const g = s0.z.grave.slice();
