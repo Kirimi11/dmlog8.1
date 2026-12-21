@@ -1609,6 +1609,16 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  // 常在2：いくつかのゾーンから自分のカードを選ぶ（相手が処理する文 h3 を相手から見た形：クライシス・ボーラー・時空の封殺ディアス Z・切札混成 インビンシブル・キング・ジャックポット・燃えるデット・ソード・スカル・チェーンソー）
+  {
+    const ZK = { バトルゾーン: "battle", マナゾーン: "mana", 手札: "hand", シールドゾーン: "shield" };
+    const zm = String(s0 || "").trim().match(/^(バトルゾーン|マナゾーン|手札|シールドゾーン)(?:か|または)(バトルゾーン|マナゾーン|手札|シールドゾーン)(?:から|にある)自分のカードを(?:合計)?(\d+)枚選(?:び|んで)、(?:持ち主の)?(墓地|山札の(?:一番)?下)に置く。?$/);
+    if (zm) return [{ k: "pick", from: ZK[zm[1]], from2: ZK[zm[2]], n: +zm[3], upTo: false, may: false, to: zm[4] === "墓地" ? "grave" : "deck", bottom: zm[4] !== "墓地", f: {}, cond: "自分のカード" }];
+    const ze = String(s0 || "").trim().match(/^((?:(?:バトルゾーン|マナゾーン|手札)(?:、|と)?){2,3})から自分のカードを1枚ずつ選び、(?:好きな順序で)?山札の(?:一番)?下に置く。?$/);
+    if (ze) { const zs = ze[1].split(/、|と/).filter(Boolean); if (zs.every((z) => ZK[z])) return zs.map((z) => ({ k: "pick", from: ZK[z], n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: `${z}の自分のカード` })); }
+    const zc = String(s0 || "").trim().match(/^自分のクリーチャーを(\d+)体破壊するか、マナゾーンから自分のカードを(\d+)枚選(?:び|んで)、?墓地に置く。?$/);
+    if (zc) return [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: `自分のクリーチャーを${zc[1]}体破壊する`, steps: [{ k: "pick", from: "battle", n: +zc[1], upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, cond: "破壊する自分のクリーチャー" }] }, { text: `マナゾーンから${zc[2]}枚墓地に置く`, steps: [{ k: "pick", from: "mana", n: +zc[2], upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くマナゾーンのカード" }] }] }];
+  }
   if (/^その攻撃の後、このクリーチャーをコストの大きい(?:ほう|方)に裏返す。?$/.test(String(s0 || "").trim())) return [{ k: "afteratk", to: "flip", text: "その攻撃の後、このクリーチャーをコストの大きいほうに裏返す" }]; // 担当 常在2：時空の勇躍ディアナ（相手のクリーチャーを選んだ後でも自分の効果）
   // 担当 常在2：「（その後、）そのクリーチャーよりコストが小さい（以下の）、進化ではないクリーチャーを1体、自分の墓地（マナゾーン）から出してもよい」（地獄門デス・ゲート・大地門ライフ・ゲート など）
   //   直前に相手のクリーチャーを選んだなら、そのクリーチャーのコスト（oppSelCost）、自分のカードなら moved のコスト
