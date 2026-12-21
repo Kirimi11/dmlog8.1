@@ -100,6 +100,13 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "stayT": {
+      // 担当 常在2：次の自分のターンのはじめまで、自分の X は離れない（SoloPlay の s7Stay が stayT を見る）
+      api.change(`効果：${x.text}`, (s) => {
+        s.stayT = [...(s.stayT || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {} }];
+      });
+      return [];
+    }
     case "underRnd": {
       // 担当 常在2：このクリーチャーの下のカードを、相手が見ないで1枚選ぶ（ランダム）→ 墓地へ。続く手順の対象（moved）にする
       const src = api.src;

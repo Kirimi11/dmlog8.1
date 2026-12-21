@@ -3377,6 +3377,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s7Stay = (s, id, to, o = {}) => {
     const vc = s.cards[id].c;
     if (!vc || (!isCreature(vc) && !s7Rules(vc).some((r) => r.k === "stay" && r.who === "self" && !r.lbl))) return false; // 担当 常在2：鼓動・フィールド・タマシードの「離れない」も
+    if (to !== "battle" && Array.isArray(s.stayT) && s.stayT.some((r) => r.t === s.turn && matchFilter(r.f || {}, vc, "battle"))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で離れない`];
+      return true;
+    } // 担当 常在2：期間つきの「離れない」（インビンシブル・アドバンス など）
     const myTurn = !vs || vsTurn !== "opp";
     // 担当 常在2：原因（相手の呪文・クリーチャーの能力・バトルに負けた）と、出たターン
     const oppE = !o.bl && !!(o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))));
