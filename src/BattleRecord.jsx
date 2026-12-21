@@ -2261,7 +2261,8 @@ function gameStyles(st, c) {
     }
     out[k] = v;
   });
-  const bgPage = { backgroundImage: GAME.bg, backgroundRepeat: "no-repeat", backgroundSize: "100% 900px" };
+  // 900px より下は配色の一番暗い色（paper3）。グラデーションの終わりも同じ色にして、境目の線が出ないようにする
+  const bgPage = { backgroundImage: GAME.bg.replace("#05081a 100%", `${c.paper3 || "#05081a"} 100%`), backgroundRepeat: "no-repeat", backgroundSize: "100% 900px" };
   out.page = { ...out.page, ...bgPage };
   out.gatePage = { ...out.gatePage, ...bgPage };
   out.header = { ...out.header, background: "linear-gradient(180deg,#0f1a40 0%,#070b18 100%)", borderBottom: `2px solid ${GAME.edge}`, boxShadow: "0 2px 12px rgba(0,0,0,.5)" };
@@ -9065,9 +9066,9 @@ export default function BattleRecord() {
               <div style={{ display: "grid", gap: 6 }}>
                 {shown.map((r) => (
                   <div key={r.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 7.5em) 1fr auto", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: th("#2b2620") }}>{r.name}</span>
+                    <span style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", lineHeight: 1.25, wordBreak: "break-all", color: th("#2b2620") }}>{r.name}</span>
                     <div style={{ position: "relative", height: 10, borderRadius: 5, background: th("#e6ddc6"), overflow: "hidden", opacity: r.win + r.lose < FEW_GAMES ? 0.55 : 1 }}>
-                      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${r.win + r.lose > 0 ? r.rate : 0}%`, borderRadius: 5, background: r.rate >= 50 ? th("#b5432e") : th("#c9bda0") }} />
+                      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${r.win + r.lose > 0 ? r.rate : 0}%`, borderRadius: 5, background: r.rate >= 50 ? th("#b5432e") : th("#8a7a5c") }} />
                       <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 1, background: th("#8a7a5c"), opacity: 0.5 }} />
                     </div>
                     <RateN rate={r.rate} n={r.win + r.lose} style={{ fontWeight: 700, color: th("#2b2620"), minWidth: "5.6em", textAlign: "right" }} />
@@ -11093,7 +11094,7 @@ export default function BattleRecord() {
                   </button>
                 )}
 
-                <button onClick={addMatch} style={styles.submitBtn}>
+                <button onClick={addMatch} style={liveMode && !editingId ? { ...styles.submitBtn, position: "sticky", bottom: 0, zIndex: 2, boxShadow: "0 -8px 14px rgba(0,0,0,.35)" } : styles.submitBtn}>
                   {editingId ? "更新する" : liveMode ? `${liveRound}回戦を記録して次へ` : "記録する"}
                 </button>
               </>
@@ -11714,13 +11715,18 @@ const fontImport = `
   @keyframes br-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 `;
 
+// 下から出る画面の高さの上限。iPhone の Safari は 100vh が「下のバーを隠した時」の高さなので、使える端末では dvh にする
+const SHEET_MAX_H = (() => {
+  try { return typeof CSS !== "undefined" && CSS.supports && CSS.supports("height", "1dvh") ? "88dvh" : "80vh"; } catch { return "80vh"; }
+})();
+
 const baseStyles = {
   page: {
     minHeight: "100vh",
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
-    paddingBottom: 150,
+    paddingBottom: "calc(150px + env(safe-area-inset-bottom, 0px))", // iPhone：一番下の記録が＋に隠れないように
     position: "relative",
   },
   gatePage: {
@@ -13205,7 +13211,7 @@ const baseStyles = {
   fab: {
     position: "fixed",
     right: 20,
-    bottom: 84,
+    bottom: "calc(84px + env(safe-area-inset-bottom, 0px))", // iPhone：下の帯は安全領域の分だけ高くなるので、＋も同じだけ上げる
     zIndex: 41,
     width: 56,
     height: 56,
@@ -13448,11 +13454,13 @@ const baseStyles = {
   modal: {
     width: "100%",
     maxWidth: 480,
-    maxHeight: "88vh",
+    maxHeight: SHEET_MAX_H, // iPhone の Safari：下のバーが出ている時も上が切れないよう dvh（見えている高さ）を使う
     overflowY: "auto",
+    overscrollBehavior: "contain", // 下から出る画面をスクロールしても後ろの画面が動かないように
+    WebkitOverflowScrolling: "touch",
     background: "#fdfaf4",
     borderRadius: "12px 12px 0 0",
-    padding: "26px 20px 24px",
+    padding: "26px 20px calc(24px + env(safe-area-inset-bottom, 0px))",
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
   },
   modalHeader: {
