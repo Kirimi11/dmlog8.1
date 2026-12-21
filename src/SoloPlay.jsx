@@ -2845,9 +2845,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       effs.push(effFor(id, "leave"));
       if (to(id) === "grave") effs.push(effFor(id, "destroy"));
     });
-    [...n.z.battle, ...left].forEach((w) => {
+    const isGz = (d) => d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（チェシャ・ルピア）
+    const gw = n.z.grave.filter((g) => !left.includes(g) && n.cards[g] && n.cards[g].c && leaveWatchers(n.cards[g].c).some(isGz));
+    [...n.z.battle, ...left, ...gw].forEach((w) => {
       const wc = n.cards[w];
       leaveWatchers(wc.c).forEach((d) => {
+        if (gw.includes(w) && !isGz(d)) return;
         const hits = left.filter((x) => {
           if (d.destroy && to(x) !== "grave") return false;
           if (x === w) return d.self || !d.other;
