@@ -3656,9 +3656,9 @@ export function altAbilities(card) {
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
     else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
-    else if ((m = l.match(/^(?:W・)?シンパシー\s*[:−：]\s*([^(（]*)(?:[(（](.*)[)）])?/))) {
+    else if ((m = l.match(/^(?:W・|ダブル・)?シンパシー\s*[:−：]\s*([^(（]*)(?:[(（](.*)[)）])?/))) {
       const d = m[2] || "";
-      const pm = d.match(/(\d+)(?:体|枚)につき(\d+)少なく/);
+      const pm = d.match(/(\d+)(?:体|枚|つ)につき(\d+)少なく/);
       const mm = d.match(/コストは(\d+)(以下に|より少なく)/);
       add({ k: "sympathy", cond: m[1].trim(), f: parseCond(m[1].trim()), per: pm ? +pm[1] : 1, red: pm ? +pm[2] : 1, spec: countSpec(m[1].trim(), "me"), min: mm ? +mm[1] + (mm[2] === "以下に" ? 1 : 0) : 1 });
     } else if ((m = l.match(/^J(チェンジ|クライム)\s*(\d+)/))) {
