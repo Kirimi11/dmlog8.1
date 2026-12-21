@@ -75,6 +75,7 @@ function splitLbl(s) {
   if (!m) m = s.match(/^([^、。:：「」―−\-<>]{1,12}?)[:：―−\-](?=[^\d])/);
   if (!m || /^(?:このクリーチャー|自分|相手|バトルゾーン|これ)/.test(m[1])) return { lbl: "", s };
   const rest = s.slice(m[0].length);
+  if (/^バラバラエティ\d+$/.test(m[1])) return { lbl: "", s: `名前が異なる自分のクリーチャーが${m[1].replace(/\D/g, "")}体以上あれば、${rest}` }; // 常在2：光喜 コエル
   if (m[1] === "MM") return { lbl: "", s: `自分のマナゾーンにカードが7枚以上あれば、${rest}` }; // 担当 常在2：メタモーフ（突撃兵ルギーザ）
   // 担当 常在2：レインボーナス・革命N は、その条件が文に書いてある時だけ外して読む
   const inl = INLINE_LBL.test(m[1]) && (/^革命\d+$/.test(m[1]) ? /シールドが\d+つ以下/.test(rest) : m[1] === "レインボーナス" ? /多色/.test(rest) : true);
@@ -150,6 +151,7 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  if ((m = t.match(/^名前が異なる自分のクリーチャーが(\d+)体以上あれば$/))) return new Set((v.battle || []).filter((y) => y.c && matchFilter({ type: "クリーチャー" }, y.c, "battle")).map((y) => y.c.n)).size >= +m[1];
   if ((m = t.match(/^このクリーチャーの下の(?:カード|枚数)が(\d+)枚(以下|以上)(?:なら|であれば)$/))) return v.self && v.self.u != null ? (m[2] === "以下" ? v.self.u <= +m[1] : v.self.u >= +m[1]) : null; // 担当 常在2：DARK MATERIAL COMPLEX・ARC REALITY COMPLEX
   // 担当 常在2：「このクリーチャーの下にカードがN枚以上なければ」（モモキングダムX。v.self.u＝下のカードの枚数）
   if ((m = t.match(/^このクリーチャーの下に(?:ある)?カードが(\d+)枚以上(なければ|あれば)$/))) return v.self && v.self.u != null ? (v.self.u >= +m[1]) === (m[2] === "あれば") : null;
@@ -626,6 +628,7 @@ function doneElsewhere(card, s) {
   if (/^革命\d+[−\-―]自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを\d+体しかアンタップできない$/.test(s)) return true; // 担当 常在2：聖霊龍王 スタルリード
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(s)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く$/.test(s)) return true; // 担当 常在2：ベイB セガーレ（SoloPlay の place）
+  { const im = s.match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/); if (im && s7CondKnown(im[1])) return true; } // 常在2：条件つきの「バトル中破壊されない」（SoloPlay の battleMods）
   if (/^S\s*[−\-―]/.test(s) && /スーパー・S・トリガー/.test(String(card.e || ""))) return true; // 担当 常在2：S能力の行は出た時・唱えた時に【SST】で処理
   if (/^このクリーチャーが相手のシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに見せる$/.test(s) && brkStrigOnly(card)) return true; // 担当 常在2：P・サファイア（対戦）
   if (/^このクリーチャーがシールドをブレイクする時、かわりに相手の山札の上から\d+枚を、?(?:持ち主の)?墓地に置く$/.test(s)) return true; // 担当 常在2：handprot の brkMill（対戦）
@@ -804,6 +807,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   { const k2 = k.replace(/^((?!これ|この|それ)(?:バトルゾーンにある)?(?:自分の|すべての)?[^、。「」]{1,24}?)は(?:すべて)?、?「[^」]+」を得、(.+?)(。|$)/, "$1は$2"); if (k2 !== k) return s7Auto(card, k2); } // 担当 常在2
+  { const k3 = k.replace(/^バラバラエティ(\d+)[:：]/, "名前が異なる自分のクリーチャーが$1体以上あれば、").replace(/このクリーチャーは種族に[^、。]{1,20}を追加し、(バトル中、?破壊されない)/, "このクリーチャーは$1"); const im = k3.match(/^(.{2,40}?(?:あれば|なければ|なら))、(?:このクリーチャーは、?バトル中、?|バトル中、このクリーチャーは)破壊されない$/); if (im && s7CondKnown(im[1])) return true; } // 常在2：条件つきの「バトル中破壊されない」（SoloPlay の battleMods）
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(k)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(k)) return true;
