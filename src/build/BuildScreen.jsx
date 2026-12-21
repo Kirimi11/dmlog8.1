@@ -23,25 +23,57 @@ const card = (P) => ({ padding: "10px 12px", borderRadius: 12, background: P.car
 const tag = (bg, fg = "#fff") => ({ display: "inline-block", padding: "1px 7px", borderRadius: 8, background: bg, color: fg, fontSize: 11, fontWeight: 700, marginRight: 4 });
 
 // ---- 解放（LINE のコード） ----
-// 案と編集履歴（版）を端末に残す。同期はしない（いちばん新しい1回ぶん）
+// 案と編集履歴（版）を端末に残す。同期はしない。作成履歴として新しい順に最大 HIST_MAX 回ぶん
 const HIST_KEY = "dmlog_build_hist";
-function loadHist() {
+const HIST_MAX = 10;
+function loadHists() {
   try {
     const j = JSON.parse(localStorage.getItem(HIST_KEY) || "null");
-    return j && Array.isArray(j.cands) ? j : null;
+    if (Array.isArray(j)) return j.filter((h) => h && Array.isArray(h.cands));
+    return j && Array.isArray(j.cands) ? [j] : []; // 前の形（1回ぶんだけ）
   } catch {
-    return null;
+    return [];
   }
 }
-function saveHist(g) {
+function writeHists(list) {
+  // 端末の容量がいっぱいのときは古いものから捨てて入れなおす
+  for (let l = list.slice(0, HIST_MAX); l.length; l = l.slice(0, -1)) {
+    try {
+      localStorage.setItem(HIST_KEY, JSON.stringify(l));
+      return l;
+    } catch {
+      /* 次は1つ少なくして試す */
+    }
+  }
   try {
-    if (!g) return localStorage.removeItem(HIST_KEY);
-    const keep = (c) => ({ ref: c.ref, check: c.check, id: c.id, root: c.root, parent: c.parent, ver: c.ver || 0, edits: c.edits || [], label: c.label, cards: c.cards, why: c.why, aim: c.aim, civ: c.civ, solo: c.solo, swaps: c.swaps, judge: c.judge, refName: c.refName, axisName: c.axisName, axisWhy: c.axisWhy, novel: c.novel, wr: c.wr });
-    localStorage.setItem(HIST_KEY, JSON.stringify({ at: Date.now(), sid: g.sid, ax: { names: g.ax.names || [], sample: null, races: g.ax.races || [] }, cands: g.cands.map(keep), pend: (g.pend || []).map((c) => ({ ...keep(c), ref: c.ref })), refs: (g.refs || []).map((r) => ({ key: r.key, name: r.name, cards: r.cards })), held: (g.held || []).slice(0, 20) }));
+    localStorage.removeItem(HIST_KEY);
   } catch {
-    /* 端末の容量がいっぱいのときは残さない */
+    /* 何もしない */
   }
+  return [];
 }
+const histId = (h) => String(h.sid || h.at);
+function saveHist(g) {
+  if (!g) return;
+  const keep = (c) => ({ ref: c.ref, check: c.check, id: c.id, root: c.root, parent: c.parent, ver: c.ver || 0, edits: c.edits || [], label: c.label, cards: c.cards, why: c.why, aim: c.aim, civ: c.civ, solo: c.solo, swaps: c.swaps, judge: c.judge, refName: c.refName, axisName: c.axisName, axisWhy: c.axisWhy, novel: c.novel, wr: c.wr });
+  const h = { at: Date.now(), sid: g.sid, ax: { names: g.ax.names || [], sample: null, races: g.ax.races || [] }, cands: g.cands.map(keep), pend: (g.pend || []).map((c) => ({ ...keep(c), ref: c.ref })), refs: (g.refs || []).map((r) => ({ key: r.key, name: r.name, cards: r.cards })), held: (g.held || []).slice(0, 20) };
+  const old = loadHists();
+  const prev = old.find((x) => histId(x) === histId(h));
+  if (prev && prev.first) h.first = prev.first;
+  else h.first = h.at;
+  writeHists([h, ...old.filter((x) => histId(x) !== histId(h))]);
+}
+function delHist(id) {
+  return writeHists(loadHists().filter((x) => histId(x) !== id));
+}
+const histTitle = (h) => {
+  const ax = (h.ax && (h.ax.names || []).length ? h.ax.names.map(short).join("・") : "") || (h.cands[0] && (h.cands[0].axisName || h.cands[0].label)) || (h.held && h.held[0] && h.held[0].label) || "おまかせ";
+  return ax;
+};
+const histWhen = (t) => {
+  const d = new Date(t || 0);
+  return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 
 function UnlockPanel({ P, onOpen }) {
   // デッキ機能・実験機能と同じ流れ：CPUと構築するのパスワード（実験機能とは別。CPU機能のパスワードが合うと持ち主の LINE に届く）→ LINE に届く6桁のコード
@@ -336,7 +368,8 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
   const [confirm, setConfirm] = useState(null); // お題のカード名の確認：{ prefs, items:[{ raw, n, cands }], i }
   const [shown, setShown] = useState({}); // 元の案の id → 表示している版の id
   const [showHeld, setShowHeld] = useState(false);
-  const [saved, setSaved] = useState(() => loadHist());
+  const [hists, setHists] = useState(() => loadHists()); // 作成履歴
+  const [showHists, setShowHists] = useState(false);
   const [bench, setBench] = useState(() => loadBench()); // 本物の対戦の成績（端末に残す）
   const [benchOn, setBenchOn] = useState(false);
   const [benchNow, setBenchNow] = useState("");
@@ -401,6 +434,21 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
   useEffect(() => {
     if (endRef.current && endRef.current.scrollIntoView) endRef.current.scrollIntoView({ block: "nearest" });
   }, [chat.length]);
+
+  // 作成履歴：案が変わるたび（端末に残したあと）読みなおす
+  useEffect(() => setHists(loadHists()), [gen]);
+  // 入力中のカード名の候補（最後の言葉が名前の一部なら、正式名称を出して選べるようにする）
+  const sugg = useMemo(() => {
+    if (!ctx || busy || confirm || slot === "reg" || slot === "discard") return null;
+    const m = input.match(/《?([^、,，\s《》「」『』]+)$/);
+    if (!m) return null;
+    const tok = m[1].replace(/(?:を|が|は|で|に|と|も)$/, "");
+    if (tok.length < 2) return null;
+    const r = nameCands(ctx, tok, 4);
+    if (r.sure || !r.cands.length) return null;
+    return { start: input.length - m[0].length, cands: r.cands };
+  }, [ctx, input, busy, confirm, slot]);
+  const pickSugg = (n) => setInput(input.slice(0, sugg.start) + `《${n}》`);
 
   if (!labOn()) return <div style={card(P)}>CPUと構築するは、実験機能（CPU対戦）を開いた端末だけで使えます。</div>;
   if (!open) return <UnlockPanel P={P} onOpen={() => setOpen(true)} />;
@@ -666,13 +714,14 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
       return out;
     });
   };
-  const openSaved = () => {
+  const openSaved = (saved) => {
     if (!saved) return;
     const env1 = envDecks(tier, metaShares, discardList(prefs, envDecks(tier, metaShares, [])));
     setGen({ ax: saved.ax, cands: saved.cands, pend: saved.pend || [], held: saved.held || [], refs: saved.refs || [], pool: [], env: env1, sid: saved.sid, ctx });
     setResults({});
-    setSaved(null);
-    say("cpu", `前回の案と編集履歴を開きました（${saved.cands.length}版）。`);
+    setShown({});
+    setPicked([]);
+    say("cpu", `${histWhen(saved.first || saved.at)}の作成履歴（${histTitle(saved)}）を開きました（案${saved.cands.length}版・出さなかった案${(saved.held || []).length}）。`);
   };
   const roots = gen ? gen.cands.filter((c) => !c.ver) : [];
   const realOf = (c) => {
@@ -773,11 +822,6 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
             </button>
           </div>
         )}
-        {saved && !gen && !busy && (
-          <button onClick={openSaved} style={btn(P, false, { alignSelf: "flex-start", fontSize: 12 })}>
-            前回の案と編集履歴を開く（{saved.cands.length}版）
-          </button>
-        )}
         {busy && <div style={{ fontSize: 12.5, color: P.sub }}>{busy}</div>}
         <div ref={endRef} />
         <div style={{ display: "flex", gap: 6 }}>
@@ -786,11 +830,67 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
             送る
           </button>
         </div>
+        {sugg && (
+          <div>
+            <div style={{ fontSize: 11.5, color: P.sub }}>このカードですか？（押すと入ります）</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+              {sugg.cands.map((n) => (
+                <button key={n} onClick={() => pickSugg(n)} style={{ ...btn(P), display: "flex", alignItems: "center", gap: 6, padding: "4px 8px 4px 4px", borderRadius: 10, maxWidth: "100%", textAlign: "left" }}>
+                  <CardImage card={findCard(db, n)} name={n} width={34} />
+                  <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.3 }}>{n}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div style={{ fontSize: 11, color: P.sub }}>
           レギュレーション：{regLabel(regId)}
           {env && env.format === "original" && regId !== "original" ? "（環境のデッキはオリジナルのCS結果で見ています）" : ""}・環境：{env ? `${env.period || env.week}（${env.decks.length}デッキ）` : "—"}
         </div>
       </div>
+
+      {/* 作成履歴 */}
+      {hists.length > 0 && (
+        <div style={card(P)}>
+          <button onClick={() => setShowHists(!showHists)} style={btn(P, showHists)}>
+            作成履歴（{hists.length}）
+          </button>
+          {showHists && (
+            <>
+              <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4 }}>この端末に新しい順で{HIST_MAX}回ぶんまで残ります。開くと、そのときの案と出さなかった案を見られます。</div>
+              {hists.map((h) => {
+                const id = histId(h);
+                const now = gen && String(gen.sid || "") === id;
+                return (
+                  <div key={id} style={{ display: "flex", alignItems: "center", gap: 6, borderTop: `1px solid ${P.line}`, paddingTop: 6, marginTop: 6, fontSize: 12.5 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <b style={{ wordBreak: "break-all" }}>{histTitle(h)}</b>
+                      <div style={{ color: P.sub, fontSize: 11.5 }}>
+                        {histWhen(h.first || h.at)}・案{h.cands.filter((c) => !c.ver).length}・出さなかった案{(h.held || []).length}
+                        {(h.pend || []).length ? `・確かめ中${h.pend.length}` : ""}
+                        {now ? "・表示中" : ""}
+                      </div>
+                    </div>
+                    <button disabled={!!busy || now} onClick={() => openSaved(h)} style={btn(P, false, { padding: "4px 10px", fontSize: 12 })}>
+                      開く
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (!window.confirm(`「${histTitle(h)}」の作成履歴を削除しますか？`)) return;
+                        setHists(delHist(id));
+                        if (now) setGen(null);
+                      }}
+                      style={btn(P, false, { padding: "4px 10px", fontSize: 12, color: "#b5432e", borderColor: "#b5432e" })}
+                    >
+                      削除
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
 
       {/* 案 */}
       {gen && (
@@ -834,6 +934,7 @@ export default function BuildScreen({ lists = [], onSave, metaShares = [], deckP
                     <b>{h.label}</b>
                     {h.wr != null && <span style={{ marginLeft: 6, color: P.sub }}>簡単な対戦で{pct(h.wr)}</span>}
                     <div style={{ color: P.sub }}>{h.why}</div>
+                    {h.cards && h.cards.length > 0 && <DeckListView list={h.cards} label="この案の構築を見る" title={`${h.label}（出さなかった案）`} />}
                   </div>
                 ))}
               {showHeld && gen.refs && gen.refs.length > 0 && (
