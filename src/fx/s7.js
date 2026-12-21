@@ -75,6 +75,7 @@ function splitLbl(s) {
   if (!m) m = s.match(/^([^、。:：「」―−\-<>]{1,12}?)[:：―−\-](?=[^\d])/);
   if (!m || /^(?:このクリーチャー|自分|相手|バトルゾーン|これ)/.test(m[1])) return { lbl: "", s };
   const rest = s.slice(m[0].length);
+  if (m[1] === "MM") return { lbl: "", s: `自分のマナゾーンにカードが7枚以上あれば、${rest}` }; // 担当 常在2：メタモーフ（突撃兵ルギーザ）
   // 担当 常在2：レインボーナス・革命N は、その条件が文に書いてある時だけ外して読む
   const inl = INLINE_LBL.test(m[1]) && (/^革命\d+$/.test(m[1]) ? /シールドが\d+つ以下/.test(rest) : m[1] === "レインボーナス" ? /多色/.test(rest) : true);
   return inl ? { lbl: "", s: rest } : { lbl: m[1], s: rest };
