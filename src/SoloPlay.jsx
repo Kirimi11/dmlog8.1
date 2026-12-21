@@ -3881,6 +3881,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (nonCre && !m.notHand) return false; // クリーチャー以外は「カードを出す時」（とこしえの超人）だけ 担当 qa3
           if (m.notHyper && from === "hyper") return false; // 超次元ゾーン以外から出る時（ゾロ・ア・スタート）担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
+          if (m.notPaid && summoned && !o.free) return false; // 常在2：コストを支払って召喚した時は働かない（効果でコストを支払わずに召喚した時は働く）
           if (m.nth && (s.entCnt && s.entCnt.k === `${s.turn}:${vs ? vsTurn : "me"}` ? s.entCnt.n : 0) + 1 < m.nth) return false; // 担当 常在2：このターンN体目以降
           if (!qa7ManaMore(m, w.mine ? s.z.mana.length : ((oppSnapRef.current && oppSnapRef.current.mana) || []).length, w.mine ? (((oppSnapRef.current && oppSnapRef.current.mana) || []).length) : s.z.mana.length - (from === "mana" ? 1 : 0))) return false; // 担当 qa7：ガイアハザード（書いた人のマナが多ければ）
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
@@ -9065,7 +9066,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const from = zoneOf(s0, id);
     if (from || parentOf(s0, id))
       change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : x.h2rep && from === "hand" ? `${x.h2why ? `${x.h2why}で捨てる時、` : ""}《${s0.cards[id].n}》の能力：墓地に置くかわりに${toLabel(x)}へ${evoText(ev)}` /* 担当 handes2 */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-        place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
+        place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true, free: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
         if (ev) stackEvo(s, id, ev);
       });
     return x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : [];

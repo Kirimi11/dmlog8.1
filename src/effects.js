@@ -4495,6 +4495,10 @@ export function entryMetas(card) {
     const notHand = NH.test(l);
     if (notHand) l = l.replace(NH, "クリーチャーが出る時");
     // 「召喚以外の方法で出る時」（我竜塔第七層 ハッスル・キャッスル）：召喚で出るときは働かない
+    // 常在2：「コストを支払わずに出る時」（バロム・クエイク・猛菌妖精コナユキ’2）：召喚以外か、効果でコストを支払わずに召喚した時（SoloPlay の free）
+    l = l.replace(/^(相手のターン中に、)?相手が、?コストを支払わずにクリーチャーを(?:バトルゾーンに)?出す時、/, "$1相手のクリーチャーがコストを支払わずに出る時、").replace(/^((?:相手のターン中に、)?相手のクリーチャーがコストを支払わずに出る時、)相手はそのクリーチャーを出すかわりに/, "$1相手はかわりにそのクリーチャーを");
+    const notPaid = /クリーチャーがコストを支払わずに(?:バトルゾーンに)?出る時/.test(l);
+    if (notPaid) l = l.replace(/クリーチャーがコストを支払わずに(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
     const notSum = /クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/.test(l);
     if (notSum) l = l.replace(/クリーチャーが召喚以外の方法で(?:バトルゾーンに)?出る時/, "クリーチャーが出る時");
     // 「業流」の頂 ゾロ・ア・スタート：相手のターンに相手のクリーチャーが超次元ゾーン以外から出る時、かわりに相手の超次元ゾーンへ。次の相手のターンのはじめに出す（公式Q&A 2026.6.12）
@@ -4510,7 +4514,7 @@ export function entryMetas(card) {
     const [, once, turn, cond0, dest0, destH] = m || [...m2, "山札の下"];
     const dest = destH || dest0;
     let cond = cond0;
-    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : dest === "手札" ? "hand" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), ...(notHand ? { notHand: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
+    const r = { owner: "all", turn: turn ? (turn.startsWith("相手") ? "opp" : "me") : null, to: dest === "墓地" ? "grave" : dest === "山札の下" ? "deck" : dest === "手札" ? "hand" : "mana", ...(m2 ? { after: true, bottom: true } : {}), ...(notSum ? { notSum: true } : {}), ...(notPaid ? { notPaid: true } : {}), ...(notHand ? { notHand: true } : {}), may: /かせてもよい/.test(l), once: !!once, text: l };
     if (/マナゾーン(?:にある|の)?カードの枚数よりコストが大きい/.test(cond)) {
       r.costGtMana = true;
       if (/相手のマナゾーン/.test(cond)) r.owner = "opp";
