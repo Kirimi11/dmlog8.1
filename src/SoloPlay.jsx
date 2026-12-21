@@ -278,6 +278,12 @@ const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFro
 const NOTAP_ALL_RE = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない/; // 担当 常在2：弩闘！桃天守閣
 const SAMEWPN_RE = /同じ名前のウエポンを(?:2|２)(?:つ|枚)以上、このクリーチャーに装備できない/; // 担当 常在2：グレンモルト「王」など
 const sameWpnBan = (s0, w, t) => t != null && s0.cards[t] && s0.cards[t].c && SAMEWPN_RE.test(String(s0.cards[t].c.e || "").normalize("NFKC")) && s0.z.battle.some((o) => o !== w && s0.cards[o] && s0.cards[o].cross === t && s0.cards[o].n === s0.cards[w].n);
+// 担当 常在2：「このクリーチャーに封印を付けることはできない」（ドルマゲドンX）・「自分のクリーチャーは封印されない」（魂蟲ヤヤ・ヘラクレス）
+const noSealOf = (s0, id) => {
+  const t = (x) => String((x && x.c && x.c.e) || "").normalize("NFKC").replace(/\s+/g, "");
+  if (/このクリーチャーに封印を付けることはできない/.test(t(s0.cards[id]))) return true;
+  return s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && !(s0.cards[f].seal || []).length && /(?:^|。)自分のクリーチャーは封印されない/.test(t(s0.cards[f])));
+};
 const multiManaUntap = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && /多色カードをタップして自分のマナゾーンに置く時、かわりにアンタップして置く/.test(String(s0.cards[f].c.e || "").normalize("NFKC"))); // 担当 常在2：幻獣妖精
 const UNTAP_IN_RE = /(?:^|\n)\s*自分のクリーチャーがタップして出る時、かわりにアンタップして出る/; // 担当 常在2：弩闘！桃天守閣
 const untapIn = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && UNTAP_IN_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
@@ -1934,7 +1940,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sealAll = (s, n) => {
     s.z.battle.forEach((id) => {
       const c = s.cards[id];
-      if (!c.up || !c.c || !isCreature(c.c)) return;
+      if (!c.up || !c.c || !isCreature(c.c) || noSealOf(s, id)) return;
       for (let k = 0; k < n && s.z.deck.length; k++) {
         const top = s.z.deck.shift();
         s.cards[top] = { ...s.cards[top], up: false };
@@ -3312,6 +3318,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return !r.cond || s7CondAll(r.cond, v) === true;
       });
     if (hit(ac, true)) return true;
+    if (bc && s7Rules(bc).some((r) => r.k === "blkban" && !r.lbl && s7Fits(r.x, ac, { p: a.ap }))) return true; // 担当 常在2：このクリーチャーは、Xをブロックできない
     const os = vs ? oppSnapRef.current : null;
     return !!os && (os.battle || []).some((o) => o && o.n && o.n !== a.by && oppCard(o.n) && hit(oppCard(o.n), false));
   };
@@ -5612,9 +5619,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out.sort((a, b) => a - b);
   };
   const pickText = (ids) => `（左から${ids.map((i) => i + 1).join("・")}つ目）`;
+  const newBanHit = (id) => {
+    const c = st.cards[id];
+    const rs = st.z.battle.filter((b) => s7Live(st.cards[b])).flatMap((b) => s7Rules(st.cards[b].c));
+    const os = vs ? oppSnapRef.current : null;
+    if (os) (os.battle || []).forEach((o) => o && o.n && oppCard(o.n) && rs.push(...s7Rules(oppCard(o.n))));
+    const races = [c.c, ...(c.c.b || [])].flatMap((f) => (f && f.r) || []).join("・");
+    return rs.some((r) => r.k === "newban" && !r.lbl && (!r.sa || kwsOf(id).has("スピードアタッカー")) && !r.notRace.some((w) => races.includes(w)));
+  };
   const sickOf = (id) => {
     const c = st.cards[id];
     // 担当 neosick：進化かどうかは「いま」の状態で見る。NEO・G-NEOは下にカードがある間だけ進化（下のカードがすべて離れたら召喚酔いに戻る。公式Q&A 46523）
+    if (c.bt === st.turn && c.c && newBanHit(id)) return true; // 担当 常在2：出たターン攻撃できない（セレナーデ など）
     if (c.bt !== st.turn || evoNow(c)) return false;
     // リンクしたゴッド（804.5）・覚醒したサイキック・クリーチャー（覚醒リンクを含む：805.6）は召喚酔いしない
     if (c.link != null && st.z.battle.includes(c.link)) return false;
@@ -9728,7 +9744,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "sealself":
       case "sealmine": {
         const nm = x.n || 1;
-        const tg = x.k === "sealself" ? (s0.z.battle.includes(x.src) ? [x.src] : []) : s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c));
+        const tg = (x.k === "sealself" ? (s0.z.battle.includes(x.src) ? [x.src] : []) : s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c))).filter((id) => !noSealOf(s0, id)); // 担当 常在2：封印されない
         if (!tg.length || !s0.z.deck.length) return [];
         change(`効果：${x.k === "sealself" ? `《${s0.cards[x.src].n}》` : "自分のクリーチャーすべて"}に封印を${nm}つ付ける`, (s) =>
           tg.forEach((id) => {
