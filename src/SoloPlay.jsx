@@ -104,6 +104,7 @@ import { waitPri, cpuDeclRank as cpuDeclRank0 } from "./strigOrder.js"; // 担�
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
+import { amOk } from "./fx/askmemo.js"; // 担当 askmemo
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 // 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
@@ -9587,6 +9588,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.qa7) return neg(ifQa7(c, s0, src, vs ? vsTurnRef.current !== "opp" : true)); // 担当 qa7：これがタップされていれば・追加ターン中でなければ
     if (c.qa4) return neg(ifQa4(c, s0, src)); // 担当 qa4：コストを少なくして召喚していれば（src/fx/qa4.js）
     if (c.a12) return neg(ifA12(c, s0, src, { stamp: a12Stamp(s0) })); // 担当 a（12回目）（src/fx/a12.js）
+    if (c.am) return neg(amOk(c.am, { s0, src, vs: !!vs, os: oppSnapRef.current, sub: (q) => ifOk(q, s0, ctx) })); // 担当 askmemo：「かつ」「または」・合計など（src/fx/askmemo.js）
     // 担当 c：「各ターン、はじめて〜した時」（そのターン1度だけ）・「自分が〇〇の呪文を唱えた時」
     if (c.cx) {
       if (c.cx.spf) {
