@@ -6462,7 +6462,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (here && opt.auto) startFx(id, "unblk");
     if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
     if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
-    if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
+    if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0);
+    if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(twA4(live.current, "break", id, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "allybrk", { id }))), 0); // 常在2：「このターン、自分のクリーチャーがシールドをブレイクした時」（ミラクル・サーチャー） // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
     const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
     if (s0.opp > 0 && n <= 0) change(`《${c.n}》の攻撃：シールドはブレイクしない`, (s) => (s.atk = null)); // 担当 常在2
     else if (s0.opp > 0)

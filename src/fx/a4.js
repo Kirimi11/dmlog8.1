@@ -133,9 +133,9 @@ export function preA4(s0, ctx) {
     return [{ k: "pick", from: "battle", n, upTo: true, may: false, to: "hand", f: parseFilter("ジョーカーズ"), cond: `自分の他のジョーカーズ（Jトルネード${n}回まで）`, other: true }];
   }
   // ---- このターン、そのクリーチャー（自分のクリーチャー）が攻撃する時・バトルに勝った時・破壊された時 ----
-  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する)時、(.+)$/))) {
+  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する|シールドをブレイクした)時、(.+)$/))) {
     const mine = m.length === 4;
-    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy" }[mine ? m[2] : m[1]];
+    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy", シールドをブレイクした: "break" }[mine ? m[2] : m[1]];
     const body = mine ? m[3] : m[2];
     let steps;
     if (/^攻撃の後、それを破壊する。?$/.test(body)) steps = [{ k: "afteratk", to: "grave", atk: true, text: "攻撃の後、破壊する" }];
