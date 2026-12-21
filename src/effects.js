@@ -2397,7 +2397,14 @@ export function parallelNames(card) {
 // 担当 常在2：文字だけの「ブロックされない」を与える効果は、キーワード「ブロックされない」にする（攻撃の時に相手に伝わる）
 function grantKwFix(r) {
   if (!Array.isArray(r)) return r;
-  return r.map((x) => (x && x.k === "grant" && !x.power && !(x.kws || []).length && !x.bplus && /^(?:(?:このターン|次の自分のターンのはじめまで)、)?(?:選んだクリーチャーに|(?:この|その|選んだ)クリーチャーは、?|自分のクリーチャーは(?:すべて)?、?)ブロックされない$/.test(String(x.text || "")) ? { ...x, kws: ["ブロックされない"] } : x));
+  return r.map((x) => {
+    if (!x || x.k !== "grant" || x.power || (x.kws || []).length || x.bplus) return x;
+    const t = String(x.text || "");
+    if (/^(?:(?:このターン|次の自分のターンのはじめまで)、)?(?:選んだクリーチャーに|(?:この|その|選んだ)クリーチャーは、?|自分の[^、。にを]{0,20}?(?:クリーチャー)?は(?:すべて)?、?)ブロックされない$/.test(t)) return { ...x, kws: ["ブロックされない"] };
+    const b = t.match(/^(?:(?:この|その)ターン、)?(?:この|その|選んだ)クリーチャーは、?シールドを(?:さらに|もう)?(\d+)(?:枚|つ)ブレイクする$/);
+    if (b) return { ...x, bplus: +b[1] };
+    return x;
+  });
 }
 function selNoteFix(r) {
   if (!Array.isArray(r)) return r;
