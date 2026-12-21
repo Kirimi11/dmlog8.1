@@ -7439,9 +7439,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else if (m.t === "peek") {
       // 相手の効果であなたの手札が見られる（見せるのはこの時だけ）
       const dk = m.zone === "deck"; // 常在2：相手の効果であなたの山札（の上から）が見られる
-      const names = (dk ? live.current.z.deck.slice(0, m.n || undefined) : live.current.z.hand).map((id) => live.current.cards[id].n);
+      const names = (dk ? live.current.z.deck.slice(0, m.n || undefined) : m.zone === "shield" ? live.current.z.shield : live.current.z.hand).map((id) => live.current.cards[id].n);
       vsSend({ t: "peeka", names });
-      if (dk) flash(`相手の《${m.by || "カード"}》の効果で、あなたの山札${m.n ? `の上から${m.n}枚` : ""}が相手に見られました`, 4500);
+      if (m.zone === "shield") flash(`相手の《${m.by || "カード"}》の効果で、あなたのシールドが相手に見られました`, 4500);
+      else if (dk) flash(`相手の《${m.by || "カード"}》の効果で、あなたの山札${m.n ? `の上から${m.n}枚` : ""}が相手に見られました`, 4500);
       else flash(m.rand ? `相手の《${m.by || "カード"}》の効果で、あなたの手札から見ないで選ばれます` /* 担当 handes2 */ : `相手の《${m.by || "カード"}》の効果で、あなたの手札が相手に見られました`, 4500);
     } else if (m.t === "osdone") {
       // 相手の「相手のターンのはじめに」の効果が終わった：ターンのはじめのドロー
@@ -11278,7 +11279,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   useEffect(() => {
     vsPeekRef.current = null;
     setVsPeek(null);
-    if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "", ...(fx.steps[fx.i].zone === "deck" ? { zone: "deck", n: fx.steps[fx.i].peekN || 0 } : {}), ...(fx.steps[fx.i].randPick ? { rand: 1 } : {}) /* 担当 handes2 */ });
+    if (peekKey) vsSend({ t: "peek", by: (fx && fx.name) || "", ...(fx.steps[fx.i].zone === "deck" ? { zone: "deck", n: fx.steps[fx.i].peekN || 0 } : fx.steps[fx.i].zone === "shield" ? { zone: "shield" } : {}), ...(fx.steps[fx.i].randPick ? { rand: 1 } : {}) /* 担当 handes2 */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peekKey]);
   // 担当 handes2：「見ないで選び、捨てさせる」を自分の画面で選ぶ（続きで捨てたカードを使う時）：相手の手札が届いたら、ランダムに選んで捨てさせる
@@ -15447,7 +15448,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     <div style={{ fontSize: 13 }}>{x.text}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>
-                      {x.randPick ? (vsPeek ? `相手の手札${vsPeek.length}枚から、見ないで${x.n}枚選びます…` : "相手の手札を確認しています…") /* 担当 handes2 */ : x.look ? (vsPeek ? (x.zone === "deck" ? (x.view ? "相手の山札の上のカードです。" : `相手の山札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? "山札の下に置かれます" : "墓地に置かれます"}）。`) : x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : x.zone === "deck" ? "相手の山札を確認しています…" : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : "選んだカードは相手の画面で動きます。"}`}
+                      {x.randPick ? (vsPeek ? `相手の手札${vsPeek.length}枚から、見ないで${x.n}枚選びます…` : "相手の手札を確認しています…") /* 担当 handes2 */ : x.look ? (vsPeek ? (x.zone === "shield" ? "相手のシールドです。" : x.zone === "deck" ? (x.view ? "相手の山札の上のカードです。" : `相手の山札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? "山札の下に置かれます" : "墓地に置かれます"}）。`) : x.view ? "相手の手札です。" : `相手の手札を見て、${x.n}枚${x.upTo ? "まで" : ""}選んでください（相手の画面で${x.to === "deck" ? (x.bottom ? "山札の下に置かれます" : "山札に置かれます") : x.to === "hand" ? "手札に残ります" : "捨てられます"}）。`) : x.zone === "deck" ? "相手の山札を確認しています…" : "相手の手札を確認しています…") : `相手の${x.zone === "shield" ? "シールド" : ZN[x.zone] || "バトルゾーン"}から${x.n >= 99 ? "好きな数" : `${x.n}つ`}${x.upTo ? "まで" : ""}選んでください。${x.murdan ? "選んだカードの「出た時」の能力を使えます（そのあと相手の山札の下へ）。" /* 担当 murdan */ : "選んだカードは相手の画面で動きます。"}`}
                       {prI.length > 0 && `（${prI.map((i) => `《${list[i].n}》`).join("")}は「可能ならこのクリーチャーを選ぶ」ので、先に選びます）`}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>

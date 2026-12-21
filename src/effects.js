@@ -394,6 +394,10 @@ function cleanText0(e) {
   t = t.replace(/(?:この|その)ターン、パワーを\+(\d+)し、その攻撃の後、このクリーチャーをアンタップする。/g, "【PUPUNT:$1】。"); // 常在2：炎龍宣言 鬼丸「爛武」（ガチンコ・ジャッジに勝った時の続きとして2つまとめて）
   t = t.replace(/自分の墓地をシャッフルし、山札の下に置いてもよい。/g, "自分の墓地のカードをすべて、シャッフルして山札の下に置いてもよい。"); // 常在2：【今すぐ】うわっ…
   t = t.replace(/相手の山札を見る。その中から(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置(いてもよい|かせる)。その後、相手は(?:自分自身の|自身の)?山札をシャッフルする。/g, (_, n, u, v) => `【OSRCH:${n}:${u ? 1 : 0}:${v === "いてもよい" ? 1 : 0}】。`); // 常在2：ギガザンダ・ヘル・スラッシュ・フューチャー・スラッシュ（相手の山札を見て墓地へ）
+  t = t.replace(/自分または相手の山札を見る。その中からカードを1枚選び、持ち主の墓地に置いてもよい。その後、そのカードの持ち主は山札をシャッフルする。/g, "【EITHERSRCH】。"); // 常在2：ロスト・チャージャー
+  t = t.replace(/いずれかのプレイヤーの山札の上から1枚目を見る。そのカードを持ち主の山札の下に置いてもよい。/g, "【ANYTOPB】。"); // 常在2：アクア・ベララー
+  t = t.replace(/相手のシールドをすべて見る。その後、そのシールドを元の場所に戻す。/g, "【OSHV】。").replace(/相手の手札とシールドを見る。/g, "相手の手札を見る。【OSHV】。"); // 常在2：ティコラクス・リキッド・スコープ
+  t = t.replace(/相手の山札の上から1枚目と手札を見てもよい。/g, "【OTOPV:1】。相手の手札を見る。"); // 常在2：ラリシウス
   t = t.replace(/相手の山札の上から(\d+)枚目を見る。その後、それを元に戻す。/g, "【OTOPV:$1】。"); // 常在2：タイム・スカウト
   t = t.replace(/相手の山札の上から(\d+)枚目を見る。そのカードを、?持ち主の山札の一番下に戻してもよい。/g, "【OTOPB:$1】。"); // 常在2：魚雷ロボ・ミサイル・オーシャン
   t = t.replace(/その攻撃の終わりまで、このクリーチャー(のパワーを\+\d+し|は「[^」]+」を得)てもよい。(?:そうしたら|そうした場合)、その攻撃の後、このクリーチャーを破壊する。/g, (_, x) => `【ATKMAY:${x.replace(/し$/, "する").replace(/得$/, "得る")}】。`); // 常在2：ゴルドーザ・ラスト・モモタロウ
@@ -2298,6 +2302,9 @@ export function parseSentence2(s, ctx) {
     // 常在2：相手の山札を見て選ぶ（対戦では相手に山札の名前を送ってもらう：SoloPlay の peek）
     const os = String(s).match(/^【OSRCH:(\d+):([01]):([01])】。?$/);
     if (os) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 0, n: +os[1], upTo: os[2] === "1" || os[3] === "1", may: os[3] === "1", to: "grave", shuf: true, f: {}, tapf: null, cond: "相手の山札のカード", text: `相手の山札を見て、${os[1]}枚${os[2] === "1" ? "まで" : ""}選んで墓地に置く（その後、相手は山札をシャッフル）` }];
+    if (/^【EITHERSRCH】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: parseBody("自分の山札を見る。その中から1枚選び、墓地に置いてもよい。その後、山札をシャッフルする。") }, { text: "相手の山札", steps: parseSentence2("【OSRCH:1:1:1】。", ctx) }] }];
+    if (/^【ANYTOPB】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札の上を見るか選ぶ", options: [{ text: "自分の山札", steps: parseBody("自分の山札の上から1枚目を見る。そのカードを山札の一番下に置いてもよい。") }, { text: "相手の山札", steps: parseSentence2("【OTOPB:1】。", ctx) }] }];
+    if (/^【OSHV】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }];
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);
     if (ov) return [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +ov[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${ov[1]}枚目を見る（元に戻す）` }];
     const ob = String(s).match(/^【OTOPB:(\d+)】。?$/);
