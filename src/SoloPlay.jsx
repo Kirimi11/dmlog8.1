@@ -6809,6 +6809,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const os = vs ? oppSnapRef.current : null;
       if (ac && os && (os.battle || []).some((o) => o && o.n && oppCard(o.n) && teamNoBlockS2(oppCard(o.n), ac, { bp: (boardStats(st)[id] || {}).power, ap: a.ap, self: o.n === a.by }))) return false;
     }
+    if (st.cards[id] && st.cards[id].noBlkT === st.turn) return false; // 担当 常在2：相手の効果で「攻撃もブロックもできない」
     if (ac && s7BlkBan(ac, id, a)) return false; // 担当 s7：「パワー5000以下のクリーチャーにブロックされない」「自分の水のコマンドはブロックされない」「攻撃またはブロックされない」など
     if ((a.ak || []).includes("ブロックされない")) return false; // 付いているオーラなどで「ブロックされない」
     if (k.has("ブロッカー")) return true;
@@ -7674,9 +7675,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bs0 = m.powerSet != null ? boardStats(live.current) : null; // 担当 常在2：「パワーをNにする」は、いまのパワーとの差を足す
       change(`${by}の効果：${names}${m.power ? `のパワーを${powDeltaTextH6(m.power)}` /* 担当 hunt6：-∞は「-∞」と出す */ : `に「${m.note || m.text}」`}`, (s) => {
         // 担当 常在2：相手の効果の「攻撃できない」「相手プレイヤーを攻撃できない」は印にして止める（いまが自分のターンならこのターン、そうでなければ次の自分のターン）
-        const nk = /攻撃できない/.test(m.note || "") ? (/プレイヤー/.test(m.note) ? "noPlAtkT" : "noAtkT") : null;
+        const nk = /攻撃できない|攻撃もブロックもできない/.test(m.note || "") ? (/プレイヤー/.test(m.note) ? "noPlAtkT" : "noAtkT") : null;
         const myNow = vsTurnRef.current === "me";
         if (nk && (myNow || m.until !== "turn")) ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], [nk]: myNow ? s.turn : s.turn + 1 }));
+        if (/ブロックもできない|ブロックできない/.test(m.note || "") && !myNow) ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], noBlkT: s.turn })); // 相手（効果を使った側）のターン中のブロックを止める
         s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.text || "", until, power: m.powerSet != null ? m.powerSet - ((bs0[id] || {}).power || 0) : m.power || 0, kws: [], bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
       });
       // パワーが0以下になったクリーチャーは破壊される
@@ -9302,6 +9304,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const names = [...new Set(Object.values(s0.cards || {}).map((c) => c && c.n).filter(Boolean))].sort();
       y.options = names.map((nm) => ({ text: nm, steps: [{ k: "fxa", op: "declName", name: nm, src: x.src }] }));
     }
+    if (x.f && x.f.oppAtkr) {
+      // 担当 常在2：いま攻撃している相手のクリーチャー（名前で選ぶ）
+      const by = s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk.by : null;
+      if (!by) return null;
+      const { oppAtkr, ...rest } = x.f;
+      y.f = { ...rest, nameEq: by };
+      y.cond = `攻撃している《${by}》`;
+    }
     if (x.f && x.f.memoName) {
       const { memoName, ...rest } = x.f;
       y.f = { ...rest, nameEq: ((fxRef.current && fxRef.current.memo) || {}).declName || "\u0000" };
@@ -10618,7 +10628,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && x.f.dynMax) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow) {
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
