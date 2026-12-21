@@ -344,6 +344,13 @@ const restrictionsOf = (s0) => {
     const ac = s0.cards[s0.atk.id];
     if (ac.up && ac.c && !(ac.seal || []).length && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
   }
+  // 担当 常在2：《サファイア・ウィズダム》「相手は、自分の手札の枚数以下のコストを持つクリーチャーまたは呪文を実行できない」：いまの手札の枚数で決める
+  s0.z.battle.forEach((id) => {
+    const x = s0.cards[id];
+    if (!x.up || !x.c || (x.seal || []).length || !/相手は、?自分の手札の枚数以下のコストを持つクリーチャーまたは呪文を実行できない/.test(String(x.c.e || "").normalize("NFKC"))) return;
+    const h = s0.z.hand.length;
+    out.push({ w: "opp", t: `相手はコスト${h}以下のクリーチャーを召喚できず、コスト${h}以下の呪文を唱えられない`, s: x.n, u: null, c: "" });
+  });
   // 担当 s2：まだ自動で処理しない常在の制限（「このクリーチャーは召喚できない」など）も、ここに「手で確かめる」で出す
   s0.z.battle.forEach((id) => {
     const c = s0.cards[id];
@@ -3641,6 +3648,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地に置くかわりに手札へ`];
         return place(s, id, "hand", { ...o, force: true });
       }
+    }
+    // 担当 常在2：《ρρ ブロロッコ》「このオーラがバトルゾーンから自分の墓地に置かれた時、マナゾーンに置く」
+    if (from === "battle" && to === "grave" && !o.force && s.cards[id].c && /このオーラがバトルゾーンから自分の墓地に置かれた時、マナゾーンに置く/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地からマナゾーンへ`];
+      return place(s, id, "mana", { ...o, force: true });
     }
     // 担当 常在2：相手の《陰陽の伝道士セイメイ》「相手は、呪文を自分自身の墓地から手札に戻すことができない」
     if (from === "grave" && to === "hand" && !o.force && vs && oppSnapRef.current && isSpell(s.cards[id].c) && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /相手は、?呪文を自分自身の墓地から手札に戻すことができない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
