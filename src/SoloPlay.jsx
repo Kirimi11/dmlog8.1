@@ -3630,6 +3630,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 担当 常在2：《光波の守護者テルス・ルース》相手によってマナから墓地へ → マナに残る・《回神パロロ》マナから墓地へ → かわりに手札へ（置くほうを選ぶ）
+    if (from === "mana" && to === "grave" && !o.force) {
+      const tx = (re) => s.z.battle.some((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && re.test(String(s.cards[b].c.e || "").normalize("NFKC")));
+      if ((o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")))) && tx(/自分のマナゾーンのカードが、?相手によって墓地に置かれる時、そのカードは墓地に置かれるかわりにマナゾーンに/)) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地に置かれるかわりにマナゾーンに残る`];
+        return;
+      }
+      if (tx(/カードが自分のマナゾーンから墓地に置かれる時、墓地に置くかわりに手札に加えてもよい/)) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地に置くかわりに手札へ`];
+        return place(s, id, "hand", { ...o, force: true });
+      }
+    }
     // 担当 常在2：相手の《陰陽の伝道士セイメイ》「相手は、呪文を自分自身の墓地から手札に戻すことができない」
     if (from === "grave" && to === "hand" && !o.force && vs && oppSnapRef.current && isSpell(s.cards[id].c) && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /相手は、?呪文を自分自身の墓地から手札に戻すことができない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
       s.exlMsg = [...(s.exlMsg || []), `相手の効果で、《${s.cards[id].n}》は墓地から手札に戻せない`];
@@ -4613,8 +4625,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const crCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => String(oppCard(b.n).e || "").normalize("NFKC").match(/革命(\d+)\s*[−\-―]\s*自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを(\d+)体しかアンタップできない/)).filter((m) => m && (oppSnapRef.current.shield || []).length <= +m[1]).map((m) => +m[2]).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
       let crUn = 0;
       let manaUn = 0;
+      // 担当 常在2：《ルナ・フォートレス》「バトルゾーンにあるクリーチャーは、ターンのはじめにアンタップされない」・《神化計画完遂》「メカではないクリーチャーはアンタップしない」（両方の場を見る）
+      const gTexts = [...s.z.battle.filter((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => oppCard(b.n)) : [])].map((c) => String(c.e || "").normalize("NFKC").replace(/\s+/g, ""));
+      const noCrUntap = gTexts.some((t) => /(?:^|。)バトルゾーンにあるクリーチャーは、?ターンのはじめにアンタップされない/.test(t));
+      const nonMechaLock = gTexts.some((t) => /(?:^|。)メカではないクリーチャーはアンタップしない/.test(t));
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (manaLock && s.cards[id].tap && s.z.mana.includes(id)) return;
+        if ((noCrUntap || nonMechaLock) && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {}) && (noCrUntap || ![s.cards[id].c, ...(s.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /メカ/.test(r))))) return;
         if (manaCap != null && s.cards[id].tap && s.z.mana.includes(id)) {
           if (manaUn >= manaCap) return;
           manaUn++;
@@ -7857,6 +7874,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return r == null ? true : !!r;
     };
     // 1. 「自分はゲームに負けない」「相手はゲームに勝てない」（常にはたらく能力・覚えておいた効果）
+    // 担当 常在2：相手の《傲慢の悪魔龍 スペルビア》「自分はゲームに勝てず、相手はゲームに負けない」
+    {
+      const sp = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).find((b) => b && b.n && !b.sl && oppCard(b.n) && /(?:^|。|\n)\s*自分はゲームに勝てず、相手はゲームに負けない/.test(String(oppCard(b.n).e || "").normalize("NFKC"))) : null;
+      if (sp) {
+        flash(`相手の《${sp.n}》の効果で、ゲームに負けません`, 5000);
+        return sp.n;
+      }
+    }
     const tmp = (s0.noLose || []).find((f) => (f.until === "game" || (f.until === "next" ? f.t === s0.turn : f.t === s0.turn && f.side === (myTurn ? "m" : "o"))) && (!f.deck || kind === "deckout") && (kind !== "oppwin" || f.opp));
     if (tmp) {
       if (tmp.once) change(`《${tmp.by}》の効果で、負けるかわりに負けない（このターン一度）`, (s) => (s.noLose = (s.noLose || []).filter((f) => f !== (s.noLose || []).find((g) => g.by === tmp.by && g.once && g.t === tmp.t))));
@@ -10051,6 +10076,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg((s0.entT || []).filter((id) => s0.cards[id] && !(c.other && id === src) && (f.loose || matchFilter(f, s0.cards[id].c, "battle"))).length >= (c.min || 1));
     }
     // このクリーチャーにウエポンが装備されている（「1枚も装備されていなければ」は neg）
+    if (c.shCmp) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.shield)) return null; const me = (s0 || st).z.shield.length; return neg(c.shCmp === "more" ? me > os.shield.length : me < os.shield.length); } // 担当 常在2：シールドの数をくらべる
     if (c.oppSeal) return neg(!!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.sl > 0))); // 担当 常在2：相手の封印
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
       const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
