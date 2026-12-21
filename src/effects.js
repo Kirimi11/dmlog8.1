@@ -820,6 +820,8 @@ function parseOppAct(s) {
     const d = oDest(m[2]);
     if (d && !d.brk && d.to !== "tap" && d.to !== "untap") return { k: "oact", who: "top", zone: "deck", n: +m[1], may, ...d, f: {}, tapf: null, cond: "山札の上のカード", text: s.replace(/。$/, "") };
   }
+  // 担当 常在2：「（そうしたら、）その表向きにしたカードと同じコストの相手のクリーチャーを1体選び、持ち主の手札に戻す」（五番龍 レイクポーチャー ParZero）
+  if ((m = s.match(/^(そうしたら、|そうした場合、)?その(?:表向きにした|見せた)カードと同じコストの相手のクリーチャーを(\d+)体選び、持ち主の(手札に戻す|墓地に置く|マナゾーンに置く)。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[2], upTo: false, may: false, ...oDest(m[3]), f: { type: "クリーチャー", dyn: { key: "eq", cnt: ["movedCost"] } }, tapf: null, cond: "そのカードと同じコストのクリーチャー", text: s.replace(/。$/, ""), ...(m[1] ? { ifPrev: true } : {}) };
   // 担当 常在2：「相手のクリーチャーは、次の相手のターンのはじめにアンタップしない」（すべて：to frz）・「相手のマナゾーンにあるカードをすべてタップする」
   if (/^相手のクリーチャーは(?:すべて)?、?次の相手のターンのはじめにアンタップしない。?$/.test(s)) return { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "frz", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: s.replace(/。$/, "") };
   if ((m = s.match(/^相手のマナゾーン(?:にある|の)カードをすべてタップ(する|し、次の相手のターンのはじめにアンタップしない)。?$/))) return { k: "oact", who: "all", zone: "mana", n: 99, upTo: false, may: false, to: "tap", f: {}, tapf: null, cond: "マナゾーンのカード", text: s.replace(/。$/, ""), ...(m[1] !== "する" ? { frz: true } : {}) };
