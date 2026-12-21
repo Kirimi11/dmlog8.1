@@ -197,5 +197,5 @@ export function extra_b3(s0, ctx) {
 // （normB3 が「相手のクリーチャーは、可能ならクリーチャーを攻撃する。」に直すので、攻撃する時の誘発にはしない）
 export function mustAtkCrB3(card) {
   if (!card || !card.e) return false;
-  return [card, ...(card.b || [])].some((f) => f && f.e && /クリーチャー/.test(f.t || "クリーチャー") && /(?:^|\n)\s*相手のクリーチャー(?:が攻撃する時、|は、)可能(?:なら|であれば)、?クリーチャーを攻撃する。?\s*(?:\n|$)/.test(String(f.e).normalize("NFKC")));
+  return [card, ...(card.b || [])].some((f) => f && f.e && /クリーチャー/.test(f.t || "クリーチャー") && /(?:^|\n)\s*相手のクリーチャー(?:が(?:自分を)?攻撃する時、|は、)可能(?:なら|であれば)、?(?:自分の)?クリーチャーを攻撃する。?\s*(?:\n|$)/ /* 担当 常在2：最終覇音 ワールド無法松「相手のクリーチャーが自分を攻撃する時、可能なら自分のクリーチャーを攻撃する」 */.test(String(f.e).normalize("NFKC")));
 }
