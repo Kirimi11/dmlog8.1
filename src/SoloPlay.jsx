@@ -1094,6 +1094,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
   const oppDestRef = useRef("");
+  const myBwinRef = useRef(""); // 担当 常在2：自分のクリーチャーがバトルに勝ったターン
   const oppDestNRef = useRef({ k: "", n: 0 }); // 担当 常在2：このターンに破壊された相手のクリーチャーの数（デミブラム・ストーカー）
   const oppSumNRef = useRef({ k: "", n: 0 }); // 担当 常在2：このターンに相手が召喚したクリーチャーの数（バレット・ザ・シルバー） // 相手のエレメントが破壊された（バトルゾーン→墓地）ターン（`${turn}:${vsTurn}`）
   const oppS1Ref = useRef(null); // 担当 s1：相手の盤面の変化から、自分のカードの能力（src/fx/s1.js の s1OppHits）
@@ -6002,6 +6003,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // バトルに勝った時：このクリーチャーの能力と、「自分の（〜）クリーチャーがバトルに勝った時」の能力を待機に入れる
   const bwinFx = (id) => {
     const s0 = live.current;
+    myBwinRef.current = `${s0.turn}:${vsTurnRef.current || "me"}`; // 担当 常在2：このターン、自分のクリーチャーがバトルに勝った
     if (!opt.auto || !s0.cards[id] || zoneOf(s0, id) !== "battle") return;
     const effs = [effFor(id, "bwin")];
     s0.z.battle.forEach((w) => {
@@ -10259,6 +10261,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.zonesEach) { const S = s0 || st; return neg(c.zonesEach.zones.every((z) => (S.z[z] || []).some((id) => S.cards[id] && (S.cards[id].n === c.zonesEach.name || (S.cards[id].c && S.cards[id].c.n === c.zonesEach.name))))); } // 担当 常在2：P・P・P・P
     if (c.oppDestN) return vs ? neg(oppDestNRef.current.k === `${(s0 || st).turn}:${vsTurn}` && oppDestNRef.current.n >= c.oppDestN) : null; // 担当 常在2：このターン、相手のクリーチャーがN体以上破壊されている
     if (c.oppSumN) return vs ? neg(oppSumNRef.current.k === `${(s0 || st).turn}:${vsTurnRef.current}` && oppSumNRef.current.n >= c.oppSumN) : null; // 担当 常在2：このターン、相手がクリーチャーをN体以上召喚している
+    if (c.myBwin) return neg(myBwinRef.current === `${(s0 || st).turn}:${vsTurnRef.current || "me"}`); // 担当 常在2：このターン、自分のクリーチャーがバトルに勝っている
     if (c.atkT) return vs && vsTurnRef.current === "opp" ? null : neg(((s0 || st).atkL || []).length > 0); // 担当 常在2：このターン、クリーチャーが攻撃していれば
     if (c.shAddN) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; return neg(!!S.shAdd && S.shAdd.k === tk && S.shAdd.n >= c.shAddN); } // 担当 常在2：このターン、自分のシールドゾーンにカードがN枚以上置かれている
     if (c.oppDestT) return vs ? neg(oppDestRef.current === `${(s0 || st).turn}:${vsTurn}`) : null; // 担当 常在2：このターン、相手のクリーチャーが破壊されている
