@@ -45,6 +45,7 @@ export function atkTgtRule(card) {
       let m;
       if ((m = s.match(/^このクリーチャーは、?((?:光|水|闇|火|自然))以外のクリーチャーを攻撃(?:でき|することはでき|することができ)ない$/))) out = { ...out, only: m[1] + "のクリーチャー" };
       else if (/^このクリーチャーが攻撃する時、可能(?:なら|であれば)相手プレイヤーを攻撃する$/.test(s)) out = { ...out, mustPlayer: true };
+      else if ((m = s.match(/^このクリーチャーが攻撃する時、可能(?:なら|であれば)パワー(\d+)以下のクリーチャーを攻撃する$/))) out = { ...out, mustCrPmax: +m[1] }; // 担当 常在2：ホンヤクツーヤク
     }
   return out;
 }

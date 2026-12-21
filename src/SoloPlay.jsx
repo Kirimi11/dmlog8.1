@@ -6041,6 +6041,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const tc = tr && tr.only && vs && oppSnap && tidx != null && oppSnap.battle[tidx] && oppSnap.battle[tidx].n ? oppCard(oppSnap.battle[tidx].n) : null;
       if (tc && !matchFilter(parseFilter(tr.only), tc, "battle")) return flash(`《${c.n}》は${tr.only}しか攻撃できません`, 3500);
     }
+    // 担当 常在2：「攻撃する時、可能ならパワーN以下のクリーチャーを攻撃する」（ホンヤクツーヤク）
+    {
+      const tr = c && vs && oppSnap && Array.isArray(oppSnap.battle) && c.abyss !== st.turn && c.shuu !== st.turn && canHitCr(id) ? atkTgtRule(c.c) : null;
+      if (tr && tr.mustCrPmax != null) {
+        const cand = oppSnap.battle.map((b, i) => (b && b.n && oppCard(b.n) && atkTargetOk(id, b, oppCard(b.n)) && (b.p != null ? b.p : parseInt(oppCard(b.n).p, 10) || 0) <= tr.mustCrPmax ? i : -1)).filter((i) => i >= 0);
+        if (cand.length && !(target === "creature" && tidx != null && cand.includes(tidx))) {
+          if (cand.length === 1 || cpuMode) {
+            flash(`《${c.n}》は可能ならパワー${tr.mustCrPmax}以下のクリーチャーを攻撃します`, 3500);
+            return attack(id, "creature", cand[0]);
+          }
+          flash(`《${c.n}》は可能ならパワー${tr.mustCrPmax}以下のクリーチャーを攻撃します。その中から選んでください`, 4000);
+          return setVsPick({ id, only: cand });
+        }
+      }
+    }
     // 対戦：相手に攻撃誘導（可能ならこのクリーチャーを攻撃する）があれば、攻撃先はそれに限られる（1体ならそれを攻撃。CPUは先頭）
     {
       const lr = lureIdx(id, target);
