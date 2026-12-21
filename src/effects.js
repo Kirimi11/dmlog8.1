@@ -393,6 +393,9 @@ function cleanText0(e) {
   t = t.replace(/(?:この|その)ターン(?:中)?、誰も[「｢]S・トリガー[」｣]を使えない。/g, "このターン、相手は「S・トリガー」を使えない。"); // 常在2：無双恐皇ガラムタ（自分のターンに自分のシールドはブレイクされない）
   t = t.replace(/(?:この|その)ターン、パワーを\+(\d+)し、その攻撃の後、このクリーチャーをアンタップする。/g, "【PUPUNT:$1】。"); // 常在2：炎龍宣言 鬼丸「爛武」（ガチンコ・ジャッジに勝った時の続きとして2つまとめて）
   t = t.replace(/自分の墓地をシャッフルし、山札の下に置いてもよい。/g, "自分の墓地のカードをすべて、シャッフルして山札の下に置いてもよい。"); // 常在2：【今すぐ】うわっ…
+  t = t.replace(/相手の山札を見る。その中から(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置(いてもよい|かせる)。その後、相手は(?:自分自身の|自身の)?山札をシャッフルする。/g, (_, n, u, v) => `【OSRCH:${n}:${u ? 1 : 0}:${v === "いてもよい" ? 1 : 0}】。`); // 常在2：ギガザンダ・ヘル・スラッシュ・フューチャー・スラッシュ（相手の山札を見て墓地へ）
+  t = t.replace(/相手の山札の上から(\d+)枚目を見る。その後、それを元に戻す。/g, "【OTOPV:$1】。"); // 常在2：タイム・スカウト
+  t = t.replace(/相手の山札の上から(\d+)枚目を見る。そのカードを、?持ち主の山札の一番下に戻してもよい。/g, "【OTOPB:$1】。"); // 常在2：魚雷ロボ・ミサイル・オーシャン
   t = t.replace(/その攻撃の終わりまで、このクリーチャー(のパワーを\+\d+し|は「[^」]+」を得)てもよい。(?:そうしたら|そうした場合)、その攻撃の後、このクリーチャーを破壊する。/g, (_, x) => `【ATKMAY:${x.replace(/し$/, "する").replace(/得$/, "得る")}】。`); // 常在2：ゴルドーザ・ラスト・モモタロウ
   t = t.replace(/そのクリーチャーに「([^」:]+)」を与えてもよい。(そうしたら、(?:その|この)ターンの終わりに、?そのクリーチャーを破壊する。)?/g, (_, k, d) => `【MGRANT:${k}:${d ? "D" : ""}】。`); // 担当 常在2：“真友”チュリス
   t = t.replace(/(?:このターン|そのターン|ターンの終わりまで)、(?:バトルゾーンにある)?相手の([^、。]*?)クリーチャーすべてのパワーは、(?:バトルゾーンにある)?(自分の[^、。]+?)1体につき-(\d+)される/g, (_, w, c, n) => `このターン、${c.replace(/とドラゴン$/, "またはドラゴン")}1体につき、相手の${w}クリーチャーすべてのパワーを-${n}する`); // 担当 常在2：真実の王 ヴィヴァルディ・ミスティック・ガストゥール
@@ -2290,6 +2293,15 @@ export function parseSentence2(s, ctx) {
       const f = parseFilter(dm[1]);
       if (!f.loose) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "deck", bottom: false, f, cond: `${dm[1]}（山札の一番上に置く）` }, { k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true }];
     }
+  }
+  {
+    // 常在2：相手の山札を見て選ぶ（対戦では相手に山札の名前を送ってもらう：SoloPlay の peek）
+    const os = String(s).match(/^【OSRCH:(\d+):([01]):([01])】。?$/);
+    if (os) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 0, n: +os[1], upTo: os[2] === "1" || os[3] === "1", may: os[3] === "1", to: "grave", shuf: true, f: {}, tapf: null, cond: "相手の山札のカード", text: `相手の山札を見て、${os[1]}枚${os[2] === "1" ? "まで" : ""}選んで墓地に置く（その後、相手は山札をシャッフル）` }];
+    const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);
+    if (ov) return [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +ov[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${ov[1]}枚目を見る（元に戻す）` }];
+    const ob = String(s).match(/^【OTOPB:(\d+)】。?$/);
+    if (ob) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: +ob[1], n: 1, upTo: true, may: true, to: "deck", bottom: true, f: {}, tapf: null, cond: "相手の山札の上のカード", text: "相手の山札の上のカードを見て、山札の一番下に置いてもよい" }];
   }
   {
     const pu = String(s).match(/^【PUPUNT:(\d+)】。?$/);

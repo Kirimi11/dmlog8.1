@@ -833,7 +833,8 @@ function extra2(s, s0, ctx, head) {
     if (m[2] === "grave") mine.push({ k: "pick", from: "look", n, upTo: true, may: true, to: "grave", f: {}, cond: "墓地に置くカード" }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: n > 1 });
     else mine.push({ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true });
     const ot = m[2] === "grave" ? `相手の山札の上から${n}枚を見る。それを墓地に置いてもよい（残りは元の順に戻す）` : `相手の山札の上から${n}枚を見て、好きな順序で元に戻す`;
-    return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: mine }, { text: "相手の山札", steps: [{ k: "opp", text: ot }] }] }];
+    const oSteps = m[2] === "grave" ? [{ k: "oact", who: "me", zone: "deck", look: true, peekN: n, n, upTo: true, may: true, to: "grave", f: {}, tapf: null, cond: "相手の山札の上のカード", text: ot }] : [{ k: "opp", text: ot }]; // 常在2：墓地に置くほうは相手の山札の上を見て選ぶ（peek）
+    return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: mine }, { text: "相手の山札", steps: oSteps }] }];
   }
   // ---- 呪文自身をいますぐマナゾーン／シールドへ（その後の手順でそのカードも選べる：ライト・ブーメラン、スローリー・チェーン） ----
   if (/^この呪文を、?(?:自分の墓地ではなく)?(?:自分の)?マナゾーンに置く。?$/.test(s)) return [{ k: "self", to: "mana", bottom: false, tap: false, may: false, auto: true }];
