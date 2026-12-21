@@ -3649,6 +3649,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, "hand", { ...o, force: true });
       }
     }
+    // 担当 常在2：相手の《熱き邪道 レッドゾーンZ》「自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる」
+    if (to === "battle" && from !== "battle" && !o.force && vs && vsTurnRef.current === "opp" && oppSnapRef.current && s.cards[id].c && isCreature(s.cards[id].c)) {
+      const ob = (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n));
+      const rz = ob.find((b) => /自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "")));
+      if (rz && ob.some((b) => b !== rz && (() => { const c = oppCard(b.n); return civsOf(c).includes("火") && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => /コマンド/.test(r))); })())) {
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${rz.n}》の効果で、《${s.cards[id].n}》はかわりに墓地へ`];
+        return place(s, id, "grave", { ...o, force: true });
+      }
+    }
     // 担当 常在2：《滅亡の起源 零無》「零龍カードは離れない」（零龍星雲・零龍の儀）
     if (from === "battle" && to !== "battle" && !o.force && /零龍/.test((s.cards[id].c && s.cards[id].c.t) || "") && s.z.battle.some((b) => s.cards[b].c && /(?:^|\n)\s*零龍カードは離れない/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は零龍カードなので離れない`];
