@@ -9316,8 +9316,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const by = s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk.by : null;
       if (!by) return null;
       const { oppAtkr, ...rest } = x.f;
-      y.f = { ...rest, nameEq: by };
-      y.cond = `攻撃している《${by}》`;
+      y.f = oppAtkr === "not" ? { ...rest, notName: by } : { ...rest, nameEq: by };
+      y.cond = oppAtkr === "not" ? `攻撃している《${by}》以外のクリーチャー` : `攻撃している《${by}》`;
     }
     if (x.f && x.f.memoName) {
       const { memoName, ...rest } = x.f;
