@@ -3244,6 +3244,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       shieldN: s.z.shield.length,
       oppShieldN: os ? (os.shield || []).length : vs ? null : s.opp != null ? s.opp : null,
       hand: s.z.hand.length,
+      myTurn: !vs || vsTurnRef.current !== "opp", // 担当 常在2
       oppBattle: os ? (os.battle || []).filter((b) => b && b.n && oppCard(b.n)).map((b) => ({ c: oppCard(b.n), tap: !!b.tap })) : [],
       self,
     };
@@ -7560,6 +7561,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l)) out.win = true;
       if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
       if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) out.immune = true;
+      // 担当 常在2：「このクリーチャーは、パワーN以下のクリーチャーとのバトル中、破壊されない」「火のクリーチャーとバトル中、破壊されない」
+      if (foe && (m = l.replace(/\s+/g, "").replace(/。$/, "").match(/^このクリーチャーは、?(.{1,24}?クリーチャー)との?バトル中、?破壊されない$/))) {
+        try {
+          if (matchFilter(parseFilter(m[1]), foe, "battle")) out.immune = true;
+        } catch {}
+      }
     });
     // 担当 s2：「バトル中、このクリーチャーは破壊されない」「攻撃中、破壊されない」「ブロック中、破壊されない」・自分の場の「バトル中、自分のクリーチャーは破壊されない」
     {

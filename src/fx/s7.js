@@ -60,7 +60,7 @@ export function sentsS7(card, noSpell) {
 }
 // 行の頭のキーワード（「マナ武装3―」「シビルカウント5:」「<鬼タイム>」「TR−」など）を外す。
 // 条件が文の中に書いてあるもの（マナ武装・シビルカウント・鬼タイム・ラビリンス・水晶武装）は外して読む。ほかのキーワード（条件が外にある）は lbl を付ける（自動では処理しない）
-const INLINE_LBL = /^(?:マナ武装\d*|シビルカウント\d*|鬼タイム|ラビリンス|水晶武装\d*)$/;
+const INLINE_LBL = /^(?:マナ武装\d*|シビルカウント\d*|鬼タイム|ラビリンス|水晶武装\d*|G・G・G)$/; // 担当 常在2：G・G・G は条件が文に書いてある
 function splitLbl(s) {
   let m = s.match(/^[<＜]([^>＞]{1,12})[>＞]/);
   if (!m) m = s.match(/^([^、。:：「」―−\-<>]{1,12}?)[:：―−\-](?=[^\d])/);
@@ -173,6 +173,9 @@ export function s7CondOn(t0, v) {
   if (/^自分のシールドの数が相手より多ければ$/.test(t)) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN > v.oppShieldN;
   if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下なら$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];
   if ((m = t.match(/^自分の手札(?:に|が)(?:カードが)?(\d+)枚以上あれば$/))) return v.hand == null ? null : v.hand >= +m[1];
+  if ((m = t.match(/^自分の手札(?:が|の枚数が)(\d+)枚以下(?:なら|で|であれば)$/))) return v.hand == null ? null : v.hand <= +m[1]; // 担当 常在2
+  if ((m = t.match(/^(自分|相手)のターン(?:中)?(?:なら|で|であれば)$/))) return v.myTurn == null ? null : v.myTurn === (m[1] === "自分");
+  if ((m = t.match(/^自分と相手のシールドの数が合計(\d+)つ以下で$/))) return v.shieldN == null || v.oppShieldN == null ? null : v.shieldN + v.oppShieldN <= +m[1];
   if ((m = t.match(/^相手の(.{1,16}?)があれば$/))) {
     const n = cnt(v.oppBattle, m[1]);
     return n == null ? null : n > 0;
@@ -192,7 +195,7 @@ export function s7CondOn(t0, v) {
 // 「A、B」「Aく、Bあれば」のような、いくつかの条件（すべて満たす）
 function condAll(t, v) {
   if (!t) return true;
-  const parts = String(t).replace(/0より大きく、/, "0より大きければ、").split(/(?<=ければ|あれば|なら|いれば|れば|ある時|ない時|てい(?:て)|あり)、/);
+  const parts = String(t).replace(/0より大きく、/, "0より大きければ、").split(/(?<=ければ|あれば|なら|いれば|れば|ある時|ない時|てい(?:て)|あり|以下で|以上で)、/);
   let unk = false;
   for (const p of parts) {
     const r = s7CondOn(p.replace(/^このクリーチャーがタップされていて$/, "このクリーチャーがタップされていて"), v);
@@ -361,7 +364,9 @@ function parseOne(s) {
     if ((m = t.match(new RegExp(`^(バトルゾーンに自分のクリーチャーが\\d+体以上あれば)、`)))) (pre = m[1]), (t = t.slice(m[0].length));
     // 担当 silent：「（条件、）このクリーチャーは破壊されない」「〜、このクリーチャーは（バトルゾーンを）離れない」→ 破壊される（離れる）時、かわりにとどまる と同じに扱う
     {
-      const nm = t.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンを)?(破壊されない|離れない)$`));
+      const nx = t.match(/^([^。「」]{2,60}?(?:なら|ければ|あれば))、(?:このクリーチャーは、?)?(?:バトルゾーンを)?(破壊されない|離れない)$/);
+      if (nx && s7CondKnown(nx[1])) return [{ k: "stay", who: "self", ev: nx[2] === "破壊されない" ? "destroy" : "leave", notGrave: false, untap: false, cond: [pre, nx[1]].filter(Boolean).join("、"), turn }];
+      const nm = t.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンを)?(破壊されない|離れない)$`)); // 担当 常在2：条件が読めるものは上の nx で
       const wo = nm && whoOf("このクリーチャー");
       if (wo) return [{ k: "stay", ...wo, ev: nm[2] === "破壊されない" ? "destroy" : "leave", notGrave: false, untap: false, cond: [pre, nm[1]].filter(Boolean).join("、") || null, turn }];
     }
@@ -523,7 +528,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (handNoDiscard(one) || strigBans(one).length || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (/^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) || handNoDiscard(one) || strigBans(one).length || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }

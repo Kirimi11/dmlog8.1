@@ -349,6 +349,7 @@ export function restrictNotesS2(card) {
       mustAtkS2(one) ||
       selfSummonBan(one).length ||
       noStartUntap(one) ||
+      /^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) ||
       handNoDiscard(one) || strigBans(one).length ||
       (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
