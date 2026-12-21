@@ -1532,9 +1532,10 @@ function parseSentence(s0, ctx) {
   //   直前に相手のクリーチャーを選んだなら、そのクリーチャーのコスト（oppSelCost）、自分のカードなら moved のコスト
   {
     const dm = String(s0 || "").trim().match(/^(?:その後、|そうしたら、|そうした場合、)?(?:その(?:選んだ|破壊した)?クリーチャー|破壊されたクリーチャー)(よりコストが小さい|以下のコストを持つ|以下のコストの|のコスト以下の)、?(.{1,30}?)を(\d+)体、自分の(墓地|マナゾーン)から(?:バトルゾーンに)?出(してもよい|す)。?$/);
-    if (dm) {
+    const lastK = ((ctx && ctx.steps) || []).filter((y) => y.k !== "if" && y.k !== "note").slice(-1)[0];
+    if (dm && !(lastK && lastK.k === "opp")) { // 「相手のクリーチャーを1体選ぶ。」（依頼）のあとは qa4 がまとめる
       const f0 = parseFilter(dm[2]);
-      if (f0 && !f0.loose) return [{ k: "pick", from: dm[4] === "墓地" ? "grave" : "mana", n: +dm[3], upTo: false, may: dm[5] === "してもよい", to: "battle", bottom: false, tap: false, f: { ...f0, dyn: { key: "max", cnt: [(ctx && (ctx.lastOpp || ((ctx.steps || []).filter((y) => y.k !== "if" && y.k !== "note").slice(-1)[0] || {}).k === "oact")) ? "oppSelCost" : "movedCost"], add: /小さい/.test(dm[1]) ? -1 : 0 } }, cond: dm[2] }];
+      if (f0 && !f0.loose) return [{ k: "pick", from: dm[4] === "墓地" ? "grave" : "mana", n: +dm[3], upTo: false, may: dm[5] === "してもよい", to: "battle", bottom: false, tap: false, f: { ...f0, dyn: { key: "max", cnt: (ctx && (ctx.lastOpp || ((ctx.steps || []).filter((y) => y.k !== "if" && y.k !== "note").slice(-1)[0] || {}).k === "oact")) ? { qa4: "oCost" } : ["movedCost"], add: /小さい/.test(dm[1]) ? -1 : 0 } }, cond: dm[2] }];
     }
   }
   // 担当 d（6回目）の読み取り（src/fx/d7.js）：決まった文だけなので先に見る（本体が「相手に頼む」にしないように）
