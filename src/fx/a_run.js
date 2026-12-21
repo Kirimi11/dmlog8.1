@@ -178,6 +178,18 @@ export function fxaRun(x, api) {
       if (s0.z.battle.includes(x.src)) api.change(`効果：${nm(s0, x.src)}は次の自分のターンのはじめにアンタップしない`, (s) => (s.cards[x.src] = { ...s.cards[x.src], frz: true }));
       return [];
     }
+    case "drawToOpp": {
+      // 担当 常在2：「相手の手札が自分の手札より多ければ、相手の手札と同じ枚数になるまでカードを引く」（ゲット・レディ）
+      const o = api.oppSnap;
+      const oh = o ? (Array.isArray(o.hand) ? o.hand.length : typeof o.hand === "number" ? o.hand : null) : null;
+      if (oh == null) return api.flash("相手の手札の枚数がわからないので、引く枚数は手で決めてください", 3500), [];
+      const n = Math.min(Math.max(0, oh - s0.z.hand.length), s0.z.deck.length);
+      if (!n) return api.flash("相手の手札が自分の手札より多くないので、引きません", 3000), [];
+      api.change(`効果：相手の手札（${oh}枚）と同じ枚数になるまで引く（${n}枚）`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "hand");
+      });
+      return [];
+    }
     case "drawTapped": {
       const mine = s0.z.battle.filter((id) => s0.cards[id].tap && s0.cards[id].up !== false).length;
       const opp = api.oppSnap && Array.isArray(api.oppSnap.battle) ? api.oppSnap.battle.filter((o) => o && o.tap).length : 0;
