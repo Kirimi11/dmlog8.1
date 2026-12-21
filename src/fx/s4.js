@@ -60,7 +60,8 @@ export function s4Repl(card) {
   const key = (card.n || "") + "\u0000" + card.e;
   if (cache.has(key)) return cache.get(key);
   const out = [];
-  for (const s of sentences(card)) {
+  for (const s0 of sentences(card)) {
+    const s = s0.replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, ""); // 担当 常在2：ストラトバッグ
     const m = s.match(SUBJ);
     if (!m) continue;
     const [, label, once, turn, subj0, ev0, cond, body0, may] = m;

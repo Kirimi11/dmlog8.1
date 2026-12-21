@@ -3649,6 +3649,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return place(s, id, "hand", { ...o, force: true });
       }
     }
+    // 担当 常在2：《滅亡の起源 零無》「零龍カードは離れない」（零龍星雲・零龍の儀）
+    if (from === "battle" && to !== "battle" && !o.force && /零龍/.test((s.cards[id].c && s.cards[id].c.t) || "") && s.z.battle.some((b) => s.cards[b].c && /(?:^|\n)\s*零龍カードは離れない/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は零龍カードなので離れない`];
+      return;
+    }
     // 担当 常在2：「自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい」（置くほうを選ぶ）
     if (from === "hand" && to === "grave" && !o.cast && !o.force && s.z.battle.some((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分が手札を捨てる時、墓地に置くかわりにマナゾーンに置いてもよい/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は捨てるかわりにマナゾーンへ`];
