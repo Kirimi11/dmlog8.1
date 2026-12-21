@@ -1053,6 +1053,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s5Mem = useRef({}); // 担当 s5：各ターン1回・このターンの記録・「そのターンの終わりに」の予約
   const oppLossRef = useRef(null); // 相手のエレメントが破壊された・相手が手札を捨てた時の能力を待機に入れる（最新の関数）
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
+  const oppEntRef = useRef(null); // 担当 常在2：このターンに出た相手のクリーチャーの数 { k, n }
   const oppEnterC4Ref = useRef(null); // 担当 c（3回目）：相手のクリーチャーが召喚以外の方法で・コストを支払わずに出た時など（fx/c4.js）
   const oppDiscSpRef = useRef(null); // 担当 seikimatsu：相手が手札から呪文を捨てた時（～世紀末の善悪～）
   const oppDiscRef = useRef(null); // 相手が自身の手札を捨てた時の能力を待機に入れる（最新の関数）
@@ -4391,7 +4392,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         .filter((id) => (trigZone(s0.cards[id].c, kind) === z || (z === "battle" && (soulFor(id, kind).length || svFor(id, kind).length))) && (z !== "shield" || s0.cards[id].up) && !(z === "battle" && (s0.cards[id].seal || []).length && isCreature(s0.cards[id].c))) // 封印の付いたクリーチャーは能力がない（116.2a）
         .map((id) => {
           const e = effFor(id, kind);
-          if (e && z !== "battle" && e.steps.some((x) => x.k === "if" && x.c && x.c.a12 && !ifOk(x.c, s0, { src: id }))) return null; // 担当 a（12回目）：条件を満たさないときは誘発させない（ラクリマ・クロウラー）
+          if (e && z !== "battle" && e.steps.some((x) => x.k === "if" && x.c && (x.c.a12 || x.c.entN) && !ifOk(x.c, s0, { src: id }))) return null; // 担当 a（12回目）：条件を満たさないときは誘発させない（ラクリマ・クロウラー）
           // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
           if (z !== "battle" && e && e.steps.some((x) => x.k === "manual")) {
             const a = altCosts(s0.cards[id].c).find((y) => WHEN[kind] && WHEN[kind].test(y.when));
@@ -5931,6 +5932,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   oppLossRef.current = oppLossFx;
   oppS1Ref.current = (a, b, mv) => {
+    // 担当 常在2：このターンに相手のクリーチャーが出た数（「そのターン、クリーチャーが3体以上出ていれば」）
+    {
+      const en = (mv || []).filter((x) => x && x.to === "battle" && x.from !== "battle").length;
+      if (en) {
+        const ek = `${live.current.turn}:${vs ? vsTurn : "me"}`;
+        oppEntRef.current = { k: ek, n: (oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0) + en };
+      }
+    }
     if (!opt.auto || !a) return;
     const effs = s1OppHits(live.current, a, b, mv, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", h.oppName ? { name: h.oppName, opp: true } : null));
     effs.push(...s5Mk(s5OppHits(live.current, a, b, mv, s5Ctx()), "oppfx")); // 担当 s5：相手がマナに置いた・S・トリガーを使った・召喚以外で出した時など
@@ -9935,6 +9944,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg((s0.entT || []).filter((id) => s0.cards[id] && !(c.other && id === src) && (f.loose || matchFilter(f, s0.cards[id].c, "battle"))).length >= (c.min || 1));
     }
     // このクリーチャーにウエポンが装備されている（「1枚も装備されていなければ」は neg）
+    if (c.entN) {
+      const ek = `${s0.turn}:${vs ? vsTurnRef.current : "me"}`; // 担当 常在2：このターンに出たクリーチャー（自分と相手）
+      return neg((s0.entCnt && s0.entCnt.k === ek ? s0.entCnt.n : 0) + (oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0) >= c.entN);
+    }
     if (c.selfEq) return neg(src != null && s0.z.battle.some((id) => s0.cards[id].cross === src && /ウエポン/.test((s0.cards[id].c && s0.cards[id].c.t) || "")));
     // 龍解の条件：これ（ウエポン）を装備したクリーチャーがタップしている／このターンN度攻撃した
     if (c.eqTap || c.eqAtk) {
