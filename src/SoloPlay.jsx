@@ -7782,6 +7782,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       if (m.shuf && (m.to === "deck" || from === "deck")) s.z.deck = shuffle(s.z.deck); // 常在2：山札から選んだ後のシャッフル（ギガザンダ）
       for (let k = 0; k < (m.draw || 0) && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");
+      for (let k = 0; k < (m.topSh || 0) && s.z.deck.length; k++) place(s, s.z.deck[0], "shield"); // 常在2：そのあと山札の上から新しいシールドにする（アゲアゲ・マイコー・ホワイト・ブラックホール）
     });
     flash(`${by}の効果：${names}が動きました`, 4000);
     // シールドをブレイクされたときは、S・トリガーを確かめる

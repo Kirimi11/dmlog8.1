@@ -151,7 +151,7 @@ export function extra_a9(s0, ctx) {
     return shieldModes("いずれかのプレイヤーのシールドを1つ選んでもよい（持ち主の山札の一番下に置き、山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "山札の一番下に置くシールド" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
-    ], [{ k: "opp", text: "相手のシールドを1つ選ぶ。相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
+    ], [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選ぶ。相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
   if (/^そうしたら、その持ち主はそれを自身の山札の一番下に置き、その後、自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s) && lp && lp.a9 === MARK) return [];
   // 雷雲ドワン
   if (/^シールドを1つ選んで見る$/.test(s))
@@ -176,8 +176,7 @@ export function extra_a9(s0, ctx) {
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くシールド" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
     ], [
-      { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選んで墓地に置く" },
-      { k: "opp", text: "相手は、山札の上から1枚目を新しいシールドとしてシールドゾーンに加える" },
+      { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選んで墓地に置く（相手は山札の上から1枚目を新しいシールドにする）" },
     ]);
   if (/^その持ち主は、自身の山札の上から1枚目を新しいシールドとしてシールドゾーンに加える$/.test(s) && lp && lp.a9 === MARK) return [];
 
