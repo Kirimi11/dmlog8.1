@@ -304,7 +304,7 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const mel = ord("メルニアの虹勲章", "creature"), gin = ord("銀河の伝説", "spell").concat(ord("アクア・ディープス", "creature"));
   ok(mel[0] && mel[0].k === "draw" && mel[0].per && mel[0].per.s6 && mel[0].per.s6.side === "opp" && mel[0].per.s6.zone === "hand" && mel[1] && mel[1].k === "manual" && !gin.some((x) => x.k === "opp"), "「相手の〜1体（1枚）につき、カードを1枚引く」は自分が引く（相手の盤面で数える。前は相手への依頼になっていた：メルニアの虹勲章・アクア・ディープスなど6枚）");
   const ym = ord("ヤミノ・ストライク SP", "creature");
-  ok(ym.length === 1 && ym[0].k === "opp" && /次の相手のターン、そのクリーチャーは可能であれば攻撃する/.test(ym[0].text), "「相手のクリーチャーを1体選ぶ。」と「次の相手のターン、そのクリーチャーは〜」を1つの依頼にまとめる（ヤミノ・ストライク SP）");
+  ok(ym.length === 1 && ym[0].k === "oact" && ym[0].to === "tmp" && /^可能なら攻撃する（/.test(ym[0].text), "「相手のクリーチャーを1体選ぶ。」と「次の相手のターン、そのクリーチャーは〜」を1つにまとめ、相手の画面で「可能なら攻撃する」を付ける（ヤミノ・ストライク SP。担当 相手に頼む2で自動に）");
   ok(b0 - Q.qa8PayCount(sv, "shield", true) >= 1 && f0 - Q.qa8PayCount(fl, "shield", true) >= 1 && Q.qa8PayCount(sv, "shield", false) === 2, "煌龍 サッヴァーク：束の一番上の表向きのカードを墓地へ置いて払った時も、払えたとして残る（シールドの数は減らない）／カクメイジン：裏向きにして払う");
 }
 // 照合9（担当 qa9）
@@ -321,6 +321,6 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const ag = ord("天聖王儀 アルカディア・グローリー", "spell"), sg = ord("「無情」の極 シャングリラ", "attack");
   ok(ag.some((x) => x.k === "oact" && x.to === "shield" && x.faceUp) && sg[1] && sg[1].k === "oact" && sg[1].shuf && sg[1].ifPrev, "表向きにシールド化（アルカディア・グローリー）・山札に加えてシャッフル（シャングリラ）は選んだ側が動かす");
   const bb = ord("超次元ブラックブルー・ホール", "spell"), bm = ord("バロメアレディの黒像", "creature"), ft = ord("超球の超人／父なるタッチダウン", "spell"), hs = ord("母なる聖地", "spell"), gd = ord("ギガンデュラ", "creature");
-  ok(bb.filter((x) => x.k === "opp").length === 1 && bm[0].k === "oact" && bm[0].to === "none" && bm[1].f.dyn.cnt.qa4 === "oCost" && ft[1].f.dyn.add === -1 && !(hs[1].f.dyn && hs[1].f.dyn.cnt && hs[1].f.dyn.cnt.qa4) && gd[2].k === "opp", "「相手のクリーチャーを1体選ぶ。」と続く依頼は1つに（ブラックブルー・ホール）。選んだ相手のクリーチャーのコストで出す（バロメアレディの黒像・父なるタッチダウン。母なる聖地は自分のクリーチャー）。手で処理の依頼のあとの「そうした場合」は依頼のまま（ギガンデュラ）");
+  ok(bb.filter((x) => x.k === "opp").length <= 1 && bb.some((x) => x.k === "oact" && /^可能なら攻撃する（/.test(x.text || "")) && bm[0].k === "oact" && bm[0].to === "none" && bm[1].f.dyn.cnt.qa4 === "oCost" && ft[1].f.dyn.add === -1 && !(hs[1].f.dyn && hs[1].f.dyn.cnt && hs[1].f.dyn.cnt.qa4) && gd[2].k === "opp", "「相手のクリーチャーを1体選ぶ。」と続く依頼は1つに（ブラックブルー・ホール）。選んだ相手のクリーチャーのコストで出す（バロメアレディの黒像・父なるタッチダウン。母なる聖地は自分のクリーチャー）。手で処理の依頼のあとの「そうした場合」は依頼のまま（ギガンデュラ）");
 }
 if (import.meta.url === `file://${process.argv[1]}`) { console.log(fail ? `NG ${fail}` : "ALL OK"); process.exit(fail ? 1 : 0); }
