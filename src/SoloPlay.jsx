@@ -6227,6 +6227,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (noAtkLeft(c, st, igOfS(st, id))) return flash(`《${c.n}》はこのターン攻撃できません（相手のG・ストライクなどの効果）`, 3500); // 担当 gstrike・担当 redzone
     // 「このクリーチャーは相手プレイヤーを攻撃できない」など（担当 c）。終極宣言・アビスラッシュで出たターンは除く
     const ban = c && c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c, banCtx(id)) : null;
+    if (target === "player" && c && c.noPlAtkT === st.turn) return flash(`《${c.n}》はこのターン、相手プレイヤーを攻撃できません（相手の効果）`, 3500); // 担当 常在2
     if (ban && ban[target === "player" ? "player" : "creature"]) return flash(`《${c.n}》は${ban.why ? `「${ban.why}」ので、` : atkBan(c.c, {}) ? "" : "このターンにエレメントが破壊されていないので、"}${target === "player" ? "相手プレイヤー" : "クリーチャー"}を攻撃できません`, 3500);
     // 担当 s2：条件が読めない「〜なければ、このクリーチャーは攻撃できない」は止めずに知らせる
     if (c && c.abyss !== st.turn && c.shuu !== st.turn) {
@@ -7672,6 +7673,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const until = m.until === "turn" ? "mystart" : m.until === "mystart" ? "oppstart" : m.until === "oppstart" ? "mystart" : m.until || "mystart";
       const bs0 = m.powerSet != null ? boardStats(live.current) : null; // 担当 常在2：「パワーをNにする」は、いまのパワーとの差を足す
       change(`${by}の効果：${names}${m.power ? `のパワーを${powDeltaTextH6(m.power)}` /* 担当 hunt6：-∞は「-∞」と出す */ : `に「${m.note || m.text}」`}`, (s) => {
+        // 担当 常在2：相手の効果の「攻撃できない」「相手プレイヤーを攻撃できない」は印にして止める（いまが自分のターンならこのターン、そうでなければ次の自分のターン）
+        const nk = /攻撃できない/.test(m.note || "") ? (/プレイヤー/.test(m.note) ? "noPlAtkT" : "noAtkT") : null;
+        const myNow = vsTurnRef.current === "me";
+        if (nk && (myNow || m.until !== "turn")) ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], [nk]: myNow ? s.turn : s.turn + 1 }));
         s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: m.text || "", until, power: m.powerSet != null ? m.powerSet - ((bs0[id] || {}).power || 0) : m.power || 0, kws: [], bplus: 0, ref: null, srcName: m.by || "", n: 1 }))];
       });
       // パワーが0以下になったクリーチャーは破壊される
@@ -11656,6 +11661,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const c = s0.cards[id];
     if (!c) return false;
+    if (c.noPlAtkT === s0.turn) return false; // 担当 常在2：相手の効果で相手プレイヤーを攻撃できない
     try {
       const ban = c.abyss !== s0.turn && c.shuu !== s0.turn ? atkBan(c.c, banCtx(id)) : null;
       if (ban && ban.player) return false;

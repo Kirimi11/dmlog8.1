@@ -389,6 +389,8 @@ function cleanText0(e) {
   t = t.replace(/(このターン、自分の(?:他の)?クリーチャー\d+体は)「([^」]+)」を得、アンタップしているクリーチャーを攻撃できる/g, "$1「$2」と「アンタップキラー」を得る"); // 担当 常在2：一撃必殺のロックオン
   t = t.replace(/(こうして[^、。]{1,24}?1(?:枚|体)につき、このターン、)(?:バトルゾーンにある)?相手のクリーチャーすべてのパワーは-(\d+)される/g, "$1相手のクリーチャーすべてのパワーを-$2する"); // 担当 常在2：獅子王レオン・ディエス
   t = t.replace(/選んだ名前のカードが出るまで/g, "《【DECL】》が出るまで"); // 担当 常在2：パーロックのミラクルフィーバー
+  t = t.replace(/自分の山札を見る。その中から([^、。を]{1,20}?)を1(?:体|枚)選び、相手に見せてもよい。その後、山札をシャッフルし(?:て)?、選んだ(?:カード|[^、。を]{1,20}?)を山札の一番上に置く。/g, "【DTOP:$1】。"); // 担当 常在2：ゴッド・シグナル
+  t = t.replace(/相手のクリーチャーを(\d+)体(まで)?選ぶ。このターン、?それら(?:のクリーチャー)?は自分を攻撃できない。/g, (_, n, u) => `【NOPL:${n}:${u ? 1 : ""}】。`); // 担当 常在2：ニアピン・モスキート
   // 真・天命王 ネバーエンド：「自分のドラゴンが攻撃する時、相手のクリーチャーを1体選びタップしてもよい。そのクリーチャーは次の相手のターンのはじめにアンタップされない」→ フリーズと同じ手順（そのクリーチャー＝選んだクリーチャー。攻撃しているクリーチャーではない）
   t = t.replace(/(が攻撃する時、)相手のクリーチャーを1体選び、?タップしてもよい。そのクリーチャーは、?次の相手のターンのはじめにアンタップされない。/g, "$1【FRZ:1】");
   // 「自分のシールドゾーンにあるカードを1枚マナゾーンに置く」（バクロ法師の封など）→「自分のシールドを1つ…」
@@ -2135,6 +2137,19 @@ function parseSentenceCore(s0, ctx) {
 // 「自分の手札を1枚捨て、カードを2枚引く」のように、1文に動作が2つあるときは分けて読む
 const STEM = [["引き", "引く"], ["捨て", "捨てる"], ["置き", "置く"], ["加え", "加える"], ["戻し", "戻す"], ["出し", "出す"], ["見て", "見る"], ["破壊し", "破壊する"], ["破壊して", "破壊する"], ["タップして", "タップする"], ["シャッフルして", "シャッフルする"]]; // 担当 常在2：「〜して、」も
 export function parseSentence2(s, ctx) {
+  // 担当 常在2：「相手のクリーチャーをN体（まで）選ぶ。このターン、それらは自分を攻撃できない」（ニアピン・モスキート・邪打 スクナ＝クラブ）
+  {
+    const nm = String(s).match(/^【NOPL:(\d+):(1?)】。?$/);
+    if (nm) return [{ k: "oact", who: "me", zone: "battle", n: +nm[1], upTo: !!nm[2], may: !!nm[2], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを${nm[1]}体${nm[2] ? "まで" : ""}選び、このターン、それらは相手プレイヤーを攻撃できない`, to: "tmp", power: 0, until: "turn", note: "相手プレイヤーを攻撃できない" }];
+  }
+  // 担当 常在2：「自分の山札を見る。その中からXを1体選び、相手に見せてもよい。その後、山札をシャッフルし、選んだXを山札の一番上に置く」（ゴッド・シグナル・地武神オルメガス）
+  {
+    const dm = String(s).match(/^【DTOP:([^】]+)】。?$/);
+    if (dm) {
+      const f = parseFilter(dm[1]);
+      if (!f.loose) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "deck", bottom: false, f, cond: `${dm[1]}（山札の一番上に置く）` }, { k: "shuffle", keepTop: "moved", ifPrev: true }, { k: "shuffle", elsePrev: true }];
+    }
+  }
   // 担当 常在2：「そのクリーチャーに「KW」を与えてもよい。（そうしたら、そのターンの終わりにそのクリーチャーを破壊する）」（“真友”チュリス）：選んでから与える
   {
     const km = String(s).match(/^【MGRANT:([^:】]+):(D?)】。?$/);
@@ -2286,6 +2301,15 @@ export function parallelNames(card) {
 }
 // 全体に効く効果（すべて〜する）で条件が読み取れないものは、全部を巻き込まないよう手で処理にする
 // 担当 常在2：「カード名を1つ選んで言う」のあとの「選んだカード」「選んだ名前の（を持つ）カード」は、選んだ名前のカードだけ（f.memoName）
+// 担当 常在2：「自分のクリーチャーを1体選ぶ。」のすぐ後が、選んだクリーチャー（moved）を使う手順なら、覚えておくメモではなく選ぶ手順にする（ソーラー・ドライブ）
+function selNoteFix(r) {
+  if (!Array.isArray(r)) return r;
+  const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot") && y.target === "last"));
+  return r.map((x, i) => {
+    const m = x && x.k === "note" && x.memo && String(x.text || "").match(/^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?自分の(他の)?クリーチャーを(\d+)体選ぶ。?$/);
+    return m && usesMoved(r[i + 1]) ? { k: "pick", from: "battle", n: +m[2], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: { type: "クリーチャー" }, cond: `自分の${m[1] || ""}クリーチャー` } : x;
+  });
+}
 function declNameFix(r) {
   if (!Array.isArray(r) || !r.some((x) => x && x.declName)) return r;
   return r.map((x) => (x && x.f && x.f.name === "【DECL】" ? { ...x, f: (({ name, ...o }) => ({ ...o, memoName: true }))(x.f) } : x)).map((x) => (x && x.k === "pick" && x.f && x.f.loose && /^選んだ(?:名前の|名前を持つ)?カード/.test(x.cond || "") ? { ...x, f: { memoName: true } } : x));
@@ -2296,7 +2320,7 @@ export function parseBody(text) {
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
   if (bj) return bj;
-  return declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7)))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  return selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
 }
 function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
