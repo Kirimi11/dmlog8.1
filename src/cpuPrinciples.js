@@ -4,6 +4,7 @@
 // 考え方（PRINC）は、デュエマのふつうの考え方を初めの強さにして、「そうした試合」と「しなかった試合」の勝率の差で強さを直す（相手のタイプ別にも）。
 // 人が「そう思う」「弱める」「消す」で直した分は dmlog_cpu_princ に残し、データより先に効く。判断には princFx で効かせる（cpu.js）
 import { lsSet } from "./lsSafe.js"; // 担当 a21
+import { ttFx } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方
 
 export const GAMES_KEY = "dmlog_cpu_games";
 export const PRINC_KEY = "dmlog_cpu_princ";
@@ -24,6 +25,11 @@ export const PRINC = [
   { k: "removeKey", label: "相手の大きい・大事なクリーチャーから除去する", w0: 0.7, f: (g) => g.removal >= 1 },
   { k: "finTempo", label: "切り札は予定のターンに出す（そろったらすぐ）", w0: 0.6, f: (g) => (g.fin ? g.fin <= 7 : null) },
   { k: "trigRisk", label: "とどめは S・トリガーの分も考えて、打点を1つ多めにそろえる", w0: 0.5, f: (g) => (g.won && g.route === "beat" ? g.overkill : null) },
+  // 担当 cpurl：TopTier の動画から（cpuTopTier.js・docs/features/cpu-toptier.md）。f が null の考え方は試合のデータでは直さない
+  { k: "drawFirst", label: "ドロー・山札を見る効果を先に使ってから、ほかに使うカードを決める（先ドロー）", w0: 0.6, f: () => null },
+  { k: "tempoRace", label: "自分が先に勝てるなら除去より攻撃、遅れているなら除去・守りを先に", w0: 0.6, f: () => null },
+  { k: "passLose", label: "ターンを渡すと負けるなら、守りに残さず攻める", w0: 0.6, f: () => null },
+  { k: "shieldCost", label: "後攻では、自分のシールドを減らして出すカードは出さない", w0: 0.5, f: () => null },
 ];
 const BY = Object.fromEntries(PRINC.map((x) => [x.k, x]));
 // 人が文で教える言い方 → 考え方（強める）
@@ -40,6 +46,10 @@ export const TEACH = [
   ["removeKey", /(?:大き|大事|切り札|強い)[^。]{0,10}(?:クリーチャー)?[^。]{0,4}(?:から|を先に|優先)[^。]{0,6}(?:除去|倒)|除去[^。]{0,8}(?:大き|大事|強い)/],
   ["finTempo", /切り札[^。]{0,10}(?:すぐ|早く|予定|そろったら)/],
   ["trigRisk", /トリガー[^。]{0,10}(?:考え|ケア|多め|1つ多|ひとつ多)|打点[^。]{0,6}(?:多め|1つ多|ひとつ多)/],
+  ["drawFirst", /先ドロー|(?:ドロー|引)[^。]{0,8}(?:を見て|してから)[^。]{0,10}(?:決め|使|出)/],
+  ["tempoRace", /テンポ|先に勝て[^。]{0,10}(?:攻撃|殴)|除去より[^。]{0,4}(?:攻撃|殴)/],
+  ["passLose", /ターンを渡すと負け|返しで負け[^。]{0,10}(?:攻め|殴)/],
+  ["shieldCost", /後攻[^。]{0,12}シールド[^。]{0,10}(?:減ら|出さな)|シールドを減らす[^。]{0,10}(?:出さな|使わな)/],
 ];
 const NEG = /しない(?:ほうが|方が)?いい|しなくていい|いらない|やめ|ダメ|だめ|逆/;
 
@@ -232,5 +242,6 @@ export function princFx(pr, kind, c, ctx = {}) {
   } else if (kind === "extra") {
     return W("trigRisk") >= 0.6 && (ctx.oshield || 0) >= 2 ? 1 : 0;
   }
+  if (kind === "use" || kind === "atk" || kind === "edge") s += ttFx(kind, c, ctx, W);
   return s;
 }

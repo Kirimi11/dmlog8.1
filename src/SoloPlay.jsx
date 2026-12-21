@@ -30,6 +30,7 @@ import { comboBook, pickRoute, comboText, routeKey } from "./cpuCombo.js"; // �
 import { lsSet, STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21：保存容量がいっぱいのときに知らせる
 import { pushHist } from "./histTrim.js"; // 担当 a21：操作の記録の上限
 import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinciples.js"; // 担当 お手本：ゲームの考え方
+import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
 import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
 import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -11177,6 +11178,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）
       lethal: brkLeft.length > 0 && brkSum >= opS + extra,
+      // 担当 cpurl：TopTier の考え方（cpuTopTier.js）：1ターンのブレイク数（自分・相手）・先攻か・ターンを渡すと負けるか
+      ...(() => {
+        try {
+          const myIds = s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && cpuPlOk(id));
+          const myBrk = myIds.reduce((a, id) => { try { return a + Math.max(1, Math.min(5, +breaksOf(id, s0) || 1)); } catch { return a + 1; } }, 0);
+          const oc = ob.filter((x) => x.n && !x.nc);
+          const oBrk = oc.reduce((a, x) => a + Math.max(1, Math.min(5, x.b || 1)), 0);
+          const oLeth = oppLethalNext(oc.map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length);
+          return { myBrk, oBrk, oLeth, ...(vs && vs.first && vs.seat ? { first: vs.first === vs.seat } : {}) };
+        } catch {
+          return {};
+        }
+      })(),
       // 担当 cpurl：CPUのAI（実験機能の端末で「AIを使う」のとき）。判断は r.rlRec に残し、対戦が終わったら学ぶ（vsFinish）
       ...(cpuMode && rlOpt().on && loadRL() ? { rl: loadRL(), rlRec: r.rlRec || (r.rlRec = []), olethal: (() => { try { return oppLethalNext(ob.filter((x) => !x.nc).map((x) => x.b || 1), s0.z.shield.length, s0.z.battle.filter((id) => s0.cards[id].c && !s0.cards[id].tap && cardTags(s0.cards[id].c).blocker).length); } catch { return false; } })() } : {}),
     };
@@ -11714,7 +11728,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ca = cheapAlt(id, cost);
       const pw0 = parseInt(String((c.c && c.c.p) || "").replace(/[^0-9]/g, ""), 10) || 0; // 担当 cpurl：AI の特徴（パワー・ブレイク数・スピードアタッカー）
       const sameCiv = s0.z.hand.filter((h) => h !== id && s0.cards[h].c && civsOf(s0.cards[h].c).some((v) => cv.includes(v))).length; // 担当 cpurl
-      const o0 = { id, n: c.n, power: pw0, sameCiv, brk: (() => { try { return isCreature(c.c) ? Math.min(5, +breakCount(c.c) || 1) : 0; } catch { return 1; } })(), speed: (() => { try { return keywordsOf(c.c).has("スピードアタッカー"); } catch { return false; } })(), tags: cardTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
+      const o0 = { id, n: c.n, power: pw0, sameCiv, brk: (() => { try { return isCreature(c.c) ? Math.min(5, +breakCount(c.c) || 1) : 0; } catch { return 1; } })(), speed: (() => { try { return keywordsOf(c.c).has("スピードアタッカー"); } catch { return false; } })(), tags: cardTags(c.c), tt: ttTags(c.c), dr: deckDrain(c.c), civ: cv, races: (cardAttrs(c.c) || {}).races || [], newCiv, multi: cv.length > 1, cost: cost || 0, dup: s0.z.hand.filter((h) => s0.cards[h].n === c.n).length - 1, ...(dead ? { dead: 1 } : {}), playable: !dead && cost != null && ((cost <= free.length && civOk(id, free)) || freeSp) };
       return ca ? { ...o0, cost: ca.s6alt.cost, playable: !dead, altKey: ca.key } : o0;
     };
     // 担当 お手本：コンボ（cpuCombo.js）。ゴールとルート（役わりの手順）から、今の手札・マナ・バトルゾーン・墓地でいちばんよいルートを選ぶ。

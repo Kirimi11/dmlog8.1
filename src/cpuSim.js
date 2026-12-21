@@ -6,6 +6,7 @@
 import { rankCharge, pickUse, attackEdge, blockEdge, aggression, worthHit, suicideAtk, creatureRate, targetVal, rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js";
 import { cardTags } from "./cpuPolicy.js";
 import { makePlan } from "./cpuPlan.js";
+import { ttTags } from "./cpuTopTier.js";
 
 const num = (x) => {
   const m = String(x == null ? "" : x).match(/\d+/);
@@ -40,6 +41,7 @@ export function simCard(c) {
     unbl: /ブロックされない/.test(ab),
     trig: /S・トリガー/.test(ab),
     tags: { ...tags, ...(creature ? { creature: 1 } : {}) },
+    tt: ttTags(c),
     drawN: dn.length ? Math.max(...dn) : 1,
     notMain: NOT_MAIN.test(t),
   };
@@ -294,7 +296,13 @@ export function makeAgent(model = null, opt = {}) {
       free: me.mana.filter((m) => !m.tap).length,
       charged: !!A.charged,
       olethal: oppLethalNext(ob.map((x) => Math.min(5, x.c.brk)), me.shield.length, me.board.filter((x) => x.c.creature && x.c.blocker && !x.tap).length),
+      // 担当 cpurl：TopTier の考え方（cpuTopTier.js）：1ターンのブレイク数・先攻か・ターンを渡すと負けるか
+      myBrk: me.board.filter((x) => x.c.creature && !x.c.noAtk && !x.c.noPl).reduce((a, x) => a + Math.max(1, Math.min(5, x.c.brk)), 0),
+      oBrk: ob.filter((x) => !x.c.noAtk && !x.c.noPl).reduce((a, x) => a + Math.max(1, Math.min(5, x.c.brk)), 0),
+      first: G.first === p,
     };
+    ctx.oLeth = ctx.olethal;
+    if (opt.princ) ctx.princ = opt.princ;
     if (A.model) {
       ctx.rl = A.model;
       ctx.rlRec = A.recs;
@@ -310,7 +318,7 @@ export function makeAgent(model = null, opt = {}) {
     const free = me.mana.filter((m) => !m.tap);
     const playable = c.cost > 0 && c.cost < 99 && free.length >= c.cost && c.civ.every((v) => free.some((m) => (m.c.civ || []).includes(v))) && !(c.evo && !me.board.some((y) => y.c.creature));
     const sameCiv = me.hand.filter((h) => h !== x && (h.c.civ || []).some((v) => c.civ.includes(v))).length;
-    return { id: x.id, n: c.n, x, sameCiv, tags: c.tags, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
+    return { id: x.id, n: c.n, x, sameCiv, tags: c.tags, tt: c.tt, dr: 0, civ: c.civ, races: [], newCiv, multi: c.civ.length > 1, cost: c.cost < 99 ? c.cost : 0, dup: me.hand.filter((h) => h.c.n === c.n).length - 1, playable, power: c.power, brk: c.creature ? c.brk : 0, speed: c.speed };
   };
   A.begin = (G, p) => {
     A.charged = false;
