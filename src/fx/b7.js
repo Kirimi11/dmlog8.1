@@ -48,6 +48,7 @@ export function condB7(c0) {
   if ((m = c.match(/^シールドが(?:(\d+)つ以上)?離れ$/))) return { k: "shOut", n: +(m[1] || 1) };
   if ((m = c.match(/^シールドが(?:(\d+)つ以上)?手札に加えられ$/))) return { k: "shHand", n: +(m[1] || 1) };
   if (/^シールドが1つもブレイクされ$/.test(c)) return { k: "shHand", n: 1 };
+  if ((m = c.match(/^シールドが(\d+)つ以上ブレイクされ$/))) return { k: "shHand", n: +m[1] }; // 常在2：パーレン・煙・イエッピ（ブレイクで手札に加えられた数）
   if ((m = c.match(/^自分のクリーチャーを(\d+)体以上バトルゾーンに出し$/))) return { k: "ent", n: +m[1] };
   if ((m = c.match(/^自分のクリーチャーが(\d+)体以上離れ$/))) return { k: "crLeft", n: +m[1] };
   if ((m = c.match(/^クリーチャーが(\d+)回以上攻撃し$/))) return { k: "atkN", n: +m[1] };
