@@ -4787,7 +4787,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     drawRef.current = false;
     startPhRef.current = false; // 担当 turnwait
     if (!live.current.z.deck.length) return flash("山札がないのでドローできません");
+    const s0d = live.current;
     change("ターンのはじめのドロー（1枚）", (s) => place(s, s.z.deck[0], "hand"));
+    { const de = drawDblEff(s0d, 1, !(s0d.drawT > 0)); if (de && queueRef.current) setTimeout(() => queueRef.current && queueRef.current([de]), 0); } // 常在2：引く時、2枚引いてもよい
   };
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
@@ -8949,6 +8951,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
   // by：何に対して誘発したか（{ id } 盤面のカード／{ name } 相手のカード名）
+  // 常在2：「自分がカードを引く時、1枚のかわりに2枚引いてもよい」（起源神エレクトロン・ヴェール・バビロニア・源神のH・バビロン・ヴァルハラ）
+  //   引いた後に「同じ枚数をもう一度引いてもよい」を待機に入れる（はじめての1枚だけのものは、このターン最初のドローの時だけ）
+  const drawDblEff = (s0, drawn, first) => {
+    if (!opt.auto || !drawn) return null;
+    const RX = /^(?:各ターン、)?自分が(?:はじめて)?カードを(?:1枚)?引く時、(?:1枚のかわりに|かわりにカードを|かわりに)2枚引いてもよい$/;
+    const hit = s0.z.battle.find((id) => { const c = s0.cards[id]; if (!c || !c.up || !c.c || (c.seal || []).length) return false; return cleanText(c.c.e || "").split("\n").some((l) => { const t = l.trim().replace(/。$/, ""); return RX.test(t) && (!/はじめて/.test(t) || first); }); });
+    if (hit == null) return null;
+    const firstOnly = cleanText(s0.cards[hit].c.e || "").includes("はじめてカードを");
+    const n = firstOnly ? 1 : drawn;
+    return mkEff(hit, s0.cards[hit].n, [{ k: "draw", n, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${n}枚引く` }], "drawdbl");
+  };
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
   const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", prebrk: "各ブレイクの前に", /* 担当 breakcast */ blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
@@ -9487,6 +9500,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
         if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length) }; // 担当b：「引いた枚数と同じ数」で使う
+        { const de = !x.noDbl && drawDblEff(s0, Math.min(n, s0.z.deck.length), !(s0.drawT > 0)); if (de) return [de]; } // 常在2：引く時、2枚引いてもよい
         return [];
       case "hyperon": {
         const f0 = fxRef.current;

@@ -638,6 +638,7 @@ function doneElsewhere(card, s) {
   if (/^(?:(?:相手|自分)のターン中、)?(?:相手|自分)が(?:自身の)?(?:手札以外から)?(?:自身の)?マナゾーンにカードを置く時、かわりに(?:持ち主の)?(?:墓地|山札の下|手札)に置く$/.test(s)) return true; // 担当 常在2：handprot の manaRedirect // 担当 常在2：SoloPlay の対戦の盤面（qa）で止める
   if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
   { const h = normH2Mad(s + "。"); if (h !== s + "。" && normS4(h) !== h) return true; } // 常在2：手札から捨てられる時のかわり（selfdisc で処理）
+  if (/^(?:各ターン、)?自分が(?:はじめて)?カードを(?:1枚)?引く時、(?:1枚のかわりに|かわりにカードを|かわりに)2枚引いてもよい$/.test(s)) return true; // 常在2：SoloPlay の drawDblEff
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
