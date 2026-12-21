@@ -204,6 +204,7 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(E.playerRestrictions({ n: "x", e: "このクリーチャーがタップしていれば、すべてのプレイヤーは呪文を唱えられない。" })[0].cond === "このクリーチャーがタップしていれば" && E.restrictRules("すべてのプレイヤーは呪文を唱えられない")[0].act === "spell", "タップしていれば、すべてのプレイヤーは呪文を唱えられない");
   { const g = E.restrictRules(E.restrictionOf("墓地から呪文を唱えられない").text)[0]; ok(g && E.restrictHits(g, { t: "呪文" }, "spell", "grave") && !E.restrictHits(g, { t: "呪文" }, "spell"), "墓地から呪文を唱えられない（手札からは止めない）"); }
   ok(S7.s7Rules(card("Dの侵略 クリム・ゾーン")).some((r) => r.k === "stay" && r.toOnly === "hand"), "手札に戻らない");
+  ok(E.restrictRules("相手は自身の山札からカードを墓地に置くことはできない")[0].act === "mill", "山札からカードを墓地に置けない");
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 

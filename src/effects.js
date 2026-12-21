@@ -820,7 +820,7 @@ const UNTIL = [
 ];
 // プレイヤーの行動の制限（「相手は呪文を唱えられない」「相手は各ターン、クリーチャーを2体までしか出せない」など）
 // → { who: "opp"|"me"|"both", text } か null。コストの軽減・特定のクリーチャーが対象の効果・クリーチャーが得る強み（ブロックされない）は含めない
-const RX_ACT = /(?:出せない|出すことはできない|出すことができない|召喚することができない|召喚できない|召喚することはできない|唱えられない|唱えることはできない|使えない|使うことはできない|引けない|置けない|加えられない|攻撃できない|ブロックできない|攻撃もブロックもできない|アンタップしない|(?:しか|以外は)[^、。]*(?:出せない|唱えられない|召喚できない|使えない|できない)|までしか[^、。]*(?:出せない|唱えられない|召喚できない))/;
+const RX_ACT = /(?:墓地に置くことはできない|出せない|出すことはできない|出すことができない|召喚することができない|召喚できない|召喚することはできない|唱えられない|唱えることはできない|使えない|使うことはできない|引けない|置けない|加えられない|攻撃できない|ブロックできない|攻撃もブロックもできない|アンタップしない|(?:しか|以外は)[^、。]*(?:出せない|唱えられない|召喚できない|使えない|できない)|までしか[^、。]*(?:出せない|唱えられない|召喚できない))/;
 const ZN_RX = "(?:墓地|マナゾーン|シールドゾーン|山札|超次元ゾーン)";
 function zoneBanNorm(l) {
   return l
@@ -3818,6 +3818,11 @@ export function restrictRules(text) {
       out.push({ act: "put", zone });
       return;
     }
+    // 担当 常在2：「相手は自身の山札からカードを墓地に置くことはできない」→ act "mill"（SoloPlay の place で止める）
+    if (/^(?:自身の|自分の)?山札からカードを墓地に置(?:けない|くことはできない|くことができない)$/.test(c.replace(/^、/, ""))) {
+      out.push({ act: "mill" });
+      return;
+    }
     // 担当 常在2：「墓地から呪文を唱えられない」「呪文を墓地から唱えることはできない」→ act "spell"・from ["grave"]（SoloPlay の doUse・place で見る）
     if (/^(?:墓地から呪文を|呪文を墓地から)唱え(?:られない|ることはできない|ることができない)$/.test(c.replace(/^、/, ""))) {
       out.push({ act: "spell", from: ["grave"] });
@@ -3873,6 +3878,7 @@ export function restrictHits(rule, card, kind, from) {
     if (rule.act !== "put" || kind !== "put" || !rule.zone || !/クリーチャー/.test(String(card.t || ""))) return false;
     return rule.zone.not ? !rule.zone.not.includes(from) : (rule.zone.only || []).includes(from);
   }
+  if (rule.act === "mill" || kind === "mill") return rule.act === kind;
   if (rule.from && !(rule.from || []).includes(from)) return false; // 担当 常在2：ゾーンを決めた制限（墓地から唱えられない）は、そのゾーンからの時だけ
   if (rule.act === "any") {
     if (kind !== "spell" && kind !== "creature") return false;

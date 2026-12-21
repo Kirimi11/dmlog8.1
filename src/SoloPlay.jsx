@@ -3620,6 +3620,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     if (s.cards[id] && s.cards[id].h2p) s.cards[id] = { ...s.cards[id], h2p: 0 }; // 担当 handes2
+    // 担当 常在2：「相手は自身の山札からカードを墓地に置くことはできない」：山札に残す
+    if (to === "grave" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !o.force && opt.auto) {
+      const mb = myRules().find((r) => r.act === "mill");
+      if (mb) {
+        if (from === "look") place(s, id, "deck", { force: true });
+        s.exlMsg = [...(s.exlMsg || []), `行動の制限：${mb.text}。《${s.cards[id].n}》は山札に残る`];
+        return;
+      }
+    }
     // 担当 常在2：出すゾーンの制限（「相手は手札以外からクリーチャーを出せない」「クリーチャーを、墓地からバトルゾーンに出せない」）：出さずに元のゾーンに残す
     if (to === "battle" && from && from !== "battle" && !o.force && opt.auto && s.cards[id] && s.cards[id].c && isCreature(s.cards[id].c)) {
       const fz = from === "use" ? s.cards[id].uFrom || "hand" : from === "look" ? s.lookFrom || "deck" : from;
