@@ -11055,7 +11055,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const cur = fxRef.current;
     const s0 = live.current;
     const steps = cur.steps.map((y, j) => (j > cur.i && y.gg === (win ? x.gl : x.g) ? { ...y, skipped: true } : y));
-    if (myId != null && s0.z.deck[0] === myId) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて山札の一番下へ（${win ? "勝ち" : "負け"}）`, (s) => (s.z.deck = [...s.z.deck.slice(1), myId]));
+    const gjOut = myId != null && s0.z.deck[0] === myId && s0.cards[myId].c && isCreature(s0.cards[myId].c) && ((win && /自分がこのクリーチャーを見せてガチンコ・ジャッジに勝った時、このクリーチャーを山札の一番下に置くかわりにバトルゾーンに出す/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) || /ガチンコ・ジャッジでこのクリーチャーを見せた時、山札の一番下に置くかわりにバトルゾーンに出してもよい/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))); // 常在2：おやすみヒッポポさん・綺羅王女プリン
+    if (gjOut) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて（${win ? "勝ち" : "負け"}）、山札の一番下のかわりにバトルゾーンに出す`, (s) => place(s, myId, "battle"));
+    else if (myId != null && s0.z.deck[0] === myId) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて山札の一番下へ（${win ? "勝ち" : "負け"}）`, (s) => (s.z.deck = [...s.z.deck.slice(1), myId]));
     else change(`ガチンコ・ジャッジ：${win ? "勝ち" : "負け"}`, () => {});
     flash(`ガチンコ・ジャッジ：${win ? "勝ちました" : "負けました"}`, 2500);
     fxRef.current = { ...cur, steps, gmy: null };
