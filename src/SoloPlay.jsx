@@ -789,7 +789,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const prio = (id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ/);
-  const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶ時、かわりに自分が選ぶ/));
+  const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && (hasLine(id, /(?:^|\n)相手が(?:クリーチャー|バトルゾーンのカード|バトルゾーンにあるクリーチャー)を選ぶ時、かわりに自分が選ぶ/) || ((q) => !!q && room.os != null && st.z.shield.length + room.os <= +q[1])(String((c(id).c && c(id).c.e) || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/)))); // 担当 常在2：バトルゾーンのカード・鬼タイムの条件つき
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
     ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
