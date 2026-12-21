@@ -396,6 +396,11 @@ function parseOne(s) {
   if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに(?:出す時)?タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];
   if ((m = s.match(new RegExp(`^(${CIV})以外のクリーチャーは、?バトルゾーンに出す時タップして置く$`)))) return [{ k: "tapin", who: "all", notCiv: m[1] }];
   if (/^相手は、?(?:カードを(?:自身の)?マナゾーンに|自身のマナゾーンにカードを)置く時、タップして置く$/.test(s)) return [{ k: "tapin", who: "oppmana" }];
+  // 担当 常在2：「「スピードアタッカー」を持つクリーチャーは、バトルゾーンにタップして出る」「闇のクリーチャーはタップして出る」（両方のプレイヤー）
+  if ((m = s.match(/^((?!自分|相手|この|これ|こうして|その|それ|選んだ)[^、。]{1,30}?)は、?(?:すべて、?)?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?(?:出る|置かれる)$/))) {
+    const x = fl(m[1]);
+    if (x) return [{ k: "tapin", who: "all", x }];
+  }
   // ---- とどまる（離れるかわりに） ----
   {
     let t = s,
@@ -572,7 +577,8 @@ function doneElsewhere(card, s) {
   if (/^自分のクリーチャーがタップして出る時、かわりにアンタップして出る$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
   if (/^同じ名前のウエポンを2(?:つ|枚)以上、このクリーチャーに装備できない$/.test(s)) return true;
   if (/^このクリーチャーは、?相手の.{2,40}?によって選ばれない$/.test(s)) return true;
-  if (/^自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい$/.test(s)) return true; // 担当 常在2：ブロッケン・ヴォーン（doUse）
+  if (/^自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい$/.test(s)) return true;
+  if (/^多色カードをタップして自分のマナゾーンに置く時、かわりにアンタップして置く$/.test(s)) return true; // 担当 常在2：幻獣妖精（place） // 担当 常在2：ブロッケン・ヴォーン（doUse）
   if (/^メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい$/.test(s)) return true; // 担当 常在2：place の置換 // 担当 常在2：Kl'avia Tune（sel） // 担当 常在2：グレンモルト「王」など（装備先の候補から外す）
   if (/^各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する$/.test(s)) return true; // 担当 常在2：仁義の超刃（対戦の盤面の mcf）
   if (/出る時、かわりに/.test(s) && (() => { try { return entryMetas(card).some((m) => String(m.text || "").replace(/\s+/g, "").startsWith(s)); } catch (e) { return false; } })()) return true; // 担当 常在2：2文にまたがる出る時の置換（ゾロ・ア・スタート）

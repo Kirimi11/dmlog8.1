@@ -278,6 +278,7 @@ const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFro
 const NOTAP_ALL_RE = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない/; // 担当 常在2：弩闘！桃天守閣
 const SAMEWPN_RE = /同じ名前のウエポンを(?:2|２)(?:つ|枚)以上、このクリーチャーに装備できない/; // 担当 常在2：グレンモルト「王」など
 const sameWpnBan = (s0, w, t) => t != null && s0.cards[t] && s0.cards[t].c && SAMEWPN_RE.test(String(s0.cards[t].c.e || "").normalize("NFKC")) && s0.z.battle.some((o) => o !== w && s0.cards[o] && s0.cards[o].cross === t && s0.cards[o].n === s0.cards[w].n);
+const multiManaUntap = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && /多色カードをタップして自分のマナゾーンに置く時、かわりにアンタップして置く/.test(String(s0.cards[f].c.e || "").normalize("NFKC"))); // 担当 常在2：幻獣妖精
 const UNTAP_IN_RE = /(?:^|\n)\s*自分のクリーチャーがタップして出る時、かわりにアンタップして出る/; // 担当 常在2：弩闘！桃天守閣
 const untapIn = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && UNTAP_IN_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
 const noTapAll = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && NOTAP_ALL_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
@@ -782,7 +783,7 @@ function tapInOf(st, bs = {}) {
       if (r.k === "oni") { o.n = r.n; o.s = st.z.shield.length; }
       out.push(o);
     }
-    for (const r of s7Rules(x.c)) if (r.k === "tapin" && !r.lbl && (r.who === "opp" || r.who === "all")) out.push({ k: "s7", by: x.n, ...(r.civ ? { cv: r.civ } : {}), ...(r.notCiv ? { nv: r.notCiv } : {}) }); // 担当 s7：「相手のクリーチャーは、バトルゾーンに出す時タップして置く」「闇以外のクリーチャーは〜」
+    for (const r of s7Rules(x.c)) if (r.k === "tapin" && !r.lbl && (r.who === "opp" || r.who === "all")) out.push({ k: "s7", by: x.n, ...(r.civ ? { cv: r.civ } : {}), ...(r.notCiv ? { nv: r.notCiv } : {}), ...(r.x ? { xs: r.x } : {}) }); // 担当 s7：「相手のクリーチャーは、バトルゾーンに出す時タップして置く」「闇以外のクリーチャーは〜」
   }
   return out.length ? out : undefined;
 }
@@ -3228,7 +3229,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       || (r.k === "evosa" && (evo || kw.has("スピードアタッカー") || kw.has("マッハファイター")))
       || (r.k === "first" && first)
       || (r.k === "oni" && r.s + s.z.shield.length <= r.n)
-      || (r.k === "s7" && (!r.cv || civsOf(card).some((v) => r.cv.includes(v))) && (!r.nv || !civsOf(card).includes(r.nv)))); // 担当 s7
+      || (r.k === "s7" && (!r.cv || civsOf(card).some((v) => r.cv.includes(v))) && (!r.nv || !civsOf(card).includes(r.nv)) && (!r.xs || s7Fits(r.xs, card)))); // 担当 s7
     if (hit) s.exlMsg = [...(s.exlMsg || []), `《${hit.by}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return !!hit;
   };
@@ -3571,7 +3572,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s.cards[id] && s.cards[id].c;
     if (!c || !isCreature(c)) return false;
     if (s7Rules(c).some((r) => r.k === "tapin" && r.who === "self" && !r.lbl)) return true;
-    const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && !r.lbl && ((r.who === "all" && !bzCivs(c).includes(r.notCiv)) || (r.who === "team" && s7Fits(r.x, c))))); // 担当 常在2：team（自分の「KW」を持つクリーチャーはタップして置かれる）
+    const hit = s.z.battle.find((b) => b !== id && s7Live(s.cards[b]) && s7Rules(s.cards[b].c).some((r) => r.k === "tapin" && !r.lbl && ((r.who === "all" && !bzCivs(c).includes(r.notCiv) && (!r.x || s7Fits(r.x, c))) || (r.who === "team" && s7Fits(r.x, c))))); // 担当 常在2：team（自分の「KW」を持つクリーチャーはタップして置かれる）
     if (hit != null) s.exlMsg = [...(s.exlMsg || []), `《${s.cards[hit].n}》の効果で、《${s.cards[id].n}》はタップして出る`];
     return hit != null;
   };
@@ -3999,7 +4000,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to !== "deck" && to !== "look" && (from === "deck" || (from === "look" && (s.lookFrom || "deck") === "deck")) && !deckN(s)) s.deck0 = (s.deck0 || 0) + 1;
     // 多色のカードは、マナゾーンに置く時タップして置く（重なっていたカードも1枚ずつ見る）
     if (from === "battle" && to !== "battle") s.lkTap = { ...(s.lkTap || {}), [id]: !!s.cards[id].tap }; // 担当 qa7：離れる直前にタップしていたか（「これがタップされていれば」）
-    const c = { ...s.cards[id], tap: (to === "battle" && from !== "battle" && isCreature(s.cards[id].c || {}) && untapIn(s)) ? false : !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && (civsOf(s.cards[id].c).length > 1 || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
+    const c = { ...s.cards[id], tap: (to === "battle" && from !== "battle" && isCreature(s.cards[id].c || {}) && untapIn(s)) ? false : !!o.tap || (to === "battle" && from !== "battle" && (entersTapped(s.cards[id].c) || tapInHit(s, id) || s7TapOwn(s, id))) || (to === "mana" && from !== "mana" && !o.untap && ((civsOf(s.cards[id].c).length > 1 && !multiManaUntap(s)) || !!(vs && oppSnapRef.current && oppSnapRef.current.mt))) };
     // 担当 d（6回目）：どこから出たか（「自分の手札から出た時」：handOnly。使うゾーンを通ったら、その前のゾーン）
     if (to === "use" && from !== "use") c.uFrom = from;
     if (to === "battle" && from !== "battle") c.ent = from === "use" ? c.uFrom : from;
