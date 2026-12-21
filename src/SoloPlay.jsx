@@ -276,6 +276,8 @@ const unholdLook = (s) => {
 const deckN = (s0) => s0.z.deck.length + (s0.lookFrom === "deck" || (!s0.lookFrom && s0.z.look.length) ? s0.z.look.length : 0) + (s0.lookHold || []).reduce((a, h) => a + (h.from === "deck" ? h.ids.length : 0), 0);
 // 表向きのG城（シールドゾーンにあっても、常在効果はバトルゾーンのカードと同じように働く）
 const NOTAP_ALL_RE = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない/; // 担当 常在2：弩闘！桃天守閣
+const SAMEWPN_RE = /同じ名前のウエポンを(?:2|２)(?:つ|枚)以上、このクリーチャーに装備できない/; // 担当 常在2：グレンモルト「王」など
+const sameWpnBan = (s0, w, t) => t != null && s0.cards[t] && s0.cards[t].c && SAMEWPN_RE.test(String(s0.cards[t].c.e || "").normalize("NFKC")) && s0.z.battle.some((o) => o !== w && s0.cards[o] && s0.cards[o].cross === t && s0.cards[o].n === s0.cards[w].n);
 const UNTAP_IN_RE = /(?:^|\n)\s*自分のクリーチャーがタップして出る時、かわりにアンタップして出る/; // 担当 常在2：弩闘！桃天守閣
 const untapIn = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && UNTAP_IN_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
 const noTapAll = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && NOTAP_ALL_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
@@ -2090,7 +2092,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const src = fxRef.current && fxRef.current.src;
       const cr = n.z.battle.filter((id) => n.cards[id].c && isCreature(n.cards[id].c));
       wq.forEach((id) => {
-        const t = src != null && cr.includes(src) ? src : cr.length === 1 ? cr[0] : null;
+        const t = src != null && cr.includes(src) && !sameWpnBan(n, id, src) ? src : cr.length === 1 && !sameWpnBan(n, id, cr[0]) ? cr[0] : null;
         if (t != null) {
           n.cards[id] = { ...n.cards[id], cross: t };
           label += `（《${n.cards[t].n}》に装備）`;
@@ -15301,7 +15303,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "crossto") {
-                const cands = st.z.battle.filter((id) => id !== x.src && isCreature(st.cards[id].c));
+                const cands = st.z.battle.filter((id) => id !== x.src && isCreature(st.cards[id].c) && !sameWpnBan(st, x.src, id));
                 const wpn = /ドラグハート/.test((st.cards[x.src].c && st.cards[x.src].c.t) || "");
                 const doCross = (t) => {
                   change(wpn ? `装備：《${st.cards[x.src].n}》を《${st.cards[t].n}》に装備する` : `クロス：《${st.cards[x.src].n}》を《${st.cards[t].n}》にクロスする`, (s) => (s.cards[x.src] = { ...s.cards[x.src], cross: t }));

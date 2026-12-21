@@ -114,7 +114,7 @@ export const s7Fits = fits;
 // ---------- 「〜によって」（効果のもとの種類）→ { spell, cr, kmax, notCiv, civ, mono }
 function parseBy(b) {
   if (!b) return null;
-  const x = { spell: /呪文/.test(b), cr: /クリーチャーの能力|カードの効果/.test(b) || !/呪文/.test(b) };
+  const x = { spell: /呪文/.test(b), cr: /の能力|カードの効果/.test(b) || !/呪文/.test(b) }; // 担当 常在2：「エレメントの能力」も
   if (/カードの効果/.test(b)) x.spell = true;
   let m;
   if ((m = b.match(/コスト(\d+)以下/))) x.kmax = +m[1];
@@ -298,6 +298,11 @@ function parseOne(s) {
     if ((m = t.match(/^(このクリーチャー|自分の.{1,40}?|名前に《[^》]+》とある自分のクリーチャー)は、?(?:すべて、?)?(?:(.{2,40}?)(?:によって|で)、?)?相手(?:に|によって)選ばれない$/))) {
       const wo = whoOf(m[1].replace(/^名前に《([^》]+)》とある自分のクリーチャー$/, "名前に《$1》とあるクリーチャー"));
       out.push(wo ? { k: "sel", ...wo, by: parseBy(m[2]), cond: cnd, turn } : { k: "manual", cat: "sel" });
+      return out;
+    }
+    // 担当 常在2：「このクリーチャーは、相手のコスト7以下の、エレメントの能力または呪文によって選ばれない」（Kl'avia Tune）
+    if (!pre && (m = t.match(/^このクリーチャーは、?相手の(.{2,40}?)によって選ばれない$/))) {
+      out.push({ k: "sel", who: "self", by: parseBy(m[1]), cond: cnd, turn });
       return out;
     }
     if ((m = t.match(/^(相手|すべてのプレイヤー)は、?(?:(.{2,40}?)(?:によって|で)、?)?このクリーチャーを(?:(呪文)で)?選べない$/))) {
@@ -563,6 +568,8 @@ function doneElsewhere(card, s) {
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
   if (/^自分のクリーチャーがタップして出る時、かわりにアンタップして出る$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
+  if (/^同じ名前のウエポンを2(?:つ|枚)以上、このクリーチャーに装備できない$/.test(s)) return true;
+  if (/^このクリーチャーは、?相手の.{2,40}?によって選ばれない$/.test(s)) return true; // 担当 常在2：Kl'avia Tune（sel） // 担当 常在2：グレンモルト「王」など（装備先の候補から外す）
   if (/^各ターン、相手のクリーチャーがはじめて攻撃する時、可能ならクリーチャーを攻撃する$/.test(s)) return true; // 担当 常在2：仁義の超刃（対戦の盤面の mcf）
   if (/出る時、かわりに/.test(s) && (() => { try { return entryMetas(card).some((m) => String(m.text || "").replace(/\s+/g, "").startsWith(s)); } catch (e) { return false; } })()) return true; // 担当 常在2：2文にまたがる出る時の置換（ゾロ・ア・スタート）
   if (/^相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計\d+つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く$/.test(s)) return true; // 担当 常在2：ベイビーポンの助（SoloPlay の place）
@@ -752,7 +759,8 @@ export function s7Auto(card, t) {
   if (/^相手は、?次の自分自身のターンにクリーチャーを召喚できず、呪文を唱えることもできない$/.test(k)) return true; // 担当 常在2：デビル・リンク・タブー（効果の手順で処理）
   if (/^相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを\d+枚までしかアンタップできない$/.test(k)) return true; // 担当 常在2：卍月 ガ・リュザーク 卍
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(k)) return true;
-  if (/^自分のクリーチャーがタップして出る時、かわりにアンタップして出る$/.test(k)) return true; // 担当 常在2：弩闘！桃天守閣 // 担当 常在2：弩闘！桃天守閣
+  if (/^自分のクリーチャーがタップして出る時、かわりにアンタップして出る$/.test(k)) return true;
+  if (/^同じ名前のウエポンを2(?:つ|枚)以上、このクリーチャーに装備できない$/.test(k)) return true; // 担当 常在2：グレンモルト「王」など // 担当 常在2：弩闘！桃天守閣 // 担当 常在2：弩闘！桃天守閣
   if (/^このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない$/.test(k)) return true; // 担当 常在2：メガ・タイマン・ドラゴン（SoloPlay の restrictionsOf）
   if (/^自分のターン中に、このクリーチャーがタップされていた場合、相手のクリーチャーがバトルゾーンに出る時、そのクリーチャーはバトルゾーンに出るかわりに持ち主の墓地に置かれる$/.test(k)) return true; // 担当 常在2：ダブル・リボルバードラゴン
   if (/^革命\d+[−\-―]自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを\d+体しかアンタップできない$/.test(k)) return true; // 担当 常在2：聖霊龍王 スタルリード
