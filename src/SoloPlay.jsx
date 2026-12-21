@@ -11297,7 +11297,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick" && x.to === "under") {
-      const host = x.hostMoved ? (((fxRef.current && fxRef.current.moved) || fx.moved || []).find((y) => st.z.battle.includes(y)) ?? null) : x.host === "self" ? fx.src : null; // 担当 a（11回目）：hostMoved＝選んだクリーチャーの下
+      const host = x.hostMoved ? (((fxRef.current && fxRef.current.moved) || fx.moved || []).find((y) => st.z.battle.includes(y)) ?? null) : x.host === "self" ? fx.src : x.host === "that" ? (x.that != null && st.z.battle.includes(x.that) ? x.that : null) /* 常在2：出たそのクリーチャーの下（片翼の魂 アビスベル） */ : null; // 担当 a（11回目）：hostMoved＝選んだクリーチャーの下
       if (host && st.cards[host]) {
         change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${ZN[x.from]}から《${st.cards[host].n}》の下へ`, (s) => ids.forEach((id) => tuckInto(s, id, host)));
         fxRef.current = { ...fxRef.current, moved: ids };
