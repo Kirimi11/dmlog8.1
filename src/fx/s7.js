@@ -14,7 +14,7 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
-import { noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
+import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
@@ -606,6 +606,7 @@ const S2_NOTE = /(?:できない|できず|されない|されず|選ばれな�
 const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
+  if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (deckRedirect({ e: s })) return true; // 担当 常在2：handprot の deckRedirect
   if (/^相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーはタップされない$/.test(s)) return true; // 担当 常在2：弩闘！桃天守閣（SoloPlay の noTapAll）
