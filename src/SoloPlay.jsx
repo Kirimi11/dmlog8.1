@@ -10011,8 +10011,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "afteratk":
-        if (x.target === "last") { // 常在2：選んだクリーチャーのこのターン最初の攻撃の終わりに（邪竜 フレイム＝グレイス）
-          const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
+        if (x.target === "last" || x.target === "all") { // 常在2：選んだクリーチャー（all：当てはまる自分のクリーチャーすべて：滅亡の光）のこのターン最初の攻撃の終わりに（邪竜 フレイム＝グレイス）
+          const ids = (x.target === "all" ? s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter(x.f || {}, s0.cards[id].c, "battle")) : (fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
           afterAtkRef.current = [...afterAtkRef.current, ...ids.map((id) => ({ id, to: x.to, turn: `${s0.turn}:${vsTurnRef.current || "me"}` }))];
           return [];
         }
