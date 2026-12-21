@@ -10327,6 +10327,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.anyDestN) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const mine = S.destNT && S.destNT.k === tk ? S.destNT.n : 0; const opp = vs && oppDestNRef.current.k === `${S.turn}:${vsTurn}` ? oppDestNRef.current.n : 0; return mine + opp >= c.anyDestN ? neg(true) : vs ? neg(false) : null; } // 常在2：このターン、クリーチャー（エレメント）がN体以上破壊されていれば
     if (c.oppGraveN) { const S = s0 || st; return vs ? neg(oppGraveNRef.current.k === `${S.turn}:${vsTurnRef.current || "me"}` && oppGraveNRef.current.n >= c.oppGraveN) : null; } // 常在2：このターン、相手の墓地にカードがN枚以上置かれていたら
     if (c.oppFreeCr) return vs && oppSnapRef.current ? neg(oppFreeCrRef.current === oppSnapRef.current.turn) : null; // 常在2：このターン、相手のクリーチャーがコストを支払わずに出ていたら
+    if (c.civsHas) { const S = s0 || st; const ids = (ctx && ctx.moved) || []; const cs = new Set(ids.flatMap((id) => (S.cards[id] && S.cards[id].c ? civsOf(S.cards[id].c) : []))); return neg(c.civsHas.every((v) => cs.has(v))); } // 常在2：見せたカードの文明に〜と〜があれば（U・ナーギ）
     if (c.manaCivMore) { const S = s0 || st; const o = vs && oppSnapRef.current; if (!o || !Array.isArray(o.mana)) return null; const mine = new Set(S.z.mana.flatMap((m) => mCivs(S, m))); const theirs = new Set(o.mana.filter((x) => x && (x.n || typeof x === "string")).flatMap((x) => { const cd = oppCard(typeof x === "string" ? x : x.n); return cd ? civsOf(cd) : []; })); return neg(mine.size > theirs.size); } // 常在2：自分のマナゾーンの文明の数が相手より多い
     if (c.drawTN) return neg(((s0 || st).drawT || 0) >= c.drawTN); // 常在2：このターン、自分がカードをN枚以上引いていれば
     if (c.myShLeftT) { const S = s0 || st; return neg(S.shLeftT === `${S.turn}:${vsTurnRef.current || "me"}`); } // 常在2：このターン、自分のシールドがシールドゾーンを離れていれば
@@ -10388,6 +10389,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const rc = rid && s0.cards[rid];
       if (!rc) return true; // 対象が見つからないときは満たすものとして扱う（暫定）
       // 担当 jazzy：バトルゾーンのカードの「これが進化クリーチャーなら」は、いまの状態で見る（G-NEO・NEOは下にカードがある間だけ進化：総合ルール 803、fx/neosick.js）
+      if (c.costLeMana && !((parseInt(rc.c && rc.c.k, 10) || 0) <= s0.z.mana.length)) return neg(false); // 常在2：樹彫の占者
       const evw = s0.z.battle.includes(rid) ? evoCondNow(c.w, rc) : null;
       if (evw != null) return neg(evw);
       return neg(refMatch(c.w, rc.c));
