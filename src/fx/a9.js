@@ -139,7 +139,7 @@ export function extra_a9(s0, ctx) {
 
   // 成長の揺り籠：選んだクリーチャーと同じ名前のクリーチャーを2体まで
   if (/^自分の山札を見て、そのクリーチャーと同じ名前のクリーチャーを2体まで選び、相手に見せてから自分の手札に加える$/.test(s))
-    return [{ k: "pick", from: "deck", n: 2, upTo: true, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "選んだクリーチャーと同じ名前のクリーチャー（相手に見せる）" }];
+    return [{ k: "pick", from: "deck", n: 2, upTo: true, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー", nameMoved: true }, cond: "選んだクリーチャーと同じ名前のクリーチャー（相手に見せる）" }];
 
   // 相手がシールドを選ぶ（憎悪と怒りの獄門・ロスト・チョイス）
   if (/^自分のシールドと同じ数のシールドを、相手は自身のシールドゾーンから選ぶ$/.test(s) || /^自分のシールド1つにつき、相手は自身のシールドを1つ選ぶ$/.test(s))

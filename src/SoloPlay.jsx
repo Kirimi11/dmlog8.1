@@ -9473,6 +9473,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
+    if (x.f && x.f.nameMoved) { const mid = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.cards[id]); x = { ...x, f: { ...x.f, nameMoved: undefined, name: mid != null ? s0.cards[mid].n : "\u0000" } }; } // 254：選んだクリーチャーと同じ名前（成長の揺り籠）
     if (x.onlyThat) return x.that != null && s0.cards[x.that] && (s0.z[x.from] || []).includes(x.that) ? { ...x, only: [x.that], n: 1 } : (flash(`${x.cond || "そのカード"}：もう${ZN[x.from] || "そのゾーン"}にないので飛ばします`, 2500), null); // 常在2：「そのクリーチャーを自分の墓地から〜」（破壊されたそのクリーチャーだけ）
     if (x.f && x.f.dynPmaxThat) {
       // 常在2：「それよりパワーの小さい相手のクリーチャー」（破壊されたクリーチャーのパワー：メガ・デューバー・ドラゴン）
@@ -15110,13 +15111,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         {x.grave && oshv.n && (
                           <button
                             onClick={() => {
-                              vsOact({ k: "oact", who: "me", zone: "shield", n: 1, to: "grave", f: {}, text: "見たシールドを墓地に置く" }, srcName, [oshv.i]);
+                              vsOact({ k: "oact", who: "me", zone: "shield", n: 1, to: x.dest ? x.dest.to : "grave", ...(x.dest && x.dest.bottom ? { bottom: true } : {}), f: {}, text: x.dest ? "見たシールドを山札の下に置く" : "見たシールドを墓地に置く" }, srcName, [oshv.i]);
                               if (x.refill) vsOact({ k: "oact", who: "top", zone: "deck", n: 1, to: "shield", f: {}, text: "山札の上から1枚をシールド化する" }, srcName);
                               done();
                             }}
                             style={{ ...sbtn(true), width: "100%", marginBottom: 6 }}
                           >
-                            墓地に置く{x.refill ? "（相手は山札の上から1枚をシールド化）" : ""}
+                            {x.dest ? "山札の下に置く" : "墓地に置く"}{x.refill ? "（相手は山札の上から1枚をシールド化）" : ""}
                           </button>
                         )}
                       </div>

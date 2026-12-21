@@ -347,6 +347,7 @@ function cleanText0(e) {
   t = t.replace(/(1体につき)カードを1枚、相手のマナゾーンから選び、/g, "$1、相手のマナゾーンのカードを1枚選び、"); // 担当 常在2：ハイドロ・ハリケーン
   t = t.replace(/(1体につき、)相手のマナゾーンから(\d+)枚選び、/g, "$1相手のマナゾーンのカードを$2枚選び、"); // 担当 常在2：竜脈噴火
   t = t.replace(/(1体につき、)相手のクリーチャーを1体、追加で破壊する/g, "$1相手のクリーチャーを1体選び、破壊する"); // 担当 常在2：連龍毒
+  t = t.replace(/(光|水|闇|火|自然)の呪文以外の呪文をすべて捨てさせる/g, "$1ではない呪文をすべて捨てさせる"); // 254：レインボー・アロー
   t = t.replace(/相手の手札を見る。その中から((?:(?!以外)[^。、]){1,20}?)をすべて捨てさせる。/g, "相手の手札を見て、その中から$1を99枚まで選び、捨てさせる。"); // 担当 常在2：レイン・アロー・レインボー・アロー（見て選ぶ。合うものはすべて）
   t = t.replace(/(このクリーチャーは、バトルゾーンにある自分の[^、。\n]{1,12}?1枚につき)、さらに1枚シールドをブレイクする/g, "$1、シールドをさらに1つブレイクする"); // 担当 常在2：アルティメット・影虎・ドラゴン
   t = t.replace(/バトルゾーンにある相手クリーチャーを/g, "バトルゾーンにある相手のクリーチャーを"); // 担当 常在2：炎獄の剛魔ビルギアス
@@ -402,6 +403,7 @@ function cleanText0(e) {
   t = t.replace(/このターン、バトルゾーンにある自分の「ブロッカー」を持つクリーチャー1体のパワーは\+(\d+)され、「W・ブレイカー」を得、そのクリーチャーの攻撃できない効果はすべて無効になる。/g, "自分の「ブロッカー」を持つクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを+$1し、「W・ブレイカー」を与える。このターン、そのクリーチャーは攻撃できない効果をすべて無視する。"); // 常在2：ヘブンズ・サンダー
   t = t.replace(/そうしたら、このターン、バトルゾーンにある自分の他のクリーチャー1体は、タップされていないクリーチャーを攻撃できる。/g, "【PYTHON】。"); // 常在2：パイソンマン・ドラゴン
   t = t.replace(/相手の手札を見る。その中から1枚選び、捨てさせる。/g, "相手の手札を見て、その中から1枚選び、捨てさせる。"); // 常在2：滑空男
+  t = t.replace(/相手の手札を見る。その中から([^。、]{0,20}?)(\d+)枚(まで)?選び、((?:持ち主の)?(?:シールド化|マナゾーンに置|山札の(?:一番)?(?:上|下)に置))/g, "相手の手札を見て、その中から$1$2枚$3選び、$4"); // 254：パクリオ
   t = t.replace(/相手の手札を見てその中から1枚選んでもよい。相手はそれを捨てる。/g, "相手の手札を見て、その中から1枚まで選び、捨てさせる。"); // 常在2：黒神龍ダフトヘッド
   t = t.replace(/(それが(?:火|水|自然|光|闇)のカードであれば、[^。]+。)((?:火|水|自然|光|闇)のカードであれば、)/g, "$1それが$2"); // 常在2：黒神龍アレグザンドロス
   t = t.replace(/シールドを1(?:枚|つ)選んで見る。その後、それを元に戻す。/g, "【SHVIEWANY】。");
@@ -471,10 +473,13 @@ function cleanText0(e) {
   t = t.replace(/自分の墓地のカードが(\d+)枚以下なら、(\d+)枚になるよう、自分の山札の上から墓地にカードを置いてもよい。/g, (a0, x, y) => (+y === +x + 1 ? `【FILLG:${y}】。` : a0)); // 常在2：グ：ルナグーシ
   t = t.replace(/相手の山札を見てその中からカードを1枚選び墓地におく。そのあと山札をシャッフルする。?/g, "【OSRCH:1:0:0】。"); // 常在2：石臼男
   t = t.replace(/自分または相手の山札を見る。その中からカードを1枚選び、持ち主の墓地に置いてもよい。その後、そのカードの持ち主は山札をシャッフルする。/g, "【EITHERSRCH】。"); // 常在2：ロスト・チャージャー
+  t = t.replace(/相手のシールドを(?:ひとつ|1つ)選んで見る。そのシールドを持ち主の山札の一番下に置かせてもよい。そうしたら、相手は自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く。/g, "【OSHVB】。"); // 254：ガチャンコ ミニロボ3号
   t = t.replace(/いずれかのプレイヤーの山札の上から1枚目を見る。そのカードを持ち主の山札の下に置いてもよい。/g, "【ANYTOPB】。"); // 常在2：アクア・ベララー
   t = t.replace(/相手のシールドをすべて見る。その後、そのシールドを元の場所に戻す。/g, "【OSHV】。").replace(/相手の手札とシールドを見る。/g, "相手の手札を見る。【OSHV】。"); // 常在2：ティコラクス・リキッド・スコープ
   t = t.replace(/相手の山札の上から1枚目と手札を見てもよい。/g, "【OTOPV:1】。相手の手札を見る。"); // 常在2：ラリシウス
   t = t.replace(/相手の山札の上から(\d+)枚目を見る。その後、それを元に戻す。/g, "【OTOPV:$1】。"); // 常在2：タイム・スカウト
+  t = t.replace(/相手の山札の上から(\d+)枚を見る。その後、それを(?:好きな順序で)?元に戻す。/g, "【OTOPV:$1】。"); // 254
+  t = t.replace(/いずれかのプレイヤーの山札の上から(\d+)枚を見る。その後、それを好きな順序で元に戻す。/g, "【PLDECKV:$1】。"); // 254：ガード・ビジョン
   t = t.replace(/相手の山札の上から(\d+)枚目を見る。そのカードを、?持ち主の山札の一番下に戻してもよい。/g, "【OTOPB:$1】。"); // 常在2：魚雷ロボ・ミサイル・オーシャン
   t = t.replace(/その攻撃の終わりまで、このクリーチャー(のパワーを\+\d+し|は「[^」]+」を得)てもよい。(?:そうしたら|そうした場合)、その攻撃の後、このクリーチャーを破壊する。/g, (_, x) => `【ATKMAY:${x.replace(/し$/, "する").replace(/得$/, "得る")}】。`); // 常在2：ゴルドーザ・ラスト・モモタロウ
   t = t.replace(/そのクリーチャーに「([^」:]+)」を与えてもよい。(そうしたら、(?:その|この)ターンの終わりに、?そのクリーチャーを破壊する。)?/g, (_, k, d) => `【MGRANT:${k}:${d ? "D" : ""}】。`); // 担当 常在2：“真友”チュリス
@@ -495,6 +500,7 @@ function cleanText0(e) {
   t = t.replace(/(?:バトルゾーンにある)?パワーが(\d+)より大きい相手のクリーチャー/g, (_, n) => `相手のパワー${+n + 1}以上のクリーチャー`); // 担当 常在2：戦攻竜騎ドルボラン
   t = t.replace(/(相手のコスト\d+以下の(?:エレメント|クリーチャー)を1(?:つ|体)選び、)それをシールド化または破壊する。/g, "【SOD:$1】。"); // 担当 常在2：時空の停滞シュタイヴァル
   t = t.replace(/(その後、)?相手の攻撃クリーチャーを破壊する。/g, "$1【ATKRDES】。").replace(/(ブロックした時、)攻撃クリーチャーを破壊し、/g, "$1【ATKRDES】。"); // 担当 常在2：特攻秘宝カースガイ・絡新婦
+  t = t.replace(/(ブロックした時、)このターン、その相手のクリーチャーのパワーを[−-](\d+)する。/g, "$1【ATKRPOW:$2】。"); // 254：凶鬼79号 ジュージュ
   t = t.replace(/表向きのまま新しいシールドとして持ち主のシールドに置く/g, "表向きのまま新しいシールド化する"); // 担当 常在2：絶・拳・一・番
   t = t.replace(/(^|。|、)このターン、「([^」]+)」を得る。/g, "$1このターン、このクリーチャーは「$2」を得る。"); // 担当 常在2：禁断U キール
   t = t.replace(/このターン、パワーを\+(\d+)し、その攻撃の後、このクリーチャーをアンタップする。/g, "このターン、このクリーチャーのパワーを+$1する。その攻撃の後、このクリーチャーをアンタップする。"); // 担当 常在2：炎龍宣言 鬼丸「爛武」
@@ -1108,6 +1114,7 @@ function parseOppAct(s) {
   // 「その捨てたカードと同じコストの相手のクリーチャーを1体選び、破壊する」（ハンプティ・ルピア）：直前に相手の手札から捨てさせたカードのコスト
   if ((m = s.match(/^(?:その後、)?その捨てたカードと同じコストの相手のクリーチャーを(\d+)体選び、(?:持ち主の)?(破壊|手札に戻)(?:する|す)。?$/))) return { k: "oact", who: "me", zone: "battle", n: +m[1], upTo: false, may: false, to: m[2] === "破壊" ? "grave" : "hand", f: { type: "クリーチャー" }, sameCost: true, tapf: null, cond: "同じコストのクリーチャー", text: s.replace(/。$/, "") };
   // 「相手の手札を見て、その中から呪文を1枚選び、捨てさせる」：対戦では相手の手札を見て自分で選ぶ
+  if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)枚(まで)?選び、(?:持ち主の)?(シールド化|マナゾーンに置|山札の(?:一番)?(上|下)に置)(く|する|いてもよい|してもよい)。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3] || /もよい/.test(m[6]), may: /もよい/.test(m[6]), to: m[4] === "シールド化" ? "shield" : /マナ/.test(m[4]) ? "mana" : "deck", ...(m[5] === "下" ? { bottom: true } : {}), f: parseFilter(m[1]), tapf: null, cond: m[1] || "", text: s.replace(/。$/, "") }; // 254：パクリオ
   if ((m = s.match(/^相手の手札を見て、?(?:その中から、?)?(.*?)を?(\d+)(?:枚|体)(まで)?選び、捨てさせる。?$/))) return { k: "oact", who: "me", zone: "hand", look: true, n: +m[2], upTo: !!m[3], to: "grave", f: parseFilter(m[1]), cond: m[1] || "", text: s.replace(/。$/, "") };
   // 「相手の手札を見る」
   if (/^相手の手札を見る。?$/.test(s)) return { k: "oact", who: "me", zone: "hand", look: true, view: true, n: 0, to: "grave", f: {}, cond: "", text: "相手の手札を見る" };
@@ -2365,6 +2372,7 @@ export function parseSentence2(s, ctx) {
   }
   // 担当 常在2：守る側の「（相手の）攻撃クリーチャーを破壊する」（特攻秘宝カースガイ・絡新婦）：いま攻撃している相手のクリーチャー（f.oppAtkr）
   if (/^【OTHNOATK】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tmp", power: 0, until: "turn", note: "攻撃できない", f: { type: "クリーチャー", oppAtkr: "not" }, tapf: null, cond: "攻撃していないクリーチャー", text: "このターン、相手の他のクリーチャーは攻撃できない" }]; // 担当 常在2：高飛車姫プリン
+  { const ap = String(s).match(/^【ATKRPOW:(\d+)】。?$/); if (ap) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: -ap[1], until: "turn", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: `このターン、攻撃しているクリーチャーのパワーを-${ap[1]}する` }]; } // 254
   if (/^【ATKRDES】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }];
   {
     const sd = String(s).match(/^【SOD:(.+)】。?$/);
@@ -2426,6 +2434,8 @@ export function parseSentence2(s, ctx) {
     if (/^【SWAPGM】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "墓地のカードすべてとマナゾーンのカードすべてを入れ替えるか選ぶ", options: [{ text: "入れ替える", steps: [{ k: "fxa", op: "swapGM", text: "墓地とマナゾーンのカードを入れ替える" }] }, { text: "入れ替えない", steps: [] }] }];
     { const fg = String(s).match(/^【FILLG:(\d+)】。?$/); if (fg) return [{ k: "modes", n: 1, text: `墓地が${fg[1]}枚になるよう、山札の上から墓地に置くか選ぶ`, options: [{ text: "置く", steps: [{ k: "fxa", op: "fillGrave", to: +fg[1], text: `墓地が${fg[1]}枚になるよう山札の上から置く` }] }, { text: "置かない", steps: [] }] }]; }
     if (/^【OSHV】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }];
+    if (/^【OSHVB】。?$/.test(String(s))) return [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }];
+    { const pv = String(s).match(/^【PLDECKV:(\d+)】。?$/); if (pv) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: [{ k: "look", n: +pv[1], may: false }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true }] }, { text: "相手の山札（見るだけ）", steps: [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +pv[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${pv[1]}枚を見る（元に戻す）` }] }] }]; } // 254：ガード・ビジョン
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);
     if (ov) return [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +ov[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${ov[1]}枚目を見る（元に戻す）` }];
     const ob = String(s).match(/^【OTOPB:(\d+)】。?$/);
@@ -2634,9 +2644,9 @@ function grantKwFix(r) {
 }
 function selNoteFix(r) {
   if (!Array.isArray(r)) return r;
-  const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot") && y.target === "last"));
+  const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot") && y.target === "last") || (y.k === "pick" && y.f && y.f.nameMoved));
   return r.map((x, i) => {
-    const m = x && x.k === "note" && x.memo && String(x.text || "").match(/^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?自分の(他の)?クリーチャーを(\d+)体選ぶ。?$/);
+    const m = x && x.k === "note" && x.memo && String(x.text || "").match(/^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?(?:自分の)?(他の)?クリーチャーを(\d+)体選ぶ。?$/);
     return m && usesMoved(r[i + 1]) ? { k: "pick", from: "battle", n: +m[2], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: { type: "クリーチャー" }, cond: `自分の${m[1] || ""}クリーチャー` } : x;
   });
 }
