@@ -3654,6 +3654,7 @@ export function altAbilities(card) {
     else if ((m = l.match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
     else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
+    else if ((m = l.match(/^(.+?(?:あれば|なら))、このクリーチャーの召喚コストを\[[^\]]*?\((\d+)\)\]にしてもよい。?$/))) add({ k: "condn", cond: m[1], n: +m[2] }); // 275：ダイヤモンド・カミタイオ
     else if ((m = l.match(/^B・A・D\s*(\d+)/))) add({ k: "bad", n: +m[1] });
     else if ((m = l.match(/^G・ゼロ\s*[:−―-]\s*(.*?)(?:、この(?:クリーチャー|呪文|カード)を.*)?$/))) add({ k: "gzero", cond: m[1] });
     else if ((m = l.match(/^(?:W・|ダブル・|トリプル・)?シンパシー\s*[:−：]\s*([^(（]*)(?:[(（](.*)[)）])?/))) {

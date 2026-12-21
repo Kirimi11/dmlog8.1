@@ -5328,6 +5328,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ok = condEval(a.cond, id);
         if (ok === false) continue;
         note = `条件：${a.cond}${ok ? "（満たしています）" : /手札/.test(a.cond) ? `（いま手札${st.z.hand.length}枚）` : "（手で確認）"}`;
+      } else if (a.k === "condn") {
+        alt = { label: "条件つきコスト", cost: a.n };
+        title = `コスト${a.n}で召喚`;
+        const ok = condEval(a.cond, id);
+        if (ok === false) continue;
+        note = `条件：${a.cond}${ok ? "（満たしています）" : "（手で確認）"}`; // 275
       } else if (a.k === "condcost") {
         const have = new Set(st.z.mana.flatMap((m) => mCivs(st, m)));
         if (!a.civs.every((v) => have.has(v))) continue;
