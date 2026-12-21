@@ -11,6 +11,8 @@
   見せたカードは rva で送り、CPUの見えたカード（predictType・seenOfSnap）にも入れる（CPUのログに「CPUが見たカード：相手が《〇〇》で手札に加えた《X》」、確かめる用 window.__dmlogCpuRv）。
   見せたカードはログで名前を隠さない（vsMask）。手で処理の文でも条件つきのサーチなら「相手に見せて手札へ」ボタン（manualShows）。
   テストは tools/reveal-test.mjs。メモは docs/rules-notes.md。
+- 見せたカードの「確認した」は処理中（2026-12-21 ユーザーの依頼。src/fx/rvwait.js・tools/rvwait-test.mjs）：見せられた側は処理パネルがあっても確認の画面を先に出し、押すまで自分の効果の続き（oppwait の sq「rvo:番号」）と次の行動（actLocalBusy）を止める。
+  確認した番号は盤面の rvs で送り、見せた側は rvs が届くまで効果の続き（「rvm:番号」）と次の行動（actOppBusy）を止める。rvs を送らない古い画面には待たない。5分で打ち切り。CPU は data-rvok を最初に押す。
 - 対戦の攻撃：守る側はブレイク後、S・トリガーなどの処理が終わったら trigdone を送り、攻撃側の「攻撃の終わり」（atkEnd）はそれを待つ（atkres の trig）。勝負がついたら処理中・待機中の効果は片づける（vsFinish）。ログは「画像で保存」（logVideo.js の renderLogImages。長いと何枚かに分ける）。
 - 革命チェンジ・ファイナル革命（担当 frev）：入れ替わったクリーチャーで同じ攻撃を続ける（change の終わりで STAT_CACHE を消す：前は攻撃のパワーが送れず「バトルは手で処理」）。
   ドギラゴン逆の極限ファイナル革命は effects.js の nolose＋oppstay（tmp の oppStay＝相手のカードの効果では離れない。
