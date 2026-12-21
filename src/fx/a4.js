@@ -207,7 +207,8 @@ export function fxa4Run(x, api) {
   const s0 = api.s0;
   if (x.op === "a4tw") {
     // このターン中だけの誘発を予約する（「そのクリーチャー」は直前に選んだ・出したクリーチャー）
-    const ids = x.who === "moved" ? ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]) : [];
+    const mv0 = (api.cur && api.cur.moved) || [];
+    const ids = x.who === "moved" ? (mv0.length ? mv0 : x.that != null ? [x.that] : []).filter((id) => s0.cards[id]) : []; // 260：出た時の「そのクリーチャー」（メトロ＝トロノーム）
     if (x.who === "moved" && !ids.length) return api.flash(`${x.text}：対象のクリーチャーがありません`, 3000), [];
     const who = x.who === "moved" ? ids.map((id) => nm(s0, id)).join("") : x.text.replace(/^このターン、(.*?)が.*$/, "$1");
     api.change(`効果：このターン、${who}${x.text.replace(/^このターン、.*?(?=が)/, "")}`, (s) => {

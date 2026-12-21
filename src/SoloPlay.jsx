@@ -9691,7 +9691,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "grant": {
         let ids;
         if (x.target === "self") ids = [x.src];
-        else if (x.target === "last") ids = (fxRef.current && fxRef.current.moved) || [];
+        else if (x.target === "last") { ids = (fxRef.current && fxRef.current.moved) || []; if (!ids.length && x.that != null) ids = [x.that]; } // 260：誘発のもとの「そのクリーチャー」
         else ids = s0.z.battle.filter((id) => (x.target === "all" || id !== x.src) && s0.cards[id].up && isCreature(s0.cards[id].c) && matchFilter(x.f || {}, s0.cards[id].c, "battle"));
         ids = ids.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up && isCreature(s0.cards[id].c));
         if (!ids.length) return flash(`覚えておく効果：${x.text}`, 4000), [];
@@ -10187,7 +10187,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       case "eot": {
         // 「このターンの終わりに、それらを〜」：動かしたカードに印を付けて、ターンの終わりに処理する
-        const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id));
+        const mv0 = (fxRef.current && fxRef.current.moved) || [];
+        const ids = (mv0.length ? mv0 : x.that != null ? [x.that] : []).filter((id) => s0.z.battle.includes(id)); // 260：動かしたカードがなければ「そのクリーチャー」（誘発のもと）
         if (!ids.length) return [];
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}はこのターンの終わりに${x.to === "grave" ? "破壊" : x.to === "hand" ? "手札へ" : "山札の下へ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], eot: { t: s.turn, to: x.to, bottom: !!x.bottom, draw: x.draw || 0 } })));
         return [];
