@@ -757,7 +757,7 @@ function plModes(ctx, mine, text) {
       text: "プレイヤーを1人選ぶ",
       options: [
         { text: "自分", steps: mine },
-        { text: "相手", steps: [{ k: "opp", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` }] },
+        { text: "相手", steps: [mine.some((y) => y.k === "manual" || y.k === "opp" || y.ifPrev || y.elsePrev) ? { k: "opp", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` } : { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` }] }, // 担当 常在2：相手が自分の画面で同じ手順を行う（h3）
       ],
     },
   ];
