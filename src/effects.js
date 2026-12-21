@@ -404,6 +404,7 @@ function cleanText0(e) {
   t = t.replace(/相手の手札を見てその中から1枚選んでもよい。相手はそれを捨てる。/g, "相手の手札を見て、その中から1枚まで選び、捨てさせる。"); // 常在2：黒神龍ダフトヘッド
   t = t.replace(/(それが(?:火|水|自然|光|闇)のカードであれば、[^。]+。)((?:火|水|自然|光|闇)のカードであれば、)/g, "$1それが$2"); // 常在2：黒神龍アレグザンドロス
   t = t.replace(/シールドを1(?:枚|つ)選んで見る。その後、それを元に戻す。/g, "【SHVIEWANY】。");
+  t = t.replace(/(破壊された時、)そのクリーチャーを自分の墓地から(このクリーチャーの下に置(?:いてもよい|く)|手札に戻(?:してもよい|す)|マナゾーンに置(?:いてもよい|く)|バトルゾーンに出(?:してもよい|す))。/g, "$1【THATGRV:$2】。"); // 常在2：破壊されたそのクリーチャーを墓地から（ベル・ヘル・デ・バランなど）
   t = t.replace(/(^|\n)自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい。?/g, "$1"); // 常在2：不夜城艦 クランヴィア（SoloPlay の doUse で処理するので、誘発としては読まない）
   t = t.replace(/(?:革命0\s*[:：]\s*)?このターン、そのクリーチャーが攻撃する時、自分のシールドが1つもなければ、そのクリーチャーをアンタップする。/g, "【A4UNT0】。"); // 常在2：無限攻撃革命
   t = t.replace(/次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい。/g, "【TAPDRAW】。"); // 常在2：浄化ノ正裁Z
@@ -2432,6 +2433,7 @@ export function parseSentence2(s, ctx) {
   { const ob = String(s).match(/^【OWNBRK:(\d+)】。?$/); if (ob) return [{ k: "pick", from: "shield", n: +ob[1], upTo: true, may: true, to: "hand", brk: true, f: {}, cond: `ブレイクする自分のシールド（${ob[1]}つまで）` }]; } // 常在2：偽りの名 パピロニア
   if (/^このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーすべてのパワーを\+\d+する。?$/.test(String(s))) return [{ k: "note", text: "（表向きのシールドにある間、自分のクリーチャーのパワーが上がる：盤面で自動計算）" }]; // 常在2：裁キノ聖堂 レ・リョーカク
   if (/^【BGJ】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー", notWords: ["アーマード・ドラゴン", "ティラノ・ドレイク"], dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さいクリーチャー", to: "grave", text: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを1体破壊する" }]; // 常在2：超竜騎神ボルガウルジャック
+  { const tm = String(s).match(/^【THATGRV:([^】]+)】。?$/); if (tm) { const to = /^この/.test(tm[1]) ? "under" : /^手札/.test(tm[1]) ? "hand" : /^マナ/.test(tm[1]) ? "mana" : "battle"; return [{ k: "pick", from: "grave", n: 1, upTo: false, may: /てもよい$/.test(tm[1]), to, ...(to === "under" ? { host: "self" } : {}), bottom: false, tap: false, f: {}, onlyThat: true, cond: "そのクリーチャー" }]; } } // 常在2：魔誕の戦鬼ベル・ヘル・デ・バランなど（破壊されたクリーチャー）
   if (/^【A4UNT0】。?$/.test(String(s))) return [{ k: "fxa", op: "a4tw", on: "attack", who: "moved", f: null, steps: parseBody("自分のシールドが1つもなければ、このクリーチャーをアンタップする。").map((x) => (x.k === "tapself" ? { ...x, atk: true } : x)), text: "このターン、そのクリーチャーが攻撃する時：自分のシールドが1つもなければ、アンタップする" }]; // 常在2：無限攻撃革命
   if (/^【TAPDRAW】。?$/.test(String(s))) return [{ k: "fxa", op: "tapDraw", text: "次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい" }]; // 常在2：浄化ノ正裁Z
   { const zt = String(s).match(/^【ZST:(\d+)】。?$/); if (zt) return [{ k: "fxa", op: "zsT", n: +zt[1], text: +zt[1] ? `このターン、クリーチャーを${zt[1]}体、自分のマナゾーンから召喚してもよい` : "このターン、自分のマナゾーンからクリーチャーを召喚してもよい" }]; } // 常在2：ゴエモンキー・ワイルド・サファリ・蔑如と覚悟

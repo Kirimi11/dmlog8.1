@@ -9440,6 +9440,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
+    if (x.onlyThat) return x.that != null && s0.cards[x.that] && (s0.z[x.from] || []).includes(x.that) ? { ...x, only: [x.that], n: 1 } : (flash(`${x.cond || "そのカード"}：もう${ZN[x.from] || "そのゾーン"}にないので飛ばします`, 2500), null); // 常在2：「そのクリーチャーを自分の墓地から〜」（破壊されたそのクリーチャーだけ）
     if (x.f && x.f.dynPmaxThat) {
       // 常在2：「それよりパワーの小さい相手のクリーチャー」（破壊されたクリーチャーのパワー：メガ・デューバー・ドラゴン）
       const tc = x.that != null && s0.cards[x.that] && s0.cards[x.that].c;
