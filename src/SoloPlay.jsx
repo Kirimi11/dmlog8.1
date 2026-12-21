@@ -3986,6 +3986,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は相手のカードの効果では離れないので、バトルゾーンに残ります`];
       return;
     }
+    // 常在2：魂蟲ヤヤ・ヘラクレス「自分の、サイキックではないクリーチャーは、超次元ゾーンに置かれない」
+    if (to === "hyper" && !o.force && s.cards[id].c && isCreature(s.cards[id].c) && !/サイキック/.test(s.cards[id].c.t || "") && s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分の、サイキックではないクリーチャーは、超次元ゾーンに置かれない/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》はサイキックではないので、超次元ゾーンに置かれません`];
+      return;
+    }
     // 常在2：「相手のカードの効果によってバトルゾーンから自分の墓地以外のゾーンに置かれる時、かわりにバトルゾーンにとどまる」（神羅ボルシャック・ライジング・NEX が与える）
     if (from === "battle" && to !== "battle" && to !== "grave" && !o.force && !nsT && !o.bl && (o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")))) && s.cards[id].c && isCreature(s.cards[id].c)) {
       const RX = /相手のカードの効果によってバトルゾーンから自分の墓地以外のゾーンに置かれる時、かわりにバトルゾーンにとどまる/;
@@ -5872,6 +5877,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     // 担当 c（7回目）：「この呪文を唱えられなくする効果を無視する」（DREAMの逆転撃・ウルザの激怒）
     if (kind === "spell" && card && /この呪文を唱えられなくする効果を無視する/.test(String(card.e || "").normalize("NFKC"))) return null;
+    // 常在2：卍 新世壊 卍「自分は呪文を唱えられなくする効果を無視して、魔導具呪文またはドルスザク呪文を唱えてもよい」
+    if (kind === "spell" && card && (card.r || []).some((r) => /魔導具|ドルスザク/.test(r)) && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分は呪文を唱えられなくする効果を無視して、魔導具呪文またはドルスザク呪文を唱えてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return null;
+    // 常在2：音響の精霊ルルフーラ「自分は、光の呪文を唱えられなくする能力を無視する」
+    if (kind === "spell" && card && civsOf(card).includes("光") && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分は、光の呪文を唱えられなくする能力を無視する/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return null;
     // 回数の制限（各ターン1回しか呪文を唱えられない・1体しか出せない）：このターンに使った数で調べる
     const used = kind === "spell" ? (s0.castT && s0.castT.t === s0.turn ? s0.castT.n : 0) : kind === "creature" ? (s0.putT && s0.putT.t === s0.turn ? s0.putT.n : 0) : 0;
     const ig = kind === "attack" && id != null ? igOfS(s0, id) : null; // 担当 redzone
