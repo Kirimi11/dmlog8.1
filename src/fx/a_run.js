@@ -89,6 +89,17 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "wasUShield": {
+      // 担当 常在2：このクリーチャーの下にあったカード（墓地にあるもの）を、表向きの1つのシールド（束）にする
+      const ids = ((api.src != null && s0.cards[api.src] && s0.cards[api.src].wasU) || []).filter((id) => s0.z.grave.includes(id));
+      if (!ids.length) return [];
+      api.change(`効果：${x.text}`, (s) => {
+        api.place(s, ids[0], "shield", { noExl: true });
+        s.cards[ids[0]] = { ...s.cards[ids[0]], up: true };
+        ids.slice(1).forEach((id) => api.stackOnShield(s, id, ids[0], "bottom", true));
+      });
+      return [];
+    }
     case "underRnd": {
       // 担当 常在2：このクリーチャーの下のカードを、相手が見ないで1枚選ぶ（ランダム）→ 墓地へ。続く手順の対象（moved）にする
       const src = api.src;

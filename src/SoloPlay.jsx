@@ -7615,6 +7615,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     applyAct(ids, m.zone, m, by);
   };
   const applyAct = (ids, from, m, by) => {
+    // 担当 常在2：《邪眼左神エンドレス》相手が選んだ自分のクリーチャー2体：1体目をもう1体の下に置く
+    if (m.to === "pairTuck") {
+      if (ids.length < 2) return flash(`${by}の効果：クリーチャーが2体ないので、下に置きません`, 3000);
+      change(`${by}の効果：《${live.current.cards[ids[0]].n}》を《${live.current.cards[ids[1]].n}》の下に置く`, (s) => tuckInto(s, ids[0], ids[1]));
+      return;
+    }
     // 担当 gstrike：G・ストライクで選ばれた：このターン、そのクリーチャーは攻撃できない（攻撃中なら、その攻撃は止まらない：公式Q&A 39515）
     if (m.to === "noatk") {
       const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
@@ -10992,6 +10998,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "pick" && x.to === "fliptoggle") {
       change(`効果：シールドの${ids.map((id) => `《${st.cards[id].n}》`).join("")}を${ids.every((id) => st.cards[id].up) ? "裏向き" : "表向き"}にする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: !s.cards[id].up })));
+      return fxNext();
+    }
+    // 担当 常在2：《邪眼左神エンドレス》自分のクリーチャー2体：1体目をもう1体の下に置く
+    if (x.k === "pick" && x.to === "pairTuck") {
+      if (ids.length >= 2) change(`効果：《${st.cards[ids[0]].n}》を《${st.cards[ids[1]].n}》の下に置く`, (s) => tuckInto(s, ids[0], ids[1]));
       return fxNext();
     }
     if (x.k === "pick" && x.to === "flip") {
@@ -14601,7 +14612,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "pairTuck" ? "1体目を2体目の下に置く" : x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>
@@ -15032,11 +15043,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               } else if (x.k === "tuck") {
                 // 下に置く：置くカード（このカード／それ）を、下に置く先のクリーチャーを選んで置く
-                const tid = x.what === "self" ? fx.src : x.that;
+                const wasUs = x.what === "wasU" ? ((st.cards[fx.src] && st.cards[fx.src].wasU) || []).filter((id) => zoneOf(st, id) === "grave") : null; // 担当 常在2：下にあったカードすべて（カンツォーネ）
+                const tid = x.what === "self" ? fx.src : x.what === "wasU" ? (wasUs[0] != null ? wasUs[0] : null) : x.that;
                 const hosts = x.hostSelf ? [fx.src].filter((h) => zoneOf(st, h) === "battle") : tuckHosts(st, x, tid);
                 const tc = st.cards[tid];
                 const go = (h) => {
-                  change(`効果：《${tc.n}》を《${st.cards[h].n}》の下に置く`, (s) => tuckInto(s, tid, h));
+                  change(`効果：${wasUs ? `${wasUs.map((y) => `《${st.cards[y].n}》`).join("")}` : `《${tc.n}》`}を《${st.cards[h].n}》の下に置く`, (s) => (wasUs || [tid]).forEach((y) => tuckInto(s, y, h)));
                   fxNext();
                 };
                 body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) ? (
