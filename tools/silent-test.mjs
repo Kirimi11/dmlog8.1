@@ -200,6 +200,10 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   // 10回目
   ok(E.playerGuards({ n: "x", e: "相手のパワー3000以下のクリーチャーはすべて、プレイヤーを攻撃できない。" })[0].maxPow === 3000 && E.playerGuards({ n: "x", e: "相手のサイキック・クリーチャーは、プレイヤーを攻撃できない。" })[0].type === "サイキック", "プレイヤーを攻撃できない（パワー・サイキック）");
   ok(E.restrictRules(E.playerRestrictions({ n: "x", e: "相手の呪文を唱えるコストは無限のマナを必要とする。" })[0].text)[0].paid === true, "無限のマナ：コストを支払う時だけ止める");
+  // 11回目
+  ok(E.playerRestrictions({ n: "x", e: "このクリーチャーがタップしていれば、すべてのプレイヤーは呪文を唱えられない。" })[0].cond === "このクリーチャーがタップしていれば" && E.restrictRules("すべてのプレイヤーは呪文を唱えられない")[0].act === "spell", "タップしていれば、すべてのプレイヤーは呪文を唱えられない");
+  { const g = E.restrictRules(E.restrictionOf("墓地から呪文を唱えられない").text)[0]; ok(g && E.restrictHits(g, { t: "呪文" }, "spell", "grave") && !E.restrictHits(g, { t: "呪文" }, "spell"), "墓地から呪文を唱えられない（手札からは止めない）"); }
+  ok(S7.s7Rules(card("Dの侵略 クリム・ゾーン")).some((r) => r.k === "stay" && r.toOnly === "hand"), "手札に戻らない");
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 

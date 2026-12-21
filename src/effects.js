@@ -830,7 +830,7 @@ function zoneBanNorm(l) {
     .replace(new RegExp(`^クリーチャーを、?(${ZN_RX}(?:と${ZN_RX})*)からバトルゾーンに出せない$`), "各プレイヤーは$1からクリーチャーを出せない");
 }
 export function restrictionOf(line) {
-  const l = String(line || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/する事/g, "すること").replace(/(攻撃|ブロック)することが?できない$/, "$1できない").replace(/^(パワー\d+(?:以上|以下)の)相手の(クリーチャー)/, "相手の$1$2").replace(/^すべてのプレイヤーは、?/, "各プレイヤーは").replace(/^相手の呪文を唱えるコストは、?無限のマナを必要とする$/, "相手はコストを支払って呪文を唱えられない"); // 担当 常在2：言い回しをそろえる（無限のマナ＝コストを支払っては唱えられない。S・トリガーなどコストを支払わないものは唱えられる）
+  const l = String(line || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/する事/g, "すること").replace(/(攻撃|ブロック)することが?できない$/, "$1できない").replace(/^(パワー\d+(?:以上|以下)の)相手の(クリーチャー)/, "相手の$1$2").replace(/^すべてのプレイヤーは、?/, "各プレイヤーは").replace(/^(墓地から呪文を|呪文を墓地から)唱え(られない|ることはできない|ることができない)$/, "各プレイヤーは$1唱え$2").replace(/^相手の呪文を唱えるコストは、?無限のマナを必要とする$/, "相手はコストを支払って呪文を唱えられない"); // 担当 常在2：言い回しをそろえる（無限のマナ＝コストを支払っては唱えられない。S・トリガーなどコストを支払わないものは唱えられる）
   // 担当 常在2：出すゾーンの制限（「相手のクリーチャーは、相手の手札以外から出ない」「クリーチャーを、墓地からバトルゾーンに出せない」）
   {
     const zl = zoneBanNorm(l);
@@ -3818,6 +3818,11 @@ export function restrictRules(text) {
       out.push({ act: "put", zone });
       return;
     }
+    // 担当 常在2：「墓地から呪文を唱えられない」「呪文を墓地から唱えることはできない」→ act "spell"・from ["grave"]（SoloPlay の doUse・place で見る）
+    if (/^(?:墓地から呪文を|呪文を墓地から)唱え(?:られない|ることはできない|ることができない)$/.test(c.replace(/^、/, ""))) {
+      out.push({ act: "spell", from: ["grave"] });
+      return;
+    }
     if (/攻撃もブロックもできない/.test(c)) act = ["attack", "block"];
     else if (/攻撃できない/.test(c)) act = ["attack"];
     else if (/ブロックできない/.test(c)) act = ["block"];
@@ -3868,6 +3873,7 @@ export function restrictHits(rule, card, kind, from) {
     if (rule.act !== "put" || kind !== "put" || !rule.zone || !/クリーチャー/.test(String(card.t || ""))) return false;
     return rule.zone.not ? !rule.zone.not.includes(from) : (rule.zone.only || []).includes(from);
   }
+  if (rule.from && !(rule.from || []).includes(from)) return false; // 担当 常在2：ゾーンを決めた制限（墓地から唱えられない）は、そのゾーンからの時だけ
   if (rule.act === "any") {
     if (kind !== "spell" && kind !== "creature") return false;
   } else if (rule.act !== kind) return false;

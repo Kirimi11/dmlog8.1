@@ -8271,6 +8271,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const bl = blockedBy(faceOf(live.current.cards[id].c, mode), mode === "spell" ? "spell" : "creature", undefined, true);
       if (bl && zoneOf(live.current, id) === "hand") return flash(`行動の制限：${bl.replace(/^(?:次の[^、]*まで|このターン)、/, "")}。《${live.current.cards[id].n}》は${mode === "spell" ? "唱えられ" : "出せ"}ません`, 4500);
     }
+    // 担当 常在2：「墓地から呪文を唱えられない」
+    if (mode === "spell" && zoneOf(live.current, id) === "grave") {
+      const gb = myRules().find((r) => r.from && restrictHits(r, faceOf(live.current.cards[id].c, "spell"), "spell", "grave"));
+      if (gb) return flash(`行動の制限：${gb.text}。《${live.current.cards[id].n}》は唱えられません`, 4000);
+    }
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
     if (mode === "creature" && to === "battle" && !(alt && alt.free)) {
       const s0 = live.current;
