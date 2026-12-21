@@ -10265,11 +10265,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 silent（ユーザーの依頼 12-21：冥土人形ヴァミリア・バレルなど）：相手のバトルゾーンに選べるカードが1枚もなければ、その手順は飛ばして続き（ハンデスなど）へ進む
       if (x.k === "oact" && x.who === "me" && x.zone === "battle" && !x.look && !x.fighter && vs && oppSnapRef.current && !oppSnapRef.current.oc && Array.isArray(oppSnapRef.current.battle)) {
         const crOnly = /クリーチャー/.test(x.cond || "") || /クリーチャー/.test((x.f && x.f.type) || "");
-        const anyOk = oppSnapRef.current.battle.some((o) => {
+        const anyOk = oppSnapRef.current.battle.some((o, oi) => {
           if (!o) return false;
           if (typeof o !== "object") return true;
           if (o.ns || (crOnly && o.nc)) return false;
           if (x.atkNow && !o.atkg) return false;
+          if (x.foe && !(o.atkg || (live.current.atk && live.current.atk.target !== "player" && oi === live.current.atk.tidx))) return false; // 担当 常在2：バトルした相手
           if (x.tapf && (x.tapf === "untapped" ? o.tap : !o.tap)) return false;
           const oc = o.n && cardDb ? findCard(cardDb, o.n) : null;
           if (!oc || !x.f || x.f.loose) return true;
@@ -14944,6 +14945,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   // 担当 silent：「攻撃している相手のクリーチャー」（atkNow）・「攻撃されている相手のクリーチャー」＝自分の攻撃先（atkTgt）だけ
                   if (x.atkNow && !(o && typeof o === "object" && o.atkg)) return false;
                   if (x.atkTgt && !(st.atk && st.atk.target !== "player" && list.indexOf(o) === st.atk.tidx)) return false;
+                  if (x.foe && !((o && typeof o === "object" && o.atkg) || (st.atk && st.atk.target !== "player" && list.indexOf(o) === st.atk.tidx))) return false; // 担当 常在2
                   // 効果で与えた「選ばれない」（nx）・「呪文によって選ばれない」（nxs：効果のもとが呪文のとき）
                   if (o && typeof o === "object" && x.zone === "battle" && !x.look && (o.nx || (o.nxs && (fx.kind === "spell" || (fx.src != null && st.cards[fx.src] && isSpell(st.cards[fx.src].c)))))) return false;
                   // 担当 s2：「このクリーチャーは、呪文によって相手に選ばれない」・相手の場の「自分のドラゴンは、呪文によって相手に選ばれない」（効果のもとのカードが呪文か・コスト・文明で）
