@@ -173,6 +173,8 @@ function extraC7(s, ctx) {
     ];
   if (s === "【C7:VCHARON】") return [{ k: "fxc7", op: "vcharon", text: "プレイヤーを1人選ぶ。そのプレイヤーは手札とシールドを入れ直す" }];
   if (s === "【C7:WARP】") return [{ k: "fxc7", op: "warp", text: "クロスギアを1枚選び、それとクロスしていたクリーチャーを持ち主の手札に戻す" }];
+  if (s === "【C7:MILLALL2】") return [{ k: "fxc7", op: "oppmill2", text: "相手は自身の山札を一番下の2枚を残してすべて墓地に置く" }]; // 281：絶対絶命 ガロウズ・ゴクドラゴン
+  if (s === "【C7:BOTPUT】") return [{ k: "fxc7", op: "oppbotput", text: "相手は山札の一番下を表向きにし、進化ではないクリーチャーなら出してもよい" }]; // 281：サイバーX・ザナドゥ
   if (s === "【C7:MANACMP】") return [{ k: "fxc7", op: "oppmanacmp", text: "相手は、自身のマナゾーンのカードの枚数より大きいコストのクリーチャーをすべて手札に戻す" }]; // 280：得波!ウェイブMAX
   if (s === "【C7:OPPKEEP1MANA】") return [{ k: "fxc7", op: "oppkeep1", text: "相手は自身のクリーチャーを1体選び、それ以外の自身のクリーチャーをすべてマナゾーンに置く" }]; // 278：大宇宙シンラ
   if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
@@ -463,6 +465,11 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "oppmill2":
+    case "oppbotput":
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, x.op === "oppmill2" ? "mill2" : "botput", {}, x.text);
+      return [];
     case "oppmanacmp":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       sendC7(api, x, "manacmp", {}, x.text);
@@ -723,6 +730,21 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "mill2": {
+      const n = Math.max(0, s0.z.deck.length - 2);
+      if (!n) return fl("山札は2枚以下なので、そのまま");
+      api.change(`${by}の効果：山札の一番下の2枚を残して、${n}枚を墓地に置く`, (s) => s.z.deck.slice(0, n).forEach((i) => api.place(s, i, "grave")));
+      return fl(`山札の${n}枚が墓地に置かれました`);
+    } // 281
+    case "botput": {
+      const b = s0.z.deck[s0.z.deck.length - 1];
+      if (b == null) return fl("山札がありません");
+      const c = s0.cards[b].c || {};
+      const ok = /クリーチャー/.test(c.t || "") && !/進化/.test(c.t || "");
+      api.flash(`${by}の効果：山札の一番下は《${s0.cards[b].n}》`, 4000);
+      if (!ok) return [];
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `山札の一番下の《${s0.cards[b].n}》をバトルゾーンに出すか選ぶ`, options: [{ text: "出す", steps: [{ k: "all", from: "deck", to: "battle", bottom: false, may: false, f: {}, only: [b], cond: nm(s0, b) }] }, { text: "出さない", steps: [] }] }], "oppfx")]);
+    } // 281
     case "manacmp": {
       const k = s0.z.mana.length;
       const tg = s0.z.battle.filter((i) => s0.cards[i].up !== false && s0.cards[i].c && /クリーチャー/.test(s0.cards[i].c.t || "") && costN(s0.cards[i].c) > k);
