@@ -395,6 +395,8 @@ function cleanText0(e) {
   t = t.replace(/自分の墓地をシャッフルし、山札の下に置いてもよい。/g, "自分の墓地のカードをすべて、シャッフルして山札の下に置いてもよい。"); // 常在2：【今すぐ】うわっ…
   t = t.replace(/相手の山札を見る。その中から(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置(いてもよい|かせる)。その後、相手は(?:自分自身の|自身の)?山札をシャッフルする。/g, (_, n, u, v) => `【OSRCH:${n}:${u ? 1 : 0}:${v === "いてもよい" ? 1 : 0}】。`); // 常在2：ギガザンダ・ヘル・スラッシュ・フューチャー・スラッシュ（相手の山札を見て墓地へ）
   t = t.replace(/相手は、?バトルゾーンに自身の([^、。]{1,16})が1体もなければ、呪文を唱えることはできない。/g, "バトルゾーンに相手の$1が1体もなければ、相手は呪文を唱えられない。"); // 常在2：聖隷王ガガ・アルカディアス
+  t = t.replace(/自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替えてもよい。/g, "【SWAPGM】。"); // 常在2：マテン龍樹
+  t = t.replace(/自分の墓地のカードが(\d+)枚以下なら、(\d+)枚になるよう、自分の山札の上から墓地にカードを置いてもよい。/g, (a0, x, y) => (+y === +x + 1 ? `【FILLG:${y}】。` : a0)); // 常在2：グ：ルナグーシ
   t = t.replace(/相手の山札を見てその中からカードを1枚選び墓地におく。そのあと山札をシャッフルする。?/g, "【OSRCH:1:0:0】。"); // 常在2：石臼男
   t = t.replace(/自分または相手の山札を見る。その中からカードを1枚選び、持ち主の墓地に置いてもよい。その後、そのカードの持ち主は山札をシャッフルする。/g, "【EITHERSRCH】。"); // 常在2：ロスト・チャージャー
   t = t.replace(/いずれかのプレイヤーの山札の上から1枚目を見る。そのカードを持ち主の山札の下に置いてもよい。/g, "【ANYTOPB】。"); // 常在2：アクア・ベララー
@@ -2306,6 +2308,8 @@ export function parseSentence2(s, ctx) {
     if (os) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 0, n: +os[1], upTo: os[2] === "1" || os[3] === "1", may: os[3] === "1", to: "grave", shuf: true, f: {}, tapf: null, cond: "相手の山札のカード", text: `相手の山札を見て、${os[1]}枚${os[2] === "1" ? "まで" : ""}選んで墓地に置く（その後、相手は山札をシャッフル）` }];
     if (/^【EITHERSRCH】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: parseBody("自分の山札を見る。その中から1枚選び、墓地に置いてもよい。その後、山札をシャッフルする。") }, { text: "相手の山札", steps: parseSentence2("【OSRCH:1:1:1】。", ctx) }] }];
     if (/^【ANYTOPB】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札の上を見るか選ぶ", options: [{ text: "自分の山札", steps: parseBody("自分の山札の上から1枚目を見る。そのカードを山札の一番下に置いてもよい。") }, { text: "相手の山札", steps: parseSentence2("【OTOPB:1】。", ctx) }] }];
+    if (/^【SWAPGM】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "墓地のカードすべてとマナゾーンのカードすべてを入れ替えるか選ぶ", options: [{ text: "入れ替える", steps: [{ k: "fxa", op: "swapGM", text: "墓地とマナゾーンのカードを入れ替える" }] }, { text: "入れ替えない", steps: [] }] }];
+    { const fg = String(s).match(/^【FILLG:(\d+)】。?$/); if (fg) return [{ k: "modes", n: 1, text: `墓地が${fg[1]}枚になるよう、山札の上から墓地に置くか選ぶ`, options: [{ text: "置く", steps: [{ k: "fxa", op: "fillGrave", to: +fg[1], text: `墓地が${fg[1]}枚になるよう山札の上から置く` }] }, { text: "置かない", steps: [] }] }]; }
     if (/^【OSHV】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "shield", look: true, view: true, n: 0, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドをすべて見る（元に戻す）" }];
     const ov = String(s).match(/^【OTOPV:(\d+)】。?$/);
     if (ov) return [{ k: "oact", who: "me", zone: "deck", look: true, view: true, peekN: +ov[1], n: 0, to: "grave", f: {}, tapf: null, cond: "", text: `相手の山札の上から${ov[1]}枚目を見る（元に戻す）` }];

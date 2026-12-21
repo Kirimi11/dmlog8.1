@@ -100,6 +100,26 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "swapGM": {
+      // 常在2：「自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替える」（マテン龍樹）
+      const g = s0.z.grave.slice();
+      const mn = s0.z.mana.slice();
+      if (!g.length && !mn.length) return [];
+      api.change(`効果：墓地（${g.length}枚）とマナゾーン（${mn.length}枚）のカードを入れ替える`, (s) => {
+        mn.forEach((id) => api.place(s, id, "grave"));
+        g.forEach((id) => api.place(s, id, "mana"));
+      });
+      return [];
+    }
+    case "fillGrave": {
+      // 常在2：「自分の墓地のカードがN-1枚以下なら、N枚になるよう、自分の山札の上から墓地にカードを置く」（グ：ルナグーシ）
+      const n = Math.min(Math.max(0, (x.to || 0) - s0.z.grave.length), s0.z.deck.length);
+      if (!n) return api.flash(`墓地がすでに${x.to}枚以上なので、置きません`, 3000), [];
+      api.change(`効果：墓地が${x.to}枚になるよう、山札の上から${n}枚を墓地に置く`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "grave");
+      });
+      return [];
+    }
     case "stayT": {
       // 担当 常在2：次の自分のターンのはじめまで、自分の X は離れない（SoloPlay の s7Stay が stayT を見る）
       api.change(`効果：${x.text}`, (s) => {
