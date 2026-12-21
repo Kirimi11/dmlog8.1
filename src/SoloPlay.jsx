@@ -303,7 +303,8 @@ const activeGuards = (s0) => {
 const igOfS = (s0, id) => {
   const c = s0 && s0.cards[id];
   if (!c || !c.c) return { any: false, opp: false, tgt: false, by: "" };
-  if ((s0.tmp || []).some((t) => t.id === id && /攻撃できない効果を?(?:は)?すべて(?:無効|無視)/.test(t.text || ""))) return { any: true, opp: true, tgt: false, by: "効果" }; // 常在2：効果で得た「攻撃できない効果をすべて無視する」（ヘブンズ・サンダー）
+  if ((s0.tmp || []).some((t) => t.id === id && /攻撃できない効果を?(?:は)?すべて(?:無効|無視)/.test(t.text || ""))) return { any: true, opp: true, tgt: false, by: "効果" };
+  if ((s0.plIg || []).some((r) => r.t === s0.turn && r.other !== id && matchFilter(r.f || {}, c.c, "battle"))) return { any: true, opp: true, tgt: false, by: "効果" }; // 常在2：このターン、相手プレイヤーを攻撃できない効果を無視（ダイヤモンド・カッター） // 常在2：効果で得た「攻撃できない効果をすべて無視する」（ヘブンズ・サンダー）
   const live0 = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length);
   const gr = live0.filter((b) => /GR/.test(s0.cards[b].c.t || "")).length;
   try {
@@ -5879,7 +5880,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
   };
   // 担当 s2：「このクリーチャーは、出たターンに相手プレイヤーを攻撃できる」・場の「自分のクリーチャーは、出たターンに相手プレイヤーを攻撃できる」
-  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && ((s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
+  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && ((s0.plIg || []).some((r) => r.t === s0.turn && r.sick && r.other !== id && s0.cards[id].c && matchFilter(r.f || {}, s0.cards[id].c, "battle")) /* 常在2：召喚酔いも無視（ダイヤモンド・カッター） */ || (s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
   // 担当 s2：「ドラゴンではないクリーチャーは、出たターンに攻撃できない」（どちらの場のカードでも、どちらのクリーチャーにも効く）
   const newBanOf = (id) => {
     const c = st.cards[id];

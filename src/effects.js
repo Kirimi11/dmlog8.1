@@ -291,6 +291,7 @@ function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
+  t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
   // 「ゲームに勝利する」→「ゲームに勝つ」（書き方をそろえる）
   t = t.replace(/ゲームに勝利する/g, "ゲームに勝つ");
@@ -2372,6 +2373,7 @@ export function parseSentence2(s, ctx) {
   { const au = String(s).match(/^【AFTALLUNT:([^】]+)】。?$/); if (au) return [{ k: "afteratk", to: "untap", target: "all", f: parseFilter(au[1]), text: `このターン、${au[1]}それぞれの最初の攻撃の終わりにアンタップする` }]; }
   { const og = String(s).match(/^【OTOPG:(\d+)】。?$/); if (og) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: +og[1], n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "相手の山札の上のカード", text: `相手の山札の上から${og[1]}枚を表向きにし、そのうち1枚を墓地に置かせる` }]; } // 常在2：腐敗麗姫ベラ
   { const nt = String(s).match(/^このターン(?:中)?に出た自分の([^、。]{0,20}?)クリーチャーを(\d+)体(まで)?選(ぶ|んでもよい)。?$/); if (nt) return [{ k: "pick", from: "battle", n: +nt[2], upTo: !!nt[3] || nt[4] !== "ぶ", may: nt[4] !== "ぶ", to: "sel", newT: true, f: { ...parseFilter((nt[1] || "") + "クリーチャー") }, cond: `このターンに出た自分の${nt[1] || ""}クリーチャー` }]; } // 常在2：ローズスパイク・バタフライ
+  { const pi = String(s).replace(/（[^）]*）/g, "").match(/^(?:この|その)ターン、(?:(自分の)(他の)?([^、。]{0,12}?)(?:クリーチャー)?が)?相手プレイヤーを攻撃(?:することが)?できない(?:召喚酔い以外の)?効果(?:を|は)?すべて(?:無視する|無効になる)|^(?:この|その)ターン、自分の(他の)?([^、。]{0,12}?)クリーチャーが相手プレイヤーを攻撃(?:することが)?できない効果を無視する/); if (pi) { const other = !!(pi[2] || pi[4]); const w = (pi[3] || pi[5] || "").trim(); const f = w ? parseFilter(w) : {}; if (!f || !f.loose) return [{ k: "fxa", op: "plIgn", f: w ? f : {}, other, sick: !/召喚酔い以外の/.test(String(s)), text: String(s).replace(/（[^）]*）/g, "").replace(/。$/, "") }]; } } // 常在2：ダイヤモンド・カッター／ソード／グロリアス／エイヴン／大行進・スパーク
   if (/^【SHVIEWANY】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "シールドを1つ選んで見る（その後、元に戻す）", options: [{ text: "自分のシールドを見る", steps: [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "シールド" }] }, { text: "相手のシールドを見る", steps: [{ k: "oshv", n: 1, grave: false, refill: false }] }] }];
   if (/^【PYTHON】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", other: true, ifPrev: true, f: { type: "クリーチャー" }, cond: "自分の他のクリーチャー" }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーはアンタップしているクリーチャーを攻撃できる", power: 0, kws: [], bplus: 0, ifPrev: true }];
   if (/^【UNTNODES】。?$/.test(String(s))) return [{ k: "tapself", tap: false, may: false }, { k: "grant", target: "self", f: null, until: "mystart", text: "次の自分のターンのはじめまで、このクリーチャーは破壊されない", power: 0, kws: [], bplus: 0 }];

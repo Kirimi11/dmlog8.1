@@ -131,6 +131,13 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "plIgn": {
+      // 常在2：「このターン、（自分の（他の）X）クリーチャーが相手プレイヤーを攻撃できない効果を無視する」（ダイヤモンド・カッター／ソードなど）。SoloPlay の igOfS・plHaste が plIg を見る
+      api.change(`効果：${x.text}`, (s) => {
+        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick }];
+      });
+      return [];
+    }
     case "stayT": {
       // 担当 常在2：次の自分のターンのはじめまで、自分の X は離れない（SoloPlay の s7Stay が stayT を見る）
       api.change(`効果：${x.text}`, (s) => {
