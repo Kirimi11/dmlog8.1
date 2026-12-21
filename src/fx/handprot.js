@@ -48,3 +48,8 @@ export function atkTgtRule(card) {
     }
   return out;
 }
+// 担当 常在2：「このクリーチャーはシールドをブレイクできない」「シールドを1つもブレイクしない」→ true（ブレイクの数を0に）
+export function noBreak(card) {
+  if (!card || !card.e) return false;
+  return nk(card.e).split("\n").some((l) => l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。").some((s) => /^このクリーチャーは、?シールドを(?:ブレイクできない|ブレイクすることができない|(?:1|ひと)つもブレイクしない)$/.test(s)));
+}

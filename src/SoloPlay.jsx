@@ -52,7 +52,7 @@ import { qa5UnderOk } from "./fx/qa5.js"; // 担当 qa6
 import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } from "./fx/qa7.js"; // 担当 qa7
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
-import { handNoDiscard, strigBans, zoneLocks, atkTgtRule } from "./fx/handprot.js"; // 担当 常在2
+import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak } from "./fx/handprot.js"; // 担当 常在2
 import { selfSummonBlocked } from "./fx/selfban.js"; // 担当 常在2
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
@@ -5471,6 +5471,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       r.bopts = breakOpts(r.kws, r.power, bctx).map((o) => ({ ...o, n: Math.min(99, o.n + (r.bplus || 0)) }));
       // 担当 s3：相手の「相手のクリーチャーの「ブレイカー」能力を無視する」（邪打 スクナ＝クラブ）：ブレイクは1つ
       if (r.noBreaker) (r.breaks = 1 + (r.bplus || 0)), (r.bopts = [{ k: "", n: 1 + (r.bplus || 0) }]);
+      if (s0.cards[id] && s0.cards[id].c && noBreak(s0.cards[id].c)) (r.breaks = 0), (r.bopts = [{ k: "", n: 0 }]); // 担当 常在2：シールドをブレイクできない
     });
         // G・リンク：リンクしたゴッドは1体のクリーチャーとして、パワーを合計する（暫定：どちらにも合計を出す）
     const linkSeen = new Set();
@@ -6156,10 +6157,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
     if (here && opt.auto) startFx(id, "unblk");
     if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
-    if (here && s0.opp > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）
-    if (s0.opp > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
+    if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
+    if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
     const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
-    if (s0.opp > 0)
+    if (s0.opp > 0 && n <= 0) change(`《${c.n}》の攻撃：シールドはブレイクしない`, (s) => (s.atk = null)); // 担当 常在2
+    else if (s0.opp > 0)
       change(`《${c.n}》の攻撃：シールドを${Math.min(n, s0.opp)}枚ブレイク${n >= 99 ? "（ワールド・ブレイカー）" : ""}${pk ? pickText(pk) : ""}`, (s) => {
         s.opp = Math.max(0, s.opp - n);
         s.atk = null;

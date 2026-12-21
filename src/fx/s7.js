@@ -22,7 +22,7 @@ import { s4Repl, s4BreakTo, s4CipLock, s4LoseOnLeave, normS4 } from "./s4.js";
 import { mustAtkCrB3 } from "./b3.js";
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
-import { handNoDiscard, strigBans, zoneLocks, atkTgtRule } from "./handprot.js";
+import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak } from "./handprot.js";
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle：「バトルする時、かわりに〜」は自動で処理する
 import { contA15 } from "./a15.js"; // 担当 a15：知らせる文に「そうしたら〜」などの続きを足す
 
@@ -548,7 +548,7 @@ function doneElsewhere(card, s) {
   const one = { ...card, e: s + "。", b: [] };
   try {
     if (normS4(s + "。") !== s + "。" || leaveRedirect(one, "grave") || leaveRedirect(one, "mana")) return true;
-    if (/^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) || handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
+    if (/^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) || handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) || shieldBans(one).length || selfSummonBan(one).length || mustAtkS2(one) || (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) || s4Repl(one).length || s4BreakTo(one) || s4CipLock(one) || s4LoseOnLeave(one) || selBanS2(one, PERM) || lureOf(one) || mustAtkCrB3(one) || noBlockS2(one, DUMMY, { bp: 0, ap: 1 }) || unattackS2(one, DUMMY) || untapAtkS2(one) || playerRestrictions(one).length) return true;
   } catch (e) {
     return false;
   }

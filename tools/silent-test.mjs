@@ -222,6 +222,7 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   { const v = { battle: [{ c: { n: "g", t: "クリーチャー", r: ["ゴッド"], c: ["光"] }, tap: false }], mana: [{ n: "a", t: "呪文", c: ["水"] }], grave: [{ n: "b", t: "クリーチャー", c: ["火"] }], hand: 2, shieldN: 1, oppShieldN: 1, oppBattle: [], self: null };
     ok(S7.s7CondOn("自分のマナゾーンに水のカードが1枚以上あれば", v) === true && S7.s7CondOn("自分の墓地に火のクリーチャーが1体以上あれば", v) === true, "マナ・墓地の文明つきの枚数（前は数えられていなかった）");
     ok(S7.s7CondOn("バトルゾーンに自分のゴッドがあれば", v) === true && S7.s7CondOn("自分の光のクリーチャーまたは光のタマシードが合計1つ以上あれば", v) === true, "自分のXがあれば・シビルカウント"); }
+  ok(HP.noBreak({ e: "このクリーチャーはシールドをブレイクできない。" }) && HP.noBreak({ e: "このクリーチャーはシールドを1つもブレイクしない。" }) && !HP.noBreak({ e: "W・ブレイカー" }), "シールドをブレイクできない（0枚）");
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 
