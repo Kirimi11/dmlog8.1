@@ -9377,6 +9377,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
+    if (x.f && x.f.dynPmaxThat) {
+      // 常在2：「それよりパワーの小さい相手のクリーチャー」（破壊されたクリーチャーのパワー：メガ・デューバー・ドラゴン）
+      const tc = x.that != null && s0.cards[x.that] && s0.cards[x.that].c;
+      const pw = tc ? parseInt(String(tc.p || "0").replace(/[^\d]/g, ""), 10) || 0 : 0;
+      const { dynPmaxThat, ...rest } = x.f;
+      y.f = { ...rest, pmax: pw + (dynPmaxThat.add || 0) };
+      y.cond = `${x.cond || ""}（パワー${pw + (dynPmaxThat.add || 0)}以下）`;
+    }
     if (x.f && x.f.dynMax) {
       const mx = x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN;
       const { dynMax, ...rest } = x.f;
