@@ -366,6 +366,13 @@ let started = false;
 export async function startSync() {
   if (started) return;
   started = true;
+  try {
+    await startSyncInner();
+  } finally {
+    setCloud({ checked: true }); // 起動時の確かめが終わった（上の帯「まだバックアップしていません」はこれを待つ）
+  }
+}
+async function startSyncInner() {
   // サーバーが使えるか（置き場がない・手元の開発なら何もしない＝今までどおり）
   let ok = false;
   try {

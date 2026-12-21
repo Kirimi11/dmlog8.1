@@ -9,6 +9,7 @@ let st = {
   remoteNew: 0, // 別の端末から届いた変更（画面に反映していない数）
   epoch: 0, // アプリを作り直した回数（コードを入れた時・「画面に反映」）
   error: "",
+  checked: false, // 起動時にサーバーを確かめ終わったか
 };
 const subs = new Set();
 export const getCloud = () => st;

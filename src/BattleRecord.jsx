@@ -3215,6 +3215,8 @@ export default function BattleRecord() {
   const cloud = useCloud();
   const cloudOn = cloud.enabled && !!cloud.code;
   const cloudTrouble = cloudOn && (cloud.status === "error" || cloud.status === "offline" || !!cloud.error);
+  // 引き継ぎコードのある端末は、起動時の確かめが終わるまで「まだバックアップしていません」を出さない（開いた直後に帯が出て消え、画面がずれるため）
+  const cloudWait = !cloud.checked && !cloudOn && (() => { try { return !!localStorage.getItem("dmlog_sync_code"); } catch { return false; } })();
   const [exportPinOpen, setExportPinOpen] = useState(false);
   const [exportPinDraft, setExportPinDraft] = useState("");
   const [exportPinTextMode, setExportPinTextMode] = useState(false);
@@ -8885,7 +8887,7 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {screen === "home" && (matches || []).length > 0 && !backupBannerDismissed && (cloudOn ? cloudTrouble : (lastBackupAt == null || backupDaysAgo >= 7)) && (
+      {screen === "home" && (matches || []).length > 0 && !backupBannerDismissed && !cloudWait && (cloudOn ? cloudTrouble : (lastBackupAt == null || backupDaysAgo >= 7)) && (
         <div style={styles.backupBanner}>
           <span style={{ flex: 1 }}>
             {cloudOn
