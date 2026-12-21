@@ -3102,6 +3102,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         hits.push({ w, x });
       });
     });
+    // 常在2：「このターン、そのクリーチャーがはじめてタップした時、アンタップする」（二刀流トレーニング）
+    (n.tmp || []).forEach((t) => {
+      if (!t || !tapped.includes(t.id) || !/はじめてタップ(?:され)?た時、アンタップする/.test(t.text || "")) return;
+      const key = `tmp:${t.id}:${tk}`;
+      if (tapUntapOnce.current[key]) return;
+      tapUntapOnce.current[key] = 1;
+      hits.push({ w: t.ref != null && n.cards[t.ref] ? t.ref : t.id, x: t.id });
+    });
     if (!hits.length) return;
     setTimeout(() => {
       const s1 = live.current;
@@ -3160,9 +3168,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const smax = n.z.battle.filter((id) => n.cards[id].up && /S-MAX進化/.test((n.cards[id].c && n.cards[id].c.t) || ""));
     if (smax.length >= 2 && entered.some((id) => smax.includes(id)))
       effs.push(mkEff(smax[0], "S-MAX進化", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "hand", only: smax, f: {}, cond: "残すS-MAX進化クリーチャー（残りは手札へ）" }], "smax"));
-    n.z.battle.forEach((w) => {
+    const isGzE = (d) => d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（従獄の死神シンベロス）
+    const gwE = n.z.grave.filter((g) => n.cards[g] && n.cards[g].c && enterWatchers(n.cards[g].c).some(isGzE));
+    [...n.z.battle, ...gwE].forEach((w) => {
       const wc = n.cards[w];
       enterWatchers(wc.c).forEach((d) => {
+        if (gwE.includes(w) && !isGzE(d)) return;
         entered.forEach((x) => {
           if (x === w && d.other) return;
           // 「このクリーチャーまたは自分の〜が出た時」：このクリーチャー自身は条件を見ない
@@ -5958,11 +5969,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const ac = s0.cards[aid];
     if (!ac) return;
-    const ws = [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test((s0.cards[g].c && s0.cards[g].c.t) || ""))];
+    const isGzA = (d) => d.steps && d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（超速リベンジ・ドラゴン）
+    const gwA = s0.z.grave.filter((g) => s0.cards[g] && s0.cards[g].c && allyAtkWatchers(s0.cards[g].c).some(isGzA));
+    const ws = [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test((s0.cards[g].c && s0.cards[g].c.t) || "")), ...gwA];
     const effs = [];
     ws.forEach((w) => {
       const wc = s0.cards[w];
       allyAtkWatchers(wc.c).forEach((d, i) => {
+        if (gwA.includes(w) && !isGzA(d)) return;
         if (d.other && w === aid) return;
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c, "battle")) return;
         if (d.first && (s0.atkN || 0) !== 1) return;
