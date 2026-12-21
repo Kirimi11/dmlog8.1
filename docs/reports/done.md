@@ -29,3 +29,4 @@
 
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
+- 12/21 115回目: パワーN倍＋「KW」付与 (1177)
