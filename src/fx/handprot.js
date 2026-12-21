@@ -17,6 +17,9 @@ export function strigBans(card) {
     for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
       const m = s.match(/^(自分|相手|誰も|各プレイヤー)は?、?(「S・トリガー」(?:能力)?|S能力)を使(?:え|うことはでき|うことができ)ない$/);
       if (m) out.push({ who: m[1] === "自分" ? "me" : m[1] === "相手" ? "opp" : "both", all: m[2] === "S能力" });
+      // 常在2：「このクリーチャーがタップされている時、相手は呪文の「S・トリガー」能力を使えない」（瞬封の使徒サグラダ・ファミリア）
+      const t = s.match(/^このクリーチャーがタップされている時、(自分|相手)は呪文の「S・トリガー」(?:能力)?を使えない$/);
+      if (t) out.push({ who: t[1] === "自分" ? "me" : "opp", all: false, tapped: true, spell: true });
     }
   return out;
 }

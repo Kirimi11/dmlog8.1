@@ -11545,8 +11545,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
     // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
-    const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp")), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me")) : [])];
-    const st1 = brk && !sbn.length ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id))) : [];
+    const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp" && (!r.tapped || s0.cards[b].tap))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me" && (!r.tapped || o.tap))) : [])];
+    const st1 = brk && !sbn.some((r) => !r.spell) ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !(sbn.some((r) => r.spell) && isSpell(s0.cards[id].c))) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
     const gs1 = brk ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
     if (sb) ids.forEach((id) => sbGrpRef.current.set(id, ids));
     const sb1 = sb && !sbn.some((r) => r.all) ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
