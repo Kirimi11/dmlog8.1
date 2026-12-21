@@ -16,7 +16,7 @@ export const PRED = {
   reverseW: 0.3, // 相手として当たった記録（自分が使っていない側）を、そのデッキを使う時の相性に使う重み
   extW: 1, // 取りこんだ相性（日付なし）の1戦の重み
   cpuW: 0.2, // CPUどうしの対戦の1戦の重み（CPU の強さはまだ人ほど確かでないので軽く）
-  cpuMax: 2, // CPUの対戦から足すのは最大何戦ぶんまで（土台と同じ重さまで）
+  cpuMax: 3, // CPUの対戦から足すのは最大何戦ぶんまで（15試合で上限。貯まるほど重くなる）
   simW: 0.5, // 似たデッキの記録の重み
   catLogit: 0.3, // 型（アグロ・ソリティア・コントロール）の三すくみ
   oppHalfLife: 5, // 相手デッキの分布：自分の記録の重みが半分になる日数
@@ -136,6 +136,17 @@ export function fitMatchupModel(matches, opt = {}) {
     if (lose) games.push({ x, y, o: 0, w: lose * P.extW, user: false });
   });
 
+  // CPUどうしの対戦（環境デッキどうし・自分のデッキ対環境）も地力の推定に入れる（1戦 cpuW の重み。貯まるほど効く）
+  (opt.cpu || []).forEach((c) => {
+    const w = +c.w || 0;
+    const l = +c.l || 0;
+    if (!c.my || !c.opp || canonDeck(c.my) === canonDeck(c.opp) || w + l <= 0) return;
+    const x = book.add(c.my, 0.001);
+    const y = book.add(c.opp, 0.001);
+    if (w) games.push({ x, y, o: 1, w: w * P.cpuW, user: false, cpu: true });
+    if (l) games.push({ x, y, o: 0, w: l * P.cpuW, user: false, cpu: true });
+  });
+
   // ① 地力 s と自分の腕 h（重みつきロジスティック回帰。L2 で 0 に寄せる）
   const decks = book.keys();
   const idx = {};
@@ -186,7 +197,7 @@ export function fitMatchupModel(matches, opt = {}) {
     pair[k].n += w;
   };
   games.forEach((g) => {
-    if (g.x === g.y) return;
+    if (g.x === g.y || g.cpu) return;
     if (g.user) {
       addP(g.x, g.y, g.o, g.w);
       addP(g.y, g.x, 1 - g.o, g.w * P.reverseW);
@@ -204,11 +215,15 @@ export function fitMatchupModel(matches, opt = {}) {
     const y = canonDeck(c.opp);
     const n = (+c.w || 0) + (+c.l || 0);
     if (!x || !y || x === y || !n) return;
-    const k = `${x}\u0000${y}`;
-    const o = cpu[k] || { w: 0, l: 0 };
-    o.w += +c.w || 0;
-    o.l += +c.l || 0;
-    cpu[k] = o;
+    // 両方の向きに入れる（Y から見ると勝ち負けが逆）
+    const add = (k, w, l) => {
+      const o = cpu[k] || { w: 0, l: 0 };
+      o.w += w;
+      o.l += l;
+      cpu[k] = o;
+    };
+    add(`${x}\u0000${y}`, +c.w || 0, +c.l || 0);
+    add(`${y}\u0000${x}`, +c.l || 0, +c.w || 0);
   });
   const cats = {};
   Object.entries(opt.categories || {}).forEach(([n, c]) => c && (cats[canonDeck(n)] = c));

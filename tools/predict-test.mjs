@@ -1,4 +1,5 @@
 // 予測の計算（src/predict.js）のテスト：node tools/predict-test.mjs
+import { refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "../src/envLeague.js";
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest, canonDeck } from "../src/predict.js";
 
 let ng = 0;
@@ -66,6 +67,34 @@ backtest(ms, {
   },
 });
 ok(!peeked, "予想にはその日より前の記録だけを渡す");
+
+// 環境デッキどうしのCPU対戦（src/envLeague.js）
+const env = [
+  { key: "a", archetype: "Aデッキ", rate: 20, cards: [{ n: "x", q: 40 }] },
+  { key: "b", archetype: "Bデッキ", rate: 10, cards: [{ n: "y", q: 40 }] },
+  { key: "c", archetype: "Cデッキ", rate: 5, cards: [{ n: "z", q: 40 }] },
+];
+let lg = refreshLeague({ sigs: {}, pairs: {} }, env, sig);
+const j1 = nextLeagueJob(lg, env, 4);
+ok(j1 && ((j1.a.key === "a" && j1.b.key === "b") || (j1.a.key === "b" && j1.b.key === "a")), "最初は使用率の大きい組から");
+lg = addLeagueGame(lg, "b", "a", "a"); // b が先（左）で b の勝ち
+lg = addLeagueGame(lg, "a", "b", "a"); // a の勝ち
+lg = addLeagueGame(lg, "a", "c", "a");
+const j2 = nextLeagueJob(lg, env, 4);
+ok(j2 && [j2.a.key, j2.b.key].sort().join("") === "bc", "次は試合の少ない組");
+const sm = leagueSummary(lg, env, 4);
+ok(sm.games === 3 && sm.left === 9, `試合数と残り（${sm.games}・${sm.left}）`);
+const ra = sm.rows.find((x) => x.key === "a");
+ok(ra.w === 2 && ra.l === 1, "デッキごとの勝ち負け（左右を入れかえても正しく数える）");
+const cp = leagueToCpu(lg, (k) => env.find((e) => e.key === k).archetype);
+ok(cp.length === 2 && cp.every((c) => c.w + c.l > 0), "相性の見込みに渡す形");
+const lg2 = refreshLeague(lg, [{ ...env[0], cards: [{ n: "x2", q: 40 }] }, env[1], env[2]], sig);
+ok(!Object.keys(lg2.pairs).some((k) => k.includes("a")), "リストが変わったデッキの記録は消す");
+// 環境どうしのCPU対戦で強いデッキは、記録のない相手としての地力も上がる
+const many = [];
+for (let i = 0; i < 20; i++) many.push({ my: "強いデッキ", opp: "弱いデッキ", w: 1, l: 0 });
+const m3 = fitMatchupModel(ms, { now, cpu: many });
+ok(m3.rate("Aデッキ", "強いデッキ").p < m3.rate("Aデッキ", "弱いデッキ").p, "CPU対戦で強いと出たデッキは、相手にしたときの見込みが下がる");
 
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

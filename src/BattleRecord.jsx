@@ -5,6 +5,7 @@ import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
+import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
 import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 // CPUと構築する（試作。実験機能を開いた端末だけ。開くと読み込む）
@@ -6288,14 +6289,90 @@ export default function BattleRecord() {
     const oppNames = suggestOpponentDeckNames;
     const opps = ((tierData && tierData.decks) || [])
       .filter((d) => d && d.key && Array.isArray(d.cards) && d.cards.length)
-      .map((d) => ({ key: d.key, archetype: mapDeckName(d.archetype, oppNames) || d.archetype, cards: d.cards }));
+      .map((d) => ({ key: d.key, archetype: mapDeckName(d.archetype, [...oppNames, ...myNames]) || d.archetype, rate: d.rate, cards: d.cards }));
     return { lists, opps };
   }, [deckLists, tierData, allMyDeckNames, suggestOpponentDeckNames]);
-  const cpuPairs = useMemo(
-    () => cpuPairsFromBench(loadBench(), cpuDeckMap.lists, cpuDeckMap.opps, deckSig),
+  // 環境デッキどうしのCPU対戦（src/envLeague.js。実験機能を開いた端末で、開いている間に1試合ずつ回す。結果は dmlog_env_bench）
+  const [leagueVer, setLeagueVer] = useState(0);
+  const [leagueOn, setLeagueOn] = useState(() => !leagueOff());
+  const [leagueNow, setLeagueNow] = useState("");
+  const league = useMemo(
+    () => refreshLeague(loadLeague(), cpuDeckMap.opps, deckSig),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cpuDeckMap, benchVer]
+    [cpuDeckMap, leagueVer]
   );
+  const leagueSum = useMemo(() => leagueSummary(league, cpuDeckMap.opps), [league, cpuDeckMap]);
+  const cpuPairs = useMemo(() => {
+    const nm = {};
+    cpuDeckMap.opps.forEach((o) => (nm[o.key] = o.archetype));
+    return [...cpuPairsFromBench(loadBench(), cpuDeckMap.lists, cpuDeckMap.opps, deckSig), ...leagueToCpu(league, (k) => nm[k])];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cpuDeckMap, benchVer, league]);
+  const leagueOppsRef = useRef([]);
+  leagueOppsRef.current = cpuDeckMap.opps;
+  const leagueOppsKey = cpuDeckMap.opps.map((o) => `${o.key}:${deckSig(o.cards).length}`).join(",");
+  const leagueAbort = useRef(null);
+  const cpuMeasureBusy = useRef(false);
+  const screenNowRef = useRef("home");
+  screenNowRef.current = screen;
+  useEffect(() => {
+    // デッキの画面（一人回し・対戦・CPU）を開いたら、裏の試合はすぐ止める（同じしくみを使うため）
+    if (screen === "deck" && leagueAbort.current) leagueAbort.current.abort();
+  }, [screen]);
+  useEffect(() => {
+    if (!labOk || !leagueOn || cpuDeckMap.opps.length < 2) return undefined;
+    let alive = true;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // 回してよいとき：画面が見えている・デッキの画面（一人回し・対戦・CPU・CPUと構築する）を開いていない・「CPU対戦で相性を測る」が動いていない
+    const canRun = () =>
+      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current;
+    const onVis = () => {
+      if (document.visibilityState !== "visible" && leagueAbort.current) leagueAbort.current.abort();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    (async () => {
+      await sleep(20000); // 開いた直後は動かさない（起動を重くしない）
+      while (alive) {
+        if (!canRun()) {
+          await sleep(5000);
+          continue;
+        }
+        const opps = leagueOppsRef.current;
+        const job = nextLeagueJob(refreshLeague(loadLeague(), opps, deckSig), opps);
+        if (!job) break;
+        setLeagueNow(`${job.a.archetype} 対 ${job.b.archetype}`);
+        const ac = new AbortController();
+        leagueAbort.current = ac;
+        let r = null;
+        try {
+          r = await realGame({ name: job.a.archetype, cards: job.a.cards }, { name: job.b.archetype, cards: job.b.cards }, { signal: ac.signal });
+        } catch {
+          r = null;
+        }
+        leagueAbort.current = null;
+        if (!alive) break;
+        setLeagueNow("");
+        // 途中で止めた試合（画面を閉じた・デッキの画面を開いた）は数えない
+        if (r && !ac.signal.aborted) {
+          saveLeague(addLeagueGame(refreshLeague(loadLeague(), opps, deckSig), job.a.key, job.b.key, r.win));
+          setLeagueVer((v) => v + 1);
+        }
+        await sleep(15000); // 1試合ごとに少し休む（端末を重くしない）
+      }
+    })();
+    return () => {
+      alive = false;
+      if (leagueAbort.current) leagueAbort.current.abort();
+      document.removeEventListener("visibilitychange", onVis);
+      setLeagueNow("");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labOk, leagueOn, leagueOppsKey]);
+  const toggleLeague = () => {
+    const next = !leagueOn;
+    setLeagueOff(!next);
+    setLeagueOn(next);
+  };
   // 相性の見込み：デッキの地力＋自分の腕を土台に、組み合わせの記録・取りこんだ相性・CPU どうしの対戦・似たデッキ・型で寄せる（src/predict.js）
   const predModel = useMemo(
     () =>
@@ -6407,6 +6484,8 @@ export default function BattleRecord() {
     cpuMeasureAbort.current = ac;
     const total = cpuMeasureLeft;
     let done = 0;
+    cpuMeasureBusy.current = true;
+    if (leagueAbort.current) leagueAbort.current.abort(); // 環境デッキどうしの試合と重ねない
     setCpuMeasure({ running: true, done, total, msg: "準備しています" });
     try {
       for (;;) {
@@ -6430,6 +6509,8 @@ export default function BattleRecord() {
       setCpuMeasure({ running: false, done, total, msg: ac.signal.aborted ? "止めました（続きから測れます）" : "測り終わりました" });
     } catch (e) {
       setCpuMeasure({ running: false, done, total, msg: ac.signal.aborted ? "止めました（続きから測れます）" : "途中で止まりました（続きから測れます）" });
+    } finally {
+      cpuMeasureBusy.current = false;
     }
   };
   const stopCpuMeasure = () => {
@@ -9224,6 +9305,35 @@ export default function BattleRecord() {
               CPU対戦：{cpuMeasure.done}/{cpuMeasure.total}試合　{cpuMeasure.msg}
               {cpuMeasure.running && "（この画面を開いたままにしてください。1試合およそ1分）"}
             </div>
+          )}
+
+          {labOk && cpuDeckMap.opps.length >= 2 && (
+            <>
+              <div style={styles.recoSubHeader}>環境デッキどうしのCPU対戦</div>
+              <div style={styles.recoNote}>
+                {leagueSum.games}試合{leagueSum.left > 0 ? `・残り${leagueSum.left}試合` : "・すべて終わりました"}
+                {leagueOn ? (leagueNow ? `・いま ${leagueNow}` : "") : "・止めています"}
+              </div>
+              {leagueSum.games > 0 && (
+                <div style={styles.recoList}>
+                  {leagueSum.rows
+                    .filter((x) => x.g > 0)
+                    .slice(0, 5)
+                    .map((x) => (
+                      <div key={x.key} style={styles.recoRowAlt}>
+                        <span style={styles.recoComboLabel}>{x.name}</span>
+                        <RateN rate={x.rate} n={x.g} style={styles.recoRate} />
+                      </div>
+                    ))}
+                </div>
+              )}
+              <div style={styles.recoNote}>
+                今週のCS入賞リストどうしを、アプリを開いている間（デッキの画面以外）に1試合ずつCPUで戦わせます。結果は上の相性の見込みに入り、試合が貯まるほど重く効きます。
+              </div>
+              <button onClick={toggleLeague} style={styles.viewWeeklyBtn}>
+                {leagueOn ? "裏のCPU対戦を止める" : "裏のCPU対戦を再開する"}
+              </button>
+            </>
           )}
 
           {comboSuggestions.length > 0 && (
