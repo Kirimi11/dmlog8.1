@@ -4552,12 +4552,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const manaLock = s.z.battle.some((id) => s.cards[id].up !== false && manaLockA12(s.cards[id].c)); // 担当 a（12回目）：緑神龍クスダルフ
       // 担当 常在2：相手の《卍月 ガ・リュザーク 卍》「相手のターンのはじめに、相手は自身のマナゾーンのカードを3枚までしかアンタップできない」
       const manaCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => (String(oppCard(b.n).e || "").normalize("NFKC").match(/相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを(\d+)枚までしかアンタップできない/) || [])[1]).filter(Boolean).map(Number).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
+      // 担当 常在2：相手の《聖霊龍王 スタルリード》「革命2−自分のシールドが2つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを1体しかアンタップできない」
+      const crCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => String(oppCard(b.n).e || "").normalize("NFKC").match(/革命(\d+)\s*[−\-―]\s*自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを(\d+)体しかアンタップできない/)).filter((m) => m && (oppSnapRef.current.shield || []).length <= +m[1]).map((m) => +m[2]).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
+      let crUn = 0;
       let manaUn = 0;
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (manaLock && s.cards[id].tap && s.z.mana.includes(id)) return;
         if (manaCap != null && s.cards[id].tap && s.z.mana.includes(id)) {
           if (manaUn >= manaCap) return;
           manaUn++;
+        }
+        if (crCap != null && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {})) {
+          if (crUn >= crCap) return;
+          crUn++;
         }
         if (s.cards[id].frz) {
           // フリーズ：相手の効果でタップされ、次の自分のターンのはじめにアンタップされない（1回だけ）
