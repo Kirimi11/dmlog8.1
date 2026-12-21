@@ -3438,6 +3438,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const byOk = (by) => !by || (oppE && (by === "opp" || (by === "crspell" ? oppK != null : oppK === by)));
     const p = (boardStats(s)[id] || {}).power;
     const me = { c: vc, tap: !!s.cards[id].tap, p: p != null ? p : parseInt(vc.p, 10) || 0, u: (s.cards[id].under || []).length }; // 担当 常在2：u＝下のカードの枚数
+    if (to !== "battle" && me.p > 0 && (s.tmp || []).some((t) => t.id === id && (t.kws || []).some((k) => /^(?:バトルゾーンを)?離れる時、パワーが0より大きい(?:なら|ければ)、かわりに(?:バトルゾーンに)?とどまる$/.test(String(k))))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は効果で得た能力で、離れるかわりにとどまる（置換効果）`];
+      return true;
+    } // 269：効果で得た「離れる時、パワーが0より大きければ、かわりにとどまる」（神羅奥義 ルナティック・ギャラクシー・Shin-Ka Musical）
     const ws = [{ w: id, c: vc, self: true }];
     s.z.battle.forEach((b) => b !== id && s7Live(s.cards[b]) && ws.push({ w: b, c: s.cards[b].c, self: false }));
     for (const x of ws) {
@@ -7991,7 +7995,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     }
-    if (attacker) (s0.tmp || []).forEach((t) => t.id === id && (t.kws || []).forEach((k) => { const pm = String(k).match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; })); // 常在2：効果で得た「パワーアタッカー+N」（無法の裏技ドドンガ轟）
+    if (attacker) (s0.tmp || []).forEach((t) => t.id === id && (t.kws || []).forEach((k) => { const pm = String(k).match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; const pz = String(k).normalize("NFKC").match(/^攻撃中、このクリーチャーのパワーは、自分の(墓地|マナゾーン)にある(.+?)1枚につき\+(\d+)される$/); if (pz) { const zf = parseFilter(pz[2]); out.bonus += +pz[3] * (s0.z[pz[1] === "墓地" ? "grave" : "mana"] || []).filter((g) => s0.cards[g] && s0.cards[g].c && (zf.loose || matchFilter(zf, s0.cards[g].c))).length; } /* 269：熱血トレーニング */ })); // 常在2：効果で得た「パワーアタッカー+N」（無法の裏技ドドンガ轟）
     const lines = [c, ...(c.b || [])].flatMap((f) => cleanText(f.e || "").split("\n").map((l) => l.trim().replace(/^[■●]\s*/, "")));
     const texts = [...lines, ...((s0.tmp || []).filter((t) => t.id === id && t.text).map((t) => t.text))];
     texts.forEach((l) => {
