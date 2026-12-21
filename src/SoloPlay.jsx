@@ -9661,6 +9661,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         return [];
       }
+      case "janken": {
+        // 担当 常在2：ジャンケン：勝ち負けは五分五分のランダム（あいこはやり直すので、勝つか負けるか）
+        const win = Math.random() < 0.5;
+        const cur = fxRef.current;
+        if (cur && Array.isArray(cur.steps)) fxRef.current = { ...cur, steps: cur.steps.map((y, j) => (j > cur.i && y.gg === (win ? x.gl : x.g) ? { ...y, skipped: true } : y)) };
+        change(`ジャンケン：${win ? "勝ち" : "負け"}`, () => {});
+        flash(`ジャンケン：${win ? "勝ちました" : "負けました"}`, 2500);
+        return [];
+      }
       case "flipself": {
         // 覚醒・龍解：このクリーチャー（ドラグハート）を裏返す
         const fc = s0.cards[x.src];

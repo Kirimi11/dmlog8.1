@@ -1055,7 +1055,14 @@ function parseCondX(s, ctx) {
     ctx.gachi = { g, gl };
     return [{ k: "gachi", g, gl, power: !!m[1], may: m[2] === "してもよい", text: `相手と${m[1] ? "パワー・" : ""}ガチンコ・ジャッジする` }];
   }
-  if ((m = s.match(/^(?:自分が)?(?:ガチンコ・ジャッジに)?(勝|負け)(?:ったら|った場合|てば|たら|た場合)、(.+)$/))) {
+  // 担当 常在2：ジャンケン（相手とジャンケンで勝敗を決める）：勝ち負けは五分五分のランダムで決める（あとの「自分が勝った場合」はガチンコ・ジャッジと同じつなぎ方）
+  if ((m = s.match(/^(?:相手|相手プレイヤー)とジャンケン(?:で勝敗を決め|をす|す|し)(る|てもよい)。?$/))) {
+    const g = ++gid;
+    const gl = ++gid;
+    ctx.gachi = { g, gl };
+    return [{ k: "janken", g, gl, may: false, text: "相手とジャンケンする" }]; // 「してもよい」も、する
+  }
+  if ((m = s.match(/^(?:自分が)?(?:ガチンコ・ジャッジに|ジャンケンで|ジャンケンに)?(勝|負け)(?:ったら|った場合|てば|たら|た場合)、(.+)$/))) {
     const rest = parseSentence2(m[2], ctx);
     if (!rest.length || rest.some((x) => x.k === "manual")) return null;
     if (ctx.gachi) return rest.map((x) => ({ ...x, gg: m[1] === "勝" ? ctx.gachi.g : ctx.gachi.gl }));
