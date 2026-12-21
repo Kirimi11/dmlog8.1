@@ -325,6 +325,11 @@ const restrictionsOf = (s0) => {
       });
   });
   (s0.tmp || []).filter((t) => t.player).forEach((t) => out.push({ w: t.player, t: t.text.replace(/^[^、]*、/, ""), s: t.srcName, u: t.until, c: "" }));
+  // 担当 常在2：《メガ・タイマン・ドラゴン》「このクリーチャーのアタック中、相手はクリーチャーをバトルゾーンに出せない」：攻撃しているあいだだけの制限
+  if (s0.atk && s0.atk.id != null && s0.cards[s0.atk.id]) {
+    const ac = s0.cards[s0.atk.id];
+    if (ac.up && ac.c && !(ac.seal || []).length && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
+  }
   // 担当 s2：まだ自動で処理しない常在の制限（「このクリーチャーは召喚できない」など）も、ここに「手で確かめる」で出す
   s0.z.battle.forEach((id) => {
     const c = s0.cards[id];
