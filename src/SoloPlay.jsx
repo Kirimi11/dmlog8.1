@@ -4462,6 +4462,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             return mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 1, may: true, to: "cast", only: hit.slice(0, 1), f: {}, cond: `捨てたコスト${m[1]}以下の呪文をコストを支払わずに唱える`, src: b }], "discard");
           })
           .filter(Boolean),
+      ).concat(
+        // 常在2：「相手の呪文の効果またはクリーチャーの能力によって、自分の手札が捨てられた時、カードを2枚まで、自分の墓地から手札に戻してもよい」（墓守の鐘ベルリン）
+        opp === true && ids.some((id) => s0.z.grave.includes(id))
+          ? s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /相手の呪文の効果またはクリーチャーの能力によって、自分の手札が捨てられた時、カードを2枚まで、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))).map((b) => mkEff(b, s0.cards[b].n, [{ k: "pick", from: "grave", n: 2, upTo: true, may: true, to: "hand", f: {}, cond: "墓地から手札に戻すカード" }], "discard"))
+          : [],
       ));
   };
   // 担当 a（13回目）：捨てたカード自身の「手札から捨てられた時」（src/fx/a13.js の A13_TRIG）
@@ -8049,6 +8054,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && bwinFx(myId), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
     if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
+    if (a.blocked === myId && !myDies && /このクリーチャーが攻撃またはブロックした後、その攻撃の後でこのクリーチャーを破壊する/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する" }), 50); // 常在2：凶鬼82号 ツリドン
     const atkTo = atkDies && atkLoss && !(s0.cards[myId].seal || []).length ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     return { myDies, atkDies, ...(atkSl ? { atkSl: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
