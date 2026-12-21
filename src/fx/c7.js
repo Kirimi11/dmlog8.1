@@ -179,6 +179,7 @@ function extraC7(s, ctx) {
   if (s === "【C7:BOTPUT】") return [{ k: "fxc7", op: "oppbotput", text: "相手は山札の一番下を表向きにし、進化ではないクリーチャーなら出してもよい" }]; // 281：サイバーX・ザナドゥ
   if (s === "【C7:MANACMP】") return [{ k: "fxc7", op: "oppmanacmp", text: "相手は、自身のマナゾーンのカードの枚数より大きいコストのクリーチャーをすべて手札に戻す" }]; // 280：得波!ウェイブMAX
   if (s === "【C7:OPPKEEP1MANA】") return [{ k: "fxc7", op: "oppkeep1", text: "相手は自身のクリーチャーを1体選び、それ以外の自身のクリーチャーをすべてマナゾーンに置く" }]; // 278：大宇宙シンラ
+  if (s === "【C7:SPLIT3】") return [{ ...pickC7("battle", 3, "split3", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを3体まで選ぶ。相手はその中から1体をシールド化し、1体をマナゾーンに置き、1体を手札に戻す"), upTo: true }]; // 285：プリンセス・パーティ
   if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
   if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
@@ -774,6 +775,15 @@ export function fxc7Recv(m, api) {
       if (cr.length <= 1) return fl("クリーチャーは1体以下なので、そのまま");
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "keep", rest: "mana", only: cr, f: { type: "クリーチャー" }, cond: "残すクリーチャー（ほかはマナゾーンへ）" }], "oppfx")]);
     } // 278
+    case "split3": {
+      const tg = ids.filter((i) => s0.z.battle.includes(i)).slice(0, 3);
+      if (!tg.length) return fl("対象がありませんでした");
+      const D = [["shield", "シールド化"], ["mana", "マナゾーン"], ["hand", "手札"]];
+      const perms = [];
+      const rec = (i, used, acc) => { if (i === tg.length) return perms.push(acc); D.forEach((d, j) => !used.includes(j) && rec(i + 1, [...used, j], [...acc, d])); };
+      rec(0, [], []);
+      return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: "選ばれたクリーチャーをどこに置くか振り分ける", options: perms.map((p) => ({ text: tg.map((id, i) => `${nm(s0, id)}→${p[i][1]}`).join("・"), steps: tg.map((id, i) => ({ k: "all", from: "battle", to: p[i][0], bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) })) })) }], "oppfx")]);
+    } // 285
     case "split2m": {
       const two = ids.filter((i) => s0.z.mana.includes(i)).slice(0, 2);
       if (!two.length) return fl("対象がありませんでした");
