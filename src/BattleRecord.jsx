@@ -1431,6 +1431,22 @@ function calcTournamentPoints(participantsRaw, rankRaw, judgeBonus = false) {
   };
 }
 
+// 参加人数から、順位ごとのポイントを全部まとめる（設定の「ポイント計算」用）
+//   返り値：null（入力なし）／{ ok:false, reason }／{ ok:true, topN, multiplier, rows:[{ label, points }] }
+function tournamentPointTable(participantsRaw, judgeBonus) {
+  if (participantsRaw === "" || participantsRaw == null) return null;
+  const participants = Math.floor(Number(participantsRaw));
+  if (!Number.isFinite(participants) || participants <= 0) return null;
+  const tier = PARTICIPANT_TIERS.find((t) => participants >= t.min && participants <= t.max);
+  if (!tier) return { ok: false, reason: "参加人数25人未満はポイント対象外です" };
+  const rows = BASE_POINTS.filter((r) => r.from <= tier.topN && r.from <= participants).map((r) => {
+    const to = Math.min(r.to, tier.topN, participants);
+    const res = calcTournamentPoints(participants, r.from, judgeBonus);
+    return { label: r.from === to ? `${r.from}位` : `${r.from}〜${to}位`, base: r.points, points: res && res.ok ? res.points : 0 };
+  });
+  return { ok: true, topN: tier.topN, multiplier: tier.mult, rows };
+}
+
 // 計算結果を画面に出す説明文にする
 function describeAutoPoints(r) {
   if (!r) return null;
@@ -2776,6 +2792,23 @@ export default function BattleRecord() {
   const [metaPasteText, setMetaPasteText] = useState("");
   const [linksOpen, setLinksOpen] = useState(false);
   const [foodOpen, setFoodOpen] = useState(false);
+  // 設定の「ポイント計算」：開閉・参加人数・ジャッジボーナス（オン／オフはこの端末に覚えておく）
+  const [pointCalcOpen, setPointCalcOpen] = useState(false);
+  const [pcPeople, setPcPeople] = useState("");
+  const [pcJudge, setPcJudge] = useState(() => {
+    try {
+      return localStorage.getItem("dmlog_pointcalc_judge") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("dmlog_pointcalc_judge", pcJudge ? "1" : "0");
+    } catch {
+      /* 保存できなくても計算はできる */
+    }
+  }, [pcJudge]);
   const [foodRadius, setFoodRadius] = useState(500);
   const [foodKind, setFoodKind] = useState("all");
   const [foodLoading, setFoodLoading] = useState(false);
@@ -7163,11 +7196,14 @@ export default function BattleRecord() {
           </div>
           <SyncSection th={th} styles={styles} />
           {[
-            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
+            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setPointCalcOpen(false); setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
+            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setPointCalcOpen(false); setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setPointCalcOpen(false); setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setPointCalcOpen(false); setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            ["pointcalc", "ポイント計算", "参加人数から順位ごとの大会ポイントを出す", Trophy, pointCalcOpen, () => { setPointCalcOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
+            // サイコロ：下のタブから設定の中に移した（2026-12-21 のユーザー指示）。実験機能を開いた端末だけ
+            ...(labOk ? [["dice", "サイコロ", "チンチロのサイコロを振る", Dice5, false, () => goTab("dice")]] : []),
+            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setPointCalcOpen(false); setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
@@ -7177,8 +7213,8 @@ export default function BattleRecord() {
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
-            {{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key] && (
-              <div style={styles.settingsGroupLabel}>{{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key]}</div>
+            {{ deckdb: "記録を見やすくする", data: "データ", pointcalc: "その他" }[key] && (
+              <div style={styles.settingsGroupLabel}>{{ deckdb: "記録を見やすくする", data: "データ", pointcalc: "その他" }[key]}</div>
             )}
             {key === "deckfeat" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7226,6 +7262,48 @@ export default function BattleRecord() {
               <ChevronRight size={16} color={th("#a89c80")} />
             </button>
             )}
+            {key === "pointcalc" && pointCalcOpen && (() => {
+              const pt = tournamentPointTable(pcPeople, pcJudge);
+              return (
+        <section style={styles.calendarCard}>
+          <label style={styles.fieldLabel}>参加人数</label>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            value={pcPeople}
+            onChange={(e) => setPcPeople(e.target.value)}
+            placeholder="例：64"
+            style={styles.input}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10 }}>
+            <span style={{ ...styles.fieldLabel, margin: 0, marginRight: "auto" }}>ジャッジボーナス（×{JUDGE_BONUS_RATE}）</span>
+            <button onClick={() => setPcJudge(true)} style={pcJudge ? { ...styles.chip, ...styles.chipActive } : styles.chip}>オン</button>
+            <button onClick={() => setPcJudge(false)} style={!pcJudge ? { ...styles.chip, ...styles.chipActive } : styles.chip}>オフ</button>
+          </div>
+          {!pt ? (
+            <div style={{ ...styles.desc, marginTop: 10 }}>参加人数を入れると、順位ごとのポイントが出ます。</div>
+          ) : !pt.ok ? (
+            <div style={{ ...styles.desc, marginTop: 10, color: th("#b5432e"), fontWeight: 700 }}>{pt.reason}</div>
+          ) : (
+            <>
+              <div style={{ ...styles.desc, marginTop: 10 }}>
+                倍率{pt.multiplier}{pcJudge ? ` × ジャッジボーナス${JUDGE_BONUS_RATE}` : ""}・上位{pt.topN}名までが対象（小数点以下切り捨て）
+              </div>
+              <div style={{ marginTop: 6, borderTop: `1px solid ${th("#d9cfb8")}` }}>
+                {pt.rows.map((r) => (
+                  <div key={r.label} style={{ display: "flex", alignItems: "baseline", padding: "8px 2px", borderBottom: `1px solid ${th("#d9cfb8")}` }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, minWidth: 90 }}>{r.label}</span>
+                    <span style={{ fontSize: 11, color: th("#a89c80"), flex: 1 }}>基礎{r.base}</span>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: th("#b5432e") }}>{r.points.toLocaleString()}pt</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+              );
+            })()}
             {key === "links" && linksOpen && (
         <section style={styles.calendarCard}>
           <div style={styles.deckDbHeader}>
@@ -8233,6 +8311,15 @@ export default function BattleRecord() {
               : styles.calendarCard
           }
         >
+          {!chinFull && (
+            <button
+              onClick={() => !chinRolling && goTab("settings")}
+              style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: "2px 0", marginBottom: 8, border: "none", background: "transparent", color: th("#8a7a5c"), fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+            >
+              <ChevronLeft size={16} />
+              設定に戻る
+            </button>
+          )}
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
             <label style={{ ...styles.fieldLabel, marginRight: "auto" }}>サイコロの数</label>
             <button
@@ -10862,20 +10949,23 @@ export default function BattleRecord() {
             ["calendar", "カレンダー", CalendarIcon],
             ["analysis", "分析", TrendingUp],
             ["deck", "デッキ", Layers],
-            ["dice", "サイコロ", Dice5],
             ["settings", "設定", SettingsIcon],
-          ].filter(([key]) => (key !== "deck" || deckOk) && (key !== "dice" || labOk)).map(([key, label, Icon]) => (
+          ].filter(([key]) => key !== "deck" || deckOk).map(([key, label, Icon]) => {
+            // サイコロは設定の中に移したので、サイコロの画面では「設定」を選ばれた状態にする
+            const on = screen === key || (key === "settings" && screen === "dice");
+            return (
             <button
               key={key}
               onClick={() => goTab(key)}
-              style={screen === key ? styles.tabBarBtnActive : styles.tabBarBtn}
+              style={on ? styles.tabBarBtnActive : styles.tabBarBtn}
               aria-label={label}
-              aria-current={screen === key ? "page" : undefined}
+              aria-current={on ? "page" : undefined}
             >
-              <Icon size={20} strokeWidth={screen === key ? 2.4 : 1.8} />
+              <Icon size={20} strokeWidth={on ? 2.4 : 1.8} />
               <span style={styles.tabBarLabel}>{label}</span>
             </button>
-          ))}
+            );
+          })}
         </div>
       </nav>
 
