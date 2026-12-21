@@ -796,6 +796,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
     ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
+    ...(st.mcapT && st.mcapT.t === st.turn ? { mcap: st.mcapT.n } : {}), // 担当 常在2：超躍の絆（相手は次のターンのはじめにマナゾーンのカードをN枚までしかアンタップできない）
     ...(st.z.abyss && st.z.abyss.length ? { ab: st.z.abyss.length } : {}), // 担当 abyssbattle：深淵ゾーンの枚数（相手の画面の「相手のカードが移動」で行き先を出す）
     ...(oc ? { oc: 1 } : {}),
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
@@ -4551,7 +4552,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       const manaLock = s.z.battle.some((id) => s.cards[id].up !== false && manaLockA12(s.cards[id].c)); // 担当 a（12回目）：緑神龍クスダルフ
       // 担当 常在2：相手の《卍月 ガ・リュザーク 卍》「相手のターンのはじめに、相手は自身のマナゾーンのカードを3枚までしかアンタップできない」
-      const manaCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => (String(oppCard(b.n).e || "").normalize("NFKC").match(/相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを(\d+)枚までしかアンタップできない/) || [])[1]).filter(Boolean).map(Number).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
+      const manaCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => (String(oppCard(b.n).e || "").normalize("NFKC").match(/相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを(\d+)枚までしかアンタップできない/) || [])[1]).filter(Boolean).map(Number).concat(oppSnapRef.current.mcap ? [oppSnapRef.current.mcap] : []).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
       // 担当 常在2：相手の《聖霊龍王 スタルリード》「革命2−自分のシールドが2つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを1体しかアンタップできない」
       const crCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => String(oppCard(b.n).e || "").normalize("NFKC").match(/革命(\d+)\s*[−\-―]\s*自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを(\d+)体しかアンタップできない/)).filter((m) => m && (oppSnapRef.current.shield || []).length <= +m[1]).map((m) => +m[2]).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
       let crUn = 0;

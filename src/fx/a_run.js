@@ -82,6 +82,13 @@ export function fxaRun(x, api) {
   const s0 = api.s0;
   const moved = (x.ids || (api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
   switch (x.op) {
+    case "mcapT": {
+      // 担当 常在2：「次の相手のターンのはじめに、相手はマナゾーンのカードをN枚までしかアンタップできない」：対戦の盤面の mcap（この自分のターンの数のあいだ）
+      api.change(`効果：${x.text}`, (s) => {
+        s.mcapT = { t: s.turn, n: x.n };
+      });
+      return [];
+    }
     case "luT": {
       // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
       if (api.src == null || !api.s0.z.battle.includes(api.src)) return [];
