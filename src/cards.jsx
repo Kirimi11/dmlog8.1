@@ -3,7 +3,7 @@
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
-import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, searchMode } from "./deckrules.js";
+import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 import { labOn } from "./cpuLock.js";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
@@ -751,6 +751,21 @@ export function artOf(card) {
   const a = artMap[card.n];
   return a && card.v && card.v.includes(a) ? a : card.i;
 }
+// デッキの中の1枚ずつの絵柄：デッキの行 {n, q, a} の a[i] が i 枚目の画像ID（なければアプリ全体で選んだ絵柄）
+export function copyArt(card, entry, i) {
+  const a = entry && Array.isArray(entry.a) ? entry.a[i] : null;
+  return a && cardVersions(card).includes(a) ? a : artOf(card);
+}
+// 保存の前に：枚数より多い分と、全部ふつうの絵柄のときの a を消す
+export function cleanArts(cards) {
+  return (cards || []).map((x) => {
+    if (!Array.isArray(x.a)) return x;
+    const a = x.a.slice(0, x.q).map((v) => v || null);
+    if (a.some(Boolean)) return { ...x, a };
+    const { a: _, ...rest } = x;
+    return rest;
+  });
+}
 export function setCardArt(name, img) {
   artMap = { ...artMap };
   if (img) artMap[name] = img;
@@ -983,6 +998,51 @@ function ArtPicker({ card }) {
             <CardImage card={card} img={v} width={52} />
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// デッキに入れたカードの絵柄を1枚ずつ選ぶ：上で何枚目かを選び、下で絵柄を選ぶ。「残りも同じ絵柄にする」で全部そろえる
+function DeckArtSheet({ card, entry, start, onSet, onClose }) {
+  useCardArt();
+  const [i, setI] = useState(start || 0);
+  const vs = cardVersions(card);
+  const cur = copyArt(card, entry, i);
+  const same = Array.from({ length: entry.q }, (_, k) => copyArt(card, entry, k)).every((a) => a === cur);
+  const pill = { padding: "8px 14px", borderRadius: 18, border: "none", fontSize: 13, fontFamily: "inherit", cursor: "pointer" };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 310, background: "rgba(0,0,0,.88)", overflowY: "auto", padding: "calc(env(safe-area-inset-top, 0px) + 16px) 14px 24px", boxSizing: "border-box" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, margin: "0 auto", color: "#fff", textAlign: "center" }}>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>《{card.n}》の絵柄</div>
+        <div style={{ fontSize: 11.5, opacity: 0.8, margin: "4px 0 10px" }}>変える1枚を選んでから、下の絵柄をタップ</div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+          {Array.from({ length: entry.q }, (_, k) => (
+            <div key={k} onClick={() => setI(k)} style={{ cursor: "pointer", borderRadius: 6, padding: 2, background: k === i ? "#f0c040" : "transparent" }}>
+              <CardImage card={card} img={copyArt(card, entry, k)} width={66} />
+              <div style={{ fontSize: 11, marginTop: 2 }}>{k + 1}枚目</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ fontSize: 12, margin: "14px 0 6px" }}>{i + 1}枚目の絵柄（{vs.length}種類）</div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+          {vs.map((v) => (
+            <div key={v} onClick={() => onSet(i, v === artOf(card) ? null : v, false)} style={{ cursor: "pointer", borderRadius: 5, padding: 2, background: v === cur ? "#f0c040" : "transparent" }}>
+              <CardImage card={card} img={v} width={58} />
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 16 }}>
+          {entry.q > 1 && (
+            <button onClick={() => onSet(i, cur === artOf(card) ? null : cur, true)} disabled={same} style={{ ...pill, background: same ? "rgba(255,255,255,.25)" : "#f0c040", color: same ? "#ddd" : "#222", fontWeight: 700 }}>
+              {same ? "全部この絵柄です" : `残りも${i + 1}枚目と同じ絵柄にする`}
+            </button>
+          )}
+          <button onClick={onClose} style={{ ...pill, background: "rgba(255,255,255,.18)", color: "#fff" }}>
+            完了
+          </button>
+        </div>
+        <div style={{ fontSize: 10.5, opacity: 0.6, marginTop: 10 }}>ここで選んだ絵柄はこのデッキだけで使われ、保存すると残ります</div>
       </div>
     </div>
   );
@@ -1408,7 +1468,9 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
     .sort((a, b) => (parseInt(a.c?.k, 10) || 99) - (parseInt(b.c?.k, 10) || 99) || a.n.localeCompare(b.n, "ja"));
   const civs = CIV_LIST.filter((cv) => rows.some((x) => x.c && [x.c, ...(x.c.b || [])].some((f) => (f.c || []).includes(cv))));
   const imgs = {};
-  await Promise.all(rows.map(async (x) => (imgs[x.n] = await loadImg(x.c && x.c.i ? sameOriginImageUrl(artOf(x.c)) : null))));
+  // 1枚ずつ選んだ絵柄（デッキの行の a）も使う。画像IDごとに1回だけ読む
+  const artIds = [...new Set(rows.flatMap((x) => (x.c && x.c.i ? Array.from({ length: stack ? 1 : x.q }, (_, k) => copyArt(x.c, x, k)) : [])))];
+  await Promise.all(artIds.map(async (id) => (imgs[id] = await loadImg(sameOriginImageUrl(id)))));
 
   const W = 1080, PAD = 24, COLS = 8, GAP = 6;
   const cw = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
@@ -1417,7 +1479,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   // メイン・超次元・超GR・特殊のゾーンごとに分けて並べる
   const sections = ZONES.map((z) => {
     const zr = rows.filter((x) => cardZone(x.c) === z.id);
-    const cards = stack ? zr : zr.flatMap((x) => Array.from({ length: x.q }, () => x));
+    const cards = stack ? zr.map((x) => ({ ...x, _art: x.c && x.c.i ? copyArt(x.c, x, 0) : null })) : zr.flatMap((x) => Array.from({ length: x.q }, (_, k) => ({ ...x, _art: x.c && x.c.i ? copyArt(x.c, x, k) : null })));
     const gridRows = Math.ceil(cards.length / COLS);
     return { label: `${z.label}（${zr.reduce((s, x) => s + x.q, 0)}枚）`, cards, gridH: gridRows * ch + Math.max(0, gridRows - 1) * GAP };
   }).filter((sec, i) => i === 0 || sec.cards.length);
@@ -1488,7 +1550,7 @@ export async function renderDeckImage(list, db, { title = "", sub = "", stack = 
   sec.cards.forEach((card, i) => {
     const cx = PAD + (i % COLS) * (cw + GAP);
     const cy = y + Math.floor(i / COLS) * (ch + GAP);
-    const im = imgs[card.n];
+    const im = card._art ? imgs[card._art] : null;
     ctx.save();
     roundRect(ctx, cx, cy, cw, ch, 5);
     ctx.clip();
@@ -1653,7 +1715,7 @@ export function DeckListView({ list, label, title }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(62px, 1fr))", gap: 6 }}>
               {rows.map((x) => (
                 <div key={x.n} style={{ position: "relative" }}>
-                  <CardImage card={x.c} name={x.n} width={62} onClick={() => setZoom(x)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                  <CardImage card={x.c} name={x.n} img={x.c ? copyArt(x.c, x, 0) : undefined} width={62} onClick={() => setZoom(x)} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
                   <span style={{ position: "absolute", right: 2, bottom: 2, minWidth: 18, padding: "1px 5px", borderRadius: 9, background: "rgba(0,0,0,.72)", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: "center" }}>
                     ×{x.q}
                   </span>
@@ -3132,6 +3194,8 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
   // 自分で並べた順（カード名の並び。デッキと一緒に保存）と、↑↓で動かしている最中か
   const [order, setOrder] = useState(() => (Array.isArray(initial.order) ? initial.order : []));
   const [reorder, setReorder] = useState(false);
+  const [pick, setPick] = useState(null); // 並べ替え：動かすカード（タップで選び、置きたい場所のカードをタップ）
+  const [artFor, setArtFor] = useState(null); // 1枚ずつの絵柄を選ぶカード {n, i}
   // 開いたときの中身。何も変えていなければ「×」で確認なしに閉じる
   const snap = (v) => JSON.stringify([v.name || "", v.cards || [], v.fmtMode || "auto", v.starters || [], v.partner || "", (v.memo || "").trim(), cleanOrder(v.order, v.cards)]);
   const [initialSnap] = useState(() => snap({ ...initial, fmtMode: initial.format === "duepa" || initial.fmtManual ? initial.format || "advance" : "auto" }));
@@ -3241,14 +3305,28 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
       window.alert(`《${n}》と《${clash}》はプレミアム殿堂コンビなので、同じデッキに入れられません。`);
       return;
     }
-    setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1 } : x)) : [...cs, { n, q: 1 }]));
+    // 1枚ずつ絵柄を選んでいるカードは、増やした1枚も最後の1枚と同じ絵柄にする
+    setCards((cs) => (cs.some((x) => x.n === n) ? cs.map((x) => (x.n === n ? { ...x, q: x.q + 1, ...(Array.isArray(x.a) ? { a: [...x.a.slice(0, x.q), x.a[x.q - 1] || null] } : {}) } : x)) : [...cs, { n, q: 1 }]));
   };
-  const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
+  const sub = (n) => setCards((cs) => cs.flatMap((x) => (x.n !== n ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1, ...(Array.isArray(x.a) ? { a: x.a.slice(0, x.q - 1) } : {}) }] : [])));
+  // i 枚目（all なら全部）の絵柄を img にする。img が null ならアプリ全体で選んだ絵柄に戻す
+  const setCopyArt = (n, i, img, all) =>
+    setCards((cs) => cs.map((x) => (x.n !== n ? x : { ...x, a: Array.from({ length: x.q }, (_, k) => (all || k === i ? img : (x.a && x.a[k]) || null)) })));
   const rows = sortDeckRows(cards.map((x) => ({ ...x, c: findCard(db, x.n) })), sortMode, order);
   // 並べ替え：いまの見た目の順から、同じゾーンのとなりのカードと入れかえて「自分で並べた順」にする
   const moveCard = (n, dir) => {
     const r = moveInOrder(rows.map((x) => x.n), n, dir, (a, b) => zoneOfName(a) === zoneOfName(b));
     if (!r) return;
+    setOrder(r);
+    if (sortMode !== "mine") setSortMode("mine");
+  };
+  // 並べ替え：選んだカード（pick）を、タップしたカードの場所へ動かす
+  const moveTo = (n, to) => {
+    const r = moveToInOrder(rows.map((x) => x.n), n, to, (a, b) => zoneOfName(a) === zoneOfName(b));
+    if (!r) {
+      if (to !== n) showToast("同じゾーンの中でだけ動かせます");
+      return;
+    }
     setOrder(r);
     if (sortMode !== "mine") setSortMode("mine");
   };
@@ -3285,7 +3363,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         <b style={{ fontSize: 13, color: total === fmt.main ? "#3a7a3a" : total > fmt.main ? P.accent : P.text, flexShrink: 0 }}>
           {total}/{fmt.main}
         </b>
-        <button onClick={() => onSave({ name, cards, format, fmtManual: fmtMode !== "auto", starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "", memo: memo.trim(), order: cleanOrder(order, cards) })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
+        <button onClick={() => onSave({ name, cards: cleanArts(cards), format, fmtManual: fmtMode !== "auto", starters: starters.filter((n) => cards.some((x) => x.n === n)), partner: fmt.id === "duepa" && cards.some((x) => x.n === partner) ? partner : "", memo: memo.trim(), order: cleanOrder(order, cards) })} style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 18, border: "none", background: P.accent, color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
           保存
         </button>
       </div>
@@ -3341,7 +3419,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 </option>
               ))}
             </select>
-            <button onClick={() => { setReorder((v) => !v); setSelected(null); }} aria-pressed={reorder} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "4px 10px", borderRadius: 14, border: `1px solid ${reorder ? P.accent : P.line}`, background: reorder ? P.accent : P.card, color: reorder ? "#fff" : P.text, fontSize: 12, fontWeight: reorder ? 700 : 400, fontFamily: "inherit", cursor: "pointer" }}>
+            <button onClick={() => { setReorder((v) => !v); setSelected(null); setPick(null); }} aria-pressed={reorder} style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "4px 10px", borderRadius: 14, border: `1px solid ${reorder ? P.accent : P.line}`, background: reorder ? P.accent : P.card, color: reorder ? "#fff" : P.text, fontSize: 12, fontWeight: reorder ? 700 : 400, fontFamily: "inherit", cursor: "pointer" }}>
               <ArrowUpDown size={13} />
               {reorder ? "完了" : "並べ替え"}
             </button>
@@ -3351,7 +3429,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
         )}
         {cards.length > 0 && reorder && (
           <div onClick={(e) => e.stopPropagation()} style={{ fontSize: 11.5, color: P.text, background: P.card, border: `1px solid ${P.accent}`, borderRadius: 6, padding: "6px 8px", margin: "0 0 6px", lineHeight: 1.5 }}>
-            カードの ↑ で前へ、↓ で後ろへ1つ動かします（同じゾーンの中で）。動かすと「自分で並べた順」になり、デッキと一緒に保存されます。終わったら「完了」。
+            {pick ? `《${pick}》を置きたい場所のカードをタップしてください（もう一度《${pick}》をタップでやめる）。↑↓ で1つずつも動かせます。` : "動かしたいカードをタップ → 置きたい場所のカードをタップで、その場所へ動きます（同じゾーンの中で）。動かすと「自分で並べた順」になり、デッキと一緒に保存されます。終わったら「完了」。"}
           </div>
         )}
         {cards.length > 0 && memoOpen && (
@@ -3416,7 +3494,15 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (reorder || (swipe.current && swipe.current.used)) return;
+                  if (reorder) {
+                    if (!pick) setPick(x.n);
+                    else {
+                      if (pick !== x.n) moveTo(pick, x.n);
+                      setPick(null);
+                    }
+                    return;
+                  }
+                  if (swipe.current && swipe.current.used) return;
                   setSelected(selected === `${x.n}#${x.i || 0}` ? null : `${x.n}#${x.i || 0}`);
                 }}
               >
@@ -3425,7 +3511,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     {flash.d}
                   </span>
                 )}
-                <CardImage card={x.c} name={x.n} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === `${x.n}#${x.i || 0}` ? `3px solid ${P.accent}` : "none" }} />
+                <CardImage card={x.c} name={x.n} img={x.c ? copyArt(x.c, x, x.i || 0) : undefined} width={70} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: selected === `${x.n}#${x.i || 0}` || (reorder && pick === x.n) ? `3px solid ${P.accent}` : "none", opacity: reorder && pick && pick !== x.n && zoneOfName(pick) !== zoneOfName(x.n) ? 0.4 : 1 }} />
                 {fmt.id === "duepa" && partner === x.n && (x.i || 0) === 0 && (
                   <span style={{ position: "absolute", left: 2, top: 2, display: "flex", alignItems: "center", gap: 2, padding: "1px 5px", borderRadius: 8, background: "#c9a64a", color: "#fff", fontSize: 10, fontWeight: 700 }}>
                     <Crown size={10} />
@@ -3433,7 +3519,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                   </span>
                 )}
                 {lay !== "spread" && <span style={{ position: "absolute", right: 2, ...(reorder ? { top: 2 } : { bottom: 2 }), padding: "1px 6px", borderRadius: 9, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 11.5, fontWeight: 700 }}>×{x.q}</span>}
-                {reorder && (
+                {reorder && pick === x.n && (
                   <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "space-between", gap: 4, padding: 3, background: "linear-gradient(transparent, rgba(0,0,0,.55))", borderRadius: "0 0 4px 4px" }}>
                     <button onClick={(e) => { e.stopPropagation(); moveCard(x.n, -1); }} aria-label={`《${x.n}》を前へ`} style={{ ...roundBtn(P.text), width: 36, height: 36, borderRadius: 18, flexShrink: 0 }}>
                       <ArrowUp size={19} />
@@ -3456,6 +3542,11 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
                     <button onClick={(e) => { e.stopPropagation(); setZoom(x); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: lay === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                       拡大
                     </button>
+                    {x.c && x.c.v && x.c.v.length > 0 && (
+                      <button onClick={(e) => { e.stopPropagation(); setArtFor({ n: x.n, i: x.i || 0 }); setSelected(null); }} style={{ border: "none", background: "rgba(255,255,255,.9)", borderRadius: 10, fontSize: 10.5, padding: lay === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
+                        絵柄
+                      </button>
+                    )}
                     {fmt.id === "duepa" && partner !== x.n && canBePartner(x.c) && (
                       <button onClick={(e) => { e.stopPropagation(); setPartner(x.n); setSelected(null); }} style={{ border: "none", background: "#c9a64a", color: "#fff", borderRadius: 10, fontSize: 10.5, padding: lay === "spread" ? "2px 4px" : "2px 8px", whiteSpace: "nowrap", fontFamily: "inherit", cursor: "pointer" }}>
                         パートナー
@@ -3633,6 +3724,12 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
             }
           />
         );
+      })()}
+      {artFor && (() => {
+        const e = cards.find((x) => x.n === artFor.n);
+        const c = e && findCard(db, e.n);
+        if (!e || !c) return null;
+        return <DeckArtSheet card={c} entry={e} start={Math.min(artFor.i, e.q - 1)} onSet={(i, img, all) => setCopyArt(e.n, i, img, all)} onClose={() => setArtFor(null)} />;
       })()}
       {analysis && (
         <React.Suspense fallback={<LazyFallback />}>

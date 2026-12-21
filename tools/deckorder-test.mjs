@@ -27,6 +27,10 @@ const saved = D.cleanOrder(moved, cards);
 ok(names(D.sortDeckRows(rows, "mine", saved)) === "DBAC", "動かした順を保存して開き直しても同じ並び");
 // カード検索の並べ替え
 ok(D.searchMode("", 0, "match").active === false, "何も入れず一致度順：候補（よく入力・新しいカード）のまま");
+ok(D.moveToInOrder(["A", "B", "C", "D"], "A", "C").join("") === "BCAD", "タップで場所を選ぶ：前のカードを後ろのカードの場所へ（そのうしろに入る）");
+ok(D.moveToInOrder(["A", "B", "C", "D"], "D", "B").join("") === "ADBC", "タップで場所を選ぶ：後ろのカードを前のカードの場所へ（そのまえに入る）");
+ok(D.moveToInOrder(["A", "B"], "A", "A") === null && D.moveToInOrder(["A", "B"], "A", "Z") === null, "同じカード・ない名前へは動かない");
+ok(D.moveToInOrder(["A", "B", "C"], "A", "C", (a, b) => a !== "C") === null, "別のゾーンのカードの場所へは動かない");
 for (const s of ["cost", "costDesc", "power", "name", "new", "usage"]) {
   const m = D.searchMode("", 0, s);
   ok(m.active && m.browse, `何も入れず「${s}」：すべてのカードをその順に並べる`);
