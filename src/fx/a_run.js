@@ -164,6 +164,16 @@ export function fxaRun(x, api) {
       api.setMoved([u]);
       return [];
     }
+    case "tapDraw": {
+      // 常在2：「次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい」（浄化ノ正裁Z）：turn が変わるまで（＝次の自分のターンのはじめまで）
+      api.change(`効果：${x.text}`, (s) => void (s.tapDraw = s.turn));
+      return [];
+    }
+    case "zsT": {
+      // 常在2：「このターン、クリーチャーを（N体）自分のマナゾーンから召喚してもよい」：このターンの印（SoloPlay の使う方法に出す）
+      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0 }));
+      return [];
+    }
     case "luT": {
       // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
       if (x.who === "all") {

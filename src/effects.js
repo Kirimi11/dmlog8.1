@@ -403,7 +403,9 @@ function cleanText0(e) {
   t = t.replace(/相手の手札を見る。その中から1枚選び、捨てさせる。/g, "相手の手札を見て、その中から1枚選び、捨てさせる。"); // 常在2：滑空男
   t = t.replace(/相手の手札を見てその中から1枚選んでもよい。相手はそれを捨てる。/g, "相手の手札を見て、その中から1枚まで選び、捨てさせる。"); // 常在2：黒神龍ダフトヘッド
   t = t.replace(/(それが(?:火|水|自然|光|闇)のカードであれば、[^。]+。)((?:火|水|自然|光|闇)のカードであれば、)/g, "$1それが$2"); // 常在2：黒神龍アレグザンドロス
-  t = t.replace(/シールドを1(?:枚|つ)選んで見る。その後、それを元に戻す。/g, "【SHVIEWANY】。"); // 常在2：予言者アドミス
+  t = t.replace(/シールドを1(?:枚|つ)選んで見る。その後、それを元に戻す。/g, "【SHVIEWANY】。");
+  t = t.replace(/次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい。/g, "【TAPDRAW】。"); // 常在2：浄化ノ正裁Z
+  t = t.replace(/(?:その|この)ターン、(?:自分のマナゾーンからクリーチャーを|クリーチャーを自分のマナゾーンから)召喚してもよい。/g, "【ZST:0】。").replace(/(?:その|この)ターン、クリーチャーを(\d+)体、自分のマナゾーンから召喚してもよい。(?!そうしたら)/g, "【ZST:$1】。"); // 常在2：マナゾーンからの召喚の許可 // 常在2：予言者アドミス
   t = t.replace(/(それが([^、。]+?)であれば、[^。]+。)\2以外のカードであれば、/g, "$1そうでなければ、"); // 常在2：電磁翔天ピピッピ
   t = t.replace(/(自分の[^、。]{1,12}?が破壊された時、)このクリーチャーが自分の墓地にあれば出す。/g, "$1このクリーチャーが自分の墓地にあれば、このクリーチャーを自分の墓地からバトルゾーンに出す。"); // 常在2：チェシャ・ルピア
   t = t.replace(/(自分のクリーチャーを1体選ぶ。)(?:このターン、そのクリーチャーがはじめてタップした時|そのクリーチャーがこのターンはじめてタップされた時)、アンタップする。/g, "$1このターン、そのクリーチャーは「このターン、はじめてタップした時、アンタップする」を得る。"); // 常在2：二刀流トレーニング
@@ -2428,6 +2430,8 @@ export function parseSentence2(s, ctx) {
   { const ob = String(s).match(/^【OWNBRK:(\d+)】。?$/); if (ob) return [{ k: "pick", from: "shield", n: +ob[1], upTo: true, may: true, to: "hand", brk: true, f: {}, cond: `ブレイクする自分のシールド（${ob[1]}つまで）` }]; } // 常在2：偽りの名 パピロニア
   if (/^このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーすべてのパワーを\+\d+する。?$/.test(String(s))) return [{ k: "note", text: "（表向きのシールドにある間、自分のクリーチャーのパワーが上がる：盤面で自動計算）" }]; // 常在2：裁キノ聖堂 レ・リョーカク
   if (/^【BGJ】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー", notWords: ["アーマード・ドラゴン", "ティラノ・ドレイク"], dyn: { key: "pmax", srcPower: true, add: -1 } }, tapf: null, cond: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さいクリーチャー", to: "grave", text: "アーマード・ドラゴンかティラノ・ドレイク以外の、このクリーチャーよりパワーが小さい相手のクリーチャーを1体破壊する" }]; // 常在2：超竜騎神ボルガウルジャック
+  if (/^【TAPDRAW】。?$/.test(String(s))) return [{ k: "fxa", op: "tapDraw", text: "次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい" }]; // 常在2：浄化ノ正裁Z
+  { const zt = String(s).match(/^【ZST:(\d+)】。?$/); if (zt) return [{ k: "fxa", op: "zsT", n: +zt[1], text: +zt[1] ? `このターン、クリーチャーを${zt[1]}体、自分のマナゾーンから召喚してもよい` : "このターン、自分のマナゾーンからクリーチャーを召喚してもよい" }]; } // 常在2：ゴエモンキー・ワイルド・サファリ・蔑如と覚悟
   if (/^【SHVIEWANY】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "シールドを1つ選んで見る（その後、元に戻す）", options: [{ text: "自分のシールドを見る", steps: [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "シールド" }] }, { text: "相手のシールドを見る", steps: [{ k: "oshv", n: 1, grave: false, refill: false }] }] }];
   if (/^【PYTHON】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", other: true, ifPrev: true, f: { type: "クリーチャー" }, cond: "自分の他のクリーチャー" }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーはアンタップしているクリーチャーを攻撃できる", power: 0, kws: [], bplus: 0, ifPrev: true }];
   if (/^【UNTNODES】。?$/.test(String(s))) return [{ k: "tapself", tap: false, may: false }, { k: "grant", target: "self", f: null, until: "mystart", text: "次の自分のターンのはじめまで、このクリーチャーは破壊されない", power: 0, kws: [], bplus: 0 }];
