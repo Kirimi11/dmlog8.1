@@ -7430,6 +7430,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const bDone = m.bq && blkDoneRef.current === m.bq; // 担当 turnwait：「ブロックされた時」はバトルの前に済ませた（blkq）
         if (m.blocked && !bDone) startFx(wid0, "blocked");
         if (m.blocked && !bDone) s5AtkFx("blocked", { id: wid0 }); // 担当 s5
+        if (m.blocked && !bDone && opt.auto) setTimeout(() => live.current.z.battle.includes(wid0) && queue(twA4(live.current, "blocked", wid0, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "blocked", { id: wid0 }))), 0); // 常在2：「このターン、自分のクリーチャーがブロックされた時」（リンクウッドの魂燃焼！）
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
         if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）

@@ -133,14 +133,14 @@ export function preA4(s0, ctx) {
     return [{ k: "pick", from: "battle", n, upTo: true, may: false, to: "hand", f: parseFilter("ジョーカーズ"), cond: `自分の他のジョーカーズ（Jトルネード${n}回まで）`, other: true }];
   }
   // ---- このターン、そのクリーチャー（自分のクリーチャー）が攻撃する時・バトルに勝った時・破壊された時 ----
-  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された|シールドをブレイクした)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する|シールドをブレイクした)時、(.+)$/))) {
+  if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された|シールドをブレイクした)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーが(攻撃する|シールドをブレイクした|ブロックされた)時、(.+)$/))) {
     const mine = m.length === 4;
-    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy", シールドをブレイクした: "break" }[mine ? m[2] : m[1]];
+    const on = { 攻撃する: "attack", バトルに勝った: "bwin", 破壊された: "destroy", シールドをブレイクした: "break", ブロックされた: "blocked" }[mine ? m[2] : m[1]];
     const body = mine ? m[3] : m[2];
     let steps;
     if (/^攻撃の後、それを破壊する。?$/.test(body)) steps = [{ k: "afteratk", to: "grave", atk: true, text: "攻撃の後、破壊する" }];
     else {
-      steps = parseBody(body.replace(/^自分は/, "").replace(/、そのクリーチャーをアンタップする。?$/, "、このクリーチャーをアンタップする。"));
+      steps = parseBody(body.replace(/^自分は/, "").replace(/、そのクリーチャーをアンタップする。?$/, "、このクリーチャーをアンタップする。").replace(/^そのクリーチャーをアンタップする。?$/, "このクリーチャーをアンタップする。"));
       if (!steps.length || steps.some((x) => ["manual", "opp", "note", "modes"].includes(x.k) || (x.k === "if" && !(x.c && x.c.zone && !x.c.ref)) /* 常在2：自分のゾーンの枚数の条件だけ（無限攻撃革命） */ || x.ifPrev || x.elsePrev)) return null;
       // 「アンタップする」（無限掌）：そのクリーチャー自身
       steps = steps.map((x) => (x.k === "tapself" ? { ...x, atk: true } : x));
