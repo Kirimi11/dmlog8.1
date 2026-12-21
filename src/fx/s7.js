@@ -546,6 +546,7 @@ const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
+  if (/^自分の他の、?名前に[《「][^》」]+[》」]とある(?:エグザイル・)?クリーチャーを(?:バトルゾーンに)?出すことはできない$/.test(s)) return true; // 担当 常在2：fx/a20.js の exileBlocked
   if (/^(?:(?:相手|自分)のターン中、)?(?:相手|自分)が(?:自身の)?(?:手札以外から)?(?:自身の)?マナゾーンにカードを置く時、かわりに(?:持ち主の)?(?:墓地|山札の下|手札)に置く$/.test(s)) return true; // 担当 常在2：handprot の manaRedirect // 担当 常在2：SoloPlay の対戦の盤面（qa）で止める
   if (S2_NOTE.test(s) && !/時、|たび、|かわりに|^ただし|^その|^それ|^そう|^これを(?:装備|クロス)|このターン|次の(?:自分|相手)のターン|^[^、]{1,12}[:：]/.test(s)) return true; // s2 の一覧に出る
   const one = { ...card, e: s + "。", b: [] };

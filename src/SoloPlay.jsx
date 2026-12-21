@@ -53,7 +53,7 @@ import { ifQa7, qa7AtkDyn, qa7LookBack, qa7LookLeft, qa7ManaMore, qa7UpTop } fro
 import { qa8PayCount, qa8AllLabel, qa8Short } from "./fx/qa8.js"; // 担当 qa8
 import { bzCivs } from "./fx/twin.js"; // 担当 twin：バトルゾーンのツインパクトはクリーチャーの面の文明
 import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak, manaRedirect } from "./fx/handprot.js"; // 担当 常在2
-import { selfSummonBlocked } from "./fx/selfban.js"; // 担当 常在2
+import { selfSummonBlocked, selfSummonBan } from "./fx/selfban.js"; // 担当 常在2
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
@@ -3651,6 +3651,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：出すゾーンの制限（「相手は手札以外からクリーチャーを出せない」「クリーチャーを、墓地からバトルゾーンに出せない」）：出さずに元のゾーンに残す
     if (to === "battle" && from && from !== "battle" && !o.force && opt.auto && s.cards[id] && s.cards[id].c && isCreature(s.cards[id].c)) {
       const fz = from === "use" ? s.cards[id].uFrom || "hand" : from === "look" ? s.lookFrom || "deck" : from;
+      if (from !== "use" && selfSummonBan(s.cards[id].c).some((r) => r.k === "summonOnly")) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は召喚以外の方法では出ないので、元のゾーンに残る`]; // 担当 常在2：ブルージャイアント・フルバーンアウト
+        return;
+      }
       const zb = myRules().find((r) => (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && r.put && r.limit == null && r.eq == null && restrictHits(r, s.cards[id].c, "creature")));
       if (zb) {
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${zb.text}。《${s.cards[id].n}》は出せないので、元のゾーンに残る`];

@@ -351,7 +351,7 @@ export function restrictNotesS2(card) {
       selfSummonBan(one).length ||
       noStartUntap(one) ||
       /^このクリーチャーは、?.{1,24}?クリーチャーとの?バトル中、?破壊されない$/.test(s) ||
-      handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) ||
+      handNoDiscard(one) || strigBans(one).length || zoneLocks(one).length || !!atkTgtRule(one) || noBreak(one) || shieldBans(one).length || // 担当 常在2：シールド化できない
       (noStartUntapCond(one) && s7CondKnown(noStartUntapCond(one))) ||
       noBlockS2(one, dummy, { bp: 0, ap: 1 }) ||
       newNoBlockS2(one) ||
