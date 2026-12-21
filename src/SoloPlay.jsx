@@ -834,7 +834,8 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     const l = c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ : null;
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
-  const prio = (id) => c(id).up && hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ/);
+  const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;
+  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3)); // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ
   const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && (hasLine(id, /(?:^|\n)相手が(?:クリーチャー|バトルゾーンのカード|バトルゾーンにあるクリーチャー)を選ぶ時、かわりに自分が選ぶ/) || ((q) => !!q && room.os != null && st.z.shield.length + room.os <= +q[1])(String((c(id).c && c(id).c.e) || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/)))); // 担当 常在2：バトルゾーンのカード・鬼タイムの条件つき
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
