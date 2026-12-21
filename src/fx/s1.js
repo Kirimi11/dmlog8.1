@@ -38,6 +38,39 @@ export function normS1(t) {
   s = s.replace(/(^|\n)ターンの終わりに、(?=[^\n]*このクリーチャー)/g, "$1各ターンの終わりに、");
   // 「各ターンのはじめに、〜」：自分のターンのはじめと、相手のターンのはじめの両方
   s = s.replace(/(^|\n)各ターンのはじめに、([^\n]*)/g, "$1自分のターンのはじめに、$2\n相手のターンのはじめに、$2");
+  return normS1b(s);
+}
+// 担当 tail1（2026-12-21）：読めない「〜時」の書き方を、読めるきっかけにそろえる
+//  ・「（相手の呪文の効果またはカードの能力によって、）相手がこのクリーチャーを選ぶ時」＝選んだ瞬間に誘発（公式Q&A 35800 光器クシナダ）→ 選んだ時
+//  ・「〜によって、バトルゾーンにある自分の他のX1体を相手が選ぶ時」→「相手が自分の他のXを選んだ時」（効果の出どころの区別はしない（仮））
+//  ・「どちらかのプレイヤーがクリーチャーを召喚した時または呪文を唱えた時」→ 自分・相手 × 召喚・唱えた の4行
+//  ・「Xを召喚によって自分の手札からバトルゾーンに出した時」→「Xを召喚した時」
+//  ・「相手がカードをシールドゾーンに置く時、」→「カードが相手のシールドゾーンに置かれた時、」（引くのが置く前か後かの違いだけ（仮））
+//  ・「自分のクロスギアをジェネレートした時」→「自分のクロスギアを出した時」
+//  ・「自分の、カード名に《X》と書かれているカードがバトルゾーンを離れた時」（神帝スヴァ。同じ名前はこのカードだけ）→ このクリーチャーが離れた時
+const BY_EFF = "(?:相手の呪文(?:の効果)?または(?:相手の)?(?:カード|クリーチャー)の(?:効果|能力)によって、)?";
+export function normS1b(t) {
+  let s = String(t || "");
+  s = s.replace(new RegExp(`(^|\\n)${BY_EFF}相手がこのクリーチャーを選(?:ぶ|んだ)時、`, "g"), "$1相手がこのクリーチャーを選んだ時、");
+  s = s.replace(new RegExp(`(^|\\n)${BY_EFF}(?:バトルゾーンにある)?自分の(他の、?)?((?![^、。\\n]*(?:シールド|カード|手札|マナ))[^、。\\n]{1,20}?)(?:[0-9]+体)?を相手が選ぶ時、(?![^\\n]*(?:かわり|選べない|選ぶことはできない|選ばない))`, "g"), "$1相手が自分の$2$3を選んだ時、");
+  s = s.replace(/(^|\n)どちらかのプレイヤーがクリーチャーを召喚した時または呪文を唱えた時、([^\n]+)/g, "$1クリーチャーを召喚した時、$2\n相手がクリーチャーを召喚した時、$2\n自分が呪文を唱えた時、$2\n相手が呪文を唱えた時、$2");
+  s = s.replace(/(^|\n)([^、。\n]{1,30}?)を召喚によって自分の手札からバトルゾーンに出した時、/g, "$1$2を召喚した時、");
+  s = s.replace(/(^|\n)相手がカードをシールドゾーンに置く時、(?:自分は、?)?/g, "$1カードが相手のシールドゾーンに置かれた時、");
+  s = s.replace(/(^|\n)自分のクロスギアをジェネレートした時、/g, "$1自分のクロスギアを出した時、");
+  s = s.replace(/(^|\n)自分の、?カード名に《神帝スヴァ》と書かれているカードがバトルゾーンを離れた時、/g, "$1このクリーチャーがバトルゾーンを離れた時、");
+  // 「A時、または、B時、〜」を2行に（ラスティ・ザ・レインボー・神星の守護者アルト・コロニスなど）
+  s = s.replace(/(^|\n)(自分が多色の呪文を唱えた時)、または、?(多色クリーチャーを召喚した時)、([^\n]+)/g, "$1$2、$4\n$3、$4");
+  s = s.replace(/(^|\n)(自分の他のクリーチャーが破壊された時)、または(自分の進化クリーチャーの下にあるカードが墓地に置かれた時)、([^\n]+)/g, "$1$2、$4\n$3、$4");
+  // 「マナ武装N―このクリーチャーが破壊される時、（条件あれば、）〜」：このクリーチャーのことを言わない本文は破壊された時（s5 の言いかえと同じ（仮））
+  s = s.replace(/(^|\n)((?:龍)?マナ武装\s*[0-9]+\s*[―−\-:：]\s*)このクリーチャーが破壊される時、(?![^\n]*(?:かわり|とどま|この|その|それ))/g, "$1$2このクリーチャーが破壊された時、");
+  // 「相手が自分自身の手札を捨てた時、その捨てられたカードと同じ枚数のカードを引いてもよい」＝1枚捨てるたびに1枚（oppDiscardWatchers は1枚ずつ誘発）
+  s = s.replace(/(^|\n)相手が自分自身の手札を捨てた時、その捨てられたカードと同じ枚数のカードを引いてもよい。?/g, "$1相手が自身の手札を捨てた時、カードを1枚引いてもよい。");
+  // 主語・言い回しのゆれ（文の中）
+  s = s.replace(/このクリーチャーがバトルに負けた時、自分の超次元ゾーンに戻す/g, "このクリーチャーがバトルに負けた時、このクリーチャーを自分の超次元ゾーンに戻す");
+  s = s.replace(/このクリーチャーをバトルゾーンから自分の手札に戻す/g, "このクリーチャーを自分の手札に戻す");
+  s = s.replace(/バトルゾーンにある、自分の他のクリーチャーを/g, "自分の他のクリーチャーを");
+  s = s.replace(/自分の他のクリーチャーすべてをアンタップする/g, "自分の他のクリーチャーをすべてアンタップする");
+  s = s.replace(/(^|[\n−\-―:：、。])クリーチャーをすべて、バトルゾーンから持ち主の手札に戻す/g, "$1バトルゾーンにあるクリーチャーをすべて、持ち主の手札に戻す");
   return s;
 }
 
@@ -117,6 +150,7 @@ const HEADS = [
   [/^(?:カードが自分のシールドゾーンから|自分のシールドゾーンからカードが)(手札または)?墓地に置かれた時/, (m) => ({ ev: "shleave", to: m[1] ? "handgrave" : "grave" })],
   [/^(?:自分の)?(カード|城)を(?:自分の)?シールドゾーンに置いた時|^自分のシールドゾーンにカードを置いた時|^シールドゾーンにカードが加えられた時/, (m) => ({ ev: "shput", what: m[1] === "城" ? "城" : "" })],
   // 墓地
+  [/^自分の進化クリーチャーの下にあるカードが墓地に置かれた時/, () => ({ ev: "under", toGrave: true, evoHost: true })], // 担当 tail1（神星の守護者アルト・コロニス。grave より先に）
   [/^(?:自分の)?(封印)(?:が|を)墓地に置(?:かれ|い)た時/, () => ({ ev: "seal" })],
   [/^自分の墓地に(?:どこからでも)?(.{1,30}?)が置かれた時/, (m) => ({ ev: "grave", what: m[1] })],
   [/^(自分の)?(他の)?(.{1,30}?)が(?:どこからでも)?(?:自分の)?墓地に置かれた時/, (m, l) => (/自分の墓地|^自分の/.test(l) && !/^(?:この|その|それ)/.test(m[3]) ? { ev: "grave", what: m[3], other: !!m[2] } : null)],
@@ -151,6 +185,16 @@ const HEADS = [
   // 相手がこのクリーチャー（自分のクリーチャー）を選んだ時
   [/^(?:相手がこのクリーチャーを選んだ時|相手プレイヤーによってこのクリーチャーが選ばれた時)/, () => ({ ev: "chosen", selfOnly: true })],
   [/^相手が自分のクリーチャー(?:またはタマシード)?を選んだ時/, () => ({ ev: "chosen" })],
+  // 担当 tail1：「相手が自分の（他の）Xを選んだ時」（スペース・セブ・ポセイドン）
+  [/^相手が自分の(他の、?)?([^、。]{1,20}?)を選んだ時/, (m) => (/この|その|それ/.test(m[2]) ? null : { ev: "chosen", what: m[2], other: !!m[1] })],
+  // 担当 tail1：「このクリーチャーまたは自分の他のクリーチャーがバトルゾーンから（自分の）手札に戻された時」（ディープ・パープルドラゴン・魚籠びっくん）
+  [/^(このクリーチャーまたは、?)?自分の(他の、?)?([^、。]{1,20}?)が(?:バトルゾーンから)?(?:自分の)?手札に戻された時/, (m) => (/この|その|それ|相手/.test(m[3]) ? null : { ev: "bounce", what: m[3], self: !!m[1], other: !!m[2] })],
+  // 担当 tail1：「自分の墓地からXが離れた時」（黒神龍ヘル・オベル）
+  [/^自分の墓地から([^、。]{1,20}?)が離れた時/, (m) => (/カード$|この|その|それ/.test(m[1]) ? null : { ev: "gleave", what: m[1] })],
+  // 担当 tail1：「相手のクリーチャーがバトルゾーンまたは持ち主の手札から墓地に置かれた時」（地獄魔槍 ブリティッシュ）
+  [/^相手のクリーチャーがバトルゾーンまたは持ち主の手札から墓地に置かれた時/, () => ({ ev: "ograve", what: "クリーチャー", fromZ: ["battle", "hand"] })],
+  // 担当 tail1：「クロスギアがバトルゾーンから墓地に置かれた時」（どちらのプレイヤーのものでも。紅神龍ガルワインド）
+  [/^(クロスギア)がバトルゾーンから(?:持ち主の)?墓地に置かれた時/, (m) => ({ ev: "xgrave", what: m[1] })],
   // バトルする時
   [/^(?:このクリーチャー(?:が|は))?(?:(サイキック・クリーチャー|ナイト|サムライ)と)?バトルする時/, (m) => ({ ev: "battle", selfOnly: true, vsWhat: m[1] || "" })],
   [/^(?:自分の)?(.{1,12}?)がバトルする時/, (m) => (/この|その|これ|相手/.test(m[1]) ? null : { ev: "battle", what: m[1].replace(/^はじめて自分の/, ""), first: /はじめて/.test(m[1]) })],
@@ -207,6 +251,7 @@ export function s1Watchers(card) {
   if (wCache.has(key)) return wCache.get(key);
   const out = [];
   const ls = cleanText(card.e).split("\n");
+  let raw = null;
   for (let li = 0; li < ls.length; li++) {
     const l0 = ls[li].replace(/^\s*[■●]\s*/, "").trim();
     if (!/時、|終わりに、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || handledElsewhere(l0)) continue;
@@ -239,6 +284,8 @@ export function s1Watchers(card) {
     // 自分自身の離れた時・破壊された時は、ターンの条件があるもの（ほかは TRIG が読む）だけ
     if ((d.ev === "selfleave" || d.ev === "otherleave") && !turn) continue;
     if (d.first && !once) once = "each";
+    // 担当 tail1：かっこ書きの「（この効果は、各ターン中1回のみ発動する）」は cleanText で消えるので、元の文から見る
+    if (!once && (raw || (raw = String(card.e).normalize("NFKC").split("\n"))).some((r) => r.replace(/\s/g, "").includes(l0.slice(0, 12).replace(/\s/g, "")) && /各ターン中?[1一]回のみ発動/.test(r))) once = "each";
     let body = l.slice(hm[0].length + 1);
     // 続く「▶」の行（選択肢）
     const opts = [];
@@ -292,6 +339,7 @@ function bind(steps, w, that, s) {
       const nm = that != null && s && s.cards[that] ? s.cards[that].n : "カード";
       return { ...y, thatPick: undefined, from: z || "battle", only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
     }
+    if (y.k === "borrow" && y.ref === "prev" && that != null) return { ...y, ref: "list", ids: [that], src: w, that }; // 担当 tail1：「その〜の出た時の能力」＝出来事のカード（滝水仙人）
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
 }
@@ -370,6 +418,7 @@ export function s1Hits(prev, n, ctx) {
     const pc = prev.cards[w];
     if (!pc || pc.up === false || !pc.c) return;
     s1Watchers(pc.c).forEach((d, i) => {
+      if (d.ev === "bounce" && d.self && (n.z.hand || []).includes(w)) return push(w, d, i, w, "", prev); // 担当 tail1：このクリーチャー自身が手札に戻された
       if (d.ev !== "selfleave") return;
       if (d.destroy && !(n.z.grave || []).includes(w)) return;
       push(w, d, i, null, "", prev);
@@ -447,13 +496,31 @@ export function s1Hits(prev, n, ctx) {
             push(w, d, i, x, `:${x}`);
           });
           break;
-        case "gleave":
-          if (gOut.length) push(w, d, i, gOut[0], `:${gOut[0]}`);
+        case "gleave": {
+          const hit = gOut.filter((x) => fOk(d.f, n.cards[x].c)); // 担当 tail1：「自分の墓地からXが離れた時」
+          if (hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
+          break;
+        }
+        case "bounce": // 担当 tail1：自分の（他の）クリーチャーがバトルゾーンから手札に戻された
+          leftB.forEach((x) => {
+            if (x === w || !(n.z.hand || []).includes(x)) return;
+            const pc = prev.cards[x];
+            if (!pc || pc.up === false || !pc.c || !isCr(pc.c) || !fOk(d.f, pc.c)) return;
+            push(w, d, i, x, `:${x}`);
+          });
+          break;
+        case "xgrave": // 担当 tail1：クロスギアがバトルゾーンから墓地に置かれた（自分のもの）
+          leftB.forEach((x) => {
+            const pc = prev.cards[x];
+            if (x === w || !(n.z.grave || []).includes(x) || !pc || !pc.c || !/クロスギア/.test(pc.c.t || "")) return;
+            push(w, d, i, null, `:${x}`);
+          });
           break;
         case "under":
           underOut.forEach(({ w: h, u }) => {
             if (d.selfOnly && h !== w) return;
             if (d.toGrave && !(n.z.grave || []).includes(u)) return;
+            if (d.evoHost && !/進化/.test((prev.cards[h] && prev.cards[h].c && prev.cards[h].c.t) || "")) return; // 担当 tail1
             push(w, d, i, u, `:${u}`);
           });
           break;
@@ -505,11 +572,15 @@ export function s1OppHits(s0, a, b, mv, ctx) {
   (s0.z.battle || []).forEach((w) => {
     if (!live(s0, w)) return;
     s1Watchers(s0.cards[w].c).forEach((d, i) => {
-      if (!/^o/.test(d.ev) || !turnOk(d, ctx)) return;
+      if (!(/^o/.test(d.ev) || d.ev === "xgrave") || !turnOk(d, ctx)) return;
       let times = 0;
       let nm = null;
       if (d.ev === "ograve") {
-        const hit = toGrave.filter((x) => d.what === "カード" || (ctx.findCard && (() => { const oc = ctx.findCard(x.n); return oc ? (d.what === "呪文" ? /呪文/.test(oc.t || "") : isCr(oc)) : false; })()));
+        const hit = toGrave.filter((x) => !d.fromZ || d.fromZ.includes(x.from)).filter((x) => d.what === "カード" || (ctx.findCard && (() => { const oc = ctx.findCard(x.n); return oc ? (d.what === "呪文" ? /呪文/.test(oc.t || "") : isCr(oc)) : false; })()));
+        times = hit.length;
+        nm = hit[0] && hit[0].n;
+      } else if (d.ev === "xgrave") {
+        const hit = destroyed.filter((x) => ctx.findCard && (() => { const oc = ctx.findCard(x.n); return !!oc && /クロスギア/.test(oc.t || ""); })()); // 担当 tail1：相手のクロスギア
         times = hit.length;
         nm = hit[0] && hit[0].n;
       } else if (d.ev === "oshleave") times = Math.max(0, shA - shB);
@@ -542,6 +613,7 @@ export function s1Chosen(s0, ids, ctx) {
     s1Watchers(s0.cards[w].c).forEach((d, i) => {
       if (d.ev !== "chosen" || !turnOk(d, ctx)) return;
       if (d.selfOnly && !mine.includes(w)) return;
+      if (!d.selfOnly && (d.f || d.other) && !mine.some((x) => !(d.other && x === w) && s0.cards[x] && isCr(s0.cards[x].c) && fOk(d.f, s0.cards[x].c))) return; // 担当 tail1
       if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
       out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
     });
