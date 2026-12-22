@@ -935,6 +935,8 @@ function extra2(s, s0, ctx, head) {
   }
   // ---- 追加ターン ----
   if (/^このターンの後(?:で|に)?、?(?:自分の)?ターンをもう一度行う。?$|^このターンの後(?:で|に)?、?もう一度自分のターンを行う。?$/.test(s)) return [{ k: "xturn", text: "このターンの後に自分のターンを追加する" }];
+  // 続き14：「攻撃している（相手の）クリーチャーを破壊する」（禁断X ナーグル・血塗られた奈落 スクリーム：攻撃がブロックされなかった時）
+  if (/^(?:その後、)?攻撃している(?:相手の|相手)?クリーチャーを破壊する。?$/.test(s)) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkNow: true, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }];
   // ---- 相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する（文の最初：そのクリーチャー＝攻撃しているクリーチャー） ----
   if (/^そのクリーチャーとこのクリーチャーを破壊する。?$/.test(s) && !((ctx && ctx.steps) || []).length)
     return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", atkNow: true, cond: "攻撃している相手のクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }, { k: "self", to: "grave", bottom: false, may: false }]; // 担当 silent：atkNow

@@ -359,6 +359,8 @@ export function s1Watchers(card) {
       const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
       steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
     } else steps = bodySteps(body, opp);
+    { const lt = (d.ev === "odestroy" || d.ev === "oleave") && body.match(/^それよりコストが小さいクリーチャーを1体、自分の(墓地|マナゾーン|手札)から(?:バトルゾーンに)?出(す|してもよい)。?$/); // 続き14：採菌医 ウォンド（破壊されたクリーチャーよりコストが小さい）
+      if (lt) steps = [{ k: "pick", from: { 墓地: "grave", マナゾーン: "mana", 手札: "hand" }[lt[1]], n: 1, upTo: lt[2] !== "す", may: lt[2] !== "す", to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", ltThat: true }, cond: "そのクリーチャーよりコストが小さいクリーチャー" }]; }
     if (d.ev === "battle" && bswapLine(l)) continue; // 担当 abyssbattle：「バトルする（かわりに）〜」はバトルの前に置きかえる（src/fx/bswap.js）
     if (d.ev === "battle" && qa5FoeMinusBody(body)) continue; // 担当 qa5：相手のパワー-N はバトルの計算に入れる（src/fx/qa5.js）
     // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
@@ -655,7 +657,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
       } else if (d.ev === "otap") times = tapN;
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `${w}:${i}:${tk}`, mem)) break;
-        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y));
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y));
         out.push({ w, name: s0.cards[w].n, steps, d, oppName: nm });
       }
     });

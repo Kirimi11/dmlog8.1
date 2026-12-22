@@ -10599,6 +10599,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.sumPow = (bs ? bs.power : parseInt(String((s0.cards[sid] && s0.cards[sid].c && s0.cards[sid].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0) - (x.sumPowSrc === "thatLt" || x.sumPowSrc === "srcLt" ? 1 : 0);
       y.cond = `${x.cond || ""}（パワーの合計${y.sumPow}以下）`;
     }
+    if (x.f && x.f.ltName != null) { // 続き14：相手のクリーチャー（名前）よりコストが小さい（採菌医 ウォンド・仁義の超刃）
+      const oc = x.f.ltName ? findCard(cardDb, x.f.ltName) : null;
+      const cst = oc ? costOf(oc) : null;
+      if (cst == null) return flash(`${x.cond || "カード"}：相手のクリーチャーのコストがわからないので飛ばします`, 2500), null;
+      const { ltName, ...rest } = x.f; // eslint-disable-line no-unused-vars
+      y.f = { ...rest, max: rest.max != null ? Math.min(rest.max, cst - 1) : cst - 1 };
+      y.cond = `${x.cond || ""}（コスト${cst - 1}以下）`;
+    }
     if (x.nMoved) { // 続き14：直前に動かした枚数だけ選ぶ（パルタン）
       const mn = ((fxRef.current && fxRef.current.moved) || []).length * x.nMoved;
       if (!mn) return flash(`${x.cond || "カード"}：動かしたカードがないので飛ばします`, 2500), null;

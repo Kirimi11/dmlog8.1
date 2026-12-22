@@ -306,6 +306,7 @@ export function s5Watchers(card) {
     }
     let condTxt = "";
     // 「このクリーチャーがリンクしている時（いて）」「このクリーチャーがタップしている時」：手で確かめる
+    l = l.replace(/^このクリーチャーがリンクしてい(?:る時|て)、(自分のターンの(?:はじめ|終わり)に)、?/, "$1、このクリーチャーがリンクしているなら、"); // 続き14：条件を本文へ（金剛神ガナストラ・雷神リキ・起源神）
     const lk = l.match(/^(このクリーチャーがリンクしてい(?:る時|て)|このクリーチャーがタップしている(?:時|なら)|このクリーチャーが他のゴッド\d体とリンクしていて)、/);
     if (lk) (condTxt = lk[1]), (l = l.slice(lk[0].length));
     // ---- このターンの記録（「〜ていなければ（いれば）、そのターンの終わりに」） ----
@@ -366,6 +367,8 @@ export function s5Watchers(card) {
     else if (/^自分の山札の上から1枚目を表向きにする。そのカードがナイトであれば、自分の手札に加えてもよい。?$/.test(body)) steps = [{ k: "look", n: 1, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { word: "ナイト" }, cond: "ナイト" }, { k: "rest", to: "deck", bottom: false, shuffle: false }]; // 邪眼死龍デモトリーV世
     else if (d.ev === "use" && /^それを墓地から手札に戻してもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "hand", f: {} }]; // 頂上縫合 ドギラディス勝3rd
     else if (d.ev === "use" && /^その呪文よりコストが小さいクリーチャーを1体、自分の手札からバトルゾーンに出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "その呪文よりコストが小さいクリーチャー", onThat: true }]; // 賢犬の精霊龍 ロイヤルワン
+    else if (d.ev === "ounblk" && !/攻撃の後/.test(body) && /(?:^|、|。)そのクリーチャーを破壊する。?$/.test(body)) steps = bodySteps(body.replace(/(^|、|。)そのクリーチャーを破壊する(。?)$/, "$1攻撃している相手のクリーチャーを破壊する$2")); // 続き14：血塗られた奈落 スクリーム
+    else if (d.ev === "oatk" && (bm13 = body.match(/^それよりコストが小さいクリーチャーを1体、自分の(マナゾーン|手札|墓地)から(?:バトルゾーンに)?出してもよい。?$/))) steps = [{ k: "pick", from: { マナゾーン: "mana", 手札: "hand", 墓地: "grave" }[bm13[1]], n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", ltThat: true }, cond: "攻撃しているクリーチャーよりコストが小さいクリーチャー" }]; // 続き14：仁義の超刃
     else if (d.ev === "atk" && /^そのクリーチャー以下のコストのクリーチャーを1体、自分の手札から出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"] } }, cond: "攻撃しているクリーチャー以下のコストのクリーチャー", onThat: true }]; // 魔誕の覇者ガジラビュート
     // 続き13：攻撃されたクリーチャーのパワー（予言者ポラリス）：src をそのクリーチャーに（onThat）
     else if (d.ev === "atked" && (bm13 = body.match(/^そのクリーチャーのパワーは[+＋](\d+)される。?$/))) steps = [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${bm13[1]}する`, power: +bm13[1], kws: [], bplus: 0, onThat: true }];
@@ -619,7 +622,7 @@ export function s5Atk(s0, ev, info, ctx) {
       }
       if (!ok) return;
       if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y));
+      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y));
       if (d.defer) {
         mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: "battle" }];
         return;
