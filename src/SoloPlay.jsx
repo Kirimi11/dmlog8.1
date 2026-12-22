@@ -10848,6 +10848,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (trigAskRef.current && !cpuMode) return setF({ ...f, moved: fxRef.current.moved, movedN: fxRef.current.movedN, movedTo: fxRef.current.movedTo, memo: fxRef.current.memo, steps, i, sel: [], all: false, wait, hold: { skipIf: !!skipIf } });
       if (h2HoldRef.current.length) steps.splice(i, 0, ...h2HoldRef.current.splice(0).flatMap(h2StepsOf)); // 担当 handes2：この効果で捨てる時の置き換えは、次の手順の前に選ぶ
       const x = steps[i];
+      if (x.k === "modes" && /【OCH:\d】/.test(x.text || "")) { // 364：「相手が選び、自分がそれを使う」選択肢（src/fx/c7.js の oppchoose）
+        const om = String(x.text).match(/【OCH:(\d)】/);
+        steps[i] = { k: "fxc7", op: "oppchoose", options: x.options, once: om[1] === "1", pre: om[1] === "2" ? 2 : 0, key: String((f && f.name) || ""), text: String(x.text).replace(/【OCH:\d】/, "（相手が選び、自分が使う）"), ...(x.src != null ? { src: x.src } : {}) };
+        continue;
+      }
       // 先に飛ばすと決まった手順（ガチンコ・ジャッジに負けた時の「勝ったら」など）
       if (x.skipped) {
         // 担当 marshal：条件を満たさず飛ばした「〜してもよい」（絶望神サガの「墓地にクリーチャーが3体以上あれば、〜出してもよい」）のあとの「そうしたら、」も飛ばす

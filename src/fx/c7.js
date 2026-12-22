@@ -534,6 +534,26 @@ export function fxc7Run(x, api) {
       if (!ok.length) return api.flash(x.op === "samecost" ? "手札に同じコストのクリーチャーがありません" : "山札に同じ名前のクリーチャーがありません", 3000), [];
       return api.insert([{ k: "pick", from, n: Math.min(own.length, ok.length), upTo: true, may: x.op === "samename" || !!x.may, to: "battle", bottom: false, tap: false, f: {}, only: ok, cond: x.op === "samecost" ? "自分のクリーチャーと同じコストのクリーチャー（1体につき1体）" : "自分のクリーチャーと同じ名前のクリーチャー（1体につき1体）" }, ...(from === "deck" ? [{ k: "shuffle" }] : [])]);
     }
+    case "oppchoose": { // 364：相手が選択肢を1つ選び、自分がそれを使う（once：このゲーム中まだ選んでいないもの。pre：先に自分が pre 個選ぶ）
+      const used = (api.s0.ocUsed && api.s0.ocUsed[x.key || ""]) || [];
+      let opts = (x.options || []).map((o, i) => ({ ...o, i })).filter((o) => !x.once || !used.includes(o.i));
+      const mark = (o) => (x.once ? [{ k: "fxc7", op: "ocmark", key: x.key || "", i: o.i, text: "選んだものを覚える" }] : []);
+      if (x.pre && api.vs && !x.picked) {
+        if (api.cur) api.cur.ocSel = [];
+        return api.insert([{ k: "modes", n: x.pre, rep: false, text: `${x.pre}つ選ぶ（相手がその中から1つ選ぶ）`, options: opts.map((o) => ({ text: o.text, steps: [{ k: "fxc7", op: "ocpick", i: o.i, text: o.text }] })) }, { ...x, picked: true }]);
+      }
+      if (x.picked) opts = opts.filter((o) => ((api.cur && api.cur.ocSel) || []).includes(o.i));
+      if (!opts.length) return api.flash(`${x.text || "効果"}：選べるものがありません`, 3000), [];
+      if (!api.vs) return api.insert([{ k: "modes", n: 1, text: `${x.text || ""}（一人回しでは自分で選ぶ）`, options: opts.map((o) => ({ text: o.text, steps: [...mark(o), ...(o.steps || [])] })) }]);
+      sendC7(api, x, "steps", { steps: [{ k: "modes", n: 1, text: "相手が使うものを1つ選ぶ", options: opts.map((o) => ({ text: o.text, steps: [{ k: "fxc7", op: "oppsteps", steps: [...mark(o), ...(o.steps || [])], text: `選んだもの：${o.text}` }] })) }] }, `${x.text || ""}（相手が選ぶ）`);
+      return [];
+    }
+    case "ocpick":
+      if (api.cur) api.cur.ocSel = [...(api.cur.ocSel || []), x.i];
+      return [];
+    case "ocmark":
+      api.change(`効果：「${x.key}」で選ばれたものを覚える`, (s) => (s.ocUsed = { ...(s.ocUsed || {}), [x.key]: [...((s.ocUsed || {})[x.key] || []), x.i] }));
+      return [];
     case "oppsteps": // 311：相手が自分の盤面で選んで動かす（手順を送り、相手の画面で相手が選ぶ）
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       { // 313：数を送る時に決める（nPer：こうして捨てた枚数など）
