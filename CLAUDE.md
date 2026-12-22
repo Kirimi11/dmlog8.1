@@ -66,3 +66,4 @@
 
 # Compact instructions
 compact するときは、次を必ず残す：今の依頼と完了条件、作業ブランチ名と最新コミット、直したファイルと関数名、まだ通っていないテスト、ユーザーに確認待ちのこと、本番反映の許可の有無。読んだファイルの中身やテストの全文は残さない。
+- カードの読み方（effects.js の cleanText・parseFilter など）を変えたら、`node tools/parse-diff.mjs diff <前の保存>` で全カードの前後比較をして戻りがないか見る（作業の前に `save` しておく）。
