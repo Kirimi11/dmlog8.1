@@ -9806,7 +9806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -9826,7 +9826,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 a の手順（src/fx/a_run.js）に渡す盤面と操作
   // 担当 a（12回目）：いまのターンの印（対戦では相手のターンも分ける）
   const a12Stamp = (s0) => `${s0.turn}:${vs && vsTurnRef.current === "opp" ? "o" : "m"}`;
-  const fxaApi = (src) => ({ s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, bswapFight, bswapOwnFight, bswapOppPair, /* 担当 abyssbattle */ setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]), qa6AfterFight /* 担当 qa6 */ });
+  const fxaApi = (src) => ({ setFight: (r) => void (fxRef.current && (fxRef.current = { ...fxRef.current, fight: r })), s0: live.current, cur: fxRef.current, src, oppNow: vs ? vsTurnRef.current === "opp" : !!src && viaRef.current[src] === "S・トリガー", change, place, flash, perCount, boardStats, oppSnap: vs ? oppSnap : null, vsOact, oppCard, isCreature, bswapFight, bswapOwnFight, bswapOppPair, /* 担当 abyssbattle */ setMoved: (ids) => (fxRef.current = { ...fxRef.current, moved: ids }), setMemo: (k, v) => (fxRef.current = { ...fxRef.current, memo: { ...(fxRef.current && fxRef.current.memo), [k]: v } }), zoneOf, effFor, recastEff, matchFilter, stackOnShield, live: () => live.current, mkEff, costOf, spellFaceOf, afterAtk: (id, to) => (afterAtkRef.current = [...afterAtkRef.current, { id, to, t: live.current.turn }]), qa6AfterFight /* 担当 qa6 */ });
   // 担当 a：「この呪文を手札から唱えた後、墓地からもう一度唱える」：この呪文の手順をもう一度（墓地から唱えたものとして）処理する効果
   //   もう一度唱える手順そのもの・手札から唱えた時だけの手順（recastDrop）と、それだけのための条件は除く。may なら唱えるかを先に聞く
   const recastEff = (id, may) => {
@@ -11204,6 +11204,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "kdred": // 続き6：勝熱龍主 モモキング（このターン、次に使うキリフダッシュのコストを最大N少なく）
         change(`このターン、次に使う「キリフダッシュ」のコストを最大${x.n}少なくできる`, (s) => void (s.kdRed = { k: `${s.turn}:${vsTurnRef.current || "me"}`, n: x.n, min: x.min || 1, by: x.src != null && s.cards[x.src] ? s.cards[x.src].n : "" }));
         return [];
+      case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
+        const fr = fxRef.current && fxRef.current.fight;
+        if (!fr || !fr.oppLose) return flash("相手のクリーチャーはバトルに負けていないので、何もしません", 2500), [];
+        if (fr.oppCost == null) return flash("負けた相手のクリーチャーのコストがわからないので、手で処理してください", 3500), [];
+        const k = parseInt(fr.oppCost, 10);
+        return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", min: k, max: k }, tapf: null, cond: `コスト${k}のクリーチャー`, src: x.src, text: `コスト${k}の相手のクリーチャーをすべて、持ち主の山札の一番下に置く` }];
+      }
       case "selid": // 続き7：次の「選んだ自分のクリーチャーとバトル」に使うクリーチャー（1体ずつバトルさせる時）
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: [x.id] };
         return [];

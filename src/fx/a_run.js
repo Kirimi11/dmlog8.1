@@ -472,6 +472,7 @@ export function fxaOact(x, fx, ids, api) {
   });
   if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
   if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
+  if (api.setFight) api.setFight({ me, oppLose, meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
   if (api.qa6AfterFight) api.qa6AfterFight(me, meLose, oppLose, o && o.n && api.oppCard ? api.oppCard(o.n) : null, ids[0], by); // 担当 qa6
   return true;
 }
