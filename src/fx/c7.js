@@ -319,6 +319,18 @@ export function fxc7Run(x, api) {
         { k: "fxc7", op: "exileTag", tag: base, text: "探索で見せた残りと、唱えた呪文をゲームから除外する" },
       ]);
     }
+    case "outsideName": {
+      // 続き17：ゲーム外から名前のカードを置く（メガ・スクラッパー大暴走：相手の手札に《お詫びのミニ・スクラッパー》）
+      const db = api.cardsNow && api.cardsNow();
+      const c = db && Array.isArray(db.list) ? db.list.find((y) => y && y.n === x.name) : null;
+      if (!c) return flash(`《${x.name}》がカードの一覧にないので、手で処理してください`);
+      const id = `g${Date.now().toString(36)}_n`;
+      api.change(`効果：ゲーム外から《${x.name}》を${{ hand: "手札", battle: "バトルゾーン", mana: "マナゾーン", shield: "シールドゾーン" }[x.to] || x.to}に加える`, (s) => {
+        s.cards[id] = { id, n: c.n, c, tap: false, up: x.to !== "shield", under: [], ext: 1 };
+        api.place(s, id, x.to);
+      });
+      return [];
+    }
     case "exileTag": {
       // 続き14：ゲーム外から持ってきたカード（exOut が同じもの）をゲームから除外する（どのゾーンにあっても）
       const ids = Object.keys(s0.cards).filter((id) => s0.cards[id] && s0.cards[id].exOut === x.tag);

@@ -115,6 +115,30 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "cherenko": {
+      // 続き17：チェレンコ：シールド・プラスで重ねた束を見て、1枚を山札の一番上へ（選ぶ手順を新しい効果として出す）
+      const sh = api.cur && api.cur.stackT;
+      if (sh == null || !s0.cards[sh] || !(s0.z.shield || []).includes(sh)) return [];
+      const ids = [sh, ...(s0.cards[sh].under || [])];
+      return [api.mkEff(x.src, (s0.cards[x.src] && s0.cards[x.src].n) || "チェレンコ", [{ k: "modes", n: 1, text: `シールドの束（${ids.map((id) => `《${s0.cards[id].n}》`).join("")}）から、山札の一番上に置く1枚を選ぶ`, options: ids.map((id) => ({ text: `《${s0.cards[id].n}》を山札の一番上へ`, steps: [{ k: "fxb4", op: "stackTop", id, sh, src: x.src }] })) }], "creature")];
+    }
+    case "stackTop": {
+      const { id, sh } = x;
+      if (!s0.cards[sh] || !(s0.z.shield || []).includes(sh)) return [];
+      api.change(`効果：シールドの束から《${s0.cards[id].n}》を山札の一番上に置く`, (s) => {
+        const under = (s.cards[sh].under || []).slice();
+        if (id === sh) {
+          if (!under.length) { s.z.shield = s.z.shield.filter((y) => y !== sh); }
+          else { const [top, ...rest] = under; s.z.shield = s.z.shield.map((y) => (y === sh ? top : y)); s.cards[top] = { ...s.cards[top], under: rest }; }
+          s.cards[sh] = { ...s.cards[sh], under: [], up: false, tap: false };
+        } else {
+          s.cards[sh] = { ...s.cards[sh], under: under.filter((y) => y !== id) };
+          s.cards[id] = { ...s.cards[id], up: false, tap: false };
+        }
+        s.z.deck = [id, ...s.z.deck.filter((y) => y !== id)];
+      });
+      return [];
+    }
     case "backBorrow": {
       // 続き17：水神 ミヅハノメノカミ（相手の画面）：いま墓地に置いたクリーチャーの名前をかけた側に返し、その「出た時」の能力をかけた側が使う
       const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id] && (s0.z.grave || []).includes(id));

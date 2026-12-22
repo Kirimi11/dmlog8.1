@@ -17396,6 +17396,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     });
                     return fxNext();
                   }
+                  if (fxRef.current) fxRef.current = { ...fxRef.current, stackT: t }; // 続き17：チェレンコ（重ねたシールド）
                   change(`効果：${x.what === "deck" ? `山札の上から${cnt}枚` : `《${cc.n}》`}を${x.up ? "表向き" : "裏向き"}のまま、シールド1つの${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => {
                     if (x.what === "deck") s.z.deck.slice(0, cnt).forEach((d) => stackOnShield(s, d, t, x.pos, x.up));
                     else stackOnShield(s, cid, t, x.pos, x.up);

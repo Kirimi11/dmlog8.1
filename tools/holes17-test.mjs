@@ -24,5 +24,7 @@ ok(hasK(effectsOf(findCard("十四番龍 アクロスラピュタズ Par青天�
 { const { cleanText } = await import("../src/effects.js"); ok(!/その呪文は効果を失う/.test(cleanText(findCard("オラマッハ・ザ・ジョニー").e)), "オラマッハ・ザ・ジョニー"); }
 { const { s7Auto } = await import("../src/fx/s7.js"); for (const [n, t] of [["ジギー“TND”ボルト／雷雲ドワン", "このクリーチャーがシールドをブレイクする時、かわりに数字を1つ選んで言う"], ["封魔ダンリモス", "自分のグランド・デビルがシールドをブレイクする時、シールドをブレイクするかわりにカード名をひとつ選んで言う"], ["オラマッハ・ザ・ジョニー", "相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい。そうしたら、その呪文は効果を失う"]]) ok(s7Auto(findCard(n), t), `常在メモに出ない：${n}`); }
 ok(hasK(effectsOf(findCard("水神 ミヅハノメノカミ"), "creature"), '"op":"backBorrow"'), "水神 ミヅハノメノカミ");
+ok(hasK(effectsOf(findCard("メガ・スクラッパー大暴走"), "spell"), '"op":"outsideName"'), "メガ・スクラッパー大暴走");
+ok(hasK(effectsOf(findCard("チェレンコ"), "creature"), '"op":"cherenko"'), "チェレンコ");
 console.log(ng ? `holes17: NG ${ng}` : "holes17: OK");
 process.exit(ng ? 1 : 0);
