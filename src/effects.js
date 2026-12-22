@@ -1,3 +1,4 @@
+import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
@@ -5777,7 +5778,7 @@ export function underLock(card) {
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
 export function restrictRules(text) {
-  const t = String(text || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "").replace(/(攻撃|ブロック)することが?できない$/, "$1できない") // 342
+  const t = rwRuleP1(String(text || "").normalize("NFKC").replace(/\s+/g, "")) // 中途半端の点検 1：読めない言い方を言いかえる（src/fx/p1.js）.replace(/。$/, "").replace(/(攻撃|ブロック)することが?できない$/, "$1できない") // 342
     .replace(/^(?:この|その|次の(?:自分の|相手の)?)ターン(?:の(?:はじめ|終わり)まで|中)?、/, "") // 担当 常在2：期間は手順の until で決まる（「次のターン、相手は1度しか〜」も読む）
     .replace(/^(相手|自分)はクリーチャーで攻撃できない$/, "$1のクリーチャーは攻撃できない") // 担当 常在2：終止の時計 ザ・ミュート
     .replace(/^(相手|自分)は(?:各)?ターン中、?(\d+)(?:度|回)しか/, "$1は各ターン$2度しか")
@@ -5797,6 +5798,7 @@ export function restrictRules(text) {
     {
       const cz = c
         .replace(/^、/, "")
+        .replace(/^自身のターン中、?/, "") // 中途半端の点検 1：洗脳センノー「相手は、自身のターン中、召喚以外の方法で〜」（ownTurn は下で付ける）
         .replace(/出せず$/, "出せない")
         .replace(/(カード|エレメント)を(?:バトルゾーンに)?出せない$/, "クリーチャーを出せない")
         .replace(/^手札からしか(クリーチャー|カード|エレメント)を(?:バトルゾーンに)?出せない$/, "手札以外からクリーチャーを出せない")
@@ -5807,9 +5809,9 @@ export function restrictRules(text) {
       const zm = cz.match(/^((?:手札|山札|墓地|マナゾーン|シールドゾーン|超次元ゾーン|超GR)(?:と(?:手札|山札|墓地|マナゾーン|シールドゾーン|超次元ゾーン|超GR))*)(以外)?から(?=クリーチャーを出せない$)/);
       if (zm) zone = { [zm[2] ? "not" : "only"]: zm[1].split("と").map((x) => (x === "超GR" ? "gr" : ZK[x])) };
     }
-    if (!zone && /^召喚以外の方法でクリーチャーを(?:バトルゾーンに)?出せない$/.test(c.replace(/^、/, ""))) zone = { exec: true }; // 担当 常在2：召喚（実行）でなく効果で出す時だけ止める
+    if (!zone && /^召喚以外の方法でクリーチャーを(?:バトルゾーンに)?出せない$/.test(c.replace(/^、/, "").replace(/^自身のターン中、?/, ""))) zone = { exec: true }; // 担当 常在2：召喚（実行）でなく効果で出す時だけ止める
     if (zone) {
-      out.push({ act: "put", zone });
+      out.push({ act: "put", zone, ...(/^、?自身のターン中、?/.test(c) ? { ownTurn: true } : {}) });
       return;
     }
     // 担当 常在2：「相手は自身の山札からカードを墓地に置くことはできない」→ act "mill"（SoloPlay の place で止める）

@@ -10,6 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -353,7 +354,7 @@ const auraNoAtk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] 
 const equipNoBlk = (s0, id) => id != null && s0.z.battle.some((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].up !== false && s0.cards[w].c && s7Rules(s0.cards[w].c).some((r) => r.k === "noblk" && r.who === "equip" && !r.lbl && !r.cond && !(r.by && Object.keys(r.by).length)));
 const SEGARE_RE = /(?:^|。|\n)相手が、?自身のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーを出す時、相手はそれをかわりにマナゾーンに置き、その後、自分はこのクリーチャーをマナゾーンに置く/; // 担当 常在2：ベイB セガーレ
 const PON_RE = /相手のターンに相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、自分の、ジョーカーズとマナゾーンにあるジョーカーズ・カードが合計(\d+)つ以上なら、相手はかわりにそのクリーチャーを山札の下に置き、その後、このクリーチャーを山札の下に置く/; // 担当 常在2：ベイビーポンの助
-const restrictionsOf = (s0) => {
+const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の点検 1：「このクリーチャーのパワーがN以上なら」を調べる。ないときはこれまでどおり条件つきのまま）
   const out = [];
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
     const c = s0.cards[id];
@@ -363,7 +364,8 @@ const restrictionsOf = (s0) => {
     if (c.up && c.c) playerRestrictions(c.c).forEach((r0) => {
       // 担当 常在2：「このクリーチャーがタップしていれば（していなければ）、〜」はカードのタップで決める
       const tq = r0.cond && r0.cond.match(/^このクリーチャーが(?:タップ(?:し|され)てい(れば)|アンタップしてい(れば)|タップ(?:し|され)ていなければ)$/);
-      const tapOk = tq ? (tq[1] ? !!c.tap : !c.tap) : null;
+      const pq = r0.cond && bs && bs[id] && r0.cond.match(/^このクリーチャーのパワーが(\d+)以上$/); // 中途半端の点検 1：龍聖霊マギア・デル・フィン
+      const tapOk = tq ? (tq[1] ? !!c.tap : !c.tap) : pq ? (bs[id].power || 0) >= +pq[1] : null;
       if (tapOk === false) return;
       const r = tapOk ? { ...r0, cond: null, text: r0.text.replace(/^[^、]*、/, "") } : r0;
       out.push({ w: r.who, t: r.cond && /^これが進化クリーチャー$/.test(r.cond) && evoNowC ? r.text.replace(/^これが進化クリーチャーなら、/, "") : r.text, s: c.n, u: null, c: r.cond && !(/^これが進化クリーチャー$/.test(r.cond) && evoNowC) ? r.cond : "" });
@@ -381,6 +383,8 @@ const restrictionsOf = (s0) => {
   if (s0.atk && s0.atk.id != null && s0.cards[s0.atk.id]) {
     const ac = s0.cards[s0.atk.id];
     if (ac.up && ac.c && !(ac.seal || []).length && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
+    // 中途半端の点検 1：ほかの「このクリーチャーの攻撃中、相手は〜できない」（暴突の虹幻・祝え！冥帝王 ダイジュ・ディダノス・夢の弾丸 ジョリー・ザ・ジョニー）も攻撃中だけの制限に（src/fx/p1.js atkTimeRulesP1）
+    else if (ac.up && ac.c && !(ac.seal || []).length) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && isCreature(x.c)).map((x) => parseInt(x.c.k, 10) || 0)).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
   }
   // 518：《「　」の頂天 クリス＝タブラ＝デ》「自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない」：いまの裏向きの枚数で決める
   s0.z.battle.forEach((id) => {
@@ -960,7 +964,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
     sb: st.z.shield.map((id) => (c(id).under || []).length), // シールドの束：下にあるカードの枚数（束は1つと数える）
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
-    rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
+    rs: restrictionsOf(st, room.bs), // この盤面が与えている行動の制限（相手にも見せる）
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
     ...(wcgOn(st) ? { wcg: 1 } : {}) /* 続き5：ワチャゴナ */,
     ...(st.wstop != null && st.wstop === st.turn ? { wst: 1 } : {}) /* 続き6：ワールド・ストップ */,
@@ -2237,6 +2241,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     s4PlacedRef.current = new Set();
     delete n.desGo; // 担当 zeron：この動きで破壊されて超GR・超次元に戻ったクリーチャー（前の動きの分は消す）
     if (fn(n) === false) return;
+    // 中途半端の点検 1：相手の《爆藍月 スケルハンター》「相手のクリーチャーは、ターンのはじめ以外、アンタップしない」：ターンのはじめ（ターンが進む動き）以外でアンタップした自分のクリーチャーはタップしたまま
+    let skBack = 0;
+    if (vs && prev.turn === n.turn && oppSnapRef.current && (oppSnapRef.current.battle || []).some((o) => o && o.n && !o.sl && oppCard(o.n) && /相手のクリーチャーは、?ターンのはじめ以外、?アンタップしない/.test(String(oppCard(o.n).e || "").normalize("NFKC"))))
+      n.z.battle.forEach((id) => { if (prev.cards[id] && prev.z.battle.includes(id) && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c)) { n.cards[id] = { ...n.cards[id], tap: true }; skBack++; } });
     { const sh2h = prev.z.shield.filter((x) => n.z.hand.includes(x)).length; if (sh2h) { const k = `${n.turn}:${vs ? vsTurnRef.current || "me" : "me"}`; n.shHandT = { k, n: (n.shHandT && n.shHandT.k === k ? n.shHandT.n : 0) + sh2h }; } } // 続き16：このターン手札に加えたシールドの数（起源神クォーク）
     const sbBack = shieldBanUndo(prev, n); // 担当 silent：シールドゾーンに置けない間に増えたシールドは元の場所へ
     // 担当 magnum：マナゾーンのカードをタップせずに出した（百発人形マグナム・早撃人形マグナム）
@@ -2255,6 +2263,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
     tamaCreFix(n);
     let label = label0;
+    if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
     { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
     // 担当 s4：離れるかわりに払って残る置換を選ぶ（動かさずに止めたもの）
@@ -3997,11 +4006,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 担当 leftover-b：このターン「クリーチャーがバトルゾーンを離れない効果を無視する」（鬼槍の一撃の鬼タイム。公式Q&A 34211）か
   const noStayNow = (s) => noStayOn(s, desKey(s.turn, vs, vsTurnRef.current));
+  // 中途半端の点検 1：両方のバトルゾーンの（能力のある）カード。相手のは対戦で届いた盤面から
+  const bothBoardP1 = (s0 = live.current) => [...s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => s0.cards[b].c), ...((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.sl && oppCard(o.n)).map((o) => oppCard(o.n))];
   const place = (s, id, to, o = {}) => {
     let wpn = []; // いっしょに離れるウエポン（装備していたクリーチャーが離れた時）
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 中途半端の点検 1：《ボールぺんぎん》「誰も、山札以外からカードをシールド化できない」（どちらの場でも）
+    if (to === "shield" && from !== "shield" && from !== "deck" && from !== "look" && !o.force && opt.auto) {
+      const pb = bothBoardP1(s).find((x) => /誰も、?山札以外からカードをシールド化できない/.test(String(x.e || "").normalize("NFKC")));
+      if (pb) { s.exlMsg = [...(s.exlMsg || []), `《${pb.n}》の効果で、《${s.cards[id].n}》はシールド化できない`]; return; }
+    }
     // 続き5：《キズグイ変怪》「<鬼タイム>自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない」
     if (from === "shield" && to !== "shield" && !o.force && s.atk && s.atk.id != null && s.z.battle.includes(s.atk.id) && s.cards[s.atk.id] && s.cards[s.atk.id].c && !(s.cards[s.atk.id].seal || []).length && /[<＜]鬼タイム[>＞]自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない/.test(String(s.cards[s.atk.id].c.e || "").normalize("NFKC")) && s.z.shield.length + (vs && oppSnapRef.current ? oppZoneN(oppSnapRef.current, "shield") : s.opp || 0) <= 6) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[s.atk.id].n}》の攻撃中なので、《${s.cards[id].up ? s.cards[id].n : "シールド"}》はシールドゾーンを離れない（鬼タイム）`];
@@ -5257,7 +5273,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 常在2：相手の《卍月 ガ・リュザーク 卍》「相手のターンのはじめに、相手は自身のマナゾーンのカードを3枚までしかアンタップできない」
       const manaCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => (String(oppCard(b.n).e || "").normalize("NFKC").match(/相手のターンのはじめに、相手は自身のマナゾーン(?:にある|の)カードを(\d+)枚までしかアンタップできない/) || [])[1]).filter(Boolean).map(Number).concat(oppSnapRef.current.mcap ? [oppSnapRef.current.mcap] : []).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
       // 担当 常在2：相手の《聖霊龍王 スタルリード》「革命2−自分のシールドが2つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを1体しかアンタップできない」
-      const crCap = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => String(oppCard(b.n).e || "").normalize("NFKC").match(/革命(\d+)\s*[−\-―]\s*自分のシールドが\d+つ以下なら、相手のターンのはじめに、相手は自身のクリーチャーを(\d+)体しかアンタップできない/)).filter((m) => m && (oppSnapRef.current.shield || []).length <= +m[1]).map((m) => +m[2]).reduce((a, v) => (a == null ? v : Math.min(a, v)), null) : null;
+      // 中途半端の点検 1：停滞の信者 ブリトニー・ステイシス・無量大龍 トゥリナーツァッチ・音奏 サプラクション も（src/fx/p1.js untapCapP1）
+      const crCap = vs && oppSnapRef.current ? (() => { const os = oppSnapRef.current; const ob = (os.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)); const ctx = { shieldN: (os.shield || []).length, grN: ob.filter((b) => /GR/.test(oppCard(b.n).t || "")).length }; return ob.map((b) => untapCapP1(oppCard(b.n).e, ctx)).filter((v) => v != null).reduce((a, v) => (a == null ? v : Math.min(a, v)), null); })() : null;
       let crUn = 0;
       let manaUn = 0;
       // 担当 常在2：《ルナ・フォートレス》「バトルゾーンにあるクリーチャーは、ターンのはじめにアンタップされない」・《神化計画完遂》「メカではないクリーチャーはアンタップしない」（両方の場を見る）
@@ -5265,8 +5282,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const noCrUntap = gTexts.some((t) => /(?:^|。)バトルゾーンにあるクリーチャーは、?ターンのはじめにアンタップされない/.test(t));
       const nonMechaLock = gTexts.some((t) => /(?:^|。)メカではないクリーチャーはアンタップしない/.test(t));
       s.untapT = []; // 続き8：このターンのはじめにアンタップした自分のクリーチャー（魔法カオスマントラ）
+      // 中途半端の点検 1：《害悪のカルマ スタバック》《ガイアクラッシュ・クロウラー》「誰も自身のマナゾーンにある呪文（カード）をアンタップできない」（どちらの場でも）
+      const manaSpellLock = bothBoardP1(s).some((x) => /誰も、?(?:自分自身|自身)のマナゾーン(?:にある|の)呪文(?:カード)?をアンタップできない/.test(String(x.e || "").normalize("NFKC")));
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (manaLock && s.cards[id].tap && s.z.mana.includes(id)) return;
+        if (manaSpellLock && s.cards[id].tap && s.z.mana.includes(id) && s.cards[id].c && isSpell(s.cards[id].c)) return;
         if ((noCrUntap || nonMechaLock) && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {}) && (noCrUntap || ![s.cards[id].c, ...(s.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /メカ/.test(r))))) return;
         if (manaCap != null && s.cards[id].tap && s.z.mana.includes(id)) {
           if (manaUn >= manaCap) return;
@@ -5502,6 +5522,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [vsOn]);
   const passTurn = () => {
     if (!vs) return;
+    // 中途半端の点検 1：「誰もターンを追加できない」（「新時代の福音」・頂災混成 セーゼン・ザ・フメイト）・「誰も自身のターンを続けて行うことはできない」（侵略者 ランドヘッド）がどちらかの場にあれば、追加ターンは行わない
+    if ((live.current.xturn || 0) > 0) {
+      const s0 = live.current;
+      const ban = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => s0.cards[b].c), ...((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.sl && oppCard(o.n)).map((o) => oppCard(o.n))].find((c) => xturnBanP1(c));
+      if (ban) change(`《${ban.n}》の効果：ターンを追加できないので、追加ターンは行わない`, (s) => void (s.xturn = 0));
+    }
     if ((live.current.xturn || 0) > 0) {
       // 追加ターン：相手にターンを渡さず、もう一度自分のターン（ターンの終わりの効果が済んでから始まる）
       change("追加ターン：相手にターンを渡さず、もう一度自分のターンを行う", (s) => ((s.xturn = (s.xturn || 0) - 1), (s.inXT = (s.turn || 0) + 1))); // 担当 qa7：inXT＝追加ターンのターン番号
@@ -6350,6 +6376,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.cards[id] && s0.cards[id].c && noBreak(s0.cards[id].c)) (r.breaks = 0), (r.bopts = [{ k: "", n: 0 }]); // 担当 常在2：シールドをブレイクできない
       if (dblBrk && s0.z.battle.includes(id)) (r.breaks = Math.min(99, r.breaks * 2)), (r.bopts = r.bopts.map((o) => ({ ...o, n: Math.min(99, o.n * 2) }))); // 常在2：紫電城 バルザーク（要塞化している間、ブレイクする数を2倍）
       if (r.breaks > 1 && (iaOn(s0) || (vs && oppSnapRef.current && oppSnapRef.current.ia))) (r.breaks = 1), (r.bopts = [{ k: "", n: 1 }]); // 続き5：インパクト・アブソーバー
+      // 中途半端の点検 1：相手の《光神龍ラル・アブゾーバー》《我竜塔最高層 ローズ・キャッスル》「相手のクリーチャーは、攻撃1回につき（1度につき最大）1つしかシールドをブレイクできない」
+      if (r.breaks > 1 && vs && oppSnapRef.current && [...(oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl).map((o) => o.n), ...(oppSnapRef.current.shield || []).filter(Boolean)].some((n) => oppCard(n) && brkOneP1(oppCard(n)))) (r.breaks = 1), (r.bopts = [{ k: "", n: 1 }]);
     });
         // G・リンク：リンクしたゴッドは1体のクリーチャーとして、パワーを合計する（暫定：どちらにも合計を出す）
     const linkSeen = new Set(); // 続き18：3枚・4枚のリンクも、まとまり全部のパワーを足す
@@ -6429,7 +6457,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ok === false) return [];
       return [r];
     });
-  const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules(oppSnapRef.current.rs, false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => restrictRules(r.text).map((x) => ({ ...x, text: r.text })));
+  // 中途半端の点検 1：dynRulesP1 に渡す盤面（me＝自分の墓地の呪文、opp＝相手の手札の数・裏向きのマナ・マナのスノーフェアリー）
+  const p1View = () => {
+    const s0 = live.current;
+    const os = vs ? oppSnapRef.current : null;
+    return {
+      me: { upShieldCres: s0.z.shield.filter((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && isCreature(s0.cards[x].c)).map((x) => s0.cards[x].n), hyperNames: (s0.z.hyper || []).map((x) => s0.cards[x] && s0.cards[x].n).filter(Boolean), graveSpells: s0.z.grave.map((g) => s0.cards[g] && s0.cards[g].c).filter((c) => c && (isSpell(c) || spellFaceOf(c))).map((c) => (isSpell(c) ? { n: c.n, civs: civsOf(c) } : { n: spellFaceOf(c).n || c.n, civs: civsOf({ ...c, ...spellFaceOf(c) }) })) },
+      opp: os ? { handN: typeof os.hand === "number" ? os.hand : null, manaDown: (os.mana || []).filter((m) => m && m.dn).length, manaSnow: (os.mana || []).filter((m) => m && m.n && !m.dn && oppCard(m.n) && [oppCard(m.n), ...(oppCard(m.n).b || [])].some((f) => ((f && f.r) || []).some((r) => /スノーフェアリー/.test(r)))).length } : {},
+    };
+  };
+  const myRules = (ownOnly) => groupRestrictions(condRules(restrictionsOf(live.current), true), vs && oppSnapRef.current && !ownOnly ? condRules(oppSnapRef.current.rs, false) : []) /* 担当 redzone：ownOnly＝相手のカードの制限を入れない */.filter((r) => r.side === "me" && !r.cond).flatMap((r) => dynRulesP1(r.text, p1View()).flatMap((t) => restrictRules(t).map((x) => ({ ...x, text: r.text })))); // 中途半端の点検 1：数で決まる制限をいまの数で（dynRulesP1）
   // 担当 s2：相手のクリーチャー c（相手の盤面 list の o）を、いまの効果 f では選べないか
   const selBanOpp = (c, f, list, o) => {
     const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;
@@ -6515,6 +6552,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             link: isLinked(st, id),
             evo: (c.under || []).length > 0 || /進化/.test((c.c && c.c.t) || ""),
             ign: own.some((b) => atkIgnoreS2(st.cards[b].c, c.c)) || igOfS(st, id).any, // 担当 redzone：「攻撃できない効果をすべて無視する」（メタルモグラ）
+            team: own.map((b) => st.cards[b].c), // 中途半端の点検 1：自分の場のカードが止める攻撃（陽彩・FORBIDDEN STAR）
           }
         : {}),
     };
@@ -10566,6 +10604,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const tt = c && ttAbility(c.c);
     if (!tt || c.tap) return;
     if (sickOf(id)) return flash("このターンに出たので、TT能力は使えません（召喚酔い）", 3000);
+    { // 中途半端の点検 1：《タリスマン・リザード》「誰も、自分自身のクリーチャーのTT能力を使うことはできない」（どちらの場でも）
+      const tb = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => s0.cards[b].c), ...((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.sl && oppCard(o.n)).map((o) => oppCard(o.n))].find((x) => /誰も、?自分自身のクリーチャーのTT能力を使うことはできない/.test(String(x.e || "").normalize("NFKC")));
+      if (tb) return flash(`《${tb.n}》の効果で、TT能力は使えません`, 3000);
+    }
     const ms = s0.z.mana.filter((m) => !s0.cards[m].tap).slice(0, tt.mana);
     if (ms.length < tt.mana) return flash(`タップできるマナが${tt.mana}枚ありません`, 3000);
     change(`《${c.n}》をタップしてTT能力を使う${ms.length ? `（マナ${ms.length}枚をタップ）` : ""}`, (s) => {
@@ -11334,6 +11376,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return [];
         }
         if (!s0.z.deck.length) return [];
+        { const mb = bothBoardP1(s0).find((y) => /誰も山札を見ることはできない/.test(String(y.e || "").normalize("NFKC"))); if (mb) return flash(`《${mb.n}》の効果で、山札を見られません`, 3000), []; } // 中途半端の点検 1：巡霊者メスタポ
         if (vs && oppSnapRef.current && oppSnapRef.current.ndl) return flash("相手の効果で、自分の山札を見られません", 3000), []; // 555：Q.Q.G.QX.・～禁じられた蒸熱～「相手は自身の山札を見れず、表向きにできない」
         if (vs && oppSnapRef.current && oppSnapRef.current.rv1 && !x.rv1) return flash("相手の効果で、山札を見るかわりに上から1枚目を表向きにします", 3000), runStep({ ...x, rv1: 1, n: 1, open: true }); // 563：飛ベル津バサ「曲通風」
         change(`効果：山札の上から${n}枚を${x.open ? "表向きにする（公開）" : "見る"}`, (s) => {
@@ -13895,8 +13938,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
     const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp" && (!r.tapped || s0.cards[b].tap))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me" && (!r.tapped || o.tap))) : []), ...(vs && oppSnapRef.current && oppSnapRef.current.nst ? [{ who: "opp", all: false }] : [])]; // 430：nst
     const banOf = (c) => sbn.some((r) => (!r.spell || isSpell(c)) && (!r.cre || isCreature(c)) && (!r.civ || civsOf(c).includes(r.civ)) && (!r.shMin || s0.z.shield.length >= r.shMin)); // 431：文明・クリーチャーだけ・シールドの数
-    const st1 = brk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !banOf(s0.cards[id].c)) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
-    const gs1 = brk ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
+    const st1 = brk && !stBanAtk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !banOf(s0.cards[id].c)) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
+    const gsBan = !!(vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && gsBanP1(oppCard(s0.oppAtk.by)));
+    const stBanAtk = !!(brk && vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && /誰も、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことはできない/.test(String(oppCard(s0.oppAtk.by).e || "").normalize("NFKC"))); // 中途半端の点検 1：闘匠メサイヤ // 中途半端の点検 1：「このクリーチャーの攻撃中、相手は「G・ストライク」を使えない」（最終勝首領 カツマスター・轟速 ザ・リフル・覇帝なき侵略 レッドゾーンF）
+    const gs1 = brk && !gsBan ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
     if (sb) ids.forEach((id) => sbGrpRef.current.set(id, ids));
     const sb1 = sb && !sbn.some((r) => r.all) ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
     if (!st1.length && !gs1.length && !sb1.length) return;

@@ -15,6 +15,7 @@ const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const [SJ, VJ] = args.filter((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")));
 const { s7Handled, s7Auto } = await import(R + "src/fx/s7.js");
+const { p1Handled } = await import(R + "src/fx/p1.js"); // 点検で直した・確かめた文
 const cards = JSON.parse(fs.readFileSync(R + "public/cards.json", "utf8"));
 const byName = new Map((Array.isArray(cards) ? cards : Object.values(cards)).map((x) => [x.n, x]));
 const texts = JSON.parse(fs.readFileSync(R + "public/cards-text.json", "utf8"));
@@ -63,6 +64,7 @@ const add = (n, t, src) => {
   if (!texts[n] || JOKE.test(t) || JOKE.test(n)) return;
   const key = n + "|" + t; if (seen.has(key)) return; seen.add(key);
   const card = { ...(byName.get(n) || {}), n, e: texts[n][0] };
+  if (p1Handled(t)) return;
   if (src !== "showOnly" && handled(card, t)) return;
   const w = src === "showOnly" ? null : hit(t);
   rows.push({ n, t: String(t).trim(), src, kind: kindOf(t), sure: !w, w });
