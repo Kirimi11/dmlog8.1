@@ -9813,7 +9813,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11246,6 +11246,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const k = oc ? parseInt(String(oc.k || ""), 10) : NaN;
         if (isNaN(k)) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: { word: "オーラ" }, cond: "オーラ（破壊したクリーチャーのコストがわからないので手札へ。小さければ手で出してください）", src: x.src }];
         return [{ k: "modes", n: 1, src: x.src, text: `オーラを1枚、墓地から選ぶ（コスト${k - 1}以下なら出す・そうでなければ手札へ）`, options: [{ text: `コスト${k - 1}以下のオーラを出す`, steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: { word: "オーラ", max: k - 1 }, cond: `コスト${k - 1}以下のオーラ`, src: x.src }] }, { text: `コスト${k}以上のオーラを手札に加える`, steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: { word: "オーラ", min: k }, cond: `コスト${k}以上のオーラ`, src: x.src }] }] }];
+      }
+      case "osealsel": { // 続き7：バロメアレディの黒像「その後、相手は選んだクリーチャーに封印を1つ付ける」（選んだ名前で同じクリーチャーに）
+        const nm = ((fxRef.current && fxRef.current.oppSel) || [])[0];
+        if (!nm) return flash("選んだ相手のクリーチャーがわからないので、封印は付けません", 3000), [];
+        return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "seal", sl: x.n, f: { type: "クリーチャー", nameIn: [nm] }, tapf: null, cond: `《${nm}》`, src: x.src, text: `選んだ《${nm}》に封印を${x.n}つ付ける` }];
       }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
