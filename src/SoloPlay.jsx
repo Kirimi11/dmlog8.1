@@ -9233,7 +9233,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // バトルゾーンのほか、表向きのG城（シールドゾーン）も軽減を与える
     [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test(s0.cards[g].c.t || ""))].forEach((b) => {
       if (b === id) return;
-      reducersOf(s0.cards[b].c).forEach((r, i) => {
+      [...reducersOf(s0.cards[b].c), ...(s0.tmp || []).filter((t) => t && t.id === b).flatMap((t) => { const m = String(t.text || "").match(/「ササゲール(\d+)」/); return m ? reducersOf({ e: `ササゲール${m[1]}`, t: "クリーチャー" }) : []; }) /* 続き9：効果で得た「ササゲール」（大地 コンダマ-2） */].forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;
         if (r.zone && (zAs || zoneOf(s0, id)) !== r.zone) return; // 担当 jsabyss（zAs は担当 zonepay2）：「自分の墓地にある〜の召喚コストを2少なくする」は墓地から使うときだけ
         // ツインパクトの呪文側を唱えるときは、呪文側で条件を見る
