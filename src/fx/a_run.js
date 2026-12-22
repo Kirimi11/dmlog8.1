@@ -141,6 +141,19 @@ export function fxaRun(x, api) {
       api.change("効果：相手のシールドの数を数える", (s) => { s.oppShN0 = n; });
       return [];
     }
+    case "chainDM": {
+      // 続き9：チェーン・デスマッチ：バトルゾーンで一番パワーの大きいクリーチャーと、残りで一番大きいクリーチャーをバトルさせる（同じパワーは先に見つかった方（仮））
+      const snap = api.oppSnap;
+      const own = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !(s0.cards[id].seal || []).length).map((id) => ({ own: true, id, p: powOf(api, s0, id) }));
+      const opp = snap && Array.isArray(snap.battle) ? snap.battle.map((o, i) => { const oc = o && o.n && api.oppCard ? api.oppCard(o.n) : null; return { own: false, id: i, p: oc && /クリーチャー/.test(oc.t || "") && !o.sl ? oppPow(api, o) : null }; }).filter((v) => v.p != null) : [];
+      const all = [...own, ...opp].sort((a, b) => b.p - a.p);
+      if (all.length < 2) return api.flash("バトルさせるクリーチャーが2体そろわないので、バトルしません", 3000), [];
+      const [a, b] = all;
+      if (a.own && b.own) fightOwn(a.id, b.id, api, false);
+      else if (!a.own && !b.own) fxaOact({ k: "oact", to: "battle", fighter: "none" }, { name: x.srcName || "" }, [a.id, b.id], api);
+      else { const me = a.own ? a : b; const op = a.own ? b : a; fxaOact({ k: "oact", to: "battle", fighter: "moved" }, { name: x.srcName || "", moved: [me.id] }, [op.id], api); }
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();

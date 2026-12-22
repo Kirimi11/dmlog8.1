@@ -378,6 +378,7 @@ function cleanText0(e) {
   t = t.replace(/その中から進化ではないクリーチャーを1体、相手に選ばせる。そのクリーチャーを出(?:し、|す。)/g, "【MIRAMIS】。"); // 続き9：ミラクルとミステリーの扉
   t = t.replace(/自分のシールドゾーンから相手にカードを1枚選ばせ、そのカードを表向きにする。それが進化ではないサムライであれば、バトルゾーンに出してもよい。それ以外の場合、そのカードを墓地に置いてもよい。そうした場合、自分の山札の上から1枚目を裏向きのままシールドに加える。/g, "【IZAHAYATE】。"); // 続き9：貴星虫イザハヤテ
   t = t.replace(/バトルゾーンにあるクロスギアを1枚選び、持ち主の墓地に置く。そのプレイヤーは自分自身の山札を見る。その中から進化ではないクロスギアを1枚、そのプレイヤー自身が選び、コストを支払わずにバトルゾーンに出してもよい。その後、山札をシャッフルする。/g, "【AQMEISTER】。"); // 続き9：アクア・マイスター
+  t = t.replace(/バトルゾーンにある一番パワーの大きいクリーチャーを1体選ぶ。その後、バトルゾーンに残っているクリーチャーの中から一番パワーの大きいクリーチャーを1体選ぶ。同じパワーのクリーチャーが2体以上ある場合、そのうちのどちらかを選ぶ。そのクリーチャー同士をバトルさせる。/g, "【CHAINDM】。"); // 続き9：チェーン・デスマッチ
   t = t.replace(/また、「このクリーチャーは攻撃することができない」または「このクリーチャーは相手プレイヤーを攻撃できない」と書かれていても、このターンそのクリーチャーは相手プレイヤーを攻撃することができる。/g, "【PORTALIGN】。"); // 続き8：ミラクル・ポータル
   t = t.replace(/各プレイヤーのクリーチャーを最大1体ずつ選び、持ち主の山札の下に置く。\s*このようにして自身のクリーチャーが選ばれたプレイヤーは、自身の山札の上から、クリーチャーが出るまで表向きにし、そのクリーチャーを出す。\s*その後、そのプレイヤーは、自身の山札をシャッフルする。/g, "【GYAKUTEN】。"); // 続き8：アクア・ギャクテンポインター
   t = t.replace(/このターンにアンタップした自分のクリーチャー1体につき、相手は自身のアンタップしているクリーチャーを1体選び、タップする。/g, "【CHAOSM】。"); // 続き8：魔法カオスマントラ
@@ -2314,6 +2315,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  if (/^【CHAINDM】。?$/.test(String(s0 || "").trim())) return [{ k: "fxa", op: "chainDM", text: "バトルゾーンで一番パワーの大きいクリーチャー2体をバトルさせる" }]; // 続き9：チェーン・デスマッチ
   if (/^【AQMEISTER】。?$/.test(String(s0 || "").trim())) { const dk = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { word: "クロスギア", noEvo: true }, cond: "出す進化ではないクロスギア（山札から）" }, { k: "shuffle" }]; return [{ k: "modes", n: 1, text: "どちらのクロスギアを墓地に置くか", options: [{ text: "自分のクロスギア", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", bottom: false, f: { word: "クロスギア" }, cond: "墓地に置く自分のクロスギア" }, ...dk] }, { text: "相手のクロスギア", steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { word: "クロスギア" }, tapf: null, cond: "クロスギア", text: "相手のクロスギアを1枚選び、墓地に置く" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: dk, text: "相手の画面で相手が：山札から進化ではないクロスギアを1枚出してもよい。その後、山札をシャッフルする" }] }] }]; } // 続き9：アクア・マイスター
   if (/^(?:そのターン|このターン)、自分のエレメント1つに「ササゲール(\d+)」を与える。?$/.test(String(s0 || "").trim())) { const n = String(s0).match(/ササゲール(\d+)/)[1]; return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: `「ササゲール${n}」を与える自分のエレメント` }, { k: "grant", target: "last", f: null, until: "turn", text: `このターン、そのエレメントは「ササゲール${n}」を得る`, power: 0, kws: [`ササゲール${n}`], bplus: 0 }]; } // 続き9：大地 コンダマ-2（軽減は SoloPlay の reducersOf に tmp の「ササゲールN」を足す）
   if (/^シールドを要塞化している城を1枚選び、その城を持ち主の手札に戻す。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, either: true, to: "hand", bottom: false, f: { type: "城" }, cond: "シールドを要塞化している城（どちらのものでも）" }]; // 続き9：ルナ・ミステリーマンション
