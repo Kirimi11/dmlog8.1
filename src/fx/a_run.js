@@ -147,6 +147,11 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "brkdLater": {
+      // 452：「次の自分のターンのはじめまで、相手のクリーチャーが自分のシールドをブレイクした時、〜」の予約（SoloPlay の相手の act 受け取りが s.brkdL を見る）
+      api.change(`効果：${x.text}`, (s) => void (s.brkdL = [...(s.brkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [] }]));
+      return [];
+    }
     case "kenju": {
       // 448：堅珠ノ正裁Z：自分のターンの番号が変わるまで、相手が出したクリーチャーを見張る（SoloPlay の oppEnterFx が s.kenjuL を見る）
       api.change(`効果：${x.text}`, (s) => void (s.kenjuL = [...(s.kenjuL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src }]));
