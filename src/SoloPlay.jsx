@@ -921,6 +921,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
     ...(wcgOn(st) ? { wcg: 1 } : {}) /* 続き5：ワチャゴナ */,
     ...(st.wstop != null && st.wstop === st.turn ? { wst: 1 } : {}) /* 続き6：ワールド・ストップ */,
+    ...(st.mz0 != null && st.mz0 === st.turn ? { mz0: 1 } : {}) /* 続き6：悪魔世界ワルドバロム */,
     ...(iaOn(st) ? { ia: 1 } : {}) /* 続き5：インパクト・アブソーバー（どのクリーチャーにもクロスされていない時、ブレイクは攻撃1回につき1枚） */,
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && c(b).kfT === st.turn && /このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { kfm: 1 } : {}), // 575：スパダチ ケントナークR
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚目を表向きにする/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { rv1: 1 } : {}), // 563：飛ベル津バサ「曲通風」
@@ -9760,7 +9761,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11136,6 +11137,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         );
         return [];
       }
+      case "mzero": // 続き6：悪魔世界ワルドバロム（次の自分のターンのはじめまで、相手のマナの数字は0）
+        change("次の自分のターンのはじめまで、相手のマナゾーンのカードのマナの数字は0", (s) => void (s.mz0 = s.turn));
+        return [];
       case "wstop": // 続き6：ワールド・ストップ（次の自分のターンのはじめまで。s.turn は自分のターンのはじめに1つ進む）
         change("次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを出せない", (s) => void (s.wstop = s.turn));
         return [];
@@ -19296,7 +19300,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           // 水晶ソウルN：裏向きのマナはマナの数字が N になる
           const crys = parseInt((String(c.c.e || "").normalize("NFKC").match(/水晶ソウル\s*(\d+)/) || [])[1], 10) || 0;
           const jb = jobaOn(st, pay.mode); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
-          const paid = pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : 1), 0);
+          const mz0 = !!(vs && oppSnap && oppSnap.mz0); // 続き6：相手の《悪魔世界ワルドバロム》（マナの数字が0）
+          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : 1), 0);
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");

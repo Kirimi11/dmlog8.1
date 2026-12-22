@@ -2623,6 +2623,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^このカードの呪文側を(、?バトルゾーンに置いたまま)?、?コストを支払わずに唱え(てもよい|る)。?$/))) return [{ k: "self", to: "cast", may: q[2] === "てもよい", spellSide: true, stay: !!q[1] }];
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
+    if (/^次の自分のターンのはじめまで、相手のマナゾーンにあるすべてのカードのマナの数字を0にする。?$/.test(s)) return [{ k: "mzero", text: s.replace(/。$/, "") }]; // 続き6：悪魔世界ワルドバロム（SoloPlay：盤面の送りに mz0）
     if (/^次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを展開できない。?$/.test(s)) return [{ k: "wstop", text: s.replace(/。$/, "") }]; // 続き6：ワールド・ストップ（SoloPlay：盤面の送りに wst）
     if (/^負けたクリーチャーのコストと同じ枚数まで、自分の山札の上からカードをマナゾーンに置いてもよい。?$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: true, upTo: true, loserCost: true }]; // 続き6：帝哲人（SoloPlay の bwinFx で n を負けたクリーチャーのコストに）
     if ((q = s.match(/^【OPPH3:([^】]+)】。?$/))) { const st0 = parseBody(q[1] + "。"); const st = Array.isArray(st0) ? st0 : (st0 && st0.steps) || []; return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: `相手の画面で相手が：${q[1]}` }]; } // 続き6：相手の画面で相手が行う（相手から見た本文）
