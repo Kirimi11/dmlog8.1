@@ -4772,6 +4772,7 @@ export function altAbilities(card) {
     } else if ((m = l.match(/^<?キリフダッシュ>?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "kirifuda", n: +m[2], civs: m[1].split("/") });
     else if ((m = l.match(/^S・バック\s*[:−]\s*([^(]*)/))) add({ k: "sback", cond: m[1].trim(), f: parseCond(m[1].trim()) });
     else if ((m = l.match(/^このカードが自分の手札にあり、相手のクリーチャーが(\d+)体以上あれば、この呪文に「S・バック\s*[:：−]\s*([^」]+)」を与える/))) add({ k: "sback", cond: m[2].trim(), f: parseCond(m[2].trim()), oppCr: +m[1] }); // 538：イキナリ・スナイパー
+    else if ((m = l.match(/^多色マナ武装\s*(\d+)\s*[:：]\s*このカードが自分の手札にあり、自分のマナゾーンにカードが(\d+)枚以上あってすべての文明が揃っていれば、このクリーチャーに「スーパー・?S・バック」を与える/))) add({ k: "sback", cond: "どのカードでも（スーパー・S・バック）", f: { loose: true }, superMana: +m[2] }); // 続き20：ザ＝デッドブラッキオ（文明の制約なし。手札にある時だけ）
     // サバキZ：裁きの紋章が自分のシールドゾーンから手札に加えられた時、それを捨ててこのカードをコストを支払わずに使う（S・バックと同じ形）
     else if (/^サバキZ/.test(l) && !out.some((y) => y.k === "sback")) out.push({ k: "sback", sabaki: true, cond: "裁きの紋章", f: { ...parseCond("裁きの紋章"), loose: false } });
     // G・G・G・シビルカウントなど「〜なら、このクリーチャーをコストを支払わずに召喚してもよい」（攻撃時・ターンのはじめ/終わりなどの誘発は除く）
@@ -5648,6 +5649,10 @@ export function staticBuffs(card) {
       }
       if (!power && !kws.length) return;
       if (kws.length === 1 && kws[0] === "S・トリガー" && !power && (unknown || /手札に加える/.test(l))) return; // 続き19：シールド・手札で得る「S・トリガー」（strigGrant で読む）
+      if (unknown && /スーパー・?S・バック/.test(l)) return; // 続き20：altAbilities の sback（superMana）で読む
+      if (unknown && /^(?:[▶►]|[A-Z]{2}[−\-―])?このターン$/.test(condText)) return; // 続き20：「このターン、〜」は1回きりの効果（呪文・JG/TT/SC能力・選んだ時の文。常在ではない）
+      const pg20 = unknown && target === "self" && !power && kws.length && condText.match(/^このクリーチャーのパワーが(\d+)以上$/);
+      if (pg20) { out.push({ label, cond: null, condText: `パワーが${pg20[1]}以上`, neg, unknown: true, target, f, power, kws, per, text: l0.trim(), s6: true, pmin: +pg20[1] }); return; } // 続き20：「このクリーチャーのパワーがN以上なら「W・ブレイカー」を与える」も s6PowGate で効かせる
       out.push({ label, cond, condText, neg, unknown, target, f, power, kws, per, text: l0.trim() });
     });
   out.push(...s3Buffs(card, out)); // 担当 s3：staticBuffs が読めない常在の強化（src/fx/s3.js）

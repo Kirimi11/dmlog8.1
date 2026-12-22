@@ -72,6 +72,7 @@ import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount } from "./fx/evozone.js"; // 担当 evozone
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
+import { powDieAt } from "./fx/c20.js"; // 続き20
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -1576,10 +1577,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!opt.auto || !st.turn || (vs && (vsPhase !== "game" || vsResultRef.current))) return;
     const bs = boardStats(st);
     const dead = Object.keys(bs).filter((id) => st.z.battle.includes(id) && powerCheckedH6(st.cards[id].c, bs[id].base, staticBuffs(st.cards[id].c)) && bs[id].power <= 0 && !(st.cards[id].seal || []).length); // 担当 hunt6：「0000+」で読めるパワーのカード（命運の守護者ティオスなど）も見る
+    const big20 = Object.keys(bs).filter((id) => st.z.battle.includes(id) && !dead.includes(id) && !(st.cards[id].seal || []).length && powDieAt(st.cards[id].c) != null && bs[id].power >= powDieAt(st.cards[id].c)); // 続き20：「パワーがN以上なら、このクリーチャーを破壊する」（フーセンの寅さん）
+    dead.push(...big20);
     const key = dead.length ? `${st.turn}|${dead.join(",")}|${dead.map((id) => bs[id].power).join(",")}` : "";
     if (!dead.length || pow0Ref.current === key) return void (pow0Ref.current = key);
     pow0Ref.current = key; // 「離れない」などで残ったときに、同じ盤面でくり返さない
-    change(`パワーが0以下になったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（状況起因処理）`, (s) => dead.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave")));
+    change(big20.length && big20.length === dead.length ? `パワーが大きくなったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（自身の能力）` : `パワーが0以下になったので${dead.map((id) => `《${st.cards[id].n}》`).join("")}を破壊（状況起因処理）`, (s) => dead.forEach((id) => s.z.battle.includes(id) && place(s, id, "grave")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st]);
   // コインを投げ終わったら、先攻ならそのまま「あなたのターン」
@@ -6148,7 +6151,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sbGrpRef = useRef(new Map());
   const sbackCards = (s0, broken) => {
     const grp = sbGrpRef.current.get(broken) || [];
-    return s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (!a.oppCr || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.nc).length >= a.oppCr) /* 538 */ && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield"))));
+    return s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (!a.oppCr || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.nc).length >= a.oppCr) /* 538 */ && (!a.superMana || (s0.z.mana.length >= a.superMana && ((cv) => ["光", "水", "闇", "火", "自然"].every((x) => cv.includes(x)))(s0.z.mana.flatMap((x) => (s0.cards[x] && s0.cards[x].c ? civsOf(s0.cards[x].c) : []))))) /* 続き20：スーパー・S・バック（多色マナ武装5） */ && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield"))));
   };
 
   // ---------- 攻撃・ブロック ----------

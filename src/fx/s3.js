@@ -425,6 +425,7 @@ export function s3AllBuffs(card) {
       }
       // SV−（サバイバー）：「このクリーチャー」は自分のサバイバーすべて
       if (h.label === "SV" && b.target === "self") (b.target = "all"), (b.f = s3Filter("サバイバー"));
+      if (unknown && (b.kws || []).some((k) => /スーパー・?S・バック/.test(k))) continue; // 続き20：altAbilities の sback（superMana）で読む
       out.push({ label: h.label, cond, condText, neg: negAll, unknown, target: b.target, f: b.f ? { s3f: b.f } : {}, power: b.power, kws: b.kws, per: h.per ? { s3: h.per } : null, bplus: b.bplus, side: b.side, tapOnly: b.tap, s3: true, text: l0, sent: N(s0).replace(/。$/, "") }); // 担当 常在2：書きかえる前の文（ほかの読み取りが「読めた文」と照らす）
     }
   }
