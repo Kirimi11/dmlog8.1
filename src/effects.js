@@ -2236,7 +2236,7 @@ function parseSentenceCore(s0, ctx) {
   // 「それが「ビビッドロー」を持つカードなら、コストを支払わずに使ってもよい」（見たカードが条件に合えば使う）
   {
     const mv = s.match(/^それが「([^」]+)」を持つカードなら、コストを支払わずに(?:使っ|唱え|召喚し)てもよい。?$/);
-    if (mv) return [{ k: "pick", from: "look", n: 1, may: true, to: "cast", f: { loose: true }, cond: `「${mv[1]}」を持つカード` }];
+    if (mv) return [{ k: "pick", from: "look", n: 1, may: true, to: "cast", f: { txt: mv[1] }, cond: `「${mv[1]}」を持つカード` }]; // 348：テキストにその能力があるカードだけ
   }
   // 探索：「自分の山札から進化クリーチャーを探索し、1枚を公開してから手札に加える」「自分の墓地から〜を探索し、1枚をバトルゾーンに出す」
   {
@@ -3180,6 +3180,9 @@ function parseBody0(text) {
   if (ctx.needShuffle && !steps.some((x) => x.k === "shuffle")) steps.push({ k: "shuffle" });
   // 下に置く手順：置く先はこのクリーチャー。「進化元になれるカード」は進化元の条件で選ぶ
   steps.forEach((x) => {
+    if (x.k === "pick" && x.f && x.f.loose && /^ランダムな/.test(x.cond || "")) { const g = parseFilter(String(x.cond).replace(/^ランダムな/, "")); if (!g.loose) { x.f = g; x.rnd = true; } } // 348：「ランダムなクリーチャー」「ランダムなゴッド」（自分のゾーンからランダムに）
+    if (x.k === "pick" && x.from === "hand" && x.f && x.f.loose && /^または超次元ゾーンにある/.test(x.cond || "")) { const w = String(x.cond).replace(/^または超次元ゾーンにある/, ""); const g = parseFilter(w); if (!g.loose) { x.f = g; x.from2 = "hyper"; x.cond = `${w}（手札か超次元ゾーンから）`; } } // 348：アクア・ジゲンガエシ
+    if (x.k === "pick" && x.f && x.f.loose && /^(?:その)?破壊したクリーチャーよりコストが小さい/.test(x.cond || "")) { const g = parseFilter(String(x.cond).replace(/^(?:その)?破壊したクリーチャーよりコストが小さい、?/, "")); if (!g.loose) x.f = { ...g, dyn: { key: "max", cnt: ["oppSelCost"], add: -1 } }; } // 348：地獄の悪魔龍 デスゲイト（破壊した相手のクリーチャーのコスト）
     if (x.k === "pick" && x.to === "under") {
       if (x.host !== "that") x.host = "self"; // 常在2：host that（出たそのクリーチャーの下）はそのまま
       if (/進化元/.test(x.cond || "")) x.f = { evoSrc: true };
