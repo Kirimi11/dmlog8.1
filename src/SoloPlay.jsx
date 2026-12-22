@@ -11550,7 +11550,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c }, cross: null, ...(x.untap ? { tap: false } : {}) }; // 龍解したウエポンは装備から外れる
           if (/サイキック/.test((fc.c && fc.c.t) || "")) s.awakeL = [...(s.awakeL || []).filter((a) => a.t === s.turn), { t: s.turn, id: x.src }]; // 433：このターン覚醒したサイキック（アンタッチャブル）
         });
-        return [];
+        return x.etb ? [effFor(x.src, "creature")].filter(Boolean) : []; // 続き20：「この進化は召喚として扱う」（大獄の封殺ディアス Z）：裏返した面の「出た時」を使う
       }
       case "decksw": {
         // 続き14：山札の上から(pos+1)枚目を横向きにする（相手の《極楽轟破5.S.トラップ》。シャッフルするまで横向き）

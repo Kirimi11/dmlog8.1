@@ -25,5 +25,7 @@ ok(hz[0] && hz[0].k === "pick" && hz[0].from === "mana" && hz[0].to === "tap" &&
 const pp = enterWatchers(findCard("ドラゴニック・ピッピーP'S"));
 ok(pp.some((w) => w.f && w.f.name === "ガイアール・カイザーP'S" && w.steps[0].k === "awlink"), "ピッピーP'S：《ガイアール・カイザーP'S》が出た時も覚醒リンク");
 ok(((effectsOf(findCard("ドラゴニック・ピッピーP'S"), "start") || {}).steps || []).some((y) => y.k === "awlink"), "ピッピーP'S：ターンのはじめの覚醒リンクも残る");
+const dz = (await import("../src/fx/s1.js")).s1Watchers(findCard("大獄の封殺ディアス Z"));
+ok(dz.some((w) => w.steps.some((y) => y.k === "flipself" && y.etb && y.name === "破獄の殲滅者ディアボロス Z")), "ディアス Z：進化は召喚として扱う（裏返した面の出た時を使う）");
 console.log(ng ? `c20 NG ${ng}` : "c20 OK");
 process.exit(ng ? 1 : 0);
