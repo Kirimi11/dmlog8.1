@@ -1496,6 +1496,7 @@ export function parseIf(c0) {
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
   if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
   if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
+  if ((x = c.match(/^このゲーム中(?:に)?、?自分が(?:まだ)?「([^」]+)」を(?:まだ)?使ってい(?:る|れば)?$/))) return { gameOnce: x[1] }; // 続き14：ファイナル・ドロン（使っていれば。「なければ」は neg）
   if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
   if ((x = c.match(/^この(?:呪文|クリーチャー)を「([^」]+)」で(?:唱えた|召喚した|出した|使った)$/))) return { via: x[1] };
   if ((x = c.match(/^相手の手札が(\d+)枚(以上|以下)$/))) return { who: "opp", zone: "hand", n: +x[1], op: x[2] };

@@ -12254,6 +12254,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (c.underCnt) return neg(ud.filter((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")).length >= c.underN); // 続き9：下の〜がN枚以上（ザトー）
       return neg(c.underN ? ud.length >= c.underN : ud.some((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")));
     }
+    if (c.gameOnce) return neg(!!(s0.gOnce && s0.gOnce[c.gameOnce])); // 続き14：このゲーム中に自分が「〜」を使っていれば（まだ使っていなければ：neg）
     if (c.topPow) { // 担当 常在2：いちばんパワーが大きいクリーチャーが自分のもの（同じパワーのクリーチャーがほかにあれば満たさない）
       const bs = boardStats(s0);
       const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c || {})).map((id) => (bs[id] || {}).power || 0).sort((a, b) => b - a);
@@ -12583,6 +12584,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
         const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
+        if (ok && x.c && x.c.gameOnce && x.c.neg) change(`このゲームで「${x.c.gameOnce}」を使った`, (s) => void (s.gOnce = { ...(s.gOnce || {}), [x.c.gameOnce]: true })); // 続き14：ファイナル・ドロン（ゲーム中1回）
         steps[i] = { ...x, ok };
         i++;
         if (!ok) while (i < steps.length && (steps[i].ig === x.g || steps[i].og === x.g)) (steps[i] = { ...steps[i], skipped: true }), i++;

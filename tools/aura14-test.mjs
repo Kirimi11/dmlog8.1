@@ -127,4 +127,6 @@ const jg = S5.s5Watchers(card("仁義の超刃"))[0]; const wd = S1.s1Watchers(c
 ok(jg && jg.steps[0].f.ltThat && wd && wd.steps[0].f.ltThat && /x\.f\.ltName != null/.test(src), "相手のクリーチャーよりコストが小さい（仁義の超刃・採菌医 ウォンド）");
 ok(scr && scr.steps[1].atkNow && gn && gn.steps[0].c.linked && gn.steps[1].k === "tapself", "攻撃しているクリーチャーを破壊（スクリーム）・リンクしている時（ガナストラ）");
 ok(E.parseFilter("光、火、または自然の呪文").civ.length === 3, "光、火、または自然の呪文");
+const fd = S1.s1Watchers(card("最終神聖牙 PIG パンク"))[0];
+ok(fd && fd.steps[0].c.gameOnce === "ファイナル・ドロン" && fd.steps[0].c.neg && /x\.c\.gameOnce && x\.c\.neg\) change/.test(src), "ファイナル・ドロン：ゲーム中1回");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
