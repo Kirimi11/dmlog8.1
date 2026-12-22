@@ -68,4 +68,10 @@ ok(grq[0] && grq[0].steps[0].k === "decksw" && grq[0].steps[0].zone === "gr", "G
 const gre = (E.effectsOf(card("G.R.QX."), "end") || {}).steps || [];
 ok(gre[0] && gre[0].k === "modes" && gre[0].options.length === 3 && gre[0].options[1].steps[0].steps[0].k === "zonetop", "G.R.QX.：ターンの終わりに相手の山札か超GRの上をマナへ");
 ok(/prev\.cards\[id\]\.sw && !n\.z\.gr\.includes\(id\)/.test(src), "横向きのカードが超GRを離れたら負け");
+// 続き14：獣軍隊 フォック・秘王邪伏 メモッタ
+const fo = (E.effectsOf(card("獣軍隊 フォック"), "creature") || {}).steps || [];
+ok(fo[0] && fo[0].k === "raceadd" && fo[0].race === "ゲリラ・コマンド" && fo[0].until === "turn", "フォック：このターン、種族にゲリラ・コマンドを追加");
+const hm = (E.effectsOf(card("秘王邪伏 メモッタ"), "creature") || {}).steps || [];
+ok(hm[0] && hm[0].k === "top" && hm[0].up && hm[0].to === "shield" && hm[1] && hm[1].k === "memotta", "秘王邪伏 メモッタ：表向きでシールド化して、クリーチャーならそれになる");
+ok(/case "memotta": \{[\s\S]{0,1200}memoSh: sh/.test(src) && /bc\.memoSh != null && prev\.z\.shield\.includes\(bc\.memoSh\)/.test(src), "シールド化したシールドが離れたら手札に戻す");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

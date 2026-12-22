@@ -59,6 +59,7 @@ export function pre_e(s0, ctx) {
   if (s === "そうしたら、その選んだ方の上から1枚目を、持ち主のマナゾーンに置いてもよい") return [{ k: "note", text: "（上の選択で処理した）" }];
   if ((m = s.match(/^(?:5\.S\.D\.[:：])?相手は自身の山札の上から(\d+)枚目を横向きにする$/))) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手は自分の山札の上から${m[1]}枚目を横向きにする`, steps: [{ k: "decksw", pos: +m[1] - 1, text: `山札の上から${m[1]}枚目を横向きにする` }] }]; // 続き14：極楽轟破5.S.トラップ（SoloPlay の decksw）
   if ((m = s.match(/^(?:その|この)ターン、自分のクリーチャーすべての種族に([^、。]+?)を追加する$/))) return [{ k: "raceadd", race: m[1], until: "turn", text: `このターン、自分のクリーチャーすべての種族に${m[1]}を追加する` }]; // 続き14：獣軍隊 フォック（SoloPlay の raceadd。become と同じ cp で期限に戻す）
+  if (s === "【MEMOTTA】") return [{ k: "memotta", text: "シールド化したのが進化ではないクリーチャーなら、このクリーチャーはそのクリーチャーになる（ブロッカー・ターンの終わりにアンタップ・そのシールドが離れたら手札へ、を持つ）" }]; // 続き14：秘王邪伏 メモッタ
   if ((m = s.match(/^【E:RNDSHG(\d+)】$/))) return [{ k: "all", from: "shield", to: "grave", rnd: +m[1], f: {}, cond: `シールド${m[1]}つ（相手が選ぶ：ランダム）`, may: false, text: `相手が自分のシールドを${m[1]}つ選び（ランダム）、墓地に置く` }];
   if (s === "【E:MOVEDCR】") return [{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, onlyMoved: true, etb: true, cond: "こうして墓地に置いたクリーチャー", may: false, text: "こうして墓地に置いたクリーチャーをすべて出す" }];
   if (s === "【E:SHLOOK】") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見るシールド（手札に加える・S・トリガーは使えない）", text: "自分のシールドを1つ見て、手札に加える（S・トリガーは使えない）" }];
