@@ -21,6 +21,9 @@ export function normC7(t) {
   s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
   s = s.replace(/このようにして捨てた手札1枚につき、相手のクリーチャーを1体選び、相手はそれを自身の山札の上または下に置く。/g, "【C7:TOPBOTN】。"); // 315：頻波羅 ビリヤ棒ドッド
   s = s.replace(/その中から、コスト(\d+)以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい。/g, "【C7:DIFOWN:$1】。"); // 315：魔誕の邪将クエイクス
+  // 333：相手の墓地にある呪文を唱える（その後、持ち主の山札の下へ）
+  s = s.replace(/相手の墓地にある呪文を1枚、?(?:自分が)?コストを支払わずに唱えてもよい。(?:そうした場合、その後、相手はそのカードを自身の山札の一番下に置く|そうしたら、唱えた後、相手はそれを墓地のかわりに山札の下に置く|その後、そのカードを持ち主の山札の一番下に置く|そうしたら、その呪文を相手の山札の一番下に置く)。/g, "【C7:OCASTG:1:bot】。");
+  s = s.replace(/相手の墓地にある呪文を(\d+)枚まで、自分がコストを支払わずに唱える。それらの呪文をすべて唱えた後、相手は好きな順序で山札の下に置く。/g, "【C7:OCASTG:$1:bot】。");
   // 318：「こうして見せた（墓地に置いた）カード1枚につき、そのカードのコスト以下の〜を1体」：1枚ずつ、そのコストを上限にして選ぶ
   s = s.replace(/こうして見せた手札1枚につき、その手札それぞれのコスト以下の相手のクリーチャーをバトルゾーンから1体選び、持ち主の手札に戻す。/g, "【C7:EACHCOST:jet】。");
   s = s.replace(/こうして墓地に置いたカード1枚につき、そのカードのコスト以下のサイキック・クリーチャーを1体、自分の超次元ゾーンから出してもよい。/g, "【C7:EACHCOST:psy】。");
@@ -196,6 +199,7 @@ function extraC7(s, ctx) {
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
   if ((m = s.match(/^【C7:DIFOWN:(\d+)】$/))) return [{ k: "fxc7", op: "difown", max: +m[1], text: `その中から、コスト${m[1]}以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい` }]; // 315
   if ((m = s.match(/^【C7:EACHCOST:(jet|psy)】$/))) return [{ k: "fxc7", op: "eachcost", tpl: m[1], text: m[1] === "jet" ? "見せた手札1枚につき、そのコスト以下の相手のクリーチャーを1体、持ち主の手札に戻す" : "墓地に置いたカード1枚につき、そのコスト以下のサイキック・クリーチャーを1体、超次元ゾーンから出してもよい" }]; // 318
+  if ((m = s.match(/^【C7:OCASTG:(\d+):(bot)?】$/))) return [{ k: "fxc7", op: "ocastg", n: +m[1], bot: !!m[2], text: `相手の墓地にある呪文を${m[1] === "1" ? "1枚" : `${m[1]}枚まで`}、コストを支払わずに唱える（その後、持ち主の山札の下へ）` }]; // 333
   if (s === "【C7:TOPBOTN】") return [{ ...pickC7("battle", 1, "topbot", { type: "クリーチャー" }, "クリーチャー", "捨てた手札1枚につき、相手のクリーチャーを1体選ぶ（持ち主が山札の上か下に置く）"), dynN: "movedN" }]; // 315
   if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
   if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
@@ -488,6 +492,21 @@ export function fxc7Run(x, api) {
     case "deswatch": // 322：このターンの間、相手のクリーチャーが破壊されるたびに手順を使う（SoloPlay の oppLossFx）
       api.change(`効果：${x.text}`, (s) => (s.desW = [...(s.desW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, steps: x.steps || [], name: x.srcName || "効果" }]));
       return [];
+    case "ocastg": { // 333：相手の墓地の呪文を選んで唱える（ocast）。唱えた呪文は相手の画面で山札の下へ
+      const og = ((api.oppSnap && api.oppSnap.grave) || []).map((o) => (o && typeof o === "object" ? o.n : o)).filter((n) => n && api.oppCard && api.oppCard(n) && /呪文/.test(String(api.oppCard(n).t || "")));
+      if (!api.vs) return api.flash("一人回しでは、相手の墓地がわからないので省略します", 3000), [];
+      if (!og.length) return api.flash("相手の墓地に呪文がありません", 3000), [];
+      const uniq = [...new Set(og)];
+      const st = [];
+      for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
+      return api.insert(st);
+    }
+    case "ocastbot": { // 333：直前に唱えた相手の呪文を、相手の画面で墓地から山札の下へ
+      const nm2 = api.cur && api.cur.ocastName;
+      if (!nm2) return [];
+      sendC7(api, x, "namebot", { nm: nm2 }, `唱えた《${nm2}》を山札の下に置く`);
+      return [];
+    }
     case "eachcost": { // 318：動かしたカード1枚ずつ、そのコストを上限にした手順を続ける
       const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
       if (!mv.length) return [];
@@ -802,6 +821,12 @@ export function fxc7Recv(m, api) {
       if (id == null) return fl("対象がありませんでした");
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
+    }
+    case "namebot": { // 333：名前のカードを墓地から山札の下へ（相手が唱えた、自分の呪文）
+      const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
+      if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
+      api.change(`${by}の効果：《${m.nm}》を墓地から山札の下に置く`, (s) => api.place(s, g, "deck", { bottom: true }));
+      return [];
     }
     case "steps": // 311：相手のカードの効果を、自分の盤面で自分が選んで動かす
       if (!Array.isArray(m.steps) || !m.steps.length) return fl("動かすものがありませんでした");

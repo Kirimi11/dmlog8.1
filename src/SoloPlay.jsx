@@ -15577,6 +15577,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               data-cpupick={j === 0 ? 1 : undefined}
                               onClick={() => {
                                 change(`効果：《${o.n}》を、相手の墓地からコストを支払わないで唱える（《${x.by || fx.name || ""}》の効果）`, () => {}); // 「効果：《X》を〜で唱える」の形：相手の「相手が呪文を唱えた時」にも伝わる
+                                fxRef.current = { ...(fxRef.current || {}), ocastName: o.n }; // 333：唱えた呪文の名前（続く「山札の下に置く」で使う）
                                 fxNext(ocastSteps(o.c, o.n, effectsOf, stepLabel).map((y) => ({ ...y, src: fx.src })));
                               }}
                               style={{ display: "block", width: "100%", textAlign: "left", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: `1.5px solid ${P.accent}`, background: P.tray, color: P.text, fontSize: 11.5, fontFamily: "inherit", cursor: "pointer", lineHeight: 1.45 }}
@@ -15588,7 +15589,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       ))}
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      <button onClick={() => fxNext([], true)} style={sbtn(false)}>
+                      <button onClick={() => ((fxRef.current = { ...(fxRef.current || {}), ocastName: null }), fxNext([], true))} style={sbtn(false)}>
                         唱えない
                       </button>
                     </div>
