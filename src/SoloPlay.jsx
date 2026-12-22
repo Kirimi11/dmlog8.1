@@ -920,6 +920,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
     ...(wcgOn(st) ? { wcg: 1 } : {}) /* 続き5：ワチャゴナ */,
+    ...(st.wstop != null && st.wstop === st.turn ? { wst: 1 } : {}) /* 続き6：ワールド・ストップ */,
     ...(iaOn(st) ? { ia: 1 } : {}) /* 続き5：インパクト・アブソーバー（どのクリーチャーにもクロスされていない時、ブレイクは攻撃1回につき1枚） */,
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && c(b).kfT === st.turn && /このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { kfm: 1 } : {}), // 575：スパダチ ケントナークR
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚目を表向きにする/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { rv1: 1 } : {}), // 563：飛ベル津バサ「曲通風」
@@ -3907,8 +3908,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return;
     }
     // 続き5：《族長の魂友 ワチャゴナ》：D2フィールドを出せない
-    if (to === "battle" && from !== "battle" && !o.force && s.cards[id] && /D2フィールド/.test((s.cards[id].c && s.cards[id].c.t) || "") && (wcgOn(s) || (vs && oppSnapRef.current && oppSnapRef.current.wcg))) {
-      s.exlMsg = [...(s.exlMsg || []), `《族長の魂友 ワチャゴナ》の効果で、D2フィールド《${s.cards[id].n}》はバトルゾーンに出せない`];
+    if (to === "battle" && from !== "battle" && !o.force && s.cards[id] && /D2フィールド/.test((s.cards[id].c && s.cards[id].c.t) || "") && (wcgOn(s) || (vs && oppSnapRef.current && (oppSnapRef.current.wcg || oppSnapRef.current.wst)))) {
+      s.exlMsg = [...(s.exlMsg || []), `${vs && oppSnapRef.current && oppSnapRef.current.wst && !wcgOn(s) && !oppSnapRef.current.wcg ? "相手の《ワールド・ストップ》" : "《族長の魂友 ワチャゴナ》"}の効果で、D2フィールド《${s.cards[id].n}》はバトルゾーンに出せない`];
       return;
     }
     // 571：《豪勇者「猛攻の面」》マナ武装5：自分の自然のクリーチャーは、破壊される時、かわりにマナゾーンに置く
@@ -6550,6 +6551,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     myBwinRef.current = `${s0.turn}:${vsTurnRef.current || "me"}`; // 担当 常在2：このターン、自分のクリーチャーがバトルに勝った
     if (!opt.auto || !s0.cards[id] || zoneOf(s0, id) !== "battle") return;
     const effs = [effFor(id, "bwin")];
+    // 続き6：《帝哲人＜声出していけヨ！＞》「負けたクリーチャーのコストと同じ枚数まで、自分の山札の上からカードをマナゾーンに置いてもよい」（負けたクリーチャーのコストは bwinDiffRef.lc）
+    { const bd = bwinDiffRef.current; const lc = bd && bd.id === id && bd.t === s0.turn ? bd.lc : null; const fixY = (y) => (y && y.loserCost ? (lc > 0 ? { ...y, k: "top", n: lc, up: false, tap: false, to: "mana", may: true, upTo: true } : { ...y, n: 0 }) : y); const fixE = (e) => (e && e.steps ? { ...e, steps: e.steps.map(fixY), ...(e.split ? { split: e.split.map(fixE) } : {}) } : e); effs[0] = fixE(effs[0]); }
     s0.z.battle.forEach((w) => {
       const wc = s0.cards[w];
       if (!wc.up || !wc.c) return;
@@ -7942,7 +7945,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (oppSnap && oppSnap.shield.length) vsSend({ t: "act", by: live.current.cards[wid].n, text: "マスター・マッハファイター：シールドを1つブレイクする", who: "rand", zone: "shield", n: 1, to: "hand", brk: true });
         }
         // バトルに勝った時（バラギアラ-MAX など）
-        if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) (bwinDiffRef.current = { t: live.current.turn, id: wid, d: m.bd != null ? m.bd : null }), bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
+        if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) (bwinDiffRef.current = { t: live.current.turn, id: wid, d: m.bd != null ? m.bd : null, lc: costOf((oppCard(m.mine) || {})) }), bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
         if (wid) setTimeout(() => s1BattleFx(wid), 0); // 担当 s1：バトルする時
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
@@ -8683,7 +8686,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.oppAtk = false;
     });
     // バトルに勝った時／負けた時
-    if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && ((bwinDiffRef.current = { t: live.current.turn, id: myId, d: Number.isFinite(mpX - apX) ? mpX - apX : mpX > apX ? 1e9 : null }), bwinFx(myId)), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
+    if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && ((bwinDiffRef.current = { t: live.current.turn, id: myId, d: Number.isFinite(mpX - apX) ? mpX - apX : mpX > apX ? 1e9 : null, lc: costOf(atkCard || {}) }), bwinFx(myId)), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
     if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
     if (a.blocked === myId && !myDies && /このクリーチャーが攻撃またはブロックした後、その攻撃の後でこのクリーチャーを破壊する/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する" }), 50); // 常在2：凶鬼82号 ツリドン
@@ -9757,7 +9760,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11133,6 +11136,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         );
         return [];
       }
+      case "wstop": // 続き6：ワールド・ストップ（次の自分のターンのはじめまで。s.turn は自分のターンのはじめに1つ進む）
+        change("次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを出せない", (s) => void (s.wstop = s.turn));
+        return [];
       case "bslay": { // 続き6：ブラック・スレイヤー「このターン、自分のクリーチャーをブロックした相手クリーチャーはすべて、バトルに勝っても持ち主の墓地に置かれる」
         const k = `${s0.turn}:${vsTurnRef.current || "me"}`;
         change("このターン、自分のクリーチャーをブロックした相手のクリーチャーは、バトルのあと墓地へ", (s) => void (s.bslT = k));
@@ -11813,6 +11819,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         continue;
       }
       // Dスイッチ：ゲーム中にもう使っていたら、この能力は使えない
+      if (x.k === "dsw" && vs && oppSnapRef.current && oppSnapRef.current.wst) { // 続き6：相手の《ワールド・ストップ》
+        flash("相手の《ワールド・ストップ》の効果で、Dスイッチは使えません", 3000);
+        steps[i] = { ...x, skipped: true };
+        i++;
+        while (i < steps.length && steps[i].ifPrev) (steps[i] = { ...steps[i], skipped: true }), i++;
+        continue;
+      }
       if (x.k === "dsw" && live.current.cards[x.src] && live.current.cards[x.src].dsw) {
         flash("Dスイッチはこのゲームでもう使ったので、使えません", 3000);
         steps[i] = { ...x, skipped: true };
