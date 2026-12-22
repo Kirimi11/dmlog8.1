@@ -5644,7 +5644,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const jSwaps = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
     if (!at || !jSwapOpenH5(s0.atk) || !atkKindOpen(s0.atk, "jchange")) return []; // 担当 revswap：離れた・革命チェンジで入れ替わった後も使えない。担当 hunt5：入れ替えて出たクリーチャーは「攻撃する時」をもう一度使えない（同じ攻撃で何度も入れ替えられて止まらなかった）
-    return altAbilities(at.c)
+    const gj = (s0.tmp || []).filter((t) => t.id === s0.atk.id).flatMap((t) => t.kws || []).map((k) => String(k).match(/^Jチェンジ(\d+)$/)).filter(Boolean).map((m) => ({ k: "jchange", n: +m[1], word: "ジョーカーズ" })); // 376：効果で与えた「Jチェンジ」（ヤッタレ塾長）
+    return [...altAbilities(at.c), ...gj]
       .filter((a) => a.k === "jchange" || a.k === "jclimb")
       .flatMap((a) => {
         const zone = a.k === "jchange" ? "mana" : "grave";
