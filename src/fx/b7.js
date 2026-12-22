@@ -269,6 +269,8 @@ export function condB7Ok(b, s0, api) {
       return api.vs ? !!os && (os.dsh || 0) >= b.n : false;
     case "oppEn":
       return api.vs ? !!os && (os.en || 0) >= b.n : false;
+    case "entName":
+      return me.ent.some((id) => s0.cards[id] && String(s0.cards[id].n || "").includes(b.name)); // 続き12：このターン、その名前のクリーチャーが出ていた
     case "oppHy":
       return api.vs ? !!os && (os.hy || 0) > 0 : false; // 続き12：一人回しは相手がいないので出ていない
     case "graveSum": {

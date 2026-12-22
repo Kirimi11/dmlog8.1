@@ -5010,16 +5010,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // バトルゾーンのカードの「自分のターンのはじめに」「自分のターンの終わりに」を待機に入れる
   // バトルゾーンのほか、「このクリーチャーが自分の墓地にあれば」などは墓地・マナ・超次元・手札のカードも
   const WHEN = { start: /自分のターンのはじめ/, end: /(?:自分の|各)ターンの終わり/, oppend: /(?:相手の|各)ターンの終わり/ };
+  const tzIs = (c, kind, z) => { const t = trigZone(c, kind); return t === z || (t === "handgrave" && (z === "hand" || z === "grave")); }; // 続き12：手札または墓地で働く
   const trigEffs = (kind) => {
     const s0 = live.current;
     return ["battle", "grave", "mana", "hyper", "hand", "shield"].flatMap((z) =>
       s0.z[z]
         // 零龍星雲の儀は、条件を盤面で確かめて別に聞く（ritEff）ので、ここには入れない
         .filter((id) => !/零龍星雲/.test((s0.cards[id].c && s0.cards[id].c.t) || ""))
-        .filter((id) => (trigZone(s0.cards[id].c, kind) === z || (z === "battle" && (soulFor(id, kind).length || svFor(id, kind).length))) && (z !== "shield" || s0.cards[id].up) && !(z === "battle" && (s0.cards[id].seal || []).length && isCreature(s0.cards[id].c))) // 封印の付いたクリーチャーは能力がない（116.2a）
+        .filter((id) => (tzIs(s0.cards[id].c, kind, z) || (z === "battle" && (soulFor(id, kind).length || svFor(id, kind).length))) && (z !== "shield" || s0.cards[id].up) && !(z === "battle" && (s0.cards[id].seal || []).length && isCreature(s0.cards[id].c))) // 封印の付いたクリーチャーは能力がない（116.2a）
         .map((id) => {
           const e = effFor(id, kind);
-          if (e && z !== "battle" && e.steps.some((x) => x.k === "if" && x.c && (x.c.a12 || x.c.entN) && !ifOk(x.c, s0, { src: id }))) return null; // 担当 a（12回目）：条件を満たさないときは誘発させない（ラクリマ・クロウラー）
+          if (e && z !== "battle" && e.steps.some((x) => x.k === "if" && x.c && (x.c.a12 || x.c.entN || (x.c.am && x.ig == null && x.og == null) || (x.c.b7 && x.c.b7.zone === z)) && !ifOk(x.c, s0, { src: id }))) return null; // 続き12：手札・墓地で働く「〜あれば、出してもよい」も条件を満たさないときは誘発させない（キヨ＆ヨン＆シー・リベンジ・チャンス） // 担当 a（12回目）：条件を満たさないときは誘発させない（ラクリマ・クロウラー）
           // 富士山ッピングなど「手札にあれば、〜を手札に戻してもよい。そうしたら、このクリーチャーを出す」は代わりのコストの選び方で
           if (z !== "battle" && e && e.steps.some((x) => x.k === "manual")) {
             const a = altCosts(s0.cards[id].c).find((y) => WHEN[kind] && WHEN[kind].test(y.when));
@@ -5108,7 +5109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果を処理しているあいだはドローを待つ
     const later = ssEffs.length > 0 || (effs === null && (live.current.dly || []).some((d) => d.when === "mystart")) /* 担当 askmemo */ || (effs === null && (() => {
       const s1 = live.current;
-      return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => trigZone(s1.cards[id].c, "start") === z && (z !== "shield" || s1.cards[id].up) && !(z === "battle" && (s1.cards[id].seal || []).length && isCreature(s1.cards[id].c))));
+      return ["battle", "grave", "mana", "hyper", "hand", "shield"].some((z) => s1.z[z].some((id) => tzIs(s1.cards[id].c, "start", z) && (z !== "shield" || s1.cards[id].up) && !(z === "battle" && (s1.cards[id].seal || []).length && isCreature(s1.cards[id].c))));
     })());
     // 対戦：相手の「相手のターンのはじめに」の効果（テレスコ＝テレスなど）があれば、それが終わるまでドローを待つ
     // （相手はアンタップのあとに送る osgo を受けてから効果を処理し、終わったら osdone を返す）
