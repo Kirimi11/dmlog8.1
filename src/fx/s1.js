@@ -7,6 +7,7 @@
 // 本文が読めない能力は { k: "manual" } にして、誘発したことだけは知らせる（手で処理）
 // ほかの担当がすでに読んでいる書き方（enterWatchers・manaWatchers・TRIG など）は handledElsewhere で除く
 import { qa5FoeMinusBody } from "./qa5.js"; // 担当 qa5
+import { btimeLine } from "./btime.js"; // 続き16
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { isMultiCard } from "./twin.js"; // 担当 twin
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle
@@ -116,7 +117,8 @@ function handledElsewhere(l) {
       /* 読めない */
     }
   }
-  if (!r && /^この(?:クリーチャー|呪文)を(?:召喚す|唱え)る時、/.test(l)) { try { r = selfReductions(c).some((x) => x.k === "act"); } catch { /* 読めない */ } } // 続き14：召喚する時に戻して・タップしてコストを下げるもの（ジョット・ガン・ジョラゴン）は使う画面の軽減で処理する
+  if (!r && /^この(?:クリーチャー|呪文)を(?:召喚す|唱え)る時、/.test(l)) { try { r = selfReductions(c).some((x) => x.k === "act" || x.k === "after"); } catch { /* 読めない */ } } // 続き14：召喚する時に戻して・タップしてコストを下げるもの（ジョット・ガン・ジョラゴン）は使う画面の軽減で処理する
+  if (!r && btimeLine(l)) r = true; // 続き16：バトルする時のパワー・勝ち（src/fx/btime.js）
   if (!r && /がバトルする時、(?:その(?:バトル|ターン)|このターン)/.test(l)) { try { r = s3BattleBuffs(c).length > 0; } catch { /* 読めない */ } } // 続き14：バトルする時のパワー
   for (const k of trigKindsS1()) {
     if (r) break;

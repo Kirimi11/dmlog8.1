@@ -4874,6 +4874,30 @@ export function selfReductions(card) {
   const out = [];
   const raw = String(card.e).normalize("NFKC");
   if (/この呪文を唱える時、自分の墓地にあるカードを好きな枚数、超次元ゾーンに置いてもよい。こうして超次元ゾーンに置いたカード1枚につき、この呪文を唱えるコストを1少なくする/.test(raw.replace(/\s+/g, ""))) out.push({ k: "act", act: "hyper", from: "grave", f: {}, per: 1, red: 1, any: true, what: "墓地のカード", text: "墓地のカードを超次元ゾーンに置いて軽減" }); // 続き5：ボルメテウス・ミリオン・ブレイン（コストは1以下にならない：画面で）
+  // 続き16：「自分の、手札、クリーチャー、タマシード、シールドを、最大1つずつ選び、墓地に置いてもよい。こうして選んだ数だけ」（テラ・スザーク）・「手札またはシールドゾーンのカードを、最大1枚ずつ墓地に置いてもよい」（ウコン大丸）
+  {
+    const gm = raw.replace(/\s+/g, "").match(/このクリーチャーを召喚する時、自分の、?(.{2,30}?)を、最大1(?:枚|つ)ずつ(?:選び、)?墓地に置いてもよい。こうして(?:墓地に置いた(?:カード)?1枚につき|選んだ数だけ)、このクリーチャーの召喚コストを(\d+)少なくする/);
+    if (gm) {
+      const G = { 手札: { z: "hand" }, シールド: { z: "shield" }, シールドゾーン: { z: "shield" }, クリーチャー: { z: "battle", f: { type: "クリーチャー" } }, タマシード: { z: "battle", f: { type: "タマシード" } } };
+      const parts = gm[1].replace(/のカード$/, "").split(/、|または/).map((p) => p.replace(/のカード$/, ""));
+      const groups = parts.map((p) => (G[p] ? { ...G[p], label: p.replace(/ゾーン$/, "") } : null));
+      if (groups.length > 1 && groups.every(Boolean)) out.push({ k: "act", act: "grave", from: groups[0].z, groups, f: {}, any: true, per: 1, red: +gm[2], max: groups.length, n: 1, what: parts.join("・"), text: gm[0] });
+    }
+  }
+  // 続き16：龍素記号Mj リンシャンカイホ「自分の墓地にある呪文を好きな数、山札に加えてシャッフルしてもよい。こうして山札に加えた呪文1枚につき、召喚コストを1少なくする」
+  {
+    const dm = raw.replace(/\s+/g, "").match(/この(?:クリーチャー|呪文)を(?:召喚す|唱え)る時、自分の墓地にある(.{1,12}?)を好きな数、山札に加えてシャッフルしてもよい。こうして山札に加えた.{1,12}?1(?:枚|体)につき、この(?:クリーチャーの召喚|呪文の)コストを(\d+)少なくする/);
+    if (dm) out.push({ k: "act", act: "deckShuf", from: "grave", f: parseFilter(dm[1]), any: true, per: 1, red: +dm[2], n: 1, what: dm[1], text: dm[0] });
+  }
+  // 続き16：聖霊龍騎サンブレード・NEX「このクリーチャーを召喚する時、コストを2少なくしてもよい。そうしたら、相手は自身の山札の上から1枚目をシールド化してもよい」（使ったら後の手順を待機へ）
+  {
+    const am = raw.replace(/\s+/g, "").match(/このクリーチャーを召喚する時、コストを(\d+)少なくしてもよい。そうしたら、(相手は[^。]+。)/);
+    if (am) {
+      let st = [];
+      try { st = (effectsOf({ n: card.n, t: "呪文", e: am[2], k: 0, c: card.c }, "spell") || {}).steps || []; } catch { st = []; }
+      if (st.length && !st.some((y) => y.k === "manual")) out.push({ k: "after", red: +am[1], after: st, afterText: am[2].replace(/。$/, ""), text: am[0] });
+    }
+  }
   if (/ハイパーエナジー/.test(raw)) out.push({ k: "act", act: "tap", from: "battle", f: { type: "クリーチャー" }, per: 1, red: 2, any: true, untapped: true, what: "コストが異なるクリーチャー", text: "ハイパーエナジー" });
   for (const l0 of cleanText(card.e).split("\n")) {
     let l = l0.trim();

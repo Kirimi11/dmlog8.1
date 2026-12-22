@@ -1,0 +1,33 @@
+// 続き16：召喚する時の軽減（1つずつ・山札に加えてシャッフル・軽減の後の手順）とバトルする時のパワー・勝ち（src/fx/btime.js）
+import { selfReductions } from "../src/effects.js";
+import { btimeMods, btimeLine } from "../src/fx/btime.js";
+import { s1Watchers } from "../src/fx/s1.js";
+import { findCard } from "./cpu-cards.mjs";
+let ng = 0;
+const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
+const sr = (n) => selfReductions(findCard(n));
+ok(sr("「双斬」の鬼 ウコン大丸＆サコン大丸").some((r) => r.k === "act" && r.groups && r.groups.length === 2 && r.max === 2), "ウコン大丸");
+ok(sr("テラ・スザーク ＜ロマノフ.Star＞").some((r) => r.k === "act" && r.groups && r.groups.length === 4), "テラ・スザーク");
+ok(sr("龍素記号Mj リンシャンカイホ").some((r) => r.k === "act" && r.act === "deckShuf" && r.from === "grave"), "リンシャンカイホ");
+ok(sr("聖霊龍騎サンブレード・NEX").some((r) => r.k === "after" && r.red === 2 && r.after[0].k === "oact"), "サンブレード");
+const mk = (names, deck = [], hand = []) => {
+  const cards = {};
+  const z = { battle: [], deck: [], hand: [], shield: [1000], mana: [], grave: [] };
+  let i = 0;
+  const add = (n, zone) => { const c = findCard(n); cards[i] = { n: c.n, c, up: true }; z[zone].push(i); return i++; };
+  names.forEach((n) => add(n, "battle"));
+  deck.forEach((n) => add(n, "deck"));
+  hand.forEach((n) => add(n, "hand"));
+  cards[1000] = { n: "s", c: {}, up: false };
+  return { cards, z, turn: 3, tmp: [] };
+};
+{ const s = mk(["JK野郎チョッキー"]); ok(btimeMods(s, 0, { rnd: () => 0.1 }).bonus === 5000 && btimeMods(s, 0, { rnd: () => 0.9 }).bonus === 0, "ジャンケン"); }
+{ const s = mk(["遊びだよ！切札一家なう！"]); ok(btimeMods(s, 0).bonus === 2000, "切札一家なう"); }
+{ const s = mk(["猛菌霊樹レインバレル"], ["猛菌霊樹レインバレル", "JK野郎チョッキー"]); ok(btimeMods(s, 0).bonus === 4000, "レインバレル"); }
+{ const s = mk(["爆獣の式神ブラッキー"], [], ["JK野郎チョッキー"]); ok(btimeMods(s, 0).bonus === 2000, "ブラッキー"); }
+{ const s = mk(["JK野郎チョッキー", "輝く革命 ボルシャック・フレア"]); ok(btimeMods(s, 0, { firstBattle: true, rnd: () => 0.9 }).win && !btimeMods(s, 0, { firstBattle: false, rnd: () => 0.9 }).win, "ボルシャック・フレア"); }
+{ const s = mk(["凶導の堕天ケーキ・カット"]); ok(btimeMods(s, 0).cake, "ケーキ・カット"); }
+for (const n of ["JK野郎チョッキー", "炎舌実況 DJ・ショー", "凶導の堕天ケーキ・カット", "輝く革命 ボルシャック・フレア", "猛菌霊樹レインバレル"]) ok(!s1Watchers(findCard(n)).some((d) => d.ev === "battle" && (d.steps || []).some((y) => y.k === "manual")), `手で処理に出ない：${n}`);
+ok(btimeLine("このクリーチャーがバトルする時、相手とジャンケンして勝敗を決める。自分が勝った場合、そのターン、このクリーチャーのパワーは+5000される。"), "btimeLine");
+console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
+process.exit(ng ? 1 : 0);
