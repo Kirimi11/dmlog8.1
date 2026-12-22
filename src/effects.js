@@ -5551,7 +5551,7 @@ export function staticBuffs(card) {
       let condText = "";
       let neg = false;
       let unknown = false;
-      const cm = l.match(/^(.{2,60}?)(であれば|あれば|なければ|なら|場合)、(.*)$/);
+      const cm = l.match(/^(.{2,60}?)(であれば|あれば|なければ|なら|場合|いれば)、(.*)$/); // 続き18：「〜ていれば」も条件（前は条件が消えて常に効いていた）
       // 「自分のターン中、このクリーチャーのパワーを+5000する」：ターンの条件（「自分の」を対象と読まない）
       const tm0 = !cm && l.match(/^(自分|相手)のターン中(?:、|に、?)(.*)$/);
       if (tm0) {
