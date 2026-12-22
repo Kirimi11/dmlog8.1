@@ -10882,7 +10882,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const top = s0.z.deck[0];
         if (!top || zoneOf(s0, id) !== "hand") return flash("革命0トリガー：山札がないか、手札にこのクリーチャーがありません"), [];
         const tc = s0.cards[top].c;
-        const ok = isCreature(tc) && !isSpell(tc) && !/進化/.test(tc.t || "") && (!x.civs || !x.civs.length || civsOf(tc).some((v) => x.civs.includes(v)));
+        const ok = isCreature(tc) && !isSpell(tc) && !/進化/.test(tc.t || "") && (!x.civs || !x.civs.length || civsOf(tc).some((v) => x.civs.includes(v))) && (!x.word || matchFilter({ word: x.word }, tc, "deck")); // 続き12：word（ミノガミ ＜サガ.Star＞：レクスターズ）
         if (!ok) {
           change(`革命0トリガー：山札の上の《${s0.cards[top].n}》を表向きにした（条件に合わないので、そのまま山札の上へ）`, (s) => (s.cards[top] = { ...s.cards[top], up: false }));
           flash(`革命0トリガー：山札の上は《${s0.cards[top].n}》でした。出せません`, 4000);
