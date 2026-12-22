@@ -4584,6 +4584,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 装備・クロスしていたクリーチャーが離れたら、クロスギアはバトルゾーンに残る（クロスは外れる：303.5）
       // ウエポンは単独でバトルゾーンにいられないので、墓地を経て超次元ゾーンへ戻る（305.3・703.4m・807.4b）
       if (from === "battle") wpn = s.z.battle.filter((g) => s.cards[g].cross === id && /ウエポン/.test((s.cards[g].c && s.cards[g].c.t) || ""));
+      if (from === "battle") c.xGids = s.z.battle.filter((g) => s.cards[g].cross === id && !/ウエポン/.test((s.cards[g].c && s.cards[g].c.t) || "")); // 続き7：離れた時にクロスされていたクロスギア（アイス・メデューサ）
       if (from === "battle") c.xGone = s.z.battle.filter((g) => s.cards[g].cross === id).length; // 436：離れた時にクロスされていたクロスギアの数（巡霊者サーフィー）
       s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: null }));
       delete c.cross;
@@ -9854,7 +9855,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { rumble: 1, selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { xgmove: 1, jishin: 1, rumble: 1, selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11331,6 +11332,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const bn = s0.cards[b].n;
         if (!dn || bn !== dn) return flash(`山札の一番下は《${bn}》でした（選んだ名前${dn ? `《${dn}》` : ""}ではないので、何もしません）`, 4000), [];
         return [{ k: "modes", n: 1, src: x.src, text: `山札の一番下は選んだ《${bn}》でした。見せて山札に加えてシャッフルし、このクリーチャーを裏返しますか`, options: [{ text: "見せてシャッフルし、裏返す", steps: [{ k: "shuffle", src: x.src }, { k: "flipself", src: x.src }] }, { text: "しない", steps: [] }] }];
+      }
+      case "jishin": { // 続き7：地震（直前にタップしたマナの枚数：moved）
+        const t = ((fxRef.current && fxRef.current.moved) || []).length;
+        const pm = t * x.mul;
+        const nb = Math.floor(t / x.per) * x.brk;
+        const f = { type: "クリーチャー", pmax: pm, notKw: "飛行" };
+        const out = [{ k: "all", from: "battle", to: "grave", bottom: false, f, cond: `パワー${pm}以下で「飛行」を持たないクリーチャー`, both: true, src: x.src }, { k: "oact", who: "all", zone: "battle", n: 99, to: "grave", f, tapf: null, cond: `パワー${pm}以下で「飛行」を持たないクリーチャー`, src: x.src, text: `相手のパワー${pm}以下で「飛行」を持たないクリーチャーをすべて破壊する` }];
+        if (nb > 0) out.push(...parseBody(`各プレイヤーは自身のシールドを${nb}つブレイクする。`).map((y) => ({ ...y, src: x.src })));
+        flash(`タップした枚数：${t}枚（パワー${pm}以下を破壊${nb ? `・各プレイヤーはシールドを${nb}つブレイク` : ""}）`, 3500);
+        return out;
+      }
+      case "xgmove": { // 続き7：アイス・メデューサ「このクリーチャーにクロスしてあったクロスギアをすべて、自分の他のクリーチャー1体にクロスしてもよい」（選んだクリーチャー＝moved）
+        const gs = ((s0.cards[x.src] && s0.cards[x.src].xGids) || []).filter((g) => s0.z.battle.includes(g) && s0.cards[g].cross == null);
+        const host = ((fxRef.current && fxRef.current.moved) || []).find((id) => id !== x.src && s0.z.battle.includes(id));
+        if (!gs.length || host == null) return flash("クロスし直すクロスギアかクリーチャーがないので、何もしません", 2500), [];
+        change(`効果：${gs.map((g) => `《${s0.cards[g].n}》`).join("")}を《${s0.cards[host].n}》にクロス`, (s) => gs.forEach((g) => (s.cards[g] = { ...s.cards[g], cross: host })));
+        return [];
       }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
