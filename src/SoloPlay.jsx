@@ -12055,6 +12055,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "crossmoved") {
+      // 570：直前に選んだクロスギアを、いま選んだクリーチャーにクロスする（フルスロット・サージェント）
+      const gs = ((fxRef.current && fxRef.current.moved) || []).filter((g) => st.z.battle.includes(g) && g !== ids[0]);
+      if (ids.length && gs.length && st.z.battle.includes(ids[0])) change(`効果：${gs.map((g) => `《${st.cards[g].n}》`).join("")}を《${st.cards[ids[0]].n}》にクロスする`, (s) => gs.forEach((g) => (s.cards[g] = { ...s.cards[g], cross: ids[0] })));
+      return fxNext();
+    }
     if (x.k === "pick" && x.to === "crossme") {
       // 担当b（2回目）：選んだ自分のクロスギア（ウエポン）を、このクリーチャーにクロスする（装備する）
       if (ids.length && st.z.battle.includes(fx.src)) {
@@ -15717,7 +15723,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>
                       {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `${x.from4 ? "、" : "または"}${ZN[x.from3]}` : ""}{x.from4 ? `または${ZN[x.from4]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
-                      {x.upTo ? "まで" : ""}選んで{x.to === "pairTuck" ? "1体目を2体目の下に置く" : x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
+                      {x.upTo ? "まで" : ""}選んで{x.to === "pairTuck" ? "1体目を2体目の下に置く" : x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "crossmoved" ? "選んだクロスギアをクロスする" /* 570 */ : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
                       {x.may ? "（任意）" : ""}
                     </div>

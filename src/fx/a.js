@@ -72,7 +72,7 @@ function untilOf(s) {
   }
   return null;
 }
-const UL = { turn: "このターン", mystart: "次の自分のターンのはじめまで", oppstart: "次の相手のターンのはじめまで" };
+const UL = { perm: "バトルゾーンを離れるまで" /* 568 */,  turn: "このターン", mystart: "次の自分のターンのはじめまで", oppstart: "次の相手のターンのはじめまで" };
 
 // 「パワーは+3000され、「W・ブレイカー」を得る」など、与える効果の本体 → { power, kws, bplus, extra } か null
 function grantBody(b0) {
@@ -356,7 +356,7 @@ function extra(s0, ctx) {
       }
       const g = grantBody(body);
       const r = wf(m[2] || "");
-      if (g && r && until !== "perm") {
+      if (g && r && (until !== "perm" || (g.power && !(g.kws || []).length))) { // 568：「バトルゾーンを離れるまで」パワーだけ（離れたら s.tmp から消える：SoloPlay の place）
         return [
           { k: "pick", from: "battle", n: +m[3], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: r.f, cond: `効果を与える自分の${m[2] || ""}クリーチャー` },
           mkGrant("last", until, g, "選んだクリーチャー"),
