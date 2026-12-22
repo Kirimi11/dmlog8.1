@@ -147,7 +147,7 @@ function endUntap(l) {
   const m = l.match(/^(.*?)(?:に「ブロッカー」を与え|は(?:すべて)?「ブロッカー」を得|は離れず|に「ブロッカー」を与え)、(?:それらを)?(?:自分の)?ターンの終わりにアンタップ(?:する|される)。?$/) || l.match(/^(.*?)(?:に「ブロッカー」を与え|は(?:すべて)?「ブロッカー」を得)、すべてのバトルに勝ち、(?:自分の)?ターンの終わりにアンタップ(?:する|される)。?$/);
   const m2 = !m && l.match(/^(.*?)は、?リンクしている時「[^」]+」を得、自分のターンの終わりにアンタップされる。?$/);
   const m3 = !m && !m2 && l.match(/^このクリーチャーがリンクしている間、[^。]*、自分のターンの終わりにアンタップする。?$/);
-  if (m2 || m3) return { ev: "turn", ph: "end", side: "me", text: l, steps: man("リンクしていれば、このクリーチャーをアンタップする") };
+  if (m2 || m3) return { ev: "turn", ph: "end", side: "me", text: l, steps: [{ k: "if", c: { linked: true, neg: false }, text: "このクリーチャーがリンクしていれば", g: 97960 }, { k: "tapself", tap: false, may: false, ig: 97960 }] }; // 続き13：超絶神ゼン・ブラッディ・バレンタイン（c.linked）
   if (!m) return null;
   let who = m[1];
   let cond = "";
