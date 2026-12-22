@@ -609,6 +609,8 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このカードを自分の手札から捨てる時、墓地に置くかわりに自分のNEOクリーチャー1体の下に置いてもよい$/.test(s)) return true; // 533：貝獣 ヒヨク（effects の cleanText で selfdisc に）
+  if (/^相手のターンに、このクリーチャーが自分の手札から自分の墓地に置かれるとき、墓地に置くかわりにバトルゾーンに置く$/.test(s)) return true; // 532：ダバ・トーレ（effects の cleanText で selfdisc に）
   if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(s)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
   if (/^自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く$/.test(s)) return true; // 529：超兄弟！アクア・アッセンブル（SoloPlay の place）
   if (/^このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から\d+枚を墓地に置く$/.test(s)) return true; // 529：先導のクリス アジャリ（brkMill・battleLoseTo）
@@ -922,6 +924,8 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このカードを自分の手札から捨てる時、墓地に置くかわりに自分のNEOクリーチャー1体の下に置いてもよい$/.test(k)) return true; // 533：貝獣 ヒヨク（effects の cleanText で selfdisc に）
+  if (/^相手のターンに、このクリーチャーが自分の手札から自分の墓地に置かれるとき、墓地に置くかわりにバトルゾーンに置く$/.test(k)) return true; // 532：ダバ・トーレ（effects の cleanText で selfdisc に）
   if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(k)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
   if (/^自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く$/.test(k)) return true; // 529：超兄弟！アクア・アッセンブル（SoloPlay の place）
   if (/^このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から\d+枚を墓地に置く$/.test(k)) return true; // 529：先導のクリス アジャリ（brkMill・battleLoseTo）

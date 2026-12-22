@@ -11458,6 +11458,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!ok && i > 0 && (steps[i - 1].may || steps[i - 1].upTo) && steps[i - 1].ig === x.g) skipIf = true; // 担当 marshal：飛ばした「〜してもよい」のあとの「そうしたら、」も飛ばす（絶望神サガ）
         continue;
       }
+      // 534：「これをクロスしたクリーチャーと同じ名前の」（ドラム・スピリット）：いまクロスしているクリーチャーの名前にする
+      if (x.f && x.f.hostName) {
+        const sid = f.src != null ? f.src : x.src;
+        const h = sid != null && live.current.cards[sid] ? live.current.cards[sid].cross : null;
+        const hn = h != null && live.current.cards[h] ? live.current.cards[h].n : null;
+        const { hostName, ...f1 } = x.f; // eslint-disable-line no-unused-vars
+        steps[i] = { ...x, f: { ...f1, nameIn: [hn || "\u0000"] }, cond: hn ? `《${hn}》（進化ではない）` : "クロスしているクリーチャーがない" };
+        continue;
+      }
       // 担当 onikiri：刃鬼（相手のシールドの数だけガチンコ・ジャッジ・勝った数だけハンターを1体ずつ）・鬼丸「V」（勝った数だけ相手がクリーチャーかシールドをマナへ）（src/fx/onikiri.js）
       if (x.oniN || x.oniRep) {
         const r = oniExpand(x, perCount(x.oniN || x.oniRep, live.current, f.src != null ? f.src : x.src), { vs: !!vs, oppSh: live.current.opp || 0 });
