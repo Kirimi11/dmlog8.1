@@ -10345,6 +10345,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
         return fxd6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), stackOnShield });
       case "fxa":
+        if (x.op === "useEtb") { // 398：選んだ相手のクリーチャーの「出た時」の能力を、自分が使う
+          const ns = ((fxRef.current && fxRef.current.oppSel) || []).filter((n) => oppCard(n));
+          const st = ns.flatMap((n) => cipAbilities(oppCard(n)).flatMap((ab) => ab.steps || [])).map((y) => ({ ...y, src: x.src }));
+          if (!st.length) return flash("使える「出た時」の能力がありません", 2500), [];
+          change(`効果：${ns.map((n) => `《${n}》`).join("")}の「出た時」の能力を使う`, () => {});
+          return x.may ? [{ k: "modes", n: 1, text: "相手のクリーチャーの「出た時」の能力を使うか", options: [{ text: "使う", steps: st }, { text: "使わない", steps: [] }] }] : st;
+        }
         return fxaRun(x, fxaApi(x.src));
       // 担当b（2回目）：「このクリーチャーに封印をN つ付ける」「（自分の）クリーチャーすべてに封印を付ける」
       case "sealself":
