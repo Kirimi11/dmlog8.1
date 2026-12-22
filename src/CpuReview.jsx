@@ -3,7 +3,8 @@
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useState } from "react";
 import { palette } from "./cards.jsx";
-import { reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
+import { cpuFlags } from "./cpuFlags.js";
+import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { discussTurn, stockReview, answerReviews } from "./cpu.js";
 
 const sn = (n) => String(n || "").split("／")[0];
@@ -83,6 +84,8 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const ths = T ? th[T.t] || [] : [];
   const aim = ths.filter((e) => e.aim).slice(-1)[0];
   const picks = ths.filter((e) => e.cands && e.cands.length > 1);
+  // 見直すとよいターン（持ち主が「改善の提案」で入れた時だけ）
+  const tps = cpuFlags().review ? turningPoints(G, th) : [];
   return (
     <div style={{ position: "fixed", inset: 0, zIndex, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "86vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
@@ -104,10 +107,15 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
             <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "8px 12px", borderBottom: `1px solid ${P.line}` }}>
               {turns.map((x, i) => (
                 <button key={i} onClick={() => setTi(i)} aria-label={`${x.t}ターン目`} style={{ flexShrink: 0, padding: "5px 11px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: i === ti ? P.accent : "transparent", color: i === ti ? "#fff" : P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
-                  {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}
+                  {x.t}ターン目{(talk[x.t] || []).length ? "・話した" : ""}{tps.some((p) => p.t === x.t) ? "・見直す" : ""}
                 </button>
               ))}
             </div>
+            {tps.length > 0 && (
+              <div style={{ padding: "6px 12px", fontSize: 12, color: P.sub, borderBottom: `1px solid ${P.line}` }}>
+                見直すとよいターン：{tps.map((p) => `${p.t}ターン目（勝率 ${p.from}%→${p.to}%）`).join("、")}
+              </div>
+            )}
             <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
               <Board P={P} s={T.snap} />
               <div style={{ padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, fontSize: 13, lineHeight: 1.6 }}>

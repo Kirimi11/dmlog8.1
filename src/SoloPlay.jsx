@@ -14279,6 +14279,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const d = knownDecks().find((x) => x.type === r.pred.type && x.prof == r.pred.prof);
         if (d) pool = [...d.names].map(on);
       }
+      // 担当 cpurl：相手のデッキを読む（「改善の提案」で入れた時・持ち主だけ）：確からしさが足りなくても、見えたカードがいちばん重なる知っているデッキから作る
+      if (!pool.length && trainOn() && cpuFlags().infer) {
+        const seenL = Object.keys(seenN0);
+        let best = null;
+        let bs = 0;
+        knownDecks().forEach((d) => {
+          const sc = seenL.filter((n) => (d.names || []).includes(n)).length;
+          if (sc > bs) (bs = sc), (best = d);
+        });
+        if (best) pool = [...best.names].map(on);
+      }
       if (!pool.length) pool = [...new Set([...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean))].map(on);
       const view = {
         me: {
