@@ -154,6 +154,26 @@ export function fxaRun(x, api) {
       else { const me = a.own ? a : b; const op = a.own ? b : a; fxaOact({ k: "oact", to: "battle", fighter: "moved" }, { name: x.srcName || "", moved: [me.id] }, [op.id], api); }
       return [];
     }
+    case "fumiTuck": {
+      // 続き9：超楽識 フミビロム：選んだ相手のクリーチャーの下に、相手の手札を2枚見ないで選んで表向きで置く（相手の画面で：rndHandUnder）
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || !api.vsOact) return [];
+      api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "fxa", op: "rndHandUnder", name: ns[0], n: x.n || 2, text: `手札を${x.n || 2}枚ランダムに選び、《${ns[0]}》の下に表向きで置く` }], text: `相手の画面で：相手の手札を${x.n || 2}枚見ないで選び、《${ns[0]}》の下に表向きで置く` });
+      return [];
+    }
+    case "rndHandUnder": {
+      const host = s0.z.battle.find((id) => s0.cards[id] && s0.cards[id].n === x.name);
+      if (host == null || !s0.z.hand.length) return [];
+      const pool = s0.z.hand.slice();
+      const pick = [];
+      for (let k = 0; k < (x.n || 2) && pool.length; k++) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      api.change(`効果：${x.text}`, (s) => {
+        s.z.hand = s.z.hand.filter((id) => !pick.includes(id));
+        pick.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true, tap: false }));
+        s.cards[host] = { ...s.cards[host], under: [...(s.cards[host].under || []), ...pick] };
+      });
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();
