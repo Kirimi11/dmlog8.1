@@ -416,6 +416,8 @@ function cleanText0(e) {
   t = t.replace(/(すべて火のカードであれば、)このクリーチャーはそのターン、タップされていないクリーチャーを攻撃できる。/g, "$1このターン、このクリーチャーはアンタップしているクリーチャーを攻撃できる。"); // 438：勇王の化身ダイカイザン
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
+  t = t.replace(/このターン、オーラを自分の墓地から使ってもよい。(?:[（(]コストは支払う[)）])?/g, "【AURAG】。"); // 541：大罪十二宮
+  t = t.replace(/呪文またはタマシードを1枚、自分の墓地から選ぶ。このターン中、そのカードを使ってもよい。(?:[（(]ただし、そのコストは支払う[)）])?/g, "【GUSE】。"); // 540：♪面白き こともなき墓地を 面白く
   t = t.replace(/(^|\n)自分のコスト6以上のクリーチャーが召喚によって出た時、自分のマナゾーンに水文明があれば、この呪文を自分の手札から、コストを支払わずに唱えてもよい。(?=\n|$)/g, "$1"); // 539：♪楽楽楽（SoloPlay の change で手札から唱える）
   t = t.replace(/[（(]このクリーチャーのコストを支払う時、追加で[^）)\n]*?支払った回数、使う。(?=\n|$)/g, ""); // 537：カキンギョ（閉じかっこのない注釈）
   t = t.replace(/その中から、これをクロスしたクリーチャーと同じ名前の、進化クリーチャーではないクリーチャーを1体選び、バトルゾーンに出してもよい。/g, "【XHOSTPICK】。"); // 534：ドラム・スピリット
@@ -2988,6 +2990,8 @@ export function parseSentence2(s, ctx) {
       const no = parseBody("バトルゾーンに自分の《神聖牙 UK パンク》がなければ、カードを1枚引く。")[0];
       return [yes, ...[ob("battle", "バトルゾーン"), ob("mana", "マナゾーン"), ob("shield", "シールドゾーン")].map((x) => ({ ...x, ig: yes.g })), no, { k: "modes", n: 1, ig: no.g, text: "相手のカードを1枚、バトルゾーン、マナゾーン、またはシールドゾーンから選び、山札の一番下に置かせる（どのゾーンから選ぶか）", options: [["battle", "バトルゾーン"], ["mana", "マナゾーン"], ["shield", "シールドゾーン"]].map(([z, nm]) => ({ text: nm, steps: [ob(z, nm)] })) }];
     } // 464：トンギヌスの槍
+  if (/^【AURAG】。?$/.test(String(s))) return [{ k: "fxa", op: "auraG", text: "このターン、オーラを自分の墓地から使ってもよい（コストは支払う）" }]; // 541
+  if (/^【GUSE】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "sel", f: { anyF: [{ type: "呪文" }, { type: "タマシード" }] }, cond: "このターン墓地から使う呪文かタマシード" }, { k: "fxa", op: "gUse", text: "このターン中、そのカードを使ってもよい（コストは支払う）" }]; // 540
   if (/^【XHOSTPICK】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", noEvo: true, hostName: true }, cond: "クロスしたクリーチャーと同じ名前の、進化ではないクリーチャー" }]; // 534：ドラム・スピリット
   if (/^【SOULPICK】。?$/.test(String(s))) return [{ k: "pick", from: "look", n: 99, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: { anyF: ["H", "M", "E", "K", "W", "B"].map((x) => ({ type: "クリーチャー", kw: `${x}・ソウル` })) }, cond: "同じソウルを持つクリーチャー" }, { k: "rest", to: "grave", bottom: false, shuffle: false, ordered: false }]; // 534：シンカイドッペル
   { const xl = String(s).match(/^【XTURNLOOK:([^】]+)】。?$/); if (xl) return [{ k: "xturn", lookW: xl[1], text: `こうして表向きにした${xl[1]}・クリーチャー1体につき1ターン、このターンの後に自分のターンを追加する` }]; } // 528：ザ・ユニバース・ゲート

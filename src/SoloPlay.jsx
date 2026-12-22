@@ -5563,6 +5563,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // リサイクル[文明(N)]：墓地からコストNで唱え、唱えた後は山札の下へ
       const rc = ce.match(/(?:^|\n)\s*リサイクル\s*\[([^\]]*?)\((\d+)\)\]/);
       if (zNow === "grave" && sp && rc) out.push({ key: "recycle", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: +rc[2], title: `リサイクル（墓地から唱える・コスト${rc[2]}）`, note: "唱えた後は山札の下へ", free: false, run: () => useCard(id, "deckbottom", "spell", { label: "リサイクル", cost: +rc[2], fromZone: true, zp: true /* 担当 zonepay2 */ }) });
+      if (zNow === "grave" && st.auraGT === st.turn && /オーラ/.test(String(c.t || "")) && !sp) out.push({ key: "auraG", zone: true, zp: true, spell: false, cost: k, title: `墓地から使う（コスト${k}）`, note: "このターン、オーラを墓地から使える", free: !k, run: () => useCard(id, "battle", "creature", { label: "墓地から", cost: k, fromZone: true, zp: true }) }); // 541：大罪十二宮
+      if (zNow === "grave" && st.cards[id].gUseT === st.turn && (sp || /タマシード/.test(String(c.t || "")))) out.push({ key: "guseT", zone: true, zp: true, spell: sp, cost: k, title: `墓地から${sp ? "唱える" : "使う"}（コスト${k}）`, note: "このターン、効果で墓地から使える", free: !k, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "墓地から", cost: k, fromZone: true, zp: true }) }); // 540：♪面白き こともなき墓地を 面白く
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
       if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
@@ -10709,6 +10711,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
         return fxd6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), stackOnShield });
       case "fxa":
+        if (x.op === "auraG") { change("効果：このターン、オーラを自分の墓地から使ってもよい（コストは支払う）", (s) => void (s.auraGT = s.turn)); return []; } // 541：大罪十二宮
+        if (x.op === "gUse") { // 540：♪面白き こともなき墓地を 面白く：選んだカードは、このターン墓地から使ってもよい（コストは支払う）
+          const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.grave.includes(id));
+          if (!ids.length) return [];
+          change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}は、このターン墓地から使える（コストは支払う）`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], gUseT: s.turn })));
+          return [];
+        }
         if (x.op === "useEtb") { // 398：選んだ相手のクリーチャーの「出た時」の能力を、自分が使う
           const ns = ((fxRef.current && fxRef.current.oppSel) || []).filter((n) => oppCard(n));
           const st = ns.flatMap((n) => cipAbilities(oppCard(n)).flatMap((ab) => ab.steps || [])).map((y) => ({ ...y, src: x.src }));
