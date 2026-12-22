@@ -267,6 +267,11 @@ export function fixAM(steps) {
         continue;
       }
     }
+    // 続き5：唱える時のコストの軽減（「（唱える時の能力：〜）」の手順）のすぐ後の「ただし、コストはN〜ならない」は、その軽減の下限（コストの画面で）
+    if (x && x.k === "note" && x.memo && /^ただし、?コストは\d+(?:以下に|より少なく)(?:は)?ならない。?$/.test(N(x.text)) && out.length && out[out.length - 1] && out[out.length - 1].k === "note" && /^（唱える時の能力：|コストは使う時に手で調整/.test(String(out[out.length - 1].text || ""))) {
+      out.push({ k: "note", text: `（${N(x.text).replace(/。$/, "")}：唱える時のコストの画面で）` });
+      continue;
+    }
     const y = fixOne(x);
     if (Array.isArray(y)) out.push(...y);
     else out.push(y);

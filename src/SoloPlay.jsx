@@ -848,6 +848,8 @@ function tapInOf(st, bs = {}) {
   }
   return out.length ? out : undefined;
 }
+// 続き5：《教化のクリス ハラ＆ミッタ》「このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる」（召喚する時）
+const colorlessPayOnly = (c, mode) => !!c && mode !== "spell" && /このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる/.test(String(c.e || "").normalize("NFKC"));
 // 続き5：《族長の魂友 ワチャゴナ》「自分のD2フィールドがバトルゾーンにある時、誰もD2フィールドをバトルゾーンに出せない」
 const wcgOn = (st) => st.z.battle.some((b) => st.cards[b] && /D2フィールド/.test((st.cards[b].c && st.cards[b].c.t) || "")) && st.z.battle.some((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分のD2フィールドがバトルゾーンにある時、誰もD2フィールドをバトルゾーンに出せない/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
 // 続き5：《インパクト・アブソーバー》「このカードがどのクリーチャーにもクロスされていない時、クリーチャーは攻撃1回につきシールドを1枚しかブレイクできない」
@@ -5544,7 +5546,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (const { side, zone } of spec.zones) {
       if (side === "me") {
         if (zone === "shieldUp") items.push(...Array(Math.max(0, shieldUpCount(s0) - (self != null && s0.z.shield.includes(self) && s0.cards[self].up ? 1 : 0)) /* 担当 zonepay2：表向きのシールドにある使うカード自身は数えない */).fill({ c: { t: "カード" }, any: true }));
-        else (s0.z[zone] || []).forEach((x) => x !== self /* 担当 zonepay2 */ && (zone !== "battle" || s0.cards[x].up !== false) && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield", zone }));
+        else (s0.z[zone] || []).forEach((x) => x !== self /* 担当 zonepay2 */ && (zone !== "battle" || s0.cards[x].up !== false) && (!spec.linked || s0.cards[x].link != null || s0.z.battle.some((y) => s0.cards[y] && s0.cards[y].link === x)) /* 続き5：リンクしているもの */ && items.push({ c: s0.cards[x].c, tap: !!s0.cards[x].tap, any: zone === "shield", zone }));
         continue;
       }
       const os = vs ? oppSnapRef.current : null;
@@ -13248,7 +13250,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (pay) {
       const c = s0.cards[pay.id];
       const { cost } = payInfo(pay);
-      const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
+      const free = s0.z.mana.filter((m) => !s0.cards[m].tap && (!colorlessPayOnly(c.c, pay.mode) || mCivs(s0, m).every((v) => v === "無色"))); // 続き5：教化のクリス ハラ＆ミッタ
       if (!pay.noMana && pay.chosen.length < Math.min(cost, free.length)) {
         const need = cost > 0 ? (pay.alt && Array.isArray(pay.alt.civs) && pay.alt.civs.length && !pay.alt.anyCiv ? pay.alt.civs : pay.alt && pay.alt.anyCiv ? [] : civsOf(c.c)) : []; // 担当 magnum：[水/闇/火(4)]支払いはその文明
         // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
@@ -19177,7 +19179,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         (() => {
           const c = st.cards[pay.id];
           const { base, red, cost } = payInfo(pay);
-          const usable = st.z.mana.filter((m) => !st.cards[m].tap); // マナゾーンから使うカード自身も、そのコストの支払いに使える
+          const usable = st.z.mana.filter((m) => !st.cards[m].tap && (!colorlessPayOnly(c.c, pay.mode) || mCivs(st, m).every((v) => v === "無色"))); // 続き5：教化のクリス ハラ＆ミッタ（無色のマナだけ）。マナゾーンから使うカード自身も、そのコストの支払いに使える
           // コストを支払わずに唱える（アカシック3）ときは、文明もいらない
           const payFree = (pay.reds || []).some((r) => (r.free || r.anyCiv) && pay.on[r.key]); // anyCiv：担当 s6（マナをすべての文明として使う）
           // 文明ごとに別々のマナが要る（多色のマナ1枚は1つの文明としてだけ数える：総合ルール112.2a）

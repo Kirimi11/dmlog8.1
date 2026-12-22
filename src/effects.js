@@ -4161,6 +4161,7 @@ export function parseCond(text) {
 // defSide：持ち主が書かれていないとき（シンパシーは自分、「クリーチャー1体につき」は両方）
 export function countSpec(phrase, defSide = "me") {
   let p = String(phrase || "").normalize("NFKC").trim().replace(/^、/, "");
+  if (/^自分のリンクしているゴッド$/.test(p)) return { zones: [{ side: "me", zone: "battle" }], f: parseFilter("ゴッド"), tap: false, linked: true }; // 続き5：バイオレンス・ヘヴン（SoloPlay の countFor で、リンクしているものだけ）
   if (/このターン|こうして|このようにして|持つ|カードタイプ|リンク|進化元|同じ種族|下に重ね|封印|選んだ|見せた|捨てた|アンタップした/.test(p)) return null;
   let side = null;
   let zone = null;
@@ -4513,6 +4514,7 @@ export function selfReductions(card) {
   if (!card || !card.e) return [];
   const out = [];
   const raw = String(card.e).normalize("NFKC");
+  if (/この呪文を唱える時、自分の墓地にあるカードを好きな枚数、超次元ゾーンに置いてもよい。こうして超次元ゾーンに置いたカード1枚につき、この呪文を唱えるコストを1少なくする/.test(raw.replace(/\s+/g, ""))) out.push({ k: "act", act: "hyper", from: "grave", f: {}, per: 1, red: 1, any: true, what: "墓地のカード", text: "墓地のカードを超次元ゾーンに置いて軽減" }); // 続き5：ボルメテウス・ミリオン・ブレイン（コストは1以下にならない：画面で）
   if (/ハイパーエナジー/.test(raw)) out.push({ k: "act", act: "tap", from: "battle", f: { type: "クリーチャー" }, per: 1, red: 2, any: true, untapped: true, what: "コストが異なるクリーチャー", text: "ハイパーエナジー" });
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.trim();
