@@ -9390,7 +9390,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const fromGrave = zoneOf(live.current, id) === "grave";
     // 担当 zonepay：カードの能力でコストを払って手札以外（マナ・墓地・シールド・超次元）から使うとき（alt.zp）は、手札から使うときと同じ軽減（「手札にある〜」などゾーンが決まった軽減は、そのゾーンだけ）
     const zp = !fromHand && !!(alt && alt.zp);
-    const reds = (fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)) : fromGrave && cost > 0 ? graveReds(id, mode) : [];
+    const reds0 = (fromHand || zp) && cost != null && (cost > 0 || s3IncOf(id, mode) > 0) ? (zp ? zonePayReds(id, mode) : redsFor(id, mode)) : fromGrave && cost > 0 ? graveReds(id, mode) : [];
+    // 続き6：《勝熱龍主 モモキング》このターン、次に使うキリフダッシュのコストを最大N少なく（使ったら消える）
+    const kdNow = !!alt && (alt.label === "キリフダッシュ" || alt.mark === "kfT");
+    const kdR = live.current.kdRed && live.current.kdRed.k === `${live.current.turn}:${vsTurnRef.current || "me"}` ? live.current.kdRed : null;
+    const reds = kdNow && kdR && cost != null ? [...reds0, { key: "kdred", type: "toggle", red: Math.max(0, Math.min(kdR.n, cost - kdR.min)), label: `《${kdR.by || "勝熱龍主 モモキング"}》：キリフダッシュのコストを最大${kdR.n}少なく`, note: `使うか選べる・コストは${kdR.min - 1}以下にならない`, on: true }].filter((r) => r.key !== "kdred" || r.red > 0) : reds0;
+    if (kdNow && kdR) change("キリフダッシュの軽減（このターンの次の1回）を使った", (s) => void (s.kdRed = null));
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
     const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip); // qa4cip：軽減を使うかで「出た時」が変わる（担当 qa4）
     if ((fromHand || (alt && alt.fromZone) || (fromGrave && reds.length)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
@@ -9800,7 +9805,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11195,6 +11200,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         );
         return [];
       }
+      case "kdred": // 続き6：勝熱龍主 モモキング（このターン、次に使うキリフダッシュのコストを最大N少なく）
+        change(`このターン、次に使う「キリフダッシュ」のコストを最大${x.n}少なくできる`, (s) => void (s.kdRed = { k: `${s.turn}:${vsTurnRef.current || "me"}`, n: x.n, min: x.min || 1, by: x.src != null && s.cards[x.src] ? s.cards[x.src].n : "" }));
+        return [];
       case "mgdraw": // 続き6：芸魔龍馬 バルバトチェス「このターン、自分がマジックを使った時、カードを1枚引いてもよい」
         change("このターン、自分がマジックを使った時、カードを1枚引いてもよい", (s) => void (s.mgDraw = { k: `${s.turn}:${vsTurnRef.current || "me"}`, id: x.src }));
         return [];
