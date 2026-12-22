@@ -3792,6 +3792,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 s7：身代わりのバトル。「かわりにこのクリーチャーがバトルする」は入れかえる。「〜させてもよい」は知らせるだけ（手で処理）
   const s7Guard = (myId, a) => {
     const s0 = live.current;
+    const gPow = (id) => { const b = boardStats(s0)[id]; return b ? b.power : 0; };
     s7Note("battle", a, myId);
     const vc = s0.cards[myId] && s0.cards[myId].c;
     if (!vc) return myId;
@@ -3803,7 +3804,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
         return g;
       }
-      setTimeout(() => flash(`（手で処理）《${s0.cards[g].n}》：かわりにこのクリーチャーにバトルさせてもよい（使うなら手で直してください）`, 5000), 80);
+      // 続き6：「〜させてもよい」は、かわりのクリーチャーのほうがパワーが大きい時に使う（安土の超人はアンタップしている時だけ、タップしてから）
+      if (r.tap && s0.cards[g].tap) continue;
+      if (gPow(g) > gPow(myId)) {
+        if (r.tap) change(`《${s0.cards[g].n}》をタップして、《${s0.cards[myId].n}》のかわりにバトルさせる`, (s) => void (s.cards[g] = { ...s.cards[g], tap: true }));
+        setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
+        return g;
+      }
+    }
+    // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
+    if (s7Live(s0.cards[myId]) && /このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/.test(String(vc.e || "").normalize("NFKC"))) {
+      const alt = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: "ドリームメイト" }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x))[0];
+      if (alt && gPow(alt) > gPow(myId)) {
+        setTimeout(() => flash(`《${s0.cards[myId].n}》の効果で、かわりに《${s0.cards[alt].n}》がバトルします`, 4000), 60);
+        return alt;
+      }
     }
     return myId;
   };
@@ -6223,6 +6238,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (let i = 0; out.length < m && i < left; i++) if (!out.includes(i)) out.push(i);
     return out.sort((a, b) => a - b);
   };
+  // 続き6：自分のシールドを相手が選ぶ時、自分が選ぶ（メロッペ・蒼神龍アル・バビロン・「古の守護者」）
+  const shSelfPick = (s0) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分のシールドを相手が選ぶ時、相手が選ぶかわりに自分が選ぶ|相手が自分のシールドを選ぶ時、かわりに自分が選んでもよい|自分のシールドが相手クリーチャーにブレイクされる時、ブレイクされるシールドを裏向きのまま自分で選ぶ/.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
   const pickText = (ids) => `（左から${ids.map((i) => i + 1).join("・")}つ目）`;
   const newBanHit = (id) => {
     const c = st.cards[id];
@@ -7437,7 +7454,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id };
     });
     if (vs && st.oppAtk && st.oppAtk.vs) {
-      const a = st.oppAtk;
+      let a = st.oppAtk; // 続き6：守る側が選ぶ時は pick を差しかえる
       const nm = st.cards[id].n;
       // 担当 turnwait：「ブロックした時」（自分の画面）と、相手の「ブロックされた時」（相手の画面。blkq → blkqa）の効果が終わってからバトルする
       // （前はブロックしてすぐバトルを決めていたので、ブロックした時・ブロックされた時の効果がバトルのあとになっていた）
@@ -8570,6 +8587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
+  const brCntRef = useRef({ k: "", n: 0 }); // 続き6：ファビュラス一番ドリップ（このターンにBR能力を使った回数）
   const blkSeqRef = useRef({ n: 0, ack: {} }); // 担当 turnwait：ブロックのあと、相手の「ブロックされた時」の効果が終わった（blkqa）
   const vsBattleRef = useRef(null);
   const arcNB = (s0, id) => { const c = id != null && s0.cards[id]; const m = c && c.up !== false && c.c && !(c.seal || []).length && String(c.c.e || "").normalize("NFKC").match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーはバトルを行えず、離れない/); return !!m && (c.under || []).length <= +m[1]; }; // 525
@@ -8586,6 +8604,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 464：海遊妖精アルメリア「自分のアンタップしているクリーチャーのバトルは行われない」
     if (!s0.cards[myId].tap && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /(?:^|\n)\s*自分のアンタップしているクリーチャーのバトルは行われない/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) {
       change(`《海遊妖精アルメリア》：アンタップしている《${s0.cards[myId].n}》のバトルは行われない`, (s) => void (s.oppAtk = false));
+      return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
+    }
+    // 続き6：相手の《エンペラー・マロル》「このクリーチャーがブロックされたとき、バトルは行われない。ブロックしたクリーチャーを持ち主の手札に戻す」
+    if (a.blocked === myId && !a.na && /このクリーチャーがブロックされた(?:とき|時)、バトルは行われない。ブロックしたクリーチャーを持ち主の手札に戻す/.test(String(((typeof oppCard === "function" && oppCard(a.by)) || {}).e || "").normalize("NFKC"))) {
+      change(`相手の《${a.by}》の効果：バトルは行われず、ブロックした《${s0.cards[myId].n}》を手札に戻す`, (s) => {
+        s.oppAtk = false;
+        if (s.z.battle.includes(myId)) place(s, myId, "hand");
+      });
       return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
     }
     // 担当 abyssbattle：「バトルする時、かわりに〜」：バトルせずに置きかえる（相手のターンなので、攻撃側（相手）の置換が先）
@@ -8911,6 +8937,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
       const bn = a.breaks == null ? 1 : a.breaks;
       s7Note("break", a); // 担当 s7：ブレイクの置換（自動で処理しないもの）を知らせる
+      // 続き6：守る側がブレイクされるシールドを選ぶ（自分の《メロッペ》《蒼神龍アル・バビロン》《「古の守護者」》・攻撃する側の《メロッペ》）。下に重なったカードが多い束・表向きのシールドから
+      if (!gkRe && !go && bn < st.z.shield.length && (shSelfPick(st) || ((oppSnap && oppSnap.battle) || []).some((o) => o && o.n && !o.sl && !o.na && /相手のシールドを自分が選ぶ時、自分が選ぶかわりに相手自身が選ぶ/.test(String((oppCard(o.n) || {}).e || "").normalize("NFKC"))))) {
+        const order = st.z.shield.map((x, i) => ({ i, k: (st.cards[x].under || []).length * 2 + (st.cards[x].up ? 1 : 0) })).sort((x, y) => y.k - x.k || x.i - y.i);
+        a = { ...a, pick: order.slice(0, bn).map((x) => x.i) };
+        setTimeout(() => flash(`ブレイクされるシールドを自分で選んだ（${a.pick.map((i) => i + 1).sort((x, y) => x - y).join("・")}つ目）`, 3500), 60);
+      }
       let ids = gkRe ? (a.gkIds || []).filter((x) => st.z.shield.includes(x)) : go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
       // 担当 常在2：割り込み：自分の表向きのシールド《我竜塔第一層 セイント・キャッスル》「相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい」（2つ以上ブレイクされる時に使う）
       if (!go && ids.length >= 2) {
@@ -9516,6 +9548,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 手札などから召喚する（革命チェンジ・効果で出すときは doUse を通らない）：「召喚によって出た時」を使う
     sumRef.current = mode === "creature" && to === "battle" ? id : null;
     const steps = opt.auto ? rep(stepsFor(id, mode, evoNow)) : [];
+    // 続き6：《ファビュラス一番ドリップ》「このクリーチャーのBR能力を使った時、それがこのターン中3回目なら、自分のマナゾーンのカードをすべてアンタップする」
+    if (opt.auto && mode !== "spell" && /このクリーチャーのBR能力を使った時、それがこのターン中3回目なら、自分のマナゾーンのカードをすべてアンタップする/.test(String(live.current.cards[id].c.e || "").normalize("NFKC"))) {
+      const k = `${live.current.turn}:${vsTurnRef.current || "me"}`;
+      const r = brCntRef.current.k === k ? brCntRef.current : (brCntRef.current = { k, n: 0 });
+      const before = r.n;
+      r.n += bz + 1;
+      if (before < 3 && r.n >= 3) steps.push(...parseFace("自分のマナゾーンのカードをすべてアンタップする。", "spell").steps.map((x) => ({ ...x, src: id })));
+    }
     // ワンダブル：もう片方の呪文の効果も続けて使う
     if (opt.auto && alt && alt.both) {
       const bf = (live.current.cards[id].c.b || [])[0];
