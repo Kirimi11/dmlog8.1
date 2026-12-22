@@ -340,6 +340,10 @@ function cleanText0(e) {
   t = t.replace(/このカードにリンクしているカード1枚につき、相手は自身のクリーチャーを1体破壊し、カードを1枚自身のマナゾーンから墓地に置く。/g, "【INDRA】。");
   t = t.replace(/攻撃の後、このクリーチャーがこの攻撃でブレイクしたシールド1つにつき、これよりパワーが小さい相手のクリーチャーを1体、?破壊する。/g, "【ULTIMA】。"); // 続き7：龍装砲 アルティマキャノン（攻撃の終わりに lastBrk の枚数）
   t = t.replace(/このようにしてアンタップした([^、。]{1,12}?)1体につき自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに加えてもよい。/g, "【PERTAPSH:$1】。"); // 続き7：豪遊！セイント・シャン・メリー
+  // 続き7：《神聖祈 パーロック》クリーチャー以外か、能力が書かれているクリーチャーが出るまで見せ、それを手札に。残り（能力のないクリーチャー）は出す
+  t = t.replace(/自分の山札の上から、クリーチャー以外のカードまたはカードに能力が書かれているクリーチャーが出るまで、カードをすべてのプレイヤーに見せる。そのカードを自分の手札に加える。その後、残りの見せたカードをバトルゾーンに出す。/g, "【PARLOCK】。");
+  // 続き7：《罪・獄・殺》破壊したクリーチャーよりコストが小さいオーラは出し、そうでなければ手札へ
+  t = t.replace(/相手のクリーチャーを1体破壊し、オーラを1枚、自分の墓地から選ぶ。そのオーラのコストが、破壊されたクリーチャーより小さければ、バトルゾーンに出す。そうでなければ、自分の手札に加える。/g, "相手のクリーチャーを1体破壊する。【ZGK】。");
   // 「ゲームに勝利する」→「ゲームに勝つ」（書き方をそろえる）
   t = t.replace(/ゲームに勝利する/g, "ゲームに勝つ");
   t = t.replace(/クリーチャ[―—]/g, "クリーチャー");
@@ -1213,6 +1217,7 @@ export function matchFilter(f, c, zone) {
   if (f.notCiv && cv.includes(f.notCiv)) return false;
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
+  if (f.notVanilla && /クリーチャー/.test(c.t || "") && !String(c.e || "").replace(/\s/g, "")) return false; // 続き7：能力が書かれていないクリーチャー（神聖祈 パーロック）
   if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
   if (f.pmin != null || f.pmax != null) {
     const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
@@ -2668,6 +2673,8 @@ function parseSentenceCore(s0, ctx) {
     if (/^【INDRA】。?$/.test(s)) return [{ k: "indra", text: "リンクしているカード1枚につき、相手は自身のクリーチャーを1体破壊し、マナを1枚墓地に置く" }]; // 続き7：黒神ダーク・インドラ
     if (/^【ULTIMA】。?$/.test(s)) return [{ k: "afteratk", to: "ultima", text: "攻撃の後、この攻撃でブレイクしたシールド1つにつき、これよりパワーが小さい相手のクリーチャーを1体破壊する" }]; // 続き7
     if ((q = s.match(/^【PERTAPSH:([^】]+)】。?$/))) return [{ k: "pertapsh", f: parseFilter(q[1]), text: `こうしてアンタップした${q[1]}1体につき、山札の上から1枚をシールド化してもよい` }]; // 続き7
+    if (/^【PARLOCK】。?$/.test(s)) return [{ k: "until", n: 1, f: { notVanilla: true }, cond: "クリーチャー以外のカードか、能力が書かれているクリーチャー" }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見せたカード", onlyMoved: true }, { k: "rest", to: "battle", bottom: false, shuffle: false }]; // 続き7：神聖祈 パーロック
+    if (/^【ZGK】。?$/.test(s)) return [{ k: "zgk", text: "オーラを1枚墓地から選び、破壊したクリーチャーよりコストが小さければ出し、そうでなければ手札へ" }]; // 続き7：罪・獄・殺
     if (/^【JORA】。?$/.test(s)) return [{ k: "jora", text: "相手のクリーチャーがそのバトルに負けたら、それと同じコストの相手のクリーチャーをすべて山札の一番下へ" }]; // 続き7
     if (/^【JINGI】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "jingi", text: "相手は自身のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" }]; // 続き7：仁義無き戦い（SoloPlay：相手の画面で相手が選んでバトル）
     if ((q = s.match(/^【CIVSLAY:(光|水|闇|火|自然)】。?$/))) { // 続き7：道連人形スイムチャッピー（自分の分はここで、相手の分は相手の画面で）
