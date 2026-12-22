@@ -10875,7 +10875,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "janken": {
         // 担当 常在2：ジャンケン：勝ち負けは五分五分のランダム（あいこはやり直すので、勝つか負けるか）
-        const win = Math.random() < 0.5;
+        const win = Math.random() < (x.p || 0.5); // 続き5：p（負けるまでのジャンケンで N 連勝：JK神星）
         const cur = fxRef.current;
         if (cur && Array.isArray(cur.steps)) fxRef.current = { ...cur, steps: cur.steps.map((y, j) => (j > cur.i && y.gg === (win ? x.gl : x.g) ? { ...y, skipped: true } : y)) };
         change(x.coin ? `ランダム：${win ? "当たり" : "はずれ"}` : `ジャンケン：${win ? "勝ち" : "負け"}`, () => {}); // 558：coin
