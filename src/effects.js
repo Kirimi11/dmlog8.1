@@ -2299,6 +2299,9 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  if (/^その中から、バトルゾーンにある自分のゴッドとリンクできるゴッドを、好きな数リンクして出してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "grave", onlyMoved: true, n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { word: "ゴッド" }, cond: "リンクして出すゴッド（自分のゴッドとリンクできるもの）" }]; // 続き9：プロジェクト・ゴッド（出したゴッドはG・リンクの画面でつなぐ）
+  if (/^その後、それにリンクできる好きな数のゴッドを、自分の墓地からリンクして出してもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, ifPrev: true, f: { word: "ゴッド" }, cond: "出したクリーチャーにリンクして出すゴッド（好きな数）" }]; // 続き9：ヨミとイズモの計画
+  if (/^バトルゾーンにある自分のクリーチャー1体につき、自然の侵略者である進化クリーチャーを1体、自分のマナゾーンからそのクリーチャーの上にタップして置いてもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: true, f: parseFilter("自然の侵略者の進化クリーチャー"), cond: "自分のクリーチャーの上にタップして置く自然の侵略者の進化クリーチャー（クリーチャー1体につき1体まで（仮））" }]; // 続き9：獣軍隊 キンコング
   if (/^【OHIHO】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, tapf: null, cond: "クリーチャーまたはタマシード", to: "hyper", text: "相手の、クリーチャー1体またはタマシードを1枚選び、持ち主の超次元ゾーンに置く" }, { k: "fxa", op: "keepOppSel", text: "超次元ゾーンに置いたカードを覚えておく" }]; // 続き9：王家の秘宝
   if (/^【OHIHOBACK】。?$/.test(String(s0 || "").trim())) return [{ k: "fxa", op: "oppHyOut", text: "相手は、このタマシードの効果で超次元ゾーンに置いたクリーチャーまたはタマシードを、超次元ゾーンから出す" }]; // 続き9：王家の秘宝
   if (/^【DANZAI】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 2, upTo: true, to: "shield", faceUp: true, shtop: 1, cond: "表向きでシールドの上に置く相手のクリーチャー（2体まで。重ねるシールドは相手の画面で決まる（仮））", f: { type: "クリーチャー" }, text: "相手のクリーチャーを2体まで選び、表向きのまま相手のシールドの上に置く" }]; // 続き9：断罪スル雷面ノ裁キ
