@@ -609,6 +609,7 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^マナ武装(\d+)[:：]自分のマナゾーンに自然のカードが\1枚以上あれば、自分の自然のクリーチャーは、それよりパワーが小さいクリーチャーにブロックされ(?:ない|ず、破壊される時、かわりにマナゾーンに置く)$/.test(s)) return true; // 571：豪勇者「猛攻の面」（atk の bsm）
   if (/^このクリーチャーを出す時、自分のクロスギアを好きな枚数これにクロスする$/.test(s)) return true; // 570：試作品 クロコギア（effects の cleanText で出た時に）
   if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(s)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
   if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(s)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
@@ -932,6 +933,7 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^マナ武装(\d+)[:：]自分のマナゾーンに自然のカードが\1枚以上あれば、自分の自然のクリーチャーは、それよりパワーが小さいクリーチャーにブロックされ(?:ない|ず、破壊される時、かわりにマナゾーンに置く)$/.test(k)) return true; // 571：豪勇者「猛攻の面」（atk の bsm）
   if (/^このクリーチャーを出す時、自分のクロスギアを好きな枚数これにクロスする$/.test(k)) return true; // 570：試作品 クロコギア（effects の cleanText で出た時に）
   if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(k)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
   if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(k)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
