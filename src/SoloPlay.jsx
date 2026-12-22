@@ -1985,6 +1985,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const effs = cx.filter((t) => n.cards[t].up !== false && n.cards[t].c && !(n.cards[t].seal || []).length && /(?:^|\n)\s*このクリーチャーにクロスギアをクロスする時、自分の山札の上から1枚目を、?タップして自分のマナゾーンに置く/.test(String(n.cards[t].c.e || "").normalize("NFKC"))).map((t) => mkEff(t, n.cards[t].n, [{ k: "top", n: 1, to: "mana", tap: true, src: t }], "crossed"));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
+    // 583：手札の《究極英雄 キング・モモキング》「名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい」
+    if (opt.auto) {
+      const km = n.z.hand.filter((h) => n.cards[h].c && /名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい/.test(String(n.cards[h].c.e || "").normalize("NFKC")));
+      const nw = km.length ? n.z.battle.filter((b) => !prev.z.battle.includes(b) && n.cards[b].up !== false && n.cards[b].c && /モモキング/.test(n.cards[b].n || "") && /進化/.test(String(n.cards[b].c.t || "")) && (+n.cards[b].c.k || 0) >= 6) : [];
+      if (nw.length) setTimeout(() => queueRef.current && queueRef.current(nw.map((b) => mkEff(b, n.cards[b].n, [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", evoOnSrc: true, f: {}, only: km.slice(), cond: `《${n.cards[km[0]].n}》（出た《${n.cards[b].n}》の上に置く）`, src: b }], "momoking"))), 0);
+    }
     // 581：《知識の破壊者デストルツィオーネ》「このカードを引いた時、このカード以外に自分の手札が1枚もなければ、表向きにしてもよい。そうしたら、相手のクリーチャーを1体破壊する」
     if (opt.auto && (n.drew || 0) > (prev.drew || 0) && n.z.hand.length === 1) {
       const d = n.z.hand[0];
@@ -4977,6 +4983,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
     if (gyakuNow) setGyakuPay(gyakuNow);
     const bonIds = []; // 518：《凶鬼68号 ボンスケ》（他のクリーチャーを破壊すればアンタップする）
+    const meiIds = []; // 584：《眠りの森のメイ様》（アンタップするかわりに山札の上を表向き）
     change(`${st.turn + 1}ターン目へ（マナとバトルを全アンタップ${noDraw ? "・先攻なのでドローなし" : later2 ? "・ドローはターンのはじめの効果のあと" : "・1枚ドロー"}）`, (s) => {
       s.turn += 1;
       s.atkN = 0;
@@ -5028,6 +5035,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return;
         }
         if (s.cards[id].tap && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」
+        if (s.cards[id].tap && s.z.battle.includes(id) && !(s.cards[id].seal || []).length && /このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚目を表向きにする/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) return void meiIds.push(id); // 584
         if (s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c) && !(s.cards[id].seal || []).length && /このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) return void bonIds.push(id); // 518：ボンスケ
         if (s.cards[id].tap && s.z.battle.includes(id) && noStartUntapCond(s.cards[id].c) && s7CondAll(noStartUntapCond(s.cards[id].c), s7OwnView(s, { c: s.cards[id].c, tap: true, u: (s.cards[id].under || []).length })) === true) return; // 担当 常在2：条件つきの「アンタップしない」
         if (s.cards[id].tap && (s.cards[id].seal || []).length && isCreature(s.cards[id].c)) return; // 封印の付いたクリーチャーは無視され、アンタップもしない（116.2a）
@@ -5047,6 +5055,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // アンタップが済んだので、相手に「相手のターンのはじめに」の効果を処理してもらう
     if (vs) vsSend({ t: "osgo" });
+    if (meiIds.length && opt.auto) queue(meiIds.map((id) => mkEff(id, live.current.cards[id].n, [{ k: "look", n: 1, open: true, src: id }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "battle", f: { word: "ドリームメイト" }, cond: "ドリームメイト（出してもよい）", src: id }, { k: "rest", to: "mana", src: id }], "meiUntap"))); // 584：アンタップのかわりに
     if (bonIds.length && opt.auto) queue(bonIds.filter((id) => live.current.z.battle.includes(id) && live.current.cards[id].tap).map((id) => mkEff(id, live.current.cards[id].n, parseBody("自分の他のクリーチャーを1体破壊してもよい。そうしたら、このクリーチャーをアンタップする。").map((y) => ({ ...y, src: id })), "start"))); // 518：ボンスケ
     { const e5 = s5TurnEffs("start"); if (e5.length) queue(e5); } // 担当 s5：「自分のターンのはじめに」（墓地・表向きのシールドにある時・ドローの時も）
     if (later2) {
@@ -7824,6 +7833,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.blocked && !bDone && opt.auto) setTimeout(() => live.current.z.battle.includes(wid0) && queue(twA4(live.current, "blocked", wid0, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "blocked", { id: wid0 }))), 0); // 常在2：「このターン、自分のクリーチャーがブロックされた時」（リンクウッドの魂燃焼！）
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
+        { // 585：《支配の邪道 獄鬼夜城》「クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する」（自分と相手の場のどちらにあっても、攻撃した側が自分のクリーチャーを破壊する）
+          const RX = /(?:^|\n)\s*クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する/;
+          const L0 = live.current;
+          const mine = L0.z.battle.find((b) => L0.cards[b].up !== false && L0.cards[b].c && !(L0.cards[b].seal || []).length && RX.test(String(L0.cards[b].c.e || "").normalize("NFKC")));
+          const opp = mine == null && oppSnap ? (oppSnap.battle || []).find((b) => b && b.n && !b.sl && oppCard(b.n) && RX.test(String(oppCard(b.n).e || "").normalize("NFKC"))) : null;
+          if (m.broke > 0 && L0.z.battle.includes(wid0) && (mine != null || opp)) queue([mkEff(mine != null ? mine : wid0, mine != null ? L0.cards[mine].n : opp.n, [{ k: "self", to: "grave", may: false, src: wid0, text: `シールドをブレイクした《${L0.cards[wid0].n}》を破壊する` }], "jadoBrk")]);
+        }
         if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
       }
       // 攻撃してブロックされなかった時（シールドをブレイクした・とどめの攻撃）

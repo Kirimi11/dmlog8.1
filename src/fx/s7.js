@@ -609,6 +609,8 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚目を表向きにする(?:。それがドリームメイトなら、出してもよい。それ以外なら、マナゾーンに置く)?$/.test(s)) return true; // 584：眠りの森のメイ様（ターンのはじめのアンタップ：SoloPlay）
+  if (/^名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい$/.test(s)) return true; // 583：究極英雄 キング・モモキング（SoloPlay：手札から）
   if (/^自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。?(?:その2体をバトルさせる)?$/.test(s)) return true; // 582：砕砕-スプレー（SoloPlay の fxDo：mjb）
   if (/^OVERハイパー化[:：]自分の他のクリーチャーを\d+体タップする$/.test(s)) return true; // 580：ジャシン帝（effects の hyperPair）
   if (/^このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい$/.test(s)) return true; // 579：百識 アカシック（SoloPlay の useLog の差分）
@@ -940,6 +942,8 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚目を表向きにする(?:。それがドリームメイトなら、出してもよい。それ以外なら、マナゾーンに置く)?$/.test(k)) return true; // 584：眠りの森のメイ様（ターンのはじめのアンタップ：SoloPlay）
+  if (/^名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい$/.test(k)) return true; // 583：究極英雄 キング・モモキング（SoloPlay：手札から）
   if (/^自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。?(?:その2体をバトルさせる)?$/.test(k)) return true; // 582：砕砕-スプレー（SoloPlay の fxDo：mjb）
   if (/^OVERハイパー化[:：]自分の他のクリーチャーを\d+体タップする$/.test(k)) return true; // 580：ジャシン帝（effects の hyperPair）
   if (/^このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい$/.test(k)) return true; // 579：百識 アカシック（SoloPlay の useLog の差分）
