@@ -2,6 +2,7 @@
 import { staticBuffs, ifVariant } from "../src/effects.js";
 import { s3BattleBuffs } from "../src/fx/s3.js";
 import { strigCond19, strigAllFromShield19 } from "../src/fx/c19.js";
+import { centralUnlink, unlinkOne, linkGrp } from "../src/fx/glink.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -24,6 +25,7 @@ ok(bb("ど・真ん中太郎").some((b) => b.role === "attack" && b.cond && b.co
 ok(bb("バブバブ・チュリス").some((b) => b.role === "battle" && b.cond && b.cond.zone === "hand"), "バブバブ：バトル中");
 ok(bb("爆勝 グレンモルト「魂」").some((b) => b.role === "battle" && b.power === 13000), "グレンモルト「魂」：バトル中+13000");
 ok(!sb("宣凶師ゼルビア").some((b) => b.unknown) && !sb("ど・真ん中太郎").some((b) => b.unknown), "バトル中の文を常在に入れない");
+ok(sb("邪嵐 ワニュウ＝インワン").length >= 1 && bb("V頂神話 カツムゲン").some((b) => b.inf && !b.unknown), "ワニュウ（の、）・カツムゲン（バトル中は∞）");
 // S・トリガー
 ok(J(strigCond19(findCard("「星騎士」 ＜コロン.Star＞"))) === J({ zone: "battle", w: "タマシード", n: 1, op: "以上" }), "星騎士：自分のタマシード");
 ok(strigCond19(findCard("ピュアザル")) && strigCond19(findCard("ピュアザル")).w === "クロスギア", "ピュアザル：クロスギア");
@@ -31,5 +33,17 @@ ok(J(strigCond19(findCard("幽玄武士オラシオン"))) === J({ castleIn: tru
 ok(J(strigCond19(findCard("悪魔聖霊フンボルト"))) === J({ oppSameName: 2 }), "フンボルト：相手の同じ名前2体");
 ok(J(strigAllFromShield19(findCard("「正義帝」"))) === J({ oppTurn: true }), "正義帝：相手のターン中");
 ok(!sb("「星騎士」 ＜コロン.Star＞").length, "星騎士：バトルゾーンの強化に入れない");
+// 中央G・リンク：リンクを外す
+{
+  const mk = (ns) => { const s = { z: { battle: [] }, cards: {} }; ns.forEach((n, i) => { const c = findCard(n); s.cards[i] = { n: c.n, c, up: true }; s.z.battle.push(i); }); return s; };
+  const s = mk(["龍神ヘヴィ", "龍神メタル", "機械神類 イズモ", "神人類 ヨミ"]);
+  s.cards[0].link = 1; s.cards[1].link = 0;
+  ok(JSON.stringify(centralUnlink(s, 3)) === "[[0,1]]", "中央G・リンクのゴッドが出る時、リンクしているまとまりから外せる");
+  ok(centralUnlink(mk(["龍神ヘヴィ", "龍神メタル"]), 1).length === 0, "中央G・リンクがいなければ外せない");
+  const t = mk(["神人類 ヨミ", "機械神類 イズモ", "神人類 イズモ"]); t.cards[0].link = 1; t.cards[1].link = 0; t.cards[2].link = 1;
+  unlinkOne(t, 0); ok(linkGrp(t, 1).size === 2 && linkGrp(t, 0).size === 1, "端を外すと残りの2体はリンクしたまま");
+  const u = mk(["神人類 ヨミ", "機械神類 イズモ", "神人類 イズモ"]); u.cards[0].link = 1; u.cards[1].link = 0; u.cards[2].link = 1;
+  unlinkOne(u, 1); ok(linkGrp(u, 0).size === 1 && linkGrp(u, 2).size === 1, "中央を外すと3体とも別々");
+}
 console.log(ng ? `NG ${ng}` : "OK c19");
 process.exit(ng ? 1 : 0);

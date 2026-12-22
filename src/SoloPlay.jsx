@@ -92,7 +92,7 @@ import { fxc6Run } from "./fx/c6.js"; // 担当 c（5回目）
 import { fxc7Run, fxc7Recv, OUT_EXTRA } from "./fx/c7.js"; // 担当 c（6回目）
 import { fxc8Run, fxc8Recv } from "./fx/c8.js"; // 担当 c（7回目）
 import { btimeMods, CAKE_TMP } from "./fx/btime.js";
-import { linkGrp, isLinked, glinkCands, glinkGroupFx, glinkBodySteps, metalRelink, multiLink } from "./fx/glink.js"; // 続き18：3枚・4枚のG・リンク // 続き16：バトルする時のパワー・勝ち（ジャンケン・ボルシャック・フレア・ケーキ・カットなど）
+import { linkGrp, isLinked, glinkCands, glinkGroupFx, glinkBodySteps, metalRelink, multiLink, centralUnlink, unlinkOne } from "./fx/glink.js"; // 続き18：3枚・4枚のG・リンク // 続き16：バトルする時のパワー・勝ち（ジャンケン・ボルシャック・フレア・ケーキ・カットなど）
 import { qa4NoteTap, qa4TapView, perQa4, ifQa4, qa4CostRows } from "./fx/qa4.js"; // 担当 qa4
 import { mkNoteGone, mkLiveBattle } from "./fx/matakanarazu.js"; // 担当 matakanarazu
 import { magnumHits, magnumSteps, magPaidOf } from "./fx/magnum.js"; // 担当 magnum
@@ -7691,7 +7691,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto) startFx(id, "tapped");
   };
   // 続き18：超次元ごっつぁん・ホール：攻撃を中止して、自分のクリーチャーと攻撃していたクリーチャーをバトルさせる
-  // （相手の画面には「ブロックされてバトルした」と同じ形で返す。タップはしない・「ブロックした時」は起きない。相手の「ブロックされた時」は起きない（仮））
+  // （相手の画面には「ブロックされてバトルした」と同じ形で返す（gottsu つき）。タップはしない・「ブロックした時」も相手の「ブロックされた時」も起きない）
   const gottsuBattle = (id) => {
     const a = live.current.oppAtk;
     if (!vs || !a || !a.vs) return;
@@ -7703,9 +7703,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       calm = actLocalBusy() ? 0 : calm + 1;
       if (calm < 3) return;
       clearInterval(t);
-      if (!live.current.z.battle.includes(id)) return vsSend({ t: "atkres", blocked: nm });
+      if (!live.current.z.battle.includes(id)) return vsSend({ t: "atkres", blocked: nm, gottsu: true });
       const r = a.ap != null && vsBattleRef.current ? vsBattleRef.current(id, { ...a, blocked: id }) : null;
-      vsSend({ t: "atkres", blocked: nm, ...(r ? { battle: true, ...r } : {}) });
+      vsSend({ t: "atkres", blocked: nm, gottsu: true, ...(r ? { battle: true, ...r } : {}) }); // 続き19：gottsu＝ブロックではない（攻撃した側の「ブロックされた時」は起きない）
     }, 250);
   };
   // ---------- 対戦 ----------
@@ -8182,7 +8182,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         btFirstRef.current = `${live.current.turn}:${vsTurnRef.current || "me"}`; // 続き16：ボルシャック・フレア
         if ((live.current.tmp || []).some((t) => t.btEnd)) live.current = { ...live.current, tmp: live.current.tmp.filter((t) => !t.btEnd) }; // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS。記録には残さない）
         // 続き16：《肝っ玉メリー》「自分のビークル・ビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する」
-        if (m.blocked && !m.myDies && wid != null && live.current.cards[wid] && matchFilter({ word: "ビークル・ビー" }, live.current.cards[wid].c, "battle")) {
+        if (m.blocked && !m.gottsu && !m.myDies && wid != null && live.current.cards[wid] && matchFilter({ word: "ビークル・ビー" }, live.current.cards[wid].c, "battle")) {
           const mer = live.current.z.battle.find((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length && /自分のビークル・ビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する/.test(String(live.current.cards[b].c.e || "").normalize("NFKC")));
           if (mer != null) setTimeout(() => queueRef.current && queueRef.current([mkEff(mer, live.current.cards[mer].n, [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameEq: m.blocked }, tapf: null, cond: `ブロックした《${m.blocked}》`, src: mer, text: `バトルの後、ブロックした《${m.blocked}》を破壊する` }], "merry")]), 0);
         }
@@ -8211,7 +8211,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // ブロックされた時・バトルに勝った時／負けた時・シールドをブレイクした時（担当 c）
       if (wid0 && opt.auto && live.current.cards[wid0]) {
-        const bDone = m.bq && blkDoneRef.current === m.bq; // 担当 turnwait：「ブロックされた時」はバトルの前に済ませた（blkq）
+        const bDone = (m.bq && blkDoneRef.current === m.bq) || !!m.gottsu; // 続き19：ごっつぁん・ホールのバトルはブロックではない // 担当 turnwait：「ブロックされた時」はバトルの前に済ませた（blkq）
         if (m.blocked && !bDone) startFx(wid0, "blocked");
         if (m.blocked && !bDone) s5AtkFx("blocked", { id: wid0 }); // 担当 s5
         if (m.blocked && !bDone && opt.auto) setTimeout(() => live.current.z.battle.includes(wid0) && queue(tmpTrigEffs(live.current, wid0, /^このクリーチャーが(?:相手プレイヤーを攻撃して)?ブロックされた時、(.+)$/, "blocked")), 0); // 268：効果で得た「ブロックされた時」（獣達の挽歌）
@@ -10375,7 +10375,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!c) return [];
     const out = [];
     const gl = glinkOf(c.c);
-    if (gl && glinkCands(s0, id, gl, hasKwLine).length) out.push([{ k: "glink", src: id, may: true }]);
+    if ((gl && glinkCands(s0, id, gl, hasKwLine).length) || centralUnlink(s0, id).length) out.push([{ k: "glink", src: id, may: true }]); // 続き19：中央G・リンクでリンクを外せる時も
     if (hasKwLine(c.c, "シールド・フォース") && s0.z.shield.length) out.push([{ k: "sfpick", src: id, may: true }]);
     return out;
   };
@@ -13821,6 +13821,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }, ...(opt.auto ? [...gsA18(live.current.cards[id].c, true).flatMap((a) => a.steps.map((y) => ({ ...y, src: id }))), ...live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length).flatMap((b) => gsA18(live.current.cards[b].c, false).flatMap((a) => a.steps.map((y) => ({ ...y, src: b })))) ] : [])], "gstrike"); // 担当 a18：「G・ストライク」を使った時（src/fx/a18.js）
   // 「自分のシールドゾーンから手札に加える裁きの紋章すべてに「S・トリガー」を与える」など、場の能力で与えられるS・トリガー（ブレイクする前の盤面で調べる）
   const grantRef = useRef(new Set());
+  const unlinkRef = useRef({}); // 続き19：中央G・リンクで外したまとまり（出たゴッドごと）
   const strigGrant = (s0, id) => {
     const c = s0.cards[id];
     if (!c || hasStrig(c.c)) return false;
@@ -17885,7 +17886,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 );
               } else if (x.k === "glink") {
                 const gl = glinkOf(st.cards[x.src].c);
-                const cands = glinkCands(st, x.src, gl, hasKwLine); // 続き18：3枚・4枚のリンクも（中央G・リンク・トライ・G・リンク・4体神）
+                const cands = gl ? glinkCands(st, x.src, gl, hasKwLine) : [];
+                // 続き19：中央G・リンク「自分の好きな数のゴッドからカードを1枚ずつリンクを外してもよい」（まとまりごとに1枚まで）
+                const ukey = `${x.src}:${st.turn}`;
+                const udone = unlinkRef.current[ukey] || [];
+                const ugrps = centralUnlink(st, x.src).filter((g) => !g.some((y) => udone.includes(y)));
+                const doUnlink = (y, g) => {
+                  unlinkRef.current = { [ukey]: [...udone, ...g] };
+                  change(`中央G・リンク：《${st.cards[y].n}》のリンクを外す`, (s) => unlinkOne(s, y));
+                }; // 続き18：3枚・4枚のリンクも（中央G・リンク・トライ・G・リンク・4体神）
                 const doLink = (g) => {
                   const before = linkGrp(st, x.src);
                   const solo = !isLinked(st, g);
@@ -17908,6 +17917,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>G・リンク：リンクするゴッドを選んでください（パワーは合計・1体のクリーチャーとして扱う）</div>
+                    {ugrps.length > 0 && (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                        <span style={{ fontSize: 11.5, color: P.sub }}>先にリンクを外す（ゴッドごとに1枚まで）：</span>
+                        {ugrps.flatMap((g) => g.map((y) => (
+                          <button key={`u${y}`} onClick={() => doUnlink(y, g)} style={sbtn(false)}>
+                            《{st.cards[y].n}》を外す
+                          </button>
+                        )))}
+                      </div>
+                    )}
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {cands.map((g) => (
                         <button key={g} onClick={() => doLink(g)} style={sbtn(true)}>

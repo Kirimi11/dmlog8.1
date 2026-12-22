@@ -108,3 +108,28 @@ export function metalRelink(before, goneId) {
   }
   return out;
 }
+
+// 続き19：中央G・リンク「このクリーチャーまたは自分の他のゴッドを出す時、自分の好きな数のゴッドからカードを1枚ずつリンクを外してもよい」
+// centralUnlink(s, id)：id（いま出たゴッド）で外せる時、外せるカードのまとまり [[id…]]（2枚以上のまとまりごと）。外せなければ []
+const isGod = (c) => !!c && !!c.c && (c.c.r || []).some((r) => /ゴッド/.test(r));
+const isCentral = (c) => /^中央G・リンク/.test(glLine(c)) && /リンクを外してもよい/.test(glLine(c));
+export function centralUnlink(s, id) {
+  const me = inBattle(s, id);
+  if (!me || !isGod(me)) return [];
+  if (!isCentral(me) && !(s.z.battle || []).some((b) => b !== id && s.cards[b] && s.cards[b].up !== false && isCentral(s.cards[b]))) return [];
+  const seen = new Set();
+  const out = [];
+  for (const b of s.z.battle) {
+    if (seen.has(b) || !s.cards[b]) continue;
+    const g = linkGrp(s, b);
+    g.forEach((x) => seen.add(x));
+    if (g.size >= 2) out.push([...g]);
+  }
+  return out;
+}
+// unlinkOne(s, x)：x をまとまりから外す（s.cards を書きかえる）。x を指していたカードも外す（中央が外れたら左右も別々になる）
+export function unlinkOne(s, x) {
+  if (!s.cards[x]) return;
+  s.cards[x] = { ...s.cards[x], link: null };
+  for (const b of Object.keys(s.cards)) if (s.cards[b] && s.cards[b].link != null && String(s.cards[b].link) === String(x)) s.cards[b] = { ...s.cards[b], link: null };
+}
