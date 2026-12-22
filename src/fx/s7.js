@@ -896,6 +896,7 @@ export function s7Auto(card, t) {
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
+  if (/^選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない$/.test(k)) return true; // 464：地のぬし コイザムライ（SoloPlay の lockBy・lk）
   if (/^自分のクリーチャーがブレイクしたシールドを、相手は見せる$/.test(k)) return true; // 464：宣凶師ルベルス // 464：隠れんぼの達人コンコーン（436 で SoloPlay の vsSnapOf の na に入れてある）
   if (/^(?:このクリーチャーがバトルゾーンまたは表向きで自分のシールドゾーンにあれば、)?自分のシールドがブレイクされる時、(?:かわりに)?自分の(?:手札を\d+枚捨て|クリーチャーを1体タップし)てもよい/.test(k)) return true; // 464：グライス・メジキューラ・「雷光の聖騎士」（SoloPlay の discSaveN）
   if (/^このクリーチャーがリンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」を与える$/.test(k)) return true; // 460：双魔左機 ミルク（SoloPlay の strigGrant）
