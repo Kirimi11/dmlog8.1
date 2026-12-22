@@ -226,11 +226,21 @@ const HEADS = [
 ];
 
 // 「それ」「そのカード」を動かす1文目：出来事のカード（that）を選ぶ手順にする
-const THAT_RE = /^(?:それ|そのカード|そのクリーチャー|そのタマシード|そのシールド)を、?(?:自分の墓地から|持ち主の|自分の)?(手札に戻|手札に加え|マナゾーンに置|墓地に置|破壊|アンタップ|タップ|山札の下に置|シールド化)(す|る|く|える|してもよい|てもよい|いてもよい|えてもよい)?。?$/;
-const THAT_TO = { 手札に戻: "hand", 手札に加え: "hand", マナゾーンに置: "mana", 墓地に置: "grave", 破壊: "grave", アンタップ: "untap", タップ: "tap", 山札の下に置: "deck", シールド化: "shield" };
+const THAT_RE = /^(?:それ|そのカード|そのクリーチャー|そのタマシード|そのシールド)を、?(?:自分の墓地から|持ち主の|自分の)?(手札に戻|手札に加え|マナゾーンに置|墓地に置|破壊|アンタップ|タップ|山札の下に置|シールド化|バトルゾーンに出)(す|る|く|える|してもよい|てもよい|いてもよい|えてもよい)?。?$/;
+const THAT_TO = { バトルゾーンに出: "battle", 手札に戻: "hand", 手札に加え: "hand", マナゾーンに置: "mana", 墓地に置: "grave", 破壊: "grave", アンタップ: "untap", タップ: "tap", 山札の下に置: "deck", シールド化: "shield" };
 function bodySteps(body, opp) {
   const sents = body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
   const out = [];
+  // 464：「（条件）なら、そのクリーチャーを〜」（革命魔龍 キル・ザ・ライブ）：条件の if のあとに、出来事のカードを選ぶ手順
+  const cm = !opp && sents.length ? sents[0].match(/^([^、。]{2,40}?なら)、((?:それ|そのカード|そのクリーチャー)を.+)$/) : null;
+  if (cm && THAT_RE.test(cm[2])) {
+    const cs = parseBody(`${cm[1]}、カードを1枚引く。`);
+    const tm2 = cm[2].match(THAT_RE);
+    if (cs[0] && cs[0].k === "if") {
+      out.push(cs[0], { k: "pick", thatPick: true, n: 1, upTo: false, may: /もよい/.test(tm2[2] || ""), to: THAT_TO[tm2[1]], f: {}, cond: "その（誘発した）カード", ig: cs[0].g });
+      sents.shift();
+    }
+  }
   const tm = sents.length && sents[0].match(THAT_RE);
   if (tm && !opp) {
     out.push({ k: "pick", thatPick: true, n: 1, upTo: false, may: /もよい/.test(tm[2] || ""), to: THAT_TO[tm[1]], ...(tm[1] === "山札の下に置" ? { bottom: true } : {}), f: {}, cond: "その（誘発した）カード" });
