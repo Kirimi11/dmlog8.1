@@ -315,6 +315,8 @@ function cleanText0(e) {
   t = t.replace(/相手と(\d+)回ジャンケンする。そのすべてに勝てば、自分はゲームに勝(?:つ|利する)。/g, "【JKALL:$1】。");
   // 続き6：《勝熱龍主 モモキング》「このターン中、自分が次に使う「キリフダッシュ」能力のコストを最大2少なくしてもよい。ただし、コストは1以下にはならない」→【KDRED:2:2】（最大2・下限2）
   t = t.replace(/このターン中、自分が次に使う「キリフダッシュ」能力のコストを最大(\d+)少なくしてもよい。ただし、コストは(\d+)以下にはならない。/g, (m0, n, f) => `【KDRED:${n}:${+f + 1}】。`);
+  // 続き6：《幸運の精霊ファイブスター》「W・シールド・プラス―自分の他の、パワーの最後の三桁が「500」のクリーチャーをバトルゾーンに出した時、〜下に加えてもよい」→ 出た時の見張り（フィルタ p3）
+  t = t.replace(/W・シールド・プラス\s*[―−\-]\s*自分の他の、パワーの最後の三桁が「(\d{3})」のクリーチャーをバトルゾーンに出した時、自分の山札の上から(\d+)枚まで、裏向きのまま、自分のシールドいずれか1枚の下に加えてもよい。/g, "自分の他のパワーの最後の三桁が「$1」のクリーチャーが出た時、自分の山札の上から$2枚まで、裏向きのまま、自分のシールドいずれか1枚の下に置いてもよい。");
   // 「ゲームに勝利する」→「ゲームに勝つ」（書き方をそろえる）
   t = t.replace(/ゲームに勝利する/g, "ゲームに勝つ");
   t = t.replace(/クリーチャ[―—]/g, "クリーチャー");
@@ -920,6 +922,7 @@ export function parseFilter(phrase) {
     .replace(/^(?:自分の|好きな|その|残りの|このクリーチャーより)/, "")
     .replace(/(?:を|、)$/, "")
     .trim();
+  { const p3 = p.match(/^(?:他の、?)?パワーの最後の三桁が「(\d{3})」の(クリーチャー)$/); if (p3) return { type: "クリーチャー", p3: +p3[1] }; } // 続き6：幸運の精霊ファイブスター
   // 295：「ゴッド、フェニックス、クリエイター以外のクリーチャー」「ゴッドとフェニックス以外の〜」：どれでもない（前は「ゴッドまたはフェニックスまたはクリエイター以外」と読んでいた）
   {
     const nm = p.match(/^((?:[^、。と]{1,12}?(?:、|と|または))*[\u30a0-\u30ffー・\u4e00-\u9fff]{1,12}?)以外の(クリーチャー|エレメント|カード)$/);
@@ -1187,6 +1190,7 @@ export function matchFilter(f, c, zone) {
   if (f.notCiv && cv.includes(f.notCiv)) return false;
   if (f.notWords && f.notWords.some((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w)) || (x.n || "").includes(w) || (x.t || "").includes(w)))) return false;
   if (f.notKw && ((c.a || []).some((a) => a.includes(f.notKw)) || faces.some((x) => String(x.e || "").normalize("NFKC").includes(f.notKw)))) return false;
+  if (f.p3 != null) { const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10); if (isNaN(pw) || pw % 1000 !== f.p3) return false; } // 続き6：パワーの最後の三桁（幸運の精霊ファイブスター）
   if (f.pmin != null || f.pmax != null) {
     const pw = parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10);
     if (isNaN(pw) || (f.pmin != null && pw < f.pmin) || (f.pmax != null && pw > f.pmax)) return false;
