@@ -395,6 +395,7 @@ function cleanText0(e) {
   t = t.replace(/そうした場合、その勝った[^、。]{1,16}をアンタップする。/g, "【THATUNTAP】。"); // 401：キャプテン・ジャイロ（バトルに勝ったそのクリーチャー）
   t = t.replace(/自分の山札、マナゾーン、または手札を見る。その中から、破壊されたクリーチャーと同じ名前を持つクリーチャーを1体選び、バトルゾーンに出す。/g, "【FUNKRAP】。"); // 402：希望のファンクラップソディ
   t = t.replace(/相手のクリーチャーを1体選ぶ。そのターン、そのパワーをこのクリーチャーに追加し、選んだクリーチャーのパワーを0にする。/g, "【ZEROPOW】。"); // 404：零
+  t = t.replace(/(^|\n)([^\n]+)\n自分の手札を1枚超次元ゾーンに置いてもよい。そうしたら、真上の能力をもう1度使う。/g, "$1$2\n次のうちいずれか1つを選ぶ。\n▶自分の手札を1枚超次元ゾーンに置く。$2\n▶置かない【NOOP】。"); // 405：姫と〜（真上の能力をもう1度）
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -2877,6 +2878,7 @@ export function parseSentence2(s, ctx) {
     if (/^【ALIENDRAW】。?$/.test(String(s))) return [{ k: "draw", n: 1, may: false, upTo: false, dynN: "movedN", text: "こうして置いたエイリアン・カードの数、カードを引く" }, { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", dynN: "movedN", text: "相手のシールドを同じ数ブレイクする" }]; // 388
     if (/^【FUNKRAP】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "破壊されたものと同じ名前のクリーチャー（山札・マナゾーン・手札）" }]; // 402
     if (/^【ZEROPOW】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "パワーを奪う相手のクリーチャー", text: "相手のクリーチャーを1体選ぶ" }, { k: "grant", target: "self", f: null, until: "turn", text: "このターン、このクリーチャーに選んだクリーチャーのパワーを追加", power: 0, powPer: "oppSelPow", kws: [], bplus: 0 }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, powerSet: 0, until: "turn", note: "パワー0", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャー", text: "このターン、選んだクリーチャーのパワーを0にする" }]; // 404
+    if (/^[^【。]{0,30}【NOOP】。?$/.test(String(s))) return []; // 405：何もしない選択肢
     if (/^【THATUNTAP】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "untap", onlyThat: true, f: {}, cond: "バトルに勝ったそのクリーチャー", ifPrev: true }]; // 401
     if (/^【THATOUT】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, onlyThat: true, f: {}, cond: "破壊されたそのクリーチャー", ifPrev: true }]; // 389
     if (/^【KIRINKIN】。?$/.test(String(s))) { const ps = (to) => [{ k: "fxc7", op: "oppsteps", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to, f: { type: "クリーチャー" }, cond: `自分のクリーチャー（${to === "mana" ? "マナゾーンに置く" : "手札に戻す"}）` }], text: `相手：自分のクリーチャーを1体選び、${to === "mana" ? "マナゾーンに置く" : "手札に戻す"}` }]; return [{ k: "modes", n: 1, text: "相手が選んだクリーチャーをどこに戻すか選ぶ", options: [{ text: "相手のマナゾーン", steps: ps("mana") }, { text: "相手の手札", steps: ps("hand") }] }]; } // 390
@@ -3542,8 +3544,8 @@ export function parseFace(e, kind) {
       if (modeIf) {
         const g = ++gid;
         steps.push({ k: "if", c: { ...modeIf.c, neg: false }, text: modeIf.text, g });
-        steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }), ...(alt ? { alt } : {}) });
-      } else steps.push({ ...(gWin ? { gg: gWin.g } : {}), k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }), ...(alt ? { alt } : {}) });
+        steps.push({ ig: g, k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.length && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }), ...(alt ? { alt } : {}) });
+      } else steps.push({ ...(gWin ? { gg: gWin.g } : {}), k: "modes", ifPrev: ifP, n: mm ? num(mm[1]) : 1, rep: /回/.test(sents[mi]) && !(alt && !alt.rep && /^次の中から1回選ぶ/.test(sents[mi])) && /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.length && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }), ...(alt ? { alt } : {}) });
       return steps;
     }
     return parseBody(body);
@@ -4727,7 +4729,7 @@ export function shieldWatchers(card) {
     if (opts.length && mi >= 0) {
       const head = sents[mi].replace(/、?(?:その後、)?(?:そうしたら、)?次の(?:うち|中から)[^。]*?選[^。]*。?$/, "");
       const mm = sents[mi].match(/(\d+|ひと|ふた)(?:つ|回)/);
-      steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }) }];
+      steps = [...parseBody([...sents.slice(0, mi), head ? head.replace(/し$/, "する") + "。" : ""].join("")), { k: "modes", n: mm ? (/^\d+$/.test(mm[1]) ? +mm[1] : mm[1] === "ふた" ? 2 : 1) : 1, rep: /回/.test(sents[mi]), text: sents.slice(mi).join(""), options: opts.map((o) => { const st = parseBody(o); return { text: /^【[^】]*】。?$/.test(o) && st.length === 1 && st[0].text ? st[0].text : /【/.test(o) && st.length && st.every((y) => y.text) ? st.map((y) => y.text).join("") : o.replace(/【[^】]*】。?/g, ""), /* 334：途中の【…】も読める文に */ steps: st }; }) }];
     } else steps = parseBody(m[1]);
     if (steps.length) out.push({ text: m[1], steps, up, hand });
   }
