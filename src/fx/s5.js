@@ -771,3 +771,10 @@ export function s5OppHits(s0, a, b, mv, ctx) {
   }
   return out;
 }
+
+// 続き19：このターンの記録を条件から見る（動脈の超人「このターン、自分のマナゾーンから1枚でもカードが離れていれば」）
+export function s5StatHas(s, ctx, k) {
+  if (!s || !ctx || !ctx.mem) return false;
+  const rec = (ctx.mem.stat || {})[tkOf(s, ctx)];
+  return !!rec && statOk({ k }, rec);
+}

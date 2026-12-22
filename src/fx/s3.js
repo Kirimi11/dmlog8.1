@@ -8,6 +8,7 @@
 // - s3Keywords：「∞ ブレイカー」「T ・ブレイカー」（空白入り）・H・ブレイカー・バラエティ・ブレイカー・ドラゴン・ワールド・ブレイカー・SV−〜（サバイバー）
 // ルールのメモは docs/rules-notes.md の「コストの増減」「ブレイカー」
 import { cleanText, expandKw, parseFilter, matchFilter, parseIf, reducersOf, ifVariant } from "../effects.js";
+import { battleRewrite19 } from "./c19.js"; // 続き19
 
 const N = (s) => String(s || "").normalize("NFKC");
 const linesOf = (card, kw) =>
@@ -288,7 +289,9 @@ const STATE_TIME = /^(.{2,60}?(?:以下の|以上の|もない|ない|ている|
 const BATTLE_HEAD = /^(?:(自分|相手)のターン(?:中)?、)?(?:(自分のターンの)?バトル中|ブロック中|攻撃中|攻撃されている間|(.{1,30}?)と(?:の)?バトル(?:中|する間|している間))(?:の)?、/;
 // 文を「条件・ターン・数え方・対象・中身」に分ける。読めなければ null
 function splitBuff(l0) {
-  let l = N(l0).trim().replace(/。$/, "");
+  const l19 = battleRewrite19(l0); // 続き19：「このクリーチャーがブロックしている時」などを「ブロック中、」に
+  if (l19 == null) return null;
+  let l = N(l19).trim().replace(/。$/, "");
   if (/(?:た|する|される|した)時、|たび、|ターンの(?:はじめ|終わり)|そのターン|このターン|この(?:クリーチャー|呪文)を(?:召喚|唱え)|コスト/.test(l)) return null;
   const r = { label: "", condText: "", cond: null, neg: false, unknown: false, turn: null, battle: null, per: null };
   const lm = l.match(/^((?:マスター)?[^:：、。「」]{1,16})(?:[:：]|\s*[−―])\s*/);
@@ -296,7 +299,7 @@ function splitBuff(l0) {
     r.label = lm[1];
     l = l.slice(lm[0].length);
     // 「WS−」「MM−」などの条件つきの能力（SV−はサバイバー、SF・AC・TR・G・リンクは本体で条件の文に直している）：条件が読めないので効かせない（表示だけ）
-    if (/[−―]\s*$/.test(lm[0]) && lm[1] !== "SV") (r.unknown = true), (r.condText = lm[1]);
+    if (/[−―]\s*$/.test(lm[0]) && lm[1] !== "SV" && !/^革命\d+$/.test(lm[1])) (r.unknown = true), (r.condText = lm[1]); // 続き19：革命N は本文に同じ条件がある
   }
   for (let k = 0; k < 3; k++) {
     let m;
@@ -316,13 +319,14 @@ function splitBuff(l0) {
         r.foe = f;
       }
       l = l.slice(head.length);
+      { const fm = r.battle === "block" && !r.foe && l.match(/^(.{1,30}?クリーチャー)とバトル中なら、(.*)$/); const ff = fm && s3Filter(fm[1]); if (ff) (r.foe = ff), (l = fm[2]); } // 続き19：ワダツミ・フィッシュ（進化ではないクリーチャーをブロックしている時）
       continue;
     }
     if ((m = l.match(/^(.{2,60}?)(であれば|あれば|なければ|なら|いれば)、(.*)$/)) && !r.condText && !/につき/.test(m[1])) {
       r.condText = m[1] + (m[2] === "なければ" ? "" : "");
       r.neg = m[2] === "なければ";
       r.cond = /、|ブロックし|攻撃し|バトルし/.test(m[1]) ? null : parseIf(m[1] + (m[2] === "いれば" ? "いる" : ""));
-      if (!r.cond && !/、|ブロックし|攻撃し|バトルし/.test(m[1])) { const v = ifVariant(m[1]); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
+      if (!r.cond && !/ブロックし|攻撃し|バトルし/.test(m[1])) { const v = ifVariant(m[1]); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
       r.unknown = r.unknown || !r.cond;
       l = m[3];
       continue;
@@ -331,7 +335,7 @@ function splitBuff(l0) {
       const c = m[1].replace(/の$/, "");
       r.condText = c;
       r.cond = /、|ブロックし|攻撃し|バトルし/.test(c) ? null : parseIf(c.replace(/(?:てい|てる|いる)$/, "")) || parseIf(c);
-      if (!r.cond && !/、|ブロックし|攻撃し|バトルし/.test(c)) { const v = ifVariant(c) || ifVariant(c.replace(/である$/, "")); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
+      if (!r.cond && !/ブロックし|攻撃し|バトルし/.test(c)) { const v = ifVariant(c) || ifVariant(c.replace(/である$/, "")); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
       r.unknown = r.unknown || !r.cond;
       l = m[2];
       continue;
@@ -412,15 +416,16 @@ export function s3AllBuffs(card) {
       let cond = h.cond;
       let condText = h.condText;
       let unknown = h.unknown;
+      let negAll = h.neg;
       if (h.turn) {
         const tc = h.turn === "opp" ? { oppTurn: true, turnOnly: true } : { myTurn: true };
         condText = `${h.turn === "opp" ? "相手" : "自分"}のターン中${condText ? "、" + condText : ""}`;
-        if (cond) unknown = true;
+        if (cond) (cond = { am: { all: [tc, { ...cond, neg: h.neg ? !cond.neg : !!cond.neg }] } }), (negAll = false); // 続き19：ターンの条件と「かつ」
         else if (!h.condText) cond = tc;
       }
       // SV−（サバイバー）：「このクリーチャー」は自分のサバイバーすべて
       if (h.label === "SV" && b.target === "self") (b.target = "all"), (b.f = s3Filter("サバイバー"));
-      out.push({ label: h.label, cond, condText, neg: h.neg, unknown, target: b.target, f: b.f ? { s3f: b.f } : {}, power: b.power, kws: b.kws, per: h.per ? { s3: h.per } : null, bplus: b.bplus, side: b.side, tapOnly: b.tap, s3: true, text: l0, sent: N(s0).replace(/。$/, "") }); // 担当 常在2：書きかえる前の文（ほかの読み取りが「読めた文」と照らす）
+      out.push({ label: h.label, cond, condText, neg: negAll, unknown, target: b.target, f: b.f ? { s3f: b.f } : {}, power: b.power, kws: b.kws, per: h.per ? { s3: h.per } : null, bplus: b.bplus, side: b.side, tapOnly: b.tap, s3: true, text: l0, sent: N(s0).replace(/。$/, "") }); // 担当 常在2：書きかえる前の文（ほかの読み取りが「読めた文」と照らす）
     }
   }
   sbS3Cache.set(card.e, out);

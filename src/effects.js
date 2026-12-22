@@ -50,6 +50,7 @@ import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担�
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
+import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
 // 一人回しの効果自動処理：カードの効果文（cards-text.json）から、よくある書き方の効果だけを手順にする
 // 対応：カードを引く・山札の上からマナ/墓地/シールド/手札へ・山札の上から見て振り分け・山札から探す・
@@ -5519,6 +5520,7 @@ const sbCache = new Map();
 export function ifVariant(t0) {
   const t = String(t0 || "").trim();
   let m;
+  { const v19 = ifVariant19(t); if (v19) return v19; } // 続き19
   if ((m = t.match(/^(.+?が)(?:(\d+)(枚|体|つ))?もない$/)) || (m = t.match(/^(.+?が)(\d+)(枚|体|つ)もな$/))) { const c = parseIf(`${m[1]}${m[2] || 1}${m[3] || (/クリーチャー/.test(m[1]) ? "体" : "枚")}も`); if (c) return { cond: c, flip: true }; }
   if ((m = t.match(/^(?:自分の)?マナゾーン(?:にある|の)?(?:カード)?が(?:すべて)?((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然|無色))?)(?:の)?(?:カード)?(?:である)?$/))) return { cond: { manaAllCiv: m[1].split("または") }, flip: false };
   if (/^このクリーチャーがバトルゾーンにある$/.test(t)) return { cond: { selfIn: "battle" }, flip: false };
@@ -5595,9 +5597,16 @@ export function staticBuffs(card) {
         const cm2 = l.match(/^(.{2,60}?)(であれば|あれば|なければ|なら|場合)、(.*)$/);
         if (cm2) {
           condText += `、${cm2[1]}`;
-          unknown = true;
+          // 続き19：もう1つの条件も読めれば「かつ」にする
+          let c2 = parseIf(cm2[1]);
+          let n2 = cm2[2] === "なければ";
+          if (!c2) { const v = ifVariant(cm2[1]); if (v) (c2 = v.cond), v.flip && (n2 = !n2); }
+          if (c2) cond = { am: { all: [cond, { ...c2, neg: n2 ? !c2.neg : !!c2.neg }] } };
+          else unknown = true;
           l = cm2[3];
         }
+      } else if (cm && /バトル中|攻撃中|ブロックして/.test(cm[1])) {
+        return; // 続き19：バトル中だけ効く文は s3BattleBuffs で読む
       } else if (cm) {
         condText = cm[1];
         neg = cm[2] === "なければ";
@@ -5608,7 +5617,9 @@ export function staticBuffs(card) {
       } else if (/^(.{2,40}?ターン)、(.*)$/.test(l)) {
         const tm = l.match(/^(.{2,40}?ターン)、(.*)$/);
         condText = tm[1];
-        unknown = true;
+        const v19 = ifVariant(tm[1]); // 続き19：「自分の火のクリーチャーを3体以上バトルゾーンに出したターン」
+        if (v19) (cond = v19.cond), (neg = !!v19.flip);
+        unknown = !v19;
         l = tm[2];
       }
       let target = null;
@@ -5636,6 +5647,7 @@ export function staticBuffs(card) {
         if (!kws.length) GRANT_KW.forEach((k) => l.includes(k) && kws.push(k));
       }
       if (!power && !kws.length) return;
+      if (kws.length === 1 && kws[0] === "S・トリガー" && !power && (unknown || /手札に加える/.test(l))) return; // 続き19：シールド・手札で得る「S・トリガー」（strigGrant で読む）
       out.push({ label, cond, condText, neg, unknown, target, f, power, kws, per, text: l0.trim() });
     });
   out.push(...s3Buffs(card, out)); // 担当 s3：staticBuffs が読めない常在の強化（src/fx/s3.js）

@@ -73,7 +73,8 @@ import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount } from ".
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
-import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits } from "./fx/s5.js"; // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
+import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
+import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
@@ -6236,10 +6237,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (per && per.zone) return (s0.z[per.zone] || []).filter((id) => id !== src && s0.cards[id].c && (!per.f || per.f.loose || matchFilter(per.f, s0.cards[id].c, per.zone))).length;
       return 1;
     };
-    [...s0.z.battle, ...castleUps(s0)].forEach((src) => {
+    const shUp19 = (b) => !!b.cond && /"selfShUp"/.test(JSON.stringify(b.cond)); // 続き19：表向きのシールドから効く常在（「このカードが自分のシールドゾーンに表向きであれば」）
+    const cu19 = castleUps(s0);
+    const shSrc19 = s0.z.shield.filter((g) => !cu19.includes(g) && s0.cards[g] && s0.cards[g].up && s0.cards[g].c && staticBuffs(s0.cards[g].c).some(shUp19));
+    [...s0.z.battle, ...cu19, ...shSrc19].forEach((src) => {
       const sc = s0.cards[src];
       if (!sc.up || !sc.c || (sc.seal || []).length) return;
+      const onSh19 = shSrc19.includes(src);
       staticBuffs(sc.c).forEach((b) => {
+        if (onSh19 && !shUp19(b)) return;
         const on = b.unknown ? null : b.cond ? ifOk({ ...b.cond, neg: b.neg }, s0, { src }) : true;
         const hasF = b.f && Object.keys(b.f).length && !b.f.loose;
         const fOk = (t) => (b.f && b.f.s3f ? b.f.s3f.test(s0.cards[t].c) : !hasF || matchFilter(b.f, s0.cards[t].c, "battle"));
@@ -12631,6 +12637,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.selfIn) return neg(!!src && (s0.z[c.selfIn] || []).includes(src)); // 続き18：「このクリーチャーがバトルゾーンにある間」
     if (c.notCrossed) { const x = src != null && s0.cards[src] && s0.cards[src].cross; return neg(!(x != null && s0.z.battle.includes(x))); } // 続き18：クロスされていないクロスギア
     if (c.auraOn) return neg(!!src && s0.z.battle.some((w) => s0.cards[w] && (s0.cards[w].aura === src || s0.cards[w].on === src))); // 続き18：オーラが付いている
+    // 続き19：常在の条件（src/fx/c19.js）
+    if (c.selfShUp) return neg(!!src && ((s0.z.shield.includes(src) && !!s0.cards[src] && !!s0.cards[src].up) || (!!c.orBattle && s0.z.battle.includes(src))));
+    if (c.manaAllTap) return neg(s0.z.mana.length > 0 && s0.z.mana.every((id) => s0.cards[id] && s0.cards[id].tap));
+    if (c.exlHas) return neg(!!src && qa5ExlOf(s0, src).some((x) => s0.z.shield.includes(x)));
+    if (c.underDown) { const sc = src != null && s0.cards[src]; const u = (sc && sc.under) || []; return neg(u.some((x) => s0.cards[x] && s0.cards[x].up === false) || (u.length > 0 && !!sc.c && !/進化/.test(sc.c.t || ""))); }
+    if (c.crossedTo) { const g = src != null && s0.cards[src]; const tgt = g && g.cross != null && s0.z.battle.includes(g.cross) ? g.cross : s0.z.battle.find((b) => s0.cards[b] && s0.cards[b].cross === src); const f = parseFilter(c.crossedTo); return neg(tgt != null && !!s0.cards[tgt] && !!s0.cards[tgt].c && (f.loose || matchFilter(f, s0.cards[tgt].c, "battle"))); }
+    if (c.sameRaceOther) { const rs = (src != null && s0.cards[src] && s0.cards[src].c && s0.cards[src].c.r) || []; return neg(rs.length > 0 && s0.z.battle.some((b) => b !== src && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && (s0.cards[b].c.r || []).some((r) => rs.includes(r)))); }
+    if (c.castleIn) return neg(s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].fort != null && s0.z.shield.includes(s0.cards[b].fort)));
+    if (c.s5stat) return neg(s5StatHas(s0, s5Ctx(), c.s5stat));
+    if (c.oppSameName) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return vs ? null : true; const cnt = {}; os.battle.forEach((b) => b && b.n && !b.nc && (cnt[b.n] = (cnt[b.n] || 0) + 1)); return neg(Object.values(cnt).some((v) => v >= c.oppSameName)); }
+    if (c.bzCivMore) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return vs ? null : true; const mine = new Set(s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c).flatMap((b) => bzCivs(s0.cards[b].c))); const theirs = new Set(os.battle.flatMap((b) => { const oc = b && b.n ? oppCard(b.n) : null; return oc ? bzCivs(oc) : []; })); return neg(mine.size > theirs.size); }
     if (c.sgUp) return neg(s0.z.shield.some((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && /シールド・ゴー/.test(String(s0.cards[x].c.e || "")))); // 続き18
     if (c.wsOthers) { // 続き18：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが何体あるか。相手の分は送られてきた名前から）
       const wsOf = (cd) => !!cd && /(?:^|\n)\s*ウェーブストライカー/.test(String(cd.e || "").normalize("NFKC"));
@@ -13813,6 +13830,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当b（6回目）：「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」・すべての墓地のカードの数（src/fx/b7.js）
     const sb7 = strigCondB7(c.c, parseIf);
     if (sb7) return ifOk(sb7.c, s0, { src: id }) !== false;
+    // 続き19：表向きのシールドの「自分の手札に加えるシールドカードすべてに「S・トリガー」」（正義帝）・自分に与える条件（星騎士・ピュアザル・オラシオン・フンボルト）
+    if (s0.z.shield.some((x) => { const w = s0.cards[x]; const g = w && w.up && w.c ? strigAllFromShield19(w.c) : null; return !!g && (!g.oppTurn || (!!vs && vsTurnRef.current === "opp")); })) return true;
+    const sc19 = strigCond19(c.c);
+    if (sc19) return ifOk(sc19, s0, { src: id }) !== false;
     const sc0 = selfStrigCond(c.c) || selfStrigCondC(c.c);
     if (sc0) {
       const pc = parseIf(sc0);
