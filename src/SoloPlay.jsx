@@ -10660,6 +10660,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^自分のマナゾーンから召喚していたら$/.test(t) && sc) return sc.sumFrom === "mana" && sc.sumT === s0.turn; // 408：陰陽の舞
       if (/^B・A・D・S \d+でコストを\d+少なくして唱えた$/.test(t) && sc) return sc.bads === s0.turn; // 403：B・A・D・S で唱えたか
       if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
+      if (/^手札を捨てることができない場合$/.test(t)) { const cu = fxRef.current || {}; return cu.h2 ? false : cu.h2none ? true : null; } // 419：スカル・チェーンソー
       if (/^捨てたカードの文明と同じ文明のカードが自分のマナゾーンに1枚でもあれば$/.test(t)) { const h = fxRef.current && fxRef.current.h2; if (!h || !h.civs) return null; return s0.z.mana.some((mm) => s0.cards[mm] && s0.cards[mm].c && civsOf(s0.cards[mm].c).some((v) => h.civs.includes(v))); } // 418：暗黒螺旋
       if (/^その捨てたカードが手札に戻したクリーチャーと同じ名前なら$/.test(t)) { const h = fxRef.current && fxRef.current.h2; const ns = (fxRef.current && fxRef.current.oppSel) || []; if (!h || !h.name || !ns.length) return null; return String(h.name).split("》《").some((n) => ns.includes(n)); } // 417：執拗なる鎧亜の牢獄
       if (/^墓地に置いた相手のカードがクリーチャーでも呪文でもなければ$/.test(t)) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? !/クリーチャー|呪文/.test(String(oc.t || "")) : null; } // 416
