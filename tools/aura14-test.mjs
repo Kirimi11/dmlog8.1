@@ -74,4 +74,13 @@ ok(fo[0] && fo[0].k === "raceadd" && fo[0].race === "ゲリラ・コマンド" &
 const hm = (E.effectsOf(card("秘王邪伏 メモッタ"), "creature") || {}).steps || [];
 ok(hm[0] && hm[0].k === "top" && hm[0].up && hm[0].to === "shield" && hm[1] && hm[1].k === "memotta", "秘王邪伏 メモッタ：表向きでシールド化して、クリーチャーならそれになる");
 ok(/case "memotta": \{[\s\S]{0,1200}memoSh: sh/.test(src) && /bc\.memoSh != null && prev\.z\.shield\.includes\(bc\.memoSh\)/.test(src), "シールド化したシールドが離れたら手札に戻す");
+// 続き14：模倣の炎・ゲーム外からランダム（ライオネル・クローネ・ネロ・グリフィス・ルドルフ）
+const ec = (E.effectsOf(card("模倣の炎 ボルメテウス・エコー"), "creature") || {}).steps || [];
+ok(ec[1] && ec[1].options[1].steps[0].k === "become" && ec[1].options[1].steps[0].needSel, "模倣の炎：クリーチャーならそのクリーチャーになる（選んだカードの名前を受け取る）");
+const H2 = await import(new URL("../src/fx/handes2.js", import.meta.url).href);
+ok(H2.h2NeedLast(ec, 0), "模倣の炎：見ないで選んだ手札の名前が要るので、自分で選ぶ形にする");
+const li = (E.effectsOf(card("「獅福」の頂 ライオネル・クローネ"), "creature") || {}).steps || [];
+ok(li[0] && li[0].op === "outsideRnd" && li[0].n === 3 && li[0].to === "shield", "ライオネル・クローネ：ゲーム外からランダムに3枚シールド化");
+const ne = E.leaveWatchers(card("魔光大帝ネロ・グリフィス・ルドルフ")).find((d) => d.steps.some((y) => y.op === "outsideSearch"));
+ok(ne && !ne.steps.some((y) => y.k === "manual"), "ネロ・グリフィス・ルドルフ：ナイト呪文を探索して唱え、ゲームから除外");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

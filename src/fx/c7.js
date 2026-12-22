@@ -146,6 +146,9 @@ function extraC7(s, ctx) {
     const nm = m[1];
     return [{ k: "modes", n: 1, text: `ゲーム外から出す《${nm}》の数を選ぶ`, options: [1, 2, 3].map((k) => ({ text: `${k}体`, steps: [{ k: "fxc7", op: "outside", to: "battle", names: Array(k).fill(nm), ifNone: false, per: null, text: `ゲーム外から《${nm}》を${k}体バトルゾーンに出す` }] })) }];
   }
+  if (s === "ゲーム外からランダムなアンノウン/ゼニス3枚をシールド化する") return [{ k: "fxc7", op: "outsideRnd", to: "shield", n: 3, words: ["アンノウン", "ゼニス"], text: "ゲーム外からランダムなアンノウン・ゼニス3枚をシールド化する" }]; // 続き14：「獅福」の頂 ライオネル・クローネ
+  if ((m = s.match(/^ゲーム外からランダムな([^、。]+?)呪文を探索し、その中から1枚をコストを支払わずに唱える$/))) return [{ k: "fxc7", op: "outsideSearch", type: "呪文", words: [m[1]], exile: true, text: `ゲーム外からランダムな${m[1]}呪文を探索し、1枚をコストを支払わずに唱える（その後ゲームから除外）` }]; // 続き14：魔光大帝ネロ・グリフィス・ルドルフ
+  if (s === "その呪文をゲームから除外する") return [{ k: "note", text: "（探索の手順で、唱えた後にゲームから除外する）" }];
   if (s === "【C7:TWINCAST】") return [{ k: "fxc7", op: "twincast", text: "自分のツインパクト・クリーチャー1体の呪文側を、バトルゾーンに置いたまま唱える（任意）" }];
   if (s === "【C7:COSTDRAW】") return [{ k: "fxc7", op: "costdraw", text: "クリーチャーを1体選び、そのコストと同じ枚数のカードを引く" }];
   if ((m = s.match(/^【C7:KILLW:(\d+):([^】]+)】$/))) {
@@ -289,6 +292,41 @@ export function fxc7Run(x, api) {
         });
       });
       return x.to === "battle" ? ids.map((id) => api.effFor(id, "creature")).filter(Boolean) : [];
+    }
+    case "outsideRnd":
+    case "outsideSearch": {
+      // 続き14：ゲーム外からランダムなカード（デュエプレのカード）。outsideRnd＝n枚をそのまま置く（シールド化など）、outsideSearch＝探索（ランダムな3枚を見せて1枚選ぶ）
+      const db = api.cardsNow && api.cardsNow();
+      if (!db || !Array.isArray(db.list)) return flash("カードの一覧を読みこめていないので、ゲーム外のカードは手で処理してください");
+      const pool = db.list.filter((c) => c && c.n && (!x.type || String(c.t || "").includes(x.type)) && (x.words || []).some((w) => (c.r || []).some((r) => String(r).includes(w))));
+      if (!pool.length) return flash("当てはまるカードがカードの一覧にないので、手で処理してください");
+      const k = x.op === "outsideSearch" ? Math.min(3, pool.length) : x.n || 1;
+      const cs = [];
+      const left = pool.slice();
+      for (let i = 0; i < k && left.length; i++) cs.push(left.splice(Math.floor(Math.random() * left.length), 1)[0]);
+      const base = `g${Date.now().toString(36)}`;
+      const ids = cs.map((c, i) => `${base}_${i}`);
+      const to = x.op === "outsideSearch" ? "look" : x.to;
+      api.change(`効果：ゲーム外からランダムに${x.op === "outsideSearch" ? `探索：${cs.map((c) => `《${c.n}》`).join("")}` : `${cs.length}枚を${to === "shield" ? "シールド化" : to}`}`, (s) => {
+        cs.forEach((c, i) => {
+          s.cards[ids[i]] = { id: ids[i], n: c.n, c, tap: false, up: to !== "shield", under: [], ext: 1, ...(x.exile ? { exOut: base } : {}) };
+          api.place(s, ids[i], to);
+        });
+      });
+      if (x.op !== "outsideSearch") return [];
+      return api.insert([
+        { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "cast", f: {}, only: ids, cond: "探索したカードから、コストを支払わずに唱える1枚" },
+        { k: "fxc7", op: "exileTag", tag: base, text: "探索で見せた残りと、唱えた呪文をゲームから除外する" },
+      ]);
+    }
+    case "exileTag": {
+      // 続き14：ゲーム外から持ってきたカード（exOut が同じもの）をゲームから除外する（どのゾーンにあっても）
+      const ids = Object.keys(s0.cards).filter((id) => s0.cards[id] && s0.cards[id].exOut === x.tag);
+      if (!ids.length) return [];
+      api.change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}をゲームから除外する`, (s) => {
+        ids.forEach((id) => { Object.keys(s.z).forEach((z) => Array.isArray(s.z[z]) && (s.z[z] = s.z[z].filter((y) => y !== id))); });
+      });
+      return [];
     }
     case "twincast": {
       const tw = s0.z.battle.filter((id) => s0.cards[id].up !== false && (s0.cards[id].c.b || []).some((f) => /呪文/.test(f.t || "")) && api.isCreature(s0.cards[id].c));
