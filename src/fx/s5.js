@@ -234,10 +234,12 @@ const HEADS = [
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
   // ---- 相手の出来事（対戦） ----
   [/^相手(?:は、?|が、?)(?:自分自身の|自身の)?(?:シールドの)?「S・トリガー」(?:を持つカード|能力)?を使(?:った|う)時/, () => ({ ev: "ostrig" })],
+  [/^このクリーチャーがシールドをブレイクし、相手が「S・トリガー」を使った場合/, () => ({ ev: "ostrig", atkSelf: true })], // 464：ポコルル（このクリーチャーの攻撃中に使われたものだけ）
   [/^相手が、?自身の(山札|手札以外)からカードをマナゾーンに置いた時|^相手が、?自身の手札以外から自身のマナゾーンにカードを置いた時/, (m) => ({ ev: "omana", from: /山札/.test(m[0]) ? "deck" : "notHand" })],
   [/^相手が(?:この|その)ターン(?:で)?([0-9]+)枚目以降のカードをマナゾーンに置いた時/, (m) => ({ ev: "omana", nthMin: +m[1] })],
   [/^相手の(?:山札または墓地|山札|墓地)から、?カードが(?:相手の)?マナゾーンに置かれた時/, (m) => ({ ev: "omana", from: /墓地/.test(m[0]) && /山札/.test(m[0]) ? "deckGrave" : /山札/.test(m[0]) ? "deck" : "grave" })],
   [/^相手のマナゾーンに、?手札以外のどこからでもカードが置かれた時/, () => ({ ev: "omana", from: "notHand" })],
+  [/^相手のマナゾーンからカードが離れる時/, () => ({ ev: "omanaOut" })], // 464：メガンス・ワイバーン（離れた枚数だけ）
   // ---- 呪文を唱えた・カードを使った時 ----
   [/^(?:プレイヤー|どちらかのプレイヤー|いずれかのプレイヤー)が呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true })],
   [/^プレイヤーがクリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "any", noncr: true })],
@@ -692,7 +694,8 @@ export function s5OppHits(s0, a, b, mv, ctx) {
           if (d.from === "notHand" && (x.from === "hand" || x.from === "use")) return;
           times++;
         });
-      else if (d.ev === "ostrig") times = strigs;
+      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana").length;
+      else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `s5o:${w}:${i}:${tk}`, mem)) break;
         out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
