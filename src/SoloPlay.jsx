@@ -4274,6 +4274,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 装備・クロスしていたクリーチャーが離れたら、クロスギアはバトルゾーンに残る（クロスは外れる：303.5）
       // ウエポンは単独でバトルゾーンにいられないので、墓地を経て超次元ゾーンへ戻る（305.3・703.4m・807.4b）
       if (from === "battle") wpn = s.z.battle.filter((g) => s.cards[g].cross === id && /ウエポン/.test((s.cards[g].c && s.cards[g].c.t) || ""));
+      if (from === "battle") c.xGone = s.z.battle.filter((g) => s.cards[g].cross === id).length; // 436：離れた時にクロスされていたクロスギアの数（巡霊者サーフィー）
       s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: null }));
       delete c.cross;
       delete c.aura; // オーラ：バトルゾーンを離れたら外れる
@@ -7515,7 +7516,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     } else if (m.t === "skipturn") {
       // 担当b（3回目）：相手の《終末の時計 ザ・クロック》などで、このターンの残りをとばす（攻撃の結果などを待ってからターンを終える）
-      skipRestRef.current = true;
+      skipRestRef.current = m.after === "atk" ? "atk" : true; // 436：「その攻撃の後」は攻撃が終わってから
       change(`相手の《${m.by || "カード"}》の効果：このターンの残りをとばす`, () => {});
       flash(`相手の《${m.by || "カード"}》の効果で、このターンの残りをとばします（ターンの終わりの効果は起きません）`, 5000);
     } else if (m.t === "atkcancel") {
@@ -9595,6 +9596,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
     // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
     if (p === "discT") return s0.discT || 0;
+    if (p === "xGone") return (sc && sc.xGone) || 0; // 436：巡霊者サーフィー
     if (typeof p === "string" && p.startsWith("oppHandCap:")) return Math.min(+p.slice(11) || 0, oppZoneN(oppSnapRef.current, "hand") || 0); // 317：相手の手札の枚数（上限つき）
     if (typeof p === "string" && p.startsWith("oppCrShort:")) return Math.max(0, (+p.slice(11) || 0) - (oppZoneN(oppSnapRef.current, "battle") || 0)); // 319：相手のクリーチャーが足りない数
     if (p === "bzCiv") return new Set(s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c).flatMap((id) => bzCivs(s0.cards[id].c))).size; // 321：バトルゾーンにある自分のカードの文明の数
@@ -10777,7 +10779,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.atkSelf) return neg(!!src && (s0.atkL || []).includes(src));
     if (c.selfIn) return neg(!!src && zoneOf(s0, src) === c.selfIn);
     // 光臨：このクリーチャーがタップしている
-    if (c.selfTap) return neg(!!src && !!s0.cards[src] && !!s0.cards[src].tap !== !!c.inv);
+    if (c.selfTap) return neg(!!src && !!s0.cards[src] && !!(s0.z.battle.includes(src) ? s0.cards[src].tap : (s0.lkTap || {})[src]) !== !!c.inv); // 436：離れた後は離れる直前の状態（lkTap：バック“BRL”ウッキー）
     // 相手のターン中（一人回しでは S・トリガーで使ったときを相手のターンとみなす）
     if (c.oppTurn) return neg(vs ? vsTurn !== "me" : !c.turnOnly && !!src && viaRef.current[src] === "S・トリガー");
     if (c.brokenMe) return neg((s0.brokenMe || 0) >= c.brokenMe);
@@ -11931,6 +11933,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (vs && vsTurnRef.current !== "me") return;
     if (fxRef.current || pendRef.current.length || trigAskRef.current || vsWaitRef.current || s0.z.look.length || coin) return;
+    if (skipRestRef.current === "atk" && s0.atk) return; // 436：完全不明（その攻撃の後）
     skipRestRef.current = false;
     if (s0.ended) return;
     change(`${s0.turn}ターン目の残りをとばす（ターンの終わりの効果は起きない）`, (s) => {

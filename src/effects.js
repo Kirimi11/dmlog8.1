@@ -403,6 +403,13 @@ function cleanText0(e) {
   t = t.replace(/その捨てたカードが手札に戻したクリーチャーと同じ名前なら、相手のシールドを1つ選び、持ち主の墓地に置く。/g, "【SHITSUYO】。"); // 417：執拗なる鎧亜の牢獄
   t = t.replace(/(相手は自分自身の手札を1枚選んで捨てる。)そのカードの文明と同じ文明のカードが自分のマナゾーンに1枚でもあれば、相手は自分自身のマナゾーンからカードを1枚選び、墓地に置く。/g, "$1【ANKOKU】。"); // 418：暗黒螺旋（捨てたカードの文明）
   { const mk = t.match(/(?:^|\n)カードが相手の超次元ゾーンに置かれた時、相手は自身の山札の上から(\d+)枚を墓地に置く。/); if (mk && /相手のクリーチャーを\d+体選び、持ち主の超次元ゾーンに置く。/.test(t)) t = t.replace(mk[0], "").replace(/(相手のクリーチャーを\d+体選び、持ち主の超次元ゾーンに置く。)/g, `$1相手は自身の山札の上から${mk[1]}枚を墓地に置く。`); } // 435：仙足竜 ACE-Murked（自分の効果で置いた時）
+  t = t.replace(/(^|\n)(このG城が表向きで自分のシールドゾーンに置かれた時)、または各ターンはじめて自分のクリーチャーが攻撃する時、(相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない。)/g, "$1$2、$3\n各ターン、自分のクリーチャーが攻撃する時、【OLOCK1】。"); // 436：究極我竜塔 ティーツー（2つのきっかけに分ける。攻撃する時の側は「その」を攻撃クリーチャーと読まないよう印に）
+  t = t.replace(/バトルゾーンにある相手のクリーチャーを2体まで選び、タップする。その後、自分の手札にあるコスト7以上のクリーチャーを1体見せてもよい。そうした場合、選ばれたクリーチャーは、次の相手のターンのはじめにアンタップされない。/g, "自分の手札にあるコスト7以上のクリーチャーを1体見せてもよい。【RAKURAI】。"); // 436：落雷のステンド・グラス（見せるかを先に決め、見せたらタップしたものはフリーズ）
+  t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
+  t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
+  t = t.replace(/(このクリーチャーが破壊された時、)それがアンタップしていたら、自分の墓地からバトルゾーンにタップして出す。/g, "$1このクリーチャーがアンタップしていれば、このクリーチャーを自分の墓地からバトルゾーンにタップして出す。"); // 436：バック“BRL”ウッキー（離れる直前の状態で判断）
+  t = t.replace(/(^|\n)他のクリーチャーがバトルゾーンに出た時、そのクリーチャーの持ち主は自分自身のマナゾーンからカードを1枚選び、墓地に置く。/g, "$1自分の他のクリーチャーがバトルゾーンに出た時、自分のマナゾーンからカードを1枚選び、墓地に置く。\n相手のクリーチャーがバトルゾーンに出た時、相手は自身のマナゾーンからカードを1枚選び、墓地に置く。"); // 436：死皇帝ベルセバ（出たクリーチャーの持ち主ごとに分ける）
+  t = t.replace(/(^|\n)このクリーチャーが攻撃する時、可能(?:なら|であれば)パワー\d+以下のクリーチャーを攻撃する。/g, "$1"); // 436：ホンヤクツーヤク（攻撃先は SoloPlay の atkTgtRule が攻撃する時に決める）
   t = t.replace(/このクリーチャーが破壊された時、または、?自分のシールドがブレイクされた時にこのクリーチャーがタップしていれば、そのターンの残りをとばす。/g, "このクリーチャーが破壊された時、そのターンの残りをとばす。\n自分のシールドがブレイクされた時、このクリーチャーがタップしていれば、そのターンの残りをとばす。"); // 434：時の宮殿 ベルファーレ
   t = t.replace(/(相手がバトルゾーンにクリーチャーを出した時、このクリーチャーがタップされていれば、)その2体をバトルさせる。/g, "$1【KATSUDON】。"); // 432：超法 カツドンGO！
   t = t.replace(/(このクリーチャーがバトルゾーンに出た時、)そのターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ。/g, "$1【GITARO】。"); // 428：ギギギのギタロー（選ぶ先は相手の画面で自動）
@@ -2898,6 +2905,10 @@ export function parseSentence2(s, ctx) {
     if (/^【FUNKRAP】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "破壊されたものと同じ名前のクリーチャー（山札・マナゾーン・手札）" }]; // 402
     if (/^【ZEROPOW】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "パワーを奪う相手のクリーチャー", text: "相手のクリーチャーを1体選ぶ" }, { k: "grant", target: "self", f: null, until: "turn", text: "このターン、このクリーチャーに選んだクリーチャーのパワーを追加", power: 0, powPer: "oppSelPow", kws: [], bplus: 0 }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, powerSet: 0, until: "turn", note: "パワー0", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャー", text: "このターン、選んだクリーチャーのパワーを0にする" }]; // 404
     if (/^[^【。]{0,30}【NOOP】。?$/.test(String(s))) return [];
+    if (/^このクリーチャーにクロスされていたクロスギアの数と同じ枚数、カードを引いてもよい。?$/.test(String(s))) return [{ k: "draw", n: 1, per: "xGone", may: true }]; // 436：巡霊者サーフィー
+    if (/^【OLOCK1】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない", to: "tmp", power: 0, until: "mystart", note: "攻撃もブロックもできない" }]; // 436
+    if (/^【RAKURAI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 2, upTo: true, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", frz: true, ifPrev: true, text: "相手のクリーチャーを2体まで選び、タップする（次の相手のターンのはじめにアンタップされない）" }, { k: "oact", who: "me", zone: "battle", n: 2, upTo: true, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", elsePrev: true, text: "相手のクリーチャーを2体まで選び、タップする" }]; // 436
+    if (/^【OPPSKIP】。?$/.test(String(s))) { const g = 9436; return [{ k: "if", c: { oppTurn: true }, text: "このターンが相手のターンなら", g }, { k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）", ig: g }]; } // 436：ルシファー
     if (/^【NOSTRIG】。?$/.test(String(s))) return [{ k: "grant", target: "self", f: null, until: "turn", text: "このターン、相手は「S・トリガー」を使えない", power: 0, kws: ["このターン、相手は「S・トリガー」を使えない"], bplus: 0 }]; // 430：無双恐皇ガラムタ
     if (/^【KATSUDON】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー", thatName: true }, tapf: null, cond: "出たクリーチャー", text: "出たクリーチャーとこのクリーチャーをバトルさせる", to: "battle" }]; // 432
     if (/^【GITARO】。?$/.test(String(s))) return [{ k: "note", text: "このターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ（相手の画面で自動）" }]; // 428 // 405：何もしない選択肢
