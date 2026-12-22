@@ -117,7 +117,7 @@ export const ninjaA18 = memo((card) => {
 });
 
 // ---------- 封印がすべてなくなった時 ----------
-const SEAL_RX = /^(?:禁断機動[:：])?この(?:クリーチャー|タマシード)の封印がすべて(?:なくなった|外れた)時、(.+)$/;
+const SEAL_RX = /^(?:禁断機動[:：]|禁断解放[:：](?=この鼓動))?この(?:クリーチャー|タマシード|鼓動)の封印がすべて(?:なくなった|外れた)時、(.+)$/;
 export const sealGoneA18 = memo((card) => {
   const out = [];
   for (const l of linesOf(card)) {
