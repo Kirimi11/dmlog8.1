@@ -8597,6 +8597,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
+  const jkOnceRef = useRef(""); // 続き6：デシブコ・グーチーパ（各ターンに一度）
   const fgraceRef = useRef(""); // 続き6：邪竜 フレイム＝グレイス（このターンの間）
   const brCntRef = useRef({ k: "", n: 0 }); // 続き6：ファビュラス一番ドリップ（このターンにBR能力を使った回数）
   const blkSeqRef = useRef({ n: 0, ack: {} }); // 担当 turnwait：ブロックのあと、相手の「ブロックされた時」の効果が終わった（blkqa）
@@ -10943,7 +10944,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "janken": {
         // 担当 常在2：ジャンケン：勝ち負けは五分五分のランダム（あいこはやり直すので、勝つか負けるか）
-        const win = Math.random() < (x.p || 0.5); // 続き5：p（負けるまでのジャンケンで N 連勝：JK神星）
+        // 続き6：《「拳」の頂 デシブコ・グーチーパ》「各ターンに一度、ジャンケンで負ける時、かわりに勝ったことにしてもよい」（負けた時に使う）。rounds：N回すべてに勝つか（1回ずつ）
+        const jkKey = `${s0.turn}:${vsTurnRef.current || "me"}`;
+        const jkSave = () => { if (x.coin || jkOnceRef.current === jkKey || !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /各ターンに一度、ジャンケンで負ける時、かわりに勝ったことにしてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return false; jkOnceRef.current = jkKey; flash("《「拳」の頂 デシブコ・グーチーパ》の効果で、負けを勝ちにした", 3000); return true; };
+        const jkOne = (p) => Math.random() < p || jkSave();
+        let win = true;
+        if (x.rounds) { for (let r = 0; r < x.rounds && win; r++) win = jkOne(0.5); }
+        else win = jkOne(x.p || 0.5); // 続き5：p（負けるまでのジャンケンで N 連勝：JK神星）
         const cur = fxRef.current;
         if (cur && Array.isArray(cur.steps)) fxRef.current = { ...cur, steps: cur.steps.map((y, j) => (j > cur.i && y.gg === (win ? x.gl : x.g) ? { ...y, skipped: true } : y)) };
         change(x.coin ? `ランダム：${win ? "当たり" : "はずれ"}` : `ジャンケン：${win ? "勝ち" : "負け"}`, () => {}); // 558：coin

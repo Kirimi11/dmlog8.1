@@ -20,6 +20,8 @@ const cards = JSON.parse(fs.readFileSync(R + "public/cards.json", "utf8"));
 const byName = new Map((Array.isArray(cards) ? cards : Object.values(cards)).map((x) => [x.n, x]));
 const MODES = [...new Set((E.trigKindsS1 ? E.trigKindsS1() : ["creature", "attack", "leave", "destroy", "start", "end"]).concat("spell"))];
 const WATCH = ["enterWatchers", "leaveWatchers", "manaWatchers", "shieldWatchers", "bwinWatchers", "oppUseWatchers", "oppDiscardWatchers"].filter((k) => typeof E[k] === "function");
+// 続き6：現実の世界のことを聞く条件（読めたら・会場・天気・カラオケの点数）は、人に聞くのが正しい処理なので数えない
+const REAL_ASK = /読めたら$|読めたなら$|この会場に.+(?:いれば|いなければ)$|雨が降って|^点数がN?\d*点以上なら$/;
 const items = []; // [カード名, 種類, 文]
 let total = 0;
 for (const n of Object.keys(texts).sort()) {
@@ -29,7 +31,7 @@ for (const n of Object.keys(texts).sort()) {
   const seen = new Set();
   const mg = E.mugetsuInfo ? E.mugetsuInfo(card) : null; // 400：無月の門（SoloPlay の mugetsu で処理する文）は数えない
   const add = (k, t) => { if (mg && k === "読めない" && /無月の門|魔導具/.test(mg.text || "") && String(mg.text || "").replace(/^[^:：]*[:：]\s*/, "").includes(String(t || "").replace(/。$/, "").replace(/^[^、]*?時、/, ""))) return; const key = k + "|" + t; if (!seen.has(key)) { seen.add(key); items.push([n, k, String(t || "")]); } };
-  const walk = (v) => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk); if (v.k === "manual") add("読めない", v.text); if (v.k === "opp") add("相手に頼む", v.text); if (v.k === "note" && v.memo && !/このターン、?クリーチャーが(?:バトルゾーンを)?離れない効果を(?:すべて)?無視する/.test(v.text || "")) add("覚えておくだけ", v.text); if (v.k === "ask" && !/[るすくぐむぶつう]$/.test(String(v.text || "")) && !(E.ASK_AUTO_RX || []).some((r) => r.test(String(v.text || "").normalize("NFKC")))) add("条件を聞く", v.text); /* 「〜してもよい」をはい・いいえで聞くだけのもの（文が動作で終わる）は数えない */ for (const k in v) if (v[k] && typeof v[k] === "object") walk(v[k]); };
+  const walk = (v) => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk); if (v.k === "manual") add("読めない", v.text); if (v.k === "opp") add("相手に頼む", v.text); if (v.k === "note" && v.memo && !/このターン、?クリーチャーが(?:バトルゾーンを)?離れない効果を(?:すべて)?無視する/.test(v.text || "")) add("覚えておくだけ", v.text); if (v.k === "ask" && !REAL_ASK.test(String(v.text || "")) && !/[るすくぐむぶつう]$/.test(String(v.text || "")) && !(E.ASK_AUTO_RX || []).some((r) => r.test(String(v.text || "").normalize("NFKC")))) add("条件を聞く", v.text); /* 「〜してもよい」をはい・いいえで聞くだけのもの（文が動作で終わる）は数えない */ for (const k in v) if (v[k] && typeof v[k] === "object") walk(v[k]); };
   for (const m of MODES) { try { const r = E.effectsOf(card, m); if (r && r.steps) walk(r.steps); } catch (e) { add("エラー", e.message); } }
   for (const w of WATCH) { try { walk(E[w](card)); } catch (e) { add("エラー", e.message); } }
   (A15_LIST[n] || []).filter((t) => !s7Handled(card, t) && !selfSummonBan({ e: t }).length).forEach((t) => add("読めない「時」", t)); // 担当 常在2：自動で処理するようになった文は数えない
