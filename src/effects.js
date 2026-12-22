@@ -1589,6 +1589,7 @@ function parseExtra(s, s0, ctx) {
     if (d) return [{ k: "self", to: d.to === "under" ? "battle" : d.to, bottom: !!d.bottom, tap: !!(m[2] || d.tap), may }];
   }
   // このクリーチャーは自分のシールドをNつ（すべて）ブレイクする
+  if (/^自分のシールドを1枚選び、その後、このクリーチャーは自分の残りのシールドをすべてブレイクする。?$/.test(s)) return [{ k: "pick", from: "shield", n: 1, dynN: "shieldM1", upTo: false, may: false, to: "hand", brk: true, f: {}, cond: "ブレイクするシールド（1つを残して）" }]; // 315：終末の覇王アザファウスト
   if ((m = s.match(/^(?:自分は、?)?(?:このクリーチャーは、?)?自分のシールドを(\d+|すべて)(?:つ|枚)?ブレイク(?:する|してもよい)。?$/))) {
     if (m[1] === "すべて") return [{ k: "all", from: "shield", to: "hand", brk: true, may, f: {} }];
     return [{ k: "pick", from: "shield", n: +m[1], may, to: "hand", brk: true, f: {}, cond: "" }];

@@ -19,6 +19,8 @@ export function normC7(t) {
   let s = normC8(String(t || "")); // 担当 c（7回目）の言いかえ
   //   「その後、自分のマナゾーンにあるスノーフェアリー4枚につき、ゲーム外から《X》1枚をバトルゾーンに出す」（超開拓妖精アジサイ！）
   s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
+  s = s.replace(/このようにして捨てた手札1枚につき、相手のクリーチャーを1体選び、相手はそれを自身の山札の上または下に置く。/g, "【C7:TOPBOTN】。"); // 315：頻波羅 ビリヤ棒ドッド
+  s = s.replace(/その中から、コスト(\d+)以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい。/g, "【C7:DIFOWN:$1】。"); // 315：魔誕の邪将クエイクス
   // 312：「自分のクリーチャー1体につき同じコストのクリーチャーを1体、自分の手札から出す」（Dの悪意 ワルスラー研究所・Dの実験 ぷにスラー研究所）・「それと同じ名前のクリーチャーを1体、山札から出してもよい」（JK大バクチ）
   s = s.replace(/(?:バトルゾーンにある)?自分のクリーチャー1体につき(?:、)?同じコストのクリーチャーを1(?:体|枚)、自分の手札からバトルゾーンに出(す|してもよい)。/g, (m0, v) => `【C7:SAMECOST:${v === "す" ? 0 : 1}】。`);
   s = s.replace(/自分の山札を見る。バトルゾーンにある自分のクリーチャー1体につき、それと同じ名前のクリーチャーを1体、山札からバトルゾーンに出してもよい。(?:その後、山札をシャッフルする。)?/g, "【C7:SAMENAME】。");
@@ -189,6 +191,8 @@ function extraC7(s, ctx) {
   if (s === "【C7:SPLIT2M】") return [pickC7("mana", 2, "split2m", {}, "マナゾーンのカード", "相手のマナゾーンからカードを2枚選ぶ。相手はその中から1枚を手札に戻し、もう1枚を墓地に置く")]; // 277：英知と追撃の宝剣
   if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
+  if ((m = s.match(/^【C7:DIFOWN:(\d+)】$/))) return [{ k: "fxc7", op: "difown", max: +m[1], text: `その中から、コスト${m[1]}以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい` }]; // 315
+  if (s === "【C7:TOPBOTN】") return [{ ...pickC7("battle", 1, "topbot", { type: "クリーチャー" }, "クリーチャー", "捨てた手札1枚につき、相手のクリーチャーを1体選ぶ（持ち主が山札の上か下に置く）"), dynN: "movedN" }]; // 315
   if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
   if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
   if (s === "【C7:FANSWER】") return [{ k: "fxc7", op: "fanswer", text: "相手の手札を見て1枚選ぶ。相手はそれを捨てるか、残りの手札をすべて捨てる" }];
@@ -474,6 +478,12 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なる（選ぶものどうしも異なる）クリーチャー
+      const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c)).map((id) => costN(s0.cards[id].c));
+      const ok = s0.z.look.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c) && !/進化/.test(String(s0.cards[id].c.t || "")) && costN(s0.cards[id].c) <= x.max && !own.includes(costN(s0.cards[id].c)));
+      if (!ok.length) return api.flash("出せるクリーチャーがありません", 3000), [];
+      return api.insert([{ k: "pick", from: "look", n: ok.length, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { difCost: true }, only: ok, cond: `コスト${x.max}以下で、自分のどのクリーチャーともコストが異なるクリーチャー` }]);
+    }
     case "samecost":
     case "samename": { // 312：自分のクリーチャーと同じコスト（名前）のクリーチャーを、その数まで出す
       const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c));
@@ -765,7 +775,9 @@ export function fxc7Recv(m, api) {
       vcharonDo(s0, api, `${by}の効果`);
       return fl("手札とシールドを入れ直しました");
     case "topbot": {
-      const id = ids.find((i) => s0.z.battle.includes(i));
+      const tb = ids.filter((i) => s0.z.battle.includes(i));
+      if (tb.length > 1) return api.queue(tb.map((id1) => api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id1)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: [{ k: "all", from: "battle", to: "deck", bottom: false, may: false, f: {}, only: [id1], cond: nm(s0, id1) }] }, { text: "山札の下に置く", steps: [{ k: "all", from: "battle", to: "deck", bottom: true, may: false, f: {}, only: [id1], cond: nm(s0, id1) }] }] }], "oppfx"))); // 315：2体以上（頻波羅 ビリヤ棒ドッド）
+      const id = tb[0];
       if (id == null) return fl("対象がありませんでした");
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
