@@ -5039,6 +5039,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!c || !c.c || (c.seal || []).length) return null;
     const m = mustAtkS2(c.c);
     if (m === "self" || m === "selfCr") return m;
+    if ((st.tmp || []).some((t) => t.id === id && /^可能ならクリーチャーを攻撃する（/.test(t.text || ""))) return "selfCr"; // 320：“不愛闘”倶楽部
     if ((st.tmp || []).some((t) => t.id === id && /^可能なら攻撃する（/.test(t.text || ""))) return "self"; // 担当 相手に頼む2：相手の効果で「可能なら攻撃する」（src/fx/oall2.js の型20）
     if (st.z.battle.some((b) => b !== id && st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length && mustAtkS2(st.cards[b].c) === "teamCr")) return "selfCr"; // 常在2：チョモランマッチョ（自分の他のクリーチャーは可能なら毎ターン、クリーチャーを攻撃する）
     // 担当 常在2：自分の場の「（自分の）クリーチャーは可能なら攻撃する」・相手の場の「（相手の）クリーチャーは可能なら攻撃する」（タップしていれば、も）
