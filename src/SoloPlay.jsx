@@ -10731,6 +10731,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "shieldstack": {
         // 「山札の上から2枚をこのシールドの下に置く」：置き先はこのカード（シールド）だけなので自動
         const tgt = x.src && s0.z.shield.includes(x.src) ? x.src : null;
+        if (x.what === "that") { // 続き9：「そのクリーチャーを自分の墓地から裏向きでこのシールドの下に置く」（我竜塔第六層 シルヴァー・グローリー）
+          if (!tgt || x.that == null || !s0.z.grave.includes(x.that)) return [];
+          change(`効果：《${s0.cards[x.that].n}》を墓地から${x.up ? "表向き" : "裏向き"}で《${s0.cards[tgt].n}》の${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => stackOnShield(s, x.that, tgt, x.pos, x.up));
+          return [];
+        }
         const cnt = Math.min(x.n || 1, s0.z.deck.length);
         if (!tgt || !cnt) return [];
         change(`効果：山札の上から${cnt}枚を${x.up ? "表向き" : "裏向き"}のまま《${s0.cards[tgt].n}》の${x.pos === "top" ? "上" : "下"}に置く（束）`, (s) => s.z.deck.slice(0, cnt).forEach((d) => stackOnShield(s, d, tgt, x.pos, x.up)));
@@ -11291,9 +11296,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "sealself":
       case "sealmine": {
         const nm = x.n || 1;
-        const tg = (x.k === "sealself" ? (s0.z.battle.includes(x.src) ? [x.src] : []) : s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c))).filter((id) => !noSealOf(s0, id)); // 担当 常在2：封印されない
+        const tg = (x.k === "sealself" ? (s0.z.battle.includes(x.src) ? [x.src] : []) : x.onMoved ? ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.battle.includes(id)) /* 続き9：こうして出したクリーチャー（不明な不透明 メモッタ） */ : s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c))).filter((id) => !noSealOf(s0, id)); // 担当 常在2：封印されない
         if (!tg.length || !s0.z.deck.length) return [];
-        change(`効果：${x.k === "sealself" ? `《${s0.cards[x.src].n}》` : "自分のクリーチャーすべて"}に封印を${nm}つ付ける`, (s) =>
+        change(`効果：${x.k === "sealself" ? `《${s0.cards[x.src].n}》` : x.onMoved ? "出したクリーチャー" : "自分のクリーチャーすべて"}に封印を${nm}つ付ける`, (s) =>
           tg.forEach((id) => {
             for (let k = 0; k < nm && s.z.deck.length; k++) {
               const top = s.z.deck.shift();

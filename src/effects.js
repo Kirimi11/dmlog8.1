@@ -2290,6 +2290,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+    if (/^自分の、光のタマシードを1枚含むアンタップしているタマシードを合計3枚、タップしてもよい。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, to: "tap", tapf: "untapped", f: { type: "タマシード", civ: ["光"] }, cond: "タップする光のタマシード（1枚目）" }, { k: "pick", from: "battle", n: 2, upTo: false, may: false, to: "tap", tapf: "untapped", ifPrev: true, f: { type: "タマシード" }, cond: "タップするアンタップしているタマシード（残り2枚）" }]; // 続き9：サッヴァーク-MAX
   // 常在2：いくつかのゾーンから自分のカードを選ぶ（相手が処理する文 h3 を相手から見た形：クライシス・ボーラー・時空の封殺ディアス Z・切札混成 インビンシブル・キング・ジャックポット・燃えるデット・ソード・スカル・チェーンソー）
   {
     const ZK = { バトルゾーン: "battle", マナゾーン: "mana", 手札: "hand", シールドゾーン: "shield" };
@@ -2734,6 +2735,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^【BIDADA】。?$/.test(s)) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "until", n: 1, f: { type: "呪文" }, cond: "呪文" }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "grave", f: { type: "呪文" }, cond: "表向きにした呪文（墓地へ）", onlyMoved: true }, { k: "rest", to: "deck", shuffle: true }, { k: "shuffle" }], text: "相手の画面で相手が：山札の上から呪文が出るまで表向きにし、その呪文を墓地に置いて、山札をシャッフルする" }, { k: "fxc7", op: "ocastg", n: 1, text: "相手が墓地に置いたその呪文を、コストを支払わずに唱える（唱えた後は持ち主の墓地へ）" }]; // 続き9：不可思議 ビダダ魔ン
     if (/^【POPCORN】。?$/.test(s)) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 3, n: 3, upTo: false, may: false, to: "none", f: {}, tapf: null, cond: "相手の山札の上3枚（表向きにする）", text: "相手の山札の上から3枚を表向きにする" }, { k: "oact", who: "me", zone: "battle", n: 3, upTo: true, may: true, to: "deck", bottom: true, f: { type: "クリーチャー", costOppSel: true }, tapf: null, cond: "表向きにしたカードと同じコストの相手のクリーチャー（1枚につき1体まで（仮））", text: "表向きにしたカードと同じコストの相手のクリーチャーを選び、山札の下に置く" }, { k: "oact", who: "me", zone: "deck", look: true, peekN: 3, n: 3, upTo: false, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "表向きにした相手の山札の上3枚（山札の下へ）", text: "表向きにした3枚を山札の一番下に置く" }]; // 続き9：キング・ザ・ポップコーン7
     if (/^自分の手札またはマナゾーンに2種のキング・セル.{0,40}が揃っていれば、コストを支払ってこの呪文.{0,12}を唱えてもよい。?$/.test(s)) return [{ k: "note", text: "（唱えられる条件：手札かマナゾーンに《新世界王の創造》《新世界王の破壊》が揃っていること。唱える前に確かめる）" }]; // 続き9：新世界秩序（唱える時の条件の説明）
+    if ((q = s.match(/^(?:その後、)?コストの合計が(\d+)以下になるように、進化ではないクリーチャーを(\d+)体まで、封印を1枚ずつ付けて自分の墓地から出す。?$/))) return [{ k: "pick", from: "grave", n: +q[2], upTo: true, may: false, to: "battle", bottom: false, tap: false, sumMax: +q[1], f: { noEvo: true, type: "クリーチャー" }, cond: `墓地から出す進化ではないクリーチャー（${q[2]}体まで・コストの合計${q[1]}以下）` }, { k: "sealmine", onMoved: true, n: 1, text: "こうして出したクリーチャーに封印を1つずつ付ける" }]; // 続き9：不明な不透明 メモッタ
     if (/^自分のマナゾーンと墓地から好きな数のドラゴンを出す。?$/.test(s)) return [{ k: "pick", from: "mana", from2: "grave", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: parseFilter("ドラゴン"), cond: "出すドラゴン（マナゾーンと墓地から好きな数）" }]; // 続き9：新世界秩序
     if (/^(?:このクリーチャーが出た時、)?異なる名前のクロスギアを好きな数、自分の手札または超次元ゾーンから出してもよい。?$/.test(s)) return [{ k: "pick", from: "hand", from2: "hyper", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, difName: true, f: { word: "クロスギア" }, cond: "出すクロスギア（異なる名前で好きな数）" }]; // 続き9：ボルベルグ・龍覇・ドラゴン
     if (/^自分のクロスギアを好きな数、コストを支払わずに自分のクリーチャーにクロスしてもよい。?$/.test(s)) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "sel", f: { word: "クロスギア" }, cond: "クロスするクロスギア（好きな数）" }, { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", ifPrev: true, f: { type: "クリーチャー" }, cond: "選んだクロスギアをクロスする自分のクリーチャー（まとめて1体に（仮））" }]; // 続き9：バザガベルグ・閃光・ドラゴン
@@ -2917,6 +2919,7 @@ function parseSentenceCore(s0, ctx) {
   }
   // ---- シールドの束：「山札の上から1枚目を表向きにして、自分のシールド1つの上に置く」「裏向きのまま、自分のシールドいずれかの下に置いてもよい」（シールド・プラスなど） ----
   // 「自分の山札の上から2枚を裏向きでこのシールドの下に置く」（G城 ザ・ラムーン）：このカード（シールド）の束へ
+  if ((m = s.match(/^そのクリーチャーを自分の墓地から(裏向き|表向き)で、?この(?:シールド|G城|カード)の(上|下)に置(?:く|いてもよい)。?$/))) return [{ k: "shieldstack", what: "that", n: 1, up: m[1] === "表向き", pos: m[2] === "上" ? "top" : "under", target: "self", may: mayOf(s) }]; // 続き9：我竜塔第六層 シルヴァー・グローリー
   if ((m = s.match(/^自分の山札の上から(\d+)枚(?:目)?を、?(裏向きのまま|裏向きで|表向きで|表向きにして|表向きのまま)、?この(?:シールド|G城|カード)の(上|下)に置(?:く|いてもよい)。?$/)))
     return [{ k: "shieldstack", what: "deck", n: +m[1], up: !/^裏向き/.test(m[2]), pos: m[3] === "上" ? "top" : "under", target: "self", may: mayOf(s) }];
   if ((m = s.match(/^自分の山札の上から1枚目を(裏向きのまま|表向きにして|表向きのまま)、?自分のシールド(?:の?いずれか)?(?:1つ)?の(上|下)に(?:、)?置(?:く|いてもよい)。?$/)))
