@@ -126,6 +126,7 @@ const TRIG = {
   tapped: /^これを付けたクリーチャーがタップした時、(.+)$/,
   bwin: /^これを付けたクリーチャーがバトルに勝った時、(.+)$/,
   destroy: /^これを付けたクリーチャーが破壊された時、(.+)$/,
+  leave: /^これを付けたクリーチャーがバトルゾーンを離れた時、(.+)$/, // 続き14：時卍龍 ミラダゲンム（SoloPlay の離れた時の見張り）
 };
 export const AURA_KINDS = Object.keys(TRIG);
 export function auraTrig(c, kind, ctx = {}) {
@@ -144,6 +145,8 @@ export function auraTrig(c, kind, ctx = {}) {
     // 「そのクリーチャーに付いていたオーラをすべて、自分のマナゾーン（手札）に置く（戻す）」（破壊された時）：いっしょに離れたオーラを動かす
     const wm = kind === "destroy" && body.match(/^そのクリーチャーに付いていたオーラをすべて、?自分の(マナゾーン|手札)に(?:置く|戻す|加える)。?$/);
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
+    if (kind === "leave" && /^このオーラを自分の他のGRクリーチャーに付けてもよい。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付ける自分の他のGRクリーチャー" }], self: false }); // 続き14：時卍龍 ミラダゲンム
+    if (kind === "atkend" && /^それに付いている他のオーラ1枚につき、GR召喚を1回する。その後、こうして召喚したGRクリーチャーにそのオーラを付ける。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "aurasplit", text: "付いている他のオーラ1枚につきGR召喚し、それぞれにそのオーラを付け替える" }], self: false }); // 続き14：ΦΦΝ ユリアンラウド（SoloPlay の aurasplit）
     if (kind === "atkend" && /^その攻撃中にブレイクしたシールド1つにつきカードを1枚引く。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "rep", by: "atkbrk", g: 94360, arg: "1", text: "この攻撃中にブレイクしたシールド1つにつき1回" }, { k: "draw", n: 1, may: false, upTo: false, rg: 94360 }], self: false }); // 436：極幻罪 バグ・アード（付いているクリーチャーのブレイク数）
     // 「そのクリーチャー」は付いているクリーチャー。ただし「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー
     const picked = /(?:相手|自分)の[^。]*?を\d+体(?:まで)?選(?:ぶ|び)/.test(body);
@@ -167,6 +170,7 @@ export function auraAttachWatchers(c) {
       if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ scope: "any", text: l, steps, self: false });
       return;
     }
+    if (/^自分の他のオーラをクリーチャーに付けた時、このオーラを、?これが付いているクリーチャーからそのクリーチャーに付けてもよい。?$/.test(l)) return void out.push({ scope: "move", text: l, steps: [], self: false }); // 続き14：時卍龍 ミラダゲンム（SoloPlay の auraAttachFx）
     m = l.match(/^(?:これ|このオーラ)をクリーチャーに付けた時、?または、?そのクリーチャーに他のオーラを付けた時、(.+)$/);
     if (m) {
       const steps = parseAura(m[1].replace(/そのクリーチャー/g, "このクリーチャー"), []);

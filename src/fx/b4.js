@@ -52,6 +52,8 @@ export function extra_b4(s0, ctx) {
   const s = String(s0 || "").trim();
   let m;
   // 「ターンの残りをとばす」（終末の時計 ザ・クロック・次元波導魔法 HAL・偽代助演 スケプティック）
+  if (/^【MAGATSU】。?$/.test(s)) return [{ k: "modes", n: 1, text: "山札の上2枚を新しいシールドにするか選ぶ", options: [{ text: "シールドにする（ほかのシールドは山札の下へ）", steps: [{ k: "fxb4", op: "magatsu", text: "山札の上から2枚を新しいシールドにし、ほかのシールドをシャッフルして山札の一番下に置く" }] }, { text: "しない", steps: [] }] }]; // 続き16：猛菌封魔マガツカゼ
+  if (/^【AFTERKILL】。?$/.test(s)) return [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }]; // 続き16：怪魔城 ポチョムキン
   if (/^その攻撃の後、(?:その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", afterAtk: true, text: "その攻撃の後、ターンの残りをとばす（そのターンの終わりの効果も起きない）" }]; // 436：完全不明（相手の攻撃が終わってから）
   if (/^(?:その後、)?(?:この|その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }];
   if (/^(?:その後、)?(?:この|その)?ターンの残りをとばしてもよい。?$/.test(s)) return [{ k: "modes", n: 1, text: "ターンの残りをとばすか選ぶ", options: [{ text: "とばす", steps: [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }] }, { text: "とばさない", steps: [] }] }]; // 常在2：終末の監視者 ジ・ウォッチ
@@ -113,6 +115,73 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "cherenko": {
+      // 続き17：チェレンコ：シールド・プラスで重ねた束を見て、1枚を山札の一番上へ（選ぶ手順を新しい効果として出す）
+      const sh = api.cur && api.cur.stackT;
+      if (sh == null || !s0.cards[sh] || !(s0.z.shield || []).includes(sh)) return [];
+      const ids = [sh, ...(s0.cards[sh].under || [])];
+      return [api.mkEff(x.src, (s0.cards[x.src] && s0.cards[x.src].n) || "チェレンコ", [{ k: "modes", n: 1, text: `シールドの束（${ids.map((id) => `《${s0.cards[id].n}》`).join("")}）から、山札の一番上に置く1枚を選ぶ`, options: ids.map((id) => ({ text: `《${s0.cards[id].n}》を山札の一番上へ`, steps: [{ k: "fxb4", op: "stackTop", id, sh, src: x.src }] })) }], "creature")];
+    }
+    case "stackTop": {
+      const { id, sh } = x;
+      if (!s0.cards[sh] || !(s0.z.shield || []).includes(sh)) return [];
+      api.change(`効果：シールドの束から《${s0.cards[id].n}》を山札の一番上に置く`, (s) => {
+        const under = (s.cards[sh].under || []).slice();
+        if (id === sh) {
+          if (!under.length) { s.z.shield = s.z.shield.filter((y) => y !== sh); }
+          else { const [top, ...rest] = under; s.z.shield = s.z.shield.map((y) => (y === sh ? top : y)); s.cards[top] = { ...s.cards[top], under: rest }; }
+          s.cards[sh] = { ...s.cards[sh], under: [], up: false, tap: false };
+        } else {
+          s.cards[sh] = { ...s.cards[sh], under: under.filter((y) => y !== id) };
+          s.cards[id] = { ...s.cards[id], up: false, tap: false };
+        }
+        s.z.deck = [id, ...s.z.deck.filter((y) => y !== id)];
+      });
+      return [];
+    }
+    case "backBorrow": {
+      // 続き17：水神 ミヅハノメノカミ（相手の画面）：いま墓地に置いたクリーチャーの名前をかけた側に返し、その「出た時」の能力をかけた側が使う
+      const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id] && (s0.z.grave || []).includes(id));
+      const names = mv.map((id) => s0.cards[id].n).filter(Boolean);
+      if (!names.length || !api.send) return [];
+      api.send({ t: "act", by: x.by || "カード", text: `${names.map((n) => `《${n}》`).join("")}の「出た時」の能力を使う（任意）`, special: "h3", steps: names.map((n) => ({ k: "borrow", ref: "oppn", names: [n], may: true })), idx: null, names: null });
+      api.change(`墓地に置いた${names.map((n) => `《${n}》`).join("")}を相手に知らせた（相手がその「出た時」の能力を使う）`, () => {});
+      return [];
+    }
+    case "forsuRace": {
+      // 続き17：守護聖天フォルス・リュード「相手は種族をひとつ選ぶ」：相手の画面には聞けないので、相手のバトルゾーン（なければマナ・墓地）で一番多い種族を相手が選んだことにする（仮）
+      const os = api.os || {};
+      const names = [...(os.battle || []).map((b) => (b && typeof b === "object" ? b.n : b)), ...(!(os.battle || []).some((b) => b && b.n) ? [...(os.mana || []), ...(os.grave || [])].map((b) => (b && typeof b === "object" ? b.n : b)) : [])].filter(Boolean);
+      const cnt = {};
+      names.forEach((n) => { const c = api.oppCard && api.oppCard(n); ((c && c.r) || []).forEach((r) => (cnt[r] = (cnt[r] || 0) + 1)); });
+      const race = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null;
+      api.change(race ? `${nm(x.src)}：相手は種族「${race}」を選んだ（相手の場で一番多い種族（仮））。それ以外のクリーチャーとバトルする時、自分のクリーチャーのパワー+6000` : `${nm(x.src)}：相手の種族がわからないので、すべてのクリーチャーとのバトルでパワー+6000（仮）`, (s) => { if (s.cards[x.src]) s.cards[x.src] = { ...s.cards[x.src], forsuR: race || "（なし）" }; });
+      return [];
+    }
+    case "tamaCre": {
+      // 続き17：Law儿-怪Hawk：このターン、自分のクリーチャーではないタマシードはすべてクリーチャー（W・ブレイカー・パワー8000）
+      api.change(`${nm(x.src)}の能力：このターン、自分のクリーチャーではないタマシードはすべて、クリーチャーになり「W・ブレイカー」を得てパワー8000`, (s) => { s.tamaCreT = `${s.turn}:${api.turnKey || "me"}`; });
+      return [];
+    }
+    case "magatsu": {
+      // 続き16：猛菌封魔マガツカゼ：山札の上2枚を裏向きのまま新しいシールドに。前からあったシールドはシャッフルして山札の一番下へ
+      api.change(`${nm(x.src)}の能力：山札の上から2枚を新しいシールドにし、ほかのシールドを山札の一番下へ`, (s) => {
+        const old = s.z.shield.slice();
+        const top = s.z.deck.slice(0, 2);
+        if (!top.length) return;
+        top.forEach((id) => api.place(s, id, "shield"));
+        const mix = old.slice();
+        for (let i = mix.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mix[i], mix[j]] = [mix[j], mix[i]]; }
+        mix.forEach((id) => s.z.shield.includes(id) && api.place(s, id, "deck", { bottom: true }));
+      });
+      return [];
+    }
+    case "afterKill": {
+      // 続き16：相手の攻撃の後に、攻撃したクリーチャーを破壊する（相手の画面の「攻撃の後」の予約に入れてもらう）
+      if (api.oppTurn && api.vs) api.send({ t: "afterkill", by: (s0.cards[x.src] && s0.cards[x.src].n) || "" });
+      else if (api.oppTurn) api.flash(`${nm(x.src)}：一人回しでは、攻撃の後に相手のクリーチャーを手で破壊してください`, 4000);
+      return [];
+    }
     case "skipturn": {
       // 相手のターン（S・トリガーなど）：対戦では相手に知らせて、相手のターンの残りをとばしてもらう
       if (api.oppTurn) {

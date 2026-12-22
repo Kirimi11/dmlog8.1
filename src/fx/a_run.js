@@ -55,8 +55,8 @@ export function fxaDyn(x, api) {
       return null;
     }
     v += d.add || 0;
-    y.f = d.key === "eq" ? { ...rest, min: v, max: v } : { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v, ...(d.srcPower ? { other: true } : {}) }; // 「このクリーチャーより」：自分自身は含まない／担当 常在2：eq＝同じコスト
-    y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : d.key === "eq" ? `コスト${v}` : `コスト${v}以下`}）`;
+    y.f = d.key === "peq" ? { ...rest, pmin: v, pmax: v } : d.key === "eq" ? { ...rest, min: v, max: v } : { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v, ...(d.srcPower ? { other: true } : {}) }; // 「このクリーチャーより」：自分自身は含まない／担当 常在2：eq＝同じコスト
+    y.cond = `${x.cond || ""}（${d.key === "peq" ? `パワー${v}` : d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : d.key === "eq" ? `コスト${v}` : `コスト${v}以下`}）`;
   }
   if (x.dynPow) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
@@ -88,6 +88,140 @@ export function fxaRun(x, api) {
       // 担当 常在2：「次の相手のターンのはじめに、相手はマナゾーンのカードをN枚までしかアンタップできない」：対戦の盤面の mcap（この自分のターンの数のあいだ）
       api.change(`効果：${x.text}`, (s) => {
         s.mcapT = { t: s.turn, n: x.n };
+      });
+      return [];
+    }
+    case "bsToDeck": {
+      // 続き9：Dの隠家 ザトー：バトルゾーンとシールドゾーンにある自分のカードをすべて（下のカードごと）山札に加えてシャッフルする
+      const ids = [...s0.z.battle, ...s0.z.shield];
+      api.change(`効果：${x.text}`, (s) => {
+        ids.forEach((id) => (s.z.battle.includes(id) || s.z.shield.includes(id)) && api.place(s, id, "deck", { noExl: true }));
+        for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
+      });
+      return [];
+    }
+    case "underShMv": {
+      // 続き9：アルカイザム：（直前に墓地に置いたカードのコストの数）枚を、選んだシールドの下に山札の上から裏向きで置く
+      const sh = ((api.cur && api.cur.moved) || []).find((id) => s0.z.shield.includes(id));
+      const g = s0.z.grave[s0.z.grave.length - 1];
+      const n = g != null && s0.cards[g] && s0.cards[g].c ? parseInt(String(s0.cards[g].c.k || "0"), 10) || 0 : 0;
+      if (sh == null || !n || !api.stackOnShield) return [];
+      api.change(`効果：山札の上から${n}枚を裏向きのままシールドの下に置く`, (s) => s.z.deck.slice(0, n).forEach((d) => api.stackOnShield(s, d, sh, "under", false)));
+      return [];
+    }
+    case "exlOppSel": {
+      // 続き9：キング・モモキング：選んだ相手のクリーチャーの「EXライフ」シールドを、相手の画面で墓地に置く
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || !api.vsOact) return [];
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "fxa", op: "exlGraveOf", name: n, text: `《${n}》の「EXライフ」シールドをすべて墓地に置く` }], text: `相手の画面で相手が：《${n}》の「EXライフ」シールドをすべて墓地に置く` }));
+      return [];
+    }
+    case "exlGraveOf": {
+      // 続き9：（相手の画面で）名前で選んだ自分のクリーチャーの「EXライフ」シールドをすべて墓地に置く
+      const w = s0.z.battle.find((id) => s0.cards[id] && s0.cards[id].n === x.name && ((s0.cards[id].exl || []).some((e) => s0.z.shield.includes(e))));
+      if (w == null) return [];
+      const ex = (s0.cards[w].exl || []).filter((e) => s0.z.shield.includes(e));
+      api.change(`効果：${x.text}`, (s) => ex.forEach((id) => api.place(s, id, "grave", { noExl: true })));
+      return [];
+    }
+    case "declHandBattle": {
+      // 続き9：麒麟のコード シューゲイザー：宣言した数字と同じ（ne：ではない）コストの、相手の手札（相手の画面で捨てる）とクリーチャー（破壊）
+      const k = api.cur && api.cur.declNum;
+      if (k == null) return api.flash(`${x.text}：数字が宣言されていないので、手で処理してください`, 3500), [];
+      const cf = x.ne ? { costNot: k } : { min: k, max: k };
+      if (!api.vsOact) return api.flash(`${x.text}（一人回しでは相手の手札とクリーチャーは手で）`, 3500), [];
+      api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "all", from: "hand", to: "grave", bottom: false, may: false, f: cf, cond: x.ne ? `コスト${k}ではない手札` : `コスト${k}の手札` }], text: `相手の画面で相手が：コスト${k}${x.ne ? "ではない" : "の"}手札をすべて捨てる` });
+      api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", ...cf }, tapf: null, cond: x.ne ? `コスト${k}以外のクリーチャー` : `コスト${k}のクリーチャー`, text: `コスト${k}${x.ne ? "以外" : ""}の相手のクリーチャーをすべて破壊する` });
+      return [];
+    }
+    case "oppShCount": {
+      // 続き9：アポロヌス・アガペリオス：墓地に置く前の相手のシールドの数を覚える（盤面の送りから）
+      const os = api.oppSnap;
+      const n = os && Array.isArray(os.shield) ? os.shield.length : null;
+      api.change("効果：相手のシールドの数を数える", (s) => { s.oppShN0 = n; });
+      return [];
+    }
+    case "chainDM": {
+      // 続き9：チェーン・デスマッチ：バトルゾーンで一番パワーの大きいクリーチャーと、残りで一番大きいクリーチャーをバトルさせる（同じパワーは先に見つかった方（仮））
+      const snap = api.oppSnap;
+      const own = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !(s0.cards[id].seal || []).length).map((id) => ({ own: true, id, p: powOf(api, s0, id) }));
+      const opp = snap && Array.isArray(snap.battle) ? snap.battle.map((o, i) => { const oc = o && o.n && api.oppCard ? api.oppCard(o.n) : null; return { own: false, id: i, p: oc && /クリーチャー/.test(oc.t || "") && !o.sl ? oppPow(api, o) : null }; }).filter((v) => v.p != null) : [];
+      const all = [...own, ...opp].sort((a, b) => b.p - a.p);
+      if (all.length < 2) return api.flash("バトルさせるクリーチャーが2体そろわないので、バトルしません", 3000), [];
+      const [a, b] = all;
+      if (a.own && b.own) fightOwn(a.id, b.id, api, false);
+      else if (!a.own && !b.own) fxaOact({ k: "oact", to: "battle", fighter: "none" }, { name: x.srcName || "" }, [a.id, b.id], api);
+      else { const me = a.own ? a : b; const op = a.own ? b : a; fxaOact({ k: "oact", to: "battle", fighter: "moved" }, { name: x.srcName || "", moved: [me.id] }, [op.id], api); }
+      return [];
+    }
+    case "fumiTuck": {
+      // 続き9：超楽識 フミビロム：選んだ相手のクリーチャーの下に、相手の手札を2枚見ないで選んで表向きで置く（相手の画面で：rndHandUnder）
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || !api.vsOact) return [];
+      api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "fxa", op: "rndHandUnder", name: ns[0], n: x.n || 2, text: `手札を${x.n || 2}枚ランダムに選び、《${ns[0]}》の下に表向きで置く` }], text: `相手の画面で：相手の手札を${x.n || 2}枚見ないで選び、《${ns[0]}》の下に表向きで置く` });
+      return [];
+    }
+    case "rndHandUnder": {
+      const host = s0.z.battle.find((id) => s0.cards[id] && s0.cards[id].n === x.name);
+      if (host == null || !s0.z.hand.length) return [];
+      const pool = s0.z.hand.slice();
+      const pick = [];
+      for (let k = 0; k < (x.n || 2) && pool.length; k++) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      api.change(`効果：${x.text}`, (s) => {
+        s.z.hand = s.z.hand.filter((id) => !pick.includes(id));
+        pick.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true, tap: false }));
+        s.cards[host] = { ...s.cards[host], under: [...(s.cards[host].under || []), ...pick] };
+      });
+      return [];
+    }
+    case "heartKeep": {
+      // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
+      const mv = ((api.cur && api.cur.moved) || []).slice();
+      api.change("効果：残すクリーチャーを選んだ", (s) => { s.heartKeep = mv; });
+      return [];
+    }
+    case "heartRest": {
+      // 続き9：ジョーカーズの心絵：残すもの以外の自分のクリーチャーとタマシードをすべて山札に加えてシャッフルし、その枚数だけ山札の上からシールド化する
+      const keep = [...(s0.heartKeep || []), ...((api.cur && api.cur.moved) || [])];
+      const ids = s0.z.battle.filter((id) => !keep.includes(id) && s0.cards[id] && s0.cards[id].c && /クリーチャー|タマシード/.test(s0.cards[id].c.t || ""));
+      api.change(`効果：${x.text}`, (s) => {
+        delete s.heartKeep;
+        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck", { noExl: true }));
+        for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
+        for (let k = 0; k < ids.length && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
+      });
+      return [];
+    }
+    case "tapExceptMoved": {
+      // 続き9：テライグニス・アクアエル：選んだクリーチャー以外の自分のクリーチャーをすべてタップする
+      const mv = (api.cur && api.cur.moved) || [];
+      const ids = s0.z.battle.filter((id) => !mv.includes(id) && s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !s0.cards[id].tap);
+      if (ids.length) api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
+      return [];
+    }
+    case "keepOppSel": {
+      // 続き9：王家の秘宝：この効果で選んだ相手のカードの名前を、このカードに覚える（離れた時に使う）
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || api.src == null) return [];
+      api.change("効果：超次元ゾーンに置いたカードを覚えておく", (s) => { if (s.cards[api.src]) s.cards[api.src] = { ...s.cards[api.src], kOpp: ns.slice() }; });
+      return [];
+    }
+    case "oppHyOut": {
+      // 続き9：王家の秘宝：覚えたカードを、相手の画面で相手が超次元ゾーンから出す
+      const ns = (api.src != null && s0.cards[api.src] && s0.cards[api.src].kOpp) || [];
+      if (!ns.length) return api.flash(`${x.text}：覚えているカードがないので、手で処理してください`, 3500), [];
+      if (!api.vsOact) return [];
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
+      return [];
+    }
+    case "tapCrStack": {
+      // 続き9：Dの天牢 ジェイルハウスロック（相手の画面で）：自分のタップしているクリーチャーすべてを、表向きのまま新しい1つのシールド（束）にする
+      const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].tap && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !(s0.cards[id].seal || []).length);
+      if (!ids.length) return [];
+      api.change(`効果：${x.text}`, (s) => {
+        api.place(s, ids[0], "shield", { faceUp: true });
+        s.cards[ids[0]] = { ...s.cards[ids[0]], up: true };
+        ids.slice(1).forEach((id) => s.z.battle.includes(id) && api.stackOnShield(s, id, ids[0], "bottom", true));
       });
       return [];
     }
@@ -192,7 +326,7 @@ export function fxaRun(x, api) {
     case "declName": {
       // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
       if (api.setMemo) api.setMemo("declName", x.name || "");
-      api.change(`効果：カード名《${x.name}》を選んで言う`, () => {});
+      api.change(`効果：カード名《${x.name}》を選んで言う`, (s) => { if (x.keep && x.src != null && s.cards[x.src]) s.cards[x.src] = { ...s.cards[x.src], declN: x.name || "" }; }); // 続き12：keep（エモーショナル・ハードコア：このクリーチャーが覚える）
       return [];
     }
     case "underRnd": {
@@ -248,6 +382,11 @@ export function fxaRun(x, api) {
     case "maT": {
       // 464：「このターン、相手のクリーチャーは可能なら攻撃する」（邪竜 フレイム＝グレイス）：対戦の盤面の印（oma）
       api.change(`効果：${x.text}`, (s) => void (s.maT = { t: s.turn }));
+      return [];
+    }
+    case "uaT": {
+      // 続き15：《下町のナポレたん》「次の自分のターンのはじめまで、すべてのクリーチャーはアンタップしているクリーチャーを攻撃でき、攻撃クリーチャーは、可能ならクリーチャーを攻撃する」：盤面の印（ua）。自分の分は SoloPlay の untapHit と攻撃先で見る
+      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
       return [];
     }
     case "mcT": {
