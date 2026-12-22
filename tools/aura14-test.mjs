@@ -63,4 +63,9 @@ ok((src.match(/swOff\(s, shuffle\(/g) || []).length >= 10, "シャッフルし�
 const gk = (E.effectsOf(card("極楽轟破5.S.トラップ"), "spell") || {}).steps || [];
 const gq = gk.find((y) => y.k === "oact" && y.who === "opp");
 ok(gq && gq.special === "h3" && gq.steps[0].k === "decksw" && gq.steps[0].pos === 3, "極楽轟破：相手の山札の上から4枚目を横向きに（相手の画面で）");
+const grq = (E.effectsOf(card("G.R.QX."), "attack") || {}).steps || [];
+ok(grq[0] && grq[0].steps[0].k === "decksw" && grq[0].steps[0].zone === "gr", "G.R.QX.：攻撃する時、相手の超GRの4枚目を横向きに");
+const gre = (E.effectsOf(card("G.R.QX."), "end") || {}).steps || [];
+ok(gre[0] && gre[0].k === "modes" && gre[0].options.length === 3 && gre[0].options[1].steps[0].steps[0].k === "zonetop", "G.R.QX.：ターンの終わりに相手の山札か超GRの上をマナへ");
+ok(/prev\.cards\[id\]\.sw && !n\.z\.gr\.includes\(id\)/.test(src), "横向きのカードが超GRを離れたら負け");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

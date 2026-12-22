@@ -614,6 +614,7 @@ const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 // 続き5：SoloPlay などで自動にした文（doneElsewhere と s7Auto の両方で使う）
 const DONE5 = [
+  /^横向きのカードが相手の超GRを離れた時、相手はゲームに負ける$/, // 続き14：受け手の SoloPlay（G.R.QX.）
   /^5\.S\.D\.[:：]このクリーチャーがシールドをブレイクする時、相手はそのシールドのカードを手札に加えるかわりに、自身の山札の上から\d+枚目の位置に横向きに刺す$/, // 続き14：fx/s4.js の s4BreakTo（pos・sw）と、受け手の SoloPlay（Q.Q.QX.）
   /^このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする$/, // 続き14：SoloPlay の stackEvo（魔導獣イノセント）
   /^このカードは、?龍魂解放以外の方法で裏返されない$/, // 続き14：SoloPlay の flipself・dhflip で止める（ガイアールの伝説）
