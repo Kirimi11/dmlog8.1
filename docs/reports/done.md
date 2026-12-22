@@ -25,6 +25,9 @@
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
 
+## 引き継ぎ（2026-12-22 14:40Z・続き11）
+- claude/jozai-14 に最新の main（CPUの教え方・振り返り）を取りこんで push しただけ（ぶつかりなし）。カードは触っていない。未自動 100枚のまま。次は続き10の引き継ぎから。
+
 ## 引き継ぎ（2026-12-22 14:35Z・カード自動化・続き10の終わり）
 - ブランチ claude/jozai-14（main 未反映）。未自動 100枚（99.2%）。最後のコミットは 811 の done.md。
 - 新しく使える道具：perCount の oppShGone、oact の hiLo、f の civOppSel、c6 の redoWin・rep の cnt "bzW:"、if の btPrev、c8 の oppAtkStop（受け手は rop atkstop）、note の sstPrev（sstAsRef）。
