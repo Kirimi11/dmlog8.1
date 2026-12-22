@@ -2761,7 +2761,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (const x of ws) {
       for (const e of s4Repl(x.c)) {
         if (!e.cost || e.who === "opp") continue;
-        if (!s4Hit(e, cc, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!prev.cards[id].tap, turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, x.self ? prev : n) })) continue;
+        if (!s4Hit(e, cc, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!prev.cards[id].tap, byOpp: !!(vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))), turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, x.self ? prev : n) })) continue;
         const key = `s4c:${x.w}:${e.text}:${n.turn}:${myTurn ? "m" : "o"}`;
         if (e.once && onceRef.current.has(key)) continue;
         const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false }));

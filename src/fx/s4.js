@@ -29,6 +29,8 @@ const linesOf = (card) =>
       // 続き5：オーラ（これを付けた）・AC―・ラ・フランシス・火之鳥カイザー・アイニー
       t = t.replace(/^これを付けたクリーチャーが(破壊される|バトルゾーンを離れる)時、かわりに/, "これをクロスしたクリーチャーが$1時、かわりに");
       t = t.replace(/^(バトルゾーンにある自分の[^、。]{1,12}が山札の一番下に置かれる時、)自分のマナゾーンのカードを(\d+)枚、かわりに墓地に置いてもよい/, "$1かわりに、自分のマナゾーンにあるカードを$2枚、墓地に置いてもよい"); // 不死火フウタ・ドラグーン
+      // 続き8：龍解の置換（悪夢卍 ミガワリ・無敵剣 プロト・ギガハート）。相手の効果で離れる時だけのものは見出しを「龍解O」にする
+      t = t.replace(/^龍解[:：]相手の、クリーチャーの能力または呪文によって、これを装備したクリーチャーが/, "龍解O:これをクロスしたクリーチャーが").replace(/^龍解[:：]これを装備したクリーチャーが/, "龍解:これをクロスしたクリーチャーが");
       t = t.replace(/^AC[―−\-]\s*(?=このクリーチャーが)/, "AC:");
       t = t.replace(/^自分のマナゾーンにある文明の数以下のコストを持つ自分のクリーチャーが破壊される時、このクリーチャーをかわりに破壊してもよい/, "【文明数以下】自分の他のクリーチャーが破壊される時、かわりにこのクリーチャーを破壊してもよい");
       t = t.replace(/^メテオバーン[―−\-]このクリーチャーまたは自分のドラゴンが破壊される時、(かわりにこのクリーチャーの下にあるカードを\d+枚選び、墓地に置いてもよい)。?$/, "このクリーチャーが破壊される時、$1。自分の他のドラゴンが破壊される時、$1。");
@@ -96,7 +98,7 @@ export function s4Repl(card) {
     let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
     const dh = DEST.find(([r]) => r.test(body));
-    const e = { who, f, other, tapped, ev, civCost, once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
+    const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
     if (dh) e.dest = { ...dh[1] };
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない
@@ -122,6 +124,7 @@ export function s4Hit(e, victim, o) {
   if ((e.who === "ally" || e.who === "opp") && victim && e.f && !matchFilter(e.f, victim, o.from === "battle" ? "battle" : o.from) /* 担当 twin */) return false;
   if (e.who === "cross" && !o.cross) return false;
   if (e.tapped && !o.tap) return false;
+  if (e.byOpp && !o.byOpp) return false; // 続き8：相手のクリーチャーの能力または呪文で離れる時だけ
   if (e.turn && o.turn && e.turn !== o.turn) return false;
   if (e.dest && e.dest.to === o.to) return false;
   if (e.cond) {
