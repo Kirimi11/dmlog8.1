@@ -609,6 +609,7 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
+  if (/^呪文の効果によって、このターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーを選ぶことはできない$/.test(s)) return true; // 454：カンクロウ・ブラスター
   if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(s) && /相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(s)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^これを付けたクリーチャーの攻撃の終わりに、その攻撃中にブレイクしたシールド1つにつきカードを1枚引く$/.test(s)) return true; // 436：極幻罪 バグ・アード（aura.js）
