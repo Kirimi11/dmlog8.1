@@ -2947,6 +2947,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "hand", f: { ...f, other: true }, cond: `L・ゲート：${lg[1].trim()}を墓地から手札に戻す（そうしたら、これを山札の一番下へ）`, src: id }, { k: "self", to: "deck", bottom: true, ifPrev: true, auto: true, src: id }, ...normal()], "escape"));
         return;
       }
+      // 続き7：《維新の超人》「相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを1枚墓地に置いてもよい」
+      if (vs && /相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを1枚墓地に置いてもよい/.test(pce.replace(/\s+/g, "")) && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
+        const by0 = (fxRef.current && fxRef.current.kind === "oppfx" && fxRef.current.name) || oppByRef.current;
+        const gears = prev.z.battle.filter((g) => g !== id && prev.cards[g].cross === id && n.z.battle.includes(g));
+        if (by0 && oppCard(by0) && /呪文/.test(oppCard(by0).t || "") && gears.length) {
+          effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "battle", n: 1, may: true, to: "grave", only: gears, f: {}, cond: "離れるかわりに、クロスしてあるクロスギアを1枚墓地に置く", src: id }, back, ...normal()], "escape"));
+          return;
+        }
+      }
       // ウルトラ・セイバー:X：自分の X が離れる時、かわりに「ウルトラ・セイバー:X」を持つクリーチャーを破壊してもよい
       const savers = prev.z.battle.filter((w) => w !== id && n.z.battle.includes(w) && ((boardStats(prev)[w] || {}).kws ? [...boardStats(prev)[w].kws] : []).concat(String(prev.cards[w].c.e || "").normalize("NFKC").split("\n")).some((k) => {
         const sv = saverA14(k); // 担当 a14：「ウルトラ・セイバー-X」「〜P'S:X」「セイバー:X」（破壊される時だけ）も読む（src/fx/a14.js）
