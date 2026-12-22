@@ -19,6 +19,9 @@ export function normC7(t) {
   let s = normC8(String(t || "")); // 担当 c（7回目）の言いかえ
   //   「その後、自分のマナゾーンにあるスノーフェアリー4枚につき、ゲーム外から《X》1枚をバトルゾーンに出す」（超開拓妖精アジサイ！）
   s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
+  // 312：「自分のクリーチャー1体につき同じコストのクリーチャーを1体、自分の手札から出す」（Dの悪意 ワルスラー研究所・Dの実験 ぷにスラー研究所）・「それと同じ名前のクリーチャーを1体、山札から出してもよい」（JK大バクチ）
+  s = s.replace(/(?:バトルゾーンにある)?自分のクリーチャー1体につき(?:、)?同じコストのクリーチャーを1(?:体|枚)、自分の手札からバトルゾーンに出(す|してもよい)。/g, (m0, v) => `【C7:SAMECOST:${v === "す" ? 0 : 1}】。`);
+  s = s.replace(/自分の山札を見る。バトルゾーンにある自分のクリーチャー1体につき、それと同じ名前のクリーチャーを1体、山札からバトルゾーンに出してもよい。(?:その後、山札をシャッフルする。)?/g, "【C7:SAMENAME】。");
   // ゲーム外からカードを出す（アクア・クラウンルーペ・アクア・レガトゥス・νアダムスキー・超電星クリスタル・ドライランサー）
   s = s.replace(/ゲーム外から((?:《[^》]+》、?)+)(?:を)?(?:それぞれ)?1枚(?:ずつ)?を?バトルゾーンに出す。/g, (m0, ns) => `【C7:OUT:battle:${ns.match(/《[^》]+》/g).map((x) => x.slice(1, -1)).join("|")}::】。`);
   //   「自分の墓地に《X》がなければ、ゲーム外から《X》を1枚自分の墓地に置く」（魔光大帝ネロ・グリフィスIII世）
@@ -145,6 +148,8 @@ function extraC7(s, ctx) {
       { text: "シールド化しない", steps: [] },
     ] }];
   if ((m = s.match(/^【C7:FLIP:(per|\d+):(0|1)】$/))) return [{ k: "fxc7", op: "flip", n: m[1] === "per" ? "per" : +m[1], may: m[2] === "1", text: `${m[1] === "per" ? "自分のクリーチャー1体につき" : ""}シールドを${m[1] === "per" ? 1 : m[1]}つ選び、表向きにする${m[2] === "1" ? "（任意）" : ""}` }];
+  if ((m = s.match(/^【C7:SAMECOST:(0|1)】$/))) return [{ k: "fxc7", op: "samecost", may: m[1] === "1", text: "自分のクリーチャー1体につき、同じコストのクリーチャーを1体、手札から出す" }]; // 312
+  if (s === "【C7:SAMENAME】") return [{ k: "fxc7", op: "samename", text: "自分のクリーチャー1体につき、それと同じ名前のクリーチャーを1体、山札から出してもよい" }]; // 312
   if (s === "【C7:GRKILL】") return [{ k: "fxc7", op: "grkill", text: "墓地の枚数以下のコストの相手のクリーチャーかタマシードを1つ破壊する" }];
   if ((m = s.match(/^【C7:HYPMAX:([^】]+)】$/))) return [{ k: "fxc7", op: "hypmax", w: m[1], text: `マナゾーンの${m[1]}の枚数以下のコストのエレメントを1つ、超次元ゾーンから出す（任意）` }];
   if ((m = s.match(/^【C7:SUMKILL:(mana|grave):([^:】]*):(\d+)】$/))) return [{ k: "fxc7", op: "sumkill", by: m[1], w: m[2], n: +m[3], text: `コストの合計が${m[1] === "mana" ? `マナゾーンの${m[2]}の数` : "墓地の枚数"}以下になるよう、相手のクリーチャーを${m[3]}体まで破壊する` }];
@@ -469,6 +474,16 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "samecost":
+    case "samename": { // 312：自分のクリーチャーと同じコスト（名前）のクリーチャーを、その数まで出す
+      const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c));
+      const nmOf = (id) => String(s0.cards[id].n || "").replace(/\s+/g, "");
+      const keys = own.map((id) => (x.op === "samecost" ? String(costN(s0.cards[id].c)) : nmOf(id)));
+      const from = x.op === "samecost" ? "hand" : "deck";
+      const ok = (s0.z[from] || []).filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c) && !/進化/.test(String(s0.cards[id].c.t || "")) && keys.includes(x.op === "samecost" ? String(costN(s0.cards[id].c)) : nmOf(id)));
+      if (!ok.length) return api.flash(x.op === "samecost" ? "手札に同じコストのクリーチャーがありません" : "山札に同じ名前のクリーチャーがありません", 3000), [];
+      return api.insert([{ k: "pick", from, n: Math.min(own.length, ok.length), upTo: true, may: x.op === "samename" || !!x.may, to: "battle", bottom: false, tap: false, f: {}, only: ok, cond: x.op === "samecost" ? "自分のクリーチャーと同じコストのクリーチャー（1体につき1体）" : "自分のクリーチャーと同じ名前のクリーチャー（1体につき1体）" }, ...(from === "deck" ? [{ k: "shuffle" }] : [])]);
+    }
     case "oppsteps": // 311：相手が自分の盤面で選んで動かす（手順を送り、相手の画面で相手が選ぶ）
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       sendC7(api, x, "steps", { steps: x.steps || [] }, x.text);
