@@ -245,6 +245,7 @@ const HEADS = [
   [/^(?:プレイヤー|どちらかのプレイヤー|いずれかのプレイヤー)が呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true })],
   [/^プレイヤーがクリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "any", noncr: true })],
   [/^(?:自分が、?)?(?:自分の)?((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を(自分の手札から|自分の手札または墓地から)?唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHand: m[2] === "自分の手札から" })],
+  [/^自分の手札または墓地から((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHG: true })], // 続き12：邪眼皇アレクサンドルIII世
   [/^自分(?:が|の)、?多色の呪文を唱えた時/, () => ({ ev: "use", who: "me", spell: true, multi: true })],
   [/^多色呪文が唱えられた時/, () => ({ ev: "use", who: "any", spell: true, multi: true })],
   [/^自分の呪文または他のタマシードを使った時/, () => ({ ev: "use", who: "me", spell: true, tama: true })],
@@ -636,9 +637,10 @@ export function s5Use(s0, info, ctx) {
       if (d.civs && !(c && (c.c || []).some((v) => d.civs.includes(v)))) return;
       if (d.multi && !(c && (c.c || []).length > 1)) return;
       if (d.fromHand && info.fromHand === false) return;
+      if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
       if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
+      const steps = bind(d.steps, w, d.fromHG ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
       out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });
   });
