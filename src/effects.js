@@ -416,6 +416,9 @@ function cleanText0(e) {
   t = t.replace(/(すべて火のカードであれば、)このクリーチャーはそのターン、タップされていないクリーチャーを攻撃できる。/g, "$1このターン、このクリーチャーはアンタップしているクリーチャーを攻撃できる。"); // 438：勇王の化身ダイカイザン
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
+  t = t.replace(/その中から《バイオレンス・ヘヴン》または《ゴッド・ブリンガー》または《ゴッド・サーガ》のいずれか1枚を選んでもよい。山札をシャッフルする。その後、その呪文をコストを支払わずに唱えてもよい。/g, "【SAGACAST】。その後、山札をシャッフルする。"); // 551：創造神サガ
+  t = t.replace(/自分の《ゴッド・ルピア》、《ブラッディ・ドラグーン》、《封魔魂具バジル》の3体を破壊する。/g, "【RUPIA3】。"); // 550：ゴッド・ルピア
+  t = t.replace(/そうした場合、自分の山札とシールドを見る。自分の山札、マナゾーン、手札、シールドのいずれかから、《破壊神デス》を1体、バトルゾーンに出してもよい。/g, "そうした場合、【RUPIA】。"); // 550：ゴッド・ルピア（4つのゾーンから）
   t = t.replace(/相手がそのクリーチャーを墓地に置いた時、自分の山札を見る。その中から、墓地に置かれた相手のクリーチャーとコストが同じクリーチャーを1体選び、バトルゾーンに出してもよい。/g, "【TEMPLE】。"); // 549：破壊と誕生の神殿
   t = t.replace(/(^|\n)ターンの終わりに、このクリーチャーが自分の墓地にあり、そのターン中に(闇のコマンド)が自分のシールドゾーンから墓地に置かれていた場合、このクリーチャーをバトルゾーンに出してもよい。/g, "$1このクリーチャーが自分の墓地にあれば、ターンの終わりに、そのターン、$2が自分のシールドゾーンから墓地に置かれていた場合、このクリーチャーをバトルゾーンに出してもよい。"); // 548：結納の堕天ノシーレ（fx/s5 のターンの記録）
   t = t.replace(/こうして表向きにしたカードがすべてクリーチャーで、コストの合計がその捨てたカードのコスト以下なら、表向きにした2体を出す。そうでなければ、表向きにした2枚を手札に加える。/g, "【FLARE】。"); // 547：悪魔神フレアスポーン
@@ -1791,7 +1794,7 @@ const NUMOF = (w) => (/^(?:好きな数|好きな枚数|すべて)$/.test(w) ? 9
 // pick の手順を作る（from は1〜3ゾーン）
 function mkPick(zs, n, upTo, may, d, cond, extra = {}) {
   const f = parseFilter(cond);
-  const st = { k: "pick", from: zs[0], ...(zs[1] ? { from2: zs[1] } : {}), ...(zs[2] ? { from3: zs[2] } : {}), n, upTo: !!upTo || n >= 99, may: !!may, to: d.to, bottom: !!d.bottom, tap: !!d.tap, ...(d.up ? { up: true } : {}), f, cond: cond || "", ...extra };
+  const st = { k: "pick", from: zs[0], ...(zs[1] ? { from2: zs[1] } : {}), ...(zs[2] ? { from3: zs[2] } : {}), ...(zs[3] ? { from4: zs[3] } : {}), n, upTo: !!upTo || n >= 99, may: !!may, to: d.to, bottom: !!d.bottom, tap: !!d.tap, ...(d.up ? { up: true } : {}), f, cond: cond || "", ...extra };
   return d.shuffle ? [st, { k: "shuffle" }] : [st];
 }
 function parseExtra(s, s0, ctx) {
@@ -2999,6 +3002,9 @@ export function parseSentence2(s, ctx) {
       const no = parseBody("バトルゾーンに自分の《神聖牙 UK パンク》がなければ、カードを1枚引く。")[0];
       return [yes, ...[ob("battle", "バトルゾーン"), ob("mana", "マナゾーン"), ob("shield", "シールドゾーン")].map((x) => ({ ...x, ig: yes.g })), no, { k: "modes", n: 1, ig: no.g, text: "相手のカードを1枚、バトルゾーン、マナゾーン、またはシールドゾーンから選び、山札の一番下に置かせる（どのゾーンから選ぶか）", options: [["battle", "バトルゾーン"], ["mana", "マナゾーン"], ["shield", "シールドゾーン"]].map(([z, nm]) => ({ text: nm, steps: [ob(z, nm)] })) }];
     } // 464：トンギヌスの槍
+  if (/^【SAGACAST】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "cast", ifPrev: true, bottom: false, tap: false, f: { nameIn: ["バイオレンス・ヘヴン", "ゴッド・ブリンガー", "ゴッド・サーガ"] }, cond: "《バイオレンス・ヘヴン》《ゴッド・ブリンガー》《ゴッド・サーガ》のいずれか（コストを支払わずに唱える）" }]; // 551
+  if (/^【RUPIA3】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 3, upTo: false, may: true, to: "grave", bottom: false, tap: false, difName: true, f: { nameIn: ["ゴッド・ルピア", "ブラッディ・ドラグーン", "封魔魂具バジル"] }, cond: "《ゴッド・ルピア》《ブラッディ・ドラグーン》《封魔魂具バジル》（3体そろえて破壊）" }]; // 550
+  if (/^【RUPIA】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", from4: "shield", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { name: "破壊神デス" }, cond: "《破壊神デス》（山札・マナゾーン・手札・シールドから）" }]; // 550
   if (/^【TEMPLE】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dynMax: "oppSelCost", dynMin: "oppSelCost" }, cond: "破壊した相手のクリーチャーとコストが同じクリーチャー" }]; // 549
   if (/^【FLARE】。?$/.test(String(s))) return [{ k: "fxa", op: "flare", text: "表向きの2枚がすべてクリーチャーで、コストの合計が捨てたカードのコスト以下なら出す。そうでなければ手札に加える" }]; // 547
   { const jt = String(s).match(/^【JTCAST:(\d+)】。?$/); if (jt) return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", max: +jt[1] }, dynN: "movedW:ジョーカーズ", cond: `コスト${jt[1]}以下の呪文（手札に戻したジョーカーズ1体につき1枚）` }]; } // 546

@@ -12077,7 +12077,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // ～そして覚醒へ…～などで与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
       const backIds = x.to === "battle" ? ids.filter((id) => hyperFaceOf(x, fx, id) === "back") : [];
       const hrv = x.to === "hand" && ids.length && handRvOf(x, st, ids, fx.src); // 担当 reveal：条件つきで山札などから手札に加える時は相手に見せる
-      const fzO = (x.from2 || x.from3) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
+      const fzO = (x.from2 || x.from3 || x.from4) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}${hrv ? "（相手に見せた）" : ""}`, (s) => {
         if (hrv) markHandRv(s, ids, (s.cards[fx.src] || {}).n); // 担当 reveal
         (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.from === "hand" && x.to === "grave" && fx.kind === "oppfx" ? { h2opp: true } : {}) /* 担当 handes2 */, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
@@ -15622,7 +15622,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "pick") {
-                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...qa5UnderIds(x, st) /* 担当 qa5：クリーチャーの下のカードも選べる（堕呪 エアヴォ） */, ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
+                const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...qa5UnderIds(x, st) /* 担当 qa5：クリーチャーの下のカードも選べる（堕呪 エアヴォ） */, ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : []), ...(x.from4 ? st.z[x.from4] || [] : []) /* 550 */]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
                 const difHit = (id) => (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
@@ -15648,7 +15648,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const fk = fx.key;
                   const fi = fx.i;
                   pickHi = {
-                    from: new Set([x.from, x.from2, x.from3].filter(Boolean)),
+                    from: new Set([x.from, x.from2, x.from3, x.from4].filter(Boolean)),
                     cands: new Set(cands.filter((id) => fx.sel.includes(id) || ((!x.sumMax || selCost + (costOf(st.cards[id].c) || 0) <= x.sumMax) && !difHit(id)))),
                     sel: new Set(fx.sel),
                     toggle: (id) => setFx((f) => (f && f.key === fk && f.i === fi ? { ...f, sel: f.sel.includes(id) ? f.sel.filter((y) => y !== id) : lim === 1 ? [id] : f.sel.length >= lim ? f.sel : [...f.sel, id] } : f)),
@@ -15658,7 +15658,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <>
                     {askHead(`${x.n >= 99 ? "カードを好きな数" : x.upTo ? `カードを${x.n}枚まで` : `カードを${x.n}枚`}選んでください`)}
                     <div style={{ fontSize: 13 }}>
-                      {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `または${ZN[x.from3]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
+                      {ZN[x.from]}{x.from2 ? `${x.from3 ? "、" : "または"}${ZN[x.from2]}` : ""}{x.from3 ? `${x.from4 ? "、" : "または"}${ZN[x.from3]}` : ""}{x.from4 ? `または${ZN[x.from4]}` : ""}から{x.cond ? `「${x.cond}」を` : ""}
                       {x.n >= 99 ? "好きな数" : `${x.n}枚`}
                       {x.upTo ? "まで" : ""}選んで{x.to === "pairTuck" ? "1体目を2体目の下に置く" : x.to === "tap" || x.to === "untap" ? (x.to === "tap" ? "タップする" : "アンタップする") : x.to === "cast" ? "コストを支払わずに使う" : x.to === "keep" ? `残す（残りは${ZN[x.rest || "mana"]}へ）` : x.to === "mark" ? "このターン相手プレイヤーを攻撃できるようにする" : x.to === "reveal" ? "相手に見せる" : x.to === "sel" ? "効果の対象にする" : x.to === "fight" ? "その2体をバトルさせる" : x.to === "view" ? "見る" : x.to === "fliptoggle" ? "表向き／裏向きを入れかえる" : x.to === "flipup" ? "表向きにする" : x.to === "flip" ? "裏向きにする" : x.to === "crossme" ? "このクリーチャーにクロスする" : x.to === "auraon" ? "このクリーチャーに付ける" : `${toLabel(x)}へ`}
                       {x.sumMin ? `（コストの合計${x.sumMin}以上・いま${selCost}）` : ""}
