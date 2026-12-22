@@ -5148,7 +5148,7 @@ export function underLock(card) {
   if (!card || !card.e) return null;
   const t = cleanText(card.e).replace(/\s+/g, "");
   const m = t.match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーは離れず、アンタップしない/);
-  if (!m) return null;
+  if (!m) { const a2 = t.match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーはバトルを行えず、離れない/); return a2 ? { max: +a2[1], untapAt: 0, noBat: true } : null; } // 525：ARC REALITY COMPLEX（アンタップはする）
   const u = t.match(/このクリーチャーの下に(\d+)枚目のカードが置かれた時、このクリーチャーをアンタップする/);
   return { max: +m[1], untapAt: u ? +u[1] : +m[1] + 1 };
 }

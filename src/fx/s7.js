@@ -609,6 +609,9 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このクリーチャーの下のカードが\d+枚以下なら、このクリーチャーはバトルを行えず、離れない$/.test(s)) return true; // 525：ARC REALITY COMPLEX（underLock・vsBattle の nbat）
+  if (/^このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない$/.test(s)) return true; // 518：凶鬼68号 ボンスケ（SoloPlay のターンのはじめ）
+  if (/^自分の、名前に《リュウセイ》とあるクリーチャーと《ガイアール》とあるクリーチャーがあれば、相手はクリーチャーの能力によって、自分の、ハンターとエイリアンを選べない$/.test(s)) return true; // 518：夏の日王女プリン（vsSnapOf の nxc）
   if (/^自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない$/.test(s)) return true; // 518：クリス＝タブラ＝デ（SoloPlay の restrictionsOf）
   if (/^このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない$/.test(s)) return true; // 518：メテヲシャワァ・ヲヲロラシアタァ（SoloPlay の restrictionsOf）
   if (/^このクリーチャーの攻撃中、相手はコスト\d+以下の呪文によってこのクリーチャーを選べない$/.test(s)) return true; // 518：ボルシャック・モモキング・クロス（vsSnapOf の nxsK）
@@ -916,6 +919,9 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^このクリーチャーの下のカードが\d+枚以下なら、このクリーチャーはバトルを行えず、離れない$/.test(k)) return true; // 525：ARC REALITY COMPLEX（underLock・vsBattle の nbat）
+  if (/^このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない$/.test(k)) return true; // 518：凶鬼68号 ボンスケ（SoloPlay のターンのはじめ）
+  if (/^自分の、名前に《リュウセイ》とあるクリーチャーと《ガイアール》とあるクリーチャーがあれば、相手はクリーチャーの能力によって、自分の、ハンターとエイリアンを選べない$/.test(k)) return true; // 518：夏の日王女プリン（vsSnapOf の nxc）
   if (/^自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない$/.test(k)) return true; // 518：クリス＝タブラ＝デ（SoloPlay の restrictionsOf）
   if (/^このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない$/.test(k)) return true; // 518：メテヲシャワァ・ヲヲロラシアタァ（SoloPlay の restrictionsOf）
   if (/^このクリーチャーの攻撃中、相手はコスト\d+以下の呪文によってこのクリーチャーを選べない$/.test(k)) return true; // 518：ボルシャック・モモキング・クロス（vsSnapOf の nxsK）
