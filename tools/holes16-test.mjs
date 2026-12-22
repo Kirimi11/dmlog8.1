@@ -46,5 +46,6 @@ for (const n of ["ワンダーチューン・MOTORS", "電磁無頼アカシッ�
 { const { cleanText } = await import("../src/effects.js"); for (const n of ["時空の禁断 レッドゾーンX", "超時空ストームG・XX", "最強虫 ナゾまる"]) ok(!/メテオバーン覚醒：|ミノまじかる：/.test(cleanText(findCard(n).e)), `ラベルを外す：${n}`);
   const { s5Watchers } = await import("../src/fx/s5.js"); ok(s5Watchers(findCard("超電星クリスタル・ファランクス")).some((d) => (d.steps || []).some((y) => y.op === "oppAtkStop")), "クリスタル・ファランクス"); }
 { const { cleanText } = await import("../src/effects.js"); const { effectsOf } = await import("../src/effects.js"); const aw = (n) => ((effectsOf(findCard(n), "start") || {}).steps || []).some((y) => y.k === "awlink"); ok(aw("ドラゴニック・ピッピーP'S") && aw("荒ぶる龍跡 B=G=R"), "P'S覚醒リンク・合体龍解"); ok(/【FDORON5】/.test(cleanText(findCard("最終哲駆 ランスロッド").e)), "ランスロッド"); }
+for (const n of ["アカシック・ゼット", "復活の竜炎 ボルメテウス・サイクル"]) ok(s1Watchers(findCard(n)).some((d) => (d.steps || []).some((y) => y.k === "ocast" && y.thatName)), `相手の呪文を唱える：${n}`);
 console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
 process.exit(ng ? 1 : 0);

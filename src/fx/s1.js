@@ -388,6 +388,9 @@ export function s1Watchers(card) {
     if (d.ev === "enter" && /^そのクリーチャーよりコストが小さい、/.test(body)) steps = steps.map((y) => (y.k === "pick" && y.f && y.f.dyn && (y.f.dyn.cnt || [])[0] === "movedCost" ? { ...y, f: { ...y.f, dyn: { ...y.f.dyn, cnt: ["srcCost"] } }, onThat: true } : y)); // 続き14：出たクリーチャーよりコストが小さい（死神ギガアニマ）
     { const lt = (d.ev === "odestroy" || d.ev === "oleave") && body.match(/^それよりコストが小さいクリーチャーを1体、自分の(墓地|マナゾーン|手札)から(?:バトルゾーンに)?出(す|してもよい)。?$/); // 続き14：採菌医 ウォンド（破壊されたクリーチャーよりコストが小さい）
       if (lt) steps = [{ k: "pick", from: { 墓地: "grave", マナゾーン: "mana", 手札: "hand" }[lt[1]], n: 1, upTo: lt[2] !== "す", may: lt[2] !== "す", to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", ltThat: true }, cond: "そのクリーチャーよりコストが小さいクリーチャー" }]; }
+    // 続き16：相手の呪文を唱える（アカシック・ゼット「相手が呪文を唱えた時」・ボルメテウス・サイクル「呪文が相手の墓地へ置かれた時」）：名前は出来事の呪文（s1OppUse・s1OppHits で入れる）
+    { const oc = (d.ev === "ouse" || d.ev === "ograve") && body.match(/^(?:自分が)?その呪文を(?:相手の墓地から)?コストを支払わずに唱えてもよい(。そうしたら、呪文を唱えた後、墓地のかわりに相手の山札の下に置く)?。?$/);
+      if (oc) steps = [{ k: "ocast", names: [], thatName: true, may: true, by: "", text: "その呪文を相手の墓地からコストを支払わずに唱える（任意）" }, ...(oc[1] ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : [])]; }
     if (d.ev === "battle" && bswapLine(l)) continue; // 担当 abyssbattle：「バトルする（かわりに）〜」はバトルの前に置きかえる（src/fx/bswap.js）
     if (d.ev === "battle" && qa5FoeMinusBody(body)) continue; // 担当 qa5：相手のパワー-N はバトルの計算に入れる（src/fx/qa5.js）
     // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
@@ -705,7 +708,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
       } else if (d.ev === "otap") (times = tapN), (nm = tapNames[0] || null);
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `${w}:${i}:${tk}`, mem)) break;
-        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: nm || "\u0000" }, cond: nm ? `《${nm}》` : y.cond } : y));
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "ocast" && y.thatName ? { ...y, names: nm ? [nm] : [], thatName: undefined, by: s0.cards[w].n, text: `相手の《${nm || "呪文"}》を、相手の墓地からコストを支払わずに唱える（任意）` } /* 続き16 */ : y.k === "manual" && nm ? { ...y, text: `（相手の《${nm}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: nm || "" } } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: nm || "\u0000" }, cond: nm ? `《${nm}》` : y.cond } : y));
         out.push({ w, name: s0.cards[w].n, steps, d, oppName: nm });
       }
     });
@@ -854,7 +857,7 @@ export function s1OppUse(s0, used, ctx) {
         if (sp ? !d.spell : !d.creature) return;
         if (d.f && Object.keys(d.f).length && !(u.oc && fOk(d.f, u.oc))) return;
         if (!onceOk(d, `${w}:${i}:${s0.turn}:${ctx.oppTurn ? "o" : "m"}`, ctx.mem)) return;
-        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y));
+        const steps = bind(d.steps, w, null, s0).map((y) => (y.k === "manual" ? { ...y, text: `（相手の《${u.n}》）${y.text}` } : y.k === "ocast" && y.thatName ? { ...y, names: [u.n], thatName: undefined, by: s0.cards[w].n, text: `相手の《${u.n}》を、相手の墓地からコストを支払わずに唱える（任意）` } : y.f && y.f.oppThatName ? { ...y, f: { ...y.f, oppThatName: undefined, nameEq: u.n } } : y)); // 続き16：ocast の thatName
         out.push({ w, name: s0.cards[w].n, steps, oppName: u.n });
       });
     });

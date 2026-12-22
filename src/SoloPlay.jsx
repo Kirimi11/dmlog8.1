@@ -17451,7 +17451,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const oc = (x.names || []).map((n) => ({ n, c: oppCard(n) })).filter((o) => o.c);
                 body = (
                   <>
-                    <div style={{ fontSize: 13 }}>相手が手札から捨てた{(x.names || []).map((n) => `《${n}》`).join("")}を、相手の墓地からコストを支払わずに唱えますか？（任意）</div>
+                    <div style={{ fontSize: 13 }}>{x.text ? `${x.text.replace(/（任意）$/, "").replace(/唱える$/, "唱えますか")}？（任意）` : `相手が手札から捨てた${(x.names || []).map((n) => `《${n}》`).join("")}を、相手の墓地からコストを支払わずに唱えますか？（任意）`}</div>
                     <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>自分の効果として唱えます。カードは相手のもののまま（唱えた後は相手の墓地に残ります）。</div>
                     <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
                       {oc.map((o, j) => (
