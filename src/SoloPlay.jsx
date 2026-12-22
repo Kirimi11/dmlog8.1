@@ -2947,6 +2947,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "hand", f: { ...f, other: true }, cond: `L・ゲート：${lg[1].trim()}を墓地から手札に戻す（そうしたら、これを山札の一番下へ）`, src: id }, { k: "self", to: "deck", bottom: true, ifPrev: true, auto: true, src: id }, ...normal()], "escape"));
         return;
       }
+      // 続き7：《デビルベッカムXXX》「破壊される時、「ごペンなさい」と言ってもよい。相手がそれに対して「はい」と応えた場合、とどまる」（相手の答えを人が選ぶ）
+      if (to(id) === "grave" && /このクリーチャーが破壊される時、「ごペンなさい」と言ってもよい。相手がそれに対して「はい」と応えた場合、このクリーチャーはバトルゾーンにとどまる/.test(pce.replace(/\s+/g, ""))) {
+        effs.push(mkEff(id, n.cards[id].n, [{ k: "modes", n: 1, src: id, text: "「ごペンなさい」と言って、相手の答えを選ぶ", options: [{ text: "相手が「はい」と答えた（とどまる）", steps: [{ k: "self", to: "battle", noEtb: true, src: id }] }, { text: "言わない・「はい」ではなかった", steps: normal().map(({ elsePrev, ...y }) => y) }] }], "escape")); // eslint-disable-line no-unused-vars
+        return;
+      }
       // 続き7：《維新の超人》「相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを1枚墓地に置いてもよい」
       if (vs && /相手の呪文によってこのクリーチャーがバトルゾーンを離れる時、かわりに、このクリーチャーにクロスしてあるクロスギアを1枚墓地に置いてもよい/.test(pce.replace(/\s+/g, "")) && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
         const by0 = (fxRef.current && fxRef.current.kind === "oppfx" && fxRef.current.name) || oppByRef.current;
@@ -9849,7 +9854,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { rumble: 1, selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11318,6 +11323,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (e) queue([e]);
         }, 0);
         return [];
+      }
+      case "rumble": { // 続き7：時空の賢者ランブル（山札の一番下を見て、宣言した名前と同じなら見せてシャッフルし、覚醒してもよい）
+        const dn = ((fxRef.current && fxRef.current.memo) || {}).declName;
+        const b = s0.z.deck[s0.z.deck.length - 1];
+        if (b == null) return flash("山札がないので、見られません", 2500), [];
+        const bn = s0.cards[b].n;
+        if (!dn || bn !== dn) return flash(`山札の一番下は《${bn}》でした（選んだ名前${dn ? `《${dn}》` : ""}ではないので、何もしません）`, 4000), [];
+        return [{ k: "modes", n: 1, src: x.src, text: `山札の一番下は選んだ《${bn}》でした。見せて山札に加えてシャッフルし、このクリーチャーを裏返しますか`, options: [{ text: "見せてシャッフルし、裏返す", steps: [{ k: "shuffle", src: x.src }, { k: "flipself", src: x.src }] }, { text: "しない", steps: [] }] }];
       }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
