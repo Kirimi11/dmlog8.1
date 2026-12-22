@@ -867,8 +867,13 @@ function tapInOf(st, bs = {}) {
 // 続き5：《沸天混成 ジョバンセン・ガロウズ》「自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい」（すべて2として数える）
 const jobaOn = (st, mode) => mode === "spell" && st.z.battle.some((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
 // 続き14：《オリジナルグレンオー》など「このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる」
-const originTwo = (c, mode) => !!c && mode !== "spell" && /このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる/.test(String(c.e || "").normalize("NFKC"));
-const isOrigin = (c) => !!c && [c, ...(c.b || [])].some((f) => [].concat((f && f.r) || []).join("・").includes("オリジン"));
+// 「〜ゴッドのマナの数字は、1のかわりに3になる」（ルナティック・ゴッド GS）・「ドラゴンを好きな数選び、そのマナの数字を1のかわりに2にしてもよい」（偽りの王 ルードヴィヒ：すべて選ぶ）
+const originTwo = (c, mode) => {
+  if (!c || mode === "spell") return null;
+  const m = String(c.e || "").normalize("NFKC").match(/このクリーチャーを召喚する時、自分のマナゾーンにある([^、。]{1,10}?)(?:のマナの数字は、?|を好きな数選び、そのマナの数字を)1のかわりに(\d)(?:になる|にしてもよい)/);
+  return m ? { w: m[1], n: +m[2] } : null;
+};
+const isOrigin = (c, w) => !!c && [c, ...(c.b || [])].some((f) => f && ([].concat(f.r || []).join("・").includes(w) || String(f.t || "").includes(w)));
 // 続き5：《教化のクリス ハラ＆ミッタ》「このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる」（召喚する時）
 const colorlessPayOnly = (c, mode) => !!c && mode !== "spell" && /このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる/.test(String(c.e || "").normalize("NFKC"));
 // 続き5：《族長の魂友 ワチャゴナ》「自分のD2フィールドがバトルゾーンにある時、誰もD2フィールドをバトルゾーンに出せない」
@@ -3882,8 +3887,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
-    if (s7Live(s0.cards[myId]) && /このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/.test(String(vc.e || "").normalize("NFKC"))) {
-      const alt = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: "ドリームメイト" }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x))[0];
+    const pkw = s7Live(s0.cards[myId]) && (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/) ? "ドリームメイト" : (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルする時、かわりに自分の([^、。]{1,12}?)クリーチャーにバトルさせてもよい/) || [])[1]); // 続き14：ムーンベル シアン（超化獣）
+    if (pkw) {
+      const alt = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x))[0];
       if (alt && (cpuMode ? gPow(alt) > gPow(myId) : window.confirm(`《${s0.cards[myId].n}》の効果：かわりに《${s0.cards[alt].n}》（パワー${gPow(alt)}）にバトルさせますか？`))) {
         setTimeout(() => flash(`《${s0.cards[myId].n}》の効果で、かわりに《${s0.cards[alt].n}》がバトルします`, 4000), 60);
         return alt;
@@ -8800,6 +8806,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`《海遊妖精アルメリア》：アンタップしている《${s0.cards[myId].n}》のバトルは行われない`, (s) => void (s.oppAtk = false));
       return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
     }
+    // 続き14：ブロックしてもバトルしない（自分の《不屈の使徒チーキ・クーレ》「攻撃をブロックした時」・相手の《ピーカプ・リザード》《無謀鉄人チョイヤ》「攻撃がブロックされた場合」。両方タップしたまま）
+    if (a.blocked === myId && ((s0.cards[myId].c && !(s0.cards[myId].seal || []).length && /このクリーチャーが攻撃をブロックした時、バトルは行われない/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) || (!a.na && /このクリーチャーの攻撃がブロックされた場合、バトルは行われない/.test(String(((typeof oppCard === "function" && oppCard(a.by)) || {}).e || "").normalize("NFKC"))))) {
+      change(`ブロックした《${s0.cards[myId].n}》と相手の《${a.by || "クリーチャー"}》のバトルは行われない（両方タップしたまま）`, (s) => void (s.oppAtk = false));
+      return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
+    }
     // 続き6：相手の《エンペラー・マロル》「このクリーチャーがブロックされたとき、バトルは行われない。ブロックしたクリーチャーを持ち主の手札に戻す」
     if (a.blocked === myId && !a.na && /このクリーチャーがブロックされた(?:とき|時)、バトルは行われない。ブロックしたクリーチャーを持ち主の手札に戻す/.test(String(((typeof oppCard === "function" && oppCard(a.by)) || {}).e || "").normalize("NFKC"))) {
       change(`相手の《${a.by}》の効果：バトルは行われず、ブロックした《${s0.cards[myId].n}》を手札に戻す`, (s) => {
@@ -9547,6 +9558,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 「コストは0より少なくならない」など：使っている軽減の下限（ふつうは1）
     let floor = Math.min(1, ...reds.filter((r) => r.floor != null && (r.type !== "toggle" || pay.on[r.key])).map((r) => r.floor));
     floor = Math.max(floor, Math.min(base + inc, Math.max(0, ...reds.filter((r) => r.floorUp && pay.on[r.key]).map((r) => r.floorUp)))); // 担当 s6：「文明の数より少なくならない」
+    if (pay.sel && pay.sel.length) for (const r of reds) if (r.type === "act" && r.a && r.a.min > 1) floor = Math.max(floor, Math.min(base + inc, r.a.min)); // 続き14：「コストは2より少なくならない」（シャンツァイ）
     const cost = inc ? s3PayCost(base, red, inc, floor) : base > 0 ? Math.max(floor, base - red) : 0;
     return { base, red: base - cost, cost };
   };
@@ -20036,7 +20048,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const jb = jobaOn(st, pay.mode); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
           const mz0 = !!(vs && oppSnap && oppSnap.mz0); // 続き6：相手の《悪魔世界ワルドバロム》（マナの数字が0）
           const og = originTwo(c.c, pay.mode); // 続き14：オリジナル〇〇（召喚する時、オリジンのマナの数字は2）
-          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb || (og && st.cards[m].up !== false && isOrigin(st.cards[m].c)) ? 2 : 1), 0);
+          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : og && st.cards[m].up !== false && isOrigin(st.cards[m].c, og.w) ? og.n : 1), 0);
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
