@@ -2237,6 +2237,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const cmds = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c) && (n.cards[id].c.r || []).some((r) => /コマンド/.test(r)));
       const sumIds = cmds.filter((id) => justSumRef.current.has(id));
+      { // 539：《♪楽楽楽 楽楽楽楽 楽楽楽》「自分のコスト6以上のクリーチャーが召喚によって出た時、自分のマナゾーンに水文明があれば、この呪文を自分の手札から、コストを支払わずに唱えてもよい」
+        const big = [...justSumRef.current].some((id) => n.z.battle.includes(id) && !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c) && (costOf(n.cards[id].c) || 0) >= 6);
+        const RAKU = /自分のコスト6以上のクリーチャーが召喚によって出た時、自分のマナゾーンに水文明があれば、この呪文を自分の手札から、コストを支払わずに唱えてもよい/;
+        const hs = big && opt.auto && n.z.mana.some((m) => mCivs(n, m).includes("水")) ? n.z.hand.filter((h, i) => n.cards[h].c && RAKU.test(String(n.cards[h].c.e || "").normalize("NFKC")) && n.z.hand.findIndex((y) => n.cards[y].n === n.cards[h].n) === i) : [];
+        if (hs.length) setTimeout(() => queue(hs.filter((h) => live.current.z.hand.includes(h)).map((h) => mkEff(h, live.current.cards[h].n, [{ k: "rev0", src: h, may: true, spell: true, name: live.current.cards[h].n, text: "コスト6以上のクリーチャーが召喚によって出たので、この呪文を手札からコストを支払わずに唱えてもよい", label: "楽楽楽" }], "onien"))), 0);
+      }
       justSumRef.current = new Set();
       if (cmds.length && n.z.battle.some((id) => (n.cards[id].seal || []).length)) setTimeout(() => unsealFor(cmds, sumIds), 0);
     }
