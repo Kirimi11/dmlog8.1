@@ -9,7 +9,7 @@ import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
-import { rvHoldOf, rvUnseen, isRvKey } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
+import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -21283,13 +21283,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <Sheet peek P={P} onClose={() => setRvSeen(oppSnap.rv.k)} z={45}>
           <b data-rvhand={oppSnap.rv.hand ? "1" : undefined}>{oppSnap.rv.hand ? `相手が${oppSnap.rv.by ? `《${oppSnap.rv.by}》で` : ""}手札に加えたカード（公開）` /* 担当 reveal */ : `相手${oppSnap.rv.by ? `の《${oppSnap.rv.by}》` : ""}が山札から公開したカード`}</b>
           <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.rv.hand ? "条件に合うカードを手札に加えたことを確かめるために見せたカードです。" : oppSnap.lk ? "相手はまだ戻していません。" : "相手はもう山札に戻しました。"}</div>
-          <div data-rvwait="1" style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>確認が終わるまで、相手も自分も次の処理に進みません。</div>
+          {/* ユーザーの依頼 12-23：回収したカードを見せるだけ（hand）は、確認が終わるまでお互いに待つ。山札の公開は相手が見せたまま処理を続けるので、カードごとに今どこにあるかと、相手がした処理を出す（src/fx/rvwait.js の rvWhere・rvLog） */}
+          <div data-rvwait="1" style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>{oppSnap.rv.hand ? "確認が終わるまで、相手も自分も次の処理に進みません。" : "相手は見せたまま処理を続けます。結果はこの画面に出ます。「確認した」を押すまで、あなたは次の処理に進みません。"}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
-            {(oppSnap.rv.hand ? oppSnap.rv.names : oppSnap.lk || oppSnap.rv.names).map((n, i) => {
+            {(oppSnap.rv.hand ? oppSnap.rv.names.map((n) => ({ n })) : rvWhere(oppSnap.rv.names || oppSnap.lk || [], oppSnap)).map((w, i) => {
+              const n = w.n;
               const c = n && cardDb ? findCard(cardDb, n) : null;
-              return <div key={i}>{c ? <CardImage card={c} name={n} width={52} onClick={() => onZoom({ c, n })} /> : <CardBack w={52} />}</div>;
+              return (
+                <div key={i} data-rvwhere={w.z || undefined} style={{ width: 56, fontSize: 10, color: P.sub, textAlign: "center" }}>
+                  {c ? <CardImage card={c} name={n} width={52} onClick={() => onZoom({ c, n })} /> : <CardBack w={52} />}
+                  {w.at && <div>{w.at}</div>}
+                </div>
+              );
             })}
           </div>
+          {!oppSnap.rv.hand && rvLog(oppSnap).length > 0 && (
+            <div data-rvlog="1" style={{ fontSize: 11.5, marginTop: 6 }}>
+              <div style={{ color: P.sub }}>相手がした処理：</div>
+              {rvLog(oppSnap).map((l, i) => <div key={i}>・{l}</div>)}
+            </div>
+          )}
           <button data-rvok="1" onClick={() => setRvSeen(oppSnap.rv.k)} style={{ ...sbtn(true), marginTop: 10 }}>
             確認した
           </button>

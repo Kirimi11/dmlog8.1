@@ -14,9 +14,33 @@ export const rvUnseen = (snap, seen) => !!(snap && snap.rv && snap.rv.k && snap.
 // mine：自分の盤面の rv、opp：相手の盤面（rv・lk・rvs）、seen：自分が確認した番号、now：いまの時刻、maxMs：待つ長さの上限
 export function rvHoldOf({ mine, opp, seen, now = Date.now(), maxMs = 5 * 60 * 1000 }) {
   if (rvUnseen(opp, seen)) return `rvo:${opp.rv.k}`;
-  if (mine && mine.k && Array.isArray(mine.names) && mine.names.length && opp && typeof opp.rvs === "number" && opp.rvs < mine.k && now - mine.k < maxMs) return `rvm:${mine.k}`;
+  // ユーザーの依頼 12-23：見せた側が待つのは「回収したカードを見せるだけ」（手札に加えるカード：rv.hand）の時だけ。
+  // 山札の上を表向きにして、その結果で処理が続くもの（キング・ザ・スロットン7 など）は待たずに処理し、相手の確認の画面に結果を出す（rvWhere・rvLog）
+  if (mine && mine.k && mine.hand && Array.isArray(mine.names) && mine.names.length && opp && typeof opp.rvs === "number" && opp.rvs < mine.k && now - mine.k < maxMs) return `rvm:${mine.k}`;
   return "";
 }
 
 // 待っている手順（oppwait）の印が、この公開のものか
 export const isRvKey = (sq) => /^rv[om]:/.test(String(sq || ""));
+
+// 山札の公開の結果：見せたカードがいま相手（見せた側）のどこにあるか。snap は見せた側の盤面。見えない所（手札・山札）は "hidden"
+const ZN = { battle: "バトルゾーン", mana: "マナゾーン", grave: "墓地", shield: "シールド", lk: "表向きのまま" };
+export function rvWhere(names, snap) {
+  if (!snap || !Array.isArray(names)) return [];
+  const pool = {
+    lk: [...(snap.lk || [])],
+    battle: (snap.battle || []).map((b) => b && b.n).filter(Boolean),
+    mana: (snap.mana || []).map((m) => m && m.n).filter(Boolean),
+    grave: [...(snap.grave || [])],
+    shield: (snap.shield || []).filter(Boolean),
+  };
+  return names.map((n) => {
+    for (const z of ["lk", "battle", "mana", "grave", "shield"]) {
+      const i = pool[z].lastIndexOf(n);
+      if (i >= 0) { pool[z].splice(i, 1); return { n, z, at: ZN[z] }; }
+    }
+    return { n, z: "hidden", at: "手札か山札（見えない所）" };
+  });
+}
+// 公開した後に見せた側がした処理（盤面の log のうち、公開した時刻 rv.k より後のもの）
+export const rvLog = (snap) => (snap && snap.rv && Array.isArray(snap.log) ? snap.log.filter((e) => e && e.at && e.at >= snap.rv.k && e.l).map((e) => e.l).slice(-6) : []);

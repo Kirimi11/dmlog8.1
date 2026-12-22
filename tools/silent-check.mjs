@@ -1,5 +1,5 @@
 // 「自動で処理していると思われているのに、実は何もしていない」効果の文をさがす（担当 silent・2026-12-20）
-// 使い方：node tools/silent-check.mjs [--deck <DmLog書き出しJSON>] [--cpu <CPU書き出しJSON>] [--all] [--json 出力先] [--list]
+// 使い方：node tools/silent-check.mjs [--deck <DmLog書き出しJSON>] [--cpu <CPU書き出しJSON>] [--all] [--json 出力先] [--list] [--show＝制限の一覧だけ調べる（速い）]
 //   しくみ：カードの効果文から1行ずつ消して、読み取りの関数（effects.js と src/fx の (card) を受け取る関数）の結果が
 //   変わるかを見る。どれも変わらない行は、どの読み取りも使っていない行。
 //   そのうち「手で処理」と知らせる仕組み（a15list・s2/s7/a15 の常在の知らせ）にも入っていないものが「だまって無視」の候補。
@@ -87,12 +87,15 @@ for (const n of names) {
       const r = /^これが進化クリーチャー$/.test(r0.cond || "") ? { ...r0, text: r0.text.replace(/^これが進化クリーチャーなら、/, "") } : r0;
       const sb = shieldBans(card).some((x) => r.text.includes(x.text) || x.text.includes(r.text));
       const nb = /出たターン/.test(r.text) && newBanS2({ n: "x", e: r.text + "。" }, { t: "進化クリーチャー", r: [], c: [] }, null, "opp");
-      const body = r.cond && !/^これが進化クリーチャー$/.test(r.cond) ? condReadable(r.text, r.cond) : r.text;
-      const enforced = sb || nb || (body != null && EF.restrictRules(body).length > 0);
+      // 中途半端の点検：SoloPlay の restrictionsOf と同じく、「このクリーチャーがタップしていれば」はカードのタップで決める・playerGuards で守るもの（攻撃されない）は止めている
+      const tapC = /^このクリーチャーが(?:タップ(?:し|され)てい(?:れば|なければ)|アンタップしていれば)$/.test(r.cond || "");
+      const body = tapC ? r.text.replace(/^[^、]*、/, "") : r.cond && !/^これが進化クリーチャー$/.test(r.cond) ? condReadable(r.text, r.cond) : r.text;
+      const gd = (() => { try { return EF.playerGuards(card).some((g) => g.text.replace(/\s+/g, "").replace(/。$/, "") === r.text.replace(/\s+/g, "")); } catch { return false; } })();
+      const enforced = sb || nb || gd || (body != null && EF.restrictRules(body).length > 0);
       if (!enforced) showOnly.push([n, r.text + (r.cond ? `（条件：${r.cond}）` : "")]);
     }
   } catch {}
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < (args.includes("--show") ? 0 : lines.length); i++) {
     const l = lines[i].trim();
     const k = nk(l).replace(/[（(].*$/, "");
     if (!l || l.length < 4 || /⇒《|^バトル中、このクリーチャーのパワーを\+\d+する。?$|^[A-Z]・ソウル$|^パワーアタッカー|^無月の大罪|^解除$|^ノー・チョイス$/.test(l) || /^[（(].*[)）]$/.test(l) || (l.match(/[A-Za-z]/g) || []).length > l.length / 3 || /^※/.test(l) || kws.has(k) || [...kws].some((w) => k.startsWith(w) && k.length <= w.length + 8)) continue;
