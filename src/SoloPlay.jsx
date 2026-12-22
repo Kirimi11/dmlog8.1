@@ -11345,7 +11345,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const tc = nm ? oppCard(nm) : null;
         if (!bc || zoneOf(s0, x.src) !== "battle") return [];
         if (!tc) return x.soft ? [] : (flash("選んだ相手のクリーチャーが分からないので、「そのクリーチャーになる」は手で処理してください", 4000), []);
-        change(`効果：《${bc.n}》は${x.until === "turn" ? "このターンの終わり" : "次の相手のターンの終わり"}まで《${tc.n}》になる`, (s) => {
+        if (x.needCre && !isCreature(tc)) return flash(`《${tc.n}》はクリーチャーではないので、何も起きません`, 3000), []; // 続き14：模倣の炎
+        change(`効果：《${bc.n}》は${x.until === "turn" ? "このターンの終わりまで" : x.until === "leave" ? "" : "次の相手のターンの終わりまで"}《${tc.n}》になる`, (s) => {
           const c = s.cards[x.src];
           s.cards[x.src] = { ...c, n: tc.n, c: tc, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: x.until } };
         });
