@@ -11799,6 +11799,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.castTurn) return neg(!!s0.castT && s0.castT.t === s0.turn && s0.castT.n >= c.castTurn);
     // ホーリー・フィールド：自分のシールドの数が相手以上（一人回しは相手のシールドの残り数で比べる）
     if (c.shGe) {
+      { const hs = ctx && ctx.src; if (hs != null && (s0.tmp || []).some((t) => t && t.id === hs && /^HF能力を持つ/.test(t.text || ""))) return neg(true); } // 続き8：光源の使徒ラーサ（HF能力を持つ）
       const os = oppSnapRef.current;
       const theirs = vs && os ? (os.shield || []).length : s0.opp || 0;
       return neg(c.gt ? s0.z.shield.length > theirs : s0.z.shield.length >= theirs);
