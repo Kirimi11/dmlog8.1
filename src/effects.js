@@ -3051,6 +3051,8 @@ const OST_TEXT = {
   BASARA: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "自分のシールド（墓地に置く）" }],
   IWAI: [{ k: "pick", from: "battle", from2: "hand", n: 4, upTo: false, may: false, to: "shield", f: {}, cond: "自分のクリーチャーまたは手札（合計4つ・シールド化）" }],
 };
+// 366：人に聞く条件（ask）のうち、SoloPlay の askAuto が盤面と選んだカードから決めるもの（数えるツールも使う）
+export const ASK_AUTO_RX = [/^そのクリーチャーの文明と同じ文明のカードが自分のマナゾーンに1枚でもあれば/];
 export function parseBody(text) {
   if (/^相手のクリーチャーを1体選んでもよい。そうしたら、/.test(String(text || "").trim())) { const z = pre_zeron(text); if (z) return z; } // 担当 leftover-b：闇鎧亜グランド・アルカディアス（1体の能力を無視する）
   const jg = jagaistBody(text); // 担当 jagaist：ジャガイストの「山札から出た時」の本文
