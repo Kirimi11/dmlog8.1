@@ -21,6 +21,9 @@ export function normC7(t) {
   s = s.replace(/(?:その後、)?自分のマナゾーンにある([^、。\n]{1,12}?)(\d+)枚につき、ゲーム外から《([^》]+)》1枚をバトルゾーンに出す。/g, "【C7:OUT:battle:$3:per:$1/$2】。");
   s = s.replace(/このようにして捨てた手札1枚につき、相手のクリーチャーを1体選び、相手はそれを自身の山札の上または下に置く。/g, "【C7:TOPBOTN】。"); // 315：頻波羅 ビリヤ棒ドッド
   s = s.replace(/その中から、コスト(\d+)以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい。/g, "【C7:DIFOWN:$1】。"); // 315：魔誕の邪将クエイクス
+  // 318：「こうして見せた（墓地に置いた）カード1枚につき、そのカードのコスト以下の〜を1体」：1枚ずつ、そのコストを上限にして選ぶ
+  s = s.replace(/こうして見せた手札1枚につき、その手札それぞれのコスト以下の相手のクリーチャーをバトルゾーンから1体選び、持ち主の手札に戻す。/g, "【C7:EACHCOST:jet】。");
+  s = s.replace(/こうして墓地に置いたカード1枚につき、そのカードのコスト以下のサイキック・クリーチャーを1体、自分の超次元ゾーンから出してもよい。/g, "【C7:EACHCOST:psy】。");
   // 312：「自分のクリーチャー1体につき同じコストのクリーチャーを1体、自分の手札から出す」（Dの悪意 ワルスラー研究所・Dの実験 ぷにスラー研究所）・「それと同じ名前のクリーチャーを1体、山札から出してもよい」（JK大バクチ）
   s = s.replace(/(?:バトルゾーンにある)?自分のクリーチャー1体につき(?:、)?同じコストのクリーチャーを1(?:体|枚)、自分の手札からバトルゾーンに出(す|してもよい)。/g, (m0, v) => `【C7:SAMECOST:${v === "す" ? 0 : 1}】。`);
   s = s.replace(/自分の山札を見る。バトルゾーンにある自分のクリーチャー1体につき、それと同じ名前のクリーチャーを1体、山札からバトルゾーンに出してもよい。(?:その後、山札をシャッフルする。)?/g, "【C7:SAMENAME】。");
@@ -192,6 +195,7 @@ function extraC7(s, ctx) {
   if (s === "【C7:SPLIT2】") return [pickC7("battle", 2, "split2", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す")]; // 277：トートロットの深像・英知と追撃の宝剣
   if (s === "【C7:DESTTOP】") return [pickC7("battle", 1, "destTop", { type: "クリーチャー" }, "クリーチャー", "相手のクリーチャーを1体選ぶ。相手はそれを破壊するか山札の上に置く")]; // 276：蛇王のL ナーガ
   if ((m = s.match(/^【C7:DIFOWN:(\d+)】$/))) return [{ k: "fxc7", op: "difown", max: +m[1], text: `その中から、コスト${m[1]}以下で、自分のどのクリーチャーともコストが異なるクリーチャーを好きな数、出してもよい` }]; // 315
+  if ((m = s.match(/^【C7:EACHCOST:(jet|psy)】$/))) return [{ k: "fxc7", op: "eachcost", tpl: m[1], text: m[1] === "jet" ? "見せた手札1枚につき、そのコスト以下の相手のクリーチャーを1体、持ち主の手札に戻す" : "墓地に置いたカード1枚につき、そのコスト以下のサイキック・クリーチャーを1体、超次元ゾーンから出してもよい" }]; // 318
   if (s === "【C7:TOPBOTN】") return [{ ...pickC7("battle", 1, "topbot", { type: "クリーチャー" }, "クリーチャー", "捨てた手札1枚につき、相手のクリーチャーを1体選ぶ（持ち主が山札の上か下に置く）"), dynN: "movedN" }]; // 315
   if (s === "【C7:TOPBOT】") return [{ k: "fxc7", op: "topbot", text: "エレメントを1つ選ぶ。その持ち主が、山札の上か下に置く" }];
   if ((m = s.match(/^【C7:TWINLIGHT:([^】]+)】$/))) return [{ k: "fxc7", op: "twinlight", name: m[1], text: `バトルゾーンに他の《${m[1]}》があれば、墓地のかわりに手札に戻す` }];
@@ -478,6 +482,17 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "eachcost": { // 318：動かしたカード1枚ずつ、そのコストを上限にした手順を続ける
+      const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
+      if (!mv.length) return [];
+      const st = mv.map((id) => {
+        const k = costN(s0.cards[id].c);
+        return x.tpl === "jet"
+          ? { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー", max: k }, tapf: null, cond: `コスト${k}以下のクリーチャー`, text: `${nm(s0, id)}（コスト${k}）：コスト${k}以下の相手のクリーチャーを1体、持ち主の手札に戻す` }
+          : { k: "pick", from: "hyper", n: 1, upTo: false, may: true, to: "battle", f: { type: "クリーチャー", word: "サイキック", max: k }, cond: `${nm(s0, id)}（コスト${k}）：コスト${k}以下のサイキック・クリーチャー` };
+      });
+      return api.insert(st);
+    }
     case "difown": { // 315：見ているカードから、自分のどのクリーチャーともコストが異なる（選ぶものどうしも異なる）クリーチャー
       const own = s0.z.battle.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c)).map((id) => costN(s0.cards[id].c));
       const ok = s0.z.look.filter((id) => s0.cards[id] && api.isCreature(s0.cards[id].c) && !/進化/.test(String(s0.cards[id].c.t || "")) && costN(s0.cards[id].c) <= x.max && !own.includes(costN(s0.cards[id].c)));
