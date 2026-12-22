@@ -26,7 +26,8 @@ for (const n of Object.keys(texts).sort()) {
   const base = byName.get(n) || {};
   const card = { ...base, n, t: base.t || "クリーチャー", e: (texts[n] || [""])[0] };
   const seen = new Set();
-  const add = (k, t) => { const key = k + "|" + t; if (!seen.has(key)) { seen.add(key); items.push([n, k, String(t || "")]); } };
+  const mg = E.mugetsuInfo ? E.mugetsuInfo(card) : null; // 400：無月の門（SoloPlay の mugetsu で処理する文）は数えない
+  const add = (k, t) => { if (mg && k === "読めない" && /無月の門|魔導具/.test(mg.text || "") && String(mg.text || "").replace(/^[^:：]*[:：]\s*/, "").includes(String(t || "").replace(/。$/, "").replace(/^[^、]*?時、/, ""))) return; const key = k + "|" + t; if (!seen.has(key)) { seen.add(key); items.push([n, k, String(t || "")]); } };
   const walk = (v) => { if (!v || typeof v !== "object") return; if (Array.isArray(v)) return v.forEach(walk); if (v.k === "manual") add("読めない", v.text); if (v.k === "opp") add("相手に頼む", v.text); if (v.k === "note" && v.memo && !/このターン、?クリーチャーが(?:バトルゾーンを)?離れない効果を(?:すべて)?無視する/.test(v.text || "")) add("覚えておくだけ", v.text); if (v.k === "ask" && !/[るすくぐむぶつう]$/.test(String(v.text || "")) && !(E.ASK_AUTO_RX || []).some((r) => r.test(String(v.text || "").normalize("NFKC")))) add("条件を聞く", v.text); /* 「〜してもよい」をはい・いいえで聞くだけのもの（文が動作で終わる）は数えない */ for (const k in v) if (v[k] && typeof v[k] === "object") walk(v[k]); };
   for (const m of MODES) { try { const r = E.effectsOf(card, m); if (r && r.steps) walk(r.steps); } catch (e) { add("エラー", e.message); } }
   for (const w of WATCH) { try { walk(E[w](card)); } catch (e) { add("エラー", e.message); } }
