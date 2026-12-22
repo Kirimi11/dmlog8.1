@@ -214,7 +214,7 @@ function extraC(s, ctx) {
       const h3ok = !/その後|それぞれ|残り|最大/.test(s) && own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !(x.f && x.f.loose) && !x.ifPrev && !x.ig && !x.elsePrev);
       const op = own.some((x) => x.k === "all" || x.both) ? (h3ok ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null) : eachOppSteps(s);
       // 担当 常在2：「各プレイヤーは（自分のクリーチャー1体につき1枚）カードを引く（てもよい）」は、相手の画面で同じ手順（数は相手の盤面で数える・引くかは相手が決める）
-      const op2 = !op && own.length && own.every((x) => x.k === "draw" && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
+      const op2 = !op && own.length && own.every((x) => (x.k === "draw" || (x.k === "top" && !x.per) /* 385：山札の上からマナ・墓地へ（Disミン） */) && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
       return [...own, ...(op || op2 || [{ k: "opp", text: `相手も同じように：${s}` }])];
     }
   }
