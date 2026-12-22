@@ -609,6 +609,11 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない$/.test(s)) return true; // 518：クリス＝タブラ＝デ（SoloPlay の restrictionsOf）
+  if (/^このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない$/.test(s)) return true; // 518：メテヲシャワァ・ヲヲロラシアタァ（SoloPlay の restrictionsOf）
+  if (/^このクリーチャーの攻撃中、相手はコスト\d+以下の呪文によってこのクリーチャーを選べない$/.test(s)) return true; // 518：ボルシャック・モモキング・クロス（vsSnapOf の nxsK）
+  if (/^相手がバトルゾーンにあるクロスギアを1枚選ぶ時、このクリーチャーにクロスしてあるクロスギアを選ぶことはできない$/.test(s)) return true; // 518：聖騎士ウラヌス（vsSnapOf の condNs）
+  if (/^バトルゾーンに出たターンの間、クリーチャーは相手プレイヤーを攻撃できない$/.test(s)) return true; // 518：龍装車 ピオドーロ（SoloPlay の plHaste）
   if (/^覚醒[−\-―]このクリーチャーがバトルゾーンを離れる時、バトルゾーンを離れるかわりに、コストの大きいほうに裏返す$/.test(s)) return true; // 502：時空の不滅ギャラクシー（SoloPlay の place）
   if (/^SF[−\-ー―](?:自分のクリーチャーは離れない|このクリーチャーが離れる時、離れるかわりにとどまる)$/.test(s)) return true; // 502：インビンシブル・ギャラクシー・パーフェクト・ギャラクシー（SoloPlay の cantLeave）
   if (/^このクリーチャーがカード\d+枚でリンクしていれば、自分のシールドはブレイクされない$/.test(s)) return true; // 502：神人類 ヨミ（SoloPlay のブレイクの受け取り）
@@ -911,6 +916,11 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない$/.test(k)) return true; // 518：クリス＝タブラ＝デ（SoloPlay の restrictionsOf）
+  if (/^このクリーチャーの攻撃中、自分の手札の枚数以下のコストを持つクリーチャーを、相手はバトルゾーンに出せない$/.test(k)) return true; // 518：メテヲシャワァ・ヲヲロラシアタァ（SoloPlay の restrictionsOf）
+  if (/^このクリーチャーの攻撃中、相手はコスト\d+以下の呪文によってこのクリーチャーを選べない$/.test(k)) return true; // 518：ボルシャック・モモキング・クロス（vsSnapOf の nxsK）
+  if (/^相手がバトルゾーンにあるクロスギアを1枚選ぶ時、このクリーチャーにクロスしてあるクロスギアを選ぶことはできない$/.test(k)) return true; // 518：聖騎士ウラヌス（vsSnapOf の condNs）
+  if (/^バトルゾーンに出たターンの間、クリーチャーは相手プレイヤーを攻撃できない$/.test(k)) return true; // 518：龍装車 ピオドーロ（SoloPlay の plHaste）
   if (/^覚醒[−\-―]このクリーチャーがバトルゾーンを離れる時、バトルゾーンを離れるかわりに、コストの大きいほうに裏返す$/.test(k)) return true; // 502：時空の不滅ギャラクシー（SoloPlay の place）
   if (/^SF[−\-ー―](?:自分のクリーチャーは離れない|このクリーチャーが離れる時、離れるかわりにとどまる)$/.test(k)) return true; // 502：インビンシブル・ギャラクシー・パーフェクト・ギャラクシー（SoloPlay の cantLeave）
   if (/^このクリーチャーがカード\d+枚でリンクしていれば、自分のシールドはブレイクされない$/.test(k)) return true; // 502：神人類 ヨミ（SoloPlay のブレイクの受け取り）
