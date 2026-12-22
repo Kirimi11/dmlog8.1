@@ -10612,7 +10612,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.cond = `${x.cond || ""}（コスト${cst - 1}以下）`;
     }
     if (x.nMoved) { // 続き14：直前に動かした枚数だけ選ぶ（パルタン）
-      const mn = ((fxRef.current && fxRef.current.moved) || []).length * x.nMoved;
+      const mn = Math.floor(((fxRef.current && fxRef.current.moved) || []).length * x.nMoved); // 続き15：0.5＝2枚につき1（ルナ・フォートレス）
       if (!mn) return flash(`${x.cond || "カード"}：動かしたカードがないので飛ばします`, 2500), null;
       y.n = mn;
       delete y.nMoved;

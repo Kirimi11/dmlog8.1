@@ -99,6 +99,9 @@ function bodySteps(body, o = {}) {
   b = b.replace(/^自分は、?/, "");
   // 「破壊する」「アンタップする」だけの文は、このクリーチャーのこと
   if (/^(?:破壊する|マナゾーンに置く|手札に戻す|アンタップする|タップする)/.test(b)) b = "このクリーチャーを" + b;
+  // 続き15：ルナ・フォートレス（マナをタップした2枚につき、自分のクリーチャー1体をアンタップ）
+  if (/^(?:カードをアンタップした時、)?自分自身のマナゾーンのカードを好きな枚数タップしてもよい。このようにしてタップしたカード2枚につき、バトルゾーンにある自分自身のクリーチャー1体をアンタップする。?$/.test(b))
+    return [{ k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "tap", tapf: "untapped", f: {}, cond: "タップするマナゾーンのカード（2枚につきクリーチャー1体をアンタップ）" }, { k: "pick", from: "battle", n: 1, nMoved: 0.5, upTo: false, may: false, to: "untap", tapf: "tapped", f: { type: "クリーチャー" }, cond: "アンタップする自分のクリーチャー", ifPrev: true }];
   let st = [];
   try {
     st = parseBody(b);
@@ -198,7 +201,7 @@ function turnLine(l, pre, zone0) {
   const dm = body.match(/^(?:カードを(?:[0-9]+枚)?)?引く時、(.+)$/);
   let steps;
   if (dm) steps = drawX(dm[1]);
-  else if (/^(?:この|その)(?:クリーチャー|カード)をアンタップする時/.test(body) || /^カードをアンタップした時/.test(body) || /そのクリーチャー(?:と|を)このクリーチャー|裏返しリンク|リンクさせる/.test(body)) steps = man(body);
+  else if (/^(?:この|その)(?:クリーチャー|カード)をアンタップする時/.test(body) || /^カードをアンタップした時/.test(body) && !/^カードをアンタップした時、自分自身のマナゾーンのカードを好きな枚数タップしてもよい。/.test(body) /* 続き15：ルナ・フォートレス */ || /そのクリーチャー(?:と|を)このクリーチャー|裏返しリンク|リンクさせる/.test(body)) steps = man(body);
   else steps = bodySteps(body, { each: side === "each", noThat: true });
   if (pre) steps = pfxStepsS1(pre, body, (t) => bodySteps(t, { each: side === "each", noThat: true })) || man(`${pre}：条件を満たしていれば、${body}`); // 本文に条件があるキーワードは自動で（pfxStepsS1）
   return { ev: "turn", ph, side, zone: zone || null, first, steps };
