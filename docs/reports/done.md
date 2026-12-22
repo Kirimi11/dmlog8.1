@@ -21,12 +21,10 @@
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
 
-## 引き継ぎ（2026-12-22 08:05Z・カード自動化）
-- ブランチ claude/jozai-13（main 未反映。前回リリース「12回目」以降の分がたまっている）。未自動 360枚（97.1%）。最後のコミット 555-557。
-- 次に手をつける型：`node tools/auto-count.mjs --kind 相手に頼む|読めない|常在 --top 80` の残り。多くは1枚ずつの特殊文。冗談・英語・ジャンケン系（約34枚）は対象外。
-- 「自動扱いなのに動いていない」常在も見つけたら直す（例：431 の S・トリガー禁止）。s7 の doneElsewhere／s2 の判定で自動扱いになっている文を疑う。
-- 回ごとの確認は CLAUDE.md の手順（auto-count・4テスト・eslint・build）。parse-diff は `node tools/parse-diff.mjs diff|save /tmp/sc/base2.json`（/tmp は新しい環境では作り直し）。
-- 22時（13:00Z）のまとめ反映前に：全テスト＋CPU対戦を1回、origin/main に rebase、ユーザーに本番反映を確認してから main へ。
-- 未自動の理由を見る：`node tools/unauto-why.mjs <カード名>`（どのモードで手が残るか）。auto-count は allyAtkWatchers を見ていない（攻撃する時の味方の見張りの文は数に出ない）。
-- 残りの大きな型（まとめて直せば数枚ずつ減る）：「このクリーチャーがいる間」続く効果（レゴミール・フットンダ・コイザムライ・ペトローバ）、ガチャ（表が要る）、相手の山札から出たカードを自分が使う（ミヅハノメノカミ・ビダダ魔ン）、相手が自分のクリーチャーを選んでバトル（仁義無き戦い）。
-- 注意：askAuto（SoloPlay）と ASK_AUTO_RX（effects.js）は両方に足す。【…】トークンに「。」を入れない。
+## 引き継ぎ（2026-12-22 08:50Z・カード自動化・続き4の終わり）
+- ブランチ claude/jozai-13（main 未反映。「12回目」以降がたまっている）。未自動 324枚（97.4%）。最後のコミット 586-587。
+- 次の型の候補：守る側がブレイクされるシールドを選ぶ（メロッペ・古の守護者・アル・バビロン：vs の atk の pick を無視して守る側が選ぶ画面が要る）／シールド・プラス（手順がない：チェレンコ・ファイブスター・アル・バビロン）／クロスギアを好きな数クロス（バザガベルグ）／文明を選ぶ（スイムチャッピー）／evoMatch に進化側の名前（ラルック）。
+- 作った仕組み：janken の coin（【COIN】）・pRace（選んだ種族）・paidCost（使う時にタップしたマナ＝paidN）・crossmoved（選んだクロスギアをクロス）・atk の fb（ブロックの強制。守る側は useEffect で自動ブロック）・vsSnapOf の rv1／kfm・useCard の ncmK。
+- 調べ方：自作の /tmp/sc/tools/fx.mjs（文→手順）・notes.mjs（常在のメモ）は新しい環境では作り直し（中身は effectsOf を全モードで出すだけ）。auto-count の --json で一覧。
+- 回ごとの確認・22時の手順は前の引き継ぎと同じ（CLAUDE.md・全テスト＋CPU対戦を1回・rebase・本番の前にユーザーに確認）。
+- 注意：askAuto（SoloPlay）と ASK_AUTO_RX（effects.js）は両方に足す。【…】トークンに「。」を入れない。s7 の doneElsewhere と s7Auto は両方に足す。a15list の文は自動にしたら消す。
