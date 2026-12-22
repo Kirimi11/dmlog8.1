@@ -166,7 +166,7 @@ export function extra_a9(s0, ctx) {
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, cond: "山札に加えるシールド" },
       { k: "shuffle" },
       { k: "fxa", op: "later", steps: [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }], text: "ターンの終わりに：山札の上から1枚目を裏向きのまま新しいシールドにする" },
-    ], [{ k: "opp", text: "相手のシールドを1つ選ぶ。相手はそれを山札に加えてシャッフルし、このターンの終わりに山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
+    ], [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: false, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選び、持ち主の山札に加える" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "shuffle" }, { k: "fxa", op: "later", steps: [{ k: "top", n: 1, up: false, tap: false, to: "shield", may: false }], text: "ターンの終わりに：山札の上から1枚目を裏向きのまま新しいシールドにする" }], text: "相手の画面で相手が：山札をシャッフルし、このターンの終わりに山札の上から1枚目を裏向きのまま新しいシールドにする" }]); // 続き9：相手の側も自動に
   if (lp && lp.a9 === MARK && (/^そのシールドの持ち主はそれを自身の山札に加えてシャッフルする$/.test(s) || /^そのターンの終わりに、そのプレイヤーは自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // 超次元の手ホワイト・ブラックホール
   if (/^いずれかのシールドゾーンからシールドをひとつ選んで見る$/.test(s))

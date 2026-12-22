@@ -10557,6 +10557,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const names = new Set(s0.z.battle.filter((id) => s0.cards[id].up !== false).map((id) => s0.cards[id].n));
       y.only = [...(s0.z[x.from] || []), ...(x.from2 ? s0.z[x.from2] || [] : [])].filter((id) => !names.has(s0.cards[id].n) && (!y.only || y.only.includes(id)));
     }
+    if (x.f && x.f.costOppSel) { // 続き9：直前に選んだ（表向きにした）相手のカードと同じコスト（キング・ザ・ポップコーン7）
+      const { costOppSel, ...rest } = y.f || x.f;
+      const cs = [...new Set(((cur && cur.oppSel) || []).map((n) => (oppCard(n) ? costOf(oppCard(n)) || 0 : null)).filter((v) => v != null))];
+      if (!cs.length) return flash(`${x.cond || "効果"}：表向きにしたカードがないので飛ばします`, 2500), null;
+      y.f = { ...rest, costAny: cs };
+      y.cond = `${x.cond || ""}（コスト${cs.join("・")}）`;
+    }
     if (x.f && x.f.costLook) { // 362：表向きにした（見ている）カードと同じコスト
       const { costLook, ...rest } = y.f || x.f;
       const cs = [...new Set(s0.z.look.filter((id) => s0.cards[id] && s0.cards[id].c).map((id) => costOf(s0.cards[id].c) || 0))];
