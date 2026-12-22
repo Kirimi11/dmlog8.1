@@ -9484,6 +9484,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (typeof p === "string" && p.startsWith("oppHandCap:")) return Math.min(+p.slice(11) || 0, oppZoneN(oppSnapRef.current, "hand") || 0); // 317：相手の手札の枚数（上限つき）
     if (typeof p === "string" && p.startsWith("oppCrShort:")) return Math.max(0, (+p.slice(11) || 0) - (oppZoneN(oppSnapRef.current, "battle") || 0)); // 319：相手のクリーチャーが足りない数
     if (p === "bzCiv") return new Set(s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c).flatMap((id) => bzCivs(s0.cards[id].c))).size; // 321：バトルゾーンにある自分のカードの文明の数
+    if (typeof p === "string" && p.startsWith("myCr:")) { const cs = [...p.slice(5)]; return s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && bzCivs(s0.cards[id].c).some((c) => cs.includes(c))).length; } // 334：その文明の自分のクリーチャーの数
+    if (p === "oppPmaxN") { const ps = ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && typeof o === "object" && o.n && !o.nc && o.p != null).map((o) => +o.p || 0); const mx = Math.max(...ps); return ps.filter((v) => v === mx).length; } // 334：相手の一番パワーが大きいクリーチャーの数
+    if (typeof p === "string" && p.startsWith("oppShM:")) return Math.max(0, (oppZoneN(oppSnapRef.current, "shield") || 0) - (+p.slice(7) || 0)); // 334：残すN個以外の相手のシールド
     if (p === "shieldM1") return Math.max(0, s0.z.shield.length - 1); // 315：1つを残したシールドの数
     if (p === "oppBAll") return ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((b) => b && b.n).length; // 313：バトルゾーンにある相手のカードの枚数
     if (typeof p === "string" && p.startsWith("oppBC:")) { const cv = p.slice(6); return ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((b) => b && b.n && !b.sl && oppCard(b.n) && isCreature(oppCard(b.n)) && (oppCard(b.n).c || []).includes(cv)).length; } // 294：相手の〇文明のクリーチャーの数（ソウル・イーター）

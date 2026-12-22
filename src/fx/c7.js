@@ -539,7 +539,7 @@ export function fxc7Run(x, api) {
       { // 313：数を送る時に決める（nPer：こうして捨てた枚数など）
         let st = x.steps || [];
         if (x.nPer && st.length) {
-          const n = (api.perCount ? api.perCount(x.nPer, api.s0, api.src) : 0) * (x.nMul || 1) + (x.nAdd || 0);
+          const n = Math.min(x.nCap != null ? x.nCap : 99, (api.perCount ? api.perCount(x.nPer, api.s0, api.src) : 0)) * (x.nMul || 1) + (x.nAdd || 0); // 334：nCap（あれば1つ増える）
           if (n <= 0) return [];
           st = [{ ...st[0], n, cond: `${st[0].cond || ""}：${n}つ` }, ...st.slice(1)];
         }
