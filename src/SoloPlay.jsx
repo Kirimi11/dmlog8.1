@@ -10867,6 +10867,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: s0.z.deck.slice(0, n) }; // 「そのシールドの上に」「それと同じ枚数」「それが多色なら」で使う
         return [];
       case "look":
+        if (x.zone === "gr") { // 続き8：烈王“轟怒”飛流投（超GRの上から表向きにする）
+          if (!s0.z.gr.length) return [];
+          change(`効果：超GRの上から${Math.min(n, s0.z.gr.length)}枚を表向きにする（公開）`, (s) => {
+            s.lookFrom = "gr";
+            s.lookUp = true;
+            const ids = s.z.gr.slice(0, n);
+            ids.forEach((id) => place(s, id, "look"));
+            markReveal(s, ids, s0.cards[x.src] && s0.cards[x.src].n);
+          });
+          return [];
+        }
         if (!s0.z.deck.length) return [];
         if (vs && oppSnapRef.current && oppSnapRef.current.ndl) return flash("相手の効果で、自分の山札を見られません", 3000), []; // 555：Q.Q.G.QX.・～禁じられた蒸熱～「相手は自身の山札を見れず、表向きにできない」
         if (vs && oppSnapRef.current && oppSnapRef.current.rv1 && !x.rv1) return flash("相手の効果で、山札を見るかわりに上から1枚目を表向きにします", 3000), runStep({ ...x, rv1: 1, n: 1, open: true }); // 563：飛ベル津バサ「曲通風」
