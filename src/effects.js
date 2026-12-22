@@ -373,6 +373,7 @@ function cleanText0(e) {
   t = t.replace(/相手は自身の手札から2枚カードを選び、すべてのプレイヤーに見せる。そのうちの1枚を選び、相手に捨てさせる。/g, "【KITAROU】。"); // 続き9：呪いのシカバネ・キタロウ
   t = t.replace(/相手はバトルゾーンにある自身のカードを1枚選ぶ。その後、自分はバトルゾーンにある相手の残りのカードの中から1枚選んで破壊する。/g, "【GOBLET】。"); // 続き9：ゴブレット＝ブレゴ
   t = t.replace(/相手のディスペクターを1体選んでもよい。そのクリーチャーの「EXライフ」シールドをすべて持ち主の墓地に置き、その後、その選んだクリーチャーとこのクリーチャーをバトルさせる。/g, "【KMOMO】。"); // 続き9：究極英雄 キング・モモキング
+  t = t.replace(/相手は自身の手札を表向きにし、その後、自分は数字を1つ選ぶ。その後、相手は次の中から1つ選び、自分がそれを使う。\s*\n\s*[▶►]相手は、選ばれた数のコストを持つ手札をすべて捨てる。その後、選ばれた数のコストを持つ相手のクリーチャーをすべて破壊する。\s*\n\s*[▶►]相手は、選ばれた数ではないコストを持つ手札をすべて捨てる。その後、選ばれた数以外のコストを持つ相手のクリーチャーをすべて破壊する。/g, "【SHOEGAZE】。"); // 続き9：麒麟のコード シューゲイザー
   t = t.replace(/また、「このクリーチャーは攻撃することができない」または「このクリーチャーは相手プレイヤーを攻撃できない」と書かれていても、このターンそのクリーチャーは相手プレイヤーを攻撃することができる。/g, "【PORTALIGN】。"); // 続き8：ミラクル・ポータル
   t = t.replace(/各プレイヤーのクリーチャーを最大1体ずつ選び、持ち主の山札の下に置く。\s*このようにして自身のクリーチャーが選ばれたプレイヤーは、自身の山札の上から、クリーチャーが出るまで表向きにし、そのクリーチャーを出す。\s*その後、そのプレイヤーは、自身の山札をシャッフルする。/g, "【GYAKUTEN】。"); // 続き8：アクア・ギャクテンポインター
   t = t.replace(/このターンにアンタップした自分のクリーチャー1体につき、相手は自身のアンタップしているクリーチャーを1体選び、タップする。/g, "【CHAOSM】。"); // 続き8：魔法カオスマントラ
@@ -1245,6 +1246,7 @@ export function matchFilter(f, c, zone) {
   if (f.cpar && (k % 2 === 1 ? 1 : 2) !== f.cpar) return false; // 334：コストが奇数・偶数
   if (f.pLast3 != null && (parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0) % 1000 !== f.pLast3) return false; // 544：パワーの最後の三桁が「500」（ファイブスター・ブラスター）
   if (f.costAny && !f.costAny.some((v) => kIn(f, v, v))) return false; // 362：いずれかのコストと同じ
+  if (f.costNot != null && kIn(f, f.costNot, f.costNot)) return false; // 続き9：そのコストではない（麒麟のコード シューゲイザー）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
@@ -2308,6 +2310,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  if (/^【SHOEGAZE】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "hand", look: true, view: true, n: 0, to: "grave", f: {}, cond: "", text: "相手の手札を見る（相手は手札を表向きにする）" }, { k: "declare", text: "数字を1つ選ぶ" }, { k: "modes", n: 1, text: "相手が選んだ方を使う", options: [{ text: "選ばれた数のコストの手札を捨て、そのコストのクリーチャーを破壊", steps: [{ k: "fxa", op: "declHandBattle", ne: false, text: "相手は選ばれた数のコストを持つ手札をすべて捨て、そのコストの相手のクリーチャーをすべて破壊する" }] }, { text: "選ばれた数ではないコストの手札を捨て、それ以外のコストのクリーチャーを破壊", steps: [{ k: "fxa", op: "declHandBattle", ne: true, text: "相手は選ばれた数ではないコストを持つ手札をすべて捨て、それ以外のコストの相手のクリーチャーをすべて破壊する" }] }] }]; // 続き9：麒麟のコード シューゲイザー（相手の選んだ方を人が選ぶ）
   if (/^【KMOMO】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "none", f: { type: "クリーチャー", word: "ディスペクター" }, tapf: null, cond: "相手のディスペクター", text: "相手のディスペクターを1体選ぶ" }, { k: "fxa", op: "exlOppSel", ifPrev: true, text: "そのクリーチャーの「EXライフ」シールドをすべて持ち主の墓地に置く" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", ifPrev: true, f: { type: "クリーチャー", word: "ディスペクター" }, tapf: null, cond: "バトルさせる相手のディスペクター（さっき選んだもの）", text: "その選んだクリーチャーとこのクリーチャーをバトルさせる" }]; // 続き9：究極英雄 キング・モモキング
   if (/^【DONDON】。?$/.test(String(s0 || "").trim())) return [{ k: "note", text: "相手に、表向きにした5枚を2つの束に分けてもらう" }, { k: "pick", from: "look", n: 5, upTo: true, may: false, to: "hand", f: {}, cond: "手札に加える方の束（相手が分けた束の一方）" }, { k: "rest", to: "grave" }]; // 続き9：ドンドン選べナウ
   if (/^【KITAROU】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "sel", f: {}, cond: "見せる手札2枚" }, { k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", onlyMoved: true, f: {}, cond: "見せた2枚のうち、相手（効果を使った側）が選んだ1枚を捨てる" }], text: "相手の画面で相手が：手札から2枚を選んで見せ、そのうち効果を使った側が選んだ1枚を捨てる" }]; // 続き9：呪いのシカバネ・キタロウ（選ぶ1枚は口で伝える（仮））

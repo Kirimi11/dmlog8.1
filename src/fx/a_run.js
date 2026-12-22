@@ -124,6 +124,16 @@ export function fxaRun(x, api) {
       api.change(`効果：${x.text}`, (s) => ex.forEach((id) => api.place(s, id, "grave", { noExl: true })));
       return [];
     }
+    case "declHandBattle": {
+      // 続き9：麒麟のコード シューゲイザー：宣言した数字と同じ（ne：ではない）コストの、相手の手札（相手の画面で捨てる）とクリーチャー（破壊）
+      const k = api.cur && api.cur.declNum;
+      if (k == null) return api.flash(`${x.text}：数字が宣言されていないので、手で処理してください`, 3500), [];
+      const cf = x.ne ? { costNot: k } : { min: k, max: k };
+      if (!api.vsOact) return api.flash(`${x.text}（一人回しでは相手の手札とクリーチャーは手で）`, 3500), [];
+      api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "all", from: "hand", to: "grave", bottom: false, may: false, f: cf, cond: x.ne ? `コスト${k}ではない手札` : `コスト${k}の手札` }], text: `相手の画面で相手が：コスト${k}${x.ne ? "ではない" : "の"}手札をすべて捨てる` });
+      api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", ...cf }, tapf: null, cond: x.ne ? `コスト${k}以外のクリーチャー` : `コスト${k}のクリーチャー`, text: `コスト${k}${x.ne ? "以外" : ""}の相手のクリーチャーをすべて破壊する` });
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();

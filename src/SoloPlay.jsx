@@ -17494,7 +17494,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     return { ...y, text };
                   });
                   change(`宣言：数字「${k}」`, () => {});
-                  setF({ ...cur, steps, num: null });
+                  setF({ ...cur, steps, num: null, declNum: k }); // 続き9：宣言した数字を覚える（a_run の declHandBattle）
                   fxNext();
                 };
                 body = (
