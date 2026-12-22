@@ -10050,7 +10050,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" || x.k === "blkswap" || x.k === "outevo" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -11325,6 +11325,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (t == null) return [];
         change(`効果：${x.zone === "gr" ? "超GR" : "山札"}の上から1枚目を${ZN[x.to] || x.to}に置く`, (s) => place(s, t, x.to));
         return [];
+      }
+      case "outevo": {
+        // 続き14：ゲーム外から《X》を、自分の〜すべての上に1枚ずつ置く（進化クリーチャーとして重ねる）
+        const db = cardsNow();
+        const ec = db ? findCard(db, x.name) : null;
+        if (!ec) return flash(`《${x.name}》がカードの一覧にないので、手で置いてください`, 4000), [];
+        const ts = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && s0.cards[id].n !== x.notName && matchFilter({ word: x.word }, s0.cards[id].c, "battle"));
+        if (!ts.length) return flash(`自分の${x.word}がいないので、何も置きません`, 3000), [];
+        const base = `g${Date.now().toString(36)}`;
+        change(`効果：ゲーム外から《${ec.n}》を${ts.map((t) => `《${s0.cards[t].n}》`).join("")}の上に置く`, (s) => ts.forEach((t, i) => {
+          const nid = `${base}_${i}`;
+          s.cards[nid] = { id: nid, n: ec.n, c: ec, tap: false, up: true, under: [], ext: 1 };
+          place(s, nid, "battle");
+          stackEvo(s, nid, [t]);
+        }));
+        return ts.map((t, i) => effFor(`${base}_${i}`, "creature")).filter(Boolean);
       }
       case "blkswap": {
         // 続き14：《デジロン》ブロックしたクリーチャーを手札に戻し、置いたクリーチャーがかわりにブロックしたクリーチャーとして攻撃クリーチャーとバトルする
