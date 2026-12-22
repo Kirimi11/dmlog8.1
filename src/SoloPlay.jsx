@@ -12086,6 +12086,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const strigGrant = (s0, id) => {
     const c = s0.cards[id];
     if (!c || hasStrig(c.c)) return false;
+    // 460：双魔左機 ミルク（リンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」）
+    if (c.c && (c.c.r || []).some((r) => /ゴッド/.test(r)) && s0.z.battle.some((b) => { const w = s0.cards[b]; return w && w.up && w.c && !(w.seal || []).length && w.link != null && s0.z.battle.includes(w.link) && /(?:^|\n)\s*このクリーチャーがリンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」を与える/.test(String(w.c.e || "").normalize("NFKC")); })) return true;
     // 担当 e：自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）
     // 担当b（6回目）：「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」・すべての墓地のカードの数（src/fx/b7.js）
     const sb7 = strigCondB7(c.c, parseIf);
