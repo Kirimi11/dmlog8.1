@@ -889,6 +889,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
+  if (/^呪文の効果によって、このターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーを選ぶことはできない$/.test(k) && /呪文/.test(String(card.t || ""))) return true; // 454：カンクロウ・ブラスター（effects.js で「呪文によって選ばれない」に）
   if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(k) && /【FRZSRC|相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442：レゴミール・フットンダ（相手の画面の frz.by）
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(k)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^このクリーチャーよりパワーが小さいクリーチャーは、?タップして(?:バトルゾーンに)?出る$/.test(k)) return true; // 341：闇誦のイザナイ チリ
