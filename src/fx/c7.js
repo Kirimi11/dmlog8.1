@@ -493,7 +493,8 @@ export function fxc7Run(x, api) {
       api.change(`効果：${x.text}`, (s) => (s.desW = [...(s.desW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, steps: x.steps || [], name: x.srcName || "効果" }]));
       return [];
     case "ocastg": { // 333：相手の墓地の呪文を選んで唱える（ocast）。唱えた呪文は相手の画面で山札の下へ
-      const og = ((api.oppSnap && api.oppSnap.grave) || []).map((o) => (o && typeof o === "object" ? o.n : o)).filter((n) => n && api.oppCard && api.oppCard(n) && /呪文/.test(String(api.oppCard(n).t || "")));
+      const cap = x.maxPer ? (api.perCount ? api.perCount(x.maxPer, api.s0, api.src) : 0) : null; // 370：コストの上限（こうして破壊したエレメントのコストの合計など）
+      const og = ((api.oppSnap && api.oppSnap.grave) || []).map((o) => (o && typeof o === "object" ? o.n : o)).filter((n) => n && api.oppCard && api.oppCard(n) && /呪文/.test(String(api.oppCard(n).t || "")) && (cap == null || (parseInt(api.oppCard(n).k, 10) || 0) <= cap));
       if (!api.vs) return api.flash("一人回しでは、相手の墓地がわからないので省略します", 3000), [];
       if (!og.length) return api.flash("相手の墓地に呪文がありません", 3000), [];
       const uniq = [...new Set(og)];

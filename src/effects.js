@@ -346,6 +346,7 @@ function cleanText0(e) {
   t = t.replace(/相手は次のうち、このゲーム中、このカードの効果でまだ選んでいないものを1つ選び、自分がそれを使う。/g, "次のうちいずれか1つを選ぶ【OCH:1】。").replace(/自分は次の中から2つ選び、その後、相手は選ばれた2つのうちの1つを選び、自分がそれを使う。/g, "次のうちいずれか1つを選ぶ【OCH:2】。"); // 364：並替と選択の門・深淵の螺穿 ラゼル（相手が選んで自分が使う）
   t = t.replace(/奇数または偶数を選ぶ。次の自分のターンのはじめまで、選んだコストの相手のクリーチャーは攻撃もブロックもできない。/g, "【ODDEVEN】。"); // 369：ワダユメ＝縛＝ノミコト
   t = t.replace(/そうした場合、相手のクリーチャーを、コストの合計がその(\d+)枚のコストの合計以下になるように好きな枚数選び、破壊する。/g, "そうした場合、【SUMMOVED】。"); // 369：無法伝説 カツマスター
+  t = t.replace(/その後、相手の墓地から、こうして破壊したエレメントのコストの合計以下のコストを持つ呪文1枚を、コストを支払わずに唱えてもよい。/g, "【OCASTMV】。"); // 370：「呪装」の頂 サスペンス・キュリオス
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -2768,6 +2769,7 @@ export function parseSentence2(s, ctx) {
     if (/^【LOOKCOSTBOT】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", costLook: true }, tapf: null, cond: "表向きにしたカードと同じコストのクリーチャー", text: "表向きにしたカードと同じコストを持つ相手のクリーチャーをすべて、山札の下に置く。" }]; // 362
     if (/^【ODDEVEN】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "奇数か偶数を選ぶ", options: ["奇数", "偶数"].map((w) => ({ text: w, steps: parseBody(`次の自分のターンのはじめまで、相手のコストが${w}のクリーチャーは、攻撃もブロックもできない。`) })) }]; // 369
     { const sm = String(s).match(/^(そうした場合、)?【SUMMOVED】。?$/); if (sm) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: "grave", sumMaxMoved: true, f: { type: "クリーチャー" }, tapf: null, ...(sm[1] ? { ifPrev: true } : {}), cond: "クリーチャー（コストの合計が墓地に置いたカード以下）", text: "相手のクリーチャーを、コストの合計が墓地に置いたカードのコストの合計以下になるように好きな枚数選び、破壊する。" }]; } // 369
+    if (/^【OCASTMV】。?$/.test(String(s))) return [{ k: "fxc7", op: "ocastg", n: 1, maxPer: "movedCost", text: "相手の墓地から、破壊したエレメントのコストの合計以下の呪文を1枚、コストを支払わずに唱えてもよい" }]; // 370
     if (/^【GRMORE】。?$/.test(String(s))) return [{ k: "gr", n: 1, per: "oppCrMore", may: false }]; // 339
     if (/^【HUMBOLT】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（表向きでシールド化）", text: "相手のクリーチャーを1体選び、表向きにしてシールド化する。" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャーと同じ名前のクリーチャー", text: "それと同じ名前を持つ相手のクリーチャーをすべて表向きにしてシールド化する。" }]; // 338
     { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
