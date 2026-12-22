@@ -9584,7 +9584,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.rnd) { // 335：自分のゾーンから「ランダムに」選ぶ（選べるのはランダムに決めたカードだけ）
       const scr = x.from === "under" ? s0.cards[(cur && cur.src) || x.src] : null;
-      const cs = (x.from === "under" ? (scr && scr.under) || [] : s0.z[x.from] || []).filter((id) => s0.cards[id] && matchFilter(x.f || {}, s0.cards[id].c, x.from));
+      const rf = x.f && x.f.dyn ? ((fxaDyn({ ...x }, fxaApi((cur && cur.src) || x.src)) || {}).f || { loose: false, max: -1 }) : x.f || {}; // 353：コストなどの条件を先に決めてからランダムに選ぶ
+      const cs = (x.from === "under" ? (scr && scr.under) || [] : s0.z[x.from] || []).filter((id) => s0.cards[id] && matchFilter(rf, s0.cards[id].c, x.from));
       if (!cs.length) return flash(`${x.cond || "カード"}：選べるカードがないので飛ばします`, 2500), null;
       const pk = [];
       for (let j = 0; j < (x.n || 1) && cs.length; j++) pk.push(cs.splice(Math.floor(Math.random() * cs.length), 1)[0]);

@@ -3191,6 +3191,8 @@ function parseBody0(text) {
   steps.forEach((x) => {
     if (x.k === "pick" && x.f && x.f.loose && /^ランダムな/.test(x.cond || "")) { const g = parseFilter(String(x.cond).replace(/^ランダムな/, "")); if (!g.loose) { x.f = g; x.rnd = true; } } // 348：「ランダムなクリーチャー」「ランダムなゴッド」（自分のゾーンからランダムに）
     { const mc = x.k === "pick" && x.f && x.f.loose && String(x.cond || "").match(/^(?:こうして破壊した(?:エレメント|カード|クリーチャー)|(?:そのようにして|こうして)手札に戻した[^、。]{1,12}|その?Jトルネードされたクリーチャー)のコストの合計以下のコストを持つ(.+)$/); if (mc) { const g = parseFilter(mc[1]); if (!g.loose) x.f = { ...g, dyn: { key: "max", cnt: ["movedCost"] } }; } } // 352：バーサス＝ザ＝デッドマン・ダンダルダBB・ダンダリバン（動かしたカードのコストの合計）
+    if (x.k === "pick" && x.f && x.f.loose && /^そのクリーチャー以下のコストを持つクリーチャーをランダムに$/.test(x.cond || "")) { x.f = { type: "クリーチャー", dyn: { key: "max", cnt: ["oppSelCost"] } }; x.rnd = true; x.cond = "戻したクリーチャー以下のコストのクリーチャー（ランダム）"; } // 353：霊鳥と水晶の庭園
+    if (x.k === "pick" && x.from === "grave" && x.f && x.f.loose && /^(?:その下に重ねてあった|このクリーチャーの進化元であった)カード$/.test(x.cond || "")) { x.f = {}; x.wasU = true; } // 353：超轟速 レッド・エンド・大作家シバ（下にあったカードだけ）
     if (x.k === "pick" && x.from === "look" && x.f && x.f.loose && /^(?:それ以外|残り)のカード$/.test(x.cond || "")) x.f = {}; // 351：霊騎レングストン（見たカードの残りすべて）
     if (x.k === "pick" && x.f && x.f.loose && /^自分の(マナゾーン|墓地)にあるクリーチャーと同じ名前を持つクリーチャー$/.test(x.cond || "")) x.f = { type: "クリーチャー", nameZone: /マナ/.test(x.cond) ? "mana" : "grave" }; // 349：超炎怒 アゲブロム
     if (x.k === "pick" && x.f && x.f.loose && /^このクリーチャーと同じ種族(?:を|の)/.test(x.cond || "")) { const w = String(x.cond).replace(/^このクリーチャーと同じ種族(?:を(?:もつ|持つ)|の)/, ""); const g = w ? parseFilter(w) : {}; if (!g.loose) x.f = { ...g, srcRace: true }; } // 349：このクリーチャーと同じ種族を持つ（SoloPlay の resolveDyn で種族を入れる）
