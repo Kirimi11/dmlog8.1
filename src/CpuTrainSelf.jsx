@@ -3,18 +3,23 @@
 import React, { useEffect, useState } from "react";
 import { palette } from "./cards.jsx";
 import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV, USE_MIN, USE_WIN } from "./cpuSelfBg.js";
-import { listProposals, decide, PROP_EV } from "./cpuPropose.js";
+import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
+import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
+import { setCpuFlag } from "./cpuFlags.js";
 import { teachCpu } from "./cpu.js";
 
 // 提案を入れた時の中身（kind ごと）
 const applyProp = (x) => {
   if (x.kind === "value") adoptValue(x.data);
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
+  else if (x.kind === "flag" && x.data && x.data.flag) setCpuFlag(x.data.flag, true);
 };
 // 改善の提案（入れる・入れない）。あなたが決めるまでCPUには入らない
 export function Proposals({ P }) {
   const [, setN] = useState(0);
   useEffect(() => {
+    // 開発のときに測った強化（入れない・入れたものは二度と出ない）
+    OFFLINE_PROPS.forEach((p) => propose(p));
     const up = () => setN((n) => n + 1);
     window.addEventListener(PROP_EV, up);
     return () => window.removeEventListener(PROP_EV, up);

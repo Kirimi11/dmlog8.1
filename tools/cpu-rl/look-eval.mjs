@@ -1,6 +1,7 @@
 // CPUの先読み（src/cpuLook.js）の勝率を測る（Node）：node tools/cpu-rl/look-eval.mjs [戦数=400] [seed の始め=700000]
 // 環境変数：N（候補ごとの打ってみる回数）・K（候補の数）・KINDS（charge,use,atk,blk）・MODEL（AIの重み。"none" で重みなし）・
 // OPP（相手：normal＝ふつうのCPU・ai＝AIつき）・PEEK=1（相手の見えないカードを見てよい：上限の確認用）・READ=1（手読み：src/cpuLook.js の dealHidden。READ_EPS で下げ方）・J（並べる数）
+// 2026-12-23：TRAPS=1（本当の対戦で手札から相手のターンに使うカードを動かす）・TRAPLOOK=1/0（先読みの中で動かすか）・HALV=1（半分ずつ残す配り方）・DANGER=1（とどめ警戒で多めに読む）・KINDS に blk（ブロックの先読み）
 // 先読みするCPUとふつうのCPUを、eval.mjs と同じ配り（同じ seed）で対戦させる。
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { readFileSync } from "node:fs";
@@ -88,11 +89,11 @@ if (isMainThread) {
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
     const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {}, ...(PROF ? { prof: PROF } : {}) }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : env.OPOOL === "infer" ? inferPool : undefined, adapt: !!env.ADAPT, lethalRead: !!env.LETHAL, ...(env.OPPEXACT ? { oppModel: oppM } : {}) });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {}, ...(PROF ? { prof: PROF } : {}) }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : env.OPOOL === "infer" ? inferPool : undefined, adapt: !!env.ADAPT, lethalRead: !!env.LETHAL, halving: !!env.HALV, danger: !!env.DANGER, ...(env.TRAPLOOK != null ? { traps: env.TRAPLOOK === "1" } : {}), ...(env.OPPEXACT ? { oppModel: oppM } : {}) });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();
-    const r = Sim.playGame(sw ? [dB.names, dA.names] : [dA.names, dB.names], sw ? [b, a] : [a, b], { rng, lookup, cardCache, maxTurn: 25 });
+    const r = Sim.playGame(sw ? [dB.names, dA.names] : [dA.names, dB.names], sw ? [b, a] : [a, b], { rng, lookup, cardCache, maxTurn: 25, traps: !!env.TRAPS });
     const me = sw ? 1 : 0;
     s += r.win === -1 ? 0.5 : r.win === me ? 1 : 0;
     games.push([dA.name, dB.name, r.win === -1 ? 0.5 : r.win === me ? 1 : 0]);
