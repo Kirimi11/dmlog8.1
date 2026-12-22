@@ -5806,7 +5806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const sbGrpRef = useRef(new Map());
   const sbackCards = (s0, broken) => {
     const grp = sbGrpRef.current.get(broken) || [];
-    return s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield"))));
+    return s0.z.hand.filter((h) => h !== broken && altAbilities(s0.cards[h].c).some((a) => a.k === "sback" && (a.sabaki || !grp.includes(h)) && (!a.oppCr || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && o.n && !o.nc).length >= a.oppCr) /* 538 */ && (a.f.loose || matchCond(a.f, s0.cards[broken].c, "shield"))));
   };
 
   // ---------- 攻撃・ブロック ----------
