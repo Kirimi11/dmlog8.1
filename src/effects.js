@@ -2629,6 +2629,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
     if (/^このターン、相手のクリーチャーが攻撃する時、相手は自身のアンタップしているクリーチャーを1体選んで破壊する。?$/.test(s)) return [{ k: "fgrace", text: s.replace(/。$/, "") }]; // 続き6：邪竜 フレイム＝グレイス（SoloPlay：相手の攻撃を受け取った時に相手に頼む）
+    if (/^このターン、自分がマジックを使った時、カードを1枚引いてもよい。?$/.test(s)) return [{ k: "mgdraw", text: s.replace(/。$/, "") }]; // 続き6：芸魔龍馬 バルバトチェス（SoloPlay：useLog の差分で引く）
     if (/^次の自分のターンのはじめまで、自分のシールドは、このクリーチャーがタップしていれば離れない。?$/.test(s)) return [{ k: "nasp", text: s.replace(/。$/, "") }]; // 続き6：真聖霊王ネオ・アルカディアス（SoloPlay：ブレイクの受け取りで止める）
     if (/^次の自分のターンのはじめまで、相手のマナゾーンにあるすべてのカードのマナの数字を0にする。?$/.test(s)) return [{ k: "mzero", text: s.replace(/。$/, "") }]; // 続き6：悪魔世界ワルドバロム（SoloPlay：盤面の送りに mz0）
     if (/^次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを展開できない。?$/.test(s)) return [{ k: "wstop", text: s.replace(/。$/, "") }]; // 続き6：ワールド・ストップ（SoloPlay：盤面の送りに wst）
