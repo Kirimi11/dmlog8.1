@@ -496,6 +496,7 @@ function cleanText0(e) {
   // 311：相手が自分の盤面で選んで動かす文は、相手の画面で手順として動かす（【OST:鍵】→ OST_TEXT の「自分の」文を読んだ手順を送る）
   t = t.replace(/相手は自身のクリーチャーを3体選び、そのうちの1体を自身の手札に加え、1体をマナゾーンに置き、1体を山札の一番下に置く。/g, "【OST:RADICON】。");
   t = t.replace(/相手は自身のクリーチャーまたは自身の手札から合計4つ選び、シールド化する。/g, "【OST:IWAI】。");
+  t = t.replace(/バトルゾーンにある相手の、クリーチャーではない表向きのカード(?:をすべて破壊し|すべてと)、相手のシールドゾーンにある表向きのカードをすべて、?持ち主の墓地に置く。/g, "【OST:OMOTE】。"); // 319：エンドレス・フローズン・閻魔大王（相手の画面で、表向きのカードを墓地へ）
   t = t.replace(/相手はバトルゾーンの自身のクリーチャー、または自身の手札から合計2枚選び、それらを墓地に置く。/g, "【OST:BRIT】。"); // 314
   t = t.replace(/相手は、バトルゾーンにある自分自身のクリーチャー1体か、自分自身のシールドを1枚選び、それを持ち主の墓地に置く。ただし、その「S・トリガー」は使えない。/g, "【OST:SEIMEI】。"); // 314：生命剥奪
   t = t.replace(/相手は手札とバトルゾーンから自身のカードを13枚選び、シャッフルして山札の下に置く。/g, "【OST:UMBRE】。"); // 314：深淵の襲傘 アンブレラ＝イザベラ
@@ -505,11 +506,13 @@ function cleanText0(e) {
   t = t.replace(/相手は、自身のエレメントを1つと、手札とマナゾーンに自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。/g, "【OST:QUON】。");
   t = t.replace(/各プレイヤーは自身の手札をすべてシャッフルし、それを山札の一番下に置き、その後、それぞれカードを(\d+)枚引く。?/g, "自分の手札をすべて山札の一番下に置く。その後、カードを$1枚引く。【OST:HANDBOT$1】。");
   t = t.replace(/バトルゾーンにある相手のカードをすべて、持ち主の手札に戻す。このようにして相手の手札に戻したカード1枚につき、カードを1枚引く。/g, "【DRAWOPPB】。バトルゾーンにある相手のカードをすべて、持ち主の手札に戻す。"); // 313：ハイドロ・フォーメーション（戻す前に相手のカードの枚数を数えて引く）
+  t = t.replace(/(^|\n)このクリーチャーを召喚または「ドロン・ゴー」能力を使ってバトルゾーンに出した時、/g, "$1このクリーチャーが出た時、"); // 319：神聖牙 UK パンク（召喚とドロン・ゴーのどちらでも）
   // 317：「こうして破壊した（見せた）クリーチャー1体につき、〜を1体、〜から出してもよい」→ 動かした数だけ（【PERMV:文】）
   t = t.replace(/(?:このようにして破壊した|こうして破壊された|こうして見せた)クリーチャー1体につき、([^。【】]+?を1体、[^。【】]+?から(?:バトルゾーンに)?出してもよい。)/g, (m0, b) => `【PERMV:${b.replace(/。/g, "／")}】。`);
   t = t.replace(/こうして見せたクリーチャー1体につき、相手のクリーチャーを1体バトルゾーンから選ぶ。選んだ相手のクリーチャーのパワーは、ターンの終わりまで-(\d+)される。/g, "【PERMV:このターン、相手のクリーチャー1体のパワーを-$1する／】。"); // 317：死神獣ヤミノゼキア
   t = t.replace(/相手の手札をランダムに(\d+)枚捨てさせる。こうして捨てたカード1枚につき、相手の山札の上から(\d+)枚を墓地に置く。/g, "【OST:MILLH$1】。相手の手札をランダムに$1枚捨てさせる。"); // 317：「呪装」の頂 サスペンス・キュリオス（捨てる枚数＝相手の手札の枚数まで）
   t = t.replace(/その後、自分の無色クリーチャー1体につき1枚、相手のランダムな手札をシールド化する。/g, "【RANDSH:無色】。");
+  t = t.replace(/相手のランダムなクリーチャー(\d+)体を破壊する。こうして破壊した数が\1より少ない分、相手の手札をランダムに1枚捨てさせる。/g, "【RANDDISC:$1】。相手のランダムなクリーチャー$1体を破壊する。"); // 319：「祝誓」の頂 ウェディング・グレイス（破壊する前に足りない数を数える）
   t = t.replace(/自分の光のクリーチャー1体または光のタマシード1枚につき、タマシードまたは呪文を1枚、自分の墓地から手札に戻す。/g, "【KINKIRA】。"); // 318：僥倖！キンキラ・シャン・メリー // 317：「誣」の頂 ウェディング・イノセンス
   // 316：ランチャーE（唱える時にタップした数・パワー）
   t = t.replace(/この呪文を唱えた時にタップしたグレートメカオーの2倍の枚数のカードを山札の上から表向きにする。その中からグレートメカオーをすべて自分の手札に加え、残りを好きな順序で山札の一番下に戻す。/g, "【LNCH:MARCH】。");
@@ -2702,6 +2705,7 @@ export function parseSentence2(s, ctx) {
     { const pm = String(s).match(/^【PERMV:([^】]+)】。?$/); if (pm) { const r = parseBody(pm[1].replace(/／/g, "。")); if (Array.isArray(r) && r.length && ["pick", "oact"].includes(r[0].k) && r[0].n === 1 && !r[0].dynN && r.slice(1).every((y) => y.k === "shuffle")) return [{ ...r[0], dynN: "movedN", upTo: true, cond: `${r[0].cond || ""}（1体につき1体）` }, ...r.slice(1)]; return [{ k: "manual", text: s }]; } } // 317
     { const rs = String(s).match(/^【RANDSH:(無色)】。?$/); if (rs) return [{ k: "oact", who: "rand", zone: "hand", n: 1, dynN: { zone: "battle", f: { type: "クリーチャー", word: "無色" } }, upTo: false, may: false, to: "shield", f: {}, tapf: null, cond: "", text: "自分の無色クリーチャー1体につき1枚、相手のランダムな手札をシールド化する" }]; } // 317
     if (/^【KINKIRA】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, dynN: { zone: "battle", f: { civ: ["光"], any: [{ type: "クリーチャー" }, { word: "タマシード" }] } }, upTo: false, may: false, to: "hand", f: { any: [{ word: "タマシード" }, { type: "呪文" }] }, cond: "タマシードまたは呪文（光のクリーチャー・タマシード1つにつき1枚）" }]; // 318
+    { const rd = String(s).match(/^【RANDDISC:(\d+)】。?$/); if (rd) return [{ k: "oact", who: "rand", zone: "hand", n: 1, dynN: `oppCrShort:${rd[1]}`, to: "grave", f: {}, cond: "", text: `破壊できるクリーチャーが${rd[1]}体より少ない分、相手の手札をランダムに捨てさせる` }]; } // 319
     if (/^【PLMANAH2】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーがマナゾーンのカードを2枚手札に戻す）", options: [{ text: "自分", steps: [{ k: "pick", from: "mana", n: 2, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "カード" }] }, { text: "相手", steps: [{ k: "oact", who: "opp", zone: "mana", n: 2, upTo: false, may: false, to: "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手は自身のマナゾーンのカードを2枚選び、手札に戻す" }] }] }];
     if (/^【PLTOPBOT】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーの山札の上から1枚目を一番下に置く）", options: [{ text: "自分", steps: [{ k: "look", n: 1, may: false }, { k: "rest", to: "deck", bottom: true, shuffle: false }] }, { text: "相手", steps: [{ k: "oact", who: "top", zone: "deck", n: 1, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "山札の上のカード", text: "相手の山札の上から1枚目を一番下に置く" }] }] }];
     if (/^【RENDAN】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、タップする" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tap", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "同じ名前のクリーチャー", text: "同じ名前を持つ相手のクリーチャーをすべてタップする" }];
@@ -2950,6 +2954,7 @@ const OST_TEXT = {
   UMBRE: [{ k: "pick", from: "hand", from2: "battle", n: 13, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "手札とバトルゾーンの自分のカード（13枚・山札の下に置く）" }],
   DESTO: [{ k: "modes", n: 1, text: "手札を2枚捨てるか、エレメントかマナゾーンのカードを1枚墓地に置く", options: [{ text: "手札を2枚捨てる", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札" }] }, { text: "エレメントかマナのカードを1枚墓地に置く", steps: [{ k: "pick", from: "battle", from2: "mana", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置く自分のエレメントかマナゾーンのカード" }] }] }],
   MILLH: [{ k: "top", n: 2, up: true, tap: false, to: "grave", may: false, cond: "山札の上から墓地に置く" }],
+  OMOTE: [{ k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: { notType: "クリーチャー" }, cond: "クリーチャーではない表向きのカード" }, { k: "all", from: "shield", to: "grave", bottom: false, tap: false, may: false, upOnly: true, f: {}, cond: "シールドゾーンにある表向きのカード" }],
   IWAI: [{ k: "pick", from: "battle", from2: "hand", n: 4, upTo: false, may: false, to: "shield", f: {}, cond: "自分のクリーチャーまたは手札（合計4つ・シールド化）" }],
 };
 export function parseBody(text) {
