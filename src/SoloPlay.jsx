@@ -2039,6 +2039,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const effs = ak.flatMap((x) => used.map(() => mkEff(x, n.cards[x].n, [{ k: "draw", n: 1, may: true, upTo: false, src: x }], "akashic")));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
+    // 続き7：《竜骨なる者ザビ・リゲル》「自分のエイリアンが相手の呪文によって破壊された場合、相手は自身のクリーチャーを1体選び、破壊する」
+    if (opt.auto && vs && !zabiSkipRef.current && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))) {
+      const zb = zabiOn(prev);
+      const by0 = (fxRef.current && fxRef.current.kind === "oppfx" && fxRef.current.name) || oppByRef.current;
+      const sp = by0 && oppCard(by0) && /呪文/.test(oppCard(by0).t || "");
+      if (zb != null && sp && prev.z.battle.some((b) => n.z.grave.includes(b) && prev.cards[b].c && matchFilter({ word: "エイリアン" }, prev.cards[b].c, "battle"))) setTimeout(() => queueRef.current && queueRef.current([zabiEff(zb, prev)]), 0);
+    }
     // 続き6：《芸魔龍馬 バルバトチェス》の終極宣言「このターン、自分がマジックを使った時、カードを1枚引いてもよい」
     if (opt.auto && n.mgDraw && n.mgDraw.k === `${n.turn}:${vsTurnRef.current || "me"}` && n.useLog && n.useLog.t === n.turn) {
       const was = prev.useLog && prev.useLog.t === n.turn ? prev.useLog.ids || [] : [];
@@ -7035,6 +7042,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   // 攻撃の終わりに誘発する能力（ダグラジャパニカンなど）
+  const zabiSkipRef = useRef(false); // 続き7：パワーが0以下で破壊された時は「破壊された場合」にしない
+  const zabiOn = (s0) => s0.z.battle.find((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === "竜骨なる者ザビ・リゲル" && !(s0.cards[b].seal || []).length);
+  const zabiEff = (zb, s0) => mkEff(zb, s0.cards[zb].n, [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", src: zb, text: "相手は自身のクリーチャーを1体選び、破壊する" }], "zabi");
   const afterAtkRef = useRef([]); // 「攻撃の後、このクリーチャーを破壊する」などの予約
   const atkEnd = (id) => {
     // G・ブレイカー：その攻撃の後、自分のシールドをすべてブレイクする（S・トリガーは使える）
@@ -8421,7 +8431,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // パワーが0以下になったクリーチャーは破壊される
       const bs = boardStats(live.current);
       const dead = ids.filter((id) => live.current.z.battle.includes(id) && bs[id] && bs[id].power <= 0 && isCreature(live.current.cards[id].c));
+      { // 続き7：《竜骨なる者ザビ・リゲル》「自分のエイリアンのパワーが相手の呪文によって0以下に減らされた場合、相手は自身のクリーチャーを1体選び、破壊する」
+        const zb = opt.auto ? zabiOn(live.current) : null;
+        const sp = m.by && oppCard(m.by) && /呪文/.test(oppCard(m.by).t || "");
+        if (zb != null && sp && (m.power || 0) < 0 && ids.some((id) => live.current.z.battle.includes(id) && bs[id] && bs[id].power <= 0 && matchFilter({ word: "エイリアン" }, live.current.cards[id].c, "battle"))) setTimeout(() => queueRef.current && queueRef.current([zabiEff(zb, live.current)]), 0);
+      }
+      zabiSkipRef.current = true;
+      try {
       if (dead.length) change(`パワーが0以下になったので${dead.map((id) => `《${live.current.cards[id].n}》`).join("")}を破壊`, (s) => dead.forEach((id) => place(s, id, "grave")));
+      } finally {
+        zabiSkipRef.current = false;
+      }
       return flash(`${by}の効果：${names}${m.power ? `のパワー${powDeltaTextH6(m.power)}` : `：${m.note || m.text}`}`, 4000);
     }
     if (m.to === "seal") {
