@@ -10555,7 +10555,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 c：「次の自分のターンのはじめまで、自分の手札に加える（光の）シールドカードすべてに「S・トリガー」を与える」を覚える（strigGrant で読む）
         const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
         change(`効果：${x.text}`, (s) => {
-          s.tmp = [...(s.tmp || []), { strigAll: true, w: x.w || "", text: x.text, until: x.until, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1, power: 0, kws: [] }];
+          const sids = x.moved ? ((fxRef.current && fxRef.current.moved) || []).filter((id) => s.z.shield.includes(id)) : [null]; // 458：選んだシールドだけ（銀・河・出・撃）
+          sids.forEach((sid) => (s.tmp = [...(s.tmp || []), { strigAll: true, ...(sid != null ? { sid } : {}), w: x.w || "", text: x.text, until: x.until, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1, power: 0, kws: [] }]));
         });
         return [];
       }

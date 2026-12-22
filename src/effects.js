@@ -417,6 +417,7 @@ function cleanText0(e) {
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
   t = t.replace(/(このクリーチャーが破壊された時、)それがアンタップしていたら、自分の墓地からバトルゾーンにタップして出す。/g, "$1このクリーチャーがアンタップしていれば、このクリーチャーを自分の墓地からバトルゾーンにタップして出す。"); // 436：バック“BRL”ウッキー（離れる直前の状態で判断）
   t = t.replace(/(^|\n)他のクリーチャーがバトルゾーンに出た時、そのクリーチャーの持ち主は自分自身のマナゾーンからカードを1枚選び、墓地に置く。/g, "$1自分の他のクリーチャーがバトルゾーンに出た時、自分のマナゾーンからカードを1枚選び、墓地に置く。\n相手のクリーチャーがバトルゾーンに出た時、相手は自身のマナゾーンからカードを1枚選び、墓地に置く。"); // 436：死皇帝ベルセバ（出たクリーチャーの持ち主ごとに分ける）
+  t = t.replace(/自分のシールドを1つ選ぶ。次の自分のターンのはじめまで、そのシールドのカードすべてに「S・トリガー」を与える。/g, "【SHSTRIG1】。"); // 458：銀・河・出・撃
   t = t.replace(/相手のマナゾーンにあるカードを1枚選び、タップする。次の自分のターンのはじめまで、そのカードはアンタップしない。/g, "【OMANAFRZ1】。"); // 456：危険深淵 デンジャラス＝ラッセル
   t = t.replace(/(^|\n)相手のクリーチャーが攻撃する時、可能なら自分を攻撃する。/g, "$1"); // 455：指示虫アロー・ワーム（攻撃先は相手の画面で：vsSnapOf の mpl）
   t = t.replace(/呪文の効果によって、このターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーを選ぶことはできない。/g, "このターン、自分のクリーチャーは、呪文によって選ばれない。"); // 454：カンクロウ・ブラスター
@@ -2933,6 +2934,7 @@ export function parseSentence2(s, ctx) {
     if (/^【OLOCK1】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない", to: "tmp", power: 0, until: "mystart", note: "攻撃もブロックもできない" }]; // 436
     { const mz = String(s).match(/^(?:その後、)?【FRZSRC:(src|srcTap)】。?$/); if (mz) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", frz: mz[1], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: mz[1] === "src" ? "相手のクリーチャーを1体選び、タップする（このクリーチャーがバトルゾーンにある間、アンタップしない）" : "相手のクリーチャーを1体選び、タップする（このクリーチャーがタップしている間、アンタップしない）" }]; } // 442
     if (/^次の自分のターンのはじめまで、自分のフェニックス・クリーチャーがあれば、自分はゲームに負けない。?$/.test(String(s))) return [{ k: "nolose", until: "next", deck: false, opp: false, needW: "フェニックス", text: "次の自分のターンのはじめまで、自分のフェニックス・クリーチャーがあれば、自分はゲームに負けない" }]; // 457：運命の決闘
+    if (/^【SHSTRIG1】。?$/.test(String(s))) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "自分のシールド" }, { k: "strigall", moved: true, until: "mystart", text: "次の自分のターンのはじめまで、選んだシールドのカードすべてに「S・トリガー」を与える" }]; // 458
     if (/^【OMANAFRZ1】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "mana", n: 1, upTo: false, may: false, to: "tap", frz: true, f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードを1枚選び、タップする（次の相手のターンのはじめにアンタップしない）" }]; // 456
     if (/^【BRKDSH】。?$/.test(String(s))) return [{ k: "fxa", op: "brkdLater", text: "次の自分のターンのはじめまで、相手のクリーチャーが自分のシールドをブレイクした時、相手のシールドを1つ選んで墓地に置く", steps: [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "シールド", text: "相手のシールドを1つ選び、墓地に置く" }] }]; // 452
     if (/^【PICKSEL1】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }]; // 450
