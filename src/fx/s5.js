@@ -105,7 +105,9 @@ function bodySteps(body, o = {}) {
   } catch {
     st = [];
   }
-  if (!st.length || (o.noThat && /それ|その(?:カード|クリーチャー|呪文)/.test(b))) st = [{ k: "manual", text: b }];
+  // 続き13：選んだクリーチャー・表向きにしたカードを指す「その」「それ」は、出来事のカードではない（時空の禁断 レッドゾーンX）
+  const refB = b.replace(/(選(?:ぶ|び|んで)[^。]*。(?:この(?:ターン)?、)?)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
+  if (!st.length || (o.noThat && /それ|その(?:カード|クリーチャー|呪文)/.test(refB))) st = [{ k: "manual", text: b }];
   return st;
 }
 const man = (text) => [{ k: "manual", text }];

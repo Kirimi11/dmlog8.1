@@ -13,7 +13,7 @@
 - 止めている作業：TopTier の動画読み（59本・デッキ解説17件は未反映）。
 
 ## 最近の回
-- 822-880（12-22・続き13・claude/jozai-14）：あたりポンの助（c8 の declName＋declKeep→s4IgnoreBy）・ギョウテン・キョウテイ（【GYOTEN】好きなゾーンから探す）・ヴァルカン・アンチャンス（相手の出た時を外し c8 rop mbUnder で下のカードを墓地へ）・マーキュリー・ギガブリザード／ケシキング（useCard：相手の呪文を（仮）コスト5以上で無視）・ブシドー＋カミカゼ・スピリット。数に出ない穴を3つ見つけて直した：①自分のクリーチャーが攻撃する時（allyAtk・eq：auto-count の WATCH に足した。atkSpecial13・【ATKO】・onceX・「その攻撃クリーチャー」の言いかえ・選択肢の中の atk の src）②s1 の見張り（THAT_RE に「する」、相手の出来事でも選んだ・表向きにしたものを指す「その」は通す、bodySteps の言いかえ）③s5（ブロック時のブレイク・onThat）。読めなかった言い方（【OTOPCAST】相手の山札の上を墓地→唱える・相手のマナを全部墓地・パワー以下を全部破壊・オガプー・カッチカチ・プロキオン・コットン【COTTONUSE】など）。未自動 90（数え方を広げた上で）。関係テスト・build OK。全テスト・CPU対戦は未実施
+- 822-898（12-22・続き13・claude/jozai-14）：あたりポンの助（c8 の declName＋declKeep→s4IgnoreBy）・ギョウテン・キョウテイ（【GYOTEN】好きなゾーンから探す）・ヴァルカン・アンチャンス（相手の出た時を外し c8 rop mbUnder で下のカードを墓地へ）・マーキュリー・ギガブリザード／ケシキング（useCard：相手の呪文を（仮）コスト5以上で無視）・ブシドー＋カミカゼ・スピリット。数に出ない穴を3つ見つけて直した：①自分のクリーチャーが攻撃する時（allyAtk・eq：auto-count の WATCH に足した。atkSpecial13・【ATKO】・onceX・「その攻撃クリーチャー」の言いかえ・選択肢の中の atk の src）②s1 の見張り（THAT_RE に「する」、相手の出来事でも選んだ・表向きにしたものを指す「その」は通す、bodySteps の言いかえ）③s5（ブロック時のブレイク・onThat）。読めなかった言い方（【OTOPCAST】相手の山札の上を墓地→唱える・相手のマナを全部墓地・パワー以下を全部破壊・オガプー・カッチカチ・プロキオン・コットン【COTTONUSE】など）。886-898：デュエランド（movedMin「こうしてN枚すべてを実行した」）・ケンスケ・フミビロム・パラダイス（s1 の onThat）・デッドダムド・ターンのはじめの覚醒リンク（「−」も【AWLINK】、s5 の二重を出さない）・ゼン／ブラッディ・バレンタイン（c.linked）・ガガ・シリウス（《X》のほうに裏返す name）・s5 bodySteps も選んだクリーチャーの「その」を通す。未自動 89（数え方を広げた上で）。関係テスト・build OK。全テスト・CPU対戦は未実施
 - 812-821（12-22・続き12・claude/jozai-14）：リベンジ・チャンスを手札で働くように（trigZone。熱血龍 バトリベンジ＝b7 oppHy・ベニジシ＝oppDw・カプリコン＝oppDsh・クマっ太＝oppEn・カンクロウ・地雷冥土。自分のターンの終わりにも）・頭の言葉つきのターンの終わり（タイガニトロ・マリア）・宣凶師ベトラーレ／ガルベリアス／バルスβ のアンタップ・運命の境界線（dynMax thatCostLt）・邪眼皇アレクサンドルIII世（s5 fromHG＋nameThat）・幽幻人形キヨ＆ヨン＆シー（trigZone handgrave・b7 entName・am all）・ジョリー・ザ・ジョルネード（sumMin）・アル・バビロン（シールド・プラスの後に見せる）・ミノガミ ＜サガ.Star＞（rev0 の word）・シェケダン（与える攻撃の能力を分ける）・ジャストアイデア（noEnt：相手は noCip、自分は ignEntRef）・エモーショナル・ハードコア（declN と盤面の dn → s4IgnoreBy）。手札・墓地の条件つきは満たさない時は誘発させない。未自動 100→90（99.3%）。関係テスト・build OK。全テスト・CPU対戦は未実施
 - 801-811（12-22・続き10・claude/jozai-14）：ジェスター・ブレイン（perCount の oppShGone）・刻解人形ジェニー・ジェーン（oact の hiLo：相手の手札の一番大きい／小さいコストから選ぶ）・勝利のアパッチ・ウララー（randPick の show＋f の civOppSel）・エクストリーム・ブレイン（c6 の redoWin：勝つたびくり返し）・オロチム／ここ掘れガウガウ（pick の rnd。相手側は h3）・飛びかかるジャガー（if の btPrev）・ナインエッジ・夜叉（c6 rep の cnt "bzW:種族"）・賢者の紋章（c8 の oppAtkStop → 相手の画面の rop atkstop で相手の攻撃を中止）・魔王ザダン（note の sstPrev → sstAsRef で「シールドがないものとして」）・闇の花カオスヒマワリ（oppSelN）。未自動 111→100（99.2%）。関係テスト・eslint・build OK。全テスト・CPU対戦は未実施
 - 733-794（12-22・続き9・claude/jozai-14）：零幻ノギューゾ・AQ NETWORK（シビルカウントの置換）・アアルカイト・ジェイルハウスロック（tapCrStack）・ザトー（if の underCnt・bsToDeck）・Joe／切札ジョー（JOESUM・sumMaxMoved の look／Lt）・ソファ・バニャーニャ・アクア警備員ラスト・ビダダ魔ン・ポップコーン7（costOppSel）・新世界秩序・ボルベルグ（difName）・バザガベルグ・サッヴァーク-MAX・不明な不透明メモッタ（sealmine の onMoved）・シルヴァー・グローリー（shieldstack の that）・ミロク（xgOnPrev・dynMax movedCostLt）・NXワールド・オウマ武斗ン・東大センセー・恋葉ココア・レオルド（askAuto）・ギュウジン丸・ガンザン・断罪スル雷面・天地ヲ別ツ（呪文の本文からきっかけの文を除く）・ロストメモリ・ストームG・XX・王家の秘宝（keepOppSel・oppHyOut）・キンコング・プロジェクト・ゴッド・ヨミとイズモ・ジョーカーズの心絵（heartKeep・heartRest）・テライグニス（tapExceptMoved）・シデン・ギャラクシー・アルカイザム（underShMv）・ガガ・ナオス・魔弾ロマノフ（if の castFrom・notOppSel）・亜堕無・手札の儀・十尾の頂・ドンドン選べナウ・キタロウ・ゴブレット・キング・モモキング（exlOppSel）・シューゲイザー（declHandBattle・costNot）・英知の防壁・雷親父・Disミン・ミラクルとミステリーの扉・スペルギア・イザハヤテ・ブレイズブレス（pltTapManaW）・桃天守閣・ゼッキョウ・バサラ・心転地・アポロヌス（oppShCount）・ルナ・ミステリーマンション（dynMax manaW:）・大地 コンダマ-2（効果で得たササゲール）・アクア・マイスター・チェーン・デスマッチ（chainDM）・スペル・サモニオン（if の scmp）。相手の答えが要るものは「相手に選んでもらう」＋人が選ぶ形（東大センセーと同じ）。未自動 176→111（99.1%）。関係テスト・eslint・build は OK。全テストと CPU 対戦は未実施
@@ -27,6 +27,13 @@
 
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
+
+## 引き継ぎ（2026-12-22 16:55Z・カード自動化・続き13の終わり）
+- ブランチ claude/jozai-14（main 未反映。最新の main を取りこみ済み）。未自動 89枚（auto-count に allyAtk・eq の見張りを足した数）。最後のコミット 898。
+- 数に出ない穴（s1Watchers・s5Watchers の manual／opp）は約190枚残り：s1 manual 123（「召喚する時の能力」51・「バトルする時」26 は意図して手で）・s1 opp 11・s5 manual 45（バイオ・K・メテオバーン覚醒・リンクの条件など）。数え方：s1Watchers／s5Watchers を全カードに当てて k が manual・opp のもの。
+- 新しく使える道具：allyAtk の atkSpecial13・【ATKO】（攻撃クリーチャー以外の「他の」）・onceX、s1／s5 bind の onThat（出来事のカードを src に＝srcCost で比べる）、s5 の thatPick（from を書く）、c8 rop mbUnder、if の movedMin（実行した）、flipself の name（《X》のほうに）。
+- 見送ったもの：獣軍隊 フォック（種族を足す仕組みがない）・下町のナポレたん・Law儿-怪Hawk・オラマッハ（相手の呪文を後から消す）・手札・マナゾーンで働く攻撃時の誘発（C・T・7・バルチュリス・バロムレイズ・ダーク・ジオス）。
+- 本番前に：全テスト1回・CPU対戦（chromium が要る）1回。
 
 ## 引き継ぎ（2026-12-22 15:55Z・カード自動化・続き12の終わり）
 - ブランチ claude/jozai-14（main 未反映）。未自動 90枚（99.3%）。最後のコミット 821。
