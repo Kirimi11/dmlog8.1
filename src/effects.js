@@ -336,6 +336,8 @@ function cleanText0(e) {
   t = t.replace(/自分の、アンタップしている光のクリーチャー1体またはアンタップしている光のタマシードを1枚、タップしてもよい。/g, "自分のアンタップしている光のクリーチャーまたはタマシードを1つタップしてもよい。"); // 355：運搬の守護者 アル・ハコブ
   t = t.replace(/相手の墓地にあるクリーチャーと同じカード名の相手のクリーチャーを1体破壊する。/g, "【OGRVNAME】。"); // 355：嘆きの連鎖
   t = t.replace(/自分の墓地にあるナイト呪文または「S・トリガー」を持つ呪文1枚を、コストを支払わずに唱える。/g, "ナイト呪文または「S・トリガー」を持つ呪文を1枚、自分の墓地からコストを支払わずに唱える。"); // 356：魔光大帝ネロ・グリフィスIII世
+  t = t.replace(/相手のクリーチャーを1体選ぶ。相手はそれを自身の山札に加えてシャッフルし、自分はこのクリーチャーを山札に加えてシャッフルする。/g, "相手のクリーチャーを1体選び、持ち主の山札に加えてシャッフルする。このクリーチャーを自分の山札に加えてシャッフルする。"); // 358：劇の根源 マクガフィン
+  t = t.replace(/カードを1枚以上、相手の墓地から選んでもよい。相手はそれらを自身の山札に加えてシャッフルする。/g, "【OGRVDECK】。"); // 358：お清めトラップ
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -2748,6 +2750,7 @@ export function parseSentence2(s, ctx) {
     if (/^【RYUTEI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", cnt: ["lookPow:火"], add: -1 } }, tapf: null, cond: "見せた火のクリーチャーよりパワーの小さいクリーチャー", text: "その中の火のクリーチャー1体よりパワーの小さい相手のクリーチャーを1体破壊する。" }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "mana", bottom: false, tap: false, f: { civ: ["自然"], type: "クリーチャー" }, cond: "その中の自然のクリーチャー" }]; // 351
     if (/^【OGRVNAME】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameOppGrave: true }, tapf: null, cond: "相手の墓地のクリーチャーと同じ名前のクリーチャー", text: "相手の墓地にあるクリーチャーと同じカード名の相手のクリーチャーを1体破壊する。" }]; // 355
     if (/^【OSEL】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ。" }]; // 357：選ぶだけ（名前を覚える）
+    if (/^【OGRVDECK】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "grave", n: 99, upTo: true, may: true, to: "deck", shuf: true, f: {}, tapf: null, cond: "相手の墓地のカード（好きな数）", text: "相手の墓地のカードを好きな数選び、持ち主の山札に加えてシャッフルする。" }]; // 358
     if (/^【GRMORE】。?$/.test(String(s))) return [{ k: "gr", n: 1, per: "oppCrMore", may: false }]; // 339
     if (/^【HUMBOLT】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（表向きでシールド化）", text: "相手のクリーチャーを1体選び、表向きにしてシールド化する。" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャーと同じ名前のクリーチャー", text: "それと同じ名前を持つ相手のクリーチャーをすべて表向きにしてシールド化する。" }]; // 338
     { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
