@@ -141,6 +141,7 @@ const STAT = [
   [/^自分の(.{1,20}?)をバトルゾーンに出していなければ$/, (m) => ({ k: "enter", zero: true, fs: [parseFilter(m[1])] })],
   [/^自分の(.{1,20}?)が破壊されていれば$/, (m) => ({ k: "destroyed", fs: [parseFilter(m[1])] })],
   [/^自分のシールドが墓地に置かれていた場合$/, () => ({ k: "shGrave" })],
+  [/^カードがどこからでも自分の墓地に置かれていれば$/, () => ({ k: "graveIn" })], // 続き15：邪幽 ジャジーガイスト
   [/^(.{1,20}?)が自分のシールドゾーンから墓地に置かれていた場合$/, (m) => ({ k: "shGraveF", fs: [parseFilter(m[1])] })], // 548：結納の堕天ノシーレ
 ];
 
@@ -319,7 +320,7 @@ export function s5Watchers(card) {
       const st = STAT.map(([re, fn]) => [ct.match(re), fn]).find(([m]) => m);
       const stat = st ? st[1](st[0]) : null;
       const steps = pfx || condTxt || !stat ? man(`${pfx ? pfx + "：" : ""}${ct}、ターンの終わりに：${body}`) : bodySteps(body, { noThat: true });
-      out.push({ ev: "turn", ph: "end", side: !isEnd2 && sm[1] ? "me" : "each", zone, stat, once, turn, pfx, text: l0, steps });
+      out.push({ ev: "turn", ph: "end", side: (!isEnd2 && sm[1]) || (stat && stat.k === "graveIn") /* 続き15：自分のターンだけ（仮） */ ? "me" : "each", zone, stat, once, turn, pfx, text: l0, steps });
       continue;
     }
     // ---- ターンのはじめ・終わり ----
@@ -458,6 +459,7 @@ function statOk(stat, rec) {
   if (stat.k === "enter") return !rec.enter.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "destroyed") return rec.destroyed.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "shGrave") return rec.shGrave > 0;
+  if (stat.k === "graveIn") return (rec.graveIn || 0) > 0;
   if (stat.k === "shGraveF") return (rec.shGraveC || []).some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c))); // 548
   return false;
 }
@@ -485,6 +487,7 @@ export function s5Hits(prev, n, ctx) {
   entered.forEach((id) => n.cards[id].c && rec.enter.push(n.cards[id].c));
   destroyed.forEach((id) => rec.destroyed.push(prev.cards[id].c));
   rec.shGrave += shG.length;
+  rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
   if (!entered.length && !destroyed.length && !tapped.length && !g2b.length) return out;
