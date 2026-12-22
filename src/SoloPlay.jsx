@@ -3840,7 +3840,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は召喚以外の方法では出ないので、元のゾーンに残る`]; // 担当 常在2：ブルージャイアント・フルバーンアウト
         return;
       }
-      const zb = myRules().find((r) => (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && r.put && r.limit == null && r.eq == null && restrictHits(r, s.cards[id].c, "creature")));
+      const zb = myRules().find((r) => (!r.ownTurn || !(vs && vsTurnRef.current === "opp")) /* 328：自身のターン中だけの制限 */ && (r.act === "put" && restrictHits(r, s.cards[id].c, "put", fz, from === "use")) || (r.act === "creature" && r.put && r.limit == null && r.eq == null && restrictHits(r, s.cards[id].c, "creature")));
       if (zb) {
         s.exlMsg = [...(s.exlMsg || []), `行動の制限：${zb.text}。《${s.cards[id].n}》は出せないので、元のゾーンに残る`];
         if (from === "use") place(s, id, fz === "use" ? "hand" : fz, { force: true });
@@ -10985,6 +10985,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           steps[i] = { k: "h2wait", orig: x, text: x.text || x.cond || "" };
           break;
         }
+      }
+      // 328：《ボルシャック・大和・ドラゴン》「《ボルメテウス・武者・ドラゴン》の能力で相手のパワー6000以下のクリーチャーを1体破壊する時、かわりにパワー12000以下」
+      if (x.k === "oact" && x.to === "grave" && x.f && x.f.pmax === 6000 && /ボルメテウス・武者・ドラゴン/.test(String((f && f.name) || "")) && live.current.z.battle.some((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length && /《ボルメテウス・武者・ドラゴン》の能力によって、相手のパワー6000以下のクリーチャーを1体破壊する時、かわりに相手のパワー12000以下のクリーチャーを1体破壊する/.test(String(live.current.cards[b].c.e || "").normalize("NFKC")))) {
+        steps[i] = { ...x, f: { ...x.f, pmax: 12000 }, cond: String(x.cond || "").replace("6000", "12000"), text: String(x.text || "").replace("6000", "12000") };
+        continue; // 新しい手順で読み直す
       }
       // 担当 handes2：対戦で「見ないで選び、捨てさせる」の続きが捨てたカードを使う：相手の手札の名前をもらって、自分の画面でランダムに選ぶ
       if (x.k === "oact" && x.who === "rand" && x.zone === "hand" && !x.dynN && vs && oppSnapRef.current && h2NeedLast(steps, i)) {
