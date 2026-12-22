@@ -175,7 +175,7 @@ export function h2HoldKindOf(s, id, o, ctx) {
 }
 
 // 続きの手順で「捨てたカード」を使うか（見ないで選ぶ時に、自分の画面で選んで名前を覚えるため）
-export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2));
+export const h2NeedLast = (steps, i) => steps.slice(i + 1).some((y) => y && !y.skipped && (y.sameCost || y.maxLast || y.h2 || y.needSel || (y.k === "modes" && (y.options || []).some((o) => (o.steps || []).some((z) => z && z.needSel))))); // 続き14：needSel＝選んだカードの名前が要る（模倣の炎）
 
 // 自分の手順（墓地・手札から選ぶ・山札の上から置く）を、捨てたカードで決める。
 // 対戦で捨てたカードがわからない（捨てられなかった）ときは飛ばす（null）。一人回し（相手の手札がない）は条件を外して手で確認

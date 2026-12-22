@@ -11,7 +11,9 @@ const nk = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
 const LBL = /^(?:シビルカウント\d*|マナ武装\d*)[:：―−-]/;
 const cache = new Map();
 export function bswapLine(line) {
-  const s = nk(line).replace(/。$/, "").replace(LBL, "");
+  const s = nk(line).replace(/。$/, "").replace(LBL, "").replace(/^このクリーチャーがバトルする時、バトルしている相手のクリーチャーを持ち主の手札に戻してもよい$/, "このクリーチャーがバトルする時、かわりに相手クリーチャーを持ち主の手札に戻し"); // 続き14：ラブリー・ハート（戻せばバトルは行われない）
+  // 続き16：ベジタバッタ・パンツァー「これがNEO進化クリーチャーなら、バトルのかわりにその2体をそれぞれの持ち主のマナゾーンに置いてもよい」（neo：下にカードがある時だけ。いつも使う（仮））
+  if (/^このクリーチャーがバトルする時、これがNEO進化クリーチャーなら、バトルのかわりにその2体をそれぞれの持ち主のマナゾーンに置いてもよい$/.test(s)) return { vsOpp: false, foe: "mana", self: "mana", untap: false, ownPick: null, cond: null, neo: true, text: s };
   const m = s.match(/^このクリーチャーが(相手(?:の)?クリーチャーと)?バトルする時、(?:(自分の(?:自然|光|水|闇|火)のクリーチャーまたは(?:自然|光|水|闇|火)のタマシードが合計(\d+)つ以上あれば)、)?(?:バトルする)?かわりに、?(.+)$/);
   if (!m) return null;
   const act = m[4];

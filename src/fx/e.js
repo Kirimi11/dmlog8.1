@@ -43,6 +43,29 @@ function condE(w) {
 export function pre_e(s0, ctx) {
   const s = String(s0 || "").normalize("NFKC").replace(/\s+/g, "").replace(/。$/, "");
   let m;
+  if (/^相手は自分自身の手札、マナゾーン、墓地、バトルゾーンから、このバトルで負けたクリーチャーと同じ名前の自分自身のカードをすべて山札の一番下に置く$/.test(s)) // 続き14：エクスプロード・カタストロフィー（名前は SoloPlay の vsOact で bwinDiffRef.ln を入れる）
+    return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, loserName: true, f: {}, tapf: null, cond: "", text: "相手は、このバトルで負けたクリーチャーと同じ名前の自分のカードを、手札・マナゾーン・墓地・バトルゾーンからすべて山札の一番下に置く", steps: ["hand", "mana", "grave", "battle"].map((z) => ({ k: "all", from: z, to: "deck", bottom: true, may: false, f: { name: "" }, cond: "負けたクリーチャーと同じ名前のカード" })) }];
+  if (/^自分のマナゾーンにある裏向きのカードをすべてアンタップする$/.test(s)) return [{ k: "tapall", zone: "mana", f: {}, cond: "裏向きのカード", tap: false, may: false, downOnly: true }]; // 続き14：Dの寺院 タブラサ・チャンタラム
+  if ((m = s.match(/^自分の、?ドラグナーとマナゾーンにあるドラグナー・カードが合計(\d+)以上なら、このドラグハートをウエポン側に裏返し、自分の名前に《([^》]+)》とあるクリーチャーに装備してもよい$/))) { // 続き14：ガイアールの伝説（龍魂解放）
+    const g = 914001;
+    return [{ k: "if", c: { bmSum: { fb: { type: "クリーチャー", word: "ドラグナー" }, fm: { word: "ドラグナー" }, n: +m[1] } }, text: `自分のドラグナーとマナゾーンのドラグナー・カードが合計${m[1]}以上なら`, g }, { k: "flipself", may: true, soul: true, untap: false, text: "このドラグハートをウエポン側に裏返す（龍魂解放）", ig: g }, { k: "crossto", ifPrev: true, nameHas: m[2], text: `名前に《${m[2]}》とある自分のクリーチャーに装備する`, ig: g }];
+  }
+  if ((m = s.match(/^【BECOME:(\w+):(0|1)(:etb)?】$/))) { // 続き14：「このクリーチャーはその選んだクリーチャーになる」（SoloPlay の become。名前・能力・パワーをそのカードにし、期限で元に戻す）
+    const may = m[2] === "1";
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: may, may, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "このクリーチャーがなる相手のクリーチャー", text: `相手のクリーチャーを1体選${may ? "んでもよい" : "ぶ"}` }, { k: "become", until: m[1], etb: !!m[3], soft: may, text: `${m[1] === "turn" ? "このターンの終わり" : "次の相手のターンの終わり"}まで、このクリーチャーは選んだクリーチャーになる` }];
+  }
+  if ((m = s.match(/^(?:G\.R\.D\.[:：])?相手は自身の超GRの上から(\d+)枚目を横向きにする$/))) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手は自分の超GRの上から${m[1]}枚目を横向きにする`, steps: [{ k: "decksw", zone: "gr", pos: +m[1] - 1, text: `超GRの上から${m[1]}枚目を横向きにする` }] }]; // 続き14：G.R.QX.
+  if (s === "相手の山札または超GRのどちらかを選ぶ") return [{ k: "modes", n: 1, text: "相手の山札と超GRのどちらの上から1枚目を、相手のマナゾーンに置くか（置かなくてもよい）", options: [["deck", "山札"], ["gr", "超GR"]].map(([z, w]) => ({ text: `相手の${w}の上から1枚目をマナゾーンへ`, steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手は自分の${w}の上から1枚目をマナゾーンに置く`, steps: [{ k: "zonetop", zone: z, to: "mana", text: `${w}の上から1枚目をマナゾーンに置く` }] }] })).concat([{ text: "置かない", steps: [] }]) }]; // 続き14：G.R.QX.
+  if (s === "そうしたら、その選んだ方の上から1枚目を、持ち主のマナゾーンに置いてもよい") return [{ k: "note", text: "（上の選択で処理した）" }];
+  if ((m = s.match(/^(?:5\.S\.D\.[:：])?相手は自身の山札の上から(\d+)枚目を横向きにする$/))) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手は自分の山札の上から${m[1]}枚目を横向きにする`, steps: [{ k: "decksw", pos: +m[1] - 1, text: `山札の上から${m[1]}枚目を横向きにする` }] }]; // 続き14：極楽轟破5.S.トラップ（SoloPlay の decksw）
+  if ((m = s.match(/^(?:その|この)ターン、自分のクリーチャーすべての種族に([^、。]+?)を追加する$/))) return [{ k: "raceadd", race: m[1], until: "turn", text: `このターン、自分のクリーチャーすべての種族に${m[1]}を追加する` }]; // 続き14：獣軍隊 フォック（SoloPlay の raceadd。become と同じ cp で期限に戻す）
+  if (/^それがクリーチャーなら、それが超次元ゾーンを離れるまで、このクリーチャーはそのクリーチャーになる$/.test(s)) return [{ k: "become", until: "leave", needCre: true, needSel: true, text: "それがクリーチャーなら、このクリーチャーはそのクリーチャーになる（このクリーチャーが離れるまで。相手の超次元ゾーンを離れたら手で戻す）" }]; // 続き14：模倣の炎 ボルメテウス・エコー（選んだカードは oppSel）
+  if (/^他のクリーチャーすべてを、ランダムなスーパーレアのクリーチャーに変身させる$/.test(s)) return [{ k: "polyall", rarity: "SR", text: "他のクリーチャーすべてを、ランダムなスーパーレアのクリーチャーに変身させる" }]; // 続き14：アクア・パリン（SoloPlay の polyall・相手の分は polyset で相手の画面）
+  if (/^進化クリーチャーではない、「ブロッカー」を持つクリーチャーを1体、自分の手札からバトルゾーンにタップして置いてもよい$/.test(s)) return [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: true, f: { type: "クリーチャー", noEvo: true, kw: "ブロッカー" }, cond: "タップして置く、進化ではない「ブロッカー」を持つクリーチャー" }]; // 続き14：デジロン
+  if (/^そうした場合、このクリーチャーを自分の手札に戻し、かわりに、タップして置いたクリーチャーが攻撃クリーチャーとバトルする$/.test(s)) return [{ k: "blkswap", ifPrev: true, text: "このクリーチャーを手札に戻し、置いたクリーチャーがかわりに攻撃クリーチャーとバトルする" }]; // 続き14：デジロン（SoloPlay の blkswap）
+  if ((m = s.match(/^(?:そうした場合、)?ゲーム外から、自分の《([^》]+)》以外の([^、。]+?)すべての上に《([^》]+)》を1枚ずつ置く$/))) return [{ k: "outevo", notName: m[1], word: m[2], name: m[3], ifPrev: /^そうした場合/.test(s), text: `ゲーム外から、自分の《${m[1]}》以外の${m[2]}すべての上に《${m[3]}》を1枚ずつ置く（進化）` }]; // 続き14：超電星クリスタル・ドライランサー（SoloPlay の outevo）
+  if (/^次の、?相手のターンの終わりまで、その置いたカードが持つ能力をすべて、このクリーチャーに与える$/.test(s)) return [{ k: "giveabil", until: "oppend", text: "次の相手のターンの終わりまで、マナゾーンに置いたカードの能力をすべて、このクリーチャーに与える" }]; // 続き14：MAX-Gジョラゴン（SoloPlay の giveabil。cp で期限に戻す）
+  if (s === "【MEMOTTA】") return [{ k: "memotta", text: "シールド化したのが進化ではないクリーチャーなら、このクリーチャーはそのクリーチャーになる（ブロッカー・ターンの終わりにアンタップ・そのシールドが離れたら手札へ、を持つ）" }]; // 続き14：秘王邪伏 メモッタ
   if ((m = s.match(/^【E:RNDSHG(\d+)】$/))) return [{ k: "all", from: "shield", to: "grave", rnd: +m[1], f: {}, cond: `シールド${m[1]}つ（相手が選ぶ：ランダム）`, may: false, text: `相手が自分のシールドを${m[1]}つ選び（ランダム）、墓地に置く` }];
   if (s === "【E:MOVEDCR】") return [{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, onlyMoved: true, etb: true, cond: "こうして墓地に置いたクリーチャー", may: false, text: "こうして墓地に置いたクリーチャーをすべて出す" }];
   if (s === "【E:SHLOOK】") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見るシールド（手札に加える・S・トリガーは使えない）", text: "自分のシールドを1つ見て、手札に加える（S・トリガーは使えない）" }];
@@ -109,6 +132,7 @@ export function extra_e(s0, ctx) {
   if (/^そのプレイヤーは(?:、)?バトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする$/.test(s))
     return [{ k: "reshuffle", text: "選んだプレイヤーは、バトルゾーン・手札・墓地のカードをすべて山札に加えてシャッフル" }];
   // 「そのカードの、出た時にトリガーする能力を、自分が1つ使ってもよい。その後、そのカードを持ち主の山札の下に置く」（深淵の壊炉 マーダン＝ロウ）
+  { const um = s.match(/^自分の(.+?クリーチャー)1体につき、そのクリーチャーが出た時にトリガーする能力を1つ使ってもよい$/); if (um) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "sel", f: parseFilter(um[1]), cond: `「出た時」の能力を使う自分の${um[1]}（1体につき1つ）` }, { k: "useetb", all: true, ifPrev: true, text: "選んだクリーチャーの「出た時」の能力を、1体につき1つ使う" }]; } // 続き14：イミッシュ・イツァヤナ
   if (/^そのカードの、出た時にトリガーする能力を、自分が1つ使ってもよい$/.test(s)) return [{ k: "useetb", may: true, text: "選んだカードの「出た時」の能力を使う" }];
   if (/^その後、そのカードを持ち主の山札の下に置く$/.test(s)) return [{ k: "movedto", to: "deck", bottom: true, text: "選んだカードを持ち主の山札の下へ" }];
   // 使う時・盤面で処理する文（SoloPlay の selfStrigCond・altCostE・oniEndOf・shieldDiscountOf）は、唱えた時の手順にはしない
@@ -127,6 +151,7 @@ const linesOf = (card) => [card, ...((card && card.b) || [])].flatMap((f) => Str
 // 自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）→ 条件の文（if の c に使う）か null
 export function selfStrigCond(card) {
   for (const l of linesOf(card)) {
+    if (/^このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。?$/.test(l)) return "このターン、相手のクリーチャーがコストを支払わずに出ていたら"; // 続き14：原死殻と宙星始の決断（oppFreeCr）
     const m = l.match(/^(?:革命\d+[:：])?(.+?)(?:なら|あれば)、自分のシールドゾーン(?:にある|から手札に加える)この(?:呪文|カード|クリーチャー)に「S・トリガー」を与える。?$/);
     if (m) return m[1];
   }

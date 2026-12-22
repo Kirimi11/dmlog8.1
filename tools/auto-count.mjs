@@ -19,7 +19,7 @@ const texts = JSON.parse(fs.readFileSync(R + "public/cards-text.json", "utf8"));
 const cards = JSON.parse(fs.readFileSync(R + "public/cards.json", "utf8"));
 const byName = new Map((Array.isArray(cards) ? cards : Object.values(cards)).map((x) => [x.n, x]));
 const MODES = [...new Set((E.trigKindsS1 ? E.trigKindsS1() : ["creature", "attack", "leave", "destroy", "start", "end"]).concat("spell"))];
-const WATCH = ["enterWatchers", "leaveWatchers", "manaWatchers", "shieldWatchers", "bwinWatchers", "oppUseWatchers", "oppDiscardWatchers"].filter((k) => typeof E[k] === "function");
+const WATCH = ["enterWatchers", "leaveWatchers", "manaWatchers", "shieldWatchers", "bwinWatchers", "oppUseWatchers", "oppDiscardWatchers", "allyAtkWatchers", "eqAtkWatchers", "eqDestroyWatchers", "eqBwinWatchers"].filter((k) => typeof E[k] === "function");
 // 続き6：現実の世界のことを聞く条件（読めたら・会場・天気・カラオケの点数）は、人に聞くのが正しい処理なので数えない
 const REAL_ASK = /読めたら$|読めたなら$|この会場に.+(?:いれば|いなければ)$|雨が降って|^点数がN?\d*点以上なら$/;
 // 続き7：「その数字と同じコストの相手の〜」は、数字を宣言した後に読み直して自動で処理する（SoloPlay の declare と同じ読み方）

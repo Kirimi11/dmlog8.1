@@ -87,6 +87,7 @@ export function extra_a12(s0) {
 
   // 「色災」の頂 カラーレス・レインボー（天上天下輪廻天頂）
   if (/^カードを各文明1枚ずつ、自分の墓地から選ぶ$/.test(s)) return [{ k: "pick", from: "grave", n: 5, upTo: true, may: false, to: "sel", difCiv: true, f: {}, cond: "各文明のカード（文明ごとに1枚ずつ）" }];
+  if (/^自分のシールドを好きな数選び、表向きにする$/.test(s)) return [{ k: "pick", from: "shield", n: 99, upTo: true, may: false, downOnly: true, to: "flipup", f: {}, cond: "表向きにする自分のシールド（好きな数）" }]; // 続き14：超天使 ゴルドラン・ゴルギーニ（続く a12rainbow はシールドの分も）
   if (/^その中からクリーチャーをすべて出し、残りを手札に加える$/.test(s)) return [{ k: "fxa", op: "a12rainbow", text: "その中からクリーチャーをすべて出し、残りを手札に加える" }];
 
   return null;
@@ -120,8 +121,8 @@ export function fxa12Run(x, api) {
   switch (x.op) {
     case "a12rainbow": {
       // 選んだカードのうち、進化でないクリーチャーはバトルゾーンへ（出た時を使う）、残りは手札へ
-      const ids = moved.filter((id) => (s0.z.grave || []).includes(id));
-      if (!ids.length) return api.flash(`${x.text}：選んだカードがありません`, 3000), [];
+      const ids = moved.filter((id) => (s0.z.grave || []).includes(id) || ((s0.z.shield || []).includes(id) && s0.cards[id].up)); // 続き14：表向きにしたシールドの中から（ゴルドラン・ゴルギーニ）
+      if (!ids.length) return moved.length ? [] : (api.flash(`${x.text}：選んだカードがありません`, 3000), []); // 続き14：条件を満たさず表向きにしなかった時（山札から置いた裏向きのシールドだけ）は黙って終わる
       const cr = ids.filter((id) => api.isCreature(s0.cards[id].c) && !/進化/.test(s0.cards[id].c.t || ""));
       const rest = ids.filter((id) => !cr.includes(id));
       api.change(`効果：${cr.length ? `${cr.map((id) => nm(s0, id)).join("")}を出し` : ""}${cr.length && rest.length ? "、" : ""}${rest.length ? `${rest.map((id) => nm(s0, id)).join("")}を手札に加える` : ""}`, (s) => {
@@ -137,7 +138,7 @@ export function fxa12Run(x, api) {
       const sf = api.spellFaceOf(s0.cards[id].c);
       if (!sf) return api.flash(`${nm(s0, id)}はツインパクトではないので唱えられません`, 3000), [];
       const cost = api.costOf(sf) || 0;
-      if (cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
+      if (!x.free && cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
       return [api.mkEff(id, s0.cards[id].n, [{ k: "self", to: "cast", spellSide: true, stay: true, src: id }], "spell")];
     }
     case "a12evoTop": {

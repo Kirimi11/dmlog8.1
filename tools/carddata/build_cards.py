@@ -124,6 +124,7 @@ for l in open(src,encoding='utf-8'):
     parts=parse_stats(rows,raws)
     if not parts: bad+=1; continue
     page=unicodedata.normalize('NFC',r['url'].split('/',3)[3].replace('+',' ')).strip('《》')
+    if '》' in page or '《' in page: bad+=1; continue  # 続き18：「《カード名》になる」のような用語のページはカードではない
     key=re.sub(r'[\s~〜～・=＝]','',unicodedata.normalize('NFKC',page).lower())
     if key in seen: continue
     seen.add(key)

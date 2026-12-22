@@ -139,7 +139,7 @@ export function eqAtkWatchers(card) {
   const out = [];
   for (const l of ls) {
     // 「そのクリーチャー」は攻撃しているクリーチャー（allyAtkWatchers の読み方と同じ）
-    const r = allyAtkWatchers({ ...card, e: l.replace(EQ_ATK, "自分のクリーチャーが攻撃する時、") });
+    const r = allyAtkWatchers({ ...card, e: l.replace(EQ_ATK, "自分のクリーチャーが攻撃する時、").replace(/そうした場合、これをクロスしたクリーチャーを破壊する。/g, "そうした場合、そのクリーチャーを破壊する。") }); // 続き13：雷刃 ブシドー・スピリット（クロスしたクリーチャー＝攻撃しているクリーチャー）
     for (const d of r) {
       if (!d.steps.length || d.steps.every((y) => y.k === "manual")) continue;
       // 「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー（攻撃しているクリーチャーではない）。相手に頼む文になった攻撃クリーチャーへの効果も使わない

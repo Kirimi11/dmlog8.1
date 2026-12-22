@@ -1,0 +1,135 @@
+// 続き18：G・リンクを3枚・4枚にも広げる（中央G・リンク「黒幕」・トライ・G・リンク《破壊神デス》・4体神《神王マクベス》）
+// リンクは各カードの link（相手のカードの id）をたどった「まとまり」で見る。2枚の時はおたがいを指し、3枚目は今いるカードを指す。
+//   linkGrp(s, id)       … id とリンクしているバトルゾーンのカードの Set（id をふくむ）
+//   isLinked(s, id)      … ほかのカードとリンクしているか
+//   linkMax(s, ids)      … そのまとまりがリンクできる上限（4体神 4・中央／トライ 3・ほか 2）（仮：となりの位置までは見ない）
+//   glinkCands(s, id, gl, hasKw) … 出たクリーチャー id がリンクできるゴッド
+//   glinkGroupFx(s, pre, afterId) … リンクして増えたまとまりで新しく満たした「〜でリンクした時」「〜体神になった時」の手順 [{ id, steps, text }]
+//   metalRelink(s, goneId) … 《破壊神デス》が離れた時の《龍神メタル》（3体がリンクしていて）：リンクし直せる [{ metal, heavy }]
+
+const txt = (c) => String((c && c.c && c.c.e) || "").normalize("NFKC");
+const inBattle = (s, id) => id != null && (s.z.battle || []).includes(id) && s.cards[id];
+
+export function linkGrp(s, id) {
+  const grp = new Set(id == null ? [] : [id]);
+  if (!inBattle(s, id)) return grp;
+  let more = true;
+  while (more) {
+    more = false;
+    for (const b of s.z.battle) {
+      const l = s.cards[b] && s.cards[b].link;
+      if (l == null || !inBattle(s, l)) continue;
+      if (grp.has(b) && !grp.has(l)) (grp.add(l), (more = true));
+      if (grp.has(l) && !grp.has(b)) (grp.add(b), (more = true));
+    }
+  }
+  return grp;
+}
+
+export const isLinked = (s, id) => linkGrp(s, id).size > 1;
+
+const glLine = (c) => txt(c).split("\n").map((x) => x.trim()).find((x) => /^(?:左|右|中央|トライ・)?G・リンク/.test(x)) || "";
+
+export function linkMax(s, ids) {
+  const ls = [...ids].map((g) => glLine(s.cards[g]));
+  if (ls.some((l) => /上側|下側/.test(l))) return 4; // 神王（タイタス・オセロー・リア・マクベス）
+  if (ls.some((l) => /^(?:中央G・リンク|トライ・G・リンク)/.test(l) || /その間/.test(l))) return 3;
+  return 2;
+}
+
+// gl は glinkOf の結果、hasKw(card, kw) は「右G・リンク」などを持つか
+export function glinkCands(s, id, gl, hasKw) {
+  if (!gl || !inBattle(s, id)) return [];
+  const mine = linkGrp(s, id);
+  return s.z.battle.filter((g) => {
+    if (g === id || mine.has(g) || !s.cards[g] || s.cards[g].up === false) return false;
+    const w = s.cards[g];
+    if (!(gl.names.includes(w.n) || (gl.kws || []).some((k) => hasKw(w.c, k)))) return false;
+    const grp = linkGrp(s, g);
+    if (grp.size < 2) return true;
+    const all = new Set([...grp, ...mine]);
+    if (all.size > linkMax(s, all)) return false;
+    // 中央G・リンクのゴッドがいるまとまりには、その中央のゴッドの横にリンクする（左右のゴッドどうしの外側にはつながない）
+    const mid = [...grp].find((x) => /^中央G・リンク/.test(glLine(s.cards[x])));
+    return mid == null || mid === g;
+  });
+}
+// 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
+export const multiLink = (s, id) => /^トライ・G・リンク|その間/.test(glLine(s.cards[id]));
+
+// pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
+export function glinkGroupFx(s, pre, afterId) {
+  const grp = linkGrp(s, afterId);
+  const out = [];
+  for (const g of grp) {
+    const c = s.cards[g];
+    for (const l of txt(c).split("\n").map((x) => x.trim())) {
+      let m;
+      let hit = null;
+      let body = "";
+      if ((m = l.match(/^このクリーチャーがカード(\d+)枚でリンクした時、(.+)$/))) (hit = (n) => n >= +m[1]), (body = m[2]);
+      else if ((m = l.match(/^このクリーチャーが(\d+)体神になった時、(.+)$/))) (hit = (n) => n >= +m[1]), (body = m[2]);
+      else if ((m = l.match(/^このクリーチャーは、((?:《[^》]+》と?)+)の\d体とリンクした時、(.+)$/))) {
+        const names = [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
+        const has = (set) => names.every((nm) => [...set].some((x) => x !== g && s.cards[x] && s.cards[x].n === nm));
+        hit = (n, set) => has(set);
+        body = m[2];
+      }
+      if (!hit) continue;
+      const was = pre.find((p) => p.has(g)) || new Set([g]);
+      if (hit(grp.size, grp) && !hit(was.size, was)) out.push({ id: g, text: l, body });
+    }
+  }
+  return out;
+}
+
+// 「黒幕」の「このクリーチャーは各プレイヤーのシールドをすべてブレイクする」は、相手のと自分のを分けて
+export function glinkBodySteps(body, parse) {
+  const b = String(body || "").replace(/。$/, "");
+  if (/^このクリーチャーは各プレイヤーのシールドをすべてブレイクする$/.test(b)) {
+    return [...parse("相手のシールドをすべてブレイクする。"), ...parse("自分のシールドをすべてブレイクする。")];
+  }
+  return parse(b + "。");
+}
+
+// 《龍神メタル》：「このクリーチャー、《龍神ヘヴィ》、《破壊神デス》の3体がリンクしていて《破壊神デス》がバトルゾーンを離れた時、このクリーチャーを《龍神ヘヴィ》とリンクしてもよい」
+// before は離れる前の盤面
+export function metalRelink(before, goneId) {
+  const gone = before.cards[goneId];
+  if (!gone || !inBattle(before, goneId)) return [];
+  const grp = linkGrp(before, goneId);
+  const out = [];
+  for (const g of grp) {
+    const w = before.cards[g];
+    const m = txt(w).match(/このクリーチャー、《([^》]+)》、《([^》]+)》の3体がリンクしていて《([^》]+)》がバトルゾーンを離れた時、このクリーチャーを《([^》]+)》とリンクしてもよい/);
+    if (!m || gone.n !== m[3] || grp.size < 3) continue;
+    const heavy = [...grp].find((x) => before.cards[x] && before.cards[x].n === m[4]);
+    if (heavy != null) out.push({ metal: g, heavy });
+  }
+  return out;
+}
+
+// 続き19：中央G・リンク「このクリーチャーまたは自分の他のゴッドを出す時、自分の好きな数のゴッドからカードを1枚ずつリンクを外してもよい」
+// centralUnlink(s, id)：id（いま出たゴッド）で外せる時、外せるカードのまとまり [[id…]]（2枚以上のまとまりごと）。外せなければ []
+const isGod = (c) => !!c && !!c.c && (c.c.r || []).some((r) => /ゴッド/.test(r));
+const isCentral = (c) => /^中央G・リンク/.test(glLine(c)) && /リンクを外してもよい/.test(glLine(c));
+export function centralUnlink(s, id) {
+  const me = inBattle(s, id);
+  if (!me || !isGod(me)) return [];
+  if (!isCentral(me) && !(s.z.battle || []).some((b) => b !== id && s.cards[b] && s.cards[b].up !== false && isCentral(s.cards[b]))) return [];
+  const seen = new Set();
+  const out = [];
+  for (const b of s.z.battle) {
+    if (seen.has(b) || !s.cards[b]) continue;
+    const g = linkGrp(s, b);
+    g.forEach((x) => seen.add(x));
+    if (g.size >= 2) out.push([...g]);
+  }
+  return out;
+}
+// unlinkOne(s, x)：x をまとまりから外す（s.cards を書きかえる）。x を指していたカードも外す（中央が外れたら左右も別々になる）
+export function unlinkOne(s, x) {
+  if (!s.cards[x]) return;
+  s.cards[x] = { ...s.cards[x], link: null };
+  for (const b of Object.keys(s.cards)) if (s.cards[b] && s.cards[b].link != null && String(s.cards[b].link) === String(x)) s.cards[b] = { ...s.cards[b], link: null };
+}
