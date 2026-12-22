@@ -52,6 +52,7 @@ export function extra_b4(s0, ctx) {
   const s = String(s0 || "").trim();
   let m;
   // 「ターンの残りをとばす」（終末の時計 ザ・クロック・次元波導魔法 HAL・偽代助演 スケプティック）
+  if (/^【AFTERKILL】。?$/.test(s)) return [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }]; // 続き16：怪魔城 ポチョムキン
   if (/^その攻撃の後、(?:その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", afterAtk: true, text: "その攻撃の後、ターンの残りをとばす（そのターンの終わりの効果も起きない）" }]; // 436：完全不明（相手の攻撃が終わってから）
   if (/^(?:その後、)?(?:この|その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }];
   if (/^(?:その後、)?(?:この|その)?ターンの残りをとばしてもよい。?$/.test(s)) return [{ k: "modes", n: 1, text: "ターンの残りをとばすか選ぶ", options: [{ text: "とばす", steps: [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }] }, { text: "とばさない", steps: [] }] }]; // 常在2：終末の監視者 ジ・ウォッチ
@@ -113,6 +114,12 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "afterKill": {
+      // 続き16：相手の攻撃の後に、攻撃したクリーチャーを破壊する（相手の画面の「攻撃の後」の予約に入れてもらう）
+      if (api.oppTurn && api.vs) api.send({ t: "afterkill", by: (s0.cards[x.src] && s0.cards[x.src].n) || "" });
+      else if (api.oppTurn) api.flash(`${nm(x.src)}：一人回しでは、攻撃の後に相手のクリーチャーを手で破壊してください`, 4000);
+      return [];
+    }
     case "skipturn": {
       // 相手のターン（S・トリガーなど）：対戦では相手に知らせて、相手のターンの残りをとばしてもらう
       if (api.oppTurn) {
