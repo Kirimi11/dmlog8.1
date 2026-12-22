@@ -1976,6 +1976,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 盤面を変える操作。label は履歴に出す説明。続けて呼んでも前の操作のあとの盤面から変える
   // 担当 e：シールドが離れた時（オシオキムーン）・このターンにシールドが置かれた・マナに置いた時のアンタップ（カサブランカ・コンダマ）
+  const awlSeenRef = useRef(new Set()); // 続き5：「〜がある時、裏返しリンクさせる」を待機に入れた（カード:ターン）
   const eCheck = (prev, n) => {
     if (n.z.shield.some((id) => !prev.z.shield.includes(id))) (n.shPutT = n.turn), (n.shPutK = `${n.turn}:${vsTurnRef.current || "me"}`); // shPutK：相手のターン中かも分ける
     // 「カードを1枚以上自分の山札の上から墓地に置いた時、その中から1枚を手札に戻してもよい」（邪粋 ナグリアイ＝バイブス）
@@ -1992,6 +1993,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cx = n.z.battle.filter((g) => n.cards[g].cross != null && n.cards[g].cross !== (prev.cards[g] && prev.z.battle.includes(g) ? prev.cards[g].cross : undefined) && n.z.battle.includes(n.cards[g].cross)).map((g) => n.cards[g].cross);
       const effs = cx.filter((t) => n.cards[t].up !== false && n.cards[t].c && !(n.cards[t].seal || []).length && /(?:^|\n)\s*このクリーチャーにクロスギアをクロスする時、自分の山札の上から1枚目を、?タップして自分のマナゾーンに置く/.test(String(n.cards[t].c.e || "").normalize("NFKC"))).map((t) => mkEff(t, n.cards[t].n, [{ k: "top", n: 1, to: "mana", tap: true, src: t }], "crossed"));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+    }
+    // 続き5：「V覚醒リンク／GP覚醒リンク：（バトルゾーンに）自分の《A》と《B》がある時、それら1体ずつとこのクリーチャーを裏返しリンクさせる」（勝利のプリンプリン・頂上の王龍 ヴィル・ド・テラ・愛しい場所…）
+    if (opt.auto) {
+      n.z.battle.forEach((b) => {
+        const cb = n.cards[b];
+        if (!cb || cb.up === false || !cb.c || cb.flipFrom || (cb.seal || []).length) return;
+        const m = String(cb.c.e || "").normalize("NFKC").match(/(?:V|GP)覚醒リンク\s*[:：]\s*(?:バトルゾーンに)?自分の((?:《[^》]+》(?:と|、)?)+)がある時、それら1体ずつとこのクリーチャーを裏返しリンクさせる/);
+        if (!m) return;
+        const names = [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
+        if (!names.every((nm) => n.z.battle.some((x) => x !== b && n.cards[x] && n.cards[x].up && n.cards[x].n === nm))) return;
+        const key = `${b}:${n.turn}`;
+        if (awlSeenRef.current.has(key)) return;
+        awlSeenRef.current.add(key);
+        setTimeout(() => queueRef.current && queueRef.current([mkEff(b, cb.n, [{ k: "awlink", names, src: b, text: `覚醒リンク：${names.map((x) => `《${x}》`).join("")}がそろったので、裏返してリンク` }], "awlink")]), 0);
+      });
     }
     // 586：《激沸騰！オンセン・ガロウズ》「自分のターン中、自分の水または火の、進化ではないクリーチャーが召喚によって出た時、そのクリーチャーを表向きにして山札の上に置いてもよい。そうしたら、そのクリーチャーを山札の上から出す」
     if (opt.auto && (!vs || vsTurnRef.current !== "opp")) {
@@ -10893,6 +10909,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.z.battle = s.z.battle.filter((b) => !partners.includes(b));
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: ac.n, c: ac.c }, cells: partners, under: [...(s.cards[x.src].under || []), ...partners] };
         });
+        { // 続き5：裏返した面の「このフィールド（クリーチャー）がGP覚醒リンクした時、〜」（エンジョイプレイ! みんなの遊び場! GANG PARADE!）
+          const lk = String(other.e || "").normalize("NFKC").match(/この(?:フィールド|クリーチャー)が(?:GP|V)?覚醒リンクした時、([^\n]+)/);
+          const st2 = lk ? parseBody(lk[1]) : [];
+          if (st2.length && !st2.some((y) => ["manual", "opp", "ask"].includes(y.k))) return [mkEff(x.src, other.n, st2.map((y) => ({ ...y, src: x.src })), "awlinked")];
+        }
         return [];
       }
       case "unlink": {
