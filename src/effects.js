@@ -770,6 +770,7 @@ export function parseFilter(phrase) {
   // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
   p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)にある/, "").replace(/^バトルゾーンの(?=.)/, ""); // 302：「墓地の〜」「マナゾーンの〜」は消さない（場所を取り違えるので）
   if (p === "もう" || p === "残り") return {};
+  p = p.replace(/ゴッド・ノヴァ\s*OMG/g, "ゴッド・ノヴァ"); // 352：逆襲の神類 イズモ R（種族名の空白）
   { const nl = p.match(/^((?:《[^》]+》(?:、|または|あるいは|か)){1,}《[^》]+》)$/); if (nl) return { nameAny: [...nl[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) }; } // 308：「《A》または《B》」
   p = p.replace(/^(コスト\d+(?:以下|以上))で(?=カードに能力|能力)/, "$1の"); // 308：無記のイザナイ ウェンディゴ・アパッチ
   // 303：言い方のゆれをまとめる
@@ -3189,6 +3190,7 @@ function parseBody0(text) {
   // 下に置く手順：置く先はこのクリーチャー。「進化元になれるカード」は進化元の条件で選ぶ
   steps.forEach((x) => {
     if (x.k === "pick" && x.f && x.f.loose && /^ランダムな/.test(x.cond || "")) { const g = parseFilter(String(x.cond).replace(/^ランダムな/, "")); if (!g.loose) { x.f = g; x.rnd = true; } } // 348：「ランダムなクリーチャー」「ランダムなゴッド」（自分のゾーンからランダムに）
+    { const mc = x.k === "pick" && x.f && x.f.loose && String(x.cond || "").match(/^(?:こうして破壊した(?:エレメント|カード|クリーチャー)|(?:そのようにして|こうして)手札に戻した[^、。]{1,12}|その?Jトルネードされたクリーチャー)のコストの合計以下のコストを持つ(.+)$/); if (mc) { const g = parseFilter(mc[1]); if (!g.loose) x.f = { ...g, dyn: { key: "max", cnt: ["movedCost"] } }; } } // 352：バーサス＝ザ＝デッドマン・ダンダルダBB・ダンダリバン（動かしたカードのコストの合計）
     if (x.k === "pick" && x.from === "look" && x.f && x.f.loose && /^(?:それ以外|残り)のカード$/.test(x.cond || "")) x.f = {}; // 351：霊騎レングストン（見たカードの残りすべて）
     if (x.k === "pick" && x.f && x.f.loose && /^自分の(マナゾーン|墓地)にあるクリーチャーと同じ名前を持つクリーチャー$/.test(x.cond || "")) x.f = { type: "クリーチャー", nameZone: /マナ/.test(x.cond) ? "mana" : "grave" }; // 349：超炎怒 アゲブロム
     if (x.k === "pick" && x.f && x.f.loose && /^このクリーチャーと同じ種族(?:を|の)/.test(x.cond || "")) { const w = String(x.cond).replace(/^このクリーチャーと同じ種族(?:を(?:もつ|持つ)|の)/, ""); const g = w ? parseFilter(w) : {}; if (!g.loose) x.f = { ...g, srcRace: true }; } // 349：このクリーチャーと同じ種族を持つ（SoloPlay の resolveDyn で種族を入れる）
