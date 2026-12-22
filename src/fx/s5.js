@@ -388,6 +388,7 @@ export function s5Watchers(card) {
     else if (/バトルは行われない|その攻撃を中止|相手のシールドを\d(?:枚|つ)ブレイクする|ターンを終了|ゲームに負け/.test(body)) steps = man(body);
     else if (opts.length) steps = man(`${body}${opts.map((o) => `／${o}`).join("")}`);
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
+    if ((d.ev === "atked" || d.ev === "oatk") && Array.isArray(steps)) steps = steps.map((y) => (y && y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き16：相手の攻撃の時の「攻撃を中止する」は相手の攻撃（クリスタル・ファランクス）
     if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) })) || man(`${pfx}：条件を満たしていれば、${body}`);
     if (condTxt) steps = man(`${condTxt}なら、${body}`);
     // 続き15：バイオ・K（手札で働く「ブロックされなかった時」。このカードを捨てたら本文。封魔サルバドル・奇術ロボ・ジェントルマン・霊騎ゼブルス・シャーマン・フレア・フュージョン・ドラグーン・とんがり頭のブレモ）
