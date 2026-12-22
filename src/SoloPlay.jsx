@@ -10851,7 +10851,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      skipIf = false;
+      if (x.k !== "note" || x.memo) skipIf = false; // 345：注意書き（「ただし、S・トリガーは使えない」）は「そうしたら」の判定を変えない
       // 担当 jagaist：「手札をN枚捨ててもよい。そうしたら、〜」：手札がN枚より少なければ捨てられず、「そうしたら」以降もしない（公式Q&A 2023.7.21）
       if (x.k === "pick" && x.exact && x.from === "hand" && live.current.z.hand.length < (x.n || 1)) {
         flash(`手札が${x.n}枚ないので捨てられません（「そうしたら」以降もしません）`, 3500);
