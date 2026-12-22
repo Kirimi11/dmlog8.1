@@ -751,6 +751,8 @@ const discSaveN = (c, inSh) => {
   if (!inSh && /(?:^|\n)\s*自分のシールドがブレイクされる時、かわりに自分のクリーチャーを1体タップしてもよい/.test(e)) return { n: 1, tap: true };
   return null;
 };
+// 464：城の置換「この城を付けて要塞化したシールドが（他の城によって要塞化されていなければ）相手のクリーチャーにブレイクされる時、かわりに自分の（他の）シールドを1枚手札に加えてもよい」（ハッスル・キャッスルなど5枚）
+const CASTLE_SW_RX = /この城を付けて要塞化したシールドが(?:他の城によって要塞化されていなければ、そのシールドが)?相手のクリーチャーにブレイクされる時、(?:そのシールドが他の城によって要塞化されていなければ、)?かわりに(?:自分の|他の)シールドを1(?:枚|つ)手札に加えてもよい/;
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー") || /(?:^|\n)(?:このクリーチャーがバトルゾーンにある間、)?自分のシールドが1枚ブレイクされる(?:時|とき)、かわりにこのクリーチャーを(?:破壊し|自分の墓地に置い)てもよい/.test((c && c.e) || ""); // 301：光封樹・光器ナスターシャ（シールド・セイバーと同じ）
 const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面（再読み込みから続ける）
 // 担当 hunt4：見えないところ同士の動き（山札・シールド→手札、手札→山札・シールドなど）は名前を伏せて「山札から1枚を手札へ」のように送る
@@ -8580,6 +8582,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ids = [castle];
         }
       }
+      // 464：城の置換（ハッスル・キャッスルなど）：守る側が「使う」を選んでいれば、要塞化したシールドのかわりに他のシールドを手札に加える（ブレイクではないのでS・トリガーは使えない）
+      const swapNoTrig = [];
+      if (!go && st.oppAtk && st.oppAtk.castleSw && ids.length) {
+        ids = ids.map((id) => {
+          const cs = st.z.battle.filter((b) => st.cards[b].fort === id && st.cards[b].c);
+          if (cs.length !== 1 || !CASTLE_SW_RX.test(String(st.cards[cs[0]].c.e || "").normalize("NFKC"))) return id;
+          const alt = st.z.shield.find((x) => !ids.includes(x) && !swapNoTrig.includes(x) && !st.z.battle.some((b) => st.cards[b].fort === x));
+          if (alt == null) return id;
+          swapNoTrig.push(alt);
+          change(`《${st.cards[cs[0]].n}》：要塞化したシールドのかわりに、他のシールドを手札に加える（ブレイクではないのでS・トリガーは使えない）`, () => {});
+          return alt;
+        });
+      }
       // 464：海王龍聖ラスト・アヴァタール「自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする」
       if (!go && ids.length && ids.length >= st.z.shield.length && st.z.deck.length) {
         const lav = st.z.battle.filter((x) => st.cards[x].up !== false && st.cards[x].c && !(st.cards[x].seal || []).length && /自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする/.test(String(st.cards[x].c.e || ""))).length;
@@ -8657,7 +8672,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.oppAtk = false;
       });
       if (opt.auto) {
-        trigDecl(got, !a.nstb && !(a.by && oppCard(a.by) && /(?:相手|誰も)は?、?このクリーチャーがブレイク(?:した|する)シールドの「S・トリガー」を使(?:え|うことはでき|うことができ)ない/.test(String(oppCard(a.by).e || "").normalize("NFKC"))), true); // 担当 常在2：霊騎ガリウム
+        trigDecl(got.filter((x) => !swapNoTrig.includes(x)), !a.nstb && !(a.by && oppCard(a.by) && /(?:相手|誰も)は?、?このクリーチャーがブレイク(?:した|する)シールドの「S・トリガー」を使(?:え|うことはでき|うことができ)ない/.test(String(oppCard(a.by).e || "").normalize("NFKC"))), true); // 担当 常在2：霊騎ガリウム
       }
       vsSend({ t: "atkres", broke: ids.length, trig: !!opt.auto });
       if (opt.auto) waitTrigDone();
@@ -17254,6 +17269,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         style={sbtn(true)}
                       >
                         破壊して防ぐ
+                      </button>
+                    </div>
+                  ))}
+                  {/* 464：城の置換（ハッスル・キャッスルなど）：使うかを先に選ぶ */}
+                  {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && st.z.battle.filter((id) => st.cards[id].fort != null && st.z.shield.includes(st.cards[id].fort) && st.cards[id].c && CASTLE_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC"))).slice(0, 1).map((id) => (
+                    <div key={`cs${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                      <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
+                        <b>{st.cards[id].n}</b>
+                        <div style={{ color: P.sub }}>要塞化したシールドがブレイクされる時、かわりに他のシールドを手札に加える（S・トリガーは使えない）</div>
+                      </div>
+                      <button disabled={!!st.oppAtk.castleSw} onClick={() => change(`《${st.cards[id].n}》：要塞化したシールドがブレイクされる時、かわりに他のシールドを手札に加える`, (s) => void (s.oppAtk = { ...s.oppAtk, castleSw: true }))} style={sbtn(!st.oppAtk.castleSw)}>
+                        {st.oppAtk.castleSw ? "使う予定" : "使う"}
                       </button>
                     </div>
                   ))}
