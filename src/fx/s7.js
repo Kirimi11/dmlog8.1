@@ -888,6 +888,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
+  if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(k)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^このクリーチャーよりパワーが小さいクリーチャーは、?タップして(?:バトルゾーンに)?出る$/.test(k)) return true; // 341：闇誦のイザナイ チリ
   if (/^自分の闇のクリーチャーを1体破壊しなければ、この呪文を唱えることはできない$/.test(k)) return true;
   if (/^自分の他のクリーチャーに、クロスギアがクロスされているかウエポンが装備されていれば、相手はこのクリーチャーを呪文で選べない$/.test(k)) return true; // 407：仙界一の天才 ミロク
