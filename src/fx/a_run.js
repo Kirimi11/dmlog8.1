@@ -100,6 +100,21 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "keepOppSel": {
+      // 続き9：王家の秘宝：この効果で選んだ相手のカードの名前を、このカードに覚える（離れた時に使う）
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || api.src == null) return [];
+      api.change("効果：超次元ゾーンに置いたカードを覚えておく", (s) => { if (s.cards[api.src]) s.cards[api.src] = { ...s.cards[api.src], kOpp: ns.slice() }; });
+      return [];
+    }
+    case "oppHyOut": {
+      // 続き9：王家の秘宝：覚えたカードを、相手の画面で相手が超次元ゾーンから出す
+      const ns = (api.src != null && s0.cards[api.src] && s0.cards[api.src].kOpp) || [];
+      if (!ns.length) return api.flash(`${x.text}：覚えているカードがないので、手で処理してください`, 3500), [];
+      if (!api.vsOact) return [];
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hyper", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { nameEq: n }, cond: `超次元ゾーンから出す《${n}》` }], text: `相手の画面で相手が：《${n}》を超次元ゾーンから出す` }));
+      return [];
+    }
     case "tapCrStack": {
       // 続き9：Dの天牢 ジェイルハウスロック（相手の画面で）：自分のタップしているクリーチャーすべてを、表向きのまま新しい1つのシールド（束）にする
       const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].tap && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !(s0.cards[id].seal || []).length);
