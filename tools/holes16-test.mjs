@@ -29,5 +29,7 @@ const mk = (names, deck = [], hand = []) => {
 { const s = mk(["凶導の堕天ケーキ・カット"]); ok(btimeMods(s, 0).cake, "ケーキ・カット"); }
 for (const n of ["JK野郎チョッキー", "炎舌実況 DJ・ショー", "凶導の堕天ケーキ・カット", "輝く革命 ボルシャック・フレア", "猛菌霊樹レインバレル"]) ok(!s1Watchers(findCard(n)).some((d) => d.ev === "battle" && (d.steps || []).some((y) => y.k === "manual")), `手で処理に出ない：${n}`);
 ok(btimeLine("このクリーチャーがバトルする時、相手とジャンケンして勝敗を決める。自分が勝った場合、そのターン、このクリーチャーのパワーは+5000される。"), "btimeLine");
+{ const { bswapRule } = await import("../src/fx/bswap.js"); const r = bswapRule(findCard("ベジタバッタ・パンツァー")); ok(r && r.neo && r.foe === "mana" && r.self === "mana", "ベジタバッタ"); }
+{ const { cleanText } = await import("../src/effects.js"); ok(/シールド化してもよい/.test(cleanText(findCard("超神類 イズモ").e)), "イズモ"); ok(/【COIN】/.test(cleanText(findCard("爛漫妖精フリップル").e)), "フリップル"); ok(/S・トリガー付きなら/.test(cleanText(findCard("パラボラ・ボラッピ").e)), "ボラッピ"); ok(/相手に選ばれない/.test(cleanText(findCard("大長老 ウェイヨウ").e)), "ウェイヨウ"); }
 console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
 process.exit(ng ? 1 : 0);

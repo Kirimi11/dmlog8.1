@@ -67,7 +67,7 @@ const doneCache = new Map();
 function handledElsewhere(l, card) {
   const key = l;
   if (doneCache.has(key)) return doneCache.get(key);
-  let r = /^このクリーチャー(?:が攻撃をブロックした時|の攻撃がブロックされた場合)、バトルは行われない/.test(l); // 続き14：SoloPlay の vsBattle（チーキ・クーレ・ピーカプ・リザード・チョイヤ）
+  let r = /^このクリーチャー(?:が攻撃をブロックした時|の攻撃がブロックされた場合)、バトルは行われない/.test(l); if (/^自分のクリーチャーがブロックされた時、その攻撃を中止してもよい。そうした場合、バトルは行われない/.test(l)) r = true; // 続き16：アムシオン（SoloPlay の vsAttack の nbbo） // 続き14：SoloPlay の vsBattle（チーキ・クーレ・ピーカプ・リザード・チョイヤ）
   // 「自分の〜が破壊された時」（leaveWatchers）・「相手のクリーチャーが攻撃する時」（oppAtkC4）・「自分の〜が攻撃する時」（allyAtkC4）
   for (const fn of [s1Watchers, leaveWatchers, oppAtkC4, allyAtkC4]) {
     if (r) break;
