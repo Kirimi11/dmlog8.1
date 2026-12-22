@@ -136,7 +136,7 @@ export function fxaRun(x, api) {
     case "plIgn": {
       // 常在2：「このターン、（自分の（他の）X）クリーチャーが相手プレイヤーを攻撃できない効果を無視する」（ダイヤモンド・カッター／ソードなど）。SoloPlay の igOfS・plHaste が plIg を見る
       api.change(`効果：${x.text}`, (s) => {
-        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick }];
+        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : {}) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */ }];
       });
       return [];
     }
