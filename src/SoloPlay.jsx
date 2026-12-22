@@ -7211,7 +7211,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 cpureset：CPU対戦で始め直した回数（rk）を付けて送る。始め直す前の対戦のメッセージがあとから届いても使わない
   const redoNRef = useRef(0);
   const rkTag = (msg) => (vs && String(vs.room).startsWith("cpu-") ? { ...msg, rk: redoNRef.current } : msg);
-  const vsSend = (msg) => vs && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  // 464：目玉坊ちゃんズ「次の自分のターンのはじめまで、自分を攻撃するクリーチャーをすべて、攻撃の後、破壊する」
+  const eyePendRef = useRef(null);
+  const eyeKillOn = () => { const e = live.current.eyeKill; return !!e && !(vsTurnRef.current === "me" && live.current.turn !== e.t); };
+  const eyeAfter = (msg) => {
+    if (!msg || msg.t !== "atkres" || !eyePendRef.current) return;
+    const by = eyePendRef.current;
+    eyePendRef.current = null;
+    setTimeout(() => queueRef.current && queueRef.current([mkEff(null, "目玉坊ちゃんズの効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameEq: by }, tapf: null, cond: `攻撃した《${by}》`, text: `攻撃した《${by}》を、攻撃の後に破壊する` }], "eyekill")]), 0);
+  };
+  const vsSend = (msg) => (eyeAfter(msg), vs) && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;
@@ -7550,6 +7559,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oppAttackEnd(true);
       showMyTurn();
     } else if (m.t === "atk") {
+      eyePendRef.current = m.target === "player" && eyeKillOn() ? m.by : null; // 464：目玉坊ちゃんズ（ブロックされた時は、まだ破壊しない）
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap"].includes(m.loseTo) ? m.loseTo : null /* 担当 常在2 */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, sto: !!m.sto }));
       oppAtkTrig();
       // このクリーチャーが攻撃された時（担当 c）

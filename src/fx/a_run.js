@@ -147,6 +147,11 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "eyeKill": {
+      // 464：目玉坊ちゃんズ：次の自分のターンのはじめまで、自分を攻撃するクリーチャーを攻撃の後に破壊する（SoloPlay の eyePendRef）
+      api.change(`効果：${x.text}`, (s) => void (s.eyeKill = { t: s.turn }));
+      return [];
+    }
     case "memoCnt": {
       // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
       const o = api.oppSnap;
