@@ -6804,8 +6804,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdisc", { opp: true }));
         });
       });
+    { // 続き7：《豚葬槍 ブータン》覚醒「相手が各ターン自身の2枚目の手札を捨てた時、このクリーチャーをコストが次に大きいほうに裏返す」
+      const tk = `${s0.turn}:${vsTurn === "opp" ? "o" : "m"}`;
+      const before = oppDiscCntRef.current.k === tk ? oppDiscCntRef.current.n : 0;
+      oppDiscCntRef.current = { k: tk, n: before + n };
+      if (before < 2 && before + n >= 2) s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (wc.up && wc.c && !(wc.seal || []).length && /覚醒[:：]\s*相手が各ターン自身の2枚目の手札を捨てた時、このクリーチャーをコストが次に大きいほうに裏返す/.test(String(wc.c.e || "").normalize("NFKC"))) effs.push(mkEff(w, wc.n, [{ k: "flipself", src: w }], "oppdisc", { opp: true })); });
+    }
     if (effs.length) queue(effs);
   };
+  const oppDiscCntRef = useRef({ k: "", n: 0 }); // 続き7：このターンに相手が捨てた手札の枚数（ブータン）
   oppDiscRef.current = oppDiscFx;
   // 担当 seikimatsu：相手が手札から呪文を捨てた時、その呪文を相手の墓地からコストを支払わず唱えてもよい（～世紀末の善悪～）。呪文1枚ごと・このカード1体ごとに待機に入れる
   const oppDiscSpFx = (names) => {
