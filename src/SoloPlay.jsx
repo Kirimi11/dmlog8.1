@@ -3136,7 +3136,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     n.z.battle.forEach((w) => {
       const wc = n.cards[w];
       if (!wc.up || !wc.c) return;
-      const abil = scAbilities(wc.c);
+      let abil = scAbilities(wc.c);
+      // 続き5：《スペース・セブ・ポセイドン》「このクリーチャーは、バトルゾーンにある自分の他の、名前が《スペース・セブ・ポセイドン》ではないエイリアンのSC能力をすべて得る」
+      if (!(wc.seal || []).length && /このクリーチャーは、バトルゾーンにある自分の他の、名前が《スペース・セブ・ポセイドン》ではないエイリアンのSC能力をすべて得る/.test(String(wc.c.e || "").normalize("NFKC")))
+        n.z.battle.forEach((o) => { const oc = n.cards[o]; if (o !== w && oc && oc.up && oc.c && oc.n !== "スペース・セブ・ポセイドン" && [oc.c, ...(oc.c.b || [])].some((f) => ((f && f.r) || []).some((r) => /エイリアン/.test(r)))) abil = abil.concat(scAbilities(oc.c)); });
       if (!abil.length) return;
       added.forEach((a) => {
         const civs = civsOf(n.cards[a].c); // 担当 twin：マナに置いたツインパクトは両方の面の文明（どちらかの面が多色・合わせて2文明以上なら多色）
@@ -11764,6 +11767,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else if (x.by === "knightone") cnt = s0.z.battle.some((b) => s0.cards[b].up !== false && isCreature(s0.cards[b].c) && matchFilter({ word: "ナイト" }, s0.cards[b].c, "battle")) ? 1 : 0; // ナイト・マジック（担当b 6回目）
         else if (x.by === "a16") cnt = repCntA16(x, s0, countFor); // 担当 a16：「自分のクリーチャー1体につき」「下に重ねたカード1枚につき」
         else if (x.by === "moved") cnt = Math.floor(((f.moved || (fxRef.current && fxRef.current.moved) || []).length) / (+x.arg || 1));
+        if ((x.by === "knight" || x.by === "knightone") && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分が唱えたナイト呪文のKM能力を、追加でもう一度使ってもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) cnt += 1; // 続き5：氷牙の魔筆マクシミリアン王
         const body = [];
         let j = i + 1;
         while (j < steps.length && steps[j].rg === x.g) body.push(steps[j++]);
