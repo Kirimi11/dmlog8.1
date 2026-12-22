@@ -12,6 +12,7 @@ import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnsw
 import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
+import { turnText, actText, reviewLaterItem } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
 import { demoExOf, demoLabel, reasonEffects, REASON_OPTS } from "./cpuDemo.js";
 import { comboChargeFx, comboUseFx, routeKey } from "./cpuCombo.js";
@@ -1116,6 +1117,75 @@ export function answerLater(id, v, text = "", opts = {}) {
     saveChat([...a, { ...it.q, id, at: it.at || Date.now(), skip: false }]);
   }
   return answerCpu(id, v, text, opts);
+}
+// 「あとで答える」を全部消す・選んだものにまとめて同じ答えを送る（2026-12-22 ユーザー指示）
+export function dropAllLater() {
+  const all = loadProfiles();
+  const ids = listLater().map((x) => x.id);
+  ids.forEach((id) => laterDone(Object.values(all), id));
+  saveProfiles(all);
+  chatNotify();
+  return ids.length;
+}
+export function answerManyLater(ids, text, opts = {}) {
+  const t = String(text || "").trim();
+  if (!t) return 0;
+  let n = 0;
+  (ids || []).forEach((id) => {
+    const it = listLater().find((x) => x.id === id);
+    if (!it || (it.q && it.q.kind === "review")) return;
+    answerLater(id, "", t, opts);
+    n++;
+  });
+  return n;
+}
+export function dropManyLater(ids) {
+  const all = loadProfiles();
+  (ids || []).forEach((id) => laterDone(Object.values(all), id));
+  saveProfiles(all);
+  chatNotify();
+}
+// 対戦後の振り返り（cpuReview.js）：「あとで答える」にためる・ターンごとに話し合う
+export function stockReview(G, keys = []) {
+  if (!G) return false;
+  const all = loadProfiles();
+  const ks = [...new Set([...keys.filter(Boolean), ALL_ME])];
+  const ok = laterAdd(ks.map((k) => prof(all, k, k.startsWith("自分："))), reviewLaterItem(G));
+  saveProfiles(all);
+  chatNotify();
+  return ok;
+}
+// 振り返りでのあなたの言葉：「なぜ？」「どう考えた？」はそのターンの考えを答え、ほかはアドバイスとして教える（チャットと同じ読み方。わからなければ聞き返す）
+export function discussTurn(G, T, th, text, opts = {}) {
+  const t = String(text || "").trim();
+  if (!t || !G || !T) return "";
+  const a = loadChat();
+  const now = Date.now();
+  // 話し合いの流れ（チャットと Gemini の読み直しが、どのターンの話か分かるように）
+  a.push({ id: newId(), at: now, kind: "info", qk: "info:review:" + now, q: `（振り返り）${turnText(G, T, th)}`, a: "info", ans: now });
+  saveChat(a);
+  if (isCpuQuestion(t) && /なぜ|なんで|どうして|理由|どう考え|何を考え|狙い/.test(t)) {
+    const reply = explainTurn(T, th);
+    const c = loadChat();
+    c.push({ id: newId(), at: now + 1, kind: "query", qk: "query:rv" + now, user: t, a: "query", reply, ans: now + 1 });
+    saveChat(c);
+    chatNotify();
+    return reply;
+  }
+  return teachCpu(t, opts);
+}
+// そのターンの考えを、CPU の言葉で（狙い・候補と試し打ちの勝率・した事）
+export function explainTurn(T, th = []) {
+  const out = [];
+  const aim = (th || []).filter((e) => e.aim).slice(-1)[0];
+  if (aim) out.push(`このターンは「${aim.aim.text}」を狙っていたよ${aim.aim.why ? `（${aim.aim.why}）` : ""}。${(aim.aim.plan || []).length ? `計画は${aim.aim.plan.join("→")}。` : ""}`);
+  (th || [])
+    .filter((e) => e.cands && e.cands.length > 1)
+    .slice(0, 3)
+    .forEach((e) => out.push(`${{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}は、試しに打った勝率が${e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")}で、${e.pick}にしたよ。`));
+  const acts = (T.acts || []).map(actText);
+  if (acts.length) out.push(`した事：${acts.join("、")}。`);
+  return out.length ? out.join("\n") + "\nちがうと思ったら、どうしてほしいか教えてね。" : "このターンは、くわしい考えの記録が残っていなかった。どうしてほしかったか教えてね。";
 }
 // 「あとで答える」から消す（答えずに）
 export function dropLater(id) {

@@ -5,6 +5,8 @@ import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
+import CpuReview, { ReviewSwitch } from "./CpuReview.jsx"; // 担当 cpurl：対戦後の振り返り
+import { dropAllLater, dropManyLater, answerManyLater } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -179,13 +181,23 @@ function Taught({ keys, P, du, seqs }) {
 
 // あとで答える：答えなかった質問（飛ばした・チャットを閉じた・次の質問が来た）。答える・消す
 // hide：チャットでまだ答えを待っている質問の id（チャットに出ているので、ここには重ねて出さない）
-function Later({ P, cards, cardAttr, hide }) {
+function Later({ P, cards, cardAttr, hide, onReview }) {
   useCpuChat(); // 答えた・ためたら読み直す
   const [, setN] = useState(0);
   const [openId, setOpenId] = useState("");
   const [txt, setTxt] = useState("");
   const [done, setDone] = useState(null); // 最後に答えた { q, a, reply }
+  const [sel, setSel] = useState(() => new Set()); // まとめて答える・消す（2026-12-22 ユーザー指示）
+  const [bulk, setBulk] = useState("");
   const list = listLater().filter((x) => !(hide && hide.has(x.id)));
+  const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const bulkAnswer = () => {
+    const n = answerManyLater([...sel], bulk, { cards, attr: cardAttr });
+    setDone({ q: `${n}件にまとめて答えた`, a: bulk, reply: n ? "まとめて覚えたよ。" : "振り返りはまとめて答えられないので、1つずつ開いてね。" });
+    setSel(new Set());
+    setBulk("");
+    setN((x) => x + 1);
+  };
   const answer = (x, v, t = "") => {
     const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
     const reply = answerLater(x.id, v, t, { cards, attr: cardAttr });
@@ -207,19 +219,53 @@ function Later({ P, cards, cardAttr, hide }) {
       )}
       {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>あとで答える質問はありません。{hide && hide.size > 0 && <><br />いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</>}</div>}
       {list.length > 0 && hide && hide.size > 0 && <div style={{ fontSize: 11.5, color: P.sub }}>いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</div>}
+      {list.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${P.line}` }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((x) => x.id)))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+              {sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}
+            </button>
+            {sel.size > 0 && (
+              <button onClick={() => window.confirm(`選んだ${sel.size}件を消しますか？`) && (dropManyLater([...sel]), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+                選んだ{sel.size}件を消す
+              </button>
+            )}
+            <button onClick={() => window.confirm(`あとで答える${list.length}件を全部消しますか？`) && (dropAllLater(), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}>
+              全部消す
+            </button>
+          </div>
+          {sel.size > 0 && (
+            <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && bulkAnswer())} style={{ display: "flex", gap: 6 }}>
+              <input value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={`選んだ${sel.size}件にまとめて答える`} aria-label="選んだ質問にまとめて答える" style={{ flex: 1, minWidth: 0, padding: "7px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+              <button type="submit" disabled={!bulk.trim()} style={{ padding: "7px 14px", borderRadius: 18, border: "none", background: bulk.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit" }}>
+                まとめて答える
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       {list.map((x) => {
         const on = openId === x.id;
         const opts = optsOf(x.q);
+        const rv = x.q && x.q.kind === "review";
         return (
           <div key={x.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${on ? P.accent : P.line}` }}>
-            <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.q.q}</div>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={sel.has(x.id)} onChange={() => toggle(x.id)} aria-label="この質問を選ぶ" style={{ marginTop: 3 }} />
+              <span style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.q.q}</span>
+            </label>
             {x.q.t ? <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>{x.q.t}</div> : null}
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: P.sub, lineHeight: 1.5 }}>
                 {md(x.at)}に聞いた質問
                 {x.muted ? <span style={{ display: "block" }}>（しばらく聞かない種類。答えてもOK）</span> : null}
               </span>
-              <button onClick={() => (setOpenId(on ? "" : x.id), setTxt(""))} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
+              {rv && onReview ? (
+                <button onClick={() => onReview(x.q.sit && x.q.sit.rid, x.id)} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
+                  振り返る
+                </button>
+              ) : null}
+              <button onClick={() => (setOpenId(on ? "" : x.id), setTxt(""))} hidden={rv} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
                 {on ? "やめる" : "答える"}
               </button>
               <button onClick={() => (dropLater(x.id), setN((n) => n + 1))} aria-label="この質問を消す" style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}>
@@ -260,6 +306,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
   const [view, setView] = useState("chat"); // chat：チャット・later：あとで答える・taught：覚えたこと
+  const [review, setReview] = useState(""); // 担当 cpurl：開いている振り返り（id。"latest" はいちばん新しい対戦）
   const showTaught = view !== "chat";
   let du = null;
   if (view === "taught" && cpuRows.length)
@@ -365,8 +412,16 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         </div>
         <AskModeSwitch compact style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }} />
         {view === "later" && (
+          <div style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }}>
+            <ReviewSwitch />
+            <button onClick={() => setReview("latest")} style={{ marginTop: 6, padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
+              いちばん新しい対戦を振り返る
+            </button>
+          </div>
+        )}
+        {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} />
+            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} onReview={(rid, lid) => (setReview(rid || "latest"), dropLater(lid))} />
           </div>
         )}
         {view === "taught" && (
@@ -507,6 +562,7 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           </form>
         </div>
       </div>
+      {review && <CpuReview id={review === "latest" ? "" : review} onClose={() => setReview("")} keys={keys} meKeys={meKeys} cards={cards} cardAttr={cardAttr} />}
     </div>
   );
 }
