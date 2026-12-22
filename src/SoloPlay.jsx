@@ -12755,6 +12755,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
     }
+    if (x.k === "pick" && x.to === "flipface") { // 続き8：覚星龍界 剣聖ジゲン（選んだドラグハート・サイキックを裏返す。裏返した面は元の面へ戻す）
+      ids.forEach((id) => { const cc = st.cards[id]; if (cc) runStep({ k: "flipself", src: id, name: cc.flipFrom ? cc.flipFrom.n : undefined }); });
+      fxRef.current = { ...fxRef.current, moved: ids };
+      return fxNext();
+    }
     if (x.k === "pick" && x.to === "under") {
       const host = x.hostMoved ? (((fxRef.current && fxRef.current.moved) || fx.moved || []).find((y) => st.z.battle.includes(y)) ?? null) : x.host === "self" ? fx.src : x.host === "that" ? (x.that != null && st.z.battle.includes(x.that) ? x.that : null) /* 常在2：出たそのクリーチャーの下（片翼の魂 アビスベル） */ : null; // 担当 a（11回目）：hostMoved＝選んだクリーチャーの下
       if (host && st.cards[host]) {
