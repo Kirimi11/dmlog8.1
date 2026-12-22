@@ -10639,6 +10639,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       return { k: "pick", from: x.from, n: x.n, upTo: true, may: true, to: x.to, bottom: !!x.bottom, tap: false, f: {}, cond: "" };
     }
+    if (x.f && x.f.civThat) x = { ...x, f: { ...x.f, civThat: undefined, civ: x.that != null && s0.cards[x.that] && s0.cards[x.that].c ? civsOf(s0.cards[x.that].c) : ["\u0000"] } }; // 続き15：破壊したクリーチャーと同じ文明（ワルスラ・プリンスS）
     if (x.f && x.f.nameThat) x = { ...x, f: { ...x.f, nameThat: undefined, name: x.that != null && s0.cards[x.that] ? s0.cards[x.that].n : (((fxRef.current && fxRef.current.moved) || []).map((id) => s0.cards[id] && s0.cards[id].n).find(Boolean) || "\u0000") } }; // 303：そのカード（動かしたもの）でも // 259：召喚したクリーチャーと同じ名前
     if (x.f && x.f.nameMoved) { const mid = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.cards[id]); x = { ...x, f: { ...x.f, nameMoved: undefined, name: mid != null ? s0.cards[mid].n : "\u0000" } }; } // 254：選んだクリーチャーと同じ名前（成長の揺り籠）
     if (x.onlyThat) return x.that != null && s0.cards[x.that] && (s0.z[x.from] || []).includes(x.that) ? { ...x, only: [x.that], n: 1 } : (flash(`${x.cond || "そのカード"}：もう${ZN[x.from] || "そのゾーン"}にないので飛ばします`, 2500), null); // 常在2：「そのクリーチャーを自分の墓地から〜」（破壊されたそのクリーチャーだけ）
