@@ -416,6 +416,9 @@ function cleanText0(e) {
   t = t.replace(/(すべて火のカードであれば、)このクリーチャーはそのターン、タップされていないクリーチャーを攻撃できる。/g, "$1このターン、このクリーチャーはアンタップしているクリーチャーを攻撃できる。"); // 438：勇王の化身ダイカイザン
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
+  t = t.replace(/このターン、自分の、パワーの最後の三桁が「500」のクリーチャーはすべて、「このクリーチャーはすべてのバトルに勝つ」を得る。/g, "【P500WIN】。"); // 544：ファイブスター・ブラスター
+  t = t.replace(/このクリーチャーが攻撃する時、バトルゾーンにある自分のクリーチャーを好きな数破壊してもよい。そのターン、このクリーチャーのパワーは破壊したクリーチャー1体につき[＋+]3000され、破壊したクリーチャーの数だけシールドを追加でブレイクする。/g, "このクリーチャーが攻撃する時、自分の他のクリーチャーを好きな数破壊してもよい。こうして破壊したクリーチャー1体につき、このターン、このクリーチャーのパワーを+3000し、シールドをさらに1つブレイクする。"); // 543：魔魂葬のサードニクス
+  t = t.replace(/このターン、自分のクリーチャーの、攻撃できない能力はすべて無効になる。(?:[（(]ただし、召喚酔いは無効にならない[)）])?/g, "このターン、自分のクリーチャーが相手プレイヤーを攻撃できない召喚酔い以外の効果をすべて無視する。"); // 542：光器の裏技ディーヴァ・ライブ
   t = t.replace(/このターン、オーラを自分の墓地から使ってもよい。(?:[（(]コストは支払う[)）])?/g, "【AURAG】。"); // 541：大罪十二宮
   t = t.replace(/呪文またはタマシードを1枚、自分の墓地から選ぶ。このターン中、そのカードを使ってもよい。(?:[（(]ただし、そのコストは支払う[)）])?/g, "【GUSE】。"); // 540：♪面白き こともなき墓地を 面白く
   t = t.replace(/(^|\n)自分のコスト6以上のクリーチャーが召喚によって出た時、自分のマナゾーンに水文明があれば、この呪文を自分の手札から、コストを支払わずに唱えてもよい。(?=\n|$)/g, "$1"); // 539：♪楽楽楽（SoloPlay の change で手札から唱える）
@@ -1115,6 +1118,7 @@ export function matchFilter(f, c, zone) {
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
   if (f.cpar && (k % 2 === 1 ? 1 : 2) !== f.cpar) return false; // 334：コストが奇数・偶数
+  if (f.pLast3 != null && (parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0) % 1000 !== f.pLast3) return false; // 544：パワーの最後の三桁が「500」（ファイブスター・ブラスター）
   if (f.costAny && !f.costAny.some((v) => kIn(f, v, v))) return false; // 362：いずれかのコストと同じ
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
@@ -2990,6 +2994,7 @@ export function parseSentence2(s, ctx) {
       const no = parseBody("バトルゾーンに自分の《神聖牙 UK パンク》がなければ、カードを1枚引く。")[0];
       return [yes, ...[ob("battle", "バトルゾーン"), ob("mana", "マナゾーン"), ob("shield", "シールドゾーン")].map((x) => ({ ...x, ig: yes.g })), no, { k: "modes", n: 1, ig: no.g, text: "相手のカードを1枚、バトルゾーン、マナゾーン、またはシールドゾーンから選び、山札の一番下に置かせる（どのゾーンから選ぶか）", options: [["battle", "バトルゾーン"], ["mana", "マナゾーン"], ["shield", "シールドゾーン"]].map(([z, nm]) => ({ text: nm, steps: [ob(z, nm)] })) }];
     } // 464：トンギヌスの槍
+  if (/^【P500WIN】。?$/.test(String(s))) return [{ k: "grant", target: "all", f: { type: "クリーチャー", pLast3: 500 }, until: "turn", text: "このターン、自分の、パワーの最後の三桁が「500」のクリーチャーすべてに「すべてのバトルに勝つ」を与える", power: 0, kws: ["すべてのバトルに勝つ"], bplus: 0 }]; // 544
   if (/^【AURAG】。?$/.test(String(s))) return [{ k: "fxa", op: "auraG", text: "このターン、オーラを自分の墓地から使ってもよい（コストは支払う）" }]; // 541
   if (/^【GUSE】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "sel", f: { anyF: [{ type: "呪文" }, { type: "タマシード" }] }, cond: "このターン墓地から使う呪文かタマシード" }, { k: "fxa", op: "gUse", text: "このターン中、そのカードを使ってもよい（コストは支払う）" }]; // 540
   if (/^【XHOSTPICK】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", noEvo: true, hostName: true }, cond: "クロスしたクリーチャーと同じ名前の、進化ではないクリーチャー" }]; // 534：ドラム・スピリット
