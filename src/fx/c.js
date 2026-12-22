@@ -130,10 +130,10 @@ export function ttAbility(card) {
   if (!card || !card.e) return null;
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
   const h = t.match(/このクリーチャーで攻撃する(?:かわり|代わり)に、?(?:このクリーチャーと自分のマナゾーンのタップされていないカード(?:を)?(\d+)枚(?:を)?)?タップして、?(?:次の|その)TT能力を使ってもよい/);
-  if (!h) return null;
+  if (!h && !/(?:^|\n)\s*タップ能力\s*(?:\n|$)/.test(t)) return null; // 335：「タップ能力」の見出しだけのカード（再生の使徒ノルカ・ソルカ）
   const b = t.match(/(?:^|\n)\s*TT\s*[−\-―ー]\s*([^\n]*)/);
   if (!b) return null;
-  return { mana: h[1] ? +h[1] : 0, text: b[1].trim() };
+  return { mana: h && h[1] ? +h[1] : 0, text: b[1].trim() };
 }
 
 // ---------- 「手で処理」になった文 ----------
@@ -214,7 +214,7 @@ function extraC(s, ctx) {
       const h3ok = !/その後|それぞれ|残り|最大/.test(s) && own.every((x) => ["all", "shuffle", "draw"].includes(x.k) && !(x.f && x.f.loose) && !x.ifPrev && !x.ig && !x.elsePrev);
       const op = own.some((x) => x.k === "all" || x.both) ? (h3ok ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null) : eachOppSteps(s);
       // 担当 常在2：「各プレイヤーは（自分のクリーチャー1体につき1枚）カードを引く（てもよい）」は、相手の画面で同じ手順（数は相手の盤面で数える・引くかは相手が決める）
-      const op2 = !op && own.length && own.every((x) => x.k === "draw" && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
+      const op2 = !op && own.length && own.every((x) => (x.k === "draw" || (x.k === "top" && !x.per) /* 385：山札の上からマナ・墓地へ（Disミン） */) && !x.ifPrev && !x.ig && !x.elsePrev) ? [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own.map(({ both, ...x }) => x), f: {}, tapf: null, cond: "", text: `相手も同じように：${s}` }] : null;
       return [...own, ...(op || op2 || [{ k: "opp", text: `相手も同じように：${s}` }])];
     }
   }

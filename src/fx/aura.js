@@ -144,6 +144,7 @@ export function auraTrig(c, kind, ctx = {}) {
     // 「そのクリーチャーに付いていたオーラをすべて、自分のマナゾーン（手札）に置く（戻す）」（破壊された時）：いっしょに離れたオーラを動かす
     const wm = kind === "destroy" && body.match(/^そのクリーチャーに付いていたオーラをすべて、?自分の(マナゾーン|手札)に(?:置く|戻す|加える)。?$/);
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
+    if (kind === "atkend" && /^その攻撃中にブレイクしたシールド1つにつきカードを1枚引く。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "rep", by: "atkbrk", g: 94360, arg: "1", text: "この攻撃中にブレイクしたシールド1つにつき1回" }, { k: "draw", n: 1, may: false, upTo: false, rg: 94360 }], self: false }); // 436：極幻罪 バグ・アード（付いているクリーチャーのブレイク数）
     // 「そのクリーチャー」は付いているクリーチャー。ただし「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー
     const picked = /(?:相手|自分)の[^。]*?を\d+体(?:まで)?選(?:ぶ|び)/.test(body);
     const self = /(?:その|これを付けた)クリーチャー|^それ(?=[にのがを])/.test(body) && !picked;

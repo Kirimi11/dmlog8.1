@@ -111,8 +111,12 @@ export function h2Refresh(cur, inGrave, cardOf) {
 // 相手の画面から届いた「実際に墓地に置かれたカードの名前」で覚え直す（対戦：相手の手札を捨てさせた時）
 export function h2FromGrave(cur, names, oppCard) {
   const h = cur && cur.h2;
-  if (!h) return cur;
   const ns = (names || []).filter(Boolean);
+  if (!h) { // 418：相手が選んで捨てた時（見ないで選ぶのではない）も、返ってきた名前で「捨てたカード」を覚える
+    const cs0 = ns.map((n) => oppCard(n)).filter(Boolean);
+    if (!ns.length) return { ...cur, h2none: true }; // 419：何も捨てられなかった
+    return cs0.length ? { ...cur, lastCost: h2CostsOf(cs0[0])[0], h2: { name: ns.join("》《"), costs: cs0.flatMap(h2CostsOf).filter((v, i, a) => a.indexOf(v) === i), civs: cs0.flatMap(h2CivsOf).filter((v, i, a) => a.indexOf(v) === i) } } : cur;
+  }
   if (!ns.length) return { ...cur, h2: null, h2gone: h.name, lastCost: null };
   if (ns.length === 1 && ns[0] === h.name) return cur;
   const cs = ns.map((n) => oppCard(n)).filter(Boolean);

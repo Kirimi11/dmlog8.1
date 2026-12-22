@@ -52,7 +52,9 @@ export function extra_b4(s0, ctx) {
   const s = String(s0 || "").trim();
   let m;
   // 「ターンの残りをとばす」（終末の時計 ザ・クロック・次元波導魔法 HAL・偽代助演 スケプティック）
-  if (/^(?:その後、)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }];
+  if (/^その攻撃の後、(?:その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", afterAtk: true, text: "その攻撃の後、ターンの残りをとばす（そのターンの終わりの効果も起きない）" }]; // 436：完全不明（相手の攻撃が終わってから）
+  if (/^(?:その後、)?(?:この|その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }];
+  if (/^(?:その後、)?(?:この|その)?ターンの残りをとばしてもよい。?$/.test(s)) return [{ k: "modes", n: 1, text: "ターンの残りをとばすか選ぶ", options: [{ text: "とばす", steps: [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }] }, { text: "とばさない", steps: [] }] }]; // 常在2：終末の監視者 ジ・ウォッチ
   // 「（自分のターンの終わりに、）バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、自分の墓地に置く」（戦慄の剛将アブリン・鬼眼怪人スカルカッター）
   if (/^バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、(?:このクリーチャーを)?自分の墓地に置く。?$/.test(s)) return [{ k: "fxb4", op: "alone", text: "自分のクリーチャーがこのクリーチャーだけなら、このクリーチャーを墓地に置く" }];
   // 「そうしなければ、このクリーチャーを自分の墓地に置く」（ギガベロス）
@@ -115,7 +117,7 @@ export function fxb4Run(x, api) {
       // 相手のターン（S・トリガーなど）：対戦では相手に知らせて、相手のターンの残りをとばしてもらう
       if (api.oppTurn) {
         if (api.vs) {
-          api.send({ t: "skipturn", by: (s0.cards[x.src] && s0.cards[x.src].n) || "" });
+          api.send({ t: "skipturn", by: (s0.cards[x.src] && s0.cards[x.src].n) || "", ...(x.afterAtk ? { after: "atk" } : {}) });
           api.flash(`${nm(x.src)}：相手のターンの残りをとばします（相手はこの処理のあとターンを終える）`, 4000);
         } else {
           api.change(`効果：相手のターンの残りをとばす（${nm(x.src)}）`, (s) => void (s.oppAtk = false));

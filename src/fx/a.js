@@ -72,7 +72,7 @@ function untilOf(s) {
   }
   return null;
 }
-const UL = { turn: "このターン", mystart: "次の自分のターンのはじめまで", oppstart: "次の相手のターンのはじめまで" };
+const UL = { perm: "バトルゾーンを離れるまで" /* 568 */,  turn: "このターン", mystart: "次の自分のターンのはじめまで", oppstart: "次の相手のターンのはじめまで" };
 
 // 「パワーは+3000され、「W・ブレイカー」を得る」など、与える効果の本体 → { power, kws, bplus, extra } か null
 function grantBody(b0) {
@@ -356,7 +356,7 @@ function extra(s0, ctx) {
       }
       const g = grantBody(body);
       const r = wf(m[2] || "");
-      if (g && r && until !== "perm") {
+      if (g && r && (until !== "perm" || (g.power && !(g.kws || []).length))) { // 568：「バトルゾーンを離れるまで」パワーだけ（離れたら s.tmp から消える：SoloPlay の place）
         return [
           { k: "pick", from: "battle", n: +m[3], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: r.f, cond: `効果を与える自分の${m[2] || ""}クリーチャー` },
           mkGrant("last", until, g, "選んだクリーチャー"),
@@ -663,7 +663,7 @@ function extra(s0, ctx) {
     // 「自分のクリーチャーまたはタマシードを合計2つ破壊する」
     if ((x = s.match(/^自分のクリーチャーまたはタマシードを合計(\d+)つ破壊(する|してもよい)。?$/))) return [{ k: "pick", from: "battle", n: +x[1], upTo: false, may: x[2] !== "する", to: "grave", f: { any: [{ type: "クリーチャー" }, { word: "タマシード" }] }, cond: "自分のクリーチャーまたはタマシード" }];
     // 「ランダムな自分の他のクリーチャー1体を破壊する」
-    if ((x = s.match(/^ランダムな自分の(他の)?クリーチャー1体を破壊する。?$/))) return [{ k: "fxa", op: "rand", to: "grave", other: !!x[1], text: `ランダムな自分の${x[1] ? "他の" : ""}クリーチャー1体を破壊する` }];
+    if ((x = s.match(/^ランダムな自分の(他の)?クリーチャー1体を(破壊する|手札に戻す|マナゾーンに置く)。?$/))) return [{ k: "fxa", op: "rand", to: { 破壊する: "grave", 手札に戻す: "hand", マナゾーンに置く: "mana" }[x[2]], other: !!x[1], text: `ランダムな自分の${x[1] ? "他の" : ""}クリーチャー1体を${x[2]}` }]; // 担当 常在2：手札に戻す・マナゾーンに置くも
     // 「バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、破壊する」
     if (/^バトルゾーンにある自分のクリーチャーがこのクリーチャーだけであれば、(?:このクリーチャーを)?破壊する。?$/.test(s)) return [{ k: "fxa", op: "alone", to: "grave", text: "自分のクリーチャーがこのクリーチャーだけなら破壊する" }];
     // マナゾーンのカードをタップ／アンタップ
@@ -757,7 +757,7 @@ function plModes(ctx, mine, text) {
       text: "プレイヤーを1人選ぶ",
       options: [
         { text: "自分", steps: mine },
-        { text: "相手", steps: [{ k: "opp", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` }] },
+        { text: "相手", steps: [mine.some((y, i) => y.k === "manual" || y.k === "opp" || (i === 0 && (y.ifPrev || y.elsePrev))) /* 314：2つ目からの「そうしたら」は相手の画面の手順の中でつながる */ ? { k: "opp", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` } : { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: `相手のプレイヤーとして：${t.replace(/^そのプレイヤーは、?/, "")}` }] }, // 担当 常在2：相手が自分の画面で同じ手順を行う（h3）
       ],
     },
   ];
@@ -833,7 +833,8 @@ function extra2(s, s0, ctx, head) {
     if (m[2] === "grave") mine.push({ k: "pick", from: "look", n, upTo: true, may: true, to: "grave", f: {}, cond: "墓地に置くカード" }, { k: "rest", to: "deck", bottom: false, shuffle: false, ordered: n > 1 });
     else mine.push({ k: "rest", to: "deck", bottom: false, shuffle: false, ordered: true });
     const ot = m[2] === "grave" ? `相手の山札の上から${n}枚を見る。それを墓地に置いてもよい（残りは元の順に戻す）` : `相手の山札の上から${n}枚を見て、好きな順序で元に戻す`;
-    return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: mine }, { text: "相手の山札", steps: [{ k: "opp", text: ot }] }] }];
+    const oSteps = m[2] === "grave" ? [{ k: "oact", who: "me", zone: "deck", look: true, peekN: n, n, upTo: true, may: true, to: "grave", f: {}, tapf: null, cond: "相手の山札の上のカード", text: ot }] : [{ k: "opp", text: ot }]; // 常在2：墓地に置くほうは相手の山札の上を見て選ぶ（peek）
+    return [{ k: "modes", n: 1, text: "どちらのプレイヤーの山札を見るか選ぶ", options: [{ text: "自分の山札", steps: mine }, { text: "相手の山札", steps: oSteps }] }];
   }
   // ---- 呪文自身をいますぐマナゾーン／シールドへ（その後の手順でそのカードも選べる：ライト・ブーメラン、スローリー・チェーン） ----
   if (/^この呪文を、?(?:自分の墓地ではなく)?(?:自分の)?マナゾーンに置く。?$/.test(s)) return [{ k: "self", to: "mana", bottom: false, tap: false, may: false, auto: true }];
@@ -895,7 +896,7 @@ function extra2(s, s0, ctx, head) {
   // ---- 相手のクリーチャーが攻撃する時の「そのクリーチャー」（攻撃している相手のクリーチャー）：相手に頼む ----
   if (!((ctx && ctx.steps) || []).length) {
     if ((m = s.match(/^そのクリーチャーのパワーが(\d+)以下であれば破壊する。?$/))) return [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, f: {}, tapf: null, to: "grave", f: { pmax: +m[1] }, atkNow: true, cond: `攻撃している相手のクリーチャー（パワー${m[1]}以下）`, text: `攻撃している相手のクリーチャーのパワーが${m[1]}以下なら、破壊する` }]; // 担当 silent：相手に頼まず、攻撃しているクリーチャーを選んで破壊（atkNow）
-    if (/^そのクリーチャーは可能であればこのクリーチャーを攻撃する。?$/.test(s)) return [{ k: "opp", text: "攻撃している相手のクリーチャーは、可能ならこのクリーチャーを攻撃する" }];
+    if (/^そのクリーチャーは可能であればこのクリーチャーを攻撃する。?$/.test(s)) return [{ k: "note", text: "（攻撃先はこのクリーチャー：攻撃先を決める時に自動で）" }]; // 常在2：攻撃先の誘導は lureOf（相手の画面で攻撃先を決める時に見る）が処理する（仁義類鬼流目 ブラキオヤイバ）
   }
   // ---- プレイヤーを選ぶ効果の残り（印の文・数えるもの） ----
   if (/^そのプレイヤーは自分自身の手札を数え、山札に加えてシャッフルし、その後、同じ枚数のカードを引く。?$/.test(s)) {
@@ -921,7 +922,7 @@ function extra2(s, s0, ctx, head) {
     if (ls && ls.k === "pick" && ls.either) {
       const mine = [{ k: "until", to: "battle", f: { type: "クリーチャー", noEvo: true }, cond: "進化ではないクリーチャー" }, m[1] === "deck" ? { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true } : { k: "rest", to: "grave", bottom: false, shuffle: false }];
       const ot = `山札の上から進化ではないクリーチャーが出るまで表向きにし、そのクリーチャーをバトルゾーンに出す。残りは${m[1] === "deck" ? "好きな順序で山札の下" : "墓地"}に置く`;
-      return [{ k: "modes", n: 1, text: "選んだのはどちらのクリーチャー？（その持ち主が山札から出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "opp", text: `相手のプレイヤーとして：${ot}` }] }] }];
+      return [{ k: "modes", n: 1, text: "選んだのはどちらのクリーチャー？（その持ち主が山札から出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: `相手のプレイヤーとして：${ot}` }] /* 314：相手の画面で手順として動かす */ }] }];
     }
   }
   // ---- 母なる大地：選んだクリーチャーを持ち主のマナに置いたら、そのマナから出す ----
@@ -929,7 +930,7 @@ function extra2(s, s0, ctx, head) {
     const ls = lastStep(ctx);
     if (ls && ls.k === "pick" && ls.either && ls.to === "mana") {
       const mine = [{ k: "pick", from: "mana", n: 1, upTo: false, may: false, to: "battle", f: { type: "クリーチャー", noEvo: true, dynMax: "mana" }, cond: "マナゾーンの枚数以下のコストの、進化ではないクリーチャー" }];
-      return [{ k: "modes", n: 1, text: "マナゾーンに置いたのはどちらのクリーチャー？（その持ち主がマナゾーンから出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "opp", text: "相手のプレイヤーとして：マナゾーンにあるカードの枚数以下のコストの、進化ではないクリーチャーを1体、マナゾーンから選んでバトルゾーンに出す" }] }] }];
+      return [{ k: "modes", n: 1, text: "マナゾーンに置いたのはどちらのクリーチャー？（その持ち主がマナゾーンから出す）", options: [{ text: "自分のクリーチャー", steps: mine }, { text: "相手のクリーチャー", steps: [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: mine, f: {}, tapf: null, cond: "", text: "相手のプレイヤーとして：マナゾーンにあるカードの枚数以下のコストの、進化ではないクリーチャーを1体、マナゾーンから選んでバトルゾーンに出す" }] }] }];
     }
   }
   // ---- 追加ターン ----

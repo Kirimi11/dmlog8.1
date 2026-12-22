@@ -13,6 +13,7 @@ export function selfSummonBan(card) {
       else if (/^このクリーチャーは、?自分の手札から召喚(?:でき|すること(?:は|が)でき)ない$/.test(s)) out.push({ k: "hand", text: s });
       else if ((m = s.match(/^このクリーチャーは、?自分の手札が(\d+)枚以下なら(?:、)?召喚(?:できる|することができる)$/))) out.push({ k: "handMax", n: +m[1], text: s }); // 担当 常在2：“BC” ヒット（数えるのはこのカードを除いた手札）
       else if (/^このクリーチャーは、?召喚以外の方法で(?:バトルゾーンに)?出(?:ない|せない|すことはできない)$/.test(s)) out.push({ k: "summonOnly", text: s }); // 担当 常在2：効果で出す時は出ない（SoloPlay の place で止める）
+      else if (/^このクリーチャーは、?このターン自分がクリーチャーではないカードを実行していなければ召喚できない$/.test(s)) out.push({ k: "ncUsed", text: s }); // 562：～卿騒の蒸気大作戦～
       else if (/^呪文を唱えたターン(?:のみ|だけ)、?このクリーチャーを召喚(?:できる|することができる)$/.test(s)) out.push({ k: "spellTurn", text: s });
     }
   }
@@ -23,6 +24,7 @@ export function selfSummonBlocked(card, o = {}) {
     if (r.k === "never") return r.text;
     if (r.k === "hand" && o.zone === "hand") return r.text;
     if (r.k === "spellTurn" && !(o.castN > 0)) return r.text;
+    if (r.k === "ncUsed" && o.ncUsed === false) return r.text; // 562
     if (r.k === "handMax" && o.zone === "hand" && o.hand != null && o.hand - 1 > r.n) return r.text;
   }
   return null;

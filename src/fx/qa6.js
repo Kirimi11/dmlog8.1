@@ -94,5 +94,7 @@ export function extra_qa6(t0) {
   // 相手の画面で、選んだカードを表向きにしてシールドの束の一番上に置く（シールドが1つもなければ何もしない。公式Q&A 2019.7.2 の考え方）
   if (/^バトルゾーンにある相手のカードを1枚選び、表向きで持ち主のシールド1つの上に置く。?$/.test(t))
     return [{ k: "oact", who: "me", zone: "battle", n: 1, to: "shield", faceUp: true, shtop: 1, cond: "カード", f: {}, text: t }];
+  // 320：「相手の進化ではないクリーチャーを1体選び、表向きにして持ち主のシールド1つの上に置く」（A.Q.C）・「相手のコスト8以下の、進化ではないクリーチャーを1体選び、持ち主のシールド1つの上に表向きにして置く」（魂穿ツ煌世ノ正裁Z）
+  { const m = t.match(/^相手の((?:コスト\d+以下の、?)?進化ではない)クリーチャーを1体選び、(?:表向きにして持ち主のシールド1つの上に置く|持ち主のシールド1つの上に表向きにして置く)。?$/); if (m) { const mx = m[1].match(/コスト(\d+)以下/); return [{ k: "oact", who: "me", zone: "battle", n: 1, to: "shield", faceUp: true, shtop: 1, cond: "進化ではないクリーチャー", f: { type: "クリーチャー", noEvo: true, ...(mx ? { max: +mx[1] } : {}) }, tapf: null, text: t }]; } }
   return null;
 }

@@ -165,6 +165,7 @@ const HEADS = [
   [/^(?:自分の)?マナゾーンにカードを置いた時|^カードを自分のマナゾーンに置いた時|^(?:カードが自分の|自分のマナゾーンにカードが)マナゾーンに置かれた時|^自分のマナゾーンにカードが置かれた時/, () => ({ ev: "mana", what: "" })],
   [/^(?:自分が)?(はじめて)?(?:自分が)?(多色カード|ツインパクトカード)を(?:自分の)?マナゾーンに置いた時/, (m) => ({ ev: "mana", what: m[2], first: !!m[1] })],
   [/^各ターン([0-9]+)枚目のカードを自分のマナゾーンに置いた時/, (m) => ({ ev: "mana", what: "", nth: +m[1] })],
+  [/^カードが、?自分の手札以外のゾーンから自分のマナゾーンに置かれた時/, () => ({ ev: "mana", what: "", notHand: true })], // 464：グングン☆マグネットマン
   [/^カードが自分のマナゾーンを離れた時/, () => ({ ev: "manaleave" })],
   [/^自分のマナゾーンのカードをタップした時/, () => ({ ev: "manatap" })],
   // シールド
@@ -225,11 +226,21 @@ const HEADS = [
 ];
 
 // 「それ」「そのカード」を動かす1文目：出来事のカード（that）を選ぶ手順にする
-const THAT_RE = /^(?:それ|そのカード|そのクリーチャー|そのタマシード|そのシールド)を、?(?:自分の墓地から|持ち主の|自分の)?(手札に戻|手札に加え|マナゾーンに置|墓地に置|破壊|アンタップ|タップ|山札の下に置|シールド化)(す|る|く|える|してもよい|てもよい|いてもよい|えてもよい)?。?$/;
-const THAT_TO = { 手札に戻: "hand", 手札に加え: "hand", マナゾーンに置: "mana", 墓地に置: "grave", 破壊: "grave", アンタップ: "untap", タップ: "tap", 山札の下に置: "deck", シールド化: "shield" };
+const THAT_RE = /^(?:それ|そのカード|そのクリーチャー|そのタマシード|そのシールド)を、?(?:自分の墓地から|持ち主の|自分の)?(手札に戻|手札に加え|マナゾーンに置|墓地に置|破壊|アンタップ|タップ|山札の下に置|シールド化|バトルゾーンに出)(す|る|く|える|してもよい|てもよい|いてもよい|えてもよい)?。?$/;
+const THAT_TO = { バトルゾーンに出: "battle", 手札に戻: "hand", 手札に加え: "hand", マナゾーンに置: "mana", 墓地に置: "grave", 破壊: "grave", アンタップ: "untap", タップ: "tap", 山札の下に置: "deck", シールド化: "shield" };
 function bodySteps(body, opp) {
   const sents = body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
   const out = [];
+  // 464：「（条件）なら、そのクリーチャーを〜」（革命魔龍 キル・ザ・ライブ）：条件の if のあとに、出来事のカードを選ぶ手順
+  const cm = !opp && sents.length ? sents[0].match(/^([^、。]{2,40}?なら)、((?:それ|そのカード|そのクリーチャー)を.+)$/) : null;
+  if (cm && THAT_RE.test(cm[2])) {
+    const cs = parseBody(`${cm[1]}、カードを1枚引く。`);
+    const tm2 = cm[2].match(THAT_RE);
+    if (cs[0] && cs[0].k === "if") {
+      out.push(cs[0], { k: "pick", thatPick: true, n: 1, upTo: false, may: /もよい/.test(tm2[2] || ""), to: THAT_TO[tm2[1]], f: {}, cond: "その（誘発した）カード", ig: cs[0].g });
+      sents.shift();
+    }
+  }
   const tm = sents.length && sents[0].match(THAT_RE);
   if (tm && !opp) {
     out.push({ k: "pick", thatPick: true, n: 1, upTo: false, may: /もよい/.test(tm[2] || ""), to: THAT_TO[tm[1]], ...(tm[1] === "山札の下に置" ? { bottom: true } : {}), f: {}, cond: "その（誘発した）カード" });
@@ -329,7 +340,7 @@ export function s1Watchers(card) {
     if (d.ev === "battle" && bswapLine(l)) continue; // 担当 abyssbattle：「バトルする（かわりに）〜」はバトルの前に置きかえる（src/fx/bswap.js）
     if (d.ev === "battle" && qa5FoeMinusBody(body)) continue; // 担当 qa5：相手のパワー-N はバトルの計算に入れる（src/fx/qa5.js）
     // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
-    if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k)))) steps = [{ k: "manual", text: `（バトルする時）${body}` }];
+    if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k) && !(y.k === "oact" && y.foe && !/パワー|かわりに|勝つ|負け/.test(body))))) steps = [{ k: "manual", text: `（バトルする時）${body}` }]; // 340：バトルした相手を動かすだけ（foe）はバトルの後で自動
     // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
     const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
     if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
@@ -484,6 +495,7 @@ export function s1Hits(prev, n, ctx) {
         case "mana":
           manaIn.forEach((x, k) => {
             if (d.nth != null && m0 + k + 1 !== d.nth) return;
+            if (d.notHand && (prev.z.hand || []).includes(x)) return; // 464：手札以外から
             if (d.what === "多色カード" && !(n.cards[x].c && isMultiCard(n.cards[x].c))) return; // 担当 twin：ツインパクトは両方の面の文明
             if (d.what === "ツインパクトカード" && !(n.cards[x].c && (n.cards[x].c.b || []).length)) return;
             push(w, d, i, x, `:${x}`);
@@ -736,6 +748,13 @@ export function evoAnyS1(c) {
   if (!m) return null;
   const k = m[1] || m[2];
   return { race: k === "種族", civ: k === "文明" };
+}
+// 続き5：「自分の名前に《X》とある進化クリーチャーを、このクリーチャーの上に置いてもよい」→ X
+export function evoNameS1(c) {
+  if (!c) return null;
+  const e = [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n").normalize("NFKC");
+  const m = e.match(/(?:^|\n)\s*自分の名前に《([^》]+)》とある進化クリーチャーを、?この(?:クリーチャー|タマシード)の上に置いてもよい/);
+  return m ? m[1] : null;
 }
 // 進化元の条件から、問わないもの（種族の言葉・文明）を外す
 export function evoRelaxS1(f, any) {

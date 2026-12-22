@@ -79,7 +79,7 @@ export function extra_a9(s0, ctx) {
         k: "modes", n: 1, rep: false, ifPrev: false, a9: MARK, text: "プレイヤーを1人選び、その墓地からカードを2枚まで選んで山札に加えてシャッフルする",
         options: [
           { text: "自分を選ぶ", steps: [{ k: "pick", from: "grave", n: 2, upTo: true, may: false, to: "deck", bottom: false, f: {}, cond: "山札に加える墓地のカード" }, { k: "shuffle" }] },
-          { text: "相手を選ぶ", steps: [{ k: "opp", text: "相手の墓地からカードを2枚まで選び、相手はそれを山札の一番上に置いてシャッフルする" }] },
+          { text: "相手を選ぶ", steps: [{ k: "oact", who: "me", zone: "grave", n: 2, upTo: true, may: true, f: {}, tapf: null, cond: "相手の墓地のカード", to: "deck", shuf: true, text: "相手の墓地からカードを2枚まで選び、相手はそれを山札の一番上に置いてシャッフルする" }] /* 常在2：相手の画面で動かしてシャッフル（vsApply の shuf） */ },
         ],
       },
     ];
@@ -108,8 +108,8 @@ export function extra_a9(s0, ctx) {
   }
   if (s === "【A9:TAMASHII】")
     return [
-      { k: "note", text: "対象を選ぶ（覚えておく）：種族を1つ選ぶ。", memo: true },
-      { k: "pick", from: "deck", n: 3, upTo: true, may: false, to: "deck", bottom: false, f: { type: "クリーチャー" }, cond: "選んだ種族を持ち名前が異なるクリーチャー（表向きにして、シャッフルの後に山札の上へ）" },
+      { k: "modes", declRace: true, n: 1, text: "種族を1つ選ぶ", options: [{ text: "（種族を選ぶ）", steps: [] }] }, // 443
+      { k: "pick", from: "deck", n: 3, upTo: true, may: false, to: "deck", bottom: false, f: { type: "クリーチャー", memoRace: true, difName: true }, cond: "選んだ種族を持ち名前が異なるクリーチャー（表向きにして、シャッフルの後に山札の上へ）" },
       { k: "shuffle", keepTop: "moved", ifPrev: true },
       { k: "shuffle", elsePrev: true },
     ];
@@ -139,7 +139,7 @@ export function extra_a9(s0, ctx) {
 
   // 成長の揺り籠：選んだクリーチャーと同じ名前のクリーチャーを2体まで
   if (/^自分の山札を見て、そのクリーチャーと同じ名前のクリーチャーを2体まで選び、相手に見せてから自分の手札に加える$/.test(s))
-    return [{ k: "pick", from: "deck", n: 2, upTo: true, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "選んだクリーチャーと同じ名前のクリーチャー（相手に見せる）" }];
+    return [{ k: "pick", from: "deck", n: 2, upTo: true, may: false, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー", nameMoved: true }, cond: "選んだクリーチャーと同じ名前のクリーチャー（相手に見せる）" }];
 
   // 相手がシールドを選ぶ（憎悪と怒りの獄門・ロスト・チョイス）
   if (/^自分のシールドと同じ数のシールドを、相手は自身のシールドゾーンから選ぶ$/.test(s) || /^自分のシールド1つにつき、相手は自身のシールドを1つ選ぶ$/.test(s))
@@ -151,14 +151,14 @@ export function extra_a9(s0, ctx) {
     return shieldModes("いずれかのプレイヤーのシールドを1つ選んでもよい（持ち主の山札の一番下に置き、山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "山札の一番下に置くシールド" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
-    ], [{ k: "opp", text: "相手のシールドを1つ選ぶ。相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
+    ], [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "deck", bottom: true, topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選ぶ。相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
   if (/^そうしたら、その持ち主はそれを自身の山札の一番下に置き、その後、自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s) && lp && lp.a9 === MARK) return [];
   // 雷雲ドワン
   if (/^シールドを1つ選んで見る$/.test(s))
     return shieldModes("シールドを1つ選んで見る。その持ち主に、山札の一番下に置かせてもよい（そうしたら山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: true, to: "deck", bottom: true, f: {}, cond: "見たシールド（山札の一番下に置くなら選ぶ）" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false, ifPrev: true },
-    ], [{ k: "opp", text: "相手のシールドを1つ見せてもらう。山札の一番下に置かせるなら、相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
+    ], [{ k: "oshv", n: 1, grave: false, refill: false }, { k: "oact", who: "me", zone: "shield", n: 1, upTo: true, may: true, to: "deck", bottom: true, topSh: 1, f: {}, tapf: null, cond: "", text: "見たシールドを山札の一番下に置かせるなら選ぶ（相手は山札の上から1枚目を裏向きのまま新しいシールドにする）" }]); // 464
   if (lp && lp.a9 === MARK && (/^その持ち主にそれを、自身の山札の一番下に好きな順序で置かせてもよい$/.test(s) || /^そうしたら、そのプレイヤーは、自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // アクア警備員 ラスト
   if (/^(?:その後、)?いずれかのシールドゾーンからシールドをひとつ選ぶ$/.test(s))
@@ -170,14 +170,13 @@ export function extra_a9(s0, ctx) {
   if (lp && lp.a9 === MARK && (/^そのシールドの持ち主はそれを自身の山札に加えてシャッフルする$/.test(s) || /^そのターンの終わりに、そのプレイヤーは自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // 超次元の手ホワイト・ブラックホール
   if (/^いずれかのシールドゾーンからシールドをひとつ選んで見る$/.test(s))
-    return shieldModes("いずれかのシールドを1つ選んで見る", [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "見るシールド" }], [{ k: "opp", text: "相手のシールドを1つ選んで見せてもらう" }]);
+    return shieldModes("いずれかのシールドを1つ選んで見る", [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "見るシールド" }], [{ k: "oshv", n: 1, grave: false, refill: false }]); // 464：相手のシールドは oshv で見る
   if (/^その後、いずれかのシールドゾーンからシールドをひとつ選んで持ち主の墓地に置く$/.test(s))
     return shieldModes("いずれかのシールドを1つ選んで持ち主の墓地に置く（持ち主は山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くシールド" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false },
     ], [
-      { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選んで墓地に置く" },
-      { k: "opp", text: "相手は、山札の上から1枚目を新しいシールドとしてシールドゾーンに加える" },
+      { k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "grave", topSh: 1, f: {}, tapf: null, cond: "", text: "相手のシールドを1つ選んで墓地に置く（相手は山札の上から1枚目を新しいシールドにする）" },
     ]);
   if (/^その持ち主は、自身の山札の上から1枚目を新しいシールドとしてシールドゾーンに加える$/.test(s) && lp && lp.a9 === MARK) return [];
 
@@ -188,12 +187,12 @@ export function extra_a9(s0, ctx) {
   // 対象を選ぶ（覚えておく）：本体の「クリーチャーを1体選ぶ」と同じ見せ方
   if (/^クリーチャーを好きな数選ぶ$/.test(s)) return [{ k: "note", text: "対象を選ぶ（覚えておく）：クリーチャーを好きな数選ぶ。", memo: true }];
   if (/^このゲームに参加しているプレイヤーの数まで、クリーチャーを選ぶ$/.test(s)) return [{ k: "note", text: "対象を選ぶ（覚えておく）：クリーチャーを2体まで選ぶ（プレイヤーの数まで）。", memo: true }];
-  if ((m = s.match(/^(メカ・デル・ソル以外の種族を1つ選ぶ)$/))) return [{ k: "note", text: `対象を選ぶ（覚えておく）：${m[1]}。`, memo: true }];
+  if (/^メカ・デル・ソル以外の種族を1つ選ぶ$/.test(s)) return [{ k: "modes", declRace: true, notRace: ["メカ・デル・ソル"], n: 1, text: "メカ・デル・ソル以外の種族を1つ選ぶ", options: [{ text: "（種族を選ぶ）", steps: [] }] }, { k: "fxa", op: "keepRace", text: "選んだ種族を覚えておく" }]; // 561：光器ペトローバ（このクリーチャーに覚えさせる：SoloPlay の pRace）
   // 「同じクリーチャーを2回以上選んでもよい」（死神獣ヤミノゼキア）：選び方の説明
   if (/^同じクリーチャーを2回以上選んでもよい$/.test(s)) return [{ k: "note", text: "同じクリーチャーを2回以上選んでもよい（-2000を重ねる）" }];
 
   // 続く効果・制限（覚えておく効果としてメモに出す）
-  if (/^その種族(?:を持つ|の)クリーチャーすべてのパワーを\+4000する$/.test(s)) return memo("このクリーチャーがいる間、選んだ種族のクリーチャーすべてのパワーを+4000する");
+  if (/^その種族(?:を持つ|の)クリーチャーすべてのパワーを\+4000する$/.test(s)) return [{ k: "note", text: "このクリーチャーがいる間、選んだ種族のクリーチャーすべてのパワーを+4000（パワーの計算に入れる）" }]; // 561
   if (/^このターンそれらは自分を攻撃できない$/.test(s)) return memo("このターン、それらのクリーチャーは自分を攻撃できない");
   if (/^可能なら(?:自分|パワー\d+以下のクリーチャー)を攻撃する$/.test(s)) return memo(s);
   if (/^選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない$/.test(s)) return memo(s);

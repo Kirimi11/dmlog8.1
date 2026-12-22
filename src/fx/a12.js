@@ -48,7 +48,7 @@ export function extra_a12(s0) {
 
   // ロイヤル・ドリアン：すべての進化クリーチャーの一番上のカードをマナゾーンへ（相手の分は相手に頼む）
   if (/^すべての進化クリーチャーの一番上のカードを、持ち主のマナゾーンに置く$/.test(s))
-    return [{ k: "fxa", op: "a12evoTop", to: "mana", text: "自分の進化クリーチャーの一番上のカードをマナゾーンに置く" }, { k: "opp", text: "相手の進化クリーチャーの一番上のカードを、持ち主（相手）のマナゾーンに置く" }];
+    return [{ k: "fxa", op: "a12evoTop", to: "mana", text: "自分の進化クリーチャーの一番上のカードをマナゾーンに置く" }, { k: "oact", who: "all", zone: "battle", n: 0, to: "evotop", dest: "mana", f: { type: "進化" }, tapf: null, cond: "進化クリーチャー", text: "相手の進化クリーチャーの一番上のカードを、持ち主（相手）のマナゾーンに置く" }];
 
   // 「無」の頂天 タブラ＝ラーサ：無色ではないクリーチャーすべてのパワーを、裏向きのマナ1枚につき-2000
   if (/^その後、このターン、無色ではないクリーチャーすべてのパワーを、自分のマナゾーンにある裏向きのカード1枚につき-2000する$/.test(s))
@@ -69,7 +69,7 @@ export function extra_a12(s0) {
     return [
       { k: "pick", from: "mana", n: 2, upTo: true, may: false, to: "sel", f: {}, cond: "裏向きにする自分のマナゾーンのカード（2枚まで）" },
       { k: "fxa", op: "a12faceDown", text: "選んだ自分のマナゾーンのカードを裏向きにする" },
-      { k: "opp", text: "相手のマナゾーンにあるカードを2枚まで選び、裏向きにする" },
+      { k: "oact", who: "me", zone: "mana", n: 2, upTo: true, may: false, to: "facedown", f: {}, tapf: null, cond: "相手のマナゾーンのカード（2枚まで）", text: "相手のマナゾーンにあるカードを2枚まで選び、裏向きにする" }, // 464
     ];
 
   if (s === "【A12:BIG5】") {

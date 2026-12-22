@@ -183,10 +183,10 @@ export function oppLossWatchers(card) {
 export function drawWatchers(card) {
   const out = [];
   for (const l of linesOf(card)) {
-    const m = l.match(/^(?:シビルカウント\d+[:：])?自分がカードを引いた時、(.+)$/);
-    if (!m || /それ|そのカード/.test(m[1])) continue;
-    const steps = body(m[1]);
-    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps });
+    const m = l.match(/^(?:シビルカウント\d+[:：])?(このクリーチャーがリンクしていて、)?自分がカードを引いた時、(.+)$/);
+    if (!m || /それ|そのカード/.test(m[2])) continue;
+    const steps = body(m[2].replace(/^引いた枚数と同じ数の手札を相手は選んで捨てる。?$/, "相手は自身の手札を1枚選んで捨てる。")); // 559：外道神カイカイ（引いた1枚ごとに1枚）
+    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, ...(m[1] ? { link: true } : {}) });
   }
   return out;
 }

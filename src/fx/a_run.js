@@ -47,6 +47,8 @@ export function fxaDyn(x, api) {
     const { dyn, ...rest } = x.f;
     let v = null;
     if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : null;
+    else if (d.hostPower) { const h = api.s0.cards[api.src] && api.s0.cards[api.src].cross; v = h != null && api.s0.z.battle.includes(h) ? powOf(api, api.s0, h) : null; } // 386：これをクロスしたクリーチャーのパワー
+    else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String(api.s0.cards[x.that].c && api.s0.cards[x.that].c.k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
     else v = countDyn(d.cnt, api);
     if (v == null) {
       api.flash(`${x.text || x.cond || "効果"}：${d.srcPower ? "このクリーチャーがバトルゾーンにない" : "相手のカードの枚数がわからない（一人回し）"}ので飛ばします`, 3500);
@@ -60,7 +62,7 @@ export function fxaDyn(x, api) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
     const sp = x.dynPow.selfPow;
     const pw = x.dynPow.tgt === "last" ? ((api.cur && api.cur.moved) || []).find((id) => api.s0.z.battle.includes(id)) : x.src; // 担当 常在2：選んだクリーチャーのパワーを2倍
-    const k = sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
+    const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
@@ -89,12 +91,163 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "wasUShield": {
+      // 担当 常在2：このクリーチャーの下にあったカード（墓地にあるもの）を、表向きの1つのシールド（束）にする
+      const ids = ((api.src != null && s0.cards[api.src] && s0.cards[api.src].wasU) || []).filter((id) => s0.z.grave.includes(id));
+      if (!ids.length) return [];
+      api.change(`効果：${x.text}`, (s) => {
+        api.place(s, ids[0], "shield", { noExl: true });
+        s.cards[ids[0]] = { ...s.cards[ids[0]], up: true };
+        ids.slice(1).forEach((id) => api.stackOnShield(s, id, ids[0], "bottom", true));
+      });
+      return [];
+    }
+    case "shSwapTop": {
+      // 常在2：見た自分のシールドと、山札の上から1枚目を入れ替える（シャンデレラ・ボーイ・夜に吹くシト・巡霊者カルチア）
+      const sid = moved.find((id) => s0.z.shield.includes(id));
+      const top = s0.z.deck[0];
+      if (sid == null || top == null) return api.flash("入れ替えるシールドか山札のカードがありません", 3000), [];
+      api.change(`効果：見たシールドと山札の上から1枚目を入れ替える`, (s) => {
+        api.place(s, top, "shield");
+        api.place(s, sid, "deck");
+      });
+      return [];
+    }
+    case "swapGM": {
+      // 常在2：「自分の墓地にあるカードすべてと、自分のマナゾーンにあるカードすべてを入れ替える」（マテン龍樹）
+      const g = s0.z.grave.slice();
+      const mn = s0.z.mana.slice();
+      if (!g.length && !mn.length) return [];
+      api.change(`効果：墓地（${g.length}枚）とマナゾーン（${mn.length}枚）のカードを入れ替える`, (s) => {
+        mn.forEach((id) => api.place(s, id, "grave"));
+        g.forEach((id) => api.place(s, id, "mana"));
+      });
+      return [];
+    }
+    case "fillGrave": {
+      // 常在2：「自分の墓地のカードがN-1枚以下なら、N枚になるよう、自分の山札の上から墓地にカードを置く」（グ：ルナグーシ）
+      const n = Math.min(Math.max(0, (x.to || 0) - s0.z.grave.length), s0.z.deck.length);
+      if (!n) return api.flash(`墓地がすでに${x.to}枚以上なので、置きません`, 3000), [];
+      api.change(`効果：墓地が${x.to}枚になるよう、山札の上から${n}枚を墓地に置く`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "grave");
+      });
+      return [];
+    }
+    case "plIgn": {
+      // 常在2：「このターン、（自分の（他の）X）クリーチャーが相手プレイヤーを攻撃できない効果を無視する」（ダイヤモンド・カッター／ソードなど）。SoloPlay の igOfS・plHaste が plIg を見る
+      api.change(`効果：${x.text}`, (s) => {
+        s.plIg = [...(s.plIg || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {}, other: x.other ? x.src : null, sick: !!x.sick, ...(x.movedOnly ? { ids: ((api.cur && api.cur.moved) || []).slice() } : {}) /* 続き8：選んだクリーチャーだけ（ミラクル・ポータル） */ }];
+      });
+      return [];
+    }
+    case "stayT": {
+      // 担当 常在2：次の自分のターンのはじめまで、自分の X は離れない（SoloPlay の s7Stay が stayT を見る）
+      api.change(`効果：${x.text}`, (s) => {
+        s.stayT = [...(s.stayT || []).filter((r) => r.t === s.turn), { t: s.turn, f: x.f || {} }];
+      });
+      return [];
+    }
+    case "eyeKill": {
+      // 464：目玉坊ちゃんズ：次の自分のターンのはじめまで、自分を攻撃するクリーチャーを攻撃の後に破壊する（SoloPlay の eyePendRef）
+      api.change(`効果：${x.text}`, (s) => void (s.eyeKill = { t: s.turn }));
+      return [];
+    }
+    case "memoCnt": {
+      // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
+      const o = api.oppSnap;
+      const n = x.of === "myGrave" ? s0.z.grave.length : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      if (api.setMemo) api.setMemo("cnt", n);
+      api.change(`効果：${x.text}（${n}枚）`, () => {});
+      return [];
+    }
+    case "brkdLater": {
+      // 452：「次の自分のターンのはじめまで、相手のクリーチャーが自分のシールドをブレイクした時、〜」の予約（SoloPlay の相手の act 受け取りが s.brkdL を見る）
+      api.change(`効果：${x.text}`, (s) => void (s.brkdL = [...(s.brkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [] }]));
+      return [];
+    }
+    case "kenju": {
+      // 448：堅珠ノ正裁Z：自分のターンの番号が変わるまで、相手が出したクリーチャーを見張る（SoloPlay の oppEnterFx が s.kenjuL を見る）
+      api.change(`効果：${x.text}`, (s) => void (s.kenjuL = [...(s.kenjuL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src }]));
+      return [];
+    }
+    case "atkdLater": {
+      // 447：「次の自分のターンのはじめまで、自分が攻撃される時、〜」：予約（SoloPlay の oppAtkTrig が s.atkdL を見る。自分のターンの番号が変わるまで）
+      api.change(`効果：${x.text}`, (s) => void (s.atkdL = [...(s.atkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [], ...(x.any ? { any: true } : {}), ...(x.first ? { first: true } : {}), ...(x.f ? { f: x.f } : {}) }]));
+      return [];
+    }
+    case "declRace": {
+      // 443：「種族を1つ選ぶ」：選んだ種族を覚えておく（続く手順の f.memoRace で使う）
+      if (api.setMemo) api.setMemo("declRace", x.race || "");
+      api.change(`効果：種族「${x.race}」を選ぶ`, () => {});
+      return [];
+    }
+    case "keepRace": {
+      // 561：光器ペトローバ：選んだ種族をこのクリーチャーに覚えさせる（離れたら消える：SoloPlay の place）
+      const r = ((api.cur && api.cur.memo) || {}).declRace;
+      const id = x.src != null ? x.src : api.src;
+      if (!r || id == null || !s0.cards[id]) return [];
+      api.change(`効果：${nm(s0, id)}が種族「${r}」を覚える`, (s) => (s.cards[id] = { ...s.cards[id], pRace: r }));
+      return [];
+    }
+    case "declName": {
+      // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
+      if (api.setMemo) api.setMemo("declName", x.name || "");
+      api.change(`効果：カード名《${x.name}》を選んで言う`, () => {});
+      return [];
+    }
+    case "underRnd": {
+      // 担当 常在2：このクリーチャーの下のカードを、相手が見ないで1枚選ぶ（ランダム）→ 墓地へ。続く手順の対象（moved）にする
+      const src = api.src;
+      const und = (src != null && s0.cards[src] && s0.cards[src].under) || [];
+      if (!und.length) return [];
+      const u = und[Math.floor(Math.random() * und.length)];
+      api.change(`効果：${x.text}（${nm(s0, u)}）`, (s) => {
+        s.cards[src] = { ...s.cards[src], under: (s.cards[src].under || []).filter((y) => y !== u) };
+        api.place(s, u, "grave", { noExl: true });
+      });
+      api.setMoved([u]);
+      return [];
+    }
+    case "tapDraw": {
+      // 常在2：「次の自分のターンのはじめまで、自分のクリーチャーがタップした時、カードを1枚引いてもよい」（浄化ノ正裁Z）：turn が変わるまで（＝次の自分のターンのはじめまで）
+      api.change(`効果：${x.text}`, (s) => void (s.tapDraw = s.turn));
+      return [];
+    }
+    case "zsT": {
+      // 常在2：「このターン、クリーチャーを（N体）自分のマナゾーンから召喚してもよい」：このターンの印（SoloPlay の使う方法に出す）
+      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0 }));
+      return [];
+    }
     case "luT": {
       // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーは可能ならこのクリーチャーを攻撃する」：対戦の盤面の lu（この自分のターンの数のあいだ）
+      if (x.who === "all") {
+        // 常在2：自分の X すべて（モモからうまれたモモキング）
+        const ids = api.s0.z.battle.filter((id) => api.s0.cards[id] && api.s0.cards[id].up !== false && api.s0.cards[id].c && api.matchFilter && api.matchFilter(x.f || {}, api.s0.cards[id].c, "battle"));
+        if (!ids.length) return [];
+        api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], luT: s.turn })));
+        return [];
+      }
+      if (x.who === "moved") {
+        // 常在2：「そのクリーチャー」（直前に出した・選んだ自分のクリーチャー：情熱の逆転撃）
+        const ids = ((api.cur && api.cur.moved) || []).filter((id) => api.s0.z.battle.includes(id));
+        if (!ids.length) return [];
+        api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], luT: s.turn })));
+        return [];
+      }
       if (api.src == null || !api.s0.z.battle.includes(api.src)) return [];
       api.change(`効果：${x.text}`, (s) => {
         s.cards[api.src] = { ...s.cards[api.src], luT: s.turn };
       });
+      return [];
+    }
+    case "kentT": {
+      // 464：魔誕導師ブラックルシファー「次の自分のターンのはじめまで、相手のクリーチャーが出た時、そのクリーチャーを破壊する」：対戦の盤面の印（kent）
+      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn }));
+      return [];
+    }
+    case "maT": {
+      // 464：「このターン、相手のクリーチャーは可能なら攻撃する」（邪竜 フレイム＝グレイス）：対戦の盤面の印（oma）
+      api.change(`効果：${x.text}`, (s) => void (s.maT = { t: s.turn }));
       return [];
     }
     case "mcT": {
@@ -108,7 +261,7 @@ export function fxaRun(x, api) {
       // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
       api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
         // dt：何ターン後の自分のターンの終わりか（1＝次の自分のターン。追加ターンもターンの数が1つ進む。担当 a 10回目）
-        s.later = [...(s.later || []), { t: s.turn + (x.dt && !api.oppNow ? x.dt : 0), ...(api.oppNow ? { opp: 1 } : {}), src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "", steps: x.steps, moved, ment: moved.map((id) => (s0.cards[id] && s0.cards[id].ent) || 0) }];
+        s.later = [...(s.later || []), { t: s.turn + (x.dt && !api.oppNow ? x.dt : 0), ...((x.when === "mystart" ? true : x.when === "oppstart" ? false : api.oppNow) ? { opp: 1 } : {}), /* 担当 常在2：when＝次の自分のターンのはじめ（相手のターンの終わりに処理） */ src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "", steps: x.steps, moved, ment: moved.map((id) => (s0.cards[id] && s0.cards[id].ent) || 0) }];
       });
       return [];
     }
@@ -122,6 +275,11 @@ export function fxaRun(x, api) {
           else api.place(s, id, x.to, x.to === "deck" ? { bottom: !!x.bottom } : undefined);
         })
       );
+      return [];
+    }
+    case "frzmana": { // 363：自分のマナゾーンのカードをすべてタップし、次の自分のターンのはじめにアンタップしない（邪王極限怒号掌の相手の選択）
+      const ids = s0.z.mana.filter((id) => !x.notCiv || !(s0.cards[id] && s0.cards[id].c && String(s0.cards[id].c.c || "").includes(x.notCiv))); // 406：notCiv（その文明ではないカードだけ）・noTap（タップはしない）
+      if (ids.length) api.change(x.noTap ? `効果：マナゾーンの${x.notCiv ? `${x.notCiv}ではない` : ""}カードは次のターンのはじめにアンタップしない` : "効果：マナゾーンのカードをすべてタップ（次のターンのはじめにアンタップしない）", (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], ...(x.noTap ? {} : { tap: true }), frz: true })));
       return [];
     }
     case "frz": {
@@ -141,6 +299,18 @@ export function fxaRun(x, api) {
       if (s0.z.battle.includes(x.src)) api.change(`効果：${nm(s0, x.src)}は次の自分のターンのはじめにアンタップしない`, (s) => (s.cards[x.src] = { ...s.cards[x.src], frz: true }));
       return [];
     }
+    case "drawToOpp": {
+      // 担当 常在2：「相手の手札が自分の手札より多ければ、相手の手札と同じ枚数になるまでカードを引く」（ゲット・レディ）
+      const o = api.oppSnap;
+      const oh = o ? (Array.isArray(o.hand) ? o.hand.length : typeof o.hand === "number" ? o.hand : null) : null;
+      if (oh == null) return api.flash("相手の手札の枚数がわからないので、引く枚数は手で決めてください", 3500), [];
+      const n = Math.min(Math.max(0, oh - s0.z.hand.length), s0.z.deck.length);
+      if (!n) return api.flash("相手の手札が自分の手札より多くないので、引きません", 3000), [];
+      api.change(`効果：相手の手札（${oh}枚）と同じ枚数になるまで引く（${n}枚）`, (s) => {
+        for (let i = 0; i < n && s.z.deck.length; i++) api.place(s, s.z.deck[0], "hand");
+      });
+      return [];
+    }
     case "drawTapped": {
       const mine = s0.z.battle.filter((id) => s0.cards[id].tap && s0.cards[id].up !== false).length;
       const opp = api.oppSnap && Array.isArray(api.oppSnap.battle) ? api.oppSnap.battle.filter((o) => o && o.tap).length : 0;
@@ -156,7 +326,7 @@ export function fxaRun(x, api) {
       const c = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c) && !(x.other && id === x.src));
       if (!c.length) return api.flash(`${x.text}：対象がありません`, 3000), [];
       const id = c[Math.floor(Math.random() * c.length)];
-      api.change(`効果：ランダムに選んだ${nm(s0, id)}を${x.to === "grave" ? "破壊" : x.to}`, (s) => api.place(s, id, x.to));
+      api.change(`効果：ランダムに選んだ${nm(s0, id)}を${{ grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く" }[x.to] || x.to}`, (s) => api.place(s, id, x.to));
       return [];
     }
     case "alone": {
@@ -302,6 +472,7 @@ export function fxaOact(x, fx, ids, api) {
   });
   if (x.tapAlso) api.vsOact({ ...x, to: "tap", text: "バトルさせるクリーチャーをタップ" }, by, ids.slice(0, 1));
   if (oppLose) api.vsOact({ ...x, to: "grave", text: `バトルに負けた《${(o && o.n) || "クリーチャー"}》を破壊` }, by, ids.slice(0, 1));
+  if (api.setFight) api.setFight({ me, oppLose, meLose, oppCost: o && o.n && api.oppCard && api.oppCard(o.n) ? api.oppCard(o.n).k : null }); // 続き7：「相手のクリーチャーがそのバトルに負けたら」（ジョラゴン・ビッグ100）
   if (api.qa6AfterFight) api.qa6AfterFight(me, meLose, oppLose, o && o.n && api.oppCard ? api.oppCard(o.n) : null, ids[0], by); // 担当 qa6
   return true;
 }

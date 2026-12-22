@@ -78,7 +78,7 @@ export function extra_d8(s0, ctx) {
         k: "modes", ifPrev: false, n: 1, rep: false, text: "プレイヤーを1人選び、そのプレイヤーの墓地を超次元ゾーンに置いてもよい",
         options: [
           { text: "自分の墓地を超次元ゾーンに置く", steps: [{ k: "all", from: "grave", to: "hyper", bottom: false, tap: false, may: false, f: {}, cond: "墓地のカード" }] },
-          { text: "相手の墓地を超次元ゾーンに置く", steps: [{ k: "opp", text: "相手の墓地のカードをすべて、相手の超次元ゾーンに置く" }] },
+          { text: "相手の墓地を超次元ゾーンに置く", steps: [{ k: "oact", who: "all", zone: "grave", n: 99, upTo: false, may: false, f: {}, tapf: null, cond: "墓地のカード", to: "hyper", text: "相手の墓地のカードをすべて、相手の超次元ゾーンに置く" }] /* 常在2：相手の画面で動かす */ },
           { text: "置かない", steps: [] },
         ],
       },
@@ -86,6 +86,7 @@ export function extra_d8(s0, ctx) {
   // 「この攻撃を中止し、自分はこのターンもう攻撃されない」（賢者の紋章）
   if (/^この攻撃を中止し、自分はこのターンもう攻撃されない$/.test(s)) return [{ k: "opp", text: "この攻撃を中止する（攻撃しているクリーチャーは攻撃をやめる）" }, { k: "restrict", who: "opp", until: "turn", text: "このターン、自分は攻撃されない", pg: {} }];
   // ターンをまたいで覚えておく効果（誘発・置換）：メモに出す（仮：自動ではしない）
+  if (/^次の自分のターンのはじめまで、自分を攻撃するクリーチャーをすべて、攻撃の後、破壊する$/.test(s)) return [{ k: "fxa", op: "eyeKill", text: "次の自分のターンのはじめまで、自分を攻撃するクリーチャーをすべて、攻撃の後、破壊する" }]; // 464：目玉坊ちゃんズ（SoloPlay の攻撃の受け取りで破壊）
   if (/^次の自分のターンのはじめまで、(?:相手のクリーチャーが自分のシールドをブレイクした時、相手のシールドを1つ選んで墓地に置く|自分を攻撃するクリーチャーをすべて、攻撃の後、破壊する)$/.test(s) || /^そのターン中、それらのクリーチャーが破壊される時、墓地に置くかわりに自分のマナゾーンに置く$/.test(s))
     return [{ k: "note", text: `覚えておく効果：${s.replace(/^そのターン中、/, "このターン、")}。`, memo: true }];
   // このターン（場にある間）だけ続く、あとで起こる効果：メモに出す（仮：自動ではしない）
@@ -132,7 +133,7 @@ export function extra_d8(s0, ctx) {
   if ((m = s.match(/^タップした([^、。]{1,12})のいずれかよりパワーが小さい相手のクリーチャーを1体、?バトルゾーンから選ぶ$/))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, tapf: null, cond: `タップした${m[1]}のいずれかよりパワーが小さいクリーチャー（パワーは確かめて選ぶ）`, text: `タップした${m[1]}のいずれかよりパワーが小さい相手のクリーチャーを1体選び、持ち主の手札に戻す` }];
   if (/^そのクリーチャーを持ち主の手札に戻す$/.test(s) && ctx && ctx.steps && ctx.steps.length && /^タップした.*持ち主の手札に戻す$/.test(ctx.steps[ctx.steps.length - 1].text || "")) return [];
   // 「見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい」（氷牙バブル・ヘルマー公）
-  if (/^見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい$/.test(s)) return [{ k: "draw", n: 1, per: { moved: true, w: "" }, may: true }, { k: "opp", text: "相手も、見せた呪文1枚につきカードを1枚引いてもよい" }];
+  if (/^見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい$/.test(s)) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "draw", n: 1, may: true, upTo: false, perMv: true }], f: {}, tapf: null, cond: "", text: "相手も、見せた呪文1枚につきカードを1枚引いてもよい", h3may: true /* 502 */ }, { k: "draw", n: 1, per: { moved: true, w: "" }, may: true }];
   // 「自分のアンタップしているクリーチャーを1体、このクリーチャーの下に重ねてもよい」（音速 ライドン）
   if (/^自分のアンタップしているクリーチャーを1体、このクリーチャーの下に重ねてもよい$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, other: true, to: "under", host: "self", tapf: "untapped", f: { type: "クリーチャー", other: true }, cond: "自分のアンタップしている他のクリーチャー" }];
   if (/^そうしたら、このターンにこのクリーチャーがする最初の攻撃の終わりに、このクリーチャーをアンタップする$/.test(s)) return [{ k: "afteratk", to: "untap", text: "このターン最初の攻撃の終わりに、このクリーチャーをアンタップする", ifPrev: true }];
@@ -171,6 +172,16 @@ export function extra_d8(s0, ctx) {
 
 // ---------- 数える（dynN の { d8 }） ----------
 export function perD8(p, s0, src, o) {
+  if (p.d8 === "myCardCivs") {
+    // 常在2：バトルゾーンにある自分のカード（クリーチャー以外も）の文明の数（すべってコロバナナ）
+    const set = new Set();
+    s0.z.battle.forEach((id) => {
+      const c = s0.cards[id];
+      if (!c || c.up === false || !c.c) return;
+      [c.c, ...(c.c.b || [])].forEach((f) => (f.c || c.c.c || []).forEach((x) => CIVS.forEach((v) => String(x).includes(v) && set.add(v))));
+    });
+    return set.size;
+  }
   if (p.d8 === "myCivs") {
     // 自分のクリーチャーが持つ文明の数（無色は数えない）
     const set = new Set();

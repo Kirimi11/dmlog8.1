@@ -22,6 +22,8 @@ const ATK2 = { 攻撃した: "このクリーチャーが攻撃する時", 攻�
 const ATK2_RE = /^((?:[^:：、。]{1,10}[:：−\-―]\s*)?)このクリーチャーが(攻撃した|攻撃する|ブロックした|ブロックする|攻撃された)時または、?(?:このクリーチャーが)?(攻撃した|攻撃する|ブロックした|ブロックする|攻撃された|相手に選ばれた|相手によって選ばれた)時、(.+)$/;
 export function normS5(t) {
   let s = String(t || "");
+  // 担当 常在2：「自分のターンの終わりに、（条件）、このクリーチャーを自分の墓地から手札に戻す」（デミブラム・ストーカー）→ 墓地にある時の能力
+  s = s.replace(/(^|\n)((?:自分の|相手の|各)ターンの終わりに、)([^\n。]*?(?:たら|れば|なら)、)このクリーチャーを自分の墓地から手札に戻す。/g, "$1このクリーチャーが自分の墓地にあれば、$2$3このクリーチャーを手札に戻す。");
   // 打ちまちがい（攻擊）・ひらがな（バトルゾーンにでた時）
   s = s.replace(/攻擊/g, "攻撃").replace(/バトルゾーンにでた時/g, "バトルゾーンに出た時");
   // 「このクリーチャー（他のクリーチャー）がアンタップする時」＝アンタップした時（s1 の untap）
@@ -137,6 +139,7 @@ const STAT = [
   [/^自分の(.{1,20}?)をバトルゾーンに出していなければ$/, (m) => ({ k: "enter", zero: true, fs: [parseFilter(m[1])] })],
   [/^自分の(.{1,20}?)が破壊されていれば$/, (m) => ({ k: "destroyed", fs: [parseFilter(m[1])] })],
   [/^自分のシールドが墓地に置かれていた場合$/, () => ({ k: "shGrave" })],
+  [/^(.{1,20}?)が自分のシールドゾーンから墓地に置かれていた場合$/, (m) => ({ k: "shGraveF", fs: [parseFilter(m[1])] })], // 548：結納の堕天ノシーレ
 ];
 
 // 「〜「ブロッカー」を与え（得）、（それらを）自分のターンの終わりにアンタップする」
@@ -232,10 +235,12 @@ const HEADS = [
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
   // ---- 相手の出来事（対戦） ----
   [/^相手(?:は、?|が、?)(?:自分自身の|自身の)?(?:シールドの)?「S・トリガー」(?:を持つカード|能力)?を使(?:った|う)時/, () => ({ ev: "ostrig" })],
+  [/^このクリーチャーがシールドをブレイクし、相手が「S・トリガー」を使った場合/, () => ({ ev: "ostrig", atkSelf: true })], // 464：ポコルル（このクリーチャーの攻撃中に使われたものだけ）
   [/^相手が、?自身の(山札|手札以外)からカードをマナゾーンに置いた時|^相手が、?自身の手札以外から自身のマナゾーンにカードを置いた時/, (m) => ({ ev: "omana", from: /山札/.test(m[0]) ? "deck" : "notHand" })],
   [/^相手が(?:この|その)ターン(?:で)?([0-9]+)枚目以降のカードをマナゾーンに置いた時/, (m) => ({ ev: "omana", nthMin: +m[1] })],
   [/^相手の(?:山札または墓地|山札|墓地)から、?カードが(?:相手の)?マナゾーンに置かれた時/, (m) => ({ ev: "omana", from: /墓地/.test(m[0]) && /山札/.test(m[0]) ? "deckGrave" : /山札/.test(m[0]) ? "deck" : "grave" })],
   [/^相手のマナゾーンに、?手札以外のどこからでもカードが置かれた時/, () => ({ ev: "omana", from: "notHand" })],
+  [/^相手のマナゾーンからカードが離れる時/, () => ({ ev: "omanaOut" })], // 464：メガンス・ワイバーン（離れた枚数だけ）
   // ---- 呪文を唱えた・カードを使った時 ----
   [/^(?:プレイヤー|どちらかのプレイヤー|いずれかのプレイヤー)が呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true })],
   [/^プレイヤーがクリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "any", noncr: true })],
@@ -411,6 +416,7 @@ function statOk(stat, rec) {
   if (stat.k === "enter") return !rec.enter.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "destroyed") return rec.destroyed.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "shGrave") return rec.shGrave > 0;
+  if (stat.k === "shGraveF") return (rec.shGraveC || []).some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c))); // 548
   return false;
 }
 
@@ -437,6 +443,7 @@ export function s5Hits(prev, n, ctx) {
   entered.forEach((id) => n.cards[id].c && rec.enter.push(n.cards[id].c));
   destroyed.forEach((id) => rec.destroyed.push(prev.cards[id].c));
   rec.shGrave += shG.length;
+  shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
   if (!entered.length && !destroyed.length && !tapped.length && !g2b.length) return out;
   const push = (w, d, i, that, s = n) => {
@@ -690,7 +697,8 @@ export function s5OppHits(s0, a, b, mv, ctx) {
           if (d.from === "notHand" && (x.from === "hand" || x.from === "use")) return;
           times++;
         });
-      else if (d.ev === "ostrig") times = strigs;
+      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana").length;
+      else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `s5o:${w}:${i}:${tk}`, mem)) break;
         out.push({ w, name: s0.cards[w].n, steps: bind(d.steps, w, null, s0), d });
