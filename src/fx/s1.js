@@ -10,7 +10,7 @@ import { qa5FoeMinusBody } from "./qa5.js"; // 担当 qa5
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { isMultiCard } from "./twin.js"; // 担当 twin
 import { bswapLine } from "./bswap.js"; // 担当 abyssbattle
-import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
+import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, selfReductions, enterWatchers, manaWatchers, shieldWatchers, untapWatchers, tapUntapWatchers, bwinWatchers, allyAtkWatchers, oppDiscardWatchers, oppUseWatchers, leaveWatchers } from "../effects.js";
 import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3.js";
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
 import { selfShieldWatchers } from "./a2.js";
@@ -115,6 +115,7 @@ function handledElsewhere(l) {
       /* 読めない */
     }
   }
+  if (!r && /^この(?:クリーチャー|呪文)を(?:召喚す|唱え)る時、/.test(l)) { try { r = selfReductions(c).some((x) => x.k === "act"); } catch { /* 読めない */ } } // 続き14：召喚する時に戻して・タップしてコストを下げるもの（ジョット・ガン・ジョラゴン）は使う画面の軽減で処理する
   for (const k of trigKindsS1()) {
     if (r) break;
     try {
@@ -336,6 +337,7 @@ export function s1Watchers(card) {
     // 担当 tail1：かっこ書きの「（この効果は、各ターン中1回のみ発動する）」は cleanText で消えるので、元の文から見る
     if (!once && (raw || (raw = String(card.e).normalize("NFKC").split("\n"))).some((r) => (r.replace(/\s/g, "").includes(l0.slice(0, 12).replace(/\s/g, "")) || r.replace(/\s/g, "").includes(l0.replace(/[\s。]/g, "").slice(-12))) && /各ターン中?[1一]回のみ発動/.test(r))) once = "each";
     let body = l.slice(hm[0].length + 1);
+    if (d.ev === "odraw" && d.nthMin == null && /^それがそのターンに相手が引く1枚目でなければ、/.test(body)) (d.nthMin = 2), (body = body.replace(/^それがそのターンに相手が引く1枚目でなければ、/, "")); // 続き14：冥土人形ヴァミリア・バレル（2枚目以降）
     // 続く「▶」の行（選択肢）
     const opts = [];
     for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
