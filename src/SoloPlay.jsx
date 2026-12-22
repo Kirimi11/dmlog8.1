@@ -10403,7 +10403,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let y = { ...x };
     if (x.sumMaxMoved) { // 369：コストの合計がこうして動かしたカードのコストの合計以下
       delete y.sumMaxMoved;
-      y.sumMax = perCount("movedCost", s0, (cur && cur.src) || x.src);
+      y.sumMax = (/^look/.test(String(x.sumMaxMoved)) ? (s0.z.look || []).reduce((a, id) => a + ((s0.cards[id] && costOf(s0.cards[id].c)) || 0), 0) : perCount("movedCost", s0, (cur && cur.src) || x.src)) - (/Lt$/.test(String(x.sumMaxMoved)) ? 1 : 0); // 続き9：look＝見ているカードの合計・Lt＝より少なく
       y.cond = `${x.cond || ""}（合計${y.sumMax}以下）`;
     }
     if (x.sumPowSrc) { // 344：「パワーの合計がこのクリーチャーのパワー以下になるように」（いまのパワー）
