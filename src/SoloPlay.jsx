@@ -9738,7 +9738,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const multi = () => s0.z.battle.some((id) => s0.cards[id] && s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c) && civsOf(s0.cards[id].c).length >= 2);
     let mt = null;
     const hit = s0.z.battle.find((id) => { const c = s0.cards[id]; if (!c || !c.up || !c.c || (c.seal || []).length) return false; return cleanText(c.c.e || "").split("\n").some((l) => { const t = l.trim().replace(/。$/, ""); const m = t.match(RX); if (!m || (/はじめて/.test(t) && !first) || (m[1] && !multi())) return false; mt = { first: /はじめて/.test(t), disc: !!m[2] }; return true; }); }); // 常在2：カメヲロォル（多色があれば）・メーテル（引いてから捨てる）
-    if (hit == null) return null;
+    if (hit == null) {
+      // 続き5：《ピロロン》「SF−自分がカードを引く時、かわりにその2倍の枚数のカードを引いてもよい」（シールド・フォースで選んだシールドがある間）
+      const pr = s0.z.battle.find((id) => { const c = s0.cards[id]; return c && c.up && c.c && !(c.seal || []).length && c.sf != null && s0.z.shield.includes(c.sf) && /SF\s*[−\-ー―]\s*自分がカードを引く時、かわりにその2倍の枚数のカードを引いてもよい/.test(String(c.c.e || "").normalize("NFKC")); });
+      return pr == null ? null : mkEff(pr, s0.cards[pr].n, [{ k: "draw", n: drawn, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${drawn}枚引く（2倍）` }], "drawdbl");
+    }
     const n = mt.first ? 1 : drawn;
     if (mt.disc) return mkEff(hit, s0.cards[hit].n, [{ k: "draw", n, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${n}枚引いて、手札を${n}枚捨てる` }, { k: "pick", from: "hand", n, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", ifPrev: true }], "drawdbl");
     return mkEff(hit, s0.cards[hit].n, [{ k: "draw", n, may: true, upTo: false, noDbl: true, text: `（引く時の置き換え）さらに${n}枚引く` }], "drawdbl");

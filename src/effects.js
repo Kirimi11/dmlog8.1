@@ -1137,6 +1137,7 @@ export function matchFilter(f, c, zone) {
   if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
+  { const an = zone === "battle" && String(c.e || "").includes("を追加する") && String(c.e || "").normalize("NFKC").match(/バトルゾーンにある間、このクリーチャーは名前に《([^》]+)》を追加する/); if (an) faces.push({ ...c, n: an[1], b: [] }); } // 続き5：ボルメテウス・剣誠・ドラゴン（バトルゾーンでは名前を2つ持つ）
   const k = parseInt(c.k, 10);
   const twK = !!zone && (c.b || []).length > 0; // 担当 twin：バトルゾーン以外のツインパクトは両方の面のコスト
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
