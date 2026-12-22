@@ -11701,6 +11701,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           flash("選んだカードの「出た時」の能力は、手で処理してください", 4000);
           return [];
         }
+        if (x.all) return mv.filter((id) => s0.z.battle.includes(id)).map((id) => effFor(id, "creature")).filter(Boolean); // 続き14：選んだクリーチャーそれぞれの「出た時」（イミッシュ・イツァヤナ）
         const e = effFor(mv[0], "creature");
         return e ? [e] : [];
       }

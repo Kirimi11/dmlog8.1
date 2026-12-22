@@ -25,4 +25,12 @@ ok(/x\.to === "auraself"\) \{[\s\S]{0,400}auraAttach\(\[g\], h/.test(src), "aura
 ok(/スーパー龍解\\s\*\[:：\]\\s\*自分の/.test(src), "スーパー龍解：そろったら覚醒リンクの見張りで裏返しリンク");
 const a12 = fs.readFileSync(new URL("../src/fx/a12.js", import.meta.url), "utf8");
 ok(/\(s0\.z\.shield \|\| \[\]\)\.includes\(id\) && s0\.cards\[id\]\.up/.test(a12), "a12rainbow：表向きにしたシールドの中から出す");
+// 続き14：イミッシュ・イツァヤナ・STARSCREAM・原死殻と宙星始の決断
+const it = (E.effectsOf(card("イミッシュ・イツァヤナ"), "attack") || {}).steps || [];
+ok(it[0] && it[0].to === "sel" && it[0].f.word === "ミステリー・トーテム" && it[1] && it[1].k === "useetb" && it[1].all, "イツァヤナ：選んだトーテムそれぞれの出た時を使う");
+const ss = (E.effectsOf(card("STARSCREAM -BOT MODE-"), "attacked") || {}).steps || [];
+ok(ss[0] && ss[0].k === "flipself" && ss[0].may && ss[0].untap && ss[0].name === "STARSCREAM -ALT MODE-" && ss[1] && ss[1].ifPrev, "STARSCREAM：攻撃された時、裏返してアンタップしてもよい。そうしたら攻撃中止");
+const EE = await import(new URL("../src/fx/e.js", import.meta.url).href);
+const gs = card("原死殻と宙星始の決断");
+ok(E.parseIf(EE.selfStrigCond(gs)).oppFreeCr === true && !JSON.stringify(E.effectsOf(gs, "spell").steps).includes("memo"), "原死殻と宙星始の決断：相手がタップせずに出していればS・トリガー（唱えた時の手順にはしない）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

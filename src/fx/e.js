@@ -109,6 +109,7 @@ export function extra_e(s0, ctx) {
   if (/^そのプレイヤーは(?:、)?バトルゾーン、手札、墓地にある自身のカードをすべて山札に加えてシャッフルする$/.test(s))
     return [{ k: "reshuffle", text: "選んだプレイヤーは、バトルゾーン・手札・墓地のカードをすべて山札に加えてシャッフル" }];
   // 「そのカードの、出た時にトリガーする能力を、自分が1つ使ってもよい。その後、そのカードを持ち主の山札の下に置く」（深淵の壊炉 マーダン＝ロウ）
+  { const um = s.match(/^自分の(.+?クリーチャー)1体につき、そのクリーチャーが出た時にトリガーする能力を1つ使ってもよい$/); if (um) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "sel", f: parseFilter(um[1]), cond: `「出た時」の能力を使う自分の${um[1]}（1体につき1つ）` }, { k: "useetb", all: true, ifPrev: true, text: "選んだクリーチャーの「出た時」の能力を、1体につき1つ使う" }]; } // 続き14：イミッシュ・イツァヤナ
   if (/^そのカードの、出た時にトリガーする能力を、自分が1つ使ってもよい$/.test(s)) return [{ k: "useetb", may: true, text: "選んだカードの「出た時」の能力を使う" }];
   if (/^その後、そのカードを持ち主の山札の下に置く$/.test(s)) return [{ k: "movedto", to: "deck", bottom: true, text: "選んだカードを持ち主の山札の下へ" }];
   // 使う時・盤面で処理する文（SoloPlay の selfStrigCond・altCostE・oniEndOf・shieldDiscountOf）は、唱えた時の手順にはしない
@@ -127,6 +128,7 @@ const linesOf = (card) => [card, ...((card && card.b) || [])].flatMap((f) => Str
 // 自分にだけ「S・トリガー」を与える条件（宝魂剣と獄門盾の決断・理想と平和の決断）→ 条件の文（if の c に使う）か null
 export function selfStrigCond(card) {
   for (const l of linesOf(card)) {
+    if (/^このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。?$/.test(l)) return "このターン、相手のクリーチャーがコストを支払わずに出ていたら"; // 続き14：原死殻と宙星始の決断（oppFreeCr）
     const m = l.match(/^(?:革命\d+[:：])?(.+?)(?:なら|あれば)、自分のシールドゾーン(?:にある|から手札に加える)この(?:呪文|カード|クリーチャー)に「S・トリガー」を与える。?$/);
     if (m) return m[1];
   }
