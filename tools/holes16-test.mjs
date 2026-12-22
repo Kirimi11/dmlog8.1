@@ -35,5 +35,9 @@ ok(btimeLine("このクリーチャーがバトルする時、相手とジャン
   ok(st("怪魔城 ポチョムキン").some((y) => y.op === "afterKill"), "ポチョムキン"); ok(st("神曲の法皇 ミラダンテ").some((y) => y.op === "skipturn" && y.afterAtk), "ミラダンテ");
   ok(st("起源神クォーク").some((y) => y.k === "draw" && y.per === "shHandT"), "クォーク");
   for (const n of ["肝っ玉メリー", "護法の精霊アムシオン", "真実の名 サイバー・O・ホーリー"]) ok(!st(n).some((y) => y.k === "manual"), `手で処理に出ない：${n}`); }
+{ const st = (n) => s1Watchers(findCard(n)).flatMap((d) => d.steps || []);
+  ok(st("真なる邪悪 ザ＝デッドマン").some((y) => y.k === "dhflipall"), "ザ＝デッドマン");
+  ok(st("双龍覇王 バーサス＝ザ＝デッドマン").some((y) => y.k === "pick" && y.from === "hyper"), "バーサス＝ザ＝デッドマン");
+  ok(st("大獄の封殺ディアス Z").some((y) => y.k === "flipself" && y.name === "破獄の殲滅者ディアボロス Z"), "ディアス Z"); }
 console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
 process.exit(ng ? 1 : 0);

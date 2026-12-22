@@ -7187,6 +7187,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const zabiOn = (s0) => s0.z.battle.find((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === "竜骨なる者ザビ・リゲル" && !(s0.cards[b].seal || []).length);
   const zabiEff = (zb, s0) => mkEff(zb, s0.cards[zb].n, [{ k: "oact", who: "opp", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", src: zb, text: "相手は自身のクリーチャーを1体選び、破壊する" }], "zabi");
   const afterAtkRef = useRef([]); // 「攻撃の後、このクリーチャーを破壊する」などの予約
+  // 自分のドラグハートをすべてクリーチャー側に裏返す（untap：アンタップも。モルトSAGA の攻撃の終わり・続き16：真なる邪悪 ザ＝デッドマン）
+  const dhFlipAll = (untap) => {
+    const s0 = live.current;
+    const ids = s0.z.battle.filter((b) => s0.cards[b].up !== false && /ドラグハート/.test((s0.cards[b].c && s0.cards[b].c.t) || "") && !/龍魂解放以外の方法で裏返されない/.test(String((s0.cards[b].c && s0.cards[b].c.e) || "").normalize("NFKC"))); // 続き14：ガイアールの伝説は龍魂解放でだけ裏返る
+    const plan = ids.map((b) => {
+      let c = s0.cards[b].c;
+      for (let k = 0; k < 3 && !/クリーチャー/.test(c.t || ""); k++) {
+        const o = flipName(c, "up") && oppCard(flipName(c, "up"));
+        if (!o) break;
+        c = o;
+      }
+      return [b, c];
+    });
+    const fl = plan.filter(([b, c]) => c !== s0.cards[b].c);
+    change(ids.length ? `${untap ? "攻撃の終わり：" : ""}自分のドラグハートをクリーチャー側に裏返し${untap ? "、アンタップ" : ""}（${fl.length ? fl.map(([b, c]) => `《${s0.cards[b].n}》→《${c.n}》`).join("") : "裏返せるものなし"}）` : "攻撃の終わり：自分のドラグハートがありません", (s) =>
+      plan.forEach(([b, c]) => {
+        const fc = s.cards[b];
+        s.cards[b] = { ...fc, ...(untap ? { tap: false } : {}), ...(c !== fc.c ? { n: c.n, c, flipFrom: { n: fc.n, c: fc.c }, cross: null } : {}) };
+      })
+    );
+  };
   const atkEnd = (id) => {
     // G・ブレイカー：その攻撃の後、自分のシールドをすべてブレイクする（S・トリガーは使える）
     if (afterAtkRef.current.some((a) => a.id === id && a.gself)) {
@@ -7204,24 +7225,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (due.some((a) => a.to === "dhflip")) {
       afterAtkRef.current = afterAtkRef.current.filter((a) => !(a.id === id && a.to === "dhflip"));
       due = due.filter((a) => a.to !== "dhflip");
-      const s0 = live.current;
-      const ids = s0.z.battle.filter((b) => s0.cards[b].up !== false && /ドラグハート/.test((s0.cards[b].c && s0.cards[b].c.t) || "") && !/龍魂解放以外の方法で裏返されない/.test(String((s0.cards[b].c && s0.cards[b].c.e) || "").normalize("NFKC"))); // 続き14：ガイアールの伝説は龍魂解放でだけ裏返る
-      const plan = ids.map((b) => {
-        let c = s0.cards[b].c;
-        for (let k = 0; k < 3 && !/クリーチャー/.test(c.t || ""); k++) {
-          const o = flipName(c, "up") && oppCard(flipName(c, "up"));
-          if (!o) break;
-          c = o;
-        }
-        return [b, c];
-      });
-      const fl = plan.filter(([b, c]) => c !== s0.cards[b].c);
-      change(ids.length ? `攻撃の終わり：自分のドラグハートをクリーチャー側に裏返し、アンタップ（${fl.length ? fl.map(([b, c]) => `《${s0.cards[b].n}》→《${c.n}》`).join("") : "裏返せるものなし"}）` : "攻撃の終わり：自分のドラグハートがありません", (s) =>
-        plan.forEach(([b, c]) => {
-          const fc = s.cards[b];
-          s.cards[b] = { ...fc, tap: false, ...(c !== fc.c ? { n: c.n, c, flipFrom: { n: fc.n, c: fc.c }, cross: null } : {}) };
-        })
-      );
+      dhFlipAll(true);
     }
     // 続き14：攻撃の後、手札から出す（龍装者 バルチュリス。攻撃したクリーチャーが離れていても。このターンに同じ名前が出ていれば出さない）
     if (due.some((a) => a.to === "zoneOut")) {
@@ -11248,6 +11252,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids };
         return [];
       }
+      case "dhflipall": // 続き16：自分のドラグハートをすべてクリーチャー側に裏返す
+        dhFlipAll(false);
+        return [];
       case "shuffle":
         {
           // keepTop（担当b）：選んで山札の上に置いたカードはそのままに、その下だけシャッフル
