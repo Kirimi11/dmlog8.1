@@ -100,6 +100,15 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "underShMv": {
+      // 続き9：アルカイザム：（直前に墓地に置いたカードのコストの数）枚を、選んだシールドの下に山札の上から裏向きで置く
+      const sh = ((api.cur && api.cur.moved) || []).find((id) => s0.z.shield.includes(id));
+      const g = s0.z.grave[s0.z.grave.length - 1];
+      const n = g != null && s0.cards[g] && s0.cards[g].c ? parseInt(String(s0.cards[g].c.k || "0"), 10) || 0 : 0;
+      if (sh == null || !n || !api.stackOnShield) return [];
+      api.change(`効果：山札の上から${n}枚を裏向きのままシールドの下に置く`, (s) => s.z.deck.slice(0, n).forEach((d) => api.stackOnShield(s, d, sh, "under", false)));
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();
