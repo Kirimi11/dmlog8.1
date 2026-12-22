@@ -14645,7 +14645,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return true;
       }
       // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
-      const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
+      // 「その場でリスクとメリットを比べて」と教えてもらったときは、くせ（覚えた攻撃の回数）で攻撃せず、場面の得と損（attackEdge）で決める
+      const habit = !pf.judge && r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
       const atk0 = lethal || pf.all || edge >= 0.7 ? 1 : Math.min(1, Math.max(edge, habit));
       // 担当 cpurl：攻撃する確率に AI の点を足す（とどめ・全員で攻撃・教えた方針のときは足さない）。判断は対戦のあとで学ぶ
       const atkR = lethal || pf.all ? { pr: 1 } : rlAtk(prof, ctxOf(id), { p: myP, blocker: !!cardTags(s0.cards[id].c).blocker, brk: (() => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } })() }, edge, atk0);

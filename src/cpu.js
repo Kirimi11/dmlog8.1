@@ -784,6 +784,7 @@ export function aggression(p, ctx = null) {
   const pf = policyNow(p, ctx);
   if (pf.no) return 0;
   if (pf.all) return 1;
+  if (pf.judge) return 0.1; // 「リスクとメリットを比べて」：くせでは攻撃せず、場面の良し悪し（attackEdge の atkMerit）で決める
   let g = 0.75;
   if (p && p.atk) {
     const turns = total(p.turnT) || 1;
@@ -834,7 +835,32 @@ export function attackEdge(p, ctx = null, a = {}) {
   // 教えてもらった方針（「守り」「慎重に」など）は守る：その分だけ弱める
   if (pf.atk < 0) e += pf.atk * 2;
   if (pf.all) e = Math.max(e, 0.9);
+  // 教えてもらった「その場でリスクとメリットを比べる」：決まった強さのかわりに、殴る得と損で決める（0.5 が五分）
+  if (pf.judge && !pf.all && !suicideAtk(ctx, myP)) e = Math.min(e + 0.1, 0.5 + 0.5 * atkMerit(ctx, a));
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
+}
+// シールドを殴る得（＋）と損（−）：-1〜1。得＝相手のシールドが少ない・数でとどめが見える・速攻デッキ・盤面が有利・遅い相手に圧をかける。
+// 損＝1体だけで遠いのに割る（相手の手札が増え、S・トリガーで返される）・タップして相手の大きいクリーチャーに倒される・守りのブロッカーを使う・序盤
+export function atkMerit(ctx, a = {}) {
+  if (!ctx) return 0;
+  if (ctx.lethal) return 1;
+  const os = ctx.oshield != null ? ctx.oshield : 5;
+  const ready = Math.max(1, ctx.ready || ctx.board || 1);
+  const dt = (ctx.deck && ctx.deck.type) || "";
+  const fast = /速攻/.test(dt);
+  const ot = String(ctx.otype || "");
+  let m = 0;
+  if (os <= 2) m += 0.6;
+  else if (ready >= 2 && ready >= os - 1) m += 0.35;
+  if (fast) m += 0.4;
+  if ((ctx.board || 0) >= (ctx.oboard || 0) + 2) m += 0.2;
+  if (!ctx.oboard && !ctx.oblk) m += 0.1;
+  if (/コントロール|ランプ/.test(ot)) m += 0.15;
+  if (ready <= 1 && os >= 4 && !fast) m -= 0.5;
+  if (ctx.oboard && (a.p || 0) <= (ctx.omax || 0)) m -= 0.3;
+  if (a.blocker && ctx.oboard) m -= 0.2;
+  if ((ctx.turn || 9) <= 3 && !fast) m -= 0.1;
+  return Math.max(-1, Math.min(1, Math.round(m * 100) / 100));
 }
 // クリーチャーを攻撃して倒す価値があるか（t：{ p パワー, blk ブロッカー, cost }）。
 // ブロッカー（これからの攻撃を止める）・大きいクリーチャー（脅威）は倒す。小さいクリーチャーより、シールドを割って押すほうがよい。
@@ -1108,7 +1134,25 @@ export function askAboutCpu(text, opts = {}) {
   const now = Date.now();
   a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
   saveChat(a);
+  // 決まった答え方で見つからなかった：覚えている決まりとメモから Gemini に答えてもらう（キーがあるときだけ。作り話はしない）
+  if (/まだ何も覚えていない|まだ何も教えてもらっていない/.test(reply) && !opts.noAi) aiRecallChat(t, opts.keys || []);
   return reply;
+}
+export async function aiRecallChat(t, keys) {
+  try {
+    const { aiRecall } = await import("./cpuTeachAi.js");
+    const ps = recallProfs(keys);
+    const memo = ps.flatMap((p) => [...((p.notes && p.notes.memo) || []).map((m) => m.text), ...((p.notes && p.notes.free) || []).map((f) => f.a)]).filter(Boolean);
+    const ans = await aiRecall(t, { rules: rulesOf(ps), memo });
+    if (!ans) return;
+    const c = loadChat();
+    const now = Date.now();
+    c.push({ id: newId(), at: now, kind: "info", qk: "info:ai:" + now, q: ans, a: "info", ans: now });
+    saveChat(c);
+    chatNotify();
+  } catch {
+    // 答えられなくても、決まった答えは出ている
+  }
 }
 // 「どう動く予定？」：CPUの画面が残した先読みの計画（SoloPlay.jsx の cpuTick → dmlog_cpu_plan）
 export const PLAN_Q = "どう動く予定？";
@@ -1516,6 +1560,71 @@ function answerGuess(a, q, v, text, opts) {
 }
 
 // 担当 cpurl：Gemini に言いかえてもらった方針を記録に足し、チャットに「こう読んだよ」を出す（cpuTeachAi.js）
+const policyGroup = (a) => (a.k === "atk" ? "stance" : a.k + ":" + (a.tag || a.n || (a.f ? JSON.stringify(a.f) : "")));
+// 直近の会話（Gemini に渡す）・いま覚えている決まり
+const chatCtx = () =>
+  loadChat()
+    .slice(-10)
+    .flatMap((x) => [x.user ? { who: "user", t: x.user } : null, x.reply ? { who: "cpu", t: x.reply } : x.q ? { who: "cpu", t: x.q } : null, x.a && typeof x.a === "string" && !["teach", "query", "order", "info"].includes(x.a) ? { who: "user", t: x.text || x.a } : null])
+    .filter(Boolean);
+const rulesOf = (ps) => ps.flatMap((p) => (p.notes && p.notes.policy) || []).filter((x) => x && x.act && x.id).map((x) => ({ id: String(x.id), label: policyLabel(x) }));
+// 教えを Gemini で読み直す：①本当の意味 ②その意味の方針 ③言い直しで消す前の決まり。決まった読み方とちがえば置きかえて知らせる
+export async function aiUnderstandChat(t, keys, at, newIds = [], guessIds = [], unk = []) {
+  try {
+    const { aiUnderstand } = await import("./cpuTeachAi.js");
+    const all0 = loadProfiles();
+    const ps0 = keys.map((k) => all0[k]).filter(Boolean);
+    const r = await aiUnderstand(t, { chat: chatCtx().slice(0, -1), rules: rulesOf(ps0).filter((x) => !newIds.includes(x.id)) });
+    if (!r) {
+      if (unk.length) aiFillChat(unk.slice(0, 2), keys);
+      return;
+    }
+    const all = loadProfiles();
+    const ps = keys.map((k) => prof(all, k, k.startsWith("自分："))).filter(Boolean);
+    ps.forEach((p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}) }));
+    // 意図に自信がない：推測で決まりを作らず聞き返す（さっき決まった読み方で入れた決まりも、答えを聞くまで外す）
+    if (!r.sure && r.ask) {
+      ps.forEach((p) => (p.notes.policy = (p.notes.policy || []).filter((x) => !(x && newIds.includes(x.id)))));
+      saveProfiles(all);
+      const c = loadChat().map((x) => (guessIds.includes(x.id) && !x.a ? { ...x, a: "ai", ans: Date.now(), skip: true } : x));
+      const now = Date.now();
+      c.push({ id: newId(), at: now, kind: "info", qk: "info:ask:" + now, q: `ごめん、「${t.slice(0, 24)}${t.length > 24 ? "…" : ""}」の意味がはっきりわからなかったから、まだ決まりにしないで聞くね。\n${r.ask}\n（教えるで答えてね）`, a: "info", ans: now });
+      saveChat(c);
+      chatNotify();
+      return;
+    }
+    const before = new Set(ps.flatMap((p) => p.notes.policy || []).filter((x) => newIds.includes(x.id)).map((x) => policyLabel(x)));
+    const after = r.items.map((x) => policyLabel({ ...x }));
+    const same = after.length === before.size && after.every((l) => before.has(l));
+    const gone = [];
+    if (!same || r.replace.length) {
+      ps.forEach((p) => {
+        p.notes.policy = (p.notes.policy || []).filter((x) => {
+          const del = x && (newIds.includes(x.id) || r.replace.includes(String(x.id)));
+          if (del && r.replace.includes(String(x.id)) && !gone.includes(policyLabel(x))) gone.push(policyLabel(x));
+          return !del;
+        });
+      });
+      r.items.map((x) => ({ id: newId(), ...x, w: 1, at, src: "ai", text: t })).forEach((it) => addPolicyTo(ps, it));
+      saveProfiles(all);
+    }
+    // こちらで読んだ意味で答えたので、「こういう意味かな？」の聞き返しは閉じる
+    const c = loadChat().map((x) => (guessIds.includes(x.id) && !x.a ? { ...x, a: "ai", ans: Date.now(), skip: true } : x));
+    const now = Date.now();
+    const lines = [];
+    if (r.intent) lines.push(`「${t.slice(0, 24)}${t.length > 24 ? "…" : ""}」は、${r.intent.replace(/。$/, "")}、ということだね。`);
+    if (!same && after.length) lines.push(`こう直したよ：\n・${after.join("\n・")}`);
+    else if (same && after.length) lines.push("さっきの読み方で合っていたよ。");
+    if (gone.length) lines.push(`前の「${gone.join("」「")}」はやめるね。`);
+    if (!after.length && r.ask) lines.push(r.ask);
+    else if (!after.length) lines.push("動きの決まりにはしにくいから、メモとして覚えておくね。");
+    if (lines.length) c.push({ id: newId(), at: now, kind: "info", qk: "info:ai:" + now, q: lines.join("\n"), a: "info", ans: now });
+    saveChat(c);
+    chatNotify();
+  } catch {
+    // 読み直せなくても、決まった読み方の結果は残っている
+  }
+}
 export async function aiFillChat(sents, keys) {
   try {
     const { aiTeach } = await import("./cpuTeachAi.js");
@@ -1638,9 +1747,26 @@ export function teachCpu(text, opts = {}) {
   const archW = archSent && /ビート|速攻|アグロ|コントロール|ランプ|ブースト|コンボ/.test(archSent) ? `${archSent.replace(/^.*デッキは、?「?/, "").replace(/」?(?:デッキ)?(?:です|だよ|だ|なの)?$/, "")}だから。` : "";
   const learned = vagueLearned(all);
   const P = (gen + archW).replace(/[。！!？?\n、,，\s]/g, "") ? parsePolicy(archW + gen, { learned }) : { items: [], unknown: [], loose: [], guesses: [] };
+  // 言い直し（「〜じゃなくて」「〜ってこと」）や「その場で比べて」の教えは、直前の教えで作った同じ種類の決まりを置きかえる（足していかない）
+  const dropped = [];
+  if (P.items.length && (P.correct || P.items.some((x) => x.act.k === "atk" && x.act.v === "judge"))) {
+    const prev = [...loadChat()].reverse().find((x) => x.kind === "teach" && x.user && !String(x.qk || "").startsWith("teach:ai"));
+    const grp = new Set(P.items.map((x) => policyGroup(x.act)));
+    if (prev)
+      each((p) => {
+        N(p);
+        p.notes.policy = (p.notes.policy || []).filter((x) => {
+          const hit = x && x.act && Math.abs((x.at || 0) - prev.at) < 15000 && grp.has(policyGroup(x.act));
+          if (hit && !dropped.includes(policyLabel(x))) dropped.push(policyLabel(x));
+          return !hit;
+        });
+      });
+  }
+  const newIds = [];
   P.items.forEach((x) => {
     const it = { id: newId(), ...x, w: 1, at: Date.now() };
     addPolicy(it);
+    newIds.push(it.id);
     got.push(it.loose ? `${actLabel(it.act)}（いつも少しだけ）` : policyLabel(it));
   });
   // 読めなかった文は自由メモに
@@ -1655,13 +1781,14 @@ export function teachCpu(text, opts = {}) {
   if (unk.length && (got.length || P.guesses.length)) notes.push(`「${unk.map((u) => u.slice(0, 20)).join("」「")}」は、まだうまく使えないかも（メモしておくね）`);
   // あいまいな文：「こういう意味かな？」で読み方を選んでもらう（1回に2つまで）
   const gs = (P.guesses || []).slice(0, 2);
+  if (dropped.length) notes.unshift(`前に覚えた「${dropped.join("」「")}」はやめるね`);
   const reply = got.length
     ? `わかった！こうするね：\n・${got.join("\n・")}${tspread.length ? `\n似たカードにも広げるね：${tspread.join("。")}。` : ""}${notes.length ? "\nただし、" + notes.join("。") + "。" : ""}${gs.length ? "\nあと、わからない所があったから聞くね。" : ""}`
     : gs.length
       ? notes.length ? `${notes.join("。")}。` : ""
       : cards.length
         ? `${cards.map(short).join("")}のことだね。メモしておくよ。（「マナに置いていい」「早めに使う」「切り札」などがあると、動きに使えるよ）`
-        : "ありがとう！まだ動きには結びつけられなかったから、メモしておくね。";
+        : `「${t.slice(0, 16)}${t.length > 16 ? "…" : ""}」は、どんな場面でどう動いてほしいってこと？`;
   const now = Date.now();
   const guessItems = gs.map((g, i) => ({ id: newId(), at: now + 1 + i, kind: "guess", qk: "guess:" + now + ":" + i, q: `「${g.text.slice(0, 40)}」は、こういう意味かな？`, t: "近いものを選んでね。ちがえば「どれでもない」か、自由に書いてね", src: g.text, vk: g.key, gopts: g.opts.map((o) => ({ key: o.key, items: o.items, label: o.items.map(policyLabel).join("。") })), keys }));
   if (opts.out) Object.assign(opts.out, { got, unk, guess: guessItems, spread: tspread, notes });
@@ -1670,7 +1797,8 @@ export function teachCpu(text, opts = {}) {
   a.push({ id: newId(), at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply, ans: now }, ...guessItems);
   saveChat(a);
   // 担当 cpurl：読めなかった文（抽象的な言い方など）は、Gemini に方針へ言いかえてもらう（キーがあるときだけ。あとから返事を足す）
-  if (unk.length && !opts.noAi) aiFillChat(unk.slice(0, 2), keys);
+  // 会話の流れと今の決まりを見て、教えの本当の意味を Gemini に読み直してもらう（キーがあるときだけ。ちがう読み方なら直して知らせる）
+  if (!opts.noAi) aiUnderstandChat(t, keys, now, newIds, guessItems.map((g) => g.id), unk);
   return reply || guessItems.map((g) => g.q + "\n" + g.gopts.map((o) => "・" + o.label).join("\n")).join("\n");
 }
 

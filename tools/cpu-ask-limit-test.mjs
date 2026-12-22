@@ -163,7 +163,7 @@ ok(/また聞く/.test(r) && C.askCpu({ kind: "cpufb", qk: "fb3:" + gid, keys: [
 // マナの質問はしばらくいい・読めない所は正直に
 r = C.orderCpu("マナの質問はしばらくいい。ふわっといい感じで", {});
 console.log("   返事:", r);
-ok(/マナに置いた理由・CPUがマナに置いたカードの質問はしばらく聞かない/.test(r) && /まだうまく動きに使えない|メモ/.test(r), "読めない所は正直に言う");
+ok(/マナに置いた理由・CPUがマナに置いたカードの質問はしばらく聞かない/.test(r) && /まだうまく動きに使えない|メモ|どう動いてほしい/.test(r), "読めない所は正直に言う（2026-12-22〜 聞き返す）");
 ok(!C.askCpu({ kind: "cpucharge", qk: "cc:" + gid, keys: [CP], card: "A", q: "マナ" }), "マナの質問は聞かない");
 // 書き出し・読み込みで指示が残る
 const ex2 = JSON.parse(JSON.stringify(C.exportCpuData()));
