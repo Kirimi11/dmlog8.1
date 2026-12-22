@@ -32,18 +32,21 @@ const rep = C.teachCpu(T2, { noAi: true });
 const atk = pols().filter((x) => x.act.k === "atk");
 ok(n0 === 1 && atk.length === 1 && atk[0].act.v === "judge", `言い直しで前の「攻撃しない」を置きかえる（${atk.map(P.policyLabel).join(" / ")}）`);
 ok(/やめるね/.test(rep) && /リスクとメリット/.test(rep), "返事で何をやめて何にしたかを言う");
-// 攻撃の判断が変わる
-const ctx0 = { turn: 2, oshield: 5, shield: 5, board: 1, oboard: 0, oblk: 0, ready: 1, omax: 0 };
+// 攻撃の判断が変わる：決まった罰ではなく、その場の得と損で（攻撃する場面・しない場面の両方）
 const pj = { notes: { policy: [{ id: "j", cond: [], act: { k: "atk", v: "judge" } }] } };
-const e0 = C.attackEdge(null, ctx0, { p: 3000 });
-const e1 = C.attackEdge(pj, ctx0, { p: 3000 });
-ok(e0 >= 0.7 && e1 < 0.4, `2ターン目に1体だけで遠いシールドを割る：教える前 ${e0}（必ず攻撃）→ 教えた後 ${e1}`);
-ok(C.aggression(pj, ctx0) <= 0.1, "くせ（いつもの攻撃の強さ）では攻撃せず、場面の得と損で決める");
-const ctxL = { ...ctx0, turn: 6, oshield: 2, board: 3, ready: 3 };
-ok(C.attackEdge(pj, ctxL, { p: 5000 }) >= 0.7, "相手のシールドが少なく数がそろっていれば攻撃する");
-ok(C.attackEdge(pj, { ...ctx0, deck: { type: "速攻" } }, { p: 3000 }) >= 0.5, "速攻デッキなら序盤でも攻撃寄り");
-ok(C.attackEdge(pj, { ...ctx0, lethal: true }, { p: 3000 }) === 1, "とどめをさせるなら攻撃する");
-ok(!C.rlGate("atk", [], pj, ctx0), "判断の教えは先読み（候補ごとの試し打ち）を止めない");
+const base = { turn: 2, oshield: 5, shield: 5, board: 1, oboard: 0, oblk: 0, ready: 1, omax: 0, ohand: 5 };
+const E = (c, a = { p: 3000 }) => C.attackEdge(pj, { ...base, ...c }, a);
+const e0 = C.attackEdge(null, base, { p: 3000 });
+const eMid = E({});
+ok(e0 >= 0.7 && eMid > 0.2 && eMid < 0.5, `中速デッキ・2ターン目・1体だけで遠いシールド：教える前 ${e0}（必ず攻撃）→ ${eMid}（しないことが多いが、決めつけない）`);
+ok(E({ deck: { type: "速攻" } }) >= 0.7, `速攻デッキで殴り合い：攻撃（${E({ deck: { type: "速攻" } })}）`);
+ok(E({ ohand: 1, otype: "コントロール" }) >= eMid + 0.1, `相手の手札が少なく遅いデッキ：割っても困らないので攻撃寄り（${E({ ohand: 1, otype: "コントロール" })}）`);
+ok(E({ turn: 5, oshield: 3, board: 3, ready: 3 }) >= 0.7, `数がそろってとどめが見える：攻撃（${E({ turn: 5, oshield: 3, board: 3, ready: 3 })}）`);
+ok(E({ oboard: 1, omax: 5000 }) < eMid, `タップすると相手の大きいクリーチャーに倒される：控える（${E({ oboard: 1, omax: 5000 })}）`);
+ok(E({ turn: 6, shield: 2, oboard: 2, omax: 4000 }, { p: 3000, blocker: true }) <= 0.1, `自分のシールドが少なく守りに要るブロッカー：攻撃しない（${E({ turn: 6, shield: 2, oboard: 2, omax: 4000 }, { p: 3000, blocker: true })}）`);
+ok(E({ lethal: true }) === 1, "とどめをさせるなら攻撃する");
+ok(C.aggression(pj, base) <= 0.1, "くせ（いつもの攻撃の強さ）では攻撃せず、場面の得と損で決める");
+ok(!C.rlGate("atk", [], pj, base), "判断の教えは先読み（候補ごとの試し打ち）を止めない");
 // Gemini の読み直しの答え
 const ans = JSON.stringify({ intent: "意味のない攻撃はせず、得になる時だけ殴る", items: [{ cond: [{ k: "turn", op: "==", v: 2 }], act: { k: "atk", v: "no" } }, { cond: [], act: { k: "atk", v: "judge" } }], replace: ["p1", "zz"], ask: "" });
 const u = AI.parseUnderstand(ans, ["p1", "p2"]);

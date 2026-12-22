@@ -839,8 +839,9 @@ export function attackEdge(p, ctx = null, a = {}) {
   if (pf.judge && !pf.all && !suicideAtk(ctx, myP)) e = Math.min(e + 0.1, 0.5 + 0.5 * atkMerit(ctx, a));
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
-// シールドを殴る得（＋）と損（−）：-1〜1。得＝相手のシールドが少ない・数でとどめが見える・速攻デッキ・盤面が有利・遅い相手に圧をかける。
-// 損＝1体だけで遠いのに割る（相手の手札が増え、S・トリガーで返される）・タップして相手の大きいクリーチャーに倒される・守りのブロッカーを使う・序盤
+// シールドを殴る得（＋）と損（−）：-1〜1（決まった罰ではなく、その場の材料を足し引きする）。
+// 得＝相手のシールドが少ない・数でとどめが見える・速攻で殴り合いに勝てる・相手の盤面が空で返されない・相手の手札が少なく1枚増えても困らない・遅い相手に早く圧をかける・盤面が有利
+// 損＝1体だけでとどめが遠いのに割る（相手に手札とS・トリガーの機会を渡すだけ）・タップして相手の同じか大きいクリーチャーに倒される・守りに要るブロッカーを使う・自分のシールドが少ない
 export function atkMerit(ctx, a = {}) {
   if (!ctx) return 0;
   if (ctx.lethal) return 1;
@@ -849,16 +850,19 @@ export function atkMerit(ctx, a = {}) {
   const dt = (ctx.deck && ctx.deck.type) || "";
   const fast = /速攻/.test(dt);
   const ot = String(ctx.otype || "");
+  const oEmpty = !ctx.oboard && !ctx.oblk;
   let m = 0;
   if (os <= 2) m += 0.6;
   else if (ready >= 2 && ready >= os - 1) m += 0.35;
   if (fast) m += 0.4;
   if ((ctx.board || 0) >= (ctx.oboard || 0) + 2) m += 0.2;
-  if (!ctx.oboard && !ctx.oblk) m += 0.1;
+  if (oEmpty) m += 0.15;
+  if (ctx.ohand != null && ctx.ohand <= 2) m += 0.15;
   if (/コントロール|ランプ/.test(ot)) m += 0.15;
-  if (ready <= 1 && os >= 4 && !fast) m -= 0.5;
+  if (ready <= 1 && os >= 4 && !fast) m -= 0.3;
   if (ctx.oboard && (a.p || 0) <= (ctx.omax || 0)) m -= 0.3;
-  if (a.blocker && ctx.oboard) m -= 0.2;
+  if (a.blocker && ctx.oboard) m -= 0.25;
+  if (ctx.shield != null && ctx.shield <= 2 && ctx.oboard && !fast) m -= 0.2;
   if ((ctx.turn || 9) <= 3 && !fast) m -= 0.1;
   return Math.max(-1, Math.min(1, Math.round(m * 100) / 100));
 }
