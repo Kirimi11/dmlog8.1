@@ -7012,6 +7012,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (here && opt.auto) startFx(id, "unblk");
     if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
     if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
+    if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => live.current.z.battle.includes(id) && queue(tmpTrigEffs(live.current, id, /^このクリーチャーがシールドをブレイクした時、(.+)$/, "brk")), 0); // 続き7：効果で得た「ブレイクした時」（減れば増える）
     if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0);
     if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(twA4(live.current, "break", id, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "allybrk", { id }))), 0); // 常在2：「このターン、自分のクリーチャーがシールドをブレイクした時」（ミラクル・サーチャー） // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
     const pk = s0.atk.pick && s0.atk.pick.length && n < s0.opp ? brkPickOf(s0.atk.pick, s0.opp, n) : null;
@@ -9805,7 +9806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11203,6 +11204,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "kdred": // 続き6：勝熱龍主 モモキング（このターン、次に使うキリフダッシュのコストを最大N少なく）
         change(`このターン、次に使う「キリフダッシュ」のコストを最大${x.n}少なくできる`, (s) => void (s.kdRed = { k: `${s.turn}:${vsTurnRef.current || "me"}`, n: x.n, min: x.min || 1, by: x.src != null && s.cards[x.src] ? s.cards[x.src].n : "" }));
         return [];
+      case "selid": // 続き7：次の「選んだ自分のクリーチャーとバトル」に使うクリーチャー（1体ずつバトルさせる時）
+        if (fxRef.current) fxRef.current = { ...fxRef.current, moved: [x.id] };
+        return [];
+      case "jingi": { // 続き7：仁義無き戦い「相手は自身のクリーチャーを1体選ぶ。この2体にバトルさせる」：相手の画面で相手が選び、選んだ自分のクリーチャーとバトル
+        const me = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.z.battle.includes(id));
+        if (me == null) return flash("バトルさせる自分のクリーチャーがいないので、バトルしません", 3000), [];
+        const mn = s0.cards[me].n;
+        if (!vs) return flash(`相手は自身のクリーチャーを1体選び、《${mn}》とバトルさせます（一人回しでは相手のクリーチャーはいないので、手で処理）`, 4000), [];
+        return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, src: x.src, f: {}, tapf: null, cond: "", text: `相手の画面で：相手は自身のクリーチャーを1体選び、《${mn}》とバトルさせる`, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", fighter: "moved", f: { type: "クリーチャー", nameIn: [mn] }, tapf: null, cond: `《${mn}》`, text: `相手の《${mn}》と、選んだ自分のクリーチャーをバトルさせる` }] }];
+      }
+      case "gggz": // 続き7：ゴゴゴ“Z-滅”ドライブ。G・G・G は解決する時の手札の枚数で決める（この呪文は手札にない）
+      case "perfight": { // 続き7：パペット・ナイト（自分のクリーチャー1体ずつ、選んだ相手のクリーチャーとバトル）
+        const fight = (may) => s0.z.battle.filter((id) => s0.cards[id].up && isCreature(s0.cards[id].c)).flatMap((id) => [{ k: "selid", id, src: x.src }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: may, may, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", src: x.src, text: `相手のクリーチャーを1体選び、《${s0.cards[id].n}》とバトルさせる` }]);
+        if (x.k === "perfight") return fight(x.may);
+        if (s0.z.hand.length > x.hand) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー", src: x.src }, { k: "grant", target: "last", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${x.p1}する`, power: x.p1, kws: [], bplus: 0, src: x.src }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", src: x.src, text: "相手のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" }];
+        flash(`G・G・G：手札が${s0.z.hand.length}枚なので、自分のクリーチャーすべてを+${x.p2}して、1体ずつバトルさせます`, 3500);
+        return [{ k: "grant", target: "all", f: {}, until: "turn", text: `このターン、自分のクリーチャーすべてのパワーを+${x.p2}する`, power: x.p2, kws: [], bplus: 0, src: x.src }, ...fight(false)];
+      }
       case "mgdraw": // 続き6：芸魔龍馬 バルバトチェス「このターン、自分がマジックを使った時、カードを1枚引いてもよい」
         change("このターン、自分がマジックを使った時、カードを1枚引いてもよい", (s) => void (s.mgDraw = { k: `${s.turn}:${vsTurnRef.current || "me"}`, id: x.src }));
         return [];
