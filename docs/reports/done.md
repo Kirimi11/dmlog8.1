@@ -2,6 +2,12 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## リリース前確認（カード自動化）
+- 12-23 claude/jozai-14（91baf09）：全テスト 96本中 NG は cobuild・hunt6 の2本だけ（以前から）。build OK。CPU対戦2戦（@sparticuz/chromium）：決着2/2・止まり0・エラー0・手で処理の依頼0。
+- 前回の本番（12-22 21:09・未自動176）から未自動 176→27（自動 99.8%・全12478枚）。残りは冗談・パック・会場のカードだけ（わざと残す）。
+- 気になる点：2戦目（クローシスアビス 対 青黒アビス）の先読みが6回とも答えなし・平均4秒（1戦目は15回答え・平均0.2秒）。止まりにはなっていない。カード画像（公式サイト）はこの環境から読めなかった（対戦には影響なし）。
+
+
 ## これまでのまとめ（くわしくは git log）
 - 12-22 自己対戦で鍛えるCPU（12-23 本番・持ち主だけ）：形勢の判断 src/cpuValue.js（特徴24→隠れ32→1 の小さなニューラルネット、自己対戦の局面に勝ち負けで学ぶ）。先読み evalCands の value/depth（数ターン先で止めて点）。2万局で鍛えた public/cpu-value.json は勝つ側70%当たり、同じ時間で今のCPUと互角（400戦 70.9% 対 70.4%）。端末の学習 cpuSelfWorker.js／cpuSelfBg.js／CpuTrainSelf.jsx（同じ配りで席を入れかえ、200局以上・53%以上で端末のCPUが使う）。開き方 api/unlock.js の feature train（実験機能の券＋専用パスワード→LINEのコード。パスワードの自動送信は v3 で1回）。Node の学び直し tools/cpu-rl/value-train.mjs、比べる look-eval の VALUE・DEPTH。テスト tools/cpu-value-test.mjs。
 - 12-22 対戦後の振り返り（12-22 本番）：CPUの画面の trace がターンごとの盤面（手札・マナ・場・シールド・相手の場）とした事を src/cpuReview.js（dmlog_cpu_review、8対戦）に残し、あなたの画面が対戦の終わりに CpuReview.jsx を出す（オンオフ dmlog_cpu_review_on）。ターンごとに「なぜ？」は考え（狙い・候補と勝率）を答え、アドバイスは teachCpu（cpu.js discussTurn）。チャットとは別の「振り返り」画面（ReviewScreen。デッキの画面のタイル、オンオフ・あとで＝stock・選んでまとめて答える／消す・全部消す）。チャットの「あとで答える」にも、まとめて答える・選んで消す・全部消す。テスト tools/cpu-review-test.mjs。
