@@ -610,6 +610,7 @@ function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
   if (/^自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする/.test(s)) return true;
+  if (/^自分のクリーチャーがブレイクしたシールドを、相手は見せる$/.test(s)) return true; // 464：宣凶師ルベルス（SoloPlay のブレイクの受け取り）
   if (/^(?:このクリーチャーがバトルゾーンまたは表向きで自分のシールドゾーンにあれば、)?自分のシールドがブレイクされる時、(?:かわりに)?自分の(?:手札を\d+枚捨て|クリーチャーを1体タップし)てもよい/.test(s)) return true; // 464：グライス・メジキューラ・「雷光の聖騎士」（SoloPlay の discSaveN） // 464：ラスト・アヴァタール（SoloPlay の相手の攻撃の受け取り）
   if (/^このクリーチャーがリンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」を与える$/.test(s)) return true; // 460：双魔左機 ミルク（SoloPlay の strigGrant）
   if (/^相手のクリーチャーが攻撃する時、可能なら自分を攻撃する$/.test(s)) return true; // 455：指示虫アロー・ワーム（vsSnapOf の mpl）
@@ -894,7 +895,8 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
-  if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true; // 464：隠れんぼの達人コンコーン（436 で SoloPlay の vsSnapOf の na に入れてある）
+  if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
+  if (/^自分のクリーチャーがブレイクしたシールドを、相手は見せる$/.test(k)) return true; // 464：宣凶師ルベルス // 464：隠れんぼの達人コンコーン（436 で SoloPlay の vsSnapOf の na に入れてある）
   if (/^(?:このクリーチャーがバトルゾーンまたは表向きで自分のシールドゾーンにあれば、)?自分のシールドがブレイクされる時、(?:かわりに)?自分の(?:手札を\d+枚捨て|クリーチャーを1体タップし)てもよい/.test(k)) return true; // 464：グライス・メジキューラ・「雷光の聖騎士」（SoloPlay の discSaveN）
   if (/^このクリーチャーがリンクしている間、自分のシールドゾーンにあるゴッドすべてに「S・トリガー」を与える$/.test(k)) return true; // 460：双魔左機 ミルク（SoloPlay の strigGrant）
   if (/^相手のクリーチャーが攻撃する時、可能なら自分を攻撃する$/.test(k)) return true; // 455：指示虫アロー・ワーム（vsSnapOf の mpl）

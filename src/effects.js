@@ -389,6 +389,7 @@ function cleanText0(e) {
   t = t.replace(/(?<=^|\n|。)コスト(\d+)以上の手札を1枚、相手に見せてもよい。/g, "自分の手札からコスト$1以上のカードを1枚相手に見せてもよい。"); // 395：ラディカル・バインド
   t = t.replace(/自分の山札の上から1枚目をマナゾーンに置く。そのコストが、相手のマナゾーンにあるカードの枚数より小さいクリーチャーなら、バトルゾーンに出す。/g, "自分の山札の上から1枚目をマナゾーンに置く。【GEBARA】。"); // 396：Dの爆撃 ランチャー・ゲバラ
   t = t.replace(/その後、相手の墓地からクリーチャーを1体選ぶ。相手はそれをバトルゾーンに出す。/g, "【OZPUT:grave:any】。"); // 397：リアルとデスの大逆転
+  t = t.replace(/相手の墓地から進化ではないクリーチャーを1体選ぶ。相手はそれをバトルゾーンに出す。/g, "【OZPUT:grave:noevo】。"); // 464：破壊王エメラルド・バベル
   t = t.replace(/相手のクリーチャーを1体選んでもよい。そうしたら、そのクリーチャーの「このクリーチャーが出た時」で始まる能力をすべて、自分が使う。/g, "【USEETB:1】。"); // 398：～神核の六起源～
   t = t.replace(/相手のクリーチャーを2体選び、持ち主のマナゾーンに置く。それらの「このクリーチャーがバトルゾーンに出た時」で始まる能力をすべて、自分のクリーチャーであるかのように使ってもよい。/g, "【USEETB:2】。"); // 398：パック・リーマン
   t = t.replace(/バトルゾーンと墓地にある相手のクリーチャーを好きな数選ぶ。その選んだクリーチャーの「このクリーチャーが出た時」で始まる能力をすべて、自分が使う。/g, "【USEETB:3】。"); // 398：クリス＝タブラ＝ラーサ
@@ -416,6 +417,7 @@ function cleanText0(e) {
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
   t = t.replace(/相手の手札を1枚、見ないで選び、相手はそれを見せる。/g, "【OSHOWRAND】。"); // 464：隠密ピーピング
+  t = t.replace(/(^|[、。\n])相手の山札の上から(\d+)枚を墓地に置かせ(る|てもよい)。/g, (m0, p, n, e) => `${p}相手は自身の山札の上から${n}枚を墓地に置${e === "る" ? "く" : "いてもよい"}。`); // 464：堕天左神エレクトラグライド
   t = t.replace(/(^|\n)このゲームが2人以上の相手がいる状態で始まっていて、この呪文がシールドゾーンにあれば、この呪文に「S・トリガー」を与える。\n?/g, "$1"); // 464：ドラゴカリプス・デイ（2人の対戦では起きない）
   t = t.replace(/(このクリーチャーが破壊された時、)それがアンタップしていたら、自分の墓地からバトルゾーンにタップして出す。/g, "$1このクリーチャーがアンタップしていれば、このクリーチャーを自分の墓地からバトルゾーンにタップして出す。"); // 436：バック“BRL”ウッキー（離れる直前の状態で判断）
   t = t.replace(/(^|\n)他のクリーチャーがバトルゾーンに出た時、そのクリーチャーの持ち主は自分自身のマナゾーンからカードを1枚選び、墓地に置く。/g, "$1自分の他のクリーチャーがバトルゾーンに出た時、自分のマナゾーンからカードを1枚選び、墓地に置く。\n相手のクリーチャーがバトルゾーンに出た時、相手は自身のマナゾーンからカードを1枚選び、墓地に置く。"); // 436：死皇帝ベルセバ（出たクリーチャーの持ち主ごとに分ける）
@@ -2875,7 +2877,7 @@ export function parseSentence2(s, ctx) {
     if (/^【OGRVNAME】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameOppGrave: true }, tapf: null, cond: "相手の墓地のクリーチャーと同じ名前のクリーチャー", text: "相手の墓地にあるクリーチャーと同じカード名の相手のクリーチャーを1体破壊する。" }]; // 355
     if (/^【OSEL】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ。" }]; // 357：選ぶだけ（名前を覚える）
     if (/^【OGRVDECK】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "grave", n: 99, upTo: true, may: true, to: "deck", shuf: true, f: {}, tapf: null, cond: "相手の墓地のカード（好きな数）", text: "相手の墓地のカードを好きな数選び、持ち主の山札に加えてシャッフルする。" }]; // 358
-    { const zp = String(s).match(/^【OZPUT:(mana|grave):(noevo|tapmay|any)】。?$/); if (zp) return [{ k: "oact", who: "me", zone: zp[1], n: 1, upTo: zp[2] === "tapmay", may: zp[2] === "tapmay", to: "none", special: "c7", rop: "zput", ...(zp[2] === "tapmay" ? { tap: true } : {}), f: { type: "クリーチャー", ...(zp[2] === "noevo" ? { noEvo: true } : {}) }, tapf: null, cond: `${zp[2] === "noevo" ? "進化ではない" : ""}クリーチャー（相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}）`, text: `相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}からクリーチャーを1体選ぶ。相手はそれを${zp[2] === "tapmay" ? "タップして" : ""}出す` }]; } // 360
+    { const zp = String(s).match(/^(?:そうした場合、)?【OZPUT:(mana|grave):(noevo|tapmay|any)】。?$/); if (zp) return [{ k: "oact", who: "me", zone: zp[1], n: 1, upTo: zp[2] === "tapmay", may: zp[2] === "tapmay", to: "none", special: "c7", rop: "zput", ...(zp[2] === "tapmay" ? { tap: true } : {}), f: { type: "クリーチャー", ...(zp[2] === "noevo" ? { noEvo: true } : {}) }, tapf: null, cond: `${zp[2] === "noevo" ? "進化ではない" : ""}クリーチャー（相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}）`, text: `相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}からクリーチャーを1体選ぶ。相手はそれを${zp[2] === "tapmay" ? "タップして" : ""}出す` }]; } // 360
     if (/^【LOOKCOSTBOT】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", costLook: true }, tapf: null, cond: "表向きにしたカードと同じコストのクリーチャー", text: "表向きにしたカードと同じコストを持つ相手のクリーチャーをすべて、山札の下に置く。" }]; // 362
     if (/^【ODDEVEN】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "奇数か偶数を選ぶ", options: ["奇数", "偶数"].map((w) => ({ text: w, steps: parseBody(`次の自分のターンのはじめまで、相手のコストが${w}のクリーチャーは、攻撃もブロックもできない。`) })) }]; // 369
     { const sm = String(s).match(/^(そうした場合、)?【SUMMOVED】。?$/); if (sm) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: "grave", sumMaxMoved: true, f: { type: "クリーチャー" }, tapf: null, ...(sm[1] ? { ifPrev: true } : {}), cond: "クリーチャー（コストの合計が墓地に置いたカード以下）", text: "相手のクリーチャーを、コストの合計が墓地に置いたカードのコストの合計以下になるように好きな枚数選び、破壊する。" }]; } // 369

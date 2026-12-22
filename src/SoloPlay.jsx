@@ -8618,6 +8618,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 束になったシールドは、束のカードがすべて手札に加わる（暫定）
       const got = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
+      // 464：相手の宣凶師ルベルス「自分のクリーチャーがブレイクしたシールドを、相手は見せる」
+      if (vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((o) => o && o.n && oppCard(o.n) && /(?:^|\n)\s*自分のクリーチャーがブレイクしたシールドを、相手は見せる/.test(String(oppCard(o.n).e || "").normalize("NFKC")))) change(`相手の《宣凶師ルベルス》：ブレイクされたシールドを見せる（${got.map((x) => `《${st.cards[x].n}》`).join("")}）`, () => {});
       markGrant(got);
       change(`相手の《${a.by}》の攻撃：シールドを${ids.length}枚ブレイクされた${go ? pickText(ids.map((x) => st.z.shield.indexOf(x)).sort((x, y) => x - y)) : a.pick && a.pick.length && bn < st.z.shield.length ? pickText(brkPickOf(a.pick, st.z.shield.length, bn)) : ""}${got.length > ids.length ? `（束のカード${got.length - ids.length}枚も手札へ）` : ""}`, (s) => {
         ids.forEach((id) => place(s, id, "hand"));

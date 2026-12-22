@@ -158,7 +158,7 @@ export function extra_a9(s0, ctx) {
     return shieldModes("シールドを1つ選んで見る。その持ち主に、山札の一番下に置かせてもよい（そうしたら山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: true, to: "deck", bottom: true, f: {}, cond: "見たシールド（山札の一番下に置くなら選ぶ）" },
       { k: "top", n: 1, up: false, tap: false, to: "shield", may: false, ifPrev: true },
-    ], [{ k: "opp", text: "相手のシールドを1つ見せてもらう。山札の一番下に置かせるなら、相手はそれを山札の一番下に置き、山札の上から1枚目を裏向きのまま新しいシールドにする" }]);
+    ], [{ k: "oshv", n: 1, grave: false, refill: false }, { k: "oact", who: "me", zone: "shield", n: 1, upTo: true, may: true, to: "deck", bottom: true, topSh: 1, f: {}, tapf: null, cond: "", text: "見たシールドを山札の一番下に置かせるなら選ぶ（相手は山札の上から1枚目を裏向きのまま新しいシールドにする）" }]); // 464
   if (lp && lp.a9 === MARK && (/^その持ち主にそれを、自身の山札の一番下に好きな順序で置かせてもよい$/.test(s) || /^そうしたら、そのプレイヤーは、自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // アクア警備員 ラスト
   if (/^(?:その後、)?いずれかのシールドゾーンからシールドをひとつ選ぶ$/.test(s))
@@ -170,7 +170,7 @@ export function extra_a9(s0, ctx) {
   if (lp && lp.a9 === MARK && (/^そのシールドの持ち主はそれを自身の山札に加えてシャッフルする$/.test(s) || /^そのターンの終わりに、そのプレイヤーは自身の山札の上から1枚目を裏向きのまま、新しいシールドとしてシールドゾーンに置く$/.test(s))) return [];
   // 超次元の手ホワイト・ブラックホール
   if (/^いずれかのシールドゾーンからシールドをひとつ選んで見る$/.test(s))
-    return shieldModes("いずれかのシールドを1つ選んで見る", [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "見るシールド" }], [{ k: "opp", text: "相手のシールドを1つ選んで見せてもらう" }]);
+    return shieldModes("いずれかのシールドを1つ選んで見る", [{ k: "pick", from: "shield", n: 1, may: false, to: "view", f: {}, cond: "見るシールド" }], [{ k: "oshv", n: 1, grave: false, refill: false }]); // 464：相手のシールドは oshv で見る
   if (/^その後、いずれかのシールドゾーンからシールドをひとつ選んで持ち主の墓地に置く$/.test(s))
     return shieldModes("いずれかのシールドを1つ選んで持ち主の墓地に置く（持ち主は山札の上から1枚を新しいシールドにする）", [
       { k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "墓地に置くシールド" },
