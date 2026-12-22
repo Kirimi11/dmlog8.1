@@ -3711,6 +3711,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (r.pmax != null && !(me.p <= r.pmax)) continue;
         const nm = s.cards[id].n;
         const by = x.self ? "" : `《${s.cards[x.w].n}》の効果で、`;
+        if (r.k === "stay" && r.coin && Math.random() < 0.5) { s.exlMsg = [...(s.exlMsg || []), `《${nm}》：偶数か奇数の予想が外れたので、離れる`]; continue; } // 続き17：超奇天烈 マスターG
         if (r.k === "stay") {
           s.exlMsg = [...(s.exlMsg || []), `${by}《${nm}》は離れるかわりにとどまる（置換効果）`];
           return true;
@@ -8147,7 +8148,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 frev：スレイヤーだけで破壊される時（atkSl）は、相手のカードの効果。「相手のカードの効果では離れない」なら残る
         const keptSl = !!(m.atkDies && m.atkSl && wid && oppStayOf(live.current, wid));
         if (keptSl) change(`バトル：相手の《${m.mine}》のスレイヤー：《${live.current.cards[wid].n}》は相手のカードの効果では離れないので、破壊されない`, () => {});
+        else if (m.atkDies && wid && m.atkTo === "mek8" && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊されるかわりにとどまる（相手の《${m.mine}》がジャイアント・メクレイド8）`, () => {}); // 続き17：振舞の超人
         else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => (/^mill:/.test(String(m.atkTo || "")) ? s.z.deck.slice(0, +String(m.atkTo).slice(5)).forEach((d) => place(s, d, "grave")) /* 529：アジャリ */ : m.atkTo === "handmay" ? place(s, wid, handMayGo(s.cards[wid].c) ? "hand" : "grave", handMayGo(s.cards[wid].c) ? {} : { bl: true }) /* 続き6：パラディーンS */ : m.atkTo === "tap" ? (s.cards[wid] = { ...s.cards[wid], tap: true }) : m.atkTo ? place(s, wid, m.atkTo === "mana" ? "mana" : "deck", { bottom: m.atkTo === "deckbottom", force: true }) : place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }))); // 担当 常在2：atkTo＝相手の「破壊されるかわりに〜」
+        if (m.mek8 && wid != null && live.current.z.battle.includes(wid)) setTimeout(() => queueRef.current && queueRef.current([mkEff(wid, live.current.cards[wid].n, [{ src: wid, k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント" }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: wid })), "battle")]), 50); // 続き17：振舞の超人（攻撃して勝った：相手のクリーチャーは破壊されず、ジャイアント・メクレイド8）
         if (!m.atkDies && m.foeT > 0 && wid && live.current.z.battle.includes(wid)) change(`《${live.current.cards[wid].n}》のパワーはこのターン-${m.foeT}（相手の《${m.mine}》）`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(wid, +m.foeT, `相手の《${m.mine}》`, "turn")])); // 担当 qa6：ジャリ
         // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
         if (m.myDies && !m.atkDies && wid && live.current.z.battle.includes(wid) && live.current.cards[wid].bt === live.current.turn && kwsOf(wid).has("マスター・マッハファイター")) {
@@ -9002,6 +9005,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (gashi) return place(s, myId, "mana", { force: true }), void (s.oppAtk = false); // 常在2：剛勇傀儡ガシガシ
       const lt = myDies && myLoss && a.loseTo; // 担当 常在2：攻撃してきた相手のクリーチャー（はさ目姉など）の「破壊されるかわりに〜」
       if (myDies && s.z.battle.includes(myId) && /^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave")); // 529：アジャリ（破壊されず、かわりに山札の上から墓地へ）
+      else if (myDies && s.z.battle.includes(myId) && lt === "mek8") s.exlMsg = [...(s.exlMsg || []), `《${s.cards[myId].n}》は破壊されるかわりにとどまる（相手の《${a.by}》がジャイアント・メクレイド8）`]; // 続き17：振舞の超人
       else if (myDies && s.z.battle.includes(myId) && lt === "handmay") place(s, myId, handMayGo(s.cards[myId].c) ? "hand" : "grave", handMayGo(s.cards[myId].c) ? {} : { bl: true }); // 続き6：相手の《無敵巨兵パラディーンS》
       else if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
       s.tmp = (s.tmp || []).filter((t) => !t.btEnd); // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS）
@@ -9016,7 +9020,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const atkTo0 = atkDies && atkLoss && !(s0.cards[myId].seal || []).length ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     const atkTo = gashi ? "mana" : atkTo0;
     if (gashi) atkDies = true;
-    return { myDies, atkDies, ...(atkSl ? { atkSl: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    if (atkTo === "mek8" && s0.z.battle.includes(myId)) setTimeout(() => queueRef.current && queueRef.current([mkEff(myId, s0.cards[myId].n, [{ k: "look", n: 3 }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { max: 8, word: "ジャイアント", face: true }, cond: "コスト8以下のジャイアント" }, { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }].map((y) => ({ ...y, src: myId })), "battle")]), 50); // 続き17：振舞の超人（バトルに勝った：ジャイアント・メクレイド8）
+    return { myDies, atkDies, ...(myDies && myLoss && a.loseTo === "mek8" ? { mek8: 1 } : {}), ...(atkSl ? { atkSl: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   vsBattleRef.current = vsBattle; // 担当 turnwait
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
