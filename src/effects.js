@@ -330,6 +330,7 @@ function cleanText0(e) {
   // 担当 常在2：「〜とのバトルに負けた時、相手（の）クリーチャーを持ち主の〜に置く」の「相手のクリーチャー」はバトルした相手
   t = t.replace(/(バトルに負けた時、)バトルの後、/g, "$1"); // 339：モック・ザメシュ
   t = t.replace(/、([^、。]{2,40})を(\d+)体、自分の墓地からバトルゾーンに出してもよい。ただし、進化クリーチャーは選べない。/g, "、進化ではない$1を$2体、自分の墓地からバトルゾーンに出してもよい。"); // 346：封魔ソウル・アヴァルス
+  t = t.replace(/その中の火のクリーチャー1体よりパワーの小さい相手のクリーチャーを1体破壊し、その中の自然のクリーチャーを1体自分のマナゾーンに置く。/g, "【RYUTEI】。"); // 351：龍帝の紋章
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -2737,6 +2738,7 @@ export function parseSentence2(s, ctx) {
     if (/^【SAMECOSTMG】。?$/.test(String(s))) return [{ k: "pick", from: "mana", from2: "grave", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", dyn: { key: "eq", cnt: ["oppSelCost"] } }, cond: "破壊したクリーチャーとコストが同じクリーチャー（マナゾーンか墓地から）" }]; // 339
     { const pl = String(s).match(/^(そうした場合、)?【PWLE:(\w+)】。?$/); if (pl) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", cnt: [pl[2]] } }, tapf: null, ...(pl[1] ? { ifPrev: true } : {}), cond: "そのクリーチャーとパワーが同じかそれ以下のクリーチャー", text: "そのクリーチャーとパワーが同じかそれ以下の相手のクリーチャーを1体破壊する。" }]; } // 343
     if (/^【SUMPOWSRC】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 99, upTo: true, may: false, to: "grave", sumPowSrc: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "パワーの合計がこのクリーチャーのパワー以下になるように相手のクリーチャーを好きな数選び、破壊する。" }]; // 344
+    if (/^【RYUTEI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "pmax", cnt: ["lookPow:火"], add: -1 } }, tapf: null, cond: "見せた火のクリーチャーよりパワーの小さいクリーチャー", text: "その中の火のクリーチャー1体よりパワーの小さい相手のクリーチャーを1体破壊する。" }, { k: "pick", from: "look", n: 1, upTo: false, may: false, to: "mana", bottom: false, tap: false, f: { civ: ["自然"], type: "クリーチャー" }, cond: "その中の自然のクリーチャー" }]; // 351
     if (/^【GRMORE】。?$/.test(String(s))) return [{ k: "gr", n: 1, per: "oppCrMore", may: false }]; // 339
     if (/^【HUMBOLT】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（表向きでシールド化）", text: "相手のクリーチャーを1体選び、表向きにしてシールド化する。" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャーと同じ名前のクリーチャー", text: "それと同じ名前を持つ相手のクリーチャーをすべて表向きにしてシールド化する。" }]; // 338
     { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
@@ -3187,6 +3189,7 @@ function parseBody0(text) {
   // 下に置く手順：置く先はこのクリーチャー。「進化元になれるカード」は進化元の条件で選ぶ
   steps.forEach((x) => {
     if (x.k === "pick" && x.f && x.f.loose && /^ランダムな/.test(x.cond || "")) { const g = parseFilter(String(x.cond).replace(/^ランダムな/, "")); if (!g.loose) { x.f = g; x.rnd = true; } } // 348：「ランダムなクリーチャー」「ランダムなゴッド」（自分のゾーンからランダムに）
+    if (x.k === "pick" && x.from === "look" && x.f && x.f.loose && /^(?:それ以外|残り)のカード$/.test(x.cond || "")) x.f = {}; // 351：霊騎レングストン（見たカードの残りすべて）
     if (x.k === "pick" && x.f && x.f.loose && /^自分の(マナゾーン|墓地)にあるクリーチャーと同じ名前を持つクリーチャー$/.test(x.cond || "")) x.f = { type: "クリーチャー", nameZone: /マナ/.test(x.cond) ? "mana" : "grave" }; // 349：超炎怒 アゲブロム
     if (x.k === "pick" && x.f && x.f.loose && /^このクリーチャーと同じ種族(?:を|の)/.test(x.cond || "")) { const w = String(x.cond).replace(/^このクリーチャーと同じ種族(?:を(?:もつ|持つ)|の)/, ""); const g = w ? parseFilter(w) : {}; if (!g.loose) x.f = { ...g, srcRace: true }; } // 349：このクリーチャーと同じ種族を持つ（SoloPlay の resolveDyn で種族を入れる）
     if (x.k === "pick" && x.from === "hand" && x.f && x.f.loose && /^または超次元ゾーンにある/.test(x.cond || "")) { const w = String(x.cond).replace(/^または超次元ゾーンにある/, ""); const g = parseFilter(w); if (!g.loose) { x.f = g; x.from2 = "hyper"; x.cond = `${w}（手札か超次元ゾーンから）`; } } // 348：アクア・ジゲンガエシ
