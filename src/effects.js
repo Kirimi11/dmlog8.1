@@ -2613,6 +2613,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^このカードの呪文側を(、?バトルゾーンに置いたまま)?、?コストを支払わずに唱え(てもよい|る)。?$/))) return [{ k: "self", to: "cast", may: q[2] === "てもよい", spellSide: true, stay: !!q[1] }];
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
+    if ((q = s.match(/^跳次元召喚(\d+)(する|してもよい)。?$/))) return [{ k: "pick", from: "hyper", n: 1, upTo: false, may: q[2] === "してもよい", to: "battle", sum: true, f: { type: "クリーチャー", max: +q[1] }, cond: `コスト${q[1]}以下で、その文明がすべて自分のマナゾーンにあるクリーチャー（跳次元召喚）` }]; // 続き5：芸魔龍虎 ディメイジン
     if (/^相手プレイヤーに握手を求める。?$/.test(s)) return [{ k: "note", text: "（相手に握手を求める：ゲームの処理はありません）" }]; // 続き5：新時代の幕明け
     if ((q = s.match(/^(種族|文明)を1つ選ぶ。?$/))) {
       ctx.chooseW = q[1];
