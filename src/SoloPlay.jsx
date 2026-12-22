@@ -6270,6 +6270,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "oppdestroy", { name: x.n, opp: true }));
         });
       });
+      // 322：このターンの間の「相手のクリーチャーが破壊された時」（崩壊と灼熱の牙・ドドンガ轟キャイエス）
+      if (x.from === "battle" && (!oc || isCreature(oc))) (s0.desW || []).filter((w) => w.t === s0.turn && !!w.o === (vsTurn === "opp")).forEach((w) => effs.push(mkEff(null, w.name, w.steps, "oppdestroy", { name: x.n, opp: true })));
     });
     if (effs.length) queue(effs);
   };

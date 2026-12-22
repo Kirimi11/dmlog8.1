@@ -482,6 +482,9 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "deswatch": // 322：このターンの間、相手のクリーチャーが破壊されるたびに手順を使う（SoloPlay の oppLossFx）
+      api.change(`効果：${x.text}`, (s) => (s.desW = [...(s.desW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, steps: x.steps || [], name: x.srcName || "効果" }]));
+      return [];
     case "eachcost": { // 318：動かしたカード1枚ずつ、そのコストを上限にした手順を続ける
       const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id]);
       if (!mv.length) return [];
