@@ -152,6 +152,7 @@ export function expandKw(e, kind) {
   if (/アクセル/.test(t)) t = t.replace(/(^|\n)\s*AC\s*[−\-]\s*(?!.{0,40}?時、)([^\n]*)/g, (m0, a, b) => a + "クロスギアがクロスされているなら、" + b);
   if (/ターボラッシュ/.test(t)) t = t.replace(/(^|\n)\s*TR\s*[−\-]\s*(?!.{0,40}?時、)([^\n]*)/g, (m0, a, b) => a + "このターン中に自分の他のクリーチャーがシールドをブレイクしているなら、" + b);
   t = t.replace(/(^|\n)\s*このクリーチャーは、?リンクしている時/g, (m0, a) => a + "このクリーチャーがリンクしているなら、このクリーチャーは");
+  t = t.replace(/(^|\n)\s*このクリーチャーは、((?:《[^》]+》と?)+)の\d体とリンクしている時「([^」]+)」を得、(相手がクリーチャーを選ぶ時、このクリーチャーを選ぶことはできない。?)/g, (m0, a, ns, kw, rest) => `${a}このクリーチャーが${ns.replace(/》(?!と)/g, "》と")}リンクしているなら、このクリーチャーは「${kw}」を得る。\nこのクリーチャーが${ns.replace(/》(?!と)/g, "》と")}リンクしていて、${rest}`); // 続き18：破壊神デス
   // 侍流ジェネレート：出た時、手札のクロスギアを1枚、コストを支払わずにジェネレートしてもよい
   if (/侍流ジェネレート/.test(t)) t = t.replace(/(^|\n)\s*侍流ジェネレート[^\n]*/, (m0, a) => a + "このクリーチャーが出た時、クロスギアを1枚、自分の手札からコストを支払わずにジェネレートしてもよい。");
   // アクセル：クロスギアがクロスされているときだけ（盤面から確かめられないので答えてもらう）
@@ -1536,6 +1537,7 @@ export function parseIf(c0) {
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
   if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
   if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
+  { const lm = c.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクして(?:い(?:る)?)?$/); if (lm) return { linked: true, linkNames: [...lm[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) }; } // 続き18：破壊神デス（ヘヴィとメタルの2体とリンクしている時）
   if ((x = c.match(/^このゲーム中(?:に)?、?自分が(?:まだ)?「([^」]+)」を(?:まだ)?使ってい(?:る|れば)?$/))) return { gameOnce: x[1] }; // 続き14：ファイナル・ドロン（使っていれば。「なければ」は neg）
   if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
   if ((x = c.match(/^この(?:呪文|クリーチャー)を「([^」]+)」で(?:唱えた|召喚した|出した|使った)$/))) return { via: x[1] };
@@ -2874,6 +2876,10 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^【DECK2TOP:([^】]+)】。?$/))) { const f = parseFilter(q[1]); return [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f, cond: `${q[1]}（相手に見せて手札へ）` }, { k: "shuffle" }, { k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "deck", bottom: false, tap: false, f, cond: `もう1体の${q[1]}（山札の一番上へ）` }]; } // 続き7：バリバリ・ミラックル（2体目はシャッフルの後で山札から選んで上に置く＝同じ結果）
     if (/^【MATRIX】。?$/.test(s)) return [{ k: "matrix", ifPrev: true, text: "相手は、破壊されたクリーチャーのコスト以下の進化ではないクリーチャーが出るまで山札を見せ、それを出す" }]; // 続き7：蹴断の閃き マトリクス（SoloPlay：相手の画面で until）
     if ((q = s.match(/^【PERCM:(\d+)】。?$/))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "percm", n: +q[1], text: `相手のクリーチャーを1体選び、選んだ自分のクリーチャーに含まれるカード1枚につき-${q[1]}` }]; // 続き7：骸醒虫バルマンティス・ワーム
+    if (/^このカードを自分の手札から捨ててもよい。?$/.test(s)) return [{ k: "self", to: "grave", bottom: false, tap: false, may: true, disc: true, text: "このカードを手札から捨てる" }]; // 続き18：超次元ごっつぁん・ホール
+    if ((q = s.match(/^(?:そうした場合、)?攻撃を中止し、そのターン《([^》]+)》のパワーは\+(\d+)され、攻撃していたクリーチャーとバトルする。?$/))) return [{ k: "gottsu", name: q[1], power: +q[2], ifPrev: true, text: `攻撃を中止し、《${q[1]}》のパワーを+${q[2]}して、攻撃していたクリーチャーとバトルする` }]; // 続き18：超次元ごっつぁん・ホール
+    if (/^自分のシールド1つに重ねた表向きのカードを好きな枚数、コストを支払わずに使ってもよい。?$/.test(s)) return [{ k: "pick", from: "shield", n: 1, upTo: false, may: true, to: "sel", f: {}, cond: "表向きのカードを重ねたシールド（1つ）" }, { k: "ovsidia", ifPrev: true, text: "選んだシールドに重ねた表向きのカードを、好きな枚数コストを支払わずに使う" }]; // 続き18：オヴ・シディア†
+    if (/^自分のマナゾーンと墓地から、名前の異なるゴッドをリンクした状態で、バトルゾーンの上限になるまでランダムに出す。?$/.test(s)) return [{ k: "vfusion", cap: 7, text: "マナゾーンと墓地から、名前の異なるゴッドをランダムに出してリンクする（バトルゾーンの上限は7体（仮））" }]; // 続き18：バイオレンス・フュージョン
     if (/^【INDRA】。?$/.test(s)) return [{ k: "indra", text: "リンクしているカード1枚につき、相手は自身のクリーチャーを1体破壊し、マナを1枚墓地に置く" }]; // 続き7：黒神ダーク・インドラ
     if (/^【ULTIMA】。?$/.test(s)) return [{ k: "afteratk", to: "ultima", text: "攻撃の後、この攻撃でブレイクしたシールド1つにつき、これよりパワーが小さい相手のクリーチャーを1体破壊する" }]; // 続き7
     if ((q = s.match(/^【PERTAPSH:([^】]+)】。?$/))) return [{ k: "pertapsh", f: parseFilter(q[1]), text: `こうしてアンタップした${q[1]}1体につき、山札の上から1枚をシールド化してもよい` }]; // 続き7
@@ -6018,10 +6024,11 @@ export function svSteps(card, kind) {
 export function glinkOf(card) {
   if (!card || !card.e) return null;
   // 「左G・リンクOMG:《邪神R・ロマノフ》、「中央G・リンク」または「右G・リンク」を持つゴッドの左横」のように、能力で指定するものも
-  const l = cleanText(card.e).split("\n").map((x) => x.trim()).find((x) => /^(?:左|右|中央)?G・リンク/.test(x));
+  const l = cleanText(card.e).split("\n").map((x) => x.trim()).find((x) => /^(?:左|右|中央|トライ・)?G・リンク/.test(x)); // 続き18：トライ・G・リンク（破壊神デス）も
   if (!l) return null;
   const names = [...l.matchAll(/《([^》]+)》/g)].map((m) => m[1]);
   const kws = [...l.matchAll(/「((?:左|右|中央)G・リンク)」/g)].map((m) => m[1]);
+  if (!kws.length && !names.length) { const sm = l.match(/^(左|右|中央)G・リンク/); if (sm) kws.push(...{ 左: ["中央G・リンク", "右G・リンク"], 右: ["中央G・リンク", "左G・リンク"], 中央: ["左G・リンク", "右G・リンク"] }[sm[1]]); } // 続き18：説明のない「左G・リンク」「右G・リンク」も
   return names.length || kws.length ? { names, kws, side: /左横|^左/.test(l) ? "left" : "right" } : null;
 }
 

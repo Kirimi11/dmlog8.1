@@ -120,7 +120,11 @@ export function normC7(t) {
 
 // ---------- 文の読み取り ----------
 // ゲーム外から出すカードのうち、カードの一覧（cards.json）にないもの
-const OUT_MISSING = ["宇宙 タコチュ", "守護水龍 ハイドランジア"];
+const OUT_MISSING = ["宇宙 タコチュ"];
+// 続き18：一覧にないが、カードの中身がわかるもの（DMwiki）。ゲーム外から出す時はこれを使う
+export const OUT_EXTRA = {
+  "守護水龍 ハイドランジア": { n: "守護水龍 ハイドランジア", x: "P", c: ["水", "自然"], k: "4", t: "クリーチャー", r: ["スノーフェアリー", "アース・ドラゴン"], p: "2000+", e: "マッハファイター\nパワーアタッカー+3000\nこのクリーチャーはブロックされない。" },
+};
 let busy = false;
 export function extra_c7(s0, ctx) {
   if (busy) return null;
@@ -281,7 +285,7 @@ export function fxc7Run(x, api) {
       if (x.ifNone && x.names.every((n) => s0.z.grave.some((id) => s0.cards[id].n === n))) return flash(`墓地に${x.names.map((n) => `《${n}》`).join("")}があるので、何もしません`);
       const cs = [];
       // 墓地に置くだけのカードは、一覧になければ名前だけのカードにする（魔弾グローリー・フォート：デュエプレのカード）
-      for (let i = 0; i < k; i++) x.names.forEach((n) => cs.push(api.findCard(db, n) || (x.to === "grave" ? { n, t: "呪文", c: [], e: "" } : null)));
+      for (let i = 0; i < k; i++) x.names.forEach((n) => cs.push(api.findCard(db, n) || OUT_EXTRA[n] || (x.to === "grave" ? { n, t: "呪文", c: [], e: "" } : null)));
       if (cs.some((c) => !c)) return flash(`${x.names.map((n) => `《${n}》`).join("")}がカードの一覧にないので、手で出してください`);
       const base = `g${Date.now().toString(36)}`;
       const ids = cs.map((c, i) => `${base}_${i}`);
