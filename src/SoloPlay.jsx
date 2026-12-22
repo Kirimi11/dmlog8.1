@@ -3835,6 +3835,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const nk2 = (b) => String(s.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "");
       if (s.z.battle.includes(id) && sfOn(id) && /SF[−\-ー―]このクリーチャーが(?:バトルゾーンを)?離れる時、離れるかわりにとどまる/.test(nk2(id))) return "シールド・フォースで離れない";
       if (s.z.battle.includes(id) && isCreature(cd.c) && s.z.battle.some((b) => sfOn(b) && /SF[−\-ー―]自分のクリーチャーは(?:バトルゾーンを)?離れない/.test(nk2(b)))) return "シールド・フォースで離れない";
+      if (s.z.battle.includes(id) && sfOn(id) && /シールド・フォース[:：]このクリーチャーに「バトルゾーンを離れる時、パワーが0より大きければ、かわりにとどまる。」/.test(nk2(id)) && ((boardStats(s)[id] || {}).power || 0) > 0) return "シールド・フォースで、パワーが0より大きいのでとどまる"; // 続き5：八重の精霊パーフェクト・エイティー
     }
     // 573：《PERFE910-御代紅海》「自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない」
     if (s.z.battle.includes(id) && isCreature(cd.c) && /NEO/.test(String(cd.c.t || "")) && (cd.under || []).length >= 2 && s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
@@ -3857,6 +3858,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 続き5：《八重の精霊パーフェクト・エイティー》「誰も、山札からバトルゾーンに、裏向きのままカードを置けない」
+    if (to === "battle" && (from === "deck" || from === "look") && o.faceDown && !o.force && (s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /誰も、?山札からバトルゾーンに、?裏向きのままカードを置けない/.test(String(s.cards[b].c.e || "").normalize("NFKC"))) || (vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /誰も、?山札からバトルゾーンに、?裏向きのままカードを置けない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))))) {
+      s.exlMsg = [...(s.exlMsg || []), `《八重の精霊パーフェクト・エイティー》の効果で、山札から裏向きのままバトルゾーンに置けない`];
+      return;
+    }
     // 続き5：《族長の魂友 ワチャゴナ》：D2フィールドを出せない
     if (to === "battle" && from !== "battle" && !o.force && s.cards[id] && /D2フィールド/.test((s.cards[id].c && s.cards[id].c.t) || "") && (wcgOn(s) || (vs && oppSnapRef.current && oppSnapRef.current.wcg))) {
       s.exlMsg = [...(s.exlMsg || []), `《族長の魂友 ワチャゴナ》の効果で、D2フィールド《${s.cards[id].n}》はバトルゾーンに出せない`];
@@ -4268,6 +4274,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return;
       }
     }
+    // 続き5：《八重の精霊パーフェクト・エイティー》シールド・フォースで「離れる時、パワーが0より大きければ、かわりにとどまる」
+    if (from === "battle" && to !== "battle" && !o.force && !nsT && s.cards[id].c && /シールド・フォース[:：]このクリーチャーに「バトルゾーンを離れる時/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
+      const zr = cantLeave(s, id);
+      if (zr) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は${zr}`];
+        return;
+      }
+    }
     // ダークマテリアルコンプレックスなど：下のカードが少ないうちは、離れない
     if (from === "battle" && to !== "battle" && !o.force && !nsT && s.cards[id].c) {
       const lk = underLock(s.cards[id].c);
@@ -4296,6 +4310,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は離れるかわりに《${other.n}》に裏返る（覚醒）`];
         s.cards[id] = { ...s.cards[id], n: other.n, c: other, flipFrom: { n: s.cards[id].n, c: s.cards[id].c } };
         return;
+      }
+    }
+    // 続き5：《太陽王ソウル・フェニックス》「このクリーチャーがバトルゾーンを離れる時、一番上のカードだけがバトルゾーンから離れる」（下のカードはバトルゾーンに残る）
+    if (from === "battle" && to !== "battle" && !o.sfTop && (s.cards[id].under || []).length && s.cards[id].c && !(s.cards[id].seal || []).length && /このクリーチャーがバトルゾーンを離れる時、一番上のカードだけがバトルゾーンから離れる/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
+      const [next, ...rest] = s.cards[id].under;
+      const at = s.z.battle.indexOf(id);
+      if (next != null && s.cards[next] && at >= 0) {
+        const me = s.cards[id];
+        s.cards[id] = { ...me, under: [] };
+        s.z.battle.splice(at, 1, next);
+        s.cards[next] = { ...s.cards[next], under: rest, tap: !!me.tap, bt: s.cards[next].bt != null ? s.cards[next].bt : me.bt, up: true };
+        s.z.battle.push(id);
+        s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
+        s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next }));
+        s.exlMsg = [...(s.exlMsg || []), `《${me.n}》は一番上のカードだけが離れ、《${s.cards[next].n}》がバトルゾーンに残る`];
+        return place(s, id, to, { ...o, sfTop: true });
       }
     }
     // EXライフ：バトルゾーンを離れる時、かわりにそのクリーチャーの「EXライフ」シールドを1つ墓地に置く（クリーチャーは残る）

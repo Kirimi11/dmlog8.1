@@ -749,6 +749,13 @@ export function evoAnyS1(c) {
   const k = m[1] || m[2];
   return { race: k === "種族", civ: k === "文明" };
 }
+// 続き5：「自分の名前に《X》とある進化クリーチャーを、このクリーチャーの上に置いてもよい」→ X
+export function evoNameS1(c) {
+  if (!c) return null;
+  const e = [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n").normalize("NFKC");
+  const m = e.match(/(?:^|\n)\s*自分の名前に《([^》]+)》とある進化クリーチャーを、?この(?:クリーチャー|タマシード)の上に置いてもよい/);
+  return m ? m[1] : null;
+}
 // 進化元の条件から、問わないもの（種族の言葉・文明）を外す
 export function evoRelaxS1(f, any) {
   if (!f || !any) return f;

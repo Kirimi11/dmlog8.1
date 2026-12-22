@@ -31,7 +31,7 @@ import { normA12, extra_a12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { normA13, extra_a13, trigA13 } from "./fx/a13.js"; // 担当 a（13回目）
 import { normA14, evoA14, altA14, zoneUseA14 } from "./fx/a14.js"; // 担当 a14
 import { normS4 } from "./fx/s4.js"; // 担当 s4：置換効果
-import { normS1, evoAnyS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
+import { normS1, evoAnyS1, evoNameS1, evoRelaxS1 } from "./fx/s1.js"; // 担当 s1：書き方をそろえる
 import { normS5 } from "./fx/s5.js"; // 担当 s5：きっかけの書き方をそろえる
 import { modesA15 } from "./fx/a15.js"; // 担当 a15：見張りの「次のうちいずれか」に ▶ の選択肢をつなぐ
 import { normOppAll1, normSelAll1, joinAll1, sumPowAll1 } from "./fx/oall1.js"; // 担当 全カード自動化1
@@ -141,6 +141,8 @@ export function expandKw(e, kind) {
       const tm = b.match(/^(.{0,40}?時、)/);
       return a + (tm ? tm[1] + mk + b.slice(tm[1].length) : mk + b);
     });
+  // 続き5：《八重の精霊パーフェクト・エイティー》「シールド・フォース：このクリーチャーに「〜とどまる。」と「自分のターン終了時、アンタップする。」を与える」→ アンタップは SF の終わりの能力（とどまるは SoloPlay の cantLeave）
+  t = t.replace(/シールド・フォース[:：]このクリーチャーに「バトルゾーンを離れる時、パワーが0より大きければ、かわりにとどまる。」と「自分のターン終了時、アンタップする。」を与える。?/g, "SF−自分のターン終了時、このクリーチャーをアンタップする。");
   // シールド・フォース：SF能力は、出す時に選んだシールドがシールドゾーンにある間だけ
   if (/シールド・フォース/.test(t)) t = t.replace(/(^|\n)\s*SF\s*[−\-]\s*(.{0,40}?時、)([^\n]*)/g, (m0, a, tr, b) => a + tr + "シールド・フォースで選んだシールドがあるなら、" + b);
   // 常に働く SF・AC・TR 能力と、G・リンクの「リンクしている時」：条件つきの文に直す（staticBuffs で読む）
@@ -4691,9 +4693,9 @@ function evoInfo0(card) {
     const n = nm ? +nm[1] : /GV/.test(name) ? 3 : /V/.test(name) ? 2 : 1;
     let cond = from === "battle" ? body.replace(/^自分の/, "").replace(/(?:のいずれか)?\s*(?:\d+)(?:体|枚).*$|を重ねた上.*$|の上に置.*$/, "") : body.replace(/^(?:自分の)?/, "").replace(/を\d+(?:体|枚).*$/, "").replace(/\d+(?:体|枚).*$/, "");
     cond = cond.replace(/^コストの合計が\d+以上になるように、/, "").replace(/^(?:自分の)?(?:手札|墓地|マナゾーン|シールドゾーン)の/, "").replace(/、?自分の$/, "").trim();
-    return { name, from, opt: /NEO/.test(name), n, many, cond, alts: evoAlts(cond) };
+    return { name, from, opt: /NEO/.test(name), n, many, cond, alts: evoAlts(cond), cn: card.n };
   }
-  if (/進化/.test(t) && !/S-MAX/.test(t)) return { name: "進化", from: "battle", opt: false, n: 1, many: false, cond: "", alts: [] };
+  if (/進化/.test(t) && !/S-MAX/.test(t)) return { name: "進化", from: "battle", opt: false, n: 1, many: false, cond: "", alts: [], cn: card.n };
   if (/NEO/.test(t)) return { name: "NEO進化", from: "battle", opt: true, n: 1, many: false, cond: "", alts: [] };
   return null;
 }
@@ -4712,6 +4714,8 @@ export function evoMatch(info, c) {
   if (!info || !info.alts.length) return true;
   // シンカライズのタマシードは、クリーチャーとして扱う
   const cc = c && !/クリーチャー/.test(c.t || "") && [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || "")) ? { ...c, t: "クリーチャー" } : c;
+  const nmS1 = evoNameS1(cc); // 続き5：《翔天幻風ラルック》「自分の名前に《聖竜》とある進化クリーチャーを、このクリーチャーの上に置いてもよい」
+  if (nmS1 && info.cn && String(info.cn).includes(nmS1)) return true;
   const anyS1 = evoAnyS1(cc); // 担当 s1：「このクリーチャーの上に、どの種族の進化クリーチャーを置いてもよい」（src/fx/s1.js）
   return info.alts.some((f) => f.loose || matchFilter(f, cc) || (!!anyS1 && matchFilter(evoRelaxS1(f, anyS1), cc)));
 }
