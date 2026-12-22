@@ -181,6 +181,14 @@ export function fxaRun(x, api) {
       api.change(`効果：種族「${x.race}」を選ぶ`, () => {});
       return [];
     }
+    case "keepRace": {
+      // 561：光器ペトローバ：選んだ種族をこのクリーチャーに覚えさせる（離れたら消える：SoloPlay の place）
+      const r = ((api.cur && api.cur.memo) || {}).declRace;
+      const id = x.src != null ? x.src : api.src;
+      if (!r || id == null || !s0.cards[id]) return [];
+      api.change(`効果：${nm(s0, id)}が種族「${r}」を覚える`, (s) => (s.cards[id] = { ...s.cards[id], pRace: r }));
+      return [];
+    }
     case "declName": {
       // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
       if (api.setMemo) api.setMemo("declName", x.name || "");

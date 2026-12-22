@@ -609,9 +609,13 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(s)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
+  if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(s)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
+  if (/^相手がクリーチャーを選ぶ時、これが付いている、?タップしているクリーチャーは選べない$/.test(s)) return true; // 564：肆幻ウナバレズ（vsSnapOf の condNs）
+  if (/^相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚目を表向きにする$/.test(s)) return true; // 563：飛ベル津バサ「曲通風」（vsSnapOf の rv1）
   if (/^自分のGRクリーチャーが3体以上あれば、このクリーチャーの攻撃先は変更できない$/.test(s)) return true; // 557：“極限駆雷”ブランド（atk の nrd）
   if (/^マナドライブ\d+[:：]自分のマナゾーンのカードが\d+枚以上で(?:光|水|闇|火|自然)文明があれば、各ターン、相手がはじめて攻撃する時、可能ならこのクリーチャーを攻撃する$/.test(s)) return true; // 556：イイネIV（vsSnapOf の lu）
-  if (/^相手は、?自身の山札を見れず、表向きにでき(?:ず|ない)(?:、順序を変えられない)?$/.test(s)) return true; // 555：山札を見られない（vsSnapOf の ndl）
+  if (/^相手は、?自身の山札を見れず(?:、表向きにでき(?:ず|ない))?(?:、順序を変えられない)?$/.test(s)) return true; // 555：山札を見られない（vsSnapOf の ndl）
   if (/^このカードを自分の手札から捨てる時、墓地に置くかわりに自分のNEOクリーチャー1体の下に置いてもよい$/.test(s)) return true; // 533：貝獣 ヒヨク（effects の cleanText で selfdisc に）
   if (/^相手のターンに、このクリーチャーが自分の手札から自分の墓地に置かれるとき、墓地に置くかわりにバトルゾーンに置く$/.test(s)) return true; // 532：ダバ・トーレ（effects の cleanText で selfdisc に）
   if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(s)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
@@ -927,9 +931,13 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^(?:各ターンに1度、)?自分の超次元ゾーンから、?(?:クリーチャーを召喚|カードを実行)してもよい$/.test(k)) return true; // 566：スリヴァーの女王・ムロク・旧パンドラ（SoloPlay の zsh）
+  if (/^すべてのクリーチャーは、?「スピードアタッカー」を得、ブロックできない$/.test(k)) return true; // 565：終剣連結 アビスハリケーン（effects の cleanText で2行に：staticBuffs と playerRestrictions）
+  if (/^相手がクリーチャーを選ぶ時、これが付いている、?タップしているクリーチャーは選べない$/.test(k)) return true; // 564：肆幻ウナバレズ（vsSnapOf の condNs）
+  if (/^相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚目を表向きにする$/.test(k)) return true; // 563：飛ベル津バサ「曲通風」（vsSnapOf の rv1）
   if (/^自分のGRクリーチャーが3体以上あれば、このクリーチャーの攻撃先は変更できない$/.test(k)) return true; // 557：“極限駆雷”ブランド（atk の nrd）
   if (/^マナドライブ\d+[:：]自分のマナゾーンのカードが\d+枚以上で(?:光|水|闇|火|自然)文明があれば、各ターン、相手がはじめて攻撃する時、可能ならこのクリーチャーを攻撃する$/.test(k)) return true; // 556：イイネIV（vsSnapOf の lu）
-  if (/^相手は、?自身の山札を見れず、表向きにでき(?:ず|ない)(?:、順序を変えられない)?$/.test(k)) return true; // 555：山札を見られない（vsSnapOf の ndl）
+  if (/^相手は、?自身の山札を見れず(?:、表向きにでき(?:ず|ない))?(?:、順序を変えられない)?$/.test(k)) return true; // 555：山札を見られない（vsSnapOf の ndl）
   if (/^このカードを自分の手札から捨てる時、墓地に置くかわりに自分のNEOクリーチャー1体の下に置いてもよい$/.test(k)) return true; // 533：貝獣 ヒヨク（effects の cleanText で selfdisc に）
   if (/^相手のターンに、このクリーチャーが自分の手札から自分の墓地に置かれるとき、墓地に置くかわりにバトルゾーンに置く$/.test(k)) return true; // 532：ダバ・トーレ（effects の cleanText で selfdisc に）
   if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(k)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
