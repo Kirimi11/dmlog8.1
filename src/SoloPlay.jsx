@@ -1985,6 +1985,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const effs = cx.filter((t) => n.cards[t].up !== false && n.cards[t].c && !(n.cards[t].seal || []).length && /(?:^|\n)\s*このクリーチャーにクロスギアをクロスする時、自分の山札の上から1枚目を、?タップして自分のマナゾーンに置く/.test(String(n.cards[t].c.e || "").normalize("NFKC"))).map((t) => mkEff(t, n.cards[t].n, [{ k: "top", n: 1, to: "mana", tap: true, src: t }], "crossed"));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
+    // 586：《激沸騰！オンセン・ガロウズ》「自分のターン中、自分の水または火の、進化ではないクリーチャーが召喚によって出た時、そのクリーチャーを表向きにして山札の上に置いてもよい。そうしたら、そのクリーチャーを山札の上から出す」
+    if (opt.auto && (!vs || vsTurnRef.current !== "opp")) {
+      const og = n.z.battle.filter((b) => n.cards[b].up !== false && n.cards[b].c && !(n.cards[b].seal || []).length && /自分のターン中、自分の水または火の、進化ではないクリーチャーが召喚によって出た時、そのクリーチャーを表向きにして山札の上に置いてもよい。そうしたら、そのクリーチャーを山札の上から出す/.test(String(n.cards[b].c.e || "").normalize("NFKC")));
+      const sm = og.length ? n.z.battle.filter((b) => !prev.z.battle.includes(b) && n.cards[b].c && isCreature(n.cards[b].c) && n.cards[b].sumT === n.turn && n.cards[b].ent !== "deck" && !/進化/.test(String(n.cards[b].c.t || "")) && civsOf(n.cards[b].c).some((v) => v === "水" || v === "火")) : [];
+      if (sm.length) setTimeout(() => queueRef.current && queueRef.current(og.flatMap((g) => sm.map((b) => mkEff(g, n.cards[g].n, [{ k: "modes", n: 1, text: `《${n.cards[b].n}》を山札の上に置いて、山札の上から出し直すか`, options: [{ text: "出し直す（山札の上から出す）", steps: [{ k: "fxa", op: "selfz", src: b, from: "battle", to: "deck", text: "山札の上に置く" }, { k: "fxa", op: "selfz", src: b, from: "deck", to: "battle", etb: true, text: "山札の上から出す" }] }, { text: "しない", steps: [] }] }], "onsen")))), 0);
+    }
     // 583：手札の《究極英雄 キング・モモキング》「名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい」
     if (opt.auto) {
       const km = n.z.hand.filter((h) => n.cards[h].c && /名前に《モモキング》とある、コスト6以上の進化クリーチャーが出た時、このクリーチャーを自分の手札からその上に置いてもよい/.test(String(n.cards[h].c.e || "").normalize("NFKC")));
@@ -4294,6 +4300,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を見せた${ok ? `：ヒューマノイドなので《${me.n}》はとどまる` : "（ヒューマノイドではないので、とどまらない）"}`];
           if (ok) return;
         }
+      }
+      // 587：《霊流星バルファート》「このクリーチャーが破壊される時、このクリーチャーの下に重ねたカードをすべて自分のマナゾーンに置き、このクリーチャーを墓地に置くかわりに裏向きにしてシールドに加える」
+      if (to === "grave" && !o.noRedir && /このクリーチャーが破壊される時、このクリーチャーの下に重ねたカードをすべて自分のマナゾーンに置き、このクリーチャーを墓地に置くかわりに裏向きにしてシールドに加える/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC")) && !(s.cards[id].seal || []).length) {
+        s.cards[id] = { ...s.cards[id], under: [] };
+        under0.forEach((u) => place(s, u, "mana", { noExl: true }));
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は破壊されるかわりにシールドへ（下のカード${under0.length}枚はマナゾーンへ）`];
+        return place(s, id, "shield", { ...o, noRedir: true, faceDown: true });
       }
       // 担当 常在2：メテオバーン−離れる時、かわりに下のカードを1枚選び墓地に置いてもよい（創聖神 EVE など）。残るほうを選ぶ
       if (under0.length && !o.noRedir && /メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) {
