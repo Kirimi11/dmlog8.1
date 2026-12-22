@@ -140,4 +140,6 @@ const ag = S1.s1Watchers(card("邪眼皇弟アウグストIII世"))[0];
 ok(ag && ag.steps[0].f.dyn.key === "peq" && /x\.thatSrc && x\.src != null/.test(src), "アウグストIII世：出たクリーチャーとパワーが同じ相手を破壊（出来事のカードと比べる）");
 const kbi = S1.s1Watchers(card("龍装者 キリバイ"))[0]; const psd = E.selfReductions(card("魂晶海嶺ポセイドライト")).find((r) => r.k === "act");
 ok(kbi && kbi.steps[0].either && kbi.steps[0].onThat && psd && psd.redCost && psd.min === 2 && /r\.a\.redCost\) red \+= pay\.sel\.reduce/.test(src), "キリバイ（捨てたものよりコストが小さい）・ポセイドライト（捨てたカードのコストだけ軽減）");
+const nth = E.selfReductions(card("ジェニー＆ガ：ナテハ")).find((r) => r.k === "act");
+ok(nth && nth.n === 3 && nth.red === 6, "ナテハ：デスパペットを3つ破壊すれば[闇(2)]（8から6軽減）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
