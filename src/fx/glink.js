@@ -48,9 +48,14 @@ export function glinkCands(s, id, gl, hasKw) {
     const grp = linkGrp(s, g);
     if (grp.size < 2) return true;
     const all = new Set([...grp, ...mine]);
-    return all.size <= linkMax(s, all);
+    if (all.size > linkMax(s, all)) return false;
+    // 中央G・リンクのゴッドがいるまとまりには、その中央のゴッドの横にリンクする（左右のゴッドどうしの外側にはつながない）
+    const mid = [...grp].find((x) => /^中央G・リンク/.test(glLine(s.cards[x])));
+    return mid == null || mid === g;
   });
 }
+// 1回の出る時に2体以上にリンクできるか（トライ・G・リンク「またはその間」だけ）
+export const multiLink = (s, id) => /^トライ・G・リンク|その間/.test(glLine(s.cards[id]));
 
 // pre：リンクする前のまとまり（Set の配列）。afterId：リンクしたカード（s はリンクした後の盤面）
 export function glinkGroupFx(s, pre, afterId) {
