@@ -469,6 +469,10 @@ export function fxc7Run(x, api) {
     case "vcharon2":
       vcharonDo(s0, api, "効果");
       return [];
+    case "oppsteps": // 311：相手が自分の盤面で選んで動かす（手順を送り、相手の画面で相手が選ぶ）
+      if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
+      sendC7(api, x, "steps", { steps: x.steps || [] }, x.text);
+      return [];
     case "opprevput":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
       sendC7(api, x, "revput", {}, x.text);
@@ -743,6 +747,9 @@ export function fxc7Recv(m, api) {
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
     }
+    case "steps": // 311：相手のカードの効果を、自分の盤面で自分が選んで動かす
+      if (!Array.isArray(m.steps) || !m.steps.length) return fl("動かすものがありませんでした");
+      return api.queue([api.mkEff(null, m.by || "相手のカード", m.steps, "oppfx")]);
     case "revput": {
       const d = s0.z.deck;
       const i = d.findIndex((id) => { const c = s0.cards[id].c || {}; return /クリーチャー/.test(c.t || "") && !/進化/.test(c.t || ""); });
