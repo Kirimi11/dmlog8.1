@@ -19387,7 +19387,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         (() => {
           const { id, info, chosen } = evo;
           const pool = evoPoolOf(st, id, info, evoHost); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
-          const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c));
+          const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c) && !(st.z.battle.includes(x) && /カードをこのクリーチャーの上に置くことはできない/.test(String((st.cards[x].c && st.cards[x].c.e) || "")))); // 342：スペリオル・シルキード（上に置けない）
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
           const enough = evoEnough(info, chosen.length); // 担当 evozone：「3体まで」は1体から
           const go = (ids) => {
