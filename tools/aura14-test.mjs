@@ -83,4 +83,11 @@ const li = (E.effectsOf(card("「獅福」の頂 ライオネル・クローネ"
 ok(li[0] && li[0].op === "outsideRnd" && li[0].n === 3 && li[0].to === "shield", "ライオネル・クローネ：ゲーム外からランダムに3枚シールド化");
 const ne = E.leaveWatchers(card("魔光大帝ネロ・グリフィス・ルドルフ")).find((d) => d.steps.some((y) => y.op === "outsideSearch"));
 ok(ne && !ne.steps.some((y) => y.k === "manual"), "ネロ・グリフィス・ルドルフ：ナイト呪文を探索して唱え、ゲームから除外");
+// 続き14：アクア・パリン・デジロン
+const ap = (E.effectsOf(card("アクア・パリン"), "creature") || {}).steps || [];
+ok(ap[0] && ap[0].k === "polyall" && ap[0].rarity === "SR", "アクア・パリン：ランダムなスーパーレアのクリーチャーに変身");
+ok(/case "polyset": \{/.test(src) && /k: "polyset", names/.test(src), "相手のクリーチャーは相手の画面で変身");
+const dj2 = (E.effectsOf(card("デジロン"), "block") || {}).steps || [];
+ok(dj2[0] && dj2[0].to === "battle" && dj2[0].tap && dj2[0].f.kw === "ブロッカー" && dj2[1] && dj2[1].k === "blkswap" && dj2[1].ifPrev, "デジロン：手札のブロッカーをタップして置き、かわりにバトルさせる");
+ok(/const bid = \(live\.current\.oppAtk && live\.current\.oppAtk\.blocked\) \|\| id/.test(src), "ブロックした時の効果のあと、いまブロックしているクリーチャーでバトル");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
