@@ -9450,7 +9450,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ok = condEval(r.cond, id, s0);
         out.push({ key: `s${i}`, type: "toggle", red: r.red, label: `コストを${r.red}少なく`, note: `条件：${r.cond}${ok === true ? "（満たしています）" : ok === false ? "（満たしていません）" : "（手で確認）"}`, on: ok === true });
       }
-      else if (!out.some((x) => x.type === "act")) out.push({ key: `s${i}`, type: "act", a: r, red: r.red, label: r.text === "ハイパーエナジー" ? "ハイパーエナジー" : `${altSummary({ ...r, sum: 0, n: r.any ? "好きな数" : r.n })}と軽減`, note: r.any ? `${r.per > 1 ? `${r.per}${ALT_UNIT(r)}` : ALT_UNIT(r) === "体" ? "1体" : "1枚"}につき${r.red}少なく${r.text === "ハイパーエナジー" ? "（コストが異なるクリーチャー）" : ""}` : `${r.red}少なく` });
+      else if (!out.some((x) => x.type === "act")) out.push({ key: `s${i}`, type: "act", a: r, red: r.red, label: r.text === "ハイパーエナジー" ? "ハイパーエナジー" : `${altSummary({ ...r, sum: 0, n: r.any ? "好きな数" : r.n })}と軽減`, note: r.any ? `${r.per > 1 ? `${r.per}${ALT_UNIT(r)}` : ALT_UNIT(r) === "体" ? "1体" : "1枚"}につき${r.red}少なく${r.text === "ハイパーエナジー" ? "（コストが異なるクリーチャー）" : ""}` : r.redCost ? "捨てたカードのコストだけ少なく" : `${r.red}少なく` });
     });
     // 続き5：《カエルB ジャック》「自分が呪文を唱える時、自分のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー1体につき、その呪文を唱えるコストを1少なくする」
     if (mode === "spell" && !out.some((x) => x.type === "act")) {
@@ -9553,7 +9553,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let inc = 0; // 担当 s3：増えるコスト（red が負の行）
     for (const r of reds) {
       if (r.type === "toggle" && pay.on[r.key]) r.red < 0 ? (inc -= r.red) : (red += r.red);
-      if (r.type === "act") red += r.a.any || r.a.perSel ? Math.floor(pay.sel.length / (r.a.per || 1)) * r.red : pay.sel.length >= r.a.n ? r.red : 0;
+      if (r.type === "act" && r.a.redCost) red += pay.sel.reduce((a, id) => a + ((st.cards[id] && costOf(st.cards[id].c)) || 0), 0); // 続き14：捨てたカードのコストだけ（ポセイドライト）
+      else if (r.type === "act") red += r.a.any || r.a.perSel ? Math.floor(pay.sel.length / (r.a.per || 1)) * r.red : pay.sel.length >= r.a.n ? r.red : 0;
     }
     // 「コストは0より少なくならない」など：使っている軽減の下限（ふつうは1）
     let floor = Math.min(1, ...reds.filter((r) => r.floor != null && (r.type !== "toggle" || pay.on[r.key])).map((r) => r.floor));

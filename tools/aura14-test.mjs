@@ -138,4 +138,6 @@ const hp = S5.s5Watchers(card("漲る混沌 ハッポウマントラ"))[0]; cons
 ok(hp && hp.steps[0].onThat && hp.steps[0].kws[0] === "スレイヤー" && fio && fio.steps[2].op === "oppAtkStop" && rp.length === 2 && rp[1].how === "手札以外のゾーンから", "ハッポウマントラ・フィオナ・ザ・ハート・ルツパーフェ");
 const ag = S1.s1Watchers(card("邪眼皇弟アウグストIII世"))[0];
 ok(ag && ag.steps[0].f.dyn.key === "peq" && /x\.thatSrc && x\.src != null/.test(src), "アウグストIII世：出たクリーチャーとパワーが同じ相手を破壊（出来事のカードと比べる）");
+const kbi = S1.s1Watchers(card("龍装者 キリバイ"))[0]; const psd = E.selfReductions(card("魂晶海嶺ポセイドライト")).find((r) => r.k === "act");
+ok(kbi && kbi.steps[0].either && kbi.steps[0].onThat && psd && psd.redCost && psd.min === 2 && /r\.a\.redCost\) red \+= pay\.sel\.reduce/.test(src), "キリバイ（捨てたものよりコストが小さい）・ポセイドライト（捨てたカードのコストだけ軽減）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

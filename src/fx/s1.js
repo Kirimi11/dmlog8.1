@@ -360,6 +360,8 @@ export function s1Watchers(card) {
       const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
       steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
     } else steps = bodySteps(body, opp);
+    { const kb = d.ev === "disc" && body.match(/^それよりコストが小さいクリーチャーを1体選び、持ち主の手札に戻(す|してもよい)。?$/); // 続き14：龍装者 キリバイ（捨てたクリーチャーよりコストが小さい）
+      if (kb) steps = [{ k: "pick", from: "battle", n: 1, upTo: kb[1] !== "す", may: kb[1] !== "す", either: true, to: "hand", bottom: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "捨てたクリーチャーよりコストが小さいクリーチャー", onThat: true }]; }
     if (d.ev === "enter" && /^そのクリーチャーとパワーが同じ相手のクリーチャーを1体破壊する。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "peq", srcPower: true } }, tapf: null, cond: "出たクリーチャーとパワーが同じ相手のクリーチャー", text: "出たクリーチャーとパワーが同じ相手のクリーチャーを1体破壊する", onThat: true }]; // 続き14：邪眼皇弟アウグストIII世
     if (d.ev === "enter" && /^相手のクリーチャーを1体選び、出たクリーチャーとバトルさせてもよい。?$/.test(body)) steps = [{ k: "selThat" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体まで選び、出たクリーチャーとバトルさせる" }]; // 続き14：ゾルゲXIII・三代目 D ソウル B
     if (d.ev === "enter" && /^そのクリーチャーよりコストが小さい、/.test(body)) steps = steps.map((y) => (y.k === "pick" && y.f && y.f.dyn && (y.f.dyn.cnt || [])[0] === "movedCost" ? { ...y, f: { ...y.f, dyn: { ...y.f.dyn, cnt: ["srcCost"] } }, onThat: true } : y)); // 続き14：出たクリーチャーよりコストが小さい（死神ギガアニマ）
