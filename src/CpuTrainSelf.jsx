@@ -2,7 +2,50 @@
 // 今のCPUに勝ち越した時だけ、この端末のCPUの先読みで使う（cpuSelfBg.js）。
 import React, { useEffect, useState } from "react";
 import { palette } from "./cards.jsx";
-import { startSelf, stopSelf, selfState, savedValue, setValueOn, SELF_EV, USE_MIN, USE_WIN } from "./cpuSelfBg.js";
+import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SELF_EV, USE_MIN, USE_WIN } from "./cpuSelfBg.js";
+import { listProposals, decide, PROP_EV } from "./cpuPropose.js";
+import { teachCpu } from "./cpu.js";
+
+// 提案を入れた時の中身（kind ごと）
+const applyProp = (x) => {
+  if (x.kind === "value") adoptValue(x.data);
+  else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
+};
+// 改善の提案（入れる・入れない）。あなたが決めるまでCPUには入らない
+export function Proposals({ P }) {
+  const [, setN] = useState(0);
+  useEffect(() => {
+    const up = () => setN((n) => n + 1);
+    window.addEventListener(PROP_EV, up);
+    return () => window.removeEventListener(PROP_EV, up);
+  }, []);
+  const all = listProposals();
+  const open = all.filter((x) => x.st === "new").sort((a, b) => b.at - a.at);
+  const past = all.filter((x) => x.st !== "new").sort((a, b) => (b.done || 0) - (a.done || 0)).slice(0, 5);
+  const btn = (main) => ({ padding: "6px 14px", borderRadius: 16, border: main ? "none" : `1px solid ${P.line}`, background: main ? P.accent : "transparent", color: main ? "#fff" : P.text, fontSize: 13, fontFamily: "inherit" });
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <b style={{ fontSize: 14 }}>改善の提案{open.length ? `（${open.length}件）` : ""}</b>
+      {!open.length && <div style={{ fontSize: 12, color: P.sub }}>いまは提案はありません。自己対戦で勝ち越した時や、対戦の記録に負け方のくせが出た時に、ここに出します。</div>}
+      {open.map((x) => (
+        <div key={x.id} style={{ padding: "10px 12px", borderRadius: 10, background: P.card, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.6 }}>
+          <div style={{ fontWeight: 700 }}>{x.title}</div>
+          <div><span style={{ color: P.sub }}>なぜ：</span>{x.why}</div>
+          <div><span style={{ color: P.sub }}>証拠：</span>{x.ev}</div>
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <button onClick={() => (decide(x.id, true, applyProp), setN((n) => n + 1))} style={btn(true)}>入れる</button>
+            <button onClick={() => (decide(x.id, false), setN((n) => n + 1))} style={btn(false)}>入れない</button>
+          </div>
+        </div>
+      ))}
+      {past.length > 0 && (
+        <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.6 }}>
+          これまで：{past.map((x) => `${x.st === "adopted" ? "入れた" : "入れない"}「${x.title}」`).join("、")}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function CpuTrainSelf({ onClose }) {
   const P = palette();
@@ -24,12 +67,14 @@ export default function CpuTrainSelf({ onClose }) {
     <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "80vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
-          <b style={{ flex: 1, fontSize: 15 }}>自己対戦で鍛える</b>
+          <b style={{ flex: 1, fontSize: 15 }}>自己対戦と改善の提案</b>
           <button onClick={onClose} style={{ padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>閉じる</button>
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "12px", display: "flex", flexDirection: "column", gap: 10 }}>
+          <Proposals P={P} />
+          <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-            CPU同士を何度も戦わせ、勝ち負けから「盤面のどちらが有利か」を答える小さなニューラルネットを鍛えます。CPUの先読みは、最後まで打たずに数ターン先でこの判断を使うので、同じ時間で多く読めます。今のCPUと同じ配りで席を入れかえて戦わせ、{USE_MIN}局以上で勝率{Math.round(USE_WIN * 100)}%を超えた時だけ、この端末のCPUで使います。学習はこの画面を閉じても、アプリを開いている間は続きます。
+            CPU同士を何度も戦わせ、勝ち負けから「盤面のどちらが有利か」を答える小さなニューラルネットを鍛えます。CPUの先読みは、最後まで打たずに数ターン先でこの判断を使うので、同じ時間で多く読めます。今のCPUと同じ配りで席を入れかえて戦わせ、{USE_MIN}局以上で勝率{Math.round(USE_WIN * 100)}%を超えたら「改善の提案」に出します。「入れる」を押した時だけ、この端末のCPUで使います。学習はこの画面を閉じても、アプリを開いている間は続きます。
           </div>
           <div style={box}>
             <div>状態：<b>{s.run ? (s.why === "stopping" ? "止めています…" : "学習中") : "止まっています"}</b></div>
@@ -49,10 +94,11 @@ export default function CpuTrainSelf({ onClose }) {
             <div style={box}>
               <div>保存した形勢の判断：{sv.n ? `今のCPUに${pct(sv.win)}（${sv.n}局）` : "まだ測っていません"}</div>
               <div>この端末のCPUで：<b>{sv.on ? "使っている" : "使っていない"}</b></div>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-                <input type="checkbox" checked={!!sv.on} onChange={(e) => (setValueOn(e.target.checked), setSv(savedValue()))} />
-                <span style={{ fontSize: 12.5 }}>勝ち越していなくても試しに使う／使うのをやめる</span>
-              </label>
+              {sv.on && (
+                <button onClick={() => (setValueOn(false), setSv(savedValue()))} style={{ marginTop: 4, padding: "5px 12px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+                  使うのをやめる（今のCPUに戻す）
+                </button>
+              )}
             </div>
           )}
         </div>

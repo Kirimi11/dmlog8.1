@@ -7005,7 +7005,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦で鍛える", "CPU同士で戦わせて形勢の判断を鍛える（自分だけ）", Cpu]] : [])] : []),
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦・改善の提案", "CPUの改善の提案を入れるか決める・自己対戦で鍛える（自分だけ）", Cpu]] : [])] : []),
           ];
           return (
             <>

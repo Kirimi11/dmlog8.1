@@ -20,7 +20,8 @@ import { rlGate } from "./cpu.js"; // 担当 cpurl
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
 import { pickAim, recordThink } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
-import { activeValue } from "./cpuSelfBg.js"; // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
+import { activeValue } from "./cpuSelfBg.js";
+import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
@@ -7693,6 +7694,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       try {
         const G = reviewFinish(win);
         if (G && reviewOn()) setTimeout(() => setReviewId(G.id), 1500);
+        // 担当 cpurl：対戦の記録に負け方のくせが出たら「改善の提案」に出す（持ち主だけ。入れるかはあなたが決める）
+        if (trainOn()) {
+          const taughtJudge = (loadPolicies(ALL_ME) || []).some((x) => x && x.act && x.act.k === "atk" && x.act.v === "judge");
+          analyzeReviews({ taughtJudge }).forEach((p) => propose(p));
+        }
       } catch {
         // 振り返りが出せなくても対戦は終わる
       }
