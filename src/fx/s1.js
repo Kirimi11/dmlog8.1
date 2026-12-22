@@ -297,6 +297,7 @@ export function pfxLiftS1(pfx, body) {
   let m;
   if ((m = p.match(/^バラバラエティ\s*(\d+)$/))) return `コストが異なる自分のエレメントが${m[1]}体以上あれば、${body}`;
   if (/^(?:(?:龍)?マナ武装\s*\d+|シビルカウント\s*\d+|レインボーナス|ラビリンス|<鬼タイム>)$/.test(p) && /^[^、。「」]{2,60}?(?:あれば|なら|多ければ|少なければ)、/.test(body)) return body;
+  if (/^SV$/.test(p)) return body; // 続き15：サバイバー（このクリーチャー自身には条件なしで働く。予言者ギャラシβ・戦空の伝道士バルスβ）
   if (/^ファイナル・ドロン$/.test(p) && /^このゲーム中(?:に)?、?自分が(?:まだ)?「ファイナル・ドロン」を(?:まだ)?使っていなければ、/.test(body)) return body; // 続き14
   return null;
 }
@@ -305,6 +306,8 @@ export function pfxStepsS1(pfx, body, mk) {
   const t = pfxLiftS1(pfx, body);
   if (!t) return null;
   const st = mk(t);
+  if (/^SV$/.test(String(pfx || "").normalize("NFKC").trim()) && /^コストを支払ったものとして召喚する。?$/.test(body)) return [{ k: "self", to: "battle" }]; // 表向きのシールドから（ギャラクシールドと同じ）
+  if (/^SV$/.test(String(pfx || "").normalize("NFKC").trim()) && st && st.length && !st.some((y) => y.k === "manual")) return st; // 続き15：サバイバー
   return st && st.length && st[0].k === "if" && st[0].c && !st.some((y) => y.k === "manual") ? st : null;
 }
 export function s1Watchers(card) {
@@ -390,6 +393,9 @@ export function s1Watchers(card) {
     // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
     if (/^自分の山札を一番下の(\d+)枚を残してすべて引く。その後、「S・トリガー」付き呪文を好きな枚数コストを支払わずに唱え、「S・トリガー」付きクリーチャーを好きな数コストを支払わずに召喚してもよい。?$/.test(body)) steps = [{ k: "draw", n: 1, leaveDeck: +body.match(/一番下の(\d+)枚/)[1], may: false, upTo: false }, { k: "pick", from: "hand", n: 99, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー" }, cond: "「S・トリガー」を持つ呪文・クリーチャー" }]; // 続き15：聖霊王ガガ・ラスト・ミステリカ
     if (d.ev === "shput" && /^そのプレイヤーは自分自身のシールドの中から1枚選び、墓地に置く。?$/.test(body)) steps = parseBody("自分のシールドを1つ選び、墓地に置く。"); // 続き15：海王龍聖ラスト・アヴァタール（自分のシールドに加えられた時）
+    if (/^好きな数のハンター・クリーチャーを、自分の超次元ゾーンまたはマナゾーンからバトルゾーンに出す。?$/.test(body)) steps = [{ k: "pick", from: "hyper", n: 99, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", word: "ハンター" }, cond: "超次元ゾーンのハンター" }, { k: "pick", from: "mana", n: 99, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", word: "ハンター" }, cond: "マナゾーンのハンター" }]; // 続き15：バンカラ大親分 メンチ斬ルゾウ
+    if (d.ev === "enter" && /^自分の山札を見る。その中から、そのクリーチャーと同じ名前のカードを好きな枚数選び、バトルゾーンに出してもよい。その後、山札をシャッフルする。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 99, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { nameThat: true }, cond: "召喚したクリーチャーと同じ名前のカード" }, { k: "shuffle" }]; // 続き15：神羅パンゲア・ムーン
+    if (/^自分の山札の上から3枚を見る。その中に「マナ爆誕」能力を持つクリーチャーがあれば1体、タップして自分のマナゾーンに置き、「マーシャル・タッチ」能力を持つクリーチャーがあれば1体、バトルゾーンに出してもよい。その後、残りを好きな順序で山札の(?:一番)?下に置く。?$/.test(body)) steps = parseBody("自分の山札の上から3枚を見る。その中から「マナ爆誕」を持つクリーチャーを1体まで選び、タップしてマナゾーンに置く。その中から「マーシャル・タッチ」を持つクリーチャーを1体まで選び、バトルゾーンに出す。その後、残りを好きな順序で山札の一番下に置く。"); // 続き15：大地竜機シロガシラ・ジュカイ
     // 続き15：バトルの結果が出てから処理するもの（黒神龍オドル・ニードル・フェイント・クロウラー）・バトルのパワーで読むもの（レッツ・ハンティング・カイザー＝battleMods）
     if (d.ev === "battle" && /^バトルの後、このクリーチャーと相手クリーチャーを破壊する。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, foe: true, cond: "バトルした相手のクリーチャー", text: "バトルした相手のクリーチャーを破壊する" }, { k: "self", to: "grave", eotChk: true, may: false }];
     if (d.ev === "battle" && /^バトルの後、勝ったクリーチャーを持ち主の手札に戻す。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: false, to: "hand", f: { type: "クリーチャー" }, tapf: null, foe: true, cond: "バトルに勝った相手のクリーチャー", text: "バトルに勝った相手のクリーチャーを持ち主の手札に戻す" }, { k: "self", to: "hand", eotChk: true, may: false }];

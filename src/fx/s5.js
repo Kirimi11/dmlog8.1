@@ -383,11 +383,26 @@ export function s5Watchers(card) {
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
     if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) })) || man(`${pfx}：条件を満たしていれば、${body}`);
     if (condTxt) steps = man(`${condTxt}なら、${body}`);
+    // 続き15：バイオ・K（手札で働く「ブロックされなかった時」。このカードを捨てたら本文。封魔サルバドル・奇術ロボ・ジェントルマン・霊騎ゼブルス・シャーマン・フレア・フュージョン・ドラグーン・とんがり頭のブレモ）
+    { const bk = /^バイオ・K$/.test(String(pfx || "").normalize("NFKC").trim()) && d.ev === "unblk" && body.match(/^このカードを(?:自分の)?手札から捨ててもよい。そうした場合、(.+)$/);
+      if (bk) {
+        let rest = bk[1].replace(/^そのターンの終わりまで、攻撃している自分のクリーチャーは「([^」]+)」を得る。$/, "【BIOKGRANT:$1】").replace(/^相手クリーチャーを/, "相手のクリーチャーを");
+        let st;
+        const gm = rest.match(/^【BIOKGRANT:(.+)】$/);
+        if (gm) st = [{ k: "selThat" }, ...parseBody(`このターン、そのクリーチャーは「${gm[1]}」を得る。`)];
+        else if (/^自分の山札を見る。その中から、攻撃している自分のクリーチャーと同じ名前のクリーチャーを1体選び、相手に見せてから手札に加える。その後、山札をシャッフルする。$/.test(rest)) st = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "攻撃しているクリーチャーと同じ名前のクリーチャー（見せる）" }, { k: "shuffle" }];
+        else st = bodySteps(rest, { noThat: true });
+        if (st.length && !st.some((y) => y.k === "manual" || y.k === "note")) {
+          d.zone = "hand";
+          steps = [{ k: "self", to: "grave", may: true }, ...st.map((y, k) => (k === 0 ? { ...y, ifPrev: true } : y))];
+        }
+      }
+    }
     // 「そのクリーチャーを墓地から出す」（破壊されたクリーチャー）
     if (d.ev === "destroyed" && /^そのクリーチャーを(?:自分の)?墓地から(?:バトルゾーンに)?出す。?$/.test(body)) steps = [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, thatPick: true, cond: "その（破壊された）クリーチャー" }];
     if (!steps.length) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
-    out.push({ ...d, f, zone, once, turn, pfx, text: l0, steps });
+    out.push({ ...d, f, zone: d.zone || zone, once, turn, pfx, text: l0, steps });
   }
   const out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
   wCache.set(key, out2);
@@ -414,6 +429,7 @@ function bind(steps, w, that, s) {
       const nm = that != null && s && s.cards[that] ? s.cards[that].n : "カード";
       return { ...y, thatPick: undefined, only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
     }
+    if (y.k === "selThat") return that != null ? { k: "selid", id: that, src: w, that } : { k: "note", text: "（攻撃しているクリーチャーがわからないので飛ばします）", src: w }; // 続き15
     if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that, thatSrc: true }; // 続き13
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
@@ -603,10 +619,10 @@ export function s5Atk(s0, ev, info, ctx) {
   const tk = tkOf(s0, ctx);
   const id = info.id;
   const ac = id != null && s0.cards[id] ? s0.cards[id] : null;
-  (s0.z.battle || []).forEach((w) => {
-    if (!live(s0, w)) return;
+  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  atkSrc.forEach(([w, wz]) => {
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
-      if (d.zone && d.zone !== "battle") return;
+      if ((d.zone || "battle") !== wz) return;
       if (!turnOk(d, ctx)) return;
       let ok = false;
       let that = null;
@@ -630,7 +646,7 @@ export function s5Atk(s0, ev, info, ctx) {
       if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
       const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y));
       if (d.defer) {
-        mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: "battle" }];
+        mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: wz }];
         return;
       }
       out.push({ w, name: s0.cards[w].n, steps, that, d });
