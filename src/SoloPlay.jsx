@@ -8028,6 +8028,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`${by}の効果：シールド${ids.length}つを表向きにする（${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}）`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
       return;
     }
+    // 464：ドリル・ボウガン：クロスギアを墓地に置いたあと、クロスしていたクリーチャーのパワーがN以下なら破壊する
+    if (m.xkill && m.to === "grave") {
+      const hosts = ids.map((id) => live.current.cards[id] && live.current.cards[id].cross).filter((h) => h != null && live.current.z.battle.includes(h));
+      setTimeout(() => {
+        const bs = boardStats(live.current);
+        const kill = hosts.filter((h) => live.current.z.battle.includes(h) && ((bs[h] || {}).power || 0) <= m.xkill);
+        if (kill.length) change(`${by}の効果：パワー${m.xkill}以下の${kill.map((h) => `《${live.current.cards[h].n}》`).join("")}も破壊する`, (s) => kill.forEach((h) => s.z.battle.includes(h) && place(s, h, "grave", { oppEff: true })));
+      }, 0);
+    }
     // 464：地のぬし コイザムライ：相手のそのクリーチャーと両方バトルゾーンにある間、攻撃もブロックもできない
     if (m.to === "lockby") {
       change(`${by}の効果：${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}は、相手の《${m.by}》と両方バトルゾーンにある間、攻撃もブロックもできない`, (s) => ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], lockBy: m.by })));
