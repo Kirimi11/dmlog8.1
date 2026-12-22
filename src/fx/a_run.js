@@ -232,6 +232,11 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "maT": {
+      // 464：「このターン、相手のクリーチャーは可能なら攻撃する」（邪竜 フレイム＝グレイス）：対戦の盤面の印（oma）
+      api.change(`効果：${x.text}`, (s) => void (s.maT = { t: s.turn }));
+      return [];
+    }
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {

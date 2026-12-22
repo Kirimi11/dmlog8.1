@@ -2958,6 +2958,8 @@ export function parseSentence2(s, ctx) {
       { k: "all", from: "look", to: "battle", tap: false, may: false, onlyMoved: true, f: { noEvo: true, type: "クリーチャー" }, cond: "表向きにした進化ではないクリーチャー" },
       { k: "rest", to: "deck", bottom: false, shuffle: true, ordered: false },
     ]; // 464：真実の神羅 プレミアム・キリコ・ムーン
+    if (/^このターン、相手のクリーチャーは可能なら攻撃する。?$/.test(String(s))) return [{ k: "fxa", op: "maT", text: "このターン、相手のクリーチャーは可能なら攻撃する" }]; // 464：邪竜 フレイム＝グレイス
+    if (/^相手のシールドを要塞化している城を1枚選び、持ち主の墓地に置く。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "城" }, tapf: null, cond: "城", text: "相手のシールドを要塞化している城を1枚選び、持ち主の墓地に置く" }]; // 464：無限超竜ボルザード
     if (/^【OSHOWRAND】。?$/.test(String(s))) return [{ k: "oact", who: "rand", zone: "hand", n: 1, to: "show", f: {}, cond: "", text: "相手の手札を1枚、見ないで選び、相手はそれを見せる" }]; // 464：隠密ピーピング
     if (/^【JAOUGA】。?$/.test(String(s))) {
       const pl = { k: "plall", from: "grave", to: "deck", bottom: true, shuf: true, text: "墓地のカードをすべてシャッフルして山札の下に置く" };
