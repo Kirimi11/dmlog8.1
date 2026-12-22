@@ -277,7 +277,7 @@ export function fxc6Run(x, api) {
     }
     case "rep": {
       // 数えた数だけ、同じ手順をくり返す（sgo：表向きの「シールド・ゴー」を持つ自分のシールド）
-      const cnt = x.cnt === "sgo" ? s0.z.shield.filter((id) => s0.cards[id].up && /シールド・ゴー/.test(String(s0.cards[id].c.e || "") + ((s0.cards[id].c.a || []).join(" ")))).length : 0;
+      const cnt = typeof x.cnt === "string" && x.cnt.startsWith("bzW:") ? s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && [s0.cards[id].c.n || "", ...(s0.cards[id].c.r || [])].some((r) => String(r).includes(x.cnt.slice(4)))).length /* 続き10：自分の〜1体につき（ナインエッジ・夜叉） */ : x.cnt === "sgo" ? s0.z.shield.filter((id) => s0.cards[id].up && /シールド・ゴー/.test(String(s0.cards[id].c.e || "") + ((s0.cards[id].c.a || []).join(" ")))).length : 0;
       if (!cnt) return api.flash(`数えるカードがないので、何もしません（${x.text}）`, 3000), [];
       api.flash(`${x.text}：${cnt}回`, 3000);
       return api.insert(Array.from({ length: cnt }, () => x.steps || []).flat());

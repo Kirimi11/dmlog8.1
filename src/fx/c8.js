@@ -179,6 +179,13 @@ export function fxc8Run(x, api) {
   const flash = (t) => (api.flash(t, 3500), []);
   const oNames = (cur.oNames || []).filter(Boolean);
   switch (x.op) {
+    case "oppAtkStop": {
+      // 続き10：相手の攻撃を中止する（賢者の紋章）：攻撃している相手の画面に送る
+      if (!s0.oppAtk) return flash("相手は攻撃していないので、中止するものはありません");
+      if (!api.vs) return flash("相手の攻撃を中止してください（一人回しでは手で）");
+      sendC8(api, x, "atkstop", {}, "この攻撃を中止する");
+      return flash("相手の攻撃を中止しました");
+    }
     case "atkstop": {
       // 攻撃を中止する：攻撃中の状態を消す（ブレイク・バトルは行わない）
       if (!s0.atk || (x.src != null && s0.atk.id !== x.src)) return flash("攻撃中ではないので、中止するものはありません");
@@ -388,6 +395,12 @@ export function fxc8Recv(m, api) {
   const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
+    case "atkstop": {
+      // 続き10：相手の効果で、自分の攻撃を中止する（賢者の紋章）
+      if (!s0.atk) return fl("攻撃中ではないので、中止するものはありませんでした");
+      api.change(`${by}の効果：${nm(s0, s0.atk.id)}の攻撃を中止する`, (s) => (s.atk = null));
+      return fl("攻撃が中止されました");
+    }
     case "topshield": {
       if (!s0.z.deck.length) return fl("山札がないので、シールド化できませんでした");
       api.change(`${by}の効果：自分の山札の上から1枚目をシールド化する`, (s) => api.place(s, s.z.deck[0], "shield"));
