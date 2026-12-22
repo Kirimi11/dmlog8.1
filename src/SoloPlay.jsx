@@ -11860,6 +11860,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
       const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
       const f = c.underF ? parseFilter(c.underF) : null;
+      if (c.underCnt) return neg(ud.filter((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")).length >= c.underN); // 続き9：下の〜がN枚以上（ザトー）
       return neg(c.underN ? ud.length >= c.underN : ud.some((u) => s0.cards[u] && matchFilter(f, s0.cards[u].c || {}, "battle")));
     }
     if (c.topPow) { // 担当 常在2：いちばんパワーが大きいクリーチャーが自分のもの（同じパワーのクリーチャーがほかにあれば満たさない）

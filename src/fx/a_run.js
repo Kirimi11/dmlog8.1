@@ -91,6 +91,26 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "bsToDeck": {
+      // 続き9：Dの隠家 ザトー：バトルゾーンとシールドゾーンにある自分のカードをすべて（下のカードごと）山札に加えてシャッフルする
+      const ids = [...s0.z.battle, ...s0.z.shield];
+      api.change(`効果：${x.text}`, (s) => {
+        ids.forEach((id) => (s.z.battle.includes(id) || s.z.shield.includes(id)) && api.place(s, id, "deck", { noExl: true }));
+        for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
+      });
+      return [];
+    }
+    case "tapCrStack": {
+      // 続き9：Dの天牢 ジェイルハウスロック（相手の画面で）：自分のタップしているクリーチャーすべてを、表向きのまま新しい1つのシールド（束）にする
+      const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].tap && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !(s0.cards[id].seal || []).length);
+      if (!ids.length) return [];
+      api.change(`効果：${x.text}`, (s) => {
+        api.place(s, ids[0], "shield", { faceUp: true });
+        s.cards[ids[0]] = { ...s.cards[ids[0]], up: true };
+        ids.slice(1).forEach((id) => s.z.battle.includes(id) && api.stackOnShield(s, id, ids[0], "bottom", true));
+      });
+      return [];
+    }
     case "wasUShield": {
       // 担当 常在2：このクリーチャーの下にあったカード（墓地にあるもの）を、表向きの1つのシールド（束）にする
       const ids = ((api.src != null && s0.cards[api.src] && s0.cards[api.src].wasU) || []).filter((id) => s0.z.grave.includes(id));
