@@ -10551,6 +10551,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if ((m = t.match(/^自分の墓地にカードが(\d+)枚以上あり、このクリーチャーの名前が《([^》]+)》であれば/))) return s0.z.grave.length >= +m[1] && !!sc && String(sc.n || "").replace(/[=＝]/g, "") === m[2].replace(/[=＝]/g, "");
       if ((m = t.match(/^その下にコスト(\d+)のクリーチャーがあれば/)) && sc) return [...(sc.under || []), ...(sc.wasU || [])].some((u) => s0.cards[u] && s0.cards[u].c && isCreature(s0.cards[u].c) && costOf(s0.cards[u].c) === +m[1]);
       if ((m = t.match(/^(?:タップしたカードが)?すべて(光|水|闇|火|自然)のカードであれば/)) && moved.length) return moved.every((id) => civsOf(s0.cards[id].c).includes(m[1]));
+      if ((m = t.match(/(?:^|、)バトルゾーンに自分の《([^》]+)》があれば$/))) return s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].n === m[1]); // 368：ジョギライド・ファイナルフィーバー
+      if ((m = t.match(/^その相手のクリーチャーが自分より(\d+)体以上多く、自分の《([^》]+)》がなければ$/))) { const oc = ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && (typeof o !== "object" || (o.n && !o.nc))).length; const mc = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].c && isCreature(s0.cards[b].c)).length; return oc - mc >= +m[1] && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].n === m[2]); } // 368：ブルー・インパルス
       if ((m = t.match(/^こうして手札に加えたカードが(光|水|闇|火|自然)で、自分のマナゾーンに(光|水|闇|火|自然)文明があれば/)) && moved.length) return moved.some((id) => civsOf(s0.cards[id].c).includes(m[1])) && manaCiv(m[2]);
     }
     return null;
