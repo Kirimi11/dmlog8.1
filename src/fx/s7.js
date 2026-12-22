@@ -663,6 +663,7 @@ const DONE5 = [
 const done5 = (x) => DONE5.some((r) => r.test(x));
 function doneElsewhere(card, s) {
   if (done5(s)) return true;
+  if (/^自分の「シールド・プラス」能力を使った後、そのシールドを見てもよい$/.test(s)) return true; // 続き12：蒼神龍アル・バビロン（SoloPlay の shieldstack の後でそのシールドを見せる）
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）

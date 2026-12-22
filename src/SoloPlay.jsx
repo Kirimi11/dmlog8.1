@@ -16860,6 +16860,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     if (x.what === "deck") s.z.deck.slice(0, cnt).forEach((d) => stackOnShield(s, d, t, x.pos, x.up));
                     else stackOnShield(s, cid, t, x.pos, x.up);
                   });
+                  { const s1 = live.current; if (s1.z.battle.some((b) => s1.cards[b].up !== false && s1.cards[b].n === "蒼神龍アル・バビロン")) { const top = s1.z.shield.find((sid) => sid === t || (s1.cards[sid].under || []).includes(t)); if (top != null) flash(`《蒼神龍アル・バビロン》：そのシールドを見る … ${[top, ...(s1.cards[top].under || [])].map((sid) => `《${s1.cards[sid].n}》`).join("")}`, 6000); } } // 続き12：シールド・プラスの後、そのシールドを見てもよい
                   fxNext();
                 };
                 body = !cc ? (
