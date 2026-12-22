@@ -8315,7 +8315,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return sp.n;
       }
     }
-    const tmp = (s0.noLose || []).find((f) => (f.until === "game" || (f.until === "next" ? f.t === s0.turn : f.t === s0.turn && f.side === (myTurn ? "m" : "o"))) && (!f.deck || kind === "deckout") && (kind !== "oppwin" || f.opp));
+    const tmp = (s0.noLose || []).find((f) => (f.until === "game" || (f.until === "next" ? f.t === s0.turn : f.t === s0.turn && f.side === (myTurn ? "m" : "o"))) && (!f.deck || kind === "deckout") && (kind !== "oppwin" || f.opp) && (!f.needW || s0.z.battle.some((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && (s0.cards[id].c.r || []).some((r) => String(r).includes(f.needW))))); // 457：「自分のXがあれば」（運命の決闘）
     if (tmp) {
       if (tmp.once) change(`《${tmp.by}》の効果で、負けるかわりに負けない（このターン一度）`, (s) => (s.noLose = (s.noLose || []).filter((f) => f !== (s.noLose || []).find((g) => g.by === tmp.by && g.once && g.t === tmp.t))));
       flash(`《${tmp.by}》の効果で、${kind === "oppwin" ? "相手はゲームに勝てません" : "ゲームに負けません"}`, 5000);
@@ -10209,7 +10209,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "nolose": {
         const sc = x.src && s0.cards[x.src];
         const myT = !(vs && vsTurn === "opp");
-        change(`《${sc ? sc.n : "カード"}》の効果：${x.text}`, (s) => (s.noLose = [...(s.noLose || []), { until: x.until, deck: !!x.deck, opp: !!x.opp, once: !!x.once, t: s.turn, side: myT ? "m" : "o", by: sc ? sc.n : "カード" }]));
+        change(`《${sc ? sc.n : "カード"}》の効果：${x.text}`, (s) => (s.noLose = [...(s.noLose || []), { until: x.until, deck: !!x.deck, opp: !!x.opp, once: !!x.once, ...(x.needW ? { needW: x.needW } : {}), t: s.turn, side: myT ? "m" : "o", by: sc ? sc.n : "カード" }]));
         return [];
       }
       case "oppstay": {
