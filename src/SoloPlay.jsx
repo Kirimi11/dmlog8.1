@@ -12628,6 +12628,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const ok = (id) => { const cv = (s0.cards[id] && s0.cards[id].c && s0.cards[id].c.c) || []; const civs = cv.filter((x) => x !== "無色"); return civs.length ? civs.every((x) => c.manaAllCiv.includes(x)) : c.manaAllCiv.includes("無色"); };
       return neg(s0.z.mana.length > 0 && s0.z.mana.every(ok));
     }
+    if (c.selfIn) return neg(!!src && (s0.z[c.selfIn] || []).includes(src)); // 続き18：「このクリーチャーがバトルゾーンにある間」
+    if (c.notCrossed) { const x = src != null && s0.cards[src] && s0.cards[src].cross; return neg(!(x != null && s0.z.battle.includes(x))); } // 続き18：クロスされていないクロスギア
+    if (c.auraOn) return neg(!!src && s0.z.battle.some((w) => s0.cards[w] && (s0.cards[w].aura === src || s0.cards[w].on === src))); // 続き18：オーラが付いている
+    if (c.sgUp) return neg(s0.z.shield.some((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && /シールド・ゴー/.test(String(s0.cards[x].c.e || "")))); // 続き18
     if (c.wsOthers) { // 続き18：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが何体あるか。相手の分は送られてきた名前から）
       const wsOf = (cd) => !!cd && /(?:^|\n)\s*ウェーブストライカー/.test(String(cd.e || "").normalize("NFKC"));
       const mine = s0.z.battle.filter((b) => b !== src && s0.cards[b] && s0.cards[b].up !== false && wsOf(s0.cards[b].c)).length;

@@ -364,6 +364,11 @@ function bodyOf(l) {
     tap = !!m[3];
     f = s3Filter(m[4] || "クリーチャー");
     if (!f) return null;
+  } else if ((m = l.match(/^(?:バトルゾーンにある、?)?すべての(他の)?([^。自相「」]+?)は、?/))) { // 続き18：「バトルゾーンにあるすべてのデーモン・コマンドは」（前は「すべての」で切れて、クリーチャー全部になっていた）
+    side = "both";
+    target = m[1] ? "others" : "all";
+    f = s3Filter(m[2]);
+    if (!f) return null;
   } else if ((m = l.match(/^(?:バトルゾーンにある、?)?(他の)?([^。自相]*?)(?:はすべて、?|すべては、?|すべて(?:の|、)?)/)) && !/^この/.test(l)) {
     side = "both";
     target = m[1] ? "others" : "all";
