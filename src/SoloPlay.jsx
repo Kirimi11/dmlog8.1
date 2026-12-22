@@ -11884,6 +11884,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.myDestT) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const d = !!(S.destNT && S.destNT.k === tk && S.destNT.n > 0); const me = !c.manaEach || c.manaEach.civs.every((cv) => S.z.mana.filter((id) => S.cards[id].c && civsOf(S.cards[id].c).includes(cv)).length >= c.manaEach.n); return neg(d && me); } // 464：このターン、自分のクリーチャーが破壊されていて（マナゾーンに〜のカードがそれぞれN枚以上） // 担当 常在2：このターン、相手のクリーチャーが破壊されている
     if (c.myMaxPow) { const os = vs && oppSnapRef.current; if (!os) return null; const S = s0 || st; const bs = boardStats(S); const mine = Math.max(-1, ...S.z.battle.filter((b) => S.cards[b].up && isCreature(S.cards[b].c)).map((b) => (bs[b] || {}).power || 0)); const theirs = Math.max(-1, ...(os.battle || []).filter((o) => o && o.n && oppCard(o.n) && isCreature(oppCard(o.n))).map((o) => (typeof o.p === "number" ? o.p : 0))); return neg(mine >= 0 && mine > theirs); } // 担当 常在2：自分のクリーチャーのパワーが一番大きい
     if (c.oppSeal) return neg(!!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.sl > 0))); // 担当 常在2：相手の封印
+    if (c.scmp) { // 続き9：蒼神龍スペル・サモニオン：自分が表向きにしたカード（look）と、相手が表向きにしたカード（oppSel）をくらべる
+      const mc = (s0.z.look || []).map((id) => s0.cards[id] && s0.cards[id].c).find(Boolean);
+      const on = ((ctx && ctx.oppSel) || [])[0];
+      const oc = on ? oppCard(on) : null;
+      if (!mc || !oc) return neg(false);
+      const sp = (c0) => /呪文/.test(c0.t || ""), cr = (c0) => /クリーチャー/.test(c0.t || "");
+      const pw = (c0) => parseInt(String(c0.p || "0").replace(/[^\d]/g, ""), 10) || 0;
+      if (/^sp/.test(c.scmp)) { if (!sp(mc) || !sp(oc) || costOf(mc) === costOf(oc)) return neg(false); return neg(c.scmp === "spMine" ? costOf(mc) > costOf(oc) : costOf(oc) > costOf(mc)); }
+      if (!cr(mc) || !cr(oc) || pw(mc) === pw(oc)) return neg(false);
+      return neg(c.scmp === "crMine" ? pw(mc) > pw(oc) : pw(oc) > pw(mc));
+    }
     if (c.castFrom) { const sc = src != null ? s0.cards[src] : null; return neg(!!sc && (zoneOf(s0, src) === "use" ? sc.uFrom : null) === c.castFrom); } // 続き9：この呪文をどこから唱えたか（魔弾ロマノフ・ストライク）
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
       const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
