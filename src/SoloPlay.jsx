@@ -9381,10 +9381,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       list = out;
     }
-    if (!dDes && !dAtk) return list;
+    const atk2 = (s0.tmp || []).filter((t) => (t.kws || []).includes("攻撃時の能力を2度トリガー")).map((t) => t.id); // 413：焔流トレーニング
+    if (!dDes && !dAtk && !atk2.length) return list;
     return list.flatMap((e) => {
       const own = e && !e.dbl && s0.cards[e.src] && s0.cards[e.src].c && isCreature(s0.cards[e.src].c);
-      const dbl = own && ((dDes && (e.kind === "destroy" || e.kind === "destroyo")) || (both && (e.kind === "leave" || e.kind === "leaveo")) || (dAtk && e.kind === "attack" && s0.atk && e.src === s0.atk.id));
+      const dbl = own && ((dDes && (e.kind === "destroy" || e.kind === "destroyo")) || (both && (e.kind === "leave" || e.kind === "leaveo")) || ((dAtk || (s0.atk && atk2.includes(s0.atk.id))) && e.kind === "attack" && s0.atk && e.src === s0.atk.id));
       return dbl ? [e, { ...e, key: ++keyRef.current, dbl: true }] : [e];
     });
   };
