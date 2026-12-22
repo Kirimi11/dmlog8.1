@@ -9855,7 +9855,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { xgmove: 1, jishin: 1, rumble: 1, selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { dbletb: 1, xgmove: 1, jishin: 1, rumble: 1, selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -10062,9 +10062,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 2つ以上なら処理する順番を選べるようにする（ドロー・ブーストなどの自動の効果も、すぐには処理しない）
   // 410：「1度のかわりに2度トリガーする」（デカボッチ・ボロフ・帝神龍装 ティーゾリス・ボルシャック・ハイパー・ヴォルジャアク）
   const dblOnceRef = useRef({});
+  const dblArmRef = useRef(null); // 続き7
   const dblEffs = (list) => {
     const s0 = live.current;
     if (!s0 || !list.length) return list;
+    { // 続き7：～その怪物、害悪なり～：同じ効果の中で出たクリーチャーの出た時の能力を2度（1体だけ）
+      const ar = dblArmRef.current;
+      if (ar && (!fxRef.current || fxRef.current.key !== ar.key)) dblArmRef.current = null;
+      else if (ar) {
+        const e2 = list.find((e) => e && !e.dbl && e.kind === "creature" && e.src !== ar.src && s0.z.battle.includes(e.src));
+        if (e2) {
+          dblArmRef.current = null;
+          list = list.flatMap((e) => (e === e2 ? [e, { ...e, key: ++keyRef.current, dbl: true }] : [e]));
+        }
+      }
+    }
     // 続き5：相手の《「GG」-001》（進化クリーチャーの間）「相手のクリーチャーが出るか攻撃することによってその能力がトリガーする時、かわりにその能力はトリガーしない」
     if (vs && oppSnapRef.current && mkLiveBattle(oppSnapRef.current).some((b) => b && b.n && !b.sl && (b.un || []).length && oppCard(b.n) && /相手のクリーチャーが出るか攻撃することによってその能力がトリガーする時、これが進化クリーチャーなら、かわりにその能力はトリガーしない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
       const drop = list.filter((e) => e && (e.kind === "creature" || e.kind === "attack") && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c));
@@ -11354,6 +11366,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${gs.map((g) => `《${s0.cards[g].n}》`).join("")}を《${s0.cards[host].n}》にクロス`, (s) => gs.forEach((g) => (s.cards[g] = { ...s.cards[g], cross: host })));
         return [];
       }
+      case "dbletb": // 続き7：～その怪物、害悪なり～（この効果で次に出るクリーチャーの「出た時」を2度。dblEffs で使う）
+        dblArmRef.current = { key: fxRef.current ? fxRef.current.key : null, src: x.src };
+        return [];
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
         if (!fr || !fr.oppLose) return flash("相手のクリーチャーはバトルに負けていないので、何もしません", 2500), [];
