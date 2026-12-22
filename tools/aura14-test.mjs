@@ -129,4 +129,6 @@ ok(scr && scr.steps[1].atkNow && gn && gn.steps[0].c.linked && gn.steps[1].k ===
 ok(E.parseFilter("光、火、または自然の呪文").civ.length === 3, "光、火、または自然の呪文");
 const fd = S1.s1Watchers(card("最終神聖牙 PIG パンク"))[0];
 ok(fd && fd.steps[0].c.gameOnce === "ファイナル・ドロン" && fd.steps[0].c.neg && /x\.c\.gameOnce && x\.c\.neg\) change/.test(src), "ファイナル・ドロン：ゲーム中1回");
+const zg = S1.s1Watchers(card("偽りなし ゾルゲXIII"))[0]; const gam = S1.s1Watchers(card("死神ギガアニマ"))[0];
+ok(zg && zg.steps[0].k === "selThat" && zg.steps[1].fighter === "moved" && gam && gam.steps[0].onThat && gam.steps[0].f.dyn.cnt[0] === "srcCost", "出たクリーチャーとバトル（ゾルゲXIII）・出たクリーチャーよりコストが小さい（死神ギガアニマ）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
