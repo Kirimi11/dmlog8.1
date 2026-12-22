@@ -417,6 +417,9 @@ function cleanText0(e) {
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
   t = t.replace(/(このクリーチャーが破壊された時、)それがアンタップしていたら、自分の墓地からバトルゾーンにタップして出す。/g, "$1このクリーチャーがアンタップしていれば、このクリーチャーを自分の墓地からバトルゾーンにタップして出す。"); // 436：バック“BRL”ウッキー（離れる直前の状態で判断）
   t = t.replace(/(^|\n)他のクリーチャーがバトルゾーンに出た時、そのクリーチャーの持ち主は自分自身のマナゾーンからカードを1枚選び、墓地に置く。/g, "$1自分の他のクリーチャーがバトルゾーンに出た時、自分のマナゾーンからカードを1枚選び、墓地に置く。\n相手のクリーチャーがバトルゾーンに出た時、相手は自身のマナゾーンからカードを1枚選び、墓地に置く。"); // 436：死皇帝ベルセバ（出たクリーチャーの持ち主ごとに分ける）
+  t = t.replace(/プレイヤーを1人選ぶ。そのプレイヤーは自身の墓地にあるカードの枚数を数え、シャッフルして山札の下に置く。その後、こうして山札の下に置かれたカードの枚数以下のコストを持つ相手のクリーチャーを1体選び、破壊してもよい。/g, "【JAOUGA】。"); // 461：鬼ヶ魔槍 ジャオウガ（数えた枚数を覚えてから破壊）
+  t = t.replace(/そのターン相手のクリーチャーが攻撃する時、可能であればクリーチャーを攻撃する。/g, "このターン、相手のクリーチャーは可能ならクリーチャーを攻撃する。"); // 461：革命のD ビッグバン・フェスライブ（mcT）
+  t = t.replace(/こうして墓地に置いたカード1枚につき、相手の手札から1枚見ないで選ぶ。相手はそれを見せて、山札の下に置く。/g, "【ROMANOV】。"); // 461：邪眼王B・ロマノフ
   t = t.replace(/いずれかの墓地からカードを2枚選び、持ち主の山札の下に好きな順序で置く。/g, "【ANYGRAVE2】。"); // 460：ブレイン・コンチェルト（どちらの墓地から何枚かを先に選ぶ）
   t = t.replace(/こうして墓地に置いたカード1枚につき、相手の手札から1枚見ないで選ぶ。相手はそれを見せてから、自身の山札の一番下に置く。/g, "【ROMANOV】。"); // 459：大邪眼B・ロマノフ
   t = t.replace(/自分のシールドを1つ選ぶ。次の自分のターンのはじめまで、そのシールドのカードすべてに「S・トリガー」を与える。/g, "【SHSTRIG1】。"); // 458：銀・河・出・撃
@@ -2936,6 +2939,11 @@ export function parseSentence2(s, ctx) {
     if (/^【OLOCK1】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない", to: "tmp", power: 0, until: "mystart", note: "攻撃もブロックもできない" }]; // 436
     { const mz = String(s).match(/^(?:その後、)?【FRZSRC:(src|srcTap)】。?$/); if (mz) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", frz: mz[1], f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: mz[1] === "src" ? "相手のクリーチャーを1体選び、タップする（このクリーチャーがバトルゾーンにある間、アンタップしない）" : "相手のクリーチャーを1体選び、タップする（このクリーチャーがタップしている間、アンタップしない）" }]; } // 442
     if (/^次の自分のターンのはじめまで、自分のフェニックス・クリーチャーがあれば、自分はゲームに負けない。?$/.test(String(s))) return [{ k: "nolose", until: "next", deck: false, opp: false, needW: "フェニックス", text: "次の自分のターンのはじめまで、自分のフェニックス・クリーチャーがあれば、自分はゲームに負けない" }]; // 457：運命の決闘
+    if (/^【JAOUGA】。?$/.test(String(s))) {
+      const pl = { k: "plall", from: "grave", to: "deck", bottom: true, shuf: true, text: "墓地のカードをすべてシャッフルして山札の下に置く" };
+      const des = { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "grave", f: { type: "クリーチャー", dyn: { key: "max", cnt: ["memoCnt"] } }, tapf: null, cond: "クリーチャー", text: "こうして山札の下に置かれたカードの枚数以下のコストを持つ相手のクリーチャーを1体選び、破壊してもよい" };
+      return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ", options: [{ text: "自分", steps: [{ k: "fxa", op: "memoCnt", of: "myGrave", text: "自分の墓地の枚数を数える" }, pl, des] }, { text: "相手", steps: [{ k: "fxa", op: "memoCnt", of: "oppGrave", text: "相手の墓地の枚数を数える" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [pl], f: {}, tapf: null, cond: "", text: "相手のプレイヤーとして：自身の墓地にあるカードの枚数を数え、シャッフルして山札の下に置く" }, des] }] }];
+    } // 461
     if (/^【ANYGRAVE2】。?$/.test(String(s))) {
       const my = (n) => ({ k: "pick", from: "grave", n, upTo: false, may: false, to: "deck", bottom: true, tap: false, f: {}, cond: "自分の墓地のカード" });
       const op = (n) => ({ k: "oact", who: "me", zone: "grave", n, upTo: false, may: false, f: {}, tapf: null, cond: "墓地のカード", to: "deck", bottom: true, text: `相手の墓地からカードを${n}枚選び、持ち主の山札の一番下に置く` });

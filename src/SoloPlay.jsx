@@ -9626,6 +9626,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
     if (p === "discT") return s0.discT || 0;
     if (p === "xGone") return (sc && sc.xGone) || 0; // 436：巡霊者サーフィー
+    if (p === "memoCnt") return ((fxRef.current && fxRef.current.memo) || {}).cnt || 0; // 461：鬼ヶ魔槍 ジャオウガ
     if (typeof p === "string" && p.startsWith("oppHandCap:")) return Math.min(+p.slice(11) || 0, oppZoneN(oppSnapRef.current, "hand") || 0); // 317：相手の手札の枚数（上限つき）
     if (typeof p === "string" && p.startsWith("oppCrShort:")) return Math.max(0, (+p.slice(11) || 0) - (oppZoneN(oppSnapRef.current, "battle") || 0)); // 319：相手のクリーチャーが足りない数
     if (p === "bzCiv") return new Set(s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c).flatMap((id) => bzCivs(s0.cards[id].c))).size; // 321：バトルゾーンにある自分のカードの文明の数

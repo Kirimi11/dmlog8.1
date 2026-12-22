@@ -147,6 +147,14 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "memoCnt": {
+      // 461：数えた枚数を覚える（perCount の memoCnt で使う）：myGrave＝自分の墓地、oppGrave＝相手の墓地
+      const o = api.oppSnap;
+      const n = x.of === "myGrave" ? s0.z.grave.length : o ? (Array.isArray(o.grave) ? o.grave.length : typeof o.grave === "number" ? o.grave : 0) : 0;
+      if (api.setMemo) api.setMemo("cnt", n);
+      api.change(`効果：${x.text}（${n}枚）`, () => {});
+      return [];
+    }
     case "brkdLater": {
       // 452：「次の自分のターンのはじめまで、相手のクリーチャーが自分のシールドをブレイクした時、〜」の予約（SoloPlay の相手の act 受け取りが s.brkdL を見る）
       api.change(`効果：${x.text}`, (s) => void (s.brkdL = [...(s.brkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [] }]));
