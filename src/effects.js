@@ -2619,6 +2619,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^このカードの呪文側を(、?バトルゾーンに置いたまま)?、?コストを支払わずに唱え(てもよい|る)。?$/))) return [{ k: "self", to: "cast", may: q[2] === "てもよい", spellSide: true, stay: !!q[1] }];
     if ((q = s.match(/^自分のマナゾーンにあるカードと同じ文明を持つ、?(コスト\d+以下の[^、。]*?)を(\d+)(?:枚|つ|体)、自分の超次元ゾーンから出(?:し、このクリーチャーに装備する|す)。?$/))) return [{ k: "pick", from: "hyper", n: +q[2], may: false, to: "battle", f: parseFilter(q[1]), cond: `${q[1]}（マナと同じ文明）` }];
     if ((q = s.match(/^(?:その)?攻撃の後、このクリーチャーを(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: q[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
+    if (/^このターン、自分のクリーチャーをブロックした相手クリーチャーはすべて、バトルに勝っても持ち主の墓地に置かれる。?$/.test(s)) return [{ k: "bslay", text: s.replace(/。$/, "") }]; // 続き6：ブラック・スレイヤー（SoloPlay：攻撃の送りに bsl）
     if ((q = s.match(/^【JKSTREAK:(\d+)】。?$/))) { // 続き5：JK神星シャバダバドゥー
       const g = ++gid, gl = ++gid;
       const win = parseBody("自分の山札を見る。その中から進化以外のクリーチャーを好きな数選んでバトルゾーンに出してもよい。その中から好きな枚数のカードを選んで手札に加えてもよい。その後、山札をシャッフルする。").map((y) => ({ ...y, gg: g }));

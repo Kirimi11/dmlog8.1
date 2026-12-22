@@ -80,6 +80,7 @@ export function manaRedirect(card) {
 export function battleLoseTo(card) {
   if (!card || !card.e) return null;
   { const am = nk(card.e).replace(/\s+/g, "").match(/このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から(\d+)枚を、?(?:持ち主の)?墓地に置く/); if (am) return `mill:${am[1]}`; } // 529：先導のクリス アジャリ（負けたクリーチャーは破壊されず、かわりに山札を削る）
+  if (/クリーチャーが、?このクリーチャーとのバトルに負けて破壊される時、そのクリーチャーを墓地に置くかわりに持ち主の手札に戻してもよい/.test(nk(card.e).replace(/\s+/g, ""))) return "handmay"; // 続き6：無敵巨兵パラディーンS（負けたクリーチャーに破壊された時の能力があれば手札へ：SoloPlay の handMayGo）
   for (const l of nk(card.e).split("\n"))
     for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
       const m = s.match(/^相手のクリーチャーがこのクリーチャーと(?:の)?バトル(?:によって|で|して)破壊される時、(?:相手は)?(?:そのクリーチャーを(?:自身の|持ち主の)?墓地に置くかわりに(?:持ち主の)?(マナゾーン|山札の一番下)に置く|破壊するかわりにタップする)$/);
