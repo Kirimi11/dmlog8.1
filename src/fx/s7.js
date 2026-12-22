@@ -610,6 +610,7 @@ function doneElsewhere(card, s) {
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
   if (/^自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする/.test(s)) return true;
+  if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(s)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
   if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(s)) return true; // 464：煌終龍 サッヴァーク（SoloPlay のブレイクの受け取り）
@@ -902,6 +903,7 @@ export function s7Auto(card, t) {
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
+  if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(k)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
   if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない$/.test(k)) return true; // 464：完璧城 シルヴァー・グローリー（SoloPlay のブレイクの受け取り）

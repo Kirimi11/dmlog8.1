@@ -8265,6 +8265,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (!a || a.ap == null || !s0.cards[myId] || !s0.z.battle.includes(myId)) return null;
     if (s0.cards[myId].c && !isCreature(s0.cards[myId].c)) return null; // クリーチャーではないカードはバトルしない
+    // 464：海遊妖精アルメリア「自分のアンタップしているクリーチャーのバトルは行われない」
+    if (!s0.cards[myId].tap && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /(?:^|\n)\s*自分のアンタップしているクリーチャーのバトルは行われない/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) {
+      change(`《海遊妖精アルメリア》：アンタップしている《${s0.cards[myId].n}》のバトルは行われない`, (s) => void (s.oppAtk = false));
+      return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
+    }
     // 担当 abyssbattle：「バトルする時、かわりに〜」：バトルせずに置きかえる（相手のターンなので、攻撃側（相手）の置換が先）
     {
       const pk = bswapPick({ rule: bswapOf(s0, myId) }, { rule: (a.am && a.am.bsw) || null }, false);
