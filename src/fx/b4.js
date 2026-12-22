@@ -115,6 +115,15 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "backBorrow": {
+      // 続き17：水神 ミヅハノメノカミ（相手の画面）：いま墓地に置いたクリーチャーの名前をかけた側に返し、その「出た時」の能力をかけた側が使う
+      const mv = ((api.cur && api.cur.moved) || []).filter((id) => s0.cards[id] && (s0.z.grave || []).includes(id));
+      const names = mv.map((id) => s0.cards[id].n).filter(Boolean);
+      if (!names.length || !api.send) return [];
+      api.send({ t: "act", by: x.by || "カード", text: `${names.map((n) => `《${n}》`).join("")}の「出た時」の能力を使う（任意）`, special: "h3", steps: names.map((n) => ({ k: "borrow", ref: "oppn", names: [n], may: true })), idx: null, names: null });
+      api.change(`墓地に置いた${names.map((n) => `《${n}》`).join("")}を相手に知らせた（相手がその「出た時」の能力を使う）`, () => {});
+      return [];
+    }
     case "forsuRace": {
       // 続き17：守護聖天フォルス・リュード「相手は種族をひとつ選ぶ」：相手の画面には聞けないので、相手のバトルゾーン（なければマナ・墓地）で一番多い種族を相手が選んだことにする（仮）
       const os = api.os || {};

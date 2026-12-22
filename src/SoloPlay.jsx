@@ -18920,16 +18920,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       const opts = r.any ? tapped.flatMap((u) => [u, ...tapped.filter((b) => b !== u)].map((t) => [u, t])) /* 続き5：イマムーグ（アンタップしたもの、または他のタップしているものへ） */ : c.tap ? [id, ...tapped.filter((b) => b !== id)].filter((b) => b !== curT).map((b) => [id, b]) : [];
                       opts.forEach(([u, t]) => rows.push({ key: `rd${id}-${u}-${t}`, by: id, u, t }));
                     });
+                    // 続き17：《水神 ミヅハノメノカミ》「相手のクリーチャーが攻撃するなら、その攻撃先は自分が選ぶ」：自分のタップしているクリーチャーに変えられる（アンタップはしない）
+                    const mz = st.z.battle.find((id) => st.cards[id].up && st.cards[id].c && !(st.cards[id].seal || []).length && /相手のクリーチャーが攻撃するなら、その攻撃先は自分が選ぶ/.test(String(st.cards[id].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+                    if (mz != null) st.z.battle.filter((b) => st.cards[b].tap && isCreature(st.cards[b].c) && b !== curT).forEach((t) => rows.push({ key: `mz${mz}-${t}`, by: mz, u: null, t }));
                     if (!rows.length) return null;
                     return rows.slice(0, 6).map((x) => (
                       <div key={x.key} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                         <CardImage card={st.cards[x.by].c} name={st.cards[x.by].n} width={38} onClick={() => onZoom({ c: st.cards[x.by].c, n: st.cards[x.by].n })} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                           <b>{st.cards[x.by].n}</b>
-                          <div style={{ color: P.sub }}>《{st.cards[x.u].n}》をアンタップして、攻撃先を《{st.cards[x.t].n}》に変える（してもよい）</div>
+                          <div style={{ color: P.sub }}>{x.u != null ? `《${st.cards[x.u].n}》をアンタップして、` : ""}攻撃先を《{st.cards[x.t].n}》に変える（してもよい）</div>
                         </div>
-                        <button onClick={() => change(`《${st.cards[x.by].n}》の効果：《${st.cards[x.u].n}》をアンタップして、相手の《${st.oppAtk.by}》の攻撃先を《${st.cards[x.t].n}》に変更`, (s) => {
-                          s.cards[x.u] = { ...s.cards[x.u], tap: false };
+                        <button onClick={() => change(`《${st.cards[x.by].n}》の効果：${x.u != null ? `《${st.cards[x.u].n}》をアンタップして、` : ""}相手の《${st.oppAtk.by}》の攻撃先を《${st.cards[x.t].n}》に変更`, (s) => {
+                          if (x.u != null) s.cards[x.u] = { ...s.cards[x.u], tap: false };
                           s.oppAtk = { ...s.oppAtk, target: s.z.battle.indexOf(x.t), tname: s.cards[x.t].n, rd: 1 };
                         })} style={sbtn(true)}>
                           攻撃先を変える
