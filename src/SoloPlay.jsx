@@ -875,6 +875,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ti: tapInOf(st, bs), // 「相手のクリーチャーはタップして出る」（条件はこちらで見て、効いているものだけ）
     mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)) || s7Rules(c(id).c).some((r) => r.k === "tapin" && r.who === "oppmana" && !r.lbl))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
+    ...((() => { const w = st.z.battle.find((id) => c(id) && c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*相手のクリーチャーが攻撃する時、可能なら自分を攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))); return w != null ? { mpl: c(w).n } : {}; })()), // 455：指示虫アロー・ワーム（相手のクリーチャーは可能なら自分を攻撃する）
     hand: st.z.hand.length,
     dk: st.desN || 0, // 担当 zeron：このゲームで破壊された自分のクリーチャーの数の合計（相手の破壊の儀で数える）
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
@@ -6514,6 +6515,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const tr = target !== "player" && c && c.abyss !== st.turn && c.shuu !== st.turn ? atkTgtRule(c.c) : null;
       if (tr && tr.mustPlayer && !(ban && ban.player) && !(vs && oppSnap && guardHit(id)) && !blockedBy(c.c, "attack", id)) return flash(`《${c.n}》は可能なら相手プレイヤーを攻撃します`, 3500);
+      if (target !== "player" && vs && oppSnap && oppSnap.mpl && c && c.abyss !== st.turn && c.shuu !== st.turn && !(ban && ban.player) && !guardHit(id) && !blockedBy(c.c, "attack", id) && !igOfS(st, id).tgt) return flash(`相手の《${oppSnap.mpl}》の効果で、《${c.n}》は可能なら相手プレイヤーを攻撃します`, 3500); // 455：指示虫アロー・ワーム
       const tc = tr && tr.only && vs && oppSnap && tidx != null && oppSnap.battle[tidx] && oppSnap.battle[tidx].n ? oppCard(oppSnap.battle[tidx].n) : null;
       if (tc && !matchFilter(parseFilter(tr.only), tc, "battle")) return flash(`《${c.n}》は${tr.only}しか攻撃できません`, 3500);
     }

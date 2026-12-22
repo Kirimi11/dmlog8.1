@@ -609,6 +609,7 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
+  if (/^相手のクリーチャーが攻撃する時、可能なら自分を攻撃する$/.test(s)) return true; // 455：指示虫アロー・ワーム（vsSnapOf の mpl）
   if (/^呪文の効果によって、このターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーを選ぶことはできない$/.test(s)) return true; // 454：カンクロウ・ブラスター
   if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(s) && /相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(s)) return true; // 439：戦いの化身（vsSnapOf の lu）
@@ -890,6 +891,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
+  if (/^相手のクリーチャーが攻撃する時、可能なら自分を攻撃する$/.test(k)) return true; // 455：指示虫アロー・ワーム（vsSnapOf の mpl）
   if (/^呪文の効果によって、このターン、相手がバトルゾーンにあるクリーチャーを選ぶ時、自分のクリーチャーを選ぶことはできない$/.test(k)) return true; // 454：カンクロウ・ブラスター（effects.js で「呪文によって選ばれない」に）
   if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(k) && /【FRZSRC|相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442：レゴミール・フットンダ（相手の画面の frz.by）
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(k)) return true; // 439：戦いの化身（vsSnapOf の lu）
