@@ -329,7 +329,7 @@ export function s1Watchers(card) {
     if (d.ev === "battle" && bswapLine(l)) continue; // 担当 abyssbattle：「バトルする（かわりに）〜」はバトルの前に置きかえる（src/fx/bswap.js）
     if (d.ev === "battle" && qa5FoeMinusBody(body)) continue; // 担当 qa5：相手のパワー-N はバトルの計算に入れる（src/fx/qa5.js）
     // バトルの結果を変えるもの（パワー・かわりに・勝つ）は、バトルを決めたあとでは遅いので手で処理する（仮）
-    if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k)))) steps = [{ k: "manual", text: `（バトルする時）${body}` }];
+    if (d.ev === "battle" && steps.length && (/パワー|かわりに|勝つ|負け/.test(body) || steps.some((y) => ["grant", "opp", "oact", "manual", "tmp"].includes(y.k) && !(y.k === "oact" && y.foe && !/パワー|かわりに|勝つ|負け/.test(body))))) steps = [{ k: "manual", text: `（バトルする時）${body}` }]; // 340：バトルした相手を動かすだけ（foe）はバトルの後で自動
     // 墓地・手札などにある時に働く能力（「このクリーチャーを自分の墓地から出してもよい」など）
     const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
     if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
