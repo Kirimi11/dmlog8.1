@@ -9577,6 +9577,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const resolveDyn = (x, f) => {
     const s0 = live.current;
     const cur = fxRef.current || f;
+    if (x.h2 === "cast") { // 382：捨てさせたカードが呪文なら、相手の墓地から唱える
+      const ns = String((cur && cur.h2 && cur.h2.name) || "").split("》《").filter((n) => n && oppCard(n) && /呪文/.test(String(oppCard(n).t || "")));
+      if (!ns.length) return flash("捨てたカードは呪文ではないので飛ばします", 2500), null;
+      const { h2, ...z } = x; // eslint-disable-line no-unused-vars
+      return { ...z, names: ns };
+    }
     if (x.h2) return h2Resolve(x, cur, { vs: !!(vs && oppSnap) }); // 担当 handes2：捨てたカードのコスト・文明で決める（src/fx/handes2.js）
     const moved = (cur && cur.moved) || [];
     const movedN = cur && cur.movedN != null ? cur.movedN : moved.length;
