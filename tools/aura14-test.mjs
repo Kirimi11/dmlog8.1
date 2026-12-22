@@ -101,4 +101,5 @@ ok(dl[1] && dl[1].k === "outevo" && dl[1].ifPrev && dl[1].name === "クリスタ
 ok(/case "outevo": \{[\s\S]{0,1200}stackEvo\(s, nid, \[t\]\)/.test(src), "outevo：ゲーム外のカードを進化として重ねる");
 const mg = (E.effectsOf(card("MAX-Gジョラゴン"), "start") || {}).steps || [];
 ok(mg.some((y) => y.k === "giveabil" && y.until === "oppend" && y.ig) && !mg.some((y) => y.k === "opp"), "MAX-Gジョラゴン：マナに置いたジョーカーズの能力をすべて与える");
+ok(/G・G・G：山札の上の《\{st\.cards\[top\]\.n\}》を/.test(src) && /st\.z\.hand\.length <= 1 && st\.z\.deck\.length > 0 && !\(st\.atkN > 0\)/.test(src), "ガンデルン：手札1枚以下・攻撃の前に、山札の上をコストを支払って使う（カードのメニュー）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

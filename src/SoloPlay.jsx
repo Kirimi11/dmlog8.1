@@ -19682,6 +19682,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {/ドラグハート/.test(selCard.c.t || "") ? "装備する" : "クロスする"}{selCard.cross != null && st.cards[selCard.cross] ? `（いま《${st.cards[selCard.cross].n}》）` : ""}
                   </button>
                 )}
+                {selFrom === "battle" && /G・G・G\s*[:：]\s*自分の手札が1枚以下なら、自分の山札の上から1枚目を見てもよい。自分のターン中、攻撃する前ならいつでも/.test(String(selCard.c.e || "").normalize("NFKC")) && !(selCard.seal || []).length && st.z.hand.length <= 1 && st.z.deck.length > 0 && !(st.atkN > 0) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (() => {
+                  // 続き14：“T-風”戦車 ガンデルン（G・G・G：手札が1枚以下なら山札の上を見て、攻撃する前ならコストを支払って使える）
+                  const top = st.z.deck[0];
+                  const tc = st.cards[top] && st.cards[top].c;
+                  if (!tc) return null;
+                  const sp = isSpell(tc) && !isCreature(tc);
+                  return (
+                    <button onClick={() => { setSel(null); useCard(top, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "G・G・G（山札の上から）", fromZone: true, zp: true }); }} style={sbtn(true)}>
+                      G・G・G：山札の上の《{st.cards[top].n}》を{sp ? "唱える" : "召喚する"}（コストを支払う）
+                    </button>
+                  );
+                })()}
                 {selFrom === "battle" && lunaOf(selCard.c) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (
                   <button onClick={() => lunaEvo(sel)} style={sbtn(true)}>
                     ルナティック進化（《{lunaOf(selCard.c).to}》に・[{lunaOf(selCard.c).civs.join("/")}({lunaOf(selCard.c).cost})]）
