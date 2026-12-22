@@ -543,6 +543,11 @@ export function fxc7Run(x, api) {
           if (n <= 0) return [];
           st = [{ ...st[0], n, cond: `${st[0].cond || ""}：${n}つ` }, ...st.slice(1)];
         }
+        if (x.selName) { // 357：直前に選んだ相手のクリーチャー（名前）だけを選べるように
+          const ns = ((api.cur && api.cur.oppSel) || []).slice();
+          const fix = (y) => (y && typeof y === "object" ? (Array.isArray(y) ? y.map(fix) : Object.fromEntries(Object.entries(y).map(([k, v]) => (k === "f" && v && v.nameSel ? [k, { ...Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "nameSel")), nameAny: ns.length ? ns : ["（選ばれたクリーチャーなし）"] }] : [k, fix(v)])))) : y);
+          st = fix(st);
+        }
         sendC7(api, x, "steps", { steps: st }, x.nPer ? `${x.text}（${st[0].n}つ）` : x.text);
       }
       return [];
