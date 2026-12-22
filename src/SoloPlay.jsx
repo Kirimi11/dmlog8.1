@@ -10728,6 +10728,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "grant": {
         let ids;
         if (x.target === "self") ids = [x.src];
+        else if (x.target === "exceptMoved") { const mv = (fxRef.current && fxRef.current.moved) || []; ids = s0.z.battle.filter((id) => !mv.includes(id) && s0.cards[id].up && isCreature(s0.cards[id].c)); } // 続き8：選んだクリーチャー以外（バインド・EVOチャージャー）
         else if (x.target === "last") { ids = (fxRef.current && fxRef.current.moved) || []; if (!ids.length && x.that != null) ids = [x.that]; } // 260：誘発のもとの「そのクリーチャー」
         else ids = s0.z.battle.filter((id) => (x.target === "all" || id !== x.src) && s0.cards[id].up && isCreature(s0.cards[id].c) && matchFilter(x.f || {}, s0.cards[id].c, "battle"));
         ids = ids.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up && isCreature(s0.cards[id].c));
