@@ -9354,6 +9354,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果を待機に入れる。処理中の効果がないときは、同じ操作で誘発した効果（出た時・他のカードの誘発など）を少し待ってまとめ、
   // 2つ以上なら処理する順番を選べるようにする（ドロー・ブーストなどの自動の効果も、すぐには処理しない）
   // 410：「1度のかわりに2度トリガーする」（デカボッチ・ボロフ・帝神龍装 ティーゾリス・ボルシャック・ハイパー・ヴォルジャアク）
+  const dblOnceRef = useRef({});
   const dblEffs = (list) => {
     const s0 = live.current;
     if (!s0 || !list.length) return list;
@@ -9361,6 +9362,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const both = onB(/自分のクリーチャーが破壊された時またはバトルゾーンを離れた時にトリガーする自分のクリーチャーの能力はすべて、1度のかわりに2度トリガーする/);
     const dDes = both || onB(/自分のクリーチャーが破壊された時にトリガーする自分のクリーチャーの能力は、1度のかわりに2度トリガーする/);
     const dAtk = onB(/自分のクリーチャーが攻撃することによって、攻撃クリーチャー自身の能力がトリガーする時、1度のかわりに2度トリガーする/);
+    // 411：「各ターンに一度、〜その能力を1度のかわりに2度トリガーしてもよい」（ソニック・IV・ワン：自分のクリーチャー／ブルーバード5000RT：自分の水のタマシード）
+    const mayD = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && dblOnceRef.current[b] !== `${s0.turn}:${vsTurnRef.current || "me"}`).map((b) => {
+      const e0 = String(s0.cards[b].c.e || "").normalize("NFKC");
+      return /各ターンに一度、自分のクリーチャーがバトルゾーンに出てその能力がトリガーする時、その能力を1度のかわりに2度トリガーしてもよい/.test(e0) ? { b, ok: (c) => isCreature(c) } : /各ターンはじめて、自分の水のタマシードが出て、その能力がトリガーする時、その能力を1度のかわりに2度トリガーしてもよい/.test(e0) ? { b, ok: (c) => /タマシード/.test(String(c.t || "")) && civsOf(c).includes("水") } : null;
+    }).filter(Boolean);
+    if (mayD.length) {
+      const out = [];
+      list.forEach((e) => {
+        out.push(e);
+        const c = e && !e.dbl && e.kind === "creature" && s0.cards[e.src] && s0.cards[e.src].c;
+        const d = c && mayD.find((m) => !m.used && m.ok(c));
+        if (!d) return;
+        d.used = true;
+        dblOnceRef.current[d.b] = `${s0.turn}:${vsTurnRef.current || "me"}`;
+        out.push({ ...e, key: ++keyRef.current, dbl: true, steps: [{ k: "modes", n: 1, text: `《${s0.cards[d.b].n}》：《${s0.cards[e.src].n}》の出た時の能力をもう1度使うか`, options: [{ text: "もう1度使う", steps: e.steps }, { text: "使わない", steps: [] }] }] });
+      });
+      list = out;
+    }
     if (!dDes && !dAtk) return list;
     return list.flatMap((e) => {
       const own = e && !e.dbl && s0.cards[e.src] && s0.cards[e.src].c && isCreature(s0.cards[e.src].c);
