@@ -99,4 +99,6 @@ ok(A4.twA4(tw, "bwin", 1, null, { godLoser: true }).length === 1 && A4.twA4(tw, 
 const dl = (E.effectsOf(card("超電星クリスタル・ドライランサー"), "attack") || {}).steps || [];
 ok(dl[1] && dl[1].k === "outevo" && dl[1].ifPrev && dl[1].name === "クリスタル・ツヴァイランサー" && dl[1].word === "リキッド・ピープル", "ドライランサー：メテオバーンしたら、他のリキッド・ピープルの上にゲーム外からツヴァイランサー");
 ok(/case "outevo": \{[\s\S]{0,1200}stackEvo\(s, nid, \[t\]\)/.test(src), "outevo：ゲーム外のカードを進化として重ねる");
+const mg = (E.effectsOf(card("MAX-Gジョラゴン"), "start") || {}).steps || [];
+ok(mg.some((y) => y.k === "giveabil" && y.until === "oppend" && y.ig) && !mg.some((y) => y.k === "opp"), "MAX-Gジョラゴン：マナに置いたジョーカーズの能力をすべて与える");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
