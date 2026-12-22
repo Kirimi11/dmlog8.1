@@ -6989,7 +6989,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!r0 || r0.manual) return;
           list.push(mkEff(h, s0.cards[h].n, [{ k: "rev0", src: h, may: true, spell: !!r0.spell, civs: r0.civs, name: s0.cards[h].n, text: r0.text }], "rev0"));
         });
-      (s0.atkdL || []).filter((a) => a.t === s0.turn && !(oa && typeof oa === "object" && oa.target != null && oa.target !== "player")).forEach((a) => list.push(mkEff(a.src, (s0.cards[a.src] && s0.cards[a.src].n) || "効果", a.steps.map((y) => ({ ...y, src: a.src })), "oppatk"))); // 447：バーチカル・ワイバーン（自分が攻撃される時の予約）
+      // 447：バーチカル・ワイバーン（自分が攻撃される時の予約）・449：ブレード・サークル（any：攻撃先は問わない、first：条件に合う1体目だけ、f：攻撃するクリーチャーの条件）
+      const atkrN = oa && typeof oa === "object" ? oa.by : null;
+      (s0.atkdL || []).forEach((a, ai) => {
+        if (a.t !== s0.turn || a.used) return;
+        if (!a.any && oa && typeof oa === "object" && oa.target != null && oa.target !== "player") return;
+        if (a.f) { const ac = atkrN ? oppCard(atkrN) : null; if (!ac || (a.f.notCiv && civsOf(ac).includes(a.f.notCiv))) return; }
+        if (a.first) change(`《${(s0.cards[a.src] && s0.cards[a.src].n) || "効果"}》の予約を使った`, (s) => void (s.atkdL = (s.atkdL || []).map((b, bi) => (bi === ai ? { ...b, used: true } : b))));
+        const fill = (y) => (y.f && Array.isArray(y.f.nameIn) && y.f.nameIn[0] === "【ATKR】" ? { ...y, f: { ...y.f, nameIn: atkrN ? [atkrN] : [] } } : y);
+        list.push(mkEff(a.src, (s0.cards[a.src] && s0.cards[a.src].n) || "効果", a.steps.map((y) => ({ ...fill(y), src: a.src })), "oppatk"));
+      });
       list.push(...oniEndEffs(s0));
       list.push(...s5AtkEffs("oatk", s5OppAtkInfo(s0))); // 担当 s5：「相手のクリーチャーが攻撃した時」「自分のクリーチャーが攻撃された時」
       queue(list);

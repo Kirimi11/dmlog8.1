@@ -154,7 +154,7 @@ export function fxaRun(x, api) {
     }
     case "atkdLater": {
       // 447：「次の自分のターンのはじめまで、自分が攻撃される時、〜」：予約（SoloPlay の oppAtkTrig が s.atkdL を見る。自分のターンの番号が変わるまで）
-      api.change(`効果：${x.text}`, (s) => void (s.atkdL = [...(s.atkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [] }]));
+      api.change(`効果：${x.text}`, (s) => void (s.atkdL = [...(s.atkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [], ...(x.any ? { any: true } : {}), ...(x.first ? { first: true } : {}), ...(x.f ? { f: x.f } : {}) }]));
       return [];
     }
     case "declRace": {
