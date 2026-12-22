@@ -922,6 +922,12 @@ export function fxc7Recv(m, api) {
       const mv = (to) => [{ k: "all", from: "battle", to, bottom: false, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を破壊するか、山札の上に置く（選ぶ）`, options: [{ text: "破壊する", steps: mv("grave") }, { text: "山札の上に置く", steps: mv("deck") }] }], "oppfx")]);
     } // 276
+    case "zput": { // 360：相手が選んだ自分のマナゾーン（墓地）のクリーチャーを出す（獰猛なる大地・父なる大地・寄成ギョウ）
+      const id = ids.find((i) => s0.z.mana.includes(i) || s0.z.grave.includes(i));
+      if (id == null) return fl("対象がありませんでした");
+      api.change(`${by}の効果：${nm(s0, id)}を出す`, (s) => api.place(s, id, "battle", { tap: !!m.tap }));
+      return;
+    }
     case "anymana": {
       const id = ids.find((i) => s0.z.mana.includes(i));
       if (id == null) return fl("対象がありませんでした");
