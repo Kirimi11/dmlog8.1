@@ -235,6 +235,10 @@ function bodySteps(body0, opp) {
     .replace(/^そのターン終了時、自分の墓地からこのクリーチャーをバトルゾーンに出す。$/, "このターンの終わりに、このクリーチャーを自分の墓地からバトルゾーンに出す。")
     .replace(/^自分の山札の上から同じ枚数をシールド化する。$/, "自分の山札の上から1枚目をシールド化する。")
     .replace(/^このクリーチャーが自分の墓地にあれば、手札に戻してもよい。$/, "このクリーチャーが自分の墓地にあれば、このクリーチャーを手札に戻してもよい。"); // 死神覇王 XENARCH
+  if (/^捨てた手札と同じコストを持つ相手のエレメントをすべて、持ち主の手札に戻す。$/.test(body)) // 楽しみの夜 フミビロム・パラダイス（捨てたカード＝出来事のカード）
+    return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "hand", f: { dyn: { key: "eq", cnt: ["srcCost"] } }, tapf: null, cond: "捨てた手札と同じコストのエレメント", text: "捨てた手札と同じコストの相手のエレメントをすべて手札に戻す", onThat: true }];
+  if (/^自分の手札を1枚捨ててもよい。そうしたら、その捨てた手札よりコストが小さい相手のクリーチャーを1体選び、破壊する。$/.test(body)) // ケンスケのツールボックス
+    return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "grave", f: {}, cond: "捨てる手札" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "max", cnt: ["movedCost"], add: -1 } }, tapf: null, cond: "捨てた手札よりコストが小さいクリーチャー", text: "捨てた手札よりコストが小さい相手のクリーチャーを1体破壊する", ifPrev: true }];
   if (!opp && /^それが自分のマナゾーンの枚数以下のコストを持つディスタスまたはディスペクターなら、出す。そうでなければ、手札に加える。$/.test(body))
     return [{ k: "pick", thatPick: true, n: 1, upTo: false, may: false, to: "battle", f: { any: [{ word: "ディスタス" }, { word: "ディスペクター" }], dynMax: "mana" }, cond: "その（誘発した）カード（マナゾーンの枚数以下のコストのディスタス・ディスペクター）" }, { k: "pick", thatPick: true, n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "その（誘発した）カード", elsePrev: true }];
   const sents = body.split(/(?<=。)/).map((x) => x.trim()).filter(Boolean);
@@ -385,6 +389,7 @@ function bind(steps, w, that, s) {
       return { ...y, thatPick: undefined, from: z || "battle", only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
     }
     if (y.k === "borrow" && y.ref === "prev" && that != null) return { ...y, ref: "list", ids: [that], src: w, that }; // 担当 tail1：「その〜の出た時の能力」＝出来事のカード（滝水仙人）
+    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that }; // 続き13：出来事のカードを src に（srcCost で比べる）
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
 }

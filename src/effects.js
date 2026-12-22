@@ -1513,6 +1513,7 @@ function parseIf2(c) {
     const c7 = c.replace(/^このようにして/, "こうして").replace(/場合$/, "");
     let q;
     if ((q = c7.match(/^こうして(\d+)(?:体|枚|つ)以上(?:墓地に|マナゾーンに|手札に|山札に)?(?:置い|捨て|戻し|加え)た$/))) return { movedMin: +q[1] };
+    if ((q = c7.match(/^こうして(\d+)枚すべてを実行した$/))) return { movedMin: +q[1] }; // 続き13：夢の変形 デュエランド（実行した＝直前に選んで使ったカード）
     if ((q = c7.match(/^こうして([^、。\d]{1,20}?)を(\d+)(?:体|枚|つ)以上(?:墓地に|マナゾーンに|手札に|山札に)?(?:置い|捨て|戻し|加え)た$/))) return { movedMin: +q[2], movedW: q[1] };
     if ((q = c7.match(/^こうして(?:手札|カード)を1枚も捨てない$/))) return { movedMin: 1, inv: true };
     if ((q = c7.match(/^こうして([^、。\d]{1,20}?)を置いた$/))) return { movedW: q[1].replace(/・カード$/, "") };
