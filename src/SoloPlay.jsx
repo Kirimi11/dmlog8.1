@@ -911,6 +911,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     sx: st.z.shield.map((id) => (exo.own[id] ? 2 + exo.own[id].k : c(id).sh0 ? 0 : 1)), // 1＝あとから増えたシールド、2以上＝EXライフ（2＋色の番号）
     rs: restrictionsOf(st), // この盤面が与えている行動の制限（相手にも見せる）
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手は、?自身の山札を見れず/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { ndl: 1 } : {}), // 555：相手は自身の山札を見れない
+    ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && c(b).kfT === st.turn && /このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { kfm: 1 } : {}), // 575：スパダチ ケントナークR
     ...(st.z.battle.some((b) => c(b).up && c(b).c && !(c(b).seal || []).length && /(?:^|\n)\s*相手が自身の山札を1枚以上見る時または表向きにする時、相手はかわりに自身の山札の上から1枚目を表向きにする/.test(String(c(b).c.e || "").normalize("NFKC"))) ? { rv1: 1 } : {}), // 563：飛ベル津バサ「曲通風」
     ti: tapInOf(st, bs), // 「相手のクリーチャーはタップして出る」（条件はこちらで見て、効いているものだけ）
     mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)) || s7Rules(c(id).c).some((r) => r.k === "tapin" && r.who === "oppmana" && !r.lbl))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
@@ -3782,6 +3783,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s.z.battle.includes(id) && sfOn(id) && /SF[−\-ー―]このクリーチャーが(?:バトルゾーンを)?離れる時、離れるかわりにとどまる/.test(nk2(id))) return "シールド・フォースで離れない";
       if (s.z.battle.includes(id) && isCreature(cd.c) && s.z.battle.some((b) => sfOn(b) && /SF[−\-ー―]自分のクリーチャーは(?:バトルゾーンを)?離れない/.test(nk2(b)))) return "シールド・フォースで離れない";
     }
+    // 573：《PERFE910-御代紅海》「自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない」
+    if (s.z.battle.includes(id) && isCreature(cd.c) && /NEO/.test(String(cd.c.t || "")) && (cd.under || []).length >= 2 && s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /自分のNEO進化クリーチャーは、カードが3枚以上含まれていて、そのパワーが0より大きければ離れない/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
+      const bs0 = boardStats({ ...s, z: { ...s.z } });
+      if (bs0[id] && bs0[id].power > 0) return "NEO進化クリーチャーでカードが3枚以上なので離れない";
+    }
     { // 502：《無法神類 G・イズモ》「このクリーチャーがカード3枚でリンクしていれば、リンクしているゴッドのカードは離れない」
       const grp = new Set([id]); let more = true;
       while (more) { more = false; s.z.battle.forEach((b) => { const l = s.cards[b] && s.cards[b].link; if (l == null || !s.z.battle.includes(l)) return; if (grp.has(b) && !grp.has(l)) (grp.add(l), (more = true)); if (grp.has(l) && !grp.has(b)) (grp.add(b), (more = true)); }); }
@@ -3843,6 +3849,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const rz = ob.find((b) => /自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "")));
       if (rz && ob.some((b) => b !== rz && (() => { const c = oppCard(b.n); return civsOf(c).includes("火") && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => /コマンド/.test(r))); })())) {
         s.exlMsg = [...(s.exlMsg || []), `相手の《${rz.n}》の効果で、《${s.cards[id].n}》はかわりに墓地へ`];
+        return place(s, id, "grave", { ...o, force: true });
+      }
+    }
+    // 575：相手の《スパダチ ケントナークR》（キリフダッシュで出たターンの間）「相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く」
+    if (to === "battle" && from !== "battle" && !o.force && vs && vsTurnRef.current === "opp" && oppSnapRef.current && oppSnapRef.current.kfm && s.cards[id].c && isCreature(s.cards[id].c)) {
+      s.exlMsg = [...(s.exlMsg || []), `相手の《スパダチ ケントナークR》の効果で、《${s.cards[id].n}》はかわりにマナゾーンへ`];
+      return place(s, id, "mana", { ...o, force: true });
+    }
+    // 574：相手の《楽蛇の虚 フミガルド》「自分のターンに1度、相手のクリーチャーが出る時、自分の手札が1枚以下なら、かわりにそのクリーチャーを墓地に置いてもよい」（相手が得をするので使う）
+    if (to === "battle" && from !== "battle" && !o.force && vs && vsTurnRef.current === "opp" && oppSnapRef.current && s.cards[id].c && isCreature(s.cards[id].c) && s.fumiK !== `${s.turn}:o` && oppZoneN(oppSnapRef.current, "hand") <= 1) {
+      const fm = (oppSnapRef.current.battle || []).find((b) => b && b.n && !b.sl && oppCard(b.n) && /自分のターンに1度、相手のクリーチャーが出る時、自分の手札が1枚以下なら、かわりにそのクリーチャーを墓地に置いてもよい/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "")));
+      if (fm) {
+        s.fumiK = `${s.turn}:o`;
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${fm.n}》の効果で、《${s.cards[id].n}》はかわりに墓地へ`];
         return place(s, id, "grave", { ...o, force: true });
       }
     }
@@ -9253,6 +9273,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         vsOact({ k: "oact", who: "opp", special: "h3", zone: "shield", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "flip", f: {}, upOnly: true, cond: "表向きのシールド" }], f: {}, tapf: null, cond: "", text: `《${hk.n}》の効果：表向きのシールドを1枚裏向きにする（《${nm}》を墓地に置いたかわり）` }, `《${hk.n}》`, null);
         return flash(`相手の《${hk.n}》の効果で、《${nm}》は墓地に置かれました`, 4000);
+      }
+    }
+    // 576：相手の《うららかもも＆ミノマル》《デル・フィンの虹勲章》「各ターンに1度、相手がクリーチャーではないカードを実行する時、（このエレメントがタップしていれば、）かわりにそのカードを持ち主のマナゾーンに置いてもよい」（相手の得なので使う）
+    if (mode !== "creature" && vs && oppSnapRef.current && !(alt && alt.noCounter)) {
+      const key = `${live.current.turn}:${vsTurnRef.current || "me"}`;
+      const mm = (oppSnapRef.current.battle || []).find((b) => {
+        if (!b || !b.n || b.sl || !oppCard(b.n) || (live.current.ncmK || {})[b.n] === key) return false;
+        const m = String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "").match(/各ターンに(?:一|1)度、相手がクリーチャーではないカードを実行する時、(このエレメントがタップしていれば、)?かわりにそのカードを持ち主のマナゾーンに置いてもよい/);
+        return !!m && (!m[1] || !!b.tap);
+      });
+      if (mm) {
+        const nm = live.current.cards[id].n;
+        change(`相手の《${mm.n}》の効果：《${nm}》は実行されず、マナゾーンに置かれた`, (s) => {
+          (mana || []).forEach((m) => s.cards[m] && s.z.mana.includes(m) && (s.cards[m] = { ...s.cards[m], tap: true }));
+          place(s, id, "mana", { force: true });
+          s.ncmK = { ...(s.ncmK || {}), [mm.n]: key };
+        });
+        return flash(`相手の《${mm.n}》の効果で、《${nm}》はマナゾーンに置かれました`, 4000);
       }
     }
     // 担当 常在2：《無双と竜機の伝説》「追加ターンにこの呪文を唱えられない」
@@ -17440,7 +17478,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <button
                       onClick={() => {
                         change("キリフダッシュを使う", (s) => (s.kiri = null));
-                        useCard(h, "battle", "creature", { label: "キリフダッシュ", cost: a.n });
+                        useCard(h, "battle", "creature", { label: "キリフダッシュ", cost: a.n, mark: "kfT", markVal: st.turn /* 575 */ });
                       }}
                       style={sbtn(true)}
                     >
