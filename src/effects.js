@@ -689,6 +689,19 @@ export function parseFilter(phrase) {
   // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
   p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)にある/, "").replace(/^バトルゾーンの(?=.)/, ""); // 302：「墓地の〜」「マナゾーンの〜」は消さない（場所を取り違えるので）
   if (p === "もう" || p === "残り") return {};
+  // 303：言い方のゆれをまとめる
+  if (/名前に「/.test(p)) p = p.replace(/「([^」]+)」/g, "《$1》");
+  p = p.replace(/(クリーチャー|タマシード|呪文|カード|エレメント)\d+(?:体|枚|つ)(?=または|、|$)/g, "$1"); // 303：「クリーチャー1体またはタマシード」
+  p = p.replace(/^「([゠-ヿー・]+)」と種族にある/, "$1の").replace(/^(コスト\d+(?:以下|以上))で((?:[゠-ヿー・]+)(?:または|か)[゠-ヿー・]+の)/, "$1の$2").replace(/([゠-ヿー・]{2,})か([゠-ヿー・]{2,})$/, "$1または$2");
+  { const cl = p.match(/^(.*?)(光|水|闇|火|自然)、((?:(?:光|水|闇|火|自然)、)*(?:光|水|闇|火|自然))いずれかの(.+)$/); if (cl) { const g = parseFilter(cl[1] + cl[4]); if (!g.loose) return { ...g, civ: [cl[2], ...cl[3].split("、")] }; } }
+  { const ca = p.match(/^((?:(?:光|水|闇|火|自然)と)+(?:光|水|闇|火|自然))を文明に持つ(.+)$/); if (ca) { const g = parseFilter(ca[2]); if (!g.loose) return { ...g, civAll: ca[1].split("と") }; } }
+  { const ra = p.match(/^([゠-ヿー・]+)と([゠-ヿー・]+)(?:両方)?を種族に持つ(.+)$/); if (ra) { const g = parseFilter(ra[3]); if (!g.loose) return { ...g, wordsAll: [ra[1], ra[2]] }; } }
+  { const ro = p.match(/^種族に((?:[゠-ヿー・]+、)*[゠-ヿー・]+)(?:、?または)([゠-ヿー・]+)を持つ(.+)$/); if (ro) { const g = parseFilter(ro[3]); if (!g.loose) return { ...g, any: [...ro[1].split("、"), ro[2]].map((w) => ({ word: w })) }; } }
+  if (/^それと同じ名前(?:を持つ|の)クリーチャー$/.test(p)) return { type: "クリーチャー", nameThat: true };
+  { const cc = p.match(/^このクリーチャーのコスト以下の、?(.+)$/); if (cc) { const g = parseFilter(cc[1]); if (!g.loose) return { ...g, dyn: { key: "max", cnt: ["srcCost"] } }; } }
+  if (/^このクリーチャーより/.test(String(phrase || "").trim())) { const cs = p.match(/^コストが(小さい|大きい)、?(.+)$/); if (cs) { const g = parseFilter(cs[2]); if (!g.loose) return { ...g, dyn: { key: cs[1] === "小さい" ? "max" : "min", cnt: ["srcCost"], add: cs[1] === "小さい" ? -1 : 1 } }; } }
+  { const zc = String(phrase || "").trim().match(/^(?:自分の)?(手札|マナゾーンにあるカード|マナゾーン|シールド|墓地にあるカード)の(?:枚数|数)(?:より(?:コストが)?小さい(?:コストを持つ)?|以下のコストを持つ)、?(.+)$/); if (zc) { const g = parseFilter(zc[2]); if (!g.loose) return { ...g, dynMax: /手札/.test(zc[1]) ? "hand" : /マナ/.test(zc[1]) ? "mana" : /シールド/.test(zc[1]) ? "shield" : "grave", ...(/小さい/.test(zc[0].slice(0, zc[0].length - zc[2].length)) ? { dynMaxAdd: -1 } : {}) }; } }
+  { const bc = p.match(/^(?:バトルゾーンにある)?(?:自分の)?クリーチャーの数以下のコストを持つ(.+)$/); if (bc) { const g = parseFilter(bc[1]); if (!g.loose) return { ...g, dynMax: "cr" }; } }
   // 298：「そのクリーチャーよりコストが小さい〜」「それよりコストが1大きい〜」「このクリーチャー以下のコストの〜」：動かしたカード（この＝このカード）のコストと比べる
   {
     const cq = p.match(/^(?:その)?(?:クリーチャー|カード|エレメント)のコスト以下の、?(.+)$/);
@@ -749,7 +762,7 @@ export function parseFilter(phrase) {
   take(/コスト(\d+)の/, (m) => (f.min = f.max = +m[1]));
   // 「S・トリガー」を持つ／「ブロッカー」付きの：カードの文（能力）にその言葉があるか
   take(/「([^」]+)」(?:能力)?(?:を持つ|付きの|付き)、?/, (m) => (f.kw = m[1]));
-  take(/、?名前に《([^》]+)》とある/, (m) => (f.name = m[1]));
+  take(/、?名前に《([^》]+)》(?:とある|を持つ)/, (m) => (f.name = m[1]));
   take(/《([^》]+)》/, (m) => (f.name = m[1]));
   take(/進化(?:クリーチャー)?で(?:は)?ない、?/, () => (f.noEvo = true));
   take(/^((?:(?:光|水|闇|火|自然)と)+(?:光|水|闇|火|自然))を(?:両方|すべて)?持つ/, (m) => (f.civAll = m[1].split("と")));
@@ -852,6 +865,7 @@ export function matchFilter(f, c, zone) {
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
+  if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
