@@ -1,12 +1,12 @@
 // 対戦後の振り返り（担当 cpurl。2026-12-22〜）：CPUと対戦のあと、ターンごとに「その時の盤面（CPUの手札・マナ・場・シールド、相手の場）」と
 // 「CPUの考え（狙い・計画・候補手と試し打ちの勝率・した事）」を並べて見せる。ターンごとにアドバイスして話し合える（教えると同じ読み方：teachCpu）。
 // 記録は CPU の画面（SoloPlay の cpuTick の trace）が端末の localStorage に書き、あなたの画面が対戦の終わりに読む（同じ端末なので共有される）。
-// オンオフ（REVIEW_ON）・「あとで答える」にためる（kind "review"）。データはこの端末だけ。
+// オンオフ（REVIEW_ON）・あとで振り返る（stock）。チャットとは別の「振り返り」の画面（CpuReview.jsx の ReviewScreen）。データはこの端末だけ。
 import { loadThink } from "./cpuAim.js";
 
 export const REVIEW_KEY = "dmlog_cpu_review";
 export const REVIEW_ON = "dmlog_cpu_review_on";
-const MAX_GAMES = 8;
+const MAX_GAMES = 20;
 const MAX_ACTS = 30;
 
 const read = () => {
@@ -107,5 +107,26 @@ export function turnText(G, T, th = []) {
   const acts = (T.acts || []).map(actText);
   return `${parts.join("、")}。${aim ? `狙い：${aim.aim.text}。` : ""}${acts.length ? `した事：${acts.join("、")}。` : ""}`;
 }
-// 「あとで答える」にためる形（cpuLater.js の laterAdd に渡す）
-export const reviewLaterItem = (G) => ({ id: "later-" + G.id, qk: "review:" + G.id, at: G.end || G.at, kind: "review", sit: { rid: G.id }, q: `${new Date(G.at).getMonth() + 1}/${new Date(G.at).getDate()} の対戦の振り返り（${G.turns.length}ターン・CPUの${G.cpuWin ? "勝ち" : G.end ? "負け" : "途中"}）` });
+
+// 振り返りの画面（チャットとは別。2026-12-22 ユーザー指示）：ためる（stock）・話し終えた（done）・消す
+export function markReview(id, patch = {}) {
+  const all = read();
+  const G = all.find((x) => x.id === id);
+  if (!G) return null;
+  Object.assign(G, patch);
+  write(all);
+  return G;
+}
+export function dropReviews(ids) {
+  const set = new Set(ids || []);
+  const all = read();
+  const keep = all.filter((x) => !set.has(x.id));
+  write(keep);
+  return all.length - keep.length;
+}
+export function dropAllReviews() {
+  const n = read().length;
+  write([]);
+  return n;
+}
+export const reviewTitle = (G) => `${new Date(G.at).getMonth() + 1}/${new Date(G.at).getDate()} ${String(new Date(G.at).getHours()).padStart(2, "0")}:${String(new Date(G.at).getMinutes()).padStart(2, "0")} の対戦（${G.turns.length}ターン・CPUの${G.cpuWin ? "勝ち" : G.end ? "負け" : "途中"}）`;

@@ -5,7 +5,6 @@ import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
-import CpuReview, { ReviewSwitch } from "./CpuReview.jsx"; // 担当 cpurl：対戦後の振り返り
 import { dropAllLater, dropManyLater, answerManyLater } from "./cpu.js";
 
 export function useCpuChat() {
@@ -181,7 +180,7 @@ function Taught({ keys, P, du, seqs }) {
 
 // あとで答える：答えなかった質問（飛ばした・チャットを閉じた・次の質問が来た）。答える・消す
 // hide：チャットでまだ答えを待っている質問の id（チャットに出ているので、ここには重ねて出さない）
-function Later({ P, cards, cardAttr, hide, onReview }) {
+function Later({ P, cards, cardAttr, hide }) {
   useCpuChat(); // 答えた・ためたら読み直す
   const [, setN] = useState(0);
   const [openId, setOpenId] = useState("");
@@ -247,7 +246,6 @@ function Later({ P, cards, cardAttr, hide, onReview }) {
       {list.map((x) => {
         const on = openId === x.id;
         const opts = optsOf(x.q);
-        const rv = x.q && x.q.kind === "review";
         return (
           <div key={x.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${on ? P.accent : P.line}` }}>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
@@ -260,12 +258,7 @@ function Later({ P, cards, cardAttr, hide, onReview }) {
                 {md(x.at)}に聞いた質問
                 {x.muted ? <span style={{ display: "block" }}>（しばらく聞かない種類。答えてもOK）</span> : null}
               </span>
-              {rv && onReview ? (
-                <button onClick={() => onReview(x.q.sit && x.q.sit.rid, x.id)} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
-                  振り返る
-                </button>
-              ) : null}
-              <button onClick={() => (setOpenId(on ? "" : x.id), setTxt(""))} hidden={rv} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
+              <button onClick={() => (setOpenId(on ? "" : x.id), setTxt(""))} style={{ padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.accent, fontSize: 12, fontWeight: 700, fontFamily: "inherit" }}>
                 {on ? "やめる" : "答える"}
               </button>
               <button onClick={() => (dropLater(x.id), setN((n) => n + 1))} aria-label="この質問を消す" style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.sub, fontSize: 12, fontFamily: "inherit" }}>
@@ -306,7 +299,6 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
   const [text, setText] = useState("");
   const [teach, setTeach] = useState(false); // 質問があるときでも「教える」にできる
   const [view, setView] = useState("chat"); // chat：チャット・later：あとで答える・taught：覚えたこと
-  const [review, setReview] = useState(""); // 担当 cpurl：開いている振り返り（id。"latest" はいちばん新しい対戦）
   const showTaught = view !== "chat";
   let du = null;
   if (view === "taught" && cpuRows.length)
@@ -412,16 +404,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         </div>
         <AskModeSwitch compact style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }} />
         {view === "later" && (
-          <div style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }}>
-            <ReviewSwitch />
-            <button onClick={() => setReview("latest")} style={{ marginTop: 6, padding: "5px 12px", borderRadius: 14, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>
-              いちばん新しい対戦を振り返る
-            </button>
-          </div>
-        )}
-        {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} onReview={(rid, lid) => (setReview(rid || "latest"), dropLater(lid))} />
+            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} />
           </div>
         )}
         {view === "taught" && (
@@ -562,7 +546,6 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           </form>
         </div>
       </div>
-      {review && <CpuReview id={review === "latest" ? "" : review} onClose={() => setReview("")} keys={keys} meKeys={meKeys} cards={cards} cardAttr={cardAttr} />}
     </div>
   );
 }

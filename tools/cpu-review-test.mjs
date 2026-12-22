@@ -33,14 +33,21 @@ ok(/準備する/.test(why) && /攻撃しない 55%/.test(why), "「なぜ？」
 const adv = C.discussTurn(fin, T, th[2], "ここは状況見て殴るリスクとメリットを比べて", { noAi: true });
 ok(/リスクとメリット/.test(adv), "アドバイスは教える（チャットと同じ読み方）");
 ok(C.loadChat().some((x) => x.kind === "info" && /（振り返り）2ターン目/.test(x.q)), "どのターンの話かをチャットの流れに残す（Gemini の読み直しにも渡る）");
-// あとで答える
-ok(C.stockReview(fin), "振り返りを「あとで答える」にためる");
-ok(C.listLater().some((x) => x.q.kind === "review" && x.q.sit.rid === fin.id), "あとで答えるに振り返りが出る");
+// 振り返りの画面（チャットとは別）：あとで振り返る・まとめて答える・選んで消す・全部消す
+ok(C.stockReview(fin) && R.reviewOf(fin.id).stock, "振り返りを「あとで」にためる（チャットのあとで答えるとは別）");
+ok(!C.listLater().some((x) => x.q && x.q.kind === "review"), "チャットの「あとで答える」には入らない");
+const rep2 = C.answerReviews([fin.id], "序盤は状況見て殴るか決めて", { noAi: true });
+ok(/リスクとメリット/.test(rep2) && R.reviewOf(fin.id).done && !R.reviewOf(fin.id).stock, "選んだ振り返りにまとめて答える：教えとして覚え、話したにする");
+const ids2 = R.loadReviews().map((g) => g.id);
+ok(R.dropReviews([ids2[0]]) === 1 && R.loadReviews().length === ids2.length - 1, "選んで消す");
+ok(R.dropAllReviews() >= 1 && R.loadReviews().length === 0, "全部消す");
+// チャットの「あとで答える」：まとめて答える・全部消す
 C.askCpu({ kind: "cpufb", qk: "x1", keys: [C.ALL_ME], q: "CPUの動きはどうだった？" });
 C.stockOpenChat();
-const ids = C.listLater().map((x) => x.id);
-ok(C.answerManyLater(ids, "よかった") >= 1 && C.listLater().some((x) => x.q.kind === "review"), "選んだものにまとめて答える（振り返りは1つずつ）");
-ok(C.dropAllLater() >= 1 && C.listLater().length === 0, "全部消す");
+ok(C.answerManyLater(C.listLater().map((x) => x.id), "よかった") >= 1, "あとで答える：選んだものにまとめて答える");
+C.askCpu({ kind: "cpufb", qk: "x2", keys: [C.ALL_ME], q: "CPUの攻撃はどうだった？" });
+C.stockOpenChat();
+ok(C.dropAllLater() >= 1 && C.listLater().length === 0, "あとで答える：全部消す");
 ok(R.reviewOn() && !R.setReviewOn(false) && !R.reviewOn(), "振り返りのオンオフ");
 console.log(fail ? `NG ${fail}` : "ALL OK");
 process.exit(fail ? 1 : 0);

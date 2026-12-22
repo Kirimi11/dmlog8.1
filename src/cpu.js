@@ -12,7 +12,7 @@ import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnsw
 import { parseAskOrder } from "./cpuOrder.js";
 import { readAnswer, findCardsIn, aliasOf, REASON_LABEL, POS, exFx, exLabel, spreadLabel } from "./cpuAnswer.js";
 import { laterAdd, laterDone, laterHasQk, laterList } from "./cpuLater.js";
-import { turnText, actText, reviewLaterItem } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
+import { turnText, actText, markReview } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 import { isCpuQuestion, recallAnswer, recallPresets } from "./cpuRecall.js";
 import { demoExOf, demoLabel, reasonEffects, REASON_OPTS } from "./cpuDemo.js";
 import { comboChargeFx, comboUseFx, routeKey } from "./cpuCombo.js";
@@ -1133,7 +1133,7 @@ export function answerManyLater(ids, text, opts = {}) {
   let n = 0;
   (ids || []).forEach((id) => {
     const it = listLater().find((x) => x.id === id);
-    if (!it || (it.q && it.q.kind === "review")) return;
+    if (!it) return;
     answerLater(id, "", t, opts);
     n++;
   });
@@ -1146,14 +1146,17 @@ export function dropManyLater(ids) {
   chatNotify();
 }
 // 対戦後の振り返り（cpuReview.js）：「あとで答える」にためる・ターンごとに話し合う
-export function stockReview(G, keys = []) {
+export function stockReview(G) {
   if (!G) return false;
-  const all = loadProfiles();
-  const ks = [...new Set([...keys.filter(Boolean), ALL_ME])];
-  const ok = laterAdd(ks.map((k) => prof(all, k, k.startsWith("自分："))), reviewLaterItem(G));
-  saveProfiles(all);
-  chatNotify();
-  return ok;
+  return !!markReview(G.id, { stock: Date.now() });
+}
+// 振り返りでまとめて答える：1つの言葉を教えとして覚え、選んだ振り返りは話し終えたにする
+export function answerReviews(ids, text, opts = {}) {
+  const t = String(text || "").trim();
+  if (!t || !(ids || []).length) return "";
+  const reply = teachCpu(t, opts);
+  ids.forEach((id) => markReview(id, { done: Date.now(), stock: 0 }));
+  return reply;
 }
 // 振り返りでのあなたの言葉：「なぜ？」「どう考えた？」はそのターンの考えを答え、ほかはアドバイスとして教える（チャットと同じ読み方。わからなければ聞き返す）
 export function discussTurn(G, T, th, text, opts = {}) {

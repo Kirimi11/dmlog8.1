@@ -3,7 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## これまでのまとめ（くわしくは git log）
-- 12-22 対戦後の振り返り（branch claude/cpu-review、claude/cpu-teach-judge の上・未本番）：CPUの画面の trace がターンごとの盤面（手札・マナ・場・シールド・相手の場）とした事を src/cpuReview.js（dmlog_cpu_review、8対戦）に残し、あなたの画面が対戦の終わりに CpuReview.jsx を出す（オンオフ dmlog_cpu_review_on）。ターンごとに「なぜ？」は考え（狙い・候補と勝率）を答え、アドバイスは teachCpu（cpu.js discussTurn）。「あとでにする」で「あとで答える」に kind review。あとで答える：選んでまとめて答える・選んで消す・全部消す。テスト tools/cpu-review-test.mjs。
+- 12-22 対戦後の振り返り（branch claude/cpu-review、claude/cpu-teach-judge の上・未本番）：CPUの画面の trace がターンごとの盤面（手札・マナ・場・シールド・相手の場）とした事を src/cpuReview.js（dmlog_cpu_review、8対戦）に残し、あなたの画面が対戦の終わりに CpuReview.jsx を出す（オンオフ dmlog_cpu_review_on）。ターンごとに「なぜ？」は考え（狙い・候補と勝率）を答え、アドバイスは teachCpu（cpu.js discussTurn）。チャットとは別の「振り返り」画面（ReviewScreen。デッキの画面のタイル、オンオフ・あとで＝stock・選んでまとめて答える／消す・全部消す）。チャットの「あとで答える」にも、まとめて答える・選んで消す・全部消す。テスト tools/cpu-review-test.mjs。
 - 12-22 CPUへの教えの意図を汲み取る（branch claude/cpu-teach-judge・未本番）：判断の教え（状況を見て・リスクとメリット・意味もなく・不用意に）は atk judge 1つ（cpu.js atkMerit で殴る得と損をその場の材料（速攻・とどめの見え方・相手の盤面と手札と型・倒される・守りのブロッカー）で比べ、くせでは攻撃しない・先読みも止めない）。「2ターン目など」は例・理由は条件にしない・1つの教えで食いちがう決まりを作らない・言い直しで直前の同じ種類の決まりを置きかえる。Gemini に会話の流れと今の決まりを渡して意味を読み直す（aiUnderstandChat。自信がなければ決まりを作らず聞き返す）・覚えていることを聞くで見つからない時も Gemini で答える（aiRecallChat）。何も読めない教えは聞き返す。デッキの画面に「CPUとチャット」（CPU機能を開いた端末）。テスト tools/cpu-teach3-test.mjs、全テストは cobuild・hunt6 だけ NG（以前から）、CPU対戦1戦OK。
 - 本番済み：main 19ab1c4（12-21・常在の自動化 12〜87回目まで）。手札を読むCPU、iPhone修正、次に使う候補・環境デッキCPU対戦も本番済み。
 - 本番待ち（利用者の「本番」待ち）：誘発の順番・ジャストダイバー・至高の魂、公開確認の止まり、ポイントタブ（サイコロなし）。

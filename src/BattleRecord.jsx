@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, MessageCircle, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { Bot, MessageCircle, History, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
@@ -12,6 +12,8 @@ import { mergeBoardData, mergeChat, mergeLocalExtra } from "./importMerge.js";
 const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScreen.jsx")));
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
+// 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
+const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
@@ -2523,6 +2525,7 @@ export default function BattleRecord() {
   // デッキタブ：最初は「対戦・一人回し・デッキ作成」を選ぶ画面（"home"）。デッキ作成の中はリスト／カード検索
   const [deckHub, setDeckHub] = useState("home");
   const [cpuChatOpen, setCpuChatOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [deckTopKey, setDeckTopKey] = useState(0); // 下の「デッキ」を押し直したら、中の画面（デッキの詳細など）も最初に戻す // "home" | "vs" | "solo" | "build" | "cpu"
   // 実験機能（CPU対戦）：設定でコードを入れた端末だけ、デッキの画面に「CPUと対戦」が出る
   const [labOk, setLabOk] = useState(() => labOn());
@@ -6992,7 +6995,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle]] : []),
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History]] : []),
           ];
           return (
             <>
@@ -7004,6 +7007,7 @@ export default function BattleRecord() {
                     key={k}
                     onClick={() => {
                       if (k === "cpuchat") return setCpuChatOpen(true);
+                      if (k === "review") return setReviewOpen(true);
                       setDeckHub(k);
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
@@ -7023,6 +7027,11 @@ export default function BattleRecord() {
             {cpuChatOpen && labOk && (
               <React.Suspense fallback={null}>
                 <CpuChatLazy onClose={() => setCpuChatOpen(false)} cards={[...new Set((deckLists || []).flatMap((d) => (d.cards || []).map((x) => x.n)))]} />
+              </React.Suspense>
+            )}
+            {reviewOpen && labOk && (
+              <React.Suspense fallback={null}>
+                <ReviewScreenLazy onClose={() => setReviewOpen(false)} cards={[...new Set((deckLists || []).flatMap((d) => (d.cards || []).map((x) => x.n)))]} />
               </React.Suspense>
             )}
             </>

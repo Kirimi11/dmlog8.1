@@ -1,10 +1,10 @@
 // 対戦後の振り返り（担当 cpurl。2026-12-22〜）：ターンごとに、その時の盤面（CPUの手札・マナ・場・シールド、相手の場）をスクショのように並べ、
 // CPUの考え（狙い・計画・候補と試し打ちの勝率・した事）を出す。ターンごとにアドバイスや「なぜ？」を送って話し合える（cpu.js の discussTurn）。
-// 「あとでにする」で「あとで答える」にためられる（stockReview）。データは cpuReview.js。
+// 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useState } from "react";
 import { palette } from "./cards.jsx";
-import { reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn } from "./cpuReview.js";
-import { discussTurn, stockReview } from "./cpu.js";
+import { reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
+import { discussTurn, stockReview, answerReviews } from "./cpu.js";
 
 const sn = (n) => String(n || "").split("／")[0];
 
@@ -48,7 +48,7 @@ export function ReviewSwitch({ style = {} }) {
     <div style={{ display: "flex", alignItems: "center", gap: 8, ...style }}>
       <div style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
         <div style={{ fontSize: 13, fontWeight: 700 }}>対戦後の振り返り：{on ? "オン" : "オフ"}</div>
-        <div style={{ fontSize: 11, color: P.sub }}>{on ? "CPUと対戦が終わったら、ターンごとのCPUの考えと盤面を出します" : "対戦後に振り返りを出しません（「あとで答える」からは見られます）"}</div>
+        <div style={{ fontSize: 11, color: P.sub }}>{on ? "CPUと対戦が終わったら、ターンごとのCPUの考えと盤面を出します" : "対戦後に振り返りを出しません（この画面からは見られます）"}</div>
       </div>
       <button role="switch" aria-checked={on} aria-label="対戦後の振り返り" onClick={() => setOn(setReviewOn(!on))} style={{ flexShrink: 0, position: "relative", width: 52, height: 30, borderRadius: 15, border: "none", padding: 0, background: on ? P.accent : P.line, cursor: "pointer" }}>
         <span style={{ position: "absolute", top: 3, left: on ? 25 : 3, width: 24, height: 24, borderRadius: 12, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.3)" }} />
@@ -58,7 +58,7 @@ export function ReviewSwitch({ style = {} }) {
 }
 
 // id：振り返りの id（なければいちばん新しい対戦）。keys・meKeys・cards・cardAttr は教える（teachCpu）と同じ
-export default function CpuReview({ id = "", onClose, keys = [], meKeys = [], cards = [], cardAttr = null }) {
+export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], meKeys = [], cards = [], cardAttr = null }) {
   const P = palette();
   const G = (id && reviewOf(id)) || latestReview();
   const th = thinkOf(G);
@@ -72,18 +72,19 @@ export default function CpuReview({ id = "", onClose, keys = [], meKeys = [], ca
     const t = txt.trim();
     if (!t || !T) return;
     const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr });
+    markReview(G.id, { done: Date.now(), stock: 0 });
     setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: reply || "考えているよ。答えはチャットにも出るね。" }] }));
     setTxt("");
   };
   const stock = () => {
-    if (G && stockReview(G, keys)) setStocked(true);
+    if (G && stockReview(G)) setStocked(true);
     onClose && onClose();
   };
   const ths = T ? th[T.t] || [] : [];
   const aim = ths.filter((e) => e.aim).slice(-1)[0];
   const picks = ths.filter((e) => e.cands && e.cands.length > 1);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
+    <div style={{ position: "fixed", inset: 0, zIndex, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "86vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
           <b style={{ flex: 1, fontSize: 15 }}>対戦の振り返り{G && G.end ? `（CPUの${G.cpuWin ? "勝ち" : "負け"}）` : ""}</b>
@@ -135,5 +136,68 @@ export default function CpuReview({ id = "", onClose, keys = [], meKeys = [], ca
         )}
       </div>
     </div>
+  );
+}
+
+// 「振り返り」の画面（CPUとチャットとは別。デッキの画面の入口から）：対戦の一覧・オンオフ・あとで振り返るもの・まとめて答える／選んで消す／全部消す
+export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], cardAttr = null }) {
+  const P = palette();
+  const [, setN] = useState(0);
+  const [openId, setOpenId] = useState("");
+  const [sel, setSel] = useState(() => new Set());
+  const [bulk, setBulk] = useState("");
+  const [msg, setMsg] = useState("");
+  const list = [...loadReviews()].filter((g) => g.turns && g.turns.length).sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0) || (b.at || 0) - (a.at || 0));
+  const re = () => setN((n) => n + 1);
+  const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const btn = (c) => ({ padding: "5px 10px", borderRadius: 14, border: `1px solid ${c || P.line}`, background: "transparent", color: c || P.text, fontSize: 12, fontFamily: "inherit" });
+  return (
+    <>
+    <div style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(0,0,0,.35)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 520, height: "82vh", background: P.bg, color: P.text, borderRadius: "16px 16px 0 0", display: "flex", flexDirection: "column", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: `1px solid ${P.line}` }}>
+          <b style={{ flex: 1, fontSize: 15 }}>振り返り</b>
+          <button onClick={onClose} style={btn()}>閉じる</button>
+        </div>
+        <ReviewSwitch style={{ padding: "8px 14px", borderBottom: `1px solid ${P.line}` }} />
+        <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11.5, color: P.sub, lineHeight: 1.5 }}>CPUと対戦した後の、ターンごとの盤面とCPUの考えです。開いてターンごとにアドバイスや「なぜ？」を送ると、CPUが答えて覚えます。「あとで」にしたものが上に出ます。</div>
+          {msg && <div style={{ padding: "8px 10px", borderRadius: 10, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{msg}</div>}
+          {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30 }}>まだ振り返りはありません。CPUと対戦すると、ここにたまります。</div>}
+          {list.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${P.line}` }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((g) => g.id)))} style={btn()}>{sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}</button>
+                {sel.size > 0 && <button onClick={() => window.confirm(`選んだ${sel.size}件の振り返りを消しますか？`) && (dropReviews([...sel]), setSel(new Set()), re())} style={btn()}>選んだ{sel.size}件を消す</button>}
+                <button onClick={() => window.confirm(`振り返り${list.length}件を全部消しますか？`) && (dropAllReviews(), setSel(new Set()), re())} style={btn(P.accent)}>全部消す</button>
+              </div>
+              {sel.size > 0 && (
+                <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && (setMsg(`CPU：${answerReviews([...sel], bulk, { keys, meKeys, cards, attr: cardAttr }) || "覚えたよ。"}`), setSel(new Set()), setBulk(""), re()))} style={{ display: "flex", gap: 6 }}>
+                  <input value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={`選んだ${sel.size}件にまとめて答える`} aria-label="選んだ振り返りにまとめて答える" style={{ flex: 1, minWidth: 0, padding: "7px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+                  <button type="submit" disabled={!bulk.trim()} style={{ padding: "7px 14px", borderRadius: 18, border: "none", background: bulk.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit" }}>まとめて答える</button>
+                </form>
+              )}
+            </div>
+          )}
+          {list.map((g) => (
+            <div key={g.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${g.stock ? P.accent : P.line}` }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} aria-label="この振り返りを選ぶ" style={{ marginTop: 3 }} />
+                <span style={{ flex: 1, fontSize: 13.5, lineHeight: 1.5 }}>
+                  {reviewTitle(g)}
+                  <span style={{ display: "block", fontSize: 11, color: P.sub }}>{g.stock ? "あとで振り返る" : g.done ? "話した" : "まだ話していない"}</span>
+                </span>
+              </label>
+              <div style={{ display: "flex", gap: 6, marginTop: 6, justifyContent: "flex-end" }}>
+                <button onClick={() => setOpenId(g.id)} style={{ ...btn(P.accent), borderWidth: 1.5 }}>振り返る</button>
+                <button onClick={() => (dropReviews([g.id]), re())} aria-label="この振り返りを消す" style={btn()}>消す</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+    {openId && <CpuReview id={openId} zIndex={130} onClose={() => (setOpenId(""), re())} keys={keys} meKeys={meKeys} cards={cards} cardAttr={cardAttr} />}
+    </>
   );
 }
