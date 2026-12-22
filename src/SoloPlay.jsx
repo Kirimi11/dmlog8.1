@@ -10912,7 +10912,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.k === "ask" && !x.skipped) { const ar = askAuto(x.text, live.current, x); if (ar != null) { change(`条件「${x.text}」：${ar ? "満たす" : "満たさない"}`, () => {}); if (!ar) { let j = i + 1; while (j < steps.length && steps[j].ig === x.g) (steps[j] = { ...steps[j], skipped: true }), j++; } i++; continue; } } // 366：決められる条件は聞かずに進む
       if (x.k === "modes" && /【OCH:\d】/.test(x.text || "")) { // 364：「相手が選び、自分がそれを使う」選択肢（src/fx/c7.js の oppchoose）
         const om = String(x.text).match(/【OCH:(\d)】/);
-        steps[i] = { k: "fxc7", op: "oppchoose", options: x.options, once: om[1] === "1", pre: om[1] === "2" ? 2 : 0, key: String((f && f.name) || ""), text: String(x.text).replace(/【OCH:\d】/, "（相手が選び、自分が使う）"), ...(x.src != null ? { src: x.src } : {}) };
+        const bk = (y) => (Array.isArray(y) ? y.map(bk) : y && typeof y === "object" ? (y.f && y.f.nameOppSel ? (({ nameOppSel, ...rf }) => ({ ...y, f: rf, nameIn: ((fxRef.current && fxRef.current.oppSel) || []).slice() }))(y.f) : Object.fromEntries(Object.entries(y).map(([k2, v2]) => [k2, bk(v2)]))) : y); // eslint-disable-line no-unused-vars
+        // 391：選択肢の「選んだクリーチャー」は、いま選んである相手のカードの名前にしておく（相手が選んだあと自分の画面に戻ってくるため）
+        steps[i] = { k: "fxc7", op: "oppchoose", options: bk(x.options), once: om[1] === "1", pre: om[1] === "2" ? 2 : 0, key: String((f && f.name) || ""), text: String(x.text).replace(/【OCH:\d】/, "（相手が選び、自分が使う）"), ...(x.src != null ? { src: x.src } : {}) };
         continue;
       }
       // 先に飛ばすと決まった手順（ガチンコ・ジャッジに負けた時の「勝ったら」など）

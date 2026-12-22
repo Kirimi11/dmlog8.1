@@ -292,7 +292,7 @@ ok(!!ZD && ZD.f.dynMax === "grave" && (ZD.f.civ || []).includes("闇"), "魔王�
   const toy = ord("TOYザマス", "creature"), cy = ord("サイバー・ハンド", "spell"), bk = ord("雪精 バケラッタ", "creature");
   ok(cy.length === 2 && cy[0].k === "oact" && cy[0].to === "deck" && cy[0].shuf && cy[0].tapf === "untapped" && cy[1].special === "h3", "サイバー・ハンド：選んだ側が山札に加えてシャッフルし（照合9で自動に）、そのあと相手の画面で「カードを1枚引いてもよい」（順番どおり）");
   const ys = ord("ヤバスギル・ラップ", "spell");
-  ok(toy.length === 2 && toy[0].k === "oact" && toy[0].zone === "shield" && toy[0].bottom && (toy[1].special === "h3" || (toy[1].k === "oact" && toy[1].who === "top" && toy[1].to === "shield")) && !bk.some((x) => x.k === "opp") && ys[0].k === "opp", "「相手の〜を1つ選ぶ。相手はそれを〜に置く」は選んだ側が動かす（TOYザマス・雪精 バケラッタ）。「相手は〜してもよい」は相手が決めるので依頼のまま（ヤバスギル・ラップ）");
+  ok(toy.length === 2 && toy[0].k === "oact" && toy[0].zone === "shield" && toy[0].bottom && (toy[1].special === "h3" || (toy[1].k === "oact" && toy[1].who === "top" && toy[1].to === "shield")) && !bk.some((x) => x.k === "opp") && ys[0].k === "oact" && ys[1].k === "modes" && /【OCH:0】/.test(ys[1].text) /* 391：相手が決める選択は相手に選ばせる（oppchoose） */, "「相手の〜を1つ選ぶ。相手はそれを〜に置く」は選んだ側が動かす（TOYザマス・雪精 バケラッタ）。「相手は〜してもよい」は相手が決めるので依頼のまま（ヤバスギル・ラップ）");
   const lb = Q.qa8AllLabel({ cards: { 1: { n: "A" }, 2: { n: "B" } } }, [1, 2], "battle", "grave", (z) => ({ battle: "バトルゾーン", grave: "墓地", hand: "手札", deck: "山札の下" })[z], "灼熱波");
   const lh = Q.qa8AllLabel({ cards: { 1: { n: "A" } } }, [1], "hand", "deck", (z) => ({ hand: "手札", deck: "山札の下" })[z], "X");
   ok(lb === "相手の《灼熱波》の効果：《A》《B》をバトルゾーンから墓地へ" && lh === "相手の《X》の効果：1枚を手札から山札の下へ", "相手の「自身の〜をすべて」：ログに効果の名前と見えるカードの名前（手札→山札は名前を出さない）");
