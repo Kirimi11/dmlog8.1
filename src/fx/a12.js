@@ -138,7 +138,7 @@ export function fxa12Run(x, api) {
       const sf = api.spellFaceOf(s0.cards[id].c);
       if (!sf) return api.flash(`${nm(s0, id)}はツインパクトではないので唱えられません`, 3000), [];
       const cost = api.costOf(sf) || 0;
-      if (cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
+      if (!x.free && cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
       return [api.mkEff(id, s0.cards[id].n, [{ k: "self", to: "cast", spellSide: true, stay: true, src: id }], "spell")];
     }
     case "a12evoTop": {

@@ -384,6 +384,11 @@ export function fxaRun(x, api) {
       api.change(`効果：${x.text}`, (s) => void (s.maT = { t: s.turn }));
       return [];
     }
+    case "uaT": {
+      // 続き15：《下町のナポレたん》「次の自分のターンのはじめまで、すべてのクリーチャーはアンタップしているクリーチャーを攻撃でき、攻撃クリーチャーは、可能ならクリーチャーを攻撃する」：盤面の印（ua）。自分の分は SoloPlay の untapHit と攻撃先で見る
+      api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
+      return [];
+    }
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
