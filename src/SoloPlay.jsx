@@ -11304,8 +11304,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "flipcross": { // 続き7：魔導の剣聖など「このクリーチャーを《X》側に裏返し、そのクリーチャー（出たクリーチャー）にクロスしてもよい」
         const fc = s0.cards[x.src];
         const host = x.that != null ? x.that : fxRef.current && fxRef.current.by ? fxRef.current.by.id : null;
-        const other = oppCard(x.name);
+        const other = x.name ? oppCard(x.name) : fc && fc.c;
         if (!fc || !other || !s0.z.battle.includes(x.src) || host == null || !s0.z.battle.includes(host) || host === x.src) return flash("クロスできるクリーチャーがいないので、裏返しません", 2500), [];
+        if (!x.name) {
+          change(`効果：《${fc.n}》を《${s0.cards[host].n}》にクロス`, (s) => void (s.cards[x.src] = { ...s.cards[x.src], cross: host }));
+          return [];
+        }
         change(`効果：《${fc.n}》を《${other.n}》側に裏返し、《${s0.cards[host].n}》にクロス`, (s) => {
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c }, cross: host, tap: false };
         });

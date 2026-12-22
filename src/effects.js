@@ -2695,6 +2695,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^【JISHIN:(\d+):(\d+):(\d+)】。?$/))) return [{ k: "jishin", mul: +q[1], per: +q[2], brk: +q[3], text: `タップした枚数×${q[1]}以下のパワーの「飛行」を持たないクリーチャーをすべて破壊し、${q[2]}枚ごとに各プレイヤーは自身のシールドを${q[3]}つブレイク` }]; // 続き7：地震
     if (/^【XGMOVE】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", other: true }, cond: "クロスギアをクロスし直す自分の他のクリーチャー" }, { k: "xgmove", ifPrev: true, text: "クロスしてあったクロスギアをすべて、そのクリーチャーにクロスする" }]; // 続き7：アイス・メデューサ
     if (/^【RUBEL】。?$/.test(s)) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "frz", f: {}, tapf: null, cond: "エレメント", text: "相手のエレメントを1つ選ぶ（次の相手のターンのはじめにアンタップしない）" }, { k: "oact", who: "me", zone: "mana", n: 1, upTo: false, may: false, to: "frz", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードを1枚選ぶ（次の相手のターンのはじめにアンタップしない）" }]; // 続き7：ルベル・ゴル・ゲルス
+    if (/^このクロスギアを(?:コストを支払わずに)?そのクリーチャーにクロスしてもよい。?$/.test(s)) return [{ k: "flipcross", name: null, may: true, text: "このクロスギアをそのクリーチャーにクロスする" }]; // 続き7：聖竜鎧 シデンズ・ソウル
     if (/^【JORA】。?$/.test(s)) return [{ k: "jora", text: "相手のクリーチャーがそのバトルに負けたら、それと同じコストの相手のクリーチャーをすべて山札の一番下へ" }]; // 続き7
     if (/^【JINGI】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "jingi", text: "相手は自身のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" }]; // 続き7：仁義無き戦い（SoloPlay：相手の画面で相手が選んでバトル）
     if ((q = s.match(/^【CIVSLAY:(光|水|闇|火|自然)】。?$/))) { // 続き7：道連人形スイムチャッピー（自分の分はここで、相手の分は相手の画面で）
