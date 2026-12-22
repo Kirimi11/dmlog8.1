@@ -6545,14 +6545,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (allyOnceRef.current[key]) return;
           allyOnceRef.current[key] = 1;
         }
-        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
+        const atkSrc = (y) => ({ ...y, src: y.atk ? aid : w, ...(y.k === "modes" && Array.isArray(y.options) ? { options: y.options.map((o) => ({ ...o, steps: (o.steps || []).map((z) => (z.atk ? { ...z, src: aid } : z)) })) } : {}) }); // 続き13：選択肢の中の攻撃クリーチャーへの手順（御代紅海）
+        effs.push(mkEff(w, wc.n, d.steps.map(atkSrc), "attack", { id: aid }));
       });
     });
     // 担当 a（2回目）：攻撃するクリーチャーにクロス（装備）しているクロスギア・ウエポンの「これをクロスした（装備した）クリーチャーが攻撃する時」
     s0.z.battle.forEach((w) => {
       const wc = s0.cards[w];
       if (!wc || !wc.c || wc.cross !== aid) return;
-      eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
+      // 続き13：《風刃 カミカゼ・スピリット》もクロスしていれば、《雷刃 ブシドー・スピリット》の能力で破壊される時、かわりにとどまる
+      const kami = /ブシドー・スピリット/.test(wc.n || "") && s0.z.battle.some((g) => g !== w && s0.cards[g] && s0.cards[g].cross === aid && /カミカゼ・スピリット/.test(s0.cards[g].n || ""));
+      eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => (kami && y.k === "self" && y.atk && y.to === "grave" ? { k: "note", text: "《風刃 カミカゼ・スピリット》もクロスしているので、墓地に置かれるかわりにバトルゾーンにとどまる", ifPrev: y.ifPrev } : { ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
     });
     // オーラ：攻撃するクリーチャーに付いているオーラの「これを付けたクリーチャーが攻撃する時」
     effs.push(...auraEffs(aid, "attack", s0));
@@ -9745,7 +9748,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (noEnter) mainEffs.length = 0;
     if (alt && alt.s6then && alt.s6then.length && mode === "creature" && !noEnter) extra.push(mkEff(id, name, alt.s6then.map((x) => ({ ...x, src: id })), "creature")); // 担当 s6：代わりの支払いの「そうしたら、〜」
     // 担当 s4：能力・効果を無視するカード（ゲンムエンペラーなど）があれば、出た時の能力・呪文の効果は使わない（呪文は墓地へ置くだけ）
-    const igBy = opt.auto && (mode === "creature" || mode === "spell") ? s4IgnoreBy(id, mode) : null;
+    let igBy = opt.auto && (mode === "creature" || mode === "spell") ? s4IgnoreBy(id, mode) : null;
+    // 続き13：相手の《超神星マーキュリー・ギガブリザード》（メテオバーン：下のカード1枚を墓地に置き、呪文を実行せず墓地へ）・《王来文具ケシキング》（相手のターン中：山札の下に置いて呪文の効果を無視）
+    // （仮）使うかは相手が決めるが、相手の画面に聞けないので、コスト5以上の呪文の時に使うことにする（消王ケシカスと同じ）
+    if (!igBy && opt.auto && mode === "spell" && vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && live.current.cards[id]) {
+      const c0 = live.current.cards[id].c || {};
+      const sc = isSpell(c0) ? c0 : spellFaceOf(c0) || c0;
+      if ((costOf(sc) || 0) >= 5) {
+        const ob = oppSnapRef.current.battle;
+        const isOk = (b) => b && typeof b === "object" && b.n && !b.sl && !b.na;
+        const eOf = (b) => String((oppCard(b.n) || {}).e || "").normalize("NFKC");
+        const mi = ob.findIndex((b) => isOk(b) && (b.un || []).length && /メテオバーン[:：]プレイヤーが呪文を実行する時、かわりにこのクリーチャーの下にあるカードを1枚墓地に置き、その実行するカードを持ち主の墓地に置いてもよい/.test(eOf(b)));
+        const ki = mi >= 0 || vsTurnRef.current === "opp" ? -1 : ob.findIndex((b) => isOk(b) && /相手のターン中、相手の呪文の効果が実行される時、「?ノーン!!」?と叫びながらこのクリーチャーを山札の下に置いてもよい/.test(eOf(b)));
+        if (mi >= 0) {
+          igBy = `相手の《${ob[mi].n}》（メテオバーン）`;
+          vsOact({ k: "oact", who: "none", zone: "battle", n: 0, to: "none", special: "c8", rop: "mbUnder", cnt: 1, f: {}, text: `《${ob[mi].n}》のメテオバーン：下のカード1枚を墓地に置く` }, `相手の《${ob[mi].n}》`, [mi]);
+        } else if (ki >= 0) {
+          igBy = `相手の《${ob[ki].n}》（「ノーン!!」）`;
+          vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "deck", bottom: true, text: `《${ob[ki].n}》の効果：このクリーチャーを山札の下に置く` }, `相手の《${ob[ki].n}》`, [ki]);
+        }
+      }
+    }
     if (igBy) {
       flash(`${igBy}の効果で、《${name}》の${mode === "spell" ? "呪文の効果" : "能力"}は無視されます`, 4000);
       if (mode === "creature") mainEffs.length = 0;
@@ -10122,6 +10145,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         list = list.filter((e) => !ents.includes(e));
         vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${ob[ki].n}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${ob[ki].n}》`, [ki]);
         if (!list.length) return list;
+      }
+    }
+    // 続き13：相手の《超神星ヴァルカン・アンチャンス》「メテオバーン1：相手のクリーチャーが出て、その能力がトリガーする時、かわりに下のカード1枚を墓地に置く。そうした場合、その能力はトリガーしない」（下にカードがある間・1体出るごとに1枚）
+    if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+      const ob = oppSnapRef.current.battle;
+      const vi = ob.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && (b.un || []).length && /メテオバーン1[:：]相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりにこのクリーチャーの下にあるカード1枚を墓地に置く/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
+      if (vi >= 0) {
+        const srcs = [...new Set(list.filter((e) => e && e.kind === "creature" && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c)).map((e) => e.src))].slice(0, (ob[vi].un || []).length);
+        const ents = list.filter((e) => e && e.kind === "creature" && srcs.includes(e.src));
+        if (ents.length) {
+          flash(`相手の《${ob[vi].n}》のメテオバーンで、${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力はトリガーしない`, 4000);
+          list = list.filter((e) => !ents.includes(e));
+          vsOact({ k: "oact", who: "none", zone: "battle", n: 0, to: "none", special: "c8", rop: "mbUnder", cnt: srcs.length, f: {}, text: `《${ob[vi].n}》のメテオバーン：下のカード${srcs.length}枚を墓地に置く` }, `相手の《${ob[vi].n}》`, [vi]);
+          if (!list.length) return list;
+        }
       }
     }
     const onB = (re) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));

@@ -53,7 +53,7 @@ function extraC8(s, ctx) {
   if (/^[^。]{1,30}?を召喚する時、マナゾーンにあるこのカードをすべての文明を持つかのようにタップしてもよい$/.test(s)) return [{ k: "note", text: `（マナゾーンにある時の能力：${s}）` }];
   if ((m = s.match(/^キッカー\[([^\]]*)\]$/))) return [{ k: "note", text: `（キッカー[${m[1]}]：唱える時に追加で支払ったら、続くOD能力も使う。支払ったかどうかは手で確認）` }];
   // 「《X》以外のクリーチャーのカード名を1つ選ぶ」（あたりポンの助）
-  if (/^(?:《[^》]+》以外の)?クリーチャーのカード名を1つ選ぶ$/.test(s)) return [{ k: "note", memo: true, text: `${s}（選んだ名前はアプリでは覚えないので、相手に伝えるかメモしてください）` }];
+  if ((m = s.match(/^(?:《([^》]+)》以外の)?クリーチャーのカード名を1つ選ぶ$/))) return [{ k: "modes", declName: true, ...(m[1] ? { declNot: m[1] } : {}), declKeep: true, n: 1, text: "クリーチャーの名前を1つ選ぶ（その名前のクリーチャーの能力は無視される）", options: [{ text: "（名前を選ぶ）", steps: [] }] }]; // 続き13：あたりポンの助（declN と s4IgnoreBy。エモーショナル・ハードコアと同じ）
   // 「そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」（を）与える」（スクランブル・チャージャー）：直前の「次に召喚するクリーチャーのコストを少なくする」に印を付ける
   if (/^そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」を?与える$/.test(s)) return [{ k: "fxc8", op: "nextsa", text: "次に召喚したそのクリーチャーに、このターン「スピードアタッカー」を与える" }];
   // 「奇数または偶数を選ぶ」（ワダユメ＝縛＝ノミコト）
@@ -400,6 +400,15 @@ export function fxc8Recv(m, api) {
       if (!s0.atk) return fl("攻撃中ではないので、中止するものはありませんでした");
       api.change(`${by}の効果：${nm(s0, s0.atk.id)}の攻撃を中止する`, (s) => (s.atk = null));
       return fl("攻撃が中止されました");
+    }
+    case "mbUnder": {
+      // 続き13：自分の《超神星ヴァルカン・アンチャンス》のメテオバーン（相手のクリーチャーが出た時の能力をトリガーさせないかわりに、下のカードを墓地へ）
+      const vid = ids[0] != null ? ids[0] : zone.find((id) => s0.cards[id] && /ヴァルカン・アンチャンス/.test(s0.cards[id].n || ""));
+      const un = vid != null ? s0.cards[vid].under || [] : [];
+      const k = Math.min(un.length, Math.max(1, +m.cnt || 1));
+      if (!k) return fl("下にカードがないので、墓地に置くカードはありませんでした");
+      api.change(`メテオバーン：${nm(s0, vid)}の下のカード${k}枚を墓地に置く`, (s) => { const u0 = s.cards[vid].under || []; const out = u0.slice(-k); s.cards[vid] = { ...s.cards[vid], under: u0.slice(0, -k) }; out.forEach((u) => api.place(s, u, "grave", { noExl: true })); });
+      return api.flash(`メテオバーン：${nm(s0, vid)}の下のカード${k}枚を墓地に置き、相手のクリーチャーの出た時の能力はトリガーしなかった`, 4000);
     }
     case "topshield": {
       if (!s0.z.deck.length) return fl("山札がないので、シールド化できませんでした");
