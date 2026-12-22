@@ -8990,6 +8990,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
       if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn }; // 408：どこから召喚したか（陰陽の舞）
       s.useLog = { t: s.turn, ids: [...(s.useLog && s.useLog.t === s.turn ? s.useLog.ids || [] : []), id] }; // 409：このターンに実行したカード
+      if (mode === "spell" && s.cards[id]) s.castN = { ...(s.castN || {}), [s.cards[id].n]: ((s.castN || {})[s.cards[id].n] || 0) + 1 }; // 414：このゲームで唱えた回数（名前ごと）
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
       if (alt && alt.onceKey) s.zsOnce = { ...(s.zsOnce || {}), [alt.onceKey]: s.turn }; // 「各ターンに1度」使った
       if (alt && alt.zsTuse && s.zsT) s.zsT = { ...s.zsT, used: (s.zsT.used || 0) + 1 }; // 常在2：効果で得たマナゾーンからの召喚の回数
@@ -10652,6 +10653,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^そのクリーチャーと同じコストを持つ自分の他のクリーチャーがなければ$/.test(t) && st && st.that != null && s0.cards[st.that]) { const tc = costOf(s0.cards[st.that].c); return !s0.z.battle.some((b) => b !== st.that && s0.cards[b] && s0.cards[b].c && s0.cards[b].up !== false && isCreature(s0.cards[b].c) && costOf(s0.cards[b].c) === tc); } // 374：ヨビニオン・ハルカス
       if (/^それがこのターン破壊された自分の1体目のクリーチャーなら$/.test(t) && st && st.that != null) return !!(s0.desT && s0.desT.t === s0.turn && (s0.desT.ids || [])[0] === st.that); // 389：命の灯を枯らすカタナ
       if ((m = t.match(/^(?:その|この)ターン、自分の(光|水|闇|火|自然)の、クリーチャーまたは呪文を合計(\d+)枚以上実行しているなら$/))) return ((s0.useLog && s0.useLog.t === s0.turn ? s0.useLog.ids : []) || []).filter((u) => s0.cards[u] && s0.cards[u].c && civsOf(s0.cards[u].c).includes(m[1])).length >= +m[2]; // 409：真理銃 エビデンス
+      if ((m = t.match(/^この呪文が、このゲーム中はじめて自分が唱えた《(.+)》なら$/))) return ((s0.castN || {})[m[1]] || 0) <= 1; // 414：♪ハックより 一時ずらして じゅうとなな
+      if (/^シールドが1つもないプレイヤーがいて、追加ターン中ではない/.test(t)) { const os = oppSnapRef.current ? oppZoneN(oppSnapRef.current, "shield") : null; return (!s0.z.shield.length || os === 0) && !(s0.inXT != null && s0.inXT === s0.turn); } // 414：鬼ヶ王魔 エンド・ジャオウガ
       if (/^自分のマナゾーンから召喚していたら$/.test(t) && sc) return sc.sumFrom === "mana" && sc.sumT === s0.turn; // 408：陰陽の舞
       if (/^B・A・D・S \d+でコストを\d+少なくして唱えた$/.test(t) && sc) return sc.bads === s0.turn; // 403：B・A・D・S で唱えたか
       if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
