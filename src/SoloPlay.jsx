@@ -11048,6 +11048,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}は、このターン墓地から使える（コストは支払う）`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], gUseT: s.turn })));
           return [];
         }
+        if (x.op === "gacha") { // 続き5：ドギラゴン・ガチャ／ドキンダム・ガチャ（6つの結果からランダムに1つ。サイコロと同じ）
+          const i = Math.floor(Math.random() * (x.faces || []).length);
+          const fc = (x.faces || [])[i];
+          if (!fc) return [];
+          change(`${x.name}・ガチャ：${i + 1}「${fc.label}」`, () => {});
+          return [{ k: "modes", n: 1, text: `${x.name}・ガチャの結果：${i + 1}`, options: [{ text: fc.label, steps: fc.steps.map((y) => ({ ...y, src: x.src })) }] }];
+        }
         if (x.op === "useEtb") { // 398：選んだ相手のクリーチャーの「出た時」の能力を、自分が使う
           const ns = ((fxRef.current && fxRef.current.oppSel) || []).filter((n) => oppCard(n));
           const st = ns.flatMap((n) => cipAbilities(oppCard(n)).flatMap((ab) => ab.steps || [])).map((y) => ({ ...y, src: x.src }));
