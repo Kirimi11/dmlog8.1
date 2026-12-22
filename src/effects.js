@@ -2313,6 +2313,8 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  if (/^シールドを要塞化している城を1枚選び、その城を持ち主の手札に戻す。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, either: true, to: "hand", bottom: false, f: { type: "城" }, cond: "シールドを要塞化している城（どちらのものでも）" }]; // 続き9：ルナ・ミステリーマンション
+  if (/^自分のマナゾーンにあるクリーチャーの数と同じまたはそれ以下のコストを持つカードをバトルゾーンから1枚選び、持ち主の手札に戻す。?$/.test(String(s0 || "").trim())) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, either: true, to: "hand", bottom: false, f: { dynMax: "manaW:クリーチャー" }, cond: "マナゾーンのクリーチャーの数以下のコストのカード（どちらのものでも）" }]; // 続き9：ルナ・ミステリーマンション
   if (/^相手のシールドをすべて墓地に置き、6枚以上置いた場合、相手の「ブロッカー」を持つクリーチャーをすべて破壊し、3枚以上置いた場合、相手のシールドをすべてブレイクする。?$/.test(String(s0 || "").trim())) return [{ k: "fxa", op: "oppShCount", text: "相手のシールドの数を数える" }, { k: "oact", who: "all", zone: "shield", n: 99, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "相手のシールドすべて", text: "相手のシールドをすべて墓地に置く" }, { k: "ask", neg: false, text: "相手のシールドを6枚以上墓地に置いた場合", g: 97911 }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", kw: "ブロッカー" }, tapf: null, cond: "「ブロッカー」を持つクリーチャー", text: "相手の「ブロッカー」を持つクリーチャーをすべて破壊する", ig: 97911 }, { k: "note", text: "（3枚以上置いた場合の「相手のシールドをすべてブレイクする」は、シールドが残っていれば手でブレイク）" }]; // 続き9：超無限神星アポロヌス・アガペリオス
   if (/^このフィールドを《[^》]+》側にする。?$/.test(String(s0 || "").trim())) return [{ k: "flipself", may: false, untap: false, text: String(s0 || "").trim().replace(/。$/, "").replace(/側にする$/, "側に裏返す") }]; // 続き9：自由の王道 桃天守閣
   if (/^その後、それ以外のカードを好きな順序で自分の山札の一番下に置く。?$/.test(String(s0 || "").trim())) return [{ k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true }]; // 続き9：真実の名 ゼッキョウ・サイキョウ
