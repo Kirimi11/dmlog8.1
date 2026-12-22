@@ -10711,6 +10711,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
         return fxd6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), stackOnShield });
       case "fxa":
+        if (x.op === "trial") { // 553：神の試練：コストが同じカードが2枚出るまで表向きにし、すべて手札へ。山札をすべて表向きにしたら追加ターン
+          const seen = new Set();
+          const out2 = [];
+          let dup = false;
+          for (const id of s0.z.deck) { out2.push(id); const k2 = costOf(s0.cards[id].c) || 0; if (seen.has(k2)) { dup = true; break; } seen.add(k2); }
+          change(`効果：山札の上から${out2.length}枚を表向きにして手札に加える（${out2.map((id) => `《${s0.cards[id].n}》`).join("")}）${dup ? "" : "。山札をすべて表向きにしたので、このターンの後に自分のターンを追加し、山札がなくても負けない"}`, (s) => { out2.forEach((id) => s.z.deck.includes(id) && place(s, id, "hand")); if (!dup) (s.xturn = (s.xturn || 0) + 1), (s.noDeckLose = true); });
+          return [];
+        }
+        if (x.op === "dart") { // 552：ラッキー・ダーツ：相手が選ぶ自分のシールド1つ（裏向きなので見ないで選ぶのと同じ：ランダム）を見る
+          if (!s0.z.shield.length) return flash("シールドがありません", 2500), [];
+          const sid = s0.z.shield[Math.floor(Math.random() * s0.z.shield.length)];
+          change(`効果：相手が選んだシールド（${s0.z.shield.indexOf(sid) + 1}つ目）を見る：《${s0.cards[sid].n}》`, (s) => { s.z.shield = s.z.shield.filter((y) => y !== sid); s.z.look = [...s.z.look, sid]; });
+          return [];
+        }
         if (x.op === "flare") { // 547：悪魔神フレアスポーン：表向きの2枚がすべてクリーチャーで、コストの合計が捨てたカードのコスト以下なら出す。そうでなければ手札へ
           const mv = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.grave.includes(id));
           const dis = mv.length ? mv[mv.length - 1] : s0.z.grave[s0.z.grave.length - 1];

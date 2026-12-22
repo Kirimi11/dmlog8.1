@@ -416,6 +416,9 @@ function cleanText0(e) {
   t = t.replace(/(すべて火のカードであれば、)このクリーチャーはそのターン、タップされていないクリーチャーを攻撃できる。/g, "$1このターン、このクリーチャーはアンタップしているクリーチャーを攻撃できる。"); // 438：勇王の化身ダイカイザン
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
+  t = t.replace(/自分のマナゾーンにあるカードの枚数以下のコストを持つクリーチャーをすべて、自分の墓地からタップして出す。それらのクリーチャーが出てそれらの能力がトリガーする時、かわりにそれらの能力はトリガーしない。/g, "【MEISEI】。"); // 554：冥逝邪夢
+  t = t.replace(/コストが同じカードが2枚出るまで、自分の山札の上からカードを表向きにする。(?:\n)?こうして自分の山札をすべて表向きにした場合、このターンの後に自分のターンを追加し、残りのゲーム中、自分の山札のカードが1枚もなくても、自分はゲームに負けない。(?:\n)?表向きにしたカードをすべて手札に加える。/g, "【TRIAL】。"); // 553：神の試練
+  t = t.replace(/自分のシールドを1つ相手に選ばせ、見る。その中から、呪文を好きな数、コストを支払わずに唱えてもよい。/g, "【DART】。"); // 552：ラッキー・ダーツ
   t = t.replace(/その中から《バイオレンス・ヘヴン》または《ゴッド・ブリンガー》または《ゴッド・サーガ》のいずれか1枚を選んでもよい。山札をシャッフルする。その後、その呪文をコストを支払わずに唱えてもよい。/g, "【SAGACAST】。その後、山札をシャッフルする。"); // 551：創造神サガ
   t = t.replace(/自分の《ゴッド・ルピア》、《ブラッディ・ドラグーン》、《封魔魂具バジル》の3体を破壊する。/g, "【RUPIA3】。"); // 550：ゴッド・ルピア
   t = t.replace(/そうした場合、自分の山札とシールドを見る。自分の山札、マナゾーン、手札、シールドのいずれかから、《破壊神デス》を1体、バトルゾーンに出してもよい。/g, "そうした場合、【RUPIA】。"); // 550：ゴッド・ルピア（4つのゾーンから）
@@ -3002,6 +3005,9 @@ export function parseSentence2(s, ctx) {
       const no = parseBody("バトルゾーンに自分の《神聖牙 UK パンク》がなければ、カードを1枚引く。")[0];
       return [yes, ...[ob("battle", "バトルゾーン"), ob("mana", "マナゾーン"), ob("shield", "シールドゾーン")].map((x) => ({ ...x, ig: yes.g })), no, { k: "modes", n: 1, ig: no.g, text: "相手のカードを1枚、バトルゾーン、マナゾーン、またはシールドゾーンから選び、山札の一番下に置かせる（どのゾーンから選ぶか）", options: [["battle", "バトルゾーン"], ["mana", "マナゾーン"], ["shield", "シールドゾーン"]].map(([z, nm]) => ({ text: nm, steps: [ob(z, nm)] })) }];
     } // 464：トンギヌスの槍
+  if (/^【MEISEI】。?$/.test(String(s))) return [{ k: "all", from: "grave", to: "battle", bottom: false, tap: true, may: false, noEtb: true, f: { type: "クリーチャー", dynMax: "mana" }, cond: "マナゾーンにあるカードの枚数以下のコストを持つクリーチャー（出た時の能力はトリガーしない）" }]; // 554
+  if (/^【TRIAL】。?$/.test(String(s))) return [{ k: "fxa", op: "trial", text: "コストが同じカードが2枚出るまで山札の上から表向きにし、すべて手札に加える" }]; // 553
+  if (/^【DART】。?$/.test(String(s))) return [{ k: "fxa", op: "dart", text: "自分のシールドを1つ相手に選ばせ、見る" }, { k: "pick", from: "look", n: 99, upTo: true, may: true, to: "cast", f: { type: "呪文" }, cond: "呪文（コストを支払わずに唱える）" }, { k: "rest", to: "shield", bottom: false, shuffle: false, ordered: false }]; // 552
   if (/^【SAGACAST】。?$/.test(String(s))) return [{ k: "pick", from: "deck", n: 1, upTo: false, may: true, to: "cast", ifPrev: true, bottom: false, tap: false, f: { nameIn: ["バイオレンス・ヘヴン", "ゴッド・ブリンガー", "ゴッド・サーガ"] }, cond: "《バイオレンス・ヘヴン》《ゴッド・ブリンガー》《ゴッド・サーガ》のいずれか（コストを支払わずに唱える）" }]; // 551
   if (/^【RUPIA3】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 3, upTo: false, may: true, to: "grave", bottom: false, tap: false, difName: true, f: { nameIn: ["ゴッド・ルピア", "ブラッディ・ドラグーン", "封魔魂具バジル"] }, cond: "《ゴッド・ルピア》《ブラッディ・ドラグーン》《封魔魂具バジル》（3体そろえて破壊）" }]; // 550
   if (/^【RUPIA】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", from4: "shield", n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { name: "破壊神デス" }, cond: "《破壊神デス》（山札・マナゾーン・手札・シールドから）" }]; // 550
