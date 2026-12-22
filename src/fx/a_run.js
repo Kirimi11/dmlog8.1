@@ -100,6 +100,31 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "heartKeep": {
+      // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
+      const mv = ((api.cur && api.cur.moved) || []).slice();
+      api.change("効果：残すクリーチャーを選んだ", (s) => { s.heartKeep = mv; });
+      return [];
+    }
+    case "heartRest": {
+      // 続き9：ジョーカーズの心絵：残すもの以外の自分のクリーチャーとタマシードをすべて山札に加えてシャッフルし、その枚数だけ山札の上からシールド化する
+      const keep = [...(s0.heartKeep || []), ...((api.cur && api.cur.moved) || [])];
+      const ids = s0.z.battle.filter((id) => !keep.includes(id) && s0.cards[id] && s0.cards[id].c && /クリーチャー|タマシード/.test(s0.cards[id].c.t || ""));
+      api.change(`効果：${x.text}`, (s) => {
+        delete s.heartKeep;
+        ids.forEach((id) => s.z.battle.includes(id) && api.place(s, id, "deck", { noExl: true }));
+        for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
+        for (let k = 0; k < ids.length && s.z.deck.length; k++) api.place(s, s.z.deck[0], "shield", { noExl: true });
+      });
+      return [];
+    }
+    case "tapExceptMoved": {
+      // 続き9：テライグニス・アクアエル：選んだクリーチャー以外の自分のクリーチャーをすべてタップする
+      const mv = (api.cur && api.cur.moved) || [];
+      const ids = s0.z.battle.filter((id) => !mv.includes(id) && s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && /クリーチャー/.test(s0.cards[id].c.t || "") && !s0.cards[id].tap);
+      if (ids.length) api.change(`効果：${x.text}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true })));
+      return [];
+    }
     case "keepOppSel": {
       // 続き9：王家の秘宝：この効果で選んだ相手のカードの名前を、このカードに覚える（離れた時に使う）
       const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
