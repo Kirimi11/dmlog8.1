@@ -851,7 +851,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;
-  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3) || (hasLine(id, /相手のターン中、相手が自分の他のクリーチャーを選ぶ時、可能ならこのクリーチャーを選ぶ/) && vs && vsTurnRef.current === "opp")); // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ・パス・オクタン（相手のターン中だけ）
+  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3) || (hasLine(id, /相手のターン中、相手が自分の他のクリーチャーを選ぶ時、可能ならこのクリーチャーを選ぶ/) && vs && vsTurnRef.current === "opp") || (c(id).bt === st.turn && hasLine(id, /このクリーチャーがバトルゾーンに出た時、そのターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/))); // 428：ギギギのギタロー（出たターンだけ） // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ・パス・オクタン（相手のターン中だけ）
   const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && (hasLine(id, /(?:^|\n)相手が(?:クリーチャー|バトルゾーンのカード|バトルゾーンにあるクリーチャー)を選ぶ時、かわりに自分が選ぶ/) || ((q) => !!q && room.os != null && st.z.shield.length + room.os <= +q[1])(String((c(id).c && c(id).c.e) || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/)))); // 担当 常在2：バトルゾーンのカード・鬼タイムの条件つき
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
@@ -7928,6 +7928,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：相手が選んだ自分のシールドを表向きにする（アクア・マスター など）
     if (m.to === "faceup") {
       change(`${by}の効果：シールド${ids.length}つを表向きにする（${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}）`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })));
+      return;
+    }
+    // 429：相手の効果で、自分の進化クリーチャーの一番上のカードだけを墓地・マナへ（シェル・ポーチ・ロイヤル・ドリアン・大自然の意志）
+    if (m.to === "evotop") {
+      const ev = ids.filter((id) => live.current.z.battle.includes(id) && (live.current.cards[id].under || []).length);
+      if (!ev.length) return flash(`${by}の効果：進化クリーチャーがありません`, 3000);
+      const dest = m.dest === "mana" ? "mana" : "grave";
+      change(`${by}の効果：${ev.map((id) => `《${live.current.cards[id].n}》`).join("")}の一番上のカードを${dest === "mana" ? "マナゾーン" : "墓地"}に置く`, (s) =>
+        ev.forEach((id) => {
+          const [next, ...rest] = s.cards[id].under || [];
+          if (next == null) return;
+          const at = s.z.battle.indexOf(id);
+          s.cards[id] = { ...s.cards[id], under: [] };
+          s.z.battle.splice(at, 1, next);
+          s.cards[next] = { ...s.cards[next], under: rest, tap: !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true };
+          s.z.battle.push(id);
+          s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
+          s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next }));
+          place(s, id, dest, { noExl: true });
+        })
+      );
       return;
     }
     // 担当 常在2：《邪眼左神エンドレス》相手が選んだ自分のクリーチャー2体：1体目をもう1体の下に置く
