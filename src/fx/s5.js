@@ -277,6 +277,7 @@ export function s5Watchers(card) {
     }
     if (!/時、|に、|に(?:カード|自分|この|バトル|相手|それら)|時、|場合、|ときは、|時に/.test(l0)) continue;
     if (handledElsewhere(l0, card)) continue;
+    if (/^V?覚醒リンク\s*[:：−\-―]\s*自分のターンのはじめに、[^\n]*?(?:《[^》]+》(?:と|、)?)+があれば、[^\n]*?裏返しリンクさせる。?$/.test(l0)) continue; // 続き13：ターンのはじめの覚醒リンクは effects の【AWLINK】（start）で処理する（二重に出さない）
     let l = l0;
     let pfx = "";
     let pm;
