@@ -110,7 +110,8 @@ import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
-import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js"; // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
+import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js";
+import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナティック進化 // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
@@ -6887,6 +6888,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setSel(null);
     queue([mkEff(id, c.n, steps, "rinne")]);
   };
+  // 続き14：ルナティック進化（自分のメインステップ中。コストを支払い、上の面の究極進化クリーチャーにする。召喚の一種・新しく出たクリーチャー）
+  const lunaEvo = (id) => {
+    const s0 = live.current;
+    const c = s0.cards[id];
+    const r = c && lunaOf(c.c);
+    if (!r || !r.up) return flash("ルナティック進化：進化した後の面が見つからないので、手で処理してください", 4000);
+    const bl = blockedBy(r.up, "creature");
+    if (bl) return flash(`行動の制限：${bl}。ルナティック進化はできません（召喚として扱う）`, 4000);
+    if (opt.payMana && !lunaPayable(r, s0.z.mana.map((m) => ({ tap: s0.cards[m].tap, civs: civsOf(s0.cards[m].c) })))) return flash(`ルナティック進化：アンタップしているマナが足りません（[${r.civs.join("/")}(${r.cost})]）`, 3500);
+    const steps = [];
+    if (opt.payMana && r.cost > 0) steps.push({ k: "pick", from: "mana", n: r.cost, upTo: false, may: false, to: "tap", f: {}, tapf: "untapped", cond: `支払うマナ（ルナティック進化・[${r.civs.join("/")}(${r.cost})]。${r.civs.join("と")}を1枚以上ふくめる）` });
+    steps.push({ k: "lunatic", src: id });
+    setSel(null);
+    queue([mkEff(id, c.n, steps, "lunatic")]);
+  };
   const guardHit = (id, s0 = live.current) => {
     const c = s0.cards[id];
     if (igOfS(s0, id).tgt) return null; // 担当 redzone：相手の「自分は攻撃されない」（ギガンディダノスなど）も無視する（公式Q&A 47380）
@@ -9966,7 +9982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -11224,6 +11240,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (/サイキック/.test((fc.c && fc.c.t) || "")) s.awakeL = [...(s.awakeL || []).filter((a) => a.t === s.turn), { t: s.turn, id: x.src }]; // 433：このターン覚醒したサイキック（アンタッチャブル）
         });
         return [];
+      }
+      case "lunatic": {
+        // 続き14：ルナティック進化：上の面（c._sw）にして、新しく出たクリーチャーとして「出た時」を使う（他のカードの「出た時」も enterCheck で）
+        const fc = s0.cards[x.src];
+        const up = fc && fc.c && fc.c._sw;
+        if (!fc || zoneOf(s0, x.src) !== "battle" || !up) return [];
+        const before = live.current;
+        change(`ルナティック進化：《${fc.n}》を《${up.n}》に究極進化させる（召喚して新しく出たクリーチャーとして扱う）`, (s) => {
+          s.entN = (s.entN || 0) + 1;
+          s.cards[x.src] = { ...s.cards[x.src], n: up.n, c: up, bt: s.turn, sumT: s.turn, btAt: Date.now(), ent: s.entN, flipFrom: null };
+          s.entT = [...(s.entT || []), x.src];
+        });
+        setTimeout(() => enterCheck({ ...before, z: { ...before.z, battle: before.z.battle.filter((b) => b !== x.src) } }, live.current), 0);
+        return [effFor(x.src, "creature")].filter(Boolean);
       }
       case "awlink": {
         // 覚醒リンク：指定のクリーチャーがそろっていれば、裏返してリンク（1体のクリーチャーになる。リンクしたカードは下に重ねる）
@@ -19444,6 +19474,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     style={sbtn(false)}
                   >
                     {/ドラグハート/.test(selCard.c.t || "") ? "装備する" : "クロスする"}{selCard.cross != null && st.cards[selCard.cross] ? `（いま《${st.cards[selCard.cross].n}》）` : ""}
+                  </button>
+                )}
+                {selFrom === "battle" && lunaOf(selCard.c) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (
+                  <button onClick={() => lunaEvo(sel)} style={sbtn(true)}>
+                    ルナティック進化（《{lunaOf(selCard.c).to}》に・[{lunaOf(selCard.c).civs.join("/")}({lunaOf(selCard.c).cost})]）
                   </button>
                 )}
                 {selFrom === "battle" && rinneOf(selCard.c) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (
