@@ -9972,13 +9972,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.cond = `${x.cond || ""}（パワー${pw + (dynPmaxThat.add || 0)}以下）`;
     }
     if (x.f && x.f.dynMax) {
-      const mx = (x.f.dynMaxAdd || 0) + (x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "civ" ? perCount("civ", s0) : x.f.dynMax === "twinMana" ? s0.z.mana.filter((id) => s0.cards[id] && s0.cards[id].c && (s0.cards[id].c.b || []).length).length /* 350 */ : x.f.dynMax === "srcCards" ? perCount("cards", s0, x.src) /* 375 */: x.f.dynMax === "shield" ? s0.z.shield.length : x.f.dynMax === "cr" ? s0.z.battle.filter((b) => s0.cards[b].up !== false && isCreature(s0.cards[b].c)).length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN);
+      const mx = (x.f.dynMaxAdd || 0) + (x.f.dynMax === "oppSelCost" ? perCount("oppSelCost", s0) /* 549 */ : x.f.dynMax === "hand" ? s0.z.hand.length : x.f.dynMax === "mana" ? s0.z.mana.length : x.f.dynMax === "grave" ? s0.z.grave.length : x.f.dynMax === "civ" ? perCount("civ", s0) : x.f.dynMax === "twinMana" ? s0.z.mana.filter((id) => s0.cards[id] && s0.cards[id].c && (s0.cards[id].c.b || []).length).length /* 350 */ : x.f.dynMax === "srcCards" ? perCount("cards", s0, x.src) /* 375 */: x.f.dynMax === "shield" ? s0.z.shield.length : x.f.dynMax === "cr" ? s0.z.battle.filter((b) => s0.cards[b].up !== false && isCreature(s0.cards[b].c)).length : x.f.dynMax === "that" ? (x.that != null && s0.cards[x.that] ? costOf(s0.cards[x.that].c) || 0 : 0) /* 担当 jagaist：山札から出たクリーチャーのコスト */ : movedN);
       const { dynMax, dynMaxAdd, ...rest } = x.f;
       y.f = { ...rest, max: rest.max != null ? Math.min(rest.max, mx) : mx };
       y.cond = `${x.cond || ""}（コスト${mx}以下）`;
     }
     if (x.f && x.f.dynMin) { // 305：「自分のマナゾーンにあるカードの枚数よりコストが大きい〜」
-      const mn = (x.f.dynMinAdd || 0) + (x.f.dynMin === "hand" ? s0.z.hand.length : x.f.dynMin === "mana" ? s0.z.mana.length : x.f.dynMin === "grave" ? s0.z.grave.length : x.f.dynMin === "shield" ? s0.z.shield.length : 0);
+      const mn = (x.f.dynMinAdd || 0) + (x.f.dynMin === "oppSelCost" ? perCount("oppSelCost", s0) /* 549 */ : x.f.dynMin === "hand" ? s0.z.hand.length : x.f.dynMin === "mana" ? s0.z.mana.length : x.f.dynMin === "grave" ? s0.z.grave.length : x.f.dynMin === "shield" ? s0.z.shield.length : 0);
       const { dynMin, dynMinAdd, ...rest } = y.f || x.f;
       y.f = { ...rest, min: rest.min != null ? Math.max(rest.min, mn) : mn };
       y.cond = `${y.cond || x.cond || ""}（コスト${mn}以上）`;
@@ -10711,6 +10711,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
         return fxd6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), stackOnShield });
       case "fxa":
+        if (x.op === "flare") { // 547：悪魔神フレアスポーン：表向きの2枚がすべてクリーチャーで、コストの合計が捨てたカードのコスト以下なら出す。そうでなければ手札へ
+          const mv = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.grave.includes(id));
+          const dis = mv.length ? mv[mv.length - 1] : s0.z.grave[s0.z.grave.length - 1];
+          const lk = s0.z.look.slice();
+          if (!lk.length) return [];
+          const dc = dis != null && s0.cards[dis] ? costOf(s0.cards[dis].c) || 0 : 0;
+          const ok = lk.every((id) => s0.cards[id].c && isCreature(s0.cards[id].c)) && lk.reduce((a2, id) => a2 + (costOf(s0.cards[id].c) || 0), 0) <= dc;
+          change(`効果：表向きの${lk.map((id) => `《${s0.cards[id].n}》`).join("")}${ok ? `はすべてクリーチャーで、コストの合計が捨てたカード（${dc}）以下なので出す` : "を手札に加える"}`, (s) => lk.forEach((id) => s.z.look.includes(id) && place(s, id, ok ? "battle" : "hand")));
+          return [];
+        }
         if (x.op === "auraG") { change("効果：このターン、オーラを自分の墓地から使ってもよい（コストは支払う）", (s) => void (s.auraGT = s.turn)); return []; } // 541：大罪十二宮
         if (x.op === "gUse") { // 540：♪面白き こともなき墓地を 面白く：選んだカードは、このターン墓地から使ってもよい（コストは支払う）
           const ids = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.z.grave.includes(id));

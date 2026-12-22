@@ -139,6 +139,7 @@ const STAT = [
   [/^自分の(.{1,20}?)をバトルゾーンに出していなければ$/, (m) => ({ k: "enter", zero: true, fs: [parseFilter(m[1])] })],
   [/^自分の(.{1,20}?)が破壊されていれば$/, (m) => ({ k: "destroyed", fs: [parseFilter(m[1])] })],
   [/^自分のシールドが墓地に置かれていた場合$/, () => ({ k: "shGrave" })],
+  [/^(.{1,20}?)が自分のシールドゾーンから墓地に置かれていた場合$/, (m) => ({ k: "shGraveF", fs: [parseFilter(m[1])] })], // 548：結納の堕天ノシーレ
 ];
 
 // 「〜「ブロッカー」を与え（得）、（それらを）自分のターンの終わりにアンタップする」
@@ -415,6 +416,7 @@ function statOk(stat, rec) {
   if (stat.k === "enter") return !rec.enter.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "destroyed") return rec.destroyed.some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c, "battle")));
   if (stat.k === "shGrave") return rec.shGrave > 0;
+  if (stat.k === "shGraveF") return (rec.shGraveC || []).some((c) => stat.fs.some((f) => !f.loose && matchFilter(f, c))); // 548
   return false;
 }
 
@@ -441,6 +443,7 @@ export function s5Hits(prev, n, ctx) {
   entered.forEach((id) => n.cards[id].c && rec.enter.push(n.cards[id].c));
   destroyed.forEach((id) => rec.destroyed.push(prev.cards[id].c));
   rec.shGrave += shG.length;
+  shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
   if (!entered.length && !destroyed.length && !tapped.length && !g2b.length) return out;
   const push = (w, d, i, that, s = n) => {
