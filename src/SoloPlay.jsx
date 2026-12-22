@@ -10599,6 +10599,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.sumPow = (bs ? bs.power : parseInt(String((s0.cards[sid] && s0.cards[sid].c && s0.cards[sid].c.p) || "0").replace(/[^\d]/g, ""), 10) || 0) - (x.sumPowSrc === "thatLt" || x.sumPowSrc === "srcLt" ? 1 : 0);
       y.cond = `${x.cond || ""}（パワーの合計${y.sumPow}以下）`;
     }
+    if (x.nMoved) { // 続き14：直前に動かした枚数だけ選ぶ（パルタン）
+      const mn = ((fxRef.current && fxRef.current.moved) || []).length * x.nMoved;
+      if (!mn) return flash(`${x.cond || "カード"}：動かしたカードがないので飛ばします`, 2500), null;
+      y.n = mn;
+      delete y.nMoved;
+    }
     if (x.rnd) { // 335：自分のゾーンから「ランダムに」選ぶ（選べるのはランダムに決めたカードだけ）
       const scr = x.from === "under" ? s0.cards[(cur && cur.src) || x.src] : null;
       const rf = x.f && x.f.dyn ? ((fxaDyn({ ...x }, fxaApi((cur && cur.src) || x.src)) || {}).f || { loose: false, max: -1 }) : x.f || {}; // 353：コストなどの条件を先に決めてからランダムに選ぶ

@@ -299,6 +299,7 @@ function cleanText0(e) {
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   for (let k = 0; k < 4; k++) t = t.replace(/\([^()]*\)/g, "");
   t = t.replace(/自分のターン、初めて自分の他の([^、。]{1,12}?)を召喚した時、/g, "各ターンに一度、自分のターン中、自分の他の$1を召喚した時、").replace(/自分の使用可能マナを(\d)回復する/g, "自分のマナゾーンのカードを$1枚アンタップする"); // 続き14：ベイB クッジャ
+  t = t.replace(/自分のターンのはじめにカードを1枚引く時、バトルゾーンにある自分の一番パワーの大きいクリーチャーが相手のどのクリーチャーよりも大きければ、もう1枚余分に引いてもよい/g, "自分のターンのはじめに、バトルゾーンに他のどのクリーチャーよりもパワーが大きい自分のクリーチャーがあれば、カードを1枚引いてもよい"); // 続き14：ウイングアイ・モス
   t = t.replace(/このクリーチャーを出す時、自分の山札の上から1枚を表向きでシールド化する。こうして進化ではないクリーチャーをシールド化したら、このクリーチャーはそのクリーチャーになり、さらに下の3つの能力を持った状態で出る。/g, "このクリーチャーが出た時、自分の山札の上から1枚を表向きでシールド化する。【MEMOTTA】。"); // 続き14：秘王邪伏 メモッタ（SoloPlay の memotta）
   t = t.replace(/(^|\n)これを出す時にシールド化したシールドが離れた時、このクリーチャーを手札に戻す。/g, "$1"); // 続き14：SoloPlay の memoSh の見張り
   t = t.replace(/このクリーチャーが出る時、相手のクリーチャーを1体選んでもよい。そうしたら、このクリーチャーはそのクリーチャーとして出る。このターンの終わりまで、このクリーチャーはその選んだクリーチャーである。/g, "このクリーチャーが出た時、【BECOME:turn:1:etb】。"); // 続き14：謎の存在 メモッタ（選んだクリーチャーとして出る：その「出た時」も使う）
@@ -2349,6 +2350,10 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  { // 続き14：「捨てたカード1枚につきクリーチャーを1体バトルゾーンから選び、持ち主の手札に戻す」（パルタン）：選ぶ数は直前に動かした枚数
+    const nm = String(s0 || "").trim().match(/^(?:こうして)?捨てたカード1枚につき、?クリーチャーを1体バトルゾーンから選び、持ち主の(手札に戻す|マナゾーンに置く)。?$/);
+    if (nm) { const st = parseSentence(`バトルゾーンのクリーチャーを1体選び、持ち主の${nm[1]}。`, ctx); if (st.length === 1 && st[0].k === "pick") return [{ ...st[0], nMoved: 1, upTo: true }]; }
+  }
   if (/^【HIMAWARI】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 2, upTo: true, may: true, to: "mana", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを2体まで選び、持ち主のマナゾーンに置いてもよい" }, { k: "pick", from: "mana", n: 1, dynN: "oppSelN", upTo: false, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー" }, cond: "マナゾーンから出すクリーチャー（相手に選んでもらう。マナゾーンに置いた相手のクリーチャー1体につき1体）" }]; // 続き10：闇の花カオスヒマワリ（oppSelN）
   if (/^【SSTAS】。?$/.test(String(s0 || "").trim())) return [{ k: "note", sstPrev: true, text: "「スーパー・S・トリガー」を持つなら、自分のシールドがないものとしてそのS能力を使ってもよい（自動）" }]; // 続き10：魔王ザダン（直前の pick to:cast が sstAsRef に覚える）
   if (/^【NINEEDGE】。?$/.test(String(s0 || "").trim())) return [{ k: "fxc6", op: "rep", cnt: "bzW:ドラゴン", text: "自分のドラゴン1体につき、山札からクロスギアを出してクロスしてもよい", steps: [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { word: "クロスギア", max: 3, noEvo: true }, cond: "出すコスト3以下の進化ではないクロスギア（山札から）" }, { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", ifPrev: true, f: { type: "クリーチャー", word: "ドラゴン" }, cond: "出したクロスギアをクロスする自分のドラゴン" }] }]; // 続き10：ナインエッジ・夜叉・ドラゴン（c6 の rep に bzW:）

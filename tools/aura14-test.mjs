@@ -118,4 +118,9 @@ const ym = S1.s1Watchers(card("サイコメトラー ヤミカバチ"))[0]; cons
 ok(ym && ym.nthMin === 2 && ym.steps[0].k === "draw" && ast && ast.noStart && ast.steps[0].k === "draw" && dor && dor.each && dor.steps[0].k === "draw", "相手が引いた時（ヤミカバチ・アステリア）・捨てた枚数引く（ドロシア）");
 const kj = S1.s1Watchers(card("ベイB クッジャ")).find((w) => w.ev === "enter");
 ok(kj && kj.once === "each" && kj.steps[0].from === "mana", "ベイB クッジャ：はじめてミルクボーイを召喚した時、マナを1枚アンタップ");
+const S5 = await import(new URL("../src/fx/s5.js", import.meta.url).href);
+const ymn = S5.s5Watchers(card("「陰陽」の鬼 ヨミノ晴明"))[0]; const pt = S1.s1Watchers(card("パルタン"))[0];
+ok(ymn && ymn.steps[0].k === "if" && ymn.steps.some((y) => y.k === "grant") && pt && pt.steps[1].nMoved === 1 && pt.steps[1].either && /if \(x\.nMoved\)/.test(src), "ヨミノ晴明（鬼タイム）・パルタン（捨てた枚数だけ戻す）");
+const wm = (E.effectsOf(card("ウイングアイ・モス"), "start") || {}).steps || [];
+ok(wm[0] && wm[0].c && wm[0].c.topPow && wm[1].k === "draw", "ウイングアイ・モス：パワーが一番大きければ1枚多く引く");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
