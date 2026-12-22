@@ -28,7 +28,7 @@ eq("ふつうのクリーチャーは置換なし", bswapRule(BD), null);
 eq("身代わりのバトル（テクノローバル）は別の仕組み", bswapLine("自分の他のクリーチャーが相手クリーチャーとバトルする時、かわりにこのクリーチャーにバトルさせてもよい。"), null);
 let n = 0;
 for (const [k, v] of Object.entries(tx)) if (v.some((e) => bswapRule({ n: k, e }))) n++;
-eq("全カードで読めるのは5枚だけ", n, 5);
+eq("全カードで読めるのは6枚だけ（続き14：ラブリー・ハート）", n, 6);
 
 // 2. 手で処理の知らせを出さない・バトルの後の「手で処理」にしない
 for (const c of [JG, RL, RS, DK, RM]) {
