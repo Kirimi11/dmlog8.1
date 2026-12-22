@@ -9485,6 +9485,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (typeof p === "string" && p.startsWith("oppCrShort:")) return Math.max(0, (+p.slice(11) || 0) - (oppZoneN(oppSnapRef.current, "battle") || 0)); // 319：相手のクリーチャーが足りない数
     if (p === "bzCiv") return new Set(s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c).flatMap((id) => bzCivs(s0.cards[id].c))).size; // 321：バトルゾーンにある自分のカードの文明の数
     if (typeof p === "string" && p.startsWith("myCr:")) { const cs = [...p.slice(5)]; return s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && bzCivs(s0.cards[id].c).some((c) => cs.includes(c))).length; } // 334：その文明の自分のクリーチャーの数
+    if (typeof p === "string" && p.startsWith("movedW:")) { const ws = p.slice(7).split("|"); return ((fxRef.current && fxRef.current.moved) || []).filter((id) => { const c = s0.cards[id] && s0.cards[id].c; return c && ws.some((w) => String(c.t || "").includes(w) || (c.r || []).some((r) => String(r).includes(w))); }).length; } // 335：こうして動かしたカードのうち、その種類・種族のもの
+    if (p === "oppShMy") return Math.max(0, (oppZoneN(oppSnapRef.current, "shield") || 0) - s0.z.shield.length); // 335：相手のシールドが自分のより多い分
     if (p === "oppPmaxN") { const ps = ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((o) => o && typeof o === "object" && o.n && !o.nc && o.p != null).map((o) => +o.p || 0); const mx = Math.max(...ps); return ps.filter((v) => v === mx).length; } // 334：相手の一番パワーが大きいクリーチャーの数
     if (typeof p === "string" && p.startsWith("oppShM:")) return Math.max(0, (oppZoneN(oppSnapRef.current, "shield") || 0) - (+p.slice(7) || 0)); // 334：残すN個以外の相手のシールド
     if (p === "shieldM1") return Math.max(0, s0.z.shield.length - 1); // 315：1つを残したシールドの数
@@ -9552,6 +9554,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const moved = (cur && cur.moved) || [];
     const movedN = cur && cur.movedN != null ? cur.movedN : moved.length;
     let y = { ...x };
+    if (x.rnd) { // 335：自分のゾーンから「ランダムに」選ぶ（選べるのはランダムに決めたカードだけ）
+      const scr = x.from === "under" ? s0.cards[(cur && cur.src) || x.src] : null;
+      const cs = (x.from === "under" ? (scr && scr.under) || [] : s0.z[x.from] || []).filter((id) => s0.cards[id] && matchFilter(x.f || {}, s0.cards[id].c, x.from));
+      if (!cs.length) return flash(`${x.cond || "カード"}：選べるカードがないので飛ばします`, 2500), null;
+      const pk = [];
+      for (let j = 0; j < (x.n || 1) && cs.length; j++) pk.push(cs.splice(Math.floor(Math.random() * cs.length), 1)[0]);
+      delete y.rnd;
+      y.only = pk;
+      y.cond = `${x.cond || ""}（ランダムに決めたカード）`;
+    }
     if (x.k === "plpick") {
       // プレイヤーを選んだあと：自分なら自分の墓地から選ぶ。相手なら対戦では相手の墓地から選ぶ（一人回しは省略）
       const who = (cur && cur.pl) || "me";
@@ -11009,7 +11021,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || (x.f && x.f.memoName) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.rnd || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };

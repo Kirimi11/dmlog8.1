@@ -130,10 +130,10 @@ export function ttAbility(card) {
   if (!card || !card.e) return null;
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
   const h = t.match(/このクリーチャーで攻撃する(?:かわり|代わり)に、?(?:このクリーチャーと自分のマナゾーンのタップされていないカード(?:を)?(\d+)枚(?:を)?)?タップして、?(?:次の|その)TT能力を使ってもよい/);
-  if (!h) return null;
+  if (!h && !/(?:^|\n)\s*タップ能力\s*(?:\n|$)/.test(t)) return null; // 335：「タップ能力」の見出しだけのカード（再生の使徒ノルカ・ソルカ）
   const b = t.match(/(?:^|\n)\s*TT\s*[−\-―ー]\s*([^\n]*)/);
   if (!b) return null;
-  return { mana: h[1] ? +h[1] : 0, text: b[1].trim() };
+  return { mana: h && h[1] ? +h[1] : 0, text: b[1].trim() };
 }
 
 // ---------- 「手で処理」になった文 ----------
