@@ -846,8 +846,9 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   // 相手が選ぶ対象の制限：「相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ」（同期の妖精：pr）・「相手がクリーチャーを選ぶ時、かわりに自分が選ぶ」（表向きのG城 ジ・オリジナル：oc）
   const hasLine = (id, re) => c(id).up !== false && !!c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => f && f.e && re.test(f.e));
   // 攻撃誘導（lu）：相手の画面で攻撃先を決める。タップの条件はここで見る
+  const luW = st.z.battle.map((g) => c(g) && c(g).up && c(g).c && !(c(g).seal || []).length && String(c(g).c.e || "").normalize("NFKC").match(/(?:^|\n)\s*このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば([^、。\n]{1,20}?)を攻撃する/)).filter(Boolean).map((m) => parseFilter(/クリーチャー$/.test(m[1]) ? m[1] : m[1] + "・クリーチャー")); // 439：戦いの化身（その種族のクリーチャーは攻撃を引き寄せる）
   const lu = (id) => {
-    const l = c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ : null;
+    const l = c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ || (luW.some((f) => matchFilter(f, c(id).c, "battle")) ? {} : null) : null;
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;

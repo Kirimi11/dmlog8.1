@@ -609,6 +609,7 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
+  if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(s)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^これを付けたクリーチャーの攻撃の終わりに、その攻撃中にブレイクしたシールド1つにつきカードを1枚引く$/.test(s)) return true; // 436：極幻罪 バグ・アード（aura.js）
   if (/^これをクリーチャーに付けた時、そのクリーチャーに付いているオーラ1枚につき、カードを1枚引く$/.test(s)) return true; // 436：極幻智 ガニメ・デ（aura.js の withCount で付いているオーラの数） // 436：コンコーン（vsSnapOf の na）
   if (/^カードが相手の超次元ゾーンに置かれた時、相手は自身の山札の上から\d+枚を墓地に置く$/.test(s) && /相手のクリーチャーを\d+体選び、持ち主の超次元ゾーンに置く/.test(String(card.e || ""))) return true; // 435：仙足竜 ACE-Murked（effects.js で自分の効果の後に足す）
