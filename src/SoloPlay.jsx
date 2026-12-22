@@ -6662,6 +6662,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const body = parseBody(/。$/.test(pb) ? pb : pb + "。");
       if (body.length && !body.every((x) => x.k === "manual" || x.k === "look")) for (let i = 0; i < n; i++) steps.push(...body.map((x) => ({ ...x, src: id })));
     }
+    // 464：マスターJGR「このクリーチャーがシールドを1つ以上ブレイクする前に、〜」（ジョギラスタ・ザ・ジョニー）：1回だけ
+    { const jm = n > 0 ? String((c.c && c.c.e) || "").normalize("NFKC").match(/(?:^|\n)\s*マスターJGR[:：]\s*このクリーチャーがシールドを1つ以上ブレイクする前に、([^\n]+)/) : null; if (jm) { const body = parseBody(jm[1]); if (body.length && !body.some((x) => x.k === "manual")) steps.push(...body.map((x) => ({ ...x, src: id }))); } }
     if (dry) return !!(steps.length && opt.auto);
     if (steps.length && opt.auto) queue([mkEff(id, c.n, steps, "prebrk")]); // 担当 breakcast：きっかけは「ブレイクするシールドが決まった」
     if (/G・ブレイカー$/.test(k) && kws.has(k)) afterAtkRef.current = [...afterAtkRef.current, { id, gself: true }];
@@ -8619,6 +8621,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (upSh.length) {
           change(`《煌終龍 サッヴァーク》：表向きのカードを含むシールド${upSh.length}つは、ブレイクされるかわりに表向きのカードを裏返す`, (s) => upSh.forEach((id) => [id, ...(s.cards[id].under || [])].forEach((x) => s.cards[x] && s.cards[x].up && (s.cards[x] = { ...s.cards[x], up: false }))));
           ids = ids.filter((id) => !upSh.includes(id));
+        }
+      }
+      // 464：ジョギラスタ・ザ・ジョニー「各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする」
+      if (!go && ids.length) {
+        const tkJ = `${st.turn}:${vsTurnRef.current || "me"}`;
+        const jg = st.shLeftT !== tkJ && st.jogT !== tkJ ? st.z.battle.find((b) => st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする/.test(String(st.cards[b].c.e || "").normalize("NFKC"))) : null;
+        if (jg != null) {
+          change(`《${st.cards[jg].n}》：このターンはじめてシールドがブレイクされる時、かわりに相手のシールドを1つブレイクする`, (s) => void (s.jogT = tkJ));
+          ids = [];
+          setTimeout(() => queueRef.current && queueRef.current([mkEff(jg, st.cards[jg].n, [{ k: "oact", who: "me", zone: "shield", n: 1, upTo: false, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: "相手のシールドを1つブレイクする" }], "jogi")]), 0);
         }
       }
       // 464：海王龍聖ラスト・アヴァタール「自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする」
