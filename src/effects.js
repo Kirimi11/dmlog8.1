@@ -496,9 +496,11 @@ function cleanText0(e) {
   // 311：相手が自分の盤面で選んで動かす文は、相手の画面で手順として動かす（【OST:鍵】→ OST_TEXT の「自分の」文を読んだ手順を送る）
   t = t.replace(/相手は自身のクリーチャーを3体選び、そのうちの1体を自身の手札に加え、1体をマナゾーンに置き、1体を山札の一番下に置く。/g, "【OST:RADICON】。");
   t = t.replace(/相手は自身のクリーチャーまたは自身の手札から合計4つ選び、シールド化する。/g, "【OST:IWAI】。");
+  t = t.replace(/その後、こうして捨てた手札の枚数に1を足した数、相手は自身のクリーチャーまたは手札を選び、墓地に置く。/g, "【OST:GENMU】。"); // 313：ゲンムエンペラー ＜バロム.Star＞（数は送る時に決める）
   t = t.replace(/相手はバトルゾーンまたは手札から、自身のカードを合計2枚選び、好きな順序で山札の下に置く。/g, "【OST:OPARTS】。");
   t = t.replace(/相手は、自身のエレメントを1つと、手札とマナゾーンに自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。/g, "【OST:QUON】。");
   t = t.replace(/各プレイヤーは自身の手札をすべてシャッフルし、それを山札の一番下に置き、その後、それぞれカードを(\d+)枚引く。?/g, "自分の手札をすべて山札の一番下に置く。その後、カードを$1枚引く。【OST:HANDBOT$1】。");
+  t = t.replace(/バトルゾーンにある相手のカードをすべて、持ち主の手札に戻す。このようにして相手の手札に戻したカード1枚につき、カードを1枚引く。/g, "【DRAWOPPB】。バトルゾーンにある相手のカードをすべて、持ち主の手札に戻す。"); // 313：ハイドロ・フォーメーション（戻す前に相手のカードの枚数を数えて引く）
   t = t.replace(/このターン、自分のクリーチャーすべてのパワーは、その見せたカード1枚につき\+(\d+)される。/g, "【PWALLMV:$1】。"); // 310：黄金の三刃
   t = t.replace(/自分のマナゾーンのカードを(\d+)枚手札に戻(す|してもよい)。/g, (m0, n, v) => `自分のマナゾーンからカードを${n}枚選び、手札に戻${v === "す" ? "す" : "してもよい"}。`); // 306：ニアピン・モスキート
   t = t.replace(/その中からカードを(\d+)枚選んでマナゾーンに置き、マナゾーンからカードを(\d+)枚選んで墓地に置く。/g, "その中からカードを$1枚選び、マナゾーンに置く。自分のマナゾーンからカードを$2枚選び、墓地に置く。"); // 306：ダンディ・ナスオ
@@ -2673,7 +2675,8 @@ export function parseSentence2(s, ctx) {
     { const ov = String(s).match(/^【OVALDI:(\d+)】。?$/); if (ov) return [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: `相手の多色ではない、コスト${ov[1]}以下のクリーチャーを1体破壊する`, steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { max: +ov[1], mono: true, type: "クリーチャー" }, tapf: null, cond: `多色ではない、コスト${ov[1]}以下のクリーチャー`, text: `相手の多色ではない、コスト${ov[1]}以下のクリーチャーを1体破壊する` }] }, { text: `相手の多色ではない、コスト${ov[1]}以下のクロスギアを1枚墓地に置く`, steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { max: +ov[1], mono: true, word: "クロスギア" }, tapf: null, cond: `多色ではない、コスト${ov[1]}以下のクロスギア`, text: `相手の多色ではない、コスト${ov[1]}以下のクロスギアを1枚墓地に置く` }] }] }]; }
     if (/^【OMETAL】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "どちらかを選ぶ（してもよい）", options: [{ text: "相手のクロスギアを1つ墓地に置く", steps: [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "grave", f: { word: "クロスギア" }, tapf: null, cond: "クロスギア", text: "相手のクロスギアを1つ選び、持ち主の墓地に置く" }] }, { text: "相手のマナゾーンのカードを1枚墓地に置く", steps: [{ k: "oact", who: "me", zone: "mana", n: 1, upTo: true, may: true, to: "grave", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードを1枚選び、持ち主の墓地に置く" }] }, { text: "何もしない", steps: [] }] }];
     { const pv = String(s).match(/^【PWALLMV:(\d+)】。?$/); if (pv) return [{ k: "grant", target: "all", f: { type: "クリーチャー" }, until: "turn", text: `このターン、自分のクリーチャーすべてのパワーは、見せたカード1枚につき+${pv[1]}される`, power: 0, kws: [], bplus: 0, dynPow: { per: "movedN", n: +pv[1] } }]; } // 310
-    { const ok = String(s).match(/^【OST:([A-Z]+)(\d*)】。?$/); if (ok && OST_TEXT[ok[1]]) { const o = OST_TEXT[ok[1]]; const tx = Array.isArray(o) ? o[0].cond : o.replace(/N/g, ok[2]); return [{ k: "fxc7", op: "oppsteps", steps: Array.isArray(o) ? o : parseBody(tx), text: `相手：${tx}` }]; } } // 311
+    { const ok = String(s).match(/^【OST:([A-Z]+)(\d*)】。?$/); if (ok && OST_TEXT[ok[1]]) { const o = OST_TEXT[ok[1]]; const tx = Array.isArray(o) ? o[0].cond : o.replace(/N/g, ok[2]); return [{ k: "fxc7", op: "oppsteps", steps: Array.isArray(o) ? o : parseBody(tx), text: `相手：${tx}`, ...(ok[1] === "GENMU" ? { nPer: "movedN", nAdd: 1 } : {}) }]; } } // 311
+    if (/^【DRAWOPPB】。?$/.test(String(s))) return [{ k: "draw", n: 1, per: "oppBAll", may: false, upTo: false }]; // 313
     if (/^【PLMANAH2】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーがマナゾーンのカードを2枚手札に戻す）", options: [{ text: "自分", steps: [{ k: "pick", from: "mana", n: 2, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "カード" }] }, { text: "相手", steps: [{ k: "oact", who: "opp", zone: "mana", n: 2, upTo: false, may: false, to: "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手は自身のマナゾーンのカードを2枚選び、手札に戻す" }] }] }];
     if (/^【PLTOPBOT】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーの山札の上から1枚目を一番下に置く）", options: [{ text: "自分", steps: [{ k: "look", n: 1, may: false }, { k: "rest", to: "deck", bottom: true, shuffle: false }] }, { text: "相手", steps: [{ k: "oact", who: "top", zone: "deck", n: 1, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "山札の上のカード", text: "相手の山札の上から1枚目を一番下に置く" }] }] }];
     if (/^【RENDAN】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、タップする" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tap", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "同じ名前のクリーチャー", text: "同じ名前を持つ相手のクリーチャーをすべてタップする" }];
@@ -2916,6 +2919,7 @@ const OST_TEXT = {
   OPARTS: "バトルゾーンまたは手札から自分のカードを2枚選び、山札の一番下に置く。",
   QUON: "自分のエレメントを1つ選び、山札の一番下に置く。自分の手札を1枚選び、山札の一番下に置く。自分のマナゾーンのカードを1枚選び、山札の一番下に置く。",
   HANDBOT: "自分の手札をすべて山札の一番下に置く。その後、カードをN枚引く。",
+  GENMU: [{ k: "pick", from: "battle", from2: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "自分のクリーチャーまたは手札（墓地に置く）" }],
   IWAI: [{ k: "pick", from: "battle", from2: "hand", n: 4, upTo: false, may: false, to: "shield", f: {}, cond: "自分のクリーチャーまたは手札（合計4つ・シールド化）" }],
 };
 export function parseBody(text) {

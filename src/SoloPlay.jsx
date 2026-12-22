@@ -9442,6 +9442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
     // 担当 a：このターンに捨てた手札の枚数・このターンに攻撃した自分のクリーチャーの数・このカード（クリーチャー）のコスト
     if (p === "discT") return s0.discT || 0;
+    if (p === "oppBAll") return ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((b) => b && b.n).length; // 313：バトルゾーンにある相手のカードの枚数
     if (typeof p === "string" && p.startsWith("oppBC:")) { const cv = p.slice(6); return ((oppSnapRef.current && oppSnapRef.current.battle) || []).filter((b) => b && b.n && !b.sl && oppCard(b.n) && isCreature(oppCard(b.n)) && (oppCard(b.n).c || []).includes(cv)).length; } // 294：相手の〇文明のクリーチャーの数（ソウル・イーター）
     if (p === "castT") return s0.castT && s0.castT.t === s0.turn && s0.castK === `${s0.turn}:${vsTurnRef.current || "me"}` ? s0.castT.n || 1 : 1; // 291：このターンに唱えた呪文の数（この呪文を含む）
     if (p === "movedCards") {

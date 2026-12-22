@@ -486,7 +486,15 @@ export function fxc7Run(x, api) {
     }
     case "oppsteps": // 311：相手が自分の盤面で選んで動かす（手順を送り、相手の画面で相手が選ぶ）
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
-      sendC7(api, x, "steps", { steps: x.steps || [] }, x.text);
+      { // 313：数を送る時に決める（nPer：こうして捨てた枚数など）
+        let st = x.steps || [];
+        if (x.nPer && st.length) {
+          const n = (api.perCount ? api.perCount(x.nPer, api.s0, api.src) : 0) * (x.nMul || 1) + (x.nAdd || 0);
+          if (n <= 0) return [];
+          st = [{ ...st[0], n, cond: `${st[0].cond || ""}：${n}つ` }, ...st.slice(1)];
+        }
+        sendC7(api, x, "steps", { steps: st }, x.nPer ? `${x.text}（${st[0].n}つ）` : x.text);
+      }
       return [];
     case "opprevput":
       if (!api.vs) return api.flash("一人回しでは、相手の処理は省略します", 3000), [];
