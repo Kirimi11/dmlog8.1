@@ -131,4 +131,7 @@ const fd = S1.s1Watchers(card("最終神聖牙 PIG パンク"))[0];
 ok(fd && fd.steps[0].c.gameOnce === "ファイナル・ドロン" && fd.steps[0].c.neg && /x\.c\.gameOnce && x\.c\.neg\) change/.test(src), "ファイナル・ドロン：ゲーム中1回");
 const zg = S1.s1Watchers(card("偽りなし ゾルゲXIII"))[0]; const gam = S1.s1Watchers(card("死神ギガアニマ"))[0];
 ok(zg && zg.steps[0].k === "selThat" && zg.steps[1].fighter === "moved" && gam && gam.steps[0].onThat && gam.steps[0].f.dyn.cnt[0] === "srcCost", "出たクリーチャーとバトル（ゾルゲXIII）・出たクリーチャーよりコストが小さい（死神ギガアニマ）");
+const B = await import(new URL("../src/fx/bswap.js", import.meta.url).href);
+const lh = B.bswapRule(card("ラブリー・ハート")); const pao = S1.s1Watchers(card("ベイB パオパオ")).find((w) => w.ev === "draw");
+ok(lh && lh.foe === "hand" && pao && pao.steps[1].tapf === "untapped" && pao.steps[2].k === "tapself", "ラブリー・ハート（バトルのかわりに戻す）・ベイB（自然を払ってアンタップ）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
