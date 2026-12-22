@@ -7140,7 +7140,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       afterAtkRef.current = afterAtkRef.current.filter((a) => !(a.id === id && a.to === "dhflip"));
       due = due.filter((a) => a.to !== "dhflip");
       const s0 = live.current;
-      const ids = s0.z.battle.filter((b) => s0.cards[b].up !== false && /ドラグハート/.test((s0.cards[b].c && s0.cards[b].c.t) || ""));
+      const ids = s0.z.battle.filter((b) => s0.cards[b].up !== false && /ドラグハート/.test((s0.cards[b].c && s0.cards[b].c.t) || "") && !/龍魂解放以外の方法で裏返されない/.test(String((s0.cards[b].c && s0.cards[b].c.e) || "").normalize("NFKC"))); // 続き14：ガイアールの伝説は龍魂解放でだけ裏返る
       const plan = ids.map((b) => {
         let c = s0.cards[b].c;
         for (let k = 0; k < 3 && !/クリーチャー/.test(c.t || ""); k++) {
@@ -11239,6 +11239,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const nm = fc && (x.name || flipName(fc.c, "up")); // x.name：「《X》の方に裏返す」（担当b 5回目）
         const other = nm ? oppCard(nm) : null;
         if (!fc || zoneOf(s0, x.src) !== "battle") return [];
+        if (!x.soul && /龍魂解放以外の方法で裏返されない/.test(String((fc.c && fc.c.e) || "").normalize("NFKC"))) return flash(`《${fc.n}》は龍魂解放以外の方法で裏返されません`, 3500), []; // 続き14：ガイアールの伝説
         // 担当 常在2：相手の《界王類邪龍目 ザ＝デッドブラッキオ》「相手のドラグハートは龍解できない」
         if (/ドラグハート/.test((fc.c && fc.c.t) || "") && vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /相手のドラグハートは龍解できない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) return flash(`相手の効果で、《${fc.n}》は龍解できません`, 3000), [];
         if (!other) return flash(`《${fc.n}》の裏返した面（${nm || "不明"}）が見つからないので、手で裏返してください`, 4000), [];
@@ -12002,6 +12003,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // このクリーチャーにウエポンが装備されている（「1枚も装備されていなければ」は neg）
     if (c.shCmp) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.shield)) return null; const me = (s0 || st).z.shield.length; return neg(c.shCmp === "more" ? me > os.shield.length : me < os.shield.length); } // 担当 常在2：シールドの数をくらべる
+    if (c.bmSum) { const S = s0 || st; const nb = S.z.battle.filter((id) => S.cards[id] && S.cards[id].up !== false && S.cards[id].c && matchFilter(c.bmSum.fb, S.cards[id].c, "battle")).length; const nm = S.z.mana.filter((id) => S.cards[id] && S.cards[id].c && matchFilter(c.bmSum.fm, S.cards[id].c, "mana")).length; return neg(nb + nm >= c.bmSum.n); } // 続き14：バトルゾーンの〜とマナゾーンの〜が合計N以上（ガイアールの伝説）
     if (c.bmCnt) { const os = vs && oppSnapRef.current; if (!os) return null; const S = s0 || st; const n = [...S.z.battle, ...S.z.mana].filter((id) => S.cards[id] && S.cards[id].c && matchFilter(c.bmCnt.f, S.cards[id].c, "battle")).length; const empty = Array.isArray(os.shield) && os.shield.length === 0 && !(os.battle || []).some((o) => o && o.n && oppCard(o.n) && isCreature(oppCard(o.n))); return neg(n >= c.bmCnt.n && (!c.oppEmpty || empty)); } // 担当 常在2：ジョリー・ザ・ジョニー
     if (c.zonesEach) { const S = s0 || st; return neg(c.zonesEach.zones.every((z) => (S.z[z] || []).some((id) => S.cards[id] && (S.cards[id].n === c.zonesEach.name || (S.cards[id].c && S.cards[id].c.n === c.zonesEach.name))))); } // 担当 常在2：P・P・P・P
     if (c.anyDestN) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const mine = S.destNT && S.destNT.k === tk ? S.destNT.n : 0; const opp = vs && oppDestNRef.current.k === `${S.turn}:${vsTurn}` ? oppDestNRef.current.n : 0; return mine + opp >= c.anyDestN ? neg(true) : vs ? neg(false) : null; } // 常在2：このターン、クリーチャー（エレメント）がN体以上破壊されていれば
@@ -17442,7 +17444,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </>
                 );
               } else if (x.k === "crossto") {
-                const cands = st.z.battle.filter((id) => id !== x.src && isCreature(st.cards[id].c) && !sameWpnBan(st, x.src, id));
+                const cands = st.z.battle.filter((id) => id !== x.src && isCreature(st.cards[id].c) && !sameWpnBan(st, x.src, id) && (!x.nameHas || String(st.cards[id].n || "").includes(x.nameHas))); // 続き14：nameHas（名前に《モルト》とある）
                 const wpn = /ドラグハート/.test((st.cards[x.src].c && st.cards[x.src].c.t) || "");
                 const doCross = (t) => {
                   change(wpn ? `装備：《${st.cards[x.src].n}》を《${st.cards[t].n}》に装備する` : `クロス：《${st.cards[x.src].n}》を《${st.cards[t].n}》にクロスする`, (s) => (s.cards[x.src] = { ...s.cards[x.src], cross: t }));

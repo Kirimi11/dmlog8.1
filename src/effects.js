@@ -5901,7 +5901,7 @@ export function glinkOf(card) {
 // 裏返した先の面の名前：「覚醒後⇒《…》」「龍解後⇒《…》」「《…》と覚醒リンク後⇒《…》」（up）、「覚醒前⇒《…》」「龍解前⇒《…》」（down）。なければ cards.json の fr
 export function flipName(card, dir = "up") {
   if (!card) return null;
-  const re = dir === "up" ? /^(?:[^⇒\n]*?)(?:覚醒|龍解|覚醒リンク|合体龍解|合体|禁断解放|禁断爆発|零龍卍誕)後⇒《([^》]+)》/ : /^(?:覚醒|龍解|覚醒リンク|GP覚醒リンク|V覚醒リンク)前⇒《([^》]+)》/;
+  const re = dir === "up" ? /^(?:[^⇒\n]*?)(?:覚醒|龍解|覚醒リンク|合体龍解|合体|禁断解放|禁断爆発|零龍卍誕|龍魂解放)後⇒《([^》]+)》/ : /^(?:覚醒|龍解|覚醒リンク|GP覚醒リンク|V覚醒リンク)前⇒《([^》]+)》/;
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
     const m = l.trim().match(re);
     if (m) return m[1];

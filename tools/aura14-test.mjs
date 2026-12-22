@@ -41,4 +41,10 @@ const bd = (E.effectsOf(card("ブラックダイヤ・パニック！"), "spell"
 ok(bd[0] && bd[0].k === "modes" && bd[0].options.length === 3 && bd[0].options[2].steps[0].names.length === 3, "ブラックダイヤ・パニック！：1〜3体を選んでゲーム外から出す");
 const tb = E.enterWatchers({ ...card("Dの寺院 タブラサ・チャンタラム"), t: "D2フィールド" })[0];
 ok(tb && tb.steps[0].k === "dsw" && tb.steps[1].k === "tapall" && tb.steps[1].downOnly && tb.steps[1].ifPrev, "タブラサ：ゼニスが出た時、Dスイッチしたら裏向きのマナをアンタップ");
+// 続き14：ガイアールの伝説（龍魂解放）
+const ga = { ...card("ガイアールの伝説"), t: "ドラグハート・タマシード" };
+const gw = E.enterWatchers(ga)[0];
+ok(gw && gw.steps[0].c.bmSum && gw.steps[0].c.bmSum.n === 10 && gw.steps[1].k === "flipself" && gw.steps[1].soul && gw.steps[2].k === "crossto" && gw.steps[2].nameHas === "モルト", "ガイアール：合計10以上ならウエポン側に裏返し、モルトに装備");
+ok(E.flipName(ga, "up") === "伝説龍剣 ガイLEGEND", "龍魂解放後の面");
+ok(/!x\.soul && \/龍魂解放以外の方法で裏返されない\//.test(src), "龍魂解放以外では裏返らない");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

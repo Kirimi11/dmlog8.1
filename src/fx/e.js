@@ -46,6 +46,10 @@ export function pre_e(s0, ctx) {
   if (/^相手は自分自身の手札、マナゾーン、墓地、バトルゾーンから、このバトルで負けたクリーチャーと同じ名前の自分自身のカードをすべて山札の一番下に置く$/.test(s)) // 続き14：エクスプロード・カタストロフィー（名前は SoloPlay の vsOact で bwinDiffRef.ln を入れる）
     return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, loserName: true, f: {}, tapf: null, cond: "", text: "相手は、このバトルで負けたクリーチャーと同じ名前の自分のカードを、手札・マナゾーン・墓地・バトルゾーンからすべて山札の一番下に置く", steps: ["hand", "mana", "grave", "battle"].map((z) => ({ k: "all", from: z, to: "deck", bottom: true, may: false, f: { name: "" }, cond: "負けたクリーチャーと同じ名前のカード" })) }];
   if (/^自分のマナゾーンにある裏向きのカードをすべてアンタップする$/.test(s)) return [{ k: "tapall", zone: "mana", f: {}, cond: "裏向きのカード", tap: false, may: false, downOnly: true }]; // 続き14：Dの寺院 タブラサ・チャンタラム
+  if ((m = s.match(/^自分の、?ドラグナーとマナゾーンにあるドラグナー・カードが合計(\d+)以上なら、このドラグハートをウエポン側に裏返し、自分の名前に《([^》]+)》とあるクリーチャーに装備してもよい$/))) { // 続き14：ガイアールの伝説（龍魂解放）
+    const g = 914001;
+    return [{ k: "if", c: { bmSum: { fb: { type: "クリーチャー", word: "ドラグナー" }, fm: { word: "ドラグナー" }, n: +m[1] } }, text: `自分のドラグナーとマナゾーンのドラグナー・カードが合計${m[1]}以上なら`, g }, { k: "flipself", may: true, soul: true, untap: false, text: "このドラグハートをウエポン側に裏返す（龍魂解放）", ig: g }, { k: "crossto", ifPrev: true, nameHas: m[2], text: `名前に《${m[2]}》とある自分のクリーチャーに装備する`, ig: g }];
+  }
   if ((m = s.match(/^【E:RNDSHG(\d+)】$/))) return [{ k: "all", from: "shield", to: "grave", rnd: +m[1], f: {}, cond: `シールド${m[1]}つ（相手が選ぶ：ランダム）`, may: false, text: `相手が自分のシールドを${m[1]}つ選び（ランダム）、墓地に置く` }];
   if (s === "【E:MOVEDCR】") return [{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, onlyMoved: true, etb: true, cond: "こうして墓地に置いたクリーチャー", may: false, text: "こうして墓地に置いたクリーチャーをすべて出す" }];
   if (s === "【E:SHLOOK】") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見るシールド（手札に加える・S・トリガーは使えない）", text: "自分のシールドを1つ見て、手札に加える（S・トリガーは使えない）" }];
