@@ -10907,6 +10907,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const manaCiv = (cv) => s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv));
       let m;
       { // 502：リンクの数・相手（機械神類 イズモ・邪眼破壊神デスアポロヌス・ドラゲリオン）：src から link でつながっているカード
+        { const gm = t.match(/^ガチンコ・ジャッジで(\d+)回(だけ)?勝っていれば$/); if (gm) { const w = (fxRef.current && fxRef.current.b5w) || 0; return gm[2] ? w === +gm[1] : w >= +gm[1]; } } // 516：獣鬼装甲トラマルGGG
         { const bm = t.match(/^そのBR能力を(\d+)回以上使った場合$/); if (bm) return st && st.brN != null ? st.brN >= +bm[1] : false; } // 502：コスパンダメソッド
         const lm = t.match(/^カード(\d+)枚でリンクしていれば$/); const ln = t.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクしていれば$/);
         if ((lm || ln) && src != null) {

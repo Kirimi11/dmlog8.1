@@ -97,6 +97,7 @@ export function oniExpand(x, k, ctx = {}) {
   }
   const t = String(base.text || "").replace(/（1回ずつ）$|（1体ずつ）$/, "");
   if (!k) return { steps: [], flash: `${t}：ガチンコ・ジャッジで1回も勝っていないので、使いません` };
+  if (x.oniKind === "rep") return { steps: Array.from({ length: k }, (_, j) => ({ ...base, text: `${t}（${j + 1}/${k}回目）` })), msg: `ガチンコ・ジャッジで${k}回勝ったので、${k}回使う` }; // 516：国士無双カイザー「勝×喝」（勝つたびに）
   if (x.oniKind === "cs") {
     if (!ctx.vs) {
       // 一人回し：相手のクリーチャーはいないので、相手は自分のシールドを選ぶことになる（相手のシールドを減らす）
