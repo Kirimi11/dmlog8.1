@@ -523,6 +523,7 @@ function cleanText0(e) {
   // 311：相手が自分の盤面で選んで動かす文は、相手の画面で手順として動かす（【OST:鍵】→ OST_TEXT の「自分の」文を読んだ手順を送る）
   t = t.replace(/相手は自身のクリーチャーを3体選び、そのうちの1体を自身の手札に加え、1体をマナゾーンに置き、1体を山札の一番下に置く。/g, "【OST:RADICON】。");
   t = t.replace(/相手は自身のクリーチャーまたは自身の手札から合計4つ選び、シールド化する。/g, "【OST:IWAI】。");
+  t = t.replace(/相手は、次のうちいずれか1つを選ぶ。\n\s*[▶►]\s*相手は自身のマナゾーンにあるカードをすべてタップする。次の相手のターンのはじめに、それらはアンタップしない。\n\s*[▶►]\s*相手は自身のクリーチャーをすべて破壊する。/g, "【OST:JAOU】。"); // 363：邪王極限怒号掌（相手が選ぶ）
   t = t.replace(/相手のクリーチャーを1体選ぶ。相手はそれを破壊してもよい。相手が破壊しなかったら、相手のクリーチャーをすべて持ち主の手札に戻す。/g, "【OSEL】。【OST:QUESTION】。"); // 357：秘革の求答士 クエスチョン
   t = t.replace(/相手は、バトルゾーンにある自身のアンタップされているクリーチャーを1体選ぶ。その後、バトルゾーンに自分の光または闇のクリーチャーがあれば、相手はバトルゾーンにある自身のアンタップされているクリーチャーをもう1体選ぶ。選ばれたクリーチャーを相手の手札に戻す。/g, "【OST:NARUTO】。"); // 334：ナルト・スパイラル
   t = t.replace(/相手はバトルゾーンまたはマナゾーンにある自身の表向きのカードを合計(\d+)枚選び、墓地に置く。/g, "【OST:JURA$1】。"); // 334：ジュラ子・リューバー
@@ -3043,6 +3044,7 @@ const OST_TEXT = {
   GOKUMON: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", brk: true, f: {}, cond: "自分のシールド（相手のシールドより多い分・手札に加える）" }],
   EMRA: [{ k: "pick", from: "battle", from2: "shield", from3: "mana", n: 6, upTo: false, may: false, to: "grave", f: {}, cond: "バトルゾーン・シールド・マナゾーンの自分の表向きのカード（合計6枚・墓地に置く）" }],
   QUESTION: [{ k: "modes", n: 1, text: "選ばれたクリーチャーを破壊するか、自分のクリーチャーをすべて手札に戻す", options: [{ text: "選ばれたクリーチャーを破壊する", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameSel: true }, cond: "選ばれたクリーチャー" }] }, { text: "自分のクリーチャーをすべて手札に戻す", steps: [{ k: "all", from: "battle", to: "hand", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }] }] }],
+  JAOU: [{ k: "modes", n: 1, text: "どちらかを選ぶ", options: [{ text: "自分のマナゾーンのカードをすべてタップする（次の自分のターンのはじめにアンタップしない）", steps: [{ k: "fxa", op: "frzmana", text: "マナゾーンのカードをすべてタップする（次のターンのはじめにアンタップしない）" }] }, { text: "自分のクリーチャーをすべて破壊する", steps: [{ k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }] }] }],
   BASARA: [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "自分のシールド（墓地に置く）" }],
   IWAI: [{ k: "pick", from: "battle", from2: "hand", n: 4, upTo: false, may: false, to: "shield", f: {}, cond: "自分のクリーチャーまたは手札（合計4つ・シールド化）" }],
 };

@@ -224,6 +224,11 @@ export function fxaRun(x, api) {
       );
       return [];
     }
+    case "frzmana": { // 363：自分のマナゾーンのカードをすべてタップし、次の自分のターンのはじめにアンタップしない（邪王極限怒号掌の相手の選択）
+      const ids = s0.z.mana.slice();
+      if (ids.length) api.change("効果：マナゾーンのカードをすべてタップ（次のターンのはじめにアンタップしない）", (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true, frz: true })));
+      return [];
+    }
     case "frz": {
       // 選んでタップした自分のクリーチャーは、次の自分のターンのはじめにアンタップしない（相手のクリーチャーは、送った効果に印を付けてある）
       const ids = moved.filter((id) => s0.z.battle.includes(id) && s0.cards[id].tap);
