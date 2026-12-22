@@ -3146,6 +3146,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当b3：「各ターン、はじめてカードが自分の墓地から離れた時」：このターンはじめて自分の墓地からカードが離れた時、その前からバトルゾーンにあったカードの能力を使う
   const b3GraveLeave = (prev, n) => {
     if (!prev.z.grave.some((id) => !n.z.grave.includes(id))) return;
+    if (opt.auto) { // 337：「このクリーチャーがバトルゾーンまたは墓地を離れた時」の墓地の側（凶鬼04号 ビビム）
+      const ge = [];
+      prev.z.grave.filter((id) => !n.z.grave.includes(id) && n.cards[id] && n.cards[id].c).forEach((id) => {
+        const gm = String(n.cards[id].c.e || "").normalize("NFKC").match(/このクリーチャーがバトルゾーンまたは墓地を離れた時、([^\n]+)/);
+        const st = gm && parseBody(gm[1]);
+        if (st && st.length && !st.some((y) => y.k === "manual")) ge.push(mkEff(id, n.cards[id].n, st.map((y) => ({ ...y, src: id })), "gleave"));
+      });
+      if (ge.length) setTimeout(() => queueRef.current && queueRef.current(ge), 0);
+    }
     const key = `b3gl:${n.turn}:${vs && vsTurn === "opp" ? "o" : "m"}`;
     if (allyOnceRef.current[key]) return;
     allyOnceRef.current[key] = 1;
@@ -4281,10 +4290,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     c.up = o.faceDown ? false : to === "deck" || to === "gr" ? false : to === "shield" ? !!o.faceUp : to === "look" ? s.lookUp : true;
     if (to === "shield" && from !== "shield") { const tk = `${s.turn}:${vsTurnRef.current || "me"}`; s.shAdd = s.shAdd && s.shAdd.k === tk ? { k: tk, n: s.shAdd.n + 1 } : { k: tk, n: 1 }; } // 担当 常在2：このターン、自分のシールドゾーンに置かれたカードの数
     s.cards[id] = c;
+    if (to === "battle" && from !== "battle" && c.c && isCreature(c.c) && opt.auto) { // 337：《クイック・アボガド》パワーがこれより大きい他のクリーチャーが出た時、マナゾーンに置く（もとのパワーで比べる）
+      const pw = (x) => parseInt(String((x && x.p) || "0").replace(/[^\d]/g, ""), 10) || 0;
+      s.z.battle.filter((b) => b !== id && s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /パワーがこのクリーチャーより大きい他のクリーチャーがバトルゾーンに出た時、このクリーチャーを自分のマナゾーンに置く/.test(String(s.cards[b].c.e || "")) && pw(s.cards[b].c) < pw(c.c)).forEach((b) => { s.exlMsg = [...(s.exlMsg || []), `《${s.cards[b].n}》：パワーが大きいクリーチャーが出たので、マナゾーンに置く`]; place(s, b, "mana"); });
+    }
     // 重なっていたカード（進化元など）も一緒に動く（バトルゾーン内ならそのまま重ねておく）
     if (under.length) {
       if (to === "battle") c.under = under;
       // 進化クリーチャーなど複数枚のクリーチャーは、1枚ずつ別のカードとして置く
+      else if (from === "battle" && /このクリーチャーがバトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(String((c.c && c.c.e) || ""))) { under.forEach((u) => place(s, u, "hand")); s.exlMsg = [...(s.exlMsg || []), `《${c.n}》の効果で、下に重ねたカードを手札に加える（S・トリガーはコストを支払わずに使えます）`]; } // 337：英知ザクス・コット
       else under.forEach((u) => place(s, u, to === "look" ? "grave" : to, { bottom: o.bottom, tap: to === "mana" ? o.tap : undefined }));
     }
     // オーラ：付いていたクリーチャーがバトルゾーンを離れたら、付いていたオーラも同じゾーンへ（310.8。GRクリーチャーはその後で超GRへ：310.8a）
