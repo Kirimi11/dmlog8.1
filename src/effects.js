@@ -4227,6 +4227,8 @@ export function stepLabel(x) {
       return "シールド・フォース：シールドを1つ選ぶ（任意）";
     case "flipself":
       return x.text || "このクリーチャーを裏返す";
+    case "polyall":
+    case "polyset":
     case "memotta":
     case "raceadd":
     case "zonetop":

@@ -10039,7 +10039,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" || x.k === "decksw" || x.k === "zonetop" || x.k === "raceadd" || x.k === "memotta" || x.k === "polyall" || x.k === "polyset" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -11313,6 +11313,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const t = (s0.z[x.zone] || [])[0];
         if (t == null) return [];
         change(`効果：${x.zone === "gr" ? "超GR" : "山札"}の上から1枚目を${ZN[x.to] || x.to}に置く`, (s) => place(s, t, x.to));
+        return [];
+      }
+      case "polyall": {
+        // 続き14：《アクア・パリン》他のクリーチャーすべてを、ランダムなスーパーレアのクリーチャーに変身させる（離れるまで。相手の分は相手の画面で polyset）
+        const db = cardsNow();
+        const pool = db && Array.isArray(db.list) ? db.list.filter((c) => c && c.x === x.rarity && isCreature(c) && !/進化/.test(c.t || "")) : [];
+        if (!pool.length) return flash("カードの一覧を読みこめていないので、変身は手で処理してください", 4000), [];
+        const rnd = () => pool[Math.floor(Math.random() * pool.length)];
+        const mine = s0.z.battle.filter((id) => id !== x.src && s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c));
+        const pick = mine.map(() => rnd());
+        if (mine.length) change(`効果：自分のクリーチャーを変身させる（${mine.map((id, i) => `《${s0.cards[id].n}》→《${pick[i].n}》`).join("")}）`, (s) => mine.forEach((id, i) => { const c = s.cards[id]; s.cards[id] = { ...c, n: pick[i].n, c: pick[i], cp: c.cp || { n: c.n, c: c.c, until: "leave" } }; }));
+        const on = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.filter((b) => b && b.n && oppCard(b.n) && isCreature(oppCard(b.n))).length : 0;
+        if (!on) return [];
+        const names = Array.from({ length: on }, () => rnd().n);
+        return [mkEff(x.src, (s0.cards[x.src] || {}).n || "アクア・パリン", [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: "相手のクリーチャーすべてを、ランダムなスーパーレアのクリーチャーに変身させる", steps: [{ k: "polyset", names, text: "自分のクリーチャーすべてを変身させる" }] }], "fx")];
+      }
+      case "polyset": {
+        // 続き14：相手の《アクア・パリン》：自分のクリーチャーすべてを、送られてきた名前のクリーチャーに変身させる（離れるまで）
+        const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c));
+        const cs = ids.map((id, i) => (x.names || [])[i % Math.max(1, (x.names || []).length)]).map((nm) => (nm ? oppCard(nm) : null));
+        if (!ids.length || cs.some((c) => !c)) return [];
+        change(`効果：自分のクリーチャーを変身させる（${ids.map((id, i) => `《${s0.cards[id].n}》→《${cs[i].n}》`).join("")}）`, (s) => ids.forEach((id, i) => { const c = s.cards[id]; s.cards[id] = { ...c, n: cs[i].n, c: cs[i], cp: c.cp || { n: c.n, c: c.c, until: "leave" } }; }));
         return [];
       }
       case "memotta": {
