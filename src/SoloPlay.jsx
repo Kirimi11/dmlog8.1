@@ -6982,6 +6982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!r0 || r0.manual) return;
           list.push(mkEff(h, s0.cards[h].n, [{ k: "rev0", src: h, may: true, spell: !!r0.spell, civs: r0.civs, name: s0.cards[h].n, text: r0.text }], "rev0"));
         });
+      (s0.atkdL || []).filter((a) => a.t === s0.turn && !(oa && typeof oa === "object" && oa.target != null && oa.target !== "player")).forEach((a) => list.push(mkEff(a.src, (s0.cards[a.src] && s0.cards[a.src].n) || "効果", a.steps.map((y) => ({ ...y, src: a.src })), "oppatk"))); // 447：バーチカル・ワイバーン（自分が攻撃される時の予約）
       list.push(...oniEndEffs(s0));
       list.push(...s5AtkEffs("oatk", s5OppAtkInfo(s0))); // 担当 s5：「相手のクリーチャーが攻撃した時」「自分のクリーチャーが攻撃された時」
       queue(list);

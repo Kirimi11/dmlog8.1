@@ -147,6 +147,11 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "atkdLater": {
+      // 447：「次の自分のターンのはじめまで、自分が攻撃される時、〜」：予約（SoloPlay の oppAtkTrig が s.atkdL を見る。自分のターンの番号が変わるまで）
+      api.change(`効果：${x.text}`, (s) => void (s.atkdL = [...(s.atkdL || []).filter((a) => a.t === s.turn), { t: s.turn, src: api.src, steps: x.steps || [] }]));
+      return [];
+    }
     case "declRace": {
       // 443：「種族を1つ選ぶ」：選んだ種族を覚えておく（続く手順の f.memoRace で使う）
       if (api.setMemo) api.setMemo("declRace", x.race || "");
