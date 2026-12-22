@@ -109,6 +109,21 @@ export function fxaRun(x, api) {
       api.change(`効果：山札の上から${n}枚を裏向きのままシールドの下に置く`, (s) => s.z.deck.slice(0, n).forEach((d) => api.stackOnShield(s, d, sh, "under", false)));
       return [];
     }
+    case "exlOppSel": {
+      // 続き9：キング・モモキング：選んだ相手のクリーチャーの「EXライフ」シールドを、相手の画面で墓地に置く
+      const ns = ((api.cur && api.cur.oppSel) || []).filter(Boolean);
+      if (!ns.length || !api.vsOact) return [];
+      ns.forEach((n) => api.vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "fxa", op: "exlGraveOf", name: n, text: `《${n}》の「EXライフ」シールドをすべて墓地に置く` }], text: `相手の画面で相手が：《${n}》の「EXライフ」シールドをすべて墓地に置く` }));
+      return [];
+    }
+    case "exlGraveOf": {
+      // 続き9：（相手の画面で）名前で選んだ自分のクリーチャーの「EXライフ」シールドをすべて墓地に置く
+      const w = s0.z.battle.find((id) => s0.cards[id] && s0.cards[id].n === x.name && ((s0.cards[id].exl || []).some((e) => s0.z.shield.includes(e))));
+      if (w == null) return [];
+      const ex = (s0.cards[w].exl || []).filter((e) => s0.z.shield.includes(e));
+      api.change(`効果：${x.text}`, (s) => ex.forEach((id) => api.place(s, id, "grave", { noExl: true })));
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();

@@ -372,6 +372,7 @@ function cleanText0(e) {
   t = t.replace(/相手はその5枚を2つの束に分ける。自分は一方の束を手札に加え、もう一方を墓地に置く。/g, "【DONDON】。"); // 続き9：ドンドン選べナウ（相手の分け方を人が伝える）
   t = t.replace(/相手は自身の手札から2枚カードを選び、すべてのプレイヤーに見せる。そのうちの1枚を選び、相手に捨てさせる。/g, "【KITAROU】。"); // 続き9：呪いのシカバネ・キタロウ
   t = t.replace(/相手はバトルゾーンにある自身のカードを1枚選ぶ。その後、自分はバトルゾーンにある相手の残りのカードの中から1枚選んで破壊する。/g, "【GOBLET】。"); // 続き9：ゴブレット＝ブレゴ
+  t = t.replace(/相手のディスペクターを1体選んでもよい。そのクリーチャーの「EXライフ」シールドをすべて持ち主の墓地に置き、その後、その選んだクリーチャーとこのクリーチャーをバトルさせる。/g, "【KMOMO】。"); // 続き9：究極英雄 キング・モモキング
   t = t.replace(/また、「このクリーチャーは攻撃することができない」または「このクリーチャーは相手プレイヤーを攻撃できない」と書かれていても、このターンそのクリーチャーは相手プレイヤーを攻撃することができる。/g, "【PORTALIGN】。"); // 続き8：ミラクル・ポータル
   t = t.replace(/各プレイヤーのクリーチャーを最大1体ずつ選び、持ち主の山札の下に置く。\s*このようにして自身のクリーチャーが選ばれたプレイヤーは、自身の山札の上から、クリーチャーが出るまで表向きにし、そのクリーチャーを出す。\s*その後、そのプレイヤーは、自身の山札をシャッフルする。/g, "【GYAKUTEN】。"); // 続き8：アクア・ギャクテンポインター
   t = t.replace(/このターンにアンタップした自分のクリーチャー1体につき、相手は自身のアンタップしているクリーチャーを1体選び、タップする。/g, "【CHAOSM】。"); // 続き8：魔法カオスマントラ
@@ -2307,6 +2308,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  if (/^【KMOMO】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "none", f: { type: "クリーチャー", word: "ディスペクター" }, tapf: null, cond: "相手のディスペクター", text: "相手のディスペクターを1体選ぶ" }, { k: "fxa", op: "exlOppSel", ifPrev: true, text: "そのクリーチャーの「EXライフ」シールドをすべて持ち主の墓地に置く" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "battle", ifPrev: true, f: { type: "クリーチャー", word: "ディスペクター" }, tapf: null, cond: "バトルさせる相手のディスペクター（さっき選んだもの）", text: "その選んだクリーチャーとこのクリーチャーをバトルさせる" }]; // 続き9：究極英雄 キング・モモキング
   if (/^【DONDON】。?$/.test(String(s0 || "").trim())) return [{ k: "note", text: "相手に、表向きにした5枚を2つの束に分けてもらう" }, { k: "pick", from: "look", n: 5, upTo: true, may: false, to: "hand", f: {}, cond: "手札に加える方の束（相手が分けた束の一方）" }, { k: "rest", to: "grave" }]; // 続き9：ドンドン選べナウ
   if (/^【KITAROU】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 2, upTo: false, may: false, to: "sel", f: {}, cond: "見せる手札2枚" }, { k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", onlyMoved: true, f: {}, cond: "見せた2枚のうち、相手（効果を使った側）が選んだ1枚を捨てる" }], text: "相手の画面で相手が：手札から2枚を選んで見せ、そのうち効果を使った側が選んだ1枚を捨てる" }]; // 続き9：呪いのシカバネ・キタロウ（選ぶ1枚は口で伝える（仮））
   if (/^【GOBLET】。?$/.test(String(s0 || "").trim())) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: {}, cond: "破壊されないように選ぶ自分のカード（相手に伝える）" }], text: "相手の画面で相手が：バトルゾーンにある自身のカードを1枚選ぶ" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "破壊する相手のカード（相手が選んだカード以外（仮））", text: "相手が選んだもの以外の相手のカードを1枚選んで破壊する" }]; // 続き9：ゴブレット＝ブレゴ
