@@ -609,6 +609,9 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(s)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
+  if (/^自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く$/.test(s)) return true; // 529：超兄弟！アクア・アッセンブル（SoloPlay の place）
+  if (/^このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から\d+枚を墓地に置く$/.test(s)) return true; // 529：先導のクリス アジャリ（brkMill・battleLoseTo）
   if (/^このクリーチャーの下のカードが\d+枚以下なら、このクリーチャーはバトルを行えず、離れない$/.test(s)) return true; // 525：ARC REALITY COMPLEX（underLock・vsBattle の nbat）
   if (/^このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない$/.test(s)) return true; // 518：凶鬼68号 ボンスケ（SoloPlay のターンのはじめ）
   if (/^自分の、名前に《リュウセイ》とあるクリーチャーと《ガイアール》とあるクリーチャーがあれば、相手はクリーチャーの能力によって、自分の、ハンターとエイリアンを選べない$/.test(s)) return true; // 518：夏の日王女プリン（vsSnapOf の nxc）
@@ -919,6 +922,9 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く$/.test(k)) return true; // 529：ドロダブル Bros．（SoloPlay の draw）
+  if (/^自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く$/.test(k)) return true; // 529：超兄弟！アクア・アッセンブル（SoloPlay の place）
+  if (/^このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から\d+枚を墓地に置く$/.test(k)) return true; // 529：先導のクリス アジャリ（brkMill・battleLoseTo）
   if (/^このクリーチャーの下のカードが\d+枚以下なら、このクリーチャーはバトルを行えず、離れない$/.test(k)) return true; // 525：ARC REALITY COMPLEX（underLock・vsBattle の nbat）
   if (/^このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない$/.test(k)) return true; // 518：凶鬼68号 ボンスケ（SoloPlay のターンのはじめ）
   if (/^自分の、名前に《リュウセイ》とあるクリーチャーと《ガイアール》とあるクリーチャーがあれば、相手はクリーチャーの能力によって、自分の、ハンターとエイリアンを選べない$/.test(k)) return true; // 518：夏の日王女プリン（vsSnapOf の nxc）

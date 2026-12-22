@@ -79,6 +79,7 @@ export function manaRedirect(card) {
 //   battleLoseTo(card) → "mana" | "deckbottom" | "tap" | null（相手のクリーチャーがこのクリーチャーとのバトルに負けた時の行き先）
 export function battleLoseTo(card) {
   if (!card || !card.e) return null;
+  { const am = nk(card.e).replace(/\s+/g, "").match(/このクリーチャーがシールドをブレイクする時またはバトルに勝つ時、かわりに相手の山札の上から(\d+)枚を、?(?:持ち主の)?墓地に置く/); if (am) return `mill:${am[1]}`; } // 529：先導のクリス アジャリ（負けたクリーチャーは破壊されず、かわりに山札を削る）
   for (const l of nk(card.e).split("\n"))
     for (const s of l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").split("。")) {
       const m = s.match(/^相手のクリーチャーがこのクリーチャーと(?:の)?バトル(?:によって|で|して)破壊される時、(?:相手は)?(?:そのクリーチャーを(?:自身の|持ち主の)?墓地に置くかわりに(?:持ち主の)?(マナゾーン|山札の一番下)に置く|破壊するかわりにタップする)$/);

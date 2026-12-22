@@ -3781,6 +3781,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 529：《超兄弟！アクア・アッセンブル》「自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く」
+    if (to === "grave" && from !== "grave" && s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /(?:^|\n)\s*自分の墓地にどこからでもカードが置かれる時、かわりに超次元ゾーンに置く/.test(String(s.cards[b].c.e || "").normalize("NFKC")))) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地のかわりに超次元ゾーンへ（《超兄弟！アクア・アッセンブル》）`];
+      to = "hyper";
+    }
     if (from === "deck" && to === "hand" && (!vs || vsTurnRef.current !== "opp") && !(s.atkL || []).length && s.cards[id] && s.cards[id].c && /[<＜]ビビッドロー[>＞]/.test(String(s.cards[id].c.e || ""))) s.cards[id] = { ...s.cards[id], vdT: s.turn }; // 272：ビビッドロー（自分のターン中、攻撃の前に引いた）
     // 担当 常在2：《光波の守護者テルス・ルース》相手によってマナから墓地へ → マナに残る・《回神パロロ》マナから墓地へ → かわりに手札へ（置くほうを選ぶ）
     if (from === "mana" && to === "grave" && !o.force) {
@@ -7689,7 +7694,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 frev：スレイヤーだけで破壊される時（atkSl）は、相手のカードの効果。「相手のカードの効果では離れない」なら残る
         const keptSl = !!(m.atkDies && m.atkSl && wid && oppStayOf(live.current, wid));
         if (keptSl) change(`バトル：相手の《${m.mine}》のスレイヤー：《${live.current.cards[wid].n}》は相手のカードの効果では離れないので、破壊されない`, () => {});
-        else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => (m.atkTo === "tap" ? (s.cards[wid] = { ...s.cards[wid], tap: true }) : m.atkTo ? place(s, wid, m.atkTo === "mana" ? "mana" : "deck", { bottom: m.atkTo === "deckbottom", force: true }) : place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }))); // 担当 常在2：atkTo＝相手の「破壊されるかわりに〜」
+        else if (m.atkDies && wid && live.current.z.battle.includes(wid)) change(`バトル：《${live.current.cards[wid].n}》は破壊された（相手の《${m.mine}》${m.mp}${m.atkSl ? "・スレイヤー" : ""}）`, (s) => (/^mill:/.test(String(m.atkTo || "")) ? s.z.deck.slice(0, +String(m.atkTo).slice(5)).forEach((d) => place(s, d, "grave")) /* 529：アジャリ */ : m.atkTo === "tap" ? (s.cards[wid] = { ...s.cards[wid], tap: true }) : m.atkTo ? place(s, wid, m.atkTo === "mana" ? "mana" : "deck", { bottom: m.atkTo === "deckbottom", force: true }) : place(s, wid, "grave", m.atkSl ? { oppEff: true } : { bl: true }))); // 担当 常在2：atkTo＝相手の「破壊されるかわりに〜」
         if (!m.atkDies && m.foeT > 0 && wid && live.current.z.battle.includes(wid)) change(`《${live.current.cards[wid].n}》のパワーはこのターン-${m.foeT}（相手の《${m.mine}》）`, (s) => (s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(wid, +m.foeT, `相手の《${m.mine}》`, "turn")])); // 担当 qa6：ジャリ
         // マスター・マッハファイター：出たターンにバトルに勝った時、アンタップし、相手のシールドを1つブレイクする
         if (m.myDies && !m.atkDies && wid && live.current.z.battle.includes(wid) && live.current.cards[wid].bt === live.current.turn && kwsOf(wid).has("マスター・マッハファイター")) {
@@ -8415,7 +8420,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(txt, (s) => {
       if (gashi) return place(s, myId, "mana", { force: true }), void (s.oppAtk = false); // 常在2：剛勇傀儡ガシガシ
       const lt = myDies && myLoss && a.loseTo; // 担当 常在2：攻撃してきた相手のクリーチャー（はさ目姉など）の「破壊されるかわりに〜」
-      if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
+      if (myDies && s.z.battle.includes(myId) && /^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave")); // 529：アジャリ（破壊されず、かわりに山札の上から墓地へ）
+      else if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
       if (!myDies && am.foeT > 0 && s.z.battle.includes(myId)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(myId, am.foeT, `《${a.by}》`, "mystart")]; // 担当 qa6：「このターン」の-N はバトルのあとも残る（ジャリ）
       s.oppAtk = false;
     });
@@ -10187,6 +10193,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const jz = !x.noJaz && s0.z.deck.length <= 3 && s0.z.grave.length ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分がカードを引く時、自分の山札が3枚以下なら、かわりにカードを1枚、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
           if (jz != null) return [mkEff(jz, s0.cards[jz].n, [{ k: "modes", n: 1, src: jz, text: "カードを1枚引く時（山札が3枚以下）", options: [{ text: "かわりに墓地から1枚手札に戻す", steps: [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "手札に戻すカード" }] }, { text: "1枚引く", steps: [{ k: "draw", n: 1, may: false, upTo: false, noJaz: true, noDbl: true }] }] }, ...(n > 1 ? [{ k: "draw", n: n - 1, may: false, upTo: false, noDbl: true }] : [])], "draw")];
         }
+        { // 529：《龍素記号Tb ドロダブル Bros．》「自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く」
+          const dd = !x.noDro && n >= s0.z.deck.length ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分の山札の最後の1枚を引く時、かわりに好きな枚数の呪文を自分の墓地から山札の一番上に好きな順序で置き、その後カードを1枚引く/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
+          if (dd != null) {
+            const k0 = s0.z.deck.length - 1;
+            if (k0 > 0) change(`効果：カードを${k0}枚引く`, (s) => { for (let i = 0; i < k0 && s.z.deck.length > 1; i++) place(s, s.z.deck[0], "hand"); });
+            return [mkEff(dd, s0.cards[dd].n, [{ k: "pick", from: "grave", n: 99, upTo: true, may: true, to: "deck", bottom: false, f: { type: "呪文" }, cond: "山札の上に置く呪文（好きな枚数）" }, { k: "draw", n: 1, may: false, upTo: false, noDro: true, noTerm: true }], "draw")];
+          }
+        }
         { // 常在2：世界の果て ターミネーター「自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい」
           const tm = !x.noTerm && n >= s0.z.deck.length && s0.z.grave.length ? s0.z.battle.find((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分の山札の最後の1枚を引く時、かわりにカードを1枚、自分の墓地から手札に戻してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) : null;
           if (tm != null) {
@@ -10727,6 +10741,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const xb = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).find((b) => b && b.n && oppCard(b.n) && /(?:^|\n)\s*相手は、?ターンを追加(?:できない|することはできない)/.test(String(oppCard(b.n).e || "").normalize("NFKC"))) : null;
         if (xb) return flash(`相手の《${xb.n}》の効果で、ターンを追加できません`, 3500), [];
       }
+        if (x.lookW) { // 528：表向きにしたカードの数だけ（ザ・ユニバース・ゲート）
+          const f0 = parseFilter(x.lookW);
+          const k = s0.z.look.filter((id) => s0.cards[id] && s0.cards[id].c && isCreature(s0.cards[id].c) && matchFilter(f0, s0.cards[id].c)).length;
+          if (!k) return flash(`表向きにした${x.lookW}がないので、ターンは追加しません`, 3000), [];
+          change(`効果：表向きにした${x.lookW}${k}体ぶん、このターンの後に自分のターンを${k}回追加する`, (s) => (s.xturn = (s.xturn || 0) + k));
+          return [];
+        }
         change("効果：このターンの後に自分のターンを追加する", (s) => (s.xturn = (s.xturn || 0) + 1));
         if (!vs) flash("追加ターン：このターンのあと、もう一度自分のターンです（一人回しではそのまま次のターンへ）", 3500);
         return [];
