@@ -10498,7 +10498,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       delete y.declRace;
       const oC = vs && oppSnap ? ["battle", "grave", "mana", "shieldUp"].flatMap((z) => (Array.isArray(oppSnap[z]) ? oppSnap[z] : []).map((o) => (o && typeof o === "object" ? o.n : o))).filter((n) => typeof n === "string" && n).map((n) => oppCard(n)).filter(Boolean) : [];
       const races = [...new Set([...Object.values(s0.cards || {}).map((c) => c && c.c), ...oC].filter(Boolean).flatMap((c) => [c, ...(c.b || [])]).flatMap((c) => (c && c.r) || []).filter((r) => r && !(x.notRace || []).includes(r)))].sort();
+      if (x.ownFirst) { const cnt = (r) => s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].c && isCreature(s0.cards[b].c) && ((s0.cards[b].c.r) || []).includes(r)).length; races.sort((a, b) => cnt(b) - cnt(a)); } // 続き8：自分のクリーチャーが多く持つ種族を先に（アーク・リンク・スパーク）
       y.options = races.map((r) => ({ text: r, steps: [{ k: "fxa", op: "declRace", race: r, src: x.src }] }));
+    }
+    if (x.f && x.f.memoNotRace) {
+      const { memoNotRace, ...rest } = x.f; // eslint-disable-line no-unused-vars
+      const dr = ((fxRef.current && fxRef.current.memo) || {}).declRace;
+      y.f = dr ? { ...rest, notWords: [...(rest.notWords || []), dr] } : rest; // 続き8：選んだ種族以外
     }
     if (x.f && x.f.memoRace) {
       const { memoRace, ...rest } = x.f; // eslint-disable-line no-unused-vars
@@ -12275,7 +12281,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
