@@ -4229,7 +4229,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (m.notHyper && from === "hyper") return false; // 超次元ゾーン以外から出る時（ゾロ・ア・スタート）担当 qa3
           if (m.notSum && summoned) return false; // 召喚で出るときは働かない
           if (m.notPaid && summoned && !o.free) return false; // 常在2：コストを支払って召喚した時は働かない（効果でコストを支払わずに召喚した時は働く）
-          if (m.nth && (s.entCnt && s.entCnt.k === `${s.turn}:${vs ? vsTurn : "me"}` ? s.entCnt.n : 0) + 1 < m.nth) return false; // 担当 常在2：このターンN体目以降
+          if (m.nth && (s.entCnt && s.entCnt.k === `${s.turn}:${vs ? vsTurn : "me"}` ? s.entCnt.n : 0) + 1 < m.nth) return false;
+          if (m.onceName && s.emOnce && s.emOnce[w.n] === `${s.turn}:${vs ? vsTurn : "me"}`) return false; // 続き8：聖鎧亜キング・アルカディアスP'S（このターン、その名前の能力でまだ墓地に置いていなければ） // 担当 常在2：このターンN体目以降
           if (!qa7ManaMore(m, w.mine ? s.z.mana.length : ((oppSnapRef.current && oppSnapRef.current.mana) || []).length, w.mine ? (((oppSnapRef.current && oppSnapRef.current.mana) || []).length) : s.z.mana.length - (from === "mana" ? 1 : 0))) return false; // 担当 qa7：ガイアハザード（書いた人のマナが多ければ）
           if (m.notHand && (from === "hand" || (from === "use" && s.cards[id].uFrom === "hand"))) return false; // 手札から出るとき（S・トリガーも手札から使う）は働かない
           return entryMetaHit(m, s.cards[id].c, s.z.mana.length - (from === "mana" ? 1 : 0) /* マナゾーンから出るカードは数えない（Q&A 2021.12.17・2023.12.15） */, !!(cip && cip.steps.length)) && !m.may;
@@ -4241,6 +4242,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         if (hit) {
           s.exlMsg = [...(s.exlMsg || []), `《${w.n}》の効果で、《${s.cards[id].n}》は出る時、かわりに${hit.to === "grave" ? "墓地" : hit.to === "hand" ? "手札" : hit.to === "hyper" ? "超次元ゾーン" : "マナゾーン"}に${hit.to === "hand" ? "戻る" : "置かれる"}（出ていないので「出た時」の能力は使えない${hit.to === "hyper" ? "。次の自分のターンのはじめにバトルゾーンに出る" : ""}）`];
+          if (hit.onceName) s.emOnce = { ...(s.emOnce || {}), [w.n]: `${s.turn}:${vs ? vsTurn : "me"}` }; // 続き8
           if (hit.to === "hyper") s.zoroBack = [...(s.zoroBack || []).filter((y) => y !== id), id]; // 担当 qa3：ゾロ・ア・スタート（公式Q&A 2026.6.12）
           to = hit.to;
           noEnterRef.current.add(id);
