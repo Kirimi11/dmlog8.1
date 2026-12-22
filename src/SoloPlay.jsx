@@ -3281,6 +3281,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const os = vs && oppSnapRef.current;
     const ti = os && os.ti;
     const card = s.cards[id] && s.cards[id].c;
+    if (card && isCreature(card)) { // 341：自分の《闇誦のイザナイ チリ》「このクリーチャーよりパワーが小さいクリーチャーは、タップしてバトルゾーンに出る」（自分のクリーチャーにも）
+      const pw0 = parseInt(card.p, 10) || 0;
+      const ch = s.z.battle.find((b) => b !== id && s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /このクリーチャーよりパワーが小さいクリーチャーは、?タップして(?:バトルゾーンに)?出る/.test(String(s.cards[b].c.e || "")) && pw0 < (parseInt(s.cards[b].c.p, 10) || 0));
+      if (ch) { s.exlMsg = [...(s.exlMsg || []), `《${s.cards[ch].n}》の効果で、《${s.cards[id].n}》はタップして出る`]; return true; }
+    }
     if (!ti || !ti.length || !card || !/クリーチャー/.test(card.t || "")) return false;
     const key = `${s.turn}|${vsTurnRef.current}`;
     const first = tiFirstRef.current !== key;
