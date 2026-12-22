@@ -246,6 +246,14 @@ const expireTmp = (tmp, when) =>
     if (when === "end") return t.until === "turn" || t.until === "oppstart" ? [] : t.until === "myend" ? (t.n > 1 ? [{ ...t, n: t.n - 1 }] : []) : [t];
     return t.until === "mystart" || t.until === "oppend" || t.until === "turn" /* 常在2：相手のターン中に付けた「このターン」（ブロックした時など）は、自分のターンのはじめに切れる */ ? [] : [t];
   });
+// 続き14：「このクリーチャーはその選んだクリーチャーになる」（become）の期限：expireTmp と同じ切れ方で元のカードに戻す
+const expireCopies = (s, when) =>
+  (s.z.battle || []).forEach((id) => {
+    const c = s.cards[id];
+    if (!c || !c.cp) return;
+    const off = when === "end" ? c.cp.until === "turn" || c.cp.until === "oppstart" : c.cp.until === "mystart" || c.cp.until === "oppend" || c.cp.until === "turn";
+    if (off) s.cards[id] = { ...c, n: c.cp.n, c: c.cp.c, cp: undefined };
+  });
 // いまの盤面から出る、プレイヤーの行動の制限（常在のものと、効果で記録した一時的なもの）。who は持ち主から見て opp／me／both
 // プレイヤーを守る常在効果の条件（このクリーチャーがタップしている・シールドがない・タップしているクリーチャーがN体以上）を満たしているか
 const guardOn = (s0, id, g) => !g.cond || (g.cond === "selfTap" ? !!s0.cards[id].tap : g.cond === "noShield" ? !s0.z.shield.length : g.cond.tapN ? s0.z.battle.filter((b) => s0.cards[b].tap && s0.cards[b].up !== false).length >= g.cond.tapN : false);
@@ -4594,6 +4602,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "battle" && to !== "battle" && c.declN != null) delete c.declN; // 続き12：エモーショナル・ハードコアの選んだ名前は離れたら忘れる
     if (from === "battle" && to !== "battle" && c.noAtkT != null) delete c.noAtkT; // 担当 gstrike：離れたら別のカード（G・ストライクなどの「攻撃できない」は消える）
     // 下の面で唱えたツインパクトは、手札・山札・シールドに行ったら元の向きに戻す
+    if (from === "battle" && to !== "battle" && c.cp) { c.n = c.cp.n; c.c = c.cp.c; delete c.cp; } // 続き14：別のクリーチャーになっていたものは、離れたら元のカードに戻る（400.5）
     if (c.c && c.c._sw && ["hand", "deck", "shield", "gr", "hyper"].includes(to)) c.c = c.c._sw;
     if (to !== "shield") delete c.sh0;
     if (to !== "battle") {
@@ -5180,7 +5189,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.entT = [];
       s.lastBrk = null;
       s.gyaku = [];
-      s.tmp = expireTmp(s.tmp, "start");
+      s.tmp = expireTmp(s.tmp, "start"); expireCopies(s, "start"); /* 続き14 */
       s.ended = false;
       s.atk = null;
       s.z.battle.forEach((id) => {
@@ -5514,7 +5523,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.ended = true;
         s.drawT = 0; // 「このターン引いた枚数」は相手のターンで数え直す
         s.later = (s.later || []).filter((r) => r.t > s.turn);
-        s.tmp = expireTmp(s.tmp, "end");
+        s.tmp = expireTmp(s.tmp, "end"); expireCopies(s, "end"); /* 続き14 */
         s.atk = null;
         s.kiri = null;
         if (later.length) s.exlMsg = [...(s.exlMsg || []), ...later.map((r) => `《${r.name}》：ターンの終わりの効果を手で処理してください`)];
@@ -5539,7 +5548,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.ended = true;
       s.drawT = 0; // 「このターン引いた枚数」は相手のターンで数え直す
       s.later = (s.later || []).filter((r) => r.t > s.turn);
-      s.tmp = expireTmp(s.tmp, "end");
+      s.tmp = expireTmp(s.tmp, "end"); expireCopies(s, "end"); /* 続き14 */
       s.atk = null;
       s.kiri = null;
     });
@@ -10001,7 +10010,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" || x.k === "become" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -11261,6 +11270,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (/サイキック/.test((fc.c && fc.c.t) || "")) s.awakeL = [...(s.awakeL || []).filter((a) => a.t === s.turn), { t: s.turn, id: x.src }]; // 433：このターン覚醒したサイキック（アンタッチャブル）
         });
         return [];
+      }
+      case "become": {
+        // 続き14：このクリーチャーは選んだ相手のクリーチャー（名前・文明・パワー・能力）になる。期限（cp.until）か、離れたら元に戻る
+        const bc = s0.cards[x.src];
+        const nm = ((fxRef.current && fxRef.current.oppSel) || [])[0];
+        const tc = nm ? oppCard(nm) : null;
+        if (!bc || zoneOf(s0, x.src) !== "battle") return [];
+        if (!tc) return x.soft ? [] : (flash("選んだ相手のクリーチャーが分からないので、「そのクリーチャーになる」は手で処理してください", 4000), []);
+        change(`効果：《${bc.n}》は${x.until === "turn" ? "このターンの終わり" : "次の相手のターンの終わり"}まで《${tc.n}》になる`, (s) => {
+          const c = s.cards[x.src];
+          s.cards[x.src] = { ...c, n: tc.n, c: tc, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: x.until } };
+        });
+        return x.etb ? [effFor(x.src, "creature")].filter(Boolean) : [];
       }
       case "aurasplit": {
         // 続き14：ΦΦΝ ユリアンラウド：付けたクリーチャーに付いている他のオーラ1枚につきGR召喚し、こうして召喚したGRクリーチャーにそのオーラを1枚ずつ付ける
@@ -13228,7 +13250,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.ended = true;
       s.drawT = 0;
       s.later = (s.later || []).filter((r) => r.t > s.turn);
-      s.tmp = expireTmp(s.tmp, "end");
+      s.tmp = expireTmp(s.tmp, "end"); expireCopies(s, "end"); /* 続き14 */
       s.atk = null;
       s.kiri = null;
     });

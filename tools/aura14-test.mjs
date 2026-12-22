@@ -48,4 +48,10 @@ ok(gw && gw.steps[0].c.bmSum && gw.steps[0].c.bmSum.n === 10 && gw.steps[1].k ==
 ok(E.flipName(ga, "up") === "伝説龍剣 ガイLEGEND", "龍魂解放後の面");
 ok(/!x\.soul && \/龍魂解放以外の方法で裏返されない\//.test(src), "龍魂解放以外では裏返らない");
 ok(/このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする[\s\S]{0,600}cross: id/.test(src), "魔導獣イノセント：進化する時、下に重ねずクロスギア側に裏返してクロス");
+// 続き14：そのクリーチャーになる（アカシック・パラレル・謎の存在 メモッタ）
+const ak = (E.effectsOf(card("アカシック・パラレル"), "creature") || {}).steps || [];
+ok(ak[0] && ak[0].k === "oact" && ak[0].to === "none" && ak[1] && ak[1].k === "become" && ak[1].until === "oppend", "アカシック・パラレル：選んだ相手のクリーチャーに次の相手のターンの終わりまでなる");
+const me = (E.effectsOf(card("謎の存在 メモッタ"), "creature") || {}).steps || [];
+ok(me[1] && me[1].k === "become" && me[1].etb && me[1].until === "turn" && me[0].may, "謎の存在 メモッタ：選んだクリーチャーとして出る（その出た時も）");
+ok(/const expireCopies = [\s\S]{0,400}c\.cp\.until === "oppend"/.test(src) && (src.match(/expireCopies\(s, "(?:start|end)"\)/g) || []).length === 4 && /from === "battle" && to !== "battle" && c\.cp\)/.test(src), "期限・離れた時に元のカードに戻る");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

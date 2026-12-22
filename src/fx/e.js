@@ -50,6 +50,10 @@ export function pre_e(s0, ctx) {
     const g = 914001;
     return [{ k: "if", c: { bmSum: { fb: { type: "クリーチャー", word: "ドラグナー" }, fm: { word: "ドラグナー" }, n: +m[1] } }, text: `自分のドラグナーとマナゾーンのドラグナー・カードが合計${m[1]}以上なら`, g }, { k: "flipself", may: true, soul: true, untap: false, text: "このドラグハートをウエポン側に裏返す（龍魂解放）", ig: g }, { k: "crossto", ifPrev: true, nameHas: m[2], text: `名前に《${m[2]}》とある自分のクリーチャーに装備する`, ig: g }];
   }
+  if ((m = s.match(/^【BECOME:(\w+):(0|1)(:etb)?】$/))) { // 続き14：「このクリーチャーはその選んだクリーチャーになる」（SoloPlay の become。名前・能力・パワーをそのカードにし、期限で元に戻す）
+    const may = m[2] === "1";
+    return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: may, may, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "このクリーチャーがなる相手のクリーチャー", text: `相手のクリーチャーを1体選${may ? "んでもよい" : "ぶ"}` }, { k: "become", until: m[1], etb: !!m[3], soft: may, text: `${m[1] === "turn" ? "このターンの終わり" : "次の相手のターンの終わり"}まで、このクリーチャーは選んだクリーチャーになる` }];
+  }
   if ((m = s.match(/^【E:RNDSHG(\d+)】$/))) return [{ k: "all", from: "shield", to: "grave", rnd: +m[1], f: {}, cond: `シールド${m[1]}つ（相手が選ぶ：ランダム）`, may: false, text: `相手が自分のシールドを${m[1]}つ選び（ランダム）、墓地に置く` }];
   if (s === "【E:MOVEDCR】") return [{ k: "all", from: "grave", to: "battle", f: { type: "クリーチャー" }, onlyMoved: true, etb: true, cond: "こうして墓地に置いたクリーチャー", may: false, text: "こうして墓地に置いたクリーチャーをすべて出す" }];
   if (s === "【E:SHLOOK】") return [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "見るシールド（手札に加える・S・トリガーは使えない）", text: "自分のシールドを1つ見て、手札に加える（S・トリガーは使えない）" }];
