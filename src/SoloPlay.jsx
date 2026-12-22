@@ -6241,6 +6241,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const f0 = parseFilter(w);
         return { ...y, f: { ...(f0.loose ? { type: "クリーチャー" } : f0), ...(y.f && y.f.noEvo ? { noEvo: true } : {}), max: cost }, cond: `コスト${cost}以下の${w}（《${nm}》のコスト以下）` };
       }
+      if (y.f && y.f.thatName) { const { thatName, ...f1 } = y.f; return { ...y, f: { ...f1, nameIn: [nm] }, cond: `《${nm}》` }; } // eslint-disable-line no-unused-vars -- 432：出たクリーチャー
       if (vs && isNoAtkStep(y)) return null; // 相手の画面で、出る時に自動で決める
       if (vs && y.k === "grant" && y.target === "last") return { k: "opp", text: y.text.replace(/そのクリーチャー/g, `《${nm}》`), ...(y.ig ? { ig: y.ig } : {}), ...(y.og ? { og: y.og } : {}) };
       return y;
@@ -10065,6 +10066,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const rest = [...shown, ...(got && !canPut ? [got] : [])];
           markReveal(s, got ? [...shown, got] : shown, s0.cards[x.src] && s0.cards[x.src].n);
           if (canPut) place(s, got, "battle");
+          s.yobi = { src: x.src, id: canPut ? got : null }; // 432：ヨビニオンで出したクリーチャー（モモダンゴ）
           s.lookFrom = "deck";
           s.lookUp = true;
           rest.forEach((d) => place(s, d, "look"));
@@ -10324,6 +10326,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!other) return flash(`《${fc.n}》の裏返した面（${nm || "不明"}）が見つからないので、手で裏返してください`, 4000), [];
         change(`《${fc.n}》を《${other.n}》に裏返す${x.untap ? "（アンタップ）" : ""}`, (s) => {
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c }, cross: null, ...(x.untap ? { tap: false } : {}) }; // 龍解したウエポンは装備から外れる
+          if (/サイキック/.test((fc.c && fc.c.t) || "")) s.awakeL = [...(s.awakeL || []).filter((a) => a.t === s.turn), { t: s.turn, id: x.src }]; // 433：このターン覚醒したサイキック（アンタッチャブル）
         });
         return [];
       }
@@ -10693,6 +10696,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^B・A・D・S \d+でコストを\d+少なくして唱えた$/.test(t) && sc) return sc.bads === s0.turn; // 403：B・A・D・S で唱えたか
       if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
       if ((m = t.match(/^負けたクリーチャーよりパワーが(\d+)以上大きければ$/))) { const b = bwinDiffRef.current; return b && b.t === s0.turn && b.d != null ? b.d >= +m[1] : null; } // 421：ぶちかまし・ギザスマッシュ
+      if (/(?:^|、)自分の他のサイキック・クリーチャーがそのターン覚醒していたなら$/.test(t)) return (s0.awakeL || []).some((a) => a.t === s0.turn && a.id !== src); // 433：アンタッチャブル
+      if ((m = t.match(/^この呪文の「ヨビニオン」で出したのが(.+?)なら$/))) { const y = s0.yobi; if (!y || (src != null && y.src !== src)) return null; const yc = y.id != null && s0.cards[y.id] && s0.cards[y.id].c; return !!yc && (yc.r || []).some((r) => String(r).includes(m[1])); } // 432：モモダンゴ
       if (/^相手が自身の前のターンでシールドを加えていた場合$/.test(t) && vs) return !!oppShAddRef.current.add; // 421：ハープーン・ランチャー
       if ((m = t.match(/それが相手がこのターン出した(\d+)体目のクリーチャーでなければ$/))) { const ek = `${s0.turn}:${vs ? vsTurn : "me"}`; const n = oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0; return n ? n !== +m[1] : null; } // 421：メリリス
       if ((m = t.match(/このターン、相手のクリーチャーが(\d+)体以上離れていたなら$/))) { const ek = `${s0.turn}:${vs ? vsTurn : "me"}`; return (oppLeftRef.current.k === ek ? oppLeftRef.current.n : 0) >= +m[1]; } // 421：ディアス Z
