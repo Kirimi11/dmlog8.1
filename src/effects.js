@@ -328,6 +328,9 @@ function cleanText0(e) {
   t = t.replace(/(^|\n|。)相手も、?(?=カードを\d+枚引く(?:。|\n|$))/g, "$1相手は");
   t = t.replace(/(このクリーチャーを(?:バトルゾーンに)?出した時、|このクリーチャーが(?:バトルゾーンに)?出た時、)(?:バトルゾーンにある)?相手の([^、。]{0,20}?)クリーチャーを1体選び、その2体をバトルさせる/g, "$1相手の$2クリーチャーを1体選び、そのクリーチャーとこのクリーチャーをバトルさせる"); // 担当 常在2：出た時の「その2体」はこのクリーチャーと // 担当 常在2：「相手もカードを5枚引く」
   // 担当 常在2：「〜とのバトルに負けた時、相手（の）クリーチャーを持ち主の〜に置く」の「相手のクリーチャー」はバトルした相手
+  t = t.replace(/(バトルに負けた時、)バトルの後、/g, "$1"); // 339：モック・ザメシュ
+  t = t.replace(/(相手のクリーチャーを1体(?:選び、)?破壊する。)その後、そのクリーチャーとコストが同じクリーチャーを1体、自分のマナゾーンまたは墓地からバトルゾーンに出してもよい。/g, "$1【SAMECOSTMG】。"); // 339：偽りの王 ハチャトゥリアン
+  t = t.replace(/バトルゾーンにある相手のクリーチャーの数が自分のより多ければ、何体多いか数え、その回数GR召喚する。/g, "【GRMORE】。"); // 339：♪我らの正義が後れをとるなどと思うな!
   t = t.replace(/(バトルに負けた時、)(?:バトル)?相手(?:の)?クリーチャーを(持ち主の)/g, "$1バトルした相手のクリーチャーを$2");
   t = t.replace(/次の、(相手|自分)のターン/g, "次の$1のターン"); // 担当 frev：「次の、相手のターンの終わりまで」（時の法皇 ミラダンテXII）
   // 「そのクリーチャーのパワーを-∞する」（深淵の逆転撃・帝王坂∞・邪闘 シス）：パワーは必ず0以下になるので -99999 として読む（公式Q&A 2026.7.9：パワー0以下は状況起因処理で破壊）
@@ -2717,6 +2720,8 @@ export function parseSentence2(s, ctx) {
     { const ne = String(s).match(/^【OENTT:(破壊する|持ち主の手札に戻す)】。?$/); if (ne) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: ne[1] === "破壊する" ? "grave" : "hand", newT: true, f: { type: "クリーチャー" }, tapf: null, cond: "このターンに出たクリーチャー", text: `このターンに出た相手のクリーチャーをすべて${ne[1]}` }]; }
     { const ob = String(s).match(/^【OBCDISC:(光|水|闇|火|自然)】。?$/); if (ob) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: `oppBC:${ob[1]}`, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: `手札（相手の${ob[1]}のクリーチャーの数）`, text: `相手は、自身の${ob[1]}のクリーチャー1体につき1枚、手札を選んで捨てる` }]; }
     if (/^【ODISCMV】。?$/.test(String(s))) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: "movedN", upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札（加えたシールドと同じ数）", text: "相手は、こうして加えたシールドと同じ数、自身の手札を選んで捨てる" }];
+    if (/^【SAMECOSTMG】。?$/.test(String(s))) return [{ k: "pick", from: "mana", from2: "grave", n: 1, upTo: true, may: true, to: "battle", f: { type: "クリーチャー", dyn: { key: "eq", cnt: ["oppSelCost"] } }, cond: "破壊したクリーチャーとコストが同じクリーチャー（マナゾーンか墓地から）" }]; // 339
+    if (/^【GRMORE】。?$/.test(String(s))) return [{ k: "gr", n: 1, per: "oppCrMore", may: false }]; // 339
     if (/^【HUMBOLT】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（表向きでシールド化）", text: "相手のクリーチャーを1体選び、表向きにしてシールド化する。" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャーと同じ名前のクリーチャー", text: "それと同じ名前を持つ相手のクリーチャーをすべて表向きにしてシールド化する。" }]; // 338
     { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
     { const ns = String(s).match(/^【NOTSEL:(\d+)】。?$/); if (ns) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: -ns[1], until: "turn", f: { type: "クリーチャー", notOppSel: true }, tapf: null, cond: "選ばなかったクリーチャー", text: `このターン、選ばなかった相手のクリーチャーすべてのパワーを-${ns[1]}する` }]; }
