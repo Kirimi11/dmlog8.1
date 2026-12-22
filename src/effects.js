@@ -4709,12 +4709,16 @@ const ALT_VERB = [
   [/^山札の一番下に/, "bottom"],
   [/^(?:好きな順序で)?山札の下に/, "bottom"],
   [/^超次元ゾーンに置/, "hyper"],
+  [/^相手に見せ/, "show", "hand"], // 続き14：手札から見せるだけ（動かさない）
+  [/^マナゾーンに置/, "mana"], // 続き14：エレメントをマナゾーンに置いて（助招！サイネリアvs.トレイン）
+  [/^手札に加え/, "hand"], // 続き14：シールドを手札に加えて（暴走の智将レッコパブロウ）
 ];
 function altCost(obj, mid, verb) {
   let o = obj.replace(/^、/, "").trim();
   const x = {};
   if (/^(?:その|そ)/.test(o) || !o) return null;
   o = o.replace(/^自分の、?/, "");
+  if (/^手札にある/.test(o)) (x.handAt = true), (o = o.replace(/^手札にある/, "")); // 続き14：超七極 Gio
   if (/^他の/.test(o)) (x.other = true), (o = o.replace(/^他の/, ""));
   if (/^タップしている/.test(o)) (x.tapped = true), (o = o.replace(/^タップしている/, ""));
   if (/^アンタップしている/.test(o)) (x.untapped = true), (o = o.replace(/^アンタップしている/, ""));
@@ -4724,12 +4728,13 @@ function altCost(obj, mid, verb) {
   x.act = v[1];
   x.from = v[2] || "battle";
   const all = o + mid;
-  if (/手札から/.test(all)) x.from = "hand";
+  if (/手札から/.test(all) || x.handAt) x.from = "hand";
   else if (/墓地から/.test(all)) x.from = "grave";
   else if (/マナゾーンから|マナゾーンの/.test(all)) x.from = "mana";
   if (/^シールド/.test(o)) (x.from = "shield"), (o = "");
   if (/^手札$/.test(o)) (x.from = "hand"), (o = "カード");
   if (/ゾーンの/.test(o)) return null;
+  { const on = o.match(/^(.+?)(\d+)(?:体|枚|つ)$/); if (on && !/\d+(?:体|枚|つ)/.test(mid)) (o = on[1]), (mid = `${on[2]}つ${mid}`); } // 続き14：「ファンキー・ナイトメア1枚を」「〜以外のクリーチャー2体を」（数がものの後ろにある）
   if (x.act === "tap") x.untapped = true;
   const s = mid.match(/コストの合計が(\d+)以上/);
   if (s) x.sum = +s[1];
@@ -4852,7 +4857,7 @@ export function selfReductions(card) {
   if (/ハイパーエナジー/.test(raw)) out.push({ k: "act", act: "tap", from: "battle", f: { type: "クリーチャー" }, per: 1, red: 2, any: true, untapped: true, what: "コストが異なるクリーチャー", text: "ハイパーエナジー" });
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.trim();
-    let m = l.match(/この(?:クリーチャー|呪文|D2フィールド|DNフィールド|カード)を(?:召喚|唱え|展開)する時、([^。]*?)を([^。を]*?)(手札に戻して|破壊して|タップして|捨てて|墓地に置いて|山札の一番下に(?:好きな順序で)?置いて)もよい。(?:そうしたら|こうして[^。]*?(?:(\d+)(?:体|枚|つ))?につき)、[^。]*?コストを(\d+)少なくする/);
+    let m = l.match(/この(?:クリーチャー|呪文|D2フィールド|DNフィールド|カード)を(?:召喚|唱え|展開)する時、([^。]*?)を([^。を]*?)(手札に戻して|破壊して|タップして|捨てて|墓地に置いて|山札の一番下に(?:好きな順序で)?置いて|相手に見せて|手札に加えて|マナゾーンに置いて)もよい。(?:そうしたら|そうした場合|こうして[^。]*?(?:(\d+)(?:体|枚|つ))?につき)、[^。]*?コスト(?:を|は)(?:最大)?(\d+)少なく(?:する|なる)/);
     if (m) {
       const x = altCost(m[1].replace(/^自分の手札から/, ""), (/手札から/.test(m[1]) ? "手札から" : "") + m[2], m[3]);
       if (x) {

@@ -9620,6 +9620,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (act)
           sel.forEach((m) => {
             if (act.a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
+            else if (act.a.act === "show") { /* 続き14：相手に見せるだけ（動かさない） */ }
             else place(s, m, act.a.act === "bottom" ? "deck" : act.a.act, { bottom: act.a.act === "bottom" });
           });
         sas.forEach((r) => place(s, r.src, "grave"));
@@ -9917,7 +9918,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 代わりのコストで使う（富士山ッピング・シンクロ・〇〇など） ----------
   // カードを「使う」ゾーンに置き、条件に合うカードを選んで手札に戻す・破壊・タップなどをしたら、マナをタップせずに出す（唱える）
   const ALT_UNIT = (a) => (a.from === "battle" ? "体" : a.from === "shield" ? "つ" : "枚");
-  const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", manaTap: "タップしてマナゾーンに置く", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く" })[a.act];
+  const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", manaTap: "タップしてマナゾーンに置く", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く", show: "相手に見せる", mana: "マナゾーンに置く" })[a.act]; // 続き14：show・mana
   // 「手札に戻す」→「手札に戻して」
   const teForm = (t) => t.replace(/する$/, "して").replace(/戻す$/, "戻して").replace(/置く$/, "置いて").replace(/捨てる$/, "捨てて");
   const altSummary = (a) => (a.from2 ? `${ZN[a.from]}と${ZN[a.from2]}から${a.what}を${a.n}つずつ${altActName(a)}` : `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`);
@@ -9977,6 +9978,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`代わりのコスト：${names}を${altActName(a)}`, (s) =>
       chosen.forEach((m) => {
         if (a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
+        else if (a.act === "show") { /* 続き14：見せるだけ */ }
         else if (a.act === "manaTap") place(s, m, "mana", { tap: true });
         else place(s, m, a.act === "bottom" ? "deck" : a.act, { bottom: a.act === "bottom" });
       })
