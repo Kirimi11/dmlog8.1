@@ -2683,6 +2683,8 @@ function parseSentenceCore(s0, ctx) {
     if (/^【PEEKDRAW】。?$/.test(s)) return [{ k: "peekdraw", f: { declK: true }, cond: "カード", text: "見た相手の手札のうち、選んだ数字と同じコストのカード1枚につき、カードを1枚引いてもよい" }]; // 続き7：超次元キラーメガネ・ホール（declare で f をコストに置きかえる）
     if (/^相手は金の宝袋を\d+つGETする。?$/.test(s)) return [{ k: "note", text: "（相手は金の宝袋をGETする：ゲームの処理はありません）" }]; // 続き7：光器トリプリカ（イベントのカード。宝袋はゲームの中にない）
     if ((q = s.match(/^このクリーチャーを《([^》]+)》側に裏返し、そのクリーチャーにクロスしてもよい。?$/))) return [{ k: "flipcross", name: q[1], may: true, text: `このクリーチャーを《${q[1]}》側に裏返し、そのクリーチャーにクロスする` }]; // 続き7：魔導の剣聖・魔導器プロテクト（サイキックのクロスギア面）
+    if (/^このターン、自分と相手のシールドの数が合計\d+つ以下であるかのように、自分の「鬼タイム」能力を使う。?$/.test(s)) return [{ k: "oniclk", text: s.replace(/。$/, "") }]; // 続き7：デモニオの鬼時計（SoloPlay の ifOk）
+    if ((q = s.match(/^(?:<鬼タイム>\s*)?この呪文を(手札から)?唱えた後、(.+?)なら、この呪文を墓地からコストを支払わずに唱えてもよい。?$/))) { const c = parseIf(q[2]); if (c) return [{ k: "selfrecast", handOnly: !!q[1], c, recastDrop: true, text: s.replace(/。$/, "") }]; } // 続き7：終の鬼術 死刀露（SoloPlay：解決の後で墓地から唱えてもよい）
     if (/^【JORA】。?$/.test(s)) return [{ k: "jora", text: "相手のクリーチャーがそのバトルに負けたら、それと同じコストの相手のクリーチャーをすべて山札の一番下へ" }]; // 続き7
     if (/^【JINGI】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "jingi", text: "相手は自身のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" }]; // 続き7：仁義無き戦い（SoloPlay：相手の画面で相手が選んでバトル）
     if ((q = s.match(/^【CIVSLAY:(光|水|闇|火|自然)】。?$/))) { // 続き7：道連人形スイムチャッピー（自分の分はここで、相手の分は相手の画面で）

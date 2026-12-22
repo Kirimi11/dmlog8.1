@@ -9849,7 +9849,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { selfrecast: 1, oniclk: 1, flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11305,6 +11305,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
         return [];
       }
+      case "oniclk": // 続き7：デモニオの鬼時計
+        change("このターン、自分と相手のシールドの数が合計6つ以下であるかのように「鬼タイム」を使う", (s) => void (s.oniClk = `${s.turn}:${vsTurnRef.current || "me"}`));
+        return [];
+      case "selfrecast": { // 続き7：終の鬼術 死刀露「この呪文を手札から唱えた後、〜なら、この呪文を墓地からコストを支払わずに唱えてもよい」：解決し終えて墓地に置かれてから
+        const id = x.src;
+        setTimeout(() => {
+          const s1 = live.current;
+          if (id == null || !s1.z.grave.includes(id)) return;
+          if (x.c && ifOk(x.c, s1) === false) return flash(`条件（${x.text.replace(/^.*?唱えた後、|なら、.*$/g, "")}）を満たしていないので、もう一度は唱えられません`, 3000);
+          const e = recastEff(id, true);
+          if (e) queue([e]);
+        }, 0);
+        return [];
+      }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
         if (!fr || !fr.oppLose) return flash("相手のクリーチャーはバトルに負けていないので、何もしません", 2500), [];
@@ -11817,6 +11831,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const h = oppZoneN(os, "hand") || 0; // 担当 opphand0：送った捨てる分を覚えていれば、もう引いてある
       return neg(Math.max(0, h - (ohPending(os) ? 0 : c.ohandSent || 0)) <= c.ohandMax); // ohandSent：いま捨てるよう送った枚数（相手の盤面が届く前なので引いて見る）
     }
+    if (c.who === "both" && c.zone === "shield" && c.op === "以下" && s0.oniClk === `${s0.turn}:${vsTurnRef.current || "me"}`) return !c.neg; // 続き7：デモニオの鬼時計（このターン、シールドの合計が少ないかのように「鬼タイム」を使う。この条件の文はすべて鬼タイム）
     if (c.who) {
       const os = oppSnapRef.current;
       if (!vs || !os) return true; // 一人回しでは相手の盤面がないので、満たすものとして扱う（暫定）
