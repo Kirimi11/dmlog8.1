@@ -4070,6 +4070,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }
           s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を墓地に置いた（とどまらない）`];
         }
+        // 309：黄金世代 鬼丸「爆」「破壊される時、山札の上から1枚目を見せる。それがヒューマノイドなら、墓地に置かれるかわりにとどまる」
+        if (to === "grave" && !o.noRedir && s.z.deck.length && /このクリーチャーが破壊される時、自分の山札の上から1枚目をすべてのプレイヤーに見せる。それがヒューマノイドであれば、このクリーチャーは墓地に置かれるかわりにバトルゾーンにとどまる/.test(String((me.c && me.c.e) || "").normalize("NFKC"))) {
+          const top = s.z.deck[0];
+          const ok = /ヒューマノイド/.test(raceOf(s.cards[top].c));
+          s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を見せた${ok ? `：ヒューマノイドなので《${me.n}》はとどまる` : "（ヒューマノイドではないので、とどまらない）"}`];
+          if (ok) return;
+        }
       }
       // 担当 常在2：メテオバーン−離れる時、かわりに下のカードを1枚選び墓地に置いてもよい（創聖神 EVE など）。残るほうを選ぶ
       if (under0.length && !o.noRedir && /メテオバーン[−\-―]このクリーチャーがバトルゾーンを離れる時、かわりに、?このクリーチャーの下にあるカードを1枚選び墓地に置いてもよい/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) {
@@ -14970,7 +14977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...qa5UnderIds(x, st) /* 担当 qa5：クリーチャーの下のカードも選べる（堕呪 エアヴォ） */, ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : [])]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
-                const difHit = (id) => (!!x.difName && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
+                const difHit = (id) => (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));

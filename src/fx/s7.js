@@ -608,6 +608,7 @@ const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
 function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
+  if (/^このクリーチャーが破壊される時、自分の山札の上から1枚目をすべてのプレイヤーに見せる$/.test(s) && /それがヒューマノイドであれば、このクリーチャーは墓地に置かれるかわりにバトルゾーンにとどまる/.test(String(card.e || "").normalize("NFKC"))) return true; // 309：黄金世代 鬼丸「爆」（SoloPlay の place）
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(s)) return true;
   if (/^このクリーチャーが相手のシールドをブレイクする時、相手はかわりにそのシールドをすべてのプレイヤーに見せる$/.test(s)) return true; // 289：ブレイクしない（noBreak）
   if (/^相手の呪文の効果またはクリーチャーの能力によって、カードが自分の山札から離れる時、離れるかわりにとどまる$/.test(s)) return true; // 289：ドラグ変怪（相手からの山札の操作を受けない）
