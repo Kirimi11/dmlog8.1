@@ -13,5 +13,8 @@ ok(s1("復活の儀").some((d) => (d.steps || [])[0].k === "zlink"), "復活の�
 ok(s1("魔流星アモン・ベルス").some((d) => hasK(d.steps, '"special":"h3"')), "アモン・ベルス");
 ok(s1("龍聖大河・L・デストラーデ").some((d) => hasK(d.steps, '"entMineEq":1') && !hasK(d.steps, '"k":"manual"')), "デストラーデ");
 ok(hasK(effectsOf(findCard("「呪」の頂 サスペンス"), "creature"), '"all":true'), "サスペンス");
+ok(hasK(effectsOf(findCard("Law儿-怪Hawk"), "attack"), '"op":"tamaCre"'), "Law儿-怪Hawk");
+ok(hasK(effectsOf(findCard("暗雲タル漆黒ノ魔剣"), "attack"), '"soulN":3'), "暗雲タル漆黒ノ魔剣");
+{ const { s7Auto } = await import("../src/fx/s7.js"); for (const [n, t] of [["The邪悪 寄成ギョウ", "相手のクリーチャーが出て、その能力がトリガーする時、かわりに自分がその能力を使う"], ["偽りの名 リベルラ", "各ターン、はじめて相手が使ったカードの効果で、相手はこのクリーチャーを選べない"]]) ok(s7Auto(findCard(n), t), `常在メモに出ない：${n}`); }
 console.log(ng ? `holes17: NG ${ng}` : "holes17: OK");
 process.exit(ng ? 1 : 0);

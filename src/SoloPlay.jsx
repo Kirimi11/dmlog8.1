@@ -1975,9 +1975,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // タマシード/クリーチャー：「自分の〇のクリーチャーまたは〇のタマシードが合計4つ以上（ダーゼンは墓地10枚以上）なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない」
   // 条件を満たさない間は、カードをタマシードだけのもの（パワーなし）に差し替える。バトルゾーンを離れたら元に戻す（バトルゾーン以外では常にクリーチャーでもある）
   const tamaCreFix = (s) => {
+    const tcOn = s.tamaCreT && s.tamaCreT === `${s.turn}:${vs ? vsTurnRef.current || "me" : "me"}`; // 続き17：Law儿-怪Hawk（このターン、クリーチャーではないタマシードはクリーチャー・W・ブレイカー・パワー8000）
+    Object.keys(s.cards).forEach((id) => { const x = s.cards[id]; if (x && x.c && x.c._tcAdd) s.cards[id] = { ...x, c: x.c._tcAdd }; });
     Object.keys(s.cards).forEach((id) => {
       const x = s.cards[id];
       if (!x || !x.c) return;
+      if (tcOn && s.z.battle.includes(id) && x.up !== false && /タマシード/.test(x.c.t || "") && !isCreature(x.c)) { s.cards[id] = { ...x, c: { ...x.c, t: `${x.c.t}/クリーチャー`, p: "8000", e: `${x.c.e || ""}\nW・ブレイカー`, _tcAdd: x.c } }; return; }
       const org = x.c._tcOrg || x.c;
       const rule = tamaCreRule(org);
       if (!rule) return;
@@ -10372,6 +10375,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!list.length) return list;
       }
     }
+    // 続き17：相手の《The邪悪 寄成ギョウ》「相手のクリーチャーが出て、その能力がトリガーする時、かわりに自分がその能力を使う」：出た時の能力は相手が使う
+    if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+      const ob = oppSnapRef.current.battle;
+      const gi = ob.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && /相手のクリーチャーが出て、その能力がトリガーする時、かわりに自分がその能力を使う/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
+      const ents = gi >= 0 ? list.filter((e) => e && e.kind === "creature" && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c)) : [];
+      if (ents.length) {
+        flash(`相手の《${ob[gi].n}》の効果で、${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力は相手が使います`, 4000);
+        list = list.filter((e) => !ents.includes(e));
+        vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: ents.map((e) => ({ k: "borrow", ref: "oppn", names: [e.name], may: false })), text: `${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力を、かわりに使う` }, `相手の《${ob[gi].n}》`, null);
+        if (!list.length) return list;
+      }
+    }
     // 続き6：相手の《消王ケシカス》「相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりにこのクリーチャーを破壊してもよい。そうしたら、その能力はトリガーしない」
     // （仮）使うかは相手が決めるが、相手の画面に聞けないので、出たクリーチャーのコストが5（ケシカスと同じ）以上の時に使うことにする
     if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
@@ -11693,7 +11708,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxb6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, oppSnap: vs ? oppSnap : null, change, flash, place, shuffle, vsOact, isCreature });
       case "fxb4":
         // 担当b（3回目）：ターンの残りをとばす・このクリーチャーだけなら墓地へ（src/fx/b4.js）
-        return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
+        return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, turnKey: vs ? vsTurnRef.current || "me" : "me", oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
       case "fxc6": {
         // 担当 c（5回目）（src/fx/c6.js）。insert：続く手順をいまの効果に差しこむ
         const src6 = x.src != null ? x.src : fxRef.current && fxRef.current.src;
@@ -12385,6 +12400,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const op = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.nc).map((b) => +b.p || 0) : [];
       return neg(mine.length > 0 && mine[0] > Math.max(-1e9, ...op, mine.length > 1 ? mine[1] : -1e9));
     }
+    if (c.selfName) return neg(src != null && !!s0.cards[src] && String(s0.cards[src].n || "").normalize("NFKC").replace(/\s+/g, "") === String(c.selfName).normalize("NFKC").replace(/\s+/g, "")); // 続き17：このクリーチャーの名前が《X》（暗雲タル漆黒ノ魔剣）
+    if (c.soulN) { if (src == null || !s0.cards[src] || !s0.cards[src].c) return neg(false); const sl = (c0) => String((c0 && c0.e) || "").normalize("NFKC").split("\n").map((l) => l.trim()).filter((l) => /^[^\s:：、。]{1,4}・ソウル$/.test(l)); const ks = new Set([...sl(s0.cards[src].c), ...(s0.cards[src].under || []).filter((u) => s0.cards[u] && /超魂X/.test(String((s0.cards[u].c && s0.cards[u].c.e) || ""))).flatMap((u) => sl(s0.cards[u].c))]); return neg(ks.size >= c.soulN); } // 続き17：Nつの異なるソウルを持つ
     if (c.entMineEq) { const ek = `${s0.turn}:${vs ? vsTurnRef.current : "me"}`; return neg((s0.entCnt && s0.entCnt.k === ek ? s0.entCnt.n : 0) === c.entMineEq); } // 続き17：そのターンに出す1体目のクリーチャー（デストラーデ）
     if (c.entElm) { const ek = `${s0.turn}:${vs ? vsTurnRef.current : "me"}`; return neg((s0.entElm && s0.entElm.k === ek ? s0.entElm.n : 0) >= c.entElm); } // 続き17：このターン、自分のエレメントがN以上出ている
     if (c.entN) {
@@ -17620,6 +17637,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   if (o && typeof o === "object" && x.zone === "battle" && !x.look && (o.nx || (o.nxs && (fx.kind === "spell" || (fx.src != null && st.cards[fx.src] && isSpell(st.cards[fx.src].c)))) || (o.nxc && fx.src != null && st.cards[fx.src] && st.cards[fx.src].c && isCreature(st.cards[fx.src].c) && fx.kind !== "spell") /* 518 */ || (o.nxsK != null && fx.src != null && st.cards[fx.src] && isSpell(st.cards[fx.src].c) && (costOf(st.cards[fx.src].c) || 0) <= o.nxsK) /* 518 */)) return false;
                   // 担当 s2：「このクリーチャーは、呪文によって相手に選ばれない」・相手の場の「自分のドラゴンは、呪文によって相手に選ばれない」（効果のもとのカードが呪文か・コスト・文明で）
                   if (c && x.zone === "battle" && !x.look && !fx.all && selBanOpp(c, fx, list, o)) return false;
+                  if (c && x.zone === "battle" && !x.look && fx.src != null && st.useLog && st.useLog.t === st.turn && (st.useLog.ids || [])[0] === fx.src && /各ターン、はじめて相手が使ったカードの効果で、相手はこのクリーチャーを選べない/.test(String(c.e || "").normalize("NFKC").replace(/\s+/g, ""))) return false; // 続き17：偽りの名 リベルラ（このターン最初に使ったカードの効果では選べない）
                   // クリーチャーを選ぶ効果では、クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動など）は選べない
                   if (x.zone === "battle" && ((o && typeof o === "object" && o.nc) || (c && !isCreature(c))) && (/クリーチャー/.test(x.cond || "") || /クリーチャー/.test((x.f && x.f.type) || ""))) return false;
                   if (!x.look && !h2CostOk(x, fx, c ? costOf(c) : null)) return false; // 担当 handes2：捨てたカードと同じコスト（ツインパクトはどちらの面でも）・以下。捨てたカードがなければ選べない

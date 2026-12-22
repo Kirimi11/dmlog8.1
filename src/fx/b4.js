@@ -115,6 +115,11 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "tamaCre": {
+      // 続き17：Law儿-怪Hawk：このターン、自分のクリーチャーではないタマシードはすべてクリーチャー（W・ブレイカー・パワー8000）
+      api.change(`${nm(x.src)}の能力：このターン、自分のクリーチャーではないタマシードはすべて、クリーチャーになり「W・ブレイカー」を得てパワー8000`, (s) => { s.tamaCreT = `${s.turn}:${api.turnKey || "me"}`; });
+      return [];
+    }
     case "magatsu": {
       // 続き16：猛菌封魔マガツカゼ：山札の上2枚を裏向きのまま新しいシールドに。前からあったシールドはシャッフルして山札の一番下へ
       api.change(`${nm(x.src)}の能力：山札の上から2枚を新しいシールドにし、ほかのシールドを山札の一番下へ`, (s) => {
