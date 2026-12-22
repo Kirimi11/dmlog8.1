@@ -539,6 +539,10 @@ function cleanText0(e) {
   t = t.replace(/相手は自身の山札の上から(\d+)枚を表向きにする。(?:その中から呪文を1枚選び、その後相手は残りを好きな順序で自身の山札の一番下に置く。選んだ呪文を自分がコストを支払わずに唱え、相手の墓地に置く。|自分はその中から呪文を1枚選んでもよい。相手は残りを好きな順序で山札の下に置き、自分は選んだ呪文をコストを支払わずに唱える。)/g, "【OPEEKCAST:$1】。"); // 380：超奇天烈 ギャブル・嵐神 ミヅハノクエビコ
   t = t.replace(/相手は自身の山札の上から1枚目を墓地に置く。それがクリーチャーであれば、そのターン中、このクリーチャーのパワーは\+(\d+)され、「T・ブレイカー」を得る。それが呪文であれば、自分がコストを支払わずに唱え、持ち主の墓地に置いてもよい。/g, "【KNIGHTS:$1】。"); // 381：変幻の精霊ナイツ・オブ・コバルト
   t = t.replace(/(見ないで選び、捨てさせる。)それが呪文なら、自分が墓地からコストを支払わずに唱えてもよい。/g, "$1【H2CAST】。"); // 382：禁断の超轟速 バイオレットゾーン
+  t = t.replace(/ラビリンス・マジック[:：]自分のターン終了時、自分の最大マナが3以上で、自分のシールドが相手より多ければ、次の能力を順にひとつ使う。\s*\nI[:：][^\n]*\nII[:：][^\n]*\nIII[:：]このクリーチャーは《紫天銀\s*マバユキ》になり、アンタップする。/g, "自分のターンの終わりに、【MAYU】。"); // 続き17：静謐の啓き 真悠（I・II・III を順に1つずつ）
+  t = t.replace(/罪・無月の∞罪[:：]自分のターンのはじめに、これが自分の墓地にあれば、自分のクリーチャーを2体破壊してもよい。そうしたら、このオーラをバトルゾーンに出す。/g, "自分のターンのはじめに、このクリーチャーが自分の墓地にあれば、自分のクリーチャーを2体破壊してもよい。そうしたら、このクリーチャーを自分の墓地からバトルゾーンに出す。"); // 続き17：卍∞ ジ・エンデザーク ∞卍（ラベルを外す）
+  t = t.replace(/そのターン、自分のエレメントが4つ以上出ていて、自分のマナゾーンに光文明があれば、このクリーチャーを自分の手札から出してもよい。/g, "【GOLFOUND】。"); // 続き17：創世竜 ゴルファウンデーション
+  t = t.replace(/相手のシールドゾーンまたは手札からカードを2枚見ないで選ぶ。相手はそれを見せる。その中の呪文を、自分がコストを支払わずに唱え、持ち主の墓地に置いてもよい。その後、相手は見せたカードの残りを墓地に置く。/g, "相手の手札を2枚見ないで選び、捨てさせる。【H2CASTALL】。"); // 続き17：「呪」の頂 サスペンス（手札から選ぶ形だけ（仮）。捨てた後に呪文をすべて唱えられる）
   t = t.replace(/相手は自身の手札を見せる。その中にある(呪文|クリーチャー)1枚につきカードを1枚引いてもよい。/g, "【PEEKHDRAW:$1】。"); // 383：愛羅武勇 パッチギ
   t = t.replace(/相手の手札を見てその中から自分が唱えた呪文とコストが同じ呪文を1枚選んでもよい。相手はそれを捨てる。/g, "【AUGUST】。"); // 383：邪眼皇弟アウグストIII世
   t = t.replace(/これがNEO進化クリーチャーなら、次の相手のターン中、相手は手札に戻したクリーチャーとコストが同じクリーチャーを召喚できない。/g, "このクリーチャーが進化クリーチャーなら、次の相手のターンの終わりまで、相手はコスト【OSELCOST】のクリーチャーを召喚できない。"); // 384：第4新都市 ウツボイド
@@ -3353,6 +3357,13 @@ export function parseSentence2(s, ctx) {
     if (/^【VOLCANO】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 3, n: 1, upTo: false, may: false, to: "none", f: {}, tapf: null, cond: "相手の山札の上3枚から、コストを使う1枚", text: "相手の山札の上から3枚を表向きにし、1枚を選ぶ" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "max", cnt: ["oppSelCost"] } }, tapf: null, cond: "選んだカードのコスト以下のクリーチャー", text: "そのうちの1枚のコスト以下のコストを持つ相手のクリーチャーを1体破壊する" }, { k: "oact", who: "me", zone: "deck", look: true, peekN: 3, n: 3, upTo: false, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "表向きにした相手の山札の上3枚（山札の下へ）", text: "表向きにした3枚を山札の一番下に置く" }]; // 379
     { const kn = String(s).match(/^【KNIGHTS:(\d+)】。?$/); if (kn) return [{ k: "oact", who: "me", zone: "deck", look: true, peekN: 1, n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "相手の山札の上のカード（墓地に置く）", text: "相手の山札の上から1枚目を墓地に置く" }, { k: "ask", neg: false, text: "墓地に置いた相手のカードがクリーチャーなら", g: 3811 }, { k: "grant", target: "self", f: null, until: "turn", text: `このターン、このクリーチャーはパワー+${kn[1]}・「T・ブレイカー」`, power: +kn[1], kws: ["T・ブレイカー"], bplus: 0, ig: 3811 }, { k: "ask", neg: false, text: "墓地に置いた相手のカードが呪文なら", g: 3812 }, { k: "fxc7", op: "ocastg", n: 1, selOnly: true, text: "その呪文をコストを支払わずに唱える（任意）", ig: 3812 }]; } // 381
     if (/^【H2CAST】。?$/.test(String(s))) return [{ k: "ocast", h2: "cast", names: [], may: true, by: "", text: "捨てたカードが呪文なら、墓地からコストを支払わずに唱える（任意）" }]; // 382
+    if (/^【MAYU】。?$/.test(String(s))) return [{ k: "if", c: { am: { all: [{ zone: "mana", n: 3, op: "以上", neg: false }, { shCmp: "more", neg: false }] } }, text: "ラビリンス・マジック：自分の最大マナが3以上で、自分のシールドが相手より多ければ", g: 98302 }, { k: "seqmode", ig: 98302, label: "ラビリンス・マジック", text: "次の能力を順にひとつ使う", options: [
+      { text: "I：次の自分のターンのはじめまで、相手が最大マナよりコストの大きいクリーチャーを出した時、相手はそれを山札の一番下に置く", steps: [{ k: "grant", target: "self", f: null, until: "mystart", text: "次の自分のターンのはじめまで、このクリーチャーは「相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出た時、相手はそれを山札の一番下に置く」を得る", power: 0, kws: ["相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出た時、相手はそれを山札の一番下に置く。"], bplus: 0 }] },
+      { text: "II：自分のタップしているクリーチャー1体につき、カードを1枚引く", steps: [{ k: "draw", n: 1, per: { zone: "battle", f: { type: "クリーチャー" }, w: "クリーチャー", tapf: "tapped", other: false }, may: false }] },
+      { text: "III：このクリーチャーは《紫天銀 マバユキ》になり、アンタップする", steps: [{ k: "flipself", may: false, untap: true, name: "紫天銀 マバユキ", text: "このクリーチャーを《紫天銀 マバユキ》に裏返し、アンタップする" }] },
+    ] }]; // 続き17：静謐の啓き 真悠
+    if (/^【GOLFOUND】。?$/.test(String(s))) return [{ k: "if", c: { am: { all: [{ entElm: 4 }, { zone: "mana", w: "光文明", n: 1, op: "以上", neg: false }] } }, text: "このターン、自分のエレメントが4つ以上出ていて、自分のマナゾーンに光文明があれば", g: 98301 }, { k: "self", to: "battle", may: true, ig: 98301, text: "このクリーチャーを手札から出す（任意）" }]; // 続き17：ゴルファウンデーション
+    if (/^【H2CASTALL】。?$/.test(String(s))) return [{ k: "ocast", h2: "cast", all: true, names: [], may: true, by: "", text: "捨てたカードの中の呪文を、墓地からコストを支払わずに唱える（任意）" }]; // 続き17：サスペンス（呪文をすべて）
     { const ph = String(s).match(/^【PEEKHDRAW:(呪文|クリーチャー)】。?$/); if (ph) return [{ k: "oact", who: "me", zone: "hand", look: true, view: true, n: 0, to: "grave", f: {}, cond: "", text: "相手の手札を見る（相手が見せる）" }, { k: "draw", n: 1, may: true, upTo: true, dynN: `peekType:${ph[1]}`, text: `見せた${ph[1]}1枚につきカードを1枚引く` }]; } // 383
     if (/^【AUGUST】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: true, may: true, to: "grave", f: { type: "呪文", dyn: { key: "eq", cnt: ["movedCost"] } }, tapf: null, cond: "唱えた呪文とコストが同じ呪文", text: "相手の手札を見て、唱えた呪文とコストが同じ呪文を1枚選び、捨てさせる" }]; // 383
     if (/^【GAUNTLET】。?$/.test(String(s))) { const gf = { type: "クリーチャー", dyn: { key: "pmax", hostPower: true } }; return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "grave", f: gf, tapf: null, cond: "これをクロスしたクリーチャー以下のパワーのクリーチャー", text: "相手の、これをクロスしたクリーチャー以下のパワーのクリーチャーをすべて破壊する" }, { k: "all", from: "battle", to: "grave", bottom: false, tap: false, may: false, f: gf, cond: "これをクロスしたクリーチャー以下のパワーのクリーチャー（自分のも）" }]; } // 386
@@ -4439,6 +4450,8 @@ export function stepLabel(x) {
       return x.text;
     case "noatk":
       return "このターン、自分の他のクリーチャーは攻撃できない";
+    case "seqmode":
+      return `${x.label || ""}：${x.text}`; // 続き17：真悠
     case "shfill":
       return `シールドが合計${x.total || 5}つになるよう、山札の上からシールド化する`;
     default:

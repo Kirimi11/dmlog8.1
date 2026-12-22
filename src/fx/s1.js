@@ -371,6 +371,7 @@ export function s1Watchers(card) {
     } else if (opts.length) {
       const mm = body.match(/次の(?:うち|中から)(?:いずれか)?([0-9]+|ひと)(?:つ|回)/);
       const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
+      if (/^それがそのターンに出す1体目のクリーチャーであれば、/.test(body)) { steps = [{ k: "if", c: { entMineEq: 1, neg: false }, text: "それがそのターンに出す1体目のクリーチャーであれば", g: 98303 }, { k: "modes", ig: 98303, n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }]; } else // 続き17：龍聖大河・L・デストラーデ
       steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
     } else steps = bodySteps(body, opp);
     { const kb = d.ev === "disc" && body.match(/^それよりコストが小さいクリーチャーを1体選び、持ち主の手札に戻(す|してもよい)。?$/); // 続き14：龍装者 キリバイ（捨てたクリーチャーよりコストが小さい）
@@ -379,6 +380,8 @@ export function s1Watchers(card) {
     if (/^自分の他のシールドを1つ見る。そのシールドカードをすべて表向きにしてもよい。?$/.test(body)) steps = [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "view", other: true, f: {}, cond: "他のシールド" }, { k: "pick", from: "shield", n: 1, upTo: true, may: true, to: "flipup", onlyMoved: true, f: {}, cond: "見たシールド（表向きにする）" }];
     if (/^自分のシールドを1枚見る。自分の山札の上から1枚目を、裏向きのままシールドゾーンに加えてもよい。そうした場合、見たシールドを自分の山札の一番上に置く。?$/.test(body)) steps = [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "view", f: {}, cond: "シールド" }, { k: "modes", n: 1, text: "山札の上から1枚目をシールドにして、見たシールドを山札の一番上に置くか", options: [{ text: "山札の上から1枚目をシールドにして、見たシールドを山札の一番上に置く", steps: [{ k: "movedto", to: "deck", swapShTop: true, text: "見たシールドを山札の一番上へ（かわりに山札の上から1枚目をシールドに）" }] }, { text: "しない", steps: [] }] }];
     if (d.ev === "mana" && /^それを裏向きにしてもよい。?$/.test(body)) steps = [{ k: "pick", thatPick: true, n: 1, upTo: true, may: true, to: "flip", f: {}, cond: "その（置いた）カード（裏向きにする）" }];
+    if (d.ev === "odraw" && /^そのカードを見せる。その後、自分の手札を2枚捨ててもよい。そうした場合、相手はそのカードを捨てる。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 2, upTo: false, may: true, to: "grave", f: {}, cond: "捨てる手札（2枚）" }, { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, ifPrev: true, steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "いま引いたカード（見せて捨てる）" }], f: {}, tapf: null, cond: "", text: "相手の画面で相手が：いま引いたカードを見せて捨てる" }]; // 続き17：魔流星アモン・ベルス（引いたカードは相手が選ぶ（仮））
+    { const zl = d.ev === "enter" && body.match(/^この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。(?:そうしたら、(.+))?$/); if (zl) steps = [{ k: "zlink", may: true }, ...(zl[1] ? bodySteps(zl[1], opp).map((y) => ({ ...y, ifPrev: true })) : [])]; } // 続き17：復活の儀
     if (d.ev === "enter" && /^バトルゾーンにある他のクリーチャーを1体選んでもよい。そうした場合、その2体はバトルする。?$/.test(body)) steps = [{ k: "selThat" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（相手のクリーチャーから（仮））", text: "他のクリーチャーを1体まで選び、出たクリーチャーとバトルさせる" }];
     if (d.ev === "disc" && /^NEOクリーチャー1体の下に置いてもよい。?$/.test(body)) steps = [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", word: "NEO" }, cond: "NEOクリーチャー（捨てたカードをこの下に置く）" }, { k: "pick", thatPick: true, n: 1, upTo: false, may: false, to: "under", hostMoved: true, f: {}, cond: "その（捨てた）カード" }];
     if (d.ev === "draw" && /^そのカードを表向きにする。それが/.test(body)) steps = [{ k: "pick", thatPick: true, n: 1, upTo: false, may: false, to: "reveal", f: {}, cond: "引いたカード（表向きにする）" }, ...parseBody(body.replace(/^そのカードを表向きにする。/, "").replace(/このクリーチャーが破壊される時/g, "このクリーチャーは破壊される時").replace(/相手のクリーチャーを1体選ぶ。そのターン、選ばれたクリーチャーのパワーは-(\d+)される。/g, "相手のクリーチャーを1体選び、このターン、そのパワーを-$1する。"))]; // 続き15：鎧亜の邪聖ギル・ダグラス
@@ -416,6 +419,7 @@ export function s1Watchers(card) {
     if (d.ev === "battle" && /^そのクリーチャーが「ハンティング」を持っていなければ、そのターン中、「ハンティング」を得る。?$/.test(body)) continue;
     const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
     if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
+    if (/【GOLFOUND】/.test(body)) d.zone = "hand"; // 続き17：ゴルファウンデーション（手札で働く）
     if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, opp)) || [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
     if (d.manualOnly) steps = [{ k: "manual", text: `（召喚する時の能力。コストを減らす分などは手で直す）${body}` }];
     if (!steps.length && !d.after) continue;
