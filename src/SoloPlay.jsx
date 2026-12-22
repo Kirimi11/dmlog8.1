@@ -9938,6 +9938,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (/【手札N】/.test(x.text || "")) x = { ...x, text: x.text.replace(/【手札N】/g, String(s0.z.hand.length)) };
         if (/【DECL】/.test(x.text || "")) { const dn = ((fxRef.current && fxRef.current.memo) || {}).declName; if (!dn) return flash("選んだ名前がわからないので飛ばします", 2500), []; x = { ...x, text: x.text.replace(/【DECL】/g, dn) }; } // 376：選んで言った名前
         if (/【OSELNAME】/.test(x.text || "")) { const on = ((fxRef.current && fxRef.current.oppSel) || [])[0]; if (!on) return flash("選んだ相手のカードがわからないので飛ばします", 2500), []; x = { ...x, text: x.text.replace(/【OSELNAME】/g, on) }; } // 374：こうして選んだ相手のカードの名前
+        if (/【OSELCOST】/.test(x.text || "")) { if (!((fxRef.current && fxRef.current.oppSel) || []).length) return flash("選んだ相手のカードがわからないので飛ばします", 2500), []; x = { ...x, text: x.text.replace(/【OSELCOST】/g, String(perCount("oppSelCost", s0, x.src))) }; } // 384
         if (/【MVCOST】/.test(x.text || "")) x = { ...x, text: x.text.replace(/【MVCOST】/g, String(perCount("movedCost", s0, x.src))) }; // 372：こうして動かしたカードのコスト // 常在2：「自分の手札の枚数以下のコスト」は唱えた時の手札の枚数（芸魔龍王 アメイジン）
         const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
         change(`効果：行動の制限「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
@@ -10578,6 +10579,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if ((m = t.match(/^その下にコスト(\d+)のクリーチャーがあれば/)) && sc) return [...(sc.under || []), ...(sc.wasU || [])].some((u) => s0.cards[u] && s0.cards[u].c && isCreature(s0.cards[u].c) && costOf(s0.cards[u].c) === +m[1]);
       if ((m = t.match(/^(?:タップしたカードが)?すべて(光|水|闇|火|自然)のカードであれば/)) && moved.length) return moved.every((id) => civsOf(s0.cards[id].c).includes(m[1]));
       if (/^そのクリーチャーと同じコストを持つ自分の他のクリーチャーがなければ$/.test(t) && st && st.that != null && s0.cards[st.that]) { const tc = costOf(s0.cards[st.that].c); return !s0.z.battle.some((b) => b !== st.that && s0.cards[b] && s0.cards[b].c && s0.cards[b].up !== false && isCreature(s0.cards[b].c) && costOf(s0.cards[b].c) === tc); } // 374：ヨビニオン・ハルカス
+      if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
       if ((m = t.match(/^墓地に置いた相手のカードが(クリーチャー|呪文)なら$/))) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? String(oc.t || "").includes(m[1]) : null; } // 381
       if (/^相手の山札の上のカードが呪文なら$/.test(t)) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? /呪文/.test(String(oc.t || "")) : null; } // 380：呪怨秘宝バキューム
       if ((m = t.match(/^相手が見せたカードのコストが(\d+)以上なら$/))) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? (costOf(oc) || 0) >= +m[1] : null; } // 379：超奇天烈 ベガスダラー
