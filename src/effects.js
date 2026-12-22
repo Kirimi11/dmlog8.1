@@ -350,6 +350,7 @@ function cleanText0(e) {
   t = t.replace(/相手に「カレーパン、好きだよな[？?]」と聞く。相手が「好き」と言えば、カードを(\d+)枚引いてもよい。それ以外なら、このターン、このクリーチャーのパワーは\+(\d+)され、シールドをさらに(\d+)枚ブレイクする。/g, "【CURRY:$1:$2:$3】。"); // 続き7：C-boy 切札勝太（相手の答えを人が選ぶ）
   t = t.replace(/こうしてタップした枚数を(\d+)倍した数以下のパワーを持ち、「飛行」を持たないクリーチャーをすべて破壊する。\s*こうしてタップした枚数(\d+)枚ごとに、各プレイヤーは自身のシールドを(\d+)つブレイクする。/g, "【JISHIN:$1:$2:$3】。"); // 続き7：地震（タップした枚数で決める）
   t = t.replace(/このクリーチャーにクロスしてあったクロスギアをすべて、自分の他のクリーチャー1体に、コストを支払わずにクロスしてもよい。/g, "【XGMOVE】。"); // 続き7：アイス・メデューサ
+  t = t.replace(/自分のシールドが1枚もなければ、自分の山札を見る。その中からVICを持つクリーチャーを1体選び、相手に見せてもよい。それがこのクリーチャーから進化できるクリーチャーであれば、このクリーチャーの上に置く。そうでなければ、自分の手札に加える。/g, "【LAURIER】。"); // 続き8：鬼姫ローリエ（手札に加え、進化できればそこからこの上に置く）
   t = t.replace(/こうしてクロスギアを出したら、それを自分のクリーチャー1体にコストを支払わずにクロスしてもよい。/g, "【XGOUTCROSS】。"); // 続き8：戦術の天才 マロク
   t = t.replace(/その中から、この呪文の効果でタップしたドラゴン・クリーチャー1体につき、それと同じ名前のクリーチャーを1体、出してもよい。/g, "【SAMENAMEOUT】。"); // 続き8：ドラグハリケーン・エナジー
   t = t.replace(/こうして表向きにしたカードと自分のシノビそれぞれにつき、このターン、相手のクリーチャーすべてのパワーを-(\d+)する。/g, "【KARENPOW:$1】。"); // 続き8：本能寺カレン＆カオスマントラ
@@ -1221,6 +1222,7 @@ export function matchFilter(f, c, zone) {
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
+  if (f.rarity && String(c.x || "") !== f.rarity) return false; // 続き8：「VIC(ビクトリー)を持つ」（レアリティ。鬼姫ローリエ）
   if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
   if (f.notName && (faces.some((x) => (x.n || "") === f.notName) || c._full === f.notName)) return false;
   if (f.notType && faces.some((x) => (x.t || "").includes(f.notType))) return false;
@@ -2711,6 +2713,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^【JISHIN:(\d+):(\d+):(\d+)】。?$/))) return [{ k: "jishin", mul: +q[1], per: +q[2], brk: +q[3], text: `タップした枚数×${q[1]}以下のパワーの「飛行」を持たないクリーチャーをすべて破壊し、${q[2]}枚ごとに各プレイヤーは自身のシールドを${q[3]}つブレイク` }]; // 続き7：地震
     if (/^【XGMOVE】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "sel", f: { type: "クリーチャー", other: true }, cond: "クロスギアをクロスし直す自分の他のクリーチャー" }, { k: "xgmove", ifPrev: true, text: "クロスしてあったクロスギアをすべて、そのクリーチャーにクロスする" }]; // 続き7：アイス・メデューサ
     if (/^ドラグハートとサイキック・クリーチャーを好きな数、裏返してもよい。?$/.test(s)) return [{ k: "pick", from: "battle", n: 99, upTo: true, may: true, to: "flipface", f: { any: [{ word: "ドラグハート" }, { type: "クリーチャー", word: "サイキック" }] }, cond: "裏返すドラグハート・サイキック・クリーチャー" }]; // 続き8：覚星龍界 剣聖ジゲン
+    if (/^【LAURIER】。?$/.test(s)) return [{ k: "if", c: { zone: "shield", n: 1, op: "以上", neg: true }, text: "自分のシールドが1枚もなければ", g: 97102 }, { k: "pick", ig: 97102, from: "deck", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { type: "クリーチャー", rarity: "VIC" }, cond: "VIC（ビクトリー）を持つクリーチャー（相手に見せる）" }, { k: "pick", ig: 97102, from: "hand", n: 1, upTo: true, may: false, ifPrev: true, onlyMoved: true, to: "battle", evoOnSrc: true, f: { evoSrc: true }, cond: "見せたクリーチャー（このクリーチャーから進化できればこの上に置く）" }]; // 続き8：鬼姫ローリエ
     if (/^【XGOUTCROSS】。?$/.test(s)) return [{ k: "if", c: { movedW: "クロスギア", neg: false }, text: "こうしてクロスギアを出したら", g: 97101 }, { k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "crossmoved", f: { type: "クリーチャー" }, cond: "出したクロスギアをクロスする自分のクリーチャー", ig: 97101 }]; // 続き8：戦術の天才 マロク
     if (/^【SAMENAMEOUT】。?$/.test(s)) return [{ k: "pick", from: "deck", n: 1, dynN: "movedN", upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", movedNames: true }, cond: "タップしたドラゴンと同じ名前のクリーチャー（タップした1体につき1体）" }]; // 続き8：ドラグハリケーン・エナジー
     if ((q = s.match(/^【KARENPOW:(\d+)】。?$/))) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: -q[1], powPer: "movedPlusW:シノビ", powSign: -q[1], until: "turn", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `このターン、相手のクリーチャーすべてのパワーを、見せたカードと自分のシノビそれぞれにつき-${q[1]}する` }]; // 続き8：本能寺カレン＆カオスマントラ
