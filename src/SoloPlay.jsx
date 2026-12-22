@@ -10557,6 +10557,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const names = new Set(s0.z.battle.filter((id) => s0.cards[id].up !== false).map((id) => s0.cards[id].n));
       y.only = [...(s0.z[x.from] || []), ...(x.from2 ? s0.z[x.from2] || [] : [])].filter((id) => !names.has(s0.cards[id].n) && (!y.only || y.only.includes(id)));
     }
+    if (x.f && x.f.pltTapManaW) { // 続き9：「タップした（マナの）〜のいずれかよりパワーが小さい」（ブレイズブレス・ドラグーン）
+      const { pltTapManaW, ...rest } = y.f || x.f;
+      const g = parseFilter(pltTapManaW);
+      const ps = s0.z.mana.filter((id) => s0.cards[id] && s0.cards[id].tap && s0.cards[id].c && matchFilter(g, s0.cards[id].c, "mana")).map((id) => parseInt(String(s0.cards[id].c.p || "0").replace(/[^\d]/g, ""), 10) || 0);
+      if (!ps.length) return flash(`${x.cond || "効果"}：タップした${pltTapManaW}がマナゾーンにないので飛ばします`, 2500), null;
+      y.f = { ...rest, pmax: Math.max(...ps) - 1 };
+      y.cond = `${x.cond || ""}（パワー${Math.max(...ps) - 1}以下）`;
+    }
     if (x.f && x.f.costOppSel) { // 続き9：直前に選んだ（表向きにした）相手のカードと同じコスト（キング・ザ・ポップコーン7）
       const { costOppSel, ...rest } = y.f || x.f;
       const cs = [...new Set(((cur && cur.oppSel) || []).map((n) => (oppCard(n) ? costOf(oppCard(n)) || 0 : null)).filter((v) => v != null))];
@@ -12330,7 +12338,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.pltTapManaW)) /* 続き9 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
