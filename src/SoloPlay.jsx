@@ -1985,6 +1985,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const effs = cx.filter((t) => n.cards[t].up !== false && n.cards[t].c && !(n.cards[t].seal || []).length && /(?:^|\n)\s*このクリーチャーにクロスギアをクロスする時、自分の山札の上から1枚目を、?タップして自分のマナゾーンに置く/.test(String(n.cards[t].c.e || "").normalize("NFKC"))).map((t) => mkEff(t, n.cards[t].n, [{ k: "top", n: 1, to: "mana", tap: true, src: t }], "crossed"));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
+    // 581：《知識の破壊者デストルツィオーネ》「このカードを引いた時、このカード以外に自分の手札が1枚もなければ、表向きにしてもよい。そうしたら、相手のクリーチャーを1体破壊する」
+    if (opt.auto && (n.drew || 0) > (prev.drew || 0) && n.z.hand.length === 1) {
+      const d = n.z.hand[0];
+      if (!prev.z.hand.includes(d) && prev.z.deck.includes(d) && n.cards[d].c && /(?:^|\n)\s*このカードを引いた時、このカード以外に自分の手札が1枚もなければ、表向きにしてもよい。そうしたら、相手のクリーチャーを1体破壊する/.test(String(n.cards[d].c.e || "").normalize("NFKC")))
+        setTimeout(() => queueRef.current && queueRef.current([mkEff(d, n.cards[d].n, [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "（引いたこのカードを相手に見せて）相手のクリーチャーを1体破壊する", src: d }], "drawself")]), 0);
+    }
+    // 579：表向きのシールドの《百識 アカシック》「このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい」
+    if (opt.auto && n.useLog && n.useLog.t === n.turn) {
+      const was = prev.useLog && prev.useLog.t === n.turn ? prev.useLog.ids || [] : [];
+      const used = (n.useLog.ids || []).filter((u) => !was.includes(u) && n.cards[u] && n.cards[u].c && ((isCreature(n.cards[u].c) && n.z.battle.includes(u) && n.cards[u].sumT === n.turn) || (!isCreature(n.cards[u].c) && /呪文/.test(String(n.cards[u].c.t || "")))));
+      const ak = used.length ? n.z.shield.filter((x) => n.cards[x].up && n.cards[x].c && /このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい/.test(String(n.cards[x].c.e || "").normalize("NFKC"))) : [];
+      const effs = ak.flatMap((x) => used.map(() => mkEff(x, n.cards[x].n, [{ k: "draw", n: 1, may: true, upTo: false, src: x }], "akashic")));
+      if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
+    }
     // 「自分がカードを引いた時」（邪句 コトダマ＝バンデ など）：引いた1枚ごとに
     const dn = (n.drew || 0) - (prev.drew || 0);
     if (dn > 0 && opt.auto) {
@@ -12129,6 +12143,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}はこのターン、相手プレイヤーを攻撃できる`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], [x.mark || "shuu"]: s.turn })));
       fxRef.current = { ...fxRef.current, moved: ids };
       return fxNext();
+    }
+    // 582：《砕砕-スプレー》「自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。その2体をバトルさせる」
+    if (x.k === "pick" && x.mjb && Array.isArray(ids) && ids.length && opt.auto) {
+      const sp = st.z.battle.filter((b) => st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。その2体をバトルさせる/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
+      const got = ids.slice(0, 1);
+      if (sp.length) setTimeout(() => queueRef.current && queueRef.current(sp.map((b) => ({ ...mkEff(b, st.cards[b].n, [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "バトルさせる相手のクリーチャー", text: "相手のクリーチャーを1体選び、マジボンバーで出したクリーチャーとバトルさせる", src: b }], "mjb"), moved: got }))), 0);
     }
     if (x.k === "pick" && x.to === "crossmoved") {
       // 570：直前に選んだクロスギアを、いま選んだクリーチャーにクロスする（フルスロット・サージェント）

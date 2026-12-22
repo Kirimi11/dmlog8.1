@@ -609,6 +609,9 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。?(?:その2体をバトルさせる)?$/.test(s)) return true; // 582：砕砕-スプレー（SoloPlay の fxDo：mjb）
+  if (/^OVERハイパー化[:：]自分の他のクリーチャーを\d+体タップする$/.test(s)) return true; // 580：ジャシン帝（effects の hyperPair）
+  if (/^このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい$/.test(s)) return true; // 579：百識 アカシック（SoloPlay の useLog の差分）
   if (/^各ターンに(?:一|1)度、相手がクリーチャーではないカードを実行する時、(?:このエレメントがタップしていれば、)?かわりにそのカードを持ち主のマナゾーンに置いてもよい$/.test(s)) return true; // 576：うららかもも＆ミノマル・デル・フィンの虹勲章（SoloPlay の useCard：相手の側で）
   if (/^<?キリフダReVo>?[:：]?このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く$/.test(s)) return true; // 575：スパダチ ケントナークR（vsSnapOf の kfm）
   if (/^自分のターンに1度、相手のクリーチャーが出る時、自分の手札が1枚以下なら、かわりにそのクリーチャーを墓地に置いてもよい$/.test(s)) return true; // 574：楽蛇の虚 フミガルド（SoloPlay の place：相手の側で）
@@ -937,6 +940,9 @@ export function s7Auto(card, t) {
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
+  if (/^自分が「マジボンバー」能力を使ってクリーチャーをバトルゾーンに出した時、相手のクリーチャーを1体選んでもよい。?(?:その2体をバトルさせる)?$/.test(k)) return true; // 582：砕砕-スプレー（SoloPlay の fxDo：mjb）
+  if (/^OVERハイパー化[:：]自分の他のクリーチャーを\d+体タップする$/.test(k)) return true; // 580：ジャシン帝（effects の hyperPair）
+  if (/^このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい$/.test(k)) return true; // 579：百識 アカシック（SoloPlay の useLog の差分）
   if (/^各ターンに(?:一|1)度、相手がクリーチャーではないカードを実行する時、(?:このエレメントがタップしていれば、)?かわりにそのカードを持ち主のマナゾーンに置いてもよい$/.test(k)) return true; // 576：うららかもも＆ミノマル・デル・フィンの虹勲章（SoloPlay の useCard：相手の側で）
   if (/^<?キリフダReVo>?[:：]?このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す時、相手はかわりにそれをマナゾーンに置く$/.test(k)) return true; // 575：スパダチ ケントナークR（vsSnapOf の kfm）
   if (/^自分のターンに1度、相手のクリーチャーが出る時、自分の手札が1枚以下なら、かわりにそのクリーチャーを墓地に置いてもよい$/.test(k)) return true; // 574：楽蛇の虚 フミガルド（SoloPlay の place：相手の側で）

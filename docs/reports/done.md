@@ -15,6 +15,9 @@
 - メモ：s1Watchers・s5Watchers の opp／manual は auto-count に出ない（約240枚。tools にない /tmp/sc/tools/hid.mjs で数えた）。a15list の文は自動にしたら消す（s7Handled か一覧から削除）
 - 425-462：特殊文を1枚ずつ（相手の画面の frz.by・declRace・OCH・予約 atkdL/kenjuL/brkdL・vsSnapOf の na/lu/mpl・memoCnt・S・トリガー禁止の常在の修正など）。くわしくは git log
 
+- 558-582（12-22・続き4）：ランダム（COIN＝janken の coin）・カイカイ・シャッセロアー・ペトローバ（pRace）・卿騒・飛ベル（rv1）・ウナバレズ・アビスハリケーン・超次元から使う（zsh）・式神シャーマン・シガーロス（until perm）・ソウルバーン・クロスギアをクロス（crossmoved）・猛攻の面・ドリッピー（NUMLOOK）・御代紅海・相手のフミガルド／ケントナーク（kfm）／もも＆デル・フィン（ncmK）・ブロックの強制（fb）・フューチャー・スクラッパー（paidCost）・百識アカシック・OVERハイパー化・デストルツィオーネ・砕砕-スプレー（mjb）。未自動 328
+- 直した不具合：相手の攻撃の bsm・bmax・nstb を受け取っていなかった（571）
+
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
 

@@ -2452,7 +2452,7 @@ function parseSentenceCore(s0, ctx) {
   // マジボンバー：「コスト5以下のクリーチャーを1体、自分の手札または山札の上から、バトルゾーンに出してもよい」
   {
     const mb = s.match(/^(コスト\d+以下の[^。]*?)を1(?:体|枚)、?自分の手札または山札の上から、?(?:バトルゾーンに)?出(?:す|してもよい)。?$/);
-    if (mb) return [{ k: "pick", from: "look", from2: "hand", n: 1, may: true, to: "battle", f: parseFilter(mb[1]), cond: mb[1] }, { k: "rest", to: "deck", bottom: false, shuffle: false }];
+    if (mb) return [{ k: "pick", from: "look", from2: "hand", n: 1, may: true, to: "battle", mjb: true /* 582 */, f: parseFilter(mb[1]), cond: mb[1] }, { k: "rest", to: "deck", bottom: false, shuffle: false }];
   }
   // 「このクリーチャーに含まれるカードの枚数まで、山札の上からマナゾーンに置く」（ゴルギーオージャー）
   if (/^このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く/.test(s)) return [{ k: "top", n: 1, per: "cards", upTo: true, may: true, tap: false, to: "mana" }];
@@ -5168,7 +5168,7 @@ export function hyperPair(card) {
     const baseText = lines.slice(0, at).join("\n");
     const hyperText = lines.slice(at + 1).join("\n");
     const norm = String(card.e).normalize("NFKC");
-    const cm = norm.match(/(?:^|\n)ハイパー化[:：]([^\n]*)/);
+    const cm = norm.match(/(?:^|\n)(?:OVER)?ハイパー化[:：]([^\n]*)/); // 580：OVERハイパー化（邪魂の王道 ジャシン帝）も同じ
     let tap = 0;
     let manual = "";
     if (cm) {
