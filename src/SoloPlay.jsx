@@ -8605,6 +8605,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return alt;
         });
       }
+      // 464：完璧城 シルヴァー・グローリー「バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない」
+      if (!go && ids.length && st.z.battle.some((b) => st.cards[b].c && st.cards[b].fort != null && /バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない/.test(String(st.cards[b].c.e || "").normalize("NFKC"))) && st.z.battle.filter((b) => st.cards[b].up !== false && isCreature(st.cards[b].c || {})).length >= 5) {
+        const fortSh = ids.filter((id) => st.z.battle.some((b) => st.cards[b].fort === id));
+        if (fortSh.length) {
+          change(`《完璧城 シルヴァー・グローリー》：要塞化されたシールド${fortSh.length}つはブレイクされない`, () => {});
+          ids = ids.filter((id) => !fortSh.includes(id));
+        }
+      }
       // 464：煌終龍 サッヴァーク「自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す」
       if (!go && ids.length && st.z.battle.some((b) => st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(String(st.cards[b].c.e || "").normalize("NFKC")))) {
         const upSh = ids.filter((id) => [id, ...(st.cards[id].under || [])].some((x) => st.cards[x] && st.cards[x].up));
