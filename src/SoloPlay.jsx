@@ -12624,6 +12624,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.shieldPutTurn) return neg(s0.shPutT === s0.turn);
     if (c.allCivs) return neg(CIVS5.every((v) => s0.z.mana.some((id) => mCivs(s0, id).includes(v))));
     if (c.manaAll) return neg(s0.z.mana.length > 0 && s0.z.mana.every((id) => civsOf(s0.cards[id].c).every((v) => v === c.manaAll)));
+    if (c.manaAllCiv) { // 続き18：「自分のマナゾーンのカードがすべて闇または無色」（マナが0枚なら満たさない（仮））
+      const ok = (id) => { const cv = (s0.cards[id] && s0.cards[id].c && s0.cards[id].c.c) || []; const civs = cv.filter((x) => x !== "無色"); return civs.length ? civs.every((x) => c.manaAllCiv.includes(x)) : c.manaAllCiv.includes("無色"); };
+      return neg(s0.z.mana.length > 0 && s0.z.mana.every(ok));
+    }
+    if (c.wsOthers) { // 続き18：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが何体あるか。相手の分は送られてきた名前から）
+      const wsOf = (cd) => !!cd && /(?:^|\n)\s*ウェーブストライカー/.test(String(cd.e || "").normalize("NFKC"));
+      const mine = s0.z.battle.filter((b) => b !== src && s0.cards[b] && s0.cards[b].up !== false && wsOf(s0.cards[b].c)).length;
+      const os = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? oppSnapRef.current.battle.filter((b) => b && b.n && wsOf(oppCard(b.n))).length : 0;
+      return neg(mine + os >= c.wsOthers);
+    }
     if (c.cardsIn) return neg(!!src && !!s0.cards[src] && 1 + (s0.cards[src].under || []).length >= c.cardsIn);
     if (c.evoFrom) {
       const f2 = parseFilter(c.evoFrom);

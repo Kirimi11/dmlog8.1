@@ -7,7 +7,7 @@
 // - s3BattleBuffs：「バトル中」「ブロック中」「攻撃中」「攻撃されている間」「〜とのバトル中」だけ効くパワー（SoloPlay.jsx の battleMods で足す）
 // - s3Keywords：「∞ ブレイカー」「T ・ブレイカー」（空白入り）・H・ブレイカー・バラエティ・ブレイカー・ドラゴン・ワールド・ブレイカー・SV−〜（サバイバー）
 // ルールのメモは docs/rules-notes.md の「コストの増減」「ブレイカー」
-import { cleanText, expandKw, parseFilter, matchFilter, parseIf, reducersOf } from "../effects.js";
+import { cleanText, expandKw, parseFilter, matchFilter, parseIf, reducersOf, ifVariant } from "../effects.js";
 
 const N = (s) => String(s || "").normalize("NFKC");
 const linesOf = (card, kw) =>
@@ -322,6 +322,7 @@ function splitBuff(l0) {
       r.condText = m[1] + (m[2] === "なければ" ? "" : "");
       r.neg = m[2] === "なければ";
       r.cond = /、|ブロックし|攻撃し|バトルし/.test(m[1]) ? null : parseIf(m[1] + (m[2] === "いれば" ? "いる" : ""));
+      if (!r.cond && !/、|ブロックし|攻撃し|バトルし/.test(m[1])) { const v = ifVariant(m[1]); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
       r.unknown = r.unknown || !r.cond;
       l = m[3];
       continue;
@@ -330,6 +331,7 @@ function splitBuff(l0) {
       const c = m[1].replace(/の$/, "");
       r.condText = c;
       r.cond = /、|ブロックし|攻撃し|バトルし/.test(c) ? null : parseIf(c.replace(/(?:てい|てる|いる)$/, "")) || parseIf(c);
+      if (!r.cond && !/、|ブロックし|攻撃し|バトルし/.test(c)) { const v = ifVariant(c) || ifVariant(c.replace(/である$/, "")); if (v) (r.cond = v.cond), v.flip && (r.neg = !r.neg); } // 続き18
       r.unknown = r.unknown || !r.cond;
       l = m[2];
       continue;
