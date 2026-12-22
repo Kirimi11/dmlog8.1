@@ -326,7 +326,7 @@ export function s5Watchers(card) {
     // ---- ターンのはじめ・終わり ----
     const dx = l.match(/^自分のターン(?:に|、)(?:1枚目のカードを引く|最初のドローをする)時、(.+)$/);
     if (dx) {
-      out.push({ ev: "turn", ph: "start", side: "me", zone, once, turn, pfx, text: l0, steps: pfx || condTxt ? man(`${pfx || condTxt}：${dx[1]}`) : drawX(dx[1]) });
+      out.push({ ev: "turn", ph: "start", side: "me", zone, once, turn, pfx, text: l0, steps: pfx || condTxt ? man(`${pfx || condTxt}：${dx[1]}`) : /^このカードにリンクしているカード1枚につき、さらに1枚引いてもよい。?$/.test(dx[1]) ? [{ k: "indra", draw: true, text: "リンクしているカード1枚につき、さらに1枚引いてもよい" }] /* 続き15：海神ブルー・ポセイドン */ : drawX(dx[1]) });
       continue;
     }
     if (PH_RE.test(l) && !/^(?:この|その)ターンの終わりに/.test(l)) {

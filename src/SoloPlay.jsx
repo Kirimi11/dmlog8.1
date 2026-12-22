@@ -11694,6 +11694,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         while (more) { more = false; s0.z.battle.forEach((b) => { const l = s0.cards[b] && s0.cards[b].link; if (l == null || !s0.z.battle.includes(l)) return; if (grp.has(b) && !grp.has(l)) (grp.add(l), (more = true)); if (grp.has(l) && !grp.has(b)) (grp.add(b), (more = true)); }); }
         const n = grp.size - 1;
         if (n < 1) return flash("リンクしているカードがないので、何もしません", 2500), [];
+        if (x.draw) return [{ k: "draw", n, may: true, upTo: true, src: x.src }]; // 続き15：海神ブルー・ポセイドン（リンクしているカード1枚につき、さらに1枚引いてもよい）
         return parseBody(`相手は自身のクリーチャーを${n}体選び、破壊する。相手は自分自身のマナゾーンからカードを${n}枚選び、墓地に置く。`).map((y) => ({ ...y, src: x.src }));
       }
       case "pertapsh": { // 続き7：豪遊！セイント・シャン・メリー（こうしてアンタップした〜1体につき、山札の上から1枚をシールド化してもよい）
