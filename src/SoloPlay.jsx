@@ -6563,6 +6563,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 「自分の（〜）クリーチャーが攻撃する時」：バトルゾーンのカードと表向きのG城が持つ能力
   const allyOnceRef = useRef({});
+  const nonGodWinRef = useRef(new Set()); // 続き14：このターン、ゴッド以外に勝ったクリーチャー（無法秘伝 悪・即・斬）
   // 「攻撃する時」の効果の最初に「先に侵略・革命チェンジなどを宣言するか」の手順を入れる
   const atkWaitEff = (e, aid) => {
     const w = { k: "atkwait", src: e.src, aid };
@@ -6676,7 +6677,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       eqBwinWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: d.eqSelf ? id : g, that: id })), "bwin")));
     });
     effs.push(...auraEffs(id, "bwin", s0)); // オーラ：「これを付けたクリーチャーがバトルに勝った時」
-    twA4(s0, "bwin", id, vs ? vsTurnRef.current === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "bwin", { id })));
+    { // 続き14：負けたクリーチャーがゴッドか（bwinDiffRef.ln）・このターンはじめてゴッド以外に勝ったか（無法秘伝 悪・即・斬）
+      const bd = bwinDiffRef.current;
+      const lnm = bd && bd.id === id && bd.t === s0.turn ? bd.ln : null;
+      const lc = lnm ? oppCard(lnm) : null;
+      const godLoser = lc ? /ゴッド/.test(`${lc.t || ""} ${(lc.r || []).join(" ")}`) : undefined;
+      const k = `${id}:${s0.turn}:${vsTurnRef.current || "me"}`;
+      const firstNonGod = godLoser === false && !nonGodWinRef.current.has(k);
+      if (godLoser === false) nonGodWinRef.current.add(k);
+      twA4(s0, "bwin", id, vs ? vsTurnRef.current === "opp" : null, { godLoser, firstNonGod }).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "bwin", { id })));
+    }
     effs.push(...tmpTrigEffs(s0, id, /^このクリーチャーがバトルに勝った時、(.+)$/, "bwin")); // 268：効果で得た「バトルに勝った時」（アルティメット無法伝説・ゼニス・レクイエム） // 担当 a（3回目）：効果で予約した「このターン、そのクリーチャーがバトルに勝った時」
     queue(effs.filter(Boolean));
   };

@@ -90,4 +90,10 @@ ok(/case "polyset": \{/.test(src) && /k: "polyset", names/.test(src), "相手の
 const dj2 = (E.effectsOf(card("デジロン"), "block") || {}).steps || [];
 ok(dj2[0] && dj2[0].to === "battle" && dj2[0].tap && dj2[0].f.kw === "ブロッカー" && dj2[1] && dj2[1].k === "blkswap" && dj2[1].ifPrev, "デジロン：手札のブロッカーをタップして置き、かわりにバトルさせる");
 ok(/const bid = \(live\.current\.oppAtk && live\.current\.oppAtk\.blocked\) \|\| id/.test(src), "ブロックした時の効果のあと、いまブロックしているクリーチャーでバトル");
+// 続き14：無法秘伝 悪・即・斬
+const A4 = await import(new URL("../src/fx/a4.js", import.meta.url).href);
+const ak2 = (E.effectsOf(card("無法秘伝 悪・即・斬"), "spell") || {}).steps || [];
+ok(ak2[1] && ak2[1].vsGod === true && ak2[2] && ak2[2].vsGod === false && ak2[2].firstOnly, "悪・即・斬：ゴッド相手・ゴッド以外（はじめて）に勝った時にアンタップ");
+const tw = { turn: 3, cards: { 1: { n: "x" } }, tw4: [{ t: 3, on: "bwin", who: "moved", ids: [1], vsGod: true, steps: [], src: 9, name: "a" }, { t: 3, on: "bwin", who: "moved", ids: [1], vsGod: false, firstOnly: true, steps: [], src: 9, name: "b" }] };
+ok(A4.twA4(tw, "bwin", 1, null, { godLoser: true }).length === 1 && A4.twA4(tw, "bwin", 1, null, { godLoser: false, firstNonGod: true }).length === 1 && A4.twA4(tw, "bwin", 1, null, { godLoser: false, firstNonGod: false }).length === 0, "負けたクリーチャーで分ける・2回目のゴッド以外は使わない");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

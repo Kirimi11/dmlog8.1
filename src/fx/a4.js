@@ -132,6 +132,11 @@ export function preA4(s0, ctx) {
     const n = +(m[1] || m[2]);
     return [{ k: "pick", from: "battle", n, upTo: true, may: false, to: "hand", f: parseFilter("ジョーカーズ"), cond: `自分の他のジョーカーズ（Jトルネード${n}回まで）`, other: true }];
   }
+  // 続き14：「このターン、そのクリーチャーがゴッド相手のバトルに勝った時」「ゴッド以外のクリーチャー相手のバトルにこのターンはじめて勝った時」（無法秘伝 悪・即・斬）：twA4 の ctx（godLoser・firstNonGod）で調べる
+  if ((m = s.match(/^(?:このターン、)?そのクリーチャーが(ゴッド|ゴッド以外のクリーチャー)相手のバトルに(このターンはじめて)?勝った時、そのクリーチャーをアンタップする。?$/))) {
+    const god = m[1] === "ゴッド";
+    return [{ k: "fxa", op: "a4tw", on: "bwin", who: "moved", f: null, vsGod: god, ...(m[2] ? { firstOnly: true } : {}), steps: [{ k: "tapself", tap: false, may: false, atk: true }], text: `このターン、そのクリーチャーが${m[1]}相手のバトルに${m[2] || ""}勝った時：そのクリーチャーをアンタップする` }];
+  }
   // ---- このターン、そのクリーチャー（自分のクリーチャー）が攻撃する時・バトルに勝った時・破壊された時 ----
   if ((m = s.match(/^このターン、そのクリーチャーが(攻撃する|バトルに勝った|破壊された|シールドをブレイクした)時、(.+)$/)) || (m = s.match(/^このターン、自分の([^、。]{0,30}?)(?:クリーチャー)?が(攻撃する|シールドをブレイクした|ブロックされた|バトルに勝った)時、(.+)$/)) || ((m = s.match(/^このターン、自分の([^、。]{0,30}?)クリーチャーを(召喚した)時、(.+)$/)))) { // 259：召喚した時（神秘と創造の石碑）
     const mine = m.length === 4;
@@ -212,7 +217,7 @@ export function fxa4Run(x, api) {
     if (x.who === "moved" && !ids.length) return api.flash(`${x.text}：対象のクリーチャーがありません`, 3000), [];
     const who = x.who === "moved" ? ids.map((id) => nm(s0, id)).join("") : x.text.replace(/^このターン、(.*?)が.*$/, "$1");
     api.change(`効果：このターン、${who}${x.text.replace(/^このターン、.*?(?=が)/, "")}`, (s) => {
-      s.tw4 = [...(s.tw4 || []).filter((r) => r.t === s.turn), { t: s.turn, ...(api.oppNow ? { opp: 1 } : {}), on: x.on, who: x.who, ids, f: x.f || null, steps: x.steps, src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "効果" }];
+      s.tw4 = [...(s.tw4 || []).filter((r) => r.t === s.turn), { t: s.turn, ...(api.oppNow ? { opp: 1 } : {}), on: x.on, who: x.who, ids, f: x.f || null, ...(x.vsGod != null ? { vsGod: x.vsGod, firstOnly: !!x.firstOnly } : {}) /* 続き14 */, steps: x.steps, src: x.src, name: (s0.cards[x.src] && s0.cards[x.src].n) || "効果" }];
     });
     return [];
   }
@@ -221,10 +226,11 @@ export function fxa4Run(x, api) {
 }
 // 予約した誘発のうち、いま起きたこと（on：attack・bwin・destroy）に合うもの → [{ src, name, steps }]
 // oppNow：対戦で相手のターン中なら true（一人回しは null で、ターンだけ見る）
-export function twA4(s0, on, id, oppNow) {
+export function twA4(s0, on, id, oppNow, ctx = {}) {
   if (!s0 || !s0.tw4 || !s0.tw4.length || !s0.cards[id]) return [];
   return s0.tw4
     .filter((r) => r.t === s0.turn && r.on === on && (oppNow == null || !!r.opp === !!oppNow))
+    .filter((r) => r.vsGod == null || (r.vsGod ? ctx.godLoser === true : ctx.godLoser === false && (!r.firstOnly || ctx.firstNonGod))) // 続き14：負けたクリーチャーがゴッドか
     .filter((r) => (r.who === "moved" ? (r.ids || []).includes(id) : !r.f || matchFilter(r.f, s0.cards[id].c)))
     .map((r) => ({ src: r.src, name: r.name, steps: r.steps.map((y) => ({ ...y, src: y.atk ? id : r.src, that: id })) }));
 }
