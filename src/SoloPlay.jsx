@@ -11542,6 +11542,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "finish":
         // 唱え終わった呪文を墓地（チャージャーはマナ）へ
+        { // 続き7：《SC龍飛→SC風流》「自分がツインパクトカードの呪文側を手札から唱えた時、そのコストがクリーチャー側のコスト以上なら、唱えた後、そのカードを墓地に置くかわりに出す」
+          const fc = s0.z.use.includes(x.src) && (!x.to || x.to === "grave") && s0.cards[x.src];
+          const sp = fc && fc.uFrom === "hand" && fc.c && spellFaceOf(fc.c);
+          const ck = (v) => parseInt(String((v && v.k) || ""), 10);
+          if (sp && /クリーチャー/.test(fc.c.t || "") && ck(sp) >= ck(fc.c) && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分がツインパクトカードの呪文側を手札から唱えた時、そのコストがクリーチャー側のコスト以上なら、唱えた後、そのカードを墓地に置くかわりに出す/.test(String(s0.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")))) {
+            flash(`《SC龍飛→SC風流》の効果で、《${fc.n}》を墓地のかわりにバトルゾーンに出します`, 3000);
+            x = { ...x, to: "battle" };
+          }
+        }
         // 水晶チャージャー：裏向きにしてマナゾーンへ
         // 「唱えた後、墓地のかわりに自分の《X》1つの下に置く」（担当 c）：その名前のカードがバトルゾーンになければ墓地へ
         if (s0.z.use.includes(x.src) && x.to === "under") {
