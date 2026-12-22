@@ -3806,9 +3806,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
         return g;
       }
-      // 続き6：「〜させてもよい」は、かわりのクリーチャーのほうがパワーが大きい時に使う（安土の超人はアンタップしている時だけ、タップしてから）
+      // 続き6：「〜させてもよい」は本人に聞く（CPU はかわりのほうがパワーが大きい時に使う。安土の超人はアンタップしている時だけ、タップしてから）
       if (r.tap && s0.cards[g].tap) continue;
-      if (gPow(g) > gPow(myId)) {
+      if (cpuMode ? gPow(g) > gPow(myId) : window.confirm(`《${s0.cards[g].n}》の効果：《${s0.cards[myId].n}》（パワー${gPow(myId)}）のかわりに《${s0.cards[g].n}》（パワー${gPow(g)}）${r.tap ? "をタップして" : "に"}バトルさせますか？`)) { // 「〜してもよい」は本人が選ぶ（CPU はパワーが大きい時）
         if (r.tap) change(`《${s0.cards[g].n}》をタップして、《${s0.cards[myId].n}》のかわりにバトルさせる`, (s) => void (s.cards[g] = { ...s.cards[g], tap: true }));
         setTimeout(() => flash(`《${s0.cards[g].n}》の効果で、《${s0.cards[myId].n}》のかわりに《${s0.cards[g].n}》がバトルします`, 4000), 60);
         return g;
@@ -3817,7 +3817,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
     if (s7Live(s0.cards[myId]) && /このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/.test(String(vc.e || "").normalize("NFKC"))) {
       const alt = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: "ドリームメイト" }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x))[0];
-      if (alt && gPow(alt) > gPow(myId)) {
+      if (alt && (cpuMode ? gPow(alt) > gPow(myId) : window.confirm(`《${s0.cards[myId].n}》の効果：かわりに《${s0.cards[alt].n}》（パワー${gPow(alt)}）にバトルさせますか？`))) {
         setTimeout(() => flash(`《${s0.cards[myId].n}》の効果で、かわりに《${s0.cards[alt].n}》がバトルします`, 4000), 60);
         return alt;
       }
@@ -10004,6 +10004,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (drop.length) {
         flash(`相手の《「GG」-001》の効果で、${drop.map((e) => `《${e.name}》`).join("")}の能力はトリガーしない`, 3500);
         list = list.filter((e) => !drop.includes(e));
+        if (!list.length) return list;
+      }
+    }
+    // 続き6：相手の《消王ケシカス》「相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりにこのクリーチャーを破壊してもよい。そうしたら、その能力はトリガーしない」
+    // （仮）使うかは相手が決めるが、相手の画面に聞けないので、出たクリーチャーのコストが5（ケシカスと同じ）以上の時に使うことにする
+    if (vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle)) {
+      const ob = oppSnapRef.current.battle;
+      const ki = ob.findIndex((b) => b && typeof b === "object" && b.n && !b.sl && !b.na && /相手のクリーチャーがバトルゾーンに出て、その能力がトリガーする時、かわりに「?ノーン!!」?と叫びながらこのクリーチャーを破壊してもよい/.test(String((oppCard(b.n) || {}).e || "").normalize("NFKC")));
+      const ents = ki >= 0 ? list.filter((e) => e && e.kind === "creature" && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c) && (costOf(s0.cards[e.src].c) || 0) >= 5) : [];
+      if (ents.length) {
+        flash(`相手の《${ob[ki].n}》：「ノーン!!」と叫んで破壊され、${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力はトリガーしない`, 4000);
+        list = list.filter((e) => !ents.includes(e));
+        vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${ob[ki].n}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${ob[ki].n}》`, [ki]);
         if (!list.length) return list;
       }
     }
