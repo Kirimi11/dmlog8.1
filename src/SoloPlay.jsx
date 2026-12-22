@@ -7893,6 +7893,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       eyePendRef.current = m.target === "player" && eyeKillOn() ? m.by : null; // 464：目玉坊ちゃんズ（ブロックされた時は、まだ破壊しない）
       change(`相手の《${m.by}》が${m.target === "player" ? (m.direct ? "とどめの攻撃" : "攻撃") : `《${m.tname}》を攻撃`}`, (s) => (s.oppAtk = { vs: true, by: m.by, target: m.target, tname: m.tname, breaks: m.breaks, pick: Array.isArray(m.pick) ? m.pick : null, direct: m.direct, ap: m.ap, ak: m.ak, am: m.am, next: !!m.next, pre: !!m.pre /* 担当 breakcast */, bto: m.bto && ["grave", "mana", "deck"].includes(m.bto.to) ? m.bto : null, loseTo: ["mana", "deckbottom", "tap"].includes(m.loseTo) || /^mill:\d{1,2}$/.test(String(m.loseTo || "")) ? m.loseTo : null /* 担当 常在2・529：アジャリ */, mill: m.mill > 0 && m.mill < 99 ? +m.mill : 0, nobrk: m.nobrk ? 1 : 0, sto: !!m.sto, nbat: m.nbat ? 1 : 0 /* 525 */, nrd: m.nrd ? 1 : 0 /* 557 */, ...(m.bsm ? { bsm: 1 } : {}), ...(Number.isFinite(+m.bmax) && m.bmax != null ? { bmax: +m.bmax } : {}), ...(Number.isInteger(m.fb) && m.fb >= 0 ? { fb: m.fb } : {}) /* 577 */, ...(m.nstb ? { nstb: 1 } : {}) /* 571：送られていたのに受け取っていなかった（ブロックの制限・S・トリガー禁止） */ }));
       oppAtkTrig();
+      if (fgraceRef.current && fgraceRef.current === `${live.current.turn}:${vsTurnRef.current || "me"}`) { // 続き6：邪竜 フレイム＝グレイス
+        const st0 = parseBody("自分のアンタップしているクリーチャーを1体選んで破壊する。");
+        vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: Array.isArray(st0) ? st0 : (st0 && st0.steps) || [], f: {}, tapf: null, cond: "", text: "攻撃した時、自身のアンタップしているクリーチャーを1体選んで破壊する" }, "《邪竜 フレイム＝グレイス》", null);
+      }
       // このクリーチャーが攻撃された時（担当 c）
       if (m.target !== "player" && opt.auto) {
         const s1 = live.current;
@@ -8593,6 +8597,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return out;
   };
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
+  const fgraceRef = useRef(""); // 続き6：邪竜 フレイム＝グレイス（このターンの間）
   const brCntRef = useRef({ k: "", n: 0 }); // 続き6：ファビュラス一番ドリップ（このターンにBR能力を使った回数）
   const blkSeqRef = useRef({ n: 0, ack: {} }); // 担当 turnwait：ブロックのあと、相手の「ブロックされた時」の効果が終わった（blkqa）
   const vsBattleRef = useRef(null);
@@ -9197,6 +9202,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const sd = mode === "creature" ? shieldDiscountOf(card.c) : null;
       if (sd && s0.z.shield.length) out.push({ key: "shd", type: "act", a: { k: "act", act: "hand", from: "shield", f: {}, n: sd.max, perSel: true, per: 1, red: sd.per, what: "シールド" }, red: sd.per, label: "シールドを選んで軽減", note: `選んだシールド1つにつきコスト-${sd.per}（${sd.max}つまで。選んだシールドは手札へ、S・トリガーは使えない）` });
     }
+    // 続き6：《天聖王儀 アルカディア・グローリー》相手のクリーチャー1体のコストの数だけ少なく（一番大きいコストのものを選ぶ。コストは1より少なくならない）
+    if (mode === "spell" && /この呪文を唱える時、相手のクリーチャーを1体選ぶ。この呪文を唱えるコストを、そのクリーチャーのコストの数少なくする/.test(String(card.c.e || "").normalize("NFKC")) && vs && oppSnapRef.current) {
+      const best = (oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl).map((o) => ({ n: o.n, k: costOf(oppCard(o.n) || {}) || 0 })).sort((x, y) => y.k - x.k)[0];
+      const b0 = costFor(card.c, mode) || 0;
+      if (best && best.k > 0) out.push({ key: "agl", type: "toggle", red: Math.max(0, Math.min(best.k, b0 - 1)), label: `相手の《${best.n}》を選んで、コストを${best.k}少なく`, note: "強制・コストは0以下にならない", on: true, src: id });
+    }
     selfReductions(card.c).forEach((r, i) => {
       if (r.k === "drawT") {
         const d = s0.drawT || 0;
@@ -9761,7 +9772,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11137,6 +11148,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         );
         return [];
       }
+      case "fgrace": // 続き6：邪竜 フレイム＝グレイス（このターン、相手のクリーチャーが攻撃する時、相手は自身のアンタップしているクリーチャーを1体破壊）
+        fgraceRef.current = `${s0.turn}:${vsTurnRef.current || "me"}`;
+        return [];
       case "mzero": // 続き6：悪魔世界ワルドバロム（次の自分のターンのはじめまで、相手のマナの数字は0）
         change("次の自分のターンのはじめまで、相手のマナゾーンのカードのマナの数字は0", (s) => void (s.mz0 = s.turn));
         return [];
