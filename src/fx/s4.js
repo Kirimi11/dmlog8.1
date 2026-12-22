@@ -26,6 +26,11 @@ const linesOf = (card) =>
       t = t.replace(/このクリーチャーが破壊される時、自分の他の([^、。「」]{1,20}?)1体をかわりに破壊してもよい。/g, "このクリーチャーが破壊される時、かわりに自分の他の$1を1体破壊してもよい。"); // 329：封魔の戦慄ジュマゾール
       t = t.replace(/このクリーチャーまたは自分の進化クリーチャーが破壊される時、(かわりに[^。]{2,40}?てもよい。)/g, "このクリーチャーが破壊される時、$1自分の進化クリーチャーが破壊される時、$1"); // 329：マキャベリ・シュバルツ
       t = t.replace(/(このクリーチャーが破壊される時、)([^。「」]{2,60}?)てもよい。そうした場合、このクリーチャーは(?:墓地に置かれる|バトルゾーンを離れる)かわりに(?:バトルゾーンに)?とどまる。?/g, "$1かわりに$2てもよい。");
+      // 続き5：オーラ（これを付けた）・AC―・ラ・フランシス・火之鳥カイザー・アイニー
+      t = t.replace(/^これを付けたクリーチャーが(破壊される|バトルゾーンを離れる)時、かわりに/, "これをクロスしたクリーチャーが$1時、かわりに");
+      t = t.replace(/^AC[―−\-]\s*(?=このクリーチャーが)/, "AC:");
+      t = t.replace(/^自分のマナゾーンにある文明の数以下のコストを持つ自分のクリーチャーが破壊される時、このクリーチャーをかわりに破壊してもよい/, "【文明数以下】自分の他のクリーチャーが破壊される時、かわりにこのクリーチャーを破壊してもよい");
+      t = t.replace(/^メテオバーン[―−\-]このクリーチャーまたは自分のドラゴンが破壊される時、(かわりにこのクリーチャーの下にあるカードを\d+枚選び、墓地に置いてもよい)。?$/, "このクリーチャーが破壊される時、$1。自分の他のドラゴンが破壊される時、$1。");
       return t.trim();
     })
     .filter(Boolean);
@@ -67,7 +72,8 @@ export function s4Repl(card) {
   if (cache.has(key)) return cache.get(key);
   const out = [];
   for (const s0 of sentences(card)) {
-    const s = s0.replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, ""); // 担当 常在2：ストラトバッグ
+    const civCost = s0.startsWith("【文明数以下】"); // 続き5：ラ・フランシス（倒れるクリーチャーのコストがマナの文明の数以下）
+    const s = s0.replace(/^【文明数以下】/, "").replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, ""); // 担当 常在2：ストラトバッグ
     const m = s.match(SUBJ);
     if (!m) continue;
     const [, label, once, turn, subj0, ev0, cond, body0, may] = m;
@@ -88,7 +94,7 @@ export function s4Repl(card) {
     let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
     const dh = DEST.find(([r]) => r.test(body));
-    const e = { who, f, other, tapped, ev, once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
+    const e = { who, f, other, tapped, ev, civCost, once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
     if (dh) e.dest = { ...dh[1] };
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない

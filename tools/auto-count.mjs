@@ -11,6 +11,7 @@ const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : nu
 const E = await import(R + "src/effects.js");
 const { A15_LIST } = await import(R + "src/fx/a15list.js");
 const { s7Notes, s7Auto, s7Handled } = await import(R + "src/fx/s7.js");
+const { dayFix } = await import(R + "src/fx/daytext.js");
 const { selfSummonBan } = await import(R + "src/fx/selfban.js");
 const { restrictNotesS2 } = await import(R + "src/fx/s2.js");
 const { boardNotesA15 } = await import(R + "src/fx/a15.js");
@@ -24,7 +25,7 @@ let total = 0;
 for (const n of Object.keys(texts).sort()) {
   total++;
   const base = byName.get(n) || {};
-  const card = { ...base, n, t: base.t || "クリーチャー", e: (texts[n] || [""])[0] };
+  const card = { ...base, n, t: base.t || "クリーチャー", e: dayFix(n, (texts[n] || [""])[0]) }; // 続き5：アプリと同じく曜日の能力だけ
   const seen = new Set();
   const mg = E.mugetsuInfo ? E.mugetsuInfo(card) : null; // 400：無月の門（SoloPlay の mugetsu で処理する文）は数えない
   const add = (k, t) => { if (mg && k === "読めない" && /無月の門|魔導具/.test(mg.text || "") && String(mg.text || "").replace(/^[^:：]*[:：]\s*/, "").includes(String(t || "").replace(/。$/, "").replace(/^[^、]*?時、/, ""))) return; const key = k + "|" + t; if (!seen.has(key)) { seen.add(key); items.push([n, k, String(t || "")]); } };

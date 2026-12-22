@@ -605,7 +605,17 @@ const W4_RX = /選(?:べない|ばれない|ぶことはできない)|ブロッ�
 const S2_NOTE = /(?:できない|できず|されない|されず|選ばれない|選べない|アンタップしない|可能(?:なら|であれば)[^。]*攻撃する|タップして(?:バトルゾーンに)?(?:出る|置かれる)|破壊されない|扱わない)$/;
 const PERM = { spell: true, cost: 0, civs: [] };
 const DUMMY = { n: "", k: "1", c: [], t: "クリーチャー", r: [], e: "" };
+// 続き5：SoloPlay などで自動にした文（doneElsewhere と s7Auto の両方で使う）
+const DONE5 = [
+  /^自分のD2フィールドがバトルゾーンにある時、誰もD2フィールドをバトルゾーンに出せない$/, // 族長の魂友 ワチャゴナ（SoloPlay の place：wcgOn・相手には wcg）
+  /^このカードがどのクリーチャーにもクロスされていない時、クリーチャーは攻撃1回につきシールドを1枚しかブレイクできない$/, // インパクト・アブソーバー（SoloPlay の iaOn：ブレイクの数・相手には ia）
+  /^自分のタップしているクリーチャーを1体アンタップして、相手クリーチャーの攻撃先をそのクリーチャーまたは自分のタップしているクリーチャーに変更してもよい$/, // 大審絆官 イマムーグ（s2 の redirS2：SoloPlay の攻撃先の変更）
+  /^各ターンに一度、コスト\d+以下のクリーチャーを1体以上自分の手札から捨てる時、それらを墓地に置くかわりにすべて出してもよい$/, // グラディアン・バレット・ドラゴン（handes2 の h2BattleRepl）
+  /^相手のターン中、自分の手札を捨てる時、その手札のかわりにこのクリーチャーを破壊すれば1枚も捨てなくてよい$/, // 円舞の使徒ラストル（handes2 の h2IsLastoru）
+];
+const done5 = (x) => DONE5.some((r) => r.test(x));
 function doneElsewhere(card, s) {
+  if (done5(s)) return true;
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^クリーチャーの封印を外せない$/.test(s)) return true; // 502：禁断（SoloPlay の unsealOne）
@@ -941,6 +951,7 @@ export function s7EvNotes(card, ev, o = {}) {
 export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
+  if (done5(k)) return true;
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
   if (/^SF[−\-]このクリーチャーは攻撃されない$/.test(k)) return true;
   if (/^クリーチャーの封印を外せない$/.test(k)) return true; // 502：禁断（SoloPlay の unsealOne）
