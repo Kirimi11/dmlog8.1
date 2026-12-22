@@ -10,6 +10,7 @@
 - 止めている作業：TopTier の動画読み（59本・デッキ解説17件は未反映）。
 
 ## 最近の回
+- 801-811（12-22・続き10・claude/jozai-14）：ジェスター・ブレイン（perCount の oppShGone）・刻解人形ジェニー・ジェーン（oact の hiLo：相手の手札の一番大きい／小さいコストから選ぶ）・勝利のアパッチ・ウララー（randPick の show＋f の civOppSel）・エクストリーム・ブレイン（c6 の redoWin：勝つたびくり返し）・オロチム／ここ掘れガウガウ（pick の rnd。相手側は h3）・飛びかかるジャガー（if の btPrev）・ナインエッジ・夜叉（c6 rep の cnt "bzW:種族"）・賢者の紋章（c8 の oppAtkStop → 相手の画面の rop atkstop で相手の攻撃を中止）・魔王ザダン（note の sstPrev → sstAsRef で「シールドがないものとして」）・闇の花カオスヒマワリ（oppSelN）。未自動 111→100（99.2%）。関係テスト・eslint・build OK。全テスト・CPU対戦は未実施
 - 733-794（12-22・続き9・claude/jozai-14）：零幻ノギューゾ・AQ NETWORK（シビルカウントの置換）・アアルカイト・ジェイルハウスロック（tapCrStack）・ザトー（if の underCnt・bsToDeck）・Joe／切札ジョー（JOESUM・sumMaxMoved の look／Lt）・ソファ・バニャーニャ・アクア警備員ラスト・ビダダ魔ン・ポップコーン7（costOppSel）・新世界秩序・ボルベルグ（difName）・バザガベルグ・サッヴァーク-MAX・不明な不透明メモッタ（sealmine の onMoved）・シルヴァー・グローリー（shieldstack の that）・ミロク（xgOnPrev・dynMax movedCostLt）・NXワールド・オウマ武斗ン・東大センセー・恋葉ココア・レオルド（askAuto）・ギュウジン丸・ガンザン・断罪スル雷面・天地ヲ別ツ（呪文の本文からきっかけの文を除く）・ロストメモリ・ストームG・XX・王家の秘宝（keepOppSel・oppHyOut）・キンコング・プロジェクト・ゴッド・ヨミとイズモ・ジョーカーズの心絵（heartKeep・heartRest）・テライグニス（tapExceptMoved）・シデン・ギャラクシー・アルカイザム（underShMv）・ガガ・ナオス・魔弾ロマノフ（if の castFrom・notOppSel）・亜堕無・手札の儀・十尾の頂・ドンドン選べナウ・キタロウ・ゴブレット・キング・モモキング（exlOppSel）・シューゲイザー（declHandBattle・costNot）・英知の防壁・雷親父・Disミン・ミラクルとミステリーの扉・スペルギア・イザハヤテ・ブレイズブレス（pltTapManaW）・桃天守閣・ゼッキョウ・バサラ・心転地・アポロヌス（oppShCount）・ルナ・ミステリーマンション（dynMax manaW:）・大地 コンダマ-2（効果で得たササゲール）・アクア・マイスター・チェーン・デスマッチ（chainDM）・スペル・サモニオン（if の scmp）。相手の答えが要るものは「相手に選んでもらう」＋人が選ぶ形（東大センセーと同じ）。未自動 176→111（99.1%）。関係テスト・eslint・build は OK。全テストと CPU 対戦は未実施
 - 706-732（12-22・続き8）：悪夢卍 ミガワリ／無敵剣 プロト・ギガハート（s4 の cross。相手の効果で離れる時は byOpp）・アーク・リンク・スパーク（相手の画面で種族を選ぶ：memoNotRace・ownFirst）・ガンヴィー龍樹（h3 の perMvF）・鬼無双 カイザー「勝」（oniRep rep）・カレーパン（altCosts の言いかえ）・剣聖ジゲン（pick の flipface）・イザナミテラス（evoOnSrc）・ウシミツ童子（evoOnThat）・キング・アルカディアスP'S（entryMetas の onceName）・師よ（SHIYO）・禁断 ～解放せしX～（sealGoneA18 に鼓動）・烈王“轟怒”飛流投（look の zone gr）・～脅威の盾～（墓地で誘発・onlySrc）・～海獣戦車～（UNDERMOVE）・運命の決闘（フェニックス1体ずつ2体まで（仮））・センジュオー2枚（grant の perK dynamo）・本能寺カレン（powPer movedPlusW）・ドラグハリケーン・エナジー（movedNames）・戦術の天才 マロク（XGOUTCROSS）・鬼姫ローリエ（matchFilter の rarity）・バインド・EVOチャージャー（grant の exceptMoved）・魔法カオスマントラ（untapT・h3 の perK）・アクア・ギャクテンポインター・ミラクル・ポータル（plIgn の movedOnly）・光源の使徒ラーサ（いまいる HF クリーチャーだけ（仮））。未自動 203→176（98.6%）。全テストは cobuild・hunt6 だけ NG（以前から）。parse:diff は意図したカードだけ。CPU対戦はブラウザがなく未実施
 - 669-705（12-22・続き7）：～その怪物、害悪なり～（dblArm）・SC龍飛→SC風流（finish で出す）・仁義無き戦い（【JINGI】相手の画面で相手が選んでバトル）・スイムチャッピー（TT・文明のスレイヤーを両者に）・ゴゴゴ“Z-滅”ドライブ（G・G・G）・パペット・ナイト（1体ずつバトル（仮））・減れば増える（効果で得た「ブレイクした時」）・ジョラゴン・ビッグ100（fxaOact が fight を覚える）・ジェニー・ジェーン（who rand の shield）・バリバリ・ミラックル・土隠雲の超人・極上神プロディジー（s4）・マトリクス／インドラ／バルマンティス・アルティマキャノン（afteratk ultima）・セイント・シャン・メリー（tapAllIds）・パーロック（notVanilla）・罪・獄・殺・バロメアレディ（osealsel）・フューチャー・ハンド／トリプリカ（処理なし）・♪立ち上がる（宣言の後に読み直す。auto-count も）・キラーメガネ（peekdraw）・ザビ・リゲル（差分と tmp）・維新の超人／デビルベッカム（leaveCheck）・ブータン（oppDiscFx で数える）・魔導の剣聖／シデンズ・ソウル（flipcross）・鬼時計（oniClk）・死刀露（selfrecast）・ランブル・C-boy・地震・アイス・メデューサ（place の xGids）・ルベル（to frz）。未自動 203（98.4%）。全テストは cobuild・hunt6 だけ NG（どちらも作業前から）。CPU対戦はこの環境にブラウザがなく未実施
@@ -21,6 +22,13 @@
 
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
+
+## 引き継ぎ（2026-12-22 14:35Z・カード自動化・続き10の終わり）
+- ブランチ claude/jozai-14（main 未反映）。未自動 100枚（99.2%）。最後のコミットは 811 の done.md。
+- 新しく使える道具：perCount の oppShGone、oact の hiLo、f の civOppSel、c6 の redoWin・rep の cnt "bzW:"、if の btPrev、c8 の oppAtkStop（受け手は rop atkstop）、note の sstPrev（sstAsRef）。
+- 見送ったもの：無法秘伝 悪・即・斬（負けた相手がゴッドかが bwin で分からない）・チェレンコ（束の中から選ぶ手段がない）・コピー系（アカシック・パラレル、謎の存在 メモッタ、模倣の炎：「そのクリーチャーになる」の仕組みがない）・十四番龍・ガイアールの伝説・真悠。
+- 残りは冗談・パック・会場の条件（処理しない）と、コピー・名前で能力を無視・相手の誘発の横取りなど大きな仕組みが要るものが中心。
+- 本番前に：全テスト1回・CPU対戦（chromium が要る）1回。
 
 ## 引き継ぎ（2026-12-22 13:55Z・カード自動化・続き9の終わり）
 - ブランチ claude/jozai-14（main 未反映。main a4a60a3 から）。未自動 111枚（99.1%）。最後のコミット 800。

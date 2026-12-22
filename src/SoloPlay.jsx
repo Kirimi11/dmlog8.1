@@ -9941,6 +9941,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // O・ドライブで追加のマナを払った文明（カードごと）・どの方法で使ったか（D・D・D など）
   const odPaidRef = useRef({});
   const viaRef = useRef({});
+  const sstAsRef = useRef({}); // 続き10：「自分のシールドがないものとしてそのS能力を使ってもよい」（魔王ザダン）：id → ターン
   const feRef = useRef({}); // フォートE：召喚するときにタップしたマナ
   const odOk = (id, x) => x.od == null || (odPaidRef.current[id] || []).includes(x.od) || (x.od === "" && (odPaidRef.current[id] || []).length > 0);
   const sumRef = useRef(null); // 召喚して出しているカード（「召喚によって出た時」を使う）
@@ -11847,7 +11848,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // S・トリガー・プラス：相手のターンに、このターン自分のシールドが2つ以上ブレイクされていて、S・トリガーで使った
     if (c.stp) return neg(viaRef.current[src] === "S・トリガー" && (vs ? vsTurn === "opp" : true) && (s0.brokenMe || 0) >= 2);
     // スーパー・S・トリガー：S・トリガーで使った時、自分のシールドが1つもない
-    if (c.sst) return neg(viaRef.current[src] === "S・トリガー" && s0.z.shield.length === 0);
+    if (c.sst) return neg((viaRef.current[src] === "S・トリガー" && s0.z.shield.length === 0) || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
     if (c.linked) return neg(!!src && s0.cards[src] && s0.cards[src].link != null && s0.z.battle.includes(s0.cards[src].link));
     if (c.crossed) return neg(!!src && s0.z.battle.some((g) => s0.cards[g].cross === src));
     if (c.sf) return neg(!!src && s0.cards[src] && s0.cards[src].sf != null && s0.z.shield.includes(s0.cards[src].sf));
@@ -12697,6 +12698,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return fxNext();
     }
     if (x.k === "pick" && x.to === "cast") {
+      { const nx = fxRef.current && fxRef.current.steps && fxRef.current.steps[fxRef.current.i + 1]; if (nx && nx.sstPrev) ids.forEach((id) => (sstAsRef.current[id] = live.current.turn)); } // 続き10：魔王ザダン
       // 選んだカードをコストを支払わずに使う（呪文は唱えて効果を処理、クリーチャーなどは出して「出た時」を処理）
       // 「呪文を唱える」で選んだツインパクトは、どちらの面かを聞かずに呪文側を唱える（担当 a 11回目）
       const spPick = !!(x.f && x.f.type === "呪文");
