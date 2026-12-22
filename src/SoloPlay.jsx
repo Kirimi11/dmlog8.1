@@ -10308,6 +10308,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (p === "lookColorless") return s0.z.look.filter((id) => s0.cards[id] && s0.cards[id].c && (!civsOf(s0.cards[id].c).length || civsOf(s0.cards[id].c).includes("無色"))).length; // 387：表向きにした無色カードの数
     if (p === "oppSelN") return ((fxRef.current && fxRef.current.oppSel) || []).length; // 375
     if (p === "shieldup") return shieldUpCount(s0);
+    if (p === "oppShGone") return s0.oppShN0 == null ? 0 : Math.max(0, s0.oppShN0 - (oppZoneN(oppSnapRef.current, "shield") || 0)); // 続き10：ジェスター・ブレイン：oppShCount で数えた数から減った相手のシールド
     if (p === "cards") return 1 + ((sc && sc.under) || []).length;
     if (p === "under") return ((sc && sc.under) || []).length;
     if (p === "civ") return new Set(s0.z.mana.flatMap((id) => mCivs(s0, id))).size;
@@ -10564,6 +10565,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!ps.length) return flash(`${x.cond || "効果"}：タップした${pltTapManaW}がマナゾーンにないので飛ばします`, 2500), null;
       y.f = { ...rest, pmax: Math.max(...ps) - 1 };
       y.cond = `${x.cond || ""}（パワー${Math.max(...ps) - 1}以下）`;
+    }
+    if (x.f && x.f.civOppSel) { // 続き10：直前に表向きにした相手のカードと同じ文明（勝利のアパッチ・ウララー）
+      const { civOppSel, ...rest } = y.f || x.f;
+      const cv = [...new Set(((cur && cur.oppSel) || []).flatMap((n) => (oppCard(n) ? civsOf(oppCard(n)) : [])))];
+      if (!cv.length) return flash(`${x.cond || "効果"}：表向きにしたカードがないので飛ばします`, 2500), null;
+      y.f = { ...rest, civ: cv };
+      y.cond = `${x.cond || ""}（${cv.join("・")}）`;
     }
     if (x.f && x.f.costOppSel) { // 続き9：直前に選んだ（表向きにした）相手のカードと同じコスト（キング・ザ・ポップコーン7）
       const { costOppSel, ...rest } = y.f || x.f;
@@ -12350,7 +12358,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
-      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.pltTapManaW)) /* 続き9 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
+      if ((x.f && x.f.qa7Atk) /* 担当 qa7 */ || (x.f && (x.f.costOppSel || x.f.civOppSel || x.f.pltTapManaW)) /* 続き9・10 */ || x.declName || x.declRace || (x.f && x.f.memoName) || (x.f && x.f.memoRace) || (x.f && x.f.memoNotRace) || x.onlySrc || (x.f && x.f.movedNames) || (x.f && x.f.oppAtkr) || x.h2 /* 担当 handes2 */ || (x.f && (x.f.dynMax || x.f.dynMin)) || x.dynN || x.powPer || x.rnd || x.sumPowSrc || x.sumMaxMoved || x.dynSum || x.onlyMoved || x.wasU || x.exBattleName || (x.f && x.f.srcCiv) || (x.f && x.f.srcRace) || (x.f && x.f.nameZone) || (x.f && x.f.desT) || (x.f && x.f.grT) || (x.f && x.f.nameOppGrave) || (x.f && x.f.costLook) || (x.k === "modes" && x.alt) || x.k === "plpick" || (x.f && x.f.dyn) || x.dynPow || x.onlyThat || (x.f && (x.f.dynPmaxThat || x.f.nameMoved || x.f.nameThat || x.f.nameOppSel || x.f.notOppSel))) { // 264：「そのカード」・同じ名前も、いまの盤面で決める
         const y = resolveDyn(x, f);
         if (!y) {
           steps[i] = { ...x, skipped: true };
@@ -12977,6 +12985,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxDo(idx);
     }, 700);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vsPeek, peekKey]);
+  // 続き10：刻解人形ジェニー・ジェーン：相手の手札が届いたら、一番コストの大きいカードと一番小さいカードをランダムに1枚ずつ決める（その2枚から選ぶ）
+  useEffect(() => {
+    const x = fx && fx.steps && fx.steps[fx.i];
+    if (!x || !x.hiLo || !Array.isArray(vsPeek) || fx.hiLo) return;
+    const cs = vsPeek.map((o, i) => ({ i, k: costOf(oppCard(o && typeof o === "object" ? o.n : o) || {}) || 0 }));
+    if (!cs.length) return;
+    const mx = Math.max(...cs.map((v) => v.k)), mn = Math.min(...cs.map((v) => v.k));
+    const hi = shuffle(cs.filter((v) => v.k === mx))[0].i, lo = shuffle(cs.filter((v) => v.k === mn && v.i !== hi))[0];
+    const two = lo ? [hi, lo.i] : [hi];
+    setFx((p) => (p && p.steps && p.steps[p.i] === x ? { ...p, hiLo: two } : p));
+    change(`効果：相手の手札を公開（一番コストの大きいカード・小さいカード）：${two.map((i) => { const o = vsPeek[i]; return `《${(o && typeof o === "object" ? o.n : o) || "?"}》`; }).join("")}`, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vsPeek, peekKey]);
   // 担当 turnwait：攻撃する相手のクリーチャーを選んでいる間に効果の処理が始まったら、選ぶ画面を閉じる（効果の画面が隠れて押せなくなっていた。攻撃はまだ宣言していないので、効果のあとで選び直す）
@@ -17116,7 +17137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 };
                 const idxs = list.map((o, i) => i);
                 const undC = qa6UndCands(x, list, oppCard, (c) => fx.all || !x.f || x.f.loose || matchFilter(x.f, c)); // 担当 qa6：相手のクリーチャーの下のカード
-                const cands = [...(fx.all ? idxs : idxs.filter((i) => fits(list[i]))), ...undC.map((u) => u.key)];
+                const cands = [...(fx.all ? idxs : idxs.filter((i) => fits(list[i]) && (!x.hiLo || (Array.isArray(fx.hiLo) && fx.hiLo.includes(i))))), ...undC.map((u) => u.key)]; // 続き10：hiLo（ジェニー・ジェーン）は2枚だけ
                 const lim = x.n >= 99 ? cands.length : x.n;
                 // 同期の妖精など「相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ」（pr）：それを選び切るまで他は選べない
                 const prI = x.zone === "battle" && !x.look && !fx.all ? cands.filter((i) => list[i] && typeof list[i] === "object" && list[i].pr) : [];

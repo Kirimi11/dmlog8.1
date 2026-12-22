@@ -262,6 +262,19 @@ export function fxc6Run(x, api) {
   switch (x.op) {
     case "movedSelf":
       return [];
+    case "redoWin": {
+      // 続き10：エクストリーム・ブレイン：ガチンコ・ジャッジに勝つたび、ひとつめの効果（相手のクリーチャーを手札に戻し、1枚引く）をもう一度使ってもよい
+      const lv = (x.lv || 0) + 1;
+      if (lv > 40) return [];
+      const g = 98100 + lv * 2;
+      api.flash(`${x.text || "ガチンコ・ジャッジに勝ったので、もう一度使ってもよい"}`, 3000);
+      return api.insert([
+        { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "hand", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "（もう一度）相手のクリーチャーを1体選び、持ち主の手札に戻してもよい" },
+        { k: "draw", n: 1, may: false, upTo: false, ifPrev: true },
+        { k: "gachi", g, gl: g + 1, power: false, may: false, ifPrev: true, text: "相手とガチンコ・ジャッジする" },
+        { k: "fxc6", op: "redoWin", lv, gg: g, text: x.text },
+      ]);
+    }
     case "rep": {
       // 数えた数だけ、同じ手順をくり返す（sgo：表向きの「シールド・ゴー」を持つ自分のシールド）
       const cnt = x.cnt === "sgo" ? s0.z.shield.filter((id) => s0.cards[id].up && /シールド・ゴー/.test(String(s0.cards[id].c.e || "") + ((s0.cards[id].c.a || []).join(" ")))).length : 0;
