@@ -489,6 +489,10 @@ function cleanText0(e) {
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
   t = t.replace(/プレイヤーを一人選ぶ。そのプレイヤーは、自分自身のマナゾーンから好きなカードを2枚選び、手札に戻す。/g, "【PLMANAH2】。").replace(/プレイヤーを1人選ぶ。そのプレイヤーは自分自身の山札の上から1枚目を、一番下に置く。/g, "【PLTOPBOT】。"); // 301：アドミラル・クイーン・ラグーン・マーメイド
+  t = t.replace(/相手の(進化ではない)?クリーチャーを1体(?:選び)?、表向き(?:のまま|にして)持ち主のシールドゾーンに置く。/g, (m0, ev) => `【OSHUP:${ev ? "noevo" : ""}】。`); // 304：D2J2 ヴィスエンマ
+  t = t.replace(/このターン、この呪文の効果によって選ばなかった相手のクリーチャーすべてのパワーを-(\d+)する。/g, "【NOTSEL:$1】。"); // 304：サスペンス・ザイン
+  t = t.replace(/さらにこのターン、(このクリーチャーが(?:墓地|マナゾーン|手札)から出ていたら、)/g, "$1"); // 304
+  t = t.replace(/(そうしたら、)それよりコストが小さい相手のカードを1枚バトルゾーンから選び、持ち主の山札の一番下に置く。/g, "$1【ZANJET】。"); // 304：ザンジェットW7
   t = t.replace(/各プレイヤーは、墓地のクリーチャーをすべて持ち主の手札に戻す。/g, "自分の墓地にあるクリーチャーをすべて手札に戻す。相手は自身の墓地のクリーチャーをすべて手札に戻す。"); // 302：煉獄の開放
   t = t.replace(/パワーの一番(小さ|大き)な/g, "パワーが一番$1い"); // 300：恐怖の影スクリーム・アサシン
   t = t.replace(/バトルゾーンに相手の([^、。]{1,20}?)が1体も(?:無|な)ければ、/g, "相手の$1が1体もなければ、").replace(/相手は自分自身のタップされていないクリーチャーを/g, "相手は自身のアンタップしているクリーチャーを"); // 300：闘流星ナイトスクリーマー
@@ -1088,6 +1092,7 @@ function parseIf2(c) {
   // 担当 silent：「このようにして〜をバトルゾーンに出した場合」「こうしてパワー6000以上のクリーチャーを捨てたら」も（パワーの数字だけは許す）
   { // 271：動かした数（ギーク・チュリス「こうして3体以上置いた」・アポロヌス「こうしてドラゴンを9枚以上墓地に置いた」・ヒャックメー「こうして手札を1枚も捨てない」）・「こうしてドラゴン・カードを置いた」（シデン・ギャラクシー）
     if (/^(?:この(?:クリーチャー|呪文)を(?:「)?ビビッドロー(?:」)?(?:能力)?(?:で出し|を使って(?:唱え|出し))てい)(?:れば|たら)?$/.test(c)) return { selfVivid: true }; // 272：ビビッドローで使った
+    { const sf = c.match(/^(?:このターン、)?このクリーチャーが(墓地|マナゾーン|手札|山札|シールドゾーン|超次元ゾーン)から出てい(?:たら|れば)$/); if (sf) return { selfFrom: { 墓地: "grave", マナゾーン: "mana", 手札: "hand", 山札: "deck", シールドゾーン: "shield", 超次元ゾーン: "hyper" }[sf[1]] }; } // 304：技悪 コロック＝ギーゼン
     const c7 = c.replace(/^このようにして/, "こうして").replace(/場合$/, "");
     let q;
     if ((q = c7.match(/^こうして(\d+)(?:体|枚|つ)以上(?:墓地に|マナゾーンに|手札に|山札に)?(?:置い|捨て|戻し|加え)た$/))) return { movedMin: +q[1] };
@@ -2626,6 +2631,9 @@ export function parseSentence2(s, ctx) {
     { const ne = String(s).match(/^【OENTT:(破壊する|持ち主の手札に戻す)】。?$/); if (ne) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: ne[1] === "破壊する" ? "grave" : "hand", newT: true, f: { type: "クリーチャー" }, tapf: null, cond: "このターンに出たクリーチャー", text: `このターンに出た相手のクリーチャーをすべて${ne[1]}` }]; }
     { const ob = String(s).match(/^【OBCDISC:(光|水|闇|火|自然)】。?$/); if (ob) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: `oppBC:${ob[1]}`, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: `手札（相手の${ob[1]}のクリーチャーの数）`, text: `相手は、自身の${ob[1]}のクリーチャー1体につき1枚、手札を選んで捨てる` }]; }
     if (/^【ODISCMV】。?$/.test(String(s))) return [{ k: "oact", who: "opp", zone: "hand", n: 1, dynN: "movedN", upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札（加えたシールドと同じ数）", text: "相手は、こうして加えたシールドと同じ数、自身の手札を選んで捨てる" }];
+    { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
+    { const ns = String(s).match(/^【NOTSEL:(\d+)】。?$/); if (ns) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: -ns[1], until: "turn", f: { type: "クリーチャー", notOppSel: true }, tapf: null, cond: "選ばなかったクリーチャー", text: `このターン、選ばなかった相手のクリーチャーすべてのパワーを-${ns[1]}する` }]; }
+    if (/^(?:そうしたら、)?【ZANJET】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: { dyn: { key: "max", cnt: ["movedCost"], add: -1 } }, tapf: null, cond: "捨てたカードよりコストが小さいエレメント", text: "それよりコストが小さい相手のエレメントを1つ選び、持ち主の山札の一番下に置く", ...(/^そうしたら/.test(String(s)) ? { ifPrev: true } : {}) }];
     if (/^【PLMANAH2】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーがマナゾーンのカードを2枚手札に戻す）", options: [{ text: "自分", steps: [{ k: "pick", from: "mana", n: 2, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "カード" }] }, { text: "相手", steps: [{ k: "oact", who: "opp", zone: "mana", n: 2, upTo: false, may: false, to: "hand", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手は自身のマナゾーンのカードを2枚選び、手札に戻す" }] }] }];
     if (/^【PLTOPBOT】。?$/.test(String(s))) return [{ k: "modes", n: 1, text: "プレイヤーを1人選ぶ（そのプレイヤーの山札の上から1枚目を一番下に置く）", options: [{ text: "自分", steps: [{ k: "look", n: 1, may: false }, { k: "rest", to: "deck", bottom: true, shuffle: false }] }, { text: "相手", steps: [{ k: "oact", who: "top", zone: "deck", n: 1, may: false, to: "deck", bottom: true, f: {}, tapf: null, cond: "山札の上のカード", text: "相手の山札の上から1枚目を一番下に置く" }] }] }];
     if (/^【RENDAN】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選び、タップする" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "tap", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "同じ名前のクリーチャー", text: "同じ名前を持つ相手のクリーチャーをすべてタップする" }];
