@@ -3858,6 +3858,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 続き5：《キズグイ変怪》「<鬼タイム>自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない」
+    if (from === "shield" && to !== "shield" && !o.force && s.atk && s.atk.id != null && s.z.battle.includes(s.atk.id) && s.cards[s.atk.id] && s.cards[s.atk.id].c && !(s.cards[s.atk.id].seal || []).length && /[<＜]鬼タイム[>＞]自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない/.test(String(s.cards[s.atk.id].c.e || "").normalize("NFKC")) && s.z.shield.length + (vs && oppSnapRef.current ? oppZoneN(oppSnapRef.current, "shield") : s.opp || 0) <= 6) {
+      s.exlMsg = [...(s.exlMsg || []), `《${s.cards[s.atk.id].n}》の攻撃中なので、《${s.cards[id].up ? s.cards[id].n : "シールド"}》はシールドゾーンを離れない（鬼タイム）`];
+      return;
+    }
     // 続き5：《八重の精霊パーフェクト・エイティー》「誰も、山札からバトルゾーンに、裏向きのままカードを置けない」
     if (to === "battle" && (from === "deck" || from === "look") && o.faceDown && !o.force && (s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && /誰も、?山札からバトルゾーンに、?裏向きのままカードを置けない/.test(String(s.cards[b].c.e || "").normalize("NFKC"))) || (vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /誰も、?山札からバトルゾーンに、?裏向きのままカードを置けない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))))) {
       s.exlMsg = [...(s.exlMsg || []), `《八重の精霊パーフェクト・エイティー》の効果で、山札から裏向きのままバトルゾーンに置けない`];
@@ -8771,6 +8776,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (kind !== "oppwin" && hasKwLine(s0.cards[b].c, "クリスターナル・Κ") && s0.z.mana.filter((m2) => s0.cards[m2].up === false).length >= 3)
         opts.push({ b, nm, text: `《${nm}》：クリスターナル・Κ（裏向きのマナを3枚表向きにする）`, steps: [{ k: "pick", from: "mana", n: 3, may: false, to: "flipup", downOnly: true, f: {}, cond: "クリスターナル・Κ：負けるかわりに、裏向きのマナを3枚表向きにする", src: b }] });
     }
+    // 続き5：手札の《完全防御革命》「相手が、クリーチャーによる攻撃以外の方法でゲームに勝つ時、かわりに自分の手札にあるこのカードを捨ててもよい」
+    if (kind === "oppwin") s0.z.hand.filter((h) => s0.cards[h] && s0.cards[h].c && /相手が、?クリーチャーによる攻撃以外の方法でゲームに勝つ時、かわりに自分の手札にあるこのカードを捨ててもよい/.test(String(s0.cards[h].c.e || "").normalize("NFKC"))).slice(0, 1).forEach((h) => opts.push({ b: h, nm: s0.cards[h].n, text: `《${s0.cards[h].n}》：手札から捨てる`, steps: [{ k: "self", to: "grave", src: h }] }));
     if (opts.length) {
       opts.forEach((o) => o.key && onceRef.current.add(o.key));
       const o0 = opts[0];
@@ -9135,6 +9142,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       else if (!out.some((x) => x.type === "act")) out.push({ key: `s${i}`, type: "act", a: r, red: r.red, label: r.text === "ハイパーエナジー" ? "ハイパーエナジー" : `${altSummary({ ...r, sum: 0, n: r.any ? "好きな数" : r.n })}と軽減`, note: r.any ? `${r.per > 1 ? `${r.per}${ALT_UNIT(r)}` : ALT_UNIT(r) === "体" ? "1体" : "1枚"}につき${r.red}少なく${r.text === "ハイパーエナジー" ? "（コストが異なるクリーチャー）" : ""}` : `${r.red}少なく` });
     });
+    // 続き5：《カエルB ジャック》「自分が呪文を唱える時、自分のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー1体につき、その呪文を唱えるコストを1少なくする」
+    if (mode === "spell" && !out.some((x) => x.type === "act")) {
+      const kb = s0.z.battle.find((b) => b !== id && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分が呪文を唱える時、自分のクリーチャーを好きな数タップしてもよい。こうしてタップしたクリーチャー1体につき、その呪文を唱えるコストを1少なくする/.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+      if (kb != null) out.push({ key: "kaeru", type: "act", a: { k: "act", act: "tap", from: "battle", f: { type: "クリーチャー" }, per: 1, red: 1, any: true, untapped: true, what: "クリーチャー", text: "カエルB ジャック" }, red: 1, label: `《${s0.cards[kb].n}》：クリーチャーをタップしてコストを1少なく`, note: "使うか選べる・タップしたクリーチャー1体につき1少なく", src: kb });
+    }
     // 担当 s3：常在のコストの増減（自分・相手のバトルゾーンのカード、カード自身の「コストを3多くする」）。相手の「軽減は無効」（ダイヤモン星）
     {
       const { rows, stop } = s3CostInfo(id, mode, s0, zAs); // 担当 zonepay2：zAs
@@ -9875,6 +9887,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const dblEffs = (list) => {
     const s0 = live.current;
     if (!s0 || !list.length) return list;
+    // 続き5：相手の《「GG」-001》（進化クリーチャーの間）「相手のクリーチャーが出るか攻撃することによってその能力がトリガーする時、かわりにその能力はトリガーしない」
+    if (vs && oppSnapRef.current && mkLiveBattle(oppSnapRef.current).some((b) => b && b.n && !b.sl && (b.un || []).length && oppCard(b.n) && /相手のクリーチャーが出るか攻撃することによってその能力がトリガーする時、これが進化クリーチャーなら、かわりにその能力はトリガーしない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) {
+      const drop = list.filter((e) => e && (e.kind === "creature" || e.kind === "attack") && s0.cards[e.src] && s0.z.battle.includes(e.src) && s0.cards[e.src].c && isCreature(s0.cards[e.src].c));
+      if (drop.length) {
+        flash(`相手の《「GG」-001》の効果で、${drop.map((e) => `《${e.name}》`).join("")}の能力はトリガーしない`, 3500);
+        list = list.filter((e) => !drop.includes(e));
+        if (!list.length) return list;
+      }
+    }
     const onB = (re) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
     const both = onB(/自分のクリーチャーが破壊された時またはバトルゾーンを離れた時にトリガーする自分のクリーチャーの能力はすべて、1度のかわりに2度トリガーする/);
     const dDes = both || onB(/自分のクリーチャーが破壊された時にトリガーする自分のクリーチャーの能力は、1度のかわりに2度トリガーする/);
