@@ -4312,6 +4312,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return;
       }
     }
+    // 続き5：《フレデリック・ショーイン》「このクリーチャーが破壊される時、このクリーチャーの下にあるカード1枚につき、相手は自身のクリーチャーを1体選んで破壊する」
+    if (from === "battle" && to === "grave" && (s.cards[id].under || []).length && s.cards[id].c && !(s.cards[id].seal || []).length && opt.auto && /このクリーチャーが破壊される時、このクリーチャーの下にあるカード1枚につき、相手は自身のクリーチャーを1体選んで破壊する/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
+      const fn = s.cards[id].under.length, fid = id, fnm = s.cards[id].n;
+      setTimeout(() => queueRef.current && queueRef.current([mkEff(fid, fnm, [{ k: "oact", who: "opp", zone: "battle", n: fn, upTo: false, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手は自身のクリーチャーを${fn}体選んで破壊する。`, src: fid }], "destroy")]), 0);
+    }
     // 続き5：《太陽王ソウル・フェニックス》「このクリーチャーがバトルゾーンを離れる時、一番上のカードだけがバトルゾーンから離れる」（下のカードはバトルゾーンに残る）
     if (from === "battle" && to !== "battle" && !o.sfTop && (s.cards[id].under || []).length && s.cards[id].c && !(s.cards[id].seal || []).length && /このクリーチャーがバトルゾーンを離れる時、一番上のカードだけがバトルゾーンから離れる/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) {
       const [next, ...rest] = s.cards[id].under;
@@ -8843,7 +8848,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = (opt2) => {
     const a = st.oppAtk;
-    const go = !!(opt2 && opt2.go === true); // 担当 breakcast：相手のブレイクの前の能力が終わった（brkgo）
+    const gkRe = !!(opt2 && opt2.gk); // 続き5：デス・アルカディア／ガイアール・カイザーの「墓地に置くか」を選んだあと
+    const go = !!(opt2 && opt2.go === true) || gkRe; // 担当 breakcast：相手のブレイクの前の能力が終わった（brkgo）
     if (a && a.brkIds && !go) return flash("相手が「ブレイクの前に」の能力を解決しています。終わったら、決まっていたシールドがブレイクされます", 3500);
     // 担当 atkorder：自分の画面で処理中の効果（相手のクリーチャーが攻撃する時の能力など）が終わってから攻撃を受ける
     if (fxRef.current || pendRef.current.length) return flash("処理中の効果が終わってから、攻撃を受けてください", 3500);
@@ -8853,7 +8859,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!go && a && !a.blocked && st.z.battle.some((x) => canBlock(x))) bcBlock(null, false); // 担当 cpurl：ブロックできたのにしなかった
     if (a.target === "player") {
       // 担当 breakcast：ブレイクする予定だったシールドがすべてシールドゾーンを離れた：ダイレクトアタックにはならず、攻撃は中止（公式Q&A 43864）
-      if (go && brkRemain(a.brkIds, st.z.shield).cancel) {
+      if (go && !gkRe && brkRemain(a.brkIds, st.z.shield).cancel) {
         change(`相手の《${a.by}》の攻撃：ブレイクする予定だったシールドがなくなったので、攻撃は中止`, (s) => void (s.oppAtk = false));
         return vsSend({ t: "atkres", broke: 0, gone: 1 });
       }
@@ -8875,7 +8881,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃する側が選んだシールド（a.pick：左からの番号）。選んでいなければ左から
       const bn = a.breaks == null ? 1 : a.breaks;
       s7Note("break", a); // 担当 s7：ブレイクの置換（自動で処理しないもの）を知らせる
-      let ids = go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      let ids = gkRe ? (a.gkIds || []).filter((x) => st.z.shield.includes(x)) : go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
       // 担当 常在2：割り込み：自分の表向きのシールド《我竜塔第一層 セイント・キャッスル》「相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい」（2つ以上ブレイクされる時に使う）
       if (!go && ids.length >= 2) {
         const castle = st.z.shield.find((x) => st.cards[x].up && st.cards[x].c && /相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい/.test(String(st.cards[x].c.e || "").normalize("NFKC")));
@@ -8969,6 +8975,36 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (opt.auto && rest.length) queue(brokenEffs(rest));
         vsSend({ t: "atkres", broke: rest.length, trig: !!opt.auto });
         return opt.auto && waitTrigDone();
+      }
+      // 続き5：自分の《魔聖デス・アルカディア》「相手のクリーチャーが自分のシールドをブレイクする時、そのシールドを手札に加えるかわりに墓地に置いてもよい」
+      //  ・《ガイアール・カイザー》「自分のシールドがブレイクされる時、そのシールドを見る。それを手札に加えるかわりに墓地に置いてもよい。そうしたら、こうして墓地に置いたカードのいずれかと同じコストのハンター・サイキック・クリーチャーを1体、自分の超次元ゾーンから出す」
+      if (!gkRe && ids.length && opt.auto && !a.bto && !a.sto) {
+        const gkRx = /相手のクリーチャーが自分のシールドをブレイクする時、そのシールドを手札に加えるかわりに墓地に置いてもよい|自分のシールドがブレイクされる時、そのシールドを見る。それを手札に加えるかわりに(?:自分の)?墓地に置いてもよい/;
+        const gk = st.z.battle.find((b) => st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && gkRx.test(String(st.cards[b].c.e || "").normalize("NFKC")));
+        if (gk != null) {
+          const names = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]).map((x) => `《${st.cards[x].n}》`).join("");
+          const k1 = `gk${Date.now()}a`, k2 = `gk${Date.now()}b`;
+          const re = (g) => { const run = () => (fxRef.current || pendRef.current.length ? setTimeout(run, 150) : vsTakeRef.current && vsTakeRef.current({ gk: g, by: gk })); setTimeout(run, 0); };
+          loseFnRef.current[k1] = () => re("grave");
+          loseFnRef.current[k2] = () => re("hand");
+          change(`相手の《${a.by}》の攻撃：ブレイクされるシールド${names}を、手札に加えるかわりに墓地に置くか選ぶ`, (s) => void (s.oppAtk = { ...s.oppAtk, gkIds: ids }));
+          setTimeout(() => queueRef.current && queueRef.current([mkEff(gk, st.cards[gk].n, [{ k: "modes", n: 1, text: `ブレイクされるシールド${names}を、手札に加えるかわりに墓地に置くか`, options: [{ text: "墓地に置く", steps: [{ k: "losefx", key: k1 }] }, { text: "手札に加える", steps: [{ k: "losefx", key: k2 }] }] }], "gk")]), 0);
+          return;
+        }
+      }
+      if (gkRe && opt2.gk === "grave" && ids.length) {
+        const all = ids.flatMap((id) => [id, ...(st.cards[id].under || [])]);
+        const costs = new Set(all.map((x) => costOf(st.cards[x].c)));
+        const by = opt2.by;
+        const hunt = by != null && st.cards[by] && /ハンター・サイキック・クリーチャーを1体、自分の超次元ゾーンから出す/.test(String(st.cards[by].c.e || "").normalize("NFKC"));
+        const cand = hunt ? (st.z.hyper || []).filter((h) => { const c = st.cards[h] && st.cards[h].c; return c && /サイキック/.test(c.t || "") && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => /ハンター/.test(r))) && costs.has(costOf(c)); }) : [];
+        change(`相手の《${a.by}》の攻撃：シールドを${ids.length}つブレイクされ、手札に加えるかわりに墓地へ（《${st.cards[by] ? st.cards[by].n : ""}》）`, (s) => {
+          all.forEach((x) => place(s, x, "grave"));
+          s.oppAtk = false;
+        });
+        vsSend({ t: "atkres", broke: ids.length, trig: false });
+        if (cand.length) setTimeout(() => queueRef.current && queueRef.current([mkEff(by, st.cards[by].n, [{ k: "pick", from: "hyper", n: 1, upTo: false, may: false, to: "battle", f: {}, only: cand, cond: "墓地に置いたカードと同じコストのハンター・サイキック・クリーチャー" }], "gk")]), 0);
+        return;
       }
       // 担当 s4：相手のクリーチャーの「そのシールドを手札に加えるかわりに墓地（マナ・山札の下）に置く」：S・トリガーは使えない
       if (a.bto) {
