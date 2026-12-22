@@ -58,6 +58,14 @@ ok(r2 && r2.items.length === 1, "aiUnderstand は答えを読んで返す");
 ok((await AI.aiUnderstand(T1, {}, { readKey: async () => "" })) === null, "キーがなければ使わない");
 const rc = await AI.aiRecall("攻撃のことは？", { rules: [{ label: "いつも：攻撃するかは…" }] }, { readKey: async () => "k", readUsage: async () => ({ count: 0 }), call: async (k, parts) => (/攻撃するかは/.test(parts[0].text) ? "攻撃は、その場で得と損を比べて決めるよ。" : "") });
 ok(/得と損/.test(rc), "覚えていることを聞く：決まりとメモから答える");
+// DmLog のチャットで言い直す：CPUの説明（覚えたこと）に「ほぼ攻撃しないじゃなくて状況見て動いて」
+["dmlog_cpu_prof", "dmlog_cpu_chat"].forEach((k) => localStorage.removeItem(k));
+C.teachCpu("攻撃しないで", { noAi: true });
+C.teachCpu("今日は雨", { noAi: true });
+const fr = C.teachCpu("ほぼ攻撃しないじゃなくて状況見て動いて", { noAi: true });
+const fa = pols().filter((x) => x.act.k === "atk");
+ok(fa.length === 1 && fa[0].act.v === "judge" && /やめるね/.test(fr), `言い直しで決まった「攻撃しない」を、その場で比べる方針に置きかえる（${fa.map(P.policyLabel).join(" / ")}）`);
+ok(/とどめが見える/.test(fr) && /控える/.test(fr), "返事で、どんな時に攻撃し・どんな時に控えるかを言う");
 // わからない時は聞く（推測で決まりを作らない）
 const un = AI.parseUnderstand(JSON.stringify({ intent: "", sure: false, items: [{ cond: [], act: { k: "atk", v: "no" } }], ask: "攻撃を減らしてほしいの？それともブロッカーを残してほしいの？" }), []);
 ok(!un.sure && !un.items.length && /それとも/.test(un.ask), "Gemini が自信がない時は決まりを作らず聞き返す");

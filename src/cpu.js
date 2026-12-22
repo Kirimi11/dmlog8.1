@@ -1756,11 +1756,14 @@ export function teachCpu(text, opts = {}) {
   if (P.items.length && (P.correct || P.items.some((x) => x.act.k === "atk" && x.act.v === "judge"))) {
     const prev = [...loadChat()].reverse().find((x) => x.kind === "teach" && x.user && !String(x.qk || "").startsWith("teach:ai"));
     const grp = new Set(P.items.map((x) => policyGroup(x.act)));
-    if (prev)
+    const judgeFix = P.correct && P.items.some((x) => x.act.k === "atk" && x.act.v === "judge");
+    if (prev || judgeFix)
       each((p) => {
         N(p);
         p.notes.policy = (p.notes.policy || []).filter((x) => {
-          const hit = x && x.act && Math.abs((x.at || 0) - prev.at) < 15000 && grp.has(policyGroup(x.act));
+          // 直前の教えの同じ種類の決まり。「その場で比べて」への言い直しなら、ターンだけの条件・条件なしの決まった攻め方（いつも攻撃しない など）も置きかえる
+          const fixedAtk = judgeFix && x && x.act && x.act.k === "atk" && x.act.v !== "judge" && (x.cond || []).every((c) => c.k === "turn");
+          const hit = x && x.act && ((prev && Math.abs((x.at || 0) - prev.at) < 15000 && grp.has(policyGroup(x.act))) || fixedAtk);
           if (hit && !dropped.includes(policyLabel(x))) dropped.push(policyLabel(x));
           return !hit;
         });
