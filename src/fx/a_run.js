@@ -147,6 +147,12 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "declRace": {
+      // 443：「種族を1つ選ぶ」：選んだ種族を覚えておく（続く手順の f.memoRace で使う）
+      if (api.setMemo) api.setMemo("declRace", x.race || "");
+      api.change(`効果：種族「${x.race}」を選ぶ`, () => {});
+      return [];
+    }
     case "declName": {
       // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
       if (api.setMemo) api.setMemo("declName", x.name || "");

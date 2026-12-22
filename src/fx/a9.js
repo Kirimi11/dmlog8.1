@@ -108,8 +108,8 @@ export function extra_a9(s0, ctx) {
   }
   if (s === "【A9:TAMASHII】")
     return [
-      { k: "note", text: "対象を選ぶ（覚えておく）：種族を1つ選ぶ。", memo: true },
-      { k: "pick", from: "deck", n: 3, upTo: true, may: false, to: "deck", bottom: false, f: { type: "クリーチャー" }, cond: "選んだ種族を持ち名前が異なるクリーチャー（表向きにして、シャッフルの後に山札の上へ）" },
+      { k: "modes", declRace: true, n: 1, text: "種族を1つ選ぶ", options: [{ text: "（種族を選ぶ）", steps: [] }] }, // 443
+      { k: "pick", from: "deck", n: 3, upTo: true, may: false, to: "deck", bottom: false, f: { type: "クリーチャー", memoRace: true, difName: true }, cond: "選んだ種族を持ち名前が異なるクリーチャー（表向きにして、シャッフルの後に山札の上へ）" },
       { k: "shuffle", keepTop: "moved", ifPrev: true },
       { k: "shuffle", elsePrev: true },
     ];

@@ -609,6 +609,7 @@ function doneElsewhere(card, s) {
   if (/^KZ\s*[−\-ー:―]/.test(s)) { const kz = kzOf(card); if (kz && kz.steps.length && !kz.steps.some((x) => ["manual", "opp", "note", "ask"].includes(x.k))) return true; } // 常在2：KZ能力（キズナで使う）が読めているもの
   if (/^これを装備したクリーチャーは、?攻撃されない$/.test(s)) return true;
   if (/^SF\s*[−\-]\s*このクリーチャーは攻撃されない$/.test(s)) return true;
+  if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(s) && /相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(s)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^これを付けたクリーチャーの攻撃の終わりに、その攻撃中にブレイクしたシールド1つにつきカードを1枚引く$/.test(s)) return true; // 436：極幻罪 バグ・アード（aura.js）
   if (/^これをクリーチャーに付けた時、そのクリーチャーに付いているオーラ1枚につき、カードを1枚引く$/.test(s)) return true; // 436：極幻智 ガニメ・デ（aura.js の withCount で付いているオーラの数） // 436：コンコーン（vsSnapOf の na）
@@ -888,6 +889,7 @@ export function s7Auto(card, t) {
   if (!card || typeof t !== "string" || !t) return false;
   const k = nk(t).replace(/\s+/g, "").replace(/。$/, "");
   if (/^こうして召喚したGRクリーチャーは、?バトルゾーンにタップして出る$/.test(k)) return true; // 254
+  if (/^このクリーチャーが(?:バトルゾーンにある|タップしている)間、(?:その|選ばれた)クリーチャーはアンタップしない$/.test(k) && /【FRZSRC|相手のクリーチャーを1体選び、タップする/.test(String(card.e || ""))) return true; // 442：レゴミール・フットンダ（相手の画面の frz.by）
   if (/^このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば[^、。]{1,20}を攻撃する$/.test(k)) return true; // 439：戦いの化身（vsSnapOf の lu）
   if (/^このクリーチャーよりパワーが小さいクリーチャーは、?タップして(?:バトルゾーンに)?出る$/.test(k)) return true; // 341：闇誦のイザナイ チリ
   if (/^自分の闇のクリーチャーを1体破壊しなければ、この呪文を唱えることはできない$/.test(k)) return true;
