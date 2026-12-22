@@ -9353,9 +9353,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 効果を待機に入れる。処理中のものがなく1つだけならすぐ処理し、同時に2つ以上ならどれから処理するか選ぶ
   // 効果を待機に入れる。処理中の効果がないときは、同じ操作で誘発した効果（出た時・他のカードの誘発など）を少し待ってまとめ、
   // 2つ以上なら処理する順番を選べるようにする（ドロー・ブーストなどの自動の効果も、すぐには処理しない）
+  // 410：「1度のかわりに2度トリガーする」（デカボッチ・ボロフ・帝神龍装 ティーゾリス・ボルシャック・ハイパー・ヴォルジャアク）
+  const dblEffs = (list) => {
+    const s0 = live.current;
+    if (!s0 || !list.length) return list;
+    const onB = (re) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && re.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+    const both = onB(/自分のクリーチャーが破壊された時またはバトルゾーンを離れた時にトリガーする自分のクリーチャーの能力はすべて、1度のかわりに2度トリガーする/);
+    const dDes = both || onB(/自分のクリーチャーが破壊された時にトリガーする自分のクリーチャーの能力は、1度のかわりに2度トリガーする/);
+    const dAtk = onB(/自分のクリーチャーが攻撃することによって、攻撃クリーチャー自身の能力がトリガーする時、1度のかわりに2度トリガーする/);
+    if (!dDes && !dAtk) return list;
+    return list.flatMap((e) => {
+      const own = e && !e.dbl && s0.cards[e.src] && s0.cards[e.src].c && isCreature(s0.cards[e.src].c);
+      const dbl = own && ((dDes && (e.kind === "destroy" || e.kind === "destroyo")) || (both && (e.kind === "leave" || e.kind === "leaveo")) || (dAtk && e.kind === "attack" && s0.atk && e.src === s0.atk.id));
+      return dbl ? [e, { ...e, key: ++keyRef.current, dbl: true }] : [e];
+    });
+  };
   const queue = (effs) => {
     if (vs && vsResultRef.current) return; // 勝負がついたあとは効果を処理しない
-    effs = flatEffs(effs.filter(Boolean));
+    effs = dblEffs(flatEffs(effs.filter(Boolean)));
     if (!effs.length) return;
     const cur = fxRef.current;
     // 封印を外す（状況起因処理）は、待機中のほかの効果より前に入れる。処理中の効果がなく待機の一覧だけなら、すぐ処理する
