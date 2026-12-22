@@ -9670,7 +9670,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 常在2：「カード名を1つ選んで言う」：自分のカードの名前から選ぶ（declName）・選んだ名前のカード（f.memoName）
     if (x.declName) {
       delete y.declName;
-      const names = [...new Set(Object.values(s0.cards || {}).map((c) => c && c.n).filter(Boolean))].sort();
+      const oNm = vs && oppSnap ? ["battle", "grave", "mana", "shieldUp"].flatMap((z) => (Array.isArray(oppSnap[z]) ? oppSnap[z] : []).map((o) => (o && typeof o === "object" ? o.n : o))).filter((n) => typeof n === "string" && n) : []; // 376：相手の見えているカードの名前も選べる
+      const names = [...new Set([...Object.values(s0.cards || {}).map((c) => c && c.n), ...oNm].filter(Boolean))].sort();
       y.options = names.map((nm) => ({ text: nm, steps: [{ k: "fxa", op: "declName", name: nm, src: x.src }] }));
     }
     if (x.f && x.f.oppAtkr) {
@@ -9927,6 +9928,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "restrict": {
         if (/【手札N】/.test(x.text || "")) x = { ...x, text: x.text.replace(/【手札N】/g, String(s0.z.hand.length)) };
+        if (/【DECL】/.test(x.text || "")) { const dn = ((fxRef.current && fxRef.current.memo) || {}).declName; if (!dn) return flash("選んだ名前がわからないので飛ばします", 2500), []; x = { ...x, text: x.text.replace(/【DECL】/g, dn) }; } // 376：選んで言った名前
         if (/【OSELNAME】/.test(x.text || "")) { const on = ((fxRef.current && fxRef.current.oppSel) || [])[0]; if (!on) return flash("選んだ相手のカードがわからないので飛ばします", 2500), []; x = { ...x, text: x.text.replace(/【OSELNAME】/g, on) }; } // 374：こうして選んだ相手のカードの名前
         if (/【MVCOST】/.test(x.text || "")) x = { ...x, text: x.text.replace(/【MVCOST】/g, String(perCount("movedCost", s0, x.src))) }; // 372：こうして動かしたカードのコスト // 常在2：「自分の手札の枚数以下のコスト」は唱えた時の手札の枚数（芸魔龍王 アメイジン）
         const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
