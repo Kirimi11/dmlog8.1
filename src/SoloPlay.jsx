@@ -8980,6 +8980,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ids = [castle];
         }
       }
+      // 続き6：《真聖霊王ネオ・アルカディアス》「次の自分のターンのはじめまで、自分のシールドは、このクリーチャーがタップしていれば離れない」（ブレイクされても離れない）
+      if (!go && ids.length && st.nasp && st.nasp.t === st.turn && st.z.battle.includes(st.nasp.id) && st.cards[st.nasp.id].tap) {
+        flash(`《${st.cards[st.nasp.id].n}》がタップしているので、シールドは離れない`, 3500);
+        ids = [];
+      }
       // 464：城の置換（ハッスル・キャッスルなど）：守る側が「使う」を選んでいれば、要塞化したシールドのかわりに他のシールドを手札に加える（ブレイクではないのでS・トリガーは使えない）
       const swapNoTrig = [];
       if (!go && st.oppAtk && st.oppAtk.castleSw && ids.length) {
@@ -9788,7 +9793,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11183,6 +11188,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         );
         return [];
       }
+      case "nasp": // 続き6：真聖霊王ネオ・アルカディアス（次の自分のターンのはじめまで。s.turn は自分のターンのはじめに進む）
+        if (x.src != null) change(`次の自分のターンのはじめまで、《${s0.cards[x.src] ? s0.cards[x.src].n : ""}》がタップしていれば、自分のシールドは離れない`, (s) => void (s.nasp = { t: s.turn, id: x.src }));
+        return [];
       case "fgrace": // 続き6：邪竜 フレイム＝グレイス（このターン、相手のクリーチャーが攻撃する時、相手は自身のアンタップしているクリーチャーを1体破壊）
         fgraceRef.current = `${s0.turn}:${vsTurnRef.current || "me"}`;
         return [];
