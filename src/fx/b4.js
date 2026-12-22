@@ -115,6 +115,16 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "forsuRace": {
+      // 続き17：守護聖天フォルス・リュード「相手は種族をひとつ選ぶ」：相手の画面には聞けないので、相手のバトルゾーン（なければマナ・墓地）で一番多い種族を相手が選んだことにする（仮）
+      const os = api.os || {};
+      const names = [...(os.battle || []).map((b) => (b && typeof b === "object" ? b.n : b)), ...(!(os.battle || []).some((b) => b && b.n) ? [...(os.mana || []), ...(os.grave || [])].map((b) => (b && typeof b === "object" ? b.n : b)) : [])].filter(Boolean);
+      const cnt = {};
+      names.forEach((n) => { const c = api.oppCard && api.oppCard(n); ((c && c.r) || []).forEach((r) => (cnt[r] = (cnt[r] || 0) + 1)); });
+      const race = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null;
+      api.change(race ? `${nm(x.src)}：相手は種族「${race}」を選んだ（相手の場で一番多い種族（仮））。それ以外のクリーチャーとバトルする時、自分のクリーチャーのパワー+6000` : `${nm(x.src)}：相手の種族がわからないので、すべてのクリーチャーとのバトルでパワー+6000（仮）`, (s) => { if (s.cards[x.src]) s.cards[x.src] = { ...s.cards[x.src], forsuR: race || "（なし）" }; });
+      return [];
+    }
     case "tamaCre": {
       // 続き17：Law儿-怪Hawk：このターン、自分のクリーチャーではないタマシードはすべてクリーチャー（W・ブレイカー・パワー8000）
       api.change(`${nm(x.src)}の能力：このターン、自分のクリーチャーではないタマシードはすべて、クリーチャーになり「W・ブレイカー」を得てパワー8000`, (s) => { s.tamaCreT = `${s.turn}:${api.turnKey || "me"}`; });

@@ -8754,6 +8754,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const out = { bonus: 0, win: false, immune: false };
     if (!c) return out;
     // 続き16：バトルする時のパワー・勝ち（src/fx/btime.js。ジャンケン・切札一家なう・レインバレル・ブラッキー・ボルシャック・フレア）
+    // 続き17：《守護聖天フォルス・リュード》「選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーは+6000」
+    if (s0.z.battle.includes(id) && foe && isCreature(c)) s0.z.battle.forEach((b) => { const bc = s0.cards[b]; if (bc && bc.forsuR && bc.up !== false && !(bc.seal || []).length && !(foe.r || []).includes(bc.forsuR)) out.bonus += 6000; });
     if (s0.z.battle.includes(id)) {
       const bt = btimeMods(s0, id, { firstBattle: btFirstRef.current !== `${s0.turn}:${vs ? vsTurn : "me"}` });
       out.bonus += bt.bonus;
@@ -11713,7 +11715,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxb6Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, cur: fxRef.current, vs: !!vs, oppSnap: vs ? oppSnap : null, change, flash, place, shuffle, vsOact, isCreature });
       case "fxb4":
         // 担当b（3回目）：ターンの残りをとばす・このクリーチャーだけなら墓地へ（src/fx/b4.js）
-        return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, turnKey: vs ? vsTurnRef.current || "me" : "me", oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
+        return fxb4Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { s0, src: x.src, cur: fxRef.current, vs: !!vs, turnKey: vs ? vsTurnRef.current || "me" : "me", os: vs ? oppSnapRef.current : null, oppTurn: vs ? vsTurnRef.current === "opp" : !!(s0.oppAtk || s0.ended), change, place, flash, isCreature, costOf, civsOf, oppCard, mkEff, send: vsSend, skipRest: () => (skipRestRef.current = true) });
       case "fxc6": {
         // 担当 c（5回目）（src/fx/c6.js）。insert：続く手順をいまの効果に差しこむ
         const src6 = x.src != null ? x.src : fxRef.current && fxRef.current.src;

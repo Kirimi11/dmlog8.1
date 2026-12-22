@@ -18,5 +18,7 @@ ok(hasK(effectsOf(findCard("暗雲タル漆黒ノ魔剣"), "attack"), '"soulN":3
 { const { s7Auto } = await import("../src/fx/s7.js"); for (const [n, t] of [["The邪悪 寄成ギョウ", "相手のクリーチャーが出て、その能力がトリガーする時、かわりに自分がその能力を使う"], ["偽りの名 リベルラ", "各ターン、はじめて相手が使ったカードの効果で、相手はこのクリーチャーを選べない"]]) ok(s7Auto(findCard(n), t), `常在メモに出ない：${n}`); }
 { const { s7Rules } = await import("../src/fx/s7.js"); ok(s7Rules(findCard("超奇天烈 マスターG")).some((r) => r.k === "stay" && r.coin), "マスターG"); }
 { const { battleLoseTo } = await import("../src/fx/handprot.js"); ok(battleLoseTo(findCard("振舞の超人")) === "mek8", "振舞の超人"); }
+ok(hasK(effectsOf(findCard("守護聖天フォルス・リュード"), "creature"), '"op":"forsuRace"'), "フォルス・リュード");
+ok(hasK(effectsOf(findCard("ミノガミ＆オウ禍武斗／T.2.D."), "creature"), '"k":"spellto"'), "ミノガミ");
 console.log(ng ? `holes17: NG ${ng}` : "holes17: OK");
 process.exit(ng ? 1 : 0);
