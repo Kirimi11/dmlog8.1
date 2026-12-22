@@ -11914,7 +11914,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (s0.z.shield.includes(id) && (s0.cards[id].under || []).length) change(`効果：《${s0.cards[id].n}》を束から取り出す`, (s) => qa7UpTop(s, id));
         return useTrigger(id, undefined, undefined, true);
       }
-      case "vfusion": { // 続き18：バイオレンス・フュージョン（マナゾーンと墓地から名前の異なるゴッドをランダムに、リンクした状態で出す。上限は7体（仮））
+      case "vfusion": { // 続き18：バイオレンス・フュージョン（マナゾーンと墓地から名前の異なるゴッドをランダムに、リンクした状態で出す。デュエプレのカードで、バトルゾーンの上限は7体）
         const isGod = (id) => { const w = s0.cards[id]; return !!(w && w.c && isCreature(w.c) && ((w.c.r || []).some((r) => /ゴッド/.test(r)) || /ゴッド/.test(String(w.c.t || "")))); };
         const pool = [...s0.z.mana, ...s0.z.grave].filter(isGod).map((id) => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
         const seen = new Set(s0.z.battle.map((b) => s0.cards[b] && s0.cards[b].n));
