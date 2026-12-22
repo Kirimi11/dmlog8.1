@@ -106,7 +106,7 @@ function bodySteps(body, o = {}) {
     st = [];
   }
   // 続き13：選んだクリーチャー・表向きにしたカードを指す「その」「それ」は、出来事のカードではない（時空の禁断 レッドゾーンX）
-  const refB = b.replace(/(選(?:ぶ|び|んで)[^。]*。(?:この(?:ターン)?、)?)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/(バトルゾーンに出す。(?:その|この)ターン、)そのクリーチャー/g, "$1").replace(/それ以外なら/g, "");
+  const refB = b.replace(/(選(?:ぶ|び|んで)[^。]*。(?:この(?:ターン)?、)?)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/(バトルゾーンに出す。(?:その|この)ターン、)そのクリーチャー/g, "$1").replace(/(マナゾーンに置(?:く|いてもよい)。)それ(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
   if (!st.length || (o.noThat && /それ|その(?:カード|クリーチャー|呪文)/.test(refB))) st = [{ k: "manual", text: b }];
   return st;
 }
@@ -367,6 +367,8 @@ export function s5Watchers(card) {
     else if (/^自分の山札の上から1枚目を表向きにする。そのカードがナイトであれば、自分の手札に加えてもよい。?$/.test(body)) steps = [{ k: "look", n: 1, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { word: "ナイト" }, cond: "ナイト" }, { k: "rest", to: "deck", bottom: false, shuffle: false }]; // 邪眼死龍デモトリーV世
     else if (d.ev === "use" && /^それを墓地から手札に戻してもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "hand", f: {} }]; // 頂上縫合 ドギラディス勝3rd
     else if (d.ev === "use" && /^その呪文よりコストが小さいクリーチャーを1体、自分の手札からバトルゾーンに出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "その呪文よりコストが小さいクリーチャー", onThat: true }]; // 賢犬の精霊龍 ロイヤルワン
+    else if ((d.ev === "atked" || d.ev === "oatk") && /^自分の山札の上から1枚目をマナゾーンに置いてもよい。それが[^、。]{1,12}?なら、攻撃を中止する。?$/.test(body)) steps = bodySteps(body).map((y) => (y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き14：Dの森域 フィオナ・ザ・ハート
+    else if (d.ev === "atk" && (bm13 = body.match(/^このターン、その攻撃クリーチャーに「([^」]+)」を与え、そのクリーチャーはバトル中、破壊されない。?$/))) steps = [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、このクリーチャーに「${bm13[1]}」を与え、このクリーチャーはバトル中、破壊されない`, power: 0, kws: [bm13[1]], bplus: 0, onThat: true }]; // 続き14：漲る混沌 ハッポウマントラ
     else if (d.ev === "ounblk" && !/攻撃の後/.test(body) && /(?:^|、|。)そのクリーチャーを破壊する。?$/.test(body)) steps = bodySteps(body.replace(/(^|、|。)そのクリーチャーを破壊する(。?)$/, "$1攻撃している相手のクリーチャーを破壊する$2")); // 続き14：血塗られた奈落 スクリーム
     else if (d.ev === "oatk" && (bm13 = body.match(/^それよりコストが小さいクリーチャーを1体、自分の(マナゾーン|手札|墓地)から(?:バトルゾーンに)?出してもよい。?$/))) steps = [{ k: "pick", from: { マナゾーン: "mana", 手札: "hand", 墓地: "grave" }[bm13[1]], n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", ltThat: true }, cond: "攻撃しているクリーチャーよりコストが小さいクリーチャー" }]; // 続き14：仁義の超刃
     else if (d.ev === "atk" && /^そのクリーチャー以下のコストのクリーチャーを1体、自分の手札から出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"] } }, cond: "攻撃しているクリーチャー以下のコストのクリーチャー", onThat: true }]; // 魔誕の覇者ガジラビュート
