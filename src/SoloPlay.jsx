@@ -856,6 +856,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
     ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
+    ...((st.tmp || []).some((t) => (t.kws || []).includes("このターン、相手は「S・トリガー」を使えない")) ? { nst: 1 } : {}), // 430：無双恐皇ガラムタ（このターン、相手はS・トリガーを使えない）
     ...(st.mcapT && st.mcapT.t === st.turn ? { mcap: st.mcapT.n } : {}), // 担当 常在2：超躍の絆（相手は次のターンのはじめにマナゾーンのカードをN枚までしかアンタップできない）
     ...(st.z.abyss && st.z.abyss.length ? { ab: st.z.abyss.length } : {}), // 担当 abyssbattle：深淵ゾーンの枚数（相手の画面の「相手のカードが移動」で行き先を出す）
     ...(oc ? { oc: 1 } : {}),
@@ -8574,7 +8575,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.oppAtk = false;
       });
       if (opt.auto) {
-        trigDecl(got, !(a.by && oppCard(a.by) && /相手は、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことができない/.test(String(oppCard(a.by).e || "").normalize("NFKC"))), true); // 担当 常在2：霊騎ガリウム
+        trigDecl(got, !(a.by && oppCard(a.by) && /(?:相手|誰も)は?、?このクリーチャーがブレイク(?:した|する)シールドの「S・トリガー」を使(?:え|うことはでき|うことができ)ない/.test(String(oppCard(a.by).e || "").normalize("NFKC"))), true); // 担当 常在2：霊騎ガリウム
       }
       vsSend({ t: "atkres", broke: ids.length, trig: !!opt.auto });
       if (opt.auto) waitTrigDone();
@@ -12089,7 +12090,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
     // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
-    const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp" && (!r.tapped || s0.cards[b].tap))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me" && (!r.tapped || o.tap))) : [])];
+    const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp" && (!r.tapped || s0.cards[b].tap))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me" && (!r.tapped || o.tap))) : []), ...(vs && oppSnapRef.current && oppSnapRef.current.nst ? [{ who: "opp", all: false }] : [])]; // 430：nst
     const st1 = brk && !sbn.some((r) => !r.spell) ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !(sbn.some((r) => r.spell) && isSpell(s0.cards[id].c))) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
     const gs1 = brk ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
     if (sb) ids.forEach((id) => sbGrpRef.current.set(id, ids));

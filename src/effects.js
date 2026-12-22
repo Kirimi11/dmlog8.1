@@ -486,6 +486,7 @@ function cleanText0(e) {
   t = t.replace(/このターン、(?:バトルゾーンにある)?自分のクリーチャー1体は「パワーアタッカー\+(\d+)」を得、タップされていないクリーチャーを攻撃できる。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーは「パワーアタッカー+$1」を得、アンタップしているクリーチャーを攻撃できる。"); // 常在2：無法の裏技ドドンガ轟
   t = t.replace(/(?:このターン|そのターン(?:中|の終わりまで)?)、(?:バトルゾーンにある)?自分の([^、。と]{1,16})と自分の他の([^、。]{1,16})すべてのパワーは\+(\d+)され、「([^」]+)」を得る。/g, "このターン、自分の$1すべてのパワーを+$3し、「$4」を与える。このターン、自分の他の$2すべてのパワーを+$3し、「$4」を与える。"); // 常在2：強襲の長
   t = t.replace(/(?:この|その)ターン(?:中)?、誰も[「｢]S・トリガー[」｣]を使えない。/g, "このターン、相手は「S・トリガー」を使えない。"); // 常在2：無双恐皇ガラムタ（自分のターンに自分のシールドはブレイクされない）
+  t = t.replace(/(?:この|その)ターン(?:中)?、相手は[「｢]S・トリガー[」｣]を使えない。/g, "【NOSTRIG】。"); // 430
   t = t.replace(/(?:この|その)ターン、パワーを\+(\d+)し、その攻撃の後、このクリーチャーをアンタップする。/g, "【PUPUNT:$1】。"); // 常在2：炎龍宣言 鬼丸「爛武」（ガチンコ・ジャッジに勝った時の続きとして2つまとめて）
   t = t.replace(/自分の墓地をシャッフルし、山札の下に置いてもよい。/g, "自分の墓地のカードをすべて、シャッフルして山札の下に置いてもよい。"); // 常在2：【今すぐ】うわっ…
   t = t.replace(/相手の山札を見る。その中から(\d+)枚(まで)?選び、(?:持ち主の)?墓地に置(いてもよい|かせる)。その後、相手は(?:自分自身の|自身の)?山札をシャッフルする。/g, (_, n, u, v) => `【OSRCH:${n}:${u ? 1 : 0}:${v === "いてもよい" ? 1 : 0}】。`); // 常在2：ギガザンダ・ヘル・スラッシュ・フューチャー・スラッシュ（相手の山札を見て墓地へ）
@@ -2014,6 +2015,7 @@ function parseDeck(s, ctx) {
       { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, keep: true, to: "mana", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ（相手の残りのクリーチャーはマナゾーンへ）" },
     ];
   // 「相手のシールドを2つ選び、それ以外のシールドをすべてブレイクする」（アイアン・マンハッタン）
+  if (/^(?:この|その)ターン(?:中)?、相手は[「｢]S・トリガー[」｣]を使えない$/.test(text)) return [{ k: "grant", target: "self", f: null, until: "turn", text: "このターン、相手は「S・トリガー」を使えない", power: 0, kws: ["このターン、相手は「S・トリガー」を使えない"], bplus: 0 }]; // 430：無双恐皇ガラムタ
   if ((m = text.match(/^(?:バトルゾーンにある、?)?相手の進化クリーチャーを(\d+)体選び、(?:そのクリーチャーの)?一番上のカードを持ち主の(墓地|マナゾーン)に置(く|いてもよい|いてよい)$/))) return [{ k: "oact", who: "me", zone: "battle", n: +m[1], upTo: m[3] !== "く", may: m[3] !== "く", to: "evotop", dest: m[2] === "墓地" ? "grave" : "mana", f: { type: "進化" }, tapf: null, cond: "進化クリーチャー", text: `相手の進化クリーチャーを${m[1]}体選び、一番上のカードを${m[2]}に置く` }]; // 429：シェル・ポーチ・大自然の意志
   if ((m = text.match(/^相手のシールドを(\d+)(?:つ|枚)選び、それ以外(?:のシールド)?をすべて持ち主の墓地に置く$/))) return [{ k: "oact", who: "me", zone: "shield", n: +m[1], upTo: false, may: false, keep: true, to: "grave", f: {}, tapf: null, cond: "シールド", text: `相手のシールドを${m[1]}つ選ぶ（それ以外をすべて墓地に置く）` }]; // 421：ハープーン・ランチャー
   if ((m = text.match(/^相手のシールドを(\d+)つ選び、それ以外のシールドをすべてブレイクする$/))) return [{ k: "oact", who: "me", zone: "shield", n: +m[1], upTo: false, may: false, keep: true, to: "hand", brk: true, f: {}, tapf: null, cond: "シールド", text: `相手のシールドを${m[1]}つ選ぶ（それ以外のシールドをすべてブレイク）` }];
@@ -2893,6 +2895,7 @@ export function parseSentence2(s, ctx) {
     if (/^【FUNKRAP】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "破壊されたものと同じ名前のクリーチャー（山札・マナゾーン・手札）" }]; // 402
     if (/^【ZEROPOW】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "パワーを奪う相手のクリーチャー", text: "相手のクリーチャーを1体選ぶ" }, { k: "grant", target: "self", f: null, until: "turn", text: "このターン、このクリーチャーに選んだクリーチャーのパワーを追加", power: 0, powPer: "oppSelPow", kws: [], bplus: 0 }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, powerSet: 0, until: "turn", note: "パワー0", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャー", text: "このターン、選んだクリーチャーのパワーを0にする" }]; // 404
     if (/^[^【。]{0,30}【NOOP】。?$/.test(String(s))) return [];
+    if (/^【NOSTRIG】。?$/.test(String(s))) return [{ k: "grant", target: "self", f: null, until: "turn", text: "このターン、相手は「S・トリガー」を使えない", power: 0, kws: ["このターン、相手は「S・トリガー」を使えない"], bplus: 0 }]; // 430：無双恐皇ガラムタ
     if (/^【GITARO】。?$/.test(String(s))) return [{ k: "note", text: "このターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ（相手の画面で自動）" }]; // 428 // 405：何もしない選択肢
     { const mf = String(s).match(/^【OMANAFRZ:(光|水|闇|火|自然)】。?$/); if (mf) return [{ k: "fxc7", op: "oppsteps", steps: [{ k: "fxa", op: "frzmana", notCiv: mf[1], noTap: true, text: `マナゾーンの${mf[1]}ではないカードは次のターンのはじめにアンタップしない` }], text: `相手：マナゾーンの${mf[1]}ではないカードは、次のターンのはじめにアンタップしない` }]; } // 406
     if (/^【ATK2X】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "grant", target: "last", f: null, until: "turn", text: "このターン、そのクリーチャーの攻撃する時の能力は2度トリガーする", power: 0, kws: ["攻撃時の能力を2度トリガー"], bplus: 0 }]; // 413
