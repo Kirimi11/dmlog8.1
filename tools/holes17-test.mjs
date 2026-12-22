@@ -20,5 +20,7 @@ ok(hasK(effectsOf(findCard("暗雲タル漆黒ノ魔剣"), "attack"), '"soulN":3
 { const { battleLoseTo } = await import("../src/fx/handprot.js"); ok(battleLoseTo(findCard("振舞の超人")) === "mek8", "振舞の超人"); }
 ok(hasK(effectsOf(findCard("守護聖天フォルス・リュード"), "creature"), '"op":"forsuRace"'), "フォルス・リュード");
 ok(hasK(effectsOf(findCard("ミノガミ＆オウ禍武斗／T.2.D."), "creature"), '"k":"spellto"'), "ミノガミ");
+ok(hasK(effectsOf(findCard("十四番龍 アクロスラピュタズ Par青天井"), "attack"), '"maxSel":true'), "アクロスラピュタズ");
+{ const { cleanText } = await import("../src/effects.js"); ok(!/その呪文は効果を失う/.test(cleanText(findCard("オラマッハ・ザ・ジョニー").e)), "オラマッハ・ザ・ジョニー"); }
 console.log(ng ? `holes17: NG ${ng}` : "holes17: OK");
 process.exit(ng ? 1 : 0);
