@@ -87,6 +87,8 @@ try {
     const th = await pg.evaluate(() => { try { const a = JSON.parse(localStorage.getItem("dmlog_cpu_think") || "[]"); const aims = a.filter((x) => x.kind === "aim"); return { aims: aims.length, it: aims.filter((x) => x.aim && x.aim.intent).length, last: aims.length ? aims[aims.length - 1].aim.text + "／" + (aims[aims.length - 1].aim.why || "") : "" }; } catch { return null; } }).catch(() => null);
     const itd = (await Promise.all(pg.frames().map((f) => f.evaluate(() => window.__dmlogCpuIntent || null).catch(() => null)))).filter(Boolean);
     console.log(`   構築意図：${JSON.stringify(itd).slice(0, 200)}`);
+    const rv = await pg.evaluate(() => { try { const a = JSON.parse(localStorage.getItem("dmlog_cpu_review") || "[]"); const g = a[a.length - 1]; return g ? { n: g.turns.length, end: !!g.end, hand: g.turns.filter((t) => t.snap && t.snap.hand).length } : null; } catch { return null; } }).catch(() => null);
+    if (rv) console.log(`   振り返り：${rv.n}ターン（盤面つき ${rv.hand}）${rv.end ? "・終わりあり" : ""}`);
     if (th && th.aims) console.log(`   狙い ${th.aims}回（構築意図あり ${th.it}）：${th.last.slice(0, 90)}`);
     console.log(`${why === "止まり" || errs.length ? "NG" : "OK"} ${g + 1}. ${a.name} 対 ${b.name}：${why}（${st.won || "-"}）ターン${st.ends} 通信${st.n} 手で処理の依頼${st.req}${lkT}${errs.length ? " エラー" + errs.length + "：" + errs[0] : ""}`);
     if (why !== "決着" && process.env.BOT_SHOT) { await pg.screenshot({ path: `/tmp/bot-stall-${g}.png` }); console.log((await pg.evaluate((id) => window.__botLog(id), id)).slice(-600)); }

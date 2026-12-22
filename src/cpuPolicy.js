@@ -74,6 +74,7 @@ const COND_FIX = [
   [/打点(?:が|は)?(?:足りな|たりな|足らな)|とどめ(?:を)?(?:さ|刺)せな/, () => ({ k: "lethal", op: "==", v: 0 })],
   [/打点(?:が|は)?(?:足り|たり|そろ|揃|十分)|とどめ(?:を)?(?:さ|刺)せ(?:る|そう)|リーサル(?:が|に)?(?:ある|見え|入)|勝てる(?:時|とき|なら|場合)|倒しきれ|削りきれ|押し切れ/, () => ({ k: "lethal", op: "==", v: 1 })],
 ];
+const EXAMPLE = /^(?:に)?(?:など|なんか|とか|みたいな|みたいに|あたり|辺り|ならとか|でとか|じゃなく|ではなく)/;
 const ERASE = (s, i, len) => s.slice(0, i) + "□".repeat(len) + s.slice(i + len);
 // 文（節）から条件を取り出す → { conds, rest（条件の部分を消した文） }
 function readConds(s) {
@@ -82,6 +83,8 @@ function readConds(s) {
   COND_FIX.forEach(([re, f]) => {
     const m = re.exec(rest);
     if (!m) return;
+    // 「2ターン目など」「2ターン目とか」「2ターン目ならとかじゃなくて」は例・打ち消し：条件にしない
+    if (EXAMPLE.test(rest.slice(m.index + m[0].length))) return void (rest = ERASE(rest, m.index, m[0].length));
     const c = f(m);
     (Array.isArray(c) ? c : [c]).forEach((x) => conds.push(x));
     rest = ERASE(rest, m.index, m[0].length);
@@ -290,6 +293,10 @@ export function resolveItems(raw, ctx, text) {
   return out;
 }
 
+const JUDGE = /状況(?:を|に)?(?:見|応じ|よって|次第|しだい)|リスク|メリット|デメリット|損得|天秤|有効(?:に)?なりそう|有効な(?:方|ほう)|考え(?:無し|なし)|意味(?:も)?な[くい]|無闇|むやみ|不用意|なんとなく|何となく|やみくも|ケースバイケース|場合によって|場面によって|判断して/;
+const ATKW = /攻撃|殴|ブレイク|攻め|アタック|突っ込|割り/;
+// 言い直し（前の教えの直し）：「〜じゃなくて」「〜ってこと」「そういう意味じゃない」
+export const CORRECT = /じゃなく|ではなく|そうじゃな|違くて|ちがくて|違う|ちがう|って意味|ということ|ってこと|のことを言って/;
 // 文を読んで方針にする → { items: [方針], unknown: [読めなかった部分], loose: [見分けられない条件], guesses: [あいまいな文と読み方の候補] }
 // opts.noDefault：決まりの条件をつけない（カードの話か見分けるとき）。opts.learned：前に「こういう意味かな？」で選んでもらった読み方 { 文のキー: items（null は「どれでもない」） }
 export function parsePolicy(text, opts = {}) {
@@ -298,6 +305,7 @@ export function parsePolicy(text, opts = {}) {
   const loose = [];
   const guesses = [];
   const learned = opts.learned || {};
+  let correct = false;
   const mkGuess = (s, keys, ctx) => ({ text: s, key: vagueKey(s), opts: keys.map((k) => ({ key: k, items: resolveItems(optItems(k), ctx, s) })) });
   const sents = normText(fixWords(text).replace(FILLER, ""))
     .split(/[。！!？?\n]+/)
@@ -311,6 +319,15 @@ export function parsePolicy(text, opts = {}) {
       else unknown.push(sent);
       return;
     }
+    // 判断のしかたの教え（「状況を見て殴るリスクとメリットを比べて」「意味もなく攻撃しないで」「不用意にブレイクしないで」）：
+    // 決まったターンの決まりにせず、その場で比べる方針（atk judge）1つにする。「2ターン目など」は例なので条件にしない
+    if (JUDGE.test(sent) && ATKW.test(sent)) {
+      // 理由の言い方（「相手の手札が増えるから」）を条件と取りちがえないよう、条件はつけない（その場の盤面で比べるので）
+      items.push({ cond: [], act: { k: "atk", v: "judge" }, text: sent });
+      if (CORRECT.test(sent)) correct = true;
+      return;
+    }
+    if (CORRECT.test(sent)) correct = true;
     const always = opts.noDefault || ALWAYS.test(sent);
     let cur = [];
     let curLoose = "";
@@ -356,7 +373,21 @@ export function parsePolicy(text, opts = {}) {
         else unknown.push(p.cl);
       });
   });
-  return { items, unknown, loose, guesses };
+  // 1つの教えから、同じ条件で食いちがう決まり（「攻撃しない」と「強気に攻める」）を作らない：判断の方針があればそれ、なければ後の文のほう
+  const seen = new Map();
+  items.forEach((x, i) => {
+    const g = sig(x) + "|" + (GROUP[x.act.k] || x.act.k + ":" + (x.act.tag || x.act.n || ""));
+    if (!GROUP[x.act.k]) return;
+    const j = seen.get(g);
+    if (j == null) return void seen.set(g, i);
+    const keepOld = items[j].act.v === "judge" && x.act.v !== "judge";
+    if (keepOld) items[i] = null;
+    else (items[j] = null), seen.set(g, i);
+  });
+  // 判断の方針が1つでもあれば、同じ文の決まった攻め・守り（「攻撃しない」など）は作らない
+  const hasJudge = items.some((x) => x && x.act.k === "atk" && x.act.v === "judge");
+  const out = items.filter((x) => x && !(hasJudge && x.act.k === "atk" && x.act.v !== "judge" && items.some((y) => y && y.act.v === "judge" && y.text === x.text)));
+  return { items: out, unknown, loose, guesses: hasJudge ? guesses.filter((g) => !ATKW.test(g.text)) : guesses, correct };
 }
 
 // ---- 表示 ----
@@ -388,7 +419,7 @@ export function actLabel(a) {
     case "hand":
       return a.v === "keep" ? `手札を${a.n || 1}枚は残す` : "手札を使い切る";
     case "atk":
-      return { more: "強気に攻める", all: "全員で攻撃する", less: "攻撃は慎重にする", no: "攻撃しない", def: "守りを固める" }[a.v];
+      return { more: "強気に攻める", all: "全員で攻撃する", less: "攻撃は慎重にする", no: "攻撃しない", def: "守りを固める", judge: "攻撃するかは、その場で殴るリスクとメリットを比べて決める（とどめが見える・速攻で殴り合い・相手の盤面が空や手札が少ない時は攻撃。1体だけでとどめが遠い・タップすると倒される・守りに要る時は控える）" }[a.v];
     case "lethal":
       return "とどめを優先する";
     case "plan":
@@ -434,7 +465,7 @@ export function activePolicies(pol, ctx) {
 // 効いている方針をまとめる
 export function policyFx(pol, ctx) {
   const A = activePolicies(pol, ctx);
-  const fx = { plan: 0, charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, attr: [], tgt: {}, n: A.length };
+  const fx = { plan: 0, charge: null, chargeKind: {}, pre: {}, avoid: {}, removal: null, fin: null, hand: null, atk: 0, all: false, no: false, lethal: false, extra: 0, keepBlk: false, aim: null, order: {}, blk: 0, card: {}, attr: [], tgt: {}, judge: 0, n: A.length };
   // 条件つきの方針を、いつもの方針より強く（後で上書き）
   A.sort((a, b) => (a.cond || []).length - (b.cond || []).length || (a.at || 0) - (b.at || 0)).forEach((x) => {
     const a = x.act;
@@ -453,6 +484,7 @@ export function policyFx(pol, ctx) {
       else if (a.v === "more") fx.atk += 0.25 * w;
       else if (a.v === "less") fx.atk -= 0.25 * w;
       else if (a.v === "def") (fx.atk -= 0.2 * w), (fx.blk += 0.3 * w);
+      else if (a.v === "judge") fx.judge = (fx.judge || 0) + w;
     } else if (a.k === "lethal") fx.lethal = true;
     else if (a.k === "extra") fx.extra = Math.max(fx.extra, a.n || 1);
     else if (a.k === "keepBlk") fx.keepBlk = true;

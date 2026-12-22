@@ -18,7 +18,9 @@ import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
 import { rlGate } from "./cpu.js"; // 担当 cpurl
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
-import { pickAim, recordThink } from "./cpuAim.js"; // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
+import { pickAim, recordThink } from "./cpuAim.js";
+import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
+const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
@@ -1244,6 +1246,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const readyRef = useRef(false);
   readyRef.current = vsReady;
   const [gameNo, setGameNo] = useState(0); // この部屋で始めた対戦の数
+  const [reviewId, setReviewId] = useState(""); // 担当 cpurl：対戦後の振り返り
   const startingRef = useRef(false);
   const [roomRec, setRoomRec] = useState([]); // この部屋での対戦の結果 [{ k, win, reason, turn, first, myDeck, oppDeck, saved }]
   const [splash, setSplash] = useState(null); // 勝ち負けを大きく出す { win, text, key }
@@ -7684,6 +7687,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       recordGame(ok.k);
     }
     if (cpuRoom()) {
+      // 担当 cpurl：対戦後の振り返り（オンのとき出す。オフでも記録は残り、あとで見られる）
+      try {
+        const G = reviewFinish(win);
+        if (G && reviewOn()) setTimeout(() => setReviewId(G.id), 1500);
+      } catch {
+        // 振り返りが出せなくても対戦は終わる
+      }
       // 対戦後のCPUの質問：あなたのデッキのタイプ（デッキごとに1回）・CPUの動きで変だったところ
       const mk = myKey();
       const pm = loadProfiles()[mk];
@@ -13735,7 +13745,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const T = window.__dmlogCpuTrace || (window.__dmlogCpuTrace = []);
         const bs = boardStats(s0);
         const ob = (oppSnap && oppSnap.battle) || [];
-        T.push({ a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 });
+        const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 };
+        T.push(e);
+        // 担当 cpurl：対戦後の振り返り（cpuReview.js）。ターンごとの盤面と、した事
+        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh });
         if (T.length > 800) T.splice(0, T.length - 800);
       } catch {
         // ignore
@@ -14716,7 +14729,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return true;
       }
       // くせ（攻撃の強さ・記録した回数）は強さを変えるだけ。有利な場面ならくせに関係なく攻撃する
-      const habit = r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
+      // 「その場でリスクとメリットを比べて」と教えてもらったときは、くせ（覚えた攻撃の回数）で攻撃せず、場面の得と損（attackEdge）で決める
+      const habit = !pf.judge && r.atkN < r.atkMax && r.atkMax < 99 ? 1 : aggression(prof, ctx) * ((r.stance && r.stance.atk) || 1);
       const atk0 = lethal || pf.all || edge >= 0.7 ? 1 : Math.min(1, Math.max(edge, habit));
       // 担当 cpurl：攻撃する確率に AI の点を足す（とどめ・全員で攻撃・教えた方針のときは足さない）。判断は対戦のあとで学ぶ
       const atkR = lethal || pf.all ? { pr: 1 } : rlAtk(prof, ctxOf(id), { p: myP, blocker: !!cardTags(s0.cards[id].c).blocker, brk: (() => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } })() }, edge, atk0);
@@ -19890,6 +19904,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             seqs = {};
           }
           return <CpuChat onClose={() => setChatOpen(false)} cards={cards} keys={[(job && job.prof) || ALL_ME]} meKeys={[myKey()]} cardAttr={cardAttr} cpuRows={cpuRows} seqs={seqs} />;
+        })()}
+      {reviewId &&
+        (() => {
+          let job = null;
+          try {
+            job = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+          } catch {
+            job = null;
+          }
+          const cards = [...new Set([...((job && job.cards) || []).map((x) => x.n), ...rows.map((x) => x.n)])];
+          const cardAttr = (n) => (cardDb ? cardAttrs(findCard(cardDb, n), n) : null);
+          return (
+            <React.Suspense fallback={null}>
+              <CpuReview id={reviewId} onClose={() => setReviewId("")} cards={cards} keys={[(job && job.prof) || ALL_ME]} meKeys={[myKey()]} cardAttr={cardAttr} />
+            </React.Suspense>
+          );
         })()}
       {/* 対戦：待合画面（部屋の合言葉・お互いのデッキ・この部屋の戦績・デッキ選び・対戦開始） */}
       {vs && vsPhase === "lobby" && !splash && (() => {

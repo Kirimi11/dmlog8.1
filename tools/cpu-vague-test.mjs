@@ -81,7 +81,7 @@ const g2 = chat.find((x) => x.kind === "guess" && !x.a);
 rep = C.answerCpu(g2.id, "none");
 ok(/メモ/.test(rep) && C.listTaught([K]).memos.some((m) => m.text === "序盤が弱い"), "どれでもない → メモ");
 rep = C.teachCpu("ふわっといい感じで", { keys: [K] });
-ok(rep.length < 40 && !/のように/.test(rep), "読めないときの返事は短く、言い直しをせまらない：" + rep);
+ok(rep.length < 50 && /どう動いてほしい/.test(rep), "読めないときは決まりを推測で作らず、短く聞き返す（2026-12-22 ユーザー指示）：" + rep);
 // 計画の質問
 ok(/まだ計画/.test(C.planAnswer("どう動く予定？")), "計画がまだない");
 localStorage.setItem("dmlog_cpu_plan", JSON.stringify({ turn: 3, text: "計画：3ターン目に《A》", steps: [{ turn: 3, cards: ["A"], mana: 3, charge: "B" }], w: 2 }));

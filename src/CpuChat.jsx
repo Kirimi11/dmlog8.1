@@ -5,6 +5,7 @@ import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
+import { dropAllLater, dropManyLater, answerManyLater } from "./cpu.js";
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -185,7 +186,17 @@ function Later({ P, cards, cardAttr, hide }) {
   const [openId, setOpenId] = useState("");
   const [txt, setTxt] = useState("");
   const [done, setDone] = useState(null); // 最後に答えた { q, a, reply }
+  const [sel, setSel] = useState(() => new Set()); // まとめて答える・消す（2026-12-22 ユーザー指示）
+  const [bulk, setBulk] = useState("");
   const list = listLater().filter((x) => !(hide && hide.has(x.id)));
+  const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const bulkAnswer = () => {
+    const n = answerManyLater([...sel], bulk, { cards, attr: cardAttr });
+    setDone({ q: `${n}件にまとめて答えた`, a: bulk, reply: n ? "まとめて覚えたよ。" : "振り返りはまとめて答えられないので、1つずつ開いてね。" });
+    setSel(new Set());
+    setBulk("");
+    setN((x) => x + 1);
+  };
   const answer = (x, v, t = "") => {
     const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
     const reply = answerLater(x.id, v, t, { cards, attr: cardAttr });
@@ -207,12 +218,40 @@ function Later({ P, cards, cardAttr, hide }) {
       )}
       {!list.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>あとで答える質問はありません。{hide && hide.size > 0 && <><br />いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</>}</div>}
       {list.length > 0 && hide && hide.size > 0 && <div style={{ fontSize: 11.5, color: P.sub }}>いまの質問（{tsu(hide.size)}）は「チャット」で答えられます。</div>}
+      {list.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 10, border: `1px dashed ${P.line}` }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button onClick={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((x) => x.id)))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+              {sel.size === list.length ? "選ぶのをやめる" : "全部選ぶ"}
+            </button>
+            {sel.size > 0 && (
+              <button onClick={() => window.confirm(`選んだ${sel.size}件を消しますか？`) && (dropManyLater([...sel]), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.text, fontSize: 12, fontFamily: "inherit" }}>
+                選んだ{sel.size}件を消す
+              </button>
+            )}
+            <button onClick={() => window.confirm(`あとで答える${list.length}件を全部消しますか？`) && (dropAllLater(), setSel(new Set()), setN((n) => n + 1))} style={{ padding: "5px 10px", borderRadius: 14, border: `1px solid ${P.line}`, background: "transparent", color: P.accent, fontSize: 12, fontFamily: "inherit" }}>
+              全部消す
+            </button>
+          </div>
+          {sel.size > 0 && (
+            <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && bulkAnswer())} style={{ display: "flex", gap: 6 }}>
+              <input value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={`選んだ${sel.size}件にまとめて答える`} aria-label="選んだ質問にまとめて答える" style={{ flex: 1, minWidth: 0, padding: "7px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+              <button type="submit" disabled={!bulk.trim()} style={{ padding: "7px 14px", borderRadius: 18, border: "none", background: bulk.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit" }}>
+                まとめて答える
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       {list.map((x) => {
         const on = openId === x.id;
         const opts = optsOf(x.q);
         return (
           <div key={x.id} style={{ padding: "9px 10px", borderRadius: 10, background: P.card, border: `1px solid ${on ? P.accent : P.line}` }}>
-            <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.q.q}</div>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <input type="checkbox" checked={sel.has(x.id)} onChange={() => toggle(x.id)} aria-label="この質問を選ぶ" style={{ marginTop: 3 }} />
+              <span style={{ fontSize: 13.5, lineHeight: 1.5 }}>{x.q.q}</span>
+            </label>
             {x.q.t ? <div style={{ fontSize: 11, color: P.sub, marginTop: 2 }}>{x.q.t}</div> : null}
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: P.sub, lineHeight: 1.5 }}>

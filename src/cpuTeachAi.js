@@ -15,7 +15,7 @@ const ACT = {
   removal: ["big", "hold"],
   fin: ["keep", "rush"],
   hand: ["keep", "dump"],
-  atk: ["more", "all", "less", "no", "def"],
+  atk: ["more", "all", "less", "no", "def", "judge"],
   lethal: [null],
   extra: [null],
   keepBlk: [null],
@@ -33,7 +33,7 @@ export function aiPrompt(text) {
     `教え：「${String(text).slice(0, 200)}」`,
     "方針の形：{ \"cond\": [条件…], \"act\": 行動 }。条件がなければ cond は []。",
     '条件：{"k":"turn|hand|ohand|mana|shield|oshield|board|oboard|oblk","op":"<=|>=|==","v":数} または {"k":"lethal","op":"==","v":1か0}（1＝とどめをさせる）。hand/shield/board/mana は自分、ohand/oshield/oboard/oblk は相手（oblk はブロッカーの数）。序盤は turn<=3、終盤は turn>=7。',
-    "行動（k と v）：charge（more＝マナを伸ばす / stop＝マナを置かない）・chargeKind（multi / big / dup / spell / creature をマナに置く）・use（v＝pre 優先して使う / avoid 使わない、tag＝draw / removal / boost / handes / blocker / trigger / big / small / creature / spell）・removal（big＝除去は大きい相手に / hold＝温存）・fin（keep＝切り札は温存 / rush＝すぐ出す）・hand（keep＝手札を n 枚残す / dump＝使い切る）・atk（more 強気 / all 全員で攻撃 / less 慎重 / no 攻撃しない / def 守りを固める）・lethal（とどめ優先）・extra（打点を n 多く）・keepBlk（ブロッカーを残す）・aim（cr＝クリーチャーを狙う / pl＝シールドを狙う）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・plan（more＝先を読んで計画どおり / less）・attr（v＝pre / avoid / mana / nomana、f＝{ civ: 火|水|自然|光|闇, cmin, cmax, type: creature|spell, tag } のカード）・tgt（効果で選ぶ相手を v＝blocker / big / small / evo から先に）。",
+    "行動（k と v）：charge（more＝マナを伸ばす / stop＝マナを置かない）・chargeKind（multi / big / dup / spell / creature をマナに置く）・use（v＝pre 優先して使う / avoid 使わない、tag＝draw / removal / boost / handes / blocker / trigger / big / small / creature / spell）・removal（big＝除去は大きい相手に / hold＝温存）・fin（keep＝切り札は温存 / rush＝すぐ出す）・hand（keep＝手札を n 枚残す / dump＝使い切る）・atk（more 強気 / all 全員で攻撃 / less 慎重 / no 攻撃しない / def 守りを固める / judge その場で殴るリスクとメリットを比べて決める）・lethal（とどめ優先）・extra（打点を n 多く）・keepBlk（ブロッカーを残す）・aim（cr＝クリーチャーを狙う / pl＝シールドを狙う）・order（atkFirst / useFirst / chargeLater）・blk（more / less）・plan（more＝先を読んで計画どおり / less）・attr（v＝pre / avoid / mana / nomana、f＝{ civ: 火|水|自然|光|闇, cmin, cmax, type: creature|spell, tag } のカード）・tgt（効果で選ぶ相手を v＝blocker / big / small / evo から先に）。",
     '答えは JSON だけ：{"items":[方針…（4つまで）],"note":"どう読んだかを15字くらいで"}。読めなければ {"items":[]}。',
   ].join("\n");
 }
@@ -99,5 +99,89 @@ export async function aiTeach(text, opt = {}) {
     return r.items.length ? r : null;
   } catch {
     return null;
+  }
+}
+
+// ---- 教えの意味を、会話の流れと今の決まりを見て読む（担当 cpurl。2026-12-22〜） ----
+// 決まった読み方だけでは「2ターン目などに〜意味もなく攻撃しないで」を「2ターン目なら攻撃しない／強気に攻める」と読んでしまう。
+// Gemini に、①まず本当の意味を一言で言いかえ、②その意味に合う方針だけを作り、③言い直しなら前の決まりのどれを消すかを選んでもらう。
+// ctx：{ chat: [{ who: "user"|"cpu", t }]（直近の会話）, rules: [{ id, label }]（いま覚えている決まり） }
+export function understandPrompt(text, ctx = {}) {
+  const chat = (ctx.chat || []).slice(-8).map((x) => `${x.who === "user" ? "プレイヤー" : "CPU"}：${String(x.t || "").replace(/\s+/g, " ").slice(0, 140)}`);
+  const rules = (ctx.rules || []).slice(-30).map((r) => `${r.id}：${r.label}`);
+  return [
+    "デュエル・マスターズの対戦をするCPUが、プレイヤーとチャットしています。プレイヤーの新しい教えの本当の意図を読み取り、CPUの方針にしてください。",
+    aiPrompt(text).split("\n").slice(2, 5).join("\n"),
+    chat.length ? `直近の会話：\n${chat.join("\n")}` : "",
+    rules.length ? `いまCPUが覚えている決まり（id：内容）：\n${rules.join("\n")}` : "",
+    `新しい教え：「${String(text).slice(0, 300)}」`,
+    "読み方の決まり：",
+    "・「2ターン目など」「例えば」は例であって条件ではない。「〜だから」「〜すると相手の手札が増えるから」は理由であって条件ではない。",
+    "・「状況を見て」「リスクとメリットを比べて」「意味もなく」「考え無しに」「不用意に」「無闇に」のような判断のしかたの教えは、決まったターンの決まりにせず atk judge にする。",
+    "・1つの教えから食いちがう方針（攻撃しない と 強気に攻める など）を作らない。",
+    "・前の教えの言い直し・直し（「〜じゃなくて」「〜ってこと」）なら、合わなくなった決まりの id を replace に入れる。",
+    "・意図に自信が持てない時（どの場面のことか・何をしてほしいかが2通り以上に読める時）は、決まりを推測で作らず、items を空・sure を false にし、ask にプレイヤーに聞き返す短い1文（選びやすいように読み方の候補を2つ入れる）を書く。会話の直前にCPUが聞き返していて、この教えがその答えなら、前の教えと合わせて読む。",
+    "・方針にできない内容（気持ち・感想など）は items を空にし、intent だけ書く。",
+    '答えは JSON だけ：{"intent":"教えの本当の意味を、CPUの言葉で1〜2文（です・ます調でなく、やさしい話し言葉）","sure":true,"items":[方針…（4つまで）],"replace":["消す決まりの id"…],"ask":""}',
+  ].filter(Boolean).join("\n");
+}
+// 答えを読む → { intent, items, replace（知っている id だけ）, ask }
+export function parseUnderstand(text, ids = []) {
+  const s = String(text || "");
+  const a = s.indexOf("{");
+  const b = s.lastIndexOf("}");
+  let j = null;
+  try {
+    j = a >= 0 && b > a ? JSON.parse(s.slice(a, b + 1)) : null;
+  } catch {
+    j = null;
+  }
+  if (!j) return null;
+  const items = parseAi(JSON.stringify({ items: j.items || [] })).items;
+  // 1つの教えから食いちがう攻め方を作らない（judge があればそれだけ）
+  const judge = items.some((x) => x.act.k === "atk" && x.act.v === "judge");
+  const its = judge ? items.filter((x) => x.act.k !== "atk" || x.act.v === "judge") : items;
+  const clean = (x, n) => String(x || "").replace(/[<>\\]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+  return { intent: clean(j.intent, 120), sure: j.sure !== false, items: j.sure === false ? [] : its, replace: (Array.isArray(j.replace) ? j.replace : []).map(String).filter((x) => ids.includes(x)).slice(0, 10), ask: clean(j.ask, 100) };
+}
+const ready = async (opt) => {
+  const key = await (opt.readKey || readGeminiKey)();
+  if (!key) return null;
+  const u = await (opt.readUsage || readGeminiUsage)();
+  if (u.exhausted || GEMINI_DAILY_LIMIT - (u.count || 0) <= AI_KEEP) return null;
+  return key;
+};
+// 聞く：{ intent, items, replace, ask } か null（キーなし・回数切れ・失敗）
+export async function aiUnderstand(text, ctx = {}, opt = {}) {
+  try {
+    const key = await ready(opt);
+    if (!key) return null;
+    const ans = await (opt.call || callGemini)(key, [{ text: understandPrompt(text, ctx) }], 800, { temperature: 0.2 });
+    const r = parseUnderstand(ans, (ctx.rules || []).map((x) => x.id));
+    return r && (r.items.length || r.intent || r.ask) ? r : null;
+  } catch {
+    return null;
+  }
+}
+// 「覚えていることを聞く」で、決まった答え方では見つからなかった問い：覚えている決まり・メモから Gemini に答えてもらう（覚えていないことは作らない）
+export function recallPrompt(q, ctx = {}) {
+  const rules = (ctx.rules || []).slice(-40).map((r) => "・" + r.label);
+  const memo = (ctx.memo || []).slice(-15).map((m) => "・" + String(m).slice(0, 80));
+  return [
+    "デュエル・マスターズの対戦をするCPUが、プレイヤーに「覚えていること」を聞かれました。下の記録だけを使って、CPUとしてやさしい話し言葉で2〜4文で答えてください。記録にないことは「まだ教えてもらっていない」と言い、作らないでください。",
+    `質問：「${String(q).slice(0, 200)}」`,
+    `覚えている決まり：\n${rules.join("\n") || "（なし）"}`,
+    `教えてもらったメモ：\n${memo.join("\n") || "（なし）"}`,
+    "答えの文だけを書いてください。",
+  ].join("\n");
+}
+export async function aiRecall(q, ctx = {}, opt = {}) {
+  try {
+    const key = await ready(opt);
+    if (!key) return "";
+    const ans = await (opt.call || callGemini)(key, [{ text: recallPrompt(q, ctx) }], 400, { temperature: 0.2 });
+    return String(ans || "").replace(/[<>\\]/g, "").trim().slice(0, 400);
+  } catch {
+    return "";
   }
 }
