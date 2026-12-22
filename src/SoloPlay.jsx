@@ -6295,6 +6295,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (st1.length) effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
       });
     });
+    // 448：堅珠ノ正裁Z：相手のマナゾーンの枚数よりコストが大きいクリーチャーが出たら、山札の一番下へ
+    (s0.kenjuL || []).filter((a) => a.t === s0.turn).forEach((a) => names.forEach((nm) => {
+      const oc = cardDb ? findCard(cardDb, nm) : null;
+      const om = oppZoneN(oppSnapRef.current, "mana");
+      if (!oc || !isCreature(oc) || om == null || !((costOf(oc) || 0) > om)) return;
+      effs.push(mkEff(a.src, (s0.cards[a.src] && s0.cards[a.src].n) || "効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", nameIn: [nm] }, tapf: null, cond: `《${nm}》`, text: `《${nm}》を持ち主の山札の一番下に置く`, src: a.src }], "oppenter", { name: nm, opp: true }));
+    }));
     effs.push(...oppEvFx("enter", names)); // 担当 silent
     if (effs.length) queue(effs);
   };
