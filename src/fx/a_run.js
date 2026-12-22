@@ -134,6 +134,13 @@ export function fxaRun(x, api) {
       api.vsOact({ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", ...cf }, tapf: null, cond: x.ne ? `コスト${k}以外のクリーチャー` : `コスト${k}のクリーチャー`, text: `コスト${k}${x.ne ? "以外" : ""}の相手のクリーチャーをすべて破壊する` });
       return [];
     }
+    case "oppShCount": {
+      // 続き9：アポロヌス・アガペリオス：墓地に置く前の相手のシールドの数を覚える（盤面の送りから）
+      const os = api.oppSnap;
+      const n = os && Array.isArray(os.shield) ? os.shield.length : null;
+      api.change("効果：相手のシールドの数を数える", (s) => { s.oppShN0 = n; });
+      return [];
+    }
     case "heartKeep": {
       // 続き9：ジョーカーズの心絵：残すクリーチャーを覚えておく（次に残すタマシードを選ぶ）
       const mv = ((api.cur && api.cur.moved) || []).slice();
