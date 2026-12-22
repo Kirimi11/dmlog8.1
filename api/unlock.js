@@ -25,6 +25,8 @@ const FEATURES = {
   // パスワードは実験機能とは別（derivePass）。新しくしたときに1回だけ持ち主の LINE に送る（autoSendOnce）。
   // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
   build: { needs: "lab", derived: true, name: "CPUと構築する" },
+  // 自己対戦で鍛えるCPU（2026-12-22〜。持ち主だけ）：同じ流れ。パスワードは別（derivePass）。実験機能を開いた端末だけが頼める
+  train: { needs: "lab", derived: true, name: "自己対戦で鍛えるCPU" },
 };
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
@@ -112,7 +114,7 @@ function rawPass(f, salt = "") {
 }
 export function derivePass(f) {
   // 3つとも別の組み合わせにする
-  const others = ["deck", "lab", "build"].filter((x) => x !== f);
+  const others = ["deck", "lab", "build", "train"].filter((x) => x !== f);
   let p = rawPass(f);
   for (let i = 1; i < 5 && others.some((o) => rawPass(o) === p); i++) p = rawPass(f, ":" + i);
   return p;
@@ -123,10 +125,10 @@ const passOk = (f, code) =>
   FEATURES[f].derived
     ? !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))))
     : sameHex(sha(FEATURES[f].salt + String(code || "").trim().toUpperCase()), String(process.env[FEATURES[f].env] || "").toLowerCase());
-const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、LINEに6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n自己対戦で鍛えるCPUのパスワード：${derivePass("train")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、LINEに6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
 // CPUと構築するのパスワードを、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない。送り直したいときは鍵の名前の v を上げる）
 async function autoSendOnce() {
-  const key = "dmun:passauto:v2:" + PASS_VER;
+  const key = "dmun:passauto:v3:" + PASS_VER; // v3：自己対戦で鍛えるCPUのパスワードを足したので、1回だけ送り直す
   const [first] = await redis([["SET", key, "1", "NX"]]);
   if (!first) return;
   try {
@@ -188,15 +190,16 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return res.status(405).json({ error: "method" });
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const op = body.op;
-    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab"), build: ready("build") });
+    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab"), build: ready("build"), train: ready("train") });
     if (op === "check") {
       const t = body.tokens || {};
-      const on = { deck: ready("deck"), lab: ready("lab"), build: ready("build") };
+      const on = { deck: ready("deck"), lab: ready("lab"), build: ready("build"), train: ready("train") };
       const lab = on.lab && tokenOk(t.lab, "lab");
       // 実験機能の券があればデッキ機能も開いている
       const deck = on.deck && (tokenOk(t.deck, "deck") || lab);
       // CPUと構築するは、実験機能も開いているときだけ
       const build = on.build && lab && tokenOk(t.build, "build");
+      const train = on.train && lab && tokenOk(t.train, "train");
       if (on.deck) {
         try {
           await autoSendOnce();
@@ -204,7 +207,7 @@ export default async function handler(req, res) {
           /* 送れなくても確かめの答えは返す */
         }
       }
-      return res.status(200).json({ deck, lab, build, on });
+      return res.status(200).json({ deck, lab, build, train, on });
     }
     const f = body.feature;
     if (!FEATURES[f]) return res.status(400).json({ error: "bad" });

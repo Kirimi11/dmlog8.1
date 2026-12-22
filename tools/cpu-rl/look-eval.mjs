@@ -30,6 +30,8 @@ if (isMainThread) {
   const Sim = await import(new URL("../../src/cpuSim.js", import.meta.url).href);
   const L = await import(new URL("../../src/cpuLook.js", import.meta.url).href);
   const BI = await import(new URL("../../src/build/buildIntent.js", import.meta.url).href);
+  // VALUE=重みのファイル：先読みを数ターン先で止めて、自己対戦で鍛えた形勢の判断（cpuValue.js）で点をつける。DEPTH：止めるまでのターン数
+  const VM = env.VALUE ? (await import(new URL("../../src/cpuValue.js", import.meta.url).href)).cleanValue(JSON.parse(readFileSync(env.VALUE, "utf8"))) : null;
   const mf = env.MODEL || "public/cpu-model.json";
   const model = mf === "none" ? null : RL.cleanModel(JSON.parse(readFileSync(mf, "utf8")));
   const oppM = env.OPP === "ai" ? model : null;
@@ -69,7 +71,7 @@ if (isMainThread) {
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
     const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();

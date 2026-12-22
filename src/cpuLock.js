@@ -6,7 +6,8 @@
 const LAB = "dmlog_lab";
 const DECK = "dmlog_deck_on";
 const BUILD = "dmlog_build_on"; // CPUと構築する（実験機能のあとに開ける。2026-12-20〜）
-const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck", build: "dmlog_unlock_build" };
+const TRAIN = "dmlog_train_on"; // 自己対戦で鍛えるCPU（持ち主だけ。実験機能のあとに開ける。2026-12-22〜）
+const TOK = { lab: "dmlog_unlock_lab", deck: "dmlog_unlock_deck", build: "dmlog_unlock_build", train: "dmlog_unlock_train" };
 // サーバーの準備がまだのときだけ使う（前からの判定。SHA-256 の値だけ置く）
 const SALT = { lab: "dmlog-lab:", deck: "dmlog-deck:" };
 const HASH = {
@@ -62,22 +63,26 @@ async function call(body) {
 }
 function open(f, token) {
   if (token) set(TOK[f], token);
-  set(f === "lab" ? LAB : f === "build" ? BUILD : DECK, "1");
+  set(f === "lab" ? LAB : f === "build" ? BUILD : f === "train" ? TRAIN : DECK, "1");
   if (f === "lab") set(DECK, "1");
 }
 // CPUと構築する：実験機能を開いた端末だけ
 export function buildOn() {
   return labOn() && get(BUILD) === "1";
 }
+// 自己対戦で鍛えるCPU：実験機能を開いた端末だけ（CPUと構築すると同じ開き方。f で選ぶ）
+export function trainOn() {
+  return labOn() && get(TRAIN) === "1";
+}
 // 1段目：デッキ機能・実験機能と同じ流れ。CPUと構築するのパスワード（実験機能とは別。サーバーが作り、持ち主の LINE に1回だけ届く）と
 // 実験機能の券を送り、合っていれば LINE にコードを送ってもらう。
 // { step: "otp", rid } / { error: "code" | "need" | "off" | "limit" | "line" | "net" }
-export async function startBuildUnlock(code) {
+export async function startBuildUnlock(code, f = "build") {
   if (!labOn()) return { error: "need" };
   if (!String(code || "").trim()) return { error: "code" };
   let r;
   try {
-    r = await call({ op: "start", feature: "build", code, tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "start", feature: f, code, tokens: { lab: get(TOK.lab) } });
   } catch {
     return { error: "net" };
   }
@@ -90,15 +95,15 @@ export async function startBuildUnlock(code) {
   if (r.status === 502) return { error: "line" };
   return { error: "net" };
 }
-export async function finishBuildUnlock(rid, otp) {
+export async function finishBuildUnlock(rid, otp, f = "build") {
   let r;
   try {
-    r = await call({ op: "verify", feature: "build", rid, otp, tokens: { lab: get(TOK.lab) } });
+    r = await call({ op: "verify", feature: f, rid, otp, tokens: { lab: get(TOK.lab) } });
   } catch {
     return { error: "net" };
   }
   if (r.status === 200 && r.token) {
-    open("build", r.token);
+    open(f, r.token);
     return { ok: true };
   }
   if (r.status === 410) return { error: "expired" };
@@ -156,9 +161,9 @@ export async function finishUnlock(f, rid, otp) {
 export async function checkUnlocks() {
   let r;
   try {
-    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab), build: get(TOK.build) } });
+    r = await call({ op: "check", tokens: { deck: get(TOK.deck), lab: get(TOK.lab), build: get(TOK.build), train: get(TOK.train) } });
   } catch {
-    return { deck: deckOn(), lab: labOn(), build: buildOn() };
+    return { deck: deckOn(), lab: labOn(), build: buildOn(), train: trainOn() };
   }
   if (r.status === 200 && r.on) {
     if (r.on.lab && !r.lab) {
@@ -173,8 +178,12 @@ export async function checkUnlocks() {
       set(BUILD, null);
       set(TOK.build, null);
     }
+    if (r.on.train && !r.train) {
+      set(TRAIN, null);
+      set(TOK.train, null);
+    }
   }
-  return { deck: deckOn(), lab: labOn(), build: buildOn() };
+  return { deck: deckOn(), lab: labOn(), build: buildOn(), train: trainOn() };
 }
 
 // 前と同じ名前で残す（1段で開いたときだけ true。LINE のコードが要るときは false）

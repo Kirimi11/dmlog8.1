@@ -43,7 +43,7 @@ const t = (name, fn) => fn().then(() => { ok++; console.log("OK " + name); }, (e
 
 await t("status", async () => {
   const r = await call({ op: "status" });
-  assert.deepEqual(r.body, { deck: true, lab: true, build: true });
+  assert.deepEqual(r.body, { deck: true, lab: true, build: true, train: true });
 });
 await t("パスワード違い", async () => {
   const r = await call({ op: "start", feature: "deck", code: "WRONG" });

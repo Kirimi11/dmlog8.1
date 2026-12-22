@@ -6,6 +6,7 @@
 import { makeAgent, runGame, playTurn, resolveAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
 import { rlScore } from "./cpuRL.js";
 import { aimProgress, pickAim, AIM_LAM } from "./cpuAim.js";
+import { winOf } from "./cpuValue.js"; // 担当 cpurl：自己対戦で鍛えた形勢の判断（自分だけ）
 
 export const LOOK_N = 16; // 候補ごとに打ってみる回数（上限。2026-12-20 に 8→16：400戦で勝率が約3%上がった。時間の上限 LOOK_MS で止まる）
 export const LOOK_MS = 450; // 1つの判断にかける時間の目安（ミリ秒。2回ずつは必ず打つ）
@@ -129,13 +130,23 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
         ap.charged = true;
         ap.used = cur === me ? (mid.used || []).slice() : [];
         const from = cands[j](H);
+        let cut = false;
         if (H.winner == null) {
           playTurn(H, from || 2);
           if (aim) psum[j] += H.winner === me ? 1 : aimProgress(H, me, aim, base);
           H.T++;
-          if (H.winner == null) runGame(H, 0);
+          if (H.winner == null) {
+            if (look.value) {
+              // 形勢の判断（cpuValue.js）：最後まで打たず、depth ターン先で止めて点をつける
+              for (let d = 0; d < (look.depth != null ? look.depth : 1) && H.winner == null && H.T < H.maxTurn * 2; d++) {
+                playTurn(H, 0);
+                if (H.winner == null) H.T++;
+              }
+              cut = H.winner == null;
+            } else runGame(H, 0);
+          }
         } else if (aim) psum[j] += H.winner === me ? 1 : 0;
-        sum[j] += H.winner === me ? 1 : H.winner == null ? 0.5 : 0;
+        sum[j] += H.winner === me ? 1 : H.winner == null ? (cut ? winOf(look.value, H, me) : 0.5) : 0;
       }
     }
   } finally {
@@ -351,7 +362,7 @@ export function simFromView(view, cards) {
 export function lookDecide(q) {
   const { G, opool, read } = simFromView(q.view, q.cards || {});
   const me = 0;
-  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null };
+  const look = { model: q.model || null, n: q.n || LOOK_N, ms: q.ms || LOOK_MS, seed: q.seed || 1, opool, read, meOpt: q.meOpt || {}, oppOpt: {}, aim: q.aim || null, ...(q.value ? { value: q.value, depth: q.depth || 1 } : {}) };
   const P = G.P[me];
   let cands = [];
   if (q.kind === "charge") cands = q.opts.map((i) => chargeC(me, P.hand[i]));
