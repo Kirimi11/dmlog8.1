@@ -133,7 +133,7 @@ export function extra_d8(s0, ctx) {
   if ((m = s.match(/^タップした([^、。]{1,12})のいずれかよりパワーが小さい相手のクリーチャーを1体、?バトルゾーンから選ぶ$/))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー" }, tapf: null, cond: `タップした${m[1]}のいずれかよりパワーが小さいクリーチャー（パワーは確かめて選ぶ）`, text: `タップした${m[1]}のいずれかよりパワーが小さい相手のクリーチャーを1体選び、持ち主の手札に戻す` }];
   if (/^そのクリーチャーを持ち主の手札に戻す$/.test(s) && ctx && ctx.steps && ctx.steps.length && /^タップした.*持ち主の手札に戻す$/.test(ctx.steps[ctx.steps.length - 1].text || "")) return [];
   // 「見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい」（氷牙バブル・ヘルマー公）
-  if (/^見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい$/.test(s)) return [{ k: "draw", n: 1, per: { moved: true, w: "" }, may: true }, { k: "opp", text: "相手も、見せた呪文1枚につきカードを1枚引いてもよい" }];
+  if (/^見せた呪文1枚につきカードを1枚、各プレイヤーは引いてもよい$/.test(s)) return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "draw", n: 1, may: true, upTo: false, perMv: true }], f: {}, tapf: null, cond: "", text: "相手も、見せた呪文1枚につきカードを1枚引いてもよい", h3may: true /* 502 */ }, { k: "draw", n: 1, per: { moved: true, w: "" }, may: true }];
   // 「自分のアンタップしているクリーチャーを1体、このクリーチャーの下に重ねてもよい」（音速 ライドン）
   if (/^自分のアンタップしているクリーチャーを1体、このクリーチャーの下に重ねてもよい$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: true, other: true, to: "under", host: "self", tapf: "untapped", f: { type: "クリーチャー", other: true }, cond: "自分のアンタップしている他のクリーチャー" }];
   if (/^そうしたら、このターンにこのクリーチャーがする最初の攻撃の終わりに、このクリーチャーをアンタップする$/.test(s)) return [{ k: "afteratk", to: "untap", text: "このターン最初の攻撃の終わりに、このクリーチャーをアンタップする", ifPrev: true }];

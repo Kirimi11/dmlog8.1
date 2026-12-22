@@ -871,7 +871,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;
-  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3) || (hasLine(id, /相手のターン中、相手が自分の他のクリーチャーを選ぶ時、可能ならこのクリーチャーを選ぶ/) && vs && vsTurnRef.current === "opp") || (c(id).bt === st.turn && hasLine(id, /このクリーチャーがバトルゾーンに出た時、そのターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/))); // 428：ギギギのギタロー（出たターンだけ） // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ・パス・オクタン（相手のターン中だけ）
+  const prio = (id) => c(id).up && (hasLine(id, /(?:^|\n)相手がクリーチャーを選ぶなら、可能ならこのクリーチャーを選ぶ|(?:^|\n)相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/) || (hasLine(id, /相手が自分のクリーチャーを選ぶ時、自分のマナゾーンに水のカードが3枚以上あれば、相手は《[^》]+》しか選べない/) && waterMana >= 3) || (hasLine(id, /相手のターン中、相手が自分の他のクリーチャーを選ぶ時、可能ならこのクリーチャーを選ぶ/) && !!room.ot) /* 502：vsSnapOf は部品の外なので、相手のターンかは room.ot で受け取る */ || (c(id).bt === st.turn && hasLine(id, /このクリーチャーがバトルゾーンに出た時、そのターン、相手が自分のクリーチャーを選ぶ時、相手は可能ならこのクリーチャーを選ぶ/))); // 428：ギギギのギタロー（出たターンだけ） // 常在2：歓楽のタギャースツ・アクア特攻兵 デコイ・パス・オクタン（相手のターン中だけ）
   const oc = [...st.z.battle, ...st.z.shield.filter((id) => c(id).up && /G城/.test((c(id).c && c(id).c.t) || ""))].some((id) => c(id).up && (hasLine(id, /(?:^|\n)相手が(?:クリーチャー|バトルゾーンのカード|バトルゾーンにあるクリーチャー)を選ぶ時、かわりに自分が選ぶ/) || ((q) => !!q && room.os != null && st.z.shield.length + room.os <= +q[1])(String((c(id).c && c(id).c.e) || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n|。)[<＜]?鬼タイム[>＞]?相手がクリーチャーを選ぶ時、自分と相手のシールドの数が合計(\d+)つ以下なら、相手のかわりに自分が選ぶ/)))); // 担当 常在2：バトルゾーンのカード・鬼タイムの条件つき
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
@@ -1707,7 +1707,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
+      const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -2047,6 +2047,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const unsealOne = (id, cor, why = "") => {
     const t = live.current.cards[id];
     if (!t || !(t.seal || []).length) return [];
+    // 502：《禁断》「クリーチャーの封印を外せない」（どちらの場にあっても）
+    { const NU = /(?:^|\n)\s*クリーチャーの封印を外せない/; const hit = live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.up && c.c && !(c.seal || []).length && NU.test(String(c.c.e || "").normalize("NFKC")); }) || ((vs && oppSnapRef.current && oppSnapRef.current.battle) || []).some((o) => o && o.n && oppCard(o.n) && NU.test(String(oppCard(o.n).e || "").normalize("NFKC"))); if (hit) { change(`《禁断》の効果：《${t.n}》の封印は外せない`, () => {}); return []; } }
     const k = t.cor && t.cor.length ? Math.max(0, cor ? t.cor.indexOf(cor) : 0) : 0;
     const cr = t.cor && t.cor.length ? t.cor[k] : null;
     change(`${why}《${t.n}》の${cr ? `${cr}の` : ""}封印を1つ墓地へ（残り${t.seal.length - 1}）`, (s) => {
@@ -7927,6 +7929,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   segSendRef.current = (q) => q.forEach((q0) => { const nm = typeof q0 === "string" ? q0 : q0.n; const dk = typeof q0 === "object" && q0.to === "deck"; vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: dk ? "deck" : "mana", bottom: dk, f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》を${dk ? "山札の下" : "マナゾーン"}に置く（コストの大きいクリーチャーのかわりに置いた後）` }, nm); });
   const vsOact = (x, by, idx) => {
     const { k, text, eitherOf, ...a } = x; // eslint-disable-line no-unused-vars -- 担当 leftover-c：eitherOf は相手に送らない
+    if (a.special === "h3" && Array.isArray(a.steps) && a.steps.some((y) => y && y.perMv)) { const mv = ((fxRef.current && fxRef.current.moved) || []).length; a.steps = a.steps.map((y) => (y && y.perMv ? { ...y, n: y.n * mv, perMv: undefined } : y)).filter((y) => !(y.k === "draw" && !y.n)); if (!a.steps.length) return; } // 502：氷牙バブル・ヘルマー公（自分が見せた枚数ぶん、相手も引く）
     if (x.to === "none" && !x.special) { if (x.who === "me" && idx && fxRef.current) { const sl = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : []; fxRef.current = { ...fxRef.current, oppSel: [...(x.appendSel ? fxRef.current.oppSel || [] : []), ...idx.map((i) => sl[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null).filter(Boolean)] }; } /* 398：appendSel：前に選んだものに足す */ return; } // 担当 c（6回目）：選ぶだけ（コストを数えるなど）。相手には送らない（357：選んだ名前は覚える）
     const srcList = x.look && vsPeekRef.current ? vsPeekRef.current : oppSnap && Array.isArray(oppSnap[x.zone]) ? oppSnap[x.zone] : [];
     const qa6U = qa6SplitUnd(idx, srcList); // 担当 qa6：相手のクリーチャーの下のカード（"u:i:j"）は und で送る
@@ -9166,7 +9169,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     feRef.current[id] = mode === "creature" ? mana.slice() : [];
     // バズレンダ：BR能力を、追加で支払った回数ぶん多く使う
     const bz = (alt && alt.buzz) || 0;
-    const rep = (arr) => (!bz ? arr : mode === "spell" ? Array(bz + 1).fill(arr).flat() : arr.flatMap((x) => (x.br ? Array(bz + 1).fill(x) : [x])));
+    const rep0 = (arr) => (!bz ? arr : mode === "spell" ? Array(bz + 1).fill(arr).flat() : arr.flatMap((x) => (x.br ? Array(bz + 1).fill(x) : [x])));
+    const rep = (arr) => rep0(arr).map((x) => (x && x.k === "ask" && /^そのBR能力を\d+回以上使った場合$/.test(String(x.text || "")) ? { ...x, brN: bz + 1 } : x)); // 502：コスパンダメソッド（BR能力を使った回数）
     // 手札などから召喚する（革命チェンジ・効果で出すときは doUse を通らない）：「召喚によって出た時」を使う
     sumRef.current = mode === "creature" && to === "battle" ? id : null;
     const steps = opt.auto ? rep(stepsFor(id, mode, evoNow)) : [];
@@ -10876,6 +10880,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const moved = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.cards[id] && s0.cards[id].c);
       const manaCiv = (cv) => s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv));
       let m;
+      { // 502：リンクの数・相手（機械神類 イズモ・邪眼破壊神デスアポロヌス・ドラゲリオン）：src から link でつながっているカード
+        { const bm = t.match(/^そのBR能力を(\d+)回以上使った場合$/); if (bm) return st && st.brN != null ? st.brN >= +bm[1] : false; } // 502：コスパンダメソッド
+        const lm = t.match(/^カード(\d+)枚でリンクしていれば$/); const ln = t.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクしていれば$/);
+        if ((lm || ln) && src != null) {
+          const grp = new Set([src]); let more = true;
+          while (more) { more = false; s0.z.battle.forEach((b) => { const l = s0.cards[b] && s0.cards[b].link; if (l == null) return; if (grp.has(b) && !grp.has(l) && s0.z.battle.includes(l)) (grp.add(l), (more = true)); if (grp.has(l) && !grp.has(b)) (grp.add(b), (more = true)); }); }
+          if (!s0.z.battle.includes(src)) return false;
+          if (lm) return grp.size >= +lm[1];
+          const names = [...ln[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
+          return names.every((nm) => [...grp].some((g) => g !== src && s0.cards[g] && String(s0.cards[g].n || "").includes(nm)));
+        }
+      }
       if ((m = t.match(/^このタマシードが自分の墓地にあり、バトルゾーンに自分のタマシードがあって《([^》]+)》がなければ/))) return src != null && s0.z.grave.includes(src) && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].c && /タマシード/.test(s0.cards[b].c.t || "")) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].n === m[1]);
       if ((m = t.match(/^このクリーチャーが自分の墓地にあり、自分のマナゾーンに(光|水|闇|火|自然)のカードと(光|水|闇|火|自然)のカードがそれぞれ1枚以上あれば/))) return src != null && s0.z.grave.includes(src) && manaCiv(m[1]) && manaCiv(m[2]);
       if ((m = t.match(/^自分の墓地にカードが(\d+)枚以上あり、このクリーチャーの名前が《([^》]+)》であれば/))) return s0.z.grave.length >= +m[1] && !!sc && String(sc.n || "").replace(/[=＝]/g, "") === m[2].replace(/[=＝]/g, "");
