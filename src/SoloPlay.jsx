@@ -8755,7 +8755,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // ∞パワーアタッカー：攻撃中、パワーは無限大（大きな数で表す）
       if (attacker && /^∞パワーアタッカー/.test(l)) out.inf = true;
       // ハンティング：バトル中、自分のハンター1体につき+1000
-      if (/^ハンティング$/.test(l)) out.bonus += 1000 * s0.z.battle.filter((x) => s0.cards[x].up !== false && matchFilter({ word: "ハンター" }, s0.cards[x].c, "battle")).length;
+      if (/^ハンティング$/.test(l)) (out.hunt = true), (out.bonus += 1000 * s0.z.battle.filter((x) => s0.cards[x].up !== false && matchFilter({ word: "ハンター" }, s0.cards[x].c, "battle")).length);
       if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l)) out.win = true;
       if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
       if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) !/バトルしている相手/.test(l) && (out.immune = true);
@@ -8774,6 +8774,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } catch {}
       }
     });
+    // 続き15：《レッツ・ハンティング・カイザー》「自分のハンターがバトルする時、そのクリーチャーが「ハンティング」を持っていなければ、そのターン中、「ハンティング」を得る」
+    if (!out.hunt && s0.z.battle.includes(id) && matchFilter({ word: "ハンター" }, c, "battle") && s0.z.battle.some((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分のハンターがバトルする時、そのクリーチャーが「ハンティング」を持っていなければ/.test(s0.cards[b].c.e || ""))) out.bonus += 1000 * s0.z.battle.filter((x) => s0.cards[x].up !== false && matchFilter({ word: "ハンター" }, s0.cards[x].c, "battle")).length;
     // 担当 s2：「バトル中、このクリーチャーは破壊されない」「攻撃中、破壊されない」「ブロック中、破壊されない」・自分の場の「バトル中、自分のクリーチャーは破壊されない」
     {
       const o = { atk: !!attacker, blk: !attacker && !!s0.oppAtk && s0.oppAtk.blocked === id };
@@ -10897,7 +10899,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         };
   const runStep = (x) => {
     const s0 = live.current;
-    const n = x.per && !(x.per === "cards" && x.upTo) ? perCount(x.per, s0, x.src) * (x.n || 1) : x.n || 1;
+    const n = x.leaveDeck != null ? Math.max(0, s0.z.deck.length - x.leaveDeck) /* 続き15：山札を下のN枚を残してすべて引く（聖霊王ガガ・ラスト・ミステリカ） */ : x.per && !(x.per === "cards" && x.upTo) ? perCount(x.per, s0, x.src) * (x.n || 1) : x.n || 1;
     switch (x.k) {
       case "draw":
         if (!s0.z.deck.length) {
@@ -11917,6 +11919,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "movedto": {
         const mv = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.cards[id] && zoneOf(s0, id));
         if (!mv.length) return [];
+        if (x.swapShTop) { // 続き15：進秘の使徒ラティウス（山札の上から1枚目をシールドに、見たシールドを山札の一番上に）
+          const t0 = s0.z.deck[0];
+          if (t0 == null) return [];
+          change(`効果：山札の上から1枚目をシールドに加え、見たシールドを山札の一番上へ`, (s) => { place(s, t0, "shield"); s.cards[t0] = { ...s.cards[t0], up: false }; mv.filter((id) => s.z.shield.includes(id)).forEach((id) => place(s, id, "deck")); });
+          return [];
+        }
         change(`効果：${mv.map((id) => `《${s0.cards[id].n}》`).join("")}を${toLabel(x)}へ`, (s) => mv.forEach((id) => place(s, id, x.to, { bottom: x.bottom })));
         return [];
       }

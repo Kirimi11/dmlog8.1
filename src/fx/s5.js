@@ -161,7 +161,8 @@ function endUntap(l) {
     const w = who.replace(/^自分の/, "").replace(/すべて$/, "").replace(/(?:はすべて|すべて)$/, "");
     if (/^(?:他の)?クリーチャー$/.test(w)) body = `自分の${w}をすべてアンタップする。`;
     else {
-      const f = parseFilter(w);
+      const f = /^VICを持つクリーチャー$/.test(w) ? { type: "クリーチャー", rarity: "VIC" } : parseFilter(w); // 続き15：巡霊者スーパー・ウイニング・スター（VIC はレアリティ）
+      if (f.rarity) return { ev: "turn", ph: "end", side: "me", text: l, steps: [{ k: "tapall", zone: "battle", f, cond: w, tap: false, may: false }] };
       if (f.loose) return { ev: "turn", ph: "end", side: "me", text: l, steps: man(`${who}を自分のターンの終わりにアンタップする`) };
       body = `自分の${w}をすべてアンタップする。`;
     }
@@ -365,6 +366,9 @@ export function s5Watchers(card) {
     // 続き13：出来事のクリーチャー・呪文（that）と比べる・動かすもの（onThat：src を that に／thatPick）
     else if (d.ev === "atked" && /^自分の手札を1枚捨ててもよい。そうした場合、そのターンの終わりまで、そのクリーチャーのパワーは[+＋]\d+される。?$/.test(body)) { const pw = +body.match(/[+＋](\d+)される/)[1]; steps = [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "grave", f: {}, cond: "捨てる手札" }, { k: "grant", target: "self", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${pw}する`, power: pw, kws: [], bplus: 0, onThat: true, ifPrev: true }]; } // エコロバルーン・ビートル
     else if (/^自分の山札の上から1枚目を表向きにする。そのカードがナイトであれば、自分の手札に加えてもよい。?$/.test(body)) steps = [{ k: "look", n: 1, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "hand", bottom: false, tap: false, f: { word: "ナイト" }, cond: "ナイト" }, { k: "rest", to: "deck", bottom: false, shuffle: false }]; // 邪眼死龍デモトリーV世
+    else if (d.ev === "ostrig" && /^自分の手札から「S・トリガー」を持つカードをコストを支払わずに使ってもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー" }, cond: "「S・トリガー」を持つカード" }]; // 続き15：犯罪紳士 カンゼンクライム
+    else if (d.ev === "ostrig" && /^自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー", type: "呪文" }, cond: "「S・トリガー」を持つ呪文" }, { k: "shuffle" }]; // 続き15：聖帝エルサル・バルティス
+    else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
     else if (d.ev === "use" && /^それを墓地から手札に戻してもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "hand", f: {} }]; // 頂上縫合 ドギラディス勝3rd
     else if (d.ev === "use" && /^その呪文よりコストが小さいクリーチャーを1体、自分の手札からバトルゾーンに出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "その呪文よりコストが小さいクリーチャー", onThat: true }]; // 賢犬の精霊龍 ロイヤルワン
     else if ((d.ev === "atked" || d.ev === "oatk") && /^自分の山札の上から1枚目をマナゾーンに置いてもよい。それが[^、。]{1,12}?なら、攻撃を中止する。?$/.test(body)) steps = bodySteps(body).map((y) => (y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き14：Dの森域 フィオナ・ザ・ハート
@@ -660,7 +664,7 @@ export function s5Use(s0, info, ctx) {
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
       if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat)) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
+      const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat || (y.f && y.f.nameThat))) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
       out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });
   });
