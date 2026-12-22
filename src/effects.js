@@ -4219,6 +4219,8 @@ export function stepLabel(x) {
       return "シールド・フォース：シールドを1つ選ぶ（任意）";
     case "flipself":
       return x.text || "このクリーチャーを裏返す";
+    case "aurasplit":
+      return x.text; // 続き14
     case "lunatic":
       return "ルナティック進化：上の面の究極進化クリーチャーにする（新しく出たクリーチャー）"; // 続き14
     case "awlink":

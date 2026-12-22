@@ -2012,7 +2012,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.z.battle.forEach((b) => {
         const cb = n.cards[b];
         if (!cb || cb.up === false || !cb.c || cb.flipFrom || (cb.seal || []).length) return;
-        const m = String(cb.c.e || "").normalize("NFKC").match(/(?:V|GP)覚醒リンク\s*[:：]\s*(?:バトルゾーンに)?自分の((?:《[^》]+》(?:と|、)?)+)がある時、それら1体ずつとこのクリーチャーを裏返しリンクさせる/);
+        const m = String(cb.c.e || "").normalize("NFKC").match(/(?:V|GP)覚醒リンク\s*[:：]\s*(?:バトルゾーンに)?自分の((?:《[^》]+》(?:と|、)?)+)がある時、それら1体ずつとこのクリーチャーを裏返しリンクさせる/) || String(cb.c.e || "").normalize("NFKC").match(/スーパー龍解\s*[:：]\s*自分の((?:《[^》]+》(?:と|、)?)+)がある時、このドラグハートとそれら1つずつを裏返しリンクさせる/); // 続き14：スーパー龍解（龍魂城閣 レッドゥル）
         if (!m) return;
         const names = [...m[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]);
         if (!names.every((nm) => n.z.battle.some((x) => x !== b && n.cards[x] && n.cards[x].up && n.cards[x].n === nm))) return;
@@ -3087,6 +3087,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (g === x || !prev.cards[g] || prev.cards[g].cross !== x || !gc || !gc.c) return;
         eqDestroyWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: g, that: x })), "destroyo", { id: x })));
       });
+    });
+    // 続き14：オーラ：「これを付けたクリーチャーがバトルゾーンを離れた時」（時卍龍 ミラダゲンム。オーラはいっしょに離れている）
+    left.forEach((x) => {
+      const au = prev.z.battle.filter((g) => g !== x && prev.cards[g] && prev.cards[g].aura === x && n.cards[g] && n.cards[g].c);
+      au.forEach((g) => auraTrig(n.cards[g].c, "leave", { n: au.length }).forEach((d) => effs.push(mkEff(g, n.cards[g].n, d.steps.map((y) => ({ ...y, src: d.self ? x : g, that: x })), "leaveo", { id: x }))));
     });
     // オーラ：「これを付けたクリーチャーが破壊された時」（オーラはいっしょに墓地へ行っている：310.8。GRクリーチャーは墓地を経て超GRへ：gto）
     left.forEach((x) => {
@@ -9982,7 +9987,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 表向きにしたカードの確認。残りを並べて戻す手順（カードが見える）が続くときは、確認を省いてその画面で見てもらう（押す回数を減らす）
   const revealGate = (x) => ((x.k === "rest" && (!x.to || x.to === "deck") && !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1)) || x.k === "shuffle") && !x.seen && !!live.current.reveal && live.current.z.look.length > 0;
   const isAuto = (x) =>
-    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
+    x.k === "oseal" || x.k === "unseal" || x.k === "nextred" || x.k === "lunatic" || x.k === "aurasplit" /* 続き14 */ ? true : x.k === "oshv" ? cpuMode : x.k === "strig" && x.decl ? true : x.k === "atkwait" ? cpuMode || !atkCards(live.current).length : x.k === "strigdecl" ? cpuMode : x.k === "zlink" ? cpuMode : revealGate(x) ? false : x.k === "altuse" && !altFeasible({ id: x.src, a: x.a }) ? true : x.k === "shieldstack" && x.target === "self" && !x.may ? true : x.k === "self" && (x.noEtb || x.auto || (x.ifPrev && !x.may && x.to === "grave")) /* 担当 marshal：「〜してもよい。そうしたら、このクリーチャーを破壊する」（絶望神サガ）は聞かずに破壊する */ ? true : x.k === "flipself" ? !x.may : x.k === "rest" ? !(x.to === "deck" && !x.shuffle && live.current.z.look.length > 1) : x.k === "oact" ? !(vs && oppSnap && x.who === "me") : AUTO[x.k] || (["draw", "top", "look", "gr", "tapself", "tapall", "all", "topunder"].includes(x.k) && !x.may);
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
@@ -10337,6 +10342,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = s1.cards[w];
       if (!wc.up || !wc.c || (wc.seal || []).length) return;
       auraAttachWatchers(wc.c).forEach((d) => {
+        if (d.scope === "move") { if (!ids.includes(w) && wc.aura != null && wc.aura !== host) effs.push(mkEff(w, wc.n, [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", only: [host], aura: w, f: {}, cond: `《${wc.n}》を付け替えるクリーチャー` }], "auraon", { id: host })); return; } // 続き14：時卍龍 ミラダゲンム
         if (d.scope === "any") ids.forEach(() => effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "auraon", { id: host })));
         else if (wc.aura === host && !ids.includes(w)) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: host })), "auraon", { id: host }));
       });
@@ -11240,6 +11246,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (/サイキック/.test((fc.c && fc.c.t) || "")) s.awakeL = [...(s.awakeL || []).filter((a) => a.t === s.turn), { t: s.turn, id: x.src }]; // 433：このターン覚醒したサイキック（アンタッチャブル）
         });
         return [];
+      }
+      case "aurasplit": {
+        // 続き14：ΦΦΝ ユリアンラウド：付けたクリーチャーに付いている他のオーラ1枚につきGR召喚し、こうして召喚したGRクリーチャーにそのオーラを1枚ずつ付ける
+        const host = x.that;
+        if (host == null || !s0.cards[host] || zoneOf(s0, host) !== "battle") return [];
+        const others = aurasOn(s0, host).filter((g) => g !== x.src);
+        const effs = [];
+        for (const g of others) {
+          const gr = auraGr();
+          if (gr == null) { flash("超GRにカードがないので、GR召喚できません"); break; }
+          if (opt.auto) effs.push(effFor(gr, "creature"));
+          effs.push(...auraAttach([g], gr, `《${s0.cards[g].n}》を、GR召喚した《${live.current.cards[gr].n}》に付ける`));
+        }
+        return effs.filter(Boolean);
       }
       case "lunatic": {
         // 続き14：ルナティック進化：上の面（c._sw）にして、新しく出たクリーチャーとして「出た時」を使う（他のカードの「出た時」も enterCheck で）
@@ -12907,6 +12927,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：${ids.map((id) => `《${st.cards[id].n}》`).join("")}を《${st.cards[fx.src].n}》にクロスする`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], cross: fx.src })));
         fxRef.current = { ...fxRef.current, moved: ids };
       }
+      return fxNext();
+    }
+    if (x.k === "pick" && x.to === "auraself") {
+      // 続き14：このオーラ（x.aura、なければ x.src）を、選んだクリーチャーに付ける（付け替え。墓地などにあればバトルゾーンに出して付ける）
+      const g = x.aura != null ? x.aura : x.src;
+      const h = ids[0];
+      if (h != null && g != null && live.current.cards[g] && live.current.z.battle.includes(h)) return fxNext([], false, auraAttach([g], h, `効果：《${live.current.cards[g].n}》を《${live.current.cards[h].n}》に付ける`));
       return fxNext();
     }
     if (x.k === "pick" && x.to === "auraon") {
