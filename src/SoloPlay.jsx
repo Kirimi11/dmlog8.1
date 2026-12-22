@@ -10002,7 +10002,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const handRvOf = (x, s0, ids, src) => revealToHand(x, { lookFrom: s0.lookFrom, text: cardTextOf(s0.cards[src] && s0.cards[src].c), faceUp: x.from === "shield" && ids.every((id) => s0.cards[id] && s0.cards[id].up) }); // 担当 reveal
   const untilLook = (x, s0) => {
-        const need = x.n || 1;
+        const need = x.per ? perCount(x.per, s0, x.src) * (x.n || 1) : x.n || 1; // 464：数で決まる（キリコ・ムーン：movedN）
+        if (need <= 0) return [];
         const ids = [];
         const hits = [];
         for (const id of s0.z.deck) {

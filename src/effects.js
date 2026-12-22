@@ -417,6 +417,7 @@ function cleanText0(e) {
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
   t = t.replace(/相手の手札を1枚、見ないで選び、相手はそれを見せる。/g, "【OSHOWRAND】。"); // 464：隠密ピーピング
+  t = t.replace(/バトルゾーンにある自分の他のクリーチャーをすべて数え、好きな順序で山札の一番下に置く。その後、その数の進化ではないクリーチャーが出るまで、自分の山札の上からカードをすべてのプレイヤーに見せる。そのクリーチャーをすべてバトルゾーンに出す。その後、山札をシャッフルする。/g, "【KIRIKOMOON】。"); // 464：真実の神羅 プレミアム・キリコ・ムーン
   t = t.replace(/相手の手札を見る。その中から1枚選び、表向きにシールド化してもよい。/g, "【KAITAI】。"); // 464：密かで華麗なるカイタイ
   t = t.replace(/相手のクリーチャーを1体選ぶ。選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない。/g, "【KOIZA】。"); // 464：地のぬし コイザムライ
   t = t.replace(/そのターン自分のクリーチャーが破壊されていて、自分のマナゾーンに/g, "自分のクリーチャーがそのターン破壊されていて自分のマナゾーンに"); // 464：「ちくしょおおおおおおっー!!」（条件を1つに）
@@ -2951,6 +2952,12 @@ export function parseSentence2(s, ctx) {
     if (/^このターンの後、相手は追加のターンを得る。?$/.test(String(s))) return [{ k: "oxturn", text: "このターンの後、相手は追加のターンを得る" }]; // 464：正体不明
     if (/^【KOIZA】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "lockby", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ。選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない" }]; // 464：地のぬし コイザムライ
     if (/^【KAITAI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: true, may: true, to: "shield", faceUp: true, f: {}, tapf: null, cond: "相手の手札（表向きにシールド化するなら選ぶ）", text: "相手の手札を見る。その中から1枚選び、表向きにシールド化してもよい" }]; // 464：密かで華麗なるカイタイ
+    if (/^【KIRIKOMOON】。?$/.test(String(s))) return [
+      { k: "all", from: "battle", to: "deck", bottom: true, tap: false, may: false, f: { type: "クリーチャー", other: true }, cond: "自分の他のクリーチャー（数えて山札の一番下へ）" },
+      { k: "until", n: 1, per: "movedN", f: { noEvo: true, type: "クリーチャー" }, cond: "進化ではないクリーチャー" },
+      { k: "all", from: "look", to: "battle", tap: false, may: false, onlyMoved: true, f: { noEvo: true, type: "クリーチャー" }, cond: "表向きにした進化ではないクリーチャー" },
+      { k: "rest", to: "deck", bottom: false, shuffle: true, ordered: false },
+    ]; // 464：真実の神羅 プレミアム・キリコ・ムーン
     if (/^【OSHOWRAND】。?$/.test(String(s))) return [{ k: "oact", who: "rand", zone: "hand", n: 1, to: "show", f: {}, cond: "", text: "相手の手札を1枚、見ないで選び、相手はそれを見せる" }]; // 464：隠密ピーピング
     if (/^【JAOUGA】。?$/.test(String(s))) {
       const pl = { k: "plall", from: "grave", to: "deck", bottom: true, shuf: true, text: "墓地のカードをすべてシャッフルして山札の下に置く" };
