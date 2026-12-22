@@ -431,12 +431,19 @@ export function s3OppBuffs(card) {
 
 // バトル中だけ効くパワー：[{ role: "battle"|"block"|"attack"|"attacked", turn, foe（s3Filter）, target, f, power, mult, inf, per, cond, condText, text }]
 const btCache = new Map();
+// 「自分の(他の)Xがバトルする時、そのバトル(の終わりまで|中)、その〜のパワーは+Nされる／を2倍にする」をバトル中のパワーの文に直す
+export function battleTimeBuff(s) {
+  const m = N(s).trim().replace(/。$/, "").match(/^自分の([^、。]{1,16}?)がバトルする時、そのバトル(?:の終わりまで|中)、その(?:クリーチャー|[^、。]{1,10}?)のパワー(?:は\+(\d+)される|を\+(\d+)する|を(\d+)倍にする)$/);
+  if (!m) return s;
+  return m[4] ? `バトル中、自分の${m[1]}のパワーを${m[4]}倍にする` : `バトル中、自分の${m[1]}のパワーを+${m[2] || m[3]}する`;
+}
 export function s3BattleBuffs(card) {
   if (!card || !card.e) return [];
   if (btCache.has(card.e)) return btCache.get(card.e);
   const out = [];
   for (const l0 of linesOf(card)) {
-    for (const s of sentsOf(l0)) {
+    for (const s1 of sentsOf(l0)) {
+      const s = battleTimeBuff(s1); // 続き14：「自分のXがバトルする時、そのバトル中、そのクリーチャーのパワーは+N」→「バトル中、自分のXのパワーを+N」
       // SoloPlay の battleMods がもとから読む文は除く
       if (/^(?:「)?バトル中、このクリーチャーのパワーを\+\d+/.test(s)) continue;
       const h = splitBuff(s.replace(/バトル中のパワー/, "パワー").replace(/^自分のクリーチャーすべての、バトル中の/, "バトル中、自分のクリーチャーすべての").replace(/^自分の([^、。]+?)すべては、バトル中パワー/, "バトル中、自分の$1すべてのパワー"));
@@ -446,8 +453,10 @@ export function s3BattleBuffs(card) {
       let inf = false;
       const xm = rest.match(/^(?:このクリーチャーの)?パワーを(\d+)倍にする$/);
       if (xm) mult = +xm[1];
+      const xm2 = !xm && rest.match(/^(自分の.{1,20}?の)パワーを(\d+)倍にする$/); // 続き14：自分のクリーチャーのパワーを2倍（ゴリオ・ブゴリ）
+      if (xm2) mult = +xm2[2];
       if (/パワーを∞にする/.test(rest)) inf = true;
-      const b = mult || inf ? { target: "self", side: "own", f: null, power: 0 } : bodyOf(rest);
+      const b = xm2 ? { ...(bodyOf(`${xm2[1]}パワーを+1000する`) || {}), power: 0 } : mult || inf ? { target: "self", side: "own", f: null, power: 0 } : bodyOf(rest);
       if (!b || b.side === "opp") continue;
       if (!b.power && !mult && !inf) continue;
       out.push({ role: h.battle, turn: h.turn, foe: h.foe || null, target: b.target, f: b.f, power: b.power, mult, inf, per: h.per, cond: h.cond, neg: h.neg, condText: h.condText, unknown: h.unknown, text: s });

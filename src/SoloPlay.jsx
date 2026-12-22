@@ -866,6 +866,9 @@ function tapInOf(st, bs = {}) {
 }
 // 続き5：《沸天混成 ジョバンセン・ガロウズ》「自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい」（すべて2として数える）
 const jobaOn = (st, mode) => mode === "spell" && st.z.battle.some((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
+// 続き14：《オリジナルグレンオー》など「このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる」
+const originTwo = (c, mode) => !!c && mode !== "spell" && /このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる/.test(String(c.e || "").normalize("NFKC"));
+const isOrigin = (c) => !!c && [c, ...(c.b || [])].some((f) => [].concat((f && f.r) || []).join("・").includes("オリジン"));
 // 続き5：《教化のクリス ハラ＆ミッタ》「このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる」（召喚する時）
 const colorlessPayOnly = (c, mode) => !!c && mode !== "spell" && /このクリーチャーのコストを支払う時、自分のマナゾーンにある無色カードのみタップできる/.test(String(c.e || "").normalize("NFKC"));
 // 続き5：《族長の魂友 ワチャゴナ》「自分のD2フィールドがバトルゾーンにある時、誰もD2フィールドをバトルゾーンに出せない」
@@ -20032,7 +20035,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const crys = parseInt((String(c.c.e || "").normalize("NFKC").match(/水晶ソウル\s*(\d+)/) || [])[1], 10) || 0;
           const jb = jobaOn(st, pay.mode); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
           const mz0 = !!(vs && oppSnap && oppSnap.mz0); // 続き6：相手の《悪魔世界ワルドバロム》（マナの数字が0）
-          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : 1), 0);
+          const og = originTwo(c.c, pay.mode); // 続き14：オリジナル〇〇（召喚する時、オリジンのマナの数字は2）
+          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb || (og && st.cards[m].up !== false && isOrigin(st.cards[m].c)) ? 2 : 1), 0);
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
@@ -20065,7 +20069,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {act &&
                     (() => {
                       const cands = altCands({ id: pay.id, a: act.a });
-                      const full = !act.a.any && pay.sel.length >= act.a.n;
+                      const full = act.a.max ? pay.sel.length >= act.a.max : !act.a.any && pay.sel.length >= act.a.n; // 続き14：max（3枚まで）
                       return (
                         <div style={{ marginTop: 4 }}>
                           <div style={{ fontSize: 12, fontWeight: 700 }}>{act.label}</div>

@@ -102,4 +102,10 @@ ok(/case "outevo": \{[\s\S]{0,1200}stackEvo\(s, nid, \[t\]\)/.test(src), "outevo
 const mg = (E.effectsOf(card("MAX-Gジョラゴン"), "start") || {}).steps || [];
 ok(mg.some((y) => y.k === "giveabil" && y.until === "oppend" && y.ig) && !mg.some((y) => y.k === "opp"), "MAX-Gジョラゴン：マナに置いたジョーカーズの能力をすべて与える");
 ok(/G・G・G：山札の上の《\{st\.cards\[top\]\.n\}》を/.test(src) && /st\.z\.hand\.length <= 1 && st\.z\.deck\.length > 0 && !\(st\.atkN > 0\)/.test(src), "ガンデルン：手札1枚以下・攻撃の前に、山札の上をコストを支払って使う（カードのメニュー）");
+const S3 = await import(new URL("../src/fx/s3.js", import.meta.url).href);
+const gb = S3.s3BattleBuffs(card("ギャノバズガ・ドラゴン")); const gob = S3.s3BattleBuffs(card("ゴリオ・ブゴリ ＜バイラス・ゲイル.Star＞"));
+ok(gb.length === 1 && gb[0].power === 3000 && gb[0].f && gob.length === 1 && gob[0].mult === 2, "バトルする時のパワー（ギャノバズガ +3000・ゴリオ・ブゴリ 2倍）");
+const bz = E.selfReductions(card("ブリザド＝ザルド")).find((r) => r.k === "act"); const tw2 = E.selfReductions(card("トワイライトMk.1 Type ホーガン／「イチバンになってみせる！」")).find((r) => r.k === "act");
+ok(bz && bz.max === 3 && bz.red === 2 && tw2 && tw2.act === "show" && tw2.f.word === "サイバー", "召喚する時の軽減（ブリザド 3枚まで捨てて2ずつ・トワイライト サイバーを見せて1ずつ）");
+ok(/originTwo\(c\.c, pay\.mode\)/.test(src) && /act\.a\.max \? pay\.sel\.length >= act\.a\.max/.test(src), "オリジンのマナの数字2・選べる枚数の上限");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

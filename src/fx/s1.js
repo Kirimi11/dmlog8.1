@@ -15,6 +15,7 @@ import { destroyWatchersB3, graveLeaveB3, shieldLeaveB3, enterNthB3 } from "./b3
 import { shieldLeaveWatchers, oppLossWatchers, drawWatchers } from "./e.js";
 import { selfShieldWatchers } from "./a2.js";
 import { allyEnterOppC4 } from "./c4.js";
+import { s3BattleBuffs } from "./s3.js";
 
 const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
 const zoneIn = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
@@ -99,7 +100,7 @@ export function normS1b(t) {
 
 // ---------- ほかで読んでいる書き方か ----------
 // 状態を見て処理するもの（fx/c5.js の相手のシールドが離れた時・自分のクリーチャーがシールドをブレイクした時）も除く
-const STATE_DONE = [/^相手のシールドが離れた時、(?!.*(?:その|それ|この(?:フィールド|D2)))/, /^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、/];
+const STATE_DONE = [/^このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる/, /^相手のシールドが離れた時、(?!.*(?:その|それ|この(?:フィールド|D2)))/, /^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、/];
 const doneCache = new Map();
 function handledElsewhere(l) {
   if (doneCache.has(l)) return doneCache.get(l);
@@ -116,6 +117,7 @@ function handledElsewhere(l) {
     }
   }
   if (!r && /^この(?:クリーチャー|呪文)を(?:召喚す|唱え)る時、/.test(l)) { try { r = selfReductions(c).some((x) => x.k === "act"); } catch { /* 読めない */ } } // 続き14：召喚する時に戻して・タップしてコストを下げるもの（ジョット・ガン・ジョラゴン）は使う画面の軽減で処理する
+  if (!r && /がバトルする時、そのバトル/.test(l)) { try { r = s3BattleBuffs(c).length > 0; } catch { /* 読めない */ } } // 続き14：バトルする時のパワー
   for (const k of trigKindsS1()) {
     if (r) break;
     try {
