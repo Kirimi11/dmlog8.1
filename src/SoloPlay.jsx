@@ -749,10 +749,19 @@ const discSaveN = (c, inSh) => {
   const m = e.match(/(このクリーチャーがバトルゾーンまたは表向きで自分のシールドゾーンにあれば、)?自分のシールドがブレイクされる時、(?:かわりに)?自分の手札を(\d+)枚捨ててもよい/);
   if (m && (!inSh || m[1])) return { n: +m[2], tap: false };
   if (!inSh && /(?:^|\n)\s*自分のシールドがブレイクされる時、かわりに自分のクリーチャーを1体タップしてもよい/.test(e)) return { n: 1, tap: true };
+  if (!inSh && /(?:^|\n)\s*各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい/.test(e)) return { n: 1, nemes: true }; // 王家の精霊 ネメス・テーベ
   return null;
 };
 // 464：城の置換「この城を付けて要塞化したシールドが（他の城によって要塞化されていなければ）相手のクリーチャーにブレイクされる時、かわりに自分の（他の）シールドを1枚手札に加えてもよい」（ハッスル・キャッスルなど5枚）
 const CASTLE_SW_RX = /この城を付けて要塞化したシールドが(?:他の城によって要塞化されていなければ、そのシールドが)?相手のクリーチャーにブレイクされる時、(?:そのシールドが他の城によって要塞化されていなければ、)?かわりに(?:自分の|他の)シールドを1(?:枚|つ)手札に加えてもよい/;
+// 464：反転する不完全 ギャラクシー「自分のシールドがブレイクされる時、「シールド・ゴー」を持つカードがそのシールドに表向きであれば、そのシールドのかわりに自分の他のシールドを手札に加えてもよい」
+const GALAXY_SW_RX = /自分のシールドがブレイクされる時、「シールド・ゴー」を持つカードがそのシールドに表向きであれば、そのシールドのかわりに自分の他のシールドを手札に加えてもよい/;
+const galaxySw = (s0, sh) => {
+  const has = [sh, ...((s0.cards[sh] && s0.cards[sh].under) || [])].some((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && hasKwLine(s0.cards[x].c, "シールド・ゴー"));
+  if (!has) return null;
+  const g = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && GALAXY_SW_RX.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+  return g == null ? null : g;
+};
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー") || /(?:^|\n)(?:このクリーチャーがバトルゾーンにある間、)?自分のシールドが1枚ブレイクされる(?:時|とき)、かわりにこのクリーチャーを(?:破壊し|自分の墓地に置い)てもよい/.test((c && c.e) || ""); // 301：光封樹・光器ナスターシャ（シールド・セイバーと同じ）
 const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面（再読み込みから続ける）
 // 担当 hunt4：見えないところ同士の動き（山札・シールド→手札、手札→山札・シールドなど）は名前を伏せて「山札から1枚を手札へ」のように送る
@@ -8586,14 +8595,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const swapNoTrig = [];
       if (!go && st.oppAtk && st.oppAtk.castleSw && ids.length) {
         ids = ids.map((id) => {
-          const cs = st.z.battle.filter((b) => st.cards[b].fort === id && st.cards[b].c);
-          if (cs.length !== 1 || !CASTLE_SW_RX.test(String(st.cards[cs[0]].c.e || "").normalize("NFKC"))) return id;
+          const cs0 = st.z.battle.filter((b) => st.cards[b].fort === id && st.cards[b].c);
+          const cs = cs0.length === 1 && CASTLE_SW_RX.test(String(st.cards[cs0[0]].c.e || "").normalize("NFKC")) ? cs0 : galaxySw(st, id) ? [galaxySw(st, id)] : [];
+          if (cs.length !== 1) return id;
           const alt = st.z.shield.find((x) => !ids.includes(x) && !swapNoTrig.includes(x) && !st.z.battle.some((b) => st.cards[b].fort === x));
           if (alt == null) return id;
           swapNoTrig.push(alt);
-          change(`《${st.cards[cs[0]].n}》：要塞化したシールドのかわりに、他のシールドを手札に加える（ブレイクではないのでS・トリガーは使えない）`, () => {});
+          change(`《${st.cards[cs[0]].n}》：${st.cards[cs[0]].fort === id ? "要塞化した" : "「シールド・ゴー」が表向きの"}シールドのかわりに、他のシールドを手札に加える（ブレイクではないのでS・トリガーは使えない）`, () => {});
           return alt;
         });
+      }
+      // 464：煌終龍 サッヴァーク「自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す」
+      if (!go && ids.length && st.z.battle.some((b) => st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(String(st.cards[b].c.e || "").normalize("NFKC")))) {
+        const upSh = ids.filter((id) => [id, ...(st.cards[id].under || [])].some((x) => st.cards[x] && st.cards[x].up));
+        if (upSh.length) {
+          change(`《煌終龍 サッヴァーク》：表向きのカードを含むシールド${upSh.length}つは、ブレイクされるかわりに表向きのカードを裏返す`, (s) => upSh.forEach((id) => [id, ...(s.cards[id].under || [])].forEach((x) => s.cards[x] && s.cards[x].up && (s.cards[x] = { ...s.cards[x], up: false }))));
+          ids = ids.filter((id) => !upSh.includes(id));
+        }
       }
       // 464：海王龍聖ラスト・アヴァタール「自分の最後のシールドがブレイクされる時、カードを1枚引いてから、そのシールドをブレイクする」
       if (!go && ids.length && ids.length >= st.z.shield.length && st.z.deck.length) {
@@ -17273,12 +17291,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   ))}
                   {/* 464：城の置換（ハッスル・キャッスルなど）：使うかを先に選ぶ */}
-                  {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && st.z.battle.filter((id) => st.cards[id].fort != null && st.z.shield.includes(st.cards[id].fort) && st.cards[id].c && CASTLE_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC"))).slice(0, 1).map((id) => (
+                  {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && st.z.battle.filter((id) => st.cards[id].c && ((st.cards[id].fort != null && st.z.shield.includes(st.cards[id].fort) && CASTLE_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC"))) || (st.cards[id].up !== false && !(st.cards[id].seal || []).length && GALAXY_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC")) && st.z.shield.some((x) => galaxySw(st, x) === id)))).slice(0, 1).map((id) => (
                     <div key={`cs${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                       <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[id].n}</b>
-                        <div style={{ color: P.sub }}>要塞化したシールドがブレイクされる時、かわりに他のシールドを手札に加える（S・トリガーは使えない）</div>
+                        <div style={{ color: P.sub }}>{st.cards[id].fort != null ? "要塞化した" : "「シールド・ゴー」が表向きの"}シールドがブレイクされる時、かわりに他のシールドを手札に加える（S・トリガーは使えない）</div>
                       </div>
                       <button disabled={!!st.oppAtk.castleSw} onClick={() => change(`《${st.cards[id].n}》：要塞化したシールドがブレイクされる時、かわりに他のシールドを手札に加える`, (s) => void (s.oppAtk = { ...s.oppAtk, castleSw: true }))} style={sbtn(!st.oppAtk.castleSw)}>
                         {st.oppAtk.castleSw ? "使う予定" : "使う"}
@@ -17289,8 +17307,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && (st.oppAtk.breaks == null ? 1 : st.oppAtk.breaks) > 0 && st.z.shield.length > 0 && [...st.z.battle, ...st.z.shield.filter((x) => st.cards[x].up)].filter((id) => st.cards[id].up !== false && st.cards[id].c && !(st.cards[id].seal || []).length && discSaveN(st.cards[id].c, st.z.shield.includes(id))).map((id) => {
                     const sv = discSaveN(st.cards[id].c, st.z.shield.includes(id));
                     const dn = sv.n;
-                    const ok = sv.tap ? st.z.battle.some((b) => st.cards[b].up !== false && !st.cards[b].tap && isCreature(st.cards[b].c)) : st.z.hand.length >= dn;
-                    const what = sv.tap ? "自分のクリーチャーを1体タップして" : `手札を${dn}枚捨てて`;
+                    const tkN = `${st.turn}:${vsTurnRef.current || "me"}`;
+                    const ok = sv.nemes ? st.z.deck.length > 0 && st.shLeftT !== tkN && st.nemesT !== tkN : sv.tap ? st.z.battle.some((b) => st.cards[b].up !== false && !st.cards[b].tap && isCreature(st.cards[b].c)) : st.z.hand.length >= dn;
+                    const what = sv.nemes ? "（このターンはじめてのブレイクのかわりに）山札の上から1枚を新しいシールドにして" : sv.tap ? "自分のクリーチャーを1体タップして" : `手札を${dn}枚捨てて`;
                     return (
                       <div key={`ds${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                         <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
@@ -17302,12 +17321,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           disabled={!ok}
                           onClick={() => {
                             if (!ok) return;
-                            change(`《${st.cards[id].n}》：${what}、シールド1枚のブレイクを防ぐ`, (s) => void (s.oppAtk = { ...s.oppAtk, breaks: Math.max(0, (s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks) - 1), saved: (s.oppAtk.saved || 0) + 1 }));
-                            queue([mkEff(id, st.cards[id].n, [sv.tap ? { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, cond: "タップする自分のクリーチャー", src: id } : { k: "pick", from: "hand", n: dn, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", src: id }], "discsave")]);
+                            change(`《${st.cards[id].n}》：${what}、シールド1枚のブレイクを防ぐ`, (s) => {
+                              s.oppAtk = { ...s.oppAtk, breaks: Math.max(0, (s.oppAtk.breaks == null ? 1 : s.oppAtk.breaks) - 1), saved: (s.oppAtk.saved || 0) + 1 };
+                              if (sv.nemes && s.z.deck.length) (s.nemesT = tkN), place(s, s.z.deck[0], "shield");
+                            });
+                            if (!sv.nemes) queue([mkEff(id, st.cards[id].n, [sv.tap ? { k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "tap", f: { type: "クリーチャー" }, cond: "タップする自分のクリーチャー", src: id } : { k: "pick", from: "hand", n: dn, upTo: false, may: false, to: "grave", f: {}, cond: "捨てる手札", src: id }], "discsave")]);
                           }}
                           style={sbtn(ok)}
                         >
-                          {sv.tap ? "タップして防ぐ" : "捨てて防ぐ"}
+                          {sv.nemes ? "シールドを置いて防ぐ" : sv.tap ? "タップして防ぐ" : "捨てて防ぐ"}
                         </button>
                       </div>
                     );
