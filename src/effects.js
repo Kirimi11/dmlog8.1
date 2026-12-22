@@ -342,6 +342,7 @@ function cleanText0(e) {
   t = t.replace(/バトルゾーンにある相手のクリーチャーを1体選び、そのクリーチャーとそれにクロスされているクロスギアをすべて持ち主のマナゾーンに置く。/g, "バトルゾーンにある相手のクリーチャーを1体選び、持ち主のマナゾーンに置く。"); // 359：ストマック・ガーデン（クロスギアは相手の画面で外れる）
   t = t.replace(/相手のマナゾーンから進化ではないクリーチャーを1体選び、相手はそれを(?:バトルゾーンに)?出す。/g, "【OZPUT:mana:noevo】。").replace(/進化ではないクリーチャーを1体、相手のマナゾーンから選び、相手はこれをバトルゾーンに出す。/g, "【OZPUT:mana:noevo】。").replace(/クリーチャーを1体、相手の墓地から選んでもよい。そうしたら、相手はそれをタップして出す。/g, "【OZPUT:grave:tapmay】。"); // 360：獰猛なる大地・暴筋の父豹・父なる大地・寄成ギョウ（相手のマナ・墓地から選んで相手が出す）
   t = t.replace(/次の自分のターンのはじめまで、その数字と同じコストの相手のエレメントの能力を無視し、相手はその数字と同じコストの呪文を唱えられない。/g, "次の自分のターンのはじめまで、その数字と同じコストの相手のエレメントの能力を無視する。次の自分のターンのはじめまで、相手はその数字と同じコストの呪文を唱えられない。"); // 361：♪立ち上がる 悪魔に天使 堕ちるかな（呪文の制限は自動）
+  t = t.replace(/相手はそれらのカードと同じコストを持つ自身のクリーチャーをすべて、好きな順序で山札の下に置く。/g, "【LOOKCOSTBOT】。"); // 362：マキシマム・ザ・ジョニー
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -974,6 +975,7 @@ export function matchFilter(f, c, zone) {
   const kIn = (g, lo, hi) => (twK ? faceCosts(c, g.type, g.word) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi));
   if ((f.max != null || f.min != null) && !kIn(f, f.min, f.max)) return false;
   if (f.cpar && (k % 2 === 1 ? 1 : 2) !== f.cpar) return false; // 334：コストが奇数・偶数
+  if (f.costAny && !f.costAny.some((v) => kIn(f, v, v))) return false; // 362：いずれかのコストと同じ
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
@@ -2756,6 +2758,7 @@ export function parseSentence2(s, ctx) {
     if (/^【OSEL】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ。" }]; // 357：選ぶだけ（名前を覚える）
     if (/^【OGRVDECK】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "grave", n: 99, upTo: true, may: true, to: "deck", shuf: true, f: {}, tapf: null, cond: "相手の墓地のカード（好きな数）", text: "相手の墓地のカードを好きな数選び、持ち主の山札に加えてシャッフルする。" }]; // 358
     { const zp = String(s).match(/^【OZPUT:(mana|grave):(noevo|tapmay)】。?$/); if (zp) return [{ k: "oact", who: "me", zone: zp[1], n: 1, upTo: zp[2] === "tapmay", may: zp[2] === "tapmay", to: "none", special: "c7", rop: "zput", ...(zp[2] === "tapmay" ? { tap: true } : {}), f: { type: "クリーチャー", ...(zp[2] === "noevo" ? { noEvo: true } : {}) }, tapf: null, cond: `${zp[2] === "noevo" ? "進化ではない" : ""}クリーチャー（相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}）`, text: `相手の${zp[1] === "mana" ? "マナゾーン" : "墓地"}からクリーチャーを1体選ぶ。相手はそれを${zp[2] === "tapmay" ? "タップして" : ""}出す` }]; } // 360
+    if (/^【LOOKCOSTBOT】。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "deck", bottom: true, f: { type: "クリーチャー", costLook: true }, tapf: null, cond: "表向きにしたカードと同じコストのクリーチャー", text: "表向きにしたカードと同じコストを持つ相手のクリーチャーをすべて、山札の下に置く。" }]; // 362
     if (/^【GRMORE】。?$/.test(String(s))) return [{ k: "gr", n: 1, per: "oppCrMore", may: false }]; // 339
     if (/^【HUMBOLT】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー（表向きでシールド化）", text: "相手のクリーチャーを1体選び、表向きにしてシールド化する。" }, { k: "oact", who: "all", zone: "battle", n: 99, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャーと同じ名前のクリーチャー", text: "それと同じ名前を持つ相手のクリーチャーをすべて表向きにしてシールド化する。" }]; // 338
     { const ou = String(s).match(/^【OSHUP:(noevo)?】。?$/); if (ou) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "shield", faceUp: true, f: { type: "クリーチャー", ...(ou[1] ? { noEvo: true } : {}) }, tapf: null, cond: ou[1] ? "進化ではないクリーチャー" : "クリーチャー", text: `相手の${ou[1] ? "進化ではない" : ""}クリーチャーを1体選び、表向きのまま持ち主のシールドゾーンに置く` }]; }
