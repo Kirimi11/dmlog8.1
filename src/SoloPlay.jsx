@@ -11875,6 +11875,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.myDestT) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const d = !!(S.destNT && S.destNT.k === tk && S.destNT.n > 0); const me = !c.manaEach || c.manaEach.civs.every((cv) => S.z.mana.filter((id) => S.cards[id].c && civsOf(S.cards[id].c).includes(cv)).length >= c.manaEach.n); return neg(d && me); } // 464：このターン、自分のクリーチャーが破壊されていて（マナゾーンに〜のカードがそれぞれN枚以上） // 担当 常在2：このターン、相手のクリーチャーが破壊されている
     if (c.myMaxPow) { const os = vs && oppSnapRef.current; if (!os) return null; const S = s0 || st; const bs = boardStats(S); const mine = Math.max(-1, ...S.z.battle.filter((b) => S.cards[b].up && isCreature(S.cards[b].c)).map((b) => (bs[b] || {}).power || 0)); const theirs = Math.max(-1, ...(os.battle || []).filter((o) => o && o.n && oppCard(o.n) && isCreature(oppCard(o.n))).map((o) => (typeof o.p === "number" ? o.p : 0))); return neg(mine >= 0 && mine > theirs); } // 担当 常在2：自分のクリーチャーのパワーが一番大きい
     if (c.oppSeal) return neg(!!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.sl > 0))); // 担当 常在2：相手の封印
+    if (c.castFrom) { const sc = src != null ? s0.cards[src] : null; return neg(!!sc && (zoneOf(s0, src) === "use" ? sc.uFrom : null) === c.castFrom); } // 続き9：この呪文をどこから唱えたか（魔弾ロマノフ・ストライク）
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
       const ud = src != null && s0.cards[src] ? s0.cards[src].under || [] : [];
       const f = c.underF ? parseFilter(c.underF) : null;
