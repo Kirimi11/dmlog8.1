@@ -4279,6 +4279,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: null }));
       delete c.cross;
       delete c.aura; // オーラ：バトルゾーンを離れたら外れる
+      if (from === "battle") delete c.frz; // 442：離れたら別のカード（400.5）
       delete c.auraQ;
       // 龍解・覚醒した面は、バトルゾーンを離れたら元の面に戻る
       if (c.flipFrom && c.flipFrom.c) {
@@ -4864,7 +4865,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (crUn >= crCap) return;
           crUn++;
         }
-        if (s.cards[id].frz) {
+        if (s.cards[id].frz && typeof s.cards[id].frz === "object") {
+          // 442：相手の《X》がバトルゾーンにある（タップしている）間はアンタップしない（星姫械 レゴミール・フットンダ）。同じ名前のカードで見る
+          const fz = s.cards[id].frz;
+          const os = vs ? oppSnapRef.current : null;
+          if (os && (os.battle || []).some((b) => b && b.n === fz.by && (!fz.tapOnly || b.tap))) return;
+          s.cards[id] = { ...s.cards[id], frz: false };
+        } else if (s.cards[id].frz) {
           // フリーズ：相手の効果でタップされ、次の自分のターンのはじめにアンタップされない（1回だけ）
           s.cards[id] = { ...s.cards[id], frz: false };
           return;
@@ -8013,7 +8020,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     change(`${by}の効果：${names}を${fromT}${m.to === "tap" || m.to === "untap" || m.to === "frz" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
       ids.forEach((id) => {
         if (m.to === "frz") s.cards[id] = { ...s.cards[id], frz: true }; // 担当 常在2：タップはそのまま、次のターンのはじめにアンタップしない（オヴィデンス・メーザー）
-        else if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: true } : {}) };
+        else if (m.to === "tap" || m.to === "untap") s.cards[id] = { ...s.cards[id], tap: m.to === "tap", ...(m.frz ? { frz: m.frz === "src" || m.frz === "srcTap" ? { by: m.by, tapOnly: m.frz === "srcTap" } : true } : {}) }; // 442：「このクリーチャーがある（タップしている）間、アンタップしない」は相手のそのカードがある間
         else if (m.to === "abyss") place(s, id, "abyss", { force: true, noRedir: true, noExl: true }); // 深淵送りは妨げられない
         else place(s, id, m.to, { bottom: m.bottom, ...(m.faceUp ? { faceUp: true } : {}) /* 304：表向きのままシールドに */, ...(m.bl ? { bl: true } : {}) /* 担当 frev：バトルに負けた破壊（状況起因処理） */, ...(from === "hand" && m.to === "grave" ? { h2opp: true, ...(m.h2l ? { h2ok: "last" } : {}) } : {}) /* 担当 handes2：相手の効果で捨てる（ラストルはもう聞いた） */, ...(m.faceUp ? { faceUp: true } : {}), ...(m.faceDown ? { faceDown: true } : {}), ...(m.noStay ? { noStay: true } : {}) /* 担当 leftover-b：相手の鬼槍の一撃の鬼タイム */ });
         if (m.shtop && m.to === "shield" && s.z.shield.includes(id)) { const tg = s.z.shield.find((x) => x !== id); if (tg != null) stackOnShield(s, id, tg, "top", true); } // 担当 qa6：表向きでシールド1つの上に（煌龍 サッヴァーク）
