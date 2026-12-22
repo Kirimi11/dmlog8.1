@@ -3686,6 +3686,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const myTurn = !vs || vsTurn !== "opp";
     const victim = s.cards[id].c;
     if (from === "battle" && !isCreature(victim)) return null;
+    if (from === "battle" && to === "grave" && (s.tmp || []).some((t) => t.id === id && (t.kws || []).includes("破壊される時、墓地に置くかわりにマナゾーンに置く"))) return { a15: null, host: null, dest: { to: "mana" }, msg: `効果で、《${s.cards[id].n}》は墓地に置くかわりにマナゾーンに置く` }; // 422：キリュー・ジルヴェス
     const ws = [];
     ws.push({ w: id, c: s.cards[id].c, mine: true, self: true });
     s.z.battle.forEach((b) => b !== id && s.cards[b].up && s.cards[b].c && !(s.cards[b].seal || []).length && ws.push({ w: b, c: s.cards[b].c, mine: true, cross: s.cards[b].cross === id }));
@@ -9632,6 +9633,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const have = new Set(mine.filter((id) => ty.test(s0.cards[id].c.t || "")).flatMap((id) => bzCivs(s0.cards[id].c)));
       return m[2].split("と").every((v) => have.has(v.trim()));
     }
+    m = c.match(/^自分のマナゾーン(?:のカード)?がすべて(光|水|闇|火|自然)(?:のカード)?なら$/); // 424：アカシック・タレス
+    if (m) return s0.z.mana.length > 0 && s0.z.mana.every((id) => s0.cards[id] && s0.cards[id].c && civsOf(s0.cards[id].c).includes(m[1]));
     m = c.match(/^バトルゾーンに自分の(.+?)のクリーチャーと(.+?)のクリーチャーがそれぞれ(\d+)体以上あれば$/);
     if (m) {
       const n = (v) => mine.filter((id) => isCreature(s0.cards[id].c) && bzCivs(s0.cards[id].c).includes(v)).length;
