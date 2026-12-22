@@ -10539,6 +10539,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cv = new Set(ns.flatMap((n) => (oppCard(n) ? civsOf(oppCard(n)) : [])));
       return s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).some((v) => cv.has(v)));
     }
+    { // 367：このカード（src）・動かしたカードで決まる条件
+      const t = String(text || "").normalize("NFKC");
+      const src = fxRef.current && fxRef.current.src;
+      const sc = src != null ? s0.cards[src] : null;
+      const moved = ((fxRef.current && fxRef.current.moved) || []).filter((id) => s0.cards[id] && s0.cards[id].c);
+      const manaCiv = (cv) => s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv));
+      let m;
+      if ((m = t.match(/^このタマシードが自分の墓地にあり、バトルゾーンに自分のタマシードがあって《([^》]+)》がなければ/))) return src != null && s0.z.grave.includes(src) && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].c && /タマシード/.test(s0.cards[b].c.t || "")) && !s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].n === m[1]);
+      if ((m = t.match(/^このクリーチャーが自分の墓地にあり、自分のマナゾーンに(光|水|闇|火|自然)のカードと(光|水|闇|火|自然)のカードがそれぞれ1枚以上あれば/))) return src != null && s0.z.grave.includes(src) && manaCiv(m[1]) && manaCiv(m[2]);
+      if ((m = t.match(/^自分の墓地にカードが(\d+)枚以上あり、このクリーチャーの名前が《([^》]+)》であれば/))) return s0.z.grave.length >= +m[1] && !!sc && String(sc.n || "").replace(/[=＝]/g, "") === m[2].replace(/[=＝]/g, "");
+      if ((m = t.match(/^その下にコスト(\d+)のクリーチャーがあれば/)) && sc) return [...(sc.under || []), ...(sc.wasU || [])].some((u) => s0.cards[u] && s0.cards[u].c && isCreature(s0.cards[u].c) && costOf(s0.cards[u].c) === +m[1]);
+      if ((m = t.match(/^(?:タップしたカードが)?すべて(光|水|闇|火|自然)のカードであれば/)) && moved.length) return moved.every((id) => civsOf(s0.cards[id].c).includes(m[1]));
+      if ((m = t.match(/^こうして手札に加えたカードが(光|水|闇|火|自然)で、自分のマナゾーンに(光|水|闇|火|自然)文明があれば/)) && moved.length) return moved.some((id) => civsOf(s0.cards[id].c).includes(m[1])) && manaCiv(m[2]);
+    }
     return null;
   };
   const condEval = (text, id, s0 = live.current) => {
