@@ -9849,7 +9849,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { flipcross: 1, peekdraw: 1, osealsel: 1, zgk: 1, pertapsh: 1, matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11294,6 +11294,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const n = vsPeekRef.current.filter((nm) => nm && oppCard(nm) && matchFilter(x.f || {}, oppCard(nm))).length;
         if (!n) return flash(`${x.cond || "当てはまるカード"}がなかったので、引きません`, 2500), [];
         return [{ k: "draw", n, may: true, upTo: true, src: x.src }];
+      }
+      case "flipcross": { // 続き7：魔導の剣聖など「このクリーチャーを《X》側に裏返し、そのクリーチャー（出たクリーチャー）にクロスしてもよい」
+        const fc = s0.cards[x.src];
+        const host = x.that != null ? x.that : fxRef.current && fxRef.current.by ? fxRef.current.by.id : null;
+        const other = oppCard(x.name);
+        if (!fc || !other || !s0.z.battle.includes(x.src) || host == null || !s0.z.battle.includes(host) || host === x.src) return flash("クロスできるクリーチャーがいないので、裏返しません", 2500), [];
+        change(`効果：《${fc.n}》を《${other.n}》側に裏返し、《${s0.cards[host].n}》にクロス`, (s) => {
+          s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c }, cross: host, tap: false };
+        });
+        return [];
       }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;

@@ -2682,6 +2682,7 @@ function parseSentenceCore(s0, ctx) {
     if ((q = s.match(/^相手のコスト(\d+)のエレメントの能力を、次の自分のターンのはじめまで無視する。?$/))) return [{ k: "oact", who: "all", zone: "battle", n: 99, may: false, to: "tmp", power: 0, until: "mystart", f: { min: +q[1], max: +q[1] }, tapf: null, cond: `コスト${q[1]}のエレメント`, note: "能力をすべて無視する", text: `次の自分のターンのはじめまで、相手のコスト${q[1]}のエレメントの能力を無視する` }]; // 続き7：♪立ち上がる 悪魔に天使 堕ちるかな（宣言した数字で読み直す）
     if (/^【PEEKDRAW】。?$/.test(s)) return [{ k: "peekdraw", f: { declK: true }, cond: "カード", text: "見た相手の手札のうち、選んだ数字と同じコストのカード1枚につき、カードを1枚引いてもよい" }]; // 続き7：超次元キラーメガネ・ホール（declare で f をコストに置きかえる）
     if (/^相手は金の宝袋を\d+つGETする。?$/.test(s)) return [{ k: "note", text: "（相手は金の宝袋をGETする：ゲームの処理はありません）" }]; // 続き7：光器トリプリカ（イベントのカード。宝袋はゲームの中にない）
+    if ((q = s.match(/^このクリーチャーを《([^》]+)》側に裏返し、そのクリーチャーにクロスしてもよい。?$/))) return [{ k: "flipcross", name: q[1], may: true, text: `このクリーチャーを《${q[1]}》側に裏返し、そのクリーチャーにクロスする` }]; // 続き7：魔導の剣聖・魔導器プロテクト（サイキックのクロスギア面）
     if (/^【JORA】。?$/.test(s)) return [{ k: "jora", text: "相手のクリーチャーがそのバトルに負けたら、それと同じコストの相手のクリーチャーをすべて山札の一番下へ" }]; // 続き7
     if (/^【JINGI】。?$/.test(s)) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "sel", f: { type: "クリーチャー" }, cond: "自分のクリーチャー" }, { k: "jingi", text: "相手は自身のクリーチャーを1体選び、選んだ自分のクリーチャーとバトルさせる" }]; // 続き7：仁義無き戦い（SoloPlay：相手の画面で相手が選んでバトル）
     if ((q = s.match(/^【CIVSLAY:(光|水|闇|火|自然)】。?$/))) { // 続き7：道連人形スイムチャッピー（自分の分はここで、相手の分は相手の画面で）
