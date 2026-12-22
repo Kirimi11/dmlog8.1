@@ -410,7 +410,7 @@ function bind(steps, w, that, s) {
       const nm = that != null && s && s.cards[that] ? s.cards[that].n : "カード";
       return { ...y, thatPick: undefined, only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
     }
-    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that }; // 続き13
+    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that, thatSrc: true }; // 続き13
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
 }

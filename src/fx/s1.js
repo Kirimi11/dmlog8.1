@@ -360,6 +360,7 @@ export function s1Watchers(card) {
       const head = body.replace(/、?(?:その後、)?次の(?:うち|中から)[^。]*。?$/, "");
       steps = [...(head && head !== body ? bodySteps(head.replace(/し$/, "する") + "。", opp) : []), { k: "modes", n: mm ? NUM(mm[1]) || 1 : 1, text: body, options: opts.map((o) => ({ text: o, steps: bodySteps(o, opp) })) }];
     } else steps = bodySteps(body, opp);
+    if (d.ev === "enter" && /^そのクリーチャーとパワーが同じ相手のクリーチャーを1体破壊する。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", dyn: { key: "peq", srcPower: true } }, tapf: null, cond: "出たクリーチャーとパワーが同じ相手のクリーチャー", text: "出たクリーチャーとパワーが同じ相手のクリーチャーを1体破壊する", onThat: true }]; // 続き14：邪眼皇弟アウグストIII世
     if (d.ev === "enter" && /^相手のクリーチャーを1体選び、出たクリーチャーとバトルさせてもよい。?$/.test(body)) steps = [{ k: "selThat" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体まで選び、出たクリーチャーとバトルさせる" }]; // 続き14：ゾルゲXIII・三代目 D ソウル B
     if (d.ev === "enter" && /^そのクリーチャーよりコストが小さい、/.test(body)) steps = steps.map((y) => (y.k === "pick" && y.f && y.f.dyn && (y.f.dyn.cnt || [])[0] === "movedCost" ? { ...y, f: { ...y.f, dyn: { ...y.f.dyn, cnt: ["srcCost"] } }, onThat: true } : y)); // 続き14：出たクリーチャーよりコストが小さい（死神ギガアニマ）
     { const lt = (d.ev === "odestroy" || d.ev === "oleave") && body.match(/^それよりコストが小さいクリーチャーを1体、自分の(墓地|マナゾーン|手札)から(?:バトルゾーンに)?出(す|してもよい)。?$/); // 続き14：採菌医 ウォンド（破壊されたクリーチャーよりコストが小さい）
@@ -403,7 +404,7 @@ function bind(steps, w, that, s) {
     }
     if (y.k === "borrow" && y.ref === "prev" && that != null) return { ...y, ref: "list", ids: [that], src: w, that }; // 担当 tail1：「その〜の出た時の能力」＝出来事のカード（滝水仙人）
     if (y.k === "selThat") return that != null ? { k: "selid", id: that, src: w, that } : { k: "note", text: "（出たクリーチャーがわからないので飛ばします）", src: w }; // 続き14：出たクリーチャーを選んだことにする（このあと fighter: moved）
-    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that }; // 続き13：出来事のカードを src に（srcCost で比べる）
+    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that, thatSrc: true }; // 続き13：出来事のカードを src に（srcCost で比べる）
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
 }

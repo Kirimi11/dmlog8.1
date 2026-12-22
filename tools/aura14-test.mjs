@@ -136,4 +136,6 @@ const lh = B.bswapRule(card("ラブリー・ハート")); const pao = S1.s1Watch
 ok(lh && lh.foe === "hand" && pao && pao.steps[1].tapf === "untapped" && pao.steps[2].k === "tapself", "ラブリー・ハート（バトルのかわりに戻す）・ベイB（自然を払ってアンタップ）");
 const hp = S5.s5Watchers(card("漲る混沌 ハッポウマントラ"))[0]; const fio = S5.s5Watchers(card("Dの森域 フィオナ・ザ・ハート"))[0]; const rp = S1.s1Watchers(card("ルツパーフェ・パンツァー"));
 ok(hp && hp.steps[0].onThat && hp.steps[0].kws[0] === "スレイヤー" && fio && fio.steps[2].op === "oppAtkStop" && rp.length === 2 && rp[1].how === "手札以外のゾーンから", "ハッポウマントラ・フィオナ・ザ・ハート・ルツパーフェ");
+const ag = S1.s1Watchers(card("邪眼皇弟アウグストIII世"))[0];
+ok(ag && ag.steps[0].f.dyn.key === "peq" && /x\.thatSrc && x\.src != null/.test(src), "アウグストIII世：出たクリーチャーとパワーが同じ相手を破壊（出来事のカードと比べる）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

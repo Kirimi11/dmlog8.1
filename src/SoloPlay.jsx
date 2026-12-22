@@ -10821,7 +10821,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       y.f = { ...rest, civ: sc ? civsOf(sc.c) : [] };
     }
     if (x.f && x.f.qa7Atk) { y = qa7AtkDyn(y, s0, f, costOf); if (!y) return flash(`${x.cond || "効果"}：攻撃しているクリーチャーがわからないので飛ばします`, 3000), null; } // 担当 qa7：攻撃しているクリーチャーよりコストが小さい
-    if ((x.f && x.f.dyn) || x.dynPow) return fxaDyn(y, fxaApi((f && f.src) || x.src));
+    if ((x.f && x.f.dyn) || x.dynPow) return fxaDyn(y, fxaApi(x.thatSrc && x.src != null ? x.src : (f && f.src) || x.src)); // 続き14：thatSrc（出来事のカードと比べる：s1・s5 の onThat）
     return y;
   };
   // 「唱えた後、墓地に置くかわりに〜」：この呪文なら、あとの「唱えた呪文を墓地へ」の行き先を変える（S・トリガーなどで、もう墓地にあればいま動かす）。

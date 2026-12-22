@@ -55,8 +55,8 @@ export function fxaDyn(x, api) {
       return null;
     }
     v += d.add || 0;
-    y.f = d.key === "eq" ? { ...rest, min: v, max: v } : { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v, ...(d.srcPower ? { other: true } : {}) }; // 「このクリーチャーより」：自分自身は含まない／担当 常在2：eq＝同じコスト
-    y.cond = `${x.cond || ""}（${d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : d.key === "eq" ? `コスト${v}` : `コスト${v}以下`}）`;
+    y.f = d.key === "peq" ? { ...rest, pmin: v, pmax: v } : d.key === "eq" ? { ...rest, min: v, max: v } : { ...rest, [d.key]: d.key === "max" && rest.max != null ? Math.min(rest.max, v) : v, ...(d.srcPower ? { other: true } : {}) }; // 「このクリーチャーより」：自分自身は含まない／担当 常在2：eq＝同じコスト
+    y.cond = `${x.cond || ""}（${d.key === "peq" ? `パワー${v}` : d.key === "pmax" ? `パワー${v}以下` : d.key === "min" ? `コスト${v}以上` : d.key === "eq" ? `コスト${v}` : `コスト${v}以下`}）`;
   }
   if (x.dynPow) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
