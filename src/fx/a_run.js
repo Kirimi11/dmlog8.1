@@ -326,7 +326,7 @@ export function fxaRun(x, api) {
     case "declName": {
       // 担当 常在2：「カード名を1つ選んで言う」：選んだ名前を覚えておく（続く手順の f.memoName で使う）
       if (api.setMemo) api.setMemo("declName", x.name || "");
-      api.change(`効果：カード名《${x.name}》を選んで言う`, () => {});
+      api.change(`効果：カード名《${x.name}》を選んで言う`, (s) => { if (x.keep && x.src != null && s.cards[x.src]) s.cards[x.src] = { ...s.cards[x.src], declN: x.name || "" }; }); // 続き12：keep（エモーショナル・ハードコア：このクリーチャーが覚える）
       return [];
     }
     case "underRnd": {
