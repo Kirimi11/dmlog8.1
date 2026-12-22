@@ -489,6 +489,7 @@ function cleanText0(e) {
   t = t.replace(/このクリーチャーが「ビビッドロー」能力を使って(?:バトルゾーンに)?出た時、/g, "このクリーチャーが出た時、このクリーチャーをビビッドローで出していれば、"); // 272：劇場戦艦 カァテンコヲル
   t = t.replace(/(相手の[^、。]{0,12}クリーチャーを1体選ぶ。)相手はそのクリーチャーを、自身の山札の上または下のどちらかを選んで置く。/g, "$1相手はそれを山札の上か下に置く。"); // 276：無量大龍 ノヴェ・シエントス
   t = t.replace(/プレイヤーを一人選ぶ。そのプレイヤーは、自分自身のマナゾーンから好きなカードを2枚選び、手札に戻す。/g, "【PLMANAH2】。").replace(/プレイヤーを1人選ぶ。そのプレイヤーは自分自身の山札の上から1枚目を、一番下に置く。/g, "【PLTOPBOT】。"); // 301：アドミラル・クイーン・ラグーン・マーメイド
+  t = t.replace(/各プレイヤーは、墓地のクリーチャーをすべて持ち主の手札に戻す。/g, "自分の墓地にあるクリーチャーをすべて手札に戻す。相手は自身の墓地のクリーチャーをすべて手札に戻す。"); // 302：煉獄の開放
   t = t.replace(/パワーの一番(小さ|大き)な/g, "パワーが一番$1い"); // 300：恐怖の影スクリーム・アサシン
   t = t.replace(/バトルゾーンに相手の([^、。]{1,20}?)が1体も(?:無|な)ければ、/g, "相手の$1が1体もなければ、").replace(/相手は自分自身のタップされていないクリーチャーを/g, "相手は自身のアンタップしているクリーチャーを"); // 300：闘流星ナイトスクリーマー
   t = t.replace(/相手のパワー(\d+)以下のクリーチャーを1体破壊する。(バトルゾーンに自分の、[^。]+?クリーチャー)があれば、相手のクリーチャーを、パワー\d+以下を1体のかわりに、パワーの合計が(\d+)以下になるように好きな数選び、破壊する。/g, "$2がなければ、相手のパワー$1以下のクリーチャーを1体破壊する。$2があれば、パワーの合計が$3以下になるよう、相手のクリーチャーを好きな数選び、破壊する。"); // 300：戦極無双
@@ -686,10 +687,12 @@ export function parseFilter(phrase) {
   take(/名前が《([^》]+)》(?:で)?(?:は)?ない、?/, (m) => (f.notName = m[1]));
   take(/(?:^|、)(クリーチャー|呪文)で(?:は)?(?:ない|なく)、?/, (m) => (f.notType = m[1]));
   // 「パワーが一番小さい」：その中で一番小さい（大きい）もの（盤面全体で比べる：SoloPlay の pext）
-  p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)(?:にある|の(?=.))/, "");
+  p = p.replace(/^(?:マナゾーン|バトルゾーン|墓地)にある/, "").replace(/^バトルゾーンの(?=.)/, ""); // 302：「墓地の〜」「マナゾーンの〜」は消さない（場所を取り違えるので）
   if (p === "もう" || p === "残り") return {};
   // 298：「そのクリーチャーよりコストが小さい〜」「それよりコストが1大きい〜」「このクリーチャー以下のコストの〜」：動かしたカード（この＝このカード）のコストと比べる
   {
+    const cq = p.match(/^(?:その)?(?:クリーチャー|カード|エレメント)のコスト以下の、?(.+)$/);
+    if (cq) { const g = parseFilter(cq[1]); if (!g.loose) return { ...g, dyn: { key: "max", cnt: ["movedCost"] } }; } // 302：「そのクリーチャーのコスト以下の、〜」（刀志猫のプワソン）
     const cm = p.match(/^(この|その|それ)?(?:クリーチャー|タマシード|カード|エレメント)?(?:より(?:コストが(小さい|大きい|(\d+)大きい|(\d+)小さい))|(以下|以上)のコストの)、?(.+)$/);
     if (cm && (cm[1] || /^(?:クリーチャー|タマシード|カード|エレメント)/.test(p))) {
       const g = parseFilter(cm[6]);
@@ -815,6 +818,7 @@ export function parseFilter(phrase) {
   if (any.some((x) => x.bad)) f.loose = true; // 読み取れない条件が残った：絞り込まない
   else if (any.length === 1) Object.assign(f, any[0]);
   else if (any.length > 1) f.any = any;
+  if (f.word && /^(?:種族|文明|名前|コスト|パワー|他|バトルゾーン|マナゾーン)$/.test(f.word)) f.loose = true; // 302：読み残しの言葉は「条件があいまい」にする
   return f;
 }
 
@@ -2092,7 +2096,7 @@ function parseSentenceCore(s0, ctx) {
   }
   // 「コスト4以下のドラグハートを1枚、自分の超次元ゾーンからバトルゾーンに出す」（超次元ゾーンから出す）
   {
-    const mh = s.match(/^(コスト\d+以下の[^。]*?)を(\d+)(?:枚|体|つ)(まで)?、?自分の超次元ゾーンから(?:バトルゾーンに)?出(?:す|してもよい)。?$/);
+    const mh = s.match(/^(コスト\d+以下の[^。]*?|それよりコストが小さい[^、。]*?)を(\d+)(?:枚|体|つ)(まで)?、?自分の超次元ゾーンから(?:バトルゾーンに)?出(?:す|してもよい)。?$/); // 302：「それよりコストが小さい〜」も
     if (mh) return [{ k: "pick", from: "hyper", n: +mh[2], upTo: !!mh[3], may: /してもよい|まで/.test(s), to: "battle", f: parseFilter(mh[1]), cond: mh[1] }];
   }
   // 「プレイヤーを1人選ぶ。そのプレイヤーは自身の墓地をシャッフルし、山札の下に置く。」（パーリ騎士の心絵）
@@ -2829,6 +2833,17 @@ function selNoteFix(r) {
     return m && usesMoved(r[i + 1]) ? { k: "pick", from: "battle", n: +m[2], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: { type: "クリーチャー" }, cond: `自分の${m[1] || ""}クリーチャー` } : x;
   });
 }
+// 302：parseFilter が「アンタップしている」「タップしている」を f.tapS にしたとき、手順の tapf にも入れる（tapf を見るところすべてで効くように）
+function tapSFix(r) {
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (o.f && o.f.tapS && !o.tapf) o.tapf = o.f.tapS;
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v);
+  };
+  walk(r);
+  return r;
+}
 function declNameFix(r) {
   if (!Array.isArray(r) || !r.some((x) => x && x.declName)) return r;
   return r.map((x) => (x && x.f && x.f.name === "【DECL】" ? { ...x, f: (({ name, ...o }) => ({ ...o, memoName: true }))(x.f) } : x)).map((x) => (x && x.k === "pick" && x.f && x.f.loose && /^選んだ(?:名前の|名前を持つ)?カード/.test(x.cond || "") ? { ...x, f: { memoName: true } } : x));
@@ -2839,7 +2854,7 @@ export function parseBody(text) {
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
   if (bj) return bj;
-  return grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7)))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  return tapSFix(grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
 }
 function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));

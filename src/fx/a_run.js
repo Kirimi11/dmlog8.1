@@ -47,6 +47,7 @@ export function fxaDyn(x, api) {
     const { dyn, ...rest } = x.f;
     let v = null;
     if (d.srcPower) v = api.s0.z.battle.includes(api.src) ? powOf(api, api.s0, api.src) : null;
+    else if (Array.isArray(d.cnt) && d.cnt.length === 1 && d.cnt[0] === "movedCost" && !((api.cur && api.cur.moved) || []).length && x.that != null && api.s0.cards[x.that]) v = parseInt(String(api.s0.cards[x.that].c && api.s0.cards[x.that].c.k || "0").replace(/[^\d]/g, ""), 10) || 0; // 302：「それより」＝きっかけになったカード（動かしたカードがないとき）
     else v = countDyn(d.cnt, api);
     if (v == null) {
       api.flash(`${x.text || x.cond || "効果"}：${d.srcPower ? "このクリーチャーがバトルゾーンにない" : "相手のカードの枚数がわからない（一人回し）"}ので飛ばします`, 3500);
