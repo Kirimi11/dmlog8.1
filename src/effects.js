@@ -417,6 +417,7 @@ function cleanText0(e) {
   t = t.replace(/(この2体をバトルさせる。)その後、そのアウトレイジを破壊する。/g, "$1その後、こうして出したクリーチャーを破壊する。"); // 436：秘拳カツドン破
   t = t.replace(/今のターンが相手のターンなら、残りのターンをとばす。/g, "【OPPSKIP】。"); // 436：ルシファー
   t = t.replace(/相手の手札を1枚、見ないで選び、相手はそれを見せる。/g, "【OSHOWRAND】。"); // 464：隠密ピーピング
+  t = t.replace(/相手の手札を見る。その中から1枚選び、表向きにシールド化してもよい。/g, "【KAITAI】。"); // 464：密かで華麗なるカイタイ
   t = t.replace(/相手のクリーチャーを1体選ぶ。選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない。/g, "【KOIZA】。"); // 464：地のぬし コイザムライ
   t = t.replace(/そのターン自分のクリーチャーが破壊されていて、自分のマナゾーンに/g, "自分のクリーチャーがそのターン破壊されていて自分のマナゾーンに"); // 464：「ちくしょおおおおおおっー!!」（条件を1つに）
   t = t.replace(/(^|[、。\n])相手の山札の上から(\d+)枚を墓地に置かせ(る|てもよい)。/g, (m0, p, n, e) => `${p}相手は自身の山札の上から${n}枚を墓地に置${e === "る" ? "く" : "いてもよい"}。`); // 464：堕天左神エレクトラグライド
@@ -2949,6 +2950,7 @@ export function parseSentence2(s, ctx) {
     if (/^このターン、このクリーチャーがブレイクしたシールドの「S・トリガー」を相手は使えない。?$/.test(String(s))) return [{ k: "grant", target: "self", f: null, until: "turn", text: "このターン、このクリーチャーがブレイクしたシールドの「S・トリガー」を相手は使えない", power: 0, kws: ["ブレイクしたシールドのS・トリガー禁止"], bplus: 0 }]; // 464：覇竜凰ドルザバード（SoloPlay の攻撃で nstb を送る）
     if (/^このターンの後、相手は追加のターンを得る。?$/.test(String(s))) return [{ k: "oxturn", text: "このターンの後、相手は追加のターンを得る" }]; // 464：正体不明
     if (/^【KOIZA】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "lockby", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体選ぶ。選んだクリーチャーとこのクリーチャーが両方バトルゾーンにある間、それらは攻撃もブロックもできない" }]; // 464：地のぬし コイザムライ
+    if (/^【KAITAI】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "hand", look: true, n: 1, upTo: true, may: true, to: "shield", faceUp: true, f: {}, tapf: null, cond: "相手の手札（表向きにシールド化するなら選ぶ）", text: "相手の手札を見る。その中から1枚選び、表向きにシールド化してもよい" }]; // 464：密かで華麗なるカイタイ
     if (/^【OSHOWRAND】。?$/.test(String(s))) return [{ k: "oact", who: "rand", zone: "hand", n: 1, to: "show", f: {}, cond: "", text: "相手の手札を1枚、見ないで選び、相手はそれを見せる" }]; // 464：隠密ピーピング
     if (/^【JAOUGA】。?$/.test(String(s))) {
       const pl = { k: "plall", from: "grave", to: "deck", bottom: true, shuf: true, text: "墓地のカードをすべてシャッフルして山札の下に置く" };

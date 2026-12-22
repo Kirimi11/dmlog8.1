@@ -7984,6 +7984,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`${by}の効果：${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}は、相手の《${m.by}》と両方バトルゾーンにある間、攻撃もブロックもできない`, (s) => ids.forEach((id) => s.cards[id] && (s.cards[id] = { ...s.cards[id], lockBy: m.by })));
       return;
     }
+    // 464：相手の効果で、マナゾーンのカードを裏向きにする（「胡乱」の頂天 クリス＝ビュート）
+    if (m.to === "facedown") {
+      const fd = ids.filter((id) => live.current.z.mana.includes(id) && live.current.cards[id].up !== false);
+      if (fd.length) change(`${by}の効果：マナゾーンの${fd.map((id) => `《${live.current.cards[id].n}》`).join("")}を裏向きにする`, (s) => fd.forEach((id) => (s.cards[id] = { ...s.cards[id], up: false })));
+      return;
+    }
     // 464：選ばれたカードを見せるだけ（隠密ピーピング）
     if (m.to === "show") {
       change(`${by}の効果：選ばれた${from === "hand" ? "手札" : "カード"}を見せる（${ids.map((id) => `《${live.current.cards[id].n}》`).join("")}）`, () => {});

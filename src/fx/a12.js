@@ -69,7 +69,7 @@ export function extra_a12(s0) {
     return [
       { k: "pick", from: "mana", n: 2, upTo: true, may: false, to: "sel", f: {}, cond: "裏向きにする自分のマナゾーンのカード（2枚まで）" },
       { k: "fxa", op: "a12faceDown", text: "選んだ自分のマナゾーンのカードを裏向きにする" },
-      { k: "opp", text: "相手のマナゾーンにあるカードを2枚まで選び、裏向きにする" },
+      { k: "oact", who: "me", zone: "mana", n: 2, upTo: true, may: false, to: "facedown", f: {}, tapf: null, cond: "相手のマナゾーンのカード（2枚まで）", text: "相手のマナゾーンにあるカードを2枚まで選び、裏向きにする" }, // 464
     ];
 
   if (s === "【A12:BIG5】") {
