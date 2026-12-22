@@ -10296,6 +10296,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const perCount = (p, s0, src) => {
     if (!p) return 1;
     const sc = src && s0.cards[src];
+    if (p === "dynamo") return new Set((s0.tmp || []).filter((t) => t && t.text === "ダイナモ").map((t) => t.ref)).size; // 続き8：このターン「ダイナモ」能力を使うためにタップした自分のダイナモ（電脳鉄人センジュオー）
     if (p === "oppSelPow") { const on = ((fxRef.current && fxRef.current.oppSel) || [])[0]; const oc = on ? oppCard(on) : null; return oc ? parseInt(String(oc.p || "0").replace(/[^\d]/g, ""), 10) || 0 : null; } // 375：選んだ相手のクリーチャーのパワー
     if (typeof p === "string" && p.startsWith("peekNotType:")) { const w = p.slice(12); return (vsPeekRef.current || []).map((o) => (o && typeof o === "object" ? o.n : o)).filter((n) => n && oppCard(n) && !String(oppCard(n).t || "").includes(w)).length; } // 426：ゴスペル
     if (typeof p === "string" && p.startsWith("peekType:")) { const w = p.slice(9); return (vsPeekRef.current || []).map((o) => (o && typeof o === "object" ? o.n : o)).filter((n) => n && oppCard(n) && String(oppCard(n).t || "").includes(w)).length; } // 383：相手が見せた手札の呪文（クリーチャー）の数
@@ -10724,6 +10725,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else ids = s0.z.battle.filter((id) => (x.target === "all" || id !== x.src) && s0.cards[id].up && isCreature(s0.cards[id].c) && matchFilter(x.f || {}, s0.cards[id].c, "battle"));
         ids = ids.filter((id) => s0.z.battle.includes(id) && s0.cards[id].up && isCreature(s0.cards[id].c));
         if (!ids.length) return flash(`覚えておく効果：${x.text}`, 4000), [];
+        if (x.perK) { const k = perCount(x.perK, s0, x.src); if (!k) return flash(`${x.text}：数えるものがないので何もしません`, 3000), []; x = { ...x, bplus: (x.bplus || 0) * k, power: (x.power || 0) * k, text: `${x.text}（${k}つ）` }; } // 続き8：「〜1体につき」の付与（センジュオー）
         const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}に「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
           s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: x.power || 0, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
