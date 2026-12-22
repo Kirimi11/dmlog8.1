@@ -483,7 +483,7 @@ export function fxc7Run(x, api) {
       vcharonDo(s0, api, "効果");
       return [];
     case "atkwatch": // 323：このターンの間、クリーチャーが攻撃するたびに使う（SoloPlay の attack）
-      api.change(`効果：${x.text}`, (s) => (s.atkW = [...(s.atkW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, kind: x.kind, steps: x.steps || [], name: x.srcName || "効果" }]));
+      api.change(`効果：${x.text}`, (s) => (s.atkW = [...(s.atkW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, kind: x.kind, ...(x.f ? { f: x.f } : {}), steps: x.steps || [], name: x.srcName || "効果" }]));
       return [];
     case "deswatch": // 322：このターンの間、相手のクリーチャーが破壊されるたびに手順を使う（SoloPlay の oppLossFx）
       api.change(`効果：${x.text}`, (s) => (s.desW = [...(s.desW || []).filter((w) => w.t === s.turn), { t: s.turn, o: !!api.oppNow, steps: x.steps || [], name: x.srcName || "効果" }]));

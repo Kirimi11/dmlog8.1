@@ -6506,7 +6506,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (opt.auto) { // 323：このターンの間の「クリーチャーが攻撃する時」（調和と暴動の混乱・響唱呪文「竜炎の拳！」）
       const s1 = live.current;
-      (s1.atkW || []).filter((w) => w.t === s1.turn && !!w.o === (!!vs && vsTurnRef.current === "opp")).forEach((w) => {
+      (s1.atkW || []).filter((w) => w.t === s1.turn && !!w.o === (!!vs && vsTurnRef.current === "opp") && (!w.f || (s1.cards[id] && matchFilter(w.f, s1.cards[id].c, "battle")))).forEach((w) => {
         if (w.kind === "endKill") afterAtkRef.current = [...afterAtkRef.current, { id, to: "grave", turn: `${s1.turn}:${vsTurnRef.current || "me"}` }];
         else if (w.steps && w.steps.length) queue([mkEff(id, w.name, w.steps.map((y) => ({ ...y, src: id })), "attack")]);
       });
