@@ -113,4 +113,9 @@ ok(tk.length === 1 && tk[0].mult === 2 && sz && sz.min === 2 && sz.f.word === "�
 ok(/isOrigin\(st\.cards\[m\]\.c, og\.w\) \? og\.n/.test(src) && /r\.a\.min > 1/.test(src), "ゴッド・ドラゴンのマナの数字・軽減の下限");
 ok(/攻撃をブロックした時、バトルは行われない\/\.test/.test(src) && /攻撃がブロックされた場合、バトルは行われない\/\.test/.test(src), "ブロックしてもバトルしない（チーキ・クーレ・ピーカプ・リザード）");
 ok(S7.s7Rules(card("爆革命 グレンモルト")).some((x) => x.k === "guard" && x.may) && /クリーチャーにバトルさせてもよい\/\) \|\| \[\]\)\[1\]/.test(src), "かわりにバトル（グレンモルト・ムーンベル シアン）");
+const S1 = await import(new URL("../src/fx/s1.js", import.meta.url).href);
+const ym = S1.s1Watchers(card("サイコメトラー ヤミカバチ"))[0]; const ast = S1.s1Watchers(card("天恵の精霊アステリア"))[0]; const dor = S1.s1Watchers(card("宣凶師ドロシア"))[0];
+ok(ym && ym.nthMin === 2 && ym.steps[0].k === "draw" && ast && ast.noStart && ast.steps[0].k === "draw" && dor && dor.each && dor.steps[0].k === "draw", "相手が引いた時（ヤミカバチ・アステリア）・捨てた枚数引く（ドロシア）");
+const kj = S1.s1Watchers(card("ベイB クッジャ")).find((w) => w.ev === "enter");
+ok(kj && kj.once === "each" && kj.steps[0].from === "mana", "ベイB クッジャ：はじめてミルクボーイを召喚した時、マナを1枚アンタップ");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

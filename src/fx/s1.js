@@ -159,6 +159,7 @@ const HEADS = [
   [/^自分の(エレメント)が(?:バトルゾーンに)?出た時/, (m) => ({ ev: "enter", mine: true, what: m[1], how: "" })],
   // カードを引いた時
   [/^(?:自分(?:が|は)、?)?(?:各ターン(?:の|、)?)?(?:([0-9]+)枚目の|最初の)?カードを引いた時/, (m, l) => ({ ev: "draw", nth: m[1] ? +m[1] : /最初の/.test(l) ? 1 : null })],
+  [/^ターンのはじめにカードを引く時以外に、相手がカードを引いた時/, () => ({ ev: "odraw", nthMin: null, noStart: true })], // 続き14：天恵の精霊アステリア
   [/^相手(?:が|は、?)(?:そのターン)?(?:([0-9]+)枚目以降の)?カードを(?:([0-9]+)枚)?引いた時/, (m) => ({ ev: "odraw", nthMin: m[1] ? +m[1] : null })],
   // 手札を捨てた時
   [/^(?:自分が|自分の)?手札を(?:([0-9]+)枚)?捨てた時/, (m) => ({ ev: "disc", n: m[1] ? +m[1] : null, what: "" })],
@@ -339,7 +340,10 @@ export function s1Watchers(card) {
     // 担当 tail1：かっこ書きの「（この効果は、各ターン中1回のみ発動する）」は cleanText で消えるので、元の文から見る
     if (!once && (raw || (raw = String(card.e).normalize("NFKC").split("\n"))).some((r) => (r.replace(/\s/g, "").includes(l0.slice(0, 12).replace(/\s/g, "")) || r.replace(/\s/g, "").includes(l0.replace(/[\s。]/g, "").slice(-12))) && /各ターン中?[1一]回のみ発動/.test(r))) once = "each";
     let body = l.slice(hm[0].length + 1);
-    if (d.ev === "odraw" && d.nthMin == null && /^それがそのターンに相手が引く1枚目でなければ、/.test(body)) (d.nthMin = 2), (body = body.replace(/^それがそのターンに相手が引く1枚目でなければ、/, "")); // 続き14：冥土人形ヴァミリア・バレル（2枚目以降）
+    if (d.ev === "odraw") body = body.replace(/^自分も/, "").replace(/^同じ枚数のカードを引く/, "カードを1枚引く"); // 続き14：サイコメトラー ヤミカバチ・アステリア（引いた1枚ごと）
+    if (d.ev === "odraw" && d.nthMin == null && /^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/.test(body)) (d.nthMin = 2), (body = body.replace(/^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/, "")); // 続き14：冥土人形ヴァミリア・バレル（2枚目以降）
+    if (d.ev === "disc" && /^捨てた枚数と同じ数のカードを引く/.test(body)) (d.each = true), (body = body.replace(/^捨てた枚数と同じ数のカードを引く/, "カードを1枚引く")); // 続き14：宣凶師ドロシア（捨てた1枚ごと）
+    if (d.ev === "odraw") body = body.replace(/^自分も/, ""); // 続き14：ヤミカバチ
     // 続く「▶」の行（選択肢）
     const opts = [];
     for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
@@ -508,7 +512,8 @@ export function s1Hits(prev, n, ctx) {
           break;
         case "disc": {
           const hit = disc.filter((x) => fOk(d.f, n.cards[x].c));
-          if (d.n != null ? hit.length >= d.n : hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
+          if (d.each) hit.forEach((x) => push(w, d, i, x, `:${x}`));
+          else if (d.n != null ? hit.length >= d.n : hit.length) push(w, d, i, hit[0], `:${hit[0]}`);
           break;
         }
         case "mana":
@@ -644,7 +649,7 @@ export function s1OppHits(s0, a, b, mv, ctx) {
       else if (d.ev === "oleave") (times = fromBattle.length), (nm = fromBattle[0] && fromBattle[0].n);
       else if (d.ev === "odestroy") (times = destroyed.length), (nm = destroyed[0] && destroyed[0].n);
       else if (d.ev === "odraw") {
-        for (let k = 0; k < drew; k++) if (d.nthMin == null || od0 + k + 1 >= d.nthMin) times++;
+        for (let k = 0; k < drew; k++) if ((d.nthMin == null || od0 + k + 1 >= d.nthMin) && !(d.noStart && ctx.oppTurn && od0 + k === 0)) times++; // noStart：相手のターンのはじめのドローは数えない
         if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) times = 0;
         if (/そのターンに相手が引く1枚目でなければ/.test(d.text)) for (let k = 0; k < drew; k++) if (od0 + k + 1 >= 2) times++;
       } else if (d.ev === "otap") times = tapN;
