@@ -34,7 +34,7 @@ export function extra_d8(s0, ctx) {
   if (/^このG城を墓地に置いてもよい$/.test(s)) return [{ k: "self", to: "grave", bottom: false, tap: false, may: true }];
   if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(s)) return [{ k: "self", to: "battle", etb: true, may: true, sum: true /* 担当 twin：召喚 */ }];
   // 「[闇(2)]支払って、手札にあるこのカードを捨ててもよい」（幽忍 ハンゾウ）：マナの支払いは手で（仮）
-  if ((m = s.match(/^\[([^\]]*)\]支払って、手札にあるこのカードを捨ててもよい$/))) return [{ k: "note", text: `捨てるなら、先に[${m[1]}(2)]をマナを手でタップして支払う` }, { k: "self", to: "grave", bottom: false, tap: false, may: true }];
+  if ((m = s.match(/^\[([^\]]*)\](?:を)?支払って、手札にあるこのカードを捨ててもよい$/))) return [{ k: "note", text: `捨てるなら、先に[${m[1].replace(/\(\d+\)$/, "")}(2)]をマナを手でタップして支払う` }, { k: "self", to: "grave", bottom: false, tap: false, may: true }];
   // 「このクリーチャーの「EXライフ」シールドを墓地に置いてもよい」（覚醒連結 XXDDZ）
   if (/^このクリーチャーの「EXライフ」シールドを墓地に置いてもよい$/.test(s)) return [{ k: "fxd8m", op: "exlGrave", may: true, text: "このクリーチャーの「EXライフ」シールドを墓地に置く" }];
   // 「これに付いていたオーラをすべて、自分の手札に戻す」（離脱 DL-20：離れた時）
