@@ -354,7 +354,12 @@ export function s5Watchers(card) {
     const opts = [];
     for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
     let steps;
+    let bm13;
     if (d.ev === "block" && /バトルのあとでアンタップする/.test(body)) steps = [{ k: "tapself", tap: false, may: false }];
+    // 続き13：ブロックした・された時に相手のシールドをブレイクする（レイ・ソレイユ・桃天守閣・トルネード・ムーン・ネオ・スレッジハンマー・カーボナイト・ビートル）
+    else if ((bm13 = body.match(/^(?:その(?:クリーチャー|ジャイアント)は)?相手のシールドを(\d)(?:枚|つ)ブレイクする。?$|^相手のシールドが1枚でもあれば、そのうちの(1)枚をブレイクする。?$/))) steps = [{ k: "oact", who: "me", zone: "shield", n: +(bm13[1] || bm13[2]), upTo: true, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: `相手のシールドを${bm13[1] || bm13[2]}つブレイクする` }];
+    // 続き13：攻撃されたクリーチャーのパワー（予言者ポラリス）：src をそのクリーチャーに（onThat）
+    else if (d.ev === "atked" && (bm13 = body.match(/^そのクリーチャーのパワーは[+＋](\d+)される。?$/))) steps = [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${bm13[1]}する`, power: +bm13[1], kws: [], bplus: 0, onThat: true }];
     else if (/バトルは行われない|その攻撃を中止|相手のシールドを\d(?:枚|つ)ブレイクする|ターンを終了|ゲームに負け/.test(body)) steps = man(body);
     else if (opts.length) steps = man(`${body}${opts.map((o) => `／${o}`).join("")}`);
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
@@ -391,6 +396,7 @@ function bind(steps, w, that, s) {
       const nm = that != null && s && s.cards[that] ? s.cards[that].n : "カード";
       return { ...y, thatPick: undefined, only: that != null ? [that] : [], cond: `《${nm}》`, src: w, that };
     }
+    if (y.onThat && that != null) return { ...y, onThat: undefined, src: that, that }; // 続き13
     return { ...y, src: w, ...(that != null ? { that } : {}) };
   });
 }
