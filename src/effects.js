@@ -4225,6 +4225,8 @@ export function stepLabel(x) {
       return "シールド・フォース：シールドを1つ選ぶ（任意）";
     case "flipself":
       return x.text || "このクリーチャーを裏返す";
+    case "decksw":
+      return x.text; // 続き14
     case "become":
       return x.text; // 続き14
     case "aurasplit":

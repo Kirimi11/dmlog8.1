@@ -54,4 +54,13 @@ ok(ak[0] && ak[0].k === "oact" && ak[0].to === "none" && ak[1] && ak[1].k === "b
 const me = (E.effectsOf(card("謎の存在 メモッタ"), "creature") || {}).steps || [];
 ok(me[1] && me[1].k === "become" && me[1].etb && me[1].until === "turn" && me[0].may, "謎の存在 メモッタ：選んだクリーチャーとして出る（その出た時も）");
 ok(/const expireCopies = [\s\S]{0,400}c\.cp\.until === "oppend"/.test(src) && (src.match(/expireCopies\(s, "(?:start|end)"\)/g) || []).length === 4 && /from === "battle" && to !== "battle" && c\.cp\)/.test(src), "期限・離れた時に元のカードに戻る");
+// 続き14：Q.Q.QX.・極楽轟破5.S.トラップ（横向き）
+const S4 = await import(new URL("../src/fx/s4.js", import.meta.url).href);
+const qb = S4.s4BreakTo(card("Q.Q.QX.／終葬 5.S.D."));
+ok(qb && qb.to === "deck" && qb.pos === 3 && qb.sw, "Q.Q.QX.：ブレイクしたシールドは相手の山札の上から4枚目に横向き");
+ok(/a\.bto && a\.bto\.pos != null\)[\s\S]{0,700}splice\(Math\.min\(a\.bto\.pos/.test(src) && /n\.cards\[id\]\.sw && prev\.z\.deck\.includes\(id\)[\s\S]{0,500}k: "win", win: false/.test(src), "受け手：4枚目に刺し、横向きのカードを手札に加えたら負け");
+ok((src.match(/swOff\(s, shuffle\(/g) || []).length >= 10, "シャッフルしたら横向きは戻る");
+const gk = (E.effectsOf(card("極楽轟破5.S.トラップ"), "spell") || {}).steps || [];
+const gq = gk.find((y) => y.k === "oact" && y.who === "opp");
+ok(gq && gq.special === "h3" && gq.steps[0].k === "decksw" && gq.steps[0].pos === 3, "極楽轟破：相手の山札の上から4枚目を横向きに（相手の画面で）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

@@ -150,6 +150,8 @@ export function s4CostText(t) {
 const BRK = /^(?:([^:：、「」]{1,16})[:：]\s*)?このクリーチャーが(?:相手の)?シールドをブレイクする時、(?:([^、。「」]{2,60}?(?:あれば|なければ|なら|いれば|れば))、)?相手は(?:かわりに)?(?:そのシールド(?:のカード)?|それ)を(?:自身の)?(?:手札に加えるかわりに)?、?(?:持ち主の|自身の)?(墓地|マナゾーン|山札の(?:一番)?下)に置く。?$/;
 export function s4BreakTo(card) {
   for (const s of sentences(card)) {
+    const q = s.match(/^(?:5\.S\.D\.[:：]\s*)?このクリーチャーがシールドをブレイクする時、相手はそのシールドのカードを手札に加えるかわりに、自身の山札の上から(\d+)枚目の位置に横向きに刺す。?$/); // 続き14：Q.Q.QX.（5.S.D.）
+    if (q) return { to: "deck", bottom: false, pos: +q[1] - 1, sw: true, cond: null, text: s };
     const m = s.match(BRK);
     if (m) return { to: m[3] === "墓地" ? "grave" : m[3] === "マナゾーン" ? "mana" : "deck", bottom: /山札/.test(m[3]), cond: m[2] || null, text: s };
     const m2 = s.match(/^このクリーチャーが相手のシールドをブレイクする時、そのシールドを手札に加えるかわりに(?:持ち主の)?(墓地|マナゾーン|山札の(?:一番)?下)に置く。?$/);
