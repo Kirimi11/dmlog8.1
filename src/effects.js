@@ -1,4 +1,5 @@
 import { extra_a, prejoin_a } from "./fx/a.js";
+import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
 import { civsForFilter, battleFace, faceCosts } from "./fx/twin.js"; // 担当 twin
 import { extra_b, extra_b2 } from "./fx/b.js";
@@ -5214,6 +5215,7 @@ export function allyAtkWatchers(card) {
   for (const l0 of cleanText(card.e).split("\n")) {
     // 龍解：ラベルを外す（「龍解：自分のクリーチャーが攻撃する時、それがそのターン2度目の〜による攻撃なら、〜裏返す」）
     const l = atkLineA2(l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^龍解\s*[:：—―−\-]\s*/, ""));
+    if (zoneAtkLine(l0)) continue; // 続き14：手札・マナゾーンで働くもの（SoloPlay の allyAtk で zoneAtkInfo から）
     // 「自分の火の、ドラゴンまたはヒューマノイドが攻撃する時」（爆熱天守 バトライ閣）のように「クリーチャー」と書いていないものも（種族で読む）
     let m = l.match(/^(各ターン、)?(はじめて)?自分の、?(他の)?([^、。]{0,40}?)クリーチャーが攻撃する時、(.*)$/);
     let noCr = false;

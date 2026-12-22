@@ -110,6 +110,7 @@ import { murdanRemember, murdanStep } from "./fx/murdan.js"; // 担当 murdan：
 import { h2Remember, h2RememberOwn, h2Refresh, h2FromGrave, h2BattleRepl, h2IsLastoru, h2IsMad, h2MadStepsOf, h2HoldKindOf, h2Costs, h2CostOk, h2SendFilter, h2NeedLast, h2Resolve, h2CostsOf } from "./fx/handes2.js"; // 担当 handes2：相手の手札から捨てさせたカードを使う続きの手順
 import { waitPri, cpuDeclRank as cpuDeclRank0, atkWaitRepool } from "./strigOrder.js"; // 担当 strig：宣言したS・トリガーは呪文もクリーチャーも同じ組で使う順を選ぶ
 import { boardSigLoose, resOf, boardSigN, boardZones, stockMap, stockKeyN, findCycle, manualCycle, loopMore, isUse, busyList, OPP_LABEL, LOOP_MAX, ACT_CAP, stockN, waitCount, takeW, cycleText, zoneSig, savedMatch, sameResult, toSaved, addSaved, loopName } from "./loopFind.js"; // 担当 loop：手順の長いループを見つける・手で宣言する
+import { zoneAtkInfo, zoneAtkFires } from "./fx/zoneatk.js"; // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
@@ -6565,6 +6566,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!ha || aurasOn(s0, aid).length < ha.n || (ha.gr && !/GR/.test(ac.c.t || ""))) return;
       effs.push(mkEff(h, s0.cards[h].n, [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "auraon", f: {}, only: [h], cond: `《${s0.cards[h].n}》（攻撃している《${ac.n}》に付ける）`, src: aid }], "attack", { id: aid }));
     });
+    // 続き14：手札・マナゾーンで働く「自分のクリーチャーが攻撃する時」（バルチュリス・C・T・7・ダーク・ジオス・バロムレイズ。同じ名前は1枚だけ）
+    { const seenZ = new Set();
+      ["hand", "mana"].forEach((z) => (s0.z[z] || []).forEach((h) => {
+        const hc = s0.cards[h];
+        if (!hc || !hc.c) return;
+        zoneAtkInfo(hc.c).forEach((info) => {
+          if (info.zone !== z || seenZ.has(hc.n) || !zoneAtkFires(s0, h, info, (f) => matchFilter(f, ac.c, "battle"))) return;
+          seenZ.add(hc.n);
+          if (info.after) { afterAtkRef.current = [...afterAtkRef.current, { id: aid, to: "zoneOut", h, info, turn: `${s0.turn}:${vsTurnRef.current || "me"}` }]; return; } // 攻撃の後に出す（atkEnd）
+          const steps = info.pay
+            ? [{ k: "pick", from: "mana", n: info.pay.n, upTo: false, may: true, to: "tap", tapf: "untapped", f: { civ: [info.pay.civ] }, cond: `支払う[${info.pay.civ}(${info.pay.n})]（《${hc.n}》を手札から召喚する）` }, { k: "self", to: "battle", sum: true, paid: true, ifPrev: true, src: h }]
+            : [{ k: "self", to: "battle", may: true, src: h, text: `《${hc.n}》を${z === "mana" ? "マナゾーン" : "手札"}から出す` }];
+          effs.push(mkEff(h, hc.n, steps, "attack", { id: aid }));
+        });
+      }));
+    }
     // 担当 a（2回目）：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時」
     s0.z.shield.forEach((w) => {
       const wc = s0.cards[w];
@@ -7119,6 +7136,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.cards[b] = { ...fc, tap: false, ...(c !== fc.c ? { n: c.n, c, flipFrom: { n: fc.n, c: fc.c }, cross: null } : {}) };
         })
       );
+    }
+    // 続き14：攻撃の後、手札から出す（龍装者 バルチュリス。攻撃したクリーチャーが離れていても。このターンに同じ名前が出ていれば出さない）
+    if (due.some((a) => a.to === "zoneOut")) {
+      const zo = due.filter((a) => a.to === "zoneOut");
+      afterAtkRef.current = afterAtkRef.current.filter((a) => !(a.id === id && a.to === "zoneOut"));
+      due = due.filter((a) => a.to !== "zoneOut");
+      const s0 = live.current;
+      zo.forEach((a) => { if (zoneAtkFires(s0, a.h, { ...a.info, nth: 0 }, null)) queue([mkEff(a.h, s0.cards[a.h].n, [{ k: "self", to: "battle", may: true, src: a.h, text: `攻撃の後：《${s0.cards[a.h].n}》を手札から出す` }], "atkend")]); });
     }
     if (due.length) {
       afterAtkRef.current = afterAtkRef.current.filter((a) => a.id !== id);
@@ -10073,8 +10098,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const from = zoneOf(s0, id);
     if (from || parentOf(s0, id))
-      change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》をコストを支払わずに召喚${evoText(ev)}` /* 担当 twin */ : x.h2rep && from === "hand" ? `${x.h2why ? `${x.h2why}で捨てる時、` : ""}《${s0.cards[id].n}》の能力：墓地に置くかわりに${toLabel(x)}へ${evoText(ev)}` /* 担当 handes2 */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
-        place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true, free: true } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
+      change(x.sum && x.to === "battle" ? `効果：《${s0.cards[id].n}》を${x.paid ? "" : "コストを支払わずに"}召喚${evoText(ev)}` /* 担当 twin */ : x.h2rep && from === "hand" ? `${x.h2why ? `${x.h2why}で捨てる時、` : ""}《${s0.cards[id].n}》の能力：墓地に置くかわりに${toLabel(x)}へ${evoText(ev)}` /* 担当 handes2 */ : `効果：《${s0.cards[id].n}》を${toLabel(x)}へ${evoText(ev)}`, (s) => {
+        place(s, id, x.to, { bottom: x.bottom, tap: x.tap, ...(x.sum && x.to === "battle" ? { summon: true, free: !x.paid } : {}), ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ });
         if (ev) stackEvo(s, id, ev);
       });
     return x.to === "battle" && from !== "battle" && !x.noEtb ? [effFor(id, "creature")].filter(Boolean) : [];
