@@ -33,8 +33,13 @@ export function extra_d8(s0, ctx) {
   if (/^これを自分の墓地から山札の上に置いてもよい$/.test(s)) return [{ k: "self", to: "deck", bottom: false, tap: false, may: true }];
   if (/^このG城を墓地に置いてもよい$/.test(s)) return [{ k: "self", to: "grave", bottom: false, tap: false, may: true }];
   if (/^このクリーチャーをコストを支払わずに召喚してもよい$/.test(s)) return [{ k: "self", to: "battle", etb: true, may: true, sum: true /* 担当 twin：召喚 */ }];
-  // 「[闇(2)]支払って、手札にあるこのカードを捨ててもよい」（幽忍 ハンゾウ）：マナの支払いは手で（仮）
-  if ((m = s.match(/^\[([^\]]*)\](?:を)?支払って、手札にあるこのカードを捨ててもよい$/))) return [{ k: "note", text: `捨てるなら、先に[${m[1].replace(/\(\d+\)$/, "")}(2)]をマナを手でタップして支払う` }, { k: "self", to: "grave", bottom: false, tap: false, may: true }];
+  // 「[闇(2)]支払って、手札にあるこのカードを捨ててもよい」（幽忍 ハンゾウ）：続き20 マナを選んでタップして支払う（その文明を1枚＋ほかを1枚）
+  if ((m = s.match(/^\[([^\]]*)\](?:を)?支払って、手札にあるこのカードを捨ててもよい$/))) {
+    const pc = m[1].match(/^(光|水|闇|火|自然)(?:[:(](\d+)\)?)?$/);
+    if (!pc) return [{ k: "note", text: `捨てるなら、先に[${m[1]}]をマナを手でタップして支払う` }, { k: "self", to: "grave", bottom: false, tap: false, may: true }];
+    const n = +(pc[2] || 1);
+    return [{ k: "pick", from: "mana", n: 1, upTo: true, may: true, to: "tap", tapf: "untapped", f: { civ: [pc[1]] }, cond: `支払う[${pc[1]}(${n})]：${pc[1]}のマナを1枚タップ（支払わなければ捨てない）` }, ...(n > 1 ? [{ k: "pick", from: "mana", n: n - 1, upTo: false, may: false, to: "tap", tapf: "untapped", f: {}, cond: `支払う[${pc[1]}(${n})]：残りのマナを${n - 1}枚タップ`, ifPrev: true }] : []), { k: "self", to: "grave", bottom: false, tap: false, may: false, ifPrev: true }];
+  }
   // 「このクリーチャーの「EXライフ」シールドを墓地に置いてもよい」（覚醒連結 XXDDZ）
   if (/^このクリーチャーの「EXライフ」シールドを墓地に置いてもよい$/.test(s)) return [{ k: "fxd8m", op: "exlGrave", may: true, text: "このクリーチャーの「EXライフ」シールドを墓地に置く" }];
   // 「これに付いていたオーラをすべて、自分の手札に戻す」（離脱 DL-20：離れた時）

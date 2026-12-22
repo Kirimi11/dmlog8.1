@@ -1,5 +1,5 @@
 // 続き20：「このターン」の1回きりの文を常在に入れない・「このクリーチャーのパワーがN以上なら」（s6PowGate）・パワーで破壊（powDieAt）・スーパー・S・バック
-import { staticBuffs, altAbilities } from "../src/effects.js";
+import { staticBuffs, altAbilities, effectsOf, enterWatchers } from "../src/effects.js";
 import { s6PowGate } from "../src/fx/s6.js";
 import { powDieAt } from "../src/fx/c20.js";
 import { findCard } from "./cpu-cards.mjs";
@@ -20,5 +20,10 @@ ok(powDieAt(findCard("フーセンの寅さん")) === 12000 && powDieAt(findCard
 const sbk = altAbilities(findCard("界王類邪龍目 ザ＝デッドブラッキオ")).find((a) => a.k === "sback");
 ok(sbk && sbk.superMana === 5 && sbk.f.loose, "ザ＝デッドブラッキオ：スーパー・S・バック（どのカードでも・マナ5枚以上で全文明）");
 ok(!sb("界王類邪龍目 ザ＝デッドブラッキオ").some((b) => b.unknown), "ザ＝デッドブラッキオ：読めない常在が残らない");
+const hz = (effectsOf(findCard("幽忍 ハンゾウ"), "start") || {}).steps || [];
+ok(hz[0] && hz[0].k === "pick" && hz[0].from === "mana" && hz[0].to === "tap" && hz[0].f.civ[0] === "闇" && hz[1].k === "pick" && hz[1].n === 1 && hz[1].ifPrev && hz[2].k === "self" && hz[2].ifPrev, "幽忍 ハンゾウ：[闇(2)]をマナをタップして支払ってから捨てる");
+const pp = enterWatchers(findCard("ドラゴニック・ピッピーP'S"));
+ok(pp.some((w) => w.f && w.f.name === "ガイアール・カイザーP'S" && w.steps[0].k === "awlink"), "ピッピーP'S：《ガイアール・カイザーP'S》が出た時も覚醒リンク");
+ok(((effectsOf(findCard("ドラゴニック・ピッピーP'S"), "start") || {}).steps || []).some((y) => y.k === "awlink"), "ピッピーP'S：ターンのはじめの覚醒リンクも残る");
 console.log(ng ? `c20 NG ${ng}` : "c20 OK");
 process.exit(ng ? 1 : 0);
