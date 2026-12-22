@@ -8133,6 +8133,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 相手の画面で決まったバトルの結果を反映する
         const wid = wid0;
         btFirstRef.current = `${live.current.turn}:${vsTurnRef.current || "me"}`; // 続き16：ボルシャック・フレア
+        if ((live.current.tmp || []).some((t) => t.btEnd)) live.current = { ...live.current, tmp: live.current.tmp.filter((t) => !t.btEnd) }; // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS。記録には残さない）
         // 続き16：《肝っ玉メリー》「自分のビークル・ビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する」
         if (m.blocked && !m.myDies && wid != null && live.current.cards[wid] && matchFilter({ word: "ビークル・ビー" }, live.current.cards[wid].c, "battle")) {
           const mer = live.current.z.battle.find((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length && /自分のビークル・ビーがブロックされた時、バトルの後、ブロックしたクリーチャーを破壊する/.test(String(live.current.cards[b].c.e || "").normalize("NFKC")));
@@ -8687,7 +8688,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (target === "player" && opS > 0 && c.c && !(c.seal || []).length && NOBRK_RX.test(String(c.c.e || "").normalize("NFKC"))) for (let k = 0; k < Math.min(n, opS) && s.z.deck.length; k++) place(s, s.z.deck[0], "shield"); // 常在2：回帰の守護者タテフ・エール（ブレイクのかわりに自分の山札からシールド化）
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
-    if (t !== "player" && tc && cakeUse(s0, s0.atk.id, tc.p)) s0 = { ...s0, tmp: [...(live.current.tmp || [])] }; // 続き16：ケーキ・カット（クリーチャーを攻撃した時。プレイヤーへの攻撃がブロックされた時は使えない（仮））
+    if (t !== "player" && tc && preBattle(s0, s0.atk.id, tc.p)) s0 = { ...live.current, atk: s0.atk }; // 続き16：ケーキ・カット（クリーチャーを攻撃した時。プレイヤーへの攻撃がブロックされた時は使えない（仮））
     const bsA = boardStats(s0)[s0.atk.id];
     // 担当 s4：「このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く」（ボルメテウス・ホワイト・ドラゴンなど）
     const bto0 = target === "player" && opS > 0 ? s4BreakTo(c.c) : null;
@@ -8828,6 +8829,50 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsBattleRef = useRef(null);
   const btFirstRef = useRef(""); // 続き16：このターンに自分のクリーチャーがもうバトルしたか（ボルシャック・フレア）
   const arcNB = (s0, id) => { const c = id != null && s0.cards[id]; const m = c && c.up !== false && c.c && !(c.seal || []).length && String(c.c.e || "").normalize("NFKC").match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーはバトルを行えず、離れない/); return !!m && (c.under || []).length <= +m[1]; }; // 525
+  // 続き16：バトルの前に処理する「バトルする時」（ケーキ・カット・ワンダーチューン・MOTORS）。何か使ったら true
+  const preBattle = (s0, id, foeP) => {
+    const a = cakeUse(s0, id, foeP);
+    const b = wonderUse(live.current, id);
+    const c = thirdUse(live.current, id);
+    return a || b || c;
+  };
+  // 続き16：《電磁無頼アカシック・サード》「バトルする時、山札の上からクリーチャーが出るまで表向きにする。そのターンの終わりまで、このクリーチャーは表向きにされたクリーチャーになる。表向きにしたカードをすべて墓地に置く」
+  const thirdUse = (s0, id) => {
+    const cd = s0.cards[id];
+    if (!cd || !cd.c || (cd.seal || []).length || !/このクリーチャーがバトルする時、自分の山札の上から、クリーチャーが出るまでカードを表向きにする。そのターンの終わりまで、このクリーチャーは、表向きにされたクリーチャーになる/.test(String(cd.c.e || "").normalize("NFKC").replace(/\s+/g, ""))) return false;
+    const k = s0.z.deck.findIndex((d) => isCreature(s0.cards[d].c || {}));
+    const shown = k >= 0 ? s0.z.deck.slice(0, k + 1) : s0.z.deck.slice();
+    const tg = k >= 0 ? s0.cards[s0.z.deck[k]] : null;
+    change(`《${cd.n}》の能力：山札の上から${shown.length}枚を表向き（${shown.map((d) => `《${s0.cards[d].n}》`).join("")}）${tg ? `・このターンの終わりまで《${tg.n}》になる` : "・クリーチャーが出なかった"}。表向きにしたカードは墓地へ`, (s) => {
+      if (tg && s.z.battle.includes(id)) { const c = s.cards[id]; s.cards[id] = { ...c, n: tg.n, c: tg.c, cp: { n: c.cp ? c.cp.n : c.n, c: c.cp ? c.cp.c : c.c, until: "turn" } }; }
+      shown.forEach((d) => place(s, d, "grave"));
+    });
+    return true;
+  };
+  // 続き16：《ワンダーチューン・MOTORS》「自分のクリーチャーがバトルする時、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。そのカードがクリーチャーなら、バトルしている自分のクリーチャーのパワーを、バトルの終わりまで+5000する」
+  // 捨てるカードは、手札のクリーチャーでいちばんコストが小さいもの（なければいちばんコストが小さいカード）を選ぶ（仮）
+  const wonderUse = (s0, id) => {
+    const cd = s0.cards[id];
+    if (!cd || !isCreature(cd.c || {}) || !s0.z.deck.length) return false;
+    const wt = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /自分のクリーチャーがバトルする時、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。そのカードがクリーチャーなら、バトルしている自分のクリーチャーのパワーを、バトルの終わりまで\+5000する/.test(String(s0.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+    if (wt == null) return false;
+    if (!cpuMode && !window.confirm(`《${s0.cards[wt].n}》の能力：カードを2枚引いて手札を1枚捨てますか？（捨てたのがクリーチャーなら《${cd.n}》のパワーをバトルの終わりまで+5000）`)) return false;
+    let dn = "";
+    let cr = false;
+    change(`《${s0.cards[wt].n}》の能力：カードを2枚引き、手札を1枚捨てる`, (s) => {
+      for (let k = 0; k < 2 && s.z.deck.length; k++) place(s, s.z.deck[0], "hand");
+      const hs = s.z.hand.map((h) => ({ h, cr: isCreature(s.cards[h].c || {}), k: costOf(s.cards[h].c || {}) || 0 }));
+      const pk = (hs.some((x) => x.cr) ? hs.filter((x) => x.cr) : hs).sort((x, y) => x.k - y.k)[0];
+      if (!pk) return;
+      dn = s.cards[pk.h].n;
+      cr = pk.cr;
+      place(s, pk.h, "grave");
+      if (cr && s.z.battle.includes(id)) s.tmp = [...(s.tmp || []), { id, text: "バトル中、このクリーチャーのパワーを+5000する", until: "turn", power: 0, kws: [], bplus: 0, ref: wt, srcName: s0.cards[wt].n, n: 1, btEnd: true }];
+    });
+    if (dn) flash(`《${dn}》を捨てました${cr ? `（クリーチャーなので《${cd.n}》のパワーはバトルの終わりまで+5000）` : ""}`, 3500);
+    if (opt.auto) { const dt = discardTrig(live.current.z.grave.slice(-1)); if (dt && dt.length) queue(dt); }
+    return true;
+  };
   const cakeUse = (s0, id, foeP) => {
     const cd = s0.cards[id];
     if (!cd || !s0.z.shield.length || (s0.tmp || []).some((t) => t.id === id && t.text === CAKE_TMP) || !btimeMods(s0, id, {}).cake) return false;
@@ -8906,7 +8951,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 続き16：《凶導の堕天ケーキ・カット》「バトルする時、自分のシールドをひとつ墓地に置いてもよい。そうした場合、そのターン、すべてのバトルに勝つ」
-    if (cakeUse(s0, myId, a.ap)) s0 = live.current;
+    if (preBattle(s0, myId, a.ap)) s0 = live.current;
     btFirstRef.current = `${s0.turn}:${vs ? vsTurn : "me"}`;
     const bs = boardStats(s0)[myId];
     const myP = bs ? bs.power : 0;
@@ -8954,6 +8999,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (myDies && s.z.battle.includes(myId) && /^mill:/.test(String(lt || ""))) s.z.deck.slice(0, +String(lt).slice(5)).forEach((d) => place(s, d, "grave")); // 529：アジャリ（破壊されず、かわりに山札の上から墓地へ）
       else if (myDies && s.z.battle.includes(myId) && lt === "handmay") place(s, myId, handMayGo(s.cards[myId].c) ? "hand" : "grave", handMayGo(s.cards[myId].c) ? {} : { bl: true }); // 続き6：相手の《無敵巨兵パラディーンS》
       else if (myDies && s.z.battle.includes(myId)) lt === "tap" ? (s.cards[myId] = { ...s.cards[myId], tap: true }) : lt ? place(s, myId, lt === "mana" ? "mana" : "deck", { bottom: lt === "deckbottom", force: true }) : place(s, myId, "grave", myLoss ? { bl: true } : {});
+      s.tmp = (s.tmp || []).filter((t) => !t.btEnd); // 続き16：「バトルの終わりまで」（ワンダーチューン・MOTORS）
       if (!myDies && am.foeT > 0 && s.z.battle.includes(myId)) s.tmp = [...(s.tmp || []), qa6TurnMinusTmp(myId, am.foeT, `《${a.by}》`, "mystart")]; // 担当 qa6：「このターン」の-N はバトルのあとも残る（ジャリ）
       s.oppAtk = false;
     });

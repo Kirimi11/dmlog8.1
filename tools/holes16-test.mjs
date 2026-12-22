@@ -42,5 +42,6 @@ ok(btimeLine("このクリーチャーがバトルする時、相手とジャン
 { const st = (n) => s1Watchers(findCard(n)).flatMap((d) => d.steps || []);
   ok(st("極真龍魂 オール・オーバー・ザ・ワールド").some((y) => y.k === "oact" && y.special === "h3"), "オール・オーバー・ザ・ワールド");
   ok(st("猛菌封魔マガツカゼ").some((y) => y.k === "modes" && y.options[0].steps[0].op === "magatsu"), "マガツカゼ"); }
+for (const n of ["ワンダーチューン・MOTORS", "電磁無頼アカシック・サード"]) ok(!s1Watchers(findCard(n)).some((d) => (d.steps || []).some((y) => y.k === "manual")), `手で処理に出ない：${n}`);
 console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
 process.exit(ng ? 1 : 0);
