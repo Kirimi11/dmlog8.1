@@ -9363,6 +9363,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
       if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn }; // 408：どこから召喚したか（陰陽の舞）
       s.useLog = { t: s.turn, ids: [...(s.useLog && s.useLog.t === s.turn ? s.useLog.ids || [] : []), id] }; // 409：このターンに実行したカード
+      if (s.cards[id]) s.cards[id] = { ...s.cards[id], paidN: (mana || []).length }; // 578：使う時にマナゾーンでタップした枚数
       if (mode === "spell" && s.cards[id]) s.castN = { ...(s.castN || {}), [s.cards[id].n]: ((s.castN || {})[s.cards[id].n] || 0) + 1 }; // 414：このゲームで唱えた回数（名前ごと）
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
       if (alt && alt.onceKey) s.zsOnce = { ...(s.zsOnce || {}), [alt.onceKey]: s.turn }; // 「各ターンに1度」使った
@@ -10673,6 +10674,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`パラレル解除：《${fc.n}》を《${other.n}》に裏返す`, (s) => {
           s.cards[x.src] = { ...s.cards[x.src], n: other.n, c: other, flipFrom: { n: fc.n, c: fc.c } };
         });
+        return [];
+      }
+      case "paidCost": {
+        // 578：この呪文を唱える時にマナゾーンでタップしたカードの枚数（続く maxLast で「その枚数以下のコスト」に使う：フューチャー・スクラッパー）
+        const pn = s0.cards[x.src] && s0.cards[x.src].paidN != null ? s0.cards[x.src].paidN : 0;
+        if (fxRef.current) fxRef.current = { ...fxRef.current, h2: null, lastCost: pn };
+        change(`効果：唱える時にタップしたマナは${pn}枚`, () => {});
         return [];
       }
       case "janken": {
