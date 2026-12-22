@@ -9806,7 +9806,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ---------- 効果の処理 ----------
   // 効果1つ = { key, name, src, steps, opt }（opt: 強制でない＝「〜してもよい」だけの効果）
   // fx = { ...処理中の効果, i, sel, all, wait: [待機中の効果] }。処理中の効果がなく待機だけのときは steps が空
-  const AUTO = { jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
+  const AUTO = { matrix: 1, percm: 1, indra: 1, jora: 1, jingi: 1, gggz: 1, perfight: 1, selid: 1, kdred: 1, mgdraw: 1, nasp: 1, fgrace: 1, mzero: 1, wstop: 1, bslay: 1, nolose: 1, losefx: 1, xturn: 1, eot: 1, swapmh: 1, awlink: 1, unlink: 1, jokyo: 1, afteratk: 1, plall: 1, win: 1, hyperon: 1, grant: 1, restrict: 1, count: 1, rest: 1, shuffle: 1, opp: 1, note: 1, finish: 1, joe: 1, bad: 1, flipto: 1, usecard: 1, fxa: 1, reshuffle: 1, useetb: 1, movedto: 1, shieldpick: 1, shkeep: 1, unhold: 1 };
   AUTO.strigall = AUTO.shfill = AUTO.noatk = 1; // 担当 c：手札に加えるシールドカードに「S・トリガー」を与える（一時的な効果を覚えるだけ）
   Object.assign(AUTO, { sealself: 1, sealmine: 1 }); // 担当b（2回目）：このクリーチャー／自分のクリーチャーすべてに封印を付ける
   AUTO.auramove = 1; // オーラ：付いていたオーラを動かす
@@ -11204,6 +11204,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "kdred": // 続き6：勝熱龍主 モモキング（このターン、次に使うキリフダッシュのコストを最大N少なく）
         change(`このターン、次に使う「キリフダッシュ」のコストを最大${x.n}少なくできる`, (s) => void (s.kdRed = { k: `${s.turn}:${vsTurnRef.current || "me"}`, n: x.n, min: x.min || 1, by: x.src != null && s.cards[x.src] ? s.cards[x.src].n : "" }));
         return [];
+      case "matrix": { // 続き7：蹴断の閃き マトリクス（破壊した相手のクリーチャーのコスト：送った名前から）
+        const nm = ((fxRef.current && fxRef.current.oppSel) || [])[0];
+        const oc = nm ? oppCard(nm) : null;
+        const k = oc ? parseInt(String(oc.k || ""), 10) : NaN;
+        if (!vs) return flash("相手は、破壊されたクリーチャーのコスト以下の進化ではないクリーチャーが出るまで山札を見せ、それを出します（手で処理）", 4000), [];
+        if (isNaN(k)) return flash("破壊したクリーチャーのコストがわからないので、相手に手で処理してもらってください", 4000), [];
+        const st = parseBody(`自分の山札の上から、コスト${k}以下の進化ではないクリーチャーが出るまで、カードをすべてのプレイヤーに見せる。そのクリーチャーをバトルゾーンに出す。その後、自分の山札をシャッフルする。`);
+        return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, src: x.src, f: {}, tapf: null, cond: "", steps: st, text: `相手の画面で：コスト${k}以下の進化ではないクリーチャーが出るまで山札を見せ、それを出す` }];
+      }
+      case "percm": { // 続き7：骸醒虫バルマンティス・ワーム（選んだ自分のクリーチャーに含まれるカードの枚数）
+        const me = ((fxRef.current && fxRef.current.moved) || []).find((id) => s0.z.battle.includes(id));
+        const cnt = me == null ? 0 : 1 + (s0.cards[me].under || []).length;
+        if (!cnt) return flash("選んだ自分のクリーチャーがいないので、パワーは下がりません", 3000), [];
+        return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", src: x.src, text: `相手のクリーチャーを1体選び、このターン、そのクリーチャーのパワーを-${x.n * cnt}する（${cnt}枚分）`, to: "tmp", power: -x.n * cnt, until: "turn" }];
+      }
+      case "indra": { // 続き7：黒神ダーク・インドラ（このカードにリンクしているカードの枚数）
+        const grp = new Set([x.src]);
+        let more = x.src != null;
+        while (more) { more = false; s0.z.battle.forEach((b) => { const l = s0.cards[b] && s0.cards[b].link; if (l == null || !s0.z.battle.includes(l)) return; if (grp.has(b) && !grp.has(l)) (grp.add(l), (more = true)); if (grp.has(l) && !grp.has(b)) (grp.add(b), (more = true)); }); }
+        const n = grp.size - 1;
+        if (n < 1) return flash("リンクしているカードがないので、何もしません", 2500), [];
+        return parseBody(`相手は自身のクリーチャーを${n}体選び、破壊する。相手は自分自身のマナゾーンからカードを${n}枚選び、墓地に置く。`).map((y) => ({ ...y, src: x.src }));
+      }
       case "jora": { // 続き7：ジョラゴン・ビッグ100「相手のクリーチャーがそのバトルに負けたら、それと同じコストを持つ相手のクリーチャーをすべて、持ち主の山札の一番下に置く」
         const fr = fxRef.current && fxRef.current.fight;
         if (!fr || !fr.oppLose) return flash("相手のクリーチャーはバトルに負けていないので、何もしません", 2500), [];
