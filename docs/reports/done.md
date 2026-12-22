@@ -10,6 +10,7 @@
 - 止めている作業：TopTier の動画読み（59本・デッキ解説17件は未反映）。
 
 ## 最近の回
+- 706-732（12-22・続き8）：悪夢卍 ミガワリ／無敵剣 プロト・ギガハート（s4 の cross。相手の効果で離れる時は byOpp）・アーク・リンク・スパーク（相手の画面で種族を選ぶ：memoNotRace・ownFirst）・ガンヴィー龍樹（h3 の perMvF）・鬼無双 カイザー「勝」（oniRep rep）・カレーパン（altCosts の言いかえ）・剣聖ジゲン（pick の flipface）・イザナミテラス（evoOnSrc）・ウシミツ童子（evoOnThat）・キング・アルカディアスP'S（entryMetas の onceName）・師よ（SHIYO）・禁断 ～解放せしX～（sealGoneA18 に鼓動）・烈王“轟怒”飛流投（look の zone gr）・～脅威の盾～（墓地で誘発・onlySrc）・～海獣戦車～（UNDERMOVE）・運命の決闘（フェニックス1体ずつ2体まで（仮））・センジュオー2枚（grant の perK dynamo）・本能寺カレン（powPer movedPlusW）・ドラグハリケーン・エナジー（movedNames）・戦術の天才 マロク（XGOUTCROSS）・鬼姫ローリエ（matchFilter の rarity）・バインド・EVOチャージャー（grant の exceptMoved）・魔法カオスマントラ（untapT・h3 の perK）・アクア・ギャクテンポインター・ミラクル・ポータル（plIgn の movedOnly）・光源の使徒ラーサ（いまいる HF クリーチャーだけ（仮））。未自動 203→176（98.6%）。全テストは cobuild・hunt6 だけ NG（以前から）。parse:diff は意図したカードだけ。CPU対戦はブラウザがなく未実施
 - 669-705（12-22・続き7）：～その怪物、害悪なり～（dblArm）・SC龍飛→SC風流（finish で出す）・仁義無き戦い（【JINGI】相手の画面で相手が選んでバトル）・スイムチャッピー（TT・文明のスレイヤーを両者に）・ゴゴゴ“Z-滅”ドライブ（G・G・G）・パペット・ナイト（1体ずつバトル（仮））・減れば増える（効果で得た「ブレイクした時」）・ジョラゴン・ビッグ100（fxaOact が fight を覚える）・ジェニー・ジェーン（who rand の shield）・バリバリ・ミラックル・土隠雲の超人・極上神プロディジー（s4）・マトリクス／インドラ／バルマンティス・アルティマキャノン（afteratk ultima）・セイント・シャン・メリー（tapAllIds）・パーロック（notVanilla）・罪・獄・殺・バロメアレディ（osealsel）・フューチャー・ハンド／トリプリカ（処理なし）・♪立ち上がる（宣言の後に読み直す。auto-count も）・キラーメガネ（peekdraw）・ザビ・リゲル（差分と tmp）・維新の超人／デビルベッカム（leaveCheck）・ブータン（oppDiscFx で数える）・魔導の剣聖／シデンズ・ソウル（flipcross）・鬼時計（oniClk）・死刀露（selfrecast）・ランブル・C-boy・地震・アイス・メデューサ（place の xGids）・ルベル（to frz）。未自動 203（98.4%）。全テストは cobuild・hunt6 だけ NG（どちらも作業前から）。CPU対戦はこの環境にブラウザがなく未実施
 - 659-664（12-22・続き6）：天聖王儀 アルカディア・グローリー（redsFor：相手の一番大きいコストで軽減）・邪竜 フレイム＝グレイス（fgraceRef：相手の攻撃を受けた時に相手に破壊を頼む）・デシブコ・グーチーパ（【JKALL:N】と janken の rounds・負けを勝ちに各ターン1回）・S・マネーキ（vsBattle：バトルのかわりにジャンケン）・消王ケシカス（dblEffs：（仮）コスト5以上が出た時に使う）。安土の超人／パコネコは人には window.confirm で聞く（CPU はパワーで決める）。現実の条件（読めたら・会場・天気・点数）は auto-count で数えない・真聖霊王ネオ・アルカディアス（nasp：ブレイクの受け取りで止める）・芸魔龍馬 バルバトチェス（mgDraw：useLog の差分）・勝熱龍主 モモキング（kdRed：キリフダッシュの支払いの軽減）・幸運の精霊ファイブスター（parseFilter の p3：パワーの最後の三桁）。未自動 240（98.1%）。parse:diff は意図したカードだけ変化
 - 642-658（12-22・続き6）：エンペラー・マロル（vsBattle：ブロックされたらバトルせず手札へ）・安土の超人／囚われのパコネコ（s7Guard：「〜してもよい」はかわりのほうがパワーが大きい時に使う）・メロッペ／「古の守護者」／アル・バビロン（shSelfPick：守る側がシールドを選ぶ＝束・表向きから）・ファビュラス一番ドリップ（brCntRef）・パラディーンS（battleLoseTo の handmay：破壊された時の能力があれば手札へ）・Q.E.D.（redsFor の qed）・ブラック・スレイヤー（bslay→攻撃の送りに bsl）・ポゼスト・マフラー／ミナゴロッセオ（【OPPMUSTATK】）・デコローズ（【OPPH3:相手から見た本文】＝相手の画面で相手が行う手順。今後も使える）・帝哲人（loserCost）・ワールド・ストップ（wst）・ワルドバロム（mz0：人の支払いだけ。CPU の支払いは未対応）。未自動 256
@@ -20,11 +21,9 @@
 ## 常に使う道具
 - 未自動の数：`node tools/auto-count.mjs`（`--kind 常在`・`--names 文の一部`）。対戦確認：`tools/bot-cpuvs.mjs`。
 
-## 引き継ぎ（2026-12-22 11:15Z・カード自動化・続き7の終わり）
-- ブランチ claude/jozai-13（main 未反映）。未自動 203枚（98.4%）。最後のコミット 705。残りは1枚ずつ専用の処理が要るものが中心（相手に選ばせる・パック・会場など）。
-- 数え方の追加は src/fx/s7.js の DONE5 に1行ずつ。新しい手順の種類は effects.js の parseSentenceCore（【…】の目印）＋ SoloPlay の AUTO と runStep の case。
-- 便利な道具：【OPPH3:相手から見た本文】（相手の画面で相手が行う手順）。盤面の送り（vsSnapOf）に旗を足すと相手の画面で効く（wst・mz0 の例）。
-- 次の候補：～その怪物、害悪なり～（出た時を2度）・悪夢卍 ミガワリ（龍解の置換）・下町のナポレたん・東大センセー（相手に選ばせる）。CPU対戦の道具は playwright の chromium が要る（この環境にはない）。冗談・紙のパック・会場の条件は処理しない。
-- まだ確かめていないこと：ワルドバロムは CPU の支払いでは見ない。ケシカスは（仮）コスト5以上で使う。
-- 調べ方：/tmp の小道具は作り直し（pb.mjs＝effectsOf と見張りを出す、try.mjs＝文を1枚のカードとして読む）。parse:diff は作業の前のコミットを git worktree に出して save してから比べる。
-- 21時45分（12:45Z）の手順：全テストを1回（cobuild・hunt6 は以前から NG）→ 最終のまとめレポートを1つ（続き7の 669-705 と次の分。未自動の枚数・主なもの・テスト結果）。CPU対戦は tools/bot-cpuvs.mjs だけで、chromium がこの環境にない（playwright は /opt/node-tools にあり、node_modules にリンクすれば読める）。chromium（@sparticuz/chromium など）を入れるのはユーザーの確認が要るので、レポートの最後に1行で聞く。本番(main)の前にもユーザーに確認。
+## 引き継ぎ（2026-12-22 12:00Z・カード自動化・続き8の終わり）
+- ブランチ claude/jozai-13（main 未反映）。未自動 176枚（98.6%）。最後のコミット 732。
+- 新しく使える道具：h3 の手順に perK（こちらで数えた数で n を決める）・perMvF、grant の perK／exceptMoved、pick の flipface／evoOnThat／onlySrc、look の zone gr、filter の rarity・movedNames・memoNotRace。
+- 次の候補：Dの隠家 ザトー（下に重ねる＋Dスイッチの条件）・ボルベルグ（自分のクロスギアを無料でクロス＝常在）・あたりポンの助（名前で能力を無視）・獣軍隊 フォック（種族の追加）。冗談・紙のパック・会場の条件は処理しない。
+- 調べ方：/tmp の小道具は作り直し（pb.mjs＝s4Repl と effectsOf を出す）。parse:diff は作業の前のコミットを git worktree に出して save してから比べる。
+- CPU対戦（tools/bot-cpuvs.mjs）は chromium が要る。入れるにはユーザーの確認が要る（レポートで聞いた）。
