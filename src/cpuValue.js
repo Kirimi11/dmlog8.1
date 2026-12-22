@@ -50,17 +50,20 @@ export function valueFeat(G, me) {
   ];
 }
 // 重み：{ v: 1, w1: [VH][VF], b1: [VH], w2: [VH], b2, n（学んだ局面の数） }
-export function newValue(seed = 1) {
+// h：隠れ層の大きさ（局面が増えたら大きいネットへ：VH の2倍など。重みの w1 の行の数で分かる）
+export function newValue(seed = 1, h = VH) {
   let s = seed >>> 0 || 1;
   const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5) * 0.4;
-  return { v: 1, w1: Array.from({ length: VH }, () => Array.from({ length: VF }, r)), b1: new Array(VH).fill(0), w2: Array.from({ length: VH }, r), b2: 0, n: 0 };
+  return { v: 1, w1: Array.from({ length: h }, () => Array.from({ length: VF }, r)), b1: new Array(h).fill(0), w2: Array.from({ length: h }, r), b2: 0, n: 0 };
 }
 export function cleanValue(m) {
-  if (!m || !Array.isArray(m.w1) || m.w1.length !== VH || !m.w1.every((r) => Array.isArray(r) && r.length === VF)) return null;
+  const H = m && Array.isArray(m.w1) ? m.w1.length : 0;
+  if (!H || H > 256 || !m.w1.every((r) => Array.isArray(r) && r.length === VF)) return null;
   const num = (x) => (Number.isFinite(+x) ? +x : 0);
-  return { v: 1, w1: m.w1.map((r) => r.map(num)), b1: (m.b1 || []).slice(0, VH).map(num).concat(new Array(Math.max(0, VH - (m.b1 || []).length)).fill(0)), w2: (m.w2 || []).slice(0, VH).map(num).concat(new Array(Math.max(0, VH - (m.w2 || []).length)).fill(0)), b2: num(m.b2), n: +m.n || 0 };
+  return { v: 1, w1: m.w1.map((r) => r.map(num)), b1: (m.b1 || []).slice(0, H).map(num).concat(new Array(Math.max(0, H - (m.b1 || []).length)).fill(0)), w2: (m.w2 || []).slice(0, H).map(num).concat(new Array(Math.max(0, H - (m.w2 || []).length)).fill(0)), b2: num(m.b2), n: +m.n || 0 };
 }
 const fwd = (m, f) => {
+  const VH = m.w1.length;
   const h = new Array(VH);
   let o = m.b2;
   for (let i = 0; i < VH; i++) {
@@ -85,6 +88,7 @@ export function trainValue(m, samples, opt = {}) {
   const rng = opt.rng || Math.random;
   const idx = samples.map((_, i) => i);
   let loss = 0;
+  const VH = m.w1.length;
   for (let e = 0; e < ep; e++) {
     for (let i = idx.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));

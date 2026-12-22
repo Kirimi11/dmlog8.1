@@ -19,6 +19,7 @@ if (isMainThread) {
     w.on("error", ng);
   })));
   const s = res.reduce((a, r) => a + r.s, 0);
+  if (env.LOG) (await import("node:fs")).writeFileSync(env.LOG, JSON.stringify(res.flatMap((r) => r.games || [])));
   const n = res.reduce((a, r) => a + r.n, 0);
   const st = res.reduce((a, r) => ({ dec: a.dec + r.st.dec, roll: a.roll + r.st.roll, changed: a.changed + r.st.changed, ms: a.ms + r.st.ms }), { dec: 0, roll: 0, changed: 0, ms: 0 });
   const w = s / n;
@@ -41,6 +42,21 @@ if (isMainThread) {
   // 相手のデッキをまったく読めていないとき（ためし）：相手の見えないカードを、ほかのデッキ（ランダム）から作る
   const sc = (n) => cardCache.get(n) || (cardCache.set(n, Sim.simCard(lookup(n))), cardCache.get(n));
   let fid = -1;
+  // OPOOL=infer：相手のデッキを、見えたカード（場・墓地・マナ）がいちばん重なるデッキだと読んで、見えないカードをそこから作る（相手のデッキを読む）
+  const inferPool = (b, rng) => {
+    const seen = [...b.board, ...b.grave, ...b.mana].map((x) => x.c.n);
+    let best = null;
+    let bs = -1;
+    decks.forEach((d) => {
+      const sc = seen.filter((n) => d.names.includes(n)).length + rng() * 0.01;
+      if (sc > bs) (bs = sc), (best = d);
+    });
+    if (!seen.length || !best) return randPool(b, rng);
+    const n = b.hand.length + b.deck.length + b.shield.length;
+    return Array.from({ length: n }, (_, i) => ({ id: fid--, c: sc(best.names[Math.floor(rng() * best.names.length)]) }));
+  };
+  // PROF=記録のファイル（DmLog の CPU の書き出し）：あなたの対戦のくせ（cpu.js の記録）を、先読みする側の判断と試し打ちに使う（あなたの対戦から学ぶ）
+  const PROF = env.PROF ? (() => { const j = JSON.parse(readFileSync(env.PROF, "utf8")); return (j.prof || {})["自分：すべての対戦"] || Object.values(j.prof || {})[0] || null; })() : null;
   const randPool = (b, rng) => {
     const d = decks[Math.floor(rng() * decks.length)];
     const n = b.hand.length + b.deck.length + b.shield.length;
@@ -64,6 +80,7 @@ if (isMainThread) {
     Math.random = mr;
   }
   let s = 0;
+  const games = []; // [先読みする側のデッキ, 相手のデッキ, 勝ち]（環境デッキの総当たり・苦手な組み合わせを見つける）
   const st = { dec: 0, roll: 0, changed: 0, ms: 0 };
   for (const sd of workerData.seeds) {
     const rng = seeded(sd);
@@ -71,13 +88,14 @@ if (isMainThread) {
     const dA = decks[Math.floor(rng() * decks.length)];
     const dB = decks[Math.floor(rng() * decks.length)];
     const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : undefined });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {}, ...(PROF ? { prof: PROF } : {}) }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : env.OPOOL === "infer" ? inferPool : undefined, adapt: !!env.ADAPT, lethalRead: !!env.LETHAL, ...(env.OPPEXACT ? { oppModel: oppM } : {}) });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();
     const r = Sim.playGame(sw ? [dB.names, dA.names] : [dA.names, dB.names], sw ? [b, a] : [a, b], { rng, lookup, cardCache, maxTurn: 25 });
     const me = sw ? 1 : 0;
     s += r.win === -1 ? 0.5 : r.win === me ? 1 : 0;
+    games.push([dA.name, dB.name, r.win === -1 ? 0.5 : r.win === me ? 1 : 0]);
     if (a.stats) {
       st.dec += a.stats.dec;
       st.roll += a.stats.roll;
@@ -85,5 +103,5 @@ if (isMainThread) {
       st.ms += performance.now() - t0;
     }
   }
-  parentPort.postMessage({ s, n: workerData.seeds.length, st });
+  parentPort.postMessage({ s, n: workerData.seeds.length, st, games });
 }

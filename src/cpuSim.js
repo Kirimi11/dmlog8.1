@@ -268,7 +268,7 @@ export function playGame(decks, agents, opt = {}) {
 
 // ---- CPU（本物と同じ cpu.js の判断）。model があれば AI の点を足す（rec に判断を記録） ----
 export function makeAgent(model = null, opt = {}) {
-  const A = { model, recs: [], deckCtx: opt.deckCtx || null, roles: opt.roles || {}, plan: null, planUsed: 0, used: [] };
+  const A = { model, recs: [], deckCtx: opt.deckCtx || null, roles: opt.roles || {}, plan: null, planUsed: 0, used: [], prof: opt.prof || null }; // prof：まねるプレーの記録（cpu.js の記録の形。あなたの対戦から学ぶ・相手の動きの予測）
   const ctxOf = (G, p) => {
     const me = G.P[p];
     const op = G.P[1 - p];
@@ -347,7 +347,7 @@ export function makeAgent(model = null, opt = {}) {
     if (me.mana.length >= 7 && me.hand.length <= 2) return null;
     const ctx = ctxOf(G, p);
     planCtx(G, p, ctx);
-    const rk = rankCharge(me.hand.map((h) => infoOf(G, p, h)), null, me.turn, ctx);
+    const rk = rankCharge(me.hand.map((h) => infoOf(G, p, h)), A.prof, me.turn, ctx);
     A.plan = null; // マナに置いたら計画を立て直す（本物と同じ）
     return rk.length ? rk[0].c.x : null;
   };
@@ -356,7 +356,7 @@ export function makeAgent(model = null, opt = {}) {
     const ctx = ctxOf(G, p);
     planCtx(G, p, ctx);
     const can = me.hand.map((h) => infoOf(G, p, h)).filter((x) => x.playable && x.cost > 0);
-    const u = pickUse(can, null, me.turn, A.used, ctx);
+    const u = pickUse(can, A.prof, me.turn, A.used, ctx);
     if (!u) return null;
     A.used.push(u.n);
     return u.x;
@@ -372,7 +372,7 @@ export function makeAgent(model = null, opt = {}) {
     if (tgt.length) {
       // 本物と同じ：とどめでなければ max(0.5, クリーチャーを攻撃する割合) で倒しにいく（AI は確率に足す）
       const t0 = tgt[0];
-      const r = rlAim(null, ctx, { p: t0.c.power, blk: t0.c.blocker, cost: t0.c.cost }, { p: myP }, Math.max(0.5, creatureRate(null, ctx)));
+      const r = rlAim(A.prof, ctx, { p: t0.c.power, blk: t0.c.blocker, cost: t0.c.cost }, { p: myP }, Math.max(0.5, creatureRate(A.prof, ctx)));
       const pa = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr;
       const act = G.rng() < pa;
       if (A.model && r.f && pa > 0 && pa < 1) A.recs.push({ k: "aim", f: r.f, p: pa, act, t: ctx.turn });
@@ -381,9 +381,9 @@ export function makeAgent(model = null, opt = {}) {
     if (a.c.noPl) return null;
     if (suicideAtk(ctx, myP)) return null;
     const aa = { p: myP, blocker: a.c.blocker, brk: a.c.brk };
-    const edge = attackEdge(null, ctx, aa);
-    const habit = aggression(null, ctx);
-    const r = rlAtk(null, ctx, aa, edge, edge >= 0.7 ? 1 : Math.max(edge, habit));
+    const edge = attackEdge(A.prof, ctx, aa);
+    const habit = aggression(A.prof, ctx);
+    const r = rlAtk(A.prof, ctx, aa, edge, edge >= 0.7 ? 1 : Math.max(edge, habit));
     const pr = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr; // 練習ではときどき逆も試す
     const act = pr >= 1 || G.rng() < pr;
     if (A.model && r.f && pr > 0 && pr < 1) A.recs.push({ k: "atk", f: r.f, p: pr, act, t: ctx.turn });
@@ -413,7 +413,7 @@ export function makeAgent(model = null, opt = {}) {
     const tie = bl.filter((x) => x.c.power === a.c.power);
     const pick = live[0] || tie[0] || bl.slice().sort((x, y) => x.c.power - y.c.power)[0];
     const ba = { ap: a.c.power, bp: pick.c.power, target, breaks: a.c.brk, direct: target === "player" && ctx.shield === 0, more };
-    const e = blockEdge(null, ctx, ba);
+    const e = blockEdge(A.prof, ctx, ba);
     const r = rlBlk(null, ctx, ba, e, e >= 0.8 ? 1 : e > 0.2 ? e : 0);
     const pr = r.f && opt.explore ? Math.max(0.04, Math.min(0.96, r.pr)) : r.pr;
     const act = pr >= 1 || G.rng() < pr;

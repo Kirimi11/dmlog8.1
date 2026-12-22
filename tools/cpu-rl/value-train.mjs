@@ -1,5 +1,5 @@
 // 形勢の判断（src/cpuValue.js）を自己対戦で鍛える（Node）：node tools/cpu-rl/value-train.mjs [対戦数=4000] [seed=900000]
-// 環境変数：OUT（重みの保存先。既定 public/cpu-value.json）・BASE（続きから鍛える重み）・EP（学ぶ回数）・LOOK=1（先読み＋今の形勢の判断どうしで自己対戦：2周目から）・N・DEPTH・J（並べる数）
+// 環境変数：H（隠れ層の大きさ。大きいネット）・DECKS=名前,名前（このデッキどうしだけ：苦手な組み合わせを重点に）・OUT（重みの保存先。既定 public/cpu-value.json）・BASE（続きから鍛える重み）・EP（学ぶ回数）・LOOK=1（先読み＋今の形勢の判断どうしで自己対戦：2周目から）・N・DEPTH・J（並べる数）
 // 1周目はふつうのCPU（AIの重みつき）どうしの自己対戦。各ターンの終わりの局面に最後の勝ち負けをつけて学ぶ。最後の1割で当たり具合を測る。
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -22,7 +22,7 @@ if (isMainThread) {
   const cut = Math.floor(all.length * 0.9);
   const tr = all.slice(0, cut);
   const te = all.slice(cut);
-  const m = env.BASE && existsSync(env.BASE) ? V.cleanValue(JSON.parse(readFileSync(env.BASE, "utf8"))) : V.newValue(7);
+  const m = env.BASE && existsSync(env.BASE) ? V.cleanValue(JSON.parse(readFileSync(env.BASE, "utf8"))) : V.newValue(7, +(env.H || V.VH));
   const before = V.valueScore(m, te);
   let s = 12345;
   const rng = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -45,8 +45,9 @@ if (isMainThread) {
   for (const sd of workerData.seeds) {
     const rng = seeded(sd);
     Math.random = rng;
-    const dA = decks[Math.floor(rng() * decks.length)];
-    const dB = decks[Math.floor(rng() * decks.length)];
+    const pool = env.DECKS ? decks.filter((d) => env.DECKS.split(",").includes(d.name)) : decks;
+    const dA = pool[Math.floor(rng() * pool.length)];
+    const dB = env.DECKS ? decks[Math.floor(rng() * decks.length)] : pool[Math.floor(rng() * pool.length)];
     const ag = [dA, dB].map((d) => (vm ? L.makeLookAgent(model, { deckCtx: d.dc, roles: (d.dc && d.dc.roles) || {}, explore: 0.3 }, { n: +(env.N || 4), value: vm, depth: +(env.DEPTH || 1), seed: sd }) : Sim.makeAgent(model, { deckCtx: d.dc, roles: (d.dc && d.dc.roles) || {}, explore: 0.3 })));
     const G = Sim.newGame([dA.names, dB.names], ag, { rng, lookup, cardCache });
     V.selfPlaySamples(G, Sim, { keep: 0.6, rng }).forEach((x) => out.push(x));

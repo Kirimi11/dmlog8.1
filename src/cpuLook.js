@@ -105,8 +105,8 @@ const byId = (list, x) => list.find((y) => y.id === x.id);
 export function evalCands(G, me, cands, look = {}, mid = {}) {
   const k = cands.length;
   if (k < 2) return { best: 0, rate: [], n: 0 };
-  const N = look.n || LOOK_N;
-  const ms = look.ms || 0;
+  const N = (look.n || LOOK_N) * (look.nMul || 1);
+  const ms = (look.ms || 0) * (look.nMul || 1);
   const t0 = now();
   const sum = new Array(k).fill(0);
   const psum = new Array(k).fill(0); // 狙い（cpuAim.js）の計画の進み具合
@@ -117,14 +117,21 @@ export function evalCands(G, me, cands, look = {}, mid = {}) {
   let n = 0;
   const agentOpt = (i) => (i === me ? look.meOpt || {} : look.oppOpt || {});
   try {
-    for (; n < N; n++) {
+    const NX = look.adapt ? Math.round(N * 1.5) : N;
+    for (; n < NX; n++) {
       if (ms && n >= 2 && now() - t0 > ms) break;
+      // 考える時間の配分（look.adapt）：はっきり差がついたら早めにやめ、僅差の時だけ多めに読む
+      if (look.adapt && n >= 6) {
+        const r = sum.map((x) => x / n).sort((a, b) => b - a);
+        if (r[0] - r[1] > 0.3 || (n >= N && r[0] - r[1] > 0.08)) break;
+      }
       const s0 = (seed = (seed * 1664525 + 1013904223) >>> 0);
       for (let j = 0; j < k; j++) {
         const rng = mulberry(s0);
         Math.random = rng;
         const H = cloneFor(G, me, rng, look);
-        H.agents = [0, 1].map((i) => makeAgent(look.model || null, agentOpt(i)));
+        // 相手の動きの予測（look.oppModel があれば相手はその重み。oppOpt.prof で相手のくせ）
+        H.agents = [0, 1].map((i) => makeAgent(i !== me && "oppModel" in look ? look.oppModel : look.model || null, agentOpt(i)));
         const cur = (H.first + H.T) % 2;
         const ap = H.agents[cur];
         ap.charged = true;
@@ -291,13 +298,22 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     const o = G.P[1 - p];
     // とどめ（シールド0でブロッカーがいない）はそのまま
     if (def && def.t === "pl" && !o.shield.length && !o.board.some((x) => x.c.blocker && !x.tap)) return def;
+    // とどめの読み切り（look.lethalRead）：打点が足りそうな時は、S・トリガーやブロッカーも含めて多めに読む
+    const me0 = G.P[p];
+    const brk = me0.board.filter((x) => x.c.creature && !x.tap && (!x.sick || x.c.speed)).reduce((s, x) => s + Math.max(1, Math.min(4, x.c.brk || 1)), 0);
+    const near = look.lethalRead && brk >= o.shield.length + 1 - 1;
     const key = (d) => (!d ? "-" : d.t === "pl" ? "pl" : "cr" + d.x.id);
     const opts = [def];
     const add = (d) => !opts.some((x) => key(x) === key(d)) && opts.push(d);
     if (!a.c.noPl) add({ t: "pl" });
     o.board.filter((x) => x.c.creature && x.tap && x.c.power < a.c.power).slice(0, 2).forEach((x) => add({ t: "cr", x }));
     add(null);
-    return opts[run(G, p, opts.map((d) => atkC(p, a, d)), { used: A.used })];
+    if (near) look.nMul = 2;
+    try {
+      return opts[run(G, p, opts.map((d) => atkC(p, a, d)), { used: A.used })];
+    } finally {
+      look.nMul = 1;
+    }
   };
   return A;
 }
