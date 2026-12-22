@@ -8626,6 +8626,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
       return { myDies: false, atkDies: false, mine: s0.cards[myId].n, mp: "" };
     }
+    // 続き6：《S・マネーキ》「このクリーチャーが相手のクリーチャーとバトルする時、かわりに相手とジャンケンする。負けたプレイヤーは自身のバトルしているクリーチャーを破壊する」（攻撃してきた側・守る側どちらでも。自分の《デシブコ・グーチーパ》は負けを勝ちにできる）
+    {
+      const mnk = /このクリーチャーが相手のクリーチャーとバトルする時、かわりに相手とジャンケンする。負けたプレイヤーは自身のバトルしているクリーチャーを破壊する/;
+      const myC = s0.cards[myId];
+      if ((myC.c && !(myC.seal || []).length && mnk.test(String(myC.c.e || "").normalize("NFKC"))) || (!a.na && mnk.test(String(((typeof oppCard === "function" && oppCard(a.by)) || {}).e || "").normalize("NFKC")))) {
+        let iWin = Math.random() < 0.5;
+        const jk = `${s0.turn}:${vsTurnRef.current || "me"}`;
+        if (!iWin && jkOnceRef.current !== jk && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /各ターンに一度、ジャンケンで負ける時、かわりに勝ったことにしてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) (iWin = true), (jkOnceRef.current = jk);
+        change(`《S・マネーキ》：バトルのかわりにジャンケン → ${iWin ? `勝ち（相手の《${a.by}》が破壊）` : `負け（《${myC.n}》を破壊）`}`, (s) => {
+          s.oppAtk = false;
+          if (!iWin && s.z.battle.includes(myId)) place(s, myId, "grave");
+        });
+        return { myDies: !iWin, atkDies: iWin, mine: myC.n, mp: "" };
+      }
+    }
     // 担当 abyssbattle：「バトルする時、かわりに〜」：バトルせずに置きかえる（相手のターンなので、攻撃側（相手）の置換が先）
     {
       const pk = bswapPick({ rule: bswapOf(s0, myId) }, { rule: (a.am && a.am.bsw) || null }, false);
