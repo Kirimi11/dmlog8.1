@@ -52,6 +52,7 @@ export function extra_b4(s0, ctx) {
   const s = String(s0 || "").trim();
   let m;
   // 「ターンの残りをとばす」（終末の時計 ザ・クロック・次元波導魔法 HAL・偽代助演 スケプティック）
+  if (/^【MAGATSU】。?$/.test(s)) return [{ k: "modes", n: 1, text: "山札の上2枚を新しいシールドにするか選ぶ", options: [{ text: "シールドにする（ほかのシールドは山札の下へ）", steps: [{ k: "fxb4", op: "magatsu", text: "山札の上から2枚を新しいシールドにし、ほかのシールドをシャッフルして山札の一番下に置く" }] }, { text: "しない", steps: [] }] }]; // 続き16：猛菌封魔マガツカゼ
   if (/^【AFTERKILL】。?$/.test(s)) return [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }]; // 続き16：怪魔城 ポチョムキン
   if (/^その攻撃の後、(?:その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", afterAtk: true, text: "その攻撃の後、ターンの残りをとばす（そのターンの終わりの効果も起きない）" }]; // 436：完全不明（相手の攻撃が終わってから）
   if (/^(?:その後、)?(?:この|その)?ターンの残りをとばす。?$/.test(s)) return [{ k: "fxb4", op: "skipturn", text: "ターンの残りをとばす（そのターンの終わりの効果も起きない）" }];
@@ -114,6 +115,19 @@ export function fxb4Run(x, api) {
   const s0 = api.s0;
   const nm = (id) => `《${(s0.cards[id] && s0.cards[id].n) || "カード"}》`;
   switch (x.op) {
+    case "magatsu": {
+      // 続き16：猛菌封魔マガツカゼ：山札の上2枚を裏向きのまま新しいシールドに。前からあったシールドはシャッフルして山札の一番下へ
+      api.change(`${nm(x.src)}の能力：山札の上から2枚を新しいシールドにし、ほかのシールドを山札の一番下へ`, (s) => {
+        const old = s.z.shield.slice();
+        const top = s.z.deck.slice(0, 2);
+        if (!top.length) return;
+        top.forEach((id) => api.place(s, id, "shield"));
+        const mix = old.slice();
+        for (let i = mix.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mix[i], mix[j]] = [mix[j], mix[i]]; }
+        mix.forEach((id) => s.z.shield.includes(id) && api.place(s, id, "deck", { bottom: true }));
+      });
+      return [];
+    }
     case "afterKill": {
       // 続き16：相手の攻撃の後に、攻撃したクリーチャーを破壊する（相手の画面の「攻撃の後」の予約に入れてもらう）
       if (api.oppTurn && api.vs) api.send({ t: "afterkill", by: (s0.cards[x.src] && s0.cards[x.src].n) || "" });

@@ -39,5 +39,8 @@ ok(btimeLine("このクリーチャーがバトルする時、相手とジャン
   ok(st("真なる邪悪 ザ＝デッドマン").some((y) => y.k === "dhflipall"), "ザ＝デッドマン");
   ok(st("双龍覇王 バーサス＝ザ＝デッドマン").some((y) => y.k === "pick" && y.from === "hyper"), "バーサス＝ザ＝デッドマン");
   ok(st("大獄の封殺ディアス Z").some((y) => y.k === "flipself" && y.name === "破獄の殲滅者ディアボロス Z"), "ディアス Z"); }
+{ const st = (n) => s1Watchers(findCard(n)).flatMap((d) => d.steps || []);
+  ok(st("極真龍魂 オール・オーバー・ザ・ワールド").some((y) => y.k === "oact" && y.special === "h3"), "オール・オーバー・ザ・ワールド");
+  ok(st("猛菌封魔マガツカゼ").some((y) => y.k === "modes" && y.options[0].steps[0].op === "magatsu"), "マガツカゼ"); }
 console.log(ng ? `holes16: NG ${ng}` : "holes16: OK");
 process.exit(ng ? 1 : 0);

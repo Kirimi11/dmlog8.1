@@ -411,6 +411,8 @@ function cleanText0(e) {
   t = t.replace(/相手のクリーチャー1体または相手のタマシードを1枚選んでもよい。相手はそれをシールド化する。/g, "相手のクリーチャーまたはタマシードを1つ選び、シールド化してもよい。").replace(/(相手が(?:この|自分の)クリーチャー[^、。]{0,12}?を選んだ時、)このクリーチャーはその相手のシールドを/g, "$1相手のシールドを"); // 続き14：ルベル・ゴルギーニ・逆転の火焔ボルシャック・メビウス
   t = t.replace(/各プレイヤーのターンの終わりに、そのターン、カードがどこからでもそのプレイヤーの墓地に置かれていれば、自分はカードを1枚引いてもよい。/g, "ターン中に、カードがどこからでも自分の墓地に置かれていれば、そのターンの終わりに、カードを1枚引いてもよい。"); // 続き15：邪幽 ジャジーガイスト（相手のターンの分は相手の墓地が見えないので自分のターンだけ（仮））
   t = t.replace(/(そうしたら|そうした場合)、このDMフィールドを出す。/g, "$1、このカードを出す。"); // 続き15：友情の誓い
+  t = t.replace(/自分の山札の上から2枚を裏向きのまま、新しいシールドとしてシールドゾーンに加えてもよい。そうした場合、自分の他のシールドカードをすべてシャッフルし、山札の一番下に置く。/g, "【MAGATSU】。"); // 続き16：猛菌封魔マガツカゼ（fx/b4.js）
+  t = t.replace(/各プレイヤーはバトルゾーン、手札、墓地にある、これ以外のカードをすべて山札に加えてシャッフルする。/g, "【AOTW】。"); // 続き16：極真龍魂 オール・オーバー・ザ・ワールド
   t = t.replace(/このクリーチャーを《破獄の殲滅者ディアボロス Z》に進化させる。(?:（この進化は召喚として扱う）)?/g, "このクリーチャーを《破獄の殲滅者ディアボロス Z》のほうに裏返す。"); // 続き16：大獄の封殺ディアス Z（もう1つの面になる。召喚として扱う分は手で（仮））
   t = t.replace(/(超次元ゾーンから出してもよい。)それがウエポンであれば、このクリーチャーに装備する。/g, "$1【WEAPONEQ】。"); // 続き16：双龍覇王 バーサス＝ザ＝デッドマン（「それ」を出来事のカードと取りちがえない）
   t = t.replace(/相手(?:の)?クリーチャーが攻撃してブロックされなかった時、攻撃の後、そのターンを終了する。/g, "相手のクリーチャーが攻撃してブロックされなかった時、その攻撃の後、ターンの残りをとばす。"); // 続き16：神曲の法皇 ミラダンテ（公式Q&A 49864：ターンの終わりの能力は使えない）
@@ -2936,6 +2938,7 @@ function parseSentenceCore(s0, ctx) {
     if (/^次の自分のターンのはじめまで、相手のマナゾーンにあるすべてのカードのマナの数字を0にする。?$/.test(s)) return [{ k: "mzero", text: s.replace(/。$/, "") }]; // 続き6：悪魔世界ワルドバロム（SoloPlay：盤面の送りに mz0）
     if (/^次の自分のターンのはじめまで、相手はDスイッチを使えず、D2フィールドを展開できない。?$/.test(s)) return [{ k: "wstop", text: s.replace(/。$/, "") }]; // 続き6：ワールド・ストップ（SoloPlay：盤面の送りに wst）
     if (/^負けたクリーチャーのコストと同じ枚数まで、自分の山札の上からカードをマナゾーンに置いてもよい。?$/.test(s)) return [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: true, upTo: true, loserCost: true }]; // 続き6：帝哲人（SoloPlay の bwinFx で n を負けたクリーチャーのコストに）
+    if (/^【AOTW】。?$/.test(s)) { const own = (other) => [{ k: "all", from: "battle", to: "deck", bottom: false, may: false, f: other ? { other: true } : {}, cond: "カード" }, { k: "all", from: "hand", to: "deck", bottom: false, may: false, f: {}, cond: "カード" }, { k: "all", from: "grave", to: "deck", bottom: false, may: false, f: {}, cond: "カード" }, { k: "shuffle" }]; return [...own(true), { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: own(false), f: {}, tapf: null, cond: "", text: "相手は、バトルゾーン・手札・墓地のカードをすべて山札に加えてシャッフルする" }]; } // 続き16：オール・オーバー・ザ・ワールド
     if ((q = s.match(/^【OPPH3:([^】]+)】。?$/))) { const st0 = parseBody(q[1] + "。"); const st = Array.isArray(st0) ? st0 : (st0 && st0.steps) || []; return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: `相手の画面で相手が：${q[1]}` }]; } // 続き6：相手の画面で相手が行う（相手から見た本文）
     if (/^【OPPMUSTATK】。?$/.test(s)) { const st0 = parseBody("自分のアンタップしているクリーチャーを1体選ぶ。このターン、そのクリーチャーは可能なら攻撃する。"); const st = Array.isArray(st0) ? st0 : (st0 && st0.steps) || []; return [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: st, f: {}, tapf: null, cond: "", text: "相手は自身の攻撃できるクリーチャーを1体選ぶ。このターン、そのクリーチャーは可能なら攻撃する" }]; } // 続き6：ポゼスト・マフラー／ミナゴロッセオ
     if (/^このターン、自分のクリーチャーをブロックした相手クリーチャーはすべて、バトルに勝っても持ち主の墓地に置かれる。?$/.test(s)) return [{ k: "bslay", text: s.replace(/。$/, "") }]; // 続き6：ブラック・スレイヤー（SoloPlay：攻撃の送りに bsl）
