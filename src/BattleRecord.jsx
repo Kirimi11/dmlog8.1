@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, MessageCircle, History, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, deckOn, buildOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import { Bot, MessageCircle, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { labOn, deckOn, buildOn, trainOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
@@ -13,6 +13,8 @@ const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScre
 // CPUとチャット（デッキの画面から。CPU機能を開いた端末だけ）
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
+// 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
+const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
@@ -2541,25 +2543,32 @@ export default function BattleRecord() {
   const [buildOk, setBuildOk] = useState(() => buildOn());
   const [buildCode, setBuildCode] = useState("");
   const [buildMsg, setBuildMsg] = useState("");
+  // 自己対戦で鍛えるCPU（持ち主だけ。CPUと構築すると同じ開き方。2026-12-22〜）
+  const [trainOk, setTrainOk] = useState(() => trainOn());
+  const [trainCode, setTrainCode] = useState("");
+  const [trainMsg, setTrainMsg] = useState("");
+  const [trainOpen, setTrainOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
   const unlockBox = (f) => {
     const isDeck = f === "deck";
-    const isBuild = f === "build";
-    const code = isBuild ? buildCode : isDeck ? deckCode : labCode;
-    const setCode = isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
-    const setMsg = isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
+    const isTrain = f === "train";
+    const isBuild = f === "build" || isTrain;
+    const code = isTrain ? trainCode : isBuild ? buildCode : isDeck ? deckCode : labCode;
+    const setCode = isTrain ? setTrainCode : isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
+    const setMsg = isTrain ? setTrainMsg : isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
     const rid = unlockStep[f];
     const done = () => {
       setCode("");
       setUnlockStep((s) => ({ ...s, [f]: null }));
-      if (isBuild) setBuildOk(buildOn());
+      if (isTrain) setTrainOk(trainOn());
+      else if (isBuild) setBuildOk(buildOn());
       else if (isDeck) setDeckOk(deckOn());
       else {
         setLabOk(labOn());
         setDeckOk(deckOn());
       }
-      setMsg(isBuild ? "CPUと構築するが使えるようになりました（「デッキ」の画面にあります）" : isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
+      setMsg(isTrain ? "自己対戦で鍛えるCPUが使えるようになりました（「デッキ」の画面にあります）" : isBuild ? "CPUと構築するが使えるようになりました（「デッキ」の画面にあります）" : isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
     };
     const errText = { need: isBuild ? "先に実験機能（CPU対戦）を開いてください" : "先にデッキ機能を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
     const go = async () => {
@@ -2567,7 +2576,7 @@ export default function BattleRecord() {
       setUnlockBusy(true);
       try {
         if (!rid) {
-          const r = isBuild ? await startBuildUnlock(code) : await startUnlock(f, code);
+          const r = isBuild ? await startBuildUnlock(code, f) : await startUnlock(f, code);
           if (r.ok) done();
           else if (r.step === "otp") {
             setCode("");
@@ -2575,7 +2584,7 @@ export default function BattleRecord() {
             setMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
           } else setMsg(errText[r.error] || errText.net);
         } else {
-          const r = isBuild ? await finishBuildUnlock(rid, code) : await finishUnlock(f, rid, code);
+          const r = isBuild ? await finishBuildUnlock(rid, code, f) : await finishUnlock(f, rid, code);
           if (r.ok) done();
           else {
             if (r.error === "expired" || r.error === "limit") {
@@ -2595,7 +2604,7 @@ export default function BattleRecord() {
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
           placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
-          aria-label={(isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
+          aria-label={(isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}
@@ -2743,6 +2752,7 @@ export default function BattleRecord() {
         setDeckOk(r.deck);
         setLabOk(r.lab);
         setBuildOk(!!r.build);
+        setTrainOk(!!r.train);
       })
       .catch(() => {});
     return () => {
@@ -6995,7 +7005,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History]] : []),
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦で鍛える", "CPU同士で戦わせて形勢の判断を鍛える（自分だけ）", Cpu]] : [])] : []),
           ];
           return (
             <>
@@ -7008,6 +7018,7 @@ export default function BattleRecord() {
                     onClick={() => {
                       if (k === "cpuchat") return setCpuChatOpen(true);
                       if (k === "review") return setReviewOpen(true);
+                      if (k === "train") return setTrainOpen(true);
                       setDeckHub(k);
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
@@ -7027,6 +7038,11 @@ export default function BattleRecord() {
             {cpuChatOpen && labOk && (
               <React.Suspense fallback={null}>
                 <CpuChatLazy onClose={() => setCpuChatOpen(false)} cards={[...new Set((deckLists || []).flatMap((d) => (d.cards || []).map((x) => x.n)))]} />
+              </React.Suspense>
+            )}
+            {trainOpen && trainOk && (
+              <React.Suspense fallback={null}>
+                <TrainScreenLazy onClose={() => setTrainOpen(false)} />
               </React.Suspense>
             )}
             {reviewOpen && labOk && (
@@ -7275,6 +7291,7 @@ export default function BattleRecord() {
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
             // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
             ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
+            ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -7292,6 +7309,18 @@ export default function BattleRecord() {
                 </div>
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key === "train" ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>CPU同士の自己対戦で、形勢の判断を鍛える機能（持ち主だけ）。専用のパスワード（LINEで届いたもの）を入れると、LINEに届く6桁のコードで開きます。</span>
+                  </span>
+                </div>
+                {unlockBox("train")}
+                {trainMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{trainMsg}</div>}
               </div>
             ) : key === "cobuild" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
