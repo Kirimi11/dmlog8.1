@@ -7550,6 +7550,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const tid = (s1.z.battle[m.target] && (!m.tname || s1.cards[s1.z.battle[m.target]].n === m.tname) ? s1.z.battle[m.target] : s1.z.battle.find((x) => s1.cards[x].n === m.tname)) || null;
         if (tid) startFx(tid, "attacked");
       }
+    } else if (m.t === "oxturn") {
+      change(`相手の《${m.by || "カード"}》の効果：自分は追加のターンを得る（次の自分のターンの後、もう一度自分のターン）`, (s) => void (s.xturn = (s.xturn || 0) + 1)); // 464：正体不明
     } else if (m.t === "skipturn") {
       // 担当b（3回目）：相手の《終末の時計 ザ・クロック》などで、このターンの残りをとばす（攻撃の結果などを待ってからターンを終える）
       skipRestRef.current = m.after === "atk" ? "atk" : true; // 436：「その攻撃の後」は攻撃が終わってから
@@ -10549,6 +10551,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change("効果：このターンの後に自分のターンを追加する", (s) => (s.xturn = (s.xturn || 0) + 1));
         if (!vs) flash("追加ターン：このターンのあと、もう一度自分のターンです（一人回しではそのまま次のターンへ）", 3500);
         return [];
+      case "oxturn":
+        // 464：「このターンの後、相手は追加のターンを得る」（正体不明）：相手のターンを1つ追加する（相手の次のターンの後にもう一度相手のターン）
+        change("効果：このターンの後、相手は追加のターンを得る", () => {});
+        if (vs) vsSend({ t: "oxturn", by: (s0.cards[x.src] && s0.cards[x.src].n) || "" });
+        else flash("追加ターン：相手は追加のターンを得ます（一人回しではそのまま次のターンへ）", 3500);
+        return [];
       case "eot": {
         // 「このターンの終わりに、それらを〜」：動かしたカードに印を付けて、ターンの終わりに処理する
         const mv0 = (fxRef.current && fxRef.current.moved) || [];
@@ -10902,7 +10910,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.myBwin) return neg(myBwinRef.current === `${(s0 || st).turn}:${vsTurnRef.current || "me"}`); // 担当 常在2：このターン、自分のクリーチャーがバトルに勝っている
     if (c.atkT) return vs && vsTurnRef.current === "opp" ? neg(oppAtkNRef.current.k === `${(s0 || st).turn}:opp` && oppAtkNRef.current.n > 0) : neg(((s0 || st).atkL || []).length > 0); // 担当 常在2：このターン、クリーチャーが攻撃していれば
     if (c.shAddN) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; return neg(!!S.shAdd && S.shAdd.k === tk && S.shAdd.n >= c.shAddN); } // 担当 常在2：このターン、自分のシールドゾーンにカードがN枚以上置かれている
-    if (c.oppDestT) return vs ? neg(oppDestRef.current === `${(s0 || st).turn}:${vsTurn}`) : null; // 担当 常在2：このターン、相手のクリーチャーが破壊されている
+    if (c.oppDestT) return vs ? neg(oppDestRef.current === `${(s0 || st).turn}:${vsTurn}`) : null;
+    if (c.myDestT) { const S = s0 || st; const tk = `${S.turn}:${vsTurnRef.current || "me"}`; const d = !!(S.destNT && S.destNT.k === tk && S.destNT.n > 0); const me = !c.manaEach || c.manaEach.civs.every((cv) => S.z.mana.filter((id) => S.cards[id].c && civsOf(S.cards[id].c).includes(cv)).length >= c.manaEach.n); return neg(d && me); } // 464：このターン、自分のクリーチャーが破壊されていて（マナゾーンに〜のカードがそれぞれN枚以上） // 担当 常在2：このターン、相手のクリーチャーが破壊されている
     if (c.myMaxPow) { const os = vs && oppSnapRef.current; if (!os) return null; const S = s0 || st; const bs = boardStats(S); const mine = Math.max(-1, ...S.z.battle.filter((b) => S.cards[b].up && isCreature(S.cards[b].c)).map((b) => (bs[b] || {}).power || 0)); const theirs = Math.max(-1, ...(os.battle || []).filter((o) => o && o.n && oppCard(o.n) && isCreature(oppCard(o.n))).map((o) => (typeof o.p === "number" ? o.p : 0))); return neg(mine >= 0 && mine > theirs); } // 担当 常在2：自分のクリーチャーのパワーが一番大きい
     if (c.oppSeal) return neg(!!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.sl > 0))); // 担当 常在2：相手の封印
     if (c.underN || c.underF) { // 担当 常在2：このクリーチャーの下のカード
