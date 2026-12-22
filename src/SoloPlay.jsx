@@ -10659,6 +10659,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^自分のマナゾーンから召喚していたら$/.test(t) && sc) return sc.sumFrom === "mana" && sc.sumT === s0.turn; // 408：陰陽の舞
       if (/^B・A・D・S \d+でコストを\d+少なくして唱えた$/.test(t) && sc) return sc.bads === s0.turn; // 403：B・A・D・S で唱えたか
       if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
+      if (/^墓地に置いた相手のカードがクリーチャーでも呪文でもなければ$/.test(t)) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? !/クリーチャー|呪文/.test(String(oc.t || "")) : null; } // 416
       if ((m = t.match(/^墓地に置いた相手のカードが(クリーチャー|呪文)なら$/))) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? String(oc.t || "").includes(m[1]) : null; } // 381
       if (/^相手の山札の上のカードが呪文なら$/.test(t)) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? /呪文/.test(String(oc.t || "")) : null; } // 380：呪怨秘宝バキューム
       if ((m = t.match(/^相手が見せたカードのコストが(\d+)以上なら$/))) { const ns = (fxRef.current && fxRef.current.oppSel) || []; const oc = ns.length ? oppCard(ns[0]) : null; return oc ? (costOf(oc) || 0) >= +m[1] : null; } // 379：超奇天烈 ベガスダラー
