@@ -165,6 +165,7 @@ const HEADS = [
   [/^(?:自分の)?マナゾーンにカードを置いた時|^カードを自分のマナゾーンに置いた時|^(?:カードが自分の|自分のマナゾーンにカードが)マナゾーンに置かれた時|^自分のマナゾーンにカードが置かれた時/, () => ({ ev: "mana", what: "" })],
   [/^(?:自分が)?(はじめて)?(?:自分が)?(多色カード|ツインパクトカード)を(?:自分の)?マナゾーンに置いた時/, (m) => ({ ev: "mana", what: m[2], first: !!m[1] })],
   [/^各ターン([0-9]+)枚目のカードを自分のマナゾーンに置いた時/, (m) => ({ ev: "mana", what: "", nth: +m[1] })],
+  [/^カードが、?自分の手札以外のゾーンから自分のマナゾーンに置かれた時/, () => ({ ev: "mana", what: "", notHand: true })], // 464：グングン☆マグネットマン
   [/^カードが自分のマナゾーンを離れた時/, () => ({ ev: "manaleave" })],
   [/^自分のマナゾーンのカードをタップした時/, () => ({ ev: "manatap" })],
   // シールド
@@ -484,6 +485,7 @@ export function s1Hits(prev, n, ctx) {
         case "mana":
           manaIn.forEach((x, k) => {
             if (d.nth != null && m0 + k + 1 !== d.nth) return;
+            if (d.notHand && (prev.z.hand || []).includes(x)) return; // 464：手札以外から
             if (d.what === "多色カード" && !(n.cards[x].c && isMultiCard(n.cards[x].c))) return; // 担当 twin：ツインパクトは両方の面の文明
             if (d.what === "ツインパクトカード" && !(n.cards[x].c && (n.cards[x].c.b || []).length)) return;
             push(w, d, i, x, `:${x}`);
