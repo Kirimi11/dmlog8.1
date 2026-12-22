@@ -4861,6 +4861,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.z.battle = s.z.battle.filter((y) => y !== id);
       s.z.battle.splice(Math.min(at, s.z.battle.length), 0, id);
     }
+    // 続き14：《魔導獣イノセント》「このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする」：下に重ねず、裏返してバトルゾーンに残し、クロスする
+    for (const x of ev) {
+      const xc = s.cards[x];
+      const xe = String((xc && xc.c && xc.c.e) || "").normalize("NFKC");
+      if (!/このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする/.test(xe)) continue;
+      const fm = xe.match(/裏面⇒《([^》]+)》/);
+      const fcard = fm ? oppCard(fm[1]) : null;
+      if (!fcard) continue;
+      const k = under.indexOf(x);
+      if (k >= 0) under.splice(k, 1);
+      s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
+      if (!s.z.battle.includes(x)) s.z.battle.push(x);
+    }
     s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };

@@ -47,4 +47,5 @@ const gw = E.enterWatchers(ga)[0];
 ok(gw && gw.steps[0].c.bmSum && gw.steps[0].c.bmSum.n === 10 && gw.steps[1].k === "flipself" && gw.steps[1].soul && gw.steps[2].k === "crossto" && gw.steps[2].nameHas === "モルト", "ガイアール：合計10以上ならウエポン側に裏返し、モルトに装備");
 ok(E.flipName(ga, "up") === "伝説龍剣 ガイLEGEND", "龍魂解放後の面");
 ok(/!x\.soul && \/龍魂解放以外の方法で裏返されない\//.test(src), "龍魂解放以外では裏返らない");
+ok(/このクリーチャーが進化する時、このカードをクロスギア側に裏返し、その進化クリーチャーにクロスする[\s\S]{0,600}cross: id/.test(src), "魔導獣イノセント：進化する時、下に重ねずクロスギア側に裏返してクロス");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
