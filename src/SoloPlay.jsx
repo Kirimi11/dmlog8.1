@@ -1123,6 +1123,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s5Mem = useRef({}); // 担当 s5：各ターン1回・このターンの記録・「そのターンの終わりに」の予約
   const oppLossRef = useRef(null); // 相手のエレメントが破壊された・相手が手札を捨てた時の能力を待機に入れる（最新の関数）
   const oppEnterRef = useRef(null); // 相手のクリーチャーが出た時の能力を待機に入れる（最新の関数）
+  const bwinDiffRef = useRef({ id: null, d: null }); // 421：バトルに勝った時の、負けたクリーチャーとのパワー差
+  const oppShAddRef = useRef({ k: "", add: false }); // 421
+  const oppLeftRef = useRef({ k: "", n: 0 }); // 421：このターンに離れた相手のクリーチャーの数
   const oppEntRef = useRef(null); // 担当 常在2：このターンに出た相手のクリーチャーの数 { k, n }
   const oppEnterC4Ref = useRef(null); // 担当 c（3回目）：相手のクリーチャーが召喚以外の方法で・コストを支払わずに出た時など（fx/c4.js）
   const oppDiscSpRef = useRef(null); // 担当 seikimatsu：相手が手札から呪文を捨てた時（～世紀末の善悪～）
@@ -6351,6 +6354,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const ek = `${live.current.turn}:${vs ? vsTurn : "me"}`;
         oppEntRef.current = { k: ek, n: (oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0) + en };
       }
+      if (vs && vsTurn === "opp") { const ek = `${live.current.turn}:opp`; if (oppShAddRef.current.k !== ek) oppShAddRef.current = { k: ek, add: false }; if ((mv || []).some((x) => x && x.to === "shield" && x.from !== "shield")) oppShAddRef.current.add = true; } // 421：相手が自身のターンにシールドを加えたか（ハープーン・ランチャー）
+      const ln = (mv || []).filter((x) => x && x.from === "battle" && x.to && x.to !== "battle" && (!oppCard(x.n) || isCreature(oppCard(x.n)))).length; // 421：このターン離れた相手のクリーチャーの数（ディアス Z）
+      if (ln) { const ek = `${live.current.turn}:${vs ? vsTurn : "me"}`; oppLeftRef.current = { k: ek, n: (oppLeftRef.current.k === ek ? oppLeftRef.current.n : 0) + ln }; }
     }
     if (!opt.auto || !a) return;
     const effs = s1OppHits(live.current, a, b, mv, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", h.oppName ? { name: h.oppName, opp: true } : null));
@@ -7549,7 +7555,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (oppSnap && oppSnap.shield.length) vsSend({ t: "act", by: live.current.cards[wid].n, text: "マスター・マッハファイター：シールドを1つブレイクする", who: "rand", zone: "shield", n: 1, to: "hand", brk: true });
         }
         // バトルに勝った時（バラギアラ-MAX など）
-        if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
+        if (m.myDies && (!m.atkDies || m.atkSl) && wid && live.current.z.battle.includes(wid)) (bwinDiffRef.current = { t: live.current.turn, id: wid, d: m.bd != null ? m.bd : null }), bwinFx(wid); // 担当 frev：スレイヤーで破壊されても、バトルには勝っている
         if (wid) setTimeout(() => s1BattleFx(wid), 0); // 担当 s1：バトルする時
         flash(`${m.blocked ? `相手は《${m.blocked}》でブロック。` : ""}バトル：${m.myDies && m.atkDies ? "相打ち" : m.atkDies ? "あなたのクリーチャーが破壊されました" : m.myDies ? `相手の《${m.mine}》が破壊されました` : "どちらも残りました"}`, 5000);
       } else {
@@ -8213,14 +8219,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.oppAtk = false;
     });
     // バトルに勝った時／負けた時
-    if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && bwinFx(myId), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
+    if (atkLoss && !myLoss) setTimeout(() => live.current.z.battle.includes(myId) && ((bwinDiffRef.current = { t: live.current.turn, id: myId, d: Number.isFinite(mpX - apX) ? mpX - apX : mpX > apX ? 1e9 : null }), bwinFx(myId)), 0); // 担当 frev：スレイヤーで破壊されても、バトルに勝っている
     if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
     if (a.blocked === myId && !myDies && /このクリーチャーが攻撃またはブロックした後、その攻撃の後でこのクリーチャーを破壊する/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する" }), 50); // 常在2：凶鬼82号 ツリドン
     const atkTo0 = atkDies && atkLoss && !(s0.cards[myId].seal || []).length ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     const atkTo = gashi ? "mana" : atkTo0;
     if (gashi) atkDies = true;
-    return { myDies, atkDies, ...(atkSl ? { atkSl: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
+    return { myDies, atkDies, ...(atkSl ? { atkSl: 1 } : {}), ...(atkTo ? { atkTo } : {}), mine: s0.cards[myId].n, mp: powerTextH5(mpX), bd: Number.isFinite(apX - mpX) ? apX - mpX : apX > mpX ? 1e9 : null, /* 担当 hunt5：∞は JSON で null になる */ ...(mm.foeT > 0 && !atkDies ? { foeT: mm.foeT } : {}) }; // 担当 qa6：foeT
   };
   vsBattleRef.current = vsBattle; // 担当 turnwait
   // S-MAX進化：自分がゲームに負ける時、かわりにそのクリーチャーを破壊するか、手札から同じ名前のカードを1枚捨てる。負けを防いだら true
@@ -10660,6 +10666,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (/^自分のマナゾーンから召喚していたら$/.test(t) && sc) return sc.sumFrom === "mana" && sc.sumT === s0.turn; // 408：陰陽の舞
       if (/^B・A・D・S \d+でコストを\d+少なくして唱えた$/.test(t) && sc) return sc.bads === s0.turn; // 403：B・A・D・S で唱えたか
       if (/^このクリーチャーが進化クリーチャーなら$/.test(t) && sc) return ((sc.under || []).length > 0); // 384：NEO進化（下にカードがあれば進化クリーチャー）
+      if ((m = t.match(/^負けたクリーチャーよりパワーが(\d+)以上大きければ$/))) { const b = bwinDiffRef.current; return b && b.t === s0.turn && b.d != null ? b.d >= +m[1] : null; } // 421：ぶちかまし・ギザスマッシュ
+      if (/^相手が自身の前のターンでシールドを加えていた場合$/.test(t) && vs) return !!oppShAddRef.current.add; // 421：ハープーン・ランチャー
+      if ((m = t.match(/それが相手がこのターン出した(\d+)体目のクリーチャーでなければ$/))) { const ek = `${s0.turn}:${vs ? vsTurn : "me"}`; const n = oppEntRef.current && oppEntRef.current.k === ek ? oppEntRef.current.n : 0; return n ? n !== +m[1] : null; } // 421：メリリス
+      if ((m = t.match(/このターン、相手のクリーチャーが(\d+)体以上離れていたなら$/))) { const ek = `${s0.turn}:${vs ? vsTurn : "me"}`; return (oppLeftRef.current.k === ek ? oppLeftRef.current.n : 0) >= +m[1]; } // 421：ディアス Z
+      if ((m = t.match(/^そのカードのコストが宣言した数字（(\d+)）と同じであれば$/))) { const top = s0.z && s0.z.deck[0]; return top && s0.cards[top] ? (costOf(s0.cards[top].c) || 0) === +m[1] : null; } // 420：ドリッピー（山札の上を表向き）
+      if ((m = t.match(/^そのカードのコストが、宣言した数字（(\d+)）と同じであれば$/))) { const h = fxRef.current && fxRef.current.h2; if (!h || !h.costs) return fxRef.current && fxRef.current.h2none ? false : null; return h.costs.includes(+m[1]); } // 420：アンラッキーダーツ・惑星の勇者ドリッピー
       if (/^手札を捨てることができない場合$/.test(t)) { const cu = fxRef.current || {}; return cu.h2 ? false : cu.h2none ? true : null; } // 419：スカル・チェーンソー
       if (/^捨てたカードの文明と同じ文明のカードが自分のマナゾーンに1枚でもあれば$/.test(t)) { const h = fxRef.current && fxRef.current.h2; if (!h || !h.civs) return null; return s0.z.mana.some((mm) => s0.cards[mm] && s0.cards[mm].c && civsOf(s0.cards[mm].c).some((v) => h.civs.includes(v))); } // 418：暗黒螺旋
       if (/^その捨てたカードが手札に戻したクリーチャーと同じ名前なら$/.test(t)) { const h = fxRef.current && fxRef.current.h2; const ns = (fxRef.current && fxRef.current.oppSel) || []; if (!h || !h.name || !ns.length) return null; return String(h.name).split("》《").some((n) => ns.includes(n)); } // 417：執拗なる鎧亜の牢獄
