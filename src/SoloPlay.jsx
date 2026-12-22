@@ -2143,6 +2143,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
         if (k >= 0 && nr[k].sa) n.tmp = [...(n.tmp || []), { id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }];
         if (k >= 0 && nr[k].kw) n.tmp = [...(n.tmp || []), { id, text: `このターン、「${nr[k].kw}」を得る`, until: "turn", power: 0, kws: [nr[k].kw], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }]; // 常在2：カタパルト・チャージャー（マッハファイター）
+        if (k >= 0 && nr[k].pw) n.tmp = [...(n.tmp || []), { id, text: `このターン、パワー+${nr[k].pw}`, until: "turn", power: nr[k].pw, kws: [], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }]; // 453：次に召喚するクリーチャーのパワー
         if (k >= 0) nr.splice(k, 1);
       });
       n.nextRed = nr;
@@ -10311,8 +10312,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "nextred": {
         // このターン、次に召喚する自分のクリーチャー1体のコストを少なくする（召喚したら消える）
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
-        change((x.sa || x.kw) && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「${x.kw || "スピードアタッカー"}」を与える` : x.kind ? `《${by}》の効果：このターン、次に${x.kind === "spell" ? "唱える" : "使う"}${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}${x.kind === "spell" ? "呪文" : "カード"}のコストを${x.n}少なくする` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
-          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}), ...(x.all ? { all: true } : {}) }];
+        change(x.pw && !x.n ? `《${by}》の効果：このターン、次に召喚する自分のクリーチャーのパワーを+${x.pw}する` : (x.sa || x.kw) && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「${x.kw || "スピードアタッカー"}」を与える` : x.kind ? `《${by}》の効果：このターン、次に${x.kind === "spell" ? "唱える" : "使う"}${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}${x.kind === "spell" ? "呪文" : "カード"}のコストを${x.n}少なくする` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
+          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.pw ? { pw: x.pw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}), ...(x.all ? { all: true } : {}) }];
         });
         return [];
       }
