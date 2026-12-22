@@ -232,6 +232,11 @@ export function fxaRun(x, api) {
       });
       return [];
     }
+    case "kentT": {
+      // 464：魔誕導師ブラックルシファー「次の自分のターンのはじめまで、相手のクリーチャーが出た時、そのクリーチャーを破壊する」：対戦の盤面の印（kent）
+      api.change(`効果：${x.text}`, (s) => void (s.kentT = { t: s.turn }));
+      return [];
+    }
     case "maT": {
       // 464：「このターン、相手のクリーチャーは可能なら攻撃する」（邪竜 フレイム＝グレイス）：対戦の盤面の印（oma）
       api.change(`効果：${x.text}`, (s) => void (s.maT = { t: s.turn }));
