@@ -142,6 +142,10 @@ function extraC7(s, ctx) {
     const where = m[1] === "grave" ? "自分の墓地に置く" : "バトルゾーンに出す";
     return [{ k: "fxc7", op: "outside", to: m[1], names, ifNone: m[3] === "none", per, text: `${per ? `マナゾーンの${per.w}${per.n}枚につき、` : ""}ゲーム外から${names.map((n) => `《${n}》`).join("")}を${where}` }];
   }
+  if ((m = s.match(/^《([^》]+)》1[〜~～]3体をバトルゾーンに出す$/)) && !OUT_MISSING.includes(m[1])) { // 続き14：ブラックダイヤ・パニック！（ゲーム外から1〜3体）
+    const nm = m[1];
+    return [{ k: "modes", n: 1, text: `ゲーム外から出す《${nm}》の数を選ぶ`, options: [1, 2, 3].map((k) => ({ text: `${k}体`, steps: [{ k: "fxc7", op: "outside", to: "battle", names: Array(k).fill(nm), ifNone: false, per: null, text: `ゲーム外から《${nm}》を${k}体バトルゾーンに出す` }] })) }];
+  }
   if (s === "【C7:TWINCAST】") return [{ k: "fxc7", op: "twincast", text: "自分のツインパクト・クリーチャー1体の呪文側を、バトルゾーンに置いたまま唱える（任意）" }];
   if (s === "【C7:COSTDRAW】") return [{ k: "fxc7", op: "costdraw", text: "クリーチャーを1体選び、そのコストと同じ枚数のカードを引く" }];
   if ((m = s.match(/^【C7:KILLW:(\d+):([^】]+)】$/))) {

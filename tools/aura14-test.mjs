@@ -33,4 +33,12 @@ ok(ss[0] && ss[0].k === "flipself" && ss[0].may && ss[0].untap && ss[0].name ===
 const EE = await import(new URL("../src/fx/e.js", import.meta.url).href);
 const gs = card("原死殻と宙星始の決断");
 ok(E.parseIf(EE.selfStrigCond(gs)).oppFreeCr === true && !JSON.stringify(E.effectsOf(gs, "spell").steps).includes("memo"), "原死殻と宙星始の決断：相手がタップせずに出していればS・トリガー（唱えた時の手順にはしない）");
+// 続き14：エクスプロード・カタストロフィー・ブラックダイヤ・パニック！・Dの寺院 タブラサ・チャンタラム
+const ex = E.eqBwinWatchers({ ...card("エクスプロード・カタストロフィー") })[0].steps.find((y) => y.k === "oact" && y.who === "opp");
+ok(ex && ex.special === "h3" && ex.loserName && ex.steps.length === 4 && ex.steps.every((y) => y.k === "all" && y.to === "deck" && y.bottom), "エクスプロード：相手が負けたクリーチャーと同じ名前のカードを4つのゾーンから山札の下へ（相手の画面で）");
+ok(/a\.special === "h3" && a\.loserName\)[\s\S]{0,200}bwinDiffRef\.current\.ln/.test(src) && /ln: m\.mine/.test(src), "負けたクリーチャーの名前を覚えて相手に送る");
+const bd = (E.effectsOf(card("ブラックダイヤ・パニック！"), "spell") || {}).steps || [];
+ok(bd[0] && bd[0].k === "modes" && bd[0].options.length === 3 && bd[0].options[2].steps[0].names.length === 3, "ブラックダイヤ・パニック！：1〜3体を選んでゲーム外から出す");
+const tb = E.enterWatchers({ ...card("Dの寺院 タブラサ・チャンタラム"), t: "D2フィールド" })[0];
+ok(tb && tb.steps[0].k === "dsw" && tb.steps[1].k === "tapall" && tb.steps[1].downOnly && tb.steps[1].ifPrev, "タブラサ：ゼニスが出た時、Dスイッチしたら裏向きのマナをアンタップ");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
