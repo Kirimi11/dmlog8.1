@@ -396,6 +396,8 @@ function cleanText0(e) {
   t = t.replace(/自分の山札、マナゾーン、または手札を見る。その中から、破壊されたクリーチャーと同じ名前を持つクリーチャーを1体選び、バトルゾーンに出す。/g, "【FUNKRAP】。"); // 402：希望のファンクラップソディ
   t = t.replace(/相手のクリーチャーを1体選ぶ。そのターン、そのパワーをこのクリーチャーに追加し、選んだクリーチャーのパワーを0にする。/g, "【ZEROPOW】。"); // 404：零
   t = t.replace(/(^|\n)([^\n]+)\n自分の手札を1枚超次元ゾーンに置いてもよい。そうしたら、真上の能力をもう1度使う。/g, "$1$2\n次のうちいずれか1つを選ぶ。\n▶自分の手札を1枚超次元ゾーンに置く。$2\n▶置かない【NOOP】。"); // 405：姫と〜（真上の能力をもう1度）
+  t = t.replace(/相手は自身の手札をすべて捨てる。その後、自分はそれと同じ枚数、カードを引いてもよい。/g, "【SEBU】。"); // 406：葬磁縫合 セブ・シュテロン（数えてから捨てさせる）
+  t = t.replace(/相手のマナゾーンにある(光|水|闇|火|自然)ではないカードはすべて、次の自分のターンのはじめまでアンタップしない。/g, "【OMANAFRZ:$1】。"); // 406：切札接続 ドールバロム
   t = t.replace(/自分のマナゾーンの、タップされていない/g, "自分のマナゾーンのタップされていない"); // 350：ブレイカブル・ドラゴン
   t = t.replace(/自分の手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の/g, "手札の枚数よりコストが小さいクリーチャーを1体選び、持ち主の"); // 350：マジカル・バキューム（どちらのクリーチャーでも）
   t = t.replace(/このクリーチャーと同じ種族をひとつでも持つ/g, "このクリーチャーと同じ種族を持つ"); // 349：闘龍鬼ジャック・ライドウ
@@ -2879,6 +2881,8 @@ export function parseSentence2(s, ctx) {
     if (/^【FUNKRAP】。?$/.test(String(s))) return [{ k: "pick", from: "deck", from2: "mana", from3: "hand", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", nameThat: true }, cond: "破壊されたものと同じ名前のクリーチャー（山札・マナゾーン・手札）" }]; // 402
     if (/^【ZEROPOW】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "none", f: { type: "クリーチャー" }, tapf: null, cond: "パワーを奪う相手のクリーチャー", text: "相手のクリーチャーを1体選ぶ" }, { k: "grant", target: "self", f: null, until: "turn", text: "このターン、このクリーチャーに選んだクリーチャーのパワーを追加", power: 0, powPer: "oppSelPow", kws: [], bplus: 0 }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: 0, powerSet: 0, until: "turn", note: "パワー0", f: { type: "クリーチャー", nameOppSel: true }, tapf: null, cond: "選んだクリーチャー", text: "このターン、選んだクリーチャーのパワーを0にする" }]; // 404
     if (/^[^【。]{0,30}【NOOP】。?$/.test(String(s))) return []; // 405：何もしない選択肢
+    { const mf = String(s).match(/^【OMANAFRZ:(光|水|闇|火|自然)】。?$/); if (mf) return [{ k: "fxc7", op: "oppsteps", steps: [{ k: "fxa", op: "frzmana", notCiv: mf[1], noTap: true, text: `マナゾーンの${mf[1]}ではないカードは次のターンのはじめにアンタップしない` }], text: `相手：マナゾーンの${mf[1]}ではないカードは、次のターンのはじめにアンタップしない` }]; } // 406
+    if (/^【SEBU】。?$/.test(String(s))) return [{ k: "draw", n: 1, may: true, upTo: true, dynN: "oppHandCap:99", text: "相手の手札と同じ枚数まで引く（相手はこのあと手札をすべて捨てる）" }, { k: "oact", who: "all", zone: "hand", n: 99, may: false, to: "grave", f: {}, tapf: null, cond: "", text: "相手は自身の手札をすべて捨てる" }]; // 406
     if (/^【THATUNTAP】。?$/.test(String(s))) return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "untap", onlyThat: true, f: {}, cond: "バトルに勝ったそのクリーチャー", ifPrev: true }]; // 401
     if (/^【THATOUT】。?$/.test(String(s))) return [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, onlyThat: true, f: {}, cond: "破壊されたそのクリーチャー", ifPrev: true }]; // 389
     if (/^【KIRINKIN】。?$/.test(String(s))) { const ps = (to) => [{ k: "fxc7", op: "oppsteps", steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to, f: { type: "クリーチャー" }, cond: `自分のクリーチャー（${to === "mana" ? "マナゾーンに置く" : "手札に戻す"}）` }], text: `相手：自分のクリーチャーを1体選び、${to === "mana" ? "マナゾーンに置く" : "手札に戻す"}` }]; return [{ k: "modes", n: 1, text: "相手が選んだクリーチャーをどこに戻すか選ぶ", options: [{ text: "相手のマナゾーン", steps: ps("mana") }, { text: "相手の手札", steps: ps("hand") }] }]; } // 390

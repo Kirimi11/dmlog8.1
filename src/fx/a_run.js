@@ -226,8 +226,8 @@ export function fxaRun(x, api) {
       return [];
     }
     case "frzmana": { // 363：自分のマナゾーンのカードをすべてタップし、次の自分のターンのはじめにアンタップしない（邪王極限怒号掌の相手の選択）
-      const ids = s0.z.mana.slice();
-      if (ids.length) api.change("効果：マナゾーンのカードをすべてタップ（次のターンのはじめにアンタップしない）", (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: true, frz: true })));
+      const ids = s0.z.mana.filter((id) => !x.notCiv || !(s0.cards[id] && s0.cards[id].c && String(s0.cards[id].c.c || "").includes(x.notCiv))); // 406：notCiv（その文明ではないカードだけ）・noTap（タップはしない）
+      if (ids.length) api.change(x.noTap ? `効果：マナゾーンの${x.notCiv ? `${x.notCiv}ではない` : ""}カードは次のターンのはじめにアンタップしない` : "効果：マナゾーンのカードをすべてタップ（次のターンのはじめにアンタップしない）", (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], ...(x.noTap ? {} : { tap: true }), frz: true })));
       return [];
     }
     case "frz": {
