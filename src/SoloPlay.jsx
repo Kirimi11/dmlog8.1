@@ -6769,6 +6769,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const k = kwsOf(id);
     if ((st.tmp || []).some((t) => t.id === id && /(?:アンタップしている|タップされていない|タップまたはアンタップしている)(?:相手の)?クリーチャーを攻撃できる/.test(t.text || ""))) return true; // 担当 常在2：効果で与えた「アンタップしているクリーチャーを攻撃できる」
     const tx28 = String(st.cards[id].c.e || "").normalize("NFKC").replace(/(?:^|\n)(?:[^\n:：]{1,12}[:：])?このクリーチャーは、?バトルゾーンに出たターンに、?アンタップしているクリーチャーを攻撃できる[^\n]*/g, (x) => (st.cards[id].bt === st.turn ? x : "")); // 中途半端の点検 28：出たターンだけ（ガイアール Re：）
+    if (/(?:^|\n)「シールド・ゴー」を持つカードが自分のシールドゾーンに表向きであれば、このクリーチャーはタップされていないクリーチャーを攻撃できる/.test(tx28) && st.z.shield.some((x) => st.cards[x] && st.cards[x].up && st.cards[x].c && /シールド・ゴー/.test(String(st.cards[x].c.e || "")))) return true; // 中途半端の点検 28：がらくた野郎 ポンコツ・カブー
     return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(tx28) || untapAtkS2(st.cards[id].c);
   };
   const lureOk = (id, b, target) => {
