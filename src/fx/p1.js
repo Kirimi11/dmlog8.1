@@ -155,14 +155,33 @@ export function civAddRulesP1(text) {
     if ((m = l.match(/^(?:バトルゾーンにある)?自分の((?:光|水|闇|火|自然)(?:のクリーチャー)?(?:と(?:光|水|闇|火|自然)のクリーチャー)*)はすべて、?(光|水|闇|火|自然)のクリーチャーでもある$/))) out.push({ zones: ["battle"], from: m[1].match(/光|水|闇|火|自然/g), type: "クリーチャー", add: [m[2]] });
     else if ((m = l.match(/^自分の墓地にある呪文はすべて、?文明に(光|水|闇|火|自然)を追加する$/))) out.push({ zones: ["grave"], from: null, type: "呪文", add: [m[1]] });
     else if (/^バトルゾーンと山札にある自分のカードを、?すべての文明のカードとして扱う$/.test(l)) out.push({ zones: ["battle", "deck"], from: null, type: null, add: CIV5 });
+    // 中途半端の点検 25：革命類侵略目 パラスキング（バトルゾーンの自分のカードはすべての文明）・透明妖精リリン（マナのスノーフェアリーはすべての文明）
+    else if (/^バトルゾーンにある自分のカードを、?すべての文明のカードとして扱う$/.test(l)) out.push({ zones: ["battle"], from: null, type: null, add: CIV5 });
+    else if ((m = l.match(/^自分のマナゾーンにある(.+?)はすべての文明を持つ$/))) out.push({ zones: ["mana"], from: null, fromR: m[1], type: null, add: CIV5 });
+    // 中途半端の点検 25：種族の追加（永遠のプリンプリン・封魔の戦慄ジュマゾール・魅力医 ミョウオウ・熱血の誓い）
+    else if ((m = l.match(/^((?:バトルゾーン|マナゾーン|墓地|手札|山札)(?:(?:、|と)(?:バトルゾーン|マナゾーン|墓地|手札|山札))*)にある自分の(.+?)はすべて、?種族に(.+?)を追加する$/))) out.push({ zones: m[1].match(/バトルゾーン|マナゾーン|墓地|手札|山札/g).map((z) => ZN[z]), from: null, fromR: m[2], type: null, add: [], addR: m[3].split(/と|、/) });
+    else if ((m = l.match(/^すべてのゾーンにある自分のクリーチャーは、?種族に(.+?)を追加する$/))) out.push({ zones: ["battle", "mana", "grave", "hand", "deck", "shield"], from: null, type: "クリーチャー", add: [], addR: m[1].split(/と|、/) });
   }
   return out;
 }
 // 1枚のカード（もとのカード c）に足す文明（rules：場の規則、zone：カードのあるゾーン、civs：もとの文明）
+const ZN = { バトルゾーン: "battle", マナゾーン: "mana", 墓地: "grave", 手札: "hand", 山札: "deck" };
+const racesP1 = (c) => [c, ...((c && c.b) || [])].flatMap((f) => (f && f.r) || []);
+const fromROk = (r, c) => !r.fromR || racesP1(c).some((x) => x.includes(r.fromR) || r.fromR.includes(x));
+// 1枚のカードに足す種族（中途半端の点検 25）
+export function raceAddOfP1(c, zone, rules) {
+  const have = racesP1(c), add = new Set();
+  for (const r of rules || []) {
+    if (!r.addR || !r.zones.includes(zone) || !fromROk(r, c)) continue;
+    if (r.type && !String((c && c.t) || "").includes(r.type) && !((c && c.b) || []).some((f) => String((f && f.t) || "").includes(r.type))) continue;
+    r.addR.forEach((v) => !have.includes(v) && add.add(v));
+  }
+  return [...add];
+}
 export function civAddOfP1(c, zone, rules, civs) {
   const add = new Set();
   for (const r of rules || []) {
-    if (!r.zones.includes(zone)) continue;
+    if (!r.zones.includes(zone) || !(r.add || []).length || (r.fromR && !fromROk(r, c))) continue;
     if (r.type && !String((c && c.t) || "").includes(r.type) && !((c && c.b) || []).some((f) => String((f && f.t) || "").includes(r.type))) continue;
     if (r.from && !r.from.some((v) => (civs || []).includes(v))) continue;
     r.add.forEach((v) => !(civs || []).includes(v) && add.add(v));
@@ -394,3 +413,11 @@ export function evoAnyGrantP1(card) {
 HANDLED_P1.push(/^これをクロスしたクリーチャー(?:の上)?に、?好きな種族の進化クリーチャーを置いてもよい$|^これをクロスしたクリーチャーが好きな種族であるかのように|^これを付けたクリーチャーの上に、?自分のどの種族の進化クリーチャーを置いてもよい$|^自分のクリーチャーがすべての文明を持つかのように、?その上に進化クリーチャーを置いてもよい$|^このクリーチャーが、?好きな文明の好きな種族であるかのように/);
 HANDLED_P1.push(/^相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない$/);
 HANDLED_P1.push(/^相手のターン中に、相手がコストを支払わずにクリーチャーを出した時、相手はそれを山札の下に置く$/);
+// 中途半端の点検 24：タップして出す（ばんじきゅうす）・バトル中パワー＋（全角）・ヤマドキタケル は SoloPlay 側で読む
+HANDLED_P1.push(/^このクリーチャーは、タップしてバトルゾーンに出す。?$/, /^バトル中、このクリーチャーのパワーを[+＋]\d+する。?$/, /^自分のクリーチャーすべての、?バトル中のパワーを[+＋]\d+する。?$/);
+HANDLED_P1.push(/^バトルゾーンにある自分のカードを、?すべての文明のカードとして扱う$/, /^自分のマナゾーンにある.+?はすべての文明を持つ$/, /^(?:バトルゾーン|マナゾーン|墓地|手札|山札).*にある自分の.+?はすべて、?種族に.+?を追加する$/, /^すべてのゾーンにある自分のクリーチャーは、?種族に.+?を追加する$/);
+// 中途半端の点検 25：種族の紛れこみ（cards.jsx で種族に移す）・デッキに1枚だけ（cards.jsx onlyOne）・WIXOSS の行
+HANDLED_P1.push(/^ハンター(?: [ァ-ヶー・]+)+$/, /^このカードは、?デッキに1枚(?:だけ|まで)(?:しか)?入れ/, /^アンシエント・サプライズ$/);
+HANDLED_P1.push(/^(?:ウラ・)?ニンジャ・ストライク\s*\d+\s*[(（](?:光|水|闇|火|自然)[)）]$/);
+HANDLED_P1.push(/^自分の墓地に.+?枚以上あれば、「[^」]+」を得る$/);
+HANDLED_P1.push(/^バトル中、このクリーチャーに含まれるカード1枚につき、このクリーチャーのパワーを[+＋]\d+する$/);

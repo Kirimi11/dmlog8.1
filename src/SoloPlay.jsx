@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -2049,16 +2049,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   };
   const civAddApply = (s) => {
-    const rules = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && isCreature(s.cards[b].c)).flatMap((b) => [s.cards[b].c, ...(s.cards[b].c.b || [])].flatMap((f) => civAddRulesP1((f && f.e) || "")));
+    const rules = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && (isCreature(s.cards[b].c) || /フィールド/.test(s.cards[b].c.t || ""))).flatMap((b) => [s.cards[b].c, ...(s.cards[b].c.b || [])].flatMap((f) => civAddRulesP1((f && f.e) || "")));
     if (!rules.length) return;
-    ["battle", "grave", "deck"].forEach((zn) => s.z[zn].forEach((id) => {
+    ["battle", "grave", "deck", "mana", "hand", "shield"].forEach((zn) => (s.z[zn] || []).forEach((id) => {
       const x = s.cards[id];
       if (!x || !x.c || (zn === "battle" && x.up === false)) return;
       const civs = zn === "battle" ? bzCivs(x.c) : civsOf(x.c);
-      const add = civAddOfP1(zn === "battle" ? { t: isCreature(x.c) ? "クリーチャー" : x.c.t } : x.c, zn, rules, civs);
-      if (!add.length) return;
-      const plus = (f) => (f ? { ...f, c: [...(f.c || []), ...add] } : f);
-      s.cards[id] = { ...x, c: { ...plus(x.c), ...(x.c.b ? { b: x.c.b.map(plus) } : {}), _cvOrg: x.c, _cvAdd: add } };
+      const add = civAddOfP1(zn === "battle" ? { t: isCreature(x.c) ? "クリーチャー" : x.c.t, r: x.c.r, b: x.c.b } : x.c, zn, rules, civs);
+      const addR = raceAddOfP1(x.c, zn, rules); // 中途半端の点検 25：種族の追加
+      if (!add.length && !addR.length) return;
+      const plus = (f) => (f ? { ...f, c: add.length ? [...(f.c || []), ...add] : f.c } : f);
+      const c2 = { ...plus(x.c), ...(x.c.b ? { b: x.c.b.map(plus) } : {}), _cvOrg: x.c, _cvAdd: add };
+      if (addR.length) { c2.r = [...(x.c.r || []), ...addR]; c2._cvAddR = addR; }
+      s.cards[id] = { ...x, c: c2 };
     }));
   };
   const hyperCheck = (prev, n) => {
@@ -8996,6 +8999,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!c) return out;
     // 続き16：バトルする時のパワー・勝ち（src/fx/btime.js。ジャンケン・切札一家なう・レインバレル・ブラッキー・ボルシャック・フレア）
     // 続き17：《守護聖天フォルス・リュード》「選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーは+6000」
+    // 中途半端の点検 25：《ZINRAI-灰俺守810》「バトル中、このクリーチャーに含まれるカード1枚につき、このクリーチャーのパワーを+2000する」
+    { const zm = String(c.e || "").normalize("NFKC").match(/(?:^|\n)バトル中、このクリーチャーに含まれるカード1枚につき、このクリーチャーのパワーを\+(\d+)する/); if (zm && s0.cards[id]) out.bonus += +zm[1] * (1 + (s0.cards[id].under || []).length); }
+    // 中途半端の点検 24：《考古学者 ヤマドキタケル》「自分のクリーチャーすべての、バトル中のパワーを+2000する」
+    if (s0.z.battle.includes(id) && isCreature(c)) s0.z.battle.forEach((b) => { const w = s0.cards[b]; const ym = w && w.up !== false && w.c && !(w.seal || []).length && String(w.c.e || "").normalize("NFKC").match(/(?:^|\n)自分のクリーチャーすべての、?バトル中のパワーを\+(\d+)する/); if (ym) out.bonus += +ym[1]; });
     // 中途半端の点検 19：《ファイト! イッパツマン》「バトルゾーンまたはマナゾーンに、自分のジョーカーズが合計4枚以上あれば、自分のジョーカーズすべてのバトル中のパワーを+3000する」
     if (s0.z.battle.includes(id) && isCreature(c) && matchFilter({ word: "ジョーカーズ" }, c, "battle")) {
       const ipm = s0.z.battle.map((b) => s0.cards[b]).filter((w) => w && w.up !== false && w.c && !(w.seal || []).length).map((w) => String(w.c.e || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n)バトルゾーンまたはマナゾーンに、自分のジョーカーズが合計(\d+)枚以上あれば、自分のジョーカーズすべてのバトル中のパワーを\+(\d+)する/)).filter(Boolean);
@@ -9053,7 +9060,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     const texts = [...lines, ...((s0.tmp || []).filter((t) => t.id === id && t.text).map((t) => t.text))];
     texts.forEach((l) => {
-      let m = l.match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/);
+      let m = l.normalize("NFKC").match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/); // 中途半端の点検 24：＋（全角）も（“魔渋”チュリス・ホアート・サケビーJr.・熱血星龍 ガイギンガ）
       if (m) out.bonus += +m[1];
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
       if (attacker && (m = l.match(/^WS\s*[−\-ー―]\s*パワーアタッカー\s*\+(\d+)/)) && wsActiveNow(s0, id)) out.bonus += +m[1]; // 中途半端の点検 4：マッチョ・メロン

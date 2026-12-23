@@ -4716,6 +4716,10 @@ export function attackAbilities(card) {
       const cv = nm2[3].split(/と|または|、|\//).map((x) => x.trim()).filter((x) => ["光", "水", "闇", "火", "自然"].includes(x));
       if (cv.length) Object.assign(nj, { civs: cv, anyCiv: /または/.test(nm2[3]), ura: !!nm2[1] });
     }
+    // 中途半端の点検 25：短い書き方「ウラ・ニンジャ・ストライク5(闇)」（本能寺カレン＆カオスマントラ）
+    const nm3 = !nm2 && l.trim().match(/^(ウラ・)?ニンジャ・ストライク\s*(\d+)\s*\(((?:光|水|闇|火|自然)(?:(?:\/|・|と)(?:光|水|闇|火|自然))*)\)$/);
+    const nj3 = nm3 && out.find((x) => x.k === "ninja" && x.n === +nm3[2]);
+    if (nj3 && !nj3.civs) Object.assign(nj3, { civs: nm3[3].split(/\/|・|と/), anyCiv: false, ura: !!nm3[1] });
   }
   // 逆転撃[自然(4)]：「(4)」は cleanText で消えるので、元の文から読む
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
@@ -5049,7 +5053,7 @@ export function manaUseBonus(card) {
 // 「このクリーチャーはタップして出る」「…タップして出て、自分のターンのはじめにアンタップしない」
 export function entersTapped(card) {
   if (!card) return false;
-  return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?(?:出(?:る|て)|置かれ)/.test(l.trim())));
+  return [card, ...(card.b || [])].some((f) => cleanText(f.e || "").split("\n").some((l) => /^(?:■|●)?\s*このクリーチャーは、?(?:バトルゾーンに)?タップして(?:バトルゾーンに)?(?:出(?:る|て|す。?$)|置かれ)/.test(l.trim())));  // 中途半端の点検 24：「このクリーチャーは、タップしてバトルゾーンに出す」（ばんじきゅうす）
 }
 // 「相手のクリーチャーはタップして出る」（永遠のリュウセイ・カイザーなど）→ [{ k: 条件の種類, n }]（自分の場のこのカードが、相手の出すクリーチャーに効く）
 // k: "" いつも / "manacost" 自分のマナの枚数よりコストが小さい / "civil" 自分の cv 文明のクリーチャー・タマシードが n 以上 / "untap" このクリーチャーがアンタップなら / "tap" タップなら / "under" 下にn枚以上 / "lowp" このクリーチャーよりパワーが小さい / "evosa" 進化かSA・マッハファイター / "first" 各ターンはじめて / "oni" シールド合計n以下

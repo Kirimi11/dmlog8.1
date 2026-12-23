@@ -166,6 +166,9 @@ export function loadCardText() {
         db.list.forEach((c) =>
           [c, ...(c.b || [])].forEach((f) => {
             if (!f.e) return;
+            // 中途半端の点検 25：文の1行目に紛れこんだ種族（「ハンター ビーストフォーク」など）は種族に足して文から外す
+            const rl = f.e.split("\n")[0];
+            if (/^ハンター(?: [ァ-ヶー・]+)+$/.test(rl)) { f.r = [...new Set([...(f.r || []), ...rl.split(" ")])]; f.e = f.e.split("\n").slice(1).join("\n"); }
             for (const m of f.e.matchAll(/(このカード|《([^》]+)》)は、?4枚(?:より多く|以上)デッキに入れ/g)) manyOk.add(m[2] ? m[2] : c.n);
             // 担当 s4：「このカードをデッキに何枚入れてもよい」「2枚より多く超GRに入れることができる」「デッキに1枚だけ入れることができる」
             if (/このカードを(?:デッキに)?何枚(?:でも)?入れてもよい|このカードはデッキに何枚でも入れ/.test(f.e)) manyOk.add(c.n);

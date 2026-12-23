@@ -1,5 +1,5 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1, handGrantRulesP1, xgAtkBanP1 as xgb, evoAnyGrantP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, raceAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1, handGrantRulesP1, xgAtkBanP1 as xgb, evoAnyGrantP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 import { oppEnterC4, oppAtkC4 } from "../src/fx/c4.js";
@@ -113,6 +113,15 @@ const e = (n) => findCard(n).e;
   ok(evoAnyGrantP1(findCard("メガ・イノセントソード")).who === "cross" && evoAnyGrantP1(findCard("KUMPU-外套膝92")).civ, "クロスギア・KUMPU");
   const info = evoInfo(findCard("聖剣炎獣バーレスク")), base = findCard("アクア・ハルカス");
   ok(!evoMatch(info, base) && evoMatch(info, { ...base, _evoAny: { race: true, civ: false } }), "好きな種族なら進化できる");
+}
+// 種族・文明の追加（中途半端の点検 25）
+{
+  const rp = civAddRulesP1(e("永遠のプリンプリン")), al = { t: "クリーチャー", r: ["エイリアン"], c: ["自然"] };
+  ok(raceAddOfP1(al, "mana", rp).join() === "ハンター" && !raceAddOfP1(al, "hand", rp).length, "プリンプリン：マナのエイリアンはハンター");
+  ok(raceAddOfP1(findCard("ボルシャック・ドラゴン"), "hand", civAddRulesP1(e("熱血の誓い"))).join() === "ワールド・ドラゴン", "熱血の誓い：手札もワールド・ドラゴン");
+  const rl = civAddRulesP1(e("透明妖精リリン"));
+  ok(civAddOfP1(findCard("透明妖精リリン"), "mana", rl, ["無色"]).length === 5 && !civAddOfP1(findCard("ボルシャック・ドラゴン"), "mana", rl, ["火"]).length, "リリン：マナのスノーフェアリーだけ");
+  ok(civAddOfP1({ t: "クリーチャー" }, "battle", civAddRulesP1(e("革命類侵略目 パラスキング")), ["火"]).length === 4, "パラスキング：場はすべての文明");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
