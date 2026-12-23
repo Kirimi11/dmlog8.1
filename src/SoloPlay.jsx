@@ -14748,8 +14748,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if ((s0.z.deck.length - dn < (toMana ? 8 : 3) || (toMana && s0.z.mana.length >= 8)) && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
       }
       // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
-      // 担当 sousei3：山札が10枚以下で手札が3枚以上ある時は引かない（《切札混成 光隼 蒼斬丸》の「2枚まで引く」を毎ターン引き切り、創世竜のデッキが山札切れで負けていた。CSシミュレーターの56試合で9敗）
-      if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && !(s0.z.deck.length <= 10 && s0.z.hand.length >= 3) && press(/^1枚引く（\d+枚目）$/)) return;
+      if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
       if (press(/^(リンクする|各シールドに置く（\d+枚）|次へ（山札がありませんでした）)$/)) return; // 効果の手順の決まったボタン（押さないと90秒止まる）
       if (btns().some((y) => y.t === "S・トリガーで使う")) trace("strig", fx.name || "");

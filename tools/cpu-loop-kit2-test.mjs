@@ -174,7 +174,6 @@ const run = (s, lim = 3000) => {
   ok(!kit2Proven(a, { ...kit2Snap(sm), m: a.m - 1 }), "手札の部品がちがう（マナから実行した）周は比べ直す");
   const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
   ok(src.includes("kit2Proven(K.proof, snap)") && src.includes("loopApply({ labels"), "SoloPlay：1周を見せたらループの宣言（相手の画面にも送る）");
-  ok(src.includes("!(s0.z.deck.length <= 10 && s0.z.hand.length >= 3) && press(/^1枚引く"), "SoloPlay：山札10枚以下・手札3枚以上なら「N枚まで引く」を引かない（山札切れを防ぐ）");
 }
 {
   // アルカディア・スパークの1つ目の効果：相手は山札に加えてシャッフルし、1枚引く（選べるクリーチャーがいなくても引く。SoloPlay の「飛ばす」はこの形を飛ばさない）
