@@ -14521,6 +14521,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
         }
+        // 担当 sousei2：創世竜が2体いる時、バトルゾーンにまだない心絵・海幻は下に置かない（ユーザーの手順のループでアトランティスが破壊して出し直す）
+        const two = s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2;
+        if (two && tc && (tc.n === KIT2.pearl || tc.n === KIT2.blue) && !s0.z.battle.some((id) => id !== (ax.what === "self" ? fx.src : ax.that) && s0.cards[id].n === tc.n) && press(/^(置かない|次へ)$/)) return pause(300);
         const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && evoPowers(tc.c).length ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
@@ -15196,6 +15199,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 担当 sousei2：アルカディア・スパーク（1枚だけ）はループの勝ち筋なので、ほかに置けるカードがあればマナに置かない
       if (rk.length > 1 && rk[0].c.n === KIT2.spark && Object.values(s0.cards).some((x) => x && x.n === KIT.host)) rk.push(rk.shift());
+      // 創世竜が2体なら、スコーピオン・アトランティスも手札に残す（マナに置くと、ループで手札に戻る時にマナが1枚減る）
+      if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) { const kp2 = rk.filter((x) => [KIT2.untap, KIT2.bounce, KIT2.spark].includes(x.c.n)); if (kp2.length < rk.length) kp2.forEach((x) => { rk.splice(rk.indexOf(x), 1); rk.push(x); }); }
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
@@ -15658,7 +15663,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           put(keep, "battle");
           put([...take(KIT2.untap, 1), ...take(KIT2.bounce, 1), ...take(KIT2.spark, 1)], "hand");
           const kitN = new Set(Object.values(KIT2));
-          while (s.z.mana.length < 10 && s.z.deck.length > 20) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
+          while (s.z.mana.length < 10 && s.z.deck.length > 18) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
+          while (s.z.mana.length < 10 && s.z.shield.length > 2) { const id = s.z.shield.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.shield = s.z.shield.filter((y) => y !== id); put([id], "mana"); } // 山札を残すため、足りない分はシールドから
           // 文明：自然・水・光が2枚ずつはあるように（足りなければ山札のカードと入れかえる）
           ["自然", "水", "光"].forEach((v) => {
             for (let k = s.z.mana.filter((id) => mCivs(s, id).includes(v)).length; k < 2; k++) {
