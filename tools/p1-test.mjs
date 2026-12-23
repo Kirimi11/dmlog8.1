@@ -1,6 +1,6 @@
 // 中途半端の点検 1 のテスト（node tools/p1-test.mjs）
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, rwRuleP1, brkOneP1, teamAtkBanP1 } from "../src/fx/p1.js";
-import { restrictRules } from "../src/effects.js";
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, rwRuleP1, brkOneP1, teamAtkBanP1, teamWinP1, teamWinLineP1 } from "../src/fx/p1.js";
+import { restrictRules, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -27,5 +27,14 @@ ok(dynRulesP1("相手は自身の超次元ゾーンからクリーチャーを�
 { const hy = findCard("審絆の勇み 陽彩"); const fs = findCard("FORBIDDEN STAR ～世界最後の日～");
   ok((teamAtkBanP1(findCard("ボルシャック・ドラゴン"), [hy]) || {}).player === true && !teamAtkBanP1({ n: "x", k: "7", r: [] }, [hy]), "陽彩：コスト6以下は相手プレイヤーを攻撃できない");
   ok(!!fs && teamAtkBanP1(findCard("ボルシャック・ドラゴン"), [fs]) && !teamAtkBanP1({ n: "禁断機関 x", k: "5", r: [] }, [fs]) && !teamAtkBanP1({ n: "y", k: "5", r: ["ドラゴン・コマンド"] }, [fs]), "FORBIDDEN STAR：コマンド・イニシャルズ・《禁断》だけ攻撃できる"); }
+{ const fits = (w, c) => matchFilter(parseFilter(w), c, "battle");
+  const nv = findCard("天命讃華 ネバーラスト"), lf = findCard("天運の覚醒者ライトニング・ファイブスター"), ri = findCard("真実の名 リアーナ・グローリー"), na = findCard("聖霊王ナルカミ"), vi = findCard("D2J2 ヴィスエンマ");
+  const light = { n: "光の子", t: "クリーチャー", c: ["光"], r: [] }, fire = { n: "火の子", t: "クリーチャー", c: ["火"], r: [] };
+  ok(teamWinP1(light, [{ c: nv }], { fits }) && !teamWinP1(fire, [{ c: nv }], { fits }), "ネバーラスト：自分の光のクリーチャーだけ勝つ");
+  ok(teamWinP1(fire, [{ c: lf }], { fits }) && !teamWinP1(lf, [{ c: lf, self: true }], { fits }), "ライトニング・ファイブスター：他のクリーチャーは勝つ・自分は勝たない");
+  ok(!teamWinP1(fire, [{ c: ri }], { fits }) && teamWinP1(fire, [{ c: ri }], { fits, oppPsy: true }), "リアーナ：相手のサイキックがある時だけ");
+  ok(!teamWinP1(vi, [{ c: vi, self: true }], { fits }) && teamWinP1(vi, [{ c: vi, self: true }], { fits, ownD2: true }), "ヴィスエンマ：D2フィールドがある時");
+  ok(!teamWinP1({ n: "o", t: "クリーチャー", c: ["光"], r: ["オリジン"] }, [{ c: na }], { fits, blockerN: 3 }) && teamWinP1({ n: "o", t: "クリーチャー", c: ["光"], r: ["オリジン"] }, [{ c: na }], { fits, blockerN: 4 }), "ナルカミ：ブロッカー4体以上でオリジンが勝つ");
+  ok(teamWinLineP1("自分の他のクリーチャーは、すべてのバトルに勝つ。") && !teamWinLineP1("このクリーチャーはすべてのバトルに勝つ。"), "古い読み方から外す行"); }
 console.log(ng ? `p1 NG ${ng}` : "p1 OK");
 process.exit(ng ? 1 : 0);

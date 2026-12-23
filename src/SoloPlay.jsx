@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -8881,6 +8881,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (attacker) (s0.tmp || []).forEach((t) => t.id === id && (t.kws || []).forEach((k) => { const pm = String(k).match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; const pz = String(k).normalize("NFKC").match(/^攻撃中、このクリーチャーのパワーは、自分の(墓地|マナゾーン)にある(.+?)1枚につき\+(\d+)される$/); if (pz) { const zf = parseFilter(pz[2]); out.bonus += +pz[3] * (s0.z[pz[1] === "墓地" ? "grave" : "mana"] || []).filter((g) => s0.cards[g] && s0.cards[g].c && (zf.loose || matchFilter(zf, s0.cards[g].c))).length; } /* 269：熱血トレーニング */ })); // 常在2：効果で得た「パワーアタッカー+N」（無法の裏技ドドンガ轟）
     const lines = [c, ...(c.b || [])].flatMap((f) => cleanText(f.e || "").split("\n").map((l) => l.trim().replace(/^[■●]\s*/, "")));
+    // 中途半端の点検 1：自分の場のカードが与える「すべてのバトルに勝つ」（ネバーラスト・ライトニング・ファイブス・リアーナ・グローリー・ナルカミ・ヴィスエンマ）
+    if (s0.z.battle.includes(id) && isCreature(c)) {
+      const own = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length);
+      const ctx = {
+        fits: (w, cc) => { try { return matchFilter(parseFilter(w), cc, "battle"); } catch { return false; } },
+        oppPsy: !!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((o) => o && o.n && oppCard(o.n) && /サイキック/.test(oppCard(o.n).t || ""))),
+        blockerN: own.filter((b) => s0.cards[b].c && isCreature(s0.cards[b].c) && kwsOf(b, s0).has("ブロッカー")).length,
+        ownD2: own.some((b) => /D2フィールド/.test(s0.cards[b].c.t || "")),
+      };
+      if (teamWinP1(c, own.map((b) => ({ c: s0.cards[b].c, self: b === id })), ctx)) out.win = true;
+    }
     const texts = [...lines, ...((s0.tmp || []).filter((t) => t.id === id && t.text).map((t) => t.text))];
     texts.forEach((l) => {
       let m = l.match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/);
@@ -8890,8 +8901,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (attacker && /^∞パワーアタッカー/.test(l)) out.inf = true;
       // ハンティング：バトル中、自分のハンター1体につき+1000
       if (/^ハンティング$/.test(l)) (out.hunt = true), (out.bonus += 1000 * s0.z.battle.filter((x) => s0.cards[x].up !== false && matchFilter({ word: "ハンター" }, s0.cards[x].c, "battle")).length);
-      if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l)) out.win = true;
+      if (/^このクリーチャーはすべてのバトルに勝つ|すべてのバトルに勝つ/.test(l) && !/^(?:.*?)(?:なら|時|場合)、/.test(l) && !teamWinLineP1(l)) out.win = true; // 中途半端の点検 1：「自分の〜は、すべてのバトルに勝つ」は下の teamWinP1 で（前は書いたカード自身だけ勝っていた）
       if (/^このクリーチャーは(?:バトル中|バトルで(?:は)?)?破壊されない/.test(l)) out.immune = true;
+      if (/^このクリーチャーは、?バトルに勝っても、?バトルの後、?(?:破壊される|持ち主の墓地に置かれる)/.test(l.replace(/\s+/g, ""))) out.selfDie = true; // 中途半端の点検 1：ブラッディ・シンバル・砕骨の刺客ゾルバス・護神のインガ イヌハッカ
       if (/破壊されない/.test(l) && !lines.includes(l) && /このクリーチャー/.test(l)) !/バトルしている相手/.test(l) && (out.immune = true);
       if (/^このクリーチャーのバトル中、バトルしている相手(?:の)?クリーチャーは破壊されない/.test(l)) out.foeSafe = true; // 常在2：アクア・カスケード
       if (/^クリーチャーが、このクリーチャーとのバトルに負けて破壊される時、そのクリーチャーは破壊されずバトルゾーンに留まる/.test(l)) out.foeLossSafe = true; // 常在2：封魔ボルティス
@@ -9085,6 +9097,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (am.foeLossSafe && myLoss) (myDies = !(mm.win && !am.win) && mySl && !(apX >= mpX)), (myLoss = false); // 常在2：封魔ボルティス（バトルに負けて破壊される時だけ残る）
     if (mm.foeLossSafe && atkLoss) (atkDies = !(am.win && !mm.win) && atkSl0 && !(mpX >= apX)), (atkLoss = false);
     if ((am.foe || mm.foe) && (apX <= 0 || mpX <= 0)) (atkDies = apX <= 0), (myDies = mpX <= 0), (atkLoss = atkDies), (myLoss = myDies); // 担当 qa5：パワーが0以下になったクリーチャーはバトルの前に破壊される（公式Q&A 2021.12.17 デスマーチ）
+    // 中途半端の点検 1：「このクリーチャーはバトルに勝っても、バトルの後、破壊される（墓地に置かれる）」
+    if (mm.selfDie && s0.z.battle.includes(myId)) myDies = true;
+    if (am.selfDie) atkDies = true;
     // 担当 frev：スレイヤーの破壊は相手のカードの効果。「相手のカードの効果では離れない」（ドギラゴン逆の極限ファイナル革命）なら残る（公式Q&A 49953）
     const myKept = myDies && !myLoss && oppStayOf(s0, myId);
     if (myKept) myDies = false;

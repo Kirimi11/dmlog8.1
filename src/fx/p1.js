@@ -111,5 +111,34 @@ const HANDLED_P1 = [
   // 確かめたら別の所で効いていた（strigBans・exileBanOf・zoneLocks・封印の処理・redzone・手順の frz）
   /「S・トリガー」能力を使えない|相手はS能力を使えない|自身の(?:クリーチャーの)?「S・トリガー」を使えない|名前に《友情のカツドン》とあるクリーチャーは出せない|墓地またはマナゾーンから呪文を唱えられない|封印を墓地に置けない|攻撃できない(?:効果|能力)をすべて無視する|次の相手のターンのはじめにアンタップしない/,
 ];
-export const p1Handled = (t) => { const s = N(t).replace(/（条件：.*$/, ""); return HANDLED_P1.some((r) => r.test(s)); };
+export const p1Handled = (t) => { const s = N(t).replace(/（条件：.*$/, "").replace(/。$/, ""); return HANDLED_P1.some((r) => r.test(s)); };
 HANDLED_P1.push(/相手のクリーチャーは、?ターンのはじめ以外、?アンタップしない/);
+
+
+// 「すべてのバトルに勝つ」を自分の場のカードが与えるか（バトルするクリーチャー card・その持ち主の場のカード srcs [{ c, self }]）
+// 天命讃華 ネバーラスト「自分の光のクリーチャーは、すべてのバトルに勝つ」・天運の覚醒者ライトニング・ファイブス「自分の他のクリーチャーは〜」・
+// 真実の名 リアーナ・グローリー「バトルゾーンに相手のサイキック・クリーチャーがある時、自分のクリーチャーは〜」・聖霊王ナルカミ「自分の「ブロッカー」を持つクリーチャーが4体以上あれば、自分のオリジンは〜」・
+// D2J2 ヴィスエンマ「バトルゾーンに自分のD2フィールドがある時、このクリーチャーは〜」
+// ctx：{ fits(word, card), oppPsy, blockerN, ownD2 }。null＝この文では決まらない（これまでの読み方に任せる）
+export function teamWinP1(card, srcs, ctx = {}) {
+  for (const { c: sc, self } of srcs || []) {
+    for (const l of NL(sc && sc.e).split(/\n|。/)) {
+      const m = l.match(/^(?:(.+?)(?:時|あれば)、)?(このクリーチャー|自分の(他の)?(.+?))は、?すべてのバトルに勝つ$/);
+      if (!m) continue;
+      const cond = m[1] || "";
+      if (cond) {
+        if (/^バトルゾーンに相手のサイキック・クリーチャーがある$/.test(cond)) { if (!ctx.oppPsy) continue; }
+        else if (/^バトルゾーンに自分のD2フィールドがある$/.test(cond)) { if (!ctx.ownD2) continue; }
+        else { const bm = cond.match(/^自分の「ブロッカー」を持つクリーチャーが(\d+)体以上$/); if (!bm || (ctx.blockerN || 0) < +bm[1]) continue; }
+      }
+      if (m[2] === "このクリーチャー") { if (self) return true; continue; }
+      if (m[3] && self) continue;
+      const w = m[4].replace(/^、/, "");
+      if (/^クリーチャー(?:すべて)?$/.test(w) || (ctx.fits && ctx.fits(w, card))) return true;
+    }
+  }
+  return false;
+}
+// 1枚の文のうち、teamWinP1 が読む「〜は、すべてのバトルに勝つ」（自分の、または条件つき）の行か（battleMods の古い読み方から外す）
+export const teamWinLineP1 = (l) => /^(?:.+?(?:時|あれば)、)?自分の.+?は、?すべてのバトルに勝つ。?$|^.+?(?:時|あれば)、このクリーチャーは、?すべてのバトルに勝つ。?$/.test(NL(l));
+HANDLED_P1.push(/^このクリーチャーは、?バトルに勝っても、?バトルの後/, /は、?すべてのバトルに勝つ$/);
