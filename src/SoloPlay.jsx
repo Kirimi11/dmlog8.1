@@ -1232,6 +1232,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
   const nergalChkRef = useRef(null); // 並列 F：ネルガルザーク（nergalChk）
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
+  const belManRef = useRef(null); // 並列 H：ベルフェギウス（手でアンタップしたカード）
   const oppHyFxRef = useRef(null); // 並列 H：相手の超次元ゾーンにカードが置かれた時（テレポートゾーン）
   const oppDestRef = useRef("");
   const myBwinRef = useRef(""); // 担当 常在2：自分のクリーチャーがバトルに勝ったターン
@@ -2360,6 +2361,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     //   どちらの場にあっても：自分のクリーチャーがアンタップすると破壊される時は、持ち主（自分）はアンタップさせないほうを選ぶ（仮：破壊されたい時は手で動かす）
     if (SH_IGN_H) n.shIgnH = true; else if (n.shIgnH) delete n.shIgnH; // 並列 H：ジークシュトルツ（s5 の表向きのシールドの能力を見ない）
     let belBack = [];
+    const belMan = belManRef.current;
+    belManRef.current = null;
     {
       const BEL = /(?:^|\n)クリーチャーがアンタップする時、そのクリーチャーの持ち主は、アンタップさせなくてもよい/;
       const myBel = n.z.battle.filter((b) => n.cards[b] && n.cards[b].up !== false && n.cards[b].c && !(n.cards[b].seal || []).length && BEL.test(String(n.cards[b].c.e || "").normalize("NFKC")));
@@ -2368,6 +2371,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         n.z.battle.forEach((id) => {
           if (!(prev.cards[id] && prev.z.battle.includes(id) && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c))) return;
           if (!oppBel && !myBel.some((b) => b !== id)) return; // ベルフェギウス自身は破壊されないので、ふつうにアンタップする
+          if (belMan === id) { place(n, id, "grave"); belBack.push(`${n.cards[id].n}（手でアンタップしたので破壊）`); return; } // 手でアンタップした＝持ち主がアンタップを選んだ：破壊する
           n.cards[id] = { ...n.cards[id], tap: true };
           n.untapT = (n.untapT || []).filter((x) => x !== id);
           belBack.push(n.cards[id].n);
@@ -2459,7 +2463,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.cards[id] = { ...x, kndn: 1, seal: sl };
     });
     let label = label0;
-    if (belBack.length) label += `（《死皇帝ベルフェギウス》：アンタップすると破壊されるので、${belBack.map((x) => `《${x}》`).join("")}はアンタップさせない）`;
+    if (belBack.length) label += `（《死皇帝ベルフェギウス》：アンタップすると破壊されるので、${belBack.map((x) => `《${x}》`).join("")}はアンタップさせない。手でアンタップすると破壊）`;
     if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
     { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
@@ -6030,7 +6034,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     stackOnto(id, target);
     if (opt.auto) startFx(id, "creature");
   };
-  const toggleTap = (id) => change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap }));
+  const toggleTap = (id) => void ((belManRef.current = id), change(`《${st.cards[id].n}》を${st.cards[id].tap ? "アンタップ" : "タップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !s.cards[id].tap })));
   // ---------- 別の方法で使う（手札） ----------
   // シンパシー：条件に合う自分のカードの数だけコストが少なくなる（「自分の墓地にある」「マナゾーンにある」ならそのゾーンを数える）
   // 数を数えて下げる軽減（countSpec）：自分のゾーンは盤面から、相手のゾーンは対戦の相手の盤面から数える。
