@@ -4716,6 +4716,7 @@ export function matchCond(f, c, zone) {
       if (w === "クリーチャー") return faces.some((x) => /クリーチャー/.test(x.t || ""));
       if (w === "進化クリーチャー") return /進化/.test(c.t || "");
       if (w === "カード") return true;
+      if (w === "ツインパクト" || w === "ツインパクトカード") return (c.b || []).length > 0; // 並列 H：「S・バック：ツインパクト」（マジック・H・コレクター）
       // 「ナイト・カード」「アーマード・ドラゴン・カード」は種族などの言葉だけで見る
       const w2 = w.replace(/・カード$/, "") || w;
       return faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w2)) || (x.n || "").includes(w2) || (x.t || "").includes(w2));

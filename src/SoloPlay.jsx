@@ -17966,17 +17966,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
                         <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}</div>
-                        <button
-                          onClick={() => {
-                            const sp = isSpell(st.cards[h].c);
-                            change(`${kindOf(h)}：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
-                            doUse(h, sp ? spellTo(st.cards[h].c) : "battle", sp ? "spell" : "creature", [], { label: kindOf(h), cost: 0 });
-                            fxNext();
-                          }}
-                          style={sbtn(true)}
-                        >
-                          使う
-                        </button>
+                        {(() => {
+                          // 並列 H：ツインパクト（「S・バック：ツインパクト」など）は片側を選んで使う
+                          const hc = st.cards[h].c;
+                          const twin = (hc.b || []).length > 0 && isCreature(hc) && !!spellFaceOf(hc);
+                          const sides = twin ? [{ sp: false, l: "クリーチャー側" }, { sp: true, l: "呪文側" }] : [{ sp: isSpell(hc), l: "使う" }];
+                          return sides.map((d) => (
+                            <button
+                              key={d.l}
+                              data-cpupick={twin && d === sides[0] ? 1 : undefined}
+                              onClick={() => {
+                                const sp = d.sp;
+                                change(`${kindOf(h)}：《${st.cards[x.src].n}》を捨てる`, (s) => place(s, x.src, "grave"));
+                                doUse(h, sp ? spellTo(twin ? spellFaceOf(hc) : hc) : "battle", sp ? "spell" : "creature", [], { label: kindOf(h), cost: 0 });
+                                fxNext();
+                              }}
+                              style={sbtn(true)}
+                            >
+                              {d.l}
+                            </button>
+                          ));
+                        })()}
                       </div>
                     ))}
                     {yesNo(null, "使わない")}
