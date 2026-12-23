@@ -1,6 +1,8 @@
 // 担当 sousei2：創世竜ループ（ユーザーのループ証明の手順：src/cpuLoopKit.js の kit2Next）のテスト。盤面を簡単にまねて、選んだ順に回すと
 // 相手が1周に1枚ずつ引いて山札がなくなるか・自分の山札は減らないか・部品が足りない時は始めないか
+import fs from "node:fs";
 import { kit2Next, KIT2 } from "../src/cpuLoopKit.js";
+import { effectsOf } from "../src/effects.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } else console.log("OK", m); };
 const civ = { [KIT2.spark]: ["光", "水"], [KIT2.untap]: ["自然"], [KIT2.bounce]: ["水"] };
@@ -132,6 +134,17 @@ const run = (s, lim = 3000) => {
   step(s, x0);
   const x1 = kit2Next(s);
   ok(x1 && x1.why === "untap", `スパークのあとはスコーピオンが先（${x1 && x1.why}）`);
+}
+{
+  // アルカディア・スパークの1つ目の効果：相手は山札に加えてシャッフルし、1枚引く（選べるクリーチャーがいなくても引く。SoloPlay の「飛ばす」はこの形を飛ばさない）
+  const T = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8"));
+  const C = JSON.parse(fs.readFileSync(new URL("../public/cards.json", import.meta.url), "utf8"));
+  const c = { ...C.find((x) => x.n === KIT2.spark), e: (T[KIT2.spark] || [])[0] || "" };
+  const md = (effectsOf(c, "spell").steps || []).find((x) => x.k === "modes");
+  const o = md && md.options[0] && md.options[0].steps[0];
+  ok(o && o.k === "oact" && o.to === "deck" && o.draw === 1 && o.shuf, "スパークの1つ目は「山札に加えてシャッフル・1枚引く」");
+  const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
+  ok(src.includes('!anyOk && !(x.draw && x.to === "deck")'), "選べるクリーチャーがいなくても、引く効果の手順は飛ばさない");
 }
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

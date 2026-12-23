@@ -13043,7 +13043,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             return true;
           }
         });
-        if (!anyOk) {
+        // 担当 sousei2：「相手はそれを山札に加えてシャッフルし、カードを1枚引く」（アルカディア・スパーク）は、選べるクリーチャーがいなくても相手は引く（公式Q&A 2024.6.17）ので飛ばさない
+        // （前はここで飛ばして相手が引かず、創世竜ループで相手の山札が減らなかった。選ぶものがない画面の「次へ」で相手に送る）
+        if (!anyOk && !(x.draw && x.to === "deck")) {
           steps[i] = { ...x, skipped: true };
           change(`効果：${x.text || x.cond}（相手のバトルゾーンに選べるカードがないので、飛ばす）`, () => {});
           i++;
@@ -15521,7 +15523,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const red = (k) => (lock ? k : Math.max(1, k - 2 * nD));
       const spId = s0.z.hand.find((id) => s0.cards[id].n === KIT2.spark);
       const cost = { [KIT2.untap]: red(5), [KIT2.bounce]: red(5), [KIT2.pearl]: red(3), [KIT2.blue]: red(3), [KIT2.spark]: spId != null ? (costOf(s0.cards[spId].c) || 8) + s3IncOf(spId, "spell") : 8 };
-      const oB = ((oppSnap && oppSnap.battle) || []).filter((o) => o && o.n && o.up !== false && oppCard(o.n) && isCreature(oppCard(o.n))).length;
+      const oB = ((oppSnap && oppSnap.battle) || []).filter((o) => o && o.n && o.up !== false && !o.ns && !o.nc && oppCard(o.n) && isCreature(oppCard(o.n))).length; // 選べるクリーチャーだけ
       const nm = (ids) => ids.map((id) => s0.cards[id] && s0.cards[id].n);
       const nx = kit2Next({ b: bz, hand: s0.z.hand.map((id) => ({ id, n: s0.cards[id].n })), m: s0.z.mana.map((id) => ({ id, n: s0.cards[id].n, tap: !!s0.cards[id].tap, civ: mCivs(s0, id) })), grave: nm(s0.z.grave), deck: nm(s0.z.deck), opp: { deck: oppSnap && typeof oppSnap.deck === "number" ? oppSnap.deck : 40, cre: oB }, cost, kit: K });
       if (!nx) { if (G.dbg && !K.saidNull) { K.saidNull = 1; say(`null free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} hand${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); } return false; }
