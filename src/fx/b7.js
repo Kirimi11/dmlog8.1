@@ -7,7 +7,7 @@
 //   対戦では相手の盤面（vsSnapOf の b7）にも同じ記録を載せ、相手の側の数（シールドが離れた・手札を捨てた）に使う
 // - このターンの間の置換（s.b7R）：b7Repl を place から呼ぶ（不死身の果実・ライフ・チャージャー・生命と霊力の変換・フラッシュ・アーマー）
 // - 新しい手順 { k: "fxb7", op } は SoloPlay.jsx の runStep から fxb7Run で処理する（一人回し・対戦）
-import { parseBody, parseFilter } from "../effects.js";
+import { parseBody, parseFilter, matchFilter } from "../effects.js";
 
 let gidB7 = 1.2e9; // 条件（if）の手順のグループの番号（本体・他の担当と重ならないように大きい数から）
 const okSteps = (st) => Array.isArray(st) && st.length > 0 && !st.some((y) => !y || y.k === "manual" || y.k === "ask" || y.memo);
@@ -160,6 +160,15 @@ export function extra_b7(s0) {
     return [{ k: "fxb7", op: "repl", kind: "allMana", text: "このターン、このカード以外のカードが自分の墓地に置かれる時、かわりにタップしてマナゾーンに置く" }];
   if (/^このターン、自分のクリーチャーが破壊される時、墓地に置かれるかわりにバトルゾーンにとどまる。?$/.test(s))
     return [{ k: "fxb7", op: "repl", kind: "stay", text: "このターン、自分のクリーチャーが破壊される時、かわりにバトルゾーンにとどまる" }];
+  // 担当 idle-B：《剛勇霊騎エシャロット》の OD（effects.js で言いかえたもの）：このターン使うかを聞いて、手札・バトルゾーンから墓地へ行く自分のカードをマナゾーンへ
+  if (/^このターン、手札またはバトルゾーンから墓地に置く自分のカードをかわりにマナゾーンに置く置換を使ってもよい。?$/.test(s)) {
+    const g = ++gidB7;
+    return [{ k: "ask", neg: false, text: "このターン、自分のカードを手札またはバトルゾーンから墓地に置く時、かわりにマナゾーンに置く（置換を使う）", g }, { k: "fxb7", op: "repl", kind: "hbMana", ig: g, text: "このターン、手札・バトルゾーンから墓地に置く自分のカードは、かわりにマナゾーンへ" }];
+  }
+  // 担当 idle-B：《ポキラ》「種族を1つ選ぶ。このターン、その種族のクリーチャーが破壊される時、墓地に置くかわりに自分の手札に戻す」（選んだ種族で読み直したもの）
+  //   どちらのプレイヤーのクリーチャーにも効く（相手のクリーチャーは持ち主の手札へ。対戦では盤面の送りの b7Rw で相手の画面が置換する）
+  if ((m = s.match(/^このターン、(.{1,30}?)のクリーチャーが破壊される時、墓地に置くかわりに(?:自分の|持ち主の)?手札に戻す。?$/)) && !/その|選んだ/.test(m[1]) && !parseFilter(m[1]).loose)
+    return [{ k: "fxb7", op: "repl", kind: "raceHand", w: m[1], text: `このターン、${m[1]}のクリーチャーが破壊される時、かわりに持ち主の手札に戻す` }];
   // 「このターンにバトルゾーンに出した自分の進化ではないアーマード・ドラゴンをすべて手札に戻す」（マッハ・ルピア）
   if ((m = s.match(/^このターンにバトルゾーンに出した自分の(進化ではない)?([^、。]+?)をすべて手札に戻す。?$/))) {
     const f = parseFilter(m[2]);
@@ -292,6 +301,15 @@ export function perB7(p, s0, api) {
   return 0;
 }
 
+// 担当 idle-B：ポキラの「その種族のクリーチャー」に当たるか
+export const b7RaceFits = (w, c) => { const f = parseFilter(`${w}のクリーチャー`); return !f.loose && matchFilter(f, c, "battle"); };
+// 相手の盤面の送り（b7Rw）にある、相手の「このターン、〜のクリーチャーが破壊される時、かわりに手札に戻す」が、自分のクリーチャーに効くか
+export function b7OppRepl(rw, card, from, to, isCr) {
+  if (!rw || !rw.length || from !== "battle" || to !== "grave" || !isCr || !card || !card.c) return null;
+  const r = rw.find((x) => x.kind === "raceHand" && b7RaceFits(x.w, card.c));
+  return r ? { to: "hand", tap: false, msg: `相手の《${r.by}》の効果で、《${card.n}》は墓地に置くかわりに手札へ` } : null;
+}
+
 // ---------- このターンの間の置換（place から） ----------
 // 返す値：null（置換なし）／{ to, tap, msg }（かわりに別のゾーンへ）／{ stay: true, msg }（バトルゾーンにとどまる）
 export function b7Repl(s, key, id, from, to, o, isCr) {
@@ -300,6 +318,8 @@ export function b7Repl(s, key, id, from, to, o, isCr) {
   for (const r of s.b7R) {
     if (r.k !== key) continue;
     if (r.kind === "crMana" && from === "battle" && to === "grave" && isCr) return { to: "mana", tap: false, msg: `《${r.by}》の効果で、《${card.n}》は墓地に置くかわりにマナゾーンへ` };
+    if (r.kind === "hbMana" && to === "grave" && (from === "hand" || from === "battle")) return { to: "mana", tap: false, msg: `《${r.by}》の効果で、${from === "hand" ? `《${card.n}》（手札）` : `《${card.n}》`}は墓地に置くかわりにマナゾーンへ` }; // 担当 idle-B：エシャロット
+    if (r.kind === "raceHand" && from === "battle" && to === "grave" && isCr && card && card.c && b7RaceFits(r.w, card.c)) return { to: "hand", tap: false, msg: `《${r.by}》の効果で、《${card.n}》は墓地に置くかわりに手札へ` }; // 担当 idle-B：ポキラ
     if (r.kind === "stay" && from === "battle" && to === "grave" && isCr) return { stay: true, msg: `《${r.by}》の効果で、《${card.n}》は破壊されるかわりにバトルゾーンにとどまる` };
     if (r.kind === "allMana" && to === "grave" && from !== "grave" && id !== r.ex) {
       const hid = from === "deck" || from === "hand" || (from === "shield" && !card.up) || from === "look";
@@ -318,7 +338,7 @@ export function fxb7Run(x, api) {
     case "repl": {
       const by = (s0.cards[x.src] && s0.cards[x.src].n) || "効果";
       api.change(`効果：${x.text}`, (s) => {
-        s.b7R = [...(s.b7R || []).filter((r) => r.k === api.key), { k: api.key, kind: x.kind, by, ex: x.src }];
+        s.b7R = [...(s.b7R || []).filter((r) => r.k === api.key), { k: api.key, kind: x.kind, by, ex: x.src, ...(x.w ? { w: x.w } : {}) }];
       });
       return [];
     }
