@@ -71,7 +71,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf, namesDistinct } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
-import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount } from "./fx/evozone.js"; // 担当 evozone
+import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount, evoCanAdd, evoCanMeet, evoRuleText } from "./fx/evozone.js"; // 担当 evozone
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
 import { powDieAt } from "./fx/c20.js"; // 続き20
@@ -4968,6 +4968,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const info = evoInfo(s0.cards[e.id].c);
     if (!info) return evoDeckAsk(e);
     const pool = evoPoolOf(s0, e.id, info, evoHost); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
+    // 担当 evozone2：効果で出す進化クリーチャー（NEO 以外）は、決まりに合う進化元がなければ出せない（元のゾーンに残る。総合ルール 801.1）
+    if (e.kind === "fx" && !info.opt && fxRef.current && !fxRef.current.mRest && !evoCanMeet(info, pool.filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })))) {
+      const nm = s0.cards[e.id].n;
+      change(`《${nm}》は${evoZoneLabel(info, ZN)}に進化元にできるカードがないので出せない（${info.name}）`, () => {});
+      flash(`《${nm}》は進化元がないので出せません`, 3500);
+      const cur = fxRef.current;
+      const self = cur.steps[cur.i] && cur.steps[cur.i].k !== "pick";
+      const f2 = { ...cur, evo: null, evoDone: false, ...(self ? { evoNo: true } : {}) };
+      fxRef.current = f2;
+      setFx(f2);
+      if (fxDoRef.current) fxDoRef.current([], undefined, f2);
+      return true;
+    }
     if (!pool.length && !always) return false;
     setEvo({ ...e, info, chosen: [] });
     return true;
@@ -5052,11 +5065,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // バトルゾーンの進化元にタップしているものが1つでもあれば、タップして出る（801.2・801.2b）
     const tap0 = at >= 0 ? ev.some((x) => zoneOf(s, x) === "battle" && !!s.cards[x].tap) : false;
     const under = [];
+    const cx0 = at >= 0 ? ev.map((x) => s.cards[x] && s.cards[x].cross).find((v) => v != null && s.z.battle.includes(v)) : undefined; // 担当 evozone2：進化クロスギアは、進化元のクロスギアがクロスしていたクリーチャーにクロスしたまま
     ev.forEach((x) => {
       const z = zoneOf(s, x);
       if (z) s.z[z] = s.z[z].filter((y) => y !== x);
       under.push(x, ...(s.cards[x].under || []));
-      s.cards[x] = { ...s.cards[x], under: [], tap: false, bt: btUnder(s.cards[x], z === "battle", s.turn) }; // 担当 neosick
+      s.cards[x] = { ...s.cards[x], under: [], tap: false, cross: undefined, bt: btUnder(s.cards[x], z === "battle", s.turn) }; // 担当 neosick
     });
     if (at >= 0 && zoneOf(s, id) === "battle") {
       s.z.battle = s.z.battle.filter((y) => y !== id);
@@ -5075,7 +5089,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
       if (!s.z.battle.includes(x)) s.z.battle.push(x);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
@@ -13990,6 +14004,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.to === "cast") return fxNext(x.stay ? stepsFor(id, "spell") : useTrigger(id, x.spellSide, x.side, x.byFx));
       const from = zoneOf(st, id);
+      if (x.to === "battle" && fx.evoNo) return (fxRef.current = { ...fxRef.current, evoNo: false }), fxNext(); // 担当 evozone2：進化元がないので出さない
       if (x.to === "battle" && from !== "battle" && !x.noEtb && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
@@ -14445,6 +14460,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const info = mode === "creature" ? evoInfo(c) : null;
       const s0 = live.current;
+      // 担当 evozone2：S・トリガー・効果で使う進化クリーチャー（NEO 以外）は、進化元がなければ出せない（手札に残る。総合ルール 801.1）
+      if (info && !info.opt && to === "battle" && !evoCanMeet(info, evoPoolOf(s0, id, info, evoHost).filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })))) {
+        change(`《${s0.cards[id].n}》は進化元にできるカードがないので出せない（${info.name}）`, () => {});
+        return [];
+      }
       if (info && evoPoolOf(s0, id, info, evoHost).length) { // 担当 evozone
         if (byFx) delete viaRef.current[id];
         else viaRef.current[id] = "S・トリガー";
@@ -15245,8 +15265,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sf || !isCreature(c.c)) return false;
           const ei = evoInfo(c.c);
           if (!ei || ei.opt) return false;
-          const hit = evoPoolOf(s0, id, ei, evoHost).filter((x) => evoMatch(ei, s0.cards[x].c)).length;
-          return ei.many || ei.upTo ? hit < 1 : hit < ei.n;
+          const hit = evoPoolOf(s0, id, ei, evoHost).filter((x) => evoMatch(ei, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length }));
+          return !evoCanMeet(ei, hit); // 担当 evozone2：Ω（墓地・マナ・バトルゾーンから1体ずつ）・コストの合計・文明が揃うも見る
         } catch {
           return false;
         }
@@ -22036,7 +22056,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const pool = evoPoolOf(st, id, info, evoHost); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c) && !(st.z.battle.includes(x) && /カードをこのクリーチャーの上に置くことはできない/.test(String((st.cards[x].c && st.cards[x].c.e) || "")))); // 342：スペリオル・シルキード（上に置けない）
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
-          const enough = evoEnough(info, chosen.length); // 担当 evozone：「3体まで」は1体から
+          const pk = (x) => ({ z: zoneOf(st, x), c: st.cards[x].c, under: (st.cards[x].under || []).length }); // 担当 evozone2：Ω（ゾーンごとに1体）・コストの合計・文明が揃う・進化元の枚数
+          const picks = chosen.map(pk);
+          const enough = evoEnough(info, chosen.length, picks); // 担当 evozone：「3体まで」は1体から
           const go = (ids) => {
             const e = evo;
             setEvo(null);
@@ -22048,17 +22070,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 《{st.cards[id].n}》：{info.name}
               </div>
               <div style={{ fontSize: 12, marginTop: 2 }}>
-                {evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? "1体以上" : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
+                {evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
               </div>
+              {evoRuleText(info) && <div style={{ fontSize: 11.5, marginTop: 2 }}>決まり：{evoRuleText(info)}</div>}
               {evoLineA14(st.cards[id].c) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>カードの書き方：{evoLineA14(st.cards[id].c)}</div>}
               <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>条件に合うカードを先に、合わないカードは暗く表示しています。{info.alts.some((f) => f.loose) ? "条件を一部読み取れないので、手で確認してください。" : ""}</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {list.map((x) => {
                   const on = chosen.includes(x);
                   const ok = okIds.includes(x);
-                  const full = !info.many && chosen.length >= info.n && !on;
+                  const full = !on && !evoCanAdd(info, picks, pk(x));
                   return (
-                    <div key={x} data-evocand={ok && !on ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       <CardImage card={st.cards[x].c} name={st.cards[x].n} width={52} />
                       {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
                     </div>
