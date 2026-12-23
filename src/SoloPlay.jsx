@@ -10232,6 +10232,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (e3 && mode === "creature") alt2 = { ...(alt2 || {}), mark: "eot", markVal: { t: s0.turn, to: e3.eot.to, bottom: false, draw: e3.eot.draw || 0 } };
     }
     if (mode === "creature" && reds.some((r) => r.qa4cip && on[r.key])) alt2 = { ...(alt2 || {}), mark: "qa4cip", markVal: s0.turn }; // 担当 qa4：軽減して召喚した印（出た時の条件）
+    // 担当 idle-B：《機勇 スタバ-2》「このクリーチャーの「ササゲール」能力を使った時、そのコストを少なくしたディスペクターに、このターン「スピードアタッカー」と「マッハファイター」を与える」
+    {
+      const sg = mode === "creature" ? sas.filter((r) => s0.cards[r.src] && s0.cards[r.src].c && /(?:^|\n)このクリーチャーの「ササゲール」能力を使った時、そのコストを少なくしたディスペクターに、このターン「スピードアタッカー」と「マッハファイター」を与える/.test(String(s0.cards[r.src].c.e || "").normalize("NFKC"))) : [];
+      if (sg.length) alt2 = { ...(alt2 || {}), sasaGive: sg.map((r) => s0.cards[r.src].n) };
+    }
     // 担当 s6：「各ターンに一度」の軽減を使った印・「そうしたら、このクリーチャーを破壊する」（タンクリオ）・「タップして出る」（泥名）
     {
       const r6 = reds.filter((r) => r.s6 && on[r.key] && (r.once || r.killSrc));
@@ -10442,6 +10447,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s.cards[id]) s.cards[id] = { ...s.cards[id], paidN: (mana || []).length }; // 578：使う時にマナゾーンでタップした枚数
       if (mode === "spell" && s.cards[id]) s.castN = { ...(s.castN || {}), [s.cards[id].n]: ((s.castN || {})[s.cards[id].n] || 0) + 1 }; // 414：このゲームで唱えた回数（名前ごと）
       if (alt && alt.mark) s.cards[id] = { ...s.cards[id], [alt.mark]: alt.markVal != null ? alt.markVal : true };
+      if (alt && alt.sasaGive && s.z.battle.includes(id)) s.tmp = [...(s.tmp || []), ...alt.sasaGive.map((by) => ({ id, text: "このターン、「スピードアタッカー」と「マッハファイター」を得る", until: "turn", power: 0, kws: ["スピードアタッカー", "マッハファイター"], bplus: 0, ref: null, srcName: by, n: 1 }))]; // 担当 idle-B：機勇 スタバ-2
       if (alt && alt.onceKey) s.zsOnce = { ...(s.zsOnce || {}), [alt.onceKey]: s.turn }; // 「各ターンに1度」使った
       if (alt && alt.zsTuse && s.zsT) s.zsT = { ...s.zsT, used: (s.zsT.used || 0) + 1 }; // 常在2：効果で得たマナゾーンからの召喚の回数
       if (alt && alt.taizai) s.taizai = { turn: s.turn, n: (s.taizai && s.taizai.turn === s.turn ? s.taizai.n : 0) + 1 };
