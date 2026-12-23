@@ -317,7 +317,9 @@ const multiManaUntap = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f
 const UNTAP_IN_RE = /(?:^|\n)\s*自分のクリーチャーがタップして出る時、かわりにアンタップして出る/; // 担当 常在2：弩闘！桃天守閣
 const untapIn = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && UNTAP_IN_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
 const noTapAll = (s0) => s0.z.battle.some((f) => s0.cards[f] && s0.cards[f].up !== false && s0.cards[f].c && !(s0.cards[f].seal || []).length && NOTAP_ALL_RE.test(String(s0.cards[f].c.e || "").normalize("NFKC")));
-const castleUps = (s0) => s0.z.shield.filter((g) => s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
+// 並列 H（9）：相手の《聖板龍 ジークシュトルツ》「相手のシールドゾーンにある表向きのカードの能力を無視する」（相手の場にある間 true。描画のたびに決める）
+let SH_IGN_H = false;
+const castleUps = (s0) => s0.z.shield.filter((g) => !SH_IGN_H && s0.cards[g] && s0.cards[g].up && s0.cards[g].c && /G城/.test(s0.cards[g].c.t || ""));
 const activeGuards = (s0) => {
   const out = [];
   [...s0.z.battle, ...castleUps(s0)].forEach((id) => {
@@ -1218,6 +1220,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [vsErr, setVsErr] = useState("");
   const [snapRetry, setSnapRetry] = useState(0);
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
+  SH_IGN_H = !!(vs && oppSnap && Array.isArray(oppSnap.battle) && oppSnap.battle.some((o) => o && o.n === "聖板龍 ジークシュトルツ" && !o.sl)); // 並列 H：ジークシュトルツ
   const oppSnapRef = useRef(null);
   setNoCiv(qa5JoeOn(st, oppSnap)); // 担当 qa5：希望のジョー星がバトルゾーンにある間は、すべてのカードが文明を失う
   useEffect(() => () => setNoCiv(false), []); // 担当 qa5
@@ -2196,7 +2199,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto && n.useLog && n.useLog.t === n.turn) {
       const was = prev.useLog && prev.useLog.t === n.turn ? prev.useLog.ids || [] : [];
       const used = (n.useLog.ids || []).filter((u) => !was.includes(u) && n.cards[u] && n.cards[u].c && ((isCreature(n.cards[u].c) && n.z.battle.includes(u) && n.cards[u].sumT === n.turn) || (!isCreature(n.cards[u].c) && /呪文/.test(String(n.cards[u].c.t || "")))));
-      const ak = used.length ? n.z.shield.filter((x) => n.cards[x].up && n.cards[x].c && /このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい/.test(String(n.cards[x].c.e || "").normalize("NFKC"))) : [];
+      const ak = used.length && !SH_IGN_H ? n.z.shield.filter((x) => n.cards[x].up && n.cards[x].c && /このカードが自分のシールドゾーンで表向きであれば、自分のクリーチャーを召喚した時または呪文を唱えた時、カードを1枚引いてもよい/.test(String(n.cards[x].c.e || "").normalize("NFKC"))) : [];
       const effs = ak.flatMap((x) => used.map(() => mkEff(x, n.cards[x].n, [{ k: "draw", n: 1, may: true, upTo: false, src: x }], "akashic")));
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
@@ -2353,6 +2356,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.z.battle.forEach((id) => { if (prev.cards[id] && prev.z.battle.includes(id) && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c)) { n.cards[id] = { ...n.cards[id], tap: true }; skBack++; } });
     // 並列 H（3）：《死皇帝ベルフェギウス》「クリーチャーがアンタップする時、そのクリーチャーの持ち主は、アンタップさせなくてもよい」「バトルゾーンにある他のクリーチャーがアンタップする時、そのクリーチャーを破壊する」
     //   どちらの場にあっても：自分のクリーチャーがアンタップすると破壊される時は、持ち主（自分）はアンタップさせないほうを選ぶ（仮：破壊されたい時は手で動かす）
+    if (SH_IGN_H) n.shIgnH = true; else if (n.shIgnH) delete n.shIgnH; // 並列 H：ジークシュトルツ（s5 の表向きのシールドの能力を見ない）
     let belBack = [];
     {
       const BEL = /(?:^|\n)クリーチャーがアンタップする時、そのクリーチャーの持ち主は、アンタップさせなくてもよい/;
@@ -3422,7 +3426,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const shieldCheck = (prev, n) => {
     if (!opt.auto) return;
     const added = n.z.shield.filter((id) => !prev.z.shield.includes(id));
-    const upAdded = n.z.shield.filter((id) => n.cards[id].up && (!prev.z.shield.includes(id) || (prev.cards[id] && !prev.cards[id].up)));
+    const upAdded = SH_IGN_H ? [] : n.z.shield.filter((id) => n.cards[id].up && (!prev.z.shield.includes(id) || (prev.cards[id] && !prev.cards[id].up)));
     if (!added.length && !upAdded.length) return;
     const effs = [];
     n.z.battle.forEach((w) => {
@@ -4534,7 +4538,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const casters = [
         ...s.z.battle.filter((b) => b !== id && s.cards[b].up && s.cards[b].c).map((b) => ({ n: s.cards[b].n, c: s.cards[b].c, mine: true })),
         // 表向きのG城（シールドゾーン）も働く（我竜塔第七層 ハッスル・キャッスル）
-        ...s.z.shield.filter((g) => s.cards[g].up && s.cards[g].c && /G城/.test(s.cards[g].c.t || "")).map((g) => ({ n: s.cards[g].n, c: s.cards[g].c, mine: true })),
+        ...s.z.shield.filter((g) => !SH_IGN_H && s.cards[g].up && s.cards[g].c && /G城/.test(s.cards[g].c.t || "")).map((g) => ({ n: s.cards[g].n, c: s.cards[g].c, mine: true })),
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? mkLiveBattle(oppSnapRef.current).map((b) => (b && b.n ? { n: b.n, c: oppCard(b.n), mine: false } : null)) /* 担当 matakanarazu：手札に戻したばかりのものは除く */.filter((x) => x && x.c) : []),
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) ? mkLiveBattle(oppSnapRef.current).filter((b) => b && b.n && Array.isArray(b.gk) && b.gk.length).map((b) => ({ n: b.n, c: { n: b.n, t: "クリーチャー", e: b.gk.join("\n") }, mine: false })) : []), // 続き17：相手のカードが効果で得た「クリーチャーが出た時」の能力
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.map((n) => (n ? { n, c: oppCard(n), mine: false } : null)).filter((x) => x && x.c && /G城/.test(x.c.t || "")) : []),
@@ -7123,7 +7127,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!ac) return;
     const isGzA = (d) => d.steps && d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（超速リベンジ・ドラゴン）
     const gwA = s0.z.grave.filter((g) => s0.cards[g] && s0.cards[g].c && allyAtkWatchers(s0.cards[g].c).some(isGzA));
-    const ws = [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test((s0.cards[g].c && s0.cards[g].c.t) || "")), ...gwA];
+    const ws = [...s0.z.battle, ...s0.z.shield.filter((g) => !SH_IGN_H && s0.cards[g].up && /G城/.test((s0.cards[g].c && s0.cards[g].c.t) || "")), ...gwA];
     const effs = [];
     ws.forEach((w) => {
       const wc = s0.cards[w];
@@ -7221,7 +7225,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 a（2回目）：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時」
     s0.z.shield.forEach((w) => {
       const wc = s0.cards[w];
-      if (!wc || !wc.up || !wc.c || /G城/.test(wc.c.t || "")) return;
+      if (SH_IGN_H || !wc || !wc.up || !wc.c || /G城/.test(wc.c.t || "")) return;
       shAtkWatchers(wc.c).forEach((d) => {
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c, "battle")) return;
         if (d.first && (s0.atkN || 0) !== 1 && !(d.abare && s0.atkN === 2 && abare2P1(s0))) return; // 並列 E：ゴリオ・ブゴリ（アバレチェーンは2度目の攻撃でも）
@@ -10081,7 +10085,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       { const wg = !go && !gkRe && ids.length ? wagenShP1(st) : null; if (wg != null && !ids.includes(wg)) { ids = [...ids.slice(0, -1), wg]; setTimeout(() => flash(`《${st.cards[wg].n}》の効果で、このシールドをブレイクする`, 3500), 60); } } // 並列 E：焔の下の力持ち ワーゲン「可能であれば自分を攻撃してこのシールドをブレイクする」
       // 担当 常在2：割り込み：自分の表向きのシールド《我竜塔第一層 セイント・キャッスル》「相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい」（2つ以上ブレイクされる時に使う）
       if (!go && ids.length >= 2) {
-        const castle = st.z.shield.find((x) => st.cards[x].up && st.cards[x].c && /相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい/.test(String(st.cards[x].c.e || "").normalize("NFKC")));
+        const castle = st.z.shield.find((x) => !SH_IGN_H && st.cards[x].up && st.cards[x].c && /相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい/.test(String(st.cards[x].c.e || "").normalize("NFKC")));
         if (castle != null) {
           flash(`《${st.cards[castle].n}》の効果で、${ids.length}つのかわりにこのシールドだけをブレイクさせる`, 4000);
           ids = [castle];
@@ -10331,7 +10335,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const card = s0.cards[id];
     const out = [];
     // バトルゾーンのほか、表向きのG城（シールドゾーン）も軽減を与える
-    [...s0.z.battle, ...s0.z.shield.filter((g) => s0.cards[g].up && /G城/.test(s0.cards[g].c.t || ""))].forEach((b) => {
+    [...s0.z.battle, ...s0.z.shield.filter((g) => !SH_IGN_H && s0.cards[g].up && /G城/.test(s0.cards[g].c.t || ""))].forEach((b) => {
       if (b === id) return;
       [...reducersOf(s0.cards[b].c), ...(s0.tmp || []).filter((t) => t && t.id === b).flatMap((t) => { const m = String(t.text || "").match(/「ササゲール(\d+)」/); return m ? reducersOf({ e: `ササゲール${m[1]}`, t: "クリーチャー" }) : []; }) /* 続き9：効果で得た「ササゲール」（大地 コンダマ-2） */].forEach((r, i) => {
         if (!(r.kind === "any" || r.kind === mode)) return;

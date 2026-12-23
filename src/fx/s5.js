@@ -577,7 +577,7 @@ function bind(steps, w, that, s) {
 function sources(s, zoneOf) {
   const out = [];
   (s.z.battle || []).forEach((w) => live(s, w) && out.push({ w, z: "battle" }));
-  (s.z.shield || []).forEach((w) => s.cards[w] && s.cards[w].up && s.cards[w].c && out.push({ w, z: "shield" }));
+  (s.z.shield || []).forEach((w) => !s.shIgnH /* 並列 H：相手の聖板龍 ジークシュトルツ */ && s.cards[w] && s.cards[w].up && s.cards[w].c && out.push({ w, z: "shield" }));
   ["grave", "hand", "hyper"].forEach((z) => (s.z[z] || []).forEach((w) => s.cards[w] && s.cards[w].c && out.push({ w, z })));
   void zoneOf;
   return out;
@@ -867,7 +867,7 @@ export function s5Use(s0, info, ctx) {
   const hsFirst = hsNow && !mem[`s5hs:${tk}`];
   if (hsNow) mem[`s5hs:${tk}`] = 1;
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
-  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" })), ...(s0.z.shield || []).filter((w) => s0.cards[w] && s0.cards[w].up).map((w) => ({ w, z: "shield" }))].forEach(({ w, z }) => {
+  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" })), ...(s0.z.shield || []).filter((w) => !s0.shIgnH && s0.cards[w] && s0.cards[w].up).map((w) => ({ w, z: "shield" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if (d.ev !== "use" || ((d.zone || "battle") !== z && !(d.bz2 && z === "shield")) || !turnOk(d, ctx)) return;
