@@ -1891,6 +1891,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (ol.length) change(oniLabel(ol), (s) => void oniFix(s, on));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
+  // 中途半端の点検 C：《幻神ドッコイ》「このクリーチャーがリンクしていて、バトルゾーンにある相手のクリーチャーがタップされた時、カードを1枚引いてもよい」
+  // 相手の盤面が届いた時に、名前ごとのタップしている数が増えた分（タップして出た分は除く）を「タップされた」と数える
+  const oppTapRef = useRef(null);
+  const oppTKey = oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.map((b) => (b && b.n ? `${b.n}\u0002${b.tap ? 1 : 0}` : "")).join("\u0001") : null;
+  useEffect(() => {
+    if (!vs || oppTKey == null || vsPhase !== "game") return void (oppTapRef.current = null);
+    const cnt = (k) => { const o = {}; (k ? k.split("\u0001") : []).forEach((x) => { if (!x) return; const [n, t] = x.split("\u0002"); const v = (o[n] = o[n] || { n: 0, t: 0 }); v.n++; if (t === "1") v.t++; }); return o; };
+    const now = cnt(oppTKey);
+    const was = oppTapRef.current;
+    oppTapRef.current = now;
+    if (!was || !opt.auto) return;
+    let ev = 0;
+    Object.entries(now).forEach(([n, v]) => { const w = was[n] || { n: 0, t: 0 }; const oc = typeof oppCard === "function" ? oppCard(n) : null; if (oc && isCreature(oc)) ev += Math.max(0, v.t - w.t - Math.max(0, v.n - w.n)); });
+    if (!ev) return;
+    const s0 = live.current;
+    const effs = [];
+    s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (!wc || wc.up === false || !wc.c || (wc.seal || []).length || !isLinked(s0, w) || !/(?:^|\n)このクリーチャーがリンクしていて、バトルゾーンにある相手のクリーチャーがタップされた時、カードを1枚引いてもよい/.test(String(wc.c.e || "").normalize("NFKC"))) return; for (let i = 0; i < ev; i++) effs.push(mkEff(w, wc.n, [{ k: "draw", n: 1, may: true, upTo: false, src: w }], "s1")); });
+    if (effs.length && queueRef.current) queueRef.current(effs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oppTKey, vsPhase]);
   // 相手のクリーチャーがバトルゾーンを離れたとき：「他のクリーチャーが離れた時」（ダークマテリアルコンプレックスなど）
   const oppBattleRef = useRef(null);
   const oppBKey = oppSnap && Array.isArray(oppSnap.battle) ? oppSnap.battle.map((b) => (b && b.n) || "").join("\u0001") : null;
