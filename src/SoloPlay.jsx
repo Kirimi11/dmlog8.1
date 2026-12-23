@@ -2650,6 +2650,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     enterCheck(prev, n);
     if (evoPendRef.current.length) setTimeout(() => evoPendFlush(), 0); // 担当 drache2：シンカパワーは同じ操作で誘発した「出た時」と一緒に待機へ
     untapCheck(prev, n);
+    manaPutCheckH(prev, n); // 並列 H：殿堂王来空間
     tapUntapCheck(prev, n);
     s1Check(prev, n); // 担当 s1（src/fx/s1.js）
     s5Check(prev, n); // 担当 s5（src/fx/s5.js）
@@ -3506,6 +3507,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         pendRef.current = [];
         if (queueRef.current) queueRef.current(q);
       }, 0);
+  };
+  // 並列 H（8）：《殿堂王来空間》「いずれかのプレイヤーが自身のマナゾーンにカードを置いた時、そのプレイヤーは[無色(2)]を支払ってもよい。そうしたら、そのプレイヤーはカードを1枚引く。その後、このフィールドを《覚醒竜機ボルバルザークJr.》側に裏返す」
+  //   自分がマナゾーンにカードを置いた時だけ見る（相手が置いた時は相手の画面で見る）。フィールドが相手の場なら、裏返すのは相手に頼む（c7 の fldflip）
+  const DENO_RX = /(?:^|\n)いずれかのプレイヤーが自身のマナゾーンにカードを置いた時、そのプレイヤーは\[無色\(2\)\]を支払ってもよい。そうしたら、そのプレイヤーはカードを1枚引く。その後、このフィールドを《([^》]+)》側に裏返す/;
+  const manaPutCheckH = (prev, n) => {
+    if (!opt.auto || !prev || !n || !n.z.mana.some((id) => !prev.z.mana.includes(id))) return;
+    const mine = n.z.battle.filter((b) => n.cards[b] && n.cards[b].up !== false && n.cards[b].c && DENO_RX.test(String(n.cards[b].c.e || "").normalize("NFKC")));
+    const opp = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl && oppCard(o.n) && DENO_RX.test(String(oppCard(o.n).e || "").normalize("NFKC"))).map((o) => o.n) : [];
+    const freeN = n.z.mana.filter((m) => !n.cards[m].tap).length;
+    if ((!mine.length && !opp.length) || freeN < 2) return;
+    const pay = [{ k: "pick", from: "mana", n: 2, upTo: false, may: true, to: "tap", f: {}, tapf: "untapped", cond: "支払うマナ（[無色(2)]：カードを1枚引く）" }, { k: "draw", n: 1, may: false, upTo: false, ifPrev: true }];
+    const effs = [
+      ...mine.map((b) => mkEff(b, n.cards[b].n, [...pay, { k: "flipself", may: false, ifPrev: true, name: String(n.cards[b].c.e || "").normalize("NFKC").match(DENO_RX)[1] }].map((y) => ({ ...y, src: b })), "manaput")),
+      ...opp.map((nm) => mkEff(null, nm, [...pay, { k: "fxc7", op: "fldflip", nm, to: String(oppCard(nm).e || "").normalize("NFKC").match(DENO_RX)[1], ifPrev: true, text: `相手の《${nm}》を裏返す` }], "oppfx", { name: nm, opp: true })),
+    ];
+    setTimeout(() => queueRef.current && queueRef.current(effs), 0);
   };
   // 「自分の〜がアンタップした時」（闘将銀河城 ハートバーンの龍解）：タップからアンタップになったバトルゾーンのカードを見る
   const untapCheck = (prev, n) => {
@@ -9192,7 +9209,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const zone = s0.z[m.zone] || [];
     const by = m.by ? `相手の《${m.by}》` : "相手の効果";
     // 担当 c（6回目）：選ばれた側（持ち主）の画面で処理する効果（src/fx/c7.js）
-    if (m.special === "c7") return fxc7Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current });
+    if (m.special === "c7") return fxc7Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, oppCard /* 並列 H */, live: () => live.current });
     if (m.special === "h3") return h3Recv(m, { flash, queue, mkEff }); // 担当 hunt3：「相手は自身の〜」を自分の効果として処理する（src/fx/h3.js）
     if (m.special === "c8") return fxc8Recv(m, { s0, change, place, flash, queue, mkEff, effFor, isCreature, matchFilter, live: () => live.current }); // 担当 c（7回目）（src/fx/c8.js）
     // 担当 c（5回目）：nameIn（この名前のカードだけ）・crossed（クロスギアをクロスしているクリーチャーだけ）
