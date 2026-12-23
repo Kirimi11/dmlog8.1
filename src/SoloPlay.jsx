@@ -105,7 +105,7 @@ import { basePowerH5, powerTextH5, jSwapOpenH5 } from "./fx/hunt5.js"; // 担当
 import { atkKindOpen, atkSwapWhy, atkCondOk, atkAfterSwap, shieldPickLock } from "./fx/atkSwap.js"; // 担当 revswap：革命チェンジ・侵略は攻撃を始めたクリーチャーがいて条件を満たす時だけ
 import { isNegInfH6, powDeltaTextH6, powerAfterNegInfH6, powerCheckedH6, cpuGachiMoreH6, gachiTargetsH6 } from "./fx/hunt6.js"; // 担当 hunt6
 import { fxb6Run } from "./fx/b6.js";
-import { fxb7Run, b7Track, b7Repl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
+import { fxb7Run, b7Track, b7Repl, b7OppRepl, b7OppSh, b7Brk, b7Snap, condB7Ok, perB7, strigCondB7 } from "./fx/b7.js"; // 担当b（6回目）：このターンの出来事の記録・このターンの間の置換
 import { graveKindsA4, twA4, condA4Ok, perA4 } from "./fx/a4.js";
 import { contA15, thenA15, trigNotesA15, boardNotesA15 } from "./fx/a15.js";
 import { repCntA16, drawA16, drawFitA16, godLinkA16 } from "./fx/a16.js"; // 担当 a16：「〜1体につき、次のうち〜」の回数・1枚目を引く時（ベイB）・引く時の知らせのしぼりこみ・ゴッドとリンクした時 // 担当 a15：続きの文（そうしたら・その後）と、読めていない「〜時、」の知らせ
@@ -981,6 +981,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     hand: st.z.hand.length,
     dk: st.desN || 0, // 担当 zeron：このゲームで破壊された自分のクリーチャーの数の合計（相手の破壊の儀で数える）
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
+    ...((st.b7R || []).some((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`) ? { b7Rw: st.b7R.filter((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`).map((r) => ({ kind: r.kind, w: r.w, by: r.by })) } : {}), // 担当 idle-B：ポキラ（相手のクリーチャーにも効く置換。いまのターンの記録だけ＝b7Key と同じ印）
     b7: b7Snap(st), // このターンの出来事の記録（シールドが離れた・手札を捨てた数。担当b 6回目：src/fx/b7.js）
     deck: st.z.deck.length,
     lk: st.reveal && st.z.look.length ? st.z.look.map((id) => c(id).n) : undefined, // 公開中の山札のカード（相手も見られる）
@@ -4707,8 +4708,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》がバトルゾーンを離れたので、クリーチャーをすべて破壊し、自分はゲームに負けます（手で処理）`];
     }
     // 担当b（6回目）：このターンの間の置換（不死身の果実・生命と霊力の変換・フラッシュ・アーマーなど：src/fx/b7.js）
-    if (s.b7R && s.b7R.length && !o.b7r) {
-      const r = b7Repl(s, b7Key(s), id, from, to, o, !!(s.cards[id].c && isCreature(s.cards[id].c)));
+    // 担当 idle-B：相手の《ポキラ》の置換（盤面の送りの b7Rw）も、自分のクリーチャーに効く
+    if (((s.b7R && s.b7R.length) || (vs && oppSnapRef.current && oppSnapRef.current.b7Rw)) && !o.b7r) {
+      const r = b7Repl(s, b7Key(s), id, from, to, o, !!(s.cards[id].c && isCreature(s.cards[id].c))) || (vs && oppSnapRef.current ? b7OppRepl(oppSnapRef.current.b7Rw, s.cards[id], from, to, !!(s.cards[id].c && isCreature(s.cards[id].c))) : null);
       if (r) {
         s.exlMsg = [...(s.exlMsg || []), r.msg];
         if (r.stay) return;
