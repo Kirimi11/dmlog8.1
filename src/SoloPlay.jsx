@@ -15189,7 +15189,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gc = gp && gp.n ? rk.find((x) => x.c.n === gp.n) : null;
       if (gc) rk.splice(rk.indexOf(gc), 1), rk.unshift(gc);
       // 担当 sousei：創世竜ループのデッキは、ループの部品（トラップ1・スコーピオン2・アトランティス1）をマナに置く（創世竜がマナから実行する）
-      if (Object.values(s0.cards).some((x) => x && x.n === KIT.host)) {
+      if (Object.values(s0.cards).some((x) => x && x.n === KIT.host) && s0.z.battle.filter((id) => s0.cards[id].n === KIT.host).length < 2) { // 担当 sousei2：創世竜が2体なら手札から使うので置かない
         const short = (n, k) => s0.z.mana.filter((m) => s0.cards[m].n === n).length < k;
         const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
         if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
@@ -15518,8 +15518,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const oB = ((oppSnap && oppSnap.battle) || []).filter((o) => o && o.n && o.up !== false && oppCard(o.n) && isCreature(oppCard(o.n))).length;
       const nm = (ids) => ids.map((id) => s0.cards[id] && s0.cards[id].n);
       const nx = kit2Next({ b: bz, hand: s0.z.hand.map((id) => ({ id, n: s0.cards[id].n })), m: s0.z.mana.map((id) => ({ id, n: s0.cards[id].n, tap: !!s0.cards[id].tap, civ: mCivs(s0, id) })), grave: nm(s0.z.grave), deck: nm(s0.z.deck), opp: { deck: oppSnap && typeof oppSnap.deck === "number" ? oppSnap.deck : 40, cre: oB }, cost, kit: K });
-      if (!nx) return false;
-      if (nx.stop) { K.done = true; if (K.on) say(`stop ${nx.stop} s${K.sparks} a${K.acts}`); return false; }
+      if (!nx) { if (G.dbg && !K.saidNull) { K.saidNull = 1; say(`null free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} hand${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); } return false; }
+      if (nx.stop) { K.done = true; say(`stop ${nx.stop} s${K.sparks} a${K.acts} free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length}`); return false; }
       if (nx.why === "spark" && K.castTry === nx.id && ++K.tries > 8) { K.done = true; say("stop sparkfail"); return false; }
       let run = null;
       if (nx.from === "hand") run = () => useAny(nx.id, true, nx.why !== "spark");
@@ -15659,6 +15659,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           put([...take(KIT2.untap, 1), ...take(KIT2.bounce, 1), ...take(KIT2.spark, 1)], "hand");
           const kitN = new Set(Object.values(KIT2));
           while (s.z.mana.length < 10 && s.z.deck.length > 20) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
+          // 文明：自然・水・光が2枚ずつはあるように（足りなければ山札のカードと入れかえる）
+          ["自然", "水", "光"].forEach((v) => {
+            for (let k = s.z.mana.filter((id) => mCivs(s, id).includes(v)).length; k < 2; k++) {
+              const inn = s.z.deck.find((y) => !kitN.has(s.cards[y].n) && civsOf(s.cards[y].c).includes(v));
+              const out = s.z.mana.find((y) => !["自然", "水", "光"].some((u) => u !== v && mCivs(s, y).includes(u) && s.z.mana.filter((z) => mCivs(s, z).includes(u)).length <= 2) && !mCivs(s, y).includes(v));
+              if (inn == null || out == null) break;
+              s.z.deck = s.z.deck.filter((y) => y !== inn); s.z.mana = s.z.mana.filter((y) => y !== out); s.z.deck.push(out); put([inn], "mana");
+            }
+          });
           s.z.mana.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
           const w = s.z.mana.find((id) => mCivs(s, id).includes("水") && !mCivs(s, id).includes("自然"));
           if (w != null) s.cards[w] = { ...s.cards[w], tap: true };
