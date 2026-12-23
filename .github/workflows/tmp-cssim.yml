@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,10 +19,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx vite build
       - run: npm i --no-save playwright && npx playwright install --with-deps chromium
-      - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 2 2
+      - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 4 8
         env:
           FOCUS: 創世竜
-          PER: "1"
+          PER: "2"
           GUIDE: "1"
-          STAGE: "1"
-# run 4: stage both sides
+          LOOPLOG: "1"
+# run 5: real games
