@@ -15,6 +15,8 @@ const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")))
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
+// CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
+const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
@@ -2548,6 +2550,7 @@ export default function BattleRecord() {
   const [trainCode, setTrainCode] = useState("");
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
+  const [csOpen, setCsOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
   const unlockBox = (f) => {
@@ -6374,7 +6377,7 @@ export default function BattleRecord() {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 回してよいとき：画面が見えている・デッキの画面（一人回し・対戦・CPU・CPUと構築する）を開いていない・「CPU対戦で相性を測る」が動いていない
     const canRun = () =>
-      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current;
+      alive && document.visibilityState === "visible" && screenNowRef.current !== "deck" && !cpuMeasureBusy.current && !window.__dmlogCsBusy; // CSシミュレーターが測っている間も止める
     const onVis = () => {
       if (document.visibilityState !== "visible" && leagueAbort.current) leagueAbort.current.abort();
     };
@@ -7005,7 +7008,7 @@ export default function BattleRecord() {
             ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
             ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
             ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦・改善の提案", "CPUの改善の提案を入れるか決める・自己対戦で鍛える（自分だけ）", Cpu]] : [])] : []),
+            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦・改善の提案", "CPUの改善の提案を入れるか決める・自己対戦で鍛える（自分だけ）", Cpu], ["cssim", "CSシミュレーター", "使用デッキ分布の画像から、CPUどうしでCSを何度も開いて優勝の多いデッキを出す（自分だけ）", Trophy]] : [])] : []),
           ];
           return (
             <>
@@ -7019,6 +7022,7 @@ export default function BattleRecord() {
                       if (k === "cpuchat") return setCpuChatOpen(true);
                       if (k === "review") return setReviewOpen(true);
                       if (k === "train") return setTrainOpen(true);
+                      if (k === "cssim") return setCsOpen(true);
                       setDeckHub(k);
                       setDeckVsReady(false);
                       if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
@@ -7043,6 +7047,11 @@ export default function BattleRecord() {
             {trainOpen && trainOk && (
               <React.Suspense fallback={null}>
                 <TrainScreenLazy onClose={() => setTrainOpen(false)} />
+              </React.Suspense>
+            )}
+            {csOpen && trainOk && (
+              <React.Suspense fallback={null}>
+                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} />
               </React.Suspense>
             )}
             {reviewOpen && labOk && (

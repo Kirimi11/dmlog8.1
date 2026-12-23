@@ -678,6 +678,14 @@ export function knownDecks() {
     (JSON.parse(localStorage.getItem("deck_lists") || "[]") || []).forEach((d) => {
       if (d && Array.isArray(d.cards) && d.cards.length && !out.some((o) => similarity(o.names, d.cards) > 0.9)) out.push({ type: deckLabel(d.cards), names: namesOf(d.cards), prof: null });
     });
+    // CSシミュレーター（src/csSim.js）で集めた大会のデッキ：改善の提案で「入れる」にしたものだけ
+    (JSON.parse(localStorage.getItem("dmlog_cpu_proposals") || "[]") || [])
+      .filter((p) => p && p.kind === "csdecks" && p.st === "adopted" && p.data && Array.isArray(p.data.decks))
+      .forEach((p) =>
+        p.data.decks.forEach((d) => {
+          if (d && d.type && Array.isArray(d.names) && d.names.length >= 3 && !out.some((o) => similarity(o.names, new Set(d.names)) > 0.9)) out.push({ type: d.type, names: new Set(d.names), prof: null });
+        })
+      );
     // 今週の Tier1〜2 のサンプル（src/tierSamples.js の dmlog_tier_samples）も、デッキタイプの名前つきで読みの候補にする
     if (labOn()) {
       const t = JSON.parse(localStorage.getItem("dmlog_tier_samples") || "null");
