@@ -19708,7 +19708,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札から侵略・革命チェンジ・アタック・チャンスを使えます。条件に合わない（または読み取れない）カードは暗く表示しています。</div>
                   {list.map(({ h, a, ok }) => (
                     <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {st.cards[h].n}
@@ -19741,7 +19741,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           const okA = altFeasible({ id: h, a: aa }, st) && (sp0 || !dreamBlocked(st, h));
                           return (
                             <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                              <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                              <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                                 <div style={{ fontSize: 10.5, color: P.sub }}>D・D・D：{altSummary(aa)}{a.alt.shuf ? "（シャッフルしてから）" : ""}</div>
@@ -19759,7 +19759,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const dOk = sp || !dreamBlocked(st, h);
                         return (
                           <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                            <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                            <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                               <div style={{ fontSize: 10.5, color: P.sub }}>
@@ -19790,7 +19790,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ))}
                   {bioT(st).map((h) => (
                     <div key={"bio" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[h].n}</b>
                         <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
@@ -19900,7 +19900,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const a = altAbilities(st.cards[h].c).find((y) => y.k === "kirifuda");
                 return (
                   <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                    <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                    <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                     <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                     <button
                       onClick={() => {
@@ -19960,7 +19960,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   )}
                   {list.map(({ h, a, ok, why }) => (
                     <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {st.cards[h].n}
@@ -19982,7 +19982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const used = !!st.oppAtk.gyaku;
                     return (
                       <div key={`g${h}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: used ? 0.5 : 1 }}>
-                        <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                        <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                           <div style={{ fontSize: 10.5, color: P.sub }}>
