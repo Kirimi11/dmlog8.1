@@ -4997,8 +4997,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = s0.cards[e.id].c;
     if ((deckEvoA14(c) || {}).kind === "gr" && (s0.z.gr || []).length) { setEvo({ ...e, info: GR_EVO, chosen: [] }); return true; } // 超無限GR進化（効果・手で出す時も）
     const plan = deckEvoPlan(s0, deckEvoA14(c), deckEvoCount(c), isCreature, e.id);
-    if (!plan || plan.pick) return false; // Mデッキ進化は手札から召喚する時だけ（効果で出すときは手で処理）
+    if (!plan) return false;
     const nm = s0.cards[e.id].n;
+    if (plan.pick) {
+      // 担当 evo-rare：Mデッキ進化を効果・手で出すとき：山札の上から N 枚を表向きにし、その中のクリーチャーに重ねる（残りは墓地。クリーチャーがなければ出せない）
+      const top = s0.z.deck.filter((x) => x !== e.id).slice(0, plan.pick.n);
+      if (!top.some((x) => isCreature(s0.cards[x].c))) {
+        change(`Mデッキ進化：表向きにした${top.map((x) => `《${s0.cards[x].n}》`).join("")}にクリーチャーがないので、すべて墓地へ。《${nm}》は出せない`, (s) => top.forEach((x) => place(s, x, "grave")));
+        flash(`Mデッキ進化：クリーチャーがなかったので、《${nm}》は出せません`, 4000);
+        if (e.kind === "fx") {
+          const f2 = { ...fxRef.current, evo: null, evoDone: true };
+          fxRef.current = f2;
+          setFx(f2);
+          if (fxDoRef.current) fxDoRef.current([], undefined, f2);
+        }
+        return true;
+      }
+      setEvo({ ...e, a14rest: top, info: { name: "Mデッキ進化", from: "deck", top: plan.pick.n, opt: false, n: plan.pick.pick, many: false, cond: "クリーチャー", alts: [{ type: "クリーチャー" }] }, chosen: [] });
+      return true;
+    }
     if (plan.shuffle) {
       change(`OMGデッキ進化：山札をシャッフルし、1枚目を裏向きのまま《${nm}》の下に重ねる`, (s) => (s.z.deck = swOff(s, shuffle(s.z.deck))));
       const top = live.current.z.deck.find((x) => x !== e.id);
@@ -5028,6 +5045,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 進化元を選んだあとの続き（進化元を選ぶ画面の「進化して出す」・山札進化の自動）
   const evoGo = (e, ids) => {
+    if (e.a14rest && (e.kind === "move" || e.kind === "fx")) {
+      // 担当 evo-rare：Mデッキ進化（効果・手で出す）で表向きにした残りは墓地へ
+      const rest = e.a14rest.filter((x) => !ids.includes(x));
+      const e2 = { ...e, a14rest: null };
+      if (rest.length) change(`Mデッキ進化：表向きにした残り${rest.map((x) => `《${live.current.cards[x].n}》`).join("")}を墓地へ`, (s) => rest.forEach((x) => s.z.deck.includes(x) && place(s, x, "grave")));
+      return evoGo(e2, ids);
+    }
     if (e.kind === "move") return move(e.id, e.to, { ...e.o, evo: ids });
     if (e.kind === "fx") {
       // 効果で出すとき：選んだ進化元を覚えて、同じ手順をもう一度実行する
