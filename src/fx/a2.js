@@ -169,6 +169,8 @@ function eqLines(card, re) {
   return out;
 }
 export const eqDestroyWatchers = (card) => eqLines(card, /^これを(?:クロス|装備)(?:した|している)クリーチャーが破壊された時、(.+)$/);
+export const eqBattleWatchers = (card) => eqLines(card, /^(?:これ|このクロスギア)を(?:クロス|装備)(?:した|している)クリーチャーがバトルする時、(.+)$/); // 中途半端の点検 29：流闘 シャーク・バンカー
+export const eqBrkWatchers = (card) => eqLines(card, /^(?:これ|このクロスギア)を(?:クロス|装備)(?:した|している)クリーチャーが(?:相手の)?シールドをブレイクした時、(.+)$/); // 中途半端の点検 29：炎水剣オンセン・サバキ
 export const eqBwinWatchers = (card) => eqLines(card, /^これを(?:クロス|装備)(?:した|している)クリーチャーがバトルに勝った時、(.+)$/);
 
 // 「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーが攻撃する時、〜」（全力艦長 イカリなど）

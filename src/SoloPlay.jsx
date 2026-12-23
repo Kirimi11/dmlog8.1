@@ -79,7 +79,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
-import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
+import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, eqBrkWatchers, eqBattleWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
 import { gsCands, gsBest, noAtkNow, markNoAtk } from "./fx/gstrike.js"; // 担当 gstrike
@@ -6143,6 +6143,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cost = Math.max(1, baseK - 2 - 2 * fires);
         out.push({ key: "mbad", title: `マスターB・A・D（コスト${cost}）`, note: "ターンの終わりに自分のクリーチャーを1体破壊する", free: false, run: () => useCard(id, "battle", "creature", { label: "マスターB・A・D", cost, taizai: true }) });
       }
+      // 中途半端の点検 29：《我我我ガイアール・ブランド》《オプティマスプライマル》「コストを3少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で3少なくして召喚してもよい。そうしたら、このターン可能なら攻撃し、その攻撃の後で破壊する」
+      { const gm = zNow === "hand" && ce.match(/(?:^|\n)このクリーチャーを、コストを(\d+)少なくし、さらに、このターン自分の他の火のクリーチャーを召喚していれば、追加で(\d+)少なくして召喚してもよい。そうしたら、このターンこのクリーチャーは可能なら攻撃し、その攻撃の後でこのクリーチャーを破壊する/);
+        if (gm) {
+          const fired = (st.useLog && st.useLog.t === st.turn ? st.useLog.ids || [] : []).some((u) => u !== id && st.cards[u] && st.cards[u].c && isCreature(st.cards[u].c) && civsOf(st.cards[u].c).includes("火"));
+          const cost = Math.max(0, baseK - +gm[1] - (fired ? +gm[2] : 0));
+          out.push({ key: "gaial", title: `コストを${+gm[1] + (fired ? +gm[2] : 0)}少なくして召喚（コスト${cost}）`, note: "このターン可能なら攻撃し、その攻撃の後で破壊する", free: false, run: () => { afterAtkRef.current = [...afterAtkRef.current, { id, to: "graveT", t: st.turn }]; useCard(id, "battle", "creature", { label: "コストを少なくして召喚", cost }); } });
+        }
+      }
       // マスターG・O・D・S：手札を1枚捨てて唱えてもよい。そうしたら、このターンに捨てた手札1枚につきコストを2少なく（0以下にならない）
       if (zNow === "hand" && /(?:^|\n)\s*マスターG・O・D・S/.test(ce) && st.z.hand.length > 1)
         out.push({ key: "mgods", title: `マスターG・O・D・S（手札を1枚捨てる→コスト${Math.max(1, baseK - 2 * ((st.discT || 0) + 1))}）`, note: "このターンに捨てた手札1枚につきコスト-2", free: false, run: () => queue([mkEff(id, c.n || st.cards[id].n, [{ k: "pick", from: "hand", n: 1, may: true, to: "grave", only: st.z.hand.filter((h) => h !== id), f: {}, cond: "捨てるカード（マスターG・O・D・S）" }, { k: "usecard", src: id, to: "grave", mode: "spell", label: "マスターG・O・D・S", base: baseK, ifPrev: true }], "alt")]) });
@@ -7004,6 +7012,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     effs.push(...tmpTrigEffs(s0, id, /^このクリーチャーがバトルに勝った時、(.+)$/, "bwin")); // 268：効果で得た「バトルに勝った時」（アルティメット無法伝説・ゼニス・レクイエム） // 担当 a（3回目）：効果で予約した「このターン、そのクリーチャーがバトルに勝った時」
     queue(effs.filter(Boolean));
   };
+  // 中途半端の点検 29：「これをクロスしたクリーチャーが相手のシールドをブレイクした時、〜」（炎水剣オンセン・サバキ）
+  const eqBrkQ = (id) => {
+    const s0 = live.current;
+    const effs = [];
+    s0.z.battle.forEach((g) => { const gc = s0.cards[g]; if (gc && gc.cross === id && gc.c) eqBrkWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: d.eqSelf ? id : g, that: id })), "brk"))); });
+    if (effs.length) queue(effs);
+  };
   const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (s0.z.battle.some((g) => s0.cards[g].cross === id && eqBwinWatchers(s0.cards[g].c).length > 0) || aurasOn(s0, id).some((g) => auraTrig(s0.cards[g].c, "bwin").length > 0) || ((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c, "battle")))));
   // 相手のクリーチャーが出た時の能力：「そのクリーチャー（のコスト）以下」は、出たクリーチャーのコストにする。そのクリーチャーへの効果は相手に頼む
   const oppEnterSteps = (steps, nm, cost) =>
@@ -7460,6 +7475,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 攻撃してブロックされなかった時（一人回しの相手はブロックしない）
     if (here && opt.auto) startFx(id, "unblk");
     if (here) s5AtkFx("unblk", { id }); // 担当 s5：「自分の〜が攻撃してブロックされなかった時」
+    if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => eqBrkQ(id), 0); // 中途半端の点検 29：クロスしたクリーチャーがブレイクした時
     if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => startFx(id, "brk"), 0); // シールドをブレイクした時（担当 c）。担当 常在2：ブレイクしない（0枚）時は誘発しない
     if (here && s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => live.current.z.battle.includes(id) && queue(tmpTrigEffs(live.current, id, /^このクリーチャーがシールドをブレイクした時、(.+)$/, "brk")), 0); // 続き7：効果で得た「ブレイクした時」（減れば増える）
     if (s0.opp > 0 && n > 0 && opt.auto) setTimeout(() => queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))), 0);
@@ -7574,6 +7590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           }
           if (a.to === "flip") runStep({ k: "flipself", src: id }); // 担当b（2回目）：その攻撃の後、コストの大きいほうに裏返す（覚醒）
           else if (a.to === "killMay") a.t === live.current.turn && queue([mkEff(id, nm, [{ k: "self", to: "grave", may: true, src: id, text: "攻撃の後、このクリーチャーを破壊する" }], "atkend")]); // 担当 a（12回目）：EX秘伝カツトンファー
+          else if (a.to === "graveT") { if (a.t === live.current.turn) change(`攻撃の後：《${nm}》を破壊`, (s) => place(s, id, "grave")); } // 中途半端の点検 29：ガイアール・ブランド
           else if (a.to === "untap") change(`攻撃の後：《${nm}》をアンタップ`, (s) => (s.cards[id] = { ...s.cards[id], tap: false }));
           else change(`攻撃の後：《${nm}》を${a.to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, a.to));
         });
@@ -8519,6 +8536,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (m.blocked && !bDone && opt.auto) setTimeout(() => live.current.z.battle.includes(wid0) && queue(twA4(live.current, "blocked", wid0, vs ? vsTurnRef.current === "opp" : null).map((d) => mkEff(d.src, d.name, d.steps, "blocked", { id: wid0 }))), 0); // 常在2：「このターン、自分のクリーチャーがブロックされた時」（リンクウッドの魂燃焼！）
         if (m.battle && m.myDies != null && m.atkDies && !m.myDies) startFx(wid0, "blose");
         if (m.broke > 0 && live.current.z.battle.includes(wid0)) startFx(wid0, "brk");
+        if (m.broke > 0 && live.current.z.battle.includes(wid0)) eqBrkQ(wid0); // 中途半端の点検 29
         { // 585：《支配の邪道 獄鬼夜城》「クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する」（自分と相手の場のどちらにあっても、攻撃した側が自分のクリーチャーを破壊する）
           const RX = /(?:^|\n)\s*クリーチャーがシールドをブレイクした時、そのクリーチャーを破壊する/;
           const L0 = live.current;
@@ -9222,6 +9240,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const a = cakeUse(s0, id, foeP);
     const b = wonderUse(live.current, id);
     const c = thirdUse(live.current, id);
+    if (opt.auto) { const s1 = live.current; const effs = []; s1.z.battle.forEach((g) => { const gc = s1.cards[g]; if (gc && gc.cross === id && gc.c) eqBattleWatchers(gc.c).forEach((d) => effs.push(mkEff(g, gc.n, d.steps.map((y) => ({ ...y, src: d.eqSelf ? id : g, that: id })), "battle"))); }); if (effs.length) queue(effs); } // 中途半端の点検 29：クロスしたクリーチャーがバトルする時
     return a || b || c;
   };
   // 続き16：《電磁無頼アカシック・サード》「バトルする時、山札の上からクリーチャーが出るまで表向きにする。そのターンの終わりまで、このクリーチャーは表向きにされたクリーチャーになる。表向きにしたカードをすべて墓地に置く」
