@@ -14541,7 +14541,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const sel0 = !(fx.sel || []).length;
         if (fx.name === KIT2.bounce && ax.k === "pick" && ax.either && ax.to === "hand" && sel0) {
           // 下にアトランティスがいる創世竜だけ（もう下にカードがなければ、創世竜そのものが手札に戻ってしまうので選ばない）
-          const hid = s0.z.battle.find((id) => s0.cards[id].n === KIT2.host && (s0.cards[id].under || []).some((u) => String(u) === String(fx.src)));
+          const hasAt = (id) => (s0.cards[id].under || []).some((u) => String(u) === String(fx.src) || (s0.cards[u] && s0.cards[u].n === KIT2.bounce));
+          const hid = [K2.host, ...s0.z.battle].find((id) => id != null && s0.z.battle.includes(id) && s0.cards[id].n === KIT2.host && hasAt(id));
+          kitSay(`k2 evo hid${hid} src${fx.src} host${K2.host} pc${pc().map((y) => y.dataset.pcand).join("/")}`);
           const d = hid != null ? pc().find((y) => String(y.dataset.pcand) === String(hid)) : null;
           if (d) return d.click(), pause(300);
           if (none()) return pause(300);
