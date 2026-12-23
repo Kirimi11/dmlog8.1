@@ -245,6 +245,10 @@ const HEADS = [
   [/^自分の手札からコスト(\d+)以下の呪文を捨てた時/, (m) => ({ ev: "disc", spellMax: +m[1] })],
   // 中途半端の点検 29：《否男》「いずれかの墓地にカードが置かれた時」（自分の墓地を見る。同じターンに何度も同じ効果なので、ターンに1度）
   [/^いずれかの墓地にカードが置かれた時/, () => ({ ev: "gin" })],
+  // 手が空いた時の点検 3：《最高学府 インテリエイル》「山札以外のゾーンから自分の手札に呪文が加えられた時、それをコストを支払わずに唱えてもよい」
+  [/^山札以外のゾーンから自分の手札に呪文が加えられた時/, () => ({ ev: "nd2h", spell: true })],
+  // 手が空いた時の点検 3：《墓地の儀》「カードを自分の墓地に置いた時、自分の墓地にカードが8枚以上あれば、この零龍星雲を〜リンクしてもよい」
+  [/^カードを自分の墓地に置いた時/, () => ({ ev: "gin", each: true })],
   // 中途半端の点検 29：《霊神ゴウ》「カードを自分の墓地から手札に戻した時」
   [/^カードを自分の墓地から手札に戻した時/, () => ({ ev: "g2h" })],
   // 中途半端の点検 29：《堕魔 ドゥベル》「自分の魔導具クリーチャーを召喚した時または魔導具を持つ呪文を唱えた時」（墓地で働く）
@@ -262,6 +266,7 @@ const HEADS = [
   [/^このクリーチャーが攻撃をブロックした時/, () => ({ ev: "block", selfOnly: true })],
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
   [/^自分の(.{1,20}?)が(相手プレイヤー|クリーチャー)を攻撃する時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "atk", what: m[1], target: m[2] === "クリーチャー" ? "creature" : "player" })],
+  [/^自分のクリーチャーが出たターンに攻撃する時/, () => ({ ev: "atk", what: "クリーチャー", newOnly: true })], // 手が空いた時の点検 3：堕チシ八叉ノ蛇神
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
   // ---- 相手の出来事（対戦） ----
   [/^相手(?:は、?|が、?)(?:自分自身の|自身の)?(?:シールドの)?「S・トリガー」(?:を持つカード|能力)?を使(?:った|う)時/, () => ({ ev: "ostrig" })],
@@ -410,6 +415,12 @@ export function s5Watchers(card) {
     else if (d.ev === "ostrig" && /^自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー", type: "呪文" }, cond: "「S・トリガー」を持つ呪文" }, { k: "shuffle" }]; // 続き15：聖帝エルサル・バルティス
     else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
     else if (d.ev === "disc" && /^その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} }]; // 中途半端の点検 29：捨てた呪文を唱える
+    else if (d.ev === "nd2h" && /^それをコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} }];
+    // 手が空いた時の点検 3：零龍の儀の「〜あれば、この零龍星雲を《滅亡の起源 零無》にリンクしてもよい。そうしたら、〜」
+    else if ((bm13 = body.match(/^(自分の墓地にカードが(\d+)枚以上あれば)、この零龍星雲を自分の《滅亡の起源 零無》にリンクしてもよい。(?:そうしたら、(.+))?$/))) {
+      d.graveMin = +bm13[2];
+      steps = [{ k: "zlink", may: true }, ...(bm13[3] ? bodySteps(bm13[3]).map((y) => ({ ...y, ifPrev: true })) : [])];
+    }
     // 中途半端の点検 29：唱えた呪文をもう一度、墓地からコストを支払わずに唱える（条件「〜枚以上あれば」つきも。相手の呪文は手で）
     else if (d.ev === "use" && (bm13 = body.match(/^(?:(自分のマナゾーンに[^、。]+?枚以上あれば)、)?その呪文を(?:自分の|そのプレイヤーの)?墓地からコストを支払わずに唱えてもよい(?:。そうした場合、その後、その呪文を持ち主の墓地に置く)?。?$/))) {
       const pk = { k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} };
@@ -530,6 +541,7 @@ export function s5Hits(prev, n, ctx) {
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
   const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
+  const nd2h = into("hand").filter((id) => !(prev.z.deck || []).includes(id) && Object.values(prev.z || {}).some((zz) => (zz || []).includes(id)) && n.cards[id] && n.cards[id].c && /呪文/.test(n.cards[id].c.t || "") && !isCr(n.cards[id].c)); // 手が空いた時の点検 3
   const disc = into("grave").filter((id) => (prev.z.hand || []).includes(id)); // 中途半端の点検 29：手札から直接墓地へ（唱えた呪文は使うゾーンを通るので入らない）
   const b2db = outOf("battle").filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && i >= dk.length - 3 && !(prev.z.deck || []).includes(id); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
@@ -544,7 +556,7 @@ export function s5Hits(prev, n, ctx) {
   rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
-  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length) return out;
+  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length && !nd2h.length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
     if (!onceOk(d, `s5:${w}:${i}:${tk}`, mem)) return;
@@ -599,12 +611,16 @@ export function s5Hits(prev, n, ctx) {
           });
           if (d.alsoUnder) underG.forEach((x) => (!d.f || fOk(d.f, prev.cards[x].c)) && push(w, d, i, x, n));
           break;
+        case "nd2h":
+          nd2h.forEach((x) => push(w, d, i, x));
+          break;
         case "disc": {
           const hit = disc.filter((x) => { const c = n.cards[x] && n.cards[x].c; return !!c && [c, ...(c.b || [])].some((f) => f && /呪文/.test(f.t || "") && parseInt(String(f.k || ""), 10) <= d.spellMax); });
           if (hit.length) push(w, d, i, hit[0]);
           break;
         }
         case "gin":
+          if (d.each) { if (into("grave").length && (!d.graveMin || (n.z.grave || []).length >= d.graveMin)) push(w, d, i, null); break; } // 手が空いた時の点検 3：墓地の儀（条件を満たす時だけ聞く）
           if (into("grave").length && !rec[`gin:${w}:${i}`]) (rec[`gin:${w}:${i}`] = true), push(w, d, i, null);
           break;
         case "b2db":
@@ -707,6 +723,7 @@ export function s5Atk(s0, ev, info, ctx) {
           else if (d.any) ok = true;
           else ok = isCr(ac.c) && fOk(d.f, ac.c);
           if (ev === "atk" && d.target && info.target && d.target !== (info.target === "player" ? "player" : "creature")) ok = false;
+          if (ok && d.newOnly && ac.bt !== s0.turn) ok = false; // 出たターンの攻撃だけ
           that = id;
         } else if (ev === "oatk") ok = !d.target || (d.target === "player" ? info.target === "player" : info.target === w);
         else if (ev === "ounblk") ok = !d.toMe || info.target === "player";
