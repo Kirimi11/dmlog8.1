@@ -141,6 +141,15 @@ export function fxa12Run(x, api) {
       if (!x.free && cost > s0.z.mana.length) return api.flash(`${nm(s0, id)}の呪文側のコスト${cost}が、マナゾーンのカードの枚数${s0.z.mana.length}より大きいので唱えられません`, 3500), [];
       return [api.mkEff(id, s0.cards[id].n, [{ k: "self", to: "cast", spellSide: true, stay: true, src: id }], "spell")];
     }
+    case "a12manaCross": {
+      // 中途半端の点検 C：《閃光 イナズマ・カブト》自分のマナゾーンからバトルゾーンに出し、そのサムライ・クリーチャー（x.to）にコストを支払わずにクロスする
+      if (!(s0.z.mana || []).includes(x.card) || !(s0.z.battle || []).includes(x.to)) return api.flash("マナゾーンのカードか、クロスするクリーチャーがもうありません", 2500), [];
+      api.change(`効果：${nm(s0, x.card)}をマナゾーンからバトルゾーンに出し、${nm(s0, x.to)}にクロスする`, (s) => {
+        api.place(s, x.card, "battle");
+        if (s.z.battle.includes(x.card) && s.z.battle.includes(x.to)) s.cards[x.card] = { ...s.cards[x.card], cross: x.to };
+      });
+      return [];
+    }
     case "a12evoTop": {
       // 自分の進化クリーチャー（下にカードがあるもの）の一番上のカードだけを置き、すぐ下のカードが残る
       // 中途半端の点検 C：self＝このクリーチャーだけ（超獣軍隊 フォックスリー「このクリーチャーの一番上のカードを手札に戻す」）

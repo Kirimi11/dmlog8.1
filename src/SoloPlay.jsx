@@ -1891,6 +1891,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (ol.length) change(oniLabel(ol), (s) => void oniFix(s, on));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppSnap && oppSnap.shield && oppSnap.shield.length, vsPhase]);
+  // 中途半端の点検 C：《閃光 イナズマ・カブト》「自分のクロスギアをサムライ・クリーチャーにクロスする時、このカードを自分のマナゾーンからバトルゾーンに出してもよい。そうした場合、このカードをそのサムライ・クリーチャーに、コストを支払わずにクロスする」
+  // 自分の盤面で、クロスギアのクロス先が新しくサムライ・クリーチャーになった時に聞く（クロスした後に足す）
+  const crossWasRef = useRef(null);
+  useEffect(() => {
+    const now = {};
+    st.z.battle.forEach((g) => { const gc = st.cards[g]; if (gc && gc.cross != null && gc.c && /クロスギア/.test(gc.c.t || "")) now[g] = gc.cross; });
+    const was = crossWasRef.current;
+    crossWasRef.current = now;
+    if (!was || !opt.auto || !st.turn) return;
+    const tgts = [...new Set(Object.entries(now).filter(([g, t]) => was[g] !== t && st.cards[t] && st.cards[t].c && isCreature(st.cards[t].c) && matchFilter({ word: "サムライ" }, st.cards[t].c, "battle")).map(([, t]) => t))];
+    if (!tgts.length) return;
+    const kb = st.z.mana.filter((m) => st.cards[m] && st.cards[m].c && /(?:^|\n)自分のクロスギアをサムライ・クリーチャーにクロスする時、このカードを自分のマナゾーンからバトルゾーンに出してもよい。そうした場合、このカードをそのサムライ・クリーチャーに、コストを支払わずにクロスする/.test(String(st.cards[m].c.e || "").normalize("NFKC")));
+    if (!kb.length) return;
+    const effs = tgts.flatMap((t) => kb.map((m) => mkEff(m, st.cards[m].n, [{ k: "modes", n: 1, text: `《${st.cards[m].n}》をマナゾーンから出して《${st.cards[t].n}》にクロスするか`, options: [{ text: "出してクロスする", steps: [{ k: "fxa", op: "a12manaCross", card: m, to: t, src: m }] }, { text: "出さない", steps: [] }], src: m }], "s1")));
+    if (queueRef.current) queueRef.current(effs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st]);
   // 中途半端の点検 C：《幻神ドッコイ》「このクリーチャーがリンクしていて、バトルゾーンにある相手のクリーチャーがタップされた時、カードを1枚引いてもよい」
   // 相手の盤面が届いた時に、名前ごとのタップしている数が増えた分（タップして出た分は除く）を「タップされた」と数える
   const oppTapRef = useRef(null);
