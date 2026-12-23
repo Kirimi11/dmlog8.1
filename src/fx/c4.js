@@ -278,11 +278,15 @@ export function oppAtkC4(card) {
   for (const f0 of [card, ...(card.b || [])]) {
     if (!f0 || !f0.e || !/クリーチャー|タマシード|クロスギア|フィールド/.test(f0.t || "")) continue;
     for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
-      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      // 中途半端の点検 7：「相手のクリーチャーが、出たターンに攻撃する時」（試練の大地ダン・ティラン・走らせぬ者 カエランコ）
+      let newOnly = false, that = false;
+      l = l.replace(/^相手のクリーチャーが、?(?:バトルゾーンに)?出たターンに攻撃する時、/, () => ((newOnly = true), "相手のクリーチャーが攻撃する時、"));
+      if (newOnly) l = l.replace(/、相手はそのクリーチャーを自身のマナゾーンに置く。$/, () => ((that = true), "、相手のクリーチャーを1体選び、持ち主のマナゾーンに置く。")).replace(/、自分はカードを(\d+)枚引いてもよい。$/, "、カードを$1枚引いてもよい。");
       const m = l.match(/^相手の、?([^、。「」]{0,20}?)クリーチャーが(?:(自分|自分のクリーチャー|自分または自分のクリーチャー)を)?攻撃する時、(.+)$/);
       if (!m) continue;
       const [, w0, tg, rest] = m;
-      if (!w0 && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
+      if (!w0 && !newOnly && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
       if (/その|それ|可能なら|中止/.test(rest)) continue;
       let f = {};
       if (w0) {
@@ -291,7 +295,8 @@ export function oppAtkC4(card) {
       }
       const steps = body(rest);
       if (!steps.length || hasMan(steps) || steps.some((y) => y.k === "ask" || y.fighter)) continue;
-      out.push({ text: l, f, target: tg === "自分" ? "player" : tg === "自分のクリーチャー" ? "creature" : null, steps });
+      if (that && !(steps[0] && steps[0].k === "oact" && steps[0].n === 1)) continue;
+      out.push({ text: l, f, target: tg === "自分" ? "player" : tg === "自分のクリーチャー" ? "creature" : null, steps, ...(newOnly ? { newOnly } : {}), ...(that ? { that } : {}) });
     }
   }
   return out;

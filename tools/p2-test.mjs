@@ -2,7 +2,7 @@
 import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
-import { oppEnterC4 } from "../src/fx/c4.js";
+import { oppEnterC4, oppAtkC4 } from "../src/fx/c4.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
 const e = (n) => findCard(n).e;
@@ -79,6 +79,13 @@ const e = (n) => findCard(n).e;
   ok(teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true }).power === 7000 && teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true, attacking: true }).power === 0, "アムシオン：タップして攻撃していない時");
   ok(teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2 }).power === 2000 && teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2, self: true }).power === 0, "ツッパリキシ：他のクリーチャーの文明の数");
   ok(teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "3" }).kws.includes("ブロッカー") && !teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "5" }).kws.length, "正義星帝：コスト4以下にブロッカー");
+}
+// 出たターンに攻撃する時
+{
+  const d = oppAtkC4(findCard("試練の大地ダン・ティラン"))[0];
+  ok(d && d.newOnly && d.that && d.steps[0].to === "mana", "ダン・ティラン：出たターンに攻撃したクリーチャーをマナへ");
+  const k = oppAtkC4(findCard("走らせぬ者 カエランコ"))[0];
+  ok(k && k.newOnly && k.steps[0].k === "draw" && k.steps[0].n === 2, "カエランコ：2枚引いてもよい");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
