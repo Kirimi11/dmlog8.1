@@ -2315,6 +2315,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddApply(n);
     hgApply(n);
     evoAnyApply(n);
+    // 中途半端の点検 27：多色カードをマナゾーンに置いた時、そのカードをアンタップする（友情の誓い）・各ターンはじめてなら、さらに1枚引く（配信妖精コスメ）
+    {
+      const nm = n.z.mana.filter((id) => !prev.z.mana.includes(id) && n.cards[id] && n.cards[id].c && n.cards[id].tap && civsOf(n.cards[id].c).filter((v) => v !== "無色").length > 1);
+      if (nm.length) {
+        const live9 = n.z.battle.filter((b) => n.cards[b] && n.cards[b].up !== false && n.cards[b].c && !(n.cards[b].seal || []).length);
+        const tx9 = (b) => String(n.cards[b].c.e || "").normalize("NFKC");
+        const tk9 = `${n.turn}:${vs ? vsTurnRef.current || "me" : "me"}`;
+        const yu = live9.some((b) => /(?:^|\n)多色カードを自分のマナゾーンに置いた時、そのカードをアンタップする/.test(tx9(b)));
+        const cs = n.multiManaT !== tk9 ? live9.find((b) => /(?:^|\n)各ターン、自分がはじめて多色カードをマナゾーンに置いた時、そのカードをアンタップし、カードを1枚引く/.test(tx9(b))) : undefined;
+        n.multiManaT = tk9;
+        const un = yu ? nm : cs != null && prev.multiManaT !== tk9 ? [nm[0]] : [];
+        un.forEach((id) => (n.cards[id] = { ...n.cards[id], tap: false }));
+        if (cs != null && prev.multiManaT !== tk9) setTimeout(() => queueRef.current && queueRef.current([mkEff(cs, n.cards[cs].n, [{ k: "draw", n: 1, may: false, upTo: false, src: cs }], "cosme")]), 0);
+      }
+    }
     // 中途半端の点検 9：《銀界の守護者ル・ギラ・レシール》「進化クリーチャーはタップされた状態でバトルゾーンに出る」（どちらの場でも）・相手の《その子供、凶暴につき》「相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く」
     {
       const nw = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].c && !n.cards[id].tap && isCreature(n.cards[id].c));
