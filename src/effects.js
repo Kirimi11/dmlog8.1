@@ -6368,7 +6368,8 @@ export function oppUseWatchers(card) {
       const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?)?相手が(?:自身のターン中に)?(?:コスト(\d+)以下の、?)?((?:(?:光|水|闇|火|自然)(?:または)?)+の)?(クリーチャーまたは呪文|カード|呪文|クリーチャー)を(唱えた|実行した|召喚した)時(または呪文を唱えた時)?、(.+)$/);
       if (!m) continue;
       const [, turnPre, max, civW, what, verb, orSpell, rest] = m;
-      const steps = (parseFace(rest, "spell").steps || []).filter((x) => x.k !== "finish");
+      let steps = (parseFace(rest, "spell").steps || []).filter((x) => x.k !== "finish");
+      if (!steps.length && /^【[^】]+】。?$/.test(rest)) steps = parseBody(rest); // 並列 G：印だけの本文（【OST:DESTO】：魔壊業皇 デストピア）は parseFace が読まない
       if (!steps.length || steps.every((x) => x.k === "manual")) continue;
       const spell = what !== "クリーチャー" || !!orSpell;
       const creature = what === "クリーチャー" || what === "カード" || what === "クリーチャーまたは呪文";
