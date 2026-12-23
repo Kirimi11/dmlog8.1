@@ -211,7 +211,7 @@ export function startHandA14(cards, z, shuffle) {
 // ---------- セイバー ----------
 // 「ウルトラ・セイバー:X」「ウルトラ・セイバー-X」「ウルトラ・セイバーP'S:X」→ { f, leave: true }／「セイバー:X」「セイバーP'S:X」→ { f, leave: false }（破壊される時だけ）
 export function saverA14(line) {
-  const m = String(line || "").normalize("NFKC").match(/^\s*(ウルトラ・)?セイバー\s*(?:P'S)?\s*[:：\-−―]\s*([^（(」]+)/);
+  const m = String(line || "").normalize("NFKC").replace(/^\s*SV\s*[−\-―ー]\s*(?=(?:ウルトラ・)?セイバー)/, "").match(/^\s*(ウルトラ・)?セイバー\s*(?:P'S)?\s*[:：\-−―]\s*([^（(」]+)/); // 担当 idle-B：「SV−ウルトラ・セイバー：サバイバー」（宣凶師ラッセルズβ）も
   if (!m) return null;
   const w = m[2].trim().replace(/^(《[^》]+》)と名前にある/, "名前に$1とある"); // 「《ドキンダム》と名前にあるクリーチャー」→「名前に《ドキンダム》とあるクリーチャー」
   const f = parseFilter(w);

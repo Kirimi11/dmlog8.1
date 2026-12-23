@@ -3151,8 +3151,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return;
         }
       }
+      // 担当 idle-B：サバイバーは、バトルゾーンの自分の他のサバイバーの SV 能力も持つ（宣凶師ラッセルズβ「SV−ウルトラ・セイバー：サバイバー」）
+      const SV_RX = /(?:^|\n)\s*サバイバー\s*(?:$|\n|[（(])/;
+      const svShareLines = (s1, w) => (SV_RX.test(String((s1.cards[w].c || {}).e || "").normalize("NFKC")) ? s1.z.battle.filter((o) => o !== w && s1.cards[o] && s1.cards[o].up !== false && s1.cards[o].c && !(s1.cards[o].seal || []).length && SV_RX.test(String(s1.cards[o].c.e || "").normalize("NFKC"))).flatMap((o) => String(s1.cards[o].c.e || "").normalize("NFKC").split("\n").filter((l) => /^\s*SV\s*[−\-―ー]/.test(l))) : []);
       // ウルトラ・セイバー:X：自分の X が離れる時、かわりに「ウルトラ・セイバー:X」を持つクリーチャーを破壊してもよい
-      const savers = prev.z.battle.filter((w) => w !== id && n.z.battle.includes(w) && ((boardStats(prev)[w] || {}).kws ? [...boardStats(prev)[w].kws] : []).concat(String(prev.cards[w].c.e || "").normalize("NFKC").split("\n")).some((k) => {
+      const savers = prev.z.battle.filter((w) => w !== id && n.z.battle.includes(w) && ((boardStats(prev)[w] || {}).kws ? [...boardStats(prev)[w].kws] : []).concat(String(prev.cards[w].c.e || "").normalize("NFKC").split("\n"), svShareLines(prev, w)).some((k) => {
         const sv = saverA14(k); // 担当 a14：「ウルトラ・セイバー-X」「〜P'S:X」「セイバー:X」（破壊される時だけ）も読む（src/fx/a14.js）
         if (!sv || (!sv.leave && to(id) !== "grave")) return false;
         const uf = sv.f;
