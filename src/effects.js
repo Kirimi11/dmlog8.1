@@ -306,6 +306,8 @@ function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
+  t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
+  t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   // 続き20：P'S覚醒リンク「自分のターンのはじめに、または、自分の《X》が出た時、〜」：出た時の分を別の行に（ドラゴニック・ピッピーP'S）
   t = t.replace(/(^|\n)(\s*(?:P'S|V)?覚醒リンク\s*[:：−\-―]\s*)自分のターンのはじめに、または、(自分の《[^》]+》が出た時)、([^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?)/g, (m0, a, h, ev, body, ns) => `${a}${h}自分のターンのはじめに、${body}\n${ev}、【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】。`);
@@ -793,7 +795,7 @@ function cleanText0(e) {
   t = t.replace(/(その中から[^。\n]+?をすべて(?:自分の)?手札に加え)、それ以外を(ランダムな順番で|好きな順序で)?山札の(?:一番)?下に置く/g, (x, a, o) => `${a}、残りを${o === "好きな順序で" ? "好きな順序で" : "シャッフルしてから"}山札の一番下に置く`); // 中途半端の点検 28：「それ以外を」＝残り（琵琶妖精チャミリア’26・蒼狼提督・M・ジェスティ・超DXブリキンアース・剛勇提督ゴスティーヌ）
   t = t.replace(/、((?:《[^》]+》)(?:または《[^》]+》)*)と名前にある(クリーチャー|カード)/g, "、名前に$1とある$2"); // 中途半端の点検 28：「《漢》と名前にある」＝「名前に《漢》とある」（The ガッツリ漢）
   t = t.replace(/(^|\n)各ターン、自分がはじめて(コスト\d+以上の(?:進化)?クリーチャー)を召喚した時、/g, "$1各ターンに1度、自分の$2を召喚した時、"); // 中途半端の点検 28：神将縫合 ディアブロシンオー
-  t = t.replace(/(^|\n)[<＜]アバレチェーン[>＞]\s*(自分の攻撃しているクリーチャーがバトルに勝った時、)/g, "$1$2"); // 中途半端の点検 28：震空の鎖 メタルモグラ（「それがこのターン最初の攻撃なら」は if の atkNth で見る）
+  t = t.replace(/(^|\n)[<＜]アバレチェーン[>＞]\s*(自分の攻撃しているクリーチャーがバトルに勝った時、)それがこのターン最初の攻撃なら、/g, "$1$2それがこのターン最初の攻撃【ABARE】なら、"); t = t.replace(/(^|\n)[<＜]アバレチェーン[>＞]\s*(自分の攻撃しているクリーチャーがバトルに勝った時、)/g, "$1$2"); // 中途半端の点検 28：震空の鎖 メタルモグラ（「それがこのターン最初の攻撃なら」は if の atkNth で見る）
   t = t.replace(/(山札の上から1枚目を表向きにする。それが[^。\n]{1,30}?(?:なら|であれば)[^。\n、]*?)(加え|置き|出し)、それ以外(?:のカード)?(?:なら|であれば)、?/g, (x, a, v) => `${a}${{ 加え: "加える", 置き: "置く", 出し: "出す" }[v]}。それ以外なら`); // 中途半端の点検 28：「〜なら手札に加え、それ以外なら山札の下に置く」（伝説妖精サエポヨ’26・レココン・ミスター・アメッチ隊長など）
   t = t.replace(/(破壊された時、)そのクリーチャーを自分の墓地から(このクリーチャーの下に置(?:いてもよい|く)|手札に戻(?:してもよい|す)|マナゾーンに置(?:いてもよい|く)|バトルゾーンに出(?:してもよい|す))。/g, "$1【THATGRV:$2】。"); // 常在2：破壊されたそのクリーチャーを墓地から（ベル・ヘル・デ・バランなど）
   t = t.replace(/(^|\n)自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい。?/g, "$1"); // 常在2：不夜城艦 クランヴィア（SoloPlay の doUse で処理するので、誘発としては読まない）
@@ -1553,11 +1555,13 @@ export function parseIf(c0) {
   if ((x = c.match(/^この(?:クリーチャー|呪文)が自分の(墓地|手札|マナゾーン)に$/))) return { selfZone: ZONE[x[1]] }; // 「この呪文が」も（担当 a 12回目）
   if ((x = c.match(/^このクリーチャーの下にカードが(\d+)枚以上重ねて$/))) return { under: +x[1] };
   if ((x = c.match(/^自分のマナゾーンのカードが(\d+)枚以上で(.+?)(?:文明)?が?$/))) return { zone: "mana", n: +x[1], op: "以上", w2: x[2] };
+  if (/^それがこのターン最初の攻撃【ABARE】$/.test(c)) return { atkNth: 1, ge: false, abare: true }; // 並列 E：アバレチェーン（ゴリオ・ブゴリで2度目も）
   if (/^(?:それ|これ)が(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c) || /^それが(?:この|その)ターン(?:最初|はじめて)の攻撃$/.test(c)) return { atkNth: 1, ge: false };
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
   if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
   if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
   { const ln = c.match(/^このクリーチャーが他のゴッド(\d+)体とリンクして(?:い(?:る)?)?$/); if (ln) return { linked: true, linkMin: +ln[1] + 1 }; } // 並列 D：神帝アージュ（リンクしているゴッドの数）
+  { const um = c.match(/^このクリーチャーがリンクしていて、?下にカードが(\d+)枚以上(?:あ(?:る)?)?$/); if (um) return { linked: true, underMin: +um[1] }; } // 並列 E：蒼世神 ADAM（メテオバーンで下の5枚を置けるか）
   { const lm = c.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクして(?:い(?:る)?)?$/); if (lm) return { linked: true, linkNames: [...lm[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) }; } // 続き18：破壊神デス（ヘヴィとメタルの2体とリンクしている時）
   if ((x = c.match(/^このゲーム中(?:に)?、?自分が(?:まだ)?「([^」]+)」を(?:まだ)?使ってい(?:る|れば)?$/))) return { gameOnce: x[1] }; // 続き14：ファイナル・ドロン（使っていれば。「なければ」は neg）
   if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
@@ -3200,6 +3204,8 @@ function parseSentenceCore(s0, ctx) {
   if (oa) return [{ ...oa, text: s0 }];
   // 担当 hunt3：「相手は自身の〜」「相手に〜させる」は、相手の画面で相手が処理する（src/fx/h3.js）
   { const h3 = oppActH3(s, s0, ctx, parseSentence); if (h3) return h3; }
+  if (/^(?:そうした場合、)?相手のマナゾーンにあるカードをすべて裏向きにして、新しいシールドとして、持ち主のシールドゾーンに加える。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "mana", n: 99, may: false, to: "shield", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードをすべて、裏向きで新しいシールドにする" }]; // 並列 E：蒼世神 ADAM
+  { const rd = String(s).match(/^ランダムで(\d+)[〜~](\d+)枚のカードを引く。?$/); if (rd) return [{ k: "draw", n: +rd[1], rndN: [+rd[1], +rd[2]], may: false, upTo: false }]; } // 並列 E：カンナビス（引く枚数はその時ランダム：SoloPlay の draw）
   { const o2 = oppAll2(s, s0, ctx, parseSentence); if (o2) return o2; } // 担当 相手に頼む2：相手のカードを選んで動かす文の型（src/fx/oall2.js）
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
@@ -4375,6 +4381,7 @@ export function stepLabel(x) {
     case "all":
       return `${x.both ? "" : "自分の"}${ZJ[x.from]}${x.cond ? `の「${x.cond}」` : "のカード"}をすべて${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${x.both ? "（自分のぶん）" : ""}${opt}`;
     case "draw":
+      if (x.rndN) return `ランダムで${x.rndN[0]}〜${x.rndN[1]}枚のカードを引く（枚数はその時に決まる）`; // 並列 E：カンナビス
       if (x.per && typeof x.per === "object" && x.per.moved) return `${x.per.w || "そのカード"}1枚につき、カードを${x.n}枚引く${opt}`;
       if (x.per === "cards" || x.per === "under" || x.per === "civ") return `${{ cards: "選んだカード", under: "下のカード", civ: "文明" }[x.per]}1${x.per === "civ" ? "つ" : "枚"}につき、カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
       if (x.per && x.per.s6) return `${x.per.s6.text}につき、カードを${x.n}枚引く${opt}`; // 照合4
@@ -5530,7 +5537,7 @@ export function allyAtkWatchers(card) {
       const g = ++gid;
       steps.splice(0, steps.length, { k: "if", c: { atkNth: nth.w, n: nth.n, ge: nth.ge }, text: `このターン${nth.n}度目${nth.ge ? "以降" : ""}の${nth.w}による攻撃なら`, g }, ...steps.map((x) => ({ ...x, ig: g })));
     }
-    if (steps.length) out.push({ text: l, once: !!(m[1] || m[2] || onceX), first, other: !!m[3], f, cond, steps });
+    if (steps.length) out.push({ text: l, once: !!(m[1] || m[2] || onceX), first, ...(first && /^\s*[<＜]アバレチェーン[>＞]/.test(l0) ? { abare: true } : {}), other: !!m[3], f, cond, steps }); // 並列 E：abare（アバレチェーン：ゴリオ・ブゴリ）
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
@@ -6251,6 +6258,7 @@ export function playerGuards(card) {
     if ((m = l.match(/^このクリーチャーがタップ(?:し|され)ていれば、(.*)$/))) (cond = "selfTap"), (r = m[1]);
     else if ((m = l.match(/^自分のシールドが(?:1|ひと)つもなければ、(.*)$/))) (cond = "noShield"), (r = m[1]);
     else if ((m = l.match(/^自分のタップしているクリーチャーが(\d+)体以上あれば、(.*)$/))) (cond = { tapN: +m[1] }), (r = m[2]);
+    else if ((m = l.match(/^このクリーチャーがタップされていて、自分のシールドが(?:1|ひと)(?:つ|枚)もない時、(.*)$/))) (cond = "tapNoSh"), (r = m[1].replace(/^自分はクリーチャーの攻撃を受けない$/, "相手のクリーチャーは自分を攻撃できない")); // 並列 E：白騎士の神羅エターナル・ムーン
     // 担当 常在2：「プレイヤーを」「自分や自分のクリーチャーを」（プレイヤーへの攻撃だけ止める）・「すべて、」・「サイキック・クリーチャー」
     r = r.replace(/は(?:すべて)?、?/, "は、").replace(/(?:プレイヤー|自分や自分のクリーチャー|自分または自分のクリーチャー)を攻撃できない$/, "自分を攻撃できない").replace(/^相手のサイキック・クリーチャーは、/, "相手のクリーチャーは、【サ】");
     const psy = /【サ】/.test(r);
@@ -6258,7 +6266,7 @@ export function playerGuards(card) {
     if (psy && /^相手のクリーチャーは、自分を攻撃できない$/.test(r)) out.push({ cond, type: "サイキック", text: l });
     else if (/^相手のクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に)?、?自分を攻撃できない$/.test(r)) out.push({ cond, newOnly: true, text: l });
 
-    else if (/^(?:自分は攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
+    else if (/^(?:自分は、?攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
     else if ((m = r.match(/^相手のパワー(\d+)以下のクリーチャーは、?自分を攻撃できない$/))) out.push({ cond, maxPow: +m[1], text: l });
     else if (/^自分は、?このクリーチャーよりパワーが小さいクリーチャーに攻撃されない$/.test(l)) out.push({ cond, ltSrc: true, text: l }); // 担当 常在2：大樹王 ギガンディダノス
   }

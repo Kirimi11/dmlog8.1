@@ -674,3 +674,57 @@ HANDLED_P1.push(/^P侵略[:：]自分の(?:光|水|闇|火|自然)の、?サイ�
 HANDLED_P1.push(/^このクリーチャーが他のゴッド\d+体とリンクしていて、このクリーチャーが攻撃またはブロックする時、このクリーチャーをアンタップしてもよい$/); // 並列 D：神帝アージュ（normS5 で攻撃する時・ブロックした時に。parseIf の linkMin）
 HANDLED_P1.push(/^タマシードが攻撃する時、そのタマシードが持つ「このタマシードが出た時」で始まる能力を使ってもよい$/); // 並列 D：Law儿-怪Hawk（s5Atk の tamaEtb：自分のタマシードの攻撃）
 HANDLED_P1.push(/^このクリーチャーは、出たターンの間、シールドの数が偶数のプレイヤーまたは偶数のコストを持つクリーチャーを攻撃できる。?(?:[（(]0は偶数として扱う[）)])?$/); // 並列 D：「怪異」の頂天 クリス＝ベルゼ（SoloPlay の chrisD：canAttack・canHitCr・attack。CPU はまだ使わない）
+// ---------- 並列 E ----------
+// 《剛力羅王 ゴリオ・ブゴリ》「自分のクリーチャーの「アバレチェーン」のテキストにある「それがこのターン最初の攻撃なら」を、「それがこのターン最初または2度目の攻撃なら」に変える」：自分のバトルゾーンにあるか
+export function abare2P1(s0) {
+  return !!s0 && !!s0.z && (s0.z.battle || []).some((b) => { const c = s0.cards[b]; return c && c.up !== false && c.c && !(c.seal || []).length && /「アバレチェーン」のテキストにある「それがこのターン最初の攻撃なら」を、?「それがこのターン最初または2度目の攻撃なら」に変える/.test(String(c.c.e || "").normalize("NFKC")); });
+}
+HANDLED_P1.push(/^自分のクリーチャーの「アバレチェーン」のテキストにある「それがこのターン最初の攻撃なら」を、?「それがこのターン最初または2度目の攻撃なら」に変える$/); // 並列 E：ゴリオ・ブゴリ（SoloPlay の allyAtk・atkNth）
+// 「水晶武装N：自分のマナゾーンに裏向きのカードがN枚以上あれば、自分のマナゾーンにある裏向きのカードは全ての文明を持つ」（「あれが水晶の頂天に君臨する者の玉座だ！」）：いま効いているか
+export function suishoAllP1(s0) {
+  if (!s0 || !s0.z) return false;
+  const dn = (s0.z.mana || []).filter((m) => s0.cards[m] && s0.cards[m].up === false).length;
+  return (s0.z.battle || []).some((b) => { const c = s0.cards[b]; if (!c || c.up === false || !c.c || (c.seal || []).length) return false; const m = String(c.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*水晶武装(\d+)[:：]自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば、自分のマナゾーンにある裏向きのカードは全ての文明を持つ/); return !!m && dn >= +m[2]; });
+}
+HANDLED_P1.push(/^水晶武装\d+[:：]自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分のマナゾーンにある裏向きのカードは全ての文明を持つ$/); // 並列 E：水晶の頂天の玉座（SoloPlay の mCivs）
+// 《「異形」の頂天 クリス＝ゼ＝ブブ》「クリーチャーは、パワーではなくコストの大きさを比べてバトルする」：自分か相手のバトルゾーンにあるか（oppBattle：相手の盤面の送り。oppCard：名前→カード）
+const KRIS_RX = /(?:^|\n)\s*クリーチャーは、?パワーではなくコストの大きさを比べてバトルする/;
+export function krisOnP1(s0, oppBattle, oppCard) {
+  const mine = !!s0 && !!s0.z && (s0.z.battle || []).some((b) => { const c = s0.cards[b]; return c && c.up !== false && c.c && !(c.seal || []).length && KRIS_RX.test(String(c.c.e || "").normalize("NFKC")); });
+  return mine || (Array.isArray(oppBattle) && typeof oppCard === "function" && oppBattle.some((o) => { const c = o && o.n ? oppCard(o.n) : null; return !!c && !(o.seal || o.sl) && KRIS_RX.test(String(c.e || "").normalize("NFKC")); }));
+}
+export const krisCostP1 = (c) => parseInt(c && c.k, 10) || 0; // バトルで比べるコスト
+HANDLED_P1.push(/^クリーチャーは、?パワーではなくコストの大きさを比べてバトルする$/); // 並列 E：クリス＝ゼ＝ブブ（SoloPlay の vsBattle・効果のバトル、a_run の fxaOact・fightOwn）
+HANDLED_P1.push(/^このクリーチャーが山札にあり、バトルゾーンに自分の《[^》]+》があれば、このクリーチャーの文明に(?:光|水|闇|火|自然)を追加する$/); // 並列 E：紺碧術者 フューチャー（SoloPlay の civAddApply）
+HANDLED_P1.push(/^マナドライブ\d+[:：]このクリーチャーがバトルゾーンを離れた時、自分のマナゾーンのカードが\d+枚以上で(?:光|水|闇|火|自然)文明があれば、これに付いていたオーラをすべて、自分の手札に戻す$/); // 並列 E：離脱 DL-20（effects の leave → fxd8 auraHand。点検の道具が「手札へ」を見のがしていた）
+HANDLED_P1.push(/^[<＜]キリフダReVo[>＞]このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、相手がクリーチャーをバトルゾーンに出す/); // 並列 E：スパダチ ケントナークR（575：SoloPlay の送り・place で処理ずみ。点検の道具が「出す」を見のがしていた）
+HANDLED_P1.push(/^自分の裁きの紋章を持つ呪文を唱えた時、このクリーチャーがバトルゾーンまたは自分のシールドゾーンに表向きであれば、カードを1枚引いてもよい$/); // 並列 E：超煌ノ裁キ ダイヤモン将（s5 の use・bz2）
+HANDLED_P1.push(/^このクリーチャーがタップされていて、自分のシールドが(?:1|ひと)(?:つ|枚)もない時、自分はクリーチャーの攻撃を受けない$/); // 並列 E：白騎士の神羅エターナル・ムーン（effects の playerGuards：tapNoSh）
+HANDLED_P1.push(/^このクリーチャーが墓地に置かれた時、?ランダムで\d+[〜~]\d+枚のカードを引く$/); // 並列 E：カンナビス（tograve の draw・rndN）
+HANDLED_P1.push(/^禁断爆発[:：]このフィールドから封印がすべて外れた時、これを山札に加えてシャッフルする。その後、カードを1枚、自分の墓地から手札に戻す/); // 並列 E：FORBIDDEN SUNRISE（SoloPlay の change：封印が外れた差分）
+HANDLED_P1.push(/^メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、このクリーチャーの下にあるカードを5枚墓地に置いてもよい。そうした場合、相手のマナゾーンにあるカードをすべて裏向きにして、新しいシールドとして、持ち主のシールドゾ/); // 並列 E：蒼世神 ADAM
+HANDLED_P1.push(/^エスケープP'S$/); // 並列 E：盾魂の精霊龍 エターガ・緑知銀 ジェンバン（SoloPlay の hasEscape）
+// 《焔の下の力持ち ワーゲン》「このカードが自分のシールドゾーンに表向きであれば、相手のクリーチャーが攻撃する場合、可能であれば自分を攻撃してこのシールドをブレイクする」：そのシールド（なければ null）
+export function wagenShP1(s0) {
+  if (!s0 || !s0.z) return null;
+  const id = (s0.z.shield || []).find((x) => { const c = s0.cards[x]; return c && c.up && c.c && /(?:^|\n)\s*このカードが自分のシールドゾーンに表向きであれば、相手のクリーチャーが攻撃する場合、可能であれば自分を攻撃してこのシールドをブレイクする/.test(String(c.c.e || "").normalize("NFKC")); });
+  return id == null ? null : id;
+}
+HANDLED_P1.push(/^このカードが自分のシールドゾーンに表向きであれば、相手のクリーチャーが攻撃する場合、可能であれば自分を攻撃してこのシールドをブレイクする$/); // 並列 E：ワーゲン（SoloPlay の vsSnapOf の mpl・相手の攻撃のブレイク）
+// バイオ・T「自分の〇が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、〜」→ { race, kw?, pw?, perHand?, untapEnd? } か null（読めない本文は null）
+// 前は《お祭番長ゴリヤンキー》の「ドリームメイト・パワーアタッカー+4000」に決め打ちで、ほかのバイオ・Tも同じボタンになり、パワーアタッカーも効いていなかった
+export function bioTOfP1(card) {
+  for (const l of NL(card && card.e).split("\n")) {
+    const m = l.replace(/。$/, "").match(/^バイオ・T\s*[−\-ー―:：]\s*自分の(.+?)が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(.+)$/);
+    if (!m) continue;
+    let g;
+    if ((g = m[2].match(/^は「([^」]+)」を得る$/))) return { race: m[1], kw: g[1] };
+    if ((g = m[2].match(/^のパワーは自分の手札1枚につき\+(\d+)される$/))) return { race: m[1], perHand: +g[1] };
+    if ((g = m[2].match(/^のパワーは\+(\d+)され、ターンの終わりにアンタップされる$/))) return { race: m[1], pw: +g[1], untapEnd: true };
+    if ((g = m[2].match(/^のパワーは\+(\d+)される$/))) return { race: m[1], pw: +g[1] };
+    return null;
+  }
+  return null;
+}
+export const bioTTextP1 = (b) => (b.kw ? `「${b.kw}」を得る` : b.perHand ? `パワーを手札1枚につき+${b.perHand}` : `パワー+${b.pw}${b.untapEnd ? "・ターンの終わりにアンタップ" : ""}`);
+HANDLED_P1.push(/^バイオ・T[−\-ー―:：]自分の.+?が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(?:は「[^」]+」を得る|のパワーは自分の手札1枚につき\+\d+される|のパワーは\+\d+され(?:る|、ターンの終わりにアンタップされる))$/); // 並列 E：バイオ・T（SoloPlay の bioT）

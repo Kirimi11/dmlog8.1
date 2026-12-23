@@ -293,6 +293,7 @@ const HEADS = [
   [/^相手のマナゾーンに、?手札以外のどこからでもカードが置かれた時/, () => ({ ev: "omana", from: "notHand" })],
   [/^相手のマナゾーンからカードが離れる時/, () => ({ ev: "omanaOut" })], // 464：メガンス・ワイバーン（離れた枚数だけ）
   // ---- 呪文を唱えた・カードを使った時 ----
+  [/^自分の(裁きの紋章)を持つ呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, race: m[1] })], // 並列 E：超煌ノ裁キ ダイヤモン将（バトルゾーンか表向きのシールドで働く：bz2）
   [/^(?:プレイヤー|どちらかのプレイヤー|いずれかのプレイヤー)が呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true })],
   [/^プレイヤーがクリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "any", noncr: true })],
   // 中途半端の点検 28：「水またはマジックの呪文」（祭前音愛 ユルフワ）：文明か、種族（マジック）
@@ -430,6 +431,7 @@ export function s5Watchers(card) {
     }
     if (!d) continue;
     let body = l.slice(hm[0].length).replace(/^(?:、|は、|においては、)/, "");
+    if (d.ev === "use" && /^このクリーチャーがバトルゾーンまたは自分のシールドゾーンに表向きであれば、/.test(body)) (d.bz2 = true), (body = body.replace(/^このクリーチャーがバトルゾーンまたは自分のシールドゾーンに表向きであれば、/, "")); // 並列 E：ダイヤモン将
     if (d.ev === "oatk" && /^自分のシールドが1つもなく、[^、。]+?あれば、このクリーチャーを(?:自分の)?手札から/.test(body)) d.noShield = true; // 手が空いた時の点検 A：MMM-ジョーキング（シールドがある間は聞かない）
     if (d.ev === "oatk" && /相手(?:の)?クリーチャーの攻撃先をそのクリーチャーに変更する。?$/.test(body) && redirS2({ e: l0 })) continue; // 手が空いた時の点検 A：攻撃先を変えるのは相手の攻撃の画面のボタン（s2.js の redirS2）
     if ((d.ev === "oatk" || d.ev === "atked") && /^(?:(?:自分の[^、。]{1,20}?(?:なら|あれば)、)?(?:その(?:クリーチャー|攻撃クリーチャー)は、?)?)可能(?:なら|であれば)/.test(body)) continue; // 手が空いた時の点検 A：「可能なら〜を攻撃する」は攻撃先の決まり（effects.js の lureOf・SoloPlay の vsSnapOf の lu）で、誘発ではない
@@ -849,10 +851,11 @@ export function s5Use(s0, info, ctx) {
   const hsFirst = hsNow && !mem[`s5hs:${tk}`];
   if (hsNow) mem[`s5hs:${tk}`] = 1;
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
-  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" }))].forEach(({ w, z }) => {
+  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" })), ...(s0.z.shield || []).filter((w) => s0.cards[w] && s0.cards[w].up).map((w) => ({ w, z: "shield" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
-      if (d.ev !== "use" || (d.zone || "battle") !== z || !turnOk(d, ctx)) return;
+      if (d.ev !== "use" || ((d.zone || "battle") !== z && !(d.bz2 && z === "shield")) || !turnOk(d, ctx)) return;
+      if (d.race && !(c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.race))))) return; // 並列 E：種族（裁きの紋章）
       if (d.who === "me" && info.who !== "me") return;
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
