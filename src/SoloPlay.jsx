@@ -5476,11 +5476,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gTexts = [...s.z.battle.filter((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => oppCard(b.n)) : [])].map((c) => String(c.e || "").normalize("NFKC").replace(/\s+/g, ""));
       const noCrUntap = gTexts.some((t) => /(?:^|。)バトルゾーンにあるクリーチャーは、?ターンのはじめにアンタップされない/.test(t));
       const nonMechaLock = gTexts.some((t) => /(?:^|。)メカではないクリーチャーはアンタップしない/.test(t));
+      // 並列 G：相手の《聖霊龍王 スタグネイト》「このクリーチャーがタップしている時、バトルゾーンにある相手のクリーチャーは相手のターンのはじめにアンタップされない」（対戦：相手の場のタップしているカード）
+      const oppStag = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).some((b) => b && b.n && !b.sl && b.tap && oppCard(b.n) && /このクリーチャーがタップしている時、バトルゾーンにある相手のクリーチャーは相手のターンのはじめにアンタップされない/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, ""))) : false;
       s.untapT = []; // 続き8：このターンのはじめにアンタップした自分のクリーチャー（魔法カオスマントラ）
       // 中途半端の点検 1：《害悪のカルマ スタバック》《ガイアクラッシュ・クロウラー》「誰も自身のマナゾーンにある呪文（カード）をアンタップできない」（どちらの場でも）
       const manaSpellLock = bothBoardP1(s).some((x) => /誰も、?(?:自分自身|自身)のマナゾーン(?:にある|の)呪文(?:カード)?をアンタップできない/.test(String(x.e || "").normalize("NFKC")));
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (manaLock && s.cards[id].tap && s.z.mana.includes(id)) return;
+        if (oppStag && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {})) return; // 並列 G：スタグネイト
         if (manaSpellLock && s.cards[id].tap && s.z.mana.includes(id) && s.cards[id].c && isSpell(s.cards[id].c)) return;
         if ((noCrUntap || nonMechaLock) && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {}) && (noCrUntap || ![s.cards[id].c, ...(s.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /メカ/.test(r))))) return;
         if (manaCap != null && s.cards[id].tap && s.z.mana.includes(id)) {
@@ -18722,7 +18725,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   fxNext();
                 };
                 const CIVS = ["光", "水", "闇", "火", "自然"];
-                const races = x.what === "種族" ? [...new Set([...st.z.battle, ...st.z.hand].flatMap((id) => (st.cards[id].c && st.cards[id].c.r) || []))].slice(0, 12) : [];
+                const races = x.what === "種族" ? [...new Set([...st.z.battle, ...st.z.hand, ...st.z.grave /* 並列 G：ゾンビ・カーニバル（墓地の種族も候補に） */].flatMap((id) => (st.cards[id].c && st.cards[id].c.r) || []))].slice(0, 12) : [];
                 body = (
                   <>
                     <div style={{ fontSize: 13 }}>{x.what}を1つ選んでください</div>
