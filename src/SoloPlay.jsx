@@ -15698,6 +15698,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const kitN = new Set(Object.values(KIT2));
           while (s.z.mana.length < 10 && s.z.deck.length > 18) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
           while (s.z.mana.length < 10 && s.z.shield.length > 2) { const id = s.z.shield.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.shield = s.z.shield.filter((y) => y !== id); put([id], "mana"); } // 山札を残すため、足りない分はシールドから
+          while (s.z.mana.length < 10 && s.z.grave.length) { const id = s.z.grave.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.grave = s.z.grave.filter((y) => y !== id); put([id], "mana"); } // 担当 sousei3：それでも足りなければ墓地から（マナ10枚で始められるように）
           // 文明：自然・水・光が2枚ずつはあるように（足りなければ山札のカードと入れかえる）
           ["自然", "水", "光"].forEach((v) => {
             for (let k = s.z.mana.filter((id) => mCivs(s, id).includes(v)).length; k < 2; k++) {

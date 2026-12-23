@@ -138,6 +138,11 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       const lk = await pg.evaluate(() => window.__dmlogCpuLoopKit || null).catch(() => null);
       const loop = lk ? { cycles: lk.cycles, bounces: lk.bounces, turns: lk.turns, max: lk.max, k2turns: lk.k2turns || 0, k2sparks: lk.k2sparks || 0, k2max: lk.k2max || 0, k2decl: lk.k2decl || 0 } : null; // 担当 sousei2：k2＝ユーザーの手順のループ（担当 sousei3：k2decl＝1周を見せて回数を宣言した数）
       console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, why: st ? st.why || (st.done ? "" : "時間切れか止まり") : "", sec: Math.round((Date.now() - t0) / 1000), loop })}`);
+      // 担当 sousei3：山札切れで終わった試合は、両方の盤面（枚数・名前）と最後の通信を出す（DECKLOG=1。自分の山札切れの原因を見る）
+      if (process.env.DECKLOG && st && /deckout/.test(st.why || "")) {
+        const dl = await pg.evaluate((id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (!r) return null; const sum = (x) => (x ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? (v.length > 12 ? v.length : v.map((o) => (o && typeof o === "object" ? o.n : o))) : v])) : null); return { seats: r.seats, snap: Object.fromEntries(Object.entries(r.snap || {}).map(([k, v]) => [k, sum(v)])), log: r.log.slice(-40).map((m) => [m.from, m.t, m.by || "", String(m.text || m.n || "").slice(0, 60)]) }; }, id).catch(() => null);
+        console.log("DECKOUT " + JSON.stringify(dl).slice(0, 6000));
+      }
       if (lk && (process.env.STAGE || process.env.LOOPLOG)) {
         console.log("KITLOG " + JSON.stringify(lk.log || []));
         console.log("KITLAB " + JSON.stringify(lk.lab || []));
