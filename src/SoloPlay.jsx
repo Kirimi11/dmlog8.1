@@ -17844,8 +17844,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   change(`効果：${wasUs ? `${wasUs.map((y) => `《${st.cards[y].n}》`).join("")}` : `《${tc.n}》`}を《${st.cards[h].n}》の下に置く`, (s) => (wasUs || [tid]).forEach((y) => tuckInto(s, y, h)));
                   fxNext();
                 };
-                // 担当 sousei2：もうほかのカードの下にあるカード（創世竜2体の「下に置いてもよい」の2つ目など）は、もう一度は置かない（前は2回置かれ、シンカパワーも2回起きていた）
-                body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) || (x.what !== "wasU" && !zoneOf(st, tid) && parentOf(st, tid)) ? (
+                // 担当 sousei2：創世竜2体の「下に置いてもよい」の2つ目は、もう下にあるカードも置き直せる（シンカパワーがもう一度起きる）。ルール上できるかは確かめ中のため元のまま
+                // （ループの CPU は2つ目を置かない：kit2On の tuck）
+                body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) ? (
                   <div style={{ fontSize: 12, color: P.sub }}>置くカードがもう場にありません（「次へ」で進めてください）{yesNo(null, "次へ")}</div>
                 ) : (
                   <>

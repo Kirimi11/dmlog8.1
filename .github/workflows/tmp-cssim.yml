@@ -35,4 +35,4 @@ jobs:
           GUIDE: "1"
           STAGE: "2"
           GAMESEC: "900"
-# run 8: 28 games + stage
+# run 9: 28 games + stage, tuck rule as before
