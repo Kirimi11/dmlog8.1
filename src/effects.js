@@ -5233,6 +5233,14 @@ export function leaveWatchers(card) {
       if (steps.length) out.push({ once: false, self: false, other: true, any: true, f: {}, what: "クリーチャー", destroy: false, borrow: false, text: dm[1], steps });
       continue;
     }
+    // 中途半端の点検 C：《夢幻大帝ネロ・ソムニス》「マナ武装 5：自分のマナゾーンに闇のカードが5枚以上あれば、自分の他の闇のクリーチャーは「破壊された時、〜」を得る」
+    // → 自分の他の闇のクリーチャーが破壊された時（マナの条件 mArm：{ civ, n } は SoloPlay で見る）
+    const gm = l.normalize("NFKC").match(/^(?:マナ武装\s*\d+[:：]\s*)?自分のマナゾーンに(光|水|闇|火|自然)のカードが(\d+)枚以上あれば、自分の(他の)?([^、。「」]+?)は「破壊された時、(.+?)」を得る。?$/);
+    if (gm) {
+      const steps = parseBody(gm[5]);
+      if (steps.length) out.push({ once: false, self: false, other: true, f: parseFilter(gm[4]), what: gm[4], destroy: true, borrow: false, text: gm[5], steps, mArm: { civ: gm[1], n: +gm[2] } });
+      continue;
+    }
     // 中途半端の点検 28：「WS−」（ウェーブストライカー）・「相手のターン中に、」（命運の伝道師ラミエル）
     const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに1度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
