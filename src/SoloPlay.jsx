@@ -3269,6 +3269,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     left.forEach((id) => metalRelink(prev, id).forEach(({ metal, heavy }) => { // 続き18：《龍神メタル》（3体がリンクしていて《破壊神デス》が離れた時、《龍神ヘヴィ》とリンクしてもよい）
       if (n.z.battle.includes(metal) && n.z.battle.includes(heavy) && !left.includes(metal) && !left.includes(heavy) && !linkGrp(n, metal).has(heavy)) effs.push(mkEff(metal, n.cards[metal].n, [{ k: "glink", src: metal, may: true }], "leave"));
     }));
+    // 並列 D：ドロン・ゴー（手札で働く「自分の〜が破壊された時、このクリーチャーを自分の手札からバトルゾーンに出してもよい」。最終章 カツエンド・絶頂神話 カツムゲンなど）
+    (n.z.hand || []).forEach((w) => {
+      const wc = n.cards[w];
+      if (!wc || !wc.c || !/ドロン・ゴー/.test(String(wc.c.e || ""))) return;
+      leaveWatchers(wc.c).forEach((d) => {
+        if (!d.destroy || d.borrow || !/^このクリーチャーを自分の手札からバトルゾーンに出してもよい。?$/.test(d.text || "")) return;
+        const hits = left.filter((x) => x !== w && to(x) === "grave" && (prev.z.battle || []).includes(x) && n.cards[x] && n.cards[x].c && matchFilter(d.f, n.cards[x].c));
+        if (hits.length) effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w })), "destroyo", { id: hits[0] }));
+      });
+    });
     const isGz = (d) => d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave"; // 常在2：墓地で誘発（チェシャ・ルピア）
     const gw = n.z.grave.filter((g) => !left.includes(g) && n.cards[g] && n.cards[g].c && leaveWatchers(n.cards[g].c).some(isGz));
     [...n.z.battle, ...left, ...gw].forEach((w) => {
