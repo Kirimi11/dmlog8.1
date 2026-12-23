@@ -4672,6 +4672,7 @@ export function matchCond(f, c, zone) {
   const cv = civsForFilter(f, c, zone); // 担当 twin：ツインパクトは両方の面の文明
   if (f.civ && !cv.some((v) => f.civ.includes(v))) return false;
   if (f.hyperMode && !c._hy) return false;
+  if (f.notPsy && faces.some((x) => /サイキック/.test((x && x.t) || ""))) return false; // 並列 D：サイキックではない（P侵略）
   if (f.civAll && !f.civAll.every((v) => cv.includes(v))) return false;
   if (f.multi && !(cv.length > 1)) return false;
   const kIn = (lo, hi) => (zone && (c.b || []).length ? faceCosts(c) : [k]).some((v) => (lo == null || v >= lo) && (hi == null || v <= hi)); // 担当 twin
@@ -4729,6 +4730,17 @@ export function attackAbilities(card) {
       ch.cond = pm[2].replace(/^自分の/, "").replace(/が攻撃する時.*$/, "");
       ch.f = parseCond(ch.cond);
     }
+  }
+  // 並列 D：P侵略：自分の超次元ゾーンにあるこのクリーチャーを重ねる（轟く覚醒 レッドゾーン・バスター。「サイキックではない」は notPsy）
+  for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
+    const pm = l.trim().match(/^P侵略\s*[:：]\s*自分の(.+?)が攻撃する時、自分の超次元ゾーンにあるこのクリーチャーをその上に置いてもよい/);
+    if (!pm) continue;
+    let inv = out.find((x) => x.k === "invade");
+    if (!inv) out.push((inv = { k: "invade" }));
+    const np = /、?サイキックではない/.test(pm[1]);
+    inv.zones = ["hyper"];
+    inv.cond = pm[1].replace(/、?サイキックではない/, "");
+    inv.f = { ...parseCond(inv.cond), ...(np ? { notPsy: true } : {}) };
   }
   // ニンジャ・ストライク／ウラ・ニンジャ・ストライク：「マナゾーンのカードがN枚以上で水文明があり」の文明を、元の文から読む
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
