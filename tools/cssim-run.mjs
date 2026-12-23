@@ -65,7 +65,23 @@ async function games(decks, shard, shards, limit) {
   const pairs = [];
   for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) if (sig(ts[i].list.cards) !== sig(ts[j].list.cards)) pairs.push([ts[i], ts[j], ts[i].count * ts[j].count]);
   pairs.sort((a, b) => b[2] - a[2]);
-  const mine = pairs.filter((_, k) => k % shards === shard).slice(0, limit);
+  // FOCUS：そのデッキを含む組だけ・PER：1組の試合数（先後を入れかえる）
+  const focus = process.env.FOCUS || "";
+  const per = +(process.env.PER || 1);
+  const sel = pairs.filter((p) => !focus || p[0].name.includes(focus) || p[1].name.includes(focus)).flatMap((p) => Array.from({ length: per }, () => p));
+  const mine = sel.filter((_, k) => k % shards === shard).slice(0, limit);
+  // GUIDE=1：realGame と同じく、TopTier の動画のまとめに合うデッキの回し方を入れてから戦う（ブラウザの localStorage に入れる）
+  let guideLs = {};
+  if (process.env.GUIDE) {
+    const mem = new Map();
+    globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+    globalThis.window = globalThis;
+    globalThis.dispatchEvent = () => {};
+    const { learnGuide } = await import("../src/cpuGuide.js");
+    for (const d of ts) await learnGuide({ name: d.name, cards: d.list.cards }, { builtinOnly: true });
+    guideLs = Object.fromEntries(mem);
+    console.log("GUIDES " + JSON.stringify(Object.keys(JSON.parse(guideLs.dmlog_cpu_guide || "{}")).length));
+  }
   fs.writeFileSync(
     path.join(root, "dist/bot.html"),
     `<!doctype html><meta charset="utf-8"><body style="margin:0;display:flex"><script>
@@ -98,6 +114,7 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
         }
       }
       const id = "cs" + g + Date.now().toString(36);
+      await pg.evaluate((ls) => Object.entries(ls).forEach(([k, v]) => localStorage.setItem(k, v)), guideLs);
       await pg.evaluate(([id, a, b]) => window.__botStart(id, a, b), [id, { name: a.name, cards: a.list.cards }, { name: b.name, cards: b.list.cards }]);
       const t0 = Date.now();
       let st = null;

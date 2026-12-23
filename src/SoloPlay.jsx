@@ -15412,6 +15412,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // マナゾーンのタマシードを実行する（ボタンと同じ run。支払い・「そうしたら」のブースト・出た時はふつうの手順で進む）
     const manaUseStep = () => {
       if (!opt.auto || st.atk || st.oppAtk) return false;
+      // 2026-12-23：山札が少ない時は、マナからタマシードを実行しない（そうしたらのブーストやシンカパワーで山札が減り、
+      // CSシミュレーターの創世竜ループが自分の山札切れで負けていた）
+      if (s0.z.deck.length <= 6) return false;
       for (const id of s0.z.mana) {
         if (r.tried.has("mub" + id) || !s0.cards[id] || !s0.cards[id].c) continue;
         let o = null;
