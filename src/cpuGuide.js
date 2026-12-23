@@ -194,6 +194,68 @@ export function slimGuide(g, mode = "slim") {
   const want = mode === "slim" ? Object.fromEntries(Object.entries(g.want || {}).filter(([n]) => fin.has(n))) : {};
   return { ...g, roles: mode === "text" ? {} : roles, want, loop: mode === "text" ? [] : g.loop };
 }
+// ---- ループ（2026-12-23 ユーザー指示「環境デッキにループがある場合はそれを学習してサンプルリストとして保存するようにして、
+// リストが一致しなくてもループできる場合はループも目指せるように改善して」）----
+const front = (n) => String(n || "").split("／")[0].trim();
+// 知っているループ：TopTier のまとめ（カード名の手順だけ。文の手順は使わない）と、学んだ解説記事の要約、今週のサンプルに付けたループ
+// → [{ arch, loop: [カード名], src }]
+export function knownLoops(guides = TT_GUIDES, learned = null, samples = null) {
+  const out = [];
+  (guides || []).forEach((g) => {
+    const known = new Set([...Object.keys(g.roles || {}), ...(g.key || []), ...(g.mulligan || []), ...(g.turns || []).flatMap((t) => t.cards || [])].map(front));
+    const pieces = uniq((g.loop || []).filter((x) => known.has(front(x))));
+    if (pieces.length >= 2) out.push({ arch: g.arch, loop: pieces, src: "TopTier の動画" });
+  });
+  let L = learned;
+  if (!L) {
+    try {
+      L = loadGuides();
+    } catch {
+      L = {};
+    }
+  }
+  Object.values(L || {}).forEach((r) => {
+    const lp = r && r.ok && r.sum && Array.isArray(r.sum.loop) ? r.sum.loop : [];
+    if (lp.length >= 2 && !/（ループ）$/.test(r.arch || "")) out.push({ arch: String(r.arch || "").replace(/（TopTier）$/, ""), loop: lp, src: "解説記事" });
+  });
+  let S = samples;
+  if (!S) {
+    try {
+      S = (JSON.parse(localStorage.getItem("dmlog_tier_samples") || "null") || {}).decks || [];
+    } catch {
+      S = [];
+    }
+  }
+  (S || []).forEach((d) => d && Array.isArray(d.loop) && d.loop.length >= 2 && out.push({ arch: d.archetype || d.name, loop: d.loop, src: d.loopSrc || "サンプル" }));
+  return out;
+}
+// このデッキでできるループ：部品がすべてデッキにあるループのうち、いちばん長いもの。名前はデッキの表記にそろえる。→ { arch, loop, src } か null
+export function loopFor(names, loops = knownLoops()) {
+  const byFront = new Map((names || []).map((n) => [front(n), n]));
+  let best = null;
+  (loops || []).forEach((l) => {
+    const pieces = l.loop.map((x) => byFront.get(front(x)));
+    if (pieces.length < 2 || pieces.some((x) => !x)) return;
+    if (!best || pieces.length > best.loop.length) best = { arch: l.arch, loop: uniq(pieces), src: l.src };
+  });
+  return best;
+}
+// 「リストが違ってもループを狙う」は、改善の提案で「入れる」にした時だけ（cpuPropose.js の kind "looproute"）
+export function loopRouteOn() {
+  try {
+    return (JSON.parse(localStorage.getItem("dmlog_cpu_proposals") || "[]") || []).some((p) => p && p.kind === "looproute" && p.st === "adopted");
+  } catch {
+    return false;
+  }
+}
+export const LOOP_PROPOSAL = {
+  key: "looproute:v1",
+  kind: "looproute",
+  title: "リストがちがっても、ループの部品がそろったデッキではループを狙う",
+  why: "いまは、TopTier の動画のまとめとほぼ同じリストのデッキにしかループの手順が入りません。部品（例：創世竜 Drache der'Zen・アトランティスの海幻・轟廻！グランドスラム・スコーピオン・マンハッタンの心絵）がそろっていれば、ほかのカードがちがってもループを目指すようにします。",
+  ev: "",
+};
+
 const busy = new Set();
 // このデッキの回し方を学ぶ（まだなら1回だけ）。deck：{ name, archetype, cards: [{ n, q }] か [[n, q]] }。
 // opt.force：前に失敗・見つからなかったデッキも聞き直す（デッキの欄のボタン）。返り値：保存した記録か null（聞かなかった）
@@ -215,6 +277,22 @@ export async function learnGuide(deck, opt = {}) {
       const t = guideTeach(g, arch);
       t.text = t.text.replace(/^解説記事の要約/, "TopTier の動画のまとめ");
       rec.tid = t.id;
+      editDeckTeach(names, (l) => [...l.filter((x) => x.src !== "guide"), t]);
+      const a2 = loadGuides();
+      a2[k] = rec;
+      saveGuides(a2);
+      return rec;
+    }
+  }
+  // リストは合わないが、知っているループの部品がそろっている：ループの手順だけ入れる（改善の提案で入れた時だけ）
+  if (loopRouteOn()) {
+    const lp = loopFor(names);
+    if (lp) {
+      const g = parseGuide(JSON.stringify({ loop: lp.loop }), names);
+      const arch = `${lp.arch}（ループ）`;
+      const t = guideTeach(g, arch);
+      t.text = t.text.replace(/^解説記事の要約/, `${lp.src}のループ`);
+      const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [], sugg: "", q: [], tid: t.id };
       editDeckTeach(names, (l) => [...l.filter((x) => x.src !== "guide"), t]);
       const a2 = loadGuides();
       a2[k] = rec;

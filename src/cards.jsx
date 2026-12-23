@@ -2384,6 +2384,13 @@ function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, bu
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚・入賞率{l.rate}%</span>
                 </div>
                 {l.memo && <div style={{ fontSize: 11.5, color: T("#7a6f5d"), marginTop: 2, lineHeight: 1.45 }}>{l.memo.replace(/^.*?。/, "")}</div>}
+                {Array.isArray(l.loop) && l.loop.length >= 2 && (
+                  <div style={{ fontSize: 11.5, color: T("#5a4e38"), marginTop: 2, lineHeight: 1.45 }}>
+                    <b>ループ：</b>
+                    {l.loop.map((n) => n.split("／")[0]).join(" → ")}
+                    {l.loopSrc ? `（${l.loopSrc}）` : ""}
+                  </div>
+                )}
                 {preview.length > 0 && (
                   <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
                     {preview.map((x) => (
