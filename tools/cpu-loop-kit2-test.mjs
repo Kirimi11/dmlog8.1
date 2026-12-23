@@ -95,7 +95,11 @@ const run = (s, lim = 3000) => {
   const s = mk();
   s.b = s.b.filter((x) => x.n !== KIT2.blue);
   run(s);
-  ok(s.kit.sparks === 1, `海幻がなければスパーク1回で止まる（${s.kit.sparks}）`);
+  ok(s.kit.sparks === 0, `海幻がなく相手のクリーチャーもいなければ唱えない（相手に1枚引かせるだけ。${s.kit.sparks}）`);
+  const s2 = mk({ ocre: 2 });
+  s2.b = s2.b.filter((x) => x.n !== KIT2.blue);
+  run(s2);
+  ok(s2.kit.sparks === 1, `海幻がなくても相手のクリーチャーがいれば1回（除去として）で止まる（${s2.kit.sparks}）`);
 }
 {
   // スパークが山札の上にある・心絵と海幻：海幻で探して手札に加えてから唱える

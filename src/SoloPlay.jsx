@@ -14522,9 +14522,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
         }
-        // 担当 sousei2：創世竜が2体いる時、バトルゾーンにまだない心絵・海幻は下に置かない（ユーザーの手順のループでアトランティスが破壊して出し直す）
-        const two = s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2;
-        if (two && tc && (tc.n === KIT2.pearl || tc.n === KIT2.blue) && !s0.z.battle.some((id) => id !== (ax.what === "self" ? fx.src : ax.that) && s0.cards[id].n === tc.n) && press(/^(置かない|次へ)$/)) return pause(300);
         const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && evoPowers(tc.c).length ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
@@ -15204,8 +15201,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 担当 sousei2：アルカディア・スパーク（1枚だけ）はループの勝ち筋なので、ほかに置けるカードがあればマナに置かない
       if (rk.length > 1 && rk[0].c.n === KIT2.spark && Object.values(s0.cards).some((x) => x && x.n === KIT.host)) rk.push(rk.shift());
-      // 創世竜が2体なら、スコーピオン・アトランティスも手札に残す（マナに置くと、ループで手札に戻る時にマナが1枚減る）
-      if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) { const kp2 = rk.filter((x) => [KIT2.untap, KIT2.bounce, KIT2.spark].includes(x.c.n)); if (kp2.length < rk.length) kp2.forEach((x) => { rk.splice(rk.indexOf(x), 1); rk.push(x); }); }
+
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
@@ -15518,7 +15514,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const K = r.kit2;
       if (K.done) return false;
       const G = (() => { try { return window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }); } catch { return { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }; } })();
-      const say = (t) => { G.log = [...(G.log || []).slice(-80), `${s0.turn}:k2 ${t}`]; };
+      const say = (t) => { G.log = [...(G.log || []).slice(-400), `${s0.turn}:k2 ${t}`]; };
       // 前に唱えたスパークが手札から離れていれば、1回と数える
       if (K.castTry != null && !s0.z.hand.includes(K.castTry)) { K.sparks++; K.lastM = K.castM; K.looks = 0; K.pure = 0; K.tries = 0; K.castTry = null; G.k2sparks = (G.k2sparks || 0) + 1; G.k2max = Math.max(G.k2max || 0, K.sparks); }
       const lock = ((oppSnap && oppSnap.battle) || []).some((o) => o && o.n && oppCard(o.n) && stopsOppReduce(oppCard(o.n)));
@@ -15538,7 +15534,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!K.on) { K.on = true; G.turns++; G.k2turns = (G.k2turns || 0) + 1; say(`start free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} oppdeck${oppSnap && oppSnap.deck} cre${oB}`); }
       if (nx.why === "untap") {
         // 下に置く創世竜：下のカードが少ないもの（手札に戻した時、ほかのカードまで手札へ行かないように）
-        K.host = bz.filter((x) => x.n === KIT2.host && x.up !== false).sort((a, c) => a.under.length - c.under.length)[0].id;
+        // ただし、バトルゾーンにない心絵・海幻が下にある創世竜は先に選ぶ（手札に戻して、出し直して使う）
+        const lost = (x) => x.under.some((n) => (n === KIT2.pearl || n === KIT2.blue) && !bz.some((y) => y.n === n));
+        K.host = bz.filter((x) => x.n === KIT2.host && x.up !== false).sort((a, c) => (lost(c) ? 1 : 0) - (lost(a) ? 1 : 0) || a.under.length - c.under.length)[0].id;
         if (spId != null) K.pure++;
       }
       if (nx.why !== "spark") K.aim = nx.aim;
@@ -15546,7 +15544,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (nx.why === "spark") { K.castTry = nx.id; K.castM = nx.m; }
       K.acts++;
       G.act = (G.act || 0) + 1;
-      if (K.acts <= 40 || nx.why === "spark") say(`${nx.why} ${nx.n.slice(0, 4)} ${nx.from} aim${nx.aim || ""} f${s0.z.mana.filter((m) => !s0.cards[m].tap).length} m${nx.m}`);
+      if (K.acts <= 40 || nx.why === "spark") say(`${nx.why} ${nx.n.slice(0, 4)} ${nx.from} aim${nx.aim || ""} f${s0.z.mana.filter((m) => !s0.cards[m].tap).length} m${nx.m} od${oppSnap && oppSnap.deck} oc${oB}`);
       trace("use", nx.n, { from: nx.from, kit2: nx.why });
       run();
       pause(300);

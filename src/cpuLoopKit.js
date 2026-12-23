@@ -123,6 +123,9 @@ export function kit2Next(st) {
   if (where === "deck" && !onB(KIT2.blue) && !inH(KIT2.blue)) return k.sparks ? { stop: "noblue" } : null;
   if (!k.sparks && metric <= 0) return null;
   const startSc = () => (pays(sc, C[KIT2.untap]) && civFree("自然") ? { id: sc.id, n: sc.n, from: sc.from, why: "untap", aim: aimNow(), m: metric } : { stop: "nonature" });
+  // くり返せない（心絵か海幻がない）なら、相手のクリーチャーがいる時だけ唱える（いなければ相手に1枚引かせるだけ）
+  const again = (onB(KIT2.pearl) || inH(KIT2.pearl)) && (onB(KIT2.blue) || inH(KIT2.blue));
+  if (!again && !(opp.cre > 0)) return k.sparks ? { stop: "noagain" } : null;
   if (where === "hand") {
     // スパーク：払ったあとにスコーピオンの1（自然）が残る時。相手の山札・クリーチャーが前のスパークから減っていなければやめる
     const natLeft = m.filter((x) => !x.tap && (x.civ || []).includes("自然")).length;
