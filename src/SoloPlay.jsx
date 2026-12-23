@@ -86,6 +86,7 @@ import { powDieAt } from "./fx/c20.js"; // 続き20
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
+import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, eqBrkWatchers, eqBattleWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
@@ -7387,7 +7388,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     names.forEach((nm) => {
       const oc = cardDb ? findCard(cardDb, nm) : null;
       const cost = oc ? costOf(oc) : null;
-      s0.z.battle.forEach((w) => {
+      [...s0.z.battle, ...castleUps(s0)].forEach((w) => { // 12-24 ユーザーデッキ：我竜塔第三層 超鯱城（表向きのG城の「相手のクリーチャーが出た時」も働く。前はバトルゾーンだけ見ていた）
         const wc = s0.cards[w];
         if (!wc.up || !wc.c) return;
         if (wc.c._night && !nightNow(wc.c._night)) return; // 12-24：ミッチー（その時刻の間だけ）
@@ -7435,7 +7436,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   oppEnterC4Ref.current = (ent, prev, snap) => {
     const s0 = live.current;
     if (!opt.auto) return;
-    const mine = s0.z.battle.filter((w) => s0.cards[w].up && s0.cards[w].c && !(s0.cards[w].seal || []).length).map((w) => ({ w, n: s0.cards[w].n, c: s0.cards[w].c }));
+    const mine = [...s0.z.battle, ...castleUps(s0)] /* 12-24 ユーザーデッキ：我竜塔第三層 超鯱城（表向きのG城も） */.filter((w) => s0.cards[w].up && s0.cards[w].c && !(s0.cards[w].seal || []).length).map((w) => ({ w, n: s0.cards[w].n, c: s0.cards[w].c }));
     const kD = `${s0.turn}:${vsTurn}`, cxD = { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length, crBefore: oppCrEntD.current.k === kD ? oppCrEntD.current.n : 0 }; // 並列 D：crBefore（そのターン最初のクリーチャー：死滅恐皇グラヴィッツZ）
     const effs = oppEnterC4Run(ent, prev, snap, cxD).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
     if (cxD.crN) oppCrEntD.current = { k: kD, n: cxD.crBefore + cxD.crN }; // 並列 D
@@ -14852,6 +14853,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (s0.z.shield.some((x) => { const w = s0.cards[x]; const g = w && w.up && w.c ? strigAllFromShield19(w.c) : null; return !!g && (!g.oppTurn || (!!vs && vsTurnRef.current === "opp")); })) return true;
     const sc19 = strigCond19(c.c);
     if (sc19) return ifOk(sc19, s0, { src: id }) !== false;
+    { const sk = strigShibilPK(c.c); if (sk) { const pk = parseIf(sk); return pk ? ifOk(pk, s0, { src: id }) !== false : true; } } // 12-24 ユーザーデッキ：邪侵入（シビルカウント2のS・トリガー）
     const sc0 = selfStrigCond(c.c) || selfStrigCondC(c.c);
     if (sc0) {
       const pc = parseIf(sc0);
