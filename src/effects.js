@@ -6361,6 +6361,9 @@ export function oppUseWatchers(card) {
       let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
       // 並列 G：「相手のターン中、このクリーチャーがタップしているなら、相手がカードを実行した時、相手はターンの残りをとばす」（禁断機関 ViVy-R）→ タップしている時だけ・相手のターンの残りをとばす（skipturn）
       const tapOnly = /^相手のターン中、このクリーチャーがタップしているなら、相手が/.test(l);
+      // 並列 G：「相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または相手が呪文を唱えた時、〜」（冥土人形ロッカ・マグナム）→ 呪文の分（出た時の分は c4 の oppEnterC4）
+      const noTap = /^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または相手が呪文を唱えた時、/.test(l);
+      if (noTap) l = l.replace(/^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または/, "相手のターン中、");
       if (tapOnly) l = l.replace(/^相手のターン中、このクリーチャーがタップしているなら、/, "相手のターン中、").replace(/、相手はターンの残りをとばす。?$/, "、ターンの残りをとばす。");
       const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?)?相手が(?:自身のターン中に)?(?:コスト(\d+)以下の、?)?((?:(?:光|水|闇|火|自然)(?:または)?)+の)?(クリーチャーまたは呪文|カード|呪文|クリーチャー)を(唱えた|実行した|召喚した)時(または呪文を唱えた時)?、(.+)$/);
       if (!m) continue;
@@ -6369,7 +6372,7 @@ export function oppUseWatchers(card) {
       if (!steps.length || steps.every((x) => x.k === "manual")) continue;
       const spell = what !== "クリーチャー" || !!orSpell;
       const creature = what === "クリーチャー" || what === "カード" || what === "クリーチャーまたは呪文";
-      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l, ...(tapOnly ? { tapOnly: true } : {}) });
+      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l, ...(tapOnly ? { tapOnly: true } : {}), ...(noTap ? { noTap: true } : {}) });
     }
   }
   return out;

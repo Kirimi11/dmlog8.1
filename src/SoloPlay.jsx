@@ -7361,6 +7361,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sp ? !d.spell : !d.creature) return;
           if (d.oppTurn && vsTurn !== "opp") return;
           if (d.tapOnly && !wc.tap) return; // 並列 G：禁断機関 ViVy-R（タップしている時だけ）
+          if (d.noTap && !u.free) return; // 並列 G：冥土人形ロッカ・マグナム（マナをタップせずに唱えた時だけ）
           if (d.max != null && (k == null || k > d.max)) return;
           if (d.civs && !d.civs.some((v) => civs.includes(v))) return;
           if (d.once) {
