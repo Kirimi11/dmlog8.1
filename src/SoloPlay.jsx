@@ -890,7 +890,7 @@ function tapInOf(st, bs = {}) {
   return out.length ? out : undefined;
 }
 // 続き5：《沸天混成 ジョバンセン・ガロウズ》「自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい」（すべて2として数える）
-const jobaOn = (st, mode) => mode === "spell" && st.z.battle.some((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC")));
+const jobaOn = (st, mode, key) => mode === "spell" && st.z.battle.some((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length && /自分のマナゾーンのカードをタップして呪文を唱える時、そのうちの好きな枚数のカードの、マナの数字を2にしてもよい/.test(String(st.cards[b].c.e || "").normalize("NFKC")) && !(/各ターン、はじめて自分のマナゾーンのカードをタップして呪文を唱える時/.test(String(st.cards[b].c.e || "").normalize("NFKC")) && key && st.mSpK === key)); // 並列 F：《KING THE オルガンクルー》「各ターン、はじめて〜」は、このターンにまだマナをタップして呪文を唱えていない時だけ（mSpK）
 // 続き14：《オリジナルグレンオー》など「このクリーチャーを召喚する時、自分のマナゾーンにあるオリジンのマナの数字は、1のかわりに2になる」
 // 「〜ゴッドのマナの数字は、1のかわりに3になる」（ルナティック・ゴッド GS）・「ドラゴンを好きな数選び、そのマナの数字を1のかわりに2にしてもよい」（偽りの王 ルードヴィヒ：すべて選ぶ）
 const originTwo = (c, mode) => {
@@ -10666,6 +10666,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     change(`《${name}》を${how}${mode === "spell" ? "唱える" : "使う"}${evoTxt}${mana.length ? `（マナ${mana.length}枚をタップ）` : ""}${mode === "spell" && !viaUse && to === "mana" ? "（チャージャーでマナへ）" : ""}`, (s) => {
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
+      if (mode === "spell" && mana.length) s.mSpK = `${s.turn}:${vsTurnRef.current || "me"}`; // 並列 F：このターン、マナをタップして呪文を唱えた（オルガンクルーの「各ターン、はじめて」）
       place(s, id, viaUse ? "use" : to === "under" ? "grave" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell" });
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
       if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn, odT: alt && alt.od && alt.od.length ? s.turn : null /* 中途半端の点検 C：O・ドライブで出したターン（大電導コンセント・バトラー） */ }; // 408：どこから召喚したか（陰陽の舞）
@@ -15151,12 +15152,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c = s0.cards[pay.id];
       const { cost } = payInfo(pay);
       const free = s0.z.mana.filter((m) => !s0.cards[m].tap && (!colorlessPayOnly(c.c, pay.mode) || mCivs(s0, m).every((v) => v === "無色"))); // 続き5：教化のクリス ハラ＆ミッタ
-      if (!pay.noMana && pay.chosen.length < Math.min(jobaOn(s0, pay.mode) ? Math.ceil(cost / 2) : cost, free.length)) { // 続き5：ジョバンセン（同じ数で止める）
+      if (!pay.noMana && pay.chosen.length < Math.min(jobaOn(s0, pay.mode, `${s0.turn}:${vsTurnRef.current || "me"}`) ? Math.ceil(cost / 2) : cost, free.length)) { // 続き5：ジョバンセン（同じ数で止める）
         const need = cost > 0 ? (pay.alt && Array.isArray(pay.alt.civs) && pay.alt.civs.length && !pay.alt.anyCiv ? pay.alt.civs : pay.alt && pay.alt.anyCiv ? [] : civsOf(c.c)) : []; // 担当 magnum：[水/闇/火(4)]支払いはその文明
         // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
         const later = s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
         const chosen = payPick(free.map((m) => ({ id: m, civ: mCivs(s0, m) })), need, cost, later);
-        setPay({ ...pay, chosen: chosen.slice(0, Math.max(jobaOn(s0, pay.mode) ? Math.ceil(cost / 2) : cost, need.length)) }); // 続き5：ジョバンセン
+        setPay({ ...pay, chosen: chosen.slice(0, Math.max(jobaOn(s0, pay.mode, `${s0.turn}:${vsTurnRef.current || "me"}`) ? Math.ceil(cost / 2) : cost, need.length)) }); // 続き5：ジョバンセン
         return pause(300);
       }
       payExec(!pay.noMana);
@@ -21208,7 +21209,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const need = (pay.alt && pay.alt.anyCiv) || payFree ? [] : civShort(pay.alt && pay.alt.civs ? pay.alt.civs : civsOf(pay.mode === "spell" && !isSpell(c.c) && spellFaceOf(c.c) ? spellFaceOf(c.c) : c.c), pay.chosen.map((m) => mCivs(st, m)));
           // 水晶ソウルN：裏向きのマナはマナの数字が N になる
           const crys = parseInt((String(c.c.e || "").normalize("NFKC").match(/水晶ソウル\s*(\d+)/) || [])[1], 10) || 0;
-          const jb = jobaOn(st, pay.mode); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
+          const jb = jobaOn(st, pay.mode, `${st.turn}:${vsTurnRef.current || "me"}`); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
           const mz0 = !!(vs && oppSnap && oppSnap.mz0); // 続き6：相手の《悪魔世界ワルドバロム》（マナの数字が0）
           const og = originTwo(c.c, pay.mode); // 続き14：オリジナル〇〇（召喚する時、オリジンのマナの数字は2）
           // 中途半端の点検 8：場のカードで変わるマナの数字（ジャガライガーV7・デトロイト・テクノ・ワイルド・サファリ・チャンネル・大喰の超人・ニバイ・ニバーイ・レオパルズ・ホーン）
