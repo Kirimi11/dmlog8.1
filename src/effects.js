@@ -94,6 +94,8 @@ export function expandKw(e, kind) {
   // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
   t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
   // 並列 G：クリーチャーの「OD−相手に手札を1枚捨てさせ、その後、カードを1枚引いてもよい」（猛菌恐皇ビューティシャン）→ 出した時の OD 能力
+  // 並列 G：「P'Sドロン・ゴー：破壊された時、自分の手札から〜1枚を捨ててもよい。そうした場合、このクリーチャーを（《X》として）バトルゾーンに出す」（鍛剣勇邪 ハリケーン）→ 破壊された時の能力
+  t = t.replace(/(^|\n)\s*P.?Sドロン・ゴー\s*[:：]\s*破壊された時、自分の手札から([^。\n]+?)1枚を捨ててもよい。そうした場合、このクリーチャーを(?:《[^》]+》として)?バトルゾーンに出す。/g, "$1このクリーチャーが破壊された時、自分の手札から$2を1枚捨ててもよい。そうした場合、このクリーチャーをバトルゾーンに出す。");
   if (kind !== "spell") t = t.replace(/(^|\n)(\s*OD\s*[−\-]\s*)相手に手札を1枚捨てさせ、その後、カードを1枚引いてもよい。/g, "$1$2このクリーチャーをバトルゾーンに出した時、相手は自身の手札を1枚選んで捨てる。その後、カードを1枚引いてもよい。");
   t = t.replace(/シールドが1つもないプレイヤーがいれば、/g, "シールドが1つもないプレイヤーがいるなら、");
   // 特殊勝利の書き方をそろえる：ジャンケン（デシブコ・グーチーパ）・ジョニー（攻撃の後、相手のシールドもクリーチャーもなければ勝つ）
@@ -6354,7 +6356,10 @@ export function oppUseWatchers(card) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f.e) continue;
     for (const l0 of cleanText(f.e).split("\n")) {
-      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
+      // 並列 G：「相手のターン中、このクリーチャーがタップしているなら、相手がカードを実行した時、相手はターンの残りをとばす」（禁断機関 ViVy-R）→ タップしている時だけ・相手のターンの残りをとばす（skipturn）
+      const tapOnly = /^相手のターン中、このクリーチャーがタップしているなら、相手が/.test(l);
+      if (tapOnly) l = l.replace(/^相手のターン中、このクリーチャーがタップしているなら、/, "相手のターン中、").replace(/、相手はターンの残りをとばす。?$/, "、ターンの残りをとばす。");
       const m = l.match(/^(相手のターン(?:中)?(?:に1度)?(?:に)?、?)?相手が(?:自身のターン中に)?(?:コスト(\d+)以下の、?)?((?:(?:光|水|闇|火|自然)(?:または)?)+の)?(クリーチャーまたは呪文|カード|呪文|クリーチャー)を(唱えた|実行した|召喚した)時(または呪文を唱えた時)?、(.+)$/);
       if (!m) continue;
       const [, turnPre, max, civW, what, verb, orSpell, rest] = m;
@@ -6362,7 +6367,7 @@ export function oppUseWatchers(card) {
       if (!steps.length || steps.every((x) => x.k === "manual")) continue;
       const spell = what !== "クリーチャー" || !!orSpell;
       const creature = what === "クリーチャー" || what === "カード" || what === "クリーチャーまたは呪文";
-      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l });
+      out.push({ spell, creature, max: max ? +max : null, civs: civW ? civW.match(/光|水|闇|火|自然/g) : null, oppTurn: !!turnPre || /自身のターン中に/.test(l), once: /に1度/.test(turnPre || ""), steps, text: l, ...(tapOnly ? { tapOnly: true } : {}) });
     }
   }
   return out;
