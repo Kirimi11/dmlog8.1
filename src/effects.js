@@ -44,6 +44,7 @@ import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそ�
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
+import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ } from "./fx/pJ.js"; // 12-24 環境J
 import { s6Buffs, s6Per } from "./fx/s6.js";
 import { extra_qa5 } from "./fx/qa5.js"; // 担当 qa5
 import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
@@ -182,6 +183,7 @@ export function expandKw(e, kind) {
   t = expandRare(t, kind);
   if (!/スマッシュ・バースト|ラスト・バースト|マジボンバー|マーシャル・タッチ/.test(t)) return t;
   KW_EXPAND.forEach(([re, f]) => (t = t.replace(re, f)));
+  t = lastBurstBarePJ(t); // 12-24 環境J：クーゼン・ケローラなど（説明の（ ）がないラスト・バースト）
   // マーシャル・タッチ：出た時、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら MT 能力を使う
   if (/マーシャル・タッチ/.test(t)) {
     const body = (t.match(/(?:^|\n)\s*MT\s*[−\-―]\s*([^\n]*)/) || [])[1];
@@ -317,6 +319,8 @@ function cleanText0(e) {
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
+  t = altPayCipCutPJ(t); // 12-24 環境J：ワダゲコノミコト・フカフチノカミ（「そうしたら」の出た時は代わりの支払いの時だけ）
+  t = freeDrawCutPJ(t); // 12-24 環境J：ボン・キゴマイム・邪眼右神デリート（引く分は c4 で出方を見て処理する）
   t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   // 続き20：P'S覚醒リンク「自分のターンのはじめに、または、自分の《X》が出た時、〜」：出た時の分を別の行に（ドラゴニック・ピッピーP'S）
@@ -5107,6 +5111,7 @@ export function selfReductions(card) {
       }
       continue;
     }
+    { const at = atkTRedPJ(l); if (at) { out.push(at); continue; } } // 12-24 環境J：楽蛇の虚 フミガルド（このターン攻撃したクリーチャー1体につき）
     // 「このクリーチャーの召喚コストを、このターン自分が引いたカード1枚につき1少なくする」（ティガウォック）
     m = l.match(/^この(?:クリーチャー|呪文)の(?:召喚)?コストを、?このターン(?:に)?自分が引いたカード1枚につき(\d+)少なくする/);
     if (m) {
@@ -5121,7 +5126,7 @@ export function selfReductions(card) {
     m = l.match(/^(.+?)(\d+)(体|枚|つ)につき、?この(?:クリーチャー|呪文)(?:の召喚|を召喚する|を唱える|の)?コスト(?:を|は)、?(?:最大)?(\d+)少なく(する|なる|してもよい)/) || l.match(/^この(?:クリーチャー|呪文)(?:の召喚|を召喚する|を唱える|の)?コスト(?:を|は)、?(.+?)(\d+)(体|枚|つ)につき、?(?:最大)?(\d+)少なく(する|なる|してもよい)/);
     if (m && !/^この(?:クリーチャー|呪文)を(?:召喚|唱え)る時/.test(l)) {
       // 持ち主が書かれていない「クリーチャー1体につき」は、両方のバトルゾーンを数える
-      const sp = countSpec(m[1].replace(/、$/, ""), "both");
+      const sp = countSpec(m[1].replace(/、$/, ""), "both") || bmSpecPJ(m[1]); // 12-24 環境J：ジョリー・ザ・ジョニー（ジョーカーズとマナゾーンのジョーカーズ・カード）
       const mn = l.match(/コスト(?:は)?(\d+)(以下に(?:は)?ならない|より少なくならない)/);
       if (sp) out.push({ k: "count", spec: sp, what: m[1].replace(/、$/, ""), per: +m[2], unit: m[3], red: +m[4], opt: m[5] === "してもよい", min: mn ? +mn[1] + (/以下/.test(mn[2]) ? 1 : 0) : 1, text: l });
       continue;
@@ -6163,7 +6168,7 @@ export function entryMetaHit(m, c, manaN, hasCip) {
 export function evoCountReduce(card) {
   if (!card || !card.e) return null;
   const m = cleanText(card.e).replace(/\s+/g, "").match(/召喚コストを、?進化元に含まれるカード1枚につき(\d+)少なくする。?ただし、?そのコストは(\d+)以下にはならない/);
-  return m ? { per: +m[1], min: +m[2] } : null;
+  return m ? { per: +m[1], min: +m[2] + 1 } : null; // 12-24 環境J：轟䡛合体 ゴルギーオージャー「2以下にはならない」は3まで（前は2まで下がっていた）
 }
 
 // 手で処理する文から、カードを動かす操作を推測する（候補を出すため）：{ from, to, n, upTo } か null
