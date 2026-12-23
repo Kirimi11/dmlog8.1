@@ -4966,9 +4966,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 進化元を選ぶ画面を出す（進化クリーチャーで、進化元にできるカードがあるとき）。出したら true
   // e = { id, kind: "use" | "move" | "fx", ... }。選んだら evoGo で続きを処理する
+  // 担当 idle-B：《神滅翔天ポッポ・ジュヴィラ》「自分の進化フェニックス・クリーチャーを召喚する時、バトルゾーンにあるクリーチャーのかわりに自分の墓地にあるクリーチャーの上に重ねつつ出してもよい」
+  //   召喚する時だけ、バトルゾーンの進化元のかわりに墓地のクリーチャーも選べる（S-NEO進化（墓地）と同じ froms）
+  const poppoInfo = (info, c, s0 = live.current) => {
+    if (!info || info.top || !c || !isCreature(c) || !/進化/.test(c.t || "") || !(c.r || []).some((r) => /フェニックス/.test(r))) return info;
+    const zs = info.froms && info.froms.length ? info.froms : [info.from];
+    if (!zs.includes("battle") || zs.includes("grave")) return info;
+    const pj = s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /(?:^|\n)自分の進化フェニックス・クリーチャーを召喚する時、バトルゾーンにあるクリーチャーのかわりに自分の墓地にあるクリーチャーの上に重ねつつ出してもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")));
+    return pj ? { ...info, froms: [...zs, "grave"] } : info;
+  };
   const evoAsk = (e, always) => {
     const s0 = live.current;
-    const info = evoInfo(s0.cards[e.id].c);
+    const info = e.kind === "use" || e.kind === "usecost" ? poppoInfo(evoInfo(s0.cards[e.id].c), s0.cards[e.id].c, s0) : evoInfo(s0.cards[e.id].c);
     if (!info) return evoDeckAsk(e);
     const pool = evoPoolOf(s0, e.id, info, evoHost); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
     if (!pool.length && !always) return false;
@@ -15309,7 +15318,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const noSrc = (() => {
         try {
           if (sf || !isCreature(c.c)) return false;
-          const ei = evoInfo(c.c);
+          const ei = poppoInfo(evoInfo(c.c), c.c, s0); // 担当 idle-B：ポッポ・ジュヴィラ
           if (!ei || ei.opt) return false;
           const hit = evoPoolOf(s0, id, ei, evoHost).filter((x) => evoMatch(ei, s0.cards[x].c)).length;
           return ei.many || ei.upTo ? hit < 1 : hit < ei.n;
