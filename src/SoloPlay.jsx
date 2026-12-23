@@ -2,6 +2,7 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
+import { abare2P1, suishoAllP1 } from "./fx/p1.js"; // 並列 E
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -2561,6 +2562,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (opt.auto && queueRef.current) queueRef.current([kaihouEffRef.current && kaihouEffRef.current(id)].filter(Boolean));
         }, 0);
       });
+    // 並列 E：禁断フィールド《FORBIDDEN SUNRISE ～禁断の夜明け～》「禁断爆発：このフィールドから封印がすべて外れた時、これを山札に加えてシャッフルする。その後、カードを1枚、自分の墓地から手札に戻す」（裏面がないので裏返さない）
+    n.z.battle
+      .filter((id) => !n.cards[id].kndn && n.cards[id].c && !(n.cards[id].seal || []).length && prev.cards[id] && (prev.cards[id].seal || []).length && prev.z.battle.includes(id) && /(?:^|\n)\s*禁断爆発[:：]\s*このフィールドから封印がすべて外れた時、これを山札に加えてシャッフルする。その後、カードを1枚、自分の墓地から手札に戻す/.test(String(n.cards[id].c.e || "").normalize("NFKC")))
+      .forEach((id) => {
+        label += `（禁断爆発：《${n.cards[id].n}》の封印がすべて外れました）`;
+        if (opt.auto) setTimeout(() => queueRef.current && queueRef.current([mkEff(id, n.cards[id].n, [{ k: "self", to: "deck", may: false, src: id }, { k: "shuffle", src: id }, { k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "カード", src: id }], "kaihou")]), 0);
+      });
     // 零龍星雲の儀（仮）：自分のカードの動きで儀の条件を満たしたら、《滅亡の起源 零無》にリンクするか聞く
     {
       const desIds = destroyedIds(prev, n, isCreature); // 担当 zeron：GRクリーチャー・サイキックの破壊も数える
@@ -3704,6 +3712,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const src = [...s0.z.battle, ...castleUps(s0)].filter((b) => s0.cards[b].up && s0.cards[b].c && qa6OverJoe(s0, b, qa5JoeOn(s0, oppSnapRef.current), qa5JoeOn(null, oppSnapRef.current))).map((b) => manaMods(s0.cards[b].c)); // 担当 qa6：ジョー星より前に出たものは効かない（Q&A 2020.7.17）
     const c = s0.cards[id].c;
     const twin = !!(c && c.b && c.b.length && /／/.test(c.n || ""));
+    if (s0.cards[id].up === false && s0.z.mana.includes(id) && suishoAllP1(s0)) return ["光", "水", "闇", "火", "自然"]; // 並列 E：「あれが水晶の頂天に君臨する者の玉座だ！」（水晶武装：裏向きのマナはすべての文明）
     return src.some((m) => m.allCivs || (twin && m.twinAllCivs)) ? ["光", "水", "闇", "火", "自然"] : civsOf(c);
   };
   // 相手の場の「相手のクリーチャーはタップして出る」が、いま出るこのクリーチャーに効くか
@@ -7026,7 +7035,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (gwA.includes(w) && !isGzA(d)) return;
         if (d.other && w === aid) return;
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c, "battle")) return;
-        if (d.first && (s0.atkN || 0) !== 1) return;
+        if (d.first && (s0.atkN || 0) !== 1 && !(d.abare && s0.atkN === 2 && abare2P1(s0))) return; // 並列 E：ゴリオ・ブゴリ（アバレチェーンは2度目の攻撃でも）
         if (d.once) {
           if (!d.cond && (s0.atkN || 0) !== 1) return;
           const key = `${w}:${i}:${s0.turn}`;
@@ -7119,7 +7128,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc || !wc.up || !wc.c || /G城/.test(wc.c.t || "")) return;
       shAtkWatchers(wc.c).forEach((d) => {
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, ac.c, "battle")) return;
-        if (d.first && (s0.atkN || 0) !== 1) return;
+        if (d.first && (s0.atkN || 0) !== 1 && !(d.abare && s0.atkN === 2 && abare2P1(s0))) return; // 並列 E：ゴリオ・ブゴリ（アバレチェーンは2度目の攻撃でも）
         effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: y.atk ? aid : w })), "attack", { id: aid }));
       });
     });
@@ -13065,7 +13074,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (typeof c.atkNth === "number") {
       const n = s0.atkN || 0;
-      return neg(c.ge ? n >= c.atkNth : n === c.atkNth);
+      return neg(c.ge ? n >= c.atkNth : n === c.atkNth || (c.abare && n === 2 && abare2P1(s0))); // 並列 E：ゴリオ・ブゴリ
     }
     // シールドが1つもないプレイヤーがいる
     if (c.noShAny) {
