@@ -2315,12 +2315,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 中途半端の点検 9：《銀界の守護者ル・ギラ・レシール》「進化クリーチャーはタップされた状態でバトルゾーンに出る」（どちらの場でも）・相手の《その子供、凶暴につき》「相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く」
     {
       const nw = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].c && !n.cards[id].tap && isCreature(n.cards[id].c));
+      // 中途半端の点検 22：ミラダンテ槍（相手の場）：アンタップしたクリーチャー
+      if (vs && oppSnapRef.current && cardDb) { const ut = n.z.battle.filter((id) => prev.z.battle.includes(id) && prev.cards[id] && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c)); if (ut.length && (oppSnapRef.current.battle || []).some((o) => o && o.n && !o.sl && findCard(cardDb, o.n) && /相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない/.test(String(findCard(cardDb, o.n).e || "").normalize("NFKC")))) { const myNow = n.turn !== prev.turn || vsTurnRef.current === "me"; ut.forEach((id) => (n.cards[id] = { ...n.cards[id], noAtkT: myNow ? n.turn : n.turn + 1 })); } }
       if (nw.length) {
         const oppNs = vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl).map((o) => findCard(cardDb, o.n)).filter(Boolean) : [];
         const mine = n.z.battle.filter((b) => n.cards[b] && n.cards[b].up !== false && n.cards[b].c && !(n.cards[b].seal || []).length).map((b) => n.cards[b].c);
         const has = (cs, re) => cs.some((c2) => re.test(String(c2.e || "").normalize("NFKC")));
         const legi = has([...mine, ...oppNs], /このクリーチャーがバトルゾーンにある間、進化クリーチャーはタップされた状態でバトルゾーンに出る/);
         const kid = has(oppNs, /相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く/);
+        // 中途半端の点検 22：相手の《時の団長 ミラダンテ槍》「相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない」（下のアンタップの分も）
+        if (has(oppNs, /相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない/)) { const myNow = n.turn !== prev.turn || vsTurnRef.current === "me"; nw.forEach((id) => (n.cards[id] = { ...n.cards[id], noAtkT: myNow ? n.turn : n.turn + 1 })); }
         if (legi || kid) nw.forEach((id) => { const cc = n.cards[id].c; const evo = /進化/.test(cc.t || "") || (n.cards[id].under || []).length > 0; const sa = kid && (() => { try { return (boardStats(n)[id] || { kws: new Set() }).kws.has("スピードアタッカー"); } catch { return false; } })(); if ((legi && evo) || (kid && (evo || sa))) n.cards[id] = { ...n.cards[id], tap: true }; });
       }
     }
