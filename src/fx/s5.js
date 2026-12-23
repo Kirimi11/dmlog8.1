@@ -257,6 +257,8 @@ const HEADS = [
   // ---- 呪文を唱えた・カードを使った時 ----
   [/^(?:プレイヤー|どちらかのプレイヤー|いずれかのプレイヤー)が呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true })],
   [/^プレイヤーがクリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "any", noncr: true })],
+  // 中途半端の点検 28：「水またはマジックの呪文」（祭前音愛 ユルフワ）：文明か、種族（マジック）
+  [/^(?:自分が、?)?(?:自分の)?((?:光|水|闇|火|自然))またはマジックの呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: [m[1]], orRace: "マジック", fromHand: false })],
   [/^(?:自分が、?)?(?:自分の)?((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を(自分の手札から|自分の手札または墓地から)?唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHand: m[2] === "自分の手札から" })],
   [/^自分の手札または墓地から((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHG: true })], // 続き12：邪眼皇アレクサンドルIII世
   [/^自分(?:が|の)、?多色の呪文を唱えた時/, () => ({ ev: "use", who: "me", spell: true, multi: true })],
@@ -412,6 +414,8 @@ export function s5Watchers(card) {
     }
     // 「そのクリーチャーを墓地から出す」（破壊されたクリーチャー）
     if (d.ev === "destroyed" && /^そのクリーチャーを(?:自分の)?墓地から(?:バトルゾーンに)?出す。?$/.test(body)) steps = [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, thatPick: true, cond: "その（破壊された）クリーチャー" }];
+    // 中途半端の点検 28：「このクリーチャーを自分の手札から出してもよい」は手札で働く
+    if (!d.zone && !zone && steps.length === 1 && steps[0].k === "self" && steps[0].to === "battle" && /^このクリーチャーを(?:自分の)?手札から(?:バトルゾーンに)?出(?:す|してもよい)。?$/.test(body)) d.zone = "hand";
     if (!steps.length) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
     out.push({ ...d, f, zone: d.zone || zone, once, turn, pfx, text: l0, steps });
@@ -681,14 +685,15 @@ export function s5Use(s0, info, ctx) {
   const spell = info.spell || (!!c && /呪文/.test(c.t || "") && !isCr(c));
   const tama = !!c && /タマシード/.test(c.t || "") && !isCr(c);
   const noncr = !!c ? !isCr(c) || spell : spell;
-  (s0.z.battle || []).forEach((w) => {
-    if (!live(s0, w) || w === info.id) return;
+  // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
+  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" }))].forEach(({ w, z }) => {
+    if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
-      if (d.ev !== "use" || (d.zone && d.zone !== "battle") || !turnOk(d, ctx)) return;
+      if (d.ev !== "use" || (d.zone || "battle") !== z || !turnOk(d, ctx)) return;
       if (d.who === "me" && info.who !== "me") return;
       if (d.spell && !spell && !(d.tama && tama)) return;
       if (d.noncr && !noncr) return;
-      if (d.civs && !(c && (c.c || []).some((v) => d.civs.includes(v)))) return;
+      if (d.civs && !(c && ((c.c || []).some((v) => d.civs.includes(v)) || (d.orRace && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.orRace))))))) return;
       if (d.multi && !(c && (c.c || []).length > 1)) return;
       if (d.fromHand && info.fromHand === false) return;
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
