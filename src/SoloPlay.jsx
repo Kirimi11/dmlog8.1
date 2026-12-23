@@ -75,6 +75,7 @@ import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount } from ".
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
 import { powDieAt } from "./fx/c20.js"; // 続き20
+import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -6193,8 +6194,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           { k: "usecard", src: id, to: "grave", mode: "spell", label: "代わりのコスト", fixed: ae.pay },
         ], "alt")]) });
     }
-    for (const [i, a] of altCosts(c).entries())
+    for (const [i, a] of altCosts(c).entries()) {
+      if (a.cond && condEval(a.cond, id) === false) continue; // 担当 idle-B：「自分のマナゾーンにカードが4枚以上あれば」（強瀾怒闘 キューブリック）
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
+    }
+    // 担当 idle-B：盤面の《DS電融 ザ＝デッドNEXT》「自分がカードを使う時、そのコストを支払うかわりに自分のマナゾーンにある水のカード、火のカード、自然のカードをそれぞれ2枚ずつタップしてもよい」
+    //   《龍覇 ザ＝デッドマン》「コストを支払ってクリーチャーを召喚する時または呪文を唱える時、〜光・水・闇・火・自然のカードをそれぞれ1枚ずつタップしてもよい」
+    //   多色のカードは1枚で1つの文明ぶんだけ（1枚ずつタップ）。手札から使うときだけ出す
+    if (zoneOf(st, id) === "hand" && !(vs && vsTurn === "opp"))
+      st.z.battle.forEach((b) => {
+        const bc = st.cards[b];
+        if (b === id || !bc.up || !bc.c || (bc.seal || []).length) return;
+        const p = manaTapPay(bc.c);
+        if (!p) return;
+        const sf = spellFaceOf(c);
+        const faces = [...(!sp ? [false] : []), ...(sp || sf ? [true] : [])].filter((asSp) => asSp || p.kinds === "any" || isCreature(c));
+        faces.forEach((asSp) => {
+          const a = manaTapAlt(p, asSp, bc.n);
+          if (!altFeasible({ id, a }, st)) return;
+          out.push({ key: `mtap${b}${asSp ? "s" : "c"}`, title: `《${bc.n}》の能力：マナの${a.what}をタップして${asSp ? "唱える" : isCreature(c) ? "召喚" : "使う"}`, note: "コストを支払うかわりに（多色のカードは1枚で1つの文明ぶん）", free: true, run: () => startAlt(id, a) });
+        });
+      });
     // 担当 s6：「このクリーチャーを[水(5)]支払って召喚してもよい」・《プリン＆リュウセイ》の「自分のクリーチャーを[光/水/闇/火/自然(5)]支払って」（src/fx/s6.js）
     try {
       s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, s6alt: alt, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, o.spell ? spellTo(c) : "battle", o.spell ? "spell" : "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 magnum：呪文の[水/闇/火(4)]支払いも // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
@@ -10503,7 +10523,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const altActName = (a) => ({ hand: "手札に戻す", grave: a.from === "hand" ? "捨てる" : a.from === "battle" ? "破壊する" : "墓地に置く", tap: "タップする", manaTap: "タップしてマナゾーンに置く", bottom: "山札の下に置く", hyper: "超次元ゾーンに置く", show: "相手に見せる", mana: "マナゾーンに置く", deckShuf: "山札に加えてシャッフル" })[a.act]; // 続き14：show・mana
   // 「手札に戻す」→「手札に戻して」
   const teForm = (t) => t.replace(/する$/, "して").replace(/戻す$/, "戻して").replace(/置く$/, "置いて").replace(/捨てる$/, "捨てて");
-  const altSummary = (a) => (a.from2 ? `${ZN[a.from]}と${ZN[a.from2]}から${a.what}を${a.n}つずつ${altActName(a)}` : `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`);
+  const altSummary = (a) => (a.groups ? `${a.what}を1つずつ${altActName(a)}` : a.from2 ? `${ZN[a.from]}と${ZN[a.from2]}から${a.what}を${a.n}つずつ${altActName(a)}` : `${a.from === "grave" ? "墓地の" : a.from === "hand" ? "手札の" : a.from === "mana" ? "マナの" : ""}${a.other ? "他の" : ""}${a.tapped ? "タップしている" : ""}${a.what}を${a.sum ? `コストの合計${a.sum}以上` : `${a.n}${ALT_UNIT(a)}`}${altActName(a)}`);
   const startAlt = (id, a, resume) => {
     const from = zoneOf(live.current, id);
     if (from !== "use") change(`《${live.current.cards[id].n}》を使うゾーンへ（代わりのコストで${a.spell ? "唱える" : "出す"}）`, (s) => place(s, id, "use"));
@@ -10512,7 +10532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const altGrp = (a, x, s0) => (a.groups || []).findIndex((g) => (s0.z[g.z] || []).includes(x) && (!g.f || (s0.cards[x] && s0.cards[x].c && matchFilter(g.f, s0.cards[x].c))));
   const altCands = (au, s0 = st) => {
     const { id, a } = au;
-    if (a.groups) return [...new Set(a.groups.map((g) => g.z))].flatMap((z) => s0.z[z] || []).filter((x) => x !== id && altGrp(a, x, s0) >= 0); // 続き16：いくつかのゾーンから1つずつ（テラ・スザーク・ウコン大丸）
+    if (a.groups) return [...new Set(a.groups.map((g) => g.z))].flatMap((z) => s0.z[z] || []).filter((x) => x !== id && altGrp(a, x, s0) >= 0 && !(a.untapped && s0.cards[x].tap)); // 続き16：いくつかのゾーンから1つずつ（テラ・スザーク・ウコン大丸）。担当 idle-B：マナをタップするならアンタップのものだけ
     return [...s0.z[a.from], ...(a.from2 ? s0.z[a.from2] : [])].filter((x) => { // from2：2つ目のゾーン（卍夜の降凰祭：バトルゾーンと墓地から2つずつ。担当 a 12回目）
       if (x === id) return false;
       const c = s0.cards[x];
@@ -10523,14 +10543,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   };
   // 代わりのコストを払えるか（戻す・捨てる対象が足りているか）。足りなければ、誘発してもすぐに取り消す
+  // 担当 idle-B：種類ごとに1つずつ（ニクジール・ブッシャーなど）。カード x が種類 gi に入れるか
+  const altFits = (a, s0) => (x, gi) => { const g = a.groups[gi]; return (s0.z[g.z] || []).includes(x) && (!g.f || (s0.cards[x] && s0.cards[x].c && matchFilter(g.f, s0.cards[x].c))); };
   const altFeasible = (au, s0 = live.current) => {
     const pool = altCands(au, s0);
+    if (au.a.groups) return altGrpFeasible(pool, au.a.groups, altFits(au.a, s0));
     if (au.a.sum) return pool.reduce((n, m) => n + (costOf(s0.cards[m].c) || 0), 0) >= au.a.sum;
     if (au.a.from2) return pool.filter((m) => s0.z[au.a.from].includes(m)).length >= au.a.n && pool.filter((m) => s0.z[au.a.from2].includes(m)).length >= au.a.n2;
     return pool.length >= (au.a.n || 1);
   };
   const altProgress = (au) => {
     const { a, chosen } = au;
+    if (a.groups) return { ok: altGrpFull(chosen, a.groups, altFits(a, st)), text: `選んだ ${chosen.length}／${a.groups.length}（${a.groups.map((g) => g.label).join("・")}を1つずつ）` }; // 担当 idle-B
     if (a.sum) {
       const t = chosen.reduce((n, m) => n + (costOf(st.cards[m].c) || 0), 0);
       return { ok: t >= a.sum, text: `選んだカードのコストの合計 ${t}／${a.sum}以上` };
@@ -10558,9 +10582,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
     })();
-    const names = chosen.map((m) => (s0.cards[m].up || a.from !== "shield" ? `《${s0.cards[m].n}》` : "シールド")).join("");
-    change(`代わりのコスト：${names}を${altActName(a)}`, (s) =>
-      chosen.forEach((m) => {
+    const names = chosen.map((m) => (s0.cards[m].up || !s0.z.shield.includes(m) ? `《${s0.cards[m].n}》` : "シールド")).join(""); // 担当 idle-B：種類ごとのときもシールドは名前を出さない
+    // 担当 idle-B：「シャッフルしてから山札の下に置いて」（鬼ヶ邪王 ジャオウガ・ゼロ）は選んだ順ではなく、まぜた順で置く
+    const order = a.shuf ? [...chosen].sort(() => Math.random() - 0.5) : chosen;
+    change(`代わりのコスト：${names}を${a.shuf ? "シャッフルしてから" : ""}${altActName(a)}`, (s) =>
+      order.forEach((m) => {
         if (a.act === "tap") s.cards[m] = { ...s.cards[m], tap: true };
         else if (a.act === "show") { /* 続き14：見せるだけ */ }
         else if (a.act === "manaTap") place(s, m, "mana", { tap: true });
@@ -19656,7 +19682,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const { id, a, chosen } = altUse;
           const cands = altCands(altUse);
           const pr = altProgress(altUse);
-          const full = !a.sum && !a.from2 && chosen.length >= a.n;
+          const full = !a.sum && !a.from2 && chosen.length >= (a.groups ? a.groups.length : a.n);
+          const gBad = (m) => !!a.groups && !altGrpOk([...chosen, m], a.groups, altFits(a, st)); // 担当 idle-B：同じ種類を2つは選べない
           const zFull = (m) => !!a.from2 && (st.z[a.from].includes(m) ? chosen.filter((y) => st.z[a.from].includes(y)).length >= a.n : chosen.filter((y) => !st.z[a.from].includes(y)).length >= a.n2);
           return (
             <div style={{ marginTop: 8, padding: 8, borderRadius: 10, border: `1.5px solid ${P.accent}`, background: P.tray }}>
@@ -19671,19 +19698,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 </div>
               </div>
               <div style={{ fontSize: 11.5, color: P.sub, margin: "6px 0 4px" }}>
-                {ZN[a.from]}{a.from2 ? `と${ZN[a.from2]}` : ""}から{a.what}を選んでください（タップで選択）
+                {a.groups ? `${a.what}を1つずつ` : `${ZN[a.from]}${a.from2 ? `と${ZN[a.from2]}` : ""}から${a.what}を`}選んでください（タップで選択）
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {cands.map((m) => {
                   const on = chosen.includes(m);
-                  const dis = !on && (full || zFull(m));
+                  const dis = !on && (full || zFull(m) || gBad(m));
                   return (
                     <div
                       key={m}
                       onClick={() => !dis && setAltUse({ ...altUse, chosen: on ? chosen.filter((x) => x !== m) : [...chosen, m] })}
                       style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : dis ? 0.35 : 0.8 }}
                     >
-                      {a.from === "shield" && !st.cards[m].up ? <CardBack w={50} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />}
+                      {st.z.shield.includes(m) && !st.cards[m].up ? <CardBack w={50} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />}
                       {a.sum && (
                         <span style={{ position: "absolute", top: 2, left: 2, background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{costOf(st.cards[m].c) || 0}</span>
                       )}
