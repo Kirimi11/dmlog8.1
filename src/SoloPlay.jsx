@@ -6934,6 +6934,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const kami = /ブシドー・スピリット/.test(wc.n || "") && s0.z.battle.some((g) => g !== w && s0.cards[g] && s0.cards[g].cross === aid && /カミカゼ・スピリット/.test(s0.cards[g].n || ""));
       eqAtkWatchers(wc.c).forEach((d) => effs.push(mkEff(w, wc.n, d.steps.map((y) => (kami && y.k === "self" && y.atk && y.to === "grave" ? { k: "note", text: "《風刃 カミカゼ・スピリット》もクロスしているので、墓地に置かれるかわりにバトルゾーンにとどまる", ifPrev: y.ifPrev } : { ...y, src: y.atk ? aid : w })), "attack", { id: aid })));
     });
+    // 中途半端の点検 C：《轟剣 レイジング・ザックス》「これをクロスしたクリーチャーが、各ターンはじめてゴッドを攻撃する時、これをクロスしたクリーチャーをアンタップする」
+    if (s0.atk && s0.atk.id === aid && s0.atk.target === "creature" && vs && oppSnapRef.current && typeof oppCard === "function") {
+      const tb = (oppSnapRef.current.battle || [])[s0.atk.tidx];
+      const tc = tb && tb.n ? oppCard(tb.n) : null;
+      if (tc && matchFilter({ word: "ゴッド" }, tc, "battle"))
+        s0.z.battle.forEach((w) => {
+          const wc = s0.cards[w];
+          if (!wc || wc.cross !== aid || wc.up === false || !wc.c || (wc.seal || []).length || !/(?:^|\n)これをクロスしたクリーチャーが、?各ターンはじめてゴッドを攻撃する時、これをクロスしたクリーチャーをアンタップする/.test(String(wc.c.e || "").normalize("NFKC"))) return;
+          const key = `zax:${aid}:${s0.turn}:${vsTurn === "opp" ? "o" : "m"}`;
+          if (allyOnceRef.current[key]) return;
+          allyOnceRef.current[key] = 1;
+          effs.push(mkEff(w, wc.n, [{ k: "tapself", tap: false, may: false, src: w, cross: true }], "attack", { id: aid }));
+        });
+    }
     // 中途半端の点検 C：マナ武装の「攻撃する時、〜」（熱血龍 マスター・セブン：相手の「ブロッカー」を持つクリーチャーを1体破壊する）
     { const ac = s0.cards[aid]; const ma = ac && ac.up !== false && ac.c && !(ac.seal || []).length ? mArmSelfP1(ac.c, manaCivOf(s0)) : null; if (ma && ma.on && ma.atk) { const r = effectsOf({ ...ac.c, e: ma.atk }, "attack"); if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) effs.push(mkEff(aid, ac.n, r.steps.map((y) => ({ ...y, src: aid })), "attack", { id: aid })); } }
     // 中途半端の点検 12：「各ターン、はじめてクリーチャーが攻撃する時」（エルラ・ルージュ）・「各ターン、クリーチャーがはじめて自分以外のプレイヤーを攻撃する時」（サファイア・ペンダット）
