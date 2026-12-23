@@ -6575,6 +6575,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (dg) { let f = null; try { f = parseFilter(dg[1]); } catch { f = null; } if (f) Object.keys(res).forEach((id) => { if (matchFilter(f, s0.cards[id].c, "battle")) res[id].power *= 2; }); }
       });
     }
+    // 中途半端の点検 C：《大電導コンセント・バトラー》「OD−このターン、自分の光のクリーチャーと水のクリーチャーすべてのパワーは、相手のマナゾーンでタップされているカード1枚につき+1000される」
+    if (!(vs && vsTurn === "opp")) s0.z.battle.forEach((w) => {
+      const wc = s0.cards[w];
+      const om = wc && wc.up !== false && wc.c && !(wc.seal || []).length && wc.odT === s0.turn && String(wc.c.e || "").normalize("NFKC").replace(/[ \t\u3000]+/g, "").match(/(?:^|\n)OD[−\-]このターン、バトルゾーンにある自分の(光|水|闇|火|自然)のクリーチャーと(光|水|闇|火|自然)のクリーチャーすべてのパワーは、相手のマナゾーンでタップされているカード1枚につき\+(\d+)される/);
+      if (!om) return;
+      const tn = vs && oppSnapRef.current ? (oppSnapRef.current.mana || []).filter((m) => m && m.tap).length : 0;
+      if (tn) Object.keys(res).forEach((id) => { if (bzCivs(s0.cards[id].c).some((v) => v === om[1] || v === om[2])) res[id].power += +om[3] * tn; });
+    });
     s6PowGate(res); // 担当 s6：「パワーが6000以上の時、「W・ブレイカー」を得る」
     const gbN = oppGbN() + s0.z.battle.reduce((a, b) => a + (s0.cards[b].up && s0.cards[b].c ? globalBreakPlus(s0.cards[b].c) : 0), 0);
     if (gbN) Object.keys(res).forEach((id) => (res[id].bplus = (res[id].bplus || 0) + gbN));
@@ -10422,7 +10430,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       mana.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
       place(s, id, viaUse ? "use" : to === "under" ? "grave" : to, { evo: alt && alt.evo, summon: mode === "creature" && to === "battle", cast: mode === "spell" });
       // 鬼黒皇グレイテスト・ジャオウガ：召喚する時に選んだシールド（出た時に手札へ）
-      if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn }; // 408：どこから召喚したか（陰陽の舞）
+      if (mode === "creature") s.cards[id] = { ...s.cards[id], shPick: (alt && alt.shPick) || [], sumKill: (alt && alt.sumKill) || 0, sumFrom: fromZone, sumT: s.turn, odT: alt && alt.od && alt.od.length ? s.turn : null /* 中途半端の点検 C：O・ドライブで出したターン（大電導コンセント・バトラー） */ }; // 408：どこから召喚したか（陰陽の舞）
       s.useLog = { t: s.turn, ids: [...(s.useLog && s.useLog.t === s.turn ? s.useLog.ids || [] : []), id] }; // 409：このターンに実行したカード
       if (s.cards[id]) s.cards[id] = { ...s.cards[id], paidN: (mana || []).length }; // 578：使う時にマナゾーンでタップした枚数
       if (mode === "spell" && s.cards[id]) s.castN = { ...(s.castN || {}), [s.cards[id].n]: ((s.castN || {})[s.cards[id].n] || 0) + 1 }; // 414：このゲームで唱えた回数（名前ごと）
