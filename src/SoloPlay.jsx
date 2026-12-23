@@ -13963,6 +13963,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.k === "pick") {
       if (x.alt && fx.dest && fx.dest !== x.to) x = { ...x, to: fx.dest, tap: fx.dest === "mana" ? x.tap : false };
       // 何枚かまとめて出すうちに進化クリーチャーがあれば（メラベンチャー・ザ・ジョニーで手札のジョニーを出すなど）、1枚ずつ進化元を選んで出す
+      // 担当 evo-rare：まとめて出すうちの進化クリーチャー（NEO 以外）で、決まりに合う進化元がないものは出さない（元のゾーンに残る。総合ルール 801.1。いっしょに出るカードは進化元にできない）
+      if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
+        const noSrc = ids.filter((id) => {
+          const inf = evoInfo(st.cards[id].c);
+          if (!inf || inf.opt) return false;
+          const pool = evoPoolOf(st, id, inf, evoHost).filter((y) => !ids.includes(y) && evoMatch(inf, st.cards[y].c));
+          return !evoCanMeet(inf, pool.map((y) => ({ z: zoneOf(st, y), c: st.cards[y].c, under: (st.cards[y].under || []).length })));
+        });
+        if (noSrc.length) {
+          change(`${noSrc.map((id) => `《${st.cards[id].n}》`).join("")}は進化元にできるカードがないので出せない（元のゾーンに残る）`, () => {});
+          flash(`${noSrc.map((id) => `《${st.cards[id].n}》`).join("")}は進化元がないので出せません`, 3500);
+          ids = ids.filter((id) => !noSrc.includes(id));
+          if (fxRef.current && fxRef.current.mAll) fxRef.current = { ...fxRef.current, mAll: fxRef.current.mAll.filter((id) => !noSrc.includes(id)) };
+          if (!ids.length) {
+            fxRef.current = { ...fxRef.current, moved: [] };
+            return fxNext();
+          }
+        }
+      }
       if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
         const ev1 = ids.find((id) => evoInfo(st.cards[id].c));
         if (ev1 != null) {
