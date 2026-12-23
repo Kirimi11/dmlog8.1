@@ -1,0 +1,174 @@
+// CSシミュレーターを端末の外（GitHub Actions）で回す道具（2026-12-23）。アプリと同じ計算（src/csSim.js）・同じリストの当て方・同じ本物のCPU対戦。
+//   node tools/cssim-run.mjs gather <分布.json>                      → リストを集めて DECKS 行に出す（DUEL HUB は api/dhub.js と同じ読み方）
+//   node tools/cssim-run.mjs games <分布.json> <shard> <shards> <数> → 人数の積の大きい組から、shard 番目の組を1試合ずつ（GAME 行）。先に npx vite build と playwright
+//   node tools/cssim-run.mjs sim <分布.json> <ログ…>                → ログの DECKS・GAME 行から相性を作り、CS を回して表にする＋相手のデッキ読みの当たり方
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { matchArch, simulate, hashSig, addCsGame, recOf, winProb, coverage, swissRounds, defaultCut, parseDist } from "../src/csSim.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const [mode, distF, ...rest] = process.argv.slice(2);
+const dist = parseDist(fs.readFileSync(distF, "utf8"));
+const normCard = (s) =>
+  (s || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+    .replace(/[\s《》「」『』〈〉＜＞<>・･·•∙=＝\-‐－ー―〜~、。,.!！?？'‘’"“”〝〟´`()（）[\]【】{}/／\\:：;；#＃&＆★☆♪…‥*＊+＋_|｜]/g, "");
+const sig = (cards) => [...cards].map((c) => `${c.n}×${+c.q || 0}`).sort().join("|"); // buildReal.js の deckSig と同じ
+const tot = (cs) => cs.reduce((n, x) => n + x.q, 0);
+
+async function gather() {
+  const cards = JSON.parse(fs.readFileSync(path.join(root, "public/cards.json"), "utf8"));
+  const by = new Map(cards.map((c) => [normCard(c.n), c.n]));
+  const resolve = (list) => {
+    const agg = new Map();
+    list.forEach(({ n, q }) => {
+      let hit = by.get(normCard(n));
+      if (!hit) {
+        const k = normCard(String(n).split(/[/／]/)[0]);
+        const hs = k.length >= 3 ? cards.filter((c) => normCard(c.n).startsWith(k)) : [];
+        if (hs.length === 1) hit = hs[0].n;
+      }
+      if (hit) agg.set(hit, Math.min(4, (agg.get(hit) || 0) + q));
+    });
+    const cs = [...agg].map(([n, q]) => ({ n, q }));
+    let t = tot(cs);
+    for (const x of [...cs].sort((a, b) => b.q - a.q)) while (t < 40 && x.q < 4) x.q++, t++;
+    return t === 40 ? cs : null;
+  };
+  const tier = JSON.parse(fs.readFileSync(path.join(root, "public/tier-lists.json"), "utf8"));
+  const cands = tier.decks.map((d) => ({ name: d.archetype, cards: d.cards, pri: 2, src: "tier", slug: d.key }));
+  const out = dist.decks.map((d) => {
+    const m = matchArch(d.name, cands);
+    return { ...d, list: m ? { name: m.cand.name, cards: m.cand.cards, src: "tier" } : null };
+  });
+  const miss = out.filter((d) => !d.list).map((d) => d.name);
+  const { default: handler } = await import("../api/dhub.js");
+  for (let i = 0; i < miss.length; i += 8) {
+    let j = null;
+    await handler({ query: { names: miss.slice(i, i + 8).join(",") } }, { setHeader() {}, status: () => ({ json: (x) => (j = x) }) });
+    Object.entries((j && j.found) || {}).forEach(([n, f]) => {
+      const cs = resolve(f.cards.filter((c) => c.zone === "main").map((c) => ({ n: c.name, q: c.q })));
+      const d = out.find((x) => x.name === n);
+      if (cs && d) d.list = { name: f.arch, cards: cs, src: "dhub", from: f.from };
+    });
+  }
+  console.log("DECKS " + JSON.stringify(out));
+  return out;
+}
+
+async function games(decks, shard, shards, limit) {
+  const ts = decks.filter((d) => d.list);
+  const pairs = [];
+  for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) if (sig(ts[i].list.cards) !== sig(ts[j].list.cards)) pairs.push([ts[i], ts[j], ts[i].count * ts[j].count]);
+  pairs.sort((a, b) => b[2] - a[2]);
+  const mine = pairs.filter((_, k) => k % shards === shard).slice(0, limit);
+  fs.writeFileSync(
+    path.join(root, "dist/bot.html"),
+    `<!doctype html><meta charset="utf-8"><body style="margin:0;display:flex"><script>
+window.__botStart = async (id, a, b) => {
+  const add = (deck, pid) => { localStorage.setItem("dmlog_cpu_job", JSON.stringify({ pass: "cpu:" + id, cards: deck.cards, deckName: "CPU：" + deck.name })); const f = document.createElement("iframe"); f.src = "/?cpu=1&cpupid=" + pid + "&cpufast=1"; f.style.cssText = "width:390px;height:844px;border:0"; document.body.appendChild(f); };
+  add(a, id + "a");
+  for (let i = 0; i < 120; i++) { await new Promise((r) => setTimeout(r, 500)); const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (r && r.seats.p1) break; }
+  add(b, id + "b");
+};
+window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (!r) return null; const w = r.log.find((m) => m.t === "won" || m.t === "lost"); return { n: r.log.length, t: w ? w.t : "", from: w ? String(w.from) : "", seats: JSON.stringify(r.seats).slice(0, 200) }; };
+</script></body>`
+  );
+  const port = 4180 + shard;
+  const srv = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "preview", "--port", String(port), "--strictPort"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise((ok) => (srv.stdout.on("data", (d) => /Local/.test(String(d)) && ok()), setTimeout(ok, 8000)));
+  const { chromium } = await import("playwright");
+  try {
+    for (let g = 0; g < mine.length; g++) {
+      const [x, y] = mine[g];
+      const [a, b] = g % 2 ? [y, x] : [x, y];
+      const br = await chromium.launch({ headless: true });
+      const pg = await (await br.newContext({ viewport: { width: 800, height: 900 } })).newPage();
+      await pg.goto(`http://127.0.0.1:${port}/bot.html`, { waitUntil: "domcontentloaded", timeout: 90000 });
+      const id = "cs" + g + Date.now().toString(36);
+      await pg.evaluate(([id, a, b]) => window.__botStart(id, a, b), [id, { name: a.name, cards: a.list.cards }, { name: b.name, cards: b.list.cards }]);
+      const t0 = Date.now();
+      let st = null;
+      let last = -1;
+      let lastAt = Date.now();
+      while (Date.now() - t0 < 360000) {
+        await pg.waitForTimeout(2000);
+        st = await pg.evaluate((id) => window.__botEnd(id), id).catch(() => null);
+        if (!st) continue;
+        if (st.n !== last) (last = st.n), (lastAt = Date.now());
+        if (st.t || Date.now() - lastAt > 75000) break;
+      }
+      // 勝ち：「won」を送った側・「lost」を送った側の相手
+      let win = null;
+      if (st && st.t) {
+        const fromA = st.from.endsWith(id + "a") || st.from === id + "a" || st.from === "p1";
+        win = (st.t === "won") === fromA ? "a" : "b";
+      }
+      console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, raw: st && `${st.t}:${st.from}`, sec: Math.round((Date.now() - t0) / 1000) })}`);
+      await br.close().catch(() => {});
+    }
+  } finally {
+    srv.kill();
+  }
+}
+
+function sim(decks, logs) {
+  let bench = { pairs: {} };
+  logs.forEach((l) => {
+    const g = JSON.parse(l.slice(5));
+    bench = addCsGame(bench, g.ha, g.hb, g.win);
+  });
+  const types = decks.map((d) => ({ name: d.name, count: d.count, cards: d.list ? d.list.cards : null, h: d.list ? hashSig(sig(d.list.cards)) : "" }));
+  const pm = (a, b) => (!types[a].h || !types[b].h || types[a].h === types[b].h ? 0.5 : winProb(recOf(bench, types[a].h, types[b].h)));
+  const rows = simulate(types, pm, { runs: 3000, cut: dist.finalists || defaultCut(dist.players), rounds: swissRounds(dist.players) });
+  const cov = coverage(types, bench, 1);
+  console.log(`相性：${cov.games}試合・測った組 ${cov.pct}%（人数の重みつき）`);
+  rows.forEach((r, k) => console.log(`${k + 1}. ${r.name}（${r.count}人）優勝${r.champ}回・1人あたり${r.rate}%・決勝進出${Math.round((r.top / 3000) * 10) / 10}人・実際の決勝${decks[r.i].finals}人`));
+  // 相手のデッキ読み：見えたカード k 枚から型を当てられるか（今週のサンプルだけ ↔ CSのリストも入れる）。cpu.js の predictType と同じ点のつけ方
+  const tier = JSON.parse(fs.readFileSync(path.join(root, "public/tier-lists.json"), "utf8")).decks.map((d) => ({ type: d.archetype, names: new Set(d.cards.map((x) => x.n)) }));
+  const cs = decks.filter((d) => d.list).map((d) => ({ type: d.name, names: new Set(d.list.cards.map((x) => x.n)), sig: sig(d.list.cards) }));
+  const guess = (seen, ds) => {
+    const r = ds.map((d) => {
+      const hits = seen.filter((n) => d.names.has(n)).length;
+      return { d, hits, score: hits / seen.length + hits * 0.05 };
+    }).sort((a, b) => b.score - a.score)[0];
+    return r && r.hits ? r.d : null;
+  };
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  [3, 5].forEach((k) => {
+    let base = 0;
+    let more = 0;
+    let n = 0;
+    decks.filter((d) => d.list).forEach((d) => {
+      const pool = d.list.cards.flatMap((x) => Array(x.q).fill(x.n));
+      for (let t = 0; t < 200; t++) {
+        const seen = [...pool].sort(() => rnd() - 0.5).slice(0, k);
+        const truth = sig(d.list.cards);
+        const g1 = guess(seen, tier.map((x) => ({ ...x, sig: "" })));
+        const g2 = guess(seen, [...cs]);
+        // 正解：同じリスト（CS）か、サンプルの同じ型（名前が当たる）
+        const okTier = g1 && matchArch(d.name, [{ name: g1.type, cards: [{ n: "x", q: 1 }] }]);
+        base += okTier ? 1 : 0;
+        more += g2 && g2.sig === truth ? 1 : 0;
+        n++;
+      }
+    });
+    console.log(`相手のデッキ読み（見えたカード${k}枚）：サンプルだけ ${Math.round((base / n) * 1000) / 10}% → CSのリストも入れる ${Math.round((more / n) * 1000) / 10}%（${n}回）`);
+  });
+}
+
+if (mode === "gather") await gather();
+else if (mode === "games") {
+  const decks = await gather();
+  await games(decks, +rest[0], +rest[1], +rest[2]);
+} else if (mode === "sim") {
+  const text = rest.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  const dl = text.split("\n").find((l) => l.includes("DECKS "));
+  const decks = JSON.parse(dl.slice(dl.indexOf("DECKS ") + 6));
+  sim(decks, text.split("\n").filter((l) => l.includes("GAME ")).map((l) => l.slice(l.indexOf("GAME "))));
+}

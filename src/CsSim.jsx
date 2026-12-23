@@ -10,7 +10,7 @@ import { loadLeague } from "./envLeague.js";
 import { realGame, deckSig } from "./build/buildReal.js";
 import { propose } from "./cpuPropose.js";
 import {
-  READ_PROMPT, parseDist, parseDistText, matchArch, hashSig, loadCsBench, saveCsBench, addCsGame, recOf, winProb, nextCsJob, coverage,
+  READ_PROMPT, READ_SCHEMA, parseDist, parseDistText, matchArch, hashSig, loadCsBench, saveCsBench, addCsGame, recOf, winProb, nextCsJob, coverage,
   simulate, swissRounds, defaultCut, loadCs, saveCs, csDecksProposal,
 } from "./csSim.js";
 
@@ -47,12 +47,22 @@ function fill40(cards) {
   }
   return t === 40 ? cs : null;
 }
+// 画像を長い辺 1800 まで縮めて JPEG にする（文字は読めて、送る量は小さく）→ base64
 const b64 = (file) =>
   new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result).split(",")[1]);
-    r.onerror = rej;
-    r.readAsDataURL(file);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.9).split(",")[1]);
+    };
+    img.onerror = (e) => (URL.revokeObjectURL(url), rej(e));
+    img.src = url;
   });
 
 export default function CsSim({ onClose, myLists = [], profiles = [] }) {
@@ -100,7 +110,8 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
     setBusy("画像を読んでいます…");
     setMsg("");
     try {
-      const t = await callGeminiVision(key, await b64(file), file.type || "image/jpeg", READ_PROMPT, 3000);
+      // 考える分に出力の枠を使わせない（前は答えが途中で切れて読めないことがあった）・JSON の形を守らせる
+      const t = await callGeminiVision(key, await b64(file), "image/jpeg", READ_PROMPT, 8000, { thinkingConfig: { thinkingBudget: 0 }, responseMimeType: "application/json", responseSchema: READ_SCHEMA });
       const d = parseDist(t);
       if (!d) setMsg("画像からデッキの一覧を読めませんでした。下の欄に手で入れてください。");
       else start(d);
@@ -111,7 +122,8 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
   };
   const start = (d) => {
     put({ ...d, finalists: d.finalists || defaultCut(d.players), decks: d.decks.map((x) => ({ ...x, list: null })), results: null, per });
-    setMsg(`${d.decks.length}種類・${d.players}人を読みました。人数や名前がちがっていたら直してから「リストを集める」を押してください。`);
+    const gap = d.gap > 0 ? `画像の参加人数より${d.gap}人少なく読めています（読み落としがあれば足してください）。` : "";
+    setMsg(`${d.decks.length}種類・${d.players}人を読みました。${gap}人数や名前がちがっていたら直してから「リストを集める」を押してください。`);
   };
   const editDeck = (i, patch) => {
     const decks = cs.decks.map((d, k) => (k === i ? { ...d, ...patch } : d));
