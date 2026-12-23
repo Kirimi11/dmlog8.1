@@ -2,7 +2,7 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
-import { abare2P1, suishoAllP1 } from "./fx/p1.js"; // 並列 E
+import { abare2P1, suishoAllP1, krisOnP1, krisCostP1 } from "./fx/p1.js"; // 並列 E
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -794,7 +794,7 @@ function matShrink(file) {
 // 履歴の説明は、山札・シールドなど見えないところから手札に入れたカードの名前を伏せる
 // エスケープ・シールド・セイバーを持つか（効果文の行頭にあるキーワード）
 const hasKwLine = (c, w) => [c, ...((c && c.b) || [])].some((f) => f && f.e && new RegExp(`(?:^|\\n)\\s*${w}(?:\\s|$|[（(])`).test(String(f.e).normalize("NFKC")));
-const hasEscape = (c) => hasKwLine(c, "エスケープ");
+const hasEscape = (c) => hasKwLine(c, "エスケープ") || hasKwLine(c, "エスケープP'S"); // 並列 E：エスケープP'S（盾魂の精霊龍 エターガ・緑知銀 ジェンバン。P'S は同じ扱い：rules-notes）
 // 464：「自分のシールドがブレイクされる時、かわりに〜してもよい」：手札をN枚捨てる（グライス・メジキューラ・「雷光の聖騎士」）・自分のクリーチャーを1体タップする（逆転の使徒エストール）。inSh：表向きでシールドゾーンにある
 const discSaveN = (c, inSh) => {
   const e = String((c && c.e) || "").normalize("NFKC");
@@ -9553,8 +9553,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const mp2 = myP + mm.bonus - (am.foe || 0);
     // パワード・ブロッカー+N：ブロック中はパワー+N。∞パワーアタッカー：攻撃中は無限大
     const pbk = a.blocked === myId ? [...mine].reduce((t, k) => { const q = k.match(/^パワード・ブロッカー\+(\d+)/); return t + (q ? +q[1] : 0); }, 0) : 0;
-    const apX = am.inf ? Infinity : ap2;
-    const mpX = mm.inf ? Infinity : mp2 + pbk;
+    const krisB = krisOnP1(s0, oppSnapRef.current && oppSnapRef.current.battle, typeof oppCard === "function" ? oppCard : null); // 並列 E：クリス＝ゼ＝ブブ（コストで比べる）
+    const apX = krisB ? krisCostP1(typeof oppCard === "function" ? oppCard(a.by) : null) : am.inf ? Infinity : ap2;
+    const mpX = krisB ? krisCostP1(s0.cards[myId].c) : mm.inf ? Infinity : mp2 + pbk;
     // 文明スレイヤー（自然・光スレイヤーなど）：バトルした相手がその文明なら破壊。ゴッドスレイヤー：相手がゴッドなら破壊
     const atkCard = typeof oppCard === "function" ? oppCard(a.by) : null;
     const myCard = s0.cards[myId].c;
@@ -13954,8 +13955,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       let op = o && o.p != null ? o.p : oc ? parseInt(String(oc.p || "0").replace(/[^\d]/g, ""), 10) || 0 : 0; // 担当 qa5：let
       const bs = boardStats(s0)[fx.src];
       const mp0 = bs ? bs.power : 0;
-      const mp = mp0 - qa5CardMinus(oc) - qa6OppTeamMinus(oppSnap, oppCard, ids[0]); // 担当 qa5：バトルする時の相手のパワー-N／担当 qa6：相手の場のローズ・キャッスルなど
-      op = op - qa5BattleMinus(s0, fx.src); // 担当 qa5
+      const krisE = krisOnP1(s0, oppSnap && oppSnap.battle, oppCard); // 並列 E：クリス＝ゼ＝ブブ
+      const mp = krisE ? krisCostP1(s0.cards[fx.src] && s0.cards[fx.src].c) : mp0 - qa5CardMinus(oc) - qa6OppTeamMinus(oppSnap, oppCard, ids[0]); // 担当 qa5：バトルする時の相手のパワー-N／担当 qa6：相手の場のローズ・キャッスルなど
+      op = krisE ? krisCostP1(oc) : op - qa5BattleMinus(s0, fx.src); // 担当 qa5 // 並列 E：クリス＝ゼ＝ブブ
       if (!s0.z.battle.includes(fx.src)) {
         flash("このクリーチャーがバトルゾーンにないので、バトルしません", 3000);
         return fxNext();

@@ -645,3 +645,11 @@ export function suishoAllP1(s0) {
   return (s0.z.battle || []).some((b) => { const c = s0.cards[b]; if (!c || c.up === false || !c.c || (c.seal || []).length) return false; const m = String(c.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*水晶武装(\d+)[:：]自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば、自分のマナゾーンにある裏向きのカードは全ての文明を持つ/); return !!m && dn >= +m[2]; });
 }
 HANDLED_P1.push(/^水晶武装\d+[:：]自分のマナゾーンに裏向きのカードが\d+枚以上あれば、自分のマナゾーンにある裏向きのカードは全ての文明を持つ$/); // 並列 E：水晶の頂天の玉座（SoloPlay の mCivs）
+// 《「異形」の頂天 クリス＝ゼ＝ブブ》「クリーチャーは、パワーではなくコストの大きさを比べてバトルする」：自分か相手のバトルゾーンにあるか（oppBattle：相手の盤面の送り。oppCard：名前→カード）
+const KRIS_RX = /(?:^|\n)\s*クリーチャーは、?パワーではなくコストの大きさを比べてバトルする/;
+export function krisOnP1(s0, oppBattle, oppCard) {
+  const mine = !!s0 && !!s0.z && (s0.z.battle || []).some((b) => { const c = s0.cards[b]; return c && c.up !== false && c.c && !(c.seal || []).length && KRIS_RX.test(String(c.c.e || "").normalize("NFKC")); });
+  return mine || (Array.isArray(oppBattle) && typeof oppCard === "function" && oppBattle.some((o) => { const c = o && o.n ? oppCard(o.n) : null; return !!c && !(o.seal || o.sl) && KRIS_RX.test(String(c.e || "").normalize("NFKC")); }));
+}
+export const krisCostP1 = (c) => parseInt(c && c.k, 10) || 0; // バトルで比べるコスト
+HANDLED_P1.push(/^クリーチャーは、?パワーではなくコストの大きさを比べてバトルする$/); // 並列 E：クリス＝ゼ＝ブブ（SoloPlay の vsBattle・効果のバトル、a_run の fxaOact・fightOwn）
