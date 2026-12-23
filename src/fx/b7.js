@@ -160,6 +160,11 @@ export function extra_b7(s0) {
     return [{ k: "fxb7", op: "repl", kind: "allMana", text: "このターン、このカード以外のカードが自分の墓地に置かれる時、かわりにタップしてマナゾーンに置く" }];
   if (/^このターン、自分のクリーチャーが破壊される時、墓地に置かれるかわりにバトルゾーンにとどまる。?$/.test(s))
     return [{ k: "fxb7", op: "repl", kind: "stay", text: "このターン、自分のクリーチャーが破壊される時、かわりにバトルゾーンにとどまる" }];
+  // 担当 idle-B：《剛勇霊騎エシャロット》の OD（effects.js で言いかえたもの）：このターン使うかを聞いて、手札・バトルゾーンから墓地へ行く自分のカードをマナゾーンへ
+  if (/^このターン、手札またはバトルゾーンから墓地に置く自分のカードをかわりにマナゾーンに置く置換を使ってもよい。?$/.test(s)) {
+    const g = ++gidB7;
+    return [{ k: "ask", neg: false, text: "このターン、自分のカードを手札またはバトルゾーンから墓地に置く時、かわりにマナゾーンに置く（置換を使う）", g }, { k: "fxb7", op: "repl", kind: "hbMana", ig: g, text: "このターン、手札・バトルゾーンから墓地に置く自分のカードは、かわりにマナゾーンへ" }];
+  }
   // 担当 idle-B：《ポキラ》「種族を1つ選ぶ。このターン、その種族のクリーチャーが破壊される時、墓地に置くかわりに自分の手札に戻す」（選んだ種族で読み直したもの）
   //   どちらのプレイヤーのクリーチャーにも効く（相手のクリーチャーは持ち主の手札へ。対戦では盤面の送りの b7Rw で相手の画面が置換する）
   if ((m = s.match(/^このターン、(.{1,30}?)のクリーチャーが破壊される時、墓地に置くかわりに(?:自分の|持ち主の)?手札に戻す。?$/)) && !/その|選んだ/.test(m[1]) && !parseFilter(m[1]).loose)
@@ -313,6 +318,7 @@ export function b7Repl(s, key, id, from, to, o, isCr) {
   for (const r of s.b7R) {
     if (r.k !== key) continue;
     if (r.kind === "crMana" && from === "battle" && to === "grave" && isCr) return { to: "mana", tap: false, msg: `《${r.by}》の効果で、《${card.n}》は墓地に置くかわりにマナゾーンへ` };
+    if (r.kind === "hbMana" && to === "grave" && (from === "hand" || from === "battle")) return { to: "mana", tap: false, msg: `《${r.by}》の効果で、${from === "hand" ? `《${card.n}》（手札）` : `《${card.n}》`}は墓地に置くかわりにマナゾーンへ` }; // 担当 idle-B：エシャロット
     if (r.kind === "raceHand" && from === "battle" && to === "grave" && isCr && card && card.c && b7RaceFits(r.w, card.c)) return { to: "hand", tap: false, msg: `《${r.by}》の効果で、《${card.n}》は墓地に置くかわりに手札へ` }; // 担当 idle-B：ポキラ
     if (r.kind === "stay" && from === "battle" && to === "grave" && isCr) return { stay: true, msg: `《${r.by}》の効果で、《${card.n}》は破壊されるかわりにバトルゾーンにとどまる` };
     if (r.kind === "allMana" && to === "grave" && from !== "grave" && id !== r.ex) {
