@@ -824,6 +824,7 @@ export function zoneUseS1(card) {
 // → { race, civ }（問わないもの）か null。effects.js の evoMatch が使う
 export function evoAnyS1(c) {
   if (!c) return null;
+  if (c._evoAny) return c._evoAny; // 中途半端の点検 21：ほかのカードが与える（クロスギア・オーラ・KUMPU-外套膝92。SoloPlay の evoAnyApply）
   const e = [c, ...(c.b || [])].map((f) => String((f && f.e) || "")).join("\n").normalize("NFKC");
   const m = e.match(/(?:^|\n)\s*(?:[A-Z]{2}\s*[−\-―]\s*)?(?:この(?:クリーチャー|タマシード)の上に、?(?:自分の)?(?:どの|どんな|好きな)(種族|文明)の(?:NEOクリーチャーまたは)?進化クリーチャーを置いてもよい|(?:どの|どんな|好きな)(種族|文明)の進化クリーチャーを、?この(?:クリーチャー|タマシード)の上に置いてもよい)/);
   if (!m) return null;

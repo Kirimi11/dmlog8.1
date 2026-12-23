@@ -1,6 +1,6 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1, handGrantRulesP1, xgAtkBanP1 as xgb } from "../src/fx/p1.js";
-import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1, handGrantRulesP1, xgAtkBanP1 as xgb, evoAnyGrantP1 } from "../src/fx/p1.js";
+import { parseCond, matchCond, parseFilter, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 import { oppEnterC4, oppAtkC4 } from "../src/fx/c4.js";
 let ng = 0;
@@ -107,6 +107,12 @@ const e = (n) => findCard(n).e;
   ok(handGrantRulesP1(e("偽神殺しのツラトゥストラ")).length === 2, "ツラトゥストラ：2つ");
   ok(handGrantRulesP1(e("勝熱百覇 モモキングReVo"))[0].ab === "キリフダッシュ[火/自然(2)]", "モモキングReVo：キリフダッシュのコストを残す");
   ok(xgb(findCard("ボルシャック・ドラゴン"), { newNoDragon: true }).player, "ドラゴンではないクリーチャーは出たターンに攻撃できない");
+}
+// 好きな種族として進化
+{
+  ok(evoAnyGrantP1(findCard("メガ・イノセントソード")).who === "cross" && evoAnyGrantP1(findCard("KUMPU-外套膝92")).civ, "クロスギア・KUMPU");
+  const info = evoInfo(findCard("聖剣炎獣バーレスク")), base = findCard("アクア・ハルカス");
+  ok(!evoMatch(info, base) && evoMatch(info, { ...base, _evoAny: { race: true, civ: false } }), "好きな種族なら進化できる");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);

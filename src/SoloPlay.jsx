@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -2033,6 +2033,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (abs.length) s.cards[id] = { ...x, c: { ...x.c, e: `${x.c.e || ""}\n${abs.join("\n")}`, _hgOrg: x.c, _hgAdd: abs } };
     });
   };
+  // 中途半端の点検 21：ほかのカードが与える「好きな種族（文明）であるかのように進化」（c._evoAny。もとは _eaOrg）
+  const evoAnyUndo = (s) => Object.keys(s.cards).forEach((id) => { const x = s.cards[id]; if (x && x.c && x.c._eaOrg) s.cards[id] = { ...x, c: x.c._eaOrg }; });
+  const evoAnyApply = (s) => {
+    const live0 = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
+    const gs = live0.map((b) => ({ b, g: evoAnyGrantP1(s.cards[b].c) })).filter((x) => x.g);
+    if (!gs.length) return;
+    s.z.battle.forEach((id) => {
+      const x = s.cards[id];
+      if (!x || !x.c || x.up === false || !isCreature(x.c)) return;
+      const hit = gs.filter(({ b, g }) => (g.who === "cross" && s.cards[b].cross === id) || (g.who === "aura" && (s.cards[b].aura === id || s.cards[b].on === id)) || g.who === "all" || (g.who === "self" && b === id));
+      if (!hit.length) return;
+      const ea = { race: hit.some((h) => h.g.race), civ: hit.some((h) => h.g.civ) };
+      s.cards[id] = { ...x, c: { ...x.c, _evoAny: ea, _eaOrg: x.c } };
+    });
+  };
   const civAddApply = (s) => {
     const rules = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && isCreature(s.cards[b].c)).flatMap((b) => [s.cards[b].c, ...(s.cards[b].c.b || [])].flatMap((f) => civAddRulesP1((f && f.e) || "")));
     if (!rules.length) return;
@@ -2290,11 +2305,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
+    evoAnyUndo(n);
     hgUndo(n);
     civAddUndo(n);
     tamaCreFix(n);
     civAddApply(n);
     hgApply(n);
+    evoAnyApply(n);
     // 中途半端の点検 9：《銀界の守護者ル・ギラ・レシール》「進化クリーチャーはタップされた状態でバトルゾーンに出る」（どちらの場でも）・相手の《その子供、凶暴につき》「相手の進化クリーチャーと相手の「スピードアタッカー」を持つクリーチャーはすべて、バトルゾーンにタップして置く」
     {
       const nw = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].c && !n.cards[id].tap && isCreature(n.cards[id].c));
