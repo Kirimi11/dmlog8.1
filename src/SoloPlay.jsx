@@ -8434,6 +8434,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         if (m.broke > 0) queue(allyBrkC5(live.current).map((d) => mkEff(d.src, d.name, d.steps, "allybrk"))); // 担当 c（4回目）：自分のクリーチャーがシールドをブレイクした時（src/fx/c5.js）
       }
+      // 中途半端の点検 26：《熱血龍 ガイシュカク》「自分のクリーチャーがそのターンはじめてブロックされた時、そのクリーチャーをアンタップする」
+      if (m.blocked && wid0 != null && live.current.z.battle.includes(wid0)) {
+        const L1 = live.current, tk = `${L1.turn}:${vsTurnRef.current || "me"}`;
+        const gs = L1.z.battle.find((b) => L1.cards[b].up !== false && L1.cards[b].c && !(L1.cards[b].seal || []).length && /(?:^|\n)自分のクリーチャーがそのターンはじめてブロックされた時、そのクリーチャーをアンタップする/.test(String(L1.cards[b].c.e || "").normalize("NFKC")));
+        if (gs != null && !((L1.blkFirst || {})[tk] || []).includes(wid0)) change(`《${L1.cards[gs].n}》の効果：はじめてブロックされた《${L1.cards[wid0].n}》をアンタップする`, (s) => { s.blkFirst = { [tk]: [...((s.blkFirst || {})[tk] || []), wid0] }; if (s.z.battle.includes(wid0)) s.cards[wid0] = { ...s.cards[wid0], tap: false }; });
+      }
       // 攻撃してブロックされなかった時（シールドをブレイクした・とどめの攻撃）
       if (!m.blocked && !m.battle && wid0 && opt.auto && live.current.z.battle.includes(wid0)) startFx(wid0, "unblk");
       if (!m.blocked && !m.battle && wid0 && live.current.z.battle.includes(wid0)) s5AtkFx("unblk", { id: wid0 }); // 担当 s5
