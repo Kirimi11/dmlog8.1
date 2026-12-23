@@ -247,6 +247,8 @@ const HEADS = [
   [/^いずれかの墓地にカードが置かれた時/, () => ({ ev: "gin" })],
   // 手が空いた時の点検 3：《最高学府 インテリエイル》「山札以外のゾーンから自分の手札に呪文が加えられた時、それをコストを支払わずに唱えてもよい」
   [/^山札以外のゾーンから自分の手札に呪文が加えられた時/, () => ({ ev: "nd2h", spell: true })],
+  // 手が空いた時の点検 3：《ゲンム-MAX》「自分のシールドが1つシールドゾーンを離れるたび」（1つにつき1回）
+  [/^自分のシールドが1つシールドゾーンを離れるたび/, () => ({ ev: "shout" })],
   // 手が空いた時の点検 3：《墓地の儀》「カードを自分の墓地に置いた時、自分の墓地にカードが8枚以上あれば、この零龍星雲を〜リンクしてもよい」
   [/^カードを自分の墓地に置いた時/, () => ({ ev: "gin", each: true })],
   // 中途半端の点検 29：《霊神ゴウ》「カードを自分の墓地から手札に戻した時」
@@ -318,7 +320,7 @@ export function s5Watchers(card) {
         continue;
       }
     }
-    if (!/時、|に、|に(?:カード|自分|この|バトル|相手|それら)|時、|場合、|ときは、|時に/.test(l0)) continue;
+    if (!/時、|に、|に(?:カード|自分|この|バトル|相手|それら)|時、|場合、|ときは、|時に|離れるたび、/.test(l0)) continue; // 離れるたび：手が空いた時の点検 3（ゲンム-MAX）
     if (handledElsewhere(l0, card)) continue;
     if (/^(?:(?:P'S|V)?覚醒リンク|合体龍解)\s*[:：−\-―]\s*自分のターンのはじめに、[^\n]*?(?:《[^》]+》(?:と|、)?)+があれば、[^\n]*?裏返しリンクさせる。?$/.test(l0)) continue; // 続き13：ターンのはじめの覚醒リンクは effects の【AWLINK】（start）で処理する（二重に出さない）
     let l = l0;
@@ -543,6 +545,7 @@ export function s5Hits(prev, n, ctx) {
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
   const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
+  const shOut = outOf("shield"); // 手が空いた時の点検 3
   const nd2h = into("hand").filter((id) => !(prev.z.deck || []).includes(id) && Object.values(prev.z || {}).some((zz) => (zz || []).includes(id)) && n.cards[id] && n.cards[id].c && /呪文/.test(n.cards[id].c.t || "") && !isCr(n.cards[id].c)); // 手が空いた時の点検 3
   const disc = into("grave").filter((id) => (prev.z.hand || []).includes(id)); // 中途半端の点検 29：手札から直接墓地へ（唱えた呪文は使うゾーンを通るので入らない）
   const b2db = outOf("battle").filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && i >= dk.length - 3 && !(prev.z.deck || []).includes(id); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
@@ -558,7 +561,7 @@ export function s5Hits(prev, n, ctx) {
   rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
-  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length && !nd2h.length) return out;
+  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length && !nd2h.length && !shOut.length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
     if (!onceOk(d, `s5:${w}:${i}:${tk}`, mem)) return;
@@ -612,6 +615,9 @@ export function s5Hits(prev, n, ctx) {
             push(w, d, i, x, n);
           });
           if (d.alsoUnder) underG.forEach((x) => (!d.f || fOk(d.f, prev.cards[x].c)) && push(w, d, i, x, n));
+          break;
+        case "shout":
+          shOut.forEach(() => push(w, d, i, null));
           break;
         case "nd2h":
           nd2h.forEach((x) => push(w, d, i, x));
