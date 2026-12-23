@@ -14495,6 +14495,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fx && !fx.steps.length && fx.wait.length) {
       const kw = kitOn() ? kitWaitRank : () => 0; // 担当 sousei：創世竜ループ中は「下に置く」を先に
       const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || kw(a) - kw(b) || cpuDeclRank(a) - cpuDeclRank(b) /* 担当 strig */ || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
+      if (kitOn()) try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.log = [...(G.log || []).slice(-150), `${s0.turn}:wait ${fx.wait.map((e) => `${e.kind}:${String(e.name || "").slice(0, 4)}`).join(",")} > ${best.kind}`]; } catch { /* ignore */ } // 担当 sousei：確かめる用
       setWaitSel(null);
       fxResolve(best.key);
       return pause(600);
@@ -14503,6 +14504,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // オーラを付ける：GR召喚できればGR召喚して付ける（ギガは2回）。できなければオーラの多いGRクリーチャーに付ける
       const ax = fx.steps[fx.i];
       // 担当 sousei：創世竜ループの選択（src/cpuLoopKit.js）。下に置く・トラップは自分の創世竜・アトランティスは相手のカードを戻す・破壊とブーストはしない
+      const kitSay = (t) => { try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.log = [...(G.log || []).slice(-150), `${s0.turn}:${t}`]; } catch { /* ignore */ } };
+      if (kitOn() && ax && r.kitFx !== `${fx.key}:${fx.i}`) { r.kitFx = `${fx.key}:${fx.i}`; kitSay(`fx ${String(fx.name || "").slice(0, 5)} ${ax.k}${ax.to ? ">" + ax.to : ""}${ax.either ? " either" : ""} btn[${btns().map((y) => y.t.slice(0, 8)).join(",")}]`); }
       if (ax && ax.k === "tuck") {
         const hs = [...document.querySelectorAll("[data-tuckhost]")].filter((d) => d.offsetParent !== null);
         const hostOf = (d) => s0.cards[d.dataset.tuckhost];
