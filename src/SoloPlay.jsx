@@ -384,7 +384,7 @@ const restrictionsOf = (s0, bs = null) => { // bs：boardStats（中途半端の
     const ac = s0.cards[s0.atk.id];
     if (ac.up && ac.c && !(ac.seal || []).length && /(?:^|\n)\s*このクリーチャーの(?:アタック|攻撃)中、相手はクリーチャーをバトルゾーンに出せない/.test(String(ac.c.e || "").normalize("NFKC"))) out.push({ w: "opp", t: "相手はクリーチャーをバトルゾーンに出せない", s: ac.n, u: null, c: "" });
     // 中途半端の点検 1：ほかの「このクリーチャーの攻撃中、相手は〜できない」（暴突の虹幻・祝え！冥帝王 ダイジュ・ディダノス・夢の弾丸 ジョリー・ザ・ジョニー）も攻撃中だけの制限に（src/fx/p1.js atkTimeRulesP1）
-    else if (ac.up && ac.c && !(ac.seal || []).length) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && isCreature(x.c)).map((x) => parseInt(x.c.k, 10) || 0)).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
+    else if (ac.up && ac.c && !(ac.seal || []).length) atkTimeRulesP1(ac.c, s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up && x.c && [x.c, ...(x.c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) /* 中途半端の点検 29：ここは部品の外なので isCreature が使えない */).map((x) => parseInt(x.c.k, 10) || 0)).forEach((t) => out.push({ w: "opp", t, s: ac.n, u: null, c: "" }));
   }
   // 518：《「　」の頂天 クリス＝タブラ＝デ》「自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない」：いまの裏向きの枚数で決める
   s0.z.battle.forEach((id) => {
@@ -6048,6 +6048,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
       if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
+      // 中途半端の点検 29：《D2Y ヨー・サーク》「自分のマナゾーンにあるコスト1のクリーチャーを召喚してもよい」（コストは支払う）
+      { const ys = zNow === "mana" && isCreature(c) && !sp && st.z.battle.find((b) => { const x = st.cards[b]; const m = x && x.up !== false && x.c && !(x.seal || []).length && String(x.c.e || "").normalize("NFKC").match(/(?:^|\n)自分のマナゾーンにあるコスト(\d+)(以下)?のクリーチャーを召喚してもよい/); return m && (m[2] ? (parseInt(c.k, 10) || 0) <= +m[1] : (parseInt(c.k, 10) || 0) === +m[1]); });
+        if (ys != null) out.push({ key: "ysark", zone: true, zp: true, spell: false, cost: k, title: `マナゾーンから召喚（コスト${k}）`, note: `《${st.cards[ys].n}》の能力`, free: false, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: k, fromZone: true, zp: true }) });
+      }
       // 自分の効果で、マナゾーン・墓地・シールドゾーンから使う（「このクリーチャーを自分のマナゾーンから召喚してもよい」など）。コストは支払う
       selfZoneUse(c).forEach((u, ui) => {
         if (!u.zones.includes(zNow) || (zNow === "shield" && card.up === false && vs)) return;
