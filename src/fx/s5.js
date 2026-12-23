@@ -10,7 +10,7 @@
 import { modesA15 } from "./a15.js"; // 担当 a15
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
 import { s1Watchers, pfxStepsS1 } from "./s1.js";
-import { oppEnterC4Run } from "./c4.js";
+import { oppEnterC4Run, oppEnterC4 } from "./c4.js";
 import { redirS2 } from "./s2.js"; // 手が空いた時の点検 A
 
 const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
@@ -869,7 +869,7 @@ export function s5OppEnterCard(c) {
   const ls = String(c.e).normalize("NFKC").split("\n").map((l) => l.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim());
   const got = [];
   ls.forEach((l) => {
-    for (const [re, to] of OENTER) if (re.test(l)) return got.push(l.replace(re, to));
+    for (const [re, to] of OENTER) if (re.test(l)) { if (oppEnterC4({ n: c.n, t: c.t || "クリーチャー", e: l }).length) return; return got.push(l.replace(re, to)); } // 並列 F：元の文のまま c4 が読める行は SoloPlay の oppEnterC4Ref が処理するので、ここでは読まない（2回誘発しないように）
   });
   const r = got.length ? { ...c, e: got.join("\n"), b: [] } : null;
   oeCache.set(c.e, r);
