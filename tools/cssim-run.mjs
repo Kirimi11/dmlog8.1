@@ -79,7 +79,7 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
 </script></body>`
   );
   const port = 4180 + shard;
-  const srv = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "preview", "--port", String(port), "--strictPort"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const srv = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((ok) => (srv.stdout.on("data", (d) => /Local/.test(String(d)) && ok()), setTimeout(ok, 8000)));
   const { chromium } = await import("playwright");
   try {
@@ -88,7 +88,15 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       const [a, b] = g % 2 ? [y, x] : [x, y];
       const br = await chromium.launch({ headless: true });
       const pg = await (await br.newContext({ viewport: { width: 800, height: 900 } })).newPage();
-      await pg.goto(`http://127.0.0.1:${port}/bot.html`, { waitUntil: "domcontentloaded", timeout: 90000 });
+      for (let k = 0; ; k++) {
+        try {
+          await pg.goto(`http://127.0.0.1:${port}/bot.html`, { waitUntil: "domcontentloaded", timeout: 90000 });
+          break;
+        } catch (e) {
+          if (k >= 5) throw e;
+          await new Promise((r) => setTimeout(r, 5000));
+        }
+      }
       const id = "cs" + g + Date.now().toString(36);
       await pg.evaluate(([id, a, b]) => window.__botStart(id, a, b), [id, { name: a.name, cards: a.list.cards }, { name: b.name, cards: b.list.cards }]);
       const t0 = Date.now();

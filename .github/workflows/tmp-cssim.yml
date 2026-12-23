@@ -20,3 +20,4 @@ jobs:
       - run: npx vite build
       - run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 4 12
+# retry
