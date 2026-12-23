@@ -93,3 +93,45 @@ export function bmSpecPJ(w0) {
   const m = String(w0 || "").replace(/、$/, "").match(/^自分の、?([^、。]{1,16}?)とマナゾーンにある\1(?:・カード)?$/);
   return m ? { zones: [{ side: "me", zone: "battle" }, { side: "me", zone: "mana" }], f: { text: m[1], words: [m[1]] }, tap: false } : null;
 }
+
+// 12-24 環境J：ミリオンブレイブ・カイザー（G・G・G）「自分の手札が1枚以下で、自分の《ミリオンブレイブ・カイザー》がなければ」・
+//   百万超邪 クロスファイア（G・ゼロ）「自分の墓地にクリーチャーが6体以上あり、自分の《百万超邪 クロスファイア》がバトルゾーンになければ」
+//   前は2つ続いた条件が読めず「手で確認」になっていた → 条件の文の配列（すべて満たす）か null。condEval で1つずつ確かめる
+export function condPartsPJ(t0) {
+  const t = String(t0 || "").normalize("NFKC").trim().replace(/[。]$/, "");
+  const m = t.match(/^([^、。]{2,40}?(?:以下|以上|未満))で、(.{2,60})$/) || t.match(/^([^、。]{2,40}?)あり、(.{2,60})$/);
+  if (!m || !/(?:あれば|なければ|なら|いれば)$/.test(m[2])) return null;
+  return [/(?:以下|以上|未満)$/.test(m[1]) && t.startsWith(m[1] + "で、") ? m[1] + "なら" : m[1] + "あれば", m[2]];
+}
+
+// 12-24 環境J：龍V王 Q.E.D.「その中から、異なるカードタイプを持つカードを好きな数選び、手札に加える」
+//   前は条件がなく（loose）、同じカードタイプを何枚でも選べた。選んだカードのカードタイプが重ならないか（ツインパクトは両方の面のタイプ）
+const TYPE_RX_PJ = /クリーチャー|呪文|タマシード|クロスギア|フィールド|オーラ|G城|城|ウエポン|フォートレス|ルール・プラス/g;
+export function typesPJ(c) {
+  const s = new Set();
+  for (const f of [c, ...((c && c.b) || [])]) for (const w of String((f && f.t) || "").match(TYPE_RX_PJ) || []) s.add(w === "G城" ? "城" : w);
+  return s;
+}
+export function difTypeOkPJ(cards) {
+  const seen = new Set();
+  for (const c of cards) {
+    const ts = typesPJ(c);
+    for (const t of ts) if (seen.has(t)) return false;
+    ts.forEach((t) => seen.add(t));
+  }
+  return true;
+}
+
+// 12-24 環境J：烈火大聖 ソンクン「このクリーチャーが攻撃する時、または自分のクリーチャーが破壊された時、次のうちいずれか1つを選ぶ」
+//   攻撃する時は読めていたが、「自分のクリーチャーが破壊された時」が leaveWatchers に読めず落ちていた → 破壊された時の分の文
+export const atkOrLeavePJ = (l) => String(l || "").replace(/^このクリーチャーが攻撃する時、または(?=自分の[^、。]*?が(?:バトルゾーンを)?(?:離れた|破壊された)時、)/, "");
+
+// 12-24 環境J：デス・ザ・ロストの黒像「自分のターンの終わりに、次のうち、このゲーム中、このタマシードの効果でまだ選んでいないものを1つ選ぶ」
+//   前は選んだものを覚えず、毎ターン同じもの（相手のシールドを墓地へ）を選べ、最後の「自分はゲームに負ける」に行かなかった
+export const MD_ONCE_PJ = /このゲーム中、この(?:タマシード|カード|クリーチャー|呪文)の効果で(?:まだ)?選んでいない/;
+// x：modes の手順、used：選んだ選択肢の番号 → 選べる選択肢（選んだ時に番号を覚える mdmark を先頭に付ける）。当てはまらなければ null
+export function mdOncePJ(x, sid, used) {
+  if (!x || x.k !== "modes" || !MD_ONCE_PJ.test(x.text || "") || !Array.isArray(x.options)) return null;
+  const u = new Set(used || []);
+  return x.options.map((o, oi) => (u.has(oi) ? null : { ...o, steps: [{ k: "mdmark", sid, oi }, ...(o.steps || [])] })).filter(Boolean);
+}

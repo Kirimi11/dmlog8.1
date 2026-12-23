@@ -1,7 +1,7 @@
 // 手が空いた時の点検 J（12-24 環境J：下位・マイナー大会のデッキ）のテスト（node tools/pJ-test.mjs）
 import fs from "node:fs";
-import { mugenGrantPJ, soulCardPJ, addOnPJ, freeDrawC4PJ, btoDrawEachPJ, atkTRedPJ, atkTCountPJ, lastBurstBarePJ, bmSpecPJ } from "../src/fx/pJ.js";
-import { effectsOf, selfReductions, matchFilter, parseFilter, matchCond, evoCountReduce, hyperPair } from "../src/effects.js";
+import { mugenGrantPJ, soulCardPJ, addOnPJ, freeDrawC4PJ, btoDrawEachPJ, atkTRedPJ, atkTCountPJ, lastBurstBarePJ, bmSpecPJ, condPartsPJ, typesPJ, difTypeOkPJ, mdOncePJ } from "../src/fx/pJ.js";
+import { leaveWatchers, parseIf, effectsOf, selfReductions, matchFilter, parseFilter, matchCond, evoCountReduce, hyperPair } from "../src/effects.js";
 import { costStatics } from "../src/fx/s3.js";
 import { s7Rules, s7CondAll } from "../src/fx/s7.js";
 import { s4Repl, s4BreakTo } from "../src/fx/s4.js";
@@ -99,6 +99,41 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
 {
   const r = evoCountReduce(F("轟䡛合体 ゴルギーオージャー"));
   ok(r && r.per === 2 && r.min === 3, "ゴルギーオージャー：コストは3より下がらない");
+}
+// ミリオンブレイブ・カイザー（G・G・G）・百万超邪 クロスファイア（G・ゼロ）：2つ続いた条件
+{
+  const a = condPartsPJ("自分の手札が1枚以下で、自分の《ミリオンブレイブ・カイザー》がなければ");
+  ok(a && a[0] === "自分の手札が1枚以下なら" && a[1] === "自分の《ミリオンブレイブ・カイザー》がなければ", "ミリオンブレイブ：条件を2つに");
+  const b = condPartsPJ("自分の墓地にクリーチャーが6体以上あり、自分の《百万超邪 クロスファイア》がバトルゾーンになければ");
+  ok(b && b[0] === "自分の墓地にクリーチャーが6体以上あれば" && /バトルゾーンになければ$/.test(b[1]), "クロスファイア：条件を2つに");
+  ok(b && !!parseIf("自分の墓地にクリーチャーが6体以上") && !!parseIf("自分の《百万超邪 クロスファイア》がバトルゾーンに"), "クロスファイア：それぞれ読める");
+  ok(!condPartsPJ("自分のマナゾーンにカードが5枚以上あれば"), "condPartsPJ：1つだけの条件");
+  ok(/const ps = condPartsPJ\(text\)/.test(src), "condEval で使う");
+}
+// 龍V王 Q.E.D.：異なるカードタイプ
+{
+  const tw = F("呪烏竜 ACE-Curase／繁栄の鏡");
+  ok(typesPJ(tw).has("クリーチャー") && typesPJ(tw).has("呪文"), "Q.E.D.：ツインパクトは両方のタイプ");
+  ok(difTypeOkPJ([F("ヤッタレマン"), F("AND・スパーク"), F("アロマの海幻")]), "Q.E.D.：クリーチャー・呪文・タマシード");
+  ok(!difTypeOkPJ([F("ヤッタレマン"), F("アクア・ティーチャー")]), "Q.E.D.：クリーチャー2枚は選べない");
+  ok(!difTypeOkPJ([tw, F("AND・スパーク")]), "Q.E.D.：ツインパクトと呪文は重なる");
+  ok(/異なるカードタイプを持つカード\$\/\.test\(x\.cond/.test(src), "Q.E.D.：選ぶ画面で見る");
+}
+// デス・ザ・ロストの黒像：このゲーム中まだ選んでいないもの
+{
+  const md = ((effectsOf(F("デス・ザ・ロストの黒像"), "end") || {}).steps || []).find((x) => x.k === "modes");
+  const a = mdOncePJ(md, "c1", []);
+  ok(a && a.length === 4 && a[0].steps[0].k === "mdmark" && a[0].steps[0].oi === 0, "黒像：はじめは4つ");
+  const b = mdOncePJ(md, "c1", [0, 2]);
+  ok(b && b.length === 2 && b[0].steps[0].oi === 1 && /負ける/.test(b[1].text), "黒像：選んだものは出ない");
+  ok(!mdOncePJ({ k: "modes", text: "次のうちいずれか1つを選ぶ。", options: [] }, "c1", []), "mdOncePJ：ふつうの選択肢");
+  ok(/x\.k === "mdmark"/.test(src), "黒像：mdmark を処理する");
+}
+// 烈火大聖 ソンクン：自分のクリーチャーが破壊された時も
+{
+  const w = leaveWatchers(F("烈火大聖 ソンクン"));
+  ok(w.length === 1 && w[0].destroy && w[0].steps[0].k === "modes" && w[0].steps[0].options.length === 4, "ソンクン：破壊された時の選択肢");
+  ok(((effectsOf(F("烈火大聖 ソンクン"), "attack") || {}).steps || [])[0].k === "modes", "ソンクン：攻撃する時はそのまま");
 }
 console.log(ng ? `pJ NG ${ng}` : "pJ OK");
 process.exit(ng ? 1 : 0);

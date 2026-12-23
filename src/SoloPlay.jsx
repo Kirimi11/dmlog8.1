@@ -13,7 +13,7 @@ import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担�
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
 import { loseEvoPI, loseEvoOkPI } from "./fx/pI.js"; // 12-24 環境：手が空いた時の点検 I
-import { mugenGrantPJ, soulCardPJ, btoDrawEachPJ, atkTCountPJ } from "./fx/pJ.js"; // 12-24 環境J：手が空いた時の点検 J
+import { mugenGrantPJ, soulCardPJ, btoDrawEachPJ, atkTCountPJ, condPartsPJ, difTypeOkPJ, mdOncePJ } from "./fx/pJ.js"; // 12-24 環境J：手が空いた時の点検 J
 import { gsGrantP1, deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1, mArmSelfP1 } from "./fx/p1.js"; // 中途半端の点検
 import { unblkBrkP1 } from "./fx/p1.js"; // 並列 D
 import { manaTapSrcH, hyperAllCivH } from "./fx/p1.js"; // 並列 H：マナのかわりにタップするクリーチャー・旧パンドラ
@@ -13361,7 +13361,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } catch (e) {
       c = null;
     }
-    if (!c) return null;
+    if (!c) { // 12-24 環境J：「〜以下で、〜なければ」「〜あり、〜なければ」（ミリオンブレイブ・カイザー・クロスファイア）は1つずつ確かめる
+      const ps = condPartsPJ(text);
+      if (!ps) return null;
+      let unk = false;
+      for (const p of ps) { const r = condEval(p, id, s0); if (r === false) return false; if (r == null) unk = true; }
+      return unk ? null : true;
+    }
     try {
       const { lessNg, ...c1 } = c;
       return !!ifOk({ ...c1, neg: m[2] === "なければ" && !lessNg }, s0, { src: id });
@@ -13895,6 +13901,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         flash(`出せるハンターが墓地・マナゾーン・手札にないので、残り${nRest}回は飛ばしました`, 3500);
         i += nRest;
         continue;
+      }
+      // 12-24 環境J：デス・ザ・ロストの黒像「このゲーム中、このタマシードの効果でまだ選んでいないもの」：選んだ選択肢を覚えて、次からは出さない
+      if (x.k === "mdmark") {
+        change("効果：選んだ選択肢を覚える", (s) => { if (s.cards[x.sid]) s.cards[x.sid] = { ...s.cards[x.sid], mdUsed: [...(s.cards[x.sid].mdUsed || []), x.oi] }; });
+        steps.splice(i, 1);
+        continue;
+      }
+      if (x.k === "modes" && !x.mdDone) {
+        const sid = x.src != null ? x.src : f.src;
+        const mo = mdOncePJ(x, sid, live.current.cards[sid] && live.current.cards[sid].mdUsed);
+        if (mo) {
+          if (!mo.length) { steps.splice(i, 1); continue; }
+          steps[i] = { ...x, options: mo, mdDone: true, n: Math.min(x.n || 1, mo.length) };
+          continue; // 選べるものだけにした手順を、もう一度この場所から読む
+        }
       }
       // 続き17：「次の能力を順にひとつ使う」（静謐の啓き 真悠）：このカードで使った数を覚えて、次の1つだけ
       if (x.k === "seqmode") {
@@ -18116,7 +18137,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const zoneIds = (x.from === "under" ? (st.cards[fx.src] && st.cards[fx.src].under) || [] : [...(st.z[x.from] || []), ...qa5UnderIds(x, st) /* 担当 qa5：クリーチャーの下のカードも選べる（堕呪 エアヴォ） */, ...(x.from2 ? st.z[x.from2] || [] : []), ...(x.from3 ? st.z[x.from3] || [] : []), ...(x.from4 ? st.z[x.from4] || [] : []) /* 550 */]).filter((id) => !((x.other || (x.f && x.f.other)) && id === fx.src) && !(x.to === "cast" && (id === fx.src || id === x.src))); // 担当 c（7回目）：f.other（「他の」）も自分を除く。唱えている途中の呪文は、墓地にあっても選べない（目的不明の作戦が自分を何度も唱えて止まっていた）
                 const selCost = fx.sel.reduce((n, id) => n + (costOf(st.cards[id].c) || 0), 0);
                 // 担当 a（10回目）：「名前の異なる」：選んだカードと同じ名前のカードは選べない
-                const difHit = (id) => (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
+                const difHit = (id) => (/^異なるカードタイプを持つカード$/.test(x.cond || "") && !fx.sel.includes(id) && !!st.cards[id] && !difTypeOkPJ([...fx.sel, id].filter((y) => st.cards[y]).map((y) => st.cards[y].c))) /* 12-24 環境J：龍V王 Q.E.D.（カードタイプが重ならないものだけ） */ || (!!(x.f && x.f.difCost) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && costOf(st.cards[y].c) === costOf(st.cards[id].c))) /* 309：コストが異なる */ || (!!(x.difName || (x.f && x.f.difName)) && fx.sel.some((y) => y !== id && st.cards[y] && st.cards[id] && st.cards[y].n === st.cards[id].n)) || (!!x.difCiv && !fx.sel.includes(id) && !difCivFaceOk([...fx.sel, id].filter((y) => st.cards[y]).map((y) => difCivFaces(st.cards[y].c, civsOf, x.f && x.f.face ? (i) => faceHits(x.f, st.cards[y].c).includes(i) : null)))); // 担当 a（11回目）：difCiv＝各文明1枚ずつ
                 const evoInf = x.f && x.f.evoSrc && st.cards[fx.src] ? evoInfo(st.cards[fx.src].c) : null;
                 // 「それがすべて〜なら」：見ているカードが1枚でも条件に合わなければ選べない
                 const allNg = !!x.allOf && (!zoneIds.length || zoneIds.some((id) => !matchFilter(x.allOf, st.cards[id].c)));

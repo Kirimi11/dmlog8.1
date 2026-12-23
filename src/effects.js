@@ -44,7 +44,7 @@ import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそ�
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ } from "./fx/pJ.js"; // 12-24 環境J
+import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ, atkOrLeavePJ } from "./fx/pJ.js"; // atkOrLeavePJ：ソンクン（攻撃する時、または自分のクリーチャーが破壊された時） // 12-24 環境J
 import { s6Buffs, s6Per } from "./fx/s6.js";
 import { extra_qa5 } from "./fx/qa5.js"; // 担当 qa5
 import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
@@ -5355,7 +5355,8 @@ export function leaveWatchers(card) {
       continue;
     }
     // 中途半端の点検 28：「WS−」（ウェーブストライカー）・「相手のターン中に、」（命運の伝道師ラミエル）
-    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに1度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
+    // 12-24 環境J：烈火大聖 ソンクン「このクリーチャーが攻撃する時、または自分のクリーチャーが破壊された時」の破壊された時の分も読む
+    const m = atkOrLeavePJ(l).match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに1度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
     let [, ws, once, oppT, self, other, what, ev, body] = m;
     // 「それがこのターンはじめて破壊された自分のクリーチャーなら、」（音奏 アコルデ）：自分のクリーチャーすべてを見張るので、各ターンに1度と同じ
