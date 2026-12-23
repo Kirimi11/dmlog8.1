@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
+import { deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -3590,6 +3590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
+    if (opt.auto) entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => effs.push(...s5Mk(s5Use(n, { who: "me", id: x, c: n.cards[x].c, summon: true }, s5Ctx()), "summon"))); // 中途半端の点検 29：堕魔 ドゥベル（召喚した時・墓地で働く）
     entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => twA4(n, "summon", x, vs ? vsTurn === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "summon", { id: x })))); // 259：「このターン、自分のクリーチャーを召喚した時」
     // 担当 c（3回目）：「相手のターン中、自分の（他の）〜が出た時」（fx/c4.js の allyEnterOppC4。対戦の相手のターン中だけ）
     if (vs && vsTurn === "opp")
@@ -10312,6 +10313,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の呪文を唱えた時、唱えた後で墓地に置くかわりにマナゾーンに置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
     // 中途半端の点検 28：《絶望と反魂と滅殺の決断》「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」
     if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "grave" && /(?:^|\n)この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く/.test(String((live.current.cards[id].c && live.current.cards[id].c.e) || "").normalize("NFKC"))) to = "deckbottom";
+    // 中途半端の点検 29：《龍素記号wD サイクルペディア》「自分の墓地から呪文を唱えた後、墓地のかわりに山札の下に置く」
+    if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /(?:^|\n)自分の墓地から呪文を唱えた後、墓地のかわりに山札の下に置く/.test(String(x.c.e || "").normalize("NFKC")); })) to = "deckbottom";
     // 中途半端の点検 13：《龍素記号Cg ダイシャリン》「自分が唱える呪文は「チャージャー」を得る」（唱えた後、墓地のかわりにマナゾーンへ）
     if (mode === "spell" && to === "grave" && live.current.z.battle.some((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /(?:^|\n)自分が唱える呪文は「チャージャー」を得る/.test(String(x.c.e || "").normalize("NFKC")); })) to = "mana";
     // 常在2：超神龍バイラス・ゲイル「S・トリガーを使って自分の呪文を唱えたとき、その呪文を墓地に置くかわりに自分の手札に戻す」
@@ -20462,6 +20465,32 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </button>
                   );
                 })()}
+                {selFrom === "battle" && selCard.up !== false && !(selCard.seal || []).length && st.z.deck.length > 0 && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (() => {
+                  // 中途半端の点検 29：「自分のターン中、自分の山札の上から1枚目をいつでも見てもよい」「〜を自分の山札の上から召喚（使って）してもよい」
+                  const dt = deckTopPlayP1(selCard.c);
+                  if (!dt) return null;
+                  const top = st.z.deck[0];
+                  const tc = st.cards[top] && st.cards[top].c;
+                  if (!tc) return null;
+                  const sp = isSpell(tc) && !isCreature(tc);
+                  const p = dt.plays.find((x) => (x.how === "use" || isCreature(tc)) && (() => { try { return matchFilter(parseFilter(x.w), tc, "deck"); } catch { return false; } })());
+                  return (
+                    <>
+                      {dt.look && <div style={{ fontSize: 12, opacity: 0.8, margin: "4px 0" }}>山札の上：《{st.cards[top].n}》</div>}
+                      {p && (
+                        <button onClick={() => { setSel(null); useCard(top, sp ? "grave" : "battle", sp ? "spell" : "creature", p.free ? { label: "山札の上から", fromZone: true, cost: 0, free: true } : { label: "山札の上から", fromZone: true, zp: true }); }} style={sbtn(true)}>
+                          山札の上の《{st.cards[top].n}》を{sp ? "唱える" : /タマシード/.test(tc.t || "") && !isCreature(tc) ? "使う" : "召喚する"}{p.free ? "（コストを支払わない）" : "（コストを支払う）"}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
+                {selFrom === "battle" && selCard.up !== false && !(selCard.seal || []).length && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && /(?:^|\n)自分のターン中、呪文を1枚、自分の超次元ゾーンから唱えてもよい/.test(String(selCard.c.e || "").normalize("NFKC")) && (st.z.hyper || []).filter((h) => st.cards[h] && st.cards[h].c && isSpell(st.cards[h].c) && !isCreature(st.cards[h].c)).map((h) => (
+                  // 中途半端の点検 29：《円貫する演官 ギーガ》超次元ゾーンの呪文を唱える（コストは支払う）
+                  <button key={`gg${h}`} onClick={() => { setSel(null); useCard(h, "grave", "spell", { label: "超次元ゾーンから", fromZone: true, zp: true }); }} style={sbtn(true)}>
+                    超次元ゾーンの《{st.cards[h].n}》を唱える（コストを支払う）
+                  </button>
+                ))}
                 {selFrom === "battle" && lunaOf(selCard.c) && !st.oppAtk && !st.atk && !fx && (!vs || vsTurn === "me") && (
                   <button onClick={() => lunaEvo(sel)} style={sbtn(true)}>
                     ルナティック進化（《{lunaOf(selCard.c).to}》に・[{lunaOf(selCard.c).civs.join("/")}({lunaOf(selCard.c).cost})]）

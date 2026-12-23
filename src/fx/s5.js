@@ -232,6 +232,12 @@ const HEADS = [
   [/^このクリーチャーが、?自分のターン中はじめてタップされた時/, () => ({ ev: "tapn", selfOnly: true, max: 1, myTurn: true })],
   [/^これを装備したクリーチャーが各ターンはじめてタップした時/, () => ({ ev: "tapn", equip: true, max: 1 })],
   // ---- 破壊された時 ----
+  // 中途半端の点検 29：《マイケル・ギャンドル》「自分の魔導具が、破壊された時またはクリーチャーの下から自分の墓地に置かれた時」
+  [/^自分の(.{1,20}?)が、?破壊された時またはクリーチャーの下から自分の墓地に置かれた時/, (m) => ({ ev: "destroyed", what: m[1], alsoUnder: true })],
+  // 中途半端の点検 29：《霊神ゴウ》「カードを自分の墓地から手札に戻した時」
+  [/^カードを自分の墓地から手札に戻した時/, () => ({ ev: "g2h" })],
+  // 中途半端の点検 29：《堕魔 ドゥベル》「自分の魔導具クリーチャーを召喚した時または魔導具を持つ呪文を唱えた時」（墓地で働く）
+  [/^自分の(.{1,20}?)クリーチャーを召喚した時または(.{1,20}?)を持つ呪文を唱えた時/, (m) => ({ ev: "use", who: "me", sumRace: m[1], spellRace: m[2], zone: "grave" })],
   [/^自分の、?(他の)?(?:《([^》]+)》ではない)?(.{1,20}?)が(バトル中に)?破壊された時/, (m) => (/この|その|それ|相手/.test(m[3]) ? null : { ev: "destroyed", other: !!m[1], notName: m[2] || null, what: m[3], inBattle: !!m[4] })],
   // ---- 攻撃・ブロック ----
   [/^(?:相手の|相手)クリーチャーが(?:自分を|このクリーチャーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => ({ ev: "ounblk", toMe: /自分を/.test(m[0]) })],
@@ -262,6 +268,9 @@ const HEADS = [
   [/^(?:自分が、?)?(?:自分の)?((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を(自分の手札から|自分の手札または墓地から)?唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHand: m[2] === "自分の手札から" })],
   [/^自分の手札または墓地から((?:(?:光|水|闇|火|自然)(?:または|、)?)+)の呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, civs: m[1].split(/または|、/).filter(Boolean), fromHG: true })], // 続き12：邪眼皇アレクサンドルIII世
   [/^自分(?:が|の)、?多色の呪文を唱えた時/, () => ({ ev: "use", who: "me", spell: true, multi: true })],
+  // 中途半端の点検 29：「自分の手札から呪文を唱えた時」（龍素記号wD サイクルペディア・術英雄 チュレンテンホウ）・「いずれかのプレイヤーが自身の手札から呪文を唱えた時」（錬金魔砲 ロビン・チャンプ）
+  [/^(?:自分が、?)?自分の手札から呪文を唱えた時/, () => ({ ev: "use", who: "me", spell: true, fromHand: true })],
+  [/^いずれかのプレイヤーが、?自身の手札から呪文を唱えた時/, () => ({ ev: "use", who: "any", spell: true, fromHand: true })],
   [/^多色呪文が唱えられた時/, () => ({ ev: "use", who: "any", spell: true, multi: true })],
   [/^自分の呪文または他のタマシードを使った時/, () => ({ ev: "use", who: "me", spell: true, tama: true })],
   [/^自分がカードを実行した時/, () => ({ ev: "use", who: "me", any: true })],
@@ -383,7 +392,13 @@ export function s5Watchers(card) {
     else if (d.ev === "ostrig" && /^自分の手札から「S・トリガー」を持つカードをコストを支払わずに使ってもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー" }, cond: "「S・トリガー」を持つカード" }]; // 続き15：犯罪紳士 カンゼンクライム
     else if (d.ev === "ostrig" && /^自分の山札を見る。その中から「S・トリガー」を持つ呪文を1枚選び、山札をシャッフルした後、その呪文をコストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { kw: "S・トリガー", type: "呪文" }, cond: "「S・トリガー」を持つ呪文" }, { k: "shuffle" }]; // 続き15：聖帝エルサル・バルティス
     else if (d.ev === "use" && /^自分の山札を見る。その呪文と同じ名前の呪文を1枚選び、山札をシャッフルしてから、コストを支払わずに唱えてもよい。?$/.test(body)) steps = [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "cast", bottom: false, tap: false, f: { type: "呪文", nameThat: true }, cond: "唱えた呪文と同じ名前の呪文" }, { k: "shuffle" }]; // 続き15：ガロウズ・極楽・カイザー
-    else if (d.ev === "use" && /^それを墓地から手札に戻してもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "hand", f: {} }]; // 頂上縫合 ドギラディス勝3rd
+    // 中途半端の点検 29：唱えた呪文をもう一度、墓地からコストを支払わずに唱える（条件「〜枚以上あれば」つきも。相手の呪文は手で）
+    else if (d.ev === "use" && (bm13 = body.match(/^(?:(自分のマナゾーンに[^、。]+?枚以上あれば)、)?その呪文を(?:自分の|そのプレイヤーの)?墓地からコストを支払わずに唱えてもよい(?:。そうした場合、その後、その呪文を持ち主の墓地に置く)?。?$/))) {
+      const pk = { k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "cast", f: {} };
+      const ifs = bm13[1] ? parseBody(`${bm13[1]}、カードを1枚引く。`) : null;
+      steps = !bm13[1] ? [pk] : ifs && ifs[0] && ifs[0].k === "if" ? [ifs[0], { ...pk, ig: ifs[0].g }] : man(body);
+      d.recast = true;
+    } else if (d.ev === "use" && /^それを墓地から手札に戻してもよい。?$/.test(body)) steps = [{ k: "pick", from: "grave", thatPick: true, n: 1, upTo: true, may: true, to: "hand", f: {} }]; // 頂上縫合 ドギラディス勝3rd
     else if (d.ev === "use" && /^その呪文よりコストが小さいクリーチャーを1体、自分の手札からバトルゾーンに出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"], add: -1 } }, cond: "その呪文よりコストが小さいクリーチャー", onThat: true }]; // 賢犬の精霊龍 ロイヤルワン
     else if ((d.ev === "atked" || d.ev === "oatk") && /^自分の山札の上から1枚目をマナゾーンに置いてもよい。それが[^、。]{1,12}?なら、攻撃を中止する。?$/.test(body)) steps = bodySteps(body).map((y) => (y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き14：Dの森域 フィオナ・ザ・ハート
     else if (d.ev === "atk" && (bm13 = body.match(/^このターン、その攻撃クリーチャーに「([^」]+)」を与え、そのクリーチャーはバトル中、破壊されない。?$/))) steps = [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、このクリーチャーに「${bm13[1]}」を与え、このクリーチャーはバトル中、破壊されない`, power: 0, kws: [bm13[1]], bplus: 0, onThat: true }]; // 続き14：漲る混沌 ハッポウマントラ
@@ -495,6 +510,9 @@ export function s5Hits(prev, n, ctx) {
   const destroyed = outOf("battle").filter((id) => (n.z.grave || []).includes(id) && prev.cards[id] && prev.cards[id].up !== false && isCr(prev.cards[id].c));
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
+  const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
+  const zAll = (s) => Object.values(s.z || {}).flat();
+  const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
   // このターンの記録
   rec.manaIn += manaIn.length;
@@ -505,7 +523,7 @@ export function s5Hits(prev, n, ctx) {
   rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
-  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length) return out;
+  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
     if (!onceOk(d, `s5:${w}:${i}:${tk}`, mem)) return;
@@ -558,6 +576,10 @@ export function s5Hits(prev, n, ctx) {
             // 離れたカード自身の能力は、離れる前の盤面で（このクリーチャーが破壊された時は TRIG が読む）
             push(w, d, i, x, n);
           });
+          if (d.alsoUnder) underG.forEach((x) => (!d.f || fOk(d.f, prev.cards[x].c)) && push(w, d, i, x, n));
+          break;
+        case "g2h":
+          if (g2h.length) push(w, d, i, null);
           break;
         default:
           break;
@@ -687,11 +709,16 @@ export function s5Use(s0, info, ctx) {
   const tama = !!c && /タマシード/.test(c.t || "") && !isCr(c);
   const noncr = !!c ? !isCr(c) || spell : spell;
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
-  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" }))].forEach(({ w, z }) => {
+  [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if (d.ev !== "use" || (d.zone || "battle") !== z || !turnOk(d, ctx)) return;
       if (d.who === "me" && info.who !== "me") return;
+      // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
+      const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
+      if (info.summon) { if (!d.sumRace || !(c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace)))) return; }
+      else if (d.sumRace) { if (!(spell && c && rOf(c).some((r) => r.includes(d.spellRace)))) return; }
+      if (z === "grave" && !d.sumRace) return;
       if (d.spell && !spell && !(d.tama && tama)) return;
       if (d.noncr && !noncr) return;
       if (d.civs && !(c && ((c.c || []).some((v) => d.civs.includes(v)) || (d.orRace && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.orRace))))))) return;
@@ -700,6 +727,7 @@ export function s5Use(s0, info, ctx) {
       if (d.fromHG && !(info.from === "hand" || info.from === "grave")) return; // 続き12：手札または墓地から唱えた
       if (d.minCost && !(c && +c.k >= d.minCost)) return;
       if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
+      if (d.recast && info.who !== "me") return void out.push({ w, name: s0.cards[w].n, steps: man(`相手の${c ? `《${c.n}》` : "呪文"}を、相手の墓地からコストを支払わずに唱えてもよい（唱えた後は持ち主の墓地へ）`).map((y) => ({ ...y, src: w })), d, oppName: c ? c.n : null }); // 中途半端の点検 29
       const steps = bind(d.steps, w, d.fromHG || (info.who === "me" && d.steps.some((y) => y.thatPick || y.onThat || (y.f && y.f.nameThat))) ? info.id : null, s0).map((y) => (y.k === "manual" && info.who === "opp" && c ? { ...y, text: `（相手の《${c.n}》）${y.text}` } : y));
       out.push({ w, name: s0.cards[w].n, steps, d, oppName: info.who === "opp" && c ? c.n : null });
     });
