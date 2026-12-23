@@ -3,6 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## 12-23 環境デッキ・CSシミュレーター
+- 創世竜ループ・ループ学習（branch claude/cs-sim-read・未本番）：裏の試合（realGame）でも TopTier のまとめ（ループの手順つき）を入れる。山札6枚以下はマナからタマシードを実行しない。サンプルにループを付けて表示（tierSamples attachLoops / learnTierLoops）。リストがちがっても部品がそろえばループ（cpuGuide loopFor、改善の提案 looproute を入れた時だけ）。創世竜の組28試合：11勝17敗、ループ勝ちはまだ0 → 次はループを手順どおりに回す処理が要る。tools/looplearn-test.mjs。
 - CSシミュレーターの画像読み（branch claude/cs-sim-read・未本番）：FULLPOWER CS 型（上位5＋2列のその他・決勝の印）に対応。Gemini を考える枠なし＋JSONの形指定に、切れた答えも拾う。外で回す道具 tools/cssim-run.mjs（GitHub Actions で本物のCPU対戦48試合、平均57秒、全部決着）。相手のデッキ読み 43%→92%（3枚）。
 - CSシミュレーター（12-23 main に入れた・ユーザー「いいよ」。Vercel が1日の上限で公開を断った→次のデプロイで公開）：自己対戦・改善の提案と同じコードの場所に「CSシミュレーター」。分布の画像（Gemini）→リスト（サンプル・自分のデッキ・DUEL HUB〔api/dhub.js〕・AIの仮）→本物のCPU対戦で相性（dmlog_cs_bench、人数の多い組から、画面を開いている間だけ）→スイス式＋決勝トーナメントを何百回→優勝回数順。集めたリストを「相手のデッキを読む」に入れる案を改善の提案に（cpu.js knownDecks は入れた時だけ読む）。src/csSim.js・src/CsSim.jsx・tools/cssim-test.mjs。
 - 12-23 環境デッキ（Tier1〜2のサンプル）のバイク：レッドゾーン＝バイクの型でたまたま1位のデアリ型リストが入っていた。tools/tierlists/update.py の選び方を「その型の主流の形に近い入賞リスト」に変更（テスト付き）、branch claude/env-deck-bike で取り込み直し→レッドゾーンはリースバイク（12/21 ブックオフ枚方CS 優勝）に。12-23 本番（ユーザー「本番に入れて」）。
