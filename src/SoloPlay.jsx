@@ -6512,6 +6512,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (dm) { const rs = rc(cr); Object.keys(res).forEach((id) => { if (rc(id).some((r) => rs.includes(r))) res[id].power += +dm[1]; }); }
         if (isCreature(s0.cards[w].c) && /(?:^|\n)クロスギアをクロスしている自分のクリーチャーはすべて「スレイヤー」を得る/.test(tx(w))) Object.keys(res).forEach((id) => { if (live27.some((g) => s0.cards[g].cross === id)) res[id].kws.add("スレイヤー"); });
       });
+      // 中途半端の点検 28：《地神エメラルド・ファラオ》「このカードにリンクしているカード1枚につき、シールドをさらに1枚ブレイクする」
+      live27.forEach((w) => { if (res[w] && /(?:^|\n)このクリーチャーは、?このカードにリンクしているカード1枚につき、シールドをさらに1枚ブレイクする/.test(tx(w))) res[w].bplus = (res[w].bplus || 0) + Math.max(0, linkGrp(s0, w).size - 1); });
       live27.forEach((w) => {
         const cr = s0.cards[w].cross;
         if (cr != null && res[cr] && /(?:^|\n)これをクロスしたクリーチャーのパワーは2倍になる/.test(tx(w))) res[cr].power *= 2;

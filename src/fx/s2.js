@@ -325,7 +325,7 @@ export function oppTapInS2(l) {
 export function manaTapS2(card) {
   for (const s of sentsS2(card)) {
     let m;
-    if (/^相手のカードは、?(?:マナゾーンとバトルゾーンに|マナゾーンに)タップして置かれ/.test(s)) return { n: 0 };
+    if (/^相手のカードは、?(?:マナゾーンとバトルゾーンに|マナゾーンに)タップして置かれ/.test(s) || /^相手のカードは、?タップしてマナゾーンに置く$/.test(s)) return { n: 0 }; // 中途半端の点検 28：弾丸のリュウセイ・リボルバー
     if ((m = s.match(/^水晶武装\d+[:：]自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば、相手のカードはマナゾーンとバトルゾーンにタップして置かれる$/))) return { n: +m[1] };
   }
   return null;
