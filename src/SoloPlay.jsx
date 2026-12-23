@@ -13527,6 +13527,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gjOut = (!!kiraC && isCreature(kiraC)) || myId != null && s0.z.deck[0] === myId && s0.cards[myId].c && isCreature(s0.cards[myId].c) && ((win && /自分がこのクリーチャーを見せてガチンコ・ジャッジに勝った時、このクリーチャーを山札の一番下に置くかわりにバトルゾーンに出す/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) || /ガチンコ・ジャッジでこのクリーチャーを見せた時、山札の一番下に置くかわりにバトルゾーンに出してもよい/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))); // 常在2：おやすみヒッポポさん・綺羅王女プリン
     if (gjOut) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて（${win ? "勝ち" : "負け"}）、山札の一番下のかわりにバトルゾーンに出す`, (s) => place(s, myId, "battle"));
     else if (kiraSp) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて勝ったので、山札の一番下のかわりにコストを支払わずに唱える`, () => {});
+    // 中途半端の点検 28：《大盛の超人》「ガチンコ・ジャッジで見せたカードを自分の山札の一番下に置くかわりに、マナゾーンに置いてもよい」（置くほうにする）
+    else if (myId != null && s0.z.deck[0] === myId && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && /(?:^|\n)ガチンコ・ジャッジで見せたカードを自分の山札の一番下に置くかわりに、マナゾーンに置いてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて（${win ? "勝ち" : "負け"}）、山札の一番下のかわりにマナゾーンに置く（大盛の超人）`, (s) => place(s, myId, "mana"));
     else if (myId != null && s0.z.deck[0] === myId) change(`ガチンコ・ジャッジ：《${s0.cards[myId].n}》を見せて山札の一番下へ（${win ? "勝ち" : "負け"}）`, (s) => (s.z.deck = [...s.z.deck.slice(1), myId]));
     else change(`ガチンコ・ジャッジ：${win ? "勝ち" : "負け"}`, () => {});
     flash(`ガチンコ・ジャッジ：${win ? "勝ちました" : "負けました"}`, 2500);
