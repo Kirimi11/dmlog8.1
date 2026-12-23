@@ -14397,10 +14397,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const T = window.__dmlogCpuTrace || (window.__dmlogCpuTrace = []);
         const bs = boardStats(s0);
         const ob = (oppSnap && oppSnap.battle) || [];
-        const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5 };
+        const e = { a, n, t: s0.turn, at: Date.now(), ...x, hand: s0.z.hand.map((id) => ({ n: s0.cards[id].n, k: costOf(s0.cards[id].c) })), mana: s0.z.mana.length, free: s0.z.mana.filter((m) => !s0.cards[m].tap).length, bz: s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c)).map((id) => ({ n: s0.cards[id].n, p: (bs[id] || {}).power || 0, tap: !!s0.cards[id].tap, sick: !!sickOf(id), blk: !!cardTags(s0.cards[id].c).blocker })), ob: ob.filter((o) => o && o.n && !o.nc).map((o) => ({ n: o.n, p: o.p || 0, tap: !!o.tap, blk: !!cardTags(oppCard(o.n)).blocker, b: o.b || 1, u: o.u || 0 })), sh: s0.z.shield.length, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, om: oppSnap ? (oppSnap.mana || []).filter(Boolean).length : null };
         T.push(e);
         // 担当 cpurl：対戦後の振り返り（cpuReview.js）。ターンごとの盤面と、した事
-        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh });
+        if (cpuMode) reviewNote(gameNo, a, n, x, { t: e.t, hand: e.hand, mana: e.mana, free: e.free, bz: e.bz, ob: e.ob, sh: e.sh, osh: e.osh, om: e.om });
         if (T.length > 800) T.splice(0, T.length - 800);
       } catch {
         // ignore

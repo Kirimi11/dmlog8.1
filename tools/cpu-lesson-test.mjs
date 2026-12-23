@@ -1,0 +1,22 @@
+// 振り返りの「このターンは〜のほうがよくない？」と、踏み倒しメタの読み（担当 cpurl。2026-12-23）：node tools/cpu-lesson-test.mjs
+const { lookup } = await import(new URL("./cpu-rl/common.mjs", import.meta.url).href);
+const L = await import(new URL("../src/cpuLesson.js", import.meta.url).href);
+const M = await import(new URL("../src/cpuMeta.js", import.meta.url).href);
+let ng = 0;
+const ok = (c, m) => (c ? 0 : (ng++, console.log("NG", m)));
+const hand = ["カンゴク入道", "PP-「P」", "単騎連射 マグナム", "轟く邪道 レッドゾーン", "キャディ・ビートル"].map((n) => ({ n }));
+const a = L.altLine("このターンキャディチャージでpp-p出すので良くない？", hand);
+ok(a && a.charge === "キャディ・ビートル" && a.use[0] === "PP-「P」", "文から手を読む " + JSON.stringify(a));
+ok(!L.altLine("キャディ・ビートルはマナに置いていい", hand), "使うカードがない文は別の手にしない");
+const T = { t: 3, snap: { t: 3, hand, mana: 2, ob: [{ n: "Dr.富士山ッピング" }], osh: 5, sh: 5, om: 2 }, acts: [{ a: "charge", n: "キャディ・ビートル" }, { a: "use", n: "単騎連射 マグナム" }] };
+const r = L.altAnswer(T, a, lookup);
+ok(r.better && /PP-「P」》のほうがよかった/.test(r.text) && /富士山/.test(r.text), "PP-「P」のほうがよいと理由つきで " + r.text);
+ok(/キャディ・ビートル》も/.test(r.text) && /残せる/.test(r.text) && !/置いていい/.test(r.text), "キャディをマナに置くと失う物も言う（安易に置いていいにしない）");
+ok(r.lesson && r.lesson.prefer === "PP-「P」" && r.lesson.over === "単騎連射 マグナム" && r.lesson.when === "cheat", "場面にしぼった教え " + JSON.stringify(r.lesson));
+ok(M.classifyMeta(lookup("キャディ・ビートル")).some((m) => m.k === "free"), "キャディ・ビートルは踏み倒しメタ");
+ok(M.usesOf(lookup("Dr.富士山ッピング")).free === 1, "Dr.富士山ッピングは踏み倒し");
+const rows = ["PP-「P」", "単騎連射 マグナム", "キャディ・ビートル"].map((n) => ({ n, q: 4, c: lookup(n) }));
+const m = M.metaFromGame({ rows, snap: { battle: [{ n: "Dr.富士山ッピング" }], mana: [{ n: "a" }, { n: "b" }], grave: [] }, pred: null, lookup, profiles: {}, decks: [] });
+ok(m.cards["PP-「P」"].hit >= 0.9 && m.cards["キャディ・ビートル"].hit >= 0.9, "マナより重いクリーチャーを見たら踏み倒しメタが刺さる");
+console.log(ng ? `NG ${ng}件` : "OK cpu-lesson");
+process.exit(ng ? 1 : 0);

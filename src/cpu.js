@@ -5,6 +5,7 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
+import { altLine, altAnswer, lessonUseFx } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
 import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
@@ -638,6 +639,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
     s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
     s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
+    s += lessonUseFx(ctx, c, cands); // 担当 cpurl：「改善の提案」で入れた、場面にしぼった教え
     return s + Math.random() * 0.6;
   };
   const ex = exOf(p, ctx);
@@ -1174,6 +1176,25 @@ export function discussTurn(G, T, th, text, opts = {}) {
     saveChat(c);
     chatNotify();
     return reply;
+  }
+  // 「このターンは《A》をマナに置いて《B》を出すほうがよくない？」：別の手として、CPUがした事と効果・相手の動きから比べて答える（カードのメモにはしない）
+  const alt = opts.card && T.snap ? altLine(t, T.snap.hand || []) : null;
+  if (alt) {
+    let r = null;
+    try {
+      r = altAnswer(T, alt, opts.card);
+    } catch {
+      r = null;
+    }
+    if (r && r.text) {
+      if (r.better && r.lesson && opts.onLesson) opts.onLesson(r.lesson);
+      const reply = r.text + (r.better && r.lesson && opts.onLesson ? "\nこの場面での教えとして「改善の提案」に出しておくね。" : "");
+      const c = loadChat();
+      c.push({ id: newId(), at: now + 1, kind: "query", qk: "query:rv" + now, user: t, a: "query", reply, ans: now + 1 });
+      saveChat(c);
+      chatNotify();
+      return reply;
+    }
   }
   return teachCpu(t, opts);
 }

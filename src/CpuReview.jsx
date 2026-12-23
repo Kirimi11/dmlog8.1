@@ -2,8 +2,10 @@
 // CPUの考え（狙い・計画・候補と試し打ちの勝率・した事）を出す。ターンごとにアドバイスや「なぜ？」を送って話し合える（cpu.js の discussTurn）。
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
 import React, { useState } from "react";
-import { palette } from "./cards.jsx";
+import { palette, useCards, findCard } from "./cards.jsx";
 import { cpuFlags } from "./cpuFlags.js";
+import { trainOn } from "./cpuLock.js";
+import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { discussTurn, stockReview, answerReviews } from "./cpu.js";
 
@@ -63,6 +65,8 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const P = palette();
   const G = (id && reviewOf(id)) || latestReview();
   const th = thinkOf(G);
+  const { db: cardDb } = useCards(true);
+  const cardOf = (n) => (cardDb ? findCard(cardDb, n) : null);
   const [ti, setTi] = useState(0);
   const [txt, setTxt] = useState("");
   const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
@@ -72,7 +76,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const send = () => {
     const t = txt.trim();
     if (!t || !T) return;
-    const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr });
+    const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null });
     markReview(G.id, { done: Date.now(), stock: 0 });
     setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: reply || "考えているよ。答えはチャットにも出るね。" }] }));
     setTxt("");

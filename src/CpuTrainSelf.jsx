@@ -6,6 +6,7 @@ import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SEL
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { setCpuFlag } from "./cpuFlags.js";
+import { addLesson } from "./cpuLesson.js";
 import { teachCpu } from "./cpu.js";
 
 // 提案を入れた時の中身（kind ごと）
@@ -13,6 +14,7 @@ const applyProp = (x) => {
   if (x.kind === "value") adoptValue(x.data);
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
   else if (x.kind === "flag" && x.data && x.data.flag) setCpuFlag(x.data.flag, true);
+  else if (x.kind === "lesson" && x.data) addLesson(x.data);
 };
 // 改善の提案（入れる・入れない）。あなたが決めるまでCPUには入らない
 export function Proposals({ P }) {
