@@ -67,7 +67,7 @@ export function matchArch(name, cands) {
     let score = 0;
     let by = "名前";
     if (cf === full || al.includes(cf) || (c.slug && al.includes(normFull(c.slug)))) score = 1;
-    else if (cn === core) score = col && cc && col !== cc ? 0.9 : 0.95;
+    else if (cn === core) score = !col || !cc || col === cc ? 0.95 : /^[2-5]c/.test(col) && /^[2-5]c/.test(cc) ? 0.93 : 0.9; // 4c と 5c は近い
     else {
       const s = lcs(core, cn) / Math.max(core.length, cn.length);
       if (s >= 0.75) score = Math.min(0.85, s);
