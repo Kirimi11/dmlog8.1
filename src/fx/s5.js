@@ -597,6 +597,7 @@ export function s5Hits(prev, n, ctx) {
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
   // このターンの記録
+  const manaBeforeD = rec.manaIn || 0; // 並列 D
   rec.manaIn += manaIn.length;
   rec.manaOut += manaOut.length;
   entered.forEach((id) => n.cards[id].c && rec.enter.push(n.cards[id].c));
@@ -605,6 +606,8 @@ export function s5Hits(prev, n, ctx) {
   rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
+  // 並列 D：《マ・スクメーロ・タンク》「自分のマナゾーンにカードを置く時、それがそのターンに自分のマナゾーンに置く最初のカードでなければ、このクリーチャーをアンタップする」（このターン2枚目から）
+  if (manaIn.length && manaBeforeD + manaIn.length >= 2) (n.z.battle || []).forEach((w) => { const x = n.cards[w]; if (x && x.tap && live(n, w) && /(?:^|\n)\s*自分のマナゾーンにカードを置く時、それがそのターンに自分のマナゾーンに置く最初のカードでなければ、このクリーチャーをアンタップする/.test(String(x.c.e || "").normalize("NFKC"))) out.push({ w, name: x.n, steps: [{ k: "tapself", tap: false, may: false, src: w }], that: null, d: { ev: "mana2" } }); });
   if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length && !disc.length && !nd2h.length && !shOut.length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
