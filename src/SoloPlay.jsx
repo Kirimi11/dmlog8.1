@@ -9194,6 +9194,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const names = names0.filter(Boolean).join("") + (hid0 ? `${names0.some(Boolean) ? "と" : ""}${from === "deck" ? "山札の上のカード" : "シールド"}${hid0 > 1 ? `${hid0}${from === "deck" ? "枚" : "つ"}` : ""}` : "");
     const fromT = ["hand", "deck", "look", "gr"].includes(from) && m.to !== "tap" && m.to !== "untap" ? `${ZN[from]}から` : ""; // 担当 hunt4：見えないところからの動きは元の場所も書く（相手に送るときに名前を伏せるため）
     if (m.brk || (from === "shield" && m.to === "hand")) markGrant(ids);
+    if (m.brk || (from === "shield" && m.to === "hand")) brkUpRef.current = new Set(ids.filter((id) => live.current.cards[id] && live.current.z.shield.includes(id) && live.current.cards[id].up)); // 並列 G
     if (m.brk && opt.auto && vsTurnRef.current === "opp" && live.current.oppAtk) { const s0b = live.current; const bl = (s0b.brkdL || []).filter((a) => a.t === s0b.turn); if (bl.length) setTimeout(() => queue(bl.map((a) => mkEff(a.src, (s0b.cards[a.src] && s0b.cards[a.src].n) || "効果", a.steps.map((y) => ({ ...y, src: a.src })), "oppatk"))), 0); } // 452：決戦！月と太陽!!（相手のクリーチャーが自分のシールドをブレイクした時の予約）
     change(`${by}の効果：${names}を${fromT}${m.to === "tap" || m.to === "untap" || m.to === "frz" ? ACT_TO[m.to] : `${ACT_TO[m.to]}${m.bottom ? "の下" : ""}へ`}`, (s) => {
       ids.forEach((id) => {
@@ -14488,6 +14489,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const gsEff = (id) => mkEff(id, live.current.cards[id].n, [{ k: "gstrike", src: id }, ...(opt.auto ? [...gsA18(live.current.cards[id].c, true).flatMap((a) => a.steps.map((y) => ({ ...y, src: id }))), ...live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length).flatMap((b) => gsA18(live.current.cards[b].c, false).flatMap((a) => a.steps.map((y) => ({ ...y, src: b })))) ] : [])], "gstrike"); // 担当 a18：「G・ストライク」を使った時（src/fx/a18.js）
   // 「自分のシールドゾーンから手札に加える裁きの紋章すべてに「S・トリガー」を与える」など、場の能力で与えられるS・トリガー（ブレイクする前の盤面で調べる）
   const grantRef = useRef(new Set());
+  const brkUpRef = useRef(new Set()); // 並列 G：相手の効果でブレイクされる前に表向きだった自分のシールド（聖板龍 ジークシュトルツ）
   const unlinkRef = useRef({}); // 続き19：中央G・リンクで外したまとまり（出たゴッドごと）
   const strigGrant = (s0, id) => {
     const c = s0.cards[id];
@@ -14564,8 +14566,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const inHand = (id) => s0.z.hand.includes(id) && s0.cards[id];
     // 担当 常在2：「自分は「S・トリガー」能力を使えない」・相手の「相手はS能力を使えない」
     const sbn = [...s0.z.battle.filter((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => strigBans(s0.cards[b].c).filter((r) => r.who !== "opp" && (!r.tapped || s0.cards[b].tap))), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && oppCard(o.n)).flatMap((o) => strigBans(oppCard(o.n)).filter((r) => r.who !== "me" && (!r.tapped || o.tap))) : []), ...(vs && oppSnapRef.current && oppSnapRef.current.nst ? [{ who: "opp", all: false }] : [])]; // 430：nst
-    const banOf = (c) => sbn.some((r) => (!r.spell || isSpell(c)) && (!r.cre || isCreature(c)) && (!r.civ || civsOf(c).includes(r.civ)) && (!r.notCiv || !civsOf(c).includes(r.notCiv)) /* 中途半端の点検 28：赤攻銀 アサラーム */ && (!r.shMin || s0.z.shield.length >= r.shMin)); // 431：文明・クリーチャーだけ・シールドの数
-    const st1 = brk && !stBanAtk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !banOf(s0.cards[id].c)) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
+    const banOf = (c, id) => sbn.some((r) => (!r.faceUp || brkUpRef.current.has(id)) /* 並列 G：表向きだったシールドだけ（ジークシュトルツ） */ && (!r.spell || isSpell(c)) && (!r.cre || isCreature(c)) && (!r.civ || civsOf(c).includes(r.civ)) && (!r.notCiv || !civsOf(c).includes(r.notCiv)) /* 中途半端の点検 28：赤攻銀 アサラーム */ && (!r.shMin || s0.z.shield.length >= r.shMin)); // 431：文明・クリーチャーだけ・シールドの数
+    const st1 = brk && !stBanAtk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !banOf(s0.cards[id].c, id)) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
     const gsBan = !!(vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && gsBanP1(oppCard(s0.oppAtk.by)));
     const stBanAtk = !!(brk && vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && /誰も、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことはできない/.test(String(oppCard(s0.oppAtk.by).e || "").normalize("NFKC"))); // 中途半端の点検 1：闘匠メサイヤ // 中途半端の点検 1：「このクリーチャーの攻撃中、相手は「G・ストライク」を使えない」（最終勝首領 カツマスター・轟速 ザ・リフル・覇帝なき侵略 レッドゾーンF）
     const gsTexts = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => [s0.cards[b].c, ...(s0.cards[b].c.b || [])].map((f) => (f && f.e) || "")); // 手が空いた時の点検 1：場が与える G・ストライク
