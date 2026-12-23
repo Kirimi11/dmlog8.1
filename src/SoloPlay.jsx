@@ -7630,6 +7630,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const body = parseBody(/。$/.test(pb) ? pb : pb + "。");
       if (body.length && !body.every((x) => x.k === "manual" || x.k === "look")) for (let i = 0; i < n; i++) steps.push(...body.map((x) => ({ ...x, src: id })));
     }
+    // 並列 F：《ダイナボルト ＜カツドン.Star＞》シンカパワー「このクリーチャーが進化する時、このターン、この進化したクリーチャーの各ブレイクの前に、カードを1枚引く」（このターンに進化して出た一番上のこのカード）
+    if (n > 0 && c.c && c.bt === s0.turn && (c.under || []).length && !(c.seal || []).length && /(?:^|\n)\s*シンカパワー\s*[:：]\s*このクリーチャーが進化する時、このターン、この進化したクリーチャーの各ブレイクの前に、カードを1枚引く/.test(String(c.c.e || "").normalize("NFKC"))) for (let i = 0; i < n; i++) steps.push({ k: "draw", n: 1, may: false, upTo: false, src: id, text: "シンカパワー：ブレイクの前に、カードを1枚引く" });
     // 464：マスターJGR「このクリーチャーがシールドを1つ以上ブレイクする前に、〜」（ジョギラスタ・ザ・ジョニー）：1回だけ
     { const jm = n > 0 ? String((c.c && c.c.e) || "").normalize("NFKC").match(/(?:^|\n)\s*マスターJGR[:：]\s*このクリーチャーがシールドを1つ以上ブレイクする前に、([^\n]+)/) : null; if (jm) { const body = parseBody(jm[1]); if (body.length && !body.some((x) => x.k === "manual")) steps.push(...body.map((x) => ({ ...x, src: id }))); } }
     if (dry) return !!(steps.length && opt.auto);
