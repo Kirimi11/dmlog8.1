@@ -381,7 +381,7 @@ HANDLED_P1.push(/^自分の「無月の門」(?:能力)?を?使った時、こ�
 export function handGrantRulesP1(text) {
   const out = [];
   for (const l0 of NL(text).split("\n")) {
-    const l = l0.replace(/(を与える|を得る)。?[(（].*$/, "$1").replace(/。$/, "");
+    const l = l0.replace(/(を与える|を得る)。?[(（].*$/, "$1").replace(/。$/, "").replace(/^自分の手札または山札の上にある/, "自分の手札にある"); // 手が空いた時の点検 2：ドラマチック息子（手札のぶん。山札の上は山札の上から使うボタンで）
     let m = l.match(/^自分の手札にある(.+)を与える$/);
     if (m) {
       for (const p of m[1].split(/を、(?=自分の手札にある)/)) {
