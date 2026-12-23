@@ -2093,6 +2093,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const evoAnyApply = (s) => {
     const live0 = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length);
     const gs = live0.map((b) => ({ b, g: evoAnyGrantP1(s.cards[b].c) })).filter((x) => x.g);
+    // 並列 H（13）：《レオパルド・グローリーソード》「このクロスギアに、好きな文明の進化クロスギアを置いてもよい」
+    live0.forEach((b) => { const x = s.cards[b]; if (/クロスギア/.test(x.c.t || "") && !x.c._eaOrg && /(?:^|\n)このクロスギアに、?好きな文明の進化クロスギアを置いてもよい/.test(String(x.c.e || "").normalize("NFKC"))) s.cards[b] = { ...x, c: { ...x.c, _evoAny: { race: false, civ: true }, _eaOrg: x.c } }; });
     if (!gs.length) return;
     s.z.battle.forEach((id) => {
       const x = s.cards[id];
@@ -5125,7 +5127,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     const info = e.kind === "use" || e.kind === "usecost" ? poppoInfo(evoInfo(s0.cards[e.id].c), s0.cards[e.id].c, s0) : evoInfo(s0.cards[e.id].c);
     if (!info) return evoDeckAsk(e);
-    const pool = evoPoolOf(s0, e.id, info, evoHost); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
+    const pool = evoPoolOf(s0, e.id, info, evoHostFor(e.id, s0)); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
     if (!pool.length && !always) return false;
     setEvo({ ...e, info, chosen: [] });
     return true;
@@ -5233,7 +5235,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
       if (!s.z.battle.includes(x)) s.z.battle.push(x);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick
+    { const xg = ev.find((x) => s.cards[x] && s.cards[x].cross != null); if (xg != null && /クロスギア/.test((s.cards[id].c && s.cards[id].c.t) || "")) { s.cards[id] = { ...s.cards[id], cross: s.cards[xg].cross }; s.cards[xg] = { ...s.cards[xg], cross: null }; } } // 並列 H：進化クロスギアは、下のクロスギアのクロスを引き継ぐ：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
@@ -6561,6 +6564,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const isCreature = (c) => [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
   // シンカライズ：このタマシードをクリーチャーとみなして、この上に進化クリーチャーを重ねられる
   const evoHost = (c) => isCreature(c) || [c, ...(c.b || [])].some((f) => (f.a || []).includes("シンカライズ") || /シンカライズ/.test(f.e || ""));
+  // 並列 H（13）：進化クロスギアはクロスギアの上に置く（レオパルド・グローリーソードの「好きな文明の進化クロスギア」も）
+  const evoHostFor = (id, s0 = live.current) => (/進化クロスギア/.test((s0.cards[id] && s0.cards[id].c && s0.cards[id].c.t) || "") ? (c) => /クロスギア/.test((c && c.t) || "") : evoHost);
   // 盤面の常在効果（G・G・G・マナ武装など）を集めて、クリーチャーごとのパワー・キーワード・ブレイク数を出す
   // { id: { base, power, kws: Set, breaks, fx: [{ src, from, b, on（true/false/null＝条件を読めない）, self }], give: [{ b, on, n }] } }
   // 「すべてのクリーチャーは、シールドをさらに1つブレイクする」（暴命天 バラギアラ）：対戦では相手のバトルゾーンのものも数える
@@ -14964,7 +14969,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const info = mode === "creature" ? evoInfo(c) : null;
       const s0 = live.current;
-      if (info && evoPoolOf(s0, id, info, evoHost).length) { // 担当 evozone
+      if (info && evoPoolOf(s0, id, info, evoHostFor(id, s0)).length) { // 担当 evozone
         if (byFx) delete viaRef.current[id];
         else viaRef.current[id] = "S・トリガー";
         if (!byFx) strigUsed(id);
@@ -22605,7 +22610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         st.cards[evo.id] &&
         (() => {
           const { id, info, chosen } = evo;
-          const pool = evoPoolOf(st, id, info, evoHost); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
+          const pool = evoPoolOf(st, id, info, evoHostFor(id, st)); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c) && !(st.z.battle.includes(x) && /カードをこのクリーチャーの上に置くことはできない/.test(String((st.cards[x].c && st.cards[x].c.e) || "")))); // 342：スペリオル・シルキード（上に置けない）
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
           const enough = evoEnough(info, chosen.length); // 担当 evozone：「3体まで」は1体から
