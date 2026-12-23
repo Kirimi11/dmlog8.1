@@ -6718,7 +6718,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             atkd: (st.atkL || []).filter((x) => x !== id && st.cards[x]).map((x) => st.cards[x].c),
             link: isLinked(st, id),
             evo: (c.under || []).length > 0 || /進化/.test((c.c && c.c.t) || ""),
-            ign: own.some((b) => atkIgnoreS2(st.cards[b].c, c.c)) || igOfS(st, id).any /* 担当 redzone：「攻撃できない効果をすべて無視する」（メタルモグラ） */ || atkIgnP1(c.c, { shieldSum: st.z.shield.length + (vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : 99) : st.opp), manaN: st.z.mana.length, team: own.map((b) => st.cards[b].c), blocker: /(?:^|\n)\s*ブロッカー/.test(String(c.c.e || "").normalize("NFKC")) }), // 中途半端の点検 10：ガワラ入道・ブルータル・リベンジャー・オレワレオ
+            ign: own.some((b) => atkIgnoreS2(st.cards[b].c, c.c)) || igOfS(st, id).any /* 担当 redzone：「攻撃できない効果をすべて無視する」（メタルモグラ） */ || atkIgnP1(c.c, { shieldSum: st.z.shield.length + (vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : 99) : st.opp), manaN: st.z.mana.length, team: own.map((b) => st.cards[b].c), blocker: /(?:^|\n)\s*ブロッカー/.test(String(c.c.e || "").normalize("NFKC")), shMine: st.z.shield.length, shOpp: vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : st.opp }), // 中途半端の点検 10：ガワラ入道・ブルータル・リベンジャー・オレワレオ
             team: own.map((b) => st.cards[b].c), // 中途半端の点検 1：自分の場のカードが止める攻撃（陽彩・FORBIDDEN STAR）
             crossed: st.z.battle.some((w) => st.cards[w] && st.cards[w].cross === id), // 中途半端の点検 3：邪将グレイト・アシカガ
             blkIn: st.blkInT === `${st.turn}:${vs ? vsTurnRef.current || "me" : "me"}`, // 中途半端の点検 28：白騎士の精霊アルドラ
