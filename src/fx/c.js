@@ -135,6 +135,9 @@ export function atkBan(card, ctx = {}) {
 export function ttAbility(card) {
   if (!card || !card.e) return null;
   const t = String(card.e).normalize("NFKC").replace(/\([^()]*\)|（[^（）]*）/g, "");
+  // 並列 G：古い書き方の「タップスキル：〜」（竜舞妖精カチュア）＝攻撃するかわりにタップして使う
+  const tsk = t.match(/(?:^|\n)\s*タップスキル\s*[:：]\s*([^\n]*)/);
+  if (tsk) return { mana: 0, text: tsk[1].trim().replace(/そのクリーチャーはこのターン、「([^」]+)」と「このターンの終了時、このクリーチャーを破壊する。」を得る。?$/, "このターン、そのクリーチャーは「$1」を得る。このターンの終わりに、そのクリーチャーを破壊する。") };
   const h = t.match(/このクリーチャーで攻撃する(?:かわり|代わり)に、?(?:このクリーチャーと自分のマナゾーンのタップされていないカード(?:を)?(\d+)枚(?:を)?)?タップして、?(?:次の|その)TT能力を使ってもよい/);
   if (!h && !/(?:^|\n)\s*タップ能力\s*(?:\n|$)/.test(t)) return null; // 335：「タップ能力」の見出しだけのカード（再生の使徒ノルカ・ソルカ）
   const b = t.match(/(?:^|\n)\s*TT\s*[−\-―ー]\s*([^\n]*)/);
