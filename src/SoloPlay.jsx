@@ -1223,6 +1223,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const h3WhoRef = useRef(null); // 担当 hunt3：いま処理している相手の効果の who（相手が選んだ・ランダムなどの時だけ、かけた側にログを返す）
   const oppUseRef = useRef(null); // 相手がカードを使った時の能力を待機に入れる（最新の関数）
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
+  const nergalChkRef = useRef(null); // 並列 F：ネルガルザーク（nergalChk）
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
   const oppDestRef = useRef("");
   const myBwinRef = useRef(""); // 担当 常在2：自分のクリーチャーがバトルに勝ったターン
@@ -2571,6 +2572,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const dKey = desKey(n.turn, vs, vsTurn);
       if (desN) (n.desN = (n.desN || 0) + desN), (n.desV = addDes(n.desV, dKey, desN));
       if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN, ids: [...(n.desT && n.desT.t === n.turn ? n.desT.ids || [] : []), ...desIds] };
+      if (desN && nergalChkRef.current) nergalChkRef.current(n, dKey); // 並列 F：ネルガルザーク（手札から出す）
       { const pg = new Set(prev.z.grave || []); const ng = (n.z.grave || []).filter((id) => !pg.has(id)); if (ng.length) n.grT = { t: n.turn, ids: [...(n.grT && n.grT.t === n.turn ? n.grT.ids || [] : []), ...ng] }; } // 373：このターン自分の墓地に置かれたカード
       if (opt.auto && n.z.battle.some((id) => n.cards[id].zm)) {
         const rit = (nm) => n.z.battle.find((id) => n.cards[id].up && n.cards[id].n === nm && /零龍星雲/.test(n.cards[id].c.t || ""));
@@ -7270,11 +7272,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const effs = oppEnterC4Run(ent, prev, snap, { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length }).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
     if (effs.length) queue(effs);
   };
+  // 並列 F：《神滅竜騎ネルガルザーク》「自分のターン中、クリーチャーが破壊された時、そのターン中にクリーチャーが3体以上破壊されていたら、このクリーチャーを手札からバトルゾーンに出す」
+  // （お互いのクリーチャーを数える：破壊の儀と同じ desCount。自分の《ネルガルザーク》のこの効果は各ターン1回だけ）
+  const nergalRef = useRef("");
+  const nergalChk = (s0, key) => {
+    if (!opt.auto || !s0 || (vs && vsTurnRef.current === "opp") || nergalRef.current === key) return;
+    if (desCount(s0.desV, oppDesRef.current, key) < 3) return;
+    const h = s0.z.hand.find((id) => s0.cards[id] && s0.cards[id].c && /(?:^|\n)\s*自分のターン中、クリーチャーが破壊された時、そのターン中にクリーチャーが3体以上破壊されていたら、このクリーチャーを手札からバトルゾーンに出す/.test(String(s0.cards[id].c.e || "").normalize("NFKC")));
+    if (h == null) return;
+    nergalRef.current = key;
+    setTimeout(() => live.current.z.hand.includes(h) && queueRef.current && queueRef.current([mkEff(h, live.current.cards[h].n, [{ k: "self", to: "battle", bottom: false, tap: false, may: false, src: h }], "s5")]), 0);
+  };
+  nergalChkRef.current = nergalChk;
   // 担当 zeron：相手のクリーチャーが d 体破壊された（d が負なら、相手が「戻す」で取り消した）。自分の破壊の儀の条件を満たしたら、リンクするか聞く
   oppDesFxRef.current = (d) => {
     const s0 = live.current;
     const key = desKey(s0.turn, vs, vsTurn);
     oppDesRef.current = addDes(oppDesRef.current, key, d);
+    if (d > 0) nergalChk(s0, key); // 並列 F：ネルガルザーク
     if (!(d > 0) || !opt.auto || !s0.z.battle.some((id) => s0.cards[id].zm)) return;
     const g = s0.z.battle.find((id) => s0.cards[id].up && s0.cards[id].n === "破壊の儀" && /零龍星雲/.test((s0.cards[id].c && s0.cards[id].c.t) || ""));
     if (g && desCount(s0.desV, oppDesRef.current, key) >= 3 && ritEffRef.current) {
@@ -9606,6 +9621,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto && myLoss && !atkLoss) startFx(myId, "blose");
     setTimeout(() => s1BattleFx(myId), 0); // 担当 s1：バトルする時
     if (a.blocked === myId && !myDies && /このクリーチャーが攻撃またはブロックした後、その攻撃の後でこのクリーチャーを破壊する/.test(String(s0.cards[myId].c.e || "").normalize("NFKC"))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する" }), 50); // 常在2：凶鬼82号 ツリドン
+    if (a.blocked === myId && !myDies && aurasOn(s0, myId).some((g) => s0.cards[g] && s0.cards[g].c && /(?:^|\n)\s*これを付けたクリーチャーがブロックした時、そのブロックの後で、そのクリーチャーを破壊する/.test(String(s0.cards[g].c.e || "").normalize("NFKC")))) setTimeout(() => live.current.z.battle.includes(myId) && runStep({ k: "self", to: "grave", src: myId, text: "ブロックの後、このクリーチャーを破壊する（零星シェダス）" }), 50); // 並列 F：オーラ《零星シェダス》
     const atkTo0 = atkDies && atkLoss && !(s0.cards[myId].seal || []).length ? battleLoseTo(s0.cards[myId].c) : null; // 担当 常在2：はさ目姉など（負けた相手のクリーチャーの行き先）
     const atkTo = gashi ? "mana" : atkTo0;
     if (gashi) atkDies = true;
