@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -10670,6 +10670,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return [];
     });
   };
+  // 中途半端の点検 4：「メテオバーン−このクリーチャー（自分のクリーチャー）が攻撃できる時、〜」：自分のターンで攻撃できるクリーチャーがいる時に使える
+  const meteorCan = (s0, id) => {
+    const c = s0.cards[id];
+    const m = c && c.c && s0.z.battle.includes(id) && (c.under || []).length && !(c.seal || []).length ? meteorCanP1(c.c) : null;
+    if (!m || s0.atk || s0.oppAtk || fx || (vs && vsTurn !== "me")) return null;
+    const ok = (b) => s0.cards[b] && !s0.cards[b].tap && s0.cards[b].c && isCreature(s0.cards[b].c) && !sickOf(b);
+    return (m.self ? ok(id) : s0.z.battle.some(ok)) ? m : null;
+  };
+  const useMeteor = (id) => {
+    const s0 = live.current;
+    const m = meteorCan(s0, id);
+    if (!m) return;
+    const r = effectsOf({ ...s0.cards[id].c, e: m.text }, "attack");
+    if (!opt.auto || !r || !(r.steps || []).length) return flash(`メテオバーン：${m.text.replace(/^メテオバーン.このクリーチャーが攻撃する時、/, "")}（手で処理）`, 5000);
+    queue([mkEff(id, s0.cards[id].n, r.steps, "attack")]);
+  };
   const useTT = (id, gsrc) => {
     const s0 = live.current;
     const c = s0.cards[id];
@@ -20250,6 +20266,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     style={sbtn(false)}
                   >
                     TT能力：攻撃するかわりにタップして使う{ttAbility(selCard.c).mana ? `（マナ${ttAbility(selCard.c).mana}枚もタップ）` : ""}
+                  </button>
+                )}
+                {selFrom === "battle" && meteorCan(st, sel) && (
+                  <button onClick={() => { useMeteor(sel); setSel(null); }} style={sbtn(false)}>
+                    メテオバーン：下のカードを1枚墓地に置いて使う（攻撃できる時）
                   </button>
                 )}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && ttGrants(st, sel).map((g) => (

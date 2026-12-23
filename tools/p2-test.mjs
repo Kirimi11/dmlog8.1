@@ -1,7 +1,8 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
+import { oppEnterC4 } from "../src/fx/c4.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
 const e = (n) => findCard(n).e;
@@ -56,6 +57,19 @@ const e = (n) => findCard(n).e;
   const nb = nobleCapP1([{ c: findCard("次元のノーブル・エンフォーサー"), crossed: false }]);
   ok(nb === 2000 && nobleCapP1([{ c: findCard("次元のノーブル・エンフォーサー"), crossed: true }]) === null, "ノーブル・エンフォーサー：クロスされていない時だけ");
   ok(xgAtkBanP1(findCard("ボルシャック・ドラゴン"), { noble: 2000, pw: 2000 }).player && !xgAtkBanP1(findCard("ボルシャック・ドラゴン"), { noble: 2000, pw: 6000 }), "パワー2000以下は攻撃できない");
+}
+// 相手がコストを支払わずに（召喚以外の方法で）出した時
+{
+  for (const [n, how] of [["ウソと盗みのエンターテイナー", "free"], ["闇鎧亜キング・アルカディアス", "free"], ["爆炎覇龍ガイフレア", "free"], ["火之鳥ベンヌ", "free"], ["異端流し オニカマス", "notSum"], ["策士のカルマ シフォン", "notSum"], ["制御の翼 オリオティス", ""], ["天翼 クリティブ-1", ""]]) {
+    const r = oppEnterC4(findCard(n));
+    ok(r.length === 1 && r[0].how === how, `${n}：出た時に読む`);
+  }
+  ok(oppEnterC4(findCard("火之鳥ベンヌ"))[0].turn === "opp", "ベンヌ：相手ターン中だけ");
+}
+// メテオバーン（攻撃できる時）
+{
+  ok(meteorCanP1(findCard("炎竜凰シャイニング・ノヴァ")).self && !meteorCanP1(findCard("獄竜凰ドラザルク")).self, "シャイニング・ノヴァはこのクリーチャー・ドラザルクは自分のクリーチャー");
+  ok(/攻撃する時/.test(meteorCanP1(findCard("聖帝ソルダリオス")).text) && /進化ではない/.test(meteorCanP1(findCard("聖帝ソルダリオス")).text), "ソルダリオス：読める言い方に");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
