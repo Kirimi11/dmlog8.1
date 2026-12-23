@@ -6277,6 +6277,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             out.push({ key: "king", zone: true, zp: true, spell: false, cost: kk, title: `キング・セル${need.map((nm) => `《${nm}》`).join("")}を合体させて召喚（コスト${kk}）`, note: "手札・マナゾーンのキング・セルを下に重ねる", free: !kk, run: () => useCard(id, "battle", "creature", { label: "合体", cost: kk, fromZone: true, zp: true, evo: cells, evoDone: true }) });
           }
         }
+        // 《境界主クゥオーン・ゲルド》「自分の墓地に《A》、《B》、…が揃っていれば、合体させ、[闇(1)]支払って《X》を召喚してもよい」：墓地のディメンジョン・セルを下に重ねる
+        const dm = String(c.e || "").normalize("NFKC").match(/(?:^|\n)\s*自分の墓地に((?:《[^》]+》、?)+)が揃っていれば、合体させ、\[(光|水|闇|火|自然)\((\d+)\)\]支払って《[^》]+》を召喚してもよい/);
+        if (dm) {
+          const need = [...dm[1].matchAll(/《([^》]+)》/g)].map((q) => q[1]);
+          const cells = need.map((nm) => st.z.grave.find((x) => st.cards[x] && st.cards[x].n === nm));
+          if (cells.every((x) => x != null)) out.push({ key: "dimen", zone: true, zp: true, spell: false, cost: +dm[3], title: `墓地の${need.map((nm) => `《${nm}》`).join("")}を合体させて召喚（[${dm[2]}(${dm[3]})]）`, note: "墓地のディメンジョン・セルを下に重ねる", free: false, run: () => useCard(id, "battle", "creature", { label: "合体", cost: +dm[3], civs: [dm[2]], fromZone: true, zp: true, evo: cells, evoDone: true }) });
+        }
       }
       // 常在2：効果で得た「このターン、クリーチャーを（1体）自分のマナゾーンから召喚してもよい」（ゴエモンキー・ワイルド・サファリ・蔑如と覚悟など）
       if (zNow === "mana" && isCreature(c) && st.zsT && st.zsT.k === `${st.turn}:${vs && vsTurn === "opp" ? "o" : "m"}` && (!st.zsT.n || (st.zsT.used || 0) < st.zsT.n)) {
