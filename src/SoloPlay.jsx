@@ -7253,11 +7253,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   oppEnterRef.current = oppEnterFx;
   // 担当 c（3回目）：「相手のクリーチャーが召喚以外の方法で（コストを支払わずに・手札以外から・マナゾーンのカードをタップせずに）出た時」など（fx/c4.js）
+  const oppCrEntD = useRef({ k: "", n: 0 }); // 並列 D：このターンに相手が出したクリーチャーの数
   oppEnterC4Ref.current = (ent, prev, snap) => {
     const s0 = live.current;
     if (!opt.auto) return;
     const mine = s0.z.battle.filter((w) => s0.cards[w].up && s0.cards[w].c && !(s0.cards[w].seal || []).length).map((w) => ({ w, n: s0.cards[w].n, c: s0.cards[w].c }));
-    const effs = oppEnterC4Run(ent, prev, snap, { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length }).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
+    const kD = `${s0.turn}:${vsTurn}`, cxD = { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length, crBefore: oppCrEntD.current.k === kD ? oppCrEntD.current.n : 0 }; // 並列 D：crBefore（そのターン最初のクリーチャー：死滅恐皇グラヴィッツZ）
+    const effs = oppEnterC4Run(ent, prev, snap, cxD).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
+    if (cxD.crN) oppCrEntD.current = { k: kD, n: cxD.crBefore + cxD.crN }; // 並列 D
     if (effs.length) queue(effs);
   };
   // 担当 zeron：相手のクリーチャーが d 体破壊された（d が負なら、相手が「戻す」で取り消した）。自分の破壊の儀の条件を満たしたら、リンクするか聞く
