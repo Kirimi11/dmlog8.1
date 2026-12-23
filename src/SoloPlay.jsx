@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { flyP1F } from "./fx/p1.js"; // 並列 F：飛行
+import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
 import { gsGrantP1, deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1, mArmSelfP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
@@ -962,7 +962,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && /相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい。そうしたら、その呪文は効果を失う/.test(String(c(id).c.e || "").normalize("NFKC").replace(/\s+/g, ""))) ? { jkc: [...new Set(st.z.hand.map((id) => c(id).c).filter((cc) => cc && [cc, ...(cc.b || [])].some((f) => f && ((f.r || []).some((r) => /ジョーカーズ/.test(r)) || /ジョーカーズ/.test(String(f.t || ""))))).map((cc) => parseInt(cc.k, 10) || 0))] } : {}), // 続き17：オラマッハ・ザ・ジョニー（手札のジョーカーズのコスト。相手の画面で呪文を止めるのに使う）
     // 担当b3：mc：相手（自分から見て）のクリーチャーは、可能ならクリーチャーを攻撃する（BUCKET-化決闘372 など）
     ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*各ターン、相手(?:のクリーチャー)?がはじめて(?:クリーチャーで)?攻撃する時、可能ならクリーチャーを攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))) ? { mcf: 1 } : {}), // 担当 常在2：仁義の超刃（はじめての攻撃だけ）
-    ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && mustAtkCrB3(c(id).c)) || (st.mcT && st.turn === st.mcT.t) ? { mc: 1 } : {}), ...(st.uaT && st.turn === st.uaT.t ? { ua: 1 } : {}) /* 続き15：下町のナポレたん */, ...(st.maT && st.turn === st.maT.t ? { oma: 1 } : {}), ...(st.kentT && st.turn === st.kentT.t ? { kent: 1 } : {}), // 464：魔誕導師ブラックルシファー
+    ...(st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (mustAtkCrB3(c(id).c) || allMustAtkCrP1F(c(id).c) /* 並列 F */)) || (st.mcT && st.turn === st.mcT.t) ? { mc: 1 } : {}), ...(st.uaT && st.turn === st.uaT.t ? { ua: 1 } : {}) /* 続き15：下町のナポレたん */, ...(st.maT && st.turn === st.maT.t ? { oma: 1 } : {}), ...(st.kentT && st.turn === st.kentT.t ? { kent: 1 } : {}), // 464：魔誕導師ブラックルシファー
  // 464：このターン、相手のクリーチャーは可能なら攻撃する（邪竜 フレイム＝グレイス）
  // 担当 常在2：mcT＝期間つき（次の自分のターンのはじめまで：自分のターンの数が進むまで）
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
@@ -7546,7 +7546,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (tc && !atkTargetOk(id, tc, oc)) return flash(`アンタップしているクリーチャーは攻撃できません（マッハファイターは出たターンなら攻撃できます）`, 4000);
     }
     // 担当b3：相手に「可能ならクリーチャーを攻撃する」（mc）があれば、攻撃できるクリーチャーがいる間はプレイヤーを攻撃できない
-    if (vs && target === "player" && oppSnap && (oppSnap.mc || oppSnap.ua || (st.uaT && st.turn === st.uaT.t) /* 続き15：下町のナポレたん */ || (oppSnap.mcf && !(st.atkN || 0))) && Array.isArray(oppSnap.battle) && canHitCr(id)) {
+    if (vs && target === "player" && oppSnap && (oppSnap.mc || oppSnap.ua || st.z.battle.some((b) => st.cards[b] && st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length && allMustAtkCrP1F(st.cards[b].c)) /* 並列 F：自分のレッツ・ハンティング・カイザー */ || (st.uaT && st.turn === st.uaT.t) /* 続き15：下町のナポレたん */ || (oppSnap.mcf && !(st.atkN || 0))) && Array.isArray(oppSnap.battle) && canHitCr(id)) {
       const ok = oppSnap.battle.map((b, i) => (b && atkTargetOk(id, b, b.n ? oppCard(b.n) : null) && (igOfS(st, id).tgt || !(b.n && oppCard(b.n) && unattackable(oppCard(b.n)))) ? i : -1)).filter((i) => i >= 0);
       if (ok.length) {
         flash(`相手の効果で、《${c.n}》は可能ならクリーチャーを攻撃します。攻撃するクリーチャーを選んでください`, 4000);
