@@ -4221,6 +4221,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地に置かれるかわりにマナゾーンに残る`];
         return;
       }
+      // 並列 D：《神魂の守護者シュノーク・ラー》「相手によって自分のマナゾーンのカードが自分の墓地に置かれるとき、そのカードを自分のマナゾーンに戻してもよい」（戻すほうを選ぶ（仮））
+      if ((o.oppEff || (vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx")))) && tx(/相手によって自分のマナゾーンのカードが自分の墓地に置かれる(?:とき|時)、そのカードを自分のマナゾーンに戻してもよい/)) {
+        s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は自分のマナゾーンに戻る`];
+        return;
+      }
       if (tx(/カードが自分のマナゾーンから墓地に置かれる時、墓地に置くかわりに手札に加えてもよい/)) {
         s.exlMsg = [...(s.exlMsg || []), `《${s.cards[id].n}》は墓地に置くかわりに手札へ`];
         return place(s, id, "hand", { ...o, force: true });
