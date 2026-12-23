@@ -282,12 +282,14 @@ export function oppAtkC4(card) {
       // 中途半端の点検 7：「相手のクリーチャーが、出たターンに攻撃する時」（試練の大地ダン・ティラン・走らせぬ者 カエランコ）
       let newOnly = false, that = false;
       l = l.replace(/^相手のクリーチャーが、?(?:バトルゾーンに)?出たターンに攻撃する時、/, () => ((newOnly = true), "相手のクリーチャーが攻撃する時、"));
+      if (newOnly) l = l.replace(/、このクリーチャーとバトルさせてもよい。$/, () => ((that = true), "、相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。")); // 手が空いた時の点検 A：瓜割の超人（攻撃しているクリーチャーとバトル）
       if (newOnly) l = l.replace(/、相手はそのクリーチャーを自身のマナゾーンに置く。$/, () => ((that = true), "、相手のクリーチャーを1体選び、持ち主のマナゾーンに置く。")).replace(/、自分はカードを(\d+)枚引いてもよい。$/, "、カードを$1枚引いてもよい。");
       const m = l.match(/^相手の、?([^、。「」]{0,20}?)クリーチャーが(?:(自分|自分のクリーチャー|自分または自分のクリーチャー)を)?攻撃する時、(.+)$/);
       if (!m) continue;
       const [, w0, tg, rest] = m;
       if (!w0 && !newOnly && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
-      if (/その|それ|可能なら|中止/.test(rest)) continue;
+      if (newOnly && !w0 && !tg && /^その攻撃の後、そのクリーチャーを破壊する。?$/.test(rest)) { out.push({ text: l, f: {}, target: null, steps: [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }], newOnly }); continue; } // 手が空いた時の点検 A：落下男（相手の画面の「攻撃の後」の予約に入れてもらう）
+      if (/その|それ|可能なら|中止/.test(that ? rest.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, "") : rest)) continue;
       let f = {};
       if (w0) {
         f = parseFilterC4(w0.replace(/の$/, "") + "クリーチャー");

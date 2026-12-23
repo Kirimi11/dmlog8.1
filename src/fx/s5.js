@@ -120,7 +120,7 @@ function bodySteps(body, o = {}) {
 const man = (text) => [{ k: "manual", text }];
 
 // ---------- きっかけの読み取り ----------
-const PFX_FREE = /^(?:覚醒|龍解|WS|MM|AC|SF|TR|ループ覚醒)\s*[:：−\-―]\s*/;
+const PFX_FREE = /^(?:覚醒|龍解|WS|MM|AC|SF|TR|ループ覚醒|罠金乱舞)\s*[:：−\-―]\s*/;
 const PFX_COND = /^((?:龍)?マナ武装\s*\d+|バラバラエティ\s*\d+|ラビリンス(?:・マジック)?|レインボーナス|シビルカウント\s*\d+|革命\s*\d+|サイキック・チャンス|アッパー・ゴー|ファイナル・ドロン|灼熱ドロン・ゴー|クライマックス・ドロン・ゴー|P'S\s*ドロン・ゴー|バイオ・K|メテオバーン(?:覚醒)?|覚醒リンク|P'S覚醒リンク|GP覚醒リンク|V覚醒リンク|合体龍解|スーパー龍解|幸せスイッチ|<鬼タイム>|罪・無月の∞罪|ミノまじかる|SV)\s*[:：−\-―]?\s*/;
 const ONCE = /^(各ターンに[1一]度、|各ターン、?(?:はじめて|初めて)、?|各ターンはじめて、|自分のターンに[1一]度、|自分のターン中、?(?:そのターン)?(?:はじめて|初めて)、?|相手のターン中にはじめて、)/;
 const TURN = /^(自分のターン(?:中)?(?:に)?、|相手のターン(?:中)?(?:に)?、)/;
@@ -258,7 +258,10 @@ const HEADS = [
   [/^自分の、?(他の)?(?:《([^》]+)》ではない)?(.{1,20}?)が(バトル中に)?破壊された時/, (m) => (/この|その|それ|相手/.test(m[3]) ? null : { ev: "destroyed", other: !!m[1], notName: m[2] || null, what: m[3], inBattle: !!m[4] })],
   // ---- 攻撃・ブロック ----
   [/^(?:相手の|相手)クリーチャーが(?:自分を|このクリーチャーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => ({ ev: "ounblk", toMe: /自分を/.test(m[0]) })],
-  [/^相手のクリーチャーが(自分を|このクリーチャーを)?攻撃(した|する)時/, (m, l, once) => (m[2] === "する" && !once ? null : { ev: "oatk", target: m[1] === "このクリーチャーを" ? "self" : m[1] ? "player" : "" })],
+  // 手が空いた時の点検 A：「相手のクリーチャーが自分を攻撃する時」・条件のキーワードつき（メテオバーン・革命2）も読む（条件なしの「攻撃する時」は effects.js の oppatk が読む）
+  [/^相手のクリーチャーが(自分を|このクリーチャーを)?攻撃(した|する)時/, (m, l, once, x) => (m[2] === "する" && !once && !(x && x.pfx) && m[1] !== "自分を" ? null : { ev: "oatk", target: m[1] === "このクリーチャーを" ? "self" : m[1] ? "player" : "" })],
+  [/^相手のクリーチャーが自分の(.{1,20}?)を攻撃する時/, (m) => (/この|その|それ/.test(m[1]) ? null : { ev: "atked", what: m[1] })], // 手が空いた時の点検 A：熱血逆転 バトライオウ DX
+  [/^クリーチャーが自分を攻撃する時/, () => ({ ev: "oatk", target: "player" })], // 手が空いた時の点検 A：シャダンQ・勝利の覇闘 ガイラオウ（自分を攻撃するのは相手のクリーチャー）
   [/^相手のクリーチャーが攻撃またはブロックした時/, () => ({ ev: "oatk", target: "" })],
   [/^自分の(.{0,20}?)クリーチャーが攻撃(?:された|される)時/, (m) => ({ ev: "atked", what: m[1] + "クリーチャー" })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
@@ -268,7 +271,8 @@ const HEADS = [
   [/^このクリーチャーが攻撃をブロックした時/, () => ({ ev: "block", selfOnly: true })],
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
   [/^自分の(.{1,20}?)が(相手プレイヤー|クリーチャー)を攻撃する時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "atk", what: m[1], target: m[2] === "クリーチャー" ? "creature" : "player" })],
-  [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（自分の攻撃だけ。相手のターンの最初の攻撃はまだ）
+  [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（手が空いた時の点検 A：相手のターンの最初の攻撃（oatk）でも）
+  [/^クリーチャーが攻撃する時/, (m, l, once, x) => (x && x.pfx ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
   [/^自分のクリーチャーが攻撃する時、それがこのターン(\d+)度目の攻撃なら/, (m) => ({ ev: "atk", what: "クリーチャー", nth: +m[1] })], // 手が空いた時の点検 3：勝首領将軍 カツキング（覚醒）
   [/^自分のクリーチャーが出たターンに攻撃する時/, () => ({ ev: "atk", what: "クリーチャー", newOnly: true })], // 手が空いた時の点検 3：堕チシ八叉ノ蛇神
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
@@ -328,6 +332,7 @@ export function s5Watchers(card) {
     let pm;
     if ((pm = l.match(PFX_COND))) (pfx = pm[1]), (l = l.slice(pm[0].length));
     else l = l.replace(PFX_FREE, "");
+    const pfx0 = pfx; // 手が空いた時の点検 A：本文の条件で確かめることにして消す前の条件のキーワード
     // 条件のキーワードでも、本文に同じ条件（〜あれば・なら）が書いてあるものは、本文の条件で確かめる
     if (pfx && /^(?:(?:龍)?マナ武装|革命)\s*\d+$/.test(pfx) && /(?:枚以上あれば|つ以下なら|つ以下であれば)/.test(l)) pfx = "";
     let once = null;
@@ -337,6 +342,8 @@ export function s5Watchers(card) {
       if (!once && (mm = l.match(ONCE))) (once = /自分のターン/.test(mm[1]) ? "mine" : "each"), (turn = turn || (/^相手のターン/.test(mm[1]) ? "opp" : null)), (l = l.slice(mm[0].length));
       if (!turn && (mm = l.match(TURN)) && !PH_RE.test(l)) (turn = /^自分/.test(mm[1]) ? "me" : "opp"), (l = l.slice(mm[0].length));
     }
+    // 手が空いた時の点検 A：《光霊姫アレフティナ》「相手のクリーチャーが自分を攻撃する時、それがそのターンはじめての自分への攻撃で、〜」：自分への攻撃でターンに1度（はじめての自分への攻撃だけ）
+    l = l.replace(/^相手のクリーチャーが自分を攻撃する時、それがそのターン(?:はじめて|初めて)の自分への攻撃で、/, () => ((once = once || "each"), "相手のクリーチャーが自分を攻撃する時、"));
     // ---- 墓地・シールドにある時 ----
     let zone = null;
     for (const [re, z] of ZPRE) {
@@ -392,7 +399,7 @@ export function s5Watchers(card) {
       if (!m || m.index !== 0) continue;
       const rest = l.slice(m[0].length);
       if (!/^(?:、|は、|においては、)/.test(rest)) continue;
-      d = fn(m, l, once);
+      d = fn(m, l, once, { pfx: pfx0 });
       if (d) {
         hm = m;
         break;
@@ -409,6 +416,20 @@ export function s5Watchers(card) {
     let steps;
     let bm13;
     if (d.ev === "block" && /バトルのあとでアンタップする/.test(body)) steps = [{ k: "tapself", tap: false, may: false }];
+    // 手が空いた時の点検 A：相手の攻撃の時の能力（シャダンQ・ガイラオウ・バイケンの海幻・ファルマハート・バルパス・アレフティナ・バトライオウ DX）
+    else if (d.ev === "oatk" && /^このクリーチャーをタップしてその攻撃を中止してもよい。?$/.test(body)) steps = parseBody("このクリーチャーがアンタップしていれば、このクリーチャーをタップしてもよい。そうしたら、カードを1枚引く。").map((y, k, a) => (y.k === "draw" ? { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true, ig: a[0].g } : y)); // シャダンQ（タップできる時だけ。タップしたら中止）
+    else if (d.ev === "oatk" && /^このクリーチャーを破壊してもよい。そうした場合、その攻撃を中止する。?$/.test(body)) steps = [{ k: "self", to: "grave", may: true }, { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true }]; // 特攻の菊
+    else if (d.ev === "oatk" && /^(?:このクリーチャーとそのクリーチャー|そのクリーチャーとこのクリーチャー)をバトルさせてもよい。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // ガイラオウ：攻撃しているクリーチャーとバトル（s5Atk で名前を入れる）
+    else if (d.ev === "oatk" && (bm13 = body.match(/^このタマシードを破壊してもよい。そうしたら、(.+)$/))) { const st = parseBody(bm13[1].replace(/出し、このターン、/, "出す。このターン、")); steps = st.length && !st.some((y) => y.k === "manual") ? [{ k: "self", to: "grave", may: true }, ...st.map((y) => ({ ...y, ifPrev: true }))] : man(body); } // バイケンの海幻
+    else if (/^メテオバーン$/.test(pfx0) && (d.ev === "oatk" || (d.ev === "atk" && d.oppToo)) && (bm13 = body.match(/^このクリーチャーの下にあるカードを1枚選び、?墓地に置いてもよい。そうした場合、(.+)$/))) {
+      const st = parseBody(bm13[1].replace(/^このクリーチャーはアンタップされ、そのターンの終わりまで「ブロッカー」を得る。$/, "このクリーチャーをアンタップする。このターン、このクリーチャーは「ブロッカー」を得る。"));
+      steps = st.length && !st.some((y) => y.k === "manual") ? [{ k: "pick", from: "under", n: 1, may: true, to: "grave", f: {}, cond: "メテオバーン：このクリーチャーの下にあるカード", host: "self" }, ...st.map((y) => ({ ...y, ifPrev: true }))] : man(body);
+      pfx = ""; // 条件ではなく、下のカードを墓地に置く（上の手順）
+    } else if (d.ev === "atked" && (bm13 = body.match(/^自分の(《[^》]+》)がバトルゾーンに1体もなければ、このクリーチャーを自分の手札からバトルゾーンに出してもよい。?$/))) {
+      steps = parseBody(`バトルゾーンに自分の${bm13[1]}が1体もなければ、このクリーチャーを自分の手札からバトルゾーンに出してもよい。`);
+      d.zone = "hand"; // 手札で働く（熱血逆転 バトライオウ DX）
+    } else if (d.ev === "atk" && d.nth === 1 && /^【D6:BOT2TOP:2】。自分の山札の上から2枚を表向きにする。その中から、コスト5以下の進化クリーチャーを最大1体とコスト5以下のタマシードを最大1枚出す。その後、残りを墓地に置く。?$/.test(body))
+      steps = [{ k: "fxd6", op: "bot2top", n: 2, text: "山札の下から2枚を山札の上へ（このあと表向きにする）" }, { k: "look", n: 2, may: false, open: true }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, evo: true, type: "進化" }, cond: "コスト5以下の進化クリーチャー（最大1体）" }, { k: "pick", from: "look", n: 1, upTo: true, may: false, to: "battle", bottom: false, tap: false, f: { max: 5, word: "タマシード" }, cond: "コスト5以下のタマシード（最大1枚）" }, { k: "rest", to: "grave", bottom: false, shuffle: false }]; // 邪王来混沌三眼鬼（2種類を別々に選ぶ）
     // 続き13：ブロックした・された時に相手のシールドをブレイクする（レイ・ソレイユ・桃天守閣・トルネード・ムーン・ネオ・スレッジハンマー・カーボナイト・ビートル）
     else if ((bm13 = body.match(/^(?:その(?:クリーチャー|ジャイアント)は)?相手のシールドを(\d)(?:枚|つ)ブレイクする。?$|^相手のシールドが1枚でもあれば、そのうちの(1)枚をブレイクする。?$/))) steps = [{ k: "oact", who: "me", zone: "shield", n: +(bm13[1] || bm13[2]), upTo: true, may: false, to: "hand", brk: true, f: {}, tapf: null, cond: "", text: `相手のシールドを${bm13[1] || bm13[2]}つブレイクする` }];
     // 続き13：出来事のクリーチャー・呪文（that）と比べる・動かすもの（onThat：src を that に／thatPick）
@@ -465,6 +486,7 @@ export function s5Watchers(card) {
     // 「そのクリーチャーを墓地から出す」（破壊されたクリーチャー）
     if (d.ev === "destroyed" && /^そのクリーチャーを(?:自分の)?墓地から(?:バトルゾーンに)?出す。?$/.test(body)) steps = [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, thatPick: true, cond: "その（破壊された）クリーチャー" }];
     // 中途半端の点検 28：「このクリーチャーを自分の手札から出してもよい」は手札で働く
+    if (!d.zone && !zone && d.ev === "oatk" && /このクリーチャーを(?:自分の)?手札から/.test(body)) d.zone = "hand"; // 手が空いた時の点検 A：相手の攻撃の時に手札から出すもの（MMM-ジョーキング・悪夢神バロム・ナイトメア）
     if (!d.zone && !zone && steps.length === 1 && steps[0].k === "self" && steps[0].to === "battle" && /^このクリーチャーを(?:自分の)?手札から(?:バトルゾーンに)?出(?:す|してもよい)。?$/.test(body)) d.zone = "hand";
     if (!steps.length) continue;
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
@@ -716,7 +738,7 @@ export function s5Atk(s0, ev, info, ctx) {
   const tk = tkOf(s0, ctx);
   const id = info.id;
   const ac = id != null && s0.cards[id] ? s0.cards[id] : null;
-  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
   atkSrc.forEach(([w, wz]) => {
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if ((d.zone || "battle") !== wz) return;
@@ -736,6 +758,9 @@ export function s5Atk(s0, ev, info, ctx) {
           that = id;
         } else if (ev === "oatk") ok = !d.target || (d.target === "player" ? info.target === "player" : info.target === w);
         else if (ev === "ounblk") ok = !d.toMe || info.target === "player";
+      } else if (ev === "oatk" && d.ev === "atk" && d.any && (d.nth === 1 || d.oppToo) && !d.target) {
+        // 手が空いた時の点検 A：「クリーチャーが攻撃する時、それがこのターン最初の攻撃なら」は相手のターンの最初の攻撃（info.n：このターンの相手の攻撃の回数）でも。メテオバーンの「クリーチャーが攻撃する時」（oppToo）はどの攻撃でも
+        ok = d.nth === 1 ? (info.n || 1) === 1 : true;
       } else if (d.ev === "atked" && ev === "oatk" && info.target != null && info.target !== "player") {
         const tc = s0.cards[info.target];
         ok = !!tc && fOk(d.f, tc.c);
@@ -743,7 +768,7 @@ export function s5Atk(s0, ev, info, ctx) {
       }
       if (!ok) return;
       if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y));
+      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
       if (d.defer) {
         mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: wz }];
         return;

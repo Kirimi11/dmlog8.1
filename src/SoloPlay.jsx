@@ -3438,7 +3438,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const s5OppAtkInfo = (s0) => {
     const a = s0.oppAtk && typeof s0.oppAtk === "object" ? s0.oppAtk : {};
     const tid = a.target != null && a.target !== "player" ? (s0.z.battle[a.target] && (!a.tname || s0.cards[s0.z.battle[a.target]].n === a.tname) ? s0.z.battle[a.target] : s0.z.battle.find((x) => s0.cards[x].n === a.tname)) : null;
-    return { by: a.by, target: tid != null ? tid : "player" };
+    return { by: a.by, target: tid != null ? tid : "player", n: (oppAtkNRef.current && oppAtkNRef.current.n) || 1 }; // 手が空いた時の点検 A：n＝このターンの相手の攻撃の回数（「このターン最初の攻撃なら」）
   };
   // 「各ターン、はじめて自分の、〜をタップした時、それをアンタップする」（ジャシン帝・龍王武陣・コバルト・ウルフェリオン）
   // アンタップからタップになった自分のバトルゾーンのクリーチャー（攻撃・ブロック・TT・コストでタップ・効果でタップ・手でタップ）を見る
