@@ -306,6 +306,7 @@ function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
+  t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   // 続き20：P'S覚醒リンク「自分のターンのはじめに、または、自分の《X》が出た時、〜」：出た時の分を別の行に（ドラゴニック・ピッピーP'S）
   t = t.replace(/(^|\n)(\s*(?:P'S|V)?覚醒リンク\s*[:：−\-―]\s*)自分のターンのはじめに、または、(自分の《[^》]+》が出た時)、([^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?)/g, (m0, a, h, ev, body, ns) => `${a}${h}自分のターンのはじめに、${body}\n${ev}、【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】。`);
@@ -3199,6 +3200,7 @@ function parseSentenceCore(s0, ctx) {
   if (oa) return [{ ...oa, text: s0 }];
   // 担当 hunt3：「相手は自身の〜」「相手に〜させる」は、相手の画面で相手が処理する（src/fx/h3.js）
   { const h3 = oppActH3(s, s0, ctx, parseSentence); if (h3) return h3; }
+  { const rd = String(s).match(/^ランダムで(\d+)[〜~](\d+)枚のカードを引く。?$/); if (rd) return [{ k: "draw", n: +rd[1], rnd: [+rd[1], +rd[2]], may: false, upTo: false }]; } // 並列 E：カンナビス（引く枚数はその時ランダム：SoloPlay の draw）
   { const o2 = oppAll2(s, s0, ctx, parseSentence); if (o2) return o2; } // 担当 相手に頼む2：相手のカードを選んで動かす文の型（src/fx/oall2.js）
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
@@ -4374,6 +4376,7 @@ export function stepLabel(x) {
     case "all":
       return `${x.both ? "" : "自分の"}${ZJ[x.from]}${x.cond ? `の「${x.cond}」` : "のカード"}をすべて${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${x.both ? "（自分のぶん）" : ""}${opt}`;
     case "draw":
+      if (x.rnd) return `ランダムで${x.rnd[0]}〜${x.rnd[1]}枚のカードを引く（枚数はその時に決まる）`; // 並列 E：カンナビス
       if (x.per && typeof x.per === "object" && x.per.moved) return `${x.per.w || "そのカード"}1枚につき、カードを${x.n}枚引く${opt}`;
       if (x.per === "cards" || x.per === "under" || x.per === "civ") return `${{ cards: "選んだカード", under: "下のカード", civ: "文明" }[x.per]}1${x.per === "civ" ? "つ" : "枚"}につき、カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
       if (x.per && x.per.s6) return `${x.per.s6.text}につき、カードを${x.n}枚引く${opt}`; // 照合4
@@ -6238,6 +6241,7 @@ export function playerGuards(card) {
     if ((m = l.match(/^このクリーチャーがタップ(?:し|され)ていれば、(.*)$/))) (cond = "selfTap"), (r = m[1]);
     else if ((m = l.match(/^自分のシールドが(?:1|ひと)つもなければ、(.*)$/))) (cond = "noShield"), (r = m[1]);
     else if ((m = l.match(/^自分のタップしているクリーチャーが(\d+)体以上あれば、(.*)$/))) (cond = { tapN: +m[1] }), (r = m[2]);
+    else if ((m = l.match(/^このクリーチャーがタップされていて、自分のシールドが(?:1|ひと)(?:つ|枚)もない時、(.*)$/))) (cond = "tapNoSh"), (r = m[1].replace(/^自分はクリーチャーの攻撃を受けない$/, "相手のクリーチャーは自分を攻撃できない")); // 並列 E：白騎士の神羅エターナル・ムーン
     // 担当 常在2：「プレイヤーを」「自分や自分のクリーチャーを」（プレイヤーへの攻撃だけ止める）・「すべて、」・「サイキック・クリーチャー」
     r = r.replace(/は(?:すべて)?、?/, "は、").replace(/(?:プレイヤー|自分や自分のクリーチャー|自分または自分のクリーチャー)を攻撃できない$/, "自分を攻撃できない").replace(/^相手のサイキック・クリーチャーは、/, "相手のクリーチャーは、【サ】");
     const psy = /【サ】/.test(r);
@@ -6245,7 +6249,7 @@ export function playerGuards(card) {
     if (psy && /^相手のクリーチャーは、自分を攻撃できない$/.test(r)) out.push({ cond, type: "サイキック", text: l });
     else if (/^相手のクリーチャーは、?(?:バトルゾーンに)?出たターン(?:に)?、?自分を攻撃できない$/.test(r)) out.push({ cond, newOnly: true, text: l });
 
-    else if (/^(?:自分は攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
+    else if (/^(?:自分は、?攻撃されない|相手のクリーチャーは、?自分を攻撃できない)$/.test(r)) out.push({ cond, text: l });
     else if ((m = r.match(/^相手のパワー(\d+)以下のクリーチャーは、?自分を攻撃できない$/))) out.push({ cond, maxPow: +m[1], text: l });
     else if (/^自分は、?このクリーチャーよりパワーが小さいクリーチャーに攻撃されない$/.test(l)) out.push({ cond, ltSrc: true, text: l }); // 担当 常在2：大樹王 ギガンディダノス
   }
