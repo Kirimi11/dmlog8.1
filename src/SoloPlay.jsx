@@ -906,7 +906,8 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const exo = exOwners(st);
   const bs = room.bs || {};
   // ラビリンス：自分のシールドが相手より多ければ、自分の他のメタリカは相手に選ばれない（ns の印）
-  const laby = room.os != null && st.z.shield.length > room.os ? st.z.battle.filter((id) => c(id).up && hasKwLine(c(id).c, "ラビリンス")) : [];
+  const granz = st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)自分のシールドが相手より多いかのように、自分の「ラビリンス」能力を使う/.test(String(c(id).c.e || "").normalize("NFKC"))); // 中途半端の点検 18：青守銀 グランツ
+  const laby = (room.os != null && st.z.shield.length > room.os) || granz ? st.z.battle.filter((id) => c(id).up && hasKwLine(c(id).c, "ラビリンス")) : [];
   // 効果で与えた「選ばれない」（s.tmp：マガーオ・マーシャル・プリンセス・暴輪ノ裁キなど）：nx（相手の効果で選ばれない）・nxs（相手の呪文だけ）
   const tns = (id) => (st.tmp || []).filter((t) => t && t.id === id && /選ばれない/.test(t.text || ""));
   const tnx = (id) => (tns(id).some((t) => !/呪文によって/.test(t.text) || /能力/.test(t.text)) ? { nx: 1 } : tns(id).length ? { nxs: 1 } : {});
@@ -6441,6 +6442,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           res[id].power += [...s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).map((b) => s0.cards[b].c), ...oppB.map((o) => (cardDb ? findCard(cardDb, o.n) : null)).filter(Boolean)].reduce((a, c2) => a + allCrossedPowP1(c2), 0);
         }
       }
+      if (/このクリーチャーは、このカードにリンクしているカード1枚につき、シールドをさらにひとつ追加でブレイクする/.test(lines) && isLinked(s0, id)) res[id].bplus = (res[id].bplus || 0) + Math.max(0, [...linkGrp(s0, id)].filter((x) => x !== id).length); // 中途半端の点検 18：破壊神デスペラード
+      if (/自分の、名前に《NEX》とあるクリーチャーがあるなら、「パワーアタッカー\+\d+」「W・ブレイカー」を得る/.test(lines) && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && String(s0.cards[b].n || "").includes("NEX"))) res[id].kws.add("W・ブレイカー"); // 中途半端の点検 18：ブレイブ・ルピア
       // 常在2：「このクリーチャーがリンクしている間、シールドをさらに1枚ブレイクする」（極大左神 マックス）
       if (/このクリーチャーがリンクしている間、シールドをさらに1枚ブレイクする/.test(lines) && isLinked(s0, id)) res[id].bplus = (res[id].bplus || 0) + 1;
       // 常在2：表向きのシールドの「このカードが自分のシールドゾーンに表向きであれば、自分のクリーチャーすべてのパワーを+Nする」（裁キノ聖堂 レ・リョーカク）
@@ -9028,6 +9031,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (m) out.bonus += +m[1];
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
       if (attacker && (m = l.match(/^WS\s*[−\-ー―]\s*パワーアタッカー\s*\+(\d+)/)) && wsActiveNow(s0, id)) out.bonus += +m[1]; // 中途半端の点検 4：マッチョ・メロン
+      { const md = l.normalize("NFKC").replace(/\s+/g, "").match(/^マナドライブ(\d+)[(（](光|水|闇|火|自然)[)）][:：]自分のマナゾーンのカードが\d+枚以上で(?:光|水|闇|火|自然)文明があれば、このクリーチャーのバトル中のパワーを\+(\d+)する/); if (md && s0.z.mana.length >= +md[1] && s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(md[2]))) out.bonus += +md[3]; } // 中途半端の点検 18：ラフシアIII
+      if (attacker && /^自分の、名前に《NEX》とあるクリーチャーがあるなら、「パワーアタッカー\+(\d+)」/.test(l) && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && String(s0.cards[b].n || "").includes("NEX"))) out.bonus += +l.match(/パワーアタッカー\+(\d+)/)[1]; // 中途半端の点検 18：ブレイブ・ルピア
       if (foe && /^ゴッドとバトル中、このクリーチャーは無限のパワーを得る/.test(l) && [foe, ...(foe.b || [])].some((f) => ((f && f.r) || []).some((r) => /ゴッド/.test(r)))) out.inf = true; // 中途半端の点検 6：絶頂神話 カツムゲン
       if (attacker && /^攻撃中、バトルゾーンにあるタップされている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える/.test(l)) { const bs = boardStats(s0); s0.z.battle.forEach((b) => { if (b !== id && s0.cards[b] && s0.cards[b].tap && s0.cards[b].c && isCreature(s0.cards[b].c)) out.bonus += Math.max(0, (bs[b] || {}).power || 0); }); } // 中途半端の点検 6：緑神龍ジオグラバニス
       // ∞パワーアタッカー：攻撃中、パワーは無限大（大きな数で表す）
