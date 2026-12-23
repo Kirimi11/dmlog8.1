@@ -2348,6 +2348,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let skBack = 0;
     if (vs && prev.turn === n.turn && oppSnapRef.current && (oppSnapRef.current.battle || []).some((o) => o && o.n && !o.sl && oppCard(o.n) && /相手のクリーチャーは、?ターンのはじめ以外、?アンタップしない/.test(String(oppCard(o.n).e || "").normalize("NFKC"))))
       n.z.battle.forEach((id) => { if (prev.cards[id] && prev.z.battle.includes(id) && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c)) { n.cards[id] = { ...n.cards[id], tap: true }; skBack++; } });
+    // 並列 H（3）：《死皇帝ベルフェギウス》「クリーチャーがアンタップする時、そのクリーチャーの持ち主は、アンタップさせなくてもよい」「バトルゾーンにある他のクリーチャーがアンタップする時、そのクリーチャーを破壊する」
+    //   どちらの場にあっても：自分のクリーチャーがアンタップすると破壊される時は、持ち主（自分）はアンタップさせないほうを選ぶ（仮：破壊されたい時は手で動かす）
+    let belBack = [];
+    {
+      const BEL = /(?:^|\n)クリーチャーがアンタップする時、そのクリーチャーの持ち主は、アンタップさせなくてもよい/;
+      const myBel = n.z.battle.filter((b) => n.cards[b] && n.cards[b].up !== false && n.cards[b].c && !(n.cards[b].seal || []).length && BEL.test(String(n.cards[b].c.e || "").normalize("NFKC")));
+      const oppBel = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).some((o) => o && o.n && !o.sl && oppCard(o.n) && BEL.test(String(oppCard(o.n).e || "").normalize("NFKC"))) : false;
+      if (myBel.length || oppBel)
+        n.z.battle.forEach((id) => {
+          if (!(prev.cards[id] && prev.z.battle.includes(id) && prev.cards[id].tap && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCreature(n.cards[id].c))) return;
+          if (!oppBel && !myBel.some((b) => b !== id)) return; // ベルフェギウス自身は破壊されないので、ふつうにアンタップする
+          n.cards[id] = { ...n.cards[id], tap: true };
+          n.untapT = (n.untapT || []).filter((x) => x !== id);
+          belBack.push(n.cards[id].n);
+        });
+    }
     { const sh2h = prev.z.shield.filter((x) => n.z.hand.includes(x)).length; if (sh2h) { const k = `${n.turn}:${vs ? vsTurnRef.current || "me" : "me"}`; n.shHandT = { k, n: (n.shHandT && n.shHandT.k === k ? n.shHandT.n : 0) + sh2h }; } } // 続き16：このターン手札に加えたシールドの数（起源神クォーク）
     const sbBack = shieldBanUndo(prev, n); // 担当 silent：シールドゾーンに置けない間に増えたシールドは元の場所へ
     // 担当 magnum：マナゾーンのカードをタップせずに出した（百発人形マグナム・早撃人形マグナム）
@@ -2434,6 +2450,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.cards[id] = { ...x, kndn: 1, seal: sl };
     });
     let label = label0;
+    if (belBack.length) label += `（《死皇帝ベルフェギウス》：アンタップすると破壊されるので、${belBack.map((x) => `《${x}》`).join("")}はアンタップさせない）`;
     if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
     { const ol = oniFix(n, vs ? (oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null) : n.opp); if (ol.length) label += `（${oniLabel(ol)}）`; } // 担当 a17：鬼タイムで真上の能力を無視する（src/fx/a17oni.js）
