@@ -14223,7 +14223,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         manaN: (cv) => s0.z.mana.filter((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv)).length,
         oppTurn: !!vs && vsTurnRef.current === "opp",
         multiCre: s0.z.battle.some((o) => s0.cards[o].up && s0.cards[o].c && civsOf(s0.cards[o].c).length > 1 && isCreature(s0.cards[o].c)),
-        up, fortHere: bc.fort === id,
+        up, fortHere: bc.fort === id, linked: isLinked(s0, b), // 中途半端の点検 28：起源神レプトン
       });
       if (s0.z.battle.some((b) => { const bc = s0.cards[b]; if (!bc || !bc.up || !bc.c || !bc.c.e || (bc.seal || []).length) return false; const cx = gctx(bc, b); return [bc.c, ...(bc.c.b || [])].some((f) => cleanText((f && f.e) || "").split("\n").some((l) => strigGiveP1(l.trim(), cx))); })) return true;
     }

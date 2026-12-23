@@ -207,9 +207,10 @@ export function strigGiveP1(line, ctx = {}) {
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
   // 中途半端の点検 28：《白騎士の光器ナターリア》「自分の手札に加えられる、名前に《白騎士》とあるシールドカードはすべて「S・トリガー」を得る」
   if ((m = l.match(/^自分の手札に加えられる、?名前に《(.+?)》とあるシールドカードはすべて「S・トリガー」を得る$/))) return !!ctx.fits && ctx.fits(`名前に《${m[1]}》とある`);
+  if ((m = l.match(/^このクリーチャーがリンクしている時、自分の手札に加えた、?名前に《(.+?)》とあるシールドカードはすべて「S・トリガー」を得る$/))) return !!ctx.linked && !!ctx.fits && ctx.fits(`名前に《${m[1]}》とある`); // 中途半端の点検 28：起源神レプトン
   return false;
 }
-export const strigGiveLineP1 = (l) => /S・トリガー」を(?:得る|与える)/.test(l) && strigGiveP1(l, { fits: () => true, manaN: () => 99, oppTurn: true, multiCre: true, up: true, fortHere: true });
+export const strigGiveLineP1 = (l) => /S・トリガー」を(?:得る|与える)/.test(l) && strigGiveP1(l, { fits: () => true, manaN: () => 99, oppTurn: true, multiCre: true, up: true, fortHere: true, linked: true });
 // 「自分の墓地に名前に《X》とあるカードがあるなら、このカードは「S・トリガー」を得る」（邪眼獣ヤミノオーダー）→ 名前の一部 X か null
 export const strigGraveNameP1 = (card) => { const m = NL(card && card.e).match(/(?:^|\n)自分の墓地に名前に《(.+?)》とあるカードがあるなら、このカードは「S・トリガー」を得る/); return m ? m[1] : null; };
 HANDLED_P1.push(/^自分の墓地に名前に《.+?》とあるカードがあるなら、このカードは「S・トリガー」を得る$/);
@@ -485,3 +486,4 @@ HANDLED_P1.push(/^マナ武装\d+[:：]自分のマナゾーンに火のカー�
 HANDLED_P1.push(/他の各相手のシールド(?:も|を)1つずつブレイクする$/); // 中途半端の点検 28：2人の対戦では「他の各相手」はいないので、何も起きないのが正しい（ガルチェンソ・ドラゴン・クック・ポロッチ＆ドラッケン）
 // 中途半端の点検 28：ボルシャック・バクスザク（change で）・確かめたら効いていた：サイバー・J・イレブン（常に働く勝利条件）・13番目の計画（デッキの枚数は止めていないので45枚で始められる）
 HANDLED_P1.push(/^このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない$/, /^バトルゾーンに自分の水のクリーチャーが\d+体以上あれば、自分はゲームに勝利する$/, /^自分は、?デッキの枚数を\d+枚増やしてゲームを開始する$/);
+HANDLED_P1.push(/^次の自分のターンの終わりまで、自分の手札に加えるシールドカードすべてに「S・トリガー」を与える$/); // 確かめたら strigall で効いていた（星龍の記憶）
