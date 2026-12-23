@@ -120,6 +120,7 @@ import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナテ�
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
+import { kitNext, kitWaitRank, KIT } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 // 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
@@ -2234,6 +2235,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const change = (label0, fn) => {
     const n = clone(live.current);
     const prev = live.current;
+    if (cpuFast && window.__soStage) try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.lab = [...(G.lab || []).slice(-150), `${live.current.turn}:${label0}`]; } catch { /* ignore */ } // 担当 sousei：確かめる用
     s4PlacedRef.current = new Set();
     delete n.desGo; // 担当 zeron：この動きで破壊されて超GR・超次元に戻ったクリーチャー（前の動きの分は消す）
     if (fn(n) === false) return;
@@ -5957,7 +5959,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 zonemark：ほかのカードの「自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、〜」（創世竜 Drache der'Zen。effects.js の manaUseBonus）
       // 使い方はバトルゾーンへ動かすのと同じ（useCard）。fromZone でコストを払う画面を出し（軽減は zp で手札と同じように入る。担当 zonepay）、そうしたらの続きは useCard の manaBonusEffs が積む
       // 「1つ」は1回に1枚の意味で、1ターンに1度の制限は書かれていないので回数は数えない
-      if (zNow === "mana" && !sp && !isCreature(c) && /タマシード/.test(c.t || "") && !(vs && vsTurn === "opp"))
+      // 担当 sousei：「タマシード/クリーチャー」（轟廻！グランドスラム・スコーピオン）もタマシードなので実行できる（前はクリーチャーとして外していた）
+      if (zNow === "mana" && !sp && (!isCreature(c) || /タマシード\/クリーチャー/.test(c.t || "")) && /タマシード/.test(c.t || "") && !(vs && vsTurn === "opp"))
         st.z.battle.forEach((b) => {
           const bc = st.cards[b];
           if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
@@ -14290,6 +14293,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = cpuRef.current;
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
+    const kitOn = () => !!(r.kit && r.kit.on && r.kit.turn === s0.turn && vsTurn === "me"); // 担当 sousei：創世竜ループを回している最中
     if (!r.rlInit) {
       r.rlInit = 1;
       ensureRL().catch(() => {}); // 担当 cpurl：端末のモデルがなければ、アプリに入れた重み（public/cpu-model.json）を読む
@@ -14481,7 +14485,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 効果の処理
     // 複数の効果が待機：覚えた順番（先に処理しがちなカード）で選ぶ
     if (fx && !fx.steps.length && fx.wait.length) {
-      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || cpuDeclRank(a) - cpuDeclRank(b) /* 担当 strig */ || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
+      const kw = kitOn() ? kitWaitRank : () => 0; // 担当 sousei：創世竜ループ中は「下に置く」を先に
+      const best = fx.wait.filter((e) => !fx.only || fx.only.includes(e.key)).sort((a, b) => (b.sba ? 1 : 0) - (a.sba ? 1 : 0) || kw(a) - kw(b) || cpuDeclRank(a) - cpuDeclRank(b) /* 担当 strig */ || fxScore(prof, b.name) - fxScore(prof, a.name))[0]; // 封印を外す（状況起因処理）がいちばん先
       setWaitSel(null);
       fxResolve(best.key);
       return pause(600);
@@ -14489,6 +14494,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fx) {
       // オーラを付ける：GR召喚できればGR召喚して付ける（ギガは2回）。できなければオーラの多いGRクリーチャーに付ける
       const ax = fx.steps[fx.i];
+      // 担当 sousei：創世竜ループの選択（src/cpuLoopKit.js）。下に置く・トラップは自分の創世竜・アトランティスは相手のカードを戻す・破壊とブーストはしない
+      if (ax && ax.k === "tuck") {
+        const hs = [...document.querySelectorAll("[data-tuckhost]")].filter((d) => d.offsetParent !== null);
+        const hostOf = (d) => s0.cards[d.dataset.tuckhost];
+        const tc = s0.cards[ax.what === "self" ? fx.src : ax.that];
+        const gneo = hs.find((d) => hostOf(d) && /G-NEO/.test((hostOf(d).c && hostOf(d).c.t) || ""));
+        // ループ中はかならず創世竜の下へ。ふだんもシンカパワーのあるタマシードは G-NEO の下へ（シンカパワーが使え、除去の身代わりにもなる）
+        const h = kitOn() ? hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && evoPowers(tc.c).length ? gneo : null;
+        if (h) return h.click(), pause(400);
+        if (press(/^(置かない|次へ)$/)) return pause(300);
+      }
+      if (kitOn() && ax) {
+        if (ax.k === "top" && ax.to === "mana" && (ax.may || ax.upTo) && press(/^(しない|置かない|使わない|選ばない|いいえ|ここでやめる)$/)) return pause(300);
+        if (ax.k === "pick" && fx.name === KIT.bounce && ax.to === "grave" && ax.may && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300);
+        if (ax.k === "pick" && ax.from === "battle" && fx.name === KIT.reset && !(fx.sel || []).length) {
+          const hid = s0.z.battle.find((id) => s0.cards[id].n === KIT.host && (s0.cards[id].under || []).length);
+          const d = hid != null ? [...document.querySelectorAll("[data-pcand]")].find((y) => y.offsetParent !== null && String(y.dataset.pcand) === String(hid)) : null;
+          if (d) return d.click(), pause(300);
+        }
+        if (ax.k === "pick" && ax.either && fx.name === KIT.bounce && ax.to === "hand" && !(fx.sel || []).length) {
+          const oN = ((oppSnap && oppSnap.battle) || []).filter(Boolean).length;
+          if (oN && r.eitherNo !== `${fx.key || fx.name}:${fx.i}` && press(/^相手のクリーチャーから選ぶ$/)) return pause(400);
+          if (press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300);
+        }
+      }
       // プレイヤーを1人選ぶ（コッコ・武・ルピアなど）：あとの手順で使うゾーン（ふつうは墓地）にカードがあるほうを選ぶ。
       // 相手にカードがあれば相手（墓地を減らす・除去につながる）、相手になく自分にあれば自分、どちらにもなければ選ばない（できなければ相手）
       if (ax && ax.k === "plsel") {
@@ -14532,6 +14562,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.oniCS) { const bs = s0.z.shield.includes(id) ? null : boardStats(s0)[id]; return -oniCpuVal({ zone: s0.z.shield.includes(id) ? "shield" : "battle", cost: costOf(cc.c) || 0, power: bs ? bs.power : gachiValOni(cc.c, true, costOf), under: (cc.under || []).length, shields: s0.z.shield.length }); } // 担当 onikiri：相手の鬼丸「V」でマナへ置くもの（いちばん困らないもの。src/fx/onikiri.js）
         const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
         const to = (fx.dest || x.to || "") + "";
+        if (to === "untap" && x.from === "mana") return cc.tap ? 50 + v : -50; // 担当 sousei：マナをアンタップする時は、タップしているカードから（アンタップのカードを選ぶと何も増えない）
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
         const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
@@ -15412,6 +15443,38 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // マナゾーンのタマシードを実行する（ボタンと同じ run。支払い・「そうしたら」のブースト・出た時はふつうの手順で進む）
     const manaUseStep = () => {
       if (!opt.auto || st.atk || st.oppAtk) return false;
+      // 担当 sousei：創世竜ループ（src/cpuLoopKit.js）。部品がそろっていれば、決まった順にマナから実行してくり返す（同じカードを何度でも）
+      {
+        const bz = s0.z.battle.map((id) => ({ id, n: s0.cards[id].n, up: s0.cards[id].up, under: (s0.cards[id].under || []).map((u) => s0.cards[u] && s0.cards[u].n) }));
+        if (bz.some((x) => x.n === KIT.host)) {
+          if (!r.kit || r.kit.turn !== s0.turn) r.kit = { turn: s0.turn, cycles: 0, bounces: 0, on: false };
+          const K = r.kit;
+          const mz = s0.z.mana.map((id) => ({ id, n: s0.cards[id].n, tap: !!s0.cards[id].tap }));
+          const oppN = ((oppSnap && oppSnap.battle) || []).filter(Boolean).length;
+          const nx = kitNext({ b: bz, m: mz, opp: oppN, kit: K });
+          const G = (() => { try { return window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }); } catch { return { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }; } })();
+          const say = (t) => { G.log = [...(G.log || []).slice(-60), `${s0.turn}:${t}`]; };
+          if (nx && nx.stop && K.on && !K.said) { K.said = 1; say(`stop ${nx.stop} c${K.cycles}`); }
+          if (nx && nx.id != null) {
+            let o = null;
+            try { o = zoneOpts(nx.id, "mana").find((x) => /^mub/.test(x.key)); } catch { o = null; } // 足りるかは軽減後のコストで kitNext が見ている（zoneNg はもとのコストで比べるので使わない）
+            if (o) {
+              if (!K.on) { K.on = true; G.turns++; say(`start free${mz.filter((x) => !x.tap).length} opp${oppN}`); }
+              if (nx.start) { K.lastFree = nx.free; K.lastBounces = K.bounces; }
+              if (nx.why === "reset") { K.cycles++; G.cycles++; G.max = Math.max(G.max, K.cycles); }
+              if (nx.why === "bounce") { K.bounces++; G.bounces++; }
+              say(`${nx.why} ${nx.n}`);
+              trace("use", nx.n, { from: "mana", k: o.cost, kit: nx.why });
+              r.tried.add("mub" + nx.id);
+              o.run();
+              pause(800);
+              return true;
+            }
+            if (K.on && !K.said) { K.said = 1; say(`noopt ${nx.n}`); }
+          }
+          if (K.on) return false; // ループの最中・終わったあとは、ほかのタマシードをマナから実行しない（部品を使い切らない）
+        }
+      }
       // 2026-12-23：山札が少ない時は、マナからタマシードを実行しない（そうしたらのブーストやシンカパワーで山札が減り、
       // CSシミュレーターの創世竜ループが自分の山札切れで負けていた）
       if (s0.z.deck.length <= 6) return false;
@@ -15443,6 +15506,30 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const cpuTickRef = useRef(null);
   cpuTickRef.current = cpuTick;
+  // 担当 sousei：確かめる用（tools/cssim-run.mjs の STAGE）。裏の対戦（cpufast）の時だけ、CPUの盤面を創世竜ループの部品がそろった形にする
+  if (cpuFast && typeof window !== "undefined")
+    window.__dmlogCpuStage = () => {
+      const s0 = live.current;
+      if (!Object.values(s0.cards).some((c) => c && c.n === KIT.host)) return false;
+      change("確かめる用：創世竜ループの部品を並べる", (s) => {
+        const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
+        const take = (n, k) => {
+          const out = [];
+          for (const zz of ZS) for (const id of s.z[zz] || []) if (out.length < k && s.cards[id] && s.cards[id].n === n && !(zz === "battle" && n === KIT.host)) out.push([zz, id]);
+          out.forEach(([zz, id]) => (s.z[zz] = s.z[zz].filter((y) => y !== id)));
+          return out.map((x) => x[1]);
+        };
+        const put = (ids, zz) => ids.forEach((id) => { s.cards[id] = { ...s.cards[id], tap: false, up: true, under: [], ...(zz === "battle" ? { bt: s.turn - 1 } : {}) }; s.z[zz].push(id); });
+        if (!s.z.battle.some((id) => s.cards[id].n === KIT.host)) put(take(KIT.host, 1), "battle");
+        put([...take(KIT.untap, 2), ...take(KIT.reset, 2), ...take(KIT.bounce, 2)], "mana");
+        const kitN = new Set(Object.values(KIT));
+        while (s.z.mana.length < 10 && s.z.deck.length > 12) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
+        s.z.mana.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
+      });
+      window.__soStage = 1;
+      try { (window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] })).dbg = 1; } catch { /* ignore */ }
+      return true;
+    };
   useEffect(() => {
     if (!cpuMode) return;
     const t = setInterval(() => {
@@ -17590,7 +17677,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {hosts.length > 0 ? (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                         {hosts.map((h) => (
-                          <div key={h} onClick={() => go(h)} style={{ cursor: "pointer", borderRadius: 4, border: `2px solid ${P.line}`, padding: 1 }}>
+                          <div key={h} data-tuckhost={h} onClick={() => go(h)} style={{ cursor: "pointer", borderRadius: 4, border: `2px solid ${P.line}`, padding: 1 }}>
                             <CardImage card={st.cards[h].c} name={st.cards[h].n} width={54} />
                             <div style={{ fontSize: 10, textAlign: "center", color: P.accent, fontWeight: 700 }}>ここに置く</div>
                           </div>

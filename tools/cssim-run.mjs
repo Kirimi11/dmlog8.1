@@ -120,8 +120,13 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       let st = null;
       let last = -1;
       let lastAt = Date.now();
+      let staged = !process.env.STAGE; // 担当 sousei：STAGE=1 なら、始まって少ししたら創世竜の側の盤面をループの部品がそろった形にする（確かめる用）
       while (Date.now() - t0 < 360000) {
         await pg.waitForTimeout(2000);
+        if (!staged && Date.now() - t0 > 25000) {
+          const ok = (await Promise.all(pg.frames().map((f) => f.evaluate(() => (window.__dmlogCpuStage ? window.__dmlogCpuStage() : false)).catch(() => false)))).some(Boolean);
+          if (ok) staged = true;
+        }
         st = await pg.evaluate((id) => window.__botEnd(id), id).catch(() => null);
         if (!st) continue;
         if (st.n !== last) (last = st.n), (lastAt = Date.now());
@@ -129,7 +134,16 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       }
       // 勝ち負けは CPU の画面が window.top.__dmlogCpuResults に書く（buildReal.js の realGame と同じ読み方）
       const win = st && st.done ? (st.aWin ? "a" : "b") : null;
-      console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, why: st ? st.why || (st.done ? "" : "時間切れか止まり") : "", sec: Math.round((Date.now() - t0) / 1000) })}`);
+      // 担当 sousei：創世竜ループを回した数（CPUの画面が window.top.__dmlogCpuLoopKit に書く）
+      const lk = await pg.evaluate(() => window.__dmlogCpuLoopKit || null).catch(() => null);
+      const loop = lk ? { cycles: lk.cycles, bounces: lk.bounces, turns: lk.turns, max: lk.max } : null;
+      console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, why: st ? st.why || (st.done ? "" : "時間切れか止まり") : "", sec: Math.round((Date.now() - t0) / 1000), loop })}`);
+      if (lk && (process.env.STAGE || process.env.LOOPLOG)) {
+        console.log("KITLOG " + JSON.stringify(lk.log || []));
+        console.log("KITLAB " + JSON.stringify(lk.lab || []));
+        const esc = (await Promise.all(pg.frames().map((f) => f.evaluate(() => window.__dmlogCpuEsc || null).catch(() => null)))).filter(Boolean);
+        console.log("KITESC " + JSON.stringify(esc));
+      }
       await br.close().catch(() => {});
     }
   } finally {
