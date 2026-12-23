@@ -6,8 +6,9 @@
   - 取りに行くのは 1 回の実行で「CS 結果」1 ページ ＋ Tier1〜2 のデッキタイプのページだけ（10 前後）。間に数秒あける。
 Tier の決め方（DUEL HUB は Tier を出していないので、入賞率から決める）：
   - Tier1：入賞率 10% 以上、Tier2：入賞率 4% 以上（どちらも入賞 3 件以上）。
-デッキの選び方：デッキタイプのページの「順位の高い順」で、メイン 40 枚・カード名がすべてアプリのカード名にそろうリストのうち一番上。
-  そろわないものしかなければ、メイン 40 枚の一番上を使い、そろわなかった名前を unresolved に書く。
+デッキの選び方：デッキタイプのページのメイン 40 枚のリストのうち、ほかのリストと共通する枚数がいちばん多いもの（その型の主流の形）。
+  同点なら順位の高いほう。カード名がすべてアプリのカード名にそろうリストを優先し、そろわないものしかなければその中から選び、
+  そろわなかった名前を unresolved に書く。
 
 使い方：python tools/tierlists/update.py [--html-dir DIR]（DIR に cs.html と <slug>.html があれば、ネットにつながずそれを読む＝テスト用）
 中身（デッキ）が前と同じなら、ファイルは書きかえない（week が変わらないので、アプリも取り込み直さない）。
@@ -173,16 +174,29 @@ def convert(entry, idx):
     return [{"n": n, "q": agg[n]} for n in order], main, extra, sorted(set(unresolved))
 
 
+def overlap(a, b):
+    """2つのリスト [{n, q}] で共通する枚数（同じカードは少ないほうの枚数）"""
+    qa = {x["n"]: x["q"] for x in a}
+    return sum(min(x["q"], qa.get(x["n"], 0)) for x in b)
+
+
 def pick_deck(entries, idx):
-    best = None
+    """その型でいちばん多い形に近いリストを選ぶ（2026-12-22 ユーザー指摘：レッドゾーン＝バイクで、入賞の大半はリース型なのに
+    たまたま1位にいたデアリ型のリストが入っていた）。メイン40枚のリストどうしで共通する枚数を足し、いちばん多いもの。
+    同点なら順位の高いほう。名前がすべてそろうリストを優先し、なければそろわないものから選ぶ"""
+    conv = []
     for e in entries:
         cards, main, extra, un = convert(e, idx)
-        if main != 40:
-            continue
-        if not un:
-            return e, cards, main, extra, un
-        if best is None:
-            best = (e, cards, main, extra, un)
+        if main == 40:
+            conv.append((e, cards, main, extra, un))
+    if not conv:
+        return None
+    pool = [c for c in conv if not c[4]] or conv
+    best, best_sc = None, -1
+    for c in pool:
+        sc = sum(overlap(c[1], o[1]) for o in conv if o is not c)
+        if sc > best_sc:
+            best, best_sc = c, sc
     return best
 
 
@@ -203,7 +217,16 @@ def selftest():
     c, m, x, un = convert(e, idx)
     ok = m == 40 and x == 2 and un == ["X", "ないカード"] and c[0] == {"n": "ボルシャック・ドギラゴン", "q": 4}
     print(("OK " if ok else "NG ") + f"リストの変換 main={m} extra={x} unresolved={un}")
-    sys.exit(1 if ng or not ok else 0)
+    # 主流の形を選ぶ：1位だけ別の型（A）、2〜4位は同じ型（B）なら、B のうち順位の高い2位を選ぶ
+    mk = lambda tid, names: {"tid": tid, "cards": [{"name": n, "zone": "main", "q": 4} for n in names] + [{"name": "ボルシャックドギラゴン", "zone": "main", "q": 40 - 4 * len(names)}]}
+    A, B, B2 = ["a1", "a2", "a3"], ["b1", "b2", "b3"], ["b1", "b2", "b4"]
+    got = pick_deck([mk("1", A), mk("2", B), mk("3", B), mk("4", B2)], idx)
+    ok2 = got is not None and got[0]["tid"] == "2"
+    print(("OK " if ok2 else "NG ") + f"主流の形を選ぶ → {got and got[0]['tid']}")
+    got = pick_deck([mk("1", A), mk("2", B)], idx)
+    ok3 = got is not None and got[0]["tid"] == "1"
+    print(("OK " if ok3 else "NG ") + f"同点なら順位の高いほう → {got and got[0]['tid']}")
+    sys.exit(1 if ng or not ok or not ok2 or not ok3 else 0)
 
 
 def main():
@@ -256,7 +279,7 @@ def main():
         "fetchedAt": now.isoformat(timespec="seconds"),
         "format": "original",
         "source": {"name": "DUEL HUB（CS 結果・オリジナル）", "url": f"{BASE}/cs", "period": period,
-                   "note": f"直近2週のCS入賞（ベスト4以上）の入賞率で Tier1＝{TIER1:g}%以上・Tier2＝{TIER2:g}%以上（入賞{MIN_ENTRIES}件以上）。各タイプの順位の高いリスト"},
+                   "note": f"直近2週のCS入賞（ベスト4以上）の入賞率で Tier1＝{TIER1:g}%以上・Tier2＝{TIER2:g}%以上（入賞{MIN_ENTRIES}件以上）。各タイプの主流の形に近い入賞リスト"},
         "decks": decks,
         "unresolved": sorted(all_un),
     }

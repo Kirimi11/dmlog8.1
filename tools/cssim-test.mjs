@@ -1,0 +1,51 @@
+// CSシミュレーター（src/csSim.js）：名前そろえ・分布の読み取り・スイス式と決勝トーナメント・相性の記録
+import { normArch, matchArch, parseDist, parseDistText, runCs, simulate, addCsGame, recOf, nextCsJob, coverage, defaultCut, swissRounds, csDecksProposal } from "../src/csSim.js";
+let ng = 0;
+const ok = (c, m) => (console.log((c ? "OK " : "NG ") + m), c || ng++);
+const L = (name, cards, extra = {}) => ({ name, cards: cards.map(([n, q]) => ({ n, q })), ...extra });
+const tier = [
+  L("ジョーカーズ", [["ジョジョジョ・ジョーカーズ", 4]], { pri: 2 }),
+  L("創世竜ループ", [["創世竜 Drache der'Zen", 4]], { pri: 2 }),
+  L("白緑ドギラゴン逆", [["ウィリデ・ザ・テスト", 4]], { pri: 2, slug: "viride" }),
+  L("4Cドギラゴン逆", [["邪幽 ジャヴェール", 4]], { pri: 2 }),
+  L("デアリアトム", [["鬼核アトム・ジャオウガ", 4]], { pri: 2 }),
+  L("レッドゾーン", [["轟く邪道 レッドゾーン", 4]], { pri: 2 }),
+];
+const m = (n) => (matchArch(n, tier) || { cand: { name: "なし" } }).cand.name;
+ok(normArch("火ゼロジョーカーズ") === normArch("ジョーカーズ"), "色の頭を外す");
+ok(m("火ゼロジョーカーズ") === "ジョーカーズ", "火ゼロジョーカーズ → ジョーカーズ");
+ok(m("光水自然創世竜ループ") === "創世竜ループ", "光水自然創世竜ループ → 創世竜ループ");
+ok(m("光自然ウィリデ") === "白緑ドギラゴン逆", "光自然ウィリデ → 白緑ドギラゴン逆");
+ok(m("火闇自然アトムジャオウガ") === "デアリアトム", "火闇自然アトムジャオウガ → デアリアトム（カード名）");
+ok(m("火光自然レッドゾーン") === "レッドゾーン", "火光自然レッドゾーン → レッドゾーン");
+ok(m("5cドギラゴン逆") === "4Cドギラゴン逆", "5cドギラゴン逆 → 4Cドギラゴン逆（白緑より近い）");
+ok(m("4cドギラゴン王道") === "なし", "ドギラゴン王道は ドギラゴン逆 にしない");
+ok(m("火水闇アビス") === "なし", "知らない型は当てない");
+const d = parseDist('答え：{"event":"FULLPOWER CS","date":"2026-12-22","players":43,"finalists":14,"decks":[{"name":"火ゼロジョーカーズ","count":9,"finals":3},{"name":"x","count":0}]}');
+ok(d && d.players === 43 && d.finalists === 14 && d.decks.length === 1 && d.decks[0].finals === 3, "画像の答え（JSON）を読む");
+const t = parseDistText("火ゼロジョーカーズ 9名 3\n火水闇アビス：7\n");
+ok(t && t.players === 16 && t.decks[1].count === 7 && t.decks[0].finals === 3, "手で入れた文を読む");
+ok(swissRounds(43) === 6 && defaultCut(43) === 16 && defaultCut(8) === 1, "回戦数・決勝の人数");
+// 強いデッキ（どれにも 80%）が人数あたりでいちばん優勝する
+let seed = 1;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const types = [{ name: "強い", count: 5 }, { name: "ふつうA", count: 20 }, { name: "ふつうB", count: 18 }];
+const res = simulate(types, (a, b) => (a === 0 ? 0.8 : b === 0 ? 0.2 : 0.5), { runs: 400, cut: 14, rnd });
+const by = Object.fromEntries(res.map((r) => [r.name, r]));
+ok(res.reduce((n, r) => n + r.champ, 0) === 400, "優勝は毎回1人");
+ok(by["強い"].rate > by["ふつうA"].rate * 2, `強いデッキほど1人あたりの優勝率が高い（${by["強い"].rate}% と ${by["ふつうA"].rate}%）`);
+ok(res.reduce((n, r) => n + r.top, 0) === 400 * 14, "決勝進出は毎回14人（2の累乗でなくても）");
+const one = runCs([0, 1, 2, 0, 1], () => 0.5, { rnd, cut: 4 });
+ok(one.top.length === 4 && one.champ >= 0 && one.wins.reduce((a, b) => a + b, 0) === 3 * 3, "5人（不戦勝あり）でも回る");
+let b = { pairs: {} };
+b = addCsGame(b, "zz", "aa", "a");
+b = addCsGame(b, "aa", "zz", "a");
+ok(recOf(b, "zz", "aa").w === 1 && recOf(b, "zz", "aa").l === 1, "相性の記録（向きをそろえる）");
+const ts = [{ h: "a", count: 9, cards: [1] }, { h: "b", count: 7, cards: [1] }, { h: "c", count: 1, cards: [1] }];
+const j = nextCsJob(ts, { pairs: {} }, 2);
+ok(j && [j.a.h, j.b.h].sort().join() === "a,b", "人数の多い組から測る");
+ok(coverage(ts, b, 2).left === 6, "残りの試合数");
+const p = csDecksProposal([{ name: "A", list: L("A", [["x", 4]]) }, { name: "B", list: L("B", [["y", 4]]) }]);
+ok(p && p.kind === "csdecks" && p.data.decks.length === 2, "CPUへの提案（相手のデッキを読む）");
+console.log(ng ? `NG ${ng}` : "すべてOK");
+process.exit(ng ? 1 : 0);
