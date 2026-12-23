@@ -267,6 +267,7 @@ const HEADS = [
   [/^自分がカードを実行した時/, () => ({ ev: "use", who: "me", any: true })],
   [/^自分が、?コスト([0-9]+)以上の、?クリーチャーではないカードを実行した時/, (m) => ({ ev: "use", who: "me", noncr: true, minCost: +m[1] })],
   [/^自分が、?クリーチャー以外のカードを使った時/, () => ({ ev: "use", who: "me", noncr: true })],
+  [/^自分が、?クリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "me", noncr: true })], // 中途半端の点検 28：俳句爵 Drache der'Bande
 ];
 
 const wCache = new Map();
