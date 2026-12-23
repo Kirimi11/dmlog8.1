@@ -6264,6 +6264,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const kk = costFor(c, sp ? "spell" : "creature") ?? k;
           out.push({ key: "zsh" + b, zone: true, zp: true, spell: sp, grant: bc.n, cost: kk, title: `《${bc.n}》の能力：超次元ゾーンから${sp ? "唱える" : "召喚"}（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "超次元ゾーンから", cost: kk, fromZone: true, zp: true, onceKey: zm[1] ? key : null }) });
         });
+      // 並列 H（10）：キング・クリーチャー「自分の手札またはマナゾーンにN種のキング・セル《A》《B》…が揃っていれば、合体させ、コストを支払ってこのキング・クリーチャーを召喚してもよい」
+      //   （新世界王 ヴォルゼオス・バラモルド・Volzeos-Balamord）。超次元ゾーンから、手札・マナゾーンのキング・セルを1枚ずつ下に重ねて（合体）召喚する
+      if (zNow === "hyper" && isCreature(c)) {
+        const km = String(c.e || "").normalize("NFKC").match(/(?:^|\n)\s*自分の手札またはマナゾーンに\d+種のキング・セル((?:《[^》]+》)+)が揃っていれば、合体させ、コストを支払ってこのキング・クリーチャーを召喚してもよい/);
+        if (km) {
+          const need = [...km[1].matchAll(/《([^》]+)》/g)].map((q) => q[1]);
+          const pool = [...st.z.hand, ...st.z.mana];
+          const cells = need.map((nm) => pool.find((x) => st.cards[x] && st.cards[x].n === nm));
+          if (cells.every((x) => x != null)) {
+            const kk = costFor(c, "creature") ?? k;
+            out.push({ key: "king", zone: true, zp: true, spell: false, cost: kk, title: `キング・セル${need.map((nm) => `《${nm}》`).join("")}を合体させて召喚（コスト${kk}）`, note: "手札・マナゾーンのキング・セルを下に重ねる", free: !kk, run: () => useCard(id, "battle", "creature", { label: "合体", cost: kk, fromZone: true, zp: true, evo: cells, evoDone: true }) });
+          }
+        }
+      }
       // 常在2：効果で得た「このターン、クリーチャーを（1体）自分のマナゾーンから召喚してもよい」（ゴエモンキー・ワイルド・サファリ・蔑如と覚悟など）
       if (zNow === "mana" && isCreature(c) && st.zsT && st.zsT.k === `${st.turn}:${vs && vsTurn === "opp" ? "o" : "m"}` && (!st.zsT.n || (st.zsT.used || 0) < st.zsT.n)) {
         const kk = costFor(c, "creature") ?? k;
