@@ -6282,7 +6282,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (dm) {
           const need = [...dm[1].matchAll(/《([^》]+)》/g)].map((q) => q[1]);
           const cells = need.map((nm) => st.z.grave.find((x) => st.cards[x] && st.cards[x].n === nm));
-          if (cells.every((x) => x != null)) out.push({ key: "dimen", zone: true, zp: true, spell: false, cost: +dm[3], title: `墓地の${need.map((nm) => `《${nm}》`).join("")}を合体させて召喚（[${dm[2]}(${dm[3]})]）`, note: "墓地のディメンジョン・セルを下に重ねる", free: false, run: () => useCard(id, "battle", "creature", { label: "合体", cost: +dm[3], civs: [dm[2]], fromZone: true, zp: true, evo: cells, evoDone: true }) });
+          if (cells.every((x) => x != null)) out.push({ key: "dimen", zone: true, zp: true, spell: false, cost: +dm[3], title: `墓地の${need.map((nm) => `《${nm}》`).join("")}を合体させて召喚（[${dm[2]}(${dm[3]})]）`, note: "墓地のディメンジョン・セルを下に重ねる", free: false, run: () => useCard(id, "battle", "creature", { label: "合体", cost: +dm[3], civs: qa5JoeOn(st, oppSnap) ? [] : [dm[2]] /* ジョー星：テキスト内のコストも文明を失う */, fromZone: true, zp: true, evo: cells, evoDone: true }) });
         }
       }
       // 常在2：効果で得た「このターン、クリーチャーを（1体）自分のマナゾーンから召喚してもよい」（ゴエモンキー・ワイルド・サファリ・蔑如と覚悟など）
