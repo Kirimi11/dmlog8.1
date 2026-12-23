@@ -1021,6 +1021,7 @@ function cleanText0(e) {
   t = t.replace(/自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいはマナゾーンに置く。/g, "【LK3SHM】。"); // 並列 G：邪眼の魔法陣
   t = t.replace(/(^|\n)(これをクリーチャーに付けた時またはこのオーラが離れた時、)([^\n]+)/g, "$1$2$3\nこのクリーチャーがバトルゾーンを離れた時、$3"); // 並列 G：死罪 デ墓スマーチ（オーラが離れた時の分は、離れた時の能力として読む）
   t = t.replace(/自分の《([^》]+)》または名前に《([^》]+)》とあるドラゴンがあれば、このクリーチャー以外の自分のドラゴンはすべて/g, "自分の名前に《$1》または《$2》とあるドラゴンがあれば、自分の他のドラゴンはすべて"); // 並列 G：シンカゲリュウ・柳生・ドラゴン
+  t = t.replace(/(^|\n)\s*無月の門99[:：]\s*自分のターンの終わりに、このフィールドの下に(\d+)枚以上カードがあれば、ゲーム中に1度、(水のコスト99以下の呪文を1枚、自分の手札または墓地からコストを支払わずに唱えてもよい。)/g, "$1自分のターンの終わりに、このクリーチャーの下にカードが$2枚以上あれば、このゲーム中に自分がまだ「無月の門99」を使っていなければ、$3【GONCE:無月の門99】。"); // 並列 G：卍 新世壊 卍（唱えた時だけ「使った」にする）
   t = t.replace(/(その後、)?相手の攻撃クリーチャーを破壊する。/g, "$1【ATKRDES】。").replace(/(ブロックした時、)攻撃クリーチャーを破壊し、/g, "$1【ATKRDES】。"); // 担当 常在2：特攻秘宝カースガイ・絡新婦
   t = t.replace(/(ブロックした時、)このターン、その相手のクリーチャーのパワーを[−-](\d+)する。/g, "$1【ATKRPOW:$2】。"); // 254：凶鬼79号 ジュージュ
   t = t.replace(/表向きのまま新しいシールドとして持ち主のシールドに置く/g, "表向きのまま新しいシールド化する"); // 担当 常在2：絶・拳・一・番
@@ -3269,6 +3270,7 @@ export function parseSentence2(s, ctx) {
   { const ap = String(s).match(/^【ATKRPOW:(\d+)】。?$/); if (ap) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: -ap[1], until: "turn", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: `このターン、攻撃しているクリーチャーのパワーを-${ap[1]}する` }]; } // 254
   { const am = String(s).match(/^【ATKRMV:(grave|hand|mana):(may)?】。?$/); if (am) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: !!am[2], may: !!am[2], to: am[1], f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: `攻撃している相手のクリーチャーを${am[1] === "grave" ? "破壊する" : am[1] === "hand" ? "手札に戻す" : "マナゾーンに置く"}${am[2] ? "（してもよい）" : ""}` }]; }
   if (/^【ATKRDES】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }];
+  { const go = String(s).match(/^【GONCE:([^】]+)】。?$/); if (go) return [{ k: "if", c: { gameOnce: go[1], neg: true }, ifPrev: true, text: `このゲームで「${go[1]}」を使った` }]; } // 並列 G：ゲーム中に1度（直前をした時だけ使ったことにする）
   if (/^【LK3SHM】。?$/.test(String(s))) { // 並列 G：「自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいはマナゾーンに置く」（邪眼の魔法陣）
     const pk = (to) => [{ k: "pick", from: "look", n: 1, upTo: false, may: false, to, bottom: false, tap: false, f: {}, cond: "" }];
     return [{ k: "look", n: 1, may: false }, { k: "modes", n: 1, text: "見たカードを、シールド化するか・手札に加えるか・マナゾーンに置くか選ぶ", options: [{ text: "シールド化する", steps: pk("shield") }, { text: "手札に加える", steps: pk("hand") }, { text: "マナゾーンに置く", steps: pk("mana") }] }];
