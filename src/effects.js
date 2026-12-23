@@ -44,7 +44,7 @@ import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそ�
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ, atkOrLeavePJ } from "./fx/pJ.js"; // atkOrLeavePJ：ソンクン（攻撃する時、または自分のクリーチャーが破壊された時） // 12-24 環境J
+import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ, atkOrLeavePJ, selfEvoRefPJ } from "./fx/pJ.js"; // atkOrLeavePJ：ソンクン（攻撃する時、または自分のクリーチャーが破壊された時） // 12-24 環境J
 import { s6Buffs, s6Per } from "./fx/s6.js";
 import { extra_qa5 } from "./fx/qa5.js"; // 担当 qa5
 import { extra_qa6 } from "./fx/qa6.js"; // 担当 qa6
@@ -319,6 +319,7 @@ function cleanText0(e) {
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
+  t = selfEvoRefPJ(t); // 12-24 環境J：マーダン＝ダイロウなど（出た時の「それが進化クリーチャーなら」はこのクリーチャー）
   t = altPayCipCutPJ(t); // 12-24 環境J：ワダゲコノミコト・フカフチノカミ（「そうしたら」の出た時は代わりの支払いの時だけ）
   t = freeDrawCutPJ(t); // 12-24 環境J：ボン・キゴマイム・邪眼右神デリート（引く分は c4 で出方を見て処理する）
   t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）

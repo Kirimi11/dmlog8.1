@@ -135,5 +135,14 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
   ok(w.length === 1 && w[0].destroy && w[0].steps[0].k === "modes" && w[0].steps[0].options.length === 4, "ソンクン：破壊された時の選択肢");
   ok(((effectsOf(F("烈火大聖 ソンクン"), "attack") || {}).steps || [])[0].k === "modes", "ソンクン：攻撃する時はそのまま");
 }
+// 大崩壊炉 マーダン＝ダイロウ：出た時の「それが進化クリーチャーなら」はこのクリーチャー
+{
+  for (const n of ["大崩壊炉 マーダン＝ダイロウ", "死神明王 XENIA"]) {
+    const i = ((effectsOf(F(n), "creature") || {}).steps || []).find((x) => x.k === "if");
+    ok(i && i.c.ref === "self" && /進化クリーチャー$/.test(i.c.w), `${n}：それ＝このクリーチャー`);
+  }
+  const m = ((effectsOf(F("救済のカルマ ミルク／リリーフ・水晶チャージャー"), "oppenter") || {}).steps || []).find((x) => x.k === "if");
+  ok(!m || m.c.ref !== "self", "ミルク：相手のクリーチャーの「それ」はそのまま");
+}
 console.log(ng ? `pJ NG ${ng}` : "pJ OK");
 process.exit(ng ? 1 : 0);

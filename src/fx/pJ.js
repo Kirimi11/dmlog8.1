@@ -135,3 +135,7 @@ export function mdOncePJ(x, sid, used) {
   const u = new Set(used || []);
   return x.options.map((o, oi) => (u.has(oi) ? null : { ...o, steps: [{ k: "mdmark", sid, oi }, ...(o.steps || [])] })).filter(Boolean);
 }
+
+// 12-24 環境J：大崩壊炉 マーダン＝ダイロウ「このクリーチャーが出た時、それが進化クリーチャーなら、〜」（ふたつ牙・XENIA・シンペラー・マルコ・God of Dream も）
+//   「それ」は出たこのクリーチャー。前は「それ」を直前に動かしたカード（なければいつも満たす）と読み、進化せずに出しても使えていた
+export const selfEvoRefPJ = (t) => String(t || "").replace(/(このクリーチャーが(?:バトルゾーンに)?出た時、)それが((?:G-)?(?:NEO)?進化クリーチャー)なら/g, "$1これが$2なら");
