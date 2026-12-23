@@ -6482,6 +6482,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 常在2：「相手のクリーチャーの、カードに書かれた一番大きいパワーを、このクリーチャーのパワーに追加する」（イッスン・スモールワールド）
       if (/相手のクリーチャーの、カードに書かれた一番大きいパワーを、このクリーチャーのパワーに追加する/.test(lines) && vs && oppSnapRef.current) res[id].power += Math.max(0, ...(oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl).map((b) => { const oc = cardDb ? findCard(cardDb, b.n) : null; return oc && isCreature(oc) ? parseInt(oc.p, 10) || 0 : 0; }));
     });
+    // 中途半端の点検 27：クロスギアと場のカードの、足すパワー・2倍のパワー・与える能力（コマンド・デバイス・パワード・スタリオン・将騎 センジン・スタリオン・爆竜凰ドラギリアス・邪戦将ヒゲマロ）
+    {
+      const live27 = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].up !== false && s0.cards[w].c && !(s0.cards[w].seal || []).length);
+      const tx = (w) => String(s0.cards[w].c.e || "").normalize("NFKC");
+      const rc = (id) => [s0.cards[id].c, ...(s0.cards[id].c.b || [])].flatMap((f) => (f && f.r) || []);
+      live27.forEach((w) => {
+        const cr = s0.cards[w].cross;
+        const dm = cr != null && res[cr] && tx(w).match(/(?:^|\n)バトルゾーンにある、?これをクロスしたクリーチャーと同じ種族のクリーチャーすべてのパワーは\+(\d+)される/);
+        if (dm) { const rs = rc(cr); Object.keys(res).forEach((id) => { if (rc(id).some((r) => rs.includes(r))) res[id].power += +dm[1]; }); }
+        if (isCreature(s0.cards[w].c) && /(?:^|\n)クロスギアをクロスしている自分のクリーチャーはすべて「スレイヤー」を得る/.test(tx(w))) Object.keys(res).forEach((id) => { if (live27.some((g) => s0.cards[g].cross === id)) res[id].kws.add("スレイヤー"); });
+      });
+      live27.forEach((w) => {
+        const cr = s0.cards[w].cross;
+        if (cr != null && res[cr] && /(?:^|\n)これをクロスしたクリーチャーのパワーは2倍になる/.test(tx(w))) res[cr].power *= 2;
+        const dg = isCreature(s0.cards[w].c) && tx(w).match(/(?:^|\n)バトルゾーンにある自分の(.+?)すべてのパワーは2倍(?:に)?される/);
+        if (dg) { let f = null; try { f = parseFilter(dg[1]); } catch { f = null; } if (f) Object.keys(res).forEach((id) => { if (matchFilter(f, s0.cards[id].c, "battle")) res[id].power *= 2; }); }
+      });
+    }
     s6PowGate(res); // 担当 s6：「パワーが6000以上の時、「W・ブレイカー」を得る」
     const gbN = oppGbN() + s0.z.battle.reduce((a, b) => a + (s0.cards[b].up && s0.cards[b].c ? globalBreakPlus(s0.cards[b].c) : 0), 0);
     if (gbN) Object.keys(res).forEach((id) => (res[id].bplus = (res[id].bplus || 0) + gbN));
@@ -9861,6 +9879,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const b0 = costFor(card.c, mode) || 0;
         const red = Math.max(0, Math.min(Math.floor(n / (r.per || 1)) * r.red, b0 - r.min));
         out.push({ key: `s${i}`, type: "toggle", red, floor: r.min, label: `${r.what}${r.per}${r.unit}につきコストを${r.red}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}・いま${n}${unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}・コストは${r.min}より少なくならない`, on: red > 0 });
+      } else if (r.k === "flat") {
+        const b0 = costFor(card.c, mode) || 0; // 中途半端の点検 27：ドキンダムX GS
+        out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(r.red, b0 - 1)), floor: 1, label: `コストを${r.red}少なく`, note: "強制", on: true });
       } else if (r.k === "short") {
         const have = (s0.z[r.zone] || []).length, b0 = costFor(card.c, mode) || 0; // 中途半端の点検 26：ウェディング・グレイス
         out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(r.n - have, b0 - 1)), floor: 1, label: `シールドが${r.n}より少ない分コストを少なく`, note: `強制・いまシールド${have}つ`, on: true });
@@ -11688,7 +11709,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         return [];
       case "tapself": {
-        const id = x.src;
+        const id = x.cross ? s0.cards[x.src] && s0.cards[x.src].cross : x.src; // 中途半端の点検 27：cross（これをクロスしたクリーチャー。天扇 ハタフリ・ハフリーズ）
+        if (id == null || !s0.z.battle.includes(id)) return [];
         if (!s0.cards[id]) return [];
         change(`効果：《${s0.cards[id].n}》を${x.tap ? "タップ" : "アンタップ"}`, (s) => (s.cards[id] = { ...s.cards[id], tap: !!x.tap }));
         return [];

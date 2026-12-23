@@ -154,6 +154,8 @@ const STAT = [
 function endUntap(l) {
   const m = l.match(/^(.*?)(?:に「ブロッカー」を与え|は(?:すべて)?「ブロッカー」を得|は離れず|に「ブロッカー」を与え)、(?:それらを)?(?:自分の)?ターンの終わりにアンタップ(?:する|される)。?$/) || l.match(/^(.*?)(?:に「ブロッカー」を与え|は(?:すべて)?「ブロッカー」を得)、すべてのバトルに勝ち、(?:自分の)?ターンの終わりにアンタップ(?:する|される)。?$/);
   const m2 = !m && l.match(/^(.*?)は、?リンクしている時「[^」]+」を得、自分のターンの終わりにアンタップされる。?$/);
+  // 中途半端の点検 27：「これをクロスしたクリーチャーは、自分のターンの終わりにアンタップされる」（天扇 ハタフリ・ハフリーズ）
+  if (!m && !m2 && /^これをクロスしたクリーチャーは、?自分のターンの終わりにアンタップされる。?$/.test(l)) return { ev: "turn", ph: "end", side: "me", text: l, steps: [{ k: "tapself", tap: false, may: false, cross: true, text: "これをクロスしたクリーチャーをアンタップする" }] };
   const m3 = !m && !m2 && l.match(/^このクリーチャーがリンクしている間、[^。]*、自分のターンの終わりにアンタップする。?$/);
   if (m2 || m3) return { ev: "turn", ph: "end", side: "me", text: l, steps: [{ k: "if", c: { linked: true, neg: false }, text: "このクリーチャーがリンクしていれば", g: 97960 }, { k: "tapself", tap: false, may: false, ig: 97960 }] }; // 続き13：超絶神ゼン・ブラッディ・バレンタイン（c.linked）
   if (!m) return null;
@@ -277,7 +279,7 @@ export function s5Watchers(card) {
     if (/呪文/.test(card.t || "") && !/クリーチャー/.test(card.t || "")) continue;
     if (/アンタップ(?:しない|できない|されない)。?$/.test(l0)) continue;
     // 「〜「ブロッカー」を与え、自分のターンの終わりにアンタップする」
-    if (/ターンの終わりにアンタップ(?:する|される)。?$/.test(l0) && /ブロッカー|離れず|リンクしている/.test(l0) && !/^このターン/.test(l0)) {
+    if (/ターンの終わりにアンタップ(?:する|される)。?$/.test(l0) && /ブロッカー|離れず|リンクしている|^これをクロスしたクリーチャーは/.test(l0) && !/^このターン/.test(l0)) {
       const d = endUntap(l0);
       if (d) {
         out.push({ ...d, once: null, turn: null, pfx: "" });
