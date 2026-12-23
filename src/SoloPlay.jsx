@@ -6928,6 +6928,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return [...s0.z.battle.filter((x) => s0.cards[x].up !== false), ...s0.z.mana].filter(has).length >= +m[2];
   };
   const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && !pioBan(s0) && ((s0.plIg || []).some((r) => r.t === s0.turn && r.sick && r.other !== id && (!r.ids || r.ids.includes(id)) && s0.cards[id].c && matchFilter(r.f || {}, s0.cards[id].c, "battle")) /* 常在2：召喚酔いも無視（ダイヤモンド・カッター） */ || (s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || jokerHaste(s0, id) /* 中途半端の点検 28：The ジョラゴン・ガンマスター */ || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
+  // 並列 D：《「怪異」の頂天 クリス＝ベルゼ》「このクリーチャーは、出たターンの間、シールドの数が偶数のプレイヤーまたは偶数のコストを持つクリーチャーを攻撃できる。（0は偶数として扱う）」
+  //   pl：いま相手プレイヤーを攻撃できる（相手のシールドが偶数）・cre：偶数のコストのクリーチャーなら攻撃できる（攻撃先はattack()で確かめる）
+  const CHRIS_RX = /(?:^|\n)\s*このクリーチャーは、?出たターンの間、?シールドの数が偶数のプレイヤーまたは偶数のコストを持つクリーチャーを攻撃できる/;
+  const chrisD = (id, s0 = st) => { const c = s0.cards[id]; if (!c || c.bt !== s0.turn || !c.c || !CHRIS_RX.test(String(c.c.e || "").normalize("NFKC"))) return { pl: false, cre: false }; const n = vs ? ((oppSnap && oppSnap.shield) || []).length : s0.opp || 0; return { pl: n % 2 === 0, cre: true }; };
+  const chrisEven = (b) => { const oc = b && b.n ? oppCard(b.n) : null; const k = oc ? parseInt(oc.k, 10) : NaN; return Number.isFinite(k) && k % 2 === 0; }; // 並列 D：相手のクリーチャーのコストが偶数か
   // 担当 s2：「ドラゴンではないクリーチャーは、出たターンに攻撃できない」（どちらの場のカードでも、どちらのクリーチャーにも効く）
   const newBanOf = (id) => {
     const c = st.cards[id];
@@ -6944,7 +6949,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = st.cards[id];
     // 中途半端の点検 28：「このクリーチャーは、バトルゾーンに出たターンに、アンタップしている（タップしている）クリーチャーを攻撃できる」（ガイアール Re：・Tatsurion）
     const newHit = !!c && c.bt === st.turn && /(?:^|\n)(?:[^\n:：]{1,12}[:：])?このクリーチャーは、?バトルゾーンに出たターンに、?(?:アンタップ|タップ)しているクリーチャーを攻撃できる/.test(String((c.c && c.c.e) || "").normalize("NFKC"));
-    if (!c || (sickOf(id) && !mfNow(id) && !newHit)) return false;
+    if (!c || (sickOf(id) && !mfNow(id) && !newHit && !chrisD(id).cre /* 並列 D */)) return false;
     const ban = c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c, banCtx(id)) : null;
     return !(ban && ban.creature);
   };
@@ -6986,7 +6991,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const c = st.cards[id];
     if (noAtkLeft(c, st, igOfS(st, id))) return false; // 相手のカルマ コットン・G・ストライクなど（担当 redzone：レッドゾーンなどで無視できるときは攻撃できる）
     if (newBanOf(id)) return false; // 担当 s2
-    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && !(c.seal || []).length && isCreature(c.c) && !auraNoAtk(st, id) && !powAtkBan(id) && (!sickOf(id) || plHaste(id) || (mfNow(id) && (!vs || (oppSnap && oppSnap.battle.length > 0)))) && !blockedBy(c.c, "attack", id) && (c.abyss === st.turn || c.shuu === st.turn || !((atkBan(c.c, banCtx(id)) || {}).player && (atkBan(c.c, banCtx(id)) || {}).creature));
+    return !multi && !st.atk && !st.oppAtk && !fx && !st.ended && c.up && !c.tap && !(c.seal || []).length && isCreature(c.c) && !auraNoAtk(st, id) && !powAtkBan(id) && (!sickOf(id) || plHaste(id) || chrisD(id).pl /* 並列 D */ || ((mfNow(id) || chrisD(id).cre) && (!vs || (oppSnap && oppSnap.battle.length > 0)))) && !blockedBy(c.c, "attack", id) && (c.abyss === st.turn || c.shuu === st.turn || !((atkBan(c.c, banCtx(id)) || {}).player && (atkBan(c.c, banCtx(id)) || {}).creature));
   };
   // 攻撃の宣言。手札に侵略・革命チェンジ・アタック・チャンスがあれば、使うか選んでから攻撃を通す（ブレイクはそのあと）
   // 条件に合う（または条件を読み取れない）カードがあるときだけ、攻撃を止めて選べるようにする
@@ -7501,6 +7506,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (u.length) flash(`《${c.n}》：「${u[0]}」（条件は自分で確かめてください）`, 4000);
     }
     // 出たターンにプレイヤーだけ攻撃できるクリーチャー（ダンガンオーなど）は、クリーチャーを攻撃できない
+    if (target === "creature" && sickOf(id) && !mfNow(id) && chrisD(id).cre && vs && oppSnap && tidx != null && oppSnap.battle[tidx] && !chrisEven(oppSnap.battle[tidx])) return flash(`《${c.n}》は出たターンなので、偶数のコストのクリーチャーだけ攻撃できます`, 3500); // 並列 D：クリス＝ベルゼ
+    if (target === "player" && sickOf(id) && !plHaste(id) && chrisD(id).cre && !chrisD(id).pl) return flash(`《${c.n}》は出たターンなので、シールドの数が偶数のプレイヤーだけ攻撃できます`, 3500); // 並列 D：クリス＝ベルゼ
     if (target === "creature" && plHaste(id) && sickOf(id) && !mfNow(id)) return flash(`《${c.n}》は出たターンなので、相手プレイヤーだけ攻撃できます`, 3500);
     // 担当 常在2：「このクリーチャーは光以外のクリーチャーを攻撃できない」・「攻撃する時、可能なら相手プレイヤーを攻撃する」
     {
@@ -7560,7 +7567,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       change(`《${c.n}》で条件外の攻撃（${why}）`, () => {});
     }
     // 対戦中：召喚酔いのクリーチャーはプレイヤーを攻撃できない（マッハファイターはクリーチャーだけ）
-    if (vs && target === "player" && sickOf(id) && !plHaste(id)) return flash(`《${c.n}》は出たターンなので、プレイヤーは攻撃できません${mfNow(id) ? "（マッハファイターはクリーチャーを攻撃できます）" : ""}`, 4000);
+    if (vs && target === "player" && sickOf(id) && !plHaste(id) && !chrisD(id).pl /* 並列 D */) return flash(`《${c.n}》は出たターンなので、プレイヤーは攻撃できません${mfNow(id) ? "（マッハファイターはクリーチャーを攻撃できます）" : ""}`, 4000);
     // 対戦中：攻撃する相手のクリーチャーを選ぶ
     if (vs && target === "creature" && tidx == null && oppSnap && oppSnap.battle.length) return setVsPick({ id });
     // 相手の「自分は攻撃されない」効果（バラギアラなど）：このクリーチャーでは相手プレイヤーを攻撃できない
@@ -7574,7 +7581,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (oe.length) queue(oe);
     }, 0);
     const k = kwsOf(id);
-    const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター")) && !(target === "player" && plHaste(id)); // 担当 abyssbattle：出たターンに相手プレイヤーを攻撃できるもの（アビスラッシュ・ジャシン帝のブレイクで出したアビスなど）は「召喚酔い中」と書かない
+    const sick = sickOf(id) && !(target === "creature" && k.has("マッハファイター")) && !(target === "player" && plHaste(id)) && !(chrisD(id).cre && (target !== "player" || chrisD(id).pl)) /* 並列 D */; // 担当 abyssbattle：出たターンに相手プレイヤーを攻撃できるもの（アビスラッシュ・ジャシン帝のブレイクで出したアビスなど）は「召喚酔い中」と書かない
     bcNote("atk", id, { target, t: target !== "player" && vs && oppSnap && oppSnap.battle ? oppSnap.battle[tidx] : null }); // 担当 cpurl：あなたの攻撃をまねて学ぶ（止められた攻撃は数えない）
     if (learnOn()) recordMyAttack(oppKeyRef.current.k);
     change(`《${c.n}》で${target === "player" ? (st.opp > 0 ? "相手プレイヤー" : "相手プレイヤーにとどめ") : "相手のクリーチャー"}を攻撃${sick ? "（召喚酔い中）" : ""}`, (s) => {
