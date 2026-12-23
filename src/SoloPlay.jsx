@@ -6517,6 +6517,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (dm) { const rs = rc(cr); Object.keys(res).forEach((id) => { if (rc(id).some((r) => rs.includes(r))) res[id].power += +dm[1]; }); }
         if (isCreature(s0.cards[w].c) && /(?:^|\n)クロスギアをクロスしている自分のクリーチャーはすべて「スレイヤー」を得る/.test(tx(w))) Object.keys(res).forEach((id) => { if (live27.some((g) => s0.cards[g].cross === id)) res[id].kws.add("スレイヤー"); });
       });
+      // 中途半端の点検 28：《蒼炎の覚醒者サイキック・NEX》「自分のドラゴンは、バトルゾーンにある自分の、名前に《ルピア》とあるクリーチャー1体につきさらに1枚シールドをブレイクする」
+      live27.forEach((w) => { const nm = isCreature(s0.cards[w].c) && tx(w).match(/(?:^|\n)自分の(.+?)は、?バトルゾーンにある自分の、?名前に《(.+?)》とあるクリーチャー1体につき(?:、)?(?:さらに1枚シールドを|シールドをさらに1つ)ブレイクする/); if (!nm) return; let f = null; try { f = parseFilter(nm[1]); } catch { f = null; } const k = live27.filter((x) => isCreature(s0.cards[x].c) && String(s0.cards[x].n || "").includes(nm[2])).length; if (f && k) Object.keys(res).forEach((id) => { if (matchFilter(f, s0.cards[id].c, "battle")) res[id].bplus = (res[id].bplus || 0) + k; }); });
       // 中途半端の点検 28：《地神エメラルド・ファラオ》「このカードにリンクしているカード1枚につき、シールドをさらに1枚ブレイクする」
       live27.forEach((w) => { if (res[w] && /(?:^|\n)このクリーチャーは、?このカードにリンクしているカード1枚につき、シールドをさらに1枚ブレイクする/.test(tx(w))) res[w].bplus = (res[w].bplus || 0) + Math.max(0, linkGrp(s0, w).size - 1); });
       live27.forEach((w) => {
