@@ -2315,6 +2315,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddApply(n);
     hgApply(n);
     evoAnyApply(n);
+    // 中途半端の点検 28：《スマッシュ・ホーンの地版》「このエレメントが進化元になる時、このターン、それに「マッハファイター」を与える」
+    n.z.battle.forEach((id) => {
+      const x = n.cards[id];
+      if (!x || !x.c || prev.z.battle.includes(id) && (prev.cards[id].under || []).length >= (x.under || []).length) return;
+      const src = (x.under || []).find((u) => prev.z.battle.includes(u) && n.cards[u] && n.cards[u].c && /(?:^|\n)このエレメントが進化元になる時、このターン、それに「マッハファイター」を与える/.test(String(n.cards[u].c.e || "").normalize("NFKC")));
+      if (src != null && !(n.tmp || []).some((t) => t.id === id && t.smashMF === n.turn)) n.tmp = [...(n.tmp || []), { id, text: "このターン、「マッハファイター」を得る", until: "turn", power: 0, kws: ["マッハファイター"], bplus: 0, ref: null, srcName: n.cards[src].n, n: 1, smashMF: n.turn }];
+    });
     // 中途半端の点検 28：《黒神龍アマデウス》「自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する」（状況で働く）
     { const dup = (z) => { const seen = new Set(); return (n.z[z] || []).some((x) => { const nm = n.cards[x] && n.cards[x].n; if (!nm) return false; if (seen.has(nm)) return true; seen.add(nm); return false; }); };
       const am = n.z.battle.filter((id) => n.cards[id] && n.cards[id].up !== false && n.cards[id].c && !(n.cards[id].seal || []).length && /(?:^|\n)自分のマナゾーンまたは墓地に、同じ名前を持つカードが2枚以上あれば、このクリーチャーを破壊する/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
