@@ -6786,6 +6786,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const pioBan = (s0) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && PIO_RX.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) || ((vs && oppSnap && oppSnap.battle) || []).some((o) => { const oc = o && o.n && !o.sl && cardDb ? findCard(cardDb, o.n) : null; return !!oc && PIO_RX.test(String(oc.e || "").normalize("NFKC")); });
   // 中途半端の点検 28：《The ジョラゴン・ガンマスター》「バトルゾーンまたはマナゾーンに自分のジョーカーズが合計5枚以上あれば、このクリーチャーはバトルゾーンに出たターン、相手プレイヤーを攻撃できる」
   const jokerHaste = (s0, id) => {
+    // 担当 idle-B：《偽りの嘘 ネメシス》「自分のマナゾーンに無色カードがあれば、〜このクリーチャーは出たターンに相手プレイヤーを攻撃できる」（いまのマナで判断）
+    const nm = String((s0.cards[id].c && s0.cards[id].c.e) || "").normalize("NFKC").match(/(?:^|\n)自分のマナゾーンに無色カードがあれば、このクリーチャーの召喚コストを\d+少なくし、このクリーチャーは出たターンに相手プレイヤーを攻撃できる/);
+    if (nm && s0.z.mana.some((x) => s0.cards[x] && s0.cards[x].c && (mCivs(s0, x).includes("無色") || !mCivs(s0, x).length))) return true;
     const m = String((s0.cards[id].c && s0.cards[id].c.e) || "").normalize("NFKC").match(/(?:^|\n)バトルゾーンまたはマナゾーンに自分の(.+?)が合計(\d+)枚以上あれば、このクリーチャーはバトルゾーンに出たターン、相手プレイヤーを攻撃できる/);
     if (!m) return false;
     const has = (x) => s0.cards[x] && s0.cards[x].c && [s0.cards[x].c, ...(s0.cards[x].c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(m[1])));
