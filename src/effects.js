@@ -1557,6 +1557,7 @@ export function parseIf(c0) {
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
   if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
   if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
+  { const ln = c.match(/^このクリーチャーが他のゴッド(\d+)体とリンクして(?:い(?:る)?)?$/); if (ln) return { linked: true, linkMin: +ln[1] + 1 }; } // 並列 D：神帝アージュ（リンクしているゴッドの数）
   { const lm = c.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクして(?:い(?:る)?)?$/); if (lm) return { linked: true, linkNames: [...lm[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) }; } // 続き18：破壊神デス（ヘヴィとメタルの2体とリンクしている時）
   if ((x = c.match(/^このゲーム中(?:に)?、?自分が(?:まだ)?「([^」]+)」を(?:まだ)?使ってい(?:る|れば)?$/))) return { gameOnce: x[1] }; // 続き14：ファイナル・ドロン（使っていれば。「なければ」は neg）
   if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
