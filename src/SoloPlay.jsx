@@ -16698,9 +16698,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const names = [...new Set(ids.map((id) => zoneMarks.get(id)))];
     return names.length === 1 && ids.length === 1 ? names[0] : names.length === 1 ? `${names[0]}${ids.length}` : `使える${ids.length}`;
   };
+  // 12-24：ラグーン・マーメイド（各プレイヤーは山札の上を表向きにしてプレイする）：自分の山札の上も表で見せる
+  const deckTopOpen = openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => st.cards[b].c), vs && oppSnap ? (oppSnap.battle || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null)) : []).top;
   const pileBox = (k) => {
     const n = st.z[k].length;
-    const face = k === "grave" ? st.z[k][n - 1] : k === "hyper" ? st.z[k][0] : null;
+    const face = k === "grave" ? st.z[k][n - 1] : k === "hyper" ? st.z[k][0] : k === "deck" && deckTopOpen ? st.z[k][0] : null;
     return (
       <div key={k} data-zone={k} {...pileProps(k)} style={{ position: "relative", textAlign: "center", cursor: "pointer", borderRadius: 6, padding: 2, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", ...zoneBox(k) }}>
         {zoneMarkOf(k) && <ZmRing r={6} />}
@@ -17144,7 +17146,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ...(hasGr ? [["gr", "超GR"]] : []),
       ].map(([k, l]) => {
         const n = st.z[k].length;
-        const face = k === "grave" ? st.z[k][n - 1] : null;
+        const face = k === "grave" ? st.z[k][n - 1] : k === "deck" && deckTopOpen ? st.z[k][0] : null; // 12-24：ラグーン・マーメイド
         return (
           <div key={k} data-zone={k} {...pileProps(k)} style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", minHeight: 46, boxSizing: "border-box", borderRadius: 8, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
             {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}`, flexShrink: 0 }} />}
