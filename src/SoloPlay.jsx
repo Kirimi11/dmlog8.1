@@ -7312,6 +7312,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     { const k = `${s0.turn}:${vsTurn}`; const n = lost.filter((x) => x.from === "battle" && x.n && oppCard(x.n) && isCreature(oppCard(x.n))).length; if (n) oppDestNRef.current = { k, n: (oppDestNRef.current.k === k ? oppDestNRef.current.n : 0) + n }; } // 担当 常在2：このターンに破壊された相手のクリーチャーの数
     if (!opt.auto) return;
     const effs = [];
+    { // 並列 F：《ボルシャック・大和・ドラゴン「開眼」》「自分の名前に《武者》とあるカードの効果によって相手のクリーチャーが破壊された時、相手のパワー12000以下のクリーチャーを1体選び、破壊する」
+      // （いま解決している自分の効果の元のカードの名前で見る。バトルでの破壊は効果ではないので数えない）
+      const cur = fxRef.current;
+      const sc = cur && cur.src != null ? s0.cards[cur.src] : null;
+      const nms = sc ? [sc.n, ...(sc.c ? [sc.c.n, ...((sc.c.b || []).map((f) => f && f.n))] : [])].filter(Boolean) : [];
+      const k = lost.filter((x) => x.from === "battle" && x.n && oppCard(x.n) && isCreature(oppCard(x.n))).length;
+      if (k && nms.some((v) => /武者/.test(v)))
+        s0.z.battle.forEach((w) => {
+          const wc = s0.cards[w];
+          if (!wc.up || !wc.c || (wc.seal || []).length || !/(?:^|\n)\s*自分の名前に《武者》とあるカードの効果によって相手のクリーチャーが破壊された時、相手のパワー12000以下のクリーチャーを1体選び、破壊する/.test(String(wc.c.e || "").normalize("NFKC"))) return;
+          for (let q = 0; q < k; q++) effs.push(mkEff(w, wc.n, parseBody("相手のパワー12000以下のクリーチャーを1体選び、破壊する。").map((y) => ({ ...y, src: w })), "oppdest"));
+        });
+    }
     lost.forEach((x) => {
       const oc = cardDb ? findCard(cardDb, x.n) : null;
       s0.z.battle.forEach((w) => {
