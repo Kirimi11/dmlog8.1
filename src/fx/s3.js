@@ -253,6 +253,9 @@ export function s3CostRows(ctx) {
   (opp || []).forEach((b, j) => {
     if (!b.c) return;
     if (stopsOppReduce(b.c)) stop = b.c.n || "相手のカード";
+    // 中途半端の点検 28：《Kl'avia Tune》「相手のコスト7以下の、クリーチャーではないカードを使うコストは、かわりに8になる」
+    { const kv = N(b.c.e).match(/(?:^|\n)相手のコスト(\d+)以下の、クリーチャーではないカードを使うコストは、かわりに(\d+)になる/); const k0 = parseInt(card && card.k, 10) || 0;
+      if (kv && mode !== "creature" && !/クリーチャー/.test((card && card.t) || "") && k0 <= +kv[1] && +kv[2] > k0) rows.push({ key: `s3kv${j}`, type: "toggle", red: -(+kv[2] - k0), inc: true, label: `相手の《${b.c.n || ""}》：コストは${kv[2]}になる`, note: "強制（相手のカードの効果）", on: true, src: null }); }
     costStatics(b.c).forEach((r, i) => {
       // 相手のカードの効果：増えるもの（相手から見て相手＝自分・全員）だけ。条件は相手の盤面なので、読めないものは手で確認
       if (r.sign < 0 || !use(r, false)) return;
