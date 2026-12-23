@@ -255,6 +255,9 @@ export function xgAtkBanP1(card, ctx = {}) {
   const out = { player: false, creature: false, why: "" };
   if (/(?:^|\n)このクリーチャーにクロスギアがクロスされていない時、このクリーチャーはクリーチャーを攻撃できない/.test(t) && ctx.crossed === false) (out.creature = true), (out.why = "クロスギアがクロスされていない");
   if (ctx.newNoDragon) (out.player = out.creature = true), (out.why = "ドラゴンではないクリーチャーは、出たターンに攻撃できない"); // 中途半端の点検 16：流星アーシュ＜私が主役!?＞
+  // 中途半端の点検 28：《奇跡の予言者ラッキー・クルト》「このクリーチャーは、バトルゾーンに自分のXまたはYがあれば、相手プレイヤーを攻撃できる」（なければ攻撃できない）
+  { const lk = t.match(/(?:^|\n)このクリーチャーは、?バトルゾーンに自分の(.+?)があれば、相手プレイヤーを攻撃できる/);
+    if (lk && Array.isArray(ctx.team)) { const ws = lk[1].split("または"); const has = ctx.team.some((c) => c && c !== card && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => ws.some((w) => r.includes(w))))); if (!has) (out.player = true), (out.why = `バトルゾーンに自分の${lk[1]}がないので、相手プレイヤーを攻撃できない`); } }
   if (ctx.noble != null && ctx.pw != null && ctx.pw <= ctx.noble) (out.player = out.creature = true), (out.why = `どのクリーチャーにもクロスされていない《次元のノーブル・エンフォーサー》がいて、パワー${ctx.noble}以下`);
   return out.player || out.creature ? out : null;
 }
@@ -459,3 +462,4 @@ HANDLED_P1.push(/^ガチンコ・ジャッジで見せたカードを自分の�
 HANDLED_P1.push(/^自分がガチンコ・ジャッジに勝った時、カードを1枚引き、そのターン、自分のクリーチャーすべてのパワーを[+＋]\d+する$/); // 確かめたら c5 の gachiWinC5 で効いていた（夢見ごこちなホワイト教授）
 HANDLED_P1.push(/^自分がクリーチャーではないカードを実行した時、このターン、このクリーチャーはブロックされず、パワーを[+＋]\d+する$/);
 HANDLED_P1.push(/^龍マナ武装\d+[:：]自分のマナゾーンに火のドラゴン・クリーチャーが\d+体以上あれば、このクリーチャーはブロックされず、このクリーチャーが各ターンはじめて攻撃する時、その攻撃の後、このクリーチャーをアンタップする$/);
+HANDLED_P1.push(/^このクリーチャーは、?バトルゾーンに自分の.+?があれば、相手プレイヤーを攻撃できる$/);
