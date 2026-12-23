@@ -13008,6 +13008,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.oppSameName) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return vs ? null : true; const cnt = {}; os.battle.forEach((b) => b && b.n && !b.nc && (cnt[b.n] = (cnt[b.n] || 0) + 1)); return neg(Object.values(cnt).some((v) => v >= c.oppSameName)); }
     if (c.bzCivMore) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return vs ? null : true; const mine = new Set(s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c).flatMap((b) => bzCivs(s0.cards[b].c))); const theirs = new Set(os.battle.flatMap((b) => { const oc = b && b.n ? oppCard(b.n) : null; return oc ? bzCivs(oc) : []; })); return neg(mine.size > theirs.size); }
     if (c.sgUp) return neg(s0.z.shield.some((x) => s0.cards[x] && s0.cards[x].up && s0.cards[x].c && /シールド・ゴー/.test(String(s0.cards[x].c.e || "")))); // 続き18
+    if (c.auraHost) return neg(s0.z.battle.some((g) => s0.cards[g] && s0.cards[g].aura != null && s0.z.battle.includes(s0.cards[g].aura))); // 中途半端の点検 28：ウナバレズ・ゼー・ガギル
     if (c.selfEvo) { const sc = src != null && s0.cards[src]; return neg(!!sc && !!sc.c && (/NEO/.test(sc.c.t || "") ? (sc.under || []).length > 0 : /進化/.test(sc.c.t || ""))); } // 中途半端の点検 27
     if (c.wsOthers) { // 続き18：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが何体あるか。相手の分は送られてきた名前から）
       const wsOf = (cd) => !!cd && /(?:^|\n)\s*ウェーブストライカー/.test(String(cd.e || "").normalize("NFKC"));
