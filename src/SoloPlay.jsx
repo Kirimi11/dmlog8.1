@@ -6078,7 +6078,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (ok === false) return;
         const kk = u.free ? 0 : u.cost != null ? u.cost : costFor(u.spell && !sp ? spellFaceOf(c) || c : c, u.spell ? "spell" : "creature") ?? k;
         const zl = { mana: "マナゾーン", grave: "墓地", shield: "シールドゾーン", hyper: "超次元ゾーン" }[zNow];
-        out.push({ key: "zone" + ui, zone: true, zp: true /* 担当 zonepay */, spell: u.spell, cost: kk, title: `${zl}から${u.spell ? "唱える" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */ }) });
+        out.push({ key: "zone" + ui, zone: true, zp: true /* 担当 zonepay */, spell: u.spell, cost: kk, title: `${zl}から${u.spell ? "唱える" : u.use ? "使う" : "召喚"}（${kk ? `コスト${kk}` : "コストなし"}）`, note: [u.cond ? `条件：${u.cond}${ok ? "（満たしています）" : "（手で確認）"}` : "", u.after ? "唱えた後は山札の下へ" : ""].filter(Boolean).join("・") || "カードの能力で使う", free: !kk, run: () => useCard(id, u.spell ? u.after || "grave" : "battle", u.spell ? "spell" : "creature", { label: `${zl}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */ }) });
       });
       // 「各ターンに1度、クリーチャーを自分のマナゾーン（墓地）から召喚してもよい」（ゴルフ＝ゴルファンタジスタ・シキガミ＝コブラ）。コストは支払う
       if ((zNow === "mana" || zNow === "grave") && isCreature(c))
@@ -10598,6 +10598,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c = s0.cards[x];
       if (a.tapped && !c.tap) return false;
       if (a.untapped && c.tap) return false;
+      if (a.downOnly && c.up !== false) return false; // 担当 idle-B：裏向きのマナだけ（スタルフェシーの D・D・D）
       if (a.from === "shield") return true;
       return !a.f || a.f.loose || matchFilter(a.f, c.c);
     });
@@ -10678,7 +10679,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const info = pc > 0 && reds.length ? payInfo({ id, mode: "creature", alt, reds, on, sel: [], manual: 0 }) : null;
         doUse(id, "battle", "creature", [], info && info.red > 0 ? { ...alt, label: `${alt.label}・軽減${info.red}`, cost: info.cost } : alt);
       }
-    } else doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: "代わりのコスト" });
+    } else doUse(id, a.spell ? spellTo(s0.cards[id].c) : "battle", a.spell ? "spell" : "creature", [], { label: a.viaLabel || "代わりのコスト" }); // 担当 idle-B：viaLabel（「D・D・D」によって出た時）
     if (altUse.resume && fxRef.current) fxNext();
   };
   const altCancel = () => {
@@ -19287,6 +19288,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       .flatMap((h) => attackAbilities(st.cards[h].c).filter((a) => a.k === "ddd").map((a) => ({ h, a })))
                       .filter(({ a }) => !a.manaCivs || a.manaCivs.every((v) => st.z.mana.some((m) => mCivs(st, m).includes(v))))
                       .map(({ h, a }) => {
+                        // 担当 idle-B：マナを払わない D・D・D（墓地を山札の下へ・手札を捨てる・裏向きのマナをタップ）は代わりのコストの画面で選ぶ
+                        if (a.alt) {
+                          const sp0 = isSpell(st.cards[h].c);
+                          const aa = { ...a.alt, spell: sp0, zone: "hand", when: "", viaLabel: "D・D・D" };
+                          const okA = altFeasible({ id: h, a: aa }, st) && (sp0 || !dreamBlocked(st, h));
+                          return (
+                            <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                              <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
+                                <div style={{ fontSize: 10.5, color: P.sub }}>D・D・D：{altSummary(aa)}{a.alt.shuf ? "（シャッフルしてから）" : ""}</div>
+                              </div>
+                              <button onClick={() => startAlt(h, aa)} disabled={!okA} style={sbtn(okA, okA ? {} : { opacity: 0.45, cursor: "default" })}>
+                                代わりのコストで{sp0 ? "唱える" : "出す"}
+                              </button>
+                            </div>
+                          );
+                        }
                         const atkCost = a.redAtk && st.atk && st.cards[st.atk.id] ? costOf(st.cards[st.atk.id].c) || 0 : 0;
                         const cost = Math.max(0, a.n - red - atkCost);
                         const sp = isSpell(st.cards[h].c);

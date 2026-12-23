@@ -4739,6 +4739,15 @@ export function attackAbilities(card) {
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
     const dm = l.trim().match(/^D・D・D\s*\[([^\]]*?)\((\d+)\)\]/);
     if (dm && !out.some((x) => x.k === "ddd")) out.push({ k: "ddd", n: +dm[2], civs: dm[1].split("/").map((x) => x.trim()).filter(Boolean) });
+    // 担当 idle-B：マナを払わない D・D・D（代わりのコスト。SoloPlay の startAlt で選ぶ）
+    //   「D・D・D：自分の墓地にあるカードを13枚、シャッフルして山札の下に置く」（危険深淵 デンジャラス＝ラッセル）
+    //   「D・D・D：火のカード1枚を自分の手札から捨てる」（蛇誕怪人ギャスカ）・「D・D・D：自分のマナゾーンにある裏向きのカードを3枚タップする」（「水晶」の頂天 スタルフェシー）
+    const t = l.trim().replace(/[(（].*$/, "");
+    let q;
+    const put = (alt) => !out.some((x) => x.k === "ddd") && out.push({ k: "ddd", n: 0, civs: [], alt });
+    if ((q = t.match(/^D・D・D[:：]\s*自分の墓地にあるカードを(\d+)枚、シャッフルして山札の下に置く。?$/))) put({ act: "bottom", from: "grave", f: {}, n: +q[1], what: "墓地のカード", shuf: true });
+    else if ((q = t.match(/^D・D・D[:：]\s*([光水闇火]|自然)のカード(\d+)枚を自分の手札から捨てる。?$/))) put({ act: "grave", from: "hand", f: { civ: [q[1]] }, n: +q[2], what: `${q[1]}のカード` });
+    else if ((q = t.match(/^D・D・D[:：]\s*自分のマナゾーンにある裏向きのカードを(\d+)枚タップする。?$/))) put({ act: "tap", from: "mana", untapped: true, downOnly: true, f: {}, n: +q[1], what: "裏向きのカード" });
   }
   // ドギラゴン王道：マナゾーンに各文明があれば、「D・D・D[無色(8)]」を与え、そのコストを攻撃中のクリーチャーのコストの数少なくする
   for (const l of String(card.e || "").normalize("NFKC").split("\n")) {
@@ -6264,6 +6273,12 @@ export function selfZoneUse(card) {
     const isSp = /呪文/.test(f.t || card.t || "");
     for (const l0 of String(f.e).normalize("NFKC").split("\n")) {
       const l = l0.trim();
+      // 担当 idle-B：「自分のマナゾーンにドラグナー・カードがあれば、自分の超次元ゾーンにあるこのカードを実行してもよい」（ガイアールの伝説。コストは支払う）
+      const hx = l.match(/^(?:([^（(：:。]+?(?:あれば|なら))、)?自分の(マナゾーン|墓地|超次元ゾーン)にあるこのカードを実行してもよい。?$/);
+      if (hx) {
+        out.push({ zones: [ZJ[hx[2]]], spell: false, use: true, cost: null, free: false, cond: hx[1] || "", after: null, text: l });
+        continue;
+      }
       // 「〜あれば、このクリーチャーを[自然(6)]支払って自分のマナゾーンから召喚してもよい」（深淵首領 ゴルフ＝ゴルファンタジスタ）
       const q = l.match(/^(?:([^（(：:。]+?(?:あれば|なら|場合))、)?このクリーチャーを\[[^\]]*?\((\d+)\)\]支払って、?(?:自分の)?(マナゾーン|墓地)から召喚してもよい/);
       if (q) {
