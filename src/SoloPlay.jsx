@@ -10007,6 +10007,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       } else if (r.k === "short") {
         const have = (s0.z[r.zone] || []).length, b0 = costFor(card.c, mode) || 0; // 中途半端の点検 26：ウェディング・グレイス
         out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(r.n - have, b0 - 1)), floor: 1, label: `シールドが${r.n}より少ない分コストを少なく`, note: `強制・いまシールド${have}つ`, on: true });
+      } else if (r.k === "oppCiv") {
+        // 担当 idle-B：ウェディング・イノセンス。相手のバトルゾーンのカード（エレメント）が持つ文明の種類の数（無色は数えない）。一人回しでは相手がいないので0
+        const ob = vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((o) => o && o.n) : [];
+        const cv = new Set(ob.flatMap((o) => civsOf(oppCard(o.n) || {})));
+        const b0 = costFor(card.c, mode) || 0;
+        out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(cv.size * r.red, b0 - 1)), floor: 1, label: `相手のエレメントの文明1つにつきコストを${r.red}少なく`, note: `強制・いま${cv.size}文明${cv.size ? `（${[...cv].join("・")}）` : ""}${vs ? "" : "（一人回しでは相手のカードは数えません）"}`, on: true });
       } else if (r.k === "after") {
         out.push({ key: `s${i}`, type: "toggle", red: r.red, afterSteps: r.after, label: `コストを${r.red}少なく`, note: `使うか選べる・使うと「${r.afterText}」`, on: false }); // 続き16：サンブレード・NEX
       } else if (r.k === "cond") {
@@ -10161,6 +10167,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const kdR = live.current.kdRed && live.current.kdRed.k === `${live.current.turn}:${vsTurnRef.current || "me"}` ? live.current.kdRed : null;
     const reds = kdNow && kdR && cost != null ? [...reds0, { key: "kdred", type: "toggle", red: Math.max(0, Math.min(kdR.n, cost - kdR.min)), label: `《${kdR.by || "勝熱龍主 モモキング"}》：キリフダッシュのコストを最大${kdR.n}少なく`, note: `使うか選べる・コストは${kdR.min - 1}以下にならない`, on: true }].filter((r) => r.key !== "kdred" || r.red > 0) : reds0;
     if (kdNow && kdR) change("キリフダッシュの軽減（このターンの次の1回）を使った", (s) => void (s.kdRed = null));
+    // 担当 idle-B：《バークアステカA》「このターンにブレイクされたシールド1つにつき、このクリーチャーの「キリフダッシュ」コストを最大4少なくする。ただしコストは[火/自然(2)]より少なくならない」
+    //   数えるのは、このターンに自分のクリーチャーがブレイクした相手のシールド（b7 の記録 cb）
+    {
+      const bk = kdNow && cost != null && String((live.current.cards[id].c || {}).e || "").normalize("NFKC").match(/このターンにブレイクされたシールド1つにつき、このクリーチャーの「キリフダッシュ」コストを最大(\d+)少なくする。ただしコストは\[[^\]]*?\((\d+)\)\]より少なくならない/);
+      if (bk) {
+        const nb = perB7({ b7: "cb" }, live.current, { key: b7Key(live.current) }) || 0;
+        const red = Math.max(0, Math.min(nb * +bk[1], cost - +bk[2]));
+        if (red > 0) reds.push({ key: "bark", type: "toggle", red, label: `このターンにブレイクされたシールド${nb}つ：キリフダッシュのコストを${red}少なく`, note: `強制・コストは${bk[2]}より少なくならない`, on: true });
+      }
+    }
     // マナを払う設定のとき、または軽減に手札を捨てる・破壊するなどの操作があるときは、支払いの画面を出す
     const side = reds.some((r) => r.type === "act" || r.sasage || r.shCost || r.qa4cip || r.afterSteps); // qa4cip：軽減を使うかで「出た時」が変わる（担当 qa4）
     if ((fromHand || (alt && alt.fromZone) || (fromGrave && reds.length)) && cost != null && (cost > 0 || reds.some((r) => r.inc)) && (opt.payMana || side)) {
