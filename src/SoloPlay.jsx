@@ -2280,6 +2280,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddUndo(n);
     tamaCreFix(n);
     civAddApply(n);
+    // 中途半端の点検 4：ゲームの途中で出た禁断の鼓動（禁断 ～目醒めの刻～「この鼓動は、封印を4つ付けてバトルゾーンに出す」）に、山札の上から封印を付ける
+    n.z.battle.forEach((id) => {
+      const x = n.cards[id];
+      if (!x || !x.c || x.kndn || prev.z.battle.includes(id) || !/禁断の鼓動/.test(x.c.t || "")) return;
+      const km = String(x.c.e || "").normalize("NFKC").match(/この鼓動は、?封印を(\d+)つ付けてバトルゾーンに出す/);
+      if (!km) return;
+      const sl = [];
+      for (let k = 0; k < +km[1] && n.z.deck.length; k++) { const top = n.z.deck.shift(); n.cards[top] = { ...n.cards[top], up: false }; sl.push(top); }
+      n.cards[id] = { ...x, kndn: 1, seal: sl };
+    });
     let label = label0;
     if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
@@ -6234,9 +6244,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return s6Count(per, { me, opp, drawT: s0.drawT || 0 }, src);
   };
   // 担当 s3：相手のカードがこちらのクリーチャーに与える常在の強化・弱体（対戦）、サバイバーの SV−キーワード、「ブレイカー」能力の無視
+  // 中途半端の点検 4：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが2体以上）
+  const wsActiveNow = (s0, id) => {
+    const wsOf = (cd) => !!cd && /(?:^|\n)\s*ウェーブストライカー/.test(String(cd.e || "").normalize("NFKC"));
+    const mine = s0.z.battle.filter((b) => b !== id && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && wsOf(s0.cards[b].c)).length;
+    const os = vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.battle) && cardDb ? oppSnapRef.current.battle.filter((b) => b && b.n && wsOf(findCard(cardDb, b.n))).length : 0;
+    return mine + os >= 2;
+  };
   const s3Board = (s0, res, bat) => {
     const svk = bat.flatMap((id) => svKeywords(s0.cards[id].c));
     if (svk.length) bat.forEach((id) => res[id] && matchFilter({ word: "サバイバー" }, s0.cards[id].c, "battle") && svk.forEach((k) => res[id].kws.add(k)));
+    // 中途半端の点検 4：「SV-このクリーチャーのパワーは+N」（威嚇するスマッシュ・ホーンαGR）は自分のサバイバーすべてに・「SF−このクリーチャー(の)パワーは+N」（封魔アルバラム）はシールド・フォースのシールドがある間
+    { const svp = bat.reduce((a, id) => { const m = String((s0.cards[id].c && s0.cards[id].c.e) || "").normalize("NFKC").match(/(?:^|\n)\s*SV\s*[−\-ー―]\s*このクリーチャーのパワーは\+(\d+)される/); return a + (m && s0.cards[id].up !== false && !(s0.cards[id].seal || []).length ? +m[1] : 0); }, 0);
+      if (svp) bat.forEach((id) => res[id] && matchFilter({ word: "サバイバー" }, s0.cards[id].c, "battle") && (res[id].power += svp)); }
+    bat.forEach((id) => { const w = s0.cards[id]; const m = res[id] && w && w.c && w.sf != null && s0.z.shield.includes(w.sf) && String(w.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*SF\s*[−\-ー―]\s*このクリーチャー(?:の)?パワーは\+(\d+)される/); if (m) res[id].power += +m[1]; });
     let noBrk = s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && ignoreBreaker(s0.cards[b].c) === "all");
     const os = vs ? oppSnapRef.current : null;
     if (os && cardDb)
@@ -8943,6 +8964,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       let m = l.match(/^(?:「)?バトル中、このクリーチャーのパワーを\+(\d+)/);
       if (m) out.bonus += +m[1];
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
+      if (attacker && (m = l.match(/^WS\s*[−\-ー―]\s*パワーアタッカー\s*\+(\d+)/)) && wsActiveNow(s0, id)) out.bonus += +m[1]; // 中途半端の点検 4：マッチョ・メロン
       // ∞パワーアタッカー：攻撃中、パワーは無限大（大きな数で表す）
       if (attacker && /^∞パワーアタッカー/.test(l)) out.inf = true;
       // ハンティング：バトル中、自分のハンター1体につき+1000
