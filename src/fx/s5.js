@@ -334,6 +334,7 @@ export function s5Watchers(card) {
     let pm;
     if ((pm = l.match(PFX_COND))) (pfx = pm[1]), (l = l.slice(pm[0].length));
     else l = l.replace(PFX_FREE, "");
+    if (!pfx && /^Dスイッチ\s*[:：]\s*(?:相手の)?クリーチャーが自分を攻撃する時、このD2フィールドを/.test(l)) l = l.replace(/^Dスイッチ\s*[:：]\s*/, ""); // 手が空いた時の点検 A：Dスイッチ（相手の攻撃の時。本文の【DSW】で上下逆さまにする）
     const pfx0 = pfx; // 手が空いた時の点検 A：本文の条件で確かめることにして消す前の条件のキーワード
     // 条件のキーワードでも、本文に同じ条件（〜あれば・なら）が書いてあるものは、本文の条件で確かめる
     if (pfx && /^(?:(?:龍)?マナ武装|革命)\s*\d+$/.test(pfx) && /(?:枚以上あれば|つ以下なら|つ以下であれば)/.test(l)) pfx = "";
@@ -425,6 +426,7 @@ export function s5Watchers(card) {
     // 手が空いた時の点検 A：相手の攻撃の時の能力（シャダンQ・ガイラオウ・バイケンの海幻・ファルマハート・バルパス・アレフティナ・バトライオウ DX）
     else if (d.ev === "oatk" && /^このクリーチャーをタップしてその攻撃を中止してもよい。?$/.test(body)) steps = parseBody("このクリーチャーがアンタップしていれば、このクリーチャーをタップしてもよい。そうしたら、カードを1枚引く。").map((y, k, a) => (y.k === "draw" ? { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true, ig: a[0].g } : y)); // シャダンQ（タップできる時だけ。タップしたら中止）
     else if (d.ev === "oatk" && /^自分の山札の上から1枚を見てもよい。それが自分の手札の枚数以下のコストを持つカードなら、コストを支払わずに実行してもよい。実行しないなら、自分の手札に加える。?$/.test(body)) steps = [{ k: "look", n: 1, may: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { dynMax: "hand" }, cond: "自分の手札の枚数以下のコストを持つカード", ifPrev: true }, { k: "rest", to: "hand", shuffle: false }]; // ～西方より来る激流の竜騎公～（見たカードは、使わなければ手札へ）
+    else if (d.ev === "oatk" && (bm13 = body.match(/^このD2フィールドを(?:ゲーム中で|ゲーム中に)?(?:一|1)度、?上下逆さまにしてもよい。(?:そうしたら|そうした場合)、(.+)$/))) { const st = parseBody(`【DSW】${bm13[1]}`); steps = st.length && st[0].k === "dsw" && !st.some((y) => y.k === "manual" || (y.f && y.f.loose)) ? st : man(body); } // Dの博才 サイバーダイス・ベガス（読み切れない条件は手で）
     else if (d.ev === "oatk" && /^そのターン、そのクリーチャーのパワーを0にする。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選び、このターン、そのクリーチャーのパワーを0にする。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // Σ龍
     else if (d.ev === "oatk" && /^このクリーチャーを破壊してもよい。そうした場合、その攻撃を中止する。?$/.test(body)) steps = [{ k: "self", to: "grave", may: true }, { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true }]; // 特攻の菊
     else if (d.ev === "oatk" && /^(?:このクリーチャーとそのクリーチャー|そのクリーチャーとこのクリーチャー)をバトルさせてもよい。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // ガイラオウ：攻撃しているクリーチャーとバトル（s5Atk で名前を入れる）
