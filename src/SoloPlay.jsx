@@ -15633,6 +15633,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const k2 = String(kind) === "2"; // 担当 sousei2：STAGE=2 はユーザーのループ証明の初めの盤面
       if (!Object.values(s0.cards).some((c) => c && c.n === KIT.host)) {
         if (k2) {
+          if (window.__soStageOpp) return false;
+          window.__soStageOpp = 1;
           change("確かめる用：クリーチャーを1体並べる", (s) => {
             const ids = s.z.deck.filter((id) => s.cards[id].c && isCreature(s.cards[id].c) && !/進化/.test(s.cards[id].c.t || "")).slice(0, 1);
             s.z.deck = s.z.deck.filter((y) => !ids.includes(y));
@@ -15649,6 +15651,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return false;
       }
       if (k2) {
+        if (vsTurnRef.current !== "me" || s0.fx || s0.atk) return false; // 自分のターンのはじめのほうに並べる（すぐループを始められるように）
         change("確かめる用：ユーザーの手順の創世竜ループの初めの盤面", (s) => {
           const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
           const take = (n, k) => {

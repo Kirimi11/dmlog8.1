@@ -26,4 +26,4 @@ jobs:
           GUIDE: "1"
           STAGE: "2"
           GAMESEC: "600"
-# run 4: stage 2 smoke
+# run 5: stage 2 smoke
