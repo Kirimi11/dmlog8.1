@@ -3780,7 +3780,17 @@ export function parseBody(text) {
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
   if (bj) return bj;
-  return tapSFix(grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  return instBattleFix(tapSFix(grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7)))))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+}
+// 担当 idle-B：「〜なら、自分の手札に加える。バトルゾーンに自分のD2フィールドがあれば、そのカードを手札に加えるかわりにバトルゾーンに出してもよい」（D2V2 禁断のギガトロン）
+//   手札に加えてから出し直さず（置換は移動の前で止める）、条件を先に見て、見ているカードから直接バトルゾーンへ（出さなければ手札へ）
+function instBattleFix(steps) {
+  if (!Array.isArray(steps)) return steps;
+  const i = steps.findIndex((x) => x && x.k === "fxc8" && x.op === "instbattle");
+  if (i < 2) return steps;
+  const iff = steps[i - 1], pk = steps[i - 2];
+  if (!iff || iff.k !== "if" || steps[i].ig !== iff.g || !pk || pk.k !== "pick" || pk.from !== "look" || pk.to !== "hand") return steps;
+  return [...steps.slice(0, i - 2), iff, { ...pk, to: "battle", may: true, ig: iff.g, cond: `${pk.cond}：手札に加えるかわりにバトルゾーンに出す（出さなければ手札へ）` }, { ...pk, may: false }, ...steps.slice(i + 1)];
 }
 function parseBodyQ7(text) {
   return anyShield(parseBodyRaw(text)).map((x) => (x && (x.k === "all" || x.k === "tapall" || (x.k === "oact" && x.who === "all")) && x.f && x.f.loose ? { k: "manual", text: x.text || `${x.cond || ""}をすべて${x.to ? "動かす" : "処理する"}（条件は手で確認）` } : x));
