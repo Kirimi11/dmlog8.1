@@ -72,7 +72,9 @@ export async function realGame(a, b, opt = {}) {
         break;
       }
       const r = rooms() && rooms().get(room);
-      const n = r ? r.log.length : 0;
+      let ka = 0; // 担当 sousei：CPUが創世竜ループを回している間は、やりとりがなくても進んでいる（SoloPlay の __dmlogCpuLoopKit.act）
+      try { ka = (window.__dmlogCpuLoopKit || {}).act || 0; } catch { ka = 0; }
+      const n = (r ? r.log.length : 0) + ka;
       if (n !== last) {
         last = n;
         lastAt = Date.now();

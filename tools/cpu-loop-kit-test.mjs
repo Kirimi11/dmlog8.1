@@ -38,9 +38,9 @@ const step = (s, x) => {
     step(s, x);
   }
   const free1 = s.m.filter((y) => !y.tap).length;
-  ok(s.kit.cycles >= 5, `何周も回る（${s.kit.cycles}周、止まった理由 ${stop}）`);
+  ok(s.kit.cycles >= 3 && stop === "done", `相手のカードがなくなるまで回る（${s.kit.cycles}周、止まった理由 ${stop}）`);
   ok(s.opp === 0 && s.kit.bounces === 3, `相手のカードを3つとも戻す（戻した ${s.kit.bounces}）`);
-  ok(free1 >= free0, `使えるマナが減らない（${free0}→${free1}）`);
+  ok(free1 >= free0 - 3, `使えるマナはほとんど減らない（${free0}→${free1}。アトランティス3回ぶんを払っても）`);
   ok(s.kit.cycles <= KIT_CAP, "上限より多くは回らない");
   ok(s.b[0].under.length === 0, "最後はトラップで下のカードがマナに戻っている");
 }

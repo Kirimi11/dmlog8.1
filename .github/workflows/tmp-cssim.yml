@@ -25,4 +25,4 @@ jobs:
           PER: "1"
           GUIDE: "1"
           STAGE: "1"
-# run 1: stage smoke
+# run 2: stage after fixes

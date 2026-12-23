@@ -91,7 +91,7 @@ window.__botStart = async (id, a, b) => {
   for (let i = 0; i < 120; i++) { await new Promise((r) => setTimeout(r, 500)); const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (r && r.seats.p1) break; }
   add(b, id + "b");
 };
-window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); const R = window.__dmlogCpuResults || {}; const ra = R["cpu-" + id + "|" + id + "a"]; const rb = R["cpu-" + id + "|" + id + "b"]; return { n: r ? r.log.length : 0, done: !!(ra || rb), aWin: ra ? !!ra.win : rb ? !rb.win : null, why: (ra || rb || {}).reason || "" }; };
+window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); const R = window.__dmlogCpuResults || {}; const ra = R["cpu-" + id + "|" + id + "a"]; const rb = R["cpu-" + id + "|" + id + "b"]; return { n: (r ? r.log.length : 0) + ((window.__dmlogCpuLoopKit || {}).act || 0), done: !!(ra || rb), aWin: ra ? !!ra.win : rb ? !rb.win : null, why: (ra || rb || {}).reason || "" }; };
 </script></body>`
   );
   const port = 4180 + shard;
