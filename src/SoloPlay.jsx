@@ -12,6 +12,7 @@ import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, us
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
 import { flyP1F, allMustAtkCrP1F } from "./fx/p1.js"; // 並列 F：飛行・レッツ・ハンティング・カイザー
+import { loseEvoPI, loseEvoOkPI } from "./fx/pI.js"; // 12-24 環境：手が空いた時の点検 I
 import { gsGrantP1, deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1, mArmSelfP1 } from "./fx/p1.js"; // 中途半端の点検
 import { unblkBrkP1 } from "./fx/p1.js"; // 並列 D
 import { manaTapSrcH, hyperAllCivH } from "./fx/p1.js"; // 並列 H：マナのかわりにタップするクリーチャー・旧パンドラ
@@ -10036,6 +10037,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } else if ((x = act.match(/^自分の山札の上から(\d+)枚を墓地に置/))) {
           const n0 = +x[1];
           steps = [fnKey(() => change(`山札の上から${n0}枚を墓地へ（相手はゲームに勝たない）`, (s) => s.z.deck.slice(0, n0).forEach((id) => place(s, id, "grave"))))];
+        } else if ((x = loseEvoPI(act))) {
+          // 12-24 環境：一王二命三眼槍の封 — 負けるかわりに、手札のコスト5以下のデモニオの進化クリーチャーをこのタマシードの上に置く（前は読めずに負けていた）
+          const cand = s0.z.hand.filter((h) => s0.cards[h] && loseEvoOkPI(x, s0.cards[h].c, s0.cards[b].c, evoInfo, evoMatch));
+          if (cand.length) steps = [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "battle", evoOnSrc: true, only: cand, f: {}, cond: `負けるかわりに《${nm}》の上に置く進化クリーチャー`, src: b }];
         } else if (/^自分の山札の上から1枚目を表向きにする/.test(act) && /奇数なら、カードを5枚引く/.test(l)) {
           dice = { b, nm };
           continue;
@@ -10050,6 +10055,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     // 続き5：手札の《完全防御革命》「相手が、クリーチャーによる攻撃以外の方法でゲームに勝つ時、かわりに自分の手札にあるこのカードを捨ててもよい」
     if (kind === "oppwin") s0.z.hand.filter((h) => s0.cards[h] && s0.cards[h].c && /相手が、?クリーチャーによる攻撃以外の方法でゲームに勝つ時、かわりに自分の手札にあるこのカードを捨ててもよい/.test(String(s0.cards[h].c.e || "").normalize("NFKC"))).slice(0, 1).forEach((h) => opts.push({ b: h, nm: s0.cards[h].n, text: `《${s0.cards[h].n}》：手札から捨てる`, steps: [{ k: "self", to: "grave", src: h }] }));
+    // 12-24 環境：一王二命三眼槍の封と CRY-S-MAX ジャオウガが両方ある時は、S-MAX進化の置きかえも選べるようにする（前は先に見つかった方だけ）
+    if (opts.length && kind !== "oppwin" && s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && smaxOf(s0.cards[b].c))) {
+      const k = `lf${Date.now()}${Math.random()}`;
+      loseFnRef.current[k] = () => smaxSave0();
+      opts.push({ b: opts[0].b, nm: opts[0].nm, text: "S-MAX進化の置きかえを使う", steps: [{ k: "losefx", key: k }] });
+    }
     if (opts.length) {
       opts.forEach((o) => o.key && onceRef.current.add(o.key));
       const o0 = opts[0];
@@ -10520,10 +10531,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const { rows, stop } = s3CostInfo(id, mode, s0, zAs); // 担当 zonepay2：zAs
       out.push(...rows);
+      if (s0.cards[id] && s0.cards[id].c) out.push(...qa4CostRows(s0.cards[id].c, mode)); // 担当 qa4：「召喚コストを2少なくしてもよい。そうしたら、このクリーチャーが出た時、〜」
+      out.push(...s6Rows(id, mode, s0, out, zAs)); // 担当 s6（zAs は担当 zonepay2）：「各ターンに一度」「初めて召喚する」の軽減・コストの下限・マナをすべての文明として使う
+      // 12-24 環境：煌ノ裁徒 ダイヤモン星 — qa4・s6 の軽減の行も止める（前は止めたあとに足していたので効いていた）
       if (stop) out.forEach((r) => r.type === "toggle" && r.red > 0 && !r.free && ((r.on = false), (r.note = `相手の《${stop}》の効果で使えない・${r.note}`)));
     }
-    if (s0.cards[id] && s0.cards[id].c) out.push(...qa4CostRows(s0.cards[id].c, mode)); // 担当 qa4：「召喚コストを2少なくしてもよい。そうしたら、このクリーチャーが出た時、〜」
-    out.push(...s6Rows(id, mode, s0, out, zAs)); // 担当 s6（zAs は担当 zonepay2）：「各ターンに一度」「初めて召喚する」の軽減・コストの下限・マナをすべての文明として使う
     return out;
   };
   // 担当 s3：コストの増減の行（redsFor・CPU の払えるかの見積もり）
@@ -13378,18 +13390,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const has = (x) => s0.cards[x] && s0.cards[x].c && [s0.cards[x].c, ...(s0.cards[x].c.b || [])].some((f) => ((f && f.r) || []).some((r) => rs.some((w) => r.includes(w))));
         return [...s0.z.mana, ...s0.z.battle.filter((x) => x !== id && s0.cards[x].up !== false)].filter(has).length >= +am[1];
       } }
-    const m = String(text || "").normalize("NFKC").trim().replace(/[、。]$/, "").match(/^(.*?)(であれば|があれば|あれば|なければ|ならば|なら|いれば|れば)?$/);
+    // 12-24 環境：天V王 エバーラスト「マナ武装 3:〜」は先頭の名前を外す・ウィリデ・ゴル・ゲルス「〜より多ければ」は「多い」で読む（前はどちらも読めず「手で確認」）
+    const m = String(text || "").normalize("NFKC").trim().replace(/[、。]$/, "").replace(/^[^:：、。]{1,12}[:：]\s*/, "").match(/^(.*?)(であれば|があれば|あれば|なければ|ならば|なら|いれば|れば)?$/);
     if (!m || !m[1]) return null;
     let c = null;
     try {
       c = parseIf(m[1] + (m[2] === "があれば" ? "が" : ""));
       if (!c && m[2]) c = parseIf(m[1]);
+      if (!c && m[2] === "れば" && /け$/.test(m[1])) c = parseIf(m[1].slice(0, -1) + "い");
+      if (!c && m[2] === "なければ" && /少$/.test(m[1]) && (c = parseIf(m[1] + "ない"))) c = { ...c, lessNg: true }; // 「〜より少なければ」は打ち消しではない
     } catch (e) {
       c = null;
     }
     if (!c) return null;
     try {
-      return !!ifOk({ ...c, neg: m[2] === "なければ" }, s0, { src: id });
+      const { lessNg, ...c1 } = c;
+      return !!ifOk({ ...c1, neg: m[2] === "なければ" && !lessNg }, s0, { src: id });
     } catch (e) {
       return null;
     }
