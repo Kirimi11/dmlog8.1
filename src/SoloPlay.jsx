@@ -6948,6 +6948,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           effs.push(mkEff(w, wc.n, [{ k: "tapself", tap: false, may: false, src: w, cross: true }], "attack", { id: aid }));
         });
     }
+    // 中途半端の点検 C：《プロミネンス・カタストロフィー》「これをクロスしたクリーチャーが進化ではないアーマード・ドラゴンの場合、そのクリーチャーが攻撃する時、自分の山札を見る。その中から同じ名前のクリーチャーを1体、バトルゾーンにタップして出してもよい。その後、山札をシャッフルする」
+    if (ac.c && !/進化/.test(ac.c.t || "") && matchFilter({ word: "アーマード・ドラゴン" }, ac.c, "battle"))
+      s0.z.battle.forEach((w) => {
+        const wc = s0.cards[w];
+        if (!wc || wc.cross !== aid || wc.up === false || !wc.c || (wc.seal || []).length || !/(?:^|\n)これをクロスしたクリーチャーが進化ではないアーマード・ドラゴンの場合、そのクリーチャーが攻撃する時、自分の山札を見る。その中から同じ名前のクリーチャーを1体、バトルゾーンにタップして出してもよい/.test(String(wc.c.e || "").normalize("NFKC"))) return;
+        effs.push(mkEff(w, wc.n, [{ k: "pick", from: "deck", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: true, f: { nameEq: ac.n, type: "クリーチャー" }, cond: `《${ac.n}》という名前のクリーチャー`, src: w }, { k: "shuffle", src: w }], "attack", { id: aid }));
+      });
     // 中途半端の点検 C：マナ武装の「攻撃する時、〜」（熱血龍 マスター・セブン：相手の「ブロッカー」を持つクリーチャーを1体破壊する）
     { const ac = s0.cards[aid]; const ma = ac && ac.up !== false && ac.c && !(ac.seal || []).length ? mArmSelfP1(ac.c, manaCivOf(s0)) : null; if (ma && ma.on && ma.atk) { const r = effectsOf({ ...ac.c, e: ma.atk }, "attack"); if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) effs.push(mkEff(aid, ac.n, r.steps.map((y) => ({ ...y, src: aid })), "attack", { id: aid })); } }
     // 中途半端の点検 12：「各ターン、はじめてクリーチャーが攻撃する時」（エルラ・ルージュ）・「各ターン、クリーチャーがはじめて自分以外のプレイヤーを攻撃する時」（サファイア・ペンダット）
