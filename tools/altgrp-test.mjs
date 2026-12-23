@@ -1,5 +1,7 @@
 // 担当 idle-B：代わりのコストを種類ごとに1つずつ（src/fx/altgrp.js・effects.js の altCosts）
-import { altCosts } from "../src/effects.js";
+import { altCosts, attackAbilities, parseDeferred, parseBody, selfReductions, selfZoneUse, altAbilities } from "../src/effects.js";
+import { s4BreakTo } from "../src/fx/s4.js";
+import { saverA14 } from "../src/fx/a14.js";
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "../src/fx/altgrp.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -24,4 +26,20 @@ ok(!altGrpFull(["a"], gs, fits) && altGrpOk(["a"], gs, fits), "多色1枚だけ�
 ok(!altGrpFeasible(["a", "d"], gs, fits) && altGrpFeasible(["a", "c", "d"], gs, fits), "払えるか");
 const al = manaTapAlt(dn, false, "x");
 ok(al.groups.length === 6 && al.untapped && al.act === "tap", "デッドNEXT：6枚のアンタップのマナをタップ");
+// 担当 idle-B のほかの直し
+const dd = attackAbilities(findCard("危険深淵 デンジャラス＝ラッセル")).find((a) => a.k === "ddd");
+ok(dd && dd.alt && dd.alt.from === "grave" && dd.alt.n === 13 && dd.alt.shuf, "デンジャラス＝ラッセル：D・D・D で墓地13枚を山札の下");
+ok((attackAbilities(findCard("「水晶」の頂天 スタルフェシー")).find((a) => a.k === "ddd") || {}).alt?.downOnly, "スタルフェシー：裏向きのマナをタップ");
+const pk = parseDeferred("このターン、その種族のクリーチャーが破壊される時、墓地に置くかわりに自分の手札に戻す。", "サイバーロード");
+ok(pk[0] && pk[0].kind === "raceHand" && pk[0].w === "サイバーロード", "ポキラ：選んだ種族の置換");
+const gg = parseBody("自分の山札の上から1枚目を表向きにする。それがD2フィールド、イニシャルズ、あるいはソニック・コマンドなら、自分の手札に加える。バトルゾーンに自分のD2フィールドがあれば、そのカードを手札に加えるかわりにバトルゾーンに出してもよい。");
+ok(gg.some((x) => x.k === "pick" && x.to === "battle" && x.ig != null) && !gg.some((x) => x.op === "instbattle"), "ギガトロン：手札に加える前にバトルゾーンへ");
+ok(s4BreakTo(findCard("緑神龍ダグラドルグラン"))?.cond === "クロスギアがクロスされているなら", "ダグラドルグラン：AC でマナへ");
+ok(s4BreakTo(findCard("極楽！オンセン・ガロウズ"))?.pos === 0, "オンセン・ガロウズ：山札の上へ");
+ok(selfReductions(findCard("「誣」の頂 ウェディング・イノセンス")).some((r) => r.k === "oppCiv" && r.red === 2), "ウェディング・イノセンス：相手の文明の数");
+ok(selfReductions(findCard("偽りの嘘 ネメシス")).some((r) => r.k === "cond" && r.red === 1), "ネメシス：無色があれば軽減");
+ok(selfZoneUse(findCard("ガイアールの伝説")).some((u) => u.zones[0] === "hyper" && u.use), "ガイアールの伝説：超次元から実行");
+ok(altAbilities(findCard("予言者ギャラシβ")).some((a) => a.k === "galaxy"), "予言者ギャラシβ：SV のギャラクシールド");
+ok(altAbilities(findCard("罪無 ビコハン極")).some((a) => a.k === "mugen" && a.cost === 3), "ビコハン極：ムゲンクライム");
+ok(saverA14("SV−ウルトラ・セイバー：サバイバー（自分のサバイバーがバトルゾーンを離れる時、かわりにこのクリーチャーを破壊してもよい）")?.leave, "ラッセルズβ：SV のウルトラ・セイバー");
 if (ng) process.exit(1);
