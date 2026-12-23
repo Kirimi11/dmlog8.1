@@ -148,6 +148,11 @@ export function auraTrig(c, kind, ctx = {}) {
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
     if (kind === "leave" && /^このオーラを自分の他のGRクリーチャーに付けてもよい。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付ける自分の他のGRクリーチャー" }], self: false }); // 続き14：時卍龍 ミラダゲンム
     if (kind === "atkend" && /^それに付いている他のオーラ1枚につき、GR召喚を1回する。その後、こうして召喚したGRクリーチャーにそのオーラを付ける。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "aurasplit", text: "付いている他のオーラ1枚につきGR召喚し、それぞれにそのオーラを付け替える" }], self: false }); // 続き14：ΦΦΝ ユリアンラウド（SoloPlay の aurasplit）
+    // 並列 G：「〜。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい」（Code：1059 の DL-Sys）：前の文を読み、付け替えを足す（leave の付け替えと同じ auraself）
+    if (kind === "atkend" && /。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(body)) {
+      const st3 = parseAura(body, opts).filter((y) => !(y.k === "manual" && /^その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(y.text || "")));
+      if (st3.length && !st3.some((y) => y.k === "manual")) return void out.push({ text: l, steps: [...st3, { k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付け替える、自分の他のGRクリーチャー" }], self: false });
+    }
     // 並列 G：「その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。その中から、コスト6以下のオーラをすべてバトルゾーンに出す。残りを〜山札の一番下に置く」（極幻星 ジュデ・ルーカ）
     if (kind === "atkend" && /^その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。その中から、/.test(body)) {
       const st2 = parseAura(body.replace(/^その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。/, "自分の山札の上から1枚目を表向きにする。"), opts);
