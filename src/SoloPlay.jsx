@@ -2,7 +2,7 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
-import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1 } from "./fx/p1.js"; // 並列 E
+import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1, bioTOfP1, bioTTextP1 } from "./fx/p1.js"; // 並列 E
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -7016,8 +7016,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
   const bioT = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    if (!at || s0.atk.target === "player" || !matchFilter({ word: "ドリームメイト" }, at.c, "battle")) return [];
-    return s0.z.hand.filter((h) => /(?:^|\n)\s*バイオ・T/.test(String(s0.cards[h].c.e || "").normalize("NFKC")));
+    if (!at || s0.atk.target === "player") return [];
+    // 並列 E：バイオ・T を1枚ずつ読む（種族・本文：bioTOfP1）。読めないもの（封魔グレミーの手札に戻すもの）は出さない
+    return s0.z.hand.filter((h) => { const b = s0.cards[h].c && bioTOfP1(s0.cards[h].c); return !!b && matchFilter(parseFilter(b.race), at.c, "battle"); });
   };
   // 「自分の（〜）クリーチャーが攻撃する時」：バトルゾーンのカードと表向きのG城が持つ能力
   const allyOnceRef = useRef({});
@@ -19492,12 +19493,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[h].n}</b>
-                        <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーに「パワーアタッカー+4000」</div>
+                        <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
                       </div>
-                      <button onClick={() => change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》に「パワーアタッカー+4000」`, (s) => {
+                      <button onClick={() => { const b = bioTOfP1(st.cards[h].c); change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
                         place(s, h, "grave");
-                        s.tmp = [...(s.tmp || []), { id: st.atk.id, text: "パワーアタッカー+4000", until: "turn", power: 0, kws: [], bplus: 0, ref: h, srcName: st.cards[h].n, n: 1 }];
-                      })} style={sbtn(true)}>
+                        const pw = b.perHand ? b.perHand * s.z.hand.length : b.pw || 0; // 並列 E：手札1枚につき（捨てた後の枚数）
+                        s.tmp = [...(s.tmp || []), { id: st.atk.id, text: b.kw || `パワー+${pw}`, until: "turn", power: pw, kws: b.kw ? [b.kw] : [], bplus: 0, ref: h, srcName: st.cards[h].n, n: 1 }];
+                      });
+                      if (b.untapEnd && queueRef.current) { const aid = st.atk.id; queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "fxa", op: "later", steps: [{ k: "tapself", tap: false, may: false, src: aid }], text: "ターンの終わりに：攻撃しているクリーチャーをアンタップする", src: aid }], "bio")]); } // 並列 E：風雲闘機マスターフィンガー
+                      }} style={sbtn(true)}>
                         捨てる
                       </button>
                     </div>

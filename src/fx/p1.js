@@ -669,3 +669,20 @@ export function wagenShP1(s0) {
   return id == null ? null : id;
 }
 HANDLED_P1.push(/^このカードが自分のシールドゾーンに表向きであれば、相手のクリーチャーが攻撃する場合、可能であれば自分を攻撃してこのシールドをブレイクする$/); // 並列 E：ワーゲン（SoloPlay の vsSnapOf の mpl・相手の攻撃のブレイク）
+// バイオ・T「自分の〇が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、〜」→ { race, kw?, pw?, perHand?, untapEnd? } か null（読めない本文は null）
+// 前は《お祭番長ゴリヤンキー》の「ドリームメイト・パワーアタッカー+4000」に決め打ちで、ほかのバイオ・Tも同じボタンになり、パワーアタッカーも効いていなかった
+export function bioTOfP1(card) {
+  for (const l of NL(card && card.e).split("\n")) {
+    const m = l.replace(/。$/, "").match(/^バイオ・T\s*[−\-ー―:：]\s*自分の(.+?)が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(.+)$/);
+    if (!m) continue;
+    let g;
+    if ((g = m[2].match(/^は「([^」]+)」を得る$/))) return { race: m[1], kw: g[1] };
+    if ((g = m[2].match(/^のパワーは自分の手札1枚につき\+(\d+)される$/))) return { race: m[1], perHand: +g[1] };
+    if ((g = m[2].match(/^のパワーは\+(\d+)され、ターンの終わりにアンタップされる$/))) return { race: m[1], pw: +g[1], untapEnd: true };
+    if ((g = m[2].match(/^のパワーは\+(\d+)される$/))) return { race: m[1], pw: +g[1] };
+    return null;
+  }
+  return null;
+}
+export const bioTTextP1 = (b) => (b.kw ? `「${b.kw}」を得る` : b.perHand ? `パワーを手札1枚につき+${b.perHand}` : `パワー+${b.pw}${b.untapEnd ? "・ターンの終わりにアンタップ" : ""}`);
+HANDLED_P1.push(/^バイオ・T[−\-ー―:：]自分の.+?が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(?:は「[^」]+」を得る|のパワーは自分の手札1枚につき\+\d+される|のパワーは\+\d+され(?:る|、ターンの終わりにアンタップされる))$/); // 並列 E：バイオ・T（SoloPlay の bioT）
