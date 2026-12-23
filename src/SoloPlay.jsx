@@ -15196,13 +15196,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gc = gp && gp.n ? rk.find((x) => x.c.n === gp.n) : null;
       if (gc) rk.splice(rk.indexOf(gc), 1), rk.unshift(gc);
       // 担当 sousei：創世竜ループのデッキは、ループの部品（トラップ1・スコーピオン2・アトランティス1）をマナに置く（創世竜がマナから実行する）
-      if (Object.values(s0.cards).some((x) => x && x.n === KIT.host) && s0.z.battle.filter((id) => s0.cards[id].n === KIT.host).length < 2) { // 担当 sousei2：創世竜が2体なら手札から使うので置かない
+      if (Object.values(s0.cards).some((x) => x && x.n === KIT.host)) {
         const short = (n, k) => s0.z.mana.filter((m) => s0.cards[m].n === n).length < k;
         const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
         if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
       }
-      // 担当 sousei2：アルカディア・スパーク（1枚だけ）はループの勝ち筋なので、ほかに置けるカードがあればマナに置かない
-      if (rk.length > 1 && rk[0].c.n === KIT2.spark && Object.values(s0.cards).some((x) => x && x.n === KIT.host)) rk.push(rk.shift());
 
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
@@ -15613,8 +15611,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return false;
     };
     const plan = [...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, useStep]), manaUseStep];
-    // 担当 sousei2：創世竜が2体いれば、マナを置いてからユーザーの手順のループを先に試す（部品を手札から使ってしまわないように）
-    if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) plan.unshift(() => (!r.charged && chargeStep()) || kit2Step());
+    // 担当 sousei2：創世竜が2体いれば、ユーザーの手順のループを先に試す（できない時はすぐ false で、ふだんの順番のまま。マナを置く・手札の使い方は変えない：
+    // 2体目を目指す・部品をマナに置かない・スパークをマナに置かない、は測ると勝ちが減ったので入れない）
+    if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) plan.unshift(kit2Step);
     const af = attackFirst(prof, ctx);
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);

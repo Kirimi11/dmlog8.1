@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 9]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,4 +35,4 @@ jobs:
           GUIDE: "1"
           STAGE: "2"
           GAMESEC: "900"
-# run 10: final 28 games + stage
+# run 11: final, no setup bias
