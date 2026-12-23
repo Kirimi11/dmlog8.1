@@ -43,14 +43,15 @@ export function parseArchetypes(html) {
   const out = new Map();
   const add = (slug, name) => {
     const n = String(name || "").normalize("NFC").trim();
-    if (!slug || !n || out.has(slug) || /^[\d.%％]+$/.test(n) || /^(入賞|優勝|その他|もっと見る)/.test(n)) return;
+    if (!slug || !n || out.has(slug) || /^[\d.%％]+$/.test(n) || /^[▲▼±]/.test(n) || /^(入賞|優勝|その他|もっと見る)/.test(n)) return;
     out.set(slug, n);
   };
   const body = html.replace(/<script[\s\S]*?<\/script>/g, "");
   const re = /<a[^>]*href="\/cs\/archetypes\/([\w-]+)"[^>]*>([\s\S]*?)<\/a>/g;
   let m;
   while ((m = re.exec(body))) {
-    const parts = strip(m[2]).filter((t) => !/^[\d.%％#]+$/.test(t) && !/^(入賞|優勝)/.test(t) && !/名$/.test(t));
+    // 数字・入賞数・前の週との差（▲ 2.4pt など）は名前ではない
+    const parts = strip(m[2]).filter((t) => !/^[\d.%％#]+$/.test(t) && !/^(入賞|優勝)/.test(t) && !/名$/.test(t) && !/^[▲▼±]/.test(t) && !/pt$/.test(t));
     add(m[1], parts.sort((a, b) => b.length - a.length)[0]);
   }
   // 埋め込みデータ側（"href":"/cs/archetypes/slug" の近くの "children":"名前"）
