@@ -25,4 +25,26 @@ jobs:
           PER: "1"
           STAGE: "2"
           GAMESEC: "900"
-# run 4: stage vs another deck, mana from grave
+# run 5: stage x3 + 56 games (untap civ fix, DECKLOG)
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci --no-audit --no-fund
+      - run: npx vite build
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 6 12
+        env:
+          FOCUS: 創世竜
+          PER: "4"
+          GUIDE: "1"
+          GAMESEC: "600"
+          DECKLOG: "1"
