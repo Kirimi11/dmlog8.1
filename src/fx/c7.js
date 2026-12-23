@@ -560,6 +560,11 @@ export function fxc7Run(x, api) {
       for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
       return api.insert(st);
     }
+    case "namehand": { // 並列 H：唱えなかった相手の呪文（ミラクルスター）を、相手の画面で墓地から手札へ
+      if (!x.nm || (api.cur && api.cur.ocastName === x.nm)) return []; // 唱えた（ocast が名前を覚えている）
+      sendC7(api, x, "namehand", { nm: x.nm }, `《${x.nm}》を手札に加える`);
+      return [];
+    }
     case "ocastbot": { // 333：直前に唱えた相手の呪文を、相手の画面で墓地から山札の下へ
       const nm2 = api.cur && api.cur.ocastName;
       if (!nm2) return [];
@@ -905,6 +910,12 @@ export function fxc7Recv(m, api) {
       if (id == null) return fl("対象がありませんでした");
       const pk = (bottom) => [{ k: "all", from: "battle", to: "deck", bottom, may: false, f: {}, only: [id], cond: nm(s0, id) }];
       return api.queue([api.mkEff(null, m.by || "相手のカード", [{ k: "modes", n: 1, text: `${nm(s0, id)}を山札の上か下に置く（選ぶ）`, options: [{ text: "山札の上に置く", steps: pk(false) }, { text: "山札の下に置く", steps: pk(true) }] }], "oppfx")]);
+    }
+    case "namehand": { // 並列 H：名前のカードを墓地から手札へ（相手のミラクルスターが唱えなかった、自分のシールドの呪文）
+      const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
+      if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
+      api.change(`${by}の効果：唱えなかった《${m.nm}》を墓地から手札に加える`, (s) => api.place(s, g, "hand"));
+      return [];
     }
     case "namebot": { // 333：名前のカードを墓地から山札の下へ（相手が唱えた、自分の呪文）
       const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
