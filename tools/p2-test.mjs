@@ -1,5 +1,5 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -43,6 +43,19 @@ const e = (n) => findCard(n).e;
   for (const n of ["甲冑神龍エグゼキューター", "守護聖天アーク・バイン", "超空要塞バビロン", "超幻獣グラザルド"]) ok(ttGrantP1(findCard(n)) && ttGrantP1(findCard(n)).civ, n);
   for (const n of ["クリムゾン・ライフル", "ドラム・スピリット", "ハングリー・ガントレット", "次元のハングリー・ガントレット"]) ok(ttGrantP1(findCard(n)) && ttGrantP1(findCard(n)).cross, n);
   ok(ttGrantP1(findCard("ボルシャック・ドラゴン")) === null, "関係ないカード");
+}
+// クロスギア
+{
+  ok(crossStaticP1(findCard("クイーン・オブ・プロテクション"), { others: ["ロード・オブ・レジェンドソード"] }).power === 8000 && crossStaticP1(findCard("クイーン・オブ・プロテクション"), { others: [] }).power === 0, "クイーン：ロードもクロスなら+12000（+8000足す）");
+  ok(crossStaticP1(findCard("次元のロード・オブ・レジェンドソード"), { others: ["クイーン・オブ・プロテクション"] }).bplus === 2, "次元のロード：さらに2つ");
+  ok(crossStaticP1(findCard("パワード・マスク"), { tappedN: 3 }).power === 3000, "パワード・マスク：タップ3体で+3000");
+  ok(crossStaticP1(findCard("聖竜鎧 シデンズ・ソウル")).kws.includes("スピードアタッカー"), "シデンズ・ソウル：スピードアタッカー");
+  ok(allCrossedPowP1(findCard("銀河の守護者グラン・シリス")) === 1000, "グラン・シリス");
+  const ash = findCard("邪将グレイト・アシカガ");
+  ok(xgAtkBanP1(ash, { crossed: false }).creature && !xgAtkBanP1(ash, { crossed: true }), "アシカガ：クロスなしはクリーチャーを攻撃できない");
+  const nb = nobleCapP1([{ c: findCard("次元のノーブル・エンフォーサー"), crossed: false }]);
+  ok(nb === 2000 && nobleCapP1([{ c: findCard("次元のノーブル・エンフォーサー"), crossed: true }]) === null, "ノーブル・エンフォーサー：クロスされていない時だけ");
+  ok(xgAtkBanP1(findCard("ボルシャック・ドラゴン"), { noble: 2000, pw: 2000 }).player && !xgAtkBanP1(findCard("ボルシャック・ドラゴン"), { noble: 2000, pw: 6000 }), "パワー2000以下は攻撃できない");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);

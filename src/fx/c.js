@@ -3,7 +3,7 @@
 import { parseFilter, matchFilter, parseFace, altCosts, eachOppSteps } from "../effects.js";
 import { normC3, extra_c3 } from "./c3.js";
 import { atkBanS2, noBlockS2, unattackS2 } from "./s2.js"; // 担当 s2
-import { teamAtkBanP1 } from "./p1.js"; // 中途半端の点検 1
+import { teamAtkBanP1, xgAtkBanP1 } from "./p1.js"; // 中途半端の点検 1
 
 // ---------- 言い回しの違いをそろえる（cleanText の最後に通す） ----------
 // 「〜とき、」「自分のターン終了時、」などの書き方の違いで、能力のきっかけが読み取れず黙って無視されていたもの
@@ -122,7 +122,9 @@ export function atkBan(card, ctx = {}) {
   // 担当 s2：主語のない「攻撃できない。」・条件つきの「〜なければ、このクリーチャーは攻撃できない」（src/fx/s2.js）
   const x0 = atkBanS2(card, ctx);
   // 中途半端の点検 1：自分の場のカードが止める攻撃（ctx.team＝自分のバトルゾーンのカード。src/fx/p1.js teamAtkBanP1）
-  const tb = ctx.team ? teamAtkBanP1(card, ctx.team) : null;
+  const tb0 = ctx.team ? teamAtkBanP1(card, ctx.team) : null;
+  const xb = xgAtkBanP1(card, ctx); // 中途半端の点検 3：アシカガ・ノーブル・エンフォーサー
+  const tb = tb0 && xb ? { player: tb0.player || xb.player, creature: tb0.creature || xb.creature, why: tb0.why || xb.why } : tb0 || xb;
   const x = tb && x0 ? { player: x0.player || tb.player, creature: x0.creature || tb.creature, why: x0.why || tb.why } : x0 || tb;
   if (x && (x.player || x.creature)) return { player: player || x.player, creature: creature || x.creature, ...(player || creature ? {} : { why: x.why }) };
   return player || creature ? { player, creature } : null;
