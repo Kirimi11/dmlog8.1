@@ -1,0 +1,17 @@
+// 中途半端の点検 C（常在の能力・リンク・クロスギア・マナ武装）のテスト（node tools/pC-test.mjs）
+import * as P from "../src/fx/p1.js";
+import { findCard } from "./cpu-cards.mjs";
+let ng = 0;
+const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
+const C = (n) => findCard(n);
+{ const dp = C("ダイナマイト・ピーク"), x = { n: "x", t: "クリーチャー", e: "" };
+  ok(P.teamStaticP1(dp, x, { srcTapped: true, manaN: 7 }).kws.join() === "パワーアタッカー+3000,W・ブレイカー", "ダイナマイト・ピーク：タップ中・マナ7枚で与える");
+  ok(!P.teamStaticP1(dp, x, { srcTapped: true, manaN: 6 }).kws.length && !P.teamStaticP1(dp, x, { srcTapped: false, manaN: 7 }).kws.length, "ダイナマイト・ピーク：マナ6枚・アンタップでは与えない");
+  const hb = C("緑神龍ハルクーンベルガ");
+  ok(P.teamStaticP1(hb, x, { srcTapped: true }).kws.includes("パワーアタッカー+4000") && !P.teamStaticP1(hb, hb, { srcTapped: true, self: true }).kws.length, "ハルクーンベルガ：他のクリーチャーだけ");
+  const aj = C("あじさいさい");
+  ok(P.teamStaticP1(aj, aj, { self: true, under: 1 }).kws.join() === "パワーアタッカー+7000,T・ブレイカー" && !P.teamStaticP1(aj, aj, { self: true, under: 0 }).kws.length, "あじさいさい：NEO進化の時だけ");
+}
+ok(P.nobleCapP1([{ c: C("ノーブル・エンフォーサー"), crossed: false }]) === 2000 && P.nobleCapP1([{ c: C("ノーブル・エンフォーサー"), crossed: true }]) == null, "ノーブル・エンフォーサー：クロスされていない時だけ");
+console.log(ng ? `pC NG ${ng}` : "pC OK");
+process.exit(ng ? 1 : 0);

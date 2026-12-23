@@ -6507,7 +6507,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (s0.cards[id] && s0.cards[id].c && isCreature(s0.cards[id].c)) {
         const tc = s0.cards[id].c;
         const tctx = { fits: (w) => { try { return matchFilter(parseFilter(w), tc, "battle"); } catch { return false; } }, tapped: !!s0.cards[id].tap, attacking: !!(s0.atk && s0.atk.id === id), civN: bzCivs(tc).length };
-        s0.z.battle.forEach((b) => { const w = s0.cards[b]; if (!w || w.up === false || !w.c || (w.seal || []).length || !/パワー|ブロッカー|スレイヤー/.test(w.c.e || "")) return; const r = teamStaticP1(w.c, tc, { ...tctx, self: b === id }); if (r.power) res[id].power += r.power; if (r.bplus) res[id].bplus = (res[id].bplus || 0) + r.bplus; r.kws.forEach((k) => res[id].kws.add(k)); });
+        s0.z.battle.forEach((b) => { const w = s0.cards[b]; if (!w || w.up === false || !w.c || (w.seal || []).length || !/パワー|ブロッカー|スレイヤー/.test(w.c.e || "")) return; const r = teamStaticP1(w.c, tc, { ...tctx, self: b === id, srcTapped: !!w.tap, manaN: s0.z.mana.length, under: (s0.cards[id].under || []).length }); if (r.power) res[id].power += r.power; if (r.bplus) res[id].bplus = (res[id].bplus || 0) + r.bplus; r.kws.forEach((k) => res[id].kws.add(k)); });
       }
       // 中途半端の点検 3：クロスギアの常在の効果（クイーン・オブ・プロテクション／ロード・オブ・レジェンドソード・パワード・マスク・シデンズ・ソウル）と銀河の守護者グラン・シリス
       {
@@ -9172,6 +9172,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     }
+    // 中途半端の点検 C：自分の場のカードの常在で得た「パワーアタッカー+N」（boardStats の kws。一時的な効果の分は下で数えるので除く）
+    if (attacker && s0.z.battle.includes(id)) { const tk = new Set((s0.tmp || []).filter((t) => t.id === id).flatMap((t) => t.kws || [])); ((boardStats(s0)[id] || {}).kws || new Set()).forEach((k) => { const pm = !tk.has(k) && String(k).normalize("NFKC").match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; }); }
     if (attacker) (s0.tmp || []).forEach((t) => t.id === id && (t.kws || []).forEach((k) => { const pm = String(k).match(/^パワーアタッカー\s*\+(\d+)$/); if (pm) out.bonus += +pm[1]; const pz = String(k).normalize("NFKC").match(/^攻撃中、このクリーチャーのパワーは、自分の(墓地|マナゾーン)にある(.+?)1枚につき\+(\d+)される$/); if (pz) { const zf = parseFilter(pz[2]); out.bonus += +pz[3] * (s0.z[pz[1] === "墓地" ? "grave" : "mana"] || []).filter((g) => s0.cards[g] && s0.cards[g].c && (zf.loose || matchFilter(zf, s0.cards[g].c))).length; } /* 269：熱血トレーニング */ })); // 常在2：効果で得た「パワーアタッカー+N」（無法の裏技ドドンガ轟）
     const lines = [c, ...(c.b || [])].flatMap((f) => cleanText(f.e || "").split("\n").map((l) => l.trim().replace(/^[■●]\s*/, "")));
     // 中途半端の点検 1：自分の場のカードが与える「すべてのバトルに勝つ」（ネバーラスト・ライトニング・ファイブス・リアーナ・グローリー・ナルカミ・ヴィスエンマ）
