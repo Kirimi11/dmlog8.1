@@ -79,17 +79,32 @@ export function buildTier(data, prev, now = new Date().toISOString()) {
   return { value: { week: (data && data.week) || "", source: (data && data.source) || null, decks }, added, updated, removed };
 }
 
+// 付け方を変えたら上げる（前の版で付けたサンプルも付け直す）
+export const LOOP_V = 2;
 // サンプルにループを付ける（純粋な関数。テストあり）：loopOf(カード名の配列) → { loop, src } か null。
 // 付いたループは画面に出し、CPU の回し方（cpuGuide.js）にも使う。loopAt：付け直した時刻
 export function attachLoops(value, loopOf, now = Date.now()) {
   const decks = ((value && value.decks) || []).map((d) => {
     const l = loopOf ? loopOf((d.cards || []).map((x) => x.n)) : null;
-    const { loop, loopSrc, ...rest } = d;
+    const { loop, loopSrc, loopSteps, loopFin, loopKind, loopCpu, ...rest } = d;
     void loop;
     void loopSrc;
-    return l && l.loop && l.loop.length >= 2 ? { ...rest, loop: l.loop, loopSrc: l.src || "" } : rest;
+    void loopSteps;
+    void loopFin;
+    void loopKind;
+    void loopCpu;
+    if (!(l && l.loop && l.loop.length >= 2)) return rest;
+    // 担当 looprec：手順のわかったループ（loopRecipes.js）は、手順・勝ち方・種類も残す。loopCpu:false は見せるだけ（CPU に入れない）
+    const ex = Array.isArray(l.steps) && l.steps.length ? { loopSteps: l.steps.slice(0, 8), loopFin: l.fin || "", loopKind: l.kind || "", ...(l.cpu === false ? { loopCpu: false } : {}) } : {};
+    return { ...rest, loop: l.loop, loopSrc: l.src || "", ...ex };
   });
-  return { ...value, decks, loopAt: now };
+  return { ...value, decks, loopAt: now, loopV: LOOP_V };
+}
+// 担当 looprec：サンプルに付ける「手順のわかったループ」（loopRecipes.js。見せるだけのものも含む）→ attachLoops の loopOf の形
+const SURE = { proof: "ユーザーの証明", wiki: "解説ページの手順", card: "カードの文から", parts: "部品だけ・手順は未確認" };
+export function recipeLoop(g, names) {
+  const r = g && g.recipeFor ? g.recipeFor(names) : null;
+  return r ? { loop: r.loop, src: `ループの手順（${SURE[r.sure] || r.sure}）`, steps: r.steps, fin: r.fin, kind: r.kind, cpu: r.cpu } : null;
 }
 // ループを学んでサンプルに保存する：①TopTier のまとめ・学んだ要約から付ける ②まだ回し方を学んでいないサンプルは解説記事から学ぶ
 // （Gemini。無料枠を残す決まりは cpuGuide.js の learnGuide のとおり）→ もう一度付ける。ループのあるサンプルがあれば、
@@ -101,7 +116,7 @@ export async function learnTierLoops({ learn = true } = {}) {
   } catch {
     return 0;
   }
-  const own = (names) => g.loopFor(names, g.knownLoops(undefined, undefined, []));
+  const own = (names) => recipeLoop(g, names) || g.loopFor(names, g.knownLoops(undefined, undefined, []));
   let v = attachLoops(loadTier(), own);
   saveTier(v);
   if (learn) {
@@ -143,7 +158,7 @@ export async function importTier({ force = false, fetchFn = typeof fetch === "fu
   const prev = loadTier();
   if (!force && data && data.week && prev.week && data.week <= prev.week) {
     // ループをまだ付けていないサンプル（前の版で取り込んだもの）は付ける
-    if (!prev.loopAt) learnTierLoops().catch(() => {});
+    if (!prev.loopAt || prev.loopV !== LOOP_V) learnTierLoops().catch(() => {});
     return { ok: true, changed: false, count: prev.decks.length, week: prev.week };
   }
   const r = buildTier(data, prev);

@@ -14,12 +14,14 @@ const loops = knownLoops(undefined, {}, []);
 ok(loops.some((l) => l.loop.includes("創世竜 Drache der'Zen") && l.loop.length === 4), "TopTier のまとめから創世竜のループ（4枚）を読む");
 ok(!loops.some((l) => l.loop.some((x) => /、|を出し/.test(x))), "文で書かれた手順はループの部品にしない");
 const l1 = loopFor(sousei, loops);
-ok(l1 && l1.loop.length === 4 && l1.loop[0] === "創世竜 Drache der'Zen", "今週の創世竜ループのリストでループが見つかる");
+// 担当 looprec：手順のわかったループ（ユーザーの証明・6種）が TopTier のまとめ（4枚）より優先される
+ok(l1 && l1.loop.length === 6 && l1.loop[0] === "創世竜 Drache der'Zen" && l1.loop.includes("アルカディア・スパーク"), "今週の創世竜ループのリストでループ（ユーザーの証明の部品）が見つかる");
+ok(loopFor(sousei, knownLoops(undefined, {}, [], [])).loop.length === 4, "手順のデータがなければ TopTier のまとめ（4枚）");
 const variant = [...sousei.filter((n) => !/ジャスミン|エリンギ|パーリ騎士/.test(n)), "ボルシャック・ドギラゴン"];
 ok(loopFor(variant, loops), "リストがちがっても部品がそろえばループが見つかる");
-ok(!loopFor(sousei.filter((n) => !/マンハッタン/.test(n)), loops), "部品が1枚でも足りなければ見つからない");
+ok(!loopFor(sousei.filter((n) => !/マンハッタン|アルカディア/.test(n)), loops), "部品が1枚でも足りなければ見つからない（まとめはマンハッタン・手順はスパークがない）");
 const v = attachLoops({ week: "w", decks: [{ id: "a", archetype: "創世竜ループ", cards: sousei.map((n) => ({ n, q: 1 })) }, { id: "b", archetype: "x", cards: [{ n: "y", q: 4 }], loop: ["old", "old2"] }] }, (ns) => loopFor(ns, loops), 5);
-ok(v.decks[0].loop && v.decks[0].loopSrc === "TopTier の動画" && !v.decks[1].loop && v.loopAt === 5, "サンプルにループを付ける（古いループは消す）");
+ok(v.decks[0].loop && v.decks[0].loopSrc === "手順のわかった" && !v.decks[1].loop && v.loopAt === 5, "サンプルにループを付ける（古いループは消す）");
 // リストがちがうデッキ：改善の提案で入れるまではループを入れない → 入れたら入る
 const deck = { name: "自作の創世竜", cards: variant.map((n) => ({ n, q: 1 })) };
 ok((await learnGuide(deck, { builtinOnly: true })) === null || true, "（準備）");
