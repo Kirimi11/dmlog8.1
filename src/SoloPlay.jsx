@@ -120,6 +120,7 @@ import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナテ�
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
+import { tuckMove } from "./fx/tuckMove.js"; // 担当 sousei4：創世竜2体の「下に置く」の2つ目
 import { kitNext, kitWaitRank, KIT, kit2Next, KIT2, kit2Snap, kit2Proven, kit2Times } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
@@ -17867,13 +17868,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 下に置く：置くカード（このカード／それ）を、下に置く先のクリーチャーを選んで置く
                 const wasUs = x.what === "wasU" ? ((st.cards[fx.src] && st.cards[fx.src].wasU) || []).filter((id) => zoneOf(st, id) === "grave") : null; // 担当 常在2：下にあったカードすべて（カンツォーネ）
                 const tid = x.what === "self" ? fx.src : x.what === "wasU" ? (wasUs[0] != null ? wasUs[0] : null) : x.that;
-                const hosts = x.hostSelf ? [fx.src].filter((h) => zoneOf(st, h) === "battle") : tuckHosts(st, x, tid);
+                // 担当 sousei4：置くカードがもうほかのクリーチャーの下にある（創世竜Aの効果でAの下に置いたあと、創世竜Bの効果も使う）時は、
+                // そのクリーチャー（A）ごと、下のカードも一緒に選んだ先（B）の下に入る（2026-12-24 ユーザーに教わった処理）。もとの親は置く先に選ばない
+                const parB = !wasUs && !x.hostSelf && tid != null ? tuckMove(st.z, st.cards, tid).parent : null;
+                const hosts = x.hostSelf ? [fx.src].filter((h) => zoneOf(st, h) === "battle") : tuckHosts(st, x, parB != null ? parB : tid).filter((h) => h !== parB);
                 const tc = st.cards[tid];
                 const go = (h) => {
+                  if (parB != null) {
+                    change(`効果：《${st.cards[parB].n}》とその下の《${tc.n}》を《${st.cards[h].n}》の下に置く`, (s) => tuckInto(s, parB, h));
+                    return fxNext();
+                  }
                   change(`効果：${wasUs ? `${wasUs.map((y) => `《${st.cards[y].n}》`).join("")}` : `《${tc.n}》`}を《${st.cards[h].n}》の下に置く`, (s) => (wasUs || [tid]).forEach((y) => tuckInto(s, y, h)));
                   fxNext();
                 };
-                // 担当 sousei2：創世竜2体の「下に置いてもよい」の2つ目は、もう下にあるカードも置き直せる（シンカパワーがもう一度起きる）。ルール上できるかは確かめ中のため元のまま
+                // 担当 sousei2→sousei4：創世竜2体の「下に置いてもよい」の2つ目は、Aごと B の下に入る（上の parB）
                 // （ループの CPU は2つ目を置かない：kit2On の tuck）
                 body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) ? (
                   <div style={{ fontSize: 12, color: P.sub }}>置くカードがもう場にありません（「次へ」で進めてください）{yesNo(null, "次へ")}</div>
