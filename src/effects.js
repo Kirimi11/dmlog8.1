@@ -3682,6 +3682,9 @@ export function parseSentence2(s, ctx) {
   {
     const dm = String(s).match(/^(?:このターン|そのターン)、(?:その(?:選んだ)?クリーチャー|それ)のパワーを(\d+)倍に(?:する)?。?$/);
     if (dm && +dm[1] >= 2 && +dm[1] <= 10) return [{ k: "grant", target: "last", f: null, until: "turn", text: String(s).replace(/。$/, ""), power: 0, kws: [], bplus: 0, dynPow: { selfPow: true, n: +dm[1] - 1, tgt: "last" } }];
+    // 12-24 環境：武将利と威嚇命の決断 —「パワーを2倍にし、「パワード・ブレイカー」を与える」（前は能力だけ与えて2倍が抜けていた）
+    const dk = String(s).match(/^(?:このターン|そのターン)、(?:その(?:選んだ)?クリーチャー|それ)のパワーを(\d+)倍にし、((?:「[^」]+」(?:と|、)?)+)を与える。?$/);
+    if (dk && +dk[1] >= 2 && +dk[1] <= 10) return [{ k: "grant", target: "last", f: null, until: "turn", text: String(s).replace(/。$/, ""), power: 0, kws: [...dk[2].matchAll(/「([^」]+)」/g)].map((x) => x[1]), bplus: 0, dynPow: { selfPow: true, n: +dk[1] - 1, tgt: "last" } }];
   }
   // 担当 常在2：「次の自分のターンのはじめまで、相手のクリーチャーが攻撃する時、可能ならクリーチャーを攻撃する」（デクロイド・デクノ）・相手のターンのはじめの「このターン、〜」（Dの森域 フィオナ・ザ・ハート）
   if (/^次の自分のターンのはじめまで、すべてのクリーチャーはアンタップしているクリーチャーを攻撃でき、攻撃クリーチャーは、?可能ならクリーチャーを攻撃する。?$/.test(String(s))) return [{ k: "fxa", op: "uaT", text: String(s).replace(/。$/, "") }]; // 続き15：下町のナポレたん
