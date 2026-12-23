@@ -19748,7 +19748,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <b>{st.cards[h].n}</b>
                         <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
                       </div>
-                      <button onClick={() => { const b = bioTOfP1(st.cards[h].c); change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
+                      <button onClick={() => { const b = bioTOfP1(st.cards[h].c);
+                      if (b.bounce) { // 並列 H：《封魔グレミー》攻撃しているクリーチャーと、バトルする相手のクリーチャー（攻撃先）をそれぞれ手札に戻す（仮：ブロックされる前に使う）
+                        const aid = st.atk.id, tg = st.atk.target, onm = vs && oppSnap && oppSnap.battle && oppSnap.battle[tg] ? oppSnap.battle[tg].n : null;
+                        change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》${onm ? `と相手の《${onm}》` : ""}をそれぞれ持ち主の手札に戻す`, (s) => { place(s, h, "grave"); if (s.z.battle.includes(aid)) place(s, aid, "hand"); s.atk = null; });
+                        if (onm && queueRef.current) queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー", nameIn: [onm] }, tapf: null, cond: `《${onm}》`, text: `バトルしている相手の《${onm}》を持ち主の手札に戻す` }], "bioT", { name: onm, opp: true })]);
+                        return;
+                      }
+                      change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
                         place(s, h, "grave");
                         const pw = b.perHand ? b.perHand * s.z.hand.length : b.pw || 0; // 並列 E：手札1枚につき（捨てた後の枚数）
                         s.tmp = [...(s.tmp || []), { id: st.atk.id, text: b.kw || `パワー+${pw}`, until: "turn", power: pw, kws: b.kw ? [b.kw] : [], bplus: 0, ref: h, srcName: st.cards[h].n, n: 1 }];

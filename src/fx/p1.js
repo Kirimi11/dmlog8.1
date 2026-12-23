@@ -715,6 +715,8 @@ HANDLED_P1.push(/^このカードが自分のシールドゾーンに表向き�
 // 前は《お祭番長ゴリヤンキー》の「ドリームメイト・パワーアタッカー+4000」に決め打ちで、ほかのバイオ・Tも同じボタンになり、パワーアタッカーも効いていなかった
 export function bioTOfP1(card) {
   for (const l of NL(card && card.e).split("\n")) {
+    const gr = l.replace(/。$/, "").match(/^バイオ・T\s*[−\-ー―:：]\s*自分の(.+?)が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、その\1およびバトルしている相手クリーチャーを、それぞれ持ち主の手札に戻す$/);
+    if (gr) return { race: gr[1], bounce: true }; // 並列 H：封魔グレミー
     const m = l.replace(/。$/, "").match(/^バイオ・T\s*[−\-ー―:：]\s*自分の(.+?)が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(.+)$/);
     if (!m) continue;
     let g;
@@ -726,7 +728,7 @@ export function bioTOfP1(card) {
   }
   return null;
 }
-export const bioTTextP1 = (b) => (b.kw ? `「${b.kw}」を得る` : b.perHand ? `パワーを手札1枚につき+${b.perHand}` : `パワー+${b.pw}${b.untapEnd ? "・ターンの終わりにアンタップ" : ""}`);
+export const bioTTextP1 = (b) => (b.bounce ? "手札に戻り、バトルする相手のクリーチャーも持ち主の手札に戻す" : b.kw ? `「${b.kw}」を得る` : b.perHand ? `パワーを手札1枚につき+${b.perHand}` : `パワー+${b.pw}${b.untapEnd ? "・ターンの終わりにアンタップ" : ""}`);
 HANDLED_P1.push(/^バイオ・T[−\-ー―:：]自分の.+?が攻撃して、バトルが始まった時、このカードを自分の手札から捨ててもよい。そうした場合、そのターンの終わりまで、攻撃している自分のクリーチャー(?:は「[^」]+」を得る|のパワーは自分の手札1枚につき\+\d+される|のパワーは\+\d+され(?:る|、ターンの終わりにアンタップされる))$/); // 並列 E：バイオ・T（SoloPlay の bioT）
 // 並列 F：要確認の行を確かめたら効いていた（バシャーン：c8 の pwback・アウゼスの天黒筺：c8 の ownshield・鬼丸「爛武」：d8 の gachiPut・エシャロット：b7 の hbMana・
 // アクア・パトロール：プレイヤーを選ぶ modes・カート・ビートル：parseDeferred の「選んだ種族」・ロッカ・マグナム：hasGStrike・ピュアザル：c19 の strigCond19）
