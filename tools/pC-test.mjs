@@ -15,5 +15,7 @@ const C = (n) => findCard(n);
 }
 ok(P.nobleCapP1([{ c: C("ノーブル・エンフォーサー"), crossed: false }]) === 2000 && P.nobleCapP1([{ c: C("ノーブル・エンフォーサー"), crossed: true }]) == null, "ノーブル・エンフォーサー：クロスされていない時だけ");
 { const w = leaveWatchers(C("夢幻大帝ネロ・ソムニス")); ok(w.length === 1 && w[0].mArm && w[0].mArm.civ === "闇" && w[0].mArm.n === 5 && w[0].other && w[0].destroy && w[0].steps.some((y) => y.k === "draw"), "ネロ・ソムニス：マナ武装5の、他の闇のクリーチャーが破壊された時に引く"); }
+{ const ms = C("熱血龍 マスター・セブン"); const a = P.mArmSelfP1(ms, (cv) => (cv === "火" ? 7 : 0)), b = P.mArmSelfP1(ms, () => 6);
+  ok(a && a.on && a.kws.includes("ガードマン") && a.kws.includes("パワーアタッカー+777") && a.battle === 70000 && a.noAtk && /ブロッカー/.test(a.atk) && b && !b.on, "マスター・セブン：マナ武装7で全部、6枚では何もしない"); }
 console.log(ng ? `pC NG ${ng}` : "pC OK");
 process.exit(ng ? 1 : 0);
