@@ -8975,6 +8975,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!c) return out;
     // 続き16：バトルする時のパワー・勝ち（src/fx/btime.js。ジャンケン・切札一家なう・レインバレル・ブラッキー・ボルシャック・フレア）
     // 続き17：《守護聖天フォルス・リュード》「選ばれた種族以外のクリーチャーとバトルする時、自分のクリーチャーのパワーは+6000」
+    // 中途半端の点検 19：《ファイト! イッパツマン》「バトルゾーンまたはマナゾーンに、自分のジョーカーズが合計4枚以上あれば、自分のジョーカーズすべてのバトル中のパワーを+3000する」
+    if (s0.z.battle.includes(id) && isCreature(c) && matchFilter({ word: "ジョーカーズ" }, c, "battle")) {
+      const ipm = s0.z.battle.map((b) => s0.cards[b]).filter((w) => w && w.up !== false && w.c && !(w.seal || []).length).map((w) => String(w.c.e || "").normalize("NFKC").replace(/\s+/g, "").match(/(?:^|\n)バトルゾーンまたはマナゾーンに、自分のジョーカーズが合計(\d+)枚以上あれば、自分のジョーカーズすべてのバトル中のパワーを\+(\d+)する/)).filter(Boolean);
+      if (ipm.length) { const jn = [...s0.z.battle, ...s0.z.mana].filter((x) => s0.cards[x] && s0.cards[x].c && s0.cards[x].up !== false && matchFilter({ word: "ジョーカーズ" }, s0.cards[x].c, "battle")).length; ipm.forEach((m) => { if (jn >= +m[1]) out.bonus += +m[2]; }); }
+    }
     // 中途半端の点検 3：《轟剣 レイジング・ザックス》「ゴッドとバトルする時、これをクロスしたクリーチャーのパワーは+12000される」
     if (s0.z.battle.includes(id) && foe && [foe, ...(foe.b || [])].some((f) => (f && f.r || []).some((r) => /ゴッド/.test(r)))) s0.z.battle.forEach((w) => { const wc = s0.cards[w]; const gm = wc && wc.cross === id && wc.up !== false && wc.c && !(wc.seal || []).length && String(wc.c.e || "").normalize("NFKC").match(/(?:^|\n)ゴッドとバトルする時、これをクロスしたクリーチャーのパワーは\+(\d+)される/); if (gm) out.bonus += +gm[1]; });
     if (s0.z.battle.includes(id) && foe && isCreature(c)) s0.z.battle.forEach((b) => { const bc = s0.cards[b]; if (bc && bc.forsuR && bc.up !== false && !(bc.seal || []).length && !(foe.r || []).includes(bc.forsuR)) out.bonus += 6000; });
@@ -9032,6 +9037,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
       if (attacker && (m = l.match(/^WS\s*[−\-ー―]\s*パワーアタッカー\s*\+(\d+)/)) && wsActiveNow(s0, id)) out.bonus += +m[1]; // 中途半端の点検 4：マッチョ・メロン
       { const md = l.normalize("NFKC").replace(/\s+/g, "").match(/^マナドライブ(\d+)[(（](光|水|闇|火|自然)[)）][:：]自分のマナゾーンのカードが\d+枚以上で(?:光|水|闇|火|自然)文明があれば、このクリーチャーのバトル中のパワーを\+(\d+)する/); if (md && s0.z.mana.length >= +md[1] && s0.z.mana.some((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(md[2]))) out.bonus += +md[3]; } // 中途半端の点検 18：ラフシアIII
+      { const yz = attacker && l.normalize("NFKC").match(/^攻撃中、このクリーチャーのパワーを自分の(墓地|マナゾーン)にある(.+?)1枚につき\+(\d+)する/); if (yz) { const zf = parseFilter(yz[2]); out.bonus += +yz[3] * s0.z[yz[1] === "墓地" ? "grave" : "mana"].filter((x) => s0.cards[x] && s0.cards[x].c && matchFilter(zf, s0.cards[x].c, yz[1] === "墓地" ? "grave" : "mana")).length; } } // 中途半端の点検 19：ボルシャック・大和・ドラゴン
       if (attacker && /^自分の、名前に《NEX》とあるクリーチャーがあるなら、「パワーアタッカー\+(\d+)」/.test(l) && s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && String(s0.cards[b].n || "").includes("NEX"))) out.bonus += +l.match(/パワーアタッカー\+(\d+)/)[1]; // 中途半端の点検 18：ブレイブ・ルピア
       if (foe && /^ゴッドとバトル中、このクリーチャーは無限のパワーを得る/.test(l) && [foe, ...(foe.b || [])].some((f) => ((f && f.r) || []).some((r) => /ゴッド/.test(r)))) out.inf = true; // 中途半端の点検 6：絶頂神話 カツムゲン
       if (attacker && /^攻撃中、バトルゾーンにあるタップされている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える/.test(l)) { const bs = boardStats(s0); s0.z.battle.forEach((b) => { if (b !== id && s0.cards[b] && s0.cards[b].tap && s0.cards[b].c && isCreature(s0.cards[b].c)) out.bonus += Math.max(0, (bs[b] || {}).power || 0); }); } // 中途半端の点検 6：緑神龍ジオグラバニス
