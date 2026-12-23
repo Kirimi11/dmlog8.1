@@ -2315,6 +2315,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddApply(n);
     hgApply(n);
     evoAnyApply(n);
+    // 中途半端の点検 28：《永炎の竜凰 ボルシャック・バクスザク》「このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない」
+    { const bm = n.z.mana.filter((id) => prev.z.battle.includes(id) && !prev.z.mana.includes(id) && n.cards[id] && n.cards[id].c && /(?:^|\n)このクリーチャーがバトルゾーンからマナゾーンに置かれた時、そのターン、自分はゲームに負けない/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
+      if (bm.length) setTimeout(() => queueRef.current && queueRef.current(bm.map((id) => mkEff(id, n.cards[id].n, [{ k: "nolose", until: "turn", deck: false, opp: false, src: id, text: "このターン、自分はゲームに負けない" }], "tomana"))), 0); }
     // 中途半端の点検 28：このターン「ブロッカー」を持つクリーチャーを出したか（白騎士の精霊アルドラ）
     { const nb = n.z.battle.filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].c && isCreature(n.cards[id].c)); if (nb.some((id) => { try { return keywordsOf(n.cards[id].c).has("ブロッカー"); } catch { return false; } })) n.blkInT = `${n.turn}:${vs ? vsTurnRef.current || "me" : "me"}`; }
     // 中途半端の点検 28：《超越男》「マナゾーンに置く時、このカードはタップして置く」
