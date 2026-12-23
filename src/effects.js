@@ -306,6 +306,7 @@ function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
+  t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
   t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   // 続き20：P'S覚醒リンク「自分のターンのはじめに、または、自分の《X》が出た時、〜」：出た時の分を別の行に（ドラゴニック・ピッピーP'S）
@@ -1559,6 +1560,7 @@ export function parseIf(c0) {
   if ((x = c.match(/^これが、?このターン(\d+)度目以降の攻撃$/))) return { atkNth: +x[1], ge: true };
   if (/^クロスギアがクロスされている$/.test(c) || /^クロスギアがクロスされて$/.test(c)) return { crossed: true };
   if (/^このクリーチャーがリンクして(?:い(?:る)?)?$/.test(c)) return { linked: true };
+  { const um = c.match(/^このクリーチャーがリンクしていて、?下にカードが(\d+)枚以上(?:あ(?:る)?)?$/); if (um) return { linked: true, underMin: +um[1] }; } // 並列 E：蒼世神 ADAM（メテオバーンで下の5枚を置けるか）
   { const lm = c.match(/^このクリーチャーが((?:《[^》]+》と)+)リンクして(?:い(?:る)?)?$/); if (lm) return { linked: true, linkNames: [...lm[1].matchAll(/《([^》]+)》/g)].map((x) => x[1]) }; } // 続き18：破壊神デス（ヘヴィとメタルの2体とリンクしている時）
   if ((x = c.match(/^このゲーム中(?:に)?、?自分が(?:まだ)?「([^」]+)」を(?:まだ)?使ってい(?:る|れば)?$/))) return { gameOnce: x[1] }; // 続き14：ファイナル・ドロン（使っていれば。「なければ」は neg）
   if (/^シールド・フォースで選んだシールドが(?:ある)?$/.test(c)) return { sf: true };
@@ -3201,7 +3203,8 @@ function parseSentenceCore(s0, ctx) {
   if (oa) return [{ ...oa, text: s0 }];
   // 担当 hunt3：「相手は自身の〜」「相手に〜させる」は、相手の画面で相手が処理する（src/fx/h3.js）
   { const h3 = oppActH3(s, s0, ctx, parseSentence); if (h3) return h3; }
-  { const rd = String(s).match(/^ランダムで(\d+)[〜~](\d+)枚のカードを引く。?$/); if (rd) return [{ k: "draw", n: +rd[1], rnd: [+rd[1], +rd[2]], may: false, upTo: false }]; } // 並列 E：カンナビス（引く枚数はその時ランダム：SoloPlay の draw）
+  if (/^(?:そうした場合、)?相手のマナゾーンにあるカードをすべて裏向きにして、新しいシールドとして、持ち主のシールドゾーンに加える。?$/.test(String(s))) return [{ k: "oact", who: "all", zone: "mana", n: 99, may: false, to: "shield", f: {}, tapf: null, cond: "マナゾーンのカード", text: "相手のマナゾーンのカードをすべて、裏向きで新しいシールドにする" }]; // 並列 E：蒼世神 ADAM
+  { const rd = String(s).match(/^ランダムで(\d+)[〜~](\d+)枚のカードを引く。?$/); if (rd) return [{ k: "draw", n: +rd[1], rndN: [+rd[1], +rd[2]], may: false, upTo: false }]; } // 並列 E：カンナビス（引く枚数はその時ランダム：SoloPlay の draw）
   { const o2 = oppAll2(s, s0, ctx, parseSentence); if (o2) return o2; } // 担当 相手に頼む2：相手のカードを選んで動かす文の型（src/fx/oall2.js）
   // 相手だけが対象の文
   if (/相手/.test(s) && !/自分の(?:山札|手札|墓地|マナ|シールド)/.test(s)) return [{ k: "opp", text: s0 }];
@@ -4377,7 +4380,7 @@ export function stepLabel(x) {
     case "all":
       return `${x.both ? "" : "自分の"}${ZJ[x.from]}${x.cond ? `の「${x.cond}」` : "のカード"}をすべて${x.to === "deck" ? (x.bottom ? "山札の下" : "山札の上") : ZJ[x.to]}へ${x.both ? "（自分のぶん）" : ""}${opt}`;
     case "draw":
-      if (x.rnd) return `ランダムで${x.rnd[0]}〜${x.rnd[1]}枚のカードを引く（枚数はその時に決まる）`; // 並列 E：カンナビス
+      if (x.rndN) return `ランダムで${x.rndN[0]}〜${x.rndN[1]}枚のカードを引く（枚数はその時に決まる）`; // 並列 E：カンナビス
       if (x.per && typeof x.per === "object" && x.per.moved) return `${x.per.w || "そのカード"}1枚につき、カードを${x.n}枚引く${opt}`;
       if (x.per === "cards" || x.per === "under" || x.per === "civ") return `${{ cards: "選んだカード", under: "下のカード", civ: "文明" }[x.per]}1${x.per === "civ" ? "つ" : "枚"}につき、カードを${x.n}枚${x.upTo ? "まで" : ""}引く${opt}`;
       if (x.per && x.per.s6) return `${x.per.s6.text}につき、カードを${x.n}枚引く${opt}`; // 照合4
