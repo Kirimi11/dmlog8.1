@@ -304,6 +304,13 @@ const HEADS = [
   [/^自分が、?クリーチャー以外のカードを使った時/, () => ({ ev: "use", who: "me", noncr: true })],
   [/^自分が、?クリーチャーではないカードを実行した時/, () => ({ ev: "use", who: "me", noncr: true })], // 中途半端の点検 28：俳句爵 Drache der'Bande
 ];
+// 並列 D：相手がコストを支払わずに使った時（ハイドラ・ギルザウルス・勝利のヴォルグ・サンダー。info.free は相手のログの「コストを支払わずに」「S・トリガー：」など）
+//   「プレイヤーが呪文を唱えるかクリーチャーを召喚した時」（慈愛妖精カーネ。各ターンはじめて）
+HEADS.push(
+  [/^相手がコストを支払わずにクリーチャーを召喚した時または呪文を唱えた時/, () => ({ ev: "use", who: "opp", free: true, spellOrSum: true })],
+  [/^相手がコストを支払わずに呪文を唱えた時、またはコストを支払わずにクリーチャーを出した時/, () => ({ ev: "use", who: "opp", free: true, spellOrSum: true })], // 召喚以外で出した時は s5OppEnterCard（OENTER）
+  [/^プレイヤーが呪文を唱えるかクリーチャーを召喚した時/, () => ({ ev: "use", who: "any", spellOrSum: true })],
+);
 
 const wCache = new Map();
 export function s5Watchers(card) {
@@ -807,6 +814,10 @@ export function s5Use(s0, info, ctx) {
   const spell = info.spell || (!!c && /呪文/.test(c.t || "") && !isCr(c));
   const tama = !!c && /タマシード/.test(c.t || "") && !isCr(c);
   const noncr = !!c ? !isCr(c) || spell : spell;
+  // 並列 D：このターンはじめての「呪文を唱える・クリーチャーを召喚する」か（慈愛妖精カーネ：あとから出ても、2回目からは誘発しない）
+  const ssNow = spell || (!!c && isCr(c) && (!!info.summon || info.who === "opp"));
+  const ssFirst = ssNow && !mem[`s5ss:${tk}`];
+  if (ssNow) mem[`s5ss:${tk}`] = 1;
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
   [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
@@ -815,7 +826,10 @@ export function s5Use(s0, info, ctx) {
       if (d.who === "me" && info.who !== "me") return;
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
-      if (info.summon) { if (!((d.sumRace && c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace))) || (d.sumVia && info.via === d.sumVia))) return; }
+      if (d.who === "opp" && info.who !== "opp") return; // 並列 D
+      if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
+      if (d.spellOrSum) { if (!ssNow || (d.who === "any" && d.once && !ssFirst)) return; } // 並列 D：呪文か、召喚したクリーチャー
+      else if (info.summon) { if (!((d.sumRace && c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace))) || (d.sumVia && info.via === d.sumVia))) return; }
       else if (d.sumVia) return;
       else if (d.sumRace) { if (!(spell && c && rOf(c).some((r) => r.includes(d.spellRace)))) return; }
       if (d.via && info.via !== d.via) return;
@@ -847,6 +861,7 @@ const OENTER = [
   [/^((?:相手のターン(?:中)?(?:に)?、?)?)相手の(?:マナゾーン(?:にある|の)カードをタップせずに、?)相手の(クリーチャー|エレメント)が出た時、/, "$1相手の$2がマナゾーンのカードをタップせずに出た時、"],
   [/^相手が、?自身のマナゾーン(?:にある|の)カードの枚数よりコスト(?:が|の)大きいクリーチャーを(?:バトルゾーンに)?出した時、/, "相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出た時、"],
   [/^相手のクリーチャーが手札以外のどこからでもバトルゾーンに出た時、/, "相手のクリーチャーが手札以外のどこからでも出た時、"],
+  [/^相手がコストを支払わずに呪文を唱えた時、またはコストを支払わずにクリーチャーを出した時、/, "相手のクリーチャーが召喚以外の方法で出た時、"], // 並列 D：勝利のヴォルグ・サンダー（呪文・召喚は s5Use の free）
 ];
 const oeCache = new Map();
 export function s5OppEnterCard(c) {
