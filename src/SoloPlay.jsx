@@ -937,7 +937,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   // 攻撃誘導（lu）：相手の画面で攻撃先を決める。タップの条件はここで見る
   const luW = st.z.battle.map((g) => c(g) && c(g).up && c(g).c && !(c(g).seal || []).length && String(c(g).c.e || "").normalize("NFKC").match(/(?:^|\n)\s*このクリーチャーがバトルゾーンにある間、相手の攻撃クリーチャーは、?可能であれば([^、。\n]{1,20}?)を攻撃する/)).filter(Boolean).map((m) => parseFilter(/クリーチャー$/.test(m[1]) ? m[1] : m[1] + "・クリーチャー")); // 439：戦いの化身（その種族のクリーチャーは攻撃を引き寄せる）
   const lu = (id) => {
-    const md = c(id).up && c(id).c && !(c(id).seal || []).length && String(c(id).c.e || "").normalize("NFKC").match(/マナドライブ(\d+)[:：]自分のマナゾーンのカードが\d+枚以上で(光|水|闇|火|自然)文明があれば、各ターン、相手がはじめて攻撃する時、可能ならこのクリーチャーを攻撃する/); // 556：イイネIV
+    const md = c(id).up && c(id).c && !(c(id).seal || []).length && String(c(id).c.e || "").normalize("NFKC").match(/マナドライブ(\d+)\s*(?:\((?:光|水|闇|火|自然)\))?[:：]自分のマナゾーンのカードが\d+枚以上で(光|水|闇|火|自然)文明があれば、各ターン、相手がはじめて攻撃する時、可能ならこのクリーチャーを攻撃する/); // 556：イイネIV
     const mdOn = !!md && st.z.mana.length >= +md[1] && st.z.mana.some((m) => c(m).c && civsOf(c(m).c).includes(md[2]));
     const l = mdOn ? { first: true } : c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ || (luW.some((f) => matchFilter(f, c(id).c, "battle")) ? {} : null) : null;
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
