@@ -502,6 +502,9 @@ export function s6AltGrant(card) {
   for (const l of N((card && card.e) || "").split("\n")) {
     const m = l.trim().match(/^自分のクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って召喚してもよい。?(?:そうしたら、(.*))?$/);
     if (m) return { civs: m[1].split("/").map((x) => x.trim()), n: +m[2], then: (m[3] || "").trim(), text: l.trim() };
+    // 中途半端の点検 28：《レディゴ・カリゾミダーマ》「自分がコスト4以下の、クリーチャーまたタマシードを使う時、コストのかわりに[光(2)]を支払ってもよい」
+    const m2 = l.trim().match(/^自分がコスト(\d+)以下の、?クリーチャーまた(?:は)?タマシードを使う時、コストのかわりに\[([^\]]*?)\((\d+)\)\]を支払ってもよい。?$/);
+    if (m2) return { civs: m2[2].split("/").map((x) => x.trim()), n: +m2[3], max: +m2[1], then: "", text: l.trim() };
   }
   return null;
 }
@@ -546,6 +549,7 @@ export function s6AltOptions(ctx) {
     (ctx.battle || []).forEach((b) => {
       const g = s6AltGrant(b.c);
       if (!g || b.id === ctx.id) return;
+      if (g.max != null && !((parseInt(c.k, 10) || 0) <= g.max && /クリーチャー/.test(c.t || ""))) return; // 中途半端の点検 28：コストN以下だけ
       out.push({ key: "s6grant" + b.id, zone: false, spell: false, cost: g.n, title: `《${b.c.n || ""}》の能力：[${g.civs.join("/")}(${g.n})]を支払って召喚`, note: g.then ? `そうしたら：${g.then}` : "代わりの支払い", free: false, alt: { label: `《${b.c.n || ""}》で[${g.n}]支払い`, cost: g.n, civs: g.civs, s6then: g.then ? [{ k: "manual", text: g.then.replace(/^このターンの終わりに、そのクリーチャー/, "このターンの終わりに、このクリーチャー") }] : [] } });
     });
   return out;
