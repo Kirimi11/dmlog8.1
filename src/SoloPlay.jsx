@@ -77,7 +77,7 @@ import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf, namesDistinct } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
 import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
-import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount } from "./fx/evozone.js"; // 担当 evozone
+import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount, evoCanAdd, evoCanMeet, evoRuleText } from "./fx/evozone.js"; // 担当 evozone
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
 import { powDieAt } from "./fx/c20.js"; // 続き20
@@ -175,7 +175,10 @@ function setup(rows, first) {
     for (let i = 0; i < x.q; i++) {
       const id = `c${k++}`;
       const hp = hyperPair(x.c);
-      cards[id] = { id, n: x.n, c: hp ? hp.off : x.c, tap: false, up: zone !== "main", under: [], ...(hp ? { hp } : {}) };
+      // a：デッキの行で i 枚目に選んだ絵柄（cards.jsx の copyArt）。表示のときにそのカードの画像か確かめてから使う（pickArt）
+      // （カードの a は能力の名前の一覧なので、場のカードには art という名前で持つ）
+      const art = Array.isArray(x.a) && x.a[i] ? x.a[i] : null;
+      cards[id] = { id, n: x.n, c: hp ? hp.off : x.c, tap: false, up: zone !== "main", under: [], ...(hp ? { hp } : {}), ...(art ? { art } : {}) };
       if (zone === "hyper") z.hyper.push(id);
       else if (zone === "gr") z.gr.push(id);
       else if (zone === "special") z.battle.push(id); // 禁断などはゲーム開始時にバトルゾーンへ
@@ -541,6 +544,8 @@ const isDream = (c) => /ドリーム・クリーチャー/.test((c && c.t) || ""
 const dreamBlocked = (s, id) => !!(s.cards[id] && isDream(s.cards[id].c) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && isDream(s.cards[b].c) && s.cards[b].n === s.cards[id].n));
 const isSpell = (c) => /呪文/.test((c && c.t) || "") && !/クリーチャー/.test((c && c.t) || "");
 
+// 超無限GR進化（ガチャレンジ ガチャロボ）：超GRの上から1枚以上を見ないで重ねる（進化元を選ぶ画面で枚数だけ選ぶ）
+const GR_EVO = { name: "超無限GR進化", from: "gr", hidden: true, opt: false, n: 1, many: true, cond: "カード", alts: [] };
 function CardBack({ w, label, onClick }) {
   return (
     <div
@@ -615,7 +620,7 @@ function Flight({ f, onDone }) {
       <span ref={ring} style={{ position: "fixed", left: f.x + f.w / 2 - f.w * 0.6, top: f.y + f.h / 2 - f.w * 0.6, width: f.w * 1.2, height: f.w * 1.2, borderRadius: "50%", border: `3px solid rgba(${col},.9)`, boxShadow: `0 0 18px rgba(${col},.8), inset 0 0 12px rgba(${col},.6)`, opacity: 0 }} />
       <div ref={ref} style={{ position: "fixed", left: f.x, top: f.y, width: f.w, height: f.h, perspective: 600, filter: `drop-shadow(0 0 10px rgba(${col},.95)) drop-shadow(0 8px 10px rgba(0,0,0,.45))`, willChange: "transform" }}>
         <div style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `rotateY(${f.up0 ? 0 : 180}deg)` }}>
-          <div style={face(false)}>{f.c && f.c.c ? <CardImage card={f.c.c} name={f.c.n} width={f.w} style={{ height: f.h }} /> : <CardBack w={f.w} />}</div>
+          <div style={face(false)}>{f.c && f.c.c ? <CardImage card={f.c.c} name={f.c.n} img={f.c.art} width={f.w} style={{ height: f.h }} /> : <CardBack w={f.w} />}</div>
           <div style={face(true)}>
             <CardBack w={f.w} />
           </div>
@@ -634,7 +639,7 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
   const land = useLandscape(field ? card.c : null) && !!field && !back && card.up;
   const w = land ? Math.round(w0 * 1.4) : w0;
   const h = land ? w0 : Math.round(w0 * 1.4);
-  const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} width={w} wide={land} />;
+  const inner = back || !card.up ? <CardBack w={w} /> : <CardImage card={card.c} name={card.n} img={card.art} width={w} wide={land} />;
   const n = (card.under || []).length;
   const g = GLOW[glow];
   return (
@@ -976,7 +981,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
  // 464：このターン、相手のクリーチャーは可能なら攻撃する（邪竜 フレイム＝グレイス）
  // 担当 常在2：mcT＝期間つき（次の自分のターンのはじめまで：自分のターンの数が進むまで）
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).cross != null ? { xc: 1 } : {}) /* 中途半端の点検 3：クロスしているクロスギア */, ...(c(id).up && isLinked(st, id) ? { gl: linkGrp(st, id).size } : {}) /* 中途半端の点検 C：リンクしているゴッド（罰神オルフェ） */, ...(st.z.battle.some((g) => c(g) && c(g).cross === id) ? { xd: 1 } : {}) /* 中途半端の点検 28：クロスギアをクロスされたクリーチャー（超魂ブレイズ） */, ...(c(id).up && (st.tmp || []).some((t) => t.id === id && (t.kws || []).some((k) => /クリーチャーが出(?:た|る)時、/.test(k))) ? { gk: (st.tmp || []).filter((t) => t.id === id).flatMap((t) => (t.kws || []).filter((k) => /クリーチャーが出(?:た|る)時、/.test(k))) } : {}) /* 続き17：効果で得た「相手のクリーチャーが出た時」（真悠のI） */, ...(c(id).lockBy ? { lk: c(id).lockBy } : {}) /* 続き12 */, ...(c(id).up && c(id).declN ? { dn: c(id).declN } : {}) /* 464：地のぬし コイザムライ（そのクリーチャーと両方ある間、攻撃もブロックもできない） */, ...(crossBmax(st, id, true) != null ? { nam: crossBmax(st, id, true) } : {}) /* 担当 常在2：パワーN以下のクリーチャーに攻撃されない（クロスギア） */, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...((st.tmp || []).some((t) => t.id === id && /アンタップしていても）$/.test(t.text || "")) ? { ua: 1 } : {}) /* 常在2：アンタップしていても攻撃される */, ...(nsel(id) || (isLinked(st, id) && hasLine(id, /このクリーチャーがリンクしていて、相手が自分のクリーチャーを選ぶ時、このクリーチャーを選ぶことはできない/)) /* 常在2：魔光神レオパルドII世 */ || (st.tmp || []).some((t) => t.id === id && /相手に選ばれない/.test(t.text || "")) /* 常在2：このターン、相手に選ばれない（慈愛の守護者キュップルンなど） */ ? { ns: 1 } : {}), ...tnx(id), ...condNs(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && !(c(id).seal || []).length && (() => { const ma = mArmSelfP1(c(id).c, manaCivOf(st)); return !!(ma && ma.on && ma.noAtk); })() ? { na: 1 } : {}) /* 中途半端の点検 C：マナ武装で「攻撃されない」（熱血龍 マスター・セブン） */, ...((st.tmp || []).some((t) => t.id === id && /(?:は|すべて)、?攻撃されない/.test(t.text || "") && !/自分は攻撃されない/.test(t.text || "")) ? { na: 1 } : {}) /* 451：効果で得た「攻撃されない」（超次元シャチホコ・ホールなど） */, ...(c(id).up && c(id).sf != null && st.z.shield.includes(c(id).sf) && /(?:^|\n)\s*SF\s*[−\-]\s*このクリーチャーは攻撃されない/.test(String((c(id).c && c(id).c.e) || "").normalize("NFKC")) ? { na: 1 } : {}) /* 436：隠れんぼの達人コンコーン（シールド・フォース中は攻撃されない） */, ...((c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !(c(id).seal || []).length) || (c(id).up && c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test(f.t || "")) && noTapAll(st)) ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).art ? { art: c(id).art } : {}) /* 選んだ絵柄（相手の画面でも同じ絵柄にする） */, ...(c(id).cross != null ? { xc: 1 } : {}) /* 中途半端の点検 3：クロスしているクロスギア */, ...(c(id).up && isLinked(st, id) ? { gl: linkGrp(st, id).size } : {}) /* 中途半端の点検 C：リンクしているゴッド（罰神オルフェ） */, ...(st.z.battle.some((g) => c(g) && c(g).cross === id) ? { xd: 1 } : {}) /* 中途半端の点検 28：クロスギアをクロスされたクリーチャー（超魂ブレイズ） */, ...(c(id).up && (st.tmp || []).some((t) => t.id === id && (t.kws || []).some((k) => /クリーチャーが出(?:た|る)時、/.test(k))) ? { gk: (st.tmp || []).filter((t) => t.id === id).flatMap((t) => (t.kws || []).filter((k) => /クリーチャーが出(?:た|る)時、/.test(k))) } : {}) /* 続き17：効果で得た「相手のクリーチャーが出た時」（真悠のI） */, ...(c(id).lockBy ? { lk: c(id).lockBy } : {}) /* 続き12 */, ...(c(id).up && c(id).declN ? { dn: c(id).declN } : {}) /* 464：地のぬし コイザムライ（そのクリーチャーと両方ある間、攻撃もブロックもできない） */, ...(crossBmax(st, id, true) != null ? { nam: crossBmax(st, id, true) } : {}) /* 担当 常在2：パワーN以下のクリーチャーに攻撃されない（クロスギア） */, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...((st.tmp || []).some((t) => t.id === id && /アンタップしていても）$/.test(t.text || "")) ? { ua: 1 } : {}) /* 常在2：アンタップしていても攻撃される */, ...(nsel(id) || (isLinked(st, id) && hasLine(id, /このクリーチャーがリンクしていて、相手が自分のクリーチャーを選ぶ時、このクリーチャーを選ぶことはできない/)) /* 常在2：魔光神レオパルドII世 */ || (st.tmp || []).some((t) => t.id === id && /相手に選ばれない/.test(t.text || "")) /* 常在2：このターン、相手に選ばれない（慈愛の守護者キュップルンなど） */ ? { ns: 1 } : {}), ...tnx(id), ...condNs(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && !(c(id).seal || []).length && (() => { const ma = mArmSelfP1(c(id).c, manaCivOf(st)); return !!(ma && ma.on && ma.noAtk); })() ? { na: 1 } : {}) /* 中途半端の点検 C：マナ武装で「攻撃されない」（熱血龍 マスター・セブン） */, ...((st.tmp || []).some((t) => t.id === id && /(?:は|すべて)、?攻撃されない/.test(t.text || "") && !/自分は攻撃されない/.test(t.text || "")) ? { na: 1 } : {}) /* 451：効果で得た「攻撃されない」（超次元シャチホコ・ホールなど） */, ...(c(id).up && c(id).sf != null && st.z.shield.includes(c(id).sf) && /(?:^|\n)\s*SF\s*[−\-]\s*このクリーチャーは攻撃されない/.test(String((c(id).c && c(id).c.e) || "").normalize("NFKC")) ? { na: 1 } : {}) /* 436：隠れんぼの達人コンコーン（シールド・フォース中は攻撃されない） */, ...((c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !(c(id).seal || []).length) || (c(id).up && c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test(f.t || "")) && noTapAll(st)) ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap, ...(c(id).up === false ? { dn: 1 } : {}) /* 464：裏向き（ワスプメリサ） */ })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -5137,6 +5142,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const info = e.kind === "use" || e.kind === "usecost" ? poppoInfo(evoInfo(s0.cards[e.id].c), s0.cards[e.id].c, s0) : evoInfo(s0.cards[e.id].c);
     if (!info) return evoDeckAsk(e);
     const pool = evoPoolOf(s0, e.id, info, evoHostFor(e.id, s0)); // 担当 evozone：墓地・マナ・手札・シールド・S-NEO進化（バトルゾーンまたは墓地）・info.top（山札の上からN枚だけ）
+    // 担当 evozone2：効果で出す進化クリーチャー（NEO 以外）は、決まりに合う進化元がなければ出せない（元のゾーンに残る。総合ルール 801.1）
+    if (e.kind === "fx" && !info.opt && fxRef.current && !fxRef.current.mRest && !evoCanMeet(info, pool.filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })))) {
+      const nm = s0.cards[e.id].n;
+      change(`《${nm}》は${evoZoneLabel(info, ZN)}に進化元にできるカードがないので出せない（${info.name}）`, () => {});
+      flash(`《${nm}》は進化元がないので出せません`, 3500);
+      const cur = fxRef.current;
+      const self = cur.steps[cur.i] && cur.steps[cur.i].k !== "pick";
+      const f2 = { ...cur, evo: null, evoDone: false, ...(self ? { evoNo: true } : {}) };
+      fxRef.current = f2;
+      setFx(f2);
+      if (fxDoRef.current) fxDoRef.current([], undefined, f2);
+      return true;
+    }
     if (!pool.length && !always) return false;
     setEvo({ ...e, info, chosen: [] });
     return true;
@@ -5146,9 +5164,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (e.kind !== "move" && e.kind !== "fx") return false;
     const s0 = live.current;
     const c = s0.cards[e.id].c;
+    if ((deckEvoA14(c) || {}).kind === "gr" && (s0.z.gr || []).length) { setEvo({ ...e, info: GR_EVO, chosen: [] }); return true; } // 超無限GR進化（効果・手で出す時も）
     const plan = deckEvoPlan(s0, deckEvoA14(c), deckEvoCount(c), isCreature, e.id);
-    if (!plan || plan.pick) return false; // Mデッキ進化は手札から召喚する時だけ（効果で出すときは手で処理）
+    if (!plan) return false;
     const nm = s0.cards[e.id].n;
+    if (plan.pick) {
+      // 担当 evo-rare：Mデッキ進化を効果・手で出すとき：山札の上から N 枚を表向きにし、その中のクリーチャーに重ねる（残りは墓地。クリーチャーがなければ出せない）
+      const top = s0.z.deck.filter((x) => x !== e.id).slice(0, plan.pick.n);
+      if (!top.some((x) => isCreature(s0.cards[x].c))) {
+        change(`Mデッキ進化：表向きにした${top.map((x) => `《${s0.cards[x].n}》`).join("")}にクリーチャーがないので、すべて墓地へ。《${nm}》は出せない`, (s) => top.forEach((x) => place(s, x, "grave")));
+        flash(`Mデッキ進化：クリーチャーがなかったので、《${nm}》は出せません`, 4000);
+        if (e.kind === "fx") {
+          const f2 = { ...fxRef.current, evo: null, evoDone: true };
+          fxRef.current = f2;
+          setFx(f2);
+          if (fxDoRef.current) fxDoRef.current([], undefined, f2);
+        }
+        return true;
+      }
+      setEvo({ ...e, a14rest: top, info: { name: "Mデッキ進化", from: "deck", top: plan.pick.n, opt: false, n: plan.pick.pick, many: false, cond: "クリーチャー", alts: [{ type: "クリーチャー" }] }, chosen: [] });
+      return true;
+    }
     if (plan.shuffle) {
       change(`OMGデッキ進化：山札をシャッフルし、1枚目を裏向きのまま《${nm}》の下に重ねる`, (s) => (s.z.deck = swOff(s, shuffle(s.z.deck))));
       const top = live.current.z.deck.find((x) => x !== e.id);
@@ -5178,6 +5214,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 進化元を選んだあとの続き（進化元を選ぶ画面の「進化して出す」・山札進化の自動）
   const evoGo = (e, ids) => {
+    if (e.a14rest && (e.kind === "move" || e.kind === "fx")) {
+      // 担当 evo-rare：Mデッキ進化（効果・手で出す）で表向きにした残りは墓地へ
+      const rest = e.a14rest.filter((x) => !ids.includes(x));
+      const e2 = { ...e, a14rest: null };
+      if (rest.length) change(`Mデッキ進化：表向きにした残り${rest.map((x) => `《${live.current.cards[x].n}》`).join("")}を墓地へ`, (s) => rest.forEach((x) => s.z.deck.includes(x) && place(s, x, "grave")));
+      return evoGo(e2, ids);
+    }
     if (e.kind === "move") return move(e.id, e.to, { ...e.o, evo: ids });
     if (e.kind === "fx") {
       // 効果で出すとき：選んだ進化元を覚えて、同じ手順をもう一度実行する
@@ -5221,11 +5264,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // バトルゾーンの進化元にタップしているものが1つでもあれば、タップして出る（801.2・801.2b）
     const tap0 = at >= 0 ? ev.some((x) => zoneOf(s, x) === "battle" && !!s.cards[x].tap) : false;
     const under = [];
+    const cx0 = at >= 0 ? ev.map((x) => s.cards[x] && s.cards[x].cross).find((v) => v != null && s.z.battle.includes(v)) : undefined; // 担当 evozone2：進化クロスギアは、進化元のクロスギアがクロスしていたクリーチャーにクロスしたまま
     ev.forEach((x) => {
       const z = zoneOf(s, x);
       if (z) s.z[z] = s.z[z].filter((y) => y !== x);
       under.push(x, ...(s.cards[x].under || []));
-      s.cards[x] = { ...s.cards[x], under: [], tap: false, bt: btUnder(s.cards[x], z === "battle", s.turn) }; // 担当 neosick
+      s.cards[x] = { ...s.cards[x], under: [], tap: false, cross: undefined, bt: btUnder(s.cards[x], z === "battle", s.turn) }; // 担当 neosick
     });
     if (at >= 0 && zoneOf(s, id) === "battle") {
       s.z.battle = s.z.battle.filter((y) => y !== id);
@@ -5244,8 +5288,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[x] = { ...xc, n: fcard.n, c: fcard, flipFrom: { n: xc.n, c: xc.c }, cross: id, tap: false, bt: s.turn };
       if (!s.z.battle.includes(x)) s.z.battle.push(x);
     }
-    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c) }; // 担当 neosick
-    { const xg = ev.find((x) => s.cards[x] && s.cards[x].cross != null); if (xg != null && /クロスギア/.test((s.cards[id].c && s.cards[id].c.t) || "")) { s.cards[id] = { ...s.cards[id], cross: s.cards[xg].cross }; s.cards[xg] = { ...s.cards[xg], cross: null }; } } // 並列 H：進化クロスギアは、下のクロスギアのクロスを引き継ぐ：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    s.cards[id] = { ...s.cards[id], under, tap: tap0 || entersTapped(s.cards[id].c), ...(cx0 != null && !isCreature(s.cards[id].c) ? { cross: cx0 } : {}) }; // 担当 neosick：進化しても「このターンに出た」ままにする（召喚酔いは sickOf が進化の状態で決める）
+    if (cx0 != null && !isCreature(s.cards[id].c)) ev.forEach((x) => { if (s.cards[x] && s.cards[x].cross === cx0) s.cards[x] = { ...s.cards[x], cross: null }; }); // 合わせ：下のクロスギアのクロスは外す（並列 H と同じ）
     // 攻撃中のクリーチャーが進化しても、攻撃はそのまま続ける（進化したクリーチャーが攻撃しているものとして扱う）
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
@@ -10750,6 +10794,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           change(`デッキ進化：山札の上は《${top ? s0.cards[top].n : "なし"}》（クリーチャーではない）ので、《${nm}》は手札に戻る`, tapM);
           return flash(`デッキ進化：山札の上がクリーチャーではないので、《${nm}》は出せません（手札に戻ります）`, 4000);
         }
+      } else if (de && de.kind === "gr") {
+        // 超無限GR進化（ガチャロボ）：超GRの上から1枚以上を、見ないで裏向きのまま下に重ねる（枚数だけ選ぶ）
+        if (!(s0.z.gr || []).length) {
+          change(`超無限GR進化：超GRにカードがないので、《${nm}》は出せない`, () => {});
+          return flash(`超無限GR進化：超GRにカードがないので、《${nm}》は出せません`, 4000);
+        }
+        setEvo({ id, kind: "use", to, mode, mana, alt: { ...(alt || {}) }, info: GR_EVO, chosen: [] });
+        return;
       } else if (de && de.kind === "pick") {
         const top = s0.z.deck.slice(0, de.n);
         if (!top.some((x) => isCreature(s0.cards[x].c))) {
@@ -14472,6 +14524,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (x.k === "pick") {
       if (x.alt && fx.dest && fx.dest !== x.to) x = { ...x, to: fx.dest, tap: fx.dest === "mana" ? x.tap : false };
       // 何枚かまとめて出すうちに進化クリーチャーがあれば（メラベンチャー・ザ・ジョニーで手札のジョニーを出すなど）、1枚ずつ進化元を選んで出す
+      // 担当 evo-rare：まとめて出すうちの進化クリーチャー（NEO 以外）で、決まりに合う進化元がないものは出さない（元のゾーンに残る。総合ルール 801.1。いっしょに出るカードは進化元にできない）
+      if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
+        const noSrc = ids.filter((id) => {
+          const inf = evoInfo(st.cards[id].c);
+          if (!inf || inf.opt) return false;
+          const pool = evoPoolOf(st, id, inf, evoHost).filter((y) => !ids.includes(y) && evoMatch(inf, st.cards[y].c));
+          return !evoCanMeet(inf, pool.map((y) => ({ z: zoneOf(st, y), c: st.cards[y].c, under: (st.cards[y].under || []).length })));
+        });
+        if (noSrc.length) {
+          change(`${noSrc.map((id) => `《${st.cards[id].n}》`).join("")}は進化元にできるカードがないので出せない（元のゾーンに残る）`, () => {});
+          flash(`${noSrc.map((id) => `《${st.cards[id].n}》`).join("")}は進化元がないので出せません`, 3500);
+          ids = ids.filter((id) => !noSrc.includes(id));
+          if (fxRef.current && fxRef.current.mAll) fxRef.current = { ...fxRef.current, mAll: fxRef.current.mAll.filter((id) => !noSrc.includes(id)) };
+          if (!ids.length) {
+            fxRef.current = { ...fxRef.current, moved: [] };
+            return fxNext();
+          }
+        }
+      }
       if (x.to === "battle" && ids.length > 1 && !fx.evoDone && !x.evoOnSrc && !x.evoOnThat) {
         const ev1 = ids.find((id) => evoInfo(st.cards[id].c));
         if (ev1 != null) {
@@ -14527,6 +14598,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (x.to === "cast") return fxNext(x.stay ? stepsFor(id, "spell") : useTrigger(id, x.spellSide, x.side, x.byFx));
       const from = zoneOf(st, id);
+      if (x.to === "battle" && fx.evoNo) return (fxRef.current = { ...fxRef.current, evoNo: false }), fxNext(); // 担当 evozone2：進化元がないので出さない
       if (x.to === "battle" && from !== "battle" && !x.noEtb && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
       const ev = x.to === "battle" && fx.evo && fx.evo.length ? fx.evo : null;
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
@@ -14984,6 +15056,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const info = mode === "creature" ? evoInfo(c) : null;
       const s0 = live.current;
+      // 担当 evozone2：S・トリガー・効果で使う進化クリーチャー（NEO 以外）は、進化元がなければ出せない（手札に残る。総合ルール 801.1）
+      if (info && !info.opt && to === "battle" && !evoCanMeet(info, evoPoolOf(s0, id, info, evoHostFor(id, s0)).filter((x) => evoMatch(info, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length })))) {
+        change(`《${s0.cards[id].n}》は進化元にできるカードがないので出せない（${info.name}）`, () => {});
+        return [];
+      }
       if (info && evoPoolOf(s0, id, info, evoHostFor(id, s0)).length) { // 担当 evozone
         if (byFx) delete viaRef.current[id];
         else viaRef.current[id] = "S・トリガー";
@@ -15786,8 +15863,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (sf || !isCreature(c.c)) return false;
           const ei = poppoInfo(evoInfo(c.c), c.c, s0); // 担当 idle-B：ポッポ・ジュヴィラ
           if (!ei || ei.opt) return false;
-          const hit = evoPoolOf(s0, id, ei, evoHost).filter((x) => evoMatch(ei, s0.cards[x].c)).length;
-          return ei.many || ei.upTo ? hit < 1 : hit < ei.n;
+          const hit = evoPoolOf(s0, id, ei, evoHost).filter((x) => evoMatch(ei, s0.cards[x].c)).map((x) => ({ z: zoneOf(s0, x), c: s0.cards[x].c, under: (s0.cards[x].under || []).length }));
+          return !evoCanMeet(ei, hit); // 担当 evozone2：Ω（墓地・マナ・バトルゾーンから1体ずつ）・コストの合計・文明が揃うも見る
         } catch {
           return false;
         }
@@ -16708,7 +16785,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {zoneMarkOf(k) && <ZmRing r={6} />}
         {zoneMarkOf(k) && <ZmBadge label={zoneMarkOf(k)} /> /* 担当 zonemark */}
         <div style={{ display: "flex", justifyContent: "center" }}>
-          {n === 0 ? <div style={{ width: 40, height: 56, borderRadius: 4, border: `1.5px dashed ${P.line}` }} /> : face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={40} /> : <CardBack w={40} />}
+          {n === 0 ? <div style={{ width: 40, height: 56, borderRadius: 4, border: `1.5px dashed ${P.line}` }} /> : face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} img={st.cards[face].art} width={40} /> : <CardBack w={40} />}
         </div>
         <div style={{ fontSize: 10.5, color: P.sub, lineHeight: 1.3, marginTop: 1 }}>
           {SHORT[k]} <b style={{ color: P.text }}>{n}</b>
@@ -16830,7 +16907,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {ex && (
           <span style={{ position: "absolute", left: "50%", bottom: 2, transform: "translateX(-50%)", zIndex: 3, display: "flex", alignItems: "center", gap: 1, padding: "0 2px", borderRadius: 7, background: exC, pointerEvents: "none" }}>
             <span style={{ display: "block", width: 14, height: 14, borderRadius: 7, overflow: "hidden", flexShrink: 0 }}>
-              <CardImage card={st.cards[ex.owner].c} name={st.cards[ex.owner].n} width={14} />
+              <CardImage card={st.cards[ex.owner].c} name={st.cards[ex.owner].n} img={st.cards[ex.owner].art} width={14} />
             </span>
             <span style={{ color: "#fff", fontSize: 8.5, fontWeight: 800, lineHeight: "14px" }}>EX</span>
           </span>
@@ -17012,7 +17089,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const xc = o.battle[j].n && oppCard(o.battle[j].n);
                   return (
                     <div key={j} data-oppc={j} style={{ position: "absolute", left: 0, top: k * astep, zIndex: 1 + k, borderRadius: 3, boxShadow: "0 0 0 1.5px #8a4fd1" }}>
-                      {xc ? <CardImage card={xc} name={o.battle[j].n} width={aw} onClick={() => onZoom({ c: xc, n: o.battle[j].n })} /> : <CardBack w={aw} />}
+                      {xc ? <CardImage card={xc} name={o.battle[j].n} img={o.battle[j].art} width={aw} onClick={() => onZoom({ c: xc, n: o.battle[j].n, img: o.battle[j].art })} /> : <CardBack w={aw} />}
                     </div>
                   );
                 })}
@@ -17149,7 +17226,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const face = k === "grave" ? st.z[k][n - 1] : k === "deck" && deckTopOpen ? st.z[k][0] : null; // 12-24：ラグーン・マーメイド
         return (
           <div key={k} data-zone={k} {...pileProps(k)} style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5, padding: "4px 6px", minHeight: 46, boxSizing: "border-box", borderRadius: 8, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", background: P.card, border: `1px solid ${P.line}`, transition: "box-shadow .15s", ...zoneGlow(k, pickZone(k)) }}>
-            {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}`, flexShrink: 0 }} />}
+            {face ? <CardImage card={st.cards[face].c} name={st.cards[face].n} img={st.cards[face].art} width={24} /> : n ? <CardBack w={24} /> : <div style={{ width: 24, height: 34, borderRadius: 3, border: `1.5px dashed ${P.line}`, flexShrink: 0 }} />}
             <div style={{ lineHeight: 1.15, minWidth: 0 }}>
               <div style={{ fontSize: 9.5, color: P.sub, whiteSpace: "nowrap" }}>{l}</div>
               <b style={{ fontSize: 14 }}>{n}</b>
@@ -17671,7 +17748,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </span>
                   {card && card.c ? (
                     <span style={{ flexShrink: 0, padding: 6, display: "flex", alignItems: "center" }}>
-                      <CardImage card={card.c} name={card.n} width={46} />
+                      <CardImage card={card.c} name={card.n} img={card.art} width={46} />
                     </span>
                   ) : (
                     <span style={{ flexShrink: 0, width: 34, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, color: on ? P.accent : P.line }}>{on ? "●" : "○"}</span>
@@ -17692,8 +17769,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: big ? 12.5 : 11, color: P.text, lineHeight: 1.4, minWidth: 0 }}>
                     <span style={{ flexShrink: 0, fontSize: big ? 11 : 10, padding: "1px 6px", borderRadius: 6, background: P.accent, color: "#fff", fontWeight: 700 }}>きっかけ</span>
                     {bc && bc.c && big && (
-                      <span style={{ flexShrink: 0, cursor: "pointer" }} onClick={() => onZoom({ c: bc.c, n: bc.n })}>
-                        <CardImage card={bc.c} name={bc.n} width={26} />
+                      <span style={{ flexShrink: 0, cursor: "pointer" }} onClick={() => onZoom({ c: bc.c, n: bc.n, img: bc.art })}>
+                        <CardImage card={bc.c} name={bc.n} img={bc.art} width={26} />
                       </span>
                     )}
                     <span style={{ minWidth: 0 }}>
@@ -17751,7 +17828,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             <span style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <b
-                                onClick={() => card && onZoom({ c: card.c, n: card.n })}
+                                onClick={() => card && onZoom({ c: card.c, n: card.n, img: card.art })}
                                 style={{ display: "block", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: card ? "pointer" : "default" }}
                               >
                                 《{e.name}》{dup > 1 ? ` ×${dup}` : ""}
@@ -17775,7 +17852,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       return (
                         <div key={e.key} style={{ display: "flex", gap: 8, padding: 7, marginBottom: 6, borderRadius: 8, background: P.card, border: `1px solid ${e.opt ? P.line : P.accent}` }}>
                           <div style={{ position: "relative", flexShrink: 0 }}>
-                            {card ? <CardImage card={card.c} name={card.n} width={44} onClick={() => onZoom({ c: card.c, n: card.n })} /> : null}
+                            {card ? <CardImage card={card.c} name={card.n} img={card.art} width={44} onClick={() => onZoom({ c: card.c, n: card.n, img: card.art })} /> : null}
                             <span style={{ position: "absolute", left: -4, top: -4, width: 18, height: 18, borderRadius: 9, background: P.text, color: P.bg, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{wi + 1}</span>
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
@@ -17942,7 +18019,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                     {list.map(({ h, a, ok }) => (
                       <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                        <CardImage card={s0.cards[h].c} name={s0.cards[h].n} width={38} onClick={() => onZoom({ c: s0.cards[h].c, n: s0.cards[h].n })} />
+                        <CardImage card={s0.cards[h].c} name={s0.cards[h].n} img={s0.cards[h].art} width={38} onClick={() => onZoom({ c: s0.cards[h].c, n: s0.cards[h].n, img: s0.cards[h].art })} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>
                           {s0.cards[h].n}
                           <div style={{ fontSize: 10.5, color: P.sub, fontWeight: 400 }}>
@@ -17988,7 +18065,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                       {cand.map((id) => (
                         <div key={id} onClick={() => setFx({ ...fx, sel: off.includes(id) ? off.filter((y) => y !== id) : [...off, id] })} style={{ textAlign: "center", fontSize: 11, cursor: "pointer", opacity: off.includes(id) ? 0.4 : 1 }}>
-                          <CardImage card={st.cards[id].c} name={st.cards[id].n} width={72} />
+                          <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={72} />
                           <div style={{ fontWeight: 700, color: off.includes(id) ? P.sub : P.accent }}>{off.includes(id) ? "使わない" : "使う"}</div>
                         </div>
                       ))}
@@ -18028,7 +18105,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                     {cands.map((h) => (
                       <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                        <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} />
+                        <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}</div>
                         {(() => {
                           // 並列 H：ツインパクト（「S・バック：ツインパクト」など）は片側を選んで使う
@@ -18177,7 +18254,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               onClick={() => can && setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== id) : lim === 1 ? [id] : fx.sel.length >= lim ? fx.sel : [...fx.sel, id] })}
                               style={{ position: "relative", cursor: can ? "pointer" : "default", outline: on ? `3px solid ${P.accent}` : (tz || inSh) && can ? "2px dashed #5ec8ff" : "none", outlineOffset: 1, borderRadius: 4, opacity: on || !fx.sel.length || !can ? 1 : 0.75, filter: can ? "none" : "grayscale(1)" }}
                             >
-                              {tz ? <TapWrap tap={!!st.cards[id].tap}>{showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}</TapWrap> : showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} /> : <CardBack w={64} />}
+                              {tz ? <TapWrap tap={!!st.cards[id].tap}>{showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={64} /> : <CardBack w={64} />}</TapWrap> : showFace(id) ? <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={64} /> : <CardBack w={64} />}
                               {tz && <TapTag tap={!!st.cards[id].tap} /> /* 担当 tapview */}
                               {shTags.length > 0 && (
                                 <span style={{ position: "absolute", left: 2, bottom: 2, right: 2, zIndex: 2, display: "flex", flexWrap: "wrap", gap: 2, justifyContent: "center", pointerEvents: "none" }}>
@@ -18189,7 +18266,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onZoom({ c: st.cards[id].c, n: st.cards[id].n });
+                                    onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art });
                                   }}
                                   aria-label="大きく見る"
                                   style={{ position: "absolute", right: 2, top: 2, width: 20, height: 20, padding: 0, borderRadius: 10, border: "none", background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 11, lineHeight: "20px", cursor: "pointer" }}
@@ -18421,7 +18498,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 3, maxHeight: 150, overflowY: "auto" }}>
                       {ids.map((y) => (
                         <div key={y} onClick={() => tog(y, isBat)} style={{ cursor: "pointer", borderRadius: 4, outline: fx.sel.includes(y) ? `3px solid ${P.accent}` : "none", opacity: fx.sel.length && !fx.sel.includes(y) ? 0.7 : 1 }}>
-                          <CardImage card={st.cards[y].c} name={st.cards[y].n} width={46} />
+                          <CardImage card={st.cards[y].c} name={st.cards[y].n} img={st.cards[y].art} width={46} />
                         </div>
                       ))}
                       {!ids.length && <div style={{ fontSize: 12, color: P.sub }}>ありません</div>}
@@ -18545,7 +18622,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 6 }}>
                       {(fixed ? [fixed] : st.z.shield).map((t, i) => (
                         <div key={t} data-cpupick="1" onClick={() => go(t)} style={{ position: "relative", cursor: "pointer", border: `2px solid ${P.line}`, borderRadius: 4 }}>
-                          {st.cards[t].up ? <CardImage card={st.cards[t].c} name={st.cards[t].n} width={42} /> : <CardBack w={42} />}
+                          {st.cards[t].up ? <CardImage card={st.cards[t].c} name={st.cards[t].n} img={st.cards[t].art} width={42} /> : <CardBack w={42} />}
                           {(st.cards[t].under || []).length > 0 && <span style={{ position: "absolute", right: 0, top: 0, padding: "0 4px", borderRadius: 7, background: SH_ADD, color: "#fff", fontSize: 9, fontWeight: 800 }}>束{st.cards[t].under.length + 1}</span>}
                           <div style={{ fontSize: 9.5, textAlign: "center", color: P.accent, fontWeight: 700 }}>{fixed ? "その上へ" : `${i + 1}枚目`}</div>
                         </div>
@@ -18576,7 +18653,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                         {hosts.map((h) => (
                           <div key={h} onClick={() => go(h)} style={{ cursor: "pointer", borderRadius: 4, border: `2px solid ${P.line}`, padding: 1 }}>
-                            <CardImage card={st.cards[h].c} name={st.cards[h].n} width={54} />
+                            <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={54} />
                             <div style={{ fontSize: 10, textAlign: "center", color: P.accent, fontWeight: 700 }}>ここに置く</div>
                           </div>
                         ))}
@@ -18608,7 +18685,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               }}
                               style={{ cursor: "pointer" }}
                             >
-                              <CardImage card={st.cards[u].c} name={st.cards[u].n} width={50} />
+                              <CardImage card={st.cards[u].c} name={st.cards[u].n} img={st.cards[u].art} width={50} />
                             </div>
                           ))}
                         </div>
@@ -18633,8 +18710,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
                       {oc.map((o, j) => (
                         <div key={j} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-                          <div onClick={() => onZoom({ c: o.c, n: o.n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                            <CardImage card={o.c} name={o.n} width={44} />
+                          <div onClick={() => onZoom({ c: o.c, n: o.n, img: o.art })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                            <CardImage card={o.c} name={o.n} img={o.art} width={44} />
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700 }}>《{o.n}》（相手のカード）</div>
@@ -18671,8 +18748,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
                       {oc.map((o, j) => (
                         <div key={j} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-                          <div onClick={() => onZoom({ c: o.c, n: o.n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                            <CardImage card={o.c} name={o.n} width={44} />
+                          <div onClick={() => onZoom({ c: o.c, n: o.n, img: o.art })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                            <CardImage card={o.c} name={o.n} img={o.art} width={44} />
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700 }}>《{o.n}》（相手のカード）</div>
@@ -18721,8 +18798,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
                       {cands.map((id) => (
                         <div key={id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 6, borderRadius: 8, background: P.card, border: `1px solid ${P.line}` }}>
-                          <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
-                            <CardImage card={st.cards[id].c} name={st.cards[id].n} width={44} />
+                          <div onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} style={{ cursor: "zoom-in", flexShrink: 0 }}>
+                            <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={44} />
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700 }}>《{st.cards[id].n}》</div>
@@ -18843,7 +18920,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const on = fx.sel.includes(u.key);
                         return (
                           <div key={u.key} data-ound={u.key} onClick={() => setFx({ ...fx, sel: on ? fx.sel.filter((y) => y !== u.key) : lim === 1 ? [u.key] : fx.sel.length >= lim ? fx.sel : [...fx.sel, u.key] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, display: "flex", flexDirection: "column", alignItems: "center", width: 52 }}>
-                            <CardImage card={u.c} name={u.n} width={48} />
+                            <CardImage card={u.c} name={u.n} img={u.art} width={48} />
                             <span style={{ fontSize: 9, color: P.sub, textAlign: "center", lineHeight: 1.2 }}>（下のカード）</span>
                           </div>
                         );
@@ -19266,7 +19343,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {mine.map((id) => (
                         <div key={id} onClick={() => setFx({ ...fx, sel: sel2.includes(id) ? sel2.filter((y) => y !== id) : sel2.length >= 2 ? [sel2[1], id] : [...sel2, id] })} style={{ outline: sel2.includes(id) ? `3px solid ${P.accent}` : "none", borderRadius: 6 }}>
-                          <CardImage card={st.cards[id].c} name={st.cards[id].n} width={52} />
+                          <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={52} />
                         </div>
                       ))}
                       {!mine.length && <span style={{ fontSize: 12, color: P.sub }}>バトルゾーンにクリーチャーがいません</span>}
@@ -19325,7 +19402,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               const face = mz !== "deck" && (mz !== "shield" || st.cards[id].up);
                               return (
                                 <div key={id} onClick={() => setFx({ ...fx, msel: on ? sel.filter((y) => y !== id) : [...sel, id] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on || !sel.length ? 1 : 0.7 }}>
-                                  {face ? <CardImage card={st.cards[id].c} name={st.cards[id].n} width={46} /> : <CardBack w={46} />}
+                                  {face ? <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={46} /> : <CardBack w={46} />}
                                 </div>
                               );
                             })}
@@ -19462,7 +19539,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>表向きにしたカード（{ids.length}枚）を確認してください。相手の画面にも見えています。</div>
                     <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6, maxHeight: 200, overflowY: "auto" }}>
                       {ids.map((id) => (
-                        <CardImage key={id} card={st.cards[id].c} name={st.cards[id].n} width={46} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                        <CardImage key={id} card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={46} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                       ))}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
@@ -19517,7 +19594,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     <div style={{ fontSize: 13 }}>カードを{x.n}枚まで、1枚ずつ引く（いま{dn}枚引きました）</div>
                     {last && (
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-                        <CardImage card={last.c} name={last.n} width={44} onClick={() => onZoom({ c: last.c, n: last.n })} />
+                        <CardImage card={last.c} name={last.n} img={last.art} width={44} onClick={() => onZoom({ c: last.c, n: last.n, img: last.art })} />
                         <span style={{ fontSize: 11.5, color: P.sub }}>引いたカード：《{last.n}》</span>
                       </div>
                     )}
@@ -19565,7 +19642,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 6 }}>
                     {srcCard && srcCard.c ? (
                       <div style={{ flexShrink: 0, cursor: "pointer" }} title="カードを大きく見る">
-                        <CardImage card={srcCard.c} name={srcCard.n} width={40} onClick={() => onZoom({ c: srcCard.c, n: srcCard.n })} />
+                        <CardImage card={srcCard.c} name={srcCard.n} img={srcCard.art} width={40} onClick={() => onZoom({ c: srcCard.c, n: srcCard.n, img: srcCard.art })} />
                       </div>
                     ) : (
                       <Zap size={16} color={P.accent} />
@@ -19708,7 +19785,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>手札から侵略・革命チェンジ・アタック・チャンスを使えます。条件に合わない（または読み取れない）カードは暗く表示しています。</div>
                   {list.map(({ h, a, ok }) => (
                     <div key={h + a.k} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {st.cards[h].n}
@@ -19741,7 +19818,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           const okA = altFeasible({ id: h, a: aa }, st) && (sp0 || !dreamBlocked(st, h));
                           return (
                             <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                              <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                              <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                                 <div style={{ fontSize: 10.5, color: P.sub }}>D・D・D：{altSummary(aa)}{a.alt.shuf ? "（シャッフルしてから）" : ""}</div>
@@ -19759,7 +19836,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         const dOk = sp || !dreamBlocked(st, h);
                         return (
                           <div key={"d" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                            <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                            <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                               <div style={{ fontSize: 10.5, color: P.sub }}>
@@ -19775,7 +19852,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   })()}
                   {jSwaps(st).map(({ a, x, zone }) => (
                     <div key={"j" + x} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[x].c} name={st.cards[x].n} width={38} onClick={() => onZoom({ c: st.cards[x].c, n: st.cards[x].n })} />
+                      <CardImage card={st.cards[x].c} name={st.cards[x].n} img={st.cards[x].art} width={38} onClick={() => onZoom({ c: st.cards[x].c, n: st.cards[x].n, img: st.cards[x].art })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[x].n}</div>
                         <div style={{ fontSize: 10.5, color: P.sub }}>
@@ -19790,7 +19867,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ))}
                   {bioT(st).map((h) => (
                     <div key={"bio" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[h].n}</b>
                         <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
@@ -19900,7 +19977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const a = altAbilities(st.cards[h].c).find((y) => y.k === "kirifuda");
                 return (
                   <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                    <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                    <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                     <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                     <button
                       onClick={() => {
@@ -19960,7 +20037,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   )}
                   {list.map(({ h, a, ok, why }) => (
                     <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
-                      <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {st.cards[h].n}
@@ -19982,7 +20059,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const used = !!st.oppAtk.gyaku;
                     return (
                       <div key={`g${h}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: used ? 0.5 : 1 }}>
-                        <CardImage card={st.cards[h].c} name={st.cards[h].n} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n })} />
+                        <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{st.cards[h].n}</div>
                           <div style={{ fontSize: 10.5, color: P.sub }}>
@@ -19997,7 +20074,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   })}
                   {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && (st.oppAtk.breaks == null ? 1 : st.oppAtk.breaks) > 0 && st.z.shield.length > 0 && st.z.battle.filter((id) => st.cards[id].up && (hasSaver(st.cards[id].c) || (isCreature(st.cards[id].c) && st.z.shield.some((sh) => st.cards[sh].up && grantsSaverFromShield(st.cards[sh].c))))).map((id) => (
                     <div key={`ss${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                      <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[id].n}</b>
                         <div style={{ color: P.sub }}>シールド・セイバー：シールド1枚のブレイクのかわりに、これを破壊する</div>
@@ -20018,7 +20095,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   {/* 464：城の置換（ハッスル・キャッスルなど）：使うかを先に選ぶ */}
                   {st.oppAtk.vs && !blocked && st.oppAtk.target === "player" && st.z.battle.filter((id) => st.cards[id].c && ((st.cards[id].fort != null && st.z.shield.includes(st.cards[id].fort) && CASTLE_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC"))) || (st.cards[id].up !== false && !(st.cards[id].seal || []).length && GALAXY_SW_RX.test(String(st.cards[id].c.e || "").normalize("NFKC")) && st.z.shield.some((x) => galaxySw(st, x) === id)))).slice(0, 1).map((id) => (
                     <div key={`cs${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                      <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[id].n}</b>
                         <div style={{ color: P.sub }}>{st.cards[id].fort != null ? "要塞化した" : "「シールド・ゴー」が表向きの"}シールドがブレイクされる時、かわりに他のシールドを手札に加える（S・トリガーは使えない）</div>
@@ -20037,7 +20114,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const what = sv.nemes ? "（このターンはじめてのブレイクのかわりに）山札の上から1枚を新しいシールドにして" : sv.tap ? "自分のクリーチャーを1体タップして" : `手札を${dn}枚捨てて`;
                     return (
                       <div key={`ds${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                        <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                        <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                           <b>{st.cards[id].n}</b>
                           <div style={{ color: P.sub }}>{what}、シールド1枚のブレイクを防ぐ</div>
@@ -20061,7 +20138,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   })}
                   {st.oppAtk.vs && !blocked && !st.oppAtk.nrd /* 557 */ && st.oppAtk.target !== "player" && st.z.battle.filter((id, i) => i !== st.oppAtk.target && st.cards[id].up && !st.cards[id].tap && (hasKwLine(st.cards[id].c, "スーパーガードマン") || kwsOf(id).has("ガードマン") /* 中途半端の点検 C：効果で得た「ガードマン」（熱血龍 マスター・セブン） */)).map((id) => (
                     <div key={`sg${id}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                      <CardImage card={st.cards[id].c} name={st.cards[id].n} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                      <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={38} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                       <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                         <b>{st.cards[id].n}</b>
                         <div style={{ color: P.sub }}>{hasKwLine(st.cards[id].c, "スーパーガードマン") ? "スーパーガードマン" : "ガードマン"}：かわりにこのクリーチャーをタップしてバトルさせる</div>
@@ -20095,7 +20172,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     if (!rows.length) return null;
                     return rows.slice(0, 6).map((x) => (
                       <div key={x.key} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
-                        <CardImage card={st.cards[x.by].c} name={st.cards[x.by].n} width={38} onClick={() => onZoom({ c: st.cards[x.by].c, n: st.cards[x.by].n })} />
+                        <CardImage card={st.cards[x.by].c} name={st.cards[x.by].n} img={st.cards[x.by].art} width={38} onClick={() => onZoom({ c: st.cards[x.by].c, n: st.cards[x.by].n, img: st.cards[x.by].art })} />
                         <div style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}>
                           <b>{st.cards[x.by].n}</b>
                           <div style={{ color: P.sub }}>{x.u != null ? `《${st.cards[x.u].n}》をアンタップして、` : ""}攻撃先を《{st.cards[x.t].n}》に変える（してもよい）</div>
@@ -20230,7 +20307,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           return (
             <div style={{ marginTop: 8, padding: 8, borderRadius: 10, border: `1.5px solid ${P.accent}`, background: P.tray }}>
               <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <CardImage card={st.cards[id].c} name={st.cards[id].n} width={48} />
+                <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={48} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>
                     《{st.cards[id].n}》を代わりのコストで{a.spell ? "唱える" : "出す"}
@@ -20252,7 +20329,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       onClick={() => !dis && setAltUse({ ...altUse, chosen: on ? chosen.filter((x) => x !== m) : [...chosen, m] })}
                       style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : dis ? 0.35 : 0.8 }}
                     >
-                      {st.z.shield.includes(m) && !st.cards[m].up ? <CardBack w={50} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />}
+                      {st.z.shield.includes(m) && !st.cards[m].up ? <CardBack w={50} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={50} />}
                       {a.sum && (
                         <span style={{ position: "absolute", top: 2, left: 2, background: "rgba(0,0,0,.7)", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{costOf(st.cards[m].c) || 0}</span>
                       )}
@@ -20298,7 +20375,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {/* 指で動かしているカード */}
       {drag && (
         <div style={{ position: "fixed", left: drag.x - 34, top: drag.y - 48, zIndex: 50, pointerEvents: "none", display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <div style={{ transform: `rotate(${drag.atk ? -8 : 4}deg) scale(1.06)`, filter: "drop-shadow(0 10px 14px rgba(0,0,0,.45))", opacity: 0.95 }}>{st.cards[drag.id].up ? <CardImage card={st.cards[drag.id].c} name={st.cards[drag.id].n} width={68} /> : <CardBack w={68} />}</div>
+          <div style={{ transform: `rotate(${drag.atk ? -8 : 4}deg) scale(1.06)`, filter: "drop-shadow(0 10px 14px rgba(0,0,0,.45))", opacity: 0.95 }}>{st.cards[drag.id].up ? <CardImage card={st.cards[drag.id].c} name={st.cards[drag.id].n} img={st.cards[drag.id].art} width={68} /> : <CardBack w={68} />}</div>
           {(() => {
             const a = opt.simple ? dragAction(drag) : drag.over ? ZN[drag.over] : null;
             return a ? <div style={{ marginTop: 6, padding: "2px 9px", borderRadius: 10, background: /攻撃/.test(a) ? "#e0533d" : P.accent, color: "#fff", fontSize: 11.5, fontWeight: 800, whiteSpace: "nowrap", textAlign: "center", boxShadow: "0 2px 6px rgba(0,0,0,.3)" }}>{a}</div> : null;
@@ -20616,8 +20693,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   })() /* 担当 shieldview */}
                   {pile === "mana" || pile === "battle" ? <TapTag tap={!!c.tap} /> : c.tap && <span style={{ position: "absolute", left: 2, bottom: 2, zIndex: 1, fontSize: 9, background: "rgba(0,0,0,.75)", color: "#fff", borderRadius: 6, padding: "0 4px" }}>タップ</span>}
                   {pile === "mana" || pile === "battle" ? (
-                    <TapWrap tap={!!c.tap}>{showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}</TapWrap>
-                  ) : showFace ? <CardImage card={c.c} name={c.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
+                    <TapWrap tap={!!c.tap}>{showFace ? <CardImage card={c.c} name={c.n} img={c.art} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}</TapWrap>
+                  ) : showFace ? <CardImage card={c.c} name={c.n} img={c.art} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} /> : <CardBack w={58} label={i + 1} />}
                   {on && (
                     <span style={{ position: "absolute", right: 2, top: 2, width: 18, height: 18, borderRadius: 9, background: P.accent, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       {picked.indexOf(id) + 1}
@@ -20812,7 +20889,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const off = trigAsk.off.includes(key);
                 return (
                   <div key={key} data-trig={key} onClick={() => setTrigAsk({ ...trigAsk, off: off ? trigAsk.off.filter((y) => y !== key) : [...trigAsk.off, key] })} style={{ width: 84, textAlign: "center", fontSize: 11, cursor: "pointer", opacity: off ? 0.45 : 1 }}>
-                    <CardImage card={st.cards[id].c} name={st.cards[id].n} width={72} />
+                    <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={72} />
                     <div style={{ fontSize: 10, color: P.sub }}>{lb}</div>
                     <div style={{ fontWeight: 700, color: off ? P.sub : P.accent }}>{off ? "使わない" : "使う"}</div>
                   </div>
@@ -20831,7 +20908,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
             {seeView.ids.filter((id) => st.cards[id]).map((id) => (
               <div key={id} style={{ textAlign: "center", fontSize: 12 }}>
-                <CardImage card={st.cards[id].c} name={st.cards[id].n} width={130} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n })} />
+                <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={130} onClick={() => onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art })} />
                 <div style={{ marginTop: 4 }}>《{st.cards[id].n}》</div>
               </div>
             ))}
@@ -20858,7 +20935,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     const on = hyPick.sel.includes(x);
                     return (
                       <div key={x} onClick={() => setHyPick({ ...hyPick, sel: on ? hyPick.sel.filter((y) => y !== x) : hyPick.sel.length >= hyPick.n ? [...hyPick.sel.slice(1), x] : [...hyPick.sel, x] })} style={{ cursor: "pointer", borderRadius: 4, outline: on ? `3px solid ${P.accent}` : "none" }}>
-                        <CardImage card={st.cards[x].c} name={st.cards[x].n} width={54} />
+                        <CardImage card={st.cards[x].c} name={st.cards[x].n} img={st.cards[x].art} width={54} />
                       </div>
                     );
                   })}
@@ -20900,7 +20977,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       {selCard && !pay && !stackFor && pile !== "under" && (
         <Sheet P={P} onClose={() => setSel(null)}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-            {selHidden ? <CardBack w={84} label="?" /> : <CardImage card={selCard.c} name={selCard.n} width={84} onClick={() => onZoom({ c: selCard.c, n: selCard.n })} />}
+            {selHidden ? <CardBack w={84} label="?" /> : <CardImage card={selCard.c} name={selCard.n} img={selCard.art} width={84} onClick={() => onZoom({ c: selCard.c, n: selCard.n, img: selCard.art })} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{selHidden ? "裏向きのカード" : selCard.n}</div>
               <div style={{ fontSize: 11.5, color: P.sub, marginTop: 2 }}>
@@ -21275,7 +21352,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   </button>
                 )}
                 {!selHidden && (
-                  <button onClick={() => onZoom({ c: selCard.c, n: selCard.n })} style={sbtn(false)}>
+                  <button onClick={() => onZoom({ c: selCard.c, n: selCard.n, img: selCard.art })} style={sbtn(false)}>
                     詳細
                   </button>
                 )}
@@ -21447,7 +21524,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   }}
                   style={{ cursor: "pointer" }}
                 >
-                  <CardImage card={st.cards[id].c} name={st.cards[id].n} width={64} />
+                  <CardImage card={st.cards[id].c} name={st.cards[id].n} img={st.cards[id].art} width={64} />
                 </div>
               ))}
           </div>
@@ -21526,7 +21603,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                               return (
                                 <div key={m} onClick={() => !dis && setPay({ ...pay, sel: v ? pay.sel.filter((x) => x !== m) : [...pay.sel, m] })} style={{ position: "relative", cursor: dis ? "default" : "pointer", outline: v ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: v ? 1 : dis ? 0.35 : 0.8 }}>
                                   {/* 裏向きのシールドは中身を見せない（カンゴク入道などと同じ） */}
-                                  {act.a.from === "shield" && !st.cards[m].up ? <CardBack w={46} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} width={46} />}
+                                  {act.a.from === "shield" && !st.cards[m].up ? <CardBack w={46} /> : <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={46} />}
                                   {act.a.from === "shield" && !st.cards[m].up && <span style={{ position: "absolute", top: 2, left: 2, background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 9.5, borderRadius: 6, padding: "0 4px" }}>{st.z.shield.indexOf(m) + 1}つ目</span>}
                                   {v && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{pay.sel.indexOf(m) + 1}</span>}
                                 </div>
@@ -21558,7 +21635,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       const on = pay.chosen.includes(m);
                       return (
                         <div key={m} onClick={() => setPay({ ...pay, chosen: on ? pay.chosen.filter((x) => x !== m) : [...pay.chosen, m] })} style={{ cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : 0.75 }}>
-                          <CardImage card={st.cards[m].c} name={st.cards[m].n} width={50} />
+                          <CardImage card={st.cards[m].c} name={st.cards[m].n} img={st.cards[m].art} width={50} />
                           {tapCr.includes(m) && <div style={{ fontSize: 9.5, textAlign: "center", color: P.sub }}>場のクリーチャー</div>}
                         </div>
                       );
@@ -21637,7 +21714,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             <div style={{ position: "relative", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 16, padding: "0 16px" }}>
               {cutin.card && (
                 <div style={{ flexShrink: 0, animation: `dmCardInK ${cutin.ms || 1800}ms ease forwards`, filter: "drop-shadow(0 6px 12px rgba(0,0,0,.6))" }}>
-                  <CardImage card={cutin.card.c} name={cutin.card.n} width={78} />
+                  <CardImage card={cutin.card.c} name={cutin.card.n} img={cutin.card.art} width={78} />
                 </div>
               )}
               <div style={{ minWidth: 0, animation: `dmSlideK ${cutin.ms || 1800}ms ease forwards` }}>
@@ -21774,7 +21851,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 <div style={{ display: "flex", gap: 2, justifyContent: "center", minHeight: 50, maxWidth: "100%" }}>
                   {myPrev.map((x) => (
                     <div key={x.n} style={{ flex: "0 1 34px", minWidth: 0 }}>
-                      <CardImage card={x.c} name={x.n} width={34} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
+                      <CardImage card={x.c} name={x.n} img={x.art} width={34} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7" }} />
                     </div>
                   ))}
                 </div>
@@ -22630,7 +22707,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const pool = evoPoolOf(st, id, info, evoHostFor(id, st)); // 担当 evozone：いくつかのゾーン（S-NEO進化）・info.top（Mデッキ進化）
           const okIds = pool.filter((x) => evoMatch(info, st.cards[x].c) && !(st.z.battle.includes(x) && /カードをこのクリーチャーの上に置くことはできない/.test(String((st.cards[x].c && st.cards[x].c.e) || "")))); // 342：スペリオル・シルキード（上に置けない）
           const list = [...okIds, ...pool.filter((x) => !okIds.includes(x))];
-          const enough = evoEnough(info, chosen.length); // 担当 evozone：「3体まで」は1体から
+          const pk = (x) => ({ z: zoneOf(st, x), c: st.cards[x].c, under: (st.cards[x].under || []).length }); // 担当 evozone2：Ω（ゾーンごとに1体）・コストの合計・文明が揃う・進化元の枚数
+          const picks = chosen.map(pk);
+          const enough = evoEnough(info, chosen.length, picks); // 担当 evozone：「3体まで」は1体から
           const go = (ids) => {
             const e = evo;
             setEvo(null);
@@ -22642,18 +22721,25 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 《{st.cards[id].n}》：{info.name}
               </div>
               <div style={{ fontSize: 12, marginTop: 2 }}>
-                {evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? "1体以上" : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
+                {info.hidden ? "超GRの上から何枚重ねるかを選んで出す（カードは裏向きのまま、見ないで置く）" : <>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}</>}
               </div>
+              {evoRuleText(info) && <div style={{ fontSize: 11.5, marginTop: 2 }}>決まり：{evoRuleText(info)}</div>}
               {evoLineA14(st.cards[id].c) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>カードの書き方：{evoLineA14(st.cards[id].c)}</div>}
               <div style={{ fontSize: 11, color: P.sub, margin: "2px 0 6px" }}>条件に合うカードを先に、合わないカードは暗く表示しています。{info.alts.some((f) => f.loose) ? "条件を一部読み取れないので、手で確認してください。" : ""}</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {list.map((x) => {
                   const on = chosen.includes(x);
                   const ok = okIds.includes(x);
-                  const full = !info.many && chosen.length >= info.n && !on;
+                  const full = !on && !evoCanAdd(info, picks, pk(x));
+                  if (info.hidden) { const k = list.indexOf(x); return (
+                    <div key={x} data-evocand={on ? 0 : 1} onClick={() => setEvo({ ...evo, chosen: on && chosen.length === k + 1 ? list.slice(0, k) : list.slice(0, k + 1) })} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4 }}>
+                      <CardBack w={52} label={`上から${k + 1}`} />
+                      {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{k + 1}</span>}
+                    </div>
+                  ); } // 超無限GR進化：見ないで上から何枚かを選ぶ（押した所までの枚数）
                   return (
-                    <div key={x} data-evocand={ok && !on ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
-                      <CardImage card={st.cards[x].c} name={st.cards[x].n} width={52} />
+                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                      <CardImage card={st.cards[x].c} name={st.cards[x].n} img={st.cards[x].art} width={52} />
                       {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
                     </div>
                   );

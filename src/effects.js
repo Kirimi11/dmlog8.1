@@ -300,6 +300,14 @@ function expandRare(t, kind) {
 // 担当 a21：cleanText は盤面を描くたびに同じ文で何十回も呼ばれ、長い試合では重さのいちばんの原因だった。
 // 結果は文だけで決まるので、覚えて使い回す（多くなりすぎたら捨てて覚え直す）
 const CLEAN_CACHE = new Map();
+// ソウル（H・M・E・K・W・B）：カードの文の「M・ソウル」の行。soulTok は文の「(M)(M・ソウル)または(K)(K・ソウル)」を【SL-MK】にまとめる
+export function soulsOf(f) {
+  return [...String((f && f.e) || "").normalize("NFKC").matchAll(/(?:^|\n)\s*([HMEKWB])・ソウル\s*(?=\n|$)/g)].map((m) => m[1]);
+}
+export function soulTok(t) {
+  if (!/・ソウル\)/.test(t)) return t;
+  return t.replace(/(?:\(([HMEKWB])\)\(\1・ソウル\)(?:、または|または|、|と)?)+/g, (m) => "【SL-" + [...m.matchAll(/\(([HMEKWB])・ソウル\)/g)].map((x) => x[1]).join("") + "】" + (/(?:、または|または|、|と)$/.test(m) ? m.match(/(、または|または|、|と)$/)[1] : ""));
+}
 export function cleanText(e) {
   const k = String(e || "");
   let v = CLEAN_CACHE.get(k);
@@ -318,6 +326,7 @@ function cleanText0(e) {
   let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
   t = t.replace(/このクリーチャーが墓地に置かれた時ランダムで/g, "このクリーチャーが墓地に置かれた時、ランダムで"); // 並列 E：カンナビス（読点がない）
+  t = soulTok(t); // ソウル：「(M)(M・ソウル)クリーチャー」の (M)(M・ソウル) を【SL-M】に（かっこを消す前に。parseFilter の soul）
   t = t.replace(/相手プレイヤーを攻撃できない効果はすべて無効になる。\(ただし、召喚酔いは無効にならない/g, "相手プレイヤーを攻撃できない召喚酔い以外の効果はすべて無効になる。("); // 常在2：大行進・スパーク（かっこを消す前）
   // 続き20：P'S覚醒リンク「自分のターンのはじめに、または、自分の《X》が出た時、〜」：出た時の分を別の行に（ドラゴニック・ピッピーP'S）
   t = t.replace(/(^|\n)(\s*(?:P'S|V)?覚醒リンク\s*[:：−\-―]\s*)自分のターンのはじめに、または、(自分の《[^》]+》が出た時)、([^\n]*?((?:《[^》]+》(?:と|、)?)+)があれば、[^\n]*?裏返しリンクさせる。?)/g, (m0, a, h, ev, body, ns) => `${a}${h}自分のターンのはじめに、${body}\n${ev}、【AWLINK:${[...ns.matchAll(/《([^》]+)》/g)].map((x) => x[1]).join("|")}】。`);
@@ -1114,6 +1123,7 @@ const num = (s) => {
 
 // 「コスト5以下の呪文」「光のクリーチャー」「《ボルシャック・ドラゴン》」「ドラゴン」などの条件
 export function parseFilter(phrase) {
+  { const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）
   let p = String(phrase || "")
     .replace(/^(?:自分の|好きな|その|残りの|このクリーチャーより)/, "")
     .replace(/(?:を|、)$/, "")
@@ -1354,6 +1364,7 @@ export function matchFilter(f, c, zone) {
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
   if (f.loose) return true;
   if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
+  if (f.soul && ![c, ...(c.b || [])].some((fc) => soulsOf(fc).some((x) => f.soul.includes(x)))) return false; // ソウル
   const t = c.t || "";
   const faces = [c, ...(c.b || [])];
   { const an = zone === "battle" && String(c.e || "").includes("を追加する") && String(c.e || "").normalize("NFKC").match(/バトルゾーンにある間、このクリーチャーは名前に《([^》]+)》を追加する/); if (an) faces.push({ ...c, n: an[1], b: [] }); } // 続き5：ボルメテウス・剣誠・ドラゴン（バトルゾーンでは名前を2つ持つ）
