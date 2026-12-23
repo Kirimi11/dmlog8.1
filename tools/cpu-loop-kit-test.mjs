@@ -32,7 +32,7 @@ const step = (s, x) => {
   while (n++ < 200) {
     const x = kitNext(s);
     if (!x || x.stop) { stop = x && x.stop; break; }
-    if (x.start) { s.kit.lastFree = x.free; s.kit.lastBounces = s.kit.bounces; }
+    if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
     if (x.why === "reset") s.kit.cycles++;
     if (x.why === "bounce") s.kit.bounces++;
     step(s, x);
@@ -56,6 +56,20 @@ const step = (s, x) => {
   s.m = s.m.filter((y) => y.n !== KIT.untap && y.n !== KIT.bounce);
   s.b[0].under = [];
   ok(kitNext(s) === null, "下にカードがない時はトラップを実行しない");
+}
+// 戻せない相手のカード（戻しても減らない）：1周でやめる
+{
+  const s = mk();
+  s.opp = 1;
+  let n = 0, stop = null;
+  while (n++ < 200) {
+    const x = kitNext(s);
+    if (!x || x.stop) { stop = x && x.stop; break; }
+    if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
+    if (x.why === "reset") s.kit.cycles++;
+    const o = s.opp; step(s, x); s.opp = o; // 戻らない
+  }
+  ok(stop === "noprog" && s.kit.cycles <= 3, `戻せないカードを戻し続けない（${s.kit.cycles}周・${stop}）`);
 }
 // 誘発の順番：下に置くが先
 ok(kitWaitRank({ steps: [{ k: "tuck" }] }) < kitWaitRank({ kind: "creature", steps: [{ k: "pick" }] }), "下に置くのが出た時より先");

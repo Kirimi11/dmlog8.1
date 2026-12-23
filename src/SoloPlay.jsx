@@ -14538,7 +14538,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const oz = oppSnap ? oppSnap[zone] : null;
         const oN = Array.isArray(oz) ? oz.length : typeof oz === "number" ? oz : 0;
         const mN = (s0.z[zone] || []).length;
-        const who = oN > 0 ? "opp" : mN > 0 ? "me" : ax.may ? null : "opp";
+        // 担当 sousei：「墓地をシャッフルして山札の下に置く」（パーリ騎士の心絵）で自分の山札が少ない時は、自分を選んで山札切れを防ぐ
+        const selfSave = nx && nx.k === "plall" && zone === "grave" && nx.to === "deck" && mN > 0 && s0.z.deck.length <= 15;
+        const who = selfSave ? "me" : oN > 0 ? "opp" : mN > 0 ? "me" : ax.may ? null : "opp";
         if (who ? press(who === "opp" ? /^相手$/ : /^自分$/) : press(/^選ばない$/)) return;
       }
       if (ax && ax.k === "aura") {
@@ -15484,7 +15486,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (o) {
               if (!K.on) { K.on = true; G.turns++; say(`start free${mz.filter((x) => !x.tap).length} opp${oppN} cost${cost[KIT.untap]}`); }
               K.host = nx.host;
-              if (nx.start) { K.lastFree = nx.free; K.lastBounces = K.bounces; }
+              if (nx.start) { K.lastFree = nx.free; K.lastOpp = nx.opp; }
               if (nx.why === "reset") { K.cycles++; G.cycles++; G.max = Math.max(G.max, K.cycles); }
               if (nx.why === "bounce") { K.bounces++; G.bounces++; }
               say(`${nx.why} ${nx.n.slice(0, 4)} o${oppN} f${nx.free}`);

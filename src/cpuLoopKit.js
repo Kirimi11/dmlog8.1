@@ -22,7 +22,7 @@ export function kitReady(b, m) {
   return host;
 }
 
-// 次に実行するカード。st：{ b, m, opp（相手のバトルゾーンの戻せるカードの数）, cost（{ 名前: 実際のコスト }。なければ KIT_COST）, kit：{ cycles, bounces, lastFree, lastBounces } }
+// 次に実行するカード。st：{ b, m, opp（相手のバトルゾーンの戻せるカードの数）, cost（{ 名前: 実際のコスト }。なければ KIT_COST）, kit：{ cycles, bounces, lastFree, lastOpp } }
 // → { id, n, why（untap・bounce・reset）, start（周のはじめ）, free } か null。やめる時は { stop: 理由 }
 // マナの枚数はくり返しても増えない（スコーピオンは、タップしているマナをアンタップに変えるだけ）。1周でタップしたマナが1枚アンタップに変わるので、
 // 3周でアトランティス1回分のマナが戻る＝相手のカードを何回でも戻せる。周のはじめに「やめるか」を決め、周の途中ではやめない（部品を下に残さない）
@@ -47,11 +47,12 @@ export function kitNext(st) {
     if ((k.cycles || 0) >= KIT_CAP) return { stop: "cap" };
     if (COST[KIT.untap] > 4) return null; // 軽減がない：スコーピオンでマナが減るだけなのでループしない
     if (opp === 0) return k.cycles ? { stop: "done" } : null; // 戻す相手のカードがない（アンタップに変えるだけの周は時間がかかるので回さない）
-    if (k.cycles && k.lastFree != null && free <= k.lastFree && (k.bounces || 0) <= (k.lastBounces || 0)) return { stop: "noprog" };
+    // 進まない（前の周のはじめより使えるマナが増えず、相手のカードも減っていない。戻せない相手のカードを戻し続けるのも含む）ならやめる
+    if (k.cycles && k.lastFree != null && free <= k.lastFree && opp >= (k.lastOpp == null ? 99 : k.lastOpp)) return { stop: "noprog" };
   }
   // スコーピオン（払ったあとでもトラップを実行できる時）
   const sc = pick(KIT.untap, Math.max(0, trapNeed - 3));
-  if (sc) return { id: sc.id, n: sc.n, why: "untap", start: !mid, free, host: host.id };
+  if (sc) return { id: sc.id, n: sc.n, why: "untap", start: !mid, free, opp, host: host.id };
   // アトランティス：相手にカードがあり、払ったあとでもトラップを実行できる時（周の途中だけ）
   const at = mid && opp > 0 && !under.includes(KIT.bounce) ? pick(KIT.bounce, trapNeed) : null;
   if (at) return { id: at.id, n: at.n, why: "bounce", free, host: host.id };
