@@ -235,6 +235,7 @@ export function xgAtkBanP1(card, ctx = {}) {
   const t = NL(card && card.e);
   const out = { player: false, creature: false, why: "" };
   if (/(?:^|\n)このクリーチャーにクロスギアがクロスされていない時、このクリーチャーはクリーチャーを攻撃できない/.test(t) && ctx.crossed === false) (out.creature = true), (out.why = "クロスギアがクロスされていない");
+  if (ctx.newNoDragon) (out.player = out.creature = true), (out.why = "ドラゴンではないクリーチャーは、出たターンに攻撃できない"); // 中途半端の点検 16：流星アーシュ＜私が主役!?＞
   if (ctx.noble != null && ctx.pw != null && ctx.pw <= ctx.noble) (out.player = out.creature = true), (out.why = `どのクリーチャーにもクロスされていない《次元のノーブル・エンフォーサー》がいて、パワー${ctx.noble}以下`);
   return out.player || out.creature ? out : null;
 }
@@ -344,3 +345,26 @@ HANDLED_P1.push(/^自分が唱える呪文は「チャージャー」を得る$/
 // 確かめたら別の所で効いていた（中）：無月の門のあと出す（effects.js mugetsuFollow・SoloPlay）・次に手札に加えるシールドにS・トリガー（b7.js strigall）・S・トリガーの説明の文・
 // 合計5つになるようシールド化（shfill）・お互いの墓地のいちばんコストの大きいカード（c8.js pelo）
 HANDLED_P1.push(/^自分の「無月の門」(?:能力)?を?使った時、このクリーチャーを自分の(?:手札または)?墓地から(?:バトルゾーンに)?(?:タップして)?出してもよい$/, /^このクリーチャーをバトルゾーンに出した時、そのターン、次に自分の手札に加えるシールドのカードはすべて「S・トリガー」を得る$/, /^S・トリガー[(（:：]/, /^このクリーチャーが出た時、自分のシールドが\d+つ以下なら、合計\d+つになるよう、自分の山札の上からシールド化する$/, /^このクリーチャーがバトルゾーンに出た時、お互いのプレイヤーの墓地から、最もコストの大きいカード1枚を持ち主の山札の下に置く$/);
+
+// 中途半端の点検 16：バトルゾーンのカードが自分の手札のカードに能力を与える（ユーザーの報告：流星アーシュ＜私が主役!?＞のシンパシー）
+// 流星アーシュ＜私が主役!?＞・天風のゲイル・ヴェスパー・煌風逆夢 サヴェスヴァーク（シンパシー）・勝熱百覇 モモキングReVo（キリフダッシュ）・ドンドド・ドラ息子（J・O・E 2）・
+// 偽神殺しのツラトゥストラ（水晶ソウル）・龍素記号 Sb リュウイーソウ／マジック・H・コレクター（S・バック）
+// → [{ w：手札のカードの条件の言葉, ab：与える能力の文 }]
+export function handGrantRulesP1(text) {
+  const out = [];
+  for (const l0 of NL(text).split("\n")) {
+    const l = l0.replace(/(を与える|を得る)。?[(（].*$/, "$1").replace(/。$/, "");
+    let m = l.match(/^自分の手札にある(.+)を与える$/);
+    if (m) {
+      for (const p of m[1].split(/を、(?=自分の手札にある)/)) {
+        const q = p.replace(/^自分の手札にある/, "").match(/^(.+?)(?:すべて)?に、?「(.+)」$/);
+        if (q) out.push({ w: q[1], ab: q[2] });
+      }
+      continue;
+    }
+    if ((m = l.match(/^自分の手札にある(.+?)は(?:すべて)?、?「(.+)」を得る$/))) out.push({ w: m[1], ab: m[2] });
+  }
+  return out;
+}
+HANDLED_P1.push(/^自分の手札にある.+?(?:すべて)?に、?「.+」を与える$|^自分の手札にある.+?は(?:すべて)?、?「.+」を得る$/);
+HANDLED_P1.push(/^ドラゴンではないクリーチャーは、?出たターンに攻撃できない$/);

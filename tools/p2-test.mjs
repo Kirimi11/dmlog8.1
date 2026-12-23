@@ -1,5 +1,5 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1, firstAtkP1, handGrantRulesP1, xgAtkBanP1 as xgb } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 import { oppEnterC4, oppAtkC4 } from "../src/fx/c4.js";
@@ -99,6 +99,14 @@ const e = (n) => findCard(n).e;
   ok(e1 && e1.any && /カードを1枚引いてもよい/.test(e1.text), "エルラ・ルージュ");
   ok(e2 && e2.player && /その後、カードを1枚引いてもよい/.test(e2.text), "サファイア・ペンダット：攻撃クリーチャーの持ち主＝自分");
   ok(firstAtkP1(findCard("秘密妖精ウツギ")) === null, "ウツギ：読めないので手で");
+}
+// 手札のカードに与える能力（流星アーシュ＜私が主役!?＞など）
+{
+  const r = handGrantRulesP1(e("流星アーシュ＜私が主役!?＞"));
+  ok(r.length === 1 && r[0].w === "生徒会組カード" && r[0].ab === "シンパシー:自分のドラゴン", "アーシュ：生徒会組カードにシンパシー");
+  ok(handGrantRulesP1(e("偽神殺しのツラトゥストラ")).length === 2, "ツラトゥストラ：2つ");
+  ok(handGrantRulesP1(e("勝熱百覇 モモキングReVo"))[0].ab === "キリフダッシュ[火/自然(2)]", "モモキングReVo：キリフダッシュのコストを残す");
+  ok(xgb(findCard("ボルシャック・ドラゴン"), { newNoDragon: true }).player, "ドラゴンではないクリーチャーは出たターンに攻撃できない");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
