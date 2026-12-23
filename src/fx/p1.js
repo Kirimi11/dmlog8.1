@@ -142,3 +142,68 @@ export function teamWinP1(card, srcs, ctx = {}) {
 // 1枚の文のうち、teamWinP1 が読む「〜は、すべてのバトルに勝つ」（自分の、または条件つき）の行か（battleMods の古い読み方から外す）
 export const teamWinLineP1 = (l) => /^(?:.+?(?:時|あれば)、)?自分の.+?は、?すべてのバトルに勝つ。?$|^.+?(?:時|あれば)、このクリーチャーは、?すべてのバトルに勝つ。?$/.test(NL(l));
 HANDLED_P1.push(/^このクリーチャーは、?バトルに勝っても、?バトルの後/, /は、?すべてのバトルに勝つ$/);
+
+// 中途半端の点検 3：文明の追加（「自分の光のクリーチャーと闇のクリーチャーはすべて、水のクリーチャーでもある」など）。
+// ペイント・フラッペ・幻染妖精リリアン・黒染妃ゼノビア・染空の守護者エルス・エリクシオン・染風の宮司カーズ（バトルゾーン）、
+// 邪眼死龍ゴルドノフV世（墓地の呪文に闇）、覇王類虹色目 イメン＝ボアロ（バトルゾーンと山札の自分のカードはすべての文明）。
+// → [{ zones: ["battle"|"grave"|"deck"], from: [文明]|null（null＝どれでも）, type: "クリーチャー"|"呪文"|null, add: [文明] }]
+const CIV5 = ["光", "水", "闇", "火", "自然"];
+export function civAddRulesP1(text) {
+  const out = [];
+  for (const l of NL(text).split(/\n|。/)) {
+    let m;
+    if ((m = l.match(/^(?:バトルゾーンにある)?自分の((?:光|水|闇|火|自然)(?:のクリーチャー)?(?:と(?:光|水|闇|火|自然)のクリーチャー)*)はすべて、?(光|水|闇|火|自然)のクリーチャーでもある$/))) out.push({ zones: ["battle"], from: m[1].match(/光|水|闇|火|自然/g), type: "クリーチャー", add: [m[2]] });
+    else if ((m = l.match(/^自分の墓地にある呪文はすべて、?文明に(光|水|闇|火|自然)を追加する$/))) out.push({ zones: ["grave"], from: null, type: "呪文", add: [m[1]] });
+    else if (/^バトルゾーンと山札にある自分のカードを、?すべての文明のカードとして扱う$/.test(l)) out.push({ zones: ["battle", "deck"], from: null, type: null, add: CIV5 });
+  }
+  return out;
+}
+// 1枚のカード（もとのカード c）に足す文明（rules：場の規則、zone：カードのあるゾーン、civs：もとの文明）
+export function civAddOfP1(c, zone, rules, civs) {
+  const add = new Set();
+  for (const r of rules || []) {
+    if (!r.zones.includes(zone)) continue;
+    if (r.type && !String((c && c.t) || "").includes(r.type) && !((c && c.b) || []).some((f) => String((f && f.t) || "").includes(r.type))) continue;
+    if (r.from && !r.from.some((v) => (civs || []).includes(v))) continue;
+    r.add.forEach((v) => !(civs || []).includes(v) && add.add(v));
+  }
+  return [...add];
+}
+HANDLED_P1.push(/^(?:バトルゾーンにある)?自分の(?:光|水|闇|火|自然).*はすべて、?(?:光|水|闇|火|自然)のクリーチャーでもある$|^自分の墓地にある呪文はすべて、?文明に.+を追加する$|^バトルゾーンと山札にある自分のカードを、?すべての文明のカードとして扱う$/);
+
+// 中途半端の点検 3：場のカードがシールドから手札に加えるカードに「S・トリガー」を与えるか（1行ずつ。前は言い方が違って読めなかった）
+// 「俺獅」の頂天 ライオネル・ガイアール・ディエス・仰天無双 鬼セブン「勝」・精霊聖邪ライジング・サン・聖英雄 ゴール・ド・レイユ・龍爪者“SVN”ムソウ・「超感覚の聖狗」・海魔城 ティーツー（城）
+// ctx：{ fits(word)：手札に加えるカードがその言葉に合うか, manaN(civ)：マナゾーンのその文明のカードの数, oppTurn, multiCre：自分の多色クリーチャーがいる, fortHere：この城が要塞化したシールドか }
+// → true（与える）・false（この行では与えない）
+export function strigGiveP1(line, ctx = {}) {
+  let l = NL(line).replace(/。$/, "");
+  let m;
+  if ((m = l.match(/^マナ武装(\d+)[:：]自分のマナゾーンに(光|水|闇|火|自然)のカードが\d+枚以上あれば、(.+)$/))) { if (!ctx.manaN || ctx.manaN(m[2]) < +m[1]) return false; l = m[3]; }
+  if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
+  if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
+  const fits = (w) => !!ctx.fits && w.split(/、|または/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
+  if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
+  if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
+  if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
+  if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
+  return false;
+}
+export const strigGiveLineP1 = (l) => /S・トリガー」を(?:得る|与える)/.test(l) && strigGiveP1(l, { fits: () => true, manaN: () => 99, oppTurn: true, multiCre: true, up: true, fortHere: true });
+// 「自分の墓地に名前に《X》とあるカードがあるなら、このカードは「S・トリガー」を得る」（邪眼獣ヤミノオーダー）→ 名前の一部 X か null
+export const strigGraveNameP1 = (card) => { const m = NL(card && card.e).match(/(?:^|\n)自分の墓地に名前に《(.+?)》とあるカードがあるなら、このカードは「S・トリガー」を得る/); return m ? m[1] : null; };
+HANDLED_P1.push(/^自分の墓地に名前に《.+?》とあるカードがあるなら、このカードは「S・トリガー」を得る$/);
+HANDLED_P1.push({ test: (x) => strigGiveLineP1(x) });
+
+// 中途半端の点検 3：ほかのカードが与えるTT能力（「バトルゾーンにある自分の水のクリーチャーをタップし、攻撃する代わりに次のTT能力を使ってもよい」・クロスギアの「これをクロスしたクリーチャーで攻撃するかわりに、タップして次のTT能力を使ってもよい」）
+// フォート・メガクラスター・甲冑神龍エグゼキューター・守護聖天アーク・バイン・超空要塞バビロン・超幻獣グラザルド／クリムゾン・ライフル・ドラム・スピリット・ハングリー・ガントレット・次元のハングリー・ガントレット
+// → { civ }（その文明の自分のクリーチャー）・{ cross: true }（これをクロスしたクリーチャー）・null。text は TT の文
+export function ttGrantP1(card) {
+  const t = NL(card && card.e);
+  const tt = (t.match(/(?:^|\n)TT[−\-―ー](.+)/) || [])[1];
+  if (!tt) return null;
+  let m;
+  if ((m = t.match(/(?:^|\n)(?:このクリーチャーがバトルゾーンにある間、)?バトルゾーンにある自分の(光|水|闇|火|自然)のクリーチャーをタップし、攻撃する(?:代わり|かわり)に次のTT能力を使ってもよい/))) return { civ: m[1], text: tt.trim() };
+  if (/(?:^|\n)これをクロスしたクリーチャーで攻撃する(?:かわり|代わり)に、?タップして次のTT能力を使ってもよい/.test(t)) return { cross: true, text: tt.trim() };
+  return null;
+}
+HANDLED_P1.push(/バトルゾーンにある自分の(?:光|水|闇|火|自然)のクリーチャーをタップし、攻撃する(?:代わり|かわり)に次のTT能力を使ってもよい$|^これをクロスしたクリーチャーで攻撃する(?:かわり|代わり)に、?タップして次のTT能力を使ってもよい$/);

@@ -1,0 +1,48 @@
+// 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1 } from "../src/fx/p1.js";
+import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
+import { findCard } from "./cpu-cards.mjs";
+let ng = 0;
+const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
+const e = (n) => findCard(n).e;
+// 文明の追加
+{
+  const r = civAddRulesP1(e("ペイント・フラッペ"));
+  ok(r.length === 1 && r[0].add[0] === "水" && r[0].from.join() === "光,闇", "ペイント・フラッペ：光と闇→水");
+  ok(civAddOfP1({ t: "クリーチャー" }, "battle", r, ["光"]).join() === "水", "光のクリーチャーは水も");
+  ok(civAddOfP1({ t: "クリーチャー" }, "battle", r, ["火"]).length === 0, "火は変わらない");
+  ok(civAddOfP1({ t: "クリーチャー" }, "battle", r, ["水"]).length === 0, "もう水なら足さない");
+  for (const [n, a] of [["幻染妖精リリアン", "自然"], ["黒染妃ゼノビア", "闇"], ["染空の守護者エルス・エリクシオン", "光"], ["染風の宮司カーズ", "火"]]) ok(civAddRulesP1(e(n)).some((x) => x.add[0] === a), n);
+  const g = civAddRulesP1(e("邪眼死龍ゴルドノフV世"));
+  ok(civAddOfP1({ t: "呪文" }, "grave", g, ["火"]).join() === "闇" && civAddOfP1({ t: "クリーチャー" }, "grave", g, ["火"]).length === 0 && civAddOfP1({ t: "呪文" }, "battle", g, ["火"]).length === 0, "ゴルドノフ：墓地の呪文だけ闇");
+  const im = civAddRulesP1(e("覇王類虹色目 イメン＝ボアロ"));
+  ok(civAddOfP1({ t: "呪文" }, "deck", im, ["火"]).length === 4 && civAddOfP1({ t: "呪文" }, "mana", im, ["火"]).length === 0, "イメン＝ボアロ：山札とバトルゾーンはすべての文明");
+  ok(p1Handled("自分の光のクリーチャーと闇のクリーチャーはすべて、水のクリーチャーでもある。"), "一覧から消える");
+}
+// S・トリガーを与える
+{
+  const L = (n, re) => e(n).split("\n").find((l) => re.test(l));
+  const fit = (c) => (w) => { try { return matchCond(parseCond(w), c) || matchFilter(parseFilter(w), c, "shield"); } catch { return false; } };
+  const zen = findCard("「祝誓」の頂 ウェディング・グレイス"), drg = findCard("ボルシャック・ドラゴン");
+  ok(strigGiveP1(L("「俺獅」の頂天 ライオネル", /S・トリガー/), { fits: fit(zen) }) && !strigGiveP1(L("「俺獅」の頂天 ライオネル", /S・トリガー/), { fits: fit(drg) }), "ライオネル：ゼニスだけ");
+  const big = findCard("ボルシャック・ドギラゴン");
+  ok(strigGiveP1(L("仰天無双 鬼セブン「勝」", /S・トリガー」を得る/), { fits: fit(big) }) && !strigGiveP1(L("仰天無双 鬼セブン「勝」", /S・トリガー」を得る/), { fits: fit(drg) }), "鬼セブン「勝」：コスト7以上のクリーチャー");
+  ok(strigGiveP1(L("龍爪者“SVN”ムソウ／二爪流トレーニング", /すべてに/), { fits: fit(big) }), "ムソウ");
+  const gr = L("聖英雄 ゴール・ド・レイユ", /マナ武装/);
+  ok(!strigGiveP1(gr, { fits: () => true, manaN: () => 6 }) && strigGiveP1(gr, { fits: () => true, manaN: () => 7 }), "ゴール・ド・レイユ：マナ武装7");
+  const dog = L("「超感覚の聖狗」", /レインボーナス/);
+  ok(!strigGiveP1(dog, { up: true, multiCre: true }) && strigGiveP1(dog, { up: true, multiCre: true, oppTurn: true }) && !strigGiveP1(dog, { up: false, multiCre: true, oppTurn: true }), "超感覚の聖狗：相手のターン・表向き");
+  ok(strigGiveP1(L("ガイアール・ディエス", /S・トリガー/), { fits: (w) => w === "コスト5以下の火のハンター" }), "ディエス");
+  ok(strigGiveP1(L("海魔城 ティーツー", /S・トリガー/), { fortHere: true }) && !strigGiveP1(L("海魔城 ティーツー", /S・トリガー/), {}), "ティーツー：要塞化したシールドだけ");
+  ok(strigGraveNameP1(findCard("邪眼獣ヤミノオーダー")) === "ロマノフ", "ヤミノオーダー");
+  ok(p1Handled(L("精霊聖邪ライジング・サン", /S・トリガー/)), "ライジング・サン：一覧から消える");
+}
+// ほかのカードが与えるTT能力
+{
+  ok(ttGrantP1(findCard("フォート・メガクラスター")).civ === "水" && ttGrantP1(findCard("フォート・メガクラスター")).text === "カードを1枚引く。", "フォート・メガクラスター：水のクリーチャーにTT");
+  for (const n of ["甲冑神龍エグゼキューター", "守護聖天アーク・バイン", "超空要塞バビロン", "超幻獣グラザルド"]) ok(ttGrantP1(findCard(n)) && ttGrantP1(findCard(n)).civ, n);
+  for (const n of ["クリムゾン・ライフル", "ドラム・スピリット", "ハングリー・ガントレット", "次元のハングリー・ガントレット"]) ok(ttGrantP1(findCard(n)) && ttGrantP1(findCard(n)).cross, n);
+  ok(ttGrantP1(findCard("ボルシャック・ドラゴン")) === null, "関係ないカード");
+}
+console.log(ng ? `p2 NG ${ng}` : "p2 OK");
+process.exit(ng ? 1 : 0);

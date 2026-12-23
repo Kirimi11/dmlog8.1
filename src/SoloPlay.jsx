@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -2017,6 +2017,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       else if (!off && x.c._tcOrg) s.cards[id] = { ...x, c: org };
     });
   };
+  // 中途半端の点検 3：文明の追加（ペイント・フラッペなど「〜はすべて、水のクリーチャーでもある」・ゴルドノフV世・イメン＝ボアロ）。
+  // もとのカードは _cvOrg に残し、毎回の盤面の変化で付け直す（離れた・条件が消えたら元の文明に戻る）
+  const civAddUndo = (s) => Object.keys(s.cards).forEach((id) => { const x = s.cards[id]; if (x && x.c && x.c._cvOrg) s.cards[id] = { ...x, c: x.c._cvOrg }; });
+  const civAddApply = (s) => {
+    const rules = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && isCreature(s.cards[b].c)).flatMap((b) => [s.cards[b].c, ...(s.cards[b].c.b || [])].flatMap((f) => civAddRulesP1((f && f.e) || "")));
+    if (!rules.length) return;
+    ["battle", "grave", "deck"].forEach((zn) => s.z[zn].forEach((id) => {
+      const x = s.cards[id];
+      if (!x || !x.c || (zn === "battle" && x.up === false)) return;
+      const civs = zn === "battle" ? bzCivs(x.c) : civsOf(x.c);
+      const add = civAddOfP1(zn === "battle" ? { t: isCreature(x.c) ? "クリーチャー" : x.c.t } : x.c, zn, rules, civs);
+      if (!add.length) return;
+      const plus = (f) => (f ? { ...f, c: [...(f.c || []), ...add] } : f);
+      s.cards[id] = { ...x, c: { ...plus(x.c), ...(x.c.b ? { b: x.c.b.map(plus) } : {}), _cvOrg: x.c, _cvAdd: add } };
+    }));
+  };
   const hyperCheck = (prev, n) => {
     // Zラッシュ：お互いどちらかのシールドが離れたとき（一人回しでは相手のシールドの数が減ったとき）
     if (!prev.z.shield.some((id) => !n.z.shield.includes(id)) && !(!vs && n.opp < prev.opp)) return;
@@ -2261,7 +2277,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (effs.length) setTimeout(() => queueRef.current && queueRef.current(effs), 0);
     }
     if (vs && ((oppFxRef.current && h3WhoRef.current && h3WhoRef.current !== "me" && h3WhoRef.current !== "opp") || (fxRef.current && fxRef.current.kind === "oppfx" && (fxRef.current.steps || []).some((y) => y && (y.forOpp || y.h3))))) { const mv = h3Moves(prev, n); if (mv) vsSend({ t: "actlog", l: mv }); } // 担当 hunt3：相手の効果で動いた自分のカードを、かけた側のログにも出す
+    civAddUndo(n);
     tamaCreFix(n);
+    civAddApply(n);
     let label = label0;
     if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
@@ -10613,10 +10631,21 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   queueRef.current = queue;
   // TT（タップ・トリガー）：攻撃するかわりに、このクリーチャー（と指定の枚数のマナ）をタップして TT 能力を使う（担当 c）
-  const useTT = (id) => {
+  // 中途半端の点検 3：ほかのカード（同じ文明の自分のクリーチャーに与える進化クリーチャー・クロスしたクロスギア）が与えるTT能力 → [{ src, text }]
+  const ttGrants = (s0, id) => {
+    const c = s0.cards[id];
+    if (!c || !c.c || !s0.z.battle.includes(id) || !isCreature(c.c)) return [];
+    return s0.z.battle.filter((g) => s0.cards[g] && s0.cards[g].up !== false && s0.cards[g].c && !(s0.cards[g].seal || []).length).flatMap((g) => {
+      const r = ttGrantP1(s0.cards[g].c);
+      if (!r) return [];
+      if (r.cross ? s0.cards[g].cross === id : isCreature(s0.cards[g].c) && bzCivs(c.c).includes(r.civ)) return [{ src: g, text: r.text }];
+      return [];
+    });
+  };
+  const useTT = (id, gsrc) => {
     const s0 = live.current;
     const c = s0.cards[id];
-    const tt = c && ttAbility(c.c);
+    const tt = c && (gsrc != null ? (ttGrants(s0, id).find((g) => g.src === gsrc) ? { mana: 0, text: ttGrants(s0, id).find((g) => g.src === gsrc).text } : null) : ttAbility(c.c));
     if (!tt || c.tap) return;
     if (sickOf(id)) return flash("このターンに出たので、TT能力は使えません（召喚酔い）", 3000);
     { // 中途半端の点検 1：《タリスマン・リザード》「誰も、自分自身のクリーチャーのTT能力を使うことはできない」（どちらの場でも）
@@ -10630,7 +10659,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       ms.forEach((m) => (s.cards[m] = { ...s.cards[m], tap: true }));
     });
     if (!opt.auto) return flash(`TT：${tt.text}`, 5000);
-    const e = effFor(id, "tt");
+    const e = effFor(gsrc != null ? gsrc : id, "tt");
     if (!e) flash(`TT：${tt.text}（手で処理）`, 5000);
     queue([e, effFor(id, "tapped")].filter(Boolean));
   };
@@ -13898,6 +13927,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当b（6回目）：「バトルゾーンに自分のドラゴンがあれば、このカードは「S・トリガー」を得る」・すべての墓地のカードの数（src/fx/b7.js）
     const sb7 = strigCondB7(c.c, parseIf);
     if (sb7) return ifOk(sb7.c, s0, { src: id }) !== false;
+    { const gn = strigGraveNameP1(c.c); if (gn) return s0.z.grave.some((g) => s0.cards[g] && [s0.cards[g].c, ...((s0.cards[g].c && s0.cards[g].c.b) || [])].some((f) => String((f && f.n) || s0.cards[g].n || "").includes(gn))); } // 中途半端の点検 3：邪眼獣ヤミノオーダー
     // 続き19：表向きのシールドの「自分の手札に加えるシールドカードすべてに「S・トリガー」」（正義帝）・自分に与える条件（星騎士・ピュアザル・オラシオン・フンボルト）
     if (s0.z.shield.some((x) => { const w = s0.cards[x]; const g = w && w.up && w.c ? strigAllFromShield19(w.c) : null; return !!g && (!g.oppTurn || (!!vs && vsTurnRef.current === "opp")); })) return true;
     const sc19 = strigCond19(c.c);
@@ -13913,6 +13943,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 c：効果で一時的に与えられた「手札に加えるシールドカードすべてに「S・トリガー」」（光のシールドカード・コスト8以下など）
     if ((s0.tmp || []).some((t) => t.strigAll && (!t.sid || t.sid === id) && (!t.w || matchCond(parseCond(t.w), c.c)))) return true;
     const up = !!c.up;
+    // 中途半端の点検 3：言い方の違う「〜に「S・トリガー」を与える／得る」（ライオネル・ディエス・鬼セブン「勝」・ライジング・サン・ゴール・ド・レイユ・ムソウ・超感覚の聖狗・ティーツー）
+    {
+      const gctx = (bc, b) => ({
+        fits: (w) => { try { return matchCond(parseCond(w), c.c) || matchFilter(parseFilter(w), c.c, "shield"); } catch { return false; } },
+        manaN: (cv) => s0.z.mana.filter((m) => s0.cards[m] && s0.cards[m].c && civsOf(s0.cards[m].c).includes(cv)).length,
+        oppTurn: !!vs && vsTurnRef.current === "opp",
+        multiCre: s0.z.battle.some((o) => s0.cards[o].up && s0.cards[o].c && civsOf(s0.cards[o].c).length > 1 && isCreature(s0.cards[o].c)),
+        up, fortHere: bc.fort === id,
+      });
+      if (s0.z.battle.some((b) => { const bc = s0.cards[b]; if (!bc || !bc.up || !bc.c || !bc.c.e || (bc.seal || []).length) return false; const cx = gctx(bc, b); return [bc.c, ...(bc.c.b || [])].some((f) => cleanText((f && f.e) || "").split("\n").some((l) => strigGiveP1(l.trim(), cx))); })) return true;
+    }
     return s0.z.battle.some((b) => {
       const bc = s0.cards[b];
       if (!bc.up || !bc.c.e) return false;
@@ -20183,6 +20224,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     TT能力：攻撃するかわりにタップして使う{ttAbility(selCard.c).mana ? `（マナ${ttAbility(selCard.c).mana}枚もタップ）` : ""}
                   </button>
                 )}
+                {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && ttGrants(st, sel).map((g) => (
+                  <button key={`ttg${g.src}`} onClick={() => { useTT(sel, g.src); setSel(null); }} style={sbtn(false)}>
+                    TT能力（《{st.cards[g.src].n}》）：攻撃するかわりにタップして使う
+                  </button>
+                ))}
                 {selFrom === "battle" && isCreature(selCard.c) && !selCard.tap && hasKwLine(selCard.c, "ダイナモ") && st.z.battle.some((x) => x !== sel && isCreature(st.cards[x].c) && hasKwLine(st.cards[x].c, "ダイナモ")) && (
                   <button
                     onClick={() => {
