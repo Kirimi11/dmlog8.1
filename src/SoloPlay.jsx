@@ -3590,7 +3590,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
-    if (opt.auto) entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => effs.push(...s5Mk(s5Use(n, { who: "me", id: x, c: n.cards[x].c, summon: true }, s5Ctx()), "summon"))); // 中途半端の点検 29：堕魔 ドゥベル（召喚した時・墓地で働く）
+    if (opt.auto) entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => effs.push(...s5Mk(s5Use(n, { who: "me", id: x, c: n.cards[x].c, summon: true, via: viaRef.current[x] || null }, s5Ctx()), "summon"))); // 中途半端の点検 29：堕魔 ドゥベル（召喚した時・墓地で働く）
     entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => twA4(n, "summon", x, vs ? vsTurn === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "summon", { id: x })))); // 259：「このターン、自分のクリーチャーを召喚した時」
     // 担当 c（3回目）：「相手のターン中、自分の（他の）〜が出た時」（fx/c4.js の allyEnterOppC4。対戦の相手のターン中だけ）
     if (vs && vsTurn === "opp")
@@ -10322,8 +10322,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 常在2：不夜城艦 クランヴィア「自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、このクリーチャーの下に置いてもよい」
     let underHost = null;
     if (mode === "spell" && to === "grave" && zoneOf(live.current, id) === "hand") {
-      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); });
+      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /自分の手札から呪文を唱えた時、唱えた後で墓地に置くかわりに、?このクリーチャーの下に置いてもよい|自分の手札から呪文を唱えた後、墓地に置くかわりに、?このクリーチャーの下に置いてもよい/.test(String(x.c.e || "").normalize("NFKC")); }); // 中途半端の点検 29：氷牙要塞クランヴィアV世の書き方も
       if (kv != null) (to = "under"), (underHost = live.current.cards[kv].n);
+    }
+    // 中途半端の点検 29：《卍 新世壊 卍》「自分の魔導具呪文を唱えた後、墓地のかわりにこのフィールドの下に置いて、カードを1枚引いてもよい」
+    let underDraw = false;
+    if (mode === "spell" && to === "grave" && [live.current.cards[id].c, ...(live.current.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /魔導具/.test(r)))) {
+      const kv = live.current.z.battle.find((f) => { const x = live.current.cards[f]; return x && x.c && x.up !== false && !(x.seal || []).length && /(?:^|\n)自分の魔導具呪文を唱えた後、墓地のかわりにこのフィールドの下に置いて、カードを1枚引いてもよい/.test(String(x.c.e || "").normalize("NFKC")); });
+      if (kv != null) (to = "under"), (underHost = live.current.cards[kv].n), (underDraw = true);
     }
     const emblem = mode === "spell" && to === "shieldtop";
     const evoNow = !!(alt && alt.evo && alt.evo.length);
@@ -10392,7 +10398,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (alt && alt.gyaku && vs) vsSend({ t: "req", by: name, text: `《${name}》の逆転撃を使いました` });
     const mg = mode === "spell" ? mgEffs(live.current, "spell", id) : [];
     const mb = manaBonusEffs(id, fromZone, alt && alt.mubBy); // 担当 drache2
-    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to, ...(underHost ? { host: underHost } : {}) }] : steps, mode)] : [];
+    const mainEffs = abParts.length > 1 ? abParts.map((p) => mkEff(id, name, p, mode)) : steps.length || emblem ? [mkEff(id, name, viaUse ? [...steps, emblem ? { k: "shieldstack", what: "src", src: id, up: true, pos: "top", must: true } : { k: "finish", src: id, to, ...(underHost ? { host: underHost, underDraw } : {}) }] : steps, mode)] : [];
     // 置換効果（キャディ・ビートルなど）でバトルゾーンに出なかった：「出た時」の能力は誘発しない
     const noEnter = mode === "creature" && ((noEnterRef.current.has(id) && !live.current.z.battle.includes(id)) || !!(live.current.cards[id] && live.current.cards[id].noCip && live.current.cards[id].bt === live.current.turn && live.current.z.battle.includes(id))); // 担当 s4：noCip
     const extra = opt.auto && mode === "creature" && to === "battle" && !noEnter ? entryExtra(id).map((p) => mkEff(id, name, p, "creature")) : [];
@@ -10538,6 +10544,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else place(s, m, a.act === "bottom" ? "deck" : a.act, { bottom: a.act === "bottom" });
       })
     );
+    setAltUse(null);
+    // 中途半端の点検 29：《戯具 ザンボロン》《戯具 ドゥパーボ》「「ムゲンクライム」能力を使ってこのクリーチャーをタップした時、〜」
+    if (opt.auto && a.act === "tap" && a.payLabel)
+      chosen.forEach((m) => {
+        const c = s0.cards[m];
+        const mm = c && c.c && String(c.c.e || "").normalize("NFKC").match(new RegExp(`(?:^|\\n)「${a.payLabel}」能力を使ってこのクリーチャーをタップした時、([^\\n]+)`));
+        if (mm) queue([mkEff(m, c.n, parseBody(mm[1]).map((y) => ({ ...y, src: m })), "mugentap")]);
+      });
     setAltUse(null);
     // ムゲンクライム・フシギバース：マナのコストも払って召喚する
     const pc = a.fushigi ? Math.max(a.fushigi.min, a.fushigi.cost - (costOf(s0.cards[chosen[0]].c) || 0)) : a.payCost;
@@ -10975,7 +10989,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
     queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
-    if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined, from: s0.cards[sid].uFrom || null }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
+    if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined, from: s0.cards[sid].uFrom || null, via: viaRef.current[sid] || null }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
   const startFx = (id, mode, force) => {
     if (!opt.auto && !force) return;
@@ -12602,7 +12616,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (s0.z.use.includes(x.src) && x.to === "under") {
           const h = s0.z.battle.find((b) => s0.cards[b].up !== false && s0.cards[b].n === x.host);
           change(h ? `《${s0.cards[x.src].n}》を唱えた後、墓地のかわりに《${s0.cards[h].n}》の下に置く` : `《${s0.cards[x.src].n}》の効果を解決（《${x.host}》がいないので墓地へ）`, (s) => (h ? tuckInto(s, x.src, h) : place(s, x.src, "grave")));
-          return [];
+          return h && x.underDraw ? [mkEff(h, s0.cards[h].n, [{ k: "draw", n: 1, may: true, upTo: false, src: h }], "under")] : []; // 中途半端の点検 29：卍 新世壊 卍
         }
         if (s0.z.use.includes(x.src)) {
           const cc = x.to === "mana" && (effectsOf(s0.cards[x.src].c, "spell") || {}).ccharger;

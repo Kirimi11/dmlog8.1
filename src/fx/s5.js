@@ -234,6 +234,15 @@ const HEADS = [
   // ---- 破壊された時 ----
   // 中途半端の点検 29：《マイケル・ギャンドル》「自分の魔導具が、破壊された時またはクリーチャーの下から自分の墓地に置かれた時」
   [/^自分の(.{1,20}?)が、?破壊された時またはクリーチャーの下から自分の墓地に置かれた時/, (m) => ({ ev: "destroyed", what: m[1], alsoUnder: true })],
+  // 中途半端の点検 29：《ヤッタレ総長》「バトルゾーンにあるカードを1枚、自分の山札の一番下に置いた時」
+  [/^バトルゾーンにあるカードを1枚、自分の山札の一番下に置いた時/, () => ({ ev: "b2db" })],
+  // 中途半端の点検 29：《神聖の精霊アルカ・キッド》「自分が名前に《〜》とある呪文を唱えた時」
+  [/^自分が名前に《([^》]+)》とある呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, nameHas: m[1] })],
+  // 中途半端の点検 29：《回転者 シャッセロアー》「「ビビッドロー」能力を使って召喚した（唱えた）時」
+  [/^自分のクリーチャーを「([^」]+)」能力を使って召喚した時/, (m) => ({ ev: "use", who: "me", sumVia: m[1] })],
+  [/^自分の呪文を「([^」]+)」能力を使って唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, via: m[1] })],
+  // 中途半端の点検 29：《否男》「いずれかの墓地にカードが置かれた時」（自分の墓地を見る。同じターンに何度も同じ効果なので、ターンに1度）
+  [/^いずれかの墓地にカードが置かれた時/, () => ({ ev: "gin" })],
   // 中途半端の点検 29：《霊神ゴウ》「カードを自分の墓地から手札に戻した時」
   [/^カードを自分の墓地から手札に戻した時/, () => ({ ev: "g2h" })],
   // 中途半端の点検 29：《堕魔 ドゥベル》「自分の魔導具クリーチャーを召喚した時または魔導具を持つ呪文を唱えた時」（墓地で働く）
@@ -358,6 +367,12 @@ export function s5Watchers(card) {
         continue;
       }
     }
+    // 中途半端の点検 29：《暴毛猫 ギリゾンビ》「カードが自分の墓地からバトルゾーンに置かれた時、このクリーチャーが自分の墓地にあれば、そのターンの終わりに、〜」（s5Hits が記録し、s5Turn が見る）
+    const gz = l.match(/^カードが自分の墓地からバトルゾーンに置かれた時、このクリーチャーが自分の墓地にあれば、そのターンの終わりに、(.+)$/);
+    if (gz) {
+      out.push({ ev: "turn", ph: "end", side: "each", zone: "grave", once, turn, pfx, text: l0, steps: bodySteps(gz[1]) });
+      continue;
+    }
     // ---- 出来事 ----
     let d = null;
     let hm = null;
@@ -411,6 +426,7 @@ export function s5Watchers(card) {
     else if (opts.length) steps = man(`${body}${opts.map((o) => `／${o}`).join("")}`);
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
     if ((d.ev === "atked" || d.ev === "oatk") && Array.isArray(steps)) steps = steps.map((y) => (y && y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き16：相手の攻撃の時の「攻撃を中止する」は相手の攻撃（クリスタル・ファランクス）
+    if (d.sumVia) steps = parseBody(body).map((y) => (y && y.k === "grant" && y.target === "last" ? { ...y, target: "self", onThat: true } : y)); // 中途半端の点検 29：召喚したそのクリーチャーに
     if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) })) || man(`${pfx}：条件を満たしていれば、${body}`);
     if (condTxt) steps = man(`${condTxt}なら、${body}`);
     // 続き15：バイオ・K（手札で働く「ブロックされなかった時」。このカードを捨てたら本文。封魔サルバドル・奇術ロボ・ジェントルマン・霊騎ゼブルス・シャーマン・フレア・フュージョン・ドラグーン・とんがり頭のブレモ）
@@ -511,6 +527,7 @@ export function s5Hits(prev, n, ctx) {
   const shG = outOf("shield").filter((id) => (n.z.grave || []).includes(id));
   const g2b = entered.filter((id) => (prev.z.grave || []).includes(id));
   const g2h = into("hand").filter((id) => (prev.z.grave || []).includes(id)); // 中途半端の点検 29
+  const b2db = outOf("battle").filter((id) => { const dk = n.z.deck || []; const i = dk.indexOf(id); return i >= 0 && i >= dk.length - 3 && !(prev.z.deck || []).includes(id); }); // 中途半端の点検 29：バトルゾーンから山札の下へ
   const zAll = (s) => Object.values(s.z || {}).flat();
   const underG = into("grave").filter((id) => !zAll(prev).includes(id) && prev.cards[id] && prev.cards[id].c); // 中途半端の点検 29：クリーチャーの下から墓地へ
   const tapped = (n.z.battle || []).filter((id) => (prev.z.battle || []).includes(id) && prev.cards[id] && !prev.cards[id].tap && n.cards[id].tap);
@@ -523,7 +540,7 @@ export function s5Hits(prev, n, ctx) {
   rec.graveIn = (rec.graveIn || 0) + into("grave").length; // 続き15
   shG.forEach((id) => prev.cards[id] && prev.cards[id].c && (rec.shGraveC = [...(rec.shGraveC || []), prev.cards[id].c])); // 548
   const inBattle = !!(prev.atk || prev.oppAtk || n.atk || n.oppAtk);
-  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length) return out;
+  if (!entered.length && !destroyed.length && !tapped.length && !g2b.length && !g2h.length && !underG.length && !b2db.length && !into("grave").length) return out;
   const push = (w, d, i, that, s = n) => {
     if (!turnOk(d, ctx)) return;
     if (!onceOk(d, `s5:${w}:${i}:${tk}`, mem)) return;
@@ -577,6 +594,12 @@ export function s5Hits(prev, n, ctx) {
             push(w, d, i, x, n);
           });
           if (d.alsoUnder) underG.forEach((x) => (!d.f || fOk(d.f, prev.cards[x].c)) && push(w, d, i, x, n));
+          break;
+        case "gin":
+          if (into("grave").length && !rec[`gin:${w}:${i}`]) (rec[`gin:${w}:${i}`] = true), push(w, d, i, null);
+          break;
+        case "b2db":
+          b2db.forEach((x) => push(w, d, i, x));
           break;
         case "g2h":
           if (g2h.length) push(w, d, i, null);
@@ -716,8 +739,11 @@ export function s5Use(s0, info, ctx) {
       if (d.who === "me" && info.who !== "me") return;
       // 中途半端の点検 29：召喚した時（info.summon）は「〜クリーチャーを召喚した時」だけ。墓地で働くのも、それだけ
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
-      if (info.summon) { if (!d.sumRace || !(c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace)))) return; }
+      if (info.summon) { if (!((d.sumRace && c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace))) || (d.sumVia && info.via === d.sumVia))) return; }
+      else if (d.sumVia) return;
       else if (d.sumRace) { if (!(spell && c && rOf(c).some((r) => r.includes(d.spellRace)))) return; }
+      if (d.via && info.via !== d.via) return;
+      if (d.nameHas && !(c && String(c.n || "").includes(d.nameHas))) return;
       if (z === "grave" && !d.sumRace) return;
       if (d.spell && !spell && !(d.tama && tama)) return;
       if (d.noncr && !noncr) return;
