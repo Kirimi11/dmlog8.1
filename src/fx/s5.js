@@ -11,6 +11,7 @@ import { modesA15 } from "./a15.js"; // 担当 a15
 import { parseBody, parseFilter, matchFilter, cleanText, parseFace, trigKindsS1, leaveWatchers, oppAtkC4, allyAtkC4 } from "../effects.js";
 import { s1Watchers, pfxStepsS1 } from "./s1.js";
 import { oppEnterC4Run } from "./c4.js";
+import { redirS2 } from "./s2.js"; // 手が空いた時の点検 A
 
 const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || ""));
 const isEvo = (c) => !!c && /進化/.test(c.t || "");
@@ -410,6 +411,7 @@ export function s5Watchers(card) {
     if (!d) continue;
     let body = l.slice(hm[0].length).replace(/^(?:、|は、|においては、)/, "");
     if (d.ev === "oatk" && /^自分のシールドが1つもなく、[^、。]+?あれば、このクリーチャーを(?:自分の)?手札から/.test(body)) d.noShield = true; // 手が空いた時の点検 A：MMM-ジョーキング（シールドがある間は聞かない）
+    if (d.ev === "oatk" && /相手(?:の)?クリーチャーの攻撃先をそのクリーチャーに変更する。?$/.test(body) && redirS2({ e: l0 })) continue; // 手が空いた時の点検 A：攻撃先を変えるのは相手の攻撃の画面のボタン（s2.js の redirS2）
     if ((d.ev === "oatk" || d.ev === "atked") && /^(?:(?:自分の[^、。]{1,20}?(?:なら|あれば)、)?(?:その(?:クリーチャー|攻撃クリーチャー)は、?)?)可能(?:なら|であれば)/.test(body)) continue; // 手が空いた時の点検 A：「可能なら〜を攻撃する」は攻撃先の決まり（effects.js の lureOf・SoloPlay の vsSnapOf の lu）で、誘発ではない
     // 「そのターンの終わりに、〜」：ターンの終わりまで待つ
     const dm = body.match(/^そのターンの終わりに、?(.+)$/);
@@ -422,6 +424,7 @@ export function s5Watchers(card) {
     if (d.ev === "block" && /バトルのあとでアンタップする/.test(body)) steps = [{ k: "tapself", tap: false, may: false }];
     // 手が空いた時の点検 A：相手の攻撃の時の能力（シャダンQ・ガイラオウ・バイケンの海幻・ファルマハート・バルパス・アレフティナ・バトライオウ DX）
     else if (d.ev === "oatk" && /^このクリーチャーをタップしてその攻撃を中止してもよい。?$/.test(body)) steps = parseBody("このクリーチャーがアンタップしていれば、このクリーチャーをタップしてもよい。そうしたら、カードを1枚引く。").map((y, k, a) => (y.k === "draw" ? { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true, ig: a[0].g } : y)); // シャダンQ（タップできる時だけ。タップしたら中止）
+    else if (d.ev === "oatk" && /^自分の山札の上から1枚を見てもよい。それが自分の手札の枚数以下のコストを持つカードなら、コストを支払わずに実行してもよい。実行しないなら、自分の手札に加える。?$/.test(body)) steps = [{ k: "look", n: 1, may: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { dynMax: "hand" }, cond: "自分の手札の枚数以下のコストを持つカード", ifPrev: true }, { k: "rest", to: "hand", shuffle: false }]; // ～西方より来る激流の竜騎公～（見たカードは、使わなければ手札へ）
     else if (d.ev === "oatk" && /^そのターン、そのクリーチャーのパワーを0にする。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選び、このターン、そのクリーチャーのパワーを0にする。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // Σ龍
     else if (d.ev === "oatk" && /^このクリーチャーを破壊してもよい。そうした場合、その攻撃を中止する。?$/.test(body)) steps = [{ k: "self", to: "grave", may: true }, { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true }]; // 特攻の菊
     else if (d.ev === "oatk" && /^(?:このクリーチャーとそのクリーチャー|そのクリーチャーとこのクリーチャー)をバトルさせてもよい。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // ガイラオウ：攻撃しているクリーチャーとバトル（s5Atk で名前を入れる）

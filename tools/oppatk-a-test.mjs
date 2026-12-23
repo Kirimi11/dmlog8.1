@@ -37,6 +37,8 @@ const hits = (s, info, mem = {}) => S5.s5Atk(s, "oatk", info, { mem, oppTurn: tr
 { const w = W("Σ龍").filter((d) => d.ev === "oatk"); ok(w.length === 1 && w[0].once === "each" && w[0].steps[0].powerSet === 0 && w[0].steps[0].f.atkr, "Σ龍：各ターンはじめての相手の攻撃・攻撃しているクリーチャーのパワーを0"); }
 { const w = W("五邪王 ニガ＝ヴェルムート"); ok(w.length === 1 && w[0].oppToo && w[0].steps[0].who === "opp" && w[0].steps[0].to === "mana", "ニガ＝ヴェルムート：どちらの攻撃でも・相手がアンタップのクリーチャーをマナへ"); }
 ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワールプール・クロウラー", "雪精 ビッグビッグ"].every((n) => !W(n).some((d) => d.ev === "oatk" || d.ev === "atked")), "「可能なら〜を攻撃する」は誘発にしない（攻撃先の決まりで処理）");
+{ const w = W("～西方より来る激流の竜騎公～"); ok(w.length === 1 && w[0].once === "each" && w[0].steps[0].k === "look" && w[0].steps[1].f.dynMax === "hand" && w[0].steps[2].to === "hand", "西方より来る激流の竜騎公：見てもよい→手札の枚数以下なら使う・使わなければ手札へ"); }
+{ const S2 = await import(new URL("../src/fx/s2.js", import.meta.url).href); const r = S2.redirS2(card("鬼の轟き 参角")); ok(r && r.same && r.shMore && !W("鬼の轟き 参角").length, "参角：攻撃先を変えるボタン（シールドが相手より多い時・アンタップしたクリーチャーへ）。誘発の手で処理は出さない"); }
 // 誘発の条件
 { const s = S(["邪王来混沌三眼鬼"]); ok(hits(s, { target: "player", n: 1 }).length === 1 && !hits(s, { target: "player", n: 2 }).length, "三眼鬼：相手のターンの最初の攻撃だけ"); }
 { const s = S(["シャダンQ"]); ok(hits(s, { target: "player" }).length === 1 && !hits(s, { target: 1 }).length, "シャダンQ：自分（プレイヤー）への攻撃だけ"); }
