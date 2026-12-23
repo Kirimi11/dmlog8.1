@@ -6356,7 +6356,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const bat = s0.z.battle.filter((id) => s0.cards[id].up && s0.cards[id].c && isCreature(s0.cards[id].c));
     bat.forEach((id) => {
       const c = s0.cards[id].c;
-      const base = basePowerH5(c); // 担当 hunt5：パワー∞（帝王坂∞・ゲンムエンペラーなど）を0と読んでいた
+      let base = basePowerH5(c); // 担当 hunt5：パワー∞（帝王坂∞・ゲンムエンペラーなど）を0と読んでいた
+      // 中途半端の点検 26：《超神龍バリアント・バデス》「このクリーチャーの下に重ねたカードの合計のパワーを持つ」
+      if (/(?:^|\n)このクリーチャーは、?このクリーチャーの下に重ねたカードの合計のパワーを持つ/.test(String(c.e || "").normalize("NFKC"))) base = (s0.cards[id].under || []).reduce((a, u) => a + ((s0.cards[u] && s0.cards[u].c && basePowerH5(s0.cards[u].c)) || 0), 0);
       res[id] = { base, power: base, kws: new Set(keywordsOf(c)), fx: [], give: [] };
     });
     // 「〜1枚（1体・1人）につき」の数（下のカード・ゾーンのカード・手札がないプレイヤー）
@@ -7296,6 +7298,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.atk = { id, target, tidx, oid: id }; // 担当 revswap：oid＝攻撃を始めたクリーチャー
       s.atkN = (s.atkN || 0) + 1;
       s.atkL = [...(s.atkL || []), id];
+      // 中途半端の点検 26：《砕神兵ガッツンダー》「このクリーチャーがパワー6000以上のクリーチャーを攻撃する時、そのターン、このクリーチャーのパワーは+9000される」
+      { const gm = target === "creature" && vs && oppSnap && oppSnap.battle && oppSnap.battle[tidx] && String((c.c && c.c.e) || "").normalize("NFKC").match(/(?:^|\n)このクリーチャーがパワー(\d+)以上のクリーチャーを攻撃する時、そのターン、このクリーチャーのパワーは\+(\d+)される/);
+        if (gm && (+oppSnap.battle[tidx].p || 0) >= +gm[1]) s.tmp = [...(s.tmp || []), { id, text: `このターン、パワー+${gm[2]}`, until: "turn", power: +gm[2], kws: [], bplus: 0, ref: null, srcName: c.n, n: 1 }]; }
       { const pk = `${s.turn}:${vs ? vsTurnRef.current || "me" : "me"}`; s.plFirst = target === "player" && s.plAtkK !== pk; if (target === "player") s.plAtkK = pk; } // 中途半端の点検 12：このターンはじめての相手プレイヤーへの攻撃
     });
     atkBxRef.current = ""; // 担当 atkorder：新しい攻撃（ブレイクの前の能力はまだ）
@@ -9850,6 +9855,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const b0 = costFor(card.c, mode) || 0;
         const red = Math.max(0, Math.min(Math.floor(n / (r.per || 1)) * r.red, b0 - r.min));
         out.push({ key: `s${i}`, type: "toggle", red, floor: r.min, label: `${r.what}${r.per}${r.unit}につきコストを${r.red}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}・いま${n}${unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}・コストは${r.min}より少なくならない`, on: red > 0 });
+      } else if (r.k === "short") {
+        const have = (s0.z[r.zone] || []).length, b0 = costFor(card.c, mode) || 0; // 中途半端の点検 26：ウェディング・グレイス
+        out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(r.n - have, b0 - 1)), floor: 1, label: `シールドが${r.n}より少ない分コストを少なく`, note: `強制・いまシールド${have}つ`, on: true });
       } else if (r.k === "after") {
         out.push({ key: `s${i}`, type: "toggle", red: r.red, afterSteps: r.after, label: `コストを${r.red}少なく`, note: `使うか選べる・使うと「${r.afterText}」`, on: false }); // 続き16：サンブレード・NEX
       } else if (r.k === "cond") {
@@ -20696,7 +20704,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const mnSrc = st.z.battle.filter((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => st.cards[b].c);
           const mnCtx = { grN: st.z.battle.filter((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && /GR/.test(st.cards[b].c.t || "")).length, typeN: new Set(st.z.mana.flatMap((m) => [st.cards[m].c, ...((st.cards[m].c && st.cards[m].c.b) || [])].flatMap((f) => String((f && f.t) || "").match(/クリーチャー|呪文|タマシード|城|フィールド|クロスギア|ウエポン|オーラ|フォートレス|鼓動|ルール・プラス/g) || []).map((x) => x.replace(/^.*クリーチャー$/, "クリーチャー")))).size };
           const mnum = (m) => st.cards[m].up === false ? 1 : manaNumP1(mnSrc, { ...mnCtx, civs: mCivs(st, m) });
-          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : og && st.cards[m].up !== false && isOrigin(st.cards[m].c, og.w) ? Math.max(og.n, mnum(m)) : mnum(m)), 0);
+          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : og && st.cards[m].up !== false && isOrigin(st.cards[m].c, og.w) ? og.n + Math.max(0, mnum(m) - og.n) : mnum(m)), 0);
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");

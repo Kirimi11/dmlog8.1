@@ -5010,6 +5010,9 @@ export function selfReductions(card) {
       continue;
     }
     if (/につき/.test(l)) continue;
+    // 中途半端の点検 26：「このクリーチャーの召喚コストは、自分のシールドが5より少ない分だけ少なくなる」（「祝誓」の頂 ウェディング・グレイス）
+    m = l.match(/^このクリーチャーの召喚コストは、?自分のシールドが(\d+)(?:つ)?より少ない分だけ少なくなる/);
+    if (m) { out.push({ k: "short", zone: "shield", n: +m[1], text: l }); continue; }
     m = l.match(/^([^。]*?(?:あれば|なら|するなら))、この(?:クリーチャー|呪文|カード)(?:の召喚|を召喚する|を唱える|の)?コストを(\d+)少なく(してもよい|する)/);
     if (m) out.push({ k: "cond", red: +m[2], opt: m[3] === "してもよい", cond: m[1], text: l });
   }
