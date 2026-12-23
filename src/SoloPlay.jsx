@@ -6738,7 +6738,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // いま相手のクリーチャーを攻撃できるか（召喚酔い・「クリーチャーを攻撃できない」）
   const canHitCr = (id) => {
     const c = st.cards[id];
-    if (!c || (sickOf(id) && !mfNow(id))) return false;
+    // 中途半端の点検 28：「このクリーチャーは、バトルゾーンに出たターンに、アンタップしている（タップしている）クリーチャーを攻撃できる」（ガイアール Re：・Tatsurion）
+    const newHit = !!c && c.bt === st.turn && /(?:^|\n)(?:[^\n:：]{1,12}[:：])?このクリーチャーは、?バトルゾーンに出たターンに、?(?:アンタップ|タップ)しているクリーチャーを攻撃できる/.test(String((c.c && c.c.e) || "").normalize("NFKC"));
+    if (!c || (sickOf(id) && !mfNow(id) && !newHit)) return false;
     const ban = c.abyss !== st.turn && c.shuu !== st.turn ? atkBan(c.c, banCtx(id)) : null;
     return !(ban && ban.creature);
   };
@@ -6750,7 +6752,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (oc && s7UntapOk(id, b, oc)) return true; // 担当 s7：「タップされていないクリーチャーを攻撃できる」（自分・自分の X・バトルゾーンの X）
     const k = kwsOf(id);
     if ((st.tmp || []).some((t) => t.id === id && /(?:アンタップしている|タップされていない|タップまたはアンタップしている)(?:相手の)?クリーチャーを攻撃できる/.test(t.text || ""))) return true; // 担当 常在2：効果で与えた「アンタップしているクリーチャーを攻撃できる」
-    return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(String(st.cards[id].c.e || "").normalize("NFKC")) || untapAtkS2(st.cards[id].c);
+    const tx28 = String(st.cards[id].c.e || "").normalize("NFKC").replace(/(?:^|\n)(?:[^\n:：]{1,12}[:：])?このクリーチャーは、?バトルゾーンに出たターンに、?アンタップしているクリーチャーを攻撃できる[^\n]*/g, (x) => (st.cards[id].bt === st.turn ? x : "")); // 中途半端の点検 28：出たターンだけ（ガイアール Re：）
+    return mfNow(id) || k.has("アンタップキラー") || /アンタップしている(?:相手の)?クリーチャーを攻撃できる/.test(tx28) || untapAtkS2(st.cards[id].c);
   };
   const lureOk = (id, b, target) => {
     if (!b || !b.lu || b.na || b.qa || (b.n && oppCard(b.n) && unattackable(oppCard(b.n))) || !canHitCr(id)) return false;

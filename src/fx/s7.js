@@ -397,8 +397,8 @@ function parseOne(s) {
     return [x ? { k: "noatk", who: "self", by: { not: x }, cond: null } : { k: "manual", cat: "noatk" }];
   }
   // ---- 攻撃できる（タップしていないクリーチャー） ----
-  const UNT = "(?:タップされていない|タップしていない|アンタップしている|アンタップされている)";
-  if ((m = s.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンに)?(出(?:た|した)ターン(?:に|、|の間、?)?)?${UNT}(.{0,24}?)を攻撃できる$`)))) {
+  const UNT = "(?:タップされていない|タップされてない|タップしていない|アンタップしている|アンタップされている)"; // 中途半端の点検 28：タップされてない（ストームジャベリン・ワイバーン）
+  if ((m = s.match(new RegExp(`^(?:${COND}、)?このクリーチャーは、?(?:バトルゾーンに)?(出(?:た|した)ターン(?:に、?|、|の間、?)?)?${UNT}(.{0,24}?)を攻撃できる$`)))) {
     const [, cond, nw, w] = m;
     const x = !w || w === "クリーチャー" ? { f: { type: "クリーチャー" } } : fl(w.replace(/^相手の/, ""));
     return [x ? { k: "untapatk", who: "self", tx: x, newOnly: !!nw, cond: cond || null } : { k: "manual", cat: "atkperm" }];
