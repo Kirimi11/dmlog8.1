@@ -9710,7 +9710,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = (opt2) => {
-    const a = st.oppAtk;
+    let a = st.oppAtk; // 担当 idle-B：下で a = { ...a, pick } と置きかえるので let（const のままだと、守る側がシールドを選ぶ時に止まっていた）
     const gkRe = !!(opt2 && opt2.gk); // 続き5：デス・アルカディア／ガイアール・カイザーの「墓地に置くか」を選んだあと
     const go = !!(opt2 && opt2.go === true) || gkRe; // 担当 breakcast：相手のブレイクの前の能力が終わった（brkgo）
     if (a && a.brkIds && !go) return flash("相手が「ブレイクの前に」の能力を解決しています。終わったら、決まっていたシールドがブレイクされます", 3500);
