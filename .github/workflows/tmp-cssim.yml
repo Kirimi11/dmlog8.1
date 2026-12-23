@@ -6,11 +6,11 @@ on:
 jobs:
   games:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3, 9]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,11 +19,20 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx vite build
       - run: npm i --no-save playwright && npx playwright install --with-deps chromium
-      - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 2 1
+      - if: matrix.shard != 9
+        run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 4 8
+        env:
+          FOCUS: 創世竜
+          PER: "2"
+          GUIDE: "1"
+          LOOPLOG: "1"
+          GAMESEC: "600"
+      - if: matrix.shard == 9
+        run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json 1 2 2
         env:
           FOCUS: 創世竜
           PER: "2"
           GUIDE: "1"
           STAGE: "2"
-          GAMESEC: "600"
-# run 6: stage 2 smoke
+          GAMESEC: "900"
+# run 7: 28 games + stage

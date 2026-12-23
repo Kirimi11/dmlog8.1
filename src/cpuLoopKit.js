@@ -136,13 +136,15 @@ export function kit2Next(st) {
   }
   if (where === "grave" && !onB(KIT2.pearl)) {
     const p = inH(KIT2.pearl);
-    return free >= C[KIT2.pearl] ? { id: p.id, n: p.n, from: "hand", why: "seed", aim: "pearl", m: metric } : startSc();
+    // 心絵（自然）を出したあとにもスコーピオンの1（自然）が残る時だけ。足りなければ先にスコーピオンで増やす
+    const nat = m.filter((x) => !x.tap && (x.civ || []).includes("自然")).length;
+    return free >= C[KIT2.pearl] + C[KIT2.untap] && nat >= 2 ? { id: p.id, n: p.n, from: "hand", why: "seed", aim: "pearl", m: metric } : startSc();
   }
   if (where === "deck") {
     if ((k.looks || 0) > Math.ceil(deck.length / 3) + 2) return { stop: "nolook" }; // 山札をひと回り見てもスパークが出ない
     if (!onB(KIT2.blue)) {
       const g = inH(KIT2.blue);
-      return free >= C[KIT2.blue] ? { id: g.id, n: g.n, from: "hand", why: "seed", aim: "blue", m: metric } : startSc();
+      return free >= C[KIT2.blue] + C[KIT2.untap] && civFree("自然") ? { id: g.id, n: g.n, from: "hand", why: "seed", aim: "blue", m: metric } : startSc();
     }
   }
   return startSc();

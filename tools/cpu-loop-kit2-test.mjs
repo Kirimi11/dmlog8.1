@@ -119,5 +119,15 @@ const run = (s, lim = 3000) => {
     s.opp = orig; orig.deck = 20;
   }
 }
+{
+  // 心絵が手札（バトルゾーンにない）：スパークのあと残りの自然1枚で心絵を出さず、先にスコーピオンで増やしてから出す
+  const s = mk();
+  s.b = s.b.filter((x) => x.n !== KIT2.pearl);
+  s.hand.push({ id: 14, n: KIT2.pearl });
+  const x0 = kit2Next(s);
+  step(s, x0);
+  const x1 = kit2Next(s);
+  ok(x1 && x1.why === "untap", `スパークのあとはスコーピオンが先（${x1 && x1.why}）`);
+}
 console.log(ng ? `NG ${ng}` : "すべて OK");
 process.exit(ng ? 1 : 0);

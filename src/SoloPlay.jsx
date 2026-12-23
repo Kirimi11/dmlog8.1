@@ -15687,7 +15687,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (w != null) s.cards[w] = { ...s.cards[w], tap: true };
         });
         window.__soStage = 1;
-        try { (window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] })).dbg = 1; } catch { /* ignore */ }
+        try { const G = window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }); G.dbg = 1; G.log = [...(G.log || []), `${s0.turn}:stage2`]; } catch { /* ignore */ }
         return true;
       }
       change("確かめる用：創世竜ループの部品を並べる", (s) => {
