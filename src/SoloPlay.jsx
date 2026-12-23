@@ -9432,6 +9432,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 相手のクリーチャーの攻撃と、こちらのクリーチャーのバトルを自動で決める（パワー・スレイヤーだけ見る。特別な効果は手で直す）
   const jkOnceRef = useRef(""); // 続き6：デシブコ・グーチーパ（各ターンに一度）
   const fgraceRef = useRef(""); // 続き6：邪竜 フレイム＝グレイス（このターンの間）
+  const brFirstD = useRef(""); // 並列 D：このターンはじめての BR 能力（つぶやきブルーバード）
   const brCntRef = useRef({ k: "", n: 0 }); // 続き6：ファビュラス一番ドリップ（このターンにBR能力を使った回数）
   const blkSeqRef = useRef({ n: 0, ack: {} }); // 担当 turnwait：ブロックのあと、相手の「ブロックされた時」の効果が終わった（blkqa）
   const vsBattleRef = useRef(null);
@@ -10607,6 +10608,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const before = r.n;
       r.n += bz + 1;
       if (before < 3 && r.n >= 3) steps.push(...parseFace("自分のマナゾーンのカードをすべてアンタップする。", "spell").steps.map((x) => ({ ...x, src: id })));
+    }
+    // 並列 D：《つぶやきブルーバード》「各ターン、はじめて自分のBR能力を使った時、それをもう一度使ってもよい」（バズレンダのカードを使った時。このターンはじめての BR 能力だけ）
+    if (opt.auto && live.current.cards[id] && /バズレンダ/.test(String((live.current.cards[id].c && live.current.cards[id].c.e) || "").normalize("NFKC"))) {
+      const k = `${live.current.turn}:${vsTurnRef.current || "me"}`;
+      const all0 = stepsFor(id, mode, evoNow);
+      const brs = all0.some((x) => x.br) ? all0.filter((x) => x.br) : mode === "spell" ? all0 : [];
+      if (brs.length && brFirstD.current !== k) {
+        brFirstD.current = k;
+        const bb = live.current.z.battle.find((b) => b !== id && live.current.cards[b] && live.current.cards[b].up !== false && live.current.cards[b].c && !(live.current.cards[b].seal || []).length && /(?:^|\n)\s*各ターン、はじめて自分のBR能力を使った時、それをもう一度使ってもよい/.test(String(live.current.cards[b].c.e || "").normalize("NFKC")));
+        if (bb != null) { const g = 97700000 + (keyRef.current % 100000); steps.push({ k: "ask", neg: false, text: `《${live.current.cards[bb].n}》：BR能力をもう一度使う`, g, src: bb }, ...brs.map((x) => ({ ...x, ig: x.ig || g }))); }
+      }
     }
     // ワンダブル：もう片方の呪文の効果も続けて使う
     if (opt.auto && alt && alt.both) {
