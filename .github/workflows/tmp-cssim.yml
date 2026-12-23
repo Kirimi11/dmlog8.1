@@ -26,4 +26,4 @@ jobs:
           GUIDE: "1"
           GAMESEC: "600"
           DECKLOG: "1"
-# run 7: 56 games with deck log
+# run 8: 56 games, optional draw guard
