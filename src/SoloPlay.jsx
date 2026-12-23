@@ -2573,6 +2573,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (desN) (n.desN = (n.desN || 0) + desN), (n.desV = addDes(n.desV, dKey, desN));
       if (desN) n.desT = { t: n.turn, n: (n.desT && n.desT.t === n.turn ? n.desT.n : 0) + desN, ids: [...(n.desT && n.desT.t === n.turn ? n.desT.ids || [] : []), ...desIds] };
       if (desN && nergalChkRef.current) nergalChkRef.current(n, dKey); // 並列 F：ネルガルザーク（手札から出す）
+      { const pm = new Set(prev.z.mana || []); const ni = (n.z.mana || []).filter((id) => !pm.has(id)).length; if (ni) { const k = `${n.turn}:${vs ? vsTurnRef.current || "" : ""}`; n.mInT = { k, n: (n.mInT && n.mInT.k === k ? n.mInT.n : 0) + ni }; } } // 並列 F：このターン自分のマナゾーンに置かれた枚数（parseIf の manaInT）
       { const pg = new Set(prev.z.grave || []); const ng = (n.z.grave || []).filter((id) => !pg.has(id)); if (ng.length) n.grT = { t: n.turn, ids: [...(n.grT && n.grT.t === n.turn ? n.grT.ids || [] : []), ...ng] }; } // 373：このターン自分の墓地に置かれたカード
       if (opt.auto && n.z.battle.some((id) => n.cards[id].zm)) {
         const rit = (nm) => n.z.battle.find((id) => n.cards[id].up && n.cards[id].n === nm && /零龍星雲/.test(n.cards[id].c.t || ""));
@@ -13138,6 +13139,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.stp) return neg(viaRef.current[src] === "S・トリガー" && (vs ? vsTurn === "opp" : true) && (s0.brokenMe || 0) >= 2);
     // スーパー・S・トリガー：S・トリガーで使った時、自分のシールドが1つもない
     if (c.sst) return neg((viaRef.current[src] === "S・トリガー" && s0.z.shield.length === 0) || (src != null && sstAsRef.current[src] === s0.turn)); // 続き10：sstAsRef（魔王ザダン）
+    if (c.manaInT) { const k = `${s0.turn}:${vs ? vsTurnRef.current || "" : ""}`; return neg(((s0.mInT && s0.mInT.k === k ? s0.mInT.n : 0) >= c.manaInT)); } // 並列 F：このターン自分のマナゾーンに置かれた枚数（時空の護りフィオナ）
     if (c.linked) return neg(!!src && s0.cards[src] && isLinked(s0, src) && (!c.linkNames || c.linkNames.every((nm) => [...linkGrp(s0, src)].some((g) => g !== src && s0.cards[g] && s0.cards[g].n === nm))));
     if (c.crossed) return neg(!!src && s0.z.battle.some((g) => s0.cards[g].cross === src));
     if (c.sf) return neg(!!src && s0.cards[src] && s0.cards[src].sf != null && s0.z.shield.includes(s0.cards[src].sf));
