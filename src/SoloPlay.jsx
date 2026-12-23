@@ -6060,6 +6060,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「この呪文を自分の墓地から唱えてもよい。そうしたら、唱えた後、墓地のかわりに山札の下に置く」（絶望と反魂と滅殺の決断など）
       const gc = ce.match(/(?:^|\n)\s*この呪文を自分の墓地から唱えてもよい。(?:そうしたら、唱えた後、墓地のかわりに(山札の下|山札の一番下)に置く。)?/);
       if (zNow === "grave" && sp && gc && !rc) out.push({ key: "gcast", zone: true, zp: true /* 担当 zonepay2 */, spell: true, cost: k, title: `墓地から唱える（コスト${k}）`, note: gc[1] ? "唱えた後は山札の下へ" : "", free: false, run: () => useCard(id, gc[1] ? "deckbottom" : "grave", "spell", { label: "墓地から", cost: k, fromZone: true, zp: true /* 担当 zonepay2 */ }) });
+      // 担当 idle-B：《冥幽のU ブライゼジェネレイド》「自分のシールドが2つ以上あれば、自分のクリーチャーを1体破壊し、[闇(3)]支払って、このクリーチャーを自分の墓地から召喚してもよい」
+      { const bz = zNow === "grave" && isCreature(c) && ce.match(/(?:^|\n)(?:([^、。\n]{2,30}?あれば)、)?自分のクリーチャーを(\d+)体破壊し、\[[^\]]*?\((\d+)\)\]支払って、このクリーチャーを自分の墓地から召喚してもよい/);
+        const ok = bz ? (bz[1] ? condEval(bz[1], id) : true) : false;
+        if (bz && ok !== false && st.z.battle.filter((b) => isCreature(st.cards[b].c) && !cantLeave(st, b)).length >= +bz[2])
+          out.push({ key: "bzgrave", zone: true, zp: true, spell: false, cost: +bz[3], title: `墓地から召喚（クリーチャーを${bz[2]}体破壊・コスト${bz[3]}）`, note: bz[1] ? `条件：${bz[1]}${ok ? "（満たしています）" : "（手で確認）"}` : "カードの能力で使う", free: false, run: () => startAlt(id, { act: "grave", from: "battle", n: +bz[2], f: { type: "クリーチャー" }, what: "クリーチャー", spell: false, payCost: +bz[3], payLabel: "墓地から召喚", zone: "grave", when: "" }) });
+      }
       // 中途半端の点検 29：《D2Y ヨー・サーク》「自分のマナゾーンにあるコスト1のクリーチャーを召喚してもよい」（コストは支払う）
       { const ys = zNow === "mana" && isCreature(c) && !sp && st.z.battle.find((b) => { const x = st.cards[b]; const m = x && x.up !== false && x.c && !(x.seal || []).length && String(x.c.e || "").normalize("NFKC").match(/(?:^|\n)自分のマナゾーンにあるコスト(\d+)(以下)?のクリーチャーを召喚してもよい/); return m && (m[2] ? (parseInt(c.k, 10) || 0) <= +m[1] : (parseInt(c.k, 10) || 0) === +m[1]); });
         if (ys != null) out.push({ key: "ysark", zone: true, zp: true, spell: false, cost: k, title: `マナゾーンから召喚（コスト${k}）`, note: `《${st.cards[ys].n}》の能力`, free: false, run: () => useCard(id, "battle", "creature", { label: "マナゾーンから", cost: k, fromZone: true, zp: true }) });
@@ -12885,6 +12891,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return null;
   };
   const condEval = (text, id, s0 = live.current) => {
+    // 担当 idle-B：「自分のマナゾーンにあるカードとエレメントが、合計5つ以上、種族にグランセクトまたはフェニックスを持っていれば」（愛銀河）：マナゾーンのカードとバトルゾーンの自分のエレメントを数える
+    { const am = String(text || "").normalize("NFKC").trim().match(/^自分のマナゾーンにあるカードとエレメントが、合計(\d+)つ以上、種族に(.+?)を持っていれば[、。]?$/);
+      if (am) {
+        const rs = am[2].split("または");
+        const has = (x) => s0.cards[x] && s0.cards[x].c && [s0.cards[x].c, ...(s0.cards[x].c.b || [])].some((f) => ((f && f.r) || []).some((r) => rs.some((w) => r.includes(w))));
+        return [...s0.z.mana, ...s0.z.battle.filter((x) => x !== id && s0.cards[x].up !== false)].filter(has).length >= +am[1];
+      } }
     const m = String(text || "").normalize("NFKC").trim().replace(/[、。]$/, "").match(/^(.*?)(であれば|があれば|あれば|なければ|ならば|なら|いれば|れば)?$/);
     if (!m || !m[1]) return null;
     let c = null;
