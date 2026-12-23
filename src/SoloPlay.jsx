@@ -10,6 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
+import { flyP1F } from "./fx/p1.js"; // 並列 F：飛行
 import { gsGrantP1, deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1, mArmSelfP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
@@ -5476,12 +5477,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const gTexts = [...s.z.battle.filter((b) => s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length).map((b) => s.cards[b].c), ...(vs && oppSnapRef.current ? (oppSnapRef.current.battle || []).filter((b) => b && b.n && !b.sl && oppCard(b.n)).map((b) => oppCard(b.n)) : [])].map((c) => String(c.e || "").normalize("NFKC").replace(/\s+/g, ""));
       const noCrUntap = gTexts.some((t) => /(?:^|。)バトルゾーンにあるクリーチャーは、?ターンのはじめにアンタップされない/.test(t));
       const nonMechaLock = gTexts.some((t) => /(?:^|。)メカではないクリーチャーはアンタップしない/.test(t));
+      // 並列 F：相手の《アーク・ビエジェル》「このクリーチャーがタップしている時、相手のクリーチャーは相手のターンのはじめにアンタップしない」（タップしている相手のカードで見る）
+      const arkLock = !!(vs && oppSnapRef.current && (oppSnapRef.current.battle || []).some((b) => b && b.n && b.tap && !b.sl && oppCard(b.n) && /(?:^|\n)このクリーチャーがタップしている時、相手のクリーチャーは相手のターンのはじめにアンタップしない/.test(String(oppCard(b.n).e || "").normalize("NFKC").replace(/[ \t　]+/g, ""))));
       s.untapT = []; // 続き8：このターンのはじめにアンタップした自分のクリーチャー（魔法カオスマントラ）
       // 中途半端の点検 1：《害悪のカルマ スタバック》《ガイアクラッシュ・クロウラー》「誰も自身のマナゾーンにある呪文（カード）をアンタップできない」（どちらの場でも）
       const manaSpellLock = bothBoardP1(s).some((x) => /誰も、?(?:自分自身|自身)のマナゾーン(?:にある|の)呪文(?:カード)?をアンタップできない/.test(String(x.e || "").normalize("NFKC")));
       [...s.z.mana, ...s.z.battle].forEach((id) => {
         if (manaLock && s.cards[id].tap && s.z.mana.includes(id)) return;
         if (manaSpellLock && s.cards[id].tap && s.z.mana.includes(id) && s.cards[id].c && isSpell(s.cards[id].c)) return;
+        if (arkLock && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {})) return; // 並列 F：アーク・ビエジェル
         if ((noCrUntap || nonMechaLock) && s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c || {}) && (noCrUntap || ![s.cards[id].c, ...(s.cards[id].c.b || [])].some((f) => ((f && f.r) || []).some((r) => /メカ/.test(r))))) return;
         if (manaCap != null && s.cards[id].tap && s.z.mana.includes(id)) {
           if (manaUn >= manaCap) return;
@@ -6960,6 +6964,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!b || ((b.na || b.qa) && (!tg || b.sl)) || b.nc || (oc && !isCreature(oc)) || (oc && !tg && unattackable(oc))) return false;
     // 担当 s2：「このクリーチャーは、これよりコストが小さいクリーチャーに攻撃されない」・相手の場の「自分の火のコマンドは攻撃されない」
     if (oc && !tg && (unattackS2(oc, st.cards[id].c) || (vs && oppSnap && (oppSnap.battle || []).some((o) => o && o.n && o !== b && oppCard(o.n) && teamUnattackS2(oppCard(o.n), oc)) || teamUnattackS2(oc, oc, { self: 1 })))) return false;
+    if (oc && !tg && flyP1F(oc) && !flyP1F(st.cards[id].c)) return false; // 並列 F：「飛行」を持たないクリーチャーから攻撃されない（セラの天使）
     if (oc && s7AtkBan(id, b, oc, tg)) return false; // 担当 s7：「火のクリーチャーから攻撃されない」「ドラゴンだけが、このクリーチャーを攻撃できる」など
     if (b.ua) return true; // 常在2：相手の効果で「このターン、アンタップしていても攻撃される」（戦場のロックンロールなど）
     if (b.tap) return true; // 攻撃誘導のクリーチャーも、アンタップしていればふつうは攻撃できない（Q&A 2019.9.30）
@@ -8120,6 +8125,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((a.ak || []).some((x) => { const q = x.match(/^((?:[光水闇火]|自然)(?:・(?:[光水闇火]|自然))*)ステルス$/); return q && q[1].split("・").some((v) => myCivs.has(v)); })) return false;
     // 「このクリーチャーはブロックされない」など（担当 c）
     if (ac && noBlock(ac, c.c, { bp: (boardStats(st)[id] || {}).power, ap: a.ap })) return false;
+    if (ac && flyP1F(ac) && !flyP1F(c.c)) return false; // 並列 F：「飛行」を持たないクリーチャーからブロックされない（セラの天使）
     { const nc = nobleCapNow(st); if (nc != null && ((boardStats(st)[id] || {}).power || 0) <= nc) return false; } // 中途半端の点検 3：次元のノーブル・エンフォーサー
     // 担当 s2：攻撃する側の場の「自分の水のコマンドはブロックされない」など（相手の盤面のカードを見る）
     {
