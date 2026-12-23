@@ -7476,6 +7476,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
   };
   const atkEnd = (id) => {
+    // 中途半端の点検 28：《伍代ドーラ＜楽勝じゃ！＞》「各ターン、自分の各アオハル組の最初の攻撃の終わりに、そのクリーチャーをアンタップする」
+    {
+      const L = live.current, wc = L.cards[id];
+      const dora = wc && L.z.battle.includes(id) && wc.c && [wc.c, ...(wc.c.b || [])].some((f) => ((f && f.r) || []).some((r) => /アオハル組/.test(r))) && L.z.battle.find((b) => L.cards[b] && L.cards[b].up !== false && L.cards[b].c && !(L.cards[b].seal || []).length && /(?:^|\n)各ターン、自分の各アオハル組の最初の攻撃の終わりに、そのクリーチャーをアンタップする/.test(String(L.cards[b].c.e || "").normalize("NFKC")));
+      if (dora != null && dora !== false && (L.atkL || []).filter((x) => x === id).length === 1 && wc.tap) change(`《${L.cards[dora].n}》の効果：《${wc.n}》のこのターン最初の攻撃の終わりに、アンタップする`, (s) => void (s.cards[id] = { ...s.cards[id], tap: false }));
+    }
     // G・ブレイカー：その攻撃の後、自分のシールドをすべてブレイクする（S・トリガーは使える）
     if (afterAtkRef.current.some((a) => a.id === id && a.gself)) {
       afterAtkRef.current = afterAtkRef.current.filter((a) => !(a.id === id && a.gself));
