@@ -2094,6 +2094,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     });
   };
   const civAddApply = (s) => {
+    // 並列 E：《紺碧術者 フューチャー》「このクリーチャーが山札にあり、バトルゾーンに自分の《X》があれば、このクリーチャーの文明にYを追加する」（山札で働く自分だけの文明の追加）
+    (s.z.deck || []).forEach((id) => {
+      const x = s.cards[id];
+      const m = x && x.c && !x.c._cvOrg && String(x.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*このクリーチャーが山札にあり、バトルゾーンに自分の《([^》]+)》があれば、このクリーチャーの文明に(光|水|闇|火|自然)を追加する/);
+      if (!m || (x.c.c || []).includes(m[2]) || !s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].n === m[1])) return;
+      s.cards[id] = { ...x, c: { ...x.c, c: [...(x.c.c || []), m[2]], _cvOrg: x.c, _cvAdd: [m[2]] } };
+    });
     const rules = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !(s.cards[b].seal || []).length && (isCreature(s.cards[b].c) || /フィールド/.test(s.cards[b].c.t || ""))).flatMap((b) => [s.cards[b].c, ...(s.cards[b].c.b || [])].flatMap((f) => civAddRulesP1((f && f.e) || "")));
     if (!rules.length) return;
     ["battle", "grave", "deck", "mana", "hand", "shield"].forEach((zn) => (s.z[zn] || []).forEach((id) => {
