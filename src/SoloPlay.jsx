@@ -2315,6 +2315,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddApply(n);
     hgApply(n);
     evoAnyApply(n);
+    // 中途半端の点検 28：《禁断のドキンダム》「このカードがバトルゾーン、自分の墓地、または自分の手札以外のゾーンにあれば、墓地に置く」（マナゾーンとシールドゾーン）
+    { const dk = ["mana", "shield"].flatMap((z) => (n.z[z] || []).filter((id) => n.cards[id] && n.cards[id].c && /(?:^|\n)このカードがバトルゾーン、自分の墓地、または自分の手札以外のゾーンにあれば、墓地に置く/.test(String(n.cards[id].c.e || "").normalize("NFKC"))));
+      if (dk.length) setTimeout(() => { const L = live.current; const ids = dk.filter((id) => L.z.mana.includes(id) || L.z.shield.includes(id)); if (ids.length) change(`${ids.map((id) => `《${L.cards[id].n}》`).join("")}の能力：バトルゾーン・墓地・手札以外にあるので墓地に置く`, (s2) => ids.forEach((id) => place(s2, id, "grave"))); }, 0); }
     // 中途半端の点検 28：《スマッシュ・ホーンの地版》「このエレメントが進化元になる時、このターン、それに「マッハファイター」を与える」
     n.z.battle.forEach((id) => {
       const x = n.cards[id];
