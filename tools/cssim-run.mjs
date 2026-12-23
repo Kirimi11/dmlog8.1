@@ -75,7 +75,7 @@ window.__botStart = async (id, a, b) => {
   for (let i = 0; i < 120; i++) { await new Promise((r) => setTimeout(r, 500)); const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (r && r.seats.p1) break; }
   add(b, id + "b");
 };
-window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (!r) return null; const w = r.log.find((m) => m.t === "won" || m.t === "lost"); return { n: r.log.length, t: w ? w.t : "", from: w ? String(w.from) : "", seats: JSON.stringify(r.seats).slice(0, 200) }; };
+window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); const R = window.__dmlogCpuResults || {}; const ra = R["cpu-" + id + "|" + id + "a"]; const rb = R["cpu-" + id + "|" + id + "b"]; return { n: r ? r.log.length : 0, done: !!(ra || rb), aWin: ra ? !!ra.win : rb ? !rb.win : null, why: (ra || rb || {}).reason || "" }; };
 </script></body>`
   );
   const port = 4180 + shard;
@@ -108,15 +108,11 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
         st = await pg.evaluate((id) => window.__botEnd(id), id).catch(() => null);
         if (!st) continue;
         if (st.n !== last) (last = st.n), (lastAt = Date.now());
-        if (st.t || Date.now() - lastAt > 75000) break;
+        if (st.done || Date.now() - lastAt > 75000) break;
       }
-      // 勝ち：「won」を送った側・「lost」を送った側の相手
-      let win = null;
-      if (st && st.t) {
-        const fromA = st.from.endsWith(id + "a") || st.from === id + "a" || st.from === "p1";
-        win = (st.t === "won") === fromA ? "a" : "b";
-      }
-      console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, raw: st && `${st.t}:${st.from}`, sec: Math.round((Date.now() - t0) / 1000) })}`);
+      // 勝ち負けは CPU の画面が window.top.__dmlogCpuResults に書く（buildReal.js の realGame と同じ読み方）
+      const win = st && st.done ? (st.aWin ? "a" : "b") : null;
+      console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, why: st ? st.why || (st.done ? "" : "時間切れか止まり") : "", sec: Math.round((Date.now() - t0) / 1000) })}`);
       await br.close().catch(() => {});
     }
   } finally {
