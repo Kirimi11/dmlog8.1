@@ -7010,7 +7010,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const at = s0.atk && s0.cards[s0.atk.id];
     return ["battle", "grave", "mana", "hyper", "shield"].flatMap((z) =>
       (s0.z[z] || []).filter((x) => x !== (s0.atk && s0.atk.id) && s0.cards[x].c && attackAbilities(s0.cards[x].c).some((a) => zoneAtkOk(s0, x, z, a) && a.f && (a.f.loose || !at || atkCondNow(s0, a.f))))
-    );
+    ).concat(deckTopChgF(s0, at));
+  };
+  // 並列 F：《四番鯨 リビングハザード ParSum.》「自分のターン中、自分の山札の上から1枚目のジャイアント・クリーチャーを召喚または革命チェンジしてもよい」：山札の上のジャイアントの革命チェンジ（入れ替えたクリーチャーは山札の上へ）
+  const deckTopChgF = (s0, at) => {
+    const top = s0.z.deck[0];
+    const tc = top != null && s0.cards[top];
+    if (!tc || !tc.c || !atkKindOpen(s0.atk, "change") || (vs && vsTurnRef.current === "opp")) return [];
+    if (!s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && /(?:^|\n)\s*自分のターン中、自分の山札の上から1枚目のジャイアント・クリーチャーを召喚または革命チェンジしてもよい/.test(String(s0.cards[b].c.e || "").normalize("NFKC")))) return [];
+    if (!isCreature(tc.c) || !matchFilter({ word: "ジャイアント" }, tc.c, "battle")) return [];
+    return attackAbilities(tc.c).some((a) => a.k === "change" && (a.zones || ["hand"]).includes("hand") && a.f && (a.f.loose || !at || atkCondNow(s0, a.f))) ? [top] : [];
   };
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
   const bioT = (s0) => {
@@ -7973,7 +7982,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     } else {
       // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
       const hz = zoneOf(s0, h);
-      const from = hz === "shield" ? "表向きのシールドの" : hz === "hyper" ? "超次元ゾーンの" : "手札の";
+      const from = hz === "shield" ? "表向きのシールドの" : hz === "hyper" ? "超次元ゾーンの" : hz === "deck" ? "山札の上の" : "手札の";
       change(`革命チェンジ：《${an}》と${from}《${hn}》を入れ替える`, (s) => {
         // 担当 qa4：出るカードが置換効果（相手のゾロ・ア・スタートなど）でバトルゾーンに出られないときは、入れ替えは失敗して何も起きない（公式Q&A 2026.6.12・総合ルール 701.26b）
         if (qa4RevFails(s, h)) return false;
@@ -7983,6 +7992,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (hz === "shield") {
           place(s, at, "shield");
           s.cards[at] = { ...s.cards[at], up: true };
+        } else if (hz === "deck") {
+          // 並列 F：リビングハザード（山札の上から革命チェンジ）：入れ替えられたクリーチャーは山札の上に置く。出るカードを先に山札から出す
+          place(s, h, "battle", { tap: atTap });
+          place(s, at, "deck");
+          s.atk = atkAfterSwap(s.atk, h);
+          return;
         } else place(s, at, "hand");
         place(s, h, "battle", { tap: atTap });
         // 担当 neosick：革命チェンジで出たクリーチャーは召喚酔いする（あとでアンタップしても、もう一度は攻撃できない。公式Q&A 40364）
