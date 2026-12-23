@@ -6202,13 +6202,13 @@ export function bwinWatchers(card) {
   const out = [];
   for (const l0 of cleanText(card.e).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").trim();
-    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?自分の(他の)?([^、。]*?)が(?:このターンはじめて)?バトルに勝った時、(.*)$/);
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(自分のターン中、)?自分の(他の)?([^、。]*?)が(?:このターンはじめて)?バトルに勝った時、(.*)$/);
     if (!m) continue;
-    const [, other, what, body] = m;
+    const [, myT, other, what, body] = m; // 中途半端の点検 28：「自分のターン中、」（薩摩の超人）
     if (/相手|このクリーチャー/.test(what)) continue;
     const steps = /^(?:その|勝った)クリーチャーをアンタップする。?$/.test(body) ? [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "untap", onlyThat: true, f: {}, cond: "バトルに勝ったクリーチャー" }] : parseBody(body); // 254：パロッタ・剣・ルピア
     if (!steps.length) continue;
-    out.push({ other: !!other, f: parseFilter(what), what, text: body, steps });
+    out.push({ other: !!other, f: parseFilter(what), what, text: body, steps, ...(myT ? { myTurn: true } : {}) });
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
