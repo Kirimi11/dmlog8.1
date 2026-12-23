@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -6388,6 +6388,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       { const xs = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id); const nn = xs.filter((w) => s0.cards[w].c && /これをクロスしたクリーチャーのパワーは、そのクリーチャーにクロスされているクロスギア1枚につき、\+1000される/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length; if (nn) res[id].power += 1000 * nn * xs.length; } // 常在2：天装 ニチリーン・ニョライ
       { const no = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].c && /これをクロスしたクリーチャーのパワーは、そのクリーチャーのコストの数だけ\+1000され/.test(String(s0.cards[w].c.e || "").normalize("NFKC"))).length; if (no) res[id].power += 1000 * no * (parseInt(s0.cards[id].c.k, 10) || 0); } // 常在2：鬼装 オーガ・フィスト
+      // 中途半端の点検 6：自分の場のカードが与える常在の強化（メガ・カラクリ・ドラゴン・DG 〜裁キノ刻〜・正義星帝・封神ゴート・アムシオン・ツッパリキシ・甘味の超人）
+      if (s0.cards[id] && s0.cards[id].c && isCreature(s0.cards[id].c)) {
+        const tc = s0.cards[id].c;
+        const tctx = { fits: (w) => { try { return matchFilter(parseFilter(w), tc, "battle"); } catch { return false; } }, tapped: !!s0.cards[id].tap, attacking: !!(s0.atk && s0.atk.id === id), civN: bzCivs(tc).length };
+        s0.z.battle.forEach((b) => { const w = s0.cards[b]; if (!w || w.up === false || !w.c || (w.seal || []).length || !/パワー|ブロッカー|スレイヤー/.test(w.c.e || "")) return; const r = teamStaticP1(w.c, tc, { ...tctx, self: b === id }); if (r.power) res[id].power += r.power; if (r.bplus) res[id].bplus = (res[id].bplus || 0) + r.bplus; r.kws.forEach((k) => res[id].kws.add(k)); });
+      }
       // 中途半端の点検 3：クロスギアの常在の効果（クイーン・オブ・プロテクション／ロード・オブ・レジェンドソード・パワード・マスク・シデンズ・ソウル）と銀河の守護者グラン・シリス
       {
         const gs = s0.z.battle.filter((w) => s0.cards[w] && s0.cards[w].cross === id && s0.cards[w].c && s0.cards[w].up !== false && !(s0.cards[w].seal || []).length);
@@ -8965,6 +8971,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (m) out.bonus += +m[1];
       if (attacker && (m = l.match(/^パワーアタッカー\s*\+(\d+)/))) out.bonus += +m[1];
       if (attacker && (m = l.match(/^WS\s*[−\-ー―]\s*パワーアタッカー\s*\+(\d+)/)) && wsActiveNow(s0, id)) out.bonus += +m[1]; // 中途半端の点検 4：マッチョ・メロン
+      if (foe && /^ゴッドとバトル中、このクリーチャーは無限のパワーを得る/.test(l) && [foe, ...(foe.b || [])].some((f) => ((f && f.r) || []).some((r) => /ゴッド/.test(r)))) out.inf = true; // 中途半端の点検 6：絶頂神話 カツムゲン
+      if (attacker && /^攻撃中、バトルゾーンにあるタップされている自分の他のクリーチャーすべてのパワーを、このクリーチャーのパワーに加える/.test(l)) { const bs = boardStats(s0); s0.z.battle.forEach((b) => { if (b !== id && s0.cards[b] && s0.cards[b].tap && s0.cards[b].c && isCreature(s0.cards[b].c)) out.bonus += Math.max(0, (bs[b] || {}).power || 0); }); } // 中途半端の点検 6：緑神龍ジオグラバニス
       // ∞パワーアタッカー：攻撃中、パワーは無限大（大きな数で表す）
       if (attacker && /^∞パワーアタッカー/.test(l)) out.inf = true;
       // ハンティング：バトル中、自分のハンター1体につき+1000

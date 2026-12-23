@@ -1,5 +1,5 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 import { oppEnterC4 } from "../src/fx/c4.js";
@@ -70,6 +70,15 @@ const e = (n) => findCard(n).e;
 {
   ok(meteorCanP1(findCard("炎竜凰シャイニング・ノヴァ")).self && !meteorCanP1(findCard("獄竜凰ドラザルク")).self, "シャイニング・ノヴァはこのクリーチャー・ドラザルクは自分のクリーチャー");
   ok(/攻撃する時/.test(meteorCanP1(findCard("聖帝ソルダリオス")).text) && /進化ではない/.test(meteorCanP1(findCard("聖帝ソルダリオス")).text), "ソルダリオス：読める言い方に");
+}
+// 自分の場が与える常在の強化
+{
+  const fit = (c) => (w) => { try { return matchFilter(parseFilter(w), c, "battle"); } catch { return false; } };
+  const bd = findCard("ボルシャック・ドラゴン");
+  ok(teamStaticP1(findCard("メガ・カラクリ・ドラゴン"), bd, { fits: fit(bd) }).power === 3000, "メガ・カラクリ：火のドラゴン+3000");
+  ok(teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true }).power === 7000 && teamStaticP1(findCard("護法の精霊アムシオン"), bd, { tapped: true, attacking: true }).power === 0, "アムシオン：タップして攻撃していない時");
+  ok(teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2 }).power === 2000 && teamStaticP1(findCard("激相撲！ツッパリキシ"), bd, { civN: 2, self: true }).power === 0, "ツッパリキシ：他のクリーチャーの文明の数");
+  ok(teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "3" }).kws.includes("ブロッカー") && !teamStaticP1(findCard("「正義星帝」 ＜鬼羅.Star＞"), { k: "5" }).kws.length, "正義星帝：コスト4以下にブロッカー");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
