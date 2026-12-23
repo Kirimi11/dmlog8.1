@@ -6732,7 +6732,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 518：《龍装車 ピオドーロ》「バトルゾーンに出たターンの間、クリーチャーは相手プレイヤーを攻撃できない」（どちらの場にあっても、どちらのクリーチャーにも）
   const PIO_RX = /(?:^|\n)\s*バトルゾーンに出たターンの間、クリーチャーは相手プレイヤーを攻撃できない/;
   const pioBan = (s0) => s0.z.battle.some((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length && PIO_RX.test(String(s0.cards[b].c.e || "").normalize("NFKC"))) || ((vs && oppSnap && oppSnap.battle) || []).some((o) => { const oc = o && o.n && !o.sl && cardDb ? findCard(cardDb, o.n) : null; return !!oc && PIO_RX.test(String(oc.e || "").normalize("NFKC")); });
-  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && !pioBan(s0) && ((s0.plIg || []).some((r) => r.t === s0.turn && r.sick && r.other !== id && (!r.ids || r.ids.includes(id)) && s0.cards[id].c && matchFilter(r.f || {}, s0.cards[id].c, "battle")) /* 常在2：召喚酔いも無視（ダイヤモンド・カッター） */ || (s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
+  // 中途半端の点検 28：《The ジョラゴン・ガンマスター》「バトルゾーンまたはマナゾーンに自分のジョーカーズが合計5枚以上あれば、このクリーチャーはバトルゾーンに出たターン、相手プレイヤーを攻撃できる」
+  const jokerHaste = (s0, id) => {
+    const m = String((s0.cards[id].c && s0.cards[id].c.e) || "").normalize("NFKC").match(/(?:^|\n)バトルゾーンまたはマナゾーンに自分の(.+?)が合計(\d+)枚以上あれば、このクリーチャーはバトルゾーンに出たターン、相手プレイヤーを攻撃できる/);
+    if (!m) return false;
+    const has = (x) => s0.cards[x] && s0.cards[x].c && [s0.cards[x].c, ...(s0.cards[x].c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(m[1])));
+    return [...s0.z.battle.filter((x) => s0.cards[x].up !== false), ...s0.z.mana].filter(has).length >= +m[2];
+  };
+  const plHaste = (id, s0 = st) => !!s0.cards[id] && s0.cards[id].bt === s0.turn && !pioBan(s0) && ((s0.plIg || []).some((r) => r.t === s0.turn && r.sick && r.other !== id && (!r.ids || r.ids.includes(id)) && s0.cards[id].c && matchFilter(r.f || {}, s0.cards[id].c, "battle")) /* 常在2：召喚酔いも無視（ダイヤモンド・カッター） */ || (s0.tmp || []).some((t) => t.id === id && /(?:^|、)(?:この|その)?(?:クリーチャーは、?)?(?:相手)?プレイヤーを攻撃でき(?:る|、)/.test(String(t.text || "").replace(/^(?:このターン|そのターン)、/, ""))) /* 担当 常在2：効果で与えた「相手プレイヤーを攻撃できる」 */ || s0.cards[id].shuu === s0.turn || s0.cards[id].abyss === s0.turn || s0.cards[id].jgst === s0.turn /* 担当 jagaist */ || plHasteOf(s0.cards[id].c) || plHasteS2(s0.cards[id].c) || jokerHaste(s0, id) /* 中途半端の点検 28：The ジョラゴン・ガンマスター */ || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamHasteS2(s0.cards[b].c, s0.cards[id].c)));
   // 担当 s2：「ドラゴンではないクリーチャーは、出たターンに攻撃できない」（どちらの場のカードでも、どちらのクリーチャーにも効く）
   const newBanOf = (id) => {
     const c = st.cards[id];
