@@ -68,7 +68,8 @@ async function games(decks, shard, shards, limit) {
   // FOCUS：そのデッキを含む組だけ・PER：1組の試合数（先後を入れかえる）
   const focus = process.env.FOCUS || "";
   const per = +(process.env.PER || 1);
-  const sel = pairs.filter((p) => !focus || p[0].name.includes(focus) || p[1].name.includes(focus)).flatMap((p) => Array.from({ length: per }, () => p));
+  const oppRe = process.env.OPP ? new RegExp(process.env.OPP) : null; // 担当 sousei3：OPP：相手のデッキの名前（正規表現）で組を絞る（確かめる用）
+  const sel = pairs.filter((p) => !focus || p[0].name.includes(focus) || p[1].name.includes(focus)).filter((p) => !oppRe || oppRe.test(p[0].name.includes(focus) ? p[1].name : p[0].name)).flatMap((p) => Array.from({ length: per }, () => p));
   const mine = sel.filter((_, k) => k % shards === shard).slice(0, limit);
   // GUIDE=1：realGame と同じく、TopTier の動画のまとめに合うデッキの回し方を入れてから戦う（ブラウザの localStorage に入れる）
   let guideLs = {};
