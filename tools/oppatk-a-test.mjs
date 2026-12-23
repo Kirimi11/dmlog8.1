@@ -51,7 +51,8 @@ ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワール�
 { const w = W("聖霊龍王 プロテジェレ"); ok(w.length === 1 && w[0].zone === "hand" && w[0].alsoAtked && w[0].steps[0].evoOnThat, "プロテジェレ：手札・ブロックした時または攻撃された時に、その上に進化"); const s = S(["光霊姫アレフティナ"], ["聖霊龍王 プロテジェレ"]); const h = hits(s, { target: 1 }); ok(h.length === 1 && h[0].steps[0].only[0] === 2 && h[0].steps[0].that === 1 && S5.s5Atk(s, "block", { id: 1 }, { mem: {}, oppTurn: true }).length === 1, "プロテジェレ：攻撃された・ブロックした光のクリーチャーの上に、手札のこのカードだけ"); }
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.current\.n\) \|\| 1/.test(src), "s5OppAtkInfo：このターンの相手の攻撃の回数を渡す");
-ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /rv && st\.z\.shield\.length <= \+rv\[1\] \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
+ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /\(rv && st\.z\.shield\.length <= \+rv\[1\]\) \|\| hv \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
 ok(/s\.oppAtk\.blocked != null && ev\.includes\(s\.oppAtk\.blocked\)\) s\.oppAtk = \{ \.\.\.s\.oppAtk, blocked: id \}/.test(src), "stackEvo：ブロックした・攻撃されたクリーチャーが進化したら、進化したクリーチャーに付けかえる");
 ok((src.match(/fa\.steps \? \{ steps: fa\.steps \} : effectsOf/g) || []).length === 2, "firstAtkP1 の steps をそのまま使う（自分の攻撃・相手の攻撃）");
+ok(/このクリーチャーがリンクしている時、相手のクリーチャーはこのクリーチャーを可能であれば攻撃する\/\.test\([^\n]*isLinked\(st, id\)/.test(src), "vsSnapOf の lu：龍神ヘヴィはリンクしている間だけ攻撃先を引きつける");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
