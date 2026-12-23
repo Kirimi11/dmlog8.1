@@ -6946,6 +6946,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!wc.up || !wc.c) return;
       bwinWatchers(wc.c).forEach((d) => {
         if (d.other && w === id) return;
+        if (/^攻撃している/.test(d.what || "") && !((vs ? vsTurnRef.current !== "opp" : true) && (s0.atkL || []).slice(-1)[0] === id)) return; // 中途半端の点検 28：「自分の攻撃しているクリーチャー」（メタルモグラ）
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, s0.cards[id].c, "battle")) return;
         effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: id })), "bwin"));
       });
