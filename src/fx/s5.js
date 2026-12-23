@@ -314,6 +314,10 @@ HEADS.push(
   [/^相手がコストを支払わずにクリーチャーを召喚した時または呪文を唱えた時/, () => ({ ev: "use", who: "opp", free: true, spellOrSum: true })],
   [/^相手がコストを支払わずに呪文を唱えた時、またはコストを支払わずにクリーチャーを出した時/, () => ({ ev: "use", who: "opp", free: true, spellOrSum: true })], // 召喚以外で出した時は s5OppEnterCard（OENTER）
   [/^プレイヤーが呪文を唱えるかクリーチャーを召喚した時/, () => ({ ev: "use", who: "any", spellOrSum: true })],
+  // 並列 D：《スパダチ キャンベロR》「＜キリフダReVo＞このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時」（kf：このカードの kfT がこのターン）
+  [/^自分の手札から召喚して出した他のクリーチャーに(?=、そのターン[「｢]ヨビニオン[」｣]を与える)/, () => ({ ev: "use", who: "me", yobi: true })], // 並列 D：《魔誕の騎士ザガーン》（各ターンはじめて。本文は s5Use で作る）
+  [/^自分がツインパクトカードのクリーチャー側を手札から召喚して出した時/, () => ({ ev: "use", who: "me", twinSum: true })], // 並列 D：《SC龍飛→SC風流》（本文は s5Use で作る）
+  [/^[＜<]キリフダReVo[＞>]\s*このクリーチャーが[「｢]キリフダッシュ[」｣]能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時/, () => ({ ev: "atk", any: true, kf: true })],
 );
 
 const wCache = new Map();
@@ -783,6 +787,7 @@ export function s5Atk(s0, ev, info, ctx) {
           if (ev === "atk" && d.target && info.target && d.target !== (info.target === "player" ? "player" : "creature")) ok = false;
           if (ok && d.newOnly && ac.bt !== s0.turn) ok = false; // 出たターンの攻撃だけ
           if (ok && d.nth && (s0.atkN || 0) !== d.nth) ok = false; // このターン N 度目の攻撃だけ
+          if (ok && d.kf && s0.cards[w].kfT !== s0.turn) ok = false; // 並列 D：キリフダッシュで出たターンの間だけ
           that = id;
         } else if (ev === "oatk") ok = !d.target || (d.target === "player" ? info.target === "player" : info.target === w);
         else if (ev === "ounblk") ok = !d.toMe || info.target === "player";
@@ -825,6 +830,10 @@ export function s5Use(s0, info, ctx) {
   const ssNow = spell || (!!c && isCr(c) && (!!info.summon || info.who === "opp"));
   const ssFirst = ssNow && !mem[`s5ss:${tk}`];
   if (ssNow) mem[`s5ss:${tk}`] = 1;
+  // 並列 D：このターンはじめて手札から召喚したクリーチャーか（魔誕の騎士ザガーン）
+  const hsNow = !!info.summon && info.who === "me" && info.id != null && !!s0.cards[info.id] && s0.cards[info.id].ent === "hand";
+  const hsFirst = hsNow && !mem[`s5hs:${tk}`];
+  if (hsNow) mem[`s5hs:${tk}`] = 1;
   // 中途半端の点検 28：手札で働く「呪文を唱えた時、このクリーチャーを自分の手札から出してもよい」（祭前音愛 ユルフワ）も見る
   [...(s0.z.battle || []).map((w) => ({ w, z: "battle" })), ...(s0.z.hand || []).map((w) => ({ w, z: "hand" })), ...(s0.z.grave || []).map((w) => ({ w, z: "grave" }))].forEach(({ w, z }) => {
     if ((z === "battle" ? !live(s0, w) : !(s0.cards[w] && s0.cards[w].c)) || w === info.id) return;
@@ -835,6 +844,18 @@ export function s5Use(s0, info, ctx) {
       const rOf = (x) => [x, ...((x && x.b) || [])].flatMap((f) => (f && f.r) || []);
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
+      if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
+        if (!hsFirst || !c || !isCr(c)) return;
+        if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
+        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
+      }
+      if (d.twinSum) { // 並列 D：《SC龍飛→SC風流》そのコストが呪文側のコスト以上なら、そのカードの呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える
+        const sf = c && (c.b || []).find((f) => f && /呪文/.test(f.t || ""));
+        const x0 = s0.cards[info.id];
+        if (!info.summon || !sf || !x0 || x0.ent !== "hand" || !(+c.k >= +sf.k)) return;
+        if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
+        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "self", to: "cast", spellSide: true, stay: true, may: false, src: info.id, text: `《${c.n}》の呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える` }], d });
+      }
       if (d.spellOrSum) { if (!ssNow || (d.who === "any" && d.once && !ssFirst)) return; } // 並列 D：呪文か、召喚したクリーチャー
       else if (info.summon) { if (!((d.sumRace && c && isCr(c) && rOf(c).some((r) => r.includes(d.sumRace))) || (d.sumVia && info.via === d.sumVia))) return; }
       else if (d.sumVia) return;
