@@ -14,7 +14,7 @@ const COST = { [KIT.untap]: 3, [KIT.reset]: 1, [KIT.bounce]: 3 };
 const step = (s, x) => {
   const c = s.m.find((y) => y.id === x.id);
   s.m = s.m.filter((y) => y !== c);
-  let k = COST[c.n];
+  let k = (s.cost || COST)[c.n];
   s.m.forEach((y) => { if (k > 0 && !y.tap) { y.tap = true; k--; } });
   const host = s.b[0];
   host.under.push(c.n);
@@ -43,6 +43,26 @@ const step = (s, x) => {
   ok(free1 >= free0 - 3, `使えるマナはほとんど減らない（${free0}→${free1}。アトランティス3回ぶんを払っても）`);
   ok(s.kit.cycles <= KIT_CAP, "上限より多くは回らない");
   ok(s.b[0].under.length === 0, "最後はトラップで下のカードがマナに戻っている");
+}
+// 創世竜が2体（タマシードはすべて1で実行できる）：1周ごとに相手のカードを1つ戻し、使えるマナも減らない
+{
+  const s = mk();
+  s.cost = { [KIT.untap]: 1, [KIT.reset]: 1, [KIT.bounce]: 1 };
+  s.m.forEach((y) => ["d", "e"].includes(y.n) && (y.tap = true)); // タップしているマナを多めに（アンタップする先）
+  const free0 = s.m.filter((y) => !y.tap).length;
+  let n = 0;
+  let stop = null;
+  while (n++ < 200) {
+    const x = kitNext(s);
+    if (!x || x.stop) { stop = x && x.stop; break; }
+    if (x.start) { s.kit.lastFree = x.free; s.kit.lastOpp = x.opp; }
+    if (x.why === "reset") s.kit.cycles++;
+    if (x.why === "bounce") s.kit.bounces++;
+    step(s, x);
+  }
+  const free1 = s.m.filter((y) => !y.tap).length;
+  ok(stop === "done" && s.opp === 0 && s.kit.cycles === 3, `創世竜2体：1周に1つ戻して3周で終わる（${s.kit.cycles}周・${stop}）`);
+  ok(free1 > free0, `創世竜2体：使えるマナが増える（${free0}→${free1}）`);
 }
 // 部品がない：トラップがなければ始めない
 {

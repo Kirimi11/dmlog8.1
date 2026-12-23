@@ -1,0 +1,28 @@
+name: tmp cssim sousei
+on:
+  push:
+    branches: [claude/cs-sim-read]
+    paths: [.github/workflows/tmp-cssim.yml]
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci --no-audit --no-fund
+      - run: npx vite build
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tools/cssim-run.mjs games tools/data/cs-fullpower-2026-12-22.json ${{ matrix.shard }} 4 8
+        env:
+          FOCUS: 創世竜
+          PER: "2"
+          GUIDE: "1"
+          LOOPLOG: "1"
+# run 5: real games

@@ -15158,6 +15158,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const short = (n, k) => s0.z.mana.filter((m) => s0.cards[m].n === n).length < k;
         const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
         if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
+        // 担当 sousei：創世竜が2体あるとタマシードがすべて1で実行でき、1周でマナが大きく増える（2026-12-23 ユーザー「創世竜が場に2体いれば回る」）。
+        // バトルゾーンの創世竜が2体になるまでは、手札の創世竜をマナに置かない（ほかに置くものがあれば）
+        const nB = s0.z.battle.filter((b) => s0.cards[b].n === KIT.host).length;
+        if (nB < 2 && rk.length > 1 && rk[0].c.n === KIT.host) {
+          const alt = rk.find((x) => x.c.n !== KIT.host);
+          if (alt) rk.splice(rk.indexOf(alt), 1), rk.unshift(alt);
+        }
       }
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
