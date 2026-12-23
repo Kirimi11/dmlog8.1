@@ -2315,6 +2315,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddApply(n);
     hgApply(n);
     evoAnyApply(n);
+    // 中途半端の点検 28：《超越男》「マナゾーンに置く時、このカードはタップして置く」
+    n.z.mana.forEach((id) => { if (!prev.z.mana.includes(id) && n.cards[id] && n.cards[id].c && !n.cards[id].tap && /(?:^|\n)マナゾーンに置く時、このカードはタップして置く/.test(String(n.cards[id].c.e || "").normalize("NFKC"))) n.cards[id] = { ...n.cards[id], tap: true }; });
     // 中途半端の点検 27：多色カードをマナゾーンに置いた時、そのカードをアンタップする（友情の誓い）・各ターンはじめてなら、さらに1枚引く（配信妖精コスメ）
     {
       const nm = n.z.mana.filter((id) => !prev.z.mana.includes(id) && n.cards[id] && n.cards[id].c && n.cards[id].tap && civsOf(n.cards[id].c).filter((v) => v !== "無色").length > 1);
