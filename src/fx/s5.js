@@ -319,6 +319,7 @@ HEADS.push(
   // 並列 D：《スパダチ キャンベロR》「＜キリフダReVo＞このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時」（kf：このカードの kfT がこのターン）
   [/^自分の手札から召喚して出した他のクリーチャーに(?=、そのターン[「｢]ヨビニオン[」｣]を与える)/, () => ({ ev: "use", who: "me", yobi: true })], // 並列 D：《魔誕の騎士ザガーン》（各ターンはじめて。本文は s5Use で作る）
   [/^自分がツインパクトカードのクリーチャー側を手札から召喚して出した時/, () => ({ ev: "use", who: "me", twinSum: true })], // 並列 D：《SC龍飛→SC風流》（本文は s5Use で作る）
+  [/^相手の超次元ゾーンにカードが置かれた時/, () => ({ ev: "ohyper" })], // 並列 D：《轟く跳躍 テレポートゾーン》（s5OppHits：相手のサイキック・ドラグハートがバトルゾーンを離れた（超次元ゾーンへ戻る）時（仮））
   [/^タマシードが攻撃する時(?=、そのタマシードが持つ[「｢]このタマシードが出た時[」｣]で始まる能力を使ってもよい)/, () => ({ ev: "atk", any: true, tamaEtb: true })], // 並列 D：《Law儿-怪Hawk》（自分のタマシードの攻撃だけ。本文は s5Atk で作る）
   [/^[＜<]キリフダReVo[＞>]\s*このクリーチャーが[「｢]キリフダッシュ[」｣]能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時/, () => ({ ev: "atk", any: true, kf: true })],
 );
@@ -441,6 +442,7 @@ export function s5Watchers(card) {
     let steps;
     let bm13;
     if (d.ev === "block" && /バトルのあとでアンタップする/.test(body)) steps = [{ k: "tapself", tap: false, may: false }];
+    else if (d.ev === "ohyper" && /^跳次元召喚(\d+)する/.test(body)) steps = parseBody(`【JUMP:${body.match(/^跳次元召喚(\d+)する/)[1]}】跳次元召喚する。`); // 並列 D：テレポートゾーン
     // 手が空いた時の点検 A：相手の攻撃の時の能力（シャダンQ・ガイラオウ・バイケンの海幻・ファルマハート・バルパス・アレフティナ・バトライオウ DX）
     else if (d.ev === "oatk" && /^このクリーチャーをタップしてその攻撃を中止してもよい。?$/.test(body)) steps = parseBody("このクリーチャーがアンタップしていれば、このクリーチャーをタップしてもよい。そうしたら、カードを1枚引く。").map((y, k, a) => (y.k === "draw" ? { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true, ig: a[0].g } : y)); // シャダンQ（タップできる時だけ。タップしたら中止）
     else if (d.ev === "oatk" && /^自分の山札の上から1枚を見てもよい。それが自分の手札の枚数以下のコストを持つカードなら、コストを支払わずに実行してもよい。実行しないなら、自分の手札に加える。?$/.test(body)) steps = [{ k: "look", n: 1, may: true }, { k: "pick", from: "look", n: 1, upTo: true, may: true, to: "cast", f: { dynMax: "hand" }, cond: "自分の手札の枚数以下のコストを持つカード", ifPrev: true }, { k: "rest", to: "hand", shuffle: false }]; // ～西方より来る激流の竜騎公～（見たカードは、使わなければ手札へ）
@@ -944,6 +946,7 @@ export function s5OppHits(s0, a, b, mv, ctx) {
           if (d.from === "notHand" && (x.from === "hand" || x.from === "use")) return;
           times++;
         });
+      else if (d.ev === "ohyper") times = (mv || []).filter((x) => x.from === "battle" && x.to !== "battle" && (() => { const oc = ctx.findCard ? ctx.findCard(x.n) : null; return !!oc && [oc, ...(oc.b || [])].some((f) => f && /サイキック|ドラグハート/.test(f.t || "")); })()).length; // 並列 D
       else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana").length;
       else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
