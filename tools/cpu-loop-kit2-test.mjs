@@ -1,7 +1,7 @@
 // 担当 sousei2：創世竜ループ（ユーザーのループ証明の手順：src/cpuLoopKit.js の kit2Next）のテスト。盤面を簡単にまねて、選んだ順に回すと
 // 相手が1周に1枚ずつ引いて山札がなくなるか・自分の山札は減らないか・部品が足りない時は始めないか
 import fs from "node:fs";
-import { kit2Next, KIT2 } from "../src/cpuLoopKit.js";
+import { kit2Next, KIT2, kit2Snap, kit2Proven, kit2Times } from "../src/cpuLoopKit.js";
 import { effectsOf } from "../src/effects.js";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } else console.log("OK", m); };
@@ -134,6 +134,46 @@ const run = (s, lim = 3000) => {
   step(s, x0);
   const x1 = kit2Next(s);
   ok(x1 && x1.why === "untap", `スパークのあとはスコーピオンが先（${x1 && x1.why}）`);
+}
+{
+  // 担当 sousei3：ループの省略。1周回してスパークの直前の形に戻ったら「証明できた」とし、残りの回数で相手の山札が0になる
+  const s = mk({ odeck: 20, ocre: 2 });
+  let proof = null;
+  let proven = null;
+  let n = 0;
+  while (n++ < 3000) {
+    const x = kit2Next(s);
+    if (!x || x.stop) break;
+    if (x.why === "spark") {
+      const sn = kit2Snap(s);
+      if (proof && kit2Proven(proof, sn)) { proven = { sparks: s.kit.sparks, opp: { ...s.opp }, deck: s.deck.length }; break; }
+      proof = sn;
+    }
+    step(s, x);
+  }
+  ok(proven && proven.sparks === 1, `1周（スパーク1回）で証明できる（${proven && proven.sparks}）`);
+  const tm = proven && kit2Times({ ...proven.opp, allCre: proven.opp.cre });
+  ok(tm && tm.more === proven.opp.deck + proven.opp.cre && tm.rounds * tm.draw >= tm.more && tm.all === proven.opp.cre > 0, `残りの回数＝相手の山札＋クリーチャー（${JSON.stringify(tm)}）`);
+  // 証明のあと宣言せずに最後まで回した結果と同じ：相手の山札0・自分の山札は減らない
+  const d1 = s.deck.length;
+  run(s);
+  ok(s.opp.deck === 0 && s.deck.length >= d1, `回し切った時も相手の山札0（宣言の回数と同じ結果：${s.kit.sparks}回）`);
+  ok(s.kit.sparks === proven.sparks + tm.more, `宣言の合計回数＝実際に回した回数（${proven.sparks}+${tm.more}=${s.kit.sparks}）`);
+  // 宣言しない形
+  ok(!kit2Times({ deck: 10, cre: 1, allCre: 2 }), "選べない相手のクリーチャーがいる時は省略しない");
+  ok(!kit2Times({ deck: null, cre: 0 }), "相手の山札の枚数が分からない時は省略しない");
+  const t2 = kit2Times({ deck: 90, cre: 0 }, 40);
+  ok(t2 && t2.draw === 3 && t2.rounds === 30, `40回より多い時は1回で引く枚数を増やす（${JSON.stringify(t2)}）`);
+  const a = kit2Snap(mk());
+  const sh = mk();
+  sh.deck.pop();
+  ok(!kit2Proven(a, { ...kit2Snap(sh), m: a.m - 1 }), "自分の山札が減る周はループにしない");
+  ok(!kit2Proven(a, kit2Snap(mk())), "相手が減っていない周はループにしない");
+  const sm = mk();
+  sm.hand = sm.hand.filter((x) => x.n !== KIT2.untap);
+  ok(!kit2Proven(a, { ...kit2Snap(sm), m: a.m - 1 }), "手札の部品がちがう（マナから実行した）周は比べ直す");
+  const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
+  ok(src.includes("kit2Proven(K.proof, snap)") && src.includes("loopApply({ labels"), "SoloPlay：1周を見せたらループの宣言（相手の画面にも送る）");
 }
 {
   // アルカディア・スパークの1つ目の効果：相手は山札に加えてシャッフルし、1枚引く（選べるクリーチャーがいなくても引く。SoloPlay の「飛ばす」はこの形を飛ばさない）

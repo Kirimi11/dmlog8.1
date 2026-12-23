@@ -120,7 +120,7 @@ import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナテ�
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
-import { kitNext, kitWaitRank, KIT, kit2Next, KIT2 } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
+import { kitNext, kitWaitRank, KIT, kit2Next, KIT2, kit2Snap, kit2Proven, kit2Times } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 // 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
@@ -8508,6 +8508,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     qa4NoteTap(oppSnapRef.current, x, idx);
     mkNoteGone(oppSnapRef.current, x, idx, { matchFilter, oppCard }); // 担当 matakanarazu：手札に戻した・破壊した相手のクリーチャーは、相手の盤面が届くまでいないものとして数える（出る時の置換が働かない）
     ohNoteSent(oppSnapRef.current, x, idx); // 担当 opphand0：相手の手札を捨てさせた分（相手の盤面が届くまでは、捨てた後の枚数で数える） // 担当 qa4：タップした相手のクリーチャーは、相手の盤面が届くまでタップしているものとして数える
+    if (cpuMode && msg.to === "deck" && msg.draw && cpuRef.current && cpuRef.current.kit2 && cpuRef.current.kit2.on) cpuRef.current.kit2.msg = msg; // 担当 sousei3：創世竜ループのスパークで相手に送った効果（ループの宣言でくり返す）
     if (!idx && x.special !== "c7" && x.special !== "c8") loopRef.current.acts.push({ h: loopRef.current.h.length, q: ++loopRef.current.q, m: msg }); // ループの宣言でくり返す（決まったカードを指さない効果だけ）
     if (x.who !== "me") flash(`相手への効果を送りました：${text}`, 3000);
   };
@@ -15527,6 +15528,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!nx) { if (G.dbg && !K.saidNull) { K.saidNull = 1; say(`null free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} hand${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); } return false; }
       if (nx.stop) { K.done = true; say(`stop ${nx.stop} s${K.sparks} a${K.acts} free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length}`); return false; }
       if (nx.why === "spark" && K.castTry === nx.id && ++K.tries > 8) { K.done = true; say("stop sparkfail"); return false; }
+      // 担当 sousei3：ループの省略。前のスパークの直前と同じ形に戻った（1周を見せた）なら、残りは回数を宣言して省略する（相手の画面で相手が引く）
+      if (nx.why === "spark" && vs && K.castTry !== nx.id) {
+        const snap = kit2Snap({ b: bz, hand: s0.z.hand.map((id) => ({ id, n: s0.cards[id].n })), m: s0.z.mana.map((id) => ({ id })), deck: s0.z.deck, opp: { deck: oppSnap && typeof oppSnap.deck === "number" ? oppSnap.deck : 0, cre: oB } });
+        const allCre = ((oppSnap && oppSnap.battle) || []).filter((o) => o && o.n && o.up !== false && oppCard(o.n) && isCreature(oppCard(o.n))).length;
+        const tm = K.sparks >= 1 && K.msg && kit2Proven(K.proof, snap) ? kit2Times({ deck: oppSnap && typeof oppSnap.deck === "number" ? oppSnap.deck : null, cre: oB, allCre }, ACT_CAP) : null;
+        if (tm) {
+          const msg = { ...K.msg, who: tm.all ? "all" : "me", idx: tm.all ? null : [], names: tm.all ? null : [], draw: tm.draw, text: `${tm.all ? "相手のクリーチャーをすべて山札に加えてシャッフルし、" : ""}相手はカードを${tm.draw}枚引く（ループの省略）` };
+          const labels = [`《${KIT2.spark}》を唱える（相手のクリーチャーを1体山札に加えてシャッフルし、相手は1枚引く）`, `《${KIT2.untap}》を《${KIT2.host}》の下へ（マナを4枚アンタップ）`, `《${KIT2.bounce}》を同じ《${KIT2.host}》の下へ（シンカパワーでその創世竜を手札へ・下のカードも手札へ）`, `《${KIT2.pearl}》で墓地の《${KIT2.spark}》を山札の下へ`, `《${KIT2.blue}》で山札を見て《${KIT2.spark}》を手札へ`];
+          K.done = true;
+          K.declared = tm.more;
+          G.k2decl = (G.k2decl || 0) + 1;
+          say(`declare more${tm.more} rounds${tm.rounds} draw${tm.draw} all${tm.all ? 1 : 0} s${K.sparks}`);
+          trace("loop", KIT2.spark, { more: tm.more, done: K.sparks });
+          change(`CPU：創世竜ループを1周見せたので、残り${tm.more}周（相手の山札がなくなるまで）は回数を宣言して省略する`, () => {});
+          loopApply({ labels, k: Math.max(1, K.acts - (K.proofActs || 0)), acts: [msg], name: "創世竜ループ" }, tm.rounds, K.sparks + tm.more, "ループを宣言（CPU：創世竜ループを1周見せた）");
+          pause(1200);
+          return true;
+        }
+        K.proof = snap;
+        K.proofActs = K.acts;
+      }
       let run = null;
       if (nx.from === "hand") run = () => useAny(nx.id, true, nx.why !== "spark");
       else { let o = null; try { o = zoneOpts(nx.id, "mana").find((x) => /^mub/.test(x.key)); } catch { o = null; } if (o) run = () => o.run(); }

@@ -136,7 +136,7 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       const win = st && st.done ? (st.aWin ? "a" : "b") : null;
       // 担当 sousei：創世竜ループを回した数（CPUの画面が window.top.__dmlogCpuLoopKit に書く）
       const lk = await pg.evaluate(() => window.__dmlogCpuLoopKit || null).catch(() => null);
-      const loop = lk ? { cycles: lk.cycles, bounces: lk.bounces, turns: lk.turns, max: lk.max, k2turns: lk.k2turns || 0, k2sparks: lk.k2sparks || 0, k2max: lk.k2max || 0 } : null; // 担当 sousei2：k2＝ユーザーの手順のループ
+      const loop = lk ? { cycles: lk.cycles, bounces: lk.bounces, turns: lk.turns, max: lk.max, k2turns: lk.k2turns || 0, k2sparks: lk.k2sparks || 0, k2max: lk.k2max || 0, k2decl: lk.k2decl || 0 } : null; // 担当 sousei2：k2＝ユーザーの手順のループ（担当 sousei3：k2decl＝1周を見せて回数を宣言した数）
       console.log(`GAME ${JSON.stringify({ a: a.name, b: b.name, ha: hashSig(sig(a.list.cards)), hb: hashSig(sig(b.list.cards)), win, why: st ? st.why || (st.done ? "" : "時間切れか止まり") : "", sec: Math.round((Date.now() - t0) / 1000), loop })}`);
       if (lk && (process.env.STAGE || process.env.LOOPLOG)) {
         console.log("KITLOG " + JSON.stringify(lk.log || []));

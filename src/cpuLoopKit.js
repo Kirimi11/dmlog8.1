@@ -152,3 +152,38 @@ export function kit2Next(st) {
   }
   return startSc();
 }
+
+// 担当 sousei3：ループの省略（ユーザー「ループ証明ができれば、その証明したループは何回繰り返すのでも省略できる」）。
+// スパークを唱える直前の盤面を覚え（kit2Snap）、1周して同じ形に戻ったら（kit2Proven）、残りは回数を宣言して省略する（kit2Times）。
+// 同じ形：バトルゾーンのカード（名前）が同じ・手札の部品（スコーピオン・アトランティス・スパーク）が同じ・マナの枚数と自分の山札の枚数が減っていない・
+//   相手の山札＋クリーチャーが減った（進んでいる）。手札に部品がない（マナから実行した）周は形がちがうので、次の周で比べ直す。
+const KIT2_PCS = [KIT2.untap, KIT2.bounce, KIT2.spark, KIT2.pearl, KIT2.blue];
+export function kit2Snap(st) {
+  const { b = [], hand = [], m = [], deck = [], opp = {} } = st || {};
+  return {
+    battle: b.filter((x) => x.up !== false).map((x) => x.n).sort().join("|"),
+    hand: hand.map((x) => x.n).filter((n) => KIT2_PCS.includes(n)).sort().join("|"),
+    mana: m.length,
+    deck: deck.length,
+    m: (opp.deck || 0) + (opp.cre || 0),
+  };
+}
+// a：前のスパークの直前、c：いま（またスパークを唱えられる）→ 1周で同じ形に戻ったか
+export function kit2Proven(a, c) {
+  if (!a || !c) return false;
+  if (!c.hand.split("|").includes(KIT2.spark)) return false;
+  return a.battle === c.battle && a.hand === c.hand && c.mana >= a.mana && c.deck >= a.deck && c.m < a.m;
+}
+// 残りの回数：1周で相手の山札＋クリーチャーが1つ減る（クリーチャーを山札に戻して1枚引く・いなければ1枚引く）ので、相手の山札が0になるまで。
+// 相手のクリーチャーが選べないもの（選ばれない など）をふくむ時は、まとめて山札に戻せないので省略しない（null）。
+// 対戦の通信は1回にまとめ、相手の画面は ACT_CAP 回まで同じ効果をくり返すので、1回で引く枚数（draw）を増やして合わせる。
+// → { more（残りの周）, rounds（送る回数）, draw（1回で引く枚数）, all（相手のクリーチャーをすべて山札へ） } か null
+export function kit2Times(opp, cap = 40) {
+  const deck = opp && typeof opp.deck === "number" ? opp.deck : null;
+  if (deck == null || deck <= 0) return null;
+  const cre = (opp && opp.cre) || 0;
+  if ((opp && opp.allCre != null ? opp.allCre : cre) !== cre) return null;
+  const more = deck + cre;
+  const draw = Math.max(1, Math.ceil(more / cap));
+  return { more, rounds: Math.ceil(more / draw), draw, all: cre > 0 };
+}
