@@ -2,7 +2,7 @@
 // 効果自動処理（設定でオン/オフ）：出た時・唱えた時・S・トリガーの効果のうち、よくある書き方のものを手順にして順に処理する（src/effects.js）
 // ゾーン：山札・手札・マナ・バトルゾーン・シールド・墓地・超次元・超GR、それと山札の上から見ているカード（look）
 // 操作はすべて履歴に残り、戻す・進む・「ここまで戻す」ができる。
-import { abare2P1, suishoAllP1, krisOnP1, krisCostP1 } from "./fx/p1.js"; // 並列 E
+import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1 } from "./fx/p1.js"; // 並列 E
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -983,7 +983,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     ti: tapInOf(st, bs), // 「相手のクリーチャーはタップして出る」（条件はこちらで見て、効いているものだけ）
     mt: st.z.battle.some((id) => c(id).up && c(id).c && !(c(id).seal || []).length && (/(?:^|\n)\s*相手のカードはマナゾーンにタップして置かれる/.test(String(c(id).c.e || "").normalize("NFKC")) || ((m) => m && st.z.mana.filter((x) => c(x).up === false).length >= m.n)(manaTapS2(c(id).c)) || s7Rules(c(id).c).some((r) => r.k === "tapin" && r.who === "oppmana" && !r.lbl))) || undefined, // 担当 s2：「相手のカードはマナゾーンとバトルゾーンにタップして置かれる」・水晶武装 // 「相手のカードはマナゾーンにタップして置かれる」（邪廻 ナマハゲ＝スラム）
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
-    ...((() => { const w = st.z.battle.find((id) => c(id) && c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*相手のクリーチャーが攻撃する時、可能なら自分を攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))); return w != null ? { mpl: c(w).n } : {}; })()), // 455：指示虫アロー・ワーム（相手のクリーチャーは可能なら自分を攻撃する）
+    ...((() => { const w = st.z.battle.find((id) => c(id) && c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*相手のクリーチャーが攻撃する時、可能なら自分を攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))); const wg = w == null ? wagenShP1(st) : null; return w != null ? { mpl: c(w).n } : wg != null ? { mpl: c(wg).n } : {}; })()), // 並列 E：焔の下の力持ち ワーゲン（表向きのシールド） // 455：指示虫アロー・ワーム（相手のクリーチャーは可能なら自分を攻撃する）
     hand: st.z.hand.length,
     dk: st.desN || 0, // 担当 zeron：このゲームで破壊された自分のクリーチャーの数の合計（相手の破壊の儀で数える）
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
@@ -9871,6 +9871,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         setTimeout(() => flash(`ブレイクされるシールドを自分で選んだ（${a.pick.map((i) => i + 1).sort((x, y) => x - y).join("・")}つ目）`, 3500), 60);
       }
       let ids = gkRe ? (a.gkIds || []).filter((x) => st.z.shield.includes(x)) : go ? brkRemain(a.brkIds, st.z.shield).ids : a.pick && a.pick.length && bn < st.z.shield.length ? brkPickOf(a.pick, st.z.shield.length, bn).map((i) => st.z.shield[i]) : st.z.shield.slice(0, Math.min(bn, st.z.shield.length));
+      { const wg = !go && !gkRe && ids.length ? wagenShP1(st) : null; if (wg != null && !ids.includes(wg)) { ids = [...ids.slice(0, -1), wg]; setTimeout(() => flash(`《${st.cards[wg].n}》の効果で、このシールドをブレイクする`, 3500), 60); } } // 並列 E：焔の下の力持ち ワーゲン「可能であれば自分を攻撃してこのシールドをブレイクする」
       // 担当 常在2：割り込み：自分の表向きのシールド《我竜塔第一層 セイント・キャッスル》「相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい」（2つ以上ブレイクされる時に使う）
       if (!go && ids.length >= 2) {
         const castle = st.z.shield.find((x) => st.cards[x].up && st.cards[x].c && /相手のクリーチャーがシールドを1つ以上ブレイクする時、かわりにこのシールドをブレイクさせてもよい/.test(String(st.cards[x].c.e || "").normalize("NFKC")));
