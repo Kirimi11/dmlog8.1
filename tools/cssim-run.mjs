@@ -123,7 +123,7 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       let staged = !process.env.STAGE; // 担当 sousei：STAGE=1 なら、始まって少ししたら創世竜の側の盤面をループの部品がそろった形にする（確かめる用）
       while (Date.now() - t0 < 360000) {
         await pg.waitForTimeout(2000);
-        if (!staged && Date.now() - t0 > 25000) {
+        if (!staged && Date.now() - t0 > 12000) {
           const ok = (await Promise.all(pg.frames().map((f) => f.evaluate(() => (window.__dmlogCpuStage ? window.__dmlogCpuStage() : false)).catch(() => false)))).some(Boolean);
           if (ok) staged = true;
         }

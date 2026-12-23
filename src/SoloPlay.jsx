@@ -15151,6 +15151,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (gp && gp.wait) return (r.charged = false), true;
       const gc = gp && gp.n ? rk.find((x) => x.c.n === gp.n) : null;
       if (gc) rk.splice(rk.indexOf(gc), 1), rk.unshift(gc);
+      // 担当 sousei：創世竜ループのデッキは、ループの部品（トラップ1・スコーピオン2・アトランティス1）をマナに置く（創世竜がマナから実行する）
+      if (Object.values(s0.cards).some((x) => x && x.n === KIT.host)) {
+        const short = (n, k) => s0.z.mana.filter((m) => s0.cards[m].n === n).length < k;
+        const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
+        if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
+      }
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
@@ -15529,7 +15535,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   if (cpuFast && typeof window !== "undefined")
     window.__dmlogCpuStage = () => {
       const s0 = live.current;
-      if (!Object.values(s0.cards).some((c) => c && c.n === KIT.host)) return false;
+      if (!Object.values(s0.cards).some((c) => c && c.n === KIT.host)) {
+        // 相手の側：山札のクリーチャーを3体バトルゾーンへ（アトランティスで戻す相手を用意する）
+        change("確かめる用：クリーチャーを3体並べる", (s) => {
+          const ids = s.z.deck.filter((id) => s.cards[id].c && isCreature(s.cards[id].c) && !/進化/.test(s.cards[id].c.t || "")).slice(0, 3);
+          s.z.deck = s.z.deck.filter((y) => !ids.includes(y));
+          ids.forEach((id) => { s.cards[id] = { ...s.cards[id], tap: false, up: true, bt: s.turn - 1 }; s.z.battle.push(id); });
+        });
+        return false;
+      }
       change("確かめる用：創世竜ループの部品を並べる", (s) => {
         const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
         const take = (n, k) => {
