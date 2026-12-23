@@ -4648,6 +4648,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const r = raceOf(s.cards[top].c);
           if (genji ? /ファイアー・バード/.test(r) : /ドラゴン|ファイアー・バード/.test(r)) {
             s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を墓地に置き、《${s.cards[id].n}》は離れるかわりにとどまる`];
+            // 担当 idle-B：GENJI・XX の続き「コスト7以下の火のサイキック・クリーチャーを1体、自分の超次元ゾーンからバトルゾーンに出してもよい」
+            if (genji && /離れるかわりにとどまり、コスト7以下の火のサイキック・クリーチャーを1体、自分の超次元ゾーンからバトルゾーンに出してもよい/.test(String((me.c && me.c.e) || "").normalize("NFKC")))
+              s.a15Q = [...(s.a15Q || []), { w: id, n: s.cards[id].n, steps: [{ k: "pick", from: "hyper", n: 1, upTo: false, may: true, to: "battle", f: { max: 7, civ: ["火"], type: "クリーチャー", word: "サイキック" }, cond: "コスト7以下の火のサイキック・クリーチャー" }] }];
             return;
           }
           s.exlMsg = [...(s.exlMsg || []), `山札の上の《${s.cards[top].n}》を墓地に置いた（とどまらない）`];
