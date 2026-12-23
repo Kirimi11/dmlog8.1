@@ -48,6 +48,7 @@ export function s6Per(text) {
   let t = N(text).replace(/[、,]$/, "").trim();
   const src = t;
   if (/^このターンに自分が引いたカードの数$/.test(t)) return { special: "drawT", text: "このターンに引いたカード1枚" };
+  if (/^このターンにいずれかのプレイヤーが引いたカード(?:1枚|の数)$/.test(t)) return { special: "drawTAll", text: "このターンにいずれかのプレイヤーが引いたカード1枚" }; // 12-24：サイバー・S・マリン
   if (/このターン|こうして|選んだ|リンク|下に|進化元|同じ種族|名前|イラスト/.test(t)) return null;
   let unit = "n";
   let n = 1;
@@ -91,6 +92,7 @@ export function s6Per(text) {
 export function s6Count(per, view, src) {
   if (!per || !view) return 0;
   if (per.special === "drawT") return view.drawT || 0;
+  if (per.special === "drawTAll") return (view.drawT || 0) + (view.oppDrawT || 0);
   const items = [];
   for (const sd of per.side === "both" ? ["me", "opp"] : [per.side]) {
     const z = view[sd] && view[sd][per.zone];

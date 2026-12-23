@@ -67,6 +67,8 @@ import { selfSummonBlocked, selfSummonBan } from "./fx/selfban.js"; // 担当 �
 import { destroyWatchersB3, enterNthB3, graveLeaveB3, shieldLeaveB3, mustAtkCrB3 } from "./fx/b3.js";
 import { zeronStay, muOf, destroyedIds, desKey, addDes, desCount, abilIgn, noStayLine, noStayOn } from "./fx/zeron.js"; // 担当 zeron // 担当 leftover-b：能力の無視（公式Q&A 41143）・鬼槍の一撃（34211）
 import { selfStrigCond, grantsSaverFromShield, shieldLeaveWatchers, strigUseWatchers, oppLossWatchers, drawWatchers, millWatcher, manaMods, atkCancelOf, altCostE, oniEndOf, shieldDiscountOf } from "./fx/e.js";
+import { nightNow } from "./fx/daytext.js";
+import { openInfo } from "./fx/openinfo.js";
 import { atkBan, ttAbility, noBlock, unattackable, allyWinOk, selfStrigCondC } from "./fx/c.js";
 import { atkIgnoreS2, mustAtkS2, teamNoBlockS2, unattackS2, teamUnattackS2, untapAtkS2, plHasteS2, teamHasteS2, newBanS2, selBanS2, teamSelBanS2, redirS2, battleSafeS2, teamBattleSafeS2, manaTapS2, restrictNotesS2, newNoBlockS2 } from "./fx/s2.js"; // 担当 s2
 import { shieldLeaveC3, oppLossC3 } from "./fx/c3.js";
@@ -960,6 +962,9 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const zbN = (st.zoroBack || []).filter((id) => st.z.hyper && st.z.hyper.includes(id)).map((id) => c(id).n); // 担当 qa5：ゾロ・ア・スタートで出すクリーチャー（出す順番は相手が決める）
   return {
     ...(zbN.length > 1 ? { zb: zbN } : {}), // 担当 qa5
+    ...(room.oi && room.oi.hand ? { ho: st.z.hand.map((id) => c(id).n) } : {}), // 12-24：スペル・デル・フィン（相手に手札を見せる）
+    ...(room.oi && room.oi.top && st.z.deck.length ? { dt: [c(st.z.deck[0]).n] } : {}), // 12-24：ラグーン・マーメイド（山札の上を見せる）
+    ...(st.drawT ? { dT: st.drawT } : {}), // 12-24：このターンに引いた数（サイバー・S・マリン「いずれかのプレイヤーが引いたカード」）
     ...((st.tmp || []).some((t) => (t.kws || []).includes("このターン、相手は「S・トリガー」を使えない")) ? { nst: 1 } : {}), // 430：無双恐皇ガラムタ（このターン、相手はS・トリガーを使えない）
     ...(st.mcapT && st.mcapT.t === st.turn ? { mcap: st.mcapT.n } : {}), // 担当 常在2：超躍の絆（相手は次のターンのはじめにマナゾーンのカードをN枚までしかアンタップできない）
     ...(st.z.abyss && st.z.abyss.length ? { ab: st.z.abyss.length } : {}), // 担当 abyssbattle：深淵ゾーンの枚数（相手の画面の「相手のカードが移動」で行き先を出す）
@@ -1811,7 +1816,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
+      const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), oi: openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => st.cards[b].c), ((oppSnap && oppSnap.battle) || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null))), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -6598,7 +6603,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const os = vs ? qa4TapView(oppSnapRef.current) : null; // 担当 qa4
     const oc = (n) => (n && cardDb ? findCard(cardDb, n) : null);
     const opp = os ? { battle: (os.battle || []).filter((o) => o && o.n).map((o) => ({ c: oc(o.n), tap: !!o.tap })), mana: (os.mana || []).map((o) => ({ c: oc(o && o.n), tap: !!(o && o.tap) })), grave: (os.grave || []).map((n) => ({ c: oc(n) })), shield: (os.shield || []).map((n) => ({ c: oc(n) })), hand: new Array(oppHandN(os) || 0).fill({ c: null }) /* 担当 leftover-b：捨てた後の枚数（レベリオン・クワキリなど） */ } : null;
-    return s6Count(per, { me, opp, drawT: s0.drawT || 0 }, src);
+    return s6Count(per, { me, opp, drawT: s0.drawT || 0, oppDrawT: (os && os.dT) || 0 }, src);
   };
   // 担当 s3：相手のカードがこちらのクリーチャーに与える常在の強化・弱体（対戦）、サバイバーの SV−キーワード、「ブレイカー」能力の無視
   // 中途半端の点検 4：ウェーブストライカー（バトルゾーンに、ほかに「ウェーブストライカー」を持つクリーチャーが2体以上）
@@ -7380,6 +7385,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s0.z.battle.forEach((w) => {
         const wc = s0.cards[w];
         if (!wc.up || !wc.c) return;
+        if (wc.c._night && !nightNow(wc.c._night)) return; // 12-24：ミッチー（その時刻の間だけ）
         const r = effectsOf(wc.c, "oppenter");
         const st1 = r && r.steps.length ? oppEnterSteps(r.steps, nm, cost) : [];
         if (st1.length) effs.push(mkEff(w, wc.n, st1.map((y) => ({ ...y, src: w })), "oppenter", { name: nm, opp: true }));
@@ -16976,8 +16982,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             { gap: 2 }
           )}
           {chip("墓地", o.grave.length, o.grave.length ? () => setOppList("grave") : null)}
-          {chip("手札", oppHandN(o)) /* 担当 leftover-b：捨てさせた分が届く前は、捨てた後の枚数 */}
-          {chip("山札", o.deck)}
+          {chip("手札", oppHandN(o), o.ho ? () => setOppList("ho") : null) /* 担当 leftover-b：捨てさせた分が届く前は、捨てた後の枚数。12-24：表向きなら一覧 */}
+          {chip("山札", o.dt && o.dt[0] ? `${o.deck}・上が表` : o.deck, o.dt && o.dt[0] ? () => setOppList("dt") : null) /* 12-24：表向きの山札の上 */}
         </div>
         {!inline && (
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap", justifyContent: "center" }}>
@@ -17419,8 +17425,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   <span style={{ flex: 1 }} />
                   {chip("マナ", `${o.mana.filter((m) => !m.tap).length}/${o.mana.length}`, () => setOppList("mana"), { gap: 2 })}
                   {chip("墓地", o.grave.length, o.grave.length ? () => setOppList("grave") : null)}
-                  {chip("手札", oppHandN(o)) /* 担当 leftover-b：捨てさせた分が届く前は、捨てた後の枚数 */}
-                  {chip("山札", o.deck)}
+                  {chip("手札", oppHandN(o), o.ho ? () => setOppList("ho") : null) /* 担当 leftover-b：捨てさせた分が届く前は、捨てた後の枚数。12-24：表向きなら一覧 */}
+                  {chip("山札", o.dt && o.dt[0] ? `${o.deck}・上が表` : o.deck, o.dt && o.dt[0] ? () => setOppList("dt") : null) /* 12-24：表向きの山札の上 */}
                 </div>
                 {Object.keys(civ).length > 0 && (
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", fontSize: 10, color: P.sub, marginTop: 2 }}>
@@ -22916,14 +22922,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <Sheet P={P} onClose={() => setOppList(null)} z={40}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
             <b style={{ flex: 1 }}>
-              相手の{oppList === "grave" ? "墓地" : "マナ"} {oppSnap[oppList].length}枚
+              相手の{{ grave: "墓地", mana: "マナ", ho: "手札（表向き）", dt: "山札の上（表向き）" }[oppList] || "マナ"} {(oppSnap[oppList] || []).length}枚
             </b>
             <button onClick={() => setOppList(null)} style={sbtn(false)}>
               閉じる
             </button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
-            {oppSnap[oppList].map((x, i) => {
+            {(oppSnap[oppList] || []).map((x, i) => {
               const n = typeof x === "string" ? x : x.n;
               const c = oppCard(n);
               const tap = typeof x === "object" && x.tap;

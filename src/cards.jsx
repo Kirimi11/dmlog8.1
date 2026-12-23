@@ -2,7 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { dayFix } from "./fx/daytext.js";
+import { dayFix, nightOf, nightText } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
@@ -153,6 +153,7 @@ export function loadCardText() {
           [c, ...(c.b || [])].forEach((f, i) => {
             if (t[i]) {
               f.e = dayFix(c.n, t[i]); // 続き5：曜日で能力が変わるカード
+              { const nw = nightOf(f.e); if (nw) (f._night = nw), (f.e = nightText(f.e)); } // 12-24：時刻で決まる能力（ミッチー）
               faces.push(f);
             }
           });
