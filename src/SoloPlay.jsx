@@ -7274,6 +7274,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   oppEnterRef.current = oppEnterFx;
   // 担当 c（3回目）：「相手のクリーチャーが召喚以外の方法で（コストを支払わずに・手札以外から・マナゾーンのカードをタップせずに）出た時」など（fx/c4.js）
   const oppCrEntD = useRef({ k: "", n: 0 }); // 並列 D：このターンに相手が出したクリーチャーの数
+  const akzD = useRef(""); // 並列 D：アカシック・ゼット（このターンにもう使ったか）
   // 並列 D：《有毒目ヴェスプトックス》「相手のクリーチャーがバトルに勝った時、このクリーチャーがタップされていれば、その相手のクリーチャーを持ち主のマナゾーンに置く」（バトルのあとにバトルゾーンに残っている時だけ（仮））
   const vespD = (nm) => setTimeout(() => {
     const L = live.current;
@@ -7288,6 +7289,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const kD = `${s0.turn}:${vsTurn}`, cxD = { mine, findCard: (n) => (cardDb ? findCard(cardDb, n) : null), oppTurn: vsTurn === "opp", myMana: s0.z.mana.length, crBefore: oppCrEntD.current.k === kD ? oppCrEntD.current.n : 0 }; // 並列 D：crBefore（そのターン最初のクリーチャー：死滅恐皇グラヴィッツZ）
     const effs = oppEnterC4Run(ent, prev, snap, cxD).map((d) => mkEff(d.w, d.n, d.steps.map((y) => ({ ...y, src: d.w })), "oppenter", { name: d.name, opp: true }));
     if (cxD.crN) oppCrEntD.current = { k: kD, n: cxD.crBefore + cxD.crN }; // 並列 D
+    // 並列 D：《アカシック・ゼット》「各ターンはじめて、相手のクリーチャーが出て、そのクリーチャーの能力がトリガーした時、自分もその能力を使ってもよい」（出た時の能力。そのクリーチャー自身を動かす手順のものは使わない（仮））
+    {
+      const AKZ = /(?:^|\n)\s*各ターンはじめて、相手のクリーチャーが出て、そのクリーチャーの能力がトリガーした時、自分もその能力を使ってもよい/;
+      const zs = mine.filter((m) => AKZ.test(String(m.c.e || "").normalize("NFKC")));
+      const etbOf = (oc) => { let r = null; try { r = effectsOf(oc, "creature"); } catch { r = null; } const st1 = (r && r.steps) || []; return st1.length && !st1.some((y) => ["manual", "self", "tapself", "flipself"].includes(y.k)) ? st1 : []; };
+      const tops = ((snap && snap.battle) || []).map((x) => x && x.n).filter(Boolean);
+      const hit = zs.length && akzD.current !== kD ? ent.filter((e) => tops.includes(e.n)).map((e) => (cardDb ? findCard(cardDb, e.n) : null)).find((oc) => oc && isCreature(oc) && etbOf(oc).length) : null;
+      if (hit) {
+        akzD.current = kD;
+        zs.forEach((z, j) => { const g = 97900000 + ((keyRef.current + j) % 100000); effs.push(mkEff(z.w, z.n, [{ k: "ask", neg: false, text: `相手の《${hit.n}》の「出た時」の能力を、自分も使う`, g, src: z.w }, ...etbOf(hit).map((y) => ({ ...y, src: z.w, ig: y.ig || g }))], "oppenter", { name: hit.n, opp: true })); });
+      }
+    }
     if (effs.length) queue(effs);
   };
   // 担当 zeron：相手のクリーチャーが d 体破壊された（d が負なら、相手が「戻す」で取り消した）。自分の破壊の儀の条件を満たしたら、リンクするか聞く
