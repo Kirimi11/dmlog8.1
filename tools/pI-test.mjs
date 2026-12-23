@@ -38,5 +38,11 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(q && q.cmpZ === "shield" && q.op === "more", "ウィリデ：シールドの数をくらべる");
   ok(!!parseIf("自分のマナゾーンに光のカードが3枚以上"), "エバーラスト：マナ武装 3 の条件");
 }
+// 叡智のW インビンシブル・ギャラクシー：手札を表向きまたは裏向きでシールド化（選べる）
+{
+  const r = effectsOf(findCard("叡智のW インビンシブル・ギャラクシー"), "attack");
+  const md = r.steps.find((x) => x.k === "modes");
+  ok(md && md.options.length === 2 && md.options[0].steps[0].up === true && md.options[1].steps[0].up === false, "叡智のW：表向き・裏向きを選ぶ");
+}
 console.log(ng ? `pI NG ${ng}` : "pI OK");
 process.exit(ng ? 1 : 0);
