@@ -11323,7 +11323,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const auraEffs = (host, kind, s0 = live.current) => {
     if (!opt.auto || !s0.cards[host]) return [];
     const on = aurasOn(s0, host);
-    return on.flatMap((g) => auraTrig(s0.cards[g].c, kind, { n: on.length }).map((d) => auraMk(g, host, d, kind, s0)));
+    // 並列 F：《我狼罪 フェンリ業ル》「これを付けたクリーチャーが攻撃する時、自分の墓地から、進化ではないクリーチャーを1体またはオーラを1枚選ぶ。そのカードのコストが、これを付けたクリーチャーに付いているオーラのコストの合計より小さければ、墓地からバトルゾーンに出す」
+    const fenri = kind === "attack" ? on.filter((g) => /(?:^|\n)\s*これを付けたクリーチャーが攻撃する時、自分の墓地から、進化ではないクリーチャーを1体またはオーラを1枚選ぶ。そのカードのコストが、これを付けたクリーチャーに付いているオーラのコストの合計より小さければ、墓地からバトルゾーンに出す/.test(String(s0.cards[g].c.e || "").normalize("NFKC"))) : [];
+    const sumK = on.reduce((t, g) => t + (parseInt(String((s0.cards[g].c && s0.cards[g].c.k) || ""), 10) || 0), 0);
+    const fx = fenri.map((g) => mkEff(g, s0.cards[g].n, [{ k: "pick", from: "grave", n: 1, upTo: true, may: true, to: "battle", f: { anyF: [{ noEvo: true, type: "クリーチャー", max: sumK - 1 }, { word: "オーラ", max: sumK - 1 }] }, cond: `コスト${sumK - 1}以下の進化ではないクリーチャーかオーラ（付いているオーラのコストの合計${sumK}より小さい）`, src: g }], kind, { id: host }));
+    return [...on.flatMap((g) => auraTrig(s0.cards[g].c, kind, { n: on.length }).map((d) => auraMk(g, host, d, kind, s0))), ...fx];
   };
   // 付けた時：付けたオーラの「これをクリーチャーに付けた時」・「オーラを自分のクリーチャーに付けた時」・「そのクリーチャーに他のオーラを付けた時」
   const auraAttachFx = (ids, host) => {
