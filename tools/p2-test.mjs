@@ -1,5 +1,5 @@
 // 中途半端の点検 3〜 のテスト（node tools/p2-test.mjs）
-import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1 } from "../src/fx/p1.js";
+import { civAddRulesP1, civAddOfP1, p1Handled, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, xgAtkBanP1, nobleCapP1, meteorCanP1, teamStaticP1, atkIgnP1 } from "../src/fx/p1.js";
 import { parseCond, matchCond, parseFilter, matchFilter } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 import { oppEnterC4, oppAtkC4 } from "../src/fx/c4.js";
@@ -86,6 +86,12 @@ const e = (n) => findCard(n).e;
   ok(d && d.newOnly && d.that && d.steps[0].to === "mana", "ダン・ティラン：出たターンに攻撃したクリーチャーをマナへ");
   const k = oppAtkC4(findCard("走らせぬ者 カエランコ"))[0];
   ok(k && k.newOnly && k.steps[0].k === "draw" && k.steps[0].n === 2, "カエランコ：2枚引いてもよい");
+}
+// 攻撃できないを無視
+{
+  ok(atkIgnP1(findCard("ガワラ入道"), { shieldSum: 6 }) && !atkIgnP1(findCard("ガワラ入道"), { shieldSum: 7 }), "ガワラ入道：鬼タイム");
+  ok(atkIgnP1(findCard("ブルータル・リベンジャー"), { manaN: 7 }) && !atkIgnP1(findCard("ブルータル・リベンジャー"), { manaN: 6 }), "ブルータル・リベンジャー：メタモーフ");
+  ok(atkIgnP1(findCard("ボルシャック・ドラゴン"), { blocker: true, team: [findCard("偽りの名 オレワレオ")] }), "オレワレオ：ブロッカーは攻撃できる");
 }
 console.log(ng ? `p2 NG ${ng}` : "p2 OK");
 process.exit(ng ? 1 : 0);
