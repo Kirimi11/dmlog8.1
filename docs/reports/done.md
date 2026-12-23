@@ -2,6 +2,10 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 中途半端なカードの点検（claude/partial-cards・未本番）
+- 12-23 一覧 docs/reports/partial-cards.md（tools/partial-scan.mjs：silent-check と verb-check の結果を、SoloPlay が直接見る文・ソースの正規表現で絞る）。最初は 600枚・高 325行。直した：表示だけで止めていなかった制限 49→0（src/fx/p1.js：アンタップの数・攻撃中だけの制限・G・ストライク禁止・数で決まる呪文の制限・追加ターン・TT能力・シールド化・山札を見る・マナの呪文のアンタップ・スケルハンター など）、数で上がるパワー（s6 perPower）、自分の場が与える「すべてのバトルに勝つ」（前は書いたカードだけ勝っていた）、「勝っても破壊される」。テスト tools/p1-test.mjs。
+- 12-23 同じブランチ：対戦の山札の公開は見せた側が待たずに処理し、相手の確認の画面にカードの今の場所と処理を出す（回収したカードを見せるだけの時は今までどおり待つ。src/fx/rvwait.js rvWhere・rvLog）。
+
 ## リリース前確認（カード自動化）
 - 12-23 本番：claude/jozai-14 を main に入れた（改善の提案とぶつからず、マージ後の全テストも cobuild・hunt6 だけ NG・build OK）。
 - 12-23 claude/jozai-14（91baf09）：全テスト 96本中 NG は cobuild・hunt6 の2本だけ（以前から）。build OK。CPU対戦2戦（@sparticuz/chromium）：決着2/2・止まり0・エラー0・手で処理の依頼0。
