@@ -116,6 +116,7 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       }
       const id = "cs" + g + Date.now().toString(36);
       await pg.evaluate((ls) => Object.entries(ls).forEach(([k, v]) => localStorage.setItem(k, v)), guideLs);
+      if (process.env.DECKLOG) await pg.evaluate(() => (window.__dmlogLab = {}));
       await pg.evaluate(([id, a, b]) => window.__botStart(id, a, b), [id, { name: a.name, cards: a.list.cards }, { name: b.name, cards: b.list.cards }]);
       const t0 = Date.now();
       let st = null;
@@ -143,6 +144,8 @@ window.__botEnd = (id) => { const r = window.__dmlogCpuRooms && window.__dmlogCp
       if (process.env.DECKLOG && st && /deckout/.test(st.why || "")) {
         const dl = await pg.evaluate((id) => { const r = window.__dmlogCpuRooms && window.__dmlogCpuRooms.get("cpu-" + id); if (!r) return null; const sum = (x) => (x ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? (v.length > 12 ? v.length : v.map((o) => (o && typeof o === "object" ? o.n : o))) : v])) : null); return { seats: r.seats, snap: Object.fromEntries(Object.entries(r.snap || {}).map(([k, v]) => [k, sum(v)])), log: r.log.slice(-40).map((m) => [m.from, m.t, m.by || "", String(m.text || m.n || "").slice(0, 60)]) }; }, id).catch(() => null);
         console.log("DECKOUT " + JSON.stringify(dl).slice(0, 6000));
+        const lab = await pg.evaluate((k) => (window.__dmlogLab || {})[k] || [], id + (a.name.includes("創世竜") ? "a" : "b")).catch(() => []);
+        console.log("DECKLAB " + JSON.stringify(lab));
       }
       if (lk && (process.env.STAGE || process.env.LOOPLOG)) {
         console.log("KITLOG " + JSON.stringify(lk.log || []));
