@@ -7134,9 +7134,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // バイオ・T：自分のドリームメイトが攻撃してバトルが始まった時、手札から捨ててもよい。そうしたら攻撃中のクリーチャーは「パワーアタッカー+4000」
   const bioT = (s0) => {
     const at = s0.atk && s0.cards[s0.atk.id];
-    if (!at || s0.atk.target === "player") return [];
-    // 並列 E：バイオ・T を1枚ずつ読む（種族・本文：bioTOfP1）。読めないもの（封魔グレミーの手札に戻すもの）は出さない
-    return s0.z.hand.filter((h) => { const b = s0.cards[h].c && bioTOfP1(s0.cards[h].c); return !!b && matchFilter(parseFilter(b.race), at.c, "battle"); });
+    if (!at) return [];
+    // 並列 E：バイオ・T を1枚ずつ読む（種族・本文：bioTOfP1）。並列 H：封魔グレミー（bounce）はプレイヤーへの攻撃でも（ブロックされればバトルが始まる）。対戦だけ
+    return s0.z.hand.filter((h) => { const b = s0.cards[h].c && bioTOfP1(s0.cards[h].c); return !!b && (b.bounce ? !!vs : s0.atk.target !== "player") && matchFilter(parseFilter(b.race), at.c, "battle"); });
   };
   // 「自分の（〜）クリーチャーが攻撃する時」：バトルゾーンのカードと表向きのG城が持つ能力
   const allyOnceRef = useRef({});
@@ -7395,6 +7395,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 c（3回目）：「相手のクリーチャーが召喚以外の方法で（コストを支払わずに・手札以外から・マナゾーンのカードをタップせずに）出た時」など（fx/c4.js）
   const oppCrEntD = useRef({ k: "", n: 0 }); // 並列 D：このターンに相手が出したクリーチャーの数
   const akzD = useRef(""); // 並列 D：アカシック・ゼット（このターンにもう使ったか）
+  const grRef = useRef(null); // 並列 H：《封魔グレミー》バトルが始まった時に使う（{ h：グレミー, aid：攻撃しているクリーチャー }）
   // 並列 H（5）：《轟く跳躍 テレポートゾーン》「各ターンに1度、相手の超次元ゾーンにカードが置かれた時、跳次元召喚4する」（相手の盤面の超次元ゾーンの枚数 hz が増えた時）
   const tpzD = useRef({});
   oppHyFxRef.current = () => {
@@ -8866,6 +8867,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       flash(`相手の《${m.by}》がバトルゾーンを離れたので、攻撃は中断されました`, 4000);
     } else if (m.t === "atkres") {
       if (brkPreRef.current) brkPreStop(); // 担当 breakcast
+      const grNow = grRef.current; // 並列 H：封魔グレミー（この攻撃の分だけ）
+      if (grNow) setTimeout(() => grRef.current === grNow && (grRef.current = null), 0);
       const wid0 = vsWaitRef.current ? vsWaitRef.current.id : null;
       vsWaitRef.current = null;
       setVsWait(null);
@@ -8881,6 +8884,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 abyssbattle：相手の画面で「バトルする時、かわりに〜」に置きかわった（バトルは起きない）
         const b = m.bsw;
         const wid = wid0;
+        { const g = grRef.current; if (g && b.by === "atk" && g.aid === wid && live.current.z.hand.includes(g.h)) change(`バイオ・T：《${live.current.cards[g.h].n}》を手札から捨てる`, (s) => place(s, g.h, "grave")); } // 並列 H：封魔グレミー
         const DT = { abyss: "深淵送り", grave: "破壊", hand: "手札に戻す", mana: "マナゾーンに置く" };
         if (wid && live.current.z.battle.includes(wid)) {
           const wn = `《${live.current.cards[wid].n}》`;
@@ -9629,7 +9633,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const o = { atk: !!attacker, blk: !attacker && !!s0.oppAtk && s0.oppAtk.blocked === id };
       if (battleSafeS2(c, o) || s0.z.battle.some((b) => s0.cards[b].up && s0.cards[b].c && !(s0.cards[b].seal || []).length && teamBattleSafeS2(s0.cards[b].c, c, o))) out.immune = true;
     }
-    { const bw = bswapOf(s0, id); if (bw) out.bsw = { vsOpp: bw.vsOpp, foe: bw.foe, self: bw.self, untap: bw.untap, ownPick: bw.ownPick }; } // 担当 abyssbattle：攻撃側の「バトルする時、かわりに〜」も相手の画面へ送る
+    if (attacker && grRef.current && grRef.current.aid === id && s0.z.hand.includes(grRef.current.h) && s0.z.battle.includes(id)) out.bsw = { vsOpp: true, foe: "hand", self: "hand", untap: false, ownPick: null, gr: s0.cards[grRef.current.h].n }; // 並列 H：封魔グレミー（バイオ・T）
+    else { const bw = bswapOf(s0, id); if (bw) out.bsw = { vsOpp: bw.vsOpp, foe: bw.foe, self: bw.self, untap: bw.untap, ownPick: bw.ownPick }; } // 担当 abyssbattle：攻撃側の「バトルする時、かわりに〜」も相手の画面へ送る
     out.foe = qa5BattleMinus(s0, id); // 担当 qa5：「このクリーチャーがバトルする時、バトルしている相手クリーチャーのパワーを-4000」（死神術士デスマーチなど）
     out.foeT = qa5BattleMinus(s0, id, true); // 担当 qa6：そのうち「このターン」の分（ジャリ）
     return out;
@@ -19779,10 +19784,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         <div style={{ color: P.sub }}>バイオ・T：手札から捨てて、攻撃中のクリーチャーは{bioTTextP1(bioTOfP1(st.cards[h].c))}</div>
                       </div>
                       <button onClick={() => { const b = bioTOfP1(st.cards[h].c);
-                      if (b.bounce) { // 並列 H：《封魔グレミー》攻撃しているクリーチャーと、バトルする相手のクリーチャー（攻撃先）をそれぞれ手札に戻す（仮：ブロックされる前に使う）
-                        const aid = st.atk.id, tg = st.atk.target, onm = vs && oppSnap && oppSnap.battle && oppSnap.battle[tg] ? oppSnap.battle[tg].n : null;
-                        change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》${onm ? `と相手の《${onm}》` : ""}をそれぞれ持ち主の手札に戻す`, (s) => { place(s, h, "grave"); if (s.z.battle.includes(aid)) place(s, aid, "hand"); s.atk = null; });
-                        if (onm && queueRef.current) queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "hand", f: { type: "クリーチャー", nameIn: [onm] }, tapf: null, cond: `《${onm}》`, text: `バトルしている相手の《${onm}》を持ち主の手札に戻す` }], "bioT", { name: onm, opp: true })]);
+                      if (b.bounce) { // 並列 H：《封魔グレミー》バトルが始まった時に使うと決めておく（バトルのかわりに、相手の画面で相手のクリーチャーを手札へ・こちらは攻撃しているクリーチャーを手札へ・グレミーを捨てる：battleMods の bsw）
+                        const on = grRef.current && grRef.current.h === h;
+                        grRef.current = on ? null : { h, aid: st.atk.id };
+                        change(on ? `バイオ・T：《${st.cards[h].n}》は使わない` : `バイオ・T：バトルが始まったら《${st.cards[h].n}》を捨てて、《${at.n}》とバトルする相手のクリーチャーをそれぞれ持ち主の手札に戻す`, () => {});
                         return;
                       }
                       change(`バイオ・T：《${st.cards[h].n}》を捨てて、《${at.n}》は${bioTTextP1(b)}`, (s) => {
@@ -19792,7 +19797,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       });
                       if (b.untapEnd && queueRef.current) { const aid = st.atk.id; queueRef.current([mkEff(aid, st.cards[h].n, [{ k: "fxa", op: "later", steps: [{ k: "tapself", tap: false, may: false, src: aid }], text: "ターンの終わりに：攻撃しているクリーチャーをアンタップする", src: aid }], "bio")]); } // 並列 E：風雲闘機マスターフィンガー
                       }} style={sbtn(true)}>
-                        捨てる
+                        {bioTOfP1(st.cards[h].c).bounce ? (grRef.current && grRef.current.h === h ? "使わない" : "バトルが始まったら使う") : "捨てる"}
                       </button>
                     </div>
                   ))}
