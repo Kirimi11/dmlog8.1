@@ -39,6 +39,7 @@ const hits = (s, info, mem = {}) => S5.s5Atk(s, "oatk", info, { mem, oppTurn: tr
 ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワールプール・クロウラー", "雪精 ビッグビッグ"].every((n) => !W(n).some((d) => d.ev === "oatk" || d.ev === "atked")), "「可能なら〜を攻撃する」は誘発にしない（攻撃先の決まりで処理）");
 { const w = W("～西方より来る激流の竜騎公～"); ok(w.length === 1 && w[0].once === "each" && w[0].steps[0].k === "look" && w[0].steps[1].f.dynMax === "hand" && w[0].steps[2].to === "hand", "西方より来る激流の竜騎公：見てもよい→手札の枚数以下なら使う・使わなければ手札へ"); }
 { const S2 = await import(new URL("../src/fx/s2.js", import.meta.url).href); const r = S2.redirS2(card("鬼の轟き 参角")); ok(r && r.same && r.shMore && !W("鬼の轟き 参角").length, "参角：攻撃先を変えるボタン（シールドが相手より多い時・アンタップしたクリーチャーへ）。誘発の手で処理は出さない"); }
+{ const P1 = await import(new URL("../src/fx/p1.js", import.meta.url).href); const fa = P1.firstAtkP1(card("秘密妖精ウツギ")); ok(fa && fa.player && fa.steps && fa.steps[1].options.length === 3, "ウツギ：はじめて相手プレイヤーを攻撃する時、山札の上を見て手札・マナ・そのまま"); }
 // 誘発の条件
 { const s = S(["邪王来混沌三眼鬼"]); ok(hits(s, { target: "player", n: 1 }).length === 1 && !hits(s, { target: "player", n: 2 }).length, "三眼鬼：相手のターンの最初の攻撃だけ"); }
 { const s = S(["シャダンQ"]); ok(hits(s, { target: "player" }).length === 1 && !hits(s, { target: 1 }).length, "シャダンQ：自分（プレイヤー）への攻撃だけ"); }
@@ -52,4 +53,5 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.current\.n\) \|\| 1/.test(src), "s5OppAtkInfo：このターンの相手の攻撃の回数を渡す");
 ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /rv && st\.z\.shield\.length <= \+rv\[1\] \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
 ok(/s\.oppAtk\.blocked != null && ev\.includes\(s\.oppAtk\.blocked\)\) s\.oppAtk = \{ \.\.\.s\.oppAtk, blocked: id \}/.test(src), "stackEvo：ブロックした・攻撃されたクリーチャーが進化したら、進化したクリーチャーに付けかえる");
+ok((src.match(/fa\.steps \? \{ steps: fa\.steps \} : effectsOf/g) || []).length === 2, "firstAtkP1 の steps をそのまま使う（自分の攻撃・相手の攻撃）");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

@@ -98,7 +98,7 @@ const e = (n) => findCard(n).e;
   const e1 = firstAtkP1(findCard("赤翼の精霊エルラ・ルージュ")), e2 = firstAtkP1(findCard("サファイア・ペンダット"));
   ok(e1 && e1.any && /カードを1枚引いてもよい/.test(e1.text), "エルラ・ルージュ");
   ok(e2 && e2.player && /その後、カードを1枚引いてもよい/.test(e2.text), "サファイア・ペンダット：攻撃クリーチャーの持ち主＝自分");
-  ok(firstAtkP1(findCard("秘密妖精ウツギ")) === null, "ウツギ：読めないので手で");
+  ok((firstAtkP1(findCard("秘密妖精ウツギ")) || {}).steps, "ウツギ：手が空いた時の点検 A で読む（山札の上を見て手札・マナ・そのまま）");
 }
 // 手札のカードに与える能力（流星アーシュ＜私が主役!?＞など）
 {

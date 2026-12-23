@@ -6921,7 +6921,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!wc || wc.up === false || !wc.c || (wc.seal || []).length) return;
         const fa = firstAtkP1(wc.c);
         if (!fa || (fa.any && !firstAny) || (fa.player && !firstPl)) return;
-        const r = effectsOf({ ...wc.c, e: fa.text }, "attack");
+        const r = fa.steps ? { steps: fa.steps } : effectsOf({ ...wc.c, e: fa.text }, "attack"); // 手が空いた時の点検 A：steps（秘密妖精ウツギ）はそのまま
         if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) effs.push(mkEff(w, wc.n, r.steps.map((y) => ({ ...y, src: w })), "attack", { id: aid }));
       });
     }
@@ -7863,7 +7863,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 中途半端の点検 13：《霊壁の使徒ミルース》「相手が自分のクリーチャーを攻撃する時、その攻撃の終わりまで、このクリーチャーは「ブロッカー」を得る」
       if (oaC4 && typeof oaC4 === "object" && oaC4.vs && oaC4.target !== "player") s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (!wc || !wc.up || !wc.c || (wc.seal || []).length || !/(?:^|\n)相手が自分のクリーチャーを攻撃する時、その攻撃の終わりまで、このクリーチャーは「ブロッカー」を得る/.test(String(wc.c.e || "").normalize("NFKC"))) return; list.push(mkEff(w, wc.n, [{ k: "grant", target: "self", f: null, until: "turn", text: "この攻撃の間、このクリーチャーは「ブロッカー」を得る", power: 0, kws: ["ブロッカー"], bplus: 0, src: w }], "oppatk")); });
       // 中途半端の点検 12：《赤翼の精霊エルラ・ルージュ》「各ターン、はじめてクリーチャーが攻撃する時」（相手のクリーチャーの攻撃でも）
-      if (oppAtkNRef.current.n === 1) s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (!wc || !wc.up || !wc.c || (wc.seal || []).length) return; const fa = firstAtkP1(wc.c); if (!fa || !fa.any) return; const r = effectsOf({ ...wc.c, e: fa.text }, "attack"); if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) list.push(mkEff(w, wc.n, r.steps.map((y) => ({ ...y, src: w })), "oppatk")); });
+      if (oppAtkNRef.current.n === 1) s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (!wc || !wc.up || !wc.c || (wc.seal || []).length) return; const fa = firstAtkP1(wc.c); if (!fa || !fa.any) return; const r = fa.steps ? { steps: fa.steps } : effectsOf({ ...wc.c, e: fa.text }, "attack"); if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) list.push(mkEff(w, wc.n, r.steps.map((y) => ({ ...y, src: w })), "oppatk")); });
       list.push(...oniEndEffs(s0));
       list.push(...s5AtkEffs("oatk", s5OppAtkInfo(s0))); // 担当 s5：「相手のクリーチャーが攻撃した時」「自分のクリーチャーが攻撃された時」
       queue(list);
