@@ -205,6 +205,8 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
+  // 中途半端の点検 28：《白騎士の光器ナターリア》「自分の手札に加えられる、名前に《白騎士》とあるシールドカードはすべて「S・トリガー」を得る」
+  if ((m = l.match(/^自分の手札に加えられる、?名前に《(.+?)》とあるシールドカードはすべて「S・トリガー」を得る$/))) return !!ctx.fits && ctx.fits(`名前に《${m[1]}》とある`);
   return false;
 }
 export const strigGiveLineP1 = (l) => /S・トリガー」を(?:得る|与える)/.test(l) && strigGiveP1(l, { fits: () => true, manaN: () => 99, oppTurn: true, multiCre: true, up: true, fortHere: true });
