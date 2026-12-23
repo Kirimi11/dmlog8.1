@@ -1,6 +1,7 @@
 // 手が空いた時の点検 K（12-24 ユーザーデッキ：持ち主が保存したデッキのカード）のテスト（node tools/pK-test.mjs）
 import fs from "node:fs";
-import { strigShibilPK, enterOrLeavePK, handCastSplitPK, firstAtkPK } from "../src/fx/pK.js";
+import { strigShibilPK, enterOrLeavePK, handCastSplitPK, firstAtkPK, rev0WinPK } from "../src/fx/pK.js";
+import { s3BattleBuffs } from "../src/fx/s3.js";
 import { effectsOf, leaveWatchers, enterWatchers, parseIf } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -47,6 +48,15 @@ const st = (c, m) => ((effectsOf(c, m) || {}).steps || []);
     ok(a[0] && a[0].k === "if" && a[0].c.cx && a[0].c.cx.once === "atk" && a.slice(1).every((y) => y.og === a[0].g), `${n}：各ターン1度だけ`);
   }
   ok(firstAtkPK("このクリーチャーが攻撃する時、カードを1枚引く。") === "このクリーチャーが攻撃する時、カードを1枚引く。", "firstAtkPK：ほかの文");
+}
+// 王道の革命 ドギラゴン：革命0（シールドが0のとき、バトル中+10000・バトルに勝った時アンタップ）
+{
+  const c = F("王道の革命 ドギラゴン");
+  const b = s3BattleBuffs(c);
+  ok(b.length === 1 && b[0].power === 10000 && b[0].target === "self" && b[0].neg && b[0].cond && b[0].cond.zone === "shield", "王道の革命 ドギラゴン：バトル中+10000（シールドが0のとき）");
+  const w = st(c, "bwin");
+  ok(w.length === 2 && w[0].k === "if" && w[0].c.neg && w[0].c.zone === "shield" && w[1].k === "tapself" && w[1].tap === false, "王道の革命 ドギラゴン：バトルに勝った時アンタップ（シールドが0のとき）");
+  ok(rev0WinPK("A") === "A", "rev0WinPK：ほかの文");
 }
 console.log(ng ? `NG ${ng}` : "OK pK");
 process.exit(ng ? 1 : 0);
