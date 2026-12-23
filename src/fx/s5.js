@@ -272,7 +272,7 @@ const HEADS = [
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
   [/^自分の(.{1,20}?)が(相手プレイヤー|クリーチャー)を攻撃する時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "atk", what: m[1], target: m[2] === "クリーチャー" ? "creature" : "player" })],
   [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（手が空いた時の点検 A：相手のターンの最初の攻撃（oatk）でも）
-  [/^クリーチャーが攻撃する時/, (m, l, once, x) => (x && x.pfx ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
+  [/^クリーチャーが攻撃する時/, (m, l, once, x) => ((x && x.pfx) || /^クリーチャーが攻撃する時、相手は自身のタップされていないクリーチャーを1体選び、マナゾーンに置く。?$/.test(l) /* 五邪王 ニガ＝ヴェルムート */ ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
   [/^自分のクリーチャーが攻撃する時、それがこのターン(\d+)度目の攻撃なら/, (m) => ({ ev: "atk", what: "クリーチャー", nth: +m[1] })], // 手が空いた時の点検 3：勝首領将軍 カツキング（覚醒）
   [/^自分のクリーチャーが出たターンに攻撃する時/, () => ({ ev: "atk", what: "クリーチャー", newOnly: true })], // 手が空いた時の点検 3：堕チシ八叉ノ蛇神
   [/^クリーチャーが(プレイヤー|クリーチャー)を攻撃する時/, (m) => ({ ev: "atk", any: true, target: m[1] === "クリーチャー" ? "creature" : "player" })],
@@ -343,6 +343,7 @@ export function s5Watchers(card) {
       if (!turn && (mm = l.match(TURN)) && !PH_RE.test(l)) (turn = /^自分/.test(mm[1]) ? "me" : "opp"), (l = l.slice(mm[0].length));
     }
     // 手が空いた時の点検 A：《光霊姫アレフティナ》「相手のクリーチャーが自分を攻撃する時、それがそのターンはじめての自分への攻撃で、〜」：自分への攻撃でターンに1度（はじめての自分への攻撃だけ）
+    l = l.replace(/^各ターン、相手のクリーチャーが(?:はじめて|初めて)攻撃する時、/, () => ((once = once || "each"), "相手のクリーチャーが攻撃する時、")); // 手が空いた時の点検 A：Σ龍
     l = l.replace(/^相手のクリーチャーが自分を攻撃する時、それがそのターン(?:はじめて|初めて)の自分への攻撃で、/, () => ((once = once || "each"), "相手のクリーチャーが自分を攻撃する時、"));
     // ---- 墓地・シールドにある時 ----
     let zone = null;
@@ -407,6 +408,7 @@ export function s5Watchers(card) {
     }
     if (!d) continue;
     let body = l.slice(hm[0].length).replace(/^(?:、|は、|においては、)/, "");
+    if ((d.ev === "oatk" || d.ev === "atked") && /^(?:(?:自分の[^、。]{1,20}?(?:なら|あれば)、)?(?:その(?:クリーチャー|攻撃クリーチャー)は、?)?)可能(?:なら|であれば)/.test(body)) continue; // 手が空いた時の点検 A：「可能なら〜を攻撃する」は攻撃先の決まり（effects.js の lureOf・SoloPlay の vsSnapOf の lu）で、誘発ではない
     // 「そのターンの終わりに、〜」：ターンの終わりまで待つ
     const dm = body.match(/^そのターンの終わりに、?(.+)$/);
     if (dm) (d.defer = true), (body = dm[1]);
@@ -418,6 +420,7 @@ export function s5Watchers(card) {
     if (d.ev === "block" && /バトルのあとでアンタップする/.test(body)) steps = [{ k: "tapself", tap: false, may: false }];
     // 手が空いた時の点検 A：相手の攻撃の時の能力（シャダンQ・ガイラオウ・バイケンの海幻・ファルマハート・バルパス・アレフティナ・バトライオウ DX）
     else if (d.ev === "oatk" && /^このクリーチャーをタップしてその攻撃を中止してもよい。?$/.test(body)) steps = parseBody("このクリーチャーがアンタップしていれば、このクリーチャーをタップしてもよい。そうしたら、カードを1枚引く。").map((y, k, a) => (y.k === "draw" ? { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true, ig: a[0].g } : y)); // シャダンQ（タップできる時だけ。タップしたら中止）
+    else if (d.ev === "oatk" && /^そのターン、そのクリーチャーのパワーを0にする。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選び、このターン、そのクリーチャーのパワーを0にする。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // Σ龍
     else if (d.ev === "oatk" && /^このクリーチャーを破壊してもよい。そうした場合、その攻撃を中止する。?$/.test(body)) steps = [{ k: "self", to: "grave", may: true }, { k: "fxc8", op: "oppAtkStop", text: "相手の攻撃を中止する", ifPrev: true }]; // 特攻の菊
     else if (d.ev === "oatk" && /^(?:このクリーチャーとそのクリーチャー|そのクリーチャーとこのクリーチャー)をバトルさせてもよい。?$/.test(body)) steps = parseBody("相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。").map((y) => (y.k === "oact" ? { ...y, f: { ...(y.f || {}), atkr: true }, cond: "攻撃しているクリーチャー" } : y)); // ガイラオウ：攻撃しているクリーチャーとバトル（s5Atk で名前を入れる）
     else if (d.ev === "oatk" && (bm13 = body.match(/^このタマシードを破壊してもよい。そうしたら、(.+)$/))) { const st = parseBody(bm13[1].replace(/出し、このターン、/, "出す。このターン、")); steps = st.length && !st.some((y) => y.k === "manual") ? [{ k: "self", to: "grave", may: true }, ...st.map((y) => ({ ...y, ifPrev: true }))] : man(body); } // バイケンの海幻

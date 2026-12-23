@@ -939,7 +939,8 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const lu = (id) => {
     const md = c(id).up && c(id).c && !(c(id).seal || []).length && String(c(id).c.e || "").normalize("NFKC").match(/マナドライブ(\d+)\s*(?:\((?:光|水|闇|火|自然)\))?[:：]自分のマナゾーンのカードが\d+枚以上で(光|水|闇|火|自然)文明があれば、各ターン、相手がはじめて攻撃する時、可能ならこのクリーチャーを攻撃する/); // 556：イイネIV
     const mdOn = !!md && st.z.mana.length >= +md[1] && st.z.mana.some((m) => c(m).c && civsOf(c(m).c).includes(md[2]));
-    const l = mdOn ? { first: true } : c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ || (luW.some((f) => matchFilter(f, c(id).c, "battle")) ? {} : null) : null;
+    const rv = c(id).up && c(id).c && !(c(id).seal || []).length && String(c(id).c.e || "").normalize("NFKC").match(/(?:^|\n)革命\d\s*[−\-―ー]相手のクリーチャーが攻撃する時、自分のシールドが(\d+)つ以下なら、そのクリーチャーは可能ならこのクリーチャーを攻撃する/); // 手が空いた時の点検 A：雪精 ビッグビッグ（革命2：シールドが2つ以下の間）
+    const l = mdOn ? { first: true } : rv && st.z.shield.length <= +rv[1] ? {} : c(id).up && c(id).c && !(c(id).seal || []).length ? lureOf(c(id).c) || (c(id).luT === st.turn ? {} : null) /* 担当 常在2：戦祭の化身 */ || (luW.some((f) => matchFilter(f, c(id).c, "battle")) ? {} : null) : null;
     return l && (!l.tap || c(id).tap) ? { ...(l.pmin ? { pm: l.pmin } : {}), ...(l.cr ? { cr: 1 } : {}), ...(l.first ? { fs: 1 } : {}) } : null;
   };
   const waterMana = st.z.mana.filter((m) => c(m) && c(m).c && String(c(m).c.c || "").includes("水")).length;

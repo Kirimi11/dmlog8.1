@@ -34,6 +34,9 @@ const hits = (s, info, mem = {}) => S5.s5Atk(s, "oatk", info, { mem, oppTurn: tr
 { const w = W("超機動罠 デンジャデオン／地獄極楽トラップ黙示録"); ok(w.length === 1 && w[0].nth === 1 && w[0].steps[0].to === "cast", "デンジャデオン：罠金乱舞（最初の攻撃）"); }
 { const o = E.oppAtkC4(card("瓜割の超人")); ok(o.length === 1 && o[0].newOnly && o[0].that && o[0].steps[0].to === "battle", "瓜割の超人：出たターンの攻撃・攻撃しているクリーチャーとバトル"); }
 { const o = E.oppAtkC4(card("落下男")); ok(o.length === 1 && o[0].newOnly && o[0].steps[0].op === "afterKill", "落下男：出たターンの攻撃・攻撃の後に破壊"); }
+{ const w = W("Σ龍").filter((d) => d.ev === "oatk"); ok(w.length === 1 && w[0].once === "each" && w[0].steps[0].powerSet === 0 && w[0].steps[0].f.atkr, "Σ龍：各ターンはじめての相手の攻撃・攻撃しているクリーチャーのパワーを0"); }
+{ const w = W("五邪王 ニガ＝ヴェルムート"); ok(w.length === 1 && w[0].oppToo && w[0].steps[0].who === "opp" && w[0].steps[0].to === "mana", "ニガ＝ヴェルムート：どちらの攻撃でも・相手がアンタップのクリーチャーをマナへ"); }
+ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワールプール・クロウラー", "雪精 ビッグビッグ"].every((n) => !W(n).some((d) => d.ev === "oatk" || d.ev === "atked")), "「可能なら〜を攻撃する」は誘発にしない（攻撃先の決まりで処理）");
 // 誘発の条件
 { const s = S(["邪王来混沌三眼鬼"]); ok(hits(s, { target: "player", n: 1 }).length === 1 && !hits(s, { target: "player", n: 2 }).length, "三眼鬼：相手のターンの最初の攻撃だけ"); }
 { const s = S(["シャダンQ"]); ok(hits(s, { target: "player" }).length === 1 && !hits(s, { target: 1 }).length, "シャダンQ：自分（プレイヤー）への攻撃だけ"); }
@@ -42,4 +45,5 @@ const hits = (s, info, mem = {}) => S5.s5Atk(s, "oatk", info, { mem, oppTurn: tr
 { const s = S(["魔皇バルパス"]); ok(hits(s, { target: "player", n: 3 }).length === 1, "バルパス：相手の攻撃でも"); }
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.current\.n\) \|\| 1/.test(src), "s5OppAtkInfo：このターンの相手の攻撃の回数を渡す");
+ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /rv && st\.z\.shield\.length <= \+rv\[1\] \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }
