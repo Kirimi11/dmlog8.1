@@ -5081,6 +5081,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (s.atk && ev.includes(s.atk.id) && zoneOf(s, id) === "battle") s.atk = { ...s.atk, id };
     s.z.battle.forEach((g) => ev.includes(s.cards[g].aura) && (s.cards[g] = { ...s.cards[g], aura: id })); // オーラが付いているGRクリーチャーが進化しても、オーラは付いたまま（310.7）
     if (vsWaitRef.current && ev.includes(vsWaitRef.current.id)) vsWaitRef.current = { ...vsWaitRef.current, id };
+    // 手が空いた時の点検 A：相手の攻撃中に、ブロックしたクリーチャー・攻撃されているクリーチャーが進化したら、進化したクリーチャーがブロック・バトルする（聖霊龍王 プロテジェレ）
+    if (s.oppAtk && typeof s.oppAtk === "object" && zoneOf(s, id) === "battle") {
+      if (s.oppAtk.blocked != null && ev.includes(s.oppAtk.blocked)) s.oppAtk = { ...s.oppAtk, blocked: id };
+      if (s.oppAtk.target != null && s.oppAtk.target !== "player" && at >= 0 && s.oppAtk.target === at && ev.some((x) => s.cards[x] && s.cards[x].n === s.oppAtk.tname)) s.oppAtk = { ...s.oppAtk, target: s.z.battle.indexOf(id), tname: s.cards[id].n };
+    }
   };
   // 手札以外（墓地・山札など）からバトルゾーンに出したときも「出た時」を処理する
   const cipFor = (ids, from, to) => {

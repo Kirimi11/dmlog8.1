@@ -43,7 +43,11 @@ ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワール�
 { const s = S(["勝利の覇闘 ガイラオウ"]); const mem = {}; const h = hits(s, { target: "player", by: "テスト竜" }, mem); ok(h.length === 1 && h[0].steps[0].f.name === "テスト竜" && !hits(s, { target: "player", by: "テスト竜" }, mem).length, "ガイラオウ：攻撃しているクリーチャーの名前で選ぶ・ターンに1度"); }
 { const s = S([], ["熱血逆転 バトライオウ DX"]); s.cards[9] = { n: "火竜", c: { n: "火竜", t: "クリーチャー", c: ["火"], r: ["アーマード・ドラゴン"] }, up: true }; s.z.battle.push(9); ok(hits(s, { target: 9 }).length === 1 && !hits(s, { target: "player" }).length, "バトライオウ DX：手札から・火のドラゴンへの攻撃だけ"); }
 { const s = S(["魔皇バルパス"]); ok(hits(s, { target: "player", n: 3 }).length === 1, "バルパス：相手の攻撃でも"); }
+{ const s = S([], ["熱血逆転 バトライオウ DX", "熱血逆転 バトライオウ DX"]); s.cards[9] = { n: "火竜", c: { n: "火竜", t: "クリーチャー", c: ["火"], r: ["アーマード・ドラゴン"] }, up: true }; s.z.battle.push(9); ok(hits(s, { target: 9 }).length === 1, "手札の同じ名前のカードは1回だけ"); }
+{ const s = S([], ["MMM-ジョーキング"], { shield: [50] }); s.cards[50] = { n: "x" }; const s2 = S([], ["MMM-ジョーキング"]); ok(!hits(s, { target: "player" }).length && hits(s2, { target: "player" }).length === 1, "MMM-ジョーキング：シールドがある間は聞かない"); }
+{ const w = W("聖霊龍王 プロテジェレ"); ok(w.length === 1 && w[0].zone === "hand" && w[0].alsoAtked && w[0].steps[0].evoOnThat, "プロテジェレ：手札・ブロックした時または攻撃された時に、その上に進化"); const s = S(["光霊姫アレフティナ"], ["聖霊龍王 プロテジェレ"]); const h = hits(s, { target: 1 }); ok(h.length === 1 && h[0].steps[0].only[0] === 2 && h[0].steps[0].that === 1 && S5.s5Atk(s, "block", { id: 1 }, { mem: {}, oppTurn: true }).length === 1, "プロテジェレ：攻撃された・ブロックした光のクリーチャーの上に、手札のこのカードだけ"); }
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.current\.n\) \|\| 1/.test(src), "s5OppAtkInfo：このターンの相手の攻撃の回数を渡す");
 ok(/革命\\d\\s\*\[−\\-―ー\]相手のクリーチャーが攻撃する時、自分のシールドが\(\\d\+\)つ以下なら/.test(src) && /rv && st\.z\.shield\.length <= \+rv\[1\] \? \{\} :/.test(src), "vsSnapOf の lu：ビッグビッグはシールドが2つ以下の間だけ攻撃先を引きつける");
+ok(/s\.oppAtk\.blocked != null && ev\.includes\(s\.oppAtk\.blocked\)\) s\.oppAtk = \{ \.\.\.s\.oppAtk, blocked: id \}/.test(src), "stackEvo：ブロックした・攻撃されたクリーチャーが進化したら、進化したクリーチャーに付けかえる");
 if (fail) { console.log(`NG ${fail}`); process.exit(1); }

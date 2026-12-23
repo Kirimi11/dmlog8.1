@@ -267,6 +267,7 @@ const HEADS = [
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:、?相手プレイヤーを)?攻撃(?:して|し、)ブロックされなかった時/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "unblk", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
   [/^(?:自分の(.{1,30}?)|このクリーチャー|これをクロスしたクリーチャー)が(?:相手プレイヤーを攻撃して)?ブロックされ(?:た|る)(?:時|とき)/, (m) => (m[1] && /この|その|相手/.test(m[1]) ? null : { ev: "blocked", what: m[1] || "", selfOnly: /^このクリーチャー/.test(m[0]), equip: /^これをクロス/.test(m[0]) })],
   [/^このクリーチャーの攻撃がブロックされた場合/, () => ({ ev: "blocked", selfOnly: true })],
+  [/^自分の(.{1,30}?)がブロックした時または攻撃された時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "block", what: m[1], alsoAtked: true })], // 手が空いた時の点検 A：聖霊龍王 プロテジェレ
   [/^自分の(.{1,30}?)がブロックした時(?:またはブロックされた時)?/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "block", what: m[1], alsoBlocked: /またはブロックされた/.test(m[0]) })],
   [/^このクリーチャーが攻撃をブロックした時/, () => ({ ev: "block", selfOnly: true })],
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
@@ -408,6 +409,7 @@ export function s5Watchers(card) {
     }
     if (!d) continue;
     let body = l.slice(hm[0].length).replace(/^(?:、|は、|においては、)/, "");
+    if (d.ev === "oatk" && /^自分のシールドが1つもなく、[^、。]+?あれば、このクリーチャーを(?:自分の)?手札から/.test(body)) d.noShield = true; // 手が空いた時の点検 A：MMM-ジョーキング（シールドがある間は聞かない）
     if ((d.ev === "oatk" || d.ev === "atked") && /^(?:(?:自分の[^、。]{1,20}?(?:なら|あれば)、)?(?:その(?:クリーチャー|攻撃クリーチャー)は、?)?)可能(?:なら|であれば)/.test(body)) continue; // 手が空いた時の点検 A：「可能なら〜を攻撃する」は攻撃先の決まり（effects.js の lureOf・SoloPlay の vsSnapOf の lu）で、誘発ではない
     // 「そのターンの終わりに、〜」：ターンの終わりまで待つ
     const dm = body.match(/^そのターンの終わりに、?(.+)$/);
@@ -428,6 +430,9 @@ export function s5Watchers(card) {
       const st = parseBody(bm13[1].replace(/^このクリーチャーはアンタップされ、そのターンの終わりまで「ブロッカー」を得る。$/, "このクリーチャーをアンタップする。このターン、このクリーチャーは「ブロッカー」を得る。"));
       steps = st.length && !st.some((y) => y.k === "manual") ? [{ k: "pick", from: "under", n: 1, may: true, to: "grave", f: {}, cond: "メテオバーン：このクリーチャーの下にあるカード", host: "self" }, ...st.map((y) => ({ ...y, ifPrev: true }))] : man(body);
       pfx = ""; // 条件ではなく、下のカードを墓地に置く（上の手順）
+    } else if (d.ev === "block" && d.alsoAtked && /^手札にあるこのクリーチャーをそのクリーチャーの上に置いてもよい。?$/.test(body)) {
+      steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", evoOnThat: true, onlySelf: true, f: {}, cond: "このクリーチャー（ブロックした・攻撃されたクリーチャーの上に置く）" }];
+      d.zone = "hand"; // 聖霊龍王 プロテジェレ（手札で働く。そのクリーチャー＝that の上に進化）
     } else if (d.ev === "atked" && (bm13 = body.match(/^自分の(《[^》]+》)がバトルゾーンに1体もなければ、このクリーチャーを自分の手札からバトルゾーンに出してもよい。?$/))) {
       steps = parseBody(`バトルゾーンに自分の${bm13[1]}が1体もなければ、このクリーチャーを自分の手札からバトルゾーンに出してもよい。`);
       d.zone = "hand"; // 手札で働く（熱血逆転 バトライオウ DX）
@@ -741,7 +746,8 @@ export function s5Atk(s0, ev, info, ctx) {
   const tk = tkOf(s0, ctx);
   const id = info.id;
   const ac = id != null && s0.cards[id] ? s0.cards[id] : null;
-  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  const handSeen = new Set();
   atkSrc.forEach(([w, wz]) => {
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
       if ((d.zone || "battle") !== wz) return;
@@ -764,14 +770,16 @@ export function s5Atk(s0, ev, info, ctx) {
       } else if (ev === "oatk" && d.ev === "atk" && d.any && (d.nth === 1 || d.oppToo) && !d.target) {
         // 手が空いた時の点検 A：「クリーチャーが攻撃する時、それがこのターン最初の攻撃なら」は相手のターンの最初の攻撃（info.n：このターンの相手の攻撃の回数）でも。メテオバーンの「クリーチャーが攻撃する時」（oppToo）はどの攻撃でも
         ok = d.nth === 1 ? (info.n || 1) === 1 : true;
-      } else if (d.ev === "atked" && ev === "oatk" && info.target != null && info.target !== "player") {
+      } else if ((d.ev === "atked" || (d.ev === "block" && d.alsoAtked)) && ev === "oatk" && info.target != null && info.target !== "player") {
         const tc = s0.cards[info.target];
         ok = !!tc && fOk(d.f, tc.c);
         that = info.target;
       }
+      if (ok && d.noShield && (s0.z.shield || []).length) ok = false;
+      if (ok && wz === "hand" && ev !== "unblk") { const hk = `${s0.cards[w].n}:${i}`; if (handSeen.has(hk)) ok = false; else handSeen.add(hk); } // 手札の同じ名前のカードは1回だけ聞く
       if (!ok) return;
       if (!onceOk(d, `s5a:${w}:${i}:${tk}`, mem)) return;
-      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
+      const steps = bind(d.steps, w, that, s0).map((y) => (y.k === "manual" && info.by ? { ...y, text: `（相手の《${info.by}》）${y.text}` } : y.f && y.f.ltThat ? { ...y, f: { ...y.f, ltThat: undefined, ltName: info.by || "" } } : y.onlySelf ? { ...y, onlySelf: undefined, only: [w] } : y.f && y.f.atkr ? { ...y, f: { ...y.f, atkr: undefined, ...(info.by ? { name: info.by } : {}) }, cond: info.by ? `攻撃している《${info.by}》` : y.cond } : y)); // 手が空いた時の点検 A：atkr＝攻撃している相手のクリーチャー
       if (d.defer) {
         mem.eot = [...(mem.eot || []), { tk, w, name: s0.cards[w].n, steps, zone: wz }];
         return;
