@@ -4497,7 +4497,7 @@ export function stepLabel(x) {
 const ATK_KW = [
   [/^(?:S{1,3}級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
   [/^[SP]?革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
-  [/^アタック・チャンス\s*[:−\-ー]\s*(.*)$/, "chance"],
+  [/^アタック・チャンス\s*[:−\-ー―]\s*(.*)$/, "chance"], // 中途半端の点検 9：「アタック・チャンス―《真実の名 ワクワク・チャップルン》」（守護秘伝ウィング・スパーク）
 ];
 const KW_NAME = { invade: "侵略", change: "革命チェンジ", chance: "アタック・チャンス", ninja: "ニンジャ・ストライク" };
 export const kwName = (k) => KW_NAME[k];
