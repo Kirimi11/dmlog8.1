@@ -5438,6 +5438,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ho != null && queueRef.current) { flash(`《${s0d.cards[ho].n}》：ドローのかわりに山札から1枚選んで手札に加えます`, 3000); return queueRef.current([mkEff(ho, s0d.cards[ho].n, [{ k: "pick", from: "deck", n: 1, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "カード", src: ho }, { k: "shuffle", src: ho }], "drawrep")]); } }
     change("ターンのはじめのドロー（1枚）", (s) => place(s, s.z.deck[0], "hand"));
     { const de = drawDblEff(s0d, 1, !(s0d.drawT > 0)); if (de && queueRef.current) setTimeout(() => queueRef.current && queueRef.current([de]), 0); } // 常在2：引く時、2枚引いてもよい
+    // 中途半端の点検 16：アストラル・メデューサ「自分のターンのはじめにカードを1枚引くとき、もう1枚余分に引いてもよい」・愛恋妖精ミルメル／ミルメルの地版「（ターンのはじめに・自身のターンに最初の）カードを引いた時、そのプレイヤーは手札を1枚マナゾーンに置いてもよい」（相手の場のミルメルでも）
+    if (opt.auto && queueRef.current) {
+      const ex = [];
+      const mineUp = s0d.z.battle.filter((b) => s0d.cards[b] && s0d.cards[b].up && s0d.cards[b].c && !(s0d.cards[b].seal || []).length);
+      mineUp.forEach((b) => { if (/(?:^|\n)このクリーチャーがバトルゾーンにある間、自分のターンのはじめにカードを1枚引くとき、もう1枚余分に引いてもよい/.test(String(s0d.cards[b].c.e || "").normalize("NFKC"))) ex.push(mkEff(b, s0d.cards[b].n, [{ k: "draw", n: 1, may: true, upTo: false, src: b }], "start")); });
+      const MIRU = /(?:^|\n)(?:プレイヤーがターンのはじめにカードを引いた時|いずれかのプレイヤーが自身のターンに最初のカードを引いた時)、そのプレイヤーは(?:自分自身|自身)の手札を1枚、(?:持ち主の)?マナゾーンに置いてもよい/;
+      const oppMiru = vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl && findCard(cardDb, o.n) && MIRU.test(String(findCard(cardDb, o.n).e || "").normalize("NFKC"))) : [];
+      mineUp.filter((b) => MIRU.test(String(s0d.cards[b].c.e || "").normalize("NFKC"))).forEach((b) => ex.push(mkEff(b, s0d.cards[b].n, [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "mana", bottom: false, tap: false, f: {}, cond: "", src: b }], "start")));
+      oppMiru.forEach((o) => ex.push(mkEff(null, o.n, [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "mana", bottom: false, tap: false, f: {}, cond: "" }], "start")));
+      if (ex.length) setTimeout(() => queueRef.current && queueRef.current(ex), 0);
+    }
   };
   // ターン終了の宣言：履歴に区切りを残し、「自分のターンの終わりに」の効果・J・O・E・B・A・D を待機に入れる
   // （2つ以上あれば、処理する順番を待機の一覧から選べる）
