@@ -988,6 +988,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
     pg: activeGuards(st), // いま働いている「自分は攻撃されない」効果（相手の攻撃を止める）
     ...((() => { const w = st.z.battle.find((id) => c(id) && c(id).up && c(id).c && !(c(id).seal || []).length && /(?:^|\n)\s*相手のクリーチャーが攻撃する時、可能なら自分を攻撃する/.test(String(c(id).c.e || "").normalize("NFKC"))); const wg = w == null ? wagenShP1(st) : null; return w != null ? { mpl: c(w).n } : wg != null ? { mpl: c(wg).n } : {}; })()), // 並列 E：焔の下の力持ち ワーゲン（表向きのシールド） // 455：指示虫アロー・ワーム（相手のクリーチャーは可能なら自分を攻撃する）
     hand: st.z.hand.length,
+    hz: (st.z.hyper || []).length, // 並列 H：超次元ゾーンの枚数（相手の《轟く跳躍 テレポートゾーン》「相手の超次元ゾーンにカードが置かれた時」）
     dk: st.desN || 0, // 担当 zeron：このゲームで破壊された自分のクリーチャーの数の合計（相手の破壊の儀で数える）
     dc: st.discN || 0, // このゲームで手札から捨てた数（相手の「相手が自身の手札を捨てた時」用）
     ...((st.b7R || []).some((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`) ? { b7Rw: st.b7R.filter((r) => r.kind === "raceHand" && r.k === `${st.turn}:${room.ot ? "o" : "m"}`).map((r) => ({ kind: r.kind, w: r.w, by: r.by })) } : {}), // 担当 idle-B：ポキラ（相手のクリーチャーにも効く置換。いまのターンの記録だけ＝b7Key と同じ印）
@@ -1228,6 +1229,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
   const nergalChkRef = useRef(null); // 並列 F：ネルガルザーク（nergalChk）
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
+  const oppHyFxRef = useRef(null); // 並列 H：相手の超次元ゾーンにカードが置かれた時（テレポートゾーン）
   const oppDestRef = useRef("");
   const myBwinRef = useRef(""); // 担当 常在2：自分のクリーチャーがバトルに勝ったターン
   const oppGraveNRef = useRef({ k: "", n: 0 }); // 常在2：このターンに相手の墓地に置かれたカードの数（グ：ルボカッサ・ZEROの急襲）
@@ -1662,6 +1664,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               if (ent.length && oppEnterC4Ref.current) oppEnterC4Ref.current(ent, prevSnap, r.opp);
               // 相手が自身の手札を捨てた時（謀遠 テレスコ＝テレス）：相手の盤面の「手札から捨てた数」が増えたぶん（自分の効果で捨てさせたときも）
               // 担当 zeron：相手のクリーチャーが破壊された数（GRクリーチャー・サイキックが戻ったものも。合計の増えた分だけ）
+              if (prevSnap && prevSnap.g === r.opp.g && prevSnap.hz != null && (r.opp.hz || 0) > prevSnap.hz && oppHyFxRef.current) oppHyFxRef.current(); // 並列 H：テレポートゾーン
               if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dk || 0) !== (prevSnap.dk || 0) && oppDesFxRef.current) oppDesFxRef.current((r.opp.dk || 0) - (prevSnap.dk || 0));
               if (prevSnap && prevSnap.g === r.opp.g && (r.opp.dc || 0) > (prevSnap.dc || 0) && oppDiscRef.current) oppDiscRef.current(Math.min(10, r.opp.dc - (prevSnap.dc || 0)));
               // 担当 seikimatsu：相手が手札から捨てたカード（手札→墓地。唱えたものは除く）の名前を、「相手が手札から呪文を捨てた時」に渡す
@@ -7345,6 +7348,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 c（3回目）：「相手のクリーチャーが召喚以外の方法で（コストを支払わずに・手札以外から・マナゾーンのカードをタップせずに）出た時」など（fx/c4.js）
   const oppCrEntD = useRef({ k: "", n: 0 }); // 並列 D：このターンに相手が出したクリーチャーの数
   const akzD = useRef(""); // 並列 D：アカシック・ゼット（このターンにもう使ったか）
+  // 並列 H（5）：《轟く跳躍 テレポートゾーン》「各ターンに1度、相手の超次元ゾーンにカードが置かれた時、跳次元召喚4する」（相手の盤面の超次元ゾーンの枚数 hz が増えた時）
+  const tpzD = useRef({});
+  oppHyFxRef.current = () => {
+    const s0 = live.current;
+    if (!opt.auto) return;
+    const kD = `${s0.turn}:${vsTurn}`;
+    const ws = s0.z.battle.filter((w) => { const x = s0.cards[w]; return x && x.up !== false && x.c && !(x.seal || []).length && tpzD.current[w] !== kD && /(?:^|\n)各ターンに1度、相手の超次元ゾーンにカードが置かれた時、跳次元召喚(\d+)する/.test(String(x.c.e || "").normalize("NFKC")); });
+    if (!ws.length) return;
+    queue(ws.map((w) => {
+      tpzD.current[w] = kD;
+      const n = +String(s0.cards[w].c.e || "").normalize("NFKC").match(/相手の超次元ゾーンにカードが置かれた時、跳次元召喚(\d+)する/)[1];
+      return mkEff(w, s0.cards[w].n, parseBody(`跳次元召喚${n}してもよい。`).map((y) => ({ ...y, src: w })), "oppfx", { opp: true });
+    }));
+  };
   // 並列 D：《有毒目ヴェスプトックス》「相手のクリーチャーがバトルに勝った時、このクリーチャーがタップされていれば、その相手のクリーチャーを持ち主のマナゾーンに置く」（バトルのあとにバトルゾーンに残っている時だけ（仮））
   const vespD = (nm) => setTimeout(() => {
     const L = live.current;
