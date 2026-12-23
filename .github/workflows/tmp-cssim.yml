@@ -21,4 +21,4 @@ jobs:
           PER: "1"
           STAGE: "2"
           GAMESEC: "900"
-# run 2: stage only (untap civ fix, stage at turn start)
+# run 3: stage at cpu turn start

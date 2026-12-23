@@ -14856,6 +14856,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         window.__dmlogCpuPred = r.pred || null; // 確かめる用
         r.stance = stanceVs(r.pred && r.pred.prof ? loadProfiles()[r.pred.prof] : null);
       }
+      if (cpuFast && window.__soStageWant && !window.__soStage && window.__dmlogCpuStage) { const k = window.__soStageWant; window.__soStageWant = 0; window.__dmlogCpuStage(k); } // 担当 sousei3：確かめる用の盤面をターンのはじめに（cssim-run の STAGE）
       return pause(900);
     }
     const free = s0.z.mana.filter((m) => !s0.cards[m].tap);
@@ -15677,7 +15678,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (k2) {
         if (vsTurnRef.current !== "me" || s0.fx || s0.atk) return false; // 自分のターンのはじめのほうに並べる（すぐループを始められるように）
-        { const rr = cpuRef.current; if (!rr || rr.turn !== s0.turn || (rr.used || []).length || pay || fx) return false; } // 担当 sousei3：ターンのはじめ（まだカードを使っていない・払っていない）だけ。前は途中に並べて、払っている途中のカードに新しいマナを使い、ループが崩れていた
+        { const rr = cpuRef.current; if (!rr || rr.turn !== s0.turn || (rr.used || []).length || pay || fx) return (window.__soStageWant = kind), true; } // 担当 sousei3：ターンのはじめ（まだカードを使っていない・払っていない）だけ。前は途中に並べて、払っている途中のカードに新しいマナを使い、ループが崩れていた。今でなければ、次の自分のターンのはじめに CPU が並べる（cpuTick）
         change("確かめる用：ユーザーの手順の創世竜ループの初めの盤面", (s) => {
           const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
           const take = (n, k) => {
