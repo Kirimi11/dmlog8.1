@@ -65,3 +65,85 @@ export function kitNext(st) {
 
 // 誘発の順番：創世竜の「下に置いてもよい」を先に（トラップの出た時より前に下へ置き、トラップも一緒にマナへ戻す）
 export const kitWaitRank = (e) => (e && e.steps && e.steps[0] && e.steps[0].k === "tuck" ? 0 : e && e.kind === "manabonus" ? 1 : 2);
+
+// 担当 sousei2：創世竜ループ（ユーザーのループ証明の手順）。創世竜が2体（タマシードの実行コストが4少なく・最低1）の時：
+//   初めの盤面：バトルゾーンに創世竜2体・パーリ騎士の心絵・グレートブルーの海幻、手札にスコーピオン・アトランティス・アルカディア・スパーク、マナ10枚以上。
+//   ① アルカディア・スパーク（8）を唱え、「相手のクリーチャーを1体山札に加えてシャッフルし、相手は1枚引く」を選ぶ（クリーチャーがいなくても引く）。
+//   ② 手札のスコーピオン（1）を創世竜Aの下へ → マナを4枚アンタップ。
+//   ③ 手札のアトランティス（1）も同じ創世竜Aの下へ → シンカパワーで創世竜A自身を手札へ → G-NEO進化で創世竜Aは残り、下のスコーピオンとアトランティスが手札へ。
+//   ④ アトランティスの出た時：スパークが墓地にあれば、パーリ騎士の心絵を破壊して墓地から出す → 自分を選び、墓地（スパーク）を山札の下へ。
+//      スパークが山札にあれば、グレートブルーの海幻を破壊して出す → 上から3枚を見て、スパークだけ手札へ（ほかは山札の下）。
+//   ②③を1回すると、払う2・アンタップ4でマナが2枚ずつ増える。スパークが手札に戻ったら①へ。相手の山札がなくなるまで（相手の負け）。
+// 部品はマナにあってもよい（創世竜の能力でマナから実行。③で手札に戻る）。心絵・海幻が手札にあれば、そのまま1で出して出た時を使う。
+export const KIT2 = { host: KIT.host, untap: KIT.untap, bounce: KIT.bounce, spark: "アルカディア・スパーク", pearl: "パーリ騎士の心絵", blue: "グレートブルーの海幻" };
+export const KIT2_CAP = 60; // 1ターンにスパークを唱える上限
+export const KIT2_ACTS = 600; // 1ターンに使う回数の上限（止まらない時の安全）
+
+// st：{ b：バトルゾーン [{ id, n, up, under:[名前] }], hand：[{ id, n }], m：マナ [{ id, n, tap, civ:[文明] }], grave：[名前], deck：[名前]（自分の山札）,
+//   opp：{ deck（相手の山札の枚数）, cre（相手のクリーチャーの数） }, cost：{ 名前: 実際のコスト }, kit：{ sparks, lastM, looks, acts, host } }
+// → { id, n, from（hand・mana）, why（spark・untap・bounce・seed）, aim（pearl・blue・none）, host, m（相手の山札＋クリーチャー） } か null。やめる時は { stop: 理由 }
+export function kit2Next(st) {
+  const { b = [], hand = [], m = [], grave = [], deck = [], opp = {}, cost = {} } = st || {};
+  const k = (st && st.kit) || {};
+  const C = { [KIT2.untap]: 1, [KIT2.bounce]: 1, [KIT2.spark]: 8, [KIT2.pearl]: 1, [KIT2.blue]: 1, ...cost };
+  const hosts = b.filter((x) => x.n === KIT2.host && x.up !== false);
+  if (hosts.length < 1 || C[KIT2.untap] + C[KIT2.bounce] >= 4) return null; // 1周でマナが増えない（創世竜が1体・軽減を止められている）
+  const onB = (n) => b.some((x) => x.n === n && x.up !== false);
+  const inH = (n) => hand.find((x) => x.n === n);
+  const inM = (n) => m.filter((x) => x.n === n).sort((a, c) => (c.tap ? 1 : 0) - (a.tap ? 1 : 0))[0]; // タップしているものから（使えるマナを減らさない）
+  const src = (n) => (inH(n) ? { ...inH(n), from: "hand" } : inM(n) ? { ...inM(n), from: "mana" } : null);
+  const free = m.filter((x) => !x.tap).length;
+  const civFree = (v) => m.some((x) => !x.tap && (x.civ || []).includes(v));
+  const metric = (opp.deck || 0) + (opp.cre || 0); // スパーク1回ごとに1つ減る（クリーチャーを山札に戻して1枚引く・クリーチャーがなければ1枚引く）
+  // 払えるか：マナから実行するカードがアンタップなら、それ自身は払いに使えない
+  const pays = (x, need) => free - (x.from === "mana" && !x.tap ? 1 : 0) >= need;
+  const aimNow = () => (grave.includes(KIT2.spark) && onB(KIT2.pearl) ? "pearl" : !inH(KIT2.spark) && deck.includes(KIT2.spark) && onB(KIT2.blue) ? "blue" : "none");
+  // 周の途中：スコーピオンを下に置いた創世竜がある → アトランティス（その創世竜の下へ置き、シンカパワーでその創世竜を手札へ）
+  const mid = hosts.find((h) => String(h.id) === String(k.host) && (h.under || []).includes(KIT2.untap));
+  if (mid) {
+    const at = src(KIT2.bounce);
+    if (!at) return { stop: "noat" };
+    if (!pays(at, C[KIT2.bounce]) || !civFree("水")) return { stop: "nowater" };
+    return { id: at.id, n: at.n, from: at.from, why: "bounce", aim: aimNow(), host: mid.id, m: metric };
+  }
+  if ((k.acts || 0) >= KIT2_ACTS) return { stop: "acts" };
+  const sc = src(KIT2.untap);
+  const at0 = src(KIT2.bounce);
+  if (!sc || !at0) return null;
+  // 1周のあとに残るマナ：スコーピオンとアトランティスがマナにあれば、その分マナが減る（手札に戻る）
+  const total = m.length - (sc.from === "mana" ? 1 : 0) - (at0.from === "mana" ? 1 : 0);
+  if (total < C[KIT2.spark] + C[KIT2.untap] + C[KIT2.bounce]) return null; // スパークを唱えてから次の周に入れない
+  if (opp.deck === 0) return { stop: "win" };
+  if ((k.sparks || 0) >= KIT2_CAP) return { stop: "cap" };
+  const sp = inH(KIT2.spark);
+  const where = sp ? "hand" : grave.includes(KIT2.spark) ? "grave" : deck.includes(KIT2.spark) ? "deck" : null;
+  if (!where) return k.sparks ? { stop: "nospark" } : null;
+  // 墓地のスパークを山札へ戻す・山札のスパークを探すのに要る部品
+  if (where === "grave" && !onB(KIT2.pearl) && !inH(KIT2.pearl)) return k.sparks ? { stop: "nopearl" } : null;
+  if (where === "deck" && !onB(KIT2.blue) && !inH(KIT2.blue)) return k.sparks ? { stop: "noblue" } : null;
+  if (!k.sparks && metric <= 0) return null;
+  const startSc = () => (pays(sc, C[KIT2.untap]) && civFree("自然") ? { id: sc.id, n: sc.n, from: sc.from, why: "untap", aim: aimNow(), m: metric } : { stop: "nonature" });
+  if (where === "hand") {
+    // スパーク：払ったあとにスコーピオンの1（自然）が残る時。相手の山札・クリーチャーが前のスパークから減っていなければやめる
+    const natLeft = m.filter((x) => !x.tap && (x.civ || []).includes("自然")).length;
+    if (free >= C[KIT2.spark] + C[KIT2.untap] && natLeft >= 1) {
+      if (k.sparks && k.lastM != null && metric >= k.lastM) return { stop: "noprog" };
+      return { id: sp.id, n: sp.n, from: "hand", why: "spark", m: metric };
+    }
+    // マナが足りない：スコーピオン・アトランティスを回してアンタップを増やす（出た時は使わない）
+    if ((k.pure || 0) >= 12) return { stop: "nomana" };
+    return startSc();
+  }
+  if (where === "grave" && !onB(KIT2.pearl)) {
+    const p = inH(KIT2.pearl);
+    return free >= C[KIT2.pearl] ? { id: p.id, n: p.n, from: "hand", why: "seed", aim: "pearl", m: metric } : startSc();
+  }
+  if (where === "deck") {
+    if ((k.looks || 0) > Math.ceil(deck.length / 3) + 2) return { stop: "nolook" }; // 山札をひと回り見てもスパークが出ない
+    if (!onB(KIT2.blue)) {
+      const g = inH(KIT2.blue);
+      return free >= C[KIT2.blue] ? { id: g.id, n: g.n, from: "hand", why: "seed", aim: "blue", m: metric } : startSc();
+    }
+  }
+  return startSc();
+}

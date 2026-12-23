@@ -120,7 +120,7 @@ import { lunaOf, lunaPayable } from "./fx/lunatic.js"; // 続き14：ルナテ�
 import { evoNow, btUnder, evoCondNow } from "./fx/neosick.js"; // 担当 neosick：いまの進化の状態（NEOは下にカードがある間だけ進化）
 import { isAura, auraKind, auraPower, auraBuffs, auraTrig, auraAttachWatchers, auraHandAtk } from "./fx/aura.js"; // オーラ（付ける・付いたオーラの能力）
 import { amOk, dlyDue, dlyRest } from "./fx/askmemo.js"; // 担当 askmemo
-import { kitNext, kitWaitRank, KIT } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
+import { kitNext, kitWaitRank, KIT, kit2Next, KIT2 } from "./cpuLoopKit.js"; // 担当 sousei：創世竜ループを CPU が回す
 const CIVS5 = ["光", "水", "闇", "火", "自然"];
 
 // 担当 s4：「離れるかわりに〜して残る」を調べる行き先（深淵送りは置換できない）
@@ -14293,7 +14293,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = cpuRef.current;
     const s0 = live.current;
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
-    const kitOn = () => !!(r.kit && r.kit.on && r.kit.turn === s0.turn && vsTurn === "me"); // 担当 sousei：創世竜ループを回している最中
+    const kitOld = () => !!(r.kit && r.kit.on && r.kit.turn === s0.turn && vsTurn === "me"); // 担当 sousei：創世竜ループを回している最中
+    const kit2On = () => !!(r.kit2 && r.kit2.on && !r.kit2.done && r.kit2.turn === s0.turn && vsTurn === "me"); // 担当 sousei2：ユーザーの手順の創世竜ループを回している最中
+    const kitOn = () => kitOld() || kit2On();
     if (!r.rlInit) {
       r.rlInit = 1;
       ensureRL().catch(() => {}); // 担当 cpurl：端末のモデルがなければ、アプリに入れた重み（public/cpu-model.json）を読む
@@ -14430,7 +14432,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!pay.noMana && pay.chosen.length < Math.min(jobaOn(s0, pay.mode) ? Math.ceil(cost / 2) : cost, free.length)) { // 続き5：ジョバンセン（同じ数で止める）
         const need = cost > 0 ? (pay.alt && Array.isArray(pay.alt.civs) && pay.alt.civs.length && !pay.alt.anyCiv ? pay.alt.civs : pay.alt && pay.alt.anyCiv ? [] : civsOf(c.c)) : []; // 担当 magnum：[水/闇/火(4)]支払いはその文明
         // 文明ごとに別のマナを1枚ずつ（112.2a）。残りは、このあと手札のカードに要らない文明のマナから（cpu.js の payPick）
-        const later = s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
+        const later = kit2On() ? [["自然"], ["水"]] /* 担当 sousei2：ループ中はスコーピオン（自然）・アトランティス（水）の1を残す */ : s0.z.hand.filter((h) => h !== pay.id && s0.cards[h].c && costOf(s0.cards[h].c) != null && costOf(s0.cards[h].c) <= free.length - cost).map((h) => civsOf(s0.cards[h].c));
         const chosen = payPick(free.map((m) => ({ id: m, civ: mCivs(s0, m) })), need, cost, later);
         setPay({ ...pay, chosen: chosen.slice(0, Math.max(jobaOn(s0, pay.mode) ? Math.ceil(cost / 2) : cost, need.length)) }); // 続き5：ジョバンセン
         return pause(300);
@@ -14512,12 +14514,45 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const tc = s0.cards[ax.what === "self" ? fx.src : ax.that];
         const gneo = hs.find((d) => hostOf(d) && /G-NEO/.test((hostOf(d).c && hostOf(d).c.t) || ""));
         // ループ中はかならず創世竜の下へ。ふだんもシンカパワーのあるタマシードは G-NEO の下へ（シンカパワーが使え、除去の身代わりにもなる）
-        const h = kitOn() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && evoPowers(tc.c).length ? gneo : null;
+        // 担当 sousei2：ユーザーの手順のループ中は、スコーピオン・アトランティスだけを決めた創世竜の下へ（心絵・海幻などは置かない：置くとシンカパワーで山札が減る）
+        if (kit2On()) {
+          const want = tc && (tc.n === KIT2.untap || tc.n === KIT2.bounce);
+          const h2 = want ? hs.find((d) => String(d.dataset.tuckhost) === String(r.kit2.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT2.host) : null;
+          if (h2) return h2.click(), pause(300);
+          if (press(/^(置かない|次へ)$/)) return pause(300);
+        }
+        const h = kitOld() ? hs.find((d) => r.kit.host != null && String(d.dataset.tuckhost) === String(r.kit.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT.host) || gneo : tc && tc.c && evoPowers(tc.c).length ? gneo : null;
         if (h) return h.click(), pause(400);
         if (press(/^(置かない|次へ)$/)) return pause(300);
       }
-      if (kitOn() && ax) {
-        if (ax.k === "top" && ax.to === "mana" && (ax.may || ax.upTo) && press(/^(しない|置かない|使わない|選ばない|いいえ|ここでやめる)$/)) return pause(300);
+      if (kitOn() && ax && ax.k === "top" && ax.to === "mana" && (ax.may || ax.upTo) && press(/^(しない|置かない|使わない|選ばない|いいえ|ここでやめる)$/)) return pause(300);
+      // 担当 sousei2：ユーザーの手順の選択。アトランティスのシンカパワー＝下にいる創世竜を手札へ（G-NEOで下のカードが手札へ）、出た時＝スパークが墓地なら心絵・山札なら海幻を破壊して出し直す、
+      // 心絵＝自分を選ぶ、海幻＝スパークだけ手札へ、スパーク＝相手に1枚引かせる効果
+      if (kit2On() && ax) {
+        const K2 = r.kit2;
+        const pc = () => [...document.querySelectorAll("[data-pcand]")].filter((y) => y.offsetParent !== null);
+        const clickName = (n, zone) => { const d = pc().find((y) => s0.cards[y.dataset.pcand] && s0.cards[y.dataset.pcand].n === n && (!zone || s0.z[zone].includes(+y.dataset.pcand) || s0.z[zone].includes(y.dataset.pcand))); return d ? (d.click(), true) : false; };
+        const none = () => press(/^(選ばない|しない|使わない|次へ)$/);
+        const aimN = K2.aim === "pearl" ? KIT2.pearl : K2.aim === "blue" ? KIT2.blue : null;
+        const sel0 = !(fx.sel || []).length;
+        if (fx.name === KIT2.bounce && ax.k === "pick" && ax.either && ax.to === "hand" && sel0) {
+          const hid = s0.z.battle.find((id) => (s0.cards[id].under || []).some((u) => String(u) === String(fx.src))) ?? K2.host;
+          const d = pc().find((y) => String(y.dataset.pcand) === String(hid));
+          if (d) return d.click(), pause(300);
+        }
+        if (fx.name === KIT2.bounce && ax.k === "pick" && ax.from === "battle" && ax.to === "grave" && sel0) {
+          if (aimN && clickName(aimN, "battle")) return pause(300);
+          if (none()) return pause(300);
+        }
+        if (fx.name === KIT2.bounce && ax.k === "pick" && ax.from === "grave" && ax.to === "battle" && sel0 && aimN && clickName(aimN, "grave")) return pause(300);
+        if (fx.name === KIT2.pearl && ax.k === "plsel" && press(/^自分$/)) return;
+        if (fx.name === KIT2.blue && ax.k === "pick" && ax.from === "look" && sel0) {
+          if (ax.f && ax.f.notType && clickName(KIT2.spark)) return pause(300);
+          if (none()) return pause(300);
+        }
+        if (fx.name === KIT2.spark && ax.k === "modes" && sel0) return setFx({ ...fx, sel: [0] }), pause(300);
+      }
+      if (kitOld() && ax) {
         if (ax.k === "pick" && fx.name === KIT.bounce && ax.to === "grave" && ax.may && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(300);
         if (ax.k === "pick" && ax.from === "battle" && fx.name === KIT.reset && !(fx.sel || []).length) {
           const hid = [r.kit.host, ...s0.z.battle].find((id) => id != null && s0.z.battle.includes(id) && s0.cards[id].n === KIT.host && (s0.cards[id].under || []).length);
@@ -14575,7 +14610,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.oniCS) { const bs = s0.z.shield.includes(id) ? null : boardStats(s0)[id]; return -oniCpuVal({ zone: s0.z.shield.includes(id) ? "shield" : "battle", cost: costOf(cc.c) || 0, power: bs ? bs.power : gachiValOni(cc.c, true, costOf), under: (cc.under || []).length, shields: s0.z.shield.length }); } // 担当 onikiri：相手の鬼丸「V」でマナへ置くもの（いちばん困らないもの。src/fx/onikiri.js）
         const v = (costOf(cc.c) || 0) + (+String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0) / 2000 + (s0.z.hand.filter((h) => s0.cards[h].n === cc.n).length > 1 && x.from === "hand" ? -1 : 0);
         const to = (fx.dest || x.to || "") + "";
-        if (to === "untap" && x.from === "mana") return cc.tap ? 50 + v : -50; // 担当 sousei：マナをアンタップする時は、タップしているカードから（アンタップのカードを選ぶと何も増えない）
+        if (to === "untap" && x.from === "mana") return cc.tap ? 50 + v + (kit2On() ? (mCivs(s0, id).includes("自然") ? 30 : mCivs(s0, id).includes("水") ? 20 : 0) : 0) : -50; // 担当 sousei2：ループ中は次に払う自然・水から // 担当 sousei：マナをアンタップする時は、タップしているカードから（アンタップのカードを選ぶと何も増えない）
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
         const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
@@ -15159,6 +15194,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
         if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
       }
+      // 担当 sousei2：アルカディア・スパーク（1枚だけ）はループの勝ち筋なので、ほかに置けるカードがあればマナに置かない
+      if (rk.length > 1 && rk[0].c.n === KIT2.spark && Object.values(s0.cards).some((x) => x && x.n === KIT.host)) rk.push(rk.shift());
       const c = rk.length ? rk[0].c : null;
       if (!c) return false;
       if (gc) change(`CPU（AI）：迷ったので Gemini に聞いた →《${String(c.n).split("／")[0]}》をマナに置く`, () => {});
@@ -15460,8 +15497,54 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     };
     // 担当 drache2：創世竜 Drache der'Zen などの「タマシードを1つ、自分のマナゾーンから実行してもよい」：手札で使うものがなくなったら、
     // マナゾーンのタマシードを実行する（ボタンと同じ run。支払い・「そうしたら」のブースト・出た時はふつうの手順で進む）
+    // 担当 sousei2：ユーザーの手順の創世竜ループ（src/cpuLoopKit.js の kit2Next）。創世竜が2体の時、手札（なければマナ）のスコーピオン・アトランティスと
+    // アルカディア・スパークを決まった順に使う。選択は効果の処理のところ（kit2On）。相手の山札がなくなる・進まない・上限でやめる
+    const kit2Step = () => {
+      if (!opt.auto || st.atk || st.oppAtk || vsTurn !== "me") return false;
+      const bz = s0.z.battle.map((id) => ({ id, n: s0.cards[id].n, up: s0.cards[id].up, under: (s0.cards[id].under || []).map((u) => s0.cards[u] && s0.cards[u].n) }));
+      const nD = bz.filter((x) => x.n === KIT2.host && x.up !== false).length;
+      if (nD < 2) return false;
+      if (!r.kit2 || r.kit2.turn !== s0.turn) r.kit2 = { turn: s0.turn, sparks: 0, acts: 0, looks: 0, pure: 0, tries: 0, on: false };
+      const K = r.kit2;
+      if (K.done) return false;
+      const G = (() => { try { return window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }); } catch { return { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] }; } })();
+      const say = (t) => { G.log = [...(G.log || []).slice(-80), `${s0.turn}:k2 ${t}`]; };
+      // 前に唱えたスパークが手札から離れていれば、1回と数える
+      if (K.castTry != null && !s0.z.hand.includes(K.castTry)) { K.sparks++; K.lastM = K.castM; K.looks = 0; K.pure = 0; K.tries = 0; K.castTry = null; G.k2sparks = (G.k2sparks || 0) + 1; G.k2max = Math.max(G.k2max || 0, K.sparks); }
+      const lock = ((oppSnap && oppSnap.battle) || []).some((o) => o && o.n && oppCard(o.n) && stopsOppReduce(oppCard(o.n)));
+      const red = (k) => (lock ? k : Math.max(1, k - 2 * nD));
+      const spId = s0.z.hand.find((id) => s0.cards[id].n === KIT2.spark);
+      const cost = { [KIT2.untap]: red(5), [KIT2.bounce]: red(5), [KIT2.pearl]: red(3), [KIT2.blue]: red(3), [KIT2.spark]: spId != null ? (costOf(s0.cards[spId].c) || 8) + s3IncOf(spId, "spell") : 8 };
+      const oB = ((oppSnap && oppSnap.battle) || []).filter((o) => o && o.n && o.up !== false && oppCard(o.n) && isCreature(oppCard(o.n))).length;
+      const nm = (ids) => ids.map((id) => s0.cards[id] && s0.cards[id].n);
+      const nx = kit2Next({ b: bz, hand: s0.z.hand.map((id) => ({ id, n: s0.cards[id].n })), m: s0.z.mana.map((id) => ({ id, n: s0.cards[id].n, tap: !!s0.cards[id].tap, civ: mCivs(s0, id) })), grave: nm(s0.z.grave), deck: nm(s0.z.deck), opp: { deck: oppSnap && typeof oppSnap.deck === "number" ? oppSnap.deck : 40, cre: oB }, cost, kit: K });
+      if (!nx) return false;
+      if (nx.stop) { K.done = true; if (K.on) say(`stop ${nx.stop} s${K.sparks} a${K.acts}`); return false; }
+      if (nx.why === "spark" && K.castTry === nx.id && ++K.tries > 8) { K.done = true; say("stop sparkfail"); return false; }
+      let run = null;
+      if (nx.from === "hand") run = () => useAny(nx.id, true, nx.why !== "spark");
+      else { let o = null; try { o = zoneOpts(nx.id, "mana").find((x) => /^mub/.test(x.key)); } catch { o = null; } if (o) run = () => o.run(); }
+      if (!run) { K.done = true; if (K.on) say(`stop noopt ${nx.n}`); return false; }
+      if (!K.on) { K.on = true; G.turns++; G.k2turns = (G.k2turns || 0) + 1; say(`start free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} oppdeck${oppSnap && oppSnap.deck} cre${oB}`); }
+      if (nx.why === "untap") {
+        // 下に置く創世竜：下のカードが少ないもの（手札に戻した時、ほかのカードまで手札へ行かないように）
+        K.host = bz.filter((x) => x.n === KIT2.host && x.up !== false).sort((a, c) => a.under.length - c.under.length)[0].id;
+        if (spId != null) K.pure++;
+      }
+      if (nx.why !== "spark") K.aim = nx.aim;
+      if ((nx.why === "bounce" || nx.why === "seed") && nx.aim === "blue") K.looks++;
+      if (nx.why === "spark") { K.castTry = nx.id; K.castM = nx.m; }
+      K.acts++;
+      G.act = (G.act || 0) + 1;
+      if (K.acts <= 40 || nx.why === "spark") say(`${nx.why} ${nx.n.slice(0, 4)} ${nx.from} aim${nx.aim || ""} f${s0.z.mana.filter((m) => !s0.cards[m].tap).length} m${nx.m}`);
+      trace("use", nx.n, { from: nx.from, kit2: nx.why });
+      run();
+      pause(300);
+      return true;
+    };
     const manaUseStep = () => {
       if (!opt.auto || st.atk || st.oppAtk) return false;
+      if (r.kit2 && r.kit2.on && r.kit2.turn === s0.turn) return false; // 担当 sousei2：ユーザーの手順のループを回したターンは、前の組（トラップ）を回さない
       // 担当 sousei：創世竜ループ（src/cpuLoopKit.js）。部品がそろっていれば、決まった順にマナから実行してくり返す（同じカードを何度でも）
       {
         const bz = s0.z.battle.map((id) => ({ id, n: s0.cards[id].n, up: s0.cards[id].up, under: (s0.cards[id].under || []).map((u) => s0.cards[u] && s0.cards[u].n) }));
@@ -15520,6 +15603,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return false;
     };
     const plan = [...(chargeLater(prof, ctx) ? [useStep, chargeStep] : [chargeStep, useStep]), manaUseStep];
+    // 担当 sousei2：創世竜が2体いれば、マナを置いてからユーザーの手順のループを先に試す（部品を手札から使ってしまわないように）
+    if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) plan.unshift(() => (!r.charged && chargeStep()) || kit2Step());
     const af = attackFirst(prof, ctx);
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
@@ -15535,9 +15620,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   cpuTickRef.current = cpuTick;
   // 担当 sousei：確かめる用（tools/cssim-run.mjs の STAGE）。裏の対戦（cpufast）の時だけ、CPUの盤面を創世竜ループの部品がそろった形にする
   if (cpuFast && typeof window !== "undefined")
-    window.__dmlogCpuStage = () => {
+    window.__dmlogCpuStage = (kind) => {
       const s0 = live.current;
+      const k2 = String(kind) === "2"; // 担当 sousei2：STAGE=2 はユーザーのループ証明の初めの盤面
       if (!Object.values(s0.cards).some((c) => c && c.n === KIT.host)) {
+        if (k2) {
+          change("確かめる用：クリーチャーを1体並べる", (s) => {
+            const ids = s.z.deck.filter((id) => s.cards[id].c && isCreature(s.cards[id].c) && !/進化/.test(s.cards[id].c.t || "")).slice(0, 1);
+            s.z.deck = s.z.deck.filter((y) => !ids.includes(y));
+            ids.forEach((id) => { s.cards[id] = { ...s.cards[id], tap: false, up: true, bt: s.turn - 1 }; s.z.battle.push(id); });
+          });
+          return false;
+        }
         // 相手の側：山札のクリーチャーを3体バトルゾーンへ（アトランティスで戻す相手を用意する）
         change("確かめる用：クリーチャーを3体並べる", (s) => {
           const ids = s.z.deck.filter((id) => s.cards[id].c && isCreature(s.cards[id].c) && !/進化/.test(s.cards[id].c.t || "")).slice(0, 3);
@@ -15545,6 +15639,33 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           ids.forEach((id) => { s.cards[id] = { ...s.cards[id], tap: false, up: true, bt: s.turn - 1 }; s.z.battle.push(id); });
         });
         return false;
+      }
+      if (k2) {
+        change("確かめる用：ユーザーの手順の創世竜ループの初めの盤面", (s) => {
+          const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
+          const take = (n, k) => {
+            const out = [];
+            for (const zz of ZS) for (const id of s.z[zz] || []) if (out.length < k && s.cards[id] && s.cards[id].n === n) out.push([zz, id]);
+            out.forEach(([zz, id]) => (s.z[zz] = s.z[zz].filter((y) => y !== id)));
+            return out.map((x) => x[1]);
+          };
+          const put = (ids, zz) => ids.forEach((id) => { s.cards[id] = { ...s.cards[id], tap: false, up: true, under: [], ...(zz === "battle" ? { bt: s.turn - 1 } : {}) }; s.z[zz].push(id); });
+          // 前からバトルゾーンにあるカードの下のカードは墓地へ（盤面を証明の形にそろえる）
+          s.z.battle.forEach((id) => { (s.cards[id].under || []).forEach((u) => s.z.grave.push(u)); s.cards[id] = { ...s.cards[id], under: [] }; });
+          const keep = [...take(KIT2.host, 2), ...take(KIT2.pearl, 1), ...take(KIT2.blue, 1)];
+          s.z.battle.filter((id) => !keep.includes(id)).forEach((id) => s.z.grave.push(id));
+          s.z.battle = [];
+          put(keep, "battle");
+          put([...take(KIT2.untap, 1), ...take(KIT2.bounce, 1), ...take(KIT2.spark, 1)], "hand");
+          const kitN = new Set(Object.values(KIT2));
+          while (s.z.mana.length < 10 && s.z.deck.length > 20) { const id = s.z.deck.find((y) => !kitN.has(s.cards[y].n)); if (id == null) break; s.z.deck = s.z.deck.filter((y) => y !== id); put([id], "mana"); }
+          s.z.mana.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: false }));
+          const w = s.z.mana.find((id) => mCivs(s, id).includes("水") && !mCivs(s, id).includes("自然"));
+          if (w != null) s.cards[w] = { ...s.cards[w], tap: true };
+        });
+        window.__soStage = 1;
+        try { (window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] })).dbg = 1; } catch { /* ignore */ }
+        return true;
       }
       change("確かめる用：創世竜ループの部品を並べる", (s) => {
         const ZS = ["deck", "hand", "shield", "grave", "mana", "battle"];
