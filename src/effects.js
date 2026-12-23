@@ -4773,7 +4773,8 @@ export function altAbilities(card) {
       const parts = m[1].split(/・|と/).map((x) => x.trim().match(/^(光|水|闇|火|自然)\s*[×x]\s*(\d+)/)).filter(Boolean).map((x) => ({ civ: x[1], n: +x[2] }));
       if (parts.length) add({ k: "od", parts });
     } else if ((m = l.match(/^マナ爆誕\s*(?:\[[^(\]]*\()?(\d+)/))) add({ k: "bakutan", cost: +m[1] });
-    else if ((m = l.match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
+    // 担当 idle-B：「SV－＜ギャラクシールド＞[無色(2)]」（予言者ギャラシβ。サバイバーの SV 能力はこのクリーチャー自身にも働く）
+    else if ((m = l.replace(/^SV\s*[−\-]\s*(?=[＜<]?ギャラクシールド)/, "").match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
     else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
     else if ((m = l.match(/^(.+?(?:あれば|なら))、このクリーチャーの召喚コストを\[[^\]]*?\((\d+)\)\]にしてもよい。?$/))) add({ k: "condn", cond: m[1], n: +m[2] }); // 275：ダイヤモンド・カミタイオ
