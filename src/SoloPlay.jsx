@@ -6226,6 +6226,24 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           out.push({ key: `mtap${b}${asSp ? "s" : "c"}`, title: `《${bc.n}》の能力：マナの${a.what}をタップして${asSp ? "唱える" : isCreature(c) ? "召喚" : "使う"}`, note: "コストを支払うかわりに（多色のカードは1枚で1つの文明ぶん）", free: true, run: () => startAlt(id, a) });
         });
       });
+    // 担当 idle-B：盤面の《アルケミック・プラチナム》「自分の手札が13枚以上あれば、自分のターンに1度、水のカードを自分の手札からコストを支払わずに実行してもよい」
+    //   《大集結！アクア・ブラザーズ》「自分のターンに自分の手札が7枚以上あれば、各ターンに一度、自分のリキッド・ピープルを1体、コストを支払わずに召喚してもよい」
+    if (zoneOf(st, id) === "hand" && !(vs && vsTurn === "opp"))
+      st.z.battle.forEach((b) => {
+        const bc = st.cards[b];
+        if (b === id || !bc.up || !bc.c || (bc.seal || []).length) return;
+        const be = String(bc.c.e || "").normalize("NFKC");
+        const pm = be.match(/(?:^|\n)自分の手札が(\d+)枚以上あれば、自分のターンに1度、水のカードを自分の手札からコストを支払わずに実行してもよい/);
+        const am = be.match(/(?:^|\n)自分のターンに自分の手札が(\d+)枚以上あれば、各ターンに一度、自分の([^、。]{1,20}?)を1体、コストを支払わずに召喚してもよい/);
+        const key = `fr:${b}`;
+        if ((st.zsOnce || {})[key] === st.turn) return;
+        if (pm && st.z.hand.length >= +pm[1] && civsOf(c).includes("水")) {
+          const sf = spellFaceOf(c);
+          [...(!sp ? [false] : []), ...(sp || sf ? [true] : [])].forEach((asSp) => out.push({ key: `fr${b}${asSp ? "s" : "c"}`, title: `《${bc.n}》の能力：コストを支払わずに${asSp ? "唱える" : isCreature(c) ? "召喚" : "使う"}`, note: `手札${st.z.hand.length}枚（${pm[1]}枚以上）・自分のターンに1度`, free: true, run: () => useCard(id, asSp ? spellTo(c) : "battle", asSp ? "spell" : "creature", { label: `《${bc.n}》の能力`, cost: 0, onceKey: key }) }));
+        }
+        if (am && st.z.hand.length >= +am[1] && isCreature(c) && !sp && matchFilter(parseFilter(am[2]), c))
+          out.push({ key: `fr${b}c`, title: `《${bc.n}》の能力：コストを支払わずに召喚`, note: `手札${st.z.hand.length}枚（${am[1]}枚以上）・各ターンに一度`, free: true, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力`, cost: 0, onceKey: key }) });
+      });
     // 担当 s6：「このクリーチャーを[水(5)]支払って召喚してもよい」・《プリン＆リュウセイ》の「自分のクリーチャーを[光/水/闇/火/自然(5)]支払って」（src/fx/s6.js）
     try {
       s6AltOptions({ id, c, zone: zoneOf(st, id), battle: st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => ({ id: b, c: st.cards[b].c })), condEval: (t) => condEval(t, id) }).forEach(({ alt, ...o }) => out.push({ ...o, s6alt: alt, ...(o.zone ? { zp: true } : {}), run: () => useCard(id, o.spell ? spellTo(c) : "battle", o.spell ? "spell" : "creature", o.zone ? { ...alt, zp: true } : alt) })); // 担当 magnum：呪文の[水/闇/火(4)]支払いも // 担当 zonepay2：手札以外から[水(5)]支払うときも、盤面の軽減を入れる
