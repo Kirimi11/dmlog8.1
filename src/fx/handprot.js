@@ -23,6 +23,9 @@ export function strigBans(card) {
       if (x && !m && (x[1] || x[2] || x[4] || x[5] || /^このクリーチャーがバトルゾーンにある間、/.test(s))) out.push({ who: x[3] === "自分" ? "me" : x[3] === "相手" ? "opp" : "both", all: false, ...(x[1] ? { tapped: true } : {}), ...(x[2] ? { shMin: +x[2] } : {}), ...(x[4] ? { civ: x[4] } : {}), ...(x[5] ? { cre: true } : {}) });
       const t = s.match(/^このクリーチャーがタップされている時、(自分|相手)は呪文の「S・トリガー」(?:能力)?を使えない$/);
       if (t) out.push({ who: t[1] === "自分" ? "me" : "opp", all: false, tapped: true, spell: true });
+      // 中途半端の点検 28：「自分の光ではないカードの「S・トリガー」は使えない」（赤攻銀 アサラーム）
+      const nc = s.match(/^自分の(光|水|闇|火|自然)ではないカードの「S・トリガー」は使えない$/);
+      if (nc) out.push({ who: "me", all: false, notCiv: nc[1] });
     }
   return out;
 }
