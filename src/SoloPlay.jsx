@@ -14516,7 +14516,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ループ中はかならず創世竜の下へ。ふだんもシンカパワーのあるタマシードは G-NEO の下へ（シンカパワーが使え、除去の身代わりにもなる）
         // 担当 sousei2：ユーザーの手順のループ中は、スコーピオン・アトランティスだけを決めた創世竜の下へ（心絵・海幻などは置かない：置くとシンカパワーで山札が減る）
         if (kit2On()) {
-          const want = tc && (tc.n === KIT2.untap || tc.n === KIT2.bounce);
+          const tid2 = ax.what === "self" ? fx.src : ax.that;
+          const want = tc && (tc.n === KIT2.untap || tc.n === KIT2.bounce) && !s0.z.battle.some((id) => (s0.cards[id].under || []).some((u) => String(u) === String(tid2)));
           const h2 = want ? hs.find((d) => String(d.dataset.tuckhost) === String(r.kit2.host)) || hs.find((d) => hostOf(d) && hostOf(d).n === KIT2.host) : null;
           if (h2) return h2.click(), pause(300);
           if (press(/^(置かない|次へ)$/)) return pause(300);
@@ -14539,9 +14540,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const aimN = K2.aim === "pearl" ? KIT2.pearl : K2.aim === "blue" ? KIT2.blue : null;
         const sel0 = !(fx.sel || []).length;
         if (fx.name === KIT2.bounce && ax.k === "pick" && ax.either && ax.to === "hand" && sel0) {
-          const hid = s0.z.battle.find((id) => (s0.cards[id].under || []).some((u) => String(u) === String(fx.src))) ?? K2.host;
-          const d = pc().find((y) => String(y.dataset.pcand) === String(hid));
+          // 下にアトランティスがいる創世竜だけ（もう下にカードがなければ、創世竜そのものが手札に戻ってしまうので選ばない）
+          const hid = s0.z.battle.find((id) => s0.cards[id].n === KIT2.host && (s0.cards[id].under || []).some((u) => String(u) === String(fx.src)));
+          const d = hid != null ? pc().find((y) => String(y.dataset.pcand) === String(hid)) : null;
           if (d) return d.click(), pause(300);
+          if (none()) return pause(300);
         }
         if (fx.name === KIT2.bounce && ax.k === "pick" && ax.from === "battle" && ax.to === "grave" && sel0) {
           if (aimN && clickName(aimN, "battle")) return pause(300);
@@ -17838,7 +17841,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   change(`効果：${wasUs ? `${wasUs.map((y) => `《${st.cards[y].n}》`).join("")}` : `《${tc.n}》`}を《${st.cards[h].n}》の下に置く`, (s) => (wasUs || [tid]).forEach((y) => tuckInto(s, y, h)));
                   fxNext();
                 };
-                body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) ? (
+                // 担当 sousei2：もうほかのカードの下にあるカード（創世竜2体の「下に置いてもよい」の2つ目など）は、もう一度は置かない（前は2回置かれ、シンカパワーも2回起きていた）
+                body = !tc || !(zoneOf(st, tid) || parentOf(st, tid)) || (x.what !== "wasU" && !zoneOf(st, tid) && parentOf(st, tid)) ? (
                   <div style={{ fontSize: 12, color: P.sub }}>置くカードがもう場にありません（「次へ」で進めてください）{yesNo(null, "次へ")}</div>
                 ) : (
                   <>
