@@ -9370,6 +9370,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (target === "player" && opS > 0 && c.c && !(c.seal || []).length && NOBRK_RX.test(String(c.c.e || "").normalize("NFKC"))) for (let k = 0; k < Math.min(n, opS) && s.z.deck.length; k++) place(s, s.z.deck[0], "shield"); // 常在2：回帰の守護者タテフ・エール（ブレイクのかわりに自分の山札からシールド化）
       if (target === "player" && opS > 0 && kiriCards(s).length) s.kiri = c.n;
     });
+    if (t !== "player" && tc) { const rw = ryuBattleH(s0, s0.atk.id); if (rw != null) { s0 = { ...live.current, atk: { ...s0.atk, id: rw } }; c = live.current.cards[rw]; } } // 並列 H：龍解（装備したクリーチャーがバトルする時）
     if (t !== "player" && tc && preBattle(s0, s0.atk.id, tc.p)) s0 = { ...live.current, atk: s0.atk }; // 続き16：ケーキ・カット（クリーチャーを攻撃した時。プレイヤーへの攻撃がブロックされた時は使えない（仮））
     const bsA = boardStats(s0)[s0.atk.id];
     // 担当 s4：「このクリーチャーがシールドをブレイクする時、相手はそのシールドを手札に加えるかわりに墓地に置く」（ボルメテウス・ホワイト・ドラゴンなど）
@@ -9549,6 +9550,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const vsBattleRef = useRef(null);
   const btFirstRef = useRef(""); // 続き16：このターンに自分のクリーチャーがもうバトルしたか（ボルシャック・フレア）
   const arcNB = (s0, id) => { const c = id != null && s0.cards[id]; const m = c && c.up !== false && c.c && !(c.seal || []).length && String(c.c.e || "").normalize("NFKC").match(/このクリーチャーの下のカードが(\d+)枚以下なら、このクリーチャーはバトルを行えず、離れない/); return !!m && (c.under || []).length <= +m[1]; }; // 525
+  // 並列 H（2）：《伝説の救世主 ワタル》《伝説の龍魂群 英皇帝ワールド》「龍解：これを装備したクリーチャーがバトルする時、このドラグハートをクリーチャー側に裏返す。裏返したクリーチャーは、装備していたクリーチャーから進化する」
+  //   バトルの前に裏返し、装備していたクリーチャーを下に重ねる（stackEvo が攻撃・ブロック・待ちの id を進化したクリーチャーに付け替える）。バトルするのは裏返したクリーチャー。裏返したら新しい id を返す
+  const ryuBattleH = (s0, id) => {
+    if (!opt.auto || !s0.z.battle.includes(id)) return null;
+    const w = s0.z.battle.find((g) => { const gc = s0.cards[g]; return gc && gc.cross === id && gc.up !== false && gc.c && !(gc.seal || []).length && /(?:^|\n)龍解[:：]これを装備したクリーチャーがバトルする時、このドラグハートをクリーチャー側に裏返す。裏返したクリーチャーは、装備していたクリーチャーから進化する/.test(String(gc.c.e || "").normalize("NFKC").replace(/[ \t\u3000]+/g, "")); });
+    if (w == null) return null;
+    const fc = s0.cards[w];
+    const nc = flipName(fc.c, "up") && oppCard(flipName(fc.c, "up"));
+    if (!nc || !isCreature(nc)) return null;
+    change(`《${fc.n}》の龍解：《${s0.cards[id].n}》がバトルする時、《${nc.n}》に裏返し、《${s0.cards[id].n}》から進化する`, (s) => {
+      if (!s.z.battle.includes(w) || !s.z.battle.includes(id)) return;
+      s.cards[w] = { ...s.cards[w], n: nc.n, c: nc, flipFrom: { n: fc.n, c: fc.c }, cross: null };
+      stackEvo(s, w, [id]);
+    });
+    return live.current.z.battle.includes(w) && live.current.cards[w].c === nc ? w : null;
+  };
   // 続き16：バトルの前に処理する「バトルする時」（ケーキ・カット・ワンダーチューン・MOTORS）。何か使ったら true
   const preBattle = (s0, id, foeP) => {
     const a = cakeUse(s0, id, foeP);
@@ -9672,6 +9689,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }
     // 続き16：《凶導の堕天ケーキ・カット》「バトルする時、自分のシールドをひとつ墓地に置いてもよい。そうした場合、そのターン、すべてのバトルに勝つ」
+    { const rw = ryuBattleH(s0, myId); if (rw != null) { if (a.blocked === myId) a = { ...a, blocked: rw }; myId = rw; s0 = live.current; } } // 並列 H：龍解（装備したクリーチャーがバトルする時）
     if (preBattle(s0, myId, a.ap)) s0 = live.current;
     btFirstRef.current = `${s0.turn}:${vs ? vsTurn : "me"}`;
     const bs = boardStats(s0)[myId];
