@@ -5224,9 +5224,12 @@ export function leaveWatchers(card) {
       if (steps.length) out.push({ once: false, self: false, other: true, any: true, f: {}, what: "クリーチャー", destroy: false, borrow: false, text: dm[1], steps });
       continue;
     }
-    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(各ターンに1度、)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
+    // 中途半端の点検 28：「WS−」（ウェーブストライカー）・「相手のターン中に、」（命運の伝道師ラミエル）
+    const m = l.match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに1度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
-    const [, once, self, other, what, ev, body] = m;
+    let [, ws, once, oppT, self, other, what, ev, body] = m;
+    // 「それがこのターンはじめて破壊された自分のクリーチャーなら、」（音奏 アコルデ）：自分のクリーチャーすべてを見張るので、各ターンに1度と同じ
+    if (self && other && /^それがこのターンはじめて破壊された自分のクリーチャーなら、/.test(body)) (body = body.replace(/^それがこのターンはじめて破壊された自分のクリーチャーなら、/, "")), (once = "各ターンに1度、");
     if (/相手|シールド|墓地|マナ|エレメント|カード$/.test(what)) continue;
     const borrow = BORROW.test(body);
     const steps = borrow ? [] : parseBody(body);
@@ -5236,7 +5239,7 @@ export function leaveWatchers(card) {
       const lm = y.k === "pick" && typeof y.cond === "string" && y.cond.match(/^(?:それ|そのクリーチャー|そのカード)よりコストが小さい(.+)$/);
       if (lm) y.f = { ...parseFilter(lm[1]), ltThat: true };
     });
-    out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps });
+    out.push({ once: !!once, self: !!self, other: !!(other || self), f: parseFilter(what), what, destroy: ev === "破壊された", borrow, text: body, steps, ...(ws ? { ws: true } : {}), ...(oppT ? { oppTurn: true } : {}) });
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }

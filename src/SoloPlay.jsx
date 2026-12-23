@@ -3206,6 +3206,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const wc = n.cards[w];
       leaveWatchers(wc.c).forEach((d) => {
         if (gw.includes(w) && !isGz(d)) return;
+        if (d.oppTurn && !(vs && vsTurnRef.current === "opp")) return; // 中途半端の点検 28：相手のターン中だけ（命運の伝道師ラミエル）
+        if (d.ws && !wsActiveNow(n, w)) return; // 中途半端の点検 28：WS−（ほかにウェーブストライカーが2体以上）
         const hits = left.filter((x) => {
           if (d.destroy && to(x) !== "grave") return false;
           if (x === w) return d.self || !d.other;
