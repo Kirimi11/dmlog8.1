@@ -1013,6 +1013,8 @@ function cleanText0(e) {
   t = t.replace(/表向きのまま、新しいシールドとして持ち主のシールドゾーンに置く/g, "表向きのまま新しいシールド化する"); // 担当 常在2：殴厳!暴拳MAX
   t = t.replace(/(?:バトルゾーンにある)?パワーが(\d+)より大きい相手のクリーチャー/g, (_, n) => `相手のパワー${+n + 1}以上のクリーチャー`); // 担当 常在2：戦攻竜騎ドルボラン
   t = t.replace(/(相手のコスト\d+以下の(?:エレメント|クリーチャー)を1(?:つ|体)選び、)それをシールド化または破壊する。/g, "【SOD:$1】。"); // 担当 常在2：時空の停滞シュタイヴァル
+  t = t.replace(/相手のクリーチャーを1体(まで)?選(び|ぶ|んでもよい)[、。]そのクリーチャーを持ち主の手札に戻すか、マナゾーンに置くか、シールド化する。/g, (_, u, w) => `【HMS:${u || w === "んでもよい" ? "may" : ""}】。`); // 並列 G：選舞音愛 タテロール（手札・マナ・シールドから選ぶ）
+  t = t.replace(/自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいはマナゾーンに置く。/g, "【LK3SHM】。"); // 並列 G：邪眼の魔法陣
   t = t.replace(/(その後、)?相手の攻撃クリーチャーを破壊する。/g, "$1【ATKRDES】。").replace(/(ブロックした時、)攻撃クリーチャーを破壊し、/g, "$1【ATKRDES】。"); // 担当 常在2：特攻秘宝カースガイ・絡新婦
   t = t.replace(/(ブロックした時、)このターン、その相手のクリーチャーのパワーを[−-](\d+)する。/g, "$1【ATKRPOW:$2】。"); // 254：凶鬼79号 ジュージュ
   t = t.replace(/表向きのまま新しいシールドとして持ち主のシールドに置く/g, "表向きのまま新しいシールド化する"); // 担当 常在2：絶・拳・一・番
@@ -3261,6 +3263,17 @@ export function parseSentence2(s, ctx) {
   { const ap = String(s).match(/^【ATKRPOW:(\d+)】。?$/); if (ap) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: -ap[1], until: "turn", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: `このターン、攻撃しているクリーチャーのパワーを-${ap[1]}する` }]; } // 254
   { const am = String(s).match(/^【ATKRMV:(grave|hand|mana):(may)?】。?$/); if (am) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: !!am[2], may: !!am[2], to: am[1], f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: `攻撃している相手のクリーチャーを${am[1] === "grave" ? "破壊する" : am[1] === "hand" ? "手札に戻す" : "マナゾーンに置く"}${am[2] ? "（してもよい）" : ""}` }]; }
   if (/^【ATKRDES】。?$/.test(String(s))) return [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "攻撃しているクリーチャー", text: "攻撃している相手のクリーチャーを破壊する" }];
+  if (/^【LK3SHM】。?$/.test(String(s))) { // 並列 G：「自分の山札の上から1枚を見る。それをシールド化するか、手札に加えるか、あるいはマナゾーンに置く」（邪眼の魔法陣）
+    const pk = (to) => [{ k: "pick", from: "look", n: 1, upTo: false, may: false, to, bottom: false, tap: false, f: {}, cond: "" }];
+    return [{ k: "look", n: 1, may: false }, { k: "modes", n: 1, text: "見たカードを、シールド化するか・手札に加えるか・マナゾーンに置くか選ぶ", options: [{ text: "シールド化する", steps: pk("shield") }, { text: "手札に加える", steps: pk("hand") }, { text: "マナゾーンに置く", steps: pk("mana") }] }];
+  }
+  { // 並列 G：「相手のクリーチャーを1体選ぶ。そのクリーチャーを持ち主の手札に戻すか、マナゾーンに置くか、シールド化する」（行き先を選んでから相手のクリーチャーを選ぶ）
+    const hm = String(s).match(/^【HMS:(may)?】。?$/);
+    if (hm) {
+      const mk = (to, w) => ({ k: "oact", who: "me", zone: "battle", n: 1, upTo: !!hm[1], may: !!hm[1], to, f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを1体${hm[1] ? "まで" : ""}選び、${w}` });
+      return [{ k: "modes", n: 1, text: "相手のクリーチャー1体を、手札に戻すか・マナゾーンに置くか・シールド化するか選ぶ", options: [{ text: "持ち主の手札に戻す", steps: [mk("hand", "持ち主の手札に戻す")] }, { text: "マナゾーンに置く", steps: [mk("mana", "持ち主のマナゾーンに置く")] }, { text: "シールド化する", steps: [mk("shield", "シールド化する")] }] }];
+    }
+  }
   {
     const sd = String(s).match(/^【SOD:(.+)】。?$/);
     if (sd) {

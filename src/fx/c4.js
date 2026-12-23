@@ -87,6 +87,7 @@ function extraC4(s, ctx) {
 // → [{ text, how: ""|"notSum"|"free"|"noTap"|"notHand", turn: "me"|"opp"|null, what: "cre"|"elem"|"creTama", max, multi, gtMana: "opp"|"me"|null, body, that, lecost }]
 const HOW = [
   [/^召喚以外の方法で$/, "notSum"],
+  [/^召喚以外の方法で持ち主の手札から$/, "notSumHand"], // 並列 G：星姫械 デネビア
   [/^コストを支払わずに$/, "free"],
   [/^(?:相手の)?マナゾーンのカードをタップせずに$/, "noTap"],
   [/^(?:相手の)?手札以外(?:のどこから(?:でも)?|から)$/, "notHand"],
@@ -121,13 +122,15 @@ export function oppEnterC4(card) {
         that = true;
       }
       // 「そのクリーチャー以下のコストのクリーチャー」（アセビ with 9OD-2）：実行時に出たクリーチャーのコストにする
-      const lecost = /そのクリーチャー以下のコストの/.test(b);
+      // 並列 G：「そのクリーチャーのコスト以下の、光のクリーチャー1体または光のタマシードを1枚、」（星姫械 デネビア）
+      b = b.replace(/^そのクリーチャーのコスト以下の、(光|水|闇|火|自然)のクリーチャー1体または\1のタマシードを1枚、/, "コスト【C4COST】以下の$1のクリーチャーまたはコスト【C4COST】以下の$1のタマシードを1枚、");
+      const lecost = /そのクリーチャー以下のコストの/.test(b) || b.includes("【C4COST】");
       if (lecost) b = b.replace(/そのクリーチャー以下のコストの/, "コスト【C4COST】以下の");
       // 「自分は、相手の山札の上から5枚を墓地に置いてもよい」（ドラグ変怪）
       if (/^自分は、相手の山札の上から(\d+)枚を墓地に置(?:く|いてもよい)。$/.test(b)) continue;
       const skipT = /^ターンの残りを(?:とば|飛ば)してもよい。$/.test(b); // 担当 c（4回目）：相手のターンの残りをとばす（fx/b4.js の skipturn）
       if (!skipT && /その|それ|ターンの残り/.test(b.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, ""))) continue;
-      const st = body(b.replace("【C4COST】", "99"));
+      const st = body(b.replace(/【C4COST】/g, "99"));
       if (!st.length || hasMan(st) || st.some((y) => y.k === "opp" || (y.k === "ask" && !skipT))) continue;
       if (that && !(st[0].k === "oact" && st[0].who === "me" && st[0].zone === "battle" && st[0].n === 1)) continue;
       out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, lecost });
@@ -190,11 +193,12 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
         if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;
         if (d.how === "notSum" && how.summoned) continue;
+        if (d.how === "notSumHand" && (how.summoned || !how.fromHand)) continue; // 並列 G
         if (d.how === "free" && !how.free) continue;
         if (d.how === "noTap" && !how.noTap) continue;
         if (d.how === "notHand" && how.fromHand) continue;
         if (d.lecost && isNaN(cost)) continue;
-        let steps = body(d.body.replace("【C4COST】", String(cost)));
+        let steps = body(d.body.replace(/【C4COST】/g, String(cost)));
         if (!steps.length || hasMan(steps)) continue;
         if (d.that) {
           const y = steps[0];

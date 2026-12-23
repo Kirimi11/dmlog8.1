@@ -145,7 +145,7 @@ export function drawFitA16(t, d) {
 }
 
 // ---------- ゴッドとリンクした時 ----------
-const GOD_RX = /^このクリーチャーがゴッドとリンクした時、(.+)$/;
+const GOD_RX = /^このクリーチャーが(?:ゴッドと)?リンクした時、(.+)$/; // 並列 G：「このクリーチャーがリンクした時」（罪神イザナ）も
 const godCache = new Map();
 export function godLinkA16(card) {
   if (!card || !card.e) return [];
