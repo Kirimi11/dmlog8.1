@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
+import { gsGrantP1, deckTopPlayP1, untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, raceAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1, atkIgnP1, firstAtkP1, handGrantRulesP1, evoAnyGrantP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -10672,6 +10672,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 268：効果で得た「〜時、〜」（tmp の kws にある文）を、その時に使う
   const tmpTrigEffs = (s0, id, re, kind) => (s0 && s0.cards[id] ? (s0.tmp || []).filter((t) => t.id === id).flatMap((t) => t.kws || []).map((k) => String(k).match(re)).filter(Boolean).map((m) => parseBody(m[1])).filter((st) => st.length && !st.some((y) => y.k === "manual" || y.k === "note")).map((st) => mkEff(id, s0.cards[id].n, st.map((y) => ({ ...y, src: id })), kind)) : []);
+  // 見やすさの案 1：効果の待機・処理の画面に出す「いま処理している能力の文」（カードの文の1行。見つからなければ null）
+  const EFF_KEY = { creature: /出た時|召喚した時/, attack: /攻撃する時/, block: /ブロックした時/, start: /ターンのはじめ/, end: /ターンの終わり/, brk: /ブレイクした時/, atkend: /攻撃の終わり/, destroyo: /破壊された時/, leave: /離れた時|離れる時/, discard: /捨てた時|捨てられた時/, castme: /唱えた時/ };
+  const effLineOf = (card, e) => {
+    if (!card || !card.c || !e) return null;
+    const ls = [card.c, ...(card.c.b || [])].flatMap((f) => String((f && f.e) || "").normalize("NFKC").split("\n")).map((l) => l.replace(/[(（][^)）]*[)）]/g, "").trim()).filter((l) => l && !/^(?:W・|T・|Q・)?ブレイカー$|^ブロッカー$|^スピードアタッカー$/.test(l));
+    if (!ls.length) return null;
+    if (e.kind === "spell") return ls.length === 1 ? ls[0] : null;
+    const y = (e.steps || []).find((x) => x && (x.text || x.cond) && x.k !== "finish");
+    const key = y ? String(y.text || y.cond).normalize("NFKC").replace(/[。、\s]/g, "").slice(0, 8) : "";
+    const hit = (key && ls.find((l) => l.replace(/[。、\s]/g, "").includes(key))) || (EFF_KEY[e.kind] && ls.find((l) => EFF_KEY[e.kind].test(l)));
+    return hit ? (hit.length > 90 ? hit.slice(0, 90) + "…" : hit) : null;
+  };
   const mkEff = (id, name, steps, kind, by) => ({ key: ++keyRef.current, name, src: id, steps, opt: isOpt(steps), kind, by: by || (steps[0] && steps[0].that != null ? { id: steps[0].that } : null) });
   const KIND = { untapw: "アンタップした時", creature: "出た時", spell: "唱えた時", attack: "攻撃する時", block: "ブロックした時", start: "ターンのはじめ", end: "ターンの終わり", strig: "S・トリガー", sback: "S・バック", discard: "捨てた時", leave: "離れた時", destroy: "破壊された時", escape: "エスケープ", jokyo: "解除", dynamo: "ダイナモ", cross: "クロス", sfpick: "シールド・フォース", glink: "G・リンク", entero: "他のカードが出た時", manain: "マナゾーンに置いた時", mugetsu: "無月の門", mfollow: "「無月の門」を使った時", gstrike: "G・ストライク", leaveo: "他のクリーチャーが離れた時", destroyo: "クリーチャーが破壊された時", oppend: "相手のターンの終わり", oppfx: "相手の効果", evopower: "シンカパワー（進化する時）", frev: "ファイナル革命", sc: "スペース・チャージ", tt: "TT能力", tapped: "タップした時", castme: "呪文を唱えた時", bwin: "バトルに勝った時", blose: "バトルに負けた時", attacked: "攻撃された時", prebrk: "各ブレイクの前に", /* 担当 breakcast */ blocked: "ブロックされた時", brk: "シールドをブレイクした時", allybwin: "クリーチャーがバトルに勝った時", oppstart: "相手のターンのはじめ", rev: "革命チェンジで出た時", shieldput: "シールドに置かれた時", manabonus: "マナから実行した時", joe: "J・O・E（ターンの終わり）", abyss: "アビスラッシュ（ターンの終わりに山札の下へ）", jgst: "ジャガイストで出したアビス（攻撃したのでターンの終わりに山札の下へ）", taizai: "無月の大罪（ターンの終わり）", shuukyoku: "終極宣言", bad: "B・A・D（ターンの終わり）", unblk: "ブロックされなかった時", jingi: "仁義", stay: "ステイ・バースト", ninja: "ニンジャ", kensei: "真・エスケープ", eot: "効果で予約（ターンの終わり）", rev0: "革命0トリガー", rinne: "輪廻∞", smax: "S-MAX進化", oppenter: "相手のクリーチャーが出た時", oppuse: "相手がカードを使った時", unseal: "コマンドが出た時（封印）", shieldleave: "シールドゾーンを離れた時", exlleave: "「EXライフ」シールドが離れた時", onien: "鬼エンド", kaihou: "禁断解放・零龍卍誕した時", tograve: "墓地に置かれた時", tograveb: "バトルゾーンから墓地に置かれた時", tograved: "山札から墓地に置かれた時", fromgrave: "墓地から出た時", zlink: "零龍星雲の儀", oppdisc: "相手が手札を捨てた時", oppdiscsp: "相手が手札から呪文を捨てた時", /* 担当 seikimatsu */ strigused: "「S・トリガー」を持つカードを実行した時", oppdestroy: "相手のカードが破壊された時", drawn: "カードを引いた時", milled: "山札の上から墓地に置いた時", aura: "オーラを付ける", auraon: "クリーチャーに付けた時", s4repl: "離れる時の置換（かわりに）" };
   Object.assign(KIND, { selfdisc: "手札から捨てられた時", selfdisco: "相手の効果で手札から捨てられた時" }); // 担当 a（13回目）
@@ -14331,7 +14343,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const st1 = brk && !stBanAtk ? ids.filter((id) => inHand(id) && (hasStrig(s0.cards[id].c) || grantRef.current.has(id)) && !banOf(s0.cards[id].c)) : []; // 常在2：呪文の「S・トリガー」だけ使えない（サグラダ・ファミリア）
     const gsBan = !!(vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && gsBanP1(oppCard(s0.oppAtk.by)));
     const stBanAtk = !!(brk && vs && s0.oppAtk && s0.oppAtk.by && oppCard(s0.oppAtk.by) && /誰も、?このクリーチャーがブレイクしたシールドの「S・トリガー」を使うことはできない/.test(String(oppCard(s0.oppAtk.by).e || "").normalize("NFKC"))); // 中途半端の点検 1：闘匠メサイヤ // 中途半端の点検 1：「このクリーチャーの攻撃中、相手は「G・ストライク」を使えない」（最終勝首領 カツマスター・轟速 ザ・リフル・覇帝なき侵略 レッドゾーンF）
-    const gs1 = brk && !gsBan ? ids.filter((id) => inHand(id) && hasGStrike(s0.cards[id].c)) : [];
+    const gsTexts = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c && !(s0.cards[b].seal || []).length).flatMap((b) => [s0.cards[b].c, ...(s0.cards[b].c.b || [])].map((f) => (f && f.e) || "")); // 手が空いた時の点検 1：場が与える G・ストライク
+    const gs1 = brk && !gsBan ? ids.filter((id) => inHand(id) && (hasGStrike(s0.cards[id].c) || gsGrantP1(gsTexts, s0.cards[id].c, parseFilter, (f, c) => matchFilter(f, c, "shield")))) : [];
     if (sb) ids.forEach((id) => sbGrpRef.current.set(id, ids));
     const sb1 = sb && !sbn.some((r) => r.all) ? ids.filter((id) => inHand(id) && sbackCards(s0, id).length) : [];
     if (!st1.length && !gs1.length && !sb1.length) return;
@@ -19029,6 +19042,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       </div>
                       <b style={{ display: "block", fontSize: 14, marginTop: 2, lineHeight: 1.35 }}>{srcName ? `《${srcName}》の効果` : "効果"}</b>
                       <div style={{ marginTop: 3 }}>{causeOf(fx, true)}</div>
+                      {(() => {
+                        // 見やすさの案 1：いま処理している能力の文（カードの文から1行）を出す
+                        const ln = effLineOf(srcCard, fx);
+                        return ln ? <div data-effline="1" style={{ marginTop: 4, fontSize: 11, lineHeight: 1.4, padding: "3px 6px", borderRadius: 6, borderLeft: `3px solid ${P.accent}`, background: P.card, color: P.sub }}>{ln}</div> : null;
+                      })()}
+                      {fx.i > 0 && hist.entries[hist.idx] && hist.entries[hist.idx].label && (
+                        // 見やすさの案 2：この効果で直前に行った処理を1行で出す（ログを開かなくても何が起きたか分かる）
+                        <div data-lastdone="1" style={{ marginTop: 3, fontSize: 11, color: P.text }}>✓ 直前：{String(hist.entries[hist.idx].label).slice(0, 60)}</div>
+                      )}
                     </div>
                   </div>
                   {shown.length > 1 && (
