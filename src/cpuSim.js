@@ -383,6 +383,7 @@ export function makeAgent(model = null, opt = {}) {
     };
     ctx.oLeth = ctx.olethal;
     if (opt.princ) ctx.princ = opt.princ;
+    if (opt.useJudge) ctx.useJudge = 1; // 使えるからといって使わない（cpu.js の useMerit）
     if (A.model) {
       ctx.rl = A.model;
       ctx.rlRec = A.recs;

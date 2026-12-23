@@ -26,7 +26,7 @@ import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
 const CpuReview = React.lazy(() => import("./CpuReview.jsx")); // 担当 cpurl：狙い（勝ち筋と計画）・判断の記録
 import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担当 cpurl：あなたのプレーをまねして学ぶ
-import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
+import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
 import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
@@ -14155,6 +14155,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       try {
         r.du = understandDeck(rows);
         r.dctx = deckCtx(r.du);
+        // 担当 cpurl：手札が少ないほど得なカード（手札N枚以下で〜）がデッキにある：手札を減らす得がある（使えるからといって使わない判断の例外）
+        r.handPay = rows.some((x) => x && x.c && HAND_PAY.test([...(x.c.a || []), x.c.e || ""].join("\n")));
         // 担当 cpurl：デッキの構築意図（src/build/buildIntent.js の intentOf。CPUと構築するで組んだデッキは保存した意図、ふつうのデッキは読み取る）。
         // 狙いの出発点（型・構え・切り札とその出し方・温存するカード）に使う。読みこみは遅れて（最初のターンは意図なしのこともある）
         const cards = rows.map((x) => ({ n: x.n, q: +x.q || 1 }));
@@ -14230,6 +14232,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       oblk: blkUp.length,
       oblkP: blkUp.reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のブロッカーのいちばん大きいパワー
       omax: ob.filter((x) => !x.nc).reduce((m, x) => Math.max(m, x.p || 0), 0), // 相手のクリーチャーのいちばん大きいパワー
+      ...(trainOn() && cpuFlags().usejudge ? { useJudge: 1 } : {}), // 担当 cpurl：「改善の提案」で入れた「使えるからといって使わない」（持ち主だけ）
+      handPay: !!r.handPay,
       ready,
       obig: ob.some((x) => x.n && ((x.p || 0) >= 6000 || (oppCard(x.n) && +oppCard(x.n).k >= 6))),
       // 打点が足りる：攻撃できるクリーチャーが相手のシールドより多い（「打点を多めに」なら、その分も）

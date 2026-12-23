@@ -18,5 +18,23 @@ ok(M.usesOf(lookup("Dr.富士山ッピング")).free === 1, "Dr.富士山ッピ�
 const rows = ["PP-「P」", "単騎連射 マグナム", "キャディ・ビートル"].map((n) => ({ n, q: 4, c: lookup(n) }));
 const m = M.metaFromGame({ rows, snap: { battle: [{ n: "Dr.富士山ッピング" }], mana: [{ n: "a" }, { n: "b" }], grave: [] }, pred: null, lookup, profiles: {}, decks: [] });
 ok(m.cards["PP-「P」"].hit >= 0.9 && m.cards["キャディ・ビートル"].hit >= 0.9, "マナより重いクリーチャーを見たら踏み倒しメタが刺さる");
+// 使えるからといって使わない（教え・スイッチ）
+const PL = await import(new URL("../src/cpuPolicy.js", import.meta.url).href);
+const C = await import(new URL("../src/cpu.js", import.meta.url).href);
+for (const t of ["cpuが除去対象がないのに除去札を意味もなく無駄撃ちし手札少なくてプランを組めなくなってるからそういうところを見直してほしい", "減らすメリットがある場合は使用してもいいから使えるからって考えないでプレイしないようにしてほしい"]) {
+  const P = PL.parsePolicy(t);
+  ok(P.items.some((x) => x.act.k === "useJudge") && !P.items.some((x) => x.act.k === "atk"), "教えを「使う得と持っておく得を比べる」1つに読む：" + JSON.stringify(P.items.map((x) => x.act)));
+}
+const rem = { n: "除去", tags: { removal: 1 }, cost: 3 };
+ok(!C.useMerit(rem, { oboard: 0, hand: 3 }), "相手のクリーチャーがいない除去は使わない");
+ok(!C.useMerit(rem, { oboard: 1, omax: 2000, hand: 3 }), "小さい相手だけで手札も少ない時は除去を撃たない");
+ok(C.useMerit(rem, { oboard: 1, omax: 2000, oblk: 1, hand: 3 }), "ブロッカーには撃つ");
+ok(C.useMerit(rem, { oboard: 1, omax: 7000, obig: true, hand: 2 }), "大きい相手には撃つ");
+ok(C.useMerit({ n: "ドロー", tags: { removal: 1, draw: 1 } }, { oboard: 0 }), "ほかの得（ドロー）があれば使う");
+ok(C.HAND_PAY.test("自分の手札が2枚以下なら、このクリーチャーを"), "手札が少ないほど得なカードを見つける");
+const pick = C.pickUse([{ id: 1, n: "除去", tags: { removal: 1 }, cost: 3, playable: true }], null, 4, [], { oboard: 1, omax: 1000, hand: 2, free: 3, useJudge: 1 });
+ok(pick === null, "スイッチがオンの時：意味のない除去は使わない");
+const pick2 = C.pickUse([{ id: 1, n: "除去", tags: { removal: 1 }, cost: 3, playable: true }], null, 4, [], { oboard: 1, omax: 1000, hand: 2, free: 3, useJudge: 1, handPay: true });
+ok(pick2 && pick2.n === "除去", "手札を減らす得があるデッキでは使う");
 console.log(ng ? `NG ${ng}件` : "OK cpu-lesson");
 process.exit(ng ? 1 : 0);
