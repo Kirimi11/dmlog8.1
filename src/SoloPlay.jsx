@@ -10,7 +10,7 @@ import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
 import { rvHoldOf, rvUnseen, isRvKey, rvWhere, rvLog } from "./fx/rvwait.js"; // 担当 rvwait：見せたカードの確認が終わるまで処理を止める
-import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1 } from "./fx/p1.js"; // 中途半端の点検
+import { untapCapP1, atkTimeRulesP1, gsBanP1, dynRulesP1, brkOneP1, xturnBanP1, teamWinP1, teamWinLineP1, civAddRulesP1, civAddOfP1, strigGiveP1, strigGraveNameP1, ttGrantP1, crossStaticP1, allCrossedPowP1, nobleCapP1, meteorCanP1, teamStaticP1, manaNumP1 } from "./fx/p1.js"; // 中途半端の点検
 import { seenOfSnap, metaFromGame, saveMeta, metaRole, metaWant, metaLogText } from "./cpuMeta.js"; // 担当 cpumeta
 import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
@@ -20595,7 +20595,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const jb = jobaOn(st, pay.mode); // 続き5：沸天混成 ジョバンセン・ガロウズ（呪文を唱える時、マナの数字を2に）
           const mz0 = !!(vs && oppSnap && oppSnap.mz0); // 続き6：相手の《悪魔世界ワルドバロム》（マナの数字が0）
           const og = originTwo(c.c, pay.mode); // 続き14：オリジナル〇〇（召喚する時、オリジンのマナの数字は2）
-          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : og && st.cards[m].up !== false && isOrigin(st.cards[m].c, og.w) ? og.n : 1), 0);
+          // 中途半端の点検 8：場のカードで変わるマナの数字（ジャガライガーV7・デトロイト・テクノ・ワイルド・サファリ・チャンネル・大喰の超人・ニバイ・ニバーイ・レオパルズ・ホーン）
+          const mnSrc = st.z.battle.filter((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && !(st.cards[b].seal || []).length).map((b) => st.cards[b].c);
+          const mnCtx = { grN: st.z.battle.filter((b) => st.cards[b] && st.cards[b].up !== false && st.cards[b].c && /GR/.test(st.cards[b].c.t || "")).length, typeN: new Set(st.z.mana.flatMap((m) => [st.cards[m].c, ...((st.cards[m].c && st.cards[m].c.b) || [])].flatMap((f) => String((f && f.t) || "").match(/クリーチャー|呪文|タマシード|城|フィールド|クロスギア|ウエポン|オーラ|フォートレス|鼓動|ルール・プラス/g) || []).map((x) => x.replace(/^.*クリーチャー$/, "クリーチャー")))).size };
+          const mnum = (m) => st.cards[m].up === false ? 1 : manaNumP1(mnSrc, { ...mnCtx, civs: mCivs(st, m) });
+          const paid = mz0 ? 0 : pay.chosen.reduce((n, m) => n + (crys && !st.cards[m].up ? crys : jb ? 2 : og && st.cards[m].up !== false && isOrigin(st.cards[m].c, og.w) ? Math.max(og.n, mnum(m)) : mnum(m)), 0);
           const short = cost - paid;
           const reds = pay.reds || [];
           const act = reds.find((r) => r.type === "act");
