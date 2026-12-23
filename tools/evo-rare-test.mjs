@@ -1,4 +1,5 @@
-// ソウル（H・M・E・K・W・B）：「(M)(M・ソウル)クリーチャー」を、文に「M・ソウル」の行があるクリーチャーだけにする
+// 珍しい進化：ソウル（H・M・E・K・W・B）：「(M)(M・ソウル)クリーチャー」を、文に「M・ソウル」の行があるクリーチャーだけにする
+import { deckEvoA14 } from "../src/fx/a14.js";
 import { parseFilter, matchFilter, evoInfo, evoMatch, soulTok } from "../src/effects.js";
 let ok = 0, ng = 0;
 const t = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) ok++; else { ng++; console.log("NG", name, JSON.stringify(got), "（ほしいのは", JSON.stringify(want), "）"); } };
@@ -14,5 +15,6 @@ const ogre = evoInfo({ n: "大神砕オーガ", t: "進化クリーチャー", e
 t("大神砕オーガ：Kソウル", evoMatch(ogre, K), true);
 t("大神砕オーガ：Wソウル", evoMatch(ogre, W), true);
 t("大神砕オーガ：ソウルなしは進化元にできない", evoMatch(ogre, N), false);
-console.log(`soul-test: OK ${ok} / NG ${ng}`);
+t("超無限GR進化（ガチャロボ）", (deckEvoA14({ n: "ガチャレンジ ガチャロボ", e: "超無限GR進化：カード1枚以上を超GRの上から選び、このクリーチャーをその上に重ねつつバトルゾーンに出す。(カードはすべて裏向きのまま、見ないで置く)" }) || {}).kind, "gr");
+console.log(`evo-rare-test: OK ${ok} / NG ${ng}`);
 if (ng) process.exit(1);

@@ -533,6 +533,8 @@ const isDream = (c) => /ドリーム・クリーチャー/.test((c && c.t) || ""
 const dreamBlocked = (s, id) => !!(s.cards[id] && isDream(s.cards[id].c) && s.z.battle.some((b) => b !== id && s.cards[b].up !== false && isDream(s.cards[b].c) && s.cards[b].n === s.cards[id].n));
 const isSpell = (c) => /呪文/.test((c && c.t) || "") && !/クリーチャー/.test((c && c.t) || "");
 
+// 超無限GR進化（ガチャレンジ ガチャロボ）：超GRの上から1枚以上を見ないで重ねる（進化元を選ぶ画面で枚数だけ選ぶ）
+const GR_EVO = { name: "超無限GR進化", from: "gr", hidden: true, opt: false, n: 1, many: true, cond: "カード", alts: [] };
 function CardBack({ w, label, onClick }) {
   return (
     <div
@@ -4993,6 +4995,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (e.kind !== "move" && e.kind !== "fx") return false;
     const s0 = live.current;
     const c = s0.cards[e.id].c;
+    if ((deckEvoA14(c) || {}).kind === "gr" && (s0.z.gr || []).length) { setEvo({ ...e, info: GR_EVO, chosen: [] }); return true; } // 超無限GR進化（効果・手で出す時も）
     const plan = deckEvoPlan(s0, deckEvoA14(c), deckEvoCount(c), isCreature, e.id);
     if (!plan || plan.pick) return false; // Mデッキ進化は手札から召喚する時だけ（効果で出すときは手で処理）
     const nm = s0.cards[e.id].n;
@@ -10277,6 +10280,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           change(`デッキ進化：山札の上は《${top ? s0.cards[top].n : "なし"}》（クリーチャーではない）ので、《${nm}》は手札に戻る`, tapM);
           return flash(`デッキ進化：山札の上がクリーチャーではないので、《${nm}》は出せません（手札に戻ります）`, 4000);
         }
+      } else if (de && de.kind === "gr") {
+        // 超無限GR進化（ガチャロボ）：超GRの上から1枚以上を、見ないで裏向きのまま下に重ねる（枚数だけ選ぶ）
+        if (!(s0.z.gr || []).length) {
+          change(`超無限GR進化：超GRにカードがないので、《${nm}》は出せない`, () => {});
+          return flash(`超無限GR進化：超GRにカードがないので、《${nm}》は出せません`, 4000);
+        }
+        setEvo({ id, kind: "use", to, mode, mana, alt: { ...(alt || {}) }, info: GR_EVO, chosen: [] });
+        return;
       } else if (de && de.kind === "pick") {
         const top = s0.z.deck.slice(0, de.n);
         if (!top.some((x) => isCreature(s0.cards[x].c))) {
@@ -22073,7 +22084,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 《{st.cards[id].n}》：{info.name}
               </div>
               <div style={{ fontSize: 12, marginTop: 2 }}>
-                {evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}
+                {info.hidden ? "超GRの上から何枚重ねるかを選んで出す（カードは裏向きのまま、見ないで置く）" : <>{evoZoneLabel(info, ZN)}の{info.cond || "クリーチャー"}を{info.many ? `${info.n || 1}体以上` : info.upTo ? `${info.n}体まで` : `${info.n}体`}選んで、その上に重ねて出す{info.opt ? "（重ねなくても出せる）" : ""}</>}
               </div>
               {evoRuleText(info) && <div style={{ fontSize: 11.5, marginTop: 2 }}>決まり：{evoRuleText(info)}</div>}
               {evoLineA14(st.cards[id].c) && <div style={{ fontSize: 10.5, color: P.sub, marginTop: 2 }}>カードの書き方：{evoLineA14(st.cards[id].c)}</div>}
@@ -22083,6 +22094,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   const on = chosen.includes(x);
                   const ok = okIds.includes(x);
                   const full = !on && !evoCanAdd(info, picks, pk(x));
+                  if (info.hidden) { const k = list.indexOf(x); return (
+                    <div key={x} data-evocand={on ? 0 : 1} onClick={() => setEvo({ ...evo, chosen: on && chosen.length === k + 1 ? list.slice(0, k) : list.slice(0, k + 1) })} style={{ position: "relative", cursor: "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4 }}>
+                      <CardBack w={52} label={`上から${k + 1}`} />
+                      {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{k + 1}</span>}
+                    </div>
+                  ); } // 超無限GR進化：見ないで上から何枚かを選ぶ（押した所までの枚数）
                   return (
                     <div key={x} data-evocand={ok && !on && !full ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       <CardImage card={st.cards[x].c} name={st.cards[x].n} img={st.cards[x].art} width={52} />

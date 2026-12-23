@@ -102,6 +102,7 @@ export function deckEvoA14(card) {
   if (!card || !card.e) return null;
   for (const l of String(card.e).normalize("NFKC").split("\n").map((x) => x.trim())) {
     let m;
+    if (/^超無限GR進化\s*[:：−\-―]\s*カード1枚以上を超GRの上から選び/.test(l)) return { kind: "gr", n: 1, text: "超GRの上から1枚以上を裏向きのまま（見ないで）下に重ねる" }; // ガチャレンジ ガチャロボ
     if (/^OMGデッキ進化\s*[:：−\-―]\s*自分の山札をシャッフルし、その1枚目を裏向きのまま/.test(l)) return { kind: "omg", n: 1, text: "山札をシャッフルし、1枚目を裏向きのまま下に重ねる" };
     if ((m = l.match(/^Mデッキ進化\s*[:：−\-―]\s*自分の山札の上から(\d+)枚を表向きにする。その中からクリーチャーを(\d+)体選び/))) return { kind: "pick", n: +m[1], pick: +m[2], text: `山札の上から${m[1]}枚を表向きにし、その中のクリーチャー${m[2]}体に重ねる（残りは墓地）` };
     if ((m = l.match(/^デッキ進化\s*[:：−\-―]\s*自分の山札の上から(\d+)枚目を(?:表向きにする|すべてのプレイヤーに見せる)。そのカードがクリーチャー(?:であれば|なら)、このクリーチャーをその上に重ねつつ/))) // 担当 evozone：自由の目紙は「なら」
