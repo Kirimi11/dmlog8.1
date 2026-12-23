@@ -7852,7 +7852,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       .filter((h, i) => s0.z.hand.findIndex((y) => s0.cards[y].n === s0.cards[h].n) === i)
       .map((h) => ({ h, o: oniEndOf(s0.cards[h].c) }))
       .filter(({ o }) => o && o.civs.every((v) => have.has(v)))
-      .map(({ h, o }) => mkEff(h, s0.cards[h].n, [{ k: "rev0", src: h, may: true, spell: true, name: s0.cards[h].n, text: o.text, label: "鬼エンド" }], "onien"));
+      .map(({ h, o }) => mkEff(h, s0.cards[h].n, [{ k: "rev0", src: h, may: true, spell: !o.tama, name: s0.cards[h].n, text: o.text, label: "鬼エンド" }], "onien"));
   };
   const oppAttack = () => {
     change("相手のクリーチャーが攻撃", (s) => (s.oppAtk = true));
@@ -11661,6 +11661,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "rev0": {
         // 革命0トリガー：山札の上から1枚目を表向きにし、条件に合う進化ではないクリーチャーなら出して、手札のこのクリーチャーをその上に置く
         const id = x.src;
+        if (x.label === "鬼エンド" && !x.spell) {
+          // 中途半端の点検 29：タマシード・クリーチャーの鬼エンド（一王二命三眼槍の封・鬼ヶ魔槍 ジャオウガ）：コストを支払わずに実行（召喚）する
+          if (zoneOf(s0, id) === "hand") doUse(id, "battle", "creature", [], { label: "鬼エンド", cost: 0 });
+          return [];
+        }
         if (x.spell) {
           // 呪文：コストを支払わずに唱える
           if (zoneOf(s0, id) === "hand") doUse(id, spellTo(s0.cards[id].c) === "shieldtop" ? "grave" : spellTo(s0.cards[id].c), "spell", [], { label: x.label || "革命0トリガー", cost: 0 });
@@ -19138,7 +19143,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ))}
                   {(() => {
                     const red = st.z.battle.reduce((n, b) => n + dddReduce(st.cards[b].c), 0);
-                    return uniqHand()
+                    // 中途半端の点検 29：《危険深淵 デンジャラス＝ジャック》「このクリーチャーの「D・D・D」を墓地から使ってもよい」
+                    const gDDD = st.z.grave.filter((g, i, arr) => st.cards[g] && st.cards[g].c && /(?:^|\n)このクリーチャーの「D・D・D」を墓地から使ってもよい/.test(String(st.cards[g].c.e || "").normalize("NFKC")) && arr.findIndex((x) => st.cards[x].n === st.cards[g].n) === i);
+                    return [...uniqHand(), ...gDDD]
                       .flatMap((h) => attackAbilities(st.cards[h].c).filter((a) => a.k === "ddd").map((a) => ({ h, a })))
                       .filter(({ a }) => !a.manaCivs || a.manaCivs.every((v) => st.z.mana.some((m) => mCivs(st, m).includes(v))))
                       .map(({ h, a }) => {
@@ -19156,7 +19163,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                                 D・D・D：{a.civs.join("")}({cost})を支払って実行{red || atkCost ? `（コスト${a.n}→${cost}）` : ""}
                               </div>
                             </div>
-                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost, anyCiv: a.civs.includes("無色") })} disabled={!dOk} style={sbtn(dOk)}>
+                            <button onClick={() => useCard(h, sp ? "grave" : "battle", sp ? "spell" : "creature", { label: "D・D・D", cost, anyCiv: a.civs.includes("無色"), ...(st.z.grave.includes(h) ? { fromZone: true } : {}) })} disabled={!dOk} style={sbtn(dOk)}>
                               {sp ? "唱える" : "召喚する"}
                             </button>
                           </div>

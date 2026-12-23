@@ -5131,7 +5131,7 @@ export function evoPowers(card) {
       const m = l.trim().match(/^シンカパワー\s*[:：]\s*この(?:クリーチャー|タマシード)が進化(?:元になる)?する時、(.*)$/) || l.trim().match(/^このクリーチャーが、(?:進化して出た時、または)?進化元になる時、(.*)$/);
       if (!m) continue;
       const text = m[1].replace(/この進化したクリーチャー/g, "このクリーチャー").replace(/進化した後、/g, "").replace(/進化の後、/g, "");
-      out.push({ text, steps: parseBody(text) });
+      out.push({ text, steps: parseBody(text.replace(/自分の手札を(\d)枚シールド化し、その後、自分のシールドを(\d)つ選んで手札に加える/g, "自分の手札を$1枚シールド化する。その後、自分のシールドを$2つ手札に加える")) }); // 中途半端の点検 29：エメラルの海幻
     }
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
