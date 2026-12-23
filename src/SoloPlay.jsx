@@ -7370,6 +7370,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         akzD.current = kD;
         zs.forEach((z, j) => { const g = 97900000 + ((keyRef.current + j) % 100000); effs.push(mkEff(z.w, z.n, [{ k: "ask", neg: false, text: `相手の《${hit.n}》の「出た時」の能力を、自分も使う`, g, src: z.w }, ...etbOf(hit).map((y) => ({ ...y, src: z.w, ig: y.ig || g }))], "oppenter", { name: hit.n, opp: true })); });
       }
+      // 並列 H（4）：《魔誕の斬将オルゲイト》「相手のターンに相手のクリーチャーが出て、その能力がトリガーした時、自分もその能力を使ってもよい」（各ターン1度の決まりはない。出たクリーチャーごと）
+      const ORG = /(?:^|\n)\s*相手のターンに相手のクリーチャーが出て、その能力がトリガーした時、自分もその能力を使ってもよい/;
+      const zo = vsTurn === "opp" ? mine.filter((m) => ORG.test(String(m.c.e || "").normalize("NFKC"))) : [];
+      if (zo.length)
+        ent.filter((e) => tops.includes(e.n)).map((e) => (cardDb ? findCard(cardDb, e.n) : null)).filter((oc) => oc && isCreature(oc) && etbOf(oc).length).forEach((oc, k) =>
+          zo.forEach((z, j) => { const g = 97950000 + ((keyRef.current + k * 7 + j) % 50000); effs.push(mkEff(z.w, z.n, [{ k: "ask", neg: false, text: `相手の《${oc.n}》の「出た時」の能力を、自分も使う`, g, src: z.w }, ...etbOf(oc).map((y) => ({ ...y, src: z.w, ig: y.ig || g }))], "oppenter", { name: oc.n, opp: true })); }),
+        );
     }
     if (effs.length) queue(effs);
   };
