@@ -143,9 +143,10 @@ export function fxa12Run(x, api) {
     }
     case "a12evoTop": {
       // 自分の進化クリーチャー（下にカードがあるもの）の一番上のカードだけを置き、すぐ下のカードが残る
-      const ids = s0.z.battle.filter((id) => s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
-      if (!ids.length) return api.flash("自分の進化クリーチャーはありません", 2500), [];
-      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}の一番上のカードをマナゾーンに置く`, (s) =>
+      // 中途半端の点検 C：self＝このクリーチャーだけ（超獣軍隊 フォックスリー「このクリーチャーの一番上のカードを手札に戻す」）
+      const ids = s0.z.battle.filter((id) => (!x.self || id === x.src) && s0.cards[id].up !== false && /進化/.test((s0.cards[id].c && s0.cards[id].c.t) || "") && (s0.cards[id].under || []).length);
+      if (!ids.length) return api.flash(x.self ? "下にカードがないので、一番上のカードだけを動かせません" : "自分の進化クリーチャーはありません", 2500), [];
+      api.change(`効果：${ids.map((id) => nm(s0, id)).join("")}の一番上のカードを${x.to === "hand" ? "手札に戻す" : "マナゾーンに置く"}`, (s) =>
         ids.forEach((id) => {
           const [next, ...rest] = s.cards[id].under || [];
           const at = s.z.battle.indexOf(id);

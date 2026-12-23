@@ -7643,6 +7643,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           else change(`攻撃の後：《${nm}》を${a.to === "grave" ? "破壊" : "手札に戻す"}`, (s) => place(s, id, a.to));
         });
     }
+    // 中途半端の点検 C：《超獣軍隊 フォックスリー》「このクリーチャーの攻撃の後、このクリーチャーの一番上のカードをバトルゾーンから自分の手札に戻してもよい」
+    if (opt.auto) { const L = live.current; const fw = L.cards[id]; if (fw && L.z.battle.includes(id) && fw.up !== false && fw.c && !(fw.seal || []).length && (fw.under || []).length && /(?:^|\n)このクリーチャーの攻撃の後、このクリーチャーの一番上のカードをバトルゾーンから自分の手札に戻してもよい/.test(String(fw.c.e || "").normalize("NFKC"))) queue([mkEff(id, fw.n, [{ k: "modes", n: 1, text: `攻撃の後：《${fw.n}》の一番上のカードを手札に戻すか（下のカードはバトルゾーンに残る）`, options: [{ text: "手札に戻す", steps: [{ k: "fxa", op: "a12evoTop", self: true, to: "hand", src: id }] }, { text: "戻さない", steps: [] }], src: id }], "atkend")]); }
     if (opt.auto) { const ae = s1AtkEnd(live.current, id, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", { id })); if (ae.length) queue(ae); } // 担当 s1：自分のクリーチャーの攻撃の終わりに（src/fx/s1.js）
     if (!opt.auto || !live.current.cards[id] || zoneOf(live.current, id) !== "battle") return;
     startFx(id, "atkend");
