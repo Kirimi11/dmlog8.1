@@ -7,6 +7,7 @@
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
 import { fcText } from "./fc.js"; // 全カード点検
+import { s4CostFB } from "./fb.js"; // 全カード点検 fb
 import { parseFilter, matchFilter } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC");
@@ -76,7 +77,8 @@ export function s4Repl(card) {
   const key = (card.n || "") + "\u0000" + card.e;
   if (cache.has(key)) return cache.get(key);
   const out = [];
-  for (const s0 of sentences(card)) {
+  for (const [i0, s0] of sentences(card).entries()) {
+    const once1 = /^この能力は、?各ターン1度しか使えない/.test(sentences(card)[i0 + 1] || ""); // 全カード点検 fb：真実の精霊ヴァルペキュラ・霊魂と怨念のドライバー（前は何度でも使えた）
     const civCost = s0.startsWith("【文明数以下】"); // 続き5：ラ・フランシス（倒れるクリーチャーのコストがマナの文明の数以下）
     const s = s0.replace(/^【文明数以下】/, "").replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, "") // 担当 常在2：ストラトバッグ
       .replace(/^(このクリーチャーが破壊される時、)(裏向きにして、?新しいシールドとして自分のシールドゾーンに置く。?)$/, "$1かわりに$2") // 中途半端の点検 29：鈍足の使徒アルナーシ（「かわりに」がない書き方）
@@ -101,12 +103,14 @@ export function s4Repl(card) {
     let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
     const dh = DEST.find(([r]) => r.test(body));
-    const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
+    const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once || once1, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
     if (dh) e.dest = { ...dh[1] };
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない
       if (/とどまる|トリガーしない|かわりに/.test(body)) continue;
-      e.cost = body;
+      const fx = s4CostFB(body); // 全カード点検 fb：裏返す・外す・タップするなど「手で処理」だった払い方
+      if (fx && fx.dest) e.dest = fx.dest;
+      else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = fx.after);
     }
     out.push(e);
   }
@@ -229,7 +233,7 @@ export function s4PreBreak(card) {
     const m = ss[i].match(/^(?:[^:：「」]{1,16}[:：]\s*)?(?:(自分の、?[^。]{1,40}?(?:があれば|がいれば))、)?このクリーチャーの各ブレイクの前に、(.+)$/);
     if (!m || /^相手のクリーチャーを1体破壊/.test(m[2])) continue;
     let out = (m[1] ? m[1].replace(/^自分の、/, "自分の") + "、" : "") + m[2];
-    for (let j = i + 1; j < ss.length && /^(?:それを唱えた後|こうして唱えた)/.test(ss[j]); j++) out += ss[j];
+    for (let j = i + 1; j < ss.length && /^(?:それを唱えた後|こうして唱えた|それをマナゾーンに置くか)/.test(ss[j]); j++) out += ss[j];
     return out;
   }
   return null;

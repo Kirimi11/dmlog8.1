@@ -233,6 +233,7 @@ export function b7Track(s, key, id, from, to, o, isCr) {
   if (o && o.cast && from !== "use") r.sp++;
   if (from === "hand" && to === "grave" && !(o && o.cast)) r.dc++;
   if (from === "deck" && to === "hand" && s.z && s.z.deck && s.z.deck[0] === id) r.dw = (r.dw || 0) + 1; // 続き12：引いた（ベニジシ・スパイダー）
+  if (from !== "shield" && to === "shield") r.si = (r.si || 0) + 1; // 全カード点検 fb：シールドゾーンに置かれた
   if (from === "deck" && to === "shield") r.dsh = (r.dsh || 0) + 1; // 続き12：山札から新しいシールドを加えた（反射の大地カプリコン）
 }
 // 一人回し：相手のシールドが減った時（ブレイク・効果）

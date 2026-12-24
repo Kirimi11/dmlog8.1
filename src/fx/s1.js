@@ -326,7 +326,7 @@ export function s1Watchers(card) {
   let raw = null;
   for (let li = 0; li < ls.length; li++) {
     const l0 = ls[li].replace(/^\s*[■●]\s*/, "").trim();
-    if (!/時、|終わりに、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || handledElsewhere(l0)) continue;
+    if (!/時、|終わりに、/.test(l0) || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0) || /^SC\s*[−\-ー―]/.test(l0) /* 全カード点検 fb：スペース・チャージは scAbilities が読む */ || handledElsewhere(l0)) continue;
     let l = l0;
     let pfx = "";
     let pm;

@@ -28,6 +28,7 @@ export function extra_d8(s0, ctx) {
   // 封印：「これに封印を6つ付け、その後、カードを1枚引く」「封印を3つ付ける」（禁断の鼓動・禁断クリーチャー・タマシード）
   if ((m = s.match(/^(?:(?:これ|このクリーチャー|このタマシード|この鼓動)に)?封印を(\d+)つ付け(る|、その後、カードを1枚引く)$/))) return [{ k: "sealself", n: +m[1], text: s.replace(/^封印を/, "このカードに封印を").replace(/、その後、カードを1枚引く$/, "る") }, ...(m[2] !== "る" ? [{ k: "draw", n: 1 }] : [])];
   // 「自分のターンのはじめに、このタマシードの封印を1つ墓地に置く」（覇王の頭蓋 髑髏魔城）
+  if (/^このArtifactに付けた封印を1つ、自分の山札の下に置く$/.test(s)) return [{ k: "fxd8", op: "unsealSelf", bot: true, text: "このArtifactに付けた封印を1つ、自分の山札の下に置く" }]; // 全カード点検 fb：Black Lotus
   if (/^このタマシードの封印を1つ墓地に置く$/.test(s)) return [{ k: "fxd8", op: "unsealSelf", text: "このタマシードの封印を1つ墓地に置く" }];
   // このカード自身を動かす
   if (/^これを自分の墓地から山札の上に置いてもよい$/.test(s)) return [{ k: "self", to: "deck", bottom: false, tap: false, may: true }];
@@ -209,7 +210,10 @@ export function fxd8Run(x, api) {
   switch (x.op) {
     case "unsealSelf": {
       if (!sc || !(sc.seal || []).length || !s0.z.battle.includes(src)) return [];
-      return api.unsealOne(src, undefined, "") || [];
+      const s1 = sc.seal[0];
+      const r = api.unsealOne(src, undefined, "") || [];
+      if (x.bot) api.change(`外した封印を山札の下に置く`, (s) => void (s.z.grave.includes(s1) && api.place(s, s1, "deck", { bottom: true, noExl: true }))); // 全カード点検 fb：Black Lotus
+      return r;
     }
     case "exlGrave": {
       const ex = ((sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id));
