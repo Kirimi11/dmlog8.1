@@ -115,6 +115,7 @@ const waitSnap = async (S, n) => { for (let i = 0; i < 30; i++) { const b = (S()
 const count = () => (w.__dmlogSweepLog || []).filter((e) => e.src === X).length;
 const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n").replace(/（[^）]*）/g, "").split("\n");
 // 試す型：［名前, 文の形, カードを置く側, 置き方, 動かし方］
+const ER = {};
 const T = [
   ["batkW", /バトルに勝った時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", W, { tap: true }); }); const b = await waitSnap(SA, W); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === W))); } }; }],
   ["batkL", /バトルに負けた時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
@@ -140,6 +141,23 @@ const T = [
   ["oShIn", /カードが相手のシールドゾーンに置かれた時|相手のカードがシールドゾーンに加えられた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: () => { SA().change("点検：山札の上をシールドへ", (s2) => { s2.z.shield.push(s2.z.deck.shift()); }); } }; }],
   ["oTurnDraw", /相手が自身のターンに最初のカードを引いた時|いずれかのプレイヤーが自身のターンに最初のカードを引いた時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, () => {}); await tick(1500); return { ...{}, go: () => { SA().endTurn(); } }; }], // 12-24 夜：相手のターンのはじめのドロー（自分のターンを終えて、相手のターンへ）
   ["oTurnStart", /(?:^|、|:|：|または)相手のターンのはじめに、/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", W); p("battle", W); }); await tick(1500); return { ...{}, go: () => { SA().endTurn(); } }; }], // 12-24 夜：相手のターンのはじめに（自分の場のカード）
+  // 12-24 夜：相手の「クリーチャーが出る時、かわりに〜に置く」（キャディ・ビートルなど）。A がクリーチャーを出し、出なかったことで何も働かないかを見る
+  ["oEnterRepl", /(?:出る|出す)時、[^。\n]{0,60}かわりに/, "B", async () => {
+    const ERC = process.env.ERC || "アクア・ハルカス";
+    await fresh(SB, (p) => { p("battle", "__X"); p("battle", "ファニー・クロウラー"); p("battle", "ガンリキ・インディゴ・カイザー"); });
+    await fresh(SA, (p) => { p("battle", "アクア・ベララー"); p("hand", ERC); if (process.env.ERBASE) p("battle", process.env.ERBASE); });
+    SA().change("点検：マナを2枚に", (s) => { s.z.mana = s.z.mana.slice(0, 2); });
+    await waitSnap(SA, CUR); await tick(1200);
+    return { ...{}, go: () => { const L0 = SA().live.current; const h = L0.z.hand.find((y) => L0.cards[y].n === ERC); ER.id = h; ER.h0 = SA().hist.entries.length; ER.hb0 = SB().hist.entries.length; const GO = process.env.ERGO || "use";
+      if (GO === "use") SA().useCard(h, "battle", "creature", { label: "点検", cost: 0 });
+      else if (GO === "put") SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" }));
+      else if (GO === "evo") { const b0 = L0.z.battle.find((y) => L0.cards[y].n === process.env.ERBASE); ER.base = b0; SA().useCard(h, "battle", "creature", { label: "点検", cost: 0, evoDone: true, evo: [b0] }); }
+      else if (GO === "inv") { const b0 = L0.z.battle.find((y) => L0.cards[y].n === process.env.ERBASE); ER.base = b0; SA().attack(b0, "player"); try { SA().useAtk(h, "invade"); } catch (e) { ER.pressed = ["err " + e.message]; } }
+      else if (GO === "atk") { const b0 = L0.z.battle.find((y) => L0.cards[y].n === process.env.ERBASE); ER.base = b0; SA().attack(b0, "player"); setTimeout(async () => { for (let i = 0; i < 8; i++) { const bt = btnsOf(A.el).find((x) => /侵略|革命チェンジ/.test(x.textContent) && !/しない|使わない/.test(x.textContent)); if (bt) { click(bt); ER.pressed = (ER.pressed || []).concat(bt.textContent.trim().slice(0, 30)); } await tick(300); const bt2 = btnsOf(A.el).find((x) => new RegExp(ERC.slice(0, 4)).test(x.textContent)); if (bt2 && i > 0) { click(bt2); } await tick(300); } }, 600); }
+      else if (GO === "mek") { SA().change("点検：山札の上に置く", (s) => { s.z.hand = s.z.hand.filter((y) => y !== h); s.z.deck.unshift(h); }); SA().queue([SA().mkEff(L0.z.battle[0], "点検：山札の上を見て出す", [{ k: "look", n: 1, may: false }, { k: "pick", from: "look", n: 1, upTo: false, may: true, to: "battle", f: {}, cond: "点検" }, { k: "rest", to: "deck", bottom: true }], "point")]); setTimeout(() => { try { SA().fxDo([h]); } catch { /* なし */ } }, 900); }
+      else if (GO === "grave") { SA().change("点検：墓地に置く", (s) => { s.z.hand = s.z.hand.filter((y) => y !== h); s.z.grave.push(h); }); SA().queue([SA().mkEff(L0.z.battle[0], "点検：墓地から出す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, cond: "点検" }], "point")]); setTimeout(() => { try { SA().fxDo([h]); } catch { /* なし */ } }, 900); }
+    } };
+  }],
   ["oDraw2", /相手がカードを(\d+)枚引いた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: () => { SA().draw(2); } }; }],
   ["oPutG", /手札以外(?:のどこからでも|から)(?:バトルゾーンに)?出た時|召喚以外の方法で|コストを支払わずに(?:クリーチャー|エレメント)?を?(?:バトルゾーンに)?出(?:し)?た時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("grave", ATK); }); await tick(1500); const g = SA().live.current.z.grave.slice(-1)[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(g, { to: "battle", from: "grave" })); } }; }],
   // 12-24 夜：相手が選んだ時：相手の画面から「このクリーチャーを選んでタップする」効果を送る（効果の送り方は SoloPlay の vsOact と同じ）
@@ -174,7 +192,8 @@ for (const n of names.slice(FROM, TO)) {
   const ls = lines(card); const r = { n, t: {}, e: {} };
   { const sw = subjOf(ls.map((l) => l.replace(/^[^、。]{1,12}[：−-]/, ""))); SUBA = sw ? pickSub(sw, 1000) : null; if (sw && !SUBA) r.t.subj = "nofit"; }
   for (const [key, rx, side, run] of T) {
-    const ex = ls.filter((l) => rx.test(l) && !/かわりに/.test(l)).length; if (!ex) continue;
+    const ex = ls.filter((l) => rx.test(l) && (key === "oEnterRepl" || !/かわりに/.test(l))).length; if (!ex) continue;
+    if (process.env.ONLYK && key !== process.env.ONLYK) continue;
     if (key === "block" && !/ブロッカー/.test(ls.join("\n"))) { r.t[key] = "noblocker"; continue; }
     if (/^o(?:BatW|BatL|Unblk|Blocked|Atkd)$/.test(key) && !SUBA) continue;
     if (process.env.ONLYO && !/^o(?:BatW|BatL|Unblk|Blocked|Atkd)$/.test(key)) continue;
@@ -195,6 +214,7 @@ for (const n of names.slice(FROM, TO)) {
       const ok = await settle(o);
       await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      if (key === "oEnterRepl") { const LA = SA().live.current, LB = SB().live.current; const zn = Object.keys(LA.z).find((z) => LA.z[z].includes(ER.id)) || "gone"; const effA = (w.__dmlogSweepLog || []).filter((e) => e.src !== X && e.kind !== "point").map((e) => `${(LA.cards[e.src] || LB.cards[e.src] || {}).n || e.src}:${e.kind}`); r.er = { zone: zn, base: ER.base ? [Object.keys(LA.z).find((z) => LA.z[z].includes(ER.base)), (LA.cards[ER.base] || {}).n, (LA.cards[ER.base] || {}).tap] : null, pressed: ER.pressed, btns: btns(A.el).slice(-8), effs: effA, histA: SA().hist.entries.slice(ER.h0).map((e) => e.label.slice(0, 90)), histB: SB().hist.entries.slice(ER.hb0).map((e) => e.label.slice(0, 90)), sumd: LA.cards[ER.id] && LA.cards[ER.id].sumd, sumN: LA.sumN, entCnt: LA.entCnt }; r.t[key] = zn !== "battle" && !effA.length ? 1 : 0; }
       if (key === "bpow") { const LB = SB().live.current; r.t[key] = LB.z.grave.some((g) => LB.cards[g] && LB.cards[g].n === MID) && SA().live.current.z.battle.includes(X) ? 1 : 0; } // パワーを下げて勝てたか（バトルの計算の中で処理するので、待機の数では見ない）
       { const L0 = (side === "A" ? SA : SB)().live.current; const zn = Object.keys(L0.z).find((z) => L0.z[z].includes(X)) || "gone"; (r.z = r.z || {})[key] = zn + (L0.cards[X] && L0.cards[X].tap ? ":tap" : ""); }
       if (process.env.LOGS) (r.l = r.l || {})[key] = [(w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`), SA().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), SB().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), w.__dmlogVsMsgs, (() => { try { const e = (side === "A" ? SA : SB)().effFor(X, "unblk"); return e ? e.steps.map((y) => y.k) : null; } catch (er) { return String(er.message); } })(), (side === "A" ? SA : SB)().live.current.z.battle];

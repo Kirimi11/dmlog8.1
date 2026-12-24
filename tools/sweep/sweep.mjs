@@ -431,10 +431,11 @@ for (const n of names) {
       ["mRyuUntap", /(?:^|、)自分のドラゴンがアンタップした時/, null],
       ["mKaihou", /(?:^|、)このクリーチャーが禁断解放した時/, null],
       ["mRitDes", /(?:^|、)クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら/, null],
+      ["mEnterReplSelf", /^(?:ドラゴンではない)?(?:クリーチャー|エレメント)が(?:手札以外から)?出る時、[^。]{0,20}かわりに|^プレイヤーが召喚以外の方法でクリーチャーを出す時、[^。]{0,20}かわりに/, null],
       ["mDragEnt", /(?:^|、)自分のドラグハートを(?:バトルゾーンに)?出した時/, async () => { HCRC = withText("不滅槍 パーフェクト"); }],
     ];
     for (const [key, re, fn, z0] of T) {
-      const n0 = nmL(re); if (!n0) continue;
+      const n0 = key === "mEnterReplSelf" ? allTx2(card).split("\n").filter((l) => re.test(l.replace(/^[^、。:：]{1,14}[:：]/, "").trim())).length : nmL(re); if (!n0) continue;
       // 12-24 夜：クロスギア・城・オーラ（付ける・外す）
       if (key === "mXgEnt") { const self = /クロスギア/.test(card.t || ""); HCRC = self ? null : withText("イモータル・ブレード"); await tryT(key, self ? "hand" : zoneOfX(), null, () => S().queue(S().selfPutOut(self ? X : hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }
       if (key === "mCastle") { HCRC = withText("ハッスル・キャッスル"); await tryT(key, zoneOfX(), null, () => S().change("点検：城で要塞化", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.battle.push(hcr); s2.cards[hcr] = { ...s2.cards[hcr], fort: base.shield[0] }; }), null, null, "*", n0); HCRC = null; continue; }
@@ -487,6 +488,19 @@ for (const n of names) {
         continue;
       }
       if (key === "mRitDes") { const ZM = withText("滅亡の起源 零無"); await tryT(key, "battle", null, () => S().change("点検：零無を置いて3体破壊", (s2) => { s2.cards.zm1 = { id: "zm1", n: ZM.n, c: ZM, tap: false, up: true, under: [], zm: true }; s2.z.battle.push("zm1"); s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.battle.push(hcr); }), null, async () => { await tick(100); S().change("点検：3体破壊", (s2) => { for (const b of [base.battle[0], base.battle[1], hcr]) { s2.z.battle = s2.z.battle.filter((y) => y !== b); s2.z.grave.push(b); } }); await tick(600); }, "*", n0); continue; }
+      if (key === "mEnterReplSelf") { // 12-24 夜：自分の場の「（お互いの）クリーチャーが出る時、かわりに〜」：墓地から出す。出ないで、出た時も働かないか
+        try {
+          HCRC = withText("アクア・ハルカス");
+          await reset(card, "battle");
+          await act(async () => { S().change("点検：墓地へ", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.grave.push(hcr); }); await sleep(20); });
+          await fxRun("点検：墓地から出す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, cond: "点検" }], hcr);
+          await tick(500);
+          const L0 = S().live.current; const zn = Object.keys(L0.z).find((z) => L0.z[z].includes(hcr));
+          const effs = (w.__dmlogSweepLog || []).filter((e) => e.src === hcr);
+          (r.e = r.e || {})[key] = 1; r.t[key] = zn !== "battle" && !effs.length ? 1 : 0; r.erz = zn;
+        } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
+        HCRC = null; continue;
+      }
       if (key === "mAuraOff") { await tryT(key, "battle", null, () => {}, { aura: base.battle[1] }, async () => { await fxRun("点検：破壊", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], base.battle[1]); }, "*", n0); continue; }
       if (key === "mDragEnt") { HCRC = withText("不滅槍 パーフェクト"); await tryT(key, zoneOfX(), null, () => S().queue(S().selfPutOut(hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }
       await tryT(key, z0 || zoneOfX(), null, () => {}, null, async () => { await fn(); }, "*", n0);

@@ -71,6 +71,16 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     const m9 = fs.existsSync(res + "9") ? JSON.parse(fs.readFileSync(res + "9", "utf8").split("\n")[0] || "{}") : {};
     ok(m9.t && m9.t.oTapped === 1 && m9.z && m9.z.oTapped === "battle", "獣軍隊 シュパック：相手の効果でタップされたら、自分のクリーチャーをすべてアンタップ（前は働かなかった）");
     try { fs.unlinkSync(res + "9"); } catch { /* なし */ }
+    // 12-24 夜：「出る時、かわりに〜に置く」（ゆうた：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
+    const er = (name, env) => { spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: name, OUT: res + "10", SLOW: "1", ONLYK: "oEnterRepl", ...env }, timeout: 300000 }); const m = fs.existsSync(res + "10") ? JSON.parse(fs.readFileSync(res + "10", "utf8").split("\n")[0] || "{}") : {}; try { fs.unlinkSync(res + "10"); } catch { /* なし */ } return m; };
+    const c1 = er("キャディ・ビートル", { ERGO: "use" });
+    ok(c1.t && c1.t.oEnterRepl === 1 && c1.er && c1.er.zone === "mana" && c1.er.sumd == null, "キャディ・ビートル：召喚したクリーチャーはマナへ。出た時・相手の「召喚した時」・自分の「出た時」の見はりは働かず、召喚の印もつけない");
+    const c2 = er("ベイB セガーレ", { ERGO: "use" });
+    ok(c2.er && c2.er.zone === "mana" && !(c2.er.effs || []).some((x) => /creature|oppuse|entero|oppenter/.test(x)), "ベイB セガーレ：マナへ置いたクリーチャーの出た時・相手の「召喚した時」が働かない（前は出た時が残っていた）");
+    const c3 = er("キャディ・ビートル", { ERGO: "evo", ERC: "獣軍隊 パインJr.", ERBASE: "ハッチッチ" });
+    ok(c3.er && c3.er.zone === "mana" && c3.er.base && c3.er.base[0] === "battle" && !(c3.er.effs || []).length, "進化クリーチャーが出なかったら、進化元はバトルゾーンに残り、シンカパワーも働かない");
+    const c4 = er("キャディ・ビートル", { ERGO: "inv", ERC: "獣軍隊 パインJr.", ERBASE: "ハッチッチ" });
+    ok(c4.er && c4.er.zone === "mana" && c4.er.base && c4.er.base[0] === "battle", "侵略で重ねるクリーチャーも置き換えを受け、重ねない（前は置き換えを見ずに重ねていた）");
   }
   for (const f of ["4", "5", "5.log"]) try { fs.unlinkSync(res + f); } catch { /* なし */ }
 }
@@ -89,12 +99,13 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
 }
 // 12-24 夜：能力を使う流れ（D・D・D・キリフダッシュ・ビビッドロー・無月の門・BR）・EXライフ・禁断解放・破壊の儀（ONLY=misc）
 {
-  const NM = ["仙界の闘神将 ムロク", "勝熱百覇 モモキングReVo", "回転者 シャッセロアー", "ストロング・ゲドー 卍", "テン★カッツ", "つぶやきブルーバード", "勝次逆夢 スコラッシュ“覇嵐”", "伝説の禁断 ドキンダムX", "破壊の儀"];
+  const NM = ["親愛なる友 アリス", "仙界の闘神将 ムロク", "勝熱百覇 モモキングReVo", "回転者 シャッセロアー", "ストロング・ゲドー 卍", "テン★カッツ", "つぶやきブルーバード", "勝次逆夢 スコラッシュ“覇嵐”", "伝説の禁断 ドキンダムX", "破壊の儀"];
   const run = (neg) => { spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: NM.join(","), OUT: res + "7", ONLY: "misc", ...(neg ? { NEGVIA: "1" } : {}) }, timeout: 200000 }); const rows = fs.existsSync(res + "7") ? fs.readFileSync(res + "7", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []; try { fs.unlinkSync(res + "7"); } catch { /* なし */ } return (n) => (rows.find((x) => x.n === n) || { t: {} }).t; };
   const g = run(false);
   ok(g("仙界の闘神将 ムロク").mViaDDD === 1 && g("勝熱百覇 モモキングReVo").mViaKiri === 1 && g("回転者 シャッセロアー").mViaVivid === 1, "D・D・D・キリフダッシュ・ビビッドローで出した時");
   ok(g("ストロング・ゲドー 卍").mMugetsu === 1 && g("テン★カッツ").mMugetsu === 1, "無月の門：魔導具を出した時・無月の門を使った時");
   ok(g("つぶやきブルーバード").mBR === 1, "つぶやきブルーバード：BR能力をもう一度");
+  ok(g("親愛なる友 アリス").mEnterReplSelf === 1, "親愛なる友 アリス：自分の場のカードの「出る時、かわりに手札へ」も、出た時が働かない");
   ok(g("勝次逆夢 スコラッシュ“覇嵐”").mExl === 1 && g("伝説の禁断 ドキンダムX").mKaihou === 1 && g("破壊の儀").mRitDes === 1, "EXライフ・禁断解放・破壊の儀");
   const n = run(true);
   ok(n("仙界の闘神将 ムロク").mViaDDD === 0 && n("勝熱百覇 モモキングReVo").mViaKiri === 0 && n("回転者 シャッセロアー").mViaVivid === 0, "ふつうに出した時は「〜によって出た時」は働かない");
