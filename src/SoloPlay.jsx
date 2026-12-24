@@ -47,6 +47,8 @@ import { princCtx, princFx, summarizeGame, recordGameSummary } from "./cpuPrinci
 import { ttTags } from "./cpuTopTier.js"; // 担当 cpurl：TopTier の動画から学んだ考え方（先ドロー・後攻のシールド減らし）
 import CpuChat, { CpuChatButton, AskModeSwitch } from "./CpuChat.jsx";
 import CpuAiPanel from "./CpuAi.jsx"; // 担当 cpurl
+import { AutoMarks, UseTag } from "./PlayMarks.jsx";
+import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
 import { s4Repl, s4Hit, s4CostText, s4BreakTo, s4CipLock, s4LoseOnLeave, s4Ignore, s4Ignored, s4PreBreak } from "./fx/s4.js"; // 担当 s4：置換効果
 import { s7Rules, s7Repl, s7Fits, s7ByOk, s7CondAll, s7EvNotes, s7Notes, s7Auto } from "./fx/s7.js"; // 担当 s7：制限と置換（W4）
@@ -1291,6 +1293,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppDesRef = useRef(null); // 担当 zeron：このターンに破壊された相手のクリーチャーの数 { k, n }（破壊の儀）
   const nergalChkRef = useRef(null); // 並列 F：ネルガルザーク（nergalChk）
   const oppDesFxRef = useRef(null); // 担当 zeron：相手のクリーチャーが破壊された分を数えて、破壊の儀を待機に入れる（最新の関数）
+  const autoPendRef = useRef([]); // 案3（12-24）：自動で決めたこと [{ w: 何を, p: [選んだカード], c: [選べたカード] }]。次の操作のログの行に付ける
+  const autoNote = (w, p, c = []) => { if (!cpuMode) autoPendRef.current = [...autoPendRef.current, { w, p, c }].slice(-6); };
   const belManRef = useRef(null); // 並列 H：ベルフェギウス（手でアンタップしたカード）
   const oppHyFxRef = useRef(null); // 並列 H：相手の超次元ゾーンにカードが置かれた時（テレポートゾーン）
   const oppDestRef = useRef("");
@@ -1385,6 +1389,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [reviewId, setReviewId] = useState(""); // 担当 cpurl：対戦後の振り返り
   const startingRef = useRef(false);
   const [roomRec, setRoomRec] = useState([]); // この部屋での対戦の結果 [{ k, win, reason, turn, first, myDeck, oppDeck, saved }]
+  const [replN, setReplN] = useState(null); // 案5：「かわりに」の知らせ { n, ls, opp, key }
   const [splash, setSplash] = useState(null); // 勝ち負けを大きく出す { win, text, key }
   const [deckPick, setDeckPick] = useState(false); // 待合画面でデッキを選び直している
   const [copied, setCopied] = useState(false);
@@ -1850,6 +1855,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 // 新しく増えた「《X》を使う／唱える」は、相手が使ったカードとして大きく出す
                 const fresh = lg.filter((x) => !known.has(x.i + "\u0001" + x.l) && x.i > (prev.length ? prev[prev.length - 1].i - 1 : -1));
                 const play = [...fresh].reverse().map((x) => x.l.match(/^(アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|S・バック：|サバキZ：)?《([^》]+)》を(?:[^《]*?で)?(?:使う|唱える|コストを支払わずに召喚|出す)/) /* 12-24：S・バック・サバキZ・S・トリガーで出したタマシードなども、相手の画面で大きく出す */).find(Boolean);
+                if (prev.length && !cpuMode) { const rp = fresh.map((x) => replOf(x.l, true)).filter(Boolean).pop(); if (rp) setReplN(rp); }
                 if (play && prev.length) setOppPlay({ n: play[2], how: (play[1] || "").replace(/：$/, ""), key: Date.now() });
                 return [...prev.filter((x) => x.i < lo), ...lg].filter((x) => x.i <= hi);
               });
@@ -1882,6 +1888,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [vs && vs.room, vs && vs.seat]);
+  useEffect(() => {
+    if (!replN) return;
+    const t = setTimeout(() => setReplN((x) => (x === replN ? null : x)), 4500);
+    return () => clearTimeout(t);
+  }, [replN]);
   useEffect(() => {
     if (!oppPlay) return;
     const t = setTimeout(() => setOppPlay(null), 4000);
@@ -2128,6 +2139,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
   };
   const flash = (m, ms = 2000) => {
+    const rp = cpuMode ? null : replOf(m); // 案5：置きかわった効果は、いつもカードの絵つきの帯で知らせる
+    if (rp) return setReplN(rp);
     setMsg(m);
     setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms);
   };
@@ -2580,6 +2593,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.cards[id] = { ...x, kndn: 1, seal: sl };
     });
     let label = label0;
+    if (belBack.length) autoNote("アンタップさせない（アンタップすると破壊されるので）", belBack);
     if (belBack.length) label += `（《死皇帝ベルフェギウス》：アンタップすると破壊されるので、${belBack.map((x) => `《${x}》`).join("")}はアンタップさせない。手でアンタップすると破壊）`;
     if (skBack) label += `（相手の《爆藍月 スケルハンター》の効果で、ターンのはじめ以外はアンタップしない：${skBack}体）`;
     if (sbBack.length) label += `（シールドゾーンにカードを置けない・置くかわりに別のゾーンへ：${sbBack.length}枚）`;
@@ -2811,9 +2825,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if ((n.atk && zoneOf(n, n.atk.id) !== "battle") || (vsWaitRef.current && vsWaitRef.current.id && zoneOf(n, vsWaitRef.current.id) !== "battle")) atkCheck();
     loopTrack(label, n);
+    const autoM = autoPendRef.current; // 案3：自動で決めたことを、この操作の行に付ける
+    autoPendRef.current = [];
     if (h2Only) return void setHist((h) => ({ ...h, entries: h.entries.map((e, j) => (j === h.idx ? { ...e, st: n } : e)) })); // 担当 handes2：止めただけの動きは、いまの操作の盤面に入れる（ログの行は足さない）
     setHist((h) => {
-      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now(), ...ub }, histMax()); // 12-24：一手戻す時に、その操作の前の処理の途中（選ぶ画面・待機中の効果・S・トリガーの宣言）にも戻れるよう、操作の前の状態を覚える // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
+      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now(), ...(autoM.length ? { auto: autoM } : {}), ...ub }, histMax()); // 12-24：一手戻す時に、その操作の前の処理の途中（選ぶ画面・待機中の効果・S・トリガーの宣言）にも戻れるよう、操作の前の状態を覚える // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
     });
   };
   // ループの検出：自分の盤面（ゾーンの中身と並び・タップ・表裏・重なり）の指紋を操作ごとに覚え、
@@ -4190,6 +4206,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (pay.k === "graveBottom") {
           if (s.z.grave.length < pay.n) continue;
           const g = [...s.z.grave].sort(() => Math.random() - 0.5).slice(0, pay.n);
+          autoNote("山札の下に置く墓地のカード（ランダム）", g.map((y) => s.cards[y].n), s.z.grave.map((y) => s.cards[y].n));
           g.forEach((gid) => place(s, gid, "deck", { bottom: true, noExl: true }));
           s.exlMsg = [...(s.exlMsg || []), `《${nm}》は離れるかわりに、墓地のカード${pay.n}枚を山札の下へ（置換効果）`];
           return true;
@@ -4349,9 +4366,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 続き6：《囚われのパコネコ》「このクリーチャーがバトルを始める時、自分の他のドリームメイトをかわりにバトルさせてもよい」（パワーが一番大きいドリームメイトが、これより大きい時に使う）
     const pkw = s7Live(s0.cards[myId]) && (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルを始める時、バトルゾーンにある自分の他のドリームメイトをかわりにバトルさせてもよい/) ? "ドリームメイト" : (String(vc.e || "").normalize("NFKC").match(/このクリーチャーがバトルする時、かわりに自分の([^、。]{1,12}?)クリーチャーにバトルさせてもよい/) || [])[1]); // 続き14：ムーンベル シアン（超化獣）
     if (pkw) {
-      const alt = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x))[0];
+      const altC = s0.z.battle.filter((b) => b !== myId && s0.cards[b].up !== false && s0.cards[b].c && isCreature(s0.cards[b].c) && matchFilter({ word: pkw }, s0.cards[b].c, "battle")).sort((x, y) => gPow(y) - gPow(x)); // パワーのいちばん大きいもの
+      const alt = altC[0];
       if (alt && (cpuMode ? gPow(alt) > gPow(myId) : window.confirm(`《${s0.cards[myId].n}》の効果：かわりに《${s0.cards[alt].n}》（パワー${gPow(alt)}）にバトルさせますか？`))) {
         setTimeout(() => flash(`《${s0.cards[myId].n}》の効果で、かわりに《${s0.cards[alt].n}》がバトルします`, 4000), 60);
+        autoNote("かわりにバトルするクリーチャー（パワーがいちばん大きいもの）", [s0.cards[alt].n], altC.map((b) => s0.cards[b].n));
         return alt;
       }
     }
@@ -10041,6 +10060,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!pk) return;
       dn = s.cards[pk.h].n;
       cr = pk.cr;
+      autoNote("捨てる手札（コストのいちばん小さいもの）", [dn], hs.map((x) => s.cards[x.h].n));
       place(s, pk.h, "grave");
       if (cr && s.z.battle.includes(id)) s.tmp = [...(s.tmp || []), { id, text: "バトル中、このクリーチャーのパワーを+5000する", until: "turn", power: 0, kws: [], bplus: 0, ref: wt, srcName: s0.cards[wt].n, n: 1, btEnd: true }];
     });
@@ -11408,6 +11428,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", bottom: false, tap: false, f: { max: k0, min: k0, word: "ジョーカーズ" }, cond: `コスト${k0}のジョーカーズ・カード` }], text: `《${name}》を止めるため、コスト${k0}のジョーカーズ・カードを1枚、手札から捨てる` }, `相手の《${ob[ji].n}》`, null);
       }
     }
+    if (igBy && /^相手の.*(メテオバーン|ノーン|捨てた)/.test(igBy)) autoNote("相手が使うかどうか（使えるので使うことにした）", [igBy.replace(/^相手の/, "").replace(/[《》]/g, "")]);
     if (igBy) {
       flash(`${igBy}の効果で、《${name}》の${mode === "spell" ? "呪文の効果" : "能力"}は無視されます`, 4000);
       if (mode === "creature") mainEffs.length = 0;
@@ -11842,6 +11863,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ents.length) {
         flash(`相手の《${ob[ki].n}》：「ノーン!!」と叫んで破壊され、${ents.map((e) => `《${e.name}》`).join("")}の出た時の能力はトリガーしない`, 4000);
         list = list.filter((e) => !ents.includes(e));
+        autoNote("相手が使うかどうか（コスト5以上のクリーチャーなので使うことにした）", [ob[ki].n]);
         vsOact({ k: "oact", who: "me", zone: "battle", n: 1, to: "grave", text: `《${ob[ki].n}》の効果：かわりにこのクリーチャーを破壊する` }, `相手の《${ob[ki].n}》`, [ki]);
         if (!list.length) return list;
       }
@@ -12904,7 +12926,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const crOnly = x.from === "battle" && /クリーチャー/.test(`${x.cond || ""}${x.text || ""}${(x.f && x.f.type) || ""}`); // クリーチャーではないカード（フィールド・禁断の鼓動など）は対象外
         let ids = pextKeep(s0, s0.z[x.from].filter((id) => matchFilter(fA, s0.cards[id].c, x.from) && (!x.upOnly || s0.cards[id].up) /* 319：表向きのシールドだけ */ && (!x.newT || s0.cards[id].bt === s0.turn) && (!crOnly || isCreature(s0.cards[id].c)) && pwOk(id) && !(x.f && x.f.other && id === x.src) && tapOk(s0, id, x.tapf || (x.f && x.f.tapS)) && (!x.only || x.only.includes(id))), x.f);
         // 「相手は自分のシールドを2つ選ぶ」：相手が見ないで選ぶので、ランダムに選ぶ（ゴルド＝ゴルドラン）
-        if (x.rnd) ids = [...ids].sort(() => Math.random() - 0.5).slice(0, x.rnd);
+        if (x.rnd) { const all = ids; ids = [...ids].sort(() => Math.random() - 0.5).slice(0, x.rnd); if (all.length > ids.length) autoNote(`相手が選ぶ${x.from === "shield" ? "シールド" : "カード"}（ランダム）`, x.from === "shield" ? ids.map((y) => `左から${s0.z.shield.indexOf(y) + 1}つ目`) : ids.map((y) => s0.cards[y].n), x.from === "shield" ? [] : all.map((y) => s0.cards[y].n)); }
         if (!ids.length) {
           if (fxRef.current && x.rnd) fxRef.current = { ...fxRef.current, moved: [] };
           return [];
@@ -14871,6 +14893,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const f1 = fxRef.current;
       if (f1 && `${f1.key || f1.name}:${f1.i}` === m.key.split(":").slice(0, -1).join(":") && m.ids.every((id) => live.current.cards[id])) {
         flash(`選ぶ数より候補が少ないので、${m.ids.length}枚すべてを選びました`, 3000);
+        autoNote("選べるカードがこれだけなので、すべて", m.ids.map((id) => live.current.cards[id].n));
         fxDoRef.current && fxDoRef.current(m.ids);
       }
     }, 400);
@@ -18196,6 +18219,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {hyTag(id)}
               {slTag(id)}
               {naTag(id)}
+              {(st.cards[id].seal || []).length ? null : <UseTag m={markOf(id, st, onceRef.current, vs && vsTurn === "opp" ? "o" : "m")} />}
               {eqTag(id)}
             </div>,
             auraStack(id, bw),
@@ -20713,7 +20737,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                       })()}
                       {fx.i > 0 && hist.entries[hist.idx] && hist.entries[hist.idx].label && (
                         // 見やすさの案 2：この効果で直前に行った処理を1行で出す（ログを開かなくても何が起きたか分かる）
-                        <div data-lastdone="1" style={{ marginTop: 3, fontSize: 11, color: P.text }}>✓ 直前：{String(hist.entries[hist.idx].label).slice(0, 60)}</div>
+                        <div data-lastdone="1" style={{ marginTop: 3, fontSize: 11, color: P.text }}>✓ 直前：{String(hist.entries[hist.idx].label).slice(0, 60)}{(hist.entries[hist.idx].auto || []).map((a, i) => <span key={i} style={{ color: "#5b93f0", fontWeight: 700 }}>　自動で選んだ：{a.p.map((n) => (/^左から/.test(n) ? n : `《${n}》`)).join("")}</span>)}</div>
                       )}
                     </div>
                   </div>
@@ -21289,6 +21313,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {hyTag(id)}
               {slTag(id)}
               {naTag(id)}
+              {(st.cards[id].seal || []).length ? null : <UseTag m={markOf(id, st, onceRef.current, vs && vsTurn === "opp" ? "o" : "m")} />}
               {eqTag(id)}
             </div>,
             auraStack(id, 56),
@@ -22088,8 +22113,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </div>
                       );
                     })}
+                    {(() => { const m = markOf(sel, st, onceRef.current, vs && vsTurn === "opp" ? "o" : "m"); return m ? <div data-usemark="1" style={{ color: P.sub }}><span style={{ color: m.k === "on" ? "#2f9e5a" : "#c0392b", fontWeight: 700 }}>●{m.s}</span> {m.t}</div> : null; })()}
                     {(() => {
-                      const ow = [...leaveWatchers(selCard.c), ...enterWatchers(selCard.c)].filter((d) => d.once);
+                      const ow = markOf(sel, st, onceRef.current, "m") ? [] : [...leaveWatchers(selCard.c), ...enterWatchers(selCard.c)].filter((d) => d.once);
                       if (!ow.length) return null;
                       const used = [...onceRef.current].some((k) => k.startsWith(`${sel}:${st.turn}:`));
                       return (
@@ -23991,7 +24017,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           </div>
           <div style={{ fontSize: 11, color: P.sub, marginBottom: 6 }}>自分の操作の「ここまで戻す」で、その操作をした直後の盤面に戻ります。戻したあとの操作は「進む」でやり直せます（新しく操作すると消えます）。</div>
           {(() => {
-            const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn }));
+            const mine = hist.entries.map((e, i) => ({ who: "me", i, l: e.label, at: e.at || 0, t: e.turn, auto: e.auto }));
             if (hist.old && hist.old.length) mine.splice(1, 0, ...hist.old.map((e) => ({ who: "me", i: 0.5, old: 1, l: e.label, at: e.at || 0, t: e.turn }))); // 担当 a21：消した古い操作（戻せない）のログも出す
             // 相手の画面の「相手」はこちらのことなので「あなた」に言いかえる
             const theirs = vs ? oppLog.filter((e) => !/^相手の処理：/.test(String(e.l))).map((e) => ({ who: "opp", i: e.i, l: String(e.l).replace(/相手/g, "あなた"), at: e.at || 0, t: e.t })) : []; // 担当 hunt4：「相手の処理：」はこちらが動かしたカードの写しなので、相手の行には出さない
@@ -24012,7 +24038,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   )}
                   <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px", borderRadius: 6, borderLeft: vs ? `3px solid ${me ? "#2f6fd6" : P.accent}` : "none", background: me && e.i === hist.idx ? P.tray : "transparent", opacity: me && e.i > hist.idx ? 0.45 : 1, fontSize: 12.5 }}>
-                    <span style={{ flex: 1, minWidth: 0 }}>{e.l}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      {e.l}
+                      {me && e.auto && <AutoMarks list={e.auto} P={P} />}
+                    </span>
                     {me && !e.old && e.i !== hist.idx && (
                       <button onClick={() => logRewind(e)} style={mini}>
                         ここまで戻す
@@ -24027,7 +24056,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       )}
 
       {/* 相手が使ったカード・相手のカードの動き（公開ゾーンへ入った・公開ゾーンから出た）：上のほうに帯で大きく出す。帯は触っても下の操作の邪魔にならず、×で閉じる */}
-      {((oppPlay && oppCard(oppPlay.n)) || oppMove) && (() => {
+      {((oppPlay && oppCard(oppPlay.n)) || oppMove || replN) && (() => {
         const ZL = { battle: "バトルゾーン", mana: "マナ", grave: "墓地", shield: "シールド（表）", hand: "手札", deck: "山札", hshield: "シールド", abyss: "深淵ゾーン" /* 担当 abyssbattle */ };
         const band = (key, tone, children, onClose) => (
           <div key={key} style={{ position: "relative", pointerEvents: "none", overflow: "hidden", borderRadius: wide ? 14 : 0, background: tone === "play" ? "linear-gradient(100deg, rgba(34,52,104,.0) 0%, rgba(34,52,104,.93) 8%, rgba(34,52,104,.93) 92%, rgba(34,52,104,0) 100%)" : "linear-gradient(100deg, rgba(30,28,40,0) 0%, rgba(30,28,40,.88) 8%, rgba(30,28,40,.88) 92%, rgba(30,28,40,0) 100%)", color: "#fff", animation: "dmRevealK .25s ease-out", padding: "8px 28px" }}>
@@ -24042,6 +24071,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return (
           <div style={{ position: "fixed", left: wide ? "auto" : 0, right: wide ? 10 : 0, width: wide ? Math.min(460, vp.w * 0.5) : "auto", top: `max(${wide ? 54 : 88}px, calc(var(--dmTopB, 0px) + 4px))`, zIndex: 30, display: "flex", flexDirection: "column", gap: 6, pointerEvents: "none" }}>
             <style>{boardCss}</style>
+            {replN &&
+              band(
+                "repl" + replN.key,
+                "play",
+                <div data-repl="1" style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "center", padding: "0 26px 0 6px" }}>
+                  {(() => { const c = oppCard(replN.n) || (Object.values(st.cards).find((x) => x && x.n === replN.n) || {}).c; return c ? <div style={{ flexShrink: 0, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.55))" }}><CardImage card={c} name={replN.n} width={wide && shortH ? 46 : 58} /></div> : null; })()}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 900, color: "#ffd34d", letterSpacing: ".04em" }}>{replN.opp ? "相手の「かわりに」の効果" : "「かわりに」の効果"}</div>
+                    {replN.ls.slice(0, 3).map((l, i) => <div key={i} style={{ fontSize: 12.5, fontWeight: 700, marginTop: 2, lineHeight: 1.45 }}>{l}</div>)}
+                    {replN.ls.length > 3 && <div style={{ fontSize: 10.5, color: "#cfd8f0" }}>ほか{replN.ls.length - 3}件（ログで見られます）</div>}
+                  </div>
+                </div>,
+                () => setReplN(null)
+              )}
             {oppPlay && oppCard(oppPlay.n) &&
               band(
                 oppPlay.key,

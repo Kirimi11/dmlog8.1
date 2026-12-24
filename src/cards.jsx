@@ -154,6 +154,7 @@ export function loadCardText() {
           [c, ...(c.b || [])].forEach((f, i) => {
             if (t[i]) {
               f.e = dayFix(c.n, t[i]); // 続き5：曜日で能力が変わるカード
+              if (f.e !== t[i]) f._day = "日月火水木金土"[new Date().getDay()]; // 盤面の「○曜の能力」の印
               { const nw = nightOf(f.e); if (nw) (f._night = nw), (f.e = nightText(f.e)); } // 12-24：時刻で決まる能力（ミッチー）
               { const sp = soulSplit(f.e); if (sp) (f.e = sp.e), (f.sx = sp.sx); } // 12-24：超魂X（下の能力は自分にも・下にある時は上のクリーチャーにも）
               faces.push(f);

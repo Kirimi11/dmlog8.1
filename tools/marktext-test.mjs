@@ -1,0 +1,21 @@
+// 12-24：使える回数・時間の印と「かわりに」の知らせ（src/markText.js）
+import { hasOnce, onceUsed, markOf, replOf } from "../src/markText.js";
+let ng = 0;
+const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
+const once = { e: "各ターンに1度、自分のクリーチャーが出た時、カードを1枚引いてもよい。" };
+ok(hasOnce(once) && hasOnce({ e: "", b: [{ e: "自分のターンに一度、〜" }] }) && !hasOnce({ e: "このクリーチャーが出た時" }), "「各ターンに1度」のカードがわかる");
+const st = { turn: 3, cards: { c1: { c: once }, c2: { c: { e: "", _night: [18, 8] } }, c3: { c: { e: "x", _day: "木" } }, c4: { c: once, seal: [1] }, c11: { c: once } } };
+ok(!onceUsed("c1", st, new Set(["c1:2:m", "c11:3:m", "c1:3:o"]), "m"), "前のターン・ほかのカード・相手の番の記録は数えない");
+ok(["c1:3:m", "b3d:c1:0:3:m", "s4c:c1:文:3:m", "sc1:c1:3"].every((k) => onceUsed("c1", st, new Set([k]), "m")), "使った記録の形がちがっても、使用済みとわかる");
+ok(onceUsed("c1", { ...st, zsOnce: { "zs:c1:0": 3 } }, null, "m") && onceUsed("c1", { ...st, redOnce: { bc1_0: 3 } }, null, "m") && !onceUsed("c1", { ...st, redOnce: { bc11_0: 3 } }, null, "m"), "召喚・軽減の1度も見る");
+ok(markOf("c1", st, new Set(), "m").s === "ターン1回" && markOf("c1", st, new Set(["c1:3:m"]), "m").s === "使用済み" && markOf("c4", st, new Set(), "m") === null, "印の言葉・封印中は出さない");
+ok(markOf("c2", st, null, "m", new Date(2026, 11, 24, 20)).s === "いま有効" && markOf("c2", st, null, "m", new Date(2026, 11, 24, 12)).s === "午後6時から", "時間で働く能力");
+ok(markOf("c3", st, null, "m").s === "木曜の能力", "曜日で変わる能力");
+const r = replOf("《予言者クルト》は離れるかわりに、ランダムなシールド1つを墓地へ（置換効果）／《A》は出せません");
+ok(r && r.n === "予言者クルト" && r.ls.length === 1 && !/置換効果/.test(r.ls[0]), "「かわりに」の文だけを知らせる");
+ok(replOf("《X》はバトルゾーンのかわりに墓地へ").n === "X" && replOf("相手の《Y》の効果で、《X》はかわりに墓地へ").n === "Y", "絵は、置きかえたカード");
+const o = replOf("《X》をバトルゾーンから墓地へ（相手の《Z》の効果で、《X》はかわりに山札の一番下へ）", true);
+ok(o && o.opp && o.n === "Z" && /^あなたの《Z》/.test(o.ls[0]), "相手のログは、言い方を直して知らせる");
+ok(!replOf("ゲームに負けるかわりに使う効果を選んでください") && !replOf("《X》を破壊"), "選ぶ案内・ふつうの文では出さない");
+console.log(ng ? `${ng} NG` : "ALL OK");
+process.exit(ng ? 1 : 0);
