@@ -9435,6 +9435,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (m.stGrave) { const sg = ids.filter((id) => live.current.z.shield.includes(id) && live.current.cards[id].c && hasStrig(live.current.cards[id].c)); if (sg.length) change(`${by}の効果：S・トリガー付きの${sg.map((id) => `《${live.current.cards[id].n}》`).join("")}を墓地に置く`, (s) => sg.forEach((id) => place(s, id, "grave", { oppEff: true }))); } // 続き16：パラボラ・ボラッピ
       return;
     }
+    if (m.xAll) { const gs = live.current.z.battle.filter((g) => live.current.cards[g] && ids.includes(live.current.cards[g].cross)); if (gs.length) change(`${by}の効果：クロスされているクロスギア${gs.length}枚も${m.to === "mana" ? "マナゾーン" : "墓地"}に置く`, (s) => gs.forEach((g) => place(s, g, m.to, { oppEff: true }))); } // 全カード点検 fa：ストマック・ガーデン
     // 464：ドリル・ボウガン：クロスギアを墓地に置いたあと、クロスしていたクリーチャーのパワーがN以下なら破壊する
     if (m.xkill && m.to === "grave") {
       const hosts = ids.map((id) => live.current.cards[id] && live.current.cards[id].cross).filter((h) => h != null && live.current.z.battle.includes(h));
@@ -12265,7 +12266,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.perK) { const k = perCount(x.perK, s0, x.src); if (!k) return flash(`${x.text}：数えるものがないので何もしません`, 3000), []; x = { ...x, bplus: (x.bplus || 0) * k, power: (x.power || 0) * k, text: `${x.text}（${k}つ）` }; } // 続き8：「〜1体につき」の付与（センジュオー）
         const srcName = s0.cards[x.src] ? s0.cards[x.src].n : "";
         change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}に「${x.text.replace(/^[^、]*、/, "")}」（${UNTIL_LABEL[x.until]}）`, (s) => {
-          s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: x.power || 0, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
+          s.tmp = [...(s.tmp || []), ...ids.map((id) => ({ id, text: x.text, until: x.until, power: (x.power || 0) + (x.dblAll ? ((boardStats(s0)[id] || {}).power || 0) * x.dblAll : 0) /* 全カード点検 fa：それぞれのパワーを2倍に */, kws: x.kws || [], bplus: x.bplus || 0, ref: x.src, srcName, n: x.until === "myend" ? 2 : 1 }))];
         });
         return [];
       }
@@ -12741,7 +12742,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       case "raceadd": {
         // 続き14：このターン、自分のクリーチャーすべての種族に〜を追加する（いまいるクリーチャーだけ。cp に元のカードを覚え、期限で戻す）
-        const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && !(s0.cards[id].c.r || []).includes(x.race) && (!x.moved || ((fxRef.current && fxRef.current.moved) || []).includes(id)) /* 全カード点検 fa：暴龍警報（選んだ1体だけ） */);
+        const ids = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c && isCreature(s0.cards[id].c) && !(s0.cards[id].c.r || []).includes(x.race) && (!x.w || matchFilter(parseFilter(x.w), s0.cards[id].c, "battle")) && (!x.moved || ((fxRef.current && fxRef.current.moved) || []).includes(id)) /* 全カード点検 fa：暴龍警報（選んだ1体だけ） */);
         if (!ids.length) return [];
         change(`効果：このターン、自分のクリーチャー${ids.length}体の種族に${x.race}を追加`, (s) => ids.forEach((id) => {
           const c = s.cards[id];

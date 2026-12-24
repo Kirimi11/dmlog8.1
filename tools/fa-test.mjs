@@ -115,5 +115,26 @@ ok(st("スーパーハッカー サイバー・クーン", "creature")[0].exact 
 { const sent = []; const api = { vs: true, cur: { moved: ["a"] }, s0: { z: { hand: ["a"] }, cards: { a: { n: "A", c: {} } } }, insert: (x) => { sent.push(x); return []; } }; let out = null;
   faRun({ op: "faShow" }, api, (r, e) => (out = [r, e])); faShowRecv(out[1]); faRun({ op: "faKita" }, api, () => {}); ok(out[0] === "fashow" && sent[0][0].options[0].steps[0].id === "a", "キタロウ：見せた手札から自分が選ぶ"); }
 
+// ---- A1-06・A1-07 ----
+{ const s = st("バロン・ゴーヤマ", "creature"); ok(s[1].to === "grave" && s[2].f.word === "ワイルド・ベジーズ" && s[2].f.notName === "バロン・ゴーヤマ", "ゴーヤマ：1枚墓地へ・ワイルド・ベジーズだけ"); }
+ok(st("無双竜機ヴァルガザーク", "attack")[2].n === 2 && st("無双竜機ヴァルガザーク", "attack")[2].to === "mana", "ヴァルガザーク：2枚マナへ");
+ok(st("シースピン・クロウラー", "attack")[0].from === "mana", "シースピン・クロウラー：マナゾーンのカードをタップ");
+ok(st("超神星ライラ・ボルストーム", "attack").filter((x) => x.k === "oact").length === 2, "ライラ・ボルストーム：破壊とマナも");
+ok(st("無敵巨兵オメガブラックZ", "attack").filter((x) => x.k === "pick").length === 2 && st("海郷楽園 パールパーク", "spell").filter((x) => x.k === "pick").length === 2, "2種類を1枚ずつ");
+ok(st("戦技の化身", "attack")[1].f.any.length === 2, "戦技の化身：クリーチャーかクロスギア");
+ok(st("レジェンド・アタッカー", "spell")[0].power === 4000 && st("レジェンド・アタッカー", "spell")[1].w === "ドラゴノイド", "レジェンド・アタッカー：+4000と種族");
+ok(st("ストマック・ガーデン", "spell")[0].xAll, "ストマック・ガーデン：クロスギアも");
+ok(st("アクア・ハルフォート", "creature")[2].to === "grave", "ハルフォート：それ以外は墓地");
+ok(st("オーラ・ブラスター", "spell")[0].kws[0] === "パワーアタッカー+2000", "オーラ・ブラスター");
+ok(st("死神ヤミノザンジ", "creature").length === 3 && st("死神ヤミノザンジ", "creature")[2].ig === st("死神ヤミノザンジ", "creature")[1].g, "ヤミノザンジ：もう1回");
+ok(st("豪勇者「猛攻の面」", "attack")[0].dblAll === 1 && st("アセビ with 9OD-2", "creature")[0].dblAll === 1, "全体のパワーを2倍");
+{ const f = st("アメノン", "creature")[1].f; ok(matchFilter(f, { t: "呪文", e: "" }) && matchFilter(f, { t: "クリーチャー", e: "ブロッカー" }) && !matchFilter(f, { t: "クリーチャー", e: "" }), "アメノン：呪文かブロッカー"); }
+ok(st("魔鳥機フェニコーラー", "creature").some((x) => x.k === "shuffle"), "フェニコーラー：残りを戻してシャッフル");
+ok(st("ポチザウルス", "creature")[0].op === "faRand" && st("光神龍アルティメス", "creature")[0].op === "faRand", "ランダムに1つ");
+{ const f = st("スピリチュアルスター・ドラゴン", "creature")[0].f; ok(f.faEvoFrom === "ドラゴン" && matchFilter(f, { t: "進化クリーチャー", e: "進化：自分のアーマード・ドラゴン1体の上に置く。" }) && !matchFilter(f, { t: "進化クリーチャー", e: "進化：自分のヒューマノイド1体の上に置く。" }), "スピリチュアルスター：ドラゴンから進化"); }
+ok(st("失われし鎧亜の秘術", "spell")[0].op === "faOppModes" && st("失われし鎧亜の秘術", "spell")[0].options.length === 5, "鎧亜の秘術：相手が文明を選ぶ");
+ok(st("葬爪人形ザビ・カペラ", "creature")[2].shuffle, "残りをランダムな順番で");
+ok(st("神歌の天后 ヘブンズ・キリコ", "attack")[0].c.cx.once, "ヘブンズ・キリコ：各ターン1回");
+
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);

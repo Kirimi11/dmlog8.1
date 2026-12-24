@@ -44,7 +44,7 @@ import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそ�
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { normFa, extraFa, postFa, filterFa, gateFa, condFa, spellSkipFa, isUltFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { normFa, extraFa, postFa, filterFa, gateFa, condFa, spellSkipFa, isUltFa, evoFromFa, randFaceFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { enterOrLeavePK, rev0WinPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ, atkOrLeavePJ, selfEvoRefPJ } from "./fx/pJ.js"; // atkOrLeavePJ：ソンクン（攻撃する時、または自分のクリーチャーが破壊された時） // 12-24 環境J
 import { s6Buffs, s6Per } from "./fx/s6.js";
@@ -1390,6 +1390,7 @@ export function matchFilter(f, c, zone) {
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
+  if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
   if (f.faUlt && !isUltFa(c)) return false; // 全カード点検 fa：究極進化クリーチャー
   if (f.rarity && String(c.x || "") !== f.rarity) return false; // 続き8：「VIC(ビクトリー)を持つ」（レアリティ。鬼姫ローリエ）
   if (f.nameAny && !f.nameAny.some((w) => faces.some((x) => (x.n || "").includes(w)) || String(c._full || c.n || "").includes(w))) return false; // 296：名前に《A》または《B》とある
@@ -4349,7 +4350,7 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;
   }
-  return card.e ? parseFace(card.e, TRIG[mode] ? mode : "creature") : null;
+  return card.e ? randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature")) : null; // 全カード点検 fa：ランダムに選ぶ
 }
 
 // G・ストライク：シールドから手札に加わる時、表向きにして、相手のクリーチャー1体を選んでもよい（そのターン、攻撃できない）
