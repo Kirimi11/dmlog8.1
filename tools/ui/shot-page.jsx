@@ -2,7 +2,11 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import SoloPlay from "../../src/SoloPlay.jsx";
+import { setCardTheme, setGameTheme } from "../../src/cards.jsx";
 const q = JSON.parse(new URLSearchParams(location.search).get("q") || "{}");
+// q.duel：「デュエル」配色（いまの標準）に近い色で写す
+const DK = { "#f4efe4": "#0b1226", "#fdfaf4": "#141d3a", "#d9cfb8": "#33416e", "#2b2620": "#eef2ff", "#8a7a5c": "#9fb0dc", "#b5432e": "#5b8cff" };
+if (q.duel) { setCardTheme((h) => DK[String(h).toLowerCase()] || h); setGameTheme(true); }
 const load = async (f) => (await fetch(f)).json();
 const [cs, tx] = await Promise.all([load("/cards.json"), load("/cards-text.json")]);
 const list = Array.isArray(cs) ? cs : cs.list || Object.values(cs);
@@ -30,14 +34,16 @@ for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + 3);
 for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; }
 for (let i = 0; i < 20; i++) mk("deck", i);
 mk("grave", 2);
+for (let i = 0; i < (q.look || 0); i++) mk("look", i);
+for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }
 const st = { cards, z, turn: 5, first: true, opp: 5, ended: false, win: 0, tmp };
 const vals = NM.map((n) => card(n));
-const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: [null, null, null, null, null], sb: [0, 0, 0, 0, 0], sx: [0, 0, 0, 0, 0], battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };
-globalThis.__shot = opp ? { vs: { room: "cpu:shot", seat: 1, first: true }, turn: q.oppTurn ? "opp" : "me" } : null;
+const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array(q.osh || 5).fill(null), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };
+globalThis.__shot = opp ? { lab: !!q.lab, vs: { room: q.lab ? "cpu-shot" : "cpu:shot", seat: 1, first: true }, turn: q.oppTurn ? "opp" : "me" } : null;
 createRoot(document.getElementById("root")).render(
-  <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: "#f4efe4", fontFamily: "sans-serif" }}>
+  <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: q.duel ? "#0b1226" : "#f4efe4", fontFamily: "sans-serif" }}>
     <div style={{ height: q.head ?? 41, flexShrink: 0, borderBottom: "1px solid #d9cfb8" }} />
-    <div id="sc" style={{ flex: 1, overflowY: "auto" }}>
+    <div id="sc" style={{ flex: 1, overflowY: "auto", "--dmSL": `${q.sl || 0}px`, "--dmSR": `${q.sr || 0}px` }}>
     <SoloPlay rows={rows} deckName="t" onZoom={(o) => { window.__zoom = o; }} boot={{ entries: [{ label: "場面", turn: 5, st }], opp }} />
     </div>
   </div>
