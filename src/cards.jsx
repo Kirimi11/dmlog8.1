@@ -2,7 +2,7 @@
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { dayFix } from "./fx/daytext.js";
+import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
@@ -153,6 +153,8 @@ export function loadCardText() {
           [c, ...(c.b || [])].forEach((f, i) => {
             if (t[i]) {
               f.e = dayFix(c.n, t[i]); // 続き5：曜日で能力が変わるカード
+              { const nw = nightOf(f.e); if (nw) (f._night = nw), (f.e = nightText(f.e)); } // 12-24：時刻で決まる能力（ミッチー）
+              { const sp = soulSplit(f.e); if (sp) (f.e = sp.e), (f.sx = sp.sx); } // 12-24：超魂X（下の能力は自分にも・下にある時は上のクリーチャーにも）
               faces.push(f);
             }
           });
@@ -798,11 +800,16 @@ const DM_HOST = "https://dm.takaratomy.co.jp";
 function imgPath(i) {
   return i.startsWith("p/") ? `/wp-content/themes/dm2019/img/product/${i.slice(2)}.jpg` : `/wp-content/card/cardimage/${i}.jpg`;
 }
-const artOrImg = (card, img) => img || artOf(card); // 担当 imgretry
+// 表示する画像ID：渡された絵柄（デッキの行の a・絵柄を選ぶ画面の候補）は、そのカードの画像（c.i と別バージョン c.v）のときだけ使う。
+// 別のカードの画像ID（効果で別のカードになった・行の名前が変わった・古い a など）が来ても、別のカードの絵は出さずにそのカードのふつうの絵柄にする（2026-12-23）
+export function pickArt(card, img) {
+  return img && cardVersions(card).includes(img) ? img : artOf(card);
+}
+const artOrImg = (card, img) => pickArt(card, img); // 担当 imgretry
 // 担当 imgfast：ふだんはアプリのサーバー経由（/cardimg/）で読む。サーバー（Vercel の CDN）が30日ためておき、
 // 端末では public/sw.js が一度読んだ画像を保存するので、2回目からは通信しない（vercel.json の headers と対応）
 export function cardImageUrl(card, img) {
-  const i = img || artOf(card);
+  const i = pickArt(card, img);
   return i ? sameOriginImageUrl(i) : null;
 }
 // 公式サイトの画像URL（サーバー経由で読めなかったときの読み直し用）
@@ -940,7 +947,7 @@ function jaText(e) {
   return (i < 0 ? ls : ls.slice(0, i)).join("\n").trim();
 }
 
-export function CardZoom({ card, name, onClose, footer }) {
+export function CardZoom({ card, name, onClose, footer, img }) {
   useCardText(!!card);
   if (!card && !name) return null;
   const faces = card ? [card, ...(card.b || [])] : [];
@@ -952,7 +959,7 @@ export function CardZoom({ card, name, onClose, footer }) {
       style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.9)", overflowY: "auto", padding: 16, boxSizing: "border-box" }}
     >
       <div style={{ minHeight: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", maxWidth: 420, margin: "0 auto" }}>
-        <CardImage card={card} name={name} width={Math.min(hasText || footer ? 260 : 320, vw - 40)} />
+        <CardImage card={card} name={name} img={img} width={Math.min(hasText || footer ? 260 : 320, vw - 40)} />
         <div style={{ color: "#fff", fontSize: 13, marginTop: 10, textAlign: "center" }}>
           {(card && card.n) || name}
           {card && <div style={{ fontSize: 11.5, opacity: 0.85, marginTop: 4 }}>{partLine(card)}</div>}
@@ -1756,7 +1763,7 @@ export function DeckListView({ list, label, title }) {
             </button>
             <DeckImageButton list={list} title={title} style={linkBtn} />
           </div>
-          {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
+          {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.c ? copyArt(zoom.c, zoom, 0) : undefined} onClose={() => setZoom(null)} />}
         </div>
       )}
     </div>
@@ -2387,6 +2394,25 @@ function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, bu
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚・入賞率{l.rate}%</span>
                 </div>
                 {l.memo && <div style={{ fontSize: 11.5, color: T("#7a6f5d"), marginTop: 2, lineHeight: 1.45 }}>{l.memo.replace(/^.*?。/, "")}</div>}
+                {Array.isArray(l.loop) && l.loop.length >= 2 && (
+                  <div style={{ fontSize: 11.5, color: T("#5a4e38"), marginTop: 2, lineHeight: 1.45 }}>
+                    <b>{l.loopKind === "bigturn" ? "大きいターン（無限ではない）：" : l.loopKind === "parts" ? "ループの部品：" : "ループ："}</b>
+                    {l.loop.map((n) => n.split("／")[0]).join(" → ")}
+                    {l.loopSrc ? `（${l.loopSrc}）` : ""}
+                    {/* 担当 looprec：手順のわかったループは1周の手順と勝ち方も見せる（押すと開く） */}
+                    {Array.isArray(l.loopSteps) && l.loopSteps.length > 0 && (
+                      <details style={{ marginTop: 2 }}>
+                        <summary style={{ cursor: "pointer", color: T("#7a6f5d") }}>手順を見る</summary>
+                        <ol style={{ margin: "2px 0 0", paddingLeft: 18 }}>
+                          {l.loopSteps.map((x, i) => (
+                            <li key={i}>{x}</li>
+                          ))}
+                        </ol>
+                        {l.loopFin && <div>勝ち方：{l.loopFin}</div>}
+                      </details>
+                    )}
+                  </div>
+                )}
                 {preview.length > 0 && (
                   <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
                     {preview.map((x) => (
@@ -3714,6 +3740,7 @@ export function DeckEditorScreen({ styles, initial, isNew, onSave, onClose, titl
           <CardZoom
             card={zoom.c}
             name={zoom.n}
+            img={zoom.c ? copyArt(zoom.c, cards.find((x) => x.n === zoom.n), zoom.i || 0) : undefined}
             onClose={() => setZoom(null)}
             footer={
               <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff" }}>
