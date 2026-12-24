@@ -9704,8 +9704,8 @@ export default function BattleRecord() {
       {screen === "analysis" && (
       <>
       {/* Weekly opponent deck breakdown (pie chart) */}
-      {weeklyOpponentDeckPie.length > 0 && filter === "all" && (
-        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={`${pieWeekOffset === 0 ? "今週" : "この週"}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%`} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
+      {(matches || []).some((m) => (m.opponentDeck || "").trim()) && filter === "all" && (
+        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={weeklyOpponentDeckPie.length ? `${pieWeekOffset === 0 ? "今週" : "この週"}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%` : "この週の記録はありません"} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
@@ -9723,6 +9723,9 @@ export default function BattleRecord() {
               </button>
             </div>
           </div>
+          {/* 記録のない週へ動かしても、箱ごと消えないように（前は消えて戻れなかった） */}
+          {weeklyOpponentDeckPie.length === 0 ? <div style={styles.empty}>この週の記録はありません。</div> : (
+          <>
           <div ref={weeklyPieRef}>
             <LazyCharts h={240}>{(R) => (
             <R.ResponsiveContainer width="100%" height={240}>
@@ -9774,6 +9777,8 @@ export default function BattleRecord() {
             <Download size={13} />
             表として保存（CSV）
           </button>
+          </>
+          )}
         </FoldSection>
       )}
 

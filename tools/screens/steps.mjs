@@ -10,7 +10,7 @@ export default async({app,T,btn,click,ok,tab,text,all,role,conf})=>{
  await tab('カレンダー');ok(/勝率50%以上/.test(T())&&!/赤＝/.test(T()),'カレンダーの色の説明');
  await tab('分析');const t=T();ok(t.indexOf('まとめ')<t.indexOf('大会別 勝率の推移'),'小さなタブが上');
  for(const [h,x] of [['デッキ別 勝率','勝率順'],['週間 対戦相手デッキ内訳','表として保存'],['相手デッキ使用率の予想','来週'],['期間獲得ポイント','週別の内訳を見る'],['キーカード別の成績','見本カード1戦']]){ok(!btn(x).length||h.startsWith('キー'),h+'：閉じている');await click(h);ok(T().includes(x),h+'：開くと出る（'+x+'）')}
- await click('来週',true);await click('今週',true);await click('前の週',true);await click('週別の内訳を見る');const cl=btn('閉じる',true);if(cl.length)await click('閉じる',true);
+ await click('来週',true);await click('今週',true);for(let i=0;i<9;i++)await click('前の週',true,1);ok(T().includes('この週の記録はありません')&&btn('次の週',true).length===2,'記録のない週でも箱が残る');for(let i=0;i<9;i++)await click('次の週',true,1);await click('週別の内訳を見る');const cl=btn('閉じる',true);if(cl.length)await click('閉じる',true);
  for(const c of ['相手別','相手デッキ別','自分デッキ別','大会別','写真','先手/後手別','デッキ相性','対策デッキ']){await click(c,true);ok(!T().includes('大会別 勝率の推移'),c+'：表とグラフは隠れて、すぐ中身')}
  await click('まとめ',true);ok(T().includes('大会別 勝率の推移'),'まとめに戻る');
  if(role!=='all'){
