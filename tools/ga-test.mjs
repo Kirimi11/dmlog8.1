@@ -1,7 +1,7 @@
 // 全カード点検（2回目）ga（12-24）のテスト（node tools/ga-test.mjs）
 import fs from "node:fs";
 import { effectsOf, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
-import { movedCountGA, plOppGA, gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
+import { movedCountGA, plOppGA, gaRun, rootSkipGA, evoOkIds, gateAllGA, eitherSplitGA, eitherRestGA } from "../src/fx/ga.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -61,6 +61,19 @@ t("ブルッチ・T・T・T：次に召喚したクリーチャーにスピー�
 t("マンカラダイル：クリーチャーが攻撃する時も", () => s5Watchers(F("芸魔香車 マンカラダイル")).some((d) => d.ev === "atk" && d.any) && st("芸魔香車 マンカラダイル", "creature").length === 1);
 t("ライオネル・ゲート：無色のブロッカーも", () => { const f = st("ライオネル・ゲート", "spell").find((x) => x.k === "pick").f; const C = (c, e) => ({ n: "x", t: "クリーチャー", e, c }); return matchFilter(f, C(["光"], "ブロッカー")) && matchFilter(f, C([], "ブロッカー")) && !matchFilter(f, C(["闇"], "ブロッカー")) && !matchFilter(f, C([], "")); });
 t("相手の分もタップしてマナゾーンへ", () => st("シス＝魔＝シャル", "creature")[1].tap && st("マーチングドラム ミドリ／ハーメルン・ハーモニー", "spell")[1].tap && /m\.tap && m\.to === "mana"/.test(src));
+// A2-06
+t("条件つきの「その後」も条件を満たさなければしない", () => ["“轟轟轟”ブランド", "鬼ヶ伝双 VSジャオウガ"].filter((n) => { try { F(n); return true; } catch { return false; } }).every((n) => { const s = st(n, "creature"); return !s.length || s[0].k !== "if" || s.slice(1).every((x) => x.ig != null || x.og != null || x.elsePrev); }));
+t("gateAllGA：全部に印・別の条件や別の行はそのまま", () => {
+  const S = [{ k: "if", g: 1, c: {} }, { k: "draw", ig: 1 }, { k: "all" }];
+  return gateAllGA("自分のシールドがなければ、カードを1枚引く。その後、手札をすべて捨てる。", S)[2].ig === 1 && gateAllGA("自分のシールドがなければ、カードを1枚引く。\nその後、手札をすべて捨てる。", S)[2].ig == null && gateAllGA("自分のシールドがなければ、カードを1枚引く。そうでなければ、手札をすべて捨てる。", S)[2].ig == null;
+});
+t("2枚とも：動かしたカード全部を見る", () => { const c = st("カンフーパンヤオ カツドン", "attack").find((x) => x.k === "if").c; return c.lookAll === "アウトレイジ" && c.mv && st("爆熱DX バトライ武神", "attack").find((x) => x.k === "if").c.both; });
+t("次に使うアーマードはクリーチャー以外も", () => { const x = st("クック・轟・ブルッチ", "creature")[0]; return x.kind === "any" && !x.f.type; });
+t("タップの代価はアンタップのカードだけ", () => st("ギラミリオン・ギラクシー", "attack").find((x) => x.to === "tap").tapf === "untapped" && !st("クリスティナ・フォール", "spell").find((x) => x.to === "tap").tapf);
+t("どちらのクリーチャーもN体まで：相手の後に残りを自分から", () => {
+  const x = st("テレポーテーション", "spell").find((y) => y.either), o = { k: "oact", n: 2, eitherOf: x }, r = eitherSplitGA(x, o);
+  return x.n === 2 && r.length === 2 && r[0].upTo && !r[1].either && eitherRestGA(r, 1, ["a"]) === 1 && eitherRestGA(r, 1, ["a", "b"]) === 0 && eitherRestGA([{ ...r[0], skipped: true }, r[1]], 1, ["a"]) === 2 && eitherRestGA([x, r[1]], 1, []) === 0 && eitherSplitGA({ ...x, n: 1 }, o).length === 1 && /eitherRestGA\(steps, i/.test(src);
+});
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);

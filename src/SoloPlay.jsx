@@ -89,7 +89,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
-import { movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
+import { eitherSplitGA, eitherRestGA, movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -14021,6 +14021,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return neg(L.length > 0 && namesDistinct(L.map((id) => s0.cards[id].c)));
     }
     // 担当 qa3：「山札の上から3枚を墓地に置いてもよい。それがすべてアビス・カードなら」（禁忌の昇淵 アビスベル）：見ているカードがなければ、いま動かしたカードで調べる
+    if (c.lookAll && c.both) { const L = [...new Set([...s0.z.look, ...((ctx && ctx.moved) || [])])].filter((id) => s0.cards[id]); return neg(L.length > 0 && L.every((id) => refMatch(c.lookAll, s0.cards[id].c))); } // 全カード点検 ga：表向きにしたうち、もう出したカードも数える（爆熱DX バトライ武神）
     if (c.lookAll && c.mv && !s0.z.look.length && !/^(?:コストが同じクリーチャー|同じコストのクリーチャー)$/.test(c.lookAll)) {
       const L = ((ctx && ctx.moved) || []).filter((id) => s0.cards[id]);
       return neg(L.length > 0 && L.every((id) => refMatch(c.lookAll, s0.cards[id].c)));
@@ -14113,6 +14114,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (x.elsePrev && !skipIf) {
         steps[i] = { ...x, skipped: true };
         i++;
+        continue;
+      }
+      if (x.eitherRest && !x.skipped) { // 全カード点検 ga：「どちらのクリーチャーをN体まで」の残りを自分のから
+        const rn = eitherRestGA(steps, i, fxRef.current && fxRef.current.oppSel);
+        const { eitherRest, ...x1 } = x; // eslint-disable-line no-unused-vars
+        steps.splice(i, 1, ...(rn ? [{ ...x1, n: rn }] : []));
         continue;
       }
       { const ps = plOppGA(steps, i, fxRef.current && fxRef.current.pl, vs); if (ps) { steps.splice(0, steps.length, ...ps); continue; } } // 全カード点検 ga：プレイヤーを1人選ぶ
@@ -18894,11 +18901,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     {x.either &&
                       (vs && oppSnap ? (
                         <div style={{ fontSize: 11.5, color: P.sub, marginTop: 4, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                          {oppLegalN > 0 ? "どちらのクリーチャーでも選べます。" : "どちらのクリーチャーでも選べる効果ですが、相手に選べるクリーチャーはいません。" /* 担当 leftover-c */}
+                          {oppLegalN > 0 ? (x.n > 1 && x.n < 99 ? "どちらのクリーチャーでも選べます。両方から選ぶときは、先に相手のクリーチャーを選んでください（残りの数を自分のクリーチャーから選べます）。" : "どちらのクリーチャーでも選べます。") : "どちらのクリーチャーでも選べる効果ですが、相手に選べるクリーチャーはいません。" /* 担当 leftover-c */}
                           {oppLegalN > 0 && <button
                             onClick={() => {
                               const steps = fx.steps.slice();
-                              steps[fx.i] = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ${x.odraw ? `（持ち主はカードを${x.odraw}枚引く）` : ""}`, ...(x.odraw ? { draw: x.odraw } : {}), ...(x.tap && x.to === "mana" ? { tap: true } : {}), ...(qa5UnderOk(x) ? { und: 1 } : {}), eitherOf: x /* 担当 leftover-c：自分のクリーチャーから選ぶに戻せるように */ }; // 担当 c（5回目）：odraw／担当 qa6：und＝相手のクリーチャーの下のカードも選べる
+                              const os = { k: "oact", who: "me", zone: "battle", n: x.n, upTo: x.upTo, may: x.may, to: x.to, bottom: x.bottom, f: x.f, cond: x.cond, text: `相手の${x.cond}を${x.n}体選び、${toLabel(x)}へ${x.odraw ? `（持ち主はカードを${x.odraw}枚引く）` : ""}`, ...(x.odraw ? { draw: x.odraw } : {}), ...(x.tap && x.to === "mana" ? { tap: true } : {}), ...(qa5UnderOk(x) ? { und: 1 } : {}), eitherOf: x /* 担当 leftover-c：自分のクリーチャーから選ぶに戻せるように */ }; steps.splice(fx.i, 1, ...(cpuMode ? [os] : eitherSplitGA(x, os))); /* 全カード点検 ga */ // 担当 c（5回目）：odraw／担当 qa6：und＝相手のクリーチャーの下のカードも選べる
                               setF({ ...fx, steps, sel: [] });
                             }}
                             style={sbtn(false, { padding: "4px 10px" })}

@@ -74,6 +74,8 @@ export function movedOppGA(steps) {
   const prevOf = (i) => { let j = i - 1; while (j >= 0 && out[j] && /^(?:if|note|ask)$/.test(out[j].k)) j--; return j; };
   return out.map((x, i) => {
     if (i && x && x.k === "oact" && x.who === "all" && x.zone === "battle" && x.to === "mana" && !x.tap && out[i - 1].k === "all" && out[i - 1].both && out[i - 1].to === "mana" && out[i - 1].tap) return { ...x, tap: true }; // シス＝魔＝シャル・ハーメルン・ハーモニー：相手の分もタップして置く
+    if (x && x.k === "pick" && x.from === "battle" && x.to === "tap" && x.may && !x.either && !x.tapf && (x.n === 99 || (steps[i + 1] && steps[i + 1].ifPrev))) return { ...x, tapf: "untapped" }; // 「自分のクリーチャーを1体タップしてもよい。そうしたら」：もうタップしているカードは代価にできない（カラカラ・警・ルピア ほか）
+    if (x && x.k === "if" && x.c && x.c.ref === "it" && /^\d枚とも/.test(x.c.w || "")) return { ...x, c: { lookAll: x.c.w.replace(/^\d枚とも/, "").replace(/・カード$/, ""), mv: true, ...(/^こうして表向きに/.test(x.text || "") ? { both: true } : {}), ...(x.c.neg ? { neg: true } : {}) } }; // 「2枚ともアビスなら」：最初の1枚しか見ていなかった（カンフーパンヤオ カツドン・カーペット＝ガペット・爆熱DX バトライ武神）
     const key = x && x.per && x.per.moved ? "per" : x && x.dynN && x.dynN.moved ? "dynN" : null;
     if (!key || x.k === "pick") return x;
     const j = prevOf(i), p = out[j];
@@ -83,6 +85,31 @@ export function movedOppGA(steps) {
     if (p.zone === "hand" && p.to === "grave" && p.who !== "me") return { ...x, [key]: { ...x[key], oppHand: true, ...(/^相手も同じく/.test(p.text || "") ? { mine: true } : {}) } };
     return x;
   });
+}
+// 「〜した時、（条件）があれば、A。その後、B」：条件を満たさなければ B もしない（公式Q&A 39794・31547・39160）。前は A だけに条件がかかっていた
+//   text はきっかけの後の文。別の条件や「そうでなければ」が後の文にあるもの、《燃えるデット・ソード》（公式Q&A 31537：3枚引くのは条件を見ない）はそのまま
+export function gateAllGA(text, steps) {
+  if (!Array.isArray(steps) || steps.length < 3 || !steps[0] || steps[0].k !== "if" || steps[0].g == null || (steps[0].c && steps[0].c.atkTgt)) return steps;
+  const t = String(text || "").trim();
+  if (/\n|[▶►]|そうでなければ|それ以外|そうしなければ|かわりに/.test(t) || !/^(?:[^:：。、]{1,14}[:：−—―-]\s*)?[^。、]{3,80}?(?:あれば|なければ|なら|いれば|ければ)、/.test(t)) return steps;
+  if (/山札の下に置く。その後、自分はカードを3枚引く/.test(t)) return steps;
+  const rest = t.split("。").slice(1).map((x) => x.trim()).filter(Boolean);
+  if (!rest.length || rest.some((x) => /^(?!それ|その|こうして|そう|この)[^、]*(?:あれば|なければ|なら|いれば|ければ)、/.test(x))) return steps;
+  const g = steps[0].g;
+  return steps.map((x, i) => (!i || !x || x.ig != null || x.og != null || x.elsePrev ? x : { ...x, ig: g }));
+}
+// 「（どちらの）クリーチャーをN体まで選ぶ」：相手のクリーチャーを選んだ後、残りの数を自分のクリーチャーから選べるように2つに分ける（前は片方の側からしか選べなかった）
+//   opp は「相手のクリーチャーから選ぶ」の手順（oact）
+export function eitherSplitGA(x, opp) {
+  if (!(x.n > 1) || x.n >= 99) return [opp];
+  const { either, ...own } = x; // eslint-disable-line no-unused-vars
+  return [{ ...opp, upTo: true }, { ...own, eitherRest: x.n }];
+}
+// 2つに分けた後ろの手順（自分のクリーチャーから残りを選ぶ）：残りの数。0 ならこの手順はいらない
+export function eitherRestGA(steps, i, oppSel) {
+  const p = steps[i - 1];
+  if (!p || p.k !== "oact") return 0;
+  return Math.max(0, steps[i].eitherRest - (p.skipped ? 0 : (oppSel || []).length));
 }
 export function movedCountGA(p, own, oppNames, oHandN, fit, oppCard) {
   if (!p.opp && !p.oppHand) return own;
