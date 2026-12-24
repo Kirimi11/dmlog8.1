@@ -7,6 +7,8 @@ name: 自己対戦（アプリを閉じていても進む）
 on:
   schedule:
     - cron: "23 0,5,9,13 * * *" # 9:23・14:23・18:23・22:23（日本時間）
+  push: # 試し（確かめたら消す）
+    branches: [claude/self-bg]
   workflow_dispatch:
     inputs:
       minutes:
@@ -44,7 +46,7 @@ jobs:
       - name: 戦わせる
         env:
           TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/typescript.js
-          MINUTES: ${{ inputs.minutes || '30' }}
+          MINUTES: ${{ inputs.minutes || '4' }}
         run: nice -n 10 node app/tools/selfplay/run.mjs --state data/self-play.json --minutes "$MINUTES" --jobs 4
       - name: 結果を枝 self-data にだけ置く
         run: |
