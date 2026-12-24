@@ -26,6 +26,7 @@ const CIVS = ["光", "水", "闇", "火", "自然"];
 export function s3Filter(w0) {
   let w = N(w0).replace(/^、/, "").replace(/クリーチャーでない/g, "クリーチャーではない").replace(/すべて$/, "").trim();
   if (!w) return { all: true, parts: [], test: () => true };
+  { const bm = w.match(/^([^、。とを]+)と([^、。とを]+)両方を(?:種族に)?持つクリーチャー$/); if (bm) { const a = parseFilter(bm[1]), b = parseFilter(bm[2]); if (!a.loose && !b.loose) return { parts: [{ ...a, type: "クリーチャー" }], test: (c) => !!c && matchFilter(a, c) && matchFilter(b, c) }; } } // 全カード点検 fc：ゴーオン・ピッピー2枚
   const names = [];
   w = w.replace(/《[^》]*》/g, (m) => (names.push(m), `§${names.length - 1}§`));
   const back = (s) => s.replace(/§(\d+)§/g, (m, i) => names[+i]);
@@ -302,7 +303,7 @@ function splitBuff(l0) {
   const l19 = battleRewrite19(l0); // 続き19：「このクリーチャーがブロックしている時」などを「ブロック中、」に
   if (l19 == null) return null;
   let l = N(l19).trim().replace(/。$/, "");
-  if (/(?:た|する|される|した)時、|たび、|ターンの(?:はじめ|終わり)|そのターン|このターン|この(?:クリーチャー|呪文)を(?:召喚|唱え)|コスト/.test(l)) return null;
+  if (/(?:た|する|される|した)時、|たび、|ターンの(?:はじめ|終わり)|そのターン|このターン|この(?:クリーチャー|呪文)を(?:召喚|唱え)|コスト/.test(l.replace(/^自分の他のコスト\d+以下の(?=[^、。]+は「スピードアタッカー」を得る)/, "自分の他の" /* 全カード点検 fc：熱湯グレンガル */))) return null;
   const r = { label: "", condText: "", cond: null, neg: false, unknown: false, turn: null, battle: null, per: null };
   const lm = l.match(/^((?:マスター)?[^:：、。「」]{1,16})(?:[:：]|\s*[−―])\s*/);
   if (lm && !/[をがはにの]$/.test(lm[1])) {

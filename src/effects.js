@@ -1,5 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
-import { redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
+import { evoCondFC, redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
@@ -5298,7 +5298,7 @@ export function trigZone(card, kind) {
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
 // S-MAX進化など進化元がいらないもの、山札・超GRから重ねるものは null（手で処理）
 export function evoInfo(card) {
-  return evoFix(evoInfo0(card), card, evoAlts); // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
+  return evoFix(evoInfo0(card), card, (c) => evoAlts(evoCondFC(c))); // 担当 evozone：条件の頭の「墓地にある」を外す・「3体まで」（src/fx/evozone.js）
 }
 function evoInfo0(card) {
   if (!card) return null;
@@ -5320,7 +5320,7 @@ function evoInfo0(card) {
     const n = nm ? +nm[1] : /GV/.test(name) ? 3 : /V/.test(name) ? 2 : 1;
     let cond = from === "battle" ? body.replace(/^自分の/, "").replace(/(?:のいずれか)?\s*(?:\d+)(?:体|枚).*$|を重ねた上.*$|の上に置.*$/, "") : body.replace(/^(?:自分の)?/, "").replace(/を\d+(?:体|枚).*$/, "").replace(/\d+(?:体|枚).*$/, "");
     cond = cond.replace(/^コストの合計が\d+以上になるように、/, "").replace(/^(?:自分の)?(?:手札|墓地|マナゾーン|シールドゾーン)の/, "").replace(/、?自分の$/, "").trim();
-    return { name, from, opt: /NEO/.test(name), n, many, cond, alts: evoAlts(cond), cn: card.n };
+    return { name, from, opt: /NEO/.test(name), n, many, cond, alts: evoAlts(evoCondFC(cond)) /* 全カード点検 fc：「レクスターズまたは火の、クリーチャー」が何の上でも進化できた */, cn: card.n };
   }
   if (/進化/.test(t) && !/S-MAX/.test(t)) return { name: "進化", from: "battle", opt: false, n: 1, many: false, cond: "", alts: [], cn: card.n };
   if (/NEO/.test(t)) return { name: "NEO進化", from: "battle", opt: true, n: 1, many: false, cond: "", alts: [] };

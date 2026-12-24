@@ -123,12 +123,13 @@ HANDLED_P1.push(/相手のクリーチャーは、?ターンのはじめ以外�
 export function teamWinP1(card, srcs, ctx = {}) {
   for (const { c: sc, self } of srcs || []) {
     for (const l of NL(sc && sc.e).split(/\n|。/)) {
-      const m = l.match(/^(?:(.+?)(?:時|あれば)、)?(このクリーチャー|自分の(他の)?(.+?))は、?すべてのバトルに勝つ$/);
+      const m = l.match(/^(?:(.+?)(?:時|あれば)、)?(このクリーチャー|自分の(他の)?(.+?))は、?すべてのバトルに勝(?:つ|ち、相手に選ばれない)$/);
       if (!m) continue;
       const cond = m[1] || "";
       if (cond) {
         if (/^バトルゾーンに相手のサイキック・クリーチャーがある$/.test(cond)) { if (!ctx.oppPsy) continue; }
         else if (/^バトルゾーンに自分のD2フィールドがある$/.test(cond)) { if (!ctx.ownD2) continue; }
+        else if (/^自分のシールドが\d+(?:つ|枚)?以上$/.test(cond)) { if ((ctx.shN || 0) < +cond.match(/\d+/)[0]) continue; } // 全カード点検 fc：シキソクゼック
         else { const bm = cond.match(/^自分の「ブロッカー」を持つクリーチャーが(\d+)体以上$/); if (!bm || (ctx.blockerN || 0) < +bm[1]) continue; }
       }
       if (m[2] === "このクリーチャー") { if (self) return true; continue; }
@@ -210,6 +211,10 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^自分の手札に加える、?(光|水|闇|火|自然)のクリーチャーでコスト(\d+)のシールドカードすべてに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のコスト${m[2]}のクリーチャー`);
   if ((m = l.match(/^自分の(光|水|闇|火|自然)のシールド・カードに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のカード`);
   if ((m = l.match(/^自分のシールドゾーンから手札に加える(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
+  // 全カード点検 fc：「俺」の頂 ライオネル GS／マーシャル・プリンス／「正義と正義と正義と正義」
+  if (/^自分の手札に加えるシールドカードすべてに「S・トリガー」を与える$/.test(l)) return true;
+  if ((m = l.match(/^自分のシールドゾーンにある([^、。「」]+?)に「S・トリガー」を与える$/)) && !/すべて$|^この/.test(m[1])) return fits(m[1]);
+  if (/^自分の「EXライフ」シールドすべてに「S・トリガー」を与える$/.test(l)) return !!ctx.exl;
   if (/^シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る$/.test(l)) return !!ctx.fits && ctx.fits("呪文");
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
   // 中途半端の点検 28：《白騎士の光器ナターリア》「自分の手札に加えられる、名前に《白騎士》とあるシールドカードはすべて「S・トリガー」を得る」
