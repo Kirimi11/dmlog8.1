@@ -69,6 +69,7 @@ export function condGC(g, s0, src, ctx, vs) {
   if (g.k === "gOnceNo") return !(s0.gOnce && s0.gOnce[g.name]);
   if (g.k === "blD") return (s0.blD || []).some((x) => x.t === s0.turn && x.id === src) || (!vs && !!(s0.atk || s0.oppAtk)); // 一人回しは手で破壊するので、攻撃の間ならバトルとみなす
   if (g.k === "gameFirst") { const l = (s0.entG || {})[g.name] || []; return l.length <= 1 || (l[0] === src && l.filter((x) => x === src).length === 1); }
+  if (g.k === "manaUp") return (s0.z.mana || []).filter((x) => s0.cards[x] && !s0.cards[x].tap).length >= g.n;
   if (g.k === "linkN") { const id = ctx && ctx.by && ctx.by.id; return id != null && linkGrp(s0, id).size > g.n; }
   if (g.k === "desFirst") { const id = ctx && ctx.by && ctx.by.id; return id == null || !!(s0.desT && s0.desT.t === s0.turn && (s0.desT.ids || [])[0] === id); }
   return true;
@@ -105,6 +106,10 @@ const RULES_GC = [
   [/各プレイヤーは、自分のターンのはじめに、自身のクリーチャーを1体破壊する。/g, "各プレイヤーは、自分のターンのはじめに、自分のクリーチャーを1体破壊する。"],
   // ペリュトン：破壊された時は、下のカードはもう墓地にある
   [/このクリーチャーが破壊された時、このクリーチャーの下に重ねたカードを1枚、墓地からバトルゾーンに出してもよい。/g, "このクリーチャーが破壊された時、その下に重ねてあったカードを1枚、自分の墓地からバトルゾーンに出してもよい。"],
+  // クッジャ（3マナ）・パオパオ（4マナ）：1マナで払えていた
+  [/このクリーチャーがタップしているなら、\[(光|水|闇|火|自然)[(（]([2-9])[)）]\]を支払ってもよい。そうした場合、このクリーチャーをアンタップする。/g, "【GCPU:$1:$2】。"],
+  // キング・アクエリアス：与えた「ブロックされない」が効いていなかった
+  [/次の能力を得る。「このクリーチャーはブロックされない」/g, "「ブロックされない」を得る。"],
   // ガウルザガンタ：相手の進化クリーチャーが出た時も
   [/(^|\n)進化クリーチャーがバトルゾーンに出た時、([^\n]+)/g, (m, a, b, o, all) => (String(all).includes("\n相手の進化クリーチャーがバトルゾーンに出た時、") ? m : `${m}\n相手の進化クリーチャーがバトルゾーンに出た時、${b}`)],
   // ガラティア・ドラグーン：自分のパワーを下げていた
@@ -199,6 +204,14 @@ export function castHandGC(c, uFrom) {
 export function stepGC(s0) {
   const s = String(s0 || "").trim().replace(/。$/, "");
   if (s === "【GCHM】") return [{ k: "pick", from: "look", n: 1, upTo: false, may: true, to: "hand", alt: "mana", f: {}, cond: "手札またはマナゾーンに加えるカード" }];
+  const pu = s.match(/^【GCPU:(光|水|闇|火|自然):(\d)】$/);
+  if (pu)
+    return [
+      { k: "if", c: { am: { all: [{ selfTap: true }, { gc: { k: "manaUp", n: +pu[2] } }] } }, text: `このクリーチャーがタップしていて、アンタップしているマナが${pu[2]}枚以上あれば`, g: 98812 },
+      { k: "pick", from: "mana", n: 1, upTo: false, may: true, to: "tap", tapf: "untapped", f: { civ: [pu[1]] }, cond: `支払う[${pu[1]}(${pu[2]})]の1枚目（${pu[1]}のマナ）`, ig: 98812 },
+      { k: "pick", from: "mana", n: +pu[2] - 1, upTo: false, may: false, to: "tap", tapf: "untapped", f: {}, cond: `支払う[${pu[1]}(${pu[2]})]の残り${+pu[2] - 1}枚`, ifPrev: true, ig: 98812 },
+      { k: "tapself", tap: false, may: false, ifPrev: true, ig: 98812 },
+    ];
   if (s === "【GCTHF】") return [{ k: "selThat" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体まで選び、バトルに勝ったクリーチャーとバトルさせる" }];
   if (s === "【GCODR】")
     return [{ k: "modes", n: 1, text: "相手がどちらかを選ぶ【OCH:0】", options: [

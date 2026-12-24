@@ -82,6 +82,9 @@ ok(!s5Watchers(C("鬼面超人エル・アンドレ"))[0].steps[0].f.word, "エ�
 ok(st("火之鳥ペリュトン", "destroy")[0].wasU, "ペリュトン：下にあったカード");
 ok(batRoleNgGC(C("パナオン"), "atk") && !batRoleNgGC(C("パナオン"), "blk") && batRoleNgGC(C("バイバイ・アメーバ"), "blk") && !batRoleNgGC(C("バイバイ・アメーバ"), "atkd"), "ブロックする時・攻撃された時のバトルの後");
 { const f = leaveWatchers(C("魔光大帝ネロ・グリフィス"))[0].steps[0].f; ok(f.anyF && !matchFilter(f, C("歓喜の歌")) && !f.loose, "ネロ・グリフィス"); }
+// ---- C2-09 ----
+{ const s = s1Watchers(C("ベイB クッジャ"))[0].steps; ok(s[0].c.am.all[1].gc.n === 3 && s[2].n === 2, "クッジャ：3マナ"); ok(condGC({ k: "manaUp", n: 2 }, S({ mana: ["アクア・ガード", "アクア・ガード"] })) && !condGC({ k: "manaUp", n: 3 }, S({ mana: ["アクア・ガード", "アクア・ガード"] })), "アンタップしているマナ"); }
+ok(st("キング・アクエリアス", "tt")[0].kws[0] === "ブロックされない", "キング・アクエリアス");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
