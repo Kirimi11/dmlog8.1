@@ -40,5 +40,6 @@ export const tk = (ctx, name, d) => d + ((ctx && ctx.tune && ctx.tune.k && +ctx.
 export const KNOBS = {
   cCost: 0.3, cDup: 1.5, cPlay: 2, cOver: 2, cCiv: 2, cImp: 3, cRole: 1, cCombo: 1, cPlan: 4, cKeep: 3, cOverFin: 3, cMeta: 1, cMult: 2,
   uCost: 0.7, uPlan: 8, uWaste: 4, uDraw: 4, uRole: 1, uMeta: 1, uCombo: 1, uCre: 3, uRem: 3, uBst: 3, uHnd: 3, uDrw: 3,
-  gAtk: 0.25, gBlk: 0.25, gAim: 0.25, gEdge: 0.25, gHold: 1.2, nMar: 0.05, nLook: 0.05,
+  gAtk: 0.25, gBlk: 0.25, gAim: 0.25, gEdge: 0.25, gHold: 1.2, nMar: 0.05,
+  pFin: 3, pFinOver: 3, pCnt: 0.5, pNow: 0.4, pCre: 1, pRem: 1, pDraw: 1, pBst: 1, pBlk: 1, pHnd: 1, // 先読みの計画（cpuPlan.js）
 };
