@@ -58,6 +58,7 @@ import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
 import { normGA, sentGA, postGA, movedOppGA, gateAllGA } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { filterGB, normGB, extraGB } from "./fx/gb.js"; // 全カード点検 gb
+import { normHB, extraHB } from "./fx/hb.js"; // 全カード点検 hb
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -1091,7 +1092,7 @@ function cleanText0(e) {
   t = t.replace(/自分のシールドゾーンにあるカードを(\d+)枚(マナゾーンに置|山札の下に置)/g, "自分のシールドを$1つ$2");
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
-  t = normGB(normFB(t)); // 全カード点検 fb・gb（src/fx/fb.js・gb.js）
+  t = normHB(normGB(normFB(t))); // 全カード点検 fb・gb・hb（src/fx/fb.js・gb.js・hb.js）
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
   t = normOni(t); // 担当 onikiri（src/fx/onikiri.js）
@@ -2619,7 +2620,7 @@ function parseSentenceX(s0, ctx) {
   if (preO) return preO;
   const preZ = pre_zeron(s0); // 担当 leftover-b：相手のクリーチャーの能力を無視する（零龍の公式Q&A 41143）
   if (preZ) return preZ;
-  const preFb = extraFB(String(s0 || "").trim()) || extraGB(String(s0 || "").trim()); // 全カード点検 fb・gb
+  const preFb = extraFB(String(s0 || "").trim()) || extraGB(String(s0 || "").trim()) || extraHB(s0); // 全カード点検 fb・gb・hb
   if (preFb) return preFb;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
