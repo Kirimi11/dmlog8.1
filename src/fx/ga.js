@@ -22,6 +22,7 @@ export function normGA(t0) {
   t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚墓地に置く。/g, "カードを$1枚、自分のマナゾーンから墓地に置く。"); // 大感動！ディス・イズ・大横綱（前は自分のバトルゾーンから選んでいた）
   // 「〜してもよい。そうしたら、A。その後、B」：しなかった時は B もしない（公式Q&A 42366）。B の文に印を付けて、もとの「してもよい」を見る（ifRoot）
   t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。)(その後、(?:自分の山札の上から2枚をマナゾーンに置く|相手のクリーチャーを1体選んで破壊する|相手は自身の手札を1枚選び、捨てる|相手は自身のクリーチャー1体を破壊する|コスト9以下のカードを1枚、自分の手札からコストを支払わずに実行してもよい|相手のパワー11000以下のクリーチャー1体を破壊する)。)/g, "$1【GAR】$2");
+  t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。[^。\n]*。)(その後、進化ではないクリーチャーを1体、自分の墓地から出す。)/g, "$1【GAR】$2"); // 超神星DOOM・ドラゲリオン
   return t;
 }
 
@@ -131,6 +132,14 @@ export function postGA(s0, steps, ctx) {
   }
   if (/^それが呪文なら、自分はコストを支払わずに唱えてもよい/.test(s) && steps.length === 1 && steps[0].k === "pick" && steps[0].from === "look") steps = [{ k: "fxc7", op: "ocastg", n: 1, selOnly: true, text: "超次元ゾーンに置いた相手のカードが呪文なら、コストを支払わずに唱えてもよい" }, { k: "fxc7", op: "gaHyGrave", text: "唱えた呪文を持ち主の墓地に置く" }]; // 模倣の炎 ボルメテウス・エコー（前は見ている自分のカードから選ぼうとして何も出なかった）
   if (/(?:このクリーチャー|このタマシード|そのタマシード)から進化できる/.test(s)) steps = evoOkGA(s, steps);
+  if (/^各プレイヤーは、「ウェーブストライカー」を持つクリーチャー、サバイバー、ダイナモをすべて/.test(s)) { // 漂流大陸の復活：「ウェーブストライカー」はクリーチャーだけの条件（サバイバー・ダイナモにも求めていた）
+    const F1 = { anyF: [{ type: "クリーチャー", kw: "ウェーブストライカー" }, { word: "サバイバー" }, { word: "ダイナモ" }] };
+    const g = (y) => (y.k === "all" && y.from === "grave" ? { ...y, f: F1 } : Array.isArray(y.steps) ? { ...y, steps: y.steps.map(g) } : y);
+    steps = steps.map(g);
+  }
+  if (/そのクリーチャーは「スピードアタッカー」を得、可能なら攻撃し、その攻撃の後、そのクリーチャーを破壊する/.test(s) && steps.length === 1 && steps[0].k === "grant") steps = [ // ボルシャック・クリスド：「可能なら攻撃」「攻撃の後、破壊」が抜けていた
+    { ...steps[0], text: "このターン、「スピードアタッカー」を得る" }, { ...steps[0], kws: [], text: "可能なら攻撃する（このターン）" }, { k: "afteratk", target: "last", to: "grave", text: "このターン、その攻撃の後、そのクリーチャーを破壊する" }];
+  if (/それぞれのマナゾーンにタップして置く/.test(s)) steps = steps.map((x) => (x.k === "oact" && x.to === "mana" && !x.tap ? { ...x, tap: true } : x)); // 特級チューシ・シャオ・ハン：相手の分がアンタップで置かれていた
   const dn = /名前が異なる|異なる名前|名前の異なる/;
   steps = steps.map((x) => (x.k === "pick" && (dn.test(s) || dn.test(x.cond || "")) && (x.n > 1 || x.dynN) && !x.difName && !(x.f && x.f.difName) && !x.onlyMoved ? { ...x, difName: true } : x)); // 最高にして彩光なる再興・アセビ＝アンドロメダ
   if (/山札の上から\d+枚まで、?(?:タップして|裏向きで)/.test(s)) steps = steps.map((x) => (x.k === "top" && !x.upTo ? { ...x, upTo: true } : x)); // 野生への回帰：「3枚まで」
@@ -210,6 +219,14 @@ export function gaRun(x, api) {
     case "gaCrossEach": { // バザガベルグ・閃光・ドラゴン：選んだクロスギアを1枚ずつ、別々のクリーチャーにもクロスできる（公式Q&A 48742）
       const gs = ((api.cur && api.cur.moved) || []).filter((g) => s0.z.battle.includes(g));
       return api.insert(gs.map((g) => ({ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "crossmoved", gear: g, f: { type: "クリーチャー" }, cond: `《${s0.cards[g].n}》をクロスするクリーチャー` })));
+    }
+    case "gaKeep1": { // ゴブレット＝ブレゴ：相手が自分のカードを1枚選び（残す）、その後、残りから1枚選んで破壊する
+      const L = ((api.oppSnap && api.oppSnap.battle) || []).map((b) => b && b.n).filter(Boolean);
+      const D = { k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "カード", text: "相手が選んだもの以外の相手のカードを1枚選んで破壊する" };
+      if (!api.vs) return api.insert([D]);
+      if (L.length < 2) return api.flash("相手のカードが1枚以下なので、破壊するカードはありません", 3000), [];
+      const N = [...new Set(L)];
+      return N.length < 2 ? api.insert([D]) : api.insert([{ k: "fxc7", op: "faOppModes", text: "破壊されないように、自分のカードを1枚選ぶ", options: N.map((n) => ({ text: `《${n}》`, steps: [{ ...D, f: L.filter((y) => y === n).length > 1 ? {} : { notName: n }, text: `相手が選んだ《${n}》以外の相手のカードを1枚選んで破壊する` }] })) }]);
     }
     case "gaHyGrave": { // 唱えた相手の呪文を、相手の超次元ゾーンから墓地へ
       const nm = api.cur && api.cur.ocastName;

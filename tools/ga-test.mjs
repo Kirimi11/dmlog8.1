@@ -74,6 +74,17 @@ t("どちらのクリーチャーもN体まで：相手の後に残りを自分�
   const x = st("テレポーテーション", "spell").find((y) => y.either), o = { k: "oact", n: 2, eitherOf: x }, r = eitherSplitGA(x, o);
   return x.n === 2 && r.length === 2 && r[0].upTo && !r[1].either && eitherRestGA(r, 1, ["a"]) === 1 && eitherRestGA(r, 1, ["a", "b"]) === 0 && eitherRestGA([{ ...r[0], skipped: true }, r[1]], 1, ["a"]) === 2 && eitherRestGA([x, r[1]], 1, []) === 0 && eitherSplitGA({ ...x, n: 1 }, o).length === 1 && /eitherRestGA\(steps, i/.test(src);
 });
+// A2-07
+t("漂流大陸の復活：ウェーブストライカーはクリーチャーだけの条件（相手の分も）", () => { const s = st("漂流大陸の復活", "spell"), C = (r, e) => ({ n: "x", t: "クリーチャー", r, e: e || "" }); const f = s[0].f; return f.anyF && matchFilter(f, C(["サバイバー"]), "grave") && !matchFilter(f, C(["ヒューマノイド"]), "grave") && s[1].steps[0].f.anyF; });
+t("DOOM・ドラゲリオン：代価を払わなければ「その後」もしない", () => st("超神星DOOM・ドラゲリオン", "attack")[2].ifRoot === true);
+t("ボルシャック・クリスド：可能なら攻撃・攻撃の後に破壊", () => { const s = st("ボルシャック・クリスド", "attack"); return s.some((x) => x.k === "afteratk" && x.target === "last") && s.some((x) => /^可能なら攻撃する（/.test(x.text || "")); });
+t("チューシ・シャオ・ハン：相手の分もタップ", () => st("特級チューシ・シャオ・ハン", "creature")[1].tap === true);
+t("ゴブレット＝ブレゴ：相手が選んだカードは破壊できない", () => {
+  const go = (names) => { let r = null; gaRun({ op: "gaKeep1" }, { s0: {}, vs: true, oppSnap: { battle: names.map((n) => ({ n })) }, insert: (x) => (r = x), flash: () => {} }); return r; };
+  const r = go(["A", "B", "B"]);
+  return st("ゴブレット＝ブレゴ", "creature")[0].op === "gaKeep1" && r[0].op === "faOppModes" && r[0].options[0].steps[0].f.notName === "A" && !r[0].options[1].steps[0].f.notName && go(["A"]) === null;
+});
+t("カタパルト・チャージ：次に出たクリーチャー（手札以外からも）", () => st("カタパルト・チャージ", "spell")[0].put === true && /r\.put \|\| came\.includes\(id\)/.test(src));
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);

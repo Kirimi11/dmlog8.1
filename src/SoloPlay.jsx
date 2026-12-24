@@ -2603,8 +2603,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if ((n.nextRed || []).length) {
       const nr = n.nextRed.filter((r) => r.t === n.turn);
       const came = n.z.battle.filter((id) => prev.z.hand.includes(id) && !prev.z.battle.includes(id) && n.cards[id].c && isCreature(n.cards[id].c));
-      came.forEach((id) => {
-        const k = nr.findIndex((r) => r.kind !== "spell" && !r.all && matchFilter(r.f || {}, n.cards[id].c, "battle"));
+      const putIn = nr.some((r) => r.put) ? n.z.battle.filter((id) => !came.includes(id) && !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].up && n.cards[id].c && isCreature(n.cards[id].c)) : []; // 全カード点検 ga：「次に出た自分のクリーチャー」は手札以外から出たものも（カタパルト・チャージ）
+      [...came, ...putIn].forEach((id) => {
+        const k = nr.findIndex((r) => r.kind !== "spell" && !r.all && (r.put || came.includes(id)) && matchFilter(r.f || {}, n.cards[id].c, "battle"));
         // 担当 c（7回目）：「そのクリーチャーが出た時、このターン、「スピードアタッカー」を与える」（スクランブル・チャージャー）
         if (k >= 0 && nr[k].sa) n.tmp = [...(n.tmp || []), { id, text: "このターン、「スピードアタッカー」を得る", until: "turn", power: 0, kws: ["スピードアタッカー"], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }];
         if (k >= 0 && nr[k].kw) n.tmp = [...(n.tmp || []), { id, text: `このターン、「${nr[k].kw}」を得る`, until: "turn", power: 0, kws: [nr[k].kw], bplus: 0, ref: null, srcName: nr[k].by || "", n: 1 }]; // 常在2：カタパルト・チャージャー（マッハファイター）
@@ -12770,7 +12771,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // このターン、次に召喚する自分のクリーチャー1体のコストを少なくする（召喚したら消える）
         const by = (s0.cards[x.src] && s0.cards[x.src].n) || "";
         change(x.pw && !x.n ? `《${by}》の効果：このターン、次に召喚する自分のクリーチャーのパワーを+${x.pw}する` : (x.sa || x.kw) && !x.n ? `《${by}》の効果：このターン、次に出す自分のクリーチャーに「${x.kw || "スピードアタッカー"}」を与える` : x.kind ? `《${by}》の効果：このターン、次に${x.kind === "spell" ? "唱える" : "使う"}${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}${x.kind === "spell" ? "呪文" : "カード"}のコストを${x.n}少なくする` : `《${by}》の効果：このターン、次に召喚する${x.f && x.f.civ ? x.f.civ.join("または") + "の" : ""}クリーチャー1体のコストを${x.n}少なくする`, (s) => {
-          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.pw ? { pw: x.pw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}), ...(x.all ? { all: true } : {}) }];
+          s.nextRed = [...(s.nextRed || []).filter((r) => r.t === s.turn), { t: s.turn, n: x.n, f: x.f || {}, by, ...(x.sa ? { sa: true } : {}), ...(x.kw ? { kw: x.kw } : {}), ...(x.pw ? { pw: x.pw } : {}), ...(x.kind ? { kind: x.kind } : {}), ...(x.min != null ? { min: x.min } : {}), ...(x.all ? { all: true } : {}), ...(x.put ? { put: true } : {}) }];
         });
         return [];
       }
