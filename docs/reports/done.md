@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPUが捨てたカードの「出た時」を使わない（claude/self-bg・未公開 12-24）
+- 12-24 《旅路》で《メラベンチャー》を捨てても出さない（ユーザー報告）：処理は正しく、CPUの押すボタンの形が「この能力を使う：〜」に合わず必ず「使わない」だった。手順 borrow の全カードで、得になる能力を使うように直した（cpuModes.js の borrowVal・テスト cpu-borrow）。何を捨てるかも考えるのは提案（flag bdisc。640試合で338勝302敗）。くわしくは reports/cpu-borrow.md
+
 ## 自己対戦をアプリを閉じていても（claude/self-bg・未公開 12-24）
 - 12-24 .github/workflows/self-play.yml（1日4回30分・無料）→ tools/selfplay/run.mjs → 枝 self-data の self-play.json（勝ち負けの数だけ）→ src/cpuSelfCloud.js（自己対戦の画面を開いた時だけ読む）。端末の自己対戦は src/cpuQuiet.js で保存に何も書かず、画面を触る間は休む。テスト cpu-selfcloud・cpu-quiet。くわしくは reports/self-bg.md
 

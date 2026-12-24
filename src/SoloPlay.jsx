@@ -30,7 +30,7 @@ import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { selfHeld } from "./cpuQuiet.js";
-import { modePick, discWant, numPick, namePick } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
@@ -16515,6 +16515,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return pause(500);
       }
       // 担当 cpureal：「次の中からN回選ぶ」を、今の盤面で得になるものから選べる回数まで選ぶ（cpuModes.js。前はいつもいちばん上を1回だけ）
+      // 借りる「出た時」の能力（手順 borrow）の中身と、それで手札・墓地・マナから出せるカードのコスト（出す能力でなければ null）
+      const abOfB = (id, k) => (s0.cards[id] && s0.cards[id].c ? usableCip(s0.cards[id].c)[k] : null) || null;
+      const borrowHits = (ab, without) => {
+        const p = (ab.steps || []).find((y) => y.k === "pick" && y.to === "battle" && ["hand", "grave", "mana"].includes(y.from));
+        if (!p) return null;
+        return s0.z[p.from].filter((id) => id !== without && s0.cards[id].c && matchFilter(p.f || {}, s0.cards[id].c)).map((id) => costOf(s0.cards[id].c) || 0).sort((a, b) => b - a).slice(0, Math.min(p.n || 1, 9));
+      };
       const modeQ = () => {
         const inf = (id) => { const c = s0.cards[id].c; return c ? { cost: costOf(c) || 0, cre: isCreature(c) } : { cost: 0, cre: false }; };
         const mine = vsTurn === "me";
@@ -16571,6 +16578,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (cpuFlags().fxsel && !gain && x.from === "hand" && to === "grave" && fx.src != null && s0.cards[fx.src] && s0.cards[fx.src].c) {
           const w = [s0.cards[fx.src].c, ...(s0.cards[fx.src].c.b || [])].map((f) => discWant(f.e, { foe: ((oppSnap && oppSnap.battle) || []).filter((y) => y && y.n) })).find(Boolean);
           if (w && w({ p: +String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0, cost: costOf(cc.c) || 0, civ: civsOf(cc.c) })) return 30 - v;
+        }
+        // 担当 cpureal：捨てたカードの「出た時」を使える（旅路など）なら、使って得になるカードを捨てる（「改善の提案」で入れた時）
+        if (cpuFlags().bdisc && !gain && x.from === "hand" && to === "grave" && fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "borrow" && fx.steps[fx.i + 1].ref === "prev" && matchFilter(fx.steps[fx.i + 1].f || {}, cc.c)) {
+          const q = modeQ(), b = Math.max(0, ...usableCip(cc.c).map((ab) => borrowVal(ab.text, q, borrowHits(ab, id))));
+          if (b > 0) return b * 3 - v;
         }
         return gain ? v : -v - (planNow ? 5 : 0);
       };
@@ -16756,6 +16768,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (ax && ax.k === "oshv" && press(/^1つ目/)) return;
       if (ax && ax.k === "oshv" && press(/^墓地に置く/)) return;
+      // 12-24：捨てたカードなどの「出た時」の能力を使ってもよい（《ジョギラゴン＆ジョニー 〜Jの旅路〜》など）：得になるものを使う。
+      // ボタンの文が「この能力を使う：〜」なので、下の「使う」に合わず、いつも「使わない」を押していた（《メラベンチャー・ザ・ジョニー》を捨てても出さなかった）
+      if (ax && ax.k === "borrow" && ax.ref !== "oppn") {
+        const q = modeQ();
+        const l = [...document.querySelectorAll("[data-borrow],[data-borrow-jd]")].filter((d) => d.offsetParent !== null).map((d) => {
+          const [id, k] = String(d.dataset.borrow || "").split(":");
+          const ab = d.dataset.borrow ? abOfB(id, +k) : null;
+          return { d, v: ab ? borrowVal(ab.text, q, borrowHits(ab)) : 1, n: ab ? ab.text : "ジャストダイバー" };
+        }).sort((a, b) => b.v - a.v);
+        trace("borrow", fx.name || "", { c: l.map((y) => [String(y.n).slice(0, 20), Math.round(y.v * 10) / 10]) });
+        if (l.length && (l[0].v > 0 || !ax.may)) return l[0].d.click(), pause(500);
+      }
       { const cp = document.querySelector("[data-cpupick]"); if (cp && cp.offsetParent !== null) return cp.click(), pause(500); }
       // 担当 hunt6：「負けるか中止するまでガチンコ・ジャッジする」：勝って得るものがもうない・何回も勝った・山札が少ない時は中止する（前は勝つかぎり何度でも続けていた）
       if (ax && ax.k === "gachi" && ax.b5loop && fx.gmy == null && (fx.b5w || 0) > 0) {
@@ -20106,6 +20130,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                             {usableCip(st.cards[id].c).map((ab, k) => (
                               <button
                                 key={k}
+                                data-borrow={`${id}:${k}`}
                                 onClick={() => {
                                   if (x.once) onceRef.current.add(x.once);
                                   change(`《${st.cards[id].n}》の「出た時」の能力を使う`, () => {});
