@@ -164,7 +164,10 @@ res.deck = { a: deckLeft("a"), b: deckLeft("b") };
 if (out.why !== "決着" || errs.length || res.esc.length || process.env.FULL) {
   // 止まった場面：両方の画面に出ているボタンと、終わりのほうの動き・やりとり
   const txt = (d) => d ? [...d.window.document.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 60).join("｜").slice(0, 900) : "";
-  res.scene = { a: txt(doms.a), b: txt(doms.b), labA: (lab[J.id + "a"] || []).slice(-(process.env.FULL ? 400 : 25)), labB: (lab[J.id + "b"] || []).slice(-(process.env.FULL ? 400 : 25)), log: r.log.slice(-8).map((m) => JSON.stringify(m).slice(0, 260)) };
+  // 出ている効果の枠の文（「この効果を使わない」か「決定」のボタンのまわり）
+  const pan = (d) => { let e = d && [...d.window.document.querySelectorAll("button")].find((b) => /この効果を使わない|^決定|^選ばない/.test(b.textContent.trim())); for (let i = 0; e && i < 6 && e.textContent.length < 120; i++) e = e.parentElement; return e ? e.textContent.slice(0, 700) : ""; };
+  if (process.env.DBG) console.log("CM", JSON.stringify([doms.a.window.__cm, doms.b.window.__cm]).slice(0, 3000));
+  res.scene = { a: txt(doms.a), b: txt(doms.b), panA: pan(doms.a), panB: pan(doms.b), labA: (lab[J.id + "a"] || []).slice(-(process.env.FULL ? 400 : 25)), labB: (lab[J.id + "b"] || []).slice(-(process.env.FULL ? 400 : 25)), log: r.log.slice(-8).map((m) => JSON.stringify(m).slice(0, 260)) };
 }
 fs.writeSync(1, "\nRESULT " + JSON.stringify(res) + "\n");
 process.exit(0);

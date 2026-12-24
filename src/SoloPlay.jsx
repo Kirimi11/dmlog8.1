@@ -16051,7 +16051,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 turnwait：ターンのはじめ・終わりの効果を相手（人）が処理しているのを待っている間は何もしない（ドローの前に動く・待たずに次のターンを始めるのを防ぐ）。止まりの見張りも数えない
     // 担当 turnwait：ターンのはじめのドローを待っている（自分の効果が残っていない）・相手の処理（S・トリガー・送った効果）を待っている間も何もしない
     const myIdle = !fx && !pendRef.current.length && !trigAskRef.current && !vsReqs.length;
-    if (vs && (turnHoldRef.current || (drawRef.current && osWaitRef.current) || (drawRef.current && myIdle) || (vsTurn === "me" && !s0.atk && myIdle && actOppBusy()) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
+    // 12-24：両方の画面に効果が出ていると、お互いに相手を待ったまま止まっていた（テレスコ＝テレスとザロスト）。自分の効果（選ぶ・待機）が出ている時は、待たずに処理する
+    const myFx = !!fx && ((fx.steps && fx.steps.length > 0) || (fx.wait || []).length > 0);
+    if (vs && ((!myFx && (turnHoldRef.current || (drawRef.current && osWaitRef.current))) || (drawRef.current && myIdle) || (vsTurn === "me" && !s0.atk && myIdle && actOppBusy()) || (fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait"))) {
       r.same = 0;
       r.since = now;
       r.last = "";

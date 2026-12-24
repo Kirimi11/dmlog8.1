@@ -69,6 +69,7 @@ const one = (job) => new Promise((ok) => {
     const ng = r.why !== "決着" || (r.errs || []).length;
     if (ng) bad++; errN += (r.errs || []).length;
     if (ng || !opt("quiet")) console.log(`${ng ? "NG" : "OK"} ${r.id} ${r.a} 対 ${r.b}：${r.why}${r.win ? "（" + (r.win === "a" ? r.a : r.b) + "の勝ち・" + r.reason + "）" : ""} ターン${r.turn || "?"} 実時間${r.sec || "?"}秒${(r.req || []).length ? " 手で処理の依頼" + r.req.length : ""}${(r.errs || []).length ? ` エラー${r.errs.length}：${r.errs[0].m.split("\n").slice(0, 3).join(" ").slice(0, 300)}` : ""}`);
+    if (process.env.DBG) console.log((/CM .*/.exec(so) || [""])[0]);
     if (replay && r.scene) console.log(JSON.stringify(r, null, 1));
     ok();
   });
