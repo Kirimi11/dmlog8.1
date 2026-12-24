@@ -4,7 +4,7 @@
 //             ブロック・S・トリガー・待機中の効果を処理する順番・効果で選ぶカード
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
-import { tuneAdd } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
+import { tuneAdd, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { altLine, altAnswer, loadLessons } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
 import { TEACH_W, leanOf, fromOld, deckFits, HARD, lessonLabel, lessonSub } from "./cpuThink.js"; // 担当 cpurl：教えを目的・理由・場面・例外で持つ
@@ -391,9 +391,9 @@ export function rankCharge(cands, p, turn, ctx = null) {
     const u = us[c.n];
     if (u && u.c) s -= 2 * u.c * (u.t / u.c <= turn + 2 ? 1.5 : 0.5);
     s += baseCharge(c, cands, turn, ctx, rl);
-    s += ROLE_CH[rl(c.n)] || 0; // 答えてもらった役わり（なければデッキの理解の役わり）
+    s += (ROLE_CH[rl(c.n)] || 0) * tk(ctx, "cRole", 1); // 答えてもらった役わり（なければデッキの理解の役わり）
     if (rl(c.n) === "boost" && ((ctx && ctx.mana) != null ? ctx.mana : turn) < 7) s -= 1.5; // マナ加速は使うと得（マナが少ないうち）。マナに置かない
-    s += comboChargeFx(ctx && ctx.combo, c); // コンボのパーツは置かない（cpuCombo.js）
+    s += comboChargeFx(ctx && ctx.combo, c) * tk(ctx, "cCombo", 1); // コンボのパーツは置かない（cpuCombo.js）
     // 使う予定のターン（デッキに教えた「3ターン目に《A》」など）がまだ来ていないカードは置かない（同じカードが2枚あれば少しだけ）
     {
       const wt = ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n];
@@ -421,15 +421,15 @@ export function rankCharge(cands, p, turn, ctx = null) {
     const pl = ctx && ctx.plan;
     if (pl) {
       const pw = pl.w || 1;
-      if (pl.charge === c.n) s += 6 * pw;
-      else if (pl.keep && pl.keep[c.n]) s -= 3 * pw;
+      if (pl.charge === c.n) s += tk(ctx, "cPlan", 6) * pw;
+      else if (pl.keep && pl.keep[c.n]) s -= tk(ctx, "cKeep", 3) * pw;
       // 多色はタップしてマナに置く：このターンに使う予定のマナが足りなくなるなら置きにくく
       const st0 = pl.steps && pl.steps[0];
       if (c.multi && st0 && st0.turn === ((ctx && ctx.turn) || turn) && ctx.free != null && (st0.used || 0) > ctx.free) s -= 5 * pw;
     }
     // 覚えた例：同じカード・似たカード（役わり・コスト・文明）・似た場面ほど強く
     s += 4 * exFx(ex, "charge", c, { ...(ctx || {}), turn: (ctx && ctx.turn) || turn }, rf);
-    s += metaChargeFx(ctx && ctx.meta, c, rl(c.n), metaTaught(pf, ex, c.n), cands, ctx); // 担当 cpumeta：今の相手に刺さるメタカードはマナに置かない
+    s += metaChargeFx(ctx && ctx.meta, c, rl(c.n), metaTaught(pf, ex, c.n), cands, ctx) * tk(ctx, "cMeta", 1); // 担当 cpumeta：今の相手に刺さるメタカードはマナに置かない
     return s + Math.random() * 0.8;
   };
   const ex = exOf(p, ctx);
@@ -448,21 +448,21 @@ export function rankCharge(cands, p, turn, ctx = null) {
 export function rlAtk(p, ctx, a, edge, pr) {
   if (!ctx || !ctx.rl || ctx.lethal || pr <= 0 || suicideAtk(ctx, a.p || 0) || rlGate("atk", [], p, ctx)) return { pr };
   const f = featAtk(a, ctx, edge);
-  const d = rlScore(ctx.rl, "atk", f) + tuneAdd(ctx, "g", "atk");
+  const d = rlScore(ctx.rl, "atk", f) + tuneAdd(ctx, "g", "atk") + tk(ctx, "gAtk", 0);
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // ブロックする確率に AI の点を足す（e：blockEdge）。かならず止める時（とどめ・次がとどめ）・勝てるブロック・教えた方針があるときは足さない
 export function rlBlk(p, ctx, a, e, pr) {
   if (!ctx || !ctx.rl || e >= 1 || (a.bp || 0) > (a.ap || 0) || rlGate("blk", [], p, ctx)) return { pr };
   const f = featBlk(a, ctx);
-  const d = rlScore(ctx.rl, "blk", f) + tuneAdd(ctx, "g", "blk");
+  const d = rlScore(ctx.rl, "blk", f) + tuneAdd(ctx, "g", "blk") + tk(ctx, "gBlk", 0);
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // クリーチャーを攻撃する確率（プレイヤーのかわりに）に AI の点を足す（t：倒せる相手のクリーチャー、a：攻撃するクリーチャー）
 export function rlAim(p, ctx, t, a, pr) {
   if (!ctx || !ctx.rl || ctx.lethal || rlGate("atk", [], p, ctx)) return { pr };
   const f = featAim(t, a, ctx);
-  const d = rlScore(ctx.rl, "aim", f) + tuneAdd(ctx, "g", "aim");
+  const d = rlScore(ctx.rl, "aim", f) + tuneAdd(ctx, "g", "aim") + tk(ctx, "gAim", 0);
   return { pr: Math.max(0, Math.min(1, pr + d)), f, d };
 }
 // 担当 cpurl：教えたこと（チャットの方針・カードの指示・覚えた例・お手本・答えた役わり・デッキごとの教え・使う予定のターン）が
@@ -605,12 +605,13 @@ export const KEEP_W = 3; // 構築意図の温存カードをマナに置きに�
 export function baseCharge(c, cands, turn, ctx, rl = () => "") {
   const mana = ctx && ctx.mana != null ? ctx.mana : turn;
   const dup = c.dup > 0;
-  let s = (c.cost || 0) * 0.3 + (dup ? 1.5 + 0.5 * c.dup : 0) - (c.playable ? 2 : 0);
-  if ((c.cost || 0) > mana + 3) s += 1.5;
-  if (c.newCiv && turn <= 4) s += 2;
+  let s = (c.cost || 0) * tk(ctx, "cCost", 0.3) + (dup ? tk(ctx, "cDup", 1.5) + 0.5 * c.dup : 0) - (c.playable ? tk(ctx, "cPlay", 2) : 0);
+  if ((c.cost || 0) > mana + 3) s += tk(ctx, "cOver", 1.5) + (rl(c.n) === "fin" ? tk(ctx, "cOverFin", 0) : 0); // 当分使えない切り札は、温存しすぎない（cOverFin）
+  if (c.newCiv && turn <= 4) s += tk(ctx, "cCiv", 2);
+  if (c.multi) s += tk(ctx, "cMult", 0);
   if (c.dead) s += 3; // 今は出せないカード（同じ名前のドリーム・クリーチャーがもういる）
   const imp = ["fin", "key", "combo"].includes(rl(c.n));
-  if (imp && !dup && (cands || []).some((x) => x !== c && x.n !== c.n && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= 4;
+  if (imp && !dup && (cands || []).some((x) => x !== c && x.n !== c.n && (x.dup > 0 || (x.cost || 0) > mana + 3 || rl(x.n) === "mana"))) s -= tk(ctx, "cImp", 4);
   const dk = ctx && ctx.deck;
   if (dk) {
     if ((dk.dq || {})[c.n] >= 3 && !imp) s += 0.8;
@@ -731,19 +732,20 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
   }
   const score = (c) => {
     const u = us[c.n];
-    let s = (c.cost || 0) * 1.0;
-    if (planHit.includes(c)) s += 15 * Math.max(1, pl.w || 1);
-    else if (waste[c.id] && !(ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n] === turn)) s -= 4 + 6 * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
+    let s = (c.cost || 0) * tk(ctx, "uCost", 1);
+    { const t0 = c.tags || {}; s += (t0.creature ? tk(ctx, "uCre", 0) : 0) + (t0.removal ? tk(ctx, "uRem", 0) : 0) + (t0.boost ? tk(ctx, "uBst", 0) : 0) + (t0.handes ? tk(ctx, "uHnd", 0) : 0) + (t0.draw ? tk(ctx, "uDrw", 0) : 0); }
+    if (planHit.includes(c)) s += tk(ctx, "uPlan", 15) * Math.max(1, pl.w || 1);
+    else if (waste[c.id] && !(ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n] === turn)) s -= 4 + tk(ctx, "uWaste", 6) * waste[c.id]; // 余らせるマナ1つにつき大きく下げる（くせより強い）
     // ドロー・サーチの呪文は、ほかのカードも使えるなら先に（引いたカードを見てから残りを決める）
-    if ((c.tags || {}).draw && !(c.tags || {}).creature && !waste[c.id] && ctx && ctx.free != null && cands.some((x) => x !== c && (x.cost || 0) + (c.cost || 0) <= ctx.free)) s += 6;
+    if ((c.tags || {}).draw && !(c.tags || {}).creature && !waste[c.id] && ctx && ctx.free != null && cands.some((x) => x !== c && (x.cost || 0) + (c.cost || 0) <= ctx.free)) s += tk(ctx, "uDraw", 6);
     // 山札が少ない：山札を減らすカード（ドロー・マナ加速）は後回し（山札切れで負けないように）
     if (((c.tags || {}).draw || (c.tags || {}).boost) && ctx && ctx.deckN != null && ctx.deckN <= 8 && !lethalish) s -= 8;
     if (u && u.c) s += 2 + u.c * 0.7 - Math.abs(u.t / u.c - turn) * 0.8;
     // 組み合わせ：このターンに使ったカードのあとでよく使うカード
     usedThisTurn.forEach((a) => (s += 1.5 * Math.min(4, cb[a + "→" + c.n] || 0)));
     const r = roleOf(p, c.n);
-    if (r === "early" || r === "draw") s += turn <= 3 ? 2.5 : 0.5;
-    if (r === "fin") s += turn <= 3 ? -2.5 : 1.5;
+    if (r === "early" || r === "draw") s += (turn <= 3 ? 2.5 : 0.5) * tk(ctx, "uRole", 1);
+    if (r === "fin") s += (turn <= 3 ? -2.5 : 1.5) * tk(ctx, "uRole", 1);
     // 教えてもらった方針：優先する種類（ドロー・除去・クリーチャー・呪文…）
     const tg = c.tags || {};
     Object.entries(pf.pre).forEach(([t, w]) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : tg[t]) && (s += 5 * w));
@@ -763,9 +765,9 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
       usedThisTurn.forEach((a) => (dk.combo || {})[a + "→" + c.n] && (s += 4));
       if (!r && deckRole(ctx, c.n) === "early") s += turn <= 3 ? 2 : 0;
     }
-    if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
+    if (ctx && ctx.combo) s += (comboUseFx(ctx.combo, c, ctx) || 0) * tk(ctx, "uCombo", 1);
     s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
-    s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
+    s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)) * tk(ctx, "uMeta", 1); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
     s += 2.5 * leanOf(ctx && ctx.les, "use", c, ctx, rf).v; // 担当 cpurl：場面で効き目が変わる教え（cpuThink.js）
     return s + Math.random() * 0.6;
   };
@@ -1033,6 +1035,7 @@ export function attackEdge(p, ctx = null, a = {}) {
   // 教えてもらった方針（「守り」「慎重に」など）は守る：その分だけ弱める
   if (pf.atk < 0) e += pf.atk * 2;
   if (pf.all) e = Math.max(e, 0.9);
+  e += tk(ctx, "gEdge", 0);
   // 教えてもらった「その場でリスクとメリットを比べる」：決まった強さのかわりに、殴る得と損で決める（0.5 が五分）
   if (pf.judge && !pf.all && !suicideAtk(ctx, myP)) e = Math.min(e + 0.1, 0.5 + 0.5 * atkMerit(ctx, a));
   if (ctx.les && !suicideAtk(ctx, myP)) e += 0.25 * leanOf(ctx.les, "atk", a, ctx).v;

@@ -22,13 +22,23 @@ const table = () => {
 };
 // names：自分のデッキのカード名。いちばん近いデッキ（種類の6割以上が同じ）の調整
 export function tuneFor(names, T = table()) {
-  if (!T || !Array.isArray(T.decks) || !names || !names.length) return null;
+  if (!T) return null;
+  const K0 = T.k ? { k: T.k } : null;
+  if (!Array.isArray(T.decks) || !names || !names.length) return K0;
   const s = new Set(names);
   let best = null, bv = 0.6;
   for (const d of T.decks) {
     const k = (d.cards || []).filter((n) => s.has(n)).length / Math.max(1, Math.max(s.size, (d.cards || []).length));
     if (k >= bv) (bv = k), (best = d);
   }
-  return best ? best.w : null;
+  return best ? { ...best.w, ...(K0 || {}) } : K0;
 }
 export const tuneAdd = (ctx, k, n) => (ctx && ctx.tune && ctx.tune[k] && +ctx.tune[k][n]) || 0;
+// 判断の点の強さ（全部のデッキに共通。決まった数 d に、学んだ分を足す）
+export const tk = (ctx, name, d) => d + ((ctx && ctx.tune && ctx.tune.k && +ctx.tune.k[name]) || 0);
+// 学ぶ時にずらす幅
+export const KNOBS = {
+  cCost: 0.3, cDup: 1.5, cPlay: 2, cOver: 2, cCiv: 2, cImp: 3, cRole: 1, cCombo: 1, cPlan: 4, cKeep: 3, cOverFin: 3, cMeta: 1, cMult: 2,
+  uCost: 0.7, uPlan: 8, uWaste: 4, uDraw: 4, uRole: 1, uMeta: 1, uCombo: 1, uCre: 3, uRem: 3, uBst: 3, uHnd: 3, uDrw: 3,
+  gAtk: 0.25, gBlk: 0.25, gAim: 0.25, gEdge: 0.25, gHold: 1.2, nMar: 0.05, nLook: 0.05,
+};
