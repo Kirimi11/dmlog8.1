@@ -82,7 +82,9 @@ def check(cards, dets):
         if c.get("fr") and re.search(r"b$", c.get("i") or ""):
             f = by.get(c["fr"]) or {}
             fronts = [f.get("i") or ""] + list(f.get("v") or [])
-            if fronts[0] and not any(y[:-1] == c["i"][:-1] for y in fronts if y):
+            # 12-24：2枚の表の裏になる面（龍魂合体 オール・オーバー・ザ・ワールド＝静かなる龍跡 062a・荒ぶる龍跡 065a）は、裏の番号の表が別のカードにあれば正しい
+            own = c["i"][:-1] + "a"
+            if fronts[0] and not any(y[:-1] == c["i"][:-1] for y in fronts if y) and not any(own in ([o.get("i")] + list(o.get("v") or [])) for o in cards if o.get("i")):
                 back_mismatch.append({"name": c["n"], "img": c["i"], "front": c["fr"], "front_img": fronts[0]})
     return {"shared": shared, "front_uses_back": front_uses_back, "back_mismatch": back_mismatch}
 
