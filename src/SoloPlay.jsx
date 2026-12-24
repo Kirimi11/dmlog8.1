@@ -6659,6 +6659,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     for (const [i, a] of altCosts(c).entries()) {
       // 12-24：「自分のターンの終わりに、手札にあれば〜そうしたら、このクリーチャーを出す」（Dr.富士山ッピングなど）は、その時にだけ誘発する能力なので、ふつうに使う時の選び方には出さない（誘発は WHEN の側）
       if (a.when && Object.values(WHEN).some((r) => r.test(a.when))) continue;
+      if (a.when && /相手のクリーチャーが攻撃する時/.test(a.when)) continue; // 12-24：サッヴァーク-MAX など、相手の攻撃の時だけ（攻撃を受ける画面に出す）
       if (a.cond && condEval(a.cond, id) === false) continue; // 担当 idle-B：「自分のマナゾーンにカードが4枚以上あれば」（強瀾怒闘 キューブリック）
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     }
@@ -6726,11 +6727,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 zonemark：手札以外から使う方法（フシギバース・ムゲンクライム・マナ爆誕は zone の印がないので、ここで足す）
   const zoneOpts = (id, from) => (["mana", "grave", "shield", "hyper"].includes(from) ? altOptions(id).filter((o) => o.zone || ["fushigi", "mugen", "bakutan"].includes(o.key)) : []);
   // 担当 zonemark：いま押せないわけ（相手のターン・攻撃中・マナ不足）。空なら押せる
-  const zoneNg = (o) => {
+  const zoneNg = (o, id) => {
     if (vs && vsTurn === "opp") return "相手のターン中は使えません";
     if (st.atk || st.oppAtk) return "攻撃中は使えません";
     const freeMana = st.z.mana.filter((m) => !st.cards[m].tap).length + manaTapSrcH(st.z.battle, st.cards, isCreature).length; // 並列 H：マナのかわりにタップできるクリーチャー
-    return opt.payMana && (o.cost || 0) > freeMana ? `マナが足りません（コスト${o.cost}・アンタップ${freeMana}）` : "";
+    // 12-24：強制の軽減（「してもよい」がない）を引いた後のコストで、使えるかを見る（ユーザーの決まり。支払いの画面でも外せない）。下限は1
+    let cost = o.cost || 0;
+    if (id != null && cost > 0 && o.zp) { try { const red = (zonePayReds(id, o.spell ? "spell" : "creature") || []).filter((r) => r.type === "toggle" && r.on && /^強制/.test(r.note || "") && r.red > 0).reduce((n, r) => n + r.red, 0); if (red) cost = Math.max(1, cost - red); } catch { /* そのまま */ } }
+    return opt.payMana && cost > freeMana ? `マナが足りません（コスト${cost}・アンタップ${freeMana}）` : "";
   };
   // 手札以外のゾーン（墓地・マナ・シールド・超次元）から、カードの能力で使える（唱える・召喚する）ボタン。自分のメインステップ以外・マナが足りないときは押せない
   // 担当 zonemark：大きく目立つボタンにして、「フシギバースで出す」「墓地から唱える」のように方法の名前を出す
@@ -6743,7 +6747,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div style={{ fontSize: 12, fontWeight: 800, color: "#1f8f68", marginBottom: 6 }}>✨ このカードは{ZM_ZONE[from]}から使えます</div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 6 }}>
           {zo.map((o) => {
-            const ng = zoneNg(o);
+            const ng = zoneNg(o, id);
             const zi = zmInfo(o, from);
             return (
               <button
@@ -11459,6 +11463,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (au.a.groups) return altGrpFeasible(pool, au.a.groups, altFits(au.a, s0));
     if (au.a.sum) return pool.reduce((n, m) => n + (costOf(s0.cards[m].c) || 0), 0) >= au.a.sum;
     if (au.a.from2) return pool.filter((m) => s0.z[au.a.from].includes(m)).length >= au.a.n && pool.filter((m) => s0.z[au.a.from2].includes(m)).length >= au.a.n2;
+    if (au.a.incl && !pool.some((m) => s0.cards[m] && s0.cards[m].c && matchFilter(au.a.incl.f, s0.cards[m].c))) return false; // 12-24：「光のタマシードを1枚含む」
     return pool.length >= (au.a.n || 1);
   };
   const altProgress = (au) => {
@@ -11473,6 +11478,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const k2 = chosen.length - k1;
       return { ok: k1 === a.n && k2 === a.n2, text: `選んだ ${ZN[a.from]} ${k1}／${a.n}・${ZN[a.from2]} ${k2}／${a.n2}` };
     }
+    if (a.incl) { const hit = chosen.filter((m) => st.cards[m] && st.cards[m].c && matchFilter(a.incl.f, st.cards[m].c)).length; return { ok: chosen.length === a.n && hit >= a.incl.n, text: `選んだ ${chosen.length}／${a.n}${ALT_UNIT(a)}（${hit >= a.incl.n ? "条件のカードを含む" : "条件のカードを1枚以上含めてください"}）` }; } // 12-24：サッヴァーク-MAX
     return { ok: chosen.length === a.n, text: `選んだ ${chosen.length}／${a.n}${ALT_UNIT(a)}` };
   };
   const altExec = () => {
@@ -15289,6 +15295,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!a || !a.vs || a.blocked || a.brkIds || fxRef.current || pendRef.current.length || trigAskRef.current) return;
       if (s0.z.battle.some((x) => canBlock(x))) return;
       if (s0.z.hand.some((h) => s0.cards[h] && s0.cards[h].c && attackAbilities(s0.cards[h].c).length)) return;
+      if (s0.z.hand.some((h) => s0.cards[h] && s0.cards[h].c && altCosts(s0.cards[h].c).some((a) => /相手のクリーチャーが攻撃する時/.test(a.when || "")))) return; // サッヴァーク-MAX など
       if (s0.z.battle.some((b) => { const c = s0.cards[b]; return c && c.up && c.c && (attackAbilities(c.c).length || /ガードマン|攻撃先を|相手のクリーチャーが攻撃する時/.test(String(c.c.e || ""))); })) return;
       change("ブロックできるクリーチャーも使える能力もないので、そのまま攻撃を受ける", () => {});
       if (vsTakeRef.current) vsTakeRef.current();
@@ -17347,7 +17354,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       for (const id of s0.z.mana) {
         if (r.tried.has("mub" + id) || !s0.cards[id] || !s0.cards[id].c) continue;
         let o = null;
-        try { o = zoneOpts(id, "mana").find((x) => /^mub/.test(x.key) && !zoneNg(x)); } catch { o = null; }
+        try { o = zoneOpts(id, "mana").find((x) => /^mub/.test(x.key) && !zoneNg(x, id)); } catch { o = null; }
         if (!o) continue;
         r.tried.add("mub" + id);
         trace("use", s0.cards[id].n, { from: "mana", k: o.cost });
@@ -17722,7 +17729,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cd = st.cards[id];
         if (!cd || !cd.c || (z === "shield" && !cd.up)) return;
         try {
-          const ok = zoneOpts(id, z).filter((o) => !zoneNg(o));
+          const ok = zoneOpts(id, z).filter((o) => !zoneNg(o, id));
           if (!ok.length) return;
           const names = [...new Set(ok.map((o) => zmInfo(o, z).badge))];
           m.set(id, names.length > 1 && names.includes("唱える") && names.includes("出せる") ? "使える" : names[0]);
@@ -21017,6 +21024,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   ) : (
                     <div style={{ fontSize: 11.5, color: P.sub, marginBottom: 6 }}>ブロックできるクリーチャー（アンタップしているブロッカー）はいません</div>
                   )}
+                  {/* 12-24：「相手のクリーチャーが攻撃する時、〜をタップしてもよい。そうしたら、このカードを自分の手札から出す」（サッヴァーク-MAX） */}
+                  {!blocked && uniqHand().flatMap((h) => altCosts(st.cards[h].c).filter((a) => a.zone === "hand" && /相手のクリーチャーが攻撃する時/.test(a.when || "")).map((a) => ({ h, a }))).filter(({ h, a }) => altFeasible({ id: h, a }, st)).map(({ h, a }) => (
+                    <div key={"oa" + h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}` }}>
+                      <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700 }}>{st.cards[h].n}<div style={{ fontSize: 10.5, color: P.sub, fontWeight: 400 }}>{altSummary(a)}して、手札から出す</div></div>
+                      <button onClick={() => startAlt(h, a)} style={sbtn(true)}>出す</button>
+                    </div>
+                  ))}
                   {list.map(({ h, a, ok, why }) => (
                     <div key={h} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0", borderTop: `1px solid ${P.line}`, opacity: ok ? 1 : 0.5 }}>
                       <CardImage card={st.cards[h].c} name={st.cards[h].n} img={st.cards[h].art} width={38} onClick={() => onZoom({ c: st.cards[h].c, n: st.cards[h].n, img: st.cards[h].art })} />

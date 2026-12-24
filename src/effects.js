@@ -4993,6 +4993,8 @@ function altCost(obj, mid, verb) {
   if (two) Object.assign(x, { from: "battle", n: +two[1], from2: "grave", n2: +two[1] });
   if (!x.sum && !x.n) x.n = 1;
   x.f = o && o !== "カード" ? parseFilter(o) : {};
+  // 12-24：「光のタマシードを1枚含むアンタップしているタマシード」（サッヴァーク-MAX）：選ぶのはタマシード。「光を1枚含む」は incl（選んだ中に1枚以上）
+  { const im = String(o || "").match(/^(.+?)を(\d+)枚含む(?:アンタップしている|タップしている)?(.+)$/); if (im) { x.f = { ...parseFilter(im[3]), loose: false }; x.incl = { f: parseFilter(im[1]), n: +im[2] }; } }
   x.what = o || "シールド";
   return x;
 }
