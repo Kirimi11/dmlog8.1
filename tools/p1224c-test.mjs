@@ -48,7 +48,7 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
 }
 {
   ok(/const zoneNg = \(o, id\) =>/.test(src) && /強制の軽減（「してもよい」がない）を引いた後のコストで、使えるかを見る/.test(src), "強制の軽減を引いたコストで使えるかを見る");
-  ok(/相手のクリーチャーが攻撃する時\/\.test\(a\.when \|\| ""\)\)\)\.map/.test(src) && /au\.a\.incl/.test(src), "サッヴァーク-MAX：攻撃を受ける画面で出せる（光のタマシードを含む）");
+  ok(/相手のクリーチャーが攻撃する時\/\.test\(a\.when \|\| ""\)\)\.map/.test(src) && /au\.a\.incl/.test(src), "サッヴァーク-MAX：攻撃を受ける画面で出せる（光のタマシードを含む）");
 }
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
