@@ -2,6 +2,7 @@
 // normC4：cleanText の最後（normC3 の中）で、読める書き方に言いかえる
 // extra_c4：本体で「手で処理」になった文を手順にする（extra_c3 から呼ぶ）
 // oppEnterC4 / oppEnterC4Run：相手のクリーチャーが「召喚以外の方法で」「コストを支払わずに」「手札以外から」などで出た時（対戦）
+import { fcText } from "./fc.js"; // 全カード点検
 import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
 import { bzCivs } from "./twin.js"; // 担当 twin
@@ -240,7 +241,7 @@ export function allyAtkC4(card) {
   if (!card) return out;
   for (const f0 of [card, ...(card.b || [])]) {
     if (!f0 || !f0.e) continue;
-    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+    for (const l0 of fcText(String(f0.e).normalize("NFKC")).split("\n")) {
       const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
       let m = l.match(/^自分の、?(他の、?)?(?:《([^》]+)》以外の)?([^、。「」]{0,20}?)が(相手プレイヤー|相手)を攻撃する時、(.+)$/);
       let named = null;
@@ -299,7 +300,7 @@ export function oppAtkC4(card) {
   if (!card) return out;
   for (const f0 of [card, ...(card.b || [])]) {
     if (!f0 || !f0.e || !/クリーチャー|タマシード|クロスギア|フィールド/.test(f0.t || "")) continue;
-    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+    for (const l0 of fcText(String(f0.e).normalize("NFKC")).split("\n")) {
       let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
       l = l.replace(/^エイリアンが攻撃する時、/, "相手のエイリアン・クリーチャーが攻撃する時、"); // 並列 D：《ザビメテウス・武者・BLACK》「エイリアンが攻撃する時」は相手のエイリアンも（自分のは s5 の normS5 → allyAtkWatchers）
       // 中途半端の点検 7：「相手のクリーチャーが、出たターンに攻撃する時」（試練の大地ダン・ティラン・走らせぬ者 カエランコ）
@@ -338,7 +339,7 @@ export function allyEnterOppC4(card) {
   if (!card) return out;
   for (const f0 of [card, ...(card.b || [])]) {
     if (!f0 || !f0.e) continue;
-    for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
+    for (const l0 of fcText(String(f0.e).normalize("NFKC")).split("\n")) {
       const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
       const m = l.match(/^相手のターン中に?、自分の(他の)?([^、。「」]{1,20}?)が(?:バトルゾーンに)?出た時、(.+)$/);
       if (!m) continue;

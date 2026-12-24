@@ -1,4 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
+import { fcText, bodyFC, condFC, sentFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
@@ -92,7 +93,7 @@ function odNew(t) {
   return t.replace(/(^|\n)(\s*)O・ドライブ\s*(?=[（(])/, `$1$2O・ドライブ ${parts.join("・")}`);
 }
 export function expandKw(e, kind) {
-  let t = odNew(String(e || "").normalize("NFKC"));
+  let t = fcText(odNew(String(e || "").normalize("NFKC"))); // fcText：全カード点検（src/fx/fc.js）
   // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
   t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
   // 並列 G：クリーチャーの「OD−相手に手札を1枚捨てさせ、その後、カードを1枚引いてもよい」（猛菌恐皇ビューティシャン）→ 出した時の OD 能力
@@ -326,7 +327,7 @@ export const cleanTextRaw = (e) => cleanText0(String(e || ""));
 function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
-  let t = (i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC");
+  let t = fcText((i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC")); // fcText：全カード点検（src/fx/fc.js）
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
   t = rev0WinPK(t); // 12-24 ユーザーデッキ：王道の革命 ドギラゴン（革命0：バトル中の+10000と、勝った時のアンタップ）
   t = selfEvoRefPJ(t); // 12-24 環境J：マーダン＝ダイロウなど（出た時の「それが進化クリーチャーなら」はこのクリーチャー）
@@ -1499,6 +1500,7 @@ export function parseIf(c0) {
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
+  if ((x = condFC(c))) return x; // 全カード点検（src/fx/fc.js）
   if ((x = c.match(/^(?:この|その)ターン、?自分のマナゾーンにカード(?:を|が)(\d+)枚以上置(?:いてい|かれてい)(?:れば|る|るなら|たら|た)?(?:なら)?$/))) return { manaInT: +x[1] }; // 並列 F：時空の護りフィオナ（このターンに自分のマナゾーンに置かれた枚数：SoloPlay の mInT）
   if (/^相手の封印(?:が(?:あれば|ある)?)?$/.test(c)) return { oppSeal: true };
   if (/^自分の超GRにカードが(?:あれ|あれば|ある)?$/.test(c)) return { grHas: true };
@@ -2457,6 +2459,7 @@ function sealSentence(t) {
   return null;
 }
 function parseSentence(s0, ctx) {
+  { const y = sentFC(s0); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { // 続き14：「捨てたカード1枚につきクリーチャーを1体バトルゾーンから選び、持ち主の手札に戻す」（パルタン）：選ぶ数は直前に動かした枚数
     const nm = String(s0 || "").trim().match(/^(?:こうして)?捨てたカード1枚につき、?クリーチャーを1体バトルゾーンから選び、持ち主の(手札に戻す|マナゾーンに置く)。?$/);
     if (nm) { const st = parseSentence(`バトルゾーンのクリーチャーを1体選び、持ち主の${nm[1]}。`, ctx); if (st.length === 1 && st[0].k === "pick") return [{ ...st[0], nMoved: 1, upTo: true }]; }
@@ -3881,6 +3884,7 @@ function anyShield(steps) {
 function parseBodyRaw(text) {
   let m;
   const t = String(text || "");
+  if (t[0] === "【") { const y = bodyFC(t, parseBody, parseFilter); if (y) return y; } // 全カード点検（src/fx/fc.js）
   // ロスト・プリズム：山札の上から1枚目を表向きにしてもよい。多色カードなら手札に加える
   if (/^【LP】/.test(t))
     return [

@@ -14,6 +14,7 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
+import { fcText } from "./fc.js"; // 全カード点検
 import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
@@ -41,7 +42,7 @@ export function sentsS7(card, noSpell) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     if (noSpell && f !== card && /呪文/.test(f.t || "")) continue;
-    let t = nk(f.e);
+    let t = fcText(nk(f.e));
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
       const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")

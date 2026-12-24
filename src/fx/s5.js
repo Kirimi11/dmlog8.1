@@ -335,6 +335,7 @@ HEADS.push(
   [/^プレイヤーが呪文を唱えるかクリーチャーを召喚した時/, () => ({ ev: "use", who: "any", spellOrSum: true })],
   // 並列 D：《スパダチ キャンベロR》「＜キリフダReVo＞このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時」（kf：このカードの kfT がこのターン）
   [/^自分の手札から召喚して出した他のクリーチャーに(?=、そのターン[「｢]ヨビニオン[」｣]を与える)/, () => ({ ev: "use", who: "me", yobi: true })], // 並列 D：《魔誕の騎士ザガーン》（各ターンはじめて。本文は s5Use で作る）
+  [/^自分の手札から召喚して出した他のドラゴン・クリーチャーに(?=、そのターン「ドラゴン・ヨビニオン」を得させる)/, () => ({ ev: "use", who: "me", yobi: "ドラゴン" })], // 全カード点検 fc：《桜龍スプリング・アース》（はじめてでなくてもよい）
   [/^自分がツインパクトカードのクリーチャー側を手札から召喚して出した時/, () => ({ ev: "use", who: "me", twinSum: true })], // 並列 D：《SC龍飛→SC風流》（本文は s5Use で作る）
   [/^相手の超次元ゾーンにカードが置かれた時/, () => ({ ev: "ohyper" })], // 並列 D：《轟く跳躍 テレポートゾーン》（s5OppHits：相手のサイキック・ドラグハートがバトルゾーンを離れた（超次元ゾーンへ戻る）時（仮））
   [/^タマシードが攻撃する時(?=、そのタマシードが持つ[「｢]このタマシードが出た時[」｣]で始まる能力を使ってもよい)/, () => ({ ev: "atk", any: true, tamaEtb: true })], // 並列 D：《Law儿-怪Hawk》（自分のタマシードの攻撃だけ。本文は s5Atk で作る）
@@ -878,9 +879,9 @@ export function s5Use(s0, info, ctx) {
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
-        if (!hsFirst || !c || !isCr(c)) return;
+        if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
         if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
+        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true, ...(d.yobi === true ? {} : { word: d.yobi }) }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
       }
       if (d.twinSum) { // 並列 D：《SC龍飛→SC風流》そのコストが呪文側のコスト以上なら、そのカードの呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える
         const sf = c && (c.b || []).find((f) => f && /呪文/.test(f.t || ""));

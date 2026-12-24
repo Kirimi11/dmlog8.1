@@ -86,6 +86,7 @@ import { powDieAt } from "./fx/c20.js"; // 続き20
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
+import { raceGiveFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -2163,6 +2164,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       s.cards[id] = { ...x, c: c2 };
     }));
   };
+  // 全カード点検 fc：場の常在の「種族に〜を追加する」（staticBuffs の race）を、カードの種族に足す。もとは _cvOrg に残し civAddUndo で戻す
+  const raceStatApply = (s) => {
+    if (!s.z.battle.some((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && staticBuffs(s.cards[b].c).some((x) => x.race && x.race.length))) return;
+    STAT_CACHE.delete(s);
+    const bs = boardStats(s);
+    s.z.battle.forEach((id) => {
+      const x = s.cards[id];
+      const add = x && x.c && bs[id] ? raceGiveFC(bs[id].fx, x.c.r) : [];
+      if (add.length) s.cards[id] = { ...x, c: { ...x.c, r: [...(x.c.r || []), ...add], _cvOrg: x.c._cvOrg || x.c, _cvAdd: x.c._cvAdd || [], _cvAddR: [...(x.c._cvAddR || []), ...add] } };
+    });
+    STAT_CACHE.delete(s);
+  };
   const hyperCheck = (prev, n) => {
     // Zラッシュ：お互いどちらかのシールドが離れたとき（一人回しでは相手のシールドの数が減ったとき）
     if (!prev.z.shield.some((id) => !n.z.shield.includes(id)) && !(!vs && n.opp < prev.opp)) return;
@@ -2435,6 +2448,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     civAddUndo(n);
     tamaCreFix(n);
     civAddApply(n);
+    raceStatApply(n);
     hgApply(n);
     evoAnyApply(n);
     // 中途半端の点検 28：《禁断のドキンダム》「このカードがバトルゾーン、自分の墓地、または自分の手札以外のゾーンにあれば、墓地に置く」（マナゾーンとシールドゾーン）
@@ -12302,7 +12316,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.to !== "battle") return untilLook(x, s0);
         const lim = s0.cards[x.src] ? costOf(s0.cards[x.src].c) || 0 : 99;
         const deck = s0.z.deck;
-        const hit = deck.findIndex((d) => isCreature(s0.cards[d].c) && !isSpell(s0.cards[d].c) && (!x.f || !x.f.ltSrc || (costOf(s0.cards[d].c) || 0) < lim));
+        const hit = deck.findIndex((d) => isCreature(s0.cards[d].c) && !isSpell(s0.cards[d].c) && (!x.f || !x.f.ltSrc || (costOf(s0.cards[d].c) || 0) < lim) && (!x.f || !x.f.word || matchFilter({ word: x.f.word }, s0.cards[d].c, "deck") /* ドラゴン・ヨビニオン */));
         const shown = hit >= 0 ? deck.slice(0, hit) : deck.slice();
         const got = hit >= 0 ? deck[hit] : null;
         const canPut = got && !(/進化/.test(s0.cards[got].c.t || "") && !/NEO/.test(s0.cards[got].c.t || ""));
