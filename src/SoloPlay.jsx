@@ -18968,7 +18968,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                   : [];
                 body = (
                   <>
-                    {askHead("先に宣言しますか？")}
+                    {askHead("どちらを先に処理しますか？")}
                     <div style={{ fontSize: 12, color: P.sub, marginBottom: 6 }}>
                       「攻撃する時」の効果（山札の上を見るなど）を処理する前に、侵略・革命チェンジを宣言できます。宣言してから「処理する」を押すと、攻撃する時の効果と、出たクリーチャーの「出た時」などの効果を、好きな順番で処理できます（攻撃する時の効果は、クリーチャーが入れ替わっても処理します）。
                     </div>
@@ -18987,9 +18987,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         </button>
                       </div>
                     ))}
+                    {/* 12-24：攻撃する時の効果と革命チェンジ・侵略は同時に誘発するので、どちらを先に処理するか選べる（ユーザーの決まり）。効果を先にしても、そのあと攻撃中の画面から革命チェンジ・侵略を宣言できる */}
                     <button onClick={() => atkwaitGo()} style={{ ...sbtn(true), width: "100%", marginTop: 8 }}>
-                      処理する
+                      {fx && fx.name ? `《${fx.name}》の攻撃する時の効果を先に処理する` : "攻撃する時の効果を先に処理する"}
                     </button>
+                    {list.length > 0 && <div style={{ fontSize: 11, color: P.sub, marginTop: 4 }}>効果を先に処理しても、そのあと攻撃中の画面から{list.some((l) => l.a.k === "change") ? "革命チェンジ" : "侵略"}を宣言できます</div>}
                   </>
                 );
               } else if (x.k === "zlink") {
