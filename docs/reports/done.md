@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 自己対戦をアプリを閉じていても（claude/self-bg・未公開 12-24）
+- 12-24 .github/workflows/self-play.yml（1日4回30分・無料）→ tools/selfplay/run.mjs → 枝 self-data の self-play.json（勝ち負けの数だけ）→ src/cpuSelfCloud.js（自己対戦の画面を開いた時だけ読む）。端末の自己対戦は src/cpuQuiet.js で保存に何も書かず、画面を触る間は休む。テスト cpu-selfcloud・cpu-quiet。くわしくは reports/self-bg.md
+
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
 - 12-24 夜 提案3件（flag cost/swap/first/fxsel・decl・guide）。3つとも入れて今のCPUに288試合184勝104敗。自己対戦（cpuSelfReal.js）を本物の処理に。相性の記録は提案を入れると測り直し（benchFresh）。先読み・学習・デッキ別調整・相手の番に考えるは効果なしで不採用。main d850421・cpu-proposal-1・fix-queen-lupia を取りこみずみ。残り：ビルド・全テスト・画面。
 - 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md
