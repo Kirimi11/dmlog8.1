@@ -5,8 +5,9 @@
 // データはこの端末の localStorage（dmlog_cpu_prof）だけに置く
 
 import { metaUseFx, metaChargeFx, metaTaught, metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
-import { altLine, altAnswer, lessonUseFx } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
-import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch } from "./cpuPolicy.js";
+import { altLine, altAnswer, loadLessons } from "./cpuLesson.js"; // 担当 cpurl：振り返りの「このターンは〜のほうがよくない？」
+import { TEACH_W, leanOf, fromOld, deckFits, HARD, lessonLabel, lessonSub } from "./cpuThink.js"; // 担当 cpurl：教えを目的・理由・場面・例外で持つ
+import { parsePolicy, policyFx, policyKey, policyLabel, actLabel, condsIn, condLabel, attrMatch, TAG_LABEL } from "./cpuPolicy.js";
 import { mergeCpuAll, cpuUid, mergeDemo, mergeGames, mergePrinc } from "./importMerge.js";
 import { askKnown, askKnownNote } from "./cpuAskKnown.js";
 import { askCat, askGate, askGameTick, askMute, askUnmute, askMuted, askNoteAnswer, askLabel, isDismissive, askSetCap, askCap, askIsOff, askSetOff } from "./cpuAskLimit.js";
@@ -82,6 +83,7 @@ function saveProfiles(p) {
     /* 何もしない */
   }
 }
+export const saveProfilesOf = (p) => saveProfiles(p);
 export function deleteProfile(k) {
   const p = loadProfiles();
   delete p[k];
@@ -381,6 +383,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
   const pf = policyNow(p, ctx);
   const ch = (p && p.charge) || {};
   const us = (p && p.use) || {};
+  const taught = {}; // 教えで足した点（先読みの候補を選ぶ時に、教えで下がったカードも比べられるように）
   const score = (c) => {
     let s = 0;
     s += 3 * (ch[c.n] || 0);
@@ -397,6 +400,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
     }
     // 教えてもらった方針：多色・大きいカード・同じカードが多いもの・呪文/クリーチャーをマナに。切り札・優先して使う種類は置きにくく
     const tg = c.tags || {};
+    const sT = s;
     const K = pf.chargeKind;
     if (K.multi && c.multi) s += 4 * K.multi;
     if (K.big) s += 0.8 * (c.cost || 0) * K.big;
@@ -410,6 +414,8 @@ export function rankCharge(cands, p, turn, ctx = null) {
     if (pf.card[c.n] === "nomana") s -= 5;
     // 担当 cpurl：カード名のない教え（「火文明のカードはマナに置かない」「4コスト以下のクリーチャーを先に出す」など。方針 attr）
     (pf.attr || []).forEach((a) => attrMatch(a.f, c) && (s += a.v === "mana" ? 6 * a.w : a.v === "nomana" ? -5 * a.w : a.v === "pre" ? -3 * a.w : 0));
+    s += 2.5 * leanOf(ctx && ctx.les, "charge", c, ctx, rl).v; // 担当 cpurl：場面で効き目が変わる教え（cpuThink.js）
+    taught[c.id != null ? c.id : c.n] = s - sT;
     // 先読みの計画（cpuPlan.js）：計画でマナに置くカードを選び、計画で使うカード・切り札は置かない
     const pl = ctx && ctx.plan;
     if (pl) {
@@ -429,6 +435,7 @@ export function rankCharge(cands, p, turn, ctx = null) {
   const rf = (n) => roleOf(p, n);
   const rl = (n) => roleOf(p, n) || deckRole(ctx, n);
   const res = cands.map((c) => ({ c, s: Math.round(score(c) * 10) / 10 }));
+  res.forEach((x) => (x.tl = taught[x.c.id != null ? x.c.id : x.c.n] || 0));
   // 担当 cpurl：AI（学習したモデル）の点を足す。教えたことが関係する判断では足さない（rlGate）
   // 先読みの計画は自動なので AI の点も足す（計画の点のほうが大きい）。「先を考えて」などと教えて計画を強めたときは足さない
   if (ctx && ctx.rl && cands.length > 1 && !(ctx.plan && ctx.plan.charge && pf.plan > 0) && !rlGate("charge", cands, p, ctx, pf, ex)) rlAdd("charge", res, ctx, (c) => featCharge(c, ctx));
@@ -470,6 +477,96 @@ export function rlGate(kind, cands, p, ctx, pf, ex) {
   } else if (Object.keys(pf.avoid || {}).length || pf.removal) return true;
   const dk = ctx && ctx.deck;
   return cands.some((c) => pf.card[c.n] || (pf.attr || []).some((a) => attrMatch(a.f, c)) || roleOf(p, c.n) || (dk && dk.want && dk.want[c.n]) || exFx(ex, kind, c, { ...(ctx || {}), turn: ctx && ctx.turn }, (n) => roleOf(p, n)) || metaTaught(pf, ex, c.n));
+}
+// 担当 cpurl（2026-12-24）：前は教えたことが関係する判断では先読みを止めていて、教えが絶対の決まりになっていた。
+// いまは「絶対・必ず」と言われた教え・このターンに使うと決めたカードの時だけ止め、ほかは寄せる点（teachPrior）にして先読みの勝率と比べる
+export function teachHard(kind, cands, p, ctx) {
+  const pol = polOf(p, ctx).filter((x) => HARD.test(x.text || ""));
+  const dk = (ctx && ctx.deck) || {};
+  const turn = (ctx && ctx.turn) || 0;
+  const want = kind === "atk" ? {} : Object.fromEntries(Object.entries(dk.want || {}).filter(([, t]) => t === turn));
+  if (rlGate(kind, cands, null, { ...(ctx || {}), pol, ex: [], deck: { want } })) return true;
+  const a = kind === "atk" ? ["atk", "cr"] : [kind];
+  const les = ((ctx && ctx.les) || []).filter((l) => l.hard);
+  return les.length > 0 && (kind === "atk" ? a.some((k) => leanOf(les, k, null, ctx).v) : cands.some((c) => leanOf(les, kind, c, ctx, (n) => roleOf(p, n)).v));
+}
+// 候補ひとつへの、教えの寄せ方（-2〜2）と、もとになった教え。
+// kind：charge・use（c＝カード。null は「今は使わない」）・atk（c＝{ to: "pl"|"cr"|"", p, blocker }）
+export function teachPrior(kind, c, p, ctx, pf) {
+  pf = pf || policyNow(p, ctx);
+  const ex = exOf(p, ctx);
+  const rf = (n) => roleOf(p, n);
+  let v = 0;
+  let why = "";
+  const say = (x, t) => {
+    if (Math.abs(x) > Math.abs(v) || !why) why = t || why;
+    v += x;
+  };
+  const les = ctx && ctx.les;
+  if (kind === "atk") {
+    if (!c || !c.to) return { v: 0, why: "" };
+    if (pf.no) say(-1.5, "攻撃しない");
+    else if (pf.atk) say(Math.max(-1.5, Math.min(1.5, pf.atk * 3)), pf.atk > 0 ? "強気に攻める" : "攻撃は慎重にする");
+    if (pf.aim) say(pf.aim === c.to ? 0.8 : -0.5, pf.aim === "cr" ? "クリーチャーを狙う" : "シールドを狙う");
+    const e = exFx(ex, "atk", null, ctx) * 0.6 + (c.to === "cr" ? 1 : -1) * exFx(ex, "aim", null, ctx) * 0.4;
+    if (e) say(Math.max(-1, Math.min(1, e)), "似た場面で教えてもらったこと");
+    const l = leanOf(les, c.to === "cr" ? "cr" : "atk", c, ctx);
+    if (l.v) say(l.v, l.by[0] ? lessonLabel(l.by[0].l) : "");
+    return { v: Math.max(-2, Math.min(2, v)), why };
+  }
+  if (!c) return { v: 0, why: "" };
+  const tg = c.tags || {};
+  const has = (t) => (t === "big" ? c.cost >= 6 : t === "small" ? c.cost <= 3 : !!tg[t]);
+  const nm = shortN(c.n);
+  const cd = pf.card[c.n];
+  const role = roleOf(p, c.n);
+  if (kind === "charge") {
+    const K = pf.chargeKind || {};
+    if ((K.multi && c.multi) || (K.dup && c.dup > 0) || (K.spell && tg.spell) || (K.creature && tg.creature) || (K.big && c.cost >= 6)) say(0.8, "マナに置くカードの選び方");
+    if (Object.keys(pf.pre).some(has)) say(-0.6, "先に使いたいカード");
+    if (cd) say(cd === "mana" ? 1.2 : -1, `${nm}の使い方`);
+    if (role) say(role === "mana" ? 1 : role === "fin" || role === "key" ? -0.8 : -0.3, `${nm}の役わり`);
+    const pl = pf.plan > 0 && ctx && ctx.plan;
+    if (pl && pl.charge) say(pl.charge === c.n ? 1 : (pl.keep && pl.keep[c.n]) ? -1 : 0, "先を読んで計画どおりに動く");
+    const w = ctx && ctx.deck && ctx.deck.want && ctx.deck.want[c.n];
+    if (w && w >= (ctx.turn || 0)) say(-1.2, `${w}ターン目に${nm}を使う予定`);
+  } else {
+    const pl = pf.plan > 0 && ctx && ctx.plan;
+    if (pl && (pl.now || []).length) say((pl.now || []).includes(c.n) ? 1 : (pl.later || []).includes(c.n) ? -0.8 : -0.3, "先を読んで計画どおりに動く");
+    if (pf.hand && pf.hand.keep && ctx && ctx.hand != null && ctx.hand - 1 < pf.hand.keep) say(-1, `手札を${pf.hand.keep}枚は残す`);
+    if (Object.keys(pf.pre).some(has)) say(1, `${TAG_L(Object.keys(pf.pre).find(has))}を先に使う`);
+    if (Object.keys(pf.avoid).some(has)) say(-1.5, `${TAG_L(Object.keys(pf.avoid).find(has))}は使わない`);
+    if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) say(-1.2, "除去は使いどころを選ぶ");
+    if ((pf.useJudge || (ctx && ctx.useJudge)) && !(ctx && ctx.handPay) && !useMerit(c, ctx)) say(-1.2, "使えるからといって使わない");
+    if (cd) say(cd === "use" ? 1.3 : -1.3, `${nm}の使い方`);
+    if (role === "fin" || pf.fin) (role === "fin" || has("big")) && say(pf.fin === "rush" ? 1 : (ctx && ctx.turn) <= 3 || pf.fin === "keep" ? -1 : 0.3, "切り札の使い方");
+    else if (role === "early" || role === "draw") say((ctx && ctx.turn) <= 3 ? 0.6 : 0.1, `${nm}の役わり`);
+  }
+  (pf.attr || []).forEach((a) => {
+    if (!attrMatch(a.f, c)) return;
+    const x = kind === "charge" ? { mana: 1.2, nomana: -1, pre: -0.5 }[a.v] : { pre: 1, avoid: -1.5 }[a.v];
+    if (x) say(x, "カードの種類ごとに教えてもらったこと");
+  });
+  const e = exFx(ex, kind, c, { ...(ctx || {}) }, rf);
+  if (e) say(Math.max(-1, Math.min(1, e * 0.7)), "似た場面で教えてもらったこと");
+  const l = leanOf(les, kind, c, ctx, rf);
+  if (l.v) say(l.v, l.by[0] ? lessonLabel(l.by[0].l) : "");
+  return { v: Math.max(-2, Math.min(2, v)), why };
+}
+const TAG_L = (t) => (TAG_LABEL[t] || t || "").replace(/（.*）/, "");
+// 先読みの答え lp（rate・prog・n・best）に、候補ごとの寄せる点 pri（[{ v, why }]）を足して選びなおす。
+// → { best, used（教えで手が変わった）, over（教えより先読みを取った）, why }。教えが関係しなければ先読みのまま
+export function weighTaught(lp, pri, w = TEACH_W, lam = 0) {
+  const base = { best: lp.best, used: false, over: false, why: "" };
+  if (!pri || !pri.length || pri.length !== (lp.rate || []).length || pri.every((x) => !x || !x.v)) return base;
+  const raw = lp.rate.map((r, i) => r + lam * ((lp.prog || [])[i] || 0) + (i === 0 ? 0.5 / Math.max(1, lp.n || 1) : 0));
+  const best = raw.map((r, i) => r + w * pri[i].v).reduce((b, x, i, a) => (x > a[b] ? i : b), 0);
+  const fav = pri.reduce((b, x, i) => (x.v > pri[b].v ? i : b), 0);
+  const low = pri.reduce((b, x, i) => (x.v < pri[b].v ? i : b), 0);
+  // 教えのいちばんの手より、はっきり勝率の高い手を選んだ・避けたい手を選んだ
+  const over = pri[best].v < pri[fav].v - 0.7;
+  const src = over ? (pri[fav].v > 0 ? pri[fav] : pri[low]) : pri[best].v > 0 ? pri[best] : pri[low];
+  return { best, used: best !== lp.best, over, why: src.why || "" };
 }
 // 点に AI の点を足し、判断を記録する（ctx.rlRec：自分との対戦から学ぶ用。ctx.rlLast：ログ用）
 function rlAdd(kind, res, ctx, featOf) {
@@ -596,6 +693,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     // 切り札は温存（とどめのときは出す）
     if (pf.fin === "keep" && roleOf(p, c.n) === "fin" && !lethalish) return false;
     // 使えるからといって使わない（教えた方針 useJudge か、「改善の提案」で入れたスイッチ）：使う得がある時だけ（手札が減るほど得なデッキ・とどめは別）
+    // 教え（cpuThink.js）：この場面では「まだ使わず持っておく」がはっきりしているカード
+    if (!lethalish && ctx && ctx.les && pf.card[c.n] !== "use" && leanOf(ctx.les, "use", c, ctx, (n) => roleOf(p, n)).v <= -1) return false;
     if ((pf.useJudge || (ctx && ctx.useJudge)) && !lethalish && pf.card[c.n] !== "use" && !(ctx && ctx.handPay) && !useMerit(c, ctx)) return false;
     return true;
   });
@@ -665,7 +764,7 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (ctx && ctx.combo) s += comboUseFx(ctx.combo, c, ctx) || 0;
     s += princFx(ctx && ctx.princ, "use", c, { ...(ctx || {}), turn });
     s += metaUseFx(ctx && ctx.meta, c, turn, metaTaught(pf, ex, c.n)); // 担当 cpumeta：今の相手に刺さるメタカードは早めに
-    s += lessonUseFx(ctx, c, cands); // 担当 cpurl：「改善の提案」で入れた、場面にしぼった教え
+    s += 2.5 * leanOf(ctx && ctx.les, "use", c, ctx, rf).v; // 担当 cpurl：場面で効き目が変わる教え（cpuThink.js）
     return s + Math.random() * 0.6;
   };
   const ex = exOf(p, ctx);
@@ -847,6 +946,29 @@ function mergeEx(all, key) {
 export function loadExamples(key) {
   return mergeEx(loadProfiles(), key || ALL_ME);
 }
+// 教え（目的・理由・場面・例外。cpuThink.js）：この記録と「すべての対戦」のもの＋前に「改善の提案」で入れた教え。names：いま使うデッキのカード（作戦はそのデッキの時だけ）
+export function loadLes(key, names = null, withUnread = false) {
+  const all = loadProfiles();
+  const out = new Map();
+  [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.les) || []).forEach((x) => x && x.id && out.set(x.id, x)));
+  const les = [...out.values(), ...loadLessons().map(fromOld)];
+  return les.filter((l) => (withUnread || (l.lean || []).length) && (!names || deckFits(l, names)));
+}
+// 教えを足す（keys の記録に）。同じ作戦（from: "plan" で同じデッキ）は新しいほうに置きかえる
+export function addLes(keys, list) {
+  const all = loadProfiles();
+  const now = Date.now();
+  const items = (list || []).map((x, i) => ({ id: newId(), at: now + i, ...x }));
+  (keys && keys.length ? keys : [ALL_ME]).forEach((k) => {
+    const p = prof(all, k, String(k).startsWith("自分："));
+    p.notes = { ...blank("", false).notes, ...(p.notes || {}) };
+    const plan = items.find((x) => x.from === "plan");
+    const old = (p.notes.les || []).filter((x) => x && !(plan && x.from === "plan" && deckFits(x, plan.deck)));
+    p.notes.les = [...old, ...items].slice(-60);
+  });
+  saveProfiles(all);
+  return items;
+}
 // CPUが対戦中に読み直す（対戦中に教えてもらった方針もすぐ効くように）
 export function loadPolicies(key) {
   return mergePolicies(loadProfiles(), key || ALL_ME);
@@ -868,6 +990,7 @@ export function aggression(p, ctx = null) {
   g += 0.12 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "atk", null, ctx)));
   // ゲームの考え方（cpuPrinciples.js）とデッキの動き方（速攻は強気・コントロールは慎重）
   g += princFx(ctx && ctx.princ, "atk", null, ctx || {});
+  g += 0.15 * leanOf(ctx && ctx.les, "atk", null, ctx).v;
   const dt = ctx && ctx.deck && ctx.deck.type;
   if (dt === "速攻") g += 0.1;
   else if (dt === "コントロール" || (dt === "ランプ" && ctx.turn != null && ctx.deck.finTurn && ctx.turn < ctx.deck.finTurn)) g -= 0.08;
@@ -909,6 +1032,7 @@ export function attackEdge(p, ctx = null, a = {}) {
   if (pf.all) e = Math.max(e, 0.9);
   // 教えてもらった「その場でリスクとメリットを比べる」：決まった強さのかわりに、殴る得と損で決める（0.5 が五分）
   if (pf.judge && !pf.all && !suicideAtk(ctx, myP)) e = Math.min(e + 0.1, 0.5 + 0.5 * atkMerit(ctx, a));
+  if (ctx.les && !suicideAtk(ctx, myP)) e += 0.25 * leanOf(ctx.les, "atk", a, ctx).v;
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
 }
 // シールドを殴る得（＋）と損（−）：-1〜1（決まった罰ではなく、その場の材料を足し引きする）。
@@ -985,6 +1109,7 @@ export function blockEdge(p, ctx = null, a = {}) {
   if (a.target === "player" && sh - (a.breaks || 1) <= 0 && (a.more || 0) >= 1) return 1;
   e += (blockRate(p, ctx) - 0.5) * 0.4;
   e += princFx(ctx && ctx.princ, "blk", null, { ...(ctx || {}), ap, bp });
+  e += 0.2 * leanOf(ctx && ctx.les, "blk", null, ctx).v;
   // 生き残って攻撃してきたクリーチャーを倒せるブロックは、ただで得をする：くせ・考え方で迷わずブロック（「ブロックしない」と教えたときは別）
   if (bp > ap && policyNow(p, ctx).blk >= 0) e = Math.max(e, 0.85);
   return Math.max(0, Math.min(1, Math.round(e * 100) / 100));
@@ -1010,7 +1135,7 @@ export function creatureRate(p, ctx = null) {
   const pf = policyNow(p, ctx);
   if (pf.aim) return pf.aim === "cr" ? 0.9 : 0.05;
   const exA = 0.15 * Math.max(-3, Math.min(3, exFx(exOf(p, ctx), "aim", null, ctx))); // お手本（クリーチャーを攻撃した／シールドを攻撃した）
-  const pr = princFx(ctx && ctx.princ, "aim", null, ctx || {});
+  const pr = princFx(ctx && ctx.princ, "aim", null, ctx || {}) + 0.2 * leanOf(ctx && ctx.les, "cr", null, ctx).v;
   if (!p || !p.atk) return Math.max(0.02, Math.min(0.95, 0.3 + exA + pr));
   const n = p.atk.pl + p.atk.cr;
   return Math.max(0.02, Math.min(0.95, (n ? p.atk.cr / n : 0.3) + exA + pr));
@@ -1078,7 +1203,7 @@ export function loadChat() {
     return [];
   }
 }
-function saveChat(a) {
+export function saveChat(a) {
   try {
     lsSet(CHAT, JSON.stringify(a.slice(-200)), "CPUのチャット"); // 担当 a21
   } catch {
@@ -1180,14 +1305,18 @@ export function listLater() {
   return laterList(Object.values(loadProfiles()), listMuted().map((x) => x.key));
 }
 // 「あとで答える」から答える（チャットの履歴を消していても、質問を戻して答える）
-export function answerLater(id, v, text = "", opts = {}) {
-  const it = listLater().find((x) => x.id === id);
+// 「あとで答える」の質問をチャットにもどす（答えるため）。→ チャットの項目
+export function bringLater(id) {
   const a = loadChat();
   if (!a.some((x) => x.id === id)) {
-    if (!it) return "";
+    const it = listLater().find((x) => x.id === id);
+    if (!it) return null;
     saveChat([...a, { ...it.q, id, at: it.at || Date.now(), skip: false }]);
   }
-  return answerCpu(id, v, text, opts);
+  return loadChat().find((x) => x.id === id) || null;
+}
+export function answerLater(id, v, text = "", opts = {}) {
+  return bringLater(id) ? answerCpu(id, v, text, opts) : "";
 }
 // 「あとで答える」を全部消す・選んだものにまとめて同じ答えを送る（2026-12-22 ユーザー指示）
 export function dropAllLater() {
@@ -1275,7 +1404,7 @@ export function explainTurn(T, th = []) {
   (th || [])
     .filter((e) => e.cands && e.cands.length > 1)
     .slice(0, 3)
-    .forEach((e) => out.push(`${{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}は、試しに打った勝率が${e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")}で、${e.pick}にしたよ。`));
+    .forEach((e) => out.push(`${{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}は、試しに打った勝率が${e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")}で、${e.pick}にしたよ。${e.teach ? `${e.teach}。` : ""}`));
   const acts = (T.acts || []).map(actText);
   if (acts.length) out.push(`した事：${acts.join("、")}。`);
   return out.length ? out.join("\n") + "\nちがうと思ったら、どうしてほしいか教えてね。" : "このターンは、くわしい考えの記録が残っていなかった。どうしてほしかったか教えてね。";
@@ -1296,7 +1425,10 @@ const recallProfs = (keys) => {
 export function askAboutCpu(text, opts = {}) {
   const t = String(text || "").trim().slice(0, 200);
   if (!t) return "";
-  const reply = metaAnswer(t, opts.cards || []) || planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []); // 担当 cpumeta：メタカードの質問
+  let reply = metaAnswer(t, opts.cards || []) || planAnswer(t) || recallAnswer(t, recallProfs(opts.keys), opts.cards || []); // 担当 cpumeta：メタカードの質問
+  // 目的・理由・場面で覚えた教え（cpuThink.js）：聞かれたカード・ことがらに関係するものを足す
+  const les = lesAbout(t, opts);
+  if (les.length) reply = `${/まだ何も覚えていない|まだ何も教えてもらっていない/.test(reply) ? "" : reply + "\n"}${les.map((l) => `${lessonLabel(l)}${l.why ? `（${l.why}から）` : ""}。`).join("\n")}`;
   const a = loadChat();
   const now = Date.now();
   a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
@@ -1411,6 +1543,17 @@ export function optsOf(q) {
   return QOPTS[q.kind] || [];
 }
 // 方針を足す（同じ条件で同じ種類の行動は、新しいほうに置きかえる。まったく同じなら強さを上げる）
+function lesAbout(t, opts) {
+  const all = (opts.keys && opts.keys.length ? opts.keys : [ALL_ME]).flatMap((k) => loadLes(k, null, true));
+  const les = [...new Map(all.map((l) => [l.id, l])).values()];
+  const cs = findCardsIn(t, opts.cards || []);
+  const W = ["攻撃", "殴", "マナ", "除去", "ドロー", "手札", "ブロック", "切り札", "守", "シールド", "序盤", "終盤"].filter((w) => t.includes(w));
+  const hit = les.filter((l) => {
+    const body = [l.say, l.src, l.goal, l.when].join(" ");
+    return cs.length ? cs.some((n) => body.includes(String(n).split("／")[0]) || (l.lean || []).some((x) => x.f && (x.f.names || []).includes(n))) : W.some((w) => body.includes(w));
+  });
+  return hit.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
+}
 function addPolicyTo(ps, it) {
   ps.forEach((p) => {
     const k = policyKey(it);
@@ -1666,8 +1809,19 @@ export function answerCpu(id, v, text = "", opts = {}) {
   saveChat(a.map((x) => (x.id === id ? { ...x, a: v || "text", text: t, reply, ans: now } : enough && !x.a && !x.skip && famOfItem(x) === fam ? { ...x, skip: true, muted: true } : x)));
   return reply;
 }
+// 質問への自由な答えを、考える会話（cpuTalk.js の talkAnswer）で受け取った時の片づけ（似た質問の数え方・「あとで答える」から外す）
+export function closeAsk(id, text) {
+  const q = loadChat().find((x) => x.id === id);
+  if (!q) return;
+  const all = loadProfiles();
+  const ps = laterKeys(q).map((k) => all[k]).filter(Boolean);
+  if (ps.length) askKnownNote(ps, q, "", Date.now()), askNoteAnswer(ps, q, "", text, Date.now());
+  ps.forEach((p) => (p.notes = { ...blank("", false).notes, ...(p.notes || {}), free: [...((p.notes || {}).free || []), { q: q.q, a: text, card: q.card || "", at: Date.now() }].slice(-50) }));
+  laterDone(Object.values(all), id, Date.now());
+  saveProfiles(all);
+}
 let idN = 0;
-const newId = () => Date.now().toString(36) + (idN++ % 1296).toString(36) + Math.random().toString(36).slice(2, 6);
+export const newId = () => Date.now().toString(36) + (idN++ % 1296).toString(36) + Math.random().toString(36).slice(2, 6);
 // ---- CPUに教える（質問がなくても、こちらから文で教える） ----
 // text：教える文。opts.keys：覚えさせる記録（CPUがまねする記録など）、opts.meKeys：自分のデッキの記録（デッキのタイプ用）、opts.cards：カード名の候補（文の中のカードを見つける）
 // ---- 「こういう意味かな？」（あいまいな文の読み方を選んでもらう） ----
@@ -1729,12 +1883,12 @@ function answerGuess(a, q, v, text, opts) {
 // 担当 cpurl：Gemini に言いかえてもらった方針を記録に足し、チャットに「こう読んだよ」を出す（cpuTeachAi.js）
 const policyGroup = (a) => (a.k === "atk" ? "stance" : a.k + ":" + (a.tag || a.n || (a.f ? JSON.stringify(a.f) : "")));
 // 直近の会話（Gemini に渡す）・いま覚えている決まり
-const chatCtx = () =>
+export const chatCtx = () =>
   loadChat()
     .slice(-10)
     .flatMap((x) => [x.user ? { who: "user", t: x.user } : null, x.reply ? { who: "cpu", t: x.reply } : x.q ? { who: "cpu", t: x.q } : null, x.a && typeof x.a === "string" && !["teach", "query", "order", "info"].includes(x.a) ? { who: "user", t: x.text || x.a } : null])
     .filter(Boolean);
-const rulesOf = (ps) => ps.flatMap((p) => (p.notes && p.notes.policy) || []).filter((x) => x && x.act && x.id).map((x) => ({ id: String(x.id), label: policyLabel(x) }));
+export const rulesOf = (ps) => ps.flatMap((p) => (p.notes && p.notes.policy) || []).filter((x) => x && x.act && x.id).map((x) => ({ id: String(x.id), label: policyLabel(x) }));
 // 教えを Gemini で読み直す：①本当の意味 ②その意味の方針 ③言い直しで消す前の決まり。決まった読み方とちがえば置きかえて知らせる
 export async function aiUnderstandChat(t, keys, at, newIds = [], guessIds = [], unk = []) {
   try {
@@ -2064,9 +2218,11 @@ export function listTaught(keys) {
   const memos = [];
   const examples = [];
   const orders = [];
+  const lessons = [];
   const seen = new Set();
   ks.forEach((k) => {
     const n = (all[k] && all[k].notes) || {};
+    (n.les || []).forEach((x) => x && x.id && !seen.has(x.id) && (seen.add(x.id), lessons.push({ id: x.id, label: lessonLabel(x), sub: lessonSub(x), at: x.at || 0, unread: !(x.lean || []).length })));
     (n.policy || []).forEach((x) => x && x.act && !seen.has(x.id) && (seen.add(x.id), policies.push({ id: x.id, label: policyLabel(x), text: x.text || "", act: actLabel(x.act), loose: !!x.loose, src: k, at: x.at || 0 })));
     if ((keys || []).includes(k) || k === ALL_ME)
       Object.entries(n.roles || {}).forEach(([c, r]) => !roles.some((y) => y.n === c) && roles.push({ id: "r:" + c, n: c, r, label: `《${String(c).split("／")[0]}》：${ROLES[r] || r}` }));
@@ -2078,7 +2234,8 @@ export function listTaught(keys) {
   policies.sort((a, b) => b.at - a.at);
   memos.sort((a, b) => b.at - a.at);
   orders.sort((a, b) => b.at - a.at);
-  return { policies, roles, memos, examples, orders };
+  lessons.sort((a, b) => b.at - a.at);
+  return { policies, roles, memos, examples, orders, lessons };
 }
 // 1つ消す（id：方針・メモの id、カードの役わりは "r:カード名"）。どの記録にあっても消す
 export function forgetTaught(id) {
@@ -2103,6 +2260,7 @@ export function forgetTaught(id) {
     } else {
       if (n.policy) n.policy = n.policy.filter((x) => x && x.id !== id);
       if (n.memo) n.memo = n.memo.filter((x) => x && x.id !== id);
+      if (n.les) n.les = n.les.filter((x) => x && x.id !== id);
       if (n.ex) n.ex = n.ex.filter((x) => x && x.id !== id);
       // お手本を消す：その理由から足した方針も消す
       if (n.demo && n.demo.some((x) => x && x.id === id)) {
@@ -2330,6 +2488,8 @@ export function mergeTaught(keep, other) {
   a.vlearn = [...(a.vlearn || []), ...(b.vlearn || []).filter((x) => x && x.k && !vs.has(x.k))].slice(-80);
   const es = new Set((a.ex || []).map((x) => x && x.id));
   a.ex = [...(a.ex || []), ...(b.ex || []).filter((x) => x && x.act && !es.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150);
+  const ls = new Set((a.les || []).map((x) => x && x.id));
+  if ((a.les || []).length || (b.les || []).length) a.les = [...(a.les || []), ...(b.les || []).filter((x) => x && x.id && !ls.has(x.id))].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-60);
   mergeDemo(a, b);
   return keep;
 }

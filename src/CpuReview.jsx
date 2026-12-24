@@ -1,13 +1,14 @@
 // 対戦後の振り返り（担当 cpurl。2026-12-22〜）：ターンごとに、その時の盤面（CPUの手札・マナ・場・シールド、相手の場）をスクショのように並べ、
 // CPUの考え（狙い・計画・候補と試し打ちの勝率・した事）を出す。ターンごとにアドバイスや「なぜ？」を送って話し合える（cpu.js の discussTurn）。
 // 「あとでにする」でためて、チャットとは別の「振り返り」の画面（ReviewScreen）で答える。データは cpuReview.js。
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { palette, useCards, findCard } from "./cards.jsx";
 import { cpuFlags } from "./cpuFlags.js";
 import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
-import { discussTurn, stockReview, answerReviews } from "./cpu.js";
+import { stockReview } from "./cpu.js";
+import { talkTurn, talkCpu, thinkPlan } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
 
 const sn = (n) => String(n || "").split("／")[0];
 
@@ -71,14 +72,32 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const [txt, setTxt] = useState("");
   const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
   const [stocked, setStocked] = useState(false);
+  const [plan, setPlan] = useState(""); // 作戦（次の対戦の考え方）
+  const alive = useRef(true);
+  useEffect(() => ((alive.current = true), () => { alive.current = false; }), []);
+  const makePlan = async () => {
+    setPlan("考えているよ…");
+    let deck = [];
+    try {
+      deck = ((JSON.parse(localStorage.getItem("dmlog_cpu_deck") || "null") || {}).cards || []).filter((x) => x && x.n).map((x) => ({ n: x.n, q: +x.q || 1, c: cardOf(x.n) }));
+    } catch {
+      deck = [];
+    }
+    const r = deck.length ? await thinkPlan({ deck, keys, G, propose }).catch(() => null) : null;
+    if (alive.current) setPlan(r ? `${r.text}${r.n ? `\n（「改善の提案」に${r.n}つの考えとして出したよ。「入れる」を押したら、このデッキの時に使うね）` : ""}` : deck.length ? "いまは Gemini に聞けなかった。少しあとで、もう一度押してね。" : "CPUのデッキの記録が見つからなかった。");
+  };
   const turns = (G && G.turns) || [];
   const T = turns[Math.min(ti, Math.max(0, turns.length - 1))];
   const send = () => {
     const t = txt.trim();
     if (!t || !T) return;
-    const reply = discussTurn(G, T, th[T.t] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null });
+    const t0 = T.t;
+    const say = (m) => alive.current && setTalk((o) => ({ ...o, [t0]: [...(o[t0] || []).filter((x) => !x.wait), { who: "cpu", t: m }] }));
+    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
+      .then((r) => say(r || "うまく考えられなかった。もう一度送ってみてね。"))
+      .catch(() => say("うまく考えられなかった。もう一度送ってみてね。"));
     markReview(G.id, { done: Date.now(), stock: 0 });
-    setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: reply || "考えているよ。答えはチャットにも出るね。" }] }));
+    setTalk((o) => ({ ...o, [T.t]: [...(o[T.t] || []), { who: "you", t }, { who: "cpu", t: "考えているよ…", wait: 1 }] }));
     setTxt("");
   };
   const stock = () => {
@@ -127,11 +146,17 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
                 {aim ? <div>狙い：<b>{aim.aim.text}</b>{aim.aim.why ? `（${aim.aim.why}）` : ""}{(aim.aim.plan || []).length ? <div style={{ fontSize: 12, color: P.sub }}>計画：{aim.aim.plan.join(" → ")}</div> : null}</div> : null}
                 {picks.map((e, i) => (
                   <div key={i} style={{ marginTop: 4 }}>
-                    {{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}：{e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")} → <b>{e.pick}</b>
+                    {{ charge: "マナ", use: "使うカード", atk: "攻撃" }[e.kind] || e.kind}：{e.cands.map((c) => `${c.label} ${c.rate}%`).join("・")} → <b>{e.pick}</b>{e.teach ? <div style={{ fontSize: 12, color: P.sub }}>{e.teach}</div> : null}
                   </div>
                 ))}
                 <div style={{ marginTop: 4 }}>した事：{(T.acts || []).length ? T.acts.map(actText).join("、") : "なし"}</div>
               </div>
+              {trainOn() && G.end && ti === turns.length - 1 && (
+                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                  <button onClick={makePlan} disabled={plan === "考えているよ…"} style={{ padding: "6px 14px", borderRadius: 16, border: `1.5px solid ${P.accent}`, background: "transparent", color: P.accent, fontSize: 12.5, fontFamily: "inherit" }}>この対戦と教えから、次の作戦を考える</button>
+                  {plan && <div role="status" style={{ marginTop: 6, padding: "8px 10px", borderRadius: 10, border: `1px solid ${P.line}`, whiteSpace: "pre-wrap" }}>{plan}</div>}
+                </div>
+              )}
               {(talk[T.t] || []).map((m, i) => (
                 <div key={i} style={{ alignSelf: m.who === "you" ? "flex-end" : "flex-start", maxWidth: "88%", padding: "7px 10px", borderRadius: 12, background: m.who === "you" ? P.accent : P.card, color: m.who === "you" ? "#fff" : P.text, fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
                   {m.t}
@@ -161,6 +186,17 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
   const [msg, setMsg] = useState("");
   const list = [...loadReviews()].filter((g) => g.turns && g.turns.length).sort((a, b) => (b.stock ? 1 : 0) - (a.stock ? 1 : 0) || (b.at || 0) - (a.at || 0));
   const re = () => setN((n) => n + 1);
+  const { db: bulkDb } = useCards(true);
+  // 選んだ振り返りにまとめて答える：1つの教えとして考える。選んだものは話し終えたにする
+  const sendBulk = () => {
+    const ids = [...sel];
+    setMsg("CPU：考えているよ…");
+    talkCpu(bulk, { keys, meKeys, cards, attr: cardAttr, card: (n) => (bulkDb ? findCard(bulkDb, n) : null), scene: null, ...(trainOn() ? { propose } : {}) })
+      .then((r) => (ids.forEach((x) => markReview(x, { done: Date.now(), stock: 0 })), setMsg(`CPU：${r || "覚えたよ。"}`), re()))
+      .catch(() => setMsg("CPU：うまく考えられなかった。もう一度送ってみてね。"));
+    setSel(new Set());
+    setBulk("");
+  };
   const toggle = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const btn = (c) => ({ padding: "5px 10px", borderRadius: 14, border: `1px solid ${c || P.line}`, background: "transparent", color: c || P.text, fontSize: 12, fontFamily: "inherit" });
   return (
@@ -184,7 +220,7 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
                 <button onClick={() => window.confirm(`振り返り${list.length}件を全部消しますか？`) && (dropAllReviews(), setSel(new Set()), re())} style={btn(P.accent)}>全部消す</button>
               </div>
               {sel.size > 0 && (
-                <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && (setMsg(`CPU：${answerReviews([...sel], bulk, { keys, meKeys, cards, attr: cardAttr }) || "覚えたよ。"}`), setSel(new Set()), setBulk(""), re()))} style={{ display: "flex", gap: 6 }}>
+                <form onSubmit={(e) => (e.preventDefault(), bulk.trim() && sendBulk())} style={{ display: "flex", gap: 6 }}>
                   <input value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={`選んだ${sel.size}件にまとめて答える`} aria-label="選んだ振り返りにまとめて答える" style={{ flex: 1, minWidth: 0, padding: "7px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.card, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
                   <button type="submit" disabled={!bulk.trim()} style={{ padding: "7px 14px", borderRadius: 18, border: "none", background: bulk.trim() ? P.accent : P.line, color: "#fff", fontSize: 13, fontFamily: "inherit" }}>まとめて答える</button>
                 </form>

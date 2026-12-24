@@ -4,7 +4,8 @@
 // 計算は src/csSim.js。相性は画面を開いている間だけ1試合ずつ測る（端末を重くしない。閉じれば止まる）。
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { palette, useCards, findCard, normCard } from "./cards.jsx";
-import { readGeminiKey, callGeminiVision, callGemini } from "./gemini.js";
+import { readGeminiKey, callGeminiVision, callGemini, geminiErrText } from "./gemini.js";
+import { shrinkImage } from "./shrinkImage.js";
 import { loadTier } from "./tierSamples.js";
 import { loadLeague } from "./envLeague.js";
 import { realGame, deckSig } from "./build/buildReal.js";
@@ -47,23 +48,9 @@ function fill40(cards) {
   }
   return t === 40 ? cs : null;
 }
-// 画像を長い辺 1800 まで縮めて JPEG にする（文字は読めて、送る量は小さく）→ base64
-const b64 = (file) =>
-  new Promise((res, rej) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k);
-      c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg", 0.9).split(",")[1]);
-    };
-    img.onerror = (e) => (URL.revokeObjectURL(url), rej(e));
-    img.src = url;
-  });
+const BY_HAND = "下の欄に「デッキ名 人数」を1行ずつ貼っても始められます。";
+// やり直している間に出す理由
+const WHY = { busy: "混み合っているので", minute: "混み合っているので", quota: "今日の回数を使い切ったので", timeout: "返事が遅いので", net: "通信が切れたので" };
 
 export default function CsSim({ onClose, myLists = [], profiles = [] }) {
   const P = palette();
@@ -78,6 +65,8 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
   const [now, setNow] = useState("");
   const [benchVer, setBenchVer] = useState(0);
   const abortRef = useRef(null);
+  const shotRef = useRef(""); // 読んだ画像（縮めた JPEG の base64）
+  const [again, setAgain] = useState(false); // 「もう一度読む」を出す
   const put = (v) => setCs(saveCs({ ...v }));
 
   // 今週のサンプルどうしの組は、環境デッキどうしのCPU対戦の結果も使う
@@ -103,26 +92,54 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
   const cov = useMemo(() => coverage(types, bench, per, extra), [types, bench, per, extra]);
 
   // ---- 1. 分布を読む ----
+  // 選んだ画像は縮めた形で残し、だめだった時に選び直さず「もう一度読む」を押せるようにする
   const readImage = async (file) => {
     if (!file) return;
-    const key = await readGeminiKey();
-    if (!key) return setMsg("画像を読むには Gemini の API キーが要ります（設定の「AI」から入れられます）。下の欄に手で入れることもできます。");
-    setBusy("画像を読んでいます…");
     setMsg("");
+    setBusy("画像を読んでいます…");
     try {
-      // 考える分に出力の枠を使わせない（前は答えが途中で切れて読めないことがあった）・JSON の形を守らせる
-      const t = await callGeminiVision(key, await b64(file), "image/jpeg", READ_PROMPT, 8000, { thinkingConfig: { thinkingBudget: 0 }, responseMimeType: "application/json", responseSchema: READ_SCHEMA });
-      const d = parseDist(t);
-      if (!d) setMsg("画像からデッキの一覧を読めませんでした。下の欄に手で入れてください。");
-      else start(d);
+      shotRef.current = await shrinkImage(file);
     } catch (e) {
-      setMsg(`画像を読めませんでした（${(e && e.message) || "通信エラー"}）。下の欄に手で入れることもできます。`);
+      shotRef.current = "";
+      setAgain(false);
+      setBusy("");
+      return setMsg(`画像を読めませんでした。${geminiErrText(e)}${BY_HAND}`);
+    }
+    return readShot();
+  };
+  const readShot = async () => {
+    const shot = shotRef.current;
+    if (!shot) return;
+    setAgain(false);
+    setMsg("");
+    const key = await readGeminiKey();
+    if (!key) {
+      setBusy("");
+      setAgain(true);
+      return setMsg(`画像を読むには Gemini の API キーが要ります。設定の「AI」で入れてから「もう一度読む」を押してください。${BY_HAND}`);
+    }
+    setBusy("画像を読んでいます…");
+    try {
+      const t = await callGeminiVision(key, shot, "image/jpeg", READ_PROMPT, 8000, { responseMimeType: "application/json", responseSchema: READ_SCHEMA }, {
+        onRetry: ({ kind, n, next }) => setBusy(`${WHY[kind] || "うまく読めなかったので"}、${next ? "別のAIで" : ""}もう一度試しています…（${n}回目）`),
+      });
+      const d = parseDist(t);
+      if (d) {
+        start(d);
+        if (d.gap) setAgain(true);
+      } else {
+        setAgain(true);
+        setMsg(`画像からデッキの一覧を見つけられませんでした。デッキ名と人数が写っている画像か確かめてください。${BY_HAND}`);
+      }
+    } catch (e) {
+      setAgain(true);
+      setMsg(`画像を読めませんでした。${geminiErrText(e)}${BY_HAND}`);
     }
     setBusy("");
   };
   const start = (d) => {
-    put({ ...d, finalists: d.finalists || defaultCut(d.players), decks: d.decks.map((x) => ({ ...x, list: null })), results: null, per });
-    const gap = d.gap > 0 ? `画像の参加人数より${d.gap}人少なく読めています（読み落としがあれば足してください）。` : "";
+    put({ ...d, finalists: defaultCut(d.players), decks: d.decks.map((x) => ({ ...x, list: null })), results: null, per });
+    const gap = d.gap > 0 ? `画像の参加人数より${d.gap}人少なく読めています（読み落としがあれば足してください）。` : d.gap < 0 ? `画像の参加人数より${-d.gap}人多く読めています（人数の読みちがいがないか見てください）。` : "";
     setMsg(`${d.decks.length}種類・${d.players}人を読みました。${gap}人数や名前がちがっていたら直してから「リストを集める」を押してください。`);
   };
   const editDeck = (i, patch) => {
@@ -262,14 +279,19 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
         <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={P2.box}>
             <b>1. 使用デッキ分布を読む</b>
-            <div style={{ fontSize: 12, color: P.sub }}>大会の「使用デッキ分布」の画像を選ぶと、デッキ名・人数・決勝進出を読み取ります。手で入れるときは1行に「デッキ名 人数 決勝人数」。</div>
+            <div style={{ fontSize: 12, color: P.sub }}>大会の「使用デッキ分布」の画像を選ぶと、デッキ名と使用した人数を読み取ります。手で入れるときは1行に「デッキ名 人数」。</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
               <label style={btn(true)}>
                 画像を選ぶ
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => readImage(e.target.files && e.target.files[0])} />
+                <input type="file" accept="image/*" style={{ display: "none" }} disabled={!!busy} onChange={(e) => {
+                  const f = e.target.files && e.target.files[0];
+                  e.target.value = ""; // 同じ画像をもう一度選べるように
+                  readImage(f);
+                }} />
               </label>
+              {again && !busy && <button onClick={readShot} style={btn(false)}>もう一度読む</button>}
             </div>
-            <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={"火ゼロジョーカーズ 9 3\n火水闇アビス 7 3"} rows={3} style={{ ...inp, width: "100%", marginTop: 6, boxSizing: "border-box" }} />
+            <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={"火ゼロジョーカーズ 9\n火水闇アビス 7"} rows={3} style={{ ...inp, width: "100%", marginTop: 6, boxSizing: "border-box" }} />
             <button onClick={() => { const d = parseDistText(text); d ? start(d) : setMsg("読めませんでした。1行に「デッキ名 人数」で入れてください。"); }} style={{ ...btn(false), marginTop: 4 }}>
               この内容で始める
             </button>
@@ -338,7 +360,6 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
                         <th>優勝</th>
                         <th>1人あたり</th>
                         <th>決勝進出</th>
-                        <th>実際の決勝</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -349,7 +370,6 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
                           <td style={{ textAlign: "center" }}>{r.champ}回</td>
                           <td style={{ textAlign: "center" }}>{r.rate}%</td>
                           <td style={{ textAlign: "center" }}>{Math.round((r.top / res.runs) * 10) / 10}人</td>
-                          <td style={{ textAlign: "center" }}>{(cs.decks[r.i] && cs.decks[r.i].finals) || 0}人</td>
                         </tr>
                       ))}
                     </tbody>

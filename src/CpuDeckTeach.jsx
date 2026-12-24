@@ -3,6 +3,9 @@
 import React, { useEffect, useState } from "react";
 import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
 import { cardAttrs } from "./cpuAnswer.js";
+import { talkDeck, deckLes } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { forgetTaught } from "./cpu.js";
+import { lessonLabel, lessonSub } from "./cpuThink.js";
 import { guideOf, learnGuide, GUIDE_EV } from "./cpuGuide.js";
 import { labOn } from "./cpuLock.js";
 
@@ -73,10 +76,12 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
   const send = () => {
     const s = t.trim();
     if (!s) return;
-    const r = teachDeck(names, s, { attr: at });
-    setLast(r);
     setT("");
-    re();
+    setLast({ reply: "考えているよ…" });
+    talkDeck(names, s, { attr: at, card: findC }).then((g) => {
+      setLast(g || teachDeck(names, s, { attr: at }));
+      re();
+    });
   };
   return (
     <div data-deckteach="1" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: compact ? 0 : 6 }}>
@@ -101,6 +106,17 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
           {last.unk && last.unk.length > 0 && !/よくわからなかった|うまく使えない/.test(last.reply || "") ? `\nここはよくわからなかった：「${last.unk.map((u) => String(u).slice(0, 24)).join("」「")}」（メモしておくね）` : ""}
         </div>
       )}
+      {deckLes(names).map((l) => (
+        <div key={l.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", padding: "7px 9px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5, color: P.text }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b>{lessonLabel(l)}</b>
+            <div style={{ color: P.sub, fontSize: 11.5 }}>{lessonSub(l)}</div>
+          </div>
+          <button onClick={() => window.confirm("この動き方を消しますか？") && (forgetTaught(l.id), re())} aria-label="この動き方を消す" style={btn(P)}>
+            消す
+          </button>
+        </div>
+      ))}
       {list.length > 0 && <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "4px 2px 0" }}>このデッキに教えた動き方（{list.length}）</div>}
       {list.map((x) => (
         <div key={x.id} style={{ padding: "7px 9px", borderRadius: 10, background: P.card, border: `1px solid ${P.line}`, fontSize: 12.5, lineHeight: 1.5, color: P.text }}>

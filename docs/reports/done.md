@@ -9,6 +9,8 @@
   ・自己対戦中の表示（selfNow.js・SelfNow.jsx・テスト selfnow）。対戦するCPUは統合した1つだけ（cpu.js buildCpuProfile(ALL_ME)・テスト cpu-one）。
   ・読み込み（docs/features/loading.md）：起動 302→279KB、デッキの「分析」902→6KB、小さい更新のあとの読み直し 1194→118KB。
 - 12-24 **公開前の試し対戦の道具**（claude/improve7・未本番）：tools/cpumatch（CPUどうしをブラウザなしで戦わせ、止まり・例外を同じ形で再現。docs/features/cpumatch.md）。220試合ほどで、ドローが消える例外（12-24 の本番で別に直っていた）と、両方の画面に効果が出た時にCPUどうしが待ち合って止まる不具合を見つけ、後のほうを直した（cpuTick の myFx）。
+- 12-24 AIに教えたプレイを柔軟に考える（branch claude/teach-flex・improve7 から＋cs-sim-read2 を取りこみ・未本番）：教える会話は Gemini が主役（src/cpuTalk.js・cpuThink.js。場面の盤面・カードの文・候補と勝率・会話・教え・前からの頼みごと HOUSE と裁定 RULINGS を毎回渡す。1つの言葉に1回。モデルは GEMINI_THINK_MODELS＝helium→4-hydrogen→3.8-flash、無料だけ）。教えは目的・理由・場面・例外（notes.les）。教えが関係すると先読みを止めていた（rlGate）のをやめ、寄せる点を勝率に足して比べる（teachPrior・weighTaught。「絶対・必ず」だけ teachHard）。控えの読み方が逆の意味に読むのを直した（readLocal）。作戦（thinkPlan）と前に教わったことの見直し（cpuRecheck.js。1回だけ・残りだけ聞く）は「改善の提案」を通す。ふつうの教え4つを入れた時の勝率：前43.5%（先読み0回）→後61.2%、教えなし69.5%。未確認：本物のGemini・本物の画面・ビルド。レポート teach-flex.md、テスト tools/cpu-think-test.mjs。
+- 12-24 **公開前の試し対戦の道具**（claude/improve7・未本番）：tools/cpumatch（CPUどうしをブラウザなしで戦わせ、止まり・例外を同じ形で再現。docs/features/cpumatch.md）。180試合ほどで、ドローが消える例外（12-24 の本番で別に直っていた）と、両方の画面に効果が出た時にCPUどうしが待ち合って止まる不具合を見つけ、後のほうを直した（cpuTick の myFx）。
 - 12-24 **見やすさの3つ**（claude/improve7・未本番。案3〜5）：ログの「自動で選んだ」の印と候補（autoNote → 履歴の auto）・バトルゾーンのカードに「ターン1回／使用済み／午後6時から／木曜の能力」（markText.js markOf）・「かわりに」の効果をカードの絵つきの帯で知らせる（flash と相手のログから replOf）。
 - 12-24 「CPUと構築する」「自己対戦で鍛えるCPU」のパスワードを、設定の「パスワードを変える」で自分で決められる（持ち主の端末＋6桁のコード。置くのは scrypt のハッシュだけ。テスト passchange）。
 - 12-24 解放の6けたのコードと報告の知らせは Discord へ（報告は DISCORD_WEBHOOK_URL、コードは DISCORD_CODE_WEBHOOK_URL、コード用がなければ同じ所。なければ・送れなければ LINE。api/_notify.js・テスト notify）。
@@ -203,3 +205,4 @@
 - 12-24：「自分のターン中、クリーチャーを1体、自分のマナゾーン（墓地）から召喚してもよい」（ドマンモ龍樹・バングリッドX7など）も読み、数のある分はそのターン1回（能力を持つクリーチャー1体ごと）。相手のS・バック・サバキZも相手の画面で大きく出す。
 - 12-24 設定：vercel.json に "**": false（claude/〜 の枝への push を公開しない）。
 - 12-24：手札以外から使うボタンの「マナが足りるか」も、強制の軽減を引いた後のコストで見る。《サッヴァーク-MAX》は相手のクリーチャーが攻撃する時に、攻撃を受ける画面から出せる（光のタマシードを1枚含むタマシード3枚をタップ）。ふつうに使う時の選び方には出さない。
+- 12-24（枝 claude/cs-sim-read2。未公開）：CSシミュレーターの画像読み取り。読めなかった原因は Gemini の混雑（503）で、1回で諦めていた。src/gemini.js を、間をあけて3回→次のモデル（3.8-flash→3.6-flash→3.5-flash-lite）の形に作り直し、Gemini を使う全部の所に効く。英語のエラー文は出さず、理由と次にすることを日本語で。「もう一度読む」で画像を選び直さない。読むのはデッキ名と使用人数だけ（「実際の決勝」は消した）。無料の Google 検索つきは 2.5-flash-lite に切り替え、だめでも今日の回数の印を付けない。本物の Gemini では未確認。
