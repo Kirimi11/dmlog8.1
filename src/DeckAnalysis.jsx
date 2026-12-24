@@ -337,6 +337,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   const [soloSeen, setSoloSeen] = useState(initialTab === "solo");
   const soloTurnRef = useRef(0);
   const leaveSolo = () => !soloSeen || vsOn || soloTurnRef.current < 2 || window.confirm("一人回しの盤面は消えます。よろしいですか？");
+  const leaveAll = () => (!vsOn || (cpuStart && (keepFlush(), keepSaved())) || window.confirm("対戦を終えて閉じますか？")) && leaveSolo() && onClose();
   const goTab = (t) => {
     if (t === tab) return;
     if (t === "solo") setSoloSeen(true);
@@ -369,11 +370,12 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
   );
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, background: P.bg, color: P.text, display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) 12px 0" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
+      {/* 12-24：横向きのスマホで対戦している間は、この帯を隠して盤面を広くする（閉じるボタンは盤面の左上に出る） */}
+      <div style={{ display: short && vsOn && tab === "solo" ? "none" : "flex", alignItems: "center", gap: 8, padding: short ? "calc(env(safe-area-inset-top, 0px) + 2px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px))" : "calc(env(safe-area-inset-top, 0px) + 10px) 12px 0", background: P.card, borderBottom: short ? `1px solid ${P.line}` : "none" }}>
         <b style={{ flex: short ? "0 1 auto" : 1, maxWidth: short ? "32%" : "none", fontSize: short ? 13.5 : 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{vsOn ? `対戦中：${title}` : title}</b>
         {short && <div style={{ display: vsOn ? "none" : "flex", flex: 1, minWidth: 0 }}>{tabs}</div>}
         {short && vsOn && <span style={{ flex: 1 }} />}
-        <button onClick={() => (!vsOn || (cpuStart && (keepFlush(), keepSaved())) || window.confirm("対戦を終えて閉じますか？")) && leaveSolo() && onClose()} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
+        <button onClick={leaveAll} aria-label="閉じる" style={{ border: "none", background: "none", color: P.sub, cursor: "pointer", display: "flex", padding: 4 }}>
           <X size={20} />
         </button>
       </div>
@@ -382,7 +384,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         {soloSeen && (
           <div style={{ display: tab === "solo" ? "contents" : "none" }}>
             <React.Suspense fallback={<div style={{ padding: "40px 16px", textAlign: "center", fontSize: 13, color: P.sub }}>対戦の画面を開いています…</div>}>
-              <Solo rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />
+              <Solo rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} onLeave={leaveAll} cpuStart={cpuStart} deckStyles={styles} />
             </React.Suspense>
           </div>
         )}

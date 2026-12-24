@@ -61,7 +61,7 @@ export function DemoBanner({ onStop }) {
     };
   }, []);
   return (
-    <div ref={ref} role="status" style={{ position: "fixed", left: 0, right: 0, top: 0, zIndex: 9000, display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", background: "#c25b00", color: "#fff", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
+    <div ref={ref} role="status" style={{ position: "fixed", left: 0, right: 0, top: 0, zIndex: 9000, display: "flex", alignItems: "center", gap: 8, padding: "7px max(10px, env(safe-area-inset-right, 0px)) 7px max(10px, env(safe-area-inset-left, 0px))", background: "#c25b00", color: "#fff", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 8px rgba(0,0,0,.3)" }}>
       <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>お手本中：CPUのかわりに操作しています</span>
       <button onClick={onStop} style={{ flexShrink: 0, padding: "5px 10px", borderRadius: 14, border: "1.5px solid #fff", background: "transparent", color: "#fff", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}>
         お手本をやめる
@@ -86,7 +86,7 @@ export function DemoAsk({ d, opts, onDone }) {
   const go = (k, text = "") => setReply(answerDemo(d.id, k, text, opts) || "ありがとう！");
   const cur = findDemo(d.id) || d;
   return (
-    <div style={{ position: "fixed", left: 8, right: 8, bottom: 8, zIndex: 9001, background: P.card, color: P.text, border: `2px solid #c25b00`, borderRadius: 14, padding: 12, boxShadow: "0 6px 20px rgba(0,0,0,.35)", maxHeight: "60vh", overflowY: "auto" }}>
+    <div style={{ position: "fixed", left: "max(8px, env(safe-area-inset-left, 0px))", right: "max(8px, env(safe-area-inset-right, 0px))", bottom: "max(8px, env(safe-area-inset-bottom, 0px))", zIndex: 9001, background: P.card, color: P.text, border: `2px solid #c25b00`, borderRadius: 14, padding: 12, boxShadow: "0 6px 20px rgba(0,0,0,.35)", maxHeight: "60vh", overflowY: "auto" }}>
       {reply ? (
         <div onClick={() => doneRef.current("answered")} style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: "pre-wrap", cursor: "pointer" }}>{reply}</div>
       ) : (
@@ -125,7 +125,7 @@ export function DemoSummary({ ids, opts, onClose, onStop }) {
   const list = (ids || []).map((id) => findDemo(id)).filter(Boolean);
   if (open) return <DemoAsk d={open} opts={opts} onDone={(how) => (how === "answered" && setDone((x) => [...x, open.id]), setOpen(null))} />;
   return (
-    <div style={{ position: "fixed", left: 8, right: 8, bottom: 8, zIndex: 9001, background: P.card, color: P.text, border: `2px solid #c25b00`, borderRadius: 14, padding: 12, boxShadow: "0 6px 20px rgba(0,0,0,.35)", maxHeight: "65vh", overflowY: "auto" }}>
+    <div style={{ position: "fixed", left: "max(8px, env(safe-area-inset-left, 0px))", right: "max(8px, env(safe-area-inset-right, 0px))", bottom: "max(8px, env(safe-area-inset-bottom, 0px))", zIndex: 9001, background: P.card, color: P.text, border: `2px solid #c25b00`, borderRadius: 14, padding: 12, boxShadow: "0 6px 20px rgba(0,0,0,.35)", maxHeight: "65vh", overflowY: "auto" }}>
       <div style={{ fontSize: 14.5, fontWeight: 800 }}>このターンのお手本を覚えたよ</div>
       <div style={{ fontSize: 12, color: P.sub, margin: "3px 0 8px" }}>理由を教えてくれると、似た場面にも使えるよ（押さなくてもOK）</div>
       <div style={{ display: "grid", gap: 6 }}>
