@@ -12909,7 +12909,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ツインパクトの選んだ面でS・トリガーを使う（面を選んだあとはすぐ使う）
         if (x.to === "cast" && x.auto && sc) {
           const st1 = useTrigger(x.src, x.spellSide, x.side, x.byFx);
-          return st1.length ? [mkEff(x.src, sc.n, st1, x.spellSide ? "spell" : "creature")] : [];
+          return strigEffsOf(x.src, st1, x.spellSide ? "spell" : "creature", sc.n); // 担当 tsweep
         }
         // エスケープ：墓地へ行かずにバトルゾーンに残る（「出た時」は使わない）
         if (x.to !== "battle") {
@@ -13222,7 +13222,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = live.current.cards[x.src];
           const sp = strigSpell(x.src);
           const st = useTrigger(x.src);
-          return st && st.length ? [mkEff(x.src, c.n, st, sp ? "spell" : "creature")] : [];
+          return strigEffsOf(x.src, st, sp ? "spell" : "creature", c.n); // 担当 tsweep
         }
       case "strigdecl": {
         // CPU：すべて使う
@@ -15637,6 +15637,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const declEffs = (ids) => ids.map((id) => ({ ...mkEff(id, live.current.cards[id].n, [{ k: "strig", src: id, name: live.current.cards[id].n, decl: true }], "strig"), decl: true, declSpell: strigSpell(id) }));
   // S・トリガーを使う：その面の種類で、唱えるか出すかを決める
   const isSpellIds = (ids) => ids.length > 0 && ids.every((id) => isSpell(live.current.cards[id].c));
+  const strigSplitRef = useRef(null); // 担当 tsweep
+  const strigEffsOf = (id, st, kind, name) => { // 担当 tsweep：S・トリガーの使った結果を効果にする（クリーチャーの「出た時」は能力ごとに別々）
+    const sp = strigSplitRef.current;
+    strigSplitRef.current = null;
+    if (!st || !st.length) return [];
+    const keep = (st[0] && ((st[0].k === "modes" && st[0].face) || (st[0].k === "self" && st[0].to === "battle") || st[0].k === "crossto"));
+    if (kind === "creature" && !keep && sp && sp.id === id && sp.effs.length) return sp.effs;
+    return [mkEff(id, name, st, kind)];
+  };
   const useTrigger = (id, spellSide, side, byFx) => {
     // 両面とも呪文のツインパクト：先にどちら側を唱えるか選ぶ
     {
@@ -15736,6 +15745,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return [];
     }
     if (/クロスギア/.test(c.t || "") && hasKwLine(c, "S・トリガーX") && live.current.z.battle.some((b) => b !== id && isCreature(live.current.cards[b].c))) return [{ k: "crossto", src: id }, ...stepsFor(id, mode)];
+    // 担当 tsweep（12-24）：S・トリガーで出したクリーチャーの「出た時」は、ふつうに召喚した時と同じく能力ごとに別々の効果にする（順番を選べる）。
+    // 召喚として出している間（sumRef）に作っておき、呼んだ側（strig）が手順のかわりに使う（前は2つの「出た時」が1つの効果にまとまっていた）
+    strigSplitRef.current = mode === "creature" && to === "battle" && live.current.z.battle.includes(id) ? { id, effs: flatEffs([effFor(id, "creature")].filter(Boolean)) } : null;
     return stepsFor(id, mode);
     } finally {
       sumRef.current = sum0; // 担当 spec

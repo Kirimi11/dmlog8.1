@@ -16,7 +16,7 @@ const out = path.join(os.tmpdir(), `tsweep-${process.pid}.mjs`);
 const b = spawnSync(eb, ["tools/ui/harness.jsx", "--bundle", "--format=esm", "--platform=node", `--outfile=${out}`, "--jsx=automatic", "--loader:.png=dataurl", "--loader:.svg=dataurl", "--loader:.jpg=dataurl", "--loader:.webp=dataurl", '--define:import.meta.env={"BASE_URL":"/","PROD":false,"DEV":true,"MODE":"test"}', "--log-level=error"], { cwd: R, encoding: "utf8" });
 ok(b.status === 0, "SoloPlay.jsx をまとめられる");
 const res = path.join(os.tmpdir(), `tsweep-${process.pid}.jsonl`);
-const NAMES = ["ドギラゴン・チャンス", "ゴゴゴ“Z-滅”ドライブ", "パペット・ナイト", "流星アーシュ", "レオ", "悪魔龍 ダークマスターズ", "凶鬼33号 ブスート", "No Data", "星龍パーフェクト・アース"];
+const NAMES = ["ドギラゴン・チャンス", "ゴゴゴ“Z-滅”ドライブ", "パペット・ナイト", "流星アーシュ", "レオ", "悪魔龍 ダークマスターズ", "凶鬼33号 ブスート", "No Data", "星龍パーフェクト・アース", "禁断V キザム", "難攻の超人"];
 const r = spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: NAMES.join(","), OUT: res, GRANTALL: "1" }, timeout: 120000 });
 ok(r.status === 0, `点検の道具が最後まで動く${r.status ? "：" + (r.stderr || "").slice(-300) : ""}`);
 const rows = fs.existsSync(res) ? fs.readFileSync(res, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -35,6 +35,7 @@ ok(get("レオ").t.grant === 0, "レオ：革命2（シールドが2つ以下）
   try { fs.unlinkSync(res + "2"); } catch { /* なし */ }
 }
 ok(get("凶鬼33号 ブスート").t.put === 1, "凶鬼33号 ブスート：効果で手札から出しても「手札から出た時」が誘発する（前は出た番号で「どこから出たか」を消していた）");
+ok(get("禁断V キザム").t.strig === 2 && get("難攻の超人").t.strig === 2, "S・トリガーで出したクリーチャーの「出た時」2つは別々の効果（順番を選べる。前は1つにまとまっていた）");
 ok(get("No Data").t.tstart === 1 && noErr("No Data"), "No Data：ターンのはじめにもう引いていても、ターンのはじめのドローで止まらない");
 ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 ダークマスターズ").t.put === 1, "ダークマスターズ：出た時が1回");
 for (const f of [out, res]) try { fs.unlinkSync(f); } catch { /* なし */ }
