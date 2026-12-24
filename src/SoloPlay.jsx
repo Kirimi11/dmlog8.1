@@ -9523,14 +9523,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const cs = s0.z.battle.filter((id) => s0.cards[id].up !== false && isCreature(s0.cards[id].c) && ks.includes(costOf(s0.cards[id].c)));
       const lk = (s0.s7Ids || []).filter((id) => s0.z.look.includes(id) || s0.z.deck.includes(id));
       if (!s0.s7Ids && s0.lookFrom === "deck") lk.push(...s0.z.look);
-      // 好きな順序で山札の下に置く（セプトンはランダム）：ここでは混ぜて置く
-      const ord = [...cs, ...lk].map((id) => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      // 好きな順序で山札の下に置く（セプトンはランダム）
+      // 12-24 tsweep：7777777 は「相手は好きな順序で山札の下に置く」（ゆうた：「戻されるのも含めて4枚の順番を好きに選んで戻せる」）。
+      //   いったん山札の下へ置き（離れた時などは山札へ行ったとして働く）、そのあと下の枚数を見ているカードに戻して、戻す順番を選ぶ（前は混ぜて置いていた）
+      const sept = /セプトン/.test(m.by || "");
+      const ord = sept ? [...cs, ...lk].map((id) => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) : [...cs, ...lk];
       change(`相手の《${m.by || "7777777"}》：コスト${ks.join("・")}のクリーチャー${cs.length}体と、表向きにした${lk.length}枚を山札の下へ`, (s) => {
         ord.forEach((id) => place(s, id, "deck", { bottom: true }));
         if (!s.z.look.length) s.lookFrom = null;
         delete s.s7Ids;
       });
-      flash(`相手の《${m.by || "7777777"}》：コスト${ks.join("・")}のクリーチャー${cs.length}体と表向きの${lk.length}枚が山札の下へ`, 4500);
+      const nOrd = ord.filter((id) => live.current.z.deck.includes(id)).length;
+      if (!sept && opt.auto && nOrd > 1 && !live.current.z.look.length) {
+        const bot = live.current.z.deck.slice(-nOrd).filter((id) => ord.includes(id));
+        // 見ているカードへ移すのも効果の手順の中で（前に移すと、効果が始まる前に「見ているカード」の画面から山札の上へ戻されることがあった：CPU）
+        queue([mkEff(null, `相手の《${m.by || "7777777"}》`, [{ k: "look", ids: bot, text: `相手の《${m.by || "7777777"}》：山札の下に置く${bot.length}枚の順番を選ぶ` }, { k: "rest", to: "deck", bottom: true, seen: true, text: `山札の下に置く${bot.length}枚の順番を選ぶ` }], "oppfx")]);
+      } else flash(`相手の《${m.by || "7777777"}》：コスト${ks.join("・")}のクリーチャー${cs.length}体と表向きの${lk.length}枚が山札の下へ`, 4500);
     } else if (m.t === "gtopa") {
       setVsGtop({ n: m.n || null });
     } else if (m.t === "discres") {
@@ -9728,6 +9736,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.to === "tap" && m.zone === "battle" && noTapAll(s0)) ids = ids.filter((id) => !isCreature(s0.cards[id].c || {})); // 担当 常在2：弩闘！桃天守閣 // 担当 常在2：不屈のウレックス
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
     applyAct(ids, m.zone, m, by);
+    // 12-24 tsweep：「相手は（選ばれたカードを）好きな順序で山札の下に置く」（ジョット・ガン・ジョラゴン Joe・オーパーツ・夢幻の無など）：置かれる側が順番を選ぶ（7777777 と同じ。前は選んだ順のまま置いていた）
+    if (m.to === "deck" && m.bottom && opt.auto && /好きな順序/.test(m.text || "")) {
+      const L1 = live.current; const moved = ids.filter((id) => L1.z.deck.includes(id));
+      if (moved.length > 1 && !L1.z.look.length) queue([mkEff(null, `${by}`, [{ k: "look", ids: moved, text: `${by}の効果：山札の下に置く${moved.length}枚の順番を選ぶ` }, { k: "rest", to: "deck", bottom: true, seen: true, text: `山札の下に置く${moved.length}枚の順番を選ぶ` }], "oppfx")]);
+    }
     // 12-24 tsweep：《獣軍隊 シュパック》「相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーがタップした時、自分のクリーチャーをすべてアンタップする」
     if (m.to === "tap" && m.zone === "battle" && opt.auto && ids.some((id) => s0.cards[id] && !s0.cards[id].tap && isCreature(s0.cards[id].c || {}) && live.current.cards[id] && live.current.cards[id].tap)) {
       const SPK = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーがタップした時、([^\n]+)/;
@@ -12884,6 +12897,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: s0.z.deck.slice(0, n) }; // 「そのシールドの上に」「それと同じ枚数」「それが多色なら」で使う
         return [];
       case "look":
+        // 12-24 tsweep：決めたカード（山札の下に置いたばかりのカード：7777777）を見ているカードにする（このあと rest で戻す順番を選ぶ）
+        if (Array.isArray(x.ids)) {
+          const ids = x.ids.filter((id) => s0.z.deck.includes(id));
+          if (ids.length) change(`${x.text || `山札の下の${ids.length}枚の順番を選ぶ`}`, (s) => { s.z.deck = s.z.deck.filter((id) => !ids.includes(id)); s.z.look = [...s.z.look, ...ids]; s.lookFrom = "deck"; s.lookUp = true; ids.forEach((id) => (s.cards[id] = { ...s.cards[id], up: true })); });
+          return [];
+        }
         if (x.zone === "gr") { // 続き8：烈王“轟怒”飛流投（超GRの上から表向きにする）
           if (!s0.z.gr.length) return [];
           change(`効果：超GRの上から${Math.min(n, s0.z.gr.length)}枚を表向きにする（公開）`, (s) => {

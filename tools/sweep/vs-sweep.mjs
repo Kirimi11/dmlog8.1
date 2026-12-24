@@ -158,6 +158,41 @@ const T = [
       else if (GO === "grave") { SA().change("点検：墓地に置く", (s) => { s.z.hand = s.z.hand.filter((y) => y !== h); s.z.grave.push(h); }); SA().queue([SA().mkEff(L0.z.battle[0], "点検：墓地から出す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", f: {}, cond: "点検" }], "point")]); setTimeout(() => { try { SA().fxDo([h]); } catch { /* なし */ } }, 900); }
     } };
   }],
+  // 12-24 夜：7777777（相手は好きな順序で山札の下に置く）：A が唱えた形で B に送り、B が4枚の順番を選べるか
+  ["oS7", /相手は好きな順序で山札の下に置く/, "B", async () => {
+    await fresh(SB, (p) => { p("battle", "予言者クルト"); });
+    await fresh(SA, () => {});
+    await tick(1500);
+    return { ...{}, go: async () => {
+      SA().vsSend({ t: "s7top", n: 3, by: "7777777" });
+      await tick(1500);
+      const LB = SB().live.current; const kr = LB.z.battle.find((y) => LB.cards[y].n === "予言者クルト"); const K = parseInt(LB.cards[kr].c.k, 10);
+      ER.s7 = { look: LB.z.look.slice() };
+      SA().vsSend({ t: "s7do", cost: K, costs: [K], by: "7777777" });
+      await tick(1500);
+      const L1 = SB().live.current; ER.s7.look2 = L1.z.look.slice(); ER.s7.btn = btns(B.el).filter((t) => /戻す/.test(t));
+      const want = [...L1.z.look].reverse(); // 並びを逆にして選ぶ
+      const f = SB().fxRef.current; if (f) { SB().setF({ ...f, sel: want }); await tick(200); }
+      const bt = btnsOf(B.el).find((x) => /^この順で下に戻す/.test(x.textContent.trim())); if (bt) { click(bt); await tick(600); }
+      const L2 = SB().live.current; ER.s7.want = want; ER.s7.bottom = L2.z.deck.slice(-want.length); ER.s7.kr = kr; ER.s7.krZone = Object.keys(L2.z).find((z) => L2.z[z].includes(kr));
+    } };
+  }],
+  // 12-24 夜：「相手は（選ばれたカードを）好きな順序で山札の下に置く」：A が B のクリーチャー2体を選んで山札の下へ。B が順番を選べるか
+  ["oOrd", /相手は(?:それ|それら|選ばれたカード)(?:のカード)?を、?好きな順序で/, "B", async () => {
+    await fresh(SB, (p) => { p("battle", "予言者クルト"); p("battle", "A・ザラシー"); });
+    await fresh(SA, () => {});
+    const b = await waitSnap(SA, "A・ザラシー"); await tick(800);
+    return { ...{}, go: async () => {
+      const i1 = b.findIndex((x) => x && x.n === "予言者クルト"), i2 = b.findIndex((x) => x && x.n === "A・ザラシー");
+      SA().vsSend({ t: "act", by: CUR, text: "相手はそれらを好きな順序で山札の下に置く", who: "me", zone: "battle", n: 2, upTo: false, may: false, to: "deck", bottom: true, f: {}, cond: "カード", idx: [i1, i2], names: ["予言者クルト", "A・ザラシー"] });
+      await tick(1500);
+      const L1 = SB().live.current; ER.o = { look: L1.z.look.map((y) => L1.cards[y].n) };
+      const want = [...L1.z.look].reverse();
+      const f = SB().fxRef.current; if (f) { SB().setF({ ...f, sel: want }); await tick(200); }
+      const bt = btnsOf(B.el).find((x) => /^この順で下に戻す/.test(x.textContent.trim())); if (bt) { click(bt); await tick(600); }
+      const L2 = SB().live.current; ER.o.want = want; ER.o.bottom = L2.z.deck.slice(-want.length);
+    } };
+  }],
   ["oDraw2", /相手がカードを(\d+)枚引いた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: () => { SA().draw(2); } }; }],
   ["oPutG", /手札以外(?:のどこからでも|から)(?:バトルゾーンに)?出た時|召喚以外の方法で|コストを支払わずに(?:クリーチャー|エレメント)?を?(?:バトルゾーンに)?出(?:し)?た時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("grave", ATK); }); await tick(1500); const g = SA().live.current.z.grave.slice(-1)[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(g, { to: "battle", from: "grave" })); } }; }],
   // 12-24 夜：相手が選んだ時：相手の画面から「このクリーチャーを選んでタップする」効果を送る（効果の送り方は SoloPlay の vsOact と同じ）
@@ -210,10 +245,12 @@ for (const n of names.slice(FROM, TO)) {
       await tick(200); clearSide(SA); clearSide(SB);
       w.__dmlogSweepLog = []; w.__dmlogSweepSeen = new Set(); // 盤面づくりで入ったものは数えない
       w.__dmlogVsMsgs = [];
-      o.go();
+      await o.go();
       const ok = await settle(o);
       await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      if (key === "oOrd") { r.ord = ER.o; const q = ER.o || {}; r.t[key] = q.want && q.want.length === 2 && JSON.stringify(q.want) === JSON.stringify(q.bottom) ? 1 : 0; }
+      if (key === "oS7") { r.s7 = ER.s7; const q = ER.s7 || {}; r.t[key] = q.want && q.bottom && JSON.stringify(q.want) === JSON.stringify(q.bottom) && q.krZone === "deck" ? 1 : 0; }
       if (key === "oEnterRepl") { const LA = SA().live.current, LB = SB().live.current; const zn = Object.keys(LA.z).find((z) => LA.z[z].includes(ER.id)) || "gone"; const effA = (w.__dmlogSweepLog || []).filter((e) => e.src !== X && e.kind !== "point").map((e) => `${(LA.cards[e.src] || LB.cards[e.src] || {}).n || e.src}:${e.kind}`); r.er = { zone: zn, base: ER.base ? [Object.keys(LA.z).find((z) => LA.z[z].includes(ER.base)), (LA.cards[ER.base] || {}).n, (LA.cards[ER.base] || {}).tap] : null, pressed: ER.pressed, btns: btns(A.el).slice(-8), effs: effA, histA: SA().hist.entries.slice(ER.h0).map((e) => e.label.slice(0, 90)), histB: SB().hist.entries.slice(ER.hb0).map((e) => e.label.slice(0, 90)), sumd: LA.cards[ER.id] && LA.cards[ER.id].sumd, sumN: LA.sumN, entCnt: LA.entCnt }; r.t[key] = zn !== "battle" && !effA.length ? 1 : 0; }
       if (key === "bpow") { const LB = SB().live.current; r.t[key] = LB.z.grave.some((g) => LB.cards[g] && LB.cards[g].n === MID) && SA().live.current.z.battle.includes(X) ? 1 : 0; } // パワーを下げて勝てたか（バトルの計算の中で処理するので、待機の数では見ない）
       { const L0 = (side === "A" ? SA : SB)().live.current; const zn = Object.keys(L0.z).find((z) => L0.z[z].includes(X)) || "gone"; (r.z = r.z || {})[key] = zn + (L0.cards[X] && L0.cards[X].tap ? ":tap" : ""); }
