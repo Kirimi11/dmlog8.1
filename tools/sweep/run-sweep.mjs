@@ -10,7 +10,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const bundle = path.join(OUT, "bundle.mjs");
 const b = spawnSync(path.join(R, "node_modules/.bin/esbuild"), ["tools/ui/harness.jsx", "--bundle", "--format=esm", "--platform=node", `--outfile=${bundle}`, "--jsx=automatic", "--loader:.png=dataurl", "--loader:.svg=dataurl", "--loader:.jpg=dataurl", "--loader:.webp=dataurl", '--define:import.meta.env={"BASE_URL":"/","PROD":false,"DEV":true,"MODE":"test"}', "--log-level=error"], { cwd: R, encoding: "utf8" });
 if (b.status) { console.log("build NG", b.stderr); process.exit(1); }
-const names = JSON.parse(fs.readFileSync(path.join(R, "tools/sweep/names.json"), "utf8"));
+const names = JSON.parse(fs.readFileSync(process.env.NAMESFILE || path.join(R, "tools/sweep/names.json"), "utf8"));
 const CH = +(process.env.CHUNK || 600);
 const jobs = [];
 for (let i = 0; i < names.length; i += CH) jobs.push([i, Math.min(names.length, i + CH)]);

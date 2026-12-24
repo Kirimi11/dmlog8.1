@@ -5884,7 +5884,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       });
     }
     // 続き16：真実の名 サイバー・O・ホーリー「自分のターンに1枚目のカードを引く時、かわりに自分の山札を見てもよい。そうした場合、その中からカードを1枚選び、手札に加え、その後山札をシャッフルする」（いつも山札から選ぶ）
-    { const ho = opt.auto && !(s0d.drawT > 0) && s0d.z.battle.find((b) => s0d.cards[b].up && s0d.cards[b].c && !sIg(s0d.cards[b]) && /自分のターンに1枚目のカードを引く時、かわりに自分の山札を見てもよい。そうした場合、その中からカードを1枚選び、自分の手札に加え、その後山札をシャッフルする/.test(String(s0d.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, "")));
+    { const ho = !opt.auto || s0d.drawT > 0 ? null : s0d.z.battle.find((b) => s0d.cards[b].up && s0d.cards[b].c && !sIg(s0d.cards[b]) && /自分のターンに1枚目のカードを引く時、かわりに自分の山札を見てもよい。そうした場合、その中からカードを1枚選び、自分の手札に加え、その後山札をシャッフルする/.test(String(s0d.cards[b].c.e || "").normalize("NFKC").replace(/\s+/g, ""))); // 担当 tsweep（12-24）：前は条件が false の時 ho が false になり「!= null」を通って例外（このターンにもう引いていると、ターンのはじめのドローで止まる。No Data など）
       if (ho != null && queueRef.current) { flash(`《${s0d.cards[ho].n}》：ドローのかわりに山札から1枚選んで手札に加えます`, 3000); return queueRef.current([mkEff(ho, s0d.cards[ho].n, [{ k: "pick", from: "deck", n: 1, upTo: false, may: false, to: "hand", bottom: false, tap: false, f: {}, cond: "カード", src: ho }, { k: "shuffle", src: ho }], "drawrep")]); } }
     change("ターンのはじめのドロー（1枚）", (s) => place(s, s.z.deck[0], "hand"));
     { const de = drawDblEff(s0d, 1, !(s0d.drawT > 0)); if (de && queueRef.current) setTimeout(() => queueRef.current && queueRef.current([de]), 0); } // 常在2：引く時、2枚引いてもよい
