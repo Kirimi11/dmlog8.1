@@ -58,6 +58,7 @@ import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
 import { normGA, sentGA, postGA, movedOppGA, gateAllGA } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { filterGB, normGB, extraGB } from "./fx/gb.js"; // 全カード点検 gb
+import { normHA, filterHA, sentHA, postHA, ifHA } from "./fx/ha.js"; // 全カード点検 ha
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -98,7 +99,7 @@ function odNew(t) {
   return t.replace(/(^|\n)(\s*)O・ドライブ\s*(?=[（(])/, `$1$2O・ドライブ ${parts.join("・")}`);
 }
 export function expandKw(e, kind) {
-  let t = normGC(fcText(odNew(String(e || "").normalize("NFKC")))); // fcText：全カード点検（src/fx/fc.js）
+  let t = normHA(normGC(fcText(odNew(String(e || "").normalize("NFKC"))))); // fcText：全カード点検（src/fx/fc.js）・ha
   // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
   t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
   // 並列 G：クリーチャーの「OD−相手に手札を1枚捨てさせ、その後、カードを1枚引いてもよい」（猛菌恐皇ビューティシャン）→ 出した時の OD 能力
@@ -334,7 +335,7 @@ export const cleanTextRaw = (e) => cleanText0(String(e || ""));
 function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
-  let t = normGC(fcText((i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC"))); // fcText：全カード点検（src/fx/fc.js）
+  let t = normHA(normGC(fcText((i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC")))); // fcText：全カード点検（src/fx/fc.js）・ha
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
   t = rev0WinPK(t); // 12-24 ユーザーデッキ：王道の革命 ドギラゴン（革命0：バトル中の+10000と、勝った時のアンタップ）
   t = selfEvoRefPJ(t); // 12-24 環境J：マーダン＝ダイロウなど（出た時の「それが進化クリーチャーなら」はこのクリーチャー）
@@ -1141,7 +1142,7 @@ const num = (s) => {
 
 // 「コスト5以下の呪文」「光のクリーチャー」「《ボルシャック・ドラゴン》」「ドラゴン」などの条件
 export function parseFilter(phrase) {
-  { const y = filterGC(phrase, parseFilter); if (y) return y; } // 全カード点検 gc
+  { const y = filterHA(phrase, parseFilter) || filterGC(phrase, parseFilter); if (y) return y; } // 全カード点検 gc・ha
   { const y = filterFC(phrase); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { const y = filterGB(phrase, parseFilter); if (y) return y; } // 全カード点検 gb：「ドラゴンまたはコスト7以上のクリーチャー」
   { const y = filterFa(phrase, parseFilter); if (y) return y; } // 全カード点検 fa：「〜、または名前に《X》とあるカード」
@@ -1513,7 +1514,7 @@ function parseDistribute(s, from) {
 // 自分の盤面で確かめられる条件（「自分のシールドが1つも」「バトルゾーンに自分のジョーカーズが5体以上」など）。
 // 読めなければ null。{ zone, w（数えるカードの条件）, n, op（"以上"|"以下"） }
 export function parseIf(c0) {
-  { const y = condFa(c0, parseIf); if (y) return y; } // 全カード点検 fa
+  { const y = ifHA(c0, parseIf) || condFa(c0, parseIf); if (y) return y; } // 全カード点検 fa・ha
   { const fb = condPreFB(c0); if (fb) return { ...fb }; } // 全カード点検 fb：2つの条件や「火文明」「超次元ゾーンに〜」がひとつの言葉になって、いつも満たす扱いだったもの
   let c1 = String(c0 || "").normalize("NFKC").replace(/^(?:もし)?/, "").replace(/^<[^>]+>\s*/, "");
   for (let k = 0; k < 2; k++) c1 = c1.replace(/^(?:革命\d+(?:トリガー)?[―−\-]|クリーチャーが自分を攻撃する時、)/, "");
@@ -2482,7 +2483,7 @@ function sealSentence(t) {
 }
 function parseSentence(s0, ctx) { // 全カード点検 fa：決まった文を先に読み、落ちていた印を足す（src/fx/fa.js）
   if (/^【GAR】/.test(String(s0 || "").trim())) return (parseSentence(String(s0).trim().slice(5), ctx) || []).map((x) => ({ ...x, ifRoot: true })); // 全カード点検 ga：「そうしたら、A。その後、B」の B
-  return postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx);
+  return postHA(s0, sentHA(s0, ctx) || postGA(s0, postFa(s0, extraFa(s0, ctx, parseSentenceX) || parseSentenceX(s0, ctx)), ctx), ctx); // ha：src/fx/ha.js
 }
 function parseSentenceX(s0, ctx) {
   { const y = sentGA(s0); if (y) return y; } // 全カード点検 ga（src/fx/ga.js）
