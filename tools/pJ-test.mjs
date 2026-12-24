@@ -40,7 +40,7 @@ const F = (n) => { const c = findCard(n); if (!c) { ng++; console.log("NG カー
   const r = sc ? s4Repl(sc) : [];
   ok(r.length === 1 && r[0].who === "self" && r[0].dest && r[0].dest.to === "mana" && r[0].dest.tap, "メリッサの地版：超魂Xの置換");
   ok(!soulCardPJ(F("ヤッタレマン")), "soulCardPJ：超魂Xのないカード");
-  ok(/soulCardPJ\(s\.cards\[u\]/.test(src), "メリッサの地版：s4DestHit で下のカードを見る");
+  ok(/soulSync\(n\);/.test(src), "メリッサの地版：下にあるカードの超魂Xは soulSync で上のクリーチャーの文に入る（12-24 の超魂Xの決まり）");
 }
 // ボン・キゴマイム・邪眼右神デリート：コストを支払わずに出た時だけ引く
 {
