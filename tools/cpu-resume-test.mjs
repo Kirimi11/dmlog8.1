@@ -79,6 +79,7 @@ const b2 = board();
 close(); // 画面を閉じる（全部捨てる）
 await open();
 ok("戻ると「続きから」と「新しく始める」が出る", /途中の対戦があります/.test(txt()) && btn(/^続きから/) && btn(/^新しく始める/), txt().slice(-300));
+ok("まだ続けられる対戦は、リプレイに出ない", (store.get("index") || []).length === 1 && !store.get("index")[0].end && !btn(/^リプレイを見る/));
 click(/^続きから/); await wait(); await run(2); await wait();
 await run(8, () => A.w.__dmlogKeep && all("button").length > 5);
 const b3 = board();
@@ -90,6 +91,30 @@ ok("続きから最後まで進む", fin, txt().slice(-400));
 await wait(); await wait();
 ok("勝ち負けが決まったら、続きは消える", !saved());
 { const l = K.unpack(A.w.__dmlogKeep.pack().j).vals.filter((x) => Array.isArray(x[1]) && x[1][0] && x[1][0].reason); ok("部屋の戦績は1つだけ", l.length === 1 && l[0][1].length === 1, JSON.stringify(l).slice(0, 300)); }
+// ---- リプレイ（src/cpuReplay.js・CpuReplay.jsx） ----
+{
+  const X = await mod("ha", "cpuReplay.js"), I = store.get("index"), h = (() => { const v = K.unpack(A.w.__dmlogKeep.pack().j).vals; const x = v.find((y) => y[1] && y[1].entries)[1]; return x.idx + (x.off || 0) + 1; })();
+  ok("リプレイ：続きからの前と後が1つにつながる", I.length === 1 && I[0].end && I[0].turn > b2.s.turn && I[0].cpu && I[0].me === DECKS[1].name, JSON.stringify(I));
+  const R = X.openReplay(store.get("d:" + I[0].id)), raw = JSON.parse(store.get("d:" + I[0].id));
+  ok("リプレイ：自分の操作が抜けない", raw.a.length >= h - 1 /* 決着のあとの「ターンの終わり」は入らないことがある */ && new Set(raw.a.map((x) => x.a)).size > 20 && raw.b.length > 20 && R.steps.some((x) => x.t === 1) && R.steps.at(-1).t >= b2.s.turn, `${raw.a.length}/${h}`);
+  const one = () => (all('[data-replay="text"]')[0] || {}).textContent || "", tap = async (l) => { const b = all('[data-replay="screen"]')[0].querySelectorAll("button").find((x) => x.getAttribute("aria-label") === l || x.textContent === l); b.click(); await run(0.1); return one(); };
+  const roomN = P.rooms.size;
+  await run(1); await wait(); await run(1);
+  ok("リプレイ：待合画面にボタンが出る", click(/^リプレイを見る（1）/), txt().slice(-300)); await wait(); await run(1); await wait(); await run(1);
+  all('[data-replay="row"]')[0].click(); await wait(); await run(0.2); await wait(); await run(0.2);
+  const t0 = one(), t1 = await tap("1つ進む"), t2 = await tap("1つ進む"), t3 = await tap("1つ戻る");
+  ok("リプレイ：1つ進む・戻る", /1／/.test(t0) && t1 !== t0 && t2 !== t1 && t3 === t1, [t0, t1, t2, t3].join("|"));
+  await tap("流す"); await run(6); const n1 = +one().match(/(\d+)／/)[1]; await tap("止める"); const n2 = +one().match(/(\d+)／/)[1]; await run(6);
+  ok("リプレイ：流す・止める", n1 >= 4 && +one().match(/(\d+)／/)[1] === n2, `${n1} ${n2} ${one().slice(0, 60)}`);
+  await tap("早送り"); await run(6); const n3 = +one().match(/(\d+)／/)[1];
+  ok("リプレイ：早送り", n3 - n2 >= 12, `${n2}→${n3}`);
+  await run(400); ok("リプレイ：最後で止まり、勝ち負けが出る", /の勝ち/.test(one()) && all("button").some((x) => x.getAttribute("aria-label") === "早送り"), one().slice(-120));
+  const t4 = await tap("前の番"); ok("リプレイ：前の番へ飛ぶ", /ターン目へ/.test(t4), t4);
+  await tap("一覧"); await run(0.2); ok("リプレイ：一覧に戻る", !one() && all('[data-replay="row"]').length === 1);
+  ok("リプレイ：見ても、戦績・途中の対戦・部屋は変わらない", P.rooms.size === roomN && !saved() && store.get("index").length === 1);
+  await tap("お気に入りに入れる"); await wait(); ok("リプレイ：お気に入り", store.get("index")[0].fav === 1);
+  await tap("もどる");
+}
 close();
 await open();
 ok("決着のあとは、いつもの準備の画面", !!btn(/^このCPUと対戦する/) && !/途中の対戦/.test(txt()));
@@ -100,6 +125,7 @@ click(/^新しく始める/); await run(2);
 ok("新しく：準備の画面へ。始めるまでは前の対戦も残る", !!btn(/^このCPUと対戦する/) && saved() === old);
 await begin(); await settle(); await wait();
 ok("新しく始めると、前の対戦の続きは消える", !saved() || saved().room !== old.room);
+ok("やめた対戦も「途中まで」として残る", store.get("index").some((x) => x.key === old.key && !x.end), JSON.stringify(store.get("index").map((x) => [x.key, !!x.end])));
 close();
 store.set("last", { ...old, ver: "前の版" }); await open();
 ok("アプリが新しくなった後：続きは出さず、新しく始められる", /アプリが新しくなった/.test(txt()) && !btn(/^続きから/) && !!btn(/^新しく始める/));

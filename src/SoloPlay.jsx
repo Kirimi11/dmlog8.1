@@ -7,6 +7,8 @@ import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
+import { startReplay, endReplay } from "./cpuReplay.js"; // CPU対戦のリプレイ
+import ReplayBtn from "./CpuReplayBtn.jsx";
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
@@ -1933,6 +1935,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
       const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), oi: openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !sIg(st.cards[b])).map((b) => st.cards[b].c), ((oppSnap && oppSnap.battle) || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null))), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
+      if (keep.on) (keep.pw || (keep.pw = new WeakMap())).set(st, snap.battle); // リプレイ：その盤面のパワー
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -17910,6 +17913,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (keep.on) {
+    keep.hist = hist; // リプレイ（src/cpuReplay.js）が読む
     keep.since = () => vsSince.current;
     // 「かわりに〜」などの選択に付いている関数（loseFnRef）：いまの処理・待機で使うものがある間は覚えない。使い終わった残りは捨ててよい
     keep.fnOk = (k) => { try { return !!k && k in loseFnRef.current && !JSON.stringify([fxRef.current, pendRef.current, evoPendRef.current, trigAskRef.current]).includes(k); } catch { return false; } };
@@ -17922,8 +17926,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepOn, vs && vs.room, gameNo, deckId, deckName, deckVer]);
   useEffect(() => {
-    if (keep.on && !cpuMode && vsResult) dropKeep();
+    if (keep.on && !cpuMode && vsResult) dropKeep(), endReplay(vsResult);
   }, [vsResult]);
+  // リプレイ：CPU対戦の操作の記録を、軽い形で端末に覚える（読むだけ。src/cpuReplay.js）
+  const repOn = keep.on && !cpuMode && cpuRoomAny() && !!cpuJob && vsPhase === "game";
+  useEffect(() => {
+    if (!repOn) return;
+    let cpuName = "";
+    try { cpuName = String(JSON.parse(localStorage.getItem("dmlog_cpu_job")).deckName || "").replace(/^CPU：/, ""); } catch { /* なくてもよい */ }
+    return startReplay(keep, { key: `${vs.room}|${gameNo}`, me: deckName, cpu: cpuName, first: vs.first === vs.seat });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repOn, vs && vs.room, gameNo]);
   useEffect(() => {
     if (!cpuMode) return;
     const t = setInterval(() => {
@@ -23408,6 +23421,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {vsReady && !oppReady && <span style={{ display: "block", fontSize: 11, fontWeight: 400, letterSpacing: 0, marginTop: 3, color: P.sub }}>もう一度押すと取り消し</span>}
             </button>
 
+            {cpuRoom() && <ReplayBtn n={roomRec.length} style={{ marginTop: 10 }} />}
             {main < 10 && <div style={{ fontSize: 12, color: P.accent, textAlign: "center", marginTop: 6 }}>メインデッキが10枚未満なので始められません。リストを編集するか、デッキを変えてください</div>}
             {/* この部屋の戦績 */}
             <div style={{ marginTop: 18 }}>
@@ -23681,6 +23695,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               </div>
               </>)}
               {vsErr && <div style={{ fontSize: 12, color: P.accent, marginTop: 6 }}>{vsErr}</div>}
+              {cpuStart && labOn() && !cpuMode && <ReplayBtn style={{ marginTop: 8 }} />}
               {labOn() &&
                 !cpuMode &&
                 (() => {

@@ -37,6 +37,7 @@ registerHooks({
   resolve(spec, ctx, next) {
     const s = /[?&]s=(\w+)/.exec(ctx.parentURL || "");
     if (spec === "react" || spec === "react/jsx-runtime" || spec === "react-dom/client") return { url: H + "react.js" + (s ? `?s=${s[1]}` : ""), shortCircuit: true, format: "module" };
+    if (spec === "react-dom") return { url: "data:text/javascript,export const createPortal=(x)=>x;", shortCircuit: true, format: "module" };
     if (spec === "lucide-react" || spec === "recharts") return { url: H + `stub.js?m=${spec}&k=${encodeURIComponent(ctx.parentURL || "")}`, shortCircuit: true, format: "module" };
     if (s && /^\.{1,2}\//.test(spec) && !/[?]/.test(spec)) {
       const u = new URL(spec, ctx.parentURL);
