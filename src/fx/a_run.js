@@ -5,6 +5,7 @@
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
 import { fxa4Run } from "./a4.js";
 import { qa5BattleMinus, qa5CardMinus } from "./qa5.js"; // 担当 qa5：バトルする時の相手のパワー-N
@@ -390,6 +391,23 @@ export function fxaRun(x, api) {
       api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
       return [];
     }
+    // 全カード点検 fc
+    case "dblNextFC": // 次に出る自分のクリーチャーの出た時の能力を2度（SoloPlay の dblEffs）
+      api.change(`効果：${x.text}`, (s) => void (s.dblFC = `${s.turn}:${api.oppNow ? "o" : "m"}`));
+      return [];
+    case "zsIdsFC": // 選んだクリーチャーを、このターン、そのゾーンから召喚できる（SoloPlay の altOptions）
+      if (moved.length) api.change(`効果：${x.text}（${moved.map((id) => nm(s0, id)).join("")}）`, (s) => void (s.zsFC = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, ids: moved.slice() }));
+      return [];
+    case "sinkFC": { // 山札の上に置いたカードを、上から N+1 枚目に横向きに刺す（終葬 5.S.D.）
+      const id = moved.find((m) => s0.z.deck.includes(m));
+      if (id == null) return [];
+      api.change(`効果：${nm(s0, id)}を山札の上から${x.pos + 1}枚目に横向きに刺す`, (s) => {
+        s.z.deck = s.z.deck.filter((d) => d !== id);
+        s.z.deck.splice(Math.min(x.pos, s.z.deck.length), 0, id);
+        s.cards[id] = { ...s.cards[id], sw: true };
+      });
+      return [];
+    }
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
@@ -398,6 +416,7 @@ export function fxaRun(x, api) {
       return [];
     }
     case "later": {
+      if (x.oselFC) { const st = oselStepsFC(x.steps, api.cur && api.cur.oppSel); if (!st) return []; x = { ...x, steps: st }; } // 全カード点検 fc：周到な踏襲
       // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
       api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
         // dt：何ターン後の自分のターンの終わりか（1＝次の自分のターン。追加ターンもターンの数が1つ進む。担当 a 10回目）

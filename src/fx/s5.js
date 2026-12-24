@@ -312,6 +312,7 @@ const HEADS = [
   [/^相手が(?:この|その)ターン(?:で)?([0-9]+)枚目以降のカードをマナゾーンに置いた時/, (m) => ({ ev: "omana", nthMin: +m[1] })],
   [/^相手の(?:山札または墓地|山札|墓地)から、?カードが(?:相手の)?マナゾーンに置かれた時/, (m) => ({ ev: "omana", from: /墓地/.test(m[0]) && /山札/.test(m[0]) ? "deckGrave" : /山札/.test(m[0]) ? "deck" : "grave" })],
   [/^相手のマナゾーンに、?手札以外のどこからでもカードが置かれた時/, () => ({ ev: "omana", from: "notHand" })],
+  [/^相手のマナゾーンからカードが墓地に置かれた時/, () => ({ ev: "omanaOut", toG: true })], // 全カード点検 fc：報復士シュバイン
   [/^相手のマナゾーンからカードが離れる時/, () => ({ ev: "omanaOut" })], // 464：メガンス・ワイバーン（離れた枚数だけ）
   // ---- 呪文を唱えた・カードを使った時 ----
   [/^自分の(裁きの紋章)を持つ呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, race: m[1] })], // 並列 E：超煌ノ裁キ ダイヤモン将（バトルゾーンか表向きのシールドで働く：bz2）
@@ -974,7 +975,7 @@ export function s5OppHits(s0, a, b, mv, ctx) {
           times++;
         });
       else if (d.ev === "ohyper") times = (mv || []).filter((x) => x.from === "battle" && x.to !== "battle" && (() => { const oc = ctx.findCard ? ctx.findCard(x.n) : null; return !!oc && [oc, ...(oc.b || [])].some((f) => f && /サイキック|ドラグハート/.test(f.t || "")); })()).length; // 並列 D
-      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana").length;
+      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana" && (!d.toG || x.to === "grave")).length;
       else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `s5o:${w}:${i}:${tk}`, mem)) break;

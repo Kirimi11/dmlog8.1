@@ -175,6 +175,7 @@ const HEADS = [
   [/^各ターン([0-9]+)枚目のカードを自分のマナゾーンに置いた時/, (m) => ({ ev: "mana", what: "", nth: +m[1] })],
   [/^カードが、?自分の手札以外のゾーンから自分のマナゾーンに置かれた時/, () => ({ ev: "mana", what: "", notHand: true })], // 464：グングン☆マグネットマン
   [/^カードが自分のマナゾーンを離れた時/, () => ({ ev: "manaleave" })],
+  [/^カードが自分のマナゾーンから墓地に置かれた時/, () => ({ ev: "manaleave", toG: true })], // 全カード点検 fc：報復士シュバイン
   [/^自分のマナゾーンのカードをタップした時/, () => ({ ev: "manatap" })],
   // シールド
   [/^自分の、?表向きのシールドがブレイクされた時/, () => ({ ev: "brk", fu: true })], // 並列 G：大焔団 フォルクス（ブレイクされる前に表向きだったシールドだけ）
@@ -586,6 +587,7 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "manaleave":
+          if (d.toG) { const g = manaOut.filter((x) => n.z.grave.includes(x)); if (g.length) push(w, d, i, g[0], `:${g[0]}`); break; } // 全カード点検 fc
           if (manaOut.length) push(w, d, i, manaOut[0], `:${manaOut[0]}`);
           break;
         case "manatap":
