@@ -9,6 +9,7 @@
 // ルールのメモは docs/rules-notes.md の「コストの増減」「ブレイカー」
 import { cleanText, expandKw, parseFilter, matchFilter, parseIf, reducersOf, ifVariant } from "../effects.js";
 import { battleRewrite19 } from "./c19.js"; // 続き19
+import { addOnPJ } from "./pJ.js"; // 12-24 環境J
 
 const N = (s) => String(s || "").normalize("NFKC");
 const linesOf = (card, kw) =>
@@ -130,7 +131,7 @@ export function costStatics(card) {
       }
       ss.push(...s.split(/(?<=。)/).filter(Boolean));
     }
-    for (const s of ss) {
+    for (const s of addOnPJ(ss)) { // 12-24 環境J：カイザー・ルピア「〜あれば、追加で1少なくする」
       if (!/コスト/.test(s) || !/(多く|少なく)(なる|する|してもよい)/.test(s)) continue;
       if (/この(?:クリーチャー|呪文|カード|オーラ|タマシード|クロスギア)(?:の|を)|次に|その(?:コスト|呪文|カード)|枚目|最初|初めて|はじめて|進化する|NEO|キリフダッシュ|ビビッドロー|D・D・D|クロスする|ジェネレート|能力のコスト|下に重ねた|ただし/.test(s)) continue;
       const RX = (obj) => new RegExp(`^(.*?)((?:自分|相手)の、?)${obj}(?:の(召喚|実行)コスト|を(召喚する|唱える|実行する|使う)コスト|を(召喚する|唱える)時、支払うコスト)(?:は|を)、?(?:すべて)?(最大)?(\\d+)、?(多く|少なく)(なる|する|してもよい)。?$`);
