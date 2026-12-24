@@ -1,7 +1,8 @@
 // 全カード点検（2回目）ga（12-24）のテスト（node tools/ga-test.mjs）
 import fs from "node:fs";
 import { effectsOf, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
-import { plOppGA, gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
+import { movedCountGA, plOppGA, gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
+import { s5Watchers } from "../src/fx/s5.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -47,6 +48,19 @@ t("プレイヤーを1人選ぶ：選ばなければ何もしない・相手な�
   const s = st("バース＝ターブ", "creature"); const no = plOppGA([{ ...s[0], skipped: true }, s[1]], 1, "me", true); const op = plOppGA(st("ポクチンちん", "creature"), 1, "opp", true);
   return no[1].skipped && op.length === 2 && op[1].special === "h3" && J(op[1].steps.map((x) => x.k)) === J(["plall", "shuffle"]) && plOppGA(s, 1, "me", true) === null && /plOppGA\(steps, i/.test(src);
 });
+
+// ---- A2-05 ----
+t("こうして破壊した（捨てられた）：相手のカードを数える", () => {
+  const d = (n, m) => { const x = st(n, m).slice(-1)[0]; return x.per || x.dynN; };
+  const fit = (c) => c.t === "クリーチャー", oc = (n) => ({ n, t: n === "z" ? "呪文" : "クリーチャー" });
+  return d("演奏と真剣のLIVE", "spell").opp && d("炎槍と水剣の裁", "spell").mine && d("「鎮魂」の頂 ベートーベン・ソレムニス", "creature").opp && d("衒龍 ブレイタン・ガイスト", "creature").oppHand && d("ダーツ＝デラアーツ", "creature").mine && !(d("氷牙バブル・ヘルマー公", "creature") || {}).opp &&
+    movedCountGA({ moved: true, opp: true }, 3, ["a", "z", "b"], 0, fit, oc) === 2 && movedCountGA({ moved: true, opp: true, mine: true }, 3, ["a"], 0, fit, oc) === 4 && movedCountGA({ oppHand: true, mine: true }, 1, null, 1, fit, oc) === 2 && movedCountGA({ moved: true }, 3, ["a"], 5, fit, oc) === 3 && /oHandN: Math\.min/.test(src);
+});
+t("ガチャック2：選んだ相手のクリーチャーのコスト", () => J(st("機怪人形ガチャック2", "creature")[1].f.dyn.cnt) === J({ qa4: "oCost" }));
+t("ブルッチ・T・T・T：次に召喚したクリーチャーにスピードアタッカー", () => st("クック・驚・ブルッチ", "creature").some((x) => x.op === "nextsa") && /nextsa/.test(J(st("T・T・T", "spell"))));
+t("マンカラダイル：クリーチャーが攻撃する時も", () => s5Watchers(F("芸魔香車 マンカラダイル")).some((d) => d.ev === "atk" && d.any) && st("芸魔香車 マンカラダイル", "creature").length === 1);
+t("ライオネル・ゲート：無色のブロッカーも", () => { const f = st("ライオネル・ゲート", "spell").find((x) => x.k === "pick").f; const C = (c, e) => ({ n: "x", t: "クリーチャー", e, c }); return matchFilter(f, C(["光"], "ブロッカー")) && matchFilter(f, C([], "ブロッカー")) && !matchFilter(f, C(["闇"], "ブロッカー")) && !matchFilter(f, C([], "")); });
+t("相手の分もタップしてマナゾーンへ", () => st("シス＝魔＝シャル", "creature")[1].tap && st("マーチングドラム ミドリ／ハーメルン・ハーモニー", "spell")[1].tap && /m\.tap && m\.to === "mana"/.test(src));
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);

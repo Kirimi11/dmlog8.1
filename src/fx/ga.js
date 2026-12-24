@@ -18,6 +18,7 @@ export function normGA(t0) {
   t = t.replace(/(?<=。|、)そのうちの1枚ずつ、マナゾーン、墓地、山札の下に置く。/g, "その中から1枚をマナゾーンに置き、残りを1枚ずつ、墓地と山札の下に置く。"); // 死神信徒バーロウ・ビリーバー（前は1枚を山札の下に置くだけだった）
   t = t.replace(/((?:各)?相手は)自身のクリーチャーを(\d+)体と自身の手札を(\d+)枚選び、シールド化する。/g, "$1自身のクリーチャーを$2体選び、シールド化する。$1自身の手札を$3枚選び、シールド化する。"); // 「祝福」の頂天 ウェディング（前は手札だけ）
   t = t.replace(/(このクリーチャーが出た時)または(自分のターンの終わりに、カードを1枚引いてもよい。その後、自分の手札を1枚、表向きでこのクリーチャーの下に置いてもよい。)/g, "$2\n$1、カードを1枚引いてもよい。その後、自分の手札を1枚、表向きでこのクリーチャーの下に置いてもよい。"); // ～邪眼帝 PARTⅡ～（ターンの終わりが抜けていた）
+  t = t.replace(/このクリーチャーが出た時、またはクリーチャーが攻撃する時、([^\n]+)/g, "このクリーチャーが出た時、$1\nクリーチャーが攻撃する時、$1"); // 芸魔香車 マンカラダイル（攻撃する時が抜けていた）
   t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚墓地に置く。/g, "カードを$1枚、自分のマナゾーンから墓地に置く。"); // 大感動！ディス・イズ・大横綱（前は自分のバトルゾーンから選んでいた）
   // 「〜してもよい。そうしたら、A。その後、B」：しなかった時は B もしない（公式Q&A 42366）。B の文に印を付けて、もとの「してもよい」を見る（ifRoot）
   t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。)(その後、(?:自分の山札の上から2枚をマナゾーンに置く|相手のクリーチャーを1体選んで破壊する|相手は自身の手札を1枚選び、捨てる|相手は自身のクリーチャー1体を破壊する|コスト9以下のカードを1枚、自分の手札からコストを支払わずに実行してもよい|相手のパワー11000以下のクリーチャー1体を破壊する)。)/g, "$1【GAR】$2");
@@ -64,8 +65,32 @@ export const evoOkIds = (ids, cards, base, evoInfo, evoMatch) => ids.filter((id)
   return !!info && (info.froms || [info.from]).includes("battle") && !(info.n > 1 && !info.many) && evoMatch(info, base);
 });
 
+// 「相手のパワー3000以下のクリーチャーをすべて破壊する。こうして破壊したクリーチャー1体につき、カードを1枚引く」：
+//   数えるのは動かした自分のカードだけだったので、相手のカードを動かした後はいつも0だった → 直前の手順を見て印を付ける（SoloPlay の perCount が oppSel・oHandN を数える）
+//   opp＝動かした相手のカード、oppHand＝相手が捨てた手札の枚数、mine＝自分のカードも数える（「各プレイヤーは〜」「クリーチャーをすべて〜」）
+export function movedOppGA(steps) {
+  if (!Array.isArray(steps)) return steps;
+  const out = steps.map((x) => (x && x.k === "modes" && Array.isArray(x.options) ? { ...x, options: x.options.map((o) => (o && Array.isArray(o.steps) ? { ...o, steps: movedOppGA(o.steps) } : o)) } : x));
+  const prevOf = (i) => { let j = i - 1; while (j >= 0 && out[j] && /^(?:if|note|ask)$/.test(out[j].k)) j--; return j; };
+  return out.map((x, i) => {
+    if (i && x && x.k === "oact" && x.who === "all" && x.zone === "battle" && x.to === "mana" && !x.tap && out[i - 1].k === "all" && out[i - 1].both && out[i - 1].to === "mana" && out[i - 1].tap) return { ...x, tap: true }; // シス＝魔＝シャル・ハーメルン・ハーモニー：相手の分もタップして置く
+    const key = x && x.per && x.per.moved ? "per" : x && x.dynN && x.dynN.moved ? "dynN" : null;
+    if (!key || x.k === "pick") return x;
+    const j = prevOf(i), p = out[j];
+    if (!p || p.k !== "oact" || p.special) return x;
+    const q = out[prevOf(j)];
+    if (p.zone === "battle" && /^(?:grave|hand|mana|shield|deck|hyper)$/.test(p.to || "")) return { ...x, [key]: { ...x[key], opp: true, ...(q && q.k === "all" && q.both ? { mine: true } : {}) } };
+    if (p.zone === "hand" && p.to === "grave" && p.who !== "me") return { ...x, [key]: { ...x[key], oppHand: true, ...(/^相手も同じく/.test(p.text || "") ? { mine: true } : {}) } };
+    return x;
+  });
+}
+export function movedCountGA(p, own, oppNames, oHandN, fit, oppCard) {
+  if (!p.opp && !p.oppHand) return own;
+  return (p.mine ? own : 0) + (p.opp ? (oppNames || []).filter((n) => { const c = oppCard(n); return c && fit(c); }).length : 0) + (p.oppHand ? oHandN || 0 : 0);
+}
+
 // 読んだ手順に、落ちていた印を足す（parseSentence の最後）
-export function postGA(s0, steps) {
+export function postGA(s0, steps, ctx) {
   if (!Array.isArray(steps) || !steps.length) return steps;
   const s = String(s0 || "");
   if (/マナゾーンにあるカード[とを]同じ文明を持つ/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "hyper" && x.f && !x.f.civMana ? { ...x, f: { ...x.f, civMana: true } } : x)); // モルトLEGEND など：マナゾーンにない文明のウエポンも出せた
@@ -82,11 +107,16 @@ export function postGA(s0, steps) {
   const dn = /名前が異なる|異なる名前|名前の異なる/;
   steps = steps.map((x) => (x.k === "pick" && (dn.test(s) || dn.test(x.cond || "")) && (x.n > 1 || x.dynN) && !x.difName && !(x.f && x.f.difName) && !x.onlyMoved ? { ...x, difName: true } : x)); // 最高にして彩光なる再興・アセビ＝アンドロメダ
   if (/山札の上から\d+枚まで、?(?:タップして|裏向きで)/.test(s)) steps = steps.map((x) => (x.k === "top" && !x.upTo ? { ...x, upTo: true } : x)); // 野生への回帰：「3枚まで」
+  if (/選んだクリーチャー以下のコスト/.test(s)) { // 機怪人形ガチャック2：選んだのは相手のクリーチャー（自分が動かしたカードのコストを見て0になっていた）
+    const ls = ((ctx && ctx.steps) || []).filter((x) => x && !/^(?:if|note)$/.test(x.k)).slice(-1)[0];
+    if (ls && ls.k === "oact" && ls.zone === "battle") steps = steps.map((x) => (x.f && x.f.dyn && Array.isArray(x.f.dyn.cnt) && x.f.dyn.cnt[0] === "movedCost" ? { ...x, f: { ...x.f, dyn: { ...x.f.dyn, cnt: { qa4: "oCost" } } } } : x));
+  }
   if (/手札(?:を|をすべて)?[^。]{0,8}裏向き(?:にして|で)マナゾーンに置/.test(s)) { // 蠅の王 クリス＝タブラ＝ラーサ・策士のシダン ニャハン（表向きで置いていた）
     const dn1 = (y) => (y.to === "mana" && y.from === "hand" ? { ...y, down: true } : y.k === "oact" && Array.isArray(y.steps) ? { ...y, steps: y.steps.map(dn1) } : y);
     steps = steps.map(dn1);
   }
   if (/表向きにし、手札またはマナゾーンに置く/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "look" && x.to === "mana" && !x.alt ? { ...x, to: "hand", alt: "mana" } : x)); // 鬼退治の心絵（手札に加えられなかった）
+  steps = steps.map((x) => (x.k === "pick" && x.f && x.f.civ && Array.isArray(x.f.any) && x.f.any.some((y) => y.word === "無色") && /[光水闇火自然]または無色の/.test(x.cond || "") ? { ...x, f: (({ civ, any, ...r }) => ({ anyF: [{ ...r, type: "クリーチャー", civ }, { ...r, type: "クリーチャー", word: "無色" }] }))(x.f) } : x)); // ライオネル・ゲート（無色のクリーチャーが選べなかった）
   if (/「[^」]+」を持つクリーチャー(?:と|または)呪文/.test(s)) steps = steps.map((x) => (x.f && x.f.kw && Array.isArray(x.f.any) && x.f.any.some((y) => y.type === "呪文") ? { ...x, f: { anyF: x.f.any.map((y) => (y.type === "呪文" ? y : { ...y, kw: x.f.kw })) } } : x)); // オブリビオン（呪文にも「ブロッカー」を求めていた）
   return steps;
 }
@@ -139,6 +169,8 @@ export function sentGA(s0) {
       { k: "pick", from, n: 1, upTo: false, may, ifPrev: true, to: "under", hostMoved: true, f: w === "カード" ? {} : parseFilter(w), cond: w },
     ];
   }
+  // クック・驚・ブルッチ：「（次に召喚した）そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」を与える」（スクランブル・チャージャーと同じ手順）
+  if (/^そのクリーチャーが出た時、このターン、そのクリーチャーに「スピードアタッカー」を与える$/.test(s)) return [{ k: "fxc8", op: "nextsa", text: "次に召喚したそのクリーチャーに、このターン「スピードアタッカー」を与える" }];
   // 桜龍パーフェクト・スターズ：前は手順はあったが、何も起きなかった
   if (/^次の自分のターンのはじめまで、このクリーチャーはそのクリーチャーになる$/.test(s)) return [{ k: "become", until: "mystart", mv: true, text: "次の自分のターンのはじめまで、このクリーチャーは、超次元ゾーンに置いたクリーチャーになる" }];
   return null;
