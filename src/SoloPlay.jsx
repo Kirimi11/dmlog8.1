@@ -79,7 +79,8 @@ import { oppEnterC4Run, allyAtkC4, oppAtkC4, allyEnterOppC4 } from "./fx/c4.js";
 import { fxaRun, fxaDyn, fxaPick, fxaOact, fxaLater } from "./fx/a_run.js";
 import { perA11, difCivFaces, difCivFaceOk, difCivFaceOf, namesDistinct } from "./fx/a11.js"; // 担当 a（11回目）・Q&A 2026.9.18：面の文明
 import { perA12, manaLockA12, ifA12 } from "./fx/a12.js"; // 担当 a（12回目）
-import { perA13, retHandA13 } from "./fx/a13.js"; // 担当 a（13回目）
+import { perA13, retHandA13, hasSelfDisc } from "./fx/a13.js";
+import { handesNext, pickMore } from "./cpuHandes.js"; // 担当 handes3 // 担当 a（13回目）
 import { evoPoolOf, evoZoneLabel, evoEnough, deckEvoPlan, deckEvoCount, evoCanAdd, evoCanMeet, evoRuleText } from "./fx/evozone.js"; // 担当 evozone
 import { deckEvoA14, evoLineA14, evoCostA14, hasEvoCostA14, hostEvoCostA14, startHandA14, saverA14 } from "./fx/a14.js"; // 担当 a14
 import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3PayCost, costStatics, stopsOppReduce } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数
@@ -15803,6 +15804,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ax && ax.k === "oact" && ax.look && vs && !vsPeekRef.current && (r.peekW = (r.peekW || 0) + 1) < 40) return pause(500);
       if (ax && ax.k === "oact" && ax.randPick) return pause(500);
       if (ax && ax.k === "h2wait") return pause(500); // 担当 handes2：相手の画面の結果を待つ
+      // 担当 handes3：相手の手札（山札など）を見て「N枚まで選び、捨てさせる／山札に戻す」。前はこの画面の選び方がなく、1枚選んだらすぐ「決定（1）」を押していた（ダークマスターズで1枚しか捨てさせない）。
+      // 理由がなければ最大枚数まで、強いもの（data-opick）から。捨てさせると相手が得をするもの（マッドネス・手札から捨てられた時）は、「まで」なら選ばない
+      if (ax && ax.k === "oact" && ax.look && !ax.view && !ax.randPick && vs && vsPeekRef.current && (ax.to === "grave" || ax.to === "deck")) {
+        const plist = vsPeekRef.current || [];
+        const cand = [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null);
+        const selN = document.querySelectorAll("[data-osel]").length;
+        const lim = Math.min(ax.n >= 99 ? cand.length : ax.n || 1, cand.length);
+        const items = cand.filter((d) => !d.hasAttribute("data-osel")).map((d) => {
+          const o = plist[+d.dataset.ocand];
+          const c = o && typeof o === "object" ? (o.n ? oppCard(o.n) : null) : o ? oppCard(o) : null;
+          return { d, v: +d.dataset.opick || 0, n: c ? c.n : "", bad: !!c && ax.zone === "hand" && ax.to === "grave" && (h2IsMad(c) || hasSelfDisc(c, true)) };
+        });
+        const nx = handesNext(items, lim, selN, !!(ax.upTo || ax.may));
+        if (nx && r.same < 6) {
+          trace("handes", fx.name || "", { n: ax.n, sel: selN, lim, pick: nx.n });
+          nx.d.click();
+          return pause(300);
+        }
+        if (selN && press(/^決定（\d+(枚|つ|体|回)?）$/)) return pause(500);
+        if (!selN && (ax.upTo || ax.may) && press(/^(選ばない|しない|使わない|次へ)$/)) return pause(400);
+      }
       if (ax && ax.k === "oact" && !ax.view && !ax.look && oppSnap) {
         const list = oppSnap[ax.zone] || [];
         const fight = ax.to === "battle" && ax.zone === "battle" && !ax.fighter && fx.src != null;
@@ -15891,6 +15913,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         if (press(/^(選ばない|しない|使わない|次へ)$/)) return;
       } else if (dec) {
+        // 担当 handes3：自分が得をする「N枚まで」（手札・バトルゾーンへなど）は、1枚で決定せずに選べる限り選ぶ（cpuHandes.js pickMore）
+        if (ax && !kitOn() && r.same < 6) {
+          const selS = ((fx && fx.sel) || []).map(String);
+          const more = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer" && !selS.includes(String(d.dataset.pcand))).map((d) => ({ d, v: ownPickVal(ax, d) }));
+          const nx = pickMore(ax, fx.dest, selS.length, more);
+          if (nx) { nx.d.click(); return pause(300); }
+        }
         dec.b.click();
         return pause(500);
       }
