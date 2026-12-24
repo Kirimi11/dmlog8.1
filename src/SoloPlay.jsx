@@ -27,6 +27,8 @@ import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ル�
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
+import { modePick, discWant } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
 import { reviewNote, reviewFinish, reviewOn } from "./cpuReview.js"; // 担当 cpurl：対戦後の振り返り
@@ -6457,7 +6459,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         title = `シンパシー（コスト${r.cost}）`;
         note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}${r.unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}`;
       } else continue;
-      out.push({ key: a.k, title, note, free: alt.cost === 0, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
+      out.push({ key: a.k, title, note, free: alt.cost === 0, cpuAlt: { alt, spell, k: a.k } /* CPU（cpuFlags().cost）：軽くする使い方も考える */, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
     }
     {
       // 272：ビビッドロー：自分のターン中、攻撃の前に引いたカードを、このターンは決められたコストで使える
@@ -7439,6 +7441,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const org = s0.cards[a.oid != null ? a.oid : a.id];
     return atkCondOk(f, atC(org), atC(cur), (ff, c) => matchCond(ff, c, "battle"));
   };
+  // 担当 cpureal：CPU が今の攻撃で使う侵略・革命チェンジ・アタック・チャンス（なければ null）。swapFor は「このクリーチャーが攻撃したら」
+  const swapNow = (s0, skip) => {
+    const cur = s0.cards[s0.atk.id];
+    const seen = new Set();
+    const cl = [...s0.z.hand, ...sInvade(s0)].flatMap((h) => {
+      const z = zoneOf(s0, h);
+      const c = s0.cards[h];
+      if (!c || !c.c || z === "battle" || seen.has(z + c.n)) return [];
+      seen.add(z + c.n);
+      return attackAbilities(c.c)
+        .filter((a) => /^(invade|change|chance)$/.test(a.k) && a.f && atkKindOpen(s0.atk, a.k) && !(skip && skip(h, a.k)) && (z === "hand" ? !(a.zones && !a.zones.includes("hand")) : zoneAtkOk(s0, h, z, a)) && atkCondNow(s0, a.f) && !dreamBlocked(s0, h) && !exileBlocked(s0, h))
+        .map((a) => ({ h, k: a.k, c: c.c, from: z }));
+    });
+    return cl.length ? swapPick(cl, cur.c, { shields: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, foe: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n).length, player: s0.atk.target === "player", stacked: !!s0.atk.inv, deck: s0.z.deck.length }) : null;
+  };
+  const swapFor = (s0, id) => (cpuFlags().swap && s0.cards[id] ? swapNow({ ...s0, atk: { id, target: "player" } }) : null);
   // S級侵略：手札以外（バトルゾーン・墓地・マナゾーン・超次元ゾーン）から重ねられるカード
   // S革命チェンジ（表向きのシールドから）・P革命チェンジ（超次元ゾーンから）も、ここで手札以外から入れ替えられるカードとして出す
   const zoneAtkOk = (s0, x, z, a) =>
@@ -8483,7 +8501,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.z.battle[s.z.battle.indexOf(at)] = h;
         s.cards[at] = { ...t, under: [] };
         s.cards[h] = { ...s.cards[h], up: true, tap: !!t.tap, /* 担当 atkpool：侵略（進化）も下のクリーチャーの向きを引きつぐ */ under: [at, ...(t.under || []), ...(s.cards[h].under || [])], bt: s.turn }; // 担当 neosick：侵略で出たターン（進化なので召喚酔いはしない）
-        s.atk = { ...s.atk, id: h };
+        s.atk = { ...s.atk, id: h, inv: 1 };
       });
     } else {
       // S革命チェンジ（表向きのシールドから）は、攻撃していたクリーチャーを表向きでシールドへ。P革命チェンジ（超次元ゾーンから）は手札へ（仮）
@@ -16235,8 +16253,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c = s0.cards[id];
       const freeN = s0.z.mana.filter((m) => !s0.cards[m].tap).length;
       const sf = spellFaceOf(c.c);
-      const cc = costOf(c.c);
-      const sc = sf ? costOf(sf) : null;
+      const red = (mode, k) => { if (k == null || !cpuFlags().cost) return k; try { const reds = redsFor(id, mode), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on)); return payInfo({ id, mode, reds, on, sel: [], manual: 0 }).cost; } catch { return k; } }; // 軽減を入れた、本当に払うコスト
+      const cc = red(isSpell(c.c) ? "spell" : "creature", costOf(c.c));
+      const sc = sf ? red("spell", costOf(sf)) : null;
       setUseChoice(null);
       // 両面とも呪文：払えるほうのうち、コストが大きいほうを唱える
       if (bothSpells(c.c._sw || c.c)) {
@@ -16366,6 +16385,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else fxNext([], true);
         return pause(500);
       }
+      // 担当 cpureal：「次の中からN回選ぶ」を、今の盤面で得になるものから選べる回数まで選ぶ（cpuModes.js。前はいつもいちばん上を1回だけ）
+      const modeQ = () => {
+        const inf = (id) => { const c = s0.cards[id].c; return c ? { cost: costOf(c) || 0, cre: isCreature(c) } : { cost: 0, cre: false }; };
+        const mine = vsTurn === "me";
+        return { foe: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.sl).map((x) => { const c = oppCard(x.n); return { p: x.p || 0, cost: costOf(c || {}) || 0, blk: !!(c && cardTags(c).blocker), tap: !!x.tap, cre: !x.nc }; }), ohand: oppSnap ? oppHandN(oppSnap) || 0 : 0, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, sh: s0.z.shield.length, deck: s0.z.deck.length, hand: s0.z.hand.length, turn: s0.turn, mana: s0.z.mana.length, mine, my: s0.z.battle.length, ready: mine ? s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && !(sickOf(id) && !plHaste(id))).length + (s0.atk ? 1 : 0) : 0, cand: { hand: s0.z.hand.map(inf), mana: s0.z.mana.map(inf), grave: s0.z.grave.map(inf) } };
+      };
+      if (cpuFlags().fxsel && ax && ax.k === "modes" && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
+        r.modeK = `${fx.key}:${fx.i}`;
+        const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
+        trace("modes", fx.name || "", { pick: sel.join(",") });
+        if (sel.length) return setFx({ ...fx, sel }), pause(400);
+      }
       if (ax && ax.k === "pick" && ax.either && ax.from === "battle" && vs && oppSnap && !(fx.sel || []).length) {
         const opp = oppLegalC(ax, oppSnap, oppCard, isCreature, matchFilter, true);
         const pc = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"); // 選べるものだけ
@@ -16393,6 +16424,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
         const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
+        // 担当 cpureal：「こうしてパワー6000以上のクリーチャーを捨てたら、相手の〜を破壊する」：得になるなら、合うカードを捨てる
+        if (cpuFlags().fxsel && !gain && x.from === "hand" && to === "grave" && fx.src != null && s0.cards[fx.src] && s0.cards[fx.src].c) {
+          const w = [s0.cards[fx.src].c, ...(s0.cards[fx.src].c.b || [])].map((f) => discWant(f.e, { foe: ((oppSnap && oppSnap.battle) || []).filter((y) => y && y.n) })).find(Boolean);
+          if (w && w({ p: +String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0, cost: costOf(cc.c) || 0, civ: civsOf(cc.c) })) return 30 - v;
+        }
         return gain ? v : -v - (planNow ? 5 : 0);
       };
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
@@ -16623,6 +16659,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     r.blkTried = false;
     // 自分の攻撃中（侵略・革命チェンジなどを選べる画面）：そのまま攻撃を通す
     if (vsTurn === "me" && s0.atk && !vsWait) {
+      // 担当 cpureal：侵略・革命チェンジ・アタック・チャンスを使う（前は一度も使わず、切り札が手札に残っていた。src/cpuSwap.js）
+      if (cpuFlags().swap && s0.cards[s0.atk.id] && zoneOf(s0, s0.atk.id) === "battle") {
+        const ak = `${s0.turn}:${s0.atk.oid != null ? s0.atk.oid : s0.atk.id}:${r.atkN}`;
+        if (r.swK !== ak) (r.swK = ak), (r.swT = new Set());
+        const sw = swapNow(s0, (h, k) => r.swT.has(h + k));
+        if (sw) {
+          r.swT.add(sw.h + sw.k);
+          trace("swap", s0.cards[sw.h].n, { k: sw.k, on: s0.cards[s0.atk.id].n });
+          useAtk(sw.h, sw.k);
+          return pause(900);
+        }
+      }
       if (press(/^(攻撃を通す.*|ダイレクトアタック|攻撃を終える)$/)) return pause(1200);
       return;
     }
@@ -16670,9 +16718,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.gem && r.gem.g === gameNo && r.gem.all === s0.turn) pf.all = true; // 担当 cpurl：Gemini に「全員で攻撃してとどめを狙う」と言われたターン
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => (faManaAll(s0, m, s0.cards[id].c, isSpell(s0.cards[id].c) ? "spell" : "creature") ? CIV5 : mCivs(s0, m)))).length; // 文明ごとに別のマナ（112.2a）
     // 担当 magnum：マナで払う代わりのコスト（「〜あれば、[水/闇/火(4)]支払って唱えてもよい」など。手札から・条件を満たす・払える・ふつうより安い）
+    // 12-24（「改善の提案」で入れた時）：本当に払うコスト。軽減（ジョギメラゴン・マジシャン・ルピアなど）と、軽くする使い方（J・O・E・シンパシー・G・ゼロなど）も入れる。
+    // 前はカードに書いてあるコストのままで考えていて、3マナで出せる《“↑↑”ブランド》や4マナで出せる《ジョギメラゴン》を、7マナまで出さなかった
+    const costOn = !!cpuFlags().cost;
+    const effCostOf = (id, mode, alt) => {
+      try {
+        const base = alt && alt.cost != null ? alt.cost : costFor(s0.cards[id].c, mode);
+        if (base == null) return null;
+        const reds = base > 0 || s3IncOf(id, mode) > 0 ? redsFor(id, mode) : [];
+        const on = {};
+        reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on));
+        return payInfo({ id, mode, alt, reds, on, sel: [], manual: 0 }).cost;
+      } catch {
+        return null;
+      }
+    };
+    const ALT_CPU = ["joe", "gzero", "free", "condn", "condcost", "sympathy"];
     const cheapAlt = (id, cost) => {
       try {
         if (zoneOf(s0, id) !== "hand") return null;
+        if (costOn) {
+          const pool = free.map((m) => mCivs(s0, m));
+          const l = altOptions(id).filter((o) => o.s6alt || (o.cpuAlt && ALT_CPU.includes(o.cpuAlt.k))).map((o) => {
+            if (o.s6alt) return o.s6alt.cost != null && (o.s6alt.anyCiv || !civShort(o.s6alt.civs || [], pool).length) ? { key: o.key, s6alt: { cost: o.s6alt.cost } } : null;
+            const k = effCostOf(id, o.cpuAlt.spell ? "spell" : "creature", o.cpuAlt.alt);
+            if (k == null || (k > 0 && !o.cpuAlt.alt.anyCiv && !civOk(id, free))) return null;
+            return { key: o.key, s6alt: { cost: Math.max(k, 0.1) } }; // 0（コストを支払わない）も「使える」に数える
+          }).filter((o) => o && o.s6alt.cost < (cost == null ? 99 : cost) && o.s6alt.cost <= free.length);
+          return l.sort((a, b) => a.s6alt.cost - b.s6alt.cost)[0] || null;
+        }
         const pool = free.map((m) => mCivs(s0, m));
         const os = altOptions(id).filter((o) => o.s6alt && o.s6alt.cost != null && o.s6alt.cost < (cost == null ? 99 : cost) && o.s6alt.cost <= free.length && (o.s6alt.anyCiv || !civShort(o.s6alt.civs || [], pool).length));
         return os.sort((a, b) => a.s6alt.cost - b.s6alt.cost)[0] || null;
@@ -16685,6 +16759,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const sf = spellFaceOf(c.c);
       // 担当 s3：相手の「呪文を唱えるコストを2多くする」などで増える分も足す
       const cs = [costOf(c.c) != null && !isSpell(c.c) ? costOf(c.c) + s3IncOf(id, "creature") : costOf(c.c) != null ? costOf(c.c) + s3IncOf(id, "spell") : null, sf ? costOf(sf) + s3IncOf(id, "spell") : null].filter((x) => x != null);
+      if (costOn && cs.length) {
+        const ks = [costOf(c.c) != null ? effCostOf(id, isSpell(c.c) ? "spell" : "creature") : null, sf && !isSpell(c.c) ? effCostOf(id, "spell") : null].filter((x) => x != null);
+        if (ks.length) cs.splice(0, cs.length, ...ks);
+      }
       const cost = cs.length ? Math.min(...cs) : null;
       // 「呪文をコストを支払わずに唱えてもよい」（アカシック3）があれば、呪文はマナがなくても使える
       const freeSp = (isSpell(c.c) || !!sf) && s0.z.battle.some((b) => b !== id && reducersOf(s0.cards[b].c).some((x) => x.free && (x.f.loose || matchFilter(x.f, isSpell(c.c) ? c.c : sf))));
@@ -16724,7 +16802,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const deckLeft = {};
       s0.z.deck.forEach((id) => s0.cards[id] && (deckLeft[s0.cards[id].n] = (deckLeft[s0.cards[id].n] || 0) + 1));
-      const handI = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c) }));
+      const handI = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ n: s0.cards[id].n, cost: (costOn ? info(id).cost : 0) || costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c) }));
       const f = r.book && r.book.length ? pickRoute(r.book, { hand: handI, board: s0.z.battle.map((id) => s0.cards[id].n), grave: s0.z.grave.map((id) => s0.cards[id].n), used: r.used || [], mana: s0.z.mana.length, free: free.length + (r.charged ? 0 : 1), turn: s0.turn, deckLeft }, r.du) : null;
       ctx.combo = f;
       const sig2 = f ? routeKey(f.route.steps) + "|" + f.fill.map((x) => x.n || "-").join(",") : "";
@@ -17136,7 +17214,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 jazzy：「ブロックされない」（ジャジーブラッドなどで与えられたものも）クリーチャーは、相手のブロッカーを気にしない
       const unbOf = (x) => !!(bs[x] && bs[x].kws && bs[x].kws.has("ブロックされない")) || equipNoBlk(s0, x);
       const ctxOf = (x) => (unbOf(x) ? { ...ctx, oblk: 0, oblkP: 0 } : ctx);
-      const edgeOf = (x) => attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker });
+      // 担当 cpureal：侵略・革命チェンジで大きいクリーチャーになれるなら、迷わず攻撃する（swP＝入れ替わった後のパワー）
+      const swM = {};
+      const swOf = (x) => (x in swM ? swM[x] : (swM[x] = (() => { const w = canAttack(x) && (!sickOf(x) || plHaste(x)) ? swapFor(s0, x) : null; return w && w.k !== "chance" && w.v >= 2 ? w : null; })()));
+      const edgeOf = (x) => Math.max(swOf(x) ? 0.95 + Math.min(0.04, swOf(x).v / 500) : 0, attackEdge(prof, ctxOf(x), { p: (bs[x] || {}).power || 0, blocker: !!cardTags(s0.cards[x].c).blocker }));
       // くせで攻撃しなかったクリーチャーも、そのあと場面がはっきり良くなった（相手のブロッカーがいなくなった など）なら、もう一度考える。
       // ほかに攻撃できるクリーチャーがいなくても考える（前は先に「攻撃できるものがない」で終わり、相手のブロッカーがタップしてとどめをさせるのにターンを終えていた）
       Object.keys(r.dec || {}).forEach((x) => {
@@ -17216,7 +17297,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         } }
       r.tried.add("a" + id);
       const bswA = bswapOf(s0, id); // 担当 abyssbattle：「バトルする時、かわりに相手のクリーチャーを深淵送り（破壊など）」はバトルに負けない：どのクリーチャーも倒せる・ブロックされても負けない
-      const myP = bswA && bswA.foe && !bswA.self ? 1e9 : (bs[id] || {}).power || 0;
+      const swA = swOf(id);
+      const myP = bswA && bswA.foe && !bswA.self ? 1e9 : Math.max((bs[id] || {}).power || 0, swA ? powOf(swA.c) : 0);
       const ob = (oppSnap && oppSnap.battle) || [];
       // 担当 お手本：倒せるクリーチャーは、ブロッカー・大きいものから狙う
       const tgt = canHitCr(id) ? ob.map((x, i) => ({ ...x, i })).filter((x) => x.n && (x.p || 0) < myP && !x.ns && atkTargetOk(id, x, oppCard(x.n)) && (pf.aim === "cr" || worthHit(ctx, { p: x.p, blk: !!cardTags(oppCard(x.n)).blocker, cost: costOf(oppCard(x.n) || {}) }))).sort((a, b) => (cardTags(oppCard(b.n)).blocker ? 1 : 0) - (cardTags(oppCard(a.n)).blocker ? 1 : 0) || (b.p || 0) - (a.p || 0)) : [];
@@ -17241,7 +17323,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return true;
       }
       // 担当 cpurl：先読み。プレイヤーを攻撃・倒せるクリーチャー（2体まで）を攻撃・攻撃しない、を比べる（とどめ・全員で攻撃・教えた方針のときは使わない）
-      if (!lethal && !pf.all && lookOk() && !teachHard("atk", [], prof, ctx)) {
+      if (!lethal && !pf.all && !swA && lookOk() && !teachHard("atk", [], prof, ctx)) {
         const okPl = !sickOf(id) || plHaste(id);
         const crs = tgt.slice(0, 2);
         const opts = suicideAtk(ctxOf(id), myP) ? [-1, ...(okPl ? ["pl"] : []), ...crs] : [...(okPl ? ["pl"] : []), ...crs, -1];
@@ -17484,7 +17566,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 sousei2：創世竜が2体いれば、ユーザーの手順のループを先に試す（できない時はすぐ false で、ふだんの順番のまま。マナを置く・手札の使い方は変えない：
     // 2体目を目指す・部品をマナに置かない・スパークをマナに置かない、は測ると勝ちが減ったので入れない）
     if (s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).length >= 2) plan.unshift(kit2Step);
-    const af = attackFirst(prof, ctx);
+    // 担当 cpureal：相手に「カードを使うと攻撃できなくなる」カード（《天革の騎令嬢 ミラクルステラ》など）がいる時も、先に攻撃する
+    // （前は、とどめがさせるのに先に呪文を唱えて攻撃できなくなり、そのターンを終えて負けていた）
+    const fFirst = cpuFlags().first;
+    const foeLock = !!fFirst && ((oppSnap && oppSnap.battle) || []).some((x) => { const c = x && x.n && !x.sl && oppCard(x.n); return !!c && /相手が[^。\n]{0,25}(?:実行|使|唱え|出)[^。\n]*時[^\n]*攻撃できない/.test(String(c.e || "").normalize("NFKC")); });
+    const af = attackFirst(prof, ctx) || foeLock; // とどめが見えたらいつも先に攻撃、は測ると差がなかった（47勝49敗）ので、止められる時だけ
     if (af) plan.unshift(atkStep);
     else plan.push(atkStep);
     if (plan.some((f) => f())) return;

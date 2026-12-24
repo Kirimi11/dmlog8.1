@@ -1,0 +1,14 @@
+// CPU の「次の中から選ぶ」（src/cpuModes.js）：node tools/cpu-modes-test.mjs
+import { modePick, discWant } from "../src/cpuModes.js";
+let ng = 0; const ok = (c, m) => (console.log(c ? "OK" : "NG", m), c || ng++);
+const O = ["数字を1つ選ぶ。次の自分のターンのはじめまで、相手はその数字と同じコストの呪文を唱えられない。", "相手のパワー8000以下のクリーチャーを1体選び、破壊する。", "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを2倍にし、「パワード・ブレイカー」を与える。"].map((text) => ({ text }));
+const q = { foe: [{ p: 7500, cost: 5, cre: true }, { p: 3000, cost: 3, cre: true }], ohand: 3, osh: 5, sh: 5, deck: 25, hand: 3, turn: 5, mana: 6, mine: true, ready: 0, my: 0, cand: {} };
+ok(modePick(O, 2, true, q).join() === "1,1", "倒せる相手が2体いれば、2回とも破壊");
+ok(modePick(O, 2, true, { ...q, foe: [q.foe[0]] }).join() === "1,0", "1体なら、破壊とほかの1つ");
+ok(!modePick(O, 2, true, { ...q, foe: [{ p: 12000, cost: 8, cre: true }] }).includes(1), "倒せない相手しかいなければ破壊を選ばない");
+ok(modePick(O, 2, true, { ...q, foe: [], ready: 2, my: 2, osh: 3 }).length === 2, "2回まで選ぶ");
+const L = "自分の手札を1枚捨て、カードを2枚引く。こうしてパワー6000以上のクリーチャーを捨てたら、コストの合計が6以下になるように相手のエレメントを好きな数選び、破壊する。";
+const w = discWant(L, q);
+ok(w && w({ p: 15000 }) && !w({ p: 4000 }), "ドファドファ：パワー6000以上を捨てる");
+ok(!discWant(L, { foe: [] }), "相手にいなければ、ふつうに捨てる");
+process.exit(ng ? 1 : 0);
