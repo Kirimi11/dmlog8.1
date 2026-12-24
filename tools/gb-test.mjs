@@ -1,10 +1,11 @@
 // 全カード点検 gb（12-24：B2 の束・2回目）のテスト（node tools/gb-test.mjs）
 import fs from "node:fs";
 import * as G from "../src/fx/gb.js";
-import { parseFilter, parseBody, reducersOf, cleanText } from "../src/effects.js";
+import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, altAbilities, staticBuffs, effectsOf } from "../src/effects.js";
 import { strigGiveP1 } from "../src/fx/p1.js";
 import { s3OppBuffs } from "../src/fx/s3.js";
-import { s7CondAll } from "../src/fx/s7.js";
+import { s7CondAll, s7Repl } from "../src/fx/s7.js";
+import { s4Repl, s4CostText } from "../src/fx/s4.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -38,6 +39,27 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
   ok(G.atkPayGB(F("憤怒の猛将ダイダロス")) && G.atkPayGB(F("金剛の超人")) && parseBody(G.atkPayGB(F("三身の歩み 復器／フッキード・リカバリー")))[0].to === "tap", "攻撃するたびに払う");
   ok(G.atkPayOkGB("攻撃のたびに手札を1枚捨て", true, mk({ hand: [] }), 1, isCr) === true && G.atkPayOkGB("攻撃のたびに手札を1枚捨て", true, s, 1, isCr) === false, "払えなければ攻撃できない");
   ok(/onceUsedGB\(r, /.test(src) && /oppBuffOnGB\(b, ob/.test(src) && /atkPayGB\(c\.c\)/.test(src) && /brkLessGB\(/.test(src), "SoloPlay に組みこみ");
+}
+// B2-02（同じ見つけ方の、ほかの束の分も）
+{
+  ok(reducersOf(F("DB“ファンク”C-軍"))[0].f.word === "ビートジョッキー" && reducersOf(F("ケットウ・チューリップ"))[0].f.civ[0] === "自然" && reducersOf(F("超煌ノ裁キ ダイヤモン将"))[0].f.word === "裁きの紋章", "軽減の対象");
+  ok(evoInfo(F("マキシマムザ亮君(暴天覚醒MAXIMUM神羅曼象)")).alts[0].notNameHas === "・" && parseFilter("スーパーレアのクリーチャー").rar === "SR", "亮君・スパイク・スピーゲル");
+  ok(altAbilities(F("不筋男"))[0].civs.join() === "闇" && staticBuffs(F("王子")).some((b) => b.per === "under"), "不筋男・王子");
+  ok(G.oppRedRowsGB([F("フィーバー・ナッツ")], "creature").length === 1, "フィーバー・ナッツ");
+  ok(["とまとん", "ナッコー・チュリス", "緑知銀 サムニダ", "貝獣 リガイト", "骨滴医 ホルモン", "時空男"].every((n) => effectsOf(F(n), "destroy").steps.some((x) => x.k === "tuck") && !s4Repl(F(n)).length), "破壊される時に下へ");
+  ok(!s4Repl(F("守護聖天タース・ケルケルヨ")).length && s7Repl(F("守護聖天タース・ケルケルヨ"))[0].dest.to === "under", "タース・ケルケルヨ");
+  ok(s4Repl(F("悠久を統べる者 フォーエバー・プリンセス"))[0].dest.graveToo, "フォーエバー・プリンセス");
+  ok(["Dの禁断 ドキンダムエリア", "ザーク卍ウィンガー", "オンセン・無敵タイム", "ワイルド・シールド・クライマックス", "獅子頂龍 ライオネル"].every((n) => { const e = s4Repl(F(n)).find((x) => x.cost); return e && parseBody(s4CostText(e.cost)).every((y) => y.k !== "manual"); }), "かわりに払うもの");
+  // 盤面
+  const s = mk({ battle: ["ザーク卍ウィンガー", "無修羅デジルムカデ", "無修羅デジルムカデ"], deck: ["ホーリー・スパーク"], grave: ["奇石 コントロ", "アクア・ハルカス"] });
+  s.cards[2].aura = s.cards[3].aura = 1;
+  const place = (q, id, to, o = {}) => { for (const z in q.z) q.z[z] = q.z[z].filter((x) => x !== id); o.bottom ? q.z[to].push(id) : q.z[to].unshift(id); };
+  const api = { change: (t, f) => f(s), place, stackOnShield: (q, u, t) => { for (const z in q.z) q.z[z] = q.z[z].filter((x) => x !== u); q.cards[t].under = [...(q.cards[t].under || []), u]; } };
+  ok(G.fxgbCan({ op: "gbAura", src: 1, n: 2 }, s), "オーラ2枚");
+  G.fxgbRun({ op: "gbAura", src: 1, n: 2 }, api); ok(s.z.deck.length === 3 && s.z.battle.length === 1, "ザーク卍ウィンガー");
+  G.fxgbRun({ op: "gbSeal", src: 9, vid: 1 }, api); ok(s.z.deck.length === 3, "場にないカードの封印はしない");
+  s.cards[9] = { n: "x", c: {} }; G.fxgbRun({ op: "gbSeal", src: 9, vid: 1 }, api); ok(s.cards[1].seal.length === 1 && s.z.deck.length === 2, "ドキンダムエリア");
+  s.cards[5].wasU = [6]; G.fxgbRun({ op: "gbContro", src: 5 }, api); ok(s.z.shield.join() === "5" && s.cards[5].under.join() === "6", "コントロ");
 }
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");

@@ -89,7 +89,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
-import { atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB } from "./fx/gb.js"; // 全カード点検 gb
+import { handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -3109,7 +3109,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 束にいる表向きのカードも含めて、シールドゾーンの表向きのカードの数
   const shieldUpCount = (s0) => s0.z.shield.reduce((n, id) => n + (s0.cards[id].up ? 1 : 0) + (s0.cards[id].under || []).filter((u) => s0.cards[u].up).length, 0);
   // 下に置ける先：NEOクリーチャー・進化クリーチャー（hostF が "evo" のとき）
-  const tuckHosts = (s0, x, tuckId) => s0.z.battle.filter((h) => h !== tuckId && s0.cards[h].up && isCreature(s0.cards[h].c) && (x.hostF !== "evo" || /進化|NEO/.test(s0.cards[h].c.t || "")));
+  const tuckHosts = (s0, x, tuckId) => s0.z.battle.filter((h) => h !== tuckId && s0.cards[h].up && isCreature(s0.cards[h].c) && (x.hostF !== "evo" || /進化|NEO/.test(s0.cards[h].c.t || "")) && (!/の(NEO|進化)クリーチャー1体の下/.test(x.cond || "") || (/のNEOクリーチャー1体の下/.test(x.cond) ? /NEO/.test(s0.cards[h].c.t || "") : evoNow(s0.cards[h]))) /* 全カード点検 gb：とまとん・時空男など */);
   const parentOf = (s, id) => s.z.battle.find((p) => (s.cards[p].under || []).includes(id)) || s.z.shield.find((p) => (s.cards[p].under || []).includes(id));
   // バトルゾーンを離れたクリーチャー（進化元として重なったものは除く）の「離れた時」「破壊された時」と、
   // 他のクリーチャーが離れた時に誘発する能力（富士山ッピングなど）を待機に入れる
@@ -3133,13 +3133,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!cc || !isCreature(cc)) return null;
     const ws = [{ w: id, c: cc, self: true }];
     n.z.battle.forEach((b) => b !== id && n.cards[b].up && n.cards[b].c && !sIg(n.cards[b]) && ws.push({ w: b, c: n.cards[b].c, cross: prev.cards[b] && (prev.cards[b].cross === id || prev.cards[b].aura === id) /* 続き5：オーラ */ }));
+    handSaverGB(n, s4Repl).forEach((h) => h !== id && ws.push({ w: h, c: n.cards[h].c })); // 全カード点検 gb：手札から捨てて残す
     for (const x of ws) {
       for (const e of s4Repl(x.c)) {
         if (!e.cost || e.who === "opp") continue;
         if (!s4Hit(e, cc, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!prev.cards[id].tap, byOpp: !!(vs && (oppFxRef.current || (fxRef.current && fxRef.current.kind === "oppfx"))), turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, x.self ? prev : n) })) continue;
         const key = `s4c:${x.w}:${e.text}:${n.turn}:${myTurn ? "m" : "o"}`;
         if (e.once && onceRef.current.has(key)) continue;
-        const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false }));
+        const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false, ...(y.op === "gbSeal" ? { vid: id } : {}) }));
         if (!cost.length) continue;
         // 払えるか（選ぶ枚数が足りるか）を確かめる。離れたカード自身は選べない
         let ok = true;
@@ -3160,7 +3161,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const fk = `s4${Date.now()}${Math.random()}`;
         loseFnRef.current[fk] = () => e.once && onceRef.current.add(key);
         const th = e.after ? { steps: e.after } : thenA15(x.c, e.text); // 担当 a15
-        const stay = [...steps, { k: "losefx", key: fk }, { k: "self", to: "battle", noEtb: true, src: id }, ...(th ? th.steps.map((y) => ({ ...y, src: x.w })) : [])];
+        const stay = [...steps.filter((y) => y.op !== "gbSeal"), { k: "losefx", key: fk }, { k: "self", to: "battle", noEtb: true, src: id }, ...steps.filter((y) => y.op === "gbSeal") /* 全カード点検 gb：残ってから封印を付ける */, ...(th ? th.steps.map((y) => ({ ...y, src: x.w })) : [])];
         const label = `${x.self ? "" : `《${wn}》の効果：`}かわりに${e.cost}（《${n.cards[id].n}》は残る）`;
         const rest = normal().map(({ elsePrev, ...y }) => y);
         return mkEff(x.w, wn, [{ k: "modes", n: 1, text: `《${n.cards[id].n}》が${dest === "grave" && e.ev === "destroy" ? "破壊される" : "離れる"}かわりに、どうするか選ぶ`, options: e.may ? [{ text: label, steps: stay }, { text: "そのまま離れる", steps: rest }] : [{ text: label, steps: stay }] }], "escape");
@@ -3192,6 +3193,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const myTurn = !vs || vsTurn !== "opp";
     const ws = [{ w: id, c: cc, self: true }];
     s.z.battle.forEach((b) => b !== id && s.cards[b].up !== false && s.cards[b].c && !sIg(s.cards[b]) && ws.push({ w: b, c: s.cards[b].c, cross: s.cards[b].cross === id || s.cards[b].aura === id /* 続き5：オーラ */ }));
+    handSaverGB(s, s4Repl).forEach((h) => h !== id && ws.push({ w: h, c: s.cards[h].c })); // 全カード点検 gb
     const out = [];
     for (const x of ws) {
       for (const e of s4Repl(x.c)) {
@@ -3200,7 +3202,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (!s4Hit(e, cc, { self: x.self, cross: x.cross, mine: true, from: "battle", to: dest, tap: !!s.cards[id].tap, turn: myTurn ? "me" : "opp", cond: (t) => condEval(t, x.w, s) })) continue;
         const key = `s4c:${x.w}:${e.text}:${s.turn}:${myTurn ? "m" : "o"}`;
         if (e.once && onceRef.current.has(key)) continue;
-        const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false }));
+        const cost = parseBody(s4CostText(e.cost)).map((y) => ({ ...y, src: x.w, may: false, ...(y.op === "gbSeal" ? { vid: id } : {}) }));
         if (!cost.length) continue;
         // 払えるか（選ぶ枚数が足りるか）。離れるカード自身は選べない
         let ok = true, price = 0;
@@ -4983,6 +4985,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (r.dest.to === "under") { if (r.host != null && r.host !== id && s.z.battle.includes(r.host)) tuckInto(s, id, r.host); else place(s, id, "grave", { ...o, noRedir: true, noExl: true }); } // 常在2：「墓地に置くかわりにこのクリーチャーの下に置く」（ビャハ・ジーク・キャヴァリエ）
         else place(s, id, r.dest.to, { ...o, noRedir: true, noExl: true, bottom: !!r.dest.bottom, ...(r.dest.down ? { faceDown: true } : {}), ...(r.dest.upf ? { faceUp: true } : {}), tap: !!r.dest.tap || (o.tap && r.dest.to === "mana") });
         if (r.orMana && r.host != null && s.z.hand.includes(id)) s.a15Q = [...(s.a15Q || []), { w: r.host, n: s.cards[r.host] ? s.cards[r.host].n : "", steps: [{ k: "modes", n: 1, dokkoi: id, text: `《${s.cards[id].n}》を手札に戻すか、マナゾーンに置くか選ぶ`, options: [{ text: `《${s.cards[id].n}》を手札に戻す`, steps: [] }, { text: `《${s.cards[id].n}》をマナゾーンに置く`, steps: [{ k: "fxa", op: "dokkoiMana", id, text: `《${s.cards[id].n}》をマナゾーンに置く` }] }] }] }]; // 12-24：ドッコイ（1体ずつ選ぶ）
+        if (r.dest.graveToo) { s.z.deck.push(...s.z.grave); s.z.grave = []; } // 全カード点検 gb：フォーエバー・プリンセス
         if (r.dest.shuffle && s.z.deck) for (let i = s.z.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.z.deck[i], s.z.deck[j]] = [s.z.deck[j], s.z.deck[i]]; }
         return;
       }
@@ -6211,6 +6214,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const sympathyCost = (id, a) => {
     const c = st.cards[id].c;
+    if (/^自分の封印$/.test(a.cond)) { const n = st.z.battle.reduce((q, b) => q + ((st.cards[b].seal || []).length || 0), 0); return { cost: Math.max(Math.min(a.min, costOf(c) || 0), (costOf(c) || 0) - n * a.red), n, zone: "seal" }; } // 全カード点検 gb：禁断の邪眼 ドキンダムR（前は数えなかった）
     if (a.spec) {
       const { n, unknown } = countFor(a.spec, live.current, id); // 担当 zonepay2：使うカード自身は数えない
       const k = costOf(c) || 0;
@@ -10730,6 +10734,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       const { rows, stop } = s3CostInfo(id, mode, s0, zAs); // 担当 zonepay2：zAs
       out.push(...rows);
+      if (vs && oppSnapRef.current) out.push(...oppRedRowsGB((oppSnapRef.current.battle || []).filter((o) => o && o.n && !o.sl).map((o) => oppCard(o.n)), mode)); // 全カード点検 gb：フィーバー・ナッツ
       { // 全カード点検 fb：「このターン捨てた手札1枚につき」「各ターン2体目に召喚する〜」など
         const fcF = mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c;
         const mineF = s0.z.battle.filter((b) => b !== id && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b])).map((b) => ({ id: b, c: s0.cards[b].c, cross: s0.cards[b].cross }));
@@ -13097,7 +13102,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return fxc5Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), vs: !!vs, mkEff, queue: (l) => queueRef.current && queueRef.current(l), lastCast: lastCastRef.current, setCur: (c) => (fxRef.current = c) });
       case "fxd8m": // 担当 d（7回目）：してもよい（する・しないを聞いてから）
       case "fxfb": // 全カード点検 fb（src/fx/fb.js）
-        return fxfbRun({ ...x, key: b7Key(s0) }, { change });
+        return fxfbRun({ ...x, key: b7Key(s0) }, { change, place, stackOnShield });
       case "fxd8": // 担当 d（7回目）（src/fx/d8.js）
         return fxd8Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), unsealOne });
       case "fxd7": // 担当 d（6回目）（src/fx/d7.js）

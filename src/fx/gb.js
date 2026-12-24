@@ -6,7 +6,14 @@ const TX = (c) => N(c && c.e).replace(/[(（][^()（）]*[)）]/g, "");
 
 // 「ドラゴンまたはコスト7以上のクリーチャー」（龍拳撃破オニコブシ・偽りの名 ヤバスギル・スキル）：前は「コスト7以上」が両方にかかっていた → anyF か null
 export function filterGB(phrase, parse) {
-  const m = String(phrase || "").match(/^(?:自分の)?((?:(?!コスト|パワー)[^、。《》\d]){1,20}?)または(?:自分の)?((?:コスト|パワー)\d+(?:以上|以下)の[^、。または]{1,16})$/);
+  const w = String(phrase || "");
+  let q;
+  if ((q = w.match(/^(?:自分の)?自然の(進化.+)$/)) && !/^進化ではない/.test(q[1])) { const f = parse("火の" + q[1]); return { ...f, civ: ["自然"] }; } // ケットウ・チューリップ：前は「自然」という種族を探していた
+  if ((q = w.match(/^(?:自分の)?裁きの紋章を持つ(呪文|クリーチャー|カード)$/))) return { word: "裁きの紋章", ...(q[1] === "カード" ? {} : { type: q[1] }) }; // 超煌ノ裁キ ダイヤモン将
+  if (/^スーパーレアのクリーチャー$/.test(w)) return { type: "クリーチャー", rar: "SR" }; // スパイク・スピーゲル
+  if ((q = w.match(/^(?:自分の、?)?名前に《([^》]+)》を含まないクリーチャー$/))) return { type: "クリーチャー", notNameHas: q[1] }; // マキシマムザ亮君
+  if ((q = w.match(/^(?:自分の)?([^、。「」《》]{2,16})すべて$/))) return parse(q[1]); // DB“ファンク”C-軍（「自分のビートジョッキーすべての召喚コストを」：前はどのクリーチャーにも付いた）
+  const m = w.match(/^(?:自分の)?((?:(?!コスト|パワー)[^、。《》\d]){1,20}?)または(?:自分の)?((?:コスト|パワー)\d+(?:以上|以下)の[^、。または]{1,16})$/);
   if (!m) return null;
   const a = parse(m[1]), b = parse(m[2]);
   return a.loose || b.loose ? null : { anyF: [a, b] };
@@ -84,4 +91,57 @@ export function atkPayOkGB(cond, neg, s0, id, isCr) {
 export function atkPayGB(card) {
   for (const l of TX(card).split("\n")) { const m = l.trim().match(/^(.{4,40}?)なければ、このクリーチャーは攻撃(?:することが)?できない。?$/); if (m) for (const [re, , tx] of PAY) { const q = m[1].match(re); if (q) return tx(q[1]); } }
   return null;
+}
+
+// 文の言いかえ（effects.js の cleanText のはじめ）
+export function normGB(t) {
+  t = t.replace(/＜?<?フシギバース[>＞]?\[([^\]()（）]{1,6}[（(]\d+[)）])(?=[（(]自分の)/g, "<フシギバース>[$1]"); // 不筋男（カードの文に「]」が抜けていて、文明が読めなかった）
+  t = t.replace(/(^|\n)このクリーチャーに含まれるカード1枚につき、このクリーチャーのパワーを\+(\d+)する。?/g, "$1このクリーチャーのパワーを+$2する。\n$1このクリーチャーの下にあるカード1枚につき、このクリーチャーのパワーを+$2する。"); // 王子（前は枚数にかかわらず+1000だけ）
+  t = t.replace(/進化した後、それよりコストが小さい相手のクリーチャーを1体破壊する/g, "相手の、このクリーチャーよりコストが小さいクリーチャーを1体破壊する"); // “罰星怒”ブランド（前は比べるコストが0で、選べなかった）
+  // 破壊される時に墓地に置くかわりに行き先を選ぶもの：いったん破壊してから、その行き先へ（とまとん・ナッコー・チュリス・サムニダ・リガイト・ホルモン・時空男／コヴ・シディア／コントロ）
+  t = t.replace(/(^|\n)このクリーチャーが破壊される時、墓地に置くかわりに、?(?:バトルゾーンにある)?自分の(NEO|進化)クリーチャー(?:1体)?の下に置いてもよい。?/g, "$1このクリーチャーが破壊された時、このクリーチャーを自分の$2クリーチャー1体の下に置いてもよい。");
+  t = t.replace(/(^|\n)このクリーチャーが破壊される時、墓地に置くかわりに、表向きのまま、自分のシールド1つの上に置く。?/g, "$1このクリーチャーが破壊された時、自分のシールド1つの上に表向きにして置く。");
+  t = t.replace(/(^|\n)このクリーチャーが破壊される時、墓地に置くかわりに、このクリーチャーとその下にあるカードをすべて裏向きにして、新しい1つのシールドにまとめて自分のシールドゾーンに置く。?/g, "$1このクリーチャーが破壊された時、【GBCONTRO】。");
+  return t;
+}
+// 1つの文の手順（effects.js の文の読み取りの前）
+export function extraGB(s0) {
+  const s = String(s0 || "").replace(/。$/, "");
+  if (s === "【GBCONTRO】") return [{ k: "fxfb", op: "gbContro", text: "このクリーチャーと下にあったカードを裏向きにして、1つのシールドにまとめて置く" }];
+  if (s === "【GBSEAL】") return [{ k: "fxfb", op: "gbSeal", text: "そのクリーチャーに封印を付ける" }];
+  if (s === "このカードを自分の手札から捨てる") return [{ k: "fxfb", op: "gbDisc", text: "このカードを自分の手札から捨てる" }];
+  const m = s.match(/^これに付いているオーラを(\d+)枚、自分の山札の一番下に置く$/);
+  if (m) return [{ k: "fxfb", op: "gbAura", n: +m[1], text: `付いているオーラを${m[1]}枚、山札の一番下に置く` }];
+  return null;
+}
+// 離れるかわりに払うものの文（s4CostText の前）
+export const costTextGB = (t) => /^そのクリーチャーに封印を付ける$/.test(t) ? "【GBSEAL】" /* Dの禁断 ドキンダムエリア */ : /^自分のシールドを1つ相手に選ばせ$/.test(t) ? "自分のシールドを1つブレイクする" /* 獅子頂龍 ライオネル（選ぶのは自分にしている） */ : t;
+// s4Repl で読まない（s7Repl の「下に置く」が動く：タース・ケルケルヨ・ペテルギウス）
+export const s4SkipGB = (body) => /^(?:それを)?このクリーチャーの下に置く$|^(?:バトルゾーンにある)?自分の(?:NEO|進化)クリーチャー(?:1体)?の下に置く$|^表向きのまま、自分のシールド1つの上に置く$|^このクリーチャーとその下にあるカードをすべて裏向きにして/.test(body); // 後ろは normGB の「破壊された時」で
+// 悠久を統べる者 フォーエバー・プリンセス（どこからでも墓地に置かれる時、自分の墓地も山札に加えてシャッフル）
+export const s4DestGB = (body) => (/^このクリーチャーと自分の墓地を山札に加えてシャッフルする$/.test(body) ? { to: "deck", shuffle: true, graveToo: true } : null);
+// 手札のカードを捨てて、場のクリーチャーを残す：オンセン・無敵タイム・ワイルド・シールド・クライマックス
+export const handSaverGB = (s, cardsOf) => s.z.hand.filter((h) => s.cards[h] && s.cards[h].c && cardsOf(s.cards[h].c).some((e) => e.who === "ally" && /^このカードを自分の手札から捨てる$/.test(e.cost || "")));
+const aurasOn = (s, id) => s.z.battle.filter((g) => s.cards[g] && s.cards[g].aura === id);
+export const fxgbCan = (x, s) => (x.op === "gbAura" ? aurasOn(s, x.src).length >= x.n : x.op === "gbSeal" ? s.z.deck.length > 0 : x.op === "gbDisc" ? s.z.hand.includes(x.src) : true);
+export function fxgbRun(x, api) {
+  api.change(`効果：${x.text}`, (s) => {
+    const w = s.cards[x.src];
+    if (!w) return;
+    if (x.op === "gbDisc" && s.z.hand.includes(x.src)) api.place(s, x.src, "grave");
+    if (x.op === "gbAura") aurasOn(s, x.src).sort((a, b) => (parseInt(s.cards[a].c && s.cards[a].c.k, 10) || 0) - (parseInt(s.cards[b].c && s.cards[b].c.k, 10) || 0)).slice(0, x.n).forEach((g) => api.place(s, g, "deck", { bottom: true, noRedir: true }));
+    if (x.op === "gbSeal" && x.vid != null && s.z.battle.includes(x.vid) && s.z.deck.length) { const top = s.z.deck.shift(); s.cards[top] = { ...s.cards[top], up: false }; s.cards[x.vid] = { ...s.cards[x.vid], seal: [...(s.cards[x.vid].seal || []), top] }; }
+    if (x.op === "gbContro") {
+      if (!s.z.grave.includes(x.src)) return;
+      const us = (w.wasU || []).filter((u) => s.z.grave.includes(u));
+      api.place(s, x.src, "shield", { noRedir: true });
+      us.forEach((u) => api.stackOnShield(s, u, x.src, "under", false));
+    }
+  });
+  return [];
+}
+// 相手の場の「すべてのクリーチャーの召喚コストを1少なくする」（フィーバー・ナッツ：前は持ち主の側だけ軽くなった）
+export function oppRedRowsGB(oppCards, mode) {
+  if (mode !== "creature") return [];
+  return (oppCards || []).filter(Boolean).flatMap((c, i) => { const m = TX(c).match(/(?:^|\n)\s*すべてのクリーチャーの召喚コストを(\d+)少なくする/); return m ? [{ key: `gbo${i}`, type: "toggle", red: +m[1], floor: 1, label: `相手の《${c.n}》：コストを${m[1]}少なく`, note: "強制", on: true }] : []; });
 }

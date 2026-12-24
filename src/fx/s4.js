@@ -6,6 +6,7 @@
 // ・s4CipLock(card)   … 「相手のクリーチャーが出て、その能力がトリガーする時、かわりにその能力はトリガーしない」
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
+import { costTextGB, s4SkipGB, s4DestGB } from "./gb.js"; // 全カード点検 gb
 import { fcText } from "./fc.js"; // 全カード点検
 import { s4CostFB } from "./fb.js"; // 全カード点検 fb
 import { parseFilter, matchFilter } from "../effects.js";
@@ -108,6 +109,9 @@ export function s4Repl(card) {
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない
       if (/とどまる|トリガーしない|かわりに/.test(body)) continue;
+      if (s4SkipGB(body)) continue; // 全カード点検 gb
+      const dg = s4DestGB(body);
+      if (dg) { e.dest = dg; out.push(e); continue; }
       const fx = s4CostFB(body); // 全カード点検 fb：裏返す・外す・タップするなど「手で処理」だった払い方
       if (fx && fx.dest) e.dest = fx.dest;
       else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = fx.after);
@@ -142,7 +146,7 @@ export function s4Hit(e, victim, o) {
 }
 // コストの文を、読める書き方に言いかえる
 export function s4CostText(t) {
-  return String(t || "")
+  return costTextGB(String(t || "")) // 全カード点検 gb
     .replace(/^自分のマナゾーンにあるカードを(\d+)枚、?(?:自分の)?墓地に置く$/, "カードを$1枚、自分のマナゾーンから墓地に置く")
     .replace(/^相手はカードを(\d+)枚引き、このターン、このクリーチャーのパワーを\+(\d+)する$/, "相手はカードを$1枚引く。このターン、このクリーチャーのパワーを+$2する") // 330：宇宙 タコンチュ
     .replace(/^自分の墓地にあるカードを(\d+)枚(?:シャッフルし|好きな順序で)、?(?:自分の)?山札の(?:一番)?下に置く$/, "カードを$1枚、自分の墓地から山札の下に置く")

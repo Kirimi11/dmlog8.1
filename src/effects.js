@@ -55,7 +55,7 @@ import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担�
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
-import { filterGB } from "./fx/gb.js"; // 全カード点検 gb
+import { filterGB, normGB, extraGB } from "./fx/gb.js"; // 全カード点検 gb
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -1088,7 +1088,7 @@ function cleanText0(e) {
   t = t.replace(/自分のシールドゾーンにあるカードを(\d+)枚(マナゾーンに置|山札の下に置)/g, "自分のシールドを$1つ$2");
   // 「自分のクリーチャーを1体選び、このターン、そのクリーチャーに「〜」を与える」（ロウの深像など）→「〜を1体選ぶ。このターン、そのクリーチャーは「〜」を得る」
   t = t.replace(/自分の([^、。]{0,20}?)クリーチャーを(\d+)体選び、このターン、そのクリーチャーに(「[^」]+」)を与える。?/g, "自分の$1クリーチャーを$2体選ぶ。このターン、そのクリーチャーは$3を得る。");
-  t = normFB(t); // 全カード点検 fb（src/fx/fb.js）
+  t = normGB(normFB(t)); // 全カード点検 fb・gb（src/fx/fb.js・gb.js）
   t = normB3(t);
   t = normB4(t); // 担当 b（3回目）の言い回しのそろえ（src/fx/b4.js）
   t = normOni(t); // 担当 onikiri（src/fx/onikiri.js）
@@ -1395,6 +1395,7 @@ export function matchFilter(f, c, zone) {
   if (f.pLast3 != null && (parseInt(String(c.p || "").replace(/[^\d]/g, ""), 10) || 0) % 1000 !== f.pLast3) return false; // 544：パワーの最後の三桁が「500」（ファイブスター・ブラスター）
   if (f.costAny && !f.costAny.some((v) => kIn(f, v, v))) return false; // 362：いずれかのコストと同じ
   if (f.costNot != null && kIn(f, f.costNot, f.costNot)) return false; // 続き9：そのコストではない（麒麟のコード シューゲイザー）
+  if (f.rar && c.x !== f.rar) return false; // 全カード点検 gb：スーパーレア（スパイク・スピーゲル）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
   if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
@@ -2609,7 +2610,7 @@ function parseSentenceX(s0, ctx) {
   if (preO) return preO;
   const preZ = pre_zeron(s0); // 担当 leftover-b：相手のクリーチャーの能力を無視する（零龍の公式Q&A 41143）
   if (preZ) return preZ;
-  const preFb = extraFB(String(s0 || "").trim()); // 全カード点検 fb
+  const preFb = extraFB(String(s0 || "").trim()) || extraGB(String(s0 || "").trim()); // 全カード点検 fb・gb
   if (preFb) return preFb;
   const preV = pre_viva(s0, ctx); // 担当 viva：「ガチンコ・ジャッジに勝った数だけ、相手の〜を1体選ぶ／シールドを1つブレイク」（src/fx/viva.js）
   if (preV) return preV;
@@ -4894,7 +4895,7 @@ export function altAbilities(card) {
     if ((m = l.match(/^自分のマナゾーンに([^。]+?)の各文明があれば、このクリーチャーを\[([^\]]*?)\((\d+)\)\]支払って(召喚|唱え)/))) add({ k: "condcost", civs: m[1].split(/、|または|・/).map((x) => x.trim()).filter(Boolean), n: +m[3], spell: m[4] === "唱え" });
     // 担当 idle-B：ムゲンクライムの「[水/闇(3)支払って」（閉じかっこのない書き方。罪無 ビコハン極）も読む
     else if ((m = l.match(/^[＜<]?ムゲンクライム[＞>]?\s*(\d+)[^\[]*\[([^\]()]*?)\((\d+)\)\]?/))) add({ k: "mugen", n: +m[1], civs: m[2].split("/").map((x) => x.trim()), cost: +m[3] });
-    else if ((m = l.match(/^[＜<]?フシギバース[＞>]?\s*\[([^\]]*?)\((\d+)\)\](?:.*?コストは\[[^\]]*?\((\d+)\)\]より(?:小さ|少な)くならない)?/))) add({ k: "fushigi", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2], min: m[3] ? +m[3] : 1 });
+    else if ((m = l.match(/^[＜<]?フシギバース[＞>]?\s*\[([^\]]*?)\((\d+)\)\](?:.*?コストは\[[^\]]*?\((\d+)\)\]より(?:小さ|少な)くならない)?/))) add({ k: "fushigi", civs: m[1].replace(/\(.*$/, "") /* 全カード点検 gb：不筋男（「]」が抜けている） */.split("/").map((x) => x.trim()), cost: +m[2], min: m[3] ? +m[3] : 1 });
     else if ((m = l.match(/^O・ドライブ[\s　\-−]*([^（(]+)/))) {
       const parts = m[1].split(/・|と/).map((x) => x.trim().match(/^(光|水|闇|火|自然)\s*[×x]\s*(\d+)/)).filter(Boolean).map((x) => ({ civ: x[1], n: +x[2] }));
       if (parts.length) add({ k: "od", parts });
