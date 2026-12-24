@@ -30,6 +30,7 @@ import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { modePick, discWant } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
+import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
@@ -16231,7 +16232,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (evo) {
       // 進化元を選ぶ：条件に合うカードを選んでから「進化して出す」。選べなければ重ねずに出す・やめる
       if (press(/^進化して出す$/)) return;
-      const c1 = document.querySelector('[data-evocand="1"]');
+      let c1 = document.querySelector('[data-evocand="1"]');
+      // 担当 cpureal：どれに重ねるか・重ねずに出すか（cpuEvo.js）
+      if (c1 && cpuFlags().evo && evo.info && !evo.info.hidden && !evo.info.many && s0.cards[evo.id]) {
+        const bs = boardStats(s0), me = s0.cards[evo.id], pn = (c) => +String((c && c.p) || 0).replace(/[^0-9]/g, "") || 0;
+        const els = [...document.querySelectorAll('[data-evocand="1"]')].filter((d) => d.dataset.evoid != null);
+        const cs = els.map((d) => { const id = d.dataset.evoid, x = s0.cards[id], z = zoneOf(s0, id); return x && x.c ? { d, id, n: x.n, zone: z, cost: costOf(x.c) || 0, p: z === "battle" ? (bs[id] || {}).power || 0 : pn(x.c), tap: !!x.tap, sick: z === "battle" && sickOf(id) && !plHaste(id), pow: evoPowers(x.c).length > 0, cre: isCreature(x.c) } : null; }).filter(Boolean);
+        const pk = cs.length ? evoPick({ n: me.n, cost: costOf(me.c) || 0, p: pn(me.c), gneo: /G-NEO/.test(me.c.t || ""), opt: !!evo.info.opt, keepPair: me.n === KIT2.host }, cs, vsTurn === "me") : null;
+        if (pk && pk.none && press(/^重ねずに出す.*$/)) return;
+        const w = pk && cs.find((x) => x.id === pk.id);
+        if (w) c1 = w.d;
+      }
       if (c1) return void (c1.click(), pause(400));
       if (press(/^(重ねずに出す.*|進化元なしで出す)$/)) return;
       return void press(/^キャンセル$/);
@@ -17108,7 +17119,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 本物の処理の先読み（12-24・「改善の提案」で入れた時だけ）：大事な場面は、カードの処理をそのまま動かして比べる。答えがなければ簡単な先読み
       const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: key[0] !== "c" && !!r.charged /* マナに置くカードを比べる時は、まだ置いていない */, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
       if (real) r.wait = Date.now() + 15000;
-      (real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => (window.__dmlogAudit ? (window.__dmlogAudit(key[0], labels, a, b, s0.turn), b) : mergeReal(a, b))) : askLook(q))
+      (real && window.__dmlogRealOnly ? real.then((a) => (a ? mergeReal(a, null) : null)) : real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => (window.__dmlogAudit ? (window.__dmlogAudit(key[0], labels, a, b, s0.turn), b) : mergeReal(a, b))) : askLook(q))
         .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))
         .catch(() => (L.ans[key] = null))
         .finally(() => (r.wait = 0));
@@ -17132,7 +17143,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (rk.length > 1 && lookOk() && !teachHard("charge", rk.map((x) => x.c), prof, ctx)) {
         const sn = new Set();
         const pieces = (r.combo && r.combo.pieces) || [];
-        const cand = rk.filter((x) => (x === rk[0] || (Math.max(x.s, x.s - (x.tl || 0) + Math.min(0, rk[0].tl || 0)) >= rk[0].s - 5 && !pieces.includes(x.c.n))) && !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, LOOK_K);
+        const cand = rk.filter((x) => (x === rk[0] || (Math.max(x.s, x.s - (x.tl || 0) + Math.min(0, rk[0].tl || 0)) >= rk[0].s - 5 && !pieces.includes(x.c.n)) || (window.__dmlogRealOnly && window.__dmlogReal)) && !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, LOOK_K);
         if (cand.length > 1) {
           const lp = lookPick("c" + s0.turn + ":" + hand.join(","), cand.map((x) => x.c.id), () => {
             const L = lookView();
@@ -17162,6 +17173,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const short = (n, k) => s0.z.mana.filter((m) => s0.cards[m].n === n).length < k;
         const kp = rk.find((x) => (x.c.n === KIT.reset && short(KIT.reset, 1)) || (x.c.n === KIT.untap && short(KIT.untap, 2)) || (x.c.n === KIT.bounce && short(KIT.bounce, 1)));
         if (kp && kp !== rk[0]) rk.splice(rk.indexOf(kp), 1), rk.unshift(kp);
+        // 担当 cpureal：証明ずみのループ（kit2）は創世竜2体と、手札から唱える《アルカディア・スパーク》が要る。ほかに置けるカードがあれば、この2枚はマナに置かない
+        if (cpuFlags().pair) {
+          const nH = s0.z.battle.concat(s0.z.hand).filter((x) => s0.cards[x].n === KIT2.host).length;
+          const hold = (n) => (n === KIT2.host && nH <= 2) || n === KIT2.spark;
+          if (rk.length && hold(rk[0].c.n)) { const o = rk.find((x) => !hold(x.c.n)); if (o) rk.splice(rk.indexOf(o), 1), rk.unshift(o); }
+        }
       }
 
       const c = rk.length ? rk[0].c : null;
@@ -17196,7 +17213,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 cpurl：先読み。ふつうの手・ほかの使えるカード（同じ名前は1枚。代わりのコストのものは入れない）・使わない、を比べる。
       // 教えたことが関係する・コンボのパーツがあるときは使わない
       let looked = false;
-      if (can.length && lookOk() && !teachHard("use", can, prof, ctx) && !(r.combo && (r.combo.pieces || []).some((n) => can.some((x) => x.n === n)))) {
+      if (can.length && lookOk() && !teachHard("use", can, prof, ctx) && !(!window.__dmlogRealOnly && r.combo && (r.combo.pieces || []).some((n) => can.some((x) => x.n === n)))) {
         const sn = new Set(u ? [u.n] : []);
         const cand = [u || null, ...can.filter((x) => x !== u && !x.altKey && !sn.has(x.n) && sn.add(x.n))].slice(0, LOOK_K + 1);
         if (u && !cpuFlags().xnone) cand.push(null);
@@ -23992,7 +24009,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     </div>
                   ); } // 超無限GR進化：見ないで上から何枚かを選ぶ（押した所までの枚数）
                   return (
-                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
+                    <div key={x} data-evocand={ok && !on && !full ? 1 : 0} data-evoid={x} onClick={() => !full && setEvo({ ...evo, chosen: on ? chosen.filter((y) => y !== x) : [...chosen, x] })} style={{ position: "relative", cursor: full ? "default" : "pointer", outline: on ? `3px solid ${P.accent}` : "none", borderRadius: 4, opacity: on ? 1 : ok ? (full ? 0.5 : 0.9) : 0.35 }}>
                       <CardImage card={st.cards[x].c} name={st.cards[x].n} img={st.cards[x].art} width={52} />
                       {on && <span style={{ position: "absolute", bottom: 2, right: 2, background: P.accent, color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 8, padding: "0 5px" }}>{chosen.indexOf(x) + 1}</span>}
                     </div>

@@ -17,6 +17,7 @@ for (const J of JOBS) {
   const { lab, ...r } = await P.play(J);
   if (O.lab || r.why !== "決着" || r.errs.length || O.only === J.id) r.lab = { a: lab.a.slice(O.only || O.lab ? -400 : -25), b: lab.b.slice(O.only || O.lab ? -400 : -25) };
   if (O.lab) r.tr = Object.fromEntries(["a", "b"].map((k) => [k, (P.S[k].w.__dmlogCpuTrace || []).map((e) => [e.t, e.a, String(e.n || "").split("／")[0], e.why || e.tgt || (e.pick ? String(e.pick) : ""), e.lethal ? "とどめ" : "", e.look ? "look" : "", e.edge == null ? "" : e.edge, O.only ? JSON.stringify(e) : ""].join(" ").trim())])); // 判断の記録（攻撃しない理由など）
+  if (O.lab) r.kit = Object.fromEntries(["a", "b"].map((k) => [k, ((P.S[k].w.__dmlogCpuLoopKit || (P.S[k].w.top || {}).__dmlogCpuLoopKit || {}).log || []).slice(-60)]));
   if (H && H.stats) r.hook = H.stats();
   fs.writeSync(1, "\nRESULT " + JSON.stringify({ id: J.id, ...r, ...(O.rec ? { rec } : {}) }) + "\n");
   if (O.only === J.id) break;

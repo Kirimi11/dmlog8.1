@@ -19,6 +19,7 @@ export function job(J, P) {
   for (const k of ["a", "b"]) {
     const w = P.S[k].w;
     w.__dmlogRealKinds = O.kinds;
+    w.__dmlogRealOnly = O.only && J[k].t ? 1 : undefined; // 簡単な先読みは使わず、本物の処理だけで、比べる場面も広く
     w.__dmlogAudit = O.audit && J[k].t ? (kd, lab, a, b, t) => a && a.n && st.ex.push({ d: J[k].name, k: kd, t, l: lab, r: a.rate.map((x) => +x.toFixed(3)), v: a.vals.map((x) => x.map((y) => +y.toFixed(2))), b: b && b.n ? b.best : 0 }) : undefined; // 今の判断と、本物の処理で比べた答えを記録するだけ（手は変えない）
     w.__dmlogRealMargin = O.margin || undefined;
     w.__dmlogReal = J[k].t ? (q) => {
