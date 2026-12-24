@@ -1,7 +1,8 @@
 // 全カード点検 fa（12-24）のテスト（node tools/fa-test.mjs）
 import fs from "node:fs";
-import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa } from "../src/fx/fa.js";
+import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa, oppAtkCastFa, tmpPreBreakFa } from "../src/fx/fa.js";
 import { s1Watchers } from "../src/fx/s1.js";
+import { s5Watchers } from "../src/fx/s5.js";
 import { altCostE, selfStrigCond } from "../src/fx/e.js";
 import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
@@ -68,6 +69,18 @@ ok(hyperCastFa(F("フューチャー・スクラッパー")).cost === 6 && st("�
 { const mt = (w, c) => (c.r || []).includes(w.replace("・クリーチャー", "")); ok(manaAllFa(F("ジョー星・チャージャー"), { r: ["ジョーカーズ"] }, "creature", mt) && !manaAllFa(F("ジョー星・チャージャー"), { r: ["ハンター"] }, "creature", mt), "ジョー星：ジョーカーズの召喚だけ、すべての文明"); }
 for (const n of ["ロスト・チョイス", "熱線と照射の決断", "天頂開戦ゼニス"]) ok(selfCostFa(F(n)), `${n}：コストの軽減`);
 for (const [n, m] of [["オカルト・チューナー", "tapped"], ["光神龍アヴァタール", "tapped"], ["神業の精霊ムルジム", "destroy"]]) noManual(n, m);
+
+// ---- A1-03 ----
+for (const [n, m] of [["ボンバーの伝説", "spell"], ["ドンド・ラフーイ／ネオン・ジオング", "spell"], ["“KNG”メガヒット", "creature"], ["遣宮使 ネオンクス／ネオ・ブレイン", "creature"], ["The ジョラゴン・ガンマスター", "attack"], ["CATWAE・ネコボン", "attack"], ["キグルミ・チュリス", "attack"]]) noManual(n, m);
+ok(st("ボンバーの伝説", "spell").some((x) => x.op === "later"), "ボンバーの伝説：ターンの終わりにアンタップ");
+{ const s = st("ドンド・ラフーイ／ネオン・ジオング", "spell"); ok(s[1].fighter && s[2].k === "eot" && s[2].to === "mana", "ネオン・ジオング：バトルさせて、終わりにマナへ"); }
+{ const c = parseIf("このターンの2回目以降の攻撃なら"); ok(condOkFa(c, { s0: { atkN: 2 } }) && !condOkFa(c, { s0: { atkN: 1 } }) && st("CATWAE・ネコボン", "attack")[0].c.fa === "atk2", "ネコボン：2回目以降の攻撃だけ"); }
+ok(st("The ジョラゴン・ガンマスター", "attack")[0].c.n === 10, "ガンマスター：10枚以上の条件");
+ok(st("ガチャレンジ ガチャロボ", "attack")[0].rnd, "ガチャロボ：見ないで選ぶ");
+ok(oppAtkCastFa(F("ジョギライド・ファイナルフィーバー")).cond.includes("ジョギラスタ") && st("ジョギライド・ファイナルフィーバー", "spell").every((x) => x.k !== "ask"), "ジョギライド：攻撃された時に唱える・唱えた時に自分をもう一度唱えない");
+ok(tmpPreBreakFa([{ id: 1, text: "このターン、そのクリーチャーの各ブレイクの前に、相手のクリーチャーを1体破壊する" }], 1)[0] === "相手のクリーチャーを1体破壊する", "Jの意志：各ブレイクの前に");
+{ const w = s5Watchers(F("遣宮使 ネオンクス／ネオ・ブレイン")); ok(w.length === 1 && w[0].steps.every((x) => x.k !== "manual"), "ネオンクス：《ブレイン》の呪文を唱えた時も"); }
+ok(st("裁キノ聖堂 ル・キャッソー", "spell").length === 0 || st("裁キノ聖堂 ル・キャッソー", "spell").every((x) => x.k !== "ask"), "ル・キャッソー：唱えた時には使わない");
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);

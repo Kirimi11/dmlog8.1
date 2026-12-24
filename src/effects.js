@@ -44,7 +44,7 @@ import { normA18 } from "./fx/a18.js"; // 担当 a18：読める書き方にそ�
 import { normB7, preB7, extra_b7 } from "./fx/b7.js";
 import { s3Buffs, selfCostS3, s3KwLine, S3_KW, s3BreakOpts } from "./fx/s3.js"; // 担当 s3：常在のコスト・パワー・ブレイク数（src/fx/s3.js）
 import { oppTapInS2, restrictionS2 } from "./fx/s2.js"; // 担当 s2
-import { normFa, extraFa, postFa, filterFa, gateFa, condFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { normFa, extraFa, postFa, filterFa, gateFa, condFa, spellSkipFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { enterOrLeavePK, rev0WinPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { freeDrawCutPJ, altPayCipCutPJ, atkTRedPJ, lastBurstBarePJ, bmSpecPJ, atkOrLeavePJ, selfEvoRefPJ } from "./fx/pJ.js"; // atkOrLeavePJ：ソンクン（攻撃する時、または自分のクリーチャーが破壊された時） // 12-24 環境J
 import { s6Buffs, s6Per } from "./fx/s6.js";
@@ -4257,7 +4257,7 @@ export function parseFace(e, kind) {
   };
   const res = { strig: lines.some((x) => /^(?:スーパー・|SV\s*[−\-]\s*)?S・トリガー/.test(x.l)) /* 並列 D：SV−S・トリガー（瞬速のアタカマイトβ） */, charger: lines.some((x) => /^(?:水晶)?チャージャー/.test(x.l)), ccharger: lines.some((x) => /^水晶チャージャー/.test(x.l)), steps: [], text: "", abil: [] };
   if (kind === "spell") {
-    const body = lines.filter(({ l }) => !(/^相手のクリーチャーが攻撃する時、/.test(l) && /そうしたら、この呪文をコストを支払わずに唱える。?$/.test(l)) /* 続き9：手札から唱えるきっかけの文（oppatk で処理：天地ヲ別ツ龍断ノ裁キ） */ && !/^この呪文が(?:どこからでも)?(?:自分の)?墓地に置かれた時、/.test(l) /* 常在2：墓地に置かれた時（tograve）で処理 */ && !KEYWORD_LINE.test(l) && !/^この(?:呪文|カード)の「G・ストライク」(?:能力)?を使った時、/.test(l) /* 502：献身の決闘（fx/a18 の gsA18 で処理） */ && !/^このカードが自分の手札にあり、[^。]*?この呪文に「S・バック/.test(l) /* 538：イキナリ・スナイパー（altAbilities の sback） */ && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^自分の[^、。]+?が攻撃する時、それがこのターンはじめての攻撃でなければ、この呪文をコストを支払わずに唱えてもよい|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l) && !/^自分のターンのはじめに、この(?:呪文|カード)が自分のマナゾーンにあれば/.test(l) && !/^(?:相手の|自分の|各)ターンの(?:はじめ|終わり)に、.*この呪文を(?:コストを支払わずに)?唱えてもよい。?$/.test(l)); // 担当 a（12回目）／担当 常在2：手札から唱える「ターンの終わりに」（真気楼と誠偽感の決断）も入れない：マナゾーンで働く「ターンのはじめ」は唱えた時の効果に入れない
+    const body = lines.filter(({ l }) => !spellSkipFa(l) /* 全カード点検 fa */ && !(/^相手のクリーチャーが攻撃する時、/.test(l) && /そうしたら、この呪文をコストを支払わずに唱える。?$/.test(l)) /* 続き9：手札から唱えるきっかけの文（oppatk で処理：天地ヲ別ツ龍断ノ裁キ） */ && !/^この呪文が(?:どこからでも)?(?:自分の)?墓地に置かれた時、/.test(l) /* 常在2：墓地に置かれた時（tograve）で処理 */ && !KEYWORD_LINE.test(l) && !/^この(?:呪文|カード)の「G・ストライク」(?:能力)?を使った時、/.test(l) /* 502：献身の決闘（fx/a18 の gsA18 で処理） */ && !/^このカードが自分の手札にあり、[^。]*?この呪文に「S・バック/.test(l) /* 538：イキナリ・スナイパー（altAbilities の sback） */ && !/^(?:スーパー・)?S・トリガー/.test(l) && !/^革命0トリガー|^ドロン・ゴー|^ニンジャ・K|^ワンダブル|^マスターG・O・D・S|^超サバイバー|^D・D・D|^G・ゼロ|^逆転撃|^Zラッシュ|^(?:W・)?シンパシー|^キリフダッシュ|^ガチャンコ|^ミラクル|^リサイクル|^アタック・チャンス|^自分の[^、。]+?が攻撃する時、それがこのターンはじめての攻撃でなければ、この呪文をコストを支払わずに唱えてもよい|^(?:罪・)?無月の大罪|^ホーリー・フィールド$|^S・トリガー/.test(l) && !SPELL_SIDE_LINE.test(l) && !/^自分のターンのはじめに、この(?:呪文|カード)が自分のマナゾーンにあれば/.test(l) && !/^(?:相手の|自分の|各)ターンの(?:はじめ|終わり)に、.*この呪文を(?:コストを支払わずに)?唱えてもよい。?$/.test(l)); // 担当 a（12回目）／担当 常在2：手札から唱える「ターンの終わりに」（真気楼と誠偽感の決断）も入れない：マナゾーンで働く「ターンのはじめ」は唱えた時の効果に入れない
     for (let i = body.length - 1; i >= 0; i--) if (/^マスター必殺トルネード[:：]/.test(body[i].l)) body.splice(i, 1); // 担当 hunt4：「マスター必殺トルネード：相手のターンの終わりに…この呪文を唱える」は唱えた時の効果ではない（入れると唱えるたびに自分をもう一度唱え続ける）
     res.text = body.map((x) => [x.l.replace(/^【OD:[^】]*】/, "OD："), ...x.opts.map((o) => "▶" + o)].join("\n")).join("\n");
     body.forEach(({ l, opts }) => {

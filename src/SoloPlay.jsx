@@ -86,7 +86,7 @@ import { powDieAt } from "./fx/c20.js"; // 続き20
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
-import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -7924,6 +7924,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const body = parseBody(/。$/.test(pb) ? pb : pb + "。");
       if (body.length && !body.every((x) => x.k === "manual" || x.k === "look")) for (let i = 0; i < n; i++) steps.push(...body.map((x) => ({ ...x, src: id })));
     }
+    if (n > 0 && n < 99) tmpPreBreakFa(s0.tmp, id).forEach((t) => { const body = parseBody(t + "。"); for (let i = 0; i < n; i++) steps.push(...body.map((x) => ({ ...x, src: id }))); }); // 全カード点検 fa：ジョニー＆ジョラゴン 〜Jの意志〜
     // 並列 F：《ダイナボルト ＜カツドン.Star＞》シンカパワー「このクリーチャーが進化する時、このターン、この進化したクリーチャーの各ブレイクの前に、カードを1枚引く」（このターンに進化して出た一番上のこのカード）
     if (n > 0 && c.c && c.bt === s0.turn && (c.under || []).length && !sIg(c) && /(?:^|\n)\s*シンカパワー\s*[:：]\s*このクリーチャーが進化する時、このターン、この進化したクリーチャーの各ブレイクの前に、カードを1枚引く/.test(String(c.c.e || "").normalize("NFKC"))) for (let i = 0; i < n; i++) steps.push({ k: "draw", n: 1, may: false, upTo: false, src: id, text: "シンカパワー：ブレイクの前に、カードを1枚引く" });
     // 464：マスターJGR「このクリーチャーがシールドを1つ以上ブレイクする前に、〜」（ジョギラスタ・ザ・ジョニー）：1回だけ
@@ -8352,6 +8353,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 中途半端の点検 12：《赤翼の精霊エルラ・ルージュ》「各ターン、はじめてクリーチャーが攻撃する時」（相手のクリーチャーの攻撃でも）
       if (oppAtkNRef.current.n === 1) s0.z.battle.forEach((w) => { const wc = s0.cards[w]; if (!wc || !wc.up || !wc.c || (wc.seal || []).length) return; const fa = firstAtkP1(wc.c); if (!fa || !fa.any) return; const r = fa.steps ? { steps: fa.steps } : effectsOf({ ...wc.c, e: fa.text }, "attack"); if (r && (r.steps || []).length && !r.steps.some((y) => y.k === "manual")) list.push(mkEff(w, wc.n, r.steps.map((y) => ({ ...y, src: w })), "oppatk")); });
       list.push(...oniEndEffs(s0));
+      if (!(oa && typeof oa === "object" && oa.target != null && oa.target !== "player")) s0.z.hand.forEach((h) => { const q = oppAtkCastFa(s0.cards[h].c); if (q && condEval(q.cond, h, s0)) list.push(mkEff(h, s0.cards[h].n, [{ k: "rev0", src: h, may: true, spell: true, name: s0.cards[h].n, text: q.text, label: "攻撃された時" }], "rev0")); }); // 全カード点検 fa：ジョギライド・ファイナルフィーバー
       list.push(...s5AtkEffs("oatk", s5OppAtkInfo(s0))); // 担当 s5：「相手のクリーチャーが攻撃した時」「自分のクリーチャーが攻撃された時」
       queue(list);
     }, 0);
