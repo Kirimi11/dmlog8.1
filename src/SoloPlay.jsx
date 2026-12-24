@@ -3341,11 +3341,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (st.paid) return;
       const s1 = live.current;
       if (!s1.z.battle.includes(pd.id)) return;
+      s4NoRef.current.add(pd.id); // 12-24：「使わない」と決めたあとで、もう一度「かわりに〜を破壊する」を聞かない（《龍后凰翔クイーン・ルピア》が2体以上で終わらなくなっていた）
       change(`《${nm}》は置換効果を使わずに${ZN[pd.to] || pd.to}へ`, (s2) => place(s2, pd.id, pd.to, { ...pd.o, noRepl: true }));
     };
     const verb = pd.to === "grave" ? "破壊される（墓地に置かれる）" : `${ZN[pd.to] || pd.to}に置かれる`;
     return mkEff(pd.av[0].w, pd.av[0].wn, [{ k: "modes", n: 1, text: `《${nm}》が${verb}かわりに、どうするか選ぶ${mayAll ? "（使わないなら、そのまま離れる）" : ""}`, options: opts }, { k: "losefx", key: gk, b5label: `払わなかったら《${nm}》は${ZN[pd.to] || pd.to}へ` }], "s4repl");
   };
+  const s4NoRef = useRef(new Set()); // かわりの効果を「使わない」と決めたカード
   const leaveCheck = (prev, n) => {
     if (!opt.auto) return;
     // 封印の付いていたクリーチャーは無視されているので、離れた時の能力も働かない（116.2a）
@@ -3441,7 +3443,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「このクリーチャーが破壊される時、かわりに自分の他の X を1つ（1体）破壊してもよい」（クイーン・ルピアなど）
       {
         const dm = to(id) === "grave" && ce.replace(/\s+/g, "").match(/このクリーチャーが破壊される時、(?:墓地に置く)?かわりに(?:、)?自分の他の(.+?)を(\d+)(?:つ|体|枚)破壊して(?:もよい|よい)?/);
-        if (dm) {
+        if (dm && !s4NoRef.current.delete(id)) {
           const df = parseFilter(dm[1]);
           const cand = n.z.battle.filter((w) => w !== id && (df.loose || matchFilter(df, n.cards[w].c || n.cards[w], "battle")));
           if (cand.length >= +dm[2]) {
@@ -16365,6 +16367,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (ids.length) fxDoRef.current(ids);
         else fxNext([], true);
         return pause(500);
+      }
+      // 12-24：《龍后凰翔クイーン・ルピア》が2体いると、「かわりにもう1体を破壊」をおたがいにくり返して終わらない。同じターンに4回目からは使わない
+      if (ax && ax.k !== "modes") r.replK = "";
+      if (ax && ax.k === "modes" && /かわりに、どうするか選ぶ（使わないなら/.test(ax.text || "") && !(fx.sel || []).length && r.replK !== `${fx.key}:${fx.i}`) {
+        r.replK = `${fx.key}:${fx.i}`;
+        const k = `${s0.turn}:${vsTurn}:${ax.text}`;
+        if (!r.replN || r.replN.t !== s0.turn) r.replN = { t: s0.turn };
+        if ((r.replN[k] = (r.replN[k] || 0) + 1) > 3) return setFx({ ...fx, sel: [ax.options.length - 1] }), pause(300);
       }
       if (ax && ax.k === "pick" && ax.either && ax.from === "battle" && vs && oppSnap && !(fx.sel || []).length) {
         const opp = oppLegalC(ax, oppSnap, oppCard, isCreature, matchFilter, true);
