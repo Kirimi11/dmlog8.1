@@ -67,6 +67,10 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
     const m8 = fs.existsSync(res + "8") ? JSON.parse(fs.readFileSync(res + "8", "utf8").split("\n")[0] || "{}") : {};
     ok(m8.t && m8.t.oTurnDraw === 1, "Dの牢閣 メメント守神宮：相手のターンの最初のドローでも Dスイッチを使える");
     try { fs.unlinkSync(res + "8"); } catch { /* なし */ }
+    spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: "獣軍隊 シュパック", OUT: res + "9", SLOW: "1" }, timeout: 300000 });
+    const m9 = fs.existsSync(res + "9") ? JSON.parse(fs.readFileSync(res + "9", "utf8").split("\n")[0] || "{}") : {};
+    ok(m9.t && m9.t.oTapped === 1 && m9.z && m9.z.oTapped === "battle", "獣軍隊 シュパック：相手の効果でタップされたら、自分のクリーチャーをすべてアンタップ（前は働かなかった）");
+    try { fs.unlinkSync(res + "9"); } catch { /* なし */ }
   }
   for (const f of ["4", "5", "5.log"]) try { fs.unlinkSync(res + f); } catch { /* なし */ }
 }
