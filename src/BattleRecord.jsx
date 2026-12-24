@@ -5,6 +5,7 @@ import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finis
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
+import { forecastGraph, explainForecast, scoreSnapshots } from "./metaForecast.js"; // 週間使用率の予想（先週のグラフを土台に、毎週の差から学ぶ）
 import { loadBench, saveBench, addRec, deckSig, recOf, realGame } from "./build/buildReal.js";
 import { loadLeague, saveLeague, leagueOff, setLeagueOff, refreshLeague, addLeagueGame, nextLeagueJob, leagueToCpu, leagueSummary } from "./envLeague.js"; // 環境デッキどうしのCPU対戦（開いている間に回す）
 import { STORAGE_FULL_EVENT } from "./lsSafe.js"; // 担当 a21
@@ -1842,24 +1843,19 @@ function buildWeeklyCounts(matches, externalMeta) {
   return weeks;
 }
 
-// 相手デッキの使用率(母数)を予想する。
+// 使用率のグラフ（取りこんだ使用率）がない時だけの予想。グラフがある時は src/metaForecast.js。
 // 週ごとの相手デッキ割合に対し、直近の週ほど重く見た「水準」に、週ごとの増減の勢い(傾き)を上限つきで足して予想する。
 // 記録のない週があっても、最後に記録がある週からの空白の長さを加味して(勢いを延ばしすぎず)計算する。
-// opts.trendScale: 勢いの反映の強さ(過去の予想の検証で自動調整)、opts.bias: デッキごとの補正(pt)、
-// opts.excludeTarget: 目標週のデータを使わない(過去の予想の検証用)
-function forecastMetaShares(matches, externalMeta, targetWeekKey, opts = {}) {
-  const trendScale = opts.trendScale == null ? 1 : opts.trendScale;
-  const bias = opts.bias || {};
+function forecastMetaShares(matches, externalMeta, targetWeekKey) {
   const DECAY = 0.6; // 1週古くなるごとの重み
   const WINDOW = 12; // 目標週からさかのぼって使う週数
   const MS_WEEK = 7 * 24 * 60 * 60 * 1000;
   const weeks = buildWeeklyCounts(matches, externalMeta);
-  const maxIdx = opts.excludeTarget ? -1 : 0;
 
   const target = new Date(targetWeekKey + "T00:00:00").getTime();
   const idxOf = (k) => Math.round((new Date(k + "T00:00:00").getTime() - target) / MS_WEEK);
   const keys = Object.keys(weeks)
-    .filter((k) => idxOf(k) <= maxIdx && idxOf(k) > -WINDOW)
+    .filter((k) => idxOf(k) <= 0 && idxOf(k) > -WINDOW)
     .sort();
   if (keys.length === 0) return null;
 
@@ -1887,8 +1883,8 @@ function forecastMetaShares(matches, externalMeta, targetWeekKey, opts = {}) {
         pts.reduce((a, p) => a + p.w * (p.t - tc) * ((p.share[d] || 0) - mean), 0) / sxx;
     }
     // 勢いの延ばしすぎを防ぐ：延長は最大2週分・半分に割り引き、変化量は±15ptまで
-    const adj = Math.max(-0.15, Math.min(0.15, 0.5 * slope * Math.min(horizon, 2) * trendScale));
-    const pred = Math.max(0, mean + adj + (bias[d] || 0) / 100);
+    const adj = Math.max(-0.15, Math.min(0.15, 0.5 * slope * Math.min(horizon, 2)));
+    const pred = Math.max(0, mean + adj);
     return { name: d, pred, last: lastPt.share[d] || 0, slope };
   });
   const sumPred = raw.reduce((a, r) => a + r.pred, 0) || 1;
@@ -1897,7 +1893,7 @@ function forecastMetaShares(matches, externalMeta, targetWeekKey, opts = {}) {
       name: r.name,
       predicted: (r.pred / sumPred) * 100,
       last: r.last * 100,
-      slope: r.slope * 100,
+      change: r.slope * 100,
     }))
     .sort((a, b) => b.predicted - a.predicted);
 
@@ -1907,106 +1903,6 @@ function forecastMetaShares(matches, externalMeta, targetWeekKey, opts = {}) {
   if (pts.length < 2 || totalN < 10 || gapWeeks >= 3) confidence = "低";
   else if (pts.length >= 4 && totalN >= 40 && gapWeeks <= 1) confidence = "高";
   return { rows, weeksUsed: pts.length, totalN: Math.round(totalN), gapWeeks, lastWeekKey: lastPt.k, confidence };
-}
-
-// ある週の実際の使用率(%)。データが少ない週(8件未満)は null
-function actualWeekShares(matches, externalMeta, weekKey) {
-  const w = buildWeeklyCounts(matches, externalMeta)[weekKey];
-  if (!w || w.n < 8) return null;
-  const share = {};
-  Object.keys(w.counts).forEach((d) => {
-    share[d] = (w.counts[d] / w.n) * 100;
-  });
-  return share;
-}
-
-// 予想と実際の重なり(%)。100に近いほど的中
-function overlapPct(predRows, actual) {
-  const pred = {};
-  predRows.forEach((r) => {
-    pred[r.name] = r.predicted;
-  });
-  const names = new Set([...Object.keys(pred), ...Object.keys(actual)]);
-  let sum = 0;
-  names.forEach((n) => {
-    sum += Math.min(pred[n] || 0, actual[n] || 0);
-  });
-  return sum;
-}
-
-// 過去の週について「その週より前のデータだけで予想 → 実際と照合」を繰り返し、
-// 勢いの反映の強さを調整する。さらに保存した予想と実際のずれから、デッキごとの補正値も学ぶ。
-function calibrateForecast(matches, externalMeta, snapshots, currentWeekKey) {
-  const weeks = buildWeeklyCounts(matches, externalMeta);
-  const finished = Object.keys(weeks)
-    .filter((k) => k < currentWeekKey && weeks[k].n >= 8)
-    .sort()
-    .slice(-10);
-  const scales = [0, 0.5, 1, 1.5];
-  const sums = {};
-  const counts = {};
-  scales.forEach((sc) => {
-    sums[sc] = 0;
-    counts[sc] = 0;
-  });
-  finished.forEach((wk) => {
-    const actual = actualWeekShares(matches, externalMeta, wk);
-    if (!actual) return;
-    scales.forEach((sc) => {
-      const fc = forecastMetaShares(matches, externalMeta, wk, { trendScale: sc, excludeTarget: true });
-      if (!fc) return;
-      sums[sc] += overlapPct(fc.rows, actual);
-      counts[sc] += 1;
-    });
-  });
-  const nBack = counts[1];
-  let trendScale = 1;
-  let avgOverlap = null;
-  let baselineOverlap = null;
-  if (nBack >= 2) {
-    let best = 1;
-    let bestAvg = -1;
-    scales.forEach((sc) => {
-      const avg = sums[sc] / counts[sc];
-      if (avg > bestAvg + 1e-9) {
-        bestAvg = avg;
-        best = sc;
-      }
-    });
-    trendScale = 1 + (best - 1) * Math.min(1, nBack / 4);
-    avgOverlap = bestAvg;
-    baselineOverlap = sums[0] / counts[0];
-  }
-
-  // 保存した予想と実際の比較
-  const diffSum = {};
-  const diffCnt = {};
-  const snapshotResults = [];
-  (snapshots || []).forEach((sn) => {
-    if (sn.weekKey >= currentWeekKey) return;
-    const actual = actualWeekShares(matches, externalMeta, sn.weekKey);
-    if (!actual) return;
-    const pred = {};
-    sn.rows.forEach((r) => {
-      pred[r.name] = r.predicted;
-    });
-    const names = new Set([...Object.keys(pred), ...Object.keys(actual)]);
-    names.forEach((n) => {
-      diffSum[n] = (diffSum[n] || 0) + ((actual[n] || 0) - (pred[n] || 0));
-      diffCnt[n] = (diffCnt[n] || 0) + 1;
-    });
-    snapshotResults.push({
-      weekKey: sn.weekKey,
-      overlap: overlapPct(sn.rows, actual),
-    });
-  });
-  const bias = {};
-  Object.keys(diffSum).forEach((n) => {
-    if (diffCnt[n] >= 2) {
-      bias[n] = Math.max(-5, Math.min(5, 0.5 * (diffSum[n] / diffCnt[n])));
-    }
-  });
-  return { trendScale, bias, backtestWeeks: nBack, avgOverlap, baselineOverlap, snapshotResults };
 }
 
 // デッキ名の表記ゆれ判定用：全角半角・大文字小文字・空白や記号を無視して比べる
@@ -6266,18 +6162,18 @@ export default function BattleRecord() {
     []
   );
 
-  const forecastCalibration = useMemo(
-    () => calibrateForecast(matches || [], externalMetaShares, forecastSnapshots, currentWeekKey),
-    [matches, externalMetaShares, forecastSnapshots, currentWeekKey]
-  );
-
+  // グラフがあればそれを土台に（毎週の差から学ぶ）。なければ自分の記録から
+  const makeForecast = (key) =>
+    forecastGraph(matches || [], externalMetaShares, key, { profiles: deckProfiles }) || forecastMetaShares(matches || [], externalMetaShares, key);
   const metaForecast = useMemo(
-    () =>
-      forecastMetaShares(matches || [], externalMetaShares, forecastTargetKey, {
-        trendScale: forecastCalibration.trendScale,
-        bias: forecastCalibration.bias,
-      }),
-    [matches, externalMetaShares, forecastTargetKey, forecastCalibration]
+    () => makeForecast(forecastTargetKey),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [matches, externalMetaShares, deckProfiles, forecastTargetKey]
+  );
+  // その時に保存しておいた予想の的中度
+  const forecastSaved = useMemo(
+    () => (metaForecast && metaForecast.history ? scoreSnapshots(forecastSnapshots, metaForecast.history, metaForecast.keyOf) : {}),
+    [metaForecast, forecastSnapshots]
   );
 
   // 来週の予想を自動で保存しておく（週が始まる前の最新の予想を残し、週が終わったあとの実績と照合する）
@@ -6285,10 +6181,7 @@ export default function BattleRecord() {
     if (matches === null || !globalDataReady || !boardsLoaded) return;
     if (loadedBoardRef.current !== activeBoardId) return;
     const nextKey = toDateInputValue(getWeekStart(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)).toISOString());
-    const f = forecastMetaShares(matches, externalMetaShares, nextKey, {
-      trendScale: forecastCalibration.trendScale,
-      bias: forecastCalibration.bias,
-    });
+    const f = makeForecast(nextKey);
     if (!f) return;
     const rows = f.rows
       .filter((r) => r.predicted >= 0.3)
@@ -6302,7 +6195,7 @@ export default function BattleRecord() {
         .slice(-30)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, externalMetaShares, forecastCalibration, globalDataReady, boardsLoaded]);
+  }, [matches, externalMetaShares, deckProfiles, globalDataReady, boardsLoaded]);
 
   // 予測に使う DUEL HUB のCS入賞の割合（public/tier-lists.json。毎週自動で作られる）。どの端末でも読む（実験機能とは別）
   const [tierData, setTierData] = useState(null);
@@ -6680,15 +6573,12 @@ export default function BattleRecord() {
     return scored.sort((a, b) => b.avgRate - a.avgRate).slice(0, 3);
   }, [counterSearchOpponents, matchupAnalysisForPrediction, predModel, allMyDeckNames]);
 
-  // 予想で急に増えそうなデッキ(直近の週との差が大きいもの)と、それに対する自分のデッキの相性
+  // 直近の週に急に増えたデッキ(1週で1.5pt以上)と、それに対する自分のデッキの相性
   const surgeCounters = useMemo(() => {
     if (!metaForecast) return null;
     const surged = metaForecast.rows
-      .filter((r) => {
-        const delta = r.predicted - r.last;
-        return r.predicted >= 2 && (delta >= 1.5 || (r.slope >= 1.0 && delta >= 0.8));
-      })
-      .sort((a, b) => b.predicted - b.last - (a.predicted - a.last))
+      .filter((r) => r.predicted >= 2 && r.change >= 1.5)
+      .sort((a, b) => b.change - a.change)
       .slice(0, 3);
     if (surged.length === 0) return { surged: [], overall: [], perDeck: [] };
     const myDeckNames =
@@ -6698,11 +6588,11 @@ export default function BattleRecord() {
     if (myDeckNames.length === 0) return { surged, overall: [], perDeck: [] };
     const overall = myDeckNames
       .map((my) => {
-        // 増えそうな度合いが大きいデッキほど重く見て平均する
+        // 大きく増えたデッキほど重く見て平均する
         let sum = 0;
         let wsum = 0;
         surged.forEach((sd) => {
-          const w = Math.max(0.5, sd.predicted - sd.last);
+          const w = sd.change;
           sum += w * estimateMatchupRate(my, sd.name);
           wsum += w;
         });
@@ -9806,10 +9696,9 @@ export default function BattleRecord() {
           </div>
           <div style={{ fontSize: 11, color: th("#8a7a5c"), marginBottom: 6, lineHeight: 1.6 }}>
             {formatWeekLabel(forecastTargetKey)} の予想（信頼度：{metaForecast.confidence}）／
-            使用データ {metaForecast.weeksUsed}週・約{metaForecast.totalN}戦分
-            {metaForecast.gapWeeks > 0
-              ? `／最後の記録は${metaForecast.gapWeeks}週前（${formatWeekLabel(metaForecast.lastWeekKey)}）`
-              : ""}
+            {metaForecast.history
+              ? `使用率のグラフ ${metaForecast.weeksUsed}週分（最新は${formatWeekLabel(metaForecast.lastWeekKey)}）`
+              : `使用データ ${metaForecast.weeksUsed}週・約${metaForecast.totalN}戦分${metaForecast.gapWeeks > 0 ? `／最後の記録は${metaForecast.gapWeeks}週前（${formatWeekLabel(metaForecast.lastWeekKey)}）` : ""}`}
           </div>
           <LazyCharts h={Math.min(forecastShowCount, metaForecast.rows.length) * 38 + 36}>{(R) => (
           <R.ResponsiveContainer width="100%" height={Math.min(forecastShowCount, metaForecast.rows.length) * 38 + 36}>
@@ -9855,10 +9744,10 @@ export default function BattleRecord() {
                 <span>{r.name}</span>
                 <span>
                   {r.predicted.toFixed(0)}%
-                  <span style={{ color: r.slope > 0.3 ? th("#b5432e") : r.slope < -0.3 ? th("#33475b") : th("#8a7a5c") }}>
+                  <span style={{ color: r.change > 0.3 ? th("#b5432e") : r.change < -0.3 ? th("#33475b") : th("#8a7a5c") }}>
                     {" "}
-                    {r.slope > 0.3 ? "▲" : r.slope < -0.3 ? "▼" : "→"}
-                    {Math.abs(r.slope) >= 0.1 ? `${r.slope > 0 ? "+" : "−"}${Math.abs(r.slope).toFixed(1)}pt/週` : "横ばい"}
+                    {r.change > 0.3 ? "▲" : r.change < -0.3 ? "▼" : "→"}
+                    {Math.abs(r.change) >= 0.1 ? `${r.change > 0 ? "+" : "−"}${Math.abs(r.change).toFixed(1)}pt` : "横ばい"}
                   </span>
                 </span>
               </div>
@@ -9883,12 +9772,12 @@ export default function BattleRecord() {
           </div>
           {surgeCounters && surgeCounters.surged.length > 0 && (
             <div style={styles.surgeBox}>
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>急に増えそうなデッキ</div>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>急に増えたデッキ</div>
               {surgeCounters.surged.map((r) => (
                 <div key={r.name} style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>{r.name}</span>
                   <span style={{ color: thA() }}>
-                    {r.last.toFixed(0)}% → {r.predicted.toFixed(0)}%（▲+{(r.predicted - r.last).toFixed(1)}pt）
+                    {Math.max(0, r.last - r.change).toFixed(0)}% → {r.last.toFixed(0)}%（▲+{r.change.toFixed(1)}pt）
                   </span>
                 </div>
               ))}
@@ -9919,50 +9808,38 @@ export default function BattleRecord() {
           )}
           <div style={styles.forecastAccuracy}>
             <div style={{ fontWeight: 700, marginBottom: 4 }}>予想の精度</div>
-            {forecastCalibration.backtestWeeks >= 2 ? (
-              <div>
-                過去{forecastCalibration.backtestWeeks}週について「その週より前のデータだけで予想→実際と照合」を行い、勢いの反映を
-                ×{forecastCalibration.trendScale.toFixed(1)}に調整しています（平均的中度 {forecastCalibration.avgOverlap.toFixed(0)}%
-                ／勢いを加えない場合 {forecastCalibration.baselineOverlap.toFixed(0)}%）。
-              </div>
-            ) : (
-              <div>
-                実績のある週（その週の戦績や使用率画像）が3週以上たまると、過去の予想との照合で精度を自動調整します（現在{forecastCalibration.backtestWeeks}週分）。
-              </div>
-            )}
-            {Object.keys(forecastCalibration.bias).length > 0 && (
-              <div>
-                外れやすいデッキの補正：
-                {Object.entries(forecastCalibration.bias)
-                  .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-                  .slice(0, 4)
-                  .map(([n, v]) => `${n} ${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}pt`)
-                  .join("、")}
-              </div>
-            )}
-            {forecastSnapshots.length > 0 && (
-              <div style={{ marginTop: 4 }}>
-                {[...forecastSnapshots]
-                  .sort((a, b) => (a.weekKey < b.weekKey ? 1 : -1))
-                  .slice(0, 4)
-                  .map((sn) => {
-                    const res = forecastCalibration.snapshotResults.find((x) => x.weekKey === sn.weekKey);
-                    return (
-                      <div key={sn.weekKey}>
-                        {formatWeekLabel(sn.weekKey)}の予想：
-                        {res
-                          ? `的中度 ${res.overlap.toFixed(0)}%（実績と照合済み）`
-                          : sn.weekKey >= currentWeekKey
-                          ? "保存済み（週が終わったら、その週の使用率画像か戦績を読み込むと照合します）"
-                          : "実績待ち（その週の使用率画像か戦績を登録すると照合します）"}
+            {metaForecast.history && metaForecast.avg != null ? (
+              <>
+                <div>
+                  直近{metaForecast.avgWeeks}週の平均的中度 {metaForecast.avg.toFixed(1)}%（「先週と同じ」と予想した場合 {metaForecast.lastAvg.toFixed(1)}%）
+                </div>
+                <div style={{ marginTop: 6 }}>
+                  {metaForecast.history
+                    .slice(-4)
+                    .reverse()
+                    .map((h) => (
+                      <div key={h.weekKey} style={{ marginBottom: 4 }}>
+                        <b>{formatWeekLabel(h.weekKey)}</b>：的中度 {h.overlap.toFixed(0)}%（先週と同じなら {h.lastOverlap.toFixed(0)}%
+                        {forecastSaved[h.weekKey] != null ? `・その時に出した予想は ${forecastSaved[h.weekKey].toFixed(0)}%` : ""}）
+                        <div style={{ color: th("#8a7a5c") }}>
+                          外れ：{h.misses.map((m) => `${m.name} ${m.predicted.toFixed(0)}→${m.actual.toFixed(0)}%`).join("、")}
+                        </div>
                       </div>
-                    );
-                  })}
-              </div>
+                    ))}
+                </div>
+                <div style={{ fontWeight: 700, margin: "6px 0 2px" }}>差から直していること</div>
+                {explainForecast(metaForecast).map((t) => (
+                  <div key={t}>・{t}</div>
+                ))}
+              </>
+            ) : (
+              <div>使用率のグラフが3週分以上たまると、毎週の予想と実際の差を照合して、次の予想に反映します。</div>
             )}
           </div>
           <div style={{ fontSize: 10.5, color: th("#a89c80"), marginTop: 6, lineHeight: 1.6 }}>
-            直近の週ほど重く見た使用率に、週ごとの増減の勢い（データが3週以上あるとき、変化は最大±15pt）を加えた目安です。記録が少ない・空白が長いほど信頼度は下がります。外部の使用率データを入力するとより安定します。
+            {metaForecast.history
+              ? "先週の使用率のグラフを土台に、過去の週の予想と実際の差から学んだ直しを加えた目安です。どの週も、その週より前のグラフだけで予想して照合しています。"
+              : "直近の週ほど重く見た使用率に、週ごとの増減の勢いを加えた目安です。使用率のグラフを取りこむと、より当たるようになります。"}
           </div>
         </FoldSection>
       )}
