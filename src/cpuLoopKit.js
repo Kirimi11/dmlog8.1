@@ -133,7 +133,7 @@ export function kit2Next(st) {
     // スパーク：払ったあとにスコーピオンの1（自然）が残る時。相手の山札・クリーチャーが前のスパークから減っていなければやめる
     const natLeft = m.filter((x) => !x.tap && (x.civ || []).includes("自然")).length;
     if (free >= C[KIT2.spark] + C[KIT2.untap] && natLeft >= 1) {
-      if (k.sparks && k.lastM != null && metric >= k.lastM) return { stop: "noprog" };
+      if (k.sparks && k.lastM != null && metric >= k.lastM && !(k.lastD != null && opp.deck < k.lastD) && (k.np || 0) >= (st.npMax || 0)) return { stop: "noprog" };
       return { id: sp.id, n: sp.n, from: "hand", why: "spark", m: metric };
     }
     // マナが足りない：スコーピオン・アトランティスを回してアンタップを増やす（出た時は使わない）

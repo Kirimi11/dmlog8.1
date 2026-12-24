@@ -2,7 +2,7 @@
 //   node tools/headless/bench.mjs --table --seeds 4            今のCPUどうしの総当たり（デッキごとの勝率）。1組×先攻2通り×seeds
 //   node tools/headless/bench.mjs --test '{"real":1}' --seeds 4 強化（dmlog_cpu_flags）を入れたCPU 対 今のCPU。同じ組・同じ種・同じ先攻で、デッキを入れかえて2試合ずつ（デッキの差は打ち消される）
 //   --base '{"x":1}'  くらべる相手のほうの強化　--decks 名前,名前  --opp 名前,名前  --seed 1（種の始まり）  --jobs 4  --look 0（簡単な先読みなし）  --out ファイル  --replay <id>
-//   --rec 盤面を残す　--hook 仕組み.mjs　--hookopt JSON　--chunk 9（1つの Node で続けて打つ数）　--append 前の結果に足す
+//   --half p 片方だけ　--rec 盤面を残す　--hook 仕組み.mjs　--hookopt JSON　--chunk 9（1つの Node で続けて打つ数）　--append 前の結果に足す
 // 誤差のめやす：400試合で±4.9%、800で±3.5%、1600で±2.5%（95%）。
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -36,6 +36,7 @@ else {
     else { const first = (s + k) % 2 ? "a" : "b"; jobs.push({ id: `${s}x${k}p`, seed, first, a: { ...a, ...st(fl), t: 1 }, b: { ...b, ...st(bf) } }, { id: `${s}x${k}q`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(fl), t: 1 } }); }
   }
 }
+if (opt("half")) jobs = jobs.filter((j) => j.id.endsWith(opt("half"))); // --half p：強化したほうが --decks のデッキを使う試合だけ（q＝今のCPUの分は、前に同じ種で測った結果を使いまわす）
 const s0c = has("append") && fs.existsSync(OUT) ? 1 + Math.max(-1, ...fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).ch || 0)) : 0;
 const OPT = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}), ...(opt("hookopt") ? { ho: JSON.parse(opt("hookopt")) } : {}), ...(has("rec") ? { rec: 1 } : {}), ...(has("lab") ? { lab: 1 } : {}), ...(has("miss") ? { miss: 1 } : {}), ...(only ? { only } : {}) };
 const run = (list, on) => new Promise((ok) => {
