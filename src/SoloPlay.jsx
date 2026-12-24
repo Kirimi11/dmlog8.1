@@ -11081,8 +11081,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 frev：召喚して出た時も極限ファイナル革命（ドギラゴン逆・ドギラゴールデンなど）を使う（前は doUse が「出た時」の能力だけ見ていて、召喚では誘発しなかった）
     const frE = opt.auto && mode === "creature" && to === "battle" && !noEnter && !igBy && live.current.z.battle.includes(id) ? frSteps(id, false) : [];
     if (frE.length) extra.push(mkEff(id, name, frE, "frev"));
+    const g0 = [...live.current.z.grave]; // 12-24：唱えた時に墓地にあったカード（呪文の処理中に墓地に置かれたカードは「唱えた時」の対象にしない）
     if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
-    if (mode === "spell") castWatch(id);
+    if (mode === "spell") castWatch(id, g0);
     magPaidRef.current = null;
     strigUsed(id);
   };
@@ -11639,13 +11640,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return { ...e, trigText: `${h.src.mine ? "" : "相手の"}《${h.src.n}》：《${nm}》をマナゾーンのカードをタップせずに${kk && kk.k === "spell" ? "唱えた" : "出した"}ので誘発` };
     });
   };
-  const castWatch = (sid) => {
+  const castWatch = (sid, graveAt = null) => {
     lastCastRef.current = sid;
     lastCastAtRef.current = `${live.current.turn}:${vs ? vsTurnRef.current || "me" : "me"}`;
     if (!opt.auto) return;
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
     queue(s0.z.battle.filter((b) => b !== sid && s0.cards[b].up !== false).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
+    // 12-24：墓地で待つ「自分が呪文を唱えた時、このクリーチャーを自分の墓地から〜」（《堕魔 ヴァイプシュ》など）：唱えた時に墓地にあったカードだけ。呪文の処理が終わったあとに使う
+    { const ga = (graveAt || s0.z.grave).filter((g) => g !== sid && live.current.z.grave.includes(g) && s0.cards[g] && s0.cards[g].c);
+      const ge = ga.map((g) => { const e = effFor(g, "castme"); const st0 = e && e.steps && e.steps[0]; return st0 && st0.k === "if" && st0.c && st0.c.selfIn === "grave" ? e : null; }).filter(Boolean);
+      if (ge.length) queue(ge); }
     if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined, from: s0.cards[sid].uFrom || null, via: viaRef.current[sid] || null }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
   const startFx = (id, mode, force) => {
@@ -14689,7 +14694,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // ステイ・バースト：呪文側を唱えたことを記録に残し（相手の「呪文を唱えた時」にも見える）、唱えた数に数え、「呪文を唱えた時」を待機に入れる
         const sf = spellFaceOf(st.cards[id].c);
         change(`《${(sf && sf.n) || st.cards[id].n}》をステイ・バーストで唱える（バトルゾーンに置いたまま）`, (s) => (s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }));
-        setTimeout(() => castWatch(id), 0);
+        { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); } // 12-24：ステイ・バーストで捨てたカードは唱える前に墓地にある（《堕魔 ヴァイプシュ》で戻せる）
       }
       if (x.to === "cast") return fxNext(x.stay ? stepsFor(id, "spell") : useTrigger(id, x.spellSide, x.side, x.byFx));
       const from = zoneOf(st, id);
@@ -14809,12 +14814,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 400);
     const t1 = setTimeout(() => setSqLong(sqKey), TURN_FORCE_MS);
+    // 12-24：CPU対戦では、CPUが8秒たっても返事をしなければ待たずに続きへ（CPUは考えている間も動き続けるので、返事がないのは処理する効果がない時。人どうしの対戦の待ちは今までどおり）
+    const tc = vs && String(vs.room).startsWith("cpu-") && !cpuMode && !String(sqKey).startsWith("rvo:") ? setTimeout(() => {
+      const cur = fxRef.current;
+      const y = cur && cur.steps && cur.steps[cur.i];
+      if (!(y && y.k === "oppwait" && y.sq === sqKey)) return;
+      const { [sqKey]: _d, ...rest } = sqPendRef.current;
+      sqPendRef.current = isRvKey(sqKey) ? { ...rest, [sqKey]: 1 } : rest;
+      change("CPUの返事がないので、待たずに続きを処理", () => {});
+      fxNext();
+    }, 8000) : null;
     const t2 = setTimeout(() => {
       const cur = fxRef.current;
       const y = cur && cur.steps && cur.steps[cur.i];
       if (y && y.k === "oppwait" && y.sq === sqKey) fxNext();
     }, TURN_ACK_MAX);
-    return () => (clearTimeout(t1), clearTimeout(t2), clearInterval(tw));
+    return () => (clearTimeout(t1), clearTimeout(t2), tc && clearTimeout(tc), clearInterval(tw));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sqKey]);
   // 担当 handes2：置き換えを選ぶまで手札に止めたカードが、効果の中止・破棄などで選ばれないまま残ったら、そのまま捨てる（墓地に置く）
@@ -15181,7 +15196,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (byFx) delete viaRef.current[id];
     else viaRef.current[id] = "S・トリガー";
     if (!byFx) strigUsed(id);
-    if (mode === "spell") setTimeout(() => castWatch(id), 0);
+    if (mode === "spell") { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); }
     // S・トリガーX：クロスギアはジェネレートして、自分のクリーチャーにクロスする（クリーチャーがいれば必ず）
     // 担当 magnum：相手のターンに出した時、相手（ターン・プレイヤー）のマグナムを先に解決し、そのあとで「出た時」（公式Q&A 40280）
     const mh = magHoldRef.current;
