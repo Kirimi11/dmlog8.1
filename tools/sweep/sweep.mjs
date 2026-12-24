@@ -364,6 +364,41 @@ for (const n of names) {
       (r.sf = r.sf || {})[key] = F.n;
     }
   }
+  // 12-24 夜：置き換え（効果で破壊する・動かす）。ONLY=repl：効果で壊したあと、壊したカードがどこにあるか・置き換えの確認が出たかを見る
+  if (ONLY === "repl") {
+    const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）|\([^()]*\)/g, "").replace(/^[^、。]{1,14}[：:−-]/, "").trim());
+    const kill = async (tid) => {
+      S().queue([S().mkEff(base.battle[1], "点検：効果で破壊する", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }])]);
+      for (let i = 0; i < 10; i++) { await tick(80); const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i]; if (st && st.k === "pick" && f.name === "点検：効果で破壊する") { await act(async () => { S().fxDo([tid]); await sleep(20); }); break; } }
+      await tick(300);
+      // 置き換えの「使う」確認：押して進める
+      for (let i = 0; i < 4; i++) { const b = [...el.querySelectorAll("button")].find((b0) => /^(?:使う|置き換える|はい|かわりに.*|手札に戻す)$/.test(b0.textContent.trim())); if (!b) break; await act(async () => { b.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(20); }); await tick(200); }
+      const L0 = S().live.current; return Object.keys(L0.z).find((z) => L0.z[z].includes(tid)) || "gone";
+    };
+    const dRx = /(?:^|、)(?:このクリーチャー|自分の(?:、)?(?:他の)?(.{1,24}?))が破壊される時、(?:墓地に置く)?かわりに/;
+    const dl = ls.find((l) => dRx.test(l));
+    if (dl && isCr(card)) {
+      const subj = (dl.match(dRx) || [])[1];
+      let tid = X;
+      if (subj) { let F = null; try { const f = GL.E.parseFilter(subj); F = list.filter((c0) => /クリーチャー/.test(c0.t || "") && !/進化|サイキック|GR/.test(c0.t || "") && !c0.b && (c0.c || []).length && (c0.r || []).length && (() => { try { return GL.E.matchFilter(f, withText(c0.n), "battle"); } catch { return false; } })())[0]; } catch { /* なし */ } if (F) { HCRP = withText(F.n); tid = base.battle[0]; } }
+      await reset(card, "battle", null);
+      if (/墓地から山札の下/.test(dl)) S().change("点検：墓地を3枚に", (s2) => { for (let i = 0; i < 3; i++) s2.z.grave.push(s2.z.deck.shift()); });
+      await tick(100);
+      const z = await kill(tid);
+      r.t.replD = z; r.e = r.e || {}; r.e.replD = "not grave"; r.replFx = (w.__dmlogSweepLog || []).filter((e) => e.src === X || e.src === tid).map((e) => e.kind); r.replB = [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t0) => t0 && !BTN0.has(t0)).slice(0, 6); HCRP = null;
+    }
+  }
+  // 12-24 夜：置き換え（1枚ずつ）。ONLY=repl2
+  if (ONLY === "repl2") {
+    const tx = allTx2(card);
+    const btns = () => [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t0) => t0 && !BTN0.has(t0)).slice(0, 8);
+    const zn = (id) => { const L0 = S().live.current; return Object.keys(L0.z).find((z) => L0.z[z].includes(id)) || "gone"; };
+    const runFx = async (name, steps, pickId) => { S().queue([S().mkEff(base.battle[1], name, steps)]); for (let i = 0; i < 10; i++) { await tick(80); const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i]; if (st && st.k === "pick" && f.name === name) { await act(async () => { S().fxDo([pickId]); await sleep(20); }); break; } } await tick(300); };
+    if (/唱えた後で墓地に置くかわりにマナゾーンに置いてもよい/.test(tx)) { await reset(card, "battle", null); await act(async () => { S().useCard(spellId, "grave", "spell"); await sleep(20); }); await tick(400); r.t.rSpell = zn(spellId) + "|" + btns().join(","); }
+    if (/シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる/.test(tx)) { await reset(card, "battle", /オーラ/.test(card.t || "") ? { aura: base.battle[0] } : null); const sh = base.shield[0]; await runFx("点検：シールドを墓地へ", [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], sh); r.t.rShield = zn(sh) + "|" + btns().join(","); }
+    if (/バトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(tx)) { await reset(card, "battle", { under: base.deck.slice(0, 2) }); const u = base.deck.slice(0, 2); await runFx("点検：手札に戻す", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "点検" }], X); r.t.rUnder = u.map(zn).join(",") + "|" + btns().join(","); }
+    if (/自分の山札の最後の1枚を引く時、かわりに/.test(tx)) { await reset(card, "battle", null); S().change("点検：山札を1枚に、墓地に呪文", (s2) => { const keep = s2.z.deck.slice(0, 1); s2.z.grave.push(...s2.z.deck.slice(1)); s2.z.deck = keep; s2.z.grave.push(spellId); s2.z.hand = s2.z.hand.filter((b) => b !== spellId); }); await tick(100); S().queue([S().mkEff(base.battle[1], "点検：引く", [{ k: "draw", n: 1, may: false, upTo: false }])]); await tick(600); r.t.rLast = "deck" + S().live.current.z.deck.length + "|" + btns().join(","); }
+  }
   if (ONLY === "rest") {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, ""));
     const nm = (re) => ls.filter((l) => re.test(l) && !/かわりに/.test(l)).length;

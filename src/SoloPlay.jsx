@@ -4483,6 +4483,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const pb = bothBoardP1(s).find((x) => /誰も、?山札以外からカードをシールド化できない/.test(String(x.e || "").normalize("NFKC")));
       if (pb) { s.exlMsg = [...(s.exlMsg || []), `《${pb.n}》の効果で、《${s.cards[id].n}》はシールド化できない`]; return; }
     }
+    // 12-24 tsweep：「自分のシールドが、シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる」（極幻空 ザハ・エルハ）は自分の効果で動かす時にも働く（前は相手の効果の時だけ）
+    if (from === "shield" && to !== "shield" && to !== "hand" && !o.force && opt.auto) {
+      const ZRX = /(?:^|\n)\s*自分のシールドが、?シールドゾーンから手札以外のゾーンに置かれる時、かわりにシールドゾーンにとどまる/;
+      const zh = s.z.battle.find((b) => { const c = s.cards[b]; return c && c.up !== false && c.c && !sIg(c) && ZRX.test(String(c.c.e || "").normalize("NFKC")); });
+      if (zh != null) { s.exlMsg = [...(s.exlMsg || []), `《${s.cards[zh].n}》の効果で、シールドはシールドゾーンにとどまる`]; return; }
+    }
     // 続き5：《キズグイ変怪》「<鬼タイム>自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない」
     if (from === "shield" && to !== "shield" && !o.force && s.atk && s.atk.id != null && s.z.battle.includes(s.atk.id) && s.cards[s.atk.id] && s.cards[s.atk.id].c && !sIg(s.cards[s.atk.id]) && /[<＜]鬼タイム[>＞]自分と相手のシールドの数が合計6つ以下なら、このクリーチャーの攻撃中、自分のカードはシールドゾーンを離れない/.test(String(s.cards[s.atk.id].c.e || "").normalize("NFKC")) && s.z.shield.length + (vs && oppSnapRef.current ? oppZoneN(oppSnapRef.current, "shield") : s.opp || 0) <= 6) {
       s.exlMsg = [...(s.exlMsg || []), `《${s.cards[s.atk.id].n}》の攻撃中なので、《${s.cards[id].up ? s.cards[id].n : "シールド"}》はシールドゾーンを離れない（鬼タイム）`];
