@@ -6,7 +6,6 @@ import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
 import { bzCivs } from "./twin.js"; // 担当 twin
 import { normC5, extra_c5 } from "./c5.js";
-import { freeDrawC4PJ } from "./pJ.js"; // 12-24 環境J
 
 const body = (t) => parseFace(t.endsWith("。") ? t : t + "。", "spell").steps || [];
 const hasMan = (st) => JSON.stringify(st || []).includes('"k":"manual"');
@@ -88,7 +87,6 @@ function extraC4(s, ctx) {
 // → [{ text, how: ""|"notSum"|"free"|"noTap"|"notHand", turn: "me"|"opp"|null, what: "cre"|"elem"|"creTama", max, multi, gtMana: "opp"|"me"|null, body, that, lecost }]
 const HOW = [
   [/^召喚以外の方法で$/, "notSum"],
-  [/^召喚以外の方法で持ち主の手札から$/, "notSumHand"], // 並列 G：星姫械 デネビア
   [/^コストを支払わずに$/, "free"],
   [/^(?:相手の)?マナゾーンのカードをタップせずに$/, "noTap"],
   [/^(?:相手の)?手札以外(?:のどこから(?:でも)?|から)$/, "notHand"],
@@ -100,14 +98,8 @@ export function oppEnterC4(card) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     for (const l0 of String(f.e).normalize("NFKC").split("\n")) {
-      let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").replace(/^相手のターン中に、相手のマナゾーンにあるカードをタップせずに相手のエレメントが出た時、/, "相手のターン中、相手のエレメントがマナゾーンのカードをタップせずに出た時、") /* 並列 G：魔力妖精バーベナ */.replace(/^相手のターン中に、相手のマナゾーンのカードをタップせずに、相手のエレメントが出た時または相手が呪文を唱えた時、/, "相手のターン中、相手のエレメントがマナゾーンのカードをタップせずに出た時、") /* 並列 G：冥土人形ロッカ・マグナム（呪文の分は oppUseWatchers の noTap） */.replace(/([たる])とき、/g, "$1時、").replace(/^相手ターン中、/, "相手のターン中、").replace(/^いずれかのプレイヤーが、?(コストを支払わずに|召喚以外の方法で)クリーチャーを(?:バトルゾーンに)?出した時、/, "相手が$1クリーチャーを出した時、") /* 中途半端の点検 23：キャタピラ親方・マグナム・チュリス（相手の分。自分の分は手で） */.replace(/^((?:相手|自分)のターン(?:中)?に?、?)?相手が、?(コストを支払わずに|召喚以外の方法で|マナゾーンのカードをタップせずに)クリーチャーを(?:バトルゾーンに)?出した時、/, "$1相手のクリーチャーが$2出た時、").replace(/^相手が、?自身のマナゾーン(?:にある|の)カードの枚数よりコスト(?:の|が)大きいクリーチャーを(?:バトルゾーンに)?出した時、/, "相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出た時、").replace(/、そのクリーチャーとこのクリーチャーをバトルさせてもよい。$/, "、このクリーチャーとそのクリーチャーをバトルさせてもよい。").replace(/、相手は(?:そのクリーチャー|それ)を(?:自身の)?山札の(?:一番)?下に置く。$/, "、そのクリーチャーを持ち主の山札の一番下に置く。") /* 中途半端の点検 4：「相手がコストを支払わずにクリーチャーを出した時」などの言い方（ウソと盗みのエンターテイナー・闇鎧亜キング・アルカディアス・爆炎覇龍 ガイフレア・異端流し オニカマス・策士のカルマ シフォン・制御の翼 オリオティス・天翼 クリティブ-1） */.replace(/^相手のクリーチャーが(?:バトルゾーンに)?出た時、それが相手のマナゾーン(にある|の)カードの枚数よりコストが大きいクリーチャーなら、(?:それを|そのクリーチャーを)?/, "相手のマナゾーン$1カードの枚数よりコストが大きい相手のクリーチャーが出た時、そのクリーチャーを").trim(); // 担当 常在2：洗打の妖精
-      l = freeDrawC4PJ(l); // 12-24 環境J：ボン・キゴマイム・邪眼右神デリート（コストを支払わずに出ていたら引く）
-      if (/^ハイパーモード/.test(l)) { if (f === card && card._orig && card.e === card._orig.e) continue; break; } // ハイパーモードの能力（解放している間だけ）は読まない。並列 G：解放中のカード（hyperPair の on：全文）なら読む（朱神のC ガリョウ）
-      // 並列 D：《黒豆だんしゃく》「相手の「このクリーチャーが出た時」で始まる能力を持つクリーチャーが出た時」（etb：実行時に出たカードの文で確かめる）
-      let etb = false;
-      let first = false; // 並列 D：《死滅恐皇グラヴィッツZ》「相手がバトルゾーンに、そのターン最初のクリーチャーを出した時」（実行時に ctx.crBefore で数える）
-      if (/^相手が、?バトルゾーンに、?そのターン最初のクリーチャーを出した時、/.test(l)) (first = true), (l = l.replace(/^相手が、?バトルゾーンに、?そのターン最初のクリーチャーを出した時、/, "相手のクリーチャーが出た時、"));
-      if (/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/.test(l)) (etb = true), (l = l.replace(/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/, "相手のクリーチャーが出た時、"));
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").replace(/([たる])とき、/g, "$1時、").replace(/^相手ターン中、/, "相手のターン中、").replace(/^いずれかのプレイヤーが、?(コストを支払わずに|召喚以外の方法で)クリーチャーを(?:バトルゾーンに)?出した時、/, "相手が$1クリーチャーを出した時、") /* 中途半端の点検 23：キャタピラ親方・マグナム・チュリス（相手の分。自分の分は手で） */.replace(/^((?:相手|自分)のターン(?:中)?に?、?)?相手が、?(コストを支払わずに|召喚以外の方法で|マナゾーンのカードをタップせずに)クリーチャーを(?:バトルゾーンに)?出した時、/, "$1相手のクリーチャーが$2出た時、").replace(/^相手が、?自身のマナゾーン(?:にある|の)カードの枚数よりコスト(?:の|が)大きいクリーチャーを(?:バトルゾーンに)?出した時、/, "相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出た時、").replace(/、そのクリーチャーとこのクリーチャーをバトルさせてもよい。$/, "、このクリーチャーとそのクリーチャーをバトルさせてもよい。").replace(/、相手は(?:そのクリーチャー|それ)を(?:自身の)?山札の(?:一番)?下に置く。$/, "、そのクリーチャーを持ち主の山札の一番下に置く。") /* 中途半端の点検 4：「相手がコストを支払わずにクリーチャーを出した時」などの言い方（ウソと盗みのエンターテイナー・闇鎧亜キング・アルカディアス・爆炎覇龍 ガイフレア・異端流し オニカマス・策士のカルマ シフォン・制御の翼 オリオティス・天翼 クリティブ-1） */.replace(/^相手のクリーチャーが(?:バトルゾーンに)?出た時、それが相手のマナゾーン(にある|の)カードの枚数よりコストが大きいクリーチャーなら、(?:それを|そのクリーチャーを)?/, "相手のマナゾーン$1カードの枚数よりコストが大きい相手のクリーチャーが出た時、そのクリーチャーを").trim(); // 担当 常在2：洗打の妖精
+      if (/^ハイパーモード/.test(l)) break; // ハイパーモードの能力（解放している間だけ）は読まない
       const m = l.match(/^(?:(相手|自分)のターン(?:中)?に?、?)?(?:(相手|自分)のマナゾーン(?:にある|の)カードの枚数よりコストが大きい)?(相手の、?)?(?:コスト(\d+)以下の)?(多色)?(クリーチャー|エレメント)(または、?タマシード)?が、?(.*?)(?:バトルゾーンに)?出た時、(.+)$/);
       if (!m) continue;
       const [, turnW, gtW, oppW, maxW, multiW, whatW, tamaW, howW, rest] = m;
@@ -116,7 +108,7 @@ export function oppEnterC4(card) {
       if (!hw) continue;
       const how = hw[1];
       // 条件のない「相手のクリーチャーが出た時」は本体（oppenter）で読む
-      if (!how && !turnW && !gtW && !maxW && !multiW && !etb && !first) continue;
+      if (!how && !turnW && !gtW && !maxW && !multiW) continue;
       if (whatW === "エレメント" && tamaW) continue;
       let b = rest;
       let that = false;
@@ -128,25 +120,17 @@ export function oppEnterC4(card) {
         b = b.replace(/^(?:その(?:クリーチャー|エレメント)|それ)を、?/, "相手のクリーチャーを1体選び、");
         that = true;
       }
-      // 並列 F：《ツッコミ英雄 マトモくん》「「マナコストはちゃんとはらえよ！」とツッコんでもよい。そうしたら、相手はそれを山札の下に置く」（ツッコむ＝出たクリーチャーを1体まで選ぶ）
-      if (/^「[^」]+」とツッコんでもよい。そうしたら、(?:相手はそれを山札の下に置く|そのクリーチャーを持ち主の山札の一番下に置く)。$/.test(b)) (b = "相手のクリーチャーを1体まで選び、持ち主の山札の下に置く。"), (that = true);
-      // 並列 F：《アクア・バッド》「そのクリーチャーを山札に加えてシャッフルしてもよい。そのクリーチャーが山札に加えられたなら、相手はカードを1枚引く」（1体まで選ぶ＝してもよい）
-      if (that && /^相手のクリーチャーを1体選び、山札に加えてシャッフルしてもよい。そのクリーチャーが山札に加えられたなら、相手はカードを1枚引く。$/.test(b)) b = "相手のクリーチャーを1体まで選び、持ち主の山札に加えてシャッフルする。そうしたら、相手はカードを1枚引く。";
-      if (/^このタマシードを破壊してもよい。/.test(b)) b = b.replace(/^このタマシード/, "このクリーチャー"); // 並列 F：《チッタ・ペロルの冠》（このカードを破壊＝self の墓地へ）
       // 「そのクリーチャー以下のコストのクリーチャー」（アセビ with 9OD-2）：実行時に出たクリーチャーのコストにする
-      // 並列 G：「そのクリーチャーのコスト以下の、光のクリーチャー1体または光のタマシードを1枚、」（星姫械 デネビア）
-      b = b.replace(/^そのクリーチャーのコスト以下の、(光|水|闇|火|自然)のクリーチャー1体または\1のタマシードを1枚、/, "コスト【C4COST】以下の$1のクリーチャーまたはコスト【C4COST】以下の$1のタマシードを1枚、");
-      if (/^自分はカードを1枚引く。その後、そのエレメント以下のコストの/.test(b)) b = b.replace(/^自分はカードを1枚引く。その後、そのエレメント以下のコストの/, "カードを1枚引く。その後、コスト【C4COST】以下の"); // 並列 G：魔力妖精バーベナ
-      const lecost = /そのクリーチャー以下のコストの/.test(b) || b.includes("【C4COST】");
+      const lecost = /そのクリーチャー以下のコストの/.test(b);
       if (lecost) b = b.replace(/そのクリーチャー以下のコストの/, "コスト【C4COST】以下の");
       // 「自分は、相手の山札の上から5枚を墓地に置いてもよい」（ドラグ変怪）
       if (/^自分は、相手の山札の上から(\d+)枚を墓地に置(?:く|いてもよい)。$/.test(b)) continue;
       const skipT = /^ターンの残りを(?:とば|飛ば)してもよい。$/.test(b); // 担当 c（4回目）：相手のターンの残りをとばす（fx/b4.js の skipturn）
-      if (!skipT && /その|それ|ターンの残り/.test(b.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, "").replace(/。その後、/g, "。").replace(/^自分の山札の上から1枚(?:目)?を表向きにする。それが[^。]+なら出す。それ以外なら山札の下に置く。$/, ""))) continue; // 並列 G：「その後」・表向きにした1枚（ガリョウ）はよい
-      const st = body(b.replace(/【C4COST】/g, "99"));
+      if (!skipT && /その|それ|ターンの残り/.test(b.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, ""))) continue;
+      const st = body(b.replace("【C4COST】", "99"));
       if (!st.length || hasMan(st) || st.some((y) => y.k === "opp" || (y.k === "ask" && !skipT))) continue;
       if (that && !(st[0].k === "oact" && st[0].who === "me" && st[0].zone === "battle" && st[0].n === 1)) continue;
-      out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, lecost, ...(etb ? { etb } : {}), ...(first ? { first } : {}) });
+      out.push({ text: l, how, turn: turnW === "相手" ? "opp" : turnW === "自分" ? "me" : null, what: tamaW ? "creTama" : whatW === "エレメント" ? "elem" : "cre", max: maxW ? +maxW : null, multi: !!multiW, gtMana: gtW === "相手" ? "opp" : gtW === "自分" ? "me" : null, body: b, that, lecost });
     }
   }
   return out;
@@ -188,7 +172,6 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
   const logs = (Array.isArray(snap.log) ? snap.log : []).filter((x) => x && !seen.has(x.i)).map((x) => String(x.l || ""));
   const tops = (snap.battle || []).map((x) => x && x.n).filter(Boolean);
   const oppMana = (snap.mana || []).length;
-  let crSeenD = 0; // 並列 D
   for (const e of ent) {
     if (!tops.includes(e.n)) continue; // 進化の下などに置かれたカードは「出た」に数えない
     const oc = ctx.findCard ? ctx.findCard(e.n) : null;
@@ -196,7 +179,6 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
     const faces = [oc, ...(oc.b || [])];
     const isCre = faces.some((f) => /クリーチャー/.test(f.t || ""));
     const isTama = faces.some((f) => /タマシード/.test(f.t || ""));
-    const crNo = isCre ? crSeenD++ : -1; // 並列 D：このターンに相手が出したクリーチャーの何体目か（ctx.crBefore：前の変化までの数）
     const cost = parseInt(oc.k, 10);
     const how = enterHowC4(e.n, e.from, logs);
     for (const me of ctx.mine || []) {
@@ -205,17 +187,14 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.what === "creTama" && !isCre && !isTama) continue;
         if (d.turn && (d.turn === "opp") !== !!ctx.oppTurn) continue;
         if (d.max != null && !(cost <= d.max)) continue;
-        if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
-        if (d.etb && !faces.some((f) => /クリーチャー/.test(f.t || "") && String(f.e || "").normalize("NFKC").split("\n").some((x) => /^\s*(?:[■●]\s*)?このクリーチャーが(?:バトルゾーンに)?出た時/.test(x)))) continue; // 並列 D：黒豆だんしゃく
         if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
         if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;
         if (d.how === "notSum" && how.summoned) continue;
-        if (d.how === "notSumHand" && (how.summoned || !how.fromHand)) continue; // 並列 G
         if (d.how === "free" && !how.free) continue;
         if (d.how === "noTap" && !how.noTap) continue;
         if (d.how === "notHand" && how.fromHand) continue;
         if (d.lecost && isNaN(cost)) continue;
-        let steps = body(d.body.replace(/【C4COST】/g, String(cost)));
+        let steps = body(d.body.replace("【C4COST】", String(cost)));
         if (!steps.length || hasMan(steps)) continue;
         if (d.that) {
           const y = steps[0];
@@ -225,7 +204,6 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
       }
     }
   }
-  if (ctx) ctx.crN = crSeenD; // 並列 D：相手が出したクリーチャーの数（SoloPlay が次の crBefore に足す）
   return out;
 }
 
@@ -301,20 +279,15 @@ export function oppAtkC4(card) {
     if (!f0 || !f0.e || !/クリーチャー|タマシード|クロスギア|フィールド/.test(f0.t || "")) continue;
     for (const l0 of String(f0.e).normalize("NFKC").split("\n")) {
       let l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
-      l = l.replace(/^エイリアンが攻撃する時、/, "相手のエイリアン・クリーチャーが攻撃する時、"); // 並列 D：《ザビメテウス・武者・BLACK》「エイリアンが攻撃する時」は相手のエイリアンも（自分のは s5 の normS5 → allyAtkWatchers）
       // 中途半端の点検 7：「相手のクリーチャーが、出たターンに攻撃する時」（試練の大地ダン・ティラン・走らせぬ者 カエランコ）
       let newOnly = false, that = false;
       l = l.replace(/^相手のクリーチャーが、?(?:バトルゾーンに)?出たターンに攻撃する時、/, () => ((newOnly = true), "相手のクリーチャーが攻撃する時、"));
-      if (newOnly) l = l.replace(/、このクリーチャーとバトルさせてもよい。$/, () => ((that = true), "、相手のクリーチャーを1体選んでもよい。このクリーチャーとそのクリーチャーをバトルさせる。")); // 手が空いた時の点検 A：瓜割の超人（攻撃しているクリーチャーとバトル）
       if (newOnly) l = l.replace(/、相手はそのクリーチャーを自身のマナゾーンに置く。$/, () => ((that = true), "、相手のクリーチャーを1体選び、持ち主のマナゾーンに置く。")).replace(/、自分はカードを(\d+)枚引いてもよい。$/, "、カードを$1枚引いてもよい。");
-      // 並列 F：《偽りの星夜ライス・シャワー》「光以外のエンジェル・コマンドが攻撃する時」の相手のほう（自分のほうは s5 の normS5 → allyAtkWatchers）
-      l = l.replace(/^光以外のエンジェル・コマンドが攻撃する時、(自分のシールドをひとつ自分の墓地に置いてもよい。そうした場合、相手のクリーチャー1体と、)そのクリーチャーと(同じ名前を持つ相手のクリーチャーをすべて破壊する。)$/, "相手の光以外のエンジェル・コマンド・クリーチャーが攻撃する時、自分のシールドをひとつ自分の墓地に置いてもよい。そうした場合、相手のクリーチャーを1体破壊し、破壊したクリーチャーと$2");
       const m = l.match(/^相手の、?([^、。「」]{0,20}?)クリーチャーが(?:(自分|自分のクリーチャー|自分または自分のクリーチャー)を)?攻撃する時、(.+)$/);
       if (!m) continue;
       const [, w0, tg, rest] = m;
       if (!w0 && !newOnly && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
-      if (newOnly && !w0 && !tg && /^その攻撃の後、そのクリーチャーを破壊する。?$/.test(rest)) { out.push({ text: l, f: {}, target: null, steps: [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }], newOnly }); continue; } // 手が空いた時の点検 A：落下男（相手の画面の「攻撃の後」の予約に入れてもらう）
-      if (/その|それ|可能なら|中止/.test(that ? rest.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, "") : rest)) continue;
+      if (/その|それ|可能なら|中止/.test(rest)) continue;
       let f = {};
       if (w0) {
         f = parseFilterC4(w0.replace(/の$/, "") + "クリーチャー");

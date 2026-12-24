@@ -266,7 +266,7 @@ export function allyBrkC5(s0) {
     if (!c || !c.up || !c.c || (c.seal || []).length) return;
     for (const f of [c.c, ...(c.c.b || [])]) {
       for (const l0 of String((f && f.e) || "").normalize("NFKC").split("\n")) {
-        const m = l0.replace(/^\s*[■●]\s*/, "").trim().replace(/^覚醒[:：]\s*/, "") /* 並列 D：オンセン・ガロウズ */.match(/^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、(.+)$/);
+        const m = l0.replace(/^\s*[■●]\s*/, "").trim().match(/^自分のクリーチャーが(?:相手の)?シールドをブレイクした時、(.+)$/);
         if (!m || /その|それ/.test(m[1])) continue;
         const st = body(m[1].replace(/^自分は、?/, ""));
         if (!st.length || hasMan(st) || st.some((y) => y.k === "ask" || y.k === "opp")) continue;

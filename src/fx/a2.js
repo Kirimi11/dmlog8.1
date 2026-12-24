@@ -133,7 +133,7 @@ export function eqAtkWatchers(card) {
   if (!card || !card.e || !/クロスギア|ウエポン/.test(card.t || "")) return [];
   const ls = cleanText(String(card.e).normalize("NFKC").replace(/その攻撃の終わりまで、そのクリーチャーに「([^」]+)」を与えてもよい/g, "その攻撃の終わりまで、そのクリーチャーは「$1」を得てもよい")) // 中途半端の点検 3：超銀河剣 THE FINAL
     .split("\n")
-    .map((x) => x.trim().replace(/^シールド・プラス\s*[−\-―ー]\s*/, "")) // 中途半端の点検 C：《装刃 レオ・インパクト》「シールド・プラス−これをクロスしたクリーチャーが攻撃する時、〜」
+    .map((x) => x.trim())
     .filter((x) => EQ_ATK.test(x));
   if (!ls.length) return [];
   const out = [];

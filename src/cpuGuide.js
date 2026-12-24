@@ -8,7 +8,6 @@
 // ・Google の決まりにより、検索で調べた答えを見せるときは「Google 検索の候補」（searchEntryPoint）も見せる（CpuDeckTeach.jsx）。
 import { readGeminiKey, readGeminiUsage, bumpGeminiUsage, GEMINI_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
 import { deckKeyOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
-import { LOOP_RECIPES } from "./data/loopRecipes.js"; // 担当 looprec：環境のループデッキの手順
 import TT_GUIDES from "./data/toptierGuides.js"; // 担当 cpurl：TopTier（YouTube）のデッキ解説から自分の言葉でまとめた回し方（docs/features/cpu-toptier.md）
 
 export const GUIDE_KEY = "dmlog_cpu_guide";
@@ -195,88 +194,6 @@ export function slimGuide(g, mode = "slim") {
   const want = mode === "slim" ? Object.fromEntries(Object.entries(g.want || {}).filter(([n]) => fin.has(n))) : {};
   return { ...g, roles: mode === "text" ? {} : roles, want, loop: mode === "text" ? [] : g.loop };
 }
-// ---- ループ（2026-12-23 ユーザー指示「環境デッキにループがある場合はそれを学習してサンプルリストとして保存するようにして、
-// リストが一致しなくてもループできる場合はループも目指せるように改善して」）----
-const front = (n) => String(n || "").split("／")[0].trim();
-// 知っているループ：TopTier のまとめ（カード名の手順だけ。文の手順は使わない）と、学んだ解説記事の要約、今週のサンプルに付けたループ
-// → [{ arch, loop: [カード名], src }]
-export function knownLoops(guides = TT_GUIDES, learned = null, samples = null, recipes = LOOP_RECIPES) {
-  // 担当 looprec：手順の確かなループ（loopRecipes.js の cpu:true）を先に入れる（同じ長さなら先のものを使う）
-  const out = (recipes || []).filter((r) => r.cpu).map((r) => ({ arch: r.arch, loop: r.pieces, src: "手順のわかった", rid: r.id }));
-  (guides || []).forEach((g) => {
-    const known = new Set([...Object.keys(g.roles || {}), ...(g.key || []), ...(g.mulligan || []), ...(g.turns || []).flatMap((t) => t.cards || [])].map(front));
-    const pieces = uniq((g.loop || []).filter((x) => known.has(front(x))));
-    if (pieces.length >= 2) out.push({ arch: g.arch, loop: pieces, src: "TopTier の動画" });
-  });
-  let L = learned;
-  if (!L) {
-    try {
-      L = loadGuides();
-    } catch {
-      L = {};
-    }
-  }
-  Object.values(L || {}).forEach((r) => {
-    const lp = r && r.ok && r.sum && Array.isArray(r.sum.loop) ? r.sum.loop : [];
-    if (lp.length >= 2 && !/（ループ）$/.test(r.arch || "")) out.push({ arch: String(r.arch || "").replace(/（TopTier）$/, ""), loop: lp, src: "解説記事" });
-  });
-  let S = samples;
-  if (!S) {
-    try {
-      S = (JSON.parse(localStorage.getItem("dmlog_tier_samples") || "null") || {}).decks || [];
-    } catch {
-      S = [];
-    }
-  }
-  // 見せるだけのループ（大きいターン・部品だけ。loopCpu:false）は CPU に入れない
-  (S || []).forEach((d) => d && Array.isArray(d.loop) && d.loop.length >= 2 && d.loopCpu !== false && out.push({ arch: d.archetype || d.name, loop: d.loop, src: d.loopSrc || "サンプル" }));
-  return out;
-}
-// このデッキでできるループ：部品がすべてデッキにあるループのうち、いちばん長いもの。名前はデッキの表記にそろえる。→ { arch, loop, src } か null
-export function loopFor(names, loops = knownLoops()) {
-  const byFront = new Map((names || []).map((n) => [front(n), n]));
-  let best = null;
-  (loops || []).forEach((l) => {
-    const pieces = l.loop.map((x) => byFront.get(front(x)));
-    if (pieces.length < 2 || pieces.some((x) => !x)) return;
-    if (!best || pieces.length > best.loop.length) best = { arch: l.arch, loop: uniq(pieces), src: l.src };
-  });
-  return best;
-}
-// 担当 looprec：このデッキに部品がそろうループの手順（loopRecipes.js）。部品がすべてある中でいちばん部品の多いもの。
-// opt.cpu：CPU に入れてよいもの（cpu:true）だけ。opt.match：そのデッキのリスト（部品のほかの core の半分以上がある）だけ。
-// → { id, arch, loop（デッキの表記の部品）, steps, fin, kind, sure, cpu, src, match } か null
-export function recipeFor(names, opt = {}, recipes = LOOP_RECIPES) {
-  const byFront = new Map((names || []).map((n) => [front(n), n]));
-  let best = null;
-  (recipes || []).forEach((r) => {
-    if (opt.cpu && !r.cpu) return;
-    const pieces = r.pieces.map((x) => byFront.get(front(x)));
-    if (pieces.length < 2 || pieces.some((x) => !x)) return;
-    const pset = new Set(r.pieces.map(front));
-    const core = (r.core || []).filter((x) => !pset.has(front(x))); // 部品のほかの、そのデッキらしいカード
-    const match = core.length ? core.filter((x) => byFront.has(front(x))).length * 2 >= core.length : true;
-    if (opt.match && !match) return;
-    if (!best || pieces.length > best.loop.length) best = { id: r.id, arch: r.arch, loop: uniq(pieces), steps: r.steps || [], fin: r.fin || "", kind: r.kind, sure: r.sure, cpu: !!r.cpu, src: r.src || [], match };
-  });
-  return best;
-}
-// 「リストが違ってもループを狙う」は、改善の提案で「入れる」にした時だけ（cpuPropose.js の kind "looproute"）
-export function loopRouteOn() {
-  try {
-    return (JSON.parse(localStorage.getItem("dmlog_cpu_proposals") || "[]") || []).some((p) => p && p.kind === "looproute" && p.st === "adopted");
-  } catch {
-    return false;
-  }
-}
-export const LOOP_PROPOSAL = {
-  key: "looproute:v1",
-  kind: "looproute",
-  title: "リストがちがっても、ループの部品がそろったデッキではループを狙う",
-  why: "いまは、TopTier の動画のまとめとほぼ同じリストのデッキにしかループの手順が入りません。部品（例：創世竜 Drache der'Zen 2体・轟廻！グランドスラム・スコーピオン・アトランティスの海幻・パーリ騎士の心絵・グレートブルーの海幻・アルカディア・スパーク）がそろっていれば、ほかのカードがちがってもループを目指すようにします。",
-  ev: "",
-};
-
 const busy = new Set();
 // このデッキの回し方を学ぶ（まだなら1回だけ）。deck：{ name, archetype, cards: [{ n, q }] か [[n, q]] }。
 // opt.force：前に失敗・見つからなかったデッキも聞き直す（デッキの欄のボタン）。返り値：保存した記録か null（聞かなかった）
@@ -290,33 +207,14 @@ export async function learnGuide(deck, opt = {}) {
   if (busy.has(k)) return null;
   // 担当 cpurl：TopTier の動画のまとめに合うデッキは、それを使う（Gemini に聞かない）。学び直すボタン（force）でも同じ
   const bg = builtinGuide(names);
-  // 担当 looprec：そのデッキのリストで、手順の確かなループの部品がそろう時は、そのループをいつも入れる（TopTier のまとめのループより優先）
-  const rc = recipeFor(names, { cpu: true, match: true });
   if (bg) {
-    const g = slimGuide(parseGuide(JSON.stringify(rc ? { ...bg, loop: rc.loop } : bg), names), (globalThis.__ttGuideMode) || "slim");
+    const g = slimGuide(parseGuide(JSON.stringify(bg), names), (globalThis.__ttGuideMode) || "slim");
     if (g && !g.none) {
       const arch = `${bg.arch}（TopTier）`; // g は slimGuide 済み（none は parseGuide の段階で落ちる）
       const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [{ t: `TopTier の動画（${bg.date || ""}）`, u: `https://www.youtube.com/watch?v=${bg.video}` }], sugg: "", q: [], tt: bg.video };
       const t = guideTeach(g, arch);
       t.text = t.text.replace(/^解説記事の要約/, "TopTier の動画のまとめ");
       rec.tid = t.id;
-      editDeckTeach(names, (l) => [...l.filter((x) => x.src !== "guide"), t]);
-      const a2 = loadGuides();
-      a2[k] = rec;
-      saveGuides(a2);
-      return rec;
-    }
-  }
-  // リストは合わないが、知っているループの部品がそろっている：ループの手順だけ入れる（改善の提案で入れた時だけ）。
-  // 担当 looprec：そのデッキのリスト（rc）なら、提案がなくても手順の確かなループを入れる
-  {
-    const lp = rc ? { arch: rc.arch, loop: rc.loop, src: "手順のわかった" } : loopRouteOn() ? loopFor(names) : null;
-    if (lp) {
-      const g = parseGuide(JSON.stringify({ loop: lp.loop }), names);
-      const arch = `${lp.arch}（ループ）`;
-      const t = guideTeach(g, arch);
-      t.text = t.text.replace(/^解説記事の要約/, /のわかった$/.test(lp.src) ? `${lp.src}ループ` : `${lp.src}のループ`);
-      const rec = { at: Date.now(), arch, names: names.slice(0, 60), ok: true, sum: g, src: [], sugg: "", q: [], tid: t.id };
       editDeckTeach(names, (l) => [...l.filter((x) => x.src !== "guide"), t]);
       const a2 = loadGuides();
       a2[k] = rec;

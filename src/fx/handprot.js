@@ -24,8 +24,6 @@ export function strigBans(card) {
       const t = s.match(/^このクリーチャーがタップされている時、(自分|相手)は呪文の「S・トリガー」(?:能力)?を使えない$/);
       if (t) out.push({ who: t[1] === "自分" ? "me" : "opp", all: false, tapped: true, spell: true });
       // 中途半端の点検 28：「自分の光ではないカードの「S・トリガー」は使えない」（赤攻銀 アサラーム）
-      // 並列 G：「相手は、自身のシールドゾーンにある表向きのカードを手札に加える時、その「S・トリガー」を使えない」（聖板龍 ジークシュトルツ）
-      if (/^相手は、?自身のシールドゾーンにある表向きのカードを手札に加える時、その「S・トリガー」(?:能力)?を使えない$/.test(s)) out.push({ who: "opp", all: false, faceUp: true });
       const nc = s.match(/^自分の(光|水|闇|火|自然)ではないカードの「S・トリガー」は使えない$/);
       if (nc) out.push({ who: "me", all: false, notCiv: nc[1] });
     }

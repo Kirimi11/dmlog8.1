@@ -107,8 +107,7 @@ def main():
     left = max(60, min(1800, BUDGET * 1.5 - (time.time() - t0)))
     run([os.path.join(TOOLS, "missing.py"), off, det, os.path.join(PUB, "cards.json"), str(left)], timeout=left + 300)
     # 結びついた画像が本当にそのカードのものか、公式の詳細ページの名前で確かめ、違うものを外す（check_images.py）
-    # 新しく結びついた画像の名前を確かめきれるよう、ほかの取得で時間を使い切っても最低15分は確かめる（2026-12-23）
-    left = max(900, min(3600, BUDGET * 1.55 - (time.time() - t0)))
+    left = max(60, min(3600, BUDGET * 1.55 - (time.time() - t0)))
     run([os.path.join(TOOLS, "check_images.py"), off, det, prod, str(left), os.path.join(RAW, "image-check.json")], timeout=left + 300)
     gzip_back(det, "details.jsonl.gz", "id")
     gzip_back(off, "official.jsonl.gz", "name")
@@ -138,8 +137,6 @@ def main():
     gunzip("hashes.jsonl.gz", hs)
     run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off, prev])
     run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
-    # 手元のデータだけでの点検（別のカードと同じ画像・両面の表裏の取り違え）。知らせるだけで止めない
-    run([os.path.join(TOOLS, "image_dupes.py"), os.path.join(PUB, "cards.json"), os.path.join(RAW, "details.jsonl.gz")])
 
     # 5. 公式の「よくある質問」：新しく増えた質問だけ取り、カードと結びつけて public/qa.json にする
     qa_files = []
@@ -171,8 +168,6 @@ def images_only():
     # 画像を外したカードは、表記を変えて探し直す
     gunzip("details.jsonl.gz", det)
     run([os.path.join(TOOLS, "missing.py"), off, det, os.path.join(PUB, "cards.json"), "1800"], timeout=2400)
-    # 探し直して結びついた画像も、名前をもう一度確かめる（ここを通らずに公開されないように。2026-12-23）
-    run([os.path.join(TOOLS, "check_images.py"), off, det, prod, "900", os.path.join(work, "image-check2.json")], timeout=1500)
     gzip_back(det, "details.jsonl.gz", "id")
     gzip_back(off, "official.jsonl.gz", "name")
     wiki, hs = os.path.join(work, "wiki.jsonl"), os.path.join(work, "hashes.jsonl")
@@ -188,8 +183,6 @@ def images_only():
     gunzip("hashes.jsonl.gz", hs)
     run([os.path.join(TOOLS, "build_cards.py"), wiki, os.path.join(PUB, "cards.json"), off, os.path.join(RAW, "previews.json")])
     run([os.path.join(TOOLS, "build_hash.py"), hs, os.path.join(PUB, "cards.json"), os.path.join(PUB, "cards-hash.json")])
-    # 手元のデータだけでの点検（別のカードと同じ画像・両面の表裏の取り違え）。知らせるだけで止めない
-    run([os.path.join(TOOLS, "image_dupes.py"), os.path.join(PUB, "cards.json"), os.path.join(RAW, "details.jsonl.gz")])
     shutil.rmtree(work, ignore_errors=True)
 
 

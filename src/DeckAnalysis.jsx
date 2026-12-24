@@ -1,7 +1,7 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
-import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
+import { CardImage, CardZoom, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
 import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
 import SoloPlay from "./SoloPlay.jsx";
 import { deckHints } from "./deckTools.js";
@@ -30,8 +30,8 @@ function Btn({ children, onClick, P, primary }) {
 
 // ---------- 初手ドロー ----------
 function DrawSim({ main, gr, P, onZoom }) {
-  const pile = useMemo(() => main.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#${i}`, ai: i }))), [main]);
-  const grPile = useMemo(() => gr.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#gr${i}`, ai: i }))), [gr]);
+  const pile = useMemo(() => main.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#${i}` }))), [main]);
+  const grPile = useMemo(() => gr.flatMap((x) => Array.from({ length: x.q }, (_, i) => ({ ...x, key: `${x.n}#gr${i}` }))), [gr]);
   const deal = () => ({ deck: shuffle(pile), drawn: 0, open: {}, gr: shuffle(grPile), grN: 0 });
   const [st, setSt] = useState(deal);
   if (pile.length < 10) return <div style={{ padding: 16, fontSize: 13, color: P.sub }}>メインデッキに10枚以上入れると試せます。</div>;
@@ -40,7 +40,7 @@ function DrawSim({ main, gr, P, onZoom }) {
   const left = st.deck.length - 10 - st.drawn;
   const card = (x, w = 64) => (
     <div key={x.key} style={{ flexShrink: 0 }}>
-      <CardImage card={x.c} name={x.n} img={x.c ? copyArt(x.c, x, x.ai || 0) : undefined} width={w} onClick={() => onZoom({ ...x, img: x.c ? copyArt(x.c, x, x.ai || 0) : undefined })} />
+      <CardImage card={x.c} name={x.n} width={w} onClick={() => onZoom(x)} />
     </div>
   );
   return (
@@ -104,7 +104,7 @@ function FirstMove({ main, starters, setStarters, P }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(58px, 1fr))", gap: 6 }}>
         {main.map((x) => (
           <div key={x.n} onClick={() => toggle(x.n)} style={{ position: "relative", cursor: "pointer", opacity: sel.has(x.n) ? 1 : 0.45 }}>
-            <CardImage card={x.c} name={x.n} img={x.c ? copyArt(x.c, x, 0) : undefined} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: sel.has(x.n) ? `3px solid ${P.accent}` : "none" }} />
+            <CardImage card={x.c} name={x.n} width={58} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: sel.has(x.n) ? `3px solid ${P.accent}` : "none" }} />
             <span style={{ position: "absolute", right: 2, bottom: 2, padding: "0 5px", borderRadius: 8, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 10.5, fontWeight: 700 }}>×{x.q}</span>
           </div>
         ))}
@@ -178,7 +178,7 @@ function CardOdds({ main, total, P }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(44px, 1fr))", gap: 4 }}>
         {main.map((r) => (
           <div key={r.n} data-odds-card={r.n} onClick={() => setPick(pick === r.n ? "" : r.n)} style={{ position: "relative", cursor: "pointer", opacity: !pick || pick === r.n ? 1 : 0.45 }}>
-            <CardImage card={r.c} name={r.n} img={r.c ? copyArt(r.c, r, 0) : undefined} width={44} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: pick === r.n ? `3px solid ${P.accent}` : "none" }} />
+            <CardImage card={r.c} name={r.n} width={44} style={{ width: "100%", height: "auto", aspectRatio: "5 / 7", outline: pick === r.n ? `3px solid ${P.accent}` : "none" }} />
             <span style={{ position: "absolute", right: 1, bottom: 1, padding: "0 4px", borderRadius: 7, background: "rgba(0,0,0,.75)", color: "#fff", fontSize: 9.5, fontWeight: 700 }}>×{r.q}</span>
           </div>
         ))}
@@ -384,7 +384,7 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
         {tab === "first" && <FirstMove main={main} starters={starters} setStarters={setStarters} P={P} />}
         {tab === "stats" && <Analysis main={main} P={P} />}
       </div>
-      {zoom && <CardZoom card={zoom.c} name={zoom.n} img={zoom.img || (zoom.c ? copyArt(zoom.c, zoom, 0) : undefined)} onClose={() => setZoom(null)} />}
+      {zoom && <CardZoom card={zoom.c} name={zoom.n} onClose={() => setZoom(null)} />}
     </div>
   );
 }

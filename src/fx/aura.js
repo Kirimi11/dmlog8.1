@@ -70,7 +70,7 @@ const withCount = (body, ctx) => {
     if (n < +cm[1]) return null;
     b = cm[2];
   }
-  const pm = b.match(/^(.*?)(?:それ|その|この|これを付けた)(?:クリーチャー)?に付いて(?:いる|いた)(他の)?オーラ(?:1枚|1つ)につき(?:1回)?、?(.+)$/); // 並列 G：「付いていた」（罪修羅ジェリ奪カギュラ）も
+  const pm = b.match(/^(.*?)(?:それ|その|この|これを付けた)(?:クリーチャー)?に付いている(他の)?オーラ(?:1枚|1つ)につき(?:1回)?、?(.+)$/);
   if (pm) {
     if (n == null) return b;
     const k = Math.max(0, n - (pm[2] ? 1 : 0));
@@ -78,7 +78,6 @@ const withCount = (body, ctx) => {
     let rest = pm[3];
     // 「GR召喚する」（1回）→「GR召喚をk回する」
     if (/^GR召喚する。?$/.test(rest)) rest = `GR召喚を${k}回する。`;
-    else if (/^自分はカードを1枚引き、相手は自身の手札を1枚選んで捨てる。?$/.test(rest)) rest = `カードを${k}枚引く。相手は自身の手札を${k}枚選んで捨てる。`; // 並列 G：罪修羅ジェリ奪カギュラ（両方の数をかける）
     else rest = rest.replace(/([-+]?)(\d+)(枚|体|回|つ)/, (_, s, d, u) => `${s}${+d * k}${u}`);
     b = `${pm[1]}${rest}`;
   }
@@ -148,16 +147,6 @@ export function auraTrig(c, kind, ctx = {}) {
     if (wm) return void out.push({ text: l, steps: [{ k: "auramove", to: wm[1] === "手札" ? "hand" : "mana", text: body }], self: true });
     if (kind === "leave" && /^このオーラを自分の他のGRクリーチャーに付けてもよい。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付ける自分の他のGRクリーチャー" }], self: false }); // 続き14：時卍龍 ミラダゲンム
     if (kind === "atkend" && /^それに付いている他のオーラ1枚につき、GR召喚を1回する。その後、こうして召喚したGRクリーチャーにそのオーラを付ける。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "aurasplit", text: "付いている他のオーラ1枚につきGR召喚し、それぞれにそのオーラを付け替える" }], self: false }); // 続き14：ΦΦΝ ユリアンラウド（SoloPlay の aurasplit）
-    // 並列 G：「〜。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい」（Code：1059 の DL-Sys）：前の文を読み、付け替えを足す（leave の付け替えと同じ auraself）
-    if (kind === "atkend" && /。その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(body)) {
-      const st3 = parseAura(body, opts).filter((y) => !(y.k === "manual" && /^その後、このオーラを自分の他のGRクリーチャー1体に付けてもよい。?$/.test(y.text || "")));
-      if (st3.length && !st3.some((y) => y.k === "manual")) return void out.push({ text: l, steps: [...st3, { k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "auraself", f: { type: "クリーチャー", word: "GR" }, cond: "このオーラを付け替える、自分の他のGRクリーチャー" }], self: false });
-    }
-    // 並列 G：「その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。その中から、コスト6以下のオーラをすべてバトルゾーンに出す。残りを〜山札の一番下に置く」（極幻星 ジュデ・ルーカ）
-    if (kind === "atkend" && /^その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。その中から、/.test(body)) {
-      const st2 = parseAura(body.replace(/^その攻撃中にブレイクしたシールド1つにつき、自分の山札の上から1枚目を表向きにする。/, "自分の山札の上から1枚目を表向きにする。"), opts);
-      if (st2.length > 1 && st2[0].k === "look" && !st2.some((y) => y.k === "manual")) return void out.push({ text: l, steps: [{ k: "rep", by: "atkbrk", g: 94361, arg: "1", sum: true, text: "この攻撃中にブレイクしたシールド1つにつき1枚" }, { ...st2[0], open: true, rg: 94361 }, ...st2.slice(1)], self: false });
-    }
     if (kind === "atkend" && /^その攻撃中にブレイクしたシールド1つにつきカードを1枚引く。?$/.test(body)) return void out.push({ text: l, steps: [{ k: "rep", by: "atkbrk", g: 94360, arg: "1", text: "この攻撃中にブレイクしたシールド1つにつき1回" }, { k: "draw", n: 1, may: false, upTo: false, rg: 94360 }], self: false }); // 436：極幻罪 バグ・アード（付いているクリーチャーのブレイク数）
     // 「そのクリーチャー」は付いているクリーチャー。ただし「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー
     const picked = /(?:相手|自分)の[^。]*?を\d+体(?:まで)?選(?:ぶ|び)/.test(body);
