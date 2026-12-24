@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 入口の移動（claude/cpu-teach-entries・cpu-real の上・未公開 12-24）
+- 12-24 CPUの自己対戦（改善の提案）と CSシミュレーターの入口を、設定の「持ち主だけ」からデッキの「CPUに教える」へ移した（見える条件は trainOk のまま。設定からは消した）。デッキの画面では裏の自己対戦が休む決まりなので、この2つを開いている間だけ bgScreen="decktool" にして休ませない（閉じてデッキの画面にいる間は、前と同じく休む）。確認：tools/screens の3役・screens/cssim/selfnow/owner-latest/unlock。残り：公開前のビルド・全テスト・iPhone の見た目。
+
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
 - 12-24 夜 提案3件（flag cost/swap/first/fxsel・decl・guide）。3つとも入れて今のCPUに288試合184勝104敗。自己対戦（cpuSelfReal.js）を本物の処理に。相性の記録は提案を入れると測り直し（benchFresh）。先読み・学習・デッキ別調整・相手の番に考えるは効果なしで不採用。main d850421・cpu-proposal-1・fix-queen-lupia を取りこみずみ。残り：ビルド・全テスト・画面。
 - 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md
