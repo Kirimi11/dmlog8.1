@@ -75,7 +75,7 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
 {
   const e = s4Repl(F("身代わり人形トレント"))[0];
   ok(!e.dest && parseBody(s4CostText(e.cost))[0].k === "self" && !s7Repl(F("身代わり人形トレント")).length && s4Repl(F("ゲイルマッチ・ビートル"))[0].cost && s4Repl(F("優雪妖精バケット・バケコ"))[0].cost, "身代わり：書いてあるカードが動く");
-  ok(s4Repl(F("オブラディ・ホーネット"))[0].dest.to === "mana", "自分自身の行き先はそのまま");
+  ok(s4Repl(F("散華の用心棒"))[0].dest.to === "mana", "自分自身の行き先はそのまま");
   const r = reducersOf(F("ノワー・ルピア"))[0];
   ok(G.redExtraGB(r, 7, 2).red === 2 && G.redExtraGB(r, 5, 1).red === 1 && G.redExtraGB(r, 6, 5).red === 1 && G.redExtraGB({ n: 3, text: "x" }, 5, 1).red === 3, "ノワー・ルピア");
   ok(G.auraRedGB(F("接続 CS-20")) && staticBuffs(F("“E-闘”ララッタ"))[0].kws.includes("パワーアタッカー+5000"), "CS-20・E-闘");
