@@ -22,6 +22,7 @@ import { knownDecks } from "./cpu.js"; // 担当 cpumeta
 import { loadTier } from "./tierSamples.js";
 import { loadRL, saveRL, ensureRL, rlOpt, rlLearnGame } from "./cpuRL.js"; // 担当 cpurl：CPUのAI（学習したモデル）
 import { consultGemini, consultLethal, consultManual, hardSpot, hardLethal, GEM_PER_GAME, GEM_TIMEOUT } from "./cpuGemini.js"; // 担当 cpurl：迷ったときに Gemini に聞く
+import { realLookWhen, fxLookOpts, mergeReal, better, REAL_MARGIN } from "./headless/when.js"; // 本物の処理の先読みを使う場面
 import { askLook, LOOK_K, LOOK_N, LOOK_MS } from "./cpuLookBg.js"; // 担当 cpurl：先読み（Web Worker で試しに打ってみる）
 import { loopCombos, cpuLoopTimes } from "./cpuLoop.js"; // 担当 cpurl：ループの部品をそろえる・ループで決める
 import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
@@ -16272,6 +16273,36 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 担当 sousei：創世竜ループの選択（src/cpuLoopKit.js）。下に置く・トラップは自分の創世竜・アトランティスは相手のカードを戻す・破壊とブーストはしない
       const kitSay = (t) => { try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.log = [...(G.log || []).slice(-150), `${s0.turn}:${t}`]; } catch { /* ignore */ } };
       if (kitOn() && ax && r.kitFx !== `${fx.key}:${fx.i}`) { r.kitFx = `${fx.key}:${fx.i}`; kitSay(`fx ${String(fx.name || "").slice(0, 5)} ${ax.k}${ax.to ? ">" + ax.to : ""}${ax.either ? " either" : ""} btn[${btns().map((y) => y.t.slice(0, 8)).join(",")}]`); }
+      // 12-24 本物の処理の先読み：効果の選び方（対象・「してもよい」）も、候補ごとに試して比べる。答えの押し方（clicks）を1つずつ押す
+      {
+        const SF = cpuFast && window.__dmlogSim && window.__dmlogSim.force && window.__dmlogSim.force.k === "f" ? window.__dmlogSim.force : null;
+        const F = SF || (r.fxDo && r.fxDo.key === `${fx.key}:${fx.i}` ? r.fxDo : null);
+        if (F) {
+          const c0 = (F.clicks || [])[0];
+          const el = c0 && (c0.t ? (btns().find((y) => new RegExp(c0.t).test(y.t)) || {}).b : document.querySelector(`[${c0.a}="${c0.v}"]`));
+          if (el) return F.clicks.shift(), el.click(), pause(150);
+          if (c0 && (F.miss = (F.miss || 0) + 1) < 8) return pause(150);
+          if (SF) window.__dmlogSim.force = null; else r.fxDo = null;
+        } else if (window.__dmlogReal && !(cpuFast && window.__dmlogSim) && ax && vs && vsTurn === "me" && !s0.atk && !s0.oppAtk && !kitOn() && oppSnap && r.fxAsk !== `${fx.key}:${fx.i}` && (r.fxAskN || {})[s0.turn] !== 4) {
+          const opts = fxLookOpts(ax, { btns: btns(), oc: [...document.querySelectorAll("[data-ocand]")].filter((d) => d.offsetParent !== null), pc: [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"), sel: document.querySelectorAll("[data-osel]").length + ((fx.sel || []).length || 0), on: (i) => { const z = oppSnap[ax.zone] || []; const o = z[i]; return o && typeof o === "object" ? `${o.n}${o.tap ? "t" : ""}` : String(o || ""); }, mn: (id) => (s0.cards[id] || {}).n || "" });
+          if (opts && opts.length > 1) {
+            const fk = `${fx.key}:${fx.i}`;
+            r.fxAsk = fk;
+            r.fxAskN = { [s0.turn]: ((r.fxAskN || {})[s0.turn] || 0) + 1 };
+            const lv = (() => { try { return lookView(); } catch { return null; } })();
+            const p = window.__dmlogReal({ k: "f", ids: opts.map((_, i) => i), opts: opts.map((o) => o.clicks), st: s0, fx: { fx: fxRef.current, pd: pendRef.current, ta: trigAskRef.current }, once: [...onceRef.current], r: { turn: r.turn, charged: !!r.charged, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried], aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: lv ? lv.q.view.opp.pool : [], known: [], rows: rows.map((x) => ({ n: x.n, q: x.q })) });
+            if (p) {
+              r.wait = Date.now() + 15000;
+              p.then((a) => {
+                if (!a || !a.n || !a.best || !better(a, a.best, 0, window.__dmlogRealMargin || REAL_MARGIN)) return;
+                r.fxDo = { key: fk, clicks: opts[a.best].clicks.map((x) => ({ ...x })) };
+                change(`CPU（先読み）：《${String(fx.name || "").split("／")[0]}》の効果は${opts[a.best].label}（試しに打った勝率 ${Math.round(a.rate[0] * 100)}%→${Math.round(a.rate[a.best] * 100)}%）`, () => {});
+              }).catch(() => {}).finally(() => (r.wait = 0));
+              return;
+            }
+          }
+        }
+      }
       if (ax && ax.k === "tuck") {
         const hs = [...document.querySelectorAll("[data-tuckhost]")].filter((d) => d.offsetParent !== null);
         const hostOf = (d) => s0.cards[d.dataset.tuckhost];
@@ -16931,6 +16962,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）
     // pris：候補ごとの教えの寄せ方（cpu.js の teachPrior）。教えを絶対にせず、試し打ちの勝率と足して比べる
     const lookPick = (key, ids, mk, labels = [], pris = null) => {
+      // 本物の処理の先読みの中の対戦（src/headless/look.js）：決められた最初の1手だけその手を選び、あとはふつうの判断で進める
+      if (cpuFast && window.__dmlogSim) {
+        const F = window.__dmlogSim.force;
+        if (!F || F.k !== key[0] || (F.who != null && F.who !== key.split(":")[1]) || !ids.includes(F.id)) return null;
+        window.__dmlogSim.force = null;
+        return { best: ids.indexOf(F.id), pick: F.id, n: 1, rate: ids.map(() => 0.5) };
+      }
       const L = r.look && r.look.g === gameNo ? r.look : (r.look = { g: gameNo, ans: {}, ids: {}, asked: new Set(), fail: 0 });
       if (key in L.ans) {
         const a = L.ans[key];
@@ -16975,7 +17013,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const W = (() => { try { return (window.__dmlogCpuLook = window.__dmlogCpuLook || { ask: 0, ans: 0, none: 0, chg: 0, ms: 0 }); } catch { return {}; } })(); // 確かめる用（tools/bot-cpuvs.mjs が数える）
       W.ask++;
       const t0 = Date.now();
-      askLook(q)
+      // 本物の処理の先読み（12-24・「改善の提案」で入れた時だけ）：大事な場面は、カードの処理をそのまま動かして比べる。答えがなければ簡単な先読み
+      const real = window.__dmlogReal && realLookWhen(key[0], { q, ctx, s0, used: r.used, lethal: ctx.lethal }) ? window.__dmlogReal({ k: key[0], ids, who: key[0] === "a" ? key.split(":")[1] : null, st: s0, once: [...onceRef.current], r: { turn: r.turn, charged: !!r.charged, used: r.used || [], atkN: r.atkN || 0, atkMax: r.atkMax == null ? null : r.atkMax, tried: [...r.tried].filter((x) => x !== "a" + (key[0] === "a" ? key.split(":")[1] : "")), aim: r.aim || null, ex: r.ex, pol: r.pol }, opp: oppSnap, pool: q.view.opp.pool, known: (q.view.opp.read || {}).known || [], rows: rows.map((x) => ({ n: x.n, q: x.q })) }) : null;
+      if (real) r.wait = Date.now() + 15000;
+      (real ? Promise.all([real.catch(() => null), askLook(q)]).then(([a, b]) => mergeReal(a, b)) : askLook(q))
         .then((a) => ((L.ans[key] = a), a && a.n ? W.ans++ : W.none++, (W.ms += Date.now() - t0)))
         .catch(() => (L.ans[key] = null))
         .finally(() => (r.wait = 0));
@@ -17501,7 +17542,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 12-24 画面なしの対戦（tools/headless）：場面集の盤面を並べる・今の状態を見る
   if (cpuFast && typeof window !== "undefined") {
     window.__dmlogCpuSet = (t, f) => change(t, f);
-    window.__dmlogCpuNow = () => ({ st: live.current, me: vsTurnRef.current === "me", busy: !!fx || !!pay || pendRef.current.length > 0, r: cpuRef.current });
+    window.__dmlogCpuNow = () => ({ st: live.current, me: vsTurnRef.current === "me", busy: !!fx || !!pay || pendRef.current.length > 0, r: cpuRef.current, bs: () => boardStats(live.current), brk: (id) => { try { return +breaksOf(id, live.current) || 1; } catch { return 1; } } });
+    // 本物の処理の先読み（src/headless/look.js）：考えている場面をそのまま置く
+    window.__dmlogCpuLoad = (s, R) => {
+      live.current = s;
+      setHist({ entries: [{ label: "先読みの場面", turn: s.turn, st: s }], idx: 0 });
+      onceRef.current = new Set((R && R.once) || []);
+      if (R && R.fx) { fxRef.current = R.fx.fx || null; setFx(R.fx.fx || null); pendRef.current = R.fx.pd || []; trigAskRef.current = R.fx.ta || null; setTrigAsk(R.fx.ta || null); }
+      if (R && R.r) Object.assign(cpuRef.current, R.r, { tried: new Set(R.r.tried || []), lethRetry: new Set(), dec: {}, last: "", same: 0, since: Date.now(), wait: 0 });
+    };
   }
   if (cpuFast && typeof window !== "undefined")
     window.__dmlogCpuStage = (kind) => {
