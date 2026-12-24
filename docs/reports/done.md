@@ -3,6 +3,8 @@
 古い行は短くまとめ直してよい。
 
 ## 不具合の報告（claude/bug-reports・未本番）
+- 12-24 **公開前の試し対戦の道具**（claude/improve7・未本番）：tools/cpumatch（CPUどうしをブラウザなしで戦わせ、止まり・例外を同じ形で再現。docs/features/cpumatch.md）。180試合ほどで、ドローが消える例外（12-24 の本番で別に直っていた）と、両方の画面に効果が出た時にCPUどうしが待ち合って止まる不具合を見つけ、後のほうを直した（cpuTick の myFx）。
+- 12-24 **見やすさの3つ**（claude/improve7・未本番。案3〜5）：ログの「自動で選んだ」の印と候補（autoNote → 履歴の auto）・バトルゾーンのカードに「ターン1回／使用済み／午後6時から／木曜の能力」（markText.js markOf）・「かわりに」の効果をカードの絵つきの帯で知らせる（flash と相手のログから replOf）。
 - 12-24 「CPUと構築する」「自己対戦で鍛えるCPU」のパスワードを、設定の「パスワードを変える」で自分で決められる（持ち主の端末＋6桁のコード。置くのは scrypt のハッシュだけ。テスト passchange）。
 - 12-24 解放の6けたのコードと報告の知らせは Discord へ（報告は DISCORD_WEBHOOK_URL、コードは DISCORD_CODE_WEBHOOK_URL、コード用がなければ同じ所。なければ・送れなければ LINE。api/_notify.js・テスト notify）。
 - 12-24 デッキ機能を開いた端末から上は、DmLog の中から不具合を送れる（盤面・直前の操作・処理の途中つき）→ 持ち主の「届いた報告」と、非公開リポジトリ dmlog-reports の Issue に出る。src/report・api/report.js・api/_oidc.js・tools/report-*.mjs・tools/reports-repo。SoloPlay は報告のボタンと boot（報告の盤面から始める）だけ。くわしくは docs/features/reports.md。テスト report。残り：非公開リポジトリを作る・ビルドと実機の確認。
