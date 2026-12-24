@@ -3,6 +3,7 @@
 // pre_e：本体より先に見る文（本体が読み落とす・違う手順にしてしまう文）
 // extra_e：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 
+import { fcText } from "./fc.js";
 import { parseBody, parseFilter } from "../effects.js";
 
 let gidE = 900000;
@@ -166,7 +167,8 @@ export function grantsSaverFromShield(card) {
 // 「カードが自分のシールドゾーンを離れた時、〜」（オシオキムーン） → [{ text, steps }]
 export function shieldLeaveWatchers(card) {
   const out = [];
-  for (const l of linesOf(card)) {
+  for (const l00 of linesOf(card)) {
+    const l = fcText(l00).replace(/。?\([^()]*\)$/, "。"); // 全カード点検 fc：月を象るデスサイズ・昏き月のシニガミ・月のアカリ（説明の（ ）を外す）
     const m = l.match(/^(?:<[^>]+>)?カードが自分のシールドゾーンを離れた時、(.+)$/);
     if (m) { out.push({ text: l, steps: body(m[1]) }); continue; }
     // 「各ターンに1度、自分のシールドが離れた時、〜」（ニンジャ＝マントラ）・「シビルカウント3：自分のシールドが離れた時、〜」（ヨンク＝ドメチアーレ）

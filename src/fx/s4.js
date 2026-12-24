@@ -6,13 +6,14 @@
 // ・s4CipLock(card)   … 「相手のクリーチャーが出て、その能力がトリガーする時、かわりにその能力はトリガーしない」
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
+import { fcText } from "./fc.js"; // 全カード点検
 import { parseFilter, matchFilter } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC");
 // 注釈（かっこ書き）と「」の中（与える能力）を除いた行
 const linesOf = (card) =>
   [card, ...((card && card.b) || [])]
-    .map((f) => nk(f && f.e))
+    .map((f) => fcText(nk(f && f.e)))
     .join("\n")
     .split("\n")
     .map((l) => {

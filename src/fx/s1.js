@@ -161,6 +161,8 @@ const HEADS = [
   [/^自分の(エレメント)が(?:バトルゾーンに)?出た時/, (m) => ({ ev: "enter", mine: true, what: m[1], how: "" })],
   // カードを引いた時
   [/^(?:自分(?:が|は)、?)?(?:各ターン(?:の|、)?)?(?:([0-9]+)枚目の|最初の)?カードを引いた時/, (m, l) => ({ ev: "draw", nth: m[1] ? +m[1] : /最初の/.test(l) ? 1 : null })],
+  [/^自分がそのターン(\d+)枚目以降のカードを引いた時/, (m) => ({ ev: "draw", nth: null, nthMin: +m[1] })], // 全カード点検 fc：龍波弩級戦艦 エビデックス
+  [/^ターン最初のドロー以外で自分がカードを引いた時/, () => ({ ev: "draw", nth: null, nthMin: 2 })], // 全カード点検 fc：奇天烈 ディーラー
   [/^ターンのはじめにカードを引く時以外に、相手がカードを引いた時/, () => ({ ev: "odraw", nthMin: null, noStart: true })], // 続き14：天恵の精霊アステリア
   [/^相手(?:が|は、?)(?:そのターン)?(?:([0-9]+)枚目以降の)?カードを(?:([0-9]+)枚)?引いた時/, (m) => ({ ev: "odraw", nthMin: m[1] ? +m[1] : null })],
   // 手札を捨てた時
@@ -173,6 +175,7 @@ const HEADS = [
   [/^各ターン([0-9]+)枚目のカードを自分のマナゾーンに置いた時/, (m) => ({ ev: "mana", what: "", nth: +m[1] })],
   [/^カードが、?自分の手札以外のゾーンから自分のマナゾーンに置かれた時/, () => ({ ev: "mana", what: "", notHand: true })], // 464：グングン☆マグネットマン
   [/^カードが自分のマナゾーンを離れた時/, () => ({ ev: "manaleave" })],
+  [/^カードが自分のマナゾーンから墓地に置かれた時/, () => ({ ev: "manaleave", toG: true })], // 全カード点検 fc：報復士シュバイン
   [/^自分のマナゾーンのカードをタップした時/, () => ({ ev: "manatap" })],
   // シールド
   [/^自分の、?表向きのシールドがブレイクされた時/, () => ({ ev: "brk", fu: true })], // 並列 G：大焔団 フォルクス（ブレイクされる前に表向きだったシールドだけ）
@@ -564,6 +567,7 @@ export function s1Hits(prev, n, ctx) {
           drawn.forEach((x, k) => {
             const nth = d0 + k + 1;
             if (d.nth != null && nth !== d.nth) return;
+            if (d.nthMin && nth < d.nthMin) return; // 全カード点検 fc
             push(w, d, i, x, d.once ? "" : `:${x}`);
           });
           break;
@@ -583,6 +587,7 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "manaleave":
+          if (d.toG) { const g = manaOut.filter((x) => n.z.grave.includes(x)); if (g.length) push(w, d, i, g[0], `:${g[0]}`); break; } // 全カード点検 fc
           if (manaOut.length) push(w, d, i, manaOut[0], `:${manaOut[0]}`);
           break;
         case "manatap":

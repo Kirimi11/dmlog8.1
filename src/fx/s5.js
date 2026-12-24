@@ -295,6 +295,11 @@ const HEADS = [
   [/^このクリーチャーが攻撃をブロックした時/, () => ({ ev: "block", selfOnly: true })],
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
   [/^自分の(.{1,20}?)が(相手プレイヤー|クリーチャー)を攻撃する時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "atk", what: m[1], target: m[2] === "クリーチャー" ? "creature" : "player" })],
+  // 全カード点検 fc：封魔ガルプルス（どちらのグランド・デビルでも）・手札で働く アンヤク夜叉・ヤッタレ仙人（サイキック・チャンス）
+  [/^グランド・デビルが攻撃する時/, () => ({ ev: "atk", any: true, oppToo: true, raceAny: "グランド・デビル" })],
+  [/^手札で名前に《([^》]+)》とある自分のクリーチャーが破壊された時/, (m) => ({ ev: "destroyed", what: `名前に《${m[1]}》とあるクリーチャー`, zone: "hand" })], // 全カード点検 fc：灼熱連鎖 テスタ・ロッサ
+  [/^手札でクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", any: true, oppToo: true, zone: "hand", handAtk: true, needCiv: ["闇", "火"] })],
+  [/^手札で自然のクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", what: "自然のクリーチャー", zone: "hand", handAtk: true })],
   [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（手が空いた時の点検 A：相手のターンの最初の攻撃（oatk）でも）
   [/^クリーチャーが攻撃する時/, (m, l, once, x) => ((x && x.pfx) || /^クリーチャーが攻撃する時、相手は自身のタップされていないクリーチャーを1体選び、マナゾーンに置く。?$/.test(l) /* 五邪王 ニガ＝ヴェルムート */ ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
   [/^自分のクリーチャーが攻撃する時、それがこのターン(\d+)度目の攻撃なら/, (m) => ({ ev: "atk", what: "クリーチャー", nth: +m[1] })], // 手が空いた時の点検 3：勝首領将軍 カツキング（覚醒）
@@ -307,6 +312,7 @@ const HEADS = [
   [/^相手が(?:この|その)ターン(?:で)?([0-9]+)枚目以降のカードをマナゾーンに置いた時/, (m) => ({ ev: "omana", nthMin: +m[1] })],
   [/^相手の(?:山札または墓地|山札|墓地)から、?カードが(?:相手の)?マナゾーンに置かれた時/, (m) => ({ ev: "omana", from: /墓地/.test(m[0]) && /山札/.test(m[0]) ? "deckGrave" : /山札/.test(m[0]) ? "deck" : "grave" })],
   [/^相手のマナゾーンに、?手札以外のどこからでもカードが置かれた時/, () => ({ ev: "omana", from: "notHand" })],
+  [/^相手のマナゾーンからカードが墓地に置かれた時/, () => ({ ev: "omanaOut", toG: true })], // 全カード点検 fc：報復士シュバイン
   [/^相手のマナゾーンからカードが離れる時/, () => ({ ev: "omanaOut" })], // 464：メガンス・ワイバーン（離れた枚数だけ）
   // ---- 呪文を唱えた・カードを使った時 ----
   [/^自分の(裁きの紋章)を持つ呪文を唱えた時/, (m) => ({ ev: "use", who: "me", spell: true, race: m[1] })], // 並列 E：超煌ノ裁キ ダイヤモン将（バトルゾーンか表向きのシールドで働く：bz2）
@@ -335,6 +341,7 @@ HEADS.push(
   [/^プレイヤーが呪文を唱えるかクリーチャーを召喚した時/, () => ({ ev: "use", who: "any", spellOrSum: true })],
   // 並列 D：《スパダチ キャンベロR》「＜キリフダReVo＞このクリーチャーが「キリフダッシュ」能力によってバトルゾーンに出たターンの間、自分のクリーチャーが攻撃する時」（kf：このカードの kfT がこのターン）
   [/^自分の手札から召喚して出した他のクリーチャーに(?=、そのターン[「｢]ヨビニオン[」｣]を与える)/, () => ({ ev: "use", who: "me", yobi: true })], // 並列 D：《魔誕の騎士ザガーン》（各ターンはじめて。本文は s5Use で作る）
+  [/^自分の手札から召喚して出した他のドラゴン・クリーチャーに(?=、そのターン「ドラゴン・ヨビニオン」を得させる)/, () => ({ ev: "use", who: "me", yobi: "ドラゴン" })], // 全カード点検 fc：《桜龍スプリング・アース》（はじめてでなくてもよい）
   [/^自分がツインパクトカードのクリーチャー側を手札から召喚して出した時/, () => ({ ev: "use", who: "me", twinSum: true })], // 並列 D：《SC龍飛→SC風流》（本文は s5Use で作る）
   [/^相手の超次元ゾーンにカードが置かれた時/, () => ({ ev: "ohyper" })], // 並列 D：《轟く跳躍 テレポートゾーン》（s5OppHits：相手のサイキック・ドラグハートがバトルゾーンを離れた（超次元ゾーンへ戻る）時（仮））
   [/^タマシードが攻撃する時(?=、そのタマシードが持つ[「｢]このタマシードが出た時[」｣]で始まる能力を使ってもよい)/, () => ({ ev: "atk", any: true, tamaEtb: true })], // 並列 D：《Law儿-怪Hawk》（自分のタマシードの攻撃だけ。本文は s5Atk で作る）
@@ -792,11 +799,11 @@ export function s5Atk(s0, ev, info, ctx) {
   const tk = tkOf(s0, ctx);
   const id = info.id;
   const ac = id != null && s0.cards[id] ? s0.cards[id] : null;
-  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block", "atk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
   const handSeen = new Set();
   atkSrc.forEach(([w, wz]) => {
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
-      if ((d.zone || "battle") !== wz) return;
+      if ((d.zone || "battle") !== wz || (ev === "atk" && wz === "hand" && !d.handAtk)) return;
       if (!turnOk(d, ctx)) return;
       let ok = false;
       let that = null;
@@ -823,6 +830,8 @@ export function s5Atk(s0, ev, info, ctx) {
         that = info.target;
       }
       if (ok && d.noShield && (s0.z.shield || []).length) ok = false;
+      if (ok && d.raceAny) { const rc = ev === "oatk" ? info.by && ctx.findCard ? ctx.findCard(info.by) : null : ac && ac.c; ok = !!rc && [rc, ...(rc.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.raceAny))); } // 全カード点検 fc
+      if (ok && d.needCiv) { const cv = new Set((s0.z.mana || []).flatMap((m) => String((s0.cards[m] && s0.cards[m].c && s0.cards[m].c.c) || "").match(/光|水|闇|火|自然/g) || [])); ok = d.needCiv.every((v) => cv.has(v)); }
       if (ok && wz === "hand" && ev !== "unblk") { const hk = `${s0.cards[w].n}:${i}`; if (handSeen.has(hk)) ok = false; else handSeen.add(hk); } // 手札の同じ名前のカードは1回だけ聞く
       if (!ok) return;
       if (d.tamaEtb) { // 並列 D：《Law儿-怪Hawk》攻撃するタマシードの「このタマシードが出た時」で始まる能力を使ってもよい
@@ -878,9 +887,9 @@ export function s5Use(s0, info, ctx) {
       if (d.who === "opp" && info.who !== "opp") return; // 並列 D
       if (d.free && !info.free) return; // 並列 D：コストを支払わずに使った時だけ
       if (d.yobi) { // 並列 D：《魔誕の騎士ザガーン》はじめて手札から召喚した他のクリーチャーに、そのターン「ヨビニオン」（召喚によって出た時の能力として、そのクリーチャーで使う）
-        if (!hsFirst || !c || !isCr(c)) return;
+        if (!(d.yobi === true ? hsFirst : hsNow && c && [c, ...(c.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.yobi)))) || !c || !isCr(c)) return; // yobi が種族名：その種族なら毎回（桜龍スプリング・アース）
         if (!onceOk(d, `s5u:${w}:${i}:${tk}`, mem)) return;
-        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
+        return void out.push({ w, name: s0.cards[w].n, steps: [{ k: "until", may: true, f: { type: "クリーチャー", ltSrc: true, ...(d.yobi === true ? {} : { word: d.yobi }) }, to: "battle", cond: `《${c.n}》よりコストが小さいクリーチャー（与えたヨビニオン）`, src: info.id }, { k: "rest", to: "deck", bottom: true, shuffle: true, ifPrev: true, src: info.id }], d });
       }
       if (d.twinSum) { // 並列 D：《SC龍飛→SC風流》そのコストが呪文側のコスト以上なら、そのカードの呪文側を、バトルゾーンに置いたまま、コストを支払わずに唱える
         const sf = c && (c.b || []).find((f) => f && /呪文/.test(f.t || ""));
@@ -966,7 +975,7 @@ export function s5OppHits(s0, a, b, mv, ctx) {
           times++;
         });
       else if (d.ev === "ohyper") times = (mv || []).filter((x) => x.from === "battle" && x.to !== "battle" && (() => { const oc = ctx.findCard ? ctx.findCard(x.n) : null; return !!oc && [oc, ...(oc.b || [])].some((f) => f && /サイキック|ドラグハート/.test(f.t || "")); })()).length; // 並列 D
-      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana").length;
+      else if (d.ev === "omanaOut") times = (mv || []).filter((x) => x.from === "mana" && x.to !== "mana" && (!d.toG || x.to === "grave")).length;
       else if (d.ev === "ostrig") times = d.atkSelf && !(s0.atk && s0.atk.id === w) ? 0 : strigs;
       for (let k = 0; k < Math.min(times, 10); k++) {
         if (!onceOk(d, `s5o:${w}:${i}:${tk}`, mem)) break;

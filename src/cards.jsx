@@ -1,6 +1,7 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
+import { otherFaceFC, faceCardFC } from "./fx/fc.js";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
@@ -334,13 +335,24 @@ export const cardsNow = () => cardsCache;
 
 export function findCard(db, name) {
   if (!db || !name) return null;
-  return db.byName.get(normCard(name)) || null;
+  const k = normCard(name);
+  const c = db.byName.get(k);
+  return c && !(c.b && /WDフィールド/.test(c.t || "") && k !== c._n) ? c : faceOfFC(db, k) || c || null;
+}
+// 全カード点検 fc：両方の面がクリーチャー（フィールド）のカードの、もう1つの面の名前（《龍波弩級戦艦 エビデックス》など）→ その面を表にしたカード
+function faceOfFC(db, k) {
+  if (!db.faceBy) {
+    db.faceBy = new Map();
+    (db.list || []).forEach((c) => { const f = c.b && otherFaceFC(c); if (f && (!db.byName.has(normCard(f.n)) || /WDフィールド/.test(c.t || ""))) db.faceBy.set(normCard(f.n), c); });
+  }
+  const c = db.faceBy.get(k);
+  return c ? faceCardFC(c) : null;
 }
 
 // 両面カードの裏の面の名前なら、表の面の名前にする（デッキには1枚のカードとして表の名前で入れる）
 export function physicalName(db, name) {
   const c = findCard(db, name);
-  const front = c && c.fr && findCard(db, c.fr);
+  const front = c && ((c.fr && findCard(db, c.fr)) || (c._fc2 && c._sw));
   return front ? front.n : c ? c.n : name;
 }
 

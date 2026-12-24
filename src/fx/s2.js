@@ -15,6 +15,7 @@
 //   redirS2(card)           … 「このクリーチャーをアンタップして、相手クリーチャーの攻撃先を〜に変更してもよい」
 //   restrictionS2(line)     … restrictionOf が読まない書き方（「各ターン、相手は〜」「自分のターン中、相手は〜」）
 //   battleSafeS2(card, o)   … 「バトル中、このクリーチャーは破壊されない」（ブロック中・攻撃中も）
+import { fcText } from "./fc.js"; // 全カード点検
 import { selfSummonBan } from "./selfban.js"; // 担当 常在2
 import { shieldBans } from "./statban.js";
 import { handNoDiscard, strigBans, zoneLocks, atkTgtRule, noBreak } from "./handprot.js";
@@ -28,7 +29,7 @@ export function sentsS2(card) {
   if (!e) return [];
   if (sentCache.has(e)) return sentCache.get(e);
   const out = [];
-  e.normalize("NFKC")
+  fcText(e.normalize("NFKC"))
     .replace(/\([^()]*\)|（[^（）]*）/g, "")
     .split("\n")
     .forEach((l0) => {

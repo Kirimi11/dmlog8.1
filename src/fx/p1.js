@@ -123,12 +123,13 @@ HANDLED_P1.push(/相手のクリーチャーは、?ターンのはじめ以外�
 export function teamWinP1(card, srcs, ctx = {}) {
   for (const { c: sc, self } of srcs || []) {
     for (const l of NL(sc && sc.e).split(/\n|。/)) {
-      const m = l.match(/^(?:(.+?)(?:時|あれば)、)?(このクリーチャー|自分の(他の)?(.+?))は、?すべてのバトルに勝つ$/);
+      const m = l.match(/^(?:(.+?)(?:時|あれば)、)?(このクリーチャー|自分の(他の)?(.+?))は、?すべてのバトルに勝(?:つ|ち、相手に選ばれない)$/);
       if (!m) continue;
       const cond = m[1] || "";
       if (cond) {
         if (/^バトルゾーンに相手のサイキック・クリーチャーがある$/.test(cond)) { if (!ctx.oppPsy) continue; }
         else if (/^バトルゾーンに自分のD2フィールドがある$/.test(cond)) { if (!ctx.ownD2) continue; }
+        else if (/^自分のシールドが\d+(?:つ|枚)?以上$/.test(cond)) { if ((ctx.shN || 0) < +cond.match(/\d+/)[0]) continue; } // 全カード点検 fc：シキソクゼック
         else { const bm = cond.match(/^自分の「ブロッカー」を持つクリーチャーが(\d+)体以上$/); if (!bm || (ctx.blockerN || 0) < +bm[1]) continue; }
       }
       if (m[2] === "このクリーチャー") { if (self) return true; continue; }
@@ -160,6 +161,7 @@ export function civAddRulesP1(text) {
     else if ((m = l.match(/^自分のマナゾーンにある(.+?)はすべての文明を持つ$/))) out.push({ zones: ["mana"], from: null, fromR: m[1], type: null, add: CIV5 });
     // 中途半端の点検 25：種族の追加（永遠のプリンプリン・封魔の戦慄ジュマゾール・魅力医 ミョウオウ・熱血の誓い）
     else if ((m = l.match(/^((?:バトルゾーン|マナゾーン|墓地|手札|山札)(?:(?:、|と)(?:バトルゾーン|マナゾーン|墓地|手札|山札))*)にある自分の(.+?)はすべて、?種族に(.+?)を追加する$/))) out.push({ zones: m[1].match(/バトルゾーン|マナゾーン|墓地|手札|山札/g).map((z) => ZN[z]), from: null, fromR: m[2], type: null, add: [], addR: m[3].split(/と|、/) });
+    else if ((m = l.match(/^自分のマナゾーン、山札、墓地、そしてバトルゾーンにあるカードは、?種族に(.+?)を追加する$/))) out.push({ zones: ["mana", "deck", "grave", "battle"], from: null, type: null, add: [], addR: m[1].split(/と|、/) }); // 全カード点検 fc：ユニバース・ラピア
     else if ((m = l.match(/^すべてのゾーンにある自分のクリーチャーは、?種族に(.+?)を追加する$/))) out.push({ zones: ["battle", "mana", "grave", "hand", "deck", "shield"], from: null, type: "クリーチャー", add: [], addR: m[1].split(/と|、/) });
   }
   return out;
@@ -200,10 +202,20 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^マナ武装(\d+)[:：]自分のマナゾーンに(光|水|闇|火|自然)のカードが\d+枚以上あれば、(.+)$/))) { if (!ctx.manaN || ctx.manaN(m[2]) < +m[1]) return false; l = m[3]; }
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
+  if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { if (ctx.shN == null || ctx.shN > +m[1]) return false; l = m[2]; } // 全カード点検 fc：デュエゼウス・ウルトラスター
   const fits = (w) => !!ctx.fits && w.split(/、|または/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
   if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
+  // 全カード点検 fc：デュエゼウス・ウルトラスター・天雷龍姫エリザベス
+  if ((m = l.match(/^自分の手札に加える、?(光|水|闇|火|自然)のクリーチャーでコスト(\d+)のシールドカードすべてに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のコスト${m[2]}のクリーチャー`);
+  if ((m = l.match(/^自分の(光|水|闇|火|自然)のシールド・カードに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のカード`);
+  if ((m = l.match(/^自分のシールドゾーンから手札に加える(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
+  // 全カード点検 fc：「俺」の頂 ライオネル GS／マーシャル・プリンス／「正義と正義と正義と正義」
+  if (/^自分の手札に加えるシールドカードすべてに「S・トリガー」を与える$/.test(l)) return true;
+  if ((m = l.match(/^自分のシールドゾーンにある([^、。「」]+?)に「S・トリガー」を与える$/)) && !/すべて$|^この/.test(m[1])) return fits(m[1]);
+  if (/^自分の「EXライフ」シールドすべてに「S・トリガー」を与える$/.test(l)) return !!ctx.exl;
+  if (/^シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る$/.test(l)) return !!ctx.fits && ctx.fits("呪文");
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
   // 中途半端の点検 28：《白騎士の光器ナターリア》「自分の手札に加えられる、名前に《白騎士》とあるシールドカードはすべて「S・トリガー」を得る」
   if ((m = l.match(/^自分の手札に加えられる、?名前に《(.+?)》とあるシールドカードはすべて「S・トリガー」を得る$/))) return !!ctx.fits && ctx.fits(`名前に《${m[1]}》とある`);
@@ -522,6 +534,7 @@ export function deckTopPlayP1(card) {
     for (const l0 of NL(f && f.e).split("\n")) {
       const l = l0.replace(/[(（][^)）]*[)）]$/, "").replace(/。$/, "");
       if (/^自分のターン中、自分の山札の上から1枚(?:目)?をいつでも見てもよい$/.test(l)) { out.look = true; continue; }
+      { const g = l.match(/^G・G・G[:：]自分の手札が(\d+)枚以下なら、自分の山札の上から1枚目を見てもよい。自分のターン中、攻撃する前ならいつでも、そのカードがクリーチャーなら召喚してもよい。それが呪文なら唱えてもよい$/); if (g) { out.look = true; out.maxHand = +g[1]; out.preAtk = true; out.plays.push({ w: "クリーチャー", free: false, how: "summon" }, { w: "呪文", free: false, how: "use" }); continue; } } // 全カード点検 fc：“T-風”戦車 ガンデルン
       let m = l.match(/^自分のターン中、(.+?)を(?:1(?:体|枚)、)?自分の山札の上から(コストを支払わずに)?(召喚して|使って|唱えて)もよい$/);
       if (m) { out.plays.push({ w: m[1], free: !!m[2], how: /召喚/.test(m[3]) ? "summon" : "use" }); continue; }
       m = l.match(/^自分のターン中、自分の山札の上から1枚目の(.+?)を召喚(?:または革命チェンジ)?してもよい$/);
@@ -841,7 +854,8 @@ export function manaTapSrcH(battle, cards, isCr) {
   for (const b of live) {
     if (cards[b].tap || !isCr(cards[b].c)) continue;
     const all = /(?:^|\n)このクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい/.test(NL(cards[b].c.e));
-    if (bay || all) out.push({ id: b, all });
+    const frog = /(?:^|\n)このクリーチャーがバトルゾーンにあれば、自分のマナゾーンにあるかのようにこのクリーチャーをタップしてマナを生み出してもよい/.test(NL(cards[b].c.e)); // 全カード点検 fc：蛙跳び フロッグ
+    if (bay || all || frog) out.push({ id: b, all });
   }
   return out;
 }

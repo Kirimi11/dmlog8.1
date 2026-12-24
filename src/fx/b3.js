@@ -1,5 +1,6 @@
 // 追加の読み取り（担当 b・2回目）：誘発のきっかけの書き方をそろえる・他のクリーチャーが破壊された時などの watcher
 // effects.js の cleanText の最後に normB3 を通す。watcher は SoloPlay.jsx から使う
+import { fcText } from "./fc.js"; // 全カード点検
 import { parseBody, cleanText, parseFilter, parseSentence2 } from "../effects.js";
 
 const linesOf = (card) =>
@@ -126,7 +127,7 @@ export function graveLeaveB3(card) {
 export function shieldLeaveB3(card) {
   const out = [];
   if (!card || !card.e) return out;
-  for (const l0 of String(card.e).normalize("NFKC").split("\n")) {
+  for (const l0 of fcText(String(card.e).normalize("NFKC")).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").trim();
     const m = l.match(/^(各ターンに1度、)?カードが自分のシールドゾーン(から|を)離れた時、(.+)$/);
     if (!m || (!m[1] && m[2] === "を")) continue;
