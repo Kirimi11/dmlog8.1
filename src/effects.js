@@ -5712,6 +5712,7 @@ export function leaveRedirect(card, to) {
   for (const r of rx) {
     const m = t.match(r);
     if (!m) continue;
+    if (/ターン中、$/.test(t.slice(t.lastIndexOf("\n", m.index) + 1, m.index))) continue; // 全カード点検 gc：「相手のターン中、」（超宮城 コーラリアン）は s4 が見る
     const hit = REDIR.find(([x]) => x.test(m[1]));
     if (hit && hit[1] !== to) return { to: hit[1], may: !!m[2], text: m[0] };
   }

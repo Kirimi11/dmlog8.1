@@ -1,5 +1,7 @@
 // 全カード点検 gc（12-24・2回目）のテスト（node tools/gc-test.mjs）：きっかけの「だれの・どのゾーンの・何回目の・どちらのターンの」
-import { effectsOf, trigZone, enterWatchers, leaveWatchers, bwinWatchers, allyAtkWatchers, parseIf } from "../src/effects.js";
+import { effectsOf, trigZone, enterWatchers, leaveWatchers, bwinWatchers, allyAtkWatchers, parseIf, leaveRedirect } from "../src/effects.js";
+import { s4Repl } from "../src/fx/s4.js";
+import { eqAtkWatchers } from "../src/fx/a2.js";
 import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC } from "../src/fx/gc.js";
@@ -41,6 +43,15 @@ ok(s1Watchers(C("ARC REALITY COMPLEX")).some((d) => d.ev === "disc"), "ARC：手
 ok(st("千羽忍革 ボジソワカ", "end")[1].addMoved, "ボジソワカ：2体ともに");
 ok(st("超光喜 エルボロム", "oppend")[0].c.oppTurnDid === "shield", "エルボロム：相手のターンの分");
 { const d = s5Watchers(C("魔誕の覇者ガジラビュート"))[0]; ok(oppAtkCostGC(d.steps, { k: "5" })[0].f.max === 5, "ガジラビュート：相手のクリーチャーのコスト"); }
+// ---- C2-03 ----
+ok(["スカイフレーム・リザード", "アラーム・ラディッシュ", "爆輪男"].every((n) => st(n)[0].c.wsOthers === 2) && st("アラーム・ラディッシュ").every((x) => x.g || x.ig), "WS−の出た時：ほかに2体");
+ok(s4Repl(C("リバイバル・ソルジャー"))[0].cond && !leaveRedirect(C("リバイバル・ソルジャー"), "grave") && !leaveRedirect(C("超宮城 コーラリアン"), "grave"), "リバイバル・ソルジャー・コーラリアン：条件つきの置換");
+ok(st("凶鬼24号 ババンク", "attack")[0].c.ref === "self" && st("極限究極神アク", "attack")[0].c.linked, "攻撃する時の「それ」＝自分");
+ok(st("勇騎 バクアイラ-1")[1].ifPrev && st("爆衆 ボルカ-1", "destroy")[1].ifPrev, "そうしたら（、なし）");
+ok(["竪琴魚", "コバヤシ・ジアマリン", "ティアシャキ・ハーミィ"].every((n) => s5Watchers(C(n)).some((d) => d.ev === "use" && d.tama && d.spell) && !enterWatchers(C(n)).length), "タマシードを使った時");
+ok(["恐帝接続 ネロ・グウルピオ", "堕天ノ黒帝 絶十"].every((n) => st(n, "oppatk").length && s5Watchers(C(n)).some((d) => d.ev === "blocked" && d.any)), "攻撃またはブロックした時");
+ok(st("キャンベロ ＜レッゾ.Star＞", "leave").some((x) => x.wasU), "キャンベロ：下にあったクリーチャーだけ");
+ok(eqAtkWatchers(C("超銀河槍 THE END"))[0].steps[0].f.dyn.srcPower, "THE END：それ＝攻撃クリーチャー");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

@@ -13906,7 +13906,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (c.under) return neg(!!src && s0.cards[src] && (s0.cards[src].under || []).length >= c.under);
     if (c.ref) {
-      const rid = c.ref === "self" ? src : ((ctx && ctx.moved) || [])[0] || s0.z.look[0];
+      const rid = c.ref === "self" ? src : ((ctx && ctx.moved) || [])[0] || s0.z.look[0] || (ctx && ctx.kind === "attack" && ctx.by && s0.cards[ctx.by.id] ? ctx.by.id : null); // 全カード点検 gc：装備したクリーチャーが攻撃する時の「それ」（ラッシュ・ギガハート）
       const rc = rid && s0.cards[rid];
       if (!rc) return true; // 対象が見つからないときは満たすものとして扱う（暫定）
       // 担当 jazzy：バトルゾーンのカードの「これが進化クリーチャーなら」は、いまの状態で見る（G-NEO・NEOは下にカードがある間だけ進化：総合ルール 803、fx/neosick.js）
@@ -14234,7 +14234,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「〜があれば、」：盤面で確かめて、満たさなければこの文の残りを飛ばす
       if (x.k === "if") {
         // 「それ」は、この処理の中でいま動かした（見せた）カード（自動で進めた手順が fxRef に書いたもの）
-        const ok = ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
+        const itNo = x.c && x.c.ref === "it" && i > 0 && steps[i - 1] && steps[i - 1].may && steps[i - 1].skipped; // 全カード点検 gc：「〜してもよい。それが〜なら」：しなかったら「それ」がない（グレンモルト剣・ヴェイダー・サムライト）
+        const ok = itNo ? false : ifOk(x.c, live.current, x.ids ? { ...f, moved: x.ids } : { ...f, moved: (fxRef.current && fxRef.current.moved) || f.moved, movedTo: (fxRef.current && fxRef.current.movedTo) || f.movedTo });
         if (!ok) flash(`条件「${x.text}」を満たしていないので、その続きは飛ばします`, 3000);
         if (ok && x.c && !steps.slice(i + 1).some((y) => y && y.k === "if" && y.ifPrev && y.c && y.c.gameOnce === x.c.gameOnce) /* 並列 G：あとの「使った」の手順で記録する */ && x.c.gameOnce && x.c.neg) change(`このゲームで「${x.c.gameOnce}」を使った`, (s) => void (s.gOnce = { ...(s.gOnce || {}), [x.c.gameOnce]: true })); // 続き14：ファイナル・ドロン（ゲーム中1回）
         steps[i] = { ...x, ok };

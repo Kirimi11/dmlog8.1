@@ -4,6 +4,7 @@
 //   atkLineA2(l)       … allyAtkWatchers が読む前の1行（<アバレチェーン>：「それがこのターン最初の攻撃なら」→ はじめての攻撃）
 //   eqAtkWatchers(card)… 「これをクロスした（装備した）クリーチャーが攻撃する時、〜」（クロスギア・ドラグハート・ウエポン）
 //                         → allyAtkWatchers と同じ形。SoloPlay.jsx の allyAtk で、攻撃するクリーチャーにクロス（装備）しているカードだけ使う
+import { atkItGC } from "./gc.js"; // 全カード点検（担当 gc）
 import { fxParse, allyAtkWatchers, cleanText, parseBody, parseFilter } from "../effects.js";
 
 // ---------- 本文全体の下ごしらえ ----------
@@ -144,7 +145,7 @@ export function eqAtkWatchers(card) {
       if (!d.steps.length || d.steps.every((y) => y.k === "manual")) continue;
       // 「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー（攻撃しているクリーチャーではない）。相手に頼む文になった攻撃クリーチャーへの効果も使わない
       if (d.steps.some((y) => y.atk && (y.k === "opp" || /相手の[^。]*選(?:ぶ|び|んで)/.test(l)))) continue;
-      out.push({ ...d, text: l, eq: true });
+      out.push({ ...d, steps: atkItGC(d.steps) /* 全カード点検 gc */, text: l, eq: true });
     }
   }
   return out;
