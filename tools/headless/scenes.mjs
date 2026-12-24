@@ -51,7 +51,7 @@ if (process.env.SCENE) {
   process.exit(0);
 }
 const flags = opt("flags") ? JSON.parse(opt("flags")) : null, K = +opt("seeds", 3);
-const list = read("scenes.json").scenes.filter((s) => !opt("only") || s.name.includes(opt("only")));
+const list = (opt("file") ? JSON.parse(fs.readFileSync(opt("file"), "utf8")) : read("scenes.json")).scenes.filter((s) => !opt("only") || s.name.includes(opt("only")));
 const jobs = list.flatMap((sc) => Array.from({ length: K }, (_, i) => ({ sc, seed: 11 + i, flags })));
 let nx = 0;
 const run = (j) => new Promise((ok) => { const p = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, SCENE: JSON.stringify(j) }, stdio: ["ignore", "pipe", "pipe"] }); let so = "", se = ""; p.stdout.on("data", (d) => (so += d)); p.stderr.on("data", (d) => (se += d)); p.on("exit", () => { const m = /\nRESULT (.*)\n/.exec(so); j.r = m ? JSON.parse(m[1]) : { ok: false, ng: ["落ちた " + se.slice(-500)], log: [] }; ok(); }); });

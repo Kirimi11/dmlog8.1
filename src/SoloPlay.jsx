@@ -6458,7 +6458,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         title = `シンパシー（コスト${r.cost}）`;
         note = `${a.cond}が${r.n}${r.zone === "battle" ? "体" : "枚"}${r.unknown ? "（一人回しでは相手のカードは数えません。手で軽減して）" : ""}`;
       } else continue;
-      out.push({ key: a.k, title, note, free: alt.cost === 0, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
+      out.push({ key: a.k, title, note, free: alt.cost === 0, cpuAlt: { alt, spell, k: a.k } /* CPU（cpuFlags().cost）：軽くする使い方も考える */, run: () => useCard(id, spell ? "grave" : "battle", spell ? "spell" : "creature", alt) });
     }
     {
       // 272：ビビッドロー：自分のターン中、攻撃の前に引いたカードを、このターンは決められたコストで使える
@@ -16236,8 +16236,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c = s0.cards[id];
       const freeN = s0.z.mana.filter((m) => !s0.cards[m].tap).length;
       const sf = spellFaceOf(c.c);
-      const cc = costOf(c.c);
-      const sc = sf ? costOf(sf) : null;
+      const red = (mode, k) => { if (k == null || !cpuFlags().cost) return k; try { const reds = redsFor(id, mode), on = {}; reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on)); return payInfo({ id, mode, reds, on, sel: [], manual: 0 }).cost; } catch { return k; } }; // 軽減を入れた、本当に払うコスト
+      const cc = red(isSpell(c.c) ? "spell" : "creature", costOf(c.c));
+      const sc = sf ? red("spell", costOf(sf)) : null;
       setUseChoice(null);
       // 両面とも呪文：払えるほうのうち、コストが大きいほうを唱える
       if (bothSpells(c.c._sw || c.c)) {
@@ -16701,9 +16702,35 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (r.gem && r.gem.g === gameNo && r.gem.all === s0.turn) pf.all = true; // 担当 cpurl：Gemini に「全員で攻撃してとどめを狙う」と言われたターン
     const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => (faManaAll(s0, m, s0.cards[id].c, isSpell(s0.cards[id].c) ? "spell" : "creature") ? CIV5 : mCivs(s0, m)))).length; // 文明ごとに別のマナ（112.2a）
     // 担当 magnum：マナで払う代わりのコスト（「〜あれば、[水/闇/火(4)]支払って唱えてもよい」など。手札から・条件を満たす・払える・ふつうより安い）
+    // 12-24（「改善の提案」で入れた時）：本当に払うコスト。軽減（ジョギメラゴン・マジシャン・ルピアなど）と、軽くする使い方（J・O・E・シンパシー・G・ゼロなど）も入れる。
+    // 前はカードに書いてあるコストのままで考えていて、3マナで出せる《“↑↑”ブランド》や4マナで出せる《ジョギメラゴン》を、7マナまで出さなかった
+    const costOn = !!cpuFlags().cost;
+    const effCostOf = (id, mode, alt) => {
+      try {
+        const base = alt && alt.cost != null ? alt.cost : costFor(s0.cards[id].c, mode);
+        if (base == null) return null;
+        const reds = base > 0 || s3IncOf(id, mode) > 0 ? redsFor(id, mode) : [];
+        const on = {};
+        reds.forEach((q) => q.type === "toggle" && (on[q.key] = q.on));
+        return payInfo({ id, mode, alt, reds, on, sel: [], manual: 0 }).cost;
+      } catch {
+        return null;
+      }
+    };
+    const ALT_CPU = ["joe", "gzero", "free", "condn", "condcost", "sympathy"];
     const cheapAlt = (id, cost) => {
       try {
         if (zoneOf(s0, id) !== "hand") return null;
+        if (costOn) {
+          const pool = free.map((m) => mCivs(s0, m));
+          const l = altOptions(id).filter((o) => o.s6alt || (o.cpuAlt && ALT_CPU.includes(o.cpuAlt.k))).map((o) => {
+            if (o.s6alt) return o.s6alt.cost != null && (o.s6alt.anyCiv || !civShort(o.s6alt.civs || [], pool).length) ? { key: o.key, s6alt: { cost: o.s6alt.cost } } : null;
+            const k = effCostOf(id, o.cpuAlt.spell ? "spell" : "creature", o.cpuAlt.alt);
+            if (k == null || (k > 0 && !o.cpuAlt.alt.anyCiv && !civOk(id, free))) return null;
+            return { key: o.key, s6alt: { cost: Math.max(k, 0.1) } }; // 0（コストを支払わない）も「使える」に数える
+          }).filter((o) => o && o.s6alt.cost < (cost == null ? 99 : cost) && o.s6alt.cost <= free.length);
+          return l.sort((a, b) => a.s6alt.cost - b.s6alt.cost)[0] || null;
+        }
         const pool = free.map((m) => mCivs(s0, m));
         const os = altOptions(id).filter((o) => o.s6alt && o.s6alt.cost != null && o.s6alt.cost < (cost == null ? 99 : cost) && o.s6alt.cost <= free.length && (o.s6alt.anyCiv || !civShort(o.s6alt.civs || [], pool).length));
         return os.sort((a, b) => a.s6alt.cost - b.s6alt.cost)[0] || null;
@@ -16716,6 +16743,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const sf = spellFaceOf(c.c);
       // 担当 s3：相手の「呪文を唱えるコストを2多くする」などで増える分も足す
       const cs = [costOf(c.c) != null && !isSpell(c.c) ? costOf(c.c) + s3IncOf(id, "creature") : costOf(c.c) != null ? costOf(c.c) + s3IncOf(id, "spell") : null, sf ? costOf(sf) + s3IncOf(id, "spell") : null].filter((x) => x != null);
+      if (costOn && cs.length) {
+        const ks = [costOf(c.c) != null ? effCostOf(id, isSpell(c.c) ? "spell" : "creature") : null, sf && !isSpell(c.c) ? effCostOf(id, "spell") : null].filter((x) => x != null);
+        if (ks.length) cs.splice(0, cs.length, ...ks);
+      }
       const cost = cs.length ? Math.min(...cs) : null;
       // 「呪文をコストを支払わずに唱えてもよい」（アカシック3）があれば、呪文はマナがなくても使える
       const freeSp = (isSpell(c.c) || !!sf) && s0.z.battle.some((b) => b !== id && reducersOf(s0.cards[b].c).some((x) => x.free && (x.f.loose || matchFilter(x.f, isSpell(c.c) ? c.c : sf))));
@@ -16755,7 +16786,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       const deckLeft = {};
       s0.z.deck.forEach((id) => s0.cards[id] && (deckLeft[s0.cards[id].n] = (deckLeft[s0.cards[id].n] || 0) + 1));
-      const handI = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c) }));
+      const handI = s0.z.hand.filter((id) => s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map((id) => ({ n: s0.cards[id].n, cost: (costOn ? info(id).cost : 0) || costOf(s0.cards[id].c) || 0, civ: civsOf(s0.cards[id].c) }));
       const f = r.book && r.book.length ? pickRoute(r.book, { hand: handI, board: s0.z.battle.map((id) => s0.cards[id].n), grave: s0.z.grave.map((id) => s0.cards[id].n), used: r.used || [], mana: s0.z.mana.length, free: free.length + (r.charged ? 0 : 1), turn: s0.turn, deckLeft }, r.du) : null;
       ctx.combo = f;
       const sig2 = f ? routeKey(f.route.steps) + "|" + f.fill.map((x) => x.n || "-").join(",") : "";
