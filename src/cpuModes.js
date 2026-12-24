@@ -83,3 +83,17 @@ export function namePick(names, foe) {
   for (const x of l) { const i = names.findIndex((n) => key(n) === key(x.n)); if (i >= 0) return i; }
   return -1;
 }
+// 「そのカードの『出た時』の能力を使ってもよい」（旅路・ジョラゴンなど。手順 borrow）：使うとどれだけ得か。0 以下なら使わない。
+// hits：手札などから出せるカードのコスト（出す能力の時だけ。出せるものがなければ []）。q は modeVal と同じ
+export function borrowVal(text, q, hits = null) {
+  let v = 0;
+  for (const s of kan(text).split("。").map((x) => x.trim()).filter(Boolean)) {
+    // 自分だけが損をする文（してもよい、は後で断れるので数えない）
+    if (/^(?:その後、)?自分の(?:他の)?(?:クリーチャー|シールド|手札|マナ)[^。]*(?:破壊する|墓地に置く|捨てる|手札に戻す)$/.test(s) && !/相手/.test(s)) { v -= 1; continue; }
+    if (hits && /出し|出す|出して/.test(s) && !/相手/.test(s)) { v += hits.reduce((a, c) => a + 1.5 + c * 0.4, 0); continue; }
+    const d = /カードを\d+枚引/.test(s) ? modeVal(s, q).v : null;
+    if (d != null && d < 0) { if (!hits || !hits.length) return -2; continue; } // 山札が切れる（出したカードを山札に戻してから引くものは別）
+    v += modeVal(s, q).v;
+  }
+  return v;
+}

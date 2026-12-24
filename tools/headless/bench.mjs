@@ -2,7 +2,7 @@
 //   node tools/headless/bench.mjs --table --seeds 4            今のCPUどうしの総当たり（デッキごとの勝率）。1組×先攻2通り×seeds
 //   node tools/headless/bench.mjs --test '{"real":1}' --seeds 4 強化（dmlog_cpu_flags）を入れたCPU 対 今のCPU。同じ組・同じ種・同じ先攻で、デッキを入れかえて2試合ずつ（デッキの差は打ち消される）
 //   --base '{"x":1}'  くらべる相手のほうの強化　--decks 名前,名前  --opp 名前,名前  --seed 1（種の始まり）  --jobs 4  --look 0（簡単な先読みなし）  --out ファイル  --replay <id>
-//   --rec 盤面を残す　--hook 仕組み.mjs　--hookopt JSON　--chunk 9（1つの Node で続けて打つ数）　--append 前の結果に足す
+//   --half p 片方だけ　--rec 盤面を残す　--hook 仕組み.mjs　--hookopt JSON　--chunk 9（1つの Node で続けて打つ数）　--append 前の結果に足す
 // 誤差のめやす：400試合で±4.9%、800で±3.5%、1600で±2.5%（95%）。
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -13,8 +13,8 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
 const has = (k) => args.includes("--" + k);
 export const benchDecks = () => {
-  const t = JSON.parse(fs.readFileSync(path.join(HERE, "bench-decks.json"), "utf8")).decks;
-  return t;
+  const t = JSON.parse(fs.readFileSync(opt("deckfile") ? path.resolve(opt("deckfile")) : path.join(HERE, "bench-decks.json"), "utf8")).decks;
+  return opt("deckfile") ? t.filter((d) => !(d.unresolved || []).length && (d.cards || []).reduce((a, c) => a + c.q, 0) === 40).map((d) => ({ name: d.archetype || d.name, cards: d.cards.map(({ n, q }) => ({ n, q })) })) : t; // --deckfile：public/tier-lists.json の形
 };
 const OUT = opt("out", "/tmp/bench.jsonl");
 const D = benchDecks();
@@ -24,7 +24,8 @@ if (opt("replay")) { const l = fs.readFileSync(OUT, "utf8").split("\n").filter(B
 else {
   const A = pick(opt("decks")), B = pick(opt("opp") || opt("decks")), s0 = +opt("seed", 1), n = +opt("seeds", 2), fl = opt("test") ? JSON.parse(opt("test")) : null, bf = opt("base") ? JSON.parse(opt("base")) : null;
   const seen = new Set();
-  const st = (f) => (f ? { storage: { dmlog_cpu_flags: f } } : {});
+  // f.tune が { 点の名前: ずらす数 } なら、判断の点の強さの調整（cpuTune.js）
+  const st = (f) => (f ? { storage: { dmlog_cpu_flags: f.tune ? { ...f, tune: 1 } : f, ...(f.tune && typeof f.tune === "object" ? { dmlog_cpu_tune: { k: f.tune } } : {}) } } : {});
   let k = 0;
   for (let s = s0; s < s0 + n; s++) for (const a of A) for (const b of B) {
     const id = [a.name, b.name].sort().join("|") + s;
@@ -35,6 +36,7 @@ else {
     else { const first = (s + k) % 2 ? "a" : "b"; jobs.push({ id: `${s}x${k}p`, seed, first, a: { ...a, ...st(fl), t: 1 }, b: { ...b, ...st(bf) } }, { id: `${s}x${k}q`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(fl), t: 1 } }); }
   }
 }
+if (opt("half")) jobs = jobs.filter((j) => j.id.endsWith(opt("half"))); // --half p：強化したほうが --decks のデッキを使う試合だけ（q＝今のCPUの分は、前に同じ種で測った結果を使いまわす）
 const s0c = has("append") && fs.existsSync(OUT) ? 1 + Math.max(-1, ...fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).ch || 0)) : 0;
 const OPT = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}), ...(opt("hookopt") ? { ho: JSON.parse(opt("hookopt")) } : {}), ...(has("rec") ? { rec: 1 } : {}), ...(has("lab") ? { lab: 1 } : {}), ...(has("miss") ? { miss: 1 } : {}), ...(only ? { only } : {}) };
 const run = (list, on) => new Promise((ok) => {

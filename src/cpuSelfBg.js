@@ -4,6 +4,7 @@ import { deviceDecks } from "./cpuLearnBg.js";
 import { VALUE_KEY, cleanValue } from "./cpuValue.js";
 import { cpuFlags } from "./cpuFlags.js";
 import { runSelf } from "./cpuSelfReal.js";
+import { selfHeld, watchTouch } from "./cpuQuiet.js";
 import { selfNowSet, selfNowReset } from "./selfNow.js"; // 「自己対戦中」の表示
 
 export const SELF_EV = "dmlog-cpu-self";
@@ -38,7 +39,7 @@ export function setValueOn(on) {
 }
 // 自己対戦：本物のカード処理（対戦の画面と同じ。build/buildReal.js の realGame）で、今のCPUと、改善の提案をまだ入れていない考え方のCPUを戦わせる。
 // 進み方・勝ち越しの決め方は cpuSelfReal.js。画面が隠れている間・デッキや対戦の画面を開いている間は休む
-const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy ? "match" : "");
+const busyWhy = () => (document.hidden ? "hidden" : window.__dmlogScreen === "deck" || window.__dmlogCsBusy || window.__dmlogRealBusy ? "match" : "");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function startSelf() {
   if (st.run) return "";
@@ -48,6 +49,7 @@ export async function startSelf() {
   Object.assign(st, { run: true, stop: false, why: "" });
   emit();
   let why = "error";
+  const unwatch = watchTouch(); // 触っている間は休む
   try {
     const { realGame } = await import("./build/buildReal.js");
     const play = async (a, b, o) => {
@@ -60,9 +62,10 @@ export async function startSelf() {
         const ac = new AbortController();
         st.ac = ac;
         window.__dmlogSelfBusy = 1;
-        const t = setInterval(() => (busyWhy() ? ac.abort() : selfNowSet({})), 4000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
+        let k = 0;
+        const t = setInterval(() => (busyWhy() ? ac.abort() : ++k % 4 === 0 && selfNowSet({})), 1000); // 進んでいる印。対戦を始めた・画面を隠した時はその試合をやめる
         try {
-          const r = await realGame(a, b, { ...o, signal: ac.signal });
+          const r = await realGame(a, b, { ...o, signal: ac.signal, quiet: true, held: selfHeld, timeout: 20 * 60 * 1000 });
           if (!ac.signal.aborted) return r;
         } catch {
           if (!ac.signal.aborted) return { win: null, why: "エラー" };
@@ -84,6 +87,7 @@ export async function startSelf() {
   } catch {
     why = "error";
   }
+  unwatch();
   Object.assign(st, { run: false, why });
   selfNowSet({ on: false, why });
   emit();

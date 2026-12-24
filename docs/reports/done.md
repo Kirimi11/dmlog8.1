@@ -12,6 +12,15 @@
 ## 入口の移動（claude/cpu-teach-entries・cpu-real の上・未公開 12-24）
 - 12-24 CPUの自己対戦（改善の提案）と CSシミュレーターの入口を、設定の「持ち主だけ」からデッキの「CPUに教える」へ移した（見える条件は trainOk のまま。設定からは消した）。デッキの画面では裏の自己対戦が休む決まりなので、この2つを開いている間だけ bgScreen="decktool" にして休ませない（閉じてデッキの画面にいる間は、前と同じく休む）。確認：tools/screens の3役・screens/cssim/selfnow/owner-latest/unlock。残り：公開前のビルド・全テスト・iPhone の見た目。
 
+## CPUが創世竜ループの導入を目指す（claude/self-bg・公開待ち 12-24）
+改善の提案 flag:intro（自動では入らない）。創世竜ループの勝ち 128試合で31→55、提案を全部入れた状態で192試合21→38。「クリーチャーを1体までしか出せない」がタマシードも止めていたのを直した。詳しくは loop-intro.md
+
+## CPUが捨てたカードの「出た時」を使わない（claude/self-bg・未公開 12-24）
+- 12-24 《旅路》で《メラベンチャー》を捨てても出さない（ユーザー報告）：処理は正しく、CPUの押すボタンの形が「この能力を使う：〜」に合わず必ず「使わない」だった。手順 borrow の全カードで、得になる能力を使うように直した（cpuModes.js の borrowVal・テスト cpu-borrow）。何を捨てるかも考えるのは提案（flag bdisc。640試合で338勝302敗）。くわしくは reports/cpu-borrow.md
+
+## 自己対戦をアプリを閉じていても（claude/self-bg・未公開 12-24）
+- 12-24 .github/workflows/self-play.yml（1日4回30分・無料）→ tools/selfplay/run.mjs → 枝 self-data の self-play.json（勝ち負けの数だけ）→ src/cpuSelfCloud.js（自己対戦の画面を開いた時だけ読む）。端末の自己対戦は src/cpuQuiet.js で保存に何も書かず、画面を触る間は休む。テスト cpu-selfcloud・cpu-quiet。くわしくは reports/self-bg.md
+
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
 - 12-24 夜 提案3件（flag cost/swap/first/fxsel・decl・guide）。3つとも入れて今のCPUに288試合184勝104敗。自己対戦（cpuSelfReal.js）を本物の処理に。相性の記録は提案を入れると測り直し（benchFresh）。先読み・学習・デッキ別調整・相手の番に考えるは効果なしで不採用。main d850421・cpu-proposal-1・fix-queen-lupia を取りこみずみ。残り：ビルド・全テスト・画面。
 - 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md

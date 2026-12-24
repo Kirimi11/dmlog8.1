@@ -6,6 +6,8 @@ import { startSelf, stopSelf, selfState, savedValue, setValueOn, adoptValue, SEL
 import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { loadSelf, candidates, selfLine } from "./cpuSelfReal.js";
+import { loadCloud, cloudLine, knobProp } from "./cpuSelfCloud.js";
+import { addKnob } from "./cpuTune.js";
 import { cpuFlags, setCpuFlag } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
 import { teachCpu, addLes, forgetTaught } from "./cpu.js";
@@ -16,6 +18,7 @@ const applyProp = (x) => {
   if (x.kind === "value") adoptValue(x.data);
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
   else if (x.kind === "flag" && x.data) [x.data.flag, ...(x.data.flags || [])].filter(Boolean).forEach((f) => setCpuFlag(f, true));
+  else if (x.kind === "knob" && x.data) addKnob(x.data.knob), setCpuFlag("tune", true); // 自己対戦で見つけた調整
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
@@ -26,12 +29,21 @@ const applyProp = (x) => {
 // 改善の提案（入れる・入れない）。あなたが決めるまでCPUには入らない
 export function Proposals({ P }) {
   const [, setN] = useState(0);
+  const [cloud, setCloud] = useState(null);
   useEffect(() => {
     // 開発のときに測った強化（入れない・入れたものは二度と出ない）
     OFFLINE_PROPS.forEach((p) => propose(p));
+    // アプリを閉じている間の自己対戦の結果（この画面を開いた時だけ読む。読めなければ何も出さない）
+    let on = true;
+    loadCloud().then((d) => {
+      if (!on || !d) return;
+      Object.entries(d.rec).forEach(([k, r]) => { const p = knobProp(k, r); if (p) propose(p); });
+      setCloud(d);
+    }).catch(() => {});
     const up = () => setN((n) => n + 1);
     window.addEventListener(PROP_EV, up);
-    return () => window.removeEventListener(PROP_EV, up);
+    up(); // はじめて開いた時も、上で足した提案をすぐ出す
+    return () => ((on = false), window.removeEventListener(PROP_EV, up));
   }, []);
   const all = listProposals();
   const rec = loadSelf().rec;
@@ -52,7 +64,8 @@ export function Proposals({ P }) {
           <div style={{ fontWeight: 700 }}>{x.title}</div>
           <div><span style={{ color: P.sub }}>なぜ：</span>{x.why}</div>
           <div><span style={{ color: P.sub }}>証拠：</span>{x.ev}</div>
-          {selfLine(rec[x.key]) && <div><span style={{ color: P.sub }}>自己対戦：</span>{selfLine(rec[x.key]).replace(/^[^：]*：/, "")}</div>}
+          {x.kind !== "knob" && cloud && cloudLine(cloud.rec[x.key]) && <div><span style={{ color: P.sub }}>アプリを閉じている間の自己対戦（環境デッキ）：</span>{cloudLine(cloud.rec[x.key])}</div>}
+          {selfLine(rec[x.key]) && <div><span style={{ color: P.sub }}>この端末の自己対戦（あなたのデッキ）：</span>{selfLine(rec[x.key]).replace(/^[^：]*：/, "")}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
             <button onClick={() => (decide(x.id, true, applyProp), setN((n) => n + 1))} style={btn(true)}>入れる</button>
             <button onClick={() => (decide(x.id, false), setN((n) => n + 1))} style={btn(false)}>入れない</button>
@@ -100,7 +113,7 @@ export default function CpuTrainSelf({ onClose }) {
           <Proposals P={P} />
           <b style={{ fontSize: 14, marginTop: 6 }}>自己対戦で鍛える</b>
           <div style={{ fontSize: 12, color: P.sub, lineHeight: 1.6 }}>
-            改善の提案のうち、まだ入れていない考え方を1つずつ足したCPUと、今のCPUを、あなたのデッキで戦わせます。カードの処理は対戦の画面と同じです。結果は上の提案に出ます。CPUに自動では入れません。デッキや対戦の画面を開いている間と、この画面を閉じて別のアプリにしている間は休みます。
+            改善の提案のうち、まだ入れていない考え方を1つずつ足したCPUと、今のCPUを、あなたのデッキで戦わせます。カードの処理は対戦の画面と同じです。結果は上の提案に出ます。CPUに自動では入れません。デッキや対戦の画面を開いている間と、別のアプリにしている間は休みます。アプリを閉じている間は、GitHub の無料の機械が環境デッキどうしで1日に4回、同じ勝負を続けます（あなたのデッキや記録は送りません）。
           </div>
           <div style={box}>
             {tries.length ? tries.map((x) => <div key={x.key}>{x.title.slice(0, 28)}…：<b>{selfLine(self.rec[x.key]).replace(/^[^：]*：/, "") || "まだ試していません"}</b></div>) : <div>試す考え方は、いまはありません。</div>}

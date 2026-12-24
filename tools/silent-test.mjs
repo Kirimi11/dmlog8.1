@@ -233,5 +233,10 @@ ok(bn.length === 1 && bn[0].fromBattle && bn[0].who === "both", "バニャーニ
   ok(pr.length === 1 && E.restrictHits(E.restrictRules(pr[0].text)[0], { n: "a", t: "クリーチャー", p: "3000", k: "3" }, "attack"), "「パワー4000以下の相手のクリーチャーは攻撃することができない」を止める");
 }
 
+{
+  const E = await import("../src/effects.js"), r = E.restrictRules("次の相手のターン中、相手はクリーチャーを1体までしか出せない");
+  ok(r.some((x) => E.restrictHits(x, { n: "a", t: "クリーチャー" }, "creature")) && !r.some((x) => E.restrictHits(x, { n: "b", t: "タマシード" }, "creature")), "「クリーチャーを1体までしか出せない」は、タマシードには関係ない（キャンベロ）");
+}
+
 console.log(fail ? `NG ${fail}` : "すべて OK");
 if (fail) process.exit(1);

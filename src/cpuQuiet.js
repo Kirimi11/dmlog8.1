@@ -1,0 +1,33 @@
+// 自己対戦のCPUの画面（見えない iframe）を、ほかの機能から切り離す（担当 cpureal。2026-12-24 ユーザー「そこを動かしても他の機能には影響ないようにして」）。
+// この画面の中の localStorage への書きこみ（CPUの振り返り・学習・デッキの回し方・対戦のまとめ など）を、その画面のメモリだけに置く。読むのは今までどおり。
+// 普通の対戦・CSシミュレーター・CPUと構築する の画面では使わない（CpuHost.jsx が job.quiet の時だけ呼ぶ）
+export function quietStorage(w = window) {
+  if (w.__dmlogQuiet) return w.__dmlogQuiet;
+  const ls = w.localStorage;
+  const mem = new Map();
+  // 本物のブラウザの localStorage は、じかに setItem を書きかえると「setItem」というデータになってしまうので、もとの型（この iframe の分だけ）を書きかえる
+  const T = w.Storage && w.Storage.prototype && w.Storage.prototype.setItem ? w.Storage.prototype : ls;
+  const { getItem, setItem, removeItem, clear } = T;
+  const mine = (x) => T === ls || x === ls;
+  T.getItem = function (k) { return mine(this) && mem.has(String(k)) ? mem.get(String(k)) : getItem.call(this, k); };
+  T.setItem = function (k, v) { return mine(this) ? void mem.set(String(k), String(v)) : setItem.call(this, k, v); };
+  T.removeItem = function (k) { return mine(this) ? void mem.set(String(k), null) : removeItem.call(this, k); };
+  T.clear = function () { if (!mine(this)) clear.call(this); };
+  w.__dmlogQuiet = mem;
+  return mem;
+}
+// 画面を触っている間は、自己対戦のCPUの考えを止めて場所をゆずる（触り終わって HOLD ミリ秒で続きから）
+export const HOLD = 4000;
+export const selfHeld = (now = Date.now()) => {
+  try {
+    return (window.top.__dmlogSelfHold || 0) > now;
+  } catch {
+    return false;
+  }
+};
+export function watchTouch(w = window) {
+  const f = () => { w.__dmlogSelfHold = Date.now() + HOLD; };
+  const ev = ["pointerdown", "pointermove", "touchmove", "keydown", "wheel", "scroll"];
+  ev.forEach((e) => w.addEventListener(e, f, { passive: true, capture: true }));
+  return () => { ev.forEach((e) => w.removeEventListener(e, f, { capture: true })); w.__dmlogSelfHold = 0; };
+}

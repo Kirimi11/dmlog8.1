@@ -1,0 +1,59 @@
+name: 自己対戦（アプリを閉じていても進む）
+
+# 環境デッキどうしを画面なしの本物の処理で戦わせ、勝ち負けの数だけを枝 self-data に置く（tools/selfplay/run.mjs・src/cpuSelfCloud.js）。
+# ・main には何も書かない。枝 self-data は公開（Vercel）を起こさない設定。1回30分・1日4回（2時間）
+# ・カードデータの更新（毎日 3:17）・Tier のサンプルの更新（月曜 4:41）の時刻を避ける。順番待ちの組（concurrency）も別
+# ・止めたい時：GitHub の Actions の画面でこの名前を選び、Disable workflow
+on:
+  schedule:
+    - cron: "23 0,5,9,13 * * *" # 9:23・14:23・18:23・22:23（日本時間）
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 何分回すか
+        default: "30"
+
+permissions:
+  contents: write # 枝 self-data に置くため
+
+concurrency:
+  group: self-play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.24.0"
+      - name: 部品を読むための TypeScript（版を決めて、別の場所に）
+        run: npm install --prefix "$RUNNER_TEMP/ts" --ignore-scripts --no-audit --no-fund typescript@6.0.3
+      - name: これまでの結果を読む
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q data && cd data
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin self-data; then git checkout -q -b self-data FETCH_HEAD; else git checkout -q --orphan self-data; fi
+      - name: 戦わせる
+        env:
+          TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/typescript.js
+          MINUTES: ${{ inputs.minutes || '30' }}
+        run: nice -n 10 node app/tools/selfplay/run.mjs --state data/self-play.json --minutes "$MINUTES" --jobs 4
+      - name: 結果を枝 self-data にだけ置く
+        run: |
+          cd data
+          node -e 'const j=JSON.parse(require("fs").readFileSync("self-play.json","utf8"));if(j.v!==1||!j.rec)process.exit(1)'
+          printf '{"git":{"deploymentEnabled":false}}\n' > vercel.json
+          printf '自己対戦の結果（勝ち負けの数だけ）。GitHub Actions が書く。アプリは self-play.json を読む。\n' > README.md
+          git add self-play.json vercel.json README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "自己対戦の結果"
+          git push -q origin HEAD:refs/heads/self-data
