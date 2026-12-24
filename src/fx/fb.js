@@ -1,0 +1,249 @@
+// 全カード点検（担当 fb・2026-12-24）：条件の読み（parseIf／condEval の前に見る）と、使うコストの軽減で読めていなかったもの
+// ・condPreFB(t)      … parseIf の前に見る。前は語がまるごと1つの「条件の言葉」になって、いつも満たす（または、いつも満たさない）扱いだったもの
+// ・condOkFB(fb, v)   … { fb: {...} } の条件を盤面で確かめる（true／false／わからなければ null）
+// ・condEvalFB(t, v)  … condEval だけで使う条件（使う前に確かめるもの）。読まない文は undefined
+// ・costRowsFB(ctx)   … 支払いの画面の軽減の行（カード自身・バトルゾーンのカード）
+import { parseFilter, matchFilter, parseIf } from "../effects.js";
+
+const N = (s) => String(s || "").normalize("NFKC");
+const CV = "(?:光|水|闇|火|自然)";
+const CIVS5 = ["光", "水", "闇", "火", "自然"];
+const civList = (s) => (s.match(/光|水|闇|火|自然/g) || []);
+const typesOf = (c) => /* カードタイプ（「進化クリーチャー」なども「クリーチャー」と数える） */ [c, ...((c && c.b) || [])].flatMap((f) => {
+  const t = N(f && f.t);
+  return ["クリーチャー", "呪文", "クロスギア", "城", "フィールド", "ウエポン", "フォートレス", "オーラ", "タマシード", "Artifact", "セル", "鼓動", "コア", "ルール・プラス", "儀", "星雲", "土地"].filter((w) => t.includes(w));
+});
+export const cardTypeN = (cs) => new Set((cs || []).filter(Boolean).flatMap(typesOf)).size;
+
+// 文の言いかえ（effects.js の cleanText のはじめ）：1つの文に2つの常在が書かれているものを分ける
+export function normFB(t) {
+  // 楽識の夜 フミビロム（前は「パワード・ブレイカー」がつかず、パワーも手札の数にかかわらず+1000だけだった）
+  t = t.replace(/(^|\n)(自分のターン中、)(自分の他のクリーチャーすべて)に(「[^」]+」)を与え、(自分の手札1枚につき)、それらのパワーを\+(\d+)する。?/g, "$1$2$3に$4を与える。\n$2$5、$3のパワーを+$6する。");
+  return t;
+}
+
+const cache = new Map();
+export function condPreFB(t0) {
+  const k = String(t0 || "");
+  if (cache.has(k)) return cache.get(k);
+  const r = pre0(k);
+  cache.set(k, r);
+  return r;
+}
+function pre0(t0) {
+  let t = N(t0).trim().replace(/^(?:もし)?/, "").replace(/^<[^>]+>\s*/, "").replace(/[、。]$/, "");
+  t = t.replace(/^(?:革命\d+(?:トリガー)?[―−\-])/, "").replace(/(が)(?:あれば|あるなら|ある時|ある|あれ|いれば|いる|そろっていれば|揃っていれば)$/, "$1");
+  let m;
+  // 「自分の超次元ゾーンに呪文があれば」「〜カードが30枚以上」：前はバトルゾーンの「超次元ゾーンに呪文」を数えていた
+  if ((m = t.match(/^自分の超次元ゾーンに(.{1,20}?)が(?:(\d+)(?:枚|体)以上)?$/))) return { zone: "hyper", ...(m[1] === "カード" ? {} : { w: m[1] }), n: +(m[2] || 1), op: "以上" };
+  if ((m = t.match(/^相手の超次元ゾーンにカードが(?:(\d+)枚以上)?$/))) return { fb: { k: "oppHy", n: +(m[1] || 1) } };
+  // 「自分の墓地に5枚以上カードがあれば」
+  if ((m = t.match(/^自分の(墓地|マナゾーン|手札)に(\d+)枚以上(?:の)?カードが$/))) return { zone: { 墓地: "grave", マナゾーン: "mana", 手札: "hand" }[m[1]], n: +m[2], op: "以上" };
+  // 「自分のマナゾーンに火文明があれば」「闇と火文明」「光、水、自然の各文明」「すべての文明」「闇のカードと火のカードがそれぞれ1枚以上」
+  if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV}(?:の?文明)?(?:(?:、|と|および|、および)${CV})*)(?:の各|の|)文明(?:のカード)?が(?:すべて|それぞれ)?$`)))) return { fb: { k: "manaCivs", civs: civList(m[1]) } };
+  if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})のカードが(?:それぞれ1枚以上)?$`)))) return { fb: { k: "manaCivs", civs: [m[1], m[2]] } };
+  if (/^自分のマナゾーンにすべての文明が$/.test(t)) return { fb: { k: "manaCivs", civs: CIVS5 } };
+  // 「自分の《A》と《B》があれば」：両方
+  if ((m = t.match(/^(?:バトルゾーンに)?自分の(《[^》]+》)と(?:自分の)?(《[^》]+》)が$/))) return { fb: { k: "names", ns: [m[1], m[2]].map((x) => x.slice(1, -1)) } };
+  // 「バトルゾーンに自分の進化クリーチャーまたはリンクしているゴッドがあれば」
+  if (/^バトルゾーンに自分の進化クリーチャーまたはリンクしているゴッドが$/.test(t)) return { fb: { k: "evoLink" } };
+  // コストが異なるクリーチャーが〜体以上
+  if ((m = t.match(/^自分の墓地にコストが(?:違う|異なる)クリーチャーが(\d+)体以上$/))) return { fb: { k: "dist", zone: "grave", cr: true, n: +m[1] } };
+  if ((m = t.match(/^コストが異なる自分の(クリーチャー|エレメント)が(\d+)(?:体|つ)以上$/))) return { fb: { k: "dist", zone: "battle", cr: m[1] === "クリーチャー", n: +m[2] } };
+  if ((m = t.match(/^自分の(.{1,12}?フィールド)と、自分の同じ名前のクリーチャーが(\d+)体以上$/))) return { fb: { k: "fieldSame", w: m[1], n: +m[2] } };
+  // 下にカードがあれば（黒哀剣 シンナグニルなど：前は読めず、置きかえが働かなかった）
+  if ((m = t.match(/^カードが(?:このクリーチャー|これ|このカード)の下に(?:あれば|ある|あるなら)?$/) || t.match(/^(?:このクリーチャー|これ|このカード)の下に(?:(\d+)枚以上)?カードが$/))) return { underN: +(m[1] || 1) };
+  if ((m = t.match(/^(自分の.{1,8}?に)名前が(《[^》]+》とある.{1,12})が$/))) return parseIf(`${m[1]}名前に${m[2]}が`);
+  if ((m = t.match(/^(?:バトルゾーンに)?自分の、?名前に《([^》]+)》とあるクリーチャーと《([^》]+)》とあるクリーチャーが(?:1体ずつ以上)?$/))) return { fb: { k: "nameHas2", ns: [m[1], m[2]] } };
+  if ((m = t.match(/^(?:バトルゾーンに)?自分のVICを持つ(.{2,20}?)が$/))) return { fb: { k: "vic", w: m[1] } };
+  if (/^相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが$/.test(t) || /^バトルゾーンに、相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが$/.test(t)) return { fb: { k: "oppBig" } };
+  if ((m = t.match(/^(自分のマナゾーンに)種族にドラゴンとあるクリーチャーが(1体でも)?$/))) return { zone: "mana", w: "ドラゴン・クリーチャー", n: 1, op: "以上" };
+  if (/^自分のマナゾーンにあるカードのコストがすべて同じ(?:なら)?$/.test(t)) return { fb: { k: "manaSameK" } };
+  if (/^自分のマナゾーンにあるカードがすべて多色(?:なら)?$/.test(t)) return { fb: { k: "manaAllMulti" } };
+  if ((m = t.match(/^自分のマナゾーンと墓地に合計(\d+)枚以上カードが$/))) return { fb: { k: "zoneSum", zs: ["mana", "grave"], n: +m[1] } };
+  if ((m = t.match(/^バトルゾーンまたはマナゾーンに自分の(.{1,14}?)が(\d+)枚以上$/))) return { zone: "bm", w: m[1], n: +m[2], op: "以上" };
+  if ((m = t.match(/^バトルゾーンに自分の\?\?\?かジ・アンサーが合計(\d+)体以上$/))) return { fb: { k: "raceAny", rs: ["???", "ジ・アンサー"], n: +m[1] } };
+  // 「〜が4体以上あり、自分の《X》がなければ」：前は2つの条件がひとつの言葉になっていた。前の条件は fbPre、打ち消し（neg）は後の条件だけにかかる
+  if ((m = t.match(/^(.{4,40}?(?:以上|以下)?)(あり|なく)、((?:バトルゾーンに)?自分の[^、]{2,40})$/)) && /が(?:\d+(?:体|枚|つ)以上|1(?:枚|つ|体)も)?$/.test(m[1])) {
+    const a = parseIf(m[1]);
+    const b = parseIf(m[3]);
+    if (a && b) return { ...b, fbPre: [m[2] === "なく" ? { ...a, neg: true } : a] };
+  }
+  return null;
+}
+
+// v：{ s0, src, vs, os（相手の盤面）, opp(name)→カード, civs(s0,id)（マナの文明）, isCr, linked(id), evo(card), pow(id), costOf, useIds, sub(text) }
+export function condOkFB(fb, v) {
+  const { s0, os } = v;
+  const B = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c);
+  const cr = (id) => v.isCr(s0.cards[id].c);
+  const theirs = v.vs && os && Array.isArray(os.battle) ? os.battle.filter((b) => b && b.n && !(b.sl > 0) && v.opp(b.n)) : null;
+  const has = (id, n) => [s0.cards[id].c, ...(s0.cards[id].c.b || [])].some((f) => N(f && f.n).replace(/\s/g, "") === N(n).replace(/\s/g, ""));
+  if (fb.k === "oppHy") return !v.vs || !os || typeof os.hz !== "number" ? null : os.hz >= fb.n;
+  if (fb.k === "manaCivs") return fb.civs.every((c) => s0.z.mana.some((id) => v.civs(s0, id).includes(c)));
+  if (fb.k === "names") return fb.ns.every((n) => B.some((id) => has(id, n)));
+  if (fb.k === "nameHas2") { const h = (n) => B.filter((id) => cr(id) && N(s0.cards[id].c.n).includes(n)); const a = h(fb.ns[0]), b = h(fb.ns[1]); return a.length > 0 && b.length > 0 && new Set([...a, ...b]).size >= 2; }
+  if (fb.k === "evoLink") return B.some((id) => (cr(id) && v.evo(s0.cards[id])) || v.linked(id));
+  if (fb.k === "dist") { const ids = fb.zone === "battle" ? B : s0.z[fb.zone]; return new Set(ids.filter((id) => s0.cards[id].c && (!fb.cr || cr(id))).map((id) => v.costOf(s0.cards[id].c) || 0)).size >= fb.n; }
+  if (fb.k === "fieldSame") { const f = parseFilter(fb.w); const cnt = {}; B.filter(cr).forEach((id) => (cnt[s0.cards[id].n] = (cnt[s0.cards[id].n] || 0) + 1)); return B.some((id) => matchFilter(f, s0.cards[id].c, "battle")) && Object.values(cnt).some((x) => x >= fb.n); }
+  if (fb.k === "raceAny") return B.filter((id) => (s0.cards[id].c.r || []).some((r) => fb.rs.includes(N(r)))).length >= fb.n;
+  if (fb.k === "vic") { const f = parseFilter(fb.w); return B.some((id) => s0.cards[id].c.x === "VIC" && matchFilter(f, s0.cards[id].c, "battle")); }
+  if (fb.k === "oppBig") return !theirs || !Array.isArray(os.mana) ? null : theirs.some((b) => v.isCr(v.opp(b.n)) && (v.costOf(v.opp(b.n)) || 0) > os.mana.length);
+  if (fb.k === "manaSameK") return s0.z.mana.length > 0 && new Set(s0.z.mana.map((id) => v.costOf(s0.cards[id].c))).size === 1;
+  if (fb.k === "manaAllMulti") return s0.z.mana.length > 0 && s0.z.mana.every((id) => (s0.cards[id].c.c || []).length > 1);
+  if (fb.k === "zoneSum") return fb.zs.reduce((a, z) => a + (s0.z[z] || []).length, 0) >= fb.n;
+  return null;
+}
+// condEval だけで見る条件（使う前に確かめる）。undefined＝ここでは読まない
+export function condEvalFB(t0, v) {
+  const t = N(t0).trim().replace(/[、。]$/, "");
+  const { s0, os } = v;
+  const B = s0.z.battle.filter((id) => s0.cards[id] && s0.cards[id].up !== false && s0.cards[id].c);
+  const theirs = v.vs && os && Array.isArray(os.battle) ? os.battle.filter((b) => b && b.n && !(b.sl > 0) && v.opp(b.n)) : null;
+  let m;
+  if (/^(?:その|このクリーチャーの)パワーが0より大きければ$/.test(t)) return v.src != null && s0.cards[v.src] ? (v.pow(v.src) || 0) > 0 : null;
+  if (/^バトルゾーンに自分のクリーチャーが他に1体もなければ$/.test(t)) return !B.some((id) => id !== v.src && v.isCr(s0.cards[id].c));
+  if ((m = t.match(/^相手のシールドが自分のより(\d+)(?:つ|枚)以上多ければ$/))) return !v.vs ? (s0.opp != null ? s0.opp - s0.z.shield.length >= +m[1] : null) : os && Array.isArray(os.shield) ? os.shield.length - s0.z.shield.length >= +m[1] : null;
+  if (/^クリーチャーが1体もないプレイヤーがいれば$/.test(t)) return !B.some((id) => v.isCr(s0.cards[id].c)) || (theirs ? !theirs.some((b) => v.isCr(v.opp(b.n))) : null);
+  if ((m = t.match(/^(?:(\d+)枚以上手札を持つプレイヤー|手札が(\d+)枚以上あるプレイヤー)がいれば$/))) return s0.z.hand.length >= +(m[1] || m[2]) || (v.vs && os && typeof os.hand === "number" ? os.hand >= +(m[1] || m[2]) : null);
+  if ((m = t.match(/^このターン、自分がクリーチャーではないカードを(\d+)枚以上実行していれば$/))) return v.useIds.filter((id) => id !== v.src && s0.cards[id] && s0.cards[id].c && !(v.isCr(s0.cards[id].c) && !/呪文/.test(s0.cards[id].usedAs || ""))).length >= +m[1];
+  if (/^バトルゾーンに5文明すべてのカードがそろっていれば$/.test(t)) { const cs = new Set([...B.flatMap((id) => s0.cards[id].c.c || []), ...(theirs || []).flatMap((b) => v.opp(b.n).c || [])]); const ok = CIVS5.every((c) => cs.has(c)); return ok || (v.vs && theirs) ? ok : null; }
+  if ((m = t.match(/^カードタイプに(.{1,8}?)または(.{1,8}?)とあるエレメントがあれば$/))) { const h = (c) => [c, ...((c && c.b) || [])].some((f) => N(f && f.t).includes(m[1]) || N(f && f.t).includes(m[2])); return B.some((id) => h(s0.cards[id].c)) || (theirs ? theirs.some((b) => h(v.opp(b.n))) : null); }
+  if (/^自分のマナゾーンにあるカードの枚数が相手以下なら$/.test(t)) return v.vs && os && Array.isArray(os.mana) ? s0.z.mana.length <= os.mana.length : null;
+  if ((m = t.match(/^(このターン、.+?ていて)、(自分の.+)$/))) { const a = v.sub(m[1].replace(/ていて$/, "ていれば")), b = v.sub(m[2]); return a === false || b === false ? false : a == null || b == null ? null : true; }
+  if (/^バトルゾーンにこのクリーチャーがリンクできる、カードが5枚リンクしている自分のゴッドがあれば$/.test(t)) return B.some((id) => v.linkN(id) === 5);
+  if (/^バトルゾーンにリンクしているゴッドがあれば$/.test(t)) return B.some((id) => v.linked(id)) || (theirs ? theirs.some((b) => b.gl) : null);
+  // 「バトルゾーンに（持ち主の書かれていない）Xが〜体以上あれば」「クリーチャーが7体以上あれば」「Xがあれば」：両方のプレイヤーの分を数える
+  if ((m = t.match(/^(?:バトルゾーンに、?)?(?!自分|相手|この|手札|カード|マナ|墓地)([^、がに]{2,24}?)が(?:(\d+)体(?:以上|でも))?あれば$/)) && !/ゾーン|プレイヤー|呪文|リンク|ウエポン|クロス/.test(m[1])) {
+    const nm = m[1].match(/^《([^》]+)》$/);
+    const f = nm ? { nameEq: nm[1] } : parseFilter(m[1]);
+    if (f.loose) return undefined;
+    const n = +(m[2] || 1);
+    const mine = B.filter((id) => id !== v.src && matchFilter(f, s0.cards[id].c, "battle")).length;
+    if (mine >= n) return true;
+    return theirs ? mine + theirs.filter((b) => matchFilter(f, v.opp(b.n), "battle")).length >= n : null;
+  }
+  return undefined;
+}
+
+// s7（制限・離れない）の条件：undefined＝ここでは読まない。前は読めず、《サッヴァーク 〜正義ノ裁キ〜》などの「離れない」が働かなかった
+export function s7CondFB(t, v) {
+  let m;
+  const num = (x, n) => (typeof x === "number" ? x >= n : null);
+  if ((m = t.match(/^自分のシールドゾーンに表向きのカードが(?:(\d+)枚以上)?あれば$/))) return num(v.upSh, +(m[1] || 1));
+  if ((m = t.match(/^自分のマナゾーンに裏向きのカードが(\d+)枚以上あれば$/))) return num(v.downM, +m[1]);
+  if ((m = t.match(/^このクリーチャーの下に(\d+)枚以上カードがあれば$/))) return v.self ? num(v.self.u, +m[1]) : null;
+  if ((m = t.match(/^このクリーチャーにクロスギアが(\d+)つ以上クロスされていれば$/))) return v.self ? num(v.self.xn, +m[1]) : null;
+  if (/^封印が付いていれば$/.test(t)) return v.self ? num(v.self.sl, 1) : null;
+  if (/^このターンにシールドが離れていなければ$/.test(t)) return v.shLeft == null ? null : !v.shLeft;
+  return undefined;
+}
+
+// ================= コストの軽減 =================
+// このターンにアンタップした自分のクリーチャー（アクア・ツヴァイソードなど）：動きの前後の盤面から { k, ids }
+export function untapLogFB(prev, n, k, isCr) {
+  const old = n.utT && n.utT.k === k ? n.utT.ids : [];
+  const now = n.z.battle.filter((id) => prev.cards[id] && prev.cards[id].tap && prev.z.battle.includes(id) && n.cards[id] && !n.cards[id].tap && n.cards[id].c && isCr(n.cards[id].c) && !old.includes(id));
+  return now.length || !(n.utT && n.utT.k === k) ? { k, ids: [...old, ...now] } : n.utT;
+}
+// カード自身：「〜1つにつき、このクリーチャーの召喚コストをN少なくする」で、このターンの記録・カードタイプなどを数えるもの → [{ what, per: 数え方, red, min, opt }]
+const SELF = [
+  [/^このターン中に捨てた自分の手札1枚につき、このクリーチャーの召喚コストを(\d+)少なくする/, "disc", "このターンに捨てた手札"],
+  [/^このターンアンタップしたクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, "untap", "このターンにアンタップしたクリーチャー"],
+  [/^このターンに使った自分の呪文またはタマシード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする/, "useST", "このターンに使った呪文・タマシード"],
+  [/^このターンに自分が召喚したクリーチャー1体または唱えた呪文1枚につき、このクリーチャーの召喚コストを(\d+)少なくする/, "useCS", "このターンに召喚したクリーチャー・唱えた呪文"],
+  [/^バトルゾーンにある、自分のカードが持つカードタイプ1つにつき、このクリーチャーの召喚コストを(\d+)少なくする/, "typeB", "自分のカードのカードタイプ"],
+  [/^このクリーチャーの召喚コストを、自分のマナゾーンにあるカードタイプ1つにつき(\d+)少なくする/, "typeM", "マナゾーンのカードタイプ"],
+  [/^このターン中に出した自分の、自然のクリーチャー1体または自然のタマシード1つにつき、このクリーチャーの召喚コストを(\d+)少なくする/, "entNat", "このターンに出した自然のクリーチャー・タマシード"],
+  [/^このクリーチャーと同じ種族を1つでも持つ自分のクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, "race", "同じ種族を持つ自分のクリーチャー"],
+  [/^リンクしている自分のゴッド1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, "link", "リンクしている自分のゴッド"],
+  [/^このターン数だけ、召喚コストを(\d+)少なくする/, "turn", "ターン数"],
+];
+const linesOf = (card) => N(card && card.e).split("\n").map((l) => l.replace(/[(（][^()（）]*[)）]/g, "").trim());
+const minOf = (l) => { let m = l.match(/コストは(\d+)以下に(?:は)?ならない/) || l.match(/、(\d+)以下に(?:は)?ならない/); if (m) return +m[1] + 1; m = l.match(/(?:コストは)?(\d+)より少なくなら/); return m ? Math.max(1, +m[1]) : 1; };
+export function selfRedFB(card) {
+  const out = [];
+  for (const l of linesOf(card)) {
+    for (const [re, per, what] of SELF) { const m = l.match(re); if (m) out.push({ per, what, red: +m[1], min: minOf(l) }); }
+    let m = l.match(/^このターン、自分が呪文を唱えていれば、このクリーチャーを召喚するコストは(\d+)少なくなる/);
+    if (m) out.push({ per: "cast1", what: "このターン、自分が呪文を唱えている", red: +m[1], min: minOf(l) });
+    m = l.match(/^(バトルゾーンに自分の.+?が\d+体以上あれば)、このクリーチャーの召喚コストを最大(\d+)少なくしてもよい/);
+    if (m) out.push({ per: "cond", cond: m[1], what: m[1], red: +m[2], min: minOf(l), opt: true });
+  }
+  return out;
+}
+export function selfRedN(per, { s0, id, card, v, turnN }) {
+  const used = v.useIds.filter((x) => x !== id && s0.cards[x] && s0.cards[x].c);
+  const B = s0.z.battle.filter((b) => b !== id && s0.cards[b] && s0.cards[b].up !== false && s0.cards[b].c);
+  const ty = (x, re) => re.test(N(s0.cards[x].c.t));
+  if (per === "disc") return s0.discT || 0;
+  if (per === "untap") return ((s0.utT && s0.utT.k === v.turnKey && s0.utT.ids) || []).length;
+  if (per === "useST") return used.filter((x) => ty(x, /呪文|タマシード/)).length;
+  if (per === "useCS") return used.filter((x) => ty(x, /呪文|クリーチャー/)).length;
+  if (per === "typeB") return cardTypeN(B.map((b) => s0.cards[b].c));
+  if (per === "typeM") return cardTypeN(s0.z.mana.filter((x) => s0.cards[x].up !== false).map((x) => s0.cards[x].c));
+  if (per === "entNat") return (s0.entT || []).filter((x) => x !== id && s0.cards[x] && s0.cards[x].c && (s0.cards[x].c.c || []).includes("自然") && ty(x, /クリーチャー|タマシード/)).length;
+  if (per === "race") { const rs = (card.r || []); return B.filter((b) => v.isCr(s0.cards[b].c) && (s0.cards[b].c.r || []).some((r) => rs.includes(r))).length; }
+  if (per === "link") return Math.round(B.filter((b) => v.linked(b)).reduce((a, b) => a + 1 / v.linkN(b), 0)); // リンクしたゴッドは何枚でも1体
+  if (per === "turn") return turnN || 0;
+  if (per === "cast1") return s0.castT && s0.castT.t === s0.turn && s0.castT.n > 0 ? 1 : 0;
+  return 0;
+}
+// バトルゾーンのカード：「各ターンに1度〜」「〜2体目に召喚する」など → [{ red, kind, test(card), opt, once, nth, when, cond, min, civ, killSrc }]
+const teamCache = new Map();
+export function teamRedFB(card) {
+  const k = (card && card.e) || "";
+  if (!k) return [];
+  if (teamCache.has(k)) return teamCache.get(k);
+  const out = [];
+  const typ = (c) => N([c, ...((c && c.b) || [])].map((f) => f && f.t).join("/"));
+  const race = (c, w) => [c, ...((c && c.b) || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(w)));
+  for (const l of linesOf(card)) {
+    let m;
+    if ((m = l.match(/^各ターンに1度、自身のコスト(\d+)以上のクリーチャーの召喚コストを(\d+)下げてもよい/))) out.push({ red: +m[2], kind: "creature", f: { min: +m[1] }, once: true, opt: true, min: 1 });
+    if ((m = l.match(/^各ターンに1度、自分の(.+?)または(.+?)のクリーチャー、あるいは呪文を実行するコストを(\d+)少なくしてもよい/))) { const a = m[1], b = m[2]; out.push({ red: +m[3], kind: "any", test: (c, mode) => mode === "spell" || race(c, a) || race(c, b), once: true, opt: true, min: 1 }); }
+    if ((m = l.match(/^(自分のマナゾーンにあるカードのコストがすべて同じなら)、自分の《([^》]+)》以外の、コスト(\d+)以上のクリーチャーの召喚コストを(\d+)少なくする/))) { const nm = m[2]; out.push({ red: +m[4], kind: "creature", f: { min: +m[3] }, test: (c) => N(c.n) !== nm, cond: m[1], min: 1, civ: /文明の数/.test(l) }); }
+    if ((m = l.match(/^このカードがどのクリーチャーにもクロスされていない時、自分のクリーチャーを召喚する時支払うコストは(\d+)少なくなる/))) out.push({ red: +m[1], kind: "creature", nocross: true, min: 1 });
+    if ((m = l.match(/^各ターン、はじめて使う自分のクリーチャー以外のカードのコストを(\d+)少なくしてもよい/))) out.push({ red: +m[1], kind: "any", test: (c, mode) => mode !== "creature", opt: true, min: 1, nth: "nonCr", nthN: 1 });
+    if ((m = l.match(/^自分が各ターン(\d+)体目に召喚するクリーチャーのコストを最大(\d+)少なくしてもよい/) || l.match(/^各ターン、(\d+)番目に召喚する自分のクリーチャーのコストを最大(\d+)少なくしてもよい/))) out.push({ red: +m[2], kind: "creature", opt: true, min: 1, nth: "cr", nthN: +m[1] });
+    if ((m = l.match(/^自分のターン中、初めて召喚する自分の「ブロッカー」を持つクリーチャーのコストを(\d+)少なくする。それがNEOクリーチャーなら、さらに(\d+)少なくする/))) out.push({ red: +m[1], kind: "creature", f: { kw: "ブロッカー", type: "クリーチャー" }, neo: +m[2], own: true, min: 1, nth: "blk", nthN: 1 });
+    if ((m = l.match(/^自分のターン中、初めて実行する自分の水の、コマンド、禁断クリーチャーまたはフィールドのコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", test: (c) => (c.c || []).includes("水") && (race(c, "コマンド") || (/禁断/.test(typ(c)) && /クリーチャー/.test(typ(c))) || /フィールド/.test(typ(c))), own: true, min: 1, nth: "ins", nthN: 1 });
+    if ((m = l.match(/^コスト(\d+)以上で、カードに能力が書かれていないクリーチャーの召喚コストを(\d+)少なくしてもよい/))) out.push({ red: +m[2], kind: "creature", f: { min: +m[1], vanilla: true, type: "クリーチャー" }, opt: true, min: 1 });
+    if ((m = l.match(/^水晶武装\d+[:：](自分のマナゾーンに裏向きのカードが\d+枚以上あれば)、自分の呪文を唱える時、自分のマナゾーンにある無色カードをすべての文明のカードとして扱い、自分の呪文を唱えるコストを(\d+)少なくする/))) out.push({ red: +m[2], kind: "spell", cond: m[1], min: 1, anyColorless: true });
+  }
+  teamCache.set(k, out);
+  return out;
+}
+export const teamHitFB = (r, card, mode) => (r.kind === "any" || r.kind === mode) && (!r.f || matchFilter(r.f, card)) && (!r.test || r.test(card, mode));
+// 支払いの画面の軽減の行。ctx：{ id, card, mode, s0, v, base, mine:[{id,c,cross}], myTurn, turnN, sub }
+export function costRowsFB(ctx) {
+  const { id, card, mode, s0, v, base, mine } = ctx;
+  const out = [];
+  const cap = (red, min) => Math.max(0, Math.min(red, base - Math.max(1, min)));
+  if (mode === "creature")
+    selfRedFB(card).forEach((r, i) => {
+      const n = r.per === "cond" ? (v.sub(r.cond) === true ? 1 : 0) : selfRedN(r.per, ctx);
+      const red = cap(n * r.red, r.min);
+      out.push({ key: `fbs${i}`, type: "toggle", red, floor: 1, label: `${r.what}：コストを${r.red}少なく`, note: `${r.opt ? "使うか選べる" : "強制"}・いま${n}・コストは${r.min}より少なくならない`, on: red > 0, src: null });
+    });
+  const nthOf = { cr: (c) => v.isCr(c), nonCr: (c) => !v.isCr(c), blk: (c) => matchFilter({ kw: "ブロッカー", type: "クリーチャー" }, c), ins: null };
+  mine.forEach((b) =>
+    teamRedFB(b.c).forEach((r, i) => {
+      if (!teamHitFB(r, card, mode)) return;
+      const key = `fb${b.id}_${i}`;
+      if (r.once && (s0.redOnce || {})[key] === s0.turn) return;
+      if (r.own && !ctx.myTurn) return;
+      if (r.nocross && b.cross != null && s0.z.battle.includes(b.cross)) return;
+      if (r.cond && v.sub(r.cond) !== true) return;
+      if (r.nth) {
+        const t = r.nth === "ins" ? (c) => r.test(c, "") : nthOf[r.nth];
+        const n = v.useIds.filter((x) => x !== id && s0.cards[x] && s0.cards[x].c && t(s0.cards[x].c)).length;
+        if (n !== r.nthN - 1) return;
+      }
+      const red0 = r.red + (r.neo && /NEO/.test(N(card.t)) ? r.neo : 0);
+      const min = Math.max(r.min || 1, r.civ ? (card.c || []).length : 1);
+      out.push({ key, type: "toggle", red: cap(red0, min), floor: 1, s6: true, once: !!r.once, src: b.id, label: `《${b.c.n || ""}》：コストを${red0}少なく`, note: `${r.once ? "各ターンに1度・" : ""}${r.opt ? "使うか選べる" : "強制"}・コストは${min}より少なくならない`, on: true, ...(r.anyColorless ? { colorlessAny: true } : {}) });
+    })
+  );
+  return out;
+}

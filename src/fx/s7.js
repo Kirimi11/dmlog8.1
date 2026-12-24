@@ -14,6 +14,7 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
+import { s7CondFB } from "./fb.js"; // 全カード点検 fb
 import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
@@ -160,6 +161,7 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  { const fb = s7CondFB(t, v); if (fb !== undefined) return fb; } // 全カード点検 fb：表向きのシールド・裏向きのマナ・下のカード・封印など
   if ((m = t.match(/^自分の(光|水|闇|火|自然)のクリーチャーまたはタマシードが合計(\d+)つ以上あれば$/))) return (v.battle || []).filter((y) => y && y.c && !Array.isArray(y.c) && (y.c.c || []).includes(m[1]) && /クリーチャー|タマシード/.test(y.c.t || "")).length >= +m[2]; // 続き9：AQ NETWORK（シビルカウント）
   if (/^自分の超GRにカードがあれば$/.test(t)) return v.grN == null ? null : v.grN > 0; // 常在2：白皇世の意志 御嶺
   if (/^(?:バトルゾーンにある)?自分のクリーチャーがこのクリーチャーだけ(?:であれば|なら)$/.test(t)) return (v.battle || []).filter((y) => y.c && matchFilter({ type: "クリーチャー" }, y.c, "battle")).length === 1; // 常在2：新聖綺神 クロスオーバー・ヨミ
@@ -267,7 +269,7 @@ function condAll(t, v) {
 export const s7CondAll = condAll;
 // 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
 export function s7CondKnown(t) {
-  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, grN: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0 }, myTurn: true }) != null;
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, grN: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0, xn: 0, sl: 0 }, myTurn: true, upSh: 0, downM: 0, shLeft: false }) != null;
 }
 
 // ---------- 読み取り ----------
