@@ -203,7 +203,10 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
   if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { if (ctx.shN == null || ctx.shN > +m[1]) return false; l = m[2]; } // 全カード点検 fc：デュエゼウス・ウルトラスター
-  const fits = (w) => !!ctx.fits && w.split(/、|または|(?<=クリーチャー)と/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
+  if (/^「[^」]+」を持つ(?:光|水|闇|火|自然)または(?:光|水|闇|火|自然)$/.test((l.match(/^自分の手札に加える、(.+?)のシールドカード/) || [])[1] || "")) return !!ctx.fits && ctx.fits(l.match(/^自分の手札に加える、(.+?)のシールドカード/)[1]); // 全カード点検 gb：電脳護聖ビョイト（前は水のカードすべてに付いた）
+  const px = (w) => (w.match(/^([^、]*の)、(?=.+(?:、|または))/) || [])[1]; // 全カード点検 gb：「コスト9以下の、呪文またはナイト・カード」（～そして覚醒へ…～。前は「コスト9以下の」だけで、コスト9以下のすべてのカードに付いた）
+  const fits = (w0) => px(w0) ? w0.slice(px(w0).length + 1).split(/、|または/).some((x) => x && !!ctx.fits && ctx.fits(px(w0) + x)) : fits1(w0);
+  const fits1 = (w) => !!ctx.fits && w.split(/、|または|(?<=クリーチャー)と/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
   if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、?「S・トリガー」を与える$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);

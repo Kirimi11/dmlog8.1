@@ -55,6 +55,7 @@ import { preQa7, postQa7, qa7EntryMeta, extra_qa7 } from "./fx/qa7.js"; // 担�
 import { postQa8, extra_qa8 } from "./fx/qa8.js"; // 担当 qa8
 import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
+import { filterGB } from "./fx/gb.js"; // 全カード点検 gb
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -1138,6 +1139,7 @@ const num = (s) => {
 // 「コスト5以下の呪文」「光のクリーチャー」「《ボルシャック・ドラゴン》」「ドラゴン」などの条件
 export function parseFilter(phrase) {
   { const y = filterFC(phrase); if (y) return y; } // 全カード点検（src/fx/fc.js）
+  { const y = filterGB(phrase, parseFilter); if (y) return y; } // 全カード点検 gb：「ドラゴンまたはコスト7以上のクリーチャー」
   { const y = filterFa(phrase, parseFilter); if (y) return y; } // 全カード点検 fa：「〜、または名前に《X》とあるカード」
   { const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）
   let p = String(phrase || "")
