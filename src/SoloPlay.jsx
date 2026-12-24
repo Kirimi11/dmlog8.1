@@ -93,6 +93,7 @@ import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOp
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC, selThatGC, batRoleNgGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
+import { tmpBmaxHB } from "./fx/hb.js"; // 全カード点検 hb
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -294,7 +295,7 @@ const guardOn = (s0, id, g) => !g.cond || (g.cond === "selfTap" ? !!s0.cards[id]
 // 文明の支払い（総合ルール112.2a）：必要な文明ひとつにつき、別々のマナのカードを1枚ずつタップする。
 // 多色のマナ1枚はどれか1つの文明としてしか数えない。足りない文明を返す（文明とマナの組み合わせを最大にして調べる）
 // 全カード点検 fa：攻撃しているクリーチャーは、パワーN以下のクリーチャーにブロックされない（クロスギアと、効果で得たもの：超次元パワード・ホール）
-const bmaxFa = (s, id) => { const v = [crossBmax(s, id), ...tmpKwFa(s.tmp, id, /^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない$/).map((q) => +q[1])].filter((x) => x != null); return v.length ? Math.max(...v) : null; };
+const bmaxFa = (s, id) => { const v = [crossBmax(s, id), ...tmpBmaxHB(s.tmp, id) /* 全カード点検 hb */, ...tmpKwFa(s.tmp, id, /^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない$/).map((q) => +q[1])].filter((x) => x != null); return v.length ? Math.max(...v) : null; };
 // 全カード点検 fa：キズナ・チャージャー、ジョー星・チャージャー（マナのこのカードをすべての文明として払う）
 const faManaAll = (s, m, cc, mode) => s.z.mana.includes(m) && s.cards[m].up !== false && manaAllFa(s.cards[m].c, cc, mode, (w, y) => matchFilter(parseFilter(w), y));
 const civShort = (need, pools) => {
@@ -12746,7 +12747,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return [];
       }
       case "tapall": {
-        const ids = s0.z[x.zone].filter((id) => matchFilter(x.f, s0.cards[id].c, x.zone) && !!s0.cards[id].tap !== !!x.tap && tapOk(s0, id, x.tapf || (x.f && x.f.tapS)) && (!x.downOnly || s0.cards[id].up === false)); // 続き14：downOnly＝裏向きのカードだけ
+        const ids = s0.z[x.zone].filter((id) => matchFilter(x.f, s0.cards[id].c, x.zone) && !!s0.cards[id].tap !== !!x.tap && tapOk(s0, id, x.tapf || (x.f && x.f.tapS)) && (!x.downOnly || s0.cards[id].up === false) && (!x.sameOpp || ((fxRef.current && fxRef.current.oppSel) || []).includes(s0.cards[id].n)) /* 全カード点検 hb：連弾スパーク */); // 続き14：downOnly＝裏向きのカードだけ
         if (!ids.length) return [];
         if (fxRef.current) fxRef.current = { ...fxRef.current, tapAllIds: ids }; // 続き7：「このようにしてアンタップした〜1体につき」（セイント・シャン・メリー）
         change(`効果：${x.zone === "mana" ? "マナ" : "バトルゾーン"}の${ids.length}枚を${x.tap ? "タップ" : "アンタップ"}`, (s) => ids.forEach((id) => (s.cards[id] = { ...s.cards[id], tap: !!x.tap })));
