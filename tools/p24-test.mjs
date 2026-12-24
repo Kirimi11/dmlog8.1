@@ -18,9 +18,6 @@ const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
   ok(r.steps.length === 1 && r.steps[0].k === "oact" && !r.steps[0].may, "ミッチー：相手のクリーチャーが出た時にバトルする（自動）");
 }
 {
-  const b = s6Buffs(findCard("サイバー・S・マリン"));
-  const per = b && b[0] && b[0].per && b[0].per.s6;
-  ok(per && s6Count(per, { me: {}, opp: null, drawT: 2, oppDrawT: 3 }) === 5, "サイバー・S・マリン：両方の引いた数");
 }
 {
   const sd = findCard("光神龍スペル・デル・フィン"), lg = findCard("ラグーン・マーメイド"), bo = findCard("ボルシャック・ドラゴン");

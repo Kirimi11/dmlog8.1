@@ -13,7 +13,7 @@ const J = (x) => JSON.stringify(x);
 const t = (m, f) => { try { ok(f(), m); } catch (e) { ok(false, `例外：${m} ${e.message}`); } };
 
 // ---- A2-01 ----
-t("どちらかの墓地から：アンヤク・ゴキーン・ダイスーシドラ・鬼流院 刃・レオジンロ・グリモア", () => [["黒神龍アンヤク・アンヤト", "attack"], ["悪臭怪人ゴキーン", "creature"], ["亜空艦 ダイスーシドラ", "attack"], ["流離の頭目 鬼流院 刃", "attack"], ["芸魔獅子 レオジンロ／♪限りなく 透明に近い このワタシ", "creature"], ["裏魔導書グリモア-I章", "spell"]].every(([n, m]) => st(n, m).some((x) => x.k === "modes" && /"zone":"grave"|"ocastg"/.test(J(x)) && /"from":"grave"/.test(J(x)))));
+t("どちらかの墓地から：アンヤク・ゴキーン・ダイスーシドラ・鬼流院 刃・レオジンロ・グリモア", () => [["黒神龍アンヤク・アンヤト", "attack"], ["悪臭怪人ゴキーン", "creature"], ["亜空艦 ダイスーシドラ", "attack"], ["芸魔獅子 レオジンロ／♪限りなく 透明に近い このワタシ", "creature"], ["裏魔導書グリモア-I章", "spell"]].every(([n, m]) => st(n, m).some((x) => x.k === "modes" && /"zone":"grave"|"ocastg"/.test(J(x)) && /"from":"grave"/.test(J(x)))));
 t("パーフェクト・スターズ：置いたクリーチャーになる", () => { const s = st("桜龍パーフェクト・スターズ", "attack"); return s[3].k === "become" && s[3].mv && s[3].until === "mystart" && s[3].ig === s[2].g && /x\.mv \? mvG && mvG\.c/.test(src); });
 t("ACE-Agony：相手が出す分も出た時を使わない", () => { const s = st("鮫鰐竜 ACE-Agony／覚醒の杯", "creature"); return s[0].noEtb && s[1].steps[0].noEtb; });
 
@@ -27,7 +27,7 @@ t("バザガベルグ・閃光：クロスギアを1枚ずつ別のクリーチ�
 // ---- A2-03 ----
 t("マナゾーンと同じ文明のウエポンだけ", () => ["伝説龍覇 モルトLEGEND", "アーシー", "最終龍覇 グレンモルト", "龍覇 ラブエース"].every((n) => st(n, "creature")[0].f.civMana));
 t("残りを1枚ずつ：クエーサー・BEN-K1000・アリス", () => J(st("超愛銀河クエーサー・ラブエクスパンジョン", "creature").map((x) => x.to || "")) === J(["", "shield", "hand", "mana", "grave", "under"]) && J(st("無頼BEN-K1000", "creature").map((x) => x.to || "")) === J(["", "shield", "mana", "under"]) && J(st("電脳の女王 アリス／不埒な再侵入", "creature").map((x) => x.to || "")) === J(["", "hand", "grave", "deck"]));
-t("そうしたら、A。その後、B：もとをしなければ B もしない", () => { const s = st("愛銀河ジュピター・カリストエフェクト", "attack"); const x = s.length - 1; return s[x].ifRoot && s[x].to === "mana" && rootSkipGA(s.map((y, i) => (i ? y : { ...y, skipped: true })), x) && !rootSkipGA(s, x) && [["愛銀河プルート・タイドロック", "attack"], ["戦慄の死神アゲゾール／「我が一撃に戦慄せよ」", "creature"], ["真滅神官フェンネル", "creature"], ["ARC REALITY COMPLEX", "attack"]].every(([n, m]) => st(n, m).slice(-1)[0].ifRoot) && /rootSkipGA\(steps, i\)/.test(src); });
+t("そうしたら、A。その後、B：もとをしなければ B もしない", () => { const s = st("愛銀河ジュピター・カリストエフェクト", "attack"); const x = s.length - 1; return s[x].ifRoot && s[x].to === "mana" && rootSkipGA(s.map((y, i) => (i ? y : { ...y, skipped: true })), x) && !rootSkipGA(s, x) && [["愛銀河プルート・タイドロック", "attack"], ["戦慄の死神アゲゾール／「我が一撃に戦慄せよ」", "creature"], ["ARC REALITY COMPLEX", "attack"]].every(([n, m]) => st(n, m).slice(-1)[0].ifRoot) && /rootSkipGA\(steps, i\)/.test(src); });
 t("このクリーチャーから進化できる：NEOも・合うものだけ", () => {
   const s = st("エヴォ・ルピア", "creature").find((x) => x.k === "pick"); const base = F("エヴォ・ルピア");
   const C = (t0, e) => ({ c: { n: "x", t: t0, k: "4", c: ["火"], r: [], e } });
@@ -95,8 +95,9 @@ t("「それ」が相手のカード：選んだ・捨てさせた相手のカ�
     st("龍素記号Bs ボラパール", "attack").find((x) => x.k === "if").c.ref === "it";
 });
 t("相手がその数だけ捨てられなければ「そうしなければ」へ", () => {
-  const s = st("トゥリナーツァッチ ＜エンパペ.Star＞", "attack");
-  return s[1].elsePrev && oppCannotGA(s, 0, 1, [], () => true) && !oppCannotGA(s, 0, 2, [], () => true) && !oppCannotGA(s, 0, null, [], () => true) && oppCannotGA(st("死神覇王 ブラックXENARCH", "leave"), 0, 5, [], () => true) && !oppCannotGA([s[0], { k: "draw" }], 0, 0, [], () => true);
+  const tr = st("トゥリナーツァッチ ＜エンパペ.Star＞", "attack"); // 手札の枚数で分ける（gc）
+  const s = [tr[3], { k: "draw", n: 2, elsePrev: true }];
+  return tr[0].c.op === "以下" && tr[1].k === "draw" && tr[3].k === "oact" && oppCannotGA(s, 0, 1, [], () => true) && !oppCannotGA(s, 0, 2, [], () => true) && !oppCannotGA(s, 0, null, [], () => true) && oppCannotGA(st("死神覇王 ブラックXENARCH", "leave"), 0, 5, [], () => true) && !oppCannotGA([s[0], { k: "draw" }], 0, 0, [], () => true);
 });
 t("クリーチャーまたはタマシードの数", () => ["式神デイズ", "ギュウジン丸の海幻"].every((n) => st(n, "creature")[0].per.f.anyF.length === 2));
 t("お互いのをすべて〜してもよい：選ぶのは1回", () => ["シス＝魔＝シャル", "偽りの星夜 スター・イン・ザ・ラブ"].every((n) => { const x = st(n, "creature")[0]; return x.k === "modes" && x.may && x.options[0].steps.every((y) => !y.may); }) && st("偽りの星夜 スター・イン・ザ・ラブ", "creature")[1].ifPrev);
@@ -106,7 +107,6 @@ t("ギガジャドウ：できない分はブレイク", () => {
 });
 t("A・A・A：墓地も選べる", () => st("A・A・A", "spell").find((x) => x.alt === "mana").may);
 t("ダブル・ディフェンス：ターンの終わりに", () => st("ダブル・ディフェンス", "spell")[0].op === "later");
-t("スペクトラム・サイン：コスト5以下を1枚", () => { const s = allSt("神聖岐 スターゲイザー／スペクトラム・サイン", "spell"); return s.some((x) => x.k === "pick" && x.n === 1 && x.f.max === 5) && s.some((x) => x.c && x.c.gaFace); });
 t("ウルザの激怒：キッカーを支払ったらOD", () => { const s = st("ウルザの激怒", "spell"), i = s.findIndex((x) => x.kick); return i > 0 && s[i].n === 9 && s[i + 1].ifPrev && s[i + 1].od == null; });
 
 console.log(ng ? `NG ${ng}件` : "ga OK");

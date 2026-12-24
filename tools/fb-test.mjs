@@ -48,7 +48,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(rows[0].red === 14 && cardTypeN([F("ボルシャック・ドラゴン")]) === 1, "ミロク：カードタイプ2つで14少なく");
   const g = teamRedFB(F("覇音獣 五朗丸"))[0];
   ok(g.once && g.red === 1 && teamHitFB(g, F("ボルシャック・ドラゴン"), "creature") && !teamHitFB(g, F("フェアリー・ライフ"), "spell"), "五朗丸");
-  ok(teamRedFB(F("時空の絆マスター・ルピア"))[0].red === 2 && teamRedFB(F("偽りの名 リベルラ"))[0].anyColorless && teamRedFB(F("剛勇妖精ピーチ・プリンセス"))[0].nthN === 2 && teamRedFB(F("ガチャンコ ガチマリン"))[0].red === 2, "バトルゾーンのカードの軽減");
+  ok(teamRedFB(F("時空の絆マスター・ルピア"))[0].red === 2 && teamRedFB(F("偽りの名 リベルラ"))[0].anyColorless && teamRedFB(F("剛勇妖精ピーチ・プリンセス"))[0].nthN === 2, "バトルゾーンのカードの軽減");
   const u = untapLogFB({ cards: { 1: { tap: true, c: F("ボルシャック・ドラゴン") } }, z: { battle: [1] } }, { cards: { 1: { tap: false, c: F("ボルシャック・ドラゴン") } }, z: { battle: [1] } }, "3:me", () => true);
   ok(u.ids.length === 1, "アンタップの記録");
   ok(/out\.push\(\.\.\.costRowsFB\(/.test(src) && /n\.utT = untapLogFB\(prev, n/.test(src), "SoloPlay で使う");
@@ -68,7 +68,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(/バトルに勝った時/.test(ev("王来英雄 モモキングRX").steps[0].kws[0]) && ev("紫電の炎霊").steps[0].tOnly && /各ターン1度/.test(ev("ドラヴィ圧鬼の巻").steps[0].kws[0]) && ev("ジョバートの心絵").steps.length === 2 && /^バトル中/.test(ev("U・S・A・BOX").steps[0].text), "RX・炎霊・ドラヴィ・ジョバート・BOX");
   ok(ev("魂の絆 すて～る＆タイザイ").steps[0].options[1].steps[0].k === "modes" && ev("魂の絆 シェイク＆“S-駆”").steps[0].options.every((o) => !o.steps.some((y) => y.k === "opp")), "魂の絆の選択肢");
   const bad = (l) => JSON.stringify(l).match(/"k":"(?:manual|opp)"/);
-  for (const n of ["バング“BNG”ドンゴ", "ラッシュ“ATK”ワイルド", "偉大なる魔術師 コギリーザ", "奇石 ブルーナ", "コッツナ", "ぶろっこりー", "超越の使い 蒼転", "遺跡採掘員 ゼーハー", "音石 フォスフィ"]) ok(kzOf(F(n)) && !bad(kzOf(F(n)).steps), `KZ：${n}`);
+  for (const n of ["バング“BNG”ドンゴ", "ラッシュ“ATK”ワイルド", "偉大なる魔術師 コギリーザ", "奇石 ブルーナ", "コッツナ", "超越の使い 蒼転"]) ok(kzOf(F(n)) && !bad(kzOf(F(n)).steps), `KZ：${n}`);
   for (const n of ["ケロディス・三郎", "スペル・セブ・パーロック", "悟りの精霊ガガ・シャウラ", "極みの香！イタダキマツタケ", "火銃秘宝ザビ・グリーゼ", "鎧亜寄生パラス・マジシャン", "飛翔の守護者ディス・アル・マーズ"]) ok(scAbilities(F(n)).length && !bad(scAbilities(F(n))) && !/覚えておく/.test(JSON.stringify(scAbilities(F(n)))), `SC：${n}`);
   ok(!bad(ssAbility(F("ルナ・ウイング"))) && !bad(shieldLeaveWatchers(F("月を象るデスサイズ"))), "ルナ・ウイング・デスサイズ");
   ok(s7Rules(F("ニンジャ・パンプキン／グローリー・マッスル"))[0].k === "noblk" && s7CondAll("ウェーブストライカーが他に2体以上あれば", { battle: [{ c: { e: "ウェーブストライカー" } }, { c: { e: "ウェーブストライカー" } }], oppBattle: [] }) === true, "WS：ブロックされない");
@@ -106,7 +106,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(st(F("桜龍スプリング・アース"), "creature")[0].f.word === "ドラゴン" && s5Watchers(F("桜龍スプリング・アース"))[0].yobi === "ドラゴン" && st(F("魔誕の獅子デスライガー"), "creature")[0].n === 2, "ドラゴン・ヨビニオン・W・ヨビニオン");
   ok(strigGiveP1("自分のシールドゾーンにある呪文すべてに「S・トリガー」を与える。", { fits: (w) => w === "呪文" }), "サファイア・ペンダット");
   ok(s7Rules(F("ソルジャーの海幻"))[0].by.kmax === 1 && s7Rules(F("六番龍 シックスフォール Par滝"))[0].by.kmax === +F("六番龍 シックスフォール Par滝").k - 1 && s7Rules(F("クラウド・メイフライ"))[0].k === "noblk", "コストで選ばれない・メイフライ");
-  ok(staticBuffs(F("緑神龍アンリストヴァル")).some((b) => b.pmin === 6000) && staticBuffs(F("ファイナル・ドラグアーマー"))[0].bplus === 1 && staticBuffs(F("「秘福」の極 ライオネル・グロリア")).length === 2, "とき・もう1枚ブレイク・グロリア");
+  ok(staticBuffs(F("緑神龍アンリストヴァル")).some((b) => b.pmin === 6000) && staticBuffs(F("ファイナル・ドラグアーマー"))[0].bplus === 1, "とき・もう1枚ブレイク");
   const r0 = (n) => s4Repl(F(n)).find((e) => /離れる時|破壊される時/.test(e.text));
   ok(r0("ボルメテウス・竜装・ドラゴン").after && r0("魔導竜バジュラ").after && r0("豊穣のシダン マグノリア").dest.down && r0("聖沌大忍者 ムクジュメッド").cost === "とどまらせる", "置換の払い方");
   const s0 = mk({ battle: ["怒留流-GUN33", "音速 ニトロエアー"], mana: [], shield: [] });

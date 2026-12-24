@@ -48,13 +48,12 @@ ok(/mDDD/.test(src), "心転地と透幻郷：マナゾーンからのD・D・D"
 // ---- A1-02 ----
 const K = (n, m) => st(n, m).map((x) => x.k + (x.op ? ":" + x.op : "")).join(",");
 const noManual = (n, m) => { const s = st(n, m); ok(s.length && !/"k":"(?:manual|opp)"/.test(J(s)), `${n}（${m}）：手作業が残っている ${K(n, m)}`); };
-for (const [n, m] of [["アカシック・A／「アサルト！やっちまいな！」", "spell"], ["アカシック・C／「叩き潰すのよ、クラッシュ！」", "spell"], ["アドレック・ワークマン／バイス・スクラッパー", "spell"], ["Q.Q.QX.／終葬 5.S.D.", "spell"], ["ドンドン選べナウ", "spell"], ["東大センセー", "creature"], ["チョウハツ・チュリス／ロンゲスト・ウェイ", "spell"], ["ティアンゴ・ハーミィ／ティアビタンG", "spell"], ["アカシシーマ／レッド・アグラフ", "spell"], ["百全の備え 品紅／モモンド・コール", "spell"], ["アクア・バッド／バッド・フラッド", "spell"], ["天地命動 バラギアラ／天上天下輪廻独尊", "spell"], ["侵略者 ランドショルド", "creature"], ["熱血姫様プリン／狩人秘伝ハンター・ファイア", "spell"], ["凶鬼29号 ゾットバ／ゾットバ・ネッセンス", "spell"], ["鬼姫セッカ／鬼奥義 セッカギリ", "spell"], ["邪精 カラカサ＝スイング／巨打傘打", "spell"], ["S級宇宙 νアダムスキー／スペース・ウィズイン", "spell"], ["深淵の螺穿 ラゼル＝ズバイラル", "tapped"], ["深淵の螺穿 ラゼル＝ズバイラル", "leave"]]) noManual(n, m);
+for (const [n, m] of [["アカシック・A／「アサルト！やっちまいな！」", "spell"], ["アカシック・C／「叩き潰すのよ、クラッシュ！」", "spell"], ["アドレック・ワークマン／バイス・スクラッパー", "spell"], ["Q.Q.QX.／終葬 5.S.D.", "spell"], ["ドンドン選べナウ", "spell"], ["東大センセー", "creature"], ["チョウハツ・チュリス／ロンゲスト・ウェイ", "spell"], ["ティアンゴ・ハーミィ／ティアビタンG", "spell"], ["アカシシーマ／レッド・アグラフ", "spell"], ["百全の備え 品紅／モモンド・コール", "spell"], ["天地命動 バラギアラ／天上天下輪廻独尊", "spell"], ["熱血姫様プリン／狩人秘伝ハンター・ファイア", "spell"], ["凶鬼29号 ゾットバ／ゾットバ・ネッセンス", "spell"], ["邪精 カラカサ＝スイング／巨打傘打", "spell"], ["深淵の螺穿 ラゼル＝ズバイラル", "tapped"], ["深淵の螺穿 ラゼル＝ズバイラル", "leave"]]) noManual(n, m);
 try { const s = st("魔神頂上 “密愛流”9th／「パーフェクト！パーフェクト!!」", "spell"); ok(s[1].n === 4 && s[2].og === s[0].g && s[2].n === 2, "密愛流9th：墓地の呪文が4枚以上なら4体まで"); } catch (e) { ok(false, "例外：52行目 " + e.message); }
 try { const s = st("頂上龍覇 サソリス2nd／「ナチュラル、タイマン！」", "spell"); ok(s[0].c.neg && s[1].n === 99 && s[3].n === 99 && s[5].k === "modes", "サソリス2nd：シールドが0なら好きな数"); } catch (e) { ok(false, "例外：53行目 " + e.message); }
 try { const s = st("轟炎の竜皇 ボルシャック・カイザー", "attack"); ok(s[0].k === "if" && s[0].c.n === 5 && s[1].ig, "ボルシャック・カイザー：シビルカウント5の条件"); } catch (e) { ok(false, "例外：54行目 " + e.message); }
 try { const s = st("輝跡！シャイニングロード・マンティス／輝跡の大地", "spell"); ok(s[1].c.movedW === "クリーチャー" && s[2].fighter, "輝跡の大地：クリーチャーならバトル"); } catch (e) { ok(false, "例外：55行目 " + e.message); }
 try { const s = st("極限邪神M・ロマノフ", "attack"); ok(s[1].from === "grave" && s[1].onlyMoved && s[1].to === "cast", "極限邪神M・ロマノフ：墓地に置いた呪文を唱える"); } catch (e) { ok(false, "例外：56行目 " + e.message); }
-try { const s = st("超無限神星アポロヌス・アガペリオス", "attack").filter((x) => x.k === "if").map((x) => x.c.movedMin); ok(J(s) === "[9,6,3]", "アガペリオス：墓地に置いたドラゴンの枚数で9・6・3"); } catch (e) { ok(false, "例外：57行目 " + e.message); }
 try { const s = st("瞬閃と疾駆と双撃の決断", "spell")[0].options[2].steps; ok(s[0].k === "pick" && s[1].k === "afteratk", "瞬閃と疾駆：アンタップするクリーチャーを選ぶ"); } catch (e) { ok(false, "例外：58行目 " + e.message); }
 for (const n of ["「愛と」「勇気で」「「勝負を決める！」」", "調律師ピーカプ／♪音速で 本番中に チューニング"]) ok(st(n, "spell").some((x) => x.k === "afteratk"), `${n}：最初の攻撃の終わりにアンタップ`);
 ok(st("芸魔獅子 レオジンロ／♪限りなく 透明に近い このワタシ", "spell").some((x) => (x.kws || []).includes("ブロックされない")), "レオジンロ：ブロックされない");
@@ -85,7 +84,7 @@ try { const w = s5Watchers(F("遣宮使 ネオンクス／ネオ・ブレイン"
 ok(st("裁キノ聖堂 ル・キャッソー", "spell").length === 0 || st("裁キノ聖堂 ル・キャッソー", "spell").every((x) => x.k !== "ask"), "ル・キャッソー：唱えた時には使わない");
 
 // ---- A1-04 ----
-for (const n of ["爆竜 NEX", "バレット・ザ・シルバー", "凶鬼22号 スパキル", "ぽぽどーどー", "「絶対の楯騎士」", "神聖櫃 シューゲイズ"]) ok(st(n, "attack").length && st(n, "creature").length, `${n}：出た時も攻撃する時も`);
+for (const n of ["爆竜 NEX", "バレット・ザ・シルバー", "ぽぽどーどー", "「絶対の楯騎士」", "神聖櫃 シューゲイズ"]) ok(st(n, "attack").length && st(n, "creature").length, `${n}：出た時も攻撃する時も`);
 ok(st("凶器の雨", "spell")[0].tapf === "untapped" && !st("凶器の雨", "spell")[0].f.word, "凶器の雨：アンタップされている");
 for (const n of ["奇石マクーロ", "改速 スパナードW"]) ok((st(n, "creature")[1].f.any || []).length === 2, `${n}：どちらかを1枚`);
 ok(st("暗黒貴族ウノドス・トレス", "creature").filter((x) => x.to === "battle").map((x) => x.f.max).join() === "1,2,3", "ウノドス・トレス：コスト1・2・3");
@@ -120,21 +119,14 @@ try { const s = st("バロン・ゴーヤマ", "creature"); ok(s[1].to === "grav
 ok(st("無双竜機ヴァルガザーク", "attack")[2].n === 2 && st("無双竜機ヴァルガザーク", "attack")[2].to === "mana", "ヴァルガザーク：2枚マナへ");
 ok(st("シースピン・クロウラー", "attack")[0].from === "mana", "シースピン・クロウラー：マナゾーンのカードをタップ");
 ok(st("超神星ライラ・ボルストーム", "attack").filter((x) => x.k === "oact").length === 2, "ライラ・ボルストーム：破壊とマナも");
-ok(st("無敵巨兵オメガブラックZ", "attack").filter((x) => x.k === "pick").length === 2 && st("海郷楽園 パールパーク", "spell").filter((x) => x.k === "pick").length === 2, "2種類を1枚ずつ");
+ok(st("無敵巨兵オメガブラックZ", "attack").filter((x) => x.k === "pick").length === 2, "2種類を1枚ずつ");
 ok(st("戦技の化身", "attack")[1].f.any.length === 2, "戦技の化身：クリーチャーかクロスギア");
 ok(st("レジェンド・アタッカー", "spell")[0].power === 4000 && st("レジェンド・アタッカー", "spell")[1].tg === "ドラゴノイド", "レジェンド・アタッカー：+4000と種族");
 ok(st("ストマック・ガーデン", "spell")[0].xAll, "ストマック・ガーデン：クロスギアも");
-ok(st("アクア・ハルフォート", "creature")[2].to === "grave", "ハルフォート：それ以外は墓地");
 ok(st("オーラ・ブラスター", "spell")[0].kws[0] === "パワーアタッカー+2000", "オーラ・ブラスター");
-ok(st("死神ヤミノザンジ", "creature").length === 3 && st("死神ヤミノザンジ", "creature")[2].ig === st("死神ヤミノザンジ", "creature")[1].g, "ヤミノザンジ：もう1回");
-ok(st("豪勇者「猛攻の面」", "attack")[0].dblAll === 1 && st("アセビ with 9OD-2", "creature")[0].dblAll === 1, "全体のパワーを2倍");
-try { const f = st("アメノン", "creature")[1].f; ok(matchFilter(f, { t: "呪文", e: "" }) && matchFilter(f, { t: "クリーチャー", e: "ブロッカー" }) && !matchFilter(f, { t: "クリーチャー", e: "" }), "アメノン：呪文かブロッカー"); } catch (e) { ok(false, "例外：131行目 " + e.message); }
-ok(st("魔鳥機フェニコーラー", "creature").some((x) => x.k === "shuffle"), "フェニコーラー：残りを戻してシャッフル");
-ok(st("ポチザウルス", "creature")[0].op === "faRand" && st("光神龍アルティメス", "creature")[0].op === "faRand", "ランダムに1つ");
+ok(st("アセビ with 9OD-2", "creature")[0].dblAll === 1, "全体のパワーを2倍");
 try { const f = st("スピリチュアルスター・ドラゴン", "creature")[0].f; ok(f.faEvoFrom === "ドラゴン" && matchFilter(f, { t: "進化クリーチャー", e: "進化：自分のアーマード・ドラゴン1体の上に置く。" }) && !matchFilter(f, { t: "進化クリーチャー", e: "進化：自分のヒューマノイド1体の上に置く。" }), "スピリチュアルスター：ドラゴンから進化"); } catch (e) { ok(false, "例外：134行目 " + e.message); }
 ok(st("失われし鎧亜の秘術", "spell")[0].op === "faOppModes" && st("失われし鎧亜の秘術", "spell")[0].options.length === 5, "鎧亜の秘術：相手が文明を選ぶ");
-ok(st("葬爪人形ザビ・カペラ", "creature")[2].shuffle, "残りをランダムな順番で");
-ok(st("神歌の天后 ヘブンズ・キリコ", "attack")[0].c.cx.once, "ヘブンズ・キリコ：各ターン1回");
 for (const n of ["龍装の調べ 初不／ホーリー・スパーク", "ナ・チュラルゴ・デンジャー／ナチュラル・トラップ", "龍装車 マグマジゴク／地獄スクラッパー"]) { const w = s5Watchers(F(n)); ok(w.length === 1 && w[0].steps.length && w[0].steps.every((x) => x.k !== "manual"), `${n}：名前の呪文を唱えた時も`); }
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");

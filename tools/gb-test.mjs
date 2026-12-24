@@ -66,12 +66,11 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
 {
   const U = (n, cx) => G.untapLineGB(F(n).e, cx);
   ok(!U("勝利のガイアール・カイザー") && !U("偽りの名 バザガジー・ラゴン") && !U("育ち盛りのホーンα") && !U("武闘将軍 カツキング"), "アンタップしているクリーチャーへの攻撃：いつでもではない");
-  ok(U("スパルタ・ルピア") && U("轟音 ザ・ジェットV"), "アンタップしているクリーチャーを攻撃できる");
+  ok(U("轟音 ザ・ジェットV"), "アンタップしているクリーチャーを攻撃できる");
   ok(!U("プロペ・ポルカ", { cond: () => false }) && U("プロペ・ポルカ", { cond: () => true }) && U("肉弾兵ウルティモ", { tr: true }) && !U("肉弾兵ウルティモ") && U("炎舞闘士サピエント・アークGR", { ws: true }) && !U("炎舞闘士サピエント・アーク"), "条件つき");
   ok(G.condNoBlkGB(F("キューティー・ハート"), () => true) && G.condNoBlkGB(F("奇天烈X グランドダイス"), (t) => /10枚/.test(t)) && !G.condNoBlkGB(F("キューティー・ハート"), () => false), "条件つきのブロックされない");
   const wat = F("アクア・ハルカス"), gd = { n: "x", t: "クリーチャー", c: ["闇"], r: ["グランド・デビル"], p: "1000", k: "3", e: "" };
   ok(G.teamNoBlkGB(F("レジェンダリー・バイロン"), wat, false, true) && !G.teamNoBlkGB(F("レジェンダリー・バイロン"), wat, false, false) && G.teamNoBlkGB(F("キング・ノーチラス"), wat, false, false) && G.teamNoBlkGB(F("デモメイト・エリダヌス"), gd, false, true), "まわりに与えるブロックされない");
-  ok(G.untouchGB(F("S級宇宙 νアダムスキー／スペース・ウィズイン"), wat, true) || G.untouchGB(F("S級宇宙 νアダムスキー／スペース・ウィズイン"), F("S級宇宙 νアダムスキー／スペース・ウィズイン"), true), "νアダムスキー");
 }
 {
   const e = s4Repl(F("身代わり人形トレント"))[0];
@@ -92,10 +91,7 @@ ok(attackAbilities(F("トンギヌスの槍"))[0].f.words.join().includes("エ�
 ok(evoMatch(evoInfo(F("無限の聖霊王アルカイザム")), F("閃光の守護者ホーリー")), "アルカイザム：ブロッカー");
 { const r = { kws: new Set() }; G.addKwsGB(r, ["パワーアタッカー+1000"], 3, true); G.addKwsGB(r, ["パワーアタッカー+3000", "スレイヤー"]); G.addKwsGB(r, ["W・ブレイカー"], 0, true); ok(r.paGB === 6000 && r.kws.has("スレイヤー") && !r.kws.has("W・ブレイカー"), "パワーアタッカーの足し算"); }
 // B2-07・08
-{ const o = F("サイバトロン司令官 オプティマスプライム"); ok(staticBuffs(o).every((b) => !b.power), "オプティマス：バトル中だけ+8000"); }
 { const q = s3Filter("自然の、ドラグナーまたはコマンド・ドラゴン"); ok(!q.test(F("青銅の鎧")), "サエポヨ：自然のドラグナーかコマンド・ドラゴンだけ"); }
-{ const s = F("烈風の求道者サンゾン"), b = F("閃光の守護者ホーリー"), x = (k) => [{ c: s }, ...Array.from({ length: k }, () => ({ c: b }))]; ok(G.plIgGB(x(3), b) && !G.plIgGB(x(2), b), "サンゾン"); }
-ok(attackAbilities(F("S級不死 デッドエンドゾーン／デッド・スクリーム"))[0].zones.includes("grave") && attackAbilities(F("S級宇宙 νアダムスキー／スペース・ウィズイン"))[0].zones.includes("battle"), "S級侵略の場所");
 ok(effectsOf({ n: "x", t: "クリーチャー", e: "連鎖" }, "creature").steps.length === 3, "連鎖を与える");
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");

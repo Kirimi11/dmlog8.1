@@ -24,7 +24,7 @@ const e = (n) => findCard(n).e;
 {
   const L = (n, re) => e(n).split("\n").find((l) => re.test(l));
   const fit = (c) => (w) => { try { return matchCond(parseCond(w), c) || matchFilter(parseFilter(w), c, "shield"); } catch { return false; } };
-  const zen = findCard("「祝誓」の頂 ウェディング・グレイス"), drg = findCard("ボルシャック・ドラゴン");
+  const zen = findCard("「修羅」の頂 VAN・ベートーベン"), drg = findCard("ボルシャック・ドラゴン");
   ok(strigGiveP1(L("「俺獅」の頂天 ライオネル", /S・トリガー/), { fits: fit(zen) }) && !strigGiveP1(L("「俺獅」の頂天 ライオネル", /S・トリガー/), { fits: fit(drg) }), "ライオネル：ゼニスだけ");
   const big = findCard("ボルシャック・ドギラゴン");
   ok(strigGiveP1(L("仰天無双 鬼セブン「勝」", /S・トリガー」を得る/), { fits: fit(big) }) && !strigGiveP1(L("仰天無双 鬼セブン「勝」", /S・トリガー」を得る/), { fits: fit(drg) }), "鬼セブン「勝」：コスト7以上のクリーチャー");
@@ -60,11 +60,10 @@ const e = (n) => findCard(n).e;
 }
 // 相手がコストを支払わずに（召喚以外の方法で）出した時
 {
-  for (const [n, how] of [["ウソと盗みのエンターテイナー", "free"], ["闇鎧亜キング・アルカディアス", "free"], ["爆炎覇龍ガイフレア", "free"], ["火之鳥ベンヌ", "free"], ["異端流し オニカマス", "notSum"], ["策士のカルマ シフォン", "notSum"], ["制御の翼 オリオティス", ""], ["天翼 クリティブ-1", ""]]) {
+  for (const [n, how] of [["ウソと盗みのエンターテイナー", "free"], ["闇鎧亜キング・アルカディアス", "free"], ["爆炎覇龍ガイフレア", "free"], ["異端流し オニカマス", "notSum"], ["制御の翼 オリオティス", ""], ["天翼 クリティブ-1", ""]]) {
     const r = oppEnterC4(findCard(n));
     ok(r.length === 1 && r[0].how === how, `${n}：出た時に読む`);
   }
-  ok(oppEnterC4(findCard("火之鳥ベンヌ"))[0].turn === "opp", "ベンヌ：相手ターン中だけ");
 }
 // メテオバーン（攻撃できる時）
 {

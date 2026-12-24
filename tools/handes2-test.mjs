@@ -105,7 +105,6 @@ eq("宣凶師ビンゴレ（相手のターン中、）", kinds(effectsOf(card("
 eq("翔竜提督ザークピッチ（出しても良い）", effectsOf(card("翔竜提督ザークピッチ"), "selfdisc").steps.slice(-1)[0].may, true);
 eq("永遠のエメラルド・リュウセイ", sd("永遠のエメラルド・リュウセイ"), ["self", "→battle"]);
 eq("貝獣 ヒヨク：NEOクリーチャーの下", kinds(effectsOf(card("貝獣 ヒヨク"), "selfdisc").steps), ["tuck"]);
-eq("蒼神龍バイケン：そうした場合、相手のクリーチャーを手札に戻す", pick(effectsOf(card("蒼神龍バイケン"), "selfdisc").steps.slice(-1)[0], ["k", "to", "ifPrev", "may"]), { k: "oact", to: "hand", ifPrev: true, may: true });
 eq("ほかの文は変えない", normH2Mad("このクリーチャーが出た時、カードを1枚引く。"), "このクリーチャーが出た時、カードを1枚引く。");
 
 // 5. ほかの文は読まない

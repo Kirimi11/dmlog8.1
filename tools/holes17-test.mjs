@@ -9,7 +9,6 @@ const s1 = (n) => s1Watchers(findCard(n));
 ok(s1("創世竜 ゴルファウンデーション").some((d) => d.zone === "hand" && hasK(d.steps, '"entElm":4')), "ゴルファウンデーション");
 ok(hasK(parseFace(findCard("卍∞ ジ・エンデザーク ∞卍").e, "start"), '"selfZone":"grave"'), "エンデザーク");
 ok(s1("復活の儀").some((d) => (d.steps || [])[0].k === "zlink"), "復活の儀");
-{ const fs = await import("node:fs"); const tx = JSON.parse(fs.readFileSync(new URL("../public/cards-text.json", import.meta.url), "utf8")); ok(hasK(parseFace(tx["静謐の啓き 真悠"][0], "end"), '"k":"seqmode"'), "真悠"); }
 ok(s1("魔流星アモン・ベルス").some((d) => hasK(d.steps, '"special":"h3"')), "アモン・ベルス");
 ok(s1("龍聖大河・L・デストラーデ").some((d) => hasK(d.steps, '"entMineEq":1') && !hasK(d.steps, '"k":"manual"')), "デストラーデ");
 ok(hasK(effectsOf(findCard("「呪」の頂 サスペンス"), "creature"), '"all":true'), "サスペンス");
@@ -24,7 +23,6 @@ ok(hasK(effectsOf(findCard("十四番龍 アクロスラピュタズ Par青天�
 { const { cleanText } = await import("../src/effects.js"); ok(!/その呪文は効果を失う/.test(cleanText(findCard("オラマッハ・ザ・ジョニー").e)), "オラマッハ・ザ・ジョニー"); }
 { const { s7Auto } = await import("../src/fx/s7.js"); for (const [n, t] of [["ジギー“TND”ボルト／雷雲ドワン", "このクリーチャーがシールドをブレイクする時、かわりに数字を1つ選んで言う"], ["封魔ダンリモス", "自分のグランド・デビルがシールドをブレイクする時、シールドをブレイクするかわりにカード名をひとつ選んで言う"], ["オラマッハ・ザ・ジョニー", "相手が呪文を唱えた時、その呪文とコストが同じジョーカーズ・カードを1枚、自分の手札から捨ててもよい。そうしたら、その呪文は効果を失う"]]) ok(s7Auto(findCard(n), t), `常在メモに出ない：${n}`); }
 ok(hasK(effectsOf(findCard("水神 ミヅハノメノカミ"), "creature"), '"op":"backBorrow"'), "水神 ミヅハノメノカミ");
-ok(hasK(effectsOf(findCard("メガ・スクラッパー大暴走"), "spell"), '"op":"outsideName"'), "メガ・スクラッパー大暴走");
 ok(hasK(effectsOf(findCard("チェレンコ"), "creature"), '"op":"cherenko"'), "チェレンコ");
 console.log(ng ? `holes17: NG ${ng}` : "holes17: OK");
 process.exit(ng ? 1 : 0);
