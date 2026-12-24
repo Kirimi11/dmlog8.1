@@ -89,7 +89,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
-import { rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
+import { plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -12727,7 +12727,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (x.from === "shield" && (x.brk || x.to === "hand")) markGrant(ids); // 場の能力で与えられるS・トリガーは、ブレイクする（手札に加える）前に調べる
         const srcA = fxRef.current && fxRef.current.src; // 担当 reveal
         if (handRvOf(x, s0, ids, srcA)) change(`効果：${ids.map((id) => `《${s0.cards[id].n}》`).join("")}を相手に見せる（手札に加えるカード）`, (s) => markHandRv(s, ids, (s.cards[srcA] || {}).n));
-        change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from /* 担当 onikiri：シールドから動かしたときはシールド */, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom })));
+        change(x.h3 && !x.brk && fxRef.current && fxRef.current.kind === "oppfx" ? qa8AllLabel(s0, ids, x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from /* 担当 onikiri：シールドから動かしたときはシールド */, x.to, (z) => (z === x.to ? toLabel(x) : ZN[z] || z), fxRef.current.name) /* 担当 qa8 */ : `効果：${ZN[x.from2 ? zoneOf(s0, ids[0]) || x.from : x.from]}の${ids.length}枚を${toLabel(x)}${x.brk ? "（ブレイク）" : ""}へ`, (s) => ids.forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, ...(x.down && x.to === "mana" ? { faceDown: true } : {}) /* 全カード点検 ga */ })));
         if (fxRef.current) fxRef.current = { ...fxRef.current, moved: ids }; // 「それと同じ枚数」で使う
         if (x.brk && opt.auto) return brokenEffs(ids);
         // こうして出したクリーチャーの「出た時」
@@ -14113,6 +14113,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         i++;
         continue;
       }
+      { const ps = plOppGA(steps, i, fxRef.current && fxRef.current.pl, vs); if (ps) { steps.splice(0, steps.length, ...ps); continue; } } // 全カード点検 ga：プレイヤーを1人選ぶ
       if (x.ifRoot && !x.skipped && rootSkipGA(steps, i)) { // 全カード点検 ga：「〜してもよい。そうしたら、A。その後、B」の B も飛ばす
         steps[i] = { ...x, skipped: true };
         i++;
@@ -14924,7 +14925,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const fzO = (x.from2 || x.from3 || x.from4) && ids.length && ids.every((id) => zoneOf(st, id) === zoneOf(st, ids[0])) ? zoneOf(st, ids[0]) || x.from : x.from; // 担当 onikiri：いくつかのゾーンから選ぶときは、選んだカードのゾーン
       change(`効果：${ids.length === 1 ? `《${st.cards[ids[0]].n}》` : `${ids.length}枚`}を${ZN[fzO]}から${toLabel(x)}へ${backIds.length ? `（${backIds.map((id) => `《${(hyperBack(st.cards[id].c) || {}).n}》`).join("")}の面で）` : ""}${hrv ? "（相手に見せた）" : ""}`, (s) => {
         if (hrv) markHandRv(s, ids, (s.cards[fx.src] || {}).n); // 担当 reveal
-        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, back: backIds, ...(x.from === "hand" && x.to === "grave" && fx.kind === "oppfx" ? { h2opp: true } : {}) /* 担当 handes2 */, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
+        (x.shuf ? [...ids].sort(() => Math.random() - 0.5) : x.to === "deck" && !x.bottom ? [...ids].reverse() : ids).forEach((id) => place(s, id, x.to, { tap: x.tap, bottom: x.bottom, faceUp: x.up, ...(x.down && x.to === "mana" ? { faceDown: true } : {}) /* 全カード点検 ga：裏向きでマナゾーンへ */, back: backIds, ...(x.from === "hand" && x.to === "grave" && fx.kind === "oppfx" ? { h2opp: true } : {}) /* 担当 handes2 */, ...(x.upOnly && x.from === "shield" ? { upTop: true } : {}) /* 担当 qa7 */ }));
         if (ev) stackEvo(s, ids[0], ev);
         // 終極宣言：このターン、相手プレイヤーを攻撃できる
         if (x.mark) ids.forEach((id) => s.z.battle.includes(id) && (s.cards[id] = { ...s.cards[id], [x.mark]: s.turn }));

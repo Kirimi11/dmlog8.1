@@ -15,6 +15,9 @@ export function normGA(t0) {
   t = t.replace(/いずれかのプレイヤーの墓地から呪文を1枚選び、持ち主の山札の一番上か一番下に置いてもよい。/g, "【GA:ANYTB:呪文】。"); // 黒神龍アンヤク・アンヤト
   t = t.replace(/いずれかのプレイヤーの墓地から、すべてのカードを持ち主の山札に加えてシャッフルする。/g, "【GA:ANYSHUF】。"); // 流離の頭目 鬼流院 刃
   t = t.replace(/いずれかのプレイヤーの墓地からカードを(\d+)枚選び、そのプレイヤーはそれらを好きな順序で山札の下に置く。/g, "【GA:ANYBOT:$1】。"); // 芸魔獅子 レオジンロ
+  t = t.replace(/(?<=。|、)そのうちの1枚ずつ、マナゾーン、墓地、山札の下に置く。/g, "その中から1枚をマナゾーンに置き、残りを1枚ずつ、墓地と山札の下に置く。"); // 死神信徒バーロウ・ビリーバー（前は1枚を山札の下に置くだけだった）
+  t = t.replace(/((?:各)?相手は)自身のクリーチャーを(\d+)体と自身の手札を(\d+)枚選び、シールド化する。/g, "$1自身のクリーチャーを$2体選び、シールド化する。$1自身の手札を$3枚選び、シールド化する。"); // 「祝福」の頂天 ウェディング（前は手札だけ）
+  t = t.replace(/(このクリーチャーが出た時)または(自分のターンの終わりに、カードを1枚引いてもよい。その後、自分の手札を1枚、表向きでこのクリーチャーの下に置いてもよい。)/g, "$2\n$1、カードを1枚引いてもよい。その後、自分の手札を1枚、表向きでこのクリーチャーの下に置いてもよい。"); // ～邪眼帝 PARTⅡ～（ターンの終わりが抜けていた）
   t = t.replace(/自分のマナゾーンにあるカードを(\d+)枚墓地に置く。/g, "カードを$1枚、自分のマナゾーンから墓地に置く。"); // 大感動！ディス・イズ・大横綱（前は自分のバトルゾーンから選んでいた）
   // 「〜してもよい。そうしたら、A。その後、B」：しなかった時は B もしない（公式Q&A 42366）。B の文に印を付けて、もとの「してもよい」を見る（ifRoot）
   t = t.replace(/(もよい。そうし(?:たら|た場合)、[^。\n]*。)(その後、(?:自分の山札の上から2枚をマナゾーンに置く|相手のクリーチャーを1体選んで破壊する|相手は自身の手札を1枚選び、捨てる|相手は自身のクリーチャー1体を破壊する|コスト9以下のカードを1枚、自分の手札からコストを支払わずに実行してもよい|相手のパワー11000以下のクリーチャー1体を破壊する)。)/g, "$1【GAR】$2");
@@ -25,6 +28,23 @@ export function normGA(t0) {
 export function rootSkipGA(steps, i) {
   for (let j = i - 1; j >= 0; j--) if (steps[j] && (steps[j].may || steps[j].upTo) && !steps[j].ifPrev && !steps[j].ifRoot) return !!steps[j].skipped;
   return false;
+}
+
+// 「プレイヤーを1人選ぶ（選んでもよい）。そのプレイヤーは、自身の墓地をシャッフルし、山札の下に置く」（パーリ騎士の心絵・バース＝ターブ など）
+//   選ばなかった時は何もしない（前は自分の墓地を戻していた）。相手を選んだ時は、相手の画面で自動で処理する（前は「相手のプレイヤーとして：〜」と手作業を頼んでいた）
+//   → 変えた手順の並び（変えるものがなければ null）。SoloPlay の advance から
+export function plOppGA(steps, i, pl, vs) {
+  const x = steps[i];
+  if (!x || x.skipped || !/^(?:plall|reshuffle)$/.test(x.k)) return null;
+  let j = i - 1;
+  while (j >= 0 && steps[j].k !== "plsel") j--;
+  if (j < 0) return null;
+  let e = i + 1;
+  while (e < steps.length && /^(?:plall|shuffle)$/.test(steps[e].k) && !steps[e].skipped) e++;
+  if (steps[j].skipped) return steps.map((y, k) => (k >= i && k < e ? { ...y, skipped: true } : y));
+  if (pl !== "opp" || !vs) return null;
+  const st = steps.slice(i, e).map(({ g, ig, src, ifPrev, ...y }) => y); // eslint-disable-line no-unused-vars
+  return [...steps.slice(0, i), { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", text: `相手のプレイヤーが：${x.text || "自身の墓地のカードを山札に加える"}`, steps: st, ...(x.ig != null ? { ig: x.ig } : {}), ...(x.src != null ? { src: x.src } : {}) }, ...steps.slice(e)];
 }
 
 // 「このクリーチャー（タマシード）から進化できる（コストN以下の）クリーチャーを〜この上に置いてもよい」：NEOクリーチャーも選べ、進化元に合わないものは選べない（evoOk は resolveDyn が見る）
@@ -62,6 +82,11 @@ export function postGA(s0, steps) {
   const dn = /名前が異なる|異なる名前|名前の異なる/;
   steps = steps.map((x) => (x.k === "pick" && (dn.test(s) || dn.test(x.cond || "")) && (x.n > 1 || x.dynN) && !x.difName && !(x.f && x.f.difName) && !x.onlyMoved ? { ...x, difName: true } : x)); // 最高にして彩光なる再興・アセビ＝アンドロメダ
   if (/山札の上から\d+枚まで、?(?:タップして|裏向きで)/.test(s)) steps = steps.map((x) => (x.k === "top" && !x.upTo ? { ...x, upTo: true } : x)); // 野生への回帰：「3枚まで」
+  if (/手札(?:を|をすべて)?[^。]{0,8}裏向き(?:にして|で)マナゾーンに置/.test(s)) { // 蠅の王 クリス＝タブラ＝ラーサ・策士のシダン ニャハン（表向きで置いていた）
+    const dn1 = (y) => (y.to === "mana" && y.from === "hand" ? { ...y, down: true } : y.k === "oact" && Array.isArray(y.steps) ? { ...y, steps: y.steps.map(dn1) } : y);
+    steps = steps.map(dn1);
+  }
+  if (/表向きにし、手札またはマナゾーンに置く/.test(s)) steps = steps.map((x) => (x.k === "pick" && x.from === "look" && x.to === "mana" && !x.alt ? { ...x, to: "hand", alt: "mana" } : x)); // 鬼退治の心絵（手札に加えられなかった）
   if (/「[^」]+」を持つクリーチャー(?:と|または)呪文/.test(s)) steps = steps.map((x) => (x.f && x.f.kw && Array.isArray(x.f.any) && x.f.any.some((y) => y.type === "呪文") ? { ...x, f: { anyF: x.f.any.map((y) => (y.type === "呪文" ? y : { ...y, kw: x.f.kw })) } } : x)); // オブリビオン（呪文にも「ブロッカー」を求めていた）
   return steps;
 }

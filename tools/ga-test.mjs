@@ -1,7 +1,7 @@
 // 全カード点検（2回目）ga（12-24）のテスト（node tools/ga-test.mjs）
 import fs from "node:fs";
 import { effectsOf, matchFilter, evoInfo, evoMatch } from "../src/effects.js";
-import { gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
+import { plOppGA, gaRun, rootSkipGA, evoOkIds } from "../src/fx/ga.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -35,6 +35,18 @@ t("このクリーチャーから進化できる：NEOも・合うものだけ",
 });
 t("ピットアウト・時空の庭園：置く先のクリーチャーを選ぶ", () => [["ZEROの邪道 ピットアウト", "attack"], ["時空の庭園", "spell"]].every(([n, m]) => { const s = st(n, m).slice(-2); return s[0].to === "sel" && s[0].f.any[0].type === "進化" && s[1].hostMoved && s[1].to === "under"; }));
 t("ボルメテウス・エコー：相手の呪文を唱える", () => /"op":"ocastg"[^}]*"selOnly":true.*gaHyGrave/.test(J(st("模倣の炎 ボルメテウス・エコー", "creature"))));
+
+// ---- A2-04 ----
+t("バーロウ：マナ・墓地・山札の下に1枚ずつ", () => J(st("死神信徒バーロウ・ビリーバー", "creature").map((x) => x.to || "")) === J(["", "mana", "grave", "deck"]));
+t("祝福の頂天：クリーチャー2体と手札2枚", () => { const s = st("「祝福」の頂天 ウェディング", "creature"); return s.length === 2 && s[0].zone === "battle" && s[1].zone === "hand" && s.every((x) => x.who === "opp" && x.n === 2 && x.to === "shield" && x.sumOnly); });
+t("裏向きでマナゾーンへ：ニャハン・タブラ＝ラーサ", () => st("策士のシダン ニャハン", "creature")[0].down && st("蠅の王 クリス＝タブラ＝ラーサ", "creature")[0].down && st("蠅の王 クリス＝タブラ＝ラーサ", "creature")[1].steps[0].down && (src.match(/x\.down && x\.to === "mana"/g) || []).length >= 2);
+t("鬼退治の心絵：手札にも加えられる", () => { const x = st("鬼退治の心絵", "creature")[1]; return x.to === "hand" && x.alt === "mana"; });
+t("邪眼帝 PARTⅡ：ターンの終わりにも", () => st("～邪眼帝 PARTⅡ～", "end").length === 2 && st("～邪眼帝 PARTⅡ～", "creature").length === 2);
+t("邪爪の魔法陣：自分のエレメントも", () => /"from":"battle"/.test(J(st("邪爪の魔法陣", "creature"))));
+t("プレイヤーを1人選ぶ：選ばなければ何もしない・相手なら相手の画面で自動", () => {
+  const s = st("バース＝ターブ", "creature"); const no = plOppGA([{ ...s[0], skipped: true }, s[1]], 1, "me", true); const op = plOppGA(st("ポクチンちん", "creature"), 1, "opp", true);
+  return no[1].skipped && op.length === 2 && op[1].special === "h3" && J(op[1].steps.map((x) => x.k)) === J(["plall", "shuffle"]) && plOppGA(s, 1, "me", true) === null && /plOppGA\(steps, i/.test(src);
+});
 
 console.log(ng ? `NG ${ng}件` : "ga OK");
 process.exit(ng ? 1 : 0);
