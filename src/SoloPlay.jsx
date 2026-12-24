@@ -6,6 +6,7 @@ import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1, bioTOfP1, bioTT
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useKeep, NK, startSaver, dropKeep, cpuClock } from "./cpuKeep.js"; // CPU対戦の「続きから」
 import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
@@ -862,6 +863,7 @@ const galaxySw = (s0, sh) => {
   return g == null ? null : g;
 };
 const hasSaver = (c) => hasKwLine(c, "シールド・セイバー") || /(?:^|\n)(?:このクリーチャーがバトルゾーンにある間、)?自分のシールドが1枚ブレイクされる(?:時|とき)、かわりにこのクリーチャーを(?:破壊し|自分の墓地に置い)てもよい/.test((c && c.e) || ""); // 301：光封樹・光器ナスターシャ（シールド・セイバーと同じ）
+export const KEEP_VER = String((import.meta && import.meta.url) || "").replace(/\?.*$/, ""); // CPU対戦の「続きから」：この画面のプログラムの版（版が変わったら、前の途中の状態は使わない）
 const VS_RESUME = "dmlog_vs_resume"; // 担当 hunt4：対戦の途中の盤面（再読み込みから続ける）
 // 担当 hunt4：見えないところ同士の動き（山札・シールド→手札、手札→山札・シールドなど）は名前を伏せて「山札から1枚を手札へ」のように送る
 const VS_HID = "(?:手札|山札の上|山札|シールド|見ているカード|超GR|超次元ゾーン|重なりの下)";
@@ -1085,30 +1087,33 @@ const noAtkOnEnter = (c) => {
   // 担当 tsweep（12-24）：「次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない」（銀河竜 ゴルファンタジスタ）も出る側で決める
   return y ? (y.k === "restrict" ? "all" : /^次の自分のターンのはじめまで/.test(y.text || "") ? (/ブロック/.test(y.text) ? "nextblk" : "next") : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null, boot = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null, boot = null, keepBoot = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   // 担当 CPUと構築する：強さを測る対戦（src/build/buildReal.js）では、CPUの間（ま）を短くして速く回す（?cpufast=1。人が見る対戦では使わない）
   const cpuFast = cpuMode && typeof location !== "undefined" && /[?&]cpufast=1/.test(location.search);
+  // CPU対戦の「続きから」（src/cpuKeep.js）：CPU対戦の画面（自分・CPU）だけ、状態とタイマーを控えながら動かす。人との対戦・一人回しは React とブラウザのものをそのまま使う
+  const keep = useKeep((cpuStart && !vsAuto) || (cpuMode && (!cpuFast || (typeof window !== "undefined" && !!window.__dmlogKeepTest))), keepBoot, KEEP_VER);
+  const { useState, useRef, useEffect, setTimeout, clearTimeout, setInterval, clearInterval } = keep.begin(); // eslint-disable-line no-shadow
   const onZoom = (o) => onZoomRaw(o && o.c && o.c._orig ? { ...o, c: o.c._orig } : o);
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   useEffect(() => warmCardImages(rows.map((x) => x.c)), [rows]); // 担当 imgfast：デッキのカード画像を先に読んでおく
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
   const [hist, setHist] = useState(() => boot ? { entries: boot.entries, idx: boot.entries.length - 1 } : ({ entries: [{ label: "ゲーム開始（シャッフル・シールド5枚・手札5枚）", turn: 0, st: setup(rows, true) }], idx: 0 }));
   const st = hist.entries[hist.idx].st;
-  const flyRef = useRef({ st: null, zones: null, idx: null, rects: new Map(), zr: {}, up: new Map(), key: 0 });
-  const [flights, setFlights] = useState([]); // 移動の演出中のカード
+  const flyRef = useRef({ st: null, zones: null, idx: null, rects: new Map(), zr: {}, up: new Map(), key: 0 }, NK);
+  const [flights, setFlights] = useState([], NK); // 移動の演出中のカード
   const [sel, setSel] = useState(null); // 操作メニューを開いているカード id
   const [pile, setPile] = useState(null); // 一覧を開いているゾーン
-  const deckPressRef = useRef({ t: null, long: false }); // 山札：タップで1枚引く・長押しで一覧
+  const deckPressRef = useRef({ t: null, long: false }, NK); // 山札：タップで1枚引く・長押しで一覧
   const [picked, setPicked] = useState([]); // 一覧で選んだカード
   const [deckOp, setDeckOp] = useState({ dir: "top", n: 3, up: true });
   const [blindOp, setBlindOp] = useState({ dir: "top", n: 1 }); // 山札の中を見ずに動かす
   const [hyPick, setHyPick] = useState(null); // ハイパー化のコスト（他のクリーチャーをタップ）を選んでいる { id, n, sel }
   const [stackFor, setStackFor] = useState(null); // 重ねる先を選んでいるカード id
   const [pay, setPay] = useState(null); // { id, to, chosen: [] } マナを選んで使う
-  const [showHist, setShowHist] = useState(false);
-  const [showSet, setShowSet] = useState(false);
+  const [showHist, setShowHist] = useState(false, NK);
+  const [showSet, setShowSet] = useState(false, NK);
   const [opt, setOpt] = useState(() => {
     try {
       if (cpu) return { payMana: true, overlap: false, auto: true, fxDetail: false, simple: true, mat: "none", matVeil: 45 };
@@ -1117,8 +1122,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return { payMana: false, overlap: false, auto: true, fxDetail: true, simple: true };
     }
   });
-  const [msg, setMsg] = useState("");
-  const [drag, setDrag] = useState(null); // { id, x, y, over }
+  const [msg, setMsg] = useState("", NK);
+  const [drag, setDrag] = useState(null, NK); // { id, x, y, over }
   // 動かしているあいだは画面全体で文字を選ばない（指がカードの外の文字の上を通っても青くならない）
   const dragOn = !!drag;
   useEffect(() => {
@@ -1152,7 +1157,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 loop2：宣言したループ（「このループを行う」）・回数を聞く画面・保存したループ（localStorage dmlog_loops。書き出しにも入れる）
   const [loopDone, setLoopDone] = useState(null);
   const [loopAsk, setLoopAsk] = useState(null);
-  const [savedLoops, setSavedLoops] = useState(() => { try { const v = JSON.parse(localStorage.getItem("dmlog_loops") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } });
+  const [savedLoops, setSavedLoops] = useState(() => { try { const v = JSON.parse(localStorage.getItem("dmlog_loops") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }, NK);
   const saveLoops = (l) => { try { localStorage.setItem("dmlog_loops", JSON.stringify(l)); } catch { /* 入らなくてもよい */ } };
   const [loopList, setLoopList] = useState(false);
   const [seeView, setSeeView] = useState(null); // 効果で見たシールド（D4に敗北は許されない！など）：確認するまで見せる
@@ -1160,8 +1165,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [listView, setListView] = useState(false); // 対戦：お互いのデッキリストを見ている
   const [oppUnder, setOppUnder] = useState(null); // 対戦：相手のクリーチャーの下のカードを見ている { n, un: [名前] }
   const [waitSel, setWaitSel] = useState(null); // 複数の効果が待機中：どれを先に処理するか（選んでからOK）
-  const [stopArm, setStopArm] = useState(null); // 「中止」を1回押した効果（もう一度押すと中止）
-  const [faceAsk, setFaceAsk] = useState(null); // { ids, back: [], go(back) } 超次元ゾーンのドラグハート・サイキックをどちらの面で出すか
+  const [stopArm, setStopArm] = useState(null, NK); // 「中止」を1回押した効果（もう一度押すと中止）
+  const [faceAsk, setFaceAsk] = useState(null, NK); // { ids, back: [], go(back) } 超次元ゾーンのドラグハート・サイキックをどちらの面で出すか
   const [evo, setEvo] = useState(null); // { id, to, mode, mana, alt, info, chosen } 進化元を選んでいる
   const [altPick, setAltPick] = useState(null); // 代わりのコストで使うか選んでいるカード
   const [altUse, setAltUse] = useState(null); // { id, a, from, chosen } 代わりのコストで使うために「使う」ゾーンに置いたカード
@@ -1198,7 +1203,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 対戦：相手のS・トリガーなどの処理が終わるのを待つ（終わったら攻撃側に trigdone を送る）
   const busyRef = useRef(false);
   busyRef.current = !!(pay || evo);
-  const trigWaitRef = useRef(null);
+  const trigWaitRef = useRef(null, NK);
   const atkEndWaitRef = useRef([]); // 相手のS・トリガーの処理が終わるのを待っている、自分の攻撃の終わり（クリーチャーの id）
   const keyRef = useRef(0);
   const drawRef = useRef(false); // ターンのはじめの効果のあとにドローする
@@ -1234,10 +1239,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   useEffect(() => evoPendFlush(), [hist]); // eslint-disable-line react-hooks/exhaustive-deps
   const fxDoRef = useRef(null);
-  const [dockH, setDockH] = useState(0); // 下に固定した処理パネルの高さ
-  const [footH, setFootH] = useState(56); // 下の操作ボタンの高さ
+  const [dockH, setDockH] = useState(0, NK); // 下に固定した処理パネルの高さ
+  const [footH, setFootH] = useState(56, NK); // 下の操作ボタンの高さ
   // 上のバー（ターン・対戦・チャット・ログ・設定）の下の端（画面の上から）。選ぶ画面・相手のカードの知らせをこれより下に出す
-  const [topB, setTopB] = useState(0);
+  const [topB, setTopB] = useState(0, NK);
   const topEl = useRef(null);
   useEffect(() => {
     const el = topEl.current;
@@ -1267,7 +1272,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const loopReady = !!(loopDone && loopNowZ && st.turn === loopDone.turn && loopDone.sigs.includes(JSON.stringify([st.turn, loopNowZ])));
   const [loopOfferOff, setLoopOfferOff] = useState([]);
   const savedOffer = vs && !cpuMode && loopNowZ && !loopReady && !loopHit && !loopMarked ? savedLoops.find((sv) => !loopOfferOff.includes(sv.id) && savedMatch(sv, loopNowZ)) || null : null;
-  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn())); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
+  const [vsOpen, setVsOpen] = useState(() => !!(cpuStart && !cpu && labOn() && !keepBoot), NK); // 合言葉を入れる画面（CPUと対戦から来たときは最初から開く：1コマ目に別の画面が出ないように）
   const [cpuJob, setCpuJob] = useState(null); // CPU対戦（実験）：見えないところで開いているCPUの画面の番号
   // CPU用に中を見て直したデッキ（この端末に覚える）{ name, cards:[{n,q}] }
   const [cpuCustom, setCpuCustom] = useState(() => {
@@ -1278,12 +1283,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return null;
     }
   });
-  const [cpuEdit, setCpuEdit] = useState(null); // 編集画面に渡すデッキ { name, cards }
+  const [cpuEdit, setCpuEdit] = useState(null, NK); // 編集画面に渡すデッキ { name, cards }
   const [cpuDeck, setCpuDeck] = useState(() => (cpuCustom ? "custom" : "mine")); // "mine"＝自分と同じデッキ／"list:"＝保存したデッキ／"rec:"＝対戦の記録で覚えたデッキ
   const [cpuRev, setCpuRev] = useState(0);
   const [vsPass, setVsPass] = useState("");
-  const [vsBusy, setVsBusy] = useState("");
-  const [vsErr, setVsErr] = useState("");
+  const [vsBusy, setVsBusy] = useState("", NK);
+  const [vsErr, setVsErr] = useState("", NK);
   const [snapRetry, setSnapRetry] = useState(0);
   const [oppSnap, setOppSnap] = useState(null); // 相手の見えている盤面
   SH_IGN_H = !!(vs && oppSnap && Array.isArray(oppSnap.battle) && oppSnap.battle.some((o) => o && o.n === "聖板龍 ジークシュトルツ" && !o.sl)); // 並列 H：ジークシュトルツ
@@ -1396,10 +1401,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const [roomRec, setRoomRec] = useState([]); // この部屋での対戦の結果 [{ k, win, reason, turn, first, myDeck, oppDeck, saved }]
   const [replN, setReplN] = useState(null); // 案5：「かわりに」の知らせ { n, ls, opp, key }
   const [splash, setSplash] = useState(null); // 勝ち負けを大きく出す { win, text, key }
-  const [deckPick, setDeckPick] = useState(false); // 待合画面でデッキを選び直している
-  const [copied, setCopied] = useState(false);
-  const [matImg, setMatImg] = useState(null); // 自分のプレイマット画像（data URL）
-  const [matErr, setMatErr] = useState("");
+  const [deckPick, setDeckPick] = useState(false, NK); // 待合画面でデッキを選び直している
+  const [copied, setCopied] = useState(false, NK);
+  const [matImg, setMatImg] = useState(null, NK); // 自分のプレイマット画像（data URL）
+  const [matErr, setMatErr] = useState("", NK);
   useEffect(() => {
     let alive = true;
     matLoad()
@@ -1417,6 +1422,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const learnMe = () => !cpuMode && labOn();
   // CPU対戦（自分の画面）：CPUがわからなかった所を質問する（1ゲームに5つまで。答えはチャットで。src/CpuChat.jsx）
   const cpuRoom = () => !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
+  const cpuRoomAny = () => !!vs && String(vs.room).startsWith("cpu-"); // 自分の画面・CPUの画面のどちらでも
+  // 相手の返事を待つ時間：CPUとの対戦では、触っていない間・画面を閉じていた間を数えない（人が長く考えている間に、CPUが「返事が来ない」と思って先に進まないように）。人との対戦はふつうの時計
+  const waitNow = () => Date.now() - (cpuRoomAny() ? cpuClock().off : 0);
+  const waitLong = (f, ms) => {
+    if (!cpuRoomAny()) return setTimeout(f, ms);
+    const at = waitNow();
+    const t = setInterval(() => {
+      if (waitNow() - at < ms) return;
+      clearInterval(t);
+      f();
+    }, 1000, ["-"]);
+    return t;
+  };
   // 不具合の報告：開いた時に、いまの盤面・処理の途中を読めるようにする。boot は報告の盤面から再現する時だけ（tools/report-replay.mjs）
   const repRef = useRef(null);
   const [canReport] = useState(() => deckOn()); // 報告の入口は、デッキ機能を開いた端末から上だけ
@@ -1431,7 +1449,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     oppSnapRef.current = boot.opp || null;
     setOppSnap(boot.opp || null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false, NK);
   const cpuJobProf = () => {
     try {
       return (JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null") || {}).prof || "";
@@ -1556,7 +1574,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return () => clearTimeout(t);
   }, [turnBanner]);
   // 画面の大きさ（縦長・横長で盤面の並べ方を変える）
-  const [vp, setVp] = useState(() => ({ w: typeof window !== "undefined" ? window.innerWidth : 390, h: typeof window !== "undefined" ? window.innerHeight : 844 }));
+  const [vp, setVp] = useState(() => ({ w: typeof window !== "undefined" ? window.innerWidth : 390, h: typeof window !== "undefined" ? window.innerHeight : 844 }), NK);
   useEffect(() => {
     const f = () => setVp({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener("resize", f);
@@ -1624,7 +1642,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (vs && vsPhase === "game") window.scrollTo(0, 0);
   }, [vsPhase, !!vs]);
   // 待合画面でデッキを変えたら、そのデッキで並べ直す
-  const deckIdRef = useRef(deckId + "|" + deckVer);
+  const deckIdRef = useRef(deckId + "|" + deckVer, NK);
   useEffect(() => {
     if (deckIdRef.current === deckId + "|" + deckVer) return;
     deckIdRef.current = deckId + "|" + deckVer;
@@ -1876,7 +1894,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (fails > 2) setVsErr(VS_ERR[e.message] || "つながりにくくなっています（再接続中）");
         }
       }
-      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 900);
+      t = setTimeout(tick, fails ? Math.min(8000, 1200 * 2 ** fails) : 900, ["-"]);
     };
     tick();
     // 画面に戻ってきたら、待たずにすぐ最新を取りにいく
@@ -1950,10 +1968,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const oppActRef = useRef(Date.now());
   const oppVRef = useRef(0);
   const idleDlRef = useRef(null);
-  const [idleLeft, setIdleLeft] = useState(null);
+  const [idleLeft, setIdleLeft] = useState(null, NK);
   const idleEndRef = useRef(null);
   useEffect(() => {
-    if (!vs) {
+    if (!vs || String(vs.room).startsWith("cpu-")) { // CPUとの対戦は、長い間触らなくても終わらない（ユーザー 2026-12-24）
       idleDlRef.current = null;
       setIdleLeft(null);
       return;
@@ -2125,7 +2143,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const on = (e) => {
       const m = `端末の保存容量がいっぱいで、${(e.detail && e.detail.what) || "データ"}を保存できませんでした。設定からデータを書き出して、いらない写真などを消してください`;
       setMsg(m);
-      setTimeout(() => setMsg((x) => (x === m ? "" : x)), 7000);
+      setTimeout(() => setMsg((x) => (x === m ? "" : x)), 7000, ["-"]);
     };
     window.addEventListener(STORAGE_FULL_EVENT, on);
     return () => window.removeEventListener(STORAGE_FULL_EVENT, on);
@@ -2147,7 +2165,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const rp = cpuMode ? null : replOf(m); // 案5：置きかわった効果は、いつもカードの絵つきの帯で知らせる
     if (rp) return setReplN(rp);
     setMsg(m);
-    setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms);
+    setTimeout(() => setMsg((x) => (x === m ? "" : x)), ms, ["-"]);
   };
   // ハイパーモード：解放する／戻す（カードを解放中のものに差し替える）。Zラッシュ：シールドが離れたら自動で解放
   const hyperOn = (s, id) => {
@@ -5803,7 +5821,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       osWaitRef.current = tok;
       // 担当 turnwait：前は返事がなければ20秒で自動でドローしていた（相手が選んでいる途中でも進んでいた）。
       // いまは相手の osdone を待ち、15秒たったら「待たずに進める」を出す（5分返事がなければ進める：古い版の相手・通信切れ）
-      setTimeout(() => {
+      waitLong(() => {
         if (osWaitRef.current === tok) {
           osWaitRef.current = false;
           turnDraw(); // 担当 turnwait：自分の効果が終わるのを見張ってから
@@ -5926,7 +5944,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // ターンのはじめの効果がすべて終わったら、ターンのはじめのドロー
   // 担当 turnwait：すぐにはドローせず、自分の効果（処理中・待機中・あとから待機に入る効果・S・トリガーの確認・支払い）が
   // 少しの間なにも残っていないことを見張ってからドローする（前は、あとから待機に入る効果より先にドローすることがあった）
-  const drawWatchRef = useRef(null);
+  const drawWatchRef = useRef(null, NK);
   const drawNowRef = useRef(null);
   const drawWatchStop = () => {
     clearInterval(drawWatchRef.current);
@@ -5947,7 +5965,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (calm < 2) return;
       drawWatchStop();
       if (drawNowRef.current) drawNowRef.current();
-    }, 150);
+    }, 150, ["draw"]);
   };
   drawNowRef.current = () => {
     if (!drawRef.current) return;
@@ -5992,8 +6010,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const startPhRef = useRef(false); // 自分のターンのはじめの効果を処理中（ドローの前）
   const oeWaitRef = useRef(false); // 相手のターンの終わりに、自分の「相手のターンの終わりに」の効果を処理中（自分のターンを始める前）
   const turnAckRef = useRef({ n: 0, pend: {} });
-  const turnHoldRef = useRef(null); // { phase, at, t, long }
-  const [turnHold, setTurnHold] = useState(null); // { phase, long }：画面の帯
+  const turnHoldRef = useRef(null, NK); // { phase, at, t, long }
+  const [turnHold, setTurnHold] = useState(null, NK); // { phase, long }：画面の帯
   const turnPhase = () => turnPhaseOf({ passAfter: passAfterRef.current, startPh: startPhRef.current, osDone: osDoneRef.current, oeWait: oeWaitRef.current });
   const turnOppWait = () => !!vs && turnOppBusy(turnAckRef.current.pend);
   const turnLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current);
@@ -6011,7 +6029,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const h0 = turnHoldRef.current;
     if (h0 && h0.phase === phase) return;
     if (h0) clearInterval(h0.t);
-    const at = Date.now();
+    const at = waitNow();
     const t = setInterval(() => {
       const h = turnHoldRef.current;
       if (!h || h.t !== t) return clearInterval(t);
@@ -6024,11 +6042,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (drawRef.current) turnDraw(); // ドローは自分の効果が終わるのを見張ってから
         return;
       }
-      if (!h.long && turnGate({ phase, local: turnLocalBusy(), opp: true, cpu: cpuMode, waited: Date.now() - at }).canSkip) {
+      if (!h.long && turnGate({ phase, local: turnLocalBusy(), opp: true, cpu: cpuMode, waited: waitNow() - at }).canSkip) {
         h.long = true;
         setTurnHold({ phase, long: true });
       }
-    }, 250);
+    }, 250, ["hold", phase]);
     turnHoldRef.current = { phase, at, t, long: false };
     setTurnHold({ phase, long: false });
   };
@@ -6050,15 +6068,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const mainTag = (msg) => {
     if (!vs) return msg;
     const r = mainAckTag(msg, vsTurnRef.current === "me", () => `${vs.seat || ""}g${Date.now().toString(36)}${++mainAckRef.current.n}`);
-    if (r.aq) mainAckRef.current.pend = { ...mainAckRef.current.pend, [r.aq]: Date.now() };
+    if (r.aq) mainAckRef.current.pend = { ...mainAckRef.current.pend, [r.aq]: waitNow() };
     return r.msg;
   };
   // 担当 rvwait（ユーザーの依頼 12-21）：対戦で見せたカードの「確認した」を処理中として扱う。"rvo:番号"＝相手が見せたカードを自分が確認する、"rvm:番号"＝自分が見せたカードを相手が確認する（src/fx/rvwait.js）
-  const rvHoldKey = () => (vs ? rvHoldOf({ mine: live.current.rv, opp: oppSnapRef.current, seen: rvSeenRef.current, maxMs: TURN_ACK_MAX }) : "");
+  const rvHoldKey = () => (vs ? rvHoldOf({ mine: live.current.rv, opp: oppSnapRef.current, seen: rvSeenRef.current, now: waitNow(), maxMs: TURN_ACK_MAX }) : "");
   const actLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current || rvHoldKey().startsWith("rvo:"));
   const actOppBusy = () => {
     if (!vs) return false;
-    const now = Date.now();
+    const now = waitNow();
     return !!vsWaitRef.current || rvHoldKey().startsWith("rvm:") || (atkEndWaitRef.current.length > 0 && now - trigWaitAtRef.current < TURN_ACK_MAX) || oppAckBusy(atkAckRef.current.pend, now) || turnOppBusy(turnAckRef.current.pend, now) || oppAckBusy(mainAckRef.current.pend, now, TURN_ACK_MAX);
   };
   // 次の行動をしてよいか：だめなら理由を出して true
@@ -6069,7 +6087,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const y = cur && cur.steps && cur.steps[cur.i];
     const manual = !!(y && y.k === "note" && kind !== "atk" && kind !== "end"); // 効果を手で処理している手順（カードを動かす・引く）は止めない
     const startPh = !!drawRef.current && kind !== "draw" && !(vs && vsTurnRef.current === "opp"); // ターンのはじめの効果が終わってドローするまで
-    return actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? Date.now() - actWaitAtRef.current : 0 });
+    return actGate({ kind, local: (actLocalBusy() || startPh) && !manual, req: vsReqs.length > 0, opp, cpu: cpuMode, waited: opp && actWaitAtRef.current ? waitNow() - actWaitAtRef.current : 0 });
   };
   const actHold = (kind) => {
     const g = actGateNow(kind);
@@ -6099,7 +6117,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vsOn) return;
     const t = setInterval(() => {
       // S・トリガーの終わり（trigdone）が5分来なければ、待つのをやめて攻撃の終わりへ
-      if (atkEndWaitRef.current.length && Date.now() - trigWaitAtRef.current > TURN_ACK_MAX) {
+      if (atkEndWaitRef.current.length && waitNow() - trigWaitAtRef.current > TURN_ACK_MAX) {
         const ids = atkEndWaitRef.current;
         atkEndWaitRef.current = [];
         ids.forEach((id) => atkEndRef.current && atkEndRef.current(id));
@@ -6109,8 +6127,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         actWaitAtRef.current = 0;
         return setActWait((w) => (w ? null : w));
       }
-      if (!actWaitAtRef.current) actWaitAtRef.current = Date.now();
-      const long = !cpuMode && Date.now() - actWaitAtRef.current > TURN_FORCE_MS;
+      if (!actWaitAtRef.current) actWaitAtRef.current = waitNow();
+      const long = !cpuMode && waitNow() - actWaitAtRef.current > TURN_FORCE_MS;
       setActWait((w) => (w && w.long === long ? w : { long }));
     }, 300);
     return () => clearInterval(t);
@@ -8388,7 +8406,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // すべて解決してから、ブロック・ブレイク・バトルへ進む（総合ルール：攻撃の宣言 → 攻撃時の能力の解決 → ブロック → バトル・ブレイク）。
   // 前は攻撃の宣言のすぐあとに相手へ攻撃（atk）を送っていたので、ゴツンマ＝ダンマで相手が手札を捨てる前にシールドがブレイクされていた
   const atkAckRef = useRef({ n: 0, pend: {} }); // 攻撃中に相手へ送った効果（aq）：相手の処理が終わると actack が来る
-  const atkHoldRef = useRef(null); // { key, at, manual, t }：攻撃を通すのを待っている
+  const atkHoldRef = useRef(null, NK); // { key, at, manual, t }：攻撃を通すのを待っている
   const resolveAtkRef = useRef(null);
   const payUseRef = useRef(null); // 全カード点検 hd：効果の後に使う（いちばん新しい useCard）
   const mustAutoRef = useRef(null); // 担当 atkorder：選ぶ余地のない決まった選択（候補が選ぶ数以下）
@@ -8397,14 +8415,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const brkLockRef = useRef(null); // 担当 breakcast：一人回しで決まったブレイクの数 { key, n }
   const brkPreRef = useRef(null); // 担当 breakcast：対戦で、相手がブロックしないと決めた後のブレイクの前の能力を解決中 { by, t }
   const [brkPre, setBrkPre] = useState(null); // 担当 breakcast：{ by, idx, long }（画面の表示用）
-  const [atkHold, setAtkHold] = useState(false);
-  const [atkHoldLong, setAtkHoldLong] = useState(false); // 相手の処理を15秒以上待っている（「待たずに進める」を出す）
+  const [atkHold, setAtkHold] = useState(false, NK);
+  const [atkHoldLong, setAtkHoldLong] = useState(false, NK); // 相手の処理を15秒以上待っている（「待たずに進める」を出す）
   const atkKeyOf = (s0) => (s0 && s0.atk ? `${s0.turn || 0}:${s0.atkN || 0}` : "");
   // 自分の攻撃中に相手へ送る効果には番号を付けて、相手の処理が終わるのを待つ
   const atkAckTag = (msg) => {
     if (!vs || !msg || (msg.t !== "act" && msg.t !== "loop") || !(live.current.atk || brkPreRef.current) || (vs && vsTurnRef.current === "opp")) return msg; // 担当 breakcast：ブレイクの前の能力で送る効果も待つ // 担当 turnwait：ループでまとめて送る効果も待つ
     const aq = `${vs.seat || ""}${Date.now().toString(36)}${++atkAckRef.current.n}`;
-    atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: Date.now() };
+    atkAckRef.current.pend = { ...atkAckRef.current.pend, [aq]: waitNow() };
     return { ...msg, aq };
   };
   const atkAckDone = (aq) => {
@@ -8420,14 +8438,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n++;
       const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
       calm = busy ? 0 : calm + 1;
-      if (calm >= 3 || n > 7200 || vsResultRef.current) {
+      if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
         if (!vsResultRef.current && calm >= 3) vsSend({ t: "actack", aq });
       }
-    }, 250);
+    }, 250, ["ack", aq]);
   };
   const atkLocalBusy = () => !!(fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current);
-  const atkOppBusy = () => oppAckBusy(atkAckRef.current.pend);
+  const atkOppBusy = () => oppAckBusy(atkAckRef.current.pend, waitNow());
   const atkHoldStop = () => {
     const h = atkHoldRef.current;
     if (h) clearInterval(h.t);
@@ -8449,7 +8467,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const key = atkKeyOf(s0);
     const h = atkHoldRef.current;
     if (h && h.key === key) {
-      const g = atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: Date.now() - h.at });
+      const g = atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: waitNow() - h.at });
       if (manual && g.msg) flash(g.msg, 4000);
       return !g.go;
     }
@@ -8463,7 +8481,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       calm = atkLocalBusy() || atkOppBusy() ? 0 : calm + 1;
       const hh = atkHoldRef.current;
-      if (hh && !hh.long && atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: Date.now() - hh.at }).canSkip) {
+      if (hh && !hh.long && atkGate({ local: atkLocalBusy(), opp: atkOppBusy(), cpu: cpuMode, waited: waitNow() - hh.at }).canSkip) {
         hh.long = true;
         setAtkHoldLong(true);
       }
@@ -8471,8 +8489,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         atkHoldStop();
         if (resolveAtkRef.current) resolveAtkRef.current(); // いまの画面の関数で（相手の盤面などが新しいもの）
       }
-    }, 250);
-    atkHoldRef.current = { key, at: Date.now(), manual: !!manual, t };
+    }, 250, ["atkhold", !!manual]);
+    atkHoldRef.current = { key, at: waitNow(), manual: !!manual, t };
     setAtkHold(true);
     if (manual) flash("「攻撃する時」の効果の処理が終わってから、攻撃を通します", 3500);
     return true;
@@ -8785,22 +8803,27 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // （前はブロックしてすぐバトルを決めていたので、ブロックした時・ブロックされた時の効果がバトルのあとになっていた）
       const q = `${vs.seat || ""}b${Date.now().toString(36)}${++blkSeqRef.current.n}`;
       vsSend({ t: "blkq", q, blocked: nm });
-      const at = Date.now();
+      blkWatch(q, a, nm, id);
+    }
+    if (opt.auto) startFx(id, "block");
+    s5AtkFx("block", { id }); // 担当 s5：「自分の〜がブロックした時」
+    if (opt.auto) startFx(id, "tapped");
+  };
+  const blkWatch = (q, a, nm, id) => {
+    {
+      const at = waitNow();
       let calm = 0;
       const t = setInterval(() => {
         if (vsResultRef.current) return clearInterval(t);
         calm = actLocalBusy() ? 0 : calm + 1;
-        if (calm < 3 || !(blkSeqRef.current.ack[q] || Date.now() - at > TURN_ACK_MAX)) return;
+        if (calm < 3 || !(blkSeqRef.current.ack[q] || waitNow() - at > TURN_ACK_MAX)) return;
         clearInterval(t);
         // ブロックしたクリーチャーとのバトルも自動で決める（ブロックしたクリーチャーが離れていたらバトルしない）
         const bid = (live.current.oppAtk && live.current.oppAtk.blocked) || id; // 続き14：ブロックした時の効果でかわりのクリーチャーがバトルする（デジロン）
         const r = a.ap != null && vsBattleRef.current ? vsBattleRef.current(bid, { ...a, blocked: bid }) : null;
         vsSend({ t: "atkres", blocked: (live.current.cards[bid] && live.current.cards[bid].n) || nm, bq: q, ...(r ? { battle: true, ...r } : {}) });
-      }, 250);
+      }, 250, ["blk", q, a, nm, id]);
     }
-    if (opt.auto) startFx(id, "block");
-    s5AtkFx("block", { id }); // 担当 s5：「自分の〜がブロックした時」
-    if (opt.auto) startFx(id, "tapped");
   };
   // 続き18：超次元ごっつぁん・ホール：攻撃を中止して、自分のクリーチャーと攻撃していたクリーチャーをバトルさせる
   // （相手の画面には「ブロックされてバトルした」と同じ形で返す（gottsu つき）。タップはしない・「ブロックした時」も相手の「ブロックされた時」も起きない）
@@ -8809,6 +8832,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (!vs || !a || !a.vs) return;
     const nm = live.current.cards[id].n;
     change(`《${nm}》が攻撃していたクリーチャーとバトルする（攻撃は中止）`, (s) => { if (s.oppAtk) s.oppAtk = { ...(typeof s.oppAtk === "object" ? s.oppAtk : {}), blocked: id, gottsu: true }; });
+    gotWatch(id, a, nm);
+  };
+  const gotWatch = (id, a, nm) => {
     let calm = 0;
     const t = setInterval(() => {
       if (vsResultRef.current) return clearInterval(t);
@@ -8818,7 +8844,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!live.current.z.battle.includes(id)) return vsSend({ t: "atkres", blocked: nm, gottsu: true });
       const r = a.ap != null && vsBattleRef.current ? vsBattleRef.current(id, { ...a, blocked: id }) : null;
       vsSend({ t: "atkres", blocked: nm, gottsu: true, ...(r ? { battle: true, ...r } : {}) }); // 続き19：gottsu＝ブロックではない（攻撃した側の「ブロックされた時」は起きない）
-    }, 250);
+    }, 250, ["got", id, a, nm]);
   };
   // ---------- 対戦 ----------
   // 担当 turnwait：ターンのはじめ・終わりの効果で相手に送る効果にも番号を付ける（攻撃中の番号が付いたものはそのまま）
@@ -8838,7 +8864,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const turnTag = (msg) => {
     if (!vs) return msg;
     const r = turnAckTag(msg, turnPhase(), () => `${vs.seat || ""}t${Date.now().toString(36)}${++turnAckRef.current.n}`);
-    if (r.aq) turnAckRef.current.pend = { ...turnAckRef.current.pend, [r.aq]: Date.now() };
+    if (r.aq) turnAckRef.current.pend = { ...turnAckRef.current.pend, [r.aq]: waitNow() };
     return r.msg;
   };
   // 担当 turnwait：呪文・能力の解決中に相手へ送る効果（sqWrap が番号を用意したとき）に sq を付けて、相手の返事 sqack を待つ
@@ -8849,7 +8875,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const sq = sqNextRef.current;
     if (!sq || !msg || msg.t !== "act") return msg;
     sqNextRef.current = null; // 1つの効果に1つだけ
-    sqPendRef.current = { ...sqPendRef.current, [sq]: Date.now() };
+    sqPendRef.current = { ...sqPendRef.current, [sq]: waitNow() };
     return { ...msg, sq };
   };
   // 送る：続きの手順があれば番号を付け、「相手の処理を待つ」手順（oppwait）を返す（続きの前に入れる）
@@ -8863,7 +8889,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     return sq && sqPendRef.current[sq] ? { k: "oppwait", sq } : null;
   };
-  const sqWaiting = (sq) => (isRvKey(sq) && rvHoldKey() !== sq ? false : !!sqPendRef.current[sq] && Date.now() - sqPendRef.current[sq] < TURN_ACK_MAX); // 担当 rvwait：見せたカードの確認は、確認が届いたら待ち終わり
+  const sqWaiting = (sq) => (isRvKey(sq) && rvHoldKey() !== sq ? false : !!sqPendRef.current[sq] && waitNow() - sqPendRef.current[sq] < TURN_ACK_MAX); // 担当 rvwait：見せたカードの確認は、確認が届いたら待ち終わり
   // 受けた側：送られた効果と置換の効果（捨てられる時・離れる時のかわり）が終わったら sqack を返す（「出た時」などの誘発は待たない）
   const sqAckWhenCalm = (sq) => {
     let calm = 0;
@@ -8871,11 +8897,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const t = setInterval(() => {
       n++;
       calm = sqBusy(fxRef.current, pendRef.current) || busyRef.current ? 0 : calm + 1;
-      if (calm >= 3 || n > 7200 || vsResultRef.current) {
+      if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 7200) || vsResultRef.current) {
         clearInterval(t);
         if (!vsResultRef.current && calm >= 3) vsSend({ t: "sqack", sq });
       }
-    }, 250);
+    }, 250, ["sqack", sq]);
   };
   // 担当 cpureset：CPU対戦で始め直した回数（rk）を付けて送る。始め直す前の対戦のメッセージがあとから届いても使わない
   const redoNRef = useRef(0);
@@ -9119,7 +9145,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, [vsAuto]);
   // デッキタブの「CPUと対戦」から来たときは、CPUと対戦の画面をすぐ開く
   useEffect(() => {
-    if (cpuStart && labOn() && !cpu) setVsOpen(true);
+    if (cpuStart && labOn() && !cpu && !keepBoot) setVsOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cpuStart]);
   // CPUと対戦：CPUの記録（すべてをまとめた1つだけ）とCPUのデッキ（cpuDeck）。準備画面と待合画面の「CPUのデッキを変える」で使う
@@ -9157,7 +9183,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setCpuJob(id);
     vsEnter("cpu:" + id);
   };
-  const [cpuDeckPick, setCpuDeckPick] = useState(false); // 待合画面：CPUのデッキを選ぶ
+  const [cpuDeckPick, setCpuDeckPick] = useState(false, NK); // 待合画面：CPUのデッキを選ぶ
   const vsLeave = () => {
     try { localStorage.removeItem(VS_RESUME); } catch { /* 入らなくてもよい */ } // 担当 hunt4
     setCpuJob(null);
@@ -9188,6 +9214,31 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setIdleLeft(null);
     ownActRef.current = oppActRef.current = Date.now();
     vsSend({ t: "idleok" });
+  };
+  // 見張り（CPU対戦で続きから始める時に、同じ見張りをもう一度始められるように分けてある）
+  const LONGN = cpuRoomAny() ? 1e9 : 1200; // CPUとの対戦：人が長い間選んでいても、待つのをやめない（人との対戦は前と同じ）
+  const blkqaWatch = (q) => {
+    let calm = 0;
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      calm = actLocalBusy() ? 0 : calm + 1;
+      if (calm >= 3 || n > LONGN || vsResultRef.current) {
+        clearInterval(t);
+        if (!vsResultRef.current) vsSend({ t: "blkqa", q });
+      }
+    }, 250, ["blkqa", q]);
+  };
+  const brkgoWatch = () => {
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      const a = live.current.oppAtk;
+      if (!a || !a.brkIds || n > LONGN || vsResultRef.current) return clearInterval(t);
+      if (fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current) return;
+      clearInterval(t);
+      if (vsTakeRef.current) vsTakeRef.current({ go: true });
+    }, 300, ["brkgo"]);
   };
   // 届いたメッセージ（自分が送ったものは無視）
   vsRecv.current = (m) => {
@@ -9373,7 +9424,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 攻撃の終わりの能力（攻撃したクリーチャーがまだバトルゾーンにいるとき）
       // 相手がS・トリガーなどを処理しているときは、それが終わってから（trigdone）
       if (!m.lose && wid0) {
-        if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = Date.now()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
+        if (m.trig && m.broke > 0) (atkEndWaitRef.current = [...atkEndWaitRef.current, wid0]), (trigWaitAtRef.current = waitNow()); // 担当 turnwait：待ちはじめた時刻（5分で待つのをやめる）
         else setTimeout(() => atkEnd(wid0), 100);
       }
     } else if (m.t === "blkq") {
@@ -9382,29 +9433,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       blkDoneRef.current = m.q;
       if (wid && opt.auto && live.current.cards[wid] && zoneOf(live.current, wid) === "battle") startFx(wid, "blocked");
       if (wid) s5AtkFx("blocked", { id: wid });
-      let calm = 0;
-      let n = 0;
-      const t = setInterval(() => {
-        n++;
-        calm = actLocalBusy() ? 0 : calm + 1;
-        if (calm >= 3 || n > 1200 || vsResultRef.current) {
-          clearInterval(t);
-          if (!vsResultRef.current) vsSend({ t: "blkqa", q: m.q });
-        }
-      }, 250);
+      blkqaWatch(m.q);
     } else if (m.t === "brkq") {
       brkPreStart(m); // 担当 breakcast
     } else if (m.t === "brkgo") {
       // 担当 breakcast：相手のブレイクの前の能力が終わった：自分の画面の効果が落ち着いたら、決まっていたシールドをブレイクされる
-      let n = 0;
-      const t = setInterval(() => {
-        n++;
-        const a = live.current.oppAtk;
-        if (!a || !a.brkIds || n > 1200 || vsResultRef.current) return clearInterval(t);
-        if (fxRef.current || pendRef.current.length || trigAskRef.current || busyRef.current) return;
-        clearInterval(t);
-        if (vsTakeRef.current) vsTakeRef.current({ go: true });
-      }, 300);
+      brkgoWatch();
     } else if (m.t === "blkqa") {
       blkSeqRef.current.ack = { ...blkSeqRef.current.ack, [m.q]: 1 }; // 担当 turnwait
     } else if (m.t === "trigdone") {
@@ -9616,12 +9650,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n++;
       const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
       calm = busy ? 0 : calm + 1;
-      if (calm >= 3 || n > 2400 || vsResultRef.current) {
+      if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 2400) || vsResultRef.current) {
         clearInterval(t);
         const s0 = live.current;
         vsSend({ t: "discres", rq, grave: ids.filter((id) => s0.cards[id] && s0.z.grave.includes(id)).map((id) => s0.cards[id].n) });
       }
-    }, 250);
+    }, 250, ["disc", rq, ids]);
   };
   const segSendRef = useRef(null);
   segSendRef.current = (q) => q.forEach((q0) => { const nm = typeof q0 === "string" ? q0 : q0.n; const dk = typeof q0 === "object" && q0.to === "deck"; vsOact({ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: dk ? "deck" : "mana", bottom: dk, f: { name: nm, type: "クリーチャー" }, cond: `《${nm}》` }], f: {}, tapf: null, cond: "", text: `《${nm}》を${dk ? "山札の下" : "マナゾーン"}に置く（コストの大きいクリーチャーのかわりに置いた後）` }, nm); });
@@ -9974,9 +10008,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const idx = Array.isArray(m.idx) ? m.idx : [];
     change(`《${w.by}》の攻撃：相手はブロックしない。ブレイクするシールドが決まった${idx.length ? pickText(idx) : ""}。ブレイクの前の能力を解決してからブレイクする`, () => {});
     atkAckRef.current.pend = {};
-    brkPreRef.current = { by: w.by, at: Date.now() };
+    brkPreRef.current = { by: w.by, at: waitNow() };
     setBrkPre({ by: w.by, idx, long: false });
     breakerExtras(s1, w.atk, Math.max(0, +m.n || 0));
+    brkPreWatch();
+  };
+  const brkPreWatch = () => {
     let calm = 0;
     const t = setInterval(() => {
       const b = brkPreRef.current;
@@ -9984,12 +10021,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const lb = atkLocalBusy();
       const ob = atkOppBusy();
       calm = lb || ob ? 0 : calm + 1;
-      if (!b.long && !lb && ob && !cpuMode && Date.now() - b.at > ATK_FORCE_MS) {
+      if (!b.long && !lb && ob && !cpuMode && waitNow() - b.at > ATK_FORCE_MS) {
         b.long = true;
         setBrkPre((p) => (p ? { ...p, long: true } : p));
       }
       if (calm >= 2) brkPreGo(false);
-    }, 250);
+    }, 250, ["brkpre"]);
     brkPreRef.current.t = t;
   };
   // バトル中だけ効く効果をカードの文（と、このターンだけ与えられた効果）から読む：{ bonus（バトル中のパワー加算）, win（すべてのバトルに勝つ）, immune（破壊されない） }
@@ -10564,12 +10601,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n++;
       const busy = fxRef.current || trigAskRef.current || pendRef.current.length || busyRef.current;
       calm = busy ? 0 : calm + 1;
-      if (calm >= 3 || n > 1200) {
+      if (calm >= 3 || n > (cpuRoomAny() ? 1e9 : 1200)) {
         clearInterval(trigWaitRef.current);
         trigWaitRef.current = null;
         vsSend({ t: "trigdone" });
       }
-    }, 250);
+    }, 250, ["trig"]);
   };
   // 相手の攻撃を受ける：ブレイカーの数だけシールドを手札へ（相手が選んだシールド。選んでいなければ左から。S・トリガーを確かめる）
   const vsTake = (opt2) => {
@@ -14450,7 +14487,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (vs && x.k !== "oppwait") {
         const rk = rvHoldKey();
         if (rk && !(rk in sqPendRef.current)) {
-          sqPendRef.current = { ...sqPendRef.current, [rk]: Date.now() };
+          sqPendRef.current = { ...sqPendRef.current, [rk]: waitNow() };
           steps.splice(i, 0, { k: "oppwait", sq: rk });
           continue;
         }
@@ -14854,7 +14891,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (w) steps.splice(i + 1, 0, w);
         if (rqG) {
           fxRef.current = { ...fxRef.current, h2: null, h2none: false, h2pend: rqG };
-          setTimeout(() => h2Resume(rqG, null), 180000); // 返事が来ない時は待つのをやめる
+          waitLong(() => h2Resume(rqG, null), 180000); // 返事が来ない時は待つのをやめる
         }
       }
       { // 担当 tsweep（12-24）：runStep は待機に入れる効果を返すが、続きの手順（{ k }）を返すもの（ゴゴゴ“Z-滅”ドライブの G・G・G・パペット・ナイト・仁義無き戦いなど13か所）があった。
@@ -15108,7 +15145,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const sqW = sqWrap(fx.steps, fx.i, () => vsOact(h2rq ? { ...x, rq: h2rq } : x, fx.name || "", ids)); // 担当 turnwait：相手の処理が終わってから続きへ
       if (h2rq) {
         fxRef.current = { ...fxRef.current, ...(x.h2Sh ? { h2: null, h2none: false } : {}), h2pend: h2rq };
-        setTimeout(() => h2Resume(h2rq, null), 20000); // 返事が来ない（前の版の相手など）ときは、捨てた名前のまま進める
+        waitLong(() => h2Resume(h2rq, null), 20000); // 返事が来ない（前の版の相手など）ときは、捨てた名前のまま進める
       }
       // 捨てさせたカードのコストを覚えておく（「同じコストの相手のクリーチャー」用）
       if (x.look && vsPeekRef.current && ids.length) {
@@ -15406,7 +15443,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     setBrkWaitLong(false);
     if (!brkWaitKey) return;
     const t1 = setTimeout(() => setBrkWaitLong(true), ATK_FORCE_MS);
-    const t2 = setTimeout(() => {
+    const t2 = waitLong(() => {
       const a = live.current.oppAtk;
       if (a && a.brkIds && a.brkIds.join(",") === brkWaitKey && vsTakeRef.current) vsTakeRef.current({ go: true });
     }, ATK_ACK_MAX);
@@ -15512,7 +15549,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (ans) setF(ans);
     }, 400);
     const t1 = setTimeout(() => setSqLong(sqKey), TURN_FORCE_MS);
-    const t2 = setTimeout(() => {
+    const t2 = waitLong(() => {
       const cur = fxRef.current;
       const y = cur && cur.steps && cur.steps[cur.i];
       if (y && y.k === "oppwait" && y.sq === sqKey) fxNext();
@@ -17766,7 +17803,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     endTurn();
     pause(1500);
   };
-  const cpuTickRef = useRef(null);
+  const cpuTickRef = useRef(null, NK);
   cpuTickRef.current = cpuTick;
   // 担当 sousei：確かめる用（tools/cssim-run.mjs の STAGE）。裏の対戦（cpufast）の時だけ、CPUの盤面を創世竜ループの部品がそろった形にする
   // 12-24 画面なしの対戦（tools/headless）：場面集の盤面を並べる・今の状態を見る
@@ -17864,6 +17901,29 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       try { (window.top.__dmlogCpuLoopKit || (window.top.__dmlogCpuLoopKit = { cycles: 0, bounces: 0, turns: 0, max: 0, log: [] })).dbg = 1; } catch { /* ignore */ }
       return true;
     };
+  // CPU対戦の「続きから」：覚えた時に動いていた見張りを、もう一度始める
+  useEffect(() => {
+    if (!keep.boot) return;
+    const F = { ack: ackWhenCalm, sqack: sqAckWhenCalm, blk: blkWatch, got: gotWatch, blkqa: blkqaWatch, brkgo: brkgoWatch, disc: h2AckDisc, brkpre: brkPreWatch, trig: waitTrigDone, hold: turnHoldOn, draw: turnDraw, atkhold: holdAttack };
+    (keep.boot.jobs || []).forEach(([n, ...a]) => F[n] && F[n](...a));
+    if (!cpuMode) flash("対戦の続きから始めました", 3000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (keep.on) {
+    keep.since = () => vsSince.current;
+    // 「かわりに〜」などの選択に付いている関数（loseFnRef）：いまの処理・待機で使うものがある間は覚えない。使い終わった残りは捨ててよい
+    keep.fnOk = (k) => { try { return !!k && k in loseFnRef.current && !JSON.stringify([fxRef.current, pendRef.current, evoPendRef.current, trigAskRef.current]).includes(k); } catch { return false; } };
+  }
+  // 自分の画面が、CPUの画面と部屋もいっしょに覚える（落ち着いた時だけ。勝ち負けが決まったら消す）
+  const keepOn = keep.on && !cpuMode && cpuRoomAny() && !!cpuJob && vsPhase === "game" && !vsResult;
+  useEffect(() => {
+    if (!keepOn) return;
+    return startSaver(keep, { room: vs.room, key: `${vs.room}|${gameNo}`, ver: KEEP_VER, info: () => ({ rows: rows.map((x) => ({ ...x, c: undefined })), deckId, deckName, deckVer, turn: live.current.turn, me: vsTurnRef.current === "me", sh: live.current.z.shield.length, osh: oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.length : null }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepOn, vs && vs.room, gameNo, deckId, deckName, deckVer]);
+  useEffect(() => {
+    if (keep.on && !cpuMode && vsResult) dropKeep();
+  }, [vsResult]);
   useEffect(() => {
     if (!cpuMode) return;
     const t = setInterval(() => {
@@ -21094,7 +21154,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                           // 強制の効果は、押し間違えないように2回押したときだけ中止する
                           if (stopArm !== fx.key) {
                             setStopArm(fx.key);
-                            setTimeout(() => setStopArm((k) => (k === fx.key ? null : k)), 3000);
+                            setTimeout(() => setStopArm((k) => (k === fx.key ? null : k)), 3000, ["-"]);
                             return;
                           }
                           setStopArm(null);

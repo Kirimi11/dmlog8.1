@@ -2,6 +2,8 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPU対戦の「続きから」（claude/cpu-resume・未公開 12-24）
+- 12-24 夜 CPUとの対戦だけ：触らなくても解散しない（前は10分）・5分待ちでCPUが先に進まない・閉じても離れても「続きから／新しく始める」を選べる。状態を丸ごと写す src/cpuKeep.js（useState・useRef・タイマーを控える。人との対戦と一人回しは素通し）、選ぶ画面 src/CpuResume.jsx、SoloPlay は控えの入口・見張りの印・待ち時間の時計。置き場所は IndexedDB（記録とは別）。版が変わった保存・こわれた保存は「新しく」だけ。土台は cpu-real 74a0edc＋パッチ 0010〜0025。人との対戦の道は直す前と8試合のやりとりが一致。残り：ビルドのやり直し・全テスト・試し対戦・iPhone。くわしくは reports/cpu-resume.md
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
 - 12-24 夜 提案3件（flag cost/swap/first/fxsel・decl・guide）。3つとも入れて今のCPUに288試合184勝104敗。自己対戦（cpuSelfReal.js）を本物の処理に。相性の記録は提案を入れると測り直し（benchFresh）。先読み・学習・デッキ別調整・相手の番に考えるは効果なしで不採用。main d850421・cpu-proposal-1・fix-queen-lupia を取りこみずみ。残り：ビルド・全テスト・画面。
 - 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md

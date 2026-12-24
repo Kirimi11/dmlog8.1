@@ -50,3 +50,6 @@
 - 進化元のゾーン（担当 evozone・src/fx/evozone.js・tools/evozone-test.mjs）：墓地・マナ・手札・シールド進化は evoInfo の from、S-NEO進化（墓地）は froms＝バトルゾーンか墓地（アビスラブ＝ジャシン帝。公式Q&A 47944）。候補は evoPoolOf、「3体まで」は upTo。
   山札（デッキ）進化は手札から召喚＝doUse、効果・手で出す＝evoAsk→evoDeckAsk（表向きがクリーチャーでなければ出せない・「手札に戻す」なら手札へ）。CPU は進化元が足りない進化クリーチャーを使わない（801.1）。
 - 見やすさの印（12-24）：計算は src/markText.js、部品は src/PlayMarks.jsx。自動で決めた所では `autoNote(何を, [選んだ名前], [候補])` を呼ぶと、次の操作のログの行に付く。「かわりに」を含む flash は帯（replN）で出る。
+- CPU対戦の「続きから」（2026-12-24・src/cpuKeep.js・src/CpuResume.jsx）：SoloPlay の中の useState・useRef・useEffect・setTimeout・setInterval は、CPU対戦の画面（自分とCPU）だけ控えつき（useKeep）。
+  状態を足す時は何もしなくてよい（順番で控える）。画面の大きさ・一時の知らせなど戻さない物は2つ目に NK。何かを待つ長いタイマー・見張りは3つ目に印（["名前", 中身…]。続きから始める時に同じ名前で始め直す表は SoloPlay の keep.boot の useEffect。始め直さなくてよいものは ["-"]）。印のないタイマーが残っている間は覚えない。
+  相手を待つ時間は Date.now() ではなく waitNow()、長い待ちは waitLong()（CPU対戦では、触っていない間・閉じていた間を数えない）。確かめる道具：node tools/headless/resume.mjs [試合数] [種] [写す回数]（LOOK=1 先読みあり・IDLE=20 手を20分ずつ止める・W=0〜2 写す場面）。
