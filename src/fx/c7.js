@@ -653,6 +653,7 @@ export function fxc7Run(x, api) {
           const ns = ((api.cur && api.cur.oppSel) || []).slice();
           const fix = (y) => (y && typeof y === "object" ? (Array.isArray(y) ? y.map(fix) : Object.fromEntries(Object.entries(y).map(([k, v]) => (k === "f" && v && v.nameSel ? [k, { ...Object.fromEntries(Object.entries(v).filter(([kk]) => kk !== "nameSel")), nameAny: ns.length ? ns : ["（選ばれたクリーチャーなし）"] }] : [k, fix(v)])))) : y);
           st = fix(st);
+          if (x.nSel) { if (!ns.length) return []; st = st.map((y) => ({ ...y, n: ns.length })); } // 全カード点検 hb：選んだ数だけ（剣聖ジゲン）
         }
         sendC7(api, x, "steps", { steps: st }, x.nPer ? `${x.text}（${st[0].n}つ）` : x.text);
       }
