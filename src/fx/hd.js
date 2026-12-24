@@ -178,3 +178,9 @@ export function postHD(text, steps0) {
   if (/それがクリーチャーなら召喚してもよい。それが呪文なら唱えてもよい。?(?:$|\(コストは支払う\))/.test(t)) return [{ k: "look", n: 1 }, { k: "fxd8", op: "hdPayUse", text: "見たカードを、コストを支払って召喚する・唱える（してもよい）" }];
   return steps;
 }
+
+// ---------- 手動で能力を始めるボタンを残すカード（ユーザー 12-24「14枚だけボタンを残す」） ----------
+// 未開封パック・カラオケ・ナーフガンなど、現実の動作が要るので自動にできない。ほかのカードは自動で処理するので、ボタンを出さない
+export const MANUAL_KEEP = new Set(["DECKY THE HALL", "Holy Party Night", "JUST IN FOOLING", "Katta's Crew is Coming to Town", "Thank you for Duel Masters 20th!!", "インビンシブル・ナーフ", "カモン・ビクトリー", "カモン・レジェンド", "ハムカツのイラスト百烈ペン", "ラップ仙人 デッドマン", "切札 〜魂の物語〜", "爆アド上ブレヤッホー！", "超電磁 パックE", "母なるパック"]);
+// 設定で「効果を自動で処理する」を切っている時は、始める方法がほかにないので出す
+export const manualBtnHD = (c, auto) => !auto || !!(c && MANUAL_KEEP.has(c.n));

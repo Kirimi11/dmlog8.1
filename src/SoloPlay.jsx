@@ -92,7 +92,7 @@ import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, mana
 import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
-import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD } from "./fx/hd.js"; // 全カード点検 hd
+import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD, manualBtnHD } from "./fx/hd.js"; // 全カード点検 hd
 import { oppUntapHQ, joDueHQ, joStepsHQ, joCleanHQ, colorlessAllHQ, CIV5 } from "./fx/hq.js"; // 全カード点検（質問3〜6）
 import { condHA, perHA } from "./fx/ha.js"; // 全カード点検（担当 ha）
 import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC, pickRedHC, kaeriGuardHC, markAtkdHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
@@ -15205,13 +15205,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // この手順にいる間は見張って、返事が来ていれば続きへ（前はずっと待ったままになることがあった）
     const tw = setInterval(() => {
       const cur = fxRef.current;
-      const ans = answerFirstHD(cur); // 全カード点検 hd：相手の「選ぶだけ」の依頼は、待っている間に答える
-      if (ans) return setF(ans);
       const y = cur && cur.steps && cur.steps[cur.i];
       if (y && y.k === "oppwait" && y.sq === sqKey && !sqWaiting(sqKey)) {
         clearInterval(tw);
         fxNext();
+        return;
       }
+      const ans = answerFirstHD(cur); // 全カード点検 hd：相手の「選ぶだけ」の依頼は、待っている間に答える
+      if (ans) setF(ans);
     }, 400);
     const t1 = setTimeout(() => setSqLong(sqKey), TURN_FORCE_MS);
     const t2 = setTimeout(() => {
@@ -22265,7 +22266,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               {selFrom === "mana" ? "マナゾーンから使う（召喚・実行・唱える）" : selFrom === "shield" ? "シールドゾーンから使う（召喚・唱える）" : "墓地から使う（召喚・実行・唱える）"}
             </button>
           )}
-          {!selHidden && (selFrom === "battle" || selFrom === "grave" || selFrom === "mana") && text.ready && (effectsOf(selCard.c, isSpell(selCard.c) ? "spell" : "creature") || { steps: [] }).steps.length > 0 && (
+          {/* 手動で能力を始めるボタン：自動にできない14枚だけに残す（ユーザー 12-24。src/fx/hd.js の MANUAL_KEEP） */}
+          {!selHidden && manualBtnHD(selCard.c, opt.auto) && (selFrom === "battle" || selFrom === "grave" || selFrom === "mana") && text.ready && (effectsOf(selCard.c, isSpell(selCard.c) ? "spell" : "creature") || { steps: [] }).steps.length > 0 && (
             <button
               onClick={() => {
                 startFx(sel, isSpell(selCard.c) ? "spell" : "creature", true);

@@ -90,7 +90,7 @@ for (const n of ["奇石マクーロ", "改速 スパナードW"]) ok((st(n, "cr
 ok(st("暗黒貴族ウノドス・トレス", "creature").filter((x) => x.to === "battle").map((x) => x.f.max).join() === "1,2,3", "ウノドス・トレス：コスト1・2・3");
 ok(J(st("赤龍喚士・ソニア", "creature")[0].f) === '{"civ":["闇","火"]}', "ソニア：闇と火のマナ");
 ok(st("ミラクル・ミラダンテ", "creature").some((x) => x.k === "restrict"), "ミラクル・ミラダンテ：相手のコマンドは攻撃できない");
-ok(st("リンクウッドの龍変化！", "spell").some((x) => x.k === "raceadd") && st("暴龍警報", "spell").some((x) => x.k === "raceadd" && (x.moved || x.tg)), "種族を追加する");
+ok(st("リンクウッドの龍変化！", "spell").some((x) => x.k === "raceadd") && /"k":"raceadd","race":"ガイアール・コマンド・ドラゴン"[^}]*"tg":"last"/.test(J(st("暴龍警報", "spell"))), "種族を追加する");
 ok(st("王・龍覇 グレンモルト「刃」", "creature")[0].options.length === 2, "グレンモルト「刃」：どちらか");
 ok(st("チャケの心意気", "spell").some((x) => x.op === "luT"), "チャケの心意気：攻撃誘導");
 ok(st("ジョジョジョ・マキシマム", "spell")[1].dynPow.b === 1 && st("ジョジョジョ・マキシマム", "spell")[2].kws.length === 1, "ジョジョジョ：追加ブレイク・攻撃中の呪文");

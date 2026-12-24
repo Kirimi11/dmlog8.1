@@ -2,7 +2,7 @@
 import * as E from "../src/effects.js";
 import { findCard as F } from "./cpu-cards.mjs";
 import { s4Repl, s4CostText } from "../src/fx/s4.js";
-import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD, hdRun, ordRecvHD } from "../src/fx/hd.js";
+import { askCostHD, answerFirstHD, tmpExtraHD, atkKillHD, linkFitHD, raceSetOkHD, exactSetHD, hdRun, ordRecvHD, MANUAL_KEEP, manualBtnHD } from "../src/fx/hd.js";
 let ng = 0;
 const ok = (c, t) => { if (!c) { ng++; console.log("NG", t); } };
 const st = (n, m = "creature") => (E.effectsOf(F(n), m) || {}).steps || [];
@@ -92,5 +92,8 @@ ok(exactSetHD([{ id: 1, cost: 3 }, { id: 2, cost: 5 }], 7).length === 0, "作れ
   ok(d.L.ins[0].options.length === 2 && /コスト4/.test(d.L.ins[0].options[0].text), "支払って召喚する");
   ok(/^可能なら攻撃する（相手プレイヤーを/.test(st("チョウハツ・チュリス／ロンゲスト・ウェイ")[0].text), "チョウハツ");
 }
+// 手動ボタン：自動にできない14枚だけ
+ok(MANUAL_KEEP.size === 14 && [...MANUAL_KEEP].every((n) => { const c = F(n); return c && ["creature", "spell", "leave", "brk"].some((m) => /"k":"manual"/.test(JSON.stringify(E.effectsOf(c, m) || {}))); }), "14枚は手で処理する手順が残っている");
+ok(manualBtnHD(F("母なるパック"), true) && !manualBtnHD(F("スキャット・ハンド"), true) && manualBtnHD(F("スキャット・ハンド"), false), "ボタンを出すカード");
 console.log(ng ? `hd NG ${ng}` : "hd ALL OK");
 if (ng) process.exit(1);
