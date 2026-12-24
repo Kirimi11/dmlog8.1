@@ -421,6 +421,16 @@ for (const n of names) {
       ["mGyHand", /(?:^|、)カードを自分の墓地から手札に戻した時/, async () => fxRun("点検：墓地から戻す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "点検" }], base.grave[0])],
       ["mXTap", /(?:^|、)これを装備したクリーチャーが各ターンはじめてタップした時/, null],
       ["mSumHand", /(?:^|、)クリーチャーが自分の手札から召喚によって出た時/, null],
+      ["mViaDDD", /「D・D・D」によって出た時/, null],
+      ["mViaKiri", /「キリフダッシュ」能力によって(?:バトルゾーンに)?出た時/, null],
+      ["mViaVivid", /自分のクリーチャーを「ビビッドロー」能力を使って召喚した時/, null],
+      ["mMugetsu", /(?:^|、)自分の魔導具をバトルゾーンに出した時、[^\n]*このクリーチャーを自分の手札|(?:^|、)自分の「無月の門」(?:能力)?を使った時/, null],
+      ["mBR", /(?:^|、)各ターン、はじめて自分のBR能力を使った時/, null],
+      ["mExl", /(?:^|、)(?:このクリーチャーの)?「EXライフ」シールドが(?:自分のシールドゾーンを)?離れた時/, null],
+      ["mAwake5", /(?:^|、)自分が、?コスト5以上の、?クリーチャーではないカードを実行した時/, null],
+      ["mRyuUntap", /(?:^|、)自分のドラゴンがアンタップした時/, null],
+      ["mKaihou", /(?:^|、)このクリーチャーが禁断解放した時/, null],
+      ["mRitDes", /(?:^|、)クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら/, null],
       ["mDragEnt", /(?:^|、)自分のドラグハートを(?:バトルゾーンに)?出した時/, async () => { HCRC = withText("不滅槍 パーフェクト"); }],
     ];
     for (const [key, re, fn, z0] of T) {
@@ -430,6 +440,53 @@ for (const n of names) {
       if (key === "mCastle") { HCRC = withText("ハッスル・キャッスル"); await tryT(key, zoneOfX(), null, () => S().change("点検：城で要塞化", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.battle.push(hcr); s2.cards[hcr] = { ...s2.cards[hcr], fort: base.shield[0] }; }), null, null, "*", n0); HCRC = null; continue; }
       if (key === "mXTap") { await tryT(key, "battle", null, () => S().attack(base.battle[0], "player"), { cross: base.battle[0] }, null, "*", n0); continue; }
       if (key === "mSumHand") { await tryT(key, "battle", null, () => S().useCard(hcr, "battle", "creature"), null, null, "*", n0); continue; }
+      if (key === "mViaDDD" || key === "mViaKiri") { await tryT(key, "hand", null, () => S().useCard(X, "battle", "creature", (process.env.NEGVIA ? undefined : { label: key === "mViaDDD" ? "D・D・D" : "キリフダッシュ", cost: 0 })), null, async () => { await tick(400); }, "*", n0); continue; }
+      if (key === "mViaVivid") { await tryT(key, "battle", null, () => S().useCard(hcr, "battle", "creature", process.env.NEGVIA ? undefined : { label: "ビビッドロー", cost: 0 }), null, async () => { await tick(400); }, "*", n0); continue; }
+      if (key === "mMugetsu") {
+        // 12-24 夜：無月の門（魔導具を出した時）。このカードが門なら手札に、門を使った時の能力なら墓地に置き、門は《ストロング・ゲドー 卍》
+        const gate = /無月の門[:：]/.test(allTx2(card)) && !/無月の門」(?:能力)?を使った時/.test(ls.join("\n"));
+        const MD = withText("堕魔 グリゲドル"), GD = withText("ストロング・ゲドー 卍");
+        HCRC = MD;
+        await tryT(key, gate ? "hand" : "grave", null, () => {
+          S().change("点検：魔導具をそろえる", (s2) => { base.grave.forEach((g) => (s2.cards[g] = { ...s2.cards[g], n: MD.n, c: MD })); if (!gate) { s2.cards.gate1 = { id: "gate1", n: GD.n, c: GD, tap: false, up: true, under: [] }; s2.z.hand.push("gate1"); } });
+          S().useCard(hcr, "battle", "creature", { label: "点検", cost: 0 });
+        }, null, async () => {
+          for (let i = 0; i < 12; i++) {
+            await tick(100);
+            const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i];
+            if (st && st.k === "mugetsu") { if (gate) break; await act(async () => { S().setF({ ...f, sel: [base.battle[0], base.battle[1], base.grave[0], base.grave[1]] }); await sleep(20); }); const bt = [...el.querySelectorAll("button")].find((b) => /^召喚する（/.test(b.textContent.trim())); if (bt) await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(400); break; }
+          }
+        }, "*", n0);
+        HCRC = null; continue;
+      }
+      if (key === "mBR") { // 12-24 夜：《つぶやきブルーバード》BR能力をもう一度（バズレンダの呪文を唱えた時、効果の中に「もう一度使う」が入るか）
+        try { await reset(card, "battle"); const SP = withText("【奇跡】まさかの神引き!!【豪運】"); S().change("点検：バズレンダの呪文", (s2) => { s2.cards[spellId] = { ...s2.cards[spellId], n: SP.n, c: SP }; }); await tick(30); await act(async () => { S().useCard(spellId, "grave", "spell", { label: "点検", cost: 0 }); await sleep(20); }); let hit = 0; for (let i = 0; i < 10 && !hit; i++) { await tick(80); const f = S().fxRef.current; if (f && (f.steps || []).some((y) => y.k === "ask" && y.src === X)) hit = 1; } (r.e = r.e || {})[key] = 1; r.t[key] = hit; } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
+        continue;
+      }
+      if (key === "mExl") { await tryT(key, "battle", null, () => {}, { exl: [base.shield[0]], tap: true }, async () => { await fxRun("点検：シールドを手札へ", [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "点検" }], base.shield[0]); await tick(300); }, "*", n0); continue; }
+      if (key === "mAwake5" || key === "mRyuUntap") { // 12-24 夜：覚醒（コスト5以上の呪文を唱えた時）・龍解（自分のドラゴンがアンタップした時）：裏返ったかで見る
+        try {
+          if (key === "mRyuUntap") HCRC = withText("ボルシャック・ドラゴン");
+          await reset(card, "battle", key === "mRyuUntap" ? { fort: undefined } : {});
+          if (key === "mAwake5") { const SP = withText("エナジー・ゼロ"); S().change("点検：コスト5の呪文", (s2) => { s2.cards[spellId] = { ...s2.cards[spellId], n: SP.n, c: SP }; }); await tick(30); await act(async () => { S().useCard(spellId, "grave", "spell", { label: "点検", cost: 0 }); await sleep(20); }); }
+          else { S().change("点検：ドラゴンをタップ", (s2) => { s2.cards[base.battle[0]] = { ...s2.cards[base.battle[0]], tap: true }; }); await tick(30); await act(async () => { S().toggleTap(base.battle[0]); await sleep(20); }); }
+          let hit = 0; for (let i = 0; i < 30 && !hit; i++) { await tick(150); const L0 = S().live.current; const c0 = L0.cards[X]; if (c0 && c0.n !== card.n) hit = 1; const bt = [...el.querySelectorAll("button")].find((b) => /^(?:裏返す|使う|はい)$/.test(b.textContent.trim())); if (bt && !hit) await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(20); }); }
+          if (!hit && count("*") > 0) hit = 1; // 点検の画面には裏の面を探すカードの一覧がない（cardDb なし）ので、裏返す効果が待機に入ったところまでを見る
+          (r.e = r.e || {})[key] = 1; r.t[key] = hit; if (process.env.LOGS) LOGS[key] = [(w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`), S().hist.entries.slice(-4).map((e) => e.label.slice(0, 50)), JSON.stringify(S().fxRef.current && S().fxRef.current.steps).slice(0, 200), (S().pendRef.current || []).length]; if (!hit) (r.b = r.b || {})[key] = [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => t && !BTN0.has(t)).slice(0, 8);
+        } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
+        HCRC = null; continue;
+      }
+      if (key === "mKaihou") { // 12-24 夜：禁断クリーチャー「このクリーチャーが禁断解放した時」：表の鼓動（card.fr）に封印を付けて置き、外して裏返す
+        try {
+          const fr = card.fr && withText(card.fr); if (!fr) continue;
+          await reset(fr, "battle", { kndn: 1, seal: base.deck.slice(0, 1) });
+          await act(async () => { S().change("点検：封印を外す", (s2) => { const sl = s2.cards[X].seal || []; s2.cards[X] = { ...s2.cards[X], seal: [] }; sl.forEach((id) => s2.z.grave.push(id)); }); await sleep(20); });
+          let hit = 0; for (let i = 0; i < 20 && !hit; i++) { await tick(100); if (S().live.current.cards[X].n === card.n && count("*") > 0) hit = 1; }
+          (r.e = r.e || {})[key] = 1; r.t[key] = hit; if (process.env.LOGS) LOGS[key] = [S().live.current.cards[X].n, (w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}`), S().hist.entries.slice(-3).map((e) => e.label.slice(0, 50))];
+        } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
+        continue;
+      }
+      if (key === "mRitDes") { const ZM = withText("滅亡の起源 零無"); await tryT(key, "battle", null, () => S().change("点検：零無を置いて3体破壊", (s2) => { s2.cards.zm1 = { id: "zm1", n: ZM.n, c: ZM, tap: false, up: true, under: [], zm: true }; s2.z.battle.push("zm1"); s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.battle.push(hcr); }), null, async () => { await tick(100); S().change("点検：3体破壊", (s2) => { for (const b of [base.battle[0], base.battle[1], hcr]) { s2.z.battle = s2.z.battle.filter((y) => y !== b); s2.z.grave.push(b); } }); await tick(600); }, "*", n0); continue; }
       if (key === "mAuraOff") { await tryT(key, "battle", null, () => {}, { aura: base.battle[1] }, async () => { await fxRun("点検：破壊", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], base.battle[1]); }, "*", n0); continue; }
       if (key === "mDragEnt") { HCRC = withText("不滅槍 パーフェクト"); await tryT(key, zoneOfX(), null, () => S().queue(S().selfPutOut(hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }
       await tryT(key, z0 || zoneOfX(), null, () => {}, null, async () => { await fn(); }, "*", n0);
