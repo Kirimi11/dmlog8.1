@@ -18007,7 +18007,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 押す・長押し（大きく見る）。相手のカード用
   const holdRef = useRef({ t: 0, held: false }, NK);
   const tapHold = (tap, hold) => ({
-    onPointerDown: () => { const r = holdRef.current; clearTimeout(r.t); r.held = false; if (hold) r.t = setTimeout(() => { r.held = true; hold(); }, 420); },
+    onPointerDown: () => { const r = holdRef.current; clearTimeout(r.t); r.held = false; if (hold) r.t = setTimeout(() => { r.held = true; hold(); }, 420, ["-"]); },
     onPointerUp: () => clearTimeout(holdRef.current.t),
     onPointerLeave: () => clearTimeout(holdRef.current.t),
     onPointerCancel: () => clearTimeout(holdRef.current.t),
@@ -18033,7 +18033,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let atk0 = false, tg0 = null;
     // 12-24：横画面では、カードを長く押すと大きく見る（離しても選ぶ画面は開かない）
     let held = false;
-    const hold = yoko && st.cards[id].up !== false && st.cards[id].c ? setTimeout(() => { if (!moved) { held = true; onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art }); } }, 420) : null;
+    const hold = yoko && st.cards[id].up !== false && st.cards[id].c ? setTimeout(() => { if (!moved) { held = true; onZoom({ c: st.cards[id].c, n: st.cards[id].n, img: st.cards[id].art }); } }, 420, ["-"]) : null;
     const onMove = (ev) => {
       if (held) return;
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
@@ -19039,7 +19039,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const tbTight = (wide ? sideW : boardW) < 360;
   // 横向きの対戦（CPU対戦など）の右の列はさらに狭いので、ボタンを1行に収める（ターンの表示はその上の行。「対戦」は絵と色の点だけ）
   const tbSide = yoko || (wide && !!vs && sideW < 340);
-  const tbPad = tbSide ? { padding: "6px 5px" } : opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
+  // 12-25：縦の画面のCPU対戦は、ボタンが8つあって設定だけ2行目に落ちていたので、「対戦」の字を省いて1行に収める
+  const tbCpu = !tbSide && opt.simple && cpuRoom();
+  const tbPad = tbSide ? { padding: "6px 5px" } : tbCpu ? { padding: "6px 7px" } : opt.simple ? { padding: "6px 9px" } : tbTight ? { padding: "7px 7px" } : {};
   const topBar = () => (
     <>
       {/* ターンの表示は「1…」と切らない。ボタンが1行に入らないとき（CPU対戦の幅320pxなど）は、ボタンを右寄せで2行にする */}
@@ -19047,10 +19049,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         {yoko && onLeave && shortH && !!vs && <button onClick={onLeave} style={sbtn(false, { padding: "6px 7px" })} aria-label="閉じる"><X size={14} /></button>}
         <b style={{ fontSize: yoko ? 12 : opt.simple ? 14 : 15, whiteSpace: "nowrap", flexShrink: 0 }}>{st.turn ? `${st.turn}ターン目${st.ended && !vs && (wide ? sideW : boardW) >= 420 ? "（終了）" : ""}` : "ゲーム開始"}</b>
         {!vs && <span style={{ fontSize: 11.5, color: P.sub, whiteSpace: "nowrap" }}>{st.first ? "先攻" : "後攻"}</span>}
-        <div style={{ flex: tbSide ? "1 1 auto" : "1 1 0", display: "flex", flexWrap: yoko ? "nowrap" : "wrap", justifyContent: yoko ? "flex-start" : "flex-end", alignItems: "center", gap: tbSide ? 2 : opt.simple ? 4 : tbTight ? 3 : 6 }}>
+        <div style={{ flex: tbSide ? "1 1 auto" : "1 1 0", display: "flex", flexWrap: yoko ? "nowrap" : "wrap", justifyContent: yoko ? "flex-start" : "flex-end", alignItems: "center", gap: tbSide || tbCpu ? 2 : opt.simple ? 4 : tbTight ? 3 : 6 }}>
         <button onClick={() => setVsOpen(true)} style={sbtn(!!vs, { whiteSpace: "nowrap", ...tbPad })} aria-label="対戦">
           <Swords size={14} />
-          {tbSide ? null : "対戦"}
+          {tbSide || tbCpu ? null : "対戦"}
           {vs && <span style={{ width: 7, height: 7, borderRadius: 4, background: oppSnap && !vsErr ? "#3a9a4a" : "#d9a400" }} />}
         </button>
         <button onClick={() => setMulti(multi ? null : [])} style={sbtn(!!multi, { whiteSpace: "nowrap", ...tbPad })} aria-label="複数選択">
