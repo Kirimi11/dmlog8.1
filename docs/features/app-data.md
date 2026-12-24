@@ -83,3 +83,5 @@
 ## 「ポイント」タブ（ポイント計算、2026-12-21）
 - 下のタブの「デッキ」と「設定」の間に「ポイント」。参加人数を入れると順位ごとのポイントを全部出す（tournamentPointTable。表は記録の自動計算と同じ BASE_POINTS・PARTICIPANT_TIERS）。ジャッジボーナスはオン／オフ（端末に dmlog_pointcalc_judge で覚える）。
 - サイコロはユーザーの指示で入口を消した（「ポイント」タブにも出さない）。screen "dice" のコードは残してあり、開いていたらホームへ戻す。
+- Gemini の呼び方は src/gemini.js の1か所だけ（geminiRequest・callGemini・callGeminiVision。直に fetch しない）。混雑（503）・短い時間の使いすぎ・通信切れは間をあけて3回まで、だめなら次のモデル（GEMINI_MODELS。回数の上限はモデルごと）。考える量はここで決めるので、呼ぶ側は thinkingConfig を渡さない（モデルごとに通る形がちがい、thinkingBudget: 0 は 400 になるものがある）。画面に出す失敗の文は geminiErrText(e)（英語の文をそのまま出さない）。Google 検索つきは GEMINI_SEARCH_MODELS。テストは tools/gemini-test.mjs。
+- CSシミュレーターの分布は「デッキ名」と「使用人数」だけを読む（決勝の人数は読まない。2026-12-24 ユーザー指示）。

@@ -168,10 +168,10 @@ function sim(decks, logs) {
   });
   const types = decks.map((d) => ({ name: d.name, count: d.count, cards: d.list ? d.list.cards : null, h: d.list ? hashSig(sig(d.list.cards)) : "" }));
   const pm = (a, b) => (!types[a].h || !types[b].h || types[a].h === types[b].h ? 0.5 : winProb(recOf(bench, types[a].h, types[b].h)));
-  const rows = simulate(types, pm, { runs: 3000, cut: dist.finalists || defaultCut(dist.players), rounds: swissRounds(dist.players) });
+  const rows = simulate(types, pm, { runs: 3000, cut: defaultCut(dist.players), rounds: swissRounds(dist.players) });
   const cov = coverage(types, bench, 1);
   console.log(`相性：${cov.games}試合・測った組 ${cov.pct}%（人数の重みつき）`);
-  rows.forEach((r, k) => console.log(`${k + 1}. ${r.name}（${r.count}人）優勝${r.champ}回・1人あたり${r.rate}%・決勝進出${Math.round((r.top / 3000) * 10) / 10}人・実際の決勝${decks[r.i].finals}人`));
+  rows.forEach((r, k) => console.log(`${k + 1}. ${r.name}（${r.count}人）優勝${r.champ}回・1人あたり${r.rate}%・決勝進出${Math.round((r.top / 3000) * 10) / 10}人`));
   // 相手のデッキ読み：見えたカード k 枚から型を当てられるか（今週のサンプルだけ ↔ CSのリストも入れる）。cpu.js の predictType と同じ点のつけ方
   const tier = JSON.parse(fs.readFileSync(path.join(root, "public/tier-lists.json"), "utf8")).decks.map((d) => ({ type: d.archetype, names: new Set(d.cards.map((x) => x.n)) }));
   const cs = decks.filter((d) => d.list).map((d) => ({ type: d.name, names: new Set(d.list.cards.map((x) => x.n)), sig: sig(d.list.cards) }));

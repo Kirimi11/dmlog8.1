@@ -106,12 +106,8 @@ async function callGeminiScan(key, payload) {
   try {
     text = await callGemini(key, parts, 16000, { responseMimeType: "application/json", responseSchema: schema });
   } catch (e) {
-    const msg = String(e.message || "");
-    const err = new Error(msg);
-    if (e.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(msg)) err.code = "quota";
-    else if (e.status === 401 || e.status === 403 || /api key/i.test(msg)) err.code = "gemini_key";
-    else if (!e.status) err.code = "network"; // fetch そのものが失敗した（通信できない）
-    else err.code = "gemini";
+    const err = new Error(String(e.message || ""));
+    err.code = { quota: "quota", minute: "busy", busy: "busy", timeout: "busy", key: "gemini_key", net: "network" }[e.kind] || "gemini";
     throw err;
   }
   try {
@@ -142,6 +138,7 @@ const FALLBACK = {
   nokey: { text: `AIのキーがないので、${OCR_NOTE}。Geminiの無料キーを登録すると、机に並べた写真などもAIで読めます。`, key: true },
   gemini_key: { text: `Gemini APIキーが正しくないようです。${OCR_NOTE}`, key: true },
   network: { text: `AIと通信できなかったので、${OCR_NOTE}` },
+  busy: { text: `Geminiが混み合っているので、${OCR_NOTE}。数分おくと読めることがあります。` },
   gemini: { text: `AIでうまく読み取れなかったので、${OCR_NOTE}` },
 };
 // サーバー（Anthropic）のエラー
