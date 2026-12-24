@@ -36,7 +36,7 @@ import { bcPick, bcAtk, bcAim, bcBlk, bcFlush } from "./cpuImitate.js"; // 担�
 import { loadProfiles, deleteProfile, summary as cpuSummary, labOn, recordOppLog, recordLog, recordOppDeck, recordMyAttack, recordGame, recordFxOrder, recordPick, resolveMeKey, resolveOppKey, recordSeen, levelOf, skills as cpuSkills, pickUse, HAND_PAY, loadPolicies, policyNow, cardTags, aggression, creatureRate, blockRate, attacksAt, attackFirst, chargeLater, fxScore, pickScore, predictType, stanceVs, buildCpuProfile, ALL_ME, askCpu, isAskOff, askNewGame, exportCpuData, importCpuData, rankCharge, attackEdge, loadExamples, cardAttrs, roleOf as cpuRoleOf } from "./cpu.js";
 import { makePlan, planStale } from "./cpuPlan.js";
 import { rlAtk, rlBlk, rlAim, rlRank, featTgt, featOrd, oppLethalNext } from "./cpu.js"; // 担当 cpurl
-import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
+import { recordDemo, recordDemoSeq, blockEdge, suicideAtk, retryAtk, deckDrain, deckRisk, atkCap, worthHit, sitOf as cpuSitOf, payPick, targetVal, holdBlocker } from "./cpu.js"; // 担当 お手本
 import { classifyDemo, isKeyDecision } from "./cpuDemo.js"; // 担当 お手本
 import { DemoBanner, DemoAsk, DemoSummary, useDemoFlag, setDemoFlag, readDemoFlag } from "./CpuDemo.jsx"; // 担当 お手本
 import { understandDeck, deckCtx, analyzeDeck } from "./cpuDeck.js"; // 担当 お手本：デッキの理解
@@ -16371,6 +16371,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         // 担当 sousei3：ループ中は、アンタップの水（アトランティス）・自然（スコーピオン）がなければその文明を先に（前は自然ばかり起こして水がなく、ループが止まっていた）
         const k2civ = () => { const sel = ((fx && fx.sel) || []).map(String); const has = (cv) => s0.z.mana.some((m) => (!s0.cards[m].tap || sel.includes(String(m))) && mCivs(s0, m).includes(cv)); const c0 = mCivs(s0, id); return c0.includes("水") && !has("水") ? 80 : c0.includes("自然") && !has("自然") ? 70 : c0.includes("自然") ? 30 : c0.includes("水") ? 20 : 0; };
         if (to === "untap" && x.from === "mana") return cc.tap ? 50 + v + (kit2On() ? k2civ() : 0) : -50; // 担当 sousei2：ループ中は次に払う自然・水から // 担当 sousei：マナをアンタップする時は、タップしているカードから（アンタップのカードを選ぶと何も増えない）
+        if (["battle", "cast"].includes(to) && x.from !== "battle" && deckRisk(s0.z.deck.length, deckDrain(cc.c))) return -60; // 12-24：出す（唱える）と山札が必ず減って、引けずに負けそうなカードは選ばない（《アビスベル＝ジャシン帝》を残り2枚で出していた）
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
         const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
@@ -16487,6 +16488,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           .sort((a, b) => b.sc - a.sc || b.v - a.v)
           .map((x) => x.d);
         const pick = pool[0];
+        if (pick && ax && (ax.may || ax.upTo) && ownPickVal(ax, pick) <= -60 && press(/^(選ばない|しない|使わない)$/)) return;
         if (pick && r.same < 6) {
           pick.click();
           return pause(300);
@@ -16524,6 +16526,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const toMana = ax.k === "top" && ax.to === "mana";
         if ((s0.z.deck.length - dn < (toMana ? 8 : 3) || (toMana && s0.z.mana.length >= 8)) && press(/^(しない|引かない|ここでやめる|使わない|選ばない|いいえ)$/)) return;
       }
+      // 12-24：「山札の上から〜してもよい」（《禁断英雄 モモキングダムX》の下に置くなど）も、山札が少なければしない
+      { const mt = ax && ax.may && ax.k !== "draw" && ax.k !== "look" && String(ax.text || "").match(/^自分の山札の上(?:から(\d+)枚)?/); if (mt && !/見る/.test(ax.text) && deckRisk(s0.z.deck.length, +(mt[1] || 1)) && press(/^(しない|使わない|選ばない|いいえ)$/)) return; }
       // 「N枚まで引く」：手札が少ないうちは引く（7枚以上・山札が少ないならやめる）
       if (s0.z.hand.length < 7 && s0.z.deck.length > 3 && press(/^1枚引く（\d+枚目）$/)) return;
       if (press(/^(ここでやめる|引かない)$/)) return;
@@ -17018,7 +17022,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return true;
     };
     const useStep = () => {
-      const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0);
+      const can = s0.z.hand.filter((id) => !r.tried.has(id) && s0.cards[id].c && cardZone(s0.cards[id].c) === "main").map(info).filter((x) => x.playable && x.cost > 0)
+        .filter((x) => !(x.dr >= s0.z.deck.length) && !(!ctx.lethal && deckRisk(s0.z.deck.length, x.dr))); // 12-24：使うと山札がなくなって負けるカードは、先読み・コンボでも選ばない（《百鬼の邪王門》を残り2枚で唱えていた）
       ctx.rlLast = null;
       const lk = "u" + s0.turn + ":" + can.map((x) => x.id).join(",") + ":" + free.length;
       if (r.lookStop === lk) return false; // 担当 cpurl：先読みで「今は使わない」と決めた（盤面が変わるまで）
@@ -17172,7 +17177,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (!lethal && r.atkN >= r.atkMax && edge < 0.5) return false;
       // 攻撃する時に山札が必ず減る（引くかどうか選べない）：山札がなくなる（次のターンに引けず負ける）なら、とどめのとき以外は攻撃しない
       { const dk = deckDrain(s0.cards[id].c, "atk");
-        if (dk > 0 && !lethal && dk >= s0.z.deck.length) {
+        if (!lethal && deckRisk(s0.z.deck.length, dk)) {
           r.tried.add("a" + id);
           trace("noatk", s0.cards[id].n, { why: "deck", lethal });
           pause(200);

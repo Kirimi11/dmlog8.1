@@ -535,18 +535,30 @@ export function deckDrain(c, when = "use") {
   return Math.max(0, ...[c, ...(c.b || [])].map((f) => {
     const e = [(f.a || []).join(" "), f.e || "", f.xe || ""].join("\n").replace(/（[^（）]*）|\([^()]*\)/g, "");
     let n = 0;
-    // 「山札の上からN枚を見る。そのうち…を手札・マナ・墓地に」（残りを山札に戻さない）：N枚とも減る
-    if (when === "use") [...e.matchAll(/([^。\n]*)自分の山札の上から(\d+)枚を見る。(そのうち[^。\n]*)/g)].forEach((m) => !/山札/.test(m[3]) && !/てもよい/.test(m[1]) && (!/時/.test(m[1]) || /出た時|唱えた時/.test(m[1])) && (n += +m[2]));
+    // 「山札の上からN枚を見る。その中から1枚を手札に、残りを…」：山札に戻さない分だけ減る（12-24 に「その中から」「残りを山札の下に」「1枚ずつ、手札、墓地、山札の下に」も数えるようにした）
+    if (when === "use") [...e.matchAll(/([^。\n]*)自分の山札の上から(\d+)枚を(?:見る|表向きにする)。([^\n]*)/g)].forEach((m) => {
+      if (/てもよい/.test(m[1]) || (/時/.test(m[1]) && !/出た時|唱えた時/.test(m[1]))) return;
+      const N = +m[2], t = m[3].split("。").filter((x) => /その中|そのうち|それら|残り|表向きに|出す|置く|加える/.test(x)).join("。");
+      const num = (re) => [...t.matchAll(re)].reduce((a, y) => a + +y[1], 0);
+      if (!t) return;
+      if (!/山札/.test(t)) n += /まで|てもよい/.test(t) && !/残り/.test(t) ? 0 : N;
+      else if (/1枚ずつ[^。]*山札/.test(t)) n += Math.max(0, N - (t.match(/1枚ずつ[^。]*/)[0].match(/山札/g) || []).length);
+      else if (/残り[^。]*山札/.test(t)) n += Math.min(N, t.split(/[。、](?=残り)/).filter((x) => !/^残り|まで|てもよい/.test(x)).reduce((a, x) => a + [...x.matchAll(/(\d+)[枚体]/g)].reduce((c, y) => c + +y[1], 0), 0));
+      else n += Math.max(0, N - num(/(\d+)枚を?[^。、]*山札/g));
+    });
     e.split(/[。\n]/).forEach((x) => {
       if (/てもよい|まで|相手の山札|かわりに|ターンのはじめ|ターンの終わり|破壊された時|離れた時|ブレイクされた時/.test(x)) return;
       const atk = /攻撃する時/.test(x);
-      if ((when === "atk") !== atk) return;
+      if ((when === "atk") !== atk && !(when === "use" && atk && /出た時または/.test(x))) return; // 「出た時または攻撃する時」は両方に数える
       if (when === "use" && /時/.test(x) && !/出た時|唱えた時|シールドゾーンに置かれた時/.test(x)) return;
       DRAIN_RE.forEach((re) => [...x.matchAll(re)].forEach((m) => (n += +(m[1] || 1))));
     });
     return n;
   }));
 }
+// 山札切れの用心（2026-12-24）：減らしたあとに DECK_KEEP 枚は残す（なくなると負け。相手のターンの効果や、次のターンのドローの分）
+export const DECK_KEEP = 3;
+export const deckRisk = (deckN, loss) => loss > 0 && deckN != null && deckN - loss < DECK_KEEP;
 // そのカードを今使う得があるか（2026-12-23）。クリーチャー・ドロー・マナ加速・ハンデスは、それだけで得。
 // 除去だけの呪文は、倒す価値のある相手がいる時だけ（大きい・ブロッカー・パワー3000以上・次のターンにとどめを刺されそう・手札に余裕がある）
 export function useMerit(c, ctx) {
@@ -577,8 +589,8 @@ export function pickUse(cands, p, turn, usedThisTurn = [], ctx = null) {
     if (tg.removal && !tg.creature && (pf.removal === "hold" || (pf.removal === "big" && ctx && !ctx.obig))) return false;
     // 山札が少ないときは、ドローだけの呪文は使わない（山札切れで負ける）
     if ((tg.draw || tg.boost) && !tg.creature && !tg.removal && ctx && ctx.deckN != null && ctx.deckN <= 5 && !lethalish) return false;
-    // 使うと山札が必ず減る（引くかどうか選べない）：残りがなくなる（次のターンに引けず負ける）なら、とどめのとき以外は使わない（c.dr：deckDrain）
-    if (c.dr > 0 && ctx && ctx.deckN != null && c.dr >= ctx.deckN && !lethalish) return false;
+    // 使うと山札が必ず減る（引くかどうか選べない）：残りがわずかになる（引けずに負ける）なら、とどめのとき以外は使わない（c.dr：deckDrain）
+    if (ctx && deckRisk(ctx.deckN, c.dr) && !lethalish) return false;
     // 相手にクリーチャーがいないのに、除去だけの呪文は使わない（空振り。ドロー・マナ加速などほかの効果があれば使う）
     if (tg.removal && !tg.creature && ctx && ctx.oboard === 0 && !tg.draw && !tg.boost && !tg.handes && pf.card[c.n] !== "use") return false;
     // 切り札は温存（とどめのときは出す）

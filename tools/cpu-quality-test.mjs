@@ -232,7 +232,7 @@ ok(C.blockEdge(null, { shield: 5, oboard: 1 }, { ap: 9000, bp: 2000, target: "pl
   const look = { n: "見る", t: "クリーチャー", e: "このクリーチャーが出た時、自分の山札の上から3枚を見る。そのうちの1枚を手札に加え、残りを好きな順序で山札の下に置く。" };
   const atk = { n: "攻撃ドロー", t: "クリーチャー", e: "このクリーチャーが攻撃する時、カードを1枚引く。" };
   ok(C.deckDrain(dd) === 3 && C.deckDrain(br) === 3, `必ず減る枚数（見て3枚とも手札・マナ・墓地へ＝3、3枚引く＝3）（${C.deckDrain(dd)}・${C.deckDrain(br)}）`);
-  ok(C.deckDrain(may) === 0 && C.deckDrain(look) === 0, "「引いてもよい」「残りを山札に戻す」は数えない");
+  ok(C.deckDrain(may) === 0 && C.deckDrain(look) === 1, "「引いてもよい」は数えない・「残りを山札に戻す」は取る枚数だけ数える");
   ok(C.deckDrain(atk) === 0 && C.deckDrain(atk, "atk") === 1, "攻撃する時のドローは、攻撃のほうに数える");
   const a1 = { id: 1, n: "デドダム", cost: 4, tags: { creature: 1, draw: 1, boost: 1 }, dr: 3, playable: true };
   const a2 = { id: 2, n: "ふつう", cost: 2, tags: { creature: 1 }, dr: 0, playable: true };
