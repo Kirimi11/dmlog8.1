@@ -6476,9 +6476,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         st.z.battle.forEach((b) => {
           const bc = st.cards[b];
           if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
-          const zm = String(bc.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*(各ターンに1度、)?クリーチャーを自分の(マナゾーン|墓地)から召喚してもよい/);
+          // 12-24：「自分のターン中、クリーチャーを1体、自分のマナゾーンから召喚してもよい」（ドマンモ龍樹・バングリッドX7など）も。数が書いてあればそのターンその数まで（ユーザーの決まり）。
+          // 数えるのはその能力を持つクリーチャー1体ごと（出直したら別のクリーチャー：ent）
+          const zm0 = String(bc.c.e || "").normalize("NFKC").match(/(?:^|\n)\s*(自分のターン中、)?(各ターンに(?:1|一)度、|自分のターンに(?:1|一)度、)?([^、。\n]*?)クリーチャーを(1体、)?自分の(マナゾーン|墓地)から召喚してもよい。?(?:\n|$)/);
+          const zm = zm0 && !/^(?:この|そ)/.test(zm0[3] || "") ? [zm0[0], zm0[2] || (zm0[4] ? "1体" : null), zm0[5]] : null;
           if (!zm || { マナゾーン: "mana", 墓地: "grave" }[zm[2]] !== zNow) return;
-          const key = `zs:${b}`;
+          if ((zm0[1] || /自分のターンに/.test(zm0[2] || "")) && vs && vsTurn === "opp") return;
+          if (zm0[3] && !matchFilter(parseFilter(`${zm0[3]}クリーチャー`), c)) return;
+          const key = `zs:${b}:${bc.ent || 0}`;
           if (zm[1] && (st.zsOnce || {})[key] === st.turn) return;
           const kk = costFor(c, "creature") ?? k;
           out.push({ key: "zsg" + b, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n /* 担当 zonemark */, cost: kk, title: `《${bc.n}》の能力：${zm[2]}から召喚（コスト${kk}）`, note: zm[1] ? "各ターンに1度" : "カードの能力で使う", free: !kk, run: () => useCard(id, "battle", "creature", { label: `${zm[2]}から`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, onceKey: zm[1] ? key : null }) });
