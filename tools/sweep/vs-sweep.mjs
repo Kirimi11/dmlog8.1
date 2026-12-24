@@ -1,0 +1,169 @@
+// 担当 tsweep（2026-12-24）：全カードを実際のエンジン（SoloPlay.jsx を jsdom で動かす）に通して、誘発の回数を数える。
+// ユーザー「他に処理できていなかったり、先日の流れ星アーシュのような誘発していない効果はない」。
+// 使い方：node tools/sweep/run-sweep.mjs（まとめて esbuild → この道具を何本かに分けて流す）。ここは1本分：
+//   BUNDLE=まとめたファイル FROM=0 TO=500 OUT=結果.jsonl JSDOM=jsdom の場所 node tools/sweep/sweep.mjs
+// 1枚ごとに盤面を作り直し、読み取った能力（abilParts）があるきっかけだけ試す：
+//   summon（手札から召喚＝出た時）・put（効果で出す＝出た時）・spell（唱える）・attack（攻撃する時）・destroy（破壊された時）・leave（離れた時・手札へ）・castme（自分が呪文を唱えた時）
+// 数えるもの：そのカードから待機に入った効果（queue）の数。0＝誘発しない・2以上＝二重・err＝例外
+import fs from "node:fs";
+import path from "node:path";
+const { JSDOM } = await import(process.env.JSDOM || "jsdom");
+const REPO = process.env.REPO || new URL("../..", import.meta.url).pathname;
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
+const w = dom.window;
+for (const k of ["window", "document", "navigator", "localStorage", "sessionStorage", "HTMLElement", "Node", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "PointerEvent", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "DOMParser", "Image", "HTMLCanvasElement", "File", "FileReader", "Blob", "URL", "MutationObserver", "Option", "location", "history", "matchMedia", "innerWidth", "innerHeight", "screen", "devicePixelRatio", "self"]) { try { if (!(k in globalThis) || ["navigator", "window", "document", "location", "self"].includes(k)) Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); } catch { /* なし */ } }
+globalThis.window.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+globalThis.ResizeObserver = w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.IntersectionObserver = w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.PointerEvent = w.PointerEvent || w.MouseEvent;
+w.HTMLElement.prototype.scrollIntoView = function () {};
+w.HTMLCanvasElement.prototype.getContext = () => null;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+{ let seed = 12345; Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
+const pub = path.join(REPO, "public");
+globalThis.fetch = w.fetch = async (u) => {
+  const p = String(u).replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, "");
+  const f = path.join(pub, p);
+  if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(t), text: async () => t }; }
+  return { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+};
+const errs = [];
+w.addEventListener("error", (e) => errs.push(String((e.error && e.error.stack) || e.message).slice(0, 300)));
+console.error = (...a) => { const t = a.map(String).join(" "); if (!/act\(|not wrapped|Warning:/.test(t)) errs.push(t.slice(0, 300)); };
+console.warn = () => {};
+let CUR = "";
+let X = "x0"; // 点検するカードの id（カードごとに変える：前のカードの残りの効果を数えないように）
+let XN = 0;
+const LOGF = process.env.LOGF || "/tmp/vs.log";
+const L = (...a) => fs.appendFileSync(LOGF, a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ") + "\n");
+process.on("uncaughtException", (e) => { errs.push(`uncaught(${CUR}): ${String((e && e.stack) || e).split("\n").slice(0, 3).join(" ").slice(0, 300)}`); });
+process.on("unhandledRejection", (e) => { L("REJECT", String((e && e.stack) || e).slice(0, 500)); process.exit(3); });
+w.__dmlogSweepOn = true;
+w.__histMax = 4;
+w.HTMLElement.prototype.scrollTo = function () {}; w.scrollTo = () => {};
+const { run2 } = await import(process.env.BUNDLE);
+const cards = JSON.parse(fs.readFileSync(path.join(pub, "cards.json"), "utf8"));
+const texts = JSON.parse(fs.readFileSync(path.join(pub, "cards-text.json"), "utf8"));
+const list = Array.isArray(cards) ? cards : Object.values(cards);
+const withText = (n) => { const c = list.find((x) => x.n === n); if (!c) return null; const t = texts[n] || []; const o = { ...c, e: t[0] || "" }; if (c.b) o.b = c.b.map((b, i) => ({ ...b, e: t[i + 1] || "" })); return o; };
+const FILL = ["予言者クルト", "A・ザラシー", "うごめく者ボーン・グール", "“LES”のスパナ", "お宝猫ニャンジロー"];
+const SPELL = "偉大なる感謝";
+import { setTimeout as nodeSleep } from "node:timers/promises";
+const sleep = (ms) => nodeSleep(ms);
+const tick = sleep;
+// 担当 tsweep（12-24）：相手がいる時のきっかけ（バトル・ブロック・ブレイク・相手の行動）を、2つの画面を並べた対戦で数える。
+// A＝点検する側（自分のターン）、B＝相手。カードは A に置く（攻撃する側の能力）か B に置く（守る側・相手の行動の能力）。
+// 使い方：BUNDLE=… JSDOM=… NAMESFILE=… FROM= TO= OUT=結果.jsonl node tools/sweep/vs-sweep.mjs
+const rows = FILL.map((n) => ({ n, q: 8, c: withText(n) }));
+const [A, B] = await run2({ rowsA: rows, rowsB: rows, pass: "cpu:sweep" + (process.env.FROM || "0") });
+globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+const SA = () => w.__dmlogSweepBy.A, SB = () => w.__dmlogSweepBy.B;
+const btnsOf = (el) => [...el.querySelectorAll("button")];
+const btns = (el) => btnsOf(el).map((b) => b.textContent.trim()).filter(Boolean);
+const click = (b) => b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+const press = async (el, re) => { const b = btnsOf(el).find((x) => re.test(x.textContent.trim())); if (b) { click(b); await tick(120); } return !!b; };
+await tick(400);
+await press(A.el, /^対戦開始$/); await press(B.el, /^対戦開始$/);
+for (let i = 0; i < 40 && !(SA().vsPhase === "game" && SB().vsPhase === "game"); i++) await tick(100);
+for (let i = 0; i < 60 && !SA().hist.entries.some((e) => /ターン目へ/.test(e.label)); i++) await tick(100);
+await tick(800);
+if (SA().vsTurn !== "me") { L("A is not first"); process.exit(4); }
+let KN = 0;
+const mkC = (n, extra = {}) => ({ n, c: withText(n), tap: false, up: true, under: [], bt: 0, ...extra });
+const W = "予言者クルト", BIG = "激竜王", BLK = "アクア・シューター", ATK = "A・ザラシー", SPL = "ガード・グリップ";
+const fresh = (S, add) => S().change("点検：盤面を作り直す", (s) => {
+  const cards = {}; const z = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [], abyss: [] };
+  const put = (zone, n, extra) => { const P = w.__dmlogSweepPut; if (n === "__X") { cards[X] = { id: X, n: P.card.n, c: P.card, tap: false, up: true, under: [], bt: 0, ...extra }; z[zone].push(X); return X; } const id = `k${++KN}`; cards[id] = { id, ...mkC(n, extra) }; z[zone].push(id); return id; };
+  for (let i = 0; i < 20; i++) put("deck", FILL[i % 5], { up: false });
+  for (let i = 0; i < 10; i++) put("mana", FILL[i % 5]);
+  for (let i = 0; i < 5; i++) put("shield", FILL[i % 5], { up: false });
+  put("grave", FILL[0]);
+  const ids = add(put, cards, z) || {};
+  Object.assign(s, { cards, z, lookFrom: null, lookUp: true, win: 0, tmp: [], atk: null, oppAtk: null });
+  s._ids = ids;
+});
+const clearSide = (S) => { try { S().setF(null); S().clearUI(); S().onceRef.current.clear(); S().pendRef.current = []; } catch { /* なし */ } };
+const WAITRX = /相手の処理を待っています|処理中|^攻撃を受ける|^攻撃を通す|^🛡/;
+// 攻撃・ブロック・バトルが終わるまで、出てきたボタンを押して進める
+const settle = async (o = {}) => {
+  for (let i = 0; i < 60; i++) {
+    await tick(150);
+    let did = false;
+    if (await press(A.el, /^攻撃を通す/)) did = true;
+    if (o.block && (await press(B.el, new RegExp(`^🛡 《${o.block.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}》`)))) did = true;
+    else if (await press(B.el, /^攻撃を受ける/)) did = true;
+    if (await press(A.el, /^(?:使わない|宣言しない|閉じる)$/)) did = true;
+    if (await press(B.el, /^(?:使わない|宣言しない|閉じる|S・トリガーを使わない)$/)) did = true;
+    const busy = btns(A.el).some((t) => WAITRX.test(t)) || btns(B.el).some((t) => WAITRX.test(t)) || SA().fxRef.current || SB().fxRef.current;
+    if (!did && !busy && i > 6) return true;
+  }
+  return false;
+};
+// 数えたあと：残った効果を止めて、攻撃・相手の処理待ちを終わらせる（次のカードに残さない）
+const drain = async () => {
+  for (let i = 0; i < 50; i++) {
+    let did = false;
+    for (const S0 of [SA, SB]) if (S0().fxRef.current) { try { S0().fxStop(); } catch { S0().setF(null); } did = true; }
+    for (const el of [A.el, B.el]) if (await press(el, /^(?:攻撃を通す|攻撃を受ける|使わない|宣言しない|閉じる|待たずに進める|S・トリガーを使わない)/)) did = true;
+    await tick(150);
+    const busy = btns(A.el).some((t) => WAITRX.test(t)) || btns(B.el).some((t) => WAITRX.test(t)) || SA().fxRef.current || SB().fxRef.current;
+    if (!did && !busy && i > 3) return true;
+  }
+  return false;
+};
+const waitSnap = async (S, n) => { for (let i = 0; i < 30; i++) { const b = (S().oppSnap || {}).battle || []; if (b.some((x) => x && x.n === n)) return b; await tick(100); } return (S().oppSnap || {}).battle || []; };
+const count = () => (w.__dmlogSweepLog || []).filter((e) => e.src === X).length;
+const lines = (card) => [card.e, ...((card.b || []).map((f) => f.e))].join("\n").replace(/（[^）]*）/g, "").split("\n");
+// 試す型：［名前, 文の形, カードを置く側, 置き方, 動かし方］
+const T = [
+  ["batkW", /バトルに勝った時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", W, { tap: true }); }); const b = await waitSnap(SA, W); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === W))); } }; }],
+  ["batkL", /バトルに負けた時|バトルの後|バトルする時|バトルが始まった時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
+  ["unblk", /ブロックされなかった時|ブレイクした時|ブレイクする時|ブレイクするたび|プレイヤーを攻撃した時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, () => {}); await tick(600); return { ...{}, go: () => { SA().attack(X, "player"); } }; }],
+  ["blocked", /ブロックされた時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", BLK); }); await waitSnap(SA, BLK); return { ...{ block: BLK }, go: () => { SA().attack(X, "player"); } }; }],
+  ["atkd", /攻撃された時|相手のクリーチャーが攻撃する時|相手のクリーチャーが攻撃した時|バトルする時|バトルの後|バトルに(?:勝|負け)った時|相手のクリーチャーがタップ/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X", { tap: true }); }); await fresh(SA, (p) => { p("battle", ATK); }); const b = await waitSnap(SA, CUR); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === CUR))); } }; }],
+  ["block", /ブロックした時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); }); await waitSnap(SB, ATK); await tick(400); const a = SA().live.current.z.battle[0]; return { ...{ block: CUR }, go: () => { SA().attack(a, "player"); } }; }],
+  ["oAtkP", /相手のクリーチャーが攻撃する時|相手のクリーチャーが攻撃した時|ブレイクされた時|相手がシールドをブレイクした時|相手のクリーチャーがタップ|相手のクリーチャーが攻撃してブロックされなかった時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); }); await tick(600); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "player"); } }; }],
+  ["oSum", /相手が(?:クリーチャーを)?召喚した時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(600); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "battle", "creature"); } }; }],
+  ["oPut", /召喚以外の方法で|コストを支払わずに(?:バトルゾーンに)?出た時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(600); const h = SA().live.current.z.hand[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" })); } }; }],
+  ["oSpell", /相手が呪文を唱えた時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(600); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
+  ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(600); return { ...{}, go: () => { SA().draw(1); } }; }],
+  ["oDes", /相手のクリーチャーが破壊された時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); p("battle", W); }); await fresh(SB, (p) => { p("battle", "__X"); p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
+];
+const names = process.env.NAMESFILE ? JSON.parse(fs.readFileSync(process.env.NAMESFILE, "utf8")) : String(process.env.NAMES || "").split(",").filter(Boolean);
+const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || names.length);
+const out = fs.createWriteStream(process.env.OUT || "/tmp/vs-out.jsonl");
+const t0 = Date.now();
+for (const n of names.slice(FROM, TO)) {
+  CUR = n; const card = withText(n); if (!card) continue;
+  const ls = lines(card); const r = { n, t: {}, e: {} };
+  for (const [key, rx, side, run] of T) {
+    const ex = ls.filter((l) => rx.test(l)).length; if (!ex) continue;
+    if (key === "block" && !/ブロッカー/.test(ls.join("\n"))) { r.t[key] = "noblocker"; continue; }
+    X = `x${++XN}`;
+    // fresh の "__X" をこのカードにする
+    const S0 = side === "A" ? SA : SB;
+    const orig = S0().change;
+    try {
+      clearSide(SA); clearSide(SB);
+      w.__dmlogSweepPut = { side, X, card };
+      const ee = errs.length;
+      w.__dmlogSweepLog = []; w.__dmlogSweepSeen = new Set();
+      const o = await run();
+      await tick(200); clearSide(SA); clearSide(SB);
+      w.__dmlogSweepLog = []; w.__dmlogSweepSeen = new Set(); // 盤面づくりで入ったものは数えない
+      w.__dmlogVsMsgs = [];
+      o.go();
+      const ok = await settle(o);
+      await tick(300);
+      r.e[key] = ex; r.t[key] = count();
+      if (process.env.LOGS) (r.l = r.l || {})[key] = [(w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`), SA().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), SB().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), w.__dmlogVsMsgs, (() => { try { const e = (side === "A" ? SA : SB)().effFor(X, "unblk"); return e ? e.steps.map((y) => y.k) : null; } catch (er) { return String(er.message); } })(), (side === "A" ? SA : SB)().live.current.z.battle];
+      if (!ok && !(await drain())) (r.stuck = r.stuck || {})[key] = [...btns(A.el).slice(-6), "/", ...btns(B.el).slice(-6)];
+      if (errs.length > ee) r.t[key] = `err:${errs.slice(ee, ee + 1).join("").slice(0, 160)}`;
+    } catch (e) { r.t[key] = `err:${String(e && e.message).slice(0, 160)}`; }
+    void orig;
+  }
+  out.write(JSON.stringify(r) + "\n");
+}
+await new Promise((ok) => out.end(ok));
+L(`done ${TO - FROM} in ${Math.round((Date.now() - t0) / 1000)}s`);
+process.exit(0);
