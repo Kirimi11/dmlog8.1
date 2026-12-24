@@ -4807,7 +4807,7 @@ export function attackAbilities(card) {
     const sm = l.trim().match(/^S{1,3}級侵略[^\n]*?[(（]([^)）]*)/);
     const inv = out.find((x) => x.k === "invade");
     if (inv) {
-      const r = sm ? sm[1] : /^S{1,3}級侵略\[轟速\]/.test(l.trim()) ? "手札か墓地、またはバトルゾーン" : "";
+      const r = sm ? sm[1] : /^S{1,3}級侵略\[轟速\]/.test(l.trim()) ? "手札か墓地、またはバトルゾーン" : /^S級侵略\[(?:宇宙|不死|原始)\]/.test(l.trim()) ? { 宇: "バトルゾーン", 不: "墓地", 原: "マナゾーン" }[l.trim().slice(5, 6)] : ""; // 全カード点検 gb：説明文のない S級侵略（νアダムスキー・デッドエンドゾーン。前は手札からだけ）
       if (/^S{1,3}級侵略/.test(l.trim())) inv.zones = ["hand", ...[["バトルゾーン", "battle"], ["墓地", "grave"], ["マナゾーン", "mana"], ["超次元ゾーン", "hyper"]].filter(([w]) => r.includes(w)).map(([, z]) => z)];
     }
   }

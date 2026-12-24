@@ -89,7 +89,7 @@ import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions 
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
-import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB } from "./fx/gb.js"; // 全カード点検 gb
+import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
@@ -357,6 +357,7 @@ const igOfS = (s0, id) => {
   if ((s0.tmp || []).some((t) => t.id === id && /攻撃できない効果を?(?:は)?すべて(?:無効|無視)/.test(t.text || ""))) return { any: true, opp: true, tgt: false, by: "効果" };
   if ((s0.plIg || []).some((r) => r.t === s0.turn && r.other !== id && (!r.ids || r.ids.includes(id)) && matchFilter(r.f || {}, c.c, "battle"))) return { any: true, opp: true, tgt: false, by: "効果" }; // 常在2：このターン、相手プレイヤーを攻撃できない効果を無視（ダイヤモンド・カッター） // 常在2：効果で得た「攻撃できない効果をすべて無視する」（ヘブンズ・サンダー）
   const live0 = s0.z.battle.filter((b) => s0.cards[b] && s0.cards[b].up && s0.cards[b].c && !sIg(s0.cards[b]));
+  if (plIgGB(live0.map((b) => ({ c: s0.cards[b].c, id: b })), c.c)) return { any: true, opp: true, tgt: false, by: "烈風の求道者サンゾン" }; // 全カード点検 gb
   const gr = live0.filter((b) => /GR/.test(s0.cards[b].c.t || "")).length;
   try {
     return atkIgnore(c.c, live0.map((b) => ({ c: s0.cards[b].c, n: s0.cards[b].n, self: b === id })), gr);
@@ -967,6 +968,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
   const condNs = (id) => {
     if (!c(id).up || !c(id).c || (c(id).seal || []).length) return {};
     const own = (re) => hasLine(id, re);
+    if (waterMana7GB(st.z.battle.filter((b) => c(b).up !== false && c(b).c && !sIg(c(b))).map((b) => c(b).c), c(id).c, st.z.mana.map((m) => c(m).c).filter(Boolean))) return { ns: 1 }; // 全カード点検 gb：アクア・レガトゥス
     const gear = (re) => st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && re.test(String(c(w).c.e || "").normalize("NFKC")));
     const aura = (re) => st.z.battle.some((w) => (c(w).aura === id || c(w).on === id) && c(w).c && re.test(String(c(w).c.e || "").normalize("NFKC")));
     { const h = c(id).cross; if (h != null && st.z.battle.includes(h) && c(h).up !== false && c(h).c && !sIg(c(h)) && /相手がバトルゾーンにあるクロスギアを1枚選ぶ時、このクリーチャーにクロスしてあるクロスギアを選ぶことはできない/.test(String(c(h).c.e || "").normalize("NFKC")) && /クロスギア/.test(String(c(id).c.t || ""))) return { ns: 1 }; } // 518：聖騎士ウラヌス
@@ -3398,7 +3400,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return;
       }
       // エスケープ：破壊されるかわりに、自分のシールドをひとつ手札に加えてもよい（そのS・トリガーは使えない）。しないなら、ふつうの「離れた時・破壊された時」
-      if (to(id) === "grave" && (hasEscape(n.cards[id].c) || ((boardStats(prev)[id] || {}).kws || new Set()).has("エスケープ")) && n.z.shield.length) {
+      if (to(id) === "grave" && (hasEscape(n.cards[id].c) || [...((boardStats(prev)[id] || {}).kws || [])].some((k) => /^エスケープ(?:P'S)?$/.test(k))) && n.z.shield.length) {
         const rest = [...stepsFor(id, "leave"), ...stepsFor(id, "destroy")].map((x) => ({ ...x, elsePrev: true }));
         effs.push(mkEff(id, n.cards[id].n, [{ k: "pick", from: "shield", n: 1, may: true, to: "hand", f: {}, cond: "エスケープ：破壊されるかわりに、シールドを1つ手札に加える（S・トリガーは使えない）", src: id }, { k: "self", to: "battle", ifPrev: true, noEtb: true, src: id }, ...rest], "escape"));
         return;
@@ -4423,6 +4425,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         s.exlMsg = [...(s.exlMsg || []), `相手の《${gt.n}》の効果で、《${s.cards[id].n}》はかわりに超次元ゾーンへ`];
         return place(s, id, "hyper", { ...o, force: true });
       }
+    }
+    // 全カード点検 gb：相手の《紫天銀 マバユキ》「相手のクリーチャーが召喚以外の方法でバトルゾーンに出る時、かわりに山札の一番下に置く」（《静謐の啓き 真悠》の裏）
+    if (to === "battle" && from !== "battle" && !o.force && !o.summon && vs && oppSnapRef.current && s.cards[id].c && isCreature(s.cards[id].c) && (oppSnapRef.current.battle || []).some((b) => b && b.n === "紫天銀 マバユキ" && !b.sl)) {
+      s.exlMsg = [...(s.exlMsg || []), `相手の《紫天銀 マバユキ》の効果で、《${s.cards[id].n}》はかわりに山札の一番下へ`];
+      return place(s, id, "deck", { ...o, force: true, bottom: true });
     }
     // 担当 常在2：相手の《熱き邪道 レッドゾーンZ》「自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる」
     if (to === "battle" && from !== "battle" && !o.force && vs && vsTurnRef.current === "opp" && oppSnapRef.current && s.cards[id].c && isCreature(s.cards[id].c)) {
@@ -7106,6 +7113,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const sc = f && f.src != null && live.current.cards[f.src] ? live.current.cards[f.src].c : null;
     const how = { spell: !!f && (f.kind === "spell" || (!!sc && isSpell(sc))), cost: sc ? parseInt(sc.k, 10) || 0 : null, civs: sc ? civsOf(sc) : [] };
     if (selBanS2(c, how)) return true;
+    if (how.spell && how.civs.includes("火") && ((c && c.r) || []).some((r) => /リキッド・ピープル/.test(r)) && (list || []).some((b) => b && b.n && !b.sl && oppCard(b.n) && /自分のリキッド・ピープルは、「相手の火の呪文によって、相手がクリーチャーを選ぶ時、このクリーチャーは選べない/.test(String(oppCard(b.n).e || "").normalize("NFKC")))) return true; // 全カード点検 gb：アクア・ウィッチ
     if (s7SelBan(c, how, list, o)) return true; // 担当 s7：「呪文の効果によって相手がクリーチャーを選ぶ時、このクリーチャーは選べない」など
     return (list || []).some((b) => b && typeof b === "object" && b.n && oppCard(b.n) && teamSelBanS2(oppCard(b.n), c, { ...how, self: b === o }));
   };
@@ -11578,6 +11586,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const gl = glinkOf(c.c);
     if ((gl && glinkCands(s0, id, gl, hasKwLine).length) || centralUnlink(s0, id).length) out.push([{ k: "glink", src: id, may: true }]); // 続き19：中央G・リンクでリンクを外せる時も
     if (hasKwLine(c.c, "シールド・フォース") && s0.z.shield.length) out.push([{ k: "sfpick", src: id, may: true }]);
+    if (s0.z.battle.includes(id) && ((boardStats(s0)[id] || {}).kws || new Set()).has("連鎖")) out.push((effectsOf({ ...c.c, e: "連鎖", b: [] }, "creature").steps || []).map((y) => ({ ...y, src: id }))); // 全カード点検 gb：龍聖大河・D・トラーデ「自分のエイリアンは「連鎖」を得る」
     return out;
   };
   // 担当 matakanarazu：効果でこのカード自身を動かす（手で「する」を押した時も、自動で進めた時も同じ出し方）。

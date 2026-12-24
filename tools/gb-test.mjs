@@ -3,7 +3,7 @@ import fs from "node:fs";
 import * as G from "../src/fx/gb.js";
 import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, evoMatch, altAbilities, staticBuffs, effectsOf, attackAbilities, playerRestrictions, restrictRules } from "../src/effects.js";
 import { strigGiveP1, teamAtkBanP1 } from "../src/fx/p1.js";
-import { s3OppBuffs } from "../src/fx/s3.js";
+import { s3OppBuffs, s3Filter } from "../src/fx/s3.js";
 import { s7CondAll, s7Repl, s7Rules } from "../src/fx/s7.js";
 import { s4Repl, s4CostText } from "../src/fx/s4.js";
 import { evoEnough, evoCanAdd, evoCanMeet } from "../src/fx/evozone.js";
@@ -91,6 +91,12 @@ ok(attackAbilities(F("トンギヌスの槍"))[0].f.words.join().includes("エ�
   ok(i.n === 2 && evoEnough(i, 2, [f, y]) && !evoEnough(i, 2, [f, f]) && !evoEnough(i, 1, [f]) && !evoCanAdd(i, [y], y) && evoCanAdd(i, [y], f) && evoCanMeet(i, [y, y, f]) && !evoCanMeet(i, [y, y]), "進化V：1体ずつ"); }
 ok(evoMatch(evoInfo(F("無限の聖霊王アルカイザム")), F("閃光の守護者ホーリー")), "アルカイザム：ブロッカー");
 { const r = { kws: new Set() }; G.addKwsGB(r, ["パワーアタッカー+1000"], 3, true); G.addKwsGB(r, ["パワーアタッカー+3000", "スレイヤー"]); G.addKwsGB(r, ["W・ブレイカー"], 0, true); ok(r.paGB === 6000 && r.kws.has("スレイヤー") && !r.kws.has("W・ブレイカー"), "パワーアタッカーの足し算"); }
+// B2-07・08
+{ const o = F("サイバトロン司令官 オプティマスプライム"); ok(staticBuffs(o).every((b) => !b.power), "オプティマス：バトル中だけ+8000"); }
+{ const q = s3Filter("自然の、ドラグナーまたはコマンド・ドラゴン"); ok(!q.test(F("青銅の鎧")), "サエポヨ：自然のドラグナーかコマンド・ドラゴンだけ"); }
+{ const s = F("烈風の求道者サンゾン"), b = F("閃光の守護者ホーリー"), x = (k) => [{ c: s }, ...Array.from({ length: k }, () => ({ c: b }))]; ok(G.plIgGB(x(3), b) && !G.plIgGB(x(2), b), "サンゾン"); }
+ok(attackAbilities(F("S級不死 デッドエンドゾーン／デッド・スクリーム"))[0].zones.includes("grave") && attackAbilities(F("S級宇宙 νアダムスキー／スペース・ウィズイン"))[0].zones.includes("battle"), "S級侵略の場所");
+ok(effectsOf({ n: "x", t: "クリーチャー", e: "連鎖" }, "creature").steps.length === 3, "連鎖を与える");
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");
 process.exit(ng ? 1 : 0);
