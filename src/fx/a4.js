@@ -146,7 +146,7 @@ export function preA4(s0, ctx) {
     if (/^攻撃の後、それを破壊する。?$/.test(body)) steps = [{ k: "afteratk", to: "grave", atk: true, text: "攻撃の後、破壊する" }];
     else {
       steps = parseBody(body.replace(/^自分は/, "").replace(/、そのクリーチャーをアンタップする。?$/, "、このクリーチャーをアンタップする。").replace(/^そのクリーチャーをアンタップする。?$/, "このクリーチャーをアンタップする。"));
-      if (!steps.length || steps.some((x) => ["manual", "opp", "note", "modes"].includes(x.k) || (x.k === "if" && !(x.c && x.c.zone && !x.c.ref)) /* 常在2：自分のゾーンの枚数の条件だけ（無限攻撃革命） */ || x.ifPrev || x.elsePrev)) return null;
+      if (!steps.length || steps.some((x) => ["manual", "opp", "note", "modes"].includes(x.k) || (x.k === "if" && !(x.c && ((x.c.zone && !x.c.ref) || x.c.hb /* 全カード点検 hb：攻撃しているクリーチャーのパワー（ピーコック・ブレス） */))) /* 常在2：自分のゾーンの枚数の条件だけ（無限攻撃革命） */ || x.ifPrev || x.elsePrev)) return null;
       // 「アンタップする」（無限掌）：そのクリーチャー自身
       steps = steps.map((x) => (x.k === "tapself" ? { ...x, atk: true } : x));
     }

@@ -1,7 +1,7 @@
 // 全カード点検 hb（12-24）のテスト（node tools/hb-test.mjs）
 import fs from "fs";
-import { effectsOf } from "../src/effects.js";
-import { unsealAnyHB, tmpBmaxHB } from "../src/fx/hb.js";
+import { effectsOf, matchFilter } from "../src/effects.js";
+import { unsealAnyHB, tmpBmaxHB, condHB } from "../src/fx/hb.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -29,5 +29,16 @@ ok(st("連弾スパーク", "spell")[1].sameOpp, "連弾スパーク：自分の
 // ---- A2-17 ----
 { const o = st("「呪」の頂 サスペンス", "creature")[0].options; ok(o.length === 3 && o[2].steps[0].zone === "shield" && o[2].steps[0].h2Sh && o[1].steps.length === 4, "サスペンス：シールドからも選べる"); }
 { const x = st("「命」の頂 グレイテスト・グレート", "creature")[0]; ok(x.sumExact && x.sumMax === 7, "グレイテスト・グレート：ちょうど7"); }
+// ---- A2-18 ----
+{ const x = st("天雷機士フィリッポ", "creature")[0]; ok(x.from === "grave" && x.f.type === "呪文" && x.f.max === 1, "フィリッポ：墓地から"); }
+ok(st("ドスコイ・イチバンボシ", "creature")[1].bplus === 1, "ドスコイ：シールドをさらに1枚");
+ok(matchFilter(st("龍聖賢者グラン・ゼメキス", "creature")[0].f, C("バジュラズ・ソウル"), "battle"), "グラン・ゼメキス：クロスギア");
+ok(["ゴッド・ガット", "ブータン転生", "漢のキズナ カツブードン", "死神の凶獣ベル・ヘル・デ・ジャクソン", "光彗星アステロイド・ルクサス", "ギャラクシー・ルピア"].every((n) => ["creature", "spell", "attack"].some((k) => st(n, k).some((x) => x.from === "deck" && x.ifPrev))), "払わなければ山札から選べない");
+ok(st("ギャラクシー・ルピア", "attack")[0].exact, "ギャラクシー・ルピア：3枚なければ使えない");
+{ const s = st("ピーコック・ブレス", "spell").filter((x) => x.op === "a4tw"); ok(s.length === 2 && s[0].steps[0].c.hb.n === 6000 && condHB(s[0].steps[0].c.hb, { atk: { id: 1 } }, () => 7000) && !condHB(s[0].steps[0].c.hb, { atk: { id: 1 } }, () => 5000), "ピーコック・ブレス：攻撃する時のパワー"); }
+ok(st("聖帝カシオペア・ストーリー", "creature").filter((x) => x.k === "pick").map((x) => x.f.civ[0]).join("") === "光水闇火自然", "カシオペア：各文明1体まで");
+{ const f = st("弩闘×十王超ファイナルウォーズ!!!", "spell")[1].f; ok(matchFilter(f, C("∞龍 ゲンムエンペラー")) && !matchFilter(f, C("新世界王の権威")) && !matchFilter(f, C("ボルシャック・ドラゴン")), "ファイナルウォーズ：キングマスター"); }
+ok(matchFilter(st("タイピング＝タップ／「キミの最期の言葉、読むか？」", "attack")[1].f, C("タイピング＝タップ／「キミの最期の言葉、読むか？」")), "タイピング＝タップ：自分を出せる");
+{ const c = C("ラ・ズーネヨマ・パンツァー／逆転のオーロラ"); const r = effectsOf(c, "spell").steps[0]; ok(r.from === "shield" && r.to === "mana", "逆転のオーロラ：シールドから"); }
 // ---- ここまで ----
 console.log(ng ? `NG ${ng}件` : "OK hb-test");

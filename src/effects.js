@@ -58,7 +58,7 @@ import { postQa9, extra_qa9 } from "./fx/qa9.js"; // 担当 qa9
 import { condOppH0 } from "./fx/opphand0.js"; // 担当 opphand0
 import { normGA, sentGA, postGA, movedOppGA, gateAllGA } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { filterGB, normGB, extraGB } from "./fx/gb.js"; // 全カード点検 gb
-import { normHB, extraHB, ifHB, postHB } from "./fx/hb.js"; // 全カード点検 hb
+import { normHB, extraHB, ifHB, postHB, bodyHB } from "./fx/hb.js"; // 全カード点検 hb
 import { condPreFB, normFB, stepsFB, fixModesFB, extraFB } from "./fx/fb.js"; // 全カード点検 fb
 import { ifVariant19 } from "./fx/c19.js"; // 続き19：常在の読めない条件
 import { extra_qa4, normQa4, condQa4 } from "./fx/qa4.js"; // 担当 qa4（公式Q&Aとの照合4） // 担当 s6：常在のパワー・能力・種族（src/fx/s6.js）
@@ -795,7 +795,6 @@ function cleanText0(e) {
   t = t.replace(/(相手のクリーチャーを1体選(?:ぶ。|び、))そのクリーチャーのパワーは、?そのターン中、?(自分の[^、。]{1,30}?)1(枚|体|つ)につき[\-−](\d+)される。?/g, "$1このターン、そのクリーチャーのパワーを、$21$3につき-$4する。"); // 担当 常在2：魔光帝フェルナンドVII
   t = t.replace(/(?:バトルゾーンにある)?相手のクリーチャーを好きな数選ぶ。このターン、そのクリーチャーは攻撃(?:またはブロック|もブロックも)できない。?/g, "相手のクリーチャーを99体まで選ぶ。このターン、そのクリーチャーは攻撃もブロックもできない。"); // 担当 常在2：ワーニング・スパイク
   t = t.replace(/各プレイヤーは、?相手の手札を(\d+)枚見ないで選び、捨てさせる。?/g, "相手の手札を$1枚見ないで選び、捨てさせる。自分の手札を$1枚、相手に見ないで選ばせ、捨てる。"); // 担当 常在2：憔悴の影ブロークン・ハート（相手のぶんは自分の手札からランダム）
-  t = t.replace(/このターン、自分のクリーチャーが攻撃する時、そのパワーが(\d+)以上であれば(「[^」]+」)を得る。?/g, "このターン、自分のパワー$1以上のクリーチャーはすべて$2を得る。"); // 担当 常在2：攻撃する時にパワーN以上なら W・T・ブレイカー
   t = t.replace(/バトルゾーンにある相手のクリーチャーを1体選ぶ。バトルゾーンに自分の(《[^》]+》)があれば、その選んだクリーチャーを破壊する。\1がなければ、そのターン、そのクリーチャーのパワーは(-\d+)される。/g, "バトルゾーンに自分の$1があれば、相手のクリーチャーを1体破壊する。$1がなければ、相手のクリーチャーを1体選び、そのターン、そのクリーチャーのパワーを$2する。"); // 常在2：神聖騎 オルタナティブ
   t = t.replace(/このクリーチャーは種族に[^、。]{1,20}を追加し、(バトル中、?破壊されない)/g, "このクリーチャーは$1"); // 常在2：ドラッグ・ドラグーン
   t = t.replace(/このターン、(?:バトルゾーンにある)?自分のクリーチャー1体はパワー\+(\d+)され、タップまたはアンタップしているクリーチャーを攻撃できる。/g, "自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを+$1する。このターン、そのクリーチャーはアンタップしているクリーチャーを攻撃できる。"); // 常在2：生命と大地と轟破の決断
@@ -1403,7 +1402,7 @@ export function matchFilter(f, c, zone) {
   if (f.costNot != null && kIn(f, f.costNot, f.costNot)) return false; // 続き9：そのコストではない（麒麟のコード シューゲイザー）
   if (f.rar && c.x !== f.rar) return false; // 全カード点検 gb：スーパーレア（スパイク・スピーゲル）
   if (f.vicOr != null && !(c.x === "VIC" || k >= f.vicOr)) return false; // 担当 a（13回目）：「VICを持つ、またはコストN以上」（VIC はレアリティ。cards.json の x）
-  if (f.name && !faces.some((x) => (x.n || "").includes(f.name))) return false;
+  if (f.name && !faces.some((x) => (x.n || "").includes(f.name) || String(x.n || "").normalize("NFKC").includes(f.name) /* 全カード点検 hb：タイピング＝タップ */)) return false;
   if (f.nameEq && !faces.some((x) => (x.n || "") === f.nameEq) && c._full !== f.nameEq) return false; // 同じ名前（担当 b 5回目）。_full：バトルゾーンのツインパクトのもとの名前（担当 twin）
   if (f.wordsAll && !f.wordsAll.every((w) => faces.some((x) => (x.r || c.r || []).some((r) => r.includes(w))))) return false; // 303：「ハンターとエイリアンを種族に持つ」
   if (f.faEvoFrom && !evoFromFa(c, f.faEvoFrom)) return false; // 全カード点検 fa
@@ -3877,7 +3876,7 @@ export function parseBody(text) {
   if (jg) return jg;
   const bj = jagaistBoja(text); // 担当 jagaist：ボジャガイストの「その後、相手の手札が1枚もなければ」
   if (bj) return bj;
-  return gateAllGA(text, movedOppGA(gateFa(text, instBattleFix(tapSFix(grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(parseBodyQ7(preQa7(text)), parseBodyQ7))))))))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
+  return gateAllGA(text, movedOppGA(gateFa(text, instBattleFix(tapSFix(grantKwFix(selNoteFix(declNameFix(fixAM(abyssRushMark(jagaistMekRest(jagaistExact(postQa8(postQa9(postQa7(bodyHB(text, parseBodyQ7(preQa7(text))), parseBodyQ7))))))))))))))); // 担当 askmemo：fixAM（src/fx/askmemo.js） // 担当 abyssbattle：abyssRushMark（src/fx/bswap.js） // 担当 qa9：postQa9（src/fx/qa9.js） // 担当 qa7：読んだ手順の後直し（src/fx/qa7.js）／担当 qa8：依頼のあとに続く相手の自動の手順を依頼にまとめる（src/fx/qa8.js）
 }
 // 担当 idle-B：「〜なら、自分の手札に加える。バトルゾーンに自分のD2フィールドがあれば、そのカードを手札に加えるかわりにバトルゾーンに出してもよい」（D2V2 禁断のギガトロン）
 //   手札に加えてから出し直さず（置換は移動の前で止める）、条件を先に見て、見ているカードから直接バトルゾーンへ（出さなければ手札へ）

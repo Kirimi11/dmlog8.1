@@ -93,7 +93,7 @@ import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOp
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC, selThatGC, batRoleNgGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
-import { tmpBmaxHB } from "./fx/hb.js"; // 全カード点検 hb
+import { tmpBmaxHB, condHB } from "./fx/hb.js"; // 全カード点検 hb
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -13764,6 +13764,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.gaOpp) return !vs || condOppGA(c, fxRef.current, oppCard, refMatch); // 全カード点検 ga：「それ」が相手のカード（一人回しでは満たすものとして扱う）
     if (c.gaFace) { const id = ((ctx && ctx.moved) || [])[0]; const b = id != null && s0.cards[id] && s0.cards[id].c; return !!b && isCreature(b) && (parseInt(b.k, 10) || 0) <= s0.z.mana.length; } // 全カード点検 ga：スペクトラム・サイン
     if (c.fa) return neg(condOkFa(c, { s0, os: oppSnapRef.current, oppCard, costOf, civsOf })); // 全カード点検 fa（src/fx/fa.js）
+    if (c.hb) return neg(condHB(c.hb, s0, (id) => (boardStats(s0)[id] || {}).power || 0)); // 全カード点検 hb（src/fx/hb.js）
     if (c.gc) return neg(condGC(c.gc, s0, src, ctx, !!vs)); // 全カード点検 gc（src/fx/gc.js）
     if (c.fbPre) return c.fbPre.every((q) => ifOk(q, s0, ctx)) && ifOk({ ...c, fbPre: null }, s0, ctx); // 全カード点検 fb：「〜が4体以上あり、自分の《X》がなければ」（打ち消しは後ろの条件だけ）
     if (c.fb) { const r = condOkFB(c.fb, fbView(s0, src)); return r == null ? true : neg(r); }
