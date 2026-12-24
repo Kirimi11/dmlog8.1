@@ -31,6 +31,17 @@ export function extraHB(s0) {
     const b = m[1] === "battle";
     return [{ k: "pick", from: m[1], n: +m[2], upTo: !b, may: false, to: "keep", rest: m[3], f: b ? { type: "クリーチャー" } : {}, cond: b ? `残す自分のクリーチャー（残りは${m[3] === "hand" ? "手札" : "マナゾーン"}へ）` : `残すマナゾーンのカード${m[2]}枚（残りは墓地へ）` }];
   }
+  // 「呪」の頂 サスペンス：相手の手札とシールドから合わせて2枚（前は手札だけ）
+  if (s === "【HBSUSP】") {
+    const cast = { k: "ocast", h2: "cast", all: true, names: [], may: true, by: "", text: "墓地に置いたカードの中の呪文を、コストを支払わずに唱える（任意）" };
+    const ha = (n) => ({ k: "oact", who: "rand", zone: "hand", n, to: "grave", f: {}, cond: "", text: `相手の手札を${n}枚見ないで選び、捨てさせる。` });
+    const sh = (n) => ({ k: "oact", who: "me", zone: "shield", n, upTo: false, may: false, to: "grave", f: {}, tapf: null, h2Sh: true, cond: "シールド", text: `相手のシールドを${n}つ選び、墓地に置く` });
+    return [{ k: "modes", n: 1, rep: false, text: "どこから2枚選ぶか", options: [
+      { text: "手札から2枚", steps: [ha(2), cast] },
+      { text: "手札から1枚・シールドから1枚", steps: [ha(1), cast, sh(1), cast] },
+      { text: "シールドから2枚", steps: [sh(2), cast] },
+    ] }];
+  }
   // 暴剣坊 アラシ：「それ」が戻したカードではなく、墓地に置いた残りになっていた。墓地に置いてから選ぶ
   if ((m = s.match(/^自分の山札の上から(\d+)枚を墓地に置き、(?:その後、)?その中から1枚を手札に戻す$/)))
     return [{ k: "top", n: +m[1], up: true, tap: false, to: "grave", may: false }, { k: "pick", from: "grave", onlyMoved: true, n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "墓地に置いた中から手札に戻すカード" }];

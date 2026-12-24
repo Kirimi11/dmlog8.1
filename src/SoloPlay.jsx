@@ -9686,7 +9686,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (from === "hand" && m.to === "grave" && opt.auto) queue(discardTrig(ids, true)); // 担当 a（13回目）：相手の効果で手札から捨てた時（グレンリベット・パウアーなど）
     // 332：《帰還の精霊シュマヌマージ》「相手の呪文の効果またはクリーチャーの能力によって、自分のカードが山札の一番下に置かれた時、カードを1枚引いてもよい」
     if (m.to === "deck" && m.bottom && opt.auto) live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !sIg(live.current.cards[b]) && /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のカードが山札の一番下に置かれた時、カードを1枚引いてもよい/.test(String(live.current.cards[b].c.e || "").normalize("NFKC"))).forEach((b) => queue([mkEff(b, live.current.cards[b].n, [{ k: "draw", n: 1, may: true, upTo: false, src: b }], "oppfx")]));
-    if (from === "hand" && m.to === "grave" && m.rq) h2AckDisc(m.rq, ids); // 担当 handes2：「捨てる時、かわりに」を処理し終えたら、墓地に置かれたカードを相手に返す
+    if ((from === "hand" || m.h2Sh) && m.to === "grave" && m.rq) h2AckDisc(m.rq, ids); // 担当 handes2：「捨てる時、かわりに」を処理し終えたら、墓地に置かれたカードを相手に返す
   };
   // 自分の攻撃を相手に送る（シールドのブレイク・ブロックは相手の画面で決める）
   const vsAttack = (s0, c) => {
@@ -14775,10 +14775,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (vs && oppSnap && Array.isArray(ids) && fxRef.current) fxRef.current = { ...fxRef.current, oNames: ids.map((i) => (oppSnap[x.zone] || [])[i]).map((o) => (o && typeof o === "object" ? o.n : o) || null) };
       if (vs && oppSnap && Array.isArray(ids) && ids.length && fxRef.current && !x.look && (x.murdan || (fx.steps[fx.i + 1] && fx.steps[fx.i + 1].k === "useetb" && fx.steps[fx.i + 1].opp))) fxRef.current = murdanRemember(fxRef.current, x, ids, fxRef.current.oNames || []); // 担当 murdan：選んだ相手のカードを覚える（続く「出た時の能力を使う」「山札の下に置く」で使う） // 担当b（3回目）：選んだ相手のカードの名前（「選んだクリーチャーのコストと同じ枚数」で使う）
       // 担当 handes2：相手の手札を捨てさせて、続きで捨てたカードを使う：相手の画面で「捨てる時、かわりに」を処理し終えたら、実際に墓地に置かれたカードを返してもらう
-      const h2rq = vs && x.zone === "hand" && x.to === "grave" && h2NeedLast(fx.steps, fx.i) ? `h2:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` : null;
+      const h2rq = vs && (x.zone === "hand" || x.h2Sh /* 全カード点検 hb：サスペンス（シールドから） */) && x.to === "grave" && h2NeedLast(fx.steps, fx.i) ? `h2:${Date.now()}:${Math.random().toString(36).slice(2, 7)}` : null;
       const sqW = sqWrap(fx.steps, fx.i, () => vsOact(h2rq ? { ...x, rq: h2rq } : x, fx.name || "", ids)); // 担当 turnwait：相手の処理が終わってから続きへ
       if (h2rq) {
-        fxRef.current = { ...fxRef.current, h2pend: h2rq };
+        fxRef.current = { ...fxRef.current, ...(x.h2Sh ? { h2: null, h2none: false } : {}), h2pend: h2rq };
         setTimeout(() => h2Resume(h2rq, null), 20000); // 返事が来ない（前の版の相手など）ときは、捨てた名前のまま進める
       }
       // 捨てさせたカードのコストを覚えておく（「同じコストの相手のクリーチャー」用）
@@ -18922,7 +18922,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 const cands = fx.all ? zoneIds : ok;
                 const lim = x.n >= 99 ? cands.length : x.n;
                 const need = Math.min(lim, x.difName ? new Set(cands.map((id) => st.cards[id].n)).size : cands.length);
-                const canGo = (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin);
+                const canGo = (x.exact ? fx.sel.length === 0 || fx.sel.length === lim /* 担当 jagaist：ちょうどN枚か、捨てないか */ : x.upTo || x.may ? fx.sel.length <= lim : fx.sel.length === need) && (!x.sumMin || selCost >= x.sumMin) && (!x.sumExact || !!cpu || selCost === x.sumMax) /* 全カード点検 hb */;
                 // 担当 atkorder：相手の効果で「（相手は）自身の手札を2枚選び、捨てる」など、選ぶのが決まっている（してもよい・まで ではない）ときは「選ばない」を出さない。
                 // 候補が選ぶ数以下なら、選ぶ余地がないので全部を自動で選ぶ
                 const oppLegalN = x.either ? oppLegalC(x, oppSnap, oppCard, isCreature, matchFilter) : 0;

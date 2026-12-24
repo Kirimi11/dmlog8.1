@@ -26,5 +26,8 @@ ok(st("「祝」の頂 ウェディング", "creature")[0].steps[0].n === 4 && s
 ok([["守護大帝 ストーンゴルド", "attack"], ["驚異的陣形 アレキサンドライト", "creature"], ["煌風逆夢 サヴェスヴァーク", "attack"], ["「絶対の楯騎士」", "creature"], ["マントラ・ルピア", "creature"], ["暴座の羊駱駝", "creature"]].every(([n, k]) => st(n, k).some((x) => x.k === "pick" && x.to === "shield" && x.up)), "表向きでシールドへ");
 ok(tmpBmaxHB([{ id: 1, text: st("護蓮妖精ミスティーナ", "attack")[1].text }], 1)[0] === 5000 && !tmpBmaxHB([{ id: 1, text: "ブロックされない" }], 1).length, "ミスティーナ：5000以下にブロックされない");
 ok(st("連弾スパーク", "spell")[1].sameOpp, "連弾スパーク：自分の同じ名前も");
+// ---- A2-17 ----
+{ const o = st("「呪」の頂 サスペンス", "creature")[0].options; ok(o.length === 3 && o[2].steps[0].zone === "shield" && o[2].steps[0].h2Sh && o[1].steps.length === 4, "サスペンス：シールドからも選べる"); }
+{ const x = st("「命」の頂 グレイテスト・グレート", "creature")[0]; ok(x.sumExact && x.sumMax === 7, "グレイテスト・グレート：ちょうど7"); }
 // ---- ここまで ----
 console.log(ng ? `NG ${ng}件` : "OK hb-test");
