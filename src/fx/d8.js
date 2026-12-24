@@ -3,6 +3,7 @@
 // extra_d8：本体で「手で処理」になった文を手順にする（effects.js の parseSentence から呼ぶ）
 // perD8：dynN の { d8 } を数える（SoloPlay.jsx の perCount から呼ぶ）
 // fxd8Run：{ k: "fxd8", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+import { hdRun } from "./hd.js"; // 全カード点検 hd
 import { hqRun } from "./hq.js"; // 全カード点検（質問3〜6）
 import { unsealAnyHB } from "./hb.js"; // 全カード点検 hb
 
@@ -205,6 +206,7 @@ export function fxd8Run(x, api) {
   const s0 = api.s0;
   const src = x.src != null ? x.src : api.src;
   const sc = s0.cards[src];
+  if (/^hd/.test(x.op || "")) return hdRun({ ...x, src }, api); // 全カード点検 hd：src/fx/hd.js
   if (/^hq/.test(x.op || "")) return hqRun({ ...x, src }, api); // 全カード点検（質問3〜6）：src/fx/hq.js
   switch (x.op) {
     case "unsealAnyHB": // 全カード点検 hb
