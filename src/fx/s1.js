@@ -208,6 +208,7 @@ const HEADS = [
   [/^(自分の)?(.{0,20}?)クリーチャーの攻撃の終わりに/, (m) => (/この|これ|その|相手|最初|アオハル/.test(m[2]) ? null : { ev: "atkend", what: m[2] ? m[2].replace(/、$/, "") + "クリーチャー" : "クリーチャー" })],
   // 覚醒・龍解した時（同じカードが裏返った）
   [/^このクリーチャーが(覚醒|龍解|覚醒リンク)した時/, (m) => ({ ev: "flip", how: m[1] })],
+  [/^自分の([^、。こそ]{2,20}?クリーチャー)が(覚醒)した時/, (m) => ({ ev: "flip", what: m[1], how: m[2] })], // 全カード点検 gc：超時空ストームG・XX（超次元ゾーンで働く）
   // 相手の盤面（対戦）
   [/^(?:(カード|呪文|クリーチャー)が(?:どこからでも)?相手の墓地(?:に|へ)置かれた時|相手の墓地に(?:どこからでも)?カードが置かれた時|相手のカードがどこからでも墓地へ置かれた時)/, (m) => ({ ev: "ograve", what: m[1] || "カード" })],
   [/^(?:相手のシールドが(?:シールドゾーンを)?離れた時|カードが相手のシールドゾーンを離れた時)/, () => ({ ev: "oshleave" })],
@@ -363,6 +364,7 @@ export function s1Watchers(card) {
     if (d.ev === "odraw" && d.nthMin == null && /^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/.test(body)) (d.nthMin = 2), (body = body.replace(/^それがそのターン(?:に相手が引く)?1枚目(?:のドロー)?でなければ、/, "")); // 続き14：冥土人形ヴァミリア・バレル（2枚目以降）
     if (d.ev === "disc" && /^捨てた枚数と同じ数のカードを引く/.test(body)) (d.each = true), (body = body.replace(/^捨てた枚数と同じ数のカードを引く/, "カードを1枚引く")); // 続き14：宣凶師ドロシア（捨てた1枚ごと）
     if (d.ev === "odraw") body = body.replace(/^自分も/, ""); // 続き14：ヤミカバチ
+    if (d.ev === "mana") body = body.replace(/^それがこのターン(\d+)枚目以降に置いたカードなら、/, (m0, k) => ((d.nthMin = +k), "")); // 全カード点検 gc：時空の化身エボテム
     // 続く「▶」の行（選択肢）
     const opts = [];
     for (let j = li + 1; j < ls.length && /^\s*[▶►]/.test(ls[j]); j++) opts.push(ls[j].replace(/^\s*[▶►]\s*/, "").trim());
@@ -422,8 +424,8 @@ export function s1Watchers(card) {
     if (d.ev === "battle" && /^バトルの後、このクリーチャーと相手クリーチャーを破壊する。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: false, to: "grave", f: { type: "クリーチャー" }, tapf: null, foe: true, cond: "バトルした相手のクリーチャー", text: "バトルした相手のクリーチャーを破壊する" }, { k: "self", to: "grave", eotChk: true, may: false }];
     if (d.ev === "battle" && /^バトルの後、勝ったクリーチャーを持ち主の手札に戻す。?$/.test(body)) steps = [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: false, to: "hand", f: { type: "クリーチャー" }, tapf: null, foe: true, cond: "バトルに勝った相手のクリーチャー", text: "バトルに勝った相手のクリーチャーを持ち主の手札に戻す" }, { k: "self", to: "hand", eotChk: true, may: false }];
     if (d.ev === "battle" && /^そのクリーチャーが「ハンティング」を持っていなければ、そのターン中、「ハンティング」を得る。?$/.test(body)) continue;
-    const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
-    if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana" }[zm[1]];
+    const zm = body.match(/このクリーチャーを(?:自分の)?(墓地|手札|マナゾーン|超次元ゾーン)から/) || l.match(/このクリーチャーが自分の(墓地|手札|マナゾーン)にあれば/);
+    if (zm) d.zone = { 墓地: "grave", 手札: "hand", マナゾーン: "mana", 超次元ゾーン: "hyper" }[zm[1]];
     if (/【GOLFOUND】/.test(body)) d.zone = "hand"; // 続き17：ゴルファウンデーション（手札で働く）
     if (pfx) steps = pfxStepsS1(pfx, body, (t) => bodySteps(t, opp)) || [{ k: "manual", text: `${pfx}：条件を満たしていれば、${body}` }];
     if (d.manualOnly) steps = [{ k: "manual", text: `（召喚する時の能力。コストを減らす分などは手で直す）${body}` }];
@@ -531,7 +533,7 @@ export function s1Hits(prev, n, ctx) {
     const c = n.cards[w];
     if (c && c.up && c.c && /G城/.test(c.c.t || "") && (prev.z.shield || []).includes(w)) watchers.push({ w, ds: s1Watchers(c.c).map((d) => (d.zone ? null : d)) });
   });
-  ["grave", "hand", "mana"].forEach((z) => (n.z[z] || []).forEach((w) => n.cards[w] && n.cards[w].c && watchers.push({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone === z && (prev.z[z] || []).includes(w) ? d : null)) })));
+  ["grave", "hand", "mana", "hyper"].forEach((z) => (n.z[z] || []).forEach((w) => n.cards[w] && n.cards[w].c && watchers.push({ w, ds: s1Watchers(n.cards[w].c).map((d) => (d.zone === z && (prev.z[z] || []).includes(w) ? d : null)) })));
   // バトルゾーンを離れたカード自身の能力（自分のターン中に破壊された時など）は、離れる前の盤面で
   leftB.forEach((w) => {
     const pc = prev.cards[w];
@@ -581,6 +583,7 @@ export function s1Hits(prev, n, ctx) {
         case "mana":
           manaIn.forEach((x, k) => {
             if (d.nth != null && m0 + k + 1 !== d.nth) return;
+            if (d.nthMin != null && m0 + k + 1 < d.nthMin) return; // 全カード点検 gc：時空の化身エボテム
             if (d.notHand && (prev.z.hand || []).includes(x)) return; // 464：手札以外から
             if (d.what === "多色カード" && !(n.cards[x].c && isMultiCard(n.cards[x].c))) return; // 担当 twin：ツインパクトは両方の面の文明
             if (d.what === "ツインパクトカード" && !(n.cards[x].c && (n.cards[x].c.b || []).length)) return;
@@ -664,7 +667,8 @@ export function s1Hits(prev, n, ctx) {
           leftB.forEach((x) => x !== w && prev.cards[x] && prev.cards[x].up !== false && push(w, d, i, null, `:${x}`));
           break;
         case "flip":
-          if (flipped.includes(w)) push(w, d, i, null);
+          if (d.what) flipped.forEach((x) => n.cards[x].c && matchFilter(d.f || {}, n.cards[x].c, "battle") && push(w, d, i, x, `:${x}`)); // 全カード点検 gc
+          else if (flipped.includes(w)) push(w, d, i, null);
           break;
         default:
           break;

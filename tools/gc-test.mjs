@@ -1,0 +1,46 @@
+// 全カード点検 gc（12-24・2回目）のテスト（node tools/gc-test.mjs）：きっかけの「だれの・どのゾーンの・何回目の・どちらのターンの」
+import { effectsOf, trigZone, enterWatchers, leaveWatchers, bwinWatchers, allyAtkWatchers, parseIf } from "../src/effects.js";
+import { s1Watchers, s1Hits } from "../src/fx/s1.js";
+import { s5Watchers } from "../src/fx/s5.js";
+import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC } from "../src/fx/gc.js";
+import { findCard } from "./cpu-cards.mjs";
+let ng = 0;
+const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
+const C = (n) => findCard(n);
+const st = (n, k) => { const r = effectsOf(C(n), k); return (r && r.steps) || []; };
+const by = (a, k) => a.filter((x) => x.k === k);
+// 盤面を作る：{ zone: [カード名…] }（id は 1 から順）
+const S = (z) => { const s = { turn: 3, z: { battle: [], hand: [], grave: [], mana: [], hyper: [], shield: [], deck: [] }, cards: {} }; let id = 0; for (const k in z) for (const n of z[k]) { id++; s.cards[id] = { n, c: C(n), up: true }; s.z[k].push(id); } return s; };
+// ---- C2-01・02 ----
+// そのゾーンにある時に働く能力
+for (const [n, k, z] of [["RYOMA-死合乱闘103", "start", "mana"], ["ZEROの急襲 フォールアウト", "end", "hand"], ["ビックリーノ", "end", "grave"], ["衒影鎧 ロストメモリ", "oppend", "grave"], ["バサラ", "oppend", "hand"], ["ビワ入道", "start", "grave"], ["急襲魚", "end", "hand"], ["貝獣 ジミーシ", "end", "grave"], ["ジーク・ナハトファルター", "start", "mana"], ["瞬現の聖沌 n41kun4", "oppatk", "hand"], ["堕魔 ヴァイプシュ", "castme", "grave"], ["終斗の親衛隊ペッパー", "castme", "hand"], ["ブリザド＝ザルド", "start", "battle"], ["幽忍 ハンゾウ", "start", "hand"]]) ok(trigZone(C(n), k) === z, `${n}：${k} は ${z}（${trigZone(C(n), k)}）`);
+{ const s = S({ battle: ["ボルシャック・ドラゴン"], grave: ["凶鬼37号 グルル", "コオニ鬼麗"], hand: ["切札連結 バロXGXディアス", "爆竜勝利 バトライオウ"] });
+  ok(outWsGC(s, s, enterWatchers).map((w) => s.cards[w].n).sort().join() === ["凶鬼37号 グルル", "コオニ鬼麗", "切札連結 バロXGXディアス"].sort().join(), "出た時：手札・墓地のもの");
+  ok(outWsGC(null, s, bwinWatchers).length === 1, "バトライオウ：手札で");
+  const d = enterWatchers(C("コオニ鬼麗"))[0]; const s2 = S({ battle: ["コオニ鬼麗"] }); ok(outNgGC(d, s2, s2, 1) && !outNgGC(d, s, s, 3), "コオニ：バトルゾーンでは働かない"); }
+ok(outZoneGC("カードを1枚引く。") === null && !outNgGC(enterWatchers(C("ツイン・シックス"))[0], S({ battle: ["ツイン・シックス"] }), S({ battle: ["ツイン・シックス"] }), 1), "ふつうの見はりはバトルゾーンで");
+ok(s5Watchers(C("黒神龍グールジェネレイド")).some((d) => d.ev === "destroyed" && d.zone === "grave") && s5Watchers(C("復活の悪魔龍 グルグール")).some((d) => d.ev === "turn" && d.zone === "grave"), "グールジェネレイド・グルグール：墓地");
+ok(s1Watchers(C("超時空ストームG・XX")).some((d) => d.ev === "flip" && d.zone === "hyper"), "ストームG・XX：覚醒した時も");
+ok(!leaveWatchers(C("闇影 ヘモグロ-2")).length && by(st("闇影 ヘモグロ-2", "destroy"), "fxa").length === 1, "ヘモグロ-2：ほかのクリーチャーでは働かない");
+ok(allyAtkWatchers(C("シザー＝ゾー"))[0].f.hyperMode === true, "シザー＝ゾー：ハイパーモード");
+{ const s = allyAtkWatchers(C("「無上」の頂天 シャングリラ・ファンタジア"))[0].steps; ok(s.some((x) => x.k === "pick" && x.from === "look" && x.to === "battle") && !s.some((x) => x.k === "self" && x.to === "battle"), "シャングリラ・ファンタジア：めくったクリーチャーを出す"); }
+// 「N体目」「最初の」
+{ const d = enterWatchers(C("U・S・A・HOOD"))[0]; ok(d.steps[0].c.gc.k === "entN" && d.steps[0].c.gc.n === 2 && ordNgGC(d, "entN", 1) && !ordNgGC(d, "entN", 2), "HOOD：2体目だけ"); const s = S({ battle: ["ボルシャック・ドラゴン", "ツイン・シックス"] }); s.entCnt = { n: 3 }; ok(entNthGC(s, [1, 2], 1, () => true) === 2 && entNthGC(s, [1, 2], 2, () => true) === 3, "何体目か"); }
+ok(["ひゃくよウグイス", "鮮鮮-グラフィ", "POYOYON・ヘイヨー", "アクア・クラウンルーペ"].every((n) => enterWatchers(C(n)).some((d) => d.steps[0].c.gc)), "1体目・2体目");
+ok(parseIf("それがそのターン中、自分のクリーチャーがバトルに勝った2度目").gc.k === "bwinN" && parseIf("それがこのターンの2回目の攻撃").atkNth, "2度目の勝ち・2回目の攻撃");
+{ const s = S({ battle: ["次元の嵐 スコーラー", "次元の嵐 スコーラー"] }); const g = st("次元の嵐 スコーラー", "creature")[0].c.gc; entGameGC(s, 1); const a = condGC(g, s, 1); entGameGC(s, 2); ok(a && !condGC(g, s, 2) && condGC(g, s, 1), "スコーラー：最初の1体だけ"); }
+ok(s1Watchers(C("時空の化身エボテム")).some((d) => d.ev === "mana" && d.nthMin === 2), "エボテム：2枚目から");
+{ const s = st("富轟皇 ゴルギーニ・エン・ゲルス", "start"); ok(s[1].k === "modes" && s[1].options.length === 2 && s[1].options[0].steps[0].c.gameOnce === "終極宣言" && condGC(s[0].c.gc, {}, 1) && !condGC(s[0].c.gc, { gOnce: { 終極宣言: 1 } }, 1), "終極宣言：ゲーム中に一度"); }
+{ const p = st("シス＝魔＝シャル", "start")[1].options[0].steps.filter((x) => x.k === "pick"); ok(p.length === 1 && p[0].n === 3 && p[0].from2 === "mana", "シス＝魔＝シャル：合計3体まで"); }
+ok(enterWatchers(C("XENOGEAR-速4号"))[0].steps[1].tgtThat && enterWatchers(C("「疾風」の鬼 フウジン天"))[0].steps[1].tgtThat && !by(enterWatchers(C("聖霊王イカズチ"))[0].steps, "grant")[0].tgtThat, "出たクリーチャーに与える");
+{ const g = enterWatchers(C("ブルーアイズ・ドラゴンフライ"))[0].steps[0]; ok(g.target === "self" && g.dynPow.tgt === "that", "ドラゴンフライ：パワーを加える"); }
+{ const p = enterWatchers(C("覇王の前線基地 ブラック・エクスプロード"))[0].steps[0]; ok(p.other && p.brk, "ブラック・エクスプロード：他のシールド"); }
+ok(st("ライラ・理・アイニー", "destroy")[0].c.gc.k === "blD" && !condGC({ k: "blD" }, { turn: 1 }, 1, null, true) && condGC({ k: "blD" }, { turn: 1, blD: [{ t: 1, id: 1 }] }, 1, null, true), "ライラ・理・アイニー：バトル中だけ");
+ok(s1Watchers(C("ARC REALITY COMPLEX")).some((d) => d.ev === "disc"), "ARC：手札を捨てた時も");
+{ const x = leaveWatchers(C("死を超えた森 ベランド"))[0].steps[0]; ok(mdTurnGC(x, 1, null, "3:me").length === 2 && mdTurnGC(x, 1, { k: "3:me", l: [0] }, "3:me").length === 1 && mdTurnGC(x, 1, { k: "2:me", l: [0] }, "3:me").length === 2, "ベランド：このターンに選んでいないもの"); }
+ok(st("千羽忍革 ボジソワカ", "end")[1].addMoved, "ボジソワカ：2体ともに");
+ok(st("超光喜 エルボロム", "oppend")[0].c.oppTurnDid === "shield", "エルボロム：相手のターンの分");
+{ const d = s5Watchers(C("魔誕の覇者ガジラビュート"))[0]; ok(oppAtkCostGC(d.steps, { k: "5" })[0].f.max === 5, "ガジラビュート：相手のクリーチャーのコスト"); }
+void s1Hits;
+console.log(ng ? `NG ${ng}` : "OK");
+process.exit(ng ? 1 : 0);

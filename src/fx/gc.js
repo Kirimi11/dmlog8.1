@@ -1,0 +1,142 @@
+// 全カード点検（12-24・担当 gc）：きっかけの「だれの・どのゾーンの・何回目の・どちらのターンの」が文と合っていなかったもの（純粋な関数だけ）
+
+// 「このクリーチャーを自分の手札（墓地・マナゾーン・超次元ゾーン）から出してもよい（手札に戻してもよい）」：
+//   このカードがそのゾーンにある時に働く能力。バトルゾーンにある時は働かない（公式Q&A 34315：誘発するイベントの前からそのゾーンにあるものだけ）
+const OZ = { 手札: "hand", 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper" };
+const OZ_RX = /この(?:クリーチャー|カード|タマシード)を、?(?:コストを支払わずに)?(?:自分の)?(手札|墓地|マナゾーン|超次元ゾーン)から|(手札|墓地)にあるこの(?:クリーチャー|カード)を/;
+export function outZoneGC(text) {
+  const s = String(text || "");
+  const m = s.match(OZ_RX);
+  if (m) return OZ[m[1] || m[2]];
+  if (/このクリーチャーが(?:自分の)?墓地にあれば/.test(s)) return "grave"; // 蛇修羅コブラ
+  // 「自分が水の呪文を唱えた時、〜あれば、このクリーチャーをコストを支払わずに召喚してもよい」（終斗の親衛隊ペッパー：手札で働く）
+  if (/^(?:[^。]{0,40}?あれば、)?このクリーチャーをコストを支払わずに召喚してもよい。?$/.test(s)) return "hand";
+  return null;
+}
+const isGz = (d) => !!(d.steps && d.steps[0] && d.steps[0].k === "if" && d.steps[0].c && d.steps[0].c.selfZone === "grave");
+// バトルゾーン以外で働く能力を持つカード（get：enterWatchers など）。prev：動かす前の盤面（その前からそのゾーンにあったものだけ）
+export function outWsGC(prev, n, get, skip) {
+  const out = [];
+  for (const z of ["hand", "grave", "mana", "hyper"])
+    for (const w of (n.z && n.z[z]) || []) {
+      const c = n.cards[w] && n.cards[w].c;
+      if (!c || !OZ_RX.test(String(c.e || "").normalize("NFKC"))) continue;
+      if (prev && !((prev.z && prev.z[z]) || []).includes(w)) continue;
+      if (skip && skip(c, z)) continue;
+      if (get(c).some((d) => !isGz(d) && outZoneGC(d.text) === z)) out.push(w);
+    }
+  return out;
+}
+// この見はり d は、いまのゾーンにあるカード w では働かないか（働かないなら true）
+export function outNgGC(d, prev, n, w) {
+  if (isGz(d)) return false; // 「このクリーチャーが自分の墓地にあれば」は前からの見方（墓地で誘発）
+  const oz = outZoneGC(d.text);
+  if (oz) return !((n.z[oz] || []).includes(w) && (!prev || (prev.z[oz] || []).includes(w)));
+  return !(n.z.battle || []).includes(w) && !(prev && (prev.z.battle || []).includes(w)) && !(n.z.shield || []).includes(w);
+}
+// leaveWatchers の「自分の（ターン中にこのクリーチャー）が破壊された時」：ほかのクリーチャーでは働かない
+export const leaveSkipGC = (what) => /この(?:クリーチャー|カード)$/.test(String(what || ""));
+// 「ハイパーモード状態のクリーチャー」（シザー＝ゾー）：SoloPlay が _hy をつけて渡す
+export const hyperFGC = (w, parse) => (/^ハイパーモード状態の?/.test(w) ? { ...parse(w.replace(/^ハイパーモード状態の?/, "")), hyperMode: true } : parse(w));
+// ---------- 「それが〜N体目（N度目・最初）の〜なら」：前は「それ」のカードを探して、見つからないので条件を満たすものとしていた（毎回働いていた） ----------
+export function ordIfGC(c0) {
+  const c = String(c0 || "").replace(/(?:で|なら|であれば)$/, "");
+  let m;
+  if ((m = c.match(/^それが、?(?:この|その)ターン(?:中|に)?、?(?:自分が)?(?:バトルゾーンに)?(?:出た|出した)(?:自分の)?(\d+)体目のクリーチャー$/))) return { gc: { k: "entN", n: +m[1] } }; // U・S・A・HOOD、ひゃくよウグイス、鮮鮮-グラフィ、POYOYON・ヘイヨー、クラウンルーペ
+  if ((m = c.match(/^それが(?:この|その)ターン中?、自分のクリーチャーがバトルに勝った(\d+)度目$/))) return { gc: { k: "bwinN", n: +m[1] } }; // 覇闘将龍剣 ガイオウバーン
+  if ((m = c.match(/^それがこのゲーム中に出した最初の《([^》]+)》$/))) return { gc: { k: "gameFirst", name: m[1] } }; // 次元の嵐 スコーラー
+  if (/^それがこのクリーチャーがこのターンはじめて勝ったバトル$/.test(c)) return { cx: { once: "bwin" } }; // メッサー・シュミット
+  if (/^それがこのターン破壊された自分の1体目のクリーチャー$/.test(c)) return { gc: { k: "desFirst" } }; // 命の灯を枯らすカタナ
+  if (/^バトルに負けて破壊された$/.test(c)) return { gc: { k: "blD" } }; // ライラ・理・アイニー
+  if ((m = c.match(/^それがこのターンの?(\d+)回目の攻撃$/))) return { atkNth: "クリーチャー", n: +m[1], ge: false }; // リトル・翔・バルピア
+  return null;
+}
+// 誘発する時に決める条件（entN・bwinN）：d の最初の手順が「N体目なら」で、いまのが何番目 nth と違えば true（誘発しない）
+export function ordNgGC(d, k, nth) {
+  const s = d.steps && d.steps[0];
+  return !!(s && s.k === "if" && s.c && s.c.gc && s.c.gc.k === k && s.c.gc.n !== nth);
+}
+// いま出た自分のクリーチャー entered の x が、このターン何体目か（entCnt：place が数える）
+export function entNthGC(n, entered, x, isCreature) {
+  const cr = entered.filter((id) => n.cards[id] && n.cards[id].c && isCreature(n.cards[id].c));
+  const i = cr.indexOf(x);
+  return i < 0 ? 0 : ((n.entCnt && n.entCnt.n) || 0) - (cr.length - 1 - i);
+}
+// ifOk から：{ gc } の条件（entN・bwinN は誘発の時に決めてあるので true）
+export function condGC(g, s0, src, ctx, vs) {
+  if (g.k === "gOnceNo") return !(s0.gOnce && s0.gOnce[g.name]);
+  if (g.k === "blD") return (s0.blD || []).some((x) => x.t === s0.turn && x.id === src) || (!vs && !!(s0.atk || s0.oppAtk)); // 一人回しは手で破壊するので、攻撃の間ならバトルとみなす
+  if (g.k === "gameFirst") { const l = (s0.entG || {})[g.name] || []; return l.length <= 1 || (l[0] === src && l.filter((x) => x === src).length === 1); }
+  if (g.k === "desFirst") { const id = ctx && ctx.by && ctx.by.id; return id == null || !!(s0.desT && s0.desT.t === s0.turn && (s0.desT.ids || [])[0] === id); }
+  return true;
+}
+// place から：「このゲーム中に出した最初の《X》」を持つカードが出たら、ゲームを通して覚える
+export function entGameGC(s, id) {
+  const c = s.cards[id] && s.cards[id].c;
+  if (c && /このゲーム中に出した最初の《/.test(String(c.e || ""))) s.entG = { ...(s.entG || {}), [c.n]: [...((s.entG || {})[c.n] || []), id] };
+}
+// ---------- 文の言いかえ（cleanText0・expandKw の先頭、fcText のすぐ後） ----------
+const RULES_GC = [
+  // ライラ・理・アイニー：バトル中でなくても働いていた
+  [/(^|\n)バトル中、?このクリーチャーが破壊された時、/g, "$1このクリーチャーが破壊された時、バトルに負けて破壊されたなら、"],
+  // ARC REALITY COMPLEX：きっかけの前半（どちらかのプレイヤーが手札を捨てた時）が抜けていた
+  [/(^|\n)プレイヤーが手札を1枚捨てた時、または自分のターンのはじめに、([^\n]+)/g, "$1自分が手札を1枚捨てた時、$2\n相手が自身の手札を1枚捨てた時、$2\n自分のターンのはじめに、$2"],
+];
+export function normGC(t0) {
+  let t = String(t0 || "");
+  for (const [a, b] of RULES_GC) t = t.replace(a, b);
+  return t;
+}
+// バトルに負けて破壊されたカードを覚える（place の bl）
+export function blMarkGC(s, id) {
+  s.blD = [...(s.blD || []).filter((x) => x.t === s.turn), { t: s.turn, id }];
+}
+// ---------- 終極宣言：このゲーム中に自分がまだ「終極宣言」を使っていなければ使える（使わなければ次のターンも聞く。公式Q&A） ----------
+// 前は毎ターン使えた。「使う／使わない」を選び、使う方で覚える（gameOnce の自動の記録）
+const SHUU = new WeakMap();
+export function shuuGC(card, mode, res) {
+  if (mode !== "start" || !res || !(res.steps || []).length || !/(?:^|\n)\s*終極宣言/.test(String((card && card.e) || ""))) return res;
+  if (SHUU.has(res)) return SHUU.get(res);
+  const wrap = (steps) => {
+    const g = 98800;
+    return [
+      { k: "if", c: { gc: { k: "gOnceNo", name: "終極宣言" } }, text: "このゲーム中に自分がまだ「終極宣言」を使っていなければ", g },
+      { k: "modes", n: 1, ig: g, text: "終極宣言（ゲーム中に一度だけ）を使うか選ぶ", options: [
+        { text: "終極宣言を使う（ゲーム中に一度だけ）", steps: [{ k: "if", c: { gameOnce: "終極宣言", neg: true }, text: "「終極宣言」を使った" }, ...steps] },
+        { text: "いまは使わない", steps: [] },
+      ] },
+    ];
+  };
+  const out = { ...res, steps: wrap(res.steps), abil: (res.abil || []).map((a) => ({ ...a, steps: wrap(a.steps) })) };
+  SHUU.set(res, out);
+  return out;
+}
+// ---------- enterWatchers の読み取りの後始末 ----------
+export function fixEnterGC(card, out) {
+  const e = String((card && card.e) || "").normalize("NFKC");
+  if (/を自分の手札から召喚した時、このクリーチャーをコスト/.test(e)) out.forEach((d) => d.sum && (d.fromHand = true)); // 千両力士 多禍の泥粋（手札から召喚した時だけ）
+  for (const d of out) {
+    const st = d.steps || [];
+    // 「〜を墓地から山札の下に置いてもよい。そうしたら、そのクリーチャーに『スピードアタッカー』」：そのクリーチャー＝出たクリーチャー（XENOGEAR-速4号・フウジン天）
+    st.forEach((y, i) => {
+      const pre = st.slice(0, i).filter((z) => z.k === "pick");
+      if (y.k === "grant" && y.target === "last" && pre.length && pre.every((z) => z.from !== "battle" && !["battle", "sel", "under"].includes(z.to))) y.tgtThat = true;
+      // 「そのクリーチャーのパワーをこのクリーチャーのパワーに加える」（ブルーアイズ・ドラゴンフライ）
+      if (y.k === "grant" && /そのクリーチャーのパワーをこのクリーチャーのパワーに加える/.test(y.text || "")) Object.assign(y, { target: "self", dynPow: { selfPow: true, n: 1, tgt: "that" } });
+      // 「自分の他のシールドを1つブレイクしてもよい」（ブラック・エクスプロード）：このG城自身は選べない（公式Q&A 48499）
+      if (y.k === "pick" && y.from === "shield" && y.to === "hand" && /自分の他のシールドを\d+つブレイクしてもよい/.test(e)) Object.assign(y, { brk: true, other: true, cond: "ブレイクする自分の他のシールド" });
+    });
+  }
+  return out;
+}
+// 《死を超えた森 ベランド》「次の中から、このターンにこのフィールドの効果で選んでいないものを1回選ぶ」：used＝{ k: ターンの印, l: 選んだ番号 }
+export function mdTurnGC(x, sid, used, tk) {
+  if (!x || x.k !== "modes" || !/このターン(?:中)?に?、?この(?:フィールド|カード|クリーチャー|タマシード)の効果で(?:まだ)?選んでいない/.test(x.text || "") || !Array.isArray(x.options)) return null;
+  const u = new Set(used && used.k === tk ? used.l : []);
+  return x.options.map((o, oi) => (u.has(oi) ? null : { ...o, steps: [{ k: "mdmark", sid, oi, tk }, ...(o.steps || [])] })).filter(Boolean);
+}
+// 相手のクリーチャーが攻撃する時の「そのクリーチャー以下のコスト」（魔誕の覇者ガジラビュート）：攻撃しているカード by のコストで決める
+export function oppAtkCostGC(steps, by) {
+  const k = by ? parseInt(String(by.k || ""), 10) : NaN;
+  return steps.map((y) => (y.onThat && y.f && y.f.dyn && y.f.dyn.key === "max" && (y.f.dyn.cnt || [])[0] === "srcCost" ? { ...y, onThat: false, f: { ...y.f, dyn: undefined, max: Number.isNaN(k) ? 0 : k + (y.f.dyn.add || 0) } } : y));
+}

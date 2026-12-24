@@ -1,4 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
+import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { evoCondFC, redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
@@ -95,7 +96,7 @@ function odNew(t) {
   return t.replace(/(^|\n)(\s*)O・ドライブ\s*(?=[（(])/, `$1$2O・ドライブ ${parts.join("・")}`);
 }
 export function expandKw(e, kind) {
-  let t = fcText(odNew(String(e || "").normalize("NFKC"))); // fcText：全カード点検（src/fx/fc.js）
+  let t = normGC(fcText(odNew(String(e || "").normalize("NFKC")))); // fcText：全カード点検（src/fx/fc.js）
   // 「<鬼エンド>このクリーチャーの攻撃の終わりに、〜」（クリーチャーの能力）→ 攻撃の終わりに
   t = t.replace(/(^|\n)\s*<鬼エンド>\s*(?=このクリーチャーの攻撃の終わりに)/g, "$1");
   // 並列 G：クリーチャーの「OD−相手に手札を1枚捨てさせ、その後、カードを1枚引いてもよい」（猛菌恐皇ビューティシャン）→ 出した時の OD 能力
@@ -331,7 +332,7 @@ export const cleanTextRaw = (e) => cleanText0(String(e || ""));
 function cleanText0(e) {
   const ls = String(e || "").split("\n");
   const i = ls.findIndex((l) => l.trim() && !/[぀-ヿ一-鿿]/.test(l));
-  let t = fcText((i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC")); // fcText：全カード点検（src/fx/fc.js）
+  let t = normGC(fcText((i < 0 ? ls : ls.slice(0, i)).join("\n").normalize("NFKC"))); // fcText：全カード点検（src/fx/fc.js）
   t = t.replace(/(^|\n)\s*メテオバーン[−\-ー―]このクリーチャーがリンクしていて攻撃する時、(?=このクリーチャーの下にあるカードを5枚墓地に置いてもよい)/g, "$1このクリーチャーが攻撃する時、このクリーチャーがリンクしていて下にカードが5枚以上あれば、"); // 並列 E：蒼世神 ADAM（リンクしている時だけ）
   t = rev0WinPK(t); // 12-24 ユーザーデッキ：王道の革命 ドギラゴン（革命0：バトル中の+10000と、勝った時のアンタップ）
   t = selfEvoRefPJ(t); // 12-24 環境J：マーダン＝ダイロウなど（出た時の「それが進化クリーチャーなら」はこのクリーチャー）
@@ -1619,6 +1620,7 @@ export function parseIf(c0) {
   if (/^このターン中に自分の他のクリーチャーがシールドをブレイクして(?:い(?:る|た))?$/.test(c)) return { brkOther: true };
   if (/^(?:その攻撃中に|(?:この|その)ターン(?:中)?(?:に)?、?)このクリーチャーがシールドをブレイクしてい(?:たら|れば|る|た(?:場合)?)?$/.test(c)) return { brkSelf: true }; // 常在2：頑固水産 ガンパチ（その攻撃中＝このターンで見る）
   if ((x = c.match(/^コストが異なる自分のエレメントが(\d+)体以上$/))) return { zone: "battle", distinct: true, n: +x[1], op: "以上" };
+  { const og = ordIfGC(c); if (og) return og; } // 全カード点検 gc：「それがこのターン2体目のクリーチャーなら」など
   if ((x = c.match(/^(それ|そのカード|そのクリーチャー|これ|こうして[^が]*カード|(?:見せた|表向きにした|公開した|見た)カード)が、?(.+?)$/)) && !/シールド|手札|山札|マナ|墓地|相手|すべて/.test(x[2])) return { ref: x[1] === "これ" ? "self" : "it", w: x[2].replace(/で$/, "") };
   return parseIf2(c);
 }
@@ -3954,6 +3956,7 @@ function parseBodyRaw(text) {
   if ((m = t.match(/^【SHUU:(\d+):(\d)】/))) {
     const noEtb = m[2] === "1";
     const p = (from) => ({ k: "pick", from, n: +m[1], upTo: true, may: true, to: "battle", f: { type: "クリーチャー", word: "アビス" }, cond: `アビス・クリーチャー（${from === "grave" ? "墓地" : "マナゾーン"}から）`, noEtb, mark: noEtb ? "shuu" : undefined });
+    if (+m[1] < 99) return [{ ...p("grave"), from2: "mana", cond: "アビス・クリーチャー（墓地とマナゾーンから合計）" }, ...parseBody(t.slice(m[0].length))]; // 全カード点検 gc：シス＝魔＝シャルは合計3体まで（公式Q&A 44211）
     return [p("grave"), p("mana"), ...parseBody(t.slice(m[0].length))];
   }
   // S・トリガー・プラス／スーパー・S・トリガー：条件を満たすときだけ
@@ -4365,7 +4368,7 @@ export function effectsOf(card, mode) {
     const face = /呪文/.test(card.t || "") ? card : (card.b || []).find((f) => /呪文/.test(f.t || ""));
     return face && face.e ? parseFace(face.e, "spell") : null;
   }
-  return card.e ? randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature")) : null; // 全カード点検 fa：ランダムに選ぶ
+  return card.e ? shuuGC(card, mode, randFaceFa(parseFace(card.e, TRIG[mode] ? mode : "creature"))) : null; // 全カード点検 fa：ランダムに選ぶ
 }
 
 // G・ストライク：シールドから手札に加わる時、表向きにして、相手のクリーチャー1体を選んでもよい（そのターン、攻撃できない）
@@ -5316,7 +5319,7 @@ export function trigZone(card, kind) {
   if (r.steps.some((x) => x.k === "if" && x.c && x.c.b7 && x.c.b7.zone === "hand" && x.c.b7.k === "entName")) return "hand"; // 続き12：ジョリー・ザ・ジョルネード // 続き12：手札または墓地から出る（幽幻人形キヨ＆ヨン＆シー）
   if ((kind === "end" || kind === "oppend") && /リベンジ・チャンス\s*[:：−\-―]\s*各ターンの終わりに/.test(card.e || "") && r.steps.some((x) => x.k === "self" && x.to === "battle" && x.sum)) return "hand"; // 続き12：リベンジ・チャンスは手札で働く（地雷冥土The World Is Mine）
   const m = r.text.match(/^この(?:クリーチャー|カード|呪文)が(?:表向きで)?自分の(墓地|マナゾーン|超次元ゾーン|手札|シールドゾーン)にあ/);
-  return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand", シールドゾーン: "shield" }[m[1]] : "battle";
+  return m ? { 墓地: "grave", マナゾーン: "mana", 超次元ゾーン: "hyper", 手札: "hand", シールドゾーン: "shield" }[m[1]] : outZoneGC(r.text) || "battle"; // 全カード点検 gc：「このクリーチャーを自分の墓地（手札・マナゾーン）から〜」はそのゾーンで働く
 }
 
 // 進化の仕方：{ name, from: "battle"|"mana"|"grave"|"hand"|"shield", opt（NEO：重ねなくてもよい）, n（重ねる数）, many（1体以上いくつでも）, cond, alts:[フィルタ] }
@@ -5410,6 +5413,7 @@ export function leaveWatchers(card) {
     // 「それがこのターンはじめて破壊された自分のクリーチャーなら、」（音奏 アコルデ）：自分のクリーチャーすべてを見張るので、各ターンに1度と同じ
     if (self && other && /^それがこのターンはじめて破壊された自分のクリーチャーなら、/.test(body)) (body = body.replace(/^それがこのターンはじめて破壊された自分のクリーチャーなら、/, "")), (once = "各ターンに1度、");
     if (/相手|シールド|墓地|マナ|エレメント|カード$/.test(what)) continue;
+    if (leaveSkipGC(what)) continue; // 全カード点検 gc：「自分のターン中にこのクリーチャーが破壊された時」は、このクリーチャーだけ（E:destroy で読む）
     const borrow = BORROW.test(body);
     const steps = borrow ? [] : parseBody(body);
     if (!borrow && !steps.length) continue;
@@ -5495,6 +5499,7 @@ export function enterWatchers(card) {
     if (!steps.length) continue;
     out.push({ once: !!once, other: !!other && !self, self: !!self, sum: !!sum, myTurn: !!myTurn, f: parseFilter(what.replace(/^、/, "")), what, text: body, steps, ...(jw.fromDeck ? { fromDeck: true } : {}) });
   }
+  fixEnterGC(card, out); // 全カード点検 gc
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }
 
@@ -5578,7 +5583,7 @@ export function allyAtkWatchers(card) {
     let nth = null;
     body = body.replace(/^それがそのターン(?:(\d+)度目|(最初))の([^、。]*?)による攻撃(なら|でなければ)、(?:その攻撃の後、)?/, (m0, n, first1, w2, how) => ((nth = { w: w2.replace(/^自分の/, ""), n: first1 ? 2 : +n, ge: !!first1 }), ""));
     const w = m[4].replace(/の$/, "");
-    let f = w ? parseFilter(noCr ? w : w + "クリーチャー") : {};
+    let f = w ? hyperFGC(noCr ? w : w + "クリーチャー", parseFilter) : {};
     const cond = w ? (noCr ? w : w + "クリーチャー") : "";
     const steps = [];
     // 攻撃しているクリーチャーへの文（そのクリーチャー・それは・それを）以外は、続けて読む（「それが〜なら出す。それ以外なら〜」がつながるように）
@@ -5610,6 +5615,7 @@ export function allyAtkWatchers(card) {
       const sen = sen0.replace(/その(?:攻撃クリーチャー|攻撃している(?:自分の)?(?:[^、。]{0,12}?)?クリーチャー|ドラゴン|NEOクリーチャー)(?=を|は|が|に|の|、)/g, "そのクリーチャー").replace(/(^|、)攻撃している(?:自分の)?クリーチャー(?=を|は|が|に|の)/g, "$1そのクリーチャー"); // 続き13：震龍 ヴィガヴィガイザー
       // 続き13：直前の文でクリーチャーを選んでいれば、「そのクリーチャー」は選んだクリーチャー（ハイパー・トリセラティ・煽動の翼 ピッケス・センドウ・ニャンコ）
       if (buf && /(?:クリーチャー|カード)を\d+(?:体|枚)(?:まで)?選(?:ぶ|び|んで)[^。]*。$/.test(buf) && /^(?:次の相手のターンのはじめに、)?(?:その|この)ターン、?そのクリーチャー|^そのクリーチャーは、?次の|^次の相手のターンのはじめに、そのクリーチャー/.test(sen0)) { buf += sen0; continue; } // 続き13：「そのドラゴン」「その攻撃クリーチャー」も攻撃しているクリーチャー（アニー・ルピア・チョクシン・ゴー）
+      if (/出るまで表向きにする。$/.test(buf) && /^そのクリーチャーを出(?:し|す)/.test(sen0)) { buf += sen0; continue; } // 全カード点検 gc：めくって出たクリーチャーを出す（シャングリラ・ファンタジア）
       if (/^【ATKO】/.test(sen)) {
         flush();
         steps.push(...parseBody(sen.replace(/^【ATKO】/, "")).map((x) => ({ ...x, atk: true })));

@@ -512,6 +512,7 @@ export function looseFC(x, env) {
   }
   // 「そのクリーチャーよりコストが1小さい〜」「それよりパワーが小さい〜」など
   if ((m = c0.match(new RegExp(`^(.*?(?:、|の))?(?:${DIR_FC})(?=より|と同じ|とコスト|以下のパワー)(.+)$`)))) {
+    if (m[2]) for (const k of Object.keys(env.parseFilter(m[2]) || {})) delete keep[k]; // 全カード点検 gc：「その多色クリーチャーよりコストが小さいクリーチャー」の多色は、出すクリーチャーの条件ではない（蒼き王道 ドギラゴン超）
     const rel = REL_FC.map(([re, mk]) => [m[4].match(re), mk]).find(([q]) => q);
     if (!rel) return undefined;
     const f = pf(`${m[1] || ""}${m[4].slice(rel[0][0].length).replace(/^、/, "")}`);
