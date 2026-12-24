@@ -9,13 +9,13 @@
 import { selfPayGB, costTextGB, s4SkipGB, s4DestGB } from "./gb.js"; // 全カード点検 gb
 import { fcText } from "./fc.js"; // 全カード点検
 import { s4CostFB } from "./fb.js"; // 全カード点検 fb
-import { parseFilter, matchFilter } from "../effects.js";
+import { parseFilter, matchFilter, soulTok } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC");
 // 注釈（かっこ書き）と「」の中（与える能力）を除いた行
 const linesOf = (card) =>
   [card, ...((card && card.b) || [])]
-    .map((f) => fcText(nk(f && f.e)))
+    .map((f) => soulTok(fcText(nk(f && f.e))))
     .join("\n")
     .split("\n")
     .map((l) => {

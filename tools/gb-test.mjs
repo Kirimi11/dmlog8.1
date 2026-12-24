@@ -1,10 +1,10 @@
 // 全カード点検 gb（12-24：B2 の束・2回目）のテスト（node tools/gb-test.mjs）
 import fs from "node:fs";
 import * as G from "../src/fx/gb.js";
-import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, altAbilities, staticBuffs, effectsOf } from "../src/effects.js";
-import { strigGiveP1 } from "../src/fx/p1.js";
+import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, altAbilities, staticBuffs, effectsOf, attackAbilities, playerRestrictions, restrictRules } from "../src/effects.js";
+import { strigGiveP1, teamAtkBanP1 } from "../src/fx/p1.js";
 import { s3OppBuffs } from "../src/fx/s3.js";
-import { s7CondAll, s7Repl } from "../src/fx/s7.js";
+import { s7CondAll, s7Repl, s7Rules } from "../src/fx/s7.js";
 import { s4Repl, s4CostText } from "../src/fx/s4.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -80,6 +80,11 @@ const mk = (zs, o = {}) => { const cards = {}, z = { battle: [], mana: [], grave
   ok(G.redExtraGB(r, 7, 2).red === 2 && G.redExtraGB(r, 5, 1).red === 1 && G.redExtraGB(r, 6, 5).red === 1 && G.redExtraGB({ n: 3, text: "x" }, 5, 1).red === 3, "ノワー・ルピア");
   ok(G.auraRedGB(F("接続 CS-20")) && staticBuffs(F("“E-闘”ララッタ"))[0].kws.includes("パワーアタッカー+5000"), "CS-20・E-闘");
 }
+// B2-04・05
+ok(JSON.stringify(s7Repl(F("大神砕オーガ"))[1].f.soul) === '["K","W"]', "オーガ：KかW");
+ok(s4Repl(F("獅子舞妖精ミエゾウ")).every((r) => r.f.soul) && s7Rules(F("蒼月の守護者グーゼ・ノース")).some((r) => r.k === "stay" && r.x.f.soul), "ソウルを見る");
+ok(attackAbilities(F("トンギヌスの槍"))[0].f.words.join().includes("エグザイル"), "トンギヌス：エグザイル");
+{ const x = teamAtkBanP1(F("ボルシャック・ドラゴン"), [F("スベンガリィ・クロウラー")]); ok(x && x.creature && !x.player && !restrictRules(playerRestrictions(F("スベンガリィ・クロウラー"))[0].text).length, "クロウラー：クリーチャーだけ攻撃できない"); }
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");
 process.exit(ng ? 1 : 0);

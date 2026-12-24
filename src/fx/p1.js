@@ -85,6 +85,7 @@ export function teamAtkBanP1(card, team = []) {
     for (const l of NL(src && src.e).split(/\n|。/)) {
       let m;
       if ((m = l.match(/^自分のコスト(\d+)以下のクリーチャーは(?:「ブロッカー」を得、)?、?相手プレイヤーを攻撃できない$/)) && k <= +m[1]) (player = true), (why = why || `《${src.n}》：コスト${m[1]}以下は相手プレイヤーを攻撃できない`);
+      if (/^自分のクリーチャーは、?クリーチャーを攻撃(?:できない|することができない)$/.test(l)) (creature = true), (why = why || `《${src.n}》：クリーチャーを攻撃できない`); // 全カード点検 gb：スベンガリィ・クロウラー（前は相手プレイヤーも攻撃できなかった）
       if ((m = l.match(/^自分は、?(.+?)でしか攻撃できない$/))) {
         const ok = m[1].split(/、あるいは|、|あるいは|または/).some((w) => { const nm = w.match(/^名前に《(.+?)》とあるクリーチャー$/); return nm ? String(card.n || "").includes(nm[1]) : races.includes(w.replace(/クリーチャー$/, "")); });
         if (!ok) (player = creature = true), (why = why || `《${src.n}》：${m[1]}でしか攻撃できない`);

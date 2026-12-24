@@ -5978,6 +5978,7 @@ export function underLock(card) {
 // 行動の制限の文を、いま何ができないかの規則にする：[{ act: "spell"|"creature"|"any"|"attack"|"block", eq, max, min, civ }]
 // 読めない条件（種族など）がついているものは含めない（手で確かめる）
 export function restrictRules(text) {
+  if (/^自分のクリーチャーは、?クリーチャーを攻撃できない。?$/.test(String(text || "").normalize("NFKC").trim())) return []; // 全カード点検 gb：攻撃先だけの制限（teamAtkBanP1）
   const t = rwRuleP1(String(text || "").normalize("NFKC").replace(/\s+/g, "")) // 中途半端の点検 1：読めない言い方を言いかえる（src/fx/p1.js）.replace(/。$/, "").replace(/(攻撃|ブロック)することが?できない$/, "$1できない") // 342
     .replace(/^(?:この|その|次の(?:自分の|相手の)?)ターン(?:の(?:はじめ|終わり)まで|中)?、/, "") // 担当 常在2：期間は手順の until で決まる（「次のターン、相手は1度しか〜」も読む）
     .replace(/^(相手|自分)はクリーチャーで攻撃できない$/, "$1のクリーチャーは攻撃できない") // 担当 常在2：終止の時計 ザ・ミュート
