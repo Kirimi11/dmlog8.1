@@ -318,6 +318,7 @@ export function oppAtkC4(card) {
       const [, w0, tg, rest] = m;
       if (!w0 && !newOnly && (!tg || tg === "自分または自分のクリーチャー")) continue; // 条件のないものは本体（oppatk）で読む
       if (newOnly && !w0 && !tg && /^その攻撃の後、そのクリーチャーを破壊する。?$/.test(rest)) { out.push({ text: l, f: {}, target: null, steps: [{ k: "fxb4", op: "afterKill", text: "その攻撃の後、攻撃している相手のクリーチャーを破壊する" }], newOnly }); continue; } // 手が空いた時の点検 A：落下男（相手の画面の「攻撃の後」の予約に入れてもらう）
+      if (/この(?:クリーチャー|カード|タマシード)を(?:自分の)?(?:手札|墓地|マナゾーン)から/.test(rest)) continue; // 全カード点検：手札などから使う能力は s5 の見はり（zone つき）で読む（MMM-ジョーキング）
       if (/その|それ|可能なら|中止/.test(that ? rest.replace(/このクリーチャーとそのクリーチャーをバトルさせる/, "") : rest)) continue;
       let f = {};
       if (w0) {

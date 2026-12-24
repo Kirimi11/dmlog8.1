@@ -87,8 +87,9 @@ import { powDieAt } from "./fx/c20.js"; // 続き20
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
 import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
-import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, vividRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
+import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
+import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -6341,7 +6342,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     {
       // 272：ビビッドロー：自分のターン中、攻撃の前に引いたカードを、このターンは決められたコストで使える
       const vd = String(c.e || "").normalize("NFKC").match(/(?:^|\n)\s*<?ビビッドロー>?\s*\[[^\]]*?\((\d+)\)\]/); // 全カード点検 fc：＜＞がない書き方も
-      if (vd && vividRedFC(st, sIg)) vd[1] = String(Math.max(1, +vd[1] - vividRedFC(st, sIg))); // 結晶龍 プロタゴニスト
       if (vd && zoneOf(st, id) === "hand" && st.cards[id].vdT === st.turn) {
         const vsp = isSpell(c);
         vd[1] = String(Math.max(Math.min(1, +vd[1]), +vd[1] - vividRedFB(st.z.battle.filter((b) => st.cards[b].up !== false && st.cards[b].c && !sIg(st.cards[b])).map((b) => st.cards[b].c)))); // 全カード点検 fb：結晶龍 プロタゴニスト
@@ -10737,7 +10737,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 12-24 環境：煌ノ裁徒 ダイヤモン星 — qa4・s6 の軽減の行も止める（前は止めたあとに足していたので効いていた）
       if (stop) out.forEach((r) => r.type === "toggle" && r.red > 0 && !r.free && ((r.on = false), (r.note = `相手の《${stop}》の効果で使えない・${r.note}`)));
     }
-    return out;
+    { // 全カード点検：係どうしで重なった軽減は1回だけ（src/fx/fd.js）
+      const fcD = mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c;
+      return dedupRedFD(out, selfReductions(fcD).length, (b) => !!(s0.cards[b] && s0.cards[b].c && reducersOf(s0.cards[b].c).length));
+    }
   };
   // 担当 s3：コストの増減の行（redsFor・CPU の払えるかの見積もり）
   const s3CostInfo = (id, mode, s0 = live.current, zAs) => {
