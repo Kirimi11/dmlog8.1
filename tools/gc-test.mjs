@@ -1,10 +1,10 @@
 // 全カード点検 gc（12-24・2回目）のテスト（node tools/gc-test.mjs）：きっかけの「だれの・どのゾーンの・何回目の・どちらのターンの」
-import { effectsOf, trigZone, enterWatchers, leaveWatchers, bwinWatchers, allyAtkWatchers, parseIf, leaveRedirect } from "../src/effects.js";
+import { effectsOf, trigZone, enterWatchers, leaveWatchers, bwinWatchers, allyAtkWatchers, parseIf, leaveRedirect, matchFilter } from "../src/effects.js";
 import { s4Repl } from "../src/fx/s4.js";
 import { eqAtkWatchers } from "../src/fx/a2.js";
 import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
-import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC } from "../src/fx/gc.js";
+import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC, selThatGC } from "../src/fx/gc.js";
 import { magnumHits } from "../src/fx/magnum.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -60,6 +60,13 @@ ok(magnumHits([{ c: C("キャタピラ親方"), mine: true }], [{ id: 1, k: "cre
 ok(bwinWatchers(C("トテントンタン"))[0].steps[1].alt === "mana", "トテントンタン：手札かマナ");
 { const a = st("トゥリナーツァッチ ＜エンパペ.Star＞", "attack"); ok(a[0].c.zone === "hand" && a[0].c.op === "以下" && a[1].ig === a[0].g && a[3].ig === a[2].g, "トゥリナーツァッチ"); }
 ok(/OCH/.test(s1Watchers(C("求答士の参謀 マルヴァーツ"))[0].steps[0].text), "マルヴァーツ：相手が選ぶ");
+// ---- C2-06 ----
+ok(bwinWatchers(C("爆連撃 マッケンナ"))[0].steps[1].fighter === "moved" && selThatGC(bwinWatchers(C("爆連撃 マッケンナ"))[0].steps, 7)[0].id === 7, "マッケンナ：勝ったクリーチャーがバトル");
+ok(s1Watchers(C("龍波動空母 エビデゴラス")).find((d) => d.ev === "draw").nth === 5, "エビデゴラス：5枚目");
+ok(s1Watchers(C("紅き血の テスタ・ロッサ"))[0].ev === "grave" && !leaveWatchers(C("紅き血の テスタ・ロッサ")).length && s1Watchers(C("偽りの星夜 ブーケトス"))[0].ev === "shleave", "墓地に置かれた時");
+ok(["無敵王剣 ギガハート", "銀河大剣 ガイハート", "熱血剣 レジェンドホーン"].every((n) => allyAtkWatchers(C(n))[0].steps[1].k === "afteratk"), "攻撃の後に龍解");
+{ const f = s1Watchers(C("光器左神サマソニア"))[0].f; ok(!matchFilter(f, C("神人類 ヨミ")) && matchFilter(f, C("極大左神 マックス")) && matchFilter(f, C("光器左神サマソニア")), "ゴッド・ノヴァ OMG"); }
+ok(allyAtkWatchers(C("ルルーク・紫玄・ルピア"))[0].steps[0].f.dyn.srcPower, "ルルーク：攻撃クリーチャーより小さい");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

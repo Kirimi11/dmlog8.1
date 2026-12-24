@@ -90,7 +90,7 @@ import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
-import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
+import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC, selThatGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
 import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
@@ -7492,7 +7492,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (d.myTurn && vs && vsTurnRef.current === "opp") return; // 中途半端の点検 28：自分のターン中だけ（薩摩の超人）
         if (/^攻撃している/.test(d.what || "") && !((vs ? vsTurnRef.current !== "opp" : true) && (s0.atkL || []).slice(-1)[0] === id)) return; // 中途半端の点検 28：「自分の攻撃しているクリーチャー」（メタルモグラ）
         if (d.f && !d.f.loose && Object.keys(d.f).length && !matchFilter(d.f, s0.cards[id].c, "battle")) return;
-        effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: id })), "bwin"));
+        effs.push(mkEff(w, wc.n, selThatGC(d.steps, id).map((y) => ({ ...y, src: w, that: id })), "bwin"));
       });
     });
     // 担当 a（2回目）：クロスギア・ウエポンの「これをクロスした（装備した）クリーチャーがバトルに勝った時」

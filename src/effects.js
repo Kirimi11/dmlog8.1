@@ -1,5 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
-import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC, stepGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
+import { outZoneGC, leaveSkipGC, hyperFGC, ordIfGC, normGC, shuuGC, fixEnterGC, stepGC, atkItGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { evoCondFC, redFC, reducersFC, ASK_FC_RX, fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
@@ -1138,6 +1138,7 @@ const num = (s) => {
 
 // 「コスト5以下の呪文」「光のクリーチャー」「《ボルシャック・ドラゴン》」「ドラゴン」などの条件
 export function parseFilter(phrase) {
+  if (/ゴッド・ノヴァ ?OMG/.test(phrase || "")) return { ...parseFilter(phrase.replace(/ゴッド・ノヴァ ?OMG/g, "ゴッド・ノヴァ")), omg: true }; // 全カード点検 gc：「ゴッド・ノヴァ」とは別の種族
   { const y = filterFC(phrase); if (y) return y; } // 全カード点検（src/fx/fc.js）
   { const y = filterFa(phrase, parseFilter); if (y) return y; } // 全カード点検 fa：「〜、または名前に《X》とあるカード」
   { const sm = String(phrase || "").match(/【SL-([A-Z]+)】/); if (sm) { const g = parseFilter(String(phrase).replace(sm[0], "").replace(/^の/, "")); return { ...g, soul: [...sm[1]] }; } } // ソウル（matchFilter で「X・ソウル」の行を見る）
@@ -1380,6 +1381,7 @@ export function matchFilter(f, c, zone) {
   if (zone === "battle") c = battleFace(c); // 担当 twin
   if (f.zCre && zone === "battle" && !String(c.t || "").includes("クリーチャー")) return false; // 担当 onikiri：「クリーチャーまたはシールド」のバトルゾーン側はクリーチャーだけ
   if (f.face && ((c._sw || c).b || []).length) return faceHits(f, c).length > 0;
+  if (f.omg && !(c.r || []).some((r) => /OMG/.test(r))) return false; // 全カード点検 gc
   if (f.loose) return true;
   if (f.anyF) return f.anyF.some((g) => matchFilter(g, c)); // 「A、またはB」
   if (f.soul && ![c, ...(c.b || [])].some((fc) => soulsOf(fc).some((x) => f.soul.includes(x)))) return false; // ソウル
@@ -5582,7 +5584,7 @@ export function allyAtkWatchers(card) {
     body = body.replace(/^それがそのターンはじめての攻撃であれば、/, () => ((first = true), ""));
     // 「それがそのターンN度目の〜による攻撃なら、」「それがそのターン最初の〜による攻撃でなければ、」（その攻撃の後、は攻撃する時に処理する：仮）
     let nth = null;
-    body = body.replace(/^それがそのターン(?:(\d+)度目|(最初))の([^、。]*?)による攻撃(なら|でなければ)、(?:その攻撃の後、)?/, (m0, n, first1, w2, how) => ((nth = { w: w2.replace(/^自分の/, ""), n: first1 ? 2 : +n, ge: !!first1 }), ""));
+    body = body.replace(/^それがそのターン(?:(\d+)度目|(最初))の([^、。]*?)による攻撃(なら|でなければ)、(?:その攻撃の後、)?/, (m0, n, first1, w2, how) => ((nth = { w: w2.replace(/^自分の/, ""), n: first1 ? 2 : +n, ge: !!first1, aft: /その攻撃の後、$/.test(m0) }), ""));
     const w = m[4].replace(/の$/, "");
     let f = w ? hyperFGC(noCr ? w : w + "クリーチャー", parseFilter) : {};
     const cond = w ? (noCr ? w : w + "クリーチャー") : "";
@@ -5631,9 +5633,10 @@ export function allyAtkWatchers(card) {
     flush();
     if (nth && steps.length) {
       const g = ++gid;
+      if (nth.aft) steps.forEach((y, i) => y.k === "flipself" && (steps[i] = { k: "afteratk", to: "flip", text: `その攻撃の後、${y.text || "裏返す"}` })); // 全カード点検 gc：ギガハート・ガイハート・レジェンドホーン（攻撃の後に龍解する）
       steps.splice(0, steps.length, { k: "if", c: { atkNth: nth.w, n: nth.n, ge: nth.ge }, text: `このターン${nth.n}度目${nth.ge ? "以降" : ""}の${nth.w}による攻撃なら`, g }, ...steps.map((x) => ({ ...x, ig: g })));
     }
-    if (steps.length) out.push({ text: l, once: !!(m[1] || m[2] || onceX), first, ...(first && /^\s*[<＜]アバレチェーン[>＞]/.test(l0) ? { abare: true } : {}), other: !!m[3], f, cond, steps }); // 並列 E：abare（アバレチェーン：ゴリオ・ブゴリ）
+    if (steps.length) out.push({ text: l, once: !!(m[1] || m[2] || onceX), first, ...(first && /^\s*[<＜]アバレチェーン[>＞]/.test(l0) ? { abare: true } : {}), other: !!m[3], f, cond, steps: atkItGC(steps) }); // 並列 E：abare（アバレチェーン：ゴリオ・ブゴリ）
   }
   return modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
 }

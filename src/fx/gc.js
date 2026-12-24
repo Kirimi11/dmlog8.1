@@ -92,6 +92,10 @@ const RULES_GC = [
   [/(^|\n)自分の(?:タマシードを使った時または呪文を唱えた時|タマシードまたは呪文を使った時)、/g, "$1自分の呪文またはタマシードを使った時、"],
   // 恐帝接続 ネロ・グウルピオ・堕天ノ黒帝 絶十：相手のクリーチャーがブロックした時の分
   [/(^|\n)相手のクリーチャーが攻撃またはブロックした時、([^\n]+)/g, "$1相手のクリーチャーが攻撃する時、$2\n相手のクリーチャーがブロックした時、$2"],
+  // エビデゴラス：何枚目を引いた時でも裏返っていた（「引いたカード」の条件として読んでいた）
+  [/自分がカードを引いた時、それがそのターン引く(\d+)枚目のカードであれば、/g, "自分が各ターンの$1枚目のカードを引いた時、"],
+  // マッケンナ：勝ったクリーチャーではなく、このクリーチャーがバトルしていた
+  [/バトルゾーンにある相手のクリーチャーを1体選んでもよい。そのクリーチャーと選んだクリーチャーをバトルさせる。/g, "【GCTHF】。"],
   // トテントンタン：マナゾーンに置く方しか選べなかった
   [/それを自分の手札またはマナゾーンに加えてもよい。/g, "【GCHM】。"],
   // トゥリナーツァッチ：相手が2枚捨てても引けた（1枚以下なら1枚も捨てない：公式Q&A 41168）
@@ -170,6 +174,7 @@ export function castHandGC(c, uFrom) {
 export function stepGC(s0) {
   const s = String(s0 || "").trim().replace(/。$/, "");
   if (s === "【GCHM】") return [{ k: "pick", from: "look", n: 1, upTo: false, may: true, to: "hand", alt: "mana", f: {}, cond: "手札またはマナゾーンに加えるカード" }];
+  if (s === "【GCTHF】") return [{ k: "selThat" }, { k: "oact", who: "me", zone: "battle", n: 1, upTo: true, may: true, to: "battle", fighter: "moved", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: "相手のクリーチャーを1体まで選び、バトルに勝ったクリーチャーとバトルさせる" }];
   if (s === "【GCODR】")
     return [{ k: "modes", n: 1, text: "相手がどちらかを選ぶ【OCH:0】", options: [
       { text: "手札を1枚捨てる", steps: [{ k: "oact", who: "opp", zone: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, tapf: null, cond: "手札", text: "相手は自身の手札を1枚選び、捨てる" }] },
@@ -184,3 +189,5 @@ export function anyDesGC(card, ds, pow) {
   return ds.filter((d) => d.self && d.other && d.destroy && d.what === "クリーチャー").map((d) =>
     d.steps.map((y) => (y.f && y.f.dynPmaxThat ? { ...y, f: { ...y.f, dynPmaxThat: undefined, pmax: pow == null ? 0 : pow + (y.f.dynPmaxThat.add || 0) } } : y)));
 }
+// bwinWatchers の手順の「その（バトルに勝った）クリーチャー」を選んだことにする（このあと fighter: moved）
+export const selThatGC = (steps, that) => steps.map((y) => (y.k === "selThat" ? { ...y, k: "selid", id: that } : y));
