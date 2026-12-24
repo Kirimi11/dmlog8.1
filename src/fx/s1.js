@@ -884,3 +884,5 @@ export function s1OppUse(s0, used, ctx) {
   });
   return out;
 }
+// 点検用（tools/sweep/datacheck.mjs）：その文をほかの読み方で処理しているか
+export const handledElsewhereS1 = (l) => handledElsewhere(l);
