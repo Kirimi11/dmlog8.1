@@ -36,7 +36,7 @@ ok(matchFilter(st("龍聖賢者グラン・ゼメキス", "creature")[0].f, C("�
 ok(["ゴッド・ガット", "ブータン転生", "漢のキズナ カツブードン", "死神の凶獣ベル・ヘル・デ・ジャクソン", "光彗星アステロイド・ルクサス", "ギャラクシー・ルピア"].every((n) => ["creature", "spell", "attack"].some((k) => st(n, k).some((x) => x.from === "deck" && x.ifPrev))), "払わなければ山札から選べない");
 ok(st("ギャラクシー・ルピア", "attack")[0].exact, "ギャラクシー・ルピア：3枚なければ使えない");
 { const s = st("ピーコック・ブレス", "spell").filter((x) => x.op === "a4tw"); ok(s.length === 2 && s[0].steps[0].c.hb.n === 6000 && condHB(s[0].steps[0].c.hb, { atk: { id: 1 } }, () => 7000) && !condHB(s[0].steps[0].c.hb, { atk: { id: 1 } }, () => 5000), "ピーコック・ブレス：攻撃する時のパワー"); }
-ok(st("聖帝カシオペア・ストーリー", "creature").filter((x) => x.k === "pick").map((x) => x.f.civ[0]).join("") === "光水闇火自然", "カシオペア：各文明1体まで");
+ok(st("聖帝カシオペア・ストーリー", "creature").some((x) => x.k === "pick" && x.n === 5 && x.difCiv), "カシオペア：各文明1体まで");
 { const f = st("弩闘×十王超ファイナルウォーズ!!!", "spell")[1].f; ok(matchFilter(f, C("∞龍 ゲンムエンペラー")) && !matchFilter(f, C("新世界王の権威")) && !matchFilter(f, C("ボルシャック・ドラゴン")), "ファイナルウォーズ：キングマスター"); }
 ok(matchFilter(st("タイピング＝タップ／「キミの最期の言葉、読むか？」", "attack")[1].f, C("タイピング＝タップ／「キミの最期の言葉、読むか？」")), "タイピング＝タップ：自分を出せる");
 { const c = C("ラ・ズーネヨマ・パンツァー／逆転のオーロラ"); const r = effectsOf(c, "spell").steps[0]; ok(r.from === "shield" && r.to === "mana", "逆転のオーロラ：シールドから"); }

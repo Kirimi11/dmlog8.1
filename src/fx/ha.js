@@ -40,16 +40,6 @@ export function sentHA(s0) {
   ] }];
   // 逆転のオーロラ：バトルゾーンのクリーチャーから選んでいた
   if (/^自分のシールドを好きな(?:数|枚数)、?(?:自分の)?マナゾーンに置く$/.test(s)) return [{ k: "pick", from: "shield", n: 99, upTo: true, may: true, to: "mana", bottom: false, tap: false, f: {}, cond: "自分のシールド" }];
-  // サイバー・K・ウォズレック：相手の墓地から選ぶ分は手で処理していた
-  if (s === "【A10:WOZ】") {
-    const own = (n) => [{ k: "pick", from: "grave", n, upTo: true, may: true, to: "cast", f: { type: "呪文", max: 3 }, cond: "コスト3以下の呪文" }, { k: "spellto", to: "deck", bottom: true, target: "it", now: true, text: "唱えた呪文を持ち主の山札の下に置く" }];
-    const opp = (n) => [{ k: "fxc7", op: "ocastg", n, bot: true, kmax: 3, text: `相手の墓地にあるコスト3以下の呪文を${n === 1 ? "1枚" : `${n}枚まで`}、コストを支払わずに唱える（その後、持ち主の山札の下へ）` }];
-    return [{ k: "modes", n: 1, rep: false, text: "コスト3以下の呪文を合計2枚まで、だれの墓地から選ぶか", options: [
-      { text: "自分の墓地から2枚まで唱える", steps: own(2) },
-      { text: "自分の墓地から1枚と、相手の墓地から1枚を唱える", steps: [...own(1), ...opp(1)] },
-      { text: "相手の墓地から2枚まで唱える", steps: opp(2) },
-    ] }];
-  }
   return null;
 }
 // 自分のクリーチャーを「タップしてもよい」：タップしているクリーチャーは選べない（タップした数を数えるカード・「そうしたら」のカードで、何もせずに得をしていた）

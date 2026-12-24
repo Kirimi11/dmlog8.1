@@ -8,7 +8,7 @@ const C = (n) => findCard(n);
 const st = (n, k) => { const r = effectsOf(C(n), k); return (r && r.steps) || []; };
 const by = (a, k) => a.filter((x) => x.k === k);
 // ---- A2-09 ----
-for (const n of ["弾丸のリュウセイ・リボルバー", "未知なる弾丸 リュウセイ"]) ok(st(n, "creature")[0].keep === true && st(n, "creature")[0].n === 6, `${n}：選んだ6枚を残す`);
+for (const n of ["弾丸のリュウセイ・リボルバー", "未知なる弾丸 リュウセイ"]) ok((st(n, "creature")[0].keep === true || st(n, "creature")[0].to === "keep") && st(n, "creature")[0].n === 6, `${n}：選んだ6枚を残す`);
 ok(!matchFilter(parseFilter("クリーチャー以外のカード"), C("ボルシャック・ドラゴン")) && matchFilter(parseFilter("クリーチャー以外のカード"), C("ホーリー・スパーク")), "クリーチャー以外のカード");
 ok(st("暴座の羊駱駝", "creature")[1].up === true && st("守護大帝 ストーンゴルド", "attack")[0].up === true, "表向きのままシールドに");
 // ---- A2-10 ----
@@ -27,7 +27,7 @@ ok(by(st("護蓮妖精ミスティーナ", "attack"), "grant")[0].kws.some((k) =
 { const x = st("サイバー・K・ウォズレック／ウォズレックの審問", "creature")[0]; ok(x.k === "modes" && x.options[2].steps[0].op === "ocastg" && x.options[2].steps[0].kmax === 3, "ウォズレック：相手の墓地からも"); }
 ok(st("音奏 シャンタン", "creature")[0].tapf === "untapped", "タップしてもよい：アンタップしているものだけ");
 // ---- A2-12 ----
-for (const [n, k] of [["オニオン・リング", "creature"], ["メガブースト・チュリス／「ぶっ飛び特攻ッス!」", "spell"]]) ok(st(n, k)[0].keep === true, `${n}：選んだ方を残す`);
+for (const [n, k] of [["オニオン・リング", "creature"], ["メガブースト・チュリス／「ぶっ飛び特攻ッス!」", "spell"]]) ok(st(n, k)[0].keep === true || st(n, k)[0].to === "keep", `${n}：選んだ方を残す`);
 ok(by(st("天体かんそ君", "creature"), "pick").map((x) => x.to + !!x.bottom).join() === "manafalse,decktrue" && st("天体かんそ君", "creature").at(-1).k === "rest", "天体かんそ君");
 { const o = st("超機動罠 デンジャデオン／地獄極楽トラップ黙示録", "spell").find((x) => x.k === "modes").options; ok(o[0].steps[0].zone === "battle" && o[1].steps[0].zone === "shield" && !o[1].steps[0].f.type, "黙示録：クリーチャーかシールド"); }
 ok(by(st("悪魔世界の激流", "spell"), "grant").map((x) => /相手に選ばれない$/.test(x.text) + "" + /は攻撃されない$/.test(x.text)).join() === "truefalse,falsetrue", "激流：選ばれない・攻撃されない");
