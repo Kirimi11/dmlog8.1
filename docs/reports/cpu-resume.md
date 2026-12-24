@@ -34,4 +34,4 @@
 
 ## 公開する人へ
 - 土台は claude/cpu-real（74a0edc）に trigger-sweep-2 のパッチ 0010〜0025 を全部当てたもの。この枝を出せば、パッチは当て直さなくてよい。
-- claude/cpu-teach-entries とは DeckAnalysis.jsx・SoloPlay.jsx で触る所が違うはずだが、合わせる時に確かめる。
+- claude/cpu-teach-entries が触るのは src/BattleRecord.jsx だけなので、この枝とはぶつからない。
