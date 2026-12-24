@@ -70,7 +70,7 @@ await tick(800);
 if (SA().vsTurn !== "me") { L("A is not first"); process.exit(4); }
 let KN = 0;
 const mkC = (n, extra = {}) => ({ n, c: withText(n), tap: false, up: true, under: [], bt: 0, ...extra });
-const W = "予言者クルト", BIG = "激竜王", BLK = "アクア・シューター", ATK = "A・ザラシー", SPL = "ガード・グリップ";
+const MID = process.env.MID || "A・ザラシー", W = "予言者クルト", BIG = "激竜王", BLK = "アクア・シューター", ATK = "A・ザラシー", SPL = "ガード・グリップ";
 const fresh = (S, add) => S().change("点検：盤面を作り直す", (s) => {
   const cards = {}; const z = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [], abyss: [] };
   const put = (zone, n, extra) => { const P = w.__dmlogSweepPut; if (n === "__X") { cards[X] = { id: X, n: P.card.n, c: P.card, tap: false, up: true, under: [], bt: 0, ...extra }; z[zone].push(X); return X; } const id = `k${++KN}`; cards[id] = { id, ...mkC(n, extra) }; z[zone].push(id); return id; };
@@ -127,6 +127,7 @@ const T = [
   ["oPut", /召喚以外の方法で|コストを支払わずに(?:バトルゾーンに)?出た時|相手のクリーチャーが(?:バトルゾーンに)?出た時|相手がクリーチャーを(?:バトルゾーンに)?出した時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", ATK); }); await tick(300); const h = SA().live.current.z.hand[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(h, { to: "battle", from: "hand" })); } }; }],
   ["oSpell", /相手が呪文を唱えた時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(300); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
   ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(300); return { ...{}, go: () => { SA().draw(1); } }; }],
+  ["bpow", /バトルしている相手(?:の)?クリーチャーのパワーを/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", MID, { tap: true }); }); const b = await waitSnap(SA, MID); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === MID))); } }; }],
   ["oDes", /相手のクリーチャーが破壊された時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); p("battle", W); }); await fresh(SB, (p) => { p("battle", "__X"); p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
 ];
 const names = process.env.NAMESFILE ? JSON.parse(fs.readFileSync(process.env.NAMESFILE, "utf8")) : String(process.env.NAMES || "").split(",").filter(Boolean);
@@ -156,6 +157,7 @@ for (const n of names.slice(FROM, TO)) {
       const ok = await settle(o);
       await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      if (key === "bpow") { const LB = SB().live.current; r.t[key] = LB.z.grave.some((g) => LB.cards[g] && LB.cards[g].n === MID) && SA().live.current.z.battle.includes(X) ? 1 : 0; } // パワーを下げて勝てたか（バトルの計算の中で処理するので、待機の数では見ない）
       { const L0 = (side === "A" ? SA : SB)().live.current; const zn = Object.keys(L0.z).find((z) => L0.z[z].includes(X)) || "gone"; (r.z = r.z || {})[key] = zn + (L0.cards[X] && L0.cards[X].tap ? ":tap" : ""); }
       if (process.env.LOGS) (r.l = r.l || {})[key] = [(w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`), SA().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), SB().hist.entries.slice(-6).map((e) => e.label.slice(0, 70)), w.__dmlogVsMsgs, (() => { try { const e = (side === "A" ? SA : SB)().effFor(X, "unblk"); return e ? e.steps.map((y) => y.k) : null; } catch (er) { return String(er.message); } })(), (side === "A" ? SA : SB)().live.current.z.battle];
       if (!ok && !(await drain())) (r.stuck = r.stuck || {})[key] = [...btns(A.el).slice(-6), "/", ...btns(B.el).slice(-6)];
