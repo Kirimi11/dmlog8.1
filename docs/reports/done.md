@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
+- 12-24 画面なしで本物の対戦を回す道具（src/headless・tools/headless/bench.mjs・scenes.mjs・tune.mjs）と、提案1件「カードの決まりをきちんと使う」（flag cost・swap・first・fxsel。src/cpuSwap.js・cpuModes.js。288試合で161勝126敗）。《クイーン・ルピア》の身代わりが終わらない不具合も直した。くわしくは reports/cpu-real.md
+
 ## 持ち主の条件（claude/owner-latest・本番済み 12-24）
 - 12-24 持ち主だけの画面（届いた報告・パスワードを変える）は、いつもいちばん新しいパスワード機能を開いた端末だけに出す。機能の一覧を src/unlockList.js の1か所にまとめた（足すだけで条件が移る。テスト owner-latest）。
 
