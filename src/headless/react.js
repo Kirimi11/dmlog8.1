@@ -69,7 +69,9 @@ function flush() {
 const runFx = (e) => { try { const r = e.f(); e.un = typeof r === "function" ? r : null; } catch (x) { env.onError(x); } };
 const runUn = (e) => { if (e.un) { const u = e.un; e.un = null; try { u(); } catch (x) { env.onError(x); } } };
 let refs = [], unPassive = [];
+let host0 = null; // 今の画面のいちばん上（探した結果を使い回す目印を進める）
 function commit() {
+  if (host0) host0.$ver = (host0.$ver || 0) + 1;
   const L = layout; layout = [];
   for (const e of L) runUn(e);
   const R = refs; refs = [];
@@ -239,6 +241,7 @@ function unmount(i) {
   if (unPassive.length && !passive.length) passive.push({ i: { dead: true }, un: null });
 }
 export function createRoot(host) {
+  host0 = host;
   return {
     render(el) {
       const run = () => { flushing = true; try { host.kids = reconcile(host, host.kids, el); commit(); } catch (e) { env.onError(e); } finally { flushing = false; } sched = 0; flush(); };
@@ -247,6 +250,8 @@ export function createRoot(host) {
     unmount() { for (const k of host.kids) unmount(k); host.kids = NOKIDS; runPassive(); },
   };
 }
+// 前の対戦の残りを消す（同じ部品で次の対戦を始める前に）
+export const reset = () => { dirty.clear(); passive = []; layout = []; refs = []; unPassive = []; sched = 0; flushing = false; };
 export const Children = { toArray: (c) => (Array.isArray(c) ? c.flat(9) : [c]).filter((x) => x != null && typeof x !== "boolean"), map: (c, f) => Children.toArray(c).map(f), forEach: (c, f) => Children.toArray(c).forEach(f), count: (c) => Children.toArray(c).length, only: (c) => c };
 export const cloneElement = (e, p, ...k) => createElement(e.type, { key: e.key, ...e.props, ...p }, ...(k.length ? k : e.props.children !== undefined ? [].concat(e.props.children) : []));
 const React = { Fragment, Suspense, StrictMode, createElement, isValidElement, Component, PureComponent: Component, lazy, memo, forwardRef, useState, useReducer, useRef, useMemo, useCallback, useEffect, useLayoutEffect, useInsertionEffect, useDeferredValue, useId, useContext, createContext, useSyncExternalStore, startTransition, Children, cloneElement };

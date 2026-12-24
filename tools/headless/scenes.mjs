@@ -33,7 +33,7 @@ if (process.env.SCENE) {
       const a = A(), b = B(), act = sc.foe ? b : a;
       if (!staged) {
         if (act.me && act.st.turn === 1 && !act.busy && act.st.z.hand.length) {
-          for (const k of ["a", "b"]) { const m = S[k].m || (S[k].m = await S[k].load("cards.jsx")); const f = (nm) => m.findCard(m.cardsNow(), nm), p = k === "a" ? sc.me : sc.opp; S[k].w.__dmlogCpuSet("場面を並べた", (s) => put(s, f, k, { turn: (k === "a") === !sc.foe ? sc.turn : sc.turn - (sc.foe ? 0 : 1), ...p })); }
+          for (const k of ["a", "b"]) { const m = S[k].m || (S[k].m = S[k].e); const f = (nm) => m.findCard(m.cardsNow(), nm), p = k === "a" ? sc.me : sc.opp; S[k].w.__dmlogCpuSet("場面を並べた", (s) => put(s, f, k, { turn: (k === "a") === !sc.foe ? sc.turn : sc.turn - (sc.foe ? 0 : 1), ...p })); }
           staged = C.now + 1;
         }
         return false;

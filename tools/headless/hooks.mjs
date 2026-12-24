@@ -14,7 +14,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const { NAMES } = await import(new URL("../../src/headless/dom.js", import.meta.url));
 let ts = null;
 const tsc = () => (ts = ts || createRequire(import.meta.url)(process.env.TSC || [path.join(ROOT, "node_modules/typescript/lib/typescript.js"), path.join(process.execPath, "../../lib/node_modules/typescript/lib/typescript.js")].find((f) => fs.existsSync(f))));
-const VER = "v3" + crypto.createHash("md5").update(NAMES.join()).digest("hex").slice(0, 6);
+const VER = "v4" + crypto.createHash("md5").update(NAMES.join()).digest("hex").slice(0, 6);
 const compile = (file) => {
   const src = fs.readFileSync(file, "utf8");
   const h = crypto.createHash("md5").update(VER + file + "\0" + src).digest("hex");
@@ -23,6 +23,7 @@ const compile = (file) => {
   let s = src;
   if (file.endsWith(".jsx")) { const T = tsc(); s = T.transpileModule(src, { fileName: file, compilerOptions: { target: T.ScriptTarget.ESNext, module: T.ModuleKind.ESNext, jsx: T.JsxEmit.ReactJSX, allowJs: true, verbatimModuleSyntax: true, removeComments: true } }).outputText; }
   s = s.replace(/import\.meta\.env/g, '({BASE_URL:"/",PROD:true,DEV:false,MODE:"production"})');
+  if (/headless\/(react|dom)\.js$/.test(file)) { fs.writeFileSync(f, s); return s; } // この2つは画面の側の部品なので入れかえない
   const use = NAMES.filter((n) => new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(s) && !new RegExp(`^(?:export )?(?:const|let|var|function|class) ${n}\\b`, "m").test(s));
   s = `const {${use.join(",")}}=${"globalThis"}.__scr[new URL(import.meta.url).searchParams.get("s")];` + s;
   if (use.includes("globalThis")) s = s.replace("=globalThis.__scr", "=(0,eval)('globalThis').__scr");
@@ -35,11 +36,11 @@ const H = new URL("../../src/headless/", import.meta.url).href;
 registerHooks({
   resolve(spec, ctx, next) {
     const s = /[?&]s=(\w+)/.exec(ctx.parentURL || "");
-    if (spec === "react" || spec === "react/jsx-runtime" || spec === "react-dom/client") return { url: H + "react.js", shortCircuit: true, format: "module" };
+    if (spec === "react" || spec === "react/jsx-runtime" || spec === "react-dom/client") return { url: H + "react.js" + (s ? `?s=${s[1]}` : ""), shortCircuit: true, format: "module" };
     if (spec === "lucide-react" || spec === "recharts") return { url: H + `stub.js?m=${spec}&k=${encodeURIComponent(ctx.parentURL || "")}`, shortCircuit: true, format: "module" };
     if (s && /^\.{1,2}\//.test(spec) && !/[?]/.test(spec)) {
       const u = new URL(spec, ctx.parentURL);
-      if (u.pathname.startsWith(SRC) && !u.pathname.startsWith(SRC + "headless/")) return { url: u.origin === "null" ? `file://${u.pathname}?s=${s[1]}` : u.href, shortCircuit: true, format: "module" };
+      if (u.pathname.startsWith(SRC)) return { url: u.origin === "null" ? `file://${u.pathname}?s=${s[1]}` : u.href, shortCircuit: true, format: "module" };
     }
     return next(spec, ctx);
   },

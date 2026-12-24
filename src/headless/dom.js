@@ -35,6 +35,9 @@ const hit1 = (e, p) => {
   return true;
 };
 const matches = (e, sel) => sel.some((ps) => { let j = ps.length - 1; if (!hit1(e, ps[j])) return false; let p = e.parentElement; for (j--; j >= 0; j--) { while (p && !hit1(p, ps[j])) p = p.parentElement; if (!p) return false; p = p.parentElement; } return true; });
+// 同じ画面のままなら、前に探した結果を使う（CPU は同じボタンを何度も探す）。画面が描き直されると root.$ver が進む
+const QC = new WeakMap();
+const cached = (root, s, f) => { if (root.$ver === undefined) return f(); let m = QC.get(root); if (!m || m.v !== root.$ver) QC.set(root, (m = { v: root.$ver, q: new Map() })); let r = m.q.get(s); if (r === undefined) m.q.set(s, (r = f())); return r; };
 const queryAll = (root, s) => { const sel = parseSel(s), out = []; walk(root, (e) => { if (matches(e, sel)) out.push(e); return false; }); return out; };
 const query = (root, s) => { const sel = parseSel(s); return walk(root, (e) => matches(e, sel)); };
 
@@ -138,11 +141,12 @@ export function makeWindow(o) {
   const w = new Target();
   const body = new El("body");
   body.$root = true;
+  body.$ver = 0;
   const html = new El("html");
   const doc = new Target();
   Object.assign(doc, {
     body, documentElement: html, head: new El("head"), visibilityState: "visible", hidden: false, activeElement: body, cookie: "", readyState: "complete", title: "",
-    createElement: (t) => new El(t), createTextNode: (t) => ({ text: t, kids: [] }), querySelector: (s) => query(body, s), querySelectorAll: (s) => queryAll(body, s),
+    createElement: (t) => new El(t), createTextNode: (t) => ({ text: t, kids: [] }), querySelector: (s) => cached(body, "1" + s, () => query(body, s)), querySelectorAll: (s) => cached(body, s, () => queryAll(body, s)).slice(),
     getElementById: (id) => walk(body, (e) => e.props.id === id), elementFromPoint: () => null, execCommand: () => false, dispatchEvent: (e) => (doc.emit(e), true),
   });
   class Ev { constructor(t, d) { this.type = t; Object.assign(this, d); } preventDefault() {} stopPropagation() {} }

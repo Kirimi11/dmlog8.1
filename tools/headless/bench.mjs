@@ -2,6 +2,7 @@
 //   node tools/headless/bench.mjs --table --seeds 4            今のCPUどうしの総当たり（デッキごとの勝率）。1組×先攻2通り×seeds
 //   node tools/headless/bench.mjs --test '{"real":1}' --seeds 4 強化（dmlog_cpu_flags）を入れたCPU 対 今のCPU。同じ組・同じ種・同じ先攻で、デッキを入れかえて2試合ずつ（デッキの差は打ち消される）
 //   --base '{"x":1}'  くらべる相手のほうの強化　--decks 名前,名前  --opp 名前,名前  --seed 1（種の始まり）  --jobs 4  --look 0（簡単な先読みなし）  --out ファイル  --replay <id>
+//   --rec 盤面を残す　--hook 仕組み.mjs　--hookopt JSON　--chunk 9（1つの Node で続けて打つ数）　--append 前の結果に足す
 // 誤差のめやす：400試合で±4.9%、800で±3.5%、1600で±2.5%（95%）。
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -18,11 +19,10 @@ export const benchDecks = () => {
 const OUT = opt("out", "/tmp/bench.jsonl");
 const D = benchDecks();
 const pick = (s) => (s ? s.split(",").map((n) => D.find((d) => d.name.includes(n)) || (() => { throw new Error("デッキがない：" + n); })()) : D);
-let jobs = [];
-if (opt("replay")) { const l = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.job && x.job.id === opt("replay")).pop(); jobs = [{ ...l.job, full: 1 }]; }
+let jobs = [], only = null;
+if (opt("replay")) { const l = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.job && x.job.id === opt("replay")).pop(); jobs = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.ch === l.ch).sort((x, y) => x.k - y.k).map((x) => x.job); only = l.job.id; }
 else {
   const A = pick(opt("decks")), B = pick(opt("opp") || opt("decks")), s0 = +opt("seed", 1), n = +opt("seeds", 2), fl = opt("test") ? JSON.parse(opt("test")) : null, bf = opt("base") ? JSON.parse(opt("base")) : null;
-  const extra = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}) };
   const seen = new Set();
   const st = (f) => (f ? { storage: { dmlog_cpu_flags: f } } : {});
   let k = 0;
@@ -31,23 +31,26 @@ else {
     if (a === b || seen.has(id)) continue;
     seen.add(id);
     const seed = s * 1000 + (++k % 1000);
-    if (!fl) for (const first of ["a", "b"]) jobs.push({ id: `${s}x${k}${first}`, seed, first, a, b, ...extra });
-    else { const first = (s + k) % 2 ? "a" : "b"; jobs.push({ id: `${s}x${k}p`, seed, first, a: { ...a, ...st(fl), t: 1 }, b: { ...b, ...st(bf) }, ...extra }, { id: `${s}x${k}q`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(fl), t: 1 }, ...extra }); }
+    if (!fl) for (const first of ["a", "b"]) jobs.push({ id: `${s}x${k}${first}`, seed, first, a, b });
+    else { const first = (s + k) % 2 ? "a" : "b"; jobs.push({ id: `${s}x${k}p`, seed, first, a: { ...a, ...st(fl), t: 1 }, b: { ...b, ...st(bf) } }, { id: `${s}x${k}q`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(fl), t: 1 } }); }
   }
 }
-const run = (job) => new Promise((ok) => {
-  const p = spawn(process.execPath, ["--max-old-space-size=2500", path.join(HERE, "one.mjs")], { env: { ...process.env, JOB: JSON.stringify(job) }, stdio: ["ignore", "pipe", "pipe"] });
-  let so = "", se = "";
-  const kill = setTimeout(() => p.kill("SIGKILL"), (job.maxWall || 300) * 1000 + 30000);
-  p.stdout.on("data", (d) => (so += d));
+const s0c = has("append") && fs.existsSync(OUT) ? 1 + Math.max(-1, ...fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).ch || 0)) : 0;
+const OPT = { ...(opt("look") === "0" ? { look: false } : {}), ...(opt("hook") ? { hook: path.resolve(opt("hook")) } : {}), ...(opt("hookopt") ? { ho: JSON.parse(opt("hookopt")) } : {}), ...(has("rec") ? { rec: 1 } : {}), ...(only ? { only } : {}) };
+const run = (list, on) => new Promise((ok) => {
+  const p = spawn(process.execPath, ["--max-old-space-size=3000", path.join(HERE, "one.mjs")], { env: { ...process.env, JOBS: JSON.stringify(list), OPT: JSON.stringify(OPT) }, stdio: ["ignore", "pipe", "pipe"] });
+  let so = "", se = "", k = 0;
+  p.stdout.on("data", (d) => { so += d; let i; while ((i = so.indexOf("\n")) >= 0) { const l = so.slice(0, i); so = so.slice(i + 1); if (l.startsWith("RESULT ")) { on(JSON.parse(l.slice(7)), k++); beat(); } } });
   p.stderr.on("data", (d) => (se = (se + d).slice(-1500)));
-  p.on("exit", (c) => { clearTimeout(kill); const m = /\nRESULT (.*)\n/.exec(so); ok(m ? JSON.parse(m[1]) : { id: job.id, a: job.a.name, b: job.b.name, why: c === null ? "固まり" : "落ちた", errs: [{ m: se }] }); });
+  let t = null; const beat = () => { clearTimeout(t); t = setTimeout(() => p.kill("SIGKILL"), 400000); }; beat();
+  p.on("exit", (c) => { clearTimeout(t); if (!only && k < list.length) { on({ id: list[k].id, a: list[k].a.name, b: list[k].b.name, why: c === null ? "固まり" : "落ちた", errs: [{ m: se }] }, k); const rest = list.slice(k + 1); if (rest.length) return run(rest, (r, i) => on(r, k + 1 + i)).then(ok); } ok(); });
 });
 const t0 = Date.now(), res = [], fout = fs.createWriteStream(OUT, { flags: opt("replay") || has("append") ? "a" : "w" });
+const CH = +opt("chunk", 9), chunks = only ? [jobs] : Array.from({ length: Math.ceil(jobs.length / CH) }, (_, i) => jobs.slice(i * CH, (i + 1) * CH));
 let nx = 0;
-await Promise.all(Array.from({ length: Math.min(+opt("jobs", 4), jobs.length) }, async () => { while (nx < jobs.length) { const j = jobs[nx++], r = await run(j); res.push({ ...r, job: j }); fout.write(JSON.stringify({ ...r, job: j }) + "\n"); } }));
+await Promise.all(Array.from({ length: Math.min(+opt("jobs", 4), chunks.length) }, async () => { while (nx < chunks.length) { const c = nx++; await run(chunks[c], (r, k) => { const o = { ...r, ch: s0c + c, k, job: chunks[c][k] }; res.push(o); if (!only) fout.write(JSON.stringify(o) + "\n"); }); } }));
 fout.end();
-if (opt("replay")) console.log(JSON.stringify({ ...res[0], job: undefined }, null, 1));
+if (opt("replay")) console.log(JSON.stringify({ ...res.pop(), job: undefined, rec: undefined }, null, 1));
 else report(res);
 function report(res) {
   const dec = res.filter((r) => r.why === "決着"), bad = res.filter((r) => r.why !== "決着"), er = res.filter((r) => (r.errs || []).length);
