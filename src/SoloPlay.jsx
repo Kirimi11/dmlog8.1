@@ -56,7 +56,7 @@ import { AutoMarks, UseTag } from "./PlayMarks.jsx";
 import { MarkChips, MarkList, oppMarks } from "./BattleMarks.jsx";
 import { mark, markBg, KW_ABBR } from "./markDefs.js"; // 12-24：印の色・名前・意味は全部ここから
 import MarkGuide, { openMarkGuide } from "./MarkGuide.jsx"; // 12-24：マーク解説 // 12-24：混み合ったカードの印
-import { ArtCard, ART_H, DuelArrow, EffStack, ChooseTop, ChooseBar, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
+import { DuelArrow, EffStack, ChooseTop, ChooseBar, BigPlay, ShieldArt, UpCount, ZonePulse, SideRing, wholeHit } from "./DuelBoard.jsx";
 import { fitRows, rowWidth, lines as rowsOf, GAP as BZ_GAP, ROW_GAP as BZ_ROW } from "./battleRows.js"; // 12-24：バトルゾーンの2段
 import { markOf, replOf } from "./markText.js"; // 12-24：自動で選んだ印・使える回数と時間の印・「かわりに」の知らせ
 import { roomKey, vsJoin, vsSendMsg, vsSendSnap, vsRestart, vsPoll, VS_ERR } from "./versus.js";
@@ -677,7 +677,7 @@ function WideCard({ card, width, ...rest }) {
 // 攻撃・ブロックの丸いボタン。12-24：混み合っている時（tight）は、押せる広さはそのままで、見える丸だけ小さくして角へ寄せる（カードの名前と絵を隠さない）
 const actBtn = (bg, tight) => ({ position: "absolute", right: tight ? -5 : -4, top: tight ? -9 : -6, zIndex: 4, width: tight ? 28 : 26, height: tight ? 28 : 26, lineHeight: 1, padding: 0, cursor: "pointer", touchAction: "manipulation", ...(tight ? { border: "none", background: "transparent", display: "flex", justifyContent: "flex-end", alignItems: "flex-start" } : { borderRadius: 13, border: "2px solid #fff", background: bg, color: "#fff", fontSize: 13, boxShadow: "0 1px 4px rgba(0,0,0,.35)" }) });
 const actDot = (bg) => ({ width: 19, height: 19, boxSizing: "border-box", borderRadius: 10, border: "1.5px solid #fff", background: bg, color: "#fff", fontSize: 10, lineHeight: "16px", textAlign: "center", boxShadow: "0 1px 3px rgba(0,0,0,.35)" });
-function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power, stat, glow, art = null /* 12-24：横画面の場のカード（絵だけ・大きいパワー。タップは暗くする）{ cost, ring } */, shArt /* 表向きのシールドを絵で */, chips = null /* 12-24：短い印の一覧（渡した時は、カードの上の字の印を出さない） */, tight }) {
+function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, style, mark, tag, onAttack, onBlock, power, stat, glow, shArt /* 表向きのシールドを絵で */, chips = null /* 12-24：短い印の一覧（渡した時は、カードの上の字の印を出さない） */, tight }) {
   // 横向きのカード（フィールド・フォートレスなど）は横長に置く（タップすると縦になる）
   const land = useLandscape(field ? card.c : null) && !!field && !back && card.up;
   const w = land ? Math.round(w0 * 1.4) : w0;
@@ -685,20 +685,6 @@ function PlayCard({ cid, field, card, w: w0, onPointerDown, back, dragging, styl
   const inner = back || !card.up ? <CardBack w={w} /> : shArt ? <ShieldArt card={card.c} name={card.n} img={card.art} w={w} /> : <CardImage card={card.c} name={card.n} img={card.art} width={w} wide={land} />;
   const n = (card.under || []).length;
   const g = GLOW[glow];
-  if (art) {
-    const bk = back || !card.up, pw = bk || !card.c || !card.c.p ? null : stat ? stat.power : String(card.c.p);
-    return (
-      <div className="dmCard" data-cid={cid} onPointerDown={onPointerDown} onDragStart={(e) => e.preventDefault()} title={bk ? undefined : card.n} style={{ position: "relative", flexShrink: 0, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", opacity: dragging ? 0.6 : glow === "dim" ? 0.3 : 1, transition: "opacity .2s, translate .15s", ...style }}>
-        <ArtCard card={card.c} name={card.n} img={card.art} w={w0} back={bk} tap={card.tap} glow={glow} ring={(stat && stat.srcState && { on: "#2fbf62", unk: "#d9a441" }[stat.srcState]) || (art.can ? markBg("can") : null)} power={pw} up={!!stat && stat.power > stat.base} cost={art.cost} sick={art.sick} breaks={stat ? stat.breaks : 0} breaksUp={stat && stat.breaksUp} chips={chips} mark={mark}>
-          {(onAttack || onBlock) && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); (onAttack || onBlock)(); }} aria-label={`${card.n}で${onAttack ? "攻撃" : "ブロック"}`} style={{ position: "absolute", left: "50%", top: w0 < 60 ? -13 : -12, transform: "translateX(-50%)", zIndex: 4, width: Math.min(44, Math.round(w0 * 0.52)), height: w0 < 60 ? 28 : 34, padding: 0, border: "none", background: "transparent", cursor: "pointer", touchAction: "manipulation", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
-              <span style={{ ...actDot(markBg(onAttack ? "atk" : "blk")), ...(w0 < 60 ? {} : { width: 24, height: 24, borderRadius: 12, fontSize: 12.5, lineHeight: "21px" }) }}>{onAttack ? "⚔" : "🛡"}</span>
-            </button>
-          )}
-        </ArtCard>
-      </div>
-    );
-  }
   return (
     <div
       className="dmCard"
@@ -1079,7 +1065,7 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
  // 464：このターン、相手のクリーチャーは可能なら攻撃する（邪竜 フレイム＝グレイス）
  // 担当 常在2：mcT＝期間つき（次の自分のターンのはじめまで：自分のターンの数が進むまで）
     // nc：クリーチャーではないカード（フィールド・フォートレス・禁断の鼓動・零龍星雲など）。攻撃されず、バトルせず、クリーチャーとして選ばれない
-    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(room.sk && room.sk.includes(id) ? { sk: 1 } : {}) /* 12-24：出たばかり（相手の画面の白い輪だけに使う） */, ...(c(id).up && c(id).art ? { art: c(id).art } : {}) /* 選んだ絵柄（相手の画面でも同じ絵柄にする） */, ...(c(id).fort != null ? { ft: 1 } : {}) /* 全カード点検 hd：シールドを要塞化している城 */, ...(c(id).cross != null ? { xc: 1 } : {}) /* 中途半端の点検 3：クロスしているクロスギア */, ...(c(id).up && isLinked(st, id) ? { gl: linkGrp(st, id).size } : {}) /* 中途半端の点検 C：リンクしているゴッド（罰神オルフェ） */, ...(st.z.battle.some((g) => c(g) && c(g).cross === id) ? { xd: 1 } : {}) /* 中途半端の点検 28：クロスギアをクロスされたクリーチャー（超魂ブレイズ） */, ...(c(id).up && (st.tmp || []).some((t) => t.id === id && (t.kws || []).some((k) => /クリーチャーが出(?:た|る)時、/.test(k))) ? { gk: (st.tmp || []).filter((t) => t.id === id).flatMap((t) => (t.kws || []).filter((k) => /クリーチャーが出(?:た|る)時、/.test(k))) } : {}) /* 続き17：効果で得た「相手のクリーチャーが出た時」（真悠のI） */, ...(c(id).lockBy ? { lk: c(id).lockBy } : {}) /* 続き12 */, ...(c(id).up && c(id).declN ? { dn: c(id).declN } : {}) /* 464：地のぬし コイザムライ（そのクリーチャーと両方ある間、攻撃もブロックもできない） */, ...(crossBmax(st, id, true) != null ? { nam: crossBmax(st, id, true) } : {}) /* 担当 常在2：パワーN以下のクリーチャーに攻撃されない（クロスギア） */, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...((st.tmp || []).some((t) => t.id === id && /アンタップしていても）$/.test(t.text || "")) ? { ua: 1 } : {}) /* 常在2：アンタップしていても攻撃される */, ...(nsel(id) || (isLinked(st, id) && hasLine(id, /このクリーチャーがリンクしていて、相手が自分のクリーチャーを選ぶ時、このクリーチャーを選ぶことはできない/)) /* 常在2：魔光神レオパルドII世 */ || (st.tmp || []).some((t) => t.id === id && /相手に選ばれない/.test(t.text || "")) /* 常在2：このターン、相手に選ばれない（慈愛の守護者キュップルンなど） */ ? { ns: 1 } : {}), ...tnx(id), ...condNs(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && !sIg(c(id)) && (() => { const ma = mArmSelfP1(c(id).c, manaCivOf(st)); return !!(ma && ma.on && ma.noAtk); })() ? { na: 1 } : {}) /* 中途半端の点検 C：マナ武装で「攻撃されない」（熱血龍 マスター・セブン） */, ...((st.tmp || []).some((t) => t.id === id && /(?:は|すべて)、?攻撃されない/.test(t.text || "") && !/自分は攻撃されない/.test(t.text || "")) ? { na: 1 } : {}) /* 451：効果で得た「攻撃されない」（超次元シャチホコ・ホールなど） */, ...(c(id).up && c(id).sf != null && st.z.shield.includes(c(id).sf) && /(?:^|\n)\s*SF\s*[−\-]\s*このクリーチャーは攻撃されない/.test(String((c(id).c && c(id).c.e) || "").normalize("NFKC")) ? { na: 1 } : {}) /* 436：隠れんぼの達人コンコーン（シールド・フォース中は攻撃されない） */, ...((c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !sIg(c(id))) || (c(id).up && c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test(f.t || "")) && noTapAll(st)) ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), ...(!(c(id).seal || []).length && sIg(c(id)) ? { sl: 1, ig: 1 } : {}) /* 12-24：名前を選んで能力を無視（エモーショナル・ハードコア） */, u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
+    battle: st.z.battle.map((id) => ({ n: c(id).up ? c(id).n : null, tap: !!c(id).tap, ...(c(id).up && c(id).art ? { art: c(id).art } : {}) /* 選んだ絵柄（相手の画面でも同じ絵柄にする） */, ...(c(id).fort != null ? { ft: 1 } : {}) /* 全カード点検 hd：シールドを要塞化している城 */, ...(c(id).cross != null ? { xc: 1 } : {}) /* 中途半端の点検 3：クロスしているクロスギア */, ...(c(id).up && isLinked(st, id) ? { gl: linkGrp(st, id).size } : {}) /* 中途半端の点検 C：リンクしているゴッド（罰神オルフェ） */, ...(st.z.battle.some((g) => c(g) && c(g).cross === id) ? { xd: 1 } : {}) /* 中途半端の点検 28：クロスギアをクロスされたクリーチャー（超魂ブレイズ） */, ...(c(id).up && (st.tmp || []).some((t) => t.id === id && (t.kws || []).some((k) => /クリーチャーが出(?:た|る)時、/.test(k))) ? { gk: (st.tmp || []).filter((t) => t.id === id).flatMap((t) => (t.kws || []).filter((k) => /クリーチャーが出(?:た|る)時、/.test(k))) } : {}) /* 続き17：効果で得た「相手のクリーチャーが出た時」（真悠のI） */, ...(c(id).lockBy ? { lk: c(id).lockBy } : {}) /* 続き12 */, ...(c(id).up && c(id).declN ? { dn: c(id).declN } : {}) /* 464：地のぬし コイザムライ（そのクリーチャーと両方ある間、攻撃もブロックもできない） */, ...(crossBmax(st, id, true) != null ? { nam: crossBmax(st, id, true) } : {}) /* 担当 常在2：パワーN以下のクリーチャーに攻撃されない（クロスギア） */, ...(c(id).up && c(id).c && ![c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test((f && f.t) || "")) ? { nc: 1 } : {}), ...((st.tmp || []).some((t) => t.id === id && /アンタップしていても）$/.test(t.text || "")) ? { ua: 1 } : {}) /* 常在2：アンタップしていても攻撃される */, ...(nsel(id) || (isLinked(st, id) && hasLine(id, /このクリーチャーがリンクしていて、相手が自分のクリーチャーを選ぶ時、このクリーチャーを選ぶことはできない/)) /* 常在2：魔光神レオパルドII世 */ || (st.tmp || []).some((t) => t.id === id && /相手に選ばれない/.test(t.text || "")) /* 常在2：このターン、相手に選ばれない（慈愛の守護者キュップルンなど） */ ? { ns: 1 } : {}), ...tnx(id), ...condNs(id), ...(prio(id) ? { pr: 1 } : {}), ...(lu(id) ? { lu: lu(id) } : {}), ...(c(id).jd ? { ns: 1, na: 1 } : {}), ...(c(id).up && c(id).c && !sIg(c(id)) && (() => { const ma = mArmSelfP1(c(id).c, manaCivOf(st)); return !!(ma && ma.on && ma.noAtk); })() ? { na: 1 } : {}) /* 中途半端の点検 C：マナ武装で「攻撃されない」（熱血龍 マスター・セブン） */, ...((st.tmp || []).some((t) => t.id === id && /(?:は|すべて)、?攻撃されない/.test(t.text || "") && !/自分は攻撃されない/.test(t.text || "")) ? { na: 1 } : {}) /* 451：効果で得た「攻撃されない」（超次元シャチホコ・ホールなど） */, ...(c(id).up && c(id).sf != null && st.z.shield.includes(c(id).sf) && /(?:^|\n)\s*SF\s*[−\-]\s*このクリーチャーは攻撃されない/.test(String((c(id).c && c(id).c.e) || "").normalize("NFKC")) ? { na: 1 } : {}) /* 436：隠れんぼの達人コンコーン（シールド・フォース中は攻撃されない） */, ...((c(id).up && c(id).c && /(?:^|\n)\s*相手は、?このクリーチャーをタップ(?:できない|することはできない)/.test(String(c(id).c.e || "").normalize("NFKC")) && !sIg(c(id))) || (c(id).up && c(id).c && [c(id).c, ...(c(id).c.b || [])].some((f) => /クリーチャー/.test(f.t || "")) && noTapAll(st)) ? { nt: 1 } : {}) /* 担当 常在2：不屈のウレックス（相手の効果でタップされない） */, ...(st.z.battle.some((w) => c(w).cross === id && c(w).up && c(w).c && /(?:^|\n)\s*これを装備したクリーチャーは、?攻撃されない/.test(String(c(w).c.e || "").normalize("NFKC"))) ? { qa: 1 } : {}) /* 担当 常在2：装備先は攻撃されない（爆熱剣 バトライ刃） */, ...(st.atk && st.atk.id === id ? { atkg: 1 } : {}) /* 担当 silent：いま攻撃しているクリーチャー（相手の「攻撃している相手のクリーチャーを破壊する」で選ぶ） */, ...(noAtkLeft(c(id), st, igOfS(st, id)) ? { nk: 1 } : {}) /* 担当 gstrike：このターン攻撃できない（相手の画面に印を出す）。担当 redzone：無視できるなら出さない */, ...((c(id).seal || []).length ? { ns: 1, na: 1, sl: c(id).seal.length } : {}), ...(!(c(id).seal || []).length && sIg(c(id)) ? { sl: 1, ig: 1 } : {}) /* 12-24：名前を選んで能力を無視（エモーショナル・ハードコア） */, u: (c(id).under || []).length, ...(c(id).up && (c(id).under || []).length ? { un: c(id).under.map((u) => (c(u).up === false ? null : c(u).n)) /* 担当 hunt4：裏向きで下にあるカード（OMGデッキ進化など）の名前は送らない */ } : {}), ...(exo.of[id] ? { ex: exo.of[id].k } : {}), ...(c(id).hy ? { hy: 1 } : {}), ...(bs[id] && c(id).up ? { p: bs[id].power, b: bs[id].breaks } : {}), ...(c(id).aura != null && st.z.battle.includes(c(id).aura) ? { au: st.z.battle.indexOf(c(id).aura) } : {}) })), // au：付いているクリーチャーの位置（オーラ）
     mana: st.z.mana.map((id) => ({ n: c(id).n, tap: !!c(id).tap, ...(c(id).up === false ? { dn: 1 } : {}) /* 464：裏向き（ワスプメリサ） */ })),
     grave: st.z.grave.map((id) => c(id).n),
     shield: st.z.shield.map((id) => (c(id).up ? c(id).n : null)),
@@ -1967,7 +1953,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const r = vsSnapRef.current;
     clearTimeout(r.timer);
     r.timer = setTimeout(() => {
-      const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), sk: st.z.battle.filter((b) => st.cards[b].bt === st.turn && sickRing(b)), oi: openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !sIg(st.cards[b])).map((b) => st.cards[b].c), ((oppSnap && oppSnap.battle) || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null))), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
+      const snap = vsSnapOf(st, hist, deckName, { ot: !!vs && vsTurnRef.current === "opp", rd: vsReady && vsPhase === "lobby", g: gameNo, ph: vsPhase, bs: boardStats(st), oi: openInfo(st.z.battle.filter((b) => st.cards[b].up && st.cards[b].c && !sIg(st.cards[b])).map((b) => st.cards[b].c), ((oppSnap && oppSnap.battle) || []).map((b) => (b && b.n && cardDb ? findCard(cardDb, b.n) : null))), os: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : null, rvs: rvSeen, dl: vsPhase === "lobby" && roomRec.length > 0 ? (rows || []).map((x) => [x.n, x.q, cardZone(x.c) === "main" ? 1 : 0]) : undefined }); // デッキリストは対戦が終わって記録の画面になってから
       const key = JSON.stringify(snap);
       if (key === r.last) return;
       r.last = key;
@@ -7281,8 +7267,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const k = kwsOf(id);
     return !k.has("スピードアタッカー");
   };
-  // 12-24：出たばかりで、このターンはまだ攻撃できないクリーチャー（横画面の白い輪。見せるだけ）
-  const sickRing = (id) => { const c = st.cards[id]; return !!c && c.bt === st.turn && c.up !== false && !(vs && vsTurnRef.current === "opp") && !sIg(c) && !!c.c && isCreature(c.c) && sickOf(id) && !plHaste(id) && !mfNow(id) && !chrisD(id).cre && !chrisD(id).pl; };
   // ⚔ボタンを出す：アンタップしていて召喚酔いでないクリーチャー（攻撃中・効果の処理中・複数選択中は出さない）
   // 自分にかかっている行動の制限（相手のカードのものを含む）。読み取れる「できない」を、実際の行動で止める
   // 担当 silent：条件つきの制限（「自分のターン中、相手は〜」「自分のシールドが1枚もなければ、相手は〜」「革命0−〜」）の条件を、書いたカードの持ち主から見て調べる。
@@ -18630,7 +18614,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     );
     const cards0 = o.battle.filter((b) => !(typeof b.au === "number" && o.battle[b.au]));
     const auN = o.battle.length - cards0.length;
-    const oFit = yoko ? fitRows({ ratio: duel ? ART_H : 1.4, widths: (w) => cards0.map((b, i) => (b.tap && !duel ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(26, Math.min(shortH ? (duel ? 96 : 84) : 118, Math.floor((landSz.oh - (duel ? 14 : 10)) / (duel ? ART_H : 1.4)))), avail: landSz.w - 18, room: landSz.oh, pad: duel ? 14 : 8, strict: true }) : null;
+    const oFit = yoko ? fitRows({ widths: (w) => cards0.map((b, i) => (b.tap ? Math.round(w * 1.4) : w) + (i < auN ? Math.max(22, Math.round(w * 0.5)) + 3 : 0)), base: Math.max(26, Math.min(shortH ? 84 : 118, Math.floor((landSz.oh - 10) / 1.4))), avail: landSz.w - 18, room: landSz.oh, pad: 8, strict: true }) : null;
     const ow = yoko ? oFit.w : wide && shortH ? 32 : vp.h >= 780 || wide ? 42 : 38;
     const thinking = vsTurn === "opp";
     const inline = wide && shortH && !yoko;
@@ -18751,26 +18735,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                 {o.battle.map((x, j) => (isRit(x) ? <div key={j} data-oppc={j}><WideCard card={oppCard(x.n)} name={x.n} width={Math.round(ow * 0.45)} onClick={() => onZoom({ c: oppCard(x.n), n: x.n })} /></div> : null))}
               </div>
             );
-            if (duel) {
-              const pick = oppHi && oppHi.cands.has(i), gl = czDark && !oppHi ? (b.atkg || (st.oppAtk && !o.battle.some((q) => q.atkg) && b.n === st.oppAtk.by) ? undefined : "dim") : oppHi ? (oppHi.sel.has(i) ? "on" : pick ? "cand" : "dim") : on ? "on" : tgt && drag.tg && drag.tg.cr.has(i) ? "cand" : undefined;
-              return [
-                <div key={"b" + i} data-oppc={i} className="dmCard" title={b.n || undefined} {...tapHold(() => (pick ? oppHi.toggle(i) : c && oppZoom(c, b)), c && (() => onZoom({ c, n: b.n, img: b.art })))} style={{ position: "relative", cursor: "pointer", opacity: gl === "dim" || (tgt && drag.tg && !drag.tg.cr.has(i)) ? 0.35 : 1, transition: "opacity .15s", touchAction: "manipulation", WebkitTouchCallout: "none" }}>
-                  <ArtCard card={c} name={b.n} img={b.art} w={ow} back={!c} tap={b.tap} glow={gl} ring={b.atkg ? "#ff5a45" : null} power={c && c.p && !b.nc ? (typeof b.p === "number" ? b.p : c.p) : null} up={!!c && typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0)} cost={c ? costOf(c) : null} sick={!!b.sk && vsTurn === "opp"} breaks={typeof b.b === "number" ? b.b : 0} chips={oppMk(b).filter((m) => !/^brk/.test(m.k))} />
-                </div>,
-                auraEl,
-                ritEl,
-              ];
-            }
+            // 12-24：横画面では、選べる・狙える相手を光らせ、ほかを暗くする。長押しで大きく見る
+            const pick = duel && oppHi && oppHi.cands.has(i), aim = duel && tgt && drag.tg;
+            const gl = !duel ? undefined : czDark && !oppHi ? (b.atkg || (st.oppAtk && !o.battle.some((q) => q.atkg) && b.n === st.oppAtk.by) ? undefined : "dim") : oppHi ? (oppHi.sel.has(i) ? "on" : pick ? "cand" : "dim") : on ? "on" : aim ? (aim.cr.has(i) ? "cand" : "dim") : undefined;
             return [
-              <div key={"b" + i} data-oppc={i} className="dmCard" style={{ position: "relative", borderRadius: 4, boxShadow: on ? "0 0 0 3px #e0533d, 0 0 14px rgba(224,83,61,.8)" : tgt ? "0 0 0 2px rgba(224,83,61,.55)" : "none", transition: "box-shadow .15s" }}>
-                <div style={{ transform: b.tap ? "rotate(90deg)" : "none", margin: b.tap ? `0 ${(ow * 0.2) | 0}px` : 0, flexShrink: 0, transition: "transform .25s ease" }}>{c ? <WideCard card={c} name={b.n} width={ow} onClick={() => oppZoom(c, b)} /> : <CardBack w={ow} />}</div>
+              <div key={"b" + i} data-oppc={i} className="dmCard" {...(duel ? tapHold(() => (pick ? oppHi.toggle(i) : c && oppZoom(c, b)), c && (() => onZoom({ c, n: b.n, img: b.art }))) : {})} style={{ position: "relative", borderRadius: 4, ...(duel ? { cursor: "pointer", touchAction: "manipulation", WebkitTouchCallout: "none", opacity: gl === "dim" ? 0.35 : 1 } : {}), boxShadow: duel ? "none" : on ? "0 0 0 3px #e0533d, 0 0 14px rgba(224,83,61,.8)" : tgt ? "0 0 0 2px rgba(224,83,61,.55)" : "none", transition: "box-shadow .15s" }}>
+                <div style={{ ...(duel ? { position: "relative" } : {}), transform: b.tap ? "rotate(90deg)" : "none", margin: b.tap ? `0 ${(ow * 0.2) | 0}px` : 0, flexShrink: 0, transition: "transform .25s ease" }}>{c ? <WideCard card={c} name={b.n} width={ow} onClick={duel ? undefined : () => oppZoom(c, b)} /> : <CardBack w={ow} />}{GLOW[gl] && <span style={{ position: "absolute", inset: -1, zIndex: 1, borderRadius: Math.max(4, ow / 12), pointerEvents: "none", ...GLOW[gl] }} />}</div>
                 {c && c.p && !b.nc && <span style={{ position: "absolute", left: "50%", bottom: b.tap ? Math.round(ow * 0.2) + 1 : 3, transform: "translateX(-50%)", padding: "0 3px", borderRadius: 5, background: typeof b.p === "number" && b.p > (parseInt(String(c.p).replace(/[^\d]/g, ""), 10) || 0) ? "rgba(30,120,60,.92)" : "rgba(20,20,30,.82)", color: "#fff", fontSize: 9, fontWeight: 800, pointerEvents: "none" }}>{typeof b.p === "number" ? b.p : c.p}</span>}
                 {oppChips(b) ? <MarkChips list={oppChips(b)} w={ow} tap={false} bottom={b.tap ? Math.round(ow * 0.2) + 16 : 17} /> : <>
                 {typeof b.b === "number" && b.b >= 2 && <span style={{ position: "absolute", left: -4, top: "38%", padding: "0 3px", borderRadius: 6, background: "#2b2a33", color: "#fff", border: "1px solid #fff", fontSize: 8.5, fontWeight: 800, pointerEvents: "none" }}>{b.b >= 99 ? "全" : `×${b.b}`}</span>}
                 {b.hy ? <span style={{ position: "absolute", bottom: -4, right: -4, zIndex: 3, padding: "0 3px", borderRadius: 6, background: "linear-gradient(135deg,#e0457b,#f2a33a)", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff" }}>ハイパー</span> : null}
                 {b.nk && vsTurn === "opp" ? <span data-oppnoatk={i} title="このターン攻撃できない" style={{ position: "absolute", left: "50%", top: "30%", transform: "translateX(-50%)", zIndex: 3, padding: "0 3px", borderRadius: 6, background: "#7a2230", color: "#fff", fontSize: 8, fontWeight: 800, border: "1px solid #fff", whiteSpace: "nowrap", pointerEvents: "none" }}>攻撃できない</span> : null /* 担当 gstrike */}
                 {b.u > 0 && (
-                  <span onClick={() => b.un && setOppUnder({ n: b.n, un: b.un })} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
+                  <span onClick={(e) => { if (duel) e.stopPropagation(); if (b.un) setOppUnder({ n: b.n, un: b.un }); }} style={{ position: "absolute", top: -4, right: -4, fontSize: 9, background: P.text, color: P.bg, borderRadius: 6, padding: "0 4px", cursor: b.un ? "pointer" : "default" }}>
                     +{b.u}
                   </span>
                 )}
@@ -18837,11 +18814,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const rits = zmId != null ? st.z.battle.filter((id) => st.cards[id].up && /零龍星雲/.test((st.cards[id].c && st.cards[id].c.t) || "")) : [];
     const ids = st.z.battle.filter((id) => !rits.includes(id) && !auraHidden.has(id));
     const avail = yoko ? landSz.w - 16 : fieldW - 16;
-    const ratio = duel ? ART_H : 1.4;
-    const base = yoko ? Math.max(26, Math.min(shortH ? (duel ? 104 : 92) : 130, Math.floor((landSz.h - (duel ? 16 : 10)) / ratio))) : wide ? (shortH ? 44 : Math.round(Math.min(96, Math.max(56, vp.h * 0.1)))) : Math.round(Math.min(84, Math.max(52, vp.h * 0.078)));
+    const base = yoko ? Math.max(26, Math.min(shortH ? 92 : 130, Math.floor((landSz.h - 10) / 1.4))) : wide ? (shortH ? 44 : Math.round(Math.min(96, Math.max(56, vp.h * 0.1)))) : Math.round(Math.min(84, Math.max(52, vp.h * 0.078)));
     // 12-24：1列で大きく置けない時は、小さくせずに2段に分ける（並べ方の決まりは battleRows.js）
-    const widths = (w) => ids.map((id) => { const c = st.cards[id], land = c.up && c.c && /フィールド|フォートレス|零龍星雲/.test(c.c.t || ""); return (!duel && !!c.tap !== land ? Math.round(w * 1.4) : w) + (auraList(id).length ? auraW(w) + 2 : 0) + (id === zmId && rits.length ? Math.round(w * 0.9) + 8 : 0); });
-    const fit = fitRows(yoko ? { widths, base, avail, room: landSz.h, pad: duel ? 16 : 10, strict: true, ratio } : { widths, base, avail, room: bzRoom });
+    const widths = (w) => ids.map((id) => { const c = st.cards[id], land = c.up && c.c && /フィールド|フォートレス|零龍星雲/.test(c.c.t || ""); return (!!c.tap !== land ? Math.round(w * 1.4) : w) + (auraList(id).length ? auraW(w) + 2 : 0) + (id === zmId && rits.length ? Math.round(w * 0.9) + 8 : 0); });
+    const fit = fitRows(yoko ? { widths, base, avail, room: landSz.h, pad: 10, strict: true } : { widths, base, avail, room: bzRoom });
     const bw = fit.w, tight = fit.rows > 1 || bw < 50;
     const ritW = Math.round(bw * 0.45);
     return (
@@ -18857,8 +18833,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <div style={{ display: "flex", gap: BZ_GAP, flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: BZ_ROW, ...(fit.rows > 1 ? { width: fit.max + 1, maxWidth: "100%", margin: "0 auto" } : {}) }}>
           {ids.map((id) => [
             <div key={id} style={{ position: "relative" }}>
-              <PlayCard field card={st.cards[id]} w={bw} art={duel ? { cost: costOf(st.cards[id].c), can: !pickHi && canAttack(id), sick: sickRing(id) } : null} power stat={statFor(id)} chips={duel ? marksFor(id).filter((m) => !/^brk/.test(m.k)) : chipsFor(id, tight)} tight={tight} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} glow={hiOf(id, "battle")} />
-              {duel || chipsFor(id, tight) ? null : bzTags(id)}
+              <PlayCard field card={st.cards[id]} w={bw} power stat={statFor(id)} chips={chipsFor(id, tight)} tight={tight} cid={id} onPointerDown={startDrag(id)} dragging={drag && drag.id === id && !(drag.tg && arrowOn(drag))} tag={fxTag(id)} mark={multi ? multi.indexOf(id) + 1 : 0} onAttack={canAttack(id) ? () => attack(id, sickOf(id) && !plHaste(id) ? "creature" : "player") : null} onBlock={canBlock(id) ? () => block(id) : null} glow={hiOf(id, "battle") || (duel && !pickHi && canAttack(id) ? "can" : undefined)} />
+              {chipsFor(id, tight) ? null : bzTags(id)}
             </div>,
             auraStack(id, bw),
             id === zmId && rits.length > 0 && (
@@ -19184,7 +19160,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     "@keyframes dmSlideK{0%{opacity:0;transform:translateX(60px)}12%{opacity:1;transform:translateX(0)}84%{opacity:1;transform:translateX(-6px)}100%{opacity:0;transform:translateX(-50px)}}" +
     "@keyframes dmCardInK{0%{opacity:0;transform:translateX(-50px) rotate(-8deg) scale(.8)}14%{opacity:1;transform:translateX(0) rotate(-4deg) scale(1)}100%{opacity:1;transform:rotate(-4deg)}}" +
     "@keyframes dmShineK{0%{transform:translateX(-120%)}40%,100%{transform:translateX(320%)}}" +
-    "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmSickK{to{stroke-dashoffset:-100}}.dmSick{animation:dmSickK 5s linear infinite}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear infinite}" +
+    "@keyframes dmBigK{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.04)}20%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9)}}@keyframes dmZpK{0%{opacity:0}15%{opacity:1}55%{opacity:.85}100%{opacity:0}}.dmZp{opacity:0;animation:dmZpK .95s ease-out 1 both}@keyframes dmRunK{from{stroke-dashoffset:0}to{stroke-dashoffset:-150}}@keyframes dmFlowK{to{stroke-dashoffset:-32}}.dmFlow{animation:dmFlowK .7s linear infinite}" +
     "@keyframes dmRevealK{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}";
   // カードの移動の演出：前の位置から新しい位置へ弧を描いて飛び、行き先の色で光り、着いたところに波紋が広がる。
   // 表裏が変わるとき（シールド・山札へ／から）は途中で裏返る。元に戻す・まとめて大量に動くときは出さない

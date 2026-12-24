@@ -7,7 +7,7 @@ const keys = Object.keys(MARKS), src = ["src/SoloPlay.jsx", "src/BattleMarks.jsx
 ok(keys.every((k) => MARKS[k].l && MARKS[k].t && MARKS[k].g && MARKS[k].bg), "どの印にも、名前・意味・見出し・色がある");
 const used = new Set([...src.matchAll(/\bmark(?:Bg|Def)?\(([^)]*)\)/g)].flatMap((m) => [...m[1].split(", {")[0].matchAll(/"([a-z]+)"/g)].map((x) => x[1])));
 ok(used.size > 15 && [...used].every((k) => MARKS[k]), `カードに出している印（${used.size}種類）が全部、一覧にある${[...used].filter((k) => !MARKS[k]).join()}`);
-const other = { power: /stat\.power > stat\.base/, powerup: /↑/, cand: /cand: \{ boxShadow: "0 0 0 2px #ffd34d/, on: /on: \{ boxShadow: "0 0 0 3px #ff6a3d/, zone: /zone: \{ boxShadow: "0 0 0 2px #2fd3a0/, num: /mark > 0 && \(/, give: /2\.5px solid #2fbf62/, shex: /EXライフ` : undefined\}/ };
+const other = { can: /can: \{ boxShadow: "inset 0 0 0 2px #35d07f/, power: /stat\.power > stat\.base/, powerup: /↑/, cand: /cand: \{ boxShadow: "0 0 0 2px #ffd34d/, on: /on: \{ boxShadow: "0 0 0 3px #ff6a3d/, zone: /zone: \{ boxShadow: "0 0 0 2px #2fd3a0/, num: /mark > 0 && \(/, give: /2\.5px solid #2fbf62/, shex: /EXライフ` : undefined\}/ };
 const lost = keys.filter((k) => !used.has(k) && !(other[k] && other[k].test(src)));
 ok(!lost.length, `解説だけにあって、画面に出ない印がない${lost.length ? "：" + lost.join() : ""}`);
 ok(!/L\.push\(\{\s*k:/.test(src), "印の中身を、一覧を通さずに直に書いていない");
