@@ -3345,9 +3345,10 @@ export function parseSentence2(s, ctx) {
   }
   // 担当 常在2：「自分または相手のシールド1つをブレイクする」（「獅福」の頂 ライオネル・クローネ）
   {
-    const bm = String(s).match(/^自分または相手のシールド(?:を)?(\d+)つ(?:を)?ブレイクする。?$/);
+    // 12-24 ユーザーの決まり：「自分や相手などの書き方がない場合はお互いを指している」→「シールドを1つブレイクする」（サケビ・ポエムシャウターの呪文側）も自分か相手のどちらかを選ぶ
+    const bm = String(s).match(/^(?:自分または相手の)?シールド(?:を)?(\d+)つ(?:を)?ブレイクする。?$/);
     if (bm) {
-      const mine = parseSentence2(`自分のシールドを${bm[1]}つブレイクする。`, ctx);
+      const mine = parseSentence2(`自分のシールドを${bm[1]}つブレイクする。`, ctx).map((x) => (x.k === "pick" && x.from === "shield" && x.to === "hand" ? { ...x, brk: true, cond: x.cond || "ブレイクする自分のシールド" } : x)); // 12-24：自分のシールドもブレイク（手札に加え、S・トリガーを使える）
       const theirs = parseSentence2(`相手のシールドを${bm[1]}つブレイクする。`, ctx);
       if (mine.length && theirs.length && ![...mine, ...theirs].some((x) => x.k === "manual" || x.k === "opp" || x.k === "note")) return [{ k: "modes", n: 1, text: "どちらのシールドをブレイクするか選ぶ", options: [{ text: "自分のシールド", steps: mine }, { text: "相手のシールド", steps: theirs }] }];
     }
