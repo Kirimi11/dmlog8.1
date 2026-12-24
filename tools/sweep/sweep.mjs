@@ -35,7 +35,7 @@ let CUR = "";
 let X = "x0"; // 点検するカードの id（カードごとに変える：前のカードの残りの効果を数えないように）
 let XN = 0;
 process.on("uncaughtException", (e) => { if (process.env.DBG) { try { const f = w.__dmlogSweep.fxRef.current; process.stderr.write(`CRASH fx=${f && f.name} i=${f && f.i} wait=${JSON.stringify((f && f.wait) || []).slice(0, 800)}\n`); } catch { /* なし */ } } errs.push(`uncaught(${CUR}): ${String((e && e.stack) || e).split("\n").slice(0, 3).join(" ").slice(0, 300)}`); });
-w.__dmlogSweepOn = true;
+w.__dmlogSweepOn = true; if (process.env.DBGE) w.__dbgE = [];
 w.__histMax = 4;
 const { run, act } = await import(process.env.BUNDLE);
 const cards = JSON.parse(fs.readFileSync(path.join(pub, "cards.json"), "utf8"));
@@ -63,6 +63,20 @@ for (let i = 0; i < +(process.env.SHIELDS || 5); i++) base.shield.push(mk(FILL[i
 for (let i = 0; i < 2; i++) base.grave.push(mk(FILL[i]));
 for (let i = 0; i < 2; i++) base.battle.push(mk(FILL[i + 2], { bt: 1 }));
 const spellId = mk(SPELL);
+const hcr = mk(FILL[4]);
+// 担当 tsweep：「自分のドラゴンが出た時」などの点検用に、その言葉に合うクリーチャー（文のないものを先に）を選ぶ
+const CIVS = ["光", "水", "闇", "火", "自然"];
+const pickFill = (word) => {
+  const w0 = String(word || "").replace(/・クリーチャー$/, "");
+  const cand = list.filter((c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b);
+  const civ = CIVS.find((v) => new RegExp(`^${v}の(?:クリーチャー)?$`).test(w0));
+  const fit = (c) => (w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
+  const hits = cand.filter(fit);
+  const plain = hits.filter((c) => !String((texts[c.n] || [""])[0]).trim());
+  const c = plain[0] || hits.find((c) => !/出た時|破壊|攻撃する時|離れた時/.test(String((texts[c.n] || [""])[0]))) || null;
+  return c ? withText(c.n) : null;
+};
+let HCRC = null; // この点検で使う「ほかのクリーチャー」（なければ自然の文なし） // 手札のクリーチャー（ほかのカードがきっかけの点検で召喚する）
 const klt = mk(FILL[0]); // 光のクリーチャー（与える能力の点検用）
 const reset = async (card, zone, extra = {}) => {
   await act(async () => { S().setF(null); S().clearUI(); });
@@ -72,12 +86,17 @@ const reset = async (card, zone, extra = {}) => {
       s.z = JSON.parse(JSON.stringify(base));
       if (zone === "deckTop") s.z.deck.unshift(X);
       else if (zone) s.z[zone].push(X);
-      s.z.hand.push(spellId);
-      s.turn = 3; s.atk = null; s.oppAtk = null; s.tmp = []; s.opp = 5; s.win = 0;
+      s.z.hand.push(spellId, hcr);
+      if (HCRC) { s.cards[hcr] = { ...s.cards[hcr], n: HCRC.n, c: HCRC }; s.cards[base.battle[0]] = { ...s.cards[base.battle[0]], n: HCRC.n, c: HCRC }; }
+      // 前のカードで残った数え（このターンの攻撃の数・引いた数・出た数など）を消す：盤面の入れ物を作り直す
+      for (const k0 of Object.keys(s)) if (!["cards", "z"].includes(k0)) delete s[k0];
+      Object.assign(s, { turn: 3, first: true, lookFrom: null, lookUp: true, opp: 5, win: 0, tmp: [], atk: null, oppAtk: null });
     });
     await sleep(5);
   });
   await act(async () => { S().setF(null); });
+  // 盤面を作り直したこと自体で「出た時」などが働き、「各ターンに1度」を使ってしまうので、その記録と待ちの効果を消す
+  try { S().onceRef.current.clear(); S().pendRef.current = []; } catch { /* なし */ }
   w.__dmlogSweepLog = [];
   w.__dmlogSweepSeen = new Set();
 };
@@ -86,12 +105,14 @@ const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || 1e9);
 const names = (process.env.NAMES ? process.env.NAMES.split(",") : JSON.parse(fs.readFileSync(process.env.NAMESFILE || path.join(REPO, "tools/sweep/names.json"), "utf8"))).slice(FROM, TO);
 const out = fs.createWriteStream(process.env.OUT || "/tmp/sweep.jsonl");
 const isSp = (c) => [c, ...(c.b || [])].some((f) => /呪文/.test(f.t || "")) && ![c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
+const allTx2 = (c) => [c, ...(c.b || [])].map((f) => f.e || "").join("\n");
 const isCr = (c) => [c].some((f) => /クリーチャー|^タマシード$/.test(f.t || "")); // タマシードも出た時を持つので同じに試す
 const t0 = Date.now();
 for (const n of names) {
   const card = withText(n);
   CUR = n;
   X = `x${++XN}`;
+  HCRC = null;
   if (!card) continue;
   const r = { n, t: {} };
   const LOGS = {};
@@ -118,6 +139,8 @@ for (const n of names) {
         r.t[key] = count(mode || cmode);
         (r.u = r.u || {})[key] = bt.textContent.trim().slice(0, 12);
       }
+      if (process.env.LOGS) LOGS[key + "_z"] = Object.entries(S().live.current.z).filter(([k1, v]) => v.includes(hcr)).map(([k1]) => k1).join() + "/" + Object.entries(S().live.current.z).filter(([k1, v]) => v.includes(X)).map(([k1]) => k1).join();
+      if (process.env.LOGS) LOGS[key] = (w.__dmlogSweepLog || []).map((e) => `${e.src === X ? "X" : e.src}:${e.kind}:${(e.name || "").slice(0, 8)}`);
       if (r.t[key] < exp && !/^mekSpell/.test(key)) (r.b = r.b || {})[key] = [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => t && !BTN0.has(t)).slice(0, 8);
       // 効果の途中で唱えた呪文は、その場で元の効果に手順として入る（新しい効果にはならない）：入った手順の数で見る
       if (/^mekSpell/.test(key) && r.t[key] === 0 && pickX.ins != null) r.t[key] = pickX.ins > 0 ? 1 : pickX.ins === 0 ? 0 : "ended";
@@ -132,8 +155,11 @@ for (const n of names) {
   };
   const pickX = async () => { pickX.ins = null; for (let i = 0; i < 8; i++) { const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i]; if (process.env.DBG) process.stderr.write(`pickX ${i} ${f ? f.name + ":" + f.i + ":" + (st && st.k) + " wait" + (f.wait || []).length : "nofx"} look=${JSON.stringify(S().live.current.z.look)}\n`); if (st && st.k === "pick") { const k0 = f.key, n0 = f.steps.length; await act(async () => { S().fxDo([X]); await sleep(20); }); { const g = S().fxRef.current; pickX.ins = g && g.key === k0 ? g.steps.length - n0 : -1; } await tick(30); if (process.env.DBG) { const g = S().fxRef.current; process.stderr.write(`after ${g ? g.name + ":" + g.i + ":" + (g.steps[g.i] && g.steps[g.i].k) + " wait" + (g.wait || []).map((e) => e.name + "/" + e.kind) : "nofx"} zones x=${Object.entries(S().live.current.z).filter(([k, v]) => v.includes(X)).map(([k]) => k)} log=${JSON.stringify(w.__dmlogSweepLog)}\n`); } return; } await tick(15); } };
   const ONLY = process.env.ONLY || ""; // turn：ターンの終わり・はじめだけ（あとから足した点検）
-  if (isCr(card) && !ONLY) {
+  if (isCr(card) && (!ONLY || ONLY === "summon")) {
     if (!evo) await tryT("summon", "hand", "creature", () => S().useCard(X, "battle", "creature"));
+    // 「召喚によって出た時」だけのもの：召喚の前には読めた能力に数えられないので、文の数で見る（担当 tsweep・足した型）
+    const sumL = allTx2(card).replace(/（[^）]*）/g, "").split("\n").filter((l) => /このクリーチャーが召喚によって(?:バトルゾーンに)?出た時/.test(l)).length;
+    if (!evo && sumL && !("summon" in r.t)) await tryT("summonS", "hand", null, () => S().useCard(X, "battle", "creature"), null, null, "creature", sumL);
     if (!evo) await tryT("mek", "deckTop", "creature", mek("battle"), null, pickX);
     await tryT("put", "hand", "creature", () => { const ef = S().selfPutOut(X, { to: "battle", from: "hand" }); S().queue(ef); });
     await tryT("attack", "battle", "attack", () => S().attack(X, "player"));
@@ -177,17 +203,39 @@ for (const n of names) {
   // ターンの終わり・はじめ（自分のターン）：場にいるこのカードの「自分のターンの終わりに」「自分のターンのはじめに」
   const allTx = [card, ...(card.b || [])].map((f) => f.e || "").join("\n");
   const turnEnd = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/.test(allTx), turnStart = /(?:^|\n)(?:[^\n。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/.test(allTx);
-  if (isCr(card) && (turnEnd || turnStart)) {
+  if (isCr(card) && (turnEnd || turnStart) && ONLY !== "more") {
     const nl = (re) => allTx.split("\n").map((l) => l.replace(/^[^、。\s]{1,8}[−-]/, "")).filter((l) => re.test(l) && !/アンタップしない|アンタップされない|アンタップできない/.test(l)).length; // 「覚醒−」なども数える。「アンタップしない」は誘発ではない
     if (turnEnd) await tryT("tend", "battle", null, () => S().endTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンの終わりに|自分のターンの終わりに|ターンの終わりに)/));
     await tick(800); // ターンの終わりのあとの自動の進み（次のターンのドローなど）が終わるのを待ってから盤面を作り直す
     if (turnStart) await tryT("tstart", "battle", null, () => S().nextTurn(), null, null, "*", nl(/^(?:[^。]{0,12}、)?(?:各ターンのはじめに|自分のターンのはじめに|ターンのはじめに)/));
   }
-  if (isCr(card) && (turnEnd || turnStart)) await tick(800);
+  if (isCr(card) && (turnEnd || turnStart) && ONLY !== "more") await tick(800);
+  // 担当 tsweep（12-24 足した型）：ほかのカードがきっかけ・引いた時・場以外に置かれた時・シールドを離れた時・タップした時。ONLY=more のときだけ
+  if (ONLY === "more") {
+    const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "")); // 説明の（〜）は除く
+    const nm = (re) => ls.filter((l) => re.test(l) && !/相手の|相手が/.test(l.split(re)[0] || "")).length;
+    // 主語が「自分の（他の）〜」：クリーチャー以外（ドラゴン・水のクリーチャー・多色クリーチャーなど）は、合うクリーチャーを選んで使う
+    const SUBJ = ls.map((l) => (l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
+    HCRC = SUBJ ? pickFill(SUBJ) : null;
+    if (SUBJ && !HCRC) r.t.filler = "untest";
+    const OWN = HCRC ? `自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "自分の(?:他の)?クリーチャー";
+    const ev = [
+      ["oSummon", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンに)?出た時`), "battle", () => S().useCard(hcr, "battle", "creature")],
+      ["oDestroy", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が破壊された時`), "battle", () => S().change("点検：ほかのクリーチャーを破壊", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.grave.push(base.battle[0]); })],
+      ["oAttack", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が攻撃する時`), "battle", () => S().attack(base.battle[0], "player")],
+      ["oLeave", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンを)?離れた時`), "battle", () => S().change("点検：ほかのクリーチャーを手札へ", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.hand.push(base.battle[0]); })],
+      ["draw", /(?:^|、)(?:自分が)?カードを引いた時/, "battle", () => S().draw(1)],
+      ["toMana", /このカードが(?:自分の)?マナゾーンに置かれた時|このクリーチャーが(?:自分の)?マナゾーンに置かれた時/, "hand", () => S().change("点検：マナに置く", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== X); s2.z.mana.push(X); })],
+      ["toGrave", /この(?:カード|クリーチャー|呪文)が(?:自分の)?墓地に置かれた時/, "battle", () => S().change("点検：場から墓地に置く", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== X); s2.z.grave.push(X); })],
+      ["shLeave", /この(?:カード|クリーチャー)が(?:自分の)?シールドゾーンを離れた時/, "shield", () => S().change("点検：シールドを手札へ", (s2) => { s2.z.shield = s2.z.shield.filter((b) => b !== X); s2.z.hand.push(X); })],
+      ["tapped", /このクリーチャーが(?:タップした|タップされた)時/, "battle", () => S().attack(X, "player")], // 攻撃でタップした時（手でタップしたのは誘発させない作り）
+    ];
+    for (const [key, re, zone, fn] of ev) { const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
+  }
   if (!ONLY && isSp(card)) { await tryT("spell", "hand", "spell", () => S().useCard(X, "grave", "spell")); await tryT("mekSpell", "deckTop", "spell", mek("cast"), null, pickX); }
   if (!ONLY && lowSp) { await tryT("spell2", "hand", null, () => S().useCard(X, "grave", "spell", { side: true }), null, null, "spell"); await tryT("mekSpell2", "deckTop", null, mek("cast"), null, pickX, "spell"); }
   if (errs.length > e0 && !Object.keys(r.t).length) r.err = errs.slice(e0, e0 + 1).join("").slice(0, 200);
-  if (process.env.LOGS) r.log = LOGS;
+  if (process.env.LOGS) r.log = LOGS; if (w.__dbgE) { r.dbg = w.__dbgE.slice(-6); w.__dbgE = []; }
   out.write(JSON.stringify(r) + "\n");
 }
 await new Promise((res) => out.end(res)); // 書き終わるのを待ってから終える（前は最後の行が抜けることがあった）

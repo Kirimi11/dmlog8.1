@@ -68,7 +68,7 @@ export function entNthGC(n, entered, x, isCreature) {
 export function condGC(g, s0, src, ctx, vs) {
   if (g.k === "gOnceNo") return !(s0.gOnce && s0.gOnce[g.name]);
   if (g.k === "blD") return (s0.blD || []).some((x) => x.t === s0.turn && x.id === src) || (!vs && !!(s0.atk || s0.oppAtk)); // 一人回しは手で破壊するので、攻撃の間ならバトルとみなす
-  if (g.k === "gameFirst") { const l = (s0.entG || {})[g.name] || []; return l.length <= 1 || (l[0] === src && l.filter((x) => x === src).length === 1); }
+  if (g.k === "gameFirst") { const l = (s0.entGame || {})[g.name] || []; return l.length <= 1 || (l[0] === src && l.filter((x) => x === src).length === 1); }
   if (g.k === "manaUp") return (s0.z.mana || []).filter((x) => s0.cards[x] && !s0.cards[x].tap).length >= g.n;
   if (g.k === "linkN") { const id = ctx && ctx.by && ctx.by.id; return id != null && linkGrp(s0, id).size > g.n; }
   if (g.k === "desFirst") { const id = ctx && ctx.by && ctx.by.id; return id == null || !!(s0.desT && s0.desT.t === s0.turn && (s0.desT.ids || [])[0] === id); }
@@ -77,7 +77,7 @@ export function condGC(g, s0, src, ctx, vs) {
 // place から：「このゲーム中に出した最初の《X》」を持つカードが出たら、ゲームを通して覚える
 export function entGameGC(s, id) {
   const c = s.cards[id] && s.cards[id].c;
-  if (c && /このゲーム中に出した最初の《/.test(String(c.e || ""))) s.entG = { ...(s.entG || {}), [c.n]: [...((s.entG || {})[c.n] || []), id] };
+  if (c && /このゲーム中に出した最初の《/.test(String(c.e || ""))) s.entGame = { ...(s.entGame || {}), [c.n]: [...((s.entGame || {})[c.n] || []), id] }; // 担当 tsweep（12-24）：entG は fb の「このターン、出た時に得る」（配列）と同じ名前で、スコーラーが出ると例外になっていた
 }
 // ---------- 文の言いかえ（cleanText0・expandKw の先頭、fcText のすぐ後） ----------
 const RULES_GC = [

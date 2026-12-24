@@ -38,6 +38,14 @@ ok(get("凶鬼33号 ブスート").t.put === 1, "凶鬼33号 ブスート：効�
 ok(get("禁断V キザム").t.strig === 2 && get("難攻の超人").t.strig === 2, "S・トリガーで出したクリーチャーの「出た時」2つは別々の効果（順番を選べる。前は1つにまとまっていた）");
 ok(get("No Data").t.tstart === 1 && noErr("No Data"), "No Data：ターンのはじめにもう引いていても、ターンのはじめのドローで止まらない");
 ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 ダークマスターズ").t.put === 1, "ダークマスターズ：出た時が1回");
+{
+  // 足した型（12-24）：S・トリガーで出した時の出た時2つ、主語つきのほかのクリーチャー、召喚によって出た時
+  const r3 = spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: "次元の嵐 スコーラー,凶鬼37号 グルル,ボルシャック・ドギラゴン", OUT: res + "3", ONLY: "summon" }, timeout: 600000 });
+  const rw = fs.existsSync(res + "3") ? fs.readFileSync(res + "3", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const g3 = (n) => rw.find((x) => x.n === n) || { t: {} };
+  ok(r3.status === 0 && g3("次元の嵐 スコーラー").t.summonS === 1, "次元の嵐 スコーラー：召喚して出た時が1回（前は「このターン出た時に得る」の記録と名前がぶつかって例外）");
+  try { fs.unlinkSync(res + "3"); } catch { /* なし */ }
+}
 for (const f of [out, res]) try { fs.unlinkSync(f); } catch { /* なし */ }
 console.log(ng ? `${ng} NG` : "ALL OK");
 process.exit(ng ? 1 : 0);

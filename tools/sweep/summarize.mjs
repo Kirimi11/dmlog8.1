@@ -43,6 +43,13 @@ for (const r of rows) {
       const ls = tx.split("\n").filter((l) => KW.test(l));
       if (ls.length && ls.every((l) => /あれば|いれば|でなければ|なら、|場合、|ていたら|マナ武装|はじめての/.test(l))) { sk("cond"); continue; }
     }
+    // 足した型（ほかのクリーチャー・引いた時・墓地に置かれた時・タップした時）：条件つき・場以外で働く・相手の行動のもの
+    if (/^(?:oSummon|oDestroy|oAttack|oLeave|draw|toGrave|toMana|shLeave|tapped)$/.test(k) && v === 0) {
+      const KW = { oSummon: /出た時/, oDestroy: /破壊された時/, oAttack: /攻撃する時/, oLeave: /離れた時/, draw: /引いた時/, toGrave: /墓地に置かれた時/, toMana: /マナゾーンに置かれた時/, shLeave: /シールドゾーンを離れた時/, tapped: /タップ(?:した|された)時/ }[k];
+      const ls = tx.replace(/（[^）]*）/g, "").split("\n").filter((l) => KW.test(l));
+      if (k === "tapped" && /攻撃できない/.test(tx)) { sk("cantattack"); continue; }
+      if (ls.length && ls.every((l) => /あれば|なら、|場合、|ていて|であれば|の間、|SS[−-]|直前に|リンク|手札にあり|墓地から|相手は|体目|度目|使ってもよい/.test(l))) { sk("cond"); continue; }
+    }
     // 攻撃できないクリーチャー（相手プレイヤーを攻撃できない・ほかが攻撃していなければ攻撃できない など）は攻撃を試せない
     if (k === "attack" && v === 0 && /攻撃できない/.test(tx)) { res.skip = res.skip || {}; (res.skip["attack:cantattack"] = res.skip["attack:cantattack"] || []).push(r.n); continue; }
     const ex = r.e && r.e[k] != null ? r.e[k] : 1;

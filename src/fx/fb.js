@@ -580,7 +580,7 @@ export function fxfbRun(x, api) {
   api.change(`効果：${x.text}`, (s) => {
     const w = s.cards[x.src];
     if (!w) return;
-    if (x.op === "entGrant") s.entG = [...(s.entG || []).filter((g) => g.k === x.key), { k: x.key, kws: x.kws, ref: x.src, srcName: w.n }];
+    if (x.op === "entGrant") s.entG = [...(Array.isArray(s.entG) ? s.entG : []).filter((g) => g.k === x.key), { k: x.key, kws: x.kws, ref: x.src, srcName: w.n }];
     if (x.op === "tapThis") s.cards[x.src] = { ...w, tap: true };
     if (x.op === "uncross") s.cards[x.src] = { ...w, cross: null };
     if (x.op === "underGrave") { const u = w.under || []; s.cards[x.src] = { ...w, under: [] }; s.z.grave = [...s.z.grave, ...u.filter((i) => !s.z.grave.includes(i))]; }
@@ -640,7 +640,7 @@ export function nightGrantFB(team, card) {
 export const brkLessFB = (team) => (team || []).reduce((a, c) => { const m = N(c && c.e).match(/シビルカウント(\d+)[:：]自分の(光|水|闇|火|自然)の、?クリーチャーまたはタマシードが合計\d+つ以上あれば、相手のタップされているクリーチャーのパワーを-\d+し、それらはシールドを1つ少なくブレイクする/); return a + (m && team.filter((x) => x && (x.c || []).includes(m[2]) && /クリーチャー|タマシード/.test(N(x.t))).length >= +m[1] ? 1 : 0); }, 0);
 // 「このターン、自分のクリーチャーが出た時、そのクリーチャーは〜を得る」（fxfb の entGrant）：このターンの記録 s.entG を、新しく出たクリーチャーに付ける
 export function entGrantFB(prev, n, key, isCr) {
-  const gs = (n.entG || []).filter((g) => g.k === key);
+  const gs = (Array.isArray(n.entG) ? n.entG : []).filter((g) => g.k === key);
   if (!gs.length) return;
   const ids = n.z.battle.filter((b) => !prev.z.battle.includes(b) && n.cards[b] && n.cards[b].up !== false && n.cards[b].c && isCr(n.cards[b].c));
   if (ids.length) n.tmp = [...(n.tmp || []), ...ids.flatMap((id) => gs.map((g) => ({ id, text: `このターン、${g.kws.map((k) => `「${k}」`).join("と")}を与える`, until: "turn", power: 0, kws: g.kws, bplus: 0, ref: g.ref, srcName: g.srcName, n: 1 })))];
