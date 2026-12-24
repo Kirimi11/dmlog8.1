@@ -11501,6 +11501,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const isOpt = (steps) => steps.every((x) => x.may || x.upTo || x.ifPrev || x.k === "opp" || x.k === "gstrike" || (x.k === "oact" && !vs) || x.k === "note" || x.k === "if" || x.k === "strig" || x.k === "finish" || x.k === "sback");
   const setF = (v) => {
     fxRef.current = v;
+    if (v && typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; [v, ...(v.wait || [])].forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(e.key)) { S0.add(e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "fx" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
     setFx(v);
   };
   // kind：誘発のきっかけ（一覧の見出しに出す）
@@ -11605,6 +11606,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 同時に誘発した複数の能力は、能力ごとに別の効果にして、好きな順番で処理できるようにする（split に入れる）
   const flatEffs = (effs) => effs.flatMap((e) => (e && e.split ? e.split : [e]));
+  const isStepObj = (y) => !!y && typeof y.k === "string" && y.key == null; // 担当 tsweep：効果（mkEff・key がある）ではなく手順
   // 能力ごとの手順（複数の能力があるときは別々に）
   const abilParts = (id, mode, evoNow) => {
     const c = live.current.cards[id];
@@ -11789,6 +11791,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const queue = (effs) => {
     if (vs && vsResultRef.current) return; // 勝負がついたあとは効果を処理しない
     effs = dblEffs(flatEffs(effs.filter(Boolean)));
+    if (typeof window !== "undefined" && window.__dmlogSweepLog) try { const S0 = window.__dmlogSweepSeen; effs.forEach((e) => { if (S0 && e.key != null && S0.has(e.key)) return; if (S0 && e.key != null) S0.add(e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl }); }); } catch { /* 確かめる用 */ } // 担当 tsweep：全カードの誘発の点検（tools/sweep）
     if (!effs.length) return;
     const cur = fxRef.current;
     // 封印を外す（状況起因処理）は、待機中のほかの効果より前に入れる。処理中の効果がなく待機の一覧だけなら、すぐ処理する
@@ -13222,7 +13225,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const fc = (x.faces || [])[i];
           if (!fc) return [];
           change(`${x.name}・ガチャ：${i + 1}「${fc.label}」`, () => {});
-          return [{ k: "modes", n: 1, text: `${x.name}・ガチャの結果：${i + 1}`, options: [{ text: fc.label, steps: fc.steps.map((y) => ({ ...y, src: x.src })) }] }];
+          const gst = { k: "modes", n: 1, text: `${x.name}・ガチャの結果：${i + 1}`, options: [{ text: fc.label, steps: fc.steps.map((y) => ({ ...y, src: x.src })) }] };
+          // 担当 tsweep（12-24）：前は手順（modes）をそのまま返していた。runStep の返り値は待機に入れる効果なので、効果ではない物が待機に入り、処理が例外で止まっていた（ドギラゴン・チャンスなど）。
+          // 「回すたびに、その能力を使う」ので、その場で次の手順として入れる（ヨビニオンと同じ insY）
+          if (fxRef.current) { fxRef.current = { ...fxRef.current, insY: [...(fxRef.current.insY || []), gst] }; return []; }
+          return [mkEff(x.src, `${x.name}・ガチャ`, [gst], "gacha")];
         }
         if (x.op === "useEtb") { // 398：選んだ相手のクリーチャーの「出た時」の能力を、自分が使う
           const ns = ((fxRef.current && fxRef.current.oppSel) || []).filter((n) => oppCard(n));
@@ -14155,6 +14162,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 次の、選ぶ必要がある手順まで進める。終わったら待機中の効果へ
   const advance = (f, skipIf) => {
+    if (typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; ([f, ...(f.wait || [])] || []).forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(e.key)) { S0.add(e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "W" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
     fxRef.current = { ...f }; // 自動で進める手順（GR召喚・山札の上から など）が「動かしたカード」をこの効果に書けるように
     const steps = f.steps.slice();
     const wait = f.wait.slice();
@@ -14592,7 +14600,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           setTimeout(() => h2Resume(rqG, null), 180000); // 返事が来ない時は待つのをやめる
         }
       }
-      wait.push(...flatEffs(runStep(x).filter(Boolean)));
+      { // 担当 tsweep（12-24）：runStep は待機に入れる効果を返すが、続きの手順（{ k }）を返すもの（ゴゴゴ“Z-滅”ドライブの G・G・G・パペット・ナイト・仁義無き戦いなど13か所）があった。
+        // 前は手順がそのまま待機に入り、処理が例外で止まっていた。手順はこの効果の次に入れ、効果（key がある）だけ待機へ
+        const rs = runStep(x).filter(Boolean);
+        const insR = rs.filter(isStepObj);
+        if (insR.length) steps.splice(i + 1, 0, ...insR.map((y) => (y.src != null ? y : { ...y, src: x.src })));
+        wait.push(...flatEffs(rs.filter((y) => !isStepObj(y))));
+      }
       if (fxRef.current && fxRef.current.insY) (steps.splice(i + 1, 0, ...fxRef.current.insY), (fxRef.current = { ...fxRef.current, insY: null })); // 12-24：ヨビニオンでめくれた進化クリーチャーを、進化元を選んで出す
       if ((x.k === "fxc6" || x.k === "fxc7" || x.k === "fxc8") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
@@ -14620,6 +14634,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return [];
   };
   const nextWait = (wait0) => {
+    if (typeof window !== "undefined" && window.__dmlogSweepSeen) try { const S0 = window.__dmlogSweepSeen; (wait0 || []).forEach((e) => { if (e && e.key != null && e.src != null && !S0.has(e.key)) { S0.add(e.key); window.__dmlogSweepLog.push({ src: e.src, kind: e.kind, name: e.name, key: e.key, dbl: !!e.dbl, via: "W" }); } }); } catch { /* 確かめる用 */ } // 担当 tsweep
     if (!trigAskRef.current) loopSnap(wait0); // 担当 loop：効果と効果のあいだの盤面とストックを覚える（長いループを見つける。S・トリガーの宣言待ちは区切りにしない）
     const wait = pruneMd(wait0);
     // 担当 loop：S・トリガーなどの宣言を待っている間は、待機中の効果（ストック）を勝手に始めない。宣言した S・トリガーを先に使う（宣言のあと trigQueue がまとめて並べ直す）
@@ -14754,6 +14769,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
     }, 400);
     void t;
+  });
+  // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
+    window.__dmlogSweep = { live, change, useCard, attack, nextTurn, endTurn, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } };
   });
   const fxDo = (ids, cnt, f0) => {
     let fx = f0 || fxRef.current; // 担当 常在2：let（装備先とのバトルで src を変える）
@@ -15101,7 +15121,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (fx.evo) fxRef.current = { ...fxRef.current, evo: null, evoDone: false };
       return fxNext([], false, selfPutOut(id, x, ev)); // 担当 matakanarazu：自動で進めた時（runStep の self）と同じ出し方
     }
-    fxNext([], false, runStep({ ...x, may: false, n: cnt || x.n }));
+    { const rs = runStep({ ...x, may: false, n: cnt || x.n }).filter(Boolean); fxNext(rs.filter(isStepObj).map((y) => (y.src != null ? y : { ...y, src: x.src })), false, rs.filter((y) => !isStepObj(y))); } // 担当 tsweep：手順は次に入れる
   };
   fxDoRef.current = fxDo;
   // 相手の攻撃に宣言できること（ブロック・ニンジャ・ストライク・効果の処理）が何もなければ、自動で攻撃を受ける（バトルも自動）

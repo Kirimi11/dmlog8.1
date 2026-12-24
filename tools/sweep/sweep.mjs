@@ -1,0 +1,176 @@
+// 担当 tsweep（2026-12-24）：全カードを実際のエンジン（SoloPlay.jsx を jsdom で動かす）に通して、誘発の回数を数える。
+// ユーザー「他に処理できていなかったり、先日の流れ星アーシュのような誘発していない効果はない」。
+// 使い方：node tools/sweep/run-sweep.mjs（まとめて esbuild → この道具を何本かに分けて流す）。ここは1本分：
+//   BUNDLE=まとめたファイル FROM=0 TO=500 OUT=結果.jsonl JSDOM=jsdom の場所 node tools/sweep/sweep.mjs
+// 1枚ごとに盤面を作り直し、読み取った能力（abilParts）があるきっかけだけ試す：
+//   summon（手札から召喚＝出た時）・put（効果で出す＝出た時）・spell（唱える）・attack（攻撃する時）・destroy（破壊された時）・leave（離れた時・手札へ）・castme（自分が呪文を唱えた時）
+// 数えるもの：そのカードから待機に入った効果（queue）の数。0＝誘発しない・2以上＝二重・err＝例外
+import fs from "node:fs";
+import path from "node:path";
+const { JSDOM } = await import(process.env.JSDOM || "jsdom");
+const REPO = process.env.REPO || new URL("../..", import.meta.url).pathname;
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
+const w = dom.window;
+for (const k of ["window", "document", "navigator", "localStorage", "sessionStorage", "HTMLElement", "Node", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "PointerEvent", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "DOMParser", "Image", "HTMLCanvasElement", "File", "FileReader", "Blob", "URL", "MutationObserver", "Option", "location", "history", "matchMedia", "innerWidth", "innerHeight", "screen", "devicePixelRatio", "self"]) { try { if (!(k in globalThis) || ["navigator", "window", "document", "location", "self"].includes(k)) Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); } catch { /* なし */ } }
+globalThis.window.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+globalThis.ResizeObserver = w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.IntersectionObserver = w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.PointerEvent = w.PointerEvent || w.MouseEvent;
+w.HTMLElement.prototype.scrollIntoView = function () {};
+w.HTMLCanvasElement.prototype.getContext = () => null;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+{ let seed = 12345; Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
+const pub = path.join(REPO, "public");
+globalThis.fetch = w.fetch = async (u) => {
+  const p = String(u).replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, "");
+  const f = path.join(pub, p);
+  if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(t), text: async () => t }; }
+  return { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+};
+const errs = [];
+w.addEventListener("error", (e) => errs.push(String((e.error && e.error.stack) || e.message).slice(0, 300)));
+console.error = (...a) => { const t = a.map(String).join(" "); if (!/act\(|not wrapped|Warning:/.test(t)) errs.push(t.slice(0, 300)); };
+console.warn = () => {};
+let CUR = "";
+process.on("uncaughtException", (e) => { if (process.env.DBG) { try { const f = w.__dmlogSweep.fxRef.current; process.stderr.write(`CRASH fx=${f && f.name} i=${f && f.i} wait=${JSON.stringify((f && f.wait) || []).slice(0, 800)}\n`); } catch { /* なし */ } } errs.push(`uncaught(${CUR}): ${String((e && e.stack) || e).split("\n").slice(0, 3).join(" ").slice(0, 300)}`); });
+w.__dmlogSweepOn = true;
+w.__histMax = 4;
+const { run, act } = await import(process.env.BUNDLE);
+const cards = JSON.parse(fs.readFileSync(path.join(pub, "cards.json"), "utf8"));
+const texts = JSON.parse(fs.readFileSync(path.join(pub, "cards-text.json"), "utf8"));
+const list = Array.isArray(cards) ? cards : Object.values(cards);
+const withText = (n) => { const c = list.find((x) => x.n === n); if (!c) return null; const t = texts[n] || []; const o = { ...c, e: t[0] || "" }; if (c.b) o.b = c.b.map((b, i) => ({ ...b, e: t[i + 1] || "" })); return o; };
+const FILL = ["予言者クルト", "A・ザラシー", "うごめく者ボーン・グール", "“LES”のスパナ", "お宝猫ニャンジロー"];
+const SPELL = "偉大なる感謝";
+const rows = FILL.map((n) => ({ n, q: 8, c: withText(n) }));
+const { el } = await run({ rows });
+let BTN0 = new Set();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tick = async (ms = 30) => { await act(async () => { await sleep(ms); }); };
+await tick(600);
+const S = () => w.__dmlogSweep;
+BTN0 = new Set([...el.querySelectorAll("button")].map((b) => b.textContent.trim()));
+if (!S()) { console.log("NO HOOK"); process.exit(2); }
+const fill = {};
+let k = 0;
+const mk = (n, extra = {}) => { const id = `f${k++}`; fill[id] = { id, n, c: withText(n), tap: false, up: true, under: [], ...extra }; return id; };
+const base = { deck: [], hand: [], battle: [], mana: [], shield: [], grave: [], hyper: [], gr: [], look: [], use: [], abyss: [] };
+for (let i = 0; i < 20; i++) base.deck.push(mk(FILL[i % 5], { up: false }));
+for (let i = 0; i < 12; i++) base.mana.push(mk(FILL[i % 5]));
+for (let i = 0; i < 5; i++) base.shield.push(mk(FILL[i % 5], { up: false }));
+for (let i = 0; i < 2; i++) base.grave.push(mk(FILL[i]));
+for (let i = 0; i < 2; i++) base.battle.push(mk(FILL[i + 2], { bt: 1 }));
+const spellId = mk(SPELL);
+const klt = mk(FILL[0]); // 光のクリーチャー（与える能力の点検用）
+const reset = async (card, zone, extra = {}) => {
+  await act(async () => { S().setF(null); S().clearUI(); });
+  await act(async () => {
+    S().change("点検：盤面を作り直す", (s) => {
+      s.cards = { ...JSON.parse(JSON.stringify(fill)), x: { id: "x", n: card.n, c: card, tap: false, up: true, under: [], bt: 1, ...extra } };
+      s.z = JSON.parse(JSON.stringify(base));
+      if (zone === "deckTop") s.z.deck.unshift("x");
+      else if (zone) s.z[zone].push("x");
+      s.z.hand.push(spellId);
+      s.turn = 3; s.atk = null; s.oppAtk = null; s.tmp = []; s.opp = 5; s.win = 0;
+    });
+    await sleep(5);
+  });
+  await act(async () => { S().setF(null); });
+  w.__dmlogSweepLog = [];
+  w.__dmlogSweepSeen = new Set();
+};
+const count = (mode) => (w.__dmlogSweepLog || []).filter((e) => e.src === "x" && (!mode || e.kind === mode)).length;
+const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || 1e9);
+const names = (process.env.NAMES ? process.env.NAMES.split(",") : JSON.parse(fs.readFileSync(path.join(REPO, "tools/sweep/names.json"), "utf8"))).slice(FROM, TO);
+const out = fs.createWriteStream(process.env.OUT || "/tmp/sweep.jsonl");
+const isSp = (c) => [c, ...(c.b || [])].some((f) => /呪文/.test(f.t || "")) && ![c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
+const isCr = (c) => [c].some((f) => /クリーチャー/.test(f.t || ""));
+const t0 = Date.now();
+for (const n of names) {
+  const card = withText(n);
+  CUR = n;
+  if (!card) continue;
+  const r = { n, t: {} };
+  const LOGS = {};
+  const e0 = errs.length;
+  const has = (mode) => { try { return S().abilParts("x", mode).length > 0; } catch (e) { return false; } };
+  const tryT = async (key, zone, mode, fn, extra, after, cmode) => {
+    try {
+      await reset(card, zone, extra);
+      if (mode && !has(mode)) return;
+      const ee = errs.length;
+      await act(async () => { fn(); await sleep(20); });
+      if (after) await after();
+      await tick(20);
+      const exp = mode ? S().abilParts("x", mode).length : 1;
+      (r.e = r.e || {})[key] = exp;
+      r.t[key] = count(mode || cmode);
+      if (r.t[key] < exp) { await tick(150); r.t[key] = count(mode || cmode); } // 遅れて待機に入るもの（攻撃する時など）
+      // NEO などの「進化して出すか」：重ねずに出す（進化元を選ぶ画面は選ばない）
+      for (let u = 0; u < 3 && r.t[key] < exp && !/^mekSpell/.test(key); u++) {
+        const bt = [...el.querySelectorAll("button")].find((b) => /^重ねずに出す|^進化せずに出す|^進化しない|^使う$/.test(b.textContent.trim())) || (u > 0 ? null : [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === "選ばない"));
+        if (!bt) break;
+        await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); });
+        await tick(60);
+        r.t[key] = count(mode || cmode);
+        (r.u = r.u || {})[key] = bt.textContent.trim().slice(0, 12);
+      }
+      if (r.t[key] < exp && !/^mekSpell/.test(key)) (r.b = r.b || {})[key] = [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => t && !BTN0.has(t)).slice(0, 8);
+      // 効果の途中で唱えた呪文は、その場で元の効果に手順として入る（新しい効果にはならない）：入った手順の数で見る
+      if (/^mekSpell/.test(key) && r.t[key] === 0 && pickX.ins != null) r.t[key] = pickX.ins > 0 ? 1 : pickX.ins === 0 ? 0 : "ended";
+      if (errs.length > ee) r.t[key] = `err:${errs.slice(ee, ee + 1).join("").slice(0, 160)}`;
+    } catch (e) { r.t[key] = `err:${String(e && e.message).slice(0, 160)}`; }
+  };
+  const evo = /進化/.test(card.t || "");
+  const lowSp = !!(card.b && card.b.some((f) => /呪文/.test(f.t || "") && String(f.e || "").trim()));
+  // メクレイドの形（山札の上を見て、その中から出す／唱える）：効果の途中で出す・唱える
+  const mek = (to) => () => {
+    S().queue([S().mkEff(base.battle[0], "点検：山札の上を見て出す", [{ k: "look", n: 1, may: false }, { k: "pick", from: "look", n: 1, upTo: false, may: true, to, f: {}, cond: "点検" }, { k: "rest", to: "deck", bottom: true }], "point")]);
+  };
+  const pickX = async () => { pickX.ins = null; for (let i = 0; i < 8; i++) { const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i]; if (process.env.DBG) process.stderr.write(`pickX ${i} ${f ? f.name + ":" + f.i + ":" + (st && st.k) + " wait" + (f.wait || []).length : "nofx"} look=${JSON.stringify(S().live.current.z.look)}\n`); if (st && st.k === "pick") { const k0 = f.key, n0 = f.steps.length; await act(async () => { S().fxDo(["x"]); await sleep(20); }); { const g = S().fxRef.current; pickX.ins = g && g.key === k0 ? g.steps.length - n0 : -1; } await tick(30); if (process.env.DBG) { const g = S().fxRef.current; process.stderr.write(`after ${g ? g.name + ":" + g.i + ":" + (g.steps[g.i] && g.steps[g.i].k) + " wait" + (g.wait || []).map((e) => e.name + "/" + e.kind) : "nofx"} zones x=${Object.entries(S().live.current.z).filter(([k, v]) => v.includes("x")).map(([k]) => k)} log=${JSON.stringify(w.__dmlogSweepLog)}\n`); } return; } await tick(15); } };
+  if (isCr(card)) {
+    if (!evo) await tryT("summon", "hand", "creature", () => S().useCard("x", "battle", "creature"));
+    if (!evo) await tryT("mek", "deckTop", "creature", mek("battle"), null, pickX);
+    await tryT("put", "hand", "creature", () => { const ef = S().selfPutOut("x", { to: "battle", from: "hand" }); S().queue(ef); });
+    await tryT("attack", "battle", "attack", () => S().attack("x", "player"));
+    await tryT("destroy", "battle", "destroy", () => S().change("点検：破壊", (s) => { s.z.battle = s.z.battle.filter((b) => b !== "x"); s.z.grave.push("x"); }));
+    await tryT("leave", "battle", "leave", () => S().change("点検：手札へ", (s) => { s.z.battle = s.z.battle.filter((b) => b !== "x"); s.z.hand.push("x"); }));
+    await tryT("castme", "battle", "castme", () => S().useCard(spellId, "grave", "spell"));
+    if (r.t.castme === 0) { await tryT("castmeG", "grave", "castme", () => S().useCard(spellId, "grave", "spell")); await tryT("castmeH", "hand", "castme", () => S().useCard(spellId, "grave", "spell")); }
+  }
+  // S・トリガー：ブレイクされて手札に来た → 宣言 → 使う（流星アーシュの型：S・トリガーで出したクリーチャーの出た時）
+  const strig = [card, ...(card.b || [])].some((f) => /(?:^|\n)\s*(?:スーパー・)?S・トリガー/.test(String(f.e || "")));
+  const declT = async () => { for (let i = 0; i < 6; i++) { const bt = [...el.querySelectorAll("button")].find((b) => /^(使うものを宣言|決定)$/.test(b.textContent.trim())); if (bt) { await act(async () => { bt.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(80); return; } await tick(20); } };
+  if (strig && isCr(card) && !evo) await tryT("strig", "hand", "creature", () => S().trigDecl(["x"], true), null, declT);
+  if (strig && isSp(card)) await tryT("strigSp", "hand", null, () => S().trigDecl(["x"], true), null, declT, "spell");
+  // 与える能力（流星アーシュの型）：場のこのカードが「シールドゾーンにある〜に「S・トリガー」「G・ストライク」を与える」。ブレイクされたカードで宣言の画面に出るか
+  const gx = String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).match(/(?:自分の)?シールドゾーンにある([^。「」]{0,30}?)(?:すべて)?に、?「(S・トリガー|G・ストライク)」を与える/);
+  const gcond = gx && /(?:ば|間|中)、[^。\n]*$/.test(String([card, ...(card.b || [])].map((f) => f.e || "").join("\n")).slice(0, gx.index).split("\n").pop());
+  if (gx && gcond) r.t.grant = "cond";
+  else if (gx) {
+    const self = /^この(?:クリーチャー|呪文|カード)$/.test(gx[1]);
+    const tgt = self ? "x" : /^カード$/.test(gx[1]) ? base.battle[0] : /^呪文$/.test(gx[1]) ? spellId : /^光のコスト\d+以下のクリーチャー$/.test(gx[1]) ? klt : /^コスト\d+以下の(?:クリーチャー)?$|^クリーチャー$/.test(gx[1]) ? base.battle[0] : null;
+    if (!tgt) r.t.grant = "untest";
+    else {
+      try {
+        await reset(card, self ? "shield" : "battle");
+        // ブレイクと同じ順：シールドにあるうちに与えられているかを見て（markGrant）、それから手札へ
+        if (tgt !== "x") await act(async () => { S().change("点検：シールドに置く", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== tgt); s2.z.hand = s2.z.hand.filter((b) => b !== tgt); s2.z.shield.push(tgt); }); await sleep(10); });
+        await act(async () => { S().markGrant([tgt]); S().change("点検：ブレイク", (s2) => { s2.z.shield = s2.z.shield.filter((b) => b !== tgt); s2.z.hand.push(tgt); }); await sleep(10); });
+        await act(async () => { S().trigDecl([tgt], true); await sleep(30); });
+        await tick(40);
+        r.t.grant = el.querySelectorAll(`[data-trig]`).length ? 1 : 0;
+        (r.e = r.e || {}).grant = 1;
+        r.g = gx[2] + ":" + gx[1];
+      } catch (e) { r.t.grant = `err:${String(e && e.message).slice(0, 120)}`; }
+    }
+  }
+  if (isSp(card)) { await tryT("spell", "hand", "spell", () => S().useCard("x", "grave", "spell")); await tryT("mekSpell", "deckTop", "spell", mek("cast"), null, pickX); }
+  if (lowSp) { await tryT("spell2", "hand", null, () => S().useCard("x", "grave", "spell", { side: true }), null, null, "spell"); await tryT("mekSpell2", "deckTop", null, mek("cast"), null, pickX, "spell"); }
+  if (errs.length > e0 && !Object.keys(r.t).length) r.err = errs.slice(e0, e0 + 1).join("").slice(0, 200);
+  if (process.env.LOGS) r.log = LOGS;
+  out.write(JSON.stringify(r) + "\n");
+}
+out.end();
+process.stderr.write(`done ${names.length} in ${Math.round((Date.now() - t0) / 1000)}s\n`);
+process.exit(0);
