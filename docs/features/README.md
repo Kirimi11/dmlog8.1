@@ -12,3 +12,4 @@ CLAUDE.md の地図から移した（2026-12-20）。作業する機能のファ
 - cobuild.md：CPUと構築する（試作。聞き取り→型のちがう案→CPUの試合→直し。解放は実験機能の券＋LINE のコード）
 - reports.md：不具合の報告（送る・届いた報告・Claude が読む手順）
 - cpumatch.md：公開前の試し対戦（CPUどうし・ブラウザなし。tools/cpumatch）
+- loading.md：ファイルの分け方と読み込み（vite.config.js の chunkOf・起動で読むもの・使う時に読むもの）

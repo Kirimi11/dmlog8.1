@@ -1,7 +1,7 @@
 // カードデータ（public/cards.json）を使う機能：カード検索・デッキリスト・キーカード記録
 // cards.json はデュエル・マスターズ Wiki の各カードページから、名前・文明・コストなどの基本情報を集めたもの（効果文は cards-text.json に分けてある）。
 // 1枚分の形：{ n:名前, y:よみ, x:レアリティ, c:[文明], k:コスト, t:種類, r:[種族], p:パワー, b:[ツインパクトなどの下側] }
-import { otherFaceFC, faceCardFC } from "./fx/fc.js";
+import { otherFaceFC, faceCardFC } from "./fx/face.js";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayFix, nightOf, nightText, soulSplit } from "./fx/daytext.js";
 import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
@@ -1938,6 +1938,12 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
     const id = idle(() => loadCardText().catch(() => {}), { timeout: 5000 });
     return () => (window.cancelIdleCallback && window.requestIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
   }, []);
+  // 一人回し・対戦・CPUと対戦を開いたら、デッキを選んでいる間に対戦の画面を読み始める（選んだらすぐ開くように）
+  useEffect(() => {
+    if (!pickMode) return;
+    import("./DeckAnalysis.jsx").catch(() => {});
+    import("./SoloPlay.jsx").catch(() => {});
+  }, [pickMode]);
   const [editing, setEditing] = useState(null); // { id, name, cards }
   const [scanning, setScanning] = useState(false);
   const [attachFor, setAttachFor] = useState(null); // list id
@@ -2124,7 +2130,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
       {pickMode && (
         <div style={{ ...styles.deckDbHeader, display: "block" }}>
           <span style={styles.deckDbTitle}>{mode === "vs" ? "対戦に使うデッキを選ぶ" : mode === "cpu" ? "CPUと対戦する自分のデッキを選ぶ" : "一人回しするデッキを選ぶ"}</span>
-          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{allLists.length ? "次の画面でCPUを選び、対戦の待合画面で使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
+          {mode === "cpu" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>{allLists.length ? "次の画面から対戦の待合画面に進み、使うデッキを変えられます" : "まずデッキを作ってください（「デッキ作成」から）"}</div>}
           {mode === "vs" && <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginTop: 4 }}>合言葉「{vsPass}」の部屋に入ります</div>}
         </div>
       )}
