@@ -2,7 +2,7 @@
 // normC4：cleanText の最後（normC3 の中）で、読める書き方に言いかえる
 // extra_c4：本体で「手で処理」になった文を手順にする（extra_c3 から呼ぶ）
 // oppEnterC4 / oppEnterC4Run：相手のクリーチャーが「召喚以外の方法で」「コストを支払わずに」「手札以外から」などで出た時（対戦）
-import { fcText } from "./fc.js"; // 全カード点検
+import { fcText, BATUDA_FC, batudaFC } from "./fc.js"; // 全カード点検
 import { parseFace, parseFilter } from "../effects.js";
 import { civsOf } from "../deckrules.js";
 import { bzCivs } from "./twin.js"; // 担当 twin
@@ -109,6 +109,7 @@ export function oppEnterC4(card) {
       let first = false; // 並列 D：《死滅恐皇グラヴィッツZ》「相手がバトルゾーンに、そのターン最初のクリーチャーを出した時」（実行時に ctx.crBefore で数える）
       if (/^相手が、?バトルゾーンに、?そのターン最初のクリーチャーを出した時、/.test(l)) (first = true), (l = l.replace(/^相手が、?バトルゾーンに、?そのターン最初のクリーチャーを出した時、/, "相手のクリーチャーが出た時、"));
       if (/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/.test(l)) (etb = true), (l = l.replace(/^相手の[「｢]このクリーチャーが出た時[」｣]で始まる能力を持つクリーチャーが出た時、/, "相手のクリーチャーが出た時、"));
+      if (BATUDA_FC.test(l)) { out.push({ what: "cre", how: null, min2: true, batuda: true, body: "", text: l0 }); continue; } // 全カード点検 fc：《罰打の妖精》
       const m = l.match(/^(?:(相手|自分)のターン(?:中)?に?、?)?(?:(相手|自分)のマナゾーン(?:にある|の)カードの枚数よりコストが大きい)?(相手の、?)?(?:コスト(\d+)以下の)?(多色)?(クリーチャー|エレメント)(または、?タマシード)?が、?(.*?)(?:バトルゾーンに)?出た時、(.+)$/);
       if (!m) continue;
       const [, turnW, gtW, oppW, maxW, multiW, whatW, tamaW, howW, rest] = m;
@@ -207,6 +208,8 @@ export function oppEnterC4Run(ent, prev, snap, ctx) {
         if (d.turn && (d.turn === "opp") !== !!ctx.oppTurn) continue;
         if (d.max != null && !(cost <= d.max)) continue;
         if (d.first && (crNo < 0 || (ctx.crBefore || 0) + crNo !== 0)) continue; // 並列 D：そのターン最初のクリーチャー
+        if (d.min2 && (crNo < 0 || (ctx.crBefore || 0) + crNo < 1)) continue; // 全カード点検 fc：このターン2体目以降
+        if (d.batuda) { out.push({ w: me.w, n: me.n, name: e.n, steps: batudaFC(e.n) }); continue; }
         if (d.etb && !faces.some((f) => /クリーチャー/.test(f.t || "") && String(f.e || "").normalize("NFKC").split("\n").some((x) => /^\s*(?:[■●]\s*)?このクリーチャーが(?:バトルゾーンに)?出た時/.test(x)))) continue; // 並列 D：黒豆だんしゃく
         if (d.multi && bzCivs(oc).length < 2 /* 担当 twin：出たクリーチャーはクリーチャーの面 */) continue;
         if (d.gtMana && !(cost > (d.gtMana === "opp" ? oppMana : ctx.myMana || 0))) continue;

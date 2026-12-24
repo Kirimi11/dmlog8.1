@@ -161,6 +161,8 @@ const HEADS = [
   [/^自分の(エレメント)が(?:バトルゾーンに)?出た時/, (m) => ({ ev: "enter", mine: true, what: m[1], how: "" })],
   // カードを引いた時
   [/^(?:自分(?:が|は)、?)?(?:各ターン(?:の|、)?)?(?:([0-9]+)枚目の|最初の)?カードを引いた時/, (m, l) => ({ ev: "draw", nth: m[1] ? +m[1] : /最初の/.test(l) ? 1 : null })],
+  [/^自分がそのターン(\d+)枚目以降のカードを引いた時/, (m) => ({ ev: "draw", nth: null, nthMin: +m[1] })], // 全カード点検 fc：龍波弩級戦艦 エビデックス
+  [/^ターン最初のドロー以外で自分がカードを引いた時/, () => ({ ev: "draw", nth: null, nthMin: 2 })], // 全カード点検 fc：奇天烈 ディーラー
   [/^ターンのはじめにカードを引く時以外に、相手がカードを引いた時/, () => ({ ev: "odraw", nthMin: null, noStart: true })], // 続き14：天恵の精霊アステリア
   [/^相手(?:が|は、?)(?:そのターン)?(?:([0-9]+)枚目以降の)?カードを(?:([0-9]+)枚)?引いた時/, (m) => ({ ev: "odraw", nthMin: m[1] ? +m[1] : null })],
   // 手札を捨てた時
@@ -564,6 +566,7 @@ export function s1Hits(prev, n, ctx) {
           drawn.forEach((x, k) => {
             const nth = d0 + k + 1;
             if (d.nth != null && nth !== d.nth) return;
+            if (d.nthMin && nth < d.nthMin) return; // 全カード点検 fc
             push(w, d, i, x, d.once ? "" : `:${x}`);
           });
           break;
