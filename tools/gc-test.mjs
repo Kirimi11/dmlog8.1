@@ -85,6 +85,7 @@ ok(batRoleNgGC(C("パナオン"), "atk") && !batRoleNgGC(C("パナオン"), "blk
 // ---- C2-09 ----
 { const s = s1Watchers(C("ベイB クッジャ"))[0].steps; ok(s[0].c.am.all[1].gc.n === 3 && s[2].n === 2, "クッジャ：3マナ"); ok(condGC({ k: "manaUp", n: 2 }, S({ mana: ["アクア・ガード", "アクア・ガード"] })) && !condGC({ k: "manaUp", n: 3 }, S({ mana: ["アクア・ガード", "アクア・ガード"] })), "アンタップしているマナ"); }
 ok(st("キング・アクエリアス", "tt")[0].kws[0] === "ブロックされない", "キング・アクエリアス");
+ok(!s1Watchers(C("ナーガの海黒環")).some((d) => d.ev === "gleave") && s1Watchers(C("黒神龍ヘル・オベル")).some((d) => d.ev === "gleave"), "ナーガの海黒環：1回だけ");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

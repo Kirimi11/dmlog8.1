@@ -434,7 +434,8 @@ export function s1Watchers(card) {
     const f = d.what != null && d.what !== "" ? parseFilter(String(d.what).replace(/^自分の、?|^、/, "")) : null;
     out.push({ ...d, f, once, turn, pfx, text: l0, steps });
   }
-  const out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
+  let out2 = modesA15(card, out); // 担当 a15：▶ の選択肢をつなぐ
+  if (out2.some((d) => d.ev === "gleave") && graveLeaveB3(card).length) out2 = out2.filter((d) => d.ev !== "gleave"); // 全カード点検 gc：ナーガの海黒環（fx/b3.js と2回働いていた）
   wCache.set(key, out2);
   return out2;
 }
