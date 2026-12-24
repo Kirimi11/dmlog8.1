@@ -53,5 +53,9 @@ const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
   const dr = zd.find((x) => x.k === "draw");
   ok(dr && dr.may && !dr.ifPrev, "6 ザーディクリカ：破壊しなくても1枚引ける（引くのも選べる）");
 }
+{
+  const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
+  ok(/lastCastAtRef\.current === at \? s0\.cards\[lastCastRef\.current\] : null/.test(src) && /if \(!lc \|\| !lc\.c\) \{[\s\S]{0,400}return neg\(false\);/.test(src), "7 唱えた呪文の記録がない・ほかのターンの記録なら「唱えたのが〜なら」を満たさない");
+}
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

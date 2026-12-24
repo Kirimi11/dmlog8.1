@@ -11561,6 +11561,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 自分が呪文を唱えた時（担当 c）：バトルゾーンの自分のカードの「自分が呪文を唱えた時」を待機に入れる
   const lastCastRef = useRef(null);
+  const lastCastAtRef = useRef(""); // 12-24：唱えた呪文の記録がいつのものか（ターンと手番）。ほかのターンの記録は使わない
+  const spfNoteRef = useRef("");
   const cOnceRef = useRef({});
   // 担当 magnum：マナゾーンのカードをタップせずに出した・唱えた時の《百発人形マグナム》《早撃人形マグナム》（自分と相手のバトルゾーンのもの）
   // list：[{ id, k: "cre"|"xg"|"spell" }]。出した（唱えた）プレイヤーの画面で処理する。相手のマグナムなら相手のカードの効果（oppfx）で、必ず選ぶ
@@ -11580,6 +11582,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   const castWatch = (sid) => {
     lastCastRef.current = sid;
+    lastCastAtRef.current = `${live.current.turn}:${vs ? vsTurnRef.current || "me" : "me"}`;
     if (!opt.auto) return;
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
@@ -13413,9 +13416,16 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 c：「各ターン、はじめて〜した時」（そのターン1度だけ）・「自分が〇〇の呪文を唱えた時」
     if (c.cx) {
       if (c.cx.spf) {
-        const lc = lastCastRef.current && s0.cards[lastCastRef.current];
+        // 12-24：手で始めた時など、このターンに唱えた呪文の記録がなければ条件を満たさない（前は満たす扱い・古い記録でも判定していた）。手で始めるボタンは自動で処理できないカードのための応急処置
+        const at = `${s0.turn}:${vs ? vsTurnRef.current || "me" : "me"}`;
+        const lc = lastCastRef.current != null && lastCastAtRef.current === at ? s0.cards[lastCastRef.current] : null;
+        if (!lc || !lc.c) {
+          const nk = `${src}:${at}`;
+          if (spfNoteRef.current !== nk) { spfNoteRef.current = nk; setTimeout(() => change(`効果：唱えた呪文の記録がないので、「唱えたのが${c.cx.spf}なら」を満たさない扱いにしました`, () => {}), 0); }
+          return neg(false);
+        }
         const pf = parseFilter(c.cx.spf);
-        if (lc && !pf.loose && !matchFilter(pf, lc.c)) return neg(false);
+        if (!pf.loose && !matchFilter(pf, lc.c)) return neg(false);
       }
       if (c.cx.myt && vs && vsTurn === "opp") return neg(false); // 「自分のターン中」（担当 c・2回目）
       if (c.cx.once) {
