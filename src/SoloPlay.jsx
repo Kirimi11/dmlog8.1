@@ -6508,7 +6508,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       // 担当 zonemark：ほかのカードの「自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、〜」（創世竜 Drache der'Zen。effects.js の manaUseBonus）
       // 使い方はバトルゾーンへ動かすのと同じ（useCard）。fromZone でコストを払う画面を出し（軽減は zp で手札と同じように入る。担当 zonepay）、そうしたらの続きは useCard の manaBonusEffs が積む
-      // 「1つ」は1回に1枚の意味で、1ターンに1度の制限は書かれていないので回数は数えない
+      // 「1つ」：そのターンに1回まで（2026-12-24 ユーザーの決まり。前は数えていなかった）
       // 担当 sousei：「タマシード/クリーチャー」（轟廻！グランドスラム・スコーピオン）もタマシードなので実行できる（前はクリーチャーとして外していた）
       if (zNow === "mana" && !sp && (!isCreature(c) || /タマシード\/クリーチャー/.test(c.t || "")) && /タマシード/.test(c.t || "") && !(vs && vsTurn === "opp"))
         st.z.battle.forEach((b) => {
@@ -6516,8 +6516,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!bc.up || !bc.c || b === id || (bc.seal || []).length) return;
           manaUseBonus(bc.c).forEach((w, wi) => {
             if (w.f && Object.keys(w.f).length && !matchFilter(w.f, c)) return;
+            // 12-24：「タマシードを1つ、マナゾーンから実行してもよい」は、数が書いてあるのでそのターンにその数まで（数のない「実行してもよい」は何度でも）。
+            // 数えるのはその能力を持つクリーチャー1体ごと（上に別の創世竜を進化で重ねたら上のカードの分を新しく使える。出直したら別のクリーチャー：ent）
+            const mk = `mub:${b}:${bc.ent || 0}:${wi}`;
+            if ((st.zsOnce || {})[mk] === st.turn) return;
             const kk = costFor(c, "creature") ?? k; // 担当 zonepay：軽減は支払いの画面（useCard の zp）で入れるので、ここではもとのコストを渡す（前は先に引いていて二重になりうるため）
-            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, mubBy: b /* 担当 drache2 */ }) });
+            out.push({ key: "mub" + b + "_" + wi, zone: true, zp: true /* 担当 zonepay */, spell: false, grant: bc.n, act: "実行", cost: kk, title: `《${bc.n}》の能力：マナゾーンから実行（コスト${kk}）`, note: `そうしたら：${w.text.replace(/。$/, "")}`, free: !kk, run: () => useCard(id, "battle", "creature", { label: `《${bc.n}》の能力でマナゾーンから`, cost: kk, fromZone: true, zp: true /* 担当 zonepay */, mubBy: b /* 担当 drache2 */, onceKey: `mub:${b}:${bc.ent || 0}:${wi}` }) });
           });
         });
       // 無月の大罪N：コストをN少なく（罪・無月の大罪は墓地のオーラ1枚につき1）。そうしたら、ターンの終わりに自分のクリーチャーを1体破壊
@@ -11034,6 +11038,28 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const h = hits.find((x) => x.b === by) || hits[0];
     return h ? [mkEff(h.b, s1.cards[h.b].n, h.w.steps.map((x) => ({ ...x, src: h.b })), "manabonus", { id })] : [];
   };
+  // 576：相手の「各ターンに1度、相手がクリーチャーではないカードを実行する時、かわりにそのカードを持ち主のマナゾーンに置いてもよい」（うららかもも＆ミノマル -献身のヒロイン-・デル・フィンの虹勲章）
+  // 12-24：ステイ・バースト・輪廻∞などバトルゾーンから唱える時も使う。その時は、唱えようとしたカードがバトルゾーンのクリーチャーごとマナゾーンへ（呪文の効果は処理しない）
+  // 各ターンに1度は、その能力を持つカード1枚ごとに数える（同じ名前が2体いれば2回まで）
+  const ncmRepl = (id, mana) => {
+    if (!vs || !oppSnapRef.current || !live.current.cards[id]) return false;
+    const key = `${live.current.turn}:${vsTurnRef.current || "me"}`;
+    const RX = /各ターンに(?:一|1)度、相手がクリーチャーではないカードを実行する時、(このエレメントがタップしていれば、)?かわりにそのカードを持ち主のマナゾーンに置いてもよい/;
+    const has = (b) => { if (!b || !b.n || b.sl || !oppCard(b.n)) return false; const m = String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "").match(RX); return !!m && (!m[1] || !!b.tap); };
+    const used = (n) => { const u = (live.current.ncmK || {})[n]; return u && u.k === key ? u.n : u === key ? 1 : 0; };
+    const bs = (oppSnapRef.current.battle || []).filter(has);
+    const mm = bs.find((b) => used(b.n) < bs.filter((x) => x.n === b.n).length);
+    if (!mm) return false;
+    const nm = live.current.cards[id].n;
+    const fromB = zoneOf(live.current, id) === "battle";
+    change(`相手の《${mm.n}》の効果：《${nm}》は実行されず、${fromB ? "バトルゾーンのクリーチャーごと" : ""}マナゾーンに置かれた`, (s) => {
+      (mana || []).forEach((m) => s.cards[m] && s.z.mana.includes(m) && (s.cards[m] = { ...s.cards[m], tap: true }));
+      place(s, id, "mana", { force: true });
+      s.ncmK = { ...(s.ncmK || {}), [mm.n]: { k: key, n: used(mm.n) + 1 } };
+    });
+    flash(`相手の《${mm.n}》の効果で、《${nm}》はマナゾーンに置かれました`, 4000);
+    return true;
+  };
   const doUse = (id, to, mode, mana, alt) => {
     if (zoneOf(live.current, id) === "hand") bcNote("use", id); // 担当 cpurl
     // 両面とも呪文のツインパクト：下の面を選んだら、下の面として唱える
@@ -11123,24 +11149,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return flash(`相手の《${hk.n}》の効果で、《${nm}》は墓地に置かれました`, 4000);
       }
     }
-    // 576：相手の《うららかもも＆ミノマル》《デル・フィンの虹勲章》「各ターンに1度、相手がクリーチャーではないカードを実行する時、（このエレメントがタップしていれば、）かわりにそのカードを持ち主のマナゾーンに置いてもよい」（相手の得なので使う）
-    if (mode !== "creature" && vs && oppSnapRef.current && !(alt && alt.noCounter)) {
-      const key = `${live.current.turn}:${vsTurnRef.current || "me"}`;
-      const mm = (oppSnapRef.current.battle || []).find((b) => {
-        if (!b || !b.n || b.sl || !oppCard(b.n) || (live.current.ncmK || {})[b.n] === key) return false;
-        const m = String(oppCard(b.n).e || "").normalize("NFKC").replace(/\s+/g, "").match(/各ターンに(?:一|1)度、相手がクリーチャーではないカードを実行する時、(このエレメントがタップしていれば、)?かわりにそのカードを持ち主のマナゾーンに置いてもよい/);
-        return !!m && (!m[1] || !!b.tap);
-      });
-      if (mm) {
-        const nm = live.current.cards[id].n;
-        change(`相手の《${mm.n}》の効果：《${nm}》は実行されず、マナゾーンに置かれた`, (s) => {
-          (mana || []).forEach((m) => s.cards[m] && s.z.mana.includes(m) && (s.cards[m] = { ...s.cards[m], tap: true }));
-          place(s, id, "mana", { force: true });
-          s.ncmK = { ...(s.ncmK || {}), [mm.n]: key };
-        });
-        return flash(`相手の《${mm.n}》の効果で、《${nm}》はマナゾーンに置かれました`, 4000);
-      }
-    }
+    // 576：相手の《うららかもも＆ミノマル》《デル・フィンの虹勲章》「各ターンに1度、相手がクリーチャーではないカードを実行する時、（このエレメントがタップしていれば、）かわりにそのカードを持ち主のマナゾーンに置いてもよい」
+    if (mode !== "creature" && vs && oppSnapRef.current && !(alt && alt.noCounter) && ncmRepl(id, mana)) return;
     // 担当 常在2：《無双と竜機の伝説》「追加ターンにこの呪文を唱えられない」
     if (mode === "spell" && live.current.inXT != null && live.current.inXT === live.current.turn && /追加ターンにこの呪文を唱えられない/.test(String(live.current.cards[id].c.e || "").normalize("NFKC"))) return flash(`《${live.current.cards[id].n}》は追加ターンには唱えられません`, 4000);
     // 担当 常在2：カード自身の召喚の制限（召喚できない・手札から召喚できない・呪文を唱えたターンのみ）
@@ -11303,8 +11313,9 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 担当 frev：召喚して出た時も極限ファイナル革命（ドギラゴン逆・ドギラゴールデンなど）を使う（前は doUse が「出た時」の能力だけ見ていて、召喚では誘発しなかった）
     const frE = opt.auto && mode === "creature" && to === "battle" && !noEnter && !igBy && live.current.z.battle.includes(id) ? frSteps(id, false) : [];
     if (frE.length) extra.push(mkEff(id, name, frE, "frev"));
+    const g0 = [...live.current.z.grave]; // 12-24：唱えた時に墓地にあったカード（呪文の処理中に墓地に置かれたカードは「唱えた時」の対象にしない）
     if (((steps.length || emblem) && !noEnter) || mg.length || mb.length || extra.length) queue([...extra, ...mainEffs, ...mg, ...mb]);
-    if (mode === "spell") castWatch(id);
+    if (mode === "spell") castWatch(id, g0);
     magPaidRef.current = null;
     strigUsed(id);
   };
@@ -11878,13 +11889,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       return { ...e, trigText: `${h.src.mine ? "" : "相手の"}《${h.src.n}》：《${nm}》をマナゾーンのカードをタップせずに${kk && kk.k === "spell" ? "唱えた" : "出した"}ので誘発` };
     });
   };
-  const castWatch = (sid) => {
+  const castWatch = (sid, graveAt = null) => {
     lastCastRef.current = sid;
     lastCastAtRef.current = `${live.current.turn}:${vs ? vsTurnRef.current || "me" : "me"}`;
     if (!opt.auto) return;
     const s0 = live.current;
     if (magPaidRef.current !== sid && s0.cards[sid]) queue(magEffs([{ id: sid, k: "spell" }], s0)); // 担当 magnum：タップせずに唱えた
-    queue([...s0.z.battle.filter((b) => s0.cards[b].up !== false && !["hand", "grave"].includes(trigZone(s0.cards[b].c, "castme"))), ...["hand", "grave"].flatMap((z) => s0.z[z].filter((b) => s0.cards[b].c && trigZone(s0.cards[b].c, "castme") === z)) /* 全カード点検 gc：墓地・手札で働くもの（堕魔 ヴァイプシュ・ペッパー） */].filter((b) => b !== sid && !castHandGC(s0.cards[b].c, s0.cards[sid] && s0.cards[sid].uFrom) /* 全カード点検 gc */).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
+    queue([...s0.z.battle.filter((b) => s0.cards[b].up !== false && !["hand", "grave"].includes(trigZone(s0.cards[b].c, "castme"))), ...["hand", "grave"].flatMap((z) => s0.z[z].filter((b) => s0.cards[b].c && trigZone(s0.cards[b].c, "castme") === z && (z !== "grave" || !graveAt || graveAt.includes(b)))) /* 作業用の合わせ：墓地のものは唱えた時に墓地にあったものだけ（fix-1224c のヴァイプシュ） */ /* 全カード点検 gc：墓地・手札で働くもの（堕魔 ヴァイプシュ・ペッパー） */].filter((b) => b !== sid && !castHandGC(s0.cards[b].c, s0.cards[sid] && s0.cards[sid].uFrom) /* 全カード点検 gc */).map((b) => effFor(b, "castme")).filter(Boolean).map((e) => (e.steps ? { ...e, steps: e.steps.map((y) => (y.that == null ? { ...y, that: sid } : y)) } : e))); // 289：「それ」＝唱えた呪文
     if (s0.cards[sid]) s5Q(s5Mk(s5Use(s0, { who: "me", id: sid, c: s0.cards[sid].c, spell: true, fromHand: s0.cards[sid].uFrom ? s0.cards[sid].uFrom === "hand" : undefined, from: s0.cards[sid].uFrom || null, via: viaRef.current[sid] || null }, s5Ctx()), "castme")); // 担当 s5：「自分が光の呪文を唱えた時」など
   };
   const startFx = (id, mode, force) => {
@@ -12590,17 +12601,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const hit = deck.findIndex(okY);
         const shown = hit >= 0 ? deck.slice(0, hit) : deck.slice();
         const got = hit >= 0 ? deck[hit] : null;
-        const canPut = got && !(/進化/.test(s0.cards[got].c.t || "") && !/NEO/.test(s0.cards[got].c.t || ""));
+        // 12-24：NEO・G-NEO・進化クリーチャーがめくれた時、進化元にできるカードがあれば、進化元を選ぶ（NEO・G-NEO は進化しないも選べる）。
+        // めくれたカードは見ているカードに置き、続けて「出す」手順（evoAsk）で進化元を選ぶ。出せなければ残りと一緒に山札の下へ
+        const eInfo = got ? evoInfo(s0.cards[got].c) : null;
+        const eAsk = !!(eInfo && evoPoolOf(s0, got, eInfo, evoHostFor(got, s0)).length);
+        const canPut = got && !eAsk && !(/進化/.test(s0.cards[got].c.t || "") && !/NEO/.test(s0.cards[got].c.t || ""));
         change(`効果：山札の上から${shown.length + (got ? 1 : 0)}枚を表向きにした${got ? (canPut ? `。《${s0.cards[got].n}》を出す` : `。《${s0.cards[got].n}》は進化クリーチャーなので出せない`) : "（出せるクリーチャーはなかった）"}。残り${shown.length + (got && !canPut ? 1 : 0)}枚は確認してからシャッフルして山札の下へ`, (s) => {
-          const rest = [...shown, ...(got && !canPut ? [got] : [])];
+          const rest = [...shown, ...(got && !canPut ? [got] : [])]; // 進化元を選ぶ時（eAsk）も、いったん見ているカードへ
           markReveal(s, got ? [...shown, got] : shown, s0.cards[x.src] && s0.cards[x.src].n);
           if (canPut) place(s, got, "battle");
-          s.yobi = { src: x.src, id: canPut ? got : null }; // 432：ヨビニオンで出したクリーチャー（モモダンゴ）
+          s.yobi = { src: x.src, id: canPut || eAsk ? got : null }; // 432：ヨビニオンで出したクリーチャー（モモダンゴ）
           s.lookFrom = "deck";
           s.lookUp = true;
           rest.forEach((d) => place(s, d, "look"));
         });
-        if (canPut && fxRef.current) fxRef.current = { ...fxRef.current, moved: [got] };
+        if ((canPut || eAsk) && fxRef.current) fxRef.current = { ...fxRef.current, moved: [got] };
+        if (eAsk && fxRef.current) fxRef.current = { ...fxRef.current, insY: [{ k: "self", to: "battle", src: got, byFx: true, text: `《${s0.cards[got].n}》を出す（${eInfo.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }] };
         return canPut ? [effFor(got, "creature")].filter(Boolean) : [];
       }
       case "rev0": {
@@ -14520,9 +14536,17 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       // 効果の中で選んだツインパクトの面を使う（メクレイドなどで両方の面が条件に合うとき）：呪文の面・進化元を選ぶ手順は、この効果の中で続けて処理する
       // （そのあとで見ているカードの残りを動かす）。クリーチャーの面の「出た時」は待機に入れる（残りを動かしたあとで処理）
+      // 12-24：「出たそのカードを〜の下に置く」（創世竜 Drache der'Zen）：処理する時に、そのカードがもうバトルゾーンにいなければ（先にマナゾーンへ置かれたなど）、対象が見つからず何も起きない
+      // （ほかのクリーチャーの下に入った時は、そのクリーチャーごと動かす決まりなのでそのまま）
+      if (x.k === "tuck" && x.what === "that" && x.that != null && live.current.cards[x.that] && !live.current.z.battle.includes(x.that) && tuckMove(live.current.z, live.current.cards, x.that).parent == null) {
+        steps[i] = { ...x, skipped: true };
+        change(`効果：《${live.current.cards[x.that].n}》はもうバトルゾーンにないので、下に置けない`, () => {});
+        i++;
+        continue;
+      }
       if (x.k === "self" && x.to === "cast" && x.auto && x.byFx && live.current.cards[x.src]) {
         const r = useTrigger(x.src, x.spellSide, x.side, true).map((y) => ({ ...y, src: y.src != null ? y.src : x.src }));
-        if (x.spellSide || (r[0] && (r[0].k === "modes" || (r[0].k === "self" && r[0].to === "battle")))) steps.splice(i + 1, 0, ...r);
+        if (x.spellSide || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && r[0].to === "battle")))) steps.splice(i + 1, 0, ...r);
         else if (live.current.z.battle.includes(x.src)) wait.push(...flatEffs([effFor(x.src, "creature")].filter(Boolean)));
         i++;
         continue;
@@ -14569,6 +14593,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
       }
       wait.push(...flatEffs(runStep(x).filter(Boolean)));
+      if (fxRef.current && fxRef.current.insY) (steps.splice(i + 1, 0, ...fxRef.current.insY), (fxRef.current = { ...fxRef.current, insY: null })); // 12-24：ヨビニオンでめくれた進化クリーチャーを、進化元を選んで出す
       if ((x.k === "fxc6" || x.k === "fxc7" || x.k === "fxc8") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
     }
@@ -14844,7 +14869,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
         const r = useTrigger(id, spS, sd, true).map((y) => ({ ...y, src: id }));
         // 呪文は唱えた手順を、ツインパクトは面を選ぶ手順を、進化クリーチャーは進化元を選んで出す手順を残す（ほかのクリーチャーの「出た時」は下の effs で待機に入れる）
-        return spS || isSpell(live.current.cards[id].c) || (r[0] && (r[0].k === "modes" || (r[0].k === "self" && r[0].to === "battle"))) ? r : [];
+        return spS || isSpell(live.current.cards[id].c) || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && r[0].to === "battle"))) ? r : []; // 12-24：クリーチャーの「出た時」が「次のうちいずれか1つ」で始まる時（ド：スモンマー）は、ここで処理せず待機だけに入れる（2回誘発していた）
       });
       {
         // 「それを唱えた後、墓地のかわりに〜」で使う：すぐ後の spellto に、唱えたカードを書いておく（唱えた呪文の中でまた唱えても混ざらない）
@@ -15052,13 +15077,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (x.k === "self") {
       const id = x.src;
+      if (x.to === "cast" && x.stay && ncmRepl(id)) return fxNext([], true); // 12-24：バトルゾーンから唱える時も、相手の置き換えでクリーチャーごとマナへ（呪文の効果は処理しない）
+      if (x.to === "cast" && x.stay && !x.sb) { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); } // 12-24：輪廻∞で唱えた時も「呪文を唱えた時」
       if (x.to === "cast" && x.sb) {
         // ステイ・バースト：呪文側を唱えたことを記録に残し（相手の「呪文を唱えた時」にも見える）、唱えた数に数え、「呪文を唱えた時」を待機に入れる
         const sf = spellFaceOf(st.cards[id].c);
         change(`《${(sf && sf.n) || st.cards[id].n}》をステイ・バーストで唱える（バトルゾーンに置いたまま）`, (s) => (s.castT = { t: s.turn, n: (s.castT && s.castT.t === s.turn ? s.castT.n : 0) + 1 }));
-        setTimeout(() => castWatch(id), 0);
+        { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); } // 12-24：ステイ・バーストで捨てたカードは唱える前に墓地にある（《堕魔 ヴァイプシュ》で戻せる）
       }
-      if (x.to === "cast") return fxNext(x.stay ? stepsFor(id, "spell") : useTrigger(id, x.spellSide, x.side, x.byFx));
+      if (x.to === "cast") {
+        if (x.stay) return fxNext(stepsFor(id, "spell"));
+        const r = useTrigger(id, x.spellSide, x.side, x.byFx);
+        // 12-24：効果の途中で出したクリーチャーは、出るまでが処理。「出た時」は割り込まず、元の効果の残りのあとに待機として処理する（呪文は割り込んで先に処理する）
+        const L1 = live.current;
+        const inl = x.spellSide || !L1.cards[id] || isSpell(L1.cards[id].c) || !L1.z.battle.includes(id) || (r[0] && ((r[0].k === "modes" && r[0].face) || (r[0].k === "self" && r[0].to === "battle")));
+        if (inl || !x.byFx) return fxNext(r);
+        return fxNext([], false, [effFor(id, "creature")].filter(Boolean));
+      }
       const from = zoneOf(st, id);
       if (x.to === "battle" && fx.evoNo) return (fxRef.current = { ...fxRef.current, evoNo: false }), fxNext(); // 担当 evozone2：進化元がないので出さない
       if (x.to === "battle" && from !== "battle" && !x.noEtb && !fx.evoDone && evoAsk({ id, kind: "fx" })) return;
@@ -15471,7 +15506,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       const c0 = live.current.cards[id].c;
       if (bothSpells(c0._sw || c0) && side == null) {
         const [a, b] = faceNames(c0._sw || c0);
-        return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》のどちら側を唱えるか選んでください`, options: [0, 1].map((sd) => ({ text: `《${sd ? b : a}》を唱える`, steps: [{ k: "self", to: "cast", side: sd, spellSide, byFx, src: id }] })), src: id }];
+        return [{ k: "modes", face: true /* 12-24：面を選ぶ（カードの「出た時」の選択ではない） */, n: 1, text: `《${live.current.cards[id].n}》のどちら側を唱えるか選んでください`, options: [0, 1].map((sd) => ({ text: `《${sd ? b : a}》を唱える`, steps: [{ k: "self", to: "cast", side: sd, spellSide, byFx, src: id }] })), src: id }];
       }
       // クリーチャーと呪文のツインパクト：どちらの面で使うか選ぶ（S・トリガーが書かれた面を先に。もう一方は、効果でS・トリガーを与えられている時など）
       if (spellSide == null && side == null && !c0._sw && (c0.b || []).length) {
@@ -15498,7 +15533,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             return flash(`《${live.current.cards[id].n}》は使えません：${why}`, 4000), [];
           }
           if (blC || blS) flash(`${blC ? "クリーチャー" : "呪文"}の面は使えません：${blC || blS}`, 3500);
-          return [{ k: "modes", n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: ops, src: id }];
+          return [{ k: "modes", face: true, n: 1, text: `《${live.current.cards[id].n}》をどちらの面で使うか選んでください`, options: ops, src: id }];
         }
       }
       if (side === 1 && !c0._sw) change(`《${live.current.cards[id].n}》の《${faceNames(c0)[1]}》側を唱える`, (s) => (s.cards[id] = { ...s.cards[id], c: swapC(s.cards[id].c) }));
@@ -15552,7 +15587,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (byFx) delete viaRef.current[id];
     else viaRef.current[id] = "S・トリガー";
     if (!byFx) strigUsed(id);
-    if (mode === "spell") setTimeout(() => castWatch(id), 0);
+    if (mode === "spell") { const g0 = [...live.current.z.grave]; setTimeout(() => castWatch(id, g0), 0); }
     // S・トリガーX：クロスギアはジェネレートして、自分のクリーチャーにクロスする（クリーチャーがいれば必ず）
     // 担当 magnum：相手のターンに出した時、相手（ターン・プレイヤー）のマグナムを先に解決し、そのあとで「出た時」（公式Q&A 40280）
     const mh = magHoldRef.current;
