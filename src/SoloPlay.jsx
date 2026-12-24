@@ -9711,6 +9711,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.to === "tap" && m.zone === "battle" && noTapAll(s0)) ids = ids.filter((id) => !isCreature(s0.cards[id].c || {})); // 担当 常在2：弩闘！桃天守閣 // 担当 常在2：不屈のウレックス
     if (!ids.length) return flash(`${by}の効果：${m.text}（対象がありませんでした）`, 4000);
     applyAct(ids, m.zone, m, by);
+    // 12-24 tsweep：《獣軍隊 シュパック》「相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーがタップした時、自分のクリーチャーをすべてアンタップする」
+    if (m.to === "tap" && m.zone === "battle" && opt.auto && ids.some((id) => s0.cards[id] && !s0.cards[id].tap && isCreature(s0.cards[id].c || {}) && live.current.cards[id] && live.current.cards[id].tap)) {
+      const SPK = /(?:^|\n)\s*相手の呪文の効果またはクリーチャーの能力によって、自分のクリーチャーがタップした時、([^\n]+)/;
+      const sp = live.current.z.battle.filter((b) => live.current.cards[b].up !== false && live.current.cards[b].c && !sIg(live.current.cards[b]) && SPK.test(cleanText(live.current.cards[b].c.e || "")));
+      if (sp.length) queue(sp.map((b) => mkEff(b, live.current.cards[b].n, parseBody(cleanText(live.current.cards[b].c.e || "").match(SPK)[1]).map((y) => ({ ...y, src: b })), "otapped")));
+    }
   };
   const applyAct = (ids, from, m, by) => {
     // 担当 常在2：相手が選んだ自分のシールドを表向きにする（アクア・マスター など）
