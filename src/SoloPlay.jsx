@@ -29,6 +29,7 @@ import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
+import { modePick, discWant } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
 import { analyzeReviews, propose } from "./cpuPropose.js"; // 担当 cpurl：改善の提案（持ち主だけ） // 担当 cpurl：自己対戦で鍛えるCPU（持ち主だけ）
@@ -16418,6 +16419,18 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         else fxNext([], true);
         return pause(500);
       }
+      // 担当 cpureal：「次の中からN回選ぶ」を、今の盤面で得になるものから選べる回数まで選ぶ（cpuModes.js。前はいつもいちばん上を1回だけ）
+      const modeQ = () => {
+        const inf = (id) => { const c = s0.cards[id].c; return c ? { cost: costOf(c) || 0, cre: isCreature(c) } : { cost: 0, cre: false }; };
+        const mine = vsTurn === "me";
+        return { foe: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.sl).map((x) => { const c = oppCard(x.n); return { p: x.p || 0, cost: costOf(c || {}) || 0, blk: !!(c && cardTags(c).blocker), tap: !!x.tap, cre: !x.nc }; }), ohand: oppSnap ? oppHandN(oppSnap) || 0 : 0, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, sh: s0.z.shield.length, deck: s0.z.deck.length, hand: s0.z.hand.length, turn: s0.turn, mana: s0.z.mana.length, mine, my: s0.z.battle.length, ready: mine ? s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && !(sickOf(id) && !plHaste(id))).length + (s0.atk ? 1 : 0) : 0, cand: { hand: s0.z.hand.map(inf), mana: s0.z.mana.map(inf), grave: s0.z.grave.map(inf) } };
+      };
+      if (cpuFlags().fxsel && ax && ax.k === "modes" && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
+        r.modeK = `${fx.key}:${fx.i}`;
+        const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
+        trace("modes", fx.name || "", { pick: sel.join(",") });
+        if (sel.length) return setFx({ ...fx, sel }), pause(400);
+      }
       if (ax && ax.k === "pick" && ax.either && ax.from === "battle" && vs && oppSnap && !(fx.sel || []).length) {
         const opp = oppLegalC(ax, oppSnap, oppCard, isCreature, matchFilter, true);
         const pc = [...document.querySelectorAll("[data-pcand]")].filter((d) => d.offsetParent !== null && d.style.cursor === "pointer"); // 選べるものだけ
@@ -16445,6 +16458,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const gain = ["hand", "battle", "cast", "keep", "untap"].includes(to) && !(x.from === "battle" && to === "hand");
         // 手札を捨てる・山札に戻すとき：このターンに使う予定（計画）でまだ使っていないカードは残す（《マジシャン・ルピア》で次に使うカードを捨てていた）
         const planNow = !gain && x.from === "hand" && r.plan && (r.plan.now || []).includes(cc.n) && !(r.used || []).slice(r.planUsed || 0).includes(cc.n);
+        // 担当 cpureal：「こうしてパワー6000以上のクリーチャーを捨てたら、相手の〜を破壊する」：得になるなら、合うカードを捨てる
+        if (cpuFlags().fxsel && !gain && x.from === "hand" && to === "grave" && fx.src != null && s0.cards[fx.src] && s0.cards[fx.src].c) {
+          const w = [s0.cards[fx.src].c, ...(s0.cards[fx.src].c.b || [])].map((f) => discWant(f.e, { foe: ((oppSnap && oppSnap.battle) || []).filter((y) => y && y.n) })).find(Boolean);
+          if (w && w({ p: +String(cc.c.p || 0).replace(/[^0-9]/g, "") || 0, cost: costOf(cc.c) || 0, civ: civsOf(cc.c) })) return 30 - v;
+        }
         return gain ? v : -v - (planNow ? 5 : 0);
       };
       // 相手のカードを選ぶ（除去・バウンスなど）：いちばん強いもの（パワー・コストが大きい・ブロッカー）から選んで決定する。
