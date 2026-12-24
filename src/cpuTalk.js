@@ -11,6 +11,7 @@ import { findCardsIn } from "./cpuAnswer.js";
 import { altLine, altAnswer } from "./cpuLesson.js";
 import { editDeckInfo } from "./cpuDeck.js";
 import { readReason } from "./cpuReason.js";
+import { resolveNick, loadNick, learnNick, nickSay, oneCard, nickPend, setNickPend, pendAnswer, askText, fold } from "./cardNick.js"; // カードの呼び名（略称）→ 正式名
 import { turnText, latestReview, thinkOf, loadReviews } from "./cpuReview.js";
 
 const KEEP = 4; // いつものモデル（画像の読み取りと同じ枠）を使う時は、これだけ残す
@@ -56,21 +57,87 @@ function sceneCards(text, scene, o) {
   return [...new Set([...said, ...acts, ...on].filter(Boolean))].slice(0, 18);
 }
 
+// ---- カードの呼び名（略称） ----
+// 送った文の呼び名を正式名に直す（Gemini は使わない）。o：{ db（カードのデータ）, cards, scene, place, noAsk }
+// → { say }（どのカードか聞き返す・呼び名を覚えた：考える前にこれだけ返す）か { text（正式名の文）, cards（見つかったカードを足した物）, said（書いたままの文）, note(返事) }
+export function nickGate(raw, o = {}) {
+  const said = String(raw || "").trim().slice(0, 400);
+  const place = o.place || "chat";
+  const plain = { text: said, said, cards: o.cards || [], note: (r) => r };
+  try {
+    const s = (o.scene && o.scene.T && o.scene.T.snap) || {};
+    const recent = loadChat().slice(-8).flatMap((x) => [...`${x.ft || x.user || ""}\n${x.reply || ""}`.matchAll(/《([^《》]{2,60})》/g)].map((m) => m[1]));
+    const scene = [...(s.hand || []), ...(s.bz || []), ...(s.ob || []), ...((o.scene && o.scene.T && o.scene.T.acts) || [])].map((x) => x && x.n);
+    const ctx = { db: o.db, deck: [...(o.cards || []), ...scene, ...(o.extra || [])], recent };
+    let t = said;
+    let ack = "";
+    const p = o.noAsk ? null : nickPend(place);
+    const last = loadChat().slice(-1)[0];
+    const a = p && pendAnswer(p, said, { ...ctx, old: place === "chat" && !(last && /はどのカードのこと？/.test(last.reply || "")) });
+    if (a) {
+      setNickPend(place, null);
+      learnNick(p.src, a.names);
+      ack = a.names.length ? `「${p.src}」は${a.names.map((n) => `《${n}》`).join("と")}だね。覚えたよ。` : `「${p.src}」はカードの話じゃないんだね。覚えたよ。`;
+      if (!p.text) return { say: ack, said };
+      t = p.text;
+    } else if (!o.noAsk) {
+      // 「旅路は《…》のこと」：呼び名を教えてもらった
+      const d = nickSay(said);
+      const c = d ? oneCard(d.name, ctx) : [];
+      if (c.length === 1 && fold(d.src) !== fold(c[0].n)) {
+        const old = loadNick()[fold(d.src)];
+        learnNick(d.src, [c[0].n]);
+        return { say: `「${d.src}」は《${c[0].n}》のことだね。${old ? "呼び名を直して" : ""}覚えたよ。`, said };
+      }
+      if (c.length > 1) {
+        const q = { src: d.src, text: "", opts: c };
+        setNickPend(place, q);
+        return { say: askText(q), said };
+      }
+    }
+    const r = resolveNick(t, ctx);
+    if (r.ask && !o.noAsk) {
+      const q = { ...r.ask, text: t };
+      setNickPend(place, q);
+      return { say: [ack, askText(q)].filter(Boolean).join("\n"), said };
+    }
+    // どのカードと受け取ったか：返事の中に正式名がなければ、最後に1回だけ書く
+    const note = (reply) => {
+      const m = r.hits.filter((h) => !h.same && !String(reply || "").includes(h.n)).slice(0, 4);
+      if (!reply || !m.length) return reply;
+      const hint = loadChat().some((x) => /のこと」と送ってね/.test(x.reply || "")) ? "" : `ちがう時は「${m[0].src}は《カード名》のこと」と送ってね。`;
+      return `${reply}\n（${m.map((h) => `${h.src}＝《${h.n}》`).join("、")}と受け取ったよ。${hint}）`;
+    };
+    return { text: r.text, said, cards: [...new Set([...(o.cards || []), ...r.hits.map((h) => h.c)])], note };
+  } catch {
+    return plain; // 呼び名が読めなくても、これまでどおり会話する
+  }
+}
+// 考える前に返す返事（聞き返しなど）をチャットに残す
+export function sayInChat(user, reply) {
+  const now = Date.now();
+  saveChat([...loadChat(), { id: newId(), at: now, kind: "teach", qk: "teach:" + now, user, a: "teach", reply, ans: now }]);
+  return reply;
+}
+
 // ---- 会話 ----
 // o：{ keys, meKeys, cards, attr, card(n)（カードのデータ）, scene, deck, propose(p)（改善の提案に出す。持ち主だけ）, onLesson, ai（テスト用：{ readKey, call }） }
 // → 返事の文（チャットにも残る）。考えているあいだはチャットに「考えているよ…」を出しておく
 export async function talkCpu(text, o = {}) {
-  const t = String(text || "").trim().slice(0, 400);
-  if (!t) return "";
+  if (!String(text || "").trim()) return "";
   const keys = [...new Set((o.keys || []).filter(Boolean))];
   if (!keys.length) keys.push(ALL_ME);
   const scene = o.scene !== undefined ? o.scene : sceneNow();
+  const g = o.nick || nickGate(text, { ...o, scene });
+  if (g.say) return sayInChat(g.said, g.say);
+  const t = g.text;
+  o = { ...o, cards: g.cards };
   const now = Date.now();
   const id = newId();
   const chat0 = chatCtx();
   const a = loadChat();
   if (scene && scene.about) a.push({ id: newId(), at: now, kind: "info", qk: "info:review:" + now, q: `（振り返り）${turnText(scene.G, scene.T, scene.th)}`, a: "info", ans: now });
-  a.push({ id, at: now, kind: "teach", qk: "teach:" + now, user: t, a: "teach", reply: WAIT, wait: now, ans: now, ...(keys[0] === ALL_ME ? {} : { keys }) });
+  a.push({ id, at: now, kind: "teach", qk: "teach:" + now, user: g.said, ...(t !== g.said ? { ft: t } : {}), a: "teach", reply: WAIT, wait: now, ans: now, ...(keys[0] === ALL_ME ? {} : { keys }) });
   saveChat(a);
   let reply = "";
   try {
@@ -79,19 +146,22 @@ export async function talkCpu(text, o = {}) {
     reply = "";
   }
   if (!reply) reply = teachCpu(t, { ...o, keys, noChat: true }) || "ごめん、うまく考えられなかった。メモはしておくね。";
+  reply = g.note(reply);
   saveChat(loadChat().map((x) => (x.id === id ? { ...x, reply, wait: 0, ans: Date.now() } : x)));
   return reply;
 }
 // CPUの質問（q：チャットの項目）への自由な答え：前は決まった言葉だけを拾って「切り札」「早めに使う」などの役わりにしていた。質問の場面と合わせて考える。
 // Gemini が使えなければ、これまでの読み方（answerCpu）のまま
 export async function talkAnswer(q, text, o = {}) {
-  const t = String(text || "").trim().slice(0, 400);
-  if (!q || !t) return "";
+  if (!q || !String(text || "").trim()) return "";
+  const g = o.nick || nickGate(text, { ...o, noAsk: true, extra: q.card ? [q.card] : [] });
+  const t = g.text;
+  o = { ...o, cards: g.cards };
   const keys = [...new Set((q.keys && q.keys.length ? q.keys : o.keys || []).filter(Boolean))];
   if (!keys.length) keys.push(ALL_ME);
   const chat0 = chatCtx();
   const put = (p) => saveChat(loadChat().map((x) => (x.id === q.id ? { ...x, ...p } : x)));
-  put({ a: "text", text: t, reply: WAIT, wait: Date.now(), ans: Date.now() });
+  put({ a: "text", text: g.said, reply: WAIT, wait: Date.now(), ans: Date.now() });
   let reply = "";
   try {
     const sit = q.sit ? `その時：${[q.sit.turn && `${q.sit.turn}ターン目`, q.sit.hand != null && `手札${q.sit.hand}枚`, q.sit.oshield != null && `相手のシールド${q.sit.oshield}枚`].filter(Boolean).join("・")}` : "";
@@ -100,6 +170,7 @@ export async function talkAnswer(q, text, o = {}) {
     reply = "";
   }
   if (reply) {
+    reply = g.note(reply);
     closeAsk(q.id, t);
     put({ reply, wait: 0 });
     return reply;
@@ -293,11 +364,14 @@ export async function talkTurn(G, T, th, text, o = {}) {
 // ---- デッキ一覧の「CPUへの動き方（このデッキ用）」 ----
 // → { reply } か null（Gemini が使えない時。呼ぶ側がこれまでの読み方 teachDeck で受け取る）。覚えた教えは、このデッキを使う時だけ効く
 export async function talkDeck(names, text, o = {}) {
-  const t = String(text || "").trim().slice(0, 400);
-  if (!t || !(names || []).length) return null;
+  if (!String(text || "").trim() || !(names || []).length) return null;
+  const g = nickGate(text, { ...o, cards: names, scene: null, place: "deck" });
+  if (g.say) return { reply: g.say };
+  const t = g.text;
+  if (o.onText) o.onText(t); // 控えの読み方にも、正式名の文を渡す
   try {
-    const reply = await thinkTalk(t, [ALL_ME], null, [], { ...o, cards: names, scope: names, deck: { names } });
-    return reply ? { reply } : null;
+    const reply = await thinkTalk(t, [ALL_ME], null, [], { ...o, cards: g.cards, scope: names, deck: { names } });
+    return reply ? { reply: g.note(reply) } : null;
   } catch {
     return null;
   }

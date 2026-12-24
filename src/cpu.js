@@ -1435,9 +1435,10 @@ export function askAboutCpu(text, opts = {}) {
   // 目的・理由・場面で覚えた教え（cpuThink.js）：聞かれたカード・ことがらに関係するものを足す
   const les = lesAbout(t, opts);
   if (les.length) reply = `${/まだ何も覚えていない|まだ何も教えてもらっていない/.test(reply) ? "" : reply + "\n"}${les.map((l) => `${lessonLabel(l)}${l.why ? `（${l.why}から）` : ""}。`).join("\n")}`;
+  if (opts.nick) reply = opts.nick.note(reply); // どのカードと受け取ったか（cpuTalk.js の nickGate）
   const a = loadChat();
   const now = Date.now();
-  a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "query", reply, ans: now });
+  a.push({ id: newId(), at: now, kind: "query", qk: "query:" + now + Math.random().toString(36).slice(2, 5), user: opts.nick ? opts.nick.said : t, a: "query", reply, ans: now });
   saveChat(a);
   // 決まった答え方で見つからなかった：覚えている決まりとメモから Gemini に答えてもらう（キーがあるときだけ。作り話はしない）
   if (/まだ何も覚えていない|まだ何も教えてもらっていない/.test(reply) && !opts.noAi) aiRecallChat(t, opts.keys || []);
@@ -1892,7 +1893,7 @@ const policyGroup = (a) => (a.k === "atk" ? "stance" : a.k + ":" + (a.tag || a.n
 export const chatCtx = () =>
   loadChat()
     .slice(-10)
-    .flatMap((x) => [x.user ? { who: "user", t: x.user } : null, x.reply ? { who: "cpu", t: x.reply } : x.q ? { who: "cpu", t: x.q } : null, x.a && typeof x.a === "string" && !["teach", "query", "order", "info"].includes(x.a) ? { who: "user", t: x.text || x.a } : null])
+    .flatMap((x) => [x.user ? { who: "user", t: x.ft || x.user } : null, x.reply ? { who: "cpu", t: x.reply } : x.q ? { who: "cpu", t: x.q } : null, x.a && typeof x.a === "string" && !["teach", "query", "order", "info"].includes(x.a) ? { who: "user", t: x.text || x.a } : null])
     .filter(Boolean);
 export const rulesOf = (ps) => ps.flatMap((p) => (p.notes && p.notes.policy) || []).filter((x) => x && x.act && x.id).map((x) => ({ id: String(x.id), label: policyLabel(x) }));
 // 教えを Gemini で読み直す：①本当の意味 ②その意味の方針 ③言い直しで消す前の決まり。決まった読み方とちがえば置きかえて知らせる
@@ -2204,8 +2205,8 @@ export function orderCpu(text, opts = {}) {
   if (ng.length) out.push(`${ng.join("。")}。`);
   // 動き方・カードのこと（読めない所は teachCpu が正直に言う）
   if (rest.length) out.push(teachCpu(rest.join("。"), { ...opts, noChat: true }));
-  const reply = out.join("\n");
-  chat.push({ id: newId(), at: now, kind: "order", qk: "order:" + now + Math.random().toString(36).slice(2, 5), user: t, a: "order", reply, ans: now });
+  const reply = opts.nick ? opts.nick.note(out.join("\n")) : out.join("\n");
+  chat.push({ id: newId(), at: now, kind: "order", qk: "order:" + now + Math.random().toString(36).slice(2, 5), user: opts.nick ? opts.nick.said : t, a: "order", reply, ans: now });
   saveChat(chat);
   return reply;
 }

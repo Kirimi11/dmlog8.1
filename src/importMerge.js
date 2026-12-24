@@ -422,6 +422,7 @@ export function mergeLocalExtra(k, cur, inc, opt = {}) {
   switch (k) {
     case "dmlog_cpu_games":
       return J(mergeGames(jp(cur, []), jp(inc, [])));
+    case "dmlog_cpu_nick": // カードの呼び名：呼び名ごとに新しいほう
     case "dmlog_cpu_princ":
       return J(mergePrinc(jp(cur, {}), jp(inc, {})));
     case "dmlog_cpu_chat":

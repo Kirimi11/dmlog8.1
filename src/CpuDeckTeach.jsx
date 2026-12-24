@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { teachDeck, listDeckTeach, dropDeckTeach, answerDeckGuess } from "./cpuDeckTeach.js";
 import { cardAttrs } from "./cpuAnswer.js";
 import { talkDeck, deckLes } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { loadNickEnv } from "./cardNick.js";
 import { forgetTaught } from "./cpu.js";
 import { lessonLabel, lessonSub } from "./cpuThink.js";
 import { guideOf, learnGuide, GUIDE_EV } from "./cpuGuide.js";
@@ -57,8 +58,11 @@ function GuidePanel({ P, deck, names }) {
   );
 }
 
-export default function CpuDeckTeach({ P, names, attr = null, findC = null, compact = false, deck = null }) {
+export default function CpuDeckTeach({ P, names, attr = null, findC = null, compact = false, deck = null, db = null }) {
   const at = attr || (findC ? (n) => cardAttrs(findC(n), n) : null);
+  useEffect(() => {
+    loadNickEnv();
+  }, []);
   const [t, setT] = useState("");
   const [last, setLast] = useState(null); // 今書いた文の返事
   const [, setN] = useState(0);
@@ -78,8 +82,9 @@ export default function CpuDeckTeach({ P, names, attr = null, findC = null, comp
     if (!s) return;
     setT("");
     setLast({ reply: "考えているよ…" });
-    talkDeck(names, s, { attr: at, card: findC }).then((g) => {
-      setLast(g || teachDeck(names, s, { attr: at }));
+    let ft = s; // カードの呼び名を正式名に直した文
+    talkDeck(names, s, { attr: at, card: findC, db, onText: (x) => (ft = x) }).then((g) => {
+      setLast(g || teachDeck(names, ft, { attr: at }));
       re();
     });
   };

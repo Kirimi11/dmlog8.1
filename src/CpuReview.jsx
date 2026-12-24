@@ -8,6 +8,7 @@ import { trainOn } from "./cpuLock.js";
 import { propose } from "./cpuPropose.js";
 import { turningPoints, reviewOf, latestReview, thinkOf, actText, reviewOn, setReviewOn, loadReviews, markReview, dropReviews, dropAllReviews, reviewTitle } from "./cpuReview.js";
 import { stockReview } from "./cpu.js";
+import { loadNickEnv } from "./cardNick.js"; // カードの呼び名（略称）
 import { talkTurn, talkCpu, thinkPlan } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話・作戦
 
 const sn = (n) => String(n || "").split("／")[0];
@@ -68,6 +69,9 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
   const th = thinkOf(G);
   const { db: cardDb } = useCards(true);
   const cardOf = (n) => (cardDb ? findCard(cardDb, n) : null);
+  useEffect(() => {
+    loadNickEnv();
+  }, []);
   const [ti, setTi] = useState(0);
   const [txt, setTxt] = useState("");
   const [talk, setTalk] = useState({}); // ターンごとの話し合い { t: [{ who, t }] }
@@ -93,7 +97,7 @@ export default function CpuReview({ id = "", onClose, zIndex = 130, keys = [], m
     if (!t || !T) return;
     const t0 = T.t;
     const say = (m) => alive.current && setTalk((o) => ({ ...o, [t0]: [...(o[t0] || []).filter((x) => !x.wait), { who: "cpu", t: m }] }));
-    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
+    talkTurn(G, T, th[t0] || [], t, { keys, meKeys, cards, attr: cardAttr, card: cardOf, db: cardDb, ...(trainOn() ? { propose } : {}), onLesson: trainOn() ? (l) => propose({ key: `lesson:${l.prefer}>${l.over}:${l.when}`, kind: "lesson", title: `${l.when === "cheat" ? "相手が踏み倒し（マナより重いクリーチャー）を使う時は、" : "同じ場面では、"}《${l.over.split("／")[0]}》より《${l.prefer.split("／")[0]}》を先に出す`, why: l.why, ev: `振り返りの${l.t}ターン目にあなたが教えてくれた手を、カードの効果と相手の動きで確かめた`, data: l }) : null })
       .then((r) => say(r || "うまく考えられなかった。もう一度送ってみてね。"))
       .catch(() => say("うまく考えられなかった。もう一度送ってみてね。"));
     markReview(G.id, { done: Date.now(), stock: 0 });
@@ -191,7 +195,7 @@ export function ReviewScreen({ onClose, keys = [], meKeys = [], cards = [], card
   const sendBulk = () => {
     const ids = [...sel];
     setMsg("CPU：考えているよ…");
-    talkCpu(bulk, { keys, meKeys, cards, attr: cardAttr, card: (n) => (bulkDb ? findCard(bulkDb, n) : null), scene: null, ...(trainOn() ? { propose } : {}) })
+    talkCpu(bulk, { keys, meKeys, cards, attr: cardAttr, card: (n) => (bulkDb ? findCard(bulkDb, n) : null), db: bulkDb, noAsk: true, scene: null, ...(trainOn() ? { propose } : {}) })
       .then((r) => (ids.forEach((x) => markReview(x, { done: Date.now(), stock: 0 })), setMsg(`CPU：${r || "覚えたよ。"}`), re()))
       .catch(() => setMsg("CPU：うまく考えられなかった。もう一度送ってみてね。"));
     setSel(new Set());
