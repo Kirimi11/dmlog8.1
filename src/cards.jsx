@@ -309,7 +309,17 @@ export function QAList({ name, dark = true, max = 30 }) {
 }
 
 // 表記ゆれをそろえる：全角半角・カタカナ/ひらがな・空白や記号の違いを無視
+const NC = new Map(); // 同じ名前は1回だけ直す（対戦AIの試し打ちで何万回も呼ばれるので）
 export function normCard(s) {
+  const k = s || "";
+  let v = NC.get(k);
+  if (v === undefined) {
+    if (NC.size > 40000) NC.clear();
+    NC.set(k, (v = normCard0(k)));
+  }
+  return v;
+}
+function normCard0(s) {
   return (s || "")
     .normalize("NFKC")
     .toLowerCase()

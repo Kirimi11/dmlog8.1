@@ -4,6 +4,9 @@ import { ROOT } from "./hooks.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { makePair } from "../../src/headless/sim.js";
+// 同じ文章の normalize("NFKC") を覚えておく（カードの文章を何万回も直すので、これだけで約15%速い。画面なしの対戦だけ）
+{ const o = String.prototype.normalize, M = new Map();
+  String.prototype.normalize = function (f) { if (f !== "NFKC") return o.call(this, f); const s = String(this); if (s.length > 3000) return o.call(s, f); let v = M.get(s); if (v === undefined) { if (M.size > 60000) M.clear(); M.set(s, (v = o.call(s, f))); } return v; }; }
 globalThis.__scr = globalThis.__scr || {};
 const { makeWindow } = await import(new URL("../../src/headless/dom.js", import.meta.url));
 const pub = path.join(ROOT, "public"), files = new Map();
