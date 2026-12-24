@@ -29,7 +29,7 @@ const P1 = 0.57;
 export function verdict(r) {
   const { w = 0, l = 0 } = r || {};
   const s = w * Math.log(P1 / 0.5) + l * Math.log((1 - P1) / 0.5);
-  return s > Math.log(0.9 / 0.05) ? "strong" : s < Math.log(0.1 / 0.95) ? "none" : "";
+  return s > Math.log(0.9 / 0.05) ? "strong" : s < Math.log(0.1 / 0.95) || ((r && r.n) || 0) >= 600 ? "none" : ""; // 600試合で決まらなければ差なし
 }
 // 次に試す考え方：答えの出ていない物を上から
 export const nextCand = (st, list) => list.find((p) => !verdict(st.rec[p.key])) || null;

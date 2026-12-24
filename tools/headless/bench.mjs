@@ -31,7 +31,7 @@ else {
     if (a === b || seen.has(id)) continue;
     seen.add(id);
     const seed = s * 1000 + (++k % 1000);
-    if (!fl) for (const first of ["a", "b"]) jobs.push({ id: `${s}x${k}${first}`, seed, first, a, b });
+    if (!fl) for (const first of ["a", "b"]) jobs.push({ id: `${s}x${k}${first}`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(bf) } }); // --base だけ：両方が同じ強化で総当たり
     else { const first = (s + k) % 2 ? "a" : "b"; jobs.push({ id: `${s}x${k}p`, seed, first, a: { ...a, ...st(fl), t: 1 }, b: { ...b, ...st(bf) } }, { id: `${s}x${k}q`, seed, first, a: { ...a, ...st(bf) }, b: { ...b, ...st(fl), t: 1 } }); }
   }
 }
