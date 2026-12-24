@@ -12,7 +12,9 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+//   POST { op: "passstart", set: { build, train }, token } → { rid, via }（変える分だけ入れる。token は train の券）/ 400 short / 403 need … パスワードを変える：6桁のコードを1通送る
+//   POST { op: "passset", rid, otp, token }         → { ok } / 401 otp / 410 expired / 429 limit … コードが合えば、入れた分が全部変わる
+import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
 import { codeOk, notifyOwner } from "./_notify.js";
 
@@ -120,18 +122,38 @@ export function derivePass(f) {
 }
 export const buildPass = () => derivePass("build");
 const normPass = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-const passOk = (f, code) =>
-  FEATURES[f].derived
-    ? !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))))
-    : sameHex(sha(FEATURES[f].salt + String(code || "").trim().toUpperCase()), String(process.env[FEATURES[f].env] || "").toLowerCase());
-const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n自己対戦で鍛えるCPUのパスワード：${derivePass("train")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、このお知らせと同じ所に6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+// 自分で決めたパスワード（2026-12-24〜。CPUと構築する・自己対戦で鍛えるCPU だけ）：ソルトつきの遅いハッシュ（scrypt）だけを置き場に置く。
+// 元の文字は、保存・記録・知らせ・返事のどこにも出さない。決めたあとは、自動のパスワードは通らない。入れる時は大文字・小文字・全角・半角を問わない
+const passKey = (f) => `dmun:pass:${f}`;
+const PASS_MIN = 6;
+const PASS_MAX = 100;
+const ownPass = (s) => String(s || "").normalize("NFKC").trim().toUpperCase();
+const slow = (s, salt) => new Promise((ok, ng) => scrypt(s, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, k) => (e ? ng(e) : ok(k.toString("hex")))));
+async function passHash(s) {
+  const salt = randomBytes(16).toString("hex");
+  return `s1:${salt}:${await slow(ownPass(s), salt)}`;
+}
+async function passOk(f, code) {
+  if (!FEATURES[f].derived) return sameHex(sha(FEATURES[f].salt + String(code || "").trim().toUpperCase()), String(process.env[FEATURES[f].env] || "").toLowerCase());
+  const [own] = await redis([["GET", passKey(f)]]); // 読めない時はエラーになり、自動のパスワードには戻らない
+  if (own) {
+    const [v, salt, h] = String(own).split(":");
+    return v === "s1" && !!ownPass(code) && sameHex(await slow(ownPass(code), salt), h);
+  }
+  return !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))));
+}
+async function passText() {
+  const own = await redis([["GET", passKey("build")], ["GET", passKey("train")]]);
+  const p = (f, i) => (own[i] ? "自分で決めたもの" : derivePass(f)); // 決めた値はサーバーも知らないので送れない
+  return `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${p("build", 0)}\n自己対戦で鍛えるCPUのパスワード：${p("train", 1)}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、このお知らせと同じ所に6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+}
 // CPUと構築するのパスワードを、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない。送り直したいときは鍵の名前の v を上げる）
 async function autoSendOnce() {
   const key = "dmun:passauto:v3:" + PASS_VER; // v3：自己対戦で鍛えるCPUのパスワードを足したので、1回だけ送り直す
   const [first] = await redis([["SET", key, "1", "NX"]]);
   if (!first) return;
   try {
-    await notifyOwner(passText(), "code");
+    await notifyOwner(await passText(), "code");
   } catch {
     await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
   }
@@ -167,6 +189,40 @@ async function over(key, limit, ttl) {
   return n > limit;
 }
 
+// 6桁のコードを作って持ち主に送る。kind：何のためのコードか（機能の名前か "pass"。別の用のコードは通らない）。p：変える新しいパスワードのハッシュ { 機能: ハッシュ }
+async function sendCode(res, kind, title, p) {
+  if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
+  const otp = String(randomInt(0, 1e6)).padStart(6, "0");
+  const rid = randomBytes(16).toString("hex");
+  await redis([["SET", `dmun:otp:${rid}`, JSON.stringify({ f: kind, h: sha("otp:" + rid + ":" + otp), ...(p ? { p } : {}) }), "EX", String(OTP_TTL)]]);
+  let via;
+  try {
+    via = await notifyOwner(`${title}：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`, "code");
+  } catch {
+    await redis([["DEL", `dmun:otp:${rid}`]]);
+    return res.status(502).json({ error: "line" });
+  }
+  return res.status(200).json({ rid, via }); // via：実際に送った先（画面の言葉をそろえるため）
+}
+// 6桁のコードを確かめて使い切る。合っていればその記録、だめなら答えを返して null
+async function checkCode(res, body, kind) {
+  const no = (s, error) => (res.status(s).json({ error }), null);
+  const rid = String(body.rid || "");
+  const otp = String(body.otp || "").replace(/\D/g, "");
+  if (!/^[0-9a-f]{32}$/.test(rid)) return no(400, "bad");
+  const [raw] = await redis([["GET", `dmun:otp:${rid}`]]);
+  const rec = raw ? JSON.parse(raw) : null;
+  if (!rec || rec.f !== kind) return no(410, "expired");
+  if (await over(`dmun:try:${rid}`, OTP_TRIES, OTP_TTL)) {
+    await redis([["DEL", `dmun:otp:${rid}`]]);
+    return no(410, "expired");
+  }
+  if (otp.length !== 6 || !sameHex(sha("otp:" + rid + ":" + otp), rec.h)) return no(401, "otp");
+  // 使い捨て（同時に2回送られても、消せたほうだけに答える）
+  const [gone] = await redis([["DEL", `dmun:otp:${rid}`]]);
+  return gone ? rec : no(410, "expired");
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   try {
@@ -192,44 +248,43 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({ deck, lab, build, train, on });
     }
+    const ip = sha("ip:" + ipOf(req)).slice(0, 24);
+    const tooMany = () => over(`dmun:ip:${ip}`, IP_LIMIT, 900);
+    // パスワードを変える（自分で決められる2つだけ）。前のパスワードは聞かない（忘れても決め直せる）かわりに、持ち主の端末（train の券）と、毎回6桁のコードを確かめる。
+    // 1通のコードで、いっしょに入れた分（1つか2つ）を全部変える
+    if (op === "passstart" || op === "passset") {
+      if (!ready("train")) return res.status(503).json({ error: "off" });
+      if (await tooMany()) return res.status(429).json({ error: "limit" });
+      if (!tokenOk(body.token, "train")) return res.status(403).json({ error: "need" });
+      if (op === "passstart") {
+        const set = body.set && typeof body.set === "object" && !Array.isArray(body.set) ? Object.entries(body.set) : [];
+        if (!set.length || set.some(([f]) => !Object.hasOwn(FEATURES, f) || !FEATURES[f].derived)) return res.status(400).json({ error: "bad" });
+        for (const [, p] of set) {
+          const n = typeof p === "string" && p.length <= 400 ? [...ownPass(p)].length : 0;
+          if (n < PASS_MIN || n > PASS_MAX) return res.status(400).json({ error: n > PASS_MAX ? "long" : "short" });
+        }
+        const p = {};
+        for (const [f, x] of set) p[f] = await passHash(x);
+        return await sendCode(res, "pass", `DmLogの${Object.keys(p).map((f) => `「${FEATURES[f].name}」`).join("と")}のパスワードを変えるコード`, p);
+      }
+      const rec = await checkCode(res, body, "pass");
+      if (!rec) return;
+      await redis(Object.entries(rec.p).map(([f, h]) => ["SET", passKey(f), h]));
+      return res.status(200).json({ ok: true });
+    }
     const f = body.feature;
     if (!FEATURES[f]) return res.status(400).json({ error: "bad" });
     if (!ready(f)) return res.status(503).json({ error: "off" });
-    const ip = sha("ip:" + ipOf(req)).slice(0, 24);
-    if (await over(`dmun:ip:${ip}`, IP_LIMIT, 900)) return res.status(429).json({ error: "limit" });
+    if (await tooMany()) return res.status(429).json({ error: "limit" });
 
     if (op === "start") {
       if (!needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
       const code = String(body.code || "").trim().toUpperCase().slice(0, 200);
-      if (!code || !passOk(f, code)) return res.status(401).json({ error: "code" });
-      if (await over(`dmun:send:${Math.floor(Date.now() / 3600e3)}`, SEND_LIMIT, 3600)) return res.status(429).json({ error: "limit" });
-      const otp = String(randomInt(0, 1e6)).padStart(6, "0");
-      const rid = randomBytes(16).toString("hex");
-      await redis([["SET", `dmun:otp:${rid}`, JSON.stringify({ f, h: sha("otp:" + rid + ":" + otp) }), "EX", String(OTP_TTL)]]);
-      let via;
-      try {
-        via = await notifyOwner(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`, "code");
-      } catch {
-        await redis([["DEL", `dmun:otp:${rid}`]]);
-        return res.status(502).json({ error: "line" });
-      }
-      return res.status(200).json({ rid, via }); // via：実際に送った先（画面の言葉をそろえるため）
+      if (!code || !(await passOk(f, code))) return res.status(401).json({ error: "code" });
+      return await sendCode(res, f, `DmLogの${FEATURES[f].name}を開くコード`);
     }
     if (op === "verify") {
-      const rid = String(body.rid || "");
-      const otp = String(body.otp || "").replace(/\D/g, "");
-      if (!/^[0-9a-f]{32}$/.test(rid)) return res.status(400).json({ error: "bad" });
-      const [raw] = await redis([["GET", `dmun:otp:${rid}`]]);
-      const rec = raw ? JSON.parse(raw) : null;
-      if (!rec || rec.f !== f) return res.status(410).json({ error: "expired" });
-      if (await over(`dmun:try:${rid}`, OTP_TRIES, OTP_TTL)) {
-        await redis([["DEL", `dmun:otp:${rid}`]]);
-        return res.status(410).json({ error: "expired" });
-      }
-      if (otp.length !== 6 || !sameHex(sha("otp:" + rid + ":" + otp), rec.h)) return res.status(401).json({ error: "otp" });
-      // 使い捨て（同時に2回送られても、消せたほうだけに券を出す）
-      const [gone] = await redis([["DEL", `dmun:otp:${rid}`]]);
-      if (!gone) return res.status(410).json({ error: "expired" });
+      if (!(await checkCode(res, body, f))) return;
       if (FEATURES[f].needs && !needOk(f, body.tokens)) return res.status(403).json({ error: "need" });
       return res.status(200).json({ token: makeToken(f) });
     }

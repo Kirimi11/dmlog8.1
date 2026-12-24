@@ -115,6 +115,24 @@ export async function finishBuildUnlock(rid, otp, f = "build") {
   return { error: "net" };
 }
 
+// パスワードを変える（CPUと構築する・自己対戦で鍛えるCPU。持ち主の端末だけ）：新しいパスワードを送る → 届いた6桁のコードを送る
+async function passCall(body) {
+  let r;
+  try {
+    r = await call({ ...body, token: get(TOK.train) });
+  } catch {
+    return { error: "net" };
+  }
+  if (r.status === 200) return r;
+  return { error: ["short", "long", "need", "limit", "line", "otp", "expired", "off"].includes(r.error) ? r.error : "net" };
+}
+// set：{ build, train } のうち変える分だけ。1通のコードで全部変わる
+export async function startPassChange(set) {
+  const r = await passCall({ op: "passstart", set });
+  return r.rid ? { rid: r.rid, to: sentTo(r.via) } : { error: r.error || "net" };
+}
+export const finishPassChange = (rid, otp) => passCall({ op: "passset", rid, otp });
+
 // 1段目：パスワードを送る。結果は
 //   { step: "otp", rid }  … コードを送った（to：送った先の名前。2段目へ）
 //   { ok: true }          … サーバーの準備がまだで、前と同じ判定で開いた

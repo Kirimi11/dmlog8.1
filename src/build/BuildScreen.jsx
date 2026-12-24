@@ -110,7 +110,7 @@ function UnlockPanel({ P, onOpen }) {
   return (
     <div style={card(P)}>
       <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>CPUと構築する（試作）</div>
-      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主に届くコードで使えます。パスワードは持ち主に届いています。</div>
+      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主に届くコードで使えます。</div>
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         <input
           value={code}
