@@ -16140,7 +16140,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return pause(800);
       }
     }
-    if (r.same > 14) {
+    if (r.same > (cpuFast ? 60 : 14)) { // 12-24：裏の対戦は間（ま）が短いので、同じ時間（約10秒）になる回数にする（相手の答えを待っているだけで効果を中止していた）
       r.same = 0;
       // 確かめる用：止まって抜けた場面（効果の手順の種類）を残す
       const rec = (b) => { try { window.__dmlogCpuEsc = [...(window.__dmlogCpuEsc || []).slice(-30), `${fx ? `${fx.name || ""}:${(fx.steps[fx.i] || {}).k || "wait"}` : pay ? "pay" : evo ? "evo" : "other"}:${b}`]; } catch { /* ignore */ } };
@@ -16381,7 +16381,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // バトルさせる（相手のクリーチャーとこのクリーチャー）ときは、勝てる相手のうちいちばん強いもの。勝てる相手がいなければ、選ばなくてよいなら選ばない（なければいちばん弱いもの）
       // 担当 handes2：相手の手札を見て選ぶ（見ないで選ぶ）：手札が届くまで待つ（前は届く前に「選ばない」を押して、捨てさせずに「同じコストの相手のクリーチャー」へ進んでいた）
       if (vsPeekRef.current || !(ax && ax.look)) r.peekW = 0;
-      if (ax && ax.k === "oact" && ax.look && vs && !vsPeekRef.current && (r.peekW = (r.peekW || 0) + 1) < 40) return pause(500);
+      if (ax && ax.k === "oact" && ax.look && vs && !vsPeekRef.current && (r.peekW = (r.peekW || 0) + 1) < 40) return (r.same = 0), pause(500); // 12-24：待っている間は「同じ画面が続いた」に数えない（数えると、届いた時にもう6回をこえていて、1枚も選ばずに終わっていた）
       if (ax && ax.k === "oact" && ax.randPick) return pause(500);
       if (ax && ax.k === "h2wait") return pause(500); // 担当 handes2：相手の画面の結果を待つ
       // 担当 handes3：相手の手札（山札など）を見て「N枚まで選び、捨てさせる／山札に戻す」。前はこの画面の選び方がなく、1枚選んだらすぐ「決定（1）」を押していた（ダークマスターズで1枚しか捨てさせない）。
@@ -16396,6 +16396,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           const c = o && typeof o === "object" ? (o.n ? oppCard(o.n) : null) : o ? oppCard(o) : null;
           return { d, v: +d.dataset.opick || 0, n: c ? c.n : "", bad: !!c && ax.zone === "hand" && ax.to === "grave" && (h2IsMad(c) || hasSelfDisc(c, true)) };
         });
+        if (plist.length && !cand.length && !selN && r.same < 6) return pause(200); // 12-24：手札は届いたが、選ぶ画面がまだ描かれていない（描かれる前に「選ばない」を押して、1枚も捨てさせずに終わることがあった）
         const nx = handesNext(items, lim, selN, !!(ax.upTo || ax.may));
         if (nx && r.same < 6) {
           trace("handes", fx.name || "", { n: ax.n, sel: selN, lim, pick: nx.n });
@@ -16505,6 +16506,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (press(/^確認した（.*）$/)) return;
       if (press(/^相手の山札の上から\d+枚を表向きにしてもらう$/)) return;
+      if (fx.steps[fx.i] && fx.steps[fx.i].k === "s7" && vsS7 && vsS7.wait) return (r.same = 0), pause(400); // 12-24：相手の山札の上が届くのを待つ
       if (fx.steps[fx.i] && fx.steps[fx.i].k === "s7" && vsS7 && vsS7.names) {
         // 7777777：相手のクリーチャーが一番多いコストを選ぶ
         const ocnt = (k) => ((oppSnap && oppSnap.battle) || []).filter((b) => b && b.n && oppCard(b.n) && costOf(oppCard(b.n)) === k).length;
@@ -17461,6 +17463,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuTickRef = useRef(null);
   cpuTickRef.current = cpuTick;
   // 担当 sousei：確かめる用（tools/cssim-run.mjs の STAGE）。裏の対戦（cpufast）の時だけ、CPUの盤面を創世竜ループの部品がそろった形にする
+  // 12-24 画面なしの対戦（tools/headless）：場面集の盤面を並べる・今の状態を見る
+  if (cpuFast && typeof window !== "undefined") {
+    window.__dmlogCpuSet = (t, f) => change(t, f);
+    window.__dmlogCpuNow = () => ({ st: live.current, me: vsTurnRef.current === "me", busy: !!fx || !!pay || pendRef.current.length > 0, r: cpuRef.current });
+  }
   if (cpuFast && typeof window !== "undefined")
     window.__dmlogCpuStage = (kind) => {
       const s0 = live.current;
