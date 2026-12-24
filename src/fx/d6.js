@@ -151,7 +151,7 @@ function extraD6(s) {
     return [{ k: "oact", who: "me", zone: "battle", n: 1, dynN: { zone: "mana", tapf: "untapped", f }, upTo: true, may: true, to: "tap", f: { type: "クリーチャー" }, tapf: null, cond: "クリーチャー", text: `相手のクリーチャーを、マナゾーンのタップされていない${m[1]}の数まで選んでタップする` }];
   }
   // 「自分のタマシード1枚につき、自分のシールドを1つブレイクする」（シシ★シー＆サジ★ターリ＆ミズ★ガーメ）
-  if (/^自分のタマシード1枚につき、自分のシールドを1つブレイクする$/.test(s)) return [{ k: "pick", from: "shield", n: 1, dynN: { zone: "battle", f: { word: "タマシード" } }, may: false, to: "hand", f: {}, cond: "ブレイクする自分のシールド" }];
+  if (/^自分のタマシード1枚につき、自分のシールドを1つブレイクする$/.test(s)) return [{ k: "pick", from: "shield", n: 1, dynN: { zone: "battle", f: { word: "タマシード" } }, may: false, to: "hand", brk: true /* 12-24：効果のブレイクも S・トリガーを使える */, f: {}, cond: "ブレイクする自分のシールド" }];
   // 「このクリーチャーを《〜》側に裏返す」（STARSCREAM -ALT MODE-）
   if (/^このクリーチャーを《[^》]+》側に裏返す$/.test(s)) return [{ k: "flipself", may: false, untap: false, text: s }];
   // 「このクリーチャーが破壊された時、表向きのまま、新しいシールドとしてシールドゾーンに置く」（「不屈の輪」）

@@ -2733,7 +2733,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     loopTrack(label, n);
     if (h2Only) return void setHist((h) => ({ ...h, entries: h.entries.map((e, j) => (j === h.idx ? { ...e, st: n } : e)) })); // 担当 handes2：止めただけの動きは、いまの操作の盤面に入れる（ログの行は足さない）
     setHist((h) => {
-      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now() }, histMax()); // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
+      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now(), fxB: fxRef.current, pdB: pendRef.current, taB: trigAskRef.current }, histMax()); // 12-24：一手戻す時に、その操作の前の処理の途中（選ぶ画面・待機中の効果・S・トリガーの宣言）にも戻れるよう、操作の前の状態を覚える // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
     });
   };
   // ループの検出：自分の盤面（ゾーンの中身と並び・タップ・表裏・重なり）の指紋を操作ごとに覚え、
@@ -2975,7 +2975,19 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     rewindApply(idx, e.t ? "me" : vs.first === vs.seat ? "me" : "opp");
     vsSend({ t: "rewind", turn: e.t, first: vs.first === vs.seat });
   };
-  const undo = () => hist.idx > (hist.off ? 1 : 0) && setHist((h) => ({ ...h, idx: h.idx - 1 })); // 担当 a21：古い操作を消したあとは、ゲーム開始まで飛ばない
+  const undo = () => {
+    if (!(hist.idx > (hist.off ? 1 : 0))) return; // 担当 a21：古い操作を消したあとは、ゲーム開始まで飛ばない
+    // 12-24：盤面だけでなく、処理の途中も1つ前に戻す（例：知龍神の魔人で「1枚を手札に」と決めた直後に戻すと、振り分けを選ぶ画面に戻る）。
+    // 盤面に入っている記録（各ターン1度の使用・使ったマナなど）も盤面と一緒に戻る。戻す前の処理の途中を覚えていない古い操作は、盤面だけ戻す
+    const e = hist.entries[hist.idx];
+    if (e && "fxB" in e && !vs) {
+      fxRef.current = e.fxB || null;
+      setFx(e.fxB || null);
+      pendRef.current = e.pdB || [];
+      setTrigAsk(e.taB || null);
+    }
+    setHist((h) => ({ ...h, idx: h.idx - 1 }));
+  };
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
 
   const zoneOf = (s, id) => Object.keys(s.z).find((k) => s.z[k].includes(id));
@@ -6490,6 +6502,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ], "alt")]) });
     }
     for (const [i, a] of altCosts(c).entries()) {
+      // 12-24：「自分のターンの終わりに、手札にあれば〜そうしたら、このクリーチャーを出す」（Dr.富士山ッピングなど）は、その時にだけ誘発する能力なので、ふつうに使う時の選び方には出さない（誘発は WHEN の側）
+      if (a.when && Object.values(WHEN).some((r) => r.test(a.when))) continue;
       if (a.cond && condEval(a.cond, id) === false) continue; // 担当 idle-B：「自分のマナゾーンにカードが4枚以上あれば」（強瀾怒闘 キューブリック）
       out.push({ key: "ac" + i, title: `代わりのコストで${a.spell ? "唱える" : "出す"}（マナを使わない）`, note: altSummary(a), free: true, run: () => startAlt(id, a) });
     }
@@ -9468,6 +9482,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (m.to === "noatk") {
       const names = ids.map((id) => `《${live.current.cards[id].n}》`).join("");
       change(`${by}の${m.gs ? "G・ストライク" : "効果"}：${names}はこのターン攻撃できない`, (s) => markNoAtk(s, ids));
+      // 12-24：相手のG・ストライクが発動した時は、画面の中央に絵と短い説明を出す（いつ何が起きたかをわかりやすく）。止められたクリーチャーには「攻撃不可」の印
+      if (m.gs) { const oc = m.by ? oppCard(m.by) : null; setCutin({ title: "G・ストライク", sub: `相手の《${m.by || "カード"}》：${names}はこのターン攻撃できない`, card: oc ? { c: oc, n: m.by } : null, tone: "trig", key: Date.now(), ms: 2800 }); }
       return flash(`${by}の${m.gs ? "G・ストライク" : "効果"}：${names}はこのターン攻撃できません`, 4000);
     }
     if (m.to === "tmp") {
@@ -14831,6 +14847,23 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     flash("効果の処理が始まったので、攻撃する相手を選ぶ画面を閉じました。効果のあとで選び直してください", 4000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fxOn]);
+  // 12-24：相手の攻撃の時、ブロックできるクリーチャーも、攻撃中に使える能力（ニンジャ・ストライク・ガードマン・逆転撃など）もなければ、聞かずにそのまま攻撃を受ける（ユーザーの決まり）
+  const oaKey = st.oppAtk && st.oppAtk.vs && !st.oppAtk.blocked && !st.oppAtk.brkIds ? `${st.turn}:${st.oppAtk.by}:${st.oppAtk.target}:${st.z.shield.length}` : "";
+  useEffect(() => {
+    if (!oaKey || cpuMode) return;
+    const t = setTimeout(() => {
+      const s0 = live.current;
+      const a = s0.oppAtk;
+      if (!a || !a.vs || a.blocked || a.brkIds || fxRef.current || pendRef.current.length || trigAskRef.current) return;
+      if (s0.z.battle.some((x) => canBlock(x))) return;
+      if (s0.z.hand.some((h) => s0.cards[h] && s0.cards[h].c && attackAbilities(s0.cards[h].c).length)) return;
+      if (s0.z.battle.some((b) => { const c = s0.cards[b]; return c && c.up && c.c && (attackAbilities(c.c).length || /ガードマン|攻撃先を|相手のクリーチャーが攻撃する時/.test(String(c.c.e || ""))); })) return;
+      change("ブロックできるクリーチャーも使える能力もないので、そのまま攻撃を受ける", () => {});
+      if (vsTakeRef.current) vsTakeRef.current();
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oaKey]);
   // 担当 turnwait：効果の途中で相手の処理を待っている（oppwait）：15秒で「待たずに進める」、5分返事がなければ続きへ
   const [sqLong, setSqLong] = useState("");
   const sqKey = fx && fx.steps && fx.steps[fx.i] && fx.steps[fx.i].k === "oppwait" ? fx.steps[fx.i].sq : "";
@@ -14951,7 +14984,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   // 盤面のカードに「処理中」「待機n」の印を付ける
   const fxTag = (id) => {
-    if (!fx) return null;
+    if (!fx) return st.cards[id] && st.cards[id].noAtkT === st.turn && st.z.battle.includes(id) ? "攻撃不可" : null; // 12-24：G・ストライクなどで止められたクリーチャー
     if (fx.steps.length && fx.src === id) return "処理中";
     const i = fx.wait.findIndex((e) => e.src === id);
     return i >= 0 ? `待機${i + 1}` : null;
@@ -22026,7 +22059,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                     .map((r) => {
                       const v = !!pay.on[r.key];
                       return (
-                        <div key={r.key} onClick={() => setPay({ ...pay, on: { ...pay.on, [r.key]: !v } })} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 6px", marginBottom: 4, borderRadius: 8, cursor: "pointer", border: `1.5px solid ${v ? P.accent : P.line}`, background: v ? P.card : "transparent" }}>
+                        <div key={r.key} onClick={() => (/^強制/.test(r.note || "") && v ? flash("強制の軽減なので、外せません", 2500) : setPay({ ...pay, on: { ...pay.on, [r.key]: !v } }))} /* 12-24：強制の軽減は入れたまま（ユーザーの決まり） */ style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 6px", marginBottom: 4, borderRadius: 8, cursor: "pointer", border: `1.5px solid ${v ? P.accent : P.line}`, background: v ? P.card : "transparent" }}>
                           <span style={{ width: 18, height: 18, borderRadius: 5, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: v ? P.accent : P.card, border: `1.5px solid ${v ? P.accent : P.line}`, color: "#fff", fontSize: 12, fontWeight: 700 }}>{v ? "✓" : ""}</span>
                           <span style={{ flex: 1, minWidth: 0 }}>
                             <span style={{ fontSize: 12, fontWeight: 700 }}>{r.label}</span>

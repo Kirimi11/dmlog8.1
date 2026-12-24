@@ -32,5 +32,13 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(/もうバトルゾーンにないので、下に置けない/.test(src), "創世竜：対象がもうバトルゾーンにいなければ下に置かない");
   ok(/const mk = `mub:\$\{b\}:\$\{bc\.ent \|\| 0\}:\$\{wi\}`/.test(src) && /onceKey: `mub:/.test(src), "創世竜：マナから実行は1体ごとにそのターン1回");
 }
+{
+  ok(/Object\.values\(WHEN\)\.some\(\(r\) => r\.test\(a\.when\)\)/.test(src), "Dr.富士山ッピング：ターンの終わりの能力はふつうの使い方に出さない");
+  ok(/強制の軽減なので、外せません/.test(src), "強制の軽減は外せない");
+  ok(/そのまま攻撃を受ける", \(\) => \{\}\)/.test(src), "ブロックも使える能力もなければ、そのまま攻撃を受ける");
+  ok(/title: "G・ストライク", sub: `相手の/.test(src) && /"攻撃不可"/.test(src), "相手のG・ストライクを中央に出し、止められたクリーチャーに印");
+  ok(/fxB: fxRef\.current, pdB: pendRef\.current/.test(src) && /fxRef\.current = e\.fxB/.test(src), "一手戻すで処理の途中にも戻る");
+  ok(/insY: \[\{ k: "self", to: "battle", src: got/.test(src), "ヨビニオン：進化元を選んで出す");
+}
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
