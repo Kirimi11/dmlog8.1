@@ -31,7 +31,7 @@ import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
 import { selfHeld } from "./cpuQuiet.js";
 import { modePick, discWant, numPick, namePick, borrowVal } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
-import { introOf, introNeed, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
+import { introOf, introReady, DIGS, introHold, introNext, introGet, introWant, introPut, JAS, EM } from "./cpuIntro.js"; // 担当 cpureal：ループの導入
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
 import { cpuFlags } from "./cpuFlags.js"; // 担当 cpurl：「改善の提案」で入れた強化（持ち主だけ）
@@ -17582,7 +17582,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (K.mill != null && K.rf && K.rf.n !== KIT2.pearl) K.mill = null;
         if (K.mill != null && bz.some((x) => String(x.id) === String(K.rf && K.rf.host) && x.under.filter((n) => n === KIT2.pearl).length > K.rf.c)) { if (s0.z.mana.length <= K.mill) K.noMill = 1; K.mill = null; }
         const mok = (id) => { try { return zoneOpts(id, "mana").some((x) => /^mub/.test(x.key)); } catch { return false; } };
-        nx = introNext({ ...kst, cost: { ...cost, [JAS]: red(2), [EM]: red(3) }, manaOk: mok, left: Math.max(0, nD - ((r.manaT || {})[s0.turn] || 0)) });
+        const digs = DIGS.flatMap((n) => s0.z.hand.filter((id) => s0.cards[id].n === n && !r.tried.has("dg" + id)).slice(0, 1)).map((id) => ({ id, n: s0.cards[id].n, i: info(id) })).filter((x) => x.i.playable && x.i.cost > 0).map((x) => ({ id: x.id, n: x.n, cost: x.i.cost }));
+        nx = introNext({ ...kst, digs, cost: { ...cost, [JAS]: red(2), [EM]: red(3) }, manaOk: mok, left: Math.max(0, nD - ((r.manaT || {})[s0.turn] || 0)) });
         if (nx && nx.stop) { if (K.rsaid !== nx.stop) { K.rsaid = nx.stop; say(`ramp ${nx.stop} m${s0.z.mana.length} d${s0.z.deck.length}`); } nx = null; }
         if (nx) { K.ramp = 1; K.host = K.rhost = nx.host; K.rmiss = nx.miss || K.rmiss; K.rmid = nx.why === "untap" ? 1 : 0; if (nx.n === KIT2.blue) K.blk = (K.blk || 0) + 1; if (nx.n === EM) K.emN = (K.emN || 0) + 1; if (nx.why === "feed") K.rf = { n: nx.n, host: nx.host, c: (bz.find((x) => String(x.id) === String(nx.host)).under || []).filter((n) => n === nx.n).length }, K.rpure = 0, K.mill = nx.n === KIT2.pearl ? s0.z.mana.length - (nx.from === "mana" ? 1 : 0) : null; if (nx.pure) K.rpure = (K.rpure || 0) + 1; }
         else if (wasRamp) { say(`ramp end m${s0.z.mana.length} d${s0.z.deck.length} h${nm(s0.z.hand).filter((n) => Object.values(KIT2).includes(n)).map((n) => n.slice(0, 3))}`); K.host = null; }
@@ -17640,7 +17641,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         }
       }
       let run = null;
-      if (nx.from === "hand") run = () => useAny(nx.id, true, nx.why !== "spark");
+      if (nx.why === "dig") run = () => { r.tried.add("dg" + nx.id); K.rpure = 0; useAny(nx.id, true, true); };
+      else if (nx.from === "hand") run = () => useAny(nx.id, true, nx.why !== "spark");
       else { let o = null; try { o = zoneOpts(nx.id, "mana").find((x) => /^mub/.test(x.key)); } catch { o = null; } if (o) run = () => { r.manaT = { [s0.turn]: ((r.manaT || {})[s0.turn] || 0) + 1 }; o.run(); }; }
       if (!run) { K.done = true; if (K.on) say(`stop noopt ${nx.n}`); return false; }
       if (!K.on) { K.on = true; G.turns++; G.k2turns = (G.k2turns || 0) + 1; say(`start free${s0.z.mana.filter((m) => !s0.cards[m].tap).length}/${s0.z.mana.length} oppdeck${oppSnap && oppSnap.deck} cre${oB}`); }
@@ -17731,7 +17733,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const introStep = () => {
       if (!opt.auto || nHost >= 2) return false;
       const hs = s0.z.hand.filter((id) => s0.cards[id].n === intro.key);
-      if (nHost + hs.length < 2 || introNeed(intro, introSt()).n || free.length < 3 * (2 - nHost) + 1) return false;
+      if (nHost + hs.length < 2 || !introReady(intro, introSt()) || free.length < 3 * (2 - nHost) + 1) return false;
       const x = info(hs[0]);
       if (!x.playable || r.tried.has("in" + hs[0])) return false;
       r.tried.add("in" + hs[0]);

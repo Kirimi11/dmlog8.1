@@ -45,10 +45,17 @@ export function introWant(d, st, n) {
 }
 // 今持っているこのカードを手放すと部品が足りなくなるか（マナで使える部品をマナに置くのは手放すに入れない）
 export function introHold(d, st, n, to = "grave") {
-  const p = d.parts.find((x) => x.n === n || (x.any && x.any.includes(n)));
-  if (!p || p.zone.includes(to)) return false;
-  const have = p.zone.reduce((t, z) => t + (st[z] || []).filter((x) => (p.any || [p.n]).includes(x)).length, 0);
-  return have <= p.need;
+  if (!d.parts.some((x) => (x.any || [x.n]).includes(n)) || !(st.hand || []).includes(n)) return false;
+  const h = st.hand.slice();
+  h.splice(h.indexOf(n), 1);
+  return introNeed(d, { ...st, hand: h, [to]: [...(st[to] || []), n] }).n > introNeed(d, st).n;
+}
+// 足す部品だけない時：スコーピオン＋アトランティスで何度もマナを起こしながら、手札の「引く・探す」カードを使って探す（使う順）
+export const DIGS = [KIT2.host, "地龍神の魔陣", "宇宙妖精エリンギ", "切札混成 光隼 蒼斬丸"];
+// 導入を始めてよいか：全部ある、か、足りないのが「足す部品」だけで探すカードが手札にある
+export function introReady(d, st) {
+  const q = introNeed(d, st);
+  return !q.n || (q.n === 1 && !!q.miss[0].any && (st.mana || []).length >= 7 && st.hand.some((n) => DIGS.slice(1).includes(n) || (n === d.key && st.hand.filter((x) => x === n).length + (st.battle || []).filter((x) => x === n).length > 2)));
 }
 
 // 導入の周：部品がそろったら（マナ4枚から）、マナと残りの部品をそろえる。kit2Next と同じ形の盤面を受け取る。
@@ -110,6 +117,13 @@ export function introNext(st) {
   if (need > left) return { stop: "r-manaonce" };
   const any = feeds.some(([n]) => src(n) || under.includes(n));
   const tapped = m.length - free.length;
+  // 足すものがない：マナを起こして、手札の探すカードを使う
+  const digs = (st.digs || []).filter((x) => x.n !== KIT2.host || m.some((y) => FEED.includes(y.n)));
+  if (!any && digs.length && deck.length > SEEK_KEEP + 3) {
+    const x = digs.find((y) => y.cost <= free.length - 1);
+    if (x && (sc.from === "hand" || tapped < 4)) return { id: x.id, n: x.n, from: "hand", why: "dig", host: host.id, ramp: 1, aim: "none", miss };
+    if (tapped >= 2 && (k.rpure || 0) < 5 && sat) return { ...go(sc, "untap"), pure: 1, miss };
+  }
   if (any && (tapped >= 2 || has(host)) && (k.rpure || 0) < 5 && sat) return { ...go(sc, "untap"), pure: 1, miss };
   return k.acts ? { stop: "r-nofeed" } : null;
 }
@@ -119,7 +133,7 @@ export const introGet = (miss, n, hand = [], from = "mana") => {
   const i = (miss || []).indexOf(n);
   if (i >= 0) return 60 - i;
   if (n === EM && (miss || []).length && !hand.includes(n)) return 40;
-  if (n === JAS && !hand.includes(n)) return from === "look" ? -1 : 12;
+  if (n === JAS && !hand.includes(n)) return from === "look" && !([KIT2.pearl, KIT2.blue].every((x) => (miss || []).includes(x))) ? -1 : 12;
   return n === KIT2.host ? (from === "look" ? -1 : 8) : from === "look" ? -1 : 2;
 };
 // エメラルで手札からシールドに置くカード：部品でないもの・2枚目以降から
