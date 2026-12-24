@@ -194,6 +194,7 @@ const HEADS = [
   [/^このクリーチャー(?:を|が、?)(はじめて|はじめてまたは2度目に|各ターンはじめて)?タップ(?:し|され)た時/, (m) => ({ ev: "tap", selfOnly: true, first: !!m[1] })],
   [/^(?:自分の)?(他の)?(.{1,20}?)がタップ(?:し|され)た時/, (m) => (/相手|この|その|それ/.test(m[2]) ? null : { ev: "tap", what: m[2].replace(/^はじめて/, ""), other: !!m[1], first: /^はじめて/.test(m[2]) })],
   [/^このクリーチャー(?:が|は、?)アンタップ(?:し|され)た時/, () => ({ ev: "untap", selfOnly: true })],
+  [/^このクリーチャーが自分のターンのはじめにアンタップした時/, () => ({ ev: "untap", selfOnly: true, atStart: true })], // 全カード点検 fa：土神 クサビラガミ
   [/^他のクリーチャーがアンタップした時/, () => ({ ev: "untap", what: "クリーチャー", other: true })],
   // このクリーチャー自身が離れた・破壊された（自分のターン中・相手のターン中だけのもの）
   [/^(?:このクリーチャーが)?(?:バトルゾーンを)?離れた時/, () => ({ ev: "selfleave" })],
@@ -653,6 +654,7 @@ export function s1Hits(prev, n, ctx) {
           });
           break;
         case "untap":
+          if (d.atStart && (n.turn === prev.turn || ctx.oppTurn)) break; // 全カード点検 fa：自分のターンのはじめのアンタップだけ
           untapped.forEach((x) => {
             if (d.selfOnly ? x !== w : (d.other && x === w) || !isCr(n.cards[x].c)) return;
             push(w, d, i, x, `:${x}`);

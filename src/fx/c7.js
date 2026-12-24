@@ -4,6 +4,7 @@
 // fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
+import { faRun, faAnsRecv, deckAtRecv, faShowRecv, faDiscRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
 
@@ -120,9 +121,10 @@ export function normC7(t) {
 
 // ---------- 文の読み取り ----------
 // ゲーム外から出すカードのうち、カードの一覧（cards.json）にないもの
-const OUT_MISSING = ["宇宙 タコチュ"];
+const OUT_MISSING = [];
 // 続き18：一覧にないが、カードの中身がわかるもの（DMwiki）。ゲーム外から出す時はこれを使う
 export const OUT_EXTRA = {
+  "宇宙 タコチュ": { n: "宇宙 タコチュ", x: "P", c: ["水"], k: "3", t: "クリーチャー", r: ["ソニック・コマンド", "侵略者"], p: "2000", e: "このクリーチャーがバトルゾーンに出た時、カードを1枚引く。" }, // 全カード点検 fa：デュエプレの同じ名前のカードの中身
   "守護水龍 ハイドランジア": { n: "守護水龍 ハイドランジア", x: "P", c: ["水", "自然"], k: "4", t: "クリーチャー", r: ["スノーフェアリー", "アース・ドラゴン"], p: "2000+", e: "マッハファイター\nパワーアタッカー+3000\nこのクリーチャーはブロックされない。" },
 };
 let busy = false;
@@ -272,6 +274,7 @@ export function fxc7Run(x, api) {
   const moved = (cur.moved || []).filter((id) => s0.cards[id]);
   const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
   const flash = (t) => (api.flash(t, 3500), []);
+  if (/^fa[A-Z]/.test(x.op || "")) { const r = faRun(x, api, (rop, extra, text) => sendC7(api, x, rop, extra, text)); if (r) return r; } // 全カード点検 fa：相手に選ばせる（src/fx/fa.js）
   switch (x.op) {
     case "outside": {
       // ゲーム外からカードを出す（ゲーム外のカードは、出たあとはふつうのカードとして扱う：仮）
@@ -559,6 +562,19 @@ export function fxc7Run(x, api) {
       const st = [];
       for (let i = 0; i < Math.min(x.n || 1, og.length); i++) st.push({ k: "ocast", names: uniq, may: true, by: x.srcName || "", text: `相手の墓地の呪文を1枚、コストを支払わずに唱える（任意${x.n > 1 ? `・${i + 1}枚目` : ""}）` }, ...(x.bot ? [{ k: "fxc7", op: "ocastbot", text: "唱えた呪文を、持ち主（相手）の山札の下に置く" }] : []));
       return api.insert(st);
+    }
+    case "omanacast": { // 全カード点検 fa：ミノガミ＆オウ禍武斗：相手のマナゾーンのツインパクト呪文（相手のマナゾーンの枚数以下のコスト）を1枚まで唱え、その後そのエレメント側を相手のバトルゾーンに出す
+      const mn = ((api.oppSnap && api.oppSnap.mana) || []).map((o) => (o && typeof o === "object" ? (o.dn ? null : o.n) : o)).filter(Boolean);
+      const ns = [...new Set(mn)].filter((n) => { const c = api.oppCard && api.oppCard(n); const sf = c && (c.b || []).find((b) => /呪文/.test(String((b && b.t) || ""))); return !!sf && !/呪文/.test(String(c.t || "")) && (parseInt(sf.k, 10) || 0) <= mn.length; });
+      if (!api.vs) return api.flash("一人回しでは、相手のマナゾーンがわからないので省略します", 3000), [];
+      if (!ns.length) return api.flash("相手のマナゾーンに、選べるツインパクトの呪文がありません", 3000), [];
+      return api.insert([{ k: "ocast", names: ns, may: true, by: x.srcName || "", text: "相手のマナゾーンのツインパクト呪文を1枚まで、コストを支払わずに唱える（任意）" }, { k: "fxc7", op: "omanaput", text: "唱えた相手のカードのエレメント側を、相手のバトルゾーンに出す" }]);
+    }
+    case "omanaput": {
+      const nm3 = api.cur && api.cur.ocastName;
+      if (!nm3) return [];
+      sendC7(api, x, "manaput", { nm: nm3 }, `唱えた《${nm3}》のエレメント側を出す`);
+      return [];
     }
     case "fldflip": { // 並列 H：相手の《殿堂王来空間》を、相手の画面で裏返す
       sendC7(api, x, "fldflip", { nm: x.nm, to: x.to }, `《${x.nm}》を《${x.to}》側に裏返す`);
@@ -885,6 +901,10 @@ export function fxc7Recv(m, api) {
   const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
+    case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
+    case "fashow": faShowRecv(m); return [];
+    case "fadisc": faDiscRecv(m, api, by); return [];
+    case "faans": faAnsRecv(m); return []; // 全カード点検 fa：相手が選んだ答え
     case "flipup": {
       const tg = ids.filter((id) => s0.z.shield.includes(id) && s0.cards[id].up === false);
       if (!tg.length) return fl("表向きにするシールドがありませんでした");
@@ -927,6 +947,12 @@ export function fxc7Recv(m, api) {
       if (g == null) return fl(`墓地に《${m.nm}》がありませんでした`);
       api.change(`${by}の効果：唱えなかった《${m.nm}》を墓地から手札に加える`, (s) => api.place(s, g, "hand"));
       return [];
+    }
+    case "manaput": { // 全カード点検 fa：相手がマナゾーンから唱えた自分のツインパクトを、エレメント側で出す（ミノガミ＆オウ禍武斗）
+      const g = s0.z.mana.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);
+      if (g == null) return fl(`マナゾーンに《${m.nm}》がありませんでした`);
+      api.change(`${by}の効果：唱えられた《${m.nm}》のエレメント側を出す`, (s) => api.place(s, g, "battle"));
+      return [api.effFor(g, "creature")].filter(Boolean);
     }
     case "namebot": { // 333：名前のカードを墓地から山札の下へ（相手が唱えた、自分の呪文）
       const g = s0.z.grave.find((id) => s0.cards[id] && s0.cards[id].n === m.nm);

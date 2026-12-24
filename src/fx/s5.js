@@ -123,7 +123,7 @@ function handledElsewhere(l, card) {
 function bodySteps(body, o = {}) {
   let b = String(body || "").trim();
   if (o.each) b = b.replace(/^そのプレイヤーは、?(?:自分自身の|自身の)?/, "").replace(/そのプレイヤー/g, "自分");
-  b = b.replace(/^自分は、?/, "");
+  b = b.replace(/^自分は、?/, "").replace(/^このクリーチャーは(相手のシールドを\d+つブレイクする)/, "$1") /* 全カード点検 fa：マグマジゴク */;
   // 「破壊する」「アンタップする」だけの文は、このクリーチャーのこと
   if (/^(?:破壊する|マナゾーンに置く|手札に戻す|アンタップする|タップする)/.test(b)) b = "このクリーチャーを" + b;
   // 続き15：ルナ・フォートレス（マナをタップした2枚につき、自分のクリーチャー1体をアンタップ）
@@ -136,7 +136,7 @@ function bodySteps(body, o = {}) {
     st = [];
   }
   // 続き13：選んだクリーチャー・表向きにしたカードを指す「その」「それ」は、出来事のカードではない（時空の禁断 レッドゾーンX）
-  const refB = b.replace(/(選(?:ぶ|び|んで)[^。]*。(?:この(?:ターン)?、)?)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/(バトルゾーンに出す。(?:その|この)ターン、)そのクリーチャー/g, "$1").replace(/(マナゾーンに置(?:く|いてもよい)。)それ(?:が|は)/g, "$1").replace(/それ以外なら/g, "");
+  const refB = b.replace(/(選(?:ぶ|び|んで)[^。]*。(?:この(?:ターン)?、)?)そのクリーチャー/g, "$1").replace(/(表向きにする。)それ(?:が|は)/g, "$1").replace(/(バトルゾーンに出す。(?:その|この)ターン、)そのクリーチャー/g, "$1").replace(/(マナゾーンに置(?:く|いてもよい)。)それ(?:が|は)/g, "$1").replace(/(墓地に置(?:く|いてもよい)。)それ(?:が|は)/g, "$1") /* 全カード点検 fa：ネオンクス */.replace(/それ以外なら/g, "");
   if (!st.length || (o.noThat && /それ|その(?:カード|クリーチャー|呪文)/.test(refB))) st = [{ k: "manual", text: b }];
   return st;
 }
@@ -360,7 +360,7 @@ export function s5Watchers(card) {
     if (!l0 || /^(?:[^:：]{0,6}無月の門|ゲーム開始時)/.test(l0)) continue;
     // 呪文の「ターンの終わりに〜」は効果の続き。「アンタップしない（できない）」は常在の能力（ほかで読む）
     if (/呪文/.test(card.t || "") && !/クリーチャー/.test(card.t || "")) continue;
-    if (/アンタップ(?:しない|できない|されない)。?$/.test(l0)) continue;
+    if (/アンタップ(?:しない|できない|されない)。?$/.test(l0) && !/^自分が名前に《[^》]+》とある呪文を唱えた時、/.test(l0) /* 全カード点検 fa：龍装の調べ 初不 */) continue;
     // 「〜「ブロッカー」を与え、自分のターンの終わりにアンタップする」
     if (/ターンの終わりにアンタップ(?:する|される)。?$/.test(l0) && /ブロッカー|離れず|リンクしている|^これをクロスしたクリーチャーは/.test(l0) && !/^このターン/.test(l0)) {
       const d = endUntap(l0);
@@ -519,7 +519,7 @@ export function s5Watchers(card) {
     else if (d.ev === "atk" && /^そのクリーチャー以下のコストのクリーチャーを1体、自分の手札から出してもよい。?$/.test(body)) steps = [{ k: "pick", from: "hand", n: 1, upTo: true, may: true, to: "battle", bottom: false, tap: false, f: { type: "クリーチャー", dyn: { key: "max", cnt: ["srcCost"] } }, cond: "攻撃しているクリーチャー以下のコストのクリーチャー", onThat: true }]; // 魔誕の覇者ガジラビュート
     // 続き13：攻撃されたクリーチャーのパワー（予言者ポラリス）：src をそのクリーチャーに（onThat）
     else if (d.ev === "atked" && (bm13 = body.match(/^そのクリーチャーのパワーは[+＋](\d+)される。?$/))) steps = [{ k: "grant", target: "self", f: null, until: "turn", text: `このターン、そのクリーチャーのパワーを+${bm13[1]}する`, power: +bm13[1], kws: [], bplus: 0, onThat: true }];
-    else if (/バトルは行われない|その攻撃を中止|相手のシールドを\d(?:枚|つ)ブレイクする|ターンを終了|ゲームに負け/.test(body)) steps = man(body);
+    else if (!(d.nameHas && /^このクリーチャーは相手のシールドを\d+つブレイクする。/.test(body)) /* 全カード点検 fa：マグマジゴク */ && /バトルは行われない|その攻撃を中止|相手のシールドを\d(?:枚|つ)ブレイクする|ターンを終了|ゲームに負け/.test(body)) steps = man(body);
     else if (opts.length) steps = man(`${body}${opts.map((o) => `／${o}`).join("")}`);
     else steps = bodySteps(body, { noThat: d.ev !== "destroyed" || !/^そのクリーチャーを/.test(body) });
     if ((d.ev === "atked" || d.ev === "oatk") && Array.isArray(steps)) steps = steps.map((y) => (y && y.k === "fxc8" && y.op === "atkstop" ? { ...y, op: "oppAtkStop", text: "相手の攻撃を中止する" } : y)); // 続き16：相手の攻撃の時の「攻撃を中止する」は相手の攻撃（クリスタル・ファランクス）
