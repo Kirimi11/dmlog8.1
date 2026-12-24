@@ -90,3 +90,4 @@
   - 控えは、週1の Tier のサンプルの更新（update-tierlists.yml）が、公開する回にだけ一緒に写す。枝 meta-data の vercel.json は公開を止めるためのもの（消さない）。
 - Gemini の呼び方は src/gemini.js の1か所だけ（geminiRequest・callGemini・callGeminiVision。直に fetch しない）。混雑（503）・短い時間の使いすぎ・通信切れは間をあけて3回まで、だめなら次のモデル（GEMINI_MODELS。回数の上限はモデルごと）。考える量はここで決めるので、呼ぶ側は thinkingConfig を渡さない（モデルごとに通る形がちがい、thinkingBudget: 0 は 400 になるものがある）。画面に出す失敗の文は geminiErrText(e)（英語の文をそのまま出さない）。Google 検索つきは GEMINI_SEARCH_MODELS。テストは tools/gemini-test.mjs。
 - CSシミュレーターの分布は「デッキ名」と「使用人数」だけを読む（決勝の人数は読まない。2026-12-24 ユーザー指示）。
+- 2026-12-24 画面の整理：設定の項目は [キー, 名前, 説明, 絵, 開いているか, 押した時, 見出し]。見出しは7つ目で決まり、中身は togglePanel で1つだけ開く。持ち主だけの入口は見出し「持ち主だけ」に足す。分析に箱を足す時は FoldSection（src/Fold.jsx）を使い、ふだんは答え1行だけにする。

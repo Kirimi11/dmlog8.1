@@ -486,15 +486,23 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
             ["chat", "チャット"],
             ["later", "あとで答える"],
             ["taught", "覚えたこと"],
-            ["deck", "デッキ"],
-            ["princ", "考え方"],
-          ].map(([k, l]) => (
-            <button key={k} onClick={() => setView(k)} aria-label={k === "later" ? `あとで答える質問（${laterN}）` : l} style={{ position: "relative", flex: "1 1 auto", padding: "6px 3px", borderRadius: 14, border: `1.5px solid ${view === k ? P.accent : P.line}`, background: view === k ? P.accent : "transparent", color: view === k ? "#fff" : P.sub, fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
+          ].map(([k, l]) => ({ k, l, on: view === k || (k === "taught" && (view === "deck" || view === "princ")) })).map(({ k, l, on }) => (
+            <button key={k} onClick={() => setView(k)} aria-label={k === "later" ? `あとで答える質問（${laterN}）` : l} style={{ position: "relative", flex: "1 1 auto", padding: "6px 3px", borderRadius: 14, border: `1.5px solid ${on ? P.accent : P.line}`, background: on ? P.accent : "transparent", color: on ? "#fff" : P.sub, fontSize: 12, fontWeight: 700, fontFamily: "inherit", whiteSpace: "nowrap" }}>
               {l}
-              {k === "later" && laterN > 0 && <span style={{ marginLeft: 4, minWidth: 16, height: 16, borderRadius: 8, background: view === k ? "#fff" : P.accent, color: view === k ? P.accent : "#fff", fontSize: 10.5, lineHeight: "16px", padding: "0 4px", display: "inline-block" }}>{laterN}</span>}
+              {k === "later" && laterN > 0 && <span style={{ marginLeft: 4, minWidth: 16, height: 16, borderRadius: 8, background: on ? "#fff" : P.accent, color: on ? P.accent : "#fff", fontSize: 10.5, lineHeight: "16px", padding: "0 4px", display: "inline-block" }}>{laterN}</span>}
             </button>
           ))}
         </div>
+        {/* 覚えたことの中の3つ（2026-12-24 画面の整理：上のタブを5つから3つに） */}
+        {["taught", "deck", "princ"].includes(view) && (
+          <div style={{ display: "flex", gap: 6, padding: "8px 12px 0" }}>
+            {[["taught", "教わったこと"], ["deck", "デッキの理解"], ["princ", "考え方"]].map(([k, l]) => (
+              <button key={k} onClick={() => setView(k)} aria-pressed={view === k} style={{ flex: "1 1 auto", minHeight: 34, padding: "0 6px", border: "none", borderBottom: `2px solid ${view === k ? P.accent : P.line}`, background: "transparent", color: view === k ? P.text : P.sub, fontSize: 12.5, fontWeight: view === k ? 700 : 500, fontFamily: "inherit" }}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
         <AskModeSwitch compact style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }} />
         {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>

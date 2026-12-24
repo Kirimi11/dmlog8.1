@@ -8,6 +8,7 @@ import { PREMIUM, HALL, COMBOS, REGULATION_DATE } from "./regulation.js";
 import { ZONES, FORMATS, DECK_SORTS, formatOf, autoFormat, autoFormatReason, cardZone, civsOf, canBePartner, sortDeckRows, newRank, cleanOrder, moveInOrder, moveToInOrder, searchMode } from "./deckrules.js";
 import { deckDiff, QUICK_COSTS, quickCostOn, toggleQuickCost, withPrev } from "./deckTools.js";
 import { labOn } from "./cpuLock.js";
+import { FoldSection } from "./Fold.jsx";
 import { loadTier, importTier, sampleToDeck, TIER_EVENT } from "./tierSamples.js";
 import { markTwinVersions, placeTwinsAfter, twinHints, swapToTwin } from "./fx/kernel.js"; // 担当 kernel
 // アプリが更新された後、開いたままの画面では古い分割ファイルが読めないことがある：そのときは1回だけページを読み直す
@@ -37,7 +38,7 @@ export function LazyFallback() {
     </div>
   );
 }
-import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows, Trophy, RefreshCw } from "lucide-react";
+import { Search, X, Plus, Minus, ChevronDown, ChevronUp, Loader2, Copy, ClipboardPaste, Pencil, Trash2, ImageDown, ImagePlus, Share2, BookOpen, SlidersHorizontal, MoreHorizontal, ArrowUpDown, ArrowUp, ArrowDown, BarChart3, Crown, Swords, NotebookPen, GitCompareArrows, Trophy, RefreshCw } from "lucide-react";
 
 // 配色テーマに合わせて色を差し替える関数（BattleRecord 側から渡す）
 let T = (hex) => hex;
@@ -1799,16 +1800,26 @@ export function keyCardStats(matches) {
   return Object.values(map).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
 
-export function KeyCardStatsSection({ styles, matches }) {
+// デッキの一覧の「…」を開いた時の1行
+const deckMenuBtn = () => ({ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 10, width: "100%", minHeight: 42, padding: "8px 4px", borderRadius: 0, border: "none", borderBottom: `1px solid ${T("#ece3cf")}`, background: "transparent", color: T("#2b2620"), fontSize: 13.5, fontWeight: 600, fontFamily: "inherit", textAlign: "left", cursor: "pointer" });
+function KeyCardBox({ styles, title, note, children }) {
+  return (
+    <section style={styles.chartCard}>
+      <div style={styles.chartHeader}>
+        <span style={styles.chartTitle}>{title}（{note}）</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+export function KeyCardStatsSection({ styles, matches, fold = null }) {
   const [all, setAll] = useState(false);
   const stats = useMemo(() => keyCardStats(matches), [matches]);
   if (stats.length === 0) return null;
   const shown = all ? stats : stats.slice(0, 15);
+  const Box = fold ? FoldSection : KeyCardBox;
   return (
-    <section style={styles.chartCard}>
-      <div style={styles.chartHeader}>
-        <span style={styles.chartTitle}>キーカード別の成績（相手が使ったカード）</span>
-      </div>
+    <Box styles={styles} title="キーカード別の成績" note="相手が使ったカード" hint={`いちばん多い：《${stats[0].name}》${stats[0].n}戦`} {...(fold || {})}>
       <div style={{ fontSize: 12 }}>
         {shown.map((s) => {
           const decided = s.win + s.lose;
@@ -1839,7 +1850,7 @@ export function KeyCardStatsSection({ styles, matches }) {
         </button>
       )}
       <div style={{ height: 8 }} />
-    </section>
+    </Box>
   );
 }
 
@@ -1953,6 +1964,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   const [msg, setMsg] = useState("");
   const [findQ, setFindQ] = useState("");
   const [findFmt, setFindFmt] = useState("");
+  const [moreFor, setMoreFor] = useState(null); // 「…」を開いているデッキの id
   const [soloFor, setSoloFor] = useState(null); // 一人回しを開いているデッキの id
   const [teachFor, setTeachFor] = useState(null); // 「CPUへの動き方」を開いているデッキの id（実験機能を開いた端末だけ）
   const [roomEdit, setRoomEdit] = useState(null); // 対戦の待合画面から開いたデッキの編集（一人回し・対戦を閉じずに上に重ねる）
@@ -2215,29 +2227,11 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     </span>
                   )}
                 </span>
-                {!pickMode && <div style={{ ...styles.profileCardActions, gap: 4, margin: "-6px -6px 0 auto" }}>
-                  <button onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, fmtManual: !!l.fmtManual, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] })} style={listIconBtn(styles.editBtn)} aria-label="編集">
-                    <Pencil size={16} strokeWidth={2} />
+                {!pickMode && (
+                  <button onClick={() => setMoreFor(moreFor === l.id ? null : l.id)} aria-expanded={moreFor === l.id} aria-label={`「${l.name}」のほかの操作`} style={{ ...listIconBtn(styles.editBtn), margin: "-6px -6px 0 auto" }}>
+                    <MoreHorizontal size={20} strokeWidth={2} />
                   </button>
-                  {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
-                  <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, fmtManual: !!l.fmtManual, starters: l.starters, partner: l.partner, memo: l.memo || "", order: [...(l.order || [])] })} style={listIconBtn(styles.editBtn)} aria-label="コピーして作る" title="コピーして作る">
-                    <Copy size={16} strokeWidth={2} />
-                  </button>
-                  {(lists.length > 1 || l.prev) && (
-                    <button onClick={() => setCompareFor(l)} style={listIconBtn(styles.editBtn)} aria-label="比べる" title="ほかのデッキと比べる">
-                      <GitCompareArrows size={16} strokeWidth={2} />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
-                    }}
-                    style={listIconBtn(styles.deleteBtn)}
-                    aria-label="削除"
-                  >
-                    <Trash2 size={16} strokeWidth={2} />
-                  </button>
-                </div>}
+                )}
               </div>
               {l.memo && (
                 <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 12, color: T("#7a6f5d"), marginTop: 2, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
@@ -2268,18 +2262,33 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   <BarChart3 size={14} />
                   一人回し・分析
                 </button>
-                {/* 狭い画面では2つのボタンを上下に分ける（文字が2行に折れないように） */}
-                <div style={{ flex: "1 1 110px" }}>
-                  <DeckImageButton list={l.cards} title={l.name} style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }} />
-                </div>
+                <button
+                  onClick={() => setEditing({ id: l.id, name: l.name, cards: l.cards || [], format: l.format, fmtManual: !!l.fmtManual, starters: l.starters, partner: l.partner, memo: l.memo || "", order: l.order || [] })}
+                  style={{ flex: "1 1 80px", padding: "8px 0", borderRadius: 6, border: `1px solid ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5, whiteSpace: "nowrap" }}
+                >
+                  <Pencil size={14} />
+                  直す
+                </button>
                 </>)}
               </div>
+              {!pickMode && moreFor === l.id && (
+              <div style={{ marginTop: 6, borderTop: `1px solid ${T("#ece3cf")}` }}>
+                {/* このデッキをコピーして新しいデッキを作る（元のデッキは変えない。保存するまで一覧には入らない） */}
+                <button onClick={() => setEditing({ id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, name: `${l.name}のコピー`, cards: (l.cards || []).map((x) => ({ ...x })), format: l.format, fmtManual: !!l.fmtManual, starters: l.starters, partner: l.partner, memo: l.memo || "", order: [...(l.order || [])] })} style={deckMenuBtn()}>
+                  <Copy size={16} />コピーを作る
+                </button>
+                {(lists.length > 1 || l.prev) && (
+                  <button onClick={() => setCompareFor(l)} style={deckMenuBtn()}>
+                    <GitCompareArrows size={16} />ほかのデッキと比べる
+                  </button>
+                )}
+                <DeckImageButton list={l.cards} title={l.name} style={deckMenuBtn()} />
               {!pickMode && labOn() && (l.cards || []).length > 0 && (
                 <div style={{ marginTop: 4 }}>
                   <button
                     onClick={() => setTeachFor(teachFor === l.id ? null : l.id)}
                     aria-expanded={teachFor === l.id}
-                    style={{ width: "100%", padding: "8px 0", borderRadius: 6, border: `1px dashed ${T("#d8cfb8")}`, background: "transparent", color: T("#5a4e38"), fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}
+                    style={deckMenuBtn()}
                   >
                     <NotebookPen size={14} />
                     CPUへの動き方（このデッキ用）
@@ -2292,14 +2301,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                   )}
                 </div>
               )}
-              {!pickMode && <>
               <DeckListView list={l.cards} title={l.name} />
-              {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
-              {used.length > 0 && (
-                <div style={styles.profileFinish}>
-                  このリストでの対戦：{used.length}戦 {uw}勝{ul}敗{uw + ul ? `（勝率${Math.round((uw / (uw + ul)) * 100)}%）` : ""}
-                </div>
-              )}
               {attachFor === l.id ? (
                 <div style={{ marginTop: 6, padding: 8, border: `1px dashed ${T("#d9cfb8")}`, borderRadius: 6 }}>
                   <div style={{ fontSize: 11.5, color: T("#8a7a5c"), marginBottom: 4 }}>どの相手デッキに追加しますか？（そのデッキのリストを置き換えます。あとでこのリストを直すと、図鑑の方も同じ内容に変わります）</div>
@@ -2339,11 +2341,28 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
                     setAttachTarget("__new");
                     setAttachName(l.name);
                   }}
-                  style={{ ...smallBtn, marginTop: 6 }}
+                  style={deckMenuBtn()}
                 >
-                  <BookOpen size={13} />
+                  <BookOpen size={16} />
                   相手デッキ図鑑に追加
                 </button>
+              )}
+                <button
+                  onClick={() => {
+                    if (window.confirm(`「${l.name}」を削除しますか？（図鑑に追加済みのリストは残ります）`)) onSave(lists.filter((x) => x.id !== l.id));
+                  }}
+                  style={{ ...deckMenuBtn(), color: "#e2603f" }}
+                >
+                  <Trash2 size={16} />このデッキを削除
+                </button>
+              </div>
+              )}
+              {!pickMode && <>
+              {attached.length > 0 && <div style={styles.profileFinish}>図鑑に追加済み：{attached.join("、")}</div>}
+              {used.length > 0 && (
+                <div style={styles.profileFinish}>
+                  このリストでの対戦：{used.length}戦 {uw}勝{ul}敗{uw + ul ? `（勝率${Math.round((uw / (uw + ul)) * 100)}%）` : ""}
+                </div>
               )}
               </>}
             </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { Bot, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, ChevronDown, ChevronUp, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { UNLOCKS } from "./unlockList.js";
 import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
@@ -15,6 +15,7 @@ const BuildScreen = React.lazy(() => importRetry(() => import("./build/BuildScre
 const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")));
 // 対戦後の振り返り（CPUとチャットとは別の画面。2026-12-22 ユーザー指示）
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
+import { FoldSection, useFolds } from "./Fold.jsx"; // たたむ箱（画面の整理）
 import { SelfNowChip } from "./SelfNow.jsx"; // 「自己対戦中」の小さな印
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
@@ -2270,6 +2271,7 @@ const GAME = {
   edge2: "rgba(201,166,74,.35)",
   gold: "#f0c64a",
   hi: "#5ec8ff",
+  link: "#8fb8ff", // 暗い地の上の青い字（配色の accent より明るい）
   btn: "linear-gradient(180deg,#2f56b8 0%,#1b3378 100%)",
   cut: "polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)",
   glow: "0 0 14px rgba(94,200,255,.55)",
@@ -2286,6 +2288,8 @@ function gameStyles(st, c) {
         v.background = GAME.btn;
         if (v.color === c.paper || v.color === c.paper2) v.color = "#ffffff";
       }
+      // 暗い地に青い字は読みにくいので、字だけ明るい青に（2026-12-24 画面の整理）
+      if (v.color === c.accent) v.color = GAME.link;
       // カード状のまとまり：半透明の紺に金の細いふち、角は斜めに
       if (/Card$/.test(k) && v.border) {
         v.background = GAME.panel;
@@ -2353,12 +2357,14 @@ function themeStyleTree(node, map) {
   return node;
 }
 
+// 強調の色の字：デュエル配色では明るい青（背景やふちには th("#b5432e") を使う）
+const thA = () => (GAME_THEME ? GAME.link : th("#b5432e"));
 // 勝率と試合数を一緒に出す。試合数が少ない（5戦未満）数字は薄くして、たまたまの100%を目立たせない
 const FEW_GAMES = 5;
 function RateN({ rate, n, style }) {
   const few = n != null && n < FEW_GAMES;
   return (
-    <span style={{ ...style, opacity: few ? 0.55 : 1, whiteSpace: "nowrap" }} title={few ? "試合数が少ないので目安です" : undefined}>
+    <span style={{ ...style, opacity: few ? 0.75 : 1, whiteSpace: "nowrap" }} title={few ? "試合数が少ないので目安です" : undefined}>
       {Number(rate).toFixed(0)}%
       {n != null && n > 0 && <span style={{ fontSize: "0.72em", fontWeight: 600, marginLeft: 3, opacity: 0.85 }}>（{n}戦）</span>}
     </span>
@@ -2563,6 +2569,10 @@ export default function BattleRecord() {
   const [moreCode, setMoreCode] = useState({});
   const [moreMsg, setMoreMsg] = useState({});
   const moreLocks = UNLOCKS.filter((x) => x.derived && !["build", "train"].includes(x.key) && !featureOn(x.key));
+  const [folds, toggleFold] = useFolds(); // たたんだ箱の開け閉め
+  const [openRow, setOpenRow] = useState(null); // ホームの記録で、くわしく開いている行
+  const [logShow, setLogShow] = useState(30); // ホームの記録で、いちどに出す件数
+  const [aiKeyOpen, setAiKeyOpen] = useState(false); // 設定の「AIのキー」
   const [reportsOpen, setReportsOpen] = useState(false); // 届いた不具合の報告（持ち主だけ）
   const [csOpen, setCsOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
@@ -2644,7 +2654,7 @@ export default function BattleRecord() {
               setUnlockStep((s) => ({ ...s, [f]: null }));
               setMsg("");
             }}
-            style={{ padding: "8px 10px", border: `1px solid ${th("#b5432e")}`, borderRadius: 10, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+            style={{ padding: "8px 10px", border: `1px solid ${th("#b5432e")}`, borderRadius: 10, background: "transparent", color: thA(), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
           >
             戻る
           </button>
@@ -3325,7 +3335,8 @@ export default function BattleRecord() {
       setMetaInputOpen(false);
       setFoodOpen(false);
       setDeckDbOpen(false);
-      setDataManageOpen(true);
+      setDataManageOpen(false);
+      setAiKeyOpen(true);
       setScreen("settings");
       setTimeout(() => {
         const el = document.getElementById("gemini-key-input");
@@ -3577,6 +3588,8 @@ export default function BattleRecord() {
 
   const deleteBoard = async (id) => {
     if (boards.length <= 1) return;
+    const nm = (boards.find((b) => b.id === id) || {}).name || "";
+    if (!window.confirm(`集計画面「${nm}」を削除しますか？この画面の記録・写真・ポイントも消えます。`)) return;
     const nextBoards = boards.filter((b) => b.id !== id);
     setBoards(nextBoards);
     setBoardManage(null);
@@ -6871,6 +6884,13 @@ export default function BattleRecord() {
     );
   }
 
+  // 設定の項目を押すと、すぐ下に中身が開く（ほかの項目は閉じる）
+  const togglePanel = (k) => {
+    setCardDbOpen(false);
+    setDeckBuildOpen(false);
+    [["data", setDataManageOpen], ["deckdb", setDeckDbOpen], ["meta", setMetaInputOpen], ["links", setLinksOpen], ["food", setFoodOpen], ["aikey", setAiKeyOpen]].forEach(([x, set]) => set((v) => (x === k ? !v : false)));
+  };
+
   // 下のタブで画面を切り替える。開いていた入力欄や詳細は閉じて、画面の先頭に戻る
   const goTab = (tab) => {
     // デッキを開いているときにもう一度「デッキ」を押したら、デッキの項目のトップ（選ぶ画面）に戻る
@@ -6901,6 +6921,9 @@ export default function BattleRecord() {
     setShowForm(false);
     setEditingId(null);
     setProfileForm(false);
+    setAiKeyOpen(false);
+    setOpenRow(null);
+    setLogShow(30);
     setBoardManage(null);
     setViewingPhoto(null);
     setBatchMode(false);
@@ -7047,49 +7070,56 @@ export default function BattleRecord() {
           </button>
         );
         if (deckHub === "home") {
-          const items = [
-            ["vs", "対戦", "合言葉で相手とつないで対戦", Swords],
-            ["solo", "一人回し", "デッキを回して動きを確かめる・分析", Shuffle],
-            ["build", "デッキ作成", "デッキリストの作成とカード検索", Layers],
-            ...(labOk ? [["cpu", "CPUと対戦", "自分のプレーを覚えたCPUと戦う（実験）", Bot], ["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む（試作）", Sparkles], ["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "対戦後のCPUの考えと盤面を見て話し合う", History], ...(trainOk ? [["train", "自己対戦・改善の提案", "CPUの改善の提案を入れるか決める・自己対戦で鍛える（自分だけ）", Cpu], ["cssim", "CSシミュレーター", "使用デッキ分布の画像から、CPUどうしでCSを何度も開いて優勝の多いデッキを出す（自分だけ）", Trophy]] : [])] : []),
+          // 2026-12-24 画面の整理：遊ぶ・デッキ・CPUに教える の3つに分ける。自分だけの道具は設定の「持ち主だけ」へ
+          const go = (k) => {
+            if (k === "cpuchat") return setCpuChatOpen(true);
+            if (k === "review") return setReviewOpen(true);
+            setDeckHub(k);
+            setDeckVsReady(false);
+            if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
+          };
+          const big = [...(labOk ? [["cpu", "CPUと対戦", "前と同じデッキですぐ", Bot]] : []), ["vs", "人と対戦", "合言葉でつなぐ", Swords]];
+          const groups = [
+            ["対戦する", big, [["solo", "一人回し", "デッキの動きを確かめる・分析", Shuffle]]],
+            ["デッキ", [], [["build", "デッキ作成", "リストを作る・カード検索", Layers], ...(labOk ? [["cobuild", "CPUと構築する", "相談しながら環境に勝てるデッキを組む", Sparkles]] : [])]],
+            ...(labOk ? [["CPUに教える", [], [["cpuchat", "CPUとチャット", "動き方を教える・覚えたことを聞く", MessageCircle], ["review", "振り返り", "終わった対戦を見て話し合う", History]]]] : []),
           ];
+          const bigStyle = { flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10, minHeight: 104, padding: 14, border: "none", borderBottom: "3px solid #c9a64a", borderRadius: 8, background: th("#b5432e"), color: "#ffffff", textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${GAME.gold}`, borderRadius: 0, clipPath: GAME.cut, background: "linear-gradient(100deg,#1b3378 0%,#2a4fae 55%,#1b3378 100%)" } : null) };
           return (
             <>
-            <section style={{ margin: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              {items.map(([k, label, desc, Icon]) => {
-                const main = k === "vs";
-                return (
-                  <button
-                    key={k}
-                    onClick={() => {
-                      if (k === "cpuchat") return setCpuChatOpen(true);
-                      if (k === "review") return setReviewOpen(true);
-                      if (k === "train") return setTrainOpen(true);
-                      if (k === "cssim") return setCsOpen(true);
-                      setDeckHub(k);
-                      setDeckVsReady(false);
-                      if (k === "vs" && !deckVsPass && vsPasses[0]) setDeckVsPass(vsPasses[0]);
-                    }}
-                    style={{ gridColumn: main ? "1 / -1" : "auto", display: "flex", flexDirection: main ? "row" : "column", alignItems: main ? "center" : "flex-start", gap: main ? 12 : 10, minHeight: main ? 76 : 104, padding: main ? "0 18px" : "14px", border: main ? "none" : `1px solid ${th("#d9cfb8")}`, borderBottom: main ? "3px solid #c9a64a" : `1px solid ${th("#d9cfb8")}`, borderRadius: 8, background: main ? th("#b5432e") : th("#fdfaf4"), color: main ? "#ffffff" : th("#2b2620"), textAlign: "left", fontFamily: "inherit", cursor: "pointer", ...(GAME_THEME ? { border: `1px solid ${main ? GAME.gold : GAME.edge2}`, borderRadius: 0, clipPath: GAME.cut, background: main ? "linear-gradient(100deg,#2f56b8 0%,#1b3378 70%,#14265c 100%)" : GAME.panel, boxShadow: main ? "inset 0 0 18px rgba(94,200,255,.25)" : "none", minHeight: main ? 84 : 104 } : {}) }}
-                  >
-                    <Icon size={main ? 26 : 22} strokeWidth={2} color={main ? "#c9a64a" : th("#b5432e")} />
-                    <span style={{ flex: main ? 1 : "none", minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: main ? 19 : 16, fontWeight: 800 }}>{label}</span>
-                      <span style={{ display: "block", fontSize: 11.5, opacity: 0.72, marginTop: 3, lineHeight: 1.4 }}>{desc}</span>
-                    </span>
-                    {main && <ChevronRight size={20} />}
-                  </button>
-                );
-              })}
+            <section style={{ margin: "0 16px 16px" }}>
+              {groups.map(([title, tiles, rows]) => (
+                <div key={title}>
+                  <div style={{ ...styles.settingsGroupLabel, margin: "18px 4px 6px" }}>{title}</div>
+                  {tiles.length > 0 && (
+                    <div style={{ display: "flex", gap: 10, marginBottom: 4 }}>
+                      {tiles.map(([k, label, desc, Icon]) => (
+                        <button key={k} onClick={() => go(k)} style={bigStyle}>
+                          <Icon size={26} strokeWidth={2} color="#f0c64a" />
+                          <span>
+                            <span style={{ display: "block", fontSize: 17, fontWeight: 800 }}>{label}</span>
+                            <span style={{ display: "block", fontSize: 12, opacity: 0.8, marginTop: 3, lineHeight: 1.4 }}>{desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {rows.map(([k, label, desc, Icon]) => (
+                    <button key={k} onClick={() => go(k)} style={styles.settingsItem}>
+                      <Icon size={20} color={th("#8a7a5c")} style={{ flexShrink: 0 }} />
+                      <span style={{ flex: 1, textAlign: "left" }}>
+                        <span style={{ ...styles.settingsItemLabel, fontSize: 15 }}>{label}</span>
+                        <span style={styles.settingsItemDesc}>{desc}</span>
+                      </span>
+                      <ChevronRight size={16} color={th("#a89c80")} />
+                    </button>
+                  ))}
+                </div>
+              ))}
             </section>
             {cpuChatOpen && labOk && (
               <React.Suspense fallback={null}>
                 <CpuChatLazy onClose={() => setCpuChatOpen(false)} cards={[...new Set((deckLists || []).flatMap((d) => (d.cards || []).map((x) => x.n)))]} />
-              </React.Suspense>
-            )}
-            {csOpen && trainOk && (
-              <React.Suspense fallback={null}>
-                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />
               </React.Suspense>
             )}
             {reviewOpen && labOk && (
@@ -7241,7 +7271,7 @@ export default function BattleRecord() {
         const pt = tournamentPointTable(pcPeople, pcJudge);
         return (
           <>
-        <section style={styles.calendarCard}>
+        <section style={{ ...styles.calendarCard, marginTop: 14 }}>
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>ポイント計算</span>
           </div>
@@ -7263,7 +7293,7 @@ export default function BattleRecord() {
           {!pt ? (
             <div style={{ ...styles.desc, marginTop: 10 }}>参加人数を入れると、順位ごとのポイントが出ます。</div>
           ) : !pt.ok ? (
-            <div style={{ ...styles.desc, marginTop: 10, color: th("#b5432e"), fontWeight: 700 }}>{pt.reason}</div>
+            <div style={{ ...styles.desc, marginTop: 10, color: thA(), fontWeight: 700 }}>{pt.reason}</div>
           ) : (
             <>
               <div style={{ ...styles.desc, marginTop: 10 }}>
@@ -7274,7 +7304,7 @@ export default function BattleRecord() {
                   <div key={r.label} style={{ display: "flex", alignItems: "baseline", padding: "8px 2px", borderBottom: `1px solid ${th("#d9cfb8")}` }}>
                     <span style={{ fontSize: 14, fontWeight: 700, minWidth: 90 }}>{r.label}</span>
                     <span style={{ fontSize: 11, color: th("#a89c80"), flex: 1 }}>基礎{r.base}</span>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: th("#b5432e") }}>{r.points.toLocaleString()}pt</span>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: thA() }}>{r.points.toLocaleString()}pt</span>
                   </div>
                 ))}
               </div>
@@ -7287,68 +7317,52 @@ export default function BattleRecord() {
 
       {screen === "settings" && (
         <section style={styles.settingsMenu}>
+          {/* 保存：今の様子とボタンだけ。引き継ぎ・自動の控え・書き出しは、下の「引き継ぎ・書き出し・容量」の中（2026-12-24 画面の整理） */}
           <div style={styles.backupCard}>
-            <div style={styles.settingsItemLabel}>{cloudOn ? "ファイルにも保存（予備）" : "バックアップ"}</div>
-            {cloudOn && (
-              <div style={{ ...styles.settingsItemDesc, fontWeight: 700, color: cloudTrouble ? th("#b5432e") : th("#4a7a3a") }}>
-                {cloudTrouble ? "クラウドに保存できていません" : `クラウドに自動で保存しています${cloud.lastSyncAt ? `（最後：${new Date(cloud.lastSyncAt).getHours()}:${String(new Date(cloud.lastSyncAt).getMinutes()).padStart(2, "0")}）` : ""}`}
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {cloudOn && <span style={{ width: 10, height: 10, borderRadius: "50%", background: cloudTrouble ? "#e2603f" : "#4fa36a", flexShrink: 0 }} />}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={styles.settingsItemLabel}>{!cloudOn ? "バックアップ" : cloudTrouble ? "クラウドに保存できていません" : "自動で保存しています"}</div>
+                <div style={styles.settingsItemDesc}>
+                  {cloudOn && !cloudTrouble && cloud.lastSyncAt ? `最後の保存：${new Date(cloud.lastSyncAt).getHours()}:${String(new Date(cloud.lastSyncAt).getMinutes()).padStart(2, "0")}　` : ""}
+                  {lastBackupAt
+                    ? `ファイル：${new Date(lastBackupAt).getMonth() + 1}/${new Date(lastBackupAt).getDate()}（${backupDaysAgo === 0 ? "今日" : `${backupDaysAgo}日前`}）`
+                    : cloudOn ? "ファイル：まだ" : "まだ保存していません"}
+                  {exportPassword.trim() ? "／パスワード付き" : ""}
+                </div>
               </div>
-            )}
-            <div style={styles.settingsItemDesc}>
-              {cloudOn ? "ファイルの保存は機種変更やもしもの時の予備です。" : ""}
-              {lastBackupAt
-                ? `前回の保存：${new Date(lastBackupAt).getMonth() + 1}/${new Date(lastBackupAt).getDate()}（${
-                    backupDaysAgo === 0 ? "今日" : `${backupDaysAgo}日前`
-                  }）`
-                : cloudOn ? "（ファイルはまだ保存していません）" : "まだ保存していません"}
-              {exportPassword.trim() ? "／パスワード付き" : ""}
+              <button onClick={exportBoardData} disabled={backupBusy} style={{ ...styles.backupBtn, width: "auto", marginTop: 0, padding: "9px 12px", fontSize: 12.5, flexShrink: 0 }}>
+                {backupBusy ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+                ファイルに保存
+              </button>
             </div>
-            <button onClick={exportBoardData} disabled={backupBusy} style={styles.backupBtn}>
-              {backupBusy ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
-              ワンタップで保存する
-            </button>
             {backupMessage && <div style={styles.photoSavedNote}>{backupMessage}</div>}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${th("#e0c9be")}` }}>
-              <div style={{ ...styles.settingsItemDesc, flex: 1, margin: 0 }}>
-                自動の控え：
-                {autoSaveAt
-                  ? `${new Date(autoSaveAt).getMonth() + 1}/${new Date(autoSaveAt).getDate()} ${String(new Date(autoSaveAt).getHours()).padStart(2, "0")}:${String(new Date(autoSaveAt).getMinutes()).padStart(2, "0")}`
-                  : "まだありません"}
-              </div>
-              {autoSaveAt && (
-                <button
-                  onClick={restoreAutoSave}
-                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: th("#b5432e"), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
-                >
-                  戻す
-                </button>
-              )}
-            </div>
           </div>
-          <SyncSection th={th} styles={styles} />
           {[
-            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => { setDeckDbOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setFoodOpen(false); }],
-            ["meta", "外部の使用率データ", "使用率の画像・CSVを読み込む", PieChartIcon, metaInputOpen, () => { setMetaInputOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setDataManageOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["links", "リンク集", "よく見るサイトを保存", LinkIcon, linksOpen, () => { setLinksOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setDataManageOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
-            ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
-            ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            // [キー, 名前, 説明, 絵, 開いているか, 押した時, 見出し]（見出しは同じ物が続く間、1回だけ出す）
+            ["data", "引き継ぎ・書き出し・容量", "ほかの端末へ移す・ファイルの読み込み・自動の控え", Database, dataManageOpen, () => togglePanel("data"), ""],
+            ["deckdb", "相手デッキ図鑑", "相手デッキの情報・類似デッキの統合", BookOpen, deckDbOpen, () => togglePanel("deckdb"), "記録とデッキ"],
+            ["meta", "外部の使用率データ", "自動の取り込み・画像・記事・表", PieChartIcon, metaInputOpen, () => togglePanel("meta"), "記録とデッキ"],
+            ["links", "リンク集", "", LinkIcon, linksOpen, () => togglePanel("links"), "便利・見た目"],
+            ["food", "近くのご飯屋さん", "", Utensils, foodOpen, () => togglePanel("food"), "便利・見た目"],
+            ["theme", "配色を変える", "", Palette, false, () => setThemeOpen(true), "便利・見た目"],
+            ["aikey", "AIのキー（画像の読み取りなど）", "", KeyRound, aiKeyOpen, () => togglePanel("aikey"), "便利・見た目"],
             // 不具合の報告は、デッキ機能を開いた端末から上だけ（2026-12-24 のユーザー指示。サーバーでも確かめる）
-            ...(deckOk ? [["report", "不具合を報告する", "エラーや、処理されない効果を知らせる", Bug, false, () => openReport()]] : []),
-            ...(ownerOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)], ["passchange", "パスワードを変える", UNLOCKS.filter((x) => x.derived).map((x) => x.name).join("・"), KeyRound, false, () => setPassOpen(true)]] : []),
+            ...(deckOk ? [["report", "不具合を報告する", "", Bug, false, () => openReport(), "便利・見た目"]] : []),
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
-            ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
-            ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
+            ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null, "機能を開く"]] : []),
+            ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null, "機能を開く"]] : []),
             // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
-            ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
-            ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null]] : []),
-            ...(labOk ? moreLocks.map((x) => [`more:${x.key}`, x.name, "コードを入れると使えます", KeyRound, false, null]) : []),
+            ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null, "機能を開く"]] : []),
+            ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null, "機能を開く"]] : []),
+            ...(labOk ? moreLocks.map((x) => [`more:${x.key}`, x.name, "コードを入れると使えます", KeyRound, false, null, "機能を開く"]) : []),
+            // 持ち主だけの画面はここに集める（ほかの人には見出しも出ない）
+            ...(trainOk ? [["trainopen", "自己対戦・改善の提案", "", Cpu, false, () => setTrainOpen(true), "持ち主だけ"], ["cssim", "CSシミュレーター", "", Trophy, false, () => setCsOpen(true), "持ち主だけ"]] : []),
+            ...(ownerOk ? [["reports", "届いた報告", "", Inbox, false, () => setReportsOpen(true), "持ち主だけ"], ["passchange", "パスワードを変える", "", KeyRound, false, () => setPassOpen(true), "持ち主だけ"]] : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
-          ].map(([key, label, desc, Icon, active, onClick]) => (
+          ].map(([key, label, desc, Icon, active, onClick, group], idx, all) => (
             <React.Fragment key={key}>
-            {{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key] && (
-              <div style={styles.settingsGroupLabel}>{{ deckdb: "記録を見やすくする", data: "データ", food: "その他" }[key]}</div>
-            )}
+            {group && (idx === 0 || all[idx - 1][6] !== group) && <div style={styles.settingsGroupLabel}>{group}{group === "持ち主だけ" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 400, letterSpacing: 0 }}>ほかの人には出ません</span>}</div>}
             {key === "deckfeat" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -7359,7 +7373,7 @@ export default function BattleRecord() {
                   </span>
                 </div>
                 {!deckOk && unlockBox("deck")}
-                {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+                {deckMsg && <div style={{ fontSize: 12, color: thA(), marginTop: 6 }}>{deckMsg}</div>}
               </div>
             ) : key.startsWith("more:") ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7371,7 +7385,7 @@ export default function BattleRecord() {
                   </span>
                 </div>
                 {unlockBox(key.slice(5))}
-                {moreMsg[key.slice(5)] && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{moreMsg[key.slice(5)]}</div>}
+                {moreMsg[key.slice(5)] && <div style={{ fontSize: 12, color: thA(), marginTop: 6 }}>{moreMsg[key.slice(5)]}</div>}
               </div>
             ) : key === "train" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7383,7 +7397,7 @@ export default function BattleRecord() {
                   </span>
                 </div>
                 {unlockBox("train")}
-                {trainMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{trainMsg}</div>}
+                {trainMsg && <div style={{ fontSize: 12, color: thA(), marginTop: 6 }}>{trainMsg}</div>}
               </div>
             ) : key === "cobuild" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7395,7 +7409,7 @@ export default function BattleRecord() {
                   </span>
                 </div>
                 {unlockBox("build")}
-                {buildMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{buildMsg}</div>}
+                {buildMsg && <div style={{ fontSize: 12, color: thA(), marginTop: 6 }}>{buildMsg}</div>}
               </div>
             ) : key === "lab" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7407,24 +7421,50 @@ export default function BattleRecord() {
                   </span>
                 </div>
                 {!labOk && unlockBox("lab")}
-                {labMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{labMsg}</div>}
+                {labMsg && <div style={{ fontSize: 12, color: thA(), marginTop: 6 }}>{labMsg}</div>}
               </div>
             ) : (
             <button onClick={onClick} style={active ? styles.settingsItemActive : styles.settingsItem}>
               <Icon size={18} color={th("#8a7a5c")} />
               <span style={{ flex: 1, textAlign: "left" }}>
                 <span style={styles.settingsItemLabel}>{label}</span>
-                <span style={styles.settingsItemDesc}>{desc}</span>
+                {desc && <span style={styles.settingsItemDesc}>{desc}</span>}
               </span>
-              <ChevronRight size={16} color={th("#a89c80")} />
+              {active ? <ChevronDown size={16} color={th("#a89c80")} /> : <ChevronRight size={16} color={th("#a89c80")} />}
             </button>
             )}
             {key === "links" && linksOpen && (
         <section style={styles.calendarCard}>
-          <div style={styles.deckDbHeader}>
-            <span style={styles.deckDbTitle}>リンク集</span>
+          <div style={styles.profileList}>
+            {[["大会日程（dmp-ranking.com）", "https://www.dmp-ranking.com/schedule.asp"], ["デッキメーカー（deck-maker.com）", "https://deck-maker.com/dm/decks/"]].map(([t, u]) => (
+              <div key={u} style={styles.linkRow}>
+                <a href={u} target="_blank" rel="noopener noreferrer" style={styles.linkAnchor}>{t}</a>
+                <ExternalLink size={14} color={th("#a89c80")} />
+              </div>
+            ))}
           </div>
-          <div style={styles.desc}>全ての集計画面（タブ）で共通して使われます。</div>
+          {links.length > 0 && (
+            <div style={styles.profileList}>
+              {links.map((l) => (
+                <div key={l.id} style={styles.linkRow}>
+                  <a
+                    href={l.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={styles.linkAnchor}
+                  >
+                    {l.title}
+                  </a>
+                  <button onClick={() => deleteLink(l.id)} style={styles.deleteBtn}>
+                    <Trash2 size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ ...styles.deckDbHeader, marginTop: 14 }}>
+            <span style={styles.deckDbTitle}>サイトを足す</span>
+          </div>
           <input
             value={linkTitle}
             onChange={(e) => setLinkTitle(e.target.value)}
@@ -7446,28 +7486,7 @@ export default function BattleRecord() {
               追加
             </button>
           </div>
-
-          {links.length === 0 ? (
-            <div style={styles.empty}>保存されたリンクはありません。</div>
-          ) : (
-            <div style={styles.profileList}>
-              {links.map((l) => (
-                <div key={l.id} style={styles.linkRow}>
-                  <a
-                    href={l.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={styles.linkAnchor}
-                  >
-                    {l.title}
-                  </a>
-                  <button onClick={() => deleteLink(l.id)} style={styles.deleteBtn}>
-                    <Trash2 size={14} strokeWidth={2} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <div style={{ ...styles.desc, marginTop: 8 }}>全ての集計画面で共通して使われます。</div>
         </section>
             )}
             {key === "meta" && metaInputOpen && (
@@ -7699,37 +7718,8 @@ export default function BattleRecord() {
           </button>
         </section>
             )}
-            {key === "data" && dataManageOpen && (
+            {key === "aikey" && aiKeyOpen && (
         <section style={styles.calendarCard}>
-          <div style={styles.deckDbHeader}>
-            <span style={styles.deckDbTitle}>保存容量</span>
-          </div>
-          <div style={styles.desc}>
-            この集計画面が使っているデータ量の目安です。写真が容量の大半を占めることが多いので、増えてきたら圧縮や整理を検討してください。
-          </div>
-          <div style={styles.storageUsageRow}>
-            <span style={styles.storageUsageTotal}>{formatBytes(storageUsage.total)}</span>
-            <span style={styles.storageUsageDetail}>
-              うち写真 {formatBytes(storageUsage.photosSize)}／その他{" "}
-              {formatBytes(storageUsage.otherSize)}
-            </span>
-          </div>
-          <button
-            onClick={recompressAllPhotos}
-            disabled={recompressLoading || storageUsage.photosSize === 0}
-            style={styles.addMatchToTournamentBtn}
-          >
-            {recompressLoading ? (
-              <Loader2 size={13} className="spin" />
-            ) : (
-              <ImagePlus size={13} />
-            )}
-            保存済みの写真を圧縮して容量を減らす
-          </button>
-          {recompressMessage && (
-            <div style={styles.photoSavedNote}>{recompressMessage}</div>
-          )}
-
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>Gemini APIキー</span>
           </div>
@@ -7763,6 +7753,56 @@ export default function BattleRecord() {
             <div style={styles.photoSavedNote}>APIキーが設定されています（AI機能が利用できます）。</div>
           )}
           {geminiUsageLine}
+        </section>
+            )}
+            {key === "data" && dataManageOpen && (
+        <>
+        <SyncSection th={th} styles={styles} />
+        <section style={{ ...styles.calendarCard, marginTop: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, paddingBottom: 12, borderBottom: `1px dashed ${th("#e0c9be")}` }}>
+              <div style={{ ...styles.settingsItemDesc, flex: 1, margin: 0 }}>
+                自動の控え：
+                {autoSaveAt
+                  ? `${new Date(autoSaveAt).getMonth() + 1}/${new Date(autoSaveAt).getDate()} ${String(new Date(autoSaveAt).getHours()).padStart(2, "0")}:${String(new Date(autoSaveAt).getMinutes()).padStart(2, "0")}`
+                  : "まだありません"}
+              </div>
+              {autoSaveAt && (
+                <button
+                  onClick={restoreAutoSave}
+                  style={{ padding: "6px 12px", border: `1px solid ${th("#b5432e")}`, borderRadius: 8, background: "transparent", color: thA(), fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}
+                >
+                  戻す
+                </button>
+              )}
+            </div>
+          <div style={styles.deckDbHeader}>
+            <span style={styles.deckDbTitle}>保存容量</span>
+          </div>
+          <div style={styles.desc}>
+            この集計画面が使っているデータ量の目安です。写真が容量の大半を占めることが多いので、増えてきたら圧縮や整理を検討してください。
+          </div>
+          <div style={styles.storageUsageRow}>
+            <span style={styles.storageUsageTotal}>{formatBytes(storageUsage.total)}</span>
+            <span style={styles.storageUsageDetail}>
+              うち写真 {formatBytes(storageUsage.photosSize)}／その他{" "}
+              {formatBytes(storageUsage.otherSize)}
+            </span>
+          </div>
+          <button
+            onClick={recompressAllPhotos}
+            disabled={recompressLoading || storageUsage.photosSize === 0}
+            style={styles.addMatchToTournamentBtn}
+          >
+            {recompressLoading ? (
+              <Loader2 size={13} className="spin" />
+            ) : (
+              <ImagePlus size={13} />
+            )}
+            保存済みの写真を圧縮して容量を減らす
+          </button>
+          {recompressMessage && (
+            <div style={styles.photoSavedNote}>{recompressMessage}</div>
+          )}
 
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>データの書き出し・読み込み</span>
@@ -7884,6 +7924,7 @@ export default function BattleRecord() {
 
           {importMessage && <div style={styles.photoSavedNote}>{importMessage}</div>}
         </section>
+        </>
             )}
             {key === "food" && foodOpen && (
         <section style={styles.calendarCard}>
@@ -8128,7 +8169,7 @@ export default function BattleRecord() {
                           {a}
                           <button
                             onClick={() => removeDeckAlias(p.id, a)}
-                            style={{ border: "none", background: "none", color: th("#b5432e"), cursor: "pointer", padding: "0 2px" }}
+                            style={{ border: "none", background: "none", color: thA(), cursor: "pointer", padding: "0 2px" }}
                             aria-label={`別名「${a}」を解除`}
                           >
                             ×
@@ -8164,32 +8205,6 @@ export default function BattleRecord() {
             )}
             </React.Fragment>
           ))}
-          <a
-            href="https://www.dmp-ranking.com/schedule.asp"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={styles.settingsItem}
-          >
-            <ExternalLink size={18} color={th("#8a7a5c")} />
-            <span style={{ flex: 1, textAlign: "left" }}>
-              <span style={styles.settingsItemLabel}>大会日程を見る</span>
-              <span style={styles.settingsItemDesc}>dmp-ranking.com を開く</span>
-            </span>
-            <ChevronRight size={16} color={th("#a89c80")} />
-          </a>
-          <a
-            href="https://deck-maker.com/dm/decks/"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={styles.settingsItem}
-          >
-            <ExternalLink size={18} color={th("#8a7a5c")} />
-            <span style={{ flex: 1, textAlign: "left" }}>
-              <span style={styles.settingsItemLabel}>デッキメーカーを開く</span>
-              <span style={styles.settingsItemDesc}>deck-maker.com のデッキ一覧</span>
-            </span>
-            <ChevronRight size={16} color={th("#a89c80")} />
-          </a>
         </section>
       )}
 
@@ -8293,13 +8308,12 @@ export default function BattleRecord() {
           </div>
           {calendarDays.some((d) => d.inMonth && (d.stats.total > 0 || d.tournamentCount > 0)) && (
             <div style={styles.calendarLegend}>
-              <span style={styles.calendarLegendItem}>
-                <span style={{ ...styles.calendarDayDot, background: th("#b5432e") }}>1</span>出た大会の数
-              </span>
-              <span style={styles.calendarLegendItem}>
-                <span style={{ ...styles.calendarDayDot, background: th("#33475b") }}>外</span>大会外の対戦だけ
-              </span>
-              <span style={styles.calendarLegendItem}>赤＝勝率50%以上</span>
+              {[["#b5432e", "勝率50%以上"], ["#33475b", "50%未満"], ["#c9bda0", "0%"]].map(([c, l]) => (
+                <span key={l} style={styles.calendarLegendItem}>
+                  <span style={{ ...styles.calendarDayDot, background: th(c) }}>&nbsp;</span>{l}
+                </span>
+              ))}
+              <span style={styles.calendarLegendItem}>数字＝出た大会の数、外＝大会外だけ</span>
             </div>
           )}
 
@@ -9335,13 +9349,84 @@ export default function BattleRecord() {
           <div style={styles.empty}>まだ記録がありません。記録をつけると、ここに勝率のグラフや分析が出ます。</div>
         </section>
       )}
-      {/* Tournament win-rate trend chart */}
-      {tournamentTrend.length > 0 && (
-        <section style={styles.chartCard}>
-          <div style={styles.chartHeader}>
-            <Trophy size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>大会別 勝率の推移</span>
+      {/* 見る物の切りかえ：いちばん上に、折り返して全部見せる（2026-12-24 画面の整理。前は一番下で横に動かしていた） */}
+      {(stats.byOpponent.length > 0 || stats.byOpponentDeck.length > 0 || stats.byMyDeck.length > 0 || stats.byTournament.length > 0 || stats.byTurnOrder.length > 0 || matchupAnalysis.length > 0 || allOpponentDeckNames.length > 0) && (
+          <div style={{ ...styles.tabRow, flexWrap: "wrap", overflowX: "visible", margin: "14px 20px 0" }}>
+            <button
+              onClick={() => { setFilter("all"); setSel({}); }}
+              style={filter === "all" ? styles.tabActive : styles.tab}
+            >
+              まとめ
+            </button>
+            {stats.byOpponent.length > 0 && (
+              <button
+                onClick={() => setFilter("opponent")}
+                style={filter === "opponent" ? styles.tabActive : styles.tab}
+              >
+                相手別
+              </button>
+            )}
+            {stats.byOpponentDeck.length > 0 && (
+              <button
+                onClick={() => setFilter("opponentDeck")}
+                style={filter === "opponentDeck" ? styles.tabActive : styles.tab}
+              >
+                相手デッキ別
+              </button>
+            )}
+            {stats.byMyDeck.length > 0 && (
+              <button
+                onClick={() => setFilter("myDeck")}
+                style={filter === "myDeck" ? styles.tabActive : styles.tab}
+              >
+                自分デッキ別
+              </button>
+            )}
+            {stats.byTournament.length > 0 && (
+              <button
+                onClick={() => setFilter("tournament")}
+                style={filter === "tournament" ? styles.tabActive : styles.tab}
+              >
+                大会別
+              </button>
+            )}
+            {stats.byTournament.length > 0 && (
+              <button
+                onClick={() => setFilter("photos")}
+                style={filter === "photos" ? styles.tabActive : styles.tab}
+              >
+                写真
+              </button>
+            )}
+            {stats.byTurnOrder.length > 0 && (
+              <button
+                onClick={() => setFilter("turnOrder")}
+                style={filter === "turnOrder" ? styles.tabActive : styles.tab}
+              >
+                先手/後手別
+              </button>
+            )}
+            {matchupAnalysis.length > 0 && (
+              <button
+                onClick={() => setFilter("matchup")}
+                style={filter === "matchup" ? styles.tabActive : styles.tab}
+              >
+                デッキ相性
+              </button>
+            )}
+            {allOpponentDeckNames.length > 0 && (
+              <button
+                onClick={() => setFilter("counter")}
+                style={filter === "counter" ? styles.tabActive : styles.tab}
+              >
+                対策デッキ
+              </button>
+            )}
           </div>
+      )}
+      {/* Tournament win-rate trend chart */}
+      {tournamentTrend.length > 0 && filter === "all" && (
+        <FoldSection styles={styles} icon={Trophy} title="大会別 勝率の推移" hint={(() => { const t = tournamentTrend[tournamentTrend.length - 1]; return `最近：${t.fullName} ${t.rate}%`; })()} hintColor={thA()} open={!!folds.trend} onToggle={() => toggleFold("trend")}>
           <LazyCharts h={150}>{(R) => (
           <R.ResponsiveContainer width="100%" height={150}>
             <R.BarChart data={tournamentTrend} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
@@ -9381,18 +9466,13 @@ export default function BattleRecord() {
             </R.BarChart>
           </R.ResponsiveContainer>
           )}</LazyCharts>
-        </section>
+        </FoldSection>
       )}
 
       {/* Unified deck win-rate chart (mine + opponents', combined) */}
-      {(matches || []).some((m) => (m.myDeck || "").trim() || (m.opponentDeck || "").trim()) && (
-        <section style={styles.chartCard}>
-          <div style={styles.chartHeader}>
-            <Swords size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={{ ...styles.chartTitle, whiteSpace: "nowrap" }}>
-              デッキ別 勝率
-              <span style={{ fontSize: 10, fontWeight: 400, color: th("#8a7a5c"), letterSpacing: 0, marginLeft: 4 }}>自分・相手 合算</span>
-            </span>
+      {(matches || []).some((m) => (m.myDeck || "").trim() || (m.opponentDeck || "").trim()) && filter === "all" && (
+        <FoldSection styles={styles} icon={Swords} title="デッキ別 勝率" note="自分・相手 合算" hint={unifiedDeckWinRates.length ? `${deckRateWeekOffset === 0 ? "今週" : "この週"}：` + [...unifiedDeckWinRates].sort((a, b) => b.total - a.total).slice(0, 2).map((d) => `${d.name} ${Math.round(d.rate)}%`).join("・") : "この週の記録はありません"} hintColor={thA()} open={!!folds.deckrate} onToggle={() => toggleFold("deckrate")}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button
                 onClick={() => setDeckRateWeekOffset((v) => v - 1)}
@@ -9454,7 +9534,7 @@ export default function BattleRecord() {
           </div>
             </>
           )}
-        </section>
+        </FoldSection>
       )}
 
       </>
@@ -9467,21 +9547,22 @@ export default function BattleRecord() {
         <section style={styles.chartCard}>
           <div style={styles.chartHeader}>
             <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>次回の使用候補（データからの提案）</span>
+            <span style={{ ...styles.chartTitle, fontSize: 13 }}>次回の使用候補</span>
           </div>
           <div style={styles.recoList}>
-            {recommendation.map((r, i) => (
-              <div key={r.myDeck} style={{ ...styles.recoRow, flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+            {/* ふだんは上の2つを1行ずつ。くわしい中身は下のボタンで開く（2026-12-24 画面の整理） */}
+            {(folds.reco ? recommendation : recommendation.slice(0, 2)).map((r, i) => (
+              <div key={r.myDeck} style={folds.reco ? { ...styles.recoRow, flexDirection: "column", alignItems: "stretch", gap: 4 } : { padding: "5px 2px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <span style={styles.recoRank}>{i + 1}</span>
                   <span style={styles.recoDeckName}>{r.myDeck}</span>
                   <RateN rate={r.expectedRate} n={r.sampleSize} style={styles.recoRate} />
                 </div>
-                <div style={styles.recoDetail}>
+                {folds.reco && <div style={styles.recoDetail}>
                   見込みの幅 {Math.round(r.lo)}〜{Math.round(r.hi)}%
                   {r.cpuGames > 0 && `・CPU対戦 ${r.cpuGames}戦`}
-                </div>
-                {r.top.length > 0 && (
+                </div>}
+                {folds.reco && r.top.length > 0 && (
                   <div style={styles.recoDetail}>
                     おもな相手：
                     {r.top.map((t, k) => (
@@ -9495,6 +9576,8 @@ export default function BattleRecord() {
               </div>
             ))}
           </div>
+          {folds.reco && (
+          <>
           <div style={styles.recoNote}>
             当たりそうな相手の割合（最近の自分の記録・取りこんだ週間使用率・DUEL HUB のCS入賞の割合）と、相性の見込み（自分の記録・取りこんだ相性・CPUどうしの対戦）から出した期待勝率です。
             記録が少ない組み合わせは、デッキの地力と自分の通算の勝ちやすさから見込みます。
@@ -9605,6 +9688,13 @@ export default function BattleRecord() {
               </div>
             </>
           )}
+          </>
+          )}
+          <button onClick={() => toggleFold("reco")} aria-expanded={!!folds.reco} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4, width: "100%", minHeight: 40, marginTop: 6, border: "none", borderTop: `1px solid ${th("#ece5d2")}`, background: "transparent", color: th("#5c5240"), fontSize: 12.5, fontFamily: "inherit", cursor: "pointer" }}>
+            {folds.reco ? "たたむ" : "くわしく・相性の提案を見る"}
+            {cpuMeasure && cpuMeasure.running && !folds.reco ? "（CPU対戦を実行中）" : ""}
+            {folds.reco ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
         </section>
       )}
 
@@ -9614,11 +9704,9 @@ export default function BattleRecord() {
       {screen === "analysis" && (
       <>
       {/* Weekly opponent deck breakdown (pie chart) */}
-      {weeklyOpponentDeckPie.length > 0 && (
-        <section style={styles.chartCard}>
-          <div style={styles.chartHeader}>
-            <Swords size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>週間 対戦相手デッキ内訳</span>
+      {weeklyOpponentDeckPie.length > 0 && filter === "all" && (
+        <FoldSection styles={styles} icon={PieChartIcon} title="週間 対戦相手デッキ内訳" hint={`${pieWeekOffset === 0 ? "今週" : "この週"}：${weeklyOpponentDeckPie[0].name} ${Math.round(weeklyOpponentDeckPie[0].percentage)}%`} hintColor={thA()} open={!!folds.pie} onToggle={() => toggleFold("pie")}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button onClick={() => setPieWeekOffset((v) => v - 1)} style={styles.weekNavBtn} aria-label="前の週">
                 <ChevronLeft size={13} />
@@ -9686,15 +9774,13 @@ export default function BattleRecord() {
             <Download size={13} />
             表として保存（CSV）
           </button>
-        </section>
+        </FoldSection>
       )}
 
       {/* Forecast of opponent deck shares (population) */}
-      {metaForecast && metaForecast.rows.length > 0 && (
-        <section style={styles.chartCard}>
-          <div style={styles.chartHeader}>
-            <TrendingUp size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>相手デッキ使用率の予想</span>
+      {metaForecast && metaForecast.rows.length > 0 && filter === "all" && (
+        <FoldSection styles={styles} icon={TrendingUp} title="相手デッキ使用率の予想" hint={`${forecastWeekOffset === 0 ? "今週" : "来週"}の1位：${metaForecast.rows[0].name} ${metaForecast.rows[0].predicted.toFixed(0)}%`} hintColor={thA()} open={!!folds.forecast} onToggle={() => toggleFold("forecast")}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
             <div style={styles.weekNav}>
               <button
                 onClick={() => setForecastWeekOffset(0)}
@@ -9792,7 +9878,7 @@ export default function BattleRecord() {
               {surgeCounters.surged.map((r) => (
                 <div key={r.name} style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>{r.name}</span>
-                  <span style={{ color: th("#b5432e") }}>
+                  <span style={{ color: thA() }}>
                     {r.last.toFixed(0)}% → {r.predicted.toFixed(0)}%（▲+{(r.predicted - r.last).toFixed(1)}pt）
                   </span>
                 </div>
@@ -9869,16 +9955,12 @@ export default function BattleRecord() {
           <div style={{ fontSize: 10.5, color: th("#a89c80"), marginTop: 6, lineHeight: 1.6 }}>
             直近の週ほど重く見た使用率に、週ごとの増減の勢い（データが3週以上あるとき、変化は最大±15pt）を加えた目安です。記録が少ない・空白が長いほど信頼度は下がります。外部の使用率データを入力するとより安定します。
           </div>
-        </section>
+        </FoldSection>
       )}
 
       {/* Period points (Apr-Sep / Oct-Mar) */}
-      {periodPoints.length > 0 && (
-        <section style={styles.chartCard}>
-          <div style={styles.chartHeader}>
-            <Trophy size={14} color={th("#8a7a5c")} strokeWidth={2.2} />
-            <span style={styles.chartTitle}>期間獲得ポイント（週2つまで・チェックした大会は別枠で反映）</span>
-          </div>
+      {periodPoints.length > 0 && filter === "all" && (
+        <FoldSection styles={styles} icon={Award} title="期間獲得ポイント" note="週2つまで・チェックした大会は別枠" hint={(() => { const w = periodPoints[0]; const ov = periodOverrides[w.periodKey] || {}; return `${formatPeriodLabel(w.periodKey)}：${ov.reflected != null ? ov.reflected : w.reflected}pt`; })()} hintColor={thA()} open={!!folds.points} onToggle={() => toggleFold("points")}>
           <div style={styles.pointsList}>
             {periodPoints.map((w) => {
               const ov = periodOverrides[w.periodKey] || {};
@@ -9991,85 +10073,12 @@ export default function BattleRecord() {
             <ListTree size={13} />
             週別の内訳を見る
           </button>
-        </section>
+        </FoldSection>
       )}
 
 
-      {(stats.byOpponent.length > 0 || stats.byOpponentDeck.length > 0 || stats.byMyDeck.length > 0 || stats.byTournament.length > 0 || stats.byTurnOrder.length > 0 || matchupAnalysis.length > 0 || allOpponentDeckNames.length > 0) && (
+      {filter !== "all" && (stats.byOpponent.length > 0 || stats.byOpponentDeck.length > 0 || stats.byMyDeck.length > 0 || stats.byTournament.length > 0 || stats.byTurnOrder.length > 0 || matchupAnalysis.length > 0 || allOpponentDeckNames.length > 0) && (
         <section style={styles.breakdownSection}>
-          <div style={styles.tabRow}>
-            <button
-              onClick={() => { setFilter("all"); setSel({}); }}
-              style={filter === "all" ? styles.tabActive : styles.tab}
-            >
-              すべて
-            </button>
-            {stats.byOpponent.length > 0 && (
-              <button
-                onClick={() => setFilter("opponent")}
-                style={filter === "opponent" ? styles.tabActive : styles.tab}
-              >
-                相手別
-              </button>
-            )}
-            {stats.byOpponentDeck.length > 0 && (
-              <button
-                onClick={() => setFilter("opponentDeck")}
-                style={filter === "opponentDeck" ? styles.tabActive : styles.tab}
-              >
-                相手デッキ別
-              </button>
-            )}
-            {stats.byMyDeck.length > 0 && (
-              <button
-                onClick={() => setFilter("myDeck")}
-                style={filter === "myDeck" ? styles.tabActive : styles.tab}
-              >
-                自分デッキ別
-              </button>
-            )}
-            {stats.byTournament.length > 0 && (
-              <button
-                onClick={() => setFilter("tournament")}
-                style={filter === "tournament" ? styles.tabActive : styles.tab}
-              >
-                大会別
-              </button>
-            )}
-            {stats.byTournament.length > 0 && (
-              <button
-                onClick={() => setFilter("photos")}
-                style={filter === "photos" ? styles.tabActive : styles.tab}
-              >
-                写真
-              </button>
-            )}
-            {stats.byTurnOrder.length > 0 && (
-              <button
-                onClick={() => setFilter("turnOrder")}
-                style={filter === "turnOrder" ? styles.tabActive : styles.tab}
-              >
-                先手/後手別
-              </button>
-            )}
-            {matchupAnalysis.length > 0 && (
-              <button
-                onClick={() => setFilter("matchup")}
-                style={filter === "matchup" ? styles.tabActive : styles.tab}
-              >
-                デッキ相性
-              </button>
-            )}
-            {allOpponentDeckNames.length > 0 && (
-              <button
-                onClick={() => setFilter("counter")}
-                style={filter === "counter" ? styles.tabActive : styles.tab}
-              >
-                対策デッキ
-              </button>
-            )}
-          </div>
-
           {sharedOn && SHARED_TABS.some((k) => sel[k] != null) && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8, alignItems: "center", fontSize: 12 }}>
               <span style={{ color: th("#7a6f5d") }}>絞り込み中（タブを移っても引き継ぎます）：</span>
@@ -10946,7 +10955,7 @@ export default function BattleRecord() {
         </section>
       )}
 
-      <KeyCardStatsSection styles={styles} matches={matches} />
+      {filter === "all" && <KeyCardStatsSection styles={styles} matches={matches} fold={{ open: !!folds.keycard, onToggle: () => toggleFold("keycard"), hintColor: thA() }} />}
 
       </>
       )}
@@ -10978,74 +10987,50 @@ export default function BattleRecord() {
           </div>
         ) : (
           <ul style={styles.list}>
-            {searchedMatches.map((m) => (
-              <li key={m.id} style={styles.row}>
-                <span
-                  style={{
-                    ...styles.resultBadge,
-                    color: rCol(m.result),
-                    background: rBg(m.result),
-                  }}
-                >
-                  {RESULTS[m.result].short}
-                </span>
-                <div style={styles.rowBody}>
-                  <div style={styles.rowTop}>
-                    <span style={styles.rowOpponent}>
-                      {m.opponent || (
-                        <span style={styles.rowOpponentBlank}>対戦相手未記入</span>
-                      )}
+            {/* ふだんは2行だけ。押すと、すぐ下にくわしい中身と 編集・削除（2026-12-24 画面の整理） */}
+            {searchedMatches.slice(0, logShow).map((m) => {
+              const on = openRow === m.id;
+              const hasList = m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0;
+              const cardsN = Array.isArray(m.keyCards) ? m.keyCards : [];
+              const sub = [m.opponentDeck ? m.opponent : "", m.turnOrder ? TURN_ORDERS[m.turnOrder].label : "", formatDate(m.date, m.round), m.tournament].filter(Boolean).join("・");
+              return (
+              <li key={m.id} style={{ ...styles.row, display: "block", padding: 0 }}>
+                <button onClick={() => setOpenRow(on ? null : m.id)} aria-expanded={on} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 54, padding: "9px 12px", border: "none", background: "transparent", color: "inherit", fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+                  <span style={{ ...styles.resultBadge, color: rCol(m.result), background: rBg(m.result) }}>{RESULTS[m.result].short}</span>
+                  <span style={styles.rowBody}>
+                    <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                      <span style={{ ...styles.rowOpponent, flex: 1, minWidth: 0, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {deckIconMap[m.opponentDeck] && <img src={deckIconMap[m.opponentDeck]} alt="" style={{ ...styles.rowDeckIcon, marginRight: 4 }} />}
+                        {m.opponentDeck || m.opponent || <span style={styles.rowOpponentBlank}>相手のデッキ未記入</span>}
+                      </span>
+                      {m.myDeck && <span style={{ flexShrink: 0, maxWidth: "42%", fontSize: 11, color: th("#8a7a5c"), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>自分 {m.myDeck}</span>}
                     </span>
-                    {m.turnOrder && (
-                      <span style={styles.rowTurn}>{TURN_ORDERS[m.turnOrder].label}</span>
-                    )}
-                    {m.opponentDeck && (
-                      <span style={styles.rowDeck}>
-                        {deckIconMap[m.opponentDeck] && (
-                          <img src={deckIconMap[m.opponentDeck]} alt="" style={styles.rowDeckIcon} />
-                        )}
-                        相手: {m.opponentDeck}
-                      </span>
-                    )}
-                    {m.myDeck && (
-                      <span style={styles.rowDeckMine}>
-                        {deckIconMap[m.myDeck] && (
-                          <img src={deckIconMap[m.myDeck]} alt="" style={styles.rowDeckIcon} />
-                        )}
-                        自分: {m.myDeck}
-                      </span>
-                    )}
+                    <span style={{ ...styles.rowBottom, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</span>
+                  </span>
+                  {on ? <ChevronDown size={15} color={th("#a89c80")} style={{ flexShrink: 0 }} /> : <ChevronRight size={15} color={th("#a89c80")} style={{ flexShrink: 0 }} />}
+                </button>
+                {on && (
+                  <div style={{ padding: "0 12px 12px 50px", fontSize: 12.5, lineHeight: 1.7, color: th("#5c5240") }}>
+                    <div>対戦相手：{m.opponent || "未記入"}</div>
+                    {m.myDeck && <div>自分のデッキ：{m.myDeck}</div>}
+                    {m.tournament && <div>大会：{m.tournament}</div>}
+                    {cardsN.length > 0 && <div>相手が使ったカード：{cardsN.join("、")}</div>}
+                    {m.note && <div style={{ whiteSpace: "pre-wrap" }}>メモ：{m.note}</div>}
+                    {hasList && <DeckListView list={m.myDeckList.cards} title={m.myDeckList.name} label={`使ったリスト：${m.myDeckList.name}`} />}
+                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                      <button onClick={() => openEdit(m)} style={{ ...styles.chip, display: "inline-flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 14px" }}><Pencil size={14} />編集</button>
+                      <button onClick={() => setConfirmDeleteId(m.id)} style={{ ...styles.chip, display: "inline-flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 14px" }}><Trash2 size={14} />削除</button>
+                    </div>
                   </div>
-                  <div style={styles.rowBottom}>
-                    <span>{formatDate(m.date, m.round)}</span>
-                    {m.tournament && <span style={styles.rowTournament}>・{m.tournament}</span>}
-                    {m.note && <span style={styles.rowNote}>・{m.note}</span>}
-                    {Array.isArray(m.keyCards) && m.keyCards.length > 0 && (
-                      <span style={styles.rowNote}>・{m.keyCards.join("、")}</span>
-                    )}
-                  </div>
-                  {m.myDeckList && Array.isArray(m.myDeckList.cards) && m.myDeckList.cards.length > 0 && (
-                    <DeckListView list={m.myDeckList.cards} title={m.myDeckList.name} label={`使ったリスト：${m.myDeckList.name}`} />
-                  )}
-                </div>
-                <div style={styles.rowActions}>
-                  <button
-                    onClick={() => openEdit(m)}
-                    aria-label="編集"
-                    style={styles.editBtn}
-                  >
-                    <Pencil size={14} strokeWidth={2} />
-                  </button>
-                  <button
-                    onClick={() => setConfirmDeleteId(m.id)}
-                    aria-label="削除"
-                    style={styles.deleteBtn}
-                  >
-                    <Trash2 size={15} strokeWidth={2} />
-                  </button>
-                </div>
+                )}
               </li>
-            ))}
+              );
+            })}
+            {searchedMatches.length > logShow && (
+              <li>
+                <button onClick={() => setLogShow((v) => v + 50)} style={styles.viewWeeklyBtn}>さらに表示（残り{searchedMatches.length - logShow}件）</button>
+              </li>
+            )}
           </ul>
         )}
       </section>
@@ -11154,6 +11139,12 @@ export default function BattleRecord() {
       )}
       {/* 自己対戦の画面（どの画面からでも開ける）と、動いている間の小さな印。対戦の画面（上に重なる）では隠れる */}
       {trainOk && !trainOpen && <SelfNowChip onOpen={() => setTrainOpen(true)} />}
+      {/* CSシミュレーター：入口は設定の「持ち主だけ」 */}
+      {csOpen && trainOk && (
+        <React.Suspense fallback={null}>
+          <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />
+        </React.Suspense>
+      )}
       {trainOpen && trainOk && (
         <React.Suspense fallback={null}>
           <TrainScreenLazy onClose={() => setTrainOpen(false)} />
