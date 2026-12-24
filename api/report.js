@@ -1,7 +1,7 @@
 // 不具合の報告（Vercel のサーバー関数）。送れるのはデッキ機能か、それより上（実験機能など）を開いた端末だけ。読めるのは持ち主の端末と、非公開リポジトリの自動処理（→ Claude）だけ。
 // 置き場は対戦の部屋と同じ Upstash Redis。新しい鍵はいらない。くわしくは docs/features/reports.md。
 //   POST { op: "send", r, tokens }               → { ok, id, same }  / 403 locked（解放の券がない。券は残さない）  / 400 bad / 413 big / 429 limit / 507 full / 503 off
-//   POST { op: "list", token }                   → { items }         持ち主（「自己対戦で鍛えるCPU」の券）
+//   POST { op: "list", token }                   → { items }         持ち主（いちばん新しいパスワード機能の券。src/unlockList.js）
 //   POST { op: "get", token, id, k }             → { d }             盤面つきの中身
 //   POST { op: "set", token, id, st }            → { ok }            st は new か skip
 //   POST { op: "pull" } ＋ Authorization         → { items }         GitHub Actions の身分証（api/_oidc.js）
@@ -10,7 +10,8 @@
 // 送りすぎの制限：1つの接続元から10分に5件・1日20件、全体で1日200件。置くのは300件まで。接続元は数えるためだけに使い、報告には残さない。
 import { createHash, randomBytes } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { tokenOk, ipOf } from "./unlock.js";
+import { tokenOk, ownerOk, ipOf } from "./unlock.js";
+import { unlockKeys } from "../src/unlockList.js";
 import { notifyOwner } from "./_notify.js";
 import { githubOk } from "./_oidc.js";
 import { BOARD_MAX, KINDS, STATES, cleanStack, kindName, mask } from "../src/report/reportCore.js";
@@ -139,7 +140,7 @@ async function notify(it) {
   await push(`DmLogに不具合の報告が届きました\n${kindName(it.kind)}${it.card ? `：${it.card}` : ""}${t ? `\n「${t.replace(/\n/g, " ").slice(0, 60)}」` : ""}${+rest ? `\nほかに${rest}件届いています` : ""}\n設定の「届いた報告」で見られます`);
 }
 
-const canSend = (tokens) => (Array.isArray(tokens) ? tokens.slice(0, 4) : []).some((t) => ["deck", "lab", "build", "train"].some((f) => tokenOk(t, f)));
+const canSend = (tokens) => (Array.isArray(tokens) ? tokens.slice(0, 20) : []).some((t) => unlockKeys().some((f) => tokenOk(t, f)));
 async function send(req, res, raw, tokens) {
   if (!canSend(tokens)) return res.status(403).json({ error: "locked" });
   const r = cleanIn(raw);
@@ -217,7 +218,7 @@ export default async function handler(req, res) {
     const op = body.op;
     if (op === "send") return await send(req, res, body.r, body.tokens);
     if (["list", "get", "set"].includes(op)) {
-      if (!tokenOk(body.token, "train")) return res.status(403).json({ error: "owner" });
+      if (!ownerOk(body.token)) return res.status(403).json({ error: "owner" });
       if (op === "list") return res.status(200).json({ items: await all() });
       if (op === "get") return await detail(res, body);
       if (!okId(body.id) || !["new", "skip"].includes(body.st)) return res.status(400).json({ error: "bad" });

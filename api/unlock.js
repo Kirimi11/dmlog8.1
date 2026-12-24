@@ -12,26 +12,19 @@
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
-//   POST { op: "passstart", set: { build, train }, token } → { rid, via }（変える分だけ入れる。token は train の券）/ 400 short / 403 need … パスワードを変える：6桁のコードを1通送る
+//   POST { op: "passstart", set: { build, train }, token } → { rid, via }（変える分だけ入れる。token は持ち主の券：いちばん新しい機能のもの）/ 400 short / 403 need … パスワードを変える：6桁のコードを1通送る
 //   POST { op: "passset", rid, otp, token }         → { ok } / 401 otp / 410 expired / 429 limit … コードが合えば、入れた分が全部変わる
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
+import { UNLOCKS, derivedKeys, ownerKey, unlockKeys } from "../src/unlockList.js";
 import { codeOk, notifyOwner } from "./_notify.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 // 開き方は3つとも同じ「パスワード → 持ち主の LINE に届く6桁のコード」。デッキ機能 → 実験機能 → CPUと構築する の順に1つずつ開く（2026-12-20 ユーザー指示）。
 // デッキ機能・実験機能のパスワードは環境変数のハッシュ（前からのもの）。CPUと構築するのパスワードはサーバーの鍵から作り（derivePass）、どこにも保存しない。
-const FEATURES = {
-  deck: { salt: "dmlog-deck:", env: "UNLOCK_DECK_HASH", name: "デッキ機能" },
-  lab: { salt: "dmlog-lab:", env: "UNLOCK_LAB_HASH", needs: "deck", name: "実験機能（CPU対戦）" }, // デッキ機能を開いた端末だけ（段階的に開く）
-  // CPUと構築する（2026-12-20〜）：デッキ機能・実験機能と同じ流れ（パスワード → LINE のコード）。パスワードは実験機能とは別（ユーザー指示）。
-  // パスワードは実験機能とは別（derivePass）。新しくしたときに1回だけ持ち主の LINE に送る（autoSendOnce）。
-  // 実験機能を開いた端末（実験機能の券がある）だけが頼める。回数の制限（接続元・LINE への送信・1つのコード）もほかと共通
-  build: { needs: "lab", derived: true, name: "CPUと構築する" },
-  // 自己対戦で鍛えるCPU（2026-12-22〜。持ち主だけ）：同じ流れ。パスワードは別（derivePass）。実験機能を開いた端末だけが頼める
-  train: { needs: "lab", derived: true, name: "自己対戦で鍛えるCPU" },
-};
+// 一覧は src/unlockList.js（画面と共通）。derived のパスワードは別（derivePass）。新しくしたときに1回だけ持ち主に送る（autoSendOnce）
+const FEATURES = Object.fromEntries(UNLOCKS.map((x) => [x.key, x]));
 const OTP_TTL = 300; // コードの有効期限（秒）
 const OTP_TRIES = 5; // 1つのコードで外してよい回数
 const IP_LIMIT = 10; // 1つの接続元から15分に試せる回数（パスワード・コードの合計）
@@ -115,7 +108,7 @@ function rawPass(f, salt = "") {
 }
 export function derivePass(f) {
   // 3つとも別の組み合わせにする
-  const others = ["deck", "lab", "build", "train"].filter((x) => x !== f);
+  const others = unlockKeys().filter((x) => x !== f);
   let p = rawPass(f);
   for (let i = 1; i < 5 && others.some((o) => rawPass(o) === p); i++) p = rawPass(f, ":" + i);
   return p;
@@ -142,20 +135,24 @@ async function passOk(f, code) {
   }
   return !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))));
 }
-async function passText() {
-  const own = await redis([["GET", passKey("build")], ["GET", passKey("train")]]);
-  const p = (f, i) => (own[i] ? "自分で決めたもの" : derivePass(f)); // 決めた値はサーバーも知らないので送れない
-  return `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${p("build", 0)}\n自己対戦で鍛えるCPUのパスワード：${p("train", 1)}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、このお知らせと同じ所に6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+async function passText(fs) {
+  const own = await redis(fs.map((f) => ["GET", passKey(f)]));
+  // 自分で決めた値はサーバーも知らないので送れない
+  return `DmLogのお知らせ\n${fs.map((f, i) => `${FEATURES[f].name}のパスワード：${own[i] ? "自分で決めたもの" : derivePass(f)}`).join("\n")}\n設定の、その機能の欄に入れると、このお知らせと同じ所に6桁のコードが届きます。設定の「パスワードを変える」で、好きなものに変えられます。このパスワードは誰にも教えないでください。`;
 }
-// CPUと構築するのパスワードを、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない。送り直したいときは鍵の名前の v を上げる）
+// 作ったパスワードを、最初の1回だけ自動で持ち主に送る（起動時の確かめのついで。送れたら二度と送らない）。
+// CPUと構築する・自己対戦で鍛えるCPU は前にいっしょに送った（v3）。そのあとに一覧へ足した機能は、1つずつ送る
 async function autoSendOnce() {
-  const key = "dmun:passauto:v3:" + PASS_VER; // v3：自己対戦で鍛えるCPUのパスワードを足したので、1回だけ送り直す
-  const [first] = await redis([["SET", key, "1", "NX"]]);
-  if (!first) return;
-  try {
-    await notifyOwner(await passText(), "code");
-  } catch {
-    await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
+  const old = ["build", "train"];
+  for (const [id, fs] of [["v3", old], ...derivedKeys().filter((f) => !old.includes(f)).map((f) => [f, [f]])]) {
+    const key = `dmun:passauto:${id}:${PASS_VER}`;
+    const [first] = await redis([["SET", key, "1", "NX"]]);
+    if (!first) continue;
+    try {
+      await notifyOwner(await passText(fs), "code");
+    } catch {
+      await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
+    }
   }
 }
 const b64 = (s) => Buffer.from(s).toString("base64url");
@@ -175,6 +172,10 @@ export function tokenOk(t, f, now = Date.now()) {
     return false;
   }
 }
+
+// 持ち主の券か：一覧のいちばん新しい機能の券だけ（古い段階の券は通らない）
+export const ownerOk = (t) => tokenOk(t, ownerKey());
+const readyAll = () => Object.fromEntries(unlockKeys().map((f) => [f, ready(f)]));
 
 function ipOf(req) {
   const h = req.headers || {};
@@ -229,16 +230,15 @@ export default async function handler(req, res) {
     if (req.method !== "POST") return res.status(405).json({ error: "method" });
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const op = body.op;
-    if (op === "status") return res.status(200).json({ deck: ready("deck"), lab: ready("lab"), build: ready("build"), train: ready("train") });
+    if (op === "status") return res.status(200).json(readyAll());
     if (op === "check") {
       const t = body.tokens || {};
-      const on = { deck: ready("deck"), lab: ready("lab"), build: ready("build"), train: ready("train") };
+      const on = readyAll();
       const lab = on.lab && tokenOk(t.lab, "lab");
       // 実験機能の券があればデッキ機能も開いている
       const deck = on.deck && (tokenOk(t.deck, "deck") || lab);
-      // CPUと構築するは、実験機能も開いているときだけ
-      const build = on.build && lab && tokenOk(t.build, "build");
-      const train = on.train && lab && tokenOk(t.train, "train");
+      // 作ったパスワードの機能は、実験機能も開いているときだけ
+      const more = Object.fromEntries(derivedKeys().map((f) => [f, !!(on[f] && lab && tokenOk(t[f], f))]));
       if (on.deck) {
         try {
           await autoSendOnce();
@@ -246,16 +246,16 @@ export default async function handler(req, res) {
           /* 送れなくても確かめの答えは返す */
         }
       }
-      return res.status(200).json({ deck, lab, build, train, on });
+      return res.status(200).json({ deck, lab, ...more, on });
     }
     const ip = sha("ip:" + ipOf(req)).slice(0, 24);
     const tooMany = () => over(`dmun:ip:${ip}`, IP_LIMIT, 900);
-    // パスワードを変える（自分で決められる2つだけ）。前のパスワードは聞かない（忘れても決め直せる）かわりに、持ち主の端末（train の券）と、毎回6桁のコードを確かめる。
+    // パスワードを変える（自分で決められる2つだけ）。前のパスワードは聞かない（忘れても決め直せる）かわりに、持ち主の端末（いちばん新しい機能の券）と、毎回6桁のコードを確かめる。
     // 1通のコードで、いっしょに入れた分（1つか2つ）を全部変える
     if (op === "passstart" || op === "passset") {
-      if (!ready("train")) return res.status(503).json({ error: "off" });
+      if (!ready(ownerKey())) return res.status(503).json({ error: "off" });
       if (await tooMany()) return res.status(429).json({ error: "limit" });
-      if (!tokenOk(body.token, "train")) return res.status(403).json({ error: "need" });
+      if (!ownerOk(body.token)) return res.status(403).json({ error: "need" });
       if (op === "passstart") {
         const set = body.set && typeof body.set === "object" && !Array.isArray(body.set) ? Object.entries(body.set) : [];
         if (!set.length || set.some(([f]) => !Object.hasOwn(FEATURES, f) || !FEATURES[f].derived)) return res.status(400).json({ error: "bad" });

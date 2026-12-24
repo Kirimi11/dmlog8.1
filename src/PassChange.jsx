@@ -1,13 +1,15 @@
-// パスワードを変える（持ち主だけ。CPUと構築する・自己対戦で鍛えるCPU）：変えたいほうだけ新しいパスワードを2回 → 届いた6桁のコード（1通で両方）→ 変わる。前のパスワードは聞かない
+// パスワードを変える（持ち主だけ。サーバーがパスワードを作った機能が対象）：変えたいほうだけ新しいパスワードを2回 → 届いた6桁のコード（1通で両方）→ 変わる。前のパスワードは聞かない
 import React, { useState } from "react";
 import { palette } from "./cards.jsx";
+import { UNLOCKS, ownerKey, unlockOf } from "./unlockList.js";
 import { startPassChange, finishPassChange } from "./cpuLock.js";
 
-const NAMES = [["build", "CPUと構築する"], ["train", "自己対戦で鍛えるCPU"]];
+const NAMES = UNLOCKS.filter((x) => x.derived).map((x) => [x.key, x.name]); // 一覧に足した機能は自動で入る
+const EMPTY = () => Object.fromEntries(NAMES.map(([k]) => [k, ["", ""]]));
 const ERR = {
   short: "6文字以上にしてください。",
   long: "100文字までにしてください。",
-  need: "この端末では変えられません。「自己対戦で鍛えるCPU」を開いた端末で変えてください。",
+  need: `この端末では変えられません。「${unlockOf(ownerKey()).name}」を開いた端末で変えてください。`,
   limit: "試す回数が多すぎます。しばらくしてからやり直してください。",
   line: "コードを送れませんでした。しばらくしてからやり直してください。",
   otp: "コードが違います。",
@@ -18,7 +20,7 @@ const ERR = {
 
 export default function PassChange({ onClose }) {
   const P = palette();
-  const [v, setV] = useState({ build: ["", ""], train: ["", ""] }); // 機能ごとに [新しいもの, もう一度]
+  const [v, setV] = useState(EMPTY); // 機能ごとに [新しいもの, もう一度]
   const [step, setStep] = useState(null); // { rid, to }
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,7 @@ export default function PassChange({ onClose }) {
     setBusy(false);
     if (r.ok) {
       setDone(name);
-      return setV({ build: ["", ""], train: ["", ""] });
+      return setV(EMPTY());
     }
     if (r.error === "expired" || r.error === "limit") setStep(null);
     setMsg(ERR[r.error] || ERR.net);
@@ -81,7 +83,7 @@ export default function PassChange({ onClose }) {
           </>
         ) : (
           <>
-            <div style={{ ...sub, marginTop: 8 }}>変えたいほうだけ入れてください。両方いっしょでも、届くコードは1通です。前のパスワードは忘れていても大丈夫です。</div>
+            <div style={{ ...sub, marginTop: 8 }}>変えたいほうだけ入れてください。いっしょに変えても、届くコードは1通です。前のパスワードは忘れていても大丈夫です。</div>
             {NAMES.map(([k, l]) => (
               <div key={k}>
                 <div style={head}>{l}</div>
