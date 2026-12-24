@@ -29,6 +29,7 @@ import { pickAim, recordThink, AIM_LAM } from "./cpuAim.js";
 import { trainOn } from "./cpuLock.js";
 import { activeValue } from "./cpuSelfBg.js";
 import { tuneFor, loadTune, tk } from "./cpuTune.js"; // 担当 cpureal：デッキごとの調整
+import { selfHeld } from "./cpuQuiet.js";
 import { modePick, discWant, numPick, namePick } from "./cpuModes.js"; // 担当 cpureal：「次の中から選ぶ」「捨てる」の選び方
 import { evoPick } from "./cpuEvo.js"; // 担当 cpureal：進化元の選び方
 import { swapPick, powOf } from "./cpuSwap.js"; // 担当 cpureal：侵略・革命チェンジの使いどころ
@@ -16076,6 +16077,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const cpuTick = () => {
     const r = cpuRef.current;
     const s0 = live.current;
+    if (window.__dmlogQuiet && selfHeld()) return void (r.since && (r.since = Date.now())); // 自己対戦だけ：画面を触っている間は休む（cpuQuiet.js）
     const prof = cpu && cpu.atk ? cpu : null; // 記録がなければふつうのCPU
     const kitOld = () => !!(r.kit && r.kit.on && r.kit.turn === s0.turn && vsTurn === "me"); // 担当 sousei：創世竜ループを回している最中
     const kit2On = () => !!(r.kit2 && r.kit2.on && !r.kit2.done && r.kit2.turn === s0.turn && vsTurn === "me"); // 担当 sousei2：ユーザーの手順の創世竜ループを回している最中
@@ -16303,6 +16305,85 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       fxResolve(best.key);
       return pause(600);
     }
+    // いまの盤面を先読みに渡す形にする（効果の選び方の先読みでも使うので、ここに置く。model：学習した手の重み）
+    const lookView = (model = null) => {
+      if (!oppSnap) return null;
+      const bs = boardStats(s0);
+      const cards = {};
+      const nm = (id) => {
+        const c = s0.cards[id];
+        if (c && c.c) cards[c.n] = c.c;
+        return c ? c.n : "";
+      };
+      const on = (n) => {
+        if (n && !(n in cards)) {
+          const c = oppCard(n);
+          if (c) cards[n] = c;
+        }
+        return n;
+      };
+      const brkOf = (id) => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } };
+      const hand = s0.z.hand.filter((id) => s0.cards[id].c);
+      const board = s0.z.battle.filter((id) => s0.cards[id].c);
+      const ob = ((oppSnap && oppSnap.battle) || []).map((x, i) => ({ ...x, i })).filter((x) => x && x.n && !x.nc);
+      // 相手の見えないカード（手札・シールド・山札）：対戦の部屋で見えるデッキリストから、見えたカードを引いたもの。
+      // なければ読んだデッキタイプのカード、それもなければ見えたカード
+      const seenN = {};
+      [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean).forEach((n) => (seenN[n] = (seenN[n] || 0) + 1));
+      const seenN0 = { ...seenN };
+      let pool = [];
+      (Array.isArray(oppSnap.dl) ? oppSnap.dl : oppDlRef.current || []).forEach((row) => {
+        const n = Array.isArray(row) ? row[0] : row && row.n;
+        const q = Array.isArray(row) ? row[1] : row && row.q;
+        if (!n || (Array.isArray(row) && row[2] === 0)) return;
+        for (let k = 0; k < Math.min(4, +q || 1); k++) seenN[n] > 0 ? seenN[n]-- : pool.push(on(n));
+      });
+      if (!pool.length && r.pred) {
+        const d = knownDecks().find((x) => x.type === r.pred.type && x.prof == r.pred.prof);
+        if (d) pool = [...d.names].map(on);
+      }
+      // 担当 cpurl：相手のデッキを読む（「改善の提案」で入れた時・持ち主だけ）：確からしさが足りなくても、見えたカードがいちばん重なる知っているデッキから作る
+      if (!pool.length && trainOn() && cpuFlags().infer) {
+        const seenL = Object.keys(seenN0);
+        let best = null;
+        let bs = 0;
+        knownDecks().forEach((d) => {
+          const sc = seenL.filter((n) => (d.names || []).includes(n)).length;
+          if (sc > bs) (bs = sc), (best = d);
+        });
+        if (best) pool = [...best.names].map(on);
+      }
+      if (!pool.length) pool = [...new Set([...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean))].map(on);
+      const view = {
+        me: {
+          hand: hand.map(nm),
+          mana: s0.z.mana.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap })).filter((x) => x.n),
+          board: board.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap, sick: isCreature(s0.cards[id].c) && sickOf(id) && !plHaste(id), p: (bs[id] || {}).power || 0, b: isCreature(s0.cards[id].c) ? brkOf(id) : 0 })),
+          shield: s0.z.shield.map(nm),
+          deck: s0.z.deck.map(nm),
+          grave: s0.z.grave.map(nm),
+          turn: s0.turn,
+        },
+        opp: {
+          hand: oppHandN(oppSnap) || 0,
+          mana: (oppSnap.mana || []).filter((x) => x && x.n).map((x) => ({ n: on(x.n), tap: !!x.tap })),
+          board: ob.map((x) => ({ n: on(x.n), tap: !!x.tap, p: x.p || 0, b: x.b || 1 })),
+          shield: Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5,
+          deck: typeof oppSnap.deck === "number" ? oppSnap.deck : 25,
+          grave: (oppSnap.grave || []).filter(Boolean).map(on),
+          turn: oppSnap.turn || s0.turn,
+          pool,
+          // 手読み：前のターンの終わりからある手札の枚数と、手札に加える時に見せたカード（そのあと見えたゾーンに出ていないもの）
+          read: r.oh0 > 0 ? { held: r.oh0, known: (() => { const k = { ...seenN0 }; return (oppSnap.rva || []).filter((n) => n && !(k[n]-- > 0)).map(on); })(), dup: (r.oDup || []).slice(0, 2).map(on) } : null,
+        },
+        used: (r.used || []).slice(),
+        cur: "me",
+      };
+      // 担当 cpurl：自己対戦で鍛えた形勢の判断（持ち主の端末だけ・今のCPUに勝ち越した時だけ。cpuSelfBg.js）
+      const vm = trainOn() ? activeValue() : null;
+      const fl = trainOn() ? cpuFlags() : null;
+      return { ids: { hand, board, ob }, q: { view, cards, model, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), ...(fl && Object.keys(fl).length ? { flags: fl } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
+    };
     if (fx) {
       // オーラを付ける：GR召喚できればGR召喚して付ける（ギガは2回）。できなければオーラの多いGRクリーチャーに付ける
       const ax = fx.steps[fx.i];
@@ -16997,84 +17078,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 狙いが決められなくても、ふだんの判断で動く
     }
     const lookOk = () => !!ctx.rl && rlOpt().look && !!oppSnap && !cpuFlags().xlook;
-    const lookView = () => {
-      if (!oppSnap) return null;
-      const bs = boardStats(s0);
-      const cards = {};
-      const nm = (id) => {
-        const c = s0.cards[id];
-        if (c && c.c) cards[c.n] = c.c;
-        return c ? c.n : "";
-      };
-      const on = (n) => {
-        if (n && !(n in cards)) {
-          const c = oppCard(n);
-          if (c) cards[n] = c;
-        }
-        return n;
-      };
-      const brkOf = (id) => { try { return Math.max(1, +breaksOf(id, s0) || 1); } catch { return 1; } };
-      const hand = s0.z.hand.filter((id) => s0.cards[id].c);
-      const board = s0.z.battle.filter((id) => s0.cards[id].c);
-      const ob = ((oppSnap && oppSnap.battle) || []).map((x, i) => ({ ...x, i })).filter((x) => x && x.n && !x.nc);
-      // 相手の見えないカード（手札・シールド・山札）：対戦の部屋で見えるデッキリストから、見えたカードを引いたもの。
-      // なければ読んだデッキタイプのカード、それもなければ見えたカード
-      const seenN = {};
-      [...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean).forEach((n) => (seenN[n] = (seenN[n] || 0) + 1));
-      const seenN0 = { ...seenN };
-      let pool = [];
-      (Array.isArray(oppSnap.dl) ? oppSnap.dl : oppDlRef.current || []).forEach((row) => {
-        const n = Array.isArray(row) ? row[0] : row && row.n;
-        const q = Array.isArray(row) ? row[1] : row && row.q;
-        if (!n || (Array.isArray(row) && row[2] === 0)) return;
-        for (let k = 0; k < Math.min(4, +q || 1); k++) seenN[n] > 0 ? seenN[n]-- : pool.push(on(n));
-      });
-      if (!pool.length && r.pred) {
-        const d = knownDecks().find((x) => x.type === r.pred.type && x.prof == r.pred.prof);
-        if (d) pool = [...d.names].map(on);
-      }
-      // 担当 cpurl：相手のデッキを読む（「改善の提案」で入れた時・持ち主だけ）：確からしさが足りなくても、見えたカードがいちばん重なる知っているデッキから作る
-      if (!pool.length && trainOn() && cpuFlags().infer) {
-        const seenL = Object.keys(seenN0);
-        let best = null;
-        let bs = 0;
-        knownDecks().forEach((d) => {
-          const sc = seenL.filter((n) => (d.names || []).includes(n)).length;
-          if (sc > bs) (bs = sc), (best = d);
-        });
-        if (best) pool = [...best.names].map(on);
-      }
-      if (!pool.length) pool = [...new Set([...(oppSnap.mana || []).map((x) => x && x.n), ...(oppSnap.grave || []), ...ob.map((x) => x.n)].filter(Boolean))].map(on);
-      const view = {
-        me: {
-          hand: hand.map(nm),
-          mana: s0.z.mana.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap })).filter((x) => x.n),
-          board: board.map((id) => ({ n: nm(id), tap: !!s0.cards[id].tap, sick: isCreature(s0.cards[id].c) && sickOf(id) && !plHaste(id), p: (bs[id] || {}).power || 0, b: isCreature(s0.cards[id].c) ? brkOf(id) : 0 })),
-          shield: s0.z.shield.map(nm),
-          deck: s0.z.deck.map(nm),
-          grave: s0.z.grave.map(nm),
-          turn: s0.turn,
-        },
-        opp: {
-          hand: oppHandN(oppSnap) || 0,
-          mana: (oppSnap.mana || []).filter((x) => x && x.n).map((x) => ({ n: on(x.n), tap: !!x.tap })),
-          board: ob.map((x) => ({ n: on(x.n), tap: !!x.tap, p: x.p || 0, b: x.b || 1 })),
-          shield: Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5,
-          deck: typeof oppSnap.deck === "number" ? oppSnap.deck : 25,
-          grave: (oppSnap.grave || []).filter(Boolean).map(on),
-          turn: oppSnap.turn || s0.turn,
-          pool,
-          // 手読み：前のターンの終わりからある手札の枚数と、手札に加える時に見せたカード（そのあと見えたゾーンに出ていないもの）
-          read: r.oh0 > 0 ? { held: r.oh0, known: (() => { const k = { ...seenN0 }; return (oppSnap.rva || []).filter((n) => n && !(k[n]-- > 0)).map(on); })(), dup: (r.oDup || []).slice(0, 2).map(on) } : null,
-        },
-        used: (r.used || []).slice(),
-        cur: "me",
-      };
-      // 担当 cpurl：自己対戦で鍛えた形勢の判断（持ち主の端末だけ・今のCPUに勝ち越した時だけ。cpuSelfBg.js）
-      const vm = trainOn() ? activeValue() : null;
-      const fl = trainOn() ? cpuFlags() : null;
-      return { ids: { hand, board, ob }, q: { view, cards, model: ctx.rl, n: LOOK_N, ms: LOOK_MS, ...(vm ? { value: vm, depth: 2, n: 64 } : {}), ...(fl && Object.keys(fl).length ? { flags: fl } : {}), meOpt: { deckCtx: r.dctx || null, roles: (r.dctx && r.dctx.roles) || {} }, aim: r.aim ? { k: r.aim.k, fin: r.aim.fin, finCost: r.aim.finCost, pieces: r.aim.pieces } : null } };
-    };
     // 返り値：{ best, rate, n, pick }（答え。pick は聞いた時の候補の印 ids[best]。呼ぶ側は今の候補から印で探す）・{ wait: true }（考えている）・null（使わない・答えがない）
     // ids：候補の印（カードの id・"pl"・-1 など）。待つあいだに足された AI の判断の記録（rlRec）は消す（1つの判断が何件にもならないように）
     // pris：候補ごとの教えの寄せ方（cpu.js の teachPrior）。教えを絶対にせず、試し打ちの勝率と足して比べる
@@ -17161,7 +17164,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const cand = rk.filter((x) => (x === rk[0] || (Math.max(x.s, x.s - (x.tl || 0) + Math.min(0, rk[0].tl || 0)) >= rk[0].s - 5 && !pieces.includes(x.c.n)) || (window.__dmlogRealOnly && window.__dmlogReal)) && !sn.has(x.c.n) && sn.add(x.c.n)).slice(0, LOOK_K);
         if (cand.length > 1) {
           const lp = lookPick("c" + s0.turn + ":" + hand.join(","), cand.map((x) => x.c.id), () => {
-            const L = lookView();
+            const L = lookView(ctx.rl);
             return L && { ...L.q, kind: "charge", opts: cand.map((x) => ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.c.id))) };
           }, cand.map((x) => `《${String(x.c.n).split("／")[0]}》をマナに置く`), cand.map((x) => teachPrior("charge", x.c, prof, ctx, pf)));
           if (lp && lp.wait) return rlBack(rl0), (r.charged = false), true;
@@ -17234,7 +17237,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (u && !cpuFlags().xnone) cand.push(null);
         if (cand.length > 1) {
           const lp = lookPick(lk, cand.map((x) => (x ? x.id : -1)), () => {
-            const L = lookView();
+            const L = lookView(ctx.rl);
             return L && { ...L.q, kind: "use", opts: cand.map((x) => (x ? ((i) => (i < 0 ? null : i))(L.ids.hand.indexOf(x.id)) : -1)) };
           }, cand.map((x) => (x ? `《${String(x.n).split("／")[0]}》を使う` : "今はカードを使わない")), cand.map((x) => teachPrior("use", x, prof, ctx, pf)));
           if (lp && lp.wait) return rlBack(rl0), true;
@@ -17417,7 +17420,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (opts.length > 1) {
           const key = "a" + s0.turn + ":" + id + ":" + ob.map((x) => (x && x.n ? x.n + (x.tap ? "t" : "") : "")).join(",") + ":" + (Array.isArray(oppSnap && oppSnap.shield) ? oppSnap.shield.length : 5) + ":" + s0.z.shield.length;
           const lp = lookPick(key, opts.map((o) => (o === "pl" || o === -1 ? o : "c" + o.i)), () => {
-            const L = lookView();
+            const L = lookView(ctx.rl);
             const ai = L ? L.ids.board.indexOf(id) : -1;
             return L && ai >= 0 && { ...L.q, kind: "atk", a: ai, opts: opts.map((o) => (o === "pl" || o === -1 ? o : ((i) => (i < 0 ? null : i))(L.ids.ob.findIndex((x) => x.i === o.i)))) };
           }, opts.map((o) => `《${String(s0.cards[id].n).split("／")[0]}》${o === "pl" ? "でプレイヤーを攻撃" : o === -1 ? "は攻撃しない" : `で《${String(o.n).split("／")[0]}》を攻撃`}`), opts.map((o) => teachPrior("atk", { to: o === "pl" ? "pl" : o === -1 ? "" : "cr", p: myP, n: s0.cards[id].n, cost: costOf(s0.cards[id].c) || 0, tags: cardTags(s0.cards[id].c) }, prof, ctxOf(id), pf)));

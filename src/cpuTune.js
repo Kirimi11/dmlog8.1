@@ -34,6 +34,15 @@ export function tuneFor(names, T = table()) {
   return best ? { ...best.w, ...(K0 || {}) } : K0;
 }
 export const tuneAdd = (ctx, k, n) => (ctx && ctx.tune && ctx.tune[k] && +ctx.tune[k][n]) || 0;
+// 「改善の提案」で入れた、判断の点の強さの調整を足す（端末の中だけ）
+export function addKnob(o) {
+  let T = null;
+  try { T = JSON.parse(localStorage.getItem(TUNE_KEY) || "null"); } catch { T = null; }
+  T = T && typeof T === "object" ? T : {};
+  T.k = { ...(T.k || {}), ...Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k in KNOBS && Number.isFinite(v))) };
+  localStorage.setItem(TUNE_KEY, JSON.stringify(T));
+  return T;
+}
 // 判断の点の強さ（全部のデッキに共通。決まった数 d に、学んだ分を足す）
 export const tk = (ctx, name, d) => d + ((ctx && ctx.tune && ctx.tune.k && +ctx.tune.k[name]) || 0);
 // 学ぶ時にずらす幅

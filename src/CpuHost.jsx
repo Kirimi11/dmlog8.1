@@ -3,20 +3,42 @@ import React from "react";
 import SoloPlay from "./SoloPlay.jsx";
 import { useCards, findCard } from "./cards.jsx";
 import { buildCpuProfile } from "./cpu.js";
+import { quietStorage } from "./cpuQuiet.js";
+
+// 自己対戦の中身は localStorage を通さずに受け取る（本人が始めた対戦の内容と混ざらない。build/buildReal.js の quiet）
+const quietJob = () => {
+  try {
+    const pid = new URLSearchParams(location.search).get("cpupid");
+    return (window.top.__dmlogCpuJobs || {})[pid] || null;
+  } catch {
+    return null;
+  }
+};
 
 export default function CpuHost() {
   const { db } = useCards(true);
   const job = React.useMemo(() => {
     try {
-      const j = JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
+      const q = quietJob();
+      if (q) {
+        quietStorage();
+        localStorage.setItem("dmlog_cpu_job", JSON.stringify(q)); // この画面のメモリだけに入る
+      }
+      const j = q || JSON.parse(localStorage.getItem("dmlog_cpu_job") || "null");
       if (j && j.flags) window.__dmlogFlags = j.flags; // 自己対戦：席ごとに違う考え方で戦わせる（cpuSelfReal.js）
       return j;
     } catch {
       return null;
     }
   }, []);
+  // 自己対戦：デッキの回し方（TopTier のまとめ）も、この画面の中だけで覚える
+  const [ready, setReady] = React.useState(!(job && job.guides));
+  React.useEffect(() => {
+    if (ready) return;
+    import("./cpuGuide.js").then((g) => Promise.all(job.guides.map((d) => g.learnGuide(d, { builtinOnly: true })))).catch(() => {}).then(() => setReady(true));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!job) return <div>CPU：内容がありません</div>;
-  if (!db) return <div>CPU：カードを読み込み中…</div>;
+  if (!db || !ready) return <div>CPU：カードを読み込み中…</div>;
   const rows = (job.cards || []).map((x) => ({ n: x.n, q: x.q, c: findCard(db, x.n) })).filter((x) => x.c);
   // 選んだ記録に、似ているデッキの記録も足したもの（なければふつうのCPU）
   const prof = (job.prof && buildCpuProfile(job.prof, job.cards)) || {};

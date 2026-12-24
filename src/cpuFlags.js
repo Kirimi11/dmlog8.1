@@ -26,7 +26,7 @@ export function setCpuFlag(k, on = true) {
 }
 // CPUどうしで測った相性（CPUと構築する・CSシミュレーター・環境デッキどうし）は、CPUの手が変わる強化を入れたら測り直す。
 // 前のCPUで測った分は「キー_old」に残し、新しいCPUの分だけを数える（混ぜると、弱かった頃の結果で相性がゆがむ）
-export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide"];
+export const PLAY_FLAGS = ["cost", "swap", "first", "fxsel", "decl", "guide", "tune"];
 export const cpuSig = (f = cpuFlags()) => PLAY_FLAGS.filter((k) => f[k]).join("+");
 export function benchFresh(key) {
   try {
