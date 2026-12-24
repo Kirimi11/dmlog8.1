@@ -42,6 +42,14 @@ export async function realGame(a, b, opt = {}) {
   };
   const t0 = Date.now();
   let out = { win: null, why: "時間切れ", turn: 0, ms: 0 };
+  // 2026-12-23：CPUと対戦の画面と同じく、TopTier の動画のまとめに合うデッキはその回し方（ループの手順も）を入れてから戦う。
+  // 前は画面から選んだ時だけ入っていて、裏の試合（CSシミュレーター・環境デッキどうし・CPUと構築する）の創世竜ループはループの手順を知らずに殴っていた
+  try {
+    const g = await import("../cpuGuide.js");
+    await Promise.all([g.learnGuide(a, { builtinOnly: true }), g.learnGuide(b, { builtinOnly: true })]);
+  } catch {
+    /* 入れられなくても試合はする */
+  }
   try {
     add(a, `${id}a`);
     for (let i = 0; i < 240; i++) {
@@ -64,7 +72,9 @@ export async function realGame(a, b, opt = {}) {
         break;
       }
       const r = rooms() && rooms().get(room);
-      const n = r ? r.log.length : 0;
+      let ka = 0; // 担当 sousei：CPUが創世竜ループを回している間は、やりとりがなくても進んでいる（SoloPlay の __dmlogCpuLoopKit.act）
+      try { ka = (window.__dmlogCpuLoopKit || {}).act || 0; } catch { ka = 0; }
+      const n = (r ? r.log.length : 0) + ka;
       if (n !== last) {
         last = n;
         lastAt = Date.now();

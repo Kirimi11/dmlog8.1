@@ -2394,6 +2394,25 @@ function TierSampleSection({ styles, tier, db, pickMode, mode, open, setOpen, bu
                   <span style={{ fontSize: 11, color: T("#a89c80"), fontWeight: 400 }}>　{total}枚・入賞率{l.rate}%</span>
                 </div>
                 {l.memo && <div style={{ fontSize: 11.5, color: T("#7a6f5d"), marginTop: 2, lineHeight: 1.45 }}>{l.memo.replace(/^.*?。/, "")}</div>}
+                {Array.isArray(l.loop) && l.loop.length >= 2 && (
+                  <div style={{ fontSize: 11.5, color: T("#5a4e38"), marginTop: 2, lineHeight: 1.45 }}>
+                    <b>{l.loopKind === "bigturn" ? "大きいターン（無限ではない）：" : l.loopKind === "parts" ? "ループの部品：" : "ループ："}</b>
+                    {l.loop.map((n) => n.split("／")[0]).join(" → ")}
+                    {l.loopSrc ? `（${l.loopSrc}）` : ""}
+                    {/* 担当 looprec：手順のわかったループは1周の手順と勝ち方も見せる（押すと開く） */}
+                    {Array.isArray(l.loopSteps) && l.loopSteps.length > 0 && (
+                      <details style={{ marginTop: 2 }}>
+                        <summary style={{ cursor: "pointer", color: T("#7a6f5d") }}>手順を見る</summary>
+                        <ol style={{ margin: "2px 0 0", paddingLeft: 18 }}>
+                          {l.loopSteps.map((x, i) => (
+                            <li key={i}>{x}</li>
+                          ))}
+                        </ol>
+                        {l.loopFin && <div>勝ち方：{l.loopFin}</div>}
+                      </details>
+                    )}
+                  </div>
+                )}
                 {preview.length > 0 && (
                   <div style={{ display: "flex", gap: 4, margin: "6px 0", overflow: "hidden" }}>
                     {preview.map((x) => (

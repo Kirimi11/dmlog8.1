@@ -1,4 +1,5 @@
 // CSシミュレーター（src/csSim.js）：名前そろえ・分布の読み取り・スイス式と決勝トーナメント・相性の記録
+import fs from "node:fs";
 import { normArch, matchArch, parseDist, parseDistText, runCs, simulate, addCsGame, recOf, nextCsJob, coverage, defaultCut, swissRounds, csDecksProposal } from "../src/csSim.js";
 let ng = 0;
 const ok = (c, m) => (console.log((c ? "OK " : "NG ") + m), c || ng++);
@@ -23,6 +24,14 @@ ok(m("4cドギラゴン王道") === "なし", "ドギラゴン王道は ドギ�
 ok(m("火水闇アビス") === "なし", "知らない型は当てない");
 const d = parseDist('答え：{"event":"FULLPOWER CS","date":"2026-12-22","players":43,"finalists":14,"decks":[{"name":"火ゼロジョーカーズ","count":9,"finals":3},{"name":"x","count":0}]}');
 ok(d && d.players === 43 && d.finalists === 14 && d.decks.length === 1 && d.decks[0].finals === 3, "画像の答え（JSON）を読む");
+// FULLPOWER CS（上位5デッキ＋2列の「その他」・決勝1の印）の答え：画像のとおりの JSON・コードブロックつき・途中で切れた答え
+const fp = fs.readFileSync("tools/data/cs-fullpower-2026-12-22.json", "utf8");
+const f1 = parseDist(fp);
+ok(f1 && f1.decks.length === 21 && f1.players === 43 && f1.finalists === 14 && f1.gap === 0 && f1.decks.reduce((n, x) => n + x.finals, 0) === 14, "FULLPOWER CS：21種類・43人・決勝14人がそろう");
+const f2 = parseDist("```json\n" + fp.replace('"count":9', '"count":"9名"').replace('"date":"2026-12-22"', '"date":"2026.12.22"') + "\n```");
+ok(f2 && f2.decks[0].count === 9 && f2.date === "2026-12-22", "コードブロック・「9名」・2026.12.22 でも読める");
+const f3 = parseDist(fp.slice(0, fp.indexOf("ボルシャック") - 10));
+ok(f3 && f3.decks.length === 11 && f3.players === 43 && f3.finalists === 14 && f3.gap === 43 - f3.decks.reduce((n, x) => n + x.count, 0) && f3.decks[0].finals === 3, `途中で切れた答えも読めたぶんだけ拾い、足りない人数を出す（${f3 && f3.decks.length}種類・不足${f3 && f3.gap}人）`);
 const t = parseDistText("火ゼロジョーカーズ 9名 3\n火水闇アビス：7\n");
 ok(t && t.players === 16 && t.decks[1].count === 7 && t.decks[0].finals === 3, "手で入れた文を読む");
 ok(swissRounds(43) === 6 && defaultCut(43) === 16 && defaultCut(8) === 1, "回戦数・決勝の人数");
