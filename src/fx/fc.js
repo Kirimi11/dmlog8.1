@@ -1,3 +1,4 @@
+import { otherFaceFC, faceCardFC } from "./face.js";
 import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
 // 全カード点検（12-24・担当 fc）：書き方が少し違うだけで読めていなかったカードの言いかえと、その条件の判定（純粋な関数だけ）
 // fcText(t)：効果の文を、いまある読み取りに合う書き方へそろえる（expandKw と cleanText0 の先頭で呼ぶ。何度かけても同じ結果）
@@ -651,17 +652,8 @@ export function preBattleFC(s0, id, lose, sIg) {
 }
 
 // ---------- 両方の面がクリーチャー（またはフィールド）のカード（永久龍程式 Q.E.D.=X・大獄の封殺ディアス Z・鍛剣勇邪 ハリケーン・静謐の啓き 真悠・羅月〜・アガペリオス） ----------
-// もう1つの面（呪文ではなく、名前がちがう）
-export const otherFaceFC = (c) => { const f = c && !c._sw && (!String(c.n || "").includes("／") || /WDフィールド/.test(c.t || "")) && (c.b || [])[0]; return f && f.n && f.n !== c.n && !/呪文/.test(f.t || "") && !/呪文/.test(c.t || "") ? f : null; };
-// もう1つの面を表にしたカード（元のカードは _sw。バトルゾーン以外へ行ったら SoloPlay の place が戻す）
-export function faceCardFC(c) {
-  const f = otherFaceFC(c);
-  if (!f) return c;
-  if (c._faceFC && c._faceFC.e === f.e) return c._faceFC;
-  const o = { ...c, n: f.n, c: f.c || c.c, k: f.k, t: f.t, r: f.r || [], p: f.p, e: f.e, a: f.a, b: undefined, _sw: c, _fc2: true };
-  try { Object.defineProperty(c, "_faceFC", { value: o, configurable: true, writable: true, enumerable: false }); } catch { /* 凍ったカード */ }
-  return o;
-}
+// もう1つの面（otherFaceFC）・裏返したカード（faceCardFC）は、起動の時にも使うので小さい別ファイル（face.js）
+export { otherFaceFC, faceCardFC };
 // バトルゾーンでは出した面だけを見る（もう1つの面の能力を読まない）
 export const topFaceFC = (c) => (otherFaceFC(c) ? { ...c, n: c.n.split("／")[0], b: undefined, _sw: c, _fc2: true } : c);
 // 「（このカードは、《X》として召喚してもよい）」「（自分の〜がなければ、このカードを《X》として展開してもよい）」→ { n, k, not（あると使えない種類） }

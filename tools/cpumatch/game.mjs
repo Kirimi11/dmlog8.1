@@ -34,10 +34,13 @@ const clockSrc = `(() => { const D = Date; const N = () => ${T0} + __cmNow(); gl
 const files = new Map();
 const readPub = (p) => { if (!files.has(p)) { const f = path.join(pub, p); files.set(p, fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, "utf8") : null); } return files.get(p); };
 process.on("unhandledRejection", (e) => err("?", "unhandledRejection " + ((e && e.stack) || e)));
-const bundle = new vm.Script(fs.readFileSync(J.bundle, "utf8"), { filename: J.bundle });
-const workerSrc = new vm.Script(fs.readFileSync(J.worker, "utf8"), { filename: J.worker });
+// 新旧くらべ（run.mjs の --vs）：bundleOld・workerOld があれば、J.old の側（a か b）の画面は前の版のプログラムで動かす
+const scr = (f) => new vm.Script(fs.readFileSync(f, "utf8"), { filename: f });
+const progs = { new: { b: scr(J.bundle), w: scr(J.worker) } };
+if (J.old) progs.old = { b: scr(J.bundleOld), w: scr(J.workerOld) };
 
 function screen(who, seed) {
+  const prog = progs[J.old === who ? "old" : "new"];
   const vc = new VirtualConsole();
   vc.on("error", (...a) => { const t = a.map((x) => (x && x.stack) || String(x)).join(" "); if (!/Not implemented/.test(t)) err(who, t); });
   vc.on("jsdomError", (e) => { if (!/Not implemented|Could not load/.test(e.message)) err(who, (e.detail && e.detail.stack) || e.stack || e.message); });
@@ -70,21 +73,26 @@ function screen(who, seed) {
     return t != null ? { ok: true, status: 200, json: async () => w.JSON.parse(t), text: async () => t, arrayBuffer: async () => new ArrayBuffer(0) } : { ok: false, status: 404, json: async () => ({}), text: async () => "" };
   };
   // 先読み（src/cpuLookWorker.js）：別の入れ物で動かし、答えは仮の時計で LOOK_MS（450）後に返す
-  w.Worker = J.look === false ? undefined : class {
+  w.Worker = J.look === false || (J.old === who && J.lookOld === false) ? undefined : class {
     constructor(u) {
       if (!/cpuLookWorker/.test(String(u))) throw new Error("この道具では使わない");
       const self = { console: { log() {}, warn() {}, error: (...a) => err(who + "先読み", a.join(" ")) }, __cmNow: () => now, __cmRandom: rng(seed ^ 0x5bd1e995), setTimeout: st, clearTimeout: clr, performance: { now: () => now }, fetch: w.fetch, URL };
       self.self = self;
-      self.postMessage = (m) => { const s = JSON.stringify(m); st(() => { if (this.onmessage && !this.dead) this.onmessage({ data: w.JSON.parse(s) }); }, 450); };
+      // 先読みの試し（--lookmargin・--lookkinds）：勝率の差が小さい答え・決めた種類のほかの答えは、ふつうの手（0番）にもどす
+      const LK = (J.lk || {})[J.old === who ? "old" : "new"] || {};
+      self.postMessage = (m) => {
+        if (m && m.best > 0 && m.rate && ((LK.margin && m.rate[m.best] - m.rate[0] < LK.margin) || (LK.kinds && !LK.kinds.includes(this.kinds.get(m.id))))) m = { ...m, best: 0 };
+        const s = JSON.stringify(m); st(() => { if (this.onmessage && !this.dead) this.onmessage({ data: w.JSON.parse(s) }); }, 450); };
+      this.kinds = new Map();
       this.ctx = vm.createContext(self);
       vm.runInContext(clockSrc, this.ctx);
-      workerSrc.runInContext(this.ctx);
+      prog.w.runInContext(this.ctx);
       this.self = self;
     }
-    postMessage(m) { const s = JSON.stringify(m); st(() => { if (!this.dead && this.self.onmessage) this.self.onmessage({ data: vm.runInContext("JSON", this.ctx).parse(s) }); }, 0); }
+    postMessage(m) { this.kinds.set(m.id, m.kind); const s = JSON.stringify(m); st(() => { if (!this.dead && this.self.onmessage) this.self.onmessage({ data: vm.runInContext("JSON", this.ctx).parse(s) }); }, 0); }
     terminate() { this.dead = true; }
   };
-  bundle.runInContext(dom.getInternalVMContext());
+  prog.b.runInContext(dom.getInternalVMContext());
   return dom;
 }
 
@@ -156,7 +164,7 @@ try {
   }
 } catch (x) { err("道具", (x && x.stack) || x); out = { why: "道具のエラー" }; }
 const r = room() || { log: [], snap: {}, seats: {} };
-const res = { id: J.id, seed: J.seed, a: J.a.name, b: J.b.name, first: r.seats.first === "p1" ? "a" : "b", ...out, turn: turnOf(), msgs: r.log.length, req: r.log.filter((m) => m.t === "req").map((m) => String(m.text || m.label || (m.step && m.step.text) || "").slice(0, 80)), sec: Math.round((Date.now() - wall0) / 100) / 10, vsec: Math.round(now / 1000), peak, errs, look: Object.fromEntries(Object.entries(doms).map(([k, d]) => [k, d.window.__dmlogCpuLook || null])) };
+const res = { id: J.id, old: J.old, seed: J.seed, a: J.a.name, b: J.b.name, first: r.seats.first === "p1" ? "a" : "b", ...out, turn: turnOf(), msgs: r.log.length, req: r.log.filter((m) => m.t === "req").map((m) => String(m.text || m.label || (m.step && m.step.text) || "").slice(0, 80)), sec: Math.round((Date.now() - wall0) / 100) / 10, vsec: Math.round(now / 1000), peak, errs, look: Object.fromEntries(Object.entries(doms).map(([k, d]) => [k, d.window.__dmlogCpuLook || null])) };
 // 止まりの見張りが働いて抜けた場面（同じ画面が続いたので、キャンセル・破棄・中止を押した）。止まってはいないが、人との対戦では引っかかるところ
 res.esc = Object.values(doms).flatMap((d) => [...(d.window.__dmlogCpuEsc || [])]).concat([lab[J.id + "a"], lab[J.id + "b"]].flatMap((l) => (l || []).filter((x) => /処理が終わらないので、ここで中止/.test(x))));
 const deckLeft = (k) => { const l = lab[J.id + k] || []; const m = l.length && /:d(\d+):/.exec(l[l.length - 1]); return m ? +m[1] : null; };

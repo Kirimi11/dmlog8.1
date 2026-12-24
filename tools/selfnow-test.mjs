@@ -1,0 +1,21 @@
+// 12-24：「自己対戦中」の表示の中身（src/selfNow.js）
+import { selfNow, selfNowSet, selfNowReset, selfNowView, STALE_MS } from "../src/selfNow.js";
+let ng = 0;
+const ok = (c, m) => { if (!c) ng++; console.log(`${c ? "OK" : "NG"} ${m}`); };
+ok(!selfNowView().run && selfNowView().why === "まだ始めていない", "はじめは停止中・まだ始めていない");
+selfNowReset({ on: true, phase: "準備" });
+selfNowSet({ game: 3, a: "A", b: "B", w: 2, l: 1, last: "Aの勝ち", ended: true });
+const v = selfNowView();
+ok(v.run && v.label === "自己対戦中" && selfNow().endAt > 0 && selfNow().game === 3, "動いている間は自己対戦中・試合の数と終わった時刻を持つ");
+ok(!selfNowView(selfNow(), Date.now() + STALE_MS + 1, true).run && /画面が隠れて/.test(selfNowView(selfNow(), Date.now() + STALE_MS + 1, true).why), "画面が隠れて止まったら、停止中と理由");
+ok(selfNowView(selfNow(), Date.now() + STALE_MS + 1, false).label === "停止中", "知らせが来なくなったら停止中");
+selfNowSet({ why: "match" });
+ok(selfNowView().label === "停止中" && selfNowView().why === "対戦中", "対戦中で止めている時の理由");
+selfNowSet({ game: 4 });
+ok(selfNowView().run, "また動き出したら理由は消える");
+selfNowSet({ why: "stopping" });
+ok(selfNowView().label === "止めています", "止めている途中");
+selfNowSet({ on: false, why: "stop" });
+ok(!selfNowView().run && selfNowView().why === "自分で止めた" && selfNow().endAt > 0, "止めた後も、最後に終わった時刻は残る");
+console.log(ng ? `${ng} NG` : "ALL OK");
+process.exit(ng ? 1 : 0);

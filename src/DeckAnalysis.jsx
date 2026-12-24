@@ -1,10 +1,11 @@
 // デッキ作成画面の「分析」：一人回し・初手ドロー（試し引き）・初動チェック（確率）・デッキ分析（コスト・文明・種類）
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X, Shuffle } from "lucide-react";
-import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette } from "./cards.jsx";
-import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
-import SoloPlay from "./SoloPlay.jsx";
+import { CardImage, CardZoom, copyArt, CivDots, CIV_COLOR, kwMatches, palette, importRetry } from "./cards.jsx";
 import { deckHints } from "./deckTools.js";
+import { cardZone, civsOf, firstMoveOdds, shuffle, turnOdds } from "./deckrules.js";
+// 対戦の画面は大きいので、一人回し・対戦を開いた時だけ読む（初手ドロー・初動チェック・デッキ分析だけなら読まない）
+const SoloPlay = React.lazy(() => importRetry(() => import("./SoloPlay.jsx")));
 
 function Tab({ on, children, onClick, P }) {
   return (
@@ -377,7 +378,9 @@ export default function DeckAnalysis({ rows, starters, setStarters, onClose, ini
       <div style={{ flex: 1, overflowY: "auto" }}>
         {soloSeen && (
           <div style={{ display: tab === "solo" ? "contents" : "none" }}>
-            <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />
+            <React.Suspense fallback={<div style={{ padding: "40px 16px", textAlign: "center", fontSize: 13, color: P.sub }}>対戦の画面を開いています…</div>}>
+              <SoloPlay rows={rows} onZoom={setZoom} vsAuto={vsPass} onVsChange={setVsOn} onSoloTurn={(n) => (soloTurnRef.current = n)} onRecord={onRecord} deckName={title} deckId={deckId} deckChoices={deckChoices} onPickDeck={onPickDeck} deckVer={deckVer} onEditDeck={onEditDeck} onExit={onClose} cpuStart={cpuStart} deckStyles={styles} />
+            </React.Suspense>
           </div>
         )}
         {tab === "draw" && <DrawSim main={main} gr={gr} P={P} onZoom={setZoom} />}

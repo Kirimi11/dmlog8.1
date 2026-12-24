@@ -41,7 +41,38 @@ const apiRoom = () => {
    };
 };
 
+// ファイルの分け方（2026-12-24）。中身を直していない部分は名前が変わらず、公開のたびに読み直さなくてよいようにする
+// ・lib：React など　・rules：カードの効果の処理（いちばん大きい。対戦を開いた時だけ）　・base／parts：起動と対戦の両方で使う部品
+// 起動の時に読むものから静的にたどれるファイルは、rules に入れない（起動で大きいファイルを引き込まないため）
+const chunkOf = () => {
+  let sets = null;
+  const reach = (from, info) => {
+    const seen = new Set(), todo = [...from];
+    while (todo.length) {
+      const id = todo.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const m = info(id);
+      if (m) todo.push(...m.importedIds);
+    }
+    return seen;
+  };
+  return (id, { getModuleInfo, getModuleIds }) => {
+    if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "lib";
+    if (!sets) {
+      const ids = [...getModuleIds()];
+      const at = (re) => ids.filter((x) => re.test(x));
+      sets = { start: reach(at(/\/src\/main\.jsx$/), getModuleInfo), rules: reach(at(/\/src\/effects\.js$/), getModuleInfo), play: reach(at(/\/src\/SoloPlay\.jsx$/), getModuleInfo) };
+    }
+    if (!/\/src\//.test(id)) return undefined;
+    if (sets.rules.has(id)) return sets.start.has(id) ? "base" : "rules";
+    if (sets.play.has(id) && sets.start.has(id)) return "parts";
+    return undefined;
+  };
+};
+
 export default defineConfig({
+  build: { rollupOptions: { output: { manualChunks: chunkOf() } } },
   plugins: [react(), apiRoom()],
   define: { __APP_VER__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7)) }, // 不具合の報告に付ける版の番号
   server: { proxy: cardImgProxy },
