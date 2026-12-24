@@ -3893,7 +3893,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           if (!(x === w && d.self) && !matchFilter(d.f, n.cards[x].c, "battle")) return;
           if (ordNgGC(d, "entN", entNthGC(n, entered, x, isCreature))) return; // 全カード点検 gc：「それがこのターン2体目のクリーチャーなら」
           // 「〜が召喚によって出た時」：召喚して出たときだけ
-          if (d.sum && sumRef.current !== x) return;
+          if (d.sum && sumRef.current !== x && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したとき（doUse）は、出る前に sumRef を消しているので、召喚の印 sumd でも見る（前は「自分の〜を召喚した時」が働かなかった）
           if (d.fromHand && !fromHandNow(x)) return; // 全カード点検 gc：多禍の泥粋
           // 担当 jagaist：「自分の山札からクリーチャーが出た時」：山札から出たときだけ（手札・墓地などからは誘発しない）
           if (d.fromDeck && !n.cards[x].entDk) return;
@@ -3908,8 +3908,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         });
       });
     });
-    if (opt.auto) entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => effs.push(...s5Mk(s5Use(n, { who: "me", id: x, c: n.cards[x].c, summon: true, via: viaRef.current[x] || null }, s5Ctx()), "summon"))); // 中途半端の点検 29：堕魔 ドゥベル（召喚した時・墓地で働く）
-    entered.filter((x) => sumRef.current === x && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => twA4(n, "summon", x, vs ? vsTurn === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "summon", { id: x })))); // 259：「このターン、自分のクリーチャーを召喚した時」
+    if (opt.auto) entered.filter((x) => (sumRef.current === x || n.cards[x].sumd) && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => effs.push(...s5Mk(s5Use(n, { who: "me", id: x, c: n.cards[x].c, summon: true, via: viaRef.current[x] || null }, s5Ctx()), "summon"))); // 中途半端の点検 29：堕魔 ドゥベル（召喚した時・墓地で働く）
+    entered.filter((x) => (sumRef.current === x || n.cards[x].sumd) && n.cards[x].c && isCreature(n.cards[x].c)).forEach((x) => twA4(n, "summon", x, vs ? vsTurn === "opp" : null).forEach((d) => effs.push(mkEff(d.src, d.name, d.steps, "summon", { id: x })))); // 259：「このターン、自分のクリーチャーを召喚した時」
     // 担当 c（3回目）：「相手のターン中、自分の（他の）〜が出た時」（fx/c4.js の allyEnterOppC4。対戦の相手のターン中だけ）
     if (vs && vsTurn === "opp")
       n.z.battle.forEach((w) => {

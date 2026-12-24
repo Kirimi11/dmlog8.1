@@ -71,10 +71,11 @@ const pickFill = (word) => {
   const w0 = String(word || "").replace(/・クリーチャー$/, "");
   const cand = list.filter((c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b);
   const civ = CIVS.find((v) => new RegExp(`^${v}の(?:クリーチャー)?$`).test(w0));
-  const cm = w0.match(/^(コスト|パワー)(\d+)以上のクリーチャー$/);
+  const cm = w0.match(/^(コスト|パワー)(\d+)(以上|以下)の(?:クリーチャー)?$/);
+  const both = w0.match(/^((?:光|水|闇|火|自然))と((?:光|水|闇|火|自然))を両方持つクリーチャー$/);
   const orc = w0.match(/^((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))+)の(?:クリーチャー)?$/); // 「光または水のクリーチャー」
   const orv = orc ? CIVS.filter((v) => orc[1].includes(v)) : null;
-  const fit = (c) => (orv ? (c.c || []).length === 1 && orv.includes(c.c[0]) : cm ? +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2] : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
+  const fit = (c) => (both ? (c.c || []).includes(both[1]) && (c.c || []).includes(both[2]) : w0 === "無色クリーチャー" ? !(c.c || []).length || (c.c || []).includes("無色") : orv ? (c.c || []).length === 1 && orv.includes(c.c[0]) : cm ? (cm[3] === "以下" ? +((cm[1] === "コスト" ? c.k : c.p) || 0) <= +cm[2] : +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2]) : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
   const hits = cand.filter(fit);
   const plain = hits.filter((c) => !String((texts[c.n] || [""])[0]).trim());
   const c = plain[0] || hits.find((c) => !/出た時|破壊|攻撃する時|離れた時/.test(String((texts[c.n] || [""])[0]))) || null;
@@ -92,7 +93,7 @@ const reset = async (card, zone, extra = {}) => {
       if (zone === "deckTop") s.z.deck.unshift(X);
       else if (zone) s.z[zone].push(X);
       s.z.hand.push(spellId, hcr);
-      if (process.env.ONLY === "once") s.z.hand.push(hcr2);
+      if (process.env.ONLY === "once" || process.env.ONLY === "more") s.z.hand.push(hcr2);
       if (process.env.ONLY === "evo" && EVOB.length) EVOB.forEach((c0, i) => { const h = base.battle[i]; if (h) s.cards[h] = { ...s.cards[h], n: c0.n, c: c0 }; });
       if (extra && extra.twin) { s.cards[X + "b"] = { ...s.cards[X], id: X + "b" }; s.z.battle.push(X + "b"); } // 同じカードをもう1体（回数はクリーチャー1体ごと）
       if (HCRC) for (const h of [hcr, hcr2, base.battle[0], base.battle[1]]) s.cards[h] = { ...s.cards[h], n: HCRC.n, c: HCRC };
@@ -224,12 +225,13 @@ for (const n of names) {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "")); // 説明の（〜）は除く
     const nm = (re) => ls.filter((l) => re.test(l) && !/相手の|相手が/.test(l.split(re)[0] || "")).length;
     // 主語が「自分の（他の）〜」：クリーチャー以外（ドラゴン・水のクリーチャー・多色クリーチャーなど）は、合うクリーチャーを選んで使う
-    const SUBJ = ls.map((l) => (l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
+    const SUBJ = ls.map((l) => (l.replace(/^[^、。]{1,12}[：−]/, "").match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?(?:このクリーチャー、?または)?自分の(?:他の)?、?([^、。「」]{1,20}?)(?:が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)|を(?:召喚して)?(?:バトルゾーンに)?出した時|を召喚した時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
     HCRC = SUBJ ? pickFill(SUBJ) : null;
     if (SUBJ && !HCRC) r.t.filler = "untest";
-    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の|)クリーチャー"; // 12-24 夕方：「他のクリーチャー」「クリーチャー」（だれのでも）も
+    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?、?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の|)クリーチャー"; // 12-24 夕方：「他のクリーチャー」「クリーチャー」（だれのでも）も
     const ev = [
-      ["oSummon", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンに)?出た時`), "battle", () => S().useCard(hcr, "battle", "creature")],
+      ["oSummon", new RegExp(`(?:^|、|[：−])(?:各ターン(?:に[1一]度)?、)?${OWN}(?:が(?:バトルゾーンに)?出た時|を(?:召喚して)?(?:バトルゾーンに)?出した時|を召喚した時)`), "battle", () => S().useCard(hcr, "battle", "creature")],
+      ["nth", /各ターン、自分の[2２二]体目のクリーチャーが(?:バトルゾーンに)?出た時/, "battle", async () => { S().useCard(hcr, "battle", "creature"); await sleep(150); S().useCard(hcr2, "battle", "creature"); }],
       ["oDestroy", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が破壊された時`), "battle", () => S().change("点検：ほかのクリーチャーを破壊", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.grave.push(base.battle[0]); })],
       ["oAttack", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が攻撃する時`), "battle", () => S().attack(base.battle[0], "player")],
       ["oLeave", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンを)?離れた時`), "battle", () => S().change("点検：ほかのクリーチャーを手札へ", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.hand.push(base.battle[0]); })],
@@ -239,7 +241,9 @@ for (const n of names) {
       ["shLeave", /この(?:カード|クリーチャー)が(?:自分の)?シールドゾーンを離れた時/, "shield", () => S().change("点検：シールドを手札へ", (s2) => { s2.z.shield = s2.z.shield.filter((b) => b !== X); s2.z.hand.push(X); })],
       ["tapped", /このクリーチャーが(?:タップした|タップされた)時/, "battle", () => S().attack(X, "player")], // 攻撃でタップした時（手でタップしたのは誘発させない作り）
     ];
-    for (const [key, re, zone, fn] of ev) { const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード|フィールド|城|オーラ|クロスギア|ドラグハート|D2/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
+    // 「このクリーチャーを自分のマナゾーン（手札・墓地）から出してもよい」：そのゾーンで待つ能力（12-24 夕方）
+    const zx = (re) => { const l = ls.find((x) => re.test(x)) || ""; const m = l.match(/このクリーチャーを(?:自分の)?(マナゾーン|手札|墓地)(?:または(?:手札|墓地))?から/); return m ? { マナゾーン: "mana", 手札: "hand", 墓地: "grave" }[m[1]] : null; };
+    for (const [key, re, zone0, fn] of ev) { const zone = (zone0 === "battle" && zx(re)) || zone0; const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード|フィールド|城|オーラ|クロスギア|ドラグハート|D2/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
   }
   // 担当 tsweep（12-24・回数の点検）：「各ターン（に）1度、〜時」を同じターンに2回起こして1回だけか・同じカードがもう1体いればそれぞれ1回か・次のターンにまた使えるか。ONLY=once のときだけ
   if (ONLY === "once") {
@@ -247,7 +251,7 @@ for (const n of names) {
     const SUBJ = ls.map((l) => (l.match(/各ターン(?:に)?[1一]度、(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
     HCRC = SUBJ ? pickFill(SUBJ) : null;
     if (SUBJ && !HCRC) r.t.filler = "untest";
-    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
+    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?、?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
     const b0 = base.battle[0], b1 = base.battle[1];
     const mv = (id, to) => () => S().change("点検：ほかのクリーチャーを動かす", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== id); s2.z[to].push(id); });
     const ev = [
