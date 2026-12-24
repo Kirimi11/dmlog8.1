@@ -48,7 +48,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
   ok(rows[0].red === 14 && cardTypeN([F("ボルシャック・ドラゴン")]) === 1, "ミロク：カードタイプ2つで14少なく");
   const g = teamRedFB(F("覇音獣 五朗丸"))[0];
   ok(g.once && g.red === 1 && teamHitFB(g, F("ボルシャック・ドラゴン"), "creature") && !teamHitFB(g, F("フェアリー・ライフ"), "spell"), "五朗丸");
-  ok(teamRedFB(F("時空の絆マスター・ルピア"))[0].red === 2 && teamRedFB(F("偽りの名 リベルラ"))[0].anyColorless && teamRedFB(F("剛勇妖精ピーチ・プリンセス"))[0].nthN === 2, "バトルゾーンのカードの軽減");
+  ok(teamRedFB(F("時空の絆マスター・ルピア"))[0].red === 2 && teamRedFB(F("偽りの名 リベルラ"))[0].red === 4 && teamRedFB(F("剛勇妖精ピーチ・プリンセス"))[0].nthN === 2, "バトルゾーンのカードの軽減");
   const u = untapLogFB({ cards: { 1: { tap: true, c: F("ボルシャック・ドラゴン") } }, z: { battle: [1] } }, { cards: { 1: { tap: false, c: F("ボルシャック・ドラゴン") } }, z: { battle: [1] } }, "3:me", () => true);
   ok(u.ids.length === 1, "アンタップの記録");
   ok(/out\.push\(\.\.\.costRowsFB\(/.test(src) && /n\.utT = untapLogFB\(prev, n/.test(src), "SoloPlay で使う");
@@ -64,7 +64,7 @@ const V = (s0, o = {}) => { const v = { s0, src: null, vs: false, os: null, opp:
 // B1-02：シンカパワー・KZ・SC・ほか
 {
   const ev = (n) => evoPowers(F(n))[0] || { steps: [] };
-  ok(ev("未来王龍 モモキングJO").steps.length === 1 && ev("未来王龍 モモキングJO").steps[0].k === "afteratk" && ev("未来王龍 モモキングJO").steps[0].steps.length === 3, "モモキングJO：攻撃の終わりに（すぐアンタップしない）");
+  ok(ev("未来王龍 モモキングJO").steps.length === 1 && ev("未来王龍 モモキングJO").steps[0].op === "hqJoMark", "モモキングJO：攻撃の終わりに（すぐアンタップしない）");
   ok(/バトルに勝った時/.test(ev("王来英雄 モモキングRX").steps[0].kws[0]) && ev("紫電の炎霊").steps[0].tOnly && /各ターン1度/.test(ev("ドラヴィ圧鬼の巻").steps[0].kws[0]) && ev("ジョバートの心絵").steps.length === 2 && /^バトル中/.test(ev("U・S・A・BOX").steps[0].text), "RX・炎霊・ドラヴィ・ジョバート・BOX");
   ok(ev("魂の絆 すて～る＆タイザイ").steps[0].options[1].steps[0].k === "modes" && ev("魂の絆 シェイク＆“S-駆”").steps[0].options.every((o) => !o.steps.some((y) => y.k === "opp")), "魂の絆の選択肢");
   const bad = (l) => JSON.stringify(l).match(/"k":"(?:manual|opp)"/);
