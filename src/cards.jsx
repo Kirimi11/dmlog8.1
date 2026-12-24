@@ -2067,7 +2067,7 @@ export function DeckBuilder({ styles, lists, onSave, deckProfiles, onAttach, mat
   // CPUと対戦：デッキの一覧は出さない（CPUの画面が出るまで「読み込み中」だけ。カードや画面の読み込み待ちの間に一覧が一瞬見えないように）
   const cpuWait = mode === "cpu" && allLists.length > 0;
   return (
-    <section style={styles.calendarCard}>
+    <section style={{ ...styles.calendarCard, borderTop: `1px solid ${T("#d9cfb8")}`, borderRadius: 4 }}>
       {soloList && db && (
         <React.Suspense fallback={<LazyFallback />}>
           <DeckAnalysis

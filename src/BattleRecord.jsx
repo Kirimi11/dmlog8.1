@@ -2141,9 +2141,9 @@ const COLOR_ROLES = {
   paper2: ["#fbf7ee"],
   paper3: ["#f5f1e6", "#f2efe8", "#f4efe3", "#f4efe4", "#efe8d6"],
   lineLight: ["#ece5d2", "#ece3cf", "#e6ddc6", "#e6dcc4"],
-  line: ["#d9cfb8", "#c9bda0", "#c9bfa5"],
+  line: ["#d9cfb8", "#c9bda0", "#c9bfa5", "#d8cfb8"],
   text: ["#2b2620"],
-  text2: ["#5c5240", "#4a4130"],
+  text2: ["#5c5240", "#4a4130", "#5a4e38"],
   muted: ["#8a7a5c", "#a89a7e", "#a89c80", "#7a6f5d"],
   // 2026-12-19：上の見出しの帯（テーマに無ければこの色のまま＝紺の帯に白い字）
   headerBg: ["#1f2a49"],
@@ -2220,6 +2220,8 @@ function buildColorMap(theme) {
       map[hex] = theme.c[role];
     });
   });
+  // 暗い背景では、「できました」の緑の字も明るくする
+  if (theme.game || theme.id === "dark") for (const g of ["#5c7a5c", "#3a7a3a"]) map[g] = "#86cf98";
   return map;
 }
 
@@ -2373,7 +2375,7 @@ function RateN({ rate, n, style }) {
 // 先手・後手の勝率を1行で（どちらも記録がなければ何も出さない）
 function TurnSplitLine({ turn, color }) {
   if (!turn) return null;
-  const part = (label, r) => (r.win + r.lose > 0 ? <span style={{ marginRight: 10 }}>{label} <RateN rate={r.rate} n={r.win + r.lose} style={{ fontWeight: 700 }} /></span> : null);
+  const part = (label, r) => (r.win + r.lose > 0 ? <span style={{ display: "inline-block", marginRight: 10, whiteSpace: "nowrap" }}>{label} <RateN rate={r.rate} n={r.win + r.lose} style={{ fontWeight: 700 }} /></span> : null);
   const a = part("先手", turn.first), b = part("後手", turn.second);
   if (!a && !b) return null;
   return <div style={{ fontSize: 12, color, marginTop: 4 }}>{a}{b}</div>;
@@ -7271,7 +7273,7 @@ export default function BattleRecord() {
         const pt = tournamentPointTable(pcPeople, pcJudge);
         return (
           <>
-        <section style={{ ...styles.calendarCard, marginTop: 14 }}>
+        <section style={{ ...styles.calendarCard, marginTop: 14, borderTop: `1px solid ${th("#d9cfb8")}`, borderRadius: 4 }}>
           <div style={styles.deckDbHeader}>
             <span style={styles.deckDbTitle}>ポイント計算</span>
           </div>
@@ -8105,7 +8107,7 @@ export default function BattleRecord() {
               value={deckDbQuery}
               onChange={(e) => setDeckDbQuery(e.target.value)}
               placeholder="デッキ名・別名・フィニッシュで検索"
-              style={styles.input}
+              style={{ ...styles.input, marginBottom: 10 }}
             />
             {(() => {
               const q = normDeckName(deckDbQuery);
@@ -9824,7 +9826,8 @@ export default function BattleRecord() {
               <R.YAxis
                 type="category"
                 dataKey="name"
-                width={86}
+                width={98}
+                tickFormatter={(x) => (String(x).length > 9 ? `${String(x).slice(0, 8)}…` : x)}
                 tick={{ fontSize: 10, fill: th("#4a4130") }}
               />
               <R.Tooltip
@@ -12161,6 +12164,8 @@ function formatDate(iso, round) {
 }
 
 const fontImport = `
+/* 文が長いボタンでも、絵がつぶれないように */
+button > svg, a > svg, label > svg { flex-shrink: 0; }
   .spin { animation: br-spin 0.9s linear infinite; }
   @keyframes br-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 `;
@@ -12173,6 +12178,7 @@ const SHEET_MAX_H = (() => {
 const baseStyles = {
   page: {
     minHeight: "100vh",
+    boxSizing: "border-box", // 中身が短い画面で、下に何もない余白まで動かないように
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
@@ -12181,6 +12187,7 @@ const baseStyles = {
   },
   gatePage: {
     minHeight: "100vh",
+    boxSizing: "border-box", // 中身が短い画面で、下に何もない余白まで動かないように
     backgroundColor: "#f4efe3", // 担当 ui6：background（まとめ書き）だと配色を変えた時に点の模様が消えるので backgroundColor にする
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif",
     color: "#2b2620",
@@ -13185,6 +13192,7 @@ const baseStyles = {
   },
   searchSelect: {
     flex: 1,
+    minWidth: 0,
     padding: "7px 8px",
     borderRadius: 6,
     border: "1px solid #d9cfb8",
@@ -13514,14 +13522,14 @@ const baseStyles = {
   editBtn: {
     border: "none",
     background: "transparent",
-    color: "#c9bda0",
+    color: "#a89a7e",
     cursor: "pointer",
     padding: 4,
   },
   deleteBtn: {
     border: "none",
     background: "transparent",
-    color: "#c9bda0",
+    color: "#a89a7e",
     cursor: "pointer",
     padding: 4,
   },

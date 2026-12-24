@@ -31,7 +31,7 @@ export function useFolds() {
 export function FoldSection({ styles, icon: Icon, title, note, hint, hintColor, open, onToggle, children }) {
   const Chev = open ? ChevronUp : ChevronDown;
   return (
-    <section style={{ ...styles.chartCard, ...(open ? null : { paddingTop: 0, paddingBottom: 0 }) }}>
+    <section style={{ ...styles.chartCard, ...(open ? { paddingBottom: 14 } : { paddingTop: 0, paddingBottom: 0 }) }}>
       <button
         type="button"
         onClick={onToggle}
