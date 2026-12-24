@@ -4,7 +4,7 @@
 CPU対戦（実験・自分だけ用）の土台。関係するファイル：src/cpu.js・src/CpuHost.jsx・src/versus.js・SoloPlay.jsx の cpuTick / cpuStart / cpuSel / cpuGo。
 
 - CPU対戦（実験・自分だけ用）：CPUと対戦は、デッキの一覧を出さずにすぐ準備画面（前にCPU対戦で使ったデッキ dmlog_cpu_mydeck、なければ一覧の最初で開く。
-  DeckBuilder mode="cpu" の cpuAuto。閉じたら onExit でデッキの画面のはじめへ）。準備画面は「①CPUを選ぶ（まねする記録）」→「このCPUと対戦する」で待合画面へ進み、自分のデッキ（「デッキを変える」）とCPUのデッキ（CPU欄の「デッキを変える」→ CPUのデッキを選ぶシート。
+  DeckBuilder mode="cpu" の cpuAuto。閉じたら onExit でデッキの画面のはじめへ）。準備画面にCPUを選ぶ所はない（2026-12-24。対戦するCPUは統合した1つだけ：cpu.js の buildCpuProfile(ALL_ME)・mergePolicies・mergeEx が、保存している全部の記録の教え・例・お手本・役わりを読む時だけまとめる。保存の形は変えない。相手の記録は、自分の記録にないカードの使い方だけ足す。tools/cpu-one-test.mjs）→「このCPUと対戦する」で待合画面へ進み、自分のデッキ（「デッキを変える」）とCPUのデッキ（CPU欄の「デッキを変える」→ CPUのデッキを選ぶシート。
   「中を見る・編集」もここ。「このデッキにする」でCPUの部屋を作り直す：SoloPlay.jsx の cpuSel・cpuGo）は待合画面で選ぶ。
   全体の設定（BattleRecord.jsx の設定画面「実験機能」）でコード（パスワード＋LINEのコード。api/unlock.js）を入れた端末だけ、デッキの画面の「デッキ作成」の下に「CPUと対戦」が出る（DeckBuilder mode="cpu" → SoloPlay cpuStart で対戦の画面のCPU欄を開く）。
   デッキは名前ではなく採用カードで見分け（resolveMeKey・resolveOppKey。似ているデッキは同じ記録）、自分のプレー（一人回し・対戦）は「自分：《多く入っているカード》型」と「自分：すべての対戦」（ALL_ME。

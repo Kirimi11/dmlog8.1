@@ -748,10 +748,13 @@ export function stanceVs(oppProf) {
   const g = aggression(oppProf);
   return g >= 0.7 ? { atk: 0.8, blk: 1.4 } : g <= 0.45 ? { atk: 1.3, blk: 0.7 } : { atk: 1, blk: 1 };
 }
+// 対戦するCPUは1つだけ（2026-12-24 ユーザー「統合したものだけでいいよ」）。「自分：すべての対戦」に、ほかの記録で教えたこと・覚えた例・お手本・役わりを
+// 読む時だけまとめる（保存している記録・教えの形は変えない）。相手の記録（2026-12-24 より前は選べば使えた）は、自分の記録にないカードの使い方だけ足す
+const oneOrder = (all) => Object.values(all).filter((p) => p && p.name !== ALL_ME).sort((a, b) => !!b.me - !!a.me || (b.at || 0) - (a.at || 0));
 // CPUが使う記録：選んだ記録に、似ているデッキの記録を似ている度合いの重みで足す（カードの数え・順番・タイミング・組み合わせ）
 export function buildCpuProfile(key, deckNames) {
   const all = loadProfiles();
-  const base = all[key];
+  const base = all[key] || (key === ALL_ME && Object.keys(all).length ? blank(ALL_ME, true) : null);
   if (!base) return null;
   const mine = namesOf(deckNames);
   const out = JSON.parse(JSON.stringify(base));
@@ -765,7 +768,27 @@ export function buildCpuProfile(key, deckNames) {
     Object.assign(roles, p.notes.roles);
   });
   out.notes = { ...blank("", false).notes, ...(base.notes || {}), roles: { ...roles, ...((base.notes && base.notes.roles) || {}) }, policy: mergePolicies(all, key), ex: mergeEx(all, key) };
-  if (key === ALL_ME) return out; // すべての対戦の記録は、もう全部入っている
+  if (key === ALL_ME) {
+    // すべての対戦の記録に、自分のプレーはもう全部入っている。教えたことの残り（警戒の強さ・理由・メモなど）と、自分の記録にないカードの使い方を足す
+    const had = { policy: out.notes.policy, ex: out.notes.ex };
+    oneOrder(all).forEach((p) => {
+      mergeTaught(out, JSON.parse(JSON.stringify(p)));
+      out.mixed.push({ name: p.name, w: 100 });
+      if (p.me) return; // 自分のプレーは二重に足さない
+      const fresh = (n) => !base.use?.[n] && !base.charge?.[n];
+      const ww = p.dl ? similarity(mine, p.dl) : 0;
+      if (ww < 0.15) return;
+      ["use", "charge"].forEach((k) =>
+        Object.entries(p[k] || {}).forEach(([n, v]) => {
+          if (!fresh(n)) return;
+          if (typeof v === "number") out[k][n] = (out[k][n] || 0) + v * ww;
+          else if (v) out[k][n] = { c: ((out[k][n] && out[k][n].c) || 0) + (v.c || 0) * ww, t: ((out[k][n] && out[k][n].t) || 0) + (v.t || 0) * ww };
+        }),
+      );
+    });
+    Object.assign(out.notes, had); // 方針・例は mergePolicies・mergeEx でまとめたもの
+    return out;
+  }
   // 自分のまね：動きのくせ（攻撃のタイミング・順番・ブロック・効果の処理順・相手別の動き）は、すべての対戦の自分のプレーから
   const A = base.me && all[ALL_ME];
   if (A) {
@@ -796,17 +819,29 @@ export function buildCpuProfile(key, deckNames) {
   return out;
 }
 // 教えてもらった方針：この記録のものと「自分：すべての対戦」のもの（同じ条件・同じ種類なら、この記録のほうを使う）
+// すべての対戦（統合したCPU）なら全部の記録から。同じ条件・同じ種類は1つにまとめ、あとから教えたほうを使う
 function mergePolicies(all, key) {
   const out = new Map();
+  if (key === ALL_ME) {
+    [...oneOrder(all).reverse(), all[ALL_ME]].forEach((p) =>
+      ((p && p.notes && p.notes.policy) || []).forEach((x) => {
+        if (!x || !x.act) return;
+        const o = out.get(policyKey(x));
+        if (!o || (x.at || 0) >= (o.at || 0)) out.set(policyKey(x), x);
+      }),
+    );
+    return [...out.values()];
+  }
   [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.policy) || []).forEach((x) => x && x.act && out.set(policyKey(x), x)));
   return [...out.values()];
 }
 // 覚えた例：この記録のものと「自分：すべての対戦」のもの（同じ id は1つ）
 function mergeEx(all, key) {
   const out = new Map();
-  [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.ex) || []).forEach((x) => x && x.act && out.set(x.id, x)));
+  const ks = key === ALL_ME ? [...oneOrder(all).map((p) => p.name), ALL_ME] : [ALL_ME, key];
+  ks.forEach((k) => ((all[k] && all[k].notes && all[k].notes.ex) || []).forEach((x) => x && x.act && out.set(x.id, x)));
   // お手本（notes.demo）から作った例も（cpuDemo.js）
-  [ALL_ME, key].forEach((k) => ((all[k] && all[k].notes && all[k].notes.demo) || []).forEach((d) => demoExOf(d).forEach((x) => x && x.act && out.set(x.id, x))));
+  ks.forEach((k) => ((all[k] && all[k].notes && all[k].notes.demo) || []).forEach((d) => demoExOf(d).forEach((x) => x && x.act && out.set(x.id, x))));
   return [...out.values()];
 }
 export function loadExamples(key) {
