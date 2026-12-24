@@ -41,7 +41,7 @@ ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワール�
 { const S2 = await import(new URL("../src/fx/s2.js", import.meta.url).href); const r = S2.redirS2(card("鬼の轟き 参角")); ok(r && r.same && r.shMore && !W("鬼の轟き 参角").length, "参角：攻撃先を変えるボタン（シールドが相手より多い時・アンタップしたクリーチャーへ）。誘発の手で処理は出さない"); }
 { const P1 = await import(new URL("../src/fx/p1.js", import.meta.url).href); const fa = P1.firstAtkP1(card("秘密妖精ウツギ")); ok(fa && fa.player && fa.steps && fa.steps[1].options.length === 3, "ウツギ：はじめて相手プレイヤーを攻撃する時、山札の上を見て手札・マナ・そのまま"); }
 { const w = W("Dの博才 サイバーダイス・ベガス"); ok(w.length === 1 && w[0].target === "player" && w[0].steps[0].k === "dsw" && w[0].steps[1].ifPrev && w[0].steps[1].to === "cast", "サイバーダイス・ベガス：Dスイッチ（自分への攻撃）→水のコスト7以下の呪文"); }
-{ const w = W("Dの機動 ヴァイス・ヴァーチュー"); ok(w.length === 1 && w[0].steps[0].k === "manual", "ヴァイス・ヴァーチュー：文明の条件が読めないので手で（知らせる）"); }
+{ const w = W("Dの機動 ヴァイス・ヴァーチュー"); ok(w.length === 1 && w[0].steps[0].k === "dsw" && w[0].steps[1].f.civMana, "ヴァイス・ヴァーチュー：マナにある文明だけのカードを使う"); }
 // 誘発の条件
 { const s = S(["邪王来混沌三眼鬼"]); ok(hits(s, { target: "player", n: 1 }).length === 1 && !hits(s, { target: "player", n: 2 }).length, "三眼鬼：相手のターンの最初の攻撃だけ"); }
 { const s = S(["シャダンQ"]); ok(hits(s, { target: "player" }).length === 1 && !hits(s, { target: 1 }).length, "シャダンQ：自分（プレイヤー）への攻撃だけ"); }
@@ -49,7 +49,7 @@ ok(["「K」-9＋9＋9", "ミリオンブレイブ・カイザー", "ワール�
 { const s = S([], ["熱血逆転 バトライオウ DX"]); s.cards[9] = { n: "火竜", c: { n: "火竜", t: "クリーチャー", c: ["火"], r: ["アーマード・ドラゴン"] }, up: true }; s.z.battle.push(9); ok(hits(s, { target: 9 }).length === 1 && !hits(s, { target: "player" }).length, "バトライオウ DX：手札から・火のドラゴンへの攻撃だけ"); }
 { const s = S(["魔皇バルパス"]); ok(hits(s, { target: "player", n: 3 }).length === 1, "バルパス：相手の攻撃でも"); }
 { const s = S([], ["熱血逆転 バトライオウ DX", "熱血逆転 バトライオウ DX"]); s.cards[9] = { n: "火竜", c: { n: "火竜", t: "クリーチャー", c: ["火"], r: ["アーマード・ドラゴン"] }, up: true }; s.z.battle.push(9); ok(hits(s, { target: 9 }).length === 1, "手札の同じ名前のカードは1回だけ"); }
-{ const s = S([], ["MMM-ジョーキング"], { shield: [50] }); s.cards[50] = { n: "x" }; const s2 = S([], ["MMM-ジョーキング"]); ok(!hits(s, { target: "player" }).length && hits(s2, { target: "player" }).length === 1, "MMM-ジョーキング：シールドがある間は聞かない"); }
+{ const s = S([], ["MMM-ジョーキング"], { shield: [50] }); s.cards[50] = { n: "x" }; const s2 = S([], ["MMM-ジョーキング"]); s2.z.mana = [60]; s2.cards[60] = { n: "m", c: { n: "m", t: "クリーチャー", c: ["光", "自然"] } }; ok(!hits(s, { target: "player" }).length && hits(s2, { target: "player" }).length === 1 && !hits(S([], ["MMM-ジョーキング"]), { target: "player" }).length, "MMM-ジョーキング：シールドとマナの文明を条件に見る"); }
 { const w = W("聖霊龍王 プロテジェレ"); ok(w.length === 1 && w[0].zone === "hand" && w[0].alsoAtked && w[0].steps[0].evoOnThat, "プロテジェレ：手札・ブロックした時または攻撃された時に、その上に進化"); const s = S(["光霊姫アレフティナ"], ["聖霊龍王 プロテジェレ"]); const h = hits(s, { target: 1 }); ok(h.length === 1 && h[0].steps[0].only[0] === 2 && h[0].steps[0].that === 1 && S5.s5Atk(s, "block", { id: 1 }, { mem: {}, oppTurn: true }).length === 1, "プロテジェレ：攻撃された・ブロックした光のクリーチャーの上に、手札のこのカードだけ"); }
 const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "utf8");
 ok(/const s5OppAtkInfo[\s\S]{0,500}n: \(oppAtkNRef\.current && oppAtkNRef\.current\.n\) \|\| 1/.test(src), "s5OppAtkInfo：このターンの相手の攻撃の回数を渡す");
