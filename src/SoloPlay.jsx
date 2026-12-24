@@ -12321,17 +12321,22 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const hit = deck.findIndex((d) => isCreature(s0.cards[d].c) && !isSpell(s0.cards[d].c) && (!x.f || !x.f.ltSrc || (costOf(s0.cards[d].c) || 0) < lim));
         const shown = hit >= 0 ? deck.slice(0, hit) : deck.slice();
         const got = hit >= 0 ? deck[hit] : null;
-        const canPut = got && !(/進化/.test(s0.cards[got].c.t || "") && !/NEO/.test(s0.cards[got].c.t || ""));
+        // 12-24：NEO・G-NEO・進化クリーチャーがめくれた時、進化元にできるカードがあれば、進化元を選ぶ（NEO・G-NEO は進化しないも選べる）。
+        // めくれたカードは見ているカードに置き、続けて「出す」手順（evoAsk）で進化元を選ぶ。出せなければ残りと一緒に山札の下へ
+        const eInfo = got ? evoInfo(s0.cards[got].c) : null;
+        const eAsk = !!(eInfo && evoPoolOf(s0, got, eInfo, evoHostFor(got, s0)).length);
+        const canPut = got && !eAsk && !(/進化/.test(s0.cards[got].c.t || "") && !/NEO/.test(s0.cards[got].c.t || ""));
         change(`効果：山札の上から${shown.length + (got ? 1 : 0)}枚を表向きにした${got ? (canPut ? `。《${s0.cards[got].n}》を出す` : `。《${s0.cards[got].n}》は進化クリーチャーなので出せない`) : "（出せるクリーチャーはなかった）"}。残り${shown.length + (got && !canPut ? 1 : 0)}枚は確認してからシャッフルして山札の下へ`, (s) => {
-          const rest = [...shown, ...(got && !canPut ? [got] : [])];
+          const rest = [...shown, ...(got && !canPut ? [got] : [])]; // 進化元を選ぶ時（eAsk）も、いったん見ているカードへ
           markReveal(s, got ? [...shown, got] : shown, s0.cards[x.src] && s0.cards[x.src].n);
           if (canPut) place(s, got, "battle");
-          s.yobi = { src: x.src, id: canPut ? got : null }; // 432：ヨビニオンで出したクリーチャー（モモダンゴ）
+          s.yobi = { src: x.src, id: canPut || eAsk ? got : null }; // 432：ヨビニオンで出したクリーチャー（モモダンゴ）
           s.lookFrom = "deck";
           s.lookUp = true;
           rest.forEach((d) => place(s, d, "look"));
         });
-        if (canPut && fxRef.current) fxRef.current = { ...fxRef.current, moved: [got] };
+        if ((canPut || eAsk) && fxRef.current) fxRef.current = { ...fxRef.current, moved: [got] };
+        if (eAsk && fxRef.current) fxRef.current = { ...fxRef.current, insY: [{ k: "self", to: "battle", src: got, byFx: true, text: `《${s0.cards[got].n}》を出す（${eInfo.opt ? "進化するか選ぶ" : "進化元を選ぶ"}）` }] };
         return canPut ? [effFor(got, "creature")].filter(Boolean) : [];
       }
       case "rev0": {
@@ -14225,6 +14230,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (w) steps.splice(i + 1, 0, w);
       }
       wait.push(...flatEffs(runStep(x).filter(Boolean)));
+      if (fxRef.current && fxRef.current.insY) (steps.splice(i + 1, 0, ...fxRef.current.insY), (fxRef.current = { ...fxRef.current, insY: null })); // 12-24：ヨビニオンでめくれた進化クリーチャーを、進化元を選んで出す
       if ((x.k === "fxc6" || x.k === "fxc7" || x.k === "fxc8") && fxRef.current && fxRef.current.ins6) (steps.splice(i + 1, 0, ...fxRef.current.ins6), (fxRef.current = { ...fxRef.current, ins6: null })); // 担当 c（5回目）：盤面で決まる続きの手順
       i++;
     }
