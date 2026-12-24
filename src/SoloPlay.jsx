@@ -1778,7 +1778,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               // 相手がカードを使った時（禁時混成王 ドキンダンテXXII・「相手が呪文を唱えた時」など）：相手のログの新しい「使う／唱える」から
               {
                 const seen0 = new Set(prevSnap && Array.isArray(prevSnap.log) ? prevSnap.log.map((x) => x && x.i) : []);
-                const used = prevSnap ? (Array.isArray(r.opp.log) ? r.opp.log : []).filter((x) => x && !seen0.has(x.i)).map((x) => String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《([^》]+)》を(?:[^《]*?で)?(使う|唱える|コストを支払わずに召喚|召喚)/)).filter(Boolean).map((m) => ({ n: m[1], spell: m[2] === "唱える", free: /^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)|コストを支払わずに|G・ゼロ/.test(m[0]) /* 担当 常在2：マナをタップせずに使った（流星のガイアッシュ・カイザー） */ })) : [];
+                const used = prevSnap ? (Array.isArray(r.opp.log) ? r.opp.log : []).filter((x) => x && !seen0.has(x.i) && !/》は(?:出る時、)?(?:バトルゾーンの)?かわりに/.test(String(x.l || "")) /* 12-24 tsweep：キャディ・ビートルなどで出なかったクリーチャーは「召喚した時」に数えない */).map((x) => String(x.l || "").match(/^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)?《([^》]+)》を(?:[^《]*?で)?(使う|唱える|コストを支払わずに召喚|召喚)/)).filter(Boolean).map((m) => ({ n: m[1], spell: m[2] === "唱える", free: /^(?:アタック・チャンス：|S・トリガー：|ニンジャ・ストライク：|効果：)|コストを支払わずに|G・ゼロ/.test(m[0]) /* 担当 常在2：マナをタップせずに使った（流星のガイアッシュ・カイザー） */ })) : [];
                 if (used.length && oppUseRef.current) oppUseRef.current(used);
                 // 相手のエレメントが破壊された（バトルゾーン→墓地）時（邪龍 ジャデンカ など）。手札を捨てた時は discN で別に知らせる
                 const lost = mv.filter((x) => x.to === "grave" && x.from === "battle");
@@ -4478,6 +4478,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     let auraTo = null; // 付いているオーラの行き先（付いていたクリーチャーと同じゾーン：310.8）
     if (to === "deckbottom") (to = "deck"), (o = { ...o, bottom: true });
     const from = zoneOf(s, id);
+    // 12-24 tsweep：「出る時、かわりに〜に置く」（キャディ・ビートル・ベイB セガーレ・ダブル・リボルバードラゴン・レッドゾーンZ・マバユキなど）で
+    //   バトルゾーンのかわりに置いたカードは、一度も出ていない扱い（ゆうた 12-24：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）。
+    //   出ようとした印（enterReq）を、かわりに置く先の place へ渡し、そこで「出なかった」に入れる（前は一部の置き換えだけが入れていて、出た時の能力が残っていた）
+    if (o.enterReq && to !== "battle") noEnterRef.current.add(id);
+    if (to === "battle" && from !== "battle" && from && !o.force && !o.enterReq) o = { ...o, enterReq: true };
     // 中途半端の点検 1：《ボールぺんぎん》「誰も、山札以外からカードをシールド化できない」（どちらの場でも）
     if (to === "shield" && from !== "shield" && from !== "deck" && from !== "look" && !o.force && opt.auto) {
       const pb = bothBoardP1(s).find((x) => /誰も、?山札以外からカードをシールド化できない/.test(String(x.e || "").normalize("NFKC")));
@@ -4777,23 +4782,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         ...(vs && oppSnapRef.current && Array.isArray(oppSnapRef.current.shield) ? oppSnapRef.current.shield.map((n) => (n ? { n, c: oppCard(n), mine: false } : null)).filter((x) => x && x.c && /G城/.test(x.c.t || "")) : []),
       ];
       const summoned = !!o.summon;
-      if (summoned) justSumRef.current.add(id);
-      if (s.cards[id]) s.cards[id] = { ...s.cards[id], sumd: summoned ? 1 : 0 }; // 常在2：召喚によって出たか（邪帝類五龍目 プラドックス）
-      if (summoned && isCreature(s.cards[id].c)) lastUseFC(s, `${s.turn}:${vsTurnRef.current || "me"}`, true); // 全カード点検 fc：サイクロン
-      if (summoned && isCreature(s.cards[id].c)) s.sumN = s.sumN && s.sumN.t === s.turn ? { t: s.turn, n: s.sumN.n + 1 } : { t: s.turn, n: 1 }; // 担当 常在2：このターンに召喚したクリーチャーの数
-      // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
-      for (const w of casters) {
-        if (w.mine || nonCre) continue;
-        const na = noAtkOnEnter(w.c);
-        if (!na) continue;
-        if (na === "all") s.noAtkAll = s.turn;
-        else if (na === "next" || na === "nextblk") {
-          // 書いた人（相手）の次のターンのはじめまで：自分のターンに出たらこのターンの攻撃だけ、相手のターンに出たらそのターンのブロックと次の自分のターンの攻撃
-          const myNow = !vs || vsTurnRef.current !== "opp";
-          s.cards[id] = { ...s.cards[id], noAtkT: myNow ? s.turn : s.turn + 1, ...(na === "nextblk" && !myNow ? { noBlkT: s.turn } : {}) };
-        } else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
-        s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、${na === "next" || na === "nextblk" ? "相手の次のターンのはじめまで" : "このターン"}、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃${na === "nextblk" ? "もブロックも" : ""}できない`];
-      }
       const cip0 = effectsOf(s.cards[id].c, "creature");
       const frx = effectsOf(s.cards[id].c, "frev"); // 担当 frev：「極限ファイナル革命：このクリーチャーが出た時」も「このクリーチャーが出た時」で始まる能力（キーワードは飛ばす。地封龍 ギャイアの公式Q&A 3075・1694）
       const cip = cip0 && cip0.steps.length ? cip0 : frx && frx.ext && frx.steps.length ? frx : cip0;
@@ -4829,6 +4817,26 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           to = hit.to;
           noEnterRef.current.add(id);
           break;
+        }
+      }
+      // 12-24 tsweep：召喚の印・召喚の数は、置き換え（キャディ・ビートルなど「出る時、かわりに〜」）で出なかった時はつけない（ゆうた：「出る代わりなのでバトルゾーンには出ず、出た時のような効果は使用できない」）
+      if (to === "battle") {
+        if (summoned) justSumRef.current.add(id);
+        if (s.cards[id]) s.cards[id] = { ...s.cards[id], sumd: summoned ? 1 : 0 }; // 常在2：召喚によって出たか（邪帝類五龍目 プラドックス）
+        if (summoned && isCreature(s.cards[id].c)) lastUseFC(s, `${s.turn}:${vsTurnRef.current || "me"}`, true); // 全カード点検 fc：サイクロン
+        if (summoned && isCreature(s.cards[id].c)) s.sumN = s.sumN && s.sumN.t === s.turn ? { t: s.turn, n: s.sumN.n + 1 } : { t: s.turn, n: 1 }; // 担当 常在2：このターンに召喚したクリーチャーの数
+        // 相手の「相手のクリーチャーが出た時、そのターン、そのクリーチャーは攻撃できない」（神判のカルマ コットンなど）：出る側で決める
+        for (const w of casters) {
+          if (w.mine || nonCre) continue;
+          const na = noAtkOnEnter(w.c);
+          if (!na) continue;
+          if (na === "all") s.noAtkAll = s.turn;
+          else if (na === "next" || na === "nextblk") {
+            // 書いた人（相手）の次のターンのはじめまで：自分のターンに出たらこのターンの攻撃だけ、相手のターンに出たらそのターンのブロックと次の自分のターンの攻撃
+            const myNow = !vs || vsTurnRef.current !== "opp";
+            s.cards[id] = { ...s.cards[id], noAtkT: myNow ? s.turn : s.turn + 1, ...(na === "nextblk" && !myNow ? { noBlkT: s.turn } : {}) };
+          } else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
+          s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、${na === "next" || na === "nextblk" ? "相手の次のターンのはじめまで" : "このターン"}、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃${na === "nextblk" ? "もブロックも" : ""}できない`];
         }
       }
     }
@@ -5483,6 +5491,8 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const evoText = (ev) => (ev && ev.length ? `（${ev.map((x) => `《${live.current.cards[x].n}》`).join("")}から進化）` : "");
   // 進化：選んだカード（とその下のカード）を下に重ねる。バトルゾーンから進化したら、その場所・タップの状態を引き継ぐ
   const stackEvo = (s, id, ev) => {
+    // 12-24 tsweep：進化クリーチャーが「出る時、かわりに〜」（キャディ・ビートルなど）でバトルゾーンに出なかった時は、進化しない（進化元はバトルゾーンに残り、シンカパワーも使わない）
+    if (!s.z.battle.includes(id) && (ev || []).some((x) => s.z.battle.includes(x))) return;
     // シンカパワー：進化元にされたカードの「進化する時」の能力を、あとで待機に入れる
     ev.forEach((x) => {
       const pw = s.cards[x] && s.cards[x].c ? evoPowers(s.cards[x].c) : [];
@@ -8518,6 +8528,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const an = s0.cards[at].n;
     if (kind === "invade") {
       const hz = zoneOf(s0, h);
+      // 12-24 tsweep：侵略で重ねるクリーチャーが「出る時、かわりに〜」（キャディ・ビートルなど）でバトルゾーンに出られない時は、かわりの場所へ置き、重ねない（出た時も使わない。攻撃しているクリーチャーはそのまま）
+      //   前はここが place を通らず、置き換えを見ないでそのまま重ねていた
+      if (opt.auto && qa4RevFails(live.current, h)) {
+        const why = qa4RevWhy(live.current, h);
+        change(`侵略：《${hn}》は${why ? `${why}ので、` : "置換効果で"}バトルゾーンに出られず、《${an}》には重ねない`, (s) => { place(s, h, "battle"); });
+        return flash(`置換効果で《${hn}》がバトルゾーンに出られないので、侵略で重ねませんでした（《${an}》がそのまま攻撃します）`, 4500);
+      }
       change(`${hz !== "hand" ? `S級侵略（${ZN[hz]}から）` : "侵略"}：《${hn}》を《${an}》の上に重ねる`, (s) => {
         const t = s.cards[at];
         s.z[hz] = s.z[hz].filter((x) => x !== h);
