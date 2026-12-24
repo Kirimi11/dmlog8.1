@@ -613,6 +613,8 @@ export function s1Hits(prev, n, ctx) {
         }
         case "shput":
           shIn.forEach((x) => (d.what !== "城" || /城/.test((n.cards[x].c && n.cards[x].c.t) || "")) && push(w, d, i, x, `:${x}`));
+          // 12-24 tsweep：城はバトルゾーンに置いたまま fort（要塞化したシールド）を持つ形なので、新しく要塞化した城も「城をシールドゾーンに置いた時」（T2・オガプー）
+          (n.z.battle || []).forEach((x) => { const c = n.cards[x]; if (!shIn.includes(x) && c && c.fort != null && /城/.test((c.c && c.c.t) || "") && !(prev.cards[x] && prev.cards[x].fort != null && (prev.z.battle || []).includes(x))) push(w, d, i, x, `:${x}`); });
           break;
         case "seal":
           sealOut.forEach((x) => push(w, d, i, x, `:${x}`));
