@@ -7532,7 +7532,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const hasBwin = (id, s0 = live.current) => !!s0.cards[id] && (s0.z.battle.some((g) => s0.cards[g].cross === id && eqBwinWatchers(s0.cards[g].c).length > 0) || aurasOn(s0, id).some((g) => auraTrig(s0.cards[g].c, "bwin").length > 0) || ((effectsOf(s0.cards[id].c, "bwin") || {}).steps || []).length > 0 || s0.z.battle.some((w) => s0.cards[w].up && s0.cards[w].c && bwinWatchers(s0.cards[w].c).some((d) => !(d.other && w === id) && (!d.f || d.f.loose || !Object.keys(d.f).length || matchFilter(d.f, s0.cards[id].c, "battle")))));
   // 相手のクリーチャーが出た時の能力：「そのクリーチャー（のコスト）以下」は、出たクリーチャーのコストにする。そのクリーチャーへの効果は相手に頼む
   const oppEnterSteps = (steps, nm, cost) =>
-    steps.map((y) => {
+    steps.map((y, yi) => {
       if (y.cond && /^そのクリーチャー(?:以下のコストを持つ|のコスト以下の、?)/.test(y.cond) && cost != null) {
         const w = y.cond.replace(/^そのクリーチャー(?:以下のコストを持つ|のコスト以下の、?)/, "");
         const f0 = parseFilter(w);
@@ -7540,7 +7540,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       }
       if (y.f && y.f.thatName) { const { thatName, ...f1 } = y.f; return { ...y, f: { ...f1, nameIn: [nm] }, cond: `《${nm}》` }; } // eslint-disable-line no-unused-vars -- 432：出たクリーチャー
       if (vs && isNoAtkStep(y)) return null; // 相手の画面で、出る時に自動で決める
-      if (vs && y.k === "grant" && y.target === "last") return { k: "opp", text: y.text.replace(/そのクリーチャー/g, `《${nm}》`), ...(y.ig ? { ig: y.ig } : {}), ...(y.og ? { og: y.og } : {}) };
+      if (vs && y.k === "grant" && y.target === "last" && !steps.slice(0, yi).some((z) => z.k === "pick") /* 全カード点検 gc：イカズチ（自分で選んだクリーチャー） */) return { k: "opp", text: y.text.replace(/そのクリーチャー/g, `《${nm}》`), ...(y.ig ? { ig: y.ig } : {}), ...(y.og ? { og: y.og } : {}) };
       return y;
     }).filter(Boolean);
   // 担当 silent：「相手のエレメントが出た時または相手が呪文を唱えた時」（src/fx/oppev.js）。kind："enter"|"spell"、list：[カード名]

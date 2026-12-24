@@ -5,6 +5,7 @@ import { eqAtkWatchers } from "../src/fx/a2.js";
 import { s1Watchers, s1Hits } from "../src/fx/s1.js";
 import { s5Watchers } from "../src/fx/s5.js";
 import { outZoneGC, outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, mdTurnGC, oppAtkCostGC, castHandGC, anyDesGC, selThatGC } from "../src/fx/gc.js";
+import { oppEnterC4 } from "../src/fx/c4.js";
 import { magnumHits } from "../src/fx/magnum.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
@@ -67,6 +68,13 @@ ok(s1Watchers(C("紅き血の テスタ・ロッサ"))[0].ev === "grave" && !lea
 ok(["無敵王剣 ギガハート", "銀河大剣 ガイハート", "熱血剣 レジェンドホーン"].every((n) => allyAtkWatchers(C(n))[0].steps[1].k === "afteratk"), "攻撃の後に龍解");
 { const f = s1Watchers(C("光器左神サマソニア"))[0].f; ok(!matchFilter(f, C("神人類 ヨミ")) && matchFilter(f, C("極大左神 マックス")) && matchFilter(f, C("光器左神サマソニア")), "ゴッド・ノヴァ OMG"); }
 ok(allyAtkWatchers(C("ルルーク・紫玄・ルピア"))[0].steps[0].f.dyn.srcPower, "ルルーク：攻撃クリーチャーより小さい");
+// ---- C2-07 ----
+ok(["雷鳴の守護者ミスト・リエス", "聖霊王ナルカミ", "聖霊王イカズチ", "ファニー・クロウラー", "リアクティブ・クロウラー", "ルナ・リボルバーホイール", "ロンリーのホッチキス", "独神兵ローンスピナー", "怒髪の豪腕"].every((n) => st(n, "oppenter").length && st(n, "oppenter").length <= 2 && enterWatchers(C(n)).length === 1), "クリーチャーが出た時：相手のクリーチャーでも");
+ok(oppEnterC4(C("不知火の超人"))[0].turn === "me" && oppEnterC4(C("霊樹海嶺ガウルザガンタ"))[0].evoO, "不知火・ガウルザガンタ：相手のクリーチャーでも");
+ok(st("死皇帝ベルセバ", "oppenter").length === 1, "ベルセバ：1回だけ");
+{ const o = st("ガラティア・ドラグーン", "block")[0].options[1].steps[0]; ok(o.k === "oact" && o.f.oppAtkr && o.power === -2000, "ガラティア：ブロックされたクリーチャー"); }
+ok(st("時空の嵐ストームXX", "start").find((x) => x.k === "pick").exact, "ストームXX：ちょうど5枚");
+ok(s1Watchers(C("時空の脅威スヴァ"))[0].steps[0].c.gc.k === "linkN", "スヴァ：リンク");
 void s1Hits;
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

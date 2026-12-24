@@ -1,4 +1,5 @@
 // 全カード点検（12-24・担当 gc）：きっかけの「だれの・どのゾーンの・何回目の・どちらのターンの」が文と合っていなかったもの（純粋な関数だけ）
+import { linkGrp } from "./glink.js";
 
 // 「このクリーチャーを自分の手札（墓地・マナゾーン・超次元ゾーン）から出してもよい（手札に戻してもよい）」：
 //   このカードがそのゾーンにある時に働く能力。バトルゾーンにある時は働かない（公式Q&A 34315：誘発するイベントの前からそのゾーンにあるものだけ）
@@ -47,6 +48,7 @@ export function ordIfGC(c0) {
   if ((m = c.match(/^それがこのゲーム中に出した最初の《([^》]+)》$/))) return { gc: { k: "gameFirst", name: m[1] } }; // 次元の嵐 スコーラー
   if (/^それがこのクリーチャーがこのターンはじめて勝ったバトル$/.test(c)) return { cx: { once: "bwin" } }; // メッサー・シュミット
   if (/^それがこのターン破壊された自分の1体目のクリーチャー$/.test(c)) return { gc: { k: "desFirst" } }; // 命の灯を枯らすカタナ
+  if ((m = c.match(/^そのクリーチャーが他のカード(\d+)枚とリンクした$/))) return { gc: { k: "linkN", n: +m[1] } }; // 時空の脅威スヴァ
   if (/^バトルに負けて破壊された$/.test(c)) return { gc: { k: "blD" } }; // ライラ・理・アイニー
   if ((m = c.match(/^それがこのターンの?(\d+)回目の攻撃$/))) return { atkNth: "クリーチャー", n: +m[1], ge: false }; // リトル・翔・バルピア
   return null;
@@ -67,6 +69,7 @@ export function condGC(g, s0, src, ctx, vs) {
   if (g.k === "gOnceNo") return !(s0.gOnce && s0.gOnce[g.name]);
   if (g.k === "blD") return (s0.blD || []).some((x) => x.t === s0.turn && x.id === src) || (!vs && !!(s0.atk || s0.oppAtk)); // 一人回しは手で破壊するので、攻撃の間ならバトルとみなす
   if (g.k === "gameFirst") { const l = (s0.entG || {})[g.name] || []; return l.length <= 1 || (l[0] === src && l.filter((x) => x === src).length === 1); }
+  if (g.k === "linkN") { const id = ctx && ctx.by && ctx.by.id; return id != null && linkGrp(s0, id).size > g.n; }
   if (g.k === "desFirst") { const id = ctx && ctx.by && ctx.by.id; return id == null || !!(s0.desT && s0.desT.t === s0.turn && (s0.desT.ids || [])[0] === id); }
   return true;
 }
@@ -92,6 +95,12 @@ const RULES_GC = [
   [/(^|\n)自分の(?:タマシードを使った時または呪文を唱えた時|タマシードまたは呪文を使った時)、/g, "$1自分の呪文またはタマシードを使った時、"],
   // 恐帝接続 ネロ・グウルピオ・堕天ノ黒帝 絶十：相手のクリーチャーがブロックした時の分
   [/(^|\n)相手のクリーチャーが攻撃またはブロックした時、([^\n]+)/g, "$1相手のクリーチャーが攻撃する時、$2\n相手のクリーチャーがブロックした時、$2"],
+  // 「（他の）クリーチャーが出た時」：相手のクリーチャーが出た時も働く（ミスト・リエスの公式Q&A 38749）。「そのクリーチャーの持ち主は」（ベルセバ）は別に読む
+  [/(^|\n)(自分のターン中、)?((?:他の)?クリーチャーが)(バトルゾーンに出た|出た)時、([^\n]+)/g, (m, a, t, c, d, b, o, all) => { const add = `\n${t || ""}相手のクリーチャーがバトルゾーンに出た時、${b.replace(/^そのターン/, "このターン")}`; return /そのクリーチャー/.test(b) || String(all).includes(add) ? m : m + add; }],
+  // ガウルザガンタ：相手の進化クリーチャーが出た時も
+  [/(^|\n)進化クリーチャーがバトルゾーンに出た時、([^\n]+)/g, (m, a, b, o, all) => (String(all).includes("\n相手の進化クリーチャーがバトルゾーンに出た時、") ? m : `${m}\n相手の進化クリーチャーがバトルゾーンに出た時、${b}`)],
+  // ガラティア・ドラグーン：自分のパワーを下げていた
+  [/(?:この|その)ターン、このクリーチャーにブロックされたクリーチャーのパワーは[-−](\d+)される。/g, "このターン、その相手のクリーチャーのパワーを-$1する。"],
   // エビデゴラス：何枚目を引いた時でも裏返っていた（「引いたカード」の条件として読んでいた）
   [/自分がカードを引いた時、それがそのターン引く(\d+)枚目のカードであれば、/g, "自分が各ターンの$1枚目のカードを引いた時、"],
   // マッケンナ：勝ったクリーチャーではなく、このクリーチャーがバトルしていた
@@ -117,6 +126,14 @@ export function blMarkGC(s, id) {
 // 前は毎ターン使えた。「使う／使わない」を選び、使う方で覚える（gameOnce の自動の記録）
 const SHUU = new WeakMap();
 export function shuuGC(card, mode, res) {
+  // ガラティア・ドラグーン：▶の中の「ブロックされたクリーチャー」
+  if (mode === "block" && res && (res.steps || []).some((x) => x.k === "modes")) {
+    const fix = (y) => {
+      const m = y.k === "opp" && String(y.text || "").match(/^このターン、その相手のクリーチャーのパワーを-(\d+)する/);
+      return m ? { ...y, k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "tmp", power: -+m[1], until: "turn", f: { type: "クリーチャー", oppAtkr: true }, tapf: null, cond: "ブロックされたクリーチャー", text: `このターン、ブロックされたクリーチャーのパワーを-${m[1]}する` } : y;
+    };
+    res.steps.forEach((x) => x.k === "modes" && (x.options || []).forEach((o) => (o.steps = (o.steps || []).map(fix))));
+  }
   if (mode !== "start" || !res || !(res.steps || []).length || !/(?:^|\n)\s*終極宣言/.test(String((card && card.e) || ""))) return res;
   if (SHUU.has(res)) return SHUU.get(res);
   const wrap = (steps) => {
