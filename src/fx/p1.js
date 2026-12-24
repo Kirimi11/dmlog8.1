@@ -854,7 +854,8 @@ export function manaTapSrcH(battle, cards, isCr) {
   for (const b of live) {
     if (cards[b].tap || !isCr(cards[b].c)) continue;
     const all = /(?:^|\n)このクリーチャーを、自分のマナゾーンにあり、すべての文明を持つかのようにタップしてもよい/.test(NL(cards[b].c.e));
-    if (bay || all) out.push({ id: b, all });
+    const frog = /(?:^|\n)このクリーチャーがバトルゾーンにあれば、自分のマナゾーンにあるかのようにこのクリーチャーをタップしてマナを生み出してもよい/.test(NL(cards[b].c.e)); // 全カード点検 fc：蛙跳び フロッグ
+    if (bay || all || frog) out.push({ id: b, all });
   }
   return out;
 }
