@@ -81,7 +81,7 @@ function UnlockPanel({ P, onOpen }) {
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const ERR = { off: "まだ準備中です。しばらくしてから試してください。", code: "パスワードが違います。", need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。しばらくしてからやり直してください。", line: "LINE に送れませんでした。しばらくしてからやり直してください。", net: "つながりませんでした。電波のよい所でやり直してください。", otp: "コードが違います。", expired: "コードの期限が切れました。パスワードからやり直してください。" };
+  const ERR = { off: "まだ準備中です。しばらくしてから試してください。", code: "パスワードが違います。", need: "先に実験機能（CPU対戦）を開いてください。", limit: "試す回数が多すぎます。しばらくしてからやり直してください。", line: "DiscordにもLINEにも送れませんでした。しばらくしてからやり直してください。", net: "つながりませんでした。電波のよい所でやり直してください。", otp: "コードが違います。", expired: "コードの期限が切れました。パスワードからやり直してください。" };
   const go = async () => {
     if (busy || !code.trim()) return;
     setBusy(true);
@@ -92,7 +92,7 @@ function UnlockPanel({ P, onOpen }) {
         if (r.step === "otp") {
           setCode("");
           setRid(r.rid);
-          setMsg("LINE に6桁のコードを送りました。5分以内に入れてください。");
+          setMsg(`${r.to}に6桁のコードを送りました。5分以内に入れてください。`);
         } else setMsg(ERR[r.error] || ERR.net);
       } else {
         const r = await finishBuildUnlock(rid, code);
@@ -110,14 +110,14 @@ function UnlockPanel({ P, onOpen }) {
   return (
     <div style={card(P)}>
       <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>CPUと構築する（試作）</div>
-      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主の LINE に届くコードで使えます。パスワードは持ち主の LINE に届いています。</div>
+      <div style={{ fontSize: 13, color: P.sub }}>専用のパスワードを入れると、持ち主に届くコードで使えます。パスワードは持ち主に届いています。</div>
       <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
         <input
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && go()}
-          placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
-          aria-label={rid ? "LINE に届いたコード" : "パスワード"}
+          placeholder={rid ? "届いた6桁のコード" : "パスワード"}
+          aria-label={rid ? "届いたコード" : "パスワード"}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}

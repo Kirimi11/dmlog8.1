@@ -1,5 +1,5 @@
 // 実験機能（CPU対戦）とデッキ機能のロック。起動時に BattleRecord.jsx が使うので、大きな cpu.js から分けて軽くしてある
-// 開き方（2026-12-20〜）：パスワード → 持ち主の LINE に届く6桁のコード、の二段階。判定はサーバー（api/unlock.js）。
+// 開き方（2026-12-20〜）：パスワード → 持ち主の Discord（なければ LINE）に届く6桁のコード、の二段階。判定はサーバー（api/unlock.js）。
 // サーバーが返す署名つきの「券」を端末に置き、起動のたびに checkUnlocks() でサーバーに確かめる。
 // 券がない・正しくない端末は、端末の記録（下の LAB・DECK）を書きかえていても閉じる。
 // サーバーの準備（環境変数）がまだの機能だけは、前と同じ端末だけの判定（下の HASH）で開ける。
@@ -61,6 +61,8 @@ async function call(body) {
   }
   return { status: r.status, ...j };
 }
+// コードを実際に送った先の名前（画面の言葉に使う）
+const sentTo = (via) => (via === "discord" ? "Discord" : "LINE");
 function open(f, token) {
   if (token) set(TOK[f], token);
   set(f === "lab" ? LAB : f === "build" ? BUILD : f === "train" ? TRAIN : DECK, "1");
@@ -86,7 +88,7 @@ export async function startBuildUnlock(code, f = "build") {
   } catch {
     return { error: "net" };
   }
-  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid };
+  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid, to: sentTo(r.via) };
   // パスワードはサーバーにしかないので、サーバーの準備がまだのときは開けない
   if (r.status === 503 || r.status === 404) return { error: "off" };
   if (r.status === 401) return { error: "code" };
@@ -114,7 +116,7 @@ export async function finishBuildUnlock(rid, otp, f = "build") {
 }
 
 // 1段目：パスワードを送る。結果は
-//   { step: "otp", rid }  … LINE にコードを送った（2段目へ）
+//   { step: "otp", rid }  … コードを送った（to：送った先の名前。2段目へ）
 //   { ok: true }          … サーバーの準備がまだで、前と同じ判定で開いた
 //   { error: "code" | "limit" | "line" | "net" }
 export async function startUnlock(f, code) {
@@ -124,7 +126,7 @@ export async function startUnlock(f, code) {
   } catch {
     return { error: "net" };
   }
-  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid };
+  if (r.status === 200 && r.rid) return { step: "otp", rid: r.rid, to: sentTo(r.via) };
   if (r.status === 503 || r.status === 404) {
     // サーバーの準備がまだ（または手元の開発で api がない）→ 前と同じ判定
     if ((await hashCode(code, f)) !== HASH[f]) return { error: "code" };
@@ -137,7 +139,7 @@ export async function startUnlock(f, code) {
   if (r.status === 502) return { error: "line" };
   return { error: "net" };
 }
-// 2段目：LINE に届いた6桁のコードを送る。{ ok: true } / { error: "otp" | "expired" | "limit" | "net" }
+// 2段目：届いた6桁のコードを送る。{ ok: true } / { error: "otp" | "expired" | "limit" | "net" }
 export async function finishUnlock(f, rid, otp) {
   let r;
   try {

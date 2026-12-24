@@ -2,17 +2,19 @@
 // 1) パスワードをサーバーで確かめる → 2) 合っていれば持ち主の LINE に6桁のコードを送る → 3) そのコードが合えば、署名つきの「開いた券」を返す。
 // 券は端末に置き、起動のたびにここで確かめる（端末の記録を書きかえただけでは開かない）。
 // 必要な環境変数（どれかがないと、その機能は「準備中」= 前と同じ端末だけの判定のまま）：
+//   DISCORD_WEBHOOK_URL（あれば Discord へ。送れない時は下の LINE へ。送り方は _notify.js）
 //   LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify と共有の合言葉。こちらを優先）、または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接送る）
 //   UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（パスワードの SHA-256。作り方は docs/features/app-data.md）
 //   KV_REST_API_URL・KV_REST_API_TOKEN（対戦の部屋と同じデータ置き場。回数制限と使い捨てコードを置く）
 //   UNLOCK_SECRET（任意。券の署名の鍵。ないときは上の鍵から作る）
 //   POST { op: "status" }                          → { deck, lab }（それぞれ使えるか）
-//   POST { op: "start", feature, code }            → { rid } LINE にコードを送った / 401 code / 429 limit / 502 line / 503 off
+//   POST { op: "start", feature, code }            → { rid, via } コードを送った（via：discord か line） / 401 code / 429 limit / 502 line / 503 off
 //   POST { op: "verify", feature, rid, otp }       → { token } / 401 otp / 410 expired / 429 limit
 //   POST { op: "check", tokens: { deck, lab } }    → { deck, lab, on: { deck, lab } }（券が正しいか。on は使えるかどうか）
 //   POST { op: "start", feature: "build", code, tokens: { lab } } → CPUと構築する：実験機能の券と、CPUと構築するのパスワードを確かめて LINE にコードを送る
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { WORDS } from "./_words.js";
+import { notifyOk, notifyOwner } from "./_notify.js";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -89,13 +91,10 @@ const sameHex = (a, b) => {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 };
 const storeOk = () => !!(URL_ && TOKEN) || !process.env.VERCEL;
-// LINE への送り方：DayLog の送信口（LINE_NOTIFY_URL と LINE_NOTIFY_SECRET。鍵は DayLog だけが持つ）、なければ直接（LINE_CHANNEL_ACCESS_TOKEN と LINE_USER_ID）
-const relayOk = () => !!(process.env.LINE_NOTIFY_URL && process.env.LINE_NOTIFY_SECRET);
-const lineOk = () => relayOk() || !!(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_USER_ID);
 // その機能を「LINE のコードつき」で開く準備ができているか
 const hashOk = (f) => /^[0-9a-f]{64}$/i.test(process.env[FEATURES[f].env] || "");
 // 2つの機能は同時に切りかえる（片方だけだと、実験機能の端末の記録からデッキ機能が開けてしまうため）
-export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && lineOk() && storeOk();
+export const ready = (f) => !!FEATURES[f] && hashOk("deck") && hashOk("lab") && notifyOk() && storeOk();
 // 前の機能（実験機能）を開いた券があるか
 const needOk = (f, tokens) => !FEATURES[f].needs || tokenOk((tokens || {})[FEATURES[f].needs], FEATURES[f].needs);
 function secret() {
@@ -125,14 +124,14 @@ const passOk = (f, code) =>
   FEATURES[f].derived
     ? !!normPass(code) && sameHex(sha("p:" + normPass(code)), sha("p:" + normPass(derivePass(f))))
     : sameHex(sha(FEATURES[f].salt + String(code || "").trim().toUpperCase()), String(process.env[FEATURES[f].env] || "").toLowerCase());
-const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n自己対戦で鍛えるCPUのパスワード：${derivePass("train")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、LINEに6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
+const passText = () => `DmLogのお知らせ\nデッキ機能・実験機能（CPU対戦）のパスワードは前のものに戻しました。\nCPUと構築するのパスワード：${derivePass("build")}\n自己対戦で鍛えるCPUのパスワード：${derivePass("train")}\n実験機能を開いた端末の設定「CPUと構築する」に入れると、このお知らせと同じ所に6桁のコードが届きます。このパスワードは誰にも教えないでください。`;
 // CPUと構築するのパスワードを、最初の1回だけ自動で持ち主の LINE に送る（起動時の確かめのついで。送れたら二度と送らない。送り直したいときは鍵の名前の v を上げる）
 async function autoSendOnce() {
   const key = "dmun:passauto:v3:" + PASS_VER; // v3：自己対戦で鍛えるCPUのパスワードを足したので、1回だけ送り直す
   const [first] = await redis([["SET", key, "1", "NX"]]);
   if (!first) return;
   try {
-    await linePush(passText());
+    await notifyOwner(passText());
   } catch {
     await redis([["DEL", key]]); // 送れなかったら次の確かめでもう一度
   }
@@ -159,29 +158,13 @@ function ipOf(req) {
   const h = req.headers || {};
   return String(h["x-real-ip"] || String(h["x-forwarded-for"] || "").split(",")[0] || "local").trim().slice(0, 64);
 }
+// 接続元（api/report.js も使う）
+export { ipOf };
 // 回数を1つ数えて、上限をこえたら true
 async function over(key, limit, ttl) {
   // 期限は最初の1回目からの時間（試すたびに延びないように）
   const [, n] = await redis([["SET", key, "0", "EX", String(ttl), "NX"], ["INCR", key]]);
   return n > limit;
-}
-
-async function linePush(text) {
-  if (relayOk()) {
-    const q = await fetch(process.env.LINE_NOTIFY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-notify-secret": process.env.LINE_NOTIFY_SECRET },
-      body: JSON.stringify({ text }),
-    });
-    if (!q.ok) throw new Error(`LINE relay ${q.status}`);
-    return;
-  }
-  const r = await fetch("https://api.line.me/v2/bot/message/push", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}` },
-    body: JSON.stringify({ to: process.env.LINE_USER_ID, messages: [{ type: "text", text }] }),
-  });
-  if (!r.ok) throw new Error(`LINE ${r.status}`);
 }
 
 export default async function handler(req, res) {
@@ -223,13 +206,14 @@ export default async function handler(req, res) {
       const otp = String(randomInt(0, 1e6)).padStart(6, "0");
       const rid = randomBytes(16).toString("hex");
       await redis([["SET", `dmun:otp:${rid}`, JSON.stringify({ f, h: sha("otp:" + rid + ":" + otp) }), "EX", String(OTP_TTL)]]);
+      let via;
       try {
-        await linePush(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`);
+        via = await notifyOwner(`DmLogの${FEATURES[f].name}を開くコード：${otp}\n5分間だけ使えます。心当たりがなければ、このコードは誰にも教えないでください。`);
       } catch {
         await redis([["DEL", `dmun:otp:${rid}`]]);
         return res.status(502).json({ error: "line" });
       }
-      return res.status(200).json({ rid });
+      return res.status(200).json({ rid, via }); // via：実際に送った先（画面の言葉をそろえるため）
     }
     if (op === "verify") {
       const rid = String(body.rid || "");

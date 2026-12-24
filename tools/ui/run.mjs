@@ -37,7 +37,7 @@ const rows = names.map((n) => { const c = list.find((x) => x.n === n); const t =
 log("rows ready");
 const t0 = Date.now();
 setTimeout(() => { log("TIMEOUT 60s; errs:", errs.slice(0,5).join("\n")); process.exit(2); }, 60000).unref();
-const { el } = await run({ rows });
+const { el } = await run(globalThis.__REPLAY || { rows }); // __REPLAY：報告の盤面から（tools/report-replay.mjs）
 await act(async () => { await new Promise((r) => setTimeout(r, 800)); });
 log("mounted ms", Date.now() - t0, "errs", errs.length);
 const btns = () => [...el.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean);

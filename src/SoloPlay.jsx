@@ -6,7 +6,7 @@ import { abare2P1, suishoAllP1, krisOnP1, krisCostP1, wagenShP1, bioTOfP1, bioTT
 import { jagaistDeckMark, jagaistEnd } from "./fx/jagaist.js"; // 担当 jagaist
 import { oppZoneList, oppZoneN, cmpN, ohNoteSent, ohPending, oppHandN } from "./fx/opphand0.js"; // 担当 opphand0
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords } from "lucide-react";
+import { Shuffle, Undo2, Redo2, RotateCcw, Play, History, Settings2, Layers, Zap, CheckSquare, Flag, Swords, Bug } from "lucide-react";
 import { renderLogImages, saveImages } from "./logVideo.js";
 import { CardImage, useLandscape, CivDots, palette, isGameTheme, useCardText, useCards, findCard, cardsNow, DeckEditorScreen, warmCardImages } from "./cards.jsx";
 import { revealToHand, cardTextOf, manualShows } from "./fx/reveal.js"; // 担当 reveal
@@ -55,6 +55,8 @@ import { oppAckBusy, atkGate, ATK_FORCE_MS, ATK_ACK_MAX } from "./fx/atkorder.js
 import { brkRemain, brkSolo } from "./fx/breakcast.js"; // 担当 breakcast
 import { turnPhaseOf, turnAckTag, turnOppBusy, turnGate, TURN_ACK_MAX, TURN_FORCE_MS, sqBusy, sqWaitNeed, actGate, mainAckTag } from "./fx/turnwait.js"; // 担当 turnwait：ターンのはじめ・終わりの効果が終わってから進める // 担当 atkorder：攻撃時の効果が終わってから攻撃を通す
 import { h3Recv, h3Moves } from "./fx/h3.js"; // 担当 hunt3：相手が自分で処理する「相手は自身の〜」
+import { deckOn } from "./cpuLock.js";
+import { setSource, openReport } from "./report/source.js"; // 不具合の報告（docs/features/reports.md）
 import { shieldBans, shieldBanOn, undoShieldPut } from "./fx/statban.js"; // 担当 silent：シールドゾーンにカードを置けない
 import { oppEvWatchers, oppEvHits, capOppEv } from "./fx/oppev.js"; // 担当 silent：相手のエレメントが出た時または呪文を唱えた時（ウィリデ・ゴル・ゲルス）
 import { ifVariant, faceHits, oppUseWatchers, oppDiscardWatchers, exlLeaveSteps, selfZoneUse, selfManaTrig, manaWatchers, effectsOf, hasStrig, parseFace, stepLabel, matchFilter, keywordsOf, breakCount, attackAbilities, matchCond, kwName, altAbilities, parseCond, altCosts, reducersOf, selfReductions, cipAbilities, discardBorrow, kzOf, parseFilter, trigZone, evoInfo, evoMatch, leaveWatchers, parseIf, exLife, leaveRedirect, staticBuffs, breaksFrom, breakOpts, soulX, enterWatchers, cleanText, playerRestrictions, hyperPair, mugetsuInfo, mugetsuFollow, hasGStrike, shieldTopSpell, evoPowers, manaUseBonus, shieldWatchers, entersTapped, noStartUntap, noStartUntapCond, dddReduce, soulSteps, scAbilities, underLock, restrictRules, restrictHits, manaToBattle, entryMetas, entryMetaHit, evoCountReduce, manualGuess, parseDeferred, ssAbility, svSteps, glinkOf, flipName, jingiSteps, parallelNames, allyAtkWatchers, rinneOf, smaxOf, rev0Of, playerGuards, globalBreakPlus, bwinWatchers, untapWatchers, tapUntapWatchers, oppTapIn, lureOf, plHasteOf, parseBody } from "./effects.js";
@@ -1075,7 +1077,7 @@ const noAtkOnEnter = (c) => {
   const y = r && (r.steps || []).find(isNoAtkStep);
   return y ? (y.k === "restrict" ? "all" : "one") : "";
 };
-export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null }) {
+export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null, boot = null }) {
   const P = palette();
   const cpuMode = !!cpu; // CPU対戦（実験）：この画面はCPUが動かす（見えないところで開く）
   // 担当 CPUと構築する：強さを測る対戦（src/build/buildReal.js）では、CPUの間（ま）を短くして速く回す（?cpufast=1。人が見る対戦では使わない）
@@ -1084,7 +1086,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const main = useMemo(() => rows.filter((x) => cardZone(x.c) === "main").reduce((s, x) => s + x.q, 0), [rows]);
   useEffect(() => warmCardImages(rows.map((x) => x.c)), [rows]); // 担当 imgfast：デッキのカード画像を先に読んでおく
   // 履歴：entries[i] = { label, turn, st }。いまの盤面は entries[idx].st
-  const [hist, setHist] = useState(() => ({ entries: [{ label: "ゲーム開始（シャッフル・シールド5枚・手札5枚）", turn: 0, st: setup(rows, true) }], idx: 0 }));
+  const [hist, setHist] = useState(() => boot ? { entries: boot.entries, idx: boot.entries.length - 1 } : ({ entries: [{ label: "ゲーム開始（シャッフル・シールド5枚・手札5枚）", turn: 0, st: setup(rows, true) }], idx: 0 }));
   const st = hist.entries[hist.idx].st;
   const flyRef = useRef({ st: null, zones: null, idx: null, rects: new Map(), zr: {}, up: new Map(), key: 0 });
   const [flights, setFlights] = useState([]); // 移動の演出中のカード
@@ -1405,6 +1407,20 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const learnMe = () => !cpuMode && labOn();
   // CPU対戦（自分の画面）：CPUがわからなかった所を質問する（1ゲームに5つまで。答えはチャットで。src/CpuChat.jsx）
   const cpuRoom = () => !!vs && String(vs.room).startsWith("cpu-") && !cpuMode && labOn();
+  // 不具合の報告：開いた時に、いまの盤面・処理の途中を読めるようにする。boot は報告の盤面から再現する時だけ（tools/report-replay.mjs）
+  const repRef = useRef(null);
+  const [canReport] = useState(() => deckOn()); // 報告の入口は、デッキ機能を開いた端末から上だけ
+  repRef.current = () => ({ mode: cpuMode || cpuRoom() ? "cpu" : vs ? "vs" : "solo", rows, hist, fx: fxRef.current, pend: pendRef.current, trig: trigAskRef.current, wait: vsWaitRef.current, reqs: vsReqs, opp: oppSnapRef.current, oppLog, turnOf: vs ? vsTurn : null, phase: vs ? vsPhase : null });
+  useEffect(() => setSource(() => repRef.current()), []);
+  useEffect(() => {
+    if (!boot) return;
+    fxRef.current = boot.fx || null;
+    setFx(boot.fx || null);
+    pendRef.current = boot.pend || [];
+    setTrigAsk(boot.trig || null);
+    oppSnapRef.current = boot.opp || null;
+    setOppSnap(boot.opp || null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [chatOpen, setChatOpen] = useState(false);
   const cpuJobProf = () => {
     try {
@@ -18330,6 +18346,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           <History size={14} />
           {cpuRoom() || tbTight ? "" : "ログ "}{hist.idx + (hist.off || 0) + (vs ? oppLog.length : 0)}
         </button>
+        {canReport && !tbTight && !tbSide && (
+          <button onClick={() => openReport()} style={sbtn(false, tbPad)} aria-label="不具合を報告" title="不具合を報告">
+            <Bug size={14} />
+          </button>
+        )}
         <button onClick={() => setShowSet(true)} style={sbtn(false, tbPad)} aria-label="設定">
           <Settings2 size={14} />
         </button>
@@ -23920,6 +23941,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           {/* 狭い画面（CPU対戦・対戦の幅320px）でボタンの字が「すべ／て」と折れないように、入らないボタンは次の行へ */}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <b style={{ flex: 1 }}>ログ</b>
+            {canReport && (
+              <button onClick={() => (setShowHist(false), openReport())} style={sbtn(false, { padding: "4px 10px", whiteSpace: "nowrap" })}>
+                不具合を報告
+              </button>
+            )}
             {!cpuMode && !loopMarked && !(vs && vsTurn !== "me") && st.turn > 0 && (
               <button onClick={() => (setShowHist(false), loopMarkStart())} title="自動で見つからないループを手で区切る" style={sbtn(false, { padding: "4px 10px", whiteSpace: "nowrap" })}>
                 ここからループ開始
@@ -24091,6 +24117,11 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         <Sheet P={P} onClose={() => setShowSet(false)} z={40}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
             <b style={{ flex: 1 }}>一人回しの設定</b>
+            {canReport && (
+              <button onClick={() => (setShowSet(false), openReport())} style={sbtn(false, { marginRight: 6 })}>
+                不具合を報告
+              </button>
+            )}
             <button onClick={() => setShowSet(false)} style={sbtn(false)}>
               閉じる
             </button>

@@ -3,6 +3,10 @@ import ReactDOM from "react-dom/client";
 import BattleRecord from "./BattleRecord.jsx";
 import { loadCards, loadCardText } from "./cards.jsx";
 import SyncGate from "./cloud/SyncGate.jsx";
+import ReportHost from "./report/ReportHost.jsx";
+import { watchErrors } from "./report/source.js";
+
+watchErrors(); // 不具合の報告に付ける、最近のエラーの記録（送るまで端末の中だけ）
 
 // カードデータは、最初の画面を出したあと手が空いたときに読み始める（スマホの起動を軽くするため。先に必要な画面は useCards が自分で読む）。
 // 効果文（cards-text.json・大きい）は、デッキの画面を開いたとき（cards.jsx の DeckBuilder）か、カードの詳細・検索を開いたときに読む
@@ -31,7 +35,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       </React.Suspense>
     ) : (
       // 引き継ぎコードのクラウド保存（サーバーが使えない時は今までどおり端末だけ）
-      <SyncGate>{(epoch) => <BattleRecord key={epoch} />}</SyncGate>
+      <ReportHost>
+        <SyncGate>{(epoch) => <BattleRecord key={epoch} />}</SyncGate>
+      </ReportHost>
     )}
   </React.StrictMode>
 );

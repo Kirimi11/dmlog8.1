@@ -19,8 +19,9 @@ const cardImgProxy = {
 // 手元（npm run dev / preview）でも対戦の api/room.js を動かす（データ置き場がなければメモリに置く）
 const apiRoom = () => {
   const mw = async (req, res, next) => {
-    if (!req.url.startsWith("/api/room")) return next();
-    const { default: handler } = await import("./api/room.js");
+    const f = ["room", "report"].find((x) => req.url.startsWith(`/api/${x}`));
+    if (!f) return next();
+    const { default: handler } = await import(`./api/${f}.js`);
     let body = "";
     for await (const ch of req) body += ch;
     const q = Object.fromEntries(new URL(req.url, "http://x").searchParams);
@@ -29,7 +30,7 @@ const apiRoom = () => {
       status: (c) => ((res.statusCode = c), r),
       json: (o) => (res.setHeader("Content-Type", "application/json"), res.end(JSON.stringify(o))),
     };
-    await handler({ method: req.method, url: req.url, query: q, body }, r);
+    await handler({ method: req.method, url: req.url, query: q, body, headers: req.headers }, r);
   };
   return { name: "api-room", configureServer(s) {
       s.middlewares.use(mw);
@@ -42,6 +43,7 @@ const apiRoom = () => {
 
 export default defineConfig({
   plugins: [react(), apiRoom()],
+  define: { __APP_VER__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 7)) }, // 不具合の報告に付ける版の番号
   server: { proxy: cardImgProxy },
   preview: { proxy: cardImgProxy },
 });

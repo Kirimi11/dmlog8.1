@@ -1,0 +1,31 @@
+name: 報告を写す
+on:
+  schedule:
+    - cron: "23 */2 * * *" # 2時間ごと（非公開リポジトリの無料の時間：月2000分のうち約400分）
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  id-token: write # DmLog のサーバーに「このリポジトリの自動処理だ」と示す身分証。鍵は置かない
+concurrency:
+  group: sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node sync.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: https://dmlog8-1.vercel.app
+      - name: 変わっていればコミット
+        run: |
+          git add reports index.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "報告を写した"
+          git pull -q --rebase
+          git push -q

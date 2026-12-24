@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Bot, MessageCircle, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
+import { Bot, MessageCircle, Bug, Inbox, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
 import { labOn, deckOn, buildOn, trainOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
@@ -16,8 +16,10 @@ const CpuChatLazy = React.lazy(() => importRetry(() => import("./CpuChat.jsx")))
 // 自己対戦で鍛えるCPU（持ち主だけ。2026-12-22〜）
 const TrainScreenLazy = React.lazy(() => importRetry(() => import("./CpuTrainSelf.jsx")));
 // CSシミュレーター（持ち主だけ。自己対戦で鍛えるCPU と同じコードで開く。2026-12-23〜）
+const ReportInboxLazy = React.lazy(() => importRetry(() => import("./report/ReportInbox.jsx"))); // 届いた不具合の報告（持ち主だけ）
 const CsSimLazy = React.lazy(() => importRetry(() => import("./CsSim.jsx")));
 const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.jsx").then((m) => ({ default: m.ReviewScreen }))));
+import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
 import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
@@ -2550,6 +2552,7 @@ export default function BattleRecord() {
   const [trainCode, setTrainCode] = useState("");
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
+  const [reportsOpen, setReportsOpen] = useState(false); // 届いた不具合の報告（持ち主だけ）
   const [csOpen, setCsOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
   // 設定の「デッキ機能」「実験機能」を開く入力欄。1段目はパスワード、2段目は LINE に届いた6桁のコード（src/cpuLock.js・api/unlock.js）
@@ -2573,7 +2576,7 @@ export default function BattleRecord() {
       }
       setMsg(isTrain ? "自己対戦で鍛えるCPUが使えるようになりました（「デッキ」の画面にあります）" : isBuild ? "CPUと構築するが使えるようになりました（「デッキ」の画面にあります）" : isDeck ? "デッキが使えるようになりました（下の「デッキ」にあります）" : "CPU対戦が使えるようになりました（「デッキ」の画面にあります）");
     };
-    const errText = { need: isBuild ? "先に実験機能（CPU対戦）を開いてください" : "先にデッキ機能を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "LINEに送れませんでした。しばらくしてからやり直してください" };
+    const errText = { need: isBuild ? "先に実験機能（CPU対戦）を開いてください" : "先にデッキ機能を開いてください", off: "まだ準備中です。しばらくしてから試してください", code: "パスワードが違います", otp: "コードが違います", expired: "コードの期限が切れました。パスワードからやり直してください", limit: "試した回数が多すぎます。しばらくしてからやり直してください", net: "通信できませんでした。電波のある所でやり直してください", line: "DiscordにもLINEにも送れませんでした。しばらくしてからやり直してください" };
     const go = async () => {
       if (unlockBusy || !String(code).trim()) return;
       setUnlockBusy(true);
@@ -2584,7 +2587,7 @@ export default function BattleRecord() {
           else if (r.step === "otp") {
             setCode("");
             setUnlockStep((s) => ({ ...s, [f]: r.rid }));
-            setMsg("LINEに6桁のコードを送りました。5分以内に入れてください");
+            setMsg(`${r.to}に6桁のコードを送りました。5分以内に入れてください`);
           } else setMsg(errText[r.error] || errText.net);
         } else {
           const r = isBuild ? await finishBuildUnlock(rid, code, f) : await finishUnlock(f, rid, code);
@@ -2606,8 +2609,8 @@ export default function BattleRecord() {
         <input
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
-          placeholder={rid ? "LINEに届いた6桁" : "パスワード"}
-          aria-label={(isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "LINEのコード" : "パスワード")}
+          placeholder={rid ? "届いた6桁のコード" : "パスワード"}
+          aria-label={(isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "届いたコード" : "パスワード")}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}
@@ -7295,6 +7298,9 @@ export default function BattleRecord() {
             ["data", "データの保存・読み込み", "書き出し・読み込み・容量の確認", Database, dataManageOpen, () => { setDataManageOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setFoodOpen(false); setDeckDbOpen(false); }],
             ["food", "近くのご飯屋さん", "現在地から周辺のお店を探す", Utensils, foodOpen, () => { setFoodOpen((v) => !v); setCardDbOpen(false); setDeckBuildOpen(false); setLinksOpen(false); setMetaInputOpen(false); setDataManageOpen(false); setDeckDbOpen(false); }],
             ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
+            // 不具合の報告は、デッキ機能を開いた端末から上だけ（2026-12-24 のユーザー指示。サーバーでも確かめる）
+            ...(deckOk ? [["report", "不具合を報告する", "エラーや、処理されない効果を知らせる", Bug, false, () => openReport()]] : []),
+            ...(trainOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)]] : []),
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
@@ -7325,7 +7331,7 @@ export default function BattleRecord() {
                   <Icon size={18} color={th("#8a7a5c")} />
                   <span style={{ flex: 1, textAlign: "left" }}>
                     <span style={styles.settingsItemLabel}>{label}</span>
-                    <span style={styles.settingsItemDesc}>CPU同士の自己対戦で、形勢の判断を鍛える機能（持ち主だけ）。専用のパスワード（LINEで届いたもの）を入れると、LINEに届く6桁のコードで開きます。</span>
+                    <span style={styles.settingsItemDesc}>CPU同士の自己対戦で、形勢の判断を鍛える機能（持ち主だけ）。専用のパスワード（持ち主に届いたもの）を入れると、持ち主に届く6桁のコードで開きます。</span>
                   </span>
                 </div>
                 {unlockBox("train")}
@@ -7337,7 +7343,7 @@ export default function BattleRecord() {
                   <Icon size={18} color={th("#8a7a5c")} />
                   <span style={{ flex: 1, textAlign: "left" }}>
                     <span style={styles.settingsItemLabel}>{label}</span>
-                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（LINEで届いたもの）を入れると、LINEに届くコードで使えます。</span>
+                    <span style={styles.settingsItemDesc}>相談しながら環境に勝てるデッキを組む機能（試作）。専用のパスワード（持ち主に届いたもの）を入れると、持ち主に届くコードで使えます。</span>
                   </span>
                 </div>
                 {unlockBox("build")}
@@ -9066,6 +9072,11 @@ export default function BattleRecord() {
         </div>
       )}
 
+      {reportsOpen && trainOk && (
+        <React.Suspense fallback={null}>
+          <ReportInboxLazy onClose={() => setReportsOpen(false)} />
+        </React.Suspense>
+      )}
       {themeOpen && (
         <div style={styles.modalOverlay} onClick={() => setThemeOpen(false)}>
           <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
