@@ -4,6 +4,7 @@
 //   atkLineA2(l)       … allyAtkWatchers が読む前の1行（<アバレチェーン>：「それがこのターン最初の攻撃なら」→ はじめての攻撃）
 //   eqAtkWatchers(card)… 「これをクロスした（装備した）クリーチャーが攻撃する時、〜」（クロスギア・ドラグハート・ウエポン）
 //                         → allyAtkWatchers と同じ形。SoloPlay.jsx の allyAtk で、攻撃するクリーチャーにクロス（装備）しているカードだけ使う
+import { atkItGC } from "./gc.js"; // 全カード点検（担当 gc）
 import { fxParse, allyAtkWatchers, cleanText, parseBody, parseFilter } from "../effects.js";
 
 // ---------- 本文全体の下ごしらえ ----------
@@ -59,11 +60,12 @@ export function preA2(s0, ctx) {
   if ((m2 = s.match(/^攻撃の後、(破壊する|手札に戻す)。?$/))) return [{ k: "afteratk", to: m2[1] === "破壊する" ? "grave" : "hand", text: s.replace(/。$/, "") }];
   // 「このターン次に使うアーマードのコストを6少なくする」「このターン次に召喚する自分のビートジョッキーのコストを最大3少なくしてもよい」
   // 「このターン中、次に自分のクリーチャーを召喚する時、その召喚コストを1少なくしてもよい」→ 次に召喚するクリーチャーのコストを少なく（nextred）
-  const nr = (w0, n) => {
+  const nr = (w0, n, any) => {
+    if (any && !/クリーチャー$/.test(String(w0 || ""))) return [{ k: "nextred", n: +n, kind: "any", f: parseFilter(String(w0)), text: s }]; // 全カード点検 ga：「次に使うアーマード」はクリーチャー以外でもよい（クック・轟・ブルッチ）
     const w = String(w0 || "").replace(/・?クリーチャー$/, "");
     return [{ k: "nextred", n: +n, f: w ? parseFilter(w + "・クリーチャー") : {}, text: s }];
   };
-  if ((m2 = s.match(/^このターン(?:中)?、?次に(?:使う|召喚する)(?:自分の)?([^、。]{1,20}?)のコストを(?:最大)?(\d+)少なく(?:する|してもよい)。?$/)) && !/呪文|カード|^自分の/.test(m2[1]) && !/^このターン、次に召喚する自分の/.test(s)) return nr(m2[1], m2[2]);
+  if ((m2 = s.match(/^このターン(?:中)?、?次に(?:使う|召喚する)(?:自分の)?([^、。]{1,20}?)のコストを(?:最大)?(\d+)少なく(?:する|してもよい)。?$/)) && !/呪文|カード|^自分の/.test(m2[1]) && !/^このターン、次に召喚する自分の/.test(s)) return nr(m2[1], m2[2], /次に使う/.test(s));
   if ((m2 = s.match(/^このターン(?:中)?、?次に自分の([^、。]{0,20}?)クリーチャーを召喚する時、その召喚コストを(\d+)少なくしてもよい。?$/))) return nr(m2[1], m2[2]);
   // 「このターン、このクリーチャーのパワーを2倍にし、〜を与える」：いまのパワーをもう一度足す（fxaDyn の dynPow.selfPow）
   const d = s.match(/^((?:このクリーチャーを)?アンタップし、)?(?:この|その)ターン、このクリーチャーのパワーを2倍(?:に)?(?:し、(.+?)|する)。?$/);
@@ -144,7 +146,7 @@ export function eqAtkWatchers(card) {
       if (!d.steps.length || d.steps.every((y) => y.k === "manual")) continue;
       // 「相手の〜を選ぶ。そのクリーチャーは〜」の「そのクリーチャー」は選んだクリーチャー（攻撃しているクリーチャーではない）。相手に頼む文になった攻撃クリーチャーへの効果も使わない
       if (d.steps.some((y) => y.atk && (y.k === "opp" || /相手の[^。]*選(?:ぶ|び|んで)/.test(l)))) continue;
-      out.push({ ...d, text: l, eq: true });
+      out.push({ ...d, steps: atkItGC(d.steps) /* 全カード点検 gc */, text: l, eq: true });
     }
   }
   return out;

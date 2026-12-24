@@ -1,3 +1,4 @@
+import { topOffHQ } from "./hq.js";
 // 追加の文の読み取り（担当 a・11回目）
 // normA11：cleanText の最後のほうで、読める書き方に言いかえる（何文にもまたがる効果は【A11:〜】の印にまとめる）
 // extra_a11：本体で「手で処理」になった文を手順にする（effects.js の parseSentence の最後の読み取りから呼ぶ）
@@ -223,20 +224,7 @@ export function fxa11Run(x, api) {
       // 一番上のカードだけを破壊し、すぐ下のカードがクリーチャーとして残る（スター進化と同じ動き）
       const id = x.src;
       if (!s0.z.battle.includes(id)) return api.flash(`${x.text}：このクリーチャーがバトルゾーンにありません`, 3000), [];
-      const under = s0.cards[id].under || [];
-      api.change(`効果：${nm(s0, id)}をアンタップし、一番上のカードを破壊する`, (s) => {
-        if (!under.length) return api.place(s, id, x.to || "grave");
-        const [next, ...rest] = under;
-        const at = s.z.battle.indexOf(id);
-        s.cards[id] = { ...s.cards[id], under: [] };
-        s.z.battle.splice(at, 1, next);
-        s.cards[next] = { ...s.cards[next], under: rest, tap: x.untap ? false : !!s.cards[id].tap, bt: s.cards[next].bt != null ? s.cards[next].bt : s.cards[id].bt, up: true }; // 担当 neosick：残るカードは自分がバトルゾーン（下を含む）に来たターン
-        s.z.battle.push(id);
-        if (s.atk && s.atk.id === id) s.atk = { ...s.atk, id: next };
-        s.z.battle.forEach((g) => s.cards[g].cross === id && (s.cards[g] = { ...s.cards[g], cross: next }));
-        s.z.battle.forEach((g) => s.cards[g].aura === id && (s.cards[g] = { ...s.cards[g], aura: next }));
-        api.place(s, id, x.to || "grave", { noExl: true });
-      });
+      api.change(`効果：${nm(s0, id)}をアンタップし、一番上のカードを破壊する`, (s) => void topOffHQ(s, id, { to: x.to || "grave", untap: !!x.untap, place: api.place })); // 破壊されない時は元のまま（src/fx/hq.js）
       return [];
     }
     case "a11exl": {

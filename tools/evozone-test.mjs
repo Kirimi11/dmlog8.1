@@ -59,8 +59,6 @@ const cands = (s, id) => { const info = evoInfo(s.cards[id].c); return evoPoolOf
   const s = board({ hand: ["ダイヤモンド・カスケード"], mana: ["青銅の鎧", "予言者クルト"], battle: ["青銅の鎧"] });
   const c = cands(s, idOf(s, "ダイヤモンド・カスケード"));
   ok(c.length === 1 && c[0] === "青銅の鎧" && s.z.mana.includes(evoPoolOf(s, idOf(s, "ダイヤモンド・カスケード"), m, isCre).find((x) => s.cards[x].n === "青銅の鎧")), "マナ進化の候補はマナの自然のクリーチャー（バトルゾーンのは候補にしない）");
-  const h = evoInfo(card("エンペラー・キリエ"));
-  ok(h && h.from === "hand" && h.alts[0].civ[0] === "水", "手札進化は手札の水のクリーチャー");
   const sh = evoInfo(card("英知ザクス・コット"));
   ok(sh && sh.from === "shield" && sh.n === 1, "シールド進化はシールドから1つ");
   const gv = evoInfo(card("愛銀河ヴィーナス・コズミックノヴァ"));

@@ -5,6 +5,7 @@
 //   fxaPick(x, ids, api)  … pick の to: "sel"（選ぶだけ）／"fight"（自分のクリーチャー2体をバトル）。処理したら true
 //   fxaOact(x, fx, ids, api) … 相手のクリーチャーとのバトル（fighter: "moved" 選んだ自分のクリーチャー／"none" 相手のクリーチャー同士）。処理したら true
 
+import { oselStepsFC } from "./fc.js"; // 全カード点検 fc
 import { krisOnP1, krisCostP1 } from "./p1.js"; // 並列 E
 import { fxa4Run } from "./a4.js";
 import { qa5BattleMinus, qa5CardMinus } from "./qa5.js"; // 担当 qa5：バトルする時の相手のパワー-N
@@ -30,6 +31,7 @@ const oppPow = (api, o) => {
 // 数える（perCount で数えられないもの：相手のゾーンの枚数）
 function countDyn(cnt, api) {
   const s0 = api.s0;
+  if (Array.isArray(cnt) && cnt.length === 1 && cnt[0] && typeof cnt[0].opp === "string" && Object.keys(cnt[0]).length === 1) return countDyn(cnt[0], api); // 全カード点検 fa：相手のゾーンの枚数（ヒーハー・ブースト）
   if (Array.isArray(cnt)) return cnt.reduce((a, p) => a + api.perCount(p, s0, api.src), 0);
   if (cnt && cnt.opp) {
     const o = api.oppSnap;
@@ -62,12 +64,12 @@ export function fxaDyn(x, api) {
   if (x.dynPow) {
     // selfPow：「パワーを2倍にする」（いまのパワーをもう一度足す。担当 a 2回目）
     const sp = x.dynPow.selfPow;
-    const pw = x.dynPow.tgt === "last" ? ((api.cur && api.cur.moved) || []).find((id) => api.s0.z.battle.includes(id)) : x.src; // 担当 常在2：選んだクリーチャーのパワーを2倍
+    const pw = x.dynPow.tgt === "that" ? x.that /* 全カード点検 gc */ : x.dynPow.tgt === "last" ? ((api.cur && api.cur.moved) || []).find((id) => api.s0.z.battle.includes(id)) : x.src; // 担当 常在2：選んだクリーチャーのパワーを2倍
     const k = x.dynPow.tgtCiv ? (pw != null && api.s0.cards[pw] && api.s0.cards[pw].c ? new Set(api.s0.cards[pw].c.c || []).size : 0) /* 262：そのクリーチャーが持つ文明ひとつにつき（虹色の霊光） */ : sp ? (pw != null && api.s0.z.battle.includes(pw) ? powOf(api, api.s0, pw) : 0) : countDyn(Array.isArray(x.dynPow.per) ? x.dynPow.per : [x.dynPow.per], api) || 0;
     delete y.dynPow;
     y.power = (x.power || 0) + k * (x.dynPow.n || 0);
     if (x.dynPow.b) y.bplus = (x.bplus || 0) + k * x.dynPow.b;
-    y.text = sp ? `${x.text}（いまのパワー${k}を足して${k * 2}）` : `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
+    y.text = sp && x.dynPow.tgt === "that" ? `${x.text}（+${k}）` : sp ? `${x.text}（いまのパワー${k}を足して${k * 2}）` : `${x.text}（${k}つ：パワー${y.power > 0 ? "+" : ""}${y.power}${x.dynPow.b ? `・シールドをさらに${y.bplus || 0}つブレイク` : ""}）`;
     if (sp && !y.power && (y.kws || []).length) return y;
     if (!y.power && !y.bplus) {
       api.flash(`${x.text}：数えた数が0なので変わりません`, 3000);
@@ -350,7 +352,7 @@ export function fxaRun(x, api) {
     }
     case "zsT": {
       // 常在2：「このターン、クリーチャーを（N体）自分のマナゾーンから召喚してもよい」：このターンの印（SoloPlay の使う方法に出す）
-      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0 }));
+      api.change(`効果：${x.text}`, (s) => void (s.zsT = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, n: x.n || 0, used: 0, ...(x.mf ? { mf: 1 } : {}) /* 全カード点検 fc：蔑如と覚悟 */ }));
       return [];
     }
     case "luT": {
@@ -390,6 +392,23 @@ export function fxaRun(x, api) {
       api.change(`効果：${x.text}`, (s) => void (s.uaT = { t: s.turn }));
       return [];
     }
+    // 全カード点検 fc
+    case "dblNextFC": // 次に出る自分のクリーチャーの出た時の能力を2度（SoloPlay の dblEffs）
+      api.change(`効果：${x.text}`, (s) => void (s.dblFC = `${s.turn}:${api.oppNow ? "o" : "m"}`));
+      return [];
+    case "zsIdsFC": // 選んだクリーチャーを、このターン、そのゾーンから召喚できる（SoloPlay の altOptions）
+      if (moved.length) api.change(`効果：${x.text}（${moved.map((id) => nm(s0, id)).join("")}）`, (s) => void (s.zsFC = { k: `${s.turn}:${api.oppNow ? "o" : "m"}`, ids: moved.slice() }));
+      return [];
+    case "sinkFC": { // 山札の上に置いたカードを、上から N+1 枚目に横向きに刺す（終葬 5.S.D.）
+      const id = moved.find((m) => s0.z.deck.includes(m));
+      if (id == null) return [];
+      api.change(`効果：${nm(s0, id)}を山札の上から${x.pos + 1}枚目に横向きに刺す`, (s) => {
+        s.z.deck = s.z.deck.filter((d) => d !== id);
+        s.z.deck.splice(Math.min(x.pos, s.z.deck.length), 0, id);
+        s.cards[id] = { ...s.cards[id], sw: true };
+      });
+      return [];
+    }
     case "mcT": {
       // 担当 常在2：「次の自分のターンのはじめまで（このターン）、相手のクリーチャーは可能ならクリーチャーを攻撃する」：対戦の盤面の印（mc）を期間つきで出す
       api.change(`効果：${x.text}`, (s) => {
@@ -398,6 +417,7 @@ export function fxaRun(x, api) {
       return [];
     }
     case "later": {
+      if (x.oselFC) { const st = oselStepsFC(x.steps, api.cur && api.cur.oppSel); if (!st) return []; x = { ...x, steps: st }; } // 全カード点検 fc：周到な踏襲
       // このターンの終わりに処理する手順を予約する（選んだ・出したカードは覚えておく）
       api.change(`効果：ターンの終わりに処理する（${x.text.replace(/^ターンの終わりに：/, "")}）`, (s) => {
         // dt：何ターン後の自分のターンの終わりか（1＝次の自分のターン。追加ターンもターンの数が1つ進む。担当 a 10回目）

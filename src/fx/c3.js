@@ -146,7 +146,7 @@ function extraC3(s, ctx) {
     const w = m[3];
     const f0 = parseFilter(w + (/クリーチャー/.test(w) ? "" : "クリーチャー"));
     if (f0.loose) return null;
-    return [{ k: "pick", from: Z[m[1]], ...(m[2] ? { from2: Z[m[2]] } : {}), n: 99, upTo: true, may: true, to: "battle", tap: false, f: f0, sumMax: +m[4], cond: `${w}（コストの合計${m[4]}${m[5] ? "以下" : "：ちょうど" + m[4] + "になるように"}）` }];
+    return [{ k: "pick", from: Z[m[1]], ...(m[2] ? { from2: Z[m[2]] } : {}), n: 99, upTo: true, may: true, to: "battle", tap: false, f: f0, sumMax: +m[4], ...(m[5] ? {} : { sumExact: true }) /* 全カード点検 hb：ちょうど（公式Q&A 36572） */, cond: `${w}（コストの合計${m[4]}${m[5] ? "以下" : "：ちょうど" + m[4] + "になるように"}）` }];
   }
   return null;
 }

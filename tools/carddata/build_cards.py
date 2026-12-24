@@ -163,6 +163,10 @@ if os.path.exists(_pc):
         if alts: c['v']=alts
         TEXT[p['n']]=p.get('e',[])
         cards.append(c)
+# 紙のデュエル・マスターズにないカード（デュエプレ・家庭用ゲームだけのカード）は入れない（non_paper.py）
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from non_paper import drop as drop_non_paper
+cards=drop_non_paper(cards,TEXT)
 cards.sort(key=lambda c:c['n'])
 # 新カード順（o）：そのカードがはじめて発売された日（全部の版・プロモを含めていちばん古い日）の新しい順の順位（小さいほど新しい）。
 # 商品の発売日は product_dates.json（product_dates.py が公式の商品一覧から取る）。先行公開画像だけのものは -1。くわしくは release_order.py

@@ -37,8 +37,6 @@ ok(E.parseIf(EE.selfStrigCond(gs)).oppFreeCr === true && !JSON.stringify(E.effec
 const ex = E.eqBwinWatchers({ ...card("エクスプロード・カタストロフィー") })[0].steps.find((y) => y.k === "oact" && y.who === "opp");
 ok(ex && ex.special === "h3" && ex.loserName && ex.steps.length === 4 && ex.steps.every((y) => y.k === "all" && y.to === "deck" && y.bottom), "エクスプロード：相手が負けたクリーチャーと同じ名前のカードを4つのゾーンから山札の下へ（相手の画面で）");
 ok(/a\.special === "h3" && a\.loserName\)[\s\S]{0,200}bwinDiffRef\.current\.ln/.test(src) && /ln: m\.mine/.test(src), "負けたクリーチャーの名前を覚えて相手に送る");
-const bd = (E.effectsOf(card("ブラックダイヤ・パニック！"), "spell") || {}).steps || [];
-ok(bd[0] && bd[0].k === "modes" && bd[0].options.length === 3 && bd[0].options[2].steps[0].names.length === 3, "ブラックダイヤ・パニック！：1〜3体を選んでゲーム外から出す");
 const tb = E.enterWatchers({ ...card("Dの寺院 タブラサ・チャンタラム"), t: "D2フィールド" })[0];
 ok(tb && tb.steps[0].k === "dsw" && tb.steps[1].k === "tapall" && tb.steps[1].downOnly && tb.steps[1].ifPrev, "タブラサ：ゼニスが出た時、Dスイッチしたら裏向きのマナをアンタップ");
 // 続き14：ガイアールの伝説（龍魂解放）
@@ -79,13 +77,7 @@ const ec = (E.effectsOf(card("模倣の炎 ボルメテウス・エコー"), "cr
 ok(ec[1] && ec[1].options[1].steps[0].k === "become" && ec[1].options[1].steps[0].needSel, "模倣の炎：クリーチャーならそのクリーチャーになる（選んだカードの名前を受け取る）");
 const H2 = await import(new URL("../src/fx/handes2.js", import.meta.url).href);
 ok(H2.h2NeedLast(ec, 0), "模倣の炎：見ないで選んだ手札の名前が要るので、自分で選ぶ形にする");
-const li = (E.effectsOf(card("「獅福」の頂 ライオネル・クローネ"), "creature") || {}).steps || [];
-ok(li[0] && li[0].op === "outsideRnd" && li[0].n === 3 && li[0].to === "shield", "ライオネル・クローネ：ゲーム外からランダムに3枚シールド化");
-const ne = E.leaveWatchers(card("魔光大帝ネロ・グリフィス・ルドルフ")).find((d) => d.steps.some((y) => y.op === "outsideSearch"));
-ok(ne && !ne.steps.some((y) => y.k === "manual"), "ネロ・グリフィス・ルドルフ：ナイト呪文を探索して唱え、ゲームから除外");
 // 続き14：アクア・パリン・デジロン
-const ap = (E.effectsOf(card("アクア・パリン"), "creature") || {}).steps || [];
-ok(ap[0] && ap[0].k === "polyall" && ap[0].rarity === "SR", "アクア・パリン：ランダムなスーパーレアのクリーチャーに変身");
 ok(/case "polyset": \{/.test(src) && /k: "polyset", names/.test(src), "相手のクリーチャーは相手の画面で変身");
 const dj2 = (E.effectsOf(card("デジロン"), "block") || {}).steps || [];
 ok(dj2[0] && dj2[0].to === "battle" && dj2[0].tap && dj2[0].f.kw === "ブロッカー" && dj2[1] && dj2[1].k === "blkswap" && dj2[1].ifPrev, "デジロン：手札のブロッカーをタップして置き、かわりにバトルさせる");
@@ -96,8 +88,6 @@ const ak2 = (E.effectsOf(card("無法秘伝 悪・即・斬"), "spell") || {}).s
 ok(ak2[1] && ak2[1].vsGod === true && ak2[2] && ak2[2].vsGod === false && ak2[2].firstOnly, "悪・即・斬：ゴッド相手・ゴッド以外（はじめて）に勝った時にアンタップ");
 const tw = { turn: 3, cards: { 1: { n: "x" } }, tw4: [{ t: 3, on: "bwin", who: "moved", ids: [1], vsGod: true, steps: [], src: 9, name: "a" }, { t: 3, on: "bwin", who: "moved", ids: [1], vsGod: false, firstOnly: true, steps: [], src: 9, name: "b" }] };
 ok(A4.twA4(tw, "bwin", 1, null, { godLoser: true }).length === 1 && A4.twA4(tw, "bwin", 1, null, { godLoser: false, firstNonGod: true }).length === 1 && A4.twA4(tw, "bwin", 1, null, { godLoser: false, firstNonGod: false }).length === 0, "負けたクリーチャーで分ける・2回目のゴッド以外は使わない");
-const dl = (E.effectsOf(card("超電星クリスタル・ドライランサー"), "attack") || {}).steps || [];
-ok(dl[1] && dl[1].k === "outevo" && dl[1].ifPrev && dl[1].name === "クリスタル・ツヴァイランサー" && dl[1].word === "リキッド・ピープル", "ドライランサー：メテオバーンしたら、他のリキッド・ピープルの上にゲーム外からツヴァイランサー");
 ok(/case "outevo": \{[\s\S]{0,1200}stackEvo\(s, nid, \[t\]\)/.test(src), "outevo：ゲーム外のカードを進化として重ねる");
 const mg = (E.effectsOf(card("MAX-Gジョラゴン"), "start") || {}).steps || [];
 ok(mg.some((y) => y.k === "giveabil" && y.until === "oppend" && y.ig) && !mg.some((y) => y.k === "opp"), "MAX-Gジョラゴン：マナに置いたジョーカーズの能力をすべて与える");
@@ -116,8 +106,6 @@ ok(S7.s7Rules(card("爆革命 グレンモルト")).some((x) => x.k === "guard" 
 const S1 = await import(new URL("../src/fx/s1.js", import.meta.url).href);
 const ym = S1.s1Watchers(card("サイコメトラー ヤミカバチ"))[0]; const ast = S1.s1Watchers(card("天恵の精霊アステリア"))[0]; const dor = S1.s1Watchers(card("宣凶師ドロシア"))[0];
 ok(ym && ym.nthMin === 2 && ym.steps[0].k === "draw" && ast && ast.noStart && ast.steps[0].k === "draw" && dor && dor.each && dor.steps[0].k === "draw", "相手が引いた時（ヤミカバチ・アステリア）・捨てた枚数引く（ドロシア）");
-const kj = S1.s1Watchers(card("ベイB クッジャ")).find((w) => w.ev === "enter");
-ok(kj && kj.once === "each" && kj.steps[0].from === "mana", "ベイB クッジャ：はじめてミルクボーイを召喚した時、マナを1枚アンタップ");
 const S5 = await import(new URL("../src/fx/s5.js", import.meta.url).href);
 const ymn = S5.s5Watchers(card("「陰陽」の鬼 ヨミノ晴明"))[0]; const pt = S1.s1Watchers(card("パルタン"))[0];
 ok(ymn && ymn.steps[0].k === "if" && ymn.steps.some((y) => y.k === "grant") && pt && pt.steps[1].nMoved === 1 && pt.steps[1].either && /if \(x\.nMoved\)/.test(src), "ヨミノ晴明（鬼タイム）・パルタン（捨てた枚数だけ戻す）");
@@ -132,8 +120,8 @@ ok(fd && fd.steps[0].c.gameOnce === "ファイナル・ドロン" && fd.steps[0]
 const zg = S1.s1Watchers(card("偽りなし ゾルゲXIII"))[0]; const gam = S1.s1Watchers(card("死神ギガアニマ"))[0];
 ok(zg && zg.steps[0].k === "selThat" && zg.steps[1].fighter === "moved" && gam && gam.steps[0].onThat && gam.steps[0].f.dyn.cnt[0] === "srcCost", "出たクリーチャーとバトル（ゾルゲXIII）・出たクリーチャーよりコストが小さい（死神ギガアニマ）");
 const B = await import(new URL("../src/fx/bswap.js", import.meta.url).href);
-const lh = B.bswapRule(card("ラブリー・ハート")); const pao = S1.s1Watchers(card("ベイB パオパオ")).find((w) => w.ev === "draw");
-ok(lh && lh.foe === "hand" && pao && pao.steps[1].tapf === "untapped" && pao.steps[2].k === "tapself", "ラブリー・ハート（バトルのかわりに戻す）・ベイB（自然を払ってアンタップ）");
+const lh = B.bswapRule(card("ラブリー・ハート"));
+ok(lh && lh.foe === "hand", "ラブリー・ハート（バトルのかわりに戻す）");
 const hp = S5.s5Watchers(card("漲る混沌 ハッポウマントラ"))[0]; const fio = S5.s5Watchers(card("Dの森域 フィオナ・ザ・ハート"))[0]; const rp = S1.s1Watchers(card("ルツパーフェ・パンツァー"));
 ok(hp && hp.steps[0].onThat && hp.steps[0].kws[0] === "スレイヤー" && fio && fio.steps[2].op === "oppAtkStop" && rp.length === 2 && rp[1].how === "手札以外のゾーンから", "ハッポウマントラ・フィオナ・ザ・ハート・ルツパーフェ");
 const ag = S1.s1Watchers(card("邪眼皇弟アウグストIII世"))[0];

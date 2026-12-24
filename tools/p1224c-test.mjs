@@ -15,9 +15,9 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   const st = effectsOf({ n: "x", t: "呪文", e: "自分のクリーチャーを1体アンタップする。\nシールドを1つブレイクする。" }, "spell").steps;
   const md = st.find((x) => x.k === "modes");
   ok(md && md.options.length === 2, "サケビ・ポエムシャウター：自分か相手のシールドを選ぶ");
-  const mine = md && md.options[0].steps[0];
+  const mine = md && md.options.map((o) => o.steps[0]).find((y) => y.k === "pick");
   ok(mine && mine.from === "shield" && mine.to === "hand" && mine.brk, "自分のシールドを選んだ時はブレイク（手札に加え、S・トリガーを使える）");
-  const th = md && md.options[1].steps[0];
+  const th = md && md.options.map((o) => o.steps[0]).find((y) => y.k === "oact");
   ok(th && th.k === "oact" && th.zone === "shield" && th.brk, "相手のシールドを選んだ時もブレイク");
 }
 {

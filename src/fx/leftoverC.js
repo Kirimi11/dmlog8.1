@@ -1,3 +1,4 @@
+import { linkFitHD } from "./hd.js"; // 全カード点検 hd
 // 担当 leftover-c：CPUが「どちらのクリーチャーでもよい」効果（either）で、誰のカードを選ぶか決める
 // 例：《アクア・サーファー》「クリーチャーを1体選び、持ち主の手札に戻してもよい」で、自分のクリーチャーを意味なく戻していた。
 // to：効果の行き先（hand・mana・grave・deck・shield・hyper・tap・untap）
@@ -45,7 +46,7 @@ export function oppLegalC(x, snap, oppCard, isCreature, matchFilter, list = fals
   const r = ol.map((o) => {
     const c = o.n ? oppCard(o.n) : null;
     const tf = x && x.tapf ? (x.tapf === "untapped" ? !o.tap : !!o.tap) : true;
-    const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || matchFilter(x.f, c))));
+    const ok = tf && (!c || ((!/クリーチャー/.test((x && x.f && x.f.type) || "") || isCreature(c)) && (!x || !x.f || x.f.loose || (matchFilter(x.f, c) && linkFitHD(x.f, c, !!o.gl, matchFilter)))));
     return { tap: !!o.tap, ok };
   });
   return list ? r : r.filter((o) => o.ok).length;

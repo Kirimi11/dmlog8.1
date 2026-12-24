@@ -3,6 +3,7 @@
 // pre_e：本体より先に見る文（本体が読み落とす・違う手順にしてしまう文）
 // extra_e：parseSentence が「手で処理」にした文を、ここで手順にできれば返す（できなければ null）
 
+import { fcText } from "./fc.js";
 import { parseBody, parseFilter } from "../effects.js";
 
 let gidE = 900000;
@@ -122,7 +123,7 @@ export function extra_e(s0, ctx) {
   }
   // 「このクリーチャーが離れた時、その下にあったクリーチャーをアンタップする」（キャンベロ）：残ったクリーチャーを選んでアンタップ
   if (/^(?:このクリーチャーが離れた時、)?その下にあったクリーチャーをアンタップする$/.test(s))
-    return [{ k: "pick", from: "battle", n: 1, upTo: true, may: true, to: "untap", tapf: "tapped", f: { type: "クリーチャー" }, cond: "その下にあったクリーチャー" }];
+    return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "untap", tapf: "tapped", wasU: true /* 全カード点検 gc：どのクリーチャーでも選べた */, f: { type: "クリーチャー" }, cond: "その下にあったクリーチャー" }];
   // 「このタマシードから進化できるコスト6以下のNEOクリーチャーを1体、自分の手札からこの上に置いてもよい」（ウルの天宝）
   if ((m = s.match(/^このタマシードから進化できる(コスト\d+以下の)?(NEOクリーチャー|進化クリーチャー)を1体、自分の手札からこの上に置いてもよい$/)))
     return [{ k: "pick", from: "hand", n: 1, upTo: false, may: true, to: "battle", evoOnSrc: true, f: { ...parseFilter(`${m[1] || ""}クリーチャー`), word: m[2] === "NEOクリーチャー" ? "NEO" : undefined }, cond: `${m[1] || ""}${m[2]}（このタマシードの上に置く）` }];
@@ -152,7 +153,7 @@ const linesOf = (card) => [card, ...((card && card.b) || [])].flatMap((f) => Str
 export function selfStrigCond(card) {
   for (const l of linesOf(card)) {
     if (/^このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。?$/.test(l)) return "このターン、相手のクリーチャーがコストを支払わずに出ていたら"; // 続き14：原死殻と宙星始の決断（oppFreeCr）
-    const m = l.match(/^(?:革命\d+[:：])?(.+?)(?:なら|あれば)、自分のシールドゾーン(?:にある|から手札に加える)この(?:呪文|カード|クリーチャー)に「S・トリガー」を与える。?$/);
+    const m = l.match(/^(?:革命\d+[:：])?(.+?)(?:なら|あれば|(?<=出て)いれば)、(?:自分の)?シールドゾーン(?:にある|から手札に加える)この(?:呪文|カード|クリーチャー)に「S・トリガー」を与える。?$/);
     if (m) return m[1];
   }
   return null;
@@ -166,9 +167,10 @@ export function grantsSaverFromShield(card) {
 // 「カードが自分のシールドゾーンを離れた時、〜」（オシオキムーン） → [{ text, steps }]
 export function shieldLeaveWatchers(card) {
   const out = [];
-  for (const l of linesOf(card)) {
+  for (const l00 of linesOf(card)) {
+    const l = fcText(l00).replace(/。?\([^()]*\)$/, "。"); // 全カード点検 fc：月を象るデスサイズ・昏き月のシニガミ・月のアカリ（説明の（ ）を外す）
     const m = l.match(/^(?:<[^>]+>)?カードが自分のシールドゾーンを離れた時、(.+)$/);
-    if (m) { out.push({ text: l, steps: body(m[1]) }); continue; }
+    if (m) { out.push({ text: l, steps: body(m[1].replace(/[(（][^()（）]*[)）]/g, "").replace(/–/g, "-")) }); continue; } // 全カード点検 fb：かっこの説明と「–」（月を象るデスサイズ・昏き月のシニガミ・街に届かぬ月のアカリ）
     // 「各ターンに1度、自分のシールドが離れた時、〜」（ニンジャ＝マントラ）・「シビルカウント3：自分のシールドが離れた時、〜」（ヨンク＝ドメチアーレ）
     const q = l.match(/^(各ターンに1度、)?(?:シビルカウント\d+[:：])?自分のシールドが離れた時、(.+)$/);
     if (q) {
@@ -208,10 +210,11 @@ export function oppLossWatchers(card) {
 export function drawWatchers(card) {
   const out = [];
   for (const l of linesOf(card)) {
-    const m = l.match(/^(?:シビルカウント\d+[:：])?(このクリーチャーがリンクしていて、)?自分がカードを引いた時、(.+)$/);
+    const m = l.match(/^(?:シビルカウント\d+[:：])?(このクリーチャーがリンクしていて、)?(ターン最初のドロー以外で)?自分がカードを引いた時、(.+)$/);
+    if (m) { m[4] = m[2]; m[2] = m[3]; } // 全カード点検 fb：奇天烈 ディーラー（ターン最初のドロー以外）
     if (!m || /それ|そのカード/.test(m[2])) continue;
     const steps = body(m[2].replace(/^引いた枚数と同じ数の手札を相手は選んで捨てる。?$/, "相手は自身の手札を1枚選んで捨てる。")); // 559：外道神カイカイ（引いた1枚ごとに1枚）
-    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, ...(m[1] ? { link: true } : {}) });
+    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, ...(m[1] ? { link: true } : {}), ...(m[4] ? { not1st: true } : {}) });
   }
   return out;
 }
@@ -265,6 +268,9 @@ export function altCostE(card) {
       };
     const m = l.match(/^自分のエレメントを(\d+)つ破壊し、\[([^\]]*?)(?:\((\d+)\))?\]支払ってこの呪文を唱えてもよい。?$/);
     if (m) return { kind: "elem", n: +m[1], civs: m[2].split("/"), pay: m[3] ? +m[3] : m[2].split("/").length, text: `代わりのコスト：自分のエレメントを${m[1]}つ破壊し、${m[2]}${m[3] ? `（${m[3]}）` : ""}を支払う` };
+    // 全カード点検 fa：「この呪文を、[闇/火(4)]を支払い、自分のシールドを1つ墓地に置いて唱えてもよい」
+    const sp = l.match(/^この呪文を、?\[([^\]]*?)(?:[:(](\d+)\)?)?\](?:を)?支払い、自分のシールドを(\d+)つ墓地に置いて唱えてもよい。?$/);
+    if (sp) return { kind: "shpay", n: +sp[3], civs: sp[1].split("/"), pay: sp[2] ? +sp[2] : sp[1].split("/").length, text: `代わりのコスト：${sp[1]}${sp[2] ? `（${sp[2]}）` : ""}を支払い、自分のシールドを${sp[3]}つ墓地に置く` };
   }
   return null;
 }

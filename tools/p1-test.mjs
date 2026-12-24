@@ -15,7 +15,6 @@ ok(JSON.stringify(atkTimeRulesP1(findCard("祝え！冥帝王 ダイジュ・デ
 ok(JSON.stringify(atkTimeRulesP1(findCard("夢の弾丸 ジョリー・ザ・ジョニー"), [5, 3, 5])) === '["相手はコスト5のクリーチャーを召喚できない","相手はコスト3のクリーチャーを召喚できない"]', "ジョリー・ザ・ジョニー：自分のクリーチャーと同じコスト");
 ok(["最終勝首領 カツマスター", "轟速 ザ・リフル", "覇帝なき侵略 レッドゾーンF"].every((n) => gsBanP1(findCard(n))) && !gsBanP1(findCard("ボルシャック・ドラゴン")), "攻撃中のG・ストライク禁止");
 const pr = (n) => (findCard(n).e.normalize("NFKC").split("\n").find((l) => /唱え/.test(l)) || "").replace(/。$/, "");
-ok(JSON.stringify(dynRulesP1(pr("円蓋類武士目 アリナティウス"), { opp: { manaSnow: 3 } })) === '["相手はコスト3以下の呪文を唱えられない"]', "アリナティウス：スノーフェアリー3枚→コスト3以下");
 ok(JSON.stringify(dynRulesP1(pr("海龍神クリスド"), { opp: { handN: 4 } })) === '["相手はコスト3以下の呪文を唱えられない"]', "クリスド：手札4枚→コスト3以下");
 ok(JSON.stringify(dynRulesP1(pr("蠅の王 クリス＝タブラ＝ラーサ"), { opp: { manaDown: 0 } })) === "[]", "タブラ＝ラーサ：裏向き0枚→止めない");
 ok(JSON.stringify(dynRulesP1(pr("外道秘宝ラングル"), { me: { graveSpells: [{ n: "A", civs: ["光"] }, { n: "B", civs: ["火"] }] } })) === '["相手は《A》という名前の呪文を唱えられない"]', "ラングル：墓地の光・自然の呪文の名前");
@@ -28,13 +27,12 @@ ok(dynRulesP1("相手は自身の超次元ゾーンからクリーチャーを�
   ok((teamAtkBanP1(findCard("ボルシャック・ドラゴン"), [hy]) || {}).player === true && !teamAtkBanP1({ n: "x", k: "7", r: [] }, [hy]), "陽彩：コスト6以下は相手プレイヤーを攻撃できない");
   ok(!!fs && teamAtkBanP1(findCard("ボルシャック・ドラゴン"), [fs]) && !teamAtkBanP1({ n: "禁断機関 x", k: "5", r: [] }, [fs]) && !teamAtkBanP1({ n: "y", k: "5", r: ["ドラゴン・コマンド"] }, [fs]), "FORBIDDEN STAR：コマンド・イニシャルズ・《禁断》だけ攻撃できる"); }
 { const fits = (w, c) => matchFilter(parseFilter(w), c, "battle");
-  const nv = findCard("天命讃華 ネバーラスト"), lf = findCard("天運の覚醒者ライトニング・ファイブスター"), ri = findCard("真実の名 リアーナ・グローリー"), na = findCard("聖霊王ナルカミ"), vi = findCard("D2J2 ヴィスエンマ");
+  const nv = findCard("天命讃華 ネバーラスト"), lf = findCard("天運の覚醒者ライトニング・ファイブスター"), ri = findCard("真実の名 リアーナ・グローリー"), vi = findCard("D2J2 ヴィスエンマ");
   const light = { n: "光の子", t: "クリーチャー", c: ["光"], r: [] }, fire = { n: "火の子", t: "クリーチャー", c: ["火"], r: [] };
   ok(teamWinP1(light, [{ c: nv }], { fits }) && !teamWinP1(fire, [{ c: nv }], { fits }), "ネバーラスト：自分の光のクリーチャーだけ勝つ");
   ok(teamWinP1(fire, [{ c: lf }], { fits }) && !teamWinP1(lf, [{ c: lf, self: true }], { fits }), "ライトニング・ファイブスター：他のクリーチャーは勝つ・自分は勝たない");
   ok(!teamWinP1(fire, [{ c: ri }], { fits }) && teamWinP1(fire, [{ c: ri }], { fits, oppPsy: true }), "リアーナ：相手のサイキックがある時だけ");
   ok(!teamWinP1(vi, [{ c: vi, self: true }], { fits }) && teamWinP1(vi, [{ c: vi, self: true }], { fits, ownD2: true }), "ヴィスエンマ：D2フィールドがある時");
-  ok(!teamWinP1({ n: "o", t: "クリーチャー", c: ["光"], r: ["オリジン"] }, [{ c: na }], { fits, blockerN: 3 }) && teamWinP1({ n: "o", t: "クリーチャー", c: ["光"], r: ["オリジン"] }, [{ c: na }], { fits, blockerN: 4 }), "ナルカミ：ブロッカー4体以上でオリジンが勝つ");
   ok(teamWinLineP1("自分の他のクリーチャーは、すべてのバトルに勝つ。") && !teamWinLineP1("このクリーチャーはすべてのバトルに勝つ。"), "古い読み方から外す行"); }
 console.log(ng ? `p1 NG ${ng}` : "p1 OK");
 process.exit(ng ? 1 : 0);

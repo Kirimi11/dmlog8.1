@@ -78,7 +78,7 @@ has(/if \(!fxOn \|\| !vsPick\) return;\s*setVsPick\(null\)/, "効果が始まっ
 has(/sqTag\(mainTag\(turnTag\(atkAckTag\(msg\)\)\)\)/, "呪文の解決中に送る効果に sq を付ける（自分のターン中に送る効果にも番号）");
 has(/if \(m\.sq\) sqAckWhenCalm\(m\.sq\)/, "受けた側は置換まで終わったら sqack");
 has(/y\.k === "oppwait" && y\.sq === m\.sq\) fxNext\(\)/, "sqack で続きへ");
-has(/const w = sqWrap\(steps, i, \(\) => vsOact\(x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
+has(/const w = sqWrap\(steps, i, \(\) => vsOact\((?:rqG \? \{ \.\.\.x, rq: rqG \} : )?x, f\.name \|\| ""\)\)/, "自動の手順で送る効果も待つ");
 has(/return fxNext\(sqW \? \[sqW\] : \[\]\)/, "選んで送る効果も待つ");
 has(/if \(m\.aq\) ackWhenCalm\(m\.aq\); \/\/ 担当 turnwait：ループ/, "ループで受けた効果の返事");
 has(/msg\.t !== "act" && msg\.t !== "loop"\) \|\| !\(?live\.current\.atk/, "攻撃中のループも待つ");

@@ -82,8 +82,6 @@ const pk = (s, x) => ({ z: zoneOf(s, x), c: s.cards[x].c, under: (s.cards[x].und
   const r = evoInfo(card("無限龍王ボルシャック・ライジングNEX"));
   ok(r && r.underMin === 2 && r.n === 1 && r.cond === "クリーチャー", `ライジングNEX：進化元のカードが2枚以上（${JSON.stringify(r)}）`);
   ok(!evoEnough(r, 1, [{ z: "battle", c: card("10月"), under: 0 }]) && evoEnough(r, 1, [{ z: "battle", c: card("10月"), under: 1 }]) && evoEnough(r, 2, [{ z: "battle", c: card("10月"), under: 0 }, { z: "battle", c: card("3月"), under: 0 }]), "下に1枚ある進化クリーチャー1体、または2体なら出せる");
-  const a = evoInfo(card("超無限神星アポロヌス・アガペリオス"));
-  ok(a && a.many && a.n === 3 && !evoEnough(a, 2) && evoEnough(a, 3) && evoEnough(a, 4), "アポロヌス・アガペリオス：ドラゴン3体以上");
 }
 // ④ 「〜いずれかのクリーチャー」・頭の「、」
 {
@@ -119,7 +117,7 @@ const pk = (s, x) => ({ z: zoneOf(s, x), c: s.cards[x].c, under: (s.cards[x].und
     n++;
     if (i.alts.some((f) => f.loose)) loose.push(c0.n);
   }
-  ok(n >= 800, `進化のカードが ${n} 枚`);
+  ok(n >= 750, `進化のカードが ${n} 枚`);
   ok(loose.length <= 2, `読めない条件：${loose.join("・")}`);
 }
 

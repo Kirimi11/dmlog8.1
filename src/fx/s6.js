@@ -9,7 +9,7 @@
 // - s6AltOptions：「このクリーチャーを[水(5)]支払って召喚してもよい」などの代わりの支払い（altOptions。条件と「そうしたら、〜」も）
 // - s6ManaAny：「マナゾーンにあるカードをすべての文明を持つかのようにタップしてもよい」（支払いの文明がいらなくなる）
 // ルールのメモは docs/rules-notes.md の「コストの増減」「代わりの支払い（担当 s6）」
-import { cleanText, expandKw, parseIf, keywordsOf, parseBody, selfZoneUse, reducersOf, matchFilter } from "../effects.js";
+import { cleanText, expandKw, parseIf, ifVariant, keywordsOf, parseBody, selfZoneUse, reducersOf, matchFilter } from "../effects.js";
 import { s3Filter, s3AllBuffs, s3BattleBuffs, costStatics, s3CostRows, s3SplitBuff, s3BodyOf } from "./s3.js";
 
 const N = (s) => String(s || "").normalize("NFKC");
@@ -165,14 +165,15 @@ function normGrant(s0) {
   s = s.replace(/^バトルゾーンにある自分の、(.+?)はすべて「/, "自分の$1はすべて「");
   return sameS(s, s0) ? null : s;
 }
-// 「種族に〜を追加する」：表示だけ（種族で見る効果は手で）
+// 「種族に〜を追加する」：盤面では SoloPlay の raceStatApply がカードの種族に足す（全カード点検 fc）
 function raceAdd(s0) {
   const s = N(s0).replace(/。$/, "");
-  const m = s.match(/^(?:([^、。]+?)(あれば|なら)、)?(?:SF\s*[−\-―]\s*)?(?:バトルゾーンにある、?)?(自分の)?(他の)?(.*?)(?:はすべて|すべては|は)、?種族に「?(.+?)」?を追加する$/);
+  const m = s.match(/^(?:([^。]+?)(あれば|なら)、)?(?:SF\s*[−\-―]\s*)?(?:バトルゾーンにある、?)?(自分の)?(他の)?(.*?)(?:はすべて|すべては|は)、?種族に「?(.+?)」?を追加する$/);
   if (!m) return null;
   const races = m[6].split(/と|、/).map((x) => x.trim()).filter(Boolean);
   const w = m[5].replace(/^クリーチャー$/, "");
   if (/^このクリーチャー$/.test(m[5])) return { target: "self", f: {}, race: races, condText: m[1] || "" };
+  if (/^(?:これ|このクロスギア|このウエポン)を(?:クロス|装備)したクリーチャー$/.test(m[5])) return { target: "equip", f: {}, race: races, condText: m[1] || "" }; // 全カード点検 fc
   if (!m[3] && !/^バトルゾーン/.test(s)) return null;
   const f = s6Filter(w || "クリーチャー");
   if (!f) return null;
@@ -214,7 +215,8 @@ export function s6Buffs(card, done) {
         // 種族の追加（表示だけ）
         const ra = raceAdd(s);
         if (ra) {
-          const cond = ra.condText ? parseIf(ra.condText) : null;
+          let cond = ra.condText ? parseIf(ra.condText) : null;
+          if (ra.condText && !cond) { const v = ifVariant(ra.condText); if (v && !v.flip) cond = v.cond; } // 全カード点検 fc
           out.push({ ...base, target: ra.target, f: ra.f, race: ra.race, condText: ra.condText, cond, unknown: !!ra.condText && !cond });
           continue;
         }

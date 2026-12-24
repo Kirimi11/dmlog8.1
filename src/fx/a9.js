@@ -55,6 +55,7 @@ export function extra_a9(s0, ctx) {
     for (let i = st.length - 1; i >= 0 && i >= st.length - 3; i--) {
       const y = st[i];
       if (!y) continue;
+      if (y.k === "oact" && y.special === "h3" && (y.steps || []).some((z) => z.to === "battle")) { y.steps.forEach((z) => z.to === "battle" && ((z.noEtb = true), (z.etb = false))); hit = true; continue; } // 全カード点検 ga：ACE-Agony（相手が出す分も「出た時」を使わない）
       if ((y.k === "pick" || y.k === "all") && y.to === "battle") {
         y.noEtb = true;
         y.etb = false;
@@ -69,7 +70,7 @@ export function extra_a9(s0, ctx) {
   if (/^各プレイヤーは、すべてのクリーチャーを自身のマナゾーンから出す$/.test(s))
     return [
       { k: "all", from: "mana", to: "battle", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "マナゾーンのクリーチャー" },
-      { k: "opp", text: "相手も、すべてのクリーチャーを自身のマナゾーンから出す（出たことで起こる効果は無視）" },
+      { k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, f: {}, tapf: null, cond: "", steps: [{ k: "all", from: "mana", to: "battle", bottom: false, tap: false, may: false, f: { type: "クリーチャー" }, cond: "マナゾーンのクリーチャー", noEtb: true }], text: "相手も、すべてのクリーチャーを自身のマナゾーンから出す（出たことで起こる効果は無視）" }, // 全カード点検 fc：相手の画面で処理
     ];
 
   // 「プレイヤーを一人選び、その墓地からカードを2枚まで選ぶ。そのプレイヤーは選ばれたカードを自身の山札の一番上に置き、山札をシャッフルする」（超次元エクストラ・ホール）

@@ -30,7 +30,7 @@ const mk = (names, deck = [], hand = []) => {
 for (const n of ["JK野郎チョッキー", "炎舌実況 DJ・ショー", "凶導の堕天ケーキ・カット", "輝く革命 ボルシャック・フレア", "猛菌霊樹レインバレル"]) ok(!s1Watchers(findCard(n)).some((d) => d.ev === "battle" && (d.steps || []).some((y) => y.k === "manual")), `手で処理に出ない：${n}`);
 ok(btimeLine("このクリーチャーがバトルする時、相手とジャンケンして勝敗を決める。自分が勝った場合、そのターン、このクリーチャーのパワーは+5000される。"), "btimeLine");
 { const { bswapRule } = await import("../src/fx/bswap.js"); const r = bswapRule(findCard("ベジタバッタ・パンツァー")); ok(r && r.neo && r.foe === "mana" && r.self === "mana", "ベジタバッタ"); }
-{ const { cleanText } = await import("../src/effects.js"); ok(/シールド化してもよい/.test(cleanText(findCard("超神類 イズモ").e)), "イズモ"); ok(/【COIN】/.test(cleanText(findCard("爛漫妖精フリップル").e)), "フリップル"); ok(/S・トリガー付きなら/.test(cleanText(findCard("パラボラ・ボラッピ").e)), "ボラッピ"); ok(/相手に選ばれない/.test(cleanText(findCard("大長老 ウェイヨウ").e)), "ウェイヨウ"); }
+{ const { cleanText } = await import("../src/effects.js"); ok(/シールド化してもよい/.test(cleanText(findCard("超神類 イズモ").e)), "イズモ"); ok(/S・トリガー付きなら/.test(cleanText(findCard("パラボラ・ボラッピ").e)), "ボラッピ"); ok(/相手に選ばれない/.test(cleanText(findCard("大長老 ウェイヨウ").e)), "ウェイヨウ"); }
 { const { s5Watchers } = await import("../src/fx/s5.js"); const st = (n) => s5Watchers(findCard(n)).flatMap((d) => d.steps || []);
   ok(st("怪魔城 ポチョムキン").some((y) => y.op === "afterKill"), "ポチョムキン"); ok(st("神曲の法皇 ミラダンテ").some((y) => y.op === "skipturn" && y.afterAtk), "ミラダンテ");
   ok(st("起源神クォーク").some((y) => y.k === "draw" && y.per === "shHandT"), "クォーク");

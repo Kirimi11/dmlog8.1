@@ -7,6 +7,7 @@
 //   all / pick の wasU（このクリーチャーの下にあったカードだけ：離れた時に下にあったカードを覚えておく wasU）
 //   f.srcCiv（このクリーチャーと同じ文明を持つ）・f.orWord（文明の条件に合わなくても、この言葉の種族などなら合う）
 //   fxa later の dt（何ターン後の自分のターンの終わりか。1＝次の自分のターン＝追加したターン）
+import { wozHC } from "./hc.js";
 
 const gid = () => 10.1e8 + Math.floor(Math.random() * 1e6);
 const CIVS = ["光", "水", "闇", "火", "自然"];
@@ -85,13 +86,8 @@ export function extra_a10(s0) {
       { k: "spellto", to: "deck", bottom: true, target: "it", now: true, text: "その呪文を自分の山札の一番下に置く", ifPrev: true },
     ];
 
-  // サイバー・K・ウォズレック：自分の墓地の分は自動。相手の墓地から選ぶ分は手で
-  if (s === "【A10:WOZ】")
-    return [
-      { k: "note", text: "コスト3以下の呪文を、両プレイヤーの墓地から合計2枚まで選ぶ。相手の墓地から選ぶ分は手で処理する（ここでは自分の墓地から選ぶ）" },
-      { k: "pick", from: "grave", n: 2, upTo: true, may: false, to: "cast", f: { type: "呪文", max: 3 }, cond: "コスト3以下の呪文（相手の墓地から選んだ分を引いた枚数まで）" },
-      { k: "spellto", to: "deck", bottom: true, target: "it", now: true, text: "唱えた呪文を持ち主の山札の下に置く" },
-    ];
+  // サイバー・K・ウォズレック
+  if (s === "【A10:WOZ】") return wozHC(); // 全カード点検 hc：相手の墓地からも唱える
 
   // 下にあったカード
   if ((m = s.match(/^【A10:WASU:(BATTLE|HAND|HANDANY):([^:】]*)(:MAY)?】$/))) {

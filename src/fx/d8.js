@@ -3,6 +3,9 @@
 // extra_d8：本体で「手で処理」になった文を手順にする（effects.js の parseSentence から呼ぶ）
 // perD8：dynN の { d8 } を数える（SoloPlay.jsx の perCount から呼ぶ）
 // fxd8Run：{ k: "fxd8", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
+import { hdRun } from "./hd.js"; // 全カード点検 hd
+import { hqRun } from "./hq.js"; // 全カード点検（質問3〜6）
+import { unsealAnyHB } from "./hb.js"; // 全カード点検 hb
 
 const CIVS = ["光", "水", "闇", "火", "自然"];
 const isCr = (c) => !!c && [c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
@@ -28,6 +31,7 @@ export function extra_d8(s0, ctx) {
   // 封印：「これに封印を6つ付け、その後、カードを1枚引く」「封印を3つ付ける」（禁断の鼓動・禁断クリーチャー・タマシード）
   if ((m = s.match(/^(?:(?:これ|このクリーチャー|このタマシード|この鼓動)に)?封印を(\d+)つ付け(る|、その後、カードを1枚引く)$/))) return [{ k: "sealself", n: +m[1], text: s.replace(/^封印を/, "このカードに封印を").replace(/、その後、カードを1枚引く$/, "る") }, ...(m[2] !== "る" ? [{ k: "draw", n: 1 }] : [])];
   // 「自分のターンのはじめに、このタマシードの封印を1つ墓地に置く」（覇王の頭蓋 髑髏魔城）
+  if (/^このArtifactに付けた封印を1つ、自分の山札の下に置く$/.test(s)) return [{ k: "fxd8", op: "unsealSelf", bot: true, text: "このArtifactに付けた封印を1つ、自分の山札の下に置く" }]; // 全カード点検 fb：Black Lotus
   if (/^このタマシードの封印を1つ墓地に置く$/.test(s)) return [{ k: "fxd8", op: "unsealSelf", text: "このタマシードの封印を1つ墓地に置く" }];
   // このカード自身を動かす
   if (/^これを自分の墓地から山札の上に置いてもよい$/.test(s)) return [{ k: "self", to: "deck", bottom: false, tap: false, may: true }];
@@ -166,12 +170,8 @@ export function extra_d8(s0, ctx) {
     ];
   // 邪悪の面 ナム＝デッドマン（normD8 で1文に）
   if (/^自分のクリーチャーが持つ文明の数だけ、自分の山札の上からカードをタップしてマナゾーンに置く$/.test(s)) return [{ k: "top", n: 1, up: false, tap: true, to: "mana", may: false, dynN: { d8: "myCivs" } }];
-  // 「選んだカードを墓地に置く」（樹食の超人：召喚する時に選んだカード）：出た時に手札・マナゾーンから選び直す（仮）
-  if (/^選んだカードを墓地に置く$/.test(s))
-    return [
-      { k: "pick", from: "hand", n: 99, upTo: true, may: true, to: "grave", f: {}, cond: "召喚する時に選んだ手札（墓地に置く）" },
-      { k: "pick", from: "mana", n: 99, upTo: true, may: true, to: "grave", f: {}, cond: "召喚する時に選んだマナゾーンのカード（墓地に置く）" },
-    ];
+  // 「選んだカードを墓地に置く」（樹食の超人：召喚する時に選んだカード。全カード点検 hc：選んだものを覚えておく）
+  if (/^選んだカードを墓地に置く$/.test(s)) return [{ k: "shieldpick", hc: true, text: "召喚する時に選んだカードを墓地に置く" }];
   return null;
 }
 
@@ -206,10 +206,17 @@ export function fxd8Run(x, api) {
   const s0 = api.s0;
   const src = x.src != null ? x.src : api.src;
   const sc = s0.cards[src];
+  if (/^hd/.test(x.op || "")) return hdRun({ ...x, src }, api); // 全カード点検 hd：src/fx/hd.js
+  if (/^hq/.test(x.op || "")) return hqRun({ ...x, src }, api); // 全カード点検（質問3〜6）：src/fx/hq.js
   switch (x.op) {
+    case "unsealAnyHB": // 全カード点検 hb
+      return unsealAnyHB(x, api);
     case "unsealSelf": {
       if (!sc || !(sc.seal || []).length || !s0.z.battle.includes(src)) return [];
-      return api.unsealOne(src, undefined, "") || [];
+      const s1 = sc.seal[0];
+      const r = api.unsealOne(src, undefined, "") || [];
+      if (x.bot) api.change(`外した封印を山札の下に置く`, (s) => void (s.z.grave.includes(s1) && api.place(s, s1, "deck", { bottom: true, noExl: true }))); // 全カード点検 fb：Black Lotus
+      return r;
     }
     case "exlGrave": {
       const ex = ((sc && sc.exl) || []).filter((id) => s0.z.shield.includes(id));

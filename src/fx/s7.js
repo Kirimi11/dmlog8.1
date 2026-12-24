@@ -14,7 +14,10 @@
 //   s7CondOn(text, v)      … 条件の文を、盤面の見え方 v（そのカードの持ち主から見た）で調べる → true / false / null（読めない）
 //   s7Notes(card)          … 自動で処理しない W4 の文（制限・置換・特殊な勝ち負け・クロスギアなど）：「手で処理」の知らせに使う
 //   s7EvNotes(card, ev, o) … いま起きたこと（離れる・破壊・引く・捨てる・ブレイク・バトル）にかかわる「手で処理」の文
-import { kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
+import { selfPayGB } from "./gb.js"; // 全カード点検 gb
+import { fcText } from "./fc.js"; // 全カード点検
+import { s7CondFB, s7LineFB } from "./fb.js"; // 全カード点検 fb
+import { soulTok, kzOf, noStartUntapCond, parseFilter, matchFilter, lureOf, playerRestrictions, leaveRedirect, entryMetas, underLock, manaToBattle, staticBuffs, leaveWatchers, enterWatchers, manaWatchers, shieldWatchers, bwinWatchers, oppDiscardWatchers } from "../effects.js";
 import { selBanS2, noBlockS2, unattackS2, untapAtkS2, atkBanS2, mustAtkS2 } from "./s2.js";
 import { s1Watchers } from "./s1.js";
 import { s5Watchers } from "./s5.js";
@@ -41,10 +44,10 @@ export function sentsS7(card, noSpell) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     if (noSpell && f !== card && /呪文/.test(f.t || "")) continue;
-    let t = nk(f.e);
+    let t = soulTok(fcText(nk(f.e))); // 全カード点検 fb：霊騎ペンデラモン（前は自分の他のクリーチャーすべてが選ばれなかった）
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
-      const l = l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")
+      const l = s7LineFB(l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")) // 全カード点検 fb
         .replace(/^(シビルカウント\d+[:：])?自分の(光|水|闇|火|自然)の、クリーチャーまたはタマシードが合計(\d+)つ以上あれば、このクリーチャーに「ブロッカー」を与え、破壊される時、かわりに手札に戻す(。|$)/, "$1自分の$2の、クリーチャーまたはタマシードが合計$3つ以上あれば、このクリーチャーに「ブロッカー」を与える。このクリーチャーが破壊される時、自分の$2のクリーチャーまたはタマシードが合計$3つ以上あれば、墓地に置くかわりに手札に戻す$4") // 続き9：AQ NETWORK（置換は別の文に）
         // 担当 常在2：クロスギアの「パワーは+Nされ、ブロックされない」「パワーN以下のクリーチャーに攻撃またはブロックされない」→ 2文に
         .replace(/^(?:シビルカウント\d+[:：])?([^、。]{4,40}?合計\d+つ以上あれば、)自分の他のクリーチャーとタマシードは選ばれず、攻撃されない(。|$)/g, "$1自分の他のクリーチャーとタマシードは相手に選ばれない。$1自分の他のクリーチャーとタマシードは攻撃されない$2") // 常在2：マサオカ・ドラムハイカー
@@ -160,6 +163,7 @@ export function s7CondOn(t0, v) {
   if (!v) return null;
   const t = String(t0 || "").replace(/[、。]$/, "");
   let m;
+  { const fb = s7CondFB(t, v); if (fb !== undefined) return fb; } // 全カード点検 fb：表向きのシールド・裏向きのマナ・下のカード・封印など
   if ((m = t.match(/^自分の(光|水|闇|火|自然)のクリーチャーまたはタマシードが合計(\d+)つ以上あれば$/))) return (v.battle || []).filter((y) => y && y.c && !Array.isArray(y.c) && (y.c.c || []).includes(m[1]) && /クリーチャー|タマシード/.test(y.c.t || "")).length >= +m[2]; // 続き9：AQ NETWORK（シビルカウント）
   if (/^自分の超GRにカードがあれば$/.test(t)) return v.grN == null ? null : v.grN > 0; // 常在2：白皇世の意志 御嶺
   if (/^(?:バトルゾーンにある)?自分のクリーチャーがこのクリーチャーだけ(?:であれば|なら)$/.test(t)) return (v.battle || []).filter((y) => y.c && matchFilter({ type: "クリーチャー" }, y.c, "battle")).length === 1; // 常在2：新聖綺神 クロスオーバー・ヨミ
@@ -267,7 +271,7 @@ function condAll(t, v) {
 export const s7CondAll = condAll;
 // 担当 常在2：条件の文が読めるか（盤面によらず true / false が決まる形か）
 export function s7CondKnown(t) {
-  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, grN: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0 }, myTurn: true }) != null;
+  return condAll(t, { battle: [], mana: [], grave: [], shieldN: 0, oppShieldN: 0, hand: 0, grN: 0, oppBattle: [], self: { c: {}, tap: true, p: 1, u: 0, xn: 0, sl: 0 }, myTurn: true, upSh: 0, downM: 0, shLeft: false }) != null;
 }
 
 // ---------- 読み取り ----------
@@ -278,7 +282,10 @@ export function s7Rules(card) {
   if (!card || !card.e) return [];
   const key = (card.n || "") + "\u0000" + [card.e, ...((card.b || []).map((f) => f && f.e))].join("\u0001");
   if (ruleCache.has(key)) return ruleCache.get(key);
-  const out = rulesRaw(card);
+  const out = rulesRaw(card).map((r) => { // 全カード点検 fb：「このクリーチャー以下のコストのカードによって」「これよりコストが小さいカードの効果によって」選ばれない（前はコストにかかわらず選ばれなかった）
+    const kc = r && r.k === "sel" && r.by ? (/この(?:クリーチャー|カード|エレメント)以下のコストのカード/.test(r.text || "") ? 0 : /これよりコストが小さいカード/.test(r.text || "") ? 1 : null) : null;
+    return kc == null ? r : { ...r, by: { ...r.by, spell: true, cr: true, kmax: (parseInt(card.k, 10) || 0) - kc } };
+  });
   ruleCache.set(key, out);
   return out;
 }
@@ -483,6 +490,7 @@ function parseOne(s) {
     if ((m = t.match(new RegExp(`^(?:このクリーチャーが)?(?:バトルゾーンを)?離れる時、${COND}、(?:かわりに|(?:このクリーチャーは)?(?:バトルゾーンを)?離れるかわりに|このクリーチャーは)(?:バトルゾーンに)?(?:とどまる|留まる)$`)))) return [{ k: "stay", who: "self", ev: "leave", cond: m[1], turn }];
     if ((m = t.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)) || (m = s.match(/^相手のターン中に、?バトルゾーンにある自分のクリーチャーが手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/)))
       return [{ k: "stay", who: "team", x: { f: { type: "クリーチャー" } }, ev: "leave", toOnly: "hand", cond: null, turn: "opp" }];
+    if ((m = s.match(/^相手のターン中に、?バトルゾーンにある自分の(【SL-[A-Z]+】クリーチャー)が手札に戻される時、そのクリーチャーは手札に戻るかわりにバトルゾーンにとどまる$/))) return [{ k: "stay", who: "team", x: { f: parseFilter(m[1]), mine: true }, ev: "leave", toOnly: "hand", cond: null, turn: "opp" }]; // 全カード点検 gb：蒼月の守護者グーゼ・ノース
   }
   // ---- 離れる（破壊される）時、パワーが0より大きければ、かわりに〜（オラクルなど：払えば残る） ----
   if ((m = s.match(/^(?:このクリーチャーが|これが)?(?:バトルゾーンを)?(離れる|破壊される)時、(?:パワーが0より大きく|パワーが0より大きければ)(?:、(自分の光のドラグハートがあれば))?、かわりに(.+)$/))) {
@@ -599,7 +607,7 @@ function replRaw(card) {
     if (!m) continue;
     const [, both, team, ev0, cond, body0, may] = m;
     const body = body0.replace(/置い$/, "置く").replace(/シャッフルし$/, "シャッフルする").replace(/戻し$/, "戻す").replace(/加え$/, "加える").replace(/^(?:このクリーチャーを|そのクリーチャーを|それを)/, "");
-    const dh = DEST.find(([r]) => r.test(body));
+    const dh = team && selfPayGB("ally", body0) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
     if (!dh) continue;
     const ev = ev0 === "破壊される" ? "destroy" : "leave";
     const base = { ev, cond: cond || null, may: !!may, once: false, turn: null, tapped: false, dest: { ...dh[1] }, text: s0 };
@@ -743,7 +751,7 @@ function doneElsewhere(card, s) {
   if (/^相手のターン中に、相手のクリーチャーが召喚以外の方法で出る時、相手はかわりにそのクリーチャーを超次元ゾーンに置く$/.test(s)) return true; // 464：次世代龍覇 グラッサ＆タレット（SoloPlay の place）
   if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(s)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
-  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
+  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりに(?:このクリーチャーは)?相手のシールドを1つブレイクする$/.test(s)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(s)) return true; // 464：煌終龍 サッヴァーク（SoloPlay のブレイクの受け取り）
   if (/^各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい/.test(s)) return true; // 464：王家の精霊 ネメス・テーベ（SoloPlay の discSaveN）
   if (/^自分のシールドがブレイクされる時、「シールド・ゴー」を持つカードがそのシールドに表向きであれば、そのシールドのかわりに自分の他のシールドを手札に加えてもよい/.test(s)) return true; // 464：反転する不完全 ギャラクシー（SoloPlay の castleSw）
@@ -1077,7 +1085,7 @@ export function s7Auto(card, t) {
   if (/^相手のターン中に、相手のクリーチャーが召喚以外の方法で出る時、相手はかわりにそのクリーチャーを超次元ゾーンに置く$/.test(k)) return true; // 464：次世代龍覇 グラッサ＆タレット（SoloPlay の place）
   if (/^自分のアンタップしているクリーチャーのバトルは行われない$/.test(k)) return true; // 464：海遊妖精アルメリア（SoloPlay の vsBattle）
   if (/^マスターJGR[:：]このクリーチャーがシールドを1つ以上ブレイクする前に、/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay の breakerExtras）
-  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりにこのクリーチャーは相手のシールドを1つブレイクする$/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
+  if (/^各ターンはじめて自分のシールドが1つ以上ブレイクされる時、かわりに(?:このクリーチャーは)?相手のシールドを1つブレイクする$/.test(k)) return true; // 464：ジョギラスタ・ザ・ジョニー（SoloPlay のブレイクの受け取り）
   if (/^バトルゾーンに自分のクリーチャーが5体以上あれば、自分の要塞化されたシールドはブレイクされない$/.test(k)) return true; // 464：完璧城 シルヴァー・グローリー（SoloPlay のブレイクの受け取り）
   if (/^自分の、表向きのカードを含むシールドがブレイクされる時、かわりにそのシールドに含まれる表向きのカードをすべて裏返す/.test(k)) return true; // 464：煌終龍 サッヴァーク（SoloPlay のブレイクの受け取り）
   if (/^各ターン、自分のシールドがはじめてブレイクされる時、かわりに自分の山札の上から1枚目を裏向きのまま、新しいシールドとして自分のシールドゾーンに置いてもよい/.test(k)) return true; // 464：王家の精霊 ネメス・テーベ（SoloPlay の discSaveN）

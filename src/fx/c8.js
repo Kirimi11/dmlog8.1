@@ -149,7 +149,7 @@ function extraC8(s, ctx) {
   if ((m = s.match(/^【C8:DIFFRACE:(\d+)】$/)))
     return [
       { k: "look", n: +m[1], open: true },
-      { k: "pick", from: "look", n: 99, upTo: true, may: false, to: "hand", f: { type: "クリーチャー" }, cond: "互いに異なる種族を持つクリーチャー（種族が重ならないように選ぶ）" },
+      { k: "pick", from: "look", n: 99, upTo: true, may: false, to: "hand", difRace: true, f: { type: "クリーチャー" }, cond: "互いに異なる種族を持つクリーチャー（種族が重ならないように選ぶ）" },
       { k: "rest", to: "deck", bottom: true, shuffle: false, ordered: true },
     ];
   // 「それがコスト5以下の進化ではないクリーチャーなら、このクリーチャーを破壊して、そのクリーチャーをバトルゾーンに出す」（ハロウェーイ）：続く「それ以外なら〜」もここで行う

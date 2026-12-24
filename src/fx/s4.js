@@ -6,13 +6,16 @@
 // ・s4CipLock(card)   … 「相手のクリーチャーが出て、その能力がトリガーする時、かわりにその能力はトリガーしない」
 // ・s4LoseOnLeave(card)… 「このカードがバトルゾーン以外のゾーンにあれば、自分はゲームに負ける」（ドキンダムX・零龍）
 // ・normS4(t)         … cleanText の言いかえ：「手札から捨てられる時、墓地に置くかわりに出す」→「捨てられた時、墓地から出す」（selfdisc/selfdisco で処理）
-import { parseFilter, matchFilter } from "../effects.js";
+import { selfPayGB, costTextGB, s4SkipGB, s4DestGB } from "./gb.js"; // 全カード点検 gb
+import { fcText } from "./fc.js"; // 全カード点検
+import { s4CostFB } from "./fb.js"; // 全カード点検 fb
+import { parseFilter, matchFilter, soulTok } from "../effects.js";
 
 const nk = (s) => String(s || "").normalize("NFKC");
 // 注釈（かっこ書き）と「」の中（与える能力）を除いた行
 const linesOf = (card) =>
   [card, ...((card && card.b) || [])]
-    .map((f) => nk(f && f.e))
+    .map((f) => soulTok(fcText(nk(f && f.e))))
     .join("\n")
     .split("\n")
     .map((l) => {
@@ -22,6 +25,7 @@ const linesOf = (card) =>
       t = t.replace(/^マナ武装(\d+)[―−-]/, "マナ武装$1:").replace(/かわりにこのクリーチャーを裏向きにし、新しいシールドとして自分のシールドゾーンに加えてもよい。/, "かわりにこのクリーチャーを裏向きにして新しいシールドとして自分のシールドゾーンに置いてもよい。"); // 331：不死の翼 フェニクル
       t = t.replace(/^(マナ武装\d+[:：]このクリーチャーがバトルゾーンを離れる時、[^、。]{2,40}?あれば、)離れるかわりに/, "$1かわりに"); // 502：罪英雄 クロノパギャラ
       t = t.replace(/^自分の、名前に「([^」]{1,12})」とある(クリーチャー)が/, "自分の名前に《$1》とある$2が").replace(/^これを装備したクリーチャーが破壊される時、かわりに/, "これをクロスしたクリーチャーが破壊される時、かわりに"); // 502：黒神龍スカル・グラヴィッツ・百獣槍 ジャベレオン（ウエポンも cross）
+      t = t.replace(/^WS\s*[−\-―ー]\s*このクリーチャーが破壊される時、墓地に置くかわりに自分の手札に戻す/, "このクリーチャーが破壊される時、ウェーブストライカーが他に2体以上あれば、墓地に置くかわりに手札に戻す"); // 全カード点検 gc：リバイバル・ソルジャー
       t = t.replace(/^相手のターン中に、このクリーチャーが破壊される時、/, "相手のターン中、このクリーチャーが破壊される時、").replace(/かわりに相手はカードを(\d+)枚引き、そのターン、/, "かわりに相手はカードを$1枚引き、このターン、"); // 330：宇宙 タコンチュ
       t = t.replace(/このクリーチャーが破壊される時、自分の他の([^、。「」]{1,20}?)1体をかわりに破壊してもよい。/g, "このクリーチャーが破壊される時、かわりに自分の他の$1を1体破壊してもよい。"); // 329：封魔の戦慄ジュマゾール
       t = t.replace(/このクリーチャーまたは自分の進化クリーチャーが破壊される時、(かわりに[^。]{2,40}?てもよい。)/g, "このクリーチャーが破壊される時、$1自分の進化クリーチャーが破壊される時、$1"); // 329：マキャベリ・シュバルツ
@@ -75,7 +79,8 @@ export function s4Repl(card) {
   const key = (card.n || "") + "\u0000" + card.e;
   if (cache.has(key)) return cache.get(key);
   const out = [];
-  for (const s0 of sentences(card)) {
+  for (const [i0, s0] of sentences(card).entries()) {
+    const once1 = /^この能力は、?各ターン1度しか使えない/.test(sentences(card)[i0 + 1] || ""); // 全カード点検 fb：真実の精霊ヴァルペキュラ・霊魂と怨念のドライバー（前は何度でも使えた）
     const civCost = s0.startsWith("【文明数以下】"); // 続き5：ラ・フランシス（倒れるクリーチャーのコストがマナの文明の数以下）
     const s = s0.replace(/^【文明数以下】/, "").replace(/^バトルゾーンにある(?=(?:相手|自分)の)/, "") // 担当 常在2：ストラトバッグ
       .replace(/^(このクリーチャーが破壊される時、)(裏向きにして、?新しいシールドとして自分のシールドゾーンに置く。?)$/, "$1かわりに$2") // 中途半端の点検 29：鈍足の使徒アルナーシ（「かわりに」がない書き方）
@@ -99,13 +104,18 @@ export function s4Repl(card) {
     }
     let body = body0.replace(/(?:し|置い|戻し|破壊し|加え|捨て|にし)$/, (x) => ({ し: "する", 置い: "置く", 戻し: "戻す", 破壊し: "破壊する", 加え: "加える", 捨て: "捨てる", にし: "にする" })[x]);
     if (may) body = body.replace(/て$/, "");
-    const dh = DEST.find(([r]) => r.test(body));
-    const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
+    const dh = selfPayGB(who, body) ? null : DEST.find(([r]) => r.test(body)); // 全カード点検 gb
+    const e = { who, f, other, tapped, ev, civCost, byOpp: label === "龍解O", once: !!once || once1, turn: turn ? (turn === "自分" ? "me" : "opp") : null, cond: cond || null, may: !!may, text: s };
     if (dh) e.dest = { ...dh[1] };
     else {
       // 「このクリーチャーは」などで終わる文・ほかの効果の言い回しは読まない
       if (/とどまる|トリガーしない|かわりに/.test(body)) continue;
-      e.cost = body;
+      if (s4SkipGB(body)) continue; // 全カード点検 gb
+      const dg = s4DestGB(body);
+      if (dg) { e.dest = dg; out.push(e); continue; }
+      const fx = s4CostFB(body); // 全カード点検 fb：裏返す・外す・タップするなど「手で処理」だった払い方
+      if (fx && fx.dest) e.dest = fx.dest;
+      else (e.cost = (fx && fx.cost) || body), fx && fx.after && (e.after = fx.after);
     }
     out.push(e);
   }
@@ -137,7 +147,7 @@ export function s4Hit(e, victim, o) {
 }
 // コストの文を、読める書き方に言いかえる
 export function s4CostText(t) {
-  return String(t || "")
+  return costTextGB(String(t || "")) // 全カード点検 gb
     .replace(/^自分のマナゾーンにあるカードを(\d+)枚、?(?:自分の)?墓地に置く$/, "カードを$1枚、自分のマナゾーンから墓地に置く")
     .replace(/^相手はカードを(\d+)枚引き、このターン、このクリーチャーのパワーを\+(\d+)する$/, "相手はカードを$1枚引く。このターン、このクリーチャーのパワーを+$2する") // 330：宇宙 タコンチュ
     .replace(/^自分の墓地にあるカードを(\d+)枚(?:シャッフルし|好きな順序で)、?(?:自分の)?山札の(?:一番)?下に置く$/, "カードを$1枚、自分の墓地から山札の下に置く")
@@ -228,7 +238,7 @@ export function s4PreBreak(card) {
     const m = ss[i].match(/^(?:[^:：「」]{1,16}[:：]\s*)?(?:(自分の、?[^。]{1,40}?(?:があれば|がいれば))、)?このクリーチャーの各ブレイクの前に、(.+)$/);
     if (!m || /^相手のクリーチャーを1体破壊/.test(m[2])) continue;
     let out = (m[1] ? m[1].replace(/^自分の、/, "自分の") + "、" : "") + m[2];
-    for (let j = i + 1; j < ss.length && /^(?:それを唱えた後|こうして唱えた)/.test(ss[j]); j++) out += ss[j];
+    for (let j = i + 1; j < ss.length && /^(?:それを唱えた後|こうして唱えた|それをマナゾーンに置くか)/.test(ss[j]); j++) out += ss[j];
     return out;
   }
   return null;

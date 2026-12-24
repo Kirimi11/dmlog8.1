@@ -40,7 +40,7 @@ eq("「相手に見せてから手札に加える」は見せる文", textShows(
 
 // 3. 全カード：見せるカードの数（だいたい）と、条件なしのサーチは入らない
 const all = Object.keys(tx).filter((n) => { try { return shows(n); } catch { return false; } });
-eq("見せるカードが十分ある（300枚以上）", all.length >= 300, true);
+eq("見せるカードが十分ある（270枚以上）", all.length >= 270, true);
 for (const n of ["クリスタル・メモリー", "ウマキン☆プロジェクト", "オリジナル・ブレイン"]) eq(`${n}：見せない`, all.includes(n), false);
 
 // 4. 手で処理の文：条件つき・「見せて」なら「相手に見せて手札へ」を出す

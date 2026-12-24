@@ -16,7 +16,11 @@ export function magnumOf(card) {
   for (const l0 of N(card.e).split("\n")) {
     const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\s+/g, "").trim();
     const m = l.match(/^いずれかのプレイヤーが、?マナゾーン(?:にある|の)カードをタップせずに、?(クリーチャー(?:またはクロスギア)?|クロスギア)を(?:バトルゾーンに)?出した時(または、?呪文を唱えた時)?、(そのプレイヤーは、?自身のクリーチャーを1体選(?:んで|び、?)破壊する|そのクリーチャーを破壊する)。?$/);
-    if (!m) continue;
+    if (!m) {
+      // 全カード点検 gc：「いずれかのプレイヤーがコストを支払わずにクリーチャーを出した時、そのクリーチャーを破壊する」（マグナム・チュリス、キャタピラ親方）の自分の分（相手の分は fx/c4.js）
+      if (/^いずれかのプレイヤーが、?コストを支払わずにクリーチャーを(?:バトルゾーンに)?出した時、そのクリーチャーを破壊する/.test(l)) out.push({ cre: true, xg: false, spell: false, that: true, own: true, text: l });
+      continue;
+    }
     const that = /^そのクリーチャー/.test(m[3]);
     out.push({ cre: /クリーチャー/.test(m[1]), xg: /クロスギア/.test(m[1]), spell: !!m[2], that, text: l });
   }
@@ -43,6 +47,7 @@ export function magnumHits(srcs, list) {
       for (const d of magnumOf(s.c)) {
         if (it.k === "cre" ? !d.cre : it.k === "xg" ? !d.xg : !d.spell) continue;
         if (d.that && it.k !== "cre") continue;
+        if (d.own && !s.mine) continue;
         out.push({ src: s, id: it.id, that: d.that, text: d.text });
       }
     }
