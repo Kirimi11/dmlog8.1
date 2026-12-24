@@ -1542,6 +1542,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   }, []);
   // カットイン（S・トリガーなどの大きな出来事）：{ title, sub, card: { c, n }, tone, key }
   const [cutin, setCutin] = useState(null);
+  const vsSendNRef = useRef(0); // 12-24：相手へ送った数（一手戻す時、その操作のあと相手に何も送っていなければ、対戦でも処理の途中まで戻せる）
   useEffect(() => {
     if (!cutin) return;
     const t = setTimeout(() => setCutin(null), cutin.ms || 1800);
@@ -2436,6 +2437,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     return undoShieldPut(prev, n, (id, z) => { const r = rules.find((r) => !r.fromBattle || z === "battle"); return r ? r.to || true : false; }); // 担当 常在2：to があれば、そのゾーンへ
   };
   const change = (label0, fn) => {
+    const ub = { fxB: fxRef.current, pdB: pendRef.current, taB: trigAskRef.current, sn: vsSendNRef.current, onB: [...onceRef.current] }; // 12-24：一手戻す用：この操作の前の処理の途中と「各ターンに1度」の記録
     const n = clone(live.current);
     const prev = live.current;
     if (cpuFast && window.__soStage) try { const G = window.top.__dmlogCpuLoopKit; if (G && G.dbg) G.lab = [...(G.lab || []).slice(-150), `${live.current.turn}:${label0}`]; } catch { /* ignore */ } // 担当 sousei：確かめる用
@@ -2795,7 +2797,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     loopTrack(label, n);
     if (h2Only) return void setHist((h) => ({ ...h, entries: h.entries.map((e, j) => (j === h.idx ? { ...e, st: n } : e)) })); // 担当 handes2：止めただけの動きは、いまの操作の盤面に入れる（ログの行は足さない）
     setHist((h) => {
-      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now(), fxB: fxRef.current, pdB: pendRef.current, taB: trigAskRef.current }, histMax()); // 12-24：一手戻す時に、その操作の前の処理の途中（選ぶ画面・待機中の効果・S・トリガーの宣言）にも戻れるよう、操作の前の状態を覚える // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
+      return pushHist(h, { label, turn: n.turn, st: n, at: Date.now(), ...ub }, histMax()); // 12-24：一手戻す時に、その操作の前の処理の途中（選ぶ画面・待機中の効果・S・トリガーの宣言）にも戻れるよう、操作の前の状態を覚える // 担当 a21：多すぎたら古い操作から消す（src/histTrim.js）
     });
   };
   // ループの検出：自分の盤面（ゾーンの中身と並び・タップ・表裏・重なり）の指紋を操作ごとに覚え、
@@ -3064,12 +3066,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     // 12-24：盤面だけでなく、処理の途中も1つ前に戻す（例：知龍神の魔人で「1枚を手札に」と決めた直後に戻すと、振り分けを選ぶ画面に戻る）。
     // 盤面に入っている記録（各ターン1度の使用・使ったマナなど）も盤面と一緒に戻る。戻す前の処理の途中を覚えていない古い操作は、盤面だけ戻す
     const e = hist.entries[hist.idx];
-    if (e && "fxB" in e && !vs) {
+    // 対戦（CPU対戦・2台）では、自分のターンで、その操作のあと相手に何も送っていない時だけ（相手の画面とずれないように）
+    if (e && "fxB" in e && (!vs || (vsTurn === "me" && e.sn === vsSendNRef.current))) {
       fxRef.current = e.fxB || null;
       setFx(e.fxB || null);
       pendRef.current = e.pdB || [];
       setTrigAsk(e.taB || null);
     }
+    if (e && e.onB) onceRef.current = new Set(e.onB); // 12-24：「各ターンに1度」の使った記録も1つ前に戻す
     setHist((h) => ({ ...h, idx: h.idx - 1 }));
   };
   const redo = () => hist.idx < hist.entries.length - 1 && setHist((h) => ({ ...h, idx: h.idx + 1 }));
@@ -5108,6 +5112,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (to === "battle" && from !== "battle") c.ent = s.entN = (s.entN || 0) + 1;
     if (from === "battle" && to !== "battle" && c.lockBy != null) delete c.lockBy; // 464：コイザムライ
     if (from === "battle" && to !== "battle" && c.declN != null) delete c.declN; // 続き12：エモーショナル・ハードコアの選んだ名前は離れたら忘れる
+    if (from === "battle" && to !== "battle" && onceRef.current.size) [...onceRef.current].forEach((k) => String(k).startsWith(`${id}:`) && onceRef.current.delete(k)); // 12-24：バトルゾーンを離れたら別のクリーチャー（出直したら「各ターンに1度」をまた使える：ユーザーの決まり）
     if (from === "battle" && to !== "battle" && c.noAtkT != null) delete c.noAtkT; // 担当 gstrike：離れたら別のカード（G・ストライクなどの「攻撃できない」は消える）
     // 下の面で唱えたツインパクトは、手札・山札・シールドに行ったら元の向きに戻す
     if (c.sw && from !== "deck" && from !== "gr") delete c.sw;
@@ -8772,7 +8777,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     eyePendRef.current = null;
     setTimeout(() => queueRef.current && queueRef.current([mkEff(null, "目玉坊ちゃんズの効果", [{ k: "oact", who: "me", zone: "battle", n: 1, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", nameEq: by }, tapf: null, cond: `攻撃した《${by}》`, text: `攻撃した《${by}》を、攻撃の後に破壊する` }], "eyekill")]), 0);
   };
-  const vsSend = (msg) => (eyeAfter(msg), vs) && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
+  const vsSend = (msg) => (eyeAfter(msg), vs) && ++vsSendNRef.current && vsSendMsg(vs.room, vs.seat, rkTag(sqTag(mainTag(turnTag(atkAckTag(msg))))), () => flash("通信が不安定です。相手に送れるまで送り直しています", 3000)).catch(() => flash("相手に送れませんでした。通信を確かめてください", 4000)); // 担当 hunt4：送り直す
   const vsBegin = (first, seat) => {
     // 待合画面で「対戦開始」を押していないときの開始（部屋に2人そろった合図など）は無視する
     if (!readyRef.current) return;

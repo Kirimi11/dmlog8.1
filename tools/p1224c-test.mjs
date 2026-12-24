@@ -40,5 +40,11 @@ const src = fs.readFileSync(new URL("../src/SoloPlay.jsx", import.meta.url), "ut
   ok(/fxB: fxRef\.current, pdB: pendRef\.current/.test(src) && /fxRef\.current = e\.fxB/.test(src), "一手戻すで処理の途中にも戻る");
   ok(/insY: \[\{ k: "self", to: "battle", src: got/.test(src), "ヨビニオン：進化元を選んで出す");
 }
+{
+  ok(/const ub = \{ fxB: fxRef\.current, pdB: pendRef\.current, taB: trigAskRef\.current, sn: vsSendNRef\.current, onB: \[\.\.\.onceRef\.current\] \}/.test(src) && /\.\.\.ub \}, histMax\(\)/.test(src), "一手戻す用に、操作の前の処理の途中と各ターン1度の記録を覚える");
+  ok(/vsTurn === "me" && e\.sn === vsSendNRef\.current/.test(src), "対戦では、その操作のあと相手に何も送っていない時だけ処理の途中まで戻す");
+  ok(/onceRef\.current = new Set\(e\.onB\)/.test(src), "一手戻すで各ターン1度の記録も戻る");
+  ok(/startsWith\(`\$\{id\}:`\) && onceRef\.current\.delete\(k\)/.test(src), "バトルゾーンを離れたら各ターン1度を数え直す");
+}
 console.log(ng ? `NG ${ng}` : "OK");
 process.exit(ng ? 1 : 0);
