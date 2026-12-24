@@ -208,10 +208,11 @@ export function oppLossWatchers(card) {
 export function drawWatchers(card) {
   const out = [];
   for (const l of linesOf(card)) {
-    const m = l.match(/^(?:シビルカウント\d+[:：])?(このクリーチャーがリンクしていて、)?自分がカードを引いた時、(.+)$/);
+    const m = l.match(/^(?:シビルカウント\d+[:：])?(このクリーチャーがリンクしていて、)?(ターン最初のドロー以外で)?自分がカードを引いた時、(.+)$/);
+    if (m) { m[4] = m[2]; m[2] = m[3]; } // 全カード点検 fb：奇天烈 ディーラー（ターン最初のドロー以外）
     if (!m || /それ|そのカード/.test(m[2])) continue;
     const steps = body(m[2].replace(/^引いた枚数と同じ数の手札を相手は選んで捨てる。?$/, "相手は自身の手札を1枚選んで捨てる。")); // 559：外道神カイカイ（引いた1枚ごとに1枚）
-    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, ...(m[1] ? { link: true } : {}) });
+    if (steps.length && !steps.every((y) => y.k === "manual")) out.push({ text: l, steps, ...(m[1] ? { link: true } : {}), ...(m[4] ? { not1st: true } : {}) });
   }
   return out;
 }

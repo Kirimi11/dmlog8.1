@@ -106,6 +106,15 @@ export function normFB(t) {
   t = t.replace(/(^|\n)このクリーチャーは、(「ブロッカー」を持つクリーチャー)とバトル中、パワーを[+＋](\d+)される。?/g, "$1$2とのバトル中、このクリーチャーのパワーを+$3する。");
   // 審絆の勇み 陽彩（前は「ブロッカー」がつかなかった。攻撃できないほうは p1.js の teamAtkBanP1）
   t = t.replace(/(^|\n)(自分のコスト\d+以下のクリーチャー)は「ブロッカー」を得、(相手プレイヤーを攻撃できない。?)/g, "$1$2すべてに「ブロッカー」を与える。\n$2は$3");
+  // 剛力の翼 スタンディグナ・頼むぜ！カツドン・七転八討 タント（前は「、」がないだけで、パワーが足りなくてもブレイカーがついた）
+  t = t.replace(/(^|\n)(このクリーチャーは、パワーが?\d+以上の時)(「[WTQ]・ブレイカー」を得る)/g, "$1$2、$3");
+  // 超竜キング・ボルシャック（前は墓地の火のカードの数にかかわらず+1000だけだった）
+  t = t.replace(/(^|\n)(自分のクリーチャーすべて)に、(自分の墓地にある[^、。\n]{1,12}?のカード1枚につき)「パワーアタッカー\s*[+＋](\d+)」を与える。?/g, "$1攻撃中、$3、$2のパワーを+$4する。");
+  // 司令官の覚醒者 コンボイ（前は「スピードアタッカー」がつかず、パワーがいつでも+8000だった）
+  t = t.replace(/(^|\n)(自分の[^、。\n]{1,24}?すべて)に(「[^」]+」)を与え、バトル中のパワーを[+＋](\d+)する。?/g, "$1$2に$3を与える。\nバトル中、$2のパワーを+$4する。");
+  // 装刃 レオ・インパクト・炎水剣オンセン・サバキ（出した時に、コストを支払わずにクロスする）
+  t = t.replace(/(^|\n)このカードをバトルゾーンに置いた時、(コストを支払わずに[^\n。]*クロスしてもよい)/g, "$1このクロスギアをバトルゾーンに出した時、$2");
+  t = t.replace(/(^|\n)フリー・クロス[:：]\s*このカードをバトルゾーンに置く。このクロスギアを、コストを支払わずにクリーチャー1体にクロスしてもよい。[^\n]*/g, "$1このクロスギアをバトルゾーンに出した時、自分のクリーチャー1体にこれをクロスしてもよい。");
   return t;
 }
 
@@ -113,7 +122,7 @@ const cache = new Map();
 export function condPreFB(t0) {
   const k = String(t0 || "");
   if (cache.has(k)) return cache.get(k);
-  const r = pre0(k);
+  const r = /自分の、カードに能力が/.test(k) ? parseIf(k.replace("自分の、カードに", "自分のカードに")) : pre0(k); // 零次龍程式 トライグラマ
   cache.set(k, r);
   return r;
 }
@@ -129,6 +138,7 @@ function pre0(t0) {
   // 「自分のマナゾーンに火文明があれば」「闇と火文明」「光、水、自然の各文明」「すべての文明」「闇のカードと火のカードがそれぞれ1枚以上」
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV}(?:の?文明)?(?:(?:、|と|および|、および)${CV})*)(?:の各|の|)文明(?:のカード)?が(?:すべて|それぞれ)?$`)))) return { fb: { k: "manaCivs", civs: civList(m[1]) } };
   if ((m = t.match(new RegExp(`^自分のマナゾーンに(${CV})のカードと(${CV})のカードが(?:それぞれ1枚以上)?$`)))) return { fb: { k: "manaCivs", civs: [m[1], m[2]] } };
+  if ((m = t.match(/^バトルゾーンに自分の5文明すべてのクリーチャー(?:が(?:ある)?)?$/))) return { fb: { k: "bzCivs" } }; // 五元の精霊プラチナム
   if (/^自分のマナゾーンにすべての文明が$/.test(t)) return { fb: { k: "manaCivs", civs: CIVS5 } };
   // 「自分の《A》と《B》があれば」：両方
   if ((m = t.match(/^(?:バトルゾーンに)?自分の(《[^》]+》)と(?:自分の)?(《[^》]+》)が$/))) return { fb: { k: "names", ns: [m[1], m[2]].map((x) => x.slice(1, -1)) } };
@@ -167,6 +177,7 @@ export function condOkFB(fb, v) {
   const theirs = v.vs && os && Array.isArray(os.battle) ? os.battle.filter((b) => b && b.n && !(b.sl > 0) && v.opp(b.n)) : null;
   const has = (id, n) => [s0.cards[id].c, ...(s0.cards[id].c.b || [])].some((f) => N(f && f.n).replace(/\s/g, "") === N(n).replace(/\s/g, ""));
   if (fb.k === "oppHy") return !v.vs || !os || typeof os.hz !== "number" ? null : os.hz >= fb.n;
+  if (fb.k === "bzCivs") return CIVS5.every((c) => s0.z.battle.some((id) => s0.cards[id].up !== false && s0.cards[id].c && v.isCr(s0.cards[id].c) && (s0.cards[id].c.c || []).includes(c)));
   if (fb.k === "manaCivs") return fb.civs.every((c) => s0.z.mana.some((id) => v.civs(s0, id).includes(c)));
   if (fb.k === "names") return fb.ns.every((n) => B.some((id) => has(id, n)));
   if (fb.k === "nameHas2") { const h = (n) => B.filter((id) => cr(id) && N(s0.cards[id].c.n).includes(n)); const a = h(fb.ns[0]), b = h(fb.ns[1]); return a.length > 0 && b.length > 0 && new Set([...a, ...b]).size >= 2; }
@@ -252,6 +263,7 @@ const SELF = [
   [/^このクリーチャーと同じ種族を1つでも持つ自分のクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, "race", "同じ種族を持つ自分のクリーチャー"],
   [/^リンクしている自分のゴッド1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, "link", "リンクしている自分のゴッド"],
   [/^このターン数だけ、召喚コストを(\d+)少なくする/, "turn", "ターン数"],
+  [/^このクリーチャーの召喚コストを、進化元クリーチャー1体につき(\d+)少なくする/, "evoG", "進化元にするクリーチャー（墓地のクリーチャーの数まで。この数だけ進化元に選ぶ）"], // 超神星DOOM・ドラゲリオン
 ];
 const linesOf = (card) => N(card && card.e).split("\n").map((l) => l.replace(/[(（][^()（）]*[)）]/g, "").trim());
 const minOf = (l) => { let m = l.match(/コストは(\d+)以下に(?:は)?ならない/) || l.match(/、(\d+)以下に(?:は)?ならない/); if (m) return +m[1] + 1; m = l.match(/(?:コストは)?(\d+)より少なくなら/); return m ? Math.max(1, +m[1]) : 1; };
@@ -296,6 +308,7 @@ export function selfRedN(per, { s0, id, card, v, turnN }) {
   if (per === "race") { const rs = (card.r || []); return B.filter((b) => v.isCr(s0.cards[b].c) && (s0.cards[b].c.r || []).some((r) => rs.includes(r))).length; }
   if (per === "link") return Math.round(B.filter((b) => v.linked(b)).reduce((a, b) => a + 1 / v.linkN(b), 0)); // リンクしたゴッドは何枚でも1体
   if (per === "turn") return turnN || 0;
+  if (per === "evoG") return s0.z.grave.filter((x) => s0.cards[x].c && v.isCr(s0.cards[x].c)).length;
   if (per === "cast1") return s0.castT && s0.castT.t === s0.turn && s0.castT.n > 0 ? 1 : 0;
   return 0;
 }
@@ -324,6 +337,15 @@ export function teamRedFB(card) {
   for (const l of linesOf(card)) {
     const m = l.match(/^各ターン、自分の2(?:体|枚)目以降の(クリーチャーの召喚|呪文を唱える)コストを(\d+)少なくする/); // 芸達者 ネタナラク
     if (m) out.push({ red: +m[2], kind: /呪文/.test(m[1]) ? "spell" : "creature", min: 1, nth: /呪文/.test(m[1]) ? "sp" : "cr", nthN: 2, ge: true });
+  }
+  for (const l of linesOf(card)) {
+    let m;
+    if ((m = l.match(/^自分の([^、。]+?)の召喚コストを、バトルゾーンにある自分の([^、。]+?)1体につき(\d+)少なくしてもよい/))) { const f = parseFilter(m[1]), pf = parseFilter(m[2]); if (!f.loose && !pf.loose) out.push({ red: +m[3], kind: "creature", f, per: pf, opt: true, min: minOf(l) }); } // ラブ・ドラッチ
+    if ((m = l.match(/^マナゾーンにある自分の、?「マナ爆誕」を持つクリーチャーを召喚するコストを最大(\d+)少なくしてもよい/))) out.push({ red: +m[1], kind: "creature", inMana: true, test: (c) => [c, ...((c && c.b) || [])].some((f) => /(?:^|\n)\s*マナ爆誕/.test(N(f && f.e))), opt: true, min: minOf(l) }); // 大地幻獣ガガマル
+    if ((m = l.match(/^このクリーチャーの下に重ねたカード1枚につき、自分の呪文を唱えるコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "spell", under: true, min: minOf(l) }); // 「魔力」の極 ダークマター
+    if ((m = l.match(/^自分のカードを使うコストを、そのカードが持つ文明1つにつき(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", perCiv: true, min: minOf(l) }); // 邪帝縫合王 ザ＝デッドルナ
+    if ((m = l.match(/^自分のクロスギアをジェネレート(?:またはクロス)?する(?:時、支払う)?コスト(?:は|を)(\d+)少なく/) || l.match(/^自分のクロスギアをジェネレートしたりクロスするコストは(\d+)少なく/))) out.push({ red: +m[1], kind: "any", test: (c) => /クロスギア/.test(typ(c)), civ: /文明の数より/.test(l), min: minOf(l) }); // ヨイチ・シャリオン・ゴウソク・タキオンアーマー
+    if ((m = l.match(/^自分の城を要塞化するコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", test: (c) => /城/.test(typ(c)), civ: /文明の数より/.test(l), min: minOf(l) }); // 城門の精霊ルレーヴァ
   }
   teamCache.set(k, out);
   return out;
@@ -354,10 +376,160 @@ export function costRowsFB(ctx) {
         const n = v.useIds.filter((x) => x !== id && s0.cards[x] && s0.cards[x].c && t(s0.cards[x].c)).length;
         if (r.ge ? n < r.nthN - 1 : n !== r.nthN - 1) return;
       }
-      const red0 = r.red + (r.neo && /NEO/.test(N(card.t)) ? r.neo : 0);
+      if (r.inMana && !s0.z.mana.includes(id)) return;
+      const num = r.per ? s0.z.battle.filter((x) => x !== id && s0.cards[x] && s0.cards[x].up !== false && s0.cards[x].c && matchFilter(r.per, s0.cards[x].c, "battle")).length : r.under ? ((s0.cards[b.id] || {}).under || []).length : r.perCiv ? (card.c || []).length : 1;
+      if (!num) return;
+      const red0 = r.red * num + (r.neo && /NEO/.test(N(card.t)) ? r.neo : 0);
       const min = Math.max(r.min || 1, r.civ ? (card.c || []).length : 1);
       out.push({ key, type: "toggle", red: cap(red0, min), floor: 1, s6: true, once: !!r.once, src: b.id, label: `《${b.c.n || ""}》：コストを${red0}少なく`, note: `${r.once ? "各ターンに1度・" : ""}${r.opt ? "使うか選べる" : "強制"}・コストは${min}より少なくならない`, on: true, ...(r.anyColorless ? { colorlessAny: true } : {}) });
     })
   );
   return out;
+}
+
+// ================= クロスギアをクロスするコスト =================
+// クロスギア g を自分のクリーチャー t にクロスする時：{ cost, civs, free }。前は「クロスする」ボタンがいつもコストなしだった。
+// g・t：{ id, c }、team：バトルゾーンの自分のカード [{ id, c, cross }]、linked：t がリンクしているか
+const nameList = (s) => [...s.matchAll(/《([^》]+)》/g)].map((x) => x[1]);
+function tgtOkFB(w, t, linked) {
+  if (/リンクしているゴッド/.test(w)) return (matchFilter({ evo: true, type: "進化" }, t.c, "battle") || !!linked);
+  const ns = nameList(w);
+  if (ns.length) return ns.some((n) => (/とある/.test(w) ? matchFilter({ name: N(n) }, t.c, "battle") : N(t.c.n) === N(n) || matchFilter({ name: N(n) }, t.c, "battle")));
+  if (/^(?:自分の)?クリーチャー(?:\d+体)?$/.test(w)) return true;
+  const f = parseFilter(w.replace(/^自分の/, ""));
+  return !f.loose && matchFilter(f, t.c, "battle");
+}
+export function crossCostFB(g, t, team, linked, noRed) {
+  const gl = linesOf(g.c), tl = linesOf(t.c);
+  const up = (team || []).filter((x) => x.c);
+  const r = { cost: parseInt(g.c.k, 10) || 0, civs: [...(g.c.c || [])], free: false };
+  for (const l of gl) {
+    let m;
+    if ((m = l.match(/^(?:このクロスギアを|このカードは)、?コストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^このカードをコストを支払わずに、?(.+?)にクロスしてもよい/) || l.match(/^(.+?)に、このカードをコストを支払わずにクロスしてもよい/)) && tgtOkFB(m[1], t, linked)) return { ...r, cost: 0, free: true };
+    if ((m = l.match(/^\[(光|水|闇|火|自然)\((\d+)\)\]を支払って、このクロスギアをクリーチャーにクロスしてもよい/)) && +m[2] < r.cost) { r.cost = +m[2]; r.civs = [m[1]]; }
+  }
+  if (tl.some((l) => /^自分のクロスギアを、?コストを支払わずにこのクリーチャーにクロスしてもよい/.test(l) || (linked && /^このクリーチャーがリンクしている時、このクリーチャーにクロスギアをコストを支払わずにクロスしてもよい/.test(l)))) return { ...r, cost: 0, free: true };
+  if (up.some((x) => linesOf(x.c).some((l) => /^自分のクロスギアを、?コストを支払わずに自分のクリーチャーにクロスしてもよい/.test(l) || (x.cross === t.id && x.id !== g.id && /^これをクロスしたクリーチャーに、コストを支払わずにクロスギアをクロスしてもよい/.test(l))))) return { ...r, cost: 0, free: true };
+  if (noRed) return r;
+  let red = 0;
+  const add = (ls, re, ok = true) => ls.forEach((l) => { const m = l.match(re); if (m && ok) red += +m[1]; });
+  add(gl, /^このカードをサムライ・クリーチャーにクロスする時、そのコストを(?:最大)?(\d+)少なくしてもよい/, matchFilter({ word: "サムライ" }, t.c, "battle"));
+  add(tl, /^(?:このクリーチャーにクロスギアを|クロスギアをこのクリーチャーに)クロスする時、支払うコストは(?:最大)?(\d+)少なくなる/);
+  up.forEach((x) => add(linesOf(x.c), /^自分のクロスギアをジェネレート(?:または|したり)クロスする(?:時、支払う)?コストは(\d+)少なくなる/));
+  return { ...r, cost: r.cost > 0 ? Math.max(1, r.cost - red) : 0 };
+}
+// 支払いに使うマナを選ぶ：mana [{ id, civs }]（アンタップしているもの）から n 枚。文明 civs をそれぞれ別のカードで払えなければ null
+export function payPickFB(mana, n, civs) {
+  if ((mana || []).length < n || (civs || []).length > n) return null;
+  const left = [...mana].sort((a, b) => a.civs.length - b.civs.length);
+  const go = (i, used) => {
+    if (i >= civs.length) return used;
+    for (const m of left) { if (used.includes(m.id) || !m.civs.includes(civs[i])) continue; const r = go(i + 1, [...used, m.id]); if (r) return r; }
+    return null;
+  };
+  const got = go(0, []);
+  if (!got) return null;
+  while (got.length < n) { // 残りは、文明が少なく、同じ文明が多く残っているカードから
+    const rest = left.filter((m) => !got.includes(m.id));
+    const num = (m) => Math.min(...(m.civs.length ? m.civs.map((c) => rest.filter((x) => x.civs.includes(c)).length) : [99]));
+    rest.sort((a, b) => a.civs.length - b.civs.length || num(b) - num(a));
+    got.push(rest[0].id);
+  }
+  return got;
+}
+
+// ================= 種族・名前の追加（バトルゾーンの常在） =================
+// 「種族に〜を追加する」：前は一部の書き方だけで、ほかは表示だけだった → [{ who: self|all|others|equip, f, races, names, zones, cond, sf, ac }]
+const raceCache = new Map();
+export function raceRulesFB(card) {
+  const k = N(card && card.e);
+  if (!/種族に[^。\n]*追加/.test(k)) return [];
+  if (raceCache.has(k)) return raceCache.get(k);
+  const out = [];
+  for (const l0 of linesOf(card))
+    for (const s0 of l0.split("。")) {
+      const m = s0.match(/種族に(.+?)を追加(?:する|し)/);
+      if (!m || /(?:この|その)ターン|ターン最初|選ぶ|^[^、]*(?:バトルゾーン|マナゾーン|墓地|手札|山札)(?:、|と)(?:墓地|マナゾーン|手札|山札|バトルゾーン)[^、]*にある自分の.+?はすべて、|^すべてのゾーン/.test(s0) && !/そしてバトルゾーンにあるカードは/.test(s0)) continue;
+      let s = s0.trim();
+      const r = { who: null, f: null, races: m[1].replace(/[「」]+/g, "、").split(/、|と/).map((x) => x.trim()).filter(Boolean), names: [], cond: "", sf: false, ac: false, zones: null };
+      const nm = s.match(/名前に《([^》]+)》を追加する/);
+      if (nm) r.names = [nm[1]];
+      s = s.replace(/^SF\s*[−\-ー―–]\s*/, () => ((r.sf = true), "")).replace(/^AC\s*[−\-ー―–]\s*/, () => ((r.ac = true), "")).replace(/^革命\d+\s*[−\-ー―–:：]\s*/, "");
+      const c = s.match(/^(.+?(?:があれば|あれば|なら))、(.+)$/);
+      if (c) (r.cond = c[1]), (s = c[2]);
+      let h;
+      if (/そしてバトルゾーンにあるカードは/.test(s)) (r.who = "zones"), (r.zones = ["mana", "deck", "grave", "battle"]), (r.f = {}); // ユニバース・ラピア
+      else if (/^このクリーチャー/.test(s)) r.who = "self";
+      else if (/^これを(?:クロス|装備)したクリーチャー/.test(s)) r.who = "equip";
+      else if ((h = s.match(/^(?:バトルゾーンにある)?、?(自分の)?(他の)?、?(.*?クリーチャー|[^、。]+?)(?:すべてのパワーは|すべては|はすべて|は|すべてに)/))) {
+        if (!h[1] && !/^バトルゾーンにある/.test(s)) continue;
+        const f = /^クリーチャー$/.test(h[3]) ? { type: "クリーチャー" } : parseFilter(h[3]);
+        if (f.loose) continue;
+        r.who = h[2] ? "others" : "all";
+        r.f = f;
+      } else continue;
+      out.push(r);
+    }
+  raceCache.set(k, out);
+  return out;
+}
+// このターンだけの追加（バトルゾーンのクリーチャーに付いた「覚えておく効果」の文から）
+export const tmpRacesFB = (text) => { const m = N(text).match(/種族に(.+?)を追加する/); return m ? m[1].replace(/[「」]+/g, "、").split(/、|と/).map((x) => x.trim()).filter(Boolean) : []; };
+// 盤面 s（変えてよい）に種族・名前を足す。元のカードは _cvOrg に残す（civAddUndo が戻す）。env：{ isCr, ig(x), sfOn(id), cond(text, id, s) }
+export function raceApplyFB(s, env) {
+  const live = s.z.battle.filter((b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && !env.ig(s.cards[b]));
+  const put = (id, races, names) => {
+    const x = s.cards[id];
+    const have = [x.c, ...(x.c.b || [])].flatMap((f) => (f && f.r) || []);
+    const addR = races.filter((r) => !have.includes(r));
+    const nl = names.map((n) => `バトルゾーンにある間、このクリーチャーは名前に《${n}》を追加する`).filter((l) => !String(x.c.e || "").includes(l));
+    if (!addR.length && !nl.length) return;
+    s.cards[id] = { ...x, c: { ...x.c, r: [...(x.c.r || []), ...addR], ...(nl.length ? { e: [x.c.e || "", ...nl].join("\n") } : {}), _cvOrg: x.c._cvOrg || x.c, _cvAdd: x.c._cvAdd || [], _cvAddR: [...(x.c._cvAddR || []), ...addR] } };
+  };
+  const cr = (b) => s.cards[b] && s.cards[b].up !== false && s.cards[b].c && env.isCr(s.cards[b].c);
+  const hits = [];
+  for (const b of live)
+    for (const r of raceRulesFB(s.cards[b].c)) {
+      if (r.sf && !env.sfOn(b)) continue;
+      if (r.ac && !s.z.battle.some((x) => s.cards[x] && s.cards[x].cross === b)) continue;
+      if (r.cond && env.cond(r.cond, b, s) !== true) continue;
+      const ids = r.who === "self" ? [b] : r.who === "equip" ? (s.cards[b].cross != null && cr(s.cards[b].cross) ? [s.cards[b].cross] : []) : r.who === "zones" ? r.zones.flatMap((z) => s.z[z] || []) : s.z.battle.filter((x) => cr(x) && (r.who !== "others" || x !== b) && matchFilter(r.f, s.cards[x].c, "battle"));
+      ids.filter((id) => s.cards[id] && s.cards[id].c).forEach((id) => hits.push([id, r.races, r.names]));
+    }
+  (s.tmp || []).forEach((t) => { const rs = t && t.id != null && cr(t.id) && s.z.battle.includes(t.id) ? tmpRacesFB(t.text) : []; if (rs.length) hits.push([t.id, rs, []]); });
+  hits.forEach((h) => put(...h));
+}
+// parseSentence の追加：クロスギアをコストを支払わずにクロスする（装刃 レオ・インパクト・炎水剣オンセン・サバキ・クイック・ディフェンス）
+export function extraFB(s) {
+  if (/^(?:コストを支払わずに、?)?(?:バトルゾーンにある)?自分の(?:他の)?クリーチャー1体に、?(?:コストを支払わずに、?)?(?:これを|このクロスギアを)?クロスしてもよい。?$/.test(s) || /^(?:これ|このクロスギア)をコストを支払わずに自分の(?:他の)?クリーチャー(?:1体)?にクロスしてもよい。?$/.test(s)) return [{ k: "crossto" }];
+  if (/^このクリーチャーを山札に戻し、シャッフルする。?$/.test(s)) return [{ k: "self", to: "deck", bottom: false, may: false }, { k: "shuffle" }]; // 龍炎凰インフィニティ・フェニックス
+  return null;
+}
+// 「タップされていない〜を攻撃できる」：クロスギア・ウエポンの文（equip）・このターンの効果の文（tmp）が、相手のクリーチャー oc に効くか
+export function untapAtkFB(text, oc, kind) {
+  for (const l of N(text).split(/\n|。/)) {
+    if (kind === "equip" && !/^これを(?:クロス|装備)した(?:クリーチャー)は/.test(l.trim())) continue;
+    const m = l.match(/(?:タップされていない|アンタップしている|アンタップされている|タップしていない)([^、。]{1,24}?)を攻撃できる/);
+    if (!m) continue;
+    const f = parseFilter(m[1].replace(/^相手の/, ""));
+    if (!f.loose && matchFilter(f, oc, "battle")) return true;
+  }
+  return false;
+}
+// 「このクリーチャーが攻撃できる時、〜してもよい」（死神戦鬼ベル・ヘル・デ・バラン）：メテオバーンの「攻撃できる時」と同じボタンで使う
+export function atkAbleFB(card) {
+  const l = linesOf(card).find((x) => /^このクリーチャーが攻撃できる時、/.test(x));
+  return l ? { self: true, text: l.replace("攻撃できる時、", "攻撃する時、") } : null;
+}
+// 「相手のシールドをブレイクする時、〜見せる。その中のカード1枚よりコストが小さい〜を1体、〜から出してもよい。その後、ブレイクする」→ { from, f }
+export function showBrkFB(card) {
+  const m = N(card && card.e).match(/相手はかわりにそのシールドをすべてのプレイヤーに見せる。(?:そのシールドの|その)中のカード1枚よりコストが小さい、?(.+?)を1体、自分の(手札|超次元ゾーン)からバトルゾーンに出してもよい/);
+  if (!m) return null;
+  const f = parseFilter(m[1]);
+  return f.loose ? null : { from: m[2] === "手札" ? "hand" : "hyper", f, w: m[1] };
+}
+// 見せたシールドごとの一番大きいコスト costs → シールド1つにつき1組の手順
+export function showBrkStepsFB(card, costs) {
+  const r = showBrkFB(card);
+  return r ? costs.filter((k) => k > 0).map((k) => [{ k: "pick", from: r.from, n: 1, upTo: false, may: true, to: "battle", bottom: false, tap: false, f: { ...r.f, max: k - 1 }, cond: `コスト${k - 1}以下の${r.w}（見せたシールドのカードよりコストが小さい）` }]) : [];
 }

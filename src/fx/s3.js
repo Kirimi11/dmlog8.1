@@ -24,7 +24,7 @@ const CIVS = ["光", "水", "闇", "火", "自然"];
 
 // ---- 対象の言葉 → 条件（「AとB」「A、B」はどれか。《名前》は守る）。読めなければ null ----
 export function s3Filter(w0) {
-  let w = N(w0).replace(/^、/, "").replace(/クリーチャーでない/g, "クリーチャーではない").replace(/すべて$/, "").trim();
+  let w = N(w0).replace(/^、/, "").replace(/無色(?=クリーチャー$|カード$)/, "無色の") /* 全カード点検 fb：前は「無色」が落ちて、どのクリーチャーも数えた（神託のサトリ 最澄） */.replace(/クリーチャーでない/g, "クリーチャーではない").replace(/すべて$/, "").trim();
   if (!w) return { all: true, parts: [], test: () => true };
   const names = [];
   w = w.replace(/《[^》]*》/g, (m) => (names.push(m), `§${names.length - 1}§`));

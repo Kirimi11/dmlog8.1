@@ -42,7 +42,7 @@ export function sentsS7(card, noSpell) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f || !f.e) continue;
     if (noSpell && f !== card && /呪文/.test(f.t || "")) continue;
-    let t = nk(f.e);
+    let t = nk(f.e).replace(/\((H|M|E|K|W|B)\)\s*\(\1・ソウル\)クリーチャー/g, "「$1・ソウル」を持つクリーチャー"); // 全カード点検 fb：霊騎ペンデラモン（前は自分の他のクリーチャーすべてが選ばれなかった）
     for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)|（[^（）]*）/g, "");
     for (const l0 of t.split("\n")) {
       const l = s7LineFB(l0.replace(/^\s*[■●▶]\s*/, "").replace(/\s+/g, "")) // 全カード点検 fb
