@@ -399,6 +399,42 @@ for (const n of names) {
     if (/バトルゾーンを離れる時、その下に重ねたカードをすべて自分の手札に加える/.test(tx)) { await reset(card, "battle", { under: base.deck.slice(0, 2) }); const u = base.deck.slice(0, 2); await runFx("点検：手札に戻す", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "点検" }], X); r.t.rUnder = u.map(zn).join(",") + "|" + btns().join(","); }
     if (/自分の山札の最後の1枚を引く時、かわりに/.test(tx)) { await reset(card, "battle", null); S().change("点検：山札を1枚に、墓地に呪文", (s2) => { const keep = s2.z.deck.slice(0, 1); s2.z.grave.push(...s2.z.deck.slice(1)); s2.z.deck = keep; s2.z.grave.push(spellId); s2.z.hand = s2.z.hand.filter((b) => b !== spellId); }); await tick(100); S().queue([S().mkEff(base.battle[1], "点検：引く", [{ k: "draw", n: 1, may: false, upTo: false }])]); await tick(600); r.t.rLast = "deck" + S().live.current.z.deck.length + "|" + btns().join(","); }
   }
+  // 12-24 夜：手札・墓地・マナ・山札・引くの細かい動き（効果の手順で動かす）。ONLY=misc
+  if (ONLY === "misc") {
+    const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）|\([^()]*\)/g, "").replace(/^[^、。]{1,14}[：:−-]/, "").trim()).filter((l) => !/かわりに/.test(l));
+    const nmL = (re) => ls.filter((l) => re.test(l)).length;
+    const fxRun = async (name, steps, pickId) => { S().queue([S().mkEff(base.battle[1], name, steps)]); for (let i = 0; i < 10; i++) { await tick(80); const f = S().fxRef.current; const st = f && f.steps && f.steps[f.i]; if (st && st.k === "pick" && f.name === name) { await act(async () => { S().fxDo([pickId]); await sleep(20); }); break; } if (!f) break; } await tick(300); };
+    const zoneOfX = () => { const l = ls.join("\n"); const m = l.match(/このクリーチャーを(?:自分の)?(墓地|手札|超次元ゾーン|マナゾーン)(?:または(?:手札|墓地))?から/); return m ? { 墓地: "grave", 手札: "hand", 超次元ゾーン: "hyper", マナゾーン: "mana" }[m[1]] : "battle"; };
+    const T = [
+      ["mDisc", /(?:^|、)(?:各ターン(?:に1度)?、?(?:はじめて)?)?自分(?:が|の)?手札を(?:\d+枚)?捨てた時/, async () => fxRun("点検：手札を捨てる", [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], hcr)],
+      ["mSelfDisc", /(?:^|、)このクリーチャーが(?:自分の)?手札から捨てられた時/, async () => fxRun("点検：手札を捨てる", [{ k: "pick", from: "hand", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], X), "hand"],
+      ["mDraw", /(?:^|、)自分のターンに自分がカードを引いた時|ターン最初のドロー以外で自分がカードを引いた時/, async () => { S().queue([S().mkEff(base.battle[1], "点検：引く", [{ k: "draw", n: 1, may: false, upTo: false }])]); await tick(400); }],
+      ["mStartDraw", /(?:^|、)(?:自分のターン中、最初の|自分のターンに、1枚目の|プレイヤーがターンのはじめに|いずれかのプレイヤーが自身のターンに最初の)カードを引いた時/, async () => { const h0 = S().live.current.z.hand.length; S().nextTurn(); await tick(2000); r.ntd = [h0, S().live.current.z.hand.length, S().live.current.turn, S().hist.entries.slice(-4).map((e) => e.label.slice(0, 30))]; }],
+      ["mMill", /(?:^|、)いずれかの墓地にカードが置かれた時|(?:^|、)カードを自分の墓地に置いた時/, async () => { S().queue([S().mkEff(base.battle[1], "点検：墓地へ", [{ k: "top", n: 1, up: false, tap: false, to: "grave", may: false }])]); await tick(400); }],
+      ["mShGrave", /(?:^|、)自分の墓地にシールドが置かれた時/, async () => fxRun("点検：シールドを墓地へ", [{ k: "pick", from: "shield", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], base.shield[0])],
+      ["mReani", /(?:^|、)カードが自分の墓地からバトルゾーンに置かれた時|(?:^|、)カードを自分の墓地からバトルゾーンに出した時|はじめてカードが自分の墓地から離れた時/, async () => { S().change("点検：墓地に1体", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.grave.push(hcr); }); await tick(100); await fxRun("点検：墓地から出す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "battle", bottom: false, tap: false, f: {}, cond: "点検" }], hcr); }],
+      ["mGyAny", /(?:^|、)自分の他のクリーチャーがどこからでも墓地に置かれた時|(?:^|、)このクリーチャーが、?どこからでも墓地に置かれた時/, async () => fxRun("点検：破壊", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], ls.some((l) => /このクリーチャーが、?どこからでも墓地/.test(l)) ? X : base.battle[0])],
+      ["mManaAny", /(?:^|、)いずれかのプレイヤーが自身のマナゾーンにカードを置いた時|(?:^|、)カードが、?その持ち主の手札以外のゾーンからマナゾーンに置かれた時/, async () => { S().queue([S().mkEff(base.battle[1], "点検：マナへ", [{ k: "top", n: 1, up: false, tap: false, to: "mana", may: false }])]); await tick(400); }],
+      ["mXgEnt", /(?:^|、)(?:自分の)?クロスギアを(?:バトルゾーンに出した|ジェネレートした)時|(?:^|、)(?:自分の|この)クロスギアが出た時/, null],
+      ["mCastle", /(?:^|、)自分の城をシールドゾーンに置いた時/, null],
+      ["mAuraOff", /(?:^|、)このオーラがバトルゾーンから自分の墓地に置かれた時|(?:^|、|。)これを付けたクリーチャーがバトルゾーンを離れた時/, null],
+      ["mGyHand", /(?:^|、)カードを自分の墓地から手札に戻した時/, async () => fxRun("点検：墓地から戻す", [{ k: "pick", from: "grave", n: 1, upTo: false, may: false, to: "hand", f: {}, cond: "点検" }], base.grave[0])],
+      ["mXTap", /(?:^|、)これを装備したクリーチャーが各ターンはじめてタップした時/, null],
+      ["mSumHand", /(?:^|、)クリーチャーが自分の手札から召喚によって出た時/, null],
+      ["mDragEnt", /(?:^|、)自分のドラグハートを(?:バトルゾーンに)?出した時/, async () => { HCRC = withText("不滅槍 パーフェクト"); }],
+    ];
+    for (const [key, re, fn, z0] of T) {
+      const n0 = nmL(re); if (!n0) continue;
+      // 12-24 夜：クロスギア・城・オーラ（付ける・外す）
+      if (key === "mXgEnt") { const self = /クロスギア/.test(card.t || ""); HCRC = self ? null : withText("イモータル・ブレード"); await tryT(key, self ? "hand" : zoneOfX(), null, () => S().queue(S().selfPutOut(self ? X : hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }
+      if (key === "mCastle") { HCRC = withText("ハッスル・キャッスル"); await tryT(key, zoneOfX(), null, () => S().change("点検：城で要塞化", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.battle.push(hcr); s2.cards[hcr] = { ...s2.cards[hcr], fort: base.shield[0] }; }), null, null, "*", n0); HCRC = null; continue; }
+      if (key === "mXTap") { await tryT(key, "battle", null, () => S().attack(base.battle[0], "player"), { cross: base.battle[0] }, null, "*", n0); continue; }
+      if (key === "mSumHand") { await tryT(key, "battle", null, () => S().useCard(hcr, "battle", "creature"), null, null, "*", n0); continue; }
+      if (key === "mAuraOff") { await tryT(key, "battle", null, () => {}, { aura: base.battle[1] }, async () => { await fxRun("点検：破壊", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], base.battle[1]); }, "*", n0); continue; }
+      if (key === "mDragEnt") { HCRC = withText("不滅槍 パーフェクト"); await tryT(key, zoneOfX(), null, () => S().queue(S().selfPutOut(hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }
+      await tryT(key, z0 || zoneOfX(), null, () => {}, null, async () => { await fn(); }, "*", n0);
+    }
+  }
   if (ONLY === "rest") {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, ""));
     const nm = (re) => ls.filter((l) => re.test(l) && !/かわりに/.test(l)).length;

@@ -5810,7 +5810,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         return false;
       }
     })();
-    const later2 = later || oppStartFx || s5Pre || (opt.auto && !noDraw && (live.current.zoroBack || []).length > 0); // 担当 turnwait：ゾロ・ア・スタートで出すクリーチャーの「出た時」も、ドローの前
+    // 12-24 tsweep：ドローを置き換える・ドローに合わせて働くカード（結晶龍 プロタゴニスト・サイバー・O・ホーリー・2枚引く・アストラル・メデューサ・愛恋妖精ミルメル／ミルメルの地版）があれば、ドローは drawNow で（前はターンのはじめの効果がない時、ここで直に引いて、それらが働かなかった）
+    const DRX = /引く時、|引くとき、|ターンのはじめにカードを引いた時|自身のターンに最初のカードを引いた時/;
+    const drawSp = opt.auto && !noDraw && (live.current.z.battle.some((b) => { const c = live.current.cards[b]; return c && c.up && c.c && !sIg(c) && DRX.test(String(c.c.e || "").normalize("NFKC")); }) || (vs && oppSnapRef.current && cardDb ? (oppSnapRef.current.battle || []).some((o) => o && o.n && !o.sl && findCard(cardDb, o.n) && /ターンのはじめにカードを引いた時|自身のターンに最初のカードを引いた時/.test(String(findCard(cardDb, o.n).e || "").normalize("NFKC"))) : false));
+    const later2 = later || oppStartFx || s5Pre || drawSp || (opt.auto && !noDraw && (live.current.zoroBack || []).length > 0); // 担当 turnwait：ゾロ・ア・スタートで出すクリーチャーの「出た時」も、ドローの前
     oeWaitRef.current = false; // 担当 turnwait：相手のターンの終わりの効果は済んだ
     startPhRef.current = !!later2; // 担当 turnwait：ドローまでに相手へ送る効果は、相手の処理が終わるのを待つ
     const gyakuNow = st.gyaku && st.gyaku.length ? st.gyaku : null;
@@ -11601,7 +11604,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (opt.auto && a.act === "tap" && a.payLabel)
       chosen.forEach((m) => {
         const c = s0.cards[m];
-        const mm = c && c.c && String(c.c.e || "").normalize("NFKC").match(new RegExp(`(?:^|\\n)「${a.payLabel}」能力を使ってこのクリーチャーをタップした時、([^\\n]+)`));
+        const mm = c && c.c && cleanText(c.c.e || "").match(new RegExp(`(?:^|\\n)「${a.payLabel}」能力を使ってこのクリーチャーをタップした時、([^\\n]+)`));
         if (mm) queue([mkEff(m, c.n, parseBody(mm[1]).map((y) => ({ ...y, src: m })), "mugentap")]);
       });
     setAltUse(null);

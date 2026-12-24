@@ -64,6 +64,19 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
   try { fs.unlinkSync(res + "6"); } catch { /* なし */ }
   for (const f of ["4", "5", "5.log"]) try { fs.unlinkSync(res + f); } catch { /* なし */ }
 }
+// 12-24 夜：ドローに合わせて働くカード・城・ムゲンクライム（ONLY=misc）
+{
+  const NM = ["Dの牢閣 メメント守神宮", "愛恋妖精ミルメル", "T2・オガプー", "霊神ゴウ", "銀河剣 プロトハート", "邪帝遺跡 ボアロパゴス", "ρρ ブロロッコ"];
+  spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: NM.join(","), OUT: res + "6", ONLY: "misc", LOGS: "1" }, timeout: 200000 });
+  const rows = fs.existsSync(res + "6") ? fs.readFileSync(res + "6", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const g = (n) => rows.find((x) => x.n === n) || { t: {}, log: {} };
+  ok(g("愛恋妖精ミルメル").t.mStartDraw === 1, "愛恋妖精ミルメル：ターンのはじめのドローで働く（前はターンのはじめの効果がない時、直に引いて働かなかった）");
+  ok(g("Dの牢閣 メメント守神宮").t.mStartDraw === 1, "Dの牢閣 メメント守神宮：自分のターンの最初のドローで Dスイッチを使える");
+  ok(g("T2・オガプー").t.mCastle === 1, "T2・オガプー：城で要塞化した時（城をシールドゾーンに置いた時）が働く");
+  ok(g("霊神ゴウ").t.mGyHand === 1 && g("銀河剣 プロトハート").t.mXTap === 1 && g("邪帝遺跡 ボアロパゴス").t.mSumHand === 1, "霊神ゴウ・銀河剣 プロトハート・邪帝遺跡 ボアロパゴス");
+  ok(/\/mana$/.test(g("ρρ ブロロッコ").log.mAuraOff_z || ""), "ρρ ブロロッコ：付けたクリーチャーが破壊されたら、マナゾーンへ");
+  try { fs.unlinkSync(res + "6"); } catch { /* なし */ }
+}
 for (const f of [out, res]) try { fs.unlinkSync(f); } catch { /* なし */ }
 console.log(ng ? `${ng} NG` : "ALL OK");
 process.exit(ng ? 1 : 0);
