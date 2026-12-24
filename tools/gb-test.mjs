@@ -1,11 +1,12 @@
 // 全カード点検 gb（12-24：B2 の束・2回目）のテスト（node tools/gb-test.mjs）
 import fs from "node:fs";
 import * as G from "../src/fx/gb.js";
-import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, altAbilities, staticBuffs, effectsOf, attackAbilities, playerRestrictions, restrictRules } from "../src/effects.js";
+import { parseFilter, parseBody, reducersOf, cleanText, evoInfo, evoMatch, altAbilities, staticBuffs, effectsOf, attackAbilities, playerRestrictions, restrictRules } from "../src/effects.js";
 import { strigGiveP1, teamAtkBanP1 } from "../src/fx/p1.js";
 import { s3OppBuffs } from "../src/fx/s3.js";
 import { s7CondAll, s7Repl, s7Rules } from "../src/fx/s7.js";
 import { s4Repl, s4CostText } from "../src/fx/s4.js";
+import { evoEnough, evoCanAdd, evoCanMeet } from "../src/fx/evozone.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -85,6 +86,11 @@ ok(JSON.stringify(s7Repl(F("大神砕オーガ"))[1].f.soul) === '["K","W"]', "�
 ok(s4Repl(F("獅子舞妖精ミエゾウ")).every((r) => r.f.soul) && s7Rules(F("蒼月の守護者グーゼ・ノース")).some((r) => r.k === "stay" && r.x.f.soul), "ソウルを見る");
 ok(attackAbilities(F("トンギヌスの槍"))[0].f.words.join().includes("エグザイル"), "トンギヌス：エグザイル");
 { const x = teamAtkBanP1(F("ボルシャック・ドラゴン"), [F("スベンガリィ・クロウラー")]); ok(x && x.creature && !x.player && !restrictRules(playerRestrictions(F("スベンガリィ・クロウラー"))[0].text).length, "クロウラー：クリーチャーだけ攻撃できない"); }
+// B2-06
+{ const i = evoInfo(F("闘流星ナイトスクリーマー")), k = (n) => ({ z: "battle", c: F(n) }), f = k("凶戦士ブレイズ・クロー"), y = k("ブラッディ・イヤリング");
+  ok(i.n === 2 && evoEnough(i, 2, [f, y]) && !evoEnough(i, 2, [f, f]) && !evoEnough(i, 1, [f]) && !evoCanAdd(i, [y], y) && evoCanAdd(i, [y], f) && evoCanMeet(i, [y, y, f]) && !evoCanMeet(i, [y, y]), "進化V：1体ずつ"); }
+ok(evoMatch(evoInfo(F("無限の聖霊王アルカイザム")), F("閃光の守護者ホーリー")), "アルカイザム：ブロッカー");
+{ const r = { kws: new Set() }; G.addKwsGB(r, ["パワーアタッカー+1000"], 3, true); G.addKwsGB(r, ["パワーアタッカー+3000", "スレイヤー"]); G.addKwsGB(r, ["W・ブレイカー"], 0, true); ok(r.paGB === 6000 && r.kws.has("スレイヤー") && !r.kws.has("W・ブレイカー"), "パワーアタッカーの足し算"); }
 //ADD
 console.log(ng ? `NG ${ng}件` : "OK gb-test");
 process.exit(ng ? 1 : 0);

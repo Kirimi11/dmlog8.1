@@ -4,6 +4,7 @@
 // ・upTo：「3体まで」＝1〜n体（超神龍バリアント・バデス）
 // ・山札進化は「効果で出す」ときも山札の上を進化元にする（総合ルール 801.1：有効な進化元に重ねて出す。進化元がなければ出せない）
 
+import { evoMatch } from "../effects.js";
 export const EVO_ZONE = { バトルゾーン: "battle", 墓地: "grave", マナゾーン: "mana", マナ: "mana", 手札: "hand", シールドゾーン: "shield", シールド: "shield" };
 
 // 進化元を選べるゾーンの一覧
@@ -42,10 +43,16 @@ export function evoEnough(info, n, picks) {
 }
 const costN = (c) => { const v = parseInt(String((c && c.k) != null ? c.k : "").replace(/[^\d]/g, ""), 10); return Number.isFinite(v) ? v : 0; };
 const civsN = (c) => [c, ...((c && c.b) || [])].flatMap((f) => (f && Array.isArray(f.c) ? f.c : []));
+// 全カード点検 gb：「A 1体と B 1体」：選んだもの（2体まで）を A と B に1体ずつ割り当てられるか
+const pairFit = (info, ps) => {
+  const h = (p, i) => evoMatch({ alts: info.pair[i], cn: info.cn }, p.c);
+  return ps.length === 1 ? h(ps[0], 0) || h(ps[0], 1) : ps.length === 2 && ((h(ps[0], 0) && h(ps[1], 1)) || (h(ps[0], 1) && h(ps[1], 0)));
+};
 // 選んだ進化元が、数のほかの決まり（Ω：各ゾーンから1体ずつ・コストの合計・文明が揃う・進化元のカードの枚数）を満たすか
 export function evoRuleOk(info, picks) {
   if (!info) return false;
   const ps = picks || [];
+  if (info.pair && !(ps.length === 2 && pairFit(info, ps))) return false;
   if (info.each) {
     const zs = ps.map((p) => p.z);
     if (new Set(zs).size !== zs.length || !evoZones(info).every((z) => zs.includes(z))) return false;
@@ -61,6 +68,7 @@ export function evoCanAdd(info, picks, p) {
   const ps = picks || [];
   if (!info.many && ps.length >= info.n) return false;
   if (info.each && p && ps.some((q) => q.z === p.z)) return false;
+  if (info.pair && p && !pairFit(info, [...ps, p])) return false;
   return true;
 }
 // 条件に合う候補（[{ z, c, under }]）から、決まりを満たす選び方があるか（CPU が出せるか・召喚する前に見る）
@@ -70,6 +78,7 @@ export function evoCanMeet(info, cands) {
   const need = info.many ? info.n || 1 : info.upTo ? 1 : info.n;
   if (cs.length < need) return false;
   if (info.each) return evoZones(info).every((z) => cs.some((p) => p.z === z));
+  if (info.pair) return cs.some((a, i) => cs.some((b, j) => i !== j && pairFit(info, [a, b])));
   return evoRuleOk({ ...info, each: false }, cs);
 }
 // 画面に出す決まりの説明（なければ ""）
@@ -77,6 +86,7 @@ export function evoRuleText(info) {
   if (!info) return "";
   const out = [];
   if (info.each) out.push(`${evoZones(info).map((z) => ({ battle: "バトルゾーン", grave: "墓地", mana: "マナゾーン", hand: "手札", shield: "シールドゾーン" })[z] || z).join("・")}から1体ずつ`);
+  if (info.pair) out.push("1体ずつ");
   if (info.costSum) out.push(`コストの合計が${info.costSum}以上`);
   if (info.civSet) out.push(`${info.civSet.join("・")}がすべて揃う`);
   if (info.underMin) out.push(`進化元のカードが${info.underMin}枚以上`);
@@ -144,6 +154,11 @@ function evoMore(info, card, alts) {
   let out = info;
   let c = String(out.cond || "");
   const re = (cond, x) => ({ ...out, ...x, cond, alts: alts ? alts(cond) : out.alts });
+  if (/を持つ自分のクリーチャー$/.test(c)) (c = c.replace("を持つ自分のクリーチャー", "を持つクリーチャー")), (out = re(c, {})); // 全カード点検 gb：無限の聖霊王アルカイザム（どれにも重ねられなかった）
+  { // 全カード点検 gb：進化V「A 1体と B 1体（を重ねた上に置く）」（星狼凰マスター・オブ・デスティニー・暗黒凰ゼロ・フェニックスなど13枚。前は A 1体だけの上に出せた）
+    const pm = String((card && card.e) || "").normalize("NFKC").match(/(?:^|\n)\s*進化V\s*[:：−\-―]\s*(?:自分の)?([^\n、。]+?)1体と(?:自分の)?([^\n、。]+?)1体(?:を重ねた上|の上)/);
+    if (pm && info.name === "進化V" && alts) return { ...out, n: 2, cond: `${pm[1]}と${pm[2]}`, alts: [...alts(pm[1]), ...alts(pm[2])], pair: [alts(pm[1]), alts(pm[2])] };
+  }
   if (/^、/.test(c)) (c = c.replace(/^、+/, "")), (out = re(c, {}));
   const im = c.match(/^(進化ではない、?)?(.+?)いずれかの(?:クリーチャー)?$/);
   if (im) {

@@ -199,3 +199,17 @@ export function untouchGB(card, src, self) {
   for (const l of TX(src).split("\n")) { const m = l.trim().match(/^自分の([^、。「」]{2,30}?)は攻撃もブロックもされず、/); if (m) { const f = parseFilter(m[1]); if (!f.loose && matchFilter(f, card, "battle")) return true; } }
   return false;
 }
+
+// 常在の効果で得る能力を足す（r：boardStats の1体分、k：「1体につき」の数、per：数で決まるか）。
+// 数が0なら付かない。「パワーアタッカー+N」は数の分・カードごとに足し合わせ、合計を r.paGB に、表示に使った文字を r.paSt に入れる（SoloPlay の battleMods で使う）
+export function addKwsGB(r, kws, k = 1, per = false) {
+  if (per && !(k > 0)) return;
+  (kws || []).forEach((x) => {
+    const m = String(x).normalize("NFKC").match(/^パワーアタッカー\s*\+(\d+)$/);
+    if (!m) return r.kws.add(x);
+    const n = +m[1] * (per ? k : 1), t = `パワーアタッカー+${n}`;
+    r.paGB = (r.paGB || 0) + n;
+    r.paSt = [...(r.paSt || []), t];
+    r.kws.add(t);
+  });
+}
