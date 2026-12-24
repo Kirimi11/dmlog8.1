@@ -1073,11 +1073,12 @@ function vsSnapOf(st, hist, dn = "", room = {}) {
 }
 
 // 「相手のクリーチャーが出た時、そのターン、そのクリーチャー（相手のクリーチャーすべて）は攻撃できない」
-const isNoAtkStep = (y) => !!y && ((y.k === "grant" && y.target === "last" && /^(?:この|その)ターン、そのクリーチャーは攻撃できない$/.test(y.text || "")) || (y.k === "restrict" && y.who === "opp" && /^(?:この|その)ターン、相手のクリーチャーはすべて攻撃できない$/.test(y.text || "")));
+const isNoAtkStep = (y) => !!y && ((y.k === "grant" && y.target === "last" && /^(?:(?:この|その)ターン|次の自分のターンのはじめまで)、そのクリーチャーは攻撃(?:もブロックも)?できない$/.test(y.text || "")) || (y.k === "restrict" && y.who === "opp" && /^(?:この|その)ターン、相手のクリーチャーはすべて攻撃できない$/.test(y.text || "")));
 const noAtkOnEnter = (c) => {
   const r = c ? effectsOf(c, "oppenter") : null;
   const y = r && (r.steps || []).find(isNoAtkStep);
-  return y ? (y.k === "restrict" ? "all" : "one") : "";
+  // 担当 tsweep（12-24）：「次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない」（銀河竜 ゴルファンタジスタ）も出る側で決める
+  return y ? (y.k === "restrict" ? "all" : /^次の自分のターンのはじめまで/.test(y.text || "") ? (/ブロック/.test(y.text) ? "nextblk" : "next") : "one") : "";
 };
 export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsChange = null, onSoloTurn = null, onRecord = null, deckName = "", deckId = "", deckChoices = null, onPickDeck = null, onExit = null, deckVer = "", onEditDeck = null, cpu = null, cpuStart = false, deckStyles = null, boot = null }) {
   const P = palette();
@@ -4764,8 +4765,12 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const na = noAtkOnEnter(w.c);
         if (!na) continue;
         if (na === "all") s.noAtkAll = s.turn;
-        else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
-        s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、このターン、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃できない`];
+        else if (na === "next" || na === "nextblk") {
+          // 書いた人（相手）の次のターンのはじめまで：自分のターンに出たらこのターンの攻撃だけ、相手のターンに出たらそのターンのブロックと次の自分のターンの攻撃
+          const myNow = !vs || vsTurnRef.current !== "opp";
+          s.cards[id] = { ...s.cards[id], noAtkT: myNow ? s.turn : s.turn + 1, ...(na === "nextblk" && !myNow ? { noBlkT: s.turn } : {}) };
+        } else s.cards[id] = { ...s.cards[id], noAtkT: s.turn };
+        s.exlMsg = [...(s.exlMsg || []), `相手の《${w.n}》の効果で、${na === "next" || na === "nextblk" ? "相手の次のターンのはじめまで" : "このターン"}、${na === "all" ? "自分のクリーチャーはすべて" : `《${s.cards[id].n}》は`}攻撃${na === "nextblk" ? "もブロックも" : ""}できない`];
       }
       const cip0 = effectsOf(s.cards[id].c, "creature");
       const frx = effectsOf(s.cards[id].c, "frev"); // 担当 frev：「極限ファイナル革命：このクリーチャーが出た時」も「このクリーチャーが出た時」で始まる能力（キーワードは飛ばす。地封龍 ギャイアの公式Q&A 3075・1694）
@@ -14912,7 +14917,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   // 担当 tsweep（2026-12-24）：全カードの誘発の点検（tools/sweep/）。window.__dmlogSweepOn のときだけ、エンジンの部品を外から呼べるようにする
   useEffect(() => {
     if (typeof window === "undefined" || !window.__dmlogSweepOn) return;
-    const o = { live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef };
+    const o = { live, change, useCard, attack, nextTurn, endTurn, draw, toggleTap, queue, effFor, abilParts, mkEff, fxRef, setF, fxDo, fxStop, setHist, selfPutOut, trigDecl, markGrant, onceRef, pendRef, clearUI: () => { setTrigAsk(null); setEvo(null); setPay(null); setUseChoice(null); setAltPick(null); setSeeView(null); setHyPick(null); setVsPick(null); setLoopHit(null); setStackFor(null); setSel(null); setPile(null); } , vs, vsTurn, vsPhase, oppSnap, vsSend, vsRecv, vsTurnRef, setVsReady, startFx, hist, auraAttach, allyOnceRef, useAtk, frRef };
     window.__dmlogSweep = o; (window.__dmlogSweepBy || (window.__dmlogSweepBy = {}))[deckName || "solo"] = o;
   });
   const fxDo = (ids, cnt, f0) => {

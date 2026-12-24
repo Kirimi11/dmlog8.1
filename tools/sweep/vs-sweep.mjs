@@ -128,8 +128,25 @@ const T = [
   ["oSpell", /相手が呪文を唱えた時|相手が(?:クリーチャーを召喚した時)?または呪文を唱えた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("hand", SPL); }); await tick(300); return { ...{}, go: () => { SA().useCard(SA().live.current.z.hand[0], "grave", "spell"); } }; }],
   ["oDraw", /相手が(?:カードを)?引いた時|相手がカードを引くたび/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, () => {}); await tick(300); return { ...{}, go: () => { SA().draw(1); } }; }],
   ["bpow", /バトルしている相手(?:の)?クリーチャーのパワーを/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); }); await fresh(SB, (p) => { p("battle", MID, { tap: true }); }); const b = await waitSnap(SA, MID); return { ...{}, go: () => { SA().attack(X, "creature", Math.max(0, b.findIndex((x) => x && x.n === MID))); } }; }],
+  ["oBatW", /自分の(?:他の)?[^、。「」]{1,16}?が(?:攻撃して、?)?バトル(?:に勝った|する)時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, (p) => { p("battle", W, { tap: true }); }); const b = await waitSnap(SA, W); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { ...{}, go: () => { SA().attack(a0, "creature", Math.max(0, b.findIndex((x) => x && x.n === W))); } }; }],
+  ["oBatL", /自分の(?:他の)?[^、。「」]{1,16}?が(?:攻撃して、?)?バトル(?:に負けた|する)時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, (p) => { p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { ...{}, go: () => { SA().attack(a0, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
+  ["oUnblk", /自分の(?:他の)?[^、。「」]{1,16}?が(?:相手プレイヤーを)?攻撃して、?ブロックされなかった時|自分の(?:他の)?[^、。「」]{1,16}?が(?:相手の)?シールドをブレイクした時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, () => {}); await tick(300); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { ...{}, go: () => { SA().attack(a0, "player"); } }; }],
+  ["oBlocked", /自分の(?:他の)?[^、。「」]{1,16}?が(?:攻撃して、?)?ブロックされた時/, "A", async () => { await fresh(SA, (p) => { p("battle", "__X"); p("battle", SUBA); }); await fresh(SB, (p) => { p("battle", BLK); }); await waitSnap(SA, BLK); const a0 = SA().live.current.z.battle.find((x) => x !== X); return { block: BLK, go: () => { SA().attack(a0, "player"); } }; }],
+  ["oAtkd", /自分の(?:他の)?[^、。「」]{1,16}?が攻撃された時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); p("battle", SUBA, { tap: true }); }); await fresh(SA, (p) => { p("battle", BIG); }); const b = await waitSnap(SA, SUBA); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === SUBA))); } }; }],
   ["oDes", /相手のクリーチャーが破壊された時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("battle", ATK); p("battle", W); }); await fresh(SB, (p) => { p("battle", "__X"); p("battle", BIG, { tap: true }); }); const b = await waitSnap(SA, BIG); const a = SA().live.current.z.battle[0]; return { ...{}, go: () => { SA().attack(a, "creature", Math.max(0, b.findIndex((x) => x && x.n === BIG))); } }; }],
 ];
+// 担当 tsweep（12-24・主語がほかのクリーチャー）：「自分の（他の）〜が攻撃して〜時」などは、主語に合う文のないクリーチャーを攻撃役にする
+const CIVS = ["光", "水", "闇", "火", "自然"];
+const subjOf = (ls) => { for (const l of ls) { const m = l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:相手プレイヤーを)?(?:攻撃して、?)?(?:バトルに勝った|バトルに負けた|バトルする|ブロックされた|ブロックされなかった|シールドをブレイクした|攻撃された)時/); if (m) return m[1]; } return null; };
+const pickSub = (word, minP) => {
+  const w0 = String(word || "クリーチャー").replace(/・クリーチャー$/, "");
+  const civ = CIVS.find((v) => new RegExp(`^${v}の(?:クリーチャー)?$`).test(w0));
+  const cm = w0.match(/^(コスト|パワー)(\d+)以上のクリーチャー$/);
+  const fit = (c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b && +(c.p || 0) >= minP && (cm ? +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2] : w0 === "クリーチャー" ? true : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
+  const hits = list.filter(fit);
+  return (hits.find((c) => !String((texts[c.n] || [""])[0]).trim()) || hits.find((c) => !/時、|攻撃できない|ブロッカー/.test(String((texts[c.n] || [""])[0]))) || {}).n || null;
+};
+let SUBA = null;
 const names = process.env.NAMESFILE ? JSON.parse(fs.readFileSync(process.env.NAMESFILE, "utf8")) : String(process.env.NAMES || "").split(",").filter(Boolean);
 const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || names.length);
 const out = fs.createWriteStream(process.env.OUT || "/tmp/vs-out.jsonl");
@@ -137,9 +154,12 @@ const t0 = Date.now();
 for (const n of names.slice(FROM, TO)) {
   CUR = n; const card = withText(n); if (!card) continue;
   const ls = lines(card); const r = { n, t: {}, e: {} };
+  { const sw = subjOf(ls.map((l) => l.replace(/^[^、。]{1,12}[：−-]/, ""))); SUBA = sw ? pickSub(sw, 1000) : null; if (sw && !SUBA) r.t.subj = "nofit"; }
   for (const [key, rx, side, run] of T) {
     const ex = ls.filter((l) => rx.test(l) && !/かわりに/.test(l)).length; if (!ex) continue;
     if (key === "block" && !/ブロッカー/.test(ls.join("\n"))) { r.t[key] = "noblocker"; continue; }
+    if (/^o(?:BatW|BatL|Unblk|Blocked|Atkd)$/.test(key) && !SUBA) continue;
+    if (process.env.ONLYO && !/^o(?:BatW|BatL|Unblk|Blocked|Atkd)$/.test(key)) continue;
     X = `x${++XN}`;
     // fresh の "__X" をこのカードにする
     const S0 = side === "A" ? SA : SB;

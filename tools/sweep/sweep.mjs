@@ -72,7 +72,9 @@ const pickFill = (word) => {
   const cand = list.filter((c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b);
   const civ = CIVS.find((v) => new RegExp(`^${v}の(?:クリーチャー)?$`).test(w0));
   const cm = w0.match(/^(コスト|パワー)(\d+)以上のクリーチャー$/);
-  const fit = (c) => (cm ? +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2] : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
+  const orc = w0.match(/^((?:光|水|闇|火|自然)(?:または(?:光|水|闇|火|自然))+)の(?:クリーチャー)?$/); // 「光または水のクリーチャー」
+  const orv = orc ? CIVS.filter((v) => orc[1].includes(v)) : null;
+  const fit = (c) => (orv ? (c.c || []).length === 1 && orv.includes(c.c[0]) : cm ? +((cm[1] === "コスト" ? c.k : c.p) || 0) >= +cm[2] : w0 === "多色クリーチャー" ? (c.c || []).length > 1 : civ ? (c.c || []).length === 1 && c.c[0] === civ : (c.r || []).some((r) => r.includes(w0)));
   const hits = cand.filter(fit);
   const plain = hits.filter((c) => !String((texts[c.n] || [""])[0]).trim());
   const c = plain[0] || hits.find((c) => !/出た時|破壊|攻撃する時|離れた時/.test(String((texts[c.n] || [""])[0]))) || null;
@@ -102,7 +104,7 @@ const reset = async (card, zone, extra = {}) => {
   });
   await act(async () => { S().setF(null); });
   // 盤面を作り直したこと自体で「出た時」などが働き、「各ターンに1度」を使ってしまうので、その記録と待ちの効果を消す
-  try { S().onceRef.current.clear(); S().pendRef.current = []; if (S().allyOnceRef) S().allyOnceRef.current = {}; } catch { /* なし */ }
+  try { S().onceRef.current.clear(); S().pendRef.current = []; if (S().allyOnceRef) S().allyOnceRef.current = {}; if (S().frRef) S().frRef.current = {}; } catch { /* なし */ }
   w.__dmlogSweepLog = [];
   w.__dmlogSweepSeen = new Set();
 };
@@ -225,7 +227,7 @@ for (const n of names) {
     const SUBJ = ls.map((l) => (l.match(/(?:^|、)(?:各ターン(?:に[1一]度)?、)?(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
     HCRC = SUBJ ? pickFill(SUBJ) : null;
     if (SUBJ && !HCRC) r.t.filler = "untest";
-    const OWN = HCRC ? `(?:このクリーチャー、?または)?自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
+    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の|)クリーチャー"; // 12-24 夕方：「他のクリーチャー」「クリーチャー」（だれのでも）も
     const ev = [
       ["oSummon", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が(?:バトルゾーンに)?出た時`), "battle", () => S().useCard(hcr, "battle", "creature")],
       ["oDestroy", new RegExp(`(?:^|、)(?:各ターン(?:に[1一]度)?、)?${OWN}が破壊された時`), "battle", () => S().change("点検：ほかのクリーチャーを破壊", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== base.battle[0]); s2.z.grave.push(base.battle[0]); })],
@@ -237,7 +239,7 @@ for (const n of names) {
       ["shLeave", /この(?:カード|クリーチャー)が(?:自分の)?シールドゾーンを離れた時/, "shield", () => S().change("点検：シールドを手札へ", (s2) => { s2.z.shield = s2.z.shield.filter((b) => b !== X); s2.z.hand.push(X); })],
       ["tapped", /このクリーチャーが(?:タップした|タップされた)時/, "battle", () => S().attack(X, "player")], // 攻撃でタップした時（手でタップしたのは誘発させない作り）
     ];
-    for (const [key, re, zone, fn] of ev) { const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
+    for (const [key, re, zone, fn] of ev) { const n0 = nm(re); if (n0 && (zone !== "battle" || isCr(card) || /タマシード|フィールド|城|オーラ|クロスギア|ドラグハート|D2/.test(card.t || ""))) await tryT(key, zone, null, fn, null, null, "*", n0); }
   }
   // 担当 tsweep（12-24・回数の点検）：「各ターン（に）1度、〜時」を同じターンに2回起こして1回だけか・同じカードがもう1体いればそれぞれ1回か・次のターンにまた使えるか。ONLY=once のときだけ
   if (ONLY === "once") {
@@ -245,7 +247,7 @@ for (const n of names) {
     const SUBJ = ls.map((l) => (l.match(/各ターン(?:に)?[1一]度、(?:このクリーチャー、?または)?自分の(?:他の)?([^、。「」]{1,16}?)が(?:バトルゾーンに)?(?:出た時|破壊された時|攻撃する時|離れた時)/) || [])[1]).find((x) => x && x !== "クリーチャー") || "";
     HCRC = SUBJ ? pickFill(SUBJ) : null;
     if (SUBJ && !HCRC) r.t.filler = "untest";
-    const OWN = HCRC ? `(?:このクリーチャー、?または)?自分の(?:他の)?(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
+    const OWN = HCRC ? `(?:(?:このクリーチャー、?または)?自分の(?:他の)?|他の)(?:クリーチャー|${SUBJ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : "(?:このクリーチャー、?または)?自分の(?:他の)?クリーチャー";
     const b0 = base.battle[0], b1 = base.battle[1];
     const mv = (id, to) => () => S().change("点検：ほかのクリーチャーを動かす", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== id); s2.z[to].push(id); });
     const ev = [
@@ -265,8 +267,10 @@ for (const n of names) {
   // 担当 tsweep（12-24・進化）：同じ種族・文明のクリーチャーをバトルゾーンに置き、進化元を選んで「進化して出す」。ONLY=evo のときだけ
   if (ONLY === "evo" && /進化/.test(card.t || "")) {
     const ls = allTx2(card).split("\n").map((l) => l.replace(/（[^）]*）/g, "").replace(/^[^、。]{1,12}[−-]/, ""));
-    const exRx = /^(?:このクリーチャーが(?:バトルゾーンに)?(?:出た|進化した|進化して出た|召喚によって出た)時|このクリーチャーを(?:バトルゾーンに)?出した時)/;
-    const ex = ls.filter((l) => exRx.test(l) && !/かわりに/.test(l)).length;
+    const exRx = /(?:^|。|[：―−])(?:このクリーチャーが(?:バトルゾーンに)?(?:出た|進化した|進化して出た|召喚によって出た)時|このクリーチャーを(?:バトルゾーンに)?出した時)/;
+    const kwEtb = /^(?:侍流ジェネレート|スリリング・スリー|＜バズレンダ＞)/; // 出た時に働くキーワード（説明の（〜）の中に出た時と書いてある）
+    const jdK = /^ジャストダイバー/.test(ls.join("\n").replace(/\n/g, "\n")) || ls.some((l) => /^ジャストダイバー/.test(l));
+    const ex = ls.filter((l) => (exRx.test(l) || kwEtb.test(l)) && !/時、かわりに/.test(l)).length + (jdK ? 1 : 0) + (/(?:^|\n)When you put this creature into the battle zone/.test(allTx2(card)) ? 1 : 0);
     const race = (card.r || [])[0];
     const bc = race ? pickFill(race) : null;
     const civ = (card.c || [])[0];
@@ -280,8 +284,32 @@ for (const n of names) {
         if (go) { await act(async () => { go.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await sleep(30); }); await tick(150); break; }
       }
       r.ev = Object.entries(S().live.current.z).filter(([, v]) => v.includes(X)).map(([k]) => k).join() + "/" + ((S().live.current.cards[X] || {}).under || []).length;
+      if (jdK) r.jd = !!(S().live.current.cards[X] || {}).jd; // ジャストダイバーは待機に入らない：しるしが付いたかで見る
     }, "*", ex);
+    if (jdK && r.jd && typeof r.t.evoSum === "number") r.t.evoSum += 1;
     void bc; void cc;
+  }
+  // 担当 tsweep（12-24・革命チェンジ・侵略）：条件に合うクリーチャーで攻撃し、攻撃中に手札のこのカードと入れ替える（重ねる）。ONLY=swap のときだけ
+  if (ONLY === "swap") {
+    const tx = allTx2(card);
+    const m = tx.match(/(?:^|\n)(革命チェンジ|侵略(?:ZERO)?|S級侵略|SSS級侵略)[：:−\-―]\s*([^（\n]+)/);
+    const ls = tx.split("\n").map((l) => l.replace(/（[^）]*）/g, "").replace(/^[^、。]{1,12}[：−-]/, ""));
+    const ex = ls.filter((l) => /^このクリーチャーが(?:「(?:革命チェンジ|侵略)」によって)?(?:バトルゾーンに)?出た時|^このクリーチャーを(?:バトルゾーンに)?出した時/.test(l) && !/時、かわりに/.test(l)).length;
+    if (m && ex && !/ターンの終わり/.test(m[2])) {
+      const cond = m[2].replace(/。$/, "");
+      const cvs = CIVS.filter((v) => cond.includes(v + "の") || cond.includes(v + "または") || cond.includes(v + "、"));
+      const cost = +((cond.match(/コスト(\d+)以上/) || [])[1] || 0);
+      const pow = +((cond.match(/パワー(\d+)以上/) || [])[1] || 0);
+      const word = (cond.match(/([^の、]+)$/) || [])[1] || "クリーチャー";
+      const ok = (c) => /クリーチャー/.test(c.t || "") && !/進化|サイキック|GR|ドラグハート|NEO/.test(c.t || "") && !c.b && (!cvs.length || (c.c || []).some((v) => cvs.includes(v))) && +(c.k || 0) >= cost && +(c.p || 0) >= pow && (word === "クリーチャー" || (c.r || []).some((r0) => r0.includes(word)));
+      const hits = list.filter(ok);
+      const pk = hits.find((c) => !String((texts[c.n] || [""])[0]).trim()) || hits.find((c) => !/時、|攻撃できない|ブロッカー/.test(String((texts[c.n] || [""])[0])));
+      if (!pk) r.t.swap = "nofit";
+      else {
+        HCRC = withText(pk.n);
+        await tryT("swap", "hand", null, () => S().attack(base.battle[0], "player"), null, async () => { await tick(200); try { S().useAtk(X, /侵略/.test(m[1]) ? "invade" : "change"); } catch (e) { r.swapErr = String(e.message).slice(0, 80); } await tick(300); r.sz = Object.entries(S().live.current.z).filter(([, v]) => v.includes(X)).map(([k]) => k).join(); }, "*", ex);
+      }
+    }
   }
   // 担当 tsweep（12-24 残りの型）：クリーチャー以外の置くカードが出た時・クロスギア／ドラグハートを付けたクリーチャーが攻撃する時・オーラを付けた時。ONLY=rest のときだけ
   if (ONLY === "rest") {
