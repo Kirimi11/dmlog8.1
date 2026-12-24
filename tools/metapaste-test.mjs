@@ -94,6 +94,7 @@ ok(rows.length === 1 && rows[0].deckType === "ドキ強ゴスペル" && rows[0].
 {
   const ctx = { profiles: [{ deckType: "4c創世竜", distinct: ["創世竜"] }, { deckType: "トリーヴァ創世竜", aliases: ["創世竜"] }], meta: [] };
   ok(guessDeckName("創世竜", "", ctx) === "トリーヴァ創世竜", "別のデッキと「統合しない」にした名前でも、図鑑の別名があれば寄せる");
+  ok(guessDeckName("ザゼゼーン", "全て白緑", { profiles: [], meta: [{ weekKey: "2026-09-28", deckType: "ザゼゼーン/ウィリデ" }] }) === "ザゼゼーン/ウィリデ", "「A/B」と付けた自分の名前に寄せる");
   ok(mainType("トリーヴァ25、トリーヴァドギラゴン逆入り18、白青黒緑2") === "トリーヴァ", "内訳の「トリーヴァ◯◯入り」もトリーヴァとして数える");
 }
 console.log(ng ? `NG ${ng}` : "すべてOK");

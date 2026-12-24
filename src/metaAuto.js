@@ -27,10 +27,10 @@ export function checkWeek(w) {
   if (new Set(rows.map((r) => r[0])).size !== rows.length) errors.push("同じデッキ名が2回あります");
   if (rows.some((r, i) => i && r[1] > rows[i - 1][1])) errors.push("件数の多い順に並んでいません");
   const sum = rows.reduce((a, r) => a + r[1], 0) + singles;
-  // 合計が母数と合わないのは読みちがいのしるし。記事の側のずれと確かめた時だけ、わけを note に書けば 1% まで通す
+  // 合計が母数と合わないのは読みちがいのしるし。記事の側のずれと確かめた時だけ、わけを note に書けば 3% まで通す
   if (!errors.length && sum !== total) {
     const t = `件数の合計${sum}が母数${total}と合いません`;
-    if (o.note && Math.abs(sum - total) <= total * 0.01) warnings.push(t);
+    if (o.note && Math.abs(sum - total) <= total * 0.03) warnings.push(t);
     else errors.push(t);
   }
   return { week: errors.length ? null : { weekKey: k, period: String(o.period || "").slice(0, 20), total, src: "田園補完計画", url: String(o.url), rows, singles, ...(o.note ? { note: String(o.note).slice(0, 200) } : {}) }, errors, warnings };

@@ -226,6 +226,9 @@ export function guessDeckName(raw, detail, ctx = {}) {
     // 4) 記事名で終わる自分の名前（サムライ→リースサムライ）。1つに決まるときだけ
     const ends = known.filter((n) => normName(n).endsWith(key));
     if (ends.length === 1) return ends[0];
+    // 「A/B」と付けた自分の名前の A か B（ザゼゼーン → ザゼゼーン/ウィリデ）。1つに決まるときだけ
+    const slash = known.filter((n) => /[/／]/.test(n) && n.split(/[/／]/).some((x) => normName(x) === key));
+    if (slash.length === 1) return slash[0];
     // 5) 自分の名前が記事名の頭（ゴルギーオージャー→ゴルギー）
     const heads = known.filter((n) => normName(n).length >= 3 && key.startsWith(normName(n)));
     const h = pick(heads.sort((a, b) => normName(b).length - normName(a).length).slice(0, 1));
