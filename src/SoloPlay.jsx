@@ -16085,7 +16085,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     const kit2On = () => !!(r.kit2 && r.kit2.on && !r.kit2.done && r.kit2.turn === s0.turn && vsTurn === "me"); // 担当 sousei2：ユーザーの手順の創世竜ループを回している最中
     const kitOn = () => kitOld() || kit2On();
     // 担当 cpureal：ループの導入を最初から目指す（cpuIntro.js。「改善の提案」で入れた時）
-    const intro = (() => { if (!cpuFlags().intro) return null; if (r.introD === undefined) r.introD = introOf(Object.values(s0.cards).map((x) => x && x.n)); return r.introD; })();
+    const intro = (() => { if (!cpuFlags().intro) return null; if (r.introD === undefined) { const l = Object.values(s0.cards); if (l.length < 30) return null; r.introD = introOf(l.map((x) => x && x.n)); } return r.introD; })();
     const introSt = () => { const nm = (l) => l.map((id) => s0.cards[id] && s0.cards[id].n); return { hand: nm(s0.z.hand), mana: nm(s0.z.mana), battle: nm(s0.z.battle), under: s0.z.battle.filter((id) => s0.cards[id].n === KIT2.host).flatMap((id) => nm(s0.cards[id].under || [])) }; };
     if (!r.rlInit) {
       r.rlInit = 1;

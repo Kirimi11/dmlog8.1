@@ -6124,7 +6124,7 @@ export function restrictHits(rule, card, kind, from, used) {
   if (rule.act === "any") {
     if (kind !== "spell" && kind !== "creature") return false;
   } else if (rule.act !== kind) return false;
-  if (rule.act === "creature" && !/クリーチャー/.test(String(card.t || ""))) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
+  if (rule.act === "creature" && card.t && !/クリーチャー/.test(String(card.t))) return false; // 12-24：「クリーチャーを出せない」は、クリーチャーではないカード（タマシード・フィールドなど）には関係ない
   const k = parseInt(card.k, 10) || 0;
   if (rule.eq != null && k !== rule.eq) return false;
   if (rule.max != null && k > rule.max) return false;
