@@ -1,3 +1,4 @@
+import { marsStepsHQ } from "./hq.js"; // 全カード点検（質問5）
 // 全カード点検（12-24・担当 fc）：書き方が少し違うだけで読めていなかったカードの言いかえと、その条件の判定（純粋な関数だけ）
 // fcText(t)：効果の文を、いまある読み取りに合う書き方へそろえる（expandKw と cleanText0 の先頭で呼ぶ。何度かけても同じ結果）
 const FC_RULES = [
@@ -333,9 +334,7 @@ const SENT_FC = {
     PK({ from: "battle", n: 99, upTo: true, may: true, to: "tap", tapf: "untapped", f: { type: "クリーチャー" }, cond: "タップするクリーチャー", text: "自分のクリーチャーを好きな数タップする" })] }],
   "【FCゼーハー】": () => [OA({ zone: "grave", n: 3, to: "deck", shuf: true, f: {}, cond: "相手の墓地のカード（コストの大きい順に3枚）", text: "相手の墓地から、カードをコストの大きい順に3枚、山札に戻しシャッフルする" })],
   "【FC三郎】": () => [{ k: "modes", n: 1, text: "進化ではないクリーチャーを1体選んで、どうするかを選ぶ", options: [["grave", "破壊する"], ["hand", "持ち主の手札に戻す"], ["shield", "裏向きにして、新しいシールドとして持ち主のシールドゾーンに加える"]].map(([to, t]) => ({ text: t, steps: [PK({ from: "battle", either: true, to, f: { noEvo: true, type: "クリーチャー" }, cond: "進化ではないクリーチャー", text: `進化ではないクリーチャーを1体選び、${t}` })] })) }],
-  "【FCアル・マーズ】": () => [{ k: "modes", n: 1, text: "どちらのシールドを見て、持ち主の山札の一番下に置くか選ぶ", options: [
-    { text: "自分のシールド", steps: [PK({ from: "shield", to: "view", may: true, cond: "シールド" }), PK({ from: "shield", to: "deck", bottom: true, may: true, onlyMoved: true, cond: "見たシールド（山札の一番下に置く）" }), { k: "top", n: 1, up: false, tap: false, to: "shield", may: false, ifPrev: true }] },
-    { text: "相手のシールド", steps: [{ k: "oshv", n: 1, grave: true, refill: true, dest: { to: "deck", bottom: true } }] }] }],
+  "【FCアル・マーズ】": () => marsStepsHQ(), // お互いのシールドを見た後に、どちらを送るか選ぶ（ユーザー 12-24。src/fx/hq.js）
   "【FCルナ・ウイング】": () => [{ k: "modes", n: 1, text: "カードを1枚選び、持ち主の手札に戻す", options: [
     { text: "バトルゾーンのカード", steps: [PK({ from: "battle", either: true, to: "hand" })] },
     { text: "自分のマナゾーンのカード", steps: [PK({ from: "mana", to: "hand" })] },
@@ -734,7 +733,7 @@ export function dblNextFC(s0, list, turnKey, newKey) {
 // redFC(text) → [{ k:"fcT", by, per, red, min, text }]（by：数え方）／{ k:"cond"・"short" }（もとからある形）。selfReductions（effects.js）に足す
 const RED_FC = [
   [/^このターンアンタップしたクリーチャー1体につき、このクリーチャーの召喚コストを(\d+)少なくする/, (m) => ({ k: "fcT", by: "untap", red: +m[1], min: 1, what: "このターンアンタップしたクリーチャー" })], // アクア・ツヴァイソード／ネオ・アルティメット・ドラゴン／光器カタリナ／インシネ＝ロウ／デアラブル・ボルス
-  [/^自分のターンのはじめにアンタップした自分のクリーチャー1体につき、そのターン中、この呪文を唱えるコストを(\d+)少なくする/, (m) => ({ k: "fcT", by: "untap", red: +m[1], min: 2, what: "ターンのはじめにアンタップした自分のクリーチャー" })], // 熱線と照射の決断
+  [/^自分のターンのはじめにアンタップした自分のクリーチャー1体につき、そのターン中、この呪文を唱えるコストを(\d+)少なくする/, (m) => ({ k: "fcT", by: "untap0", red: +m[1], min: 2, what: "ターンのはじめにアンタップした自分のクリーチャー" })], // 熱線と照射の決断
   [/^このターンに使った自分の呪文またはタマシード1枚につき、このクリーチャーの召喚コストを(\d+)少なくする/, (m) => ({ k: "fcT", by: "useSpT", red: +m[1], min: 1, what: "このターンに使った呪文・タマシード" })], // ルナ・ゲリラライブ
   [/^このターンに自分が召喚したクリーチャー1体または唱えた呪文1枚につき、このクリーチャーの召喚コストを(\d+)少なくする/, (m) => ({ k: "fcT", by: "useSpC", red: +m[1], min: 1, what: "このターンに召喚・唱えたカード" })], // 捧程者 アコギエレキ
   [/^このターン、自分が呪文を唱えていれば、このクリーチャーを召喚するコストは(\d+)少なくなる/, (m) => ({ k: "fcT", by: "useSp1", red: +m[1], min: 1, what: "このターンに呪文を唱えた" })], // 貝獣 アッカイ
@@ -769,7 +768,8 @@ export function redCountFC(r, s0, id, env) {
   const asSp = (x) => /呪文/.test(ty(cd(x))) || (((cd(x) || {}).b || []).some((f) => /呪文/.test(ty(f))) && !(s0.entT || []).includes(x)); // ツインパクトは、出ていなければ呪文側を唱えたとみる
   const own = s0.z.battle.map((b) => s0.cards[b]).filter((x) => x && x.up !== false && x.c);
   switch (r.by) {
-    case "untap": return new Set(s0.untapT || []).size;
+    case "untap": return env.utN || 0; // お互いのクリーチャー（「自分の」と書かれていない。ユーザー 12-24）
+    case "untap0": return new Set(s0.untapT || []).size;
     case "useSpT": return used.filter((x) => asSp(x) || /タマシード/.test(ty(cd(x)))).length;
     case "useSpC": return used.filter((x) => asSp(x) || /クリーチャー/.test(ty(cd(x)))).length;
     case "useSp1": return used.some(asSp) ? 1 : 0;

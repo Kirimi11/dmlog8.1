@@ -92,6 +92,7 @@ import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, mana
 import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
+import { oppUntapHQ, joDueHQ, joStepsHQ, joCleanHQ, colorlessAllHQ, CIV5 } from "./fx/hq.js"; // 全カード点検（質問3〜6）
 import { condHA, perHA } from "./fx/ha.js"; // 全カード点検（担当 ha）
 import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC, pickRedHC, kaeriGuardHC, markAtkdHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
 import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC, selThatGC, batRoleNgGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
@@ -299,7 +300,7 @@ const guardOn = (s0, id, g) => !g.cond || (g.cond === "selfTap" ? !!s0.cards[id]
 // 全カード点検 fa：攻撃しているクリーチャーは、パワーN以下のクリーチャーにブロックされない（クロスギアと、効果で得たもの：超次元パワード・ホール）
 const bmaxFa = (s, id) => { const v = [crossBmax(s, id), ...tmpBmaxHB(s.tmp, id) /* 全カード点検 hb */, ...tmpKwFa(s.tmp, id, /^このクリーチャーは、?パワー(\d+)以下のクリーチャーにブロックされない$/).map((q) => +q[1])].filter((x) => x != null); return v.length ? Math.max(...v) : null; };
 // 全カード点検 fa：キズナ・チャージャー、ジョー星・チャージャー（マナのこのカードをすべての文明として払う）
-const faManaAll = (s, m, cc, mode) => s.z.mana.includes(m) && s.cards[m].up !== false && manaAllFa(s.cards[m].c, cc, mode, (w, y) => matchFilter(parseFilter(w), y));
+const faManaAll = (s, m, cc, mode) => colorlessAllHQ(s, m, mode, s.cards[m].up === false ? [] : civsOf(s.cards[m].c)) /* リベルラ：無色のマナだけ */ || s.z.mana.includes(m) && s.cards[m].up !== false && manaAllFa(s.cards[m].c, cc, mode, (w, y) => matchFilter(parseFilter(w), y));
 const civShort = (need, pools) => {
   const own = new Array(pools.length).fill(-1);
   const tryV = (v, seen) =>
@@ -1304,6 +1305,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   const bwinDiffRef = useRef({ id: null, d: null }); // 421：バトルに勝った時の、負けたクリーチャーとのパワー差
   const oppShAddRef = useRef({ k: "", add: false }); // 421
   const oppLeftRef = useRef({ k: "", n: 0 }); // 421：このターンに離れた相手のクリーチャーの数
+  const oppUtRef = useRef(null); // 全カード点検（質問3）：このターンにアンタップした相手のクリーチャー { k, ids }
   const oppEntRef = useRef(null); // 担当 常在2：このターンに出た相手のクリーチャーの数 { k, n }
   const oppEnterC4Ref = useRef(null); // 担当 c（3回目）：相手のクリーチャーが召喚以外の方法で・コストを支払わずに出た時など（fx/c4.js）
   const oppDiscSpRef = useRef(null); // 担当 seikimatsu：相手が手札から呪文を捨てた時（～世紀末の善悪～）
@@ -2441,6 +2443,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (fn(n) === false) return;
     grTrackFa(prev, n, vs && oppSnapRef.current ? (oppSnapRef.current.grave || []).length : null); // 全カード点検 fa：このターンにどちらかの墓地にカードが置かれたか（邪杯と魔術の決断）
     soulSync(n); // 12-24：超魂X（下にあるカードの能力を上のクリーチャーの文に足す）
+    if (n.joT) n.joT = joCleanHQ(n); // 全カード点検（質問4）
     if (prev.turn === n.turn) n.utT = untapLogFB(prev, n, `${n.turn}:${vs ? vsTurnRef.current || "me" : "me"}`, isCreature); // 全カード点検 fb：このターンにアンタップしたクリーチャー（アクア・ツヴァイソード）
     else n.utT = untapLogFB(prev, { ...n, utT: null }, `${n.turn}:me`, isCreature);
     // 中途半端の点検 1：相手の《爆藍月 スケルハンター》「相手のクリーチャーは、ターンのはじめ以外、アンタップしない」：ターンのはじめ（ターンが進む動き）以外でアンタップした自分のクリーチャーはタップしたまま
@@ -7750,6 +7753,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
   };
   oppLossRef.current = oppLossFx;
   oppS1Ref.current = (a, b, mv) => {
+    oppUtRef.current = oppUntapHQ(oppUtRef.current, `${live.current.turn}:${vs ? vsTurn || "me" : "me"}`, a, b); // 全カード点検（質問3）
     // 担当 常在2：このターンに相手のクリーチャーが出た数（「そのターン、クリーチャーが3体以上出ていれば」）
     {
       const en = (mv || []).filter((x) => x && x.to === "battle" && x.from !== "battle").length;
@@ -8172,6 +8176,10 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         if (opt.auto) queue(brokenEffs(got));
       }
     }
+    { // 未来王龍 モモキングJO：このターンの攻撃のたびに（src/fx/hq.js）
+      const nmJ = (live.current.cards[id] || {}).n;
+      joDueHQ(live.current, id, `${live.current.turn}:${vsTurnRef.current || "me"}`).forEach(({ jo, n }) => queue(Array.from({ length: n }, () => mkEff(id, nmJ, joStepsHQ(jo).map((y) => ({ ...y, src: id })), "atkend"))));
+    }
     let due = afterAtkRef.current.filter((a) => a.id === id && (!a.turn || a.turn === `${live.current.turn}:${vsTurnRef.current || "me"}`));
     // 担当 a（12回目）：その攻撃の終わりに、自分のドラグハートをすべてクリーチャー側に裏返し、アンタップする（爆炎龍覇 モルトSAGA。このクリーチャーが離れていても）
     if (due.some((a) => a.to === "dhflip")) {
@@ -8205,7 +8213,6 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
             if (n > 0) queue([mkEff(id, nm, [{ k: "oact", who: "me", zone: "battle", n, upTo: false, may: false, to: "grave", f: { type: "クリーチャー", pmax: pw - 1 }, tapf: null, cond: `パワー${pw}より小さいクリーチャー`, src: id, text: `攻撃の後：ブレイクしたシールド${n}つぶん、《${nm}》よりパワーが小さい相手のクリーチャーを${n}体破壊する` }], "atkend")]);
             return;
           }
-          if (a.to === "steps") return void queue([mkEff(id, nm, a.steps.map((y) => ({ ...y, src: id })), "atkend")]); // 全カード点検 fb：未来王龍 モモキングJO
           if (a.to === "flip") runStep({ k: "flipself", src: id }); // 担当b（2回目）：その攻撃の後、コストの大きいほうに裏返す（覚醒）
           else if (a.to === "killMay") a.t === live.current.turn && queue([mkEff(id, nm, [{ k: "self", to: "grave", may: true, src: id, text: "攻撃の後、このクリーチャーを破壊する" }], "atkend")]); // 担当 a（12回目）：EX秘伝カツトンファー
           else if (a.to === "graveT") { if (a.t === live.current.turn) change(`攻撃の後：《${nm}》を破壊`, (s) => place(s, id, "grave")); } // 中途半端の点検 29：ガイアール・ブランド
@@ -10723,7 +10730,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     selfReductions(mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c) /* 全カード点検 fc：ツインパクトの呪文側を唱える時は、呪文側に書かれた軽減（クリーチャー側の軽減は使わない） */.forEach((r, i) => {
       if (r.k === "fcT") { // 全カード点検 fc：このターンにしたことの数など（src/fx/fc.js の redFC・redCountFC）
         const kT = `${s0.turn}:${vsTurnRef.current || "me"}`;
-        const n = redCountFC(r, s0, id, { civsOf, linked: (b) => isLinked(s0, b), fit: (w, c) => matchFilter(parseFilter(w), c), oppGrave: oppGraveNRef.current.k === kT && oppGraveNRef.current.n > 0 });
+        const n = redCountFC(r, s0, id, { civsOf, linked: (b) => isLinked(s0, b), fit: (w, c) => matchFilter(parseFilter(w), c), oppGrave: oppGraveNRef.current.k === kT && oppGraveNRef.current.n > 0, utN: (s0.utT && s0.utT.k === kT ? s0.utT.ids.length : 0) + (vs && oppUtRef.current && oppUtRef.current.k === kT ? oppUtRef.current.ids.length : 0) /* お互いのアンタップしたクリーチャー（src/fx/hq.js） */ });
         const b0 = costFor(card.c, mode) || 0;
         out.push({ key: `s${i}`, type: "toggle", red: Math.max(0, Math.min(n * r.red, b0 - r.min)), floor: r.min, label: `${r.what}：コストを${n * r.red}少なく`, note: `強制・いま${n}`, on: true });
         return;
@@ -10777,7 +10784,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const fcF = mode === "spell" && !isSpell(card.c) ? spellFaceOf(card.c) || card.c : card.c;
         const mineF = s0.z.battle.filter((b) => b !== id && s0.cards[b].up !== false && s0.cards[b].c && !sIg(s0.cards[b])).map((b) => ({ id: b, c: s0.cards[b].c, cross: s0.cards[b].cross }));
         const vF = fbView(s0, id);
-        out.push(...costRowsFB({ id, card: fcF, mode, s0, v: vF, base: costFor(card.c, mode) || 0, mine: mineF, myTurn: !vs || vsTurnRef.current !== "opp", turnN: s0.turn }).map((r) => (r.colorlessAny ? { ...r, anyCiv: true } : r)));
+        out.push(...costRowsFB({ id, card: fcF, mode, s0, v: vF, base: costFor(card.c, mode) || 0, mine: mineF, myTurn: !vs || vsTurnRef.current !== "opp", turnN: s0.turn }));
       }
       if (s0.cards[id] && s0.cards[id].c) out.push(...qa4CostRows(s0.cards[id].c, mode)); // 担当 qa4：「召喚コストを2少なくしてもよい。そうしたら、このクリーチャーが出た時、〜」
       if (mode === "spell" && s0.cards[id] && s0.cards[id].c) { const fc = !isSpell(s0.cards[id].c) ? spellFaceOf(s0.cards[id].c) || s0.cards[id].c : s0.cards[id].c; out.push(...faCostRows(fc, { s0, isCr: isCreature, civs: civsOf, match: (w, cc) => matchFilter(parseFilter(w), cc) })); } // 全カード点検 fa：この呪文を唱えるコストの軽減（src/fx/fa.js）
@@ -13156,7 +13163,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       case "fxfb": // 全カード点検 fb（src/fx/fb.js）
         return fxfbRun({ ...x, key: b7Key(s0) }, { change, place, stackOnShield });
       case "fxd8": // 担当 d（7回目）（src/fx/d8.js）
-        return fxd8Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), unsealOne, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
+        return fxd8Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, { ...fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src), unsealOne, vsOact, turnKey: `${s0.turn}:${vsTurnRef.current || "me"}`, insert: (st) => { if (fxRef.current && st.length) fxRef.current = { ...fxRef.current, ins6: st }; return []; } });
       case "fxd7": // 担当 d（6回目）（src/fx/d7.js）
         return fxd7Run({ ...x, src: x.src != null ? x.src : fxRef.current && fxRef.current.src }, fxaApi(x.src != null ? x.src : fxRef.current && fxRef.current.src));
       case "fxd6": // 担当 d（5回目）（src/fx/d6.js）
@@ -13428,7 +13435,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           afterAtkRef.current = [...afterAtkRef.current, ...ids.map((id) => ({ id, to: x.to, turn: `${s0.turn}:${vsTurnRef.current || "me"}` }))];
           return [];
         }
-        afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to, ...(x.tOnly ? { turn: `${s0.turn}:${vsTurnRef.current || "me"}` } : {}), ...(x.steps ? { steps: x.steps } : {}) }]; // 全カード点検 fb：tOnly＝このターンだけ・steps（モモキングJO）
+        afterAtkRef.current = [...afterAtkRef.current, { id: x.src, to: x.to, ...(x.tOnly ? { turn: `${s0.turn}:${vsTurnRef.current || "me"}` } : {}) }]; // 全カード点検 fb：tOnly＝このターンだけ
         return [];
       case "xturn": {
         // 担当 常在2：相手の場の「相手はターンを追加できない」（ヴァルハラの天宝）
@@ -16376,7 +16383,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     ctx.charged = !!r.charged; // マナに置く前なら、計画のカードはマナに置いてから使う（pickUse）
     const pf = policyNow(prof, ctx);
     if (r.gem && r.gem.g === gameNo && r.gem.all === s0.turn) pf.all = true; // 担当 cpurl：Gemini に「全員で攻撃してとどめを狙う」と言われたターン
-    const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => mCivs(s0, m))).length; // 文明ごとに別のマナ（112.2a）
+    const civOk = (id, pool) => !civShort(civsOf(s0.cards[id].c), pool.map((m) => (faManaAll(s0, m, s0.cards[id].c, isSpell(s0.cards[id].c) ? "spell" : "creature") ? CIV5 : mCivs(s0, m)))).length; // 文明ごとに別のマナ（112.2a）
     // 担当 magnum：マナで払う代わりのコスト（「〜あれば、[水/闇/火(4)]支払って唱えてもよい」など。手札から・条件を満たす・払える・ふつうより安い）
     const cheapAlt = (id, cost) => {
       try {
@@ -19097,7 +19104,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
               } else if (x.k === "oshv") {
                 // 相手のシールドを1つ見る：対戦では相手に見せてもらう。墓地に置いたら、相手は山札の上から1枚をシールド化
                 const osh = vs && oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield : null;
-                const done = () => (setOshv(null), fxNext());
+                const done = () => { if (x.mark) fxRef.current = { ...fxRef.current, oshvM: oshv ? { i: oshv.i, n: oshv.n } : null }; setOshv(null); fxNext(); }; // mark：ディス・アル・マーズ（見た後に選ぶ）
                 body = (
                   <>
                     {askHead("相手のシールドを1つ見る")}
@@ -19134,7 +19141,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
                         )}
                       </div>
                     )}
-                    {(!osh || (oshv && oshv.n !== undefined)) && (
+                    {(!osh || !osh.length || (oshv && oshv.n !== undefined)) && (
                       <button onClick={done} style={{ ...sbtn(!osh || !x.grave), width: "100%", marginTop: 6 }}>
                         {!osh ? "処理した（次へ）" : x.grave ? "そのままにする（次へ）" : "確認した（次へ）"}
                       </button>

@@ -17,7 +17,6 @@ const typesOf = (c) => /* カードタイプ（「進化クリーチャー」な
 export const cardTypeN = (cs) => new Set((cs || []).filter(Boolean).flatMap(typesOf)).size;
 
 // シンカパワー・KZ能力・スペース・チャージ・サイレントスキル・オシオキムーンの文で「手で処理」「覚えておく」だけになっていたものの手順
-let gidFB = 6.1e8; // する／しないの組の番号（ほかの担当と重ならないように）
 export function stepsFB(text, body) {
   const t = N(text).replace(/[(（][^()（）]*[)）]/g, "").replace(/[–‐]/g, "-").trim();
   const B = (x) => body(x);
@@ -35,8 +34,7 @@ export function stepsFB(text, body) {
   if ((m = t.match(/^このターン、(バトル中、このクリーチャーのパワーを\+\d+する)。?$/))) return [grantSelf("turn", m[1])];
   // 未来王龍 モモキングJO（前は進化した時にすぐアンタップして1枚引いていた）
   if (/^このターン、このクリーチャーの攻撃の終わりに、このクリーチャーの一番上のカードを墓地に置いてもよい。そうしたら、このクリーチャーをアンタップし、カードを1枚引く。?$/.test(t)) {
-    const g = ++gidFB;
-    return [{ k: "afteratk", to: "steps", tOnly: true, text: "攻撃の終わりに、一番上のカードを墓地に置いてもよい（そうしたらアンタップして1枚引く）", steps: [{ k: "ask", neg: false, text: "一番上のカードを墓地に置いて、アンタップし、カードを1枚引く", g }, { k: "fxa", op: "a11top", to: "grave", untap: true, text: "一番上のカードを墓地に置き、アンタップする", ig: g }, { k: "draw", n: 1, may: false, upTo: false, ig: g }] }];
+    return [{ k: "fxd8", op: "hqJoMark", text: "このターン、このクリーチャーの攻撃の終わりに、一番上のカードを墓地に置いてもよい（そうしたらアンタップして1枚引く）" }]; // 攻撃のたびに使える（src/fx/hq.js・ユーザー 12-24）
   }
   // KZ・SC などの言いかえ
   const RW = [
@@ -71,12 +69,6 @@ export function stepsFB(text, body) {
   if (/^このターン、マナゾーンとバトルゾーンにある自分のカードを、すべての文明として扱う。?$/.test(t)) return [grantSelf("turn", "このターン、マナゾーンとバトルゾーンにある自分のカードを、すべての文明として扱う")]; // 極みの香！イタダキマツタケ（SoloPlay の mCivs）
   if (/^バトルゾーンか、どちらかのプレイヤーのマナゾーンからカードを1枚選び、持ち主の手札に戻す。?$/.test(t)) // ルナ・ウイング
     return modes("どこのカードを手札に戻すか", [["バトルゾーンから", "カードを1枚選び、持ち主の手札に戻す。"], ["自分のマナゾーンから", "カードを1枚、自分のマナゾーンから手札に戻す。"], ["相手のマナゾーンから", "相手のマナゾーンからカードを1枚選び、持ち主の手札に戻す。"]].map(([a, b]) => ({ text: a, steps: a === "バトルゾーンから" ? B("クリーチャーを1体選び、持ち主の手札に戻す。") : B(b) })));
-  if (/^自分のシールドと、相手のシールドを(?:ひとつ|1つ)ずつ選んで見る。その後、どちらかを選び、持ち主の山札の一番下に置いてもよい。/.test(t)) // 飛翔の守護者ディス・アル・マーズ（仮：見たあと、置くシールドをもう一度選ぶ）
-    return [...B("自分のシールドを1つ見る。"), ...B("相手のシールドを1つ見る。"), ...modes("どちらかのシールドを山札の下に置くか（そのプレイヤーは山札の上から1枚をシールドに加える）", [
-      { text: "自分のシールドを山札の下に置く", steps: B("自分のシールドを1つ、山札の下に置く。そうしたら、自分の山札の上から1枚目をシールド化する。") },
-      { text: "相手のシールドを山札の下に置く", steps: B("相手のシールドを1つ、持ち主の山札の下に置く。相手は自身の山札の上から1枚目をシールド化する。") },
-      { text: "置かない", steps: [] },
-    ])];
   if (/^次の自分のターンのはじめまで/.test(t)) return null;
   return null;
 }
@@ -351,7 +343,7 @@ export function teamRedFB(card) {
     if ((m = l.match(/^自分のターン中、初めて召喚する自分の「ブロッカー」を持つクリーチャーのコストを(\d+)少なくする。それがNEOクリーチャーなら、さらに(\d+)少なくする/))) out.push({ red: +m[1], kind: "creature", f: { kw: "ブロッカー", type: "クリーチャー" }, neo: +m[2], own: true, min: 1, nth: "blk", nthN: 1 });
     if ((m = l.match(/^自分のターン中、初めて実行する自分の水の、コマンド、禁断クリーチャーまたはフィールドのコストを(\d+)少なくする/))) out.push({ red: +m[1], kind: "any", test: (c) => (c.c || []).includes("水") && (race(c, "コマンド") || (/禁断/.test(typ(c)) && /クリーチャー/.test(typ(c))) || /フィールド/.test(typ(c))), own: true, min: 1, nth: "ins", nthN: 1 });
     if ((m = l.match(/^コスト(\d+)以上で、カードに能力が書かれていないクリーチャーの召喚コストを(\d+)少なくしてもよい/))) out.push({ red: +m[2], kind: "creature", f: { min: +m[1], vanilla: true, type: "クリーチャー" }, opt: true, min: 1 });
-    if ((m = l.match(/^水晶武装\d+[:：](自分のマナゾーンに裏向きのカードが\d+枚以上あれば)、自分の呪文を唱える時、自分のマナゾーンにある無色カードをすべての文明のカードとして扱い、自分の呪文を唱えるコストを(\d+)少なくする/))) out.push({ red: +m[2], kind: "spell", cond: m[1], min: 1, anyColorless: true });
+    if ((m = l.match(/^水晶武装\d+[:：](自分のマナゾーンに裏向きのカードが\d+枚以上あれば)、自分の呪文を唱える時、自分のマナゾーンにある無色カードをすべての文明のカードとして扱い、自分の呪文を唱えるコストを(\d+)少なくする/))) out.push({ red: +m[2], kind: "spell", cond: m[1], min: 1 });
   }
   for (const l of linesOf(card)) {
     const m = l.match(/^各ターン、自分の2(?:体|枚)目以降の(クリーチャーの召喚|呪文を唱える)コストを(\d+)少なくする/); // 芸達者 ネタナラク
@@ -402,7 +394,7 @@ export function costRowsFB(ctx) {
       if (!num) return;
       const red0 = r.red * num + (r.neo && /NEO/.test(N(card.t)) ? r.neo : 0);
       const min = Math.max(r.min || 1, r.civ ? (card.c || []).length : 1);
-      out.push({ key, type: "toggle", red: cap(red0, min), floor: 1, s6: true, once: !!r.once, src: b.id, label: `《${b.c.n || ""}》：コストを${red0}少なく`, note: `${r.once ? "各ターンに1度・" : ""}${r.opt ? "使うか選べる" : "強制"}・コストは${min}より少なくならない`, on: true, ...(r.anyColorless ? { colorlessAny: true } : {}) });
+      out.push({ key, type: "toggle", red: cap(red0, min), floor: 1, s6: true, once: !!r.once, src: b.id, label: `《${b.c.n || ""}》：コストを${red0}少なく`, note: `${r.once ? "各ターンに1度・" : ""}${r.opt ? "使うか選べる" : "強制"}・コストは${min}より少なくならない`, on: true });
     })
   );
   return out;
