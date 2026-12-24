@@ -87,3 +87,5 @@
   - 毎週の手順（Claude の定期実行。公開し直しはいらない）：①記事の一覧 https://supersolenoid.jp/?tag=オリジナルCS入賞数ランキング を WebFetch で読み、まだない週の記事を開く ②「順位ごとの事実だけをJSONで。デッキ名は日本語表記のみ」で件数、もう1回「内訳」を聞く ③1週1ファイル（形は tools/metashares/push.mjs の頭）で /mnt/project-files/dmlog/meta-shares に置く ④ node /mnt/project-files/dmlog/meta-shares/tool/push.mjs /mnt/project-files/dmlog/meta-shares（形と合計を確かめて枝 meta-data へ送る。先に --dry で見られる）。
   - 件数の合計が母数と合わない週は送られない。2回読んで記事の側のずれとわかった時だけ、わけを note に書くと 1% まで通る。GitHub Actions からブログは読みに行かない（断られている）。
   - 控えは、週1の Tier のサンプルの更新（update-tierlists.yml）が、公開する回にだけ一緒に写す。枝 meta-data の vercel.json は公開を止めるためのもの（消さない）。
+- Gemini の呼び方は src/gemini.js の1か所だけ（geminiRequest・callGemini・callGeminiVision。直に fetch しない）。混雑（503）・短い時間の使いすぎ・通信切れは間をあけて3回まで、だめなら次のモデル（GEMINI_MODELS。回数の上限はモデルごと）。考える量はここで決めるので、呼ぶ側は thinkingConfig を渡さない（モデルごとに通る形がちがい、thinkingBudget: 0 は 400 になるものがある）。画面に出す失敗の文は geminiErrText(e)（英語の文をそのまま出さない）。Google 検索つきは GEMINI_SEARCH_MODELS。テストは tools/gemini-test.mjs。
+- CSシミュレーターの分布は「デッキ名」と「使用人数」だけを読む（決勝の人数は読まない。2026-12-24 ユーザー指示）。

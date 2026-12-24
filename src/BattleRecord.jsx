@@ -23,8 +23,8 @@ const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
-import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
 import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
+import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
@@ -4549,7 +4549,7 @@ export default function BattleRecord() {
         }
         results.push({ weekKey, rows });
       } catch (err) {
-        problems.push(`${i + 1}枚目：${err?.message || "読み取りに失敗しました"}`);
+        problems.push(`${i + 1}枚目：${geminiErrText(err)}`);
       }
     }
     setMetaOcrLoading(false);
@@ -4638,7 +4638,7 @@ export default function BattleRecord() {
       setMetaRows(newRows);
     } catch (err) {
       setMetaOcrError(
-        `画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}`
+        `画像の読み取りに失敗しました：${geminiErrText(err)}`
       );
     } finally {
       setMetaOcrLoading(false);
@@ -5527,7 +5527,7 @@ export default function BattleRecord() {
 
       setMyDeck(deckName);
     } catch (err) {
-      setOcrError(`画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}`);
+      setOcrError(`画像の読み取りに失敗しました：${geminiErrText(err)}`);
     } finally {
       setOcrLoading(false);
     }
@@ -5638,7 +5638,7 @@ export default function BattleRecord() {
       });
       setMemoMessage({ error: false, text: `${rounds.length}件の対戦を読み取りました。${autoFilled > 0 ? `（過去に入力した相手名を${autoFilled}件、対戦相手欄に入れました）` : ""}内容を確認して「まとめて記録する」を押してください。` });
     } catch (err) {
-      setMemoMessage({ error: true, text: `画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}` });
+      setMemoMessage({ error: true, text: `画像の読み取りに失敗しました：${geminiErrText(err)}` });
     } finally {
       setMemoLoading(false);
     }

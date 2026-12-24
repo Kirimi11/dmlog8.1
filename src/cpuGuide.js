@@ -6,7 +6,7 @@
 // ・費用：デッキ1つにつき1回（dmlog_cpu_guide にデッキの印で覚える。見つからなかった・失敗したときも、同じ週は聞き直さない）。
 //   端末の Gemini キーがあるとき・実験機能の端末だけ。無料枠の残りが GUIDE_KEEP 回以下なら聞かない。
 // ・Google の決まりにより、検索で調べた答えを見せるときは「Google 検索の候補」（searchEntryPoint）も見せる（CpuDeckTeach.jsx）。
-import { readGeminiKey, readGeminiUsage, bumpGeminiUsage, GEMINI_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
+import { readGeminiKey, readGeminiUsage, geminiRequest, GEMINI_SEARCH_MODELS, GEMINI_DAILY_LIMIT } from "./gemini.js";
 import { deckKeyOf, editDeckTeach, DROLE, DTYPES } from "./cpuDeck.js";
 import { LOOP_RECIPES } from "./data/loopRecipes.js"; // 担当 looprec：環境のループデッキの手順
 import TT_GUIDES from "./data/toptierGuides.js"; // 担当 cpurl：TopTier（YouTube）のデッキ解説から自分の言葉でまとめた回し方（docs/features/cpu-toptier.md）
@@ -125,36 +125,15 @@ export function guideTeach(g, arch = "", now = Date.now()) {
 }
 
 // Gemini に Google 検索つきで聞く（返り値 { text, src: [{ t, u }], sugg（検索の候補の HTML）, q（検索した言葉） }）
-async function askSearch(key, text, fetchFn = fetch) {
-  let last = null;
-  for (const model of GEMINI_MODELS) {
-    const res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }], tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: 2000, temperature: 0.2 } }),
-    });
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
-    }
-    if (res.status !== 404) await bumpGeminiUsage(res.status === 429);
-    if (res.ok) {
-      const c = (data && data.candidates && data.candidates[0]) || {};
-      const gm = c.groundingMetadata || {};
-      return {
-        text: ((c.content && c.content.parts) || []).map((p) => p.text || "").join(""),
-        src: (gm.groundingChunks || []).map((x) => x && x.web).filter((w) => w && /^https:\/\//.test(w.uri || "")).slice(0, 5).map((w) => ({ t: String(w.title || "").slice(0, 80), u: String(w.uri) })),
-        sugg: (gm.searchEntryPoint && gm.searchEntryPoint.renderedContent) || "",
-        q: (gm.webSearchQueries || []).slice(0, 4),
-      };
-    }
-    last = new Error((data && data.error && data.error.message) || "Gemini API error");
-    last.status = res.status;
-    if (res.status !== 404 && res.status !== 400) break;
-  }
-  throw last || new Error("Gemini API error");
+async function askSearch(key, text, fetchFn) {
+  const { text: ans, cand: c } = await geminiRequest(key, [{ text }], 2000, { temperature: 0.2 }, { models: GEMINI_SEARCH_MODELS, tools: [{ google_search: {} }], ...(fetchFn ? { fetch: fetchFn } : {}) });
+  const gm = c.groundingMetadata || {};
+  return {
+    text: ans,
+    src: (gm.groundingChunks || []).map((x) => x && x.web).filter((w) => w && /^https:\/\//.test(w.uri || "")).slice(0, 5).map((w) => ({ t: String(w.title || "").slice(0, 80), u: String(w.uri) })),
+    sugg: (gm.searchEntryPoint && gm.searchEntryPoint.renderedContent) || "",
+    q: (gm.webSearchQueries || []).slice(0, 4),
+  };
 }
 
 // 担当 cpurl：TopTier の動画のまとめ（src/data/toptier-guides.json）から、このデッキに合う回し方を探す（Gemini を使わない・無料）。

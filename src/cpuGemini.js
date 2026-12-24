@@ -45,7 +45,7 @@ async function ask(text, opt = {}) {
     const st = await gemLeft();
     if (!st.key || st.left <= 0) return null;
     const key = await readGeminiKey();
-    const call = (opt.call || callGemini)(key, [{ text }], 60);
+    const call = (opt.call || callGemini)(key, [{ text }], 60, {}, { budgetMs: opt.timeout || GEM_TIMEOUT });
     const to = new Promise((res) => setTimeout(() => res(null), opt.timeout || GEM_TIMEOUT));
     return await Promise.race([call.catch(() => null), to]);
   } catch {
