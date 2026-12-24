@@ -235,3 +235,4 @@
 - 12-24（枝 claude/battle-two-rows。未公開）：バトルゾーンが多い時は小さくせず2段（15体以上は3段）。印が2つ以上のカードは短い印にまとめ、絵・名前・パワーを隠さない。中身はカードを押すと出る。誘発の点検のパッチ 0010〜0025 もこの枝に入れた（重ねて当てない）。reports/battle-two-rows.md。
 - 12-24（枝 claude/battle-two-rows。未公開）：横画面をデュエプレと同じ並びに作り直し、1画面に収めた（ボタンのはみ出しなし。長押しで拡大・上へ動かすと使う）。「マーク解説」を対戦画面から開ける。印の色・名前・意味は src/markDefs.js の1か所（足す時はここ。点検は tools/marks-test.mjs）。iPhone 17 Pro Max のカメラ・下のバーをよける。reports/landscape.md。
 - 12-24（枝 claude/battle-two-rows。未公開）：横画面の場のカードを絵だけ・大きいパワーに、タップは暗く。矢印で攻撃・暗い画面で選ぶ／ブロック・効果の小さい箱・緑の枠（src/DuelBoard.jsx）。縦とルールの処理は変えていない。reports/landscape.md。
+- 12-24（枝 claude/battle-two-rows。未公開）：2本目の録画から、横画面に出たばかりの白い輪・表向きのシールドの絵と枚数・パワーのないカードの別の枠・墓地とマナの光・全部受けた時の囲み線。reports/landscape.md。

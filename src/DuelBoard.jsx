@@ -7,7 +7,7 @@ import { mark as markDef, markBg } from "./markDefs.js";
 
 export const ART_H = 1.16; // 場のカードの高さ ÷ 幅
 const oct = (k) => `polygon(${k}% 0, ${100 - k}% 0, 100% ${k * 0.86}%, 100% ${100 - k * 0.86}%, ${100 - k}% 100%, ${k}% 100%, 0 ${100 - k * 0.86}%, 0 ${k * 0.86}%)`;
-const OCT = oct(15);
+const OCT0 = oct(15);
 const RING = { cand: markBg("cand"), on: markBg("on"), can: markBg("can"), zone: markBg("zone") };
 // カードの絵のある所（カードの高さに対する上と下の割合）。ツインパクトは上の面、横向きのカードは横の絵
 const crop = (card, land, w) => {
@@ -17,7 +17,42 @@ const crop = (card, land, w) => {
 };
 const outline = "0 0 2px #000, 0 0 2px #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 3px #000";
 const badge = (w, bg, side) => { const s = Math.round(Math.max(14, Math.min(24, w * 0.25))); return { position: "absolute", top: -2, [side]: -3, zIndex: 3, minWidth: s, height: s, boxSizing: "border-box", padding: "0 2px", borderRadius: side === "left" ? s : 5, background: bg, border: "1.5px solid #fff", color: "#fff", fontSize: Math.round(s * 0.62), fontWeight: 900, lineHeight: `${s - 3}px`, textAlign: "center", textShadow: "0 1px 1px #000", pointerEvents: "none" }; };
-export function ArtCard({ card, name, img, w, back, tap, glow, ring, power, up, cost, breaks, breaksUp, chips, mark, children }) {
+// パワーのないカード（フィールド・タマシード・クロスギアなど）は、クリーチャーと違う台の形の枠にする
+const FLAT = "polygon(9% 0, 91% 0, 91% 76%, 100% 82%, 100% 100%, 0 100%, 0 82%, 9% 76%)";
+const flatName = (t) => (String(t || "").match(/D2フィールド|フィールド|フォートレス|タマシード|クロスギア|ウエポン|オーラ|城|鼓動|儀/) || [String(t || "").slice(0, 6)])[0];
+// カードの絵の所だけを、決めた大きさで見せる（表向きのシールド）
+export function ShieldArt({ card, name, img, w }) {
+  const h = Math.round(w * 1.4), land = useLandscape(card), [a, b] = land ? [0.14, 0.62] : /／/.test((card && card.n) || "") ? [0.075, 0.325] : [0.13, 0.6], H = h / (b - a), W = land ? H * 1.4 : H / 1.4;
+  return (
+    <span data-sharu="1" title={name} style={{ position: "relative", display: "block", width: w, height: h, borderRadius: Math.max(2, w / 14), overflow: "hidden", background: CIV_COLOR[((card && card.c) || [])[0]] || "#9a9a9a", boxSizing: "border-box" }}>
+      <CardImage bare card={card} name={name} img={img} width={Math.round(W)} wide={land} style={{ position: "absolute", left: Math.round((w - W) / 2), top: Math.round(-a * H), maxWidth: "none" }} />
+      <span style={{ position: "absolute", inset: 0, borderRadius: "inherit", boxShadow: "inset 0 0 0 1.5px #ffd34d" }} />
+    </span>
+  );
+}
+export const UpCount = ({ n, style }) => n > 0 && <b data-shup={n} title={`表向きのシールド ${n}枚`} style={{ minWidth: 13, padding: "0 3px", borderRadius: 7, background: markBg("shup"), color: "#2b1d00", fontSize: 9.5, lineHeight: "14px", textAlign: "center", ...style }}>{n}</b>;
+// 墓地・マナにカードが入った・出た時の短い光（k が変わるたびに1回）
+export const ZonePulse = ({ k, col, r = 8 }) => k > 0 && <span key={k} data-zpulse={k} className="dmZp" style={{ position: "absolute", inset: -1, borderRadius: r, pointerEvents: "none", boxShadow: `0 0 0 2px ${col}, 0 0 16px 4px ${col}, inset 0 0 14px ${col}` }} />;
+// 片側の全部が一度に受けた時の、列を囲む線
+export const SideRing = ({ k }) => k > 0 && (
+  <svg key={k} data-sidering={k} className="dmZp" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 4, pointerEvents: "none", overflow: "visible", animationDuration: "1.5s" }}>
+    <rect x="3" y="3" width="calc(100% - 6px)" height="calc(100% - 6px)" rx="16" fill="none" stroke={markBg("side")} strokeWidth="4" strokeOpacity=".45" />
+    <rect x="3" y="3" width="calc(100% - 6px)" height="calc(100% - 6px)" rx="16" pathLength="100" fill="none" stroke="#f3d6ff" strokeWidth="3" strokeLinecap="round" strokeDasharray="26 74" style={{ animation: "dmRunK 1.1s linear 1 forwards" }} />
+  </svg>
+);
+// 片側の全部が一度に受けたか：前と今の [{ k, tap, p }]。2体以上が、全部いなくなった・全部タップした・全部同じ向きにパワーが変わった時だけ
+export function wholeHit(a, b) {
+  if (!a || a.length < 2) return false;
+  const B = new Map(b.map((x) => [x.k, x])), A = new Set(a.map((x) => x.k));
+  if (b.some((x) => !A.has(x.k))) return false; // 新しく出た物がある時は、進化などかもしれないので出さない
+  if (!b.length) return true;
+  if (b.length !== a.length) return false;
+  if (a.every((x) => !x.tap && B.get(x.k).tap)) return true;
+  const d = a.map((x) => Math.sign((+B.get(x.k).p || 0) - (+x.p || 0)));
+  return d[0] !== 0 && d.every((v) => v === d[0]);
+}
+export function ArtCard({ card, name, img, w, back, tap, glow, ring, power, up, cost, breaks, breaksUp, chips, mark, sick, children }) {
+  const flat = !back && !!card && !card.p, OCT = flat ? FLAT : OCT0;
   const land = useLandscape(back ? null : card);
   const h = Math.round(w * ART_H), civ = card && card.c && card.c.length ? card.c : ["無色"], col = civ.map((c) => CIV_COLOR[c] || "#9a9a9a"), c = back ? null : crop(card, land, w);
   const fill = col.length > 1 ? `linear-gradient(135deg, ${col.join(", ")})` : col[0], g = RING[glow] || ring, pf = Math.max(11, Math.round(w * 0.25));
@@ -45,7 +80,14 @@ export function ArtCard({ card, name, img, w, back, tap, glow, ring, power, up, 
       {cost != null && !back && <span title={markDef("cost").l} style={badge(w, col[0], "left")}>{cost}</span>}
       {breaks >= 2 && !back && <span title={`シールドを${breaks >= 99 ? "すべて" : `${breaks}つ`}ブレイク`} style={badge(w, markBg(breaksUp ? "brkup" : "brk"), "right")}>{breaks >= 99 ? "全" : breaks}</span>}
       {power != null && !back && <b style={{ position: "absolute", left: 0, right: 0, bottom: Math.round(w * 0.03), zIndex: 2, textAlign: "center", color: up ? "#8dffb0" : "#fff", fontSize: pf, fontWeight: 900, lineHeight: 1, letterSpacing: "-.03em", textShadow: outline, fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}>{power}</b>}
-      {chips && chips.length > 0 && <MarkChips list={chips} w={w + 4} tap={false} bottom={power != null ? pf + 3 : 5} />}
+      {flat && <b style={{ position: "absolute", left: 0, right: 0, bottom: Math.round(w * 0.05), zIndex: 2, textAlign: "center", color: "#fff", fontSize: Math.max(8, Math.min(13, Math.round(w * 0.13))), lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textShadow: outline, pointerEvents: "none" }}>{flatName(card.t)}</b>}
+      {sick && !tap && (
+        <svg data-sick="1" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label={markDef("sick").l} style={{ position: "absolute", left: "-3%", top: "24%", width: "106%", height: "44%", zIndex: 2, pointerEvents: "none", overflow: "visible", filter: "drop-shadow(0 0 1px rgba(0,0,0,.75))" }}>
+          <ellipse cx="50" cy="50" rx="50" ry="46" fill="none" stroke={markBg("sick")} strokeOpacity=".35" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <ellipse className="dmSick" cx="50" cy="50" rx="50" ry="46" pathLength="100" fill="none" stroke={markBg("sick")} strokeOpacity=".95" strokeWidth="2.5" strokeDasharray="30 20" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
+      {chips && chips.length > 0 && <MarkChips list={chips} w={w + 4} tap={false} bottom={power != null ? pf + 3 : flat ? Math.round(w * 0.2) + 4 : 5} />}
       {mark > 0 && <span style={{ position: "absolute", inset: 0, zIndex: 3, clipPath: OCT, background: "rgba(224,83,61,.35)", pointerEvents: "none" }}><span style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%,-50%)", minWidth: 20, borderRadius: 10, background: markBg("num"), color: "#fff", fontSize: 12, fontWeight: 800, lineHeight: "20px", textAlign: "center" }}>{mark}</span></span>}
       {children}
     </div>

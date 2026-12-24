@@ -19,7 +19,7 @@ const mk = (zone, i, o = {}) => { const id = `c${k++}`, r = rows[i % rows.length
 const tmp = [], KW = ["スピードアタッカー", "ブロッカー", "スレイヤー"];
 for (let i = 0; i < (q.me || 0); i++) {
   const m = (q.marks || {})[i] ?? (q.mk || 0); // 印の数
-  const id = mk("battle", i + (q.ms || 0), { tap: !!q.tap && i % q.tap === q.tap - 1, bt: 1 });
+  const id = mk("battle", i + (q.ms || 0), { tap: !!q.tap && i % q.tap === q.tap - 1, bt: i < (q.sick || 0) ? 5 : 1 });
   const c = cards[id];
   if (q.evo && i % q.evo === 0) c.under = [mk(null, i + 1), mk(null, i + 2)];
   if (m >= 1) c.noAtkT = 5;
@@ -31,14 +31,15 @@ for (let i = 0; i < (q.me || 0); i++) {
 }
 for (let i = 0; i < 6; i++) mk("mana", i, { tap: i < 2 });
 for (let i = 0; i < (q.hand ?? 5); i++) mk("hand", i + (q.hs ?? 3));
-for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; }
+for (let i = 0; i < 5; i++) { const s = mk("shield", i); cards[s].sh0 = true; if (i >= 5 - (q.shup || 0)) cards[s].up = true; }
+if (q.field) { const c = list.find((x) => /フィールド/.test(x.t || "")); const id = mk("battle", 0, { bt: 1 }); cards[id].n = c.n; cards[id].c = c; z.battle.unshift(z.battle.pop()); rows.push({ n: c.n, q: 1, c }); }
 for (let i = 0; i < 20; i++) mk("deck", i);
 mk("grave", 2);
 for (let i = 0; i < (q.look || 0); i++) mk("look", i);
 for (let i = 0; i < (q.hyper || 0); i++) { mk("hyper", i); mk("gr", i); }
 const st = { cards, z, turn: 5, first: true, opp: 5, ended: false, win: 0, tmp, ...(q.oppAtk ? { oppAtk: { vs: true, by: NM[4], target: "player", breaks: 1 } } : {}) };
 const vals = NM.map((n) => card(n));
-const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array(q.osh || 5).fill(null), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };
+const opp = q.opp == null ? null : { turn: 4, deck: 22, hand: 4, grave: [NM[1]], mana: NM.slice(0, 6).map((n) => ({ n, tap: false })), shield: Array.from({ length: q.osh || 5 }, (_, i) => (i >= (q.osh || 5) - (q.shup || 0) ? NM[i] : null)), sb: Array(q.osh || 5).fill(0), sx: Array(q.osh || 5).fill(0), battle: Array.from({ length: q.opp }, (_, i) => { const m = q.omk || 0; const n = NM[(i + 4) % NM.length]; return { n, tap: !!q.tap && i % q.tap === q.tap - 1, p: 6000 + 500 * i, b: i % 3 === 0 ? 2 : 1, ...(q.oppTurn && i < (q.sick || 0) ? { sk: 1 } : {}), ...(m >= 1 ? { hy: 1 } : {}), ...(m >= 2 ? { u: 2, un: [NM[0], NM[1]] } : {}), ...(m >= 3 ? { sl: 2 } : {}), ...(m >= 4 ? { ex: 1 } : {}), ...(m >= 5 ? { nk: 1 } : {}) }; }) };
 globalThis.__shot = opp ? { lab: !!q.lab, vs: { room: q.lab ? "cpu-shot" : "cpu:shot", seat: 1, first: true }, turn: q.oppTurn ? "opp" : "me" } : null;
 createRoot(document.getElementById("root")).render(
   <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", background: q.duel ? "#0b1226" : "#f4efe4", fontFamily: "sans-serif" }}>
