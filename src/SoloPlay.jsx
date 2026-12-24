@@ -2732,6 +2732,15 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const fc = n.cards[id];
         const bk = backFace(fc.c);
         const word = fc.fs ? "禁断爆発" : "禁断解放";
+        // 12-24 tsweep：裏の面がなく「禁断解放：この鼓動の封印がすべて外れた時、〜」と書いてある鼓動（禁断 ～解放せしX～）は、その効果を使う
+        const kb = !bk && String((fc.c && fc.c.e) || "").normalize("NFKC").match(/(?:^|\n)\s*禁断解放[:：]\s*この鼓動の封印がすべて(?:外れた|なくなった)時、([^\n]+)/);
+        const kst = kb ? parseBody(kb[1].replace(/\([^()]*\)|（[^（）]*）/g, "")) : [];
+        if (kb && kst.length && !kst.every((y) => y.k === "manual")) {
+          n.cards[id] = { ...fc, kndn: 0 };
+          label += `（${word}：《${fc.n}》の封印がすべて外れました）`;
+          if (opt.auto) setTimeout(() => queueRef.current && queueRef.current([mkEff(id, fc.n, kst.map((y) => ({ ...y, src: id })), "kaihou")]), 0);
+          return;
+        }
         if (!bk) return void (label += `（封印がすべて外れました。${word}の面が見つからないので、手で裏返してください）`);
         n.cards[id] = { ...fc, n: bk.n, c: bk, flipFrom: { n: fc.n, c: fc.c }, kndn: 0, cor: null };
         label += `（${word}：《${fc.n}》を《${bk.n}》に裏返す）`;
