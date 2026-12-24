@@ -80,6 +80,8 @@ if (isMainThread) {
     }
     Math.random = mr;
   }
+  // TEACH=ファイル（{ pol:[方針], les:[教え。for＝そのデッキだけ] }）：教えた時の強さ。GATE=1：前の動き（教えが関係すると先読みしない）
+  const TEACH = env.TEACH ? JSON.parse(readFileSync(env.TEACH, "utf8")) : null;
   let s = 0;
   const games = []; // [先読みする側のデッキ, 相手のデッキ, 勝ち]（環境デッキの総当たり・苦手な組み合わせを見つける）
   const st = { dec: 0, roll: 0, changed: 0, ms: 0 };
@@ -92,7 +94,7 @@ if (isMainThread) {
     const oppD = env.OPPD ? decks.filter((d) => env.OPPD.split(",").includes(d.name)) : [];
     const dB = oppD.length ? oppD[sd % oppD.length] : dB0;
     const dAc = env.INTENT && dA.itd ? dA.itd : dA.dc;
-    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {}, ...(PROF ? { prof: PROF } : {}), ...(env.UJ ? { useJudge: 1 } : {}) }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : env.OPOOL === "infer" ? inferPool : undefined, adapt: !!env.ADAPT, lethalRead: !!env.LETHAL, halving: !!env.HALV, danger: !!env.DANGER, ...(env.TRAPLOOK != null ? { traps: env.TRAPLOOK === "1" } : {}), ...(env.OPPEXACT ? { oppModel: oppM } : {}) });
+    const a = env.BASE ? Sim.makeAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {} }) : L.makeLookAgent(model, { deckCtx: dAc, roles: (dAc && dAc.roles) || {}, ...(PROF ? { prof: PROF } : {}), ...(env.UJ ? { useJudge: 1 } : {}), ...(TEACH ? { pol: TEACH.pol, les: (TEACH.les || []).filter((l) => !l.for || l.for === dA.name) } : {}) }, { n: +(env.N || 8), k: +(env.K || 4), ms: +(env.MS || 0), aim: !!env.AIM, value: VM, depth: env.DEPTH ? +env.DEPTH : undefined, lam: env.LAM ? +env.LAM : undefined, kinds, peek: !!env.PEEK, peekHand: !!env.PEEKH, read: env.READ ? { eps: env.READ_EPS != null ? +env.READ_EPS : undefined } : null, seed: sd, opool: env.OPOOL === "rand" ? randPool : env.OPOOL === "infer" ? inferPool : undefined, adapt: !!env.ADAPT, lethalRead: !!env.LETHAL, halving: !!env.HALV, danger: !!env.DANGER, gate: !!env.GATE, ...(env.TRAPLOOK != null ? { traps: env.TRAPLOOK === "1" } : {}), ...(env.OPPEXACT ? { oppModel: oppM } : {}) });
     const b = Sim.makeAgent(oppM, { deckCtx: dB.dc, roles: (dB.dc && dB.dc.roles) || {} });
     const sw = rng() < 0.5;
     const t0 = performance.now();

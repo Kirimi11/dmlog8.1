@@ -46,6 +46,24 @@ ok(get("悪魔龍 ダークマスターズ").t.summon === 1 && get("悪魔龍 �
   ok(r3.status === 0 && g3("次元の嵐 スコーラー").t.summonS === 1, "次元の嵐 スコーラー：召喚して出た時が1回（前は「このターン出た時に得る」の記録と名前がぶつかって例外）");
   try { fs.unlinkSync(res + "3"); } catch { /* なし */ }
 }
+{
+  // 12-24 午後：「それと同じ名前」で固まらない（ONLY=more）・2つの画面の対戦で「ブロックされなかった時」が働く（攻撃の返事を待つ表示を閉じても）
+  const r4 = spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: "サイバー・GG・ハルク", OUT: res + "4", ONLY: "more" }, timeout: 120000 });
+  const g4 = fs.existsSync(res + "4") ? JSON.parse(fs.readFileSync(res + "4", "utf8").split("\n")[0] || "{}") : {};
+  ok(r4.status === 0 && g4.t && g4.t.oDestroy === 1, "サイバー・GG・ハルク：ほかの水のクリーチャーが破壊された時、同じ名前のクリーチャーを選ぶところで固まらない");
+  const r5 = spawnSync(process.execPath, ["tools/sweep/vs-sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: "爆竜ハリケーントプス XX,D2G ゴッドファーザー", OUT: res + "5", LOGF: res + "5.log" }, timeout: 300000 });
+  const rw5 = fs.existsSync(res + "5") ? fs.readFileSync(res + "5", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const g5 = (n) => rw5.find((x) => x.n === n) || { t: {} };
+  ok(r5.status === 0 && g5("爆竜ハリケーントプス XX").t.unblk === 1, "対戦：攻撃してブロックされなかった時が働く（返事を待つ表示を閉じても攻撃は消えない）");
+  ok(g5("D2G ゴッドファーザー").t.batkW === 1, "対戦：バトルに勝った時が働く");
+  const r6 = spawnSync(process.execPath, ["tools/sweep/sweep.mjs"], { cwd: R, encoding: "utf8", env: { ...process.env, BUNDLE: out, JSDOM: jsd, NAMES: "セラフ・テンペストℵ,パロッタ・剣・ルピア", OUT: res + "6", ONLY: "once" }, timeout: 120000 });
+  const rw6 = fs.existsSync(res + "6") ? fs.readFileSync(res + "6", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const g6 = (n) => rw6.find((x) => x.n === n) || { t: {} };
+  ok(r6.status === 0 && g6("セラフ・テンペストℵ").t["once:leave"] === 1, "各ターンに一度、自分のクリーチャーが離れた時：2体離れても1度だけ");
+  ok(g6("パロッタ・剣・ルピア").t["once:attack:twin"] === 2 && g6("パロッタ・剣・ルピア").t["once:attack"] === 1, "各ターンに一度、自分のドラゴンが攻撃する時：1体ごとに1度（同じカードが2体ならそれぞれ）");
+  try { fs.unlinkSync(res + "6"); } catch { /* なし */ }
+  for (const f of ["4", "5", "5.log"]) try { fs.unlinkSync(res + f); } catch { /* なし */ }
+}
 for (const f of [out, res]) try { fs.unlinkSync(f); } catch { /* なし */ }
 console.log(ng ? `${ng} NG` : "ALL OK");
 process.exit(ng ? 1 : 0);

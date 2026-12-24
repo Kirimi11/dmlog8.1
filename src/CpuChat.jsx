@@ -1,11 +1,16 @@
 // CPU対戦（実験）：CPUの質問にチャットで答える・質問がなくてもこちらから教える。対戦中は上のバー、待合画面は右上の「チャット」ボタンから開く
 import React, { useEffect, useRef, useState } from "react";
 import { palette } from "./cards.jsx";
-import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, teachCpu, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, learnReason, isComplexReason, isAskOff, setAskOff, ASK_MODE_EV, planAnswer } from "./cpu.js";
+import { loadChat, answerCpu, skipChat, skipAllChat, clearChat, optsOf, listTaught, forgetTaught, muteSimilar, listMuted, unmuteAsk, isCpuQuestion, askAboutCpu, recallButtons, isAskOrder, orderCpu, stockOpenChat, listLater, answerLater, dropLater, isAskOff, setAskOff, ASK_MODE_EV, planAnswer } from "./cpu.js";
 import { metaAnswer } from "./cpuMeta.js"; // 担当 cpumeta
 import { DeckView, PrincView, DemoList, ComboList } from "./CpuLearn.jsx"; // 担当 お手本：デッキの理解・考え方・お手本・コンボ
 import { understandDeck } from "./cpuDeck.js";
-import { dropAllLater, dropManyLater, answerManyLater } from "./cpu.js";
+import { dropAllLater, dropManyLater, answerManyLater, bringLater } from "./cpu.js";
+import { useCards, findCard } from "./cards.jsx";
+import { trainOn } from "./cpuLock.js";
+import { propose } from "./cpuPropose.js";
+import { talkCpu, talkAnswer, resumeTalk } from "./cpuTalk.js"; // 担当 cpurl：Gemini が主役で考える会話
+import { loadRecheck, runRecheck, recheckAsks, recheckLater, recheckSetLater, recheckDrop, recheckAnswer, RECHECK_EV } from "./cpuRecheck.js"; // 前に教わったことの見直し
 
 export function useCpuChat() {
   const [items, setItems] = useState(() => loadChat());
@@ -111,7 +116,7 @@ function Taught({ keys, P, du, seqs }) {
     </div>
   );
   const head = (t, n) => <div style={{ fontSize: 12, fontWeight: 700, color: P.sub, margin: "6px 2px 0" }}>{t}（{n}）</div>;
-  const { policies, roles, memos, examples, orders } = listTaught(keys);
+  const { policies, roles, memos, examples, orders, lessons } = listTaught(keys);
   const muted = listMuted();
   const BY = { user: "あなたが止めた", ans: "同じような答えが続いたので", many: "続けて聞きすぎたので", off: "「もう聞かないで」と言われたので" };
   const mutedRows = muted.length > 0 && (
@@ -152,7 +157,7 @@ function Taught({ keys, P, du, seqs }) {
       {du && <ComboList P={P} du={du} seqs={seqs} />}
     </>
   );
-  if (!policies.length && !roles.length && !memos.length && !examples.length)
+  if (!policies.length && !roles.length && !memos.length && !examples.length && !lessons.length)
     return (
       <>
         {orderRows}
@@ -166,6 +171,8 @@ function Taught({ keys, P, du, seqs }) {
       {orderRows}
       {mutedRows}
       {extra}
+      {lessons.length > 0 && head("教えてもらった考え（目的と場面から、使うかをその場で決める）", lessons.length)}
+      {lessons.map((x) => row(x.id, x.label, x.sub))}
       {policies.length > 0 && head("考え方（この時は、こうする）", policies.length)}
       {policies.map((x) => row(x.id, x.label, `教えた文：${x.text}${x.src && x.src.endsWith("すべての対戦") ? "（すべてのCPU）" : ""}`))}
       {roles.length > 0 && head("カードの役わり", roles.length)}
@@ -178,9 +185,74 @@ function Taught({ keys, P, du, seqs }) {
   );
 }
 
+// 前に教わったことの見直し：読み直してもわからなかったものだけ、1件ずつ聞く（cpuRecheck.js）
+function useRecheck() {
+  const [j, setJ] = useState(() => loadRecheck());
+  useEffect(() => {
+    const up = () => setJ(loadRecheck());
+    [RECHECK_EV, "storage"].forEach((e) => window.addEventListener(e, up));
+    return () => [RECHECK_EV, "storage"].forEach((e) => window.removeEventListener(e, up));
+  }, []);
+  return j;
+}
+function Recheck({ P, opts }) {
+  const j = useRecheck();
+  const [txt, setTxt] = useState("");
+  const [open, setOpen] = useState("");
+  const [say, setSay] = useState("");
+  if (!j) return null;
+  const asks = recheckAsks(j);
+  const later = recheckLater(j);
+  const left = j.items.filter((x) => x.st === "todo").length;
+  const x = later.find((y) => y.id === open) || asks[0];
+  const n = (s) => j.items.filter((y) => y.st === s).length;
+  const b = (main) => ({ padding: "6px 12px", borderRadius: 16, border: `1px solid ${main ? P.accent : P.line}`, background: main ? P.accent : "transparent", color: main ? "#fff" : P.sub, fontSize: 12.5, fontFamily: "inherit" });
+  const send = () => {
+    const t = txt.trim();
+    if (!t || !x) return;
+    setTxt("");
+    setOpen("");
+    setSay("考えているよ…");
+    recheckAnswer(x.id, t, opts).then((r) => setSay(r || "ありがとう、覚えておくね。")).catch(() => setSay("うまく考えられなかった。チャットでもう一度教えてね。"));
+  };
+  if (!asks.length && !later.length && !left && !say) return null;
+  return (
+    <div style={{ padding: "10px 12px", borderRadius: 12, border: `1.5px solid ${P.accent}`, background: P.card, fontSize: 13, lineHeight: 1.6, display: "flex", flexDirection: "column", gap: 6 }}>
+      <b>前に教わったことの見直し</b>
+      <div style={{ fontSize: 11.5, color: P.sub }}>
+        {j.items.length}件を読み直しています：わかった{n("ok") + n("fixed")}・同じ意味でまとめた{n("same")}・聞きたい{asks.length + later.length}{left ? `・まだ${left}（続きは、次にチャットを開いた時に）` : ""}
+      </div>
+      {say && <div role="status" style={{ whiteSpace: "pre-wrap", padding: "7px 10px", borderRadius: 10, border: `1px solid ${P.line}` }}>{say}</div>}
+      {x && (
+        <>
+          <div>前に「<b>{x.text}</b>」と教えてくれたね。</div>
+          {x.mean ? <div style={{ color: P.sub }}>どう受け取ったか：{x.mean}</div> : null}
+          <div>{x.ask}</div>
+          <form onSubmit={(e) => (e.preventDefault(), send())} style={{ display: "flex", gap: 6 }}>
+            <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="答える" aria-label="見直しの質問に答える" style={{ flex: 1, minWidth: 0, padding: "8px 11px", borderRadius: 18, border: `1px solid ${P.line}`, background: P.bg, color: P.text, fontSize: 16, fontFamily: "inherit" }} />
+            <button type="submit" disabled={!txt.trim()} style={b(!!txt.trim())}>送る</button>
+          </form>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {x.st === "ask" && <button onClick={() => (recheckSetLater(x.id), setSay(""))} style={b(false)}>あとで</button>}
+            <button onClick={() => (recheckDrop(x.id), setOpen(""), setSay(""))} style={b(false)}>もういらない（この教えを忘れる）</button>
+          </div>
+        </>
+      )}
+      {later.length > 0 && (
+        <div style={{ fontSize: 12, color: P.sub }}>
+          あとでにしたもの：
+          {later.map((y) => (
+            <button key={y.id} onClick={() => (setOpen(y.id), setSay(""))} style={{ ...b(false), margin: "3px 4px 0 0", maxWidth: "100%" }}>{y.text.slice(0, 18)}…</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // あとで答える：答えなかった質問（飛ばした・チャットを閉じた・次の質問が来た）。答える・消す
 // hide：チャットでまだ答えを待っている質問の id（チャットに出ているので、ここには重ねて出さない）
-function Later({ P, cards, cardAttr, hide }) {
+function Later({ P, cards, cardAttr, hide, opts }) {
   useCpuChat(); // 答えた・ためたら読み直す
   const [, setN] = useState(0);
   const [openId, setOpenId] = useState("");
@@ -199,8 +271,12 @@ function Later({ P, cards, cardAttr, hide }) {
   };
   const answer = (x, v, t = "") => {
     const lab = (optsOf(x.q).find((o) => o[0] === v) || [])[1] || "";
-    const reply = answerLater(x.id, v, t, { cards, attr: cardAttr });
-    setDone({ q: x.q.q, a: t || lab, reply });
+    // 自由な文の答えは、考える会話へ（cpuTalk.js）
+    const q = !v && t.trim().length >= 8 ? bringLater(x.id) : null;
+    if (q) {
+      setDone({ q: x.q.q, a: t, reply: "考えているよ…" });
+      talkAnswer(q, t, opts).then((reply) => setDone({ q: x.q.q, a: t, reply }));
+    } else setDone({ q: x.q.q, a: t || lab, reply: answerLater(x.id, v, t, { cards, attr: cardAttr }) });
     setOpenId("");
     setTxt("");
     setN((n) => n + 1);
@@ -323,21 +399,32 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     const n = skipAllChat();
     if (n) setToast(`${n}件を「あとで答える」に移しました`);
   };
+  const { db: cardDb } = useCards(true);
+  const talkOpts = { keys, meKeys, cards, attr: cardAttr, card: (n) => (cardDb ? findCard(cardDb, n) : null), deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null, ...(trainOn() ? { propose } : {}) };
+  const rj = useRecheck();
+  const askN = recheckAsks(rj).length;
+  useEffect(() => {
+    resumeTalk({ keys, meKeys, cards, attr: cardAttr });
+  }, []);
+  // 前に教わったことの見直し（持ち主の端末だけ・1回だけ）：チャットを開いた時に、残りがあれば続ける
+  useEffect(() => {
+    if (cardDb && trainOn() && !(rj && rj.done)) runRecheck({ cards, card: talkOpts.card, propose });
+  }, [!!cardDb]);
   const inRef = useRef(null);
   const endRef = useRef(null);
   const open = items.filter((x) => !x.a && !x.skip);
   // チャットで答えを待っている質問は「あとで答える」の数に入れない（同じ質問が両方に出て、数が倍に見えないように）
   const openIds = new Set(open.map((x) => x.id));
-  const laterN = listLater().filter((x) => !openIds.has(x.id)).length;
+  const laterN = listLater().filter((x) => !openIds.has(x.id)).length + askN;
   // 「こういう意味かな？」（教えた文の読み方を選ぶ）は、教えている時でもすぐ出す
   const cur = open.find((x) => x.kind === "guess") || (teach ? null : open[0] || null);
   useEffect(() => {
     if (endRef.current) endRef.current.scrollIntoView({ block: "end" });
   }, [items.length, cur && cur.id]);
   const send = (v, t = "") => {
-    const o = { keys, meKeys, cards, attr: cardAttr };
+    const o = talkOpts;
     // 質問の設定の指示（「この質問はもう聞かないで」「質問は1回の対戦で3つまで」など）は、質問に答える時でも指示として読む
-    if (t.trim() && (isAskOrder(t) || (!cur && mode === "order"))) {
+    if (t.trim() && isAskOrder(t)) {
       orderCpu(t, { ...o, curId: cur ? cur.id : "" });
       setText("");
       return;
@@ -345,13 +432,19 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
     if (!cur) {
       // 「？」「どう」「何」などがある文はCPUへの質問（覚えていることを答える）。ほかは教える
       // 「から」「なら」「てから」などがある、こみいった文は区切って読む（cpuReason.js。予定・コンボはCPUのデッキの理解にも）
-      if (t.trim()) isCpuQuestion(t) ? askAboutCpu(t, { keys, cards }) : isComplexReason(t, cards) ? learnReason(t, { ...o, deck: cpuRows.length ? { names: cpuRows.map((x) => x.n) } : null }) : teachCpu(t, o);
+      if (t.trim()) isCpuQuestion(t) && !/よくない|ほうがい|方がい|どう思|べき/.test(t) ? askAboutCpu(t, { keys, cards }) : talkCpu(t, o); // 教えること・「〜のほうがよくない？」は考える会話へ
       setText("");
       return;
     }
     // 担当 cpumeta：質問に答える途中でも「このメタは刺さる？」「なぜ《X》を出した？」「どう動く予定？」はCPUへの質問として答える（今の質問はそのまま残す）
     if (!v && t.trim() && isCpuQuestion(t) && (metaAnswer(t, cards) || planAnswer(t))) {
       askAboutCpu(t, { keys, cards });
+      setText("");
+      return;
+    }
+    // 自由な文の答えは、質問の場面と合わせて考える（短い答え・選択肢はこれまでどおり）
+    if (!v && cur.kind !== "guess" && t.trim().length >= 8) {
+      talkAnswer(cur, t, o);
       setText("");
       return;
     }
@@ -405,7 +498,8 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
         <AskModeSwitch compact style={{ padding: "7px 14px", borderBottom: `1px solid ${P.line}` }} />
         {view === "later" && (
           <div style={{ flex: 1, overflowY: "auto", padding: "10px 12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} />
+            {trainOn() && <Recheck P={P} opts={talkOpts} />}
+            <Later P={P} cards={cards} cardAttr={cardAttr} hide={openIds} opts={talkOpts} />
           </div>
         )}
         {view === "taught" && (
@@ -425,6 +519,11 @@ export default function CpuChat({ onClose: onClose0, cards = [], keys = [], meKe
           </div>
         )}
         <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 4px", display: showTaught ? "none" : "flex", flexDirection: "column", gap: 8 }}>
+          {askN > 0 && (
+            <button onClick={() => setView("later")} style={{ textAlign: "left", padding: "8px 11px", borderRadius: 12, border: `1.5px solid ${P.accent}`, background: P.card, color: P.text, fontSize: 13, fontFamily: "inherit" }}>
+              前に教えてくれたことを読み直したら、{askN}件だけ聞きたいことがあったよ。ここを押すと1件ずつ聞くね。
+            </button>
+          )}
           {!items.length && <div style={{ color: P.sub, fontSize: 13, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>{askOff ? "質問モードがオフなので、CPUからは質問しません（上のスイッチでオンにできます）。" : "CPUからの質問はまだありません。対戦すると、CPUがわからなかったことを聞いてきます。"}<br />質問がなくても、下の入力欄からCPUに動き方を教えられます。<br />「《カード》はどう使う？」のように聞くと、CPUが覚えていることを答えます。</div>}
           {shown.map((q) => (
             <React.Fragment key={q.id}>

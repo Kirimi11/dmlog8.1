@@ -16,7 +16,7 @@ const read = () => {
 };
 const write = (a) => {
   try {
-    localStorage.setItem(PROP_KEY, JSON.stringify(a.slice(-60)));
+    localStorage.setItem(PROP_KEY, JSON.stringify(a.slice(-200)));
     window.dispatchEvent(new Event(PROP_EV));
   } catch {
     // ignore

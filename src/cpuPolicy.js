@@ -471,7 +471,7 @@ export function condOk(c, ctx) {
 }
 // 今の盤面で効いている方針（見分けられない条件のものは、いつも半分の強さで）
 export function activePolicies(pol, ctx) {
-  return (pol || []).filter((x) => x && x.act && (x.cond || []).every((c) => condOk(c, ctx))).map((x) => ({ ...x, w: (+x.w || 1) * (x.loose ? 0.5 : 1) }));
+  return (pol || []).filter((x) => x && x.act && (x.cond || []).every((c) => condOk(c, ctx)) && !((x.exc || []).length && x.exc.every((c) => condOk(c, ctx))) /* exc：「ただし〜の時は別」（cpuTalk.js） */).map((x) => ({ ...x, w: (+x.w || 1) * (x.loose ? 0.5 : 1) }));
 }
 // 効いている方針をまとめる
 export function policyFx(pol, ctx) {

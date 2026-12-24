@@ -5234,7 +5234,7 @@ export function manaUseBonus(card) {
   for (const f of [card, ...(card.b || [])]) {
     if (!f.e) continue;
     for (const l of cleanText(f.e).split("\n")) {
-      const m = l.trim().match(/^(?:自分のターン中、)?(.*?)を(?:1つ|1枚|1体)、自分のマナゾーンから(?:実行|使|唱|召喚)(?:して|する)(?:も)?よい。そうしたら、(.*)$/);
+      const m = l.trim().match(/^(?:自分のターン中、)?(.*?)を(?:1つ|1枚|1体)、自分のマナゾーンから(?:実行(?:して|する)|使って|唱えて|召喚(?:して|する))(?:も)?よい。そうしたら、(.*)$/);
       if (!m) continue;
       const steps = parseBody(m[2]);
       if (steps.length) out.push({ f: parseFilter(m[1]), what: m[1], text: m[2], steps });
@@ -5422,7 +5422,7 @@ export function leaveWatchers(card) {
     { const eo = enterOrLeavePK(l); if (eo) { const steps = parseBody(eo.body); if (steps.length) out.push({ once: false, self: false, other: true, f: parseFilter(eo.what), what: eo.what, destroy: false, borrow: false, text: eo.body, steps }); continue; } } // 12-24 ユーザーデッキ：死神覇王 ブラックXENARCH（他の自分のクリーチャーが離れた時も）
     // 中途半端の点検 28：「WS−」（ウェーブストライカー）・「相手のターン中に、」（命運の伝道師ラミエル）
     // 12-24 環境J：烈火大聖 ソンクン「このクリーチャーが攻撃する時、または自分のクリーチャーが破壊された時」の破壊された時の分も読む
-    const m = atkOrLeavePJ(l).match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに1度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
+    const m = atkOrLeavePJ(l).match(/^(?:[^:：、。（]{1,16}[:：]\s*)?(WS\s*[−\-―ー]\s*)?(各ターンに[1一]度、)?(相手のターン中に、?)?(このクリーチャーまたは)?自分の(他の)?([^、。]*?)が(?:バトルゾーンを)?(離れた|破壊された)時、(.*)$/);
     if (!m) continue;
     let [, ws, once, oppT, self, other, what, ev, body] = m;
     // 「それがこのターンはじめて破壊された自分のクリーチャーなら、」（音奏 アコルデ）：自分のクリーチャーすべてを見張るので、各ターンに1度と同じ

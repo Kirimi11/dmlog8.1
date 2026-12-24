@@ -13,7 +13,8 @@
   券のない端末は、端末の記録（dmlog_deck_on・dmlog_lab）を書きかえても閉じる。デッキの入ったデータを読み込んでも開かない（書き出しにも入れない）。
   実験機能を開いた端末はデッキ機能も開く。一度開いたら閉じられない（閉じるボタン・#lab-off はなし）。開いたあとは設定の「デッキ機能」「実験機能」の項目ごと出さない。
   設定の「実験機能」の行はデッキ機能を開いた後だけ、下の「サイコロ」タブは実験機能を開いた端末だけ（BattleRecord.jsx の labOk）。
-  - 自分で決めるパスワード（2026-12-24〜。CPUと構築する・自己対戦で鍛えるCPU だけ）：設定の「パスワードを変える」（src/PassChange.jsx。券 train の端末だけ）→ api/unlock.js の passstart / passset（前のパスワードは聞かず、6桁のコード1通で1つか2つを変える）。置き場の `dmun:pass:機能` に scrypt のハッシュだけを置く。決めたあとは自動のパスワード（derivePass）は通らない。忘れた時も、開いている持ち主の端末から決め直せる。テスト passchange。
+  - パスワードの機能を増やす時（2026-12-24 ユーザーの決まり）：src/unlockList.js の一番下に1行足す（derived: true）。持ち主だけの画面（届いた報告・パスワードを変える）は、いつも一番下＝いちばん新しい機能を開いた端末だけに出る（画面 `ownerOn()`・サーバー `ownerOk()`）。足すとパスワードが持ち主に1回届き、設定に開く欄が出て、「パスワードを変える」にも入る。持ち主の条件に機能の名前を直に書かない。テスト owner-latest。
+  - 自分で決めるパスワード（2026-12-24〜。CPUと構築する・自己対戦で鍛えるCPU だけ）：設定の「パスワードを変える」（src/PassChange.jsx。持ち主の端末だけ）→ api/unlock.js の passstart / passset（前のパスワードは聞かず、6桁のコード1通で1つか2つを変える）。置き場の `dmun:pass:機能` に scrypt のハッシュだけを置く。決めたあとは自動のパスワード（derivePass）は通らない。忘れた時も、開いている持ち主の端末から決め直せる。テスト passchange。
   - コードの送り先（2026-12-24〜）：環境変数 DISCORD_CODE_WEBHOOK_URL、なければ DISCORD_WEBHOOK_URL の Discord、どちらもない・送れない時は LINE（api/_notify.js。テスト notify）。LINE の環境変数は消さない（予備・UNLOCK_SECRET がない時は券の鍵にも使う）。
   - Vercel の環境変数：LINE_NOTIFY_URL・LINE_NOTIFY_SECRET（DayLog の /api/notify に送ってもらう。
     LINE の鍵は DayLog だけが持つ。2026-12-20〜これを使用）または LINE_CHANNEL_ACCESS_TOKEN・LINE_USER_ID（直接）、UNLOCK_DECK_HASH・UNLOCK_LAB_HASH（2026-12-20〜は前のパスワードの確かめ用。今のパスワードは鍵から作る：docs/features/cobuild.md の「パスワード」。値は `printf "dmlog-deck:パスワードの大文字" | sha256sum`。
@@ -83,3 +84,9 @@
 ## 「ポイント」タブ（ポイント計算、2026-12-21）
 - 下のタブの「デッキ」と「設定」の間に「ポイント」。参加人数を入れると順位ごとのポイントを全部出す（tournamentPointTable。表は記録の自動計算と同じ BASE_POINTS・PARTICIPANT_TIERS）。ジャッジボーナスはオン／オフ（端末に dmlog_pointcalc_judge で覚える）。
 - サイコロはユーザーの指示で入口を消した（「ポイント」タブにも出さない）。screen "dice" のコードは残してあり、開いていたらホームへ戻す。
+- 田園補完計画の週間使用率の自動の取り込み（2026-12-24〜。src/metaAuto.js・テスト tools/metaauto-test.mjs）：アプリは起動時に枝 meta-data の meta-shares.json（だめなら一緒に公開した控え public/meta-shares.json）を読み、端末にまだない週だけを足す。手で入れた・直した週と、足したあとに消した週（dmlog_meta_auto）には触らない。母数1のデッキは入れない。
+  - 毎週の手順（Claude の定期実行。公開し直しはいらない）：①記事の一覧 https://supersolenoid.jp/?tag=オリジナルCS入賞数ランキング を WebFetch で読み、まだない週の記事を開く ②「順位ごとの事実だけをJSONで。デッキ名は日本語表記のみ」で件数、もう1回「内訳」を聞く ③1週1ファイル（形は tools/metashares/push.mjs の頭）で /mnt/project-files/dmlog/meta-shares に置く ④ node /mnt/project-files/dmlog/meta-shares/tool/push.mjs /mnt/project-files/dmlog/meta-shares（形と合計を確かめて枝 meta-data へ送る。先に --dry で見られる）。
+  - 件数の合計が母数と合わない週は送られない。2回読んで記事の側のずれとわかった時だけ、わけを note に書くと 3% まで通る。GitHub Actions からブログは読みに行かない（断られている）。
+  - 控えは、週1の Tier のサンプルの更新（update-tierlists.yml）が、公開する回にだけ一緒に写す。枝 meta-data の vercel.json は公開を止めるためのもの（消さない）。
+- Gemini の呼び方は src/gemini.js の1か所だけ（geminiRequest・callGemini・callGeminiVision。直に fetch しない）。混雑（503）・短い時間の使いすぎ・通信切れは間をあけて3回まで、だめなら次のモデル（GEMINI_MODELS。回数の上限はモデルごと）。考える量はここで決めるので、呼ぶ側は thinkingConfig を渡さない（モデルごとに通る形がちがい、thinkingBudget: 0 は 400 になるものがある）。画面に出す失敗の文は geminiErrText(e)（英語の文をそのまま出さない）。Google 検索つきは GEMINI_SEARCH_MODELS。テストは tools/gemini-test.mjs。
+- CSシミュレーターの分布は「デッキ名」と「使用人数」だけを読む（決勝の人数は読まない。2026-12-24 ユーザー指示）。

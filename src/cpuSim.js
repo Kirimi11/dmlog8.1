@@ -383,6 +383,8 @@ export function makeAgent(model = null, opt = {}) {
     };
     ctx.oLeth = ctx.olethal;
     if (opt.princ) ctx.princ = opt.princ;
+    if (opt.les) ctx.les = opt.les; // 教え（cpuThink.js）・方針（測る用。tools/cpu-rl/look-eval.mjs の LES・POL）
+    if (opt.pol) ctx.pol = opt.pol;
     if (opt.useJudge) ctx.useJudge = 1; // 使えるからといって使わない（cpu.js の useMerit）
     if (A.model) {
       ctx.rl = A.model;

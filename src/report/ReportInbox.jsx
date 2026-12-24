@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { palette } from "../cards.jsx";
 import { STATES, kindName, sceneText, unpack } from "./reportCore.js";
+import { ownerKey, unlockOf } from "../unlockList.js";
 import { listReports, getReport, setReport } from "./api.js";
 
 const MODE = { solo: "一人回し", vs: "対戦", cpu: "CPU対戦", app: "対戦のほか" };
@@ -19,7 +20,7 @@ export default function ReportInbox({ onClose }) {
   const load = async () => {
     const r = await listReports();
     if (r.items) return setItems(r.items), setErr("");
-    setErr(r.error === "owner" ? "この端末では見られません。「自己対戦で鍛えるCPU」を開いた端末で見てください。" : r.error === "off" ? "報告の置き場の準備がまだです。" : "読み込めませんでした。");
+    setErr(r.error === "owner" ? `この端末では見られません。「${unlockOf(ownerKey()).name}」を開いた端末で見てください。` : r.error === "off" ? "報告の置き場の準備がまだです。" : "読み込めませんでした。");
   };
   useEffect(() => void load(), []);
   const show = async (it, k = 0) => {

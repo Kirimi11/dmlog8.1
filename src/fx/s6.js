@@ -30,7 +30,7 @@ export function s6Filter(w0) {
   let m;
   if ((m = w.match(/^「([^」]+)」を持つ(クリーチャー|カード)?$/))) {
     const k = m[1].replace(/\s+/g, "");
-    return { parts: [{ kw: k }], test: (c) => !!c && keywordsOf(c).some((x) => String(x).replace(/\s+/g, "") === k) };
+    return { parts: [{ kw: k }], test: (c) => !!c && [...keywordsOf(c)].some((x) => String(x).replace(/\s+/g, "") === k) }; // 担当 tsweep（12-24）：keywordsOf は Set（前は .some で例外。スマッシュブロウ・ドラグーンなど「〜を持つクリーチャー」）
   }
   if ((m = w.match(/^(.+?)または種族に(.+?)とあるクリーチャー$/))) {
     const a = s3Filter(m[1]);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Bot, MessageCircle, Bug, Inbox, KeyRound, History, Cpu, FlaskConical, Layers, Plus, Trash2, Swords, TrendingUp, X, Trophy, Camera, Loader2, Pencil, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, BookOpen, Home, ExternalLink, Award, ListTree, Download, Link as LinkIcon, Upload, Database, Delete, Check, PieChart as PieChartIcon, ImagePlus, Palette, Settings as SettingsIcon, Utensils, MapPin, Dice5, Search, Shuffle } from "lucide-react";
-import { labOn, deckOn, buildOn, trainOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
+import { UNLOCKS } from "./unlockList.js";
+import { labOn, deckOn, buildOn, trainOn, ownerOn, featureOn, startUnlock, finishUnlock, startBuildUnlock, finishBuildUnlock, checkUnlocks } from "./cpuLock.js";
 import { importTier, loadTier, syncTierProfiles, tierHidden, TIER_EVENT } from "./tierSamples.js";
 // 予測・提案の計算（次回の使用候補・相性の見込み。2026-12-21 作り直し）と、CPUどうしの対戦で相性を測るしくみ（CPUと構築すると同じ）
 import { fitMatchupModel, forecastOpponents, recommendDecks, cpuPairsFromBench, mapDeckName, backtest as predictBacktest } from "./predict.js";
@@ -24,7 +25,8 @@ const ReviewScreenLazy = React.lazy(() => importRetry(() => import("./CpuReview.
 import { openReport } from "./report/source.js"; // 不具合の報告
 import SyncSection from "./cloud/SyncSection.jsx"; // 引き継ぎコードのクラウド保存の欄（サーバーが使えない時は何も出さない）
 import { useCloud } from "./cloud/state.js"; // 保存の表示を1つにまとめるため、クラウド保存の様子を見る
-import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision } from "./gemini.js";
+import { loadMetaWeeks, newWeekEntries, loadDone, saveDone } from "./metaAuto.js"; // 田園補完計画の週間使用率を、毎週自動で足す
+import { GEMINI_DAILY_LIMIT, readGeminiUsage, callGeminiVision, geminiErrText } from "./gemini.js";
 import { parseRankingText, toMetaRows, guessDeckName, METAPASTE_SOURCE } from "./metaPaste.js"; // 田園補完計画の入賞数ランキングを貼り付けて取り込む
 import { importRetry, CardBrowserScreen, DeckBuilder, DeckListAttach, MatchDeckListPicker, DeckListView, KeyCardInput, KeyCardStatsSection, setCardTheme, setGameTheme, getKeywordList, setKeywordList, getKeywordDefs, setKeywordDefs, loadCards, refreshRegulation, reclassDeckLists } from "./cards.jsx";
 
@@ -2555,6 +2557,12 @@ export default function BattleRecord() {
   const [trainMsg, setTrainMsg] = useState("");
   const [trainOpen, setTrainOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false); // パスワードを変える（持ち主だけ）
+  const [ownerOk, setOwnerOk] = useState(() => ownerOn()); // 持ち主の端末（いちばん新しいパスワード機能を開いている。src/unlockList.js）
+  // 一覧（unlockList.js）にあとから足した機能の、開く欄（CPUと構築する・自己対戦で鍛えるCPU は前からの欄）
+  const [, setMoreOn] = useState(0); // 開いた・確かめた時に数を増やして描き直す
+  const [moreCode, setMoreCode] = useState({});
+  const [moreMsg, setMoreMsg] = useState({});
+  const moreLocks = UNLOCKS.filter((x) => x.derived && !["build", "train"].includes(x.key) && !featureOn(x.key));
   const [reportsOpen, setReportsOpen] = useState(false); // 届いた不具合の報告（持ち主だけ）
   const [csOpen, setCsOpen] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
@@ -2562,14 +2570,17 @@ export default function BattleRecord() {
   const unlockBox = (f) => {
     const isDeck = f === "deck";
     const isTrain = f === "train";
-    const isBuild = f === "build" || isTrain;
-    const code = isTrain ? trainCode : isBuild ? buildCode : isDeck ? deckCode : labCode;
-    const setCode = isTrain ? setTrainCode : isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
-    const setMsg = isTrain ? setTrainMsg : isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
+    const isMore = !["deck", "lab", "build", "train"].includes(f);
+    const isBuild = f === "build" || isTrain || isMore;
+    const code = isMore ? moreCode[f] || "" : isTrain ? trainCode : isBuild ? buildCode : isDeck ? deckCode : labCode;
+    const setCode = isMore ? (v) => setMoreCode((o) => ({ ...o, [f]: v })) : isTrain ? setTrainCode : isBuild ? setBuildCode : isDeck ? setDeckCode : setLabCode;
+    const setMsg = isMore ? (v) => setMoreMsg((o) => ({ ...o, [f]: v })) : isTrain ? setTrainMsg : isBuild ? setBuildMsg : isDeck ? setDeckMsg : setLabMsg;
     const rid = unlockStep[f];
     const done = () => {
       setCode("");
       setUnlockStep((s) => ({ ...s, [f]: null }));
+      setOwnerOk(ownerOn());
+      if (isMore) return setMoreOn((n) => n + 1);
       if (isTrain) setTrainOk(trainOn());
       else if (isBuild) setBuildOk(buildOn());
       else if (isDeck) setDeckOk(deckOn());
@@ -2613,7 +2624,7 @@ export default function BattleRecord() {
           value={code}
           onChange={(e) => setCode(rid ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value)}
           placeholder={rid ? "届いた6桁のコード" : "パスワード"}
-          aria-label={(isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "届いたコード" : "パスワード")}
+          aria-label={(isMore ? "" : isTrain ? "自己対戦で鍛えるCPUの" : isBuild ? "CPUと構築するの" : isDeck ? "デッキ機能の" : "実験機能の") + (rid ? "届いたコード" : "パスワード")}
           autoCapitalize={rid ? "off" : "characters"}
           inputMode={rid ? "numeric" : undefined}
           autoComplete={rid ? "one-time-code" : "off"}
@@ -2762,6 +2773,8 @@ export default function BattleRecord() {
         setLabOk(r.lab);
         setBuildOk(!!r.build);
         setTrainOk(!!r.train);
+        setOwnerOk(ownerOn());
+        setMoreOn((n) => n + 1);
       })
       .catch(() => {});
     return () => {
@@ -4291,6 +4304,30 @@ export default function BattleRecord() {
     }
   };
 
+  // 田園補完計画の週間使用率を、まだない週だけ自動で足す（src/metaAuto.js）。手で入れた・直した週と、足したあとに消した週には触らない
+  const [metaAutoWeeks, setMetaAutoWeeks] = useState({}); // weekKey → 記事のURL（出典の表示用）
+  const metaAutoRef = useRef({});
+  metaAutoRef.current = { meta: externalMetaShares, profiles: deckProfiles, persist: persistExternalMeta };
+  const metaAutoReady = globalDataReady && boardsLoaded && !cloudWait;
+  useEffect(() => {
+    if (!metaAutoReady) return undefined;
+    let alive = true;
+    loadMetaWeeks().then((weeks) => {
+      if (!alive || !weeks) return;
+      setMetaAutoWeeks(Object.fromEntries(weeks.map((w) => [w.weekKey, w.url])));
+      const { meta, profiles, persist } = metaAutoRef.current;
+      const done = loadDone();
+      const { entries, added } = newWeekEntries(weeks, { meta, profiles, done });
+      if (!added.length) return;
+      persist([...meta, ...entries]);
+      saveDone([...done, ...added]);
+      setMetaMultiNote(`${METAPASTE_SOURCE.name}から自動で足しました：${added.map((wk) => formatWeekLabel(wk)).join("、")}`);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [metaAutoReady]);
+
   const persistPeriodOverrides = async (next) => {
     setPeriodOverrides(next);
     try {
@@ -4525,7 +4562,7 @@ export default function BattleRecord() {
         }
         results.push({ weekKey, rows });
       } catch (err) {
-        problems.push(`${i + 1}枚目：${err?.message || "読み取りに失敗しました"}`);
+        problems.push(`${i + 1}枚目：${geminiErrText(err)}`);
       }
     }
     setMetaOcrLoading(false);
@@ -4614,7 +4651,7 @@ export default function BattleRecord() {
       setMetaRows(newRows);
     } catch (err) {
       setMetaOcrError(
-        `画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}`
+        `画像の読み取りに失敗しました：${geminiErrText(err)}`
       );
     } finally {
       setMetaOcrLoading(false);
@@ -5503,7 +5540,7 @@ export default function BattleRecord() {
 
       setMyDeck(deckName);
     } catch (err) {
-      setOcrError(`画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}`);
+      setOcrError(`画像の読み取りに失敗しました：${geminiErrText(err)}`);
     } finally {
       setOcrLoading(false);
     }
@@ -5614,7 +5651,7 @@ export default function BattleRecord() {
       });
       setMemoMessage({ error: false, text: `${rounds.length}件の対戦を読み取りました。${autoFilled > 0 ? `（過去に入力した相手名を${autoFilled}件、対戦相手欄に入れました）` : ""}内容を確認して「まとめて記録する」を押してください。` });
     } catch (err) {
-      setMemoMessage({ error: true, text: `画像の読み取りに失敗しました：${err?.message || "原因不明のエラー"}` });
+      setMemoMessage({ error: true, text: `画像の読み取りに失敗しました：${geminiErrText(err)}` });
     } finally {
       setMemoLoading(false);
     }
@@ -7052,7 +7089,7 @@ export default function BattleRecord() {
             )}
             {csOpen && trainOk && (
               <React.Suspense fallback={null}>
-                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} />
+                <CsSimLazy onClose={() => setCsOpen(false)} myLists={deckLists} profiles={deckProfiles} metaShares={externalMetaShares} />
               </React.Suspense>
             )}
             {reviewOpen && labOk && (
@@ -7298,13 +7335,14 @@ export default function BattleRecord() {
             ["theme", "配色を変える", "全体の色を10種類から選ぶ", Palette, false, () => setThemeOpen(true)],
             // 不具合の報告は、デッキ機能を開いた端末から上だけ（2026-12-24 のユーザー指示。サーバーでも確かめる）
             ...(deckOk ? [["report", "不具合を報告する", "エラーや、処理されない効果を知らせる", Bug, false, () => openReport()]] : []),
-            ...(trainOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)], ["passchange", "パスワードを変える", "CPUと構築する・自己対戦で鍛えるCPU", KeyRound, false, () => setPassOpen(true)]] : []),
+            ...(ownerOk ? [["reports", "届いた報告", "みんなから届いた不具合の報告を見る", Inbox, false, () => setReportsOpen(true)], ["passchange", "パスワードを変える", UNLOCKS.filter((x) => x.derived).map((x) => x.name).join("・"), KeyRound, false, () => setPassOpen(true)]] : []),
             // 開いたあとは、解放の項目ごと消す（一度開いたら閉じられない。2026-12-20 のユーザー指示）
             ...(!deckOk ? [["deckfeat", "デッキ機能", "コードを入れると使えます", Layers, false, null]] : []),
             ...(deckOk && !labOk ? [["lab", "実験機能", "コードを入れると使えます", FlaskConical, false, null]] : []),
             // CPUと構築する：実験機能を開いた端末だけ、同じ場所に出す（開いたあとは出さない）
             ...(labOk && !buildOk ? [["cobuild", "CPUと構築する", "コードを入れると使えます", Sparkles, false, null]] : []),
             ...(labOk && !trainOk ? [["train", "自己対戦で鍛えるCPU", "コードを入れると使えます", Cpu, false, null]] : []),
+            ...(labOk ? moreLocks.map((x) => [`more:${x.key}`, x.name, "コードを入れると使えます", KeyRound, false, null]) : []),
             // 2026-12-20：「更新リンク」（外のページを開く項目）はユーザーの希望で出さない
           ].map(([key, label, desc, Icon, active, onClick]) => (
             <React.Fragment key={key}>
@@ -7322,6 +7360,18 @@ export default function BattleRecord() {
                 </div>
                 {!deckOk && unlockBox("deck")}
                 {deckMsg && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{deckMsg}</div>}
+              </div>
+            ) : key.startsWith("more:") ? (
+              <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Icon size={18} color={th("#8a7a5c")} />
+                  <span style={{ flex: 1, textAlign: "left" }}>
+                    <span style={styles.settingsItemLabel}>{label}</span>
+                    <span style={styles.settingsItemDesc}>専用のパスワードを入れると、持ち主に届く6桁のコードで開きます。</span>
+                  </span>
+                </div>
+                {unlockBox(key.slice(5))}
+                {moreMsg[key.slice(5)] && <div style={{ fontSize: 12, color: th("#b5432e"), marginTop: 6 }}>{moreMsg[key.slice(5)]}</div>}
               </div>
             ) : key === "train" ? (
               <div style={{ ...styles.settingsItem, display: "block", cursor: "default" }}>
@@ -7441,6 +7491,9 @@ export default function BattleRecord() {
             </a>
           </div>
           <div style={styles.desc}>
+            {METAPASTE_SOURCE.name}の週間使用率は、毎週自動で入ります（まだない週だけ。自分で入れた週や直した週は変わりません）。待たずに入れたい時は、上のボタンで貼り付けられます。
+          </div>
+          <div style={styles.desc}>
             毎週の「オリジナルCS入賞数ランキング」の記事で、本文をコピーしてからボタンを押すと、期間・デッキ・割合を読み取ってその週に登録します（ページ全体のコピーでも、何週分かまとめても可）。デッキ名は今の名前にそろえます。出典：{METAPASTE_SOURCE.name}
           </div>
           {metaPasteOpen && (
@@ -7510,6 +7563,14 @@ export default function BattleRecord() {
             複数週分の画像をまとめて読み込む（期間は画像から自動判定）
           </label>
           {metaMultiNote && <div style={styles.photoSavedNote}>{metaMultiNote}</div>}
+          {metaAutoWeeks[metaWeekKey] && (
+            <div style={styles.desc}>
+              出典：
+              <a href={metaAutoWeeks[metaWeekKey]} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+                {METAPASTE_SOURCE.name}「オリジナルCS入賞数ランキング」（{formatWeekLabel(metaWeekKey)}）
+              </a>
+            </div>
+          )}
           <label style={styles.photoUploadBtn}>
             <input
               type="file"
@@ -9070,12 +9131,12 @@ export default function BattleRecord() {
         </div>
       )}
 
-      {passOpen && trainOk && (
+      {passOpen && ownerOk && (
         <React.Suspense fallback={null}>
           <PassChangeLazy onClose={() => setPassOpen(false)} />
         </React.Suspense>
       )}
-      {reportsOpen && trainOk && (
+      {reportsOpen && ownerOk && (
         <React.Suspense fallback={null}>
           <ReportInboxLazy onClose={() => setReportsOpen(false)} />
         </React.Suspense>

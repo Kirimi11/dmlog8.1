@@ -7,7 +7,7 @@ import { listProposals, decide, propose, PROP_EV } from "./cpuPropose.js";
 import { OFFLINE_PROPS } from "./cpuOfflineProps.js";
 import { setCpuFlag } from "./cpuFlags.js";
 import { addLesson } from "./cpuLesson.js";
-import { teachCpu } from "./cpu.js";
+import { teachCpu, addLes, forgetTaught } from "./cpu.js";
 import { SelfNowCard } from "./SelfNow.jsx";
 
 // 提案を入れた時の中身（kind ごと）
@@ -16,6 +16,11 @@ const applyProp = (x) => {
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
   else if (x.kind === "flag" && x.data && x.data.flag) setCpuFlag(x.data.flag, true);
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
+  else if (x.kind === "think" && x.data) {
+    // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる
+    addLes(x.data.keys, x.data.lessons || []);
+    (x.data.drop || []).forEach((id) => forgetTaught(id));
+  }
 };
 // 改善の提案（入れる・入れない）。あなたが決めるまでCPUには入らない
 export function Proposals({ P }) {
@@ -35,6 +40,11 @@ export function Proposals({ P }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <b style={{ fontSize: 14 }}>改善の提案{open.length ? `（${open.length}件）` : ""}</b>
       {!open.length && <div style={{ fontSize: 12, color: P.sub }}>いまは提案はありません。自己対戦で勝ち越した時や、対戦の記録に負け方のくせが出た時に、ここに出します。</div>}
+      {open.filter((x) => String(x.key).startsWith("recheck:")).length > 2 && (
+        <button onClick={() => open.filter((x) => String(x.key).startsWith("recheck:")).forEach((x) => decide(x.id, true, applyProp))} style={btn(true)}>
+          前に教わったことの見直し（{open.filter((x) => String(x.key).startsWith("recheck:")).length}件）をまとめて入れる
+        </button>
+      )}
       {open.map((x) => (
         <div key={x.id} style={{ padding: "10px 12px", borderRadius: 10, background: P.card, border: `1.5px solid ${P.accent}`, fontSize: 13, lineHeight: 1.6 }}>
           <div style={{ fontWeight: 700 }}>{x.title}</div>

@@ -5,6 +5,7 @@
 // 練習の対戦の中（makeLookAgent・tools/cpu-rl/look-eval.mjs）と、本物の対戦（lookDecide。Web Worker の src/cpuLookWorker.js から）で使う。
 import { makeAgent, runGame, playTurn, resolveAttack, finishAttack, readyOf, enter, pay, simCard } from "./cpuSim.js";
 import { rlScore } from "./cpuRL.js";
+import { rlGate, teachPrior, weighTaught } from "./cpu.js"; // 教えと先読みを比べる（測る用の makeLookAgent）
 import { aimProgress, pickAim, AIM_LAM } from "./cpuAim.js";
 import { winOf } from "./cpuValue.js"; // 担当 cpurl：自己対戦で鍛えた形勢の判断（自分だけ）
 
@@ -302,14 +303,33 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     held = G.P[1 - p].turn ? G.P[1 - p].hand.length : null;
   };
   const readNow = () => (look.read && curG ? readOf(curG, 1 - curP, held) : null);
+  // 教え（opt.les・opt.pol）があるとき：本物の対戦（SoloPlay の lookPick）と同じく、寄せる点を勝率に足して選ぶ。
+  // look.gate：前の動き（教えが関係する判断では先読みを使わない）を測る用
+  const taught = !!(opt.les || (opt.pol && opt.pol.length));
   const L = (me) => {
     const rd = readNow();
-    return { ...look, aim: curG ? simAim(curG, curP) : null, read: rd ? { ...rd, eps: look.read.eps } : null, model, meOpt: opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) };
+    return { ...look, aim: curG ? simAim(curG, curP) : null, read: rd ? { ...rd, eps: look.read.eps } : null, model, meOpt: taught ? { ...opt, les: null, pol: null } : opt, oppOpt: look.oppOpt || {}, seed: (seed = (seed * 69069 + 1) >>> 0) };
   };
-  const run = (G, p, cands, mid, after) => {
+  const gated = (kind, G, p) => {
+    if (!taught || !look.gate) return false;
+    const c = A.ctxOf(G, p);
+    return rlGate(kind, kind === "atk" ? [] : G.P[p].hand.map((h) => A.infoOf(G, p, h)), null, c);
+  };
+  const pris = (kind, G, p, opts, a) => {
+    if (!taught || look.gate) return null;
+    const c = A.ctxOf(G, p);
+    return opts.map((x) => teachPrior(kind, kind === "atk" ? { to: !x ? "" : x.t, p: a.c.power, n: a.c.n, cost: a.c.cost, tags: a.c.tags } : x ? A.infoOf(G, p, x) : null, null, c));
+  };
+  const run = (G, p, cands, mid, after, pri = null) => {
     curG = G;
     curP = p;
     const r = evalCands(G, p, cands, L(p), mid);
+    if (pri) {
+      const w = weighTaught(r, pri, undefined, look.aim ? AIM_LAM : 0);
+      if (w.over) A.stats.over = (A.stats.over || 0) + 1;
+      if (w.used) A.stats.used = (A.stats.used || 0) + 1;
+      r.best = w.best;
+    }
     if (cands.length > 1) {
       A.stats.dec++;
       A.stats.roll += r.n * cands.length;
@@ -323,19 +343,19 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
   const charge1 = (G, p) => {
     const n0 = A.recs.length;
     const def = base.charge(G, p);
-    if (!kinds.charge || !def) return def;
+    if (!kinds.charge || !def || gated("charge", G, p)) return def;
     const opts = uniq([def, ...G.P[p].hand]).slice(0, K);
-    return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] }, (r) => note("charge", opts, r, n0))];
+    return opts[run(G, p, opts.map((c) => chargeC(p, c)), { used: [] }, (r) => note("charge", opts, r, n0), pris("charge", G, p, opts))];
   };
   const use1 = (G, p) => {
     const n0 = A.recs.length;
     const def = base.use(G, p);
-    if (!kinds.use) return def;
+    if (!kinds.use || gated("use", G, p)) return def;
     const me = G.P[p];
     const used = def ? A.used.slice(0, -1) : A.used.slice();
     const opts = uniq([def, ...me.hand.filter((h) => canUse(me, h)), ...(def ? [null] : [])]).slice(0, K + 1);
     if (opts.length < 2) return def;
-    const pick = opts[run(G, p, opts.map((c) => useC(p, c)), { used }, (r) => note("use", opts, r, n0))];
+    const pick = opts[run(G, p, opts.map((c) => useC(p, c)), { used }, (r) => note("use", opts, r, n0), pris("use", G, p, opts))];
     A.used = used;
     if (pick) A.used.push(pick.c.n);
     return pick;
@@ -356,7 +376,7 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
   };
   A.attack = (G, p, a) => {
     const def = base.attack(G, p, a);
-    if (!kinds.atk) return def;
+    if (!kinds.atk || gated("atk", G, p)) return def;
     const o = G.P[1 - p];
     // とどめ（シールド0でブロッカーがいない）はそのまま
     if (def && def.t === "pl" && !o.shield.length && !o.board.some((x) => x.c.blocker && !x.tap)) return def;
@@ -372,7 +392,7 @@ export function makeLookAgent(model = null, opt = {}, look = {}) {
     add(null);
     if (near) look.nMul = 2;
     try {
-      return opts[run(G, p, opts.map((d) => atkC(p, a, d)), { used: A.used })];
+      return opts[run(G, p, opts.map((d) => atkC(p, a, d)), { used: A.used }, null, pris("atk", G, p, opts, a))];
     } finally {
       look.nMul = 1;
     }

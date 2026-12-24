@@ -2,7 +2,7 @@
 // 記載されてる人数の規模でAIを使ってCSを複数回行い、優勝回数が多い順でデッキを提示し、AIも強化できるシステム」）。
 // ここは純粋な関数と保存だけ（テスト：tools/cssim-test.mjs）。画面は CsSim.jsx。
 // しくみ：
-//  1. 分布（デッキ名・人数・決勝進出）を画像から読む（Gemini。CsSim.jsx）か手で入れる
+//  1. 分布（デッキ名・使用人数）を画像から読む（Gemini。CsSim.jsx）か手で入れる
 //  2. デッキ名にリストを当てる：今週の Tier1〜2 のサンプル・自分のデッキ → DUEL HUB を探す（api/dhub.js） → AI の仮のリスト
 //  3. 相性：デッキの組ごとに本物の CPU 対戦（buildReal.js の realGame）を何試合か。人数の多い組から。結果は端末に残す（dmlog_cs_bench）。
 //     今週のサンプルどうしの組は、環境デッキどうしのCPU対戦（envLeague.js）の結果も足す
@@ -79,13 +79,17 @@ export function matchArch(name, cands) {
 }
 
 // ---- 分布の読み取り（Gemini の答え）----
-export const READ_PROMPT = `これはデュエル・マスターズのCS（大会）の「使用デッキ分布」の画像です。書かれている内容をそのまま読み取り、JSONだけを返してください（説明やコードブロック記号は不要）。
-{"event":"大会名","date":"YYYY-MM-DD","players":参加人数,"finalists":決勝進出人数,"decks":[{"name":"デッキ名（画像の表記のまま）","count":使用人数,"finals":決勝進出人数}]}
+// 読むのはデッキ名と使用人数だけ（2026-12-24 ユーザー指示「人数は左側が使用した人数…本線に上がった人数読まなくていい」）
+export const READ_PROMPT = `これはデュエル・マスターズのCS（大会）の「使用デッキ分布」の画像です。書かれているデッキ名と、そのデッキを使用した人数だけを読み取り、JSONだけを返してください（説明やコードブロック記号は不要）。
+{"event":"大会名","date":"YYYY-MM-DD","players":参加人数,"decks":[{"name":"デッキ名（画像の表記のまま）","count":使用人数}]}
 読み方：
-- 見出しの「参加43名 / 決勝進出14名」のような所から players と finalists を読む。
-- 「上位5デッキ」のような大きな枠：「使用 N名」が count、「決勝 N名」が finals（灰色の 0名 も 0）。
-- 「その他」の一覧（2列のことが多い。左の列も右の列もすべて読む）：行の右端の「N名」が count。デッキ名の横の「決勝1」のような小さな印があれば、その数字が finals（なければ 0）。「決勝 決勝進出（数字は人数）」のような凡例はデッキではない。
-- 円グラフや表など別の形でも、デッキ名と人数が読めればすべて入れる。数字が読めないものは推測しないで 0。`;
+- players は見出しの「参加43名」の人数。「決勝進出14名」の人数ではない。
+- count は使用した人数だけ。決勝（本戦）に進んだ人数は読まない。
+- 上位のデッキの大きな枠に人数が2つ並ぶ時は、左の「使用 N名」が count。右の色のちがう「決勝 N名」は使わない。
+- 「その他」の一覧（2列のことが多い。左の列も右の列もすべて読む）は、行の右端の「N名」が count。デッキ名の横にある色のついた小さな「決勝1」の印は人数ではないので、count にもデッキ名にも入れない。
+- 「決勝 決勝進出（数字は人数）」のような凡例や、「上位5デッキ」「その他」の見出しはデッキではない。
+- 円グラフや表など別の形でも、デッキ名と使用人数が読めればすべて入れる。数字が読めないものは推測しないで 0。
+- 最後に count の合計が players と同じか確かめ、違えば読み落としや決勝の数字との取り違えを直してから答える。`;
 // Gemini に JSON の形を守らせる（responseSchema）
 export const READ_SCHEMA = {
   type: "OBJECT",
@@ -93,11 +97,13 @@ export const READ_SCHEMA = {
     event: { type: "STRING" },
     date: { type: "STRING" },
     players: { type: "INTEGER" },
-    finalists: { type: "INTEGER" },
-    decks: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, count: { type: "INTEGER" }, finals: { type: "INTEGER" } }, required: ["name", "count"] } },
+    decks: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, count: { type: "INTEGER" } }, required: ["name", "count"] } },
   },
   required: ["decks"],
 };
+// デッキ名に「決勝1」の印がくっついて読まれた時は外す
+const cleanName = (s) => String(s || "").trim().replace(/[\s　]*[（(\[【]?決勝[\s　]*[\d０-９]+[\s　]*[名人]?[）)\]】]?$/, "").trim();
+const NOT_DECK = /^(その他|決勝|決勝進出|本戦|凡例|参加|参加人数|合計|使用|上位\d*デッキ)$/;
 const num = (v) => {
   const m = String(v == null ? "" : v).normalize("NFKC").match(/\d+/);
   return m ? +m[0] : 0;
@@ -116,14 +122,14 @@ export function parseDist(text) {
     }
   }
   if (!o) {
-    // 切れた答え：{"name":"…","count":N(,"finals":N)} を1つずつ拾う
-    const decks = [...s.matchAll(/\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"count"\s*:\s*"?(\d+)[^,}]*(?:,\s*"finals"\s*:\s*"?(\d+))?/g)].map((m) => ({ name: m[1], count: m[2], finals: m[3] || 0 }));
+    // 切れた答え：{"name":"…","count":N} を1つずつ拾う
+    const decks = [...s.matchAll(/\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"count"\s*:\s*"?(\d+)/g)].map((m) => ({ name: m[1], count: m[2] }));
     const g = (k) => (s.match(new RegExp(`"${k}"\\s*:\\s*"?([^",}]*)`)) || [])[1] || "";
-    o = { event: g("event"), date: g("date"), players: g("players"), finalists: g("finalists"), decks };
+    o = { event: g("event"), date: g("date"), players: g("players"), decks };
   }
   const decks = (Array.isArray(o.decks) ? o.decks : [])
-    .map((d) => ({ name: String((d && d.name) || "").trim(), count: num(d && d.count), finals: num(d && d.finals) }))
-    .filter((d) => d.name && d.count > 0 && !/^(その他|決勝|凡例)$/.test(d.name));
+    .map((d) => ({ name: cleanName(d && d.name), count: num(d && d.count) }))
+    .filter((d) => d.name && d.count > 0 && !NOT_DECK.test(d.name));
   if (!decks.length) return null;
   const sum = decks.reduce((n, d) => n + d.count, 0);
   const players = num(o.players);
@@ -131,26 +137,25 @@ export function parseDist(text) {
     event: String(o.event || "").slice(0, 60),
     date: String(o.date || "").replace(/\./g, "-").slice(0, 10),
     players: Math.max(sum, players),
-    finalists: num(o.finalists),
     decks,
-    // 画像の参加人数とデッキの人数の合計が合わない（読み落とし）
+    // 画像の参加人数とデッキの人数の合計の差（＋は読み落とし、−は決勝の人数などとの取り違え）
     gap: players && players !== sum ? players - sum : 0,
   };
 }
-// 手で入れた文（1行に「デッキ名 人数 [決勝人数]」）
+// 手で入れた文（1行に「デッキ名 人数」。前の形のように後ろに決勝の人数があっても、使用人数だけ使う）
 export function parseDistText(text) {
   const decks = String(text || "")
     .split(/\n/)
-    .map((l) => l.trim())
+    .map((l) => l.normalize("NFKC").trim())
     .filter(Boolean)
     .map((l) => {
-      const m = l.match(/^(.+?)[\s:：,、]+(\d+)\s*名?(?:[\s:：,、]+(?:決勝)?\s*(\d+))?\s*名?$/);
-      return m ? { name: m[1].trim(), count: +m[2], finals: +(m[3] || 0) } : null;
+      const m = l.match(/^(.+?)[\s:：,、]+(?:使用\s*)?(\d+)\s*[名人]?(?:[\s:：,、/]+(?:決勝|本戦)?\s*\d+\s*[名人]?)?$/);
+      return m ? { name: cleanName(m[1]), count: +m[2] } : null;
     })
-    .filter((d) => d && d.count > 0);
+    .filter((d) => d && d.name && d.count > 0 && !NOT_DECK.test(d.name));
   if (!decks.length) return null;
   const players = decks.reduce((n, d) => n + d.count, 0);
-  return { event: "", date: "", players, finalists: 0, decks };
+  return { event: "", date: "", players, decks };
 }
 
 // ---- 相性（本物の CPU 対戦の結果）----
@@ -344,6 +349,22 @@ export function saveCs(v) {
     /* 容量いっぱい */
   }
   return v;
+}
+
+// 人数の画像がない時：取りこんだ週間使用率のいちばん新しい週から、参加人数 players の分布を作る（端数の大きい順に1人ずつ足す）。→ 分布か null
+export function distFromShares(meta, players) {
+  const wk = (meta || []).reduce((a, e) => (e && e.weekKey > a ? e.weekKey : a), "");
+  const rows = (meta || []).filter((e) => e && e.weekKey === wk && +e.percentage > 0);
+  const sum = rows.reduce((n, e) => n + +e.percentage, 0);
+  if (!sum || !(players > 0)) return null;
+  const xs = rows.map((e) => {
+    const v = (+e.percentage / sum) * players;
+    return { name: e.deckType, count: Math.floor(v), rest: v - Math.floor(v) };
+  });
+  let left = players - xs.reduce((n, x) => n + x.count, 0);
+  [...xs].sort((a, b) => b.rest - a.rest).forEach((x) => left > 0 && (x.count++, left--));
+  const decks = xs.filter((x) => x.count > 0).sort((a, b) => b.count - a.count).map(({ name, count }) => ({ name, count }));
+  return { event: "週間使用率", date: wk, players, finalists: 0, decks, gap: 0 };
 }
 
 // CPU の相手デッキ読みに足す候補（改善の提案で「入れる」にしたとき、cpu.js の knownDecks が読む）
