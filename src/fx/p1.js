@@ -200,10 +200,16 @@ export function strigGiveP1(line, ctx = {}) {
   if ((m = l.match(/^マナ武装(\d+)[:：]自分のマナゾーンに(光|水|闇|火|自然)のカードが\d+枚以上あれば、(.+)$/))) { if (!ctx.manaN || ctx.manaN(m[2]) < +m[1]) return false; l = m[3]; }
   if ((m = l.match(/^レインボーナス[:：]バトルゾーンに自分の多色クリーチャーがあれば、(.+)$/))) { if (!ctx.multiCre) return false; l = m[1]; }
   if ((m = l.match(/^相手のターン中、(.+)$/))) { if (!ctx.oppTurn) return false; l = m[1]; }
+  if ((m = l.match(/^革命(\d+)[―\-−:：]自分のシールドが\d+つ以下なら、(.+)$/))) { if (ctx.shN == null || ctx.shN > +m[1]) return false; l = m[2]; } // 全カード点検 fc：デュエゼウス・ウルトラスター
   const fits = (w) => !!ctx.fits && w.split(/、|または/).some((x) => x && ctx.fits(x.replace(/^種族が/, "").replace(/の?カード$/, "")));
   if ((m = l.match(/^自分のシールドゾーンにある(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加えるシールドカードが、?(.+?)であれば、?そのカードは「S・トリガー」を得る$/))) return fits(m[1]);
   if ((m = l.match(/^自分の手札に加える、?(.+?)(?:である|の)シールドカード(?:は)?すべて(?:に)?、?「S・トリガー」を(?:得る|与える)$/))) return /^表向き$/.test(m[1]) ? !!ctx.up : fits(m[1]);
+  // 全カード点検 fc：デュエゼウス・ウルトラスター・天雷龍姫エリザベス
+  if ((m = l.match(/^自分の手札に加える、?(光|水|闇|火|自然)のクリーチャーでコスト(\d+)のシールドカードすべてに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のコスト${m[2]}のクリーチャー`);
+  if ((m = l.match(/^自分の(光|水|闇|火|自然)のシールド・カードに「S・トリガー」を与える$/))) return !!ctx.fits && ctx.fits(`${m[1]}のカード`);
+  if ((m = l.match(/^自分のシールドゾーンから手札に加える(.+?)すべてに、「S・トリガー」を与える$/))) return fits(m[1]);
+  if (/^シールドゾーンから自分の手札に加えられる呪文はすべて「S・トリガー」を得る$/.test(l)) return !!ctx.fits && ctx.fits("呪文");
   if (/^この城を付けて要塞化されたシールドから、?自分の手札に加えられるカードは「S・トリガー」を得る$/.test(l)) return !!ctx.fortHere;
   // 中途半端の点検 28：《白騎士の光器ナターリア》「自分の手札に加えられる、名前に《白騎士》とあるシールドカードはすべて「S・トリガー」を得る」
   if ((m = l.match(/^自分の手札に加えられる、?名前に《(.+?)》とあるシールドカードはすべて「S・トリガー」を得る$/))) return !!ctx.fits && ctx.fits(`名前に《${m[1]}》とある`);

@@ -295,6 +295,10 @@ const HEADS = [
   [/^このクリーチャーが攻撃をブロックした時/, () => ({ ev: "block", selfOnly: true })],
   [/^このクリーチャーをブロックのためにタップしたときは/, () => ({ ev: "block", selfOnly: true })],
   [/^自分の(.{1,20}?)が(相手プレイヤー|クリーチャー)を攻撃する時/, (m) => (/この|その|相手/.test(m[1]) ? null : { ev: "atk", what: m[1], target: m[2] === "クリーチャー" ? "creature" : "player" })],
+  // 全カード点検 fc：封魔ガルプルス（どちらのグランド・デビルでも）・手札で働く アンヤク夜叉・ヤッタレ仙人（サイキック・チャンス）
+  [/^グランド・デビルが攻撃する時/, () => ({ ev: "atk", any: true, oppToo: true, raceAny: "グランド・デビル" })],
+  [/^手札でクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", any: true, oppToo: true, zone: "hand", handAtk: true, needCiv: ["闇", "火"] })],
+  [/^手札で自然のクリーチャーの攻撃に合わせる時/, () => ({ ev: "atk", what: "自然のクリーチャー", zone: "hand", handAtk: true })],
   [/^クリーチャーが攻撃する時、それがこのターン最初の攻撃なら/, () => ({ ev: "atk", any: true, nth: 1 })], // 手が空いた時の点検 3：罠金乱舞・邪王来混沌三眼鬼（手が空いた時の点検 A：相手のターンの最初の攻撃（oatk）でも）
   [/^クリーチャーが攻撃する時/, (m, l, once, x) => ((x && x.pfx) || /^クリーチャーが攻撃する時、相手は自身のタップされていないクリーチャーを1体選び、マナゾーンに置く。?$/.test(l) /* 五邪王 ニガ＝ヴェルムート */ ? { ev: "atk", any: true, oppToo: true } : null)], // 手が空いた時の点検 A：メテオバーンの「クリーチャーが攻撃する時」（魔皇バルパス：どちらのクリーチャーでも）
   [/^自分のクリーチャーが攻撃する時、それがこのターン(\d+)度目の攻撃なら/, (m) => ({ ev: "atk", what: "クリーチャー", nth: +m[1] })], // 手が空いた時の点検 3：勝首領将軍 カツキング（覚醒）
@@ -793,11 +797,11 @@ export function s5Atk(s0, ev, info, ctx) {
   const tk = tkOf(s0, ctx);
   const id = info.id;
   const ac = id != null && s0.cards[id] ? s0.cards[id] : null;
-  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
+  const atkSrc = [...(s0.z.battle || []).filter((w) => live(s0, w)).map((w) => [w, "battle"]), ...(["unblk", "oatk", "block", "atk"].includes(ev) ? (s0.z.hand || []).filter((w) => s0.cards[w] && s0.cards[w].c).map((w) => [w, "hand"]) : [])]; // 続き15：手札で働く（バイオ・K）
   const handSeen = new Set();
   atkSrc.forEach(([w, wz]) => {
     s5Watchers(s0.cards[w].c).forEach((d, i) => {
-      if ((d.zone || "battle") !== wz) return;
+      if ((d.zone || "battle") !== wz || (ev === "atk" && wz === "hand" && !d.handAtk)) return;
       if (!turnOk(d, ctx)) return;
       let ok = false;
       let that = null;
@@ -824,6 +828,8 @@ export function s5Atk(s0, ev, info, ctx) {
         that = info.target;
       }
       if (ok && d.noShield && (s0.z.shield || []).length) ok = false;
+      if (ok && d.raceAny) { const rc = ev === "oatk" ? info.by && ctx.findCard ? ctx.findCard(info.by) : null : ac && ac.c; ok = !!rc && [rc, ...(rc.b || [])].some((f) => ((f && f.r) || []).some((r) => r.includes(d.raceAny))); } // 全カード点検 fc
+      if (ok && d.needCiv) { const cv = new Set((s0.z.mana || []).flatMap((m) => String((s0.cards[m] && s0.cards[m].c && s0.cards[m].c.c) || "").match(/光|水|闇|火|自然/g) || [])); ok = d.needCiv.every((v) => cv.has(v)); }
       if (ok && wz === "hand" && ev !== "unblk") { const hk = `${s0.cards[w].n}:${i}`; if (handSeen.has(hk)) ok = false; else handSeen.add(hk); } // 手札の同じ名前のカードは1回だけ聞く
       if (!ok) return;
       if (d.tamaEtb) { // 並列 D：《Law儿-怪Hawk》攻撃するタマシードの「このタマシードが出た時」で始まる能力を使ってもよい

@@ -1,5 +1,5 @@
 import { rwRuleP1 } from "./fx/p1.js"; // 中途半端の点検 1
-import { fcText, bodyFC, condFC, sentFC, filterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
+import { fcText, bodyFC, condFC, sentFC, filterFC, mergeS3FC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { extra_a, prejoin_a } from "./fx/a.js";
 import { zoneAtkLine } from "./fx/zoneatk.js"; // 続き14
 import { sNeoEvo, evoFix } from "./fx/evozone.js";
@@ -1501,7 +1501,7 @@ export function parseIf(c0) {
   c1 = c1.replace(/(?<!で)ある$/, "");
   const c = c1.replace(/^(?:このクリーチャーが|自分のクリーチャーが)(?:バトルゾーンに)?(?:出た|出した|攻撃する|攻撃した)時、/, "").replace(/(\d+)(体|枚|つ)も$/, "$1$2以上").replace(/ひとつ/g, "1つ").replace(/ふたつ/g, "2つ").replace(/みっつ/g, "3つ").replace(/(\d+)(体|枚|つ)でも$/, "$1$2以上").replace(/^(?=(?:マナゾーン|墓地|手札|シールド)(?:に|が|の))/, "自分の");
   let x;
-  if ((x = condFC(c))) return x; // 全カード点検（src/fx/fc.js）
+  if ((x = condFC(c, parseIf))) return x; // 全カード点検（src/fx/fc.js）
   if ((x = c.match(/^(?:この|その)ターン、?自分のマナゾーンにカード(?:を|が)(\d+)枚以上置(?:いてい|かれてい)(?:れば|る|るなら|たら|た)?(?:なら)?$/))) return { manaInT: +x[1] }; // 並列 F：時空の護りフィオナ（このターンに自分のマナゾーンに置かれた枚数：SoloPlay の mInT）
   if (/^相手の封印(?:が(?:あれば|ある)?)?$/.test(c)) return { oppSeal: true };
   if (/^自分の超GRにカードが(?:あれ|あれば|ある)?$/.test(c)) return { grHas: true };
@@ -4586,6 +4586,7 @@ export function stepLabel(x) {
 const ATK_KW = [
   [/^(?:S{1,3}級)?侵略(?:\[[^\]]*\])?\s*[:−\-ー]\s*(.*)$/, "invade"],
   [/^[SP]?革命チェンジ\s*[:−\-ー]\s*(.*)$/, "change"],
+  [/^アタック・チャンス(?:R(?=\s*[:−\-ー―]))?\s*[:−\-ー―]\s*(.*)$/, "chance"], // R：手札か墓地から（全カード点検 fc：アビス・インベージョン）
   [/^アタック・チャンス\s*[:−\-ー―]\s*(.*)$/, "chance"], // 中途半端の点検 9：「アタック・チャンス―《真実の名 ワクワク・チャップルン》」（守護秘伝ウィング・スパーク）
 ];
 const KW_NAME = { invade: "侵略", change: "革命チェンジ", chance: "アタック・チャンス", ninja: "ニンジャ・ストライク" };
@@ -4768,7 +4769,7 @@ export function attackAbilities(card) {
   for (const l of lines) {
     for (const [re, k] of ATK_KW) {
       const m = l.match(re);
-      if (m && !out.some((x) => x.k === k)) out.push({ k, cond: m[1], f: parseCond(m[1]) });
+      if (m && !out.some((x) => x.k === k)) out.push({ k, cond: m[1], f: parseCond(m[1]), ...(/^アタック・チャンスR/.test(l) ? { zones: ["hand", "grave"], btm: true } : {}) });
     }
     { const pm = l.match(/^自分の(.+?)が攻撃する時、それがこのターンはじめての攻撃でなければ、この呪文をコストを支払わずに唱えてもよい。?$/); if (pm && !out.some((x) => x.k === "chance")) out.push({ k: "chance", cond: pm[1], f: { ...parseCond(pm[1]), notFirst: true } }); } // 常在2：轟怒プレスユー
     const nm = l.match(/^(?:ウラ・)?ニンジャ・ストライク\s*(\d+)/);
@@ -4875,6 +4876,7 @@ export function altAbilities(card) {
       if (parts.length) add({ k: "od", parts });
     } else if ((m = l.match(/^マナ爆誕\s*(?:\[[^(\]]*\()?(\d+)/))) add({ k: "bakutan", cost: +m[1] });
     // 担当 idle-B：「SV－＜ギャラクシールド＞[無色(2)]」（予言者ギャラシβ。サバイバーの SV 能力はこのクリーチャー自身にも働く）
+    else if ((m = l.match(/^パンドラ・シフト\s*[:：].*?\[([^\]]*?)\((\d+)\)\]を支払ってこのカードを自分の超次元ゾーンに置いてもよい/))) add({ k: "pandora", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] }); // 全カード点検 fc
     else if ((m = l.replace(/^SV\s*[−\-]\s*(?=[＜<]?ギャラクシールド)/, "").match(/^[＜<]?ギャラクシールド[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "galaxy", civs: m[1].split("/").map((x) => x.trim()), cost: +m[2] });
     else if ((m = l.match(/^[＜<]?バズレンダ[＞>]?\s*\[([^\]]*?)\((\d+)\)\]/))) add({ k: "buzz", n: +m[2] });
     else if ((m = l.match(/^J・O・E\s*(\d+)/))) add({ k: "joe", n: +m[1] });
@@ -5828,6 +5830,7 @@ export function staticBuffs(card) {
       if (pg20) { out.push({ label, cond: null, condText: `パワーが${pg20[1]}以上`, neg, unknown: true, target, f, power, kws, per, text: l0.trim(), s6: true, pmin: +pg20[1] }); return; } // 続き20：「このクリーチャーのパワーがN以上なら「W・ブレイカー」を与える」も s6PowGate で効かせる
       out.push({ label, cond, condText, neg, unknown, target, f, power, kws, per, text: l0.trim() });
     });
+  mergeS3FC(out, s3Buffs(card, [])); // 全カード点検 fc：上の読み取りで落ちた「シールドをさらに1つブレイク」「W・ブレイカー」・条件を s3 の読み取りで補う
   out.push(...s3Buffs(card, out)); // 担当 s3：staticBuffs が読めない常在の強化（src/fx/s3.js）
   out.push(...s6Buffs(card, out)); // 担当 s6：「〜1体につき+N」・パワーN以上のブレイカー・条件つきの能力（src/fx/s6.js）
   sbCache.set(card.e, out);

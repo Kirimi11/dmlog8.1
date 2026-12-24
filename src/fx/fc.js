@@ -50,6 +50,28 @@ const FC_RULES = [
   [/自分のゴッドすべての召喚コスト/g, "自分のゴッドの召喚コスト"], // イズモ
   [/自分の光のクリーチャーと光のタマシードを使うコスト/g, "自分の光のクリーチャーまたは光のタマシードを使うコスト"], // ドメチアーレ
   [/自分の呪文を唱えるコストまたはオーラを使うコストを/g, "自分の呪文またはオーラを使うコストを"], // プロト・コア
+  // サイクロン（注釈が書かれていないカードも）：直前にクリーチャーを召喚していれば手札に戻る
+  [/(^|\n)\s*サイクロン\s*(?:\([^()]*\))?\s*(?=\n|$)/g, "$1この呪文を唱える直前にクリーチャーを召喚していれば、この呪文を唱えた後、墓地に置くかわりに自分の手札に戻す。"],
+  // その下のカードの枚数（マニフェスト）・ブロック中のパワー（ラプソディ）・相手がコストを支払わずに出した（ザ・グナム・ゼンツー）・ほか
+  [/このクリーチャーのパワーを、その下にあるカード1枚につき\+(\d+)する/g, "このクリーチャーの下にあるカード1枚につき、このクリーチャーのパワーを+$1する"],
+  [/、ブロック中のこのクリーチャーのパワーを\+(\d+)する/g, "、ブロック中、このクリーチャーのパワーを+$1する"],
+  [/(^|\n)相手が、自身のターン中にコストを支払わずにクリーチャーをバトルゾーンに出した時、/g, "$1相手のターン中、相手のクリーチャーがコストを支払わずに出た時、"],
+  [/(^|\n)各ターンに一度、相手がコストを支払わずにエレメントを出した時、([^\n(]+)(?:\([^()]*\))?/g, "$1相手のエレメントがコストを支払わずに出た時、【ONCE:cfour】$2"],
+  [/(^|\n)各ターン、自分が最初のクリーチャーを召喚した時、/g, "$1各ターンに一度、このクリーチャーまたは自分のクリーチャーを召喚した時、"], // わらしべドリームメイカー
+  [/(^|\n)Dスイッチ[:：]自分のターンに、1枚目のカードを引いた時、このD2フィールドをゲーム中で一度上下逆さまにしてもよい。そうしたら、/g, "$1自分のターンに、1枚目のカードを引いた時、【DSW】"],
+  [/自分のクリーチャーを全てアンタップする/g, "自分のクリーチャーをすべてアンタップする"], // メリーボーイラウンド
+  [/(^|\n)攻撃を受けたとき、このクリーチャーはこのターンが終わるまで「スレイヤー」を得る/g, "$1このクリーチャーが攻撃された時、このターン、このクリーチャーに「スレイヤー」を与える"], // ポイズン・ティアラ
+  [/(^|\n)このクリーチャーがバトルゾーンにある間、バトルゾーンにある光と闇のクリーチャーすべてのパワーはそれぞれ/g, "$1バトルゾーンにある光または闇のクリーチャーすべてのパワーは"], // チアフル・アビス
+  [/(^|\n)バトルゾーンにある、タップされている相手のクリーチャー(?:すべて)?のパワーは-(\d+)される/g, "$1相手のタップしているクリーチャーすべてのパワーを-$2する"], // バグレン・ザンジバル
+  [/(^|\n)このクリーチャーのパワーは、バトルゾーンにある自分の他の《([^》]+)》1体につき\+(\d+)され、シールドをさらに1枚ブレイクする/g, "$1自分の他の《$2》1体につき、このクリーチャーのパワーを+$3し、シールドをさらに1つブレイクする"], // 跳箱男
+  [/(^|\n)「スピードアタッカー」を持つ自分のクリーチャーすべてのパワーは\+(\d+)され、シールドをさらに1枚ブレイクする/g, "$1自分の「スピードアタッカー」を持つクリーチャーすべてのパワーを+$2し、シールドをさらに1つブレイクする"], // ワッショイエクスプレス
+  [/(^|\n)このクリーチャーは、リンクしていない時、相手プレイヤーを攻撃できない/g, "$1このクリーチャーはリンクしていなければ、このクリーチャーは相手プレイヤーを攻撃できない"], // 金剛神ガナストラ
+  [/(^|\n)これを装備したクリーチャーが火のドラグナーなら、そのクリーチャーに/g, "$1これを装備したクリーチャーが火のドラグナーなら、これを装備したクリーチャーに"], // ガイサーガ
+  [/(^|\n)これを装備したクリーチャーが水なら「ブロッカー」を、火なら「スピードアタッカー」を、自然なら「マッハファイター」を与える。/g, "$1これを装備したクリーチャーが水なら、これを装備したクリーチャーに「ブロッカー」を与える。\nこれを装備したクリーチャーが火なら、これを装備したクリーチャーに「スピードアタッカー」を与える。\nこれを装備したクリーチャーが自然なら、これを装備したクリーチャーに「マッハファイター」を与える。"], // レジェンドホーン
+  [/(^|\n)これを装備したクリーチャーが光なら「ブロッカー」を、闇なら「スレイヤー」を与え、火ならバトル中のパワーを\+2000する。/g, "$1これを装備したクリーチャーが光なら、これを装備したクリーチャーに「ブロッカー」を与える。\nこれを装備したクリーチャーが闇なら、これを装備したクリーチャーに「スレイヤー」を与える。\nこれを装備したクリーチャーが火なら、バトル中、これを装備したクリーチャーのパワーを+2000する。"], // ビギニング・スタート
+  [/(^|\n)クリーチャーが攻撃する時、自分のマナゾーンに闇文明と火文明があれば、自分の手札にあるこのクリーチャーを表向きにし、山札の下に置いてもよい。そうしたら、相手のパワー3000以下のクリーチャーを1体選び、破壊する。/g, "$1手札でクリーチャーの攻撃に合わせる時、【FCアンヤク】"], // アンヤク夜叉
+  [/(^|\n)サイキック・チャンス[:：]自分の自然のクリーチャーが攻撃する時、このカードを自分の手札から超次元ゾーンに置いてもよい。そうしたら、このターン、そのクリーチャーのパワーを\+4000する。/g, "$1手札で自然のクリーチャーの攻撃に合わせる時、【FCヤッタレ】"], // ヤッタレ仙人
+  [/(^|\n)このクリーチャーが水または闇のクリーチャーを攻撃する時、このターン、このクリーチャーのパワーは\+3000され、ターンの終わりにアンタップされる。/g, "$1このクリーチャーが攻撃する時、【FC脈動】"], // 脈動の化身
   // ハッポウマントラ
   [/自分のシノビが2つ以上あり、自分の《([^》]+)》がなければ、/g, "自分のシノビが2つ以上で自分の《$1》がないなら、"],
   [/自分のシノビがプレイヤーを攻撃する時、そのプレイヤーの手札を1枚見ないで選び、捨てさせる/g, "自分のシノビが相手プレイヤーを攻撃する時、相手の手札を1枚見ないで選び、捨てさせる"],
@@ -69,7 +91,7 @@ const FC_RULES = [
   // アガサ・エルキュール
   [/自分のシールドをすべて見て、その中から進化ではないデーモン・コマンド・クリーチャーを1体出してもよい/g, "進化ではないデーモン・コマンド・クリーチャーを1体、自分のシールドゾーンから出してもよい"],
 ];
-const FC_HIT = /支払うかわりに魔導具|マナゾーンから召喚してもよい。そうしたら|自身の手札を[12]枚|シールドを1つブレイクし、|をマナゾーンに置き、|墓地に置き、その後|それぞれ1体|自分自身の、|1体と、?進化|を持つ、コストを|最大1つ|を合計2|、このターン、クリーチャー|最もパワー|かわりにコスト8|または、コスト5|破壊するか、|それが進化クリーチャーであれば|自分のシールドゾーンから手札に加えてもよい|下にあった残り|自身のカードを1枚選び|と名前にある|またはゴッドを|「サイバー」と|「コマンド」と|すべての召喚コスト|タマシードを使うコスト|オーラを使うコスト|1度|シールドをもう1枚|マジボンバー|・ヨビニオン|ラビリンス|アンタップする|種族に|シノビ|攻撃した時または|シールドゾーンにあれば|はじめて|時または|、または自分の他の|自分のシールドをすべて見て/;
+const FC_HIT = /サイキック・チャンス|自分の手札にあるこのクリーチャーを表向きに|ターンの終わりにアンタップ|サイクロン|その下にあるカード1枚につき|ブロック中のこの|自身のターン中にコスト|エレメントを出した時|最初のクリーチャーを召喚|全てアンタップ|攻撃を受けたとき|光と闇のクリーチャー|タップされている相手の|自分の他の《|「スピードアタッカー」を持つ自分の|リンクしていない時、|これを装備したクリーチャーが|支払うかわりに魔導具|マナゾーンから召喚してもよい。そうしたら|自身の手札を[12]枚|シールドを1つブレイクし、|をマナゾーンに置き、|墓地に置き、その後|それぞれ1体|自分自身の、|1体と、?進化|を持つ、コストを|最大1つ|を合計2|、このターン、クリーチャー|最もパワー|かわりにコスト8|または、コスト5|破壊するか、|それが進化クリーチャーであれば|自分のシールドゾーンから手札に加えてもよい|下にあった残り|自身のカードを1枚選び|と名前にある|またはゴッドを|「サイバー」と|「コマンド」と|すべての召喚コスト|タマシードを使うコスト|オーラを使うコスト|1度|シールドをもう1枚|マジボンバー|・ヨビニオン|ラビリンス|アンタップする|種族に|シノビ|攻撃した時または|シールドゾーンにあれば|はじめて|時または|、または自分の他の|自分のシールドをすべて見て/;
 // 常在の「〜し、種族にXを追加する」「種族にXを追加し、〜」を、種族の行とほかの行に分ける（分けないと後ろや種族が読めない。アサル・ドラッチ／カッ飛びタケゾー／ムシャ・レジェンドなど）
 const FIN = [[/され$/, "される"], [/を得て?$/, "を得る"], [/し$/, "する"], [/を与え$/, "を与える"]];
 export function raceSplitFC(l) {
@@ -103,6 +125,9 @@ const BODY_FC = {
   "【RIRIN】": () => [PK({ from: "grave", n: 99, upTo: true, may: true, to: "battle", sumMax: 5, wasU: true, f: { type: "クリーチャー" }, cond: "下にあったクリーチャー（コストの合計5以下）" }), PK({ from: "grave", n: 99, upTo: true, may: true, to: "hand", wasU: true, cond: "下にあった残りのカード" })],
   "【ZENTO:opp】": () => [{ k: "oact", who: "opp", special: "h3", zone: "battle", n: 0, to: "h3", may: false, steps: [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })], f: {}, tapf: null, cond: "", text: "相手は自身の手札またはバトルゾーンにあるカードを1枚選び、墓地に置く" }],
   "【FCマナから召喚】": () => [{ k: "fxa", op: "zsT", n: 1, mf: true, text: "このターン、クリーチャーを1体、自分のマナゾーンから召喚してもよい（そのターン「マッハファイター」）" }],
+  "【FCアンヤク】": (b) => [{ k: "self", to: "deck", bottom: true, may: true, text: "手札のこのクリーチャーを表向きにし、山札の下に置く（相手のパワー3000以下のクリーチャーを1体破壊）" }, ...b("相手のパワー3000以下のクリーチャーを1体選び、破壊する。").map((x) => ({ ...x, ifPrev: true }))],
+  "【FCヤッタレ】": () => [{ k: "self", to: "hyper", may: true, text: "手札のこのカードを超次元ゾーンに置く（攻撃しているクリーチャーのパワー+4000）" }, { k: "grant", target: "self", f: null, until: "turn", power: 4000, kws: [], bplus: 0, text: "このターン、そのクリーチャーのパワーを+4000する", onThat: true, ifPrev: true }],
+  "【FC脈動】": () => [{ k: "if", c: { fc: { k: "atkF", w: "水または闇のクリーチャー" } }, text: "攻撃先が水または闇のクリーチャーなら", g: 98707 }, { k: "grant", target: "self", f: null, until: "turn", power: 3000, kws: [], bplus: 0, text: "このターン、このクリーチャーのパワーを+3000する", og: 98707 }, { k: "fxa", op: "later", text: "ターンの終わりに：このクリーチャーをアンタップする", steps: [{ k: "tapself", tap: false, may: false }], og: 98707 }],
   "【ZENTO:me】": () => [PK({ from: "hand", from2: "battle", to: "grave", cond: "手札またはバトルゾーンの自分のカード" })],
 };
 // 本文の先頭の印を手順にする（parseBodyRaw の先頭で呼ぶ。body：残りの文を読む関数）
@@ -141,10 +166,39 @@ export function sentFC(s0) {
   return y ? y() : null;
 }
 // 条件（parseIf の先頭で呼ぶ）
-export function condFC(c) {
+export function condFC(c, sub) {
   let m;
   if ((m = c.match(/^自分のシノビが2つ以上で自分の《([^》]+)》がない$/))) return { am: { all: [{ zone: "battle", w: "シノビ", n: 2, op: "以上", neg: false }, { zone: "battle", w: `《${m[1]}》`, n: 1, op: "以上", neg: true }] } };
+  if ((m = c.match(/^(相手|自分)のターン中、(自分の(?:マナゾーン|シールド|墓地|手札)[^、]+)$/))) { const y = sub && sub(m[2]); return y ? { am: { all: [m[1] === "相手" ? { oppTurn: true, neg: false } : { myTurn: true, neg: false }, { ...y, neg: !!y.neg }] } } : null; } // ジャニット・腐毒の幻ハンゾウ
+  if (/^相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが/.test(c)) return { fc: { k: "oppBig" } }; // 百威と族絆の決断
+  if (/^(?:この|その)ターン(?:中に|、)自分のクリーチャーが出てい?/.test(c)) return { entT: "クリーチャー" }; // 禁呪と聖句の決断
+  if ((m = c.match(/^バトルゾーンとマナゾーンに、自分のクリーチャーが合計(\d+)体以上/))) return { zone: "bm", w: "クリーチャー", n: +m[1], op: "以上" }; // 皇天闘と炎天華の決断
+  if ((m = c.match(/^これを装備したクリーチャーが(光|水|闇|火|自然)(?:の([^、。]+))?$/))) return { fc: { k: "equip", civ: m[1], w: m[2] || "" } }; // 熱血剣 レジェンドホーン・ガイサーガなど
+  if (/^この呪文を唱える直前にクリーチャーを召喚してい/.test(c)) return { fc: { k: "prevCr" } }; // サイクロン
+  if (/^ハイパーモード状態で(?:あ[るれ])?$/.test(c)) return { fc: { k: "hyper" } }; // 一神のI ガナストラ
   return null;
+}
+// 条件の判定（SoloPlay の ifOk から。env：civsOf・costOf・matchFilter・parseFilter・oppCard・os）
+export function condFcOk(q, s0, src, env) {
+  const me = src != null ? s0.cards[src] : null;
+  if (q.k === "prevCr") return !!(s0.luFC && s0.luFC.k === env.turnKey && s0.luFC.prevCr);
+  if (q.k === "atkF") { // 攻撃している相手のクリーチャー
+    const a = s0.atk;
+    const o = a && a.id === src && a.target !== "player" && env.os && (env.os.battle || [])[a.tidx];
+    const c = o && o.n ? env.oppCard(o.n) : null;
+    return !!c && env.matchFilter(env.parseFilter(q.w), c, "battle");
+  }
+  if (q.k === "hyper") return !!(me && me.hy);
+  if (q.k === "equip") {
+    const h = me && me.cross != null ? s0.cards[me.cross] : null;
+    return !!(h && h.c) && env.civsOf(h.c).includes(q.civ) && (!q.w || env.matchFilter(env.parseFilter(q.w), h.c, "battle"));
+  }
+  if (q.k === "oppBig") {
+    const os = env.os || {};
+    const n = (os.mana || []).length;
+    return (os.battle || []).some((o) => { const c = o && o.n && !o.nc ? env.oppCard(o.n) : null; return !!c && /クリーチャー/.test(c.t || "") && (env.costOf(c) || 0) > n; });
+  }
+  return false;
 }
 // 場の常在（boardStats の fx）が足す種族のうち、まだ持っていないもの
 export function raceGiveFC(fx, have) {
@@ -251,3 +305,80 @@ export function filterFC(p) {
 }
 // 「革命0：このクリーチャーを自分のシールドゾーンから手札に加えた時、自分のシールドが1つもなければ、〜コストを支払わずに召喚してもよい」（俺丸「ライバック」・カンビアーレ）
 export const rev0HandFC = (c) => /(?:^|\n)\s*革命0[:：]このクリーチャーを自分のシールドゾーンから手札に加えた時、自分のシールドが1つもなければ、このクリーチャーを(?:自分の)?手札からコストを支払わずに召喚してもよい/.test(String((c && c.e) || "").normalize("NFKC"));
+// staticBuffs（effects.js）の読み取り out で落ちたブレイク数・能力・条件を、同じ文を s3 で読んだ結果 full で補う（合体の化身・三つ目の超人・ヘブンイレブン8210式・ペリルドッターなど）
+export function mergeS3FC(out, full) {
+  const tg = (b) => (b.target === "all" && b.f && b.f.other ? "others" : b.target);
+  for (const s of full || []) {
+    const o = out.find((b) => !b.s3 && b.text === s.text && tg(b) === tg(s) && b.power === s.power);
+    if (!o) continue;
+    if (s.bplus && !o.bplus) o.bplus = s.bplus;
+    const add = (s.kws || []).filter((k) => !(o.kws || []).includes(k));
+    if (add.length) o.kws = [...(o.kws || []), ...add];
+    if (o.unknown && !s.unknown && s.cond) Object.assign(o, { cond: s.cond, neg: !!s.neg, unknown: false });
+  }
+}
+// 自分にだけ「S・トリガー」を与える条件（ほかの読み取りから外れていた書き方：王龍ショパン・龍素記号Sg スパゲリア・新星！ベルナーレ・雪精 エリカッチュ・ウィズローザ・オロチムなど）
+// → [条件の文]（どれか1つを満たせばよい）か null。shield から手札に加える時に SoloPlay の strigGrant で確かめる
+const SELF_ST = /「S・トリガー」(?:を得る|を与える)。?$/;
+export function strigSelfFC(card) {
+  const out = [];
+  for (const f of [card, ...((card && card.b) || [])]) {
+    for (const l0 of String((f && f.e) || "").normalize("NFKC").split("\n")) {
+      const l = l0.replace(/^\s*[■●]\s*/, "").replace(/\([^()]*\)/g, "").trim();
+      if (!SELF_ST.test(l) || /時、|次の|音楽/.test(l.replace(/(?:ある|いる)時、/, ""))) continue;
+      const m = l.match(/^(?:[^:：―−\-、。]{1,12}\s*[:：―−\-]\s*)?((?:相手のターン中、)?.+?)(であれば|あれば|いれば|なら|(?:ある|いる)時)、(?:.*?(?:し|得)、)?(?:(?:自分の)?シールドゾーン(?:にある|から手札に加える))?この(?:クリーチャー|カード|呪文)(?:は|に)「S・トリガー」/);
+      if (m) out.push(m[1]);
+    }
+  }
+  return out.length ? out : null;
+}
+// strigSelfFC の条件を盤面で確かめる（ok(条件)：SoloPlay の ifOk）
+export function strigSelfOkFC(card, parseIf, ifVariant, ok) {
+  return (strigSelfFC(card) || []).some((w) => { const p = parseIf(w); if (p) return ok(p); const v = ifVariant(w); return !!v && !!v.cond && ok(v.flip ? { ...v.cond, neg: !v.cond.neg } : v.cond); });
+}
+// ---------- ジャンケンの出した手（「相手がジャンケンで「グー」を出した時」の JK 7枚・S・マネーキ、「自分がチョキで勝った時」のスカイピース） ----------
+// wins：1回ずつの勝ち負け。相手の手はランダム（あいこのやり直しは数えない）→ [{ w, n, steps }]
+const HANDS = ["グー", "チョキ", "パー"];
+export function jankenFC(s0, wins, { parseBody, dead, rnd = Math.random }) {
+  const out = [];
+  for (const win of wins || []) {
+    const oh = HANDS[Math.floor(rnd() * 3) % 3];
+    for (const b of s0.z.battle || []) {
+      const c = s0.cards[b];
+      if (!c || c.up === false || !c.c || (dead && dead(c))) continue;
+      for (const l of String(c.c.e || "").normalize("NFKC").split("\n")) {
+        const m = l.trim().match(/^相手がジャンケンで「?(グー|チョキ|パー)」?を出した時、(.+)$/);
+        if (!m || m[1] !== oh) continue;
+        const st = parseBody(m[2]);
+        if (st.length) out.push({ w: b, n: c.n, steps: st.map((y) => ({ ...y, src: b })) });
+      }
+    }
+    if (win && oh === "パー")
+      for (const h of s0.z.hand || []) {
+        const c = s0.cards[h];
+        if (c && c.c && /カードの効果によって相手とジャンケンし、自分がチョキで勝った時、このクリーチャーをコストを支払わずに召喚してもよい/.test(String(c.c.e || "").normalize("NFKC"))) out.push({ w: h, n: c.n, steps: [{ k: "self", to: "battle", may: true, etb: true, sum: true, src: h, text: `自分がチョキで勝ったので、《${c.n}》をコストを支払わずに召喚する` }] });
+      }
+  }
+  return out;
+}
+// このターンに最後に使ったのがクリーチャーの召喚か（サイクロン）。cr：いま召喚した（true）・呪文を唱えた（false）
+export function lastUseFC(s, key, cr) {
+  const o = s.luFC && s.luFC.k === key ? s.luFC : null;
+  s.luFC = cr ? { k: key, cr: true, prevCr: false } : { k: key, cr: false, prevCr: !!(o && o.cr) };
+}
+// 《封魔ラベリーズ》「自分が唱える呪文はすべて「サイクロン」を得る」：唱える呪文に足す手順
+export function cycloneFC(s0, dead) {
+  if (!(s0.z.battle || []).some((b) => { const c = s0.cards[b]; return c && c.up !== false && c.c && !(dead && dead(c)) && /(?:^|\n)自分が唱える呪文はすべて「サイクロン」を得る/.test(String(c.c.e || "").normalize("NFKC")); })) return [];
+  return [{ k: "if", c: { fc: { k: "prevCr" } }, text: "サイクロン：この呪文を唱える直前にクリーチャーを召喚していれば", g: 98706 }, { k: "spellto", to: "hand", target: "self", may: false, text: "この呪文を唱えた後、墓地に置くかわりに自分の手札に戻す", og: 98706 }];
+}
+// 自分の超次元ゾーンに置かれた時の能力を持つカードのうち、いま置かれたもの（パンドラ・シフトなど）
+export function hyperPutFC(prev, n) {
+  return ((n.z && n.z.hyper) || []).filter((id) => !((prev.z && prev.z.hyper) || []).includes(id) && n.cards[id] && n.cards[id].c && /このカードが自分の超次元ゾーンに置かれた時/.test(String(n.cards[id].c.e || "").normalize("NFKC")));
+}
+// 《魅惑のロイヤル・エイリアン》「自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい」：いま出たエイリアンがいて、超次元ゾーンにある（同じ名前は1枚だけ）
+export function hyperEnterFC(prev, n) {
+  const ent = ((n.z && n.z.battle) || []).filter((id) => !prev.z.battle.includes(id) && n.cards[id] && n.cards[id].up !== false && n.cards[id].c && [n.cards[id].c, ...(n.cards[id].c.b || [])].some((f) => (f.r || []).some((r) => r.includes("エイリアン"))));
+  if (!ent.length) return [];
+  const seen = new Set();
+  return ((n.z && n.z.hyper) || []).filter((id) => { const c = n.cards[id]; if (!c || !c.c || seen.has(c.n) || !/(?:^|\n)自分のエイリアンが出た時、このクリーチャーを超次元ゾーンから出してもよい/.test(String(c.c.e || "").normalize("NFKC"))) return false; seen.add(c.n); return true; });
+}
