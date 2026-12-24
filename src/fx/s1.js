@@ -560,7 +560,7 @@ export function s1Hits(prev, n, ctx) {
             if (x !== w && !fOk(d.f, n.cards[x].c)) return;
             if (x !== w && d.f && !Object.keys(d.f).length && /クリーチャー/.test(d.what || "") && !isCr(n.cards[x].c)) return;
             const from = zoneIn(prev, x);
-            if (d.how === "召喚して" && from !== "use") return;
+            if (d.how === "召喚して" && from !== "use" && !n.cards[x].sumd) return; // 担当 tsweep（12-24）：手札から召喚したクリーチャーは use を通らないので、召喚の印 sumd で見る（前は「自分の〜を召喚した時」が働かなかった）
             if (d.how === "自分の手札から" && from !== "hand" && !(from === "use" && n.cards[x].uFrom === "hand")) return;
             if (d.how === "自分の墓地から" && from !== "grave") return;
             if (d.how === "手札以外のゾーンから" && (from === "hand" || (from === "use" && n.cards[x].uFrom === "hand"))) return;

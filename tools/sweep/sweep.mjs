@@ -327,11 +327,21 @@ for (const n of names) {
     const auAtk = /(?:^|、)これを付けたクリーチャーが攻撃する時/;
     if (nm(auAtk)) await tryT("auraAtk", "battle", null, () => S().attack(host, "player"), { aura: host }, null, "*", nm(auAtk));
     // 場以外の動き（12-24 夕方）：シールド・マナ・墓地に置いた時
-    const mvT = (key, re, zone, fn) => nm(re) && tryT(key, zone, null, fn, null, null, "*", nm(re));
+    const mvT = (key, re, zone, fn, extra) => nm(re) && tryT(key, zone, null, fn, extra || null, null, "*", nm(re));
     await mvT("shIn", /自分のシールドゾーンにカードが置かれた時/, /手札から(?:バトルゾーンに)?出してもよい/.test(ls.join("\n")) ? "hand" : "battle", () => S().change("点検：山札の上をシールドへ", (s2) => { const d = s2.z.deck.shift(); s2.z.shield.push(d); }));
     await mvT("manaIn", /自分のマナゾーンにカードを置いた時/, "battle", () => S().change("点検：手札をマナへ", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== hcr); s2.z.mana.push(hcr); }));
     await mvT("manaSelf", /このカードを自分の(?:手札から)?マナゾーンに置いた時/, "hand", () => S().useCard(X, "mana"));
     await mvT("gyAny", /(?:^|、)(?:自分の)?(?:他の)?クリーチャーがどこからでも自分の墓地に置かれた時/, "battle", () => S().change("点検：ほかのクリーチャーを墓地へ", (s2) => { s2.z.battle = s2.z.battle.filter((b) => b !== host); s2.z.grave.push(host); }));
+    // 12-24 夕方（続き）：シールド・マナ・墓地の動き、タップ・アンタップ、墓地から出た時、呪文を唱えた時
+    const mvZ = (from, to, pick) => () => S().change("点検：カードを動かす", (s2) => { const id = pick(s2); if (id == null) return; s2.z[from] = s2.z[from].filter((b) => b !== id); s2.z[to].push(id); });
+    await mvT("gShIn", /この(?:G城|シールド)が表向きで、?自分のシールドゾーンに置かれた時/, "hand", () => S().change("点検：このカードを表向きでシールドへ", (s2) => { s2.z.hand = s2.z.hand.filter((b) => b !== X); s2.z.shield.push(X); s2.cards[X] = { ...s2.cards[X], up: true }; }));
+    await mvT("shOut", /(?:自分の)?シールドゾーンから(?:カードが)?(?:手札または)?墓地に置かれた時|カードが自分のシールドゾーンから(?:手札または)?墓地に置かれた時/, "battle", mvZ("shield", "grave", (s2) => s2.z.shield[0]));
+    await mvT("shAdd", /(?<!表向きで、?)(?:カードが)?(?:自分の)?シールドゾーンに(?:カードが)?(?:置かれた|加えられた)時/, "battle", mvZ("deck", "shield", (s2) => s2.z.deck[0]));
+    await mvT("manaOut", /マナゾーンから墓地に置かれた時|カードが(?:自分の)?マナゾーンを離れた時/, "battle", mvZ("mana", "grave", (s2) => s2.z.mana[0]));
+    await mvT("deckGy", /カードを\d+枚以上自分の山札の上から墓地に置いた時/, "battle", () => S().change("点検：山札の上から3枚を墓地へ", (s2) => { for (let i = 0; i < 3; i++) s2.z.grave.push(s2.z.deck.shift()); }));
+    await mvT("tapMe", /このクリーチャーを(?:自分で)?タップした時|このクリーチャーが(?:はじめて)?タップされた時/, "battle", () => S().toggleTap(X));
+    await mvT("untapMe", /このクリーチャーがアンタップ(?:され)?た時/, "battle", () => S().toggleTap(X), { tap: true });
+    await mvT("fromGy", /このクリーチャーが自分の墓地から(?:バトルゾーンに)?出た時/, "grave", () => S().queue(S().selfPutOut(X, { to: "battle", from: "grave" })));
     await mvT("gyDeck", /このクリーチャーが(?:どこからでも|自分の山札から)(?:自分の)?墓地に置かれた時/, "deckTop", () => S().change("点検：山札の上を墓地へ", (s2) => { s2.z.deck = s2.z.deck.filter((b) => b !== X); s2.z.grave.push(X); }));
     const auRx = /(?:^|、|\n|）)(?:これ|このオーラ)を(?:自分の)?クリーチャーに付けた時/;
     if (nm(auRx)) await tryT("auraOn", "hand", null, () => S().queue(S().auraAttach([X], host)), null, null, "*", nm(auRx));
