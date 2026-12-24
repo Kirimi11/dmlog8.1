@@ -14,7 +14,7 @@ import { SelfNowCard } from "./SelfNow.jsx";
 const applyProp = (x) => {
   if (x.kind === "value") adoptValue(x.data);
   else if (x.kind === "policy" && x.data && x.data.text) teachCpu(x.data.text, { noChat: true, noAi: true });
-  else if (x.kind === "flag" && x.data && x.data.flag) setCpuFlag(x.data.flag, true);
+  else if (x.kind === "flag" && x.data) [x.data.flag, ...(x.data.flags || [])].filter(Boolean).forEach((f) => setCpuFlag(f, true));
   else if (x.kind === "lesson" && x.data) addLesson(x.data);
   else if (x.kind === "think" && x.data) {
     // 話し合い・作戦・見直しで考えた教え（cpuTalk.js・cpuRecheck.js）。入れた時に、読み直しで置きかわる前の決まりをやめる

@@ -3345,11 +3345,13 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       if (st.paid) return;
       const s1 = live.current;
       if (!s1.z.battle.includes(pd.id)) return;
+      s4NoRef.current.add(pd.id); // 12-24：「使わない」と決めたあとで、もう一度「かわりに〜を破壊する」を聞かない（《龍后凰翔クイーン・ルピア》が2体以上で終わらなくなっていた）
       change(`《${nm}》は置換効果を使わずに${ZN[pd.to] || pd.to}へ`, (s2) => place(s2, pd.id, pd.to, { ...pd.o, noRepl: true }));
     };
     const verb = pd.to === "grave" ? "破壊される（墓地に置かれる）" : `${ZN[pd.to] || pd.to}に置かれる`;
     return mkEff(pd.av[0].w, pd.av[0].wn, [{ k: "modes", n: 1, text: `《${nm}》が${verb}かわりに、どうするか選ぶ${mayAll ? "（使わないなら、そのまま離れる）" : ""}`, options: opts }, { k: "losefx", key: gk, b5label: `払わなかったら《${nm}》は${ZN[pd.to] || pd.to}へ` }], "s4repl");
   };
+  const s4NoRef = useRef(new Set()); // かわりの効果を「使わない」と決めたカード
   const leaveCheck = (prev, n) => {
     if (!opt.auto) return;
     // 封印の付いていたクリーチャーは無視されているので、離れた時の能力も働かない（116.2a）
@@ -3445,7 +3447,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       // 「このクリーチャーが破壊される時、かわりに自分の他の X を1つ（1体）破壊してもよい」（クイーン・ルピアなど）
       {
         const dm = to(id) === "grave" && ce.replace(/\s+/g, "").match(/このクリーチャーが破壊される時、(?:墓地に置く)?かわりに(?:、)?自分の他の(.+?)を(\d+)(?:つ|体|枚)破壊して(?:もよい|よい)?/);
-        if (dm) {
+        if (dm && !s4NoRef.current.delete(id)) {
           const df = parseFilter(dm[1]);
           const cand = n.z.battle.filter((w) => w !== id && (df.loose || matchFilter(df, n.cards[w].c || n.cards[w], "battle")));
           if (cand.length >= +dm[2]) {
@@ -16425,6 +16427,14 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         const mine = vsTurn === "me";
         return { foe: ((oppSnap && oppSnap.battle) || []).filter((x) => x && x.n && !x.sl).map((x) => { const c = oppCard(x.n); return { p: x.p || 0, cost: costOf(c || {}) || 0, blk: !!(c && cardTags(c).blocker), tap: !!x.tap, cre: !x.nc }; }), ohand: oppSnap ? oppHandN(oppSnap) || 0 : 0, osh: oppSnap && Array.isArray(oppSnap.shield) ? oppSnap.shield.length : 5, sh: s0.z.shield.length, deck: s0.z.deck.length, hand: s0.z.hand.length, turn: s0.turn, mana: s0.z.mana.length, mine, my: s0.z.battle.length, ready: mine ? s0.z.battle.filter((id) => s0.cards[id].c && isCreature(s0.cards[id].c) && !s0.cards[id].tap && !(sickOf(id) && !plHaste(id))).length + (s0.atk ? 1 : 0) : 0, cand: { hand: s0.z.hand.map(inf), mana: s0.z.mana.map(inf), grave: s0.z.grave.map(inf) } };
       };
+      // 12-24：《龍后凰翔クイーン・ルピア》が2体いると、「かわりにもう1体を破壊」をおたがいにくり返して終わらない。同じターンに4回目からは使わない
+      if (ax && ax.k !== "modes") r.replK = "";
+      if (ax && ax.k === "modes" && /かわりに、どうするか選ぶ（使わないなら/.test(ax.text || "") && !(fx.sel || []).length && r.replK !== `${fx.key}:${fx.i}`) {
+        r.replK = `${fx.key}:${fx.i}`;
+        const k = `${s0.turn}:${vsTurn}:${ax.text}`;
+        if (!r.replN || r.replN.t !== s0.turn) r.replN = { t: s0.turn };
+        if ((r.replN[k] = (r.replN[k] || 0) + 1) > 3) return setFx({ ...fx, sel: [ax.options.length - 1] }), pause(300);
+      }
       if (cpuFlags().fxsel && ax && ax.k === "modes" && !ax.forOpp && (ax.options || []).length > 1 && !(fx.sel || []).length && !/かわりに|封印|答え|解除|クロス/.test(ax.text || "") && r.modeK !== `${fx.key}:${fx.i}`) {
         r.modeK = `${fx.key}:${fx.i}`;
         const sel = modePick(ax.options, ax.n || 1, !!ax.rep, modeQ());
