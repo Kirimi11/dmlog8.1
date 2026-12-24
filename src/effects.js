@@ -3798,7 +3798,7 @@ function grantKwFix(r) {
 }
 function selNoteFix(r) {
   if (!Array.isArray(r)) return r;
-  const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot") && y.target === "last") || (y.k === "pick" && y.f && y.f.nameMoved));
+  const usesMoved = (y) => !!y && ((y.k === "fxa" && y.op === "later" && (y.steps || []).some((z) => z.k === "fxa" && z.op === "moved")) || ((y.k === "grant" || y.k === "eot" || y.k === "afteratk" /* 全カード点検 fa：瞬閃と疾駆と双撃の決断 */) && y.target === "last") || (y.k === "pick" && y.f && y.f.nameMoved));
   return r.map((x, i) => {
     const m = x && x.k === "note" && x.memo && String(x.text || "").match(/^対象を選ぶ（覚えておく）：(?:バトルゾーンにある)?(?:自分の)?(他の)?クリーチャーを(\d+)体選ぶ。?$/);
     return m && usesMoved(r[i + 1]) ? { k: "pick", from: "battle", n: +m[2], upTo: false, may: false, to: "sel", ...(m[1] ? { other: true } : {}), f: { type: "クリーチャー" }, cond: `自分の${m[1] || ""}クリーチャー` } : x;

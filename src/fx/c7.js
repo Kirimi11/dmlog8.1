@@ -4,6 +4,7 @@
 // fxc7Run：{ k: "fxc7", op } の手順を一人回し・対戦で実行する（SoloPlay.jsx の runStep から呼ぶ）
 // fxc7Recv：対戦で、相手のカードの効果を受ける側で動かす（SoloPlay.jsx の vsApply から呼ぶ。special: "c7"）
 //   相手のカードを選ぶ効果のうち、「その持ち主が〜する」もの（山札をめくる・上か下かを選ぶなど）は、選ばれた側の画面で処理する
+import { faRun, faAnsRecv, deckAtRecv } from "./fa.js"; // 全カード点検 fa
 import { parseFace } from "../effects.js";
 import { normC8, extra_c8 } from "./c8.js";
 
@@ -120,9 +121,10 @@ export function normC7(t) {
 
 // ---------- 文の読み取り ----------
 // ゲーム外から出すカードのうち、カードの一覧（cards.json）にないもの
-const OUT_MISSING = ["宇宙 タコチュ"];
+const OUT_MISSING = [];
 // 続き18：一覧にないが、カードの中身がわかるもの（DMwiki）。ゲーム外から出す時はこれを使う
 export const OUT_EXTRA = {
+  "宇宙 タコチュ": { n: "宇宙 タコチュ", x: "P", c: ["水"], k: "3", t: "クリーチャー", r: ["ソニック・コマンド", "侵略者"], p: "2000", e: "このクリーチャーがバトルゾーンに出た時、カードを1枚引く。" }, // 全カード点検 fa：デュエプレの同じ名前のカードの中身
   "守護水龍 ハイドランジア": { n: "守護水龍 ハイドランジア", x: "P", c: ["水", "自然"], k: "4", t: "クリーチャー", r: ["スノーフェアリー", "アース・ドラゴン"], p: "2000+", e: "マッハファイター\nパワーアタッカー+3000\nこのクリーチャーはブロックされない。" },
 };
 let busy = false;
@@ -272,6 +274,7 @@ export function fxc7Run(x, api) {
   const moved = (cur.moved || []).filter((id) => s0.cards[id]);
   const mine = s0.z.battle.filter((id) => s0.cards[id].up !== false && api.isCreature(s0.cards[id].c));
   const flash = (t) => (api.flash(t, 3500), []);
+  if (/^fa[A-Z]/.test(x.op || "")) { const r = faRun(x, api, (rop, extra, text) => sendC7(api, x, rop, extra, text)); if (r) return r; } // 全カード点検 fa：相手に選ばせる（src/fx/fa.js）
   switch (x.op) {
     case "outside": {
       // ゲーム外からカードを出す（ゲーム外のカードは、出たあとはふつうのカードとして扱う：仮）
@@ -898,6 +901,8 @@ export function fxc7Recv(m, api) {
   const ids = (m.idx || []).map((i, j) => (m.names && m.names[j] && s0.cards[zone[i]] && s0.cards[zone[i]].n !== m.names[j] ? zone.find((id) => s0.cards[id].n === m.names[j]) : zone[i])).filter((id) => id != null && s0.cards[id]);
   const fl = (t) => api.flash(`${by}の効果：${t}`, 4000);
   switch (m.rop) {
+    case "fadeckat": deckAtRecv(m, api, ids[0], by); return []; // 全カード点検 fa：終葬 5.S.D.
+    case "faans": faAnsRecv(m); return []; // 全カード点検 fa：相手が選んだ答え
     case "flipup": {
       const tg = ids.filter((id) => s0.z.shield.includes(id) && s0.cards[id].up === false);
       if (!tg.length) return fl("表向きにするシールドがありませんでした");

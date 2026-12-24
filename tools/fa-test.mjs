@@ -1,9 +1,9 @@
 // 全カード点検 fa（12-24）のテスト（node tools/fa-test.mjs）
 import fs from "node:fs";
-import { condOkFa, civMatchFa } from "../src/fx/fa.js";
+import { condOkFa, civMatchFa, splitsFa, faRun, faAnsRecv, faAnsTake, hyperCastFa, manaAllFa, selfCostFa } from "../src/fx/fa.js";
 import { s1Watchers } from "../src/fx/s1.js";
 import { altCostE, selfStrigCond } from "../src/fx/e.js";
-import { effectsOf, selfShieldWatchers, parseIf } from "../src/effects.js";
+import { effectsOf, selfShieldWatchers, parseIf, exlLeaveSteps } from "../src/effects.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -41,6 +41,33 @@ ok(st("天罪堕将 アルカクラウン", "creature")[1].difCiv && st("天罪�
 ok(selfShieldWatchers(F("輝晶 エヴァ-3")).length === 1 && st("輝晶 エヴァ-3", "creature").length === 1, "エヴァ-3：表向きでシールドゾーンに置かれた時も");
 ok(st("光器アメリア", "creature")[1].steps.length === 2, "アメリア：後で加えるシールドのS・トリガーは使えない");
 ok(/mDDD/.test(src), "心転地と透幻郷：マナゾーンからのD・D・D");
+
+// ---- A1-02 ----
+const K = (n, m) => st(n, m).map((x) => x.k + (x.op ? ":" + x.op : "")).join(",");
+const noManual = (n, m) => { const s = st(n, m); ok(s.length && !/"k":"(?:manual|opp)"/.test(J(s)), `${n}（${m}）：手作業が残っている ${K(n, m)}`); };
+for (const [n, m] of [["アカシック・A／「アサルト！やっちまいな！」", "spell"], ["アカシック・C／「叩き潰すのよ、クラッシュ！」", "spell"], ["アドレック・ワークマン／バイス・スクラッパー", "spell"], ["Q.Q.QX.／終葬 5.S.D.", "spell"], ["ドンドン選べナウ", "spell"], ["東大センセー", "creature"], ["チョウハツ・チュリス／ロンゲスト・ウェイ", "spell"], ["ティアンゴ・ハーミィ／ティアビタンG", "spell"], ["アカシシーマ／レッド・アグラフ", "spell"], ["百全の備え 品紅／モモンド・コール", "spell"], ["アクア・バッド／バッド・フラッド", "spell"], ["天地命動 バラギアラ／天上天下輪廻独尊", "spell"], ["侵略者 ランドショルド", "creature"], ["熱血姫様プリン／狩人秘伝ハンター・ファイア", "spell"], ["凶鬼29号 ゾットバ／ゾットバ・ネッセンス", "spell"], ["鬼姫セッカ／鬼奥義 セッカギリ", "spell"], ["邪精 カラカサ＝スイング／巨打傘打", "spell"], ["S級宇宙 νアダムスキー／スペース・ウィズイン", "spell"], ["深淵の螺穿 ラゼル＝ズバイラル", "tapped"], ["深淵の螺穿 ラゼル＝ズバイラル", "leave"]]) noManual(n, m);
+{ const s = st("魔神頂上 “密愛流”9th／「パーフェクト！パーフェクト!!」", "spell"); ok(s[1].n === 4 && s[2].c.op === "以下" && s[3].n === 2, "密愛流9th：墓地の呪文が4枚以上なら4体まで"); }
+{ const s = st("頂上龍覇 サソリス2nd／「ナチュラル、タイマン！」", "spell"); ok(s[0].c.neg && s[1].n === 99 && s[3].n === 99 && s[5].k === "modes", "サソリス2nd：シールドが0なら好きな数"); }
+{ const s = st("轟炎の竜皇 ボルシャック・カイザー", "attack"); ok(s[0].k === "if" && s[0].c.n === 5 && s[1].ig, "ボルシャック・カイザー：シビルカウント5の条件"); }
+{ const s = st("輝跡！シャイニングロード・マンティス／輝跡の大地", "spell"); ok(s[1].c.movedW === "クリーチャー" && s[2].fighter, "輝跡の大地：クリーチャーならバトル"); }
+{ const s = st("極限邪神M・ロマノフ", "attack"); ok(s[1].from === "grave" && s[1].onlyMoved && s[1].to === "cast", "極限邪神M・ロマノフ：墓地に置いた呪文を唱える"); }
+{ const s = st("超無限神星アポロヌス・アガペリオス", "attack").filter((x) => x.k === "if").map((x) => x.c.movedMin); ok(J(s) === "[9,6,3]", "アガペリオス：墓地に置いたドラゴンの枚数で9・6・3"); }
+{ const s = st("瞬閃と疾駆と双撃の決断", "spell")[0].options[2].steps; ok(s[0].k === "pick" && s[1].k === "afteratk", "瞬閃と疾駆：アンタップするクリーチャーを選ぶ"); }
+for (const n of ["「愛と」「勇気で」「「勝負を決める！」」", "調律師ピーカプ／♪音速で 本番中に チューニング"]) ok(st(n, "spell").some((x) => x.k === "afteratk"), `${n}：最初の攻撃の終わりにアンタップ`);
+ok(st("芸魔獅子 レオジンロ／♪限りなく 透明に近い このワタシ", "spell").some((x) => (x.kws || []).includes("ブロックされない")), "レオジンロ：ブロックされない");
+ok(st("邪闘魔縛 ウェロマノフ＝ルキウス B", "tapped").length === 2 && exlLeaveSteps(F("邪闘魔縛 ウェロマノフ＝ルキウス B")).length === 2, "ウェロマノフ：タップした時・EXライフのシールドが離れた時");
+for (const [n, m] of [["ミラクルとミステリーの扉", "spell"], ["神歌と繚嵐の扉", "spell"], ["【問3】ジーン⤴", "creature"], ["テンマ・ジャオー／モメッティ・アサーチ", "creature"], ["禁断のドキンダム", "leave"], ["「十尾」の頂 バック・トゥ・ザ・オレ", "creature"]]) ok(/faAsk/.test(K(n, m)) && st(n, m).some((x) => x.faAns), `${n}：相手が選ぶ`);
+ok(splitsFa(5).length === 15 && splitsFa(4).length === 7 && splitsFa(5).every((a) => a.length < 3), "5枚を2つの束に分ける分け方");
+{ // 相手の画面で選んだ答えが、番号からカードに戻る
+  const sent = []; const api = { vs: true, s0: { z: { look: ["a", "b"], shield: [], grave: [] }, cards: { a: { n: "A", c: {} }, b: { n: "B", c: {} } } }, matchFilter: () => true, insert: (x) => { sent.push(x); return []; } };
+  faRun({ op: "faAsk", from: "look", f: {}, text: "選ぶ" }, api, () => {}); faAnsRecv({ ans: 1 });
+  ok(sent[0][0].who === "opp" && sent[0][0].steps[0].options.length === 2 && faAnsTake() === "b" && faAnsTake() == null, "相手の選択：答えの受け取り");
+  faRun({ op: "faAsk", from: "grave", inv: true, text: "選ぶ" }, { ...api, cur: { moved: ["a"] }, s0: { ...api.s0, z: { ...api.s0.z, grave: ["a"] } } }, () => {}); ok(faAnsTake() === "none", "バック・トゥ・ザ・オレ：1枚だけなら唱えられない");
+}
+ok(hyperCastFa(F("フューチャー・スクラッパー")).cost === 6 && st("フューチャー・スクラッパー", "spell").some((x) => x.handOnly), "フューチャー・スクラッパー：超次元ゾーンから唱える");
+{ const mt = (w, c) => (c.r || []).includes(w.replace("・クリーチャー", "")); ok(manaAllFa(F("ジョー星・チャージャー"), { r: ["ジョーカーズ"] }, "creature", mt) && !manaAllFa(F("ジョー星・チャージャー"), { r: ["ハンター"] }, "creature", mt), "ジョー星：ジョーカーズの召喚だけ、すべての文明"); }
+for (const n of ["ロスト・チョイス", "熱線と照射の決断", "天頂開戦ゼニス"]) ok(selfCostFa(F(n)), `${n}：コストの軽減`);
+for (const [n, m] of [["オカルト・チューナー", "tapped"], ["光神龍アヴァタール", "tapped"], ["神業の精霊ムルジム", "destroy"]]) noManual(n, m);
 
 console.log(ng ? `NG ${ng}件` : "OK fa-test");
 if (ng) process.exit(1);
