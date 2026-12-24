@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import SoloPlay, { KEEP_VER } from "./SoloPlay.jsx";
 import { loadCards, loadCardText, findCard, palette } from "./cards.jsx";
 import { loadKeep, dropKeep, revive } from "./cpuKeep.js";
+import ReplayBtn from "./CpuReplayBtn.jsx";
 
 // 続きを始めた時に画面が落ちたら、こわれた保存を消して、新しく始められるようにする
 class Guard extends React.Component {
@@ -84,6 +85,7 @@ export default function CpuResume(props) {
           )}
           {sv && same && !note && <button onClick={resume} disabled={busy} style={{ ...btn(true), opacity: busy ? 0.6 : 1 }}>{busy ? "読み込み中…" : "続きから"}</button>}
           <button onClick={fresh} disabled={busy} style={btn(!same || !!note)}>新しく始める</button>
+          <ReplayBtn />
         </div>
       )}
     </div>

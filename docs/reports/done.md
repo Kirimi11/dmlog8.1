@@ -2,6 +2,9 @@
 作業を始める時はまずここを読む。過去のログ・deploy-history・古いメモは、ここで分からない時だけ開く。
 古い行は短くまとめ直してよい。
 
+## CPU対戦のリプレイ（claude/cpu-replay・未公開 12-24）
+- 12-24 終わったCPU対戦を1手ずつ見返す（branch claude/cpu-replay・claude/cpu-resume から・未公開）：両方の画面の操作の記録（hist）を1秒ごとに読み、違いだけを IndexedDB に書く（src/cpuReplay.js・画面 CpuReplay.jsx・ボタン CpuReplayBtn.jsx）。新しい50戦＋お気に入り30。CPUの計画・先読みの勝率も手ごとに出す。人との対戦・自己対戦では残さない。テスト cpu-replay・cpu-resume。見た目は未確認（写す画面の一覧は reports/cpu-replay.md）
+
 ## CPU対戦の「続きから」（claude/cpu-resume・未公開 12-24）
 - 12-24 夜 CPUとの対戦だけ：触らなくても解散しない（前は10分）・5分待ちでCPUが先に進まない・閉じても離れても「続きから／新しく始める」を選べる。状態を丸ごと写す src/cpuKeep.js（useState・useRef・タイマーを控える。人との対戦と一人回しは素通し）、選ぶ画面 src/CpuResume.jsx、SoloPlay は控えの入口・見張りの印・待ち時間の時計。置き場所は IndexedDB（記録とは別）。版が変わった保存・こわれた保存は「新しく」だけ。土台は cpu-real 74a0edc＋パッチ 0010〜0025。人との対戦の道は直す前と8試合のやりとりが一致。残り：ビルドのやり直し・全テスト・試し対戦・iPhone。くわしくは reports/cpu-resume.md
 ## 対戦AIを本物の処理で（claude/cpu-real・未公開 12-24）
