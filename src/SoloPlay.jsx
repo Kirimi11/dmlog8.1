@@ -86,17 +86,17 @@ import { s3OppBuffs, s3BattleBuffs, svKeywords, ignoreBreaker, s3CostRows, s3Pay
 import { powDieAt } from "./fx/c20.js"; // 続き20
 import { altGrpOk, altGrpFull, altGrpFeasible, manaTapPay, manaTapAlt } from "./fx/altgrp.js"; // 担当 idle-B：代わりのコストを種類ごとに1つずつ
 import { s6Count, s6PowGate, s6BattleBuffs, s6CostRows, s6ManaAny, s6AltOptions } from "./fx/s6.js"; // 担当 s6：常在のコスト・パワー・能力と代わりの支払い
-import { s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
+import { s5Watchers, s5Hits, s5Turn, s5Atk, s5Use, s5OppHits, s5StatHas } from "./fx/s5.js";
 import { atkSlayFC, gearUntapFC, teamSmallFC, manaCivAddFC, fieldRedFC, redCountFC, oselStepsFC, dblNextFC, oppNoCivFC, askFC, preBattleFC, topFaceFC, faceCardFC, faceUseFC, faceByNameFC, raceTgFC, untapLimFC, raceGiveFC, looseFC, rev0HandFC, strigSelfOkFC, condFcOk, jankenFC, lastUseFC, cycloneFC, hyperPutFC, hyperEnterFC } from "./fx/fc.js"; // 全カード点検（担当 fc）
 import { condOkFa, civMatchFa, faCostRows, selfActFa, grTrackFa, faAnsTake, manaAllFa, hyperCastFa, oppAtkCastFa, tmpPreBreakFa, oppShLeaveFa, lastShieldFa, tmpKwFa } from "./fx/fa.js"; // 12-24 全カード点検 fa
 import { condOppGA, oppCannotGA, eitherSplitGA, eitherRestGA, movedCountGA, plOppGA, rootSkipGA, evoOkIds } from "./fx/ga.js"; // 全カード点検（2回目）ga
 import { redExtraGB, auraRedGB, untapLineGB, untouchGB, handSaverGB, oppRedRowsGB, atkPayOkGB, atkPayGB, onceUsedGB, oppBuffOnGB, lblNoBlkGB, brkLessGB, condEvalGB, shRedGB, addKwsGB, plIgGB, waterMana7GB } from "./fx/gb.js"; // 全カード点検 gb
 import { dedupRedFD } from "./fx/fd.js"; // 全カード点検：重なりをそろえる
-import { condHC, noTrigAllHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
+import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC } from "./fx/hc.js"; // 全カード点検（担当 hc）
 import { outWsGC, outNgGC, ordNgGC, entNthGC, condGC, entGameGC, blMarkGC, mdTurnGC, castHandGC, anyDesGC, selThatGC, batRoleNgGC } from "./fx/gc.js"; // 全カード点検（担当 gc）
 import { strigShibilPK } from "./fx/pK.js"; // 12-24 ユーザーデッキ：手が空いた時の点検 K
 import { strigCond19, strigAllFromShield19 } from "./fx/c19.js"; // 続き19 // 担当 s5：まだ読めていなかったきっかけ（ターン・攻撃・相手の出来事など）
-import { s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
+import { s1Watchers, s1Hits, s1OppHits, s1Chosen, s1Battle, s1AtkEnd, zoneUseS1, s1OppUse } from "./fx/s1.js"; // 担当 s1：汎用のきっかけ（盤面の変化・相手の盤面・選ばれた時・バトルする時）
 import { eqAtkWatchers, eqDestroyWatchers, eqBwinWatchers, eqBrkWatchers, eqBattleWatchers, shAtkWatchers, selfShieldWatchers } from "./fx/a2.js";
 import { fxb4Run } from "./fx/b4.js";
 import { oniFix, oniLabel } from "./fx/a17oni.js"; // 担当 a17：鬼タイムで真上の能力を無視する
@@ -3831,6 +3831,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
       n.z.battle.forEach((w) => {
         const wc = n.cards[w];
         if (!wc.up || !wc.c || (wc.seal || []).length) return;
+        entered.forEach((x) => { const h = isCreature(n.cards[x].c) ? allyEnterHC(wc.c, n.cards[x].c, oppSnapRef.current ? oppZoneN(oppSnapRef.current, "mana") : 99) : []; if (h.length) effs.push(mkEff(w, wc.n, h.map((y) => ({ ...y, src: w, that: x })), "entero")); }); // 全カード点検 hc：モンキッド
         allyEnterOppC4(wc.c).forEach((d) => entered.forEach((x) => (x === w && d.other) || !matchFilter(d.f, n.cards[x].c, "battle") || effs.push(mkEff(w, wc.n, d.steps.map((y) => ({ ...y, src: w, that: x })), "entero"))));
       });
     // 担当b3：「各ターン、自分の2体目のクリーチャーが出た時」（このターンに出た自分のクリーチャーを数える。対戦の相手のターンは数えられないので自分のターンだけ）
@@ -7759,6 +7760,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     }
     if (!opt.auto || !a) return;
     const effs = s1OppHits(live.current, a, b, mv, s1Ctx()).map((h) => mkEff(h.w, h.name, h.steps, "s1", h.oppName ? { name: h.oppName, opp: true } : null));
+    effs.push(...oppExtraHC(live.current, a, b, mv, s1Watchers, s5Watchers).map((h) => mkEff(h.w, h.name, h.steps, "s1", { name: h.oppName, opp: true }))); // 全カード点検 hc：相手のクリーチャーが進化・アンタップした時
     effs.push(...s5Mk(s5OppHits(live.current, a, b, mv, s5Ctx()), "oppfx")); // 担当 s5：相手がマナに置いた・S・トリガーを使った・召喚以外で出した時など
     if (effs.length) queue(effs);
   };
@@ -12440,7 +12442,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
         change(`効果：カードを${n}枚引く`, (s) => {
           for (let i = 0; i < n && s.z.deck.length; i++) place(s, s.z.deck[0], "hand");
         });
-        if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length) }; // 担当b：「引いた枚数と同じ数」で使う
+        if (fxRef.current) fxRef.current = { ...fxRef.current, drawn: Math.min(n, s0.z.deck.length), drawnIds: s0.z.deck.slice(0, n) /* 全カード点検 hc */ }; // 担当b：「引いた枚数と同じ数」で使う
         { const de = !x.noDbl && drawDblEff(s0, Math.min(n, s0.z.deck.length), !(s0.drawT > 0)); if (de) return [de]; } // 常在2：引く時、2枚引いてもよい
         return [];
       case "hyperon": {
@@ -13765,7 +13767,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.gaFace) { const id = ((ctx && ctx.moved) || [])[0]; const b = id != null && s0.cards[id] && s0.cards[id].c; return !!b && isCreature(b) && (parseInt(b.k, 10) || 0) <= s0.z.mana.length; } // 全カード点検 ga：スペクトラム・サイン
     if (c.fa) return neg(condOkFa(c, { s0, os: oppSnapRef.current, oppCard, costOf, civsOf })); // 全カード点検 fa（src/fx/fa.js）
     if (c.gc) return neg(condGC(c.gc, s0, src, ctx, !!vs)); // 全カード点検 gc（src/fx/gc.js）
-    if (c.hc) return neg(condHC(c.hc, s0, src, ctx, { od: odPaidRef.current[src] })); // 全カード点検 hc
+    if (c.hc) return neg(condHC(c.hc, s0, src, ctx, { od: odPaidRef.current[src], drawn: (fxRef.current && fxRef.current.drawnIds) || [], fit: (w, cd) => matchFilter(parseFilter(w), cd) })); // 全カード点検 hc
     if (c.fbPre) return c.fbPre.every((q) => ifOk(q, s0, ctx)) && ifOk({ ...c, fbPre: null }, s0, ctx); // 全カード点検 fb：「〜が4体以上あり、自分の《X》がなければ」（打ち消しは後ろの条件だけ）
     if (c.fb) { const r = condOkFB(c.fb, fbView(s0, src)); return r == null ? true : neg(r); }
     if (c.qa7) return neg(ifQa7(c, s0, src, vs ? vsTurnRef.current !== "opp" : true)); // 担当 qa7：これがタップされていれば・追加ターン中でなければ

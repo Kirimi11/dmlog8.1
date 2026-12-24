@@ -72,6 +72,8 @@ export function postHC(text, steps) {
     if (y.k === "pick" && y.from === "mana" && y.to === "tap" && !y.tapf) y = { ...y, tapf: "untapped" };
     // ペテルギウス・ファイナルキャノン：6枚置かなくてもマナがすべて戻った
     if (y.k === "oact" && !y.ifPrev && i && steps[i - 1] && steps[i - 1].ifPrev && y.zone === "mana" && y.text === "相手のマナゾーンのカードをすべて手札に戻す") y = { ...y, ifPrev: true };
+    // 「カードを1枚引いてもよい。それが水の呪文であれば」：引いたカードを見ていなかった（龍素記号Ea パーレンチャン：引けばいつでもアンタップできた）
+    if (y.k === "if" && y.c && y.c.ref === "it" && y.c.w && i && steps[i - 1] && steps[i - 1].k === "draw" && steps[i - 1].n === 1) y = { ...y, c: { hc: { k: "drew", w: y.c.w }, ...(y.c.neg ? { neg: true } : {}) } };
     return y;
   });
 }
@@ -83,8 +85,9 @@ export function ifHC(c0) {
   if (/^それがこのクリーチャーの下にあった最後の1枚でフェニックス・カード$/.test(c)) return { hc: { k: "lastUnder", w: "フェニックス" } };
   return null;
 }
-// c：条件、s0：盤面、src：このカード、ctx：{ moved }、o：{ od：支払った O・ドライブ }
+// c：条件、s0：盤面、src：このカード、ctx：{ moved }、o：{ od：支払った O・ドライブ、drawn：いま引いたカード、fit(語, カード) }
 export function condHC(c, s0, src, ctx, o = {}) {
+  if (c.k === "drew") return (o.drawn || []).length === 1 && !!s0.cards[o.drawn[0]] && !!s0.cards[o.drawn[0]].c && !!o.fit && o.fit(c.w, s0.cards[o.drawn[0]].c);
   if (c.k === "odPaid") return !!(o.od && o.od.length);
   if (c.k === "lastUnder") {
     const mv = (ctx && ctx.moved) || [];
@@ -102,3 +105,44 @@ export const anyFullHC = (g) => !!g && typeof g === "object" && Object.keys(g).s
 
 // 無双恐皇ガラムタ「そのターン中、誰も「S・トリガー」を使えない」：自分の S・トリガーも使えない（前は相手だけ）
 export const noTrigAllHC = (s0) => (s0.tmp || []).some((t) => (t.kws || []).includes("このターン、相手は「S・トリガー」を使えない") && s0.cards[t.id] && s0.cards[t.id].c && /ターン中、誰も「S・トリガー」を使えない/.test(String(s0.cards[t.id].c.e || "").normalize("NFKC").replace(/｢/g, "「").replace(/｣/g, "」")));
+
+// サイバー・K・ウォズレック「コスト3以下の呪文を合計2枚まで、両プレイヤーの墓地から選ぶ。それらを唱え、その後、持ち主の山札の下に置く」：前は自分の墓地からだけ
+export function wozHC() {
+  const me = (n) => [
+    { k: "pick", from: "grave", n, upTo: true, may: false, to: "cast", f: { type: "呪文", max: 3 }, cond: "自分の墓地のコスト3以下の呪文" },
+    { k: "spellto", to: "deck", bottom: true, target: "it", now: true, text: "唱えた呪文を持ち主の山札の下に置く" },
+  ];
+  const op = (n) => [{ k: "fxc7", op: "ocastg", n, bot: true, kmax: 3, text: `相手の墓地にあるコスト3以下の呪文を${n}枚まで、コストを支払わずに唱える（その後、持ち主の山札の下へ）` }];
+  return [{ k: "modes", n: 1, text: "どちらの墓地の呪文を唱えるか（合計2枚まで）", options: [
+    { text: "自分の墓地から2枚まで", steps: me(2) },
+    { text: "自分の墓地と相手の墓地から1枚ずつ", steps: [...me(1), ...op(1)] },
+    { text: "相手の墓地から2枚まで", steps: op(2) },
+    { text: "唱えない", steps: [] },
+  ] }];
+}
+
+// 相手の盤面の変化（a → b、mv：動いたカード）から：相手のクリーチャーが進化した・アンタップした時（シャムシャム・カブキリ、鎧輪双翔ボルシャック・スカイ。前は自分のクリーチャーの分だけ）
+// w1・w5：s1Watchers・s5Watchers → [{ w, name, steps, oppName }]
+export function oppExtraHC(s0, a, b, mv, w1, w5) {
+  const out = [];
+  if (!s0 || !a || !b) return out;
+  const A = a.battle || [];
+  const B = b.battle || [];
+  const evo = (mv || []).find((x) => x && x.to === "battle" && B.some((e) => e && e.n === x.n && e.u > 0 && !e.nc) && B.filter((e) => e && e.n === x.n && e.u > 0).length > A.filter((e) => e && e.n === x.n && e.u > 0).length);
+  const unt = B.find((e, i) => e && e.n && !e.nc && !e.tap && A[i] && A[i].n === e.n && A[i].tap);
+  if (!evo && !unt) return out;
+  (s0.z.battle || []).forEach((w) => {
+    const c = s0.cards[w];
+    if (!c || c.up === false || !c.c || (c.seal || []).length) return;
+    const add = (d, n) => out.push({ w, name: c.n, steps: d.steps.map((y) => ({ ...y, src: w })), oppName: n });
+    if (evo) w5(c.c).filter((d) => d.ev === "evolved" && !d.mine && d.what === "クリーチャー").forEach((d) => add(d, evo.n));
+    if (unt && c.tap) w1(c.c).filter((d) => d.ev === "untap" && d.other && /^他のクリーチャーがアンタップした時/.test(d.text || "")).forEach((d) => add(d, unt.n));
+  });
+  return out;
+}
+// 王道ダチ モンキッド「相手のターン中、相手のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーが出た時、そのクリーチャーをマナゾーンに置く」の、自分のクリーチャーが出た分（相手の分は c4）
+export function allyEnterHC(card, ent, oppMana) {
+  if (!/(?:^|\n)\s*相手のターン中、相手のマナゾーンにあるカードの枚数よりコストが大きいクリーチャーが出た時、そのクリーチャーをマナゾーンに置く/.test(String((card && card.e) || "").normalize("NFKC"))) return [];
+  if (!ent || !((parseInt(String(ent.k || ""), 10) || 0) > oppMana)) return [];
+  return [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "mana", f: {}, onlyThat: true, cond: "出たクリーチャー（マナゾーンに置く）" }];
+}

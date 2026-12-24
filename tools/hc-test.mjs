@@ -1,6 +1,8 @@
 // 全カード点検 hc（12-24・3回目）のテスト（node tools/hc-test.mjs）
-import { effectsOf, parseFilter, matchFilter } from "../src/effects.js";
-import { condHC, noTrigAllHC } from "../src/fx/hc.js";
+import { kzOf, effectsOf, parseFilter, matchFilter } from "../src/effects.js";
+import { condHC, noTrigAllHC, oppExtraHC, allyEnterHC } from "../src/fx/hc.js";
+import { s1Watchers } from "../src/fx/s1.js";
+import { s5Watchers } from "../src/fx/s5.js";
 import { findCard } from "./cpu-cards.mjs";
 let ng = 0;
 const ok = (c, m) => { if (!c) { ng++; console.log("NG", m); } };
@@ -30,5 +32,12 @@ ok(st("超神星ペテルギウス・ファイナルキャノン", "attack").sli
   const h = { any: [{ noEvo: true, word: "ドラゴン" }, { noEvo: true, word: "ヒューマノイド" }] }; ok(matchFilter(h, C("ボルシャック・ドラゴン")) && !matchFilter(h, C("超竜バジュラ")), "バトライ武神：進化ではない"); }
 { const m = st("地震と火事の雷親父", "spell"); const o = m[0].options[0].steps; ok(o[2].n === 2 && !o[2].upTo && o[1].c.hc.k === "odPaid" && condHC(o[1].c.hc, {}, 1, {}, { od: ["闇"] }) && !condHC(o[1].c.hc, {}, 1, {}, {}) && m[1].k === "note", "雷親父：OD は2枚"); }
 { const s = S({ battle: ["無双恐皇ガラムタ"] }); s.tmp = [{ id: 1, kws: st("無双恐皇ガラムタ", "attack")[0].kws }]; ok(noTrigAllHC(s) && !noTrigAllHC(S({ battle: ["無双恐皇ガラムタ"] })), "ガラムタ：自分のS・トリガーも"); }
+// ---- 前の回で直せなかったもの ----
+ok(kzOf(C("偉大なる魔術師 コギリーザ")).steps[0].options.length === 3 && st("ウォズレックの審問", "creature")[0].options.length === 4, "コギリーザ・ウォズレック：相手の墓地の呪文も");
+{ const c = st("龍素記号Ea パーレンチャン", "attack")[1].c.hc; const s = S({ hand: ["アクア・ガード", "ブレイン・ストーム"] }); const fit = (w, x) => matchFilter(parseFilter(w), x); ok(condHC(c, s, 9, {}, { drawn: [2], fit }) && !condHC(c, s, 9, {}, { drawn: [1], fit }) && !condHC(c, s, 9, {}, { fit }), "パーレンチャン：引いたカードが水の呪文の時だけ"); }
+{ const s = S({ battle: ["シャムシャム・カブキリ", "鎧輪双翔ボルシャック・スカイ"] }); s.cards[2].tap = true; const h = (a, b, mv) => oppExtraHC(s, { battle: a }, { battle: b }, mv, s1Watchers, s5Watchers).map((x) => x.name).join();
+  ok(h([{ n: "A", u: 0 }], [{ n: "超竜バジュラ", u: 1 }], [{ n: "超竜バジュラ", from: "hand", to: "battle" }]) === "シャムシャム・カブキリ" && h([{ n: "A" }], [{ n: "A" }, { n: "B", u: 0 }], [{ n: "B", from: "hand", to: "battle" }]) === "", "カブキリ：相手の進化");
+  ok(h([{ n: "A", tap: true }], [{ n: "A", tap: false }], []) === "鎧輪双翔ボルシャック・スカイ" && h([{ n: "A", tap: true }], [{ n: "A", tap: true }], []) === "", "スカイ：相手のアンタップ"); }
+ok(allyEnterHC(C("王道ダチ モンキッド"), C("超竜バジュラ"), 6).length === 1 && !allyEnterHC(C("王道ダチ モンキッド"), C("超竜バジュラ"), 9).length && !allyEnterHC(C("アクア・ガード"), C("超竜バジュラ"), 0).length, "モンキッド：自分のクリーチャーも");
 console.log(ng ? `NG ${ng}件` : "OK hc-test");
 process.exit(ng ? 1 : 0);
