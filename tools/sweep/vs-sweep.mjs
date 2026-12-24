@@ -216,6 +216,14 @@ const T = [
       const L2 = SB().live.current; ER.o.want = want; ER.o.bottom = L2.z.deck.slice(-want.length);
     } };
   }],
+  // 12-24 夜：「相手のターンの終わりに、相手のタップしているクリーチャーがなければ」（PP-「P」）：A がターンを終える。A のクリーチャーのタップの状態で決まる（B の自分のクリーチャーがタップしていても関係ない）
+  ["oTurnEndTap", /相手のターンの終わりに、相手の(?:タップ|アンタップ)しているクリーチャーがなければ/, "B", async () => {
+    const atap = !!process.env.ATAP;
+    await fresh(SB, (p) => { p("battle", "__X"); p("battle", "予言者クルト", { tap: true }); });
+    await fresh(SA, (p) => { p("battle", "A・ザラシー", { tap: atap }); });
+    await waitSnap(SB, "A・ザラシー"); await tick(1500);
+    return { ...{}, go: () => { SA().endTurn(); } };
+  }],
   ["oDraw2", /相手がカードを(\d+)枚引いた時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { for (let i = 0; i < 4; i++) p("hand", W); }); await tick(1500); return { ...{}, go: () => { SA().draw(2); } }; }],
   ["oPutG", /手札以外(?:のどこからでも|から)(?:バトルゾーンに)?出た時|召喚以外の方法で|コストを支払わずに(?:クリーチャー|エレメント)?を?(?:バトルゾーンに)?出(?:し)?た時/, "B", async () => { await fresh(SB, (p) => { p("battle", "__X"); }); await fresh(SA, (p) => { p("grave", ATK); }); await tick(1500); const g = SA().live.current.z.grave.slice(-1)[0]; return { ...{}, go: () => { SA().queue(SA().selfPutOut(g, { to: "battle", from: "grave" })); } }; }],
   // 12-24 夜：相手が選んだ時：相手の画面から「このクリーチャーを選んでタップする」効果を送る（効果の送り方は SoloPlay の vsOact と同じ）
@@ -272,6 +280,7 @@ for (const n of names.slice(FROM, TO)) {
       const ok = await settle(o);
       await tick(150);
       r.e[key] = ex; r.t[key] = count();
+      if (key === "oTurnEndTap") { const f = SB().fxRef.current; r.pp = { step: f && f.steps && f.steps[f.i] && f.steps[f.i].k, name: f && f.name, btn: btns(B.el).filter((t) => !/^(?:一覧|⚔|対戦|ログ|ドロー|全アンタップ|ターン終了|×)/.test(t)).slice(-6), hist: SB().hist.entries.slice(-3).map((e) => e.label.slice(0, 60)) }; }
       if (key === "oOrd2") { r.ord = ER.o; const q = ER.o || {}; r.t[key] = q.want && q.want.length >= 2 && JSON.stringify(q.want) === JSON.stringify(q.bottom) ? 1 : 0; }
       if (key === "oOrd") { r.ord = ER.o; const q = ER.o || {}; r.t[key] = q.want && q.want.length === 2 && JSON.stringify(q.want) === JSON.stringify(q.bottom) ? 1 : 0; }
       if (key === "oS7") { r.s7 = ER.s7; const q = ER.s7 || {}; r.t[key] = q.want && q.bottom && JSON.stringify(q.want) === JSON.stringify(q.bottom) && q.krZone === "deck" ? 1 : 0; }

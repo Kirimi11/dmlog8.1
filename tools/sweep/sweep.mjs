@@ -432,6 +432,7 @@ for (const n of names) {
       ["mKaihou", /(?:^|、)このクリーチャーが禁断解放した時/, null],
       ["mRitDes", /(?:^|、)クリーチャーが破壊された時、このターン中、他に2体以上破壊されていたら/, null],
       ["mEnterReplSelf", /^(?:ドラゴンではない)?(?:クリーチャー|エレメント)が(?:手札以外から)?出る時、[^。]{0,20}かわりに|^プレイヤーが召喚以外の方法でクリーチャーを出す時、[^。]{0,20}かわりに/, null],
+      ["mManaUntap", /自分のターンのはじめに、?このクリーチャーはアンタップしない|このクリーチャーは、?自分のターンのはじめにアンタップしない|自分のターンのはじめにアンタップしない。?$/, null],
       ["mDragEnt", /(?:^|、)自分のドラグハートを(?:バトルゾーンに)?出した時/, async () => { HCRC = withText("不滅槍 パーフェクト"); }],
     ];
     for (const [key, re, fn, z0] of T) {
@@ -500,6 +501,16 @@ for (const n of names) {
           (r.e = r.e || {})[key] = 1; r.t[key] = zn !== "battle" && !effs.length ? 1 : 0; r.erz = zn;
         } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
         HCRC = null; continue;
+      }
+      if (key === "mManaUntap") { // 12-24 夜：「自分のターンのはじめにアンタップしない」はバトルゾーンだけ（マナゾーンではアンタップする：楯教の求道者 ザゼ・ゼーン）
+        try {
+          await reset(card, "mana", { tap: true }); await act(async () => { S().nextTurn(); await sleep(20); }); await tick(1500);
+          const inMana = !S().live.current.cards[X].tap;
+          await reset(card, "battle", { tap: true }); await act(async () => { S().nextTurn(); await sleep(20); }); await tick(1500);
+          const inBattle = !!S().live.current.cards[X].tap;
+          (r.e = r.e || {})[key] = 1; r.t[key] = inMana && inBattle ? 1 : 0; r.mu = [inMana, inBattle];
+        } catch (e) { r.t[key] = "err:" + String(e && e.message).slice(0, 120); }
+        continue;
       }
       if (key === "mAuraOff") { await tryT(key, "battle", null, () => {}, { aura: base.battle[1] }, async () => { await fxRun("点検：破壊", [{ k: "pick", from: "battle", n: 1, upTo: false, may: false, to: "grave", f: {}, cond: "点検" }], base.battle[1]); }, "*", n0); continue; }
       if (key === "mDragEnt") { HCRC = withText("不滅槍 パーフェクト"); await tryT(key, zoneOfX(), null, () => S().queue(S().selfPutOut(hcr, { to: "battle", from: "hand" })), null, null, "*", n0); HCRC = null; continue; }

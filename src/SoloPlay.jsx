@@ -5909,7 +5909,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
           s.cards[id] = { ...s.cards[id], frz: false };
           return;
         }
-        if (s.cards[id].tap && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」
+        if (s.cards[id].tap && s.z.battle.includes(id) && noStartUntap(s.cards[id].c)) return; // 「自分のターンのはじめにアンタップしない」 // 12-24 tsweep：バトルゾーンのクリーチャーの能力なので、マナゾーンにある時はふつうにアンタップする（楯教の求道者 ザゼ・ゼーン。前はマナでもアンタップしなかった）
         if (s.cards[id].tap && s.z.battle.includes(id) && !sIg(s.cards[id]) && /このクリーチャーをアンタップする時、かわりに自分の山札の上から1枚目を表向きにする/.test(String((s.cards[id].c && s.cards[id].c.e) || "").normalize("NFKC"))) return void meiIds.push(id); // 584
         if (s.cards[id].tap && s.z.battle.includes(id) && isCreature(s.cards[id].c) && !sIg(s.cards[id]) && /このクリーチャーは、自分の他のクリーチャーを1体破壊しなければ、自分のターンのはじめにアンタップしない/.test(String(s.cards[id].c.e || "").normalize("NFKC"))) return void bonIds.push(id); // 518：ボンスケ
         if (s.cards[id].tap && s.z.battle.includes(id) && noStartUntapCond(s.cards[id].c) && s7CondAll(noStartUntapCond(s.cards[id].c), s7OwnView(s, { c: s.cards[id].c, tap: true, u: (s.cards[id].under || []).length })) === true) return; // 担当 常在2：条件つきの「アンタップしない」
@@ -14204,7 +14204,7 @@ export default function SoloPlay({ rows, onZoom: onZoomRaw, vsAuto = "", onVsCha
     if (c.oppFreeCr) return vs && oppSnapRef.current ? neg(oppFreeCrRef.current === oppSnapRef.current.turn) : null; // 常在2：このターン、相手のクリーチャーがコストを支払わずに出ていたら
     if (c.oppGraveCiv) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.grave)) return null; const cs = new Set(os.grave.flatMap((n) => { const oc = n && cardDb ? findCard(cardDb, n) : null; return oc ? civsOf(oc) : []; })); return neg(cs.size >= c.oppGraveCiv); } // 常在2：ヘル・チャリオット
     if (c.p3 != null) { const S = s0 || st; const bs = boardStats(S); return neg(S.z.battle.filter((id) => S.cards[id] && S.cards[id].up !== false && S.cards[id].c && isCreature(S.cards[id].c) && ((bs[id] || {}).power || 0) % 1000 === c.p3).length >= c.p3n); } // 常在2：パワーの最後の三桁（時空の幸運ファイブスター）
-    if (c.oppHas) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return null; const f = parseFilter(c.oppHas); return neg(os.battle.some((b) => { const oc = b && b.n && !b.sl && cardDb ? findCard(cardDb, b.n) : null; return !!oc && matchFilter(f, oc, "battle"); })); } // 常在2：バトルゾーンに相手の X があれば
+    if (c.oppHas) { const os = vs && oppSnapRef.current; if (!os || !Array.isArray(os.battle)) return null; const f = parseFilter(c.oppHas); return neg(os.battle.some((b) => { const oc = b && b.n && !b.sl && cardDb ? findCard(cardDb, b.n) : null; return !!oc && matchFilter(f, oc, "battle") && (!f.tapS || (f.tapS === "tapped") === !!b.tap); })); } // 常在2：バトルゾーンに相手の X があれば // 12-24 tsweep：「相手のタップしている／アンタップしている X」はタップの状態も見る（前は見ておらず、相手にクリーチャーがいるだけで「なければ」が外れていた：PP-「P」。12-21 222回目から）
     if (c.grHas) { const S = s0 || st; return neg(((S.z && S.z.gr) || []).length > 0); } // 常在2：自分の超GRにカードがあれば
     if (c.selfSumd) return neg(!!src && !!s0.cards[src] && !!s0.cards[src].sumd); // 常在2：このクリーチャーが召喚によって出ていたら
     if (c.civsHas) { const S = s0 || st; const ids = (ctx && ctx.moved) || []; const cs = new Set(ids.flatMap((id) => (S.cards[id] && S.cards[id].c ? civsOf(S.cards[id].c) : []))); return neg(c.civsHas.every((v) => cs.has(v))); } // 常在2：見せたカードの文明に〜と〜があれば（U・ナーギ）
