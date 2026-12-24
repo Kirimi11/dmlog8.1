@@ -86,7 +86,7 @@ const FROM = +(process.env.FROM || 0), TO = +(process.env.TO || 1e9);
 const names = (process.env.NAMES ? process.env.NAMES.split(",") : JSON.parse(fs.readFileSync(process.env.NAMESFILE || path.join(REPO, "tools/sweep/names.json"), "utf8"))).slice(FROM, TO);
 const out = fs.createWriteStream(process.env.OUT || "/tmp/sweep.jsonl");
 const isSp = (c) => [c, ...(c.b || [])].some((f) => /呪文/.test(f.t || "")) && ![c, ...(c.b || [])].some((f) => /クリーチャー/.test(f.t || ""));
-const isCr = (c) => [c].some((f) => /クリーチャー/.test(f.t || ""));
+const isCr = (c) => [c].some((f) => /クリーチャー|^タマシード$/.test(f.t || "")); // タマシードも出た時を持つので同じに試す
 const t0 = Date.now();
 for (const n of names) {
   const card = withText(n);
@@ -190,6 +190,6 @@ for (const n of names) {
   if (process.env.LOGS) r.log = LOGS;
   out.write(JSON.stringify(r) + "\n");
 }
-out.end();
+await new Promise((res) => out.end(res)); // 書き終わるのを待ってから終える（前は最後の行が抜けることがあった）
 process.stderr.write(`done ${names.length} in ${Math.round((Date.now() - t0) / 1000)}s\n`);
 process.exit(0);
