@@ -67,9 +67,13 @@ export async function geminiUsedUp() {
 export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 // Google 検索つきは、無料では 2.5-flash-lite だけが使える
 export const GEMINI_SEARCH_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash-lite"];
+// CPUに教える会話・振り返り・作戦（cpuTalk.js）だけで使う、よく考えるモデル。どれも無料の枠がある（公式の料金表で 2026-12-24 に確かめた）。
+// 上から順に試し、混雑・回数の上限なら次へ。画像の読み取りなど、ほかの所は GEMINI_MODELS のまま
+export const GEMINI_THINK_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"];
 const THINK_ROOM = 4000;
-const thinkingFor = (model) =>
-  /^gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: /flash-lite/.test(model) ? "minimal" : "low" };
+// level：考える深さ（呼ぶ側が opts.think で "medium" などを選べる。なければ少なめ）
+const thinkingFor = (model, level) =>
+  /^gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: level || (/flash-lite/.test(model) ? "minimal" : "low") };
 
 const WAITS_FIRST = [1500, 4000]; // 1つ目のモデル：3回まで
 const WAITS_NEXT = [2500]; // 次のモデル：2回まで
@@ -147,10 +151,11 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
   const end = Date.now() + (opts.budgetMs || 150000);
   const list = opts.models || GEMINI_MODELS;
   const own = !opts.models && !opts.tools; // 今日の回数の記録は、ふつうの呼び方だけ
+  const track = !opts.tools; // 回数を使い切ったモデルを覚えて飛ばす（上限はモデルごとに別）。検索つきは別の枠なので覚えない
   const day = geminiDayKey();
-  let models = list.filter((m) => !dead.has(m) && !(own && spent.get(m) === day));
+  let models = list.filter((m) => !dead.has(m) && !(track && spent.get(m) === day));
   if (own && working && Date.now() - working.at < KEEP_MS && models.includes(working.model)) models = [working.model, ...models.filter((m) => m !== working.model)];
-  const errs = list.filter((m) => own && spent.get(m) === day).map(() => geminiError("quota", "", 429));
+  const errs = list.filter((m) => track && spent.get(m) === day).map(() => geminiError("quota", "", 429));
   const { thinkingConfig: _ignored, ...extra } = extraConfig || {};
   let partial = null; // 途中で切れた答え（どのモデルでもだめなら、これを返して読めたぶんだけ使ってもらう）
   let n = 1;
@@ -160,7 +165,7 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
     const waits = mi === 0 ? WAITS_FIRST : WAITS_NEXT;
     // 受け付けられない設定（400）があれば、外して試す
     const { responseSchema, ...noSchema } = extra;
-    const configs = [{ ...extra, thinkingConfig: thinkingFor(model) }, extra, ...(responseSchema ? [noSchema] : [])];
+    const configs = [{ ...extra, thinkingConfig: thinkingFor(model, opts.think) }, extra, ...(responseSchema ? [noSchema] : [])];
     let ci = 0;
     let wi = 0;
     for (;;) {
@@ -201,7 +206,8 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
       clearTimeout(timer);
 
       if (res && res.ok) {
-        await bumpGeminiUsage(false);
+        // よく考えるモデルは、画像の読み取りの回数の目安（GEMINI_DAILY_LIMIT）に数えない（別のモデルの枠なので）
+        if (opts.tools || GEMINI_MODELS.includes(model)) await bumpGeminiUsage(false);
         const cand = (data && data.candidates && data.candidates[0]) || {};
         const text = ((cand.content && cand.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
         const why = String(cand.finishReason || "");
@@ -230,7 +236,7 @@ export async function geminiRequest(apiKey, parts, maxTokens = 800, extraConfig 
         break;
       }
       if (fail.kind === "quota") {
-        if (own) spent.set(model, day);
+        if (track) spent.set(model, day);
         break;
       }
       // 混雑・通信・短い時間の使いすぎ：間をあけて同じモデルでもう一度。それ以外（時間切れ・切れた・空）はすぐ次のモデル

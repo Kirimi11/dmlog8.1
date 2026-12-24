@@ -28,3 +28,9 @@
   ログ「CPUの判断：相手は呪文が多いので《X》を先に出す」（1回の対戦でカードごとに1回）、今の判断は dmlog_cpu_meta（一時データ。
   書き出しに入れない）に残し、チャットの「このメタは刺さる？」「なぜ《X》を出した？」に metaAnswer が答え（cpu.js の askAboutCpu）、チャットの「デッキ」にメタカードと刺さり度（CpuLearn.jsx の MetaList）。
   テストは node tools/cpu-meta-test.mjs。
+- 教えを考える会話（2026-12-24）：チャットの「教える」・質問への自由な答え・振り返り・デッキの「CPUへの動き方」は、Gemini が主役で考える（src/cpuTalk.js の talkCpu・talkAnswer・talkTurn・talkDeck。1つの言葉に1回）。
+  渡すもの：場面の盤面・カードの文・候補と勝率・会話・今までの教え・本人が前から頼んでいる考え方と裁定（src/cpuThink.js の HOUSE・RULINGS。新しい頼みごとはここにも足す）。モデルは gemini.js の GEMINI_THINK_MODELS（どれも無料の枠）。
+  教えは { goal, why, when, except, cond, not, lean } の形で notes.les に置き、leanOf が場面の合い具合で「寄せる点」にする。使えない時は localTalk（dissect・readLocal）、それでも読めない所だけ今までの teachCpu・learnReason。
+- 教えと先読み（2026-12-24）：前は教えが関係する判断で先読みを止めていた（rlGate）。今は「絶対・必ず」と言われた教えとそのターンに使う予定のカードの時だけ止め（teachHard）、ほかは teachPrior の点×TEACH_W（0.1）を試し打ちの勝率に足して選ぶ（weighTaught。SoloPlay の lookPick）。
+- 作戦：振り返りの最後のターンの「次の作戦を考える」（thinkPlan）→「改善の提案」（kind "think"）→ 入れたらそのデッキの時だけ効く（les の deck・from:"plan"）。
+- 前に教わったことの見直し：src/cpuRecheck.js（dmlog_cpu_recheck。持ち主の端末でチャットを開いた時に1回だけ、20件ずつ）。わかったものは「改善の提案」、残りは「あとで答える」で1件ずつ聞く。テストは tools/cpu-think-test.mjs、教えた時の強さは TEACH=ファイル node tools/cpu-rl/look-eval.mjs（GATE=1 で前の動き）。

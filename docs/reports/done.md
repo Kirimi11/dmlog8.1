@@ -3,6 +3,7 @@
 古い行は短くまとめ直してよい。
 
 ## 不具合の報告（claude/bug-reports・未本番）
+- 12-24 AIに教えたプレイを柔軟に考える（branch claude/teach-flex・improve7 から＋cs-sim-read2 を取りこみ・未本番）：教える会話は Gemini が主役（src/cpuTalk.js・cpuThink.js。場面の盤面・カードの文・候補と勝率・会話・教え・前からの頼みごと HOUSE と裁定 RULINGS を毎回渡す。1つの言葉に1回。モデルは GEMINI_THINK_MODELS＝helium→4-hydrogen→3.8-flash、無料だけ）。教えは目的・理由・場面・例外（notes.les）。教えが関係すると先読みを止めていた（rlGate）のをやめ、寄せる点を勝率に足して比べる（teachPrior・weighTaught。「絶対・必ず」だけ teachHard）。控えの読み方が逆の意味に読むのを直した（readLocal）。作戦（thinkPlan）と前に教わったことの見直し（cpuRecheck.js。1回だけ・残りだけ聞く）は「改善の提案」を通す。ふつうの教え4つを入れた時の勝率：前43.5%（先読み0回）→後61.2%、教えなし69.5%。未確認：本物のGemini・本物の画面・ビルド。レポート teach-flex.md、テスト tools/cpu-think-test.mjs。
 - 12-24 **公開前の試し対戦の道具**（claude/improve7・未本番）：tools/cpumatch（CPUどうしをブラウザなしで戦わせ、止まり・例外を同じ形で再現。docs/features/cpumatch.md）。180試合ほどで、ドローが消える例外（12-24 の本番で別に直っていた）と、両方の画面に効果が出た時にCPUどうしが待ち合って止まる不具合を見つけ、後のほうを直した（cpuTick の myFx）。
 - 12-24 **見やすさの3つ**（claude/improve7・未本番。案3〜5）：ログの「自動で選んだ」の印と候補（autoNote → 履歴の auto）・バトルゾーンのカードに「ターン1回／使用済み／午後6時から／木曜の能力」（markText.js markOf）・「かわりに」の効果をカードの絵つきの帯で知らせる（flash と相手のログから replOf）。
 - 12-24 「CPUと構築する」「自己対戦で鍛えるCPU」のパスワードを、設定の「パスワードを変える」で自分で決められる（持ち主の端末＋6桁のコード。置くのは scrypt のハッシュだけ。テスト passchange）。
