@@ -83,3 +83,7 @@
 ## 「ポイント」タブ（ポイント計算、2026-12-21）
 - 下のタブの「デッキ」と「設定」の間に「ポイント」。参加人数を入れると順位ごとのポイントを全部出す（tournamentPointTable。表は記録の自動計算と同じ BASE_POINTS・PARTICIPANT_TIERS）。ジャッジボーナスはオン／オフ（端末に dmlog_pointcalc_judge で覚える）。
 - サイコロはユーザーの指示で入口を消した（「ポイント」タブにも出さない）。screen "dice" のコードは残してあり、開いていたらホームへ戻す。
+- 田園補完計画の週間使用率の自動の取り込み（2026-12-24〜。src/metaAuto.js・テスト tools/metaauto-test.mjs）：アプリは起動時に枝 meta-data の meta-shares.json（だめなら一緒に公開した控え public/meta-shares.json）を読み、端末にまだない週だけを足す。手で入れた・直した週と、足したあとに消した週（dmlog_meta_auto）には触らない。母数1のデッキは入れない。
+  - 毎週の手順（Claude の定期実行。公開し直しはいらない）：①記事の一覧 https://supersolenoid.jp/?tag=オリジナルCS入賞数ランキング を WebFetch で読み、まだない週の記事を開く ②「順位ごとの事実だけをJSONで。デッキ名は日本語表記のみ」で件数、もう1回「内訳」を聞く ③1週1ファイル（形は tools/metashares/push.mjs の頭）で /mnt/project-files/dmlog/meta-shares に置く ④ node /mnt/project-files/dmlog/meta-shares/tool/push.mjs /mnt/project-files/dmlog/meta-shares（形と合計を確かめて枝 meta-data へ送る。先に --dry で見られる）。
+  - 件数の合計が母数と合わない週は送られない。2回読んで記事の側のずれとわかった時だけ、わけを note に書くと 1% まで通る。GitHub Actions からブログは読みに行かない（断られている）。
+  - 控えは、週1の Tier のサンプルの更新（update-tierlists.yml）が、公開する回にだけ一緒に写す。枝 meta-data の vercel.json は公開を止めるためのもの（消さない）。

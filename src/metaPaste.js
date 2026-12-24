@@ -161,7 +161,9 @@ export function mainType(detail) {
     .map((x) => ({ t: x[1].replace(/型$/, "").trim(), n: Number(x[2]) }));
   const sum = nums.reduce((a, x) => a + x.n, 0);
   if (!sum) return "";
-  const top = nums.reduce((a, x) => (x.n > a.n ? x : a), nums[0]);
+  // 「トリーヴァ25、トリーヴァドギラゴン逆入り18」は、どちらもトリーヴァとして数える
+  const sumOf = (t) => nums.reduce((a, x) => a + (x.t.startsWith(t) ? x.n : 0), 0);
+  const top = nums.map((x) => ({ t: x.t, n: sumOf(x.t) })).reduce((a, x) => (x.n > a.n ? x : a));
   if (top.n / sum < 2 / 3 || /不明/.test(top.t)) return "";
   return top.t;
 }
@@ -174,8 +176,9 @@ export function guessDeckName(raw, detail, ctx = {}) {
   const profiles = ctx.profiles || [];
   const meta = ctx.meta || [];
   const key = normName(name);
-  // 「統合しない」と決めた名前はそのまま
-  if (profiles.some((p) => (p.distinct || []).some((x) => normName(x) === key))) return name;
+  // 「統合しない」と決めた名前はそのまま（「4c創世竜とは統合しない」でも、図鑑の別名でほかのデッキに寄せてある名前は下で寄せる）
+  const aliased = profiles.some((p) => normName(p.deckType) !== key && (p.aliases || []).some((a) => normName(a) === key));
+  if (!aliased && profiles.some((p) => (p.distinct || []).some((x) => normName(x) === key))) return name;
   // 1) 前に同じ記事名で取り込んだもの（いまの名前。名前を変えたり統合したりしても追いかける）
   const learned = meta
     .filter((e) => e.src && normName(e.src) === key)

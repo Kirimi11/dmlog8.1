@@ -91,5 +91,10 @@ ok(guessDeckName("新デッキ", "", ctx) === "新デッキ", "見つからな�
 const rows = toMetaRows({ rows: [{ name: "ゴスペル", detail: "", percentage: 1.1 }, { name: "ドキ強ゴスペル", detail: "", percentage: 0.5 }] }, ctx);
 ok(rows.length === 1 && rows[0].deckType === "ドキ強ゴスペル" && rows[0].percentage === 1.6 && rows[0].src === "ゴスペル", "合算と記事名");
 
+{
+  const ctx = { profiles: [{ deckType: "4c創世竜", distinct: ["創世竜"] }, { deckType: "トリーヴァ創世竜", aliases: ["創世竜"] }], meta: [] };
+  ok(guessDeckName("創世竜", "", ctx) === "トリーヴァ創世竜", "別のデッキと「統合しない」にした名前でも、図鑑の別名があれば寄せる");
+  ok(mainType("トリーヴァ25、トリーヴァドギラゴン逆入り18、白青黒緑2") === "トリーヴァ", "内訳の「トリーヴァ◯◯入り」もトリーヴァとして数える");
+}
 console.log(ng ? `NG ${ng}` : "すべてOK");
 process.exit(ng ? 1 : 0);

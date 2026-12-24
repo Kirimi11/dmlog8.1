@@ -11,7 +11,7 @@ import { realGame, deckSig } from "./build/buildReal.js";
 import { propose } from "./cpuPropose.js";
 import {
   READ_PROMPT, READ_SCHEMA, parseDist, parseDistText, matchArch, hashSig, loadCsBench, saveCsBench, addCsGame, recOf, winProb, nextCsJob, coverage,
-  simulate, swissRounds, defaultCut, loadCs, saveCs, csDecksProposal,
+  simulate, swissRounds, defaultCut, loadCs, saveCs, csDecksProposal, distFromShares,
 } from "./csSim.js";
 
 const SRC = { tier: "今週のサンプル", mine: "自分のデッキ", dhub: "DUEL HUB", ai: "AIの仮のリスト" };
@@ -65,7 +65,7 @@ const b64 = (file) =>
     img.src = url;
   });
 
-export default function CsSim({ onClose, myLists = [], profiles = [] }) {
+export default function CsSim({ onClose, myLists = [], profiles = [], metaShares = [] }) {
   const P = palette();
   const { db } = useCards();
   const [cs, setCs] = useState(() => loadCs());
@@ -74,6 +74,8 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
   const [text, setText] = useState("");
   const [per, setPer] = useState(() => (cs && cs.per) || 2);
   const [runs, setRuns] = useState(1000);
+  const [people, setPeople] = useState(64); // 週間使用率で回す時の参加人数
+  const shareWeek = metaShares.reduce((a, e) => (e && e.weekKey > a ? e.weekKey : a), "");
   const [measuring, setMeasuring] = useState(false);
   const [now, setNow] = useState("");
   const [benchVer, setBenchVer] = useState(0);
@@ -273,6 +275,17 @@ export default function CsSim({ onClose, myLists = [], profiles = [] }) {
             <button onClick={() => { const d = parseDistText(text); d ? start(d) : setMsg("読めませんでした。1行に「デッキ名 人数」で入れてください。"); }} style={{ ...btn(false), marginTop: 4 }}>
               この内容で始める
             </button>
+            {shareWeek && (
+              <div style={{ marginTop: 8, fontSize: 12, color: P.sub }}>
+                画像がない時は、取りこんだ週間使用率（{shareWeek.slice(5).replace("-", "/")}からの週）で回せます。
+                <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
+                  <select value={people} onChange={(e) => setPeople(+e.target.value)} style={inp}>
+                    {[16, 32, 48, 64, 96, 128].map((n) => <option key={n} value={n}>{n}人</option>)}
+                  </select>
+                  <button onClick={() => { const d = distFromShares(metaShares, people); if (d) start(d); }} disabled={!!busy} style={btn(false)}>この使用率で始める</button>
+                </div>
+              </div>
+            )}
           </div>
           {busy && <div style={{ fontSize: 13, color: P.accent }}>{busy}</div>}
           {msg && <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>{msg}</div>}
